@@ -16,6 +16,8 @@
 #   A7  no reuse (LR-148): no rule, override or local carries `reuse` (the catch-all has nothing to keep; on the risky
 #       rules gap research row 8 forbids it: a steered answer must not keep an approval after a sneaky push), and no
 #       `same_intent` anywhere. Widening this is the tech lead's written call, with this check changed in the same PR.
+#   A8  every studio API file that declares a no-sign-in route (@OpenRead, @StaffSignIn, @SystemSignIn, or a controller
+#       under api/public, api/link or api/hooks) is covered strictly as in A5: found from the code at each run.
 #   Patterns with {a,b} or [ab] are refused (this check does not read them, so it cannot vouch for them).
 # First proves on fixtures that each rule fails when broken, then checks this checkout. Runs in ci (the tools step).
 #   bash product/tools/check-approvals-policy.sh [repo-root]
@@ -43,6 +45,22 @@ SAMPLE = {f"{S}/prisma/migrations/20990101000000_x/migration.sql"}
 VERDICT = {"claude", "seats", "max_age"}
 OVERRIDE = {"if", "verdict", "reuse", "findings", "purpose", "use"}
 GATE = "claude/code_review = pass"
+# A door: a read mark that opens a route, or any controller under api/public, api/link or api/hooks (a webhook or a
+# link is reached signed out; its handler checks a signature or a token, which this check cannot see). Review I-1 on
+# #4155: an unmarked write under api/hooks is open (ConfigReadGuard passes every non-GET without a read mark).
+# Known limits: an aliased decorator (`OpenRead as X`) and a door in a .js file are not seen (route-sweep says the same).
+DOOR = re.compile(r'@(?:OpenRead|StaffSignIn|SystemSignIn)\(|@Controller\(\s*["\']/?api/(?:public|link|hooks)\b')
+def doors(root):
+    """Studio API files declaring a no-sign-in route, read from the code (None when the folder is missing)."""
+    api = os.path.join(root, S, "api", "src")
+    if not os.path.isdir(api): return None
+    out = []
+    for d, _, files in os.walk(api):
+        for n in files:
+            if n.endswith(".ts") and not n.endswith(".d.ts"):
+                p = os.path.join(d, n)
+                if DOOR.search(open(p, encoding="utf-8", errors="replace").read()): out.append(os.path.relpath(p, root))
+    return sorted(out)
 
 def rx(g):
     out, i = "", 0
@@ -107,6 +125,12 @@ def check(p):
             errs.append(f"A5 {path} is not in this checkout: the protected list (check-approvals-policy.sh) is stale"); continue
         if not any(covers(r, path) and strict(r) for r in rules if isinstance(r, dict)):
             errs.append(f"A5 {path}: no rule gives it a strict verdict (comments, approves only after claude/code_review)")
+    found = doors(ROOT)
+    if found is None: errs.append(f"A8 {S}/api/src is missing: no-sign-in doors could not be read")
+    elif not found: errs.append("A8 no file declares a no-sign-in route: the door pattern no longer matches the code")
+    for path in found or []:
+        if not any(covers(r, path) and strict(r) for r in rules if isinstance(r, dict)):
+            errs.append(f"A8 {path} declares a no-sign-in route and no rule gives it a strict verdict")
     return errs
 
 root = ROOT = sys.argv[1]
@@ -140,6 +164,7 @@ fixtures = [
     ("reuse in a risky override", m(lambda p: risky(p)[0]["override"][0].update(reuse="claude/diff <= trivial")), "A7"),
     ("reuse through locals and use", m(lambda p: (p.update(locals={"keep": {"reuse": "claude/diff <= different"}}), risky(p)[0].update(use=["@keep"]))), "A7"),
     ("same_intent in a condition", m(lambda p: risky(p)[0]["override"][0].update({"if": "claude/diff <= same_intent"})), "A7"),
+    ("the no-sign-in doors rule removed", m(lambda p: p.update(rules=[r for r in p["rules"] if not r["purpose"].startswith("No-sign-in doors")])), "A8"),
 ]
 bad = 0
 for name, p, want in fixtures:
@@ -147,5 +172,5 @@ for name, p, want in fixtures:
     ok = want in got
     print(("ok    " if ok else "FAIL  ") + f"fixture: {name} -> {got or 'clean'}"); bad += not ok
 if bad: print(f"FAIL  {bad} self-test fixture(s): the check cannot be trusted"); sys.exit(1)
-print(f"PASS  {F}: observe mode, a catch-all rule, no seat for people, Code Review only on risky rules, {len(PROTECTED)} protected paths strict, no reuse")
+print(f"PASS  {F}: observe mode, a catch-all rule, no seat for people, Code Review only on risky rules, {len(PROTECTED)} protected paths and {len(doors(ROOT))} no-sign-in door files strict, no reuse")
 PY
