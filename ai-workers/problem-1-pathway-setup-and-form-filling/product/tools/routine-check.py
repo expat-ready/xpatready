@@ -5,8 +5,8 @@ lead/2026-11-07-lead31 branch. Retired on #3913 (27 Nov) when only "qa after mer
   python3 -I routine-check.py ROUTINES.json
 ROUTINES.json: the scheduled-task list as list_triggers returns it ({"data": [...]}) or a bare list. Only enabled routines
 with a cron schedule are judged (one-shot reminders end by themselves). A prompt counts as having:
-  a turn cap  "turn cap", "at most <N> turns" or "<N> turns at most"
-  a run log   "run log", or a last PR comment saying what is done ("last PR comment", "PR comment: what is done")
+  a turn cap  "turn cap <N>" (or "turn cap: <N>"), "at most <N> turns" or "<N> turns at most": always a number
+  a run log   "run log" (not after "no" or "without"), or a last PR comment saying what is done ("last PR comment", "PR comment: what is done")
 Prints one line per recurring routine and one ACT line per gap. Exit 0 when every one holds, 1 when one has a gap, 2 on
 bad input. US$0, no network, no model call. Test: check-routine-check.sh.
 """
@@ -14,8 +14,8 @@ import json
 import re
 import sys
 
-CAP = re.compile(r"turn cap|at most \d+ turns|\d+ turns at most", re.I)
-LOG = re.compile(r"run log|last PR comment|PR comment: what is done", re.I)
+CAP = re.compile(r"turn cap\W{0,3}(?:of |at most )?\d+|at most \d+ turns|\d+ turns at most", re.I)   # a number, never a bare "turn cap"
+LOG = re.compile(r"(?<!no )(?<!no a )(?<!without )(?<!without a )run log|last PR comment|PR comment: what is done", re.I)
 OLD = "lead/2026-11-07-lead31"
 
 
@@ -32,7 +32,12 @@ def judge(rows):
         if not isinstance(r, dict) or not r.get("enabled") or not (r.get("cron_expression") or "").strip():
             continue
         name = r.get("name") or r.get("id") or "?"
-        prompt = ((r.get("derived_state") or {}).get("prompt")) or r.get("prompt") or ""
+        ds = r.get("derived_state")
+        if ds is not None and not isinstance(ds, dict):
+            raise ValueError(f"routine {name}: derived_state is not an object")
+        prompt = (ds or {}).get("prompt") or r.get("prompt") or ""
+        if not isinstance(prompt, str):
+            raise ValueError(f"routine {name}: its prompt is not text")
         gaps = [g for g, ok in (("no turn cap", CAP.search(prompt)), ("no run log", LOG.search(prompt)),
                                 (f"reads {OLD}", OLD not in prompt)) if not ok]
         out.append(f"routine {name} ({r.get('cron_expression')}): " + ("ok" if not gaps else ", ".join(gaps)))
@@ -46,13 +51,12 @@ def judge(rows):
 
 def main(argv):
     if len(argv) != 1:
-        print(__doc__.strip().split("\n")[2].strip()); return 2
+        print("usage: python3 -I routine-check.py ROUTINES.json"); return 2
     try:
         with open(argv[0], encoding="utf-8") as f:
-            rows = routines(json.load(f))
+            out, bad = judge(routines(json.load(f)))
     except (OSError, ValueError) as e:
         print(f"ACT   routines: the list could not be read ({e})"); return 2
-    out, bad = judge(rows)
     print("\n".join(out))
     return 1 if bad else 0
 

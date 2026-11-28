@@ -28,4 +28,12 @@ echo '{"data": 5}' > "$T/bad.json"; out=$(python3 -I "$RC" "$T/bad.json"); r=$?
 ok "a list that is not a list is exit 2 with an ACT, never ok" "$([ $r = 2 ] && grep -q '^ACT   routines: the list could not be read' <<<"$out" && echo 1)" "exit $r: $out"
 out=$(python3 -I "$RC" "$T/missing.json"); r=$?
 ok "a missing file is exit 2" "$([ $r = 2 ] && echo 1)" "exit $r: $out"
+{ rt neg '17 * * * *' 'There is no turn cap and no run log here.'; } | lst; out=$(python3 -I "$RC" "$T/r.json"); r=$?
+ok "a prompt that says it has no turn cap and no run log gives both ACTs (review round 1)" "$([ $r = 1 ] && [ "$(grep -c '^ACT' <<<"$out")" = 2 ] && echo 1)" "exit $r: $out"
+{ rt capnum '17 * * * *' 'Turn cap: 40. Keep a run log in the PR.'; } | lst; out=$(python3 -I "$RC" "$T/r.json"); r=$?
+ok "turn cap with a number and a run log pass" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+jq -n --arg p "$good" '{data:[{name:"top",cron_expression:"17 * * * *",enabled:true,prompt:$p}]}' > "$T/top.json"; out=$(python3 -I "$RC" "$T/top.json"); r=$?
+ok "a prompt at the top level (no derived_state) is read" "$([ $r = 0 ] && grep -q '^routine top .*: ok$' <<<"$out" && echo 1)" "exit $r: $out"
+echo '{"data":[{"name":"s","cron_expression":"1 * * * *","enabled":true,"derived_state":"text"}]}' > "$T/ds.json"; out=$(python3 -I "$RC" "$T/ds.json"); r=$?
+ok "a derived_state that is not an object is exit 2, never a traceback" "$([ $r = 2 ] && grep -q '^ACT   routines: the list could not be read' <<<"$out" && echo 1)" "exit $r: $out"
 finish
