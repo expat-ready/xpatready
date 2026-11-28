@@ -13,7 +13,7 @@ cp "$TOOLS/edit-lint.sh" "$TOOLS/edit-lint-timing.py" "$Q/tools/"; : > "$S/eslin
 cat > "$S/node_modules/.bin/eslint" <<'EOF'
 #!/usr/bin/env bash
 for a; do last=$a; done; echo "$last" >> "$STUB_LOG"
-case "$last" in *slow*) sleep "${STUB_SLOW:-0}" ;; esac; exit 0
+case "$last" in *slow*) sleep "${STUB_SLOW:-0}" ;; esac; [ "${STUB_RC:-0}" = 0 ] || echo "Cannot find package 'eslint-plugin-x'" >&2; exit "${STUB_RC:-0}"
 EOF
 chmod +x "$S/node_modules/.bin/eslint"; export STUB_LOG="$T/log"
 big() { head -c "$2" /dev/zero | tr '\0' 'x' > "$S/$1"; }   # a file of $2 bytes, so the size order is known
@@ -23,8 +23,8 @@ run() { : > "$STUB_LOG"; out=$(python3 -I "$Q/tools/edit-lint-timing.py" "$@" 2>
 
 STUB_SLOW=0 run all 2
 ok "every file fast: exit 0, PASS on the last line" "$([ "$rc" = 0 ] && tail -1 <<<"$out" | grep -q 'over 5 files, bar 2 s: PASS$' && echo 1)" "rc=$rc $(tail -1 <<<"$out")"
-ok "the hook (edit-lint.sh) ran eslint once on each source file (the empty edit config last), largest first" \
-  "$([ "$(tr '\n' ' ' < "$STUB_LOG")" = "api/src/large.ts web/src/slow.tsx web/src/small.js api/src/tiny.mts eslint.edit.config.js " ] && echo 1)" "$(tr '\n' ' ' < "$STUB_LOG")"
+ok "a probe on the largest file, then the hook (edit-lint.sh) ran eslint once on each source file (the empty edit config last), largest first" \
+  "$([ "$(tr '\n' ' ' < "$STUB_LOG")" = "api/src/large.ts api/src/large.ts web/src/slow.tsx web/src/small.js api/src/tiny.mts eslint.edit.config.js " ] && echo 1)" "$(tr '\n' ' ' < "$STUB_LOG")"
 ok "node_modules, evidence, dist, .d.ts and non-source files are not timed" \
   "$(! grep -qE 'huge|evidence|dist|types|notes' "$STUB_LOG" && ! grep -qE 'huge|evidence/|dist/|types|notes' <<<"$out" && echo 1)" "$out"
 STUB_SLOW=1.2 run all 1
@@ -32,6 +32,14 @@ ok "one file over the bar: exit 1, FAIL naming that file" "$([ "$rc" = 1 ] && ta
 STUB_SLOW=1.2 run 1 1
 ok "N limits it to the N largest files (the slow file is second, so not timed)" "$([ "$rc" = 0 ] && tail -1 <<<"$out" | grep -q 'over 1 files, bar 1 s: PASS$' && echo 1)" "rc=$rc $(tail -1 <<<"$out")"
 run nope; ok "a bad argument: exit 2" "$([ "$rc" = 2 ] && echo 1)" "rc=$rc $out"
+run 0 2; ok "N below 1: exit 2 (timing nothing is not a FAIL)" "$([ "$rc" = 2 ] && echo 1)" "rc=$rc $out"
+run -3 2; ok "a negative N: exit 2 (not the files minus the last 3)" "$([ "$rc" = 2 ] && echo 1)" "rc=$rc $out"
+STUB_RC=2 run all 2
+ok "eslint present but broken (exit 2): exit 2 naming its error, nothing timed (never a fast PASS)" \
+  "$([ "$rc" = 2 ] && grep -q "eslint does not run (exit 2: Cannot find package" <<<"$out" && [ "$(wc -l < "$STUB_LOG")" = 1 ] && echo 1)" "rc=$rc $out"
+chmod -x "$S/node_modules/.bin/eslint"; run all 2
+ok "eslint not executable (the hook needs -x): exit 2, nothing timed" "$([ "$rc" = 2 ] && grep -q 'nothing was timed' <<<"$out" && echo 1)" "rc=$rc $out"
+chmod +x "$S/node_modules/.bin/eslint"
 mv "$S/eslint.edit.config.js" "$T/cfg"; run all 2
 ok "no edit config: exit 2, nothing timed (never a fast PASS)" "$([ "$rc" = 2 ] && grep -q 'nothing was timed' <<<"$out" && [ ! -s "$STUB_LOG" ] && echo 1)" "rc=$rc $out"
 mv "$T/cfg" "$S/eslint.edit.config.js"; mv "$S/node_modules/.bin/eslint" "$T/eslint"; run all 2
