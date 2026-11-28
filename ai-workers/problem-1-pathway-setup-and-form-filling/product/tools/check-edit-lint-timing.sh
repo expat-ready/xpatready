@@ -13,7 +13,7 @@ cp "$TOOLS/edit-lint.sh" "$TOOLS/edit-lint-timing.py" "$Q/tools/"; : > "$S/eslin
 cat > "$S/node_modules/.bin/eslint" <<'EOF'
 #!/usr/bin/env bash
 for a; do last=$a; done; echo "$last" >> "$STUB_LOG"
-case "$last" in *slow*) sleep "${STUB_SLOW:-0}" ;; esac; [ "${STUB_RC:-0}" = 0 ] || echo "Cannot find package 'eslint-plugin-x'" >&2; exit "${STUB_RC:-0}"
+[ -z "${STUB_HANG:-}" ] || sleep "$STUB_HANG"; case "$last" in *slow*) sleep "${STUB_SLOW:-0}" ;; esac; [ "${STUB_RC:-0}" = 0 ] || echo "Cannot find package 'eslint-plugin-x'" >&2; exit "${STUB_RC:-0}"
 EOF
 chmod +x "$S/node_modules/.bin/eslint"; export STUB_LOG="$T/log"
 big() { head -c "$2" /dev/zero | tr '\0' 'x' > "$S/$1"; }   # a file of $2 bytes, so the size order is known
@@ -38,8 +38,15 @@ STUB_RC=2 run all 2
 ok "eslint present but broken (exit 2): exit 2 naming its error, nothing timed (never a fast PASS)" \
   "$([ "$rc" = 2 ] && grep -q "eslint does not run (exit 2: Cannot find package" <<<"$out" && [ "$(wc -l < "$STUB_LOG")" = 1 ] && echo 1)" "rc=$rc $out"
 chmod -x "$S/node_modules/.bin/eslint"; run all 2
-ok "eslint not executable (the hook needs -x): exit 2, nothing timed" "$([ "$rc" = 2 ] && grep -q 'nothing was timed' <<<"$out" && echo 1)" "rc=$rc $out"
+ok "eslint not executable (the hook needs -x): exit 2 saying so, nothing timed" "$([ "$rc" = 2 ] && grep -q 'no eslint under prototype/studio/node_modules (run npm ci there); nothing was timed' <<<"$out" && echo 1)" "rc=$rc $out"
 chmod +x "$S/node_modules/.bin/eslint"
+STUB_HANG=3 EDIT_LINT_PROBE_S=1 run all 2
+ok "eslint hangs: the probe (one call) stops at its cap, exit 2, no hook run timed (the tool does not hang)" \
+  "$([ "$rc" = 2 ] && grep -q 'eslint did not finish in 1 s on api/src/large.ts; nothing was timed' <<<"$out" && [ "$(wc -l < "$STUB_LOG")" = 1 ] && echo 1)" "rc=$rc $out"
+cp "$S/node_modules/.bin/eslint" "$T/eslint.ok"; printf 'not a script, no shebang\n' > "$S/node_modules/.bin/eslint"; run all 2
+ok "eslint executable but cannot be started (exec format error): exit 2 naming it, no traceback" \
+  "$([ "$rc" = 2 ] && grep -q 'eslint cannot be started (.*Exec format error' <<<"$out" && ! grep -q Traceback <<<"$out" && echo 1)" "rc=$rc $out"
+cp "$T/eslint.ok" "$S/node_modules/.bin/eslint"
 mv "$S/eslint.edit.config.js" "$T/cfg"; run all 2
 ok "no edit config: exit 2, nothing timed (never a fast PASS)" "$([ "$rc" = 2 ] && grep -q 'nothing was timed' <<<"$out" && [ ! -s "$STUB_LOG" ] && echo 1)" "rc=$rc $out"
 mv "$T/cfg" "$S/eslint.edit.config.js"; mv "$S/node_modules/.bin/eslint" "$T/eslint"; run all 2
