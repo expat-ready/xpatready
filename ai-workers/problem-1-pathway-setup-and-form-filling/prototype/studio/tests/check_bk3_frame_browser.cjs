@@ -108,9 +108,9 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
       if (width === 375 && onMain(url)) step(`${name}: the line itself fits at 375 px (the page's own sideways scroll is on main too: ${onMain(url)})`, x.lineFits, x);
       else if (width === 375) {
         const ok = !x.sideways && x.lineFits;
-        // LR-188: a failure names what runs past the edge first (the detail is cut at 300 characters) and keeps a screenshot
-        if (!ok) await p.screenshot({ path: path.join(SHOTS, `fail-375-${url.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.png`), fullPage: true }).catch(() => {});
-        step(`${name}: no sideways scroll at 375 px`, ok, { wide: x.wide, sideways: x.sideways, lineFits: x.lineFits, scrollWidth: x.scrollWidth });
+        // LR-188: a failure says what runs past the edge (short fields first: the detail is cut at 300 characters) and keeps a screenshot per user
+        if (!ok) await p.screenshot({ path: path.join(SHOTS, `fail-375-${actor ?? "anon"}-${url.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.png`), fullPage: true }).catch(() => {});
+        step(`${name}: no sideways scroll at 375 px`, ok, { scrollWidth: x.scrollWidth, sideways: x.sideways, lineFits: x.lineFits, wide: x.wide });
       }
       // axe on the band at both widths (target size bites only when the trail wraps at phone width).
       if (url === "/" || url === `/c/${vv}/forms` || url === `/cases/${caseId}` || url === `/cases/${caseId}/review`) {
