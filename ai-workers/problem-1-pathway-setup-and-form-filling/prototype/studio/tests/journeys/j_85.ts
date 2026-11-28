@@ -27,7 +27,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { fakeLegalHolds } from "../../ports/legal-hold.ts";
@@ -37,6 +37,7 @@ import { PgLegalHolds } from "../../api/src/platform/register/holds/adapter.ts";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j85", Number(process.argv[3] ?? 4485)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -74,7 +75,7 @@ if (!firmTok) { console.error("STOP  local sign-in refused (start the copy with 
 const ourEmail = table("plat_system_staff") ? `j85.owner.${run}@expatready.example` : "";
 if (ourEmail) { console.log("  note: stand-in: our Platform Owner written by SQL (PF-4s has no invite)"); rawSql(`with s as (insert into plat_system_staff (id, email, display_name, status) values (gen_random_uuid(), '${ourEmail}', 'Sample Platform Owner', 'ACTIVE') returning id) insert into plat_system_role_grant (id, staff_id, role_code) select gen_random_uuid(), id, 'platform-owner' from s`); }
 const ourTok: string | undefined = ourEmail ? (await j("POST", "/api/system/session/local", { email: ourEmail, secondStep: true })).body?.token : undefined;
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
 const p: Page = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));

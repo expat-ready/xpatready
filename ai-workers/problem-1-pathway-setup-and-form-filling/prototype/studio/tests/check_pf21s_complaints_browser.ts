@@ -8,13 +8,14 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { canAct, Complaint, KEY, nowLocal, Page as ComplaintPage, zonedToIso } from "../web/src/modules/platform/complaints/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4571), DBNAME = process.argv[3] ?? "xr_studio_screens_pf21s";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -65,7 +66,7 @@ ok("PF-21s setup: five complaints recorded through PF-21w (one in the other firm
 ok("PF-21s drawer time: 03:30 on the spring-forward day is 07:30Z and 12:00 on the fall-back day is 17:00Z", zonedToIso("2026-03-08T03:30", "America/Toronto") === "2026-03-08T07:30:00.000Z" && zonedToIso("2026-11-01T12:00", "America/Toronto") === "2026-11-01T17:00:00.000Z",
   [zonedToIso("2026-03-08T03:30", "America/Toronto"), zonedToIso("2026-11-01T12:00", "America/Toronto")]);
 ok("PF-21s drawer time fail: a summer time is not read with winter's offset (14:00 on 10 Jul 2026 is 18:00Z, not 19:00Z)", zonedToIso("2026-07-10T14:00", "America/Toronto") === "2026-07-10T18:00:00.000Z");
-const browser: Browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [], calls: string[] = [];
 async function newPage(tok: string, width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();

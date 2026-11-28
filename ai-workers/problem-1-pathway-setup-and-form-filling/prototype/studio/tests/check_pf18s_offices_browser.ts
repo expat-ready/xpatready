@@ -16,11 +16,12 @@
 // Sample firms only, on a fresh copy (offices are never removed). US$0, no model call; live AI off.
 // Screenshots (deviceScaleFactor 1) in product/screens/PF-18s/screenshots/. Run from prototype/:
 //   zsh studio/tools/isolated.sh pf18s 4719 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf18s_offices_browser.ts 4719 xr_studio_pf18s
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4719), process.argv[3] ?? "xr_studio_pf18s"];
@@ -55,7 +56,7 @@ const audits = (action: string, key: string) => Number(sql(`select count(*) from
 ok("PF-18s setup: the Sample firms, the Owner (user-R), the Case Officer (user-O) and firm B's staff signed in; firm A has no office rows", !!A && !!B && !!OFF && !!bStaff && sql(`select count(*) from platform_office where firm_id = '${A}'`) === "0");
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });

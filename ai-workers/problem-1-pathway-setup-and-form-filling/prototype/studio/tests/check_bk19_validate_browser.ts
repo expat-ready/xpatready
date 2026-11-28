@@ -8,12 +8,13 @@
 //     the Mac's Adobe run). Axe and no sideways scroll on each state; the not-validated words also at 1024 and 400 px. No model call (US$0).
 //   zsh studio/tools/isolated.sh rt_bk19b 4437 start && tsx studio/tests/check_bk19_validate_browser.ts 4437 xr_studio_rt_bk19b [shots folder]
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { createRequire } from "node:module";
 import { adobeValidated, asValidated, call, copyBytes, DB, fillEverything, firms, main, needVisitorVisa, ok, openCase, sql, yearsAgo } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = process.argv[2] ?? "4437", BASE = `http://localhost:${PORT}`, SHOTS = process.argv[4] ?? null;
 const T = { timeout: 30_000 };
@@ -33,7 +34,7 @@ await main("BK-19", "Read back a validated copy by screens (1440 px)", async () 
   const c = await openCase(vv, [{ role: "principal", name: "Sample Client A", dob: yearsAgo(40) }], { representative: f.rep, caseOfficers: [officer] });
   const P = c.subjects["Sample Client A"];
   await fillEverything(c.id);
-  const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   const errors: string[] = [];
   const dir = mkdtempSync(join(tmpdir(), "bk19-"));
   try {
