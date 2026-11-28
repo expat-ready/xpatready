@@ -59,6 +59,7 @@ PY
 echo 100 > "$T/used"
 export FX="$T" XR_GITHUB_API="https://stand-in.invalid" PATH="$T/bin:$PATH" LEAD_WATCH_STATE_DIR="$T/state" TMPDIR="$T/tmp" GH_TOKEN=gho_StandIn
 unset GITHUB_METER_DIR GITHUB_BUDGET_FILE
+export LEAD_WATCH_GATE=off   # LR-166's copy gate: off for the lite steps below, on in its own case at the end
 lite() { out=$(cd "$R" && timeout 60 bash "$L/lead-watch.sh" "$@" 2>&1); r=$?; }
 
 lite lite 30
@@ -108,4 +109,8 @@ echo full > "$T/state/last-check-mode"; echo 1 > "$T/state/last-check"; echo 490
 lite 30
 ok "full check over budget: one ACT, then the lite check runs and writes the stamp with mode lite" "$(grep -q '^ACT   github budget: 100 remaining is under lead-watch-full.*the lite check runs instead' <<<"$out" && grep -q 'mode lite' <<<"$out" && [ "$(cat "$T/state/last-check-mode")" = lite ] && [ "$(cat "$T/state/last-check")" != 1 ] && echo 1)" "$out"
 ok "... the stall guard still sees the missed checks; exit = every ACT + 1 (never the healthy 1)" "$(grep -q "^ACT   previous check ran" <<<"$out" && [ $r = "$(( $(grep -c "^ACT" <<<"$out") + 1 ))" ] && echo 1)" "exit $r: $out"
+# LR-166 met LR-175: lite mode runs after the copy gate, so a copy 25 behind origin/main is refused (exit 3) and no stamp moves.
+echo 1 > "$T/state/last-check"; for k in $(seq 25); do git -C "$R" commit -q --allow-empty -m "main $k"; done; git -C "$R" update-ref refs/remotes/origin/main HEAD; git -C "$R" reset -q --hard HEAD~25
+out=$(cd "$R" && LEAD_WATCH_GATE=on timeout 60 bash "$L/lead-watch.sh" lite 2>&1); r=$?
+ok "a stale copy (25 behind) is refused in lite mode too: exit 3, the stale-copy ACT, no stamp written" "$([ $r = 3 ] && grep -q '^ACT   stale copy (LR-166)' <<<"$out" && [ "$(cat "$T/state/last-check")" = 1 ] && ! grep -q 'mode lite' <<<"$out" && echo 1)" "exit $r: $out"
 finish

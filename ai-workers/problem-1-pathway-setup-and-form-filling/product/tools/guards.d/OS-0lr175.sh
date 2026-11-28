@@ -11,4 +11,5 @@ LR175 bold|product/tools/lead-watch-lite.sh|s/ready for lead read(?: and label)?
 LR175 window|product/tools/lead-watch-lite.sh|s/\[ "\$c0" -lt "\$qfrom" \] \&\& qfrom=\$c0/:/|check-lead-watch-lite.sh
 LR175 newest|product/tools/lead-watch-lite.sh|s/if m and (c\["n"\] not in ready or c\["t"\] >= ready\[c\["n"\]\]\[1\]):/if m:/|check-lead-watch-lite.sh
 LR175 litepush|product/tools/lead-watch-lite.sh|s/^  sp=\$(bash "\$TOOLS\/lead-stamp.sh" push "\$TOOLS" 2>\&1) .. echo "\$sp" .. ACT "\$sp"; fi$/  :; fi/|check-github-budget.sh
+LR175 litegate|product/tools/lead-watch.sh|s/^if \[ "\${LEAD_WATCH_GATE:-on}" != off \]; then cg=/if [ "${1:-}" != lite ] \&\& [ "${LEAD_WATCH_GATE:-on}" != off ]; then cg=/|check-lead-watch-lite.sh
 LR175 fallback|product/tools/lead-watch.sh|s/^  bash "\$TOOLS\/lead-watch-lite.sh" "\$SINCE"; exit/  exit/|check-lead-watch-lite.sh'

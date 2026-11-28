@@ -16,8 +16,6 @@ if [ "${1:-}" = app-view-read ]; then
   fi
   printf '%s\n' "$body" | bash "$(cd "$(dirname "$0")" && pwd)/app-view-save.sh"; exit $?
 fi
-# LR-175: the lite check (under 50 REST requests; writes the stamp with mode lite): lead-watch-lite.sh.
-case "${1:-}" in lite|--lite) exec bash "$(cd "$(dirname "$0")" && pwd)/lead-watch-lite.sh" "${2:-30}";; esac
 SINCE="${1:-30}"
 # gh through gh.sh: on a TLS failure the same reads go through curl with gh auth token (P-363; founder, 6 Nov).
 TOOLS="$(cd "$(dirname "$0")" && pwd)"; gh() { bash "$TOOLS/gh.sh" "$@"; }
@@ -43,6 +41,9 @@ fi
 # above stays local (no GitHub call). LEAD_WATCH_GATE=off only in tests of later steps.
 if [ "${LEAD_WATCH_GATE:-on}" != off ]; then cg=$(bash "$TOOLS/copy-gate.sh" "$TOOLS" 2>&1); cgr=$?
   [ "$cgr" = 0 ] || { grep -q '^ACT' <<<"$cg" && echo "$cg" | head -1 || echo "ACT   stale copy (LR-166): copy-gate.sh did not run ($(head -1 <<<"$cg"))"; exit 3; }; fi
+# LR-175: the lite check (under 50 REST requests; writes the stamp with mode lite): lead-watch-lite.sh. After LR-166's
+# copy gate, so a stale copy is refused in lite mode too (the gate is git only, no REST request).
+case "${1:-}" in lite|--lite) exec bash "$TOOLS/lead-watch-lite.sh" "${2:-30}";; esac
 mkdir -p "$STATE_DIR"
 act=0; say() { echo "$1"; echo "$1" >> "$SEEN"; }; ACT() { act=$((act+1)); echo "ACT   $1"; echo "ACT   $1" >> "$SEEN"; }
 # Private split (PS-1b, design/private-split-plan-2026-11-27.md): STATE.md is read where the records are (records-dir.sh:
