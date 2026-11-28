@@ -2,7 +2,7 @@
 
 current_lead: local_860bb0bd-a07a-4424-bbf4-18cb9203d572 Lead 14 · 28 Nov 18:2x IST (after Lead 13 local_6d6761de at ~190k beyond start, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-28 22:06 IST (clock): **Lead 14 (took over 18:22). Lab 🔴 Built 87/150 (58%), Proven 65/150 (43%), measured 3.5 rows/h, Built ETA 29 Nov 16:10 IST. #4106 merged 20:15 by the queue; #4109 merged directly 21:55 on the founder's yes (A458, P-214). 8 labelled A455/budget PRs (#4084-#4097) out of the queue on a red guards part 1/8 (check-tools-fresh first section) and pr-rules: lanes told to fix. Round allowances on #4111 (3), #4116 (3), #4075 (5), #3971 (5) refused to the Lead by the permission check: with the founder.**
+updated: 2026-11-29 00:10 IST (clock): **Lead 14. Lab 🔴 Built 93/154 (60%), Proven 70/154 (45%). Queue approved→merged median ~40 min (was 107). Held on review-round allowances (the Lead's allow lines are refused by the permission check; founder asked 22:10): #4111 #4116 #4075 #3971 #4049 #4085 #4175. Founder to decide: Mergify on the Claude Approvals check (ship-security follow-up).**
 
 ## Hand-over Lead 13 → Lead 14, 18:2x IST 28 Nov (reason: Lead 13 ~190k beyond its start read, P-446; no subagent running)
 **Do first:** create your check FIRST (cron 3,13,23,33,43,53, `run lead-watch; read STATE Start here`), CronDelete your gap check, send Lead 13 your CronList, rename "Lead 14 · 28 Nov <IST>", invoke `lead`, re-arm the lane watch. Every check STARTS with a full lead-watch run (the stamp); PR work without it tripped the standby gap alarm three times today.
