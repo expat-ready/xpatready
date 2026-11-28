@@ -569,7 +569,7 @@ event() {
         # taken off by hand, or on a requeue), so this event also comes when the failed batch is already covered. A covered
         # newest failed batch (a write-access line or OS-05's green full run) with the full run green on this head keeps
         # the label: nothing is left to ask, and taking it off again only dequeues the PR. A newer failed batch is not covered.
-        if has "$LABEL" && covered && fullproof "$head"; then echo "#$PR: dequeued, $LABEL kept: the failed merge batch run $held_rid is covered and the full run on ${head:0:9} is green (LR-189)"; return 0; fi
+        if has "$LABEL" && covered && fullproof "$head"; then echo "#$PR: dequeued, $LABEL kept: the failed merge batch run $held_rid is covered and nothing more is asked of ${head:0:9} (a green full run, or a records PR) (LR-189)"; return 0; fi
         if has "$LABEL"; then
           api -X DELETE "$API/repos/$REPO/issues/$PR/labels/review%3A%20approved" >/dev/null || { echo "#$PR: could not take the label off"; return 2; }
           labels=$(grep -vxF "$LABEL" <<< "$labels"); echo "#$PR: $LABEL taken off (failed merge batch run $held_rid)"
