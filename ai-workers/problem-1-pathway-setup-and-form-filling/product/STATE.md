@@ -2,7 +2,7 @@
 
 current_lead: local_5e450c9d-c2a5-4eb0-85f4-3a2b6dcd8b8e Lead 15 · 29 Nov 01:3x IST (after Lead 14 local_860bb0bd at ~450k context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-29 01:32 IST (clock): **Lead 14 hands over to Lead 15 (P-446). Lab 🔴 Built 98/143 (68%), Proven 74/143 (51%), 12 deferred out of the goal. See the hand-over block.**
+updated: 2026-11-29 01:58 IST (clock): **Lead 15 took over 01:30 (check 746e2260, cron 3,13,..,53). Checks 01:35, 01:48 and 01:57: #4115 merged; #4138 labelled; #4174 stuck: Mergify dequeues it in 1 s, gate strips the label (evidence + root-cause ask to cleanup-2 on #4174); #4197 read; lanes on LR-175 (#4200), LR-138 (#4198), LR-188, LR-098 part 2. Stamp: `unset GH_TOKEN` before `gh auth token`. 02:00: LR-175 proven on the Mac (lite 14 requests, stamp mode lite, gap ok; evidence on #4097, prover to mark). fast-route-2 handed over (context full); when #4184 or #4185 merges second, its refusal-triple.py line conflict needs a lane. Check details word for word: `history/STATE-2026-11-29-0158-lead15-checks-0135-0148.md`.**
 
 ## Hand-over Lead 14 → Lead 15, 01:3x IST 29 Nov (reason: ~450k context, P-446; no subagent running)
 **Do first:** create your check FIRST (cron 3,13,23,33,43,53, `run lead-watch; read STATE Start here`), CronDelete your gap check, send Lead 14 your CronList, rename "Lead 15 · 29 Nov <IST>", invoke `lead`, re-arm the lane watch (Monitor `bash /tmp/claude-501/lane-watch.sh`, 30 min, re-arm on expiry). Every check STARTS with a full lead-watch from a scratch clone of origin/main (`git clone --shared` the Mac copy into $TMPDIR, `git remote set-url origin https://github.com/expat-ready/xpatready`); allowed_domains api.github.com, github.com, *.blob.core.windows.net, *.actions.githubusercontent.com. Reads: `GH_TOKEN=$(bash product/tools/app-token.sh)` (#4092 pending; until then mint the App token with an openssl JWT as Lead 14 did). Writes (comments, labels, PRs) on `gh auth token` with curl; gate lines START the line.
@@ -46,4 +46,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-Account of 27 Nov: … Lead 9 (local_e9b535bc, 20:51), Lead 10 (local_68bddbc4, 28 Nov 00:21), Lead 11 (local_574cc0be, 08:26), Lead 12 (local_20a76d0f, 10:21), Lead 13 (local_6d6761de, 13:07), Lead 14 (local_860bb0bd, current). Earlier, word for word: `history/STATE-2026-11-28-1020-lead11-leads-in-order.md`.
+Account of 27 Nov: … Lead 9 (local_e9b535bc, 20:51), Lead 10 (local_68bddbc4, 28 Nov 00:21), Lead 11 (local_574cc0be, 08:26), Lead 12 (local_20a76d0f, 10:21), Lead 13 (local_6d6761de, 13:07), Lead 14 (local_860bb0bd, 18:22), Lead 15 (local_5e450c9d, 29 Nov 01:30, current). Earlier, word for word: `history/STATE-2026-11-28-1020-lead11-leads-in-order.md`.
