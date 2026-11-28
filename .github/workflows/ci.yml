@@ -407,6 +407,8 @@ jobs:
           node "$P/tools/static-sweeps.mjs" --self-test   # ENF-782a part 2: the sweep rule and the base comparison
           bash "$P/tools/check-flaky.sh"
           bash "$P/tools/check-approvals-policy.sh"   # LR-144 (P-849): approvals.yml observe, catch-all, no people seat, Code Review only on risky rules
+          python3 -I "$P/tools/repeat-findings.py" --self-test   # LR-138: findings repeated on 3+ PRs are grouped and listed
+          python3 -I "$P/tools/repeat-findings.py" --top 0   # LR-138: exits 2 when no finding is read (format drift); report only
           bash "$P/tools/check-write-token.sh"
           bash "$P/tools/check-steward-skill.sh"   # LR-149: PR Steward house rules (switches, never-touch paths, protected path)
           bash "$P/tools/live-ai-off.sh"   # OS-33 (P-175): no STUDIO_*_LIVE switch on by default
