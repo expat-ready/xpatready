@@ -12,4 +12,6 @@ LR181t bar|product/tools/edit-lint-timing.py|s/worst_t < bar else/worst_t < bar 
 LR181t limit|product/tools/edit-lint-timing.py|s/source_files()\[:limit\]/source_files()/|check-edit-lint-timing.sh
 LR181t probe|product/tools/edit-lint-timing.py|s/^    if probe.returncode not in (0, 1):$/    if False:/|check-edit-lint-timing.sh
 LR181t exec|product/tools/edit-lint-timing.py|s/ or (need == eslint and not os.access(eslint, os.X_OK))//|check-edit-lint-timing.sh
-LR181t empty|product/tools/edit-lint-timing.py|s/(limit is not None and limit < 1) or //|check-edit-lint-timing.sh'
+LR181t empty|product/tools/edit-lint-timing.py|s/(limit is not None and limit < 1) or //|check-edit-lint-timing.sh
+LR181t probecap|product/tools/edit-lint-timing.py|s/, timeout=PROBE_S)/)/|check-edit-lint-timing.sh
+LR181t oserror|product/tools/edit-lint-timing.py|s/^    except OSError as err:$/    except ValueError as err:/|check-edit-lint-timing.sh'

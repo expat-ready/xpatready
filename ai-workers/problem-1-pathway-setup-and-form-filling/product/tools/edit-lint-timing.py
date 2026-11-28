@@ -13,7 +13,8 @@ Exit 0 PASS, 1 FAIL, 2 cannot run (no eslint, no edit config, no hook, bad argum
 Before timing, it runs the hook's eslint command once on the largest file: the hook exits 0 at once when eslint fails (a
 broken plugin install, a Node mismatch, a bad config), which would time as a fast PASS, so a probe that does not end
 with eslint's 0 or 1 refuses instead (review of #4186). The probe also reads node_modules from disk once, so the first
-timed file does not pay that (~10 s on a fresh container).
+timed file does not pay that (~10 s on a fresh container). The probe stops at PROBE_S seconds, and an eslint that cannot be
+started (an exec format error) is also "cannot run", never a traceback with FAIL's exit 1 (review of #4186, round 2).
 """
 import json
 import os
@@ -26,6 +27,8 @@ HOOK = os.path.join(TOOLS, "edit-lint.sh")
 STUDIO = os.path.realpath(os.path.join(TOOLS, "..", "..", "prototype", "studio"))
 EXTS = (".ts", ".tsx", ".js", ".mjs", ".cjs", ".mts", ".cts")
 SKIP_DIRS = {"node_modules", "dist"}
+# The probe's own cap: well over a cold eslint start (~10 s), so only a hang reaches it (EDIT_LINT_PROBE_S: the test's).
+PROBE_S = float(os.environ.get("EDIT_LINT_PROBE_S") or 60)
 
 
 def source_files():
@@ -64,8 +67,15 @@ def main(argv):
         print("edit-lint timing: no studio source file found; nothing was timed")
         return 2
     # The hook's own eslint command (edit-lint.sh), run once directly: 0 clean or 1 findings means eslint works.
-    probe = subprocess.run([eslint, "-c", "eslint.edit.config.js", "--pass-on-unpruned-suppressions", "--no-warn-ignored",
-                            "--", files[0][1]], cwd=STUDIO, text=True, capture_output=True)
+    try:
+        probe = subprocess.run([eslint, "-c", "eslint.edit.config.js", "--pass-on-unpruned-suppressions", "--no-warn-ignored",
+                                "--", files[0][1]], cwd=STUDIO, text=True, capture_output=True, timeout=PROBE_S)
+    except subprocess.TimeoutExpired:
+        print(f"edit-lint timing: eslint did not finish in {PROBE_S:g} s on {files[0][1]}; nothing was timed")
+        return 2
+    except OSError as err:
+        print(f"edit-lint timing: eslint cannot be started ({err}); nothing was timed")
+        return 2
     if probe.returncode not in (0, 1):
         first = (probe.stderr or probe.stdout).strip().splitlines()[:1] or ["no output"]
         print(f"edit-lint timing: eslint does not run (exit {probe.returncode}: {first[0][:200]}); nothing was timed")
