@@ -19,6 +19,7 @@ if [ "$d" = - ]; then printf '%s' "$h"; else printf '%s' "$h" > "$d"; fi
 EOF
 printf '#!/bin/sh\n[ "$1 $2" = "auth token" ] && { echo gho_StandIn; exit 0; }\nexit 1\n' > "$T/bin/gh"; chmod +x "$T/bin/curl" "$T/bin/gh"
 echo 10 > "$T/used"; echo 1800000000 > "$T/reset"
+export LEAD_WATCH_GATE=off   # LR-166's copy gate is tested by check-copy-gate.sh; these are tests of later steps
 export FX="$T" XR_GITHUB_API="https://stand-in.invalid" GITHUB_METER_DIR="$T/meter" PATH="$T/bin:$PATH"; unset XR_APP_ID XR_APP_INSTALLATION_ID XR_APP_KEY_FILE GH_TOKEN GITHUB_TOKEN
 M="$TOOLS/github-meter.sh"; BF="$T/budget.tsv"
 printf '# test budget\nlead-watch-full\t2800\tline\nlead-watch-lite\t50\tline\n' > "$BF"; export GITHUB_BUDGET_FILE="$BF"
