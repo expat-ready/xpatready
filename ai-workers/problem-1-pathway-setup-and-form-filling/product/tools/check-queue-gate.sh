@@ -476,6 +476,19 @@ full 70 7 $HEAD1 in_progress ""; deq 7
 ok "event dequeued: a full run already running on the head: nothing started" "$([ $r = 0 ] && ! grep -q DISPATCH <<< "$log" && grep -q 'has not ended' <<< "$out" && echo 1)" "exit $r: $out / $log"
 nofull; full 71 7 $HEAD1 completed success; deq 7
 ok "event dequeued: a full run already green on the head: nothing started" "$([ $r = 0 ] && ! grep -q DISPATCH <<< "$log" && echo 1)" "exit $r: $out / $log"
+# LR-189: Mergify's dequeued again on a PR whose failed batch is already covered keeps the label (#4174, 28 Nov)
+c2() { jq -n --arg b "$1" --arg h "$HEAD1" '[{user: {login: "o"}, author_association: "OWNER", body: ("Reviewer: Approve " + $h)}, {user: {login: "o"}, author_association: "OWNER", body: $b}]' > "$T/fx/comments-7.json"; }
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 completed success; c2 "Batch failures covered: 880: shard (9) (passed in the full run)"; deq 7
+ok "LR-189: event dequeued, the failed batch covered by a write-access line, full run green on the head: the label stays, nothing started" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'kept' <<< "$out" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; c2 "Batch failures covered: 881: shard (9)"; deq 7
+ok "LR-189: event dequeued, the line names another batch run: the label comes off" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; c2 "Batch failures covered: 880: shard (3)"; deq 7
+ok "LR-189: event dequeued, the line misses the failed part: the label comes off" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; jobs 71 "shard (9):success"; c2 "no line"; deq 7
+ok "LR-189: event dequeued, no line but every failed part passed in the green full run (OS-05): the label stays" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'kept' <<< "$out" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 73 7 $OLD completed success; c2 "Batch failures covered: 880: shard (9)"; deq 7
+ok "LR-189: event dequeued, covered but the green full run is on an older head: the label comes off, the full run starts on the head" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && grep -qx "DISPATCH main 7 $HEAD1" <<< "$log" && echo 1)" "exit $r: $out / $log"
+cmt 7 o OWNER "Reviewer: Approve $HEAD1"; prj 7 $HEAD1 false "review: approved,dequeued"
 nofull; full 72 7 $HEAD1 completed failure; jobs 72 "shard (9):failure"; deq 7
 ok "event dequeued: a red full run on the same head: nothing started (a fix and a push first; never a cancel)" "$([ $r = 0 ] && ! grep -qE 'DISPATCH|RERUN' <<< "$log" && echo 1)" "exit $r: $out / $log"
 nofull; rm -f "$T/fx/pulls.json"; deq 7
