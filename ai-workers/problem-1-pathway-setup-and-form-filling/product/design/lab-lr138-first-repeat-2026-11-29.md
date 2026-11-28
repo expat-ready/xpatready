@@ -7,20 +7,21 @@ ship-security cloud lane (Opus 5.5 medium) for the tech lead.
 
 ## How it was found
 
-`python3 product/tools/repeat-findings.py --github 7` was run on main 610fb3e54 at 01:48 IST on 29 Nov. It read 1,433
-findings from 388 sources: the review.md and break-report.md files under product/screens, plus 7 days of PR comments.
-Four groups appear on 3 or more sources. Three of them are one bug class written three ways, so they are recorded here
-as one instance. The fourth is a process note, not a code finding (below).
+`python3 product/tools/repeat-findings.py --github 7` was run on main 610fb3e54 at 01:57 IST on 29 Nov. It read 3,225
+findings from the review.md and break-report.md files under product/screens, plus 7 days of PR comments. A screens
+folder and the PR its review names count as one PR. 13 groups appear on 3 or more PRs, every one uncovered. The two
+largest are the same bug class written two ways, and are recorded here as the first instance. The others are listed
+at the end, for the tech lead's choice of next instance.
 
 ## The instance: "a rule's test does not fail when the rule is removed"
 
 Bug class: **test proves nothing**. The test named for a rule passes with the rule deleted, so it guards nothing.
 
-| Group the tool printed | Sources | Where |
+| Group the tool printed | PRs | Where |
 |---|---|---|
-| "removed test fails rule" | 12 | #3657 and screens/AUD-3-3, B135, BK-19, C1.3-employer-link, FO-4sf, FO-9a-won, PF-4c, Q2-line-holders, QA-309, r1-96-p1, r1-96-p2 |
-| "failing rule test" | 3 | #3037 and screens/M3-S3, PF-13c |
-| "nothing proves test" | 3 | #3998, #4008 and screens/PF-8b-f6 |
+| "removed test fails rule fail" | 20 | #3657 (= screens/AUD-3-3), screens/AUD-4, B104-checkpoint-stage-one, B135, BK-19, C1.3-employer-link, CS-D6-2, FO-3a2b, FO-4sf, FO-5, FO-9a-won, FO-9s, PF-4c, Q2-line-holders, QA-309, QA-439-question-order, c92, qa-445, r1-96-p1, r1-96-p2 |
+| "nothing proves test" | 4 | #3998, #4008, screens/PF-8b-f6, PF-F1b |
+| "failing test green leaves removing" | 3 | screens/CS-D6-2, PF-10a, PF-F1 |
 
 Examples, word for word:
 * screens/C1.3-employer-link: "the race test passes with the row lock removed (STANDARDS §7 [M] 'a rule's test fails
@@ -50,15 +51,26 @@ found in review, late, round after round.
 When the fix lands, its PR adds a line to `product/tools/repeat-findings-handled.tsv`:
 `test fails removed rule<TAB><where the fix lives>`. From then on `repeat-findings.py` lists the group as covered.
 
-## The fourth group, not an instance
+## The other repeats (candidates for the next instance)
 
-"edits merges refresh second whichever" (#2444, #2590, #2595) is reviewers telling two PRs that touch one file which of
-them must refresh after the other merges. It is a merge-order note, not a code defect. The merge queue already serialises
-these. It needs no fix: it stays visible in the report, and no handled line is needed.
+Each is uncovered and seen on 3 or more PRs on 29 Nov (labels as printed; PR counts):
+* "characters invisible reason accepted database" (5), with "invisible passes text characters blank" (3): text made of
+  invisible or bidi characters passes a "filled" or reason check. A shared text validator would answer both.
+* "day utc firm's today use" (5): "today" is the UTC day, not the firm's day (P-607).
+* "long name page sideways zoom" (4): a long unbroken name pushes the page sideways at 720 px or 200 % zoom.
+* "characters units utf- counts limit" (3): a length limit counts UTF-16 units, not characters.
+* "lone reason surrogate gives nul" (3): a lone surrogate or NUL in a reason gives a 500.
+* "file nothing add added files" (3): a large upload on a door without its own line gets vague words.
+* "key answer echoed full names" (3): a key or answer echoed back in full.
+* "main merged now plus says" (3): a stale "plus seven merged" comment. This is wording only.
+* "edits merges refresh second whichever" (#2444, #2590, #2595): reviewers telling two PRs that touch one file which
+  must refresh after the other merges. It is a merge-order note, not a defect. The merge queue serialises these, and
+  it needs no fix.
 
 ## How the enforcer runs
 
-* **ci:** `python3 -I product/tools/repeat-findings.py --self-test` (8 planted cases) in the tools step.
+* **ci:** `python3 -I product/tools/repeat-findings.py --self-test` (11 planted cases) and a plain run, which exits 2
+  if no finding is read (format drift), in the tools step.
 * **The Lead's weekly check:** `python3 product/tools/repeat-findings.py --github 7`. With `--check` it exits 1 while a
   group on 3 or more sources has no handled line. It is not in ci with `--check`, because today's open instance would
   turn every PR red until its fix lands.
