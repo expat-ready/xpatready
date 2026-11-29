@@ -20,4 +20,7 @@ GSEL indexread|product/tools/guards-select.py|s/^            seen.add(INDEX)   #
 GSEL stalewire|product/tools/check-guards.sh|s/then bad=1; echo "FAIL  \$t opened files/then echo "FAIL  $t opened files/|check-guards-select.sh
 GSEL srcs|product/tools/check-guards.sh|s/sed "s#.\*#\$gd#"/sed "s#.*#OS-none.sh#"/|check-guards-select.sh
 GSEL shellrunner|../../.github/workflows/guards.yml|s/"\$RUNNER_TEMP\/changed"; then sel=; fi/"$RUNNER_TEMP\/changed"; then :; fi/|check-guard-parts.sh
-GSEL shellstrace|../../.github/workflows/guards.yml|s/command -v strace > \/dev\/null .. sel=/command -v strace > \/dev\/null/|check-guard-parts.sh'
+GSEL shellstrace|../../.github/workflows/guards.yml|s/command -v strace > \/dev\/null .. sel=/command -v strace > \/dev\/null/|check-guard-parts.sh
+GSEL zero|product/tools/guards-select.py|s/ if items else 0   # nothing selected: no part/ if items else 1/|check-guards-select.sh
+GSEL nightly|../../.github/workflows/guards.yml|s/\[ "\$GITHUB_EVENT_NAME" = pull_request \] .. sel=/true/|check-guard-parts.sh
+GSEL noparts|../../.github/workflows/guards.yml|s/\[ "\$N" = 0 \] .. \[ "\$PARTS" = skipped \]/[ "$N" = x ]/|check-guard-parts.sh'

@@ -339,7 +339,7 @@ def main(argv):
     items = weights([t for t in tests if t in st], [r for r in rows if r["k"] in sel])
     if args["plan"]:
         total = sum(s for s, _ in items)
-        n = max(1, min(MAX_PARTS, math.ceil(total / (TARGET_MIN * 60))))
+        n = min(MAX_PARTS, math.ceil(total / (TARGET_MIN * 60))) if items else 0   # nothing selected: no part
         print("MODE %s\nREASON %s\nROWS %d of %d\nMINUTES %.1f\nPARTS %d" % (mode, reason, len(sel), len(rows),
                                                                              total / 60, n))
         return 0

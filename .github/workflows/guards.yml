@@ -3,6 +3,11 @@
 # changes; separate from ci.yml (owned by the flow-fix lane) and not a merge condition. In parts since 23 Nov (one run took over 45 minutes with 363 rows); since 29 Nov only the rows a PR's files can affect, in as many parts as keep each near 8 min, at most 24 (Lead 16, P-863). US$0.
 name: guards
 on:
+  # F2 (Lead 18, 29 Nov, P-864): a PR runs only the parts its files touch, so every part also runs on main each night
+  # (and on demand): an event that is not a pull request runs everything. 21:47 UTC (03:17 IST), off the top of the hour.
+  schedule:
+    - cron: "47 21 * * *"
+  workflow_dispatch:
   pull_request:
     # SPD-2 item 5 (b): a draft runs only the light checks (ci's guard, pr-rules, module-cards); this runs on ready-for-review.
     types: [opened, synchronize, reopened, ready_for_review]
@@ -75,15 +80,17 @@ jobs:
           command -v strace || { sudo apt-get update -qq || true; sudo apt-get install -y -qq strace || echo "::warning::no strace: every row runs"; }
           T=ai-workers/problem-1-pathway-setup-and-form-filling/product/tools
           sel=--changed-git
+          [ "$GITHUB_EVENT_NAME" = pull_request ] || sel=   # the nightly and a dispatched run on main: every part
           command -v strace > /dev/null || sel=   # no strace, no map check: every row (a part never selects without it)
           if ! git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed" || grep -qxE "$T/(check-guards\.sh|guards-select\.py|guards-times\.tsv|guards-map\.tsv)|\.github/workflows/guards\.yml" "$RUNNER_TEMP/changed"; then sel=; fi
           out=$(bash "$T/check-guards.sh" --mutate $sel --plan) || { echo "$out"; exit 1; }
           echo "$out"
-          n=$(sed -n 's/^PARTS //p' <<< "$out"); case "$n" in [1-9]|[1-9][0-9]) ;; *) echo "::error::no part count from the plan"; exit 1;; esac
-          { echo "n=$n"; echo "parts=[$(seq -s, 1 "$n")]"; echo "changed=$sel"; } >> "$GITHUB_OUTPUT"
+          n=$(sed -n 's/^PARTS //p' <<< "$out"); case "$n" in [0-9]|[1-9][0-9]) ;; *) echo "::error::no part count from the plan"; exit 1;; esac
+          p=$(seq -s, 1 "$n")   # PARTS 0: the PR's files reach no guard test, so no part starts (a matrix needs one value)
+          { echo "n=$n"; echo "parts=[${p:-1}]"; echo "changed=$sel"; } >> "$GITHUB_OUTPUT"
   part:
     needs: plan
-    if: "${{ !github.event.pull_request.draft || startsWith(github.event.pull_request.head.ref, 'mergify/') }}"   # SPD-2 item 5 (b): as plan
+    if: "${{ needs.plan.outputs.n != '0' && (!github.event.pull_request.draft || startsWith(github.event.pull_request.head.ref, 'mergify/')) }}"   # SPD-2 item 5 (b): as plan; no part when the plan found none
     name: guards part ${{ matrix.part }}/${{ needs.plan.outputs.n }}
     runs-on: ubuntu-latest
     timeout-minutes: 45   # CI-PRE (19 Nov) and ENF-758 (20 Nov): the limit stays; the parts keep each run well under it
@@ -122,7 +129,9 @@ jobs:
         env:
           PLAN: ${{ needs.plan.result }}
           PARTS: ${{ needs.part.result }}
+          N: ${{ needs.plan.outputs.n }}
         run: |
-          echo "guards plan: $PLAN, parts: $PARTS"
+          echo "guards plan: $PLAN ($N parts), parts: $PARTS"
           [ "$PLAN" = success ] || { echo "::error::the guards plan did not succeed ($PLAN): see the plan job"; exit 1; }
+          [ "$N" = 0 ] && [ "$PARTS" = skipped ] && { echo "no guard test reads this PR's files: no part ran"; exit 0; }
           [ "$PARTS" = success ] || { echo "::error::a guards part did not succeed ($PARTS): see the guards part jobs"; exit 1; }
