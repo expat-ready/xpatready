@@ -1,4 +1,4 @@
-# Rule register (as of **P-863**, 29 Nov 08:0x IST; earlier: `history/RULES-2026-11-28-0950-lead11.md`)
+# Rule register (as of **P-867**, 29 Nov 14:4x IST; earlier: `history/RULES-2026-11-29-1440-lead19.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -9,8 +9,8 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 ## Goal and order (detail: `rules/goal-and-order.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
-| G-847 | Product restarted 29 Nov (P-863 replaces P-847's stop and P-853's restart line); lab tail runs alongside, calendar-bound lab rows in the background. | prose (STATE) | P-863, 29 Nov |
-| IDX-30 | P-850, P-851, P-854-P-859 in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
+| G-847 | Lab only, product paused (P-864 amends P-863); product restarts ~06:00-07:00 IST 30 Nov at the founder's first message on the next account (P-866), behind the speed gate F2, F3, E1, E2, E4, E6 due 03:00 IST (P-865); target 10 Works a day. | prose (STATE) | P-866, 29 Nov |
+| IDX-30 | P-850, P-851, P-854-P-859, P-867 (size exception #4301) in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
 | G-848 | Word for word in `rules/goal-and-order.md` › G-848 line (moved 29 Nov, size wall). | CI: queue-gate.sh (owed, lab-automation) | P-848, 27 Nov |
 | G-849 | Word for word in `rules/goal-and-order.md` › G-849 line (moved 29 Nov, size wall). | prose (approvals.yml owed, lab-ship-security) | P-849, 27 Nov |
 | IDX-1 | Milestone plans stand as recorded (M3 done 29/29 10 Nov; the Bake; the Chrome extension, 40 sessions); the decision list is word for word in `rules/goal-and-order.md` › Index lists. | prose | 12 Nov |
