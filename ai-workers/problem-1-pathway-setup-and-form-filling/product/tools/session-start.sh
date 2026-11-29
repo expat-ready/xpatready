@@ -7,10 +7,23 @@ PH="$ROOT/ai-workers/problem-1-pathway-setup-and-form-filling/product"
 cd "$ROOT" || exit 0; LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null)
 # P-87: the pre-push hook refuses pushes to main; switch it on in every copy (GitHub cannot lock main on this plan).
 [ -n "$(git config core.hooksPath)" ] || git config core.hooksPath .githooks 2>/dev/null
-# Pull at start (P-82): refresh origin and warn when this branch is behind; never fails the hook.
-# A clean copy is fast-forwarded to its upstream here, so the founder never has to pull by hand (Mac or cloud).
-behind=""
-if ! timeout 15 git fetch -q origin 2>/dev/null; then
+# E1 (Lead 18, 29 Nov; founder 13:04 IST "Can't my Mac copy and main always be in sync?"): the Lead's copy starts on
+# origin/main or the session does not start. lead-sync.sh fetches main only, stashes changed files by name, recuts or
+# merges main in, and proves 0 behind; when it refuses, this hook stops the session with its reason (continue: false).
+behind=""; sync=""
+case "$LANE" in lead|lead-stale)
+  sync=$(SYNC_FETCH_S=20 bash "$PH/tools/lead-sync.sh" start "$ROOT" 2>&1)
+  case "$sync" in REFUSED*)
+    jq -n --arg r "$sync" '{continue:false, stopReason:("Session not started: " + $r), systemMessage:$r,
+      hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:("STOP: " + $r + " Do nothing else in this session.")}}'
+    exit 0;; esac
+  LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null);;
+esac
+# Pull at start (P-82), other copies: fetch main and this branch's own upstream only (E1: never every branch: about 2,000
+# heads made the fetch slow and left tmp_pack files); a clean copy is fast-forwarded to its upstream; never fails the hook.
+up=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null | sed -n 's#^origin/##p')
+if [ -n "$sync" ]; then :
+elif ! timeout 15 git fetch -q origin main ${up:+"$up"} 2>/dev/null; then
   behind="NOTE: GitHub could not be reached at session start: this copy may be behind. Run git fetch and pull before working (P-82)."
 elif n=$(git rev-list --count HEAD..@{upstream} 2>/dev/null) && [ "$n" -gt 0 ]; then
   if [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ] && git merge -q --ff-only @{upstream} >/dev/null 2>&1; then
@@ -21,12 +34,9 @@ fi
 # under 24 h. After the fetch, a lead/* copy whose records are all on main, or whose base is over 24 h old, is recut onto
 # lead/<today IST> from origin/main; one that cannot be (unpushed work, changed files) gets a loud warning with the
 # exact commands (lead-age.sh recut, never losing work). Then the copy's age line.
+# E1: lead-sync.sh above replaces lead-age.sh recut at session start; its line and the age line are shown.
 age=""
-case "$LANE" in lead|lead-stale)
-  age=$(case "$behind" in "NOTE: GitHub could not be reached"*) LEAD_FETCH_FAILED=1;; *) LEAD_FETCH_FAILED=;; esac; LEAD_FETCH_FAILED=$LEAD_FETCH_FAILED bash "$PH/tools/lead-age.sh" recut 2>/dev/null)
-  LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null)
-  age=$(printf '%s\n%s' "$age" "$(bash "$PH/tools/lead-age.sh" line 2>/dev/null)" | sed '/^$/d');;
-esac
+case "$LANE" in lead|lead-stale) age=$(printf '%s\n%s' "$sync" "$(bash "$PH/tools/lead-age.sh" line 2>/dev/null)" | sed '/^$/d');; esac
 # A368 (#3506): every other role gets this copy's age against origin/main (copy-age.sh); the Lead's is lead-age.sh's above
 case "$LANE" in lead|lead-stale) ;; *) fe=1; grep -q "could not be reached" <<<"$behind" && fe=""; age=$(FETCHED=$fe bash "$PH/tools/copy-age.sh" 2>/dev/null);; esac
 case "$LANE" in
