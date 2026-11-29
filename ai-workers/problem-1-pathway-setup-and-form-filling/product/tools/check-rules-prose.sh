@@ -10,7 +10,7 @@ D=$(mktemp -d "${TMPDIR:-/tmp}/rpc.XXXXXXXX"); trap 'rm -rf "${D:?}"' EXIT
 R="$D/$PRODREL/RULES.md"; mkdir -p "$(dirname "$R")"
 g() { git -C "$D" "$@"; }
 g init -q -b main && g config user.email t@t && g config user.name t && g config commit.gpgsign false
-printf '| ID | Rule | Enforced by | As of |\n|---|---|---|---|\n| P-1 | Old prose rule. | prose | 1 Nov |\n| P-2 | Scripted rule. | script: x.sh | 2 Nov |\n' > "$R"
+printf '| ID | Rule | Enforced by | As of |\n|---|---|---|---|\n| P-1 | Old prose rule. | prose | 1 Nov |\n| P-2 | Scripted rule. | script: x.sh | 2 Nov |\n| P-4 | Held rule. | CI: pr-rules x.py | 3 Nov |\n' > "$R"
 g add -A && g commit -qm base && BASE=$(g rev-parse HEAD)
 try() {  # $1 a line to append (or a sed edit with -e), $2 message → runs the check on the new commit
   g checkout -q -B "t$RANDOM" "$BASE"
@@ -43,6 +43,21 @@ out=$(try '| P-3 | A rule with a \\| pipe in it. | prose | 29 Nov |' "escaped pi
 ok "BREAK: an escaped pipe in the Rule cell does not shift the Enforced-by cell (bare prose still refused)" "$([ $r = 1 ] && grep -q 'row P-3 (new) is enforced by "prose"' <<<"$out" && echo 1)" "exit $r: $out"
 out=$(try $'\n## Other table\n| ID | Owner | Note |\n|---|---|---|\n| P-9 | lead | prose |' "other table"); r=$?
 ok "a row of another table (not under the register header) is not read" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+# P-869 (2): the machine-enforced count (not prose, no part or owed, names CI, a hook or GitHub) may not drop.
+out=$(try '-e s/| CI: pr-rules x.py |/| prose (LR-155: pr-rules step owed) |/' "machine to prose"); r=$?
+ok "BREAK: a CI-enforced rule turned into prose, even with its LR row, drops the machine count and is refused, naming the row" "$([ $r = 1 ] && grep -q '^Rule P-869: the machine-enforced rules in RULES.md drop from 1 on the base to 0 on this PR (no longer counted: P-4 (now "prose (LR-155' <<<"$out" && grep -q 'Fix: keep the CI' <<<"$out" && echo 1)" "exit $r: $out"
+out=$(try '-e s/| CI: pr-rules x.py |/| CI: pr-rules x.py (part) |/' "machine to part"); r=$?
+ok "BREAK: a CI enforcer marked (part) no longer counts and is refused" "$([ $r = 1 ] && grep -q 'P-4 (now "CI: pr-rules x.py (part)")' <<<"$out" && echo 1)" "exit $r: $out"
+out=$(try '-e s/| CI: pr-rules x.py |/| CI: pr-rules x.py (owed, OS-3) |/' "machine to owed"); r=$?
+ok "BREAK: a CI enforcer marked owed no longer counts and is refused" "$([ $r = 1 ] && grep -q 'Rule P-869' <<<"$out" && echo 1)" "exit $r: $out"
+out=$(try '-e /^| P-4 |/d' "machine row removed"); r=$?
+ok "BREAK: a machine-enforced row removed is refused, naming it" "$([ $r = 1 ] && grep -q 'P-4 (row removed)' <<<"$out" && echo 1)" "exit $r: $out"
+out=$(try '-e s/| CI: pr-rules x.py |/| script: x.py |/' "machine to script"); r=$?
+ok "BREAK: a CI enforcer turned into a script run by hand is refused" "$([ $r = 1 ] && grep -q 'Rule P-869' <<<"$out" && echo 1)" "exit $r: $out"
+out=$(try '-e s/| CI: pr-rules x.py |/| hook: y.sh |/' "CI to hook"); r=$?
+ok "a CI enforcer swapped for a hook keeps the count and passes" "$([ $r = 0 ] && grep -q 'machine-enforced rows 1 -> 1' <<<"$out" && echo 1)" "exit $r: $out"
+out=$(try '| P-5 | New held rule. | GitHub: branch protection | 29 Nov |' "machine row added"); r=$?
+ok "a new GitHub-enforced row raises the count and passes" "$([ $r = 0 ] && grep -q 'machine-enforced rows 1 -> 2' <<<"$out" && echo 1)" "exit $r: $out"
 g checkout -q -B "t$RANDOM" "$BASE"; g rm -q "$R"; g commit -qm "RULES deleted"
 out=$(python3 -I "$C" --repo "$D" --base "$BASE" --head "$(g rev-parse HEAD)" 2>&1); r=$?
 ok "BREAK: RULES.md deleted (or moved) at the head fails closed, exit 2, never a silent pass (review I1)" "$([ $r = 2 ] && grep -q 'moved or deleted' <<<"$out" && echo 1)" "exit $r: $out"
