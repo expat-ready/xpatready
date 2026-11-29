@@ -38,6 +38,15 @@ r=$(run); ok "parked before its last message: still blocks" "$(grep -q 'Rule A46
 printf 'cse_01AAA\t2026-11-29T08:45:00Z\t\n' > "$T/p.tsv"
 r=$(run); ok "parked with no reason: still blocks" "$(grep -q 'Rule A468' <<<"$r" && echo 1)" "$r"
 : > "$T/p.tsv"
+{ nav 2026-11-29T08:30:00Z https://claude.ai/code/session_01AAA; typn 2026-11-29T08:31:00Z; jq -nc '{type:"assistant",timestamp:"2026-11-29T08:31:30Z",message:{content:[{type:"tool_use",name:"mcp__Claude_Browser__computer",input:{action:"key",text:"cmd+Return"}}]}}'; } > "$T/t.jsonl"
+r=$(run); ok "cmd+Return only queues on claude.ai: still blocks" "$(grep -q 'Rule A468' <<<"$r" && echo 1)" "$r"
+{ jq -nc '{type:"assistant",timestamp:"2026-11-29T08:30:00Z",message:{content:[{type:"tool_use",name:"mcp__remote-devices__Claude_Browser__navigate",input:{url:"https://claude.ai/code/session_01AAA"}}]}}'; jq -nc '{type:"assistant",timestamp:"2026-11-29T08:31:00Z",message:{content:[{type:"tool_use",name:"mcp__remote-devices__Claude_Browser__computer",input:{action:"type",text:"go"}}]}}'; jq -nc '{type:"assistant",timestamp:"2026-11-29T08:31:10Z",message:{content:[{type:"tool_use",name:"mcp__remote-devices__Claude_Browser__computer",input:{action:"key",text:"Return"}}]}}'; } > "$T/t.jsonl"
+r=$(run); ok "the remote-devices browser counts too" "$([ -z "$r" ] && echo 1)" "$r"
+: > "$T/t.jsonl"; : > "$T/p.tsv"; r=$(run)
+cmd=$(grep -o "printf .*lanes-parked.tsv" <<<"$r" | sed "s#<reason>#waits on the founder#; s#ai-workers/problem-1-pathway-setup-and-form-filling/product/state/lanes-parked.tsv#$T/root/ai-workers/problem-1-pathway-setup-and-form-filling/product/state/lanes-parked.tsv#")
+mkdir -p "$T/root/ai-workers/problem-1-pathway-setup-and-form-filling/product/state"; (cd "$T/root" && NOW=$NOW eval "$cmd")
+r=$(NOW=$NOW python3 -I "$G" --view "$T/v.json" --transcript "$T/t.jsonl" --parked "$T/root/ai-workers/problem-1-pathway-setup-and-form-filling/product/state/lanes-parked.tsv")
+ok "the printed park command, run from the copy root, parks the lane" "$([ -z "$r" ] && echo 1)" "$r ($cmd)"
 for l in "$(lane 'Lead 16 (ended)' cloud need_input 'x' 2026-11-29T08:20:00Z cse_01E)" "$(lane 'RBC deck' mac need_input 'resume' 2026-11-29T08:20:00Z cse_01M)" "$(lane 'Lab lane done' cloud completed '' 2026-11-29T08:20:00Z cse_01C)" "$(lane 'Lab lane idle' cloud active 'none' 2026-11-29T08:20:00Z cse_01D)"; do
   view 2026-11-29T08:50:00Z "[$l]"; r=$(run); ok "not a waiting cloud lane, no block: $(jq -r .title <<<"$l")" "$([ -z "$r" ] && echo 1)" "$r"; done
 view 2026-11-29T08:50:00Z "[$(lane 'Lab lane A455' cloud review_ready 'open my three PRs' 2026-11-29T08:20:00Z cse_01F)]"

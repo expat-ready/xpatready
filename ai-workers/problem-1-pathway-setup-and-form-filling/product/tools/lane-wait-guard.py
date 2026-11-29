@@ -6,7 +6,7 @@ and the Lead has not answered it since the lane's last message.
 A lane waits when the saved app view (state/app-view-latest.json, written by lead-watch.sh app-view-read) shows it in the
 cloud, not "(ended)", with state need_input, blocked or failed, or with a non-empty "waits_for". It is answered when the
 Lead's transcript shows, after the lane's last_message_at: a browser navigate to that lane's claude.ai/code page (built-in
-browser or Chrome), then a typed message and Return or Enter (sent), before the next navigate. A lane the Lead leaves waiting on purpose is
+browser or Chrome), then a typed message and a plain Return or Enter (sent; cmd+Return only queues on claude.ai), before the next navigate. A lane the Lead leaves waiting on purpose is
 written in state/lanes-parked.tsv ("<session id>\t<ISO time>\t<reason>"), which counts only after the lane's last message.
 
 A missing, unreadable or over-60-minute-old view never blocks (B197 keeps the view fresh); a transcript that cannot be
@@ -18,8 +18,8 @@ import argparse, json, os, re, sys, time
 from datetime import datetime, timezone
 
 WAIT_STATES = {"need_input", "blocked", "failed"}
-NAV = re.compile(r"^mcp__(Claude_Browser|claude-in-chrome)__navigate$")
-BROWSER = re.compile(r"^mcp__(Claude_Browser|claude-in-chrome)__")
+NAV = re.compile(r"^mcp__(remote-devices__)?(Claude_Browser|claude-in-chrome)__navigate$")
+BROWSER = re.compile(r"^mcp__(remote-devices__)?(Claude_Browser|claude-in-chrome)__")
 MAX_VIEW_AGE = 3600
 
 
@@ -58,7 +58,7 @@ def actions(path):
                         out.append((t, "nav", str(i.get("url", ""))))
                     elif BROWSER.match(n) and (i.get("action") == "type" or "form_input" in n):
                         out.append((t, "type", ""))
-                    elif BROWSER.match(n) and i.get("action") == "key" and re.search(r"\b(Return|Enter)\b", str(i.get("text", ""))):
+                    elif BROWSER.match(n) and i.get("action") == "key" and re.fullmatch(r"\s*(Return|Enter)\s*", str(i.get("text", ""))):
                         out.append((t, "send", ""))
     return out
 
@@ -114,7 +114,7 @@ def main():
               f'{lane.get("last_message_at", "?")}: "{(waits or lane.get("state", ""))[:140]}". Fix: open '
               f'https://claude.ai/code/session_{k} in the built-in browser and type the answer or next step (founder A468), '
               f'or park it with a reason: printf \'%s\\t%s\\t%s\\n\' {lane.get("session_id")} "$(date -u +%FT%TZ)" "<reason>" '
-              f'>> product/state/lanes-parked.tsv')
+              f'>> ai-workers/problem-1-pathway-setup-and-form-filling/product/state/lanes-parked.tsv (from the copy root)')
     return 0
 
 
