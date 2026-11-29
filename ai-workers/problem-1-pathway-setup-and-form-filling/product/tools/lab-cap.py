@@ -18,7 +18,8 @@ The open PRs come from GitHub (gh api, one page of 100) or from LAB_PRS, a JSON 
                                  lanes), 2 when the open PRs cannot be read (the hook refuses then too: fails closed)
   python3 -I lab-cap.py record   the brief on stdin: a lab start is written to LAB_STARTS (nothing else is)
 E6 WIP cap (Lead 19, 29 Nov; P-866): any lane start but a Lead's ("Item: none (lead)") is refused while WIP_CAP (12)
-open lane PRs exist (not drafts, not labelled records, not on a lead/* branch); `lab-cap.py wip` is lead-watch's report
+open lane PRs exist (a claude/* branch, not a draft, not labelled records, not a bot's, updated in the last
+WIP_ACTIVE_H, 24, hours); `lab-cap.py wip` is lead-watch's report
 line (an ACT at or over the cap). No PR is held. Every start but a Lead's reads the open PRs, so an unreadable list
 refuses it (fails closed).
 Used by lane-preflight.sh --hook. Test: check-lab-cap.sh.
@@ -54,8 +55,11 @@ def open_prs():
         with open(f, encoding="utf-8") as h:
             rows = json.load(h)
     else:
-        r = subprocess.run(["gh", "api", "repos/{owner}/{repo}/pulls?state=open&per_page=100"],
-                           capture_output=True, text=True, timeout=10)
+        for _ in range(2):   # one retry: a GitHub blip should not refuse a start (fresh review of the WIP cap)
+            r = subprocess.run(["gh", "api", "repos/{owner}/{repo}/pulls?state=open&per_page=100"],
+                               capture_output=True, text=True, timeout=10)
+            if r.returncode == 0:
+                break
         if r.returncode != 0:
             raise ValueError(f"gh api failed: {(r.stderr or r.stdout).strip()[:200]}")
         rows = json.loads(r.stdout)
@@ -109,11 +113,22 @@ def lanes(rows, at, hours, start_min):
     return out
 
 
-def wip(rows):
-    """E6 (Lead 19, P-866): the open lane PRs: not drafts, not records, not the Lead's own (lead/* branches)."""
-    return [p.get("number") for p in rows if isinstance(p, dict) and not p.get("draft")
-            and not any(l.get("name") == "records" for l in p.get("labels") or [])
-            and not ((p.get("head") or {}).get("ref") or "").startswith("lead/")]
+def wip(rows, at=None, hours=None):
+    """E6 (Lead 19, P-866): the open lane PRs: a lane's claude/* branch, not a draft, not records, not a bot's
+    (Dependabot, Mergify), updated in the last WIP_ACTIVE_H (24) hours (an old, dormant PR is not a running lane)."""
+    at = at or now(); hours = float(os.environ.get("WIP_ACTIVE_H", "24")) if hours is None else hours
+    out = []
+    for p in rows:
+        if not isinstance(p, dict) or p.get("draft"):
+            continue
+        ref = (p.get("head") or {}).get("ref") or ""; user = p.get("user") or {}
+        if (not ref.startswith("claude/") or user.get("type") == "Bot" or (user.get("login") or "").endswith("[bot]")
+                or any(l.get("name") == "records" for l in p.get("labels") or [])):
+            continue
+        t = datetime.datetime.fromisoformat((p.get("updated_at") or "").replace("Z", "+00:00"))
+        if (at - t).total_seconds() <= hours * 3600:
+            out.append(p.get("number"))
+    return out
 
 
 def main(argv):
@@ -126,7 +141,7 @@ def main(argv):
         if n >= wcap:
             print(f"ACT   wip: {n} open lane PRs, at or over the cap of {wcap} (E6, P-866): new lane starts are refused until some merge")
             return 1
-        print(f"wip   {n} open lane PRs (cap {wcap}, E6; records and lead/* not counted)"); return 0
+        print(f"wip   {n} open lane PRs (cap {wcap}, E6: claude/* branches, not drafts, records or bots, updated in 24 h)"); return 0
     brief = sys.stdin.read()
     if argv == ["record"]:
         if lab_start(brief):
@@ -141,10 +156,10 @@ def main(argv):
         rows = open_prs()
         open_wip = wip(rows)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
-        print(f"the open PRs could not be read ({e}), so this lane start is refused (fails closed)")
+        print(f"the open PRs could not be read ({e}), so this lane start is refused (fails closed; try again in a minute)")
         return 2
     if len(open_wip) >= wcap:   # E6: finish before starting
-        print(f"{len(open_wip)} open lane PRs, at or over the cap of {wcap} (E6, P-866; records and lead/* not counted): finish before starting")
+        print(f"{len(open_wip)} open lane PRs, at or over the cap of {wcap} (E6, P-866: claude/* branches, not drafts, records or bots, updated in 24 h): finish before starting")
         return 1
     if not lab_start(brief):
         return 0

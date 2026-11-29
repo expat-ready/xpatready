@@ -53,8 +53,13 @@ lc $'Build it.\nItem: R1.4'; ok "E6: 12 open lane PRs refuse a product start (WI
 lc $'/lead: take over.\nItem: none (lead)'; ok "E6: ... never a Lead start" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 { many 11; pr 201 "runtime: R1.9 — d" s1 2026-11-29T02:00:00Z claude/d-1 | jq '.draft=true'; pr 202 "lead: records" s2 2026-11-29T02:00:00Z lead/2026-11-29; pr 203 "lab register batch" s3 2026-11-29T02:00:00Z claude/r '[{"name":"records"}]'; } | plant
 lc $'Build it.\nItem: R1.4'; ok "E6: 11 lane PRs plus a draft, a lead/* PR and a records PR: under the cap, the start passes" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
-out=$(LAB_PRS="$T/prs.json" python3 -I "$LC" wip); r=$?; ok "E6: lab-cap.py wip under the cap: one wip line, exit 0" "$([ $r = 0 ] && grep -q '^wip   11 open lane PRs (cap 12' <<<"$out" && echo 1)" "exit $r: $out"
-{ many 12; } | plant; out=$(LAB_PRS="$T/prs.json" python3 -I "$LC" wip); r=$?
+{ many 11; pr 301 "build(deps): bump x" "" 2026-11-29T02:00:00Z dependabot/npm/x | jq '.user={login:"dependabot[bot]",type:"Bot"}'
+  pr 302 "merge queue" "" 2026-11-29T02:00:00Z mergify/merge-queue/abc; pr 303 "runtime: R1.3 — old" s9 2026-11-27T02:00:00Z claude/old-1
+  pr 304 "fix" "" 2026-11-29T02:00:00Z fix/elsewhere; pr 305 "auto" "" 2026-11-29T02:00:00Z claude/auto-bot-x | jq '.user={login:"github-actions[bot]",type:"Bot"}'; } | plant
+lc $'Build it.\nItem: R1.4'; ok "E6: a Dependabot PR, a Mergify batch, a bot on a claude/ branch, a PR not updated in 24 h and a non-claude/ branch are not lane PRs (11 counted): passes (fresh review)" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+WIP_ACTIVE_H=100 lc $'Build it.\nItem: R1.4'; ok "E6: ... with a 100 h window the old claude/ PR counts too (12): refused" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
+out=$(LAB_PRS="$T/prs.json" LAB_NOW=$NOW python3 -I "$LC" wip); r=$?; ok "E6: lab-cap.py wip under the cap: one wip line, exit 0" "$([ $r = 0 ] && grep -q '^wip   11 open lane PRs (cap 12' <<<"$out" && echo 1)" "exit $r: $out"
+{ many 12; } | plant; out=$(LAB_PRS="$T/prs.json" LAB_NOW=$NOW python3 -I "$LC" wip); r=$?
 ok "E6: lab-cap.py wip at the cap: an ACT, exit 1 (report only)" "$([ $r = 1 ] && grep -q '^ACT   wip: 12 open lane PRs, at or over the cap of 12' <<<"$out" && echo 1)" "exit $r: $out"
 out=$(LAB_PRS="$T/missing.json" python3 -I "$LC" wip); r=$?; ok "E6: lab-cap.py wip unreadable: an ACT, exit 2" "$([ $r = 2 ] && grep -q '^ACT   wip: the open PRs could not be read' <<<"$out" && echo 1)" "exit $r: $out"
 ok "E6: lead-watch.sh step 2h3 prints it every check and counts its ACT" "$(grep -qF 'wipl=$(python3 -I "$TOOLS/lab-cap.py" wip 2>&1); echo "$wipl"; act=$((act + $(grep -c '"'"'^ACT'"'"' <<<"$wipl")))' "$TOOLS/lead-watch.sh" && echo 1)" "step 2h3"
