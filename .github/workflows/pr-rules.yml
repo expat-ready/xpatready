@@ -123,6 +123,11 @@ jobs:
       - name: no personal name in the PR title or body (AGENTS rule 5)
         if: "${{ !cancelled() }}"
         run: printf '%s\n%s\n' "$TITLE" "$BODY" | bash "$T/names-check.sh"
+      # LR-155 slice (audit top 15 no. 2; P-611a): a tool whose header declares a hook is wired in .claude/settings.json (or
+      # called by a wired tool), or hook-unwired.tsv says why not. Every PR. Test: product/tools/check-hook-wiring.sh.
+      - name: every declared hook is wired or listed with its reason (P-611a)
+        if: "${{ !cancelled() }}"
+        run: python3 -I "$T/hook-wiring.py"
       # LR-155 rules-enforce-ci (audit row 17 (c); AGENTS rule 8, P-188): a STATE.md or RULES.md row a PR removes is word
       # for word in another record on the PR (history/, rules/); a size trim moves, never cuts. Every PR, records-only
       # included (the Lead's records PRs are its point). HEAD^1..HEAD of the merge commit (fetch-depth 2). Test:
