@@ -6,3 +6,5 @@
 removed test fails rule	pr-rules step "an app-code PR names one mutation per rule under Done when" (product/tools/mutation-check.py)
 test failing removing	pr-rules step "an app-code PR names one mutation per rule under Done when" (product/tools/mutation-check.py)
 nothing proves test	pr-rules step "an app-code PR names one mutation per rule under Done when" (product/tools/mutation-check.py)
+# Second instance, "today" is the UTC day, not the firm's day (5 PRs; Lead 15, 29 Nov):
+utc day today	ci tools step "utc-day-check.py" (product/tools/utc-day-check.py): an added app-code line that cuts a timestamp to a day, or calls a UTC-day helper (dayOf, day, isoDay) on the clock or now, needs "utc-day: <why>". Covers 4 of the 5 findings (CS-D7, PF-15, FO-7t-3, r1-96-p2); a day cut in SQL (R1.79-part1) is a stated limit, not covered
