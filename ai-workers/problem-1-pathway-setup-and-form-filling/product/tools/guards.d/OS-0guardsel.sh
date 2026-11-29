@@ -1,0 +1,16 @@
+# Lead 16 (29 Nov, P-863): guards-select.py runs only the guard rows a PR's files can affect, fails closed, and deals the
+# parts by measured time; each row switches one part of it off, so check-guards-select.sh must then fail.
+TESTS="$TESTS check-guards-select.sh"
+MUT="$MUT"'
+GSEL map|product/tools/guards-select.py|s/if len(c) == 2 and not line.startswith("#"):/if False:/|check-guards-select.sh
+GSEL reads|product/tools/guards-select.py|s/ts = {t for t in alltests if p in files\[t\]}/ts = set()/|check-guards-select.sh
+GSEL unmapped|product/tools/guards-select.py|s/return "all", "unmapped/return "selected", "unmapped/|check-guards-select.sh
+GSEL runner|product/tools/guards-select.py|s/^    if hit:/    if False:/|check-guards-select.sh
+GSEL listing|product/tools/guards-select.py|s/for t in alltests if d in files\[t\] or any/for t in alltests if any/|check-guards-select.sh
+GSEL newtest|product/tools/guards-select.py|s/ or r\["t"\] in new or / or /|check-guards-select.sh
+GSEL newname|product/tools/guards-select.py|s/^        ts .= {t for t in new if names(TREL + t, base)}$/        pass/|check-guards-select.sh
+GSEL strace|product/tools/guards-select.py|s/if not shutil.which("strace"):/if False:/|check-guards-select.sh
+GSEL stale|product/tools/guards-select.py|s/return 1 if miss else 0/return 0/|check-guards-select.sh
+GSEL deal|product/tools/guards-select.py|s/i = min(range(n), key=lambda j: (load\[j\], j))/i = 0/|check-guards-select.sh
+GSEL paths|product/tools/guards-select.py|s/mine = \[(s, p) for s, p in changed if on_paths(p, pats)\]/mine = changed/|check-guards-select.sh
+GSEL wire|../../.github/workflows/guards.yml|s/fromJSON(needs.plan.outputs.parts)/fromJSON(.[1, 2].)/|check-guard-parts.sh'

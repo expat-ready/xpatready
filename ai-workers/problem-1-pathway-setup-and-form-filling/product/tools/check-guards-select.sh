@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Lead 16 (29 Nov, P-863): guards-select.py runs only the guard rows a PR's files can affect, fails closed, and deals the
+# parts by measured time. A throwaway tree with guards.yml's real paths, a fixture map, times and items; a stand-in
+# strace on PATH (selection only asks whether strace is there). US$0, no network.
+#   bash product/tools/check-guards-select.sh
+set -u
+. "$(dirname "$0")/guard-test-lib.sh"
+T=$(mktemp -d "${TMPDIR:-/tmp}/gsel.XXXXXXXX") && [ -d "$T" ] || { echo "no temp dir: nothing was checked"; exit 2; }; trap 'rm -rf "$T"' EXIT
+R="$T/r"; D="$R/$PRODREL/tools"; mkdir -p "$D/guards.d" "$D/sub" "$R/.github/workflows" "$T/bin"
+cp "$TOOLS/guards-select.py" "$D/"; cp "$TOOLS/../../../../.github/workflows/guards.yml" "$R/.github/workflows/"
+printf '#!/bin/sh\nexit 0\n' > "$T/bin/strace"; chmod +x "$T/bin/strace"
+X="$PRODREL/tools"
+printf 'echo a\n' > "$D/a.sh"; printf 'echo b\n' > "$D/b.sh"; printf 'echo z\n' > "$D/z.sh"; printf 'x\n' > "$D/sub/s.txt"
+printf '. a.sh\n' > "$D/check-a.sh"; printf '. b.sh; ls sub; bash helper.sh\n' > "$D/check-b.sh"; printf 'run new-tool.sh; . new-lib.sh\n' > "$D/check-new.sh"; printf 'echo lib\n' > "$D/new-lib.sh"
+printf 'echo helper; cat later.sh\n' > "$D/helper.sh"
+# the map: check-a reads a.sh; check-b reads b.sh, helper.sh and lists sub/; check-new is not in it yet
+printf 'check-a.sh\t%s/a.sh\ncheck-b.sh\t%s/b.sh\ncheck-b.sh\t%s/helper.sh\ncheck-b.sh\t%s/sub/\n' "$X" "$X" "$X" "$X" > "$D/guards-map.tsv"
+for f in check-guards.sh guards-select.py guards-times.tsv guards-map.tsv; do printf 'check-a.sh\t%s/%s\n' "$X" "$f" >> "$D/guards-map.tsv"; done
+printf 'check-a.sh\t.github/workflows/guards.yml\n' >> "$D/guards-map.tsv"   # mapped, so only the runner rule makes them run every row
+cat > "$T/items" <<EOF
+TEST check-a.sh
+TEST check-b.sh
+TEST check-new.sh
+ROW 0 A1|product/tools/a.sh|s/a/x/|check-a.sh|OS-a.sh
+ROW 1 A2|product/tools/a.sh|s/echo/true/|check-a.sh|OS-a.sh
+ROW 2 B1|product/tools/b.sh|s/b/x/|check-b.sh|OS-b.sh
+ROW 3 B2|product/tools/helper.sh|s/helper/x/|check-b.sh|OS-b.sh
+ROW 4 N1|product/tools/new-tool.sh|s/n/x/|check-new.sh|OS-n.sh
+EOF
+printf 'ROW\tA1\tcheck-a.sh\t300\nROW\tA2\tcheck-a.sh\t300\nROW\tB1\tcheck-b.sh\t600\nROW\tB2\tcheck-b.sh\t60\nROW\tN1\tcheck-new.sh\t60\nTEST\tcheck-a.sh\tcheck-a.sh\t10\n' > "$D/guards-times.tsv"
+sel() {  # $1 changed-file text ("" = no --changed) → "mode: k k k"
+  local o a=(--items "$T/items" --part 1/1)
+  [ -n "$1" ] && { printf '%b' "$1" > "$T/ch"; a+=(--changed "$T/ch"); }
+  o=$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" "${a[@]}") || { echo "exit $?"; return; }
+  echo "$(sed -n '1s/^# \([a-z]*\):.*/\1/p' <<< "$o"): $(sed -n 's/^ROW \([0-9]*\) .*/\1/p' <<< "$o" | sort -n | tr '\n' ' ')"
+}
+is() { local r; r=$(sel "$2"); ok "$1" "$([ "$r" = "$3" ] && echo 1)" "got '$r', want '$3'"; }
+is "one tool changed (a.sh): only the rows of the test that reads it, and the new test's" "$X/a.sh\n" "selected: 0 1 4 "
+o=$(printf '%s/a.sh\n' "$X" > "$T/ch"; PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --changed "$T/ch" --part 1/1 | sed -n 's/^TEST //p' | tr '\n' ' ')
+ok "... and only the plain tests that read it, plus the test not in the map yet" "$([ "$o" = "check-a.sh check-new.sh " ] && echo 1)" "got '$o'"
+is "a file a test reaches through a helper (helper.sh): that test's rows" "$X/helper.sh\n" "selected: 2 3 4 "
+is "an unmapped file (z.sh, no test reads it): every row (fail closed)" "$X/z.sh\n" "all: 0 1 2 3 4 "
+for f in check-guards.sh guards-select.py guards-times.tsv guards-map.tsv; do
+  is "the runner changed ($f): every row" "$X/$f\n" "all: 0 1 2 3 4 "; done
+is "guards.yml changed: every row" ".github/workflows/guards.yml\n" "all: 0 1 2 3 4 "
+is "no changed-file list: every row" "" "all: 0 1 2 3 4 "
+r=$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --changed "$T/nope" --part 1/1 | head -1)
+ok "a changed-file list that cannot be read: every row" "$(grep -q '^# all: cannot read --changed' <<< "$r" && echo 1)" "$r"
+is "a guards.d file changed: the rows it defines" "$X/guards.d/OS-b.sh\n" "selected: 2 3 4 "
+is "a file added to a folder a test lists (sub/): that test's rows" "A\t$X/sub/new.txt\n" "selected: 2 3 4 "
+is "a file added that a traced script names (later.sh, named in helper.sh): that test's rows" "A\t$X/later.sh\n" "selected: 2 3 4 "
+is "a file added that only a test not in the map names (new-tool.sh): no fail-closed, its rows run" "A\t$X/new-tool.sh\n" "selected: 4 "
+is "a file changed that only a test not in the map names (new-lib.sh): its rows run, no fail-closed" "$X/new-lib.sh\n" "selected: 4 "
+is "a file off guards.yml's paths (app code): no row" "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/x.ts\n" "selected: "
+printf '%s/a.sh\n' "$X" > "$T/ch"; r=$(env PATH=/nonexistent "$(command -v python3)" -I "$D/guards-select.py" --items "$T/items" --changed "$T/ch" --part 1/1 2>&1 | head -1)
+ok "strace missing (the map cannot be checked): every row" "$(grep -q '^# all: strace is missing' <<< "$r" && echo 1)" "$r"
+# the deal: every item once over the parts, longest first to the lightest part
+: > "$T/u"; for i in 1 2 3; do PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --part "$i/3" | grep -v '^#' >> "$T/u"; done
+ok "parts 1..3 run every test and row exactly once" "$([ "$(sort "$T/u")" = "$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --part 1/1 | grep -v '^#' | sort)" ] && echo 1)" "$(sort "$T/u" | tr '\n' ' ')"
+p1=$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --part 1/3); p2=$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --part 2/3)
+ok "dealt by time: B1 (600 s) alone in part 1, A1 and A2 (300 s each) share no part with it" "$(grep -qx 'ROW 2 B1' <<< "$p1" && ! grep -q 'ROW [01] ' <<< "$p1" && grep -qx 'ROW 0 A1' <<< "$p2" && echo 1)" "$p1 / $p2"
+r=$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --plan)
+ok "the plan: every row on a full run, parts for about 8 min each (1320 s of rows + 80 of traced tests → 3)" "$(grep -qx "MODE all" <<< "$r" && grep -qx "PARTS 3" <<< "$r" && echo 1)" "$r"
+for bad in 0/3 4/3 x; do PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --part "$bad" > /dev/null 2>&1; r=$?
+  ok "--part $bad is refused (exit 2)" "$([ $r = 2 ] && echo 1)" "exit $r"; done
+# --check-trace: what a plain test opened against its map lines
+printf 'openat(AT_FDCWD, "x", O_RDONLY) = 3<%s/a.sh>\n' "$(cd "$R" && pwd -P)/$X" > "$T/tr"
+python3 -I "$D/guards-select.py" --check-trace check-a.sh "$T/tr" > "$T/o"; r=$?
+ok "a traced run that opened only mapped files: exit 0" "$([ $r = 0 ] && [ ! -s "$T/o" ] && echo 1)" "exit $r: $(cat "$T/o")"
+printf 'openat(AT_FDCWD, "y", O_RDONLY) = 4<%s/z.sh>\nopenat(AT_FDCWD, "/etc/x", O_RDONLY) = 5</etc/x>\n' "$(cd "$R" && pwd -P)/$X" >> "$T/tr"
+python3 -I "$D/guards-select.py" --check-trace check-a.sh "$T/tr" > "$T/o"; r=$?
+ok "a traced run that opened a file its map lacks: exit 1, the line to add (files outside the repository ignored)" "$([ $r = 1 ] && [ "$(cat "$T/o")" = "STALE check-a.sh	$X/z.sh" ] && echo 1)" "exit $r: $(cat "$T/o")"
+python3 -I "$D/guards-select.py" --check-trace check-new.sh "$T/tr" > "$T/o"; r=$?
+ok "a test not in the map yet: exit 0 and its lines as NEW" "$([ $r = 0 ] && grep -qx "NEW check-new.sh	$X/z.sh" "$T/o" && echo 1)" "exit $r: $(cat "$T/o")"
+# This repository: the map covers every guard test, and a change to one tool runs only the rows of the tests that read it.
+REAL=$(bash "$TOOLS/check-guards.sh" --mutate --list --part 1/1 | sed -n 's/^TEST //p' | sort -u)
+missing=$(comm -23 <(printf '%s\n' "$REAL") <(cut -f1 "$TOOLS/guards-map.tsv" | sort -u) | tr '\n' ' ')
+ok "guards-map.tsv has every guard test" "$([ -z "$missing" ] && echo 1)" "not in the map: $missing"
+printf '%s/context-line.sh\n' "$X" > "$T/ch"
+r=$(PATH="$T/bin:$PATH" bash "$TOOLS/check-guards.sh" --mutate --changed "$T/ch" --plan)
+ok "this repository, context-line.sh changed: selected, under 60 of the rows and 10 min (the full run is about 230)" "$(grep -qx 'MODE selected' <<< "$r" && [ "$(sed -n 's/^ROWS \([0-9]*\) of.*/\1/p' <<< "$r")" -lt 60 ] && python3 -c "import sys; sys.exit(0 if float('$(sed -n 's/^MINUTES //p' <<< "$r")') < 10 else 1)" && echo 1)" "$r"
+finish
