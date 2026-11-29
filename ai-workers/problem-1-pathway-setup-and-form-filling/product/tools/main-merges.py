@@ -11,7 +11,8 @@ stale-base rule, ...) accepts the PR's clean merges. Three or more merges of mai
     ... | python3 -I product/tools/main-merges.py [--body <file>] [--repo <dir>]
     python3 -I product/tools/main-merges.py --local <base> <head> [--body <file>] [--repo <dir>]
 Exit 0 none clean (or a reason given) · 1 a clean merge of main (each named, with the rule and the fix) · 2 git could not
-redo a merge or the input is unreadable (fails closed, never "ok"). pr-rules runs it as a warning (report-only: the Lead
+redo a merge or the input is unreadable (fails closed, never "ok"). "On main" is judged against main now: a stacked PR
+that merged another PR's branch which has since landed is read as a merge of main (report-only, so no harm). pr-rules runs it as a warning (report-only: the Lead
 decides when it blocks, as for the flaky guard LR-151). Measured 29 Nov (--local on main): 16 of the last 60 merged PRs
 carried a clean merge of main, 8 merged main three or more times. Test: check-main-merges.sh. US$0, no network."""
 import argparse, re, subprocess, sys
@@ -75,7 +76,7 @@ def main():
         return 2
     if len(pairs) >= 3:
         print(f"P-270 / P-436 (1): this PR has merged main {len(pairs)} times: it lands next (the tech lead puts it first).")
-    reason = re.search(r"^\s*\**Main merged:\**\s*\S", body, re.M | re.I)
+    reason = re.search(r"^[^\S\n]*\**Main merged:\**[^\S\n]*\S", body, re.M | re.I)   # one line: never the next line
     if not clean:
         print(f"main-merges: {len(pairs)} merge(s) of main, none that git could make on its own")
         return 0

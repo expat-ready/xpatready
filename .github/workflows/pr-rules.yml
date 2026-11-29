@@ -142,8 +142,9 @@ jobs:
           N: "${{ github.event.pull_request.number }}"
           BASE_REF: "${{ github.event.pull_request.base.ref }}"
         run: |
-          r=0; bash "$T/main-merges-ci.sh" || r=$?
-          if [ "$r" = 1 ]; then echo "::warning title=P-270 main merged with no conflict::merge main in only when GitHub shows a conflict, or add a body line Main merged: <why>"
+          r=0; out=$(timeout 90 bash "$T/main-merges-ci.sh") || r=$?
+          printf '%s\n' "$out"
+          if [ "$r" = 1 ]; then echo "::warning title=P-270 main merged with no conflict::$(grep -oE 'commit [0-9a-f]{9}' <<<"$out" | tr '\n' ' ')merges main with no conflict: merge main in only when GitHub shows a conflict, or add a body line Main merged: <why>"
           elif [ "$r" != 0 ]; then echo "::error title=P-270 main merges::main-merges could not run (exit $r), so this step fails (LR-043, fail closed)"; exit 1; fi
       - name: every R1 item of CAPABILITIES.md has one wave in design/waves.tsv (B204; a warning, never a failure)
         if: "${{ !cancelled() }}"
