@@ -131,6 +131,21 @@
             "type": "command",
             "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/main-copy-suite-guard.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\" --hook",
             "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/queued-push-guard.sh; [ -f \"$f\" ] || exit 0; bash \"$f\"",
+            "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "^mcp__github__(push_files|create_or_update_file|delete_file|update_pull_request_branch)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/queued-push-guard.sh; [ -f \"$f\" ] || exit 0; bash \"$f\"",
+            "timeout": 20
           }
         ]
       },
