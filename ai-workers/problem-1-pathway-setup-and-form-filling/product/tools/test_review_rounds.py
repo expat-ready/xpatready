@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for review-rounds.py (ENF-783a, P-783 (1), P-293): a test PR with a third reviewer round fails; the same PR
-with the Lead's "Lead allows round 3:" line passes. Runs the tool as `python3 -I` on comment files. US$0, no network.
+with the Lead's "Lead allows round 3:" line passes, and so does one with a fresh reviewer's decision (Lead 17). Runs the tool as `python3 -I` on comment files. US$0, no network.
   python3 -I product/tools/test_review_rounds.py
 """
 import json
@@ -164,6 +164,65 @@ class ReviewRounds(unittest.TestCase):
         os.unlink(f.name)
         self.assertEqual(r.returncode, 2)
         self.assertIn("failing closed", r.stdout)
+
+
+SHA3 = "aaaabbbbccccddddeeeeffff0000111122223333"
+R4 = c("Reviewer: Approve %s" % SHA3, cid=4)                      # a fourth round, on yet another head
+
+
+class FreshReviewer(unittest.TestCase):
+    """Lead 17 (29 Nov): a fresh independent reviewer's decision, not a Lead allowance, lets round 3+ go on."""
+
+    def test_four_rounds_refused_then_a_fresh_approve_passes(self):
+        self.assertEqual(run([R1, R2, R3, R4])[0], 1)
+        rc, out = run([R1, R2, R3, R4, c("Fresh reviewer: Approve %s\n\nWhole PR read." % SHA3, cid=5)])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("1 reviewer round(s)", out)
+
+    def test_the_refusal_names_the_fresh_reviewer_line(self):
+        self.assertIn("Fresh reviewer: <verdict> <sha>", run([R1, R2, R3])[1])
+
+    def test_a_fresh_reviewer_has_one_more_round_then_the_limit(self):
+        f = c("**Fresh reviewer: Changes**\nImportant: x.", cid=5)
+        self.assertEqual(run([R1, R2, R3, f, c("Reviewer: Approve %s" % SHA, cid=6)])[0], 0)
+        self.assertEqual(run([R1, R2, R3, f, c("Reviewer: Approve %s" % SHA, cid=6), c("Reviewer: Changes", cid=7)])[0], 1)
+
+    def test_ready_lines_repeating_the_fresh_approve_are_the_same_round(self):
+        f = c("Fresh reviewer: Approve %s" % SHA3, cid=5)
+        rc, out = run([R1, R2, R3, R4, f, c("Reviewer: Approve %s\nReady for Lead read %s" % (SHA3, SHA3), cid=6)])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("1 reviewer round(s)", out)
+
+    def test_a_fresh_line_without_write_access_or_from_a_bot_or_in_prose_is_not_seen(self):
+        for f in (c("Fresh reviewer: Approve %s" % SHA3, assoc="CONTRIBUTOR", cid=5),
+                  c("Fresh reviewer: Approve %s" % SHA3, login="github-actions[bot]", typ="Bot", cid=5),
+                  c("A fresh reviewer: Approve %s would help." % SHA3, cid=5)):
+            self.assertEqual(run([R1, R2, R3, R4, f])[0], 1, f["body"])
+
+
+class FreshReviewerLimits(unittest.TestCase):
+    """Fresh review of the fresh-reviewer path: no reset by quoting, none by stamping every round."""
+
+    def test_a_quoted_fresh_line_in_a_reply_is_not_a_decision(self):
+        quoted = c("> Fresh reviewer: Changes\nFixed in abc1234.", cid=8)
+        rc, out = run([R1, R2, R3, c("Fresh reviewer: Changes", cid=5), c("Reviewer: Changes", cid=6), quoted, c("Reviewer: Changes", cid=9)])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("3 reviewer rounds", out)
+
+    def test_a_fresh_line_before_the_limit_is_an_ordinary_round(self):
+        # two "Fresh reviewer:" lines before the limit are rounds 1 and 2 (no reset), so a third round is refused
+        rc, out = run([c("Fresh reviewer: Changes", cid=1), c("Fresh reviewer: Changes", cid=2), c("Reviewer: Changes", cid=3)])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("3 reviewer rounds", out)
+    def test_a_second_fresh_reviewer_needs_the_first_ones_limit(self):
+        f1, f2 = c("Fresh reviewer: Changes", cid=5), c("Fresh reviewer: Approve %s" % SHA3, cid=7)
+        self.assertEqual(run([R1, R2, R3, f1, f2])[0], 0)                  # f2 is f1's second round: within the limit
+        self.assertIn("2 reviewer round(s)", run([R1, R2, R3, f1, f2])[1])
+
+    def test_a_lead_allowance_already_posted_still_applies_after_a_fresh_decision(self):
+        allow = c("Lead allows round 3: one more look", cid=4)
+        f = c("Fresh reviewer: Changes", cid=5)
+        self.assertEqual(run([R1, R2, allow, R3, R4, f, c("Reviewer: Changes", cid=6), c("Reviewer: Changes", cid=7)])[0], 0)
 
 
 if __name__ == "__main__":

@@ -151,4 +151,24 @@ grep -q '^fc=$(printf .%s. "\$input" | bash "\$PH/tools/founder-click-guard.sh"'
 ok "stop-check.sh runs the guard in every copy (LR-176; was the Lead's only)" "$([ $? = 0 ] && echo 1)"
 jq -e '[.hooks.Stop[].hooks[].command | select(test("stop-check.sh"))] | length == 1' "$ROOTD/.claude/settings.json" >/dev/null
 ok "settings.json runs stop-check.sh on Stop" "$([ $? = 0 ] && echo 1)"
+# A467 (founder 29 Nov: "you have to do yourself in the inbuilt browser"): a quoted refusal exempts the message only when a
+# browser tool ran in the same turn (after the last typed user message); a browser call in an earlier turn does not count.
+stopt() {  # $1 transcript lines file → block | pass (the hook reads the message and the tool calls from the transcript)
+  local out j; j=$(jq -n --arg d "$T/copy" --arg t "$1" '{hook_event_name:"Stop",stop_hook_active:false,cwd:$d,transcript_path:$t}')
+  out=$(printf '%s' "$j" | FAKE_LANE=lead bash "$G")
+  if printf '%s' "$out" | jq -e '.decision == "block"' >/dev/null 2>&1; then echo block; else echo pass; fi; }
+rq='Closing it was refused, word for word: "Permission for this action was denied by the Claude Code auto mode classifier." Please close #4272 yourself.'
+u() { jq -nc --arg m "$1" '{type:"user",message:{role:"user",content:$m}}'; }
+tu() { jq -nc --arg n "$1" '{type:"assistant",message:{content:[{type:"tool_use",id:"t1",name:$n,input:{}}]}}'; }
+tr() { jq -nc '{type:"user",message:{role:"user",content:[{type:"tool_result",tool_use_id:"t1",content:"ok"}]}}'; }
+a() { jq -nc --arg m "$1" '{type:"assistant",message:{content:[{type:"text",text:$m}]}}'; }
+{ u 'check'; tu Bash; tr; a "$rq"; } > "$T/a1.jsonl"
+r=$(stopt "$T/a1.jsonl"); ok "A467: a quoted refusal with no browser try in the turn is refused" "$([ "$r" = block ] && echo 1)" "got $r"
+{ u 'check'; tu Bash; tr; tu mcp__Claude_Browser__navigate; tr; a "$rq"; } > "$T/a2.jsonl"
+r=$(stopt "$T/a2.jsonl"); ok "A467: a quoted refusal after the built-in browser was tried passes" "$([ "$r" = pass ] && echo 1)" "got $r"
+{ u 'earlier'; tu mcp__Claude_Browser__navigate; tr; a 'done'; u 'check'; tu Bash; tr; a "$rq"; } > "$T/a3.jsonl"
+r=$(stopt "$T/a3.jsonl"); ok "A467: a browser call in an earlier turn does not count" "$([ "$r" = block ] && echo 1)" "got $r"
+{ u 'check'; tu mcp__claude-in-chrome__navigate; tr; a "$rq"; } > "$T/a4.jsonl"
+r=$(stopt "$T/a4.jsonl"); ok "A467: Claude in Chrome counts as a browser try" "$([ "$r" = pass ] && echo 1)" "got $r"
+r=$(printf '%s' "$rq" | bash "$G" --text); ok "A467: --text mode keeps the old reading (no transcript)" "$([ -z "$r" ] && echo 1)" "got $r"
 finish

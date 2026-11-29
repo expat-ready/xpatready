@@ -56,6 +56,33 @@ printf '#!/bin/bash\necho "NEW CHECK: something new is wrong"; exit 1\n' > "$P/t
 git -C "$C" update-index --assume-unchanged "$PRODREL/tools/check-docs.sh"; stop
 ok "a check-docs line of a kind the hook does not know blocks an app-only lane" "$([ "$blocked" = block ] && jq -r .reason <<< "$out" | grep -q '^NEW CHECK: something new' && echo 1)" "$out"
 git -C "$C" update-index --no-assume-unchanged "$PRODREL/tools/check-docs.sh"; cp "$T/check-docs.keep" "$P/tools/check-docs.sh"
+# 2d. LR-155 (audit top 15 no. 13): this session's scratch folder over the cap blocks once, naming the rule and the fix;
+# under the cap, another session's folder, or a link, never blocks.
+SR="$T/sr"; SID=11111111-2222-3333-4444-555555555555; mkdir -p "$SR/proj/$SID" "$SR/proj/other"
+head -c 300000 /dev/urandom > "$SR/proj/$SID/big.bin"; head -c 300000 /dev/urandom > "$SR/proj/other/big.bin"
+lane screens/scratch; echo 'export const a = 9;' > "$C/$APPREL/web/src/a.ts"; git -C "$C" commit -qam app
+sstop() { out=$(printf '{"cwd":"%s","session_id":"%s"}' "$C" "$1" | SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB="$2" bash "$P/tools/stop-check.sh" 2>/dev/null); blocked=$(jq -r '.decision // "none"' <<< "$out" 2>/dev/null); }
+sstop "$SID" 100
+ok "LR-155: break it: a scratch folder over the cap blocks, naming the rule, the folder and the fix" \
+  "$([ "$blocked" = block ] && jq -r .reason <<< "$out" | grep -q "^- Rule LR-155: this session's scratch folder $SR/proj/$SID holds .* MB, over the cap of 0 MB (3 GB) per session.*Fix: delete" && echo 1)" "$out"
+sstop "$SID" 1000; ok "LR-155: under the cap, no block" "$([ "$blocked" = none ] && echo 1)" "$out"
+sstop "nobody-here" 100; ok "LR-155: another session's big folder never blocks this one" "$([ "$blocked" = none ] && echo 1)" "$out"
+mv "$SR/proj/$SID" "$SR/proj/real"; ln -s "$SR/proj/real" "$SR/proj/$SID"; sstop "$SID" 100
+ok "LR-155: a link in place of the folder is not followed" "$([ "$blocked" = none ] && echo 1)" "$out"
+out=$(printf '{"cwd":"%s","session_id":"%s","stop_hook_active":true}' "$C" "$SID" | SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB=100 bash "$P/tools/stop-check.sh" 2>/dev/null)
+ok "LR-155: the second stop goes through (stop_hook_active)" "$([ -z "$out" ] && echo 1)" "$out"
+SR2="$T/sr2"; ln -s "$SR" "$SR2"; rm -f "$SR/proj/$SID"; mv "$SR/proj/real" "$SR/proj/$SID"
+out=$(printf '{"cwd":"%s","session_id":"%s"}' "$C" "$SID" | SCRATCH_ROOTS="$SR $SR2" SCRATCH_CAP_KB=100 bash "$P/tools/stop-check.sh" 2>/dev/null)
+ok "LR-155: a root that links to another is measured once (one reason line, not two)" "$([ "$(jq -r .reason <<< "$out" | grep -c 'Rule LR-155')" = 1 ] && echo 1)" "$out"
+tstop() { out=$(printf '{"cwd":"%s","session_id":"%s"}' "$C" "$SID" | SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB=100 SCRATCH_TIMERS="$1" bash "$P/tools/stop-check.sh" 2>/dev/null); blocked=$(jq -r '.decision // "none"' <<< "$out" 2>/dev/null); }
+tstop perl; ok "LR-155: with only perl to bound du (a stock Mac), it still measures and blocks" "$([ "$blocked" = block ] && jq -r .reason <<< "$out" | grep -q 'Rule LR-155' && echo 1)" "$out"
+tstop no-such-timer; ok "LR-155: with no timer at all, a true note says so, never a block or a false 'out of time'" \
+  "$([ "$blocked" = none ] && jq -r .systemMessage <<< "$out" | grep -q 'not measured (no timeout, gtimeout or perl to bound du)' && echo 1)" "$out"
+mkdir -p "$T/stub"; printf '#!/bin/sh\nexit 124\n' > "$T/stub/slowtimer"; chmod +x "$T/stub/slowtimer"
+out=$(printf '{"cwd":"%s","session_id":"%s"}' "$C" "$SID" | PATH="$T/stub:$PATH" SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB=100 SCRATCH_TIMERS=slowtimer bash "$P/tools/stop-check.sh" 2>/dev/null)
+ok "LR-155: du out of time is a note that says so" "$(jq -r '.systemMessage // ""' <<< "$out" | grep -q 'not measured (du ran out of time)' && echo 1)" "$out"
+for bad in '..' '*' 'a b'; do out=$(printf '{"cwd":"%s","session_id":"%s"}' "$C" "$bad" | SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB=100 bash "$P/tools/stop-check.sh" 2>/dev/null)
+  ok "LR-155: a session id that is not an id ('$bad') measures nothing" "$(jq -r '.reason // ""' <<< "$out" | grep -q 'Rule LR-155' || echo 1)" "$out"; done
 # 2b. ENF-772 (#2599, E7): check-docs names a register row whose enforcer file is not on the branch. The line blocks
 # the lane that deleted or renamed that file; a lane that did not touch it only gets the warning; a line saying the
 # enforcer check could not run blocks every lane (fail closed).
@@ -76,6 +103,19 @@ for l in "RULES REGISTER: git could not list this copy's files, so no enforcer f
   ok "E7: '${l:16:40}...' blocks even an app-only lane (the check did not run)" "$([ "$blocked" = block ] && jq -r .reason <<< "$out" | grep -qF "$l" && echo 1)" "$out"
 done
 unreg
+# 2c. LR-155 (audit top 15 no. 11, P-557): unpushed commits are named even on a branch with no upstream (B168), and only
+# when they are on no remote branch; a branch with an upstream counts its commits ahead of it.
+pn() { jq -r '.systemMessage // .reason // ""' <<< "$out" | grep -o 'Rule P-557: [^;]*' ; }
+lane screens/push; echo 'export const a = 7;' > "$C/$APPREL/web/src/a.ts"; git -C "$C" commit -qam app; stop
+ok "LR-155: a commit on a branch with no upstream is named as unpushed, with the rule and the fix" \
+  "$(pn | grep -q '^Rule P-557: 1 unpushed commit(s) on screens/push (no upstream, on no remote branch). Fix: git push -u origin screens/push$' && echo 1)" "$out"
+git -C "$C" update-ref refs/remotes/origin/screens/push HEAD; stop
+ok "LR-155: once the commit is on a remote branch, no unpushed note" "$([ -z "$(pn)" ] && echo 1)" "$out"
+git -C "$C" config remote.origin.url "$C"; git -C "$C" config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"; git -C "$C" branch -q --set-upstream-to=origin/screens/push; echo 'export const a = 8;' > "$C/$APPREL/web/src/a.ts"; git -C "$C" commit -qam app2; stop
+ok "LR-155: a branch with an upstream counts the commits ahead of it" "$(pn | grep -q '^Rule P-557: 1 unpushed commit(s) on screens/push (ahead of its upstream)' && echo 1)" "$out"
+git -C "$C" checkout -q --detach; stop
+ok "LR-155: a detached HEAD with unpushed commits is named too" "$(pn | grep -q 'on a detached HEAD (no upstream, on no remote branch). Fix: git switch -c' && echo 1)" "$out"
+git -C "$C" update-ref -d refs/remotes/origin/screens/push; git -C "$C" config --remove-section remote.origin
 # 3. Nothing to compare with: every line still blocks (fail closed).
 lane screens/app2; echo 'export const a = 3;' > "$C/$APPREL/web/src/a.ts"; git -C "$C" commit -qam app
 git -C "$C" update-ref -d refs/remotes/origin/main; git -C "$C" branch -q -m main old-main 2>/dev/null; stop

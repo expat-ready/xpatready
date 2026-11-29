@@ -1,6 +1,7 @@
 # PR body and size rules (P-611, row G-4 (2), (3), (6); P-526, P-606, P-608, P-610): the body has a "Done when" that
 # names its test and a "Duplicate check:" line; the PR is under 800 changed lines, tests included, unless the body names
-# a recorded exception ("Size exception: P-NNN"); every agent, skill and hook agrees on Opus 5.5 medium (P-788). Re-runs when the
+# an exception: the label "size: exception" with a line "Size exception: <reason>" (P-857 (5)), or a recorded row
+# ("Size exception: P-NNN"); every agent, skill and hook agrees on Opus 5.5 medium (P-788). Re-runs when the
 # body is edited. Merge-queue PRs (mergify/*) carry a generated body and are skipped; a records-only PR (by its file
 # list, records-only.sh; their own queue) passes with the rule steps skipped. No "labeled": a label must never re-run
 # the check the queue waits on (as ci.yml, review 6 Nov).
@@ -86,7 +87,7 @@ jobs:
         if: "${{ !cancelled() && steps.rec.outputs.records != 'yes' }}"
         # Test: product/tools/check-checks-changed.sh.
         run: printf '%s\n' "$BODY" | timeout 30 python3 -I "$T/checks-changed.py" --base HEAD^1 --summary "$GITHUB_STEP_SUMMARY" || { r=$?; echo "::error title=Checks changed (A351 C2)::the check could not run or ran out of time (exit $r), so this step fails (LR-043, fail closed)"; exit 1; }
-      - name: under 800 changed lines of code and tests, or a recorded exception
+      - name: under 800 changed lines of code and tests, or a size exception (label and reason, P-857; or a recorded row)
         if: "${{ !cancelled() && steps.rec.outputs.records != 'yes' }}"
         env:
           GH_TOKEN: "${{ github.token }}"
@@ -99,7 +100,18 @@ jobs:
           # P-686: a records-only PR (every path, both sides of a rename, a record by records-only.sh) is not size-limited.
           REC=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
             --jq '.[] | .filename, (.previous_filename // empty)' | bash "$T/records-only.sh" is-records --files) || REC=no
-          printf '%s\n' "$BODY" | bash "$T/pr-size.sh" "$CODE" 0 "$REC"
+          # P-857 (5): the label "size: exception" with a "Size exception: <reason>" body line passes over 800. Read from
+          # GitHub now (no "labeled" trigger, see the top); a failed read fails the step (LR-043, fail closed).
+          NAMES=$(gh api --paginate "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name') \
+            || { echo "::error title=size (P-857)::the PR's labels could not be read, so this step fails (LR-043, fail closed)"; exit 1; }
+          if grep -qxF 'size: exception' <<< "$NAMES"; then LAB=yes; else LAB=no; fi
+          printf '%s\n' "$BODY" | bash "$T/pr-size.sh" "$CODE" 0 "$REC" "$LAB"
+      # LR-155 rules-enforce-ci (audit rows 83-84 (c); P-611a): a new RULES.md row, or one whose enforcer is taken away,
+      # that is "prose" names the LR/OS row that builds its enforcer or "judgement: <why>". Every PR, records-only included
+      # (the Lead's records PRs are its point). HEAD^1..HEAD of the merge commit. Test: product/tools/check-rules-prose.sh.
+      - name: a new prose rule names its lab row or why it stays judgement (P-611a)
+        if: "${{ !cancelled() }}"
+        run: python3 -I "$T/rules-prose-check.py" --base HEAD^1 --head HEAD
       # One model rule (P-788, A420): settings, agent files, skills, instruction files and the two hooks agree on
       # Opus 5.5 medium; any disagreement fails, naming the file and line. Runs on records-only PRs too: WAY-OF-WORKING.md
       # is a record the Lead edits, and the check reads it. Test: product/tools/check-model-rule.sh.
@@ -111,6 +123,24 @@ jobs:
       - name: no personal name in the PR title or body (AGENTS rule 5)
         if: "${{ !cancelled() }}"
         run: printf '%s\n%s\n' "$TITLE" "$BODY" | bash "$T/names-check.sh"
+      # LR-155 slice (audit top 15 no. 2; P-611a): a tool whose header declares a hook is wired in .claude/settings.json (or
+      # called by a wired tool), or hook-unwired.tsv says why not. Every PR. Test: product/tools/check-hook-wiring.sh.
+      - name: every declared hook is wired or listed with its reason (P-611a)
+        if: "${{ !cancelled() }}"
+        run: python3 -I "$T/hook-wiring.py"
+      # LR-155 rules-enforce-ci (audit row 17 (c); AGENTS rule 8, P-188): a STATE.md or RULES.md row a PR removes is word
+      # for word in another record on the PR (history/, rules/); a size trim moves, never cuts. Every PR, records-only
+      # included (the Lead's records PRs are its point). HEAD^1..HEAD of the merge commit (fetch-depth 2). Test:
+      # product/tools/check-records-keep-facts.sh.
+      - name: records keep their facts, a removed STATE or RULES row is moved word for word (P-188)
+        if: "${{ !cancelled() }}"
+        run: python3 -I "$T/records-keep-facts.py" --base HEAD^1 --head HEAD
+      # LR-155 rules-enforce-ci (audit row 90 (c); P-251; Lead 19 on #4281): a PR whose title or body names a held part's
+      # HOLD- ID from design/held-parts.txt (read from the PR's merge commit, its head on main) is refused. Every PR, records-only included. Test:
+      # product/tools/check-held-check.sh.
+      - name: no held part (P-251) is named in the PR title or body
+        if: "${{ !cancelled() }}"
+        run: printf '%s\n%s\n' "$TITLE" "$BODY" | python3 -I "$T/held-check.py"
       # OS-78 (a) (OS P1): every issue_comment workflow skips, at the job, a comment without its words (no runner per
       # comment). Test: product/tools/check-comment-filter.sh.
       - name: comment-triggered workflows filter at the job (OS-78 (a))
@@ -130,6 +160,22 @@ jobs:
         run: |
           set -o pipefail
           gh api "repos/${{ github.repository }}/compare/${BASE_SHA}...${HEAD_SHA}" | bash "$T/lead-age.sh" ci-json
+      # LR-155 rules-enforce-ci (audit row 32 (c); P-270, P-436 (1)): main is merged in only on a conflict; a merge of main
+      # git makes cleanly on its own warns, naming the commit (report-only: the Lead decides when it blocks, as LR-151); three
+      # or more merges print "lands next". A body line "Main merged: <why>" accepts them. Cannot check: fails (LR-043).
+      # Test: product/tools/check-main-merges.sh.
+      - name: main is merged in only on a conflict (P-270; a warning, never a failure)
+        if: "${{ !cancelled() && steps.rec.outputs.records != 'yes' }}"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          REPO: "${{ github.repository }}"
+          N: "${{ github.event.pull_request.number }}"
+          BASE_REF: "${{ github.event.pull_request.base.ref }}"
+        run: |
+          r=0; out=$(timeout 90 bash "$T/main-merges-ci.sh") || r=$?
+          printf '%s\n' "$out"
+          if [ "$r" = 1 ]; then echo "::warning title=P-270 main merged with no conflict::$(grep -oE 'commit [0-9a-f]{9}' <<<"$out" | tr '\n' ' ')merges main with no conflict: merge main in only when GitHub shows a conflict, or add a body line Main merged: <why>"
+          elif [ "$r" != 0 ]; then echo "::error title=P-270 main merges::main-merges could not run (exit $r), so this step fails (LR-043, fail closed)"; exit 1; fi
       - name: every R1 item of CAPABILITIES.md has one wave in design/waves.tsv (B204; a warning, never a failure)
         if: "${{ !cancelled() }}"
         # A missing wave (exit 1, "WAVES LIST:") warns; waves.py crashing or unable to read its files fails (LR-043).
