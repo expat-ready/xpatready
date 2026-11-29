@@ -197,7 +197,15 @@ const dlg = p.getByRole("dialog");
 await dlg.waitFor({ timeout: 10_000 }).catch(() => null);
 await dlg.getByRole("button", { name: "Record the submission" }).click(); await settle();
 const number = dlg.getByRole("textbox", { name: "Application number" }).first();
-ok("C8.2 fail: a missing application number is refused on its field", await number.isVisible() && (await number.getAttribute("aria-invalid")) === "true", await dlg.innerText().catch(() => ""));
+// LR-190: on a failure say what the dialog showed instead (the field's state, every field marked invalid with its label,
+// every alert or notice), not the dialog's text from the top, whose intro filled the 400-character detail (CI 28-29 Nov).
+// A string, so tsx adds no __name helper to the page code (the browser has none).
+const c82seen = () => p.evaluate(`(() => { const d = document.querySelector('[role="dialog"]'); if (!d) return { dialog: false };
+  const label = (el) => (el.id && d.querySelector('label[for="' + el.id + '"]')?.textContent?.trim()) || el.getAttribute("aria-label") || el.getAttribute("name") || el.tagName.toLowerCase();
+  const num = [...d.querySelectorAll("input")].find((el) => label(el).startsWith("Application number"));
+  return { number: num ? { invalid: num.getAttribute("aria-invalid"), value: num.value } : null, invalid: [...d.querySelectorAll('[aria-invalid="true"]')].map(label),
+    alerts: [...d.querySelectorAll('[role="alert"], [role="status"]')].map((el) => (el.textContent ?? "").trim().slice(0, 120)).filter(Boolean) }; })()`).catch((e: Error) => ({ error: e.message }));
+ok("C8.2 fail: a missing application number is refused on its field", await number.isVisible() && (await number.getAttribute("aria-invalid")) === "true", await c82seen());
 ok("C8.2 fail: nothing recorded (still ready_to_file)", (await read()).fl?.status === "ready_to_file");
 await p.keyboard.press("Escape");
 
