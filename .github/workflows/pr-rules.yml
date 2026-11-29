@@ -104,7 +104,7 @@ jobs:
           # GitHub now (no "labeled" trigger, see the top); a failed read fails the step (LR-043, fail closed).
           NAMES=$(gh api --paginate "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name') \
             || { echo "::error title=size (P-857)::the PR's labels could not be read, so this step fails (LR-043, fail closed)"; exit 1; }
-          LAB=no; grep -qxF 'size: exception' <<< "$NAMES" && LAB=yes
+          if grep -qxF 'size: exception' <<< "$NAMES"; then LAB=yes; else LAB=no; fi
           printf '%s\n' "$BODY" | bash "$T/pr-size.sh" "$CODE" 0 "$REC" "$LAB"
       # One model rule (P-788, A420): settings, agent files, skills, instruction files and the two hooks agree on
       # Opus 5.5 medium; any disagreement fails, naming the file and line. Runs on records-only PRs too: WAY-OF-WORKING.md
