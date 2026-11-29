@@ -1,0 +1,63 @@
+# Lab re-proof (founder P-868 (1), 30 Nov: "I keep finding that a lot of stuff which are live is not enforced or it is
+# not as per the lab"). "Proven" in the lab register meant the building lane ran its Done-when once; nothing re-ran it.
+# Every night, on main, this runs every command in product/design/lab-proofs.tsv (one line per Proven register row, the
+# command copied from the row's evidence, or "manual" with its reason): lab-proofs.py check first (the list matches the
+# register), then lab-proofs.py run. It writes lab-proof-results.tsv as an artifact and a short summary (passed, failed,
+# manual), and adds the results file as one commit on the branch lab/proof-results (never main, never forced), where
+# lab-progress.py reads it with git only: "Proven" there counts only rows whose last run passed.
+# Same schedule as nightly.yml (20:23 UTC, 01:53 IST); "Run workflow" starts it by hand. The job is red when a
+# command failed, so a broken proof shows; the results are pushed either way. No model call, US$0.
+name: lab-proofs
+on:
+  schedule:
+    - cron: "23 20 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency: { group: lab-proofs, cancel-in-progress: false }
+jobs:
+  reprove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions: { contents: write }   # one commit to lab/proof-results only (the push step names that branch)
+    env:
+      P: ai-workers/problem-1-pathway-setup-and-form-filling/product
+      S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0 }   # some checks read origin/main and its history
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/package-lock.json
+      - name: zsh (isolated.sh is a zsh script), the studio's packages and Playwright's Chromium (the browser checks)
+        run: |
+          command -v zsh || { sudo apt-get update -qq || true; sudo apt-get install -y -qq zsh; }
+          python3 -c 'import yaml' 2>/dev/null || pip install -q pyyaml
+          cd "$S" && npm ci --no-audit --no-fund && ./node_modules/.bin/playwright install chromium
+      - name: the list matches the register (every Proven row once, every command in its evidence)
+        run: python3 -I "$P/tools/lab-proofs.py" check
+      - name: re-run every Proven row's command
+        id: run
+        run: |
+          git config user.email "lab-proofs@users.noreply.github.com"; git config user.name "lab-proofs"
+          python3 -I "$P/tools/lab-proofs.py" run --out "$RUNNER_TEMP/lab-proof-results.tsv" --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ always() }}
+        with:
+          name: lab-proof-results
+          path: ${{ runner.temp }}/lab-proof-results.tsv
+          if-no-files-found: warn
+      - name: add the results to lab/proof-results (lab-progress.py reads them there)
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        run: |
+          [ -s "$RUNNER_TEMP/lab-proof-results.tsv" ] || { echo "no results file: nothing pushed"; exit 0; }
+          W="$RUNNER_TEMP/results"; git worktree add --detach "$W" HEAD
+          cd "$W"
+          if git fetch -q origin lab/proof-results; then git checkout -q -B lab/proof-results FETCH_HEAD
+          else git checkout -q --orphan lab/proof-results && git rm -rqf . ; fi
+          cp "$RUNNER_TEMP/lab-proof-results.tsv" lab-proof-results.tsv
+          git add lab-proof-results.tsv
+          git -c user.email=lab-proofs@users.noreply.github.com -c user.name=lab-proofs commit -qm "lab re-proof on main $GITHUB_SHA (run $GITHUB_RUN_ID)"
+          for i in 1 2 3; do git push -q origin HEAD:refs/heads/lab/proof-results && exit 0; sleep $((i * 10)); done
+          echo "::error::could not push lab/proof-results"; exit 1

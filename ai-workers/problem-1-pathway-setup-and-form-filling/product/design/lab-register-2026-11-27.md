@@ -30,6 +30,7 @@ Written 27 Nov 2026 IST by the lab-register lane (cloud session, Opus 5.5 medium
 * **Built:** the PR (or setting) that does it is merged on main (or saved), linked in Status.
 * **Proven:** the Done-when check was run on main after the merge and passed; the evidence (command and output, run link, or screenshot path) is in Status.
 * A lane marks its own rows Built; Proven needs the evidence line. DONE rows already merged before this register say Built or Proven as checked on 27 Nov.
+* **Re-proof (P-868, 30 Nov):** each Proven row's command is in `design/lab-proofs.tsv` (or `manual` with its reason) and re-runs every night (`.github/workflows/lab-proofs.yml`); `tools/lab-progress.py` counts as "Proven by machine" only rows whose last run passed. A row newly marked Proven needs its line there.
 
 ## Bulk changes per lane (a lane ships its DO rows as 1-3 PRs)
 
