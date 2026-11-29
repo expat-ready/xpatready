@@ -95,8 +95,8 @@ def ahead(text, now):
                         gap = gap if gap <= timedelta(hours=6) else None
                 plan = kind == "t" and not STAMP.search(masked[:m.start()]) and (   # review of #4340: bare times only, never in a stamp position
                     PLAN_AFTER.match(line[m.end():]) or RANGE_START.match(line[m.end():])
-                    or CORRECTION.search(re.split(r"[.;|]\s|\*\*|\|", unquoted[:m.start()])[-1])
-                    or MAP_LABEL.search(re.split(r"\||\*\*(?=[^*]*:\*\*)", unquoted[:m.start()])[-1]))
+                    or CORRECTION.search(re.split(r"[.;|]\s|\*\*|\||\)", unquoted[:m.start()])[-1])
+                    or MAP_LABEL.search(re.split(r"\||\*\*(?=[^*]*:\*\*)|\.\s", unquoted[:m.start()])[-1]))
                 ok = not gap or gap <= timedelta(minutes=1) or PLAN_END.search(masked[:m.start()]) or plan
                 if not ok:
                     out.append((m.group(0), gap))

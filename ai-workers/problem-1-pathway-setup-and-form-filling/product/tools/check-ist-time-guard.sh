@@ -57,7 +57,9 @@ for n in 'Founder away since 01:45 IST' 'Check 01:45 IST, #4008 merged' 'checked
          'updated: 2026-11-16 01:45 IST due to the restart' 'updated: 2026-11-16 01:45-01:50 IST' 'Correction pushed by Lead 18; updated: 2026-11-16 01:45 IST' \
          'Lead 18 merged #4300 at 01:45 IST due to green CI' "**Lead 18:** applied the founder's correction, merged #4008 at 01:45 IST" \
          'Labels were guesses; merged 01:45 IST' 'Lead 18 updated the lane map, check: 01:45 IST, #4008 merged' \
-         '| P-700 | 16 Nov | correction of P-600 by the founder (01:45 IST) |' 'Correction: the stamp was typed. Merged 01:45 IST'; do
+         '| P-700 | 16 Nov | correction of P-600 by the founder (01:45 IST) |' 'Correction: the stamp was typed. Merged 01:45 IST' \
+         'Map updated: lanes listed. Lead 18 merged #4008 at 01:45 IST' '**Map:** lanes listed. Lead 18 took over 01:45 IST' \
+         '(Correction: the 00:35 stamp was typed) Lead 18 merged at 01:45 IST'; do
   r=$(edit "$S" "$u" "$n"); ok "still refused (a stamp, not a plan): $n" "$([ "$r" = deny ] && echo 1)" "got $r"; done
 r=$(edit "$D" "x" "| P-500 | 12 Nov | rule (founder 14:0x IST) |"); ok "a DECISIONS row's bare time is on the row's date (12 Nov 14:0x is past)" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(edit "$D" "x" "| P-623 | 16 Nov | rule (founder 03:1x IST) |"); ok "... and today's row with a later time is refused" "$([ "$r" = deny ] && echo 1)" "got $r"
