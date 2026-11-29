@@ -95,6 +95,9 @@ ok "a module read from __pycache__ is mapped as its source .py" "$([ $r = 0 ] &&
 printf 'openat(AT_FDCWD, "y", O_RDONLY) = 3<%s/sub/new.txt>\n' "$(cd "$R" && pwd -P)/$X" > "$T/tr"
 python3 -I "$D/guards-select.py" --check-trace check-b.sh "$T/tr" > "$T/o"; r=$?
 ok "a new file in a folder the test's map lists is no stale line (a test that copies the folder reads what main adds)" "$([ $r = 0 ] && [ ! -s "$T/o" ] && echo 1)" "exit $r: $(cat "$T/o")"
+printf 'openat(AT_FDCWD, "y", O_RDONLY) = 3<%s/sub/deeper/new.txt>\n' "$(cd "$R" && pwd -P)/$X" > "$T/tr"; mkdir -p "$D/sub/deeper"; printf 'n\n' > "$D/sub/deeper/new.txt"
+python3 -I "$D/guards-select.py" --check-trace check-b.sh "$T/tr" > "$T/o"; r=$?
+ok "... and a file in a new subfolder of that folder is no stale line either (cp -R reads what main adds, at any depth)" "$([ $r = 0 ] && [ ! -s "$T/o" ] && echo 1)" "exit $r: $(cat "$T/o")"
 # --check-trace: what a plain test opened against its map lines
 printf 'openat(AT_FDCWD, "x", O_RDONLY) = 3<%s/a.sh>\n' "$(cd "$R" && pwd -P)/$X" > "$T/tr"
 python3 -I "$D/guards-select.py" --check-trace check-a.sh "$T/tr" > "$T/o"; r=$?

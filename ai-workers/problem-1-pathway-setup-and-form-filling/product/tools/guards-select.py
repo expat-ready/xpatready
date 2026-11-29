@@ -194,6 +194,17 @@ def changed_git():
     return out, ""
 
 
+def listed(path, files):
+    """Whether a folder holding path, at any depth, is in a test's lines: a test that copies or lists a folder (cp -R of
+    the tools) reads what is added to it, subfolders included (main's new reviewer-test-runs/<day>/)."""
+    d = os.path.dirname(path)
+    while d:
+        if d + "/" in files:
+            return True
+        d = os.path.dirname(d)
+    return False
+
+
 def names(rel, base):
     try:
         return base in open(os.path.join(ROOT, rel), encoding="utf-8", errors="replace").read()
@@ -227,7 +238,7 @@ def select(tests, rows, changed, why=None):
     reached = set()
     for s, p in mine:
         base, d = os.path.basename(p), os.path.dirname(p) + "/"
-        ts = {t for t in alltests if p in files[t] or d in files[t]}   # a listed folder: the test reads what is in it
+        ts = {t for t in alltests if p in files[t] or listed(p, files[t])}   # a listed folder: the test reads what is in it
         if s in "ADR":   # whether it exists matters: a folder listing, or a script that names the file
             ts |= {t for t in alltests if INDEX in files[t] or any(names(f, base) for f in scripts[t])}
         ts |= {t for t in new if names(TREL + t, base)}
@@ -293,8 +304,7 @@ def check_trace(test, log):
             print("NEW " + l)
         return 0
     # a file in a folder the test's map lists (it copies or reads the whole folder) is mapped: new files there are no news
-    miss = [l for l in lines if l.split("\t")[1] not in mp[test]
-            and os.path.dirname(l.split("\t")[1]) + "/" not in mp[test]]
+    miss = [l for l in lines if l.split("\t")[1] not in mp[test] and not listed(l.split("\t")[1], mp[test])]
     for l in miss:
         print("STALE " + l)
     return 1 if miss else 0

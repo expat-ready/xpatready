@@ -3,7 +3,7 @@
 TESTS="$TESTS check-guards-select.sh"
 MUT="$MUT"'
 GSEL map|product/tools/guards-select.py|s/if len(c) == 2 and not line.startswith("#"):/if False:/|check-guards-select.sh
-GSEL reads|product/tools/guards-select.py|s/ts = {t for t in alltests if p in files\[t\] or d in files\[t\]}/ts = {t for t in alltests if d in files[t]}/|check-guards-select.sh
+GSEL reads|product/tools/guards-select.py|s/ts = {t for t in alltests if p in files\[t\] or listed(p, files\[t\])}/ts = {t for t in alltests if listed(p, files[t])}/|check-guards-select.sh
 GSEL unmapped|product/tools/guards-select.py|s/return "all", "unmapped/return "selected", "unmapped/|check-guards-select.sh
 GSEL runner|product/tools/guards-select.py|s/^    if hit:/    if False:/|check-guards-select.sh
 GSEL newtest|product/tools/guards-select.py|s/ or r\["t"\] in new or / or /|check-guards-select.sh
@@ -25,5 +25,5 @@ GSEL floor|product/tools/guards-select.py|s/n = max(1, min(MAX_PARTS, math.ceil(
 GSEL nightly|../../.github/workflows/guards.yml|s/\[ "\$GITHUB_EVENT_NAME" = pull_request \] .. sel=/true/|check-guard-parts.sh
 GSEL noparts|../../.github/workflows/guards.yml|s/\[ "\$N" = 0 \] .. \[ "\$PARTS" = skipped \]/[ "$N" = x ]/|check-guard-parts.sh
 GSEL pyc|product/tools/guards-select.py|s/            rel = os.sep.join(parts\[:-2\] + \[m.group(1) + ".py"\])/            continue/|check-guards-select.sh
-GSEL dirread|product/tools/guards-select.py|s/if p in files\[t\] or d in files\[t\]}   # a listed folder/if p in files[t]}   # a listed folder/|check-guards-select.sh
-GSEL dirstale|product/tools/guards-select.py|s/            and os.path.dirname(l.split(".t")\[1\]) + "\/" not in mp\[test\]\]/            and True]/|check-guards-select.sh'
+GSEL dirread|product/tools/guards-select.py|s/if p in files\[t\] or listed(p, files\[t\])}/if p in files[t]}/|check-guards-select.sh
+GSEL dirstale|product/tools/guards-select.py|s/^        if d + "\/" in files:$/        if False:/|check-guards-select.sh'

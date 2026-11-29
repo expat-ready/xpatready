@@ -164,6 +164,7 @@ check-contributing.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produc
 check-contributing.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/deps-line-check.sh
 check-contributing.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-contributing.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/module-cards.py
+check-contributing.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-size.sh
 check-contributing.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/source-check.py
 check-contributing.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/
