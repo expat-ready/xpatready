@@ -2,7 +2,7 @@
 
 current_lead: local_9e63f005-9d53-4ab9-81cf-bae73edba93b Lead 1 · 30 Nov 00:19 IST (new account after the 29 Nov switch, A471; hand-over to Lead 2 local_da05d8b3 prepared below, sent after the A483 plan audit; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 01:20 IST (clock): **Lead 1 → Lead 2 hand-over (block below). Night plan and approvals in Start here (A478). Honesty lanes A and B running; product lanes at 08:00 IST (P-868).**
+updated: 2026-11-30 01:23 IST (clock): **Lead 1 → Lead 2 hand-over (block below). Night plan and approvals in Start here (A478). Honesty lanes A and B running; product lanes at 08:00 IST (P-868).**
 
 ## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
 
@@ -15,6 +15,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 |---|---|---|
 | A435-A448 | 27-28 Nov | rows moved word for word | `history/STATE-2026-11-28-1825-lead13-asks-A435-A448-rows.md` |
 | A419-A434 | 27 Nov | wave 2, token efficiency, enforcement, health, stale branches (A423, A425, A427, A429-A434 open) | word for word: `history/STATE-2026-11-27-1458-lead6-asks-A419-A434-rows.md` |
+| A484 | 30 Nov 01:4x | "check once again ... I have now fixed the Claude Team Enterprise ... in the Chrome" | Lead 1, Chrome, 01:4x IST: Team org "Expatready" visible. Claude Ship: Code Review on for xpatready, Manual, Standard; Steward on for the org but Off for xpatready (watches no repository); Approvals On (approvals.yml, observe). Usage: org limit US$200, spent US$63.69 (all Claude Code Review), balance US$46.31, auto-reload off, resets 1 Dec 05:30 IST; caps Code Review US$100, Steward US$50, Approvals unlimited. Asked the founder before any setting change |
 | A483 | 30 Nov 01:3x | "review the entire final plan ... a very beautiful diagram ... how our future pipeline will look like ... Claude shape ... What part is happened, implemented? What part is not implemented? What part is already covered as a part of the lab and reinforcement? ... what else like this we are missing?" | Lead 1: audit started (read-only agent, every element of the agreed pipeline diagram and plan vs main) |
 | A481-A482 | 30 Nov 01:1x-01:2x | self-running tracking (P-869); Enterprise Claude tools checked (installed, observe only, Code Review and Steward never run; Team org under another login) | rows word for word: `history/STATE-2026-11-30-0135-lead1-asks-A481-A482-rows.md` |
 | A478-A480 | 30 Nov 00:4x-01:1x | night approvals (in Start here); GitHub and AWS browser pre-approval (both signed in later: GitHub yes, AWS not needed tonight); 12/24/36 h plan | rows word for word: `history/STATE-2026-11-30-0115-lead1-asks-A478-A480-rows.md` |
