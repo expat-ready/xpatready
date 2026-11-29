@@ -7,8 +7,11 @@ or in the file for a Write, is never re-judged). Read as IST: `2026-11-16 01:2x`
 `~01:2x IST` (x = 0); a date alone as a stamp (`| 17 Nov |`, `updated: 17 Nov`, `as of 17 Nov`; a date in prose is
 usually a plan); a bare `HH:MM` (with or without IST; not UTC, not a range's end) on its DECISIONS row's date, else
 today's, ahead only when at most 6 h ahead (a later one is yesterday's). Plans pass: a time with due, by, until, next, target, resets, planned, scheduled, before, ETA,
-expires or ends just before it ("by", "until", "till", "before" directly; the others with two words between
-at most: "next 30-minute check 01:3x"). One minute of grace. Also by hand:
+expires or ends just before it ("by", "until", "till", "before", "first", "restarts", "starts", "opens", "launches",
+"resumes" directly; the others with two words between at most: "next 30-minute check 01:3x"). LR-155 (a replay of real
+records): words in quotes ("…", “…”) are kept as said and not judged, unless the quote sits where a stamp goes; a date
+and time on a later day over 6 h ahead, outside a stamp, is a plan; a bare time after an earlier date in the same
+clause ("Account of 27 Nov: … 20:51") is that day's. One minute of grace. Also by hand:
   python3 ist-time-guard.py --scan FILE    prints each time ahead of now; exit 1 when there is one
 Env (tests): NOW (epoch seconds). Test: check-ist-time-guard.sh."""
 import difflib, json, os, re, sys, time
@@ -28,8 +31,9 @@ PATTERNS = [  # (regex, kind) — tried in order; a match is masked before the n
     (re.compile(r"(?<![\d:.\u2013+-])" + T + r"(?![\dx:])(?: IST\b)?(?!\s*(?:UTC|GMT|Z\b|h\b|hours?\b|min))"), "t"),   # a bare time; not a UTC offset or time, a duration or a range's end
 ]
 STAMP = re.compile(r"(^\|\s*P-\d+[a-z]?\s*\|\s*|updated:?\s*|as of\s*)$", re.I)   # where a date alone is a stamp: a DECISIONS row's date cell, updated:, as of
+QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d')   # "…" and “…”: a quote, kept word for word (P-188)
 ROWDATE = re.compile(r"^\|[^|]*\|\s*(\d{1,2}) " + M + r"\s*\|")
-PLAN_END = re.compile(r"(\b(by|until|till|before)\s*|\b(due|next|target|reset|resets|planned|scheduled|eta|expires?|ends?|deadline|at the latest|after|expected|check at)\b(\s+[\w-]+){0,2}\s*)[:~]?\s*$", re.I)   # "by 01:30" directly; "next 30-minute check 01:3x" (two words between)
+PLAN_END = re.compile(r"(\b(by|until|till|before|first|restarts|starts|opens|launches|resumes)\s*|\b(due|next|target|reset|resets|planned|scheduled|eta|expires?|ends?|deadline|at the latest|after|expected|check at)\b(\s+[\w-]+){0,2}\s*)[:~]?\s*$", re.I)   # "by 01:30" directly; "next 30-minute check 01:3x" (two words between)
 
 
 def now_ist():
@@ -41,7 +45,8 @@ def ahead(text, now):
     out = []
     yr = lambda mon: now.year - 1 if mon > now.month + 6 else now.year + 1 if mon < now.month - 6 else now.year   # 31 Dec on 1 Jan
     for line in text.splitlines():
-        masked = line
+        unquoted = QUOTED.sub(lambda m: m.group(0) if STAMP.search(line[:m.start()]) else "#" * len(m.group(0)), line)
+        masked = unquoted   # words quoted as said (a founder answer) are kept as said, never judged
         rd = ROWDATE.match(line)   # a DECISIONS row: its bare times are on the row's date
         rowday = rd and datetime(yr(MON.index(rd.group(2)[:3]) + 1), MON.index(rd.group(2)[:3]) + 1, int(rd.group(1)), tzinfo=IST)
         for rx, kind in PATTERNS:
@@ -70,8 +75,12 @@ def ahead(text, now):
                     gap = when.date() > now.date() and (when - now.replace(hour=0, minute=0, second=0, microsecond=0))
                 else:
                     gap = when - now
-                    if kind == "t" and rowday and (rowday.date() != now.date() or gap <= timedelta(0)):
+                    if kind != "t" and when.date() > now.date() and gap > timedelta(hours=6) and not STAMP.search(masked[:m.start()]):
+                        gap = None   # a time on a later day, over 6 h ahead and outside a stamp, is a plan ("the 04:00 IST 30 Nov restart"); near midnight it is judged
+                    elif kind == "t" and rowday and (rowday.date() != now.date() or gap <= timedelta(0)):
                         pass
+                    elif kind == "t" and not rowday and _earlier_date(unquoted[:m.start()], now, yr):
+                        gap = None   # a bare time after an earlier date on the same line ("Account of 27 Nov: … 20:51") is that day's
                     elif kind == "t" and gap > timedelta(hours=6):
                         gap = None   # yesterday's evening, written after midnight
                     elif kind == "t" and gap < -timedelta(hours=18):
@@ -82,6 +91,21 @@ def ahead(text, now):
                     out.append((m.group(0), gap))
             masked = rx.sub(lambda m: "#" * len(m.group(0)), masked)
     return out
+
+
+def _earlier_date(before, now, yr):
+    """True when the clause holding a bare time names a date (d Mon) before it, and that date is before today. The clause
+    ends at . ; | or ** (a date in an earlier sentence says nothing about a later stamp)."""
+    before = re.split(r"[.;|]\s|\*\*|\|", before)[-1]
+    days = [d for d in re.finditer(r"\b(\d{1,2}) " + M + r"\b", before)]
+    if not days:
+        return False
+    d = days[-1]
+    try:
+        mon = MON.index(d.group(2)[:3]) + 1
+        return datetime(yr(mon), mon, int(d.group(1)), tzinfo=IST).date() < now.date()
+    except ValueError:
+        return False
 
 
 def tokens(text):
