@@ -1433,12 +1433,7 @@ check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-85b.sh
 check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-87.sh
 check-guards-select.sh	.github/workflows/guards.yml
-check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-check-stamp.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-guards.sh
-check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-main-copy-suite-guard.sh
-check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-names-check.sh
-check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-routine-check.sh
-check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-watch-done.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards-map.tsv
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards-select.py

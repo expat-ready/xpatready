@@ -22,5 +22,6 @@ GSEL srcs|product/tools/check-guards.sh|s/sed "s#.\*#\$gd#"/sed "s#.*#OS-none.sh
 GSEL shellrunner|../../.github/workflows/guards.yml|s/"\$RUNNER_TEMP\/changed"; then sel=; fi/"$RUNNER_TEMP\/changed"; then :; fi/|check-guard-parts.sh
 GSEL shellstrace|../../.github/workflows/guards.yml|s/command -v strace > \/dev\/null .. sel=/command -v strace > \/dev\/null/|check-guard-parts.sh
 GSEL zero|product/tools/guards-select.py|s/ if items else 0   # nothing selected: no part/ if items else 1/|check-guards-select.sh
+GSEL floor|product/tools/guards-select.py|s/n = max(1, min(MAX_PARTS, math.ceil(total . (TARGET_MIN \* 60)))) if items/n = min(MAX_PARTS, math.ceil(total * 0)) if items/|check-guards-select.sh
 GSEL nightly|../../.github/workflows/guards.yml|s/\[ "\$GITHUB_EVENT_NAME" = pull_request \] .. sel=/true/|check-guard-parts.sh
 GSEL noparts|../../.github/workflows/guards.yml|s/\[ "\$N" = 0 \] .. \[ "\$PARTS" = skipped \]/[ "$N" = x ]/|check-guard-parts.sh'

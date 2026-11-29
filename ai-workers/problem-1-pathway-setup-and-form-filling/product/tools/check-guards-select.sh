@@ -53,6 +53,8 @@ is "a file added that only a test not in the map names (new-tool.sh): no fail-cl
 is "a file changed that only a test not in the map names (new-lib.sh): its rows run, no fail-closed" "$X/new-lib.sh\n" "selected: 4 "
 is "a file off guards.yml's paths (app code): no row" "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/x.ts\n" "selected: "
 r=$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --changed "$T/ch" --plan)
+printf '%s/a.sh\n' "$X" > "$T/ch2"; r2=$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --changed "$T/ch2" --plan)
+ok "a selection, however short its measured time, gets at least one part (never PARTS 0 with something to run)" "$(grep -qx 'PARTS [1-9][0-9]*' <<< "$r2" && echo 1)" "$r2"
 ok "... and the plan starts no part for it (F2: a PR touching no guarded file runs no guard part)" "$(grep -qx 'PARTS 0' <<< "$r" && grep -qx 'MINUTES 0.0' <<< "$r" && echo 1)" "$r"
 printf '%s/a.sh\n' "$X" > "$T/ch"; r=$(env PATH=/nonexistent "$(command -v python3)" -I "$D/guards-select.py" --items "$T/items" --changed "$T/ch" --part 1/1 2>&1); rc=$?
 ok "strace missing with a changed-file list: refused, exit 2 (never a part dealing on its own; the plan runs everything)" "$([ $rc = 2 ] && grep -q 'strace is missing' <<< "$r" && echo 1)" "exit $rc: $r"

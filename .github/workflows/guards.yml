@@ -43,7 +43,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: guards-${{ github.event.pull_request.number }}
+  group: guards-${{ github.event.pull_request.number || github.run_id }}   # the nightly and a dispatched run: a group of their own
   cancel-in-progress: ${{ !startsWith(github.event.pull_request.head.ref, 'mergify/') }}   # SPD-2 item 5: a newer push supersedes; a merge-queue batch never
 jobs:
   # Lead 5 (23 Nov): 363 mutation rows no longer fit one 45-minute job (run 137634775496 was cancelled at the limit), so
