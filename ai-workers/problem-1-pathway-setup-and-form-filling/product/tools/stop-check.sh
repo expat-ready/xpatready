@@ -96,6 +96,33 @@ if [ "$LANE" = lead ]; then
   qr=$(grep '^- ' <<< "$qg"); qn=$(grep '^note:' <<< "$qg")
   [ -n "$qr" ] && reasons="$reasons$qr"$'\n'; [ -n "$qn" ] && notes="${notes:+$notes; }${qn#note: }"
 fi
+# (7) LR-155 (audit 27 Nov top 15 no. 13; memory qa-scratch-disk-cap: on 19 Nov 137 MB were free and every session
+# stopped): this session's own scratch folders (<root>/<project>/<session_id>, root /tmp/claude-<uid> or /private/tmp/
+# claude-<uid>, or SCRATCH_ROOTS) hold at most 3 GB (SCRATCH_CAP_KB for the test). Over it blocks once (stop_hook_active
+# lets the next stop through). du runs under one 6 s deadline for all folders (the Stop hook has 20 s for every part):
+# timeout, else gtimeout, else perl's alarm (SCRATCH_TIMERS for the test) (a stock Mac has perl, not timeout); a folder not measured is a note saying why.
+# A root that is a link to another (/tmp is /private/tmp on a Mac) is measured once.
+sid=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null); capkb=${SCRATCH_CAP_KB:-3145728}
+if printf '%s' "$sid" | grep -qE '^[A-Za-z0-9_-]+$'; then
+  bound() {  # bound <seconds> <command...>: the first timer found (SCRATCH_TIMERS for the test); 125 when none is installed
+    local s=$1 t; shift
+    for t in ${SCRATCH_TIMERS:-timeout gtimeout perl}; do command -v "$t" >/dev/null || continue
+      case $t in perl) perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; return;; *) "$t" "$s" "$@"; return;; esac; done
+    return 125; }
+  end=$((SECONDS + 6)); seen=" "
+  for r in ${SCRATCH_ROOTS:-/tmp/claude-$(id -u) /private/tmp/claude-$(id -u)}; do
+    rr=$(cd -P "$r" 2>/dev/null && pwd -P) || continue; case "$seen" in *" $rr "*) continue;; esac; seen="$seen$rr "
+    for d in "$rr"/*/"$sid"; do
+      [ -d "$d" ] || continue   # du -sk never follows a link in place of the folder
+      left=$((end - SECONDS)); kb=""; why="no time left of the 6 s"
+      if [ "$left" -gt 0 ]; then du_out=$(bound "$left" du -sk "$d" 2>/dev/null); rcb=$?; [ "$rcb" = 0 ] && kb=${du_out%%[[:space:]]*}
+        case $rcb in 0) ;; 125) why="no timeout, gtimeout or perl to bound du";; 124|142|14) why="du ran out of time";; *) why="du failed (exit $rcb)";; esac; fi
+      if [ -z "$kb" ]; then notes="${notes:+$notes; }scratch folder $d not measured ($why): check its size by hand (3 GB cap, LR-155)"
+      elif [ "$kb" -gt "$capkb" ]; then reasons="$reasons- Rule LR-155: this session's scratch folder $d holds $((kb / 1024)) MB, over the cap of $((capkb / 1024)) MB (3 GB) per session (memory qa-scratch-disk-cap: a full disk stops every session). Fix: delete what you no longer need in it (old clones, build output, downloads), or commit and push what must be kept, then stop.
+"; fi
+    done
+  done
+fi
 # (5) ENF-771 (P-771): no turn, in any copy, ends blaming machines, runners or capacity without a measured number.
 rc=$(printf '%s' "$input" | bash "$PH/tools/resource-claim-guard.sh" 2>/dev/null | jq -r '.reason // empty' 2>/dev/null); [ -n "$rc" ] && reasons="$reasons$rc"$'\n'
 # Notes only: uncommitted app or product changes, unpushed commits.
