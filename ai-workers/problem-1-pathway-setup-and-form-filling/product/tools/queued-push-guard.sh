@@ -58,8 +58,12 @@ for n in $prs; do
 done
 for b in $branches; do
   [ -z "$b" ] && continue
-  out=$(gh api "repos/{owner}/{repo}/pulls?head={owner}:$b&state=open" 2>/dev/null) || warn "the open PR for $b"
-  n=$(printf '%s' "$out" | jq -r '[.[] | select(any(.labels[]; .name == "queued")) | .number] | first // empty' 2>/dev/null)
+  # The colon and the branch are percent-encoded: gh api also expands ":owner", ":repo" and ":branch" as placeholders, so
+  # head={owner}:owner became a filter GitHub ignores, and it answered every open PR (a false deny, LR-155 #4285). Only a
+  # PR whose head is this branch counts, whatever GitHub answers.
+  enc=$(printf '%s' "$b" | python3 -I -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""))')
+  out=$(gh api "repos/{owner}/{repo}/pulls?head={owner}%3A$enc&state=open" 2>/dev/null) || warn "the open PR for $b"
+  n=$(printf '%s' "$out" | jq -r --arg b "$b" '[.[] | select(.head.ref == $b) | select(any(.labels[]; .name == "queued")) | .number] | first // empty' 2>/dev/null)
   [ -n "$n" ] && deny "branch $b" "$n"
 done
 exit 0

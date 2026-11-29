@@ -11,7 +11,9 @@ cat > "$T/bin/gh" <<'G'
 #!/bin/bash
 [ -n "${FAKE_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }
 if [ "$1" = api ]; then [ -n "${FAKE_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }; e=$2   # REST, as the guard reads (GraphQL is refused in cloud sessions)
-  case "$e" in *pulls\?head=*) b=${e#*head=}; b=${b#*:}; b=${b%%&*}; cat "$FAKE/$b.json" 2>/dev/null || echo '[]';; */pulls/*) cat "$FAKE/view-${e##*/}.json";; *) exit 1;; esac; exit; fi
+  case "$e" in *pulls\?head=*) [ -n "${FAKE_ALL:-}" ] && { echo '[{"number":99,"head":{"ref":"other"},"labels":[{"name":"queued"}]}]'; exit; }   # GitHub ignoring a bad filter
+    case "$e" in *head=*%3A*) ;; *) exit 1;; esac; b=${e#*%3A}; b=$(printf '%s' "${b%%&*}" | python3 -I -c 'import sys,urllib.parse; print(urllib.parse.unquote(sys.stdin.read()))')
+    jq --arg b "$b" 'map(. + {head: {ref: $b}})' "$FAKE/$b.json" 2>/dev/null || echo '[]';; */pulls/*) cat "$FAKE/view-${e##*/}.json";; *) exit 1;; esac; exit; fi
 [ "$1" = pr ] && { echo "HTTP 403: GitHub GraphQL is not available from Claude Code sessions" >&2; exit 1; }   # gh pr view / list use GraphQL
 [ "$2" = view ] && { cat "$FAKE/view-$3.json"; exit; }
 for a; do [ "$p" = --head ] && b=$a; p=$a; done; cat "$FAKE/$b.json" 2>/dev/null || echo '[]'
@@ -42,6 +44,7 @@ r=$(guard "git commit -qm 'stop; git push later'"); ok "a ; inside a quoted comm
 r=$(guard $'git commit -qm "first line\n\nand git push origin lane/x is what we avoid\n" && git push -u origin free')
 ok "a newline inside a quoted commit message is not a second command (LR-155 #4285: a false deny of a real push)" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(guard $'git commit -qm "msg\nline two"\ngit push origin lane/x'); ok "... a push on the next line, outside the quotes, is still read" "$([ "$r" = deny ] && echo 1)" "got $r"
+r=$(FAKE_ALL=1 guard 'git push -u origin free'); ok "GitHub answering every open PR (a filter it ignored) refuses nothing: only a PR whose head is the branch counts (LR-155 #4285)" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(guard '{"owner":"o","repo":"r","pullNumber":12}' mcp__github__update_pull_request_branch); ok "the GitHub MCP branch update of the queued PR is refused" "$([ "$r" = deny ] && echo 1)" "got $r"
 r=$(guard '{"owner":"o","repo":"r","pullNumber":13}' mcp__github__update_pull_request_branch); ok "... and of a PR not queued passes" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(guard '{"owner":"o","repo":"r","branch":"lane/x","files":[]}' mcp__github__push_files); ok "the GitHub MCP push_files to the queued branch is refused" "$([ "$r" = deny ] && echo 1)" "got $r"

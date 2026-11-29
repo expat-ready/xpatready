@@ -10,5 +10,7 @@ LR155W push mcp|../../.claude/settings.json|/"\^mcp__github__(push_files/,/queue
 LR155W edit matcher|../../.claude/settings.json|s/"\^(Edit.Write.MultiEdit)\$"/"^(Edit)$"/|check-hooks-wired.sh
 LR155W mcp matcher|../../.claude/settings.json|s/push_files.create_or_update_file/push_files/|check-hooks-wired.sh
 LR155W rest view|product/tools/queued-push-guard.sh|s#gh api "repos/{owner}/{repo}/pulls/\$n"#gh pr view "$n" --json number,labels#|check-queued-push-guard.sh
-LR155W rest list|product/tools/queued-push-guard.sh|s#gh api "repos/{owner}/{repo}/pulls?head={owner}:\$b\&state=open"#gh pr list --head "$b" --state open --json number,labels#|check-queued-push-guard.sh
-LR155W newline|product/tools/queued-push-guard.sh|s/\\n\]", " ", m.group/]", " ", m.group/|check-queued-push-guard.sh'
+LR155W rest list|product/tools/queued-push-guard.sh|s#gh api "repos/{owner}/{repo}/pulls?head={owner}%3A\$enc\&state=open"#gh pr list --head "$b" --state open --json number,labels#|check-queued-push-guard.sh
+LR155W newline|product/tools/queued-push-guard.sh|s/\\n\]", " ", m.group/]", " ", m.group/|check-queued-push-guard.sh
+LR155W headref|product/tools/queued-push-guard.sh|s/select(.head.ref == \$b) . //|check-queued-push-guard.sh
+LR155W encode|product/tools/queued-push-guard.sh|s/pulls?head={owner}%3A\$enc/pulls?head={owner}:$b/|check-queued-push-guard.sh'
