@@ -21,9 +21,10 @@ if [ "${1:-}" = --hook ]; then
   miss=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | bash "$DIR/brief-check.sh" --brief) \
     || { jq -n --arg r "Rule P-611: lane brief refused (P-608, G-4; Item and waves: B204, P-745): $miss Fix: complete the brief with what is missing above and start again." '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
   # P-863 (founder A461, 29 Nov): the lab runs on at most 2 lanes beside product; a lab start (Item: none (tooling) or an
-  # LR row) over the cap is refused, and an unreadable lane list refuses too (lab-cap.py, fails closed). Test: check-lab-cap.sh.
+  # LR row) over the cap is refused; E6 (Lead 19, P-866): any start but a Lead's while 12 lane PRs are open is refused;
+  # an unreadable PR list refuses too (lab-cap.py, fails closed). Test: check-lab-cap.sh.
   cap=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | python3 -I "$DIR/lab-cap.py" 2>&1) \
-    || { jq -n --arg r "Rule P-863: lab lane start refused: ${cap:-lab-cap.py could not run, so nothing was checked.} Fix: start it when a lab lane ends (its PRs merge or it is archived), or start a product row." '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
+    || { jq -n --arg r "Rule P-863: lane start refused (the 2-lane lab cap, or the 12-PR WIP cap, E6): ${cap:-lab-cap.py could not run, so nothing was checked.} Fix: let open PRs merge (or a lab lane end) first, then start again." '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
   # ENF-733 (P-733 (1), P-734 (2)): a builder brief names only R1 items and rows on product/focus-list.md (focus-check.py).
   off=$(echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | python3 -I "$DIR/focus-check.py") \
     || { jq -n --arg r "Rule P-734: lane brief refused (P-733, ENF-733): ${off:-focus-check.py could not run, so nothing was checked.} Fix: name only R1 items and rows on product/focus-list.md, or ask the tech lead to add the row." '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }

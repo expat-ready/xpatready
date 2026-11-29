@@ -44,7 +44,20 @@ rm -f "$T/starts"
 LAB_CAP=3 lc "$LAB"; ok "LAB_CAP=3: two lanes are under the cap" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 lc "$LAB" "$T/missing.json"; ok "an unreadable PR list refuses a lab start (exit 2, fails closed)" "$([ $r = 2 ] && grep -q 'could not be read' <<<"$out" && echo 1)" "exit $r: $out"
 echo '{"x":1}' > "$T/obj.json"; lc "$LAB" "$T/obj.json"; ok "a PR list that is not a list refuses (exit 2)" "$([ $r = 2 ] && echo 1)" "exit $r: $out"
-lc $'Build it.\nItem: R1.4' "$T/missing.json"; ok "a product start reads nothing, so an unreadable list does not refuse it" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+lc $'Build it.\nItem: R1.4' "$T/missing.json"; ok "a product start reads the open PRs too (E6): an unreadable list refuses it (fails closed)" "$([ $r = 2 ] && grep -q 'could not be read' <<<"$out" && echo 1)" "exit $r: $out"
+lc $'/lead: take over.\nItem: none (lead)' "$T/missing.json"; ok "... a Lead start is never capped, even with the list unreadable" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+# E6 WIP cap (Lead 19, P-866): 12 open lane PRs refuse any start but a Lead's; drafts, records and lead/* do not count
+many() { for i in $(seq 1 "$1"); do pr $((100 + i)) "runtime: R1.$i — x" "session_P$i" 2026-11-29T02:00:00Z "claude/p-$i"; done; }
+{ many 12; } | plant
+lc $'Build it.\nItem: R1.4'; ok "E6: 12 open lane PRs refuse a product start (WIP cap 12)" "$([ $r = 1 ] && grep -q '^12 open lane PRs, at or over the cap of 12 (E6' <<<"$out" && echo 1)" "exit $r: $out"
+lc $'/lead: take over.\nItem: none (lead)'; ok "E6: ... never a Lead start" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+{ many 11; pr 201 "runtime: R1.9 — d" s1 2026-11-29T02:00:00Z claude/d-1 | jq '.draft=true'; pr 202 "lead: records" s2 2026-11-29T02:00:00Z lead/2026-11-29; pr 203 "lab register batch" s3 2026-11-29T02:00:00Z claude/r '[{"name":"records"}]'; } | plant
+lc $'Build it.\nItem: R1.4'; ok "E6: 11 lane PRs plus a draft, a lead/* PR and a records PR: under the cap, the start passes" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+out=$(LAB_PRS="$T/prs.json" python3 -I "$LC" wip); r=$?; ok "E6: lab-cap.py wip under the cap: one wip line, exit 0" "$([ $r = 0 ] && grep -q '^wip   11 open lane PRs (cap 12' <<<"$out" && echo 1)" "exit $r: $out"
+{ many 12; } | plant; out=$(LAB_PRS="$T/prs.json" python3 -I "$LC" wip); r=$?
+ok "E6: lab-cap.py wip at the cap: an ACT, exit 1 (report only)" "$([ $r = 1 ] && grep -q '^ACT   wip: 12 open lane PRs, at or over the cap of 12' <<<"$out" && echo 1)" "exit $r: $out"
+out=$(LAB_PRS="$T/missing.json" python3 -I "$LC" wip); r=$?; ok "E6: lab-cap.py wip unreadable: an ACT, exit 2" "$([ $r = 2 ] && grep -q '^ACT   wip: the open PRs could not be read' <<<"$out" && echo 1)" "exit $r: $out"
+ok "E6: lead-watch.sh step 2h3 prints it every check and counts its ACT" "$(grep -qF 'wipl=$(python3 -I "$TOOLS/lab-cap.py" wip 2>&1); echo "$wipl"; act=$((act + $(grep -c '"'"'^ACT'"'"' <<<"$wipl")))' "$TOOLS/lead-watch.sh" && echo 1)" "step 2h3"
 mkdir -p "$T/bin"; printf '#!/bin/sh\necho "HTTP 502" >&2; exit 1\n' > "$T/bin/gh"; chmod +x "$T/bin/gh"
 out=$(printf '%s\n' "$LAB" | env -u LAB_PRS PATH="$T/bin:$PATH" python3 -I "$LC" 2>&1); r=$?
 ok "gh failing (no LAB_PRS): exit 2" "$([ $r = 2 ] && grep -q 'gh api failed' <<<"$out" && echo 1)" "exit $r: $out"
@@ -54,9 +67,11 @@ printf '| Row | Area | What |\n|---|---|---|\n| LR-201 | tooling (P-745) | a lab
 BRIEF=$'Row LR-201. Model: Opus 5.5, effort: medium.\nDo it yourself: gh and git.\nItem: none (tooling)\nDuplicate check: '"$FRESH_DUP"$' searched open PRs; none\nDone when: check-x.sh exits 0; stop after 3 tries'
 hook() { out=$(jq -n --arg p "$BRIEF" '{tool_name:"create_session", tool_input:{prompt:$p}}' | LAB_PRS="$1" LAB_NOW=$NOW bash "$TOOLS/lane-preflight.sh" --hook); r=$?; }
 { pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:00:00Z; pr 4 "pipeline: lab A11 — c" session_B 2026-11-29T02:50:00Z; } | plant
-hook "$T/prs.json"; ok "hook: a planted lab start over the cap is denied (Rule P-863)" "$(jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | startswith("Rule P-863: lab lane start refused: 2 lab lanes"))' <<<"$out" >/dev/null && echo 1)" "exit $r: $out"
+hook "$T/prs.json"; ok "hook: a planted lab start over the cap is denied (Rule P-863)" "$(jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | startswith("Rule P-863: lane start refused") and contains("2 lab lanes already run"))' <<<"$out" >/dev/null && echo 1)" "exit $r: $out"
 hook "$T/missing.json"; ok "hook: an unreadable lane list denies the lab start" "$(jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | contains("could not be read"))' <<<"$out" >/dev/null && echo 1)" "exit $r: $out"
 { pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:00:00Z; } | plant; rm -f "$T/starts"
 hook "$T/prs.json"; ok "hook: one lab lane running: the cloud start passes (no denial at all) and is recorded" "$([ $r = 0 ] && [ -z "$out" ] && [ "$(grep -c . "$T/starts" 2>/dev/null)" = 1 ] && echo 1)" "exit $r: $out"
 hook "$T/prs.json"; ok "hook: a second lab start right after it (no PR yet) is refused: two back-to-back starts cannot both pass" "$(jq -e '.hookSpecificOutput.permissionDecisionReason | contains("2 lab lanes already run")' <<<"$out" >/dev/null && [ "$(grep -c . "$T/starts")" = 1 ] && echo 1)" "exit $r: $out"
+{ many 12; } | plant; rm -f "$T/starts"
+hook "$T/prs.json"; ok "hook: E6: with 12 open lane PRs the lane start is denied, naming the WIP cap" "$(jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | contains("12 open lane PRs, at or over the cap of 12"))' <<<"$out" >/dev/null && echo 1)" "exit $r: $out"
 finish

@@ -31,4 +31,11 @@ P863 postexit|product/tools/product-brake.py|s/    if status and post(waiting/  
 P863 r1item|product/tools/lab-cap.py|s/    if re.match(r"R1\\.\\d+", item):/    if False:/|check-lab-cap.sh
 P863 takeup|product/tools/lab-cap.py|s/            if took is not None:/            if False:/|check-lab-cap.sh
 P863 cited|product/tools/lab-cap.py|s/LR.search(CITED.sub(" ", brief))/LR.search(brief)/|check-lab-cap.sh
+P863 wipcap|product/tools/lab-cap.py|s/    if len(open_wip) >= wcap:/    if False:/|check-lab-cap.sh
+P863 wiplead|product/tools/lab-cap.py|s/re.match(r"none\\s\*\\((lead)\\)", m.group(1)/re.match(r"never-here", m.group(1)/|check-lab-cap.sh
+P863 wipdraft|product/tools/lab-cap.py|s/and not p.get("draft")$/and True/|check-lab-cap.sh
+P863 wiprec|product/tools/lab-cap.py|s/            and not any(l.get("name") == "records"/            and not any(False/|check-lab-cap.sh
+P863 wiplbr|product/tools/lab-cap.py|s/.startswith("lead\/")\]/.startswith("never\/")]/|check-lab-cap.sh
+P863 wiprep|product/tools/lab-cap.py|s/        if n >= wcap:/        if False:/|check-lab-cap.sh
+P863 wipwatch|product/tools/lead-watch.sh|s/^wipl=\$(python3 -I "\$TOOLS\/lab-cap.py" wip/wipl=$(true "$TOOLS\/lab-cap.py" wip/|check-lab-cap.sh
 P863 draft|product/tools/product-brake.py|s/ and not p.get("draft")\]/]/|check-product-brake.sh'

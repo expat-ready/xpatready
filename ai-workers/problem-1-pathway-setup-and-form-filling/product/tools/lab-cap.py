@@ -17,6 +17,10 @@ The open PRs come from GitHub (gh api, one page of 100) or from LAB_PRS, a JSON 
   python3 -I lab-cap.py          the brief on stdin: exit 0 not a lab start or under the cap, 1 over the cap (prints the
                                  lanes), 2 when the open PRs cannot be read (the hook refuses then too: fails closed)
   python3 -I lab-cap.py record   the brief on stdin: a lab start is written to LAB_STARTS (nothing else is)
+E6 WIP cap (Lead 19, 29 Nov; P-866): any lane start but a Lead's ("Item: none (lead)") is refused while WIP_CAP (12)
+open lane PRs exist (not drafts, not labelled records, not on a lead/* branch); `lab-cap.py wip` is lead-watch's report
+line (an ACT at or over the cap). No PR is held. Every start but a Lead's reads the open PRs, so an unreadable list
+refuses it (fails closed).
 Used by lane-preflight.sh --hook. Test: check-lab-cap.sh.
 """
 import datetime, json, os, re, subprocess, sys
@@ -105,18 +109,48 @@ def lanes(rows, at, hours, start_min):
     return out
 
 
+def wip(rows):
+    """E6 (Lead 19, P-866): the open lane PRs: not drafts, not records, not the Lead's own (lead/* branches)."""
+    return [p.get("number") for p in rows if isinstance(p, dict) and not p.get("draft")
+            and not any(l.get("name") == "records" for l in p.get("labels") or [])
+            and not ((p.get("head") or {}).get("ref") or "").startswith("lead/")]
+
+
 def main(argv):
+    wcap = int(os.environ.get("WIP_CAP", "12"))
+    if argv == ["wip"]:   # lead-watch: the count every check, an ACT at or over the cap (report only: no PR is held)
+        try:
+            n = len(wip(open_prs()))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
+            print(f"ACT   wip: the open PRs could not be read ({e}) (E6)"); return 2
+        if n >= wcap:
+            print(f"ACT   wip: {n} open lane PRs, at or over the cap of {wcap} (E6, P-866): new lane starts are refused until some merge")
+            return 1
+        print(f"wip   {n} open lane PRs (cap {wcap}, E6; records and lead/* not counted)"); return 0
     brief = sys.stdin.read()
-    if not lab_start(brief):
-        return 0
     if argv == ["record"]:
-        os.makedirs(os.path.dirname(STARTS) or ".", exist_ok=True)
-        with open(STARTS, "a", encoding="utf-8") as h:
-            h.write(now().isoformat() + "\n")
+        if lab_start(brief):
+            os.makedirs(os.path.dirname(STARTS) or ".", exist_ok=True)
+            with open(STARTS, "a", encoding="utf-8") as h:
+                h.write(now().isoformat() + "\n")
+        return 0
+    m = ITEM.search(brief)
+    if m and re.match(r"none\s*\((lead)\)", m.group(1).strip(), re.I):   # a Lead start is never capped
+        return 0
+    try:
+        rows = open_prs()
+        open_wip = wip(rows)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
+        print(f"the open PRs could not be read ({e}), so this lane start is refused (fails closed)")
+        return 2
+    if len(open_wip) >= wcap:   # E6: finish before starting
+        print(f"{len(open_wip)} open lane PRs, at or over the cap of {wcap} (E6, P-866; records and lead/* not counted): finish before starting")
+        return 1
+    if not lab_start(brief):
         return 0
     cap = int(os.environ.get("LAB_CAP", "2")); hours = float(os.environ.get("LAB_ACTIVE_H", "6"))
     try:
-        run = lanes(open_prs(), now(), hours, float(os.environ.get("LAB_START_MIN", "90")))
+        run = lanes(rows, now(), hours, float(os.environ.get("LAB_START_MIN", "90")))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as e:
         print(f"the running lab lanes could not be read ({e}), so this lab start is refused (fails closed)")
         return 2
