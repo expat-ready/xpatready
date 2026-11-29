@@ -2151,6 +2151,7 @@ check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/github-meter.sh
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-check-guard.sh
+check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-upkeep.py
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch-pre.sh
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/plan-fresh.py
@@ -3292,6 +3293,8 @@ check-live-ai-off.sh	.github/workflows/deploy-synth.yml
 check-live-ai-off.sh	.github/workflows/enf-803.yml
 check-live-ai-off.sh	.github/workflows/guards.yml
 check-live-ai-off.sh	.github/workflows/item-proof.yml
+check-live-ai-off.sh	.github/workflows/lab-proofs-check.yml
+check-live-ai-off.sh	.github/workflows/lab-proofs.yml
 check-live-ai-off.sh	.github/workflows/label-guard.yml
 check-live-ai-off.sh	.github/workflows/lead-gap.yml
 check-live-ai-off.sh	.github/workflows/lead-read.yml

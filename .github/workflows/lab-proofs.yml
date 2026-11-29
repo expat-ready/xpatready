@@ -73,16 +73,23 @@ jobs:
         run: |
           F="$RUNNER_TEMP/in/lab-proof-results.tsv"
           [ -s "$F" ] || { echo "no results file: nothing pushed"; exit 0; }
-          W="$RUNNER_TEMP/results"; mkdir -p "$W" && cd "$W" && git init -q
+          W="$RUNNER_TEMP/results"
+          mkdir -p "$W"
+          cd "$W"
+          git init -q
           AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
           g() { git -c core.hooksPath=/dev/null -c "http.$GITHUB_SERVER_URL/.extraheader=$AUTH" "$@"; }
           URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           if g fetch -q "$URL" lab/proof-results; then git checkout -q -B lab/proof-results FETCH_HEAD
           else git checkout -q --orphan lab/proof-results; fi   # first run; a failed fetch of a real branch makes the push refuse (never forced)
-          cp "$F" lab-proof-results.tsv && git add lab-proof-results.tsv
+          cp "$F" lab-proof-results.tsv
+          git add lab-proof-results.tsv
           git -c core.hooksPath=/dev/null -c user.email=lab-proofs@users.noreply.github.com -c user.name=lab-proofs \
             commit -qm "lab re-proof on main $GITHUB_SHA (run $GITHUB_RUN_ID)"
-          for i in 1 2 3; do g push -q "$URL" HEAD:refs/heads/lab/proof-results && exit 0; sleep $((i * 10)); done
+          for i in 1 2 3; do
+            if g push -q "$URL" HEAD:refs/heads/lab/proof-results; then exit 0; fi
+            sleep $((i * 10))
+          done
           echo "::error::could not push lab/proof-results"; exit 1
 
   report:   # P-869: the status text and one file per failed proof, read-only (repository code runs here, no write token)
