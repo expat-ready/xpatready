@@ -12,8 +12,9 @@ expires or ends just before it ("by", "until", "till", "before", "first", "resta
 records): words in quotes ("…", “…”) are kept as said and not judged, unless the quote sits where a stamp goes; a date
 and time on a later day over 6 h ahead, outside a stamp, is a plan; a bare time after an earlier date in the same
 clause ("Account of 27 Nov: … 20:51") is that day's. Also plans (LR-155, review of #4328, a replay of 80 commits): a time
-followed by target, deadline, due, ETA or goal ("10:00 target missed"); the start of a range ("away ~14:45-19:45 IST"); a
-time in a correction ("Correction: the 09:35 stamp was typed") or after "Map …:" in the same cell. One minute of grace. Also by hand:
+followed by target, deadline or ETA ("10:00 target missed"); the start of a range ("away ~14:45-19:45 IST"); a time in
+the sentence of a "Correction:" or after a "Map …:" sentence label in the same cell. These apply to a bare time only, never
+in a stamp position (updated:, as of, a row's date cell). One minute of grace. Also by hand:
   python3 ist-time-guard.py --scan FILE    prints each time ahead of now; exit 1 when there is one
 Env (tests): NOW (epoch seconds). Test: check-ist-time-guard.sh."""
 import difflib, json, os, re, sys, time
@@ -33,9 +34,10 @@ PATTERNS = [  # (regex, kind) — tried in order; a match is masked before the n
     (re.compile(r"(?<![\d:.\u2013+-])" + T + r"(?![\dx:])(?: IST\b)?(?!\s*(?:UTC|GMT|Z\b|h\b|hours?\b|min))"), "t"),   # a bare time; not a UTC offset or time, a duration or a range's end
 ]
 STAMP = re.compile(r"(^\|\s*P-\d+[a-z]?\s*\|\s*|updated:?\s*|as of\s*)$", re.I)   # where a date alone is a stamp: a DECISIONS row's date cell, updated:, as of
-PLAN_AFTER = re.compile(r"^\s*(IST\s*)?\)?\s*(target|deadline|due|eta|goal)\b", re.I)   # "(10:00 target missed)": the plan word after the time
+PLAN_AFTER = re.compile(r"^\s*(IST\s*)?\)?\s*(target|deadline|eta)\b", re.I)   # "(10:00 target missed)": the plan word after the time
 RANGE_START = re.compile(r"^(\s*IST)?\s*[-\u2013]\s*~?\d{1,2}:[0-5][0-9x]")   # "~14:45-19:45 IST": the start of a planned window
-NOT_A_STAMP = re.compile(r"\bcorrection\b|\bwere (typed|guesses)\b|\bmap\b[^.]*:", re.I)   # "(Correction: the 09:35 … stamps were typed)", "Map given to him: … ~17:00"
+CORRECTION = re.compile(r"\bcorrection:", re.I)   # "(Correction: the 09:35 and 09:50 stamps … were typed)", in the time's sentence
+MAP_LABEL = re.compile(r"(^|[.;|(]\s|\*\*)\s*map\b[^:.;]{0,40}:", re.I)   # "… first. Map given to him: … ~17:00; … 20:00", a sentence label in the cell
 QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d')   # "…" and “…”: a quote, kept word for word (P-188)
 ROWDATE = re.compile(r"^\|[^|]*\|\s*(\d{1,2}) " + M + r"\s*\|")
 PLAN_END = re.compile(r"(\b(by|until|till|before|first|restarts|starts|opens|launches|resumes)\s*|\b(due|next|target|reset|resets|planned|scheduled|eta|expires?|ends?|deadline|at the latest|after|expected|check at)\b(\s+[\w-]+){0,2}\s*)[:~]?\s*$", re.I)   # "by 01:30" directly; "next 30-minute check 01:3x" (two words between)
@@ -91,17 +93,15 @@ def ahead(text, now):
                     elif kind == "t" and gap < -timedelta(hours=18):
                         gap = when + timedelta(days=1) - now   # after midnight, written late the day before
                         gap = gap if gap <= timedelta(hours=6) else None
-                ok = (not gap or gap <= timedelta(minutes=1) or PLAN_END.search(masked[:m.start()]) or PLAN_AFTER.match(line[m.end():])
-                      or RANGE_START.match(line[m.end():]) or NOT_A_STAMP.search(_clause(unquoted[:m.start()], stop=r"[|]|\*\*")))
+                plan = kind == "t" and not STAMP.search(masked[:m.start()]) and (   # review of #4340: bare times only, never in a stamp position
+                    PLAN_AFTER.match(line[m.end():]) or RANGE_START.match(line[m.end():])
+                    or CORRECTION.search(re.split(r"[.;|]\s|\*\*|\|", unquoted[:m.start()])[-1])
+                    or MAP_LABEL.search(re.split(r"\||\*\*(?=[^*]*:\*\*)", unquoted[:m.start()])[-1]))
+                ok = not gap or gap <= timedelta(minutes=1) or PLAN_END.search(masked[:m.start()]) or plan
                 if not ok:
                     out.append((m.group(0), gap))
             masked = rx.sub(lambda m: "#" * len(m.group(0)), masked)
     return out
-
-
-def _clause(before, stop):
-    """The text before a time back to the last clause boundary matching stop."""
-    return re.split(stop, before)[-1]
 
 
 def _earlier_date(before, now, yr):

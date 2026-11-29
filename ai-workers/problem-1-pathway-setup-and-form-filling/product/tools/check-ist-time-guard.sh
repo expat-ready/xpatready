@@ -53,7 +53,11 @@ r=$(late "$L1" 'product restart 17 Nov 07:00 IST'); ok "at 23:50, a plan 7 h ahe
 for n in '(02:00 target missed)' 'Founder away ~01:45-06:45 IST (A469)' '(Correction: the 01:35 and 01:50 stamps of the two commits before were typed, not read from the clock)' \
          'Map given to him: lanes-waiting #4306 ~03:00; top-15 rules 04:00; late items raised 05:00' 'merge 01:30 deadline'; do
   r=$(edit "$S" "$u" "$n"); ok "passes (review of #4328): $n" "$([ "$r" = allow ] && echo 1)" "got $r"; done
-for n in 'Founder away since 01:45 IST' 'Check 01:45 IST, #4008 merged' 'checked 01:45 IST; target 02:00'; do
+for n in 'Founder away since 01:45 IST' 'Check 01:45 IST, #4008 merged' 'checked 01:45 IST; target 02:00' \
+         'updated: 2026-11-16 01:45 IST due to the restart' 'updated: 2026-11-16 01:45-01:50 IST' 'Correction pushed by Lead 18; updated: 2026-11-16 01:45 IST' \
+         'Lead 18 merged #4300 at 01:45 IST due to green CI' "**Lead 18:** applied the founder's correction, merged #4008 at 01:45 IST" \
+         'Labels were guesses; merged 01:45 IST' 'Lead 18 updated the lane map, check: 01:45 IST, #4008 merged' \
+         '| P-700 | 16 Nov | correction of P-600 by the founder (01:45 IST) |' 'Correction: the stamp was typed. Merged 01:45 IST'; do
   r=$(edit "$S" "$u" "$n"); ok "still refused (a stamp, not a plan): $n" "$([ "$r" = deny ] && echo 1)" "got $r"; done
 r=$(edit "$D" "x" "| P-500 | 12 Nov | rule (founder 14:0x IST) |"); ok "a DECISIONS row's bare time is on the row's date (12 Nov 14:0x is past)" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(edit "$D" "x" "| P-623 | 16 Nov | rule (founder 03:1x IST) |"); ok "... and today's row with a later time is refused" "$([ "$r" = deny ] && echo 1)" "got $r"

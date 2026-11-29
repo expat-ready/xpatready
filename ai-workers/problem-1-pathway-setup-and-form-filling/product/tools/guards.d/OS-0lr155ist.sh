@@ -14,4 +14,6 @@ LR155I first|product/tools/ist-time-guard.py|s/(by.until.till.before.first.resta
 LR155I restart|product/tools/ist-time-guard.py|s/.first.restarts.starts.opens.launches.resumes)/.first)/|check-ist-time-guard.sh
 LR155I planafter|product/tools/ist-time-guard.py|s/^PLAN_AFTER = re.compile(.*/PLAN_AFTER = re.compile(r"(?!)")/|check-ist-time-guard.sh
 LR155I range|product/tools/ist-time-guard.py|s/^RANGE_START = re.compile(.*/RANGE_START = re.compile(r"(?!)")/|check-ist-time-guard.sh
-LR155I notstamp|product/tools/ist-time-guard.py|s/^NOT_A_STAMP = re.compile(.*/NOT_A_STAMP = re.compile(r"(?!)")/|check-ist-time-guard.sh'
+LR155I correction|product/tools/ist-time-guard.py|s/^CORRECTION = re.compile(.*/CORRECTION = re.compile(r"(?!)")/|check-ist-time-guard.sh
+LR155I map|product/tools/ist-time-guard.py|s/^MAP_LABEL = re.compile(.*/MAP_LABEL = re.compile(r"(?!)")/|check-ist-time-guard.sh
+LR155I bareonly|product/tools/ist-time-guard.py|s/plan = kind == "t" and not STAMP.search(masked\[:m.start()\]) and (/plan = (/|check-ist-time-guard.sh'
