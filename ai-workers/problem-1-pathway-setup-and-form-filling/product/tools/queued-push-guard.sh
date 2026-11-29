@@ -44,8 +44,8 @@ case "$tool" in
       elif [ "${#pos[@]}" -le 1 ]; then branches="$branches $cur"
       else for r in "${pos[@]:1}"; do x=${r##*:}; x=${x#+}; x=${x#refs/heads/}; [ "$x" = HEAD ] && x=$cur; branches="$branches $x"; done; fi
     done <<< "$(printf '%s\n' "$cmd" | python3 -I -c 'import re,sys; t=sys.stdin.read()
-# a ; & | inside quotes is text (a commit message), not a command separator
-print(re.sub(r"(\x27[^\x27]*\x27|\"[^\"]*\")", lambda m: re.sub(r"[;&|]", " ", m.group(0)), t), end="")' | tr ';&|' '\n\n\n')" ;;
+# a ; & | or a newline inside quotes is text (a multi-line commit message), not a command separator (LR-155 #4285)
+print(re.sub(r"(\x27[^\x27]*\x27|\"[^\"]*\")", lambda m: re.sub(r"[;&|\n]", " ", m.group(0)), t), end="")' | tr ';&|' '\n\n\n')" ;;
 esac
 [ -n "$repo" ] && [ "$repo" != / ] && export GH_REPO="$repo"
 [ -n "$cwd" ] && cd "$cwd" 2>/dev/null

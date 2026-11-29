@@ -39,6 +39,9 @@ git -C "$T/other" -c user.email=t@t -c user.name=t commit -q --allow-empty -m in
 r=$(CWD="$T/other" guard 'git push origin --all'); ok "a bulk push (--all) checks every local branch, not only the current one (bot finding)" "$([ "$r" = deny ] && echo 1)" "got $r"
 r=$(guard 'git push origin --tags'); ok "a tags-only push updates no branch and passes" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(guard "git commit -qm 'stop; git push later'"); ok "a ; inside a quoted commit message is not a second command" "$([ "$r" = allow ] && echo 1)" "got $r"
+r=$(guard $'git commit -qm "first line\n\nand git push origin lane/x is what we avoid\n" && git push -u origin free')
+ok "a newline inside a quoted commit message is not a second command (LR-155 #4285: a false deny of a real push)" "$([ "$r" = allow ] && echo 1)" "got $r"
+r=$(guard $'git commit -qm "msg\nline two"\ngit push origin lane/x'); ok "... a push on the next line, outside the quotes, is still read" "$([ "$r" = deny ] && echo 1)" "got $r"
 r=$(guard '{"owner":"o","repo":"r","pullNumber":12}' mcp__github__update_pull_request_branch); ok "the GitHub MCP branch update of the queued PR is refused" "$([ "$r" = deny ] && echo 1)" "got $r"
 r=$(guard '{"owner":"o","repo":"r","pullNumber":13}' mcp__github__update_pull_request_branch); ok "... and of a PR not queued passes" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(guard '{"owner":"o","repo":"r","branch":"lane/x","files":[]}' mcp__github__push_files); ok "the GitHub MCP push_files to the queued branch is refused" "$([ "$r" = deny ] && echo 1)" "got $r"
