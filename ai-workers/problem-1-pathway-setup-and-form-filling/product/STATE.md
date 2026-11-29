@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_fabd5fdd-783d-4260-8a85-bd4f93cba04a Lead 17 · 29 Nov 08:47 IST (after Lead 16 local_49d21fea at ~320k context, P-446; Opus 5.5 medium, P-788)
+current_lead: local_4ad9631e-3dd0-460b-8a22-baf4563dcd31 Lead 18 · 29 Nov 13:0x IST (after Lead 17 local_fabd5fdd at ~400k context, P-446; Opus 5.5 medium, P-788)
 
 updated: 2026-11-29 08:47 IST (clock): **Lead 16 hands over to Lead 17 (P-446). P-863: product restarts now, lab alongside with a brake. See the hand-over block. Lab 🔴 Built 102/145, Proven 77/145.**
 
@@ -10,6 +10,12 @@ updated: 2026-11-29 08:47 IST (clock): **Lead 16 hands over to Lead 17 (P-446). 
 **Top owed, in order:** (1) START PRODUCT LANES at the founder's next typed turn (browser starts in claude.ai, quote P-863): no product lane is working (#3633 #3829 #3831 lanes idle 1.5-2 days); 29 open app-code PRs need a Mutation line (comments posted 07:2x): finish the nearest-to-Works first (focus list, P-820), WIP cap 8. (2) Product status page for the founder (Works/Partial/Not built of 110, visual) and the capability reference library page (engineering, agents, machines, accounts; living, in the reference library): both promised. (3) Founder clicks pending: round 3 comments on #4049 #4085, Ready for review on #4183 #4184 #4185 #4199 (links sent); label each once done. (4) #4116 and #4241 owe the Lead read. #3971 (765 lines, no Approve): tell its lane to split. (5) Lab lanes waiting: cleanup LR-080 lane (#4158 edit-config call), records-cap lane (#4006 A/B/C), ship-security idle: park them under the cap.
 **Queue now:** merged #4111 #4113 #4175; labelled #4229 #4075; #4227 waits guards part 1. Nightly part 23 re-run passed. Weekly plan 75% (resets 4 Dec 04:30 IST).
 **Lab page:** https://claude.ai/artifact/N7cefyE2Ksg7vzMJ7Ukgaf (reports/lab-progress-2026-11-29.html; the founder's "something different" was a dictation slip, ignore).
+
+## Hand-over Lead 17 → Lead 18, 13:0x IST 29 Nov (reason: ~400k context, P-446)
+**Do first:** create your check FIRST (cron 3,13,23,33,43,53, `run lead-watch; read STATE Start here`), CronDelete your gap check, send Lead 17 your CronList, rename, invoke `lead`, re-arm the lane watch (Monitor `bash /tmp/claude-501/lane-watch.sh`, 30 min). Every check runs at least `lead-watch.sh --lite` from a scratch clone of origin/main (the stamp push alone does not satisfy the gap watch), full at :03 and :33. Reports through `founder-report.py` (A260), not retyped: the founder said 13:0x IST he was lost.
+**Mac main copy recut 13:0x IST** (founder yes): now lead/2026-11-29 on origin/main; the old uncommitted state is in `git stash` "Lead 17 29 Nov 13:0x IST ..." (4,012 changes, mostly main's October deletions, 29 untracked). Disk leak found and stopped: session-start.sh's `timeout 15 git fetch -q origin` left ~2 GB tmp_pack files in .git each session start on the stale copy (19 GB deleted with the founder's yes). Owed: fix session-start.sh (fetch main only, remove tmp_pack after a timeout).
+**Founder target today (P-863, 11:3x IST): enforcement set merged by ~20:00 IST + product moving.** At 13:0x: merged #4183 #4185 #4199; in queue #4085 #4229; labelled #4049 #4184; A455 brake being built (lane cse_01Ln6TiSGQH4BZ8D8SLaKFkG). Product: #3831 merged (R1.3 review part); #3829 (lane cse_01Ln6TiPeTzkX1WMYeuvtZCZ) and #3633/#3692 (lane cse_01Ln6TiPmPyBkaktcYA5LbQc) working. No "Lead allows round N:" lines (refused by the permission check): a fresh reviewer settles extra rounds; review-rounds is not a queue condition.
+**Standby:** none besides you; start one at the founder's next typed turn (disk now 17 GB free).
 
 ## Lead 17 now (12:1x IST 29 Nov)
 **Today's target (founder 11:3x IST, P-863 Impact): enforcement set merged by ~20:00 IST, product lanes moving.** Merged: #4185, #4199. Queued or labelled: #4183, #4184, #4229. Lead read done, label when green: #4085 (fresh reviewer settled round 4). With lanes: #4049 (merged main, needs Approve), A455 brake (lane cse_01Ln6TiSGQH4BZ8D8SLaKFkG). Product lanes woken 11:1x IST in claude.ai: #3829, #3831 (labelled, queued), #3633 then #3692.
