@@ -58,6 +58,12 @@ lc $'Build it.\nItem: R1.4'; ok "E6: 11 lane PRs plus a draft, a lead/* PR and a
   pr 304 "fix" "" 2026-11-29T02:00:00Z fix/elsewhere; pr 305 "auto" "" 2026-11-29T02:00:00Z claude/auto-bot-x | jq '.user={login:"github-actions[bot]",type:"Bot"}'; } | plant
 lc $'Build it.\nItem: R1.4'; ok "E6: a Dependabot PR, a Mergify batch, a bot on a claude/ branch, a PR not updated in 24 h and a non-claude/ branch are not lane PRs (11 counted): passes (fresh review)" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 WIP_ACTIVE_H=100 lc $'Build it.\nItem: R1.4'; ok "E6: ... with a 100 h window the old claude/ PR counts too (12): refused" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
+{ many 11; pr 401 "tooling: lab LR-104 — a" s41 2026-11-29T02:00:00Z claude/lab-1; pr 402 "pipeline: A455 E6 brake" s42 2026-11-29T02:00:00Z claude/lab-2; pr 403 "ship-security: x" s43 2026-11-29T02:00:00Z claude/lab-3; } | plant
+lc $'Build it.\nItem: R1.4'; ok "E6 (#4299 option 1): 11 product lane PRs plus 3 lab/tooling/pipeline PRs: only product PRs count (11), the start passes" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+out=$(LAB_PRS="$T/prs.json" LAB_NOW=$NOW python3 -I "$LC" wip); r=$?; ok "E6 (#4299): lab-cap.py wip counts product lane PRs only: 11, under the cap" "$([ $r = 0 ] && grep -q '^wip   11 open lane PRs (cap 12, E6: product lane PRs' <<<"$out" && echo 1)" "exit $r: $out"
+{ many 12; pr 404 "tooling: lab LR-1 — b" s44 2026-11-29T02:00:00Z claude/lab-4; } | plant
+lc $'Build it.\nItem: R1.4'; ok "E6 (#4299): 12 product lane PRs still refuse a product start, a lab PR on top or not" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
+{ many 11; } | plant   # back to 11 lane PRs for the wip lines below
 out=$(LAB_PRS="$T/prs.json" LAB_NOW=$NOW python3 -I "$LC" wip); r=$?; ok "E6: lab-cap.py wip under the cap: one wip line, exit 0" "$([ $r = 0 ] && grep -q '^wip   11 open lane PRs (cap 12' <<<"$out" && echo 1)" "exit $r: $out"
 { many 12; } | plant; out=$(LAB_PRS="$T/prs.json" LAB_NOW=$NOW python3 -I "$LC" wip); r=$?
 ok "E6: lab-cap.py wip at the cap: an ACT, exit 1 (report only)" "$([ $r = 1 ] && grep -q '^ACT   wip: 12 open lane PRs, at or over the cap of 12' <<<"$out" && echo 1)" "exit $r: $out"

@@ -37,6 +37,7 @@ P863 wipdraft|product/tools/lab-cap.py|s/        if not isinstance(p, dict) or p
 P863 wipclaude|product/tools/lab-cap.py|s/if (not ref.startswith("claude\/") or/if (False or/|check-lab-cap.sh
 P863 wipbot|product/tools/lab-cap.py|s/ or user.get("type") == "Bot" or (user.get("login") or "").endswith("\[bot\]")//|check-lab-cap.sh
 P863 wipwindow|product/tools/lab-cap.py|s/        if (at - t).total_seconds() <= hours \* 3600:/        if True:/|check-lab-cap.sh
+P863 wipprod|product/tools/lab-cap.py|s/ or LAB.search(p.get("title") or "") or user/ or user/|check-lab-cap.sh
 P863 wiprec|product/tools/lab-cap.py|s/                or any(l.get("name") == "records" for l in p.get("labels") or \[\])):/                or False):/|check-lab-cap.sh
 P863 wiprep|product/tools/lab-cap.py|s/        if n >= wcap:/        if False:/|check-lab-cap.sh
 P863 wipwatch|product/tools/lead-watch.sh|s/^wipl=\$(python3 -I "\$TOOLS\/lab-cap.py" wip/wipl=$(true "$TOOLS\/lab-cap.py" wip/|check-lab-cap.sh

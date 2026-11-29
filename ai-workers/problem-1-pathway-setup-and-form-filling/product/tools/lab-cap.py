@@ -115,14 +115,16 @@ def lanes(rows, at, hours, start_min):
 
 def wip(rows, at=None, hours=None):
     """E6 (Lead 19, P-866): the open lane PRs: a lane's claude/* branch, not a draft, not records, not a bot's
-    (Dependabot, Mergify), updated in the last WIP_ACTIVE_H (24) hours (an old, dormant PR is not a running lane)."""
+    (Dependabot, Mergify), updated in the last WIP_ACTIVE_H (24) hours (an old, dormant PR is not a running lane).
+    Product lane PRs only (Lead 19/20, #4299 option 1): a PR whose title matches LAB (a lab, tooling or pipeline PR) is
+    left out, so the lab backlog never refuses the product restart."""
     at = at or now(); hours = float(os.environ.get("WIP_ACTIVE_H", "24")) if hours is None else hours
     out = []
     for p in rows:
         if not isinstance(p, dict) or p.get("draft"):
             continue
         ref = (p.get("head") or {}).get("ref") or ""; user = p.get("user") or {}
-        if (not ref.startswith("claude/") or user.get("type") == "Bot" or (user.get("login") or "").endswith("[bot]")
+        if (not ref.startswith("claude/") or LAB.search(p.get("title") or "") or user.get("type") == "Bot" or (user.get("login") or "").endswith("[bot]")
                 or any(l.get("name") == "records" for l in p.get("labels") or [])):
             continue
         t = datetime.datetime.fromisoformat((p.get("updated_at") or "").replace("Z", "+00:00"))
@@ -141,7 +143,7 @@ def main(argv):
         if n >= wcap:
             print(f"ACT   wip: {n} open lane PRs, at or over the cap of {wcap} (E6, P-866): new lane starts are refused until some merge")
             return 1
-        print(f"wip   {n} open lane PRs (cap {wcap}, E6: claude/* branches, not drafts, records or bots, updated in 24 h)"); return 0
+        print(f"wip   {n} open lane PRs (cap {wcap}, E6: product lane PRs on claude/* branches, not lab titles, drafts, records or bots, updated in 24 h)"); return 0
     brief = sys.stdin.read()
     if argv == ["record"]:
         if lab_start(brief):
