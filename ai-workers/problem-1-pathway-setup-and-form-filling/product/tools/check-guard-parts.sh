@@ -32,7 +32,7 @@ parts = ((p.get("strategy") or {}).get("matrix") or {}).get("part") or []
 n = len(parts)
 if parts != list(range(1, n + 1)) or n < 2: out.append("matrix part is not 1..N: %r" % parts)
 if (p.get("strategy") or {}).get("fail-fast") is not False: out.append("part: fail-fast is not false (a red part would cancel the others)")
-if p.get("timeout-minutes") != 45: out.append("part: timeout-minutes is not 45")
+if p.get("timeout-minutes") != 60: out.append("part: timeout-minutes is not 60 (Lead 20, until F2)")
 run = " ".join(str(s.get("run", "")) for s in p.get("steps") or [])
 if not re.search(r"check-guards\.sh --mutate --part \$\{\{ matrix\.part \}\}/%d\b" % n, run): out.append("part: no check-guards.sh --mutate --part ${{ matrix.part }}/%d" % n)
 if g.get("name", "guards") != "guards": out.append("the closing job is not named guards")
@@ -44,5 +44,5 @@ if any("uses" in s for s in g.get("steps") or []): out.append("guards: checks ou
 print("; ".join(out) or "ok")
 PY
 )
-ok "guards.yml: a matrix of parts 1..N (no fail-fast, 45 min each) running --part i/N, and one closing job named guards, run always(), green only when needs.part.result is success" "$([ "$w" = ok ] && echo 1)" "$w"
+ok "guards.yml: a matrix of parts 1..N (no fail-fast, 60 min each until F2) running --part i/N, and one closing job named guards, run always(), green only when needs.part.result is success" "$([ "$w" = ok ] && echo 1)" "$w"
 finish
