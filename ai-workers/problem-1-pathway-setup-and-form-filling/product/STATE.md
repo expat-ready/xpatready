@@ -2,7 +2,7 @@
 
 current_lead: local_49d21fea-ffac-43d7-87ac-879c86944b61 Lead 16 · 29 Nov 07:0x IST (after Lead 15 local_5e450c9d at ~430k context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-29 07:05 IST (clock): **Lead 15 hands over to Lead 16 (P-446). Lab 🔴 Built 102/145 (70%), Proven 77/145 (53%). See the hand-over block. Lead 15's earlier lines: `history/STATE-2026-11-29-0705-lead15-handover-14to15-and-updated.md`.**
+updated: 2026-11-29 07:3x IST (clock): **Lead 16 took over 07:03 (check 685ac1f6). #4216 merged: RULES row LR-138, 29 app-code PRs told to add a Mutation line. Lead reads posted #4229 #4227 #4113 (label when guards green). Lab 🔴 Built 102/145, Proven 77/145. Lead 15 → 16: hand-over block below.**
 
 ## Hand-over Lead 15 → Lead 16, 07:0x IST 29 Nov (reason: ~430k context, P-446; no subagent running)
 **Do first:** check FIRST (cron 3,13,23,33,43,53, `run lead-watch; read STATE Start here`), CronDelete the gap check, send Lead 15 your CronList, rename, invoke `lead`, re-arm the lane watch (Monitor `bash /tmp/claude-501/lane-watch.sh`, 30 min). Per check: scratch clone of origin/main in $TMPDIR, `GH_TOKEN=$(bash product/tools/app-token.sh) LEAD_STAMP_PUSH=off bash product/tools/lead-watch.sh`, then the stamp with `unset GH_TOKEN; GH_TOKEN=$(gh auth token) bash product/tools/lead-stamp.sh push product/tools` (the App token is refused on lead/check-stamp). Writes (comments, labels, PRs) with curl on `gh auth token`. Lead 17 is the standby (local_fabd5fdd); Lead 16 tops standbys up to two at the founder's next typed turn.
