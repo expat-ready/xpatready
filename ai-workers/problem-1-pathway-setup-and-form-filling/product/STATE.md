@@ -19,6 +19,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 |---|---|---|
 | A435-A448 | 27-28 Nov | rows moved word for word | `history/STATE-2026-11-28-1825-lead13-asks-A435-A448-rows.md` |
 | A419-A434 | 27 Nov | wave 2, token efficiency, enforcement, health, stale branches (A423, A425, A427, A429-A434 open) | word for word: `history/STATE-2026-11-27-1458-lead6-asks-A419-A434-rows.md` |
+| A475 | 30 Nov 01:0x | "for product lean ... finish everything by 7 ... in the morning ... by 8, and then we will start product lanes" | Lead 1: restated, asked; founder chose "Done 07:00, product 08:00" (P-868) |
 | A474 | 30 Nov 00:5x | "you wanted me to restart the Claude Code, right? ... do I need to do everything time or what? What was this all about?" | Lead 1: answered (restart was not needed but harmless; one-off because the copy fell 153 behind; session start keeps it on main now) |
 | A473 | 30 Nov 00:4x | "How much percent you are confident that if they are live in March, that those lab will actually work ... and the enforcement will be enforced? ... I keep finding that a lot of stuff which are live is not enforced or it is not as per the lab. Is it my misunderstanding, or are you testing it enough ...?" | Lead 1: answered with measured numbers (RULES enforcer column, lab register gates, 27 Nov audit); recommendation asked |
 | A472 | 30 Nov 00:19 | founder typed `/lead` on the new account | Lead 1: guard passed (copy recut, no other Lead running), check created; asked whether product lanes start now or at ~06:00-07:00 IST (P-866) |
