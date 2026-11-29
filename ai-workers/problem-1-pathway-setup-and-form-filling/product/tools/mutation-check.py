@@ -6,7 +6,8 @@ fails, with its exit code, one line per rule:
     Mutation: <the rule removed> -> <the test> fails (exit 1)
 A change that adds or alters no rule (a rename, a refactor, copy only) says so, with its reason:
     Mutation: none: <why no rule changed>
-App code: prototype/studio/{api/src,web/src,engine,prisma,contracts,samples,packages} (app-code-prs.sh's list).
+App code: prototype/studio/{api/src,web/src,engine,prisma,contracts,ports,samples,packages} (app-code-prs.sh's list plus
+ports/, where shared zod rules live). The exit code a Mutation line names is 1 or more.
 Read from the "Done when" line to the next heading, bold field, "Duplicate check:" or "Explainer"; HTML comments and
 fenced blocks are not read (the template's hints are not evidence). Evidence only: nothing is run here.
    ... | python3 -I product/tools/mutation-check.py --files <file with one changed path per line>   (the body on stdin)
@@ -14,11 +15,12 @@ Exit 0 ok or not an app-code PR, 1 missing or malformed, 2 when it cannot read i
 closed (LR-043). Test: product/tools/check-pr-rules-closed.sh (7)."""
 import argparse, re, sys
 
-APP = re.compile(r"(^|/)ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/(api/src|web/src|engine|prisma|contracts|samples|packages)/")
+# app-code-prs.sh's folders plus ports/ (shared contracts with zod rules, money among them; review N-3 on #4216).
+APP = re.compile(r"(^|/)ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/(api/src|web/src|engine|prisma|contracts|ports|samples|packages)/")
 DONE = re.compile(r"^[\s>*_#-]*(?:\d+[.)]\s*)?[*_]*done when\b", re.I)
 STOP = re.compile(r"^\s*(#|\*\*(?!\s*mutation)|duplicate check:|[*_]*explainer\b)", re.I)
 LINE = re.compile(r"^[\s>*_-]*(?:\d+[.)]\s*)?[*_]*mutation[*_]*\s*:[*_]*\s*(.*)$", re.I)
-PROOF = re.compile(r"\bfail(s|ed)?\b.*\bexit\s*\d+", re.I)
+PROOF = re.compile(r"\bfail(s|ed)?\b.*\bexit\s*[1-9]\d*\b", re.I)   # a test that "fails" with exit 0 proves nothing
 NONE = re.compile(r"^none\s*[:—–-]\s*(\S+(\s+\S+){2,})", re.I)
 
 

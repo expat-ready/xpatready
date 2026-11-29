@@ -7,7 +7,8 @@
        module code, card kept ... `Card unchanged: <the reason>`
        over 800 changed lines ... `Size exception: P-NNN` (a size row of DECISIONS.md)
        a new package ............ `STANDARDS §1: <the gap, the options and why this one>`
-       app code, one per rule ... `Mutation: <the rule removed> -> <the test> fails (exit N)`, or
+       app code, one per rule, on the lines right under the last field but one (the one above Duplicate check):
+                                  `Mutation: <the rule removed> -> <the test> fails (exit N)` (N is 1 or more), or
                                   `Mutation: none: <why no rule changed>` (LR-138) -->
 
 **What and why.**

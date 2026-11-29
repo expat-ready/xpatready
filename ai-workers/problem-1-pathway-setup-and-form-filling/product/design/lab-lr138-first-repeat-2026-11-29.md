@@ -41,7 +41,7 @@ found in review, late, round after round.
 
 **Recommended system fix (the tech lead decides):** a check, not another line of text. In order of cost:
 1. **pr-rules line, cheapest.** A PR that changes app code names, under "Done when", one mutation per rule: the rule
-   removed, and the test that then fails, with its exit code. brief-check.sh refuses the PR without it. This is
+   removed, and the test that then fails, with its exit code. pr-rules refuses the PR without it. (Landed as a pr-rules step, product/tools/mutation-check.py, #4216.) This is
    evidence only; it does not run anything.
 2. **Mutation step for the named test, medium.** The PR body names `Mutation: <file>:<line> <test>`. A CI step applies
    the deletion on a scratch copy, runs that one test, and fails when the test still passes. This is the guards.d
@@ -50,7 +50,7 @@ found in review, late, round after round.
 
 The fix (option 1, the tech lead's choice on #4198) landed with three lines in `product/tools/repeat-findings-handled.tsv`,
 one per group: `removed test fails rule`, `test failing removing`, `nothing proves test`. `repeat-findings.py` now
-lists all three as covered.
+lists all three as covered. Note: `nothing proves test` is also REVIEW.md's own example tag, so a later group tagged "test proves nothing" about tooling (which the mutation step skips) would read covered too; narrow that key if such a group appears.
 
 ## The other repeats (candidates for the next instance)
 
