@@ -18,13 +18,14 @@
 // Run from prototype/ (HEADED=1 opens a visible browser, slowed; on Linux under xvfb-run):
 //   zsh studio/tools/isolated.sh j67 4467 start --ttl 40 && trap 'zsh studio/tools/isolated.sh j67 4467 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_67.ts j67 4467
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { textPdf } from "../../acceptance/lib/fixtures.ts";
 import { mediaOf } from "../../contracts/documents.ts";
 import { NOTHING_STORED } from "../../api/src/platform/files/file-type.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j67", Number(process.argv[3] ?? 4467)];
@@ -110,7 +111,7 @@ for (const d of DOORS) {
 }
 
 // ------------------------------------------------------------------------------------------------ the walk (1440 px)
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: BASE, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, c.officer);

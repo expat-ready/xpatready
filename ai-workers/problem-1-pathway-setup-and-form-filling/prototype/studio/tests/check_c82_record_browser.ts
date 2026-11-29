@@ -9,11 +9,12 @@
 //   zsh studio/tools/isolated.sh rt_c82b 4432 start && tsx studio/tests/check_c82_record_browser.ts 4432 xr_studio_rt_c82b
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { DB, PORT, answer, fillEverything, firms, inDays, needVisitorVisa, openCase, prepare, readyToFile, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "C8.2", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -36,7 +37,7 @@ const p0 = (await prepare(c.id, officer)).p;
 const fP = p0?.filings.find((x) => x.applicants[0]?.subject === P)?.id, fS = p0?.filings.find((x) => x.applicants[0]?.subject === S)?.id;
 ok("setup: a family group with the principal's and the spouse's filings, every fact answered and confirmed", !!fP && !!fS && p0?.groups.length === 1, p0?.groups);
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });

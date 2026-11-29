@@ -24,7 +24,7 @@
 // mail, no Stripe call. Tax readings Unconfirmed: no counsel. Run from prototype/ (HEADED=1 opens a visible browser):
 //   zsh studio/tools/isolated.sh j56 4456 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j56 4456 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_56.ts j56 4456
 import "reflect-metadata";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -33,6 +33,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { CRA_RATES_URL, PROVINCE_TAX_RATES } from "../../api/src/client-money/tax/canada-gst-hst.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j56", Number(process.argv[3] ?? 4456)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -165,7 +166,7 @@ try {
   ok("R1.56 W8 fail: no session gets 401; firm B gets 404 on firm A's invoice and on its client's tax default", anon.status === 401 && other.status === 404 && otherTax.status === 404, [anon.status, other.status, otherTax.status]);
 
   // ----------------------------------------------------------------------- W9: by screens, to R1.57's first step
-  const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     await ctx.route(/stripe\.com/, (r) => r.abort());

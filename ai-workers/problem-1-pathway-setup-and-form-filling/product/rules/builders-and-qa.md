@@ -21,3 +21,9 @@ The rule register is `RULES.md`; this file holds the long text its rows came fro
 
 | P-683 | Approve on the branch first, then open the PR non-draft (amends P-646). | prose (lane briefs) | 17 Nov |  (moved word for word by Lead 80, 19:0x IST 18 Nov)
 * **Agent lines for qa (founder 19 Nov, "Let a session edit"; kept here because the qa skill is at its 10 KB limit):** **Module cards (P-712):** never hand-edit a card's frozen `Tests.`, `Tables.` or `Entry points.` line; add your row's items in `<card without .md>.rows/<ROW>.md` next to the card (one file per row, at most 6 lines starting `Tests:`, `Tables:` or `Entry points:`); a hand-edit of a frozen line in a PR under review is a finding. **Finish by capability (P-719):** work one Release 1 item's whole chain (parts, J-row, qa proof); about 8 items in flight; start a new item only when one is Proven; prove in item order, an in-flight item's last part first after Blockers.
+
+## Rows moved word for word from RULES.md (29 Nov, Lead 16: RULES.md at its 24 KB wall)
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| P-293b | Questions as a PR comment headed "Question for the tech lead"; briefs say report to the current Lead (P-373, P-409). | script: current-lead.sh, check-docs.sh (part: one current_lead line) | P-612 |
+| P-277 | Re-review reads only the diff since the last Approve; a pure main merge needs no review (P-318 (1)); at most two rounds, then the Lead decides (P-293 (3)). | prose | P-612 |

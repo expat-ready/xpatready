@@ -55,7 +55,7 @@ files() { local n=$1; shift; printf '%s\n' "$@" | jq -R '{filename: .}' | jq -s 
 cmt() {  # cmt <n> <login> <association> <body>
   jq -n --arg l "$2" --arg a "$3" --arg b "$4" '[{user: {login: $l}, author_association: $a, body: $b}]' > "$T/fx/comments-$1.json"; }
 cirun() {  # cirun <head> <status> <conclusion> <started> [attempt] → the check "ci" and run 77
-  jq -n --arg s "$2" --arg c "$3" '{check_runs: [{app: {slug: "github-actions"}, status: $s, conclusion: (if $c == "" then null else $c end),
+  jq -n --arg s "$2" --arg c "$3" '{check_runs: [{name: "ci", app: {slug: "github-actions"}, status: $s, conclusion: (if $c == "" then null else $c end),
     started_at: "2026-11-15T10:30:00Z", details_url: "https://github.test/o/r/actions/runs/77/job/1"}]}' > "$T/fx/checks-$1.json"
   jq -n --arg t "$4" --argjson a "${5:-1}" --arg s "$2" '{id: 77, run_started_at: $t, run_attempt: $a, status: $s}' > "$T/fx/run-77.json"
   [ -n "${NOSUITES:-}" ] || suites "$1" completed success; }
@@ -179,7 +179,7 @@ nolabel() { ! grep -q '^LABEL' <<< "$log"; }
 BSHA=3333333333333333333333333333333333333333; BOK=4444444444444444444444444444444444444444; BHELD=6666666666666666666666666666666666666666
 batch() {  # batch <n> <head sha> <title> [login] [body] → one PR of pulls.json (newest first)
   PL=$(jq -c --argjson n "$1" --arg s "$2" --arg t "$3" --arg u "${4:-mergify[bot]}" --arg b "${5:-}" '[{number: $n, title: $t, body: $b, user: {login: $u}, head: {sha: $s, ref: "mergify/merge-queue/abc", repo: {full_name: "o/r"}}}] + .' <<< "${PL:-[]}"); echo "$PL" > "$T/fx/pulls.json"; }
-bci() { jq -n --arg c "$2" --arg id "$3" '{check_runs: [{app: {slug: "github-actions"}, status: "completed", conclusion: $c, started_at: "2026-11-19T04:00:00Z", completed_at: "2026-11-19T04:30:00Z", details_url: ("https://github.test/o/r/actions/runs/" + $id + "/job/1")}]}' > "$T/fx/checks-$1.json"; }
+bci() { jq -n --arg c "$2" --arg id "$3" '{check_runs: [{name: "ci", app: {slug: "github-actions"}, status: "completed", conclusion: $c, started_at: "2026-11-19T04:00:00Z", completed_at: "2026-11-19T04:30:00Z", details_url: ("https://github.test/o/r/actions/runs/" + $id + "/job/1")}]}' > "$T/fx/checks-$1.json"; }
 # P-743 (founder 19 Nov 23:5x IST): the full run is asked only of a PR that a failed merge batch held
 held() {  # held <pr>...: a failed batch 890 (shard (1)) holds them, and a write-access line covers it, so only the full-run rule speaks
   local n t="merge queue: checking"; for n in "$@"; do t="$t #$n"; done; PL='[]'; batch 890 $BHELD "$t together on main"; bci $BHELD failure 890; jobs 890 "shard (1):failure" "ci:failure"
@@ -346,8 +346,8 @@ ok "proof with RELABEL=1 (the label was just put on by hand): exit 1 without the
 HEADS=$HEAD1 run proof 7
 ok "proof without RELABEL (a push, Mergify's queued): the batch rule is not asked" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 # a re-run of the failed batch's run (anyone with write access can start one) changes nothing: every attempt counts
-jq -n '{check_runs: [{app: {slug: "github-actions"}, status: "completed", conclusion: "failure", started_at: "2026-11-19T04:00:00Z", completed_at: "2026-11-19T04:30:00Z", details_url: "https://github.test/o/r/actions/runs/900/job/1"},
-  {app: {slug: "github-actions"}, status: "completed", conclusion: "success", started_at: "2026-11-19T08:00:00Z", completed_at: "2026-11-19T08:40:00Z", details_url: "https://github.test/o/r/actions/runs/900/job/9"}]}' > "$T/fx/checks-$BSHA.json"
+jq -n '{check_runs: [{name: "ci", app: {slug: "github-actions"}, status: "completed", conclusion: "failure", started_at: "2026-11-19T04:00:00Z", completed_at: "2026-11-19T04:30:00Z", details_url: "https://github.test/o/r/actions/runs/900/job/1"},
+  {name: "ci", app: {slug: "github-actions"}, status: "completed", conclusion: "success", started_at: "2026-11-19T08:00:00Z", completed_at: "2026-11-19T08:40:00Z", details_url: "https://github.test/o/r/actions/runs/900/job/9"}]}' > "$T/fx/checks-$BSHA.json"
 run label 7
 ok "failed batch: its run re-run to green later is still a failed batch: refused" "$(nolabel && grep -q 'run 900' <<< "$out" && echo 1)" "$out / $log"
 jq '.check_runs[1].conclusion = "failure"' "$T/fx/checks-$BSHA.json" > "$T/fx/x.json" && mv "$T/fx/x.json" "$T/fx/checks-$BSHA.json"; LAT=2026-11-19T05:00:00Z run eligible 7
@@ -458,9 +458,30 @@ ok "event push: the labelled PRs cannot be listed: red (exit 2, round 2 m5)" "$(
 # B206 part 2: Mergify's "dequeued" on a PR a failed batch held starts its full run by itself (no "/run full" by hand)
 F7=3330000000000000000000000000000000000000
 fail7() { jq -n --arg s $F7 '[{number: 880, title: "merge queue: checking #7 on main", body: "", user: {login: "mergify[bot]"}, head: {sha: $s, ref: "mergify/merge-queue/f", repo: {full_name: "o/r"}}}]' > "$T/fx/pulls.json"
-  jq -n '{check_runs: [{app: {slug: "github-actions"}, status: "completed", conclusion: "failure", started_at: "2026-11-19T04:00:00Z", completed_at: "2026-11-19T04:30:00Z", details_url: "https://github.test/o/r/actions/runs/880/job/1"}]}' > "$T/fx/checks-$F7.json"
+  jq -n '{check_runs: [{name: "ci", app: {slug: "github-actions"}, status: "completed", conclusion: "failure", started_at: "2026-11-19T04:00:00Z", completed_at: "2026-11-19T04:30:00Z", details_url: "https://github.test/o/r/actions/runs/880/job/1"}]}' > "$T/fx/checks-$F7.json"
   jq -n '{jobs: [{name: "shard (9)", conclusion: "failure"}]}' > "$T/fx/jobs-880.json"; }
 deq() { jq -n --arg a "${2:-labeled}" --arg l "${3:-dequeued}" --argjson n "$1" '{action: $a, label: {name: $l}, pull_request: {number: $n}}' > "$T/fx/ev.json"; ev pull_request_target; }
+# LR-192: held() counts every check a batch must pass (ci, and skeleton where it runs), and a cancelled one fails it
+b7() {  # b7 <name>:<conclusion>... → the checks on batch 880's commit (F7)
+  local js='[]' x; for x in "$@"; do js=$(jq --arg n "${x%%:*}" --arg c "${x#*:}" '. + [{name: $n, app: {slug: "github-actions"}, status: "completed", conclusion: $c, started_at: "2026-11-19T04:00:00Z", completed_at: "2026-11-19T04:30:00Z", details_url: "https://github.test/o/r/actions/runs/880/job/1"}]' <<< "$js"); done
+  jq -n --argjson r "$js" '{check_runs: $r}' > "$T/fx/checks-$F7.json"; }
+prj 7 $HEAD1 false "review: approved,dequeued"; files 7 "$S/api/src/form.ts"; cmt 7 o OWNER "Reviewer: Approve $HEAD1"; fail7; nofull
+b7 "ci:success" "skeleton:failure"; deq 7
+ok "LR-192: a batch whose ci passed but whose skeleton failed held the PR: dequeued takes the label off and starts the full run" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && grep -qx "DISPATCH main 7 $HEAD1" <<< "$log" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; b7 "ci:cancelled"; deq 7
+ok "LR-192: a batch whose ci was cancelled held the PR: dequeued takes the label off and starts the full run" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && grep -qx "DISPATCH main 7 $HEAD1" <<< "$log" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; b7 "ci:success" "guards:failure" "xfa-engine:failure"; deq 7
+ok "LR-192 (review I1): guards and xfa-engine are queue conditions on the PR, not a batch's: their failure in a passed batch holds nothing" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && echo 1)" "exit $r: $out / $log"
+F8=4440000000000000000000000000000000000000
+jq -n --arg s7 $F7 --arg s8 $F8 '[{number: 881, title: "merge queue: checking #7 on main", body: "", user: {login: "mergify[bot]"}, head: {sha: $s8, ref: "mergify/merge-queue/g", repo: {full_name: "o/r"}}},
+  {number: 880, title: "merge queue: checking #7 on main", body: "", user: {login: "mergify[bot]"}, head: {sha: $s7, ref: "mergify/merge-queue/f", repo: {full_name: "o/r"}}}]' > "$T/fx/pulls.json"
+jq -n '{check_runs: [{name: "skeleton", app: {slug: "github-actions"}, status: "completed", conclusion: "success", completed_at: "2026-11-19T05:00:00Z", details_url: "https://github.test/o/r/actions/runs/881/job/1"}]}' > "$T/fx/checks-$F8.json"
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; b7 "ci:failure"; deq 7
+ok "LR-192 (review I3): a newer batch with only skeleton green (its ci not ended) has not passed: the older failed batch still decides (label off, full run)" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && grep -qx "DISPATCH main 7 $HEAD1" <<< "$log" && echo 1)" "exit $r: $out / $log"
+fail7
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; b7 "ci:success" "walk j_6:failure"; deq 7
+ok "LR-192: a check no merge condition asks (a walk) failing in a passed batch holds nothing: no label off, no full run" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && echo 1)" "exit $r: $out / $log"
+fail7; nofull
 prj 7 $HEAD1 false "review: approved,dequeued"; files 7 "$S/api/src/form.ts"; cmt 7 o OWNER "Reviewer: Approve $HEAD1"; fail7; nofull; deq 7
 ok "event dequeued after a failed batch: the label comes off, then the full run starts on the head (ci.yml on main, inputs pr and head), with a comment" "$([ $r = 0 ] && grep -n . <<< "$log" | awk -F: '/UNLABEL 7/ {u=$1} /DISPATCH main 7 '"$HEAD1"'/ {d=$1} END {exit !(u && d && u < d)}' && grep -q '^COMMENT 7 \*\*Queue gate (B206):\*\*' <<< "$log" && ! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
 nofull; full 75 7 $HEAD1 completed success; HEADS="$HEAD1" run proof 7
@@ -474,8 +495,39 @@ cirun $HEAD1 completed success 2026-11-15T13:00:00Z; FAIL_FULL=1; export FAIL_FU
 ok "event dequeued: the full runs cannot be read: the job is red (exit 2), never a silent no-start" "$([ $r = 2 ] && ! grep -q DISPATCH <<< "$log" && echo 1)" "exit $r: $out / $log"
 full 70 7 $HEAD1 in_progress ""; deq 7
 ok "event dequeued: a full run already running on the head: nothing started" "$([ $r = 0 ] && ! grep -q DISPATCH <<< "$log" && grep -q 'has not ended' <<< "$out" && echo 1)" "exit $r: $out / $log"
-nofull; full 71 7 $HEAD1 completed success; deq 7
+nofull; full 71 7 $HEAD1 completed success; jobs 71 "shard (9):failure"; deq 7
 ok "event dequeued: a full run already green on the head: nothing started" "$([ $r = 0 ] && ! grep -q DISPATCH <<< "$log" && echo 1)" "exit $r: $out / $log"
+# LR-189: Mergify's dequeued again on a PR whose failed batch is already covered keeps the label (#4174, 28 Nov)
+c2() { jq -n --arg b "$1" --arg h "$HEAD1" '[{user: {login: "o"}, author_association: "OWNER", body: ("Reviewer: Approve " + $h)}, {user: {login: "o"}, author_association: "OWNER", body: $b}]' > "$T/fx/comments-7.json"; }
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 completed success; jobs 71 "shard (9):failure"; c2 "Batch failures covered: 880: shard (9) (passed in the full run)"; deq 7
+ok "LR-189: event dequeued, the failed batch covered by a write-access line, full run green on the head: the label stays, nothing started" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'kept' <<< "$out" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; c2 "Batch failures covered: 881: shard (9)"; deq 7
+ok "LR-189: event dequeued, the line names another batch run: the label comes off" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; c2 "Batch failures covered: 880: shard (3)"; deq 7
+ok "LR-189: event dequeued, the line misses the failed part: the label comes off" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; jobs 71 "shard (9):success"; c2 "no line"; deq 7
+ok "LR-189: event dequeued, no line but every failed part passed in the green full run (OS-05): the label stays" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'kept' <<< "$out" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 73 7 $OLD completed success; c2 "Batch failures covered: 880: shard (9)"; deq 7
+ok "LR-189: event dequeued, covered but the green full run is on an older head: the label comes off, the full run starts on the head" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && grep -qx "DISPATCH main 7 $HEAD1" <<< "$log" && echo 1)" "exit $r: $out / $log"
+# LR-191: a read error in covered() keeps the label and is red (exit 2); a missing part still takes it off
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 completed success; rm -f "$T/fx/jobs-71.json"; mv "$T/fx/comments-7.json" "$T/fx/c7.json"; deq 7
+ok "LR-191: event dequeued, the PR's comments cannot be read: the label stays, the job is red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'comments cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
+mv "$T/fx/c7.json" "$T/fx/comments-7.json"; c2 "Batch failures covered: 880: shard (9)"; mv "$T/fx/jobs-880.json" "$T/fx/j880.json"; deq 7
+ok "LR-191: event dequeued, the failed batch's jobs cannot be read: the label stays, the job is red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'failed parts cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
+mv "$T/fx/j880.json" "$T/fx/jobs-880.json"; jobs 71 "shard (9):failure"; c2 "Batch failures covered: 880: shard (3)"; deq 7
+ok "LR-191: event dequeued, everything readable but the line misses the part: the label still comes off (exit 0)" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+# LR-193: autocover's and fullproof's reads too: a read error keeps the label and is red (exit 2)
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 completed success; rm -f "$T/fx/jobs-71.json"; c2 "no line"; deq 7
+ok "LR-193: event dequeued, no line and the green full run's jobs cannot be read (OS-05 cannot judge): the label stays, red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q "full run 71's jobs cannot be read" <<< "$out" && echo 1)" "exit $r: $out / $log"
+c2 "Batch failures covered: 880: shard (9)"; deq 7
+ok "LR-193: event dequeued, the green full run's jobs cannot be read but a line covers and the full run is green: the label stays (exit 0)" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'kept' <<< "$out" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; c2 "Batch failures covered: 880: shard (9)"; FAIL_FULL=1; export FAIL_FULL; deq 7; unset FAIL_FULL
+ok "LR-193: event dequeued, covered by a line but the full runs cannot be read (fullproof): the label stays, red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'full runs cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; c2 "no line"; FAIL_FULL=1; export FAIL_FULL; deq 7; unset FAIL_FULL
+ok "LR-193: event dequeued, no line and the full runs cannot be read (OS-05 cannot judge): the label stays, red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'full runs cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 completed success; jobs 71 "shard (9):failure"; c2 "no line"; deq 7
+ok "LR-193: event dequeued, everything readable, no line and the part red in the full run: the label still comes off (exit 0)" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+cmt 7 o OWNER "Reviewer: Approve $HEAD1"; prj 7 $HEAD1 false "review: approved,dequeued"
 nofull; full 72 7 $HEAD1 completed failure; jobs 72 "shard (9):failure"; deq 7
 ok "event dequeued: a red full run on the same head: nothing started (a fix and a push first; never a cancel)" "$([ $r = 0 ] && ! grep -qE 'DISPATCH|RERUN' <<< "$log" && echo 1)" "exit $r: $out / $log"
 nofull; rm -f "$T/fx/pulls.json"; deq 7

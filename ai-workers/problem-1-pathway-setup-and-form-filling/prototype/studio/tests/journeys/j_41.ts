@@ -20,12 +20,13 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { wallToUtc } from "../../api/src/front-office/booking/slots.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j41", Number(process.argv[3] ?? 4441)];
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", ".."), TZ = "America/Toronto";
@@ -68,7 +69,7 @@ const days = [0, 1, 2].map((n) => {
 const [MON, TUE, WED] = days;
 if (!/^Monday /.test(MON.words) || !/^Tuesday /.test(TUE.words) || !/^Wednesday /.test(WED.words)) throw new Error(`STOP  the walk's days are not Monday, Tuesday, Wednesday: ${JSON.stringify(days)}`);
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 async function page(session: string | null): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce", timezoneId: TZ });

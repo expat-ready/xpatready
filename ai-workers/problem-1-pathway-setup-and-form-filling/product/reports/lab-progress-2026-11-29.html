@@ -1,0 +1,178 @@
+<title>Lab Progress, 29 Nov</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column, a status band, then sections answering the founder's questions in order. */
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --fg:#17202b; --muted:#5b6675; --line:#dfe3ea;
+  --accent:#1f5fbf; --proven:#1a7f55; --built:#d08a17; --open:#9aa4b2; --risk:#c43d3d; --soft:#eef3fb;
+  --f-display:"Space Grotesk",system-ui,sans-serif; --f-body:"IBM Plex Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f141b; --panel:#161d27; --fg:#e7ecf3; --muted:#9aa6b6; --line:#273241;
+  --accent:#6ea2ff; --proven:#3fbf85; --built:#e8a943; --open:#5d6878; --risk:#ff7a7a; --soft:#1a2535; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f141b; --panel:#161d27; --fg:#e7ecf3; --muted:#9aa6b6; --line:#273241;
+  --accent:#6ea2ff; --proven:#3fbf85; --built:#e8a943; --open:#5d6878; --risk:#ff7a7a; --soft:#1a2535; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--f-body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 56px}
+.wrap{max-width:920px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:1.9rem} h2{font-size:1.3rem} h3{font-size:1rem}
+p{margin:0;max-width:68ch} .muted{color:var(--muted)} .mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.eyebrow{font:500 .75rem var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+section{display:flex;flex-direction:column;gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+.status{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.stat b{font:600 1.7rem var(--f-display);font-variant-numeric:tabular-nums}
+.stat.p b{color:var(--proven)} .stat.b b{color:var(--built)} .stat.r b{color:var(--risk)}
+.bar{display:flex;height:22px;border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.bar span{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.85rem;color:var(--muted)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:500 .75rem var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+td.n{font-family:var(--f-mono);text-align:right;font-variant-numeric:tabular-nums}
+.minibar{display:flex;height:10px;width:120px;border-radius:3px;overflow:hidden;background:var(--line)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.grid2 > *{min-width:0}
+ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.pill{display:inline-block;font:500 .72rem var(--f-mono);padding:2px 8px;border-radius:99px;border:1px solid currentColor}
+.pill.red{color:var(--risk)} .pill.amb{color:var(--built)} .pill.grn{color:var(--proven)}
+.timeline{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;align-items:baseline}
+.timeline .when{font:500 .85rem var(--f-mono);color:var(--accent);white-space:nowrap}
+.lever{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.lever:last-child{border-bottom:0}
+.lever .gain{font:600 .85rem var(--f-mono);color:var(--proven);white-space:nowrap}
+svg text{fill:var(--muted);font:11px var(--f-mono)}
+.ask{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+footer{font-size:.8rem;color:var(--muted)}
+</style>
+
+<div class="wrap">
+<header style="display:flex;flex-direction:column;gap:8px">
+  <span class="eyebrow">Expat Ready · the lab · 29 Nov 2026, 07:5x IST · Lead 16</span>
+  <h1>Lab progress, what is left, and when it lands</h1>
+  <p class="muted">The lab is the set of 145 improvements to how we build: the checks, the merge flow, security, clean-up and measures. Each row goes Intended → Built (merged) → Proven (shown working on main). Numbers come from the lab register on main and its git history.</p>
+</header>
+
+<section>
+  <div class="status">
+    <div class="stat p"><span class="eyebrow">Proven</span><b>77 / 145</b><span class="muted">53% · shown working on main</span></div>
+    <div class="stat b"><span class="eyebrow">Built, not yet proven</span><b>25</b><span class="muted">merged, proof owed</span></div>
+    <div class="stat"><span class="eyebrow">Not built yet</span><b>43</b><span class="muted">30% of the lab</span></div>
+    <div class="stat r"><span class="eyebrow">Against plan</span><b>~2 days late</b><span class="muted">plan: all Proven 28 Nov 10:00</span></div>
+  </div>
+  <div class="bar" role="img" aria-label="77 proven, 25 built, 43 not built of 145">
+    <span style="width:53.1%;background:var(--proven)"></span><span style="width:17.2%;background:var(--built)"></span><span style="width:29.7%;background:var(--open)"></span>
+  </div>
+  <div class="legend"><span><i class="dot" style="background:var(--proven)"></i>Proven 77</span><span><i class="dot" style="background:var(--built)"></i>Built 25</span><span><i class="dot" style="background:var(--open)"></i>Not built 43</span><span>Out of the goal: 12 deferred, 28 dropped (each with a reason)</span></div>
+</section>
+
+<section class="panel">
+  <h2>How we got here</h2>
+  <p class="muted">Rows Proven and Built on main, sampled from the register's history (IST). Proven went from 6 to 77 in 42 hours: about 1.7 rows an hour on average, slower overnight (about 1.2 an hour).</p>
+  <div class="tablewrap">
+  <svg viewBox="0 0 640 250" width="100%" style="min-width:520px" role="img" aria-label="Line chart of Proven and Built rows from 27 Nov to 29 Nov">
+    <!-- x: hours since 27 Nov 11:42 IST, 0..42.25 → 50..610 ; y: rows 0..145 → 220..20 -->
+    <g stroke="var(--line)" stroke-width="1">
+      <line x1="50" y1="220" x2="610" y2="220"/><line x1="50" y1="151" x2="610" y2="151"/><line x1="50" y1="82" x2="610" y2="82"/><line x1="50" y1="20" x2="610" y2="20" stroke-dasharray="4 4"/>
+    </g>
+    <text x="44" y="224" text-anchor="end">0</text><text x="44" y="155" text-anchor="end">50</text><text x="44" y="86" text-anchor="end">100</text><text x="44" y="24" text-anchor="end">145</text>
+    <text x="50" y="240">27 Nov 12:00</text><text x="298" y="240" text-anchor="middle">28 Nov 06:00</text><text x="610" y="240" text-anchor="end">29 Nov 06:00</text>
+    <polyline fill="none" stroke="var(--built)" stroke-width="2.5" points="50,190 314,162 346,148 393,136 412,125 424,125 466,111 487,101 532,90 570,82 610,78"/>
+    <polyline fill="none" stroke="var(--proven)" stroke-width="2.5" points="50,212 314,198 346,186 393,159 412,151 424,150 466,143 487,134 532,123 570,118 610,114"/>
+    <circle cx="610" cy="114" r="4" fill="var(--proven)"/><circle cx="610" cy="78" r="4" fill="var(--built)"/>
+    <text x="604" y="108" text-anchor="end" style="fill:var(--proven)">Proven 77</text><text x="604" y="72" text-anchor="end" style="fill:var(--built)">Built 102</text>
+    <text x="56" y="16">Goal 145</text>
+  </svg>
+  </div>
+</section>
+
+<section>
+  <h2>Where each workstream stands</h2>
+  <div class="panel tablewrap">
+  <table>
+    <thead><tr><th>Workstream</th><th>What it does</th><th class="n">Proven</th><th class="n">Built</th><th class="n">Left</th><th>Progress</th></tr></thead>
+    <tbody>
+      <tr><td>Fast route</td><td>each change takes the shortest safe path to merge</td><td class="n">23</td><td class="n">5</td><td class="n">6</td><td><div class="minibar"><span style="width:68%;background:var(--proven)"></span><span style="width:15%;background:var(--built)"></span></div></td></tr>
+      <tr><td>Clean-up</td><td>folders, old branches, flaky tests, smaller records</td><td class="n">14</td><td class="n">4</td><td class="n">8</td><td><div class="minibar"><span style="width:54%;background:var(--proven)"></span><span style="width:15%;background:var(--built)"></span></div></td></tr>
+      <tr><td>Lead</td><td>rules, registers, the Lead's own checks</td><td class="n">12</td><td class="n">3</td><td class="n">8</td><td><div class="minibar"><span style="width:52%;background:var(--proven)"></span><span style="width:13%;background:var(--built)"></span></div></td></tr>
+      <tr><td>Automation and measures</td><td>scheduled qa, burn watch, lab progress, staging deploy</td><td class="n">12</td><td class="n">3</td><td class="n">8</td><td><div class="minibar"><span style="width:52%;background:var(--proven)"></span><span style="width:13%;background:var(--built)"></span></div></td></tr>
+      <tr><td>Ship security</td><td>CODEOWNERS, rulesets, read-only tokens, code review, sign-in sweep</td><td class="n">5</td><td class="n">7</td><td class="n">11</td><td><div class="minibar"><span style="width:22%;background:var(--proven)"></span><span style="width:30%;background:var(--built)"></span></div></td></tr>
+      <tr><td>Enforcement (A455)</td><td>nobody waits unseen, checks cannot be skipped</td><td class="n">7</td><td class="n">0</td><td class="n">2</td><td><div class="minibar"><span style="width:78%;background:var(--proven)"></span></div></td></tr>
+      <tr><td>Full power</td><td>routines, task specs, smaller board, weekly reviews</td><td class="n">2</td><td class="n">3</td><td class="n">7</td><td><div class="minibar"><span style="width:17%;background:var(--proven)"></span><span style="width:25%;background:var(--built)"></span></div></td></tr>
+      <tr><td>Private split</td><td>Lead records and tools move to the private repository</td><td class="n">1</td><td class="n">1</td><td class="n">3</td><td><div class="minibar"><span style="width:20%;background:var(--proven)"></span><span style="width:20%;background:var(--built)"></span></div></td></tr>
+      <tr><td>Other (GitHub budget, one register writer)</td><td></td><td class="n">1</td><td class="n">0</td><td class="n">2</td><td><div class="minibar"><span style="width:33%;background:var(--proven)"></span></div></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="muted">Ship security, full power and private split are furthest behind; they hold most of the remaining work and most of what waits on you.</p>
+</section>
+
+<section class="grid2">
+  <div class="panel" style="display:flex;flex-direction:column;gap:10px">
+    <h2>How the finished lab works</h2>
+    <ul>
+      <li><b>Every brief has a finish line:</b> "done when this test passes, stop after N tries".</li>
+      <li><b>Merges need no person clicking:</b> reviewer Approve plus green checks queue it; risky files (pipeline, migrations, workflows) need named owners.</li>
+      <li><b>Each change takes its own route:</b> records and tooling skip the 24 product test parts.</li>
+      <li><b>Watching runs off the Mac:</b> qa after each merge and queue health run as cloud routines.</li>
+      <li><b>Nobody waits unseen:</b> every idle or waiting lane shows up in the Lead's check.</li>
+      <li><b>Locked down:</b> read-only tokens for reviewers and qa, a GitHub ruleset on main, spend caps.</li>
+      <li><b>Clean repository:</b> one folder map, old branches gone, flaky tests fixed, private records in the private repository.</li>
+      <li><b>Measured:</b> lab progress, token burn and queue waits come from tools, never from someone's report.</li>
+    </ul>
+  </div>
+  <div class="panel" style="display:flex;flex-direction:column;gap:10px">
+    <h2>What is different now</h2>
+    <ul>
+      <li><b>Before:</b> rules lived as text and were skipped. <b>Now:</b> 77 of them are checks that fail red when broken, for example every app-code PR must prove its test catches the rule it guards (merged this morning).</li>
+      <li><b>Before:</b> records and tooling waited behind the full product suite. <b>Now:</b> they take a short route; my records PR merged in under 10 minutes today.</li>
+      <li><b>Before:</b> lanes sat idle for hours unseen. <b>Now:</b> the check flags any lane idle over 10 minutes.</li>
+      <li><b>Before:</b> a missed Lead check went unnoticed. <b>Now:</b> two standby Leads catch a 15-minute gap and take over (this morning's hand-over took 3 minutes).</li>
+      <li><b>Still the same:</b> product features marked Works by qa are at 67 of 110, with none new in 24 hours, because product building is paused for the lab.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>What is left, in plain words</h2>
+  <div class="grid2">
+    <div><h3>Waiting only on proof (25)</h3><p class="muted">Merged; each needs one run on main that shows it working. Examples: staging on AWS with alarm email, the all-routes sign-in sweep, scheduled qa on every merge, flaky-suite fixes, records shrink.</p></div>
+    <div><h3>Still to build (43)</h3><p class="muted">Biggest pieces: the folder move and refactor (clean-up stages 2b–7), the GitHub ruleset switch and read-only tokens (ship security), moving Lead records to the private repository, routines with turn caps, a small board to replace the 8,000-line one.</p></div>
+    <div><h3>Waiting on time, not effort (about 10)</h3><p class="muted">Some rows only finish after a period: "after two measured weeks" (retire the label guards), "first 20 code reviews" (reviewer overlap), weekly and monthly reviews.</p></div>
+    <div><h3>Waiting on you (11 PRs)</h3><p class="muted">Extra review rounds: #4111 #4116 #4075 #3971 #4049 #4085 #4175. Mark ready: #4183 #4184 #4185 #4199. The app refuses these to the Lead, so they need your click.</p></div>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>When it lands</h2>
+  <div class="timeline">
+    <span class="when">Mon 1 Dec, ~18:00</span><span><b>Everything buildable is Built</b> (43 rows at the measured pace, if the 11 PRs that wait on you clear today).</span>
+    <span class="when">Tue 2 Dec, ~12:00</span><span><b>Everything buildable is Proven</b>, about 135 of 145. Range: Mon night to Wed 3 Dec morning, depending on how fast the guard checks run.</span>
+    <span class="when">~12–15 Dec</span><span><b>The last ~10 time-bound rows close</b> (two measured weeks, first 20 reviews, the first weekly and monthly reviews).</span>
+  </div>
+  <p class="muted">Method: 58 rows to prove that do not depend on a calendar, at the measured 1.2–1.7 rows an hour, means 35 to 48 hours from now. The first plan (all Proven by 28 Nov 10:00) assumed no waits; the main waits turned out to be guard checks and founder clicks.</p>
+</section>
+
+<section class="panel">
+  <h2>How to move faster</h2>
+  <div class="lever"><span class="gain">−11 rows</span><span><b>You clear the 11 PRs that wait on you</b> (7 extra review rounds, 4 mark ready). It is the single biggest unblock, about 15 minutes of clicks. <span class="pill red">needs you</span></span></div>
+  <div class="lever"><span class="gain">−8 to 12 h</span><span><b>Cut the guard check wait.</b> Guards part 1 takes 35–45 minutes on every tooling PR, and three PRs are waiting on it right now. I will brief a lane to split it so each PR runs only the guards its files touch. <span class="pill amb">Lead, today</span></span></div>
+  <div class="lever"><span class="gain">−4 h</span><span><b>Finish before starting.</b> 14 rows are being built against a cap of 8: no new starts until the open ones merge; lanes help close proofs. <span class="pill amb">Lead, now</span></span></div>
+  <div class="lever"><span class="gain">fewer re-runs</span><span><b>Fix the flaky check.</b> One browser test passed only on a retry 28 times and broke last night's full run; its fix (#4231) is in the merge queue. <span class="pill grn">in queue</span></span></div>
+  <div class="lever"><span class="gain">more hands</span><span><b>Move idle lanes to the long tail.</b> The measures lane has no free row; it moves to ship security and clean-up, where most of the work is. <span class="pill amb">Lead, today</span></span></div>
+</section>
+
+<section class="ask">
+  <h3>One thing I am not sure I understood</h3>
+  <p>You said "there was something different after the work that we did". I read it as what changed because of the lab work (the "What is different now" panel above). If you meant something else, for example a result that looked different from what you expected, tell me which and I will add it.</p>
+</section>
+
+<footer>Sources: lab register on main (design/lab-register-2026-11-27.md at 494fd7484) and its git history; lab-progress.py and lead-watch.sh at 07:45 IST. Forecast by Lead 16 from the measured pace; times in IST.</footer>
+</div>

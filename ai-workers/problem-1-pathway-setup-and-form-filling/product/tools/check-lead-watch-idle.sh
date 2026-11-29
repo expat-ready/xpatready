@@ -16,12 +16,12 @@ save() { printf '%s\n' "$1" | NOW=$NOW bash "$TOOLS/app-view-save.sh" >/dev/null
 check() { NOW=$1 bash "$TOOLS/app-view-check.sh"; echo "rc=$?"; }
 L() { printf 'FLAG  %s · %s · %s · needs: none · d · idle %s min · context ? -> %s' "$@"; }   # title where category idle why
 
-# (1) pass: no cloud lane idle or waiting; a done lane and a fresh one are "ok", a mac lane's context flag is not an idle lane.
+# (1) pass: no cloud lane idle or waiting; a done lane (finished 6 min ago, under the LR-177 10 min) and a fresh one are "ok", a mac lane's context flag is not an idle lane.
 save "app view 4 sessions · 2 flagged · rows=4
 $(L 'Mac full' mac completed 3 'context 46% (over 45%, P-565)')
 $(L 'Cloud full' cloud review_ready 4 'context 47% (over 45%, P-565)')
 ok    Lane fine · cloud · review_ready · needs: none · d · idle 4 min · context ?
-ok    Lane done · cloud · completed · needs: none · d · idle 200 min · context ?"
+ok    Lane done · cloud · completed · needs: none · d · idle 6 min · context ?"
 o=$(check $((NOW + 5 * 60)))
 ok "(1) pass: no idle cloud lane, no idle-lane ACT; context flags (mac and cloud) stay plain ACTs" "$(grep -q '^rc=2$' <<<"$o" && ! grep -q '\[idle lane' <<<"$o" && grep -q '^idle lanes: 0 cloud lanes' <<<"$o" && grep -q '^ACT   app view: Mac full' <<<"$o" && echo 1)" "$o"
 

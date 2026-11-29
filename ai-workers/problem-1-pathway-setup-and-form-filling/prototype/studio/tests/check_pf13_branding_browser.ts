@@ -23,7 +23,7 @@
 // Sample firms only, on a fresh copy. US$0, no model call; live AI off.
 // Screenshots (deviceScaleFactor 1) in product/screens/PF-13/screenshots/. Run from prototype/:
 //   zsh studio/tools/isolated.sh pf13s 4441 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf13_branding_browser.ts 4441 xr_studio_pf13s
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { crc32 } from "node:zlib";
@@ -34,6 +34,7 @@ import { IMAGE_LIMITS as SERVER_LIMITS } from "../api/src/platform/branding/imag
 import { walkImage } from "../api/src/platform/branding/image-walk.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { colourProblem, contrastOnWhite, fileProblem, IMAGE_LIMITS, ratioWords } from "../web/src/modules/platform/branding/contract.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4441), process.argv[3] ?? "xr_studio_pf13s"];
@@ -105,7 +106,7 @@ ok("R1.23 PF-13 DW6c (challenge M2): the page's file check and the server's walk
   both.every((x) => x.page === x.server) && both.filter((x) => x.page).length === 2, both.filter((x) => x.page !== x.server));
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
