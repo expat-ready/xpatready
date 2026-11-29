@@ -3,7 +3,8 @@
 # "Held by the product owner of SA-01B (P-251)" section> | <source decision>. pr-rules refuses a PR whose title or body
 # names a HOLD- ID listed here (tools/held-check.py). Releasing a part: the tech lead deletes its line in a records PR
 # (git history keeps it); IDs are never reused. The short names inside a line (E1-E6, G5, C11, X3) are not checked: they
-# clash with other items' names.
+# clash with other items' names. PR titles and bodies never name a listed HOLD- ID, even to discuss it: name the part in
+# words or point at this file.
 HOLD-01 | L-SA3 (C1 ready to file) | P-251
 HOLD-02 | X3's guarded Add | P-251, P-252
 HOLD-03 | L-SA11 (C2, P-252) | P-251, P-252

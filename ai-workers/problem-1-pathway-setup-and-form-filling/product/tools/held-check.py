@@ -7,7 +7,7 @@ waits for the product owner's ruling. Only HOLD-NN IDs are matched (whole word, 
     printf '%s\\n%s\\n' "$TITLE" "$BODY" | python3 -I product/tools/held-check.py [--list <file>]
 Exit 0 none named · 1 a held part named (each, with the rule and the fix) · 2 the list is missing, unreadable, empty or
 has a malformed or repeated line (fails closed, never "ok"). pr-rules runs it on every PR, records-only included (the list
-is read from the PR's own head, so a records PR that releases a part passes). Test: check-held-check.sh. US$0, no network."""
+is read from the PR's merge commit, its head on main, so a records PR that releases a part passes). Test: check-held-check.sh. US$0, no network."""
 import argparse, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -112,7 +112,7 @@ jobs:
         if: "${{ !cancelled() }}"
         run: printf '%s\n%s\n' "$TITLE" "$BODY" | bash "$T/names-check.sh"
       # LR-155 rules-enforce-ci (audit row 90 (c); P-251; Lead 19 on #4281): a PR whose title or body names a held part's
-      # HOLD- ID from design/held-parts.txt (read from the PR's head) is refused. Every PR, records-only included. Test:
+      # HOLD- ID from design/held-parts.txt (read from the PR's merge commit, its head on main) is refused. Every PR, records-only included. Test:
       # product/tools/check-held-check.sh.
       - name: no held part (P-251) is named in the PR title or body
         if: "${{ !cancelled() }}"
