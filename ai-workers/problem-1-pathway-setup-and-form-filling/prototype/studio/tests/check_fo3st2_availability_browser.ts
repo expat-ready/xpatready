@@ -8,7 +8,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -16,6 +16,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { wallToUtc } from "../api/src/front-office/booking/slots.ts";
 import { ACCOUNT_SECTIONS } from "../web/src/modules/platform/account-sections.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4571), DBNAME = process.argv[3] ?? "xr_studio_screens_fo3st2";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -72,7 +73,7 @@ async function slots(day: string, next: string): Promise<{ list: string[]; formS
   return { list: (r.body.slots as { startsAt: string }[]).map((s) => local(s.startsAt)), formStamp: r.body.formStamp };
 }
 
-const browser: Browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 async function open(tok: string, path = "/account/availability", width = 1440, zone = TZ): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce", timezoneId: zone });

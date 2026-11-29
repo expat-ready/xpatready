@@ -10,12 +10,13 @@
 // product/screens/B145/screenshots/. No model call (US$0).
 //   zsh studio/tools/isolated.sh screens_c95b 4443 start && tsx studio/tests/check_c95_release_update_browser.ts 4443 xr_studio_screens_c95b
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Locator } from "playwright";
 import { AUTHOR, CLIENT, OFFICER, PORT, call, sql } from "../acceptance/lib/m3.ts";
 import { sampleRelease } from "../acceptance/lib/sample-release.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "B145", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -38,7 +39,7 @@ ok("setup: the configured checkpoint (the family case on release 1) and a later 
 if (!fam || !later.version) process.exit(1);
 const pins = () => Number(sql(`select count(*) from pack_work_pin where case_id='${fam}'`) ?? 0);
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });

@@ -28,11 +28,12 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j39", PORT = Number(process.argv[3] ?? 4439), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -80,7 +81,7 @@ const book = (host: string, personId: string, startsAt: Date) => db.foBooking.cr
 const ofI = await book(I.id, B.id, wall(plus(nextMonday, 2), "14:00")), ofD = await book(D.id, B.id, wall(plus(nextMonday, 3), "15:00"));
 ok("J-39 setup: firm maple39 (Sample), an Owner, two Case Officers with the list key, a Billing and finance host without it, Mon-Fri hours, one booking each for Client I and Client D next week", !!ofI.id && !!ofD.id);
 
-const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0 }));
 const errors: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 const settle = async (p: Page) => { await p.locator("main h1").first().waitFor({ timeout: 30_000 }); await p.locator("[data-loading]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined); await p.waitForTimeout(250); };

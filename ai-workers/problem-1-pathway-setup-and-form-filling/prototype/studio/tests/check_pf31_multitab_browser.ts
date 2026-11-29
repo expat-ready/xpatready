@@ -13,7 +13,6 @@
 // Sample firm only, fresh copy. US$0, no model call; live AI off. Arguments: the isolated copy's port and database, both
 // required (run-suites.sh passes its own copy's; Lead 22: the old line did not match its pattern, so the suite ran with no copy):
 //   zsh studio/tools/isolated.sh screens_pf31 4794 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf31_multitab_browser.ts 4794 xr_studio_screens_pf31
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -22,6 +21,7 @@ import { chromium, type BrowserContext, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { client, recorder } from "./runtime/api.ts";
 import { shown, tabs, until, walkSharedRecord, walkStaleSave } from "./lib/multi-view.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2]), process.argv[3] ?? ""];
@@ -56,7 +56,7 @@ const officeName = (id: string) => sql(`select name from platform_office where i
 const phone = () => sql(`select coalesce(phone, '') from fo_person where id = '${PERSON}'`);
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 let closeAnswer = true;   // what a confirm() says: true accepts (also a reload's leave-page question)
 const context = async (width = 1440): Promise<BrowserContext> => {

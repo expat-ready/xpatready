@@ -47,11 +47,12 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j104", PORT = Number(process.argv[3] ?? 4404), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -111,7 +112,7 @@ const wall = (date: string, hhmm: string) => { const [y, m, d] = date.split("-")
 const book = (startsAt: Date, typeId = type.id) => db.foBooking.create({ data: { firmId: M.id, typeId, staffId: C.id, personId: P.id, mode: "VIDEO", startsAt, endsAt: new Date(startsAt.getTime() + 30 * MIN), bookerTimeZone: TZ } });
 const agreementsOf = async (bookingId: string) => Number((await db.$queryRaw<{ n: bigint }[]>`select count(*) n from fo_retainer r join fo_retainer_version v on v.firm_id = r.firm_id and v.retainer_id = r.id where r.firm_id = ${M.id}::uuid and r.kind = 'CONSULTATION' and v.merge_values->>'booking.id' = ${bookingId}`)[0].n);
 
-const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0 }));
 const errors: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 const settle = async (p: Page) => { await p.locator("main h1").first().waitFor({ timeout: 30_000 }); await p.locator("[data-loading]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined); await p.waitForTimeout(300); };

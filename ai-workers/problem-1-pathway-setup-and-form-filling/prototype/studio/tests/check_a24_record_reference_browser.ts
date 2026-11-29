@@ -5,11 +5,12 @@
 // opened WITH a reference (its words unchanged).
 // Each value is compared with GET /prepare in the same run. Screenshots: product/screens/A24-1/screenshots/. US$0.
 //   zsh studio/tools/isolated.sh rt_a24r 4497 start && tsx studio/tests/check_a24_record_reference_browser.ts 4497 xr_studio_rt_a24r
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { call, firms, openCase, PORT, readyToFile, run, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const { ok, summary } = recorder();
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -32,7 +33,7 @@ async function single(reference: string | null) {
 const bare = await single(null), named = await single(`A24R-${run}`);
 ok("A24-1 setup: two Visitor visa cases opened (one with no reference), each with its one filing Ready to file", !!bare.number && bare.reference === null && named.reference === `A24R-${run}` && bare.ready === 1 && named.ready === 1, [bare, named]);
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
 const errors: string[] = []; p.on("pageerror", (e) => errors.push(String(e)));
 await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), officer);
