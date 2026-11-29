@@ -2,7 +2,7 @@
 
 current_lead: local_308b4e08-b28f-4a39-85de-0dfafc298163 Lead 19 · 29 Nov 13:43 IST (after Lead 18 local_4ad9631e at ~233k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-29 13:43 IST (clock): **Lead 18 hands over to Lead 19 (P-446). P-865/P-866: product restarts ~06:00-07:00 IST 30 Nov at the founder's first message on the next account, behind the speed gate (due 03:00 IST). Until then lab only (P-864). See the hand-over block.**
+updated: 2026-11-29 13:43 IST (clock): **Lead 18 hands over to Lead 19 (P-446). P-865/P-866: product restarts ~06:00-07:00 IST 30 Nov at the founder's first message on the next account, behind the speed gate (due 03:00 IST). Until then lab only (P-864). See the hand-over block.** Earlier blocks: `history/STATE-2026-11-29-1308-lead18-handover-blocks-L16-L17.md`.
 
 ## Hand-over Lead 18 → Lead 19, 13:43 IST 29 Nov (reason: ~233k beyond start read, P-446)
 **Do first:** create your check FIRST (cron 3,13,23,33,43,53, `run lead-watch; read STATE Start here`), CronDelete your gap check, send Lead 18 your CronList, rename, invoke `lead`, re-arm the lane watch (Monitor `bash /tmp/claude-501/lane-watch.sh`, 30 min). Every check: lead-watch from a scratch clone of origin/main; the app view (tools/app-view.js in the built-in browser, then `lead-watch.sh app-view-read`) at least every 15 min or the Stop hook blocks. No standby after you: start one at the founder's next typed turn.
