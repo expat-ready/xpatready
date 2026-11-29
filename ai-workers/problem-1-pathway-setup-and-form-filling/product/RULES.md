@@ -38,7 +38,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-521 | The Lead orchestrates; only the Lead writes records; big desk items get a fresh Opus reviewer's verdict. | hook: stop-check.sh (part: lane edits to records) | 13 Nov |
 | P-530 | Founder blockers are pushed: a red "Waiting on the founder" line atop STATE, a push notification, re-sent each check after 30 min. | prose | 13 Nov |
 | P-532 | Word for word in `rules/goal-and-order.md` › P-532 line (moved 29 Nov, size wall). | script: handover.sh (part) | 13 Nov |
-| P-542 | No product row waits on pipeline, tooling or integration work. | prose | 13 Nov |
+| P-542 | No product row waits on pipeline, tooling or integration work. Suspended by P-864 until the 04:00 IST 30 Nov restart (P-865; LR-155 R14). | prose | 13 Nov |
 | P-551 | No new account, key or purchase by anyone but the founder; named people for on call, support and breach before the first customer. | prose | 13 Nov |
 | P-553 | Launch on our own build; open-source parts only through STANDARDS §1 (P-563 stands). | prose | 13 Nov |
 | P-565 | Vendor facts from public sources; a working session past about half its context is replaced after a written hand-over. | prose | 14 Nov |
@@ -74,7 +74,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-442 | Adobe Validate proves Paper PDF copies only; a capability with no PDF is never held on it. | prose | P-612 |
 | P-305 | An open Major or Critical keeps a capability Partial. | CI: ci.yml gate B (part) | P-612 |
 | P-405 | A run with no pack, no server or only the fixture is Not tested; a WAIT or HELD line is never green (P-334 (6)). | prose (qa skill) | P-612 |
-| P-439 | ~~Cloud lanes cannot dispatch Actions: they ask, and the Lead dispatches nightly.yml.~~ Retired 29 Nov (LR-155 R15): overruled by comment-run.yml: cloud lanes start runs by comment (tools/lead-watch.sh:186). | prose | P-612 |
+| P-439 | ~~Cloud lanes cannot dispatch Actions: they ask, and the Lead dispatches nightly.yml.~~ Retired 29 Nov (LR-155 R15): overruled by comment-run.yml lines 1-3, cloud lanes start runs by comment. | prose | P-612 |
 | P-312a | Live AI tokens and write tokens are never widened for lanes (P-387). | CI: check-write-token.sh (part) | P-612 |
 
 ## Builders and qa (detail: `rules/builders-and-qa.md`)
@@ -121,10 +121,10 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-339b | Each check reads the app view and every lane and acts at once on a stalled lane (P-381, P-420); a lane counts only after a push (P-326). | script: lead-watch.sh (part) | P-612 |
 | P-338 | Every report: Works, merged, blocked, next three with IST times, on time or late and why; hourly to the founder (P-434). | prose | P-612 |
 | P-348e | Word for word in `rules/tech-lead.md` › P-348e line (moved 29 Nov, size wall). | hook: lane-preflight.sh --hook (part: Mac disk, load, copy cap) | P-612 |
-| P-286 | ~~Two idle standby Leads; numbering in series 2 (P-433).~~ Retired 29 Nov (LR-155 R1): overruled by STATE "Standby: none" and LR-003 (no decision row keeps standbys; the missed-check catch moves to lane-watch, audit top 15 no. 3). | prose | P-612 |
+| P-286 | ~~Two idle~~ standby Leads; numbering in series 2 (P-433). Part retired 29 Nov (LR-155 R1): the count of two; STATE keeps one standby. | prose | P-612 |
 | P-388 | No prompt-waiting call while the founder is away; no hand-over with an in-process subagent running (P-409). | prose | P-612 |
 | F-7Nov | Never run guard or test suites in the main copy: use a scratch clone. | prose | 7 Nov |
-| P-363 | ~~GitHub through curl with `gh auth token`.~~ Retired 29 Nov (LR-155 R17): overruled by LR-060 (one allow-list door for GitHub writes) and the gh.sh fallback. | prose | P-612 |
+| P-363 | ~~GitHub through curl with `gh auth token`.~~ Retired 29 Nov (LR-155 R17): overruled by the gh.sh fallback (tools/gh.sh); LR-060 plans one allow-list door. | prose | P-612 |
 | P-387 | settings.json stays as on main; only the founder widens permissions; full row `rules/tech-lead.md`. | hook: stop-check.sh (part: lane edits); sandbox denies settings writes | 7 Nov |
 | P-302 | Times only from `TZ=Asia/Kolkata date`. | prose (check-docs.sh warns on STATE times, never fails) | P-612 |
 | P-336 | Records by the Lead alone; STATE ≤ 12 KB; DECISIONS appended. Full row: `rules/tech-lead.md`. | script: check-docs.sh | P-612 |
@@ -142,7 +142,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-644 | Build 10, prove 10 R1 rows a day (floor 7/7); who leads what: row in `rules/tech-lead.md` › Moved 19 Nov. | prose (plan in design/) | 16 Nov |
 | P-646 | Jam alarms each check; drafts until Approve; act unasked: row in `rules/tech-lead.md` › Moved 19 Nov. | script: lead-watch.sh (1b, 2b) | 16 Nov |
 | P-647 | Each check reads claude.ai/code statuses and acts on waiting lanes; no lane waits on a network change. | prose (built-in browser script) | 16 Nov |
-| P-651 | ~~(with P-648, P-649) CI overflow on the Namespace trial; full tests once, in the merge queue.~~ Retired 29 Nov (LR-155 R15): overruled by P-822 (pr-suites before the label) and the Namespace trial's end. | prose | 17 Nov |
+| P-651 | (with P-648, P-649) ~~CI overflow on the Namespace trial;~~ full tests once, in the merge queue. Part retired 29 Nov (LR-155 R15): the Namespace trial ended; P-822 adds pr-suites before the label. | prose | 17 Nov |
 | IDX-7 | Dated rulings (P-616, P-619, P-620, P-621 and the rest) stand as recorded; the list word for word in `rules/goal-and-order.md`. | prose | 15 Nov |
 | IDX-10 | Rows (IDX-6 one-time exceptions, P-617 and others; P-539 public repo, private strategy) stand: word for word in `rules/goal-and-order.md` (Lead 87, 19 Nov). | prose | 19 Nov |
 | IDX-8 | Org move rows (P-657, P-660, P-661, P-662) stand as recorded; word for word in `rules/tech-lead.md` › Org move (moved 17 Nov by Lead 77). | prose | 17 Nov |
@@ -157,9 +157,9 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-731 | Word for word in `rules/tech-lead.md` › P-731 line (moved 29 Nov, size wall). | CI: label-guard (CI-PRE, owed) | 19 Nov |
 | P-822 | `pr-suites` green before the label (partly reverses P-651 (2)). | CI: queue-gate (owed, OS-3) | 25 Nov |
 | P-733 | Word for word in `rules/tech-lead.md` › P-733 line (moved 29 Nov, size wall). | CI: walks.yml (ENF-733), #2233; prose | 19 Nov |
-| P-734 | ~~P-733 runs unchanged to 22 Nov evening; no new workflow row before 23 Nov unless a fix; daily number: Proven.~~ Retired 29 Nov (LR-155 R15): expired 22 Nov evening by its own date. | script: check-focus-list.sh (#2254) | 19 Nov |
+| P-734 | ~~P-733 runs unchanged to 22 Nov evening; no new workflow row before 23 Nov unless a fix;~~ daily number: Proven; the focus-list brief guard stays. Part retired 29 Nov (LR-155 R15): the 22 Nov lock expired. | script: check-focus-list.sh (#2254) | 19 Nov |
 | IDX-14 | Product rulings P-735, P-736, P-737, P-741 stand: row word for word in `rules/tech-lead.md` › IDX-14. | prose | 19 Nov |
-| IDX-17 | ~~Test-run rows P-742, P-743 (`FULL_RUN_FROM` to 22 Nov 20:00 IST), P-744 (B203 now): word for word in `rules/tech-lead.md` › Moved 20 Nov.~~ Retired 29 Nov (LR-155 R15): expired: FULL_RUN_FROM ran to 22 Nov 20:00 IST by its own date. | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 20 Nov |
+| IDX-17 | Test-run rows P-742, ~~P-743 (`FULL_RUN_FROM` to 22 Nov 20:00 IST),~~ P-744 (B203 now): word for word in `rules/tech-lead.md` › Moved 20 Nov. Part retired 29 Nov, LR-155 R15: FULL_RUN_FROM expired. | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 20 Nov |
 | IDX-19 | 20 Nov rows P-739, P-740, P-745 to P-748: row word for word in `rules/tech-lead.md` › IDX-19. | script: B204 waves check | 20 Nov |
 | IDX-20 | 20 Nov rows P-749 to P-756 stand: list word for word in `rules/tech-lead.md` › IDX-20 row. | script: lead-pr.sh | 20 Nov |
 | IDX-21 | 20 Nov P-757 to P-765 stand: row word for word in `rules/tech-lead.md` › IDX-21. | script: lead-watch.sh (part), check-docs.sh lock; hook: founder-click-guard | 20 Nov |
