@@ -106,6 +106,12 @@ jobs:
             || { echo "::error title=size (P-857)::the PR's labels could not be read, so this step fails (LR-043, fail closed)"; exit 1; }
           if grep -qxF 'size: exception' <<< "$NAMES"; then LAB=yes; else LAB=no; fi
           printf '%s\n' "$BODY" | bash "$T/pr-size.sh" "$CODE" 0 "$REC" "$LAB"
+      # LR-155 rules-enforce-ci (audit rows 83-84 (c); P-611a): a new RULES.md row, or one whose enforcer is taken away,
+      # that is "prose" names the LR/OS row that builds its enforcer or "judgement: <why>". Every PR, records-only included
+      # (the Lead's records PRs are its point). HEAD^1..HEAD of the merge commit. Test: product/tools/check-rules-prose.sh.
+      - name: a new prose rule names its lab row or why it stays judgement (P-611a)
+        if: "${{ !cancelled() }}"
+        run: python3 -I "$T/rules-prose-check.py" --base HEAD^1 --head HEAD
       # One model rule (P-788, A420): settings, agent files, skills, instruction files and the two hooks agree on
       # Opus 5.5 medium; any disagreement fails, naming the file and line. Runs on records-only PRs too: WAY-OF-WORKING.md
       # is a record the Lead edits, and the check reads it. Test: product/tools/check-model-rule.sh.
