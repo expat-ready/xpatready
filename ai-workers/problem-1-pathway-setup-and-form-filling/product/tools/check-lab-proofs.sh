@@ -34,11 +34,24 @@ ok "--strict: a Proven row missing from the list fails, named" "$([ $r = 1 ] && 
 chk
 ok "... without --strict it is a WARN line and counted, exit 0 (lab-progress counts it not re-run; other lanes' PRs are not blocked)" "$([ $r = 0 ] && grep -q '^WARN  LR-002: Proven in the register but not in lab-proofs.tsv' <<<"$out" && grep -q '1 Proven row(s) not listed' <<<"$out" && echo 1)" "rc=$r $out"
 tsv "LR-001${TAB}work${TAB}exit 0${TAB}bash product/tools/check-b.sh${TAB}" "LR-002${TAB}-${TAB}manual${TAB}-${TAB}why"; chk
-ok "an invented command (its script is not in the row's evidence) fails" "$([ $r = 1 ] && grep -q 'LR-001: "check-b.sh" is not in the row' <<<"$out" && echo 1)" "rc=$r $out"
+ok "an invented command (its script is not in the row's evidence) fails" "$([ $r = 1 ] && grep -q 'LR-001: "bash product/tools/check-b.sh" is not word for word in the row' <<<"$out" && echo 1)" "rc=$r $out"
 tsv "LR-001${TAB}work${TAB}exit 0${TAB}bash product/tools/check-a.sh && bash product/tools/check-z.sh${TAB}" "LR-002${TAB}-${TAB}manual${TAB}-${TAB}why"; chk
-ok "... also when only the second part of a && command is invented" "$([ $r = 1 ] && grep -q '"check-z.sh"' <<<"$out" && echo 1)" "rc=$r $out"
+ok "... also when only the second part of a && command is invented" "$([ $r = 1 ] && grep -q '"bash product/tools/check-z.sh"' <<<"$out" && echo 1)" "rc=$r $out"
 tsv "LR-001${TAB}work${TAB}exit 0${TAB}bash product/tools/check-a.sh${TAB}" "LR-002${TAB}-${TAB}manual${TAB}-${TAB}why" "LR-003${TAB}-${TAB}manual${TAB}-${TAB}why"; chk
-ok "a row that is not Proven (Built) listed fails" "$([ $r = 1 ] && grep -q 'LR-003: not a live Proven row' <<<"$out" && echo 1)" "rc=$r $out"
+ok "a listed row no longer Proven (Built) is a WARN, exit 0 (a records PR that moves a row back is not blocked), counted apart" "$([ $r = 0 ] && grep -q '^WARN  LR-003: listed but not a live Proven row' <<<"$out" && grep -q '2 Proven rows, 1 by command, 1 manual.*1 listed row(s) no longer Proven' <<<"$out" && echo 1)" "rc=$r $out"
+chk --strict
+ok "... with --strict it fails, named" "$([ $r = 1 ] && grep -q '^FAIL  LR-003: listed but not a live Proven row' <<<"$out" && echo 1)" "rc=$r $out"
+# word for word (reviewer round 1, Important 3): the evidence of LR-001 is `bash product/tools/check-a.sh` → 3 passed
+tsv "LR-001${TAB}work${TAB}exit 0${TAB}bash product/tools/check-a.sh || true${TAB}" "LR-002${TAB}-${TAB}manual${TAB}-${TAB}why"; chk
+ok "a copied command with words added (|| true) fails: word for word, not the script name" "$([ $r = 1 ] && grep -q 'LR-001: "bash product/tools/check-a.sh || true" is not word for word' <<<"$out" && echo 1)" "rc=$r $out"
+tsv "LR-001${TAB}work${TAB}exit 0${TAB}bash product/tools/check-a.sh --fast${TAB}" "LR-002${TAB}-${TAB}manual${TAB}-${TAB}why"; chk
+ok "... and an added argument fails" "$([ $r = 1 ] && grep -q '"bash product/tools/check-a.sh --fast" is not word for word' <<<"$out" && echo 1)" "rc=$r $out"
+reg "$(row LR-001 DO 'Proven: `check-a.sh` 12 passed; old-check-b.sh retired')"
+tsv "LR-001${TAB}work${TAB}exit 0${TAB}bash product/tools/check-a.sh${TAB}"; chk
+ok "evidence naming the script bare (\`check-a.sh\`) matches its bash command" "$([ $r = 0 ] && echo 1)" "rc=$r $out"
+tsv "LR-001${TAB}work${TAB}exit 0${TAB}bash product/tools/check-b.sh${TAB}"; chk
+ok "... but a name inside a longer word (old-check-b.sh) does not" "$([ $r = 1 ] && grep -q '"bash product/tools/check-b.sh" is not word for word' <<<"$out" && echo 1)" "rc=$r $out"
+reg "$(row LR-001 DO 'Proven: `bash product/tools/check-a.sh` → 3 passed')" "$(row LR-002 DO 'Proven: merges flow')" "$(row LR-003 DO 'Built #1')" "$(row LR-004 'DROP (exists elsewhere: x)' 'Proven: `bash product/tools/check-d.sh`')"
 tsv "LR-001${TAB}work${TAB}exit 0${TAB}bash product/tools/check-a.sh${TAB}" "LR-002${TAB}-${TAB}manual${TAB}-${TAB}"; chk
 ok "manual with no reason fails" "$([ $r = 1 ] && grep -q 'LR-002: manual with no reason' <<<"$out" && echo 1)" "rc=$r $out"
 tsv "LR-001${TAB}work${TAB}exit 0${TAB}bash product/tools/check-a.sh${TAB}" "LR-002${TAB}-${TAB}manual${TAB}-${TAB}why" "LR-001${TAB}work${TAB}exit 0${TAB}bash product/tools/check-a.sh${TAB}"; chk
@@ -103,4 +116,60 @@ if [ -f "$TOOLS/../RULES.md" ]; then
   n=$(grep -oE 'machine-enforced [0-9]+|partial [0-9]+|by hand [0-9]+|prose only [0-9]+' <<<"$out" | awk '{s+=$NF} END {print s}')
   ok "rules: on this RULES.md the four counts add up to its $real rule rows" "$(grep -q "rules: $real in RULES.md" <<<"$out" && [ "$n" = "$real" ] && echo 1)" "$out"
 else echo "note  no RULES.md beside these tools (a mutation copy): the real register not counted"; fi
+# --- lab-progress nits (reviewer round 1)
+sed -i "1s/ · [0-9a-f]\{40\} · / · unknown · /" "$T/res.tsv"
+out=$(python3 -I "$LP" --file "$T/r.md" --results "$T/res.tsv" --rules-file /dev/null | head -1)
+ok "lab-progress: a results header with sha unknown (run outside git) is read, not 'no nightly re-proof read'" "$(grep -q 'nightly re-proof unknown' <<<"$out" && grep -q 'by machine 1, manual 1, failed 1' <<<"$out" && echo 1)" "$out"
+mkdir -p "$T/copy/tools" && cp "$LP" "$T/copy/tools/"
+out=$(python3 -I "$T/copy/tools/lab-progress.py" --file "$T/r.md" 2>&1); r=$?
+ok "lab-progress: --file with no RULES.md beside the tools prints a rules line, no traceback" "$([ $r = 0 ] && ! grep -q Traceback <<<"$out" && grep -q 'no rule rows read' <<<"$out" && echo 1)" "rc=$r $out"
+
+# --- report (P-869): the pinned issue's text and one file per failed proof
+reg "$(row LR-001 DO 'Proven: a')" "$(row LR-002 DO 'Proven: b')" "$(row LR-003 DO 'Proven: c')" "$(row LR-004 DO 'Proven: d')" "$(row LR-005 DO 'Built #5')"
+{ echo "# lab-proof results · 0123456789abcdef0123456789abcdef01234567 · $now · https://github.com/o/r/actions/runs/42"; printf 'id\tresult\texit\tseconds\tcommand\tlast\n'
+  printf 'LR-001\tpass\t0\t1\tx\tok\nLR-002\tfail\t3\t1\tbash product/tools/check-b.sh\t2 failed\nLR-003\tmanual\t\t\t\twhy\nLR-005\tfail\t1\t1\ty\tnot Proven\n'; } > "$T/res.tsv"
+rep() { out=$(GITHUB_REPOSITORY=o/r python3 -I "$LPF" report --results "$T/res.tsv" --register "$T/r.md" --rules-file "$T/R.md" --body "$T/body.md" --failed-dir "$T/failed" 2>&1); r=$?; }
+rm -rf "$T/failed"; rep; B=$(cat "$T/body.md" 2>/dev/null)
+ok "report: exit 0, Proven by machine 1 of 4, manual 1, failed 1, not re-run 1 (the Built row's failure is not counted)" "$([ $r = 0 ] && grep -q 'Proven by machine 1 of 4\*\* Proven register rows · manual 1 · failed 1 · not re-run 1' <<<"$B" && echo 1)" "rc=$r $out $B"
+ok "report: the rules split machine 3, partial 3 (1 owed), by hand 1, prose 2 (of 9), from lab-progress's counting" "$(grep -q '(9 in RULES.md, "Enforced by"): machine 3 · partial 3 (1 owed: not built) · script run by hand 1 · prose only 2' <<<"$B" && echo 1)" "$B"
+ok "report: last night's failure listed with its command, exit, run link and issue link" "$(grep -q "Last night's failures (1)" <<<"$B" && grep -q '| LR-002 | item LR-002 | 3 | `bash product/tools/check-b.sh` | 2 failed | \[issue\](https://github.com/o/r/issues?q=' <<<"$B" && grep -q '\[run\](https://github.com/o/r/actions/runs/42)' <<<"$B" && echo 1)" "$B"
+ok "report: one failure file per failed Proven row, its first line the deduplication title" "$([ "$(ls "$T/failed")" = LR-002.md ] && [ "$(head -1 "$T/failed/LR-002.md")" = 'lab re-proof failed: LR-002 · item LR-002' ] && echo 1)" "$(ls "$T/failed"; head -3 "$T/failed"/* 2>/dev/null)"
+rm -f "$T/res.tsv"; rm -rf "$T/failed"; rep; B=$(cat "$T/body.md" 2>/dev/null)
+ok "report: no results file says so and counts nothing as proven by machine, no failure files" "$([ $r = 0 ] && grep -q 'No nightly re-proof results read' <<<"$B" && grep -q 'Proven by machine 0 of 4' <<<"$B" && [ -z "$(ls "$T/failed" 2>/dev/null)" ] && echo 1)" "rc=$r $B"
+
+# --- the workflow (reviewer round 1, Important 1; P-869): tokens and schedules
+W="$TOOLS/../../../../.github/workflows/lab-proofs.yml"
+if [ -f "$W" ] && python3 -c 'import yaml' 2>/dev/null; then
+  out=$(python3 - "$W" <<'P' 2>&1
+import sys, yaml
+w = yaml.safe_load(open(sys.argv[1])); on = w.get('on', w.get(True)); j = w['jobs']; bad = []
+crons = [c['cron'] for c in on['schedule']]
+if crons != ['23 20 * * *', '0 2 * * *']: bad.append(f'schedules {crons}')
+if 'workflow_dispatch' not in on: bad.append('no workflow_dispatch')
+c = yaml.safe_load(open(sys.argv[1].replace('lab-proofs.yml', 'lab-proofs-check.yml'))); con = c.get('on', c.get(True))
+if set(con) != {'pull_request'} or not all(f in ' '.join(con['pull_request']['paths']) for f in ('design/lab-proofs.tsv', 'design/lab-register-2026-11-27.md')): bad.append('lab-proofs-check.yml: no PR check on the list and the register')
+if c.get('permissions') != {'contents': 'read'} or 'lab-proofs.py check' not in str(c['jobs']): bad.append('lab-proofs-check.yml: not a read-only lab-proofs.py check')
+if 'pull_request' in on: bad.append('lab-proofs.yml (write jobs) runs on a PR')
+if w.get('permissions') != {}: bad.append('workflow permissions not {}')
+for name, job in j.items():
+    for st in job['steps']:
+        if 'actions/checkout' in st.get('uses', '') and (st.get('with') or {}).get('persist-credentials') is not False:
+            bad.append(f'{name}: a checkout keeps credentials')
+        allowed = {'publish': 'add the results to lab/proof-results', 'report': 'rewrite the pinned issue'}.get(name)
+        if 'github.token' in str(st) and not (allowed and st.get('name', '').startswith(allowed)):
+            bad.append(f'{name}: the token reaches step {st.get("name") or st.get("uses")}')
+    perms = job.get('permissions') or {}
+    if perms.get('contents') == 'write' and (name != 'publish' or any('checkout' in s.get('uses', '') for s in job['steps'])):
+        bad.append(f'{name}: contents write with repository code')
+    if perms.get('issues') == 'write' and name != 'report': bad.append(f'{name}: issues write')
+if j['reprove'].get('permissions') != {'contents': 'read'}: bad.append('reprove is not read-only')
+if '23 20' not in j['reprove']['if'] or '0 2' not in j['report']['if']: bad.append('jobs not tied to their schedule')
+run = ' '.join(s.get('run', '') for s in j['report']['steps'])
+for want in ('lab-proofs.py" report', 'gh issue pin', '::warning::pinning', 'lab re-proof failed: $id', 'gh issue edit'):
+    if want not in run: bad.append(f'report lacks {want}')
+print('BAD ' + '; '.join(bad) if bad else 'OK')
+P
+)
+  ok "workflow: a PR changing the list or the register runs lab-proofs.py check (read-only); no checkout keeps credentials, the write token only in publish's push (no checkout there), issues only in report, two schedules, report pins and deduplicates" "$([ "$out" = OK ] && echo 1)" "$out"
+else echo "note  no lab-proofs.yml beside these tools or no PyYAML: the workflow not checked"; fi
 finish

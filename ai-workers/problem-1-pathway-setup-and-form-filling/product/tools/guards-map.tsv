@@ -1562,6 +1562,11 @@ check-items.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools
 check-known-failures.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/known-failures.py
 check-known-failures.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/known-failures.tsv
 check-known-failures.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
+check-lab-proofs.sh	.github/workflows/lab-proofs-check.yml
+check-lab-proofs.sh	.github/workflows/lab-proofs.yml
+check-lab-proofs.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
+check-lab-proofs.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lab-progress.py
+check-lab-proofs.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lab-proofs.py
 check-label-guard.sh	.github/workflows/guards.yml
 check-label-guard.sh	.github/workflows/label-guard.yml
 check-label-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-kind.sh

@@ -35,10 +35,14 @@ def rules_line():
             body = open(sys.argv[sys.argv.index('--rules-file') + 1], encoding='utf-8').read()
         except OSError:
             body = ''
+    elif '--file' in sys.argv:   # a test's register: the RULES.md beside these tools, when there is one
+        try:
+            body = open(os.path.join(here, '..', 'RULES.md'), encoding='utf-8').read()
+        except OSError:
+            body = ''
     else:   # the same ref as the register (default origin/main), so both lines describe one commit
         body = subprocess.run(['git', 'show', f'{ref}:{os.path.join(os.path.dirname(os.path.dirname(rel)), "RULES.md")}'],
-                              cwd=here, capture_output=True, text=True).stdout if '--file' not in sys.argv else \
-            open(os.path.join(here, '..', 'RULES.md'), encoding='utf-8').read()
+                              cwd=here, capture_output=True, text=True).stdout
     lines = body.split('\n')
     n = {'machine': 0, 'partial': 0, 'script': 0, 'prose': 0}
     owed = 0
@@ -91,7 +95,7 @@ for rl in res_text.split('\n'):
     if len(rc) >= 2 and re.match(r'^LR-\d+$', rc[0]) and rc[1] in ('pass', 'fail', 'manual'):
         res[rc[0]] = rc[1]
 res_age = ''
-m = re.search(r'· ([0-9a-f]{7,40}) · (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)', res_head)
+m = re.search(r'· ([0-9a-f]{7,40}|unknown) · (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)', res_head)   # unknown: run outside git
 if m:
     age_h = (datetime.now(timezone.utc) - datetime.strptime(m.group(2), '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)).total_seconds() / 3600
     res_age = f'nightly re-proof {m.group(1)[:9]}, {age_h:.0f} h ago' + (' (over 36 h: stale)' if age_h > 36 else '')

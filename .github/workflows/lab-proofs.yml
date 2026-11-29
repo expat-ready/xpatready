@@ -1,44 +1,52 @@
 # Lab re-proof (founder P-868 (1), 30 Nov: "I keep finding that a lot of stuff which are live is not enforced or it is
 # not as per the lab"). "Proven" in the lab register meant the building lane ran its Done-when once; nothing re-ran it.
-# Every night, on main, this runs every command in product/design/lab-proofs.tsv (one line per Proven register row, the
-# command copied from the row's evidence, or "manual" with its reason): lab-proofs.py check first (the list matches the
-# register), then lab-proofs.py run. It writes lab-proof-results.tsv as an artifact and a short summary (passed, failed,
-# manual), and adds the results file as one commit on the branch lab/proof-results (never main, never forced), where
-# lab-progress.py reads it with git only: "Proven" there counts only rows whose last run passed.
-# Same schedule as nightly.yml (20:23 UTC, 01:53 IST); "Run workflow" starts it by hand. The job is red when a
-# command failed, so a broken proof shows; the results are pushed either way. No model call, US$0.
+# Every night, on main, reprove runs every command in product/design/lab-proofs.tsv (one line per Proven register row,
+# the command copied word for word from the row's evidence, or "manual" with its reason): lab-proofs.py check first (the
+# list matches the register), then lab-proofs.py run. It uploads lab-proof-results.tsv as an artifact and writes a short
+# summary (passed, failed, manual). publish adds the results file as one commit on the branch lab/proof-results (never
+# main, never forced), where lab-progress.py reads it with git only: "Proven" there counts only rows whose last run passed.
+# P-869 (founder, 30 Nov): report, each morning at 02:00 UTC (07:30 IST), rewrites ONE pinned issue from
+# lab-proofs.py report (Proven by machine / manual / failed, rules machine / partial / prose, last night's failures with
+# links) and opens one issue per failed proof, deduplicated by LR id (an open "lab re-proof failed: LR-n" issue is kept).
+# Tokens (reviewer round 1 on #4350): every checkout keeps no credentials; reprove, which runs npm ci and about 50
+# repository scripts, has a read-only token; the write token is given only to publish's push step (no repository code
+# in that job) and the issues token only to report's issue step.
+# A PR that changes the list or the register is checked by lab-proofs-check.yml (read-only, apart: no write job here runs on a PR).
+# reprove: same time as nightly.yml (20:23 UTC, 01:53 IST). "Run workflow" starts reprove, publish and report in turn.
+# reprove is red when a command failed, so a broken proof shows; the results are published either way. No model call, US$0.
 name: lab-proofs
 on:
   schedule:
-    - cron: "23 20 * * *"
+    - cron: "23 20 * * *"   # reprove + publish
+    - cron: "0 2 * * *"     # report (07:30 IST)
   workflow_dispatch:
 permissions: {}
 concurrency: { group: lab-proofs, cancel-in-progress: false }
+env:
+  P: ai-workers/problem-1-pathway-setup-and-form-filling/product
+  S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
 jobs:
   reprove:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '23 20 * * *' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    permissions: { contents: write }   # one commit to lab/proof-results only (the push step names that branch)
-    env:
-      P: ai-workers/problem-1-pathway-setup-and-form-filling/product
-      S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+    permissions: { contents: read }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { fetch-depth: 0 }   # some checks read origin/main and its history
+        with: { fetch-depth: 0, persist-credentials: false }   # some checks read origin/main and its history
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
           cache-dependency-path: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/package-lock.json
-      - name: zsh (isolated.sh is a zsh script), the studio's packages and Playwright's Chromium (the browser checks)
+      - name: zsh (isolated.sh is a zsh script), pyyaml, the studio's packages and Playwright's Chromium (the browser checks)
         run: |
           command -v zsh || { sudo apt-get update -qq || true; sudo apt-get install -y -qq zsh; }
-          python3 -c 'import yaml' 2>/dev/null || pip install -q pyyaml
+          python3 -c 'import yaml' 2>/dev/null || pip install -q pyyaml==6.0.3
           cd "$S" && npm ci --no-audit --no-fund && ./node_modules/.bin/playwright install chromium
-      - name: the list matches the register (every Proven row once, every command in its evidence)
+      - name: the list matches the register (every Proven row once, every command word for word in its evidence)
         run: python3 -I "$P/tools/lab-proofs.py" check
       - name: re-run every Proven row's command
-        id: run
         run: |
           git config user.email "lab-proofs@users.noreply.github.com"; git config user.name "lab-proofs"
           python3 -I "$P/tools/lab-proofs.py" run --out "$RUNNER_TEMP/lab-proof-results.tsv" --summary "$GITHUB_STEP_SUMMARY"
@@ -48,16 +56,69 @@ jobs:
           name: lab-proof-results
           path: ${{ runner.temp }}/lab-proof-results.tsv
           if-no-files-found: warn
-      - name: add the results to lab/proof-results (lab-progress.py reads them there)
-        if: ${{ always() && github.ref == 'refs/heads/main' }}
+
+  publish:   # no checkout, no repository code: the write token reaches only the push below
+    needs: reprove
+    if: ${{ always() && github.ref == 'refs/heads/main' && (needs.reprove.result == 'success' || needs.reprove.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }   # one commit to lab/proof-results only (the push names that branch)
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with: { name: lab-proof-results, path: "${{ runner.temp }}/in" }
+      - name: add the results to lab/proof-results (lab-progress.py and report read them there)
+        env: { TOKEN: "${{ github.token }}" }
         run: |
-          [ -s "$RUNNER_TEMP/lab-proof-results.tsv" ] || { echo "no results file: nothing pushed"; exit 0; }
-          W="$RUNNER_TEMP/results"; git worktree add --detach "$W" HEAD
-          cd "$W"
-          if git fetch -q origin lab/proof-results; then git checkout -q -B lab/proof-results FETCH_HEAD
-          else git checkout -q --orphan lab/proof-results && git rm -rqf . ; fi
-          cp "$RUNNER_TEMP/lab-proof-results.tsv" lab-proof-results.tsv
-          git add lab-proof-results.tsv
-          git -c user.email=lab-proofs@users.noreply.github.com -c user.name=lab-proofs commit -qm "lab re-proof on main $GITHUB_SHA (run $GITHUB_RUN_ID)"
-          for i in 1 2 3; do git push -q origin HEAD:refs/heads/lab/proof-results && exit 0; sleep $((i * 10)); done
+          F="$RUNNER_TEMP/in/lab-proof-results.tsv"
+          [ -s "$F" ] || { echo "no results file: nothing pushed"; exit 0; }
+          W="$RUNNER_TEMP/results"; mkdir -p "$W" && cd "$W" && git init -q
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          g() { git -c core.hooksPath=/dev/null -c "http.$GITHUB_SERVER_URL/.extraheader=$AUTH" "$@"; }
+          URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          if g fetch -q "$URL" lab/proof-results; then git checkout -q -B lab/proof-results FETCH_HEAD
+          else git checkout -q --orphan lab/proof-results; fi   # first run; a failed fetch of a real branch makes the push refuse (never forced)
+          cp "$F" lab-proof-results.tsv && git add lab-proof-results.tsv
+          git -c core.hooksPath=/dev/null -c user.email=lab-proofs@users.noreply.github.com -c user.name=lab-proofs \
+            commit -qm "lab re-proof on main $GITHUB_SHA (run $GITHUB_RUN_ID)"
+          for i in 1 2 3; do g push -q "$URL" HEAD:refs/heads/lab/proof-results && exit 0; sleep $((i * 10)); done
           echo "::error::could not push lab/proof-results"; exit 1
+
+  report:   # P-869: the pinned status issue and one issue per failed proof
+    needs: publish
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 2 * * *') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, issues: write }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }   # main: lab-proofs.py, the register, RULES.md
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true   # no branch yet: the report says no results were read
+        with: { ref: lab/proof-results, path: .lab-results, persist-credentials: false }
+      - name: the status text and one file per failed proof (lab-proofs.py report)
+        run: |
+          python3 -I "$P/tools/lab-proofs.py" report --results .lab-results/lab-proof-results.tsv \
+            --body "$RUNNER_TEMP/status.md" --failed-dir "$RUNNER_TEMP/failed"
+          cat "$RUNNER_TEMP/status.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: rewrite the pinned issue; open an issue per failed proof unless one is open for that row
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          R="$GITHUB_REPOSITORY"; T="Lab re-proof status (nightly, pinned)"; O="$RUNNER_TEMP/open.tsv"
+          gh api --paginate "repos/$R/issues?state=open&per_page=100" \
+            --jq '.[] | select(.pull_request == null) | [.number, .title] | @tsv' > "$O"
+          n=$(awk -F'\t' -v t="$T" '$2 == t {print $1; exit}' "$O")
+          if [ -n "$n" ]; then gh issue edit "$n" --repo "$R" --body-file "$RUNNER_TEMP/status.md" >/dev/null
+          else u=$(gh issue create --repo "$R" --title "$T" --body-file "$RUNNER_TEMP/status.md"); n=${u##*/}; fi
+          gh issue pin "$n" --repo "$R" || echo "::warning::pinning issue #$n was refused; it is still updated"
+          echo "Pinned status issue: $GITHUB_SERVER_URL/$R/issues/$n" | tee -a "$GITHUB_STEP_SUMMARY"
+          for f in "$RUNNER_TEMP"/failed/*.md; do
+            [ -e "$f" ] || continue
+            id=$(basename "$f" .md)
+            if awk -F'\t' -v p="lab re-proof failed: $id" '$2 == p || index($2, p " ") == 1 {f = 1} END {exit !f}' "$O"; then
+              echo "$id: an open issue already exists"; continue
+            fi
+            tail -n +2 "$f" > "$RUNNER_TEMP/body.md"
+            u=$(gh issue create --repo "$R" --title "$(head -1 "$f")" --body-file "$RUNNER_TEMP/body.md")
+            echo "$id: opened $u" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
