@@ -1,13 +1,13 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_9e63f005-9d53-4ab9-81cf-bae73edba93b Lead 1 · 30 Nov 00:19 IST (new account after the 29 Nov switch, A471; hand-over to Lead 2 local_da05d8b3 prepared below, sent after the A483 plan audit; Opus 5.5 medium, P-788)
+current_lead: local_da05d8b3-0ab4-4cee-b5d5-e08168138f24 Lead 2 · 30 Nov 01:29 IST (after Lead 1 local_9e63f005 at ~250k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
 updated: 2026-11-30 01:29 IST (clock): **Lead 1 → Lead 2 hand-over (block below). Night plan and approvals in Start here (A478). Honesty lanes A and B running; product lanes at 08:00 IST (P-868).**
 
 ## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
 
 ## Account switch, 29 Nov 23:54 IST (A471): Lead 20's block word for word in `history/STATE-2026-11-30-0045-lead1-switch-block-L20.md`. Still owed from it: walks j_76 for R1.76; BACKLOG row CS-NT1 part 4 (Notes box on the client page); Lead reads #4116, #3808, #3219; Lab lane starter routine stays paused until the founder says so. Done by Lead 1: Lead and check started, Mac copy recut, LR-155 lane (honesty B).
-## Hand-over Lead 1 → Lead 2, prepared: word for word in `history/STATE-2026-11-30-0135-lead1-handover-block-prepared.md` (do-first steps, lanes A and B, 08:00 steps, Enterprise Claude, lessons).
+## Hand-over Lead 1 → Lead 2 (01:29 IST): word for word in `history/STATE-2026-11-30-0135-lead1-handover-block-prepared.md` (do-first steps, lanes A and B, 08:00 steps, Enterprise Claude, lessons).
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
@@ -48,4 +48,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-Account of 27 Nov: … Lead 9 (local_e9b535bc, 20:51), Lead 10 (local_68bddbc4, 28 Nov 00:21), Lead 11 (local_574cc0be, 08:26), Lead 12 (local_20a76d0f, 10:21), Lead 13 (local_6d6761de, 13:07), Lead 14 (local_860bb0bd, 18:22), Lead 15 (local_5e450c9d, 29 Nov 01:30), Lead 16 (local_49d21fea, 07:03), Lead 17 (local_fabd5fdd, 29 Nov 08:47), Lead 18 (local_4ad9631e, 13:03), Lead 19 (local_308b4e08, 29 Nov 13:43), Lead 20 (local_462b9987, 29 Nov 14:40). New account of 30 Nov: Lead 1 (local_9e63f005, 30 Nov 00:19); standby Lead 2 (local_da05d8b3, from 30 Nov 01:20, current). Earlier, word for word: `history/STATE-2026-11-28-1020-lead11-leads-in-order.md`.
+Account of 27 Nov: … Lead 9 (local_e9b535bc, 20:51), Lead 10 (local_68bddbc4, 28 Nov 00:21), Lead 11 (local_574cc0be, 08:26), Lead 12 (local_20a76d0f, 10:21), Lead 13 (local_6d6761de, 13:07), Lead 14 (local_860bb0bd, 18:22), Lead 15 (local_5e450c9d, 29 Nov 01:30), Lead 16 (local_49d21fea, 07:03), Lead 17 (local_fabd5fdd, 29 Nov 08:47), Lead 18 (local_4ad9631e, 13:03), Lead 19 (local_308b4e08, 29 Nov 13:43), Lead 20 (local_462b9987, 29 Nov 14:40). New account of 30 Nov: Lead 1 (local_9e63f005, 30 Nov 00:19), Lead 2 (local_da05d8b3, current from 30 Nov 01:29; started 01:20, current). Earlier, word for word: `history/STATE-2026-11-28-1020-lead11-leads-in-order.md`.
