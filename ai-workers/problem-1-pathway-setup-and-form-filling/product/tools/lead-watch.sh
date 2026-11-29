@@ -186,6 +186,14 @@ act=$((act + $(grep -c '^ACT' "$STATE_DIR/q.txt"))); cat "$STATE_DIR/q.txt" >> "
 # through tools/lead-merge.sh <PR>, which refuses while a batch runs unless given --reason (P-791 (4)).
 qb=$(python3 -I "$TOOLS/queue-batches.py" ${QB_PULLS:+--pulls "$QB_PULLS"} ${QB_CHECKS:+--checks "$QB_CHECKS"} 2>&1); say "$qb"
 fresh "queue-batches.py: open mergify/ PRs and their check runs (gh.sh)"
+# 2h2. P-863 (founder A461, 29 Nov): the product brake, every check: the median approve-to-merge of the last 6 product
+# merges; over 45 min (or unreadable) is an ACT, and product-brake.yml holds lab and pipeline PRs out of the queue meanwhile.
+pbr=$(python3 -I "$TOOLS/product-brake.py" 2>&1); echo "$pbr"; act=$((act + $(grep -c '^ACT' <<<"$pbr"))); seen "$pbr"
+fresh "product-brake.py: the last product merges and their approve labels (gh api)"
+# 2h3. E6 WIP cap (Lead 19, P-866): open lane PRs (not drafts, records or lead/*) against the cap of 12, every check; at or
+# over it an ACT (lane starts are refused meanwhile, lab-cap.py in lane-preflight.sh; no PR is held).
+wipl=$(python3 -I "$TOOLS/lab-cap.py" wip 2>&1); echo "$wipl"; act=$((act + $(grep -c '^ACT' <<<"$wipl"))); seen "$wipl"
+fresh "lab-cap.py wip: the open PRs (gh api)"
 # 2b. WIP against the caps (B204, P-745, founder 20 Nov: "enforceable and ... followed mandatory by the agents through the
 # hooks"): items building (an open non-draft PR or a lane naming the item; lanes from the saved app view) against 8 and
 # Built-not-Proven against 12; ACT over either cap and for each item building outside the open waves (waves.py wip);
