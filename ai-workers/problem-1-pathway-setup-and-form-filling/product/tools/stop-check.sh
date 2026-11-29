@@ -80,6 +80,14 @@ fi
 # (4) ENF-763 (P-752/P-763): the Lead's turn does not end asking the founder to click on GitHub, claude.ai or a console.
 # LR-176 (founder A455): in every copy, the Lead's and every lane's, asking the founder or the Lead for a step its own tools can do.
 fc=$(printf '%s' "$input" | bash "$PH/tools/founder-click-guard.sh" 2>/dev/null | jq -r '.reason // empty' 2>/dev/null); [ -n "$fc" ] && reasons="$reasons$fc"$'\n'
+# (8) LR-155 (audit 27 Nov top 15 no. 12 (b); P-478): in the Lead's copy, the message to the founder names each pull request
+# or issue as a full link, never a bare #NNNN (founder-link-check.py). Blocks once; stop_hook_active lets the next stop through.
+if [ "$LANE" = lead ]; then   # part (8): the Lead's copy only
+  lm=$(printf '%s' "$input" | jq -r '.last_assistant_message // empty' 2>/dev/null)
+  bare=$(printf '%s' "$lm" | python3 -I "$PH/tools/founder-link-check.py" 2>/dev/null | head -5 | sed 's/^/#/' | paste -sd, - | sed 's/,/, /g')
+  [ -n "$bare" ] && reasons="$reasons- Rule P-478: this message to the founder names $bare without its full link, and a bare number is not clickable on the founder's phone. Fix: write each as https://github.com/expat-ready/xpatready/pull/<n> (or issues/<n>), then stop.
+"
+fi
 # (6) ENF-778a E-a (P-778): in the Lead's copy, no turn ends while a product question for the tech lead waits over 20 min,
 # or a tooling one over 60, with no Lead answer since (question-gate.py, from lead-watch's SLE dump; a missing or stale
 # dump is a note, never a block, and stop_hook_active above lets the next stop through).
