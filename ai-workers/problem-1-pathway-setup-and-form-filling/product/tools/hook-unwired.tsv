@@ -3,6 +3,5 @@
 gmail-start-check.sh	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); the guard review decides keep or retire (LR-004)
 ist-time-guard.py	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); the guard review decides keep or retire (LR-004)
 lead-act-check.sh	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); the guard review decides keep or retire (LR-004)
-queued-push-guard.sh	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); the guard review decides keep or retire (LR-004)
 wip-guard.py	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); the guard review decides keep or retire (LR-004)
 lead-read-guard.sh	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); lead-read-gate.sh (CI, P-849 direction) may replace it: the guard review decides (LR-004)

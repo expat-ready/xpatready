@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Test of LR-156 (founder A433/A434, trunk-based development): (1) session-start.sh recuts a stale fixture Lead copy onto
-# lead/<today IST> from origin/main, and warns loudly (never recutting) when work is unpushed or files are changed; (2)
+# Test of LR-156 (founder A433/A434, trunk-based development): (1) session-start.sh puts a fixture Lead copy on origin/main
+# (E1, lead-sync.sh: recut onto lead/<today IST>, a named stash for changed files, main merged into own commits, the start
+# refused on a conflict; check-lead-sync.sh has the rest); (2)
 # lane.sh whoami says lead-stale for a lead/* copy over 24 h or 200 commits behind; (3) the zero-token watch line;
 # (4) the records-PR check (git and GitHub's compare answer). Throwaway repositories, a stand-in uname (whoami needs the
 # Mac); no network, US$0.   bash product/tools/check-lead-age.sh
@@ -32,24 +33,24 @@ out=$(cd "$T/old" && LEAD_STALE_HOURS=100 LEAD_STALE_BEHIND=0 bash "$PRODREL/too
 ok "(2) over 200 commits behind is stale too (threshold 0 here)" "$([ "$out" = stale ] && echo 1)" "$out"
 # (1) session-start
 cp -R "$T/old" "$T/dirty"; echo x >> "$T/dirty/log.txt"; ss dirty
-ok "(1) a stale copy with a changed tracked file: LOUD warning with the exact commands, not recut" "$(grep -q 'STALE LEAD COPY, NOT RECUT' <<< "$out" && grep -q 'git switch -C lead/2026-11-27 origin/main' <<< "$out" && [ "$(git -C "$T/dirty" branch --show-current)" = lead/2026-11-24 ] && echo 1)" "$out"
+ok "(1) a stale copy with a changed tracked file: stashed by name, then recut (E1, lead-sync.sh; was a warning)" "$(grep -q 'changed files stashed as "lead-sync' <<< "$out" && [ "$(git -C "$T/dirty" branch --show-current)" = lead/2026-11-27 ] && git -C "$T/dirty" stash list | grep -q 'lead-sync' && echo 1)" "$out"
 cp -R "$T/old" "$T/unpushed"; (cd "$T/unpushed" && echo y >> log.txt && git commit -qam "a record not pushed"); ss unpushed
-ok "(1) a stale copy with a commit not pushed: LOUD warning naming 1 commit, not recut, the commit kept" "$(grep -q '1 commit(s) exist only here' <<< "$out" && [ "$(git -C "$T/unpushed" branch --show-current)" = lead/2026-11-24 ] && git -C "$T/unpushed" log -1 --format=%s | grep -q 'not pushed' && echo 1)" "$out"
+ok "(1) a stale copy with a commit that conflicts with main: the start refused (E1), the commit kept" "$(grep -q 'STOP: REFUSED (E1' <<< "$out" && [ "$(git -C "$T/unpushed" branch --show-current)" = lead/2026-11-24 ] && git -C "$T/unpushed" log -1 --format=%s | grep -q 'not pushed' && echo 1)" "$out"
 ss old
-ok "(1) a stale, clean, pushed copy is recut by session-start onto lead/<today IST> from origin/main, one line" "$(grep -q '^Lead copy recut (LR-156, P-388): lead/2026-11-24 → lead/2026-11-27' <<< "$out" && [ "$(git -C "$T/old" branch --show-current)" = lead/2026-11-27 ] && [ "$(git -C "$T/old" rev-parse HEAD)" = "$(git -C "$T/old" rev-parse origin/main)" ] && echo 1)" "$out"
+ok "(1) a stale, clean, pushed copy is recut by session-start onto lead/<today IST> from origin/main, one line" "$(grep -q '^Lead copy on origin/main (E1): recut lead/2026-11-24 → lead/2026-11-27' <<< "$out" && [ "$(git -C "$T/old" branch --show-current)" = lead/2026-11-27 ] && [ "$(git -C "$T/old" rev-parse HEAD)" = "$(git -C "$T/old" rev-parse origin/main)" ] && echo 1)" "$out"
 ok "(1) ... with its upstream set to origin/lead/<today>, and whoami now says lead" "$([ "$(git -C "$T/old" config branch.lead/2026-11-27.merge)" = refs/heads/lead/2026-11-27 ] && [ "$(wh old)" = lead ] && echo 1)" "$(git -C "$T/old" config --get-regexp 'branch.lead')"
-ss fresh; ok "(1) a fresh copy is left alone; the context shows its age line" "$(! grep -q 'recut' <<< "$out" && grep -q '^lead copy: lead/2026-11-27 · base 0 h old · 0 behind origin/main' <<< "$out" && echo 1)" "$out"
+ss fresh; ok "(1) a fresh copy is left alone; the context shows its age line" "$(! grep -q 'recut' <<< "$out" && grep -q 'already on origin/main' <<< "$out" && grep -q '^lead copy: lead/2026-11-27 · base 0 h old · 0 behind origin/main' <<< "$out" && echo 1)" "$out"
 copy yday 2026-11-26; git -C "$T/yday" pull -q --ff-only origin main 2>/dev/null
 (cd "$T/fresh" && echo z > records.txt && git add records.txt && git commit -qm "records" && git push -q 2>/dev/null)
 (cd "$T/yday" && echo w > yrecords.txt && git add yrecords.txt && git commit -qm "y records" && git push -q 2>/dev/null)
 git -C "$T/seed" fetch -q origin; git -C "$T/seed" merge -q --no-edit origin/lead/2026-11-27; git -C "$T/seed" merge -q --no-edit origin/lead/2026-11-26
 c "main after the records" $((NOW - 300)); git -C "$T/seed" push -q origin main
-ss yday; ok "(1) an earlier day's branch whose records are all on main, main moved on: recut even under 24 h" "$(grep -q 'its records are all on main' <<< "$out" && [ "$(git -C "$T/yday" branch --show-current)" = lead/2026-11-27 ] && echo 1)" "$out"
-ss fresh; ok "(1) today's branch with its records on main is not recut on that alone (a standby may share the copy)" "$(! grep -q 'recut' <<< "$out" && [ "$(git -C "$T/fresh" branch --show-current)" = lead/2026-11-27 ] && echo 1)" "$out"
+ss yday; ok "(1) an earlier day's branch whose records are all on main, main moved on: recut even under 24 h" "$(grep -q 'recut lead/2026-11-26 → lead/2026-11-27' <<< "$out" && [ "$(git -C "$T/yday" branch --show-current)" = lead/2026-11-27 ] && echo 1)" "$out"
+ss fresh; ok "(1) today's branch with its records on main, main moved on: moved onto origin/main, same branch (E1: always on main)" "$([ "$(git -C "$T/fresh" branch --show-current)" = lead/2026-11-27 ] && [ "$(git -C "$T/fresh" rev-list --count HEAD..origin/main)" = 0 ] && echo 1)" "$out"
 # Review of #3926 (Major): an existing local lead/<today> holding a commit not on main is never reset.
 copy keep 2026-11-25; (cd "$T/keep" && git branch -q lead/2026-11-27 origin/main && git switch -q lead/2026-11-27 && echo k > keep.txt && git add keep.txt && git commit -qm "unpushed record on today's branch" && git switch -q lead/2026-11-25)
 c "later main" $((NOW - 100)); git -C "$T/seed" push -q origin main
-ss keep; ok "(1) an existing local lead/<today> with a commit not on main: NOT recut, named, its commit kept" "$(grep -q 'already exists here with 1 commit' <<< "$out" && git -C "$T/keep" log -1 --format=%s lead/2026-11-27 | grep -q 'unpushed record' && [ "$(git -C "$T/keep" branch --show-current)" = lead/2026-11-25 ] && echo 1)" "$out"
+ss keep; ok "(1) an existing local lead/<today> with a commit not on main: never reset; checked out, main merged in, its commit kept (E1)" "$(grep -q 'switched to lead/2026-11-27 (its 1 commit(s) kept)' <<< "$out" && git -C "$T/keep" log --format=%s lead/2026-11-27 | grep -q 'unpushed record' && [ "$(git -C "$T/keep" branch --show-current)" = lead/2026-11-27 ] && echo 1)" "$out"
 out=$(cd "$T/keep" && LEAD_FETCH_FAILED=1 bash "$PRODREL/tools/lead-age.sh" recut); ok "(1) after a failed fetch: no recut, said" "$(grep -q 'GitHub could not be reached' <<< "$out" && echo 1)" "$out"
 out=$(cd "$T/old" && NOW=$((NOW + 100 * 3600)) bash "$PRODREL/tools/lead-age.sh" line); r=$?
 ok "(2) a quiet main (no merge for 100 h) never makes a copy cut from its tip stale" "$([ $r = 0 ] && ! grep -q STALE <<< "$out" && echo 1)" "exit $r: $out"

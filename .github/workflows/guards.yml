@@ -54,7 +54,7 @@ jobs:
     if: "${{ !github.event.pull_request.draft || startsWith(github.event.pull_request.head.ref, 'mergify/') }}"   # SPD-2 item 5 (b): not on a draft (a merge-queue batch is a draft and still runs it)
     name: guards part ${{ matrix.part }}/8
     runs-on: ubuntu-latest
-    timeout-minutes: 45   # CI-PRE (19 Nov) and ENF-758 (20 Nov): the limit stays; the parts keep each run well under it
+    timeout-minutes: 60   # Lead 20 (29 Nov, on #4305): 45 to 60 until F2 (#4301) replaces the 8-part split; part 1 hit 45 on #4304 and #4305 (every row it reached passed). F2's follow-up sets 45 again. Was: CI-PRE (19 Nov), ENF-758 (20 Nov)
     strategy:
       fail-fast: false
       matrix:
