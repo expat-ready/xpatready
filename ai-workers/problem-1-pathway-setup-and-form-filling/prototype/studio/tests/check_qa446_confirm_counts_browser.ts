@@ -23,11 +23,12 @@
 // Fails on main: the checklist reads "Values confirmed: none yet" or counts only the officer's confirmations, and
 // Confirm section turns declared answers into confirmed ones. Screenshots: product/screens/QA-446/screenshots/. US$0.
 //   zsh studio/tools/isolated.sh scr_q446 4443 start && tsx studio/tests/check_qa446_confirm_counts_browser.ts 4443 xr_studio_scr_q446
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { agent, call, confirmAll, FAMILY, firms, openCase, PORT, sql } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const { ok, summary } = recorder();
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -86,7 +87,7 @@ function expectFor(secs: Sec[], subjects: Set<string>, caseSubject: string, case
 const sortBy = (x: { by: string; facts: number }[]) => JSON.stringify([...x].sort((a, b) => a.by.localeCompare(b.by)));
 const sameValues = (a: Values | undefined, b: Values | undefined) => !!a && !!b && a.facts === b.facts && a.to_confirm === b.to_confirm && (a.waits_client ?? 0) === b.waits_client && sortBy(a.declared) === sortBy(b.declared) && sortBy(a.confirmed) === sortBy(b.confirmed);
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
 const errors: string[] = [];
 async function as(actor: string): Promise<Page> { const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e))); await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), actor); return p; }

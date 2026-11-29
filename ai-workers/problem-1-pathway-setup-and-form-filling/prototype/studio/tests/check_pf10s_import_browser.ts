@@ -6,11 +6,11 @@
 // import → upload → Preview → a chip by Space → Import by Enter; BR-5 the Case Officer has no entry and the page says no
 // access. US$0, no model call. The journey j_35 walks the whole row.
 //   zsh studio/tools/isolated.sh screens_pf10s 4442 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pf10s_import_browser.ts 4442 xr_studio_screens_pf10s
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { COPY, doneWords, importWords, runBlocked, stateWords, stepOf, templateCsv, usedElsewhere, type Batch } from "../web/src/modules/platform/import/contract.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const { ok, summary } = recorder();
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -34,7 +34,7 @@ ok("PF-10s pass/fail (break m8): the template is the fields' labels only (a valu
 // ------------------------------------------------------------------------------------------------ part 2: the browser
 if (!PORT || PORT === 4400 || !DB) { ok("PF-10s browser part: an isolated copy's port and database are given (never :4400)", false, { PORT, DB }); process.exit(summary() ? 1 : 0); }
 const BASE = `http://localhost:${PORT}`, { sql: rawSql } = client(PORT, DB), sql = (q: string) => (rawSql(q) ?? "").split("\n")[0].trim();
-const browser = await chromium.launch({ ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions());
 const errors: string[] = [];
 const signIn = async (actor: string, width = 1440): Promise<Page> => {
   const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: actor, secondStep: true }) });
