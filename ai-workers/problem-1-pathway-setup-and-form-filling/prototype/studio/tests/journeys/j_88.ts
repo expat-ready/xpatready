@@ -37,11 +37,12 @@
 // the export's own line). Sample data only; US$0, no model call, live AI off.
 // Screenshots: product/screens/J-88/screenshots/. Run from prototype/ (HEADED=1 opens a visible browser):
 //   zsh studio/tools/isolated.sh j88 4471 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && trap 'zsh studio/tools/isolated.sh j88 4471 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_88.ts j88 4471
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j88", PORT = Number(process.argv[3] ?? 4471), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -115,7 +116,7 @@ async function exportNow(p: Page, actor: string) {
 }
 
 // ------------------------------------------------------------------------------------------------------------ helpers
-const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0 }));
 const errors: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }).catch(() => undefined);
 async function signIn(email: string, width = 1440): Promise<Page> {

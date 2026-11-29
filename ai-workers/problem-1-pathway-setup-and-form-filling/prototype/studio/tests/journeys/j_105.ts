@@ -37,6 +37,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { KeepClass } from "../../ports/keep-period.ts";
 import { recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j105", PORT = Number(process.argv[3] ?? 4475), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -59,7 +60,7 @@ const signIn = async (firmKey: string, email: string) => (await j("POST", "/api/
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
 await seedSampleFirms(db); await seedSampleFirmsFrontOffice(db); await db.$disconnect();
-const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
 const errors: string[] = [], stripe: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 try {

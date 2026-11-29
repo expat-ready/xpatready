@@ -32,11 +32,11 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { chromium, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j76", Number(process.argv[3] ?? 4476)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -104,7 +104,7 @@ ok("J-76 setup: firm A has two prospects and firm B one (FO-2, engaged from a le
 const caseNote = `Sample case note ${run}: client called about the visitor visa`, caseNote2 = `Sample case note ${run}: client called about the visitor visa (corrected)`;
 const personNote = `Sample person note ${run}: prefers email`, prospectNote = `Sample prospect note ${run}: asked about fees`;
 const bCaseNote = `Firm B case note ${run}`, bProspectNote = `Firm B prospect note ${run}`;
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 try {
   // ------------------------------------------------------------------------------------------- W1 a note on a case

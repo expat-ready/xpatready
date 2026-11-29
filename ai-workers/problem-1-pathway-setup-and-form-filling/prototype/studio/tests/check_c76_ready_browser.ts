@@ -12,11 +12,12 @@
 // No model call (US$0).
 //   zsh studio/tools/isolated.sh rt_c76b 4432 start && tsx studio/tests/check_c76_ready_browser.ts 4432 xr_studio_rt_c76b
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Locator, type Page } from "playwright";
 import { CLIENT, PORT, agent, answer, call, confirmAll, fillEverything, filingOf, firms, needVisitorVisa, openCase, prepare, readinessOf, sql, yearsAgo } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "C7.6", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -55,7 +56,7 @@ const fid = fl?.id ?? "";
 ok("setup: one filing, not ready, with open warnings (checkpoint)", !!fid && rd?.ready === false && (rd?.warns.length ?? 0) > 0, rd ? { blocks: rd.blocks.map((b) => b.code), warns: rd.warns.map((w) => w.code) } : null);
 const nameOf = (id: string | null) => f.firm?.users.find((u) => u.actor === id)?.name ?? id ?? "";
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });
@@ -196,7 +197,15 @@ const dlg = p.getByRole("dialog");
 await dlg.waitFor({ timeout: 10_000 }).catch(() => null);
 await dlg.getByRole("button", { name: "Record the submission" }).click(); await settle();
 const number = dlg.getByRole("textbox", { name: "Application number" }).first();
-ok("C8.2 fail: a missing application number is refused on its field", await number.isVisible() && (await number.getAttribute("aria-invalid")) === "true", await dlg.innerText().catch(() => ""));
+// LR-190: on a failure say what the dialog showed instead (the field's state, every field marked invalid with its label,
+// every alert or notice), not the dialog's text from the top, whose intro filled the 400-character detail (CI 28-29 Nov).
+// A string, so tsx adds no __name helper to the page code (the browser has none).
+const c82seen = () => p.evaluate(`(() => { const d = document.querySelector('[role="dialog"]'); if (!d) return { dialog: false };
+  const label = (el) => (el.id && d.querySelector('label[for="' + el.id + '"]')?.textContent?.trim()) || el.getAttribute("aria-label") || el.getAttribute("name") || el.tagName.toLowerCase();
+  const num = [...d.querySelectorAll("input")].find((el) => label(el).startsWith("Application number"));
+  return { number: num ? { invalid: num.getAttribute("aria-invalid"), value: num.value } : null, invalid: [...d.querySelectorAll('[aria-invalid="true"]')].map(label),
+    alerts: [...d.querySelectorAll('[role="alert"], [role="status"]')].map((el) => (el.textContent ?? "").trim().slice(0, 120)).filter(Boolean) }; })()`).catch((e: Error) => ({ error: e.message }));
+ok("C8.2 fail: a missing application number is refused on its field", await number.isVisible() && (await number.getAttribute("aria-invalid")) === "true", await c82seen());
 ok("C8.2 fail: nothing recorded (still ready_to_file)", (await read()).fl?.status === "ready_to_file");
 await p.keyboard.press("Escape");
 

@@ -17,7 +17,7 @@
 //     release); once the adult date of birth is typed and that gate answered No on screen, it is gone.
 // Fails on main 3ea36a0d3 (before #1643: Personal details last). US$0, live AI off, never :4400.
 //   zsh tools/isolated.sh qa_439 4475 start && node tests/qa/check_qa439_deciders_first.cjs 4475 xr_studio_qa_439 <shots dir> [width]
-const fs = require("fs"); const path = require("path"); const { execFileSync } = require("child_process");
+const path = require("path"); const { execFileSync } = require("child_process");
 const { chromium } = require("../../node_modules/playwright");
 const port = process.argv[2], DB = process.argv[3], SHOTS = process.argv[4], W = Number(process.argv[5] ?? 1024);
 if (!port || port === "4400" || !/^xr_studio_(?!demo)/.test(DB ?? "")) { console.log("usage: <port of an isolated copy, never 4400> <its database> [shots] [width]"); process.exit(2); }
@@ -39,7 +39,7 @@ const before = (text, a, b) => { const i = text.indexOf(a), j = text.indexOf(b);
     for (const [role, name] of family) { const a = await call("POST", `/runtime/cases/${made.body?.id}/people`, "user-O", { role, displayName: name }); ids[role] = a.body?.subject_id; }
     return { id: made.body?.id, ids };
   };
-  const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : fs.existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const b = await chromium.launch(require("../../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true }));
   const ctx = await b.newContext({ viewport: { width: W, height: 1000 }, reducedMotion: "reduce" });
   await ctx.addInitScript(() => { try { localStorage.setItem("xr-actor", "user-P"); } catch { /* ignore */ } });
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
