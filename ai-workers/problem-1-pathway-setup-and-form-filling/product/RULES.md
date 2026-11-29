@@ -4,7 +4,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 
 **Account facts:** `rules/tokens-money-account.md` (Enterprise Cloud; CI machines are not the constraint, A389).
 
-**Retired and moved rows** (B193 part 5; P-312, P-611c, P-641 since): `rules/merged-and-retired-2026-11-16.md`.
+**Retired and moved rows** (B193 part 5; P-312, P-611c, P-641 since): `rules/merged-and-retired-2026-11-16.md`. The 17 out-of-date rules of the 27 Nov audit (struck below where they are rows) and what overrules each: `rules/retired-2026-11-29.md`.
 
 ## Goal and order (detail: `rules/goal-and-order.md`)
 | ID | Rule | Enforced by | As of |
@@ -47,10 +47,10 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-587 | From public repositories only gold-class code, judged at the STANDARDS §1 gate. | prose | 14 Nov |
 | P-593 | The board is the one door with a Library of masters; full row `rules/tech-lead.md`. | script: library-freshness.py (part: a master behind its feeds is listed) | 14 Nov |
 | IDX-13 | (P-595 every R1 row has a Source:; P-596 board numbers carry source, sha, time) stand: word for word in `rules/goal-and-order.md`. | script: cockpit-data.py | 19 Nov |
-| IDX-12 | (P-597 desk on Fable; P-599 two ready rows per lane; P-613 Plan C lanes; P-614 target kept, same measures) stand: word for word in `rules/goal-and-order.md`. | prose | 19 Nov |
+| IDX-12 | (~~P-597 desk on Fable~~, retired 29 Nov by P-788, LR-155 R6; P-599 two ready rows per lane; P-613 Plan C lanes; P-614 target kept, same measures) stand: word for word in `rules/goal-and-order.md`. | prose | 19 Nov |
 | P-600 | Schema rows run in parallel, each with its own file and migration folder, additive, a later stamp; the Lead reads the migration before the label (P-601). | prose | 14 Nov |
 | P-604 | Builders and qa read only the requirement text trace-requirements.py --brief prints. | prose | 15 Nov |
-| P-605 | Opus 5.5 is the working model; Fable 5.2 only for the desk and challenges; no model switch mid-session. | hook: agent-model-guard.sh --hook (part; `rules/tokens-money-account.md`) | 15 Nov |
+| P-605 | Opus 5.5 is the working model; ~~Fable 5.2 only for the desk and challenges;~~ no model switch mid-session. Part retired 29 Nov (LR-155 R6): Fable overruled by P-788. | hook: agent-model-guard.sh --hook (part; `rules/tokens-money-account.md`) | 15 Nov |
 | P-606 | Finish whole: Done when names its test; no new capability while one has parts missing. Full row: `rules/goal-and-order.md`. | CI: pr-rules (part) | 15 Nov |
 | P-607 | Trust never negative; fail-closed audit; support sessions read-only; no guessing, times only from the clock (A73). | prose | 15 Nov |
 | P-610 | Word for word in `rules/tech-lead.md` › P-610 line (moved 27 Nov). | CI: pr-rules pr-size.sh (part: 800 changed lines; not yet a required check) | 27 Nov |
@@ -74,7 +74,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-442 | Adobe Validate proves Paper PDF copies only; a capability with no PDF is never held on it. | prose | P-612 |
 | P-305 | An open Major or Critical keeps a capability Partial. | CI: ci.yml gate B (part) | P-612 |
 | P-405 | A run with no pack, no server or only the fixture is Not tested; a WAIT or HELD line is never green (P-334 (6)). | prose (qa skill) | P-612 |
-| P-439 | Cloud lanes cannot dispatch Actions: they ask, and the Lead dispatches nightly.yml. | prose | P-612 |
+| P-439 | ~~Cloud lanes cannot dispatch Actions: they ask, and the Lead dispatches nightly.yml.~~ Retired 29 Nov (LR-155 R15): overruled by comment-run.yml: cloud lanes start runs by comment (tools/lead-watch.sh:186). | prose | P-612 |
 | P-312a | Live AI tokens and write tokens are never widened for lanes (P-387). | CI: check-write-token.sh (part) | P-612 |
 
 ## Builders and qa (detail: `rules/builders-and-qa.md`)
@@ -121,10 +121,10 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-339b | Each check reads the app view and every lane and acts at once on a stalled lane (P-381, P-420); a lane counts only after a push (P-326). | script: lead-watch.sh (part) | P-612 |
 | P-338 | Every report: Works, merged, blocked, next three with IST times, on time or late and why; hourly to the founder (P-434). | prose | P-612 |
 | P-348e | Word for word in `rules/tech-lead.md` › P-348e line (moved 29 Nov, size wall). | hook: lane-preflight.sh --hook (part: Mac disk, load, copy cap) | P-612 |
-| P-286 | Two idle standby Leads; numbering in series 2 (P-433). | prose | P-612 |
+| P-286 | ~~Two idle standby Leads; numbering in series 2 (P-433).~~ Retired 29 Nov (LR-155 R1): overruled by STATE "Standby: none" and LR-003 (no decision row keeps standbys; the missed-check catch moves to lane-watch, audit top 15 no. 3). | prose | P-612 |
 | P-388 | No prompt-waiting call while the founder is away; no hand-over with an in-process subagent running (P-409). | prose | P-612 |
 | F-7Nov | Never run guard or test suites in the main copy: use a scratch clone. | prose | 7 Nov |
-| P-363 | GitHub through curl with `gh auth token`. | prose | P-612 |
+| P-363 | ~~GitHub through curl with `gh auth token`.~~ Retired 29 Nov (LR-155 R17): overruled by LR-060 (one allow-list door for GitHub writes) and the gh.sh fallback. | prose | P-612 |
 | P-387 | settings.json stays as on main; only the founder widens permissions; full row `rules/tech-lead.md`. | hook: stop-check.sh (part: lane edits); sandbox denies settings writes | 7 Nov |
 | P-302 | Times only from `TZ=Asia/Kolkata date`. | prose (check-docs.sh warns on STATE times, never fails) | P-612 |
 | P-336 | Records by the Lead alone; STATE ≤ 12 KB; DECISIONS appended. Full row: `rules/tech-lead.md`. | script: check-docs.sh | P-612 |
@@ -142,7 +142,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-644 | Build 10, prove 10 R1 rows a day (floor 7/7); who leads what: row in `rules/tech-lead.md` › Moved 19 Nov. | prose (plan in design/) | 16 Nov |
 | P-646 | Jam alarms each check; drafts until Approve; act unasked: row in `rules/tech-lead.md` › Moved 19 Nov. | script: lead-watch.sh (1b, 2b) | 16 Nov |
 | P-647 | Each check reads claude.ai/code statuses and acts on waiting lanes; no lane waits on a network change. | prose (built-in browser script) | 16 Nov |
-| P-651 | (with P-648, P-649) CI overflow on the Namespace trial; full tests once, in the merge queue. | prose | 17 Nov |
+| P-651 | ~~(with P-648, P-649) CI overflow on the Namespace trial; full tests once, in the merge queue.~~ Retired 29 Nov (LR-155 R15): overruled by P-822 (pr-suites before the label) and the Namespace trial's end. | prose | 17 Nov |
 | IDX-7 | Dated rulings (P-616, P-619, P-620, P-621 and the rest) stand as recorded; the list word for word in `rules/goal-and-order.md`. | prose | 15 Nov |
 | IDX-10 | Rows (IDX-6 one-time exceptions, P-617 and others; P-539 public repo, private strategy) stand: word for word in `rules/goal-and-order.md` (Lead 87, 19 Nov). | prose | 19 Nov |
 | IDX-8 | Org move rows (P-657, P-660, P-661, P-662) stand as recorded; word for word in `rules/tech-lead.md` › Org move (moved 17 Nov by Lead 77). | prose | 17 Nov |
@@ -157,9 +157,9 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-731 | Word for word in `rules/tech-lead.md` › P-731 line (moved 29 Nov, size wall). | CI: label-guard (CI-PRE, owed) | 19 Nov |
 | P-822 | `pr-suites` green before the label (partly reverses P-651 (2)). | CI: queue-gate (owed, OS-3) | 25 Nov |
 | P-733 | Word for word in `rules/tech-lead.md` › P-733 line (moved 29 Nov, size wall). | CI: walks.yml (ENF-733), #2233; prose | 19 Nov |
-| P-734 | P-733 runs unchanged to 22 Nov evening; no new workflow row before 23 Nov unless a fix; daily number: Proven. | script: check-focus-list.sh (#2254) | 19 Nov |
+| P-734 | ~~P-733 runs unchanged to 22 Nov evening; no new workflow row before 23 Nov unless a fix; daily number: Proven.~~ Retired 29 Nov (LR-155 R15): expired 22 Nov evening by its own date. | script: check-focus-list.sh (#2254) | 19 Nov |
 | IDX-14 | Product rulings P-735, P-736, P-737, P-741 stand: row word for word in `rules/tech-lead.md` › IDX-14. | prose | 19 Nov |
-| IDX-17 | Test-run rows P-742, P-743 (`FULL_RUN_FROM` to 22 Nov 20:00 IST), P-744 (B203 now): word for word in `rules/tech-lead.md` › Moved 20 Nov. | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 20 Nov |
+| IDX-17 | ~~Test-run rows P-742, P-743 (`FULL_RUN_FROM` to 22 Nov 20:00 IST), P-744 (B203 now): word for word in `rules/tech-lead.md` › Moved 20 Nov.~~ Retired 29 Nov (LR-155 R15): expired: FULL_RUN_FROM ran to 22 Nov 20:00 IST by its own date. | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 20 Nov |
 | IDX-19 | 20 Nov rows P-739, P-740, P-745 to P-748: row word for word in `rules/tech-lead.md` › IDX-19. | script: B204 waves check | 20 Nov |
 | IDX-20 | 20 Nov rows P-749 to P-756 stand: list word for word in `rules/tech-lead.md` › IDX-20 row. | script: lead-pr.sh | 20 Nov |
 | IDX-21 | 20 Nov P-757 to P-765 stand: row word for word in `rules/tech-lead.md` › IDX-21. | script: lead-watch.sh (part), check-docs.sh lock; hook: founder-click-guard | 20 Nov |
