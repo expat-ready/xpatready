@@ -26,11 +26,12 @@
 //   zsh studio/tools/isolated.sh j90 4490 start --ttl 30 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j90 4490 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_90.ts j90 4490
 import "reflect-metadata";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j90", PORT = Number(process.argv[3] ?? 4490), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -55,7 +56,7 @@ const linkFor = async (address: string) => {
   return mail?.body.match(/\/sign-up\/verify#token=[A-Za-z0-9_-]{43}&code=\d{6}/)?.[0];
 };
 
-const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
 const errors: string[] = [], stripe: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 const email = `owner.j90.${run}@example.com`, firmName = `Sample Trial Firm ${run}`;

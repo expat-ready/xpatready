@@ -12,11 +12,12 @@
 // (filing.subject_id) in the same run. Fails on main's web: no client person's name in the header, no Principal applicant
 // column. Screenshots: product/screens/A24-3/screenshots/. US$0.
 //   zsh studio/tools/isolated.sh scr_a243 4443 start && tsx studio/tests/check_a24_3_client_principal_browser.ts 4443 xr_studio_scr_a243
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { call, FAMILY, firms, openCase, PORT, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const { ok, summary } = recorder();
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -56,7 +57,7 @@ async function apiOf(id: string) {
   return { people, client, row, filings, expect, dbOwner, byLabel: (n: string) => people.find((q) => q.label === n) };
 }
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
 const errors: string[] = []; p.on("pageerror", (e) => errors.push(String(e)));
 await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), officer);
