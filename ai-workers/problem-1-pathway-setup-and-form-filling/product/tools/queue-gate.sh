@@ -296,13 +296,18 @@ held() {  # the newest ended merge batch naming this PR → held_state (none|pas
   for sha in $(jq -rs --arg r "$REPO" --argjson n "$PR" '[.[] | select(.login == "mergify[bot]" and (.ref | startswith("mergify/merge-queue/")) and .repo == $r)
       | select(([(.title // "") | scan("#([0-9]+)") | .[0] | tonumber] + [(.body // "") | scan("(?m)^\\s*-\\s*number:\\s*([0-9]+)\\s*$") | .[0] | tonumber]) | index($n))
       | .sha | select(test("^[0-9a-f]{40}$"))][0:10][]' "$H.p"); do
-    c=$(api "$API/repos/$REPO/commits/$sha/check-runs?filter=all&per_page=100") || { why="a merge batch's checks cannot be read"; return 1; }
+    # LR-192 review I2: one query per check (a batch commit has up to ~100 check runs, skeleton late on page 1).
+    c=$(api "$API/repos/$REPO/commits/$sha/check-runs?check_name=ci&filter=all&per_page=100") && sk=$(api "$API/repos/$REPO/commits/$sha/check-runs?check_name=skeleton&filter=all&per_page=100") \
+      && c=$(jq -s '{check_runs: ([.[].check_runs[]?] | unique_by([.id, .name, .details_url] | tostring))}' <<< "$c$sk") || { why="a merge batch's checks cannot be read"; return 1; }
     # Every attempt counts (filter=all): a batch that failed stays failed, whatever a later re-run of its run says, and
     # the time is its first failure's (breaker R3-M1: anyone with write access can re-run a finished run).
-    # LR-192 (#4203 review, Lead 16): every check a batch must pass counts, not only "ci": .mergify.yml's merge conditions
-    # (ci, skeleton, xfa-engine, guards), and a cancelled one is a failed batch, as a timed-out one is.
-    c=$(jq -r '[.check_runs[] | select(.app.slug == "github-actions" and .status == "completed" and ((.name // "") | IN("ci", "skeleton", "xfa-engine", "guards")))] as $a | ([$a[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | sort_by(.completed_at // "0") | first) as $f
-      | if $f then ["failed", ($f.completed_at // "0"), ($f.details_url // "-")] elif any($a[]; .conclusion == "success") then ["passed", "-", "-"] else ["other", "-", "-"] end | @tsv' <<< "$c")
+    # LR-192 (#4203 review, Lead 16): every check a batch must pass counts, not only "ci": .mergify.yml's merge_conditions
+    # are ci (every queue) and skeleton (product, by paths); xfa-engine and guards are queue_conditions on the PR, never a
+    # batch's (guards fails on batches Mergify merges). A cancelled one is a failed batch, as a timed-out one is. Passed
+    # still needs ci's success. A skeleton failure is never covered by OS-05's run data (ci.yml has no skeleton job): a
+    # person writes its covered line.
+    c=$(jq -r '[.check_runs[] | select(.app.slug == "github-actions" and .status == "completed" and ((.name // "") | IN("ci", "skeleton")))] as $a | ([$a[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled")] | sort_by(.completed_at // "0") | first) as $f
+      | if $f then ["failed", ($f.completed_at // "0"), ($f.details_url // "-")] elif any($a[]; .name == "ci" and .conclusion == "success") then ["passed", "-", "-"] else ["other", "-", "-"] end | @tsv' <<< "$c")
     # LABELED_AT (the sweep: when the label now on the PR was put on): a batch that failed after it is not a relabel's
     # business (the batch's other PRs keep their label); one that failed before it is.
     if [ -n "${LABELED_AT:-}" ]; then case "$c" in failed*) [[ "$(cut -f2 <<< "$c")" < "$LABELED_AT" ]] || continue;; esac; fi

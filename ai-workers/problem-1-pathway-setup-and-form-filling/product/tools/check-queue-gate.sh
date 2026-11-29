@@ -347,7 +347,7 @@ HEADS=$HEAD1 run proof 7
 ok "proof without RELABEL (a push, Mergify's queued): the batch rule is not asked" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 # a re-run of the failed batch's run (anyone with write access can start one) changes nothing: every attempt counts
 jq -n '{check_runs: [{name: "ci", app: {slug: "github-actions"}, status: "completed", conclusion: "failure", started_at: "2026-11-19T04:00:00Z", completed_at: "2026-11-19T04:30:00Z", details_url: "https://github.test/o/r/actions/runs/900/job/1"},
-  {app: {slug: "github-actions"}, status: "completed", conclusion: "success", started_at: "2026-11-19T08:00:00Z", completed_at: "2026-11-19T08:40:00Z", details_url: "https://github.test/o/r/actions/runs/900/job/9"}]}' > "$T/fx/checks-$BSHA.json"
+  {name: "ci", app: {slug: "github-actions"}, status: "completed", conclusion: "success", started_at: "2026-11-19T08:00:00Z", completed_at: "2026-11-19T08:40:00Z", details_url: "https://github.test/o/r/actions/runs/900/job/9"}]}' > "$T/fx/checks-$BSHA.json"
 run label 7
 ok "failed batch: its run re-run to green later is still a failed batch: refused" "$(nolabel && grep -q 'run 900' <<< "$out" && echo 1)" "$out / $log"
 jq '.check_runs[1].conclusion = "failure"' "$T/fx/checks-$BSHA.json" > "$T/fx/x.json" && mv "$T/fx/x.json" "$T/fx/checks-$BSHA.json"; LAT=2026-11-19T05:00:00Z run eligible 7
@@ -461,7 +461,7 @@ fail7() { jq -n --arg s $F7 '[{number: 880, title: "merge queue: checking #7 on 
   jq -n '{check_runs: [{name: "ci", app: {slug: "github-actions"}, status: "completed", conclusion: "failure", started_at: "2026-11-19T04:00:00Z", completed_at: "2026-11-19T04:30:00Z", details_url: "https://github.test/o/r/actions/runs/880/job/1"}]}' > "$T/fx/checks-$F7.json"
   jq -n '{jobs: [{name: "shard (9)", conclusion: "failure"}]}' > "$T/fx/jobs-880.json"; }
 deq() { jq -n --arg a "${2:-labeled}" --arg l "${3:-dequeued}" --argjson n "$1" '{action: $a, label: {name: $l}, pull_request: {number: $n}}' > "$T/fx/ev.json"; ev pull_request_target; }
-# LR-192: held() counts every check a batch must pass (ci, skeleton, xfa-engine, guards), and a cancelled one fails it
+# LR-192: held() counts every check a batch must pass (ci, and skeleton where it runs), and a cancelled one fails it
 b7() {  # b7 <name>:<conclusion>... → the checks on batch 880's commit (F7)
   local js='[]' x; for x in "$@"; do js=$(jq --arg n "${x%%:*}" --arg c "${x#*:}" '. + [{name: $n, app: {slug: "github-actions"}, status: "completed", conclusion: $c, started_at: "2026-11-19T04:00:00Z", completed_at: "2026-11-19T04:30:00Z", details_url: "https://github.test/o/r/actions/runs/880/job/1"}]' <<< "$js"); done
   jq -n --argjson r "$js" '{check_runs: $r}' > "$T/fx/checks-$F7.json"; }
@@ -470,6 +470,15 @@ b7 "ci:success" "skeleton:failure"; deq 7
 ok "LR-192: a batch whose ci passed but whose skeleton failed held the PR: dequeued takes the label off and starts the full run" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && grep -qx "DISPATCH main 7 $HEAD1" <<< "$log" && echo 1)" "exit $r: $out / $log"
 prj 7 $HEAD1 false "review: approved,dequeued"; nofull; b7 "ci:cancelled"; deq 7
 ok "LR-192: a batch whose ci was cancelled held the PR: dequeued takes the label off and starts the full run" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && grep -qx "DISPATCH main 7 $HEAD1" <<< "$log" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; b7 "ci:success" "guards:failure" "xfa-engine:failure"; deq 7
+ok "LR-192 (review I1): guards and xfa-engine are queue conditions on the PR, not a batch's: their failure in a passed batch holds nothing" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && echo 1)" "exit $r: $out / $log"
+F8=4440000000000000000000000000000000000000
+jq -n --arg s7 $F7 --arg s8 $F8 '[{number: 881, title: "merge queue: checking #7 on main", body: "", user: {login: "mergify[bot]"}, head: {sha: $s8, ref: "mergify/merge-queue/g", repo: {full_name: "o/r"}}},
+  {number: 880, title: "merge queue: checking #7 on main", body: "", user: {login: "mergify[bot]"}, head: {sha: $s7, ref: "mergify/merge-queue/f", repo: {full_name: "o/r"}}}]' > "$T/fx/pulls.json"
+jq -n '{check_runs: [{name: "skeleton", app: {slug: "github-actions"}, status: "completed", conclusion: "success", completed_at: "2026-11-19T05:00:00Z", details_url: "https://github.test/o/r/actions/runs/881/job/1"}]}' > "$T/fx/checks-$F8.json"
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; b7 "ci:failure"; deq 7
+ok "LR-192 (review I3): a newer batch with only skeleton green (its ci not ended) has not passed: the older failed batch still decides (label off, full run)" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && grep -qx "DISPATCH main 7 $HEAD1" <<< "$log" && echo 1)" "exit $r: $out / $log"
+fail7
 prj 7 $HEAD1 false "review: approved,dequeued"; nofull; b7 "ci:success" "walk j_6:failure"; deq 7
 ok "LR-192: a check no merge condition asks (a walk) failing in a passed batch holds nothing: no label off, no full run" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && echo 1)" "exit $r: $out / $log"
 fail7; nofull
