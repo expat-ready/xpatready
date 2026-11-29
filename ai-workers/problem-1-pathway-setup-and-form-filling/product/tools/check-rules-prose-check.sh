@@ -20,6 +20,23 @@ echo '| P-3 | Another. | script: x.sh | 29 Nov |' >> "$F"; run
 ok "a new row with a script enforcer passes" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 echo '| P-4 | Third. | Prose. | 29 Nov |' >> "$F"; run
 ok "'Prose.' counts as bare prose too" "$([ $r = 1 ] && grep -q 'row P-4 is new' <<<"$out" && echo 1)" "exit $r: $out"
+sed -i '/P-4/d' "$F"; mkdir -p "$R/$PRODREL/rules"; printf '| ID | Rule | Enforced by | As of |\n|---|---|---|---|\n| P-7 | Side rule. | prose | 2 Nov |\n' > "$R/$PRODREL/rules/tech-lead.md"; g add -A; g commit -qm side; run
+ok "an old row in a rules/ side file is never judged" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+echo '| P-7 | Side rule. | prose | 2 Nov |' >> "$F"; sed -i '/P-7/d' "$R/$PRODREL/rules/tech-lead.md"; run
+ok "a row moved from a rules/ side file into RULES.md is not new" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+echo '| P-8 | A new side rule. | prose | 29 Nov |' >> "$R/$PRODREL/rules/tech-lead.md"; run
+ok "break it: a new bare-prose row written straight into a rules/ side file fails" "$([ $r = 1 ] && grep -q 'tech-lead.md row P-8 is new' <<<"$out" && echo 1)" "exit $r: $out"
+sed -i '/P-8/d' "$R/$PRODREL/rules/tech-lead.md"
+printf '| IDX-9 | P-850, P-851 stand in their DECISIONS rows. | prose | 29 Nov |\n| P-10 | Moved, word for word in `rules/tech-lead.md` › P-10 line. | prose | 29 Nov |\n' >> "$F"; run
+ok "index rows and fold rows pointing to text kept elsewhere are not new rules" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+echo '| P-11 | Empty reason. | prose () | 29 Nov |' >> "$F"; run
+ok "'prose ()' with an empty reason fails" "$([ $r = 1 ] && grep -q 'row P-11 is new' <<<"$out" && echo 1)" "exit $r: $out"
+sed -i '/P-11/d' "$F"; echo '|  P-12  | Padded. |  prose  | 29 Nov |' >> "$F"; run
+ok "a row with padded cells is read as check-docs reads it" "$([ $r = 1 ] && grep -q 'row P-12 is new' <<<"$out" && echo 1)" "exit $r: $out"
+sed -i '/P-12/d' "$F"; g add -A; g commit -qm clean
+g mv "$PRODREL/RULES.md" "$PRODREL/RULES-old.md"; g commit -qm moved; cp "$R/$PRODREL/RULES-old.md" "$F"; g add -A; g commit -qm back
+out=$(ROOT="$R" python3 -I "$C" --base HEAD^1 2>&1); r=$?
+ok "a base with no RULES.md fails closed, exit 2 (never every old row judged as new)" "$([ $r = 2 ] && grep -q 'fails closed' <<<"$out" && echo 1)" "exit $r: $out"
 out=$(ROOT="$R" python3 -I "$C" --base no-such-ref 2>&1); r=$?
 ok "a base that cannot be read fails closed, exit 2" "$([ $r = 2 ] && grep -q 'fails closed' <<<"$out" && echo 1)" "exit $r: $out"
 out=$(ROOT="$T/none" python3 -I "$C" --base HEAD 2>&1); r=$?
