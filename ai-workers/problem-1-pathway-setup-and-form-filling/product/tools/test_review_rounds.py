@@ -200,5 +200,30 @@ class FreshReviewer(unittest.TestCase):
             self.assertEqual(run([R1, R2, R3, R4, f])[0], 1, f["body"])
 
 
+class FreshReviewerLimits(unittest.TestCase):
+    """Fresh review of the fresh-reviewer path: no reset by quoting, none by stamping every round."""
+
+    def test_a_quoted_fresh_line_in_a_reply_is_not_a_decision(self):
+        quoted = c("> Fresh reviewer: Changes\nFixed in abc1234.", cid=8)
+        rc, out = run([R1, R2, R3, c("Fresh reviewer: Changes", cid=5), c("Reviewer: Changes", cid=6), quoted, c("Reviewer: Changes", cid=9)])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("3 reviewer rounds", out)
+
+    def test_a_fresh_line_before_the_limit_is_an_ordinary_round(self):
+        # two "Fresh reviewer:" lines before the limit are rounds 1 and 2 (no reset), so a third round is refused
+        rc, out = run([c("Fresh reviewer: Changes", cid=1), c("Fresh reviewer: Changes", cid=2), c("Reviewer: Changes", cid=3)])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("3 reviewer rounds", out)
+    def test_a_second_fresh_reviewer_needs_the_first_ones_limit(self):
+        f1, f2 = c("Fresh reviewer: Changes", cid=5), c("Fresh reviewer: Approve %s" % SHA3, cid=7)
+        self.assertEqual(run([R1, R2, R3, f1, f2])[0], 0)                  # f2 is f1's second round: within the limit
+        self.assertIn("2 reviewer round(s)", run([R1, R2, R3, f1, f2])[1])
+
+    def test_a_lead_allowance_already_posted_still_applies_after_a_fresh_decision(self):
+        allow = c("Lead allows round 3: one more look", cid=4)
+        f = c("Fresh reviewer: Changes", cid=5)
+        self.assertEqual(run([R1, R2, allow, R3, R4, f, c("Reviewer: Changes", cid=6), c("Reviewer: Changes", cid=7)])[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

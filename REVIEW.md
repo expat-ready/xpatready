@@ -44,7 +44,10 @@ before Approve. (No repository-wide "require conversation resolution": too tight
    untouched code is raised again or newly.
 3. **Stop.** After round 2 the verdict is Approve or Block (an Important still open after round 2 is a Block, and the
    tech lead decides). A third round only with the tech lead's written `Lead allows round 3:` line; otherwise the tech
-   lead chooses a fresh reviewer. Never an Approve without a review of the current head.
+   lead chooses a fresh reviewer: a reviewer context with no earlier round on this PR reviews the whole current head, and
+   its verdict is posted as one line `Fresh reviewer: <Approve|Changes|Block> <full head SHA>`. Once the limit is reached
+   that line starts a new count in review-rounds.py (round 1 of the fresh reviewer, one more round after it), so it needs
+   no Lead line (Lead 17, 29 Nov). Never an Approve without a review of the current head.
 * A push after Approve gets a diff-only review of that push; if two rounds are used, it is round 3 and needs the tech
   lead's line. A pure merge of the main branch that touches none of the PR's files keeps the approval.
 
