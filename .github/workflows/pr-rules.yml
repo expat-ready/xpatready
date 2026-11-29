@@ -111,6 +111,11 @@ jobs:
       - name: no personal name in the PR title or body (AGENTS rule 5)
         if: "${{ !cancelled() }}"
         run: printf '%s\n%s\n' "$TITLE" "$BODY" | bash "$T/names-check.sh"
+      # LR-155 slice (audit top 15 no. 2; P-611a): a tool whose header declares a hook is wired in .claude/settings.json (or
+      # called by a wired tool), or hook-unwired.tsv says why not. Every PR. Test: product/tools/check-hook-wiring.sh.
+      - name: every declared hook is wired or listed with its reason (P-611a)
+        if: "${{ !cancelled() }}"
+        run: python3 -I "$T/hook-wiring.py"
       # OS-78 (a) (OS P1): every issue_comment workflow skips, at the job, a comment without its words (no runner per
       # comment). Test: product/tools/check-comment-filter.sh.
       - name: comment-triggered workflows filter at the job (OS-78 (a))
