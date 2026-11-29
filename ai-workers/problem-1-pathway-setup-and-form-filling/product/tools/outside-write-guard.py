@@ -4,19 +4,20 @@ organisation (the team's repositories are read-only), and no email sent. Narrowe
 (b)) to the parts that can be judged reliably:
 
 PreToolUse hook on Bash and on MCP tools (matcher ^mcp__). Refuses:
-* GitHub MCP writes (create_*, update_*, add_*, delete_*, merge_*, push_files, issue_write, …) whose `owner` (or
-  `organization`) is not ours. Reads pass.
-* An MCP mail tool that sends, replies or forwards. The tool's own name is normalised first ('-' and camelCase to '_':
+* GitHub MCP writes whose `owner` (or `organization`) is not ours: every tool on a github server is a write unless its
+  normalised name reads (get_*, list_*, search_*, download_*, *_read, *_get, *_list); a fork is judged by the `organization` it lands in.
+* An MCP mail tool (gmail, mail, outlook or smtp in the server's or the tool's own name) that sends, replies or forwards. The tool's own name is normalised first ('-' and camelCase to '_':
   send-mail, sendEmail and reply-message are send_mail, send_email, reply_message). A name holding the word send
   (send_message, send_draft, drafts_send, send_campaign), or reply/forward without draft (reply_to_thread,
   reply_all_message) is mail sent; create_reply_draft, draft_reply and lookups (forward_rules_list, list_sent, get_message)
   pass.
 * Bash `git push` to a remote or URL whose owner is not ours: a github URL (https, ssh, git@, with or without a
-  user:token@ part), else the named remote's URL (origin by default) in the folder the command runs in (`cd X`, `git -C X`
-  followed). A leading command/env/sudo/nohup/time/exec or VAR=x is skipped; heredoc bodies and quoted text are not
+  user:token@ part, any case), else the push URL of the named remote (origin by default; remote.X.pushurl first) in the
+  folder the command runs in (`cd X`, `git -C X`, `--git-dir X` followed; git's own options before push are skipped). A leading command/env/sudo/nohup/time/exec or VAR=x is skipped; heredoc bodies and quoted text are not
   commands.
 Known passes (not refused): every gh CLI write (gh pr|issue|release|label|repo|api; option (a) of #4292 is its own
-BACKLOG follow-up), gh api graphql, `bash -c`/`eval`/subshell/`$(…)`/pushd wrappers, curl to the API (LR-060's one door).
+BACKLOG follow-up), an ssh host alias or url.<x>.insteadOf rewrite (the target cannot be told), mail services with no
+"mail" in their names (postmark, fastmail's submit), gh api graphql, `bash -c`/`eval`/subshell/`$(…)`/pushd wrappers, curl to the API (LR-060's one door).
 Ours: XR_OWN_OWNERS (comma list), default expat-ready. A target that cannot be told passes (fails open); exit 0 always,
 a deny is the JSON on stdout. Also by hand:  python3 outside-write-guard.py --hook < hook.json
 Test: check-outside-write-guard.sh. US$0, no network."""
@@ -24,12 +25,11 @@ import json, os, re, sys
 
 OURS = {o.strip().lower() for o in os.environ.get("XR_OWN_OWNERS", "expat-ready").split(",") if o.strip()}
 GIT_PUSH_VALUE_FLAGS = {"-o", "--push-option", "--receive-pack", "--exec", "--repo"}
-MCP_GH_WRITE = re.compile(r"__(create_|update_|add_|delete_|merge_|push_files$|issue_write$|sub_issue_write$|"
-                          r"pull_request_review_write$|fork_repository$|request_copilot_review$|resolve_review_thread$|"
-                          r"unresolve_review_thread$|actions_run_trigger$|enable_pr_auto_merge$|disable_pr_auto_merge$)")
+GIT_VALUE_OPTS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}   # git's own options before the subcommand
+MCP_GH_READ = re.compile(r"^(get|list|search|download)_|_(read|get|list)$")   # a GitHub MCP tool is a write unless its name says read (fresh review I3)
 MCP_NAME = re.compile(r"^mcp__(.+?)__(.+)$")
-MAIL_SERVER = re.compile(r"gmail|mail|outlook|smtp", re.I)
-SEND = re.compile(r"(^|_)send(_|$)", re.I)   # sending (a draft too: send_draft, drafts_send) is always mail sent
+MAIL = re.compile(r"gmail|mail|outlook|smtp", re.I)   # in the server's name or the tool's own name (fresh review I4)
+SEND = re.compile(r"(^|_)send(_|$|e?mail)", re.I)   # sending (a draft too: send_draft, drafts_send) is always mail sent
 REPLY_FORWARD = re.compile(r"(^|_)(reply|forward)(_|$)", re.I)   # mail sent unless it only makes a draft
 LOOKUP = re.compile(r"^(list|get|search|read)_|_list$", re.I)
 
@@ -44,7 +44,7 @@ def mail_sends(part):
     part = norm(part)
     if LOOKUP.search(part): return False
     return bool(SEND.search(part) or (REPLY_FORWARD.search(part) and "draft" not in part.lower()))
-URL = re.compile(r"(?:https?://(?:[^/@\s]+@)?(?:www\.)?|ssh://git@|git@)github\.com[/:]([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+")
+URL = re.compile(r"(?:https?://(?:[^/@\s]+@)?(?:www\.)?|ssh://git@|git@)github\.com[/:]([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+", re.I)
 ENDPOINT = re.compile(r"^/?repos/([A-Za-z0-9_.-]+)/[A-Za-z0-9_.-]+")
 WRAPPERS = {"command", "env", "sudo", "nohup", "time", "exec", "builtin"}
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
@@ -66,10 +66,12 @@ def url_owner(text):
     return m.group(1) if m else None
 
 
-def origin_owner(folder, remote="origin"):
+def origin_owner(folder, remote="origin", gitdir=None):
+    """The owner of the URL `git push <remote>` sends to: its push URL (remote.X.pushurl), else its URL (fresh review I1)."""
     import subprocess
+    cmd = ["git", "-C", folder] + (["--git-dir", gitdir] if gitdir else []) + ["remote", "get-url", "--push", remote]
     try:
-        url = subprocess.run(["git", "-C", folder, "remote", "get-url", remote], capture_output=True, text=True, timeout=5).stdout
+        url = subprocess.run(cmd, capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     return url_owner(url.strip())
@@ -132,10 +134,14 @@ def bash(cmd, cwd):
         if w[0] == "cd" and len(w) > 1:
             folder = w[1] if os.path.isabs(w[1]) else os.path.join(folder, w[1]); continue
         if w[0] == "git":
-            g = folder; rest = w[1:]
-            while len(rest) > 1 and rest[0] in ("-C", "-c"):
-                if rest[0] == "-C": g = rest[1] if os.path.isabs(rest[1]) else os.path.join(folder, rest[1])
-                rest = rest[2:]
+            g, gd, rest = folder, None, w[1:]
+            while rest and rest[0].startswith("-"):   # git's own options: --no-pager, -C x, --git-dir=x … (fresh review I2)
+                k, _, v = rest[0].partition("=")
+                if k in GIT_VALUE_OPTS and not v and len(rest) > 1:
+                    v = rest[1]; rest = rest[1:]
+                if k == "-C": g = v if os.path.isabs(v) else os.path.join(g, v)
+                if k == "--git-dir": gd = v if os.path.isabs(v) else os.path.join(g, v)
+                rest = rest[1:]
             if rest[:1] != ["push"]:
                 continue
             args, dest, i = [], None, 1
@@ -148,7 +154,7 @@ def bash(cmd, cwd):
                 elif not x.startswith("-"): args.append(x)
                 i += 1
             dest = dest or (args[0] if args else "origin")
-            owner = url_owner(dest) or (None if "/" in dest or ":" in dest else origin_owner(g, dest))
+            owner = url_owner(dest) or (None if "/" in dest or ":" in dest else origin_owner(g, dest, gd))
             if not ours(owner):
                 return f"`git push` to {dest} goes to {owner}'s repository."
             continue
@@ -166,12 +172,13 @@ def main():
         m = MCP_NAME.match(tool)
         if tool == "Bash":
             why = bash(str(ti.get("command") or ""), hook.get("cwd"))
-        elif m and MAIL_SERVER.search(m.group(1)) and mail_sends(m.group(2)):
+        elif m and (MAIL.search(m.group(1)) or MAIL.search(m.group(2))) and mail_sends(m.group(2)):
             why = f"{tool} sends mail."
-        elif m and re.match(r"send_e?mail$", norm(m.group(2))):
+        elif m and re.match(r"send_?e?mail$", norm(m.group(2))):
             why = f"{tool} sends mail."
-        elif m and "github" in m.group(1).lower() and MCP_GH_WRITE.search(tool):
-            owner = str(ti.get("owner") or ti.get("organization") or "")
+        elif m and "github" in m.group(1).lower() and not MCP_GH_READ.search(norm(m.group(2))):
+            fork = norm(m.group(2)) == "fork_repository" and ti.get("organization")   # a fork lands in organization (fresh review N3)
+            owner = str(ti.get("organization") if fork else (ti.get("owner") or ti.get("organization") or ""))
             if owner and not ours(owner):
                 why = f"{tool} writes to {owner}/{ti.get('repo', ti.get('name', '?'))}."
     except Exception:
