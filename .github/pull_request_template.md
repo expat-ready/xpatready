@@ -6,7 +6,9 @@
        an item's last PR ........ `Completes: R1.77` (several: `Completes: R1.77, R1.78`)
        module code, card kept ... `Card unchanged: <the reason>`
        over 800 changed lines ... `Size exception: P-NNN` (a size row of DECISIONS.md)
-       a new package ............ `STANDARDS §1: <the gap, the options and why this one>` -->
+       a new package ............ `STANDARDS §1: <the gap, the options and why this one>`
+       app code, one per rule ... `Mutation: <the rule removed> -> <the test> fails (exit N)`, or
+                                  `Mutation: none: <why no rule changed>` (LR-138) -->
 
 **What and why.**
 

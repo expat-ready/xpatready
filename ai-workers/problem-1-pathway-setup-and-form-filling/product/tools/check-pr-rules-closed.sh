@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# LR-043, LR-134, LR-141 (lab bundle A3, "PR rules fail closed"): each path where a pr-rules rule could not read its
+# LR-043, LR-134, LR-141, LR-138 (lab bundle A3, "PR rules fail closed"): each path where a pr-rules rule could not read its
 # input, errored or timed out now fails the check; each gets a planted failure here. Steps of pr-rules.yml are cut out
 # and run as written with stand-in gh, python3 tools and git; no network, US$0. (The rules-settled and checks-changed
 # steps' planted cases live in check-rules-settled.sh and check-checks-changed.sh.)
@@ -118,4 +118,29 @@ ex ".github/workflows/ci.yml" "$(cat "$TPL")"; ok "(6) the unfilled template fai
 printf '%s\n' "$D/prisma/migrations/x/migration.sql" > "$T/files"
 o=$(printf '%s\n' "$F" | sed 's/^\*\*Cost:\*\*.*/Rules settled: a (P-801)/' | python3 -I "$TOOLS/rules-settled.py" --files "$T/files" 2>&1)
 ok "(6) Risk, How to revert and the Explainer are not read as rules under Rules settled" "$(grep -q '^ok .* 1 rules' <<<"$o" && echo 1)" "$o"
+# (7) LR-138: an app-code PR names one mutation per rule under Done when (the first repeated finding's system fix).
+M=ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+GOOD=$'**Done when:** the fee rounds once.\nMutation: removed the single rounding in fee-rules.ts:41 -> check_fees_round.ts fails (exit 1)\nDuplicate check: x'
+mu() { printf '%s\n' $1 > "$T/files"; o=$(printf '%s\n' "$2" | python3 -I "$TOOLS/mutation-check.py" --files "$T/files" 2>&1); r=$?; }
+mu "$M/api/src/fees/fee-rules.ts" "$GOOD"; ok "(7) an app-code PR with a mutation line passes" "$([ $r = 0 ] && grep -q '^ok .* 1 rule mutation' <<<"$o" && echo 1)" "exit $r: $o"
+mu "$M/api/src/fees/fee-rules.ts" $'**Done when:** the fee rounds once.\nDuplicate check: x'; ok "(7) an app-code PR with no mutation line fails" "$([ $r = 1 ] && grep -q 'MUTATION MISSING' <<<"$o" && echo 1)" "exit $r: $o"
+mu "$M/web/src/x.tsx" 'no done when here'; ok "(7) an app-code PR with no Done when fails" "$([ $r = 1 ] && grep -q 'MUTATION MISSING' <<<"$o" && echo 1)" "exit $r: $o"
+mu "$M/api/src/fees/fee-rules.ts" $'**Done when:** x\nMutation: removed the rounding -> the test fails'; ok "(7) a mutation line with no exit code fails, quoting it" "$([ $r = 1 ] && grep -q 'MUTATION INCOMPLETE' <<<"$o" && echo 1)" "exit $r: $o"
+mu "$M/api/src/fees/fee-rules.ts" $'**Done when:** x\nMutation: none: a rename only, no rule changed'; ok "(7) \"none\" with a reason passes" "$([ $r = 0 ] && grep -q 'none' <<<"$o" && echo 1)" "exit $r: $o"
+mu "$M/api/src/fees/fee-rules.ts" $'**Done when:** x\nMutation: none: rename'; ok "(7) \"none\" with no real reason fails" "$([ $r = 1 ] && echo 1)" "exit $r: $o"
+mu "$M/api/src/fees/fee-rules.ts" $'**Done when:** x\n<!-- Mutation: removed a -> t fails (exit 1) -->'; ok "(7) a mutation line inside an HTML comment does not count" "$([ $r = 1 ] && echo 1)" "exit $r: $o"
+mu "$M/api/src/fees/fee-rules.ts" $'**Done when:** x\n```\nMutation: removed a -> t fails (exit 1)\n```'; ok "(7) a mutation line inside a code fence does not count" "$([ $r = 1 ] && echo 1)" "exit $r: $o"
+mu "$M/api/src/fees/fee-rules.ts" $'**Done when:** x\n\n**Explainer**\nMutation: removed a -> t fails (exit 1)'; ok "(7) a mutation line outside Done when does not count" "$([ $r = 1 ] && echo 1)" "exit $r: $o"
+mu "$M/tests/check_x.ts" 'nothing'; ok "(7) a tests-only PR needs none" "$([ $r = 0 ] && echo 1)" "exit $r: $o"
+mu "$M/api/src/fees/fee-rules.ts" "$(cat "$TPL")"; ok "(7) the empty template (its hint is a comment) does not pass an app-code PR" "$([ $r = 1 ] && echo 1)" "exit $r: $o"
+o=$(echo "$GOOD" | python3 -I "$TOOLS/mutation-check.py" --files "$T/nope" 2>&1); r=$?
+ok "(7) planted: a file list that cannot be read: exit 2, never ok" "$([ $r = 2 ] && ! grep -q '^ok' <<<"$o" && echo 1)" "exit $r: $o"
+: > "$T/files"; o=$(echo "$GOOD" | python3 -I "$TOOLS/mutation-check.py" --files "$T/files" 2>&1); r=$?
+ok "(7) planted: an empty file list: exit 2" "$([ $r = 2 ] && echo 1)" "exit $r: $o"
+step "names one mutation per rule under Done when (LR-138)" > "$T/mu.sh"
+mus() { o=$(cd "$ROOTD" && PATH="$T/bin:$PATH" FILES="$1" FDOWN="${2:-}" BODY="$3" RUNNER_TEMP="$T" T="$TOOLS" bash -e "$T/mu.sh" 2>&1); r=$?; }
+mus "$M/api/src/fees/fee-rules.ts" "" "$GOOD"; ok "(7) the pr-rules step passes an app-code PR with a mutation line" "$([ $r = 0 ] && echo 1)" "exit $r: $o"
+mus "$M/api/src/fees/fee-rules.ts" "" 'Done when: x'; ok "(7) the pr-rules step fails an app-code PR with none" "$([ $r != 0 ] && echo 1)" "exit $r: $o"
+mus "$M/api/src/fees/fee-rules.ts" down "$GOOD"; ok "(7) planted: the step cannot read the file list: fails" "$([ $r != 0 ] && ! grep -q '^ok' <<<"$o" && echo 1)" "exit $r: $o"
+grep -A2 'names one mutation per rule under Done when' "$W" | grep -qF "steps.rec.outputs.records != 'yes'"; ok "(7) the step runs on every PR that is not records only" "$([ $? = 0 ] && echo 1)"
 finish
