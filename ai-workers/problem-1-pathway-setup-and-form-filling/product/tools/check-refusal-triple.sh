@@ -19,8 +19,8 @@ out=$(plant away-guard.sh 's/ Fix: write it/ Write it/'); r=$?
 ok "a refusal with no allowed fix fails" "$([ $r = 1 ] && grep -q '^away-guard.sh:[0-9]*: the refusal lacks the allowed fix' <<<"$out" && echo 1)" "exit $r: $out"
 out=$(plant lane-preflight.sh 's/Rule P-734: lane brief/lane brief/'); r=$?
 ok "a site never borrows the next site's markers (lane-preflight's brief refusals, 3 lines apart)" "$([ $r = 1 ] && grep -q '^lane-preflight.sh:[0-9]*: the refusal lacks a rule id' <<<"$out" && echo 1)" "exit $r: $out"
-out=$(plant wip-guard.py 's/ Fix: get qa/ Get qa/'); r=$?
-ok "a Python guard's message, built below its deny line, is read too" "$([ $r = 1 ] && grep -q '^wip-guard.py:[0-9]*: the refusal lacks the allowed fix' <<<"$out" && echo 1)" "exit $r: $out"
+out=$(plant ist-time-guard.py 's/ Fix: run TZ/ Run TZ/'); r=$?
+ok "a Python guard's message, built below its deny line, is read too" "$([ $r = 1 ] && grep -q '^ist-time-guard.py:[0-9]*: the refusal lacks the allowed fix' <<<"$out" && echo 1)" "exit $r: $out"
 out=$(plant stop-check.sh 's/- Rule P-756: rules files/- Rules files/'); r=$?
 ok "each part of stop-check's composed refusal is a site of its own" "$([ $r = 1 ] && grep -q '^stop-check.sh:[0-9]*: the refusal lacks a rule id' <<<"$out" && echo 1)" "exit $r: $out"
 rm -rf "$T/t"; mkdir "$T/t"; cp "$TOOLS"/*.sh "$TOOLS"/*.py "$T/t/"; rm "$T/t/stop-check.sh"; out=$(python3 -I "$C" --tools "$T/t"); r=$?
