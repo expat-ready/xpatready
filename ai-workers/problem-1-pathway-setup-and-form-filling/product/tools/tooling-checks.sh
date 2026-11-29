@@ -39,6 +39,9 @@ plan() {   # stdin: changed paths → "<lint|test|selftest> <file>" lines, each 
     case "$f" in "$TOOLS"/*) ;; *) continue;; esac
     d=$(dirname "$f"); b=$(basename "$f"); s="${b%.*}"
     case "$b" in
+      # F2 (29 Nov): check-guards.sh run as a test is every plain guard test in a row (~145, over this route's 10-min
+      # limit); guards.yml runs those, so here the runner's own tests run: its parts and its selection.
+      check-guards.sh) echo "test $d/check-guard-parts.sh"; echo "test $d/check-guards-select.sh"; continue;;
       check-*.sh|test-*.sh|test_*.py) echo "test $f"; continue;;
     esac
     for c in "$d/check-$s.sh" "$d/test-$s.sh" "$d/test_${s//-/_}.py"; do [ -f "$c" ] && echo "test $c"; done
@@ -84,6 +87,8 @@ self_test() {
   ok "a tool with --self-test: runs it" "$(grep -qx "selftest $TOOLS/records-only.sh" <<< "$got" && echo 1)" "$got"
   got=$(printf '%s\n' "$TOOLS/check-merge-guard.sh" | plan)
   ok "a changed test runs itself, never as a --self-test" "$(grep -qx "test $TOOLS/check-merge-guard.sh" <<< "$got" && ! grep -q '^selftest' <<< "$got" && echo 1)" "$got"
+  got=$(printf '%s\n' "$TOOLS/check-guards.sh" | plan)
+  ok "check-guards.sh: its runner tests (parts, selection), never every guard test in a row (guards.yml runs those)" "$(grep -qx "test $TOOLS/check-guard-parts.sh" <<< "$got" && grep -qx "test $TOOLS/check-guards-select.sh" <<< "$got" && ! grep -qx "test $TOOLS/check-guards.sh" <<< "$got" && echo 1)" "$got"
   got=$(printf '%s\n' .mergify.yml | plan)
   ok ".mergify.yml: YAML loads and check-queue-rules.py" "$(grep -qx "lint .mergify.yml" <<< "$got" && grep -qx "test $P/product/screens/B119/check-queue-rules.py" <<< "$got" && echo 1)" "$got"
   got=$(printf '%s\n' "$P/product/STATE.md" "$TOOLS/no-such-file.sh" | plan)

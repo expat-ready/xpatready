@@ -46,8 +46,8 @@ MAP = os.path.join(TOOLS, "guards-map.tsv")
 RUNNER = {TREL + "check-guards.sh", TREL + "guards-select.py", TREL + "guards-times.tsv", TREL + "guards-map.tsv",
           ".github/workflows/guards.yml"}
 TARGET_MIN = 8           # minutes of items per part: a one-tool PR (~8 min) gets 1-2 parts; a full run (~234 min with
-                         # traced tests) is capped at MAX_PARTS, about 10 min each, under 15 with set-up
-MAX_PARTS = 24
+                         # traced tests) is capped at MAX_PARTS, about 8 min each, under 15 even at 1.5x
+MAX_PARTS = 30   # run 46243769580: 24 parts estimated 10.2 min ran 4m44s-15m37s (median 11m02s)
 DEFAULT_ROW_S, DEFAULT_TEST_S = 20.0, 5.0
 TRACE_FACTOR = 4.5       # a test under strace takes about 4-4.5 times as long (check-queue-gate.sh: 77 s, traced 349 s)
 STRACE = ["strace", "-f", "-qq", "-y", "-e", "trace=open,openat", "-e", "signal=none"]

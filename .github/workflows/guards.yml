@@ -1,6 +1,6 @@
 # The eight guards of 6 Nov and B134's label sweep (founder, ~03:00 IST: "make them hard rules"): every test passes, and each test fails with
 # its guard switched off (product/tools/check-guards.sh --mutate). Runs only when a guard, its test or a file it reads
-# changes; separate from ci.yml (owned by the flow-fix lane) and not a merge condition. In parts since 23 Nov (one run took over 45 minutes with 363 rows); since 29 Nov only the rows a PR's files can affect, in as many parts as keep each near 8 min, at most 24 (Lead 16, P-863). US$0.
+# changes; separate from ci.yml (owned by the flow-fix lane) and not a merge condition. In parts since 23 Nov (one run took over 45 minutes with 363 rows); since 29 Nov only the rows a PR's files can affect, in as many parts as keep each near 8 min, at most 30 (Lead 16, P-863). US$0.
 name: guards
 on:
   # F2 (Lead 18, 29 Nov, P-864): a PR runs only the parts its files touch, so every part also runs on main each night
@@ -58,8 +58,9 @@ jobs:
   # Lead 16 (29 Nov, P-863: product restarts; the guards wait was the longest machine wait, 35-45 min on every tooling PR):
   # plan picks the tests and rows the PR's files can affect (guards-select.py: the tests whose traced reads,
   # guards-map.tsv, include a changed file, and their rows; everything when the runner changed or a file is unmapped) and
-  # deals them by measured time (guards-times.tsv) into as many parts as keep each near 8 min, at most 24: a full run
-  # (~240 min with the traced tests) gets 24 parts of about 10 min, under 15 with set-up; a PR touching one tool 1-2.
+  # deals them by measured time (guards-times.tsv) into as many parts as keep each near 8 min, at most 30: a full run
+  # (~250 min with the traced tests) gets 30 parts of about 8 min estimated (run 46243769580 ran 1.5 times its estimate
+  # at worst: 15m37s for 10.2), so under 15; a PR touching one tool 1-2.
   # The runner check (and a missing strace) is repeated here in shell, clearing the selection, so a
   # broken selector cannot skip it. check-guard-parts.sh proves the parts cover every item once and checks this wiring.
   plan:
@@ -133,5 +134,5 @@ jobs:
         run: |
           echo "guards plan: $PLAN ($N parts), parts: $PARTS"
           [ "$PLAN" = success ] || { echo "::error::the guards plan did not succeed ($PLAN): see the plan job"; exit 1; }
-          [ "$N" = 0 ] && [ "$PARTS" = skipped ] && { echo "no guard test reads this PR's files: no part ran"; exit 0; }
+          if [ "$N" = 0 ] && [ "$PARTS" = skipped ]; then echo "no guard test reads this PR's files: no part ran"; exit 0; fi
           [ "$PARTS" = success ] || { echo "::error::a guards part did not succeed ($PARTS): see the guards part jobs"; exit 1; }
