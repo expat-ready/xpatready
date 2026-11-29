@@ -20,7 +20,7 @@ run gate; ok "no switch open: a start passes, silent" "$([ $r = 0 ] && [ -z "$ou
 acct bbbb-2222; run detect
 ok "a simulated account change: ACCOUNT SWITCH DETECTED and the checklist AS-1..AS-11" "$([ $r = 0 ] && grep -q '^ACCOUNT SWITCH DETECTED' <<< "$out" && grep -q '^  AS-1 (' <<< "$out" && grep -q '^  AS-11 (' <<< "$out" && [ "$(grep -c '^  AS-' <<< "$out")" = 11 ] && echo 1)" "$out"
 run gate; ok "... and a lane start is refused until the baseline, naming switch.sh baseline" "$([ $r = 1 ] && grep -q 'switch.sh baseline' <<< "$out" && echo 1)" "exit $r: $out"
-jq -n '{tool_name:"create_session", tool_input:{prompt:"Model: Opus 5.5, effort: medium. You are a standby."}}' > "$T/in.json"
+jq -n '{tool_name:"create_session", tool_input:{prompt:"Model: Opus 5.5, effort: medium. You are a standby.\nDo it yourself: gh and git."}}' > "$T/in.json"
 hk=$(bash "$TOOLS/lane-preflight.sh" --hook < "$T/in.json" 2>&1)
 ok "... the lane-start hook (lane-preflight.sh --hook) denies it with that reason" "$(jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | test("switch.sh baseline"))' <<< "$hk" >/dev/null && echo 1)" "$hk"
 run detect; ok "the next session on the same account reminds: switch open, no baseline" "$(grep -q '^ACCOUNT SWITCH OPEN' <<< "$out" && echo 1)" "$out"
