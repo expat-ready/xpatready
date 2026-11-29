@@ -2,7 +2,7 @@
 
 current_lead: local_9e63f005-9d53-4ab9-81cf-bae73edba93b Lead 1 · 30 Nov 00:19 IST (new account after the 29 Nov switch, A471; Lead 20 local_462b9987 on the old account stopped; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 00:36 IST (clock): **New account (weekly 0% at 00:2x IST, resets 6 Dec 22:30 IST). Lead 1 started, check created (3,33). Mac copy recut onto main; 3 `.claude` files still old (sandbox cannot write them): founder runs the restore command in Lead 1's report. Old uncommitted files kept on branch `lead/2026-11-30-maccopy-backup`.**
+updated: 2026-11-30 01:06 IST (clock): **New account (weekly 0% at 00:2x IST, resets 6 Dec 22:30 IST). Lead 1 started, check created (3,33). Mac copy recut onto main; 3 `.claude` files still old (sandbox cannot write them): founder runs the restore command in Lead 1's report. Old uncommitted files kept on branch `lead/2026-11-30-maccopy-backup`.**
 
 ## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
 
