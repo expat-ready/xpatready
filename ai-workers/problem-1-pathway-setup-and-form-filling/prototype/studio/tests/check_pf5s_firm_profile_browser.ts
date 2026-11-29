@@ -17,12 +17,13 @@
 // Sample firms only; re-runnable on the same copy (each run's values are new and the Sample firm's zone is put back). US$0, no model
 // call; live AI off. Screenshots (deviceScaleFactor 1) in product/screens/PF-5s/screenshots-s5/. Run from prototype/:
 //   zsh studio/tools/isolated.sh pf5sfp 4747 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf5s_firm_profile_browser.ts 4747 xr_studio_pf5sfp
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4747), process.argv[3] ?? "xr_studio_pf5sfp"];
@@ -63,7 +64,7 @@ ok("PF-5s S5 setup: the Owner (user-R), the Case Officer (user-O) and user-T mad
   { roles: roles.status, off: kOff.filter((k) => k.includes("settings")) });
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const tab = async (token: string, width = 1280) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });

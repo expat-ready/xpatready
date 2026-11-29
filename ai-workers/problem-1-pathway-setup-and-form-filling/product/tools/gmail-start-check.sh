@@ -13,7 +13,7 @@ sid=$(printf '%s' "$input" | jq -r '.session_id // "none"' 2>/dev/null)
 tr_=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
 if [ "${XR_GMAIL_CHECK:-}" != 1 ]; then
   ROOT=$([ -n "$cwd" ] && git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)
-  LANE=$([ -n "$ROOT" ] && cd "$ROOT" && bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane.sh whoami 2>/dev/null)
+  LANE=$([ -n "$ROOT" ] && cd "$ROOT" && bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane.sh whoami 2>/dev/null | sed "s/^lead-stale$/lead/")
   [ "$LANE" = lead ] || exit 0
 fi
 [ -f "$tr_" ] || exit 0
@@ -31,4 +31,4 @@ mark="${TMPDIR:-/tmp}/xr-gmail-check/$sid"; mkdir -p "$(dirname "$mark")"
 echo "$state" > "$mark"
 [ "$state" = ok ] && exit 0
 why=$([ "$state" = failed ] && echo "the Gmail connector failed or needs sign-in" || echo "this session has no Gmail connector")
-jq -n --arg w "$why" '{decision:"block",reason:("P-620 start check: " + $w + ". Ask the founder now, one AskUserQuestion: connect the company mailbox in claude.ai Settings › Connectors (Gmail), then restart or switch back to this session. Record the answer in STATE. Shown once per session and again after a change.")}'
+jq -n --arg w "$why" '{decision:"block",reason:("Rule P-620: start check, " + $w + ". Fix: ask the founder now, one AskUserQuestion: connect the company mailbox in claude.ai Settings › Connectors (Gmail), then restart or switch back to this session. Record the answer in STATE. Shown once per session and again after a change.")}'

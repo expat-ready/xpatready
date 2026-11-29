@@ -3,7 +3,7 @@
 # skills, agents, settings, decisions, the backlog), (2) rules files pass check-docs: in any copy but the Lead's, only
 # lines about files this branch changed against origin/main block (P-756); lines about the Lead's records alone (WORKFLOW
 # LOCK, RULES LAG, RULES register, STATE size) are a warning, enforced by CI on records PRs, (3) explicit any in live code does
-# not rise (skipped when studio packages are not installed), (4) in the Lead's copy, the last message does not ask the founder
+# not rise (skipped when studio packages are not installed), (4) in every copy (LR-176), the last message does not ask the founder or the Lead
 # to click on GitHub, claude.ai or a console (founder-click-guard.sh, ENF-763), (6) in the Lead's copy, no question for the
 # tech lead waits over 20 min (product) or 60 min (tooling) unanswered (question-gate.py, ENF-778a E-a, P-778). Uncommitted or unpushed work is a note, never a block:
 # the pull request is the record (no state file to update on every reply).
@@ -14,7 +14,7 @@ ROOT=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null) || ROOT="$(cd "
 cd "$ROOT" || exit 0
 PH=ai-workers/problem-1-pathway-setup-and-form-filling/product; APP=ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
 reasons=""; notes=""
-LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null)
+LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null | sed "s/^lead-stale$/lead/")
 # (1) The tech lead's files: a builder proposes changes in its PR; it never edits them.
 base=""; touched=""
 if [ "$LANE" != lead ]; then
@@ -24,7 +24,7 @@ fi
 if [ "$LANE" != lead ] && [ "$LANE" != unbound ]; then
   own=$( [ "$LANE" = qa ] && echo "$PH/qa/" )
   lead=$(printf '%s\n' "$touched" | grep -E "^(\.claude/(skills|agents|settings)|\.github/|CLAUDE\.md$|AGENTS\.md$|$PH/[^/]+\.md$|$PH/(decisions|tools)/)" | { [ -n "$own" ] && grep -v "^$own" || cat; } | head -8)
-  [ -n "$lead" ] && reasons="- This $LANE copy changed the tech lead's files (rules, skills, settings, decisions, backlog). Undo them (git checkout origin/main -- <file>) and propose the change in your PR or to the tech lead:
+  [ -n "$lead" ] && reasons="- Rule P-314: this $LANE copy changed the tech lead's files (rules, skills, settings, decisions, backlog; P-521, P-387). Fix: undo them (git checkout origin/main -- <file>) and propose the change in your PR or to the tech lead:
 $lead
 "
 fi
@@ -45,7 +45,8 @@ docs_files() {  # $1 a check-docs line -> the paths (extended regexes, from the 
     "RULES REGISTER:"*|"RULES TOO BIG"*) printf '%s\n' "^$PH/RULES\.md$";;
     "RULE MAP:"*) printf '%s\n' "^$PH/RULES\.md$" "^$PH/rules/";;
     "STATE TOO BIG"*) printf '%s\n' "^$PH/STATE\.md$";;
-    "CURRENT LEAD:"*) printf '%s\n' "^$PH/STATE\.md$" "^$PH/tools/current-lead\.sh$";;
+    "START READ:"*) printf '%s\n' "^$PH/LEAD-START\.md$" "^$PH/tools/start-read\.py$" "^$PH/[A-Z][A-Z-]*\.md$" "^\.claude/skills/lead(-watch)?/" "^(CLAUDE|AGENTS)\.md$";;   # OS-16: the page or a file it lists
+    "CURRENT LEAD:"*) printf '%s\n' "^$PH/STATE\.md$" "^$PH/CURRENT-LEAD\.md$" "^$PH/tools/current-lead\.sh$";;   # PS-1b
     "TOO LONG ("*|"TOO BIG ("*) printf '^%s$\n' "$(printf '%s' "${1#*): }" | sed 's/[.[\*^$()+?{|]/\\&/g')";;
     "MISSING LINK in "*) f=${1#MISSING LINK in }; r=${f#*: }; f=${f%%: *}
       printf '^%s$\n' "$(printf '%s' "$f" | sed 's/[.[\*^$()+?{|]/\\&/g')"
@@ -56,14 +57,14 @@ mineset=$(printf '%s\n' "$touched" | while IFS= read -r f; do [ -n "$f" ] && { e
 if ! docs=$(bash "$PH/tools/check-docs.sh" 2>"${TMPDIR:-/tmp}/stop-check-$$.err"); then
   mine=""; theirs=""
   while IFS= read -r l; do
-    case "$l" in ""|WARN*|"docs OK") continue;; esac
+    case "$l" in ""|WARN*|"docs OK"|"start read: "*) continue;; esac   # OS-16: the start-read total is information
     pats=$(docs_files "$l")
     if [ -z "$scope" ] || [ -z "$pats" ] || printf '%s\n' "$mineset" | grep -qE -f <(printf '%s\n' "$pats"); then mine="$mine$l
 "; else theirs="$theirs$l
 "; fi
   done <<< "$docs"
   [ -z "$mine$theirs" ] && mine="check-docs.sh failed with no problem line: $(head -c 600 "${TMPDIR:-/tmp}/stop-check-$$.err")"$'\n'   # a crash blocks (fail closed)
-  [ -n "$mine" ] && reasons="$reasons- Rules files need attention (fix the links):
+  [ -n "$mine" ] && reasons="$reasons- Rule P-756: rules files this branch changed fail check-docs. Fix: correct the link, size or line each entry names:
 $mine"
   [ -n "$theirs" ] && { warn="warning: check-docs fails only on the tech lead's records, which this copy did not change (CI enforces them on records PRs; not blocking): $(printf '%s' "$theirs" | cut -c1-160 | paste -sd ';' - | sed 's/;/; /g')"; notes="$warn"; }
 fi
@@ -71,13 +72,14 @@ rm -f "${TMPDIR:-/tmp}/stop-check-$$.err"
 # (3) STANDARDS §7 "no any": the explicit-any count in live code may only fall.
 if [ -f "$APP/node_modules/typescript/lib/typescript.js" ]; then
   NODE="$ROOT/.tools/node-v24.21.0/bin/node"; [ -x "$NODE" ] || NODE=$(command -v node)
-  if [ -n "$NODE" ]; then anyc=$("$NODE" "$APP/tools/count-any.mjs" 2>&1) || reasons="$reasons- $anyc
+  if [ -n "$NODE" ]; then anyc=$("$NODE" "$APP/tools/count-any.mjs" 2>&1) || reasons="$reasons- Rule STANDARDS-7: no any, the explicit-any count in live code may only fall. $anyc Fix: type the new code instead of any, then stop.
 "; fi
 else
   echo "stop-check: no studio packages ($APP/node_modules/typescript missing) — skipping the any-count (run npm ci)" >&2
 fi
 # (4) ENF-763 (P-752/P-763): the Lead's turn does not end asking the founder to click on GitHub, claude.ai or a console.
-[ "$LANE" = lead ] && { fc=$(printf '%s' "$input" | bash "$PH/tools/founder-click-guard.sh" 2>/dev/null | jq -r '.reason // empty' 2>/dev/null); [ -n "$fc" ] && reasons="$reasons$fc"$'\n'; }
+# LR-176 (founder A455): in every copy, the Lead's and every lane's, asking the founder or the Lead for a step its own tools can do.
+fc=$(printf '%s' "$input" | bash "$PH/tools/founder-click-guard.sh" 2>/dev/null | jq -r '.reason // empty' 2>/dev/null); [ -n "$fc" ] && reasons="$reasons$fc"$'\n'
 # (6) ENF-778a E-a (P-778): in the Lead's copy, no turn ends while a product question for the tech lead waits over 20 min,
 # or a tooling one over 60, with no Lead answer since (question-gate.py, from lead-watch's SLE dump; a missing or stale
 # dump is a note, never a block, and stop_hook_active above lets the next stop through).
@@ -94,4 +96,4 @@ ahead=$(git rev-list --count @{upstream}..HEAD 2>/dev/null) && [ "$ahead" -gt 0 
 [ -z "$reasons" ] && { [ -n "$notes" ] && jq -n --arg m "note: $notes" '{systemMessage:$m}'; exit 0; }
 [ -n "$notes" ] && reasons="$reasons- note: $notes (not blocking)
 "
-jq -n --arg r "$reasons" '{decision:"block",reason:$r}'
+jq -n --arg r "$reasons" '{decision:"block",reason:("Rule P-314: this copy may not stop yet (stop-check.sh, the Stop checks of P-314, P-521 and P-387 and the parts below):\n" + $r + "Fix: do the fix each line above names, then stop.")}'

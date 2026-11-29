@@ -17,7 +17,7 @@
 //   zsh studio/tools/isolated.sh screens_ptm 4571 start PLATFORM_IDENTITY=local && tsx studio/tests/check_fo9s_review_browser.ts 4571 xr_studio_screens_ptm
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -28,6 +28,7 @@ import { platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4571), DBNAME = process.argv[3] ?? "xr_studio_screens_ptm", BASE = `http://localhost:${PORT}`;
@@ -93,7 +94,7 @@ const m1 = await api(tok.R, "POST", `/front-office/duplicates/review/${P_LEA}/me
 const m2 = await api(tok.R, "POST", `/front-office/duplicates/review/${P_MAX}/merge`, { survivorId: max.person, choices: {} });
 ok("FO-9s part 2 setup: five Sample pairs (one a case pair) and two merges by the Owner", !!P_ANA && !!P_BEN && !!P_KIM && m1.status === 200 && m2.status === 200, [m1.status, m2.status, m1.body?.detail, m2.body?.detail]);
 
-const browser = await chromium.launch(existsSync("/opt/pw-browsers/chromium") && process.platform !== "darwin" ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {});
+const browser = await chromium.launch(launchLib.chromiumOptions());
 const errors: string[] = [];
 async function pageAs(t: string, width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();

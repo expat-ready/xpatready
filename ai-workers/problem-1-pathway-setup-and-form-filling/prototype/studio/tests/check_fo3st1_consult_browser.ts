@@ -11,10 +11,11 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2] ?? 4441), DBNAME = process.argv[3] ?? "xr_studio_screens_consult";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, ".."), URL_ = `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`;
@@ -84,7 +85,7 @@ const B = {
 };
 
 const errors: string[] = [];
-const browser = await chromium.launch({ ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions());
 async function as(t: string): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "America/Toronto", locale: "en-GB", reducedMotion: "reduce" });
   await ctx.addInitScript((s) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: s, expiresAt: Date.now() + 3_600_000 })); }, t);

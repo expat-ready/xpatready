@@ -1,4 +1,6 @@
 {
+  "model": "opus",
+  "effortLevel": "medium",
   "permissions": {
     "deny": [
       "Bash(git push --force*)",
@@ -145,6 +147,16 @@
         ]
       },
       {
+        "matcher": "^AskUserQuestion$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/away-guard.sh --hook",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "CronCreate",
         "hooks": [
           {
@@ -156,6 +168,19 @@
         ]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Edit|Write|MultiEdit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/edit-lint.sh --hook",
+            "timeout": 20,
+            "statusMessage": "eslint on the edited studio file (LR-181)"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
@@ -163,6 +188,16 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/stop-check.sh",
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-check-guard.sh",
+            "timeout": 15
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/context-line.sh",
+            "timeout": 15
           }
         ]
       }
@@ -174,6 +209,17 @@
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/ai-workers/tools/prompt-log.sh 2>/dev/null || true",
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-death.sh 2>/dev/null || true",
+            "timeout": 20
           }
         ]
       }
