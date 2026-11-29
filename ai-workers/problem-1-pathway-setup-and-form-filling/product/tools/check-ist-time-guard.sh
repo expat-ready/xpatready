@@ -61,6 +61,18 @@ for n in 'Founder away since 01:45 IST' 'Check 01:45 IST, #4008 merged' 'checked
          'Map updated: lanes listed. Lead 18 merged #4008 at 01:45 IST' '**Map:** lanes listed. Lead 18 took over 01:45 IST' \
          '(Correction: the 00:35 stamp was typed) Lead 18 merged at 01:45 IST'; do
   r=$(edit "$S" "$u" "$n"); ok "still refused (a stamp, not a plan): $n" "$([ "$r" = deny ] && echo 1)" "got $r"; done
+# LR-155 range-end gap (review of #4340): a range after a done or check word is a stamp, so its end ahead of now is
+# refused; a bare window, a planned range and a range that ended before now still pass.
+for n in 'worked 00:30-01:45 IST' 'check ~01:45-01:50 IST: all green' 'Lead 18 checked 00:40–01:45 IST' 'ran 00:50-01:45' \
+         'merged #4300 00:50-01:45 IST'; do
+  n=$(printf "$n"); r=$(edit "$S" "$u" "$n"); ok "a done range ending ahead of now is refused: $n" "$([ "$r" = deny ] && echo 1)" "got $r"; done
+for n in 'worked 00:30-00:55 IST' 'worked 23:30-00:55 IST' 'next check 01:45-01:50 IST' 'Founder away ~01:45-06:45 IST, worked before' \
+         'next check window 01:45-01:50 IST' 'merged #4300 and #4301 00:50-01:45 IST (over two words between: not read as done)' 'worked 00:30-01:45 UTC' 'Account of 15 Nov: worked 00:30-01:45'; do
+  r=$(edit "$S" "$u" "$n"); ok "passes (range end): $n" "$([ "$r" = allow ] && echo 1)" "got $r"; done
+printf '# State\nupdated: 2026-11-16 00:5x IST by Lead 61\nworked 00:30-01:45 IST\n' > "$S"
+r=$(edit "$S" "updated: 2026-11-16 00:5x IST by Lead 61" "updated: 2026-11-16 01:0x IST by Lead 61"); ok "a range end already in the file is not judged again" "$([ "$r" = allow ] && echo 1)" "got $r"
+r=$(edit "$S" "worked 00:30-01:45 IST" "worked 00:30-01:45 IST, Lead 61"); ok "... nor when its line is edited around it (the end is a token already written)" "$([ "$r" = allow ] && echo 1)" "got $r"
+printf '# State\nupdated: 2026-11-16 00:5x IST by Lead 61\n' > "$S"
 r=$(edit "$D" "x" "| P-500 | 12 Nov | rule (founder 14:0x IST) |"); ok "a DECISIONS row's bare time is on the row's date (12 Nov 14:0x is past)" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(edit "$D" "x" "| P-623 | 16 Nov | rule (founder 03:1x IST) |"); ok "... and today's row with a later time is refused" "$([ "$r" = deny ] && echo 1)" "got $r"
 out=$(jq -n --arg f "$D" '{tool_name:"Edit", tool_input:{file_path:$f, old_string:"x", new_string:"| P-1 | 31 Dec | a rule (founder 23:5x IST) |"}}' | NOW=1798741800 python3 -I "$G")   # 1 Jan 2027 00:00 IST

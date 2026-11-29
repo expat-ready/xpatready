@@ -12,7 +12,8 @@ expires or ends just before it ("by", "until", "till", "before", "first", "resta
 records): words in quotes ("…", “…”) are kept as said and not judged, unless the quote sits where a stamp goes; a date
 and time on a later day over 6 h ahead, outside a stamp, is a plan; a bare time after an earlier date in the same
 clause ("Account of 27 Nov: … 20:51") is that day's. Also plans (LR-155, review of #4328, a replay of 80 commits): a time
-followed by target, deadline or ETA ("10:00 target missed"); the start of a range ("away ~14:45-19:45 IST"); a time in
+followed by target, deadline or ETA ("10:00 target missed"); the start of a range ("away ~14:45-19:45 IST"), though after a done or check word ("worked 00:30-01:45", "check
+~01:45-01:50", two words between at most) the range's end is judged as a stamp (LR-155 range-end gap, #4340); a time in
 the sentence of a "Correction:" or after a "Map …:" sentence label in the same cell. These apply to a bare time only, never
 in a stamp position (updated:, as of, a row's date cell). One minute of grace. Also by hand:
   python3 ist-time-guard.py --scan FILE    prints each time ahead of now; exit 1 when there is one
@@ -36,6 +37,8 @@ PATTERNS = [  # (regex, kind) — tried in order; a match is masked before the n
 STAMP = re.compile(r"(^\|\s*P-\d+[a-z]?\s*\|\s*|updated:?\s*|as of\s*)$", re.I)   # where a date alone is a stamp: a DECISIONS row's date cell, updated:, as of
 PLAN_AFTER = re.compile(r"^\s*(IST\s*)?\)?\s*(target|deadline|eta)\b", re.I)   # "(10:00 target missed)": the plan word after the time
 RANGE_START = re.compile(r"^(\s*IST)?\s*[-\u2013]\s*~?\d{1,2}:[0-5][0-9x]")   # "~14:45-19:45 IST": the start of a planned window
+RANGE = re.compile(r"(?<![\d:.\u2013+-])" + T + r"(?:\s*IST)?\s*[-\u2013]\s*(" + T + r")(?![\dx:])(?!\s*(?:UTC|GMT|Z\b))")   # a whole range; group 4 is its end
+PAST_BEFORE = re.compile(r"\b(worked|ran|did|done|checked|check|checks|merged|took|spent|waited|stopped|slept|reviewed|tested|built|fixed|held|was|were)\b(\s+[\w#-]+){0,2}\s*[:~]?\s*$", re.I)   # LR-155 range-end gap (#4340): "worked 00:30-01:45", "check ~01:45-01:50": a range done, so a stamp
 CORRECTION = re.compile(r"\bcorrection:", re.I)   # "(Correction: the 09:35 and 09:50 stamps … were typed)", in the time's sentence
 MAP_LABEL = re.compile(r"(^|[.;|(]\s|\*\*)\s*map\b[^:.;]{0,40}:", re.I)   # "… first. Map given to him: … ~17:00; … 20:00", a sentence label in the cell
 QUOTED = re.compile(r'"[^"\n]*"|\u201c[^\u201d\n]*\u201d')   # "…" and “…”: a quote, kept word for word (P-188)
@@ -101,7 +104,33 @@ def ahead(text, now):
                 if not ok:
                     out.append((m.group(0), gap))
             masked = rx.sub(lambda m: "#" * len(m.group(0)), masked)
+        for m in RANGE.finditer(unquoted):   # a range's end is judged only when a done or check word comes before the range
+            before = unquoted[:m.start()]
+            if STAMP.search(before) or PLAN_END.search(before) or not PAST_BEFORE.search(_clause(before)):
+                continue   # a stamp position is judged by the patterns above; a plan or a bare window stays a plan
+            g = m.groups()
+            try:
+                when = (rowday or now.replace(second=0, microsecond=0)).replace(hour=int(g[4]), minute=int(g[5] + g[6].replace("x", "0")))
+            except ValueError:
+                continue
+            gap = when - now
+            if rowday and (rowday.date() != now.date() or gap <= timedelta(0)):
+                gap = None
+            elif not rowday and _earlier_date(before, now, yr):
+                gap = None
+            elif gap > timedelta(hours=6):
+                gap = None   # yesterday's evening, written after midnight
+            elif gap < -timedelta(hours=18):
+                gap = when + timedelta(days=1) - now
+                gap = gap if gap <= timedelta(hours=6) else None
+            if gap and gap > timedelta(minutes=1):
+                out.append((m.group(4), gap))
     return out
+
+
+def _clause(before):
+    """The clause a time sits in: the text before it back to . ; | or **."""
+    return re.split(r"[.;|]\s|\*\*|\|", before)[-1]
 
 
 def _earlier_date(before, now, yr):
@@ -121,7 +150,8 @@ def _earlier_date(before, now, yr):
 
 def tokens(text):
     """Every time or date written in text, as written."""
-    return {m.group(0) for line in text.splitlines() for rx, _ in PATTERNS for m in rx.finditer(line)}
+    return ({m.group(0) for line in text.splitlines() for rx, _ in PATTERNS for m in rx.finditer(line)}
+            | {m.group(4) for line in text.splitlines() for m in RANGE.finditer(line)})   # a range's end, as written
 
 
 def changes(hook):
