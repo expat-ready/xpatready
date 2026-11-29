@@ -11,7 +11,7 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Locator, type Page } from "playwright";
@@ -19,6 +19,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { LocalFiles } from "../api/src/front-office/files.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2]), DBNAME = process.argv[3] ?? "", NAME = DBNAME.replace(/^xr_studio_/, "");
 if (!PORT || !/^xr_studio_[a-z0-9_]+$/.test(DBNAME)) { console.log("usage: <port of an isolated copy, never 4400> <its database, xr_studio_<name>>"); process.exit(2); }
@@ -90,7 +91,7 @@ const reasonId = (Array.isArray(reasons.body) ? reasons.body : reasons.body?.rea
 const lost = await call(tok.R, "POST", `/front-office/prospects/${L}/lost`, { reasonId, version: lp.body?.version });
 ok("FO-6ds setup: the Lost prospect has one earlier request and is Lost", lr.status === 201 && lost.status === 200, { send: lr.status, lost: lost.text.slice(0, 200) });
 
-const browser = await chromium.launch({ ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions());
 const errors: string[] = [];
 const pageAs = async (t: string, width = 1440, daysAhead = 0): Promise<Page> => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce", acceptDownloads: true });

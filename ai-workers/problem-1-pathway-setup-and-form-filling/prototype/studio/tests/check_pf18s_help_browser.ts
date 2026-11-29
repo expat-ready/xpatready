@@ -17,11 +17,12 @@
 //       1024 and 1440 px with no sideways scroll; fail: the same axe run finds an unlabelled button we add.
 // Sample firm only. US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1) in product/screens/PF-18s/screenshots/. From prototype/:
 //   zsh studio/tools/isolated.sh pf18s2 4721 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf18s_help_browser.ts 4721 xr_studio_pf18s2
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page, type Route } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4721), process.argv[3] ?? "xr_studio_pf18s2"];
@@ -52,7 +53,7 @@ const OWNNAME = sql(`select display_name from platform_staff where id = '${OWN}'
 const tickets = (who: string) => Number(sql(`select count(*) from platform_support_ticket where raised_by = '${who}'`));
 ok("PF-18s part 2 setup: the Sample firm's Owner (user-R) and Case Officer (user-O) signed in", !!A && !!OWN && !!OFF && !!OWNNAME && !!OFFNAME);
 
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });

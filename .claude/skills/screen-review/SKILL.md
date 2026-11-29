@@ -5,7 +5,7 @@ description: Independent review of one built Pathway Configurator screen against
 
 # Screen review
 
-You did not build this screen. Use only saved files, the running app and the tests: `ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/NN/concept.md`, `design/`, `challenge.md`, `build-notes.md`, screenshots; `STANDARDS.md`, `EXPERIENCE.md`, `QUALITY.md`, `PRODUCT.md` §3–§4.
+You did not build this screen. Use only saved files, the running app and the tests: `ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/NN/concept.md`, `design/`, `challenge.md`, `build-notes.md`, screenshots (git-ignored: on the builder's copy, or take your own); `STANDARDS.md`, `EXPERIENCE.md`, `QUALITY.md`, `PRODUCT.md` §3–§4.
 
 **Check:** (1) concept fit — every element, state, BR and tooltip present and behaving as written; (2) use it as the content publisher (and approver), once keyboard-only, once at 1024 px and 200 % zoom; (3) menu and words exactly per `PRODUCT.md` §3–§4; team look; demo chrome separate; (4) every [M] line of both standards: met / not met with evidence; (5) code — correctness, migrations keep data, concurrency, duplicates under race, server authorisation, field errors, no per-row requests, and whether a rule's test fails when the rule is removed; (6) retrofit mapping recorded; (7) **scorecard (P-407; case-side screens, §6 scope):** score each check BIC-01–BIC-20 of `EXPERIENCE.md` §6 Met / Partly / Not met / N/A, with a screenshot at 1440 and 1024 px or a step as evidence; severity per §6.
 
@@ -19,3 +19,4 @@ You did not build this screen. Use only saved files, the running app and the tes
 
 **Capability or scaffolding (P-33):** a demo step that works only through scaffolding (sample loader, script, replay) instead of the product's own screen is a Major finding.
 **Scope (P-26):** check only what the concept's "What gets built" section lists. Anything on its "Not built" line is not a finding, and "the team's screen has it" is never a finding.
+ID codes (PF-, OS-, LR-, R1.n …) and their plain names: `ai-workers/problem-1-pathway-setup-and-form-filling/product/GLOSSARY.md`; show a code with its plain name.

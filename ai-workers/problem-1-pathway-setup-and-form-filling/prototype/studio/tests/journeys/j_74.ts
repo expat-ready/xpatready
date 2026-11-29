@@ -35,11 +35,11 @@
 // Run from prototype/ (HEADED=1 opens a visible browser, slowed; on Linux under xvfb-run):
 //   zsh studio/tools/isolated.sh j74 4474 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && trap 'zsh studio/tools/isolated.sh j74 4474 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_74.ts j74 4474
 import "reflect-metadata";
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium } from "playwright";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const [NAME, PORT_ARG] = [process.argv[2] ?? "j74", process.argv[3] ?? "4474"];
 process.argv[2] = PORT_ARG; process.argv[3] = `xr_studio_${NAME}`;
@@ -86,7 +86,7 @@ try {
   const mine = (id: string, status?: string) => jobs.jobs.filter((j) => j.name === REMINDER_JOB && j.payload.caseId === id && (!status || j.status === status));
 
   // ---------------------------------------------------------------------------------------------------- W1, W2 on screen
-  const b = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const b = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" })).newPage(); const errs: string[] = [];
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(BASE); await p.evaluate(() => localStorage.setItem("xr-actor", "user-O"));

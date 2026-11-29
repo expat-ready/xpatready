@@ -36,13 +36,13 @@
 //   zsh studio/tools/isolated.sh j58 4458 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j58 4458 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_58.ts j58 4458
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j58", Number(process.argv[3] ?? 4458)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -273,7 +273,7 @@ try {
     sf.status === 200 && !!sfRow && sfRow.balanceMinor === -20000 && sfRow.currency === "CAD" && sfRow.reversalEntryId === revEntry(), { status: sf.status, row: sfRow ?? null });
 
   // the screen: Money › Trust shows the client in red (FO-7s3b's trust area; P-634's red shortfall)
-  const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     await ctx.route(/stripe\.com/, (r) => r.abort());

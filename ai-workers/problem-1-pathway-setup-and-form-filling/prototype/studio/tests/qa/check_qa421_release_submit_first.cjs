@@ -13,7 +13,7 @@
 //   4 after "Submit for review" there, back on Review and release: the Submit step is gone and the hand-off is back.
 // Fails on main 3ea36a0d3 (before #1644): step 2 shows "Hand to the Approver →" and no Submit. US$0, never :4400.
 //   zsh tools/isolated.sh qa_421 4476 start && node tests/qa/check_qa421_release_submit_first.cjs 4476 xr_studio_qa_421 <shots dir> [width]
-const fs = require("fs"); const path = require("path"); const { execFileSync } = require("child_process");
+const path = require("path"); const { execFileSync } = require("child_process");
 const { chromium } = require("../../node_modules/playwright");
 const port = process.argv[2], DB = process.argv[3], SHOTS = process.argv[4], W = Number(process.argv[5] ?? 1024);
 if (!port || port === "4400" || !/^xr_studio_(?!demo)/.test(DB ?? "")) { console.log("usage: <port of an isolated copy, never 4400> <its database> [shots] [width]"); process.exit(2); }
@@ -32,7 +32,7 @@ let failed = 0, passed = 0; const ok = (name, pass, detail) => { pass ? passed++
   const left = ((await call("GET", "/draft", "user-A")).body?.rows ?? []).filter((r) => r.held && /^Not submitted for review/.test(r.why ?? ""));
   ok("setup (P-598): nothing else waits for the author's Submit", left.length === 0, left.map((r) => r.label));
 
-  const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : fs.existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const b = await chromium.launch(require("../../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true }));
   const ctx = await b.newContext({ viewport: { width: W, height: 1000 }, reducedMotion: "reduce" });
   await ctx.addInitScript(() => { try { localStorage.setItem("xr-actor", "user-A"); } catch { /* ignore */ } });
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(e.message));

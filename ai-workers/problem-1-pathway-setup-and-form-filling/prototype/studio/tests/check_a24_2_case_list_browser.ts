@@ -7,13 +7,14 @@
 // Every rule has a passing and a failing case. axe (WCAG 2.2 AA) on the list and the dialog; 375 px without page scroll.
 // Screenshots: product/screens/A24-2/screenshots/. No model call (US$0).
 //   zsh studio/tools/isolated.sh screens_a24l 4444 start && tsx studio/tests/check_a24_2_case_list_browser.ts 4444 xr_studio_screens_a24l
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { call, firms, openCase, PORT, prepare, run, sql, yearsAgo } from "../acceptance/lib/m3.ts";
 import { CASE_NUMBER } from "../contracts/runtime.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const { ok, summary } = recorder();
@@ -39,7 +40,7 @@ const nRow = apiRow(named.id), bRow = apiRow(bare.id);
 ok("A24-2 setup: two cases, numbered; one with its own reference and one or more filings, one with neither",
   CASE_NUMBER.test(nRow?.case_number ?? "") && CASE_NUMBER.test(bRow?.case_number ?? "") && nRow?.reference === `A24L-${run}` && bRow?.reference === null && nRow?.filings > 0 && bRow?.filings === 0, { nRow, bRow });
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage();
 const errors: string[] = []; p.on("pageerror", (e) => errors.push(String(e)));
