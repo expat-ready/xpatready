@@ -7,7 +7,9 @@ This reads the change from <base> to <head> of product/STATE.md and product/RULE
 first cell (P-611a, IDX-21, G-848, A459, A455-A457, ...) whose ID is no longer a row ID of that file must be on <head>, word
 for word as a whole line, in another .md file under product/ (a history/ file, a rules/ side file, ...). An edited row (its
 ID still a row of the file) is not a removal: git history keeps the old text. Lines without an ID cell are not read
-(STATE's prose lines are rewritten every check, P-188's "rewritten by the tech lead").
+(STATE's prose lines are rewritten every check, P-188's "rewritten by the tech lead"). A pointer row ("A242-A282 | rows
+word for word in history/...") is a row like any other: when a wider pointer replaces it, copy it to history too. A file
+deleted whole (the private split's PS-1c moves STATE.md out) is not read: that is not a size trim.
     python3 -I product/tools/records-keep-facts.py --base <rev> --head <rev> [--repo <dir>]
 Exit 0 nothing lost · 1 a row lost (each named, with the rule and the fix) · 2 git could not read the change (fails closed,
 never "ok"). pr-rules runs it on every PR, records-only included (HEAD^1..HEAD of the merge commit).
@@ -41,8 +43,9 @@ def main():
             removed = [l for l in removed if ROW.match(l)]
             if not removed:
                 continue
-            exists = git(a.repo, "ls-tree", "--name-only", a.head, "--", path).strip()
-            now = git(a.repo, "show", f"{a.head}:{path}") if exists else ""
+            if not git(a.repo, "ls-tree", "--name-only", a.head, "--", path).strip():
+                continue   # the whole file deleted (private split PS-1c): not a size trim; git history is the archive
+            now = git(a.repo, "show", f"{a.head}:{path}")
             ids_now = {m.group(1) for m in map(ROW.match, now.splitlines()) if m}
             for line in removed:
                 rid = ROW.match(line).group(1)
@@ -64,7 +67,7 @@ def main():
         return 0
     for f, rid in lost:
         print(f"Rule P-188 (AGENTS rule 8): {f} row {rid} was removed and is not word for word in any other record under "
-              f"product/ on this branch. Fix: move the row unchanged to a product/history/ (or rules/) file in the same PR; "
+              f"product/ on this branch. Fix: move the row unchanged (a pointer row too) to a product/history/ (or rules/) file in the same PR; "
               f"records keep their facts, nothing is cut to fit a size limit.")
     return 1
 

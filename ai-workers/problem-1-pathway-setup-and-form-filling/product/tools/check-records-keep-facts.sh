@@ -55,6 +55,10 @@ reset; printf '%s extra cell |\n' "$(grep '^| A101 ' "$R/STATE.md")" >> "$R/hist
 out=$(run "$H"); r=$?
 ok "BREAK: the row only as part of a longer line is refused (a whole line, word for word)" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
 
+reset; g rm -q -r "$R/STATE.md" "$R/history"; H=$(change "private split: STATE moves out")
+out=$(run "$H"); r=$?
+ok "STATE.md deleted whole with history/ (private split PS-1c) passes: not a size trim (review I1)" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+
 out=$(python3 -I "$C" --repo "$D" --base "$BASE" --head 0000000000000000000000000000000000000bad 2>&1); r=$?
 ok "an unreadable head fails closed, exit 2, never a pass" "$([ $r = 2 ] && grep -q 'fails closed' <<<"$out" && echo 1)" "exit $r: $out"
 
