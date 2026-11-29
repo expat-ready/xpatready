@@ -111,6 +111,12 @@ jobs:
       - name: no personal name in the PR title or body (AGENTS rule 5)
         if: "${{ !cancelled() }}"
         run: printf '%s\n%s\n' "$TITLE" "$BODY" | bash "$T/names-check.sh"
+      # LR-155 rules-enforce-ci (audit row 90 (c); P-251; Lead 19 on #4281): a PR whose title or body names a held part's
+      # HOLD- ID from design/held-parts.txt (read from the PR's head) is refused. Every PR, records-only included. Test:
+      # product/tools/check-held-check.sh.
+      - name: no held part (P-251) is named in the PR title or body
+        if: "${{ !cancelled() }}"
+        run: printf '%s\n%s\n' "$TITLE" "$BODY" | python3 -I "$T/held-check.py"
       # OS-78 (a) (OS P1): every issue_comment workflow skips, at the job, a comment without its words (no runner per
       # comment). Test: product/tools/check-comment-filter.sh.
       - name: comment-triggered workflows filter at the job (OS-78 (a))
