@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_462b9987-443e-470a-aa53-8615b420cbf8 Lead 20 · 29 Nov 14:40 IST (after Lead 19 local_308b4e08 at ~250k beyond its start read, P-446; Opus 5.5 medium, P-788)
+current_lead: local_9e63f005-9d53-4ab9-81cf-bae73edba93b Lead 1 · 30 Nov 00:19 IST (new account after the 29 Nov switch, A471; Lead 20 local_462b9987 on the old account stopped; Opus 5.5 medium, P-788)
 
-updated: 2026-11-29 23:54 IST (clock): **Account switch at 96% weekly (A471): nothing runs on the old account; read the switch block below, then RESUME's top block.**
+updated: 2026-11-30 00:3x IST (clock): **New account (weekly 0% at 00:2x IST, resets 6 Dec 22:30 IST). Lead 1 started, check created (3,33). Mac copy recut onto main; 3 `.claude` files still old (sandbox cannot write them): founder runs the restore command in Lead 1's report. Old uncommitted files kept on branch `lead/2026-11-30-maccopy-backup`.**
 
 ## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
 
@@ -19,6 +19,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 |---|---|---|
 | A435-A448 | 27-28 Nov | rows moved word for word | `history/STATE-2026-11-28-1825-lead13-asks-A435-A448-rows.md` |
 | A419-A434 | 27 Nov | wave 2, token efficiency, enforcement, health, stale branches (A423, A425, A427, A429-A434 open) | word for word: `history/STATE-2026-11-27-1458-lead6-asks-A419-A434-rows.md` |
+| A472 | 30 Nov 00:19 | founder typed `/lead` on the new account | Lead 1: guard passed (copy recut, no other Lead running), check created; asked whether product lanes start now or at ~06:00-07:00 IST (P-866) |
 | A471 | 29 Nov 23:4x | "I think we have to plan for the account change. Okay, so make sure that go and cloud about AI and GitHub and everywhere, and make sure that none of the work get resumed. So you wait for the you update all the state and rules and every file so that I can do the account change." | Lead 20: claude.ai checked (all lanes stopped; the hourly Lab lane starter routine paused, its last run told to stop), GitHub checked (all work on GitHub, main green, 2 PRs open), STATE switch block and RESUME top block rewritten, records PR merged |
 | A470 | 29 Nov 15:2x | "If you want, you can create a standby, right? And finish everything. And please keep a monitor Claude.ai. You can log in. There are some links which are waiting for a response and follow all of your info. enforced rules." | Lead 20: standby start tried at once (refused twice: Mac load over 16, retried each check); app view in the built-in browser every check, waiting lanes answered in their claude.ai pages (rules-enforce-ci: option 3), PR questions #4285, #4305 answered |
 | A467 | 29 Nov 14:1x | "you have to do yourself in the inbuilt browser. Everything is logged in. And is this rule is enforced right now? If not, then enforce it ... why you're asking ... I asked multiple questions. You are just ignoring my questions ... go through the prompt history and check" | Lead 19: closed #4272 and made the tech-lead team visible in the built-in browser; cause: the LR-176 Stop check excused any message quoting a refused tool call; fix #4294 (a refusal counts only after the browser was tried in the same turn); Mac copy moved onto main (72 behind); today's founder questions re-checked |
@@ -48,4 +49,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-Account of 27 Nov: … Lead 9 (local_e9b535bc, 20:51), Lead 10 (local_68bddbc4, 28 Nov 00:21), Lead 11 (local_574cc0be, 08:26), Lead 12 (local_20a76d0f, 10:21), Lead 13 (local_6d6761de, 13:07), Lead 14 (local_860bb0bd, 18:22), Lead 15 (local_5e450c9d, 29 Nov 01:30), Lead 16 (local_49d21fea, 07:03), Lead 17 (local_fabd5fdd, 29 Nov 08:47), Lead 18 (local_4ad9631e, 13:03), Lead 19 (local_308b4e08, 29 Nov 13:43), Lead 20 (local_462b9987, 29 Nov 14:40, current). Earlier, word for word: `history/STATE-2026-11-28-1020-lead11-leads-in-order.md`.
+Account of 27 Nov: … Lead 9 (local_e9b535bc, 20:51), Lead 10 (local_68bddbc4, 28 Nov 00:21), Lead 11 (local_574cc0be, 08:26), Lead 12 (local_20a76d0f, 10:21), Lead 13 (local_6d6761de, 13:07), Lead 14 (local_860bb0bd, 18:22), Lead 15 (local_5e450c9d, 29 Nov 01:30), Lead 16 (local_49d21fea, 07:03), Lead 17 (local_fabd5fdd, 29 Nov 08:47), Lead 18 (local_4ad9631e, 13:03), Lead 19 (local_308b4e08, 29 Nov 13:43), Lead 20 (local_462b9987, 29 Nov 14:40). New account of 30 Nov: Lead 1 (local_9e63f005, 30 Nov 00:19, current). Earlier, word for word: `history/STATE-2026-11-28-1020-lead11-leads-in-order.md`.
