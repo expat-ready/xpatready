@@ -1,4 +1,4 @@
-# Rule register (as of **P-868**, 30 Nov 00:3x IST; earlier: `history/RULES-2026-11-30-0110-lead1.md`)
+# Rule register (as of **P-869**, 30 Nov 00:3x IST; earlier: `history/RULES-2026-11-30-0110-lead1.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -9,7 +9,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 ## Goal and order (detail: `rules/goal-and-order.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
-| G-847 | Lab only, product paused (P-864 amends P-863); honesty checks merged by 07:00 IST 30 Nov (nightly re-run of Proven lab rows, top-15 rules as GitHub blocks, unwired hooks wired or retired, enforced counted only when a machine blocks), product lanes start 08:00 IST 30 Nov or the founder's first message after it (P-868 amends P-866, P-865's speed gate done); target 10 Works a day. | prose (STATE) | P-868, 30 Nov |
+| G-847 | Lab only, product paused (P-864 amends P-863); honesty checks merged by 07:00 IST 30 Nov (nightly re-run of Proven lab rows, top-15 rules as GitHub blocks, unwired hooks wired or retired, enforced counted only when a machine blocks), product lanes start 08:00 IST 30 Nov or the founder's first message after it (P-868 amends P-866, P-865's speed gate done); target 10 Works a day. Daily honesty tracking without anyone remembering: nightly job rewrites a pinned GitHub issue and opens one per failure; check-docs refuses a new prose-only rule without a reason or planned check and any drop in machine counts (P-869). | prose (STATE) | P-868, 30 Nov |
 | IDX-30 | P-850, P-851, P-854-P-859 in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
 | G-848 | Word for word in `rules/goal-and-order.md` › G-848 line (moved 29 Nov, size wall). | CI: queue-gate.sh (owed, lab-automation) | P-848, 27 Nov |
 | G-849 | Word for word in `rules/goal-and-order.md` › G-849 line (moved 29 Nov, size wall). | prose (approvals.yml owed, lab-ship-security) | P-849, 27 Nov |

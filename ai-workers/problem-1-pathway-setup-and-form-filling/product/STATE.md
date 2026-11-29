@@ -2,7 +2,7 @@
 
 current_lead: local_9e63f005-9d53-4ab9-81cf-bae73edba93b Lead 1 · 30 Nov 00:19 IST (new account after the 29 Nov switch, A471; Lead 20 local_462b9987 on the old account stopped; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 01:06 IST (clock): **New account (weekly 0% at 00:2x IST, resets 6 Dec 22:30 IST). Lead 1 started, check created (3,33). Mac copy recut onto main; 3 `.claude` files still old (sandbox cannot write them): founder runs the restore command in Lead 1's report. Old uncommitted files kept on branch `lead/2026-11-30-maccopy-backup`.**
+updated: 2026-11-30 01:10 IST (clock): **New account (weekly 0% at 00:2x IST, resets 6 Dec 22:30 IST). Lead 1 started, check created (3,33). Mac copy recut onto main; 3 `.claude` files still old (sandbox cannot write them): founder runs the restore command in Lead 1's report. Old uncommitted files kept on branch `lead/2026-11-30-maccopy-backup`.**
 
 ## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
 
@@ -13,9 +13,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 |---|---|---|
 | A435-A448 | 27-28 Nov | rows moved word for word | `history/STATE-2026-11-28-1825-lead13-asks-A435-A448-rows.md` |
 | A419-A434 | 27 Nov | wave 2, token efficiency, enforcement, health, stale branches (A423, A425, A427, A429-A434 open) | word for word: `history/STATE-2026-11-27-1458-lead6-asks-A419-A434-rows.md` |
-| A480 | 30 Nov 01:1x | "tell me the plan for next 12, 24, and 36 hours? And can you closely monitor and how would you feel about initial lab and enforcement and now, especially after tomorrow morning?" | Lead 1: plan and confidence given in chat 01:1x IST |
-| A479 | 30 Nov 00:5x | "For GitHub also ... you have my pre-approval to log into the inbuilt browser ... manually manage everything on my behalf. And AWS also same thing. If anything is in the plan" | Lead 1, 00:5x: pane checked: GitHub signed out, AWS signed out (the Lead cannot type passwords: founder signs in or imports cookies for github.com only). GitHub in the pane is needed tonight (browser fallback for refused labels, ready, check-only merges); AWS is not in tonight's plan (R1.15 secrets waits on it later) |
-| A478 | 30 Nov 00:4x | "/lead-watch full.. Can you prepare yourself for the autonomous work ... work autonomously whole night ... get the job done when I'm awake?"; then approved for tonight only (to 08:00 IST): "Wire hooks after review", "Replace stuck lab lanes", "Start product at 08:00", "Merge check-only fixes" | Lead 1: night plan in Start here; keep-awake on; standby Lead 2 started (local_da05d8b3); founder to sign in to claude.ai in the built-in pane (signed out: app view and browser lane starts need it) |
+| A481 | 30 Nov 01:1x | "how we will be finding that what is missing and who's going to enforce this ... if I forget, he will forget ... how I will be getting report what is getting failed"; chose GitHub issue; "in the same plan work ... not ... over engineering" | Lead 1: P-869 (daily pinned issue + issue per failure from lane A's nightly job; no-backwards gate in check-docs by lane B; standing lab lane and its routine in the morning) |
+| A478-A480 | 30 Nov 00:4x-01:1x | night approvals (in Start here); GitHub and AWS browser pre-approval (both signed in later: GitHub yes, AWS not needed tonight); 12/24/36 h plan | rows word for word: `history/STATE-2026-11-30-0115-lead1-asks-A478-A480-rows.md` |
 | A475-A477 | 30 Nov 00:2x-00:3x | P-868 times; 15 parked PRs to draft (back to ready 08:00); #4346 closed, lanes A and B | rows word for word: `history/STATE-2026-11-30-0100-lead1-asks-A475-A477-rows.md` |
 | A472-A474 | 30 Nov 00:19-00:2x | `/lead`; lab and enforcement confidence (answered: ~9/163 rules machine-enforced, Proven = one self-check); restart | rows word for word: `history/STATE-2026-11-30-0036-lead1-asks-A472-A474-rows.md` |
 | A467-A471 | 29 Nov 14:1x-23:4x | browser self-help, standby, account switch | rows word for word: `history/STATE-2026-11-30-0035-lead1-asks-A467-A471-rows.md` |
