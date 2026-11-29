@@ -13,6 +13,7 @@ import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2]), DB = process.argv[3], SHOTS = process.argv[4] ?? null;
 if (!PORT || PORT === 4400 || !/^xr_studio_(?!demo)/.test(DB ?? "")) { console.error("usage: <port of an isolated copy, never 4400> <its database> [shots folder]"); process.exit(2); }
@@ -28,7 +29,7 @@ const caseId = sql(`select id from runtime_case where reference='${ref}' order b
 if (!caseId) { console.error(`no Sample case ${ref} on this copy: run tests/check_bk13_zero_code_run.ts first`); process.exit(2); }
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
-const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
   await ctx.addInitScript((a) => { localStorage.setItem("xr-actor", a); }, OFFICER);

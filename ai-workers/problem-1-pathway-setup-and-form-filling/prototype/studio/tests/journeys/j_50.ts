@@ -32,13 +32,14 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Locator, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j50", Number(process.argv[3] ?? 4477)];
@@ -74,7 +75,7 @@ const readOf = (staffId: string, leadId: string) => sql(`select coalesce(read_at
 ok("J-50 setup: the Sample firm with its front office; the Owner (user-R), the Case Officer (user-O) and the second representative (user-T); another firm's Owner; no notices or switches left for R, O and T",
   !!A && !!B && !!R.id && !!O.id && !!T.id && !!BOWNER && fo.failed.length === 0 && rowsOf(O.id) + rowsOf(T.id) + rowsOf(R.id) === 0, { R: R.email, O: O.email, T: T.email, BOWNER });
 
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 150 : 0, ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 150 : 0 }));
 const errors: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `j50-${name}.png`), fullPage: true }).catch(() => undefined);
 const newPage = async (width = 1440, token?: string) => {

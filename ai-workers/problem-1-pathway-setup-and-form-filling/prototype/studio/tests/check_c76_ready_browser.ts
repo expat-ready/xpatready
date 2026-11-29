@@ -12,11 +12,12 @@
 // No model call (US$0).
 //   zsh studio/tools/isolated.sh rt_c76b 4432 start && tsx studio/tests/check_c76_ready_browser.ts 4432 xr_studio_rt_c76b
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Locator, type Page } from "playwright";
 import { CLIENT, PORT, agent, answer, call, confirmAll, fillEverything, filingOf, firms, needVisitorVisa, openCase, prepare, readinessOf, sql, yearsAgo } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "C7.6", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -55,7 +56,7 @@ const fid = fl?.id ?? "";
 ok("setup: one filing, not ready, with open warnings (checkpoint)", !!fid && rd?.ready === false && (rd?.warns.length ?? 0) > 0, rd ? { blocks: rd.blocks.map((b) => b.code), warns: rd.warns.map((w) => w.code) } : null);
 const nameOf = (id: string | null) => f.firm?.users.find((u) => u.actor === id)?.name ?? id ?? "";
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });

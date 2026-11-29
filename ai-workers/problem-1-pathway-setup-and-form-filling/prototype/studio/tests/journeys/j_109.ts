@@ -21,7 +21,7 @@
 // Run from prototype/ (US$0, no model call; HEADED=1 for a visible browser):
 //   zsh studio/tools/isolated.sh j109 4436 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j109 4436 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_109.ts j109 4436
 import "reflect-metadata";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -33,6 +33,7 @@ import { zonedInstant, type FirmCalendar } from "../../api/src/platform/calendar
 import { ACK_REMINDER_JOB, ackReminderKey } from "../../api/src/platform/complaints/complaints.ts";
 import { BUSINESS_HOURS, CLOSED_DAYS, readSetting, TIME_ZONE, writeSetting } from "../../api/src/platform/settings.ts";
 import { dayTime, nowLocal } from "../../web/src/modules/platform/complaints/contract.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j109", Number(process.argv[3] ?? 4436)];
 const BASE = `http://127.0.0.1:${PORT}`, DB_URL = `postgresql://xr_studio@127.0.0.1:54329/xr_studio_${NAME}`;
@@ -70,7 +71,7 @@ const receivedAt = zonedInstant(RECEIVED.slice(0, 10), RECEIVED.slice(11), cal.z
 const due = acknowledgeBy(receivedAt, cal), dueOpen = acknowledgeBy(receivedAt, { ...cal, closedDays: cal.closedDays.filter((d) => d !== CLOSED_DAY) });
 ok("J-109 setup: the Sample firm's Owner and Case Manager, a Read-only person, and Fri 13 Nov a closed day", !!R.id && !!T.id && cal.closedDays.includes(CLOSED_DAY));
 
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [], keys: (string | undefined)[] = [];
 async function as(tok: string): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();

@@ -32,12 +32,13 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 import { chromium, type Page } from "playwright";
 import { textPdf } from "../../acceptance/lib/fixtures.ts";
 import { client, recorder, type Res } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j8", Number(process.argv[3] ?? 4438)];
@@ -229,7 +230,7 @@ await db.$disconnect();
 
 // ----------------------------------------------------------------------------------------------------- the walk
 ok("J-8 W1 setup: the stage moved (one stage line at least, every one with the case id and the officer's word)", go?.status === 201 && stageLines.length >= 1 && stageLines.every((l) => l.case_id === CASE && l.actor === OFFICER), { go: go?.status, body: go?.status === 201 ? undefined : go?.body, lines: stageLines.map((l) => [l.action, l.entity]) });
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const axeClean = async (page: Page, where: string) => { const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze(); ok(`J-8 axe: ${where} has no WCAG A/AA violation`, r.violations.length === 0, r.violations.map((v) => `${v.id}: ${v.nodes.length}`)); };
 const noSideways = async (page: Page, where: string) => { for (const w of [1024, 1440]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(200); const sw = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); ok(`J-8 ${where} at ${w} px: no sideways scroll`, sw <= 1, sw); } };
 const as = async (actor: string) => { const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }); await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, actor); return ctx.newPage(); };

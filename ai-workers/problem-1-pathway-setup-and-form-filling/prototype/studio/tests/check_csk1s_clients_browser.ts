@@ -15,7 +15,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -24,6 +24,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { OFFER_REFUSED } from "../api/src/case-clients/prospect-won.ts";
 import { ClientOfferView } from "../contracts/runtime.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4643), process.argv[3] ?? "xr_studio_csk1s_clients"];
@@ -97,7 +98,7 @@ const wonClient = async (given: string) => { const p = await prospect(given); co
 const casesOf = (clientId: string) => Number(sql(`select count(*) from runtime_case where client_id = '${clientId}'`));
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 200 : 0, ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 200 : 0 }));
 const errs: string[] = [];
 /** A tab signed in as one staff session, acting on the case pages as `actor` (the simulated person of the same firm). */
 const tab = async (token: string, actor = "user-O") => {

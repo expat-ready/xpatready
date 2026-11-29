@@ -36,7 +36,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -46,6 +46,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { firmInTransaction } from "../../api/src/platform/firm-scope.ts";
 import { recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j24", PORT = Number(process.argv[3] ?? 4424), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -112,7 +113,7 @@ const ownerTok = (await call(MAIN, "POST", "/api/platform/session/local", { body
 ok("J-24 setup: the two Sample firms have their own web addresses; each has the run's public type; our Platform Admin and Support and the firm's Owner can sign in",
   !!addrA0 && !!addrB && addrA0 !== addrB && fo.failed.length === 0 && !!adminTok && !!supportTok && !!ownerTok, { addrA0, addrB, admin: !!adminTok, support: !!supportTok, owner: !!ownerTok });
 
-const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0 }));
 const errors: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }).catch(() => undefined);
 const newPage = async (width = 1440) => { const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }); const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e))); return p; };
