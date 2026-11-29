@@ -2,7 +2,7 @@
 
 current_lead: local_9e63f005-9d53-4ab9-81cf-bae73edba93b Lead 1 · 30 Nov 00:19 IST (new account after the 29 Nov switch, A471; Lead 20 local_462b9987 on the old account stopped; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 00:3x IST (clock): **New account (weekly 0% at 00:2x IST, resets 6 Dec 22:30 IST). Lead 1 started, check created (3,33). Mac copy recut onto main; 3 `.claude` files still old (sandbox cannot write them): founder runs the restore command in Lead 1's report. Old uncommitted files kept on branch `lead/2026-11-30-maccopy-backup`.**
+updated: 2026-11-30 00:36 IST (clock): **New account (weekly 0% at 00:2x IST, resets 6 Dec 22:30 IST). Lead 1 started, check created (3,33). Mac copy recut onto main; 3 `.claude` files still old (sandbox cannot write them): founder runs the restore command in Lead 1's report. Old uncommitted files kept on branch `lead/2026-11-30-maccopy-backup`.**
 
 ## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
 
@@ -19,11 +19,10 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 |---|---|---|
 | A435-A448 | 27-28 Nov | rows moved word for word | `history/STATE-2026-11-28-1825-lead13-asks-A435-A448-rows.md` |
 | A419-A434 | 27 Nov | wave 2, token efficiency, enforcement, health, stale branches (A423, A425, A427, A429-A434 open) | word for word: `history/STATE-2026-11-27-1458-lead6-asks-A419-A434-rows.md` |
-| A476 | 30 Nov 01:2x | chose "You mark 15 as drafts (Recommended)" (lane cap 16/12 blocked the honesty-check lanes; the classifier refused the Lead's first try) | Lead 1, 01:2x IST: #3808 #3733 #3701 #3692 #3681 #3675 #3659 #3647 #3635 #3633 #3421 #3411 #3303 #3219 #2129 set to draft (parked since P-864); **set them back to ready at 08:00 IST with the product restart (P-868)**; cap now 3/12 |
-| A475 | 30 Nov 01:0x | "for product lean ... finish everything by 7 ... in the morning ... by 8, and then we will start product lanes" | Lead 1: restated, asked; founder chose "Done 07:00, product 08:00" (P-868) |
-| A474 | 30 Nov 00:5x | "you wanted me to restart the Claude Code, right? ... do I need to do everything time or what? What was this all about?" | Lead 1: answered (restart was not needed but harmless; one-off because the copy fell 153 behind; session start keeps it on main now) |
-| A473 | 30 Nov 00:4x | "How much percent you are confident that if they are live in March, that those lab will actually work ... and the enforcement will be enforced? ... I keep finding that a lot of stuff which are live is not enforced or it is not as per the lab. Is it my misunderstanding, or are you testing it enough ...?" | Lead 1: answered with measured numbers (RULES enforcer column, lab register gates, 27 Nov audit); recommendation asked |
-| A472 | 30 Nov 00:19 | founder typed `/lead` on the new account | Lead 1: guard passed (copy recut, no other Lead running), check created; asked whether product lanes start now or at ~06:00-07:00 IST (P-866) |
+| A477 | 30 Nov 00:3x | chose "Close #4346 for now (Recommended)" (lab cap 2 counted the old account's stopped routine draft) | Lead 1, 00:35 IST: #4346 closed with a comment; reopen when LR-123 resumes. Lanes requested 00:3x (cloud, Opus 5.5 medium): "lab · honesty A" (P-868 (1),(4), task_905984ee), "lab · honesty B" (LR-155, P-868 (2),(3), task_3ef1a4c5); target 07:00 IST |
+| A476 | 30 Nov 00:3x | chose "You mark 15 as drafts (Recommended)" (lane cap 16/12 blocked the honesty-check lanes; the classifier refused the Lead's first try) | Lead 1, 00:3x IST: #3808 #3733 #3701 #3692 #3681 #3675 #3659 #3647 #3635 #3633 #3421 #3411 #3303 #3219 #2129 set to draft (parked since P-864); **set them back to ready at 08:00 IST with the product restart (P-868)**; cap now 3/12 |
+| A475 | 30 Nov 00:2x | "for product lean ... finish everything by 7 ... in the morning ... by 8, and then we will start product lanes" | Lead 1: restated, asked; founder chose "Done 07:00, product 08:00" (P-868) |
+| A472-A474 | 30 Nov 00:19-00:2x | `/lead`; lab and enforcement confidence (answered: ~9/163 rules machine-enforced, Proven = one self-check); restart | rows word for word: `history/STATE-2026-11-30-0036-lead1-asks-A472-A474-rows.md` |
 | A467-A471 | 29 Nov 14:1x-23:4x | browser self-help, standby, account switch | rows word for word: `history/STATE-2026-11-30-0035-lead1-asks-A467-A471-rows.md` |
 | A464-A466 | 29 Nov 13:3x-14:0x | rules lanes, restart plan, "out of date removed right away" | rows word for word: `history/STATE-2026-11-29-1430-lead19-asks-A464-A466-rows.md` |
 | A462-A463 | 29 Nov 13:2x-13:4x | lab only (P-864); restart target (P-865) | rows word for word: `history/STATE-2026-11-29-1338-lead18-asks-A460-A461-rows.md` |

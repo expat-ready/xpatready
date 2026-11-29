@@ -1,4 +1,4 @@
-# Rule register (as of **P-868**, 30 Nov 01:1x IST; earlier: `history/RULES-2026-11-30-0110-lead1.md`)
+# Rule register (as of **P-868**, 30 Nov 00:3x IST; earlier: `history/RULES-2026-11-30-0110-lead1.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
