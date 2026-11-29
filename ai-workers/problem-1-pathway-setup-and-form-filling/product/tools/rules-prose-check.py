@@ -16,12 +16,17 @@ their triage is rules/prose-only-g4-candidates.md).
 Exit 0 ok · 1 a row without either (each named, with the rule and the fix) · 2 git could not read RULES.md (fails closed,
 never "ok"; RULES.md present on one side only, moved or deleted, also exits 2: this check reads only that path, so a move
 switches nothing off unseen). Cells are split on unescaped pipes, rows read only under the register header. pr-rules runs it on every
-PR, records-only included. Test: check-rules-prose.sh. US$0, no network."""
+PR, records-only included. Test: check-rules-prose.sh. US$0, no network.
+P-869 (founder, 30 Nov) (2): the machine-enforced count may not drop. A row is machine-enforced when its Enforced-by cell
+is not prose, has no "part" or "owed", and names CI, a hook or GitHub (the same split as lab-progress.py's rules line,
+#4350). When the head has fewer such rows than the base, the check fails, naming each row that stopped counting."""
 import argparse, re, subprocess, sys
 
 PATH = "ai-workers/problem-1-pathway-setup-and-form-filling/product/RULES.md"
 ROW = re.compile(r"^\|\s*([A-Z]+-[0-9A-Za-z.]+)\s*\|")
 HEADER = re.compile(r"^\|\s*ID\s*\|\s*Rule\s*\|\s*Enforced by\s*\|\s*As of\s*\|")
+PART = re.compile(r"\b(part|owed)\b", re.I)
+MACHINE = re.compile(r"\b(CI|hook|GitHub)\b")
 OK = re.compile(r"\b(LR|OS)-[0-9]+\b|\bjudgement:\s*[^\s)]", re.I)
 
 
@@ -51,6 +56,11 @@ def rows(repo, rev):
     return out
 
 
+def machine(cell):
+    """True when an Enforced-by cell is machine-enforced: not prose, no part or owed, names CI, a hook or GitHub."""
+    return bool(cell) and not cell.lower().startswith("prose") and not PART.search(cell) and bool(MACHINE.search(cell))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
@@ -76,9 +86,17 @@ def main():
             continue   # prose already; triaged elsewhere
         if not OK.search(cell):
             bad.append((rid, cell, "new" if old is None else f"was \"{old}\""))
-    if not bad:
-        print("rules-prose-check: every new or newly prose RULES row names its LR row or why it stays judgement")
+    m0 = {r for r, c in before.items() if machine(c)}
+    m1 = {r for r, c in after.items() if machine(c)}
+    if not bad and len(m1) >= len(m0):
+        print("rules-prose-check: every new or newly prose RULES row names its LR row or why it stays judgement; "
+              f"machine-enforced rows {len(m0)} -> {len(m1)}")
         return 0
+    if len(m1) < len(m0):
+        gone = ", ".join(f"{r} (now \"{after[r]}\")" if r in after else f"{r} (row removed)" for r in sorted(m0 - m1))
+        print(f"Rule P-869: the machine-enforced rules in RULES.md drop from {len(m0)} on the base to {len(m1)} on this PR "
+              f"(no longer counted: {gone}). Fix: keep the CI, hook or GitHub enforcer in the row's Enforced-by cell, or "
+              f"replace it with another one; taking an enforcer away is the founder's decision, asked through the tech lead.")
     for rid, cell, why in bad:
         print(f"Rule P-611a: RULES.md row {rid} ({why}) is enforced by \"{cell}\" with no lab row and no reason, so it "
               f"would live as text only. Fix: name the enforcer (hook:, CI:, script:), or write \"prose (LR-NNN: <what "
