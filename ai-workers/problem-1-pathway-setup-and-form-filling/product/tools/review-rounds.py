@@ -6,7 +6,14 @@ A reviewer round is one PR comment, by someone with write access (OWNER, MEMBER,
 a public repository), with a line that starts "Reviewer: <verdict>" (Approve, Changes, Changes requested, Request
 changes, Block, Reject; markdown * _ ` ignored). Bots never count. Rounds 1 and 2 pass. Round k > 2 passes only when a
 write-access comment has a line starting "Lead allows round N:" with N >= k (so "Lead allows round 3:" allows a third
-round; a fourth needs "Lead allows round 4:"). A PR with the `records` label is exempt (P-385: the Lead's records
+round; a fourth needs "Lead allows round 4:"). Or, without the Lead (Lead 17, 29 Nov: "a fresh independent reviewer's
+decision ... so round 3+ never waits on the Lead or the founder"; P-293's "or a fresh reviewer"): a write-access comment
+line starting "Fresh reviewer: <verdict> [<sha>]" (the same verdict words; not quoted with ">") posted once the limit is
+reached is a fresh reviewer's decision. It starts a new count: it is round 1 of that reviewer (an Approve's SHA counts as
+approved), so that reviewer has one more round within the limit, and the rounds before it no longer count (a "Lead allows
+round N:" line already posted still applies). Before the limit such a line is an ordinary round, so a reviewer cannot
+reset its own count; a third reviewer needs the second's limit reached. Who is fresh (a reviewer context with no earlier
+round on this PR) is REVIEW.md §6's rule; the tool cannot see it. A PR with the `records` label is exempt (P-385: the Lead's records
 approvals are not review rounds). Limit, stated for the Lead (#2749 review M3): only rounds posted as such a line
 count; a round summarised in prose, or posted as "Verdict: ..." or "Block on <sha>", is not seen. A repeated
 "Reviewer: Approve <sha>" for a SHA (7+ hex, full or prefix) an earlier counted comment already approved is the same
@@ -33,6 +40,8 @@ TEAM = {"OWNER", "MEMBER", "COLLABORATOR"}
 VERDICT = re.compile(r"^\s*(?:>\s*)?reviewer:\s*(approve[sd]?|changes(?: requested)?|requests? changes|block(?:ed|er)?|"
                      r"reject(?:ed)?|needs? changes)\b", re.I | re.M)
 ALLOW = re.compile(r"^\s*(?:>\s*)?lead allows round\s+(\d+)\s*:", re.I | re.M)
+FRESH = re.compile(r"^\s*fresh reviewer:\s*(approve[sd]?|changes(?: requested)?|requests? changes|block(?:ed|er)?|"
+                   r"reject(?:ed)?|needs? changes)\b(?:\s+([0-9a-f]{7,40})\b)?", re.I | re.M)
 APPROVED_SHA = re.compile(r"^\s*(?:>\s*)?reviewer:\s*approve[sd]?\s+([0-9a-f]{7,40})\b", re.I | re.M)
 CONTEXT = "review-rounds"
 
@@ -51,6 +60,23 @@ def judge(comments):
         if c.get("author_association") not in TEAM:
             continue
         body = re.sub(r"[*_`]", "", c.get("body") or "")
+        fresh = FRESH.findall(body)
+        if fresh and rounds >= allowed:   # the limit is reached: a fresh reviewer's decision, a new count (Lead 17, P-293)
+            verdict, sha = fresh[-1]
+            rounds, ids = 1, [str(c.get("id", "?"))]
+            approved = [sha.lower()] if verdict.lower().startswith("approve") and sha else []
+            for n in ALLOW.findall(body):
+                allowed = max(allowed, int(n))
+            continue
+        if fresh:   # before the limit a "Fresh reviewer:" line is an ordinary round (a reviewer cannot reset its own count)
+            verdict, sha = fresh[-1]
+            ok_sha = verdict.lower().startswith("approve") and sha
+            if not (ok_sha and any(same_sha(sha.lower(), y) for y in approved)):
+                rounds += 1; ids.append(str(c.get("id", "?")))
+            approved = approved + [sha.lower()] if ok_sha else []
+            for n in ALLOW.findall(body):
+                allowed = max(allowed, int(n))
+            continue
         if VERDICT.search(body):
             shas = [x.lower() for x in APPROVED_SHA.findall(body)]
             verdicts = VERDICT.findall(body)
@@ -67,8 +93,8 @@ def judge(comments):
         extra = " (Lead allowed up to %d)" % allowed if allowed > 2 else ""
         return True, rounds, allowed, "%d reviewer round(s), limit %d%s" % (rounds, allowed, extra)
     return False, rounds, allowed, ("%d reviewer rounds, limit %d: round %d needs a PR comment line "
-                                    "\"Lead allows round %d: <reason>\" from the tech lead, or a fresh reviewer's "
-                                    "decision by the Lead (P-293, P-783 (1))" % (rounds, allowed, allowed + 1, allowed + 1))
+                                    "\"Lead allows round %d: <reason>\" from the tech lead, or a fresh independent reviewer's "
+                                    "decision as a line \"Fresh reviewer: <verdict> <sha>\" (P-293, P-783 (1); Lead 17)" % (rounds, allowed, allowed + 1, allowed + 1))
 
 
 class API:
