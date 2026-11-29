@@ -111,6 +111,11 @@ jobs:
       - name: no personal name in the PR title or body (AGENTS rule 5)
         if: "${{ !cancelled() }}"
         run: printf '%s\n%s\n' "$TITLE" "$BODY" | bash "$T/names-check.sh"
+      # LR-155 slice (audit 27 Nov row 84; P-611a): a RULES.md row new in this PR names its enforcer, or "prose (<why>)";
+      # a bare "prose" fails. Every PR, records-only included. Test: product/tools/check-rules-prose-check.sh.
+      - name: a new rule names its enforcer or why none (P-611a)
+        if: "${{ !cancelled() }}"
+        run: python3 -I "$T/rules-prose-check.py" --base HEAD^1
       # OS-78 (a) (OS P1): every issue_comment workflow skips, at the job, a comment without its words (no runner per
       # comment). Test: product/tools/check-comment-filter.sh.
       - name: comment-triggered workflows filter at the job (OS-78 (a))
