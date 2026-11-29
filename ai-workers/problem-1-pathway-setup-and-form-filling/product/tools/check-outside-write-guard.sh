@@ -70,6 +70,16 @@ both allow "allowed in the team's clone: gh repo edit of our repository by name"
 for t in mcp__Gmail__create_reply_draft mcp__Gmail__draft_reply mcp__mailbox__forward_rules_list; do
   both allow "allowed: $t (a draft or a listing, not mail sent)" "$t" "$(mcpin "$t" '{"q":"x"}')"; done
 
+# Round 2 review of #4292: sending a draft is mail sent (R2-1); a URL after a switch is the selector (R2-N1); a << inside
+# quotes starts no heredoc (R2-N2).
+for t in mcp__Gmail__send_draft mcp__claude_ai_Gmail__send_draft mcp__gmail__drafts_send mcp__mailchimp__send_campaign mcp__Outlook__reply_all_message; do
+  both deny "refused: $t (sending a draft or a campaign is mail sent)" "$t" "$(mcpin "$t" '{"id":"x"}')"; done
+for t in mcp__Gmail__list_sent_messages mcp__Gmail__get_message mcp__Gmail__update_draft_reply; do
+  both allow "allowed: $t (a lookup or a draft)" "$t" "$(mcpin "$t" '{"q":"x"}')"; done
+for c in 'gh pr close -d https://github.com/team-org/product/pull/5' 'gh pr comment -e https://github.com/team-org/product/pull/5' \
+         'gh pr review -c https://github.com/team-org/product/pull/5 -b x' $'git commit -m "doc: cat <<EOF example"\ngit push team HEAD'; do
+  both deny "refused: ${c//$'\n'/ ⏎ }" Bash "$(bashin "$c")"; done
+
 # Allowed: reads anywhere, writes in our own repositories, other tools.
 for c in 'gh pr create --title x --body y' 'gh pr create -R expat-ready/xpatready -t x' 'gh pr comment 5 -R expat-ready/private -b x' \
          'gh api -X POST repos/expat-ready/xpatready/issues/5/comments -f body=x' 'git push -u origin HEAD' 'git push' \
