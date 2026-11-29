@@ -48,6 +48,10 @@ out=$(printf 'not a sha line\n' | run); r=$?
 ok "an unreadable input line fails closed, exit 2" "$([ $r = 2 ] && grep -q 'fails closed' <<<"$out" && echo 1)" "exit $r: $out"
 out=$(printf '%s %s %s %s\n' "$CLEAN" "$C1" 0000000000000000000000000000000000000bad "$CMB" | run); r=$?
 ok "a commit git does not have fails closed, exit 2, never a pass" "$([ $r = 2 ] && echo 1)" "exit $r: $out"
+GB="$D/gitstub"; mkdir -p "$GB"; REAL_GIT=$(command -v git)
+printf '#!/usr/bin/env bash\n# merge-tree exits 1 with no tree (as some git versions do on a missing commit); every other call is real git\n[ "$3" = merge-tree ] && exit 1\nexec "%s" "$@"\n' "$REAL_GIT" > "$GB/git"; chmod +x "$GB/git"
+out=$(printf '%s %s %s %s\n' "$CLEAN" "$C1" "$C2" "$CMB" | PATH="$GB:$PATH" python3 -I "$C" --repo "$D" 2>&1); r=$?
+ok "merge-tree exit 1 with no tree printed is an error, exit 2, never a conflict (any git version)" "$([ $r = 2 ] && grep -q 'fails closed' <<<"$out" && echo 1)" "exit $r: $out"
 out=$(printf '' | run); r=$?
 ok "no merges of main passes" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 # The CI path (review I2): main-merges-ci.sh with a stub gh that answers from canned GitHub JSON through the real jq
