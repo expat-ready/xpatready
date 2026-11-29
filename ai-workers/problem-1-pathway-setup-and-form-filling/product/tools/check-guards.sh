@@ -6,8 +6,8 @@
 # --part i/n (Lead 5, 23 Nov: 363 rows no longer fit one 45-minute job): parts 1..n together run each test and each row
 # exactly once (check-guard-parts.sh); guards.yml runs the parts as a matrix. Since Lead 16 (29 Nov, P-863) guards-select.py
 # deals them by measured time (guards-times.tsv), and with --changed (a file of changed paths) or --changed-git (the PR's
-# test merge, HEAD^1..HEAD) only the mutation rows those files can affect run; every plain test still runs, and an
-# unmapped file or a change to this runner runs every row (fail closed). --list prints what the part would run
+# test merge, HEAD^1..HEAD) only the tests and mutation rows those files can affect run (guards-map.tsv: what each test
+# opened under strace); an unmapped file or a change to this runner runs everything (fail closed). --list prints what the part would run
 # (TEST <file>, ROW <index> <guard>), runs nothing; --plan prints the selection and how many parts it needs.
 set -u
 mutate=0; part=1; parts=1; list=0; plan=0; changed=()
@@ -61,7 +61,7 @@ TESTS="$TESTS check-red-on-old.sh"   # A351 C1: red on the old code
 MUT=""; ITEMS=$(mktemp "${TMPDIR:-/tmp}/guard-items.XXXXXXXX") || { echo "no temp file: nothing was checked"; exit 2; }
 for gd in $(cd "$TOOLS/guards.d" 2>/dev/null && LC_ALL=C ls -- *.sh 2>/dev/null); do . "$TOOLS/guards.d/$gd"; done
 # which guards.d file each row came from (a PR changing that file runs its rows): each file read alone, in the same order
-SRCS=$(for gd in $(cd "$TOOLS/guards.d" 2>/dev/null && LC_ALL=C ls -- *.sh 2>/dev/null); do (MUT=""; . "$TOOLS/guards.d/$gd" > /dev/null 2>&1; printf '%s\n' "$MUT" | grep . | sed "s|.*|$gd|"); done)
+SRCS=$(for gd in $(cd "$TOOLS/guards.d" 2>/dev/null && LC_ALL=C ls -- *.sh 2>/dev/null); do (MUT=""; . "$TOOLS/guards.d/$gd" > /dev/null 2>&1; printf '%s\n' "$MUT" | grep . | sed "s#.*#$gd#"); done)
 [ "$(grep -c . <<< "$SRCS")" = "$(grep -c . <<< "$MUT")" ] || { echo "FAIL  the guards.d files read one by one do not add up to their rows together: nothing was checked"; rm -f "$ITEMS"; exit 2; }
 [ -n "$MUT" ] || { echo "FAIL  no mutation rows read from $TOOLS/guards.d: nothing to mutate"; rm -f "$ITEMS"; exit 2; }
 bad=0

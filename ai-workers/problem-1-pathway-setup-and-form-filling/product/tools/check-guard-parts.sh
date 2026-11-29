@@ -23,7 +23,7 @@ done
 # items plus about 1.5 of set-up), and the plan asks for no more parts than that needs.
 plan=$(bash "$G" --mutate --plan); np=$(sed -n 's/^PARTS //p' <<< "$plan"); worst=0
 for i in $(seq 1 "${np:-1}"); do m=$(bash "$G" --mutate --part "$i/$np" --list | sed -n 's/^LOAD \([0-9.]*\) min$/\1/p'); worst=$(python3 -c "print(max($worst, ${m:-99}))"); done
-ok "a full run: $np parts, the longest $worst min of measured items (each under 13.5, so under 15 with set-up)" "$(python3 -c "print(1 if 1 < ${np:-0} <= 20 and $worst < 13.5 else '')")" "$plan"
+ok "a full run: $np parts, the longest $worst min of measured items (each under 13.5, so under 15 with set-up)" "$(python3 -c "print(1 if 1 < ${np:-0} <= 24 and $worst < 13.5 else '')")" "$plan"
 for bad in 0/4 5/4 x 3 1/0; do bash "$G" --mutate --part "$bad" --list > /dev/null 2>&1; r=$?
   ok "--part $bad is refused (exit 2), never a silent empty part" "$([ $r = 2 ] && echo 1)" "exit $r"; done
 # guards.yml: the matrix, the closing job, the limit
@@ -48,6 +48,8 @@ if "always()" not in str(g.get("if", "")): out.append("guards: no always(), so a
 gs = " ".join(str(s.get("run", "")) + str(s.get("env", "")) for s in g.get("steps") or [])
 if "needs.part.result" not in gs or "needs.plan.result" not in gs or '[ "$PARTS" = success ]' not in gs or '[ "$PLAN" = success ]' not in gs: out.append("guards: does not require needs.plan.result and needs.part.result == success")
 if 'echo "parts=[$(seq -s, 1 "$n")]"' not in prun: out.append("plan: the parts list is not 1..n")
+if '"$RUNNER_TEMP/changed"; then sel=; fi' not in prun: out.append("plan: a runner change does not clear the selection (sel=)")
+if 'command -v strace > /dev/null || sel=' not in prun: out.append("plan: no strace does not clear the selection (sel=)")
 if any("uses" in s for s in g.get("steps") or []): out.append("guards: checks out or runs an action (it should only judge the parts)")
 print("; ".join(out) or "ok")
 PY

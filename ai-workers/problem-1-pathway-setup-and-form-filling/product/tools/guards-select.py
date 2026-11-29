@@ -10,10 +10,11 @@ many parts to start.
   * Selection. A plain test runs when a changed file is one it opened; its map can only go stale when it, or a file it
     opens, changes, and that PR runs and traces it. A mutation row (guard|file|edit|test) runs when a changed file is
     its file, its guards.d file or a file its test opened; for an added, deleted or renamed file also when its test
-    listed that file's folder or a script its test opened names the file. Every test and row runs (fail closed) when
-    there is no changed-file list (not a pull request's test merge, git failed), strace is missing (the map cannot be
-    checked), the runner changed (RUNNER), or a changed file on guards.yml's paths is in no test's map, no row's file
-    and not named by a new test (unmapped). Files off guards.yml's paths cannot change a guard.
+    listed that file's folder, listed the repository through git (ls-files, grep: .git/index), or opened a script
+    that names the file. Everything runs (fail closed) when there is no changed-file list (not a pull request's test
+    merge, git failed), the runner changed (RUNNER), or a changed file on guards.yml's paths is in no test's map, no
+    row's file and not named by a new test (unmapped). Files off guards.yml's paths cannot change a guard. With a
+    changed-file list and no strace it refuses (exit 2): guards.yml's plan then runs everything, so no part deals alone.
   * Parts. The items are dealt longest first to the part with the least time so far (guards-times.tsv, measured; an item
     not measured yet counts as its test's average row, else 20 s); every part deals the same, so parts 1..n run each
     item exactly once.
@@ -45,11 +46,12 @@ MAP = os.path.join(TOOLS, "guards-map.tsv")
 RUNNER = {TREL + "check-guards.sh", TREL + "guards-select.py", TREL + "guards-times.tsv", TREL + "guards-map.tsv",
           ".github/workflows/guards.yml"}
 TARGET_MIN = 8           # minutes of items per part: a one-tool PR (~8 min) gets 1-2 parts; a full run (~234 min with
-                         # traced tests) is capped at MAX_PARTS, about 12 min each, under 15 with set-up
-MAX_PARTS = 20
+                         # traced tests) is capped at MAX_PARTS, about 10 min each, under 15 with set-up
+MAX_PARTS = 24
 DEFAULT_ROW_S, DEFAULT_TEST_S = 20.0, 5.0
-TRACE_FACTOR = 4.0       # a test under strace took about 4 times as long (check-items.sh: 1.3 s, traced 4.9 s)
+TRACE_FACTOR = 4.5       # a test under strace takes about 4-4.5 times as long (check-queue-gate.sh: 77 s, traced 349 s)
 STRACE = ["strace", "-f", "-qq", "-y", "-e", "trace=open,openat", "-e", "signal=none"]
+INDEX = ".git/index"     # a map line for a test that listed the repository through git (ls-files, grep)
 OPENED = re.compile(r"= \d+<(/[^>]*)>")
 
 
@@ -85,6 +87,18 @@ def load_map():
     return out
 
 
+def git_index():
+    """This checkout's git index (a worktree keeps it outside the folder), or the plain .git/index."""
+    try:
+        r = subprocess.run(["git", "-C", ROOT, "rev-parse", "--git-path", "index"], capture_output=True, text=True,
+                           timeout=30)
+        if r.returncode == 0 and r.stdout.strip():
+            return os.path.realpath(os.path.join(ROOT, r.stdout.strip()))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.path.join(ROOT, ".git", "index")
+
+
 def traced(log):
     """Repository files (and folders, ending in /) a traced run opened, repository-relative."""
     seen = set()
@@ -92,13 +106,17 @@ def traced(log):
         text = open(log, encoding="utf-8", errors="replace").read()
     except OSError:
         return None
+    index = git_index()
     for p in OPENED.findall(text):
         p = os.path.realpath(p)
+        if p == index:
+            seen.add(INDEX)   # git ls-files / git grep: the test sees every tracked file, so any added or deleted one
+            continue
         if not p.startswith(ROOT + os.sep):
             continue
         rel = os.path.relpath(p, ROOT)
         if rel == ".git" or rel.startswith(".git" + os.sep) or "__pycache__" in rel.split(os.sep):
-            continue   # git's own files; Python's byte-code cache (written, never a source)
+            continue   # git's other files; Python's byte-code cache (written, never a source)
         seen.add(rel + "/" if os.path.isdir(p) else rel)
     return seen
 
@@ -106,7 +124,8 @@ def traced(log):
 def map_lines(test, files):
     """The map lines for what a test opened: files on guards.yml's paths (folders: any file under them is)."""
     pats = guard_paths() or []
-    return ["%s\t%s" % (test, f) for f in sorted(files) if on_paths(f + "x" if f.endswith("/") else f, pats)]
+    return ["%s\t%s" % (test, f) for f in sorted(files)
+            if f == INDEX or on_paths(f + "x" if f.endswith("/") else f, pats)]
 
 
 def load_items(path):
@@ -123,7 +142,8 @@ def load_items(path):
             c = rest.split("|")
             if len(c) < 5:
                 die("a ROW line needs guard|file|edit|test|guards.d file: %r" % line)
-            rows.append({"k": int(k), "g": c[0], "f": P + "/" + c[1], "t": c[-2], "src": TREL + "guards.d/" + c[-1]})
+            rows.append({"k": int(k), "g": c[0], "f": os.path.normpath(P + "/" + c[1]), "t": c[-2],
+                         "src": TREL + "guards.d/" + c[-1]})
         elif line.strip():
             die("an --items line is neither TEST nor ROW: %r" % line)
     return tests, rows
@@ -185,8 +205,8 @@ def select(tests, rows, changed, why=None):
     mine = [(s, p) for s, p in changed if on_paths(p, pats)]
     if not mine:
         return "selected", "no changed file is on guards.yml's paths", set(), set()
-    if not shutil.which("strace"):
-        return "all", "strace is missing, so the map cannot be checked", alltests, every
+    if not shutil.which("strace"):   # never a fallback: parts on machines with and without strace would deal apart
+        die("strace is missing, so the map cannot be checked: install it, or run without --changed (every row)")
     mp = load_map()
     new = sorted(t for t in alltests if t not in mp)   # not traced yet: their rows always run
     files = {t: set(mp.get(t, ())) | {TREL + t} for t in alltests}
@@ -199,7 +219,7 @@ def select(tests, rows, changed, why=None):
         base, d = os.path.basename(p), os.path.dirname(p) + "/"
         ts = {t for t in alltests if p in files[t]}
         if s in "ADR":   # whether it exists matters: a folder listing, or a script that names the file
-            ts |= {t for t in alltests if d in files[t] or any(names(f, base) for f in scripts[t])}
+            ts |= {t for t in alltests if d in files[t] or INDEX in files[t] or any(names(f, base) for f in scripts[t])}
         ts |= {t for t in new if names(TREL + t, base)}
         if not ts and p not in srcs and s != "D":
             return "all", "unmapped (no test reads it): " + p, alltests, every
@@ -232,8 +252,8 @@ def weights(tests, rows):
     for (kind, _, t), s in tm.items():
         if kind == "ROW":
             per_test.setdefault(t, []).append(s)
-    slow = TRACE_FACTOR if shutil.which("strace") else 1   # a plain test runs under strace (guards-map.tsv's check)
-    items = [(tm.get(("TEST", t, t), DEFAULT_TEST_S) * slow, "TEST %s" % t) for t in tests]
+    # a plain test runs under strace (guards-map.tsv's check); the same factor on every machine, so every part deals alike
+    items = [(tm.get(("TEST", t, t), DEFAULT_TEST_S) * TRACE_FACTOR, "TEST %s" % t) for t in tests]
     for r in rows:
         avg = per_test.get(r["t"])
         items.append((tm.get(("ROW", r["g"], r["t"]), sum(avg) / len(avg) if avg else DEFAULT_ROW_S),

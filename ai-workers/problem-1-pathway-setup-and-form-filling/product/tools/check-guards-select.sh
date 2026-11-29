@@ -52,8 +52,26 @@ is "a file added that a traced script names (later.sh, named in helper.sh): that
 is "a file added that only a test not in the map names (new-tool.sh): no fail-closed, its rows run" "A\t$X/new-tool.sh\n" "selected: 4 "
 is "a file changed that only a test not in the map names (new-lib.sh): its rows run, no fail-closed" "$X/new-lib.sh\n" "selected: 4 "
 is "a file off guards.yml's paths (app code): no row" "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/x.ts\n" "selected: "
-printf '%s/a.sh\n' "$X" > "$T/ch"; r=$(env PATH=/nonexistent "$(command -v python3)" -I "$D/guards-select.py" --items "$T/items" --changed "$T/ch" --part 1/1 2>&1 | head -1)
-ok "strace missing (the map cannot be checked): every row" "$(grep -q '^# all: strace is missing' <<< "$r" && echo 1)" "$r"
+printf '%s/a.sh\n' "$X" > "$T/ch"; r=$(env PATH=/nonexistent "$(command -v python3)" -I "$D/guards-select.py" --items "$T/items" --changed "$T/ch" --part 1/1 2>&1); rc=$?
+ok "strace missing with a changed-file list: refused, exit 2 (never a part dealing on its own; the plan runs everything)" "$([ $rc = 2 ] && grep -q 'strace is missing' <<< "$r" && echo 1)" "exit $rc: $r"
+r=$(env PATH=/nonexistent "$(command -v python3)" -I "$D/guards-select.py" --items "$T/items" --part 1/1 2>&1 | head -1)
+ok "... and without a changed-file list it deals every row as on any machine" "$(grep -q '^# all: no changed-file list' <<< "$r" && echo 1)" "$r"
+# --changed-git (what CI runs): a plain commit is not a test merge, so every row; a merge commit gives its changed files
+git -C "$R" init -q -b main && git -C "$R" config user.email t@t && git -C "$R" config user.name t && git -C "$R" config commit.gpgsign false
+git -C "$R" add -A && git -C "$R" commit -qm base
+r=$(cd "$R" && PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --changed-git --part 1/1 | head -1)
+ok "--changed-git on a commit that is not a merge: every row (fail closed)" "$(grep -q '^# all: HEAD is not a merge commit' <<< "$r" && echo 1)" "$r"
+git -C "$R" checkout -q -b pr && echo 'echo a2' >> "$D/a.sh" && git -C "$R" commit -qam pr && git -C "$R" checkout -q main && git -C "$R" merge -q --no-ff -m merge pr
+r=$(cd "$R" && PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --changed-git --part 1/1 | sed -n 's/^ROW \([0-9]*\) .*/\1/p' | tr '\n' ' ')
+ok "--changed-git on a test merge: the merge's changed file (a.sh) selects its rows" "$([ "$r" = "0 1 4 " ] && echo 1)" "got '$r'"
+r=$(cd "$R" && PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --changed-git --part 1/1 | head -1)
+ok "... and says it selected" "$(grep -q '^# selected:' <<< "$r" && echo 1)" "$r"
+printf 'A\t%s/zz-new.sh\n' "$X" > "$T/ch"; printf 'check-a.sh\t.git/index\n' >> "$D/guards-map.tsv"
+r=$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --changed "$T/ch" --part 1/1 | sed -n 's/^ROW \([0-9]*\) .*/\1/p' | tr '\n' ' ')
+ok "an added file reaches a test that listed the repository through git (.git/index)" "$([ "$r" = "0 1 4 " ] && echo 1)" "got '$r'"
+printf 'openat(AT_FDCWD, ".git/index", O_RDONLY) = 3<%s/.git/index>\n' "$(cd "$R" && pwd -P)" > "$T/tr"
+python3 -I "$D/guards-select.py" --check-trace check-b.sh "$T/tr" > "$T/o"; r=$?
+ok "a traced run that read git's index is mapped as .git/index (here missing from check-b.sh's lines: stale)" "$([ $r = 1 ] && [ "$(cat "$T/o")" = "STALE check-b.sh	.git/index" ] && echo 1)" "exit $r: $(cat "$T/o")"
 # the deal: every item once over the parts, longest first to the lightest part
 : > "$T/u"; for i in 1 2 3; do PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --part "$i/3" | grep -v '^#' >> "$T/u"; done
 ok "parts 1..3 run every test and row exactly once" "$([ "$(sort "$T/u")" = "$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --part 1/1 | grep -v '^#' | sort)" ] && echo 1)" "$(sort "$T/u" | tr '\n' ' ')"
@@ -72,6 +90,28 @@ python3 -I "$D/guards-select.py" --check-trace check-a.sh "$T/tr" > "$T/o"; r=$?
 ok "a traced run that opened a file its map lacks: exit 1, the line to add (files outside the repository ignored)" "$([ $r = 1 ] && [ "$(cat "$T/o")" = "STALE check-a.sh	$X/z.sh" ] && echo 1)" "exit $r: $(cat "$T/o")"
 python3 -I "$D/guards-select.py" --check-trace check-new.sh "$T/tr" > "$T/o"; r=$?
 ok "a test not in the map yet: exit 0 and its lines as NEW" "$([ $r = 0 ] && grep -qx "NEW check-new.sh	$X/z.sh" "$T/o" && echo 1)" "exit $r: $(cat "$T/o")"
+# The wiring in check-guards.sh: a selected test that opens a file its map lacks is red. Needs a strace that can attach:
+# not when this test itself runs traced (check-guards.sh's plain run; a traced process cannot trace), but always in its
+# mutation rows, which run it untraced.
+if command -v strace > /dev/null && strace -o /dev/null true 2>/dev/null; then
+  W="$T/w"; WD="$W/$PRODREL/tools"; mkdir -p "$WD/guards.d" "$W/.github/workflows"
+  cp "$TOOLS/check-guards.sh" "$TOOLS/guards-select.py" "$WD/"; cp "$R/.github/workflows/guards.yml" "$W/.github/workflows/"
+  printf 'TESTS="$TESTS check-a.sh check-b.sh"\nMUT="$MUT"%s\nB1|product/tools/b.sh|s/b/x/|check-b.sh%s\n' "'" "'" > "$WD/guards.d/OS-x.sh"
+  printf 'echo a\n' > "$WD/a.sh"; printf 'echo b\n' > "$WD/b.sh"; printf 'z\n' > "$WD/z.sh"
+  printf 'cat "$(dirname "$0")/a.sh" "$(dirname "$0")/z.sh" > /dev/null; echo "1 passed, 0 failed"\n' > "$WD/check-a.sh"; printf 'echo ok\n' > "$WD/check-b.sh"
+  { for t in $(bash "$TOOLS/check-guards.sh" --mutate --list --part 1/1 | sed -n 's/^TEST //p'); do printf '%s\t%s/nothing\n' "$t" "$X"; done
+    printf 'check-a.sh\t%s/a.sh\ncheck-b.sh\t%s/b.sh\n' "$X" "$X"; } > "$WD/guards-map.tsv"
+  printf '%s/a.sh\n' "$X" > "$T/ch"
+  out=$(bash "$WD/check-guards.sh" --mutate --changed "$T/ch" --part 1/1 2>&1); r=$?
+  ok "check-guards.sh: a selected test that opened a file its map lacks (z.sh) is red, with the line to add" "$([ $r = 1 ] && grep -q "^FAIL  check-a.sh opened files its guards-map.tsv lines lack" <<< "$out" && grep -q "check-a.sh	$X/z.sh" <<< "$out" && echo 1)" "exit $r: $out"
+  printf 'check-a.sh\t%s/z.sh\n' "$X" >> "$WD/guards-map.tsv"
+  out=$(bash "$WD/check-guards.sh" --mutate --changed "$T/ch" --part 1/1 2>&1); r=$?
+  ok "... and green once the map has it (only check-a.sh ran: no other test, no row)" "$([ $r = 0 ] && grep -q '^PASS  check-a.sh' <<< "$out" && [ "$(grep -c '^PASS' <<< "$out")" = 1 ] && echo 1)" "exit $r: $out"
+else echo "note  no strace that can attach (missing, or this test runs traced): the trace wiring was checked in the mutation rows, not here"; fi
+# The guards.d file each row came from (check-guards.sh SRCS): a change to OS-26.sh alone selects its five rows.
+printf 'M\t%s/guards.d/OS-26.sh\n' "$X" > "$T/ch"
+r=$(PATH="$T/bin:$PATH" bash "$TOOLS/check-guards.sh" --mutate --changed "$T/ch" --part 1/1 --list | grep -c '^ROW [0-9]* OS26 ')
+ok "this repository, guards.d/OS-26.sh changed: its 5 rows are selected (each row knows its guards.d file)" "$([ "$r" = 5 ] && echo 1)" "got $r"
 # This repository: the map covers every guard test, and a change to one tool runs only the rows of the tests that read it.
 REAL=$(bash "$TOOLS/check-guards.sh" --mutate --list --part 1/1 | sed -n 's/^TEST //p' | sort -u)
 missing=$(comm -23 <(printf '%s\n' "$REAL") <(cut -f1 "$TOOLS/guards-map.tsv" | sort -u) | tr '\n' ' ')

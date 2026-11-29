@@ -6,11 +6,18 @@ GSEL map|product/tools/guards-select.py|s/if len(c) == 2 and not line.startswith
 GSEL reads|product/tools/guards-select.py|s/ts = {t for t in alltests if p in files\[t\]}/ts = set()/|check-guards-select.sh
 GSEL unmapped|product/tools/guards-select.py|s/return "all", "unmapped/return "selected", "unmapped/|check-guards-select.sh
 GSEL runner|product/tools/guards-select.py|s/^    if hit:/    if False:/|check-guards-select.sh
-GSEL listing|product/tools/guards-select.py|s/for t in alltests if d in files\[t\] or any/for t in alltests if any/|check-guards-select.sh
+GSEL listing|product/tools/guards-select.py|s/for t in alltests if d in files\[t\] or INDEX/for t in alltests if INDEX/|check-guards-select.sh
 GSEL newtest|product/tools/guards-select.py|s/ or r\["t"\] in new or / or /|check-guards-select.sh
 GSEL newname|product/tools/guards-select.py|s/^        ts .= {t for t in new if names(TREL + t, base)}$/        pass/|check-guards-select.sh
 GSEL strace|product/tools/guards-select.py|s/if not shutil.which("strace"):/if False:/|check-guards-select.sh
 GSEL stale|product/tools/guards-select.py|s/return 1 if miss else 0/return 0/|check-guards-select.sh
 GSEL deal|product/tools/guards-select.py|s/i = min(range(n), key=lambda j: (load\[j\], j))/i = 0/|check-guards-select.sh
 GSEL paths|product/tools/guards-select.py|s/mine = \[(s, p) for s, p in changed if on_paths(p, pats)\]/mine = changed/|check-guards-select.sh
-GSEL wire|../../.github/workflows/guards.yml|s/fromJSON(needs.plan.outputs.parts)/fromJSON(.[1, 2].)/|check-guard-parts.sh'
+GSEL wire|../../.github/workflows/guards.yml|s/fromJSON(needs.plan.outputs.parts)/fromJSON(.[1, 2].)/|check-guard-parts.sh
+GSEL merge|product/tools/guards-select.py|s/"rev-parse", "-q", "--verify", "HEAD^2"/"rev-parse", "-q", "--verify", "HEAD"/|check-guards-select.sh
+GSEL index|product/tools/guards-select.py|s/ or INDEX in files\[t\] or / or /|check-guards-select.sh
+GSEL indexread|product/tools/guards-select.py|s/^            seen.add(INDEX)   # git/            pass   # git/|check-guards-select.sh
+GSEL stalewire|product/tools/check-guards.sh|s/then bad=1; echo "FAIL  \$t opened files/then echo "FAIL  $t opened files/|check-guards-select.sh
+GSEL srcs|product/tools/check-guards.sh|s/sed "s#.\*#\$gd#"/sed "s#.*#OS-none.sh#"/|check-guards-select.sh
+GSEL shellrunner|../../.github/workflows/guards.yml|s/"\$RUNNER_TEMP\/changed"; then sel=; fi/"$RUNNER_TEMP\/changed"; then :; fi/|check-guard-parts.sh
+GSEL shellstrace|../../.github/workflows/guards.yml|s/command -v strace > \/dev\/null .. sel=/command -v strace > \/dev\/null/|check-guard-parts.sh'

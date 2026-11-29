@@ -10,6 +10,7 @@ check-app-token.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/t
 check-app-token.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/gh.sh
 check-app-token.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/github-meter.sh
 check-app-token.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
+check-app-view.sh	.git/index
 check-app-view.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/app-view-check.sh
 check-app-view.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/app-view-json.py
 check-app-view.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/app-view-save.sh
@@ -729,9 +730,7 @@ check-gh-fallback.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product
 check-gh-fallback.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/gh.sh
 check-gh-fallback.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-gh-fallback.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
-check-gh-graphql.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/gh_graphql.py
 check-gh-graphql.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
-check-gh-graphql.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/sle-watch.py
 check-gh-graphql.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/test_gh_graphql.py
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/act-age.py
@@ -2015,6 +2014,7 @@ check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/github-meter.sh
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-check-guard.sh
+check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-upkeep.py
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch-pre.sh
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
 check-lead-gap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/plan-fresh.py
@@ -2558,6 +2558,7 @@ check-lead-watch-speed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/pr
 check-lead-watch-speed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-lead-watch-speed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch-pre.sh
 check-lead-watch-speed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
+check-live-ai-off.sh	.git/index
 check-live-ai-off.sh	.github/workflows/ci.yml
 check-live-ai-off.sh	.github/workflows/cockpit-tests.yml
 check-live-ai-off.sh	.github/workflows/comment-run.yml
@@ -2643,6 +2644,7 @@ check-local-lanes.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product
 check-merge-wake.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-merge-wake.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
 check-merge-wake.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/merge-wake.py
+check-mergify-scopes.sh	.git/index
 check-mergify-scopes.sh	.github/workflows/ci.yml
 check-mergify-scopes.sh	.github/workflows/guards.yml
 check-mergify-scopes.sh	.github/workflows/pr-rules.yml
@@ -2883,10 +2885,8 @@ check-pr-rules-closed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/pro
 check-pr-rules-closed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-pr-rules-closed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/mutation-check.py
 check-pr-rules-closed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-rules-read.sh
-check-pr-rules-closed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-gate.py
 check-pr-rules-closed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/rules-settled.py
 check-pr-rules-closed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/source-check.py
-check-pr-rules-closed.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/waves.py
 check-pr-suites-job.sh	.github/workflows/ci.yml
 check-pr-suites-job.sh	.github/workflows/pr-suites.yml
 check-pr-suites-job.sh	.mergify.yml
@@ -2896,7 +2896,6 @@ check-pr-suites-job.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produ
 check-pr-suites-job.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-suites-quarantine.txt
 check-pr-suites-job.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/run-suites.sh
 check-pr-suites-job.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs
-check-proof-number.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/flow-measure.py
 check-proof-number.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-proof-number.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
 check-proof-number.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/proof-number.py
@@ -3991,7 +3990,6 @@ test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/design
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/conformance-check.py
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane.sh
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/migration-slots.py
-test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/module-cards.py
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/module-suites.py
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-suites-plan.sh
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/queue-gate.sh
