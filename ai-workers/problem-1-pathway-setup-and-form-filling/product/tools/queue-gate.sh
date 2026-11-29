@@ -309,12 +309,12 @@ held() {  # the newest ended merge batch naming this PR → held_state (none|pas
   [ "$held_state" != failed ] || [ -n "$held_rid" ] || { why="a failed merge batch's run cannot be read"; return 1; }
   held_pr=$PR; return 0; }
 covered() {  # 0 when no failed merge batch held this PR, or a comment line covers the newest one's failed parts; else 1 with $why
-  local rid names lines n miss=""
-  held || return 1
+  local rid names lines n miss=""; cov_unread=""   # LR-191: set when the answer is "cannot be read", not "not covered"
+  held || { cov_unread=1; return 1; }
   [ "$held_state" = failed ] || return 0
   rid=$held_rid
-  comments || { why="its comments cannot be read"; return 1; }
-  names=$(failing "$rid" all | sort -u); [ -n "$names" ] || { why="it was in the failed merge batch run $rid, whose failed parts cannot be read now"; return 1; }
+  comments || { why="its comments cannot be read"; cov_unread=1; return 1; }
+  names=$(failing "$rid" all | sort -u); [ -n "$names" ] || { why="it was in the failed merge batch run $rid, whose failed parts cannot be read now"; cov_unread=1; return 1; }
   lines=$(jq -r ".[] | select($TEAM) | .body // \"\"" <<< "$cs" | tr -d '\r' | sanl | grep -E "^ *Batch failures covered: *$rid *:"; true)
   autocover "$rid" "$names" && return 0   # OS-05: every failed part passed in a green full run on the head
   [ -n "$lines" ] || { why="it was in the failed merge batch run $rid (failed: $(tick <<< "$names" | paste -sd ';' - | sed 's/;/; /g')) and no PR comment line \"Batch failures covered: $rid: <every failed part>\" by someone with write access names them (P-731 (4))"; return 1; }
@@ -570,6 +570,10 @@ event() {
         # newest failed batch (a write-access line or OS-05's green full run) with the full run green on this head keeps
         # the label: nothing is left to ask, and taking it off again only dequeues the PR. A newer failed batch is not covered.
         if has "$LABEL" && covered && fullproof "$head"; then echo "#$PR: dequeued, $LABEL kept: the failed merge batch run $held_rid is covered and nothing more is asked of ${head:0:9} (a green full run, or a records PR) (LR-189)"; return 0; fi
+        # LR-191 (#4203 review): when covered() could not read the failed batch's jobs or the PR's comments, the label is
+        # kept and the job is red (exit 2): covered()'s own reads never take a covered PR out of the queue unseen (autocover's
+        # and fullproof's reads are not covered here). A missing part or a missing line still takes it off, below.
+        if has "$LABEL" && [ -n "${cov_unread:-}" ]; then echo "#$PR: dequeued, $LABEL kept: $why; the job is red until it can be read (LR-191)"; return 2; fi
         if has "$LABEL"; then
           api -X DELETE "$API/repos/$REPO/issues/$PR/labels/review%3A%20approved" >/dev/null || { echo "#$PR: could not take the label off"; return 2; }
           labels=$(grep -vxF "$LABEL" <<< "$labels"); echo "#$PR: $LABEL taken off (failed merge batch run $held_rid)"
