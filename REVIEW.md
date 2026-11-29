@@ -65,7 +65,7 @@ answers before it is recorded, as the first run was.
 ## 9. Judgement rules: the reviewer's checklist (LR-155)
 No code fully checks these 18 rules (audit 27 Nov, `design/memory-enforcement-audit-2026-11-27.md` §3, status J; some have a partial helper there),
 so the reviewer does, on every PR a rule touches, records and founder-facing text included (this reaches past §2's skip). A breach is an
-**Important** finding naming the rule ID and the line; a wording polish under 99 or 105b is a Nit (§3). Audit row, then its sources.
+**Important** finding naming the rule ID and the line; every finding under 99 or 105b (wording) is a Nit, never blocking (§3). Audit row, then its sources.
 * **12** Stage paths by name; check `diff --stat` after suites (memory scratch-worktree-push-and-staging): every file in the diff belongs to the row. · **29** A check or pipeline fix lands ahead, and a hand merge only while the queue is broken, each with its written reason (P-214, P-691; memory unblock-merge-flow-rule).
 * **50** A message to a lane is confirmed as a bubble; Return, not Cmd+Return; one send per check (memory claude-ai-prompt-box-send). · **80** No new account, key or purchase by anyone but the founder (P-551, P-821): the diff signs up for nothing and adds no paid plan or key.
 * **92** No hit-and-trial: evidence, root cause, a named framework (P-502; memory no-hit-and-trial, every-ask-framework). · **96** The founder gives product direction only; the Lead owns the pipeline; check RULES before saying "stays with you" (P-384, P-486; memory founder-product-only).
