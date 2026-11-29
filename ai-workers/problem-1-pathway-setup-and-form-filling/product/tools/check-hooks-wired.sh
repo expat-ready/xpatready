@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # LR-155 slice (memory-enforcement audit 27 Nov, top 15 no. 2, rows 24, 60, 85: built but not running): the hooks
-# ist-time-guard.py (P-302), wip-guard.py (P-622) and queued-push-guard.sh (P-619) run from .claude/settings.json.
+# ist-time-guard.py (P-302) and queued-push-guard.sh (B193, P-619) run from .claude/settings.json. wip-guard.py (P-622)
+# is left unwired: qa/built/ is never emptied, so it would refuse almost every build start (review of #4285).
 # Break-it test through the wiring, not the guard file: each case reads the commands settings.json runs for that tool
 # (matcher as a regex; entries with an `if:` filter are skipped), runs them as Claude Code does (bash -c, with
 # CLAUDE_PROJECT_DIR = this repository), does the wrong thing and expects a deny naming the rule; the right thing passes.
@@ -42,22 +43,13 @@ ok "... a time already past passes" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(says P-302 "$(reasons PreToolUse Edit "$(ed Edit "$T/c/notes.md" 'updated: 29 Nov 12:30 IST')")")
 ok "... and other files are not judged" "$([ "$r" = allow ] && echo 1)" "got $r"
 
-# P-622 wip-guard: a build row in a module group with one capability waiting for qa over 24 h does not start.
-C="$T/copy"; B="$C/$PRODREL/qa/built"
-git init -q -b main "$C" && git -C "$C" config user.email t@t && git -C "$C" config user.name t && git -C "$C" config commit.gpgsign false
-mkdir -p "$B"; echo x > "$B/PF-23r.md"; : > "$C/$PRODREL/qa/BUGS.md"; git -C "$C" add -A
-GIT_COMMITTER_DATE="@$((NOW - 30 * 3600)) +0000" GIT_AUTHOR_DATE="@$((NOW - 30 * 3600)) +0000" git -C "$C" commit -qm built
-st() { jq -n --arg p "$1" --arg d "$C" '{hook_event_name:"PreToolUse", tool_name:"mcp__claude-code-remote__create_session", tool_input:{prompt:$p, title:"lane"}, cwd:$d}'; }
-for tn in mcp__claude-code-remote__create_session start_session; do
-  r=$(says P-622 "$(reasons PreToolUse $tn "$(st '/next forms PF-6 — the shared register')")")
-  ok "$tn of a platform row while PF-23r waits 30 h for qa is refused through settings.json (Rule P-622)" "$([ "$r" = deny ] && echo 1)" "got $r"; done
-r=$(says P-622 "$(reasons PreToolUse start_session "$(st '/qa capability PF-23r')")")
-ok "... a qa session starts" "$([ "$r" = allow ] && echo 1)" "got $r"
-
 # P-619 queued-push-guard: a push to a PR labelled queued is refused (Bash and the GitHub MCP writes); others pass.
 mkdir -p "$T/bin" "$T/f/lane"; git init -q -b lane/x "$T/push"
 cat > "$T/bin/gh" <<'G'
 #!/bin/bash
+if [ "$1" = api ]; then [ -n "${FAKE_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }; e=$2   # REST, as the guard reads (GraphQL is refused in cloud sessions)
+  case "$e" in *pulls\?head=*) b=${e#*head=}; b=${b#*:}; b=${b%%&*}; cat "$FAKE/$b.json" 2>/dev/null || echo '[]';; */pulls/*) cat "$FAKE/view-${e##*/}.json";; *) exit 1;; esac; exit; fi
+[ "$1" = pr ] && { echo "HTTP 403: GitHub GraphQL is not available from Claude Code sessions" >&2; exit 1; }   # gh pr view / list use GraphQL
 [ "$2" = view ] && { cat "$FAKE/view-$3.json"; exit; }
 for a; do [ "$p" = --head ] && b=$a; p=$a; done; cat "$FAKE/$b.json" 2>/dev/null || echo '[]'
 G
@@ -79,6 +71,6 @@ r=$(says B193 "$(reasons PreToolUse mcp__github__push_files "$(pm mcp__github__p
 ok "... a GitHub MCP write to a branch not queued passes" "$([ "$r" = allow ] && echo 1)" "got $r"
 
 # A copy without the guard file (an older branch) is never blocked: the wiring skips a missing file.
-for g in ist-time-guard.py wip-guard.py queued-push-guard.sh; do
+for g in ist-time-guard.py queued-push-guard.sh; do
   ok "settings.json runs $g only when the file exists ([ -f ] || exit 0)" "$(jq -e --arg g "$g" '[.hooks.PreToolUse[].hooks[] | select(.command | contains($g)) | .command | test("\\[ -f \"\\$f\" \\] \\|\\| exit 0")] | length > 0 and all' "$SET" >/dev/null && echo 1)"; done
 finish

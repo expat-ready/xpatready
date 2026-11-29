@@ -162,11 +162,6 @@
             "command": "bash \"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-preflight.sh --hook",
             "timeout": 15,
             "onFailure": "block"
-          },
-          {
-            "type": "command",
-            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/wip-guard.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\"",
-            "timeout": 15
           }
         ]
       },

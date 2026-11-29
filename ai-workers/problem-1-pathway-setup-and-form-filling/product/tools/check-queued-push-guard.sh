@@ -10,6 +10,9 @@ mkdir -p "$T/bin"; git init -q -b lane/x "$T/copy"; git init -q -b free "$T/othe
 cat > "$T/bin/gh" <<'G'
 #!/bin/bash
 [ -n "${FAKE_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }
+if [ "$1" = api ]; then [ -n "${FAKE_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }; e=$2   # REST, as the guard reads (GraphQL is refused in cloud sessions)
+  case "$e" in *pulls\?head=*) b=${e#*head=}; b=${b#*:}; b=${b%%&*}; cat "$FAKE/$b.json" 2>/dev/null || echo '[]';; */pulls/*) cat "$FAKE/view-${e##*/}.json";; *) exit 1;; esac; exit; fi
+[ "$1" = pr ] && { echo "HTTP 403: GitHub GraphQL is not available from Claude Code sessions" >&2; exit 1; }   # gh pr view / list use GraphQL
 [ "$2" = view ] && { cat "$FAKE/view-$3.json"; exit; }
 for a; do [ "$p" = --head ] && b=$a; p=$a; done; cat "$FAKE/$b.json" 2>/dev/null || echo '[]'
 G
