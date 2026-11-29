@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4432), DB = process.argv[3] ?? "xr_studio_csnt1t", BASE = `http://localhost:${PORT}`;
@@ -134,7 +135,7 @@ try {
   const longNote = Array.from({ length: 8 }, (_, i) => `Long person note ${run} line ${i + 1}`).join("\n");
   await add(`/runtime/clients/${P}/notes`, longNote);
   // ---- PT7 by screens ------------------------------------------------------------------------------------------------
-  const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));   // LR-183: the one launch rule
   try {
     for (const width of [1440, 375]) {
       const ctx = await browser.newContext({ viewport: { width, height: 900 } });
