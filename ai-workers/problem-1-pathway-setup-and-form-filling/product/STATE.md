@@ -2,7 +2,7 @@
 
 current_lead: local_da05d8b3-0ab4-4cee-b5d5-e08168138f24 Lead 2 · 30 Nov 01:29 IST (after Lead 1 local_9e63f005 at ~250k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 01:36 IST (clock): **Lead 1 → Lead 2 hand-over (block below). Night plan and approvals in Start here (A478). Honesty lanes A and B running; product lanes at 08:00 IST (P-868).**
+updated: 2026-11-30 01:40 IST (clock): **Lead 2 running since 01:35 IST (check 62b5dff6, `3,33 * * * *`; first check 01:38, stamp pushed). Standbys Lead 3 (local_3e1e896c, takes over) and Lead 4 (local_6b2eda7a, notifies) were refused by E1 at start: Lead 3 re-briefed 01:39, Lead 4 next, one at a time. P-867 row (#4303, stuck 11 h on a red ci) carried into #4349; #4303 superseded. G-6 (lead-sync retries on a lock, A489) in BACKLOG. Honesty lanes A and B running; product lanes at 08:00 IST (P-868).**
 
 ## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
 
@@ -15,7 +15,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 |---|---|---|
 | A435-A448 | 27-28 Nov | rows moved word for word | `history/STATE-2026-11-28-1825-lead13-asks-A435-A448-rows.md` |
 | A419-A434 | 27 Nov | wave 2, token efficiency, enforcement, health, stale branches (A423, A425, A427, A429-A434 open) | word for word: `history/STATE-2026-11-27-1458-lead6-asks-A419-A434-rows.md` |
-| A489 | 30 Nov 01:3x | "Can you fix the above blocked prompt problem?" and "what was this problem and how you got resolved? ... what will happen if I was sleeping? ... you were almost stale" | Lead 1: cause found: when Lead 3/4 started in the shared main copy, the E1 session-start (lead-sync) saw the copy off origin/main (main had moved: #4352 merged), wrote .git/lead-sync-refused, and the UserPromptSubmit gate blocked every new prompt there ("0 turns"): Lead 3/4 briefs and Lead 2's take-over never ran; lead-sync then merged main (80ac4a2c1, 01:33) and lifted it. Re-sent all three. **Risk while the founder sleeps: a blocked standby cannot take over and nothing tells anyone. Fix owed (lab row, lane B or next lab lane): the gate never silently blocks a standby; a blocked prompt sends a push; standbys only need `lead-watch gap`.** |
+| A489 | 30 Nov 01:3x | blocked prompt problem: cause, fix, "what will happen if I was sleeping" | Lead 1 answered; fix owed as BACKLOG G-6 (Lead 2). Row word for word: `history/STATE-2026-11-30-0140-lead2-ask-A489-row.md` |
 | A483-A488 | 30 Nov 01:2x | audit, owners, credits offer (Anthropic promotion, not a debt), more standbys | rows: `history/STATE-2026-11-30-0135-lead1-ask-A488-row.md` and earlier files |
 | A481-A485 | 30 Nov 01:1x-01:5x | P-869 tracking; Enterprise Claude checked; Claude Ship read (Code Review Manual, 11 reviews US$5.79 avg, balance US$46.31); Steward set Manual | rows word for word: `history/STATE-2026-11-30-0155-lead1-asks-A481-A485-rows.md` |
 | A467-A480 | 29-30 Nov | pointer rows word for word: `history/STATE-2026-11-30-0145-lead1-asks-A472-A480-pointers.md` | |
