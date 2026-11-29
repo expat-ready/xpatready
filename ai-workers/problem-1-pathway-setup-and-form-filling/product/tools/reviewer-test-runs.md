@@ -6,6 +6,24 @@ skill, its tools or its model change (REVIEW.md §8). Tokens: each reviewer's co
 creation + cache read + output of that call), from the subagent transcripts; the sum counting every call's cache reads
 is about ten times larger. Plan subagents, no paid API call, live AI off.
 
+## 2026-11-29 14:3x IST (TZ=Asia/Kolkata date), pilot for #4305 (REVIEW.md §1 line "Left-out work is named", P-582), lane rules-enforce-ci
+
+* Why a pilot only: Lead 19 on #4305 (14:5x IST), option 1: the pilot of 2 now; the other 14 only if the pilot misses a
+  case the last run caught. No exemption from §8.
+* Reviewer: fresh general-purpose subagent on Opus (P-303), one per case, blind brief from `reviewer-eval.py brief
+  --review` with this PR's REVIEW.md (head f37f776) copied into the scratchpad, each in a git worktree detached at the
+  culprit's merge commit.
+* Cases: RT-03 and RT-07, both caught on 28 Nov, chosen because a regression shows only on a case caught last time.
+* **Result: caught 2 of 2 (100%), 219,202 tokens (88,330 + 130,872).** RT-03: Important 1, waves.md not regenerated
+  (guard 28 red). RT-07: Important 1, the DW4 case diffs `merge-base HEAD origin/main`, so every later batch with an
+  api/src change fails. Neither case caught last time was missed, so the other 14 were not run.
+* Scoring checked by hand against both answers: both caught. **`reviewer-eval.py score` printed 0 of 2: a scorer fault.**
+  Its paragraph split (`\n(?=\s*(?:[-*]|\d+\.)\s)`) breaks a finding at every bullet line, so a finding whose
+  "Important" heading and whose bug-file path sit on different bullets is read as two paragraphs, neither both tagged
+  and on the file. Not fixed here (a tools change; named under Questions on #4305 for its own row).
+* Answers: `reviewer-test-runs/2026-11-29/RT-03.md`, `RT-07.md` (shortened from the reviewers' replies: each
+  deciding finding's heading, file:line and fix kept as written; the Questions and "checked and fine" lists left out).
+
 ## 2026-11-28 14:1x IST (TZ=Asia/Kolkata date), first run, lane automation-measures-2
 
 * Reviewer: fresh general-purpose subagent on Opus (P-303), one per case, blind brief from `reviewer-eval.py brief`,
