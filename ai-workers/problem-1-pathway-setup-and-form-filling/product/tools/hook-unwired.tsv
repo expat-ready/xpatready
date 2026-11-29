@@ -1,7 +1,6 @@
 # LR-155 (audit 27 Nov, top 15 no. 2): tools whose header declares a hook that nothing runs yet. hook-wiring.py fails
 # a declared hook missing here, and a line here that is wired, gone or has no rule ID. tool<TAB>reason with its rule ID.
 gmail-start-check.sh	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); the guard review decides keep or retire (LR-004)
-ist-time-guard.py	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); the guard review decides keep or retire (LR-004)
 lead-act-check.sh	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); the guard review decides keep or retire (LR-004)
 wip-guard.py	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); the guard review decides keep or retire (LR-004)
 lead-read-guard.sh	built and tested, never wired (audit top 15 no. 2); wiring changes settings.json, which needs the founder's OK (P-387); lead-read-gate.sh (CI, P-849 direction) may replace it: the guard review decides (LR-004)
