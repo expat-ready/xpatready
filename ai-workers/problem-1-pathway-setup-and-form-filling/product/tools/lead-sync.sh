@@ -12,7 +12,10 @@
 #        them: origin/main is merged in (never a rebase or reset: pushed history is never rewritten, P-82); a conflict is
 #        aborted and refused. On branch main: a fast-forward.
 #     4. it checks the copy is 0 behind origin/main, else refuses
-#     Prints one line; exit 0 in sync, 1 refused (the line says why and what to run).
+#     Prints one line; exit 0 in sync, 1 refused (the line says why and what to run). A refusal also writes
+#     .git/lead-sync-refused, and lead-sync-gate.sh (UserPromptSubmit) blocks every prompt while it exists: a SessionStart
+#     hook cannot stop a session (hooks reference: "Context only"), so the block is on the first prompt. A later success
+#     (a new session, or this command in a terminal) removes it. session-start passes SYNC_FETCH_S=12 (its hook has 30 s).
 #   lead-sync.sh behind [dir]  lead-watch.sh, after its fetch: "ACT   Mac copy <n> behind origin/main ..." when behind
 #                              (exit 1), else "copy   in sync with origin/main" (exit 0); origin/main unreadable is an ACT.
 # Env: SYNC_FETCH_S, NOW (epoch, tests). Test: check-lead-sync.sh.
@@ -20,7 +23,8 @@ set -u
 mode=${1:-}; D=${2:-.}; M=origin/main; now=${NOW:-$(date +%s)}
 g() { git -C "$D" "$@"; }
 today() { TZ=Asia/Kolkata date -d "@$now" "+${1:-%Y-%m-%d}" 2>/dev/null || TZ=Asia/Kolkata date -r "$now" "+${1:-%Y-%m-%d}"; }
-refuse() { echo "REFUSED (E1, Lead copy not on main): $1"; exit 1; }
+MARK=""   # .git/lead-sync-refused: while it exists, lead-sync-gate.sh blocks every prompt in this copy (the real stop)
+refuse() { local m="REFUSED (E1, Lead copy not on main): $1"; [ -n "$MARK" ] && printf '%s\n' "$m" > "$MARK" 2>/dev/null; echo "$m"; exit 1; }
 case "$mode" in
   behind)
     g rev-parse -q --verify "$M^{commit}" >/dev/null || { echo "ACT   Mac copy: $M is not readable here (E2): git fetch origin main"; exit 1; }
@@ -32,8 +36,11 @@ case "$mode" in
   *) echo "usage: lead-sync.sh start|behind [dir]" >&2; exit 2;;
 esac
 gd=$(g rev-parse --absolute-git-dir 2>/dev/null) || refuse "$D is not a git copy"
+MARK="$gd/lead-sync-refused"
+# GNU timeout is gtimeout on the Mac (Homebrew; ENVIRONMENT.md); with neither, the fetch runs bounded by its low-speed limit only.
+TO=$(command -v timeout || command -v gtimeout || true)
 # 1. main only, bounded; a killed fetch leaves tmp_pack files behind (seen on the Mac: GBs of them), so they go.
-if ! timeout "${SYNC_FETCH_S:-60}" git -C "$D" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin main 2>/dev/null; then
+if ! ${TO:+"$TO" "${SYNC_FETCH_S:-60}"} git -C "$D" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin main 2>/dev/null; then
   n=$(find "$gd/objects/pack" -maxdepth 1 -name 'tmp_pack_*' 2>/dev/null | wc -l | tr -d ' ')
   find "$gd/objects/pack" -maxdepth 1 -name 'tmp_pack_*' -delete 2>/dev/null
   refuse "origin main could not be fetched (GitHub unreachable or over ${SYNC_FETCH_S:-60} s); ${n} tmp_pack file(s) deleted. Check the network, then start again."
@@ -67,11 +74,12 @@ elif [ "$own" = 0 ]; then
   fi
 else
   [ -n "$br" ] || refuse "${did}a detached HEAD with $own commit(s) not on main: put them on a branch (git switch -c lead/$(today)-kept), then start again"
-  g merge -q --no-edit "$M" >/dev/null 2>&1 || { g merge --abort >/dev/null 2>&1; refuse "${did}merging $M into $br ($own commit(s) of its own) conflicts: merge it by hand, then start again"; }
+  g merge -q --no-edit "$M" >/dev/null 2>&1 || { g merge --abort >/dev/null 2>&1; refuse "${did}merging $M into $br ($own commit(s) of its own) conflicts or a commit hook refused it: merge it by hand, then start again"; }
   how="merged $M into $br (its $own commit(s) kept)"
 fi
 # 4. proof
 left=$(g rev-list --count "HEAD..$M")
 [ "$left" = 0 ] || refuse "${did}still $left behind $M after: $how"
+rm -f "$MARK"
 echo "Lead copy on $M (E1): ${did}${how} at $(g rev-parse --short=9 HEAD). Skills and hooks that changed take effect in the next session."
 exit 0

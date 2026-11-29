@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Test of E1 + E2 (Lead 18, 29 Nov): session-start.sh moves a Lead copy one commit behind onto origin/main; stashes a dirty
-# one by name, then moves it; keeps a copy's own commits by merging main in; stops the session (continue: false) when the
-# recut fails (a merge conflict, an unreachable origin) and deletes tmp_pack files after a failed fetch; leaves a non-Lead
+# one by name, then moves it; keeps a copy's own commits by merging main in; when the recut fails (a merge conflict, an
+# unreachable origin) it says why and lead-sync-gate.sh (UserPromptSubmit) blocks every prompt until a later sync succeeds;
+# deletes tmp_pack files after a failed fetch; works without GNU timeout; leaves a non-Lead
 # copy's branch alone; lead-sync.sh behind (lead-watch.sh step 1c4) is an ACT on a copy behind main. Throwaway
 # repositories, a stand-in uname (the Lead is the Mac's copy); no network, US$0.   bash product/tools/check-lead-sync.sh
 set -u
@@ -41,11 +42,17 @@ ok "a Lead copy with a commit of its own: origin/main merged in, the commit kept
 (cd "$T/clash" && echo "its own line" >> log.txt && git commit -qam "conflicting record"); ss clash
 ok "a failing recut (merge conflict) stops the session: continue false, the reason named" "$(jq -e '.continue == false and (.stopReason | test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
 ok "... the copy is left as it was: no merge in progress, its commit kept" "$([ ! -e "$T/clash/.git/MERGE_HEAD" ] && git -C "$T/clash" log -1 --format=%s | grep -q 'conflicting record' && echo 1)" "$(git -C "$T/clash" status --short | head -3)"
+gate() { out=$(jq -n --arg c "$T/$1" '{hook_event_name:"UserPromptSubmit", cwd:$c, prompt:"hello"}' | bash "$TOOLS/lead-sync-gate.sh"); }
+gate clash; ok "the start is really stopped: every prompt in that copy is blocked (lead-sync-gate.sh), naming the conflict" "$(jq -e '.decision == "block" and (.reason | test("Rule E1") and test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
+gate clean; ok "... a copy that synced is never blocked" "$([ -z "$out" ] && echo 1)" "$out"
+(cd "$T/clash" && git reset -q --hard origin/main); out=$(bash "$TOOLS/lead-sync.sh" start "$T/clash"); gate clash
+ok "... a later sync that succeeds lifts the block (the marker is removed)" "$([ -z "$out" ] || true; [ ! -e "$T/clash/.git/lead-sync-refused" ] && [ -z "$(jq -n --arg c "$T/clash" '{cwd:$c}' | bash "$TOOLS/lead-sync-gate.sh")" ] && echo 1)" "$(ls "$T/clash/.git" | grep lead-sync)"
 # (5) origin unreachable: tmp_pack files deleted, the start refused
 touch "$T/nofetch/.git/objects/pack/tmp_pack_aaaa" "$T/nofetch/.git/objects/pack/tmp_pack_bbbb"
 git -C "$T/nofetch" remote set-url origin "$T/gone.git"; ss nofetch
 ok "an unreachable origin stops the session, naming the fetch" "$(jq -e '.continue == false and (.stopReason | test("could not be fetched"))' <<<"$out" >/dev/null && echo 1)" "$out"
 ok "... and the tmp_pack files a failed fetch leaves are deleted (2 named)" "$([ -z "$(ls "$T/nofetch/.git/objects/pack" | grep tmp_pack)" ] && jq -e '.stopReason | test("2 tmp_pack file")' <<<"$out" >/dev/null && echo 1)" "$(ls "$T/nofetch/.git/objects/pack")"
+gate nofetch; ok "... and its prompts are blocked until it syncs" "$(jq -e '.decision == "block" and (.reason | test("could not be fetched"))' <<<"$out" >/dev/null && echo 1)" "$out"
 # (6) on branch main: a fast-forward; (7) an existing lead/<today> holding a commit is used, never reset
 git clone -q "$T/origin.git" "$T/onmain" 2>/dev/null; copy keep 2026-11-28
 (cd "$T/keep" && git branch -q "lead/$TODAY" origin/main && git switch -q "lead/$TODAY" && echo k > keep.txt && git add keep.txt && git commit -qm "today's record" && git switch -q lead/2026-11-28)
@@ -61,6 +68,15 @@ exec "%s" "$@"
 ' "$RG" > "$T/lbin/git"; chmod +x "$T/lbin/git"
 out=$(PATH="$T/lbin:$PATH" bash "$TOOLS/lead-sync.sh" start "$T/liar"); r=$?
 ok "a merge that leaves the copy behind is refused by the 0-behind proof" "$([ $r = 1 ] && grep -q 'still 1 behind origin/main after: merged origin/main' <<<"$out" && echo 1)" "exit $r: $out"
+# no GNU timeout on PATH (the Mac has gtimeout only): the sync still runs (bounded by git's low-speed limit)
+copy notime 2026-11-28; main_moves "main moves four"; mkdir -p "$T/nt"
+for b in git date find wc tr cat head rm mkdir sed; do ln -sf "$(PATH=/usr/local/bin:/usr/bin:/bin command -v $b)" "$T/nt/$b"; done
+BASHBIN=$(command -v bash); out=$(PATH="$T/nt" "$BASHBIN" "$TOOLS/lead-sync.sh" start "$T/notime"); r=$?
+ok "with neither timeout nor gtimeout on PATH the sync still moves the copy onto main (review: the Mac has gtimeout only)" "$([ $r = 0 ] && at_main notime && echo 1)" "exit $r: $out"
+# a builder copy whose upstream branch was deleted on GitHub: origin/main is still fetched, no false "could not be reached"
+git clone -q "$T/origin.git" "$T/orphan" 2>/dev/null; (cd "$T/orphan" && git checkout -q -b claude/gone-lane-x origin/main && git push -q -u origin claude/gone-lane-x >/dev/null 2>&1 && git push -q origin --delete claude/gone-lane-x >/dev/null 2>&1)
+main_moves "main moves five"; ss orphan
+ok "a lane copy whose upstream was deleted on GitHub still fetches main (no false 'could not be reached')" "$(! grep -q 'could not be reached' <<<"$ctx" && [ "$(git -C "$T/orphan" rev-parse origin/main)" = "$(git -C "$T/seed" rev-parse HEAD)" ] && echo 1)" "$ctx"
 # (8) a non-Lead copy: its branch is never moved by the sync
 git clone -q "$T/origin.git" "$T/lane" 2>/dev/null; git -C "$T/lane" checkout -q -b claude/some-lane-x origin/main~1; ss lane
 ok "a non-Lead copy (unbound) is not synced: its branch and head stay" "$([ "$(git -C "$T/lane" branch --show-current)" = claude/some-lane-x ] && [ "$(git -C "$T/lane" rev-list --count HEAD..origin/main)" -ge 1 ] && ! grep -q 'Lead copy on origin/main' <<<"$ctx" && echo 1)" "$ctx"
@@ -73,5 +89,5 @@ ok "E2: a copy at origin/main is in sync, no ACT" "$([ $r = 0 ] && grep -q '^cop
 git init -q "$T/bare-copy"; out=$(bash "$TOOLS/lead-sync.sh" behind "$T/bare-copy"); r=$?
 ok "E2: origin/main unreadable is an ACT too" "$([ $r = 1 ] && grep -q '^ACT   Mac copy: origin/main is not readable' <<<"$out" && echo 1)" "exit $r: $out"
 ok "E2: lead-watch.sh runs it every check and counts its ACT (step 1c4)" "$(grep -qF 'lsb=$(bash "$TOOLS/lead-sync.sh" behind "$TOOLS" 2>&1); echo "$lsb"; act=$((act + $(grep -c '"'"'^ACT'"'"' <<<"$lsb")))' "$TOOLS/lead-watch.sh" && echo 1)" "step 1c4"
-ok "E1: session-start fetches main and its own upstream only, never every branch" "$(grep -q 'git fetch -q origin main ${up:+"$up"}' "$TOOLS/session-start.sh" && ! grep -qE 'git fetch -q origin 2>' "$TOOLS/session-start.sh" && echo 1)" "session-start.sh"
+ok "E1: session-start fetches main and its own upstream only, never every branch" "$(grep -q 'git fetch -q origin main 2>/dev/null; then' "$TOOLS/session-start.sh" && grep -q 'git fetch -q origin "$up" 2>/dev/null; true; }' "$TOOLS/session-start.sh" && ! grep -qE 'git fetch -q origin 2>' "$TOOLS/session-start.sh" && echo 1)" "session-start.sh"
 finish

@@ -9,10 +9,11 @@ cd "$ROOT" || exit 0; LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null)
 [ -n "$(git config core.hooksPath)" ] || git config core.hooksPath .githooks 2>/dev/null
 # E1 (Lead 18, 29 Nov; founder 13:04 IST "Can't my Mac copy and main always be in sync?"): the Lead's copy starts on
 # origin/main or the session does not start. lead-sync.sh fetches main only, stashes changed files by name, recuts or
-# merges main in, and proves 0 behind; when it refuses, this hook stops the session with its reason (continue: false).
+# merges main in, and proves 0 behind; when it refuses, its marker makes lead-sync-gate.sh block every prompt (a
+# SessionStart hook cannot stop a session itself), and this hook says why at once.
 behind=""; sync=""
 case "$LANE" in lead|lead-stale)
-  sync=$(SYNC_FETCH_S=20 bash "$PH/tools/lead-sync.sh" start "$ROOT" 2>&1)
+  sync=$(SYNC_FETCH_S=12 bash "$PH/tools/lead-sync.sh" start "$ROOT" 2>&1)
   case "$sync" in REFUSED*)
     jq -n --arg r "$sync" '{continue:false, stopReason:("Session not started: " + $r), systemMessage:$r,
       hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:("STOP: " + $r + " Do nothing else in this session.")}}'
@@ -22,10 +23,12 @@ esac
 # Pull at start (P-82), other copies: fetch main and this branch's own upstream only (E1: never every branch: about 2,000
 # heads made the fetch slow and left tmp_pack files); a clean copy is fast-forwarded to its upstream; never fails the hook.
 up=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null | sed -n 's#^origin/##p')
+TO=$(command -v timeout || command -v gtimeout || true)   # gtimeout on the Mac (Homebrew)
+# main alone decides "reachable"; the upstream is fetched apart and its failure ignored (a branch deleted on GitHub)
 if [ -n "$sync" ]; then :
-elif ! timeout 15 git fetch -q origin main ${up:+"$up"} 2>/dev/null; then
+elif ! ${TO:+"$TO" 15} git fetch -q origin main 2>/dev/null; then
   behind="NOTE: GitHub could not be reached at session start: this copy may be behind. Run git fetch and pull before working (P-82)."
-elif n=$(git rev-list --count HEAD..@{upstream} 2>/dev/null) && [ "$n" -gt 0 ]; then
+elif { [ -z "$up" ] || [ "$up" = main ] || ${TO:+"$TO" 15} git fetch -q origin "$up" 2>/dev/null; true; } && n=$(git rev-list --count HEAD..@{upstream} 2>/dev/null) && [ "$n" -gt 0 ]; then
   if [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ] && git merge -q --ff-only @{upstream} >/dev/null 2>&1; then
     behind="Pulled $n new commit(s) from GitHub at session start (P-82). Skills and hooks that changed take effect in the next session."
   else behind="NOTE: this branch is $n commit(s) behind GitHub and could not fast-forward (local changes or diverged): pull before working (P-82)."; fi
