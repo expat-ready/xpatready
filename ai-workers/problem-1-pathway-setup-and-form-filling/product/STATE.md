@@ -2,7 +2,7 @@
 
 current_lead: local_9e63f005-9d53-4ab9-81cf-bae73edba93b Lead 1 · 30 Nov 00:19 IST (new account after the 29 Nov switch, A471; Lead 20 local_462b9987 on the old account stopped; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 01:10 IST (clock): **New account (weekly 0% at 00:2x IST, resets 6 Dec 22:30 IST). Lead 1 started, check created (3,33). Mac copy recut onto main; 3 `.claude` files still old (sandbox cannot write them): founder runs the restore command in Lead 1's report. Old uncommitted files kept on branch `lead/2026-11-30-maccopy-backup`.**
+updated: 2026-11-30 01:17 IST (clock): **New account (weekly 0% at 00:2x IST, resets 6 Dec 22:30 IST). Lead 1 started, check created (3,33). Mac copy recut onto main; 3 `.claude` files still old (sandbox cannot write them): founder runs the restore command in Lead 1's report. Old uncommitted files kept on branch `lead/2026-11-30-maccopy-backup`.**
 
 ## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
 
@@ -13,6 +13,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 |---|---|---|
 | A435-A448 | 27-28 Nov | rows moved word for word | `history/STATE-2026-11-28-1825-lead13-asks-A435-A448-rows.md` |
 | A419-A434 | 27 Nov | wave 2, token efficiency, enforcement, health, stale branches (A423, A425, A427, A429-A434 open) | word for word: `history/STATE-2026-11-27-1458-lead6-asks-A419-A434-rows.md` |
+| A482 | 30 Nov 01:1x-01:2x | "we bought the enterprise Claude and we have deployed. Those are not used ... You missed."; then "The subscription has been taken. Top up was done ... deployed and installed also everything. So can you please check" | Lead 1, 01:2x IST, checked: Claude GitHub app installed on all repos since 17 Nov; Claude Approvals runs on every PR but in observe mode (never approves); no Claude Code Review on the last 10 PRs (never run: Manual, needs "@claude review"); no PR Steward activity. Top-up and Connect not visible: the built-in pane is signed in to an account with a Max org and an API org, not the Team/Enterprise org (admin settings: "You don't have access"). Asked the founder |
 | A481 | 30 Nov 01:1x | "how we will be finding that what is missing and who's going to enforce this ... if I forget, he will forget ... how I will be getting report what is getting failed"; chose GitHub issue; "in the same plan work ... not ... over engineering" | Lead 1: P-869 (daily pinned issue + issue per failure from lane A's nightly job; no-backwards gate in check-docs by lane B; standing lab lane and its routine in the morning) |
 | A478-A480 | 30 Nov 00:4x-01:1x | night approvals (in Start here); GitHub and AWS browser pre-approval (both signed in later: GitHub yes, AWS not needed tonight); 12/24/36 h plan | rows word for word: `history/STATE-2026-11-30-0115-lead1-asks-A478-A480-rows.md` |
 | A475-A477 | 30 Nov 00:2x-00:3x | P-868 times; 15 parked PRs to draft (back to ready 08:00); #4346 closed, lanes A and B | rows word for word: `history/STATE-2026-11-30-0100-lead1-asks-A475-A477-rows.md` |
