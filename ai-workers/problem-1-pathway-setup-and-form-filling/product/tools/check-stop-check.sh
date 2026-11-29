@@ -76,6 +76,19 @@ for l in "RULES REGISTER: git could not list this copy's files, so no enforcer f
   ok "E7: '${l:16:40}...' blocks even an app-only lane (the check did not run)" "$([ "$blocked" = block ] && jq -r .reason <<< "$out" | grep -qF "$l" && echo 1)" "$out"
 done
 unreg
+# 2c. LR-155 (audit top 15 no. 11, P-557): unpushed commits are named even on a branch with no upstream (B168), and only
+# when they are on no remote branch; a branch with an upstream counts its commits ahead of it.
+pn() { jq -r '.systemMessage // .reason // ""' <<< "$out" | grep -o 'Rule P-557: [^;]*' ; }
+lane screens/push; echo 'export const a = 7;' > "$C/$APPREL/web/src/a.ts"; git -C "$C" commit -qam app; stop
+ok "LR-155: a commit on a branch with no upstream is named as unpushed, with the rule and the fix" \
+  "$(pn | grep -q '^Rule P-557: 1 unpushed commit(s) on screens/push (no upstream, on no remote branch). Fix: git push -u origin screens/push$' && echo 1)" "$out"
+git -C "$C" update-ref refs/remotes/origin/screens/push HEAD; stop
+ok "LR-155: once the commit is on a remote branch, no unpushed note" "$([ -z "$(pn)" ] && echo 1)" "$out"
+git -C "$C" config remote.origin.url "$C"; git -C "$C" config remote.origin.fetch "+refs/heads/*:refs/remotes/origin/*"; git -C "$C" branch -q --set-upstream-to=origin/screens/push; echo 'export const a = 8;' > "$C/$APPREL/web/src/a.ts"; git -C "$C" commit -qam app2; stop
+ok "LR-155: a branch with an upstream counts the commits ahead of it" "$(pn | grep -q '^Rule P-557: 1 unpushed commit(s) on screens/push (ahead of its upstream)' && echo 1)" "$out"
+git -C "$C" checkout -q --detach; stop
+ok "LR-155: a detached HEAD with unpushed commits is named too" "$(pn | grep -q 'on a detached HEAD (no upstream, on no remote branch). Fix: git switch -c' && echo 1)" "$out"
+git -C "$C" update-ref -d refs/remotes/origin/screens/push; git -C "$C" config --remove-section remote.origin
 # 3. Nothing to compare with: every line still blocks (fail closed).
 lane screens/app2; echo 'export const a = 3;' > "$C/$APPREL/web/src/a.ts"; git -C "$C" commit -qam app
 git -C "$C" update-ref -d refs/remotes/origin/main; git -C "$C" branch -q -m main old-main 2>/dev/null; stop
