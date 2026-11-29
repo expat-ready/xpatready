@@ -1,0 +1,87 @@
+# lab-proof results · 112176d1bd46202deaef4164f2bf1c425c5f0cc7 · 2026-11-29T21:56:23Z · https://github.com/expat-ready/xpatready/actions/runs/46314072407
+id	result	exit	seconds	command	last
+LR-001	pass	0	0	grep -c 'Who does what' product/design/software-factory-2026-11-27.html	2
+LR-010	manual				evidence is "merges flow on main", a reading of GitHub; no command
+LR-011	manual				evidence is a person reading settings.json and RULES; no command
+LR-012	manual				evidence is a file read (backup-refresh.sh exists, lead-watch step 6 lines); no command runs it
+LR-013	manual				evidence is "files on main" and "decision-impact exit 0" with no exact command
+LR-014	manual				evidence is merge commits on main (git log --grep exits 0 with or without a match); history is not rewritten
+LR-015	manual				evidence is GitHub run ids (pr-suites on #4013); every PR's own run re-proves it
+LR-016	manual				evidence is merge commits on main (git log --grep exits 0 with or without a match)
+LR-017	manual				evidence is GitHub run ids (walks.yml on merge)
+LR-019	manual				evidence is a person reading queue-gate.sh; no command
+LR-020	manual				"no change needed"; nothing to run
+LR-021	manual				evidence is a merge commit on main (git log --grep exits 0 with or without a match)
+LR-032	pass	0	5	bash product/tools/check-tools-fresh.sh	42 passed, 0 failed
+LR-033	pass	0	8	bash product/tools/check-records-pr.sh	37 passed, 0 failed
+LR-034	pass	0	6	bash product/tools/check-start-read.sh && bash product/tools/check-docs.sh	docs OK
+LR-036	pass	0	0	bash product/tools/check-comment-words.sh	31 passed, 0 failed
+LR-037	pass	0	20	bash product/tools/check-mergify-scopes.sh	PASS  queue rules (check-queue-rules.py, B119, OS-50): 127 passed, 0 failed
+LR-039	manual				evidence is guards run ids; guards itself runs on every PR
+LR-040	pass	0	1	bash product/tools/check-act-age.sh	17 passed, 0 failed
+LR-041	pass	0	81	bash product/tools/check-queue-gate.sh	321 passed, 0 failed
+LR-042	pass	0	1	bash product/tools/check-clauses.sh	26 passed, 0 failed
+LR-044	pass	0	1	bash product/tools/orphan-checks.sh && bash product/tools/check-orphan-checks.sh	12 passed, 0 failed
+LR-045	pass	0	0	python3 -I studio/tools/safety/migration-check.py --self-test	migration-check self-test: all passed
+LR-047	pass	0	1	bash product/tools/check-ready-approve.sh	19 passed, 0 failed
+LR-051	pass	0	1	python3 -I product/tools/refusal-triple.py && bash product/tools/check-refusal-triple.sh	13 passed, 0 failed
+LR-052	pass	0	1	bash product/tools/check-session-start-size.sh	6 passed, 0 failed
+LR-053	pass	0	0	bash product/tools/check-context-line.sh	15 passed, 0 failed
+LR-056	pass	0	81	bash product/tools/check-queue-gate.sh	321 passed, 0 failed
+LR-058	manual				evidence is GitHub's open high alert count (API read by a person)
+LR-059	pass	0	0	bash product/tools/check-workflow-security.sh	24 passed, 0 failed
+LR-062	manual				evidence is a repository settings read (GET /repos/...: push protection) that needs admin rights
+LR-069	manual				runs only in the claude.ai cloud environment (cloud-setup.sh, then an isolated copy)
+LR-079	pass	0	3	bash product/tools/check-stale-paths.sh && bash product/tools/check-docs.sh	docs OK
+LR-080	pass	0	2	bash product/tools/check-docs.sh	docs OK
+LR-082	manual				evidence is a one-time GitHub API reading of open PRs; the row says nothing enforces it
+LR-083	manual				evidence is by-hand timings and a CI run id (the hook stayed unwired, LR-181)
+LR-090	pass	0	2	bash product/tools/check-glossary.sh	16 passed, 0 failed
+LR-092	pass	0	0	ls commercial	README.md
+LR-093	manual				evidence is "git ls-remote tag and check-guards.sh line 23", read by a person; no exact command
+LR-094	pass	0	0	npx tsx tests/check_repo_paths.ts	21/21 passed
+LR-095	pass	0	1	bash product/tools/check-push-guard-images.sh	9/9 passed
+LR-097	manual				evidence is a document's content (dora-baseline, cto-review skill line)
+LR-103	pass	0	2	python3 -I product/tools/model-rule-check.py && bash product/tools/check-g4-rules.sh	53 passed, 0 failed
+LR-107	manual				evidence is one line of a skill file, read by a person
+LR-119	pass	0	0	bash product/tools/stays-public.sh --self-test	5 passed, 0 failed
+LR-121	pass	0	2	bash product/tools/check-g4-rules.sh && bash product/tools/check-review-converges.sh	36 passed, 0 failed
+LR-123	manual				evidence is a scheduled task's firing; the row's second part is not built
+LR-125	pass	0	19	node_modules/.bin/tsx tests/check_lr125_strict_browser.ts	9 passed, 0 failed
+LR-127	pass	0	0	bash product/tools/check-watch-done.sh	check-watch-done: 10 passed, 0 failed
+LR-128	pass	0	0	bash product/tools/check-usage-by.sh	check-usage-by: 9 passed, 0 failed
+LR-132	pass	0	1	bash product/tools/check-code-review-verdict.sh	check-code-review-verdict: 14 passed, 0 failed
+LR-133	manual				evidence is one PR's review history (#4008)
+LR-134	manual				evidence is the PR template and pr-rules runs on two PRs
+LR-135	manual				evidence is a person reading the reviewer agent file
+LR-136	manual				evidence is a by-hand reviewer test-set run (about 2 M tokens); not a nightly job
+LR-138	pass	0	3	python3 -I product/tools/repeat-findings.py --self-test && bash product/tools/check-pr-rules-closed.sh && python3 -I product/tools/utc-day-check.py --self-test	PASS  utc-day-check self-test, 18 cases
+LR-141	manual				evidence is pr-rules refusing and passing #3973 (GitHub runs)
+LR-143	pass	0	1	bash product/tools/check-switch.sh	22 passed, 0 failed
+LR-147	pass	0	0	bash product/tools/check-lane-death.sh	11 passed, 0 failed
+LR-151	pass	0	40	bash product/tools/flaky-guard.sh --self-test && bash product/tools/check-flaky.sh	82 passed, 0 failed
+LR-154	manual				evidence is three GitHub run ids (docs, tooling, full routes)
+LR-156	pass	0	4	bash product/tools/check-lead-age.sh	21 passed, 0 failed
+LR-160	pass	0	1	bash product/tools/check-lane-read.sh	11 passed, 0 failed
+LR-162	pass	0	1	bash product/tools/check-push-guard-images.sh	9/9 passed
+LR-164	pass	0	8	python3 product/screens/B119/check-queue-rules.py	127 passed, 0 failed
+LR-165	manual				evidence is a code-scanning alerts API read and a dismissal
+LR-166	pass	0	3	bash product/tools/check-copy-gate.sh	15 passed, 0 failed
+LR-167	pass	0	2	bash product/tools/check-check-stamp.sh	24 passed, 0 failed
+LR-168	pass	0	1	bash product/tools/check-check-stamp-push.sh	20 passed, 0 failed
+LR-169	pass	0	91	bash product/tools/check-queue-gate.sh && bash product/tools/check-label-guard.sh	66 passed, 0 failed
+LR-170	pass	0	11	bash product/tools/check-founder-click-guard.sh	178 passed, 0 failed
+LR-171	pass	0	1	bash product/tools/check-lane-start-watch.sh	15 passed, 0 failed
+LR-172	pass	0	8	python3 -I product/screens/B119/check-queue-rules.py	127 passed, 0 failed
+LR-173	pass	0	1	bash product/tools/check-register-rows.sh	24 passed, 0 failed
+LR-175	pass	0	4	bash product/tools/check-lead-watch-lite.sh	23 passed, 0 failed
+LR-176	pass	0	11	bash product/tools/check-founder-click-guard.sh	178 passed, 0 failed
+LR-179	pass	0	7	node_modules/.bin/tsx tests/check_launch_options.ts && node_modules/.bin/tsx tests/check_journey_recording.ts	19 passed, 0 failed
+LR-180	pass	0	0	XR_NET_TESTS=1 bash product/tools/check-python-helpers.sh	16 passed, 0 failed
+LR-181	pass	0	68	bash product/tools/check-edit-lint.sh && python3 product/tools/edit-lint-timing.py 40 2 && bash product/tools/check-edit-lint-timing.sh	ln: failed to create symbolic link '/tmp/editlint.iBktPNTp/notimeout/grub-ntldr-img': Already exists
+LR-182	pass	0	8	python3 product/screens/B119/check-queue-rules.py	127 passed, 0 failed
+LR-185	pass	0	42	npx eslint tests/check_lr110_keep_alive.ts tests/check_lr125_strict_browser.ts --pass-on-unpruned-suppressions && tsx tests/check_lr110_keep_alive.ts && tsx tests/check_lr125_strict_browser.ts	9 passed, 0 failed
+LR-189	pass	0	81	bash product/tools/check-queue-gate.sh	321 passed, 0 failed
+LR-191	pass	0	81	bash product/tools/check-queue-gate.sh	321 passed, 0 failed
+LR-192	pass	0	81	bash product/tools/check-queue-gate.sh	321 passed, 0 failed
+LR-193	pass	0	81	bash product/tools/check-queue-gate.sh	321 passed, 0 failed
