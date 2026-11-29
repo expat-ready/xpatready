@@ -1,0 +1,30 @@
+{
+  "item": "R1.76",
+  "name": "76 Notes; one timeline per record",
+  "pr": 3829,
+  "sha": "b91801839fa0840381fbfce5e1261b56f80b27ab",
+  "run_id": "46241397149",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/46241397149",
+  "at": "2026-11-29T08:15:51.296Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_76.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/46241397149/artifacts/15302038917",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.76-b91801839fa0840381fbfce5e1261b56f80b27ab.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
