@@ -10,12 +10,13 @@
 // No model call (US$0).
 //   zsh studio/tools/isolated.sh screens_c617b 4446 start && tsx studio/tests/check_c617_stages_browser.ts 4446 xr_studio_screens_c617b
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { AUTHOR, OFFICER, PORT, sql } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "B139", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -33,7 +34,7 @@ const load = reset.status < 300 ? await post("/demo/load", { sample: "configured
 ok("setup: the configured checkpoint loads its Sample route (fails, never skips, when it is missing)", load.status < 300 && Number(sql("select count(*) from route") ?? 0) >= 1, { load: load.status });
 if (load.status >= 300) process.exit(1);
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });

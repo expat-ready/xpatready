@@ -16,7 +16,7 @@
 // Sample firm and Sample figures only; re-runnable (each run makes its own clients; trust is set Unanswered for DW8 and the firm's answer put back). US$0, no model call; live AI off.
 // Screenshots (deviceScaleFactor 1) in product/screens/fo-7s-money/build/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo7s3b 4753 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s3b_ledger_browser.ts 4753 xr_studio_fo7s3b
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -26,6 +26,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { heldWords, SHORTFALL_LABEL } from "../web/src/modules/client-money/trust/contract.ts";
 import { money } from "../web/src/modules/client-money/invoices/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4753), process.argv[3] ?? "xr_studio_fo7s3b"];
@@ -82,7 +83,7 @@ prospect(PB, "user-T"); prospect(PB, "user-R"); prospect(PR, "user-T"); prospect
 ok("FO-7s3b setup: user-T is a Billing person; trust Unanswered; three Sample clients and Client M of a real case", role.status === 200 && trustAtStart === "UNANSWERED" && !!PB && !!PR && !!PH && !!PM, { role: role.status, opened: opened.status });
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });

@@ -56,6 +56,7 @@ import { FakeClock } from "../../ports/clock.ts";
 import { fakeJobs, type JobHandler, type JobRun } from "../../ports/jobs.ts";
 import { fakeNotifications } from "../../ports/notifications.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j69", Number(process.argv[3] ?? 4475)];
@@ -112,7 +113,7 @@ const staffCall = async (method: string, path: string, token: string | null, bod
 const viewed = (doc: string) => sql(`select count(*) from audit_event where action = 'viewed' and entity = 'case document' and entity_key = '${doc}'`);
 const fileOf = (doc: string) => execFileSync("find", [join(STUDIO, "var", `isolated-${NAME}`), "-type", "f", "-path", `*/${sql(`select path from case_document where id = '${doc}'`)}`], { encoding: "utf8" }).trim().split("\n").filter(Boolean)[0] ?? "";
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 try {
   // ---------------------------------------------------------------------------------------------- W1 each read writes a line

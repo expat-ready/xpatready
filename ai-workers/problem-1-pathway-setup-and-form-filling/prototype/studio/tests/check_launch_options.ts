@@ -109,9 +109,9 @@ ok("C7: the image path is the link, never a revision folder", lib.PW_IMAGE === "
 const REV = /pw-browsers\/chromium[-_]\d+/;
 const pinned = files.filter((f) => !f.endsWith("check_launch_options.ts")).filter((f) => REV.test(readFileSync(f, "utf8"))).map((f) => relative(STUDIO, f));
 ok("S3: no script names a Chromium revision folder (/opt/pw-browsers/chromium-<n>): the image's revision changes under us", pinned.length === 0, pinned);
-// S4, a ratchet: checks that still write their own /opt/pw-browsers rule inline. 252 before LR-183; each later part lowers
-// MAX to its new count, so a new inline rule fails here and points at chromiumOptions().
-const MAX_INLINE = 146;   // part 2 (tests/*.cjs): 206 -> 146
+// S4: no script writes its own /opt/pw-browsers rule inline (252 before LR-183, 0 after part 3); a new one fails here and
+// points at chromiumOptions().
+const MAX_INLINE = 0;   // part 3 (tests/*.ts, tests/journeys): 146 -> 0. No script writes its own rule any more.
 const inline = files.filter((f) => !f.endsWith("launch-options.cjs") && !f.endsWith("check_launch_options.ts")).filter((f) => readFileSync(f, "utf8").includes("/opt/pw-browsers"));
 ok(`S4: at most ${MAX_INLINE} scripts still write their own /opt/pw-browsers rule (252 before LR-183; use chromiumOptions())`, inline.length <= MAX_INLINE, `${inline.length}: ${inline.slice(0, 5).map((f) => relative(STUDIO, f)).join(", ")}`);
 
