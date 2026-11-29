@@ -71,6 +71,18 @@ mv "$SR/proj/$SID" "$SR/proj/real"; ln -s "$SR/proj/real" "$SR/proj/$SID"; sstop
 ok "LR-155: a link in place of the folder is not followed" "$([ "$blocked" = none ] && echo 1)" "$out"
 out=$(printf '{"cwd":"%s","session_id":"%s","stop_hook_active":true}' "$C" "$SID" | SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB=100 bash "$P/tools/stop-check.sh" 2>/dev/null)
 ok "LR-155: the second stop goes through (stop_hook_active)" "$([ -z "$out" ] && echo 1)" "$out"
+SR2="$T/sr2"; ln -s "$SR" "$SR2"; rm -f "$SR/proj/$SID"; mv "$SR/proj/real" "$SR/proj/$SID"
+out=$(printf '{"cwd":"%s","session_id":"%s"}' "$C" "$SID" | SCRATCH_ROOTS="$SR $SR2" SCRATCH_CAP_KB=100 bash "$P/tools/stop-check.sh" 2>/dev/null)
+ok "LR-155: a root that links to another is measured once (one reason line, not two)" "$([ "$(jq -r .reason <<< "$out" | grep -c 'Rule LR-155')" = 1 ] && echo 1)" "$out"
+tstop() { out=$(printf '{"cwd":"%s","session_id":"%s"}' "$C" "$SID" | SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB=100 SCRATCH_TIMERS="$1" bash "$P/tools/stop-check.sh" 2>/dev/null); blocked=$(jq -r '.decision // "none"' <<< "$out" 2>/dev/null); }
+tstop perl; ok "LR-155: with only perl to bound du (a stock Mac), it still measures and blocks" "$([ "$blocked" = block ] && jq -r .reason <<< "$out" | grep -q 'Rule LR-155' && echo 1)" "$out"
+tstop no-such-timer; ok "LR-155: with no timer at all, a true note says so, never a block or a false 'out of time'" \
+  "$([ "$blocked" = none ] && jq -r .systemMessage <<< "$out" | grep -q 'not measured (no timeout, gtimeout or perl to bound du)' && echo 1)" "$out"
+mkdir -p "$T/stub"; printf '#!/bin/sh\nexit 124\n' > "$T/stub/slowtimer"; chmod +x "$T/stub/slowtimer"
+out=$(printf '{"cwd":"%s","session_id":"%s"}' "$C" "$SID" | PATH="$T/stub:$PATH" SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB=100 SCRATCH_TIMERS=slowtimer bash "$P/tools/stop-check.sh" 2>/dev/null)
+ok "LR-155: du out of time is a note that says so" "$(jq -r '.systemMessage // ""' <<< "$out" | grep -q 'not measured (du ran out of time)' && echo 1)" "$out"
+for bad in '..' '*' 'a b'; do out=$(printf '{"cwd":"%s","session_id":"%s"}' "$C" "$bad" | SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB=100 bash "$P/tools/stop-check.sh" 2>/dev/null)
+  ok "LR-155: a session id that is not an id ('$bad') measures nothing" "$(jq -r '.reason // ""' <<< "$out" | grep -q 'Rule LR-155' || echo 1)" "$out"; done
 # 2b. ENF-772 (#2599, E7): check-docs names a register row whose enforcer file is not on the branch. The line blocks
 # the lane that deleted or renamed that file; a lane that did not touch it only gets the warning; a line saying the
 # enforcer check could not run blocks every lane (fail closed).
