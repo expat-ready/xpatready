@@ -549,13 +549,17 @@ queue_rules:
       - check-success = pr-rules
       - -label=records
       # P-863 (founder A461, 29 Nov: "some enforced rule ... not a hypothesis"): the product brake. While the median
-      # approve-to-merge of the last 6 product merges is over 45 min, product-brake.py (product-brake.yml, every 30 min, on
-      # each merge and label) posts the status product-brake as failure on the labelled PRs, so a pipeline (lab) PR waits
-      # out of this queue until it drops; product PRs never need it. A PR that fixes main or a check (P-214) says so on a
-      # "Fixes main:" line (the fixes-main priority rule's own pattern) and passes. Test: check-queue-rules.py, check-product-brake.sh.
+      # approve-to-merge of the last 6 product merges is over 45 min and a product PR waits, product-brake.py
+      # (product-brake.yml: each merge, label and push, and every 30 min) posts the status product-brake as failure on the
+      # labelled PRs that are not product, so a pipeline (lab) PR waits out of this queue until it drops; product PRs never
+      # need it. The one exception (P-214, fixes to the checks themselves): a "Fixes main:" line (the fixes-main rule's own
+      # pattern) AND a change to the brake or queue files themselves, so a lab PR cannot pass by writing the line alone
+      # (review round 1). Test: check-queue-rules.py, check-product-brake.sh.
       - or:
           - check-success = product-brake
-          - body ~= (?im)^[\s>*-]*(\d+[.)][ \t]+)?(\*\*|__)?Fixes main(\*\*|__)?[ \t]*:[ \t*_`]*(?!(none|no|n/a)(?![a-z0-9/-]))[^\s*_`]
+          - and:
+              - body ~= (?im)^[\s>*-]*(\d+[.)][ \t]+)?(\*\*|__)?Fixes main(\*\*|__)?[ \t]*:[ \t*_`]*(?!(none|no|n/a)(?![a-z0-9/-]))[^\s*_`]
+              - files ~= ^(\.mergify\.yml|\.github/workflows/(product-brake|queue-gate)\.yml|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/(product-brake\.py|queue-gate\.sh))$
       - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       - or:
           - check-success = xfa-engine

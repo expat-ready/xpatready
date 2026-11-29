@@ -6,9 +6,9 @@
 set -u
 . "$(dirname "$0")/guard-test-lib.sh"
 T=$(mktemp -d "${TMPDIR:-/tmp}/labcap.XXXXXXXX") && [ -d "$T" ] || { echo "no temp dir: nothing was checked"; exit 2; }; trap 'rm -rf "$T" "$SWITCH_DIR"' EXIT
-LC="$TOOLS/lab-cap.py"; NOW=2026-11-29T03:00:00+00:00
-pr() { jq -n --argjson n "$1" --arg t "$2" --arg s "$3" --arg u "$4" --arg h "${5:-claude/x-$1}" \
-  '{number:$n,title:$t,body:(if $s == "" then "no link" else "https://claude.ai/code/\($s)" end),updated_at:$u,head:{ref:$h}}'; }
+LC="$TOOLS/lab-cap.py"; NOW=2026-11-29T03:00:00+00:00; export LAB_START_MIN=90 LAB_STARTS="$T/starts"   # guard-test-lib turns starts off; this test counts them
+pr() { jq -n --argjson n "$1" --arg t "$2" --arg s "$3" --arg u "$4" --arg h "${5:-claude/x-$1}" --argjson l "${6:-[]}" \
+  '{number:$n,title:$t,body:(if $s == "" then "no link" else "https://claude.ai/code/\($s)" end),updated_at:$u,head:{ref:$h},labels:$l}'; }
 plant() { jq -s '.' > "$T/prs.json"; }
 lc() { out=$(printf '%s\n' "$1" | LAB_PRS="${2:-$T/prs.json}" LAB_NOW=$NOW python3 -I "$LC" 2>&1); r=$?; }
 LAB=$'Row LR-201: x. Model: Opus 5.5, effort: medium.\nItem: none (tooling)'
@@ -17,13 +17,25 @@ lc "$LAB"; ok "one lab lane (two PRs, one session) and a product PR: a lab start
 { pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:00:00Z; pr 4 "pipeline: lab A11 — c" session_B 2026-11-29T02:50:00Z; } | plant
 lc "$LAB"; ok "two lab lanes running: a lab start is refused, exit 1, naming both" "$([ $r = 1 ] && grep -q '2 lab lanes already run (cap 2, P-863)' <<<"$out" && grep -q 'session_A (PR #1)' <<<"$out" && grep -q 'session_B (PR #4)' <<<"$out" && echo 1)" "exit $r: $out"
 lc $'Row LR-202: y.\nItem: none (records)'; ok "... a records start is not a lab start, even on an LR row (the Item line decides)" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+lc $'Row T-9: a tooling row.\nItem: none (tooling)'; ok "... Item: none (tooling) naming no LR row is a lab start" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
 lc $'Build it.\nItem: R1.4'; ok "... a product start (Item: R1.4) is not a lab start" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 lc $'Take LR-203.\nItem: LR-203'; ok "... an LR row on the Item line is a lab start" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
+lc $'Build LR-205 checks.\nItem: none (qa)'; ok "... a brief naming an LR row with Item: none (qa) is a lab start (review round 1: no bypass by Item)" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
+lc $'/lead: take over; LR-104 and LR-177 are in the hand-over.\nItem: none (lead)'; ok "... a Lead hand-over naming LR rows is not a lab start" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 lc $'Row LR-204: z.'; ok "... a brief with no Item line naming Row LR-<n> is a lab start" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
 { pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:00:00Z; pr 4 "pipeline: lab A11 — c" session_B 2026-11-28T20:00:00Z; } | plant
 lc "$LAB"; ok "a lab PR not updated in 6 h is not a running lane" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 { pr 1 "tooling: lab LR-104 — a" "" 2026-11-29T02:00:00Z claude/one; pr 4 "tooling: lab LR-105 — d" "" 2026-11-29T02:00:00Z claude/two; } | plant
 lc "$LAB"; ok "no session link: each head branch is a lane" "$([ $r = 1 ] && grep -q 'claude/one (PR #1)' <<<"$out" && echo 1)" "exit $r: $out"
+{ pr 1 "tooling: LR-191 — a" "" 2026-11-29T02:00:00Z claude/magical-euler-j6q68g-gate-read-errors; pr 2 "tooling: LR-192 — b" session_M 2026-11-29T02:00:00Z claude/magical-euler-j6q68g-held-checks
+  pr 3 "pipeline: P-857 — c" "" 2026-11-29T02:00:00Z claude/busy-pasteur-8dfmjx-x; pr 4 "pipeline: A438 — d" "" 2026-11-29T02:00:00Z claude/busy-pasteur-8dfmjx-y; } | plant
+lc "$LAB"; ok "one lane's PRs share its branch name (a sibling's link names it); pipeline: titles count: 2 lanes, not 4" "$([ $r = 1 ] && grep -q '^2 lab lanes' <<<"$out" && grep -q 'session_M (PR #1, PR #2)' <<<"$out" && grep -q 'claude/busy-pasteur-8dfmjx (PR #3, PR #4)' <<<"$out" && echo 1)" "exit $r: $out"
+{ pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:00:00Z; pr 5 "lab register batch 26: LR-172 built" session_R 2026-11-29T02:00:00Z; pr 6 "lab: rows" session_S 2026-11-29T02:00:00Z h '[{"name":"records"}]'; } | plant
+lc "$LAB"; ok "the register's records batch and a records-labelled PR are not lab lanes" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+{ pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:00:00Z; } | plant; echo 2026-11-29T02:30:00+00:00 > "$T/starts"
+lc "$LAB"; ok "a lab start let through 30 min ago with no PR yet counts as a lane: refused" "$([ $r = 1 ] && grep -q 'started 2026-11-29T02:30:00+00:00 (no PR yet)' <<<"$out" && echo 1)" "exit $r: $out"
+echo 2026-11-29T01:00:00+00:00 > "$T/starts"; lc "$LAB"; ok "... a start 2 h ago (over 90 min) no longer counts" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+rm -f "$T/starts"
 LAB_CAP=3 lc "$LAB"; ok "LAB_CAP=3: two lanes are under the cap" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 lc "$LAB" "$T/missing.json"; ok "an unreadable PR list refuses a lab start (exit 2, fails closed)" "$([ $r = 2 ] && grep -q 'could not be read' <<<"$out" && echo 1)" "exit $r: $out"
 echo '{"x":1}' > "$T/obj.json"; lc "$LAB" "$T/obj.json"; ok "a PR list that is not a list refuses (exit 2)" "$([ $r = 2 ] && echo 1)" "exit $r: $out"
@@ -39,6 +51,7 @@ hook() { out=$(jq -n --arg p "$BRIEF" '{tool_name:"create_session", tool_input:{
 { pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:00:00Z; pr 4 "pipeline: lab A11 — c" session_B 2026-11-29T02:50:00Z; } | plant
 hook "$T/prs.json"; ok "hook: a planted lab start over the cap is denied (Rule P-863)" "$(jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | startswith("Rule P-863: lab lane start refused: 2 lab lanes"))' <<<"$out" >/dev/null && echo 1)" "exit $r: $out"
 hook "$T/missing.json"; ok "hook: an unreadable lane list denies the lab start" "$(jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | contains("could not be read"))' <<<"$out" >/dev/null && echo 1)" "exit $r: $out"
-{ pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:00:00Z; } | plant
-hook "$T/prs.json"; ok "hook: one lab lane running: the cloud start passes (no denial at all)" "$([ $r = 0 ] && [ -z "$out" ] && echo 1)" "exit $r: $out"
+{ pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:00:00Z; } | plant; rm -f "$T/starts"
+hook "$T/prs.json"; ok "hook: one lab lane running: the cloud start passes (no denial at all) and is recorded" "$([ $r = 0 ] && [ -z "$out" ] && [ "$(grep -c . "$T/starts" 2>/dev/null)" = 1 ] && echo 1)" "exit $r: $out"
+hook "$T/prs.json"; ok "hook: a second lab start right after it (no PR yet) is refused: two back-to-back starts cannot both pass" "$(jq -e '.hookSpecificOutput.permissionDecisionReason | contains("2 lab lanes already run")' <<<"$out" >/dev/null && [ "$(grep -c . "$T/starts")" = 1 ] && echo 1)" "exit $r: $out"
 finish

@@ -1,8 +1,9 @@
 # Product brake (P-863, founder A461, 29 Nov: "there should be some enforced rule ... It should not be a hypothesis or
 # assumption"). product-brake.py measures the median approve-to-merge of the last 6 product merges and posts the commit
-# status "product-brake" on every open PR labelled `review: approved`: success while the median is at most 45 min,
-# failure while it is over (or cannot be read: fails closed). Mergify's pipeline queue needs it green (.mergify.yml), so
-# lab and pipeline PRs wait out of the queue while product waits too long; a "Fixes main:" PR (P-214) is let through.
+# status "product-brake" on every open PR labelled `review: approved` that is not product: success while the median is at
+# most 45 min or no product PR waits, failure while it is over (or cannot be read: fails closed). Mergify's pipeline queue
+# needs it green (.mergify.yml), so lab and pipeline PRs wait out of the queue while product waits too long; a fix to the
+# brake or queue files with a "Fixes main:" line (P-214) is let through.
 # Runs on each merge to main, each label or push on a PR, and every 30 minutes. Every trigger runs the default branch's
 # copy; the job checks out main only (tools and .mergify.yml) and never the PR's code: PRs are read through the API.
 # Script and test: product/tools/product-brake.py, check-product-brake.sh.

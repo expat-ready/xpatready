@@ -16,9 +16,10 @@ export XR_APP=off
 # LR-168 + LR-174 (review on #4092): no test pushes the Lead's real check stamp (lead-stamp.sh push from a copy that
 # lane.sh calls the Lead's, on the Mac, would fake a Lead check on GitHub); a test that wants the push turns it on.
 export LEAD_STAMP_PUSH=off
-# P-863: a lane-start hook test reads no live open PRs for the lab cap (lab-cap.py): an empty list, so 0 lab lanes run;
+# P-863: a lane-start hook test reads no live open PRs for the lab cap (lab-cap.py): an empty list, so 0 lab lanes run,
 # check-lab-cap.sh plants its own.
-export LAB_PRS; LAB_PRS="$SWITCH_DIR/no-lab-prs.json"; echo '[]' > "$LAB_PRS"
+export LAB_PRS LAB_STARTS; LAB_PRS="$SWITCH_DIR/no-lab-prs.json"; echo '[]' > "$LAB_PRS"; LAB_STARTS="$SWITCH_DIR/lab-starts"
+export LAB_START_MIN=-1   # the starts a hook test lets through are written to its own file and never counted (check-lab-cap.sh counts them)
 docs_copy() {  # $1 dir → a git copy at $1 with product/tools/check-docs.sh and STATE.md (one current_lead line)
   mkdir -p "$1/$PRODREL/tools" && cp "$TOOLS/check-docs.sh" "$TOOLS/current-lead.sh" "$TOOLS/records-dir.sh" "$1/$PRODREL/tools/"
   git -C "$1" init -q -b main && git -C "$1" config user.email t@t && git -C "$1" config user.name t && git -C "$1" config commit.gpgsign false

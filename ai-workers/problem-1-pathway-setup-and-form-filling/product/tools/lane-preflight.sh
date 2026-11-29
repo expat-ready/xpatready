@@ -36,8 +36,10 @@ if [ "${1:-}" = --hook ]; then
   sg=$(bash "$DIR/switch.sh" gate 2>&1) \
     || { jq -n --arg r "$sg" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:("Rule OS-86: the account switch gate refuses this start. " + $r + " Fix: do the step the line above names (bash product/tools/switch.sh), then start again.")}}'; exit 0; }
   case "$(echo "$in" | jq -r '.tool_name // empty')" in *create_session) target=cloud;; esac
-  [ "$target" = cloud ] && exit 0
-  out=$(bash "$0"); [ $? = 0 ] && exit 0
+  # P-863: an allowed lab start is recorded, so the lane counts against the cap before its first PR (lab-cap.py record).
+  record() { echo "$in" | jq -r '.tool_input.prompt // .tool_input.message // .tool_input.brief // empty' | python3 -I "$DIR/lab-cap.py" record >/dev/null 2>&1; }
+  [ "$target" = cloud ] && { record; exit 0; }
+  out=$(bash "$0"); [ $? = 0 ] && { record; exit 0; }
   jq -n --arg r "$out" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:("Rule P-348e: no lane starts without room (founder, 6 Nov). " + $r + " Fix: free disk or stop test copies first, or start the lane in the cloud.")}}'
   exit 0
 fi

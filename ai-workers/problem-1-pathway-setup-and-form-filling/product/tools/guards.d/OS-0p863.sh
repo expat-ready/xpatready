@@ -1,18 +1,30 @@
 # P-863 (founder A461, 29 Nov; file named OS-0p863.sh: check-guards-d.sh reads only OS-<digits>...): product first, enforced.
-# (1) the planted merge order and (3) the brake condition are in check-queue-rules.py (run by check-mergify-scopes.sh);
-# (2) the lab cap: lab-cap.py in lane-preflight.sh --hook; (3) the brake's measure and status: product-brake.py.
+# (1) the planted merge order and (3) the brake condition in .mergify.yml are proved by check-queue-rules.py's own
+# mutations (run by check-mergify-scopes.sh); no row here edits .mergify.yml, as check-guards.sh's copy lacks .claude/rules
+# and every such row "fails" for that reason alone (review round 1). (2) the lab cap: lab-cap.py in lane-preflight.sh
+# --hook; (3) the brake's measure and status: product-brake.py.
 TESTS="$TESTS check-lab-cap.sh check-product-brake.sh"   # P-863: the lab cap and the product brake
 MUT="$MUT"'
 P863 cap|product/tools/lab-cap.py|s/    if len(run) >= cap:/    if False:/|check-lab-cap.sh
 P863 closed|product/tools/lab-cap.py|s/        return 2$/        return 0/|check-lab-cap.sh
-P863 hook|product/tools/lane-preflight.sh|s/python3 -I "\$DIR\/lab-cap.py"/python3 -I \/dev\/null/|check-lab-cap.sh
-P863 tooling|product/tools/lab-cap.py|s/none\\s\*\\(tooling\\)/none-never/|check-lab-cap.sh
-P863 stale|product/tools/lab-cap.py|s/if (now - t).total_seconds() > hours \* 3600:/if False:/|check-lab-cap.sh
-P863 session|product/tools/lab-cap.py|s/key = s.group(1) if s else/key = str(p.get("number")) if s else/|check-lab-cap.sh
-P863 limit|product/tools/product-brake.py|s/    on = med > limit/    on = False/|check-product-brake.sh
-P863 labtitle|product/tools/product-brake.py|s/ or LAB_TITLE.search(p.get("title") or ""))/)/|check-product-brake.sh
-P863 pipeonly|product/tools/product-brake.py|s/if p.get("files") and all(pipe.match(f) is None for f in p\["files"\]):/if False:/|check-product-brake.sh
-P863 lastn|product/tools/product-brake.py|s/return merged\[:n\], labelled()/return merged, labelled()/|check-product-brake.sh
-P863 failclosed|product/tools/product-brake.py|s/post(labelled(), "failure"/post(labelled(), "success"/|check-product-brake.sh
+P863 hook|product/tools/lane-preflight.sh|s/python3 -I "\$DIR\/lab-cap.py" 2>&1)/python3 -I \/dev\/null 2>\&1)/|check-lab-cap.sh
+P863 tooling|product/tools/lab-cap.py|s/    if re.match(r"none\\s\*\\(tooling\\)", item, re.I):/    if False:/|check-lab-cap.sh
+P863 anylr|product/tools/lab-cap.py|s/    return bool(LR.search(brief)) and not/    return False and not/|check-lab-cap.sh
+P863 stale|product/tools/lab-cap.py|s/if (at - t).total_seconds() > hours \* 3600:/if False:/|check-lab-cap.sh
+P863 sibling|product/tools/lab-cap.py|s/named.get(lane_of(p), lane_of(p))/lane_of(p)/|check-lab-cap.sh
+P863 prefix|product/tools/lab-cap.py|s/return LANE.match(ref).group(1) if LANE.match(ref) else/return ref if LANE.match(ref) else/|check-lab-cap.sh
+P863 register|product/tools/lab-cap.py|s/ or re.match(r"lab register", title, re.I)//|check-lab-cap.sh
+P863 starts|product/tools/lab-cap.py|s/out\[f"started {line.strip()}"\] = \["no PR yet"\]/pass/|check-lab-cap.sh
+P863 record|product/tools/lane-preflight.sh|s/python3 -I "\$DIR\/lab-cap.py" record/true/|check-lab-cap.sh
+P863 limit|product/tools/product-brake.py|s/    on = med > limit and bool(wait)/    on = False/|check-product-brake.sh
+P863 waiting|product/tools/product-brake.py|s/    on = med > limit and bool(wait)/    on = med > limit/|check-product-brake.sh
+P863 labtitle|product/tools/product-brake.py|s/            or LAB_TITLE.search(p.get("title") or "")):/            or False):/|check-product-brake.sh
+P863 pipeonly|product/tools/product-brake.py|s/    return not files or any(pipe.match(f) for f in files)/    return True/|check-product-brake.sh
+P863 lastn|product/tools/product-brake.py|s/        if len(merged) >= n:/        if False:/|check-product-brake.sh
+P863 order|product/tools/product-brake.py|s/key=lambda p: p\["merged_at"\], reverse=True/key=lambda p: p["merged_at"]/|check-product-brake.sh
+P863 first|product/tools/product-brake.py|s/return min(e\["created_at"\] for e in ev)/return max(e["created_at"] for e in ev)/|check-product-brake.sh
+P863 paging|product/tools/product-brake.py|s/        if len(got) < 100:/        if True:/|check-product-brake.sh
+P863 skipprod|product/tools/product-brake.py|s/        if p.get("product"):/        if False:/|check-product-brake.sh
+P863 failclosed|product/tools/product-brake.py|s/LABEL for l in p.get("labels", \[\]))\], "failure",/LABEL for l in p.get("labels", []))], "success",/|check-product-brake.sh
 P863 status|product/tools/product-brake.py|s/"failure" if on else "success"/"success"/|check-product-brake.sh
-P863 brake|../../.mergify.yml|/^          - check-success = product-brake$/d|check-mergify-scopes.sh'
+P863 postexit|product/tools/product-brake.py|s/    if status and post(waiting/    if status and 0 * post(waiting/|check-product-brake.sh'
