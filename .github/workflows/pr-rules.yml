@@ -130,6 +130,21 @@ jobs:
         run: |
           set -o pipefail
           gh api "repos/${{ github.repository }}/compare/${BASE_SHA}...${HEAD_SHA}" | bash "$T/lead-age.sh" ci-json
+      # LR-155 rules-enforce-ci (audit row 32 (c); P-270, P-436 (1)): main is merged in only on a conflict; a merge of main
+      # git makes cleanly on its own warns, naming the commit (report-only: the Lead decides when it blocks, as LR-151); three
+      # or more merges print "lands next". A body line "Main merged: <why>" accepts them. Cannot check: fails (LR-043).
+      # Test: product/tools/check-main-merges.sh.
+      - name: main is merged in only on a conflict (P-270; a warning, never a failure)
+        if: "${{ !cancelled() && steps.rec.outputs.records != 'yes' }}"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          REPO: "${{ github.repository }}"
+          N: "${{ github.event.pull_request.number }}"
+          BASE_REF: "${{ github.event.pull_request.base.ref }}"
+        run: |
+          r=0; bash "$T/main-merges-ci.sh" || r=$?
+          if [ "$r" = 1 ]; then echo "::warning title=P-270 main merged with no conflict::merge main in only when GitHub shows a conflict, or add a body line Main merged: <why>"
+          elif [ "$r" != 0 ]; then echo "::error title=P-270 main merges::main-merges could not run (exit $r), so this step fails (LR-043, fail closed)"; exit 1; fi
       - name: every R1 item of CAPABILITIES.md has one wave in design/waves.tsv (B204; a warning, never a failure)
         if: "${{ !cancelled() }}"
         # A missing wave (exit 1, "WAVES LIST:") warns; waves.py crashing or unable to read its files fails (LR-043).
