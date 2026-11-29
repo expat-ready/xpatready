@@ -32,7 +32,7 @@ done
 if git -C "$ROOTD" rev-parse -q --verify HEAD >/dev/null 2>&1; then
   R="$ROOTD/REVIEW.md"
   for w in '| **Important** |' '**At most 3**' '| **Pre-existing** |' 'Lockfiles, generated files' '`N Important, N Nit, N Pre-existing`' \
-           '`Reviewer: <Approve|Changes|Block> <full head SHA>`' 'fixed, or resolved with a one-line reason' '**Round 2: diff only.**' '`git diff <reviewed-sha>..HEAD`' '**Stop.**' 'bug class' 'it is round 3 and needs the tech' 'touches none of the PR'"'"'s files keeps the approval' 'an Important still open after round 2 is a Block'; do
+           '`Reviewer: <Approve|Changes|Block> <full head SHA>`' 'fixed, or resolved with a one-line reason' '**Round 2: diff only.**' '`git diff <reviewed-sha>..HEAD`' '**Stop.**' 'bug class' 'it is round 3 and needs the tech' 'touches none of the PR'"'"'s files keeps the approval' 'an Important still open after round 2 is a Block' '**Left-out work is named (P-582'; do
     has "$R" "$w"; ok "(3) REVIEW.md says: $w" "$([ $? = 0 ] && echo 1)" "missing in $R"
   done
   n=$(wc -l < "$R" 2>/dev/null || echo 999); ok "(3) REVIEW.md stays short (under 80 lines: an instruction file, AGENTS.md rule 8)" "$([ "$n" -lt 80 ] && echo 1)" "$n lines"

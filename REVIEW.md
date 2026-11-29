@@ -9,6 +9,8 @@ reviewer's own skill; this page wins where they differ on severity, rounds or st
   without the change? Logic errors, wrong data, missing authorisation, unsafe migrations, races, secrets, a weakened check.
 * **The house rules** the diff touches (the repository's `AGENTS.md`, `CLAUDE.md` and the standards they point to).
 * **Evidence, not taste.** Every finding names `file:line` (or a command and its output) and the fix.
+* **Left-out work is named (P-582; judgement, Lead 19 on #4281).** Anything this PR leaves out is named under Questions,
+  so the Lead adds the X-row or register row.
 
 ## 2. What it skips
 Lockfiles, generated files, snapshots, records and history files, and anything a CI check already enforces (format,

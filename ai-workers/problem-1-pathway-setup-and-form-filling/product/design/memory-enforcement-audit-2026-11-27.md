@@ -168,9 +168,9 @@ Status: E = ENFORCED · P = PARTLY · T = TEXT ONLY · J = JUDGEMENT · R = RETI
 | 85 | Times only from `TZ=Asia/Kolkata date`, labelled IST | P-302, P-607; memory times-in-ist | P | check-docs warns only; `T/ist-time-guard.py:4` hook unwired | wire (b), top 15 no. 2 |
 | 86 | Every R1 row has `Source:`; domain values carry a source | P-595, P-801 | E | main `trace.yml:51`; `T/source-check.py:2-5` via brief-check | — |
 | 87 | Builders read only `trace-requirements.py --brief` text | P-604 | T | — | (e): what a session reads cannot be checked cheaply; LR-106 generated task spec makes it moot |
-| 88 | Every left-out item is a BACKLOG X-row in the same change | P-582 | T | — | (c) pr-rules: a PR body with "left out" / "later" and no X-row diff fails · per PR |
+| 88 | Every left-out item is a BACKLOG X-row in the same change | P-582 | T | — | (c) pr-rules: a PR body with "left out" / "later" and no X-row diff fails · per PR · **Decided 29 Nov (Lead 19 on #4281): (e) judgement**, `prose (judgement: what counts as left out)`; no failing check (BACKLOG is Lead-only, the lab defers in its register; 17 of 37 PRs named a deferral). REVIEW.md §1 line "Left-out work is named" instead |
 | 89 | No ruling only in an unmerged PR: records PRs over 24 h merged or closed | P-526c | T | — | (a) lane-watch: open `lead:` / `qa:` records PR older than 24 h prints a line · hourly · LR-082 |
-| 90 | Held parts listed in STATE; nobody builds them | P-251 | T | — | (c) pr-rules: a PR naming a held row fails · per PR |
+| 90 | Held parts listed in STATE; nobody builds them | P-251 | T | — | (c) pr-rules: a PR naming a held row fails · per PR · **Built 29 Nov (Lead 19 on #4281):** `design/held-parts.txt` (unique HOLD- IDs) + pr-rules `held-check.py` (lane rules-enforce-ci); the short IDs (E1–E6, G5, C11, X3) stay out of the check |
 | 91 | No combination key, form number or program branch in engine code | P-319 | T | slice guards retired 8 Nov | (c) a static sweep in `ci.yml:299-307` (static-sweeps.mjs) · per PR · LR-152 |
 
 ### 3.5 Judgement rules (keep as text, with the reason)
