@@ -111,6 +111,13 @@ jobs:
       - name: no personal name in the PR title or body (AGENTS rule 5)
         if: "${{ !cancelled() }}"
         run: printf '%s\n%s\n' "$TITLE" "$BODY" | bash "$T/names-check.sh"
+      # LR-155 rules-enforce-ci (audit row 17 (c); AGENTS rule 8, P-188): a STATE.md or RULES.md row a PR removes is word
+      # for word in another record on the PR (history/, rules/); a size trim moves, never cuts. Every PR, records-only
+      # included (the Lead's records PRs are its point). HEAD^1..HEAD of the merge commit (fetch-depth 2). Test:
+      # product/tools/check-records-keep-facts.sh.
+      - name: records keep their facts, a removed STATE or RULES row is moved word for word (P-188)
+        if: "${{ !cancelled() }}"
+        run: python3 -I "$T/records-keep-facts.py" --base HEAD^1 --head HEAD
       # OS-78 (a) (OS P1): every issue_comment workflow skips, at the job, a comment without its words (no runner per
       # comment). Test: product/tools/check-comment-filter.sh.
       - name: comment-triggered workflows filter at the job (OS-78 (a))
