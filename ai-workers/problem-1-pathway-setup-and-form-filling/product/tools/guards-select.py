@@ -48,7 +48,7 @@ RUNNER = {TREL + "check-guards.sh", TREL + "guards-select.py", TREL + "guards-ti
           ".github/workflows/guards.yml"}
 TARGET_MIN = 8           # minutes of items per part: a one-tool PR (~8 min) gets 1-2 parts; a full run (~234 min with
                          # traced tests) is capped at MAX_PARTS, about 8 min each, under 15 even at 1.5x
-MAX_PARTS = 30   # run 46243769580: 24 parts estimated 10.2 min ran 4m44s-15m37s (median 11m02s)
+MAX_PARTS = 36   # run 46243769580: estimates ran up to 1.5x (15m37s for 10.2); a full run is ~300 min with main's new tests
 DEFAULT_ROW_S, DEFAULT_TEST_S = 20.0, 5.0
 TRACE_FACTOR = 4.5       # a test under strace takes about 4-4.5 times as long (check-queue-gate.sh: 77 s, traced 349 s)
 STRACE = ["strace", "-f", "-qq", "-y", "-e", "trace=open,openat", "-e", "signal=none"]

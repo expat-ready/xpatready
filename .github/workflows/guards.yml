@@ -1,6 +1,6 @@
 # The eight guards of 6 Nov and B134's label sweep (founder, ~03:00 IST: "make them hard rules"): every test passes, and each test fails with
 # its guard switched off (product/tools/check-guards.sh --mutate). Runs only when a guard, its test or a file it reads
-# changes; separate from ci.yml (owned by the flow-fix lane) and not a merge condition. In parts since 23 Nov (one run took over 45 minutes with 363 rows); since 29 Nov only the rows a PR's files can affect, in as many parts as keep each near 8 min, at most 30 (Lead 16, P-863). US$0.
+# changes; separate from ci.yml (owned by the flow-fix lane) and not a merge condition. In parts since 23 Nov (one run took over 45 minutes with 363 rows); since 29 Nov only the rows a PR's files can affect, in as many parts as keep each near 8 min, at most 36 (Lead 16, P-863). US$0.
 name: guards
 on:
   # F2 (Lead 18, 29 Nov, P-864): a PR runs only the parts its files touch, so every part also runs on main each night
@@ -58,7 +58,7 @@ jobs:
   # Lead 16 (29 Nov, P-863: product restarts; the guards wait was the longest machine wait, 35-45 min on every tooling PR):
   # plan picks the tests and rows the PR's files can affect (guards-select.py: the tests whose traced reads,
   # guards-map.tsv, include a changed file, and their rows; everything when the runner changed or a file is unmapped) and
-  # deals them by measured time (guards-times.tsv) into as many parts as keep each near 8 min, at most 30: a full run
+  # deals them by measured time (guards-times.tsv) into as many parts as keep each near 8 min, at most 36: a full run
   # (~250 min with the traced tests) gets 30 parts of about 8 min estimated (run 46243769580 ran 1.5 times its estimate
   # at worst: 15m37s for 10.2), so under 15; a PR touching one tool 1-2.
   # The runner check (and a missing strace) is repeated here in shell, clearing the selection, so a
@@ -94,7 +94,7 @@ jobs:
     if: "${{ needs.plan.outputs.n != '0' && (!github.event.pull_request.draft || startsWith(github.event.pull_request.head.ref, 'mergify/')) }}"   # SPD-2 item 5 (b): as plan; no part when the plan found none
     name: guards part ${{ matrix.part }}/${{ needs.plan.outputs.n }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45   # CI-PRE (19 Nov) and ENF-758 (20 Nov): the limit stays; the parts keep each run well under it
+    timeout-minutes: 60   # Lead 20 (29 Nov, on #4305): 45 to 60 until F2 (#4301) replaces the 8-part split; part 1 hit 45 on #4304 and #4305 (every row it reached passed). F2's follow-up sets 45 again. Was: CI-PRE (19 Nov), ENF-758 (20 Nov)
     strategy:
       fail-fast: false
       matrix:

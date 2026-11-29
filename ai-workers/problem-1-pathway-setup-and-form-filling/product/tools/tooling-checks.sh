@@ -5,7 +5,9 @@
 #   lint   .sh: bash -n · .py: parses (ast) · .mjs/.js/.cjs: node --check · .yml/.yaml: YAML loads · .json: JSON loads
 #   tests  the tests that cover it, by the folder's naming: product/tools/X.sh is covered by check-X.sh, test-X.sh and
 #          test_X.py beside it (when they exist); a changed check-*, test-* or test_* file runs itself; a changed script
-#          that handles --self-test runs it; .mergify.yml runs product/screens/B119/check-queue-rules.py.
+#          that handles --self-test runs it; .mergify.yml runs product/screens/B119/check-queue-rules.py. One exception:
+#          check-guards.sh is linted but not run here; guards.yml's 8 part jobs run it (Lead 19, 29 Nov, #4285: it
+#          outran TOOLING_TEST_TIMEOUT=600 here).
 # The guard tests by path (guards.yml, lead-tools-tests.yml) still run beside it as before; the nightly runs everything
 # on main. Exit 0: every lint and test passed (or none applied). Exit 1: one failed (each failure is named).
 # Usage: tooling-checks.sh <base>..<head> | --files (paths on stdin) | --self-test
@@ -39,14 +41,11 @@ plan() {   # stdin: changed paths → "<lint|test|selftest> <file>" lines, each 
     case "$f" in "$TOOLS"/*) ;; *) continue;; esac
     d=$(dirname "$f"); b=$(basename "$f"); s="${b%.*}"
     case "$b" in
-      # F2 (29 Nov): check-guards.sh run as a test is every plain guard test in a row (~145, over this route's 10-min
-      # limit); guards.yml runs those, so here the runner's own tests run: its parts and its selection.
-      check-guards.sh) echo "test $d/check-guard-parts.sh"; echo "test $d/check-guards-select.sh"; continue;;
       check-*.sh|test-*.sh|test_*.py) echo "test $f"; continue;;
     esac
     for c in "$d/check-$s.sh" "$d/test-$s.sh" "$d/test_${s//-/_}.py"; do [ -f "$c" ] && echo "test $c"; done
     case "$b" in *.sh|*.py|*.mjs) self_tests "$f" && echo "selftest $f";; esac
-  done | awk '!seen[$0]++'
+  done | awk -v g="test $TOOLS/check-guards.sh" '$0 != g && !seen[$0]++'   # check-guards.sh: guards.yml's 8 parts run it; here it outran TOOLING_TEST_TIMEOUT (Lead 19, #4285)
 }
 
 run() {   # "<kind> <file>" → runs it; prints PASS or FAIL
@@ -87,12 +86,23 @@ self_test() {
   ok "a tool with --self-test: runs it" "$(grep -qx "selftest $TOOLS/records-only.sh" <<< "$got" && echo 1)" "$got"
   got=$(printf '%s\n' "$TOOLS/check-merge-guard.sh" | plan)
   ok "a changed test runs itself, never as a --self-test" "$(grep -qx "test $TOOLS/check-merge-guard.sh" <<< "$got" && ! grep -q '^selftest' <<< "$got" && echo 1)" "$got"
-  got=$(printf '%s\n' "$TOOLS/check-guards.sh" | plan)
-  ok "check-guards.sh: its runner tests (parts, selection), never every guard test in a row (guards.yml runs those)" "$(grep -qx "test $TOOLS/check-guard-parts.sh" <<< "$got" && grep -qx "test $TOOLS/check-guards-select.sh" <<< "$got" && ! grep -qx "test $TOOLS/check-guards.sh" <<< "$got" && echo 1)" "$got"
   got=$(printf '%s\n' .mergify.yml | plan)
   ok ".mergify.yml: YAML loads and check-queue-rules.py" "$(grep -qx "lint .mergify.yml" <<< "$got" && grep -qx "test $P/product/screens/B119/check-queue-rules.py" <<< "$got" && echo 1)" "$got"
   got=$(printf '%s\n' "$P/product/STATE.md" "$TOOLS/no-such-file.sh" | plan)
   ok "a record and a deleted file: nothing to run" "$([ -z "$got" ] && echo 1)" "$got"
+  got=$(printf '%s\n' "$TOOLS/check-guards.sh" | plan)
+  ok "a changed check-guards.sh is linted, not run here (guards.yml's parts run it; Lead 19, #4285)" "$(grep -qx "lint $TOOLS/check-guards.sh" <<< "$got" && ! grep -q "^test $TOOLS/check-guards.sh" <<< "$got" && echo 1)" "$got"
+  got=$(python3 -I - "$TOOLS/check-guards.sh" .github/workflows/guards.yml <<'PY'
+import fnmatch, sys, yaml
+f, w = sys.argv[1], yaml.safe_load(open(sys.argv[2], encoding="utf-8"))
+on = w.get("on", w.get(True, {}))
+paths = on["pull_request"]["paths"]
+covered = any(fnmatch.fnmatchcase(f, g.replace("**", "*")) for g in paths)
+runs = any("check-guards.sh --mutate --part" in (s.get("run") or "") for j in w["jobs"].values() for s in j.get("steps", []))
+print("ok" if covered and runs else f"covered={covered} runs={runs}")
+PY
+)
+  ok "a change to check-guards.sh still triggers guards.yml, whose parts run check-guards.sh --mutate --part" "$([ "$got" = ok ] && echo 1)" "$got"
   got=$(printf '%s\n' "$TOOLS/merge-guard.sh" "$TOOLS/merge-guard.sh" | plan | grep -c "check-merge-guard")
   ok "each run once" "$([ "$got" = 1 ] && echo 1)" "$got"
   # Lint fails on a broken file of each kind, and main() fails when one run fails.

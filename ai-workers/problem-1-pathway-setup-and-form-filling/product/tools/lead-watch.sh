@@ -150,6 +150,10 @@ fresh "lead-age.sh: this copy's branch and origin/main as last fetched"
 bw=$(python3 -I "$TOOLS/burn-watch.py" --state "$STATE_DIR" --log "${LEAD_WEEKLY:-}" "${LEAD_ACCOUNT:-}" 2>&1) || bw="ACT   burn: burn-watch.py did not run ($(tail -1 <<<"$bw"))"
 echo "$bw"; act=$((act + $(grep -c '^ACT' <<<"$bw"))); seen "$bw"
 fresh "burn-watch.py: cockpit/usage-log.tsv, LEAD_WEEKLY and LEAD_ACCOUNT from the Lead's get_usage, its memory in \$STATE_DIR"
+# 1c5. E2 (Lead 18, 29 Nov; founder 13:04 IST): this copy (the Mac's) behind origin/main by even one commit is an ACT, with
+# the sync command (lead-sync.sh behind, on step 0b's fetch); every session start already syncs it (E1, lead-sync.sh start).
+lsb=$(bash "$TOOLS/lead-sync.sh" behind "$TOOLS" 2>&1); echo "$lsb"; act=$((act + $(grep -c '^ACT' <<<"$lsb"))); seen "$lsb"
+fresh "lead-sync.sh behind: this copy against origin/main (step 0b's fetch)"
 
 # 1d. Proof number first (A348, founder 24 Nov): Proven today (net since 00:00 IST), last 24 h and the forecast, above merges.
 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin main 2>/dev/null || ACT "proven: origin/main not fetched, the number below may be old"

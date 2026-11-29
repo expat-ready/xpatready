@@ -23,7 +23,7 @@ done
 # items plus about 1.5 of set-up), and the plan asks for no more parts than that needs.
 plan=$(bash "$G" --mutate --plan); np=$(sed -n 's/^PARTS //p' <<< "$plan"); worst=0
 for i in $(seq 1 "${np:-1}"); do m=$(bash "$G" --mutate --part "$i/$np" --list | sed -n 's/^LOAD \([0-9.]*\) min$/\1/p'); worst=$(python3 -c "print(max($worst, ${m:-99}))"); done
-ok "a full run: $np parts, the longest $worst min of measured items (each under 9.5 estimated, so under 15 even at the 1.5x run 46243769580 showed)" "$(python3 -c "print(1 if 1 < ${np:-0} <= 30 and $worst < 9.5 else '')")" "$plan"
+ok "a full run: $np parts, the longest $worst min of measured items (each under 9.5 estimated, so under 15 even at the 1.5x run 46243769580 showed)" "$(python3 -c "print(1 if 1 < ${np:-0} <= 36 and $worst < 9.5 else '')")" "$plan"
 for bad in 0/4 5/4 x 3 1/0; do bash "$G" --mutate --part "$bad" --list > /dev/null 2>&1; r=$?
   ok "--part $bad is refused (exit 2), never a silent empty part" "$([ $r = 2 ] && echo 1)" "exit $r"; done
 # guards.yml: the matrix, the closing job, the limit
@@ -39,7 +39,7 @@ prun = " ".join(str(s.get("run", "")) for s in pl.get("steps") or [])
 if "check-guards.sh\" --mutate $sel --plan" not in prun: out.append("plan: does not run check-guards.sh --mutate $sel --plan")
 if not all(x in prun for x in ("check-guards", "guards-select", "guards-times", "guards-map", "guards\\.yml")): out.append("plan: the shell runner check does not name every runner file")
 if (p.get("strategy") or {}).get("fail-fast") is not False: out.append("part: fail-fast is not false (a red part would cancel the others)")
-if p.get("timeout-minutes") != 45: out.append("part: timeout-minutes is not 45")
+if p.get("timeout-minutes") != 60: out.append("part: timeout-minutes is not 60 (Lead 20, until F2)")
 run = " ".join(str(s.get("run", "")) for s in p.get("steps") or [])
 if "check-guards.sh --mutate ${{ needs.plan.outputs.changed }} --part ${{ matrix.part }}/${{ needs.plan.outputs.n }}" not in run: out.append("part: no check-guards.sh --mutate <changed> --part ${{ matrix.part }}/<n>")
 if g.get("name", "guards") != "guards": out.append("the closing job is not named guards")
@@ -58,5 +58,5 @@ if any("uses" in s for s in g.get("steps") or []): out.append("guards: checks ou
 print("; ".join(out) or "ok")
 PY
 )
-ok "guards.yml: a plan job (the runner check in shell, then --plan), a matrix of the plan's parts (no fail-fast, 45 min each) running --part i/n, and one closing job named guards, run always(), green only when plan and every part succeeded" "$([ "$w" = ok ] && echo 1)" "$w"
+ok "guards.yml: a plan job (the runner check in shell, then --plan), a matrix of the plan's parts (no fail-fast, 60 min each until F2's follow-up) running --part i/n, and one closing job named guards, run always(), green only when plan and every part succeeded" "$([ "$w" = ok ] && echo 1)" "$w"
 finish
