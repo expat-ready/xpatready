@@ -39,8 +39,17 @@ out=$(try '-e s/| Old prose rule. |/| Old prose rule, reworded. |/' "old prose e
 ok "a row already prose at the base is not read (its triage is elsewhere)" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 out=$(try '| IDX-9 | P-1, P-2 in DECISIONS. | prose | 29 Nov |' "index"); r=$?
 ok "an IDX-n index row (a pointer, not a rule) is not read" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+out=$(try '| P-3 | A rule with a \\| pipe in it. | prose | 29 Nov |' "escaped pipe"); r=$?
+ok "BREAK: an escaped pipe in the Rule cell does not shift the Enforced-by cell (bare prose still refused)" "$([ $r = 1 ] && grep -q 'row P-3 (new) is enforced by "prose"' <<<"$out" && echo 1)" "exit $r: $out"
+out=$(try $'\n## Other table\n| ID | Owner | Note |\n|---|---|---|\n| P-9 | lead | prose |' "other table"); r=$?
+ok "a row of another table (not under the register header) is not read" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+g checkout -q -B "t$RANDOM" "$BASE"; g rm -q "$R"; g commit -qm "RULES deleted"
+out=$(python3 -I "$C" --repo "$D" --base "$BASE" --head "$(g rev-parse HEAD)" 2>&1); r=$?
+ok "BREAK: RULES.md deleted (or moved) at the head fails closed, exit 2, never a silent pass (review I1)" "$([ $r = 2 ] && grep -q 'moved or deleted' <<<"$out" && echo 1)" "exit $r: $out"
+out=$(python3 -I "$C" --repo "$D" --base "$(g rev-parse HEAD)" --head "$BASE" 2>&1); r=$?
+ok "RULES.md only at the head (a move into this path) exits 2, not ~80 false refusals" "$([ $r = 2 ] && echo 1)" "exit $r: $out"
 out=$(python3 -I "$C" --repo "$D" --base "$BASE" --head 0000000000000000000000000000000000000bad 2>&1); r=$?
 ok "an unreadable head fails closed, exit 2, never a pass" "$([ $r = 2 ] && grep -q 'fails closed' <<<"$out" && echo 1)" "exit $r: $out"
 W="$TOOLS/../../../../.github/workflows/pr-rules.yml"
-ok "pr-rules runs rules-prose-check on HEAD^1..HEAD of every PR, records-only included" "$(grep -qF 'python3 -I "$T/rules-prose-check.py" --base HEAD^1 --head HEAD' "$W" && ! grep -B3 -F 'rules-prose-check.py" --base' "$W" | grep -q "records != 'yes'" && echo 1)"
+ok "pr-rules runs rules-prose-check on HEAD^1..HEAD of every PR, records-only included (review N2: an uncommented run line; no records gate in its step)" "$(grep -qE '^ +run: python3 -I "\$T/rules-prose-check.py" --base HEAD\^1 --head HEAD$' "$W" && awk '/- name: a new prose rule names its lab row/ {s=1} s && /run:/ {exit} s' "$W" | grep -q 'if:' && ! awk '/- name: a new prose rule names its lab row/ {s=1} s && /run:/ {exit} s' "$W" | grep -q 'records' && echo 1)"
 finish

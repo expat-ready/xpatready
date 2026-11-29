@@ -14,12 +14,14 @@ once IDX rows are not read. Rows already prose at <base> are not read (82 on 29 
 their triage is rules/prose-only-g4-candidates.md).
     python3 -I product/tools/rules-prose-check.py --base <rev> --head <rev> [--repo <dir>]
 Exit 0 ok · 1 a row without either (each named, with the rule and the fix) · 2 git could not read RULES.md (fails closed,
-never "ok"; a RULES.md missing at <base> counts as empty, missing at <head> is nothing to check). pr-rules runs it on every
+never "ok"; RULES.md present on one side only, moved or deleted, also exits 2: this check reads only that path, so a move
+switches nothing off unseen). Cells are split on unescaped pipes, rows read only under the register header. pr-rules runs it on every
 PR, records-only included. Test: check-rules-prose.sh. US$0, no network."""
 import argparse, re, subprocess, sys
 
 PATH = "ai-workers/problem-1-pathway-setup-and-form-filling/product/RULES.md"
 ROW = re.compile(r"^\|\s*([A-Z]+-[0-9A-Za-z.]+)\s*\|")
+HEADER = re.compile(r"^\|\s*ID\s*\|\s*Rule\s*\|\s*Enforced by\s*\|\s*As of\s*\|")
 OK = re.compile(r"\b(LR|OS)-[0-9]+\b|\bjudgement:\s*[^\s)]", re.I)
 
 
@@ -30,15 +32,21 @@ def rows(repo, rev):
     if ls.returncode != 0:
         raise RuntimeError(ls.stderr.strip()[:200])
     if not ls.stdout.strip():
-        return {}
+        return None
     r = subprocess.run(["git", "-C", repo, "show", f"{rev}:{PATH}"], capture_output=True, text=True)
     if r.returncode != 0:
         raise RuntimeError(r.stderr.strip()[:200])
-    out = {}
+    out, inreg = {}, False
     for line in r.stdout.splitlines():
+        if HEADER.match(line):
+            inreg = True
+            continue
+        if not line.startswith("|"):
+            inreg = False   # a table ends at its first non-table line
+            continue
         m = ROW.match(line)
-        if m:
-            cells = [c.strip() for c in line.split("|")]
+        if inreg and m:
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)]
             out[m.group(1)] = cells[3] if len(cells) > 3 else ""
     return out
 
@@ -51,6 +59,10 @@ def main():
     a = ap.parse_args()
     try:
         before, after = rows(a.repo, a.base), rows(a.repo, a.head)
+        if (before is None) != (after is None):
+            raise RuntimeError(f"{PATH} is on {'the head' if before is None else 'the base'} only (moved or deleted); "
+                               f"this check reads only that path, so update PATH in the same PR")
+        before, after = before or {}, after or {}
     except RuntimeError as e:
         print(f"Rule P-611a: rules-prose-check could not read RULES.md ({e}), so no new prose row was checked (fails closed, "
               f"LR-043). Fix: re-run the check; if it repeats, fetch both commits.")
