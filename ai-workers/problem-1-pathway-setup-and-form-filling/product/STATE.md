@@ -11,6 +11,11 @@ updated: 2026-11-29 08:47 IST (clock): **Lead 16 hands over to Lead 17 (P-446). 
 **Queue now:** merged #4111 #4113 #4175; labelled #4229 #4075; #4227 waits guards part 1. Nightly part 23 re-run passed. Weekly plan 75% (resets 4 Dec 04:30 IST).
 **Lab page:** https://claude.ai/artifact/N7cefyE2Ksg7vzMJ7Ukgaf (reports/lab-progress-2026-11-29.html; the founder's "something different" was a dictation slip, ignore).
 
+## Lead 17 now (12:1x IST 29 Nov)
+**Today's target (founder 11:3x IST, P-863 Impact): enforcement set merged by ~20:00 IST, product lanes moving.** Merged: #4185, #4199. Queued or labelled: #4183, #4184, #4229. Lead read done, label when green: #4085 (fresh reviewer settled round 4). With lanes: #4049 (merged main, needs Approve), A455 brake (lane cse_01Ln6TiSGQH4BZ8D8SLaKFkG). Product lanes woken 11:1x IST in claude.ai: #3829, #3831 (labelled, queued), #3633 then #3692.
+**Lessons today:** (1) the gap watch reads the local last-check file that only a lead-watch run writes: every check runs at least `lead-watch.sh --lite`, never the stamp push alone. (2) GitHub Actions startup_failure outage 08:30-09:15 IST: sweep every page of startup_failure runs and re-run each first attempt once (two sweeps cancelled each other on #4243). (3) Mac disk full ~11:20 IST stopped all commands; old scratch copies in /tmp/claude-501 (mc, rec, rec2, fx, fx214 ~10 GB) are all pushed and safe to remove, waiting on the founder. (4) The permission check refuses the Lead "Lead allows round N:" lines (Undermining Oversight): a fresh independent reviewer settles extra rounds; owed fix: review-rounds.py must read that decision itself. (5) Lead 17 closed #4049 and #4085 by a mis-click at 08:53 IST and reopened them at once; post PR comments through the API, not by clicking.
+**Owed briefs (shared notes lead17-owed-briefs.md):** review-rounds reads a fresh reviewer; lanes mark their own PRs ready; founder-click-guard false positives (past tense, looser reason words). lead-watch's "register not readable" line is a ref bug: lab-progress.py run directly gives Built 108/148, Proven 80/148 (10:55 IST).
+
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
