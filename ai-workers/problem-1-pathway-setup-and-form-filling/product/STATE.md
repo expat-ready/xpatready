@@ -2,7 +2,7 @@
 
 current_lead: local_da05d8b3-0ab4-4cee-b5d5-e08168138f24 Lead 2 · 30 Nov 01:29 IST (after Lead 1 local_9e63f005 at ~250k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 01:40 IST (clock): **Lead 2 running since 01:35 IST (check 62b5dff6, `3,33 * * * *`; first check 01:38, stamp pushed). Standbys Lead 3 (local_3e1e896c, takes over) and Lead 4 (local_6b2eda7a, notifies) were refused by E1 at start: Lead 3 re-briefed 01:39, Lead 4 next, one at a time. P-867 row (#4303, stuck 11 h on a red ci) carried into #4349; #4303 superseded. G-6 (lead-sync retries on a lock, A489) in BACKLOG. Honesty lanes A and B running; product lanes at 08:00 IST (P-868).**
+updated: 2026-11-30 02:14 IST (clock): **Lead 2 running since 01:35 IST (check 62b5dff6, fires :09/:39). Standbys: Lead 3 (local_3e1e896c, gap check 796c67d3, takes over), Lead 4 (local_6b2eda7a, 8eb9232f, notifies). Honesty B done: #4351-#4353 merged by 02:15; lane B now narrowing #4292 to (b) (Lead 2 ruling; gh CLI half = G-8). Honesty A stuck (its permission check refused untying .claude/lane) → replaced 02:2x IST by lab lane "Lab honesty A2 nightly re-proof" (claude.ai session_01MXNda6fQGvcLwfqELhVytV, Opus 5.5 medium) on #4350 from 3a418c6dc; lane A told to stop. Records #4349 (P-867 carried, G-6, G-7, G-8). Gap false alarms: G-7; founder asked 02:0x whether standbys wait 45 min tonight. Product lanes at 08:00 IST (P-868).**
 
 ## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
 
