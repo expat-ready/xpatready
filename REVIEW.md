@@ -61,3 +61,16 @@ When this page, the reviewer agent or skill, its tools or its model change, the 
 40% of the time), so the rate is reported, not judged: a finding on that PR is a case caught in the last run that is
 now missed and stays missed on a rerun of that case. The scorer reads free text, so each run's score is checked by hand against the
 answers before it is recorded, as the first run was.
+
+## 9. Judgement rules: the reviewer's checklist (LR-155)
+No code can check these 18 rules (memory-enforcement audit 27 Nov, `design/memory-enforcement-audit-2026-11-27.md` §3, status J),
+so the reviewer does, on every PR a rule touches; a miss is an **Important** finding naming the rule ID and the line. Audit row, then source.
+* **12** Stage paths by name; no stray files after suites (memory scratch-worktree-push-and-staging): every file in the diff belongs to the row. · **29** A check or pipeline fix lands ahead, and a hand merge happens only while the queue is broken, each with its written reason (P-214, P-691).
+* **50** A message to a lane is sent once and seen as a bubble (memory claude-ai-prompt-box-send): a PR that scripts sending says how it confirms. · **80** No new account, key or purchase by anyone but the founder (P-551, P-821): the diff signs up for nothing and adds no paid plan or key.
+* **92** No hit-and-trial: a fix names its evidence, root cause and framework (P-502): "tried X, then Y" with no cause is Important. · **96** The founder gives product direction only (P-384, P-486): nothing in the PR leaves a pipeline step for the founder.
+* **97** Consultant mode (P-390, P-628): what sources settle is decided and recorded, only preference questions go to the founder. · **98** The strategy desk and the Lead talk directly; the founder never relays (P-511, P-514).
+* **99** Business language, jargon explained (memory business-language-rule, communication-style): founder-facing text reads plainly. · **100** Visual pages keep all the information; fewer words never cut detail (memory visual-review-style, keep-depth-in-visuals).
+* **102** UX style: calm work app, information first, tested like a person (P-473; memory modern-design, test-like-human). · **103** POC research reused; claims about the team's design checked against the sources (memory reuse-poc-research, verify-against-sources).
+* **104** A missing tool is asked for and installed, never worked around (P-632; memory coach-role, missing-tools-ask-and-install). · **105a** Tokens like money: output filtered, no re-reads, no raw dumps (P-440b, P-440c).
+* **105b** Founder deck and plan wording; team roles by responsibility, never by person (memory founder-deck-wording, founder-plan-style, team-rr-mapping). · **105c** Organised folders; nothing worked out of Downloads (memory organised-folders-no-downloads).
+* **105d** The POC is production technology; readiness judged without tenants or environments (P-335; memory poc-production-scope). · **105e** Interview questions one at a time, with a recommendation (memory interview-one-question, interview-selectable-questions; grilling skill).
