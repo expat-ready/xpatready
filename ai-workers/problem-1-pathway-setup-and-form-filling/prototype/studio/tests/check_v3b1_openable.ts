@@ -8,10 +8,11 @@
 //   zsh studio/tools/isolated.sh runtime_openable 4431 start && tsx studio/tests/check_v3b1_openable.ts 4431 xr_studio_runtime_openable
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2] ?? 4431), DB = process.argv[3] ?? "xr_studio_runtime_openable", BASE = `http://localhost:${PORT}`;
 const { call, sql } = client(PORT, DB);
@@ -65,7 +66,7 @@ async function openDialog(p: Page) {
   const released = sql("select string_agg(distinct r.combination_id::text, ',' order by r.combination_id::text) from config_release r join combination c on c.id = r.combination_id where c.retired_at is null");
   ok("C6.1-B1-5 pass: every not retired released combination is listed exactly once, and nothing else (never a retired one, never one with no release)", [...l.rows.map((x) => x.combination_id)].sort().join(",") === released, { listed: l.rows.length, released: released.split(",").length });
 
-  const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
     const p = await ctx.newPage(); const errs: string[] = [];

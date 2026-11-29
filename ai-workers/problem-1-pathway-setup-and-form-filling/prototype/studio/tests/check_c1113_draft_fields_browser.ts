@@ -5,11 +5,12 @@
 // axe. Saved readings are written for this check into p2/runs and removed after. NO model call (US$0).
 //   zsh studio/tools/isolated.sh forms_c1113ui 4452 start && tsx studio/tests/check_c1113_draft_fields_browser.ts 4452
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { sampleEditions } from "../api/src/field-drafts.ts";
 import { fieldMap, savedReadings } from "./field_draft_fixtures.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2] ?? 4452), BASE = `http://localhost:${PORT}`;
 const STUDIO = join(import.meta.dirname, "..");
@@ -38,7 +39,7 @@ async function openDrawer(p: Page, code: string) {
 }
 
 (async () => {
-  const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })).newPage();
   const errs: string[] = []; p.on("pageerror", (e) => errs.push(e.message));
   const saved = savedReadings("c1113ui");

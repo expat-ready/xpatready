@@ -13,6 +13,8 @@ on:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/BACKLOG.md"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/trace-requirements.py"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/test_trace_requirements.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/task-spec.py"   # LR-106: built on --brief
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/test_task_spec.py"
       - ".github/workflows/trace.yml"
 permissions:
   contents: read
@@ -29,14 +31,15 @@ jobs:
       B: ai-workers/problem-1-pathway-setup-and-form-filling/product/BACKLOG.md
       BASE: ${{ github.event.pull_request.base.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
       - name: unit tests (only when the tool changes)
         run: |
           git diff --name-only "$BASE...HEAD" > "$RUNNER_TEMP/changed.txt"
-          if grep -qE 'trace-requirements|trace\.yml' "$RUNNER_TEMP/changed.txt"; then
+          if grep -qE 'trace-requirements|trace\.yml|task-spec|test_task_spec' "$RUNNER_TEMP/changed.txt"; then
             python3 -I "$T/test_trace_requirements.py"
+            python3 -I "$T/test_task_spec.py"
           else
             echo "the tool did not change: tests skipped"
           fi
@@ -48,4 +51,9 @@ jobs:
             exit 0
           fi
           git show "$BASE:$B" > "$RUNNER_TEMP/BACKLOG-base.md" 2>/dev/null || : > "$RUNNER_TEMP/BACKLOG-base.md"
+          # LR-091: the base's done rows (history/BACKLOG-done-*.md) go beside it, so rows moved out earlier are old rows
+          mkdir -p "$RUNNER_TEMP/history"
+          for f in $(git ls-tree --name-only "$BASE" "$(dirname "$B")/history/" | grep '/BACKLOG-done-[^/]*\.md$'); do
+            git show "$BASE:$f" > "$RUNNER_TEMP/history/$(basename "$f")"
+          done
           python3 -I "$T/trace-requirements.py" --check "$RUNNER_TEMP/BACKLOG-base.md"

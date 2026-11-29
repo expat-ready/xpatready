@@ -7,13 +7,14 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4544), DBNAME = process.argv[3] ?? "xr_studio_screens_pf5tui";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -40,7 +41,7 @@ async function signIn(email: string) {
   return b.token;
 }
 const call = async (tok: string, path: string) => { const r = await fetch(`${BASE}/api${path}`, { headers: { authorization: `Bearer ${tok}` } }); return { status: r.status, body: await r.json() as any }; };   // eslint-disable-line @typescript-eslint/no-explicit-any -- read loosely, as the other checks
-const browser: Browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 async function newPage(width = 1440, tok: string | null = null): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
@@ -191,7 +192,11 @@ await p.keyboard.press("Escape"); await p.keyboard.press("Escape");
   await lp.context().close();
 }
 const pn4 = publish("PRIVACY_NOTICE");
-await p.locator('nav[aria-label="My account"] [data-account-section="/account"]').click(); await termsPage(p);
+// Nightly 28 Nov (run 46099862629): pn6 above is pending for the Owner from before break M1's 5 s, so any staff call from p
+// after it (the staff list read again after Send invites, still in flight on a slow runner, or later the bell's poll) may
+// already have brought the terms page up over p, hiding the menu. DW9 needs the page up, not the click that brings it
+// (the next-click rule is proved above), so it is reached by its address: a move either way.
+await p.goto(`${BASE}/account`); await termsPage(p);
 
 // ------------------------------------------------------------------------- DW9: Sign out from the terms page while pending
 await p.locator("[data-terms-sign-out]").click(); await p.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 15_000 });
