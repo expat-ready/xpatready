@@ -1,6 +1,7 @@
 # Code owners (LR-061, taken from #3851's draft): GitHub asks the owner for a review on a pull request that changes
 # these paths. The owner is a GitHub team (a role, not a person; AGENTS.md rule 5): create `tech-lead` under the
-# expat-ready org with write access to xpatready, or GitHub marks these lines as unknown owners and asks no one.
+# expat-ready org, visible (not secret), with write access to xpatready; until then GitHub reports every line as
+# "Unknown owner" and asks no one (checked 29 Nov: GET repos/expat-ready/xpatready/codeowners/errors).
 # The review becomes REQUIRED only when the main ruleset turns on "Require review from Code Owners"
 # (.github/rulesets/, LR-072): apply that only once a second approving account exists, or every such PR stops.
 # The last matching line wins, so keep broad paths first.
