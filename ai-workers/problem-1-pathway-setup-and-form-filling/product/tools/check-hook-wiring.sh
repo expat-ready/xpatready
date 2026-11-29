@@ -36,6 +36,22 @@ ok "once wired in settings.json, it passes" "$([ $r = 0 ] && echo 1)" "exit $r: 
 printf '#!/bin/bash\n# no hook here\n' > "$D/stop-x.sh"; sed -i 's#; python3 new-guard.py##' "$T/r/.claude/settings.json"; run
 ok "a tool called only by an unwired tool is unwired (no wiring through a script nothing runs)" \
   "$([ $r = 1 ] && grep -q 'helper-x.sh declares a hook' <<<"$out" && echo 1)" "exit $r: $out"
+printf '#!/bin/bash\n# Stop hook: wired\n# helper-c.sh is only named in this comment\nbash check-y.sh\n' > "$D/stop-x.sh"
+sed -i 's#"bash x/stop-x.sh"#"bash x/stop-x.sh"#' "$T/r/.claude/settings.json"
+printf '#!/bin/bash\n# Stop hook part named only in a comment\n' > "$D/helper-c.sh"
+printf '#!/bin/bash\n# a check run by the hook\nbash helper-y.sh\n' > "$D/check-y.sh"
+printf '#!/bin/bash\n# Stop hook part run by check-y.sh\n' > "$D/helper-y.sh"
+printf '#!/bin/bash\n# (stop-x.sh is wired)\n' > "$D/x-stop-x.sh.bak.sh"; rm -f "$D/hook-unwired.tsv"; run
+ok "a name only in a wired tool's comment is no call: it stays unwired" "$([ $r = 1 ] && grep -q 'helper-c.sh declares a hook' <<<"$out" && echo 1)" "exit $r: $out"
+ok "a check-* tool a wired tool runs is a caller: what it runs is wired" "$(grep -q 'helper-y.sh declares' <<<"$out" || echo 1)" "$out"
+rm "$D/helper-c.sh"
+printf '#!/bin/bash\n# Stop hook: named as part of a longer name only\n' > "$D/x.sh"; printf '#!/bin/bash\nbash prefix-x.sh\n' >> "$D/stop-x.sh"; run
+ok "a name inside a longer name is no call (prefix-x.sh does not call x.sh)" "$(grep -q '^Rule P-611a: x.sh declares a hook' <<<"$out" && echo 1)" "$out"
+rm "$D/x.sh"
+{ printf '#!/bin/bash\n'; for i in 2 3 4 5 6 7 8 9 10; do printf '# line %s\n' $i; done; printf '# Stop hook on line 11\n'; } > "$D/late-x.sh"
+{ printf '#!/bin/bash\n'; for i in 2 3 4 5 6 7 8 9; do printf '# line %s\n' $i; done; printf '# Stop hook on line 10\n'; } > "$D/edge-x.sh"; run
+ok "the header is the first 10 lines: line 10 declares, line 11 does not" "$(grep -q 'edge-x.sh declares a hook' <<<"$out" && ! grep -q 'late-x.sh' <<<"$out" && echo 1)" "$out"
+rm "$D/late-x.sh" "$D/edge-x.sh" "$D/x-stop-x.sh.bak.sh"
 rm "$T/r/.claude/settings.json"; run
 ok "no settings.json: fails closed, exit 2" "$([ $r = 2 ] && grep -q 'fails closed' <<<"$out" && echo 1)" "exit $r: $out"
 ok "pr-rules runs hook-wiring.py on every PR, records too" \
