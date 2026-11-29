@@ -39,7 +39,7 @@ print(last)' "$tp" 2>/dev/null)
   case "$(norm "$turn")" in *"$(norm "$CANON")"*) ;; *) exit 0;; esac
   # LR-167 (founder A455, 28 Nov: "You have written this script, you have enforced it, but you are not running it"; a
   # 154-min gap): a check turn cannot end until `lead-watch.sh 30` (a minutes argument of 30 or more) finished a run, its
-  # full-check stamp written at its end, under FULL_MAX (12) min ago from a copy at most FULL_BEHIND (20) commits behind
+  # full-check stamp written at its end (lead-watch-lite.sh writes the same stamp when the budget is short), under FULL_MAX (12) min ago from a copy at most FULL_BEHIND (20) commits behind
   # origin/main. question-gate.py's "SLE dump ... old; nothing refused, run lead-watch" note stays a note on other turns;
   # here it is this block. After 3 blocks in one turn (the counter keyed by the turn's prompt line in the transcript,
   # cleared when the turn passes) the stop goes on with a message to tell the founder, to the app-view checks below
@@ -66,8 +66,8 @@ print(n)' "$tp" 2>/dev/null)
   cnt="${fc%/*}/lr167-blocks.$(printf '%s' "$tp" | cksum | cut -d' ' -f1).${pos:-0}"
   if [ -z "$why" ]; then rm -f "$cnt" 2>/dev/null
   else n=$(( $(cat "$cnt" 2>/dev/null || echo 0) + 1 )); mkdir -p "${fc%/*}" 2>/dev/null; echo "$n" > "$cnt" 2>/dev/null
-    if [ "$n" -gt 3 ]; then gave="LR-167: this check turn ends without a finished lead-watch run after 3 blocks ($why). Tell the founder now: checks are not running (P-388)."
-    else jq -n --arg w "$why" '{decision:"block",reason:("Rule LR-167: this is the 30-minute check and " + $w + " (founder A455). Fix: run `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh 30` to its end now (if it refuses a stale copy, run the command it prints, then run it again), act on its ACT lines, then stop.")}'
+    if [ "$n" -gt 3 ]; then rm -f "$cnt" 2>/dev/null; gave="LR-167: this check turn ends without a finished lead-watch run after 3 blocks ($why). Tell the founder now: checks are not running (P-388)."
+    else jq -n --arg w "$why" '{decision:"block",reason:("Rule LR-167: this is the 30-minute check and " + $w + " (founder A455). Fix: run `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh 30` to its end now (if it refuses a stale copy, run the command it prints, then run it again; when the GitHub budget is short it runs the lite check, whose end counts too), act on its ACT lines, then stop.")}'
       exit 0; fi
   fi
   out=$(bash "$(dirname "$0")/app-view-check.sh" --stale-only 2>&1)

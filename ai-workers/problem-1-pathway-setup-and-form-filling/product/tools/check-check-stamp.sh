@@ -29,12 +29,18 @@ tr "$C" h; stop screens h; ok "a builder's copy is never blocked" "$([ $v = pass
 tr "  Run lead-watch;  read STATE Start here." i; stop lead i; ok "the prompt matched like the cron guard (case, spacing, full stop)" "$([ $v = block ] && echo 1)" "$out"
 tr "$C" j; for k in 1 2 3; do stop lead j; done; ok "three stops in one turn are blocked" "$([ $v = block ] && echo 1)" "$out"
 stop lead j; ok "the fourth stop goes through with a message to tell the founder (no loop)" "$([ $v = pass ] && jq -e '.systemMessage | test("Tell the founder")' <<<"$out" >/dev/null && echo 1)" "$out"
+ok "... and the escape removes that turn's counter file (fresh review of #4085, Nit 2)" "$([ ! -e "$T/lw/lr167-blocks.$(printf '%s' "$T/j.jsonl" | cksum | cut -d' ' -f1).0" ] && echo 1)" "$(ls "$T/lw")"
 # the counter belongs to one turn: a later check turn in the same transcript is blocked again (review of LR-167, Important 1)
 jq -cn --arg p "$C" '{type:"assistant", message:{content:[{type:"text", text:"next"}]}}, {type:"user", message:{role:"user", content:$p}}' >> "$T/j.jsonl"
 stop lead j; ok "a later check turn in the same transcript is blocked again (the counter is per turn)" "$([ $v = block ] && echo 1)" "$out"
 stamp $((NOW - 60)) 0; stop lead j; ok "... and passes once lead-watch finished" "$([ $v = pass ] && echo 1)" "$out"
 ok "... which clears that turn's counter" "$([ -z "$(ls "$T/lw" | grep "lr167-blocks.*\.$(($(wc -l < "$T/j.jsonl") - 1))$")" ] && echo 1)" "$(ls "$T/lw")"
 rm -f "$T/lw/full-check"
+# two blocks in one turn, then a new check turn: it gets its own 3 blocks (the counter is keyed by the turn, not the transcript)
+tr "$C" p; stop lead p; stop lead p
+jq -cn --arg p "$C" '{type:"assistant", message:{content:[{type:"text", text:"next"}]}}, {type:"user", message:{role:"user", content:$p}}' >> "$T/p.jsonl"
+stop lead p; b1=$v; stop lead p; b2=$v; stop lead p
+ok "a new turn after two blocks is blocked three times more, not once (per-turn counter)" "$([ $b1 = block ] && [ $b2 = block ] && [ $v = block ] && echo 1)" "$out"
 # the escape still runs the app-view check after it (review of LR-167, Important 1)
 printf 'saved epoch %s\napp view rows=3\n' "$((NOW - 40 * 60))" > "$APP_VIEW_FILE"
 tr "$C" k; for k in 1 2 3 4; do stop lead k; done
@@ -44,6 +50,9 @@ printf 'saved epoch %s\napp view rows=3\n' "$NOW" > "$APP_VIEW_FILE"
 stamp $((NOW - 60)) 0; echo "$((NOW - 60)) 0 abc 1" > "$T/lw/full-check"; tr "$C" m; stop lead m
 ok "a fresh stamp from lead-watch.sh 1 is refused (the check is lead-watch.sh 30)" "$([ $v = block ] && grep -q 'looked back 1 min' <<<"$out" && echo 1)" "$out"
 echo "$((NOW - 60)) 0 abc 45" > "$T/lw/full-check"; tr "$C" n; stop lead n; ok "... one from lead-watch.sh 45 passes" "$([ $v = pass ] && echo 1)" "$out"
+# a lite run (the GitHub budget short, LR-174/175) writes the same stamp: the check turn ends on it (fresh review of #4085, Important 1)
+echo "$((NOW - 60)) 0 lite-abc 30" > "$T/lw/full-check"; tr "$C" o; stop lead o; ok "a fresh stamp from a lite run passes" "$([ $v = pass ] && echo 1)" "$out"
+ok "... and lead-watch-lite.sh writes it at its end, before its exit" "$(l2="$TOOLS/lead-watch-lite.sh"; a=$(grep -n 'full-check.\$\$" \&\& mv -f' "$l2" | cut -d: -f1); b=$(grep -n '^exit "\$act"' "$l2" | tail -1 | cut -d: -f1); [ -n "$a" ] && [ "$((b - a))" = 1 ] && echo 1)" "lead-watch-lite.sh"
 rm -f "$T/lw/full-check"
 # lead-watch.sh writes the stamp at its very end, after every step, with this copy's behind count
 lw="$TOOLS/lead-watch.sh"
