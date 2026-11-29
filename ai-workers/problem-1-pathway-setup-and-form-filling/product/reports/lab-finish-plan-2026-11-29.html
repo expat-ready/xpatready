@@ -170,6 +170,26 @@ ul{margin:0;padding-left:1.1rem;display:grid;gap:4px}
 </section>
 
 <section>
+  <span class="eyebrow">4b · Why "8" was only a slice</span>
+  <h2>All 126 agent rules, and where each goes</h2>
+  <p>Most of the 863 decisions are product choices or replaced by newer ones. The rules agents must follow come to 126 (audit of 27 Nov). Today's 8 PRs were the first, most harmful of the top 15.</p>
+  <div class="panel scroll">
+    <table>
+      <thead><tr><th>Group</th><th>Rules</th><th>What happens</th><th>Bar</th></tr></thead>
+      <tbody>
+        <tr><td>Enforced</td><td>40</td><td>Keep; the lab exam re-tests each one</td><td><div class="bar"><i style="width:31.7%;background:var(--ok)"></i></div></td></tr>
+        <tr><td>Partly enforced</td><td>35</td><td>Close the gap; 9 are built but not switched on</td><td><div class="bar"><i style="width:27.8%;background:var(--warn)"></i></div></td></tr>
+        <tr><td>Text only</td><td>16</td><td>Build an enforcer</td><td><div class="bar"><i style="width:12.7%;background:var(--bad)"></i></div></td></tr>
+        <tr><td>Judgement</td><td>18</td><td>Stay as guidance; code can't check style</td><td><div class="bar"><i style="width:14.3%;background:var(--idle)"></i></div></td></tr>
+        <tr><td>Retire</td><td>17</td><td>Out of date; remove</td><td><div class="bar"><i style="width:13.5%;background:var(--idle)"></i></div></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><b>Order:</b> the top 15 by harm (item E7, for your OK) → the other 36 partly or text-only rules, cheapest first → the 17 retirements. The lab exam reports all 126: held, failed, judgement or retired. Of the top 15, 3 are merged, 3 are in the queue (#4085 merged 13:17 IST), and the rest are not started.</p>
+  <p style="color:var(--muted);font-size:.88rem">Enforcement code is the part of the factory that refuses a wrong action: GitHub checks and queue rules (strongest, every machine), the git push hook, Claude Code hooks on the Mac (only as current as the Mac folder), and watch lines (warn only, not enforcement).</p>
+</section>
+
+<section>
   <span class="eyebrow">5 · The lab exam</span>
   <h2>A test that tries to break every rule</h2>
   <div class="three">
