@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # B193 part 2 (f), P-302: ist-time-guard.py refuses an edit of STATE.md or DECISIONS.md that writes a time ahead of
-# now in IST, and passes the true time, past times, plans (due, by, next …), text already in the file and other files.
+# now in IST, and passes the true time, past times, plans (due, by, next …; a time on a later day outside a stamp), quoted
+# words kept as said, text already in the file and other files.
 # The clock is fixed at 16 Nov 2026 01:02 IST. US$0, no network.
 #   bash product/tools/check-ist-time-guard.sh
 set -u
@@ -22,6 +23,16 @@ for n in 'updated: 2026-11-16 01:0x IST by Lead 61' 'updated: 16 Nov 00:58 IST' 
          'checked 2026-11-16T01:00:00+05:30 (date -Iseconds)' 'the run took 2:10 h' 'Check at 02:05 IST' 'After 02:00 the queue opens' 'Expected merge ~02:15' \
          '| A92 | 18 Nov | founder |'; do
   r=$(edit "$S" "$u" "$n"); ok "passes: $n" "$([ "$r" = allow ] && echo 1)" "got $r"; done
+# LR-155 (fresh review of #4285, a replay of 4 days of real STATE/DECISIONS lines): plans on a later day, quotes kept word
+# for word, a bare time after an earlier date and "first"/"restarts" plans pass; stamps ahead of now are still refused.
+for n in 'PRODUCT RESTARTS 04:00 IST 17 Nov' 'Speed gate for the 04:00 IST 17 Nov product restart' 'Done when: all labelled (17 Nov 14:00 IST)' \
+         '| P-641 | 16 Nov | founder, word for word: "Yes, add 16 Nov 23:59" |' 'founder: “the run ends 16 Nov 03:00”' \
+         'Account of 15 Nov: Lead 9 (local_x, 20:51), Lead 10 (local_y, 22:10)' 'lane-starter hourly (first 01:47 IST)' 'restarts at full power at 04:00 IST 17 Nov' \
+         'Account of 15 Nov: Lead 9 (local_x, 02:40)' 'the queue restarts 03:00 IST' 'product starts 02:30 IST'; do
+  r=$(edit "$S" "$u" "$n"); ok "passes (LR-155 replay): $n" "$([ "$r" = allow ] && echo 1)" "got $r"; done
+for n in 'updated: 2026-11-17 00:10 IST by Lead 61' '| A99 | 16 Nov 01:3x | founder said "go" |' '## Lead 18 now (01:3x IST 16 Nov)' \
+         'founder decision 01:2x IST (P-864): "lab only"'; do
+  r=$(edit "$S" "$u" "$n"); ok "still refused (LR-155 replay: a stamp ahead of now): $n" "$([ "$r" = deny ] && echo 1)" "got $r"; done
 r=$(edit "$D" "x" "| P-500 | 12 Nov | rule (founder 14:0x IST) |"); ok "a DECISIONS row's bare time is on the row's date (12 Nov 14:0x is past)" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(edit "$D" "x" "| P-623 | 16 Nov | rule (founder 03:1x IST) |"); ok "... and today's row with a later time is refused" "$([ "$r" = deny ] && echo 1)" "got $r"
 out=$(jq -n --arg f "$D" '{tool_name:"Edit", tool_input:{file_path:$f, old_string:"x", new_string:"| P-1 | 31 Dec | a rule (founder 23:5x IST) |"}}' | NOW=1798741800 python3 -I "$G")   # 1 Jan 2027 00:00 IST
