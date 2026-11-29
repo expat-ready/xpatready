@@ -1,4 +1,4 @@
-# Rule register (as of **P-859**, 28 Nov 09:50 IST; earlier: `history/RULES-2026-11-28-0950-lead11.md`)
+# Rule register (as of **P-863**, 29 Nov 08:0x IST; earlier: `history/RULES-2026-11-28-0950-lead11.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -9,7 +9,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 ## Goal and order (detail: `rules/goal-and-order.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
-| G-847 | Product stops until the lab is done (P-847); the restart line is P-853 (amends P-852), word for word in DECISIONS. | prose (STATE) | P-853, 27 Nov |
+| G-847 | Product restarted 29 Nov (P-863 replaces P-847's stop and P-853's restart line); lab tail runs alongside, calendar-bound lab rows in the background. | prose (STATE) | P-863, 29 Nov |
 | IDX-30 | P-850, P-851, P-854-P-859 in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
 | G-848 | Word for word in `rules/goal-and-order.md` › G-848 line (moved 29 Nov, size wall). | CI: queue-gate.sh (owed, lab-automation) | P-848, 27 Nov |
 | G-849 | Word for word in `rules/goal-and-order.md` › G-849 line (moved 29 Nov, size wall). | prose (approvals.yml owed, lab-ship-security) | P-849, 27 Nov |
