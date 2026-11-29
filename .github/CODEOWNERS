@@ -1,0 +1,14 @@
+# Code owners (LR-061, taken from #3851's draft): GitHub asks the owner for a review on a pull request that changes
+# these paths. The owner is a GitHub team (a role, not a person; AGENTS.md rule 5): create `tech-lead` under the
+# expat-ready org with write access to xpatready, or GitHub marks these lines as unknown owners and asks no one.
+# The review becomes REQUIRED only when the main ruleset turns on "Require review from Code Owners"
+# (.github/rulesets/, LR-072): apply that only once a second approving account exists, or every such PR stops.
+# The last matching line wins, so keep broad paths first.
+/.github/                         @expat-ready/tech-lead
+/.mergify.yml                     @expat-ready/tech-lead
+/.githooks/                       @expat-ready/tech-lead
+/.claude/                         @expat-ready/tech-lead
+/REVIEW.md                        @expat-ready/tech-lead
+/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/                         @expat-ready/tech-lead
+/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/       @expat-ready/tech-lead
+/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/   @expat-ready/tech-lead
