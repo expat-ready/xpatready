@@ -10,7 +10,9 @@
 # opened under strace); an unmapped file or a change to this runner runs everything (fail closed). --list prints what the part would run
 # (TEST <file>, ROW <index> <guard>), runs nothing; --plan prints the selection and how many parts it needs.
 set -u
-jsonparse() { python3 -I -c "import json,sys; json.load(open(sys.argv[1]))" "${@: -1}"; }   # "$sh -n FILE" for a .json mutation target (LR-155: .claude/settings.json rows, guards.d/OS-0lr155settings.sh)
+jsonparse() { python3 -I -c "import json,sys
+try: json.load(open(sys.argv[1]))
+except ValueError as e: sys.exit('invalid JSON: %s' % e)" "${@: -1}"; }   # "$sh -n FILE" for a .json mutation target (LR-155: .claude/settings.json rows, guards.d/OS-0lr155settings.sh)
 mutate=0; part=1; parts=1; list=0; plan=0; changed=()
 while [ $# -gt 0 ]; do
   case "$1" in
