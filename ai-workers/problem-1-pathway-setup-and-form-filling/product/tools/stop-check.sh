@@ -82,7 +82,7 @@ fi
 fc=$(printf '%s' "$input" | bash "$PH/tools/founder-click-guard.sh" 2>/dev/null | jq -r '.reason // empty' 2>/dev/null); [ -n "$fc" ] && reasons="$reasons$fc"$'\n'
 # (8) LR-155 (audit 27 Nov top 15 no. 12 (b); P-478): in the Lead's copy, the message to the founder names each pull request
 # or issue as a full link, never a bare #NNNN (founder-link-check.py). Blocks once; stop_hook_active lets the next stop through.
-if [ "$LANE" = lead ]; then
+if [ "$LANE" = lead ]; then   # part (8): the Lead's copy only
   lm=$(printf '%s' "$input" | jq -r '.last_assistant_message // empty' 2>/dev/null)
   bare=$(printf '%s' "$lm" | python3 -I "$PH/tools/founder-link-check.py" 2>/dev/null | head -5 | sed 's/^/#/' | paste -sd, - | sed 's/,/, /g')
   [ -n "$bare" ] && reasons="$reasons- Rule P-478: this message to the founder names $bare without its full link, and a bare number is not clickable on the founder's phone. Fix: write each as https://github.com/expat-ready/xpatready/pull/<n> (or issues/<n>), then stop.
