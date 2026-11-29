@@ -38,17 +38,17 @@ ok "pr-rules in the ruleset's required list: #3 red on pr-rules is an ACT" "$(gr
 q --required ""
 ok "an empty required list (ruleset unreadable) still counts ci, xfa-engine, completes-ready and pr-rules" "$(grep -q '^ACT   #2 red after approval: required ci' <<< "$out" && grep -q '^ACT   #7 ' <<< "$out" && grep -q '^ACT   #8 ' <<< "$out" && grep -q '^ACT   #3 ' <<< "$out" && echo 1)" "$out"
 # Every check a queue_rules condition of .mergify.yml names (check-success = X, -check-failure = X) is in MERGIFY,
-# except queue-fresh (queue-gate renews it), so the set cannot drift from the queue (ENF-772: completes-ready, skeleton).
+# except queue-fresh (queue-gate renews it) and product-brake (product-brake.yml renews it; lead-watch step 2h2 is its one ACT, P-863), so the set cannot drift from the queue (ENF-772: completes-ready, skeleton).
 ROOTD="$(cd "$TOOLS/../../../.." && pwd)"
 mq=$(python3 -I - "$ROOTD/.mergify.yml" <<'PY'
 import re, sys
 t = open(sys.argv[1]).read()
 t = t[t.index("queue_rules:"):] if "queue_rules:" in t else ""
-print(" ".join(sorted(set(re.findall(r"-?check-(?:success|failure)\s*=\s*([A-Za-z0-9_.-]+)", t)) - {"queue-fresh"})))
+print(" ".join(sorted(set(re.findall(r"-?check-(?:success|failure)\s*=\s*([A-Za-z0-9_.-]+)", t)) - {"queue-fresh", "product-brake"})))
 PY
 )
 miss=$(for n in $mq; do python3 -I -c 'import importlib.util,sys; s=importlib.util.spec_from_file_location("q",sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); sys.exit(0 if sys.argv[2] in m.MERGIFY else 1)' "$TOOLS/queue-red.py" "$n" || printf '%s ' "$n"; done)
-ok "every check .mergify.yml's queues require (but queue-fresh) is in queue-red.py's MERGIFY set" "$([ -n "$mq" ] && [ -z "$miss" ] && echo 1)" "queues: $mq; missing: $miss"
+ok "every check .mergify.yml's queues require (but queue-fresh and product-brake) is in queue-red.py's MERGIFY set" "$([ -n "$mq" ] && [ -z "$miss" ] && echo 1)" "queues: $mq; missing: $miss"
 grep -q 'python3 -I "$TOOLS/queue-red.py" --required "${req:-ci}"' "$TOOLS/lead-watch.sh" && grep -q 'rules/branches/main' "$TOOLS/lead-watch.sh"
 ok "lead-watch.sh step 2 runs queue-red.py with the ruleset's required checks (REST)" "$([ $? = 0 ] && echo 1)"
 grep -qE "^back=.*red after approval" "$TOOLS/lead-watch.sh"; ok "lead-watch.sh still counts the red-after-approval ACT lines (back=)" "$([ $? = 0 ] && echo 1)"
