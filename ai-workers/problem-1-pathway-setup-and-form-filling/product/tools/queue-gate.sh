@@ -309,7 +309,7 @@ held() {  # the newest ended merge batch naming this PR → held_state (none|pas
   [ "$held_state" != failed ] || [ -n "$held_rid" ] || { why="a failed merge batch's run cannot be read"; return 1; }
   held_pr=$PR; return 0; }
 covered() {  # 0 when no failed merge batch held this PR, or a comment line covers the newest one's failed parts; else 1 with $why
-  local rid names lines n miss=""; cov_unread=""   # LR-191: set when the answer is "cannot be read", not "not covered"
+  local rid names lines n miss=""; cov_unread=""; cov_why=""   # LR-191: set when the answer is "cannot be read", not "not covered"
   held || { cov_unread=1; return 1; }
   [ "$held_state" = failed ] || return 0
   rid=$held_rid
@@ -335,7 +335,7 @@ autocover() {
   [[ "$h" =~ ^[0-9a-f]{40}$ ]] || return 1
   # LR-193: a full run's jobs that cannot be read is a read error for covered() (cov_unread), not "not covered"
   full_rid=""; full "$h"; [ "$full_state" = success ] && [ -n "$full_rid" ] || return 1   # unread: the dequeued branch reads full_state
-  js=$(api "$API/repos/$REPO/actions/runs/$full_rid/jobs?filter=latest&per_page=100" 2>/dev/null) || { cov_unread=1; return 1; }
+  js=$(api "$API/repos/$REPO/actions/runs/$full_rid/jobs?filter=latest&per_page=100" 2>/dev/null) || { cov_unread=1; cov_why="the green full run $full_rid's jobs cannot be read"; return 1; }
   while IFS= read -r n; do [ -n "$n" ] || continue
     url=$(jq -r '.jobs[]? | select(.conclusion == "success") | [.name, (.html_url // "")] | @tsv' <<< "$js" 2>/dev/null \
       | while IFS=$'\t' read -r jn ju; do [ "$(printf '%s' "$jn" | san | cut -c1-120)" = "$n" ] && { printf '%s\n' "${ju:-run $full_rid}"; break; }; done)
@@ -573,8 +573,8 @@ event() {
         if has "$LABEL" && covered && fullproof "$head"; then echo "#$PR: dequeued, $LABEL kept: the failed merge batch run $held_rid is covered and nothing more is asked of ${head:0:9} (a green full run, or a records PR) (LR-189)"; return 0; fi
         # LR-191 (#4203 review): when covered() could not read the failed batch's jobs or the PR's comments, the label is
         # kept and the job is red (exit 2): covered()'s own reads never take a covered PR out of the queue unseen (autocover's
-        # and fullproof's reads are not covered here). A missing part or a missing line still takes it off, below.
-        if has "$LABEL" && [ -n "${cov_unread:-}" ]; then echo "#$PR: dequeued, $LABEL kept: $why; the job is red until it can be read (LR-191)"; return 2; fi
+        # reads too since LR-193, and the full runs on the line below). A missing part or a missing line still takes it off.
+        if has "$LABEL" && [ -n "${cov_unread:-}" ]; then echo "#$PR: dequeued, $LABEL kept: ${cov_why:-$why}; the job is red until it can be read (LR-191)"; return 2; fi
         # LR-193 (#4235 review, Lead 17): the full runs on the head cannot be read (autocover's or fullproof's full()): the same.
         if has "$LABEL" && [ "${full_state:-}" = unread ]; then echo "#$PR: dequeued, $LABEL kept: ${full_why:-the full runs cannot be read}; the job is red until it can be read (LR-193)"; return 2; fi
         if has "$LABEL"; then
