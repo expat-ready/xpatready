@@ -495,11 +495,11 @@ cirun $HEAD1 completed success 2026-11-15T13:00:00Z; FAIL_FULL=1; export FAIL_FU
 ok "event dequeued: the full runs cannot be read: the job is red (exit 2), never a silent no-start" "$([ $r = 2 ] && ! grep -q DISPATCH <<< "$log" && echo 1)" "exit $r: $out / $log"
 full 70 7 $HEAD1 in_progress ""; deq 7
 ok "event dequeued: a full run already running on the head: nothing started" "$([ $r = 0 ] && ! grep -q DISPATCH <<< "$log" && grep -q 'has not ended' <<< "$out" && echo 1)" "exit $r: $out / $log"
-nofull; full 71 7 $HEAD1 completed success; deq 7
+nofull; full 71 7 $HEAD1 completed success; jobs 71 "shard (9):failure"; deq 7
 ok "event dequeued: a full run already green on the head: nothing started" "$([ $r = 0 ] && ! grep -q DISPATCH <<< "$log" && echo 1)" "exit $r: $out / $log"
 # LR-189: Mergify's dequeued again on a PR whose failed batch is already covered keeps the label (#4174, 28 Nov)
 c2() { jq -n --arg b "$1" --arg h "$HEAD1" '[{user: {login: "o"}, author_association: "OWNER", body: ("Reviewer: Approve " + $h)}, {user: {login: "o"}, author_association: "OWNER", body: $b}]' > "$T/fx/comments-7.json"; }
-prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 completed success; c2 "Batch failures covered: 880: shard (9) (passed in the full run)"; deq 7
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 completed success; jobs 71 "shard (9):failure"; c2 "Batch failures covered: 880: shard (9) (passed in the full run)"; deq 7
 ok "LR-189: event dequeued, the failed batch covered by a write-access line, full run green on the head: the label stays, nothing started" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'kept' <<< "$out" && echo 1)" "exit $r: $out / $log"
 prj 7 $HEAD1 false "review: approved,dequeued"; c2 "Batch failures covered: 881: shard (9)"; deq 7
 ok "LR-189: event dequeued, the line names another batch run: the label comes off" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
@@ -514,8 +514,19 @@ prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 complet
 ok "LR-191: event dequeued, the PR's comments cannot be read: the label stays, the job is red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'comments cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
 mv "$T/fx/c7.json" "$T/fx/comments-7.json"; c2 "Batch failures covered: 880: shard (9)"; mv "$T/fx/jobs-880.json" "$T/fx/j880.json"; deq 7
 ok "LR-191: event dequeued, the failed batch's jobs cannot be read: the label stays, the job is red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'failed parts cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
-mv "$T/fx/j880.json" "$T/fx/jobs-880.json"; c2 "Batch failures covered: 880: shard (3)"; deq 7
+mv "$T/fx/j880.json" "$T/fx/jobs-880.json"; jobs 71 "shard (9):failure"; c2 "Batch failures covered: 880: shard (3)"; deq 7
 ok "LR-191: event dequeued, everything readable but the line misses the part: the label still comes off (exit 0)" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+# LR-193: autocover's and fullproof's reads too: a read error keeps the label and is red (exit 2)
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 completed success; rm -f "$T/fx/jobs-71.json"; c2 "no line"; deq 7
+ok "LR-193: event dequeued, no line and the green full run's jobs cannot be read (OS-05 cannot judge): the label stays, red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q "full run 71's jobs cannot be read" <<< "$out" && echo 1)" "exit $r: $out / $log"
+c2 "Batch failures covered: 880: shard (9)"; deq 7
+ok "LR-193: event dequeued, the green full run's jobs cannot be read but a line covers and the full run is green: the label stays (exit 0)" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'kept' <<< "$out" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; c2 "Batch failures covered: 880: shard (9)"; FAIL_FULL=1; export FAIL_FULL; deq 7; unset FAIL_FULL
+ok "LR-193: event dequeued, covered by a line but the full runs cannot be read (fullproof): the label stays, red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'full runs cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; c2 "no line"; FAIL_FULL=1; export FAIL_FULL; deq 7; unset FAIL_FULL
+ok "LR-193: event dequeued, no line and the full runs cannot be read (OS-05 cannot judge): the label stays, red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'full runs cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 completed success; jobs 71 "shard (9):failure"; c2 "no line"; deq 7
+ok "LR-193: event dequeued, everything readable, no line and the part red in the full run: the label still comes off (exit 0)" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
 cmt 7 o OWNER "Reviewer: Approve $HEAD1"; prj 7 $HEAD1 false "review: approved,dequeued"
 nofull; full 72 7 $HEAD1 completed failure; jobs 72 "shard (9):failure"; deq 7
 ok "event dequeued: a red full run on the same head: nothing started (a fix and a push first; never a cancel)" "$([ $r = 0 ] && ! grep -qE 'DISPATCH|RERUN' <<< "$log" && echo 1)" "exit $r: $out / $log"
