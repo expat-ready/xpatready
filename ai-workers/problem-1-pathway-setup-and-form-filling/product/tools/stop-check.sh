@@ -92,7 +92,12 @@ fi
 rc=$(printf '%s' "$input" | bash "$PH/tools/resource-claim-guard.sh" 2>/dev/null | jq -r '.reason // empty' 2>/dev/null); [ -n "$rc" ] && reasons="$reasons$rc"$'\n'
 # Notes only: uncommitted app or product changes, unpushed commits.
 git status --porcelain -- "$PH" "$APP" 2>/dev/null | grep -q . && notes="${notes:+$notes; }uncommitted changes in this copy: commit and push when the piece is done"
-ahead=$(git rev-list --count @{upstream}..HEAD 2>/dev/null) && [ "$ahead" -gt 0 ] && notes="${notes:+$notes; }$ahead unpushed commit(s) on $(git branch --show-current 2>/dev/null)"
+# LR-155 (audit top 15 no. 11, P-557): a branch with no upstream is compared with every remote branch, never skipped (B168:
+# six commits on a branch never pushed, and @{upstream} alone said nothing).
+br=$(git branch --show-current 2>/dev/null); fix="git push -u origin $br"; [ -n "$br" ] || { br="a detached HEAD"; fix="git switch -c <branch>, then git push -u origin <branch>"; }
+if git rev-parse -q --verify '@{upstream}' >/dev/null 2>&1; then ahead=$(git rev-list --count '@{upstream}..HEAD' 2>/dev/null); how="ahead of its upstream"
+else ahead=$(git rev-list --count HEAD --not --remotes 2>/dev/null); how="no upstream, on no remote branch"; fi
+[ "${ahead:-0}" -gt 0 ] 2>/dev/null && notes="${notes:+$notes; }Rule P-557: $ahead unpushed commit(s) on $br ($how). Fix: $fix"
 [ -z "$reasons" ] && { [ -n "$notes" ] && jq -n --arg m "note: $notes" '{systemMessage:$m}'; exit 0; }
 [ -n "$notes" ] && reasons="$reasons- note: $notes (not blocking)
 "
