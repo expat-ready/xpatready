@@ -189,6 +189,10 @@ CASES = [  # what, files, a record by #1139's definition?, the queue it must joi
          checks=("ci", "pr-rules", "guards"), failed=(BRAKE,), body="Fixes main: none"),
     case("P-863: a product PR while the brake is on: product (the brake never holds product)", [f"{A}/api/src/x.ts"], False, "product",
          checks=("ci", "queue-fresh", "pr-rules"), failed=(BRAKE,)),
+    case("P-863: a lab-titled PR with one studio file while the brake is on: no queue (fresh review)", [f"{R}/tools/x.sh", f"{A}/tools/y.mjs"], False, None,
+         "tooling: lab LR-200 — x", checks=("ci", "queue-fresh", "pr-rules"), failed=(BRAKE,)),
+    case("P-863: the same lab PR with the brake off: product (behind product PRs there, lab-last)", [f"{R}/tools/x.sh", f"{A}/tools/y.mjs"], False, "product",
+         "pipeline: P-857 — x", checks=("ci", "queue-fresh", "pr-rules", BRAKE)),
 ]
 
 
@@ -196,24 +200,30 @@ def merge_order(cfg, prs):
     """P-863 (1): the order waiting PRs merge in, as Mergify takes them: by queue (the first listed first), then the PRs
     a top-level priority rule marks high, then the oldest first. Returns the PR numbers; a PR in no queue is left out."""
     qs = [q["name"] for q in cfg["queue_rules"]]; rules = cfg.get("priority_rules") or []
-    def high(pr): return any(all(holds(c, pr) for c in r.get("conditions") or []) and r.get("priority") == "high" for r in rules)
-    got = [(qs.index(q), 0 if high(pr) else 1, pr["age"], pr["n"]) for pr in prs for q in [queue_of(cfg, pr)] if q]
+    def rank(pr):   # the first rule that holds sets the priority (high 0, medium 1, low 2); none: medium
+        r = next((r for r in rules if all(holds(c, pr) for c in r.get("conditions") or [])), {})
+        return {"high": 0, "low": 2}.get(r.get("priority"), 1)
+    got = [(qs.index(q), rank(pr), pr["age"], pr["n"]) for pr in prs for q in [queue_of(cfg, pr)] if q]
     return [n for *_, n in sorted(got)]
 
 
 def planted_order(cfg):
-    """P-863 (1), planted: an old pipeline PR that even fixes main (high priority), a records PR and a newer product PR
-    wait together; the product PR merges first, the pipeline PR next, the records PR last."""
+    """P-863 (1), planted: an old pipeline PR that even fixes main (high priority), an old lab PR with one studio file
+    (it joins the product queue), a records PR and a newer product PR wait together, the brake off; the product PR merges
+    first, the lab PR in the product queue next (low priority there), then the pipeline PR, the records PR last."""
     base = {"title": "x", "label": ["review: approved"], "check-failure": [], "draft": False, "base": "main", "head": "h"}
     prs = [dict(base, n=1, age=1, files=[f"{R}/tools/x.sh"], body="Fixes main: guards red", **{"check-success": list(G)}),
            dict(base, n=2, age=2, files=[f"{R}/STATE.md"], body="", label=["review: approved", LABEL], **{"check-success": ["ci", "pr-rules"]}),
+           dict(base, n=4, age=0, files=[f"{R}/tools/x.sh", f"{A}/tools/y.mjs"], body="", title="tooling: lab LR-200 — x",
+                **{"check-success": list(F) + [BRAKE]}),
            dict(base, n=3, age=3, files=[f"{A}/api/src/x.ts"], body="", **{"check-success": list(F)})]
     try:
         got = merge_order(cfg, prs)
     except (ValueError, re.error, KeyError) as e:
         return [f"P-863 planted merge order cannot be worked out ({e})"]
-    return [] if got == [3, 1, 2] else [f"P-863 planted merge order is {got}: want the newer product PR #3 first, then the older "
-                                        "pipeline PR #1 (even with Fixes main), then records #2 (product before lab and pipeline)"]
+    return [] if got == [3, 4, 1, 2] else [f"P-863 planted merge order is {got}: want the newer product PR #3 first, then the "
+                                           "older lab PR #4 in the product queue, the older pipeline PR #1 (even with Fixes main), "
+                                           "then records #2 (product before lab and pipeline)"]
 
 
 def brake_rule(cfg):
@@ -221,10 +231,12 @@ def brake_rule(cfg):
     out = []
     for q in cfg.get("queue_rules", []):
         has = any(BRAKE in str(c) for c in q.get("queue_conditions", []))
-        if q.get("name") == "pipeline" and not has:
-            out.append("queue pipeline: queue_conditions lack 'or: [check-success = product-brake, body ~= Fixes main:]' (P-863)")
-        if q.get("name") != "pipeline" and has:
+        if q.get("name") in ("pipeline", "product") and not has:
+            out.append(f"queue {q.get('name')}: queue_conditions lack the product-brake condition (P-863)")
+        if q.get("name") not in ("pipeline", "product") and has:
             out.append(f"queue {q.get('name')}: needs product-brake, which only holds lab and pipeline PRs (P-863)")
+    if not any(r.get("name") == "lab-last" and r.get("priority") == "low" for r in cfg.get("priority_rules") or []):
+        out.append("priority_rules: no low-priority 'lab-last' rule (a lab PR in the product queue waits behind product, P-863)")
     return out
 
 
@@ -477,11 +489,11 @@ def mutations(cfg):
         q = next(q for q in c["queue_rules"] if q["name"] == "pipeline")
         q["queue_conditions"] = [y for y in (fn(x) if BRAKE in str(x) else x for x in q["queue_conditions"]) if y is not None]
         return c
-    def brake_product(c):   # the brake put on the product queue instead
-        c = copy.deepcopy(c); p = next(q for q in c["queue_rules"] if q["name"] == "pipeline")
-        x = next(x for x in p["queue_conditions"] if BRAKE in str(x)); p["queue_conditions"].remove(x)
-        next(q for q in c["queue_rules"] if q["name"] == "product")["queue_conditions"].append(x)
-        return c
+    def product_brake(c):   # the product queue's lab-title brake clause removed
+        c = copy.deepcopy(c); q = next(q for q in c["queue_rules"] if q["name"] == "product")
+        q["queue_conditions"] = [x for x in q["queue_conditions"] if BRAKE not in str(x)]; return c
+    def no_lab_last(c):
+        c = copy.deepcopy(c); c["priority_rules"] = [r for r in c["priority_rules"] if r["name"] != "lab-last"]; return c
     def no_verdicts(c):
         c = copy.deepcopy(c); c["queue_rules"] = [q for q in c["queue_rules"] if q["name"] != "verdicts"]; return c
     return [
@@ -539,7 +551,8 @@ def mutations(cfg):
         ("P-863: the brake's exception lets every body through", brake(cfg, lambda x: {"or": [s if isinstance(s, str) else {"and": ["body ~= ."] + [c for c in s["and"] if c.startswith("files")]} for s in x["or"]]})),
         ("P-863: the brake's exception drops the brake-and-queue-files condition", brake(cfg, lambda x: {"or": [s if isinstance(s, str) else {"and": [c for c in s["and"] if c.startswith("body")]} for s in x["or"]]})),
         ("P-863: the brake has no exception (a Fixes main: PR waits too)", brake(cfg, lambda x: "check-success = product-brake")),
-        ("P-863: the brake holds product PRs instead of pipeline ones", brake_product(cfg)),
+        ("P-863: the product queue drops the lab-title brake clause", product_brake(cfg)),
+        ("P-863: no lab-last priority rule (a lab PR in the product queue goes ahead of older product PRs)", no_lab_last(cfg)),
         ("pipeline never needs guards (the files branch matches nothing) (F4)", guards_or(cfg, lambda x: {"or": [s if s.startswith("check") else "-files ~= ^$x" for s in x["or"]]})),
     ]
 

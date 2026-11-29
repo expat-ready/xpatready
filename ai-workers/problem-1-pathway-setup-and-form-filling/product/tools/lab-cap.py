@@ -11,7 +11,8 @@ A running lab lane, counted once (P-863 review round 1):
   * a lab start this hook let through in the last LAB_START_MIN (90) minutes (LAB_STARTS, one ISO time per line; written
     by `lab-cap.py record` once the hook allows the start): a lane counts before its first PR; a start is taken up by
     the first counted lab PR created after it (so a lane is not counted twice), and a damaged line is skipped.
-An "Item:" line of R1 items is never a lab start, whatever LR rules the brief cites.
+An "Item:" line of R1 items is never a lab start, and an LR id in brackets is a rule cited ("stop after 3 tries (LR-121)",
+the lead skill's line for every brief), never the lane's row (fresh review).
 The open PRs come from GitHub (gh api, one page of 100) or from LAB_PRS, a JSON file of the same objects (tests).
   python3 -I lab-cap.py          the brief on stdin: exit 0 not a lab start or under the cap, 1 over the cap (prints the
                                  lanes), 2 when the open PRs cannot be read (the hook refuses then too: fails closed)
@@ -22,6 +23,7 @@ import datetime, json, os, re, subprocess, sys
 
 ITEM = re.compile(r"^[ \t*>0-9.-]*Item\**:\**[ \t*]*(.*)$", re.M | re.I)
 LR = re.compile(r"\bLR-\d+\b")
+CITED = re.compile(r"\([^()\n]*\)")   # "(LR-121)", "(P-752; LR-176)": a rule cited in brackets, not a row the lane takes
 LAB = re.compile(r"\blab\b|\bLR-\d+\b|^(tooling|pipeline|ship-security|cleanup)\b", re.I)
 SESSION = re.compile(r"claude\.ai/code/(session_[A-Za-z0-9]+)")
 LANE = re.compile(r"^(claude/[a-z]+-[a-z]+-[a-z0-9]{6})(?:-|$)")
@@ -35,7 +37,7 @@ def lab_start(brief):
         return True
     if re.match(r"R1\.\d+", item):   # a product start, whatever LR rules it cites (LR-121's stop rule; review round 2)
         return False
-    return bool(LR.search(brief)) and not re.match(r"none\s*\((lead|records)\)", item, re.I)
+    return bool(LR.search(CITED.sub(" ", brief))) and not re.match(r"none\s*\((lead|records)\)", item, re.I)
 
 
 def now():

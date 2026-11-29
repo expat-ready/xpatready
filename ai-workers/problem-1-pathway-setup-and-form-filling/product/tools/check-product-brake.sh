@@ -88,6 +88,6 @@ pb --bad; ok "an unknown argument: usage, exit 2" "$([ $r = 2 ] && grep -q '^usa
 spec "{\"merged\": $(six 60), \"open\": $OPEN}"; BRAKE_MIN=70 pb; ok "BRAKE_MIN=70: a 60-min median is off" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 # The workflow (pull_request_target: main's code only) and the Lead's check.
 W="$ROOTD/.github/workflows/product-brake.yml"
-ok "product-brake.yml checks out main only, runs on labels, pushes and merges, and posts with --status" "$(grep -q '^          ref: main$' "$W" && grep -q 'types: \[opened, reopened, synchronize, labeled, unlabeled, ready_for_review\]' "$W" && grep -q 'branches: \[main\]' "$W" && grep -q 'product-brake.py --status' "$W" && ! grep -q 'github.event.pull_request.head' "$W" && echo 1)" "$W"
+ok "product-brake.yml checks out main only, runs on labels, pushes and merges, and posts with --status" "$(grep -q '^          ref: main$' "$W" && grep -q 'types: \[opened, reopened, synchronize, labeled, unlabeled, ready_for_review, converted_to_draft\]' "$W" && grep -q 'branches: \[main\]' "$W" && grep -q 'product-brake.py --status' "$W" && ! grep -q 'github.event.pull_request.head' "$W" && echo 1)" "$W"
 ok "lead-watch.sh step 2h2 runs product-brake.py every check and counts its ACT" "$(grep -qF 'pbr=$(python3 -I "$TOOLS/product-brake.py" 2>&1); echo "$pbr"; act=$((act + $(grep -c '"'"'^ACT'"'"' <<<"$pbr")))' "$TOOLS/lead-watch.sh" && echo 1)" "step 2h2"
 finish

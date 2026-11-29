@@ -9,7 +9,7 @@ P863 cap|product/tools/lab-cap.py|s/    if len(run) >= cap:/    if False:/|check
 P863 closed|product/tools/lab-cap.py|s/        return 2$/        return 0/|check-lab-cap.sh
 P863 hook|product/tools/lane-preflight.sh|s/python3 -I "\$DIR\/lab-cap.py" 2>&1)/python3 -I \/dev\/null 2>\&1)/|check-lab-cap.sh
 P863 tooling|product/tools/lab-cap.py|s/    if re.match(r"none\\s\*\\(tooling\\)", item, re.I):/    if False:/|check-lab-cap.sh
-P863 anylr|product/tools/lab-cap.py|s/    return bool(LR.search(brief)) and not/    return False and not/|check-lab-cap.sh
+P863 anylr|product/tools/lab-cap.py|s/    return bool(LR.search(CITED.sub(" ", brief))) and not/    return False and not/|check-lab-cap.sh
 P863 stale|product/tools/lab-cap.py|s/if (at - t).total_seconds() > hours \* 3600:/if False:/|check-lab-cap.sh
 P863 sibling|product/tools/lab-cap.py|s/named.get(lane_of(p), lane_of(p))/lane_of(p)/|check-lab-cap.sh
 P863 prefix|product/tools/lab-cap.py|s/return LANE.match(ref).group(1) if LANE.match(ref) else/return ref if LANE.match(ref) else/|check-lab-cap.sh
@@ -30,4 +30,5 @@ P863 status|product/tools/product-brake.py|s/"failure" if on else "success"/"suc
 P863 postexit|product/tools/product-brake.py|s/    if status and post(waiting/    if status and 0 * post(waiting/|check-product-brake.sh
 P863 r1item|product/tools/lab-cap.py|s/    if re.match(r"R1\\.\\d+", item):/    if False:/|check-lab-cap.sh
 P863 takeup|product/tools/lab-cap.py|s/            if took is not None:/            if False:/|check-lab-cap.sh
+P863 cited|product/tools/lab-cap.py|s/LR.search(CITED.sub(" ", brief))/LR.search(brief)/|check-lab-cap.sh
 P863 draft|product/tools/product-brake.py|s/ and not p.get("draft")\]/]/|check-product-brake.sh'
