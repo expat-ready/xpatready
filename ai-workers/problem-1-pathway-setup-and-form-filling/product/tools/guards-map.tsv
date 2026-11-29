@@ -720,6 +720,7 @@ check-focus-list.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/
 check-focus-list.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/brief-fresh.py
 check-focus-list.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/focus-check.py
 check-focus-list.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
+check-focus-list.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lab-cap.py
 check-focus-list.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-preflight.sh
 check-focus-list.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/source-check.py
 check-focus-list.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/switch.sh
@@ -752,6 +753,7 @@ check-g4-rules.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-g4-rules.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/brief-fresh.py
 check-g4-rules.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/focus-check.py
 check-g4-rules.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
+check-g4-rules.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lab-cap.py
 check-g4-rules.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-preflight.sh
 check-g4-rules.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
 check-g4-rules.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-open-guard.sh
@@ -1460,6 +1462,9 @@ check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-guards-select.sh	.github/workflows/guards.yml
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-burn-watch.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-guards.sh
+check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lab-cap.sh
+check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lane-wait-guard.sh
+check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-product-brake.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards-map.tsv
@@ -1582,6 +1587,7 @@ check-lane-preflight.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prod
 check-lane-preflight.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/focus-check.py
 check-lane-preflight.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/gh.sh
 check-lane-preflight.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
+check-lane-preflight.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lab-cap.py
 check-lane-preflight.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-preflight.sh
 check-lane-preflight.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/source-check.py
 check-lane-preflight.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/switch.sh
@@ -3288,6 +3294,7 @@ check-live-ai-off.sh	.github/workflows/nightly.yml
 check-live-ai-off.sh	.github/workflows/pipeline-heartbeat.yml
 check-live-ai-off.sh	.github/workflows/pr-rules.yml
 check-live-ai-off.sh	.github/workflows/pr-suites.yml
+check-live-ai-off.sh	.github/workflows/product-brake.yml
 check-live-ai-off.sh	.github/workflows/queue-gate.yml
 check-live-ai-off.sh	.github/workflows/records-label.yml
 check-live-ai-off.sh	.github/workflows/red-on-old.yml
@@ -4714,6 +4721,7 @@ check-switch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tool
 check-switch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/brief-fresh.py
 check-switch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/focus-check.py
 check-switch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
+check-switch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lab-cap.py
 check-switch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-preflight.sh
 check-switch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
 check-switch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/session-start.sh
@@ -4747,6 +4755,7 @@ check-touch-overlap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produ
 check-touch-overlap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/focus-check.py
 check-touch-overlap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/gh.sh
 check-touch-overlap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
+check-touch-overlap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lab-cap.py
 check-touch-overlap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-preflight.sh
 check-touch-overlap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/source-check.py
 check-touch-overlap.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/switch.sh
