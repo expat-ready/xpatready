@@ -85,4 +85,9 @@ if [ "${LEAD_STAMP_PUSH:-on}" != off ] && case "$(bash "$TOOLS/lane.sh" whoami 2
   sp=$(bash "$TOOLS/lead-stamp.sh" push "$TOOLS" 2>&1) && echo "$sp" || ACT "$sp"; fi
 ms=$(bash "$TOOLS/github-meter.sh" stop lead-watch-lite "$MS" 2>&1); echo "$ms"
 gb=$(bash "$TOOLS/github-meter.sh" budget 2>&1) || ACT "github budget: $(grep '^FAIL' <<<"$gb" | sed 's/^FAIL  //' | paste -sd ';' -) (github-budget.tsv)"
+# LR-167 (fresh review of #4085): a lite run that reached its end is a finished check too, so the Lead's Stop hook
+# (lead-check-guard.sh) lets a check turn end on it while the budget is short; the same end-of-run stamp as the full
+# check, its third field "lite-<head>" (the hook reads time, behind and minutes only).
+fb=$(git -C "$TOOLS" rev-list --count HEAD..origin/main 2>/dev/null || echo 9999)
+echo "$(date +%s) $fb lite-$(git -C "$TOOLS" rev-parse HEAD 2>/dev/null) $SINCE" > "$STATE_DIR/full-check.$$" && mv -f "$STATE_DIR/full-check.$$" "$STATE_DIR/full-check"
 exit "$act"
