@@ -52,6 +52,24 @@ for t in mcp__github__create_pull_request mcp__github__add_issue_comment mcp__gi
 for t in mcp__Gmail__send_message mcp__gmail__send_email mcp__Gmail__reply_to_thread mcp__outlook__forward_message mcp__x__send_email; do
   both deny "refused: $t (no email is sent)" "$t" "$(mcpin "$t" '{"to":"a@b.c","body":"x"}')"; done
 
+# Round 1 review of #4292: the target comes only from the command's own arguments, never from a flag's value (I1).
+for c in 'gh repo delete team-org/product --yes' 'gh repo edit team-org/product --description x' 'gh repo archive https://github.com/team-org/product' \
+         'gh pr create -Rteam-org/product -t x' 'git push -o ci.skip team HEAD' 'git push --repo=team HEAD' 'git push --push-option=x team HEAD' \
+         'sudo git push team HEAD' 'env FOO=1 git push team HEAD' 'command gh pr comment 5 -R team-org/product -b x'; do
+  both deny "refused: $c" Bash "$(bashin "$c")"; done
+both deny "refused in the team's clone even when the body cites an expat-ready URL" Bash "$(bashin 'gh pr comment 5 -b "see https://github.com/expat-ready/xpatready/pull/1"' "$T/team")"
+both deny "refused: mcp__github__create_repository in organization team-org" mcp__github__create_repository "$(mcpin mcp__github__create_repository '{"organization":"team-org","name":"x"}')"
+for c in 'gh pr create -t "pipeline: x" -b "Per https://docs.github.com/en/rest/pulls the field is optional."' \
+         'gh pr comment 4292 -b "Uses actions/checkout (https://github.com/actions/checkout) pinned."' \
+         'gh pr create -t x -b "Pattern from github.com/alphagov/govuk-frontend"' \
+         $'gh pr create -t x --body "$(cat <<\'X\'\nCompare https://github.com/team-org/product/pull/9\nX\n)"' \
+         $'cat <<EOF2 > f.txt\ngh pr create -R team-org/product\nEOF2' $'git commit -F - <<EOF\nmsg\ngit push team HEAD\nEOF' \
+         'gh repo fork team-org/product --clone=false' 'gh repo create expat-ready/new --private' 'gh repo create scratch --private'; do
+  both allow "allowed: ${c//$'\n'/ ⏎ }" Bash "$(bashin "$c")"; done
+both allow "allowed in the team's clone: gh repo edit of our repository by name" Bash "$(bashin 'gh repo edit expat-ready/xpatready --description x' "$T/team")"
+for t in mcp__Gmail__create_reply_draft mcp__Gmail__draft_reply mcp__mailbox__forward_rules_list; do
+  both allow "allowed: $t (a draft or a listing, not mail sent)" "$t" "$(mcpin "$t" '{"q":"x"}')"; done
+
 # Allowed: reads anywhere, writes in our own repositories, other tools.
 for c in 'gh pr create --title x --body y' 'gh pr create -R expat-ready/xpatready -t x' 'gh pr comment 5 -R expat-ready/private -b x' \
          'gh api -X POST repos/expat-ready/xpatready/issues/5/comments -f body=x' 'git push -u origin HEAD' 'git push' \
