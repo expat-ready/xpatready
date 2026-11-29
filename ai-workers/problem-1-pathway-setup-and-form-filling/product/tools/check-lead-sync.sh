@@ -3,7 +3,7 @@
 # one by name, then moves it; keeps a copy's own commits by merging main in; when the recut fails (a merge conflict, an
 # unreachable origin) it says why and lead-sync-gate.sh (UserPromptSubmit) blocks every prompt until a later sync succeeds;
 # deletes tmp_pack files after a failed fetch; works without GNU timeout; leaves a non-Lead
-# copy's branch alone; lead-sync.sh behind (lead-watch.sh step 1c4) is an ACT on a copy behind main. Throwaway
+# copy's branch alone; lead-sync.sh behind (lead-watch.sh step 1c5) is an ACT on a copy behind main. Throwaway
 # repositories, a stand-in uname (the Lead is the Mac's copy); no network, US$0.   bash product/tools/check-lead-sync.sh
 set -u
 . "$(dirname "$0")/guard-test-lib.sh"
@@ -80,7 +80,7 @@ ok "a lane copy whose upstream was deleted on GitHub still fetches main (no fals
 # (8) a non-Lead copy: its branch is never moved by the sync
 git clone -q "$T/origin.git" "$T/lane" 2>/dev/null; git -C "$T/lane" checkout -q -b claude/some-lane-x origin/main~1; ss lane
 ok "a non-Lead copy (unbound) is not synced: its branch and head stay" "$([ "$(git -C "$T/lane" branch --show-current)" = claude/some-lane-x ] && [ "$(git -C "$T/lane" rev-list --count HEAD..origin/main)" -ge 1 ] && ! grep -q 'Lead copy on origin/main' <<<"$ctx" && echo 1)" "$ctx"
-# (9) E2: lead-sync.sh behind (lead-watch.sh step 1c4)
+# (9) E2: lead-sync.sh behind (lead-watch.sh step 1c5)
 git -C "$T/clean" fetch -q origin main 2>/dev/null   # as lead-watch's step 0b: main moved on after this copy synced
 out=$(bash "$TOOLS/lead-sync.sh" behind "$T/clean"); r=$?
 ok "E2: a copy behind origin/main is an ACT (exit 1), with the sync command" "$([ $r = 1 ] && grep -qE '^ACT   Mac copy [0-9]+ behind origin/main \(E2\): .*lead-sync.sh start' <<<"$out" && echo 1)" "exit $r: $out"
@@ -88,6 +88,6 @@ git -C "$T/clean" merge -q --ff-only origin/main; out=$(bash "$TOOLS/lead-sync.s
 ok "E2: a copy at origin/main is in sync, no ACT" "$([ $r = 0 ] && grep -q '^copy   in sync with origin/main' <<<"$out" && echo 1)" "exit $r: $out"
 git init -q "$T/bare-copy"; out=$(bash "$TOOLS/lead-sync.sh" behind "$T/bare-copy"); r=$?
 ok "E2: origin/main unreadable is an ACT too" "$([ $r = 1 ] && grep -q '^ACT   Mac copy: origin/main is not readable' <<<"$out" && echo 1)" "exit $r: $out"
-ok "E2: lead-watch.sh runs it every check and counts its ACT (step 1c4)" "$(grep -qF 'lsb=$(bash "$TOOLS/lead-sync.sh" behind "$TOOLS" 2>&1); echo "$lsb"; act=$((act + $(grep -c '"'"'^ACT'"'"' <<<"$lsb")))' "$TOOLS/lead-watch.sh" && echo 1)" "step 1c4"
+ok "E2: lead-watch.sh runs it every check and counts its ACT (step 1c5)" "$(grep -qF 'lsb=$(bash "$TOOLS/lead-sync.sh" behind "$TOOLS" 2>&1); echo "$lsb"; act=$((act + $(grep -c '"'"'^ACT'"'"' <<<"$lsb")))' "$TOOLS/lead-watch.sh" && echo 1)" "step 1c5"
 ok "E1: session-start fetches main and its own upstream only, never every branch" "$(grep -q 'git fetch -q origin main 2>/dev/null; then' "$TOOLS/session-start.sh" && grep -q 'git fetch -q origin "$up" 2>/dev/null; true; }' "$TOOLS/session-start.sh" && ! grep -qE 'git fetch -q origin 2>' "$TOOLS/session-start.sh" && echo 1)" "session-start.sh"
 finish

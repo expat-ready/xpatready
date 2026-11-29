@@ -1,6 +1,6 @@
 # E1 + E2 (Lead 18, 29 Nov; file named OS-0e12.sh: check-guards-d.sh reads only OS-<digits>...): the Lead's copy starts every
 # session on origin/main or the session does not start (lead-sync.sh start, session-start.sh); lead-watch ACTs on a copy
-# behind origin/main (lead-sync.sh behind, step 1c4).
+# behind origin/main (lead-sync.sh behind, step 1c5).
 TESTS="$TESTS check-lead-sync.sh"   # E1 + E2: start on main or refuse; ACT when behind
 MUT="$MUT"'
 E12 recut|product/tools/lead-sync.sh|s/    g switch -q -C "\$new" "\$M" 2>\/dev\/null/    true/|check-lead-sync.sh

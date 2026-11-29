@@ -1,8 +1,10 @@
 #!/bin/bash
 # Lead watch (founder, 3 Nov): one call per check gives the tech lead resources, merges and lanes in a few lines.
-# Read-only, except step 6b's private sync (P-678) and the last step's check stamp push (LR-168). Pairs with get_usage (weekly plan, context) and list_sessions, which only the Lead's tools can read.
+# Read-only, except step 6b's private sync (P-678), step 1c4's hourly line in cockpit/usage-log.tsv (LR-099; the Lead commits it) and the last step's check stamp push (LR-168). Pairs with get_usage (weekly plan, context) and list_sessions, which only the Lead's tools can read.
 # Exit code = number of ACT lines; step 15 always adds one, the current constraint (P-738), so 1 = only that. Skill: .claude/skills/lead-watch.
 # Usage: bash product/tools/lead-watch.sh [minutes since last check, default 30]
+#        prefix LEAD_WEEKLY=<weekly %> (and LEAD_ACCOUNT=<A1|A2> after an account switch, until that account's first line
+#        is logged) on the same command: step 1c4 logs the weekly plan hourly (LR-099); without it, its ACT says so
 #        bash product/tools/lead-watch.sh app-view-read <<'EOF' (app-view.js's answer) EOF   saves the app view (step 10)
 #        bash product/tools/lead-watch.sh gap   (ENF-761 part 4: the standby's watchdog, no GitHub calls; see step 0)
 # Triggers follow the 10-minute check (P-798): steps 2f (flow-buffer.py, P-800), 2g (sle-watch.py) and 5c (step-age.py).
@@ -135,13 +137,20 @@ fresh "lead-upkeep.py context: STATE.md in $RECS and LEAD_CONTEXT from the Lead'
 # Lead's tool, so the Lead passes it: LEAD_WEEKLY=<pct>. switch.sh close-prep writes the ledger row and checks STATE and
 # RESUME are pushed; an ACT until it says done. An open switch with no baseline is an ACT too.
 if [ -n "${LEAD_WEEKLY:-}" ]; then cp=$(bash "$TOOLS/switch.sh" close-prep "$LEAD_WEEKLY" 2>&1) && say "$cp" || ACT "$cp"; fi
+
 ss=$(bash "$TOOLS/switch.sh" status 2>&1); case "$ss" in *"baseline none"*) ACT "$ss: get_usage, then switch.sh baseline <pct> (AS-4)";; *open*) say "$ss";; esac
 fresh "switch.sh: LEAD_WEEKLY from the Lead's get_usage, the switch state in ~/.claude/xr-switch, git status of STATE and RESUME, now"
 # 1c3. LR-156 (founder A433/A434): the Lead copy's branch age, every check; stale (base over 24 h or 200 behind) is an
 # ACT with the recut command (lead-age.sh; the fetch is step 1d's, so this reads the previous check's origin/main).
 la=$(bash "$TOOLS/lead-age.sh" line 2>&1) && say "$la" || ACT "$la"
 fresh "lead-age.sh: this copy's branch and origin/main as last fetched"
-# 1c4. E2 (Lead 18, 29 Nov; founder 13:04 IST): this copy (the Mac's) behind origin/main by even one commit is an ACT, with
+# 1c4. LR-099 burn watch (P-440): the Lead's reading (LEAD_WEEKLY; LEAD_ACCOUNT, else the log's last account) goes into
+# cockpit/usage-log.tsv once an hour through usage-log.sh (the Lead commits it with the records). Over 3%/h twice, over
+# 4%/h in an interval ending 22:00-06:00 IST, 85% (push alert, once per account) and a stopped log are ACTs, each once.
+bw=$(python3 -I "$TOOLS/burn-watch.py" --state "$STATE_DIR" --log "${LEAD_WEEKLY:-}" "${LEAD_ACCOUNT:-}" 2>&1) || bw="ACT   burn: burn-watch.py did not run ($(tail -1 <<<"$bw"))"
+echo "$bw"; act=$((act + $(grep -c '^ACT' <<<"$bw"))); seen "$bw"
+fresh "burn-watch.py: cockpit/usage-log.tsv, LEAD_WEEKLY and LEAD_ACCOUNT from the Lead's get_usage, its memory in \$STATE_DIR"
+# 1c5. E2 (Lead 18, 29 Nov; founder 13:04 IST): this copy (the Mac's) behind origin/main by even one commit is an ACT, with
 # the sync command (lead-sync.sh behind, on step 0b's fetch); every session start already syncs it (E1, lead-sync.sh start).
 lsb=$(bash "$TOOLS/lead-sync.sh" behind "$TOOLS" 2>&1); echo "$lsb"; act=$((act + $(grep -c '^ACT' <<<"$lsb"))); seen "$lsb"
 fresh "lead-sync.sh behind: this copy against origin/main (step 0b's fetch)"
@@ -496,5 +505,10 @@ gb=$(bash "$TOOLS/github-meter.sh" budget 2>&1) || ACT "github budget: $(grep '^
 # judges every 10 min with no Mac running (a red lead-check-gap status on main over 20 min). Not pushed is an ACT.
 if [ "${LEAD_STAMP_PUSH:-on}" != off ] && case "$(bash "$TOOLS/lane.sh" whoami 2>/dev/null)" in lead|lead-stale) true;; *) false;; esac; then
   sp=$(bash "$TOOLS/lead-stamp.sh" push "$TOOLS" 2>&1) && echo "$sp" || ACT "$sp"; fi
+# LR-167 (founder A455): the end-of-run stamp the Lead's Stop hook asks of a check turn (lead-check-guard.sh): written only
+# here, after every step ran, as "<epoch> <commits this script's copy is behind origin/main> <its head> <minutes arg>".
+# Behind is counted on origin/main as step 0b fetched it; after a failed fetch it can read low (the next fetch corrects it).
+fb=$(git -C "$TOOLS" rev-list --count HEAD..origin/main 2>/dev/null || echo 9999)
+echo "$(date +%s) $fb $(git -C "$TOOLS" rev-parse HEAD 2>/dev/null) $SINCE" > "$STATE_DIR/full-check.$$" && mv -f "$STATE_DIR/full-check.$$" "$STATE_DIR/full-check"
 echo "spent $((SECONDS - PRE_T0)) s in all · slowest early jobs: $(pre_seconds)"   # each step says its own seconds (2 s and more, at its stamp)
 exit "$act"

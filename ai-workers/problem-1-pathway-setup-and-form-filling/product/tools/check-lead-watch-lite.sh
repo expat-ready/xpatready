@@ -75,6 +75,7 @@ ok "lite: exit = number of ACT lines (7)" "$([ $r = 7 ] && [ "$(grep -c '^ACT' <
 n=$(awk -F'\t' '$3=="lead-watch-lite" {print $4}' "$T/state/github-meter/meter.tsv" | tail -1)
 ok "lite: measured from the headers, under 50 requests (2 pages of comments: 2)" "$([ "$n" = 2 ] && [ "$(grep -c '' "$T/gh.log")" = 2 ] && echo 1)" "measured ${n:-none}; gh calls: $(cat "$T/gh.log")"
 ok "lite: the measured cost is within the real budget line (lead-watch-lite in github-budget.tsv)" "$(GITHUB_METER_DIR="$T/state/github-meter" bash "$L/github-meter.sh" budget | grep -q '^ok    lead-watch-lite: 2 of 50' && echo 1)" "$(GITHUB_METER_DIR="$T/state/github-meter" bash "$L/github-meter.sh" budget)"
+fc=$(cat "$T/state/full-check" 2>/dev/null); ok "LR-167: a lite run that ends writes the end-of-run stamp the Stop hook reads (now, behind, lite-<head>, 30)" "$(read -r a b c d <<<"$fc"; [ -n "$a" ] && [ $(( $(date +%s) - a )) -lt 60 ] && [ "${c%%-*}" = lite ] && [ "$d" = 30 ] && echo 1)" "full-check: ${fc:-none}"
 st=$(cat "$T/state/last-check" 2>/dev/null); ok "lite writes the stamp (now) and mode lite" "$([ -n "$st" ] && [ $(( $(date +%s) - st )) -lt 60 ] && [ "$(cat "$T/state/last-check-mode")" = lite ] && echo 1)" "stamp ${st:-none}, mode $(cat "$T/state/last-check-mode" 2>&1)"
 
 # The standby's watchdog after a lite check: quiet, naming the mode; still an ACT after 15 min with no check.
