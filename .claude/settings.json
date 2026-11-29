@@ -176,6 +176,16 @@
             "onFailure": "block"
           }
         ]
+      },
+      {
+        "matcher": "(^|__)(start_session|create_session)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/start-cap-guard.py; [ -f \"$f\" ] || exit 0; python3 -I \"$f\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [
