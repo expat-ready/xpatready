@@ -161,7 +161,7 @@ ul{margin:0;padding-left:1.1rem;display:grid;gap:4px}
         <tr><td class="id">S1</td><td>Second GitHub org owner and recovery codes (LR-063)</td><td>No lock-out if one account is lost</td><td><span class="chip c-bad">needs you</span></td><td>Org shows two owners</td></tr>
         <tr><td class="id">S2</td><td>Read-only tokens for reviewers, qa and routines (LR-064)</td><td>A reviewer cannot change code</td><td><span class="chip c-idle">not started</span></td><td>Reviewer push: refused</td></tr>
         <tr><td class="id">S3</td><td>Code owners for pipeline and .github files (LR-061)</td><td>Pipeline changes need the Lead's read</td><td><span class="chip c-idle">not started</span></td><td>Pipeline PR without the Lead's approval: blocked</td></tr>
-        <tr><td class="id">D1</td><td>expatready.com held by Expat Ready (section 7)</td><td>Site and mail safe</td><td><span class="chip c-bad">needs you</span></td><td>Registrant and DNS owner both Expat Ready</td></tr>
+        <tr><td class="id">D1</td><td>expatready.com held by Expat Ready (section 7)</td><td>Site and mail safe</td><td><span class="chip c-ok">done</span></td><td>Registrant and DNS owner both Expat Ready (you, 14:0x IST)</td></tr>
         <tr><td class="id">X1</td><td>The lab exam itself (section 5)</td><td>Your confidence before product</td><td><span class="chip c-idle">not started</span></td><td>3 green runs in a row on main</td></tr>
       </tbody>
     </table>
@@ -185,7 +185,8 @@ ul{margin:0;padding-left:1.1rem;display:grid;gap:4px}
       </tbody>
     </table>
   </div>
-  <p><b>Order:</b> the top 15 by harm (item E7, for your OK) → the other 36 partly or text-only rules, cheapest first → the 17 retirements. The lab exam reports all 126: held, failed, judgement or retired. Of the top 15, 3 are merged, 3 are in the queue (#4085 merged 13:17 IST), and the rest are not started.</p>
+  <p><b>Plan (you chose 3 rules lanes, 14:0x IST):</b> lane 1 retires the 17 and writes the 18-item reviewer checklist first (within about 2 hours), then the top 15 by harm (by about 20:00 IST today). Lane 2 builds the GitHub-side checks and lane 3 the session hooks for the other 36 (by about 23:00 IST on 30 Nov). The lab exam reports all 126: held, failed, judgement or retired.</p>
+  <p><b>Why a rule takes about an hour:</b> each needs its own check, a break-it test, an independent review and a 35-45 min CI run before it merges. The industry keeps rules few and puts them in tools (required checks, branch rules, code owners, linters, PR templates), and handles judgement in code review. Nobody enforces rules by hand. A rule kept only as text is followed most of the time and missed when an agent's context is long or busy. Today's "do it yourself" miss was one of those.</p>
   <p style="color:var(--muted);font-size:.88rem">Enforcement code is the part of the factory that refuses a wrong action: GitHub checks and queue rules (strongest, every machine), the git push hook, Claude Code hooks on the Mac (only as current as the Mac folder), and watch lines (warn only, not enforcement).</p>
 </section>
 
@@ -206,7 +207,8 @@ ul{margin:0;padding-left:1.1rem;display:grid;gap:4px}
     <div><b>29 Nov 20:00 IST</b><span>Today's enforcement set merged (E5, E7 slices, F4, A455 brake). 4 of 8 are already in.</span></div>
     <div><b>30 Nov 06:00 IST</b><span>E1-E4, F2, F3, S2, S3 built and merging, all lanes on lab only.</span></div>
     <div><b>30 Nov 14:00 IST</b><span>Lab exam written and 3 green runs in a row; checklist all green except items that need you.</span></div>
-    <div><b>Then</b><span>Switch to the next account, set a product target rate from the measured merge rate, start product at full power.</span></div>
+    <div><b>30 Nov 03:00 IST</b><span>Speed gate approved: guards split, approval kept across merges, Mac on main, rule check required, product-first brake (P-865).</span></div>
+    <div><b>30 Nov 06:00-07:00 IST</b><span>You switch to the next account and send one message; I start 10-12 product lanes and 2 qa lanes (P-866). Target 10 capabilities a day; the 43 left finish about 4-5 Dec.</span></div>
   </div>
   <p style="color:var(--muted);font-size:.88rem">Basis: about 2 lab rows an hour measured on 28-29 Nov with 5-6 lanes; 12 items left plus the exam. Risks: the weekly plan is at 82%, and the guards check is slow until F2 lands. I will re-forecast at each full check (:03, :33).</p>
 </section>
@@ -215,11 +217,10 @@ ul{margin:0;padding-left:1.1rem;display:grid;gap:4px}
   <span class="eyebrow">7 · The domain</span>
   <h2>expatready.com: keep it safe</h2>
   <div class="panel">
-    <p>Today the app runs without a domain, so nothing is broken. The risk is ownership: our records say <b>a third party holds the Cloudflare DNS and the mailbox admin</b>, and the GoDaddy registrant is <b>not confirmed</b> as Expat Ready. Whoever holds these can redirect the site or the mail.</p>
+    <p><span class="chip c-ok">safe</span> You confirmed at 14:0x IST: the domain, Cloudflare and the mailbox are Expat Ready's own, with no third party. Our earlier record was wrong and is corrected in the accounts register.</p>
     <ul>
-      <li><b>You, about 30 min:</b> sign in at GoDaddy and confirm the registrant is Expat Ready. Turn on two-step sign-in, the registrar lock and auto-renew.</li>
-      <li><b>You:</b> ask the third party for Administrator access in Cloudflare, or move the DNS to Expat Ready's own Cloudflare account.</li>
-      <li><b>Me, after that:</b> record both in the accounts register and add a monthly check that the owner has not changed.</li>
+      <li><b>You, when convenient (10 min):</b> check that two-step sign-in, the registrar lock and auto-renew are on at GoDaddy and Cloudflare.</li>
+      <li><b>Me:</b> a monthly check that the owner and lock have not changed.</li>
     </ul>
     <p style="color:var(--muted);font-size:.88rem">Also overdue and only yours: AWS and Stripe accounts (decision from 18 Nov).</p>
   </div>
