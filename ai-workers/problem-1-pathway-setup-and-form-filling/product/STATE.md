@@ -1,20 +1,22 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_9e63f005-9d53-4ab9-81cf-bae73edba93b Lead 1 · 30 Nov 00:19 IST (new account after the 29 Nov switch, A471; Lead 20 local_462b9987 on the old account stopped; Opus 5.5 medium, P-788)
+current_lead: local_9e63f005-9d53-4ab9-81cf-bae73edba93b Lead 1 · 30 Nov 00:19 IST (new account after the 29 Nov switch, A471; hand-over to Lead 2 local_da05d8b3 prepared below, sent after the A483 plan audit; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 01:17 IST (clock): **New account (weekly 0% at 00:2x IST, resets 6 Dec 22:30 IST). Lead 1 started, check created (3,33). Mac copy recut onto main; 3 `.claude` files still old (sandbox cannot write them): founder runs the restore command in Lead 1's report. Old uncommitted files kept on branch `lead/2026-11-30-maccopy-backup`.**
+updated: 2026-11-30 01:20 IST (clock): **Lead 1 → Lead 2 hand-over (block below). Night plan and approvals in Start here (A478). Honesty lanes A and B running; product lanes at 08:00 IST (P-868).**
 
 ## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
 
 ## Account switch, 29 Nov 23:54 IST (A471): Lead 20's block word for word in `history/STATE-2026-11-30-0045-lead1-switch-block-L20.md`. Still owed from it: walks j_76 for R1.76; BACKLOG row CS-NT1 part 4 (Notes box on the client page); Lead reads #4116, #3808, #3219; Lab lane starter routine stays paused until the founder says so. Done by Lead 1: Lead and check started, Mac copy recut, LR-155 lane (honesty B).
+## Hand-over Lead 1 → Lead 2, prepared: word for word in `history/STATE-2026-11-30-0135-lead1-handover-block-prepared.md` (do-first steps, lanes A and B, 08:00 steps, Enterprise Claude, lessons).
+
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
 | A435-A448 | 27-28 Nov | rows moved word for word | `history/STATE-2026-11-28-1825-lead13-asks-A435-A448-rows.md` |
 | A419-A434 | 27 Nov | wave 2, token efficiency, enforcement, health, stale branches (A423, A425, A427, A429-A434 open) | word for word: `history/STATE-2026-11-27-1458-lead6-asks-A419-A434-rows.md` |
-| A482 | 30 Nov 01:1x-01:2x | "we bought the enterprise Claude and we have deployed. Those are not used ... You missed."; then "The subscription has been taken. Top up was done ... deployed and installed also everything. So can you please check" | Lead 1, 01:2x IST, checked: Claude GitHub app installed on all repos since 17 Nov; Claude Approvals runs on every PR but in observe mode (never approves); no Claude Code Review on the last 10 PRs (never run: Manual, needs "@claude review"); no PR Steward activity. Top-up and Connect not visible: the built-in pane is signed in to an account with a Max org and an API org, not the Team/Enterprise org (admin settings: "You don't have access"). Asked the founder |
-| A481 | 30 Nov 01:1x | "how we will be finding that what is missing and who's going to enforce this ... if I forget, he will forget ... how I will be getting report what is getting failed"; chose GitHub issue; "in the same plan work ... not ... over engineering" | Lead 1: P-869 (daily pinned issue + issue per failure from lane A's nightly job; no-backwards gate in check-docs by lane B; standing lab lane and its routine in the morning) |
+| A483 | 30 Nov 01:3x | "review the entire final plan ... a very beautiful diagram ... how our future pipeline will look like ... Claude shape ... What part is happened, implemented? What part is not implemented? What part is already covered as a part of the lab and reinforcement? ... what else like this we are missing?" | Lead 1: audit started (read-only agent, every element of the agreed pipeline diagram and plan vs main) |
+| A481-A482 | 30 Nov 01:1x-01:2x | self-running tracking (P-869); Enterprise Claude tools checked (installed, observe only, Code Review and Steward never run; Team org under another login) | rows word for word: `history/STATE-2026-11-30-0135-lead1-asks-A481-A482-rows.md` |
 | A478-A480 | 30 Nov 00:4x-01:1x | night approvals (in Start here); GitHub and AWS browser pre-approval (both signed in later: GitHub yes, AWS not needed tonight); 12/24/36 h plan | rows word for word: `history/STATE-2026-11-30-0115-lead1-asks-A478-A480-rows.md` |
 | A475-A477 | 30 Nov 00:2x-00:3x | P-868 times; 15 parked PRs to draft (back to ready 08:00); #4346 closed, lanes A and B | rows word for word: `history/STATE-2026-11-30-0100-lead1-asks-A475-A477-rows.md` |
 | A472-A474 | 30 Nov 00:19-00:2x | `/lead`; lab and enforcement confidence (answered: ~9/163 rules machine-enforced, Proven = one self-check); restart | rows word for word: `history/STATE-2026-11-30-0036-lead1-asks-A472-A474-rows.md` |
@@ -46,4 +48,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-Account of 27 Nov: … Lead 9 (local_e9b535bc, 20:51), Lead 10 (local_68bddbc4, 28 Nov 00:21), Lead 11 (local_574cc0be, 08:26), Lead 12 (local_20a76d0f, 10:21), Lead 13 (local_6d6761de, 13:07), Lead 14 (local_860bb0bd, 18:22), Lead 15 (local_5e450c9d, 29 Nov 01:30), Lead 16 (local_49d21fea, 07:03), Lead 17 (local_fabd5fdd, 29 Nov 08:47), Lead 18 (local_4ad9631e, 13:03), Lead 19 (local_308b4e08, 29 Nov 13:43), Lead 20 (local_462b9987, 29 Nov 14:40). New account of 30 Nov: Lead 1 (local_9e63f005, 30 Nov 00:19, current). Earlier, word for word: `history/STATE-2026-11-28-1020-lead11-leads-in-order.md`.
+Account of 27 Nov: … Lead 9 (local_e9b535bc, 20:51), Lead 10 (local_68bddbc4, 28 Nov 00:21), Lead 11 (local_574cc0be, 08:26), Lead 12 (local_20a76d0f, 10:21), Lead 13 (local_6d6761de, 13:07), Lead 14 (local_860bb0bd, 18:22), Lead 15 (local_5e450c9d, 29 Nov 01:30), Lead 16 (local_49d21fea, 07:03), Lead 17 (local_fabd5fdd, 29 Nov 08:47), Lead 18 (local_4ad9631e, 13:03), Lead 19 (local_308b4e08, 29 Nov 13:43), Lead 20 (local_462b9987, 29 Nov 14:40). New account of 30 Nov: Lead 1 (local_9e63f005, 30 Nov 00:19); standby Lead 2 (local_da05d8b3, from 30 Nov 01:20, current). Earlier, word for word: `history/STATE-2026-11-28-1020-lead11-leads-in-order.md`.
