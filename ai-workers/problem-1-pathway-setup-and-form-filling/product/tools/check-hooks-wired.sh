@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # LR-155 slice (memory-enforcement audit 27 Nov, top 15 no. 2, rows 24, 60, 85: built but not running): the hooks
-# ist-time-guard.py (P-302) and queued-push-guard.sh (B193, P-619) run from .claude/settings.json. wip-guard.py (P-622)
-# is left unwired: qa/built/ is never emptied, so it would refuse almost every build start (review of #4285).
+# queued-push-guard.sh (B193, P-619) runs from .claude/settings.json. Left unwired (review of #4285): wip-guard.py (P-622),
+# qa/built/ is never emptied, so it would refuse almost every build start; ist-time-guard.py (P-302), it refuses routine
+# STATE/DECISIONS lines ("restarts at 04:00 IST 30 Nov", founder quotes word for word) until its plan words are fixed.
 # Break-it test through the wiring, not the guard file: each case reads the commands settings.json runs for that tool
 # (matcher as a regex; entries with an `if:` filter are skipped), runs them as Claude Code does (bash -c, with
 # CLAUDE_PROJECT_DIR = this repository), does the wrong thing and expects a deny naming the rule; the right thing passes.
@@ -31,17 +32,7 @@ reasons() {  # $1 event, $2 tool name, $3 hook input JSON → every deny reason 
 }
 says() { grep -q "^Rule $1:" <<< "$2" && echo deny || echo allow; }   # $1 rule id, $2 reasons
 
-# P-302 ist-time-guard: an edit of STATE.md that writes a time ahead of now is refused; a past time passes.
-NOW=$(TZ=Asia/Kolkata date -d '2026-11-29 10:00' +%s); export NOW
-ed() { jq -n --arg t "$1" --arg p "$2" --arg n "$3" '{hook_event_name:"PreToolUse", tool_name:$t, tool_input:{file_path:$p, old_string:"x", new_string:$n, content:$n}, cwd:"/"}'; }
-S="$T/c/$PRODREL/STATE.md"
-for t in Edit Write MultiEdit; do
-  r=$(says P-302 "$(reasons PreToolUse $t "$(ed $t "$S" 'updated: 29 Nov 12:30 IST by Lead 18')")")
-  ok "$t of STATE.md writing a time 2.5 h ahead is refused through settings.json (Rule P-302)" "$([ "$r" = deny ] && echo 1)" "got $r"; done
-r=$(says P-302 "$(reasons PreToolUse Edit "$(ed Edit "$S" 'updated: 29 Nov 09:40 IST by Lead 18')")")
-ok "... a time already past passes" "$([ "$r" = allow ] && echo 1)" "got $r"
-r=$(says P-302 "$(reasons PreToolUse Edit "$(ed Edit "$T/c/notes.md" 'updated: 29 Nov 12:30 IST')")")
-ok "... and other files are not judged" "$([ "$r" = allow ] && echo 1)" "got $r"
+NOW=$(date +%s); export NOW
 
 # P-619 queued-push-guard: a push to a PR labelled queued is refused (Bash and the GitHub MCP writes); others pass.
 mkdir -p "$T/bin" "$T/f/lane"; git init -q -b lane/x "$T/push"
@@ -73,6 +64,6 @@ r=$(says B193 "$(reasons PreToolUse mcp__github__push_files "$(pm mcp__github__p
 ok "... a GitHub MCP write to a branch not queued passes" "$([ "$r" = allow ] && echo 1)" "got $r"
 
 # A copy without the guard file (an older branch) is never blocked: the wiring skips a missing file.
-for g in ist-time-guard.py queued-push-guard.sh; do
+for g in queued-push-guard.sh; do
   ok "settings.json runs $g only when the file exists ([ -f ] || exit 0)" "$(jq -e --arg g "$g" '[.hooks.PreToolUse[].hooks[] | select(.command | contains($g)) | .command | test("\\[ -f \"\\$f\" \\] \\|\\| exit 0")] | length > 0 and all' "$SET" >/dev/null && echo 1)"; done
 finish

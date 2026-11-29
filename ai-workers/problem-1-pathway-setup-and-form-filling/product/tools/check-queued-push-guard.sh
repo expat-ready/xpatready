@@ -10,7 +10,7 @@ mkdir -p "$T/bin"; git init -q -b lane/x "$T/copy"; git init -q -b free "$T/othe
 cat > "$T/bin/gh" <<'G'
 #!/bin/bash
 [ -n "${FAKE_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }
-if [ "$1" = api ]; then [ -n "${FAKE_FAIL:-}" ] && { echo "HTTP 502" >&2; exit 1; }; e=$2   # REST, as the guard reads (GraphQL is refused in cloud sessions)
+if [ "$1" = api ]; then e=$2   # REST, as the guard reads (GraphQL is refused in cloud sessions)
   case "$e" in *pulls\?head=*) [ -n "${FAKE_ALL:-}" ] && { echo '[{"number":99,"head":{"ref":"other"},"labels":[{"name":"queued"}]}]'; exit; }   # GitHub ignoring a bad filter
     case "$e" in *head=*%3A*) ;; *) exit 1;; esac; b=${e#*%3A}; b=$(printf '%s' "${b%%&*}" | python3 -I -c 'import sys,urllib.parse; print(urllib.parse.unquote(sys.stdin.read()))')
     jq --arg b "$b" 'map(. + {head: {ref: $b}})' "$FAKE/$b.json" 2>/dev/null || echo '[]';; */pulls/*) cat "$FAKE/view-${e##*/}.json";; *) exit 1;; esac; exit; fi
