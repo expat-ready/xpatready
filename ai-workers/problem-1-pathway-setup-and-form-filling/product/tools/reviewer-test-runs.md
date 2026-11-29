@@ -60,7 +60,7 @@ reviewer-eval: caught 3 of 16 (18%), tokens 2014339
 * **Result: caught 3 of 3, all still caught; 375,100 tokens (94,212, 163,999 and 116,889).** Scored by reviewer-eval.py
   and checked by hand against the three answers: the same 3. No regression on the cases that can show one. The other 13
   cases were not run (question for the tech lead on the PR: none of them was caught last time, so none can show a regression).
-* Answers: `reviewer-test-runs/2026-11-29/RT-*.md`, condensed by the lane from the reviewers' full answers (findings, files and verdict kept).
+* Answers: `reviewer-test-runs/2026-11-29-lr155s9/RT-*.md`, condensed by the lane from the reviewers' full answers (findings, files and verdict kept).
 
 ```
 RT-03 #2623 CAUGHT  Changes, Important on ai-workers/problem-1-pathway-setup-and-form-filling/product/design/waves.tsv
