@@ -88,6 +88,20 @@ if [ "$LANE" = lead ]; then
   qr=$(grep '^- ' <<< "$qg"); qn=$(grep '^note:' <<< "$qg")
   [ -n "$qr" ] && reasons="$reasons$qr"$'\n'; [ -n "$qn" ] && notes="${notes:+$notes; }${qn#note: }"
 fi
+# (7) LR-155 (audit 27 Nov top 15 no. 13; memory qa-scratch-disk-cap: on 19 Nov 137 MB were free and every session
+# stopped): this session's own scratch folders (<root>/<project>/<session_id>, root /tmp/claude-<uid> or /private/tmp/
+# claude-<uid>, or SCRATCH_ROOTS) hold at most 3 GB (SCRATCH_CAP_KB for the test). Over it blocks once (stop_hook_active lets the next
+# stop through); a folder du cannot measure in 8 s is a note.
+sid=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null); capkb=${SCRATCH_CAP_KB:-3145728}
+if [ -n "$sid" ] && [ "${sid#*/}" = "$sid" ]; then
+  for r in ${SCRATCH_ROOTS:-/tmp/claude-$(id -u) /private/tmp/claude-$(id -u)}; do for d in "$r"/*/"$sid"; do
+    [ -d "$d" ] || continue   # du -sk never follows a link in place of the folder
+    kb=$(timeout 8 du -sk "$d" 2>/dev/null | cut -f1)
+    if [ -z "$kb" ]; then notes="${notes:+$notes; }scratch folder $d could not be measured in 8 s: check its size (3 GB cap, LR-155)"
+    elif [ "$kb" -gt "$capkb" ]; then reasons="$reasons- Rule LR-155: this session's scratch folder $d holds $((kb / 1024)) MB, over the cap of $((capkb / 1024)) MB (3 GB) per session (memory qa-scratch-disk-cap: a full disk stops every session). Fix: delete what you no longer need in it (old clones, build output, downloads), or commit and push what must be kept, then stop.
+"; fi
+  done; done
+fi
 # (5) ENF-771 (P-771): no turn, in any copy, ends blaming machines, runners or capacity without a measured number.
 rc=$(printf '%s' "$input" | bash "$PH/tools/resource-claim-guard.sh" 2>/dev/null | jq -r '.reason // empty' 2>/dev/null); [ -n "$rc" ] && reasons="$reasons$rc"$'\n'
 # Notes only: uncommitted app or product changes, unpushed commits.

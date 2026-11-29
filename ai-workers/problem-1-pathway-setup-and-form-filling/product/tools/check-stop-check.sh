@@ -56,6 +56,21 @@ printf '#!/bin/bash\necho "NEW CHECK: something new is wrong"; exit 1\n' > "$P/t
 git -C "$C" update-index --assume-unchanged "$PRODREL/tools/check-docs.sh"; stop
 ok "a check-docs line of a kind the hook does not know blocks an app-only lane" "$([ "$blocked" = block ] && jq -r .reason <<< "$out" | grep -q '^NEW CHECK: something new' && echo 1)" "$out"
 git -C "$C" update-index --no-assume-unchanged "$PRODREL/tools/check-docs.sh"; cp "$T/check-docs.keep" "$P/tools/check-docs.sh"
+# 2d. LR-155 (audit top 15 no. 13): this session's scratch folder over the cap blocks once, naming the rule and the fix;
+# under the cap, another session's folder, or a link, never blocks.
+SR="$T/sr"; SID=11111111-2222-3333-4444-555555555555; mkdir -p "$SR/proj/$SID" "$SR/proj/other"
+head -c 300000 /dev/urandom > "$SR/proj/$SID/big.bin"; head -c 300000 /dev/urandom > "$SR/proj/other/big.bin"
+lane screens/scratch; echo 'export const a = 9;' > "$C/$APPREL/web/src/a.ts"; git -C "$C" commit -qam app
+sstop() { out=$(printf '{"cwd":"%s","session_id":"%s"}' "$C" "$1" | SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB="$2" bash "$P/tools/stop-check.sh" 2>/dev/null); blocked=$(jq -r '.decision // "none"' <<< "$out" 2>/dev/null); }
+sstop "$SID" 100
+ok "LR-155: break it: a scratch folder over the cap blocks, naming the rule, the folder and the fix" \
+  "$([ "$blocked" = block ] && jq -r .reason <<< "$out" | grep -q "^- Rule LR-155: this session's scratch folder $SR/proj/$SID holds .* MB, over the cap of 0 MB (3 GB) per session.*Fix: delete" && echo 1)" "$out"
+sstop "$SID" 1000; ok "LR-155: under the cap, no block" "$([ "$blocked" = none ] && echo 1)" "$out"
+sstop "nobody-here" 100; ok "LR-155: another session's big folder never blocks this one" "$([ "$blocked" = none ] && echo 1)" "$out"
+mv "$SR/proj/$SID" "$SR/proj/real"; ln -s "$SR/proj/real" "$SR/proj/$SID"; sstop "$SID" 100
+ok "LR-155: a link in place of the folder is not followed" "$([ "$blocked" = none ] && echo 1)" "$out"
+out=$(printf '{"cwd":"%s","session_id":"%s","stop_hook_active":true}' "$C" "$SID" | SCRATCH_ROOTS="$SR" SCRATCH_CAP_KB=100 bash "$P/tools/stop-check.sh" 2>/dev/null)
+ok "LR-155: the second stop goes through (stop_hook_active)" "$([ -z "$out" ] && echo 1)" "$out"
 # 2b. ENF-772 (#2599, E7): check-docs names a register row whose enforcer file is not on the branch. The line blocks
 # the lane that deleted or renamed that file; a lane that did not touch it only gets the warning; a line saying the
 # enforcer check could not run blocks every lane (fail closed).
