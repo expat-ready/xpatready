@@ -488,6 +488,13 @@ prj 7 $HEAD1 false "review: approved,dequeued"; jobs 71 "shard (9):success"; c2 
 ok "LR-189: event dequeued, no line but every failed part passed in the green full run (OS-05): the label stays" "$([ $r = 0 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'kept' <<< "$out" && echo 1)" "exit $r: $out / $log"
 prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 73 7 $OLD completed success; c2 "Batch failures covered: 880: shard (9)"; deq 7
 ok "LR-189: event dequeued, covered but the green full run is on an older head: the label comes off, the full run starts on the head" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && grep -qx "DISPATCH main 7 $HEAD1" <<< "$log" && echo 1)" "exit $r: $out / $log"
+# LR-191: a read error in covered() keeps the label and is red (exit 2); a missing part still takes it off
+prj 7 $HEAD1 false "review: approved,dequeued"; nofull; full 71 7 $HEAD1 completed success; rm -f "$T/fx/jobs-71.json"; mv "$T/fx/comments-7.json" "$T/fx/c7.json"; deq 7
+ok "LR-191: event dequeued, the PR's comments cannot be read: the label stays, the job is red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'comments cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
+mv "$T/fx/c7.json" "$T/fx/comments-7.json"; c2 "Batch failures covered: 880: shard (9)"; mv "$T/fx/jobs-880.json" "$T/fx/j880.json"; deq 7
+ok "LR-191: event dequeued, the failed batch's jobs cannot be read: the label stays, the job is red (exit 2), nothing started" "$([ $r = 2 ] && ! grep -qE 'UNLABEL|DISPATCH' <<< "$log" && grep -q 'failed parts cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
+mv "$T/fx/j880.json" "$T/fx/jobs-880.json"; c2 "Batch failures covered: 880: shard (3)"; deq 7
+ok "LR-191: event dequeued, everything readable but the line misses the part: the label still comes off (exit 0)" "$([ $r = 0 ] && grep -q '^UNLABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
 cmt 7 o OWNER "Reviewer: Approve $HEAD1"; prj 7 $HEAD1 false "review: approved,dequeued"
 nofull; full 72 7 $HEAD1 completed failure; jobs 72 "shard (9):failure"; deq 7
 ok "event dequeued: a red full run on the same head: nothing started (a fix and a push first; never a cancel)" "$([ $r = 0 ] && ! grep -qE 'DISPATCH|RERUN' <<< "$log" && echo 1)" "exit $r: $out / $log"
