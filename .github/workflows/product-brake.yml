@@ -12,7 +12,7 @@ on:
   push:
     branches: [main]
   pull_request_target:
-    types: [opened, reopened, synchronize, labeled, ready_for_review]
+    types: [opened, reopened, synchronize, labeled, unlabeled, ready_for_review]   # unlabeled: the last product PR leaving frees the brake at once
   schedule:
     - cron: "17,47 * * * *"
   workflow_dispatch:

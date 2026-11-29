@@ -7,8 +7,8 @@ set -u
 . "$(dirname "$0")/guard-test-lib.sh"
 T=$(mktemp -d "${TMPDIR:-/tmp}/labcap.XXXXXXXX") && [ -d "$T" ] || { echo "no temp dir: nothing was checked"; exit 2; }; trap 'rm -rf "$T" "$SWITCH_DIR"' EXIT
 LC="$TOOLS/lab-cap.py"; NOW=2026-11-29T03:00:00+00:00; export LAB_START_MIN=90 LAB_STARTS="$T/starts"   # guard-test-lib turns starts off; this test counts them
-pr() { jq -n --argjson n "$1" --arg t "$2" --arg s "$3" --arg u "$4" --arg h "${5:-claude/x-$1}" --argjson l "${6:-[]}" \
-  '{number:$n,title:$t,body:(if $s == "" then "no link" else "https://claude.ai/code/\($s)" end),updated_at:$u,head:{ref:$h},labels:$l}'; }
+pr() { jq -n --argjson n "$1" --arg t "$2" --arg s "$3" --arg u "$4" --arg h "${5:-claude/x-$1}" --argjson l "${6:-[]}" --arg c "${7:-$4}" \
+  '{number:$n,title:$t,body:(if $s == "" then "no link" else "https://claude.ai/code/\($s)" end),updated_at:$u,created_at:$c,head:{ref:$h},labels:$l}'; }
 plant() { jq -s '.' > "$T/prs.json"; }
 lc() { out=$(printf '%s\n' "$1" | LAB_PRS="${2:-$T/prs.json}" LAB_NOW=$NOW python3 -I "$LC" 2>&1); r=$?; }
 LAB=$'Row LR-201: x. Model: Opus 5.5, effort: medium.\nItem: none (tooling)'
@@ -18,6 +18,7 @@ lc "$LAB"; ok "one lab lane (two PRs, one session) and a product PR: a lab start
 lc "$LAB"; ok "two lab lanes running: a lab start is refused, exit 1, naming both" "$([ $r = 1 ] && grep -q '2 lab lanes already run (cap 2, P-863)' <<<"$out" && grep -q 'session_A (PR #1)' <<<"$out" && grep -q 'session_B (PR #4)' <<<"$out" && echo 1)" "exit $r: $out"
 lc $'Row LR-202: y.\nItem: none (records)'; ok "... a records start is not a lab start, even on an LR row (the Item line decides)" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 lc $'Row T-9: a tooling row.\nItem: none (tooling)'; ok "... Item: none (tooling) naming no LR row is a lab start" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
+lc $'Row FO-7ts-3: build it.\nItem: R1.4\nDone when: x; stop after 3 tries (LR-121)'; ok "... a product start citing an LR rule (LR-121's stop rule) is not a lab start, over the cap (review round 2)" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 lc $'Build it.\nItem: R1.4'; ok "... a product start (Item: R1.4) is not a lab start" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 lc $'Take LR-203.\nItem: LR-203'; ok "... an LR row on the Item line is a lab start" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
 lc $'Build LR-205 checks.\nItem: none (qa)'; ok "... a brief naming an LR row with Item: none (qa) is a lab start (review round 1: no bypass by Item)" "$([ $r = 1 ] && echo 1)" "exit $r: $out"
@@ -35,6 +36,9 @@ lc "$LAB"; ok "the register's records batch and a records-labelled PR are not la
 { pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:00:00Z; } | plant; echo 2026-11-29T02:30:00+00:00 > "$T/starts"
 lc "$LAB"; ok "a lab start let through 30 min ago with no PR yet counts as a lane: refused" "$([ $r = 1 ] && grep -q 'started 2026-11-29T02:30:00+00:00 (no PR yet)' <<<"$out" && echo 1)" "exit $r: $out"
 echo 2026-11-29T01:00:00+00:00 > "$T/starts"; lc "$LAB"; ok "... a start 2 h ago (over 90 min) no longer counts" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+{ pr 1 "tooling: lab LR-104 — a" session_A 2026-11-29T02:50:00Z h '[]' 2026-11-29T02:40:00Z; } | plant; echo 2026-11-29T02:30:00+00:00 > "$T/starts"
+lc "$LAB"; ok "a start whose lane has since opened its lab PR is counted once, not twice (review round 2)" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
+printf 'not a time\n2026-11-29T02:45:00+00:00\n' > "$T/starts"; lc "$LAB"; ok "a damaged line in the starts file is skipped; the good later start still counts" "$([ $r = 1 ] && grep -q 'started 2026-11-29T02:45:00+00:00' <<<"$out" && echo 1)" "exit $r: $out"
 rm -f "$T/starts"
 LAB_CAP=3 lc "$LAB"; ok "LAB_CAP=3: two lanes are under the cap" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 lc "$LAB" "$T/missing.json"; ok "an unreadable PR list refuses a lab start (exit 2, fails closed)" "$([ $r = 2 ] && grep -q 'could not be read' <<<"$out" && echo 1)" "exit $r: $out"

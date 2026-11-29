@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Product brake (P-863, founder A461, 29 Nov): while product PRs wait too long, lab and pipeline PRs stay out of the queue.
 ON when both hold: the median approve-to-merge time of the last BRAKE_N (6) product merges is over BRAKE_MIN (45) min,
-and a product PR is waiting (open, labelled `review: approved`); with no product PR waiting the lab crowds nobody, so the
+and a product PR is waiting (open, not a draft, labelled `review: approved`); with no product PR waiting the lab crowds nobody, so the
 brake can never hold the lab for ever while product is idle.
 A product PR is not labelled records, not a Mergify batch (mergify/ branch), has a title that is not a lab one (LAB_TITLE)
 and at least one file outside the pipeline paths (the pattern read from .mergify.yml's product queue, so the two never
@@ -85,7 +85,7 @@ def measure(n):
                 merged.append({"number": p["number"], "merged_at": p["merged_at"], "approved_at": a})
     waiting = [{"number": p["number"], "sha": p["head"]["sha"], "product": product(p, pipe)}
                for p in gh("repos/{owner}/{repo}/pulls?state=open&per_page=100")
-               if any(l["name"] == LABEL for l in p.get("labels", []))]
+               if any(l["name"] == LABEL for l in p.get("labels", [])) and not p.get("draft")]
     return merged, waiting
 
 

@@ -9,8 +9,9 @@ A running lab lane, counted once (P-863 review round 1):
     not the register's "lab register" batch. The session is the claude.ai/code/session_... link in the body, else the
     lane's branch name claude/<word>-<word>-<id> (a lane's PRs share it; a sibling PR's link names it), else the head;
   * a lab start this hook let through in the last LAB_START_MIN (90) minutes (LAB_STARTS, one ISO time per line; written
-    by `lab-cap.py record` once the hook allows the start): a lane counts before its first PR. A started lane that has
-    opened its PR inside that window counts twice for the rest of it: the error is on the side of refusing.
+    by `lab-cap.py record` once the hook allows the start): a lane counts before its first PR; a start is taken up by
+    the first counted lab PR created after it (so a lane is not counted twice), and a damaged line is skipped.
+An "Item:" line of R1 items is never a lab start, whatever LR rules the brief cites.
 The open PRs come from GitHub (gh api, one page of 100) or from LAB_PRS, a JSON file of the same objects (tests).
   python3 -I lab-cap.py          the brief on stdin: exit 0 not a lab start or under the cap, 1 over the cap (prints the
                                  lanes), 2 when the open PRs cannot be read (the hook refuses then too: fails closed)
@@ -32,6 +33,8 @@ def lab_start(brief):
     item = m.group(1).strip() if m else ""
     if re.match(r"none\s*\(tooling\)", item, re.I):
         return True
+    if re.match(r"R1\.\d+", item):   # a product start, whatever LR rules it cites (LR-121's stop rule; review round 2)
+        return False
     return bool(LR.search(brief)) and not re.match(r"none\s*\((lead|records)\)", item, re.I)
 
 
@@ -65,6 +68,7 @@ def lanes(rows, at, hours, start_min):
     # a lane's PRs share its branch name; one PR with a session link names the session for the others too
     named = {lane_of(p): SESSION.search(p.get("body") or "").group(1) for p in rows
              if isinstance(p, dict) and SESSION.search(p.get("body") or "")}
+    made = []   # when each counted lab PR was created: a start is taken up by the first one made after it
     for p in rows:
         if not isinstance(p, dict):
             continue
@@ -78,12 +82,24 @@ def lanes(rows, at, hours, start_min):
         s = SESSION.search(p.get("body") or "")
         key = s.group(1) if s else named.get(lane_of(p), lane_of(p))
         out.setdefault(key, []).append(f"PR #{p.get('number')}")
+        if p.get("created_at"):
+            made.append(datetime.datetime.fromisoformat(p["created_at"].replace("Z", "+00:00")))
     if os.path.exists(STARTS):
         with open(STARTS, encoding="utf-8") as h:
+            starts = []
             for line in h:
-                t = datetime.datetime.fromisoformat(line.strip())
-                if 0 <= (at - t).total_seconds() <= start_min * 60:
-                    out[f"started {line.strip()}"] = ["no PR yet"]
+                try:
+                    starts.append(datetime.datetime.fromisoformat(line.strip()))
+                except ValueError:   # a damaged line is skipped, never a refusal of every later start
+                    continue
+        made.sort()
+        for t in sorted(starts):
+            if not 0 <= (at - t).total_seconds() <= start_min * 60:
+                continue
+            took = next((m for m in made if m >= t), None)
+            if took is not None:   # this lane has opened its PR: it is counted there, not twice
+                made.remove(took); continue
+            out[f"started {t.isoformat()}"] = ["no PR yet"]
     return out
 
 

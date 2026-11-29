@@ -14,7 +14,7 @@ P863 stale|product/tools/lab-cap.py|s/if (at - t).total_seconds() > hours \* 360
 P863 sibling|product/tools/lab-cap.py|s/named.get(lane_of(p), lane_of(p))/lane_of(p)/|check-lab-cap.sh
 P863 prefix|product/tools/lab-cap.py|s/return LANE.match(ref).group(1) if LANE.match(ref) else/return ref if LANE.match(ref) else/|check-lab-cap.sh
 P863 register|product/tools/lab-cap.py|s/ or re.match(r"lab register", title, re.I)//|check-lab-cap.sh
-P863 starts|product/tools/lab-cap.py|s/out\[f"started {line.strip()}"\] = \["no PR yet"\]/pass/|check-lab-cap.sh
+P863 starts|product/tools/lab-cap.py|s/out\[f"started {t.isoformat()}"\] = \["no PR yet"\]/pass/|check-lab-cap.sh
 P863 record|product/tools/lane-preflight.sh|s/python3 -I "\$DIR\/lab-cap.py" record/true/|check-lab-cap.sh
 P863 limit|product/tools/product-brake.py|s/    on = med > limit and bool(wait)/    on = False/|check-product-brake.sh
 P863 waiting|product/tools/product-brake.py|s/    on = med > limit and bool(wait)/    on = med > limit/|check-product-brake.sh
@@ -27,4 +27,7 @@ P863 paging|product/tools/product-brake.py|s/        if len(got) < 100:/        
 P863 skipprod|product/tools/product-brake.py|s/        if p.get("product"):/        if False:/|check-product-brake.sh
 P863 failclosed|product/tools/product-brake.py|s/LABEL for l in p.get("labels", \[\]))\], "failure",/LABEL for l in p.get("labels", []))], "success",/|check-product-brake.sh
 P863 status|product/tools/product-brake.py|s/"failure" if on else "success"/"success"/|check-product-brake.sh
-P863 postexit|product/tools/product-brake.py|s/    if status and post(waiting/    if status and 0 * post(waiting/|check-product-brake.sh'
+P863 postexit|product/tools/product-brake.py|s/    if status and post(waiting/    if status and 0 * post(waiting/|check-product-brake.sh
+P863 r1item|product/tools/lab-cap.py|s/    if re.match(r"R1\\.\\d+", item):/    if False:/|check-lab-cap.sh
+P863 takeup|product/tools/lab-cap.py|s/            if took is not None:/            if False:/|check-lab-cap.sh
+P863 draft|product/tools/product-brake.py|s/ and not p.get("draft")\]/]/|check-product-brake.sh'

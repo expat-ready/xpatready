@@ -41,7 +41,7 @@ w("pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100&page=1"
 w("pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100&page=2", closed[100:])   # order must come from merged_at
 op = []
 for o in s.get("open", []):
-    op.append({"number": o["n"], "title": "runtime: R1.9 y" if o["product"] else "tooling: lab LR-1 y", "labels": [{"name": "review: approved"}], "head": {"sha": f"sha{o['n']}", "ref": "h"}})
+    op.append({"number": o["n"], "title": "runtime: R1.9 y" if o["product"] else "tooling: lab LR-1 y", "labels": [{"name": "review: approved"}], "head": {"sha": f"sha{o['n']}", "ref": "h"}, "draft": o.get("draft", False)})
     w(f"pulls/{o['n']}/files?per_page=100&page=1", [{"filename": f"{A}/prototype/studio/web/src/a.tsx" if o["product"] else f"{A}/product/tools/a.sh"}])
 op.append({"number": 999, "title": "runtime: unlabelled", "labels": [], "head": {"sha": "sha999", "ref": "h"}})
 w("pulls?state=open&per_page=100", op)
@@ -57,6 +57,8 @@ ok "a planted slow product median (60 min) with a product PR waiting: the brake 
 ok "... failure is posted on the pipeline PR only (it holds it, .mergify.yml); the product PR and an unlabelled PR get none" "$([ "$(posts)" = "sha901 failure" ] && echo 1)" "$(posts)"
 spec "{\"merged\": $(six 60), \"open\": [{\"n\": 901, \"product\": false}]}"; pb --status
 ok "the same slow median with no product PR waiting: off (the lab crowds nobody), success posted" "$([ $r = 0 ] && grep -q 'no product PR waiting' <<<"$out" && [ "$(posts)" = "sha901 success" ] && echo 1)" "exit $r: $out / $(posts)"
+spec "{\"merged\": $(six 60), \"open\": [{\"n\": 900, \"product\": true, \"draft\": true}, {\"n\": 901, \"product\": false}]}"; pb
+ok "a draft product PR is not waiting: off (review round 2)" "$([ $r = 0 ] && grep -q 'product PRs waiting: 0' <<<"$out" && echo 1)" "exit $r: $out"
 spec "{\"merged\": $(six 30), \"open\": $OPEN}"; pb --status
 ok "a fast median (30 min): off, exit 0, success on the pipeline PR" "$([ $r = 0 ] && grep -q '^product brake: off: median 30 min' <<<"$out" && [ "$(posts)" = "sha901 success" ] && echo 1)" "exit $r: $out"
 spec "{\"merged\": $(six 45), \"open\": $OPEN}"; pb
@@ -86,6 +88,6 @@ pb --bad; ok "an unknown argument: usage, exit 2" "$([ $r = 2 ] && grep -q '^usa
 spec "{\"merged\": $(six 60), \"open\": $OPEN}"; BRAKE_MIN=70 pb; ok "BRAKE_MIN=70: a 60-min median is off" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
 # The workflow (pull_request_target: main's code only) and the Lead's check.
 W="$ROOTD/.github/workflows/product-brake.yml"
-ok "product-brake.yml checks out main only, runs on labels, pushes and merges, and posts with --status" "$(grep -q '^          ref: main$' "$W" && grep -q 'types: \[opened, reopened, synchronize, labeled, ready_for_review\]' "$W" && grep -q 'branches: \[main\]' "$W" && grep -q 'product-brake.py --status' "$W" && ! grep -q 'github.event.pull_request.head' "$W" && echo 1)" "$W"
+ok "product-brake.yml checks out main only, runs on labels, pushes and merges, and posts with --status" "$(grep -q '^          ref: main$' "$W" && grep -q 'types: \[opened, reopened, synchronize, labeled, unlabeled, ready_for_review\]' "$W" && grep -q 'branches: \[main\]' "$W" && grep -q 'product-brake.py --status' "$W" && ! grep -q 'github.event.pull_request.head' "$W" && echo 1)" "$W"
 ok "lead-watch.sh step 2h2 runs product-brake.py every check and counts its ACT" "$(grep -qF 'pbr=$(python3 -I "$TOOLS/product-brake.py" 2>&1); echo "$pbr"; act=$((act + $(grep -c '"'"'^ACT'"'"' <<<"$pbr")))' "$TOOLS/lead-watch.sh" && echo 1)" "step 2h2"
 finish
