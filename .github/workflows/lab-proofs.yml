@@ -10,9 +10,10 @@
 # links) and opens one issue per failed proof, deduplicated by LR id (an open "lab re-proof failed: LR-n" issue is kept).
 # Tokens (reviewer round 1 on #4350): every checkout keeps no credentials; reprove, which runs npm ci and about 50
 # repository scripts, has a read-only token; the write token is given only to publish's push step (no repository code
-# in that job) and the issues token only to report's issue step.
+# in that job); report, which runs lab-proofs.py, is read-only and hands its text as an artifact to issues, which has
+# the issues token and no checkout.
 # A PR that changes the list or the register is checked by lab-proofs-check.yml (read-only, apart: no write job here runs on a PR).
-# reprove: same time as nightly.yml (20:23 UTC, 01:53 IST). "Run workflow" starts reprove, publish and report in turn.
+# reprove: same time as nightly.yml (20:23 UTC, 01:53 IST). "Run workflow" starts reprove, publish, report and issues in turn.
 # reprove is red when a command failed, so a broken proof shows; the results are published either way. No model call, US$0.
 name: lab-proofs
 on:
@@ -84,12 +85,12 @@ jobs:
           for i in 1 2 3; do g push -q "$URL" HEAD:refs/heads/lab/proof-results && exit 0; sleep $((i * 10)); done
           echo "::error::could not push lab/proof-results"; exit 1
 
-  report:   # P-869: the pinned status issue and one issue per failed proof
+  report:   # P-869: the status text and one file per failed proof, read-only (repository code runs here, no write token)
     needs: publish
     if: ${{ always() && (github.event_name == 'workflow_dispatch' || github.event.schedule == '0 2 * * *') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    permissions: { contents: read, issues: write }
+    permissions: { contents: read }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }   # main: lab-proofs.py, the register, RULES.md
@@ -98,21 +99,34 @@ jobs:
         with: { ref: lab/proof-results, path: .lab-results, persist-credentials: false }
       - name: the status text and one file per failed proof (lab-proofs.py report)
         run: |
+          mkdir -p "$RUNNER_TEMP/report/failed"
           python3 -I "$P/tools/lab-proofs.py" report --results .lab-results/lab-proof-results.tsv \
-            --body "$RUNNER_TEMP/status.md" --failed-dir "$RUNNER_TEMP/failed"
-          cat "$RUNNER_TEMP/status.md" >> "$GITHUB_STEP_SUMMARY"
+            --body "$RUNNER_TEMP/report/status.md" --failed-dir "$RUNNER_TEMP/report/failed"
+          cat "$RUNNER_TEMP/report/status.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: lab-proofs-report, path: "${{ runner.temp }}/report", if-no-files-found: error }
+
+  issues:   # no checkout, no repository code: the issues token reaches only gh below (round 2 on #4350)
+    needs: report
+    if: ${{ always() && needs.report.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { issues: write }
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: lab-proofs-report, path: "${{ runner.temp }}/report" }
       - name: rewrite the pinned issue; open an issue per failed proof unless one is open for that row
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          R="$GITHUB_REPOSITORY"; T="Lab re-proof status (nightly, pinned)"; O="$RUNNER_TEMP/open.tsv"
+          D="$RUNNER_TEMP/report"; R="$GITHUB_REPOSITORY"; T="Lab re-proof status (nightly, pinned)"; O="$RUNNER_TEMP/open.tsv"
           gh api --paginate "repos/$R/issues?state=open&per_page=100" \
             --jq '.[] | select(.pull_request == null) | [.number, .title] | @tsv' > "$O"
           n=$(awk -F'\t' -v t="$T" '$2 == t {print $1; exit}' "$O")
-          if [ -n "$n" ]; then gh issue edit "$n" --repo "$R" --body-file "$RUNNER_TEMP/status.md" >/dev/null
-          else u=$(gh issue create --repo "$R" --title "$T" --body-file "$RUNNER_TEMP/status.md"); n=${u##*/}; fi
+          if [ -n "$n" ]; then gh issue edit "$n" --repo "$R" --body-file "$D/status.md" >/dev/null
+          else u=$(gh issue create --repo "$R" --title "$T" --body-file "$D/status.md"); n=${u##*/}; fi
           gh issue pin "$n" --repo "$R" || echo "::warning::pinning issue #$n was refused; it is still updated"
           echo "Pinned status issue: $GITHUB_SERVER_URL/$R/issues/$n" | tee -a "$GITHUB_STEP_SUMMARY"
-          for f in "$RUNNER_TEMP"/failed/*.md; do
+          for f in "$D"/failed/*.md; do
             [ -e "$f" ] || continue
             id=$(basename "$f" .md)
             if awk -F'\t' -v p="lab re-proof failed: $id" '$2 == p || index($2, p " ") == 1 {f = 1} END {exit !f}' "$O"; then

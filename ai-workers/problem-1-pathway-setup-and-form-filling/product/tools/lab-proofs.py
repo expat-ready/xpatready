@@ -69,12 +69,18 @@ def proven_rows(text):
     return rows
 
 
+BUILTINS = {'exit', 'true', 'false', ':', 'cd', 'echo', 'printf', 'test', '[', '[[', 'return', 'set', 'export', 'unset',
+            'eval', 'exec', 'source', '.', 'shift', 'trap', 'wait', 'builtin', 'command', 'type'}
+
+
 def in_evidence(part, evidence):
     """One command part is in the evidence word for word: the whole part, or (the evidence often names a script bare,
     e.g. `check-x.sh`) the part without its leading "bash" and folder, standing alone (no other word joined to either
-    end). Anything added to the copied words (`|| true`, `; exit 0`, another argument) therefore fails."""
+    end). Anything added to the copied words (`|| true`, `; exit 0`, another argument) therefore fails. A part that is
+    only a shell builtin (`exit 0`, `true`, `cd x`) fails too (round 2 on #4350): such words turn up in any evidence
+    ("exit 0"), so `exit 0 && <real command>` would pass and run nothing."""
     part = ' '.join(part.split())
-    if not part:
+    if not part or part.split()[0] in BUILTINS:
         return False
     bare = re.sub(r'^(?:bash|zsh|sh|python3(?: -I)?|node)\s+(?:\S*/)?', '', part)
     for want in dict.fromkeys((part, bare)):
@@ -188,6 +194,12 @@ def items(text):
             if len(c) > 2}
 
 
+def safe(text):
+    """A command's output line inside an issue: in a code span, no "|", "`" or line break, "@" broken (no mention)."""
+    t = text.replace('|', '/').replace('`', "'").replace('\n', ' ').replace('@', '@\u200b')
+    return f'`{t}`' if t else ''
+
+
 def report():
     """P-869: the pinned issue's body and one issue file per failed proof, from a results file and the register."""
     res_path, reg = arg('--results', 'lab-proof-results.tsv'), arg('--register', REGISTER)
@@ -246,7 +258,7 @@ def report():
             c = res[rid]
             q = f'{server}/{repo}/issues?q=' + quote(f'is:issue in:title "lab re-proof failed: {rid}"') if repo else ''
             out.append(f'| {rid} | {names.get(rid, "").replace("|", "/")[:80]} | {c[2]} | `{c[4].replace("|", "/")}` | '
-                       f'{c[5].replace("|", "/")[:160]} | ' + (f'[issue]({q})' if q else '') + ' |')
+                       f'{safe(c[5][:160])} | ' + (f'[issue]({q})' if q else '') + ' |')
         out += ['', 'Each failure has its own issue, titled "lab re-proof failed: LR-n" (one per row, kept open until fixed).']
     else:
         out.append('None: every command row passed.' if head else 'Not known (no results).')
@@ -264,7 +276,7 @@ def report():
                 f.write(f"The nightly lab re-proof (P-868, P-869) re-ran {rid}'s command, copied from its Status evidence in the "
                         f'[lab register]({reg_link}), and it failed on main `{sha[:9]}` at {when}'
                         + (f' ([run]({link}))' if link else '') + '.\n\n'
-                        f'- Command (as listed in product/design/lab-proofs.tsv): `{c[4]}`\n- Exit: {c[2]}\n- Last line: {c[5]}\n\n'
+                        f'- Command (as listed in product/design/lab-proofs.tsv): `{c[4]}`\n- Exit: {c[2]}\n- Last line: {safe(c[5])}\n\n'
                         'Until it passes again the row is not counted as Proven by machine. Fix the cause, or move the row '
                         'back from Proven in the register with the reason. One issue per row: the nightly does not open a '
                         'second one while this is open.\n')
