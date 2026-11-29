@@ -1,5 +1,8 @@
 # Repeated review findings that a system fix now covers (LR-138; read by repeat-findings.py). One line per group:
-# "<key words>\t<where the fix lives>" (a REVIEW.md line, a lint, a check, with its file). A group whose words include
-# every key word is listed as covered. Add a line only in the PR that lands the fix; a line with no "where" is refused.
-# (none yet: the first repeated finding, "a rule's test does not fail when the rule is removed", waits on the tech
-# lead's choice of fix; design/lab-lr138-first-repeat-2026-11-29.md)
+# "<key words>\t<where the fix lives>" (a REVIEW.md line, a lint, a check, with its file). A group covered: it shares
+# every key word across 2+ of its PRs. Add a line only in the PR that lands the fix; a line needs 3+ key words and a "where".
+# First instance, "a rule's test does not fail when the rule is removed" (design/lab-lr138-first-repeat-2026-11-29.md),
+# written three ways; its fix is the pr-rules mutation line (LR-138, the tech lead's option 1 on #4198):
+removed test fails rule	pr-rules step "an app-code PR names one mutation per rule under Done when" (product/tools/mutation-check.py)
+test failing removing	pr-rules step "an app-code PR names one mutation per rule under Done when" (product/tools/mutation-check.py)
+nothing proves test	pr-rules step "an app-code PR names one mutation per rule under Done when" (product/tools/mutation-check.py)

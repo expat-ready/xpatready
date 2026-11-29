@@ -9,8 +9,8 @@ ship-security cloud lane (Opus 5.5 medium) for the tech lead.
 
 `python3 product/tools/repeat-findings.py --github 7` was run on main 610fb3e54 at 01:57 IST on 29 Nov. It read 3,225
 findings from the review.md and break-report.md files under product/screens, plus 7 days of PR comments. A screens
-folder and the PR its review names count as one PR. 13 groups appear on 3 or more PRs, every one uncovered. The two
-largest are the same bug class written two ways, and are recorded here as the first instance. The others are listed
+folder and the PR its review names count as one PR. 13 groups appear on 3 or more PRs, every one uncovered. Three of
+them (20, 4 and 3 PRs) are the same bug class written three ways, and are recorded here as the first instance. The others are listed
 at the end, for the tech lead's choice of next instance.
 
 ## The instance: "a rule's test does not fail when the rule is removed"
@@ -41,15 +41,16 @@ found in review, late, round after round.
 
 **Recommended system fix (the tech lead decides):** a check, not another line of text. In order of cost:
 1. **pr-rules line, cheapest.** A PR that changes app code names, under "Done when", one mutation per rule: the rule
-   removed, and the test that then fails, with its exit code. brief-check.sh refuses the PR without it. This is
+   removed, and the test that then fails, with its exit code. pr-rules refuses the PR without it. (Landed as a pr-rules step, product/tools/mutation-check.py, #4216.) This is
    evidence only; it does not run anything.
 2. **Mutation step for the named test, medium.** The PR body names `Mutation: <file>:<line> <test>`. A CI step applies
    the deletion on a scratch copy, runs that one test, and fails when the test still passes. This is the guards.d
    pattern brought to app code.
 3. **A mutation-testing tool (Stryker, for example), heaviest.** It would go through STANDARDS §1 first.
 
-When the fix lands, its PR adds a line to `product/tools/repeat-findings-handled.tsv`:
-`test fails removed rule<TAB><where the fix lives>`. From then on `repeat-findings.py` lists the group as covered.
+The fix (option 1, the tech lead's choice on #4198) landed with three lines in `product/tools/repeat-findings-handled.tsv`,
+one per group: `removed test fails rule`, `test failing removing`, `nothing proves test`. `repeat-findings.py` now
+lists all three as covered. Note: `nothing proves test` is also REVIEW.md's own example tag, so a later group tagged "test proves nothing" about tooling (which the mutation step skips) would read covered too; narrow that key if such a group appears.
 
 ## The other repeats (candidates for the next instance)
 
