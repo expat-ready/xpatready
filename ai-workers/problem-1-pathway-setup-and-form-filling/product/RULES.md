@@ -1,4 +1,4 @@
-# Rule register (as of **P-863**, 29 Nov 08:0x IST; earlier: `history/RULES-2026-11-28-0950-lead11.md`)
+# Rule register (as of **P-869**, 30 Nov 00:3x IST; earlier: `history/RULES-2026-11-30-0110-lead1.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -9,10 +9,10 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 ## Goal and order (detail: `rules/goal-and-order.md`)
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
-| G-847 | Product restarted 29 Nov (P-863 replaces P-847's stop and P-853's restart line); lab tail runs alongside, calendar-bound lab rows in the background. | prose (STATE) | P-863, 29 Nov |
-| IDX-30 | P-850, P-851, P-854-P-859 in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
+| G-847 | Lab only until 08:00 IST 30 Nov, then product with honesty checks and daily tracking; word for word in `rules/goal-and-order.md` › G-847 line (moved 30 Nov, size wall). | prose (STATE) | P-869, 30 Nov |
+| IDX-30 | P-850, P-851, P-854-P-859, P-867 (size exception #4301) in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
 | G-848 | Word for word in `rules/goal-and-order.md` › G-848 line (moved 29 Nov, size wall). | CI: queue-gate.sh (owed, lab-automation) | P-848, 27 Nov |
-| G-849 | Word for word in `rules/goal-and-order.md` › G-849 line (moved 29 Nov, size wall). | prose (approvals.yml owed, lab-ship-security) | P-849, 27 Nov |
+| G-849 | Word for word in `rules/goal-and-order.md` › G-849 line (moved 29 Nov, size wall). | CI: Claude Approvals check, observe mode (.claude/approvals.yml on main; enforcement owed, audit item 1) | P-849, 27 Nov |
 | IDX-1 | Milestone plans stand as recorded (M3 done 29/29 10 Nov; the Bake; the Chrome extension, 40 sessions); the decision list is word for word in `rules/goal-and-order.md` › Index lists. | prose | 12 Nov |
 | IDX-27 | IDX-15, IDX-23 and P-690 stand, word for word in `rules/tech-lead.md` › IDX-27. | prose | 25 Nov |
 | P-728 | Word for word in `rules/goal-and-order.md` › P-728 line (moved 29 Nov, size wall). | prose | 19 Nov |
