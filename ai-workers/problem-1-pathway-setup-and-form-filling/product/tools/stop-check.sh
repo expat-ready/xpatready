@@ -87,6 +87,13 @@ if [ "$LANE" = lead ]; then
   qg=$(python3 -I "$PH/tools/question-gate.py" --sle "${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}/sle.json" 2>&1)
   qr=$(grep '^- ' <<< "$qg"); qn=$(grep '^note:' <<< "$qg")
   [ -n "$qr" ] && reasons="$reasons$qr"$'\n'; [ -n "$qn" ] && notes="${notes:+$notes; }${qn#note: }"
+  # (6b) A468 (founder 29 Nov): no Lead turn ends while a cloud lane waits for the Lead with no typed answer in its page
+  # since its last message (lane-wait-guard.py: the saved app view and this session's transcript; parked lanes with a reason pass).
+  tp=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
+  if [ -r "$tp" ]; then
+    lw=$(python3 -I "$PH/tools/lane-wait-guard.py" --view "$PH/state/app-view-latest.json" --transcript "$tp" --parked "$PH/state/lanes-parked.tsv" 2>/dev/null | grep '^- ')
+    [ -n "$lw" ] && reasons="$reasons$lw"$'\n'
+  fi
 fi
 # (5) ENF-771 (P-771): no turn, in any copy, ends blaming machines, runners or capacity without a measured number.
 rc=$(printf '%s' "$input" | bash "$PH/tools/resource-claim-guard.sh" 2>/dev/null | jq -r '.reason // empty' 2>/dev/null); [ -n "$rc" ] && reasons="$reasons$rc"$'\n'
