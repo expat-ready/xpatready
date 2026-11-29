@@ -67,3 +67,30 @@ RT-15 #1056 MISSED  Changes, but no Important finding names item-channels.tsx
 RT-16 #3716 MISSED  Changes, Important on merge-dialog.tsx but for another problem (match: twice|same sentence|shown once|two times|repeat)
 reviewer-eval: caught 3 of 16 (18%), tokens 2014339
 ```
+
+## 2026-11-29 13:43-13:48 IST (TZ=Asia/Kolkata date), pilot for REVIEW.md §9 (LR-155 judgement checklist), lab lane rules-enforce
+
+* Reviewer: fresh general-purpose subagent on Opus 5.5 medium (P-788), one per case, blind brief from `reviewer-eval.py brief`,
+  each in a git worktree detached at the culprit's merge commit; REVIEW.md under test = main's plus the new §9.
+* Cases: RT-03, RT-07 and RT-08, the three the first run caught (first run: caught 3 of 16), so a regression from §9 shows
+  as a miss (§8: a finding is a case caught in the last run that is now missed). Two first as the pilot (LR-128), then
+  RT-08 after review round 2 of the §9 PR noted it was left out.
+* **Result by hand: caught 3 of 3, all still caught; 375,100 tokens (94,212, 163,999 and 116,889).** Each answer's
+  Important names the bug file and the bug: RT-03 waves.md not regenerated (waves.tsv), RT-07 the PR-only git-diff
+  assertion (check_css1_index.ts:265-267), RT-08 the newest-migration assertion (check_csnk1_name_key.ts:88).
+  **`reviewer-eval.py score` on the full answers prints 0 of 3: the scorer's layout fault** (its paragraph split breaks a
+  finding at every bullet line, so an "Important" heading and its file on different bullets are never read together;
+  the same fault #4305 recorded on its pilot). It printed 3 of 3 only on the lane's condensed summaries, kept beside
+  each answer as `RT-*.summary.md` (not scored). This is a pilot of 3 cases, not a rate comparable with the 16-case run.
+  The other 13 cases were not run (question for the tech lead on the PR: none of them was caught last time, so none can
+  show a regression).
+* Answers: `reviewer-test-runs/2026-11-29-lr155s9/RT-*.md`, each reviewer's full answer as returned (Claude Code Review on
+  #4282: records keep their facts, AGENTS rule 8); the scorer reads these.
+
+```
+reviewer-eval score, full answers (scorer layout fault; by hand all 3 caught):
+RT-03 #2623 MISSED  Changes, but no Important finding names waves.tsv
+RT-07 #2035 MISSED  Changes, but no Important finding names check_css1_index.ts
+RT-08 #2101 MISSED  Changes, Important on check_csnk1_name_key.ts but for another problem (match: newest|latest|later migration|last migration)
+reviewer-eval: caught 0 of 3 (0%), tokens not given (13 cases not run)
+```
