@@ -95,6 +95,13 @@ if [ "$LANE" = lead ]; then
   qg=$(python3 -I "$PH/tools/question-gate.py" --sle "${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}/sle.json" 2>&1)
   qr=$(grep '^- ' <<< "$qg"); qn=$(grep '^note:' <<< "$qg")
   [ -n "$qr" ] && reasons="$reasons$qr"$'\n'; [ -n "$qn" ] && notes="${notes:+$notes; }${qn#note: }"
+  # (6b) A468 (founder 29 Nov): no Lead turn ends while a cloud lane waits for the Lead with no typed answer in its page
+  # since its last message (lane-wait-guard.py: the saved app view and this session's transcript; parked lanes with a reason pass).
+  tp=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
+  if [ -r "$tp" ]; then
+    lw=$(python3 -I "$PH/tools/lane-wait-guard.py" --view "$PH/state/app-view-latest.json" --transcript "$tp" --parked "$PH/state/lanes-parked.tsv" 2>/dev/null | grep '^- ')
+    [ -n "$lw" ] && reasons="$reasons$lw"$'\n'
+  fi
 fi
 # (7) LR-155 (audit 27 Nov top 15 no. 13; memory qa-scratch-disk-cap: on 19 Nov 137 MB were free and every session
 # stopped): this session's own scratch folders (<root>/<project>/<session_id>, root /tmp/claude-<uid> or /private/tmp/
