@@ -50,18 +50,21 @@ RT-16 #3716 MISSED  Changes, Important on merge-dialog.tsx but for another probl
 reviewer-eval: caught 3 of 16 (18%), tokens 2014339
 ```
 
-## 2026-11-29 13:4x IST (TZ=Asia/Kolkata date), pilot for REVIEW.md §9 (LR-155 judgement checklist), lab lane rules-enforce
+## 2026-11-29 13:43-13:48 IST (TZ=Asia/Kolkata date), pilot for REVIEW.md §9 (LR-155 judgement checklist), lab lane rules-enforce
 
 * Reviewer: fresh general-purpose subagent on Opus 5.5 medium (P-788), one per case, blind brief from `reviewer-eval.py brief`,
   each in a git worktree detached at the culprit's merge commit; REVIEW.md under test = main's plus the new §9.
-* Pilot (2 cases, LR-128 rule): RT-03 and RT-07, the two the first run caught, so a regression from §9 would show as a miss.
-* **Result: caught 2 of 2, both still caught; 258,211 tokens (94,212 and 163,999).** Scored by reviewer-eval.py and checked
-  by hand against both answers: the same 2. No regression on the pilot. The other 14 cases were not run (question for the
-  tech lead on the PR: §9 adds no reviewing step for code bugs, so the pilot is offered as enough).
-* Answers: `reviewer-test-runs/2026-11-29/RT-*.md`, condensed by the lane from the reviewers' full answers (findings, files and verdict kept word for word in substance).
+* Cases: RT-03, RT-07 and RT-08, the three the first run caught (first run: caught 3 of 16), so a regression from §9 shows
+  as a miss (§8: a finding is a case caught in the last run that is now missed). Two first as the pilot (LR-128), then
+  RT-08 after review round 2 of the §9 PR noted it was left out.
+* **Result: caught 3 of 3, all still caught; 375,100 tokens (94,212, 163,999 and 116,889).** Scored by reviewer-eval.py
+  and checked by hand against the three answers: the same 3. No regression on the cases that can show one. The other 13
+  cases were not run (question for the tech lead on the PR: none of them was caught last time, so none can show a regression).
+* Answers: `reviewer-test-runs/2026-11-29/RT-*.md`, condensed by the lane from the reviewers' full answers (findings, files and verdict kept).
 
 ```
 RT-03 #2623 CAUGHT  Changes, Important on ai-workers/problem-1-pathway-setup-and-form-filling/product/design/waves.tsv
 RT-07 #2035 CAUGHT  Changes, Important on ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_css1_index.ts
-reviewer-eval: caught 2 of 2 (100%), tokens 258211 (14 cases not run)
+RT-08 #2101 CAUGHT  Changes, Important on ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_csnk1_name_key.ts
+reviewer-eval: caught 3 of 3 (100%), tokens 375100 (13 cases not run)
 ```
