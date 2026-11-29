@@ -33,6 +33,21 @@ for n in 'PRODUCT RESTARTS 04:00 IST 17 Nov' 'Speed gate for the 04:00 IST 17 No
 for n in 'updated: 2026-11-17 00:10 IST by Lead 61' '| A99 | 16 Nov 01:3x | founder said "go" |' '## Lead 18 now (01:3x IST 16 Nov)' \
          'founder decision 01:2x IST (P-864): "lab only"'; do
   r=$(edit "$S" "$u" "$n"); ok "still refused (LR-155 replay: a stamp ahead of now): $n" "$([ "$r" = deny ] && echo 1)" "got $r"; done
+# Review of #4309: near midnight a later day is judged (I1); an earlier date in another clause exempts nothing (I2); plan
+# verbs only directly before the time (I3); a quote in a stamp position is judged, a curly quote without a plan word is not (N1).
+for n in '## Lead 18 now (01:2x IST 16 Nov); merged since 15 Nov 12 PRs. Lead 18 now 01:3x IST' 'Since 15 Nov 12 PRs merged; Lead 18 now 01:3x IST' \
+         'the restart happened 01:3x' 'founder, resume note typed ~01:3x IST' 'lane A11 start 01:3x IST' 'PR #12 open since 01:3x' 'Studio opens fine 01:3x' \
+         'updated: "2026-11-16 01:3x IST"'; do
+  r=$(edit "$S" "$u" "$n"); ok "still refused (review of #4309): $n" "$([ "$r" = deny ] && echo 1)" "got $r"; done
+r=$(edit "$S" "$u" 'founder: “merge it 16 Nov 03:00 please”'); ok "passes: a curly quote with no plan word (masking proved)" "$([ "$r" = allow ] && echo 1)" "got $r"
+late() {  # $1 epoch, $2 new text → allow | deny
+  local out; out=$(jq -n --arg f "$S" --arg o "$u" --arg n "$2" '{tool_name:"Edit", tool_input:{file_path:$f, old_string:$o, new_string:$n}}' | NOW=$1 python3 -I "$G")
+  if printf '%s' "$out" | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null 2>&1; then echo deny; else echo allow; fi; }
+L1=$(TZ=Asia/Kolkata date -d '2026-11-16 23:50' +%s); L2=$(TZ=Asia/Kolkata date -d '2026-12-31 23:50' +%s)
+for n in '## Lead 18 now (00:10 IST 17 Nov)' 'Lead 18 took over 17 Nov 00:05' '| A99 | 17 Nov 00:0x | founder said go |' 'Updated (Lead 61): 2026-11-17 00:10 IST'; do
+  r=$(late "$L1" "$n"); ok "at 23:50, a stamp 20 min ahead across midnight is refused: $n" "$([ "$r" = deny ] && echo 1)" "got $r"; done
+r=$(late "$L2" '## Lead 18 now (00:10 IST 1 Jan)'); ok "at 31 Dec 23:50, a stamp in the new year 20 min ahead is refused" "$([ "$r" = deny ] && echo 1)" "got $r"
+r=$(late "$L1" 'product restart 17 Nov 07:00 IST'); ok "at 23:50, a plan 7 h ahead on the next day passes" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(edit "$D" "x" "| P-500 | 12 Nov | rule (founder 14:0x IST) |"); ok "a DECISIONS row's bare time is on the row's date (12 Nov 14:0x is past)" "$([ "$r" = allow ] && echo 1)" "got $r"
 r=$(edit "$D" "x" "| P-623 | 16 Nov | rule (founder 03:1x IST) |"); ok "... and today's row with a later time is refused" "$([ "$r" = deny ] && echo 1)" "got $r"
 out=$(jq -n --arg f "$D" '{tool_name:"Edit", tool_input:{file_path:$f, old_string:"x", new_string:"| P-1 | 31 Dec | a rule (founder 23:5x IST) |"}}' | NOW=1798741800 python3 -I "$G")   # 1 Jan 2027 00:00 IST
