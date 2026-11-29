@@ -143,6 +143,17 @@ jobs:
           set -o pipefail
           gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/ex-files"
           printf '%s\n' "$BODY" | python3 -I "$T/explainer-check.py" --files "$RUNNER_TEMP/ex-files"
+      # LR-138 (first instance; the tech lead's option 1 on #4198, 29 Nov): a PR that changes app code names, under "Done
+      # when", one mutation per rule ("Mutation: <the rule removed> -> <the test> fails (exit N)", or "Mutation: none: <why>").
+      # A file list that cannot be read fails (bash -e). Test: product/tools/check-pr-rules-closed.sh (7).
+      - name: an app-code PR names one mutation per rule under Done when (LR-138)
+        if: "${{ !cancelled() && steps.rec.outputs.records != 'yes' }}"
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          set -o pipefail
+          gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[] | .filename, (.previous_filename // empty)' > "$RUNNER_TEMP/mu-files"
+          printf '%s\n' "$BODY" | python3 -I "$T/mutation-check.py" --files "$RUNNER_TEMP/mu-files"
       # LR-178 (Lead 13, 28 Nov; records PR #4100): the lab register has one writer, the lab-register records lane, in
       # records-only PRs (those skip this step). A PR that is not records-only and changes the register fails: its lane puts
       # "Register: LR-NNN Built|Proven (evidence)" lines in the PR body instead. An unreadable file list fails (LR-043).

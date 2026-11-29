@@ -15,12 +15,12 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 // The port and the copy's database, as run-suites.sh passes them (a lane prefix renames both).
@@ -40,7 +40,7 @@ const run = Date.now().toString(36);
 const removed: [string, string][] = [];
 const takeKey = (role: string, key: string) => { const n = sql(`with d as (delete from platform_role_permission where role = '${role}' and permission_key = '${key}' returning 1) select count(*) from d`); if (n !== "0") removed.push([role, key]); };
 const putBack = () => { for (const [role, key] of removed.splice(0)) sql(`insert into platform_role_permission (role, permission_key) values ('${role}', '${key}') on conflict do nothing`); };
-const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 
 try {
   await seedSampleFirms(db);

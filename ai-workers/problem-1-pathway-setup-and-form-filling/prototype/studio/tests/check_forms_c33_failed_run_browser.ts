@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { checkCopy, needCombo, PLANT_MARK, plantRun, sqlFor, stop } from "../acceptance/lib/pack1.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2] ?? 4456), DB = process.argv[3] ?? "xr_studio_forms_c33ui", NAME = DB.replace(/^xr_studio_/, ""), BASE = `http://localhost:${PORT}`;
 const STUDIO = join(import.meta.dirname, ".."), PROTOTYPE = join(STUDIO, ".."), RUNS = join(PROTOTYPE, "p2", "runs");
@@ -59,7 +60,7 @@ const rowOf = (p: Page, form: RegExp, attempt?: number) => p.locator("main table
   if (j5707?.status !== "FAILED") stop("the copy was not started with STUDIO_FAULT_SOURCE=imm5707e.pdf (see the usage line)");
   const kept = (await call("GET", `/jobs/${j5257.id}`)).body;
 
-  const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" })).newPage();
   const errs: string[] = []; p.on("pageerror", (e) => errs.push(e.message));
   try {

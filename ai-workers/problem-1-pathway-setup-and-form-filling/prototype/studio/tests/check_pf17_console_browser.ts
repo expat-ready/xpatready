@@ -19,12 +19,13 @@
 // product/screens/PF-17-4/screenshots/. Run from prototype/:
 //   zsh studio/tools/isolated.sh pf17c 4447 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_pf17_console_browser.ts 4447 xr_studio_pf17c
 // (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh pf17c 4447 stop)
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { COPY, endedWords, failedJobsText, planState, SESSION_KEY, usageText } from "../web/src/modules/system/contract.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4447), process.argv[3] ?? "xr_studio_pf17c"];
@@ -71,7 +72,7 @@ const firmToken = async () => {
     endedWords("TOKEN_EXPIRED", null) === COPY.expired && endedWords("SESSION_REVOKED", "x") === COPY.revoked && endedWords("STAFF_NOT_ACTIVE", "x") === COPY.deactivated
       && endedWords("SOMETHING_NEW", "The server's words.") === "The server's words." && endedWords(null, null) === null);
 }
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
 const ctx = async (width = 1440, height = 900): Promise<BrowserContext> => browser.newContext({ viewport: { width, height }, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 1 });
 const pageIn = async (c: BrowserContext) => { const p = await c.newPage(); p.on("pageerror", (e) => errors.push(String(e))); return p; };
