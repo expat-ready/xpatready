@@ -36,6 +36,7 @@ P = "ai-workers/problem-1-pathway-setup-and-form-filling"
 R = f"{P}/product"
 COND = re.compile(r"^(-)?([a-z][a-z-]*)\s*(?:(~=|=)\s*(.*))?$")
 LISTS = {"files", "label", "check-success", "check-failure"}
+BRAKE = "product-brake"   # P-863: the status product-brake.py posts; the pipeline queue needs it (or a Fixes main: line)
 LABEL = "records"   # read from records-only.sh label in main()
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or "."
 IS_RECORDS = os.path.join(ROOT, R, "tools", "records-only.sh")
@@ -89,16 +90,16 @@ def _is_records(files):
     return r.stdout.strip() == "yes"
 
 
-# E6 (P-772): pr-rules runs on every PR, so a case has it green unless it says otherwise.
-def case(what, files, record, want, title="evidence: something", labels=("review: approved",), checks=("ci", "pr-rules"),
-         draft=False, base="main", head="claude/keen-maxwell-x1", failed=()):
+# E6 (P-772): pr-rules runs on every PR, so a case has it green unless it says otherwise; P-863: the product brake off too.
+def case(what, files, record, want, title="evidence: something", labels=("review: approved",), checks=("ci", "pr-rules", BRAKE),
+         draft=False, base="main", head="claude/keen-maxwell-x1", failed=(), body=""):
     return {"what": what, "record": record, "want": want,
             "pr": {"files": list(files), "title": title, "label": list(labels), "check-success": list(checks), "check-failure": list(failed),
-                   "draft": draft, "base": base, "head": head}}
+                   "draft": draft, "base": base, "head": head, "body": body}}
 
 
 A = f"{P}/prototype/studio"
-G = ("ci", "pr-rules", "guards")  # F4 (P-853): a pipeline PR on guards.yml's paths also needs guards green
+G = ("ci", "pr-rules", "guards", BRAKE)  # F4 (P-853): a pipeline PR on guards.yml's paths also needs guards green
 F = ("ci", "queue-fresh", "pr-rules")  # B194: app code also needs the status queue-fresh (queue-gate.sh); E6 (P-772): and pr-rules
 CASES = [  # what, files, a record by #1139's definition?, the queue it must join
     case("the daily records PR: STATE, DECISIONS, BACKLOG, RULES", [f"{R}/STATE.md", f"{R}/DECISIONS.md", f"{R}/BACKLOG.md", f"{R}/RULES.md"], True, "records", "lead: records 6 Nov"),
@@ -147,7 +148,7 @@ CASES = [  # what, files, a record by #1139's definition?, the queue it must joi
     case("pipeline work without the review label: no queue", [".github/workflows/ci.yml"], False, None, labels=()),
     # P-861 (LR-172): product is listed before pipeline, so only product's pipeline-path clause keeps these out of it.
     case("pipeline-only with every product check green too (pr-rules, queue-fresh, xfa-engine): pipeline (P-861)",
-         [f"{R}/tools/x.sh", ".mergify.yml"], False, "pipeline", checks=("ci", "pr-rules", "guards", "queue-fresh", "xfa-engine")),
+         [f"{R}/tools/x.sh", ".mergify.yml"], False, "pipeline", checks=("ci", "pr-rules", "guards", "queue-fresh", "xfa-engine", BRAKE)),
     case("pipeline work plus one app file, every check green: product (P-861)", [f"{R}/tools/x.sh", f"{A}/web/src/App.tsx"],
          False, "product", checks=("ci", "pr-rules", "guards", "queue-fresh", "xfa-engine")),
     # LR-181 (enforcement audit, P-214): pr-rules gates the pipeline, records and verdicts queues too.
@@ -174,7 +175,53 @@ CASES = [  # what, files, a record by #1139's definition?, the queue it must joi
     case("a hand-added records label on code: records, behind every product PR", [f"{A}/api/src/core.ts"], None, "records",
          labels=("review: approved", "records")),
     case("ENF-782a: app code whose completes-ready failed (a part of its Completes: item missing) waits", [f"{A}/api/src/x.ts"], False, None, checks=F, failed=("completes-ready",)),
+    # P-863 (founder A461): the product brake holds a pipeline (lab) PR, never a product one; a Fixes main: PR (P-214) passes.
+    case("P-863: a pipeline PR while the product brake is on (product-brake failure): no queue", [f"{R}/tools/x.sh"], False, None,
+         checks=("ci", "pr-rules", "guards"), failed=(BRAKE,)),
+    case("P-863: a pipeline PR before product-brake has run: no queue (fails closed)", [".mergify.yml"], False, None, checks=("ci", "pr-rules", "guards")),
+    case("P-863: a pipeline PR that fixes main or a check (a Fixes main: line, P-214) passes the brake", [f"{R}/tools/x.sh"], False, "pipeline",
+         checks=("ci", "pr-rules", "guards"), failed=(BRAKE,), body="Plan.\nFixes main: guards part 1/8 red on main\nDone when: x"),
+    case("P-863: 'Fixes main: none' does not pass the brake", [f"{R}/tools/x.sh"], False, None,
+         checks=("ci", "pr-rules", "guards"), failed=(BRAKE,), body="Fixes main: none"),
+    case("P-863: a product PR while the brake is on: product (the brake never holds product)", [f"{A}/api/src/x.ts"], False, "product",
+         checks=("ci", "queue-fresh", "pr-rules"), failed=(BRAKE,)),
 ]
+
+
+def merge_order(cfg, prs):
+    """P-863 (1): the order waiting PRs merge in, as Mergify takes them: by queue (the first listed first), then the PRs
+    a top-level priority rule marks high, then the oldest first. Returns the PR numbers; a PR in no queue is left out."""
+    qs = [q["name"] for q in cfg["queue_rules"]]; rules = cfg.get("priority_rules") or []
+    def high(pr): return any(all(holds(c, pr) for c in r.get("conditions") or []) and r.get("priority") == "high" for r in rules)
+    got = [(qs.index(q), 0 if high(pr) else 1, pr["age"], pr["n"]) for pr in prs for q in [queue_of(cfg, pr)] if q]
+    return [n for *_, n in sorted(got)]
+
+
+def planted_order(cfg):
+    """P-863 (1), planted: an old pipeline PR that even fixes main (high priority), a records PR and a newer product PR
+    wait together; the product PR merges first, the pipeline PR next, the records PR last."""
+    base = {"title": "x", "label": ["review: approved"], "check-failure": [], "draft": False, "base": "main", "head": "h"}
+    prs = [dict(base, n=1, age=1, files=[f"{R}/tools/x.sh"], body="Fixes main: guards red", **{"check-success": list(G)}),
+           dict(base, n=2, age=2, files=[f"{R}/STATE.md"], body="", label=["review: approved", LABEL], **{"check-success": ["ci", "pr-rules"]}),
+           dict(base, n=3, age=3, files=[f"{A}/api/src/x.ts"], body="", **{"check-success": list(F)})]
+    try:
+        got = merge_order(cfg, prs)
+    except (ValueError, re.error, KeyError) as e:
+        return [f"P-863 planted merge order cannot be worked out ({e})"]
+    return [] if got == [3, 1, 2] else [f"P-863 planted merge order is {got}: want the newer product PR #3 first, then the older "
+                                        "pipeline PR #1 (even with Fixes main), then records #2 (product before lab and pipeline)"]
+
+
+def brake_rule(cfg):
+    """P-863 (3): the pipeline queue needs the status product-brake, or a Fixes main: line; product never needs it."""
+    out = []
+    for q in cfg.get("queue_rules", []):
+        has = any(BRAKE in str(c) for c in q.get("queue_conditions", []))
+        if q.get("name") == "pipeline" and not has:
+            out.append("queue pipeline: queue_conditions lack 'or: [check-success = product-brake, body ~= Fixes main:]' (P-863)")
+        if q.get("name") != "pipeline" and has:
+            out.append(f"queue {q.get('name')}: needs product-brake, which only holds lab and pipeline PRs (P-863)")
+    return out
 
 
 def labelled(c, have_script):
@@ -223,6 +270,7 @@ def problems(cfg, have_script):
     out += near_proven(cfg)
     out += fixes_main(cfg)
     out += guards_required(cfg)
+    out += planted_order(cfg) + brake_rule(cfg)
     # P-717 (a), P-861: with product listed before pipeline, product's own pipeline-path exclusion is what keeps a
     # pipeline-only PR out of a product batch; it is the same pattern pipeline selects with, so no PR falls between them.
     paths = {q.get("name"): [c.replace(" ", "") for c in q.get("queue_conditions", []) if isinstance(c, str)
@@ -420,6 +468,16 @@ def mutations(cfg):
         return c
     def narrow(x):   # guards required only for .mergify.yml
         return {"or": [s if s.startswith("check") else "-files ~= ^\\.mergify\\.yml$" for s in x["or"]]}
+    def brake(c, fn):   # P-863: the pipeline queue's product-brake condition changed
+        c = copy.deepcopy(c)
+        q = next(q for q in c["queue_rules"] if q["name"] == "pipeline")
+        q["queue_conditions"] = [y for y in (fn(x) if BRAKE in str(x) else x for x in q["queue_conditions"]) if y is not None]
+        return c
+    def brake_product(c):   # the brake put on the product queue instead
+        c = copy.deepcopy(c); p = next(q for q in c["queue_rules"] if q["name"] == "pipeline")
+        x = next(x for x in p["queue_conditions"] if BRAKE in str(x)); p["queue_conditions"].remove(x)
+        next(q for q in c["queue_rules"] if q["name"] == "product")["queue_conditions"].append(x)
+        return c
     def no_verdicts(c):
         c = copy.deepcopy(c); c["queue_rules"] = [q for q in c["queue_rules"] if q["name"] != "verdicts"]; return c
     return [
@@ -473,6 +531,10 @@ def mutations(cfg):
         ("pipeline drops the guards condition (F4)", guards_or(cfg, lambda x: None)),
         ("pipeline needs guards only for .mergify.yml (F4)", guards_or(cfg, narrow)),
         ("pipeline's guards condition needs ci instead of guards (F4)", guards_or(cfg, lambda x: {"or": [s.replace("guards", "ci") if s.startswith("check") else s for s in x["or"]]})),
+        ("P-863: pipeline drops the product-brake condition", brake(cfg, lambda x: None)),
+        ("P-863: the brake's exception lets every body through", brake(cfg, lambda x: {"or": [s if s.startswith("check") else "body ~= ." for s in x["or"]]})),
+        ("P-863: the brake has no exception (a Fixes main: PR waits too)", brake(cfg, lambda x: "check-success = product-brake")),
+        ("P-863: the brake holds product PRs instead of pipeline ones", brake_product(cfg)),
         ("pipeline never needs guards (the files branch matches nothing) (F4)", guards_or(cfg, lambda x: {"or": [s if s.startswith("check") else "-files ~= ^$x" for s in x["or"]]})),
     ]
 

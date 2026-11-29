@@ -548,6 +548,14 @@ queue_rules:
       # (no paths filter; only Mergify's own mergify/* batch branches skip it, and they never meet queue_conditions).
       - check-success = pr-rules
       - -label=records
+      # P-863 (founder A461, 29 Nov: "some enforced rule ... not a hypothesis"): the product brake. While the median
+      # approve-to-merge of the last 6 product merges is over 45 min, product-brake.py (product-brake.yml, every 30 min, on
+      # each merge and label) posts the status product-brake as failure on the labelled PRs, so a pipeline (lab) PR waits
+      # out of this queue until it drops; product PRs never need it. A PR that fixes main or a check (P-214) says so on a
+      # "Fixes main:" line (the fixes-main priority rule's own pattern) and passes. Test: check-queue-rules.py, check-product-brake.sh.
+      - or:
+          - check-success = product-brake
+          - body ~= (?im)^[\s>*-]*(\d+[.)][ \t]+)?(\*\*|__)?Fixes main(\*\*|__)?[ \t]*:[ \t*_`]*(?!(none|no|n/a)(?![a-z0-9/-]))[^\s*_`]
       - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       - or:
           - check-success = xfa-engine
