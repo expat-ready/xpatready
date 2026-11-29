@@ -93,12 +93,12 @@ self_test() {
   got=$(printf '%s\n' "$TOOLS/check-guards.sh" | plan)
   ok "a changed check-guards.sh is linted, not run here (guards.yml's parts run it; Lead 19, #4285)" "$(grep -qx "lint $TOOLS/check-guards.sh" <<< "$got" && ! grep -q "^test $TOOLS/check-guards.sh" <<< "$got" && echo 1)" "$got"
   got=$(python3 -I - "$TOOLS/check-guards.sh" .github/workflows/guards.yml <<'PY'
-import fnmatch, sys, yaml
+import fnmatch, re, sys, yaml
 f, w = sys.argv[1], yaml.safe_load(open(sys.argv[2], encoding="utf-8"))
 on = w.get("on", w.get(True, {}))
 paths = on["pull_request"]["paths"]
 covered = any(fnmatch.fnmatchcase(f, g.replace("**", "*")) for g in paths)
-runs = any("check-guards.sh --mutate --part" in (s.get("run") or "") for j in w["jobs"].values() for s in j.get("steps", []))
+runs = any(re.search(r"check-guards\.sh --mutate .*--part", s.get("run") or "") for j in w["jobs"].values() for s in j.get("steps", []))   # F2: --changed between
 print("ok" if covered and runs else f"covered={covered} runs={runs}")
 PY
 )
