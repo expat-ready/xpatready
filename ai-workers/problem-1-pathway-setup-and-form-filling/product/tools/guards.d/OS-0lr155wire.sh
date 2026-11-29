@@ -1,5 +1,5 @@
 # LR-155 slice (memory-enforcement audit 27 Nov, top 15 no. 2: built but not running): settings.json runs queued-push-guard.sh
-# (B193, P-619); check-hooks-wired.sh drives it through those entries (ist-time-guard.py waits for its plan-word fix). Rows that unwire
+# (B193, P-619) and ist-time-guard.py (P-302, wired by #4328); check-hooks-wired.sh drives them through those entries. Rows that unwire
 # settings.json need check-guards.sh to read a .json target, and any change to check-guards.sh makes ci's fast job run the
 # whole suite past its 10-minute limit (#4285), so they wait for that fix. These rows switch off the guard's review fixes:
 # REST reads (GraphQL is refused in cloud sessions), the quote mask, the head filter, so check-queued-push-guard.sh fails.

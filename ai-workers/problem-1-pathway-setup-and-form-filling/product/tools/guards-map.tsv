@@ -1462,6 +1462,7 @@ check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-guards-select.sh	.github/workflows/guards.yml
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-burn-watch.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-guards.sh
+check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-hook-wiring.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-hooks-wired.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lab-cap.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lane-wait-guard.sh

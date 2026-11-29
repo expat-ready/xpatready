@@ -35,7 +35,12 @@ says() { grep -q "^Rule $1:" <<< "$2" && echo deny || echo allow; }   # $1 rule 
 # P-302 ist-time-guard: an edit of STATE.md that writes a stamp ahead of now is refused; a past time, a plan on a later
 # day and a quote kept word for word pass (#4309).
 NOW=$(TZ=Asia/Kolkata date -d '2026-11-29 10:00' +%s); export NOW
-ed() { jq -n --arg t "$1" --arg p "$2" --arg n "$3" '{hook_event_name:"PreToolUse", tool_name:$t, tool_input:{file_path:$p, old_string:"x", new_string:$n, content:$n}, cwd:"/"}'; }
+ed() {  # $1 tool, $2 path, $3 new text → the input Claude Code sends for that tool (review of #4328, Nit 1)
+  case "$1" in
+    Write) jq -n --arg p "$2" --arg n "$3" '{hook_event_name:"PreToolUse", tool_name:"Write", tool_input:{file_path:$p, content:$n}, cwd:"/"}';;
+    MultiEdit) jq -n --arg p "$2" --arg n "$3" '{hook_event_name:"PreToolUse", tool_name:"MultiEdit", tool_input:{file_path:$p, edits:[{old_string:"x", new_string:$n}]}, cwd:"/"}';;
+    *) jq -n --arg t "$1" --arg p "$2" --arg n "$3" '{hook_event_name:"PreToolUse", tool_name:$t, tool_input:{file_path:$p, old_string:"x", new_string:$n}, cwd:"/"}';;
+  esac; }
 S="$T/c/$PRODREL/STATE.md"
 for t in Edit Write MultiEdit; do
   r=$(says P-302 "$(reasons PreToolUse $t "$(ed $t "$S" 'updated: 29 Nov 12:30 IST by Lead 18')")")
