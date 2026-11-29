@@ -333,8 +333,9 @@ autocover() {
   local rid=$1 names=$2 h="${head:-}" js n url line=""; auto_line=""
   [ -n "$h" ] || h=$(awk '{print $1}' <<< "${HEADS:-}")
   [[ "$h" =~ ^[0-9a-f]{40}$ ]] || return 1
-  full_rid=""; full "$h"; [ "$full_state" = success ] && [ -n "$full_rid" ] || return 1
-  js=$(api "$API/repos/$REPO/actions/runs/$full_rid/jobs?filter=latest&per_page=100" 2>/dev/null) || return 1
+  # LR-193: a full run's jobs that cannot be read is a read error for covered() (cov_unread), not "not covered"
+  full_rid=""; full "$h"; [ "$full_state" = success ] && [ -n "$full_rid" ] || return 1   # unread: the dequeued branch reads full_state
+  js=$(api "$API/repos/$REPO/actions/runs/$full_rid/jobs?filter=latest&per_page=100" 2>/dev/null) || { cov_unread=1; return 1; }
   while IFS= read -r n; do [ -n "$n" ] || continue
     url=$(jq -r '.jobs[]? | select(.conclusion == "success") | [.name, (.html_url // "")] | @tsv' <<< "$js" 2>/dev/null \
       | while IFS=$'\t' read -r jn ju; do [ "$(printf '%s' "$jn" | san | cut -c1-120)" = "$n" ] && { printf '%s\n' "${ju:-run $full_rid}"; break; }; done)
@@ -574,6 +575,8 @@ event() {
         # kept and the job is red (exit 2): covered()'s own reads never take a covered PR out of the queue unseen (autocover's
         # and fullproof's reads are not covered here). A missing part or a missing line still takes it off, below.
         if has "$LABEL" && [ -n "${cov_unread:-}" ]; then echo "#$PR: dequeued, $LABEL kept: $why; the job is red until it can be read (LR-191)"; return 2; fi
+        # LR-193 (#4235 review, Lead 17): the full runs on the head cannot be read (autocover's or fullproof's full()): the same.
+        if has "$LABEL" && [ "${full_state:-}" = unread ]; then echo "#$PR: dequeued, $LABEL kept: ${full_why:-the full runs cannot be read}; the job is red until it can be read (LR-193)"; return 2; fi
         if has "$LABEL"; then
           api -X DELETE "$API/repos/$REPO/issues/$PR/labels/review%3A%20approved" >/dev/null || { echo "#$PR: could not take the label off"; return 2; }
           labels=$(grep -vxF "$LABEL" <<< "$labels"); echo "#$PR: $LABEL taken off (failed merge batch run $held_rid)"
