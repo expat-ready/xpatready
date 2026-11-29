@@ -15,6 +15,12 @@ check() { local max=$1 kb=$2; shift 2; for f in "$@"; do [ -f "$f" ] || continue
 {
   check 100 10 "$ROOT"/.claude/skills/*/SKILL.md "$ROOT"/.claude/agents/*.md
   check 60 0 "$ROOT/CLAUDE.md" "$ROOT/AGENTS.md"
+  # LR-152: a rule file under .claude/rules/ loads only for its paths (never at every start), each pattern still matches a
+  # file, and a register row copied into conventions/ is word for word in RULES.md; the check proves itself first.
+  if [ -f "$PH/tools/path-rules.py" ]; then
+    python3 -I "$PH/tools/path-rules.py" --self-test >/dev/null 2>&1 || echo "PATH RULES: path-rules.py --self-test fails: the check itself is broken"
+    python3 -I "$PH/tools/path-rules.py" "$ROOT"
+  fi
   # STATE.md (or else the newest origin/lead/* branch's) names the current Lead on exactly one line, so every lane can
   # find whom to report to (founder, 6 Nov ~03:00 IST: "a hard rule and it never messes up"; tools/current-lead.sh reads it; test: check-current-lead.sh).
   # Since PS-1b the line lives in CURRENT-LEAD.md (public: lanes read it when STATE.md is private); when that file is
@@ -71,7 +77,7 @@ check() { local max=$1 kb=$2; shift 2; for f in "$@"; do [ -f "$f" ] || continue
         # here). When no capability row does and every such backlog row is tooling, qa, records or the Lead's (its area
         # cell), nothing a person can see carries it: it changes the workflow too (P-618, P-619, P-631 passed this way).
         grep -qE "^\| C[0-9.]+ .*\b$id\b" "$PH/qa/CAPABILITIES.md" 2>/dev/null && continue
-        areas=$(grep -hE "^\| (B[0-9]+[a-z]?|BK-[0-9]+[a-z]?|PF-[0-9]+[a-z]?|FO-[0-9]+[a-z]?|AUD-[0-9]+) .*\b$id\b" "$PH"/BACKLOG*.md 2>/dev/null | cut -d'|' -f3)
+        areas=$(grep -hE "^\| (B[0-9]+[a-z]?|BK-[0-9]+[a-z]?|PF-[0-9]+[a-z]?|FO-[0-9]+[a-z]?|AUD-[0-9]+) .*\b$id\b" "$PH"/BACKLOG*.md "$PH"/history/BACKLOG-done-*.md 2>/dev/null | cut -d'|' -f3)   # LR-091: done rows too
         [ -n "$areas" ] || continue
         printf '%s\n' "$areas" | grep -qviE '^ *(tooling|qa|records|tech lead|lead) *([(;,:./]|$)' && continue;;
       esac
@@ -205,12 +211,19 @@ PY
       echo "MISSING LINK in ${f#$ROOT/}: $ref"
     done
   done
+  # LR-119: the files GitHub, Mergify and Claude read only in this repository stay in it (private split step 5); the
+  # check proves itself on a planted break first, so a broken check cannot pass quietly.
+  if [ -f "$PH/tools/stays-public.sh" ]; then
+    bash "$PH/tools/stays-public.sh" --self-test >/dev/null 2>&1 || echo "STAYS PUBLIC: stays-public.sh --self-test fails: the check itself is broken"
+    bash "$PH/tools/stays-public.sh" "$ROOT"
+  fi
 } | sort -u > "$out"
 # Times are read, not guessed (6 Nov; E9, P-302: 17 breaks 13-16 Nov, so now a failure): STATE's "updated: YYYY-MM-DD
 # HH:MM IST" (or "HH:Mx IST", any minute of that ten) must be within 30 minutes of the time it was committed (now, while
 # STATE.md has uncommitted changes); an "updated:" line in neither form fails too. It fails when this branch wrote the
 # time: STATE.md uncommitted, or changed by a commit not yet on STATE_TIME_BASE (default origin/main; none = this branch).
-# A time already on main only warns, so one bad merge never stops every lane. Test: check-state-page.sh.
+# A time already on main only warns, so one bad merge never stops every lane, with one exception (OS-35, P-302): a time
+# more than 30 minutes ahead of the clock fails wherever it came from, since no clock ever read it. Test: check-state-page.sh.
 if [ -n "$RD" ] && [ -f "$RD/STATE.md" ] && grep -q '^updated:' "$RD/STATE.md"; then
   ul=$(grep -m1 '^updated:' "$RD/STATE.md")
   u=$(printf '%s\n' "$ul" | sed -nE 's/^updated: ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-5][0-9x]) IST.*/\1/p')
@@ -230,8 +243,33 @@ if [ -n "$RD" ] && [ -f "$RD/STATE.md" ] && grep -q '^updated:' "$RD/STATE.md"; 
 ist = d.timezone(d.timedelta(hours=5, minutes=30))
 lo = d.datetime.strptime(sys.argv[1].replace("x", "0"), "%Y-%m-%d %H:%M").replace(tzinfo=ist)
 hi = lo + d.timedelta(minutes=9 if sys.argv[1].endswith("x") else 0); c = d.datetime.fromtimestamp(int(sys.argv[2]), ist)
+now = d.datetime.fromtimestamp(int(sys.argv[3]), ist); ahead = (lo - now).total_seconds() / 60
 m = max((lo - c).total_seconds(), (c - hi).total_seconds(), 0) / 60
-if m > 30: print("STATE TIME: STATE.md says updated %s IST, but it was committed %s IST (%d min apart): read the time with TZ=Asia/Kolkata date, never guess" % (sys.argv[1], c.strftime("%Y-%m-%d %H:%M"), m))' "$u" "$c"); fi
+if ahead > 30: print("STATE TIME: STATE.md says updated %s IST, %d min ahead of the clock (now %s IST): read the time with TZ=Asia/Kolkata date, never guess" % (sys.argv[1], ahead, now.strftime("%Y-%m-%d %H:%M")))
+elif m > 30: print("STATE TIME: STATE.md says updated %s IST, but it was committed %s IST (%d min apart): read the time with TZ=Asia/Kolkata date, never guess" % (sys.argv[1], c.strftime("%Y-%m-%d %H:%M"), m))' "$u" "$c" "$(date +%s)"); fi
+  # OS-35: a time ahead of the clock fails even when it is already on the base; any other gap on the base only warns.
+  case "$msg" in *" min ahead of the clock "*) mine=1;; esac
   if [ -n "$msg" ]; then [ "$mine" = 1 ] && echo "$msg" >> "$out" || echo "WARN  ${msg#STATE TIME: } (already on ${STATE_TIME_BASE:-origin/main})"; fi
+fi
+# OS-16 (P-615, P-440b): a fresh Lead's start read, the files product/LEAD-START.md lists, summed as bytes / 4. The total
+# and a WARN over 40k print here; over 70k (P-615), or a row naming a missing file or section, fails. No LEAD-START.md
+# (a throwaway test copy) and no lead skill: nothing; the skill without the page fails. The total is of this copy's files
+# (main's STATE in CI; the Lead reads its lead/* branch's). Test: check-start-read.sh.
+if [ -f "$PH/LEAD-START.md" ]; then
+  sr=$(python3 -I "$PH/tools/start-read.py" --product "$PH" --root "$ROOT" 2>&1); src=$?
+  # a crash (exit other than 0 and 1, or 1 with no problem line) fails here, whatever it printed before (#3696 review)
+  if [ "$src" -gt 1 ] || { [ "$src" = 1 ] && ! grep -q '^START READ: ' <<<"$sr"; }; then
+    echo "START READ: start-read.py failed (exit $src): $(printf '%s' "$sr" | tail -1 | cut -c1-160)" >> "$out"; sr=$(grep -v '^START READ: ' <<<"$sr" | grep '^start read: ' || true); fi
+  printf '%s\n' "$sr" | grep -v '^START READ: ' | grep . || true; printf '%s\n' "$sr" | grep '^START READ: ' >> "$out" || true
+elif [ -f "$ROOT/.claude/skills/lead/SKILL.md" ]; then echo "START READ: LEAD-START.md is missing: the Lead's start read is unmeasured (OS-16, P-615)" >> "$out"
+fi
+# LR-090 (SF:A1): every ID code an instruction file uses has its prefix's plain name in product/GLOSSARY.md. No glossary
+# and no next skill (a throwaway test copy): nothing; the skill without the page fails. Test: check-glossary.sh.
+if [ -f "$PH/GLOSSARY.md" ]; then
+  gl=$(python3 -I "$PH/tools/check-glossary.py" --product "$PH" --root "$ROOT" 2>&1); glc=$?
+  if [ "$glc" -gt 1 ] || { [ "$glc" = 1 ] && ! grep -q '^GLOSSARY: ' <<<"$gl"; }; then
+    echo "GLOSSARY: check-glossary.py failed (exit $glc): $(printf '%s' "$gl" | tail -1 | cut -c1-160)" >> "$out"
+  else printf '%s\n' "$gl" | grep '^GLOSSARY: ' >> "$out" || true; fi
+elif [ -f "$ROOT/.claude/skills/next/SKILL.md" ]; then echo "GLOSSARY: product/GLOSSARY.md is missing: ID codes have no plain names (LR-090)" >> "$out"
 fi
 cat "$out"; [ -s "$out" ] && exit 1; echo "docs OK"; exit 0

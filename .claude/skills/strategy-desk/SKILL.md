@@ -10,7 +10,7 @@ The desk is where the founder talks strategy, integration and plain-words explan
 ## Opening it (the Lead)
 * Only in a turn the founder typed (P-286); a check or a message turn leaves a card instead.
 * `start_session` on the Mac, `use_worktree: false`, title "Strategy desk NN", fresh context. **Model: Opus 5.5, effort medium** (P-788 supersedes P-597's Fable high; one rule everywhere, A420): pass `effort: medium` and confirm with `get_session`. Its reading helpers inherit the same model. Any other model or effort only when needed, named to the founder with the reason (P-788 (2)), and marked `P-788 exception:` in the brief.
-* The brief gives three things: the path of the current track file (the private notes folder named in STATE, P-504), the current Lead's id (`tools/current-lead.sh`), and these rules word for word. When replacing a desk, add the old desk's id and tell it to stop after it hands over.
+* The brief gives three things: the path of the current track file (the private notes folder named in STATE, P-504), the current Lead's id (`tools/current-lead.sh`), and these rules word for word, and a `Do it yourself:` line naming its tools (its notes folder, the built-in browser; brief-check.sh, LR-177). When replacing a desk, add the old desk's id and tell it to stop after it hands over.
 
 ## The desk's rules
 * **Read-only on everything but its notes folder**: no git, pull requests, lanes, records or skills, because the Lead is the one writer (P-511); nothing about the team's app in our public repository (P-504, P-539).
@@ -28,3 +28,4 @@ The desk is where the founder talks strategy, integration and plain-words explan
 * Look only at whether the track file changed (modification time and "Decisions so far"); challenge and record new decisions in the same turn. Never re-read the whole file on a check.
 * **Desk notes home:** once the founder's private repository exists (P-589), a script run by each check copies the desk folder there when it has changed; until then STATE lists the folder. The desk never runs git.
 * **Measure (P-597):** for the desk's next 5 steps, count findings added after its draft (by the Lead, the challenger or the founder) and the founder's reversals; judged on Opus 5.5 medium (P-788).
+ID codes (PF-, OS-, LR-, R1.n …) and their plain names: `ai-workers/problem-1-pathway-setup-and-form-filling/product/GLOSSARY.md`; show a code with its plain name.

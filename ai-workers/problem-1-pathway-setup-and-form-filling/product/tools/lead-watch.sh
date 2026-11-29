@@ -1,8 +1,10 @@
 #!/bin/bash
 # Lead watch (founder, 3 Nov): one call per check gives the tech lead resources, merges and lanes in a few lines.
-# Read-only, except step 6b's private sync (P-678). Pairs with get_usage (weekly plan, context) and list_sessions, which only the Lead's tools can read.
+# Read-only, except step 6b's private sync (P-678), step 1c4's hourly line in cockpit/usage-log.tsv (LR-099; the Lead commits it) and the last step's check stamp push (LR-168). Pairs with get_usage (weekly plan, context) and list_sessions, which only the Lead's tools can read.
 # Exit code = number of ACT lines; step 15 always adds one, the current constraint (P-738), so 1 = only that. Skill: .claude/skills/lead-watch.
 # Usage: bash product/tools/lead-watch.sh [minutes since last check, default 30]
+#        prefix LEAD_WEEKLY=<weekly %> (and LEAD_ACCOUNT=<A1|A2> after an account switch, until that account's first line
+#        is logged) on the same command: step 1c4 logs the weekly plan hourly (LR-099); without it, its ACT says so
 #        bash product/tools/lead-watch.sh app-view-read <<'EOF' (app-view.js's answer) EOF   saves the app view (step 10)
 #        bash product/tools/lead-watch.sh gap   (ENF-761 part 4: the standby's watchdog, no GitHub calls; see step 0)
 # Triggers follow the 10-minute check (P-798): steps 2f (flow-buffer.py, P-800), 2g (sle-watch.py) and 5c (step-age.py).
@@ -32,9 +34,18 @@ if [ "${1:-}" = gap ]; then
   case "$v" in ''|*[!0-9]*) echo "ACT   watchdog: Lead check stamp unreadable at $st"; exit 1;; esac
   n=$(( (now - 10#$v) / 60 ))
   [ "$n" -lt 0 ] && { echo "ACT   watchdog: Lead check stamp is $(( -n )) min in the future at $st"; exit 1; }
-  [ "$n" -gt "${GAP_MAX:-15}" ] && { echo "ACT   watchdog: last Lead check $n min ago"; exit 1; }
-  echo "ok    watchdog: last Lead check $n min ago"; exit 0
+  md=$( { tr -cd 'a-z' < "$st-mode"; } 2>/dev/null | head -c 8); md=${md:+ ($md)}   # LR-175: the mode of the last check, when known
+  [ "$n" -gt "${GAP_MAX:-15}" ] && { echo "ACT   watchdog: last Lead check $n min ago$md"; exit 1; }
+  echo "ok    watchdog: last Lead check $n min ago$md"; exit 0
 fi
+# LR-166 (founder A455): this script's own copy over 20 commits behind origin/main, or its base over 24 h old, is refused
+# before any other step: one ACT line with the recut or clone command, exit 3, no check stamp (copy-gate.sh). The gap mode
+# above stays local (no GitHub call). LEAD_WATCH_GATE=off only in tests of later steps.
+if [ "${LEAD_WATCH_GATE:-on}" != off ]; then cg=$(bash "$TOOLS/copy-gate.sh" "$TOOLS" 2>&1); cgr=$?
+  [ "$cgr" = 0 ] || { grep -q '^ACT' <<<"$cg" && echo "$cg" | head -1 || echo "ACT   stale copy (LR-166): copy-gate.sh did not run ($(head -1 <<<"$cg"))"; exit 3; }; fi
+# LR-175: the lite check (under 50 REST requests; writes the stamp with mode lite): lead-watch-lite.sh. After LR-166's
+# copy gate, so a stale copy is refused in lite mode too (the gate is git only, no REST request).
+case "${1:-}" in lite|--lite) exec bash "$TOOLS/lead-watch-lite.sh" "${2:-30}";; esac
 mkdir -p "$STATE_DIR"
 act=0; say() { echo "$1"; echo "$1" >> "$SEEN"; }; ACT() { act=$((act+1)); echo "ACT   $1"; echo "ACT   $1" >> "$SEEN"; }
 # Private split (PS-1b, design/private-split-plan-2026-11-27.md): STATE.md is read where the records are (records-dir.sh:
@@ -45,6 +56,25 @@ export GH_TLS_NOTE_ONCE="$STATE_DIR/tls-noted.$$"; rm -f "$GH_TLS_NOTE_ONCE"   #
 GH_TOKEN="${GH_TOKEN:-$(command gh auth token 2>/dev/null)}"; if [ -n "$GH_TOKEN" ]; then export GH_TOKEN; else unset GH_TOKEN; fi   # the token is read once a run, not once a call
 . "$TOOLS/fresh-lib.sh"   # ENF-803 (P-803): every section says when and from where it read; cached answers over 10 min refused
 
+# 000. LR-174 (founder A455; rules/github-limits.md): the GitHub budget is the top line: token kind, limit, used, remaining,
+# whether the org App token is in use (github-meter.sh, GET /rate_limit, free). A full check that would not fit the
+# remaining budget (github-budget.tsv, lead-watch-full) runs no GitHub step: one ACT, then the lite check (LR-175), which writes the stamp.
+export GITHUB_METER_DIR="${GITHUB_METER_DIR:-$STATE_DIR/github-meter}"
+GH_METER_START="$STATE_DIR/meter-start.$$"; gm=$(bash "$TOOLS/github-meter.sh" start "$GH_METER_START" 2>&1); say "$gm"
+gf=$(bash "$TOOLS/github-meter.sh" fits lead-watch-full 2>&1); gfrc=$?
+if [ "$gfrc" = 1 ]; then echo "ACT   github budget: ${gf#meter: }: a full check would not fit; the lite check runs instead (LR-175) until the reset (rules/github-limits.md)"; rm -f "$GH_METER_START" "$SEEN"
+  bash "$TOOLS/lead-watch-lite.sh" "$SINCE"; exit $(( $? + 2 )); fi   # the lite check writes the stamp; +1 its ACT, +1 never the healthy exit 1
+[ "$gfrc" = 2 ] && say "github budget unknown: the full check runs (${gf#meter: })"
+fresh "github-meter.sh: the x-ratelimit headers of GET /rate_limit (free), now"
+
+# 00. Whose tools, how old a copy, whose plan: before anything else (A363, A368, founder 24 Nov), each a line or the first ACTs.
+fr=$(python3 -I "$TOOLS/tools-fresh.py" 2>&1); grep -qE '^(tools  |ACT   tools)' <<<"$fr" || fr="ACT   tools: tools-fresh.py did not run ($(head -1 <<<"$fr"))"
+fe=""; grep -qE '^(tools  |ACT   tools: not main)' <<<"$fr" && fe=1; ca=$(FETCHED=$fe bash "$TOOLS/copy-age.sh" 2>&1); r=$?; [ "$r" = 1 ] && ca="ACT   $ca: over 24 h: start a fresh lead/<today> from origin/main (WAY-OF-WORKING, P-388)"; [ "$r" -gt 1 ] && ca="ACT   $ca"
+pf=$(python3 -I "$TOOLS/plan-fresh.py" 2>&1); grep -qE '^(plan  |ACT   plan)' <<<"$pf" || pf="ACT   plan: plan-fresh.py did not run ($(head -1 <<<"$pf"))"
+for l in "$fr" "$ca" "$pf"; do echo "$l"; seen "$l"; act=$((act + $(grep -c '^ACT' <<<"$l"))); done
+bo=$(git diff --name-only origin/main HEAD -- "${TOOLS_REL:=ai-workers/problem-1-pathway-setup-and-form-filling/product}/DECISIONS.md" "$TOOLS_REL/RULES.md" "$TOOLS_REL/cycle-plan.json" "$TOOLS_REL/design/board-lead-*" 2>/dev/null | sed 's#.*/##' | paste -sd ' ' -)
+[ -n "$bo" ] && say "branch differs from main in: $bo (land what is newer here)"
+fresh "tools-fresh.py (fetches main), copy-age.sh, plan-fresh.py: git here and cycle-plan.json"
 say "time  $(TZ=Asia/Kolkata date '+%d %b %H:%M IST')"
 
 # 0. Stall guard (founder, 7 Nov, P-388): the previous check must have run. Lead 24 stalled ~7.4 h on one prompt and no
@@ -55,6 +85,7 @@ if [ -s "$stamp" ]; then last=$(cat "$stamp"); gap=$(( (now - last) / 60 ))
   [ "$gap" -gt "${STALL_MAX:-15}" ] && ACT "previous check ran ${gap} min ago ($(TZ=Asia/Kolkata date -r "$last" '+%d %b %H:%M IST' 2>/dev/null || TZ=Asia/Kolkata date -d "@$last" '+%d %b %H:%M IST')): checks were missed; tell the founder at once (P-388, P-389)"
 fi
 echo "$now" > "$stamp.$$" && mv -f "$stamp.$$" "$stamp"   # atomic: the standby never reads a half-written stamp
+echo full > "$stamp-mode.$$" && mv -f "$stamp-mode.$$" "$stamp-mode"   # LR-175: the mode of the last check, named by gap
 fresh "the clock and $stamp"
 
 # 0b. Speed (Lead 26, 24 Nov): the steps' own commands, started together after one fetch; each step below still runs its
@@ -106,12 +137,19 @@ fresh "lead-upkeep.py context: STATE.md in $RECS and LEAD_CONTEXT from the Lead'
 # Lead's tool, so the Lead passes it: LEAD_WEEKLY=<pct>. switch.sh close-prep writes the ledger row and checks STATE and
 # RESUME are pushed; an ACT until it says done. An open switch with no baseline is an ACT too.
 if [ -n "${LEAD_WEEKLY:-}" ]; then cp=$(bash "$TOOLS/switch.sh" close-prep "$LEAD_WEEKLY" 2>&1) && say "$cp" || ACT "$cp"; fi
+
 ss=$(bash "$TOOLS/switch.sh" status 2>&1); case "$ss" in *"baseline none"*) ACT "$ss: get_usage, then switch.sh baseline <pct> (AS-4)";; *open*) say "$ss";; esac
 fresh "switch.sh: LEAD_WEEKLY from the Lead's get_usage, the switch state in ~/.claude/xr-switch, git status of STATE and RESUME, now"
 # 1c3. LR-156 (founder A433/A434): the Lead copy's branch age, every check; stale (base over 24 h or 200 behind) is an
 # ACT with the recut command (lead-age.sh; the fetch is step 1d's, so this reads the previous check's origin/main).
 la=$(bash "$TOOLS/lead-age.sh" line 2>&1) && say "$la" || ACT "$la"
 fresh "lead-age.sh: this copy's branch and origin/main as last fetched"
+# 1c4. LR-099 burn watch (P-440): the Lead's reading (LEAD_WEEKLY; LEAD_ACCOUNT, else the log's last account) goes into
+# cockpit/usage-log.tsv once an hour through usage-log.sh (the Lead commits it with the records). Over 3%/h twice, over
+# 4%/h in an interval ending 22:00-06:00 IST, 85% (push alert, once per account) and a stopped log are ACTs, each once.
+bw=$(python3 -I "$TOOLS/burn-watch.py" --state "$STATE_DIR" --log "${LEAD_WEEKLY:-}" "${LEAD_ACCOUNT:-}" 2>&1) || bw="ACT   burn: burn-watch.py did not run ($(tail -1 <<<"$bw"))"
+echo "$bw"; act=$((act + $(grep -c '^ACT' <<<"$bw"))); seen "$bw"
+fresh "burn-watch.py: cockpit/usage-log.tsv, LEAD_WEEKLY and LEAD_ACCOUNT from the Lead's get_usage, its memory in \$STATE_DIR"
 
 # 1d. Proof number first (A348, founder 24 Nov): Proven today (net since 00:00 IST), last 24 h and the forecast, above merges.
 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin main 2>/dev/null || ACT "proven: origin/main not fetched, the number below may be old"
@@ -176,7 +214,10 @@ fresh "flow-buffer.py: design/board-lead-a-*.md and board-lead-b-*.md (newest by
 sl=$(python3 -I "$TOOLS/sle-watch.py" --grouped --dump "$STATE_DIR/sle.json" 2>&1); echo "$sl"; act=$((act + $(grep -c '^ACT' <<<"$sl"))); seen "$sl"
 fresh "sle-watch.py: GitHub open PRs, their comments, label events and ci check runs; cockpit/history.jsonl for the board time"
 # 2i. Retry-only passes (A348, founder 24 Nov): one ACT per suite that passed only on retry until a PR names its fix.
-rw=$(python3 -I "$TOOLS/retry-watch.py" --state "$STATE_DIR" 2>&1); echo "$rw"; act=$((act + $(grep -c '^ACT' <<<"$rw"))); seen "$rw"
+# OS-85 part 2: an ACT about a pass over 72 h old goes to a weekly stale line (act-age.py); a new pass shows at once.
+# retry-watch's own health ACTs (a lost memory, comments read only to an old time) are about this check, whatever date
+# they quote: live (round 3 of #3837).
+rw=$(python3 -I "$TOOLS/retry-watch.py" --state "$STATE_DIR" 2>&1 | python3 -I "$TOOLS/act-age.py" --name retry --state "$STATE_DIR" --live '^ACT   retry: (memory |comments read only to)'); echo "$rw"; act=$((act + $(grep -c '^ACT' <<<"$rw"))); seen "$rw"
 grep -qE '^(retry |ACT   retry)' <<<"$rw" || ACT "retry: retry-watch.py did not run ($(head -1 <<<"$rw"))"
 fresh "retry-watch.py: CI's retry comments and the PRs naming a fix (gh.sh), what earlier checks found in $STATE_DIR"
 
@@ -223,7 +264,7 @@ fresh "GitHub: the same comments, \"ready for Lead\" and the like; origin board/
 # fallback for reports in free text. Ack with: python3 product/tools/items.py ack <id> --by "Lead N"; commit items.json.
 bash "$TOOLS/lead-queue.sh" > "$STATE_DIR/queue.txt" 2>&1; cat "$STATE_DIR/queue.txt"; cat "$STATE_DIR/queue.txt" >> "$SEEN"
 act=$((act + $(grep -c '^ACT' "$STATE_DIR/queue.txt")))
-git diff --quiet -- "$TOOLS/../state/items.json" 2>/dev/null || say "queue items.json changed: commit it with the records (P-557)"
+git diff --quiet -- "ai-workers/problem-1-pathway-setup-and-form-filling/product/state/items.json" 2>/dev/null || say "queue items.json changed: commit it with the records (P-557)"
 fresh "lead-queue.sh: LANE-REPORT lines on open PRs (GitHub), product/state/items.json"
 
 # 3c (G-4 (5); ENF-761 part 5): branches ahead of main with no PR and no LANE-REPORT: one summary line, the list in
@@ -330,8 +371,9 @@ cf=$(python3 -I "$TOOLS/conformance-check.py" --quiet 2>&1); nf=$?
 if [ "$nf" -gt 100 ] || ! grep -q '^enforced:' <<<"$cf"; then ACT "set-up check did not run (exit $nf): $(tail -1 <<<"$cf")"
 else while IFS= read -r l; do ACT "set-up: ${l#FAIL }"; done < <(grep '^FAIL' <<<"$cf"); say "set-up $(tail -1 <<<"$cf")"; fi
 fresh "conformance-check.py: origin/main against design/engineering-approved-setup.json"
-od=$(python3 "$TOOLS/outside-deps-watch.py" 2>&1); echo "$od"; act=$((act + $(grep -c '^ACT' <<<"$od")))   # 9. Outside dependencies (B192, P-618): start window, stuck 48 h, blocked without decision date or fallback
+od=$(python3 "$TOOLS/outside-deps-watch.py" 2>&1 | python3 -I "$TOOLS/act-age.py" --name outside --state "$STATE_DIR" --live 'decision date [^:]* reached'); echo "$od"; act=$((act + $(grep -c '^ACT' <<<"$od")))   # 9. Outside dependencies (B192, P-618): start window, stuck 48 h, blocked without decision date or fallback
 seen "$od"
+grep -qE '^(outside|ACT outside|ACT   stale outside|stale outside)' <<<"$od" || ACT "outside: outside-deps-watch.py or act-age.py did not run ($(head -1 <<<"$od"))"
 fresh "outside-deps-watch.py"
 
 # 10. The app view (B197, founder A110, 16 Nov: "lead keep forgetting"; P-326, P-339): every lane on claude.ai/code, read in
@@ -413,6 +455,19 @@ fresh "STATE.md on $(git rev-parse --abbrev-ref HEAD)"
 tl=$(python3 -I "$TOOLS/cycle-timeline.py" 2>&1); echo "$tl"; act=$((act + $(grep -c '^ACT' <<<"$tl")))   # 14. Cycle timeline (A244, ENF-783b, P-783 (2)): every check
 fresh "cycle-timeline.py"
 
+# 13a. Lane-start watch (LR-171, founder A455): a lane in STATE "Lanes running" with no session activity (the saved app
+# view, step 10) and no push of a branch or PR it names (#NNNN: its head branch), both over 90 min, is an ACT: type its next
+# step or restart it (A451). Each app view line now carries its session id, so step 10a's nudges (LR-146) can name lanes.
+gh api "repos/expat-ready/xpatready/pulls?state=open&per_page=100" > "$STATE_DIR/open-pulls.json" 2>/dev/null || rm -f "$STATE_DIR/open-pulls.json"   # a PR named in the line counts as a push
+lsw=$(python3 -I "$TOOLS/lane-start-watch.py" --state "$RECS/STATE.md" --view "${APP_VIEW_FILE:-$TOOLS/../state/app-view-latest.txt}" --repo "$ROOT" --pulls "$STATE_DIR/open-pulls.json" 2>&1)
+grep -qE '^(lanes running: |ACT   lane start: )' <<<"$lsw" || lsw="ACT   lane start: lane-start-watch.py did not run ($(head -1 <<<"$lsw"))"
+echo "$lsw"; act=$((act + $(grep -c '^ACT' <<<"$lsw"))); seen "$lsw"
+fresh "lane-start-watch.py: STATE.md in $RECS, the saved app view, origin/* as the last fetch saw it"
+# 13a2. LR-173 (founder P-861): dropped and deferred rows never get lost: register rows on main whose DROP names no other
+# home or whose DEFERRED names no trigger are one ACT; each DEFERRED row whose date trigger is due is an ACT.
+rr=$(python3 -I "$TOOLS/register-rows.py" lines --ref origin/main 2>&1); grep -qE '^(deferred: |ACT   )' <<<"$rr" || rr="ACT   register rows: register-rows.py did not run ($(head -1 <<<"$rr"))"
+echo "$rr"; act=$((act + $(grep -c '^ACT' <<<"$rr"))); seen "$rr"
+fresh "register-rows.py lines: the lab register on origin/main (step 0b's fetch)"
 # 13b. Ready rows per lane (E11, P-599 (1): at least two ready rows per lane at all times): the board's own count
 # (data.json › backlog.by_lane) for the four /next lanes; one ACT per lane under two, an unread count is an ACT too.
 lr=$(python3 -I "$TOOLS/owed-watch.py" lanes --board "$BOARD" 2>&1); echo "$lr"; act=$((act + $(grep -c '^ACT' <<<"$lr"))); seen "$lr"
@@ -439,5 +494,17 @@ fresh "focus-truth.py: focus-list.md and qa/CAPABILITIES.md on origin/main (fetc
 cs=$(python3 -I "$TOOLS/flow-constraint.py" --runs-waiting "$STATE_DIR/runs-waiting.json" --board "$BOARD" \
   --save "$STATE_DIR/constraint.json" ${FLOW_FACTS:+--facts "$FLOW_FACTS"} 2>&1); echo "$cs"; act=$((act + $(grep -c '^ACT' <<<"$cs")))
 fresh "flow-constraint.py: ci runs, PRs and merges (gh.sh), runs-waiting.json from step 2c, the board as step 11 accepted it (over $FRESH_MAX_MIN min: not measured)"
+# LR-174: this run's GitHub cost from the x-ratelimit headers, logged per script; a script over its budget line is an ACT.
+gs=$(bash "$TOOLS/github-meter.sh" stop lead-watch-full "$GH_METER_START" 2>&1); echo "$gs"; rm -f "$GH_METER_START"
+gb=$(bash "$TOOLS/github-meter.sh" budget 2>&1) || ACT "github budget: $(grep '^FAIL' <<<"$gb" | sed 's/^FAIL  //' | paste -sd ';' -) (github-budget.tsv; cut its calls, LR-098)"
+# LR-168 (founder A455): the Lead's copy pushes this check's stamp to lead/check-stamp, which .github/workflows/lead-gap.yml
+# judges every 10 min with no Mac running (a red lead-check-gap status on main over 20 min). Not pushed is an ACT.
+if [ "${LEAD_STAMP_PUSH:-on}" != off ] && case "$(bash "$TOOLS/lane.sh" whoami 2>/dev/null)" in lead|lead-stale) true;; *) false;; esac; then
+  sp=$(bash "$TOOLS/lead-stamp.sh" push "$TOOLS" 2>&1) && echo "$sp" || ACT "$sp"; fi
+# LR-167 (founder A455): the end-of-run stamp the Lead's Stop hook asks of a check turn (lead-check-guard.sh): written only
+# here, after every step ran, as "<epoch> <commits this script's copy is behind origin/main> <its head> <minutes arg>".
+# Behind is counted on origin/main as step 0b fetched it; after a failed fetch it can read low (the next fetch corrects it).
+fb=$(git -C "$TOOLS" rev-list --count HEAD..origin/main 2>/dev/null || echo 9999)
+echo "$(date +%s) $fb $(git -C "$TOOLS" rev-parse HEAD 2>/dev/null) $SINCE" > "$STATE_DIR/full-check.$$" && mv -f "$STATE_DIR/full-check.$$" "$STATE_DIR/full-check"
 echo "spent $((SECONDS - PRE_T0)) s in all · slowest early jobs: $(pre_seconds)"   # each step says its own seconds (2 s and more, at its stamp)
 exit "$act"

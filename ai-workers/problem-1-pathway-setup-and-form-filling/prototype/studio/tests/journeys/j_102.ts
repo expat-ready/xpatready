@@ -37,11 +37,12 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j102", PORT = Number(process.argv[3] ?? 4473), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -73,7 +74,7 @@ const door = async (token: string, q: string) => (await doorRows(token, q))?.map
 /** The box shows exactly the door's rows: the same kinds and titles, one for one (the box draws no addresses). */
 const sameRows = (box: { kind: string; text: string }[], rows: Row[] | null) => !!rows && box.length === rows.length && rows.every((r) => box.some((b) => b.kind === r.kind && b.text.startsWith(r.title)));
 
-const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
 const errors: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true }).catch(() => undefined);
 const settle = async (p: Page) => { await p.locator("main").first().waitFor({ timeout: 30_000 }).catch(() => undefined); await p.locator("[data-loading]").first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => undefined); await p.waitForTimeout(250); };

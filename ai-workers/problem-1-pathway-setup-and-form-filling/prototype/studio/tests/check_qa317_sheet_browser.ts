@@ -12,10 +12,11 @@
 // product/screens/QA-317/screenshots/. It resets its copy and loads the configured checkpoint itself. US$0, no live AI.
 //   zsh studio/tools/isolated.sh runtime_q317 4437 start && tsx studio/tests/check_qa317_sheet_browser.ts 4437 xr_studio_runtime_q317
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { AUTHOR, CLIENT, OFFICER, PORT, call, fillEverything, itemsOf, needVisitorVisa, openCase, prepare, yearsAgo } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "QA-317", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -37,7 +38,7 @@ const ITEM = online[0].id, SPOUSE_ITEM = itemsOf(p0, S, "IMM 5257").find((i) => 
 if (!SPOUSE_ITEM) { console.log("STOP  setup: the spouse's IMM 5257 should be Online too on release 2"); process.exit(2); }
 const api = async () => (await call("GET", `/runtime/items/${ITEM}/answer-sheet`, undefined, OFFICER)).body as Sheet;
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
 await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE });
 const p = await ctx.newPage(); const errs: string[] = [];

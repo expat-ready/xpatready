@@ -22,6 +22,19 @@ out=$(PATH="$T/bin:$PATH" FX_PRS="$T/prs.json" REPO=o/r GH_TOKEN=x bash "$TOOLS/
 ok "(1) the tech lead's lead/* branch is not checked (its records go through records PRs)" "$([ $r = 0 ] && echo "$out" | grep -q 'tech-lead branch' && echo 1)" "exit $r: $out"
 po '[]' down; ok "(1) GitHub unreadable: a warning, not a block" "$([ $r = 0 ] && echo "$out" | grep -q '^warn' && echo 1)" "exit $r: $out"
 grep -q 'pr-open-guard.sh' "$ROOTD/.githooks/pre-push"; ok "(1) .githooks/pre-push runs pr-open-guard.sh" "$([ $? = 0 ] && echo 1)"
+# A455: a branch restarted from main after its PR merged passes by itself; a push that lacks the merge commit, or a
+# closed-unmerged PR, still refuses; no sha given keeps the old answer.
+G="$T/g"; git init -q "$G"; gg() { git -C "$G" -c user.email=t@example.invalid -c user.name=t -c commit.gpgsign=false "$@"; }
+gg commit -q --allow-empty -m base; OLD=$(gg rev-parse HEAD); gg commit -q --allow-empty -m merge; MC=$(gg rev-parse HEAD)
+gg commit -q --allow-empty -m newwork; NEW=$(gg rev-parse HEAD); gg checkout -q -b stale "$OLD"; gg commit -q --allow-empty -m stale; STALE=$(gg rev-parse HEAD)
+pos() { echo "$1" > "$T/prs.json"; out=$(cd "$G" && PATH="$T/bin:$PATH" FX_PRS="$T/prs.json" REPO=o/r GH_TOKEN=x bash "$TOOLS/pr-open-guard.sh" lane/x origin "$2" 2>&1); r=$?; }
+pos "[{\"number\":12,\"state\":\"closed\",\"merged_at\":\"2026-11-28T01:00:00Z\",\"merge_commit_sha\":\"$MC\"}]" "$NEW"
+ok "(1) A455: a branch restarted from main after its PR merged may be pushed (new work on the merge commit)" "$([ $r = 0 ] && echo "$out" | grep -q 'restarted from main after #12 merged' && echo 1)" "exit $r: $out"
+pos "[{\"number\":12,\"state\":\"closed\",\"merged_at\":\"2026-11-28T01:00:00Z\",\"merge_commit_sha\":\"$MC\"}]" "$STALE"
+ok "(1) A455: a push that does not hold the merge commit (old base) is still refused" "$([ $r = 1 ] && echo "$out" | grep -q '#12 merged' && echo 1)" "exit $r: $out"
+pos "[{\"number\":12,\"state\":\"closed\",\"merged_at\":\"2026-11-28T01:00:00Z\",\"merge_commit_sha\":\"$MC\"},{\"number\":9,\"state\":\"closed\",\"merged_at\":null}]" "$NEW"
+ok "(1) A455: a closed, unmerged PR on the branch still refuses even on main's history" "$([ $r = 1 ] && echo "$out" | grep -q '#9 closed' && echo 1)" "exit $r: $out"
+grep -q 'pr-open-guard.sh" "${rref#refs/heads/}" "$1" "$lsha"' "$ROOTD/.githooks/pre-push"; ok "(1) A455: pre-push passes the pushed sha to the guard" "$([ $? = 0 ] && echo 1)"
 
 # (2) One model rule (P-788): every agent file and launch on Opus 5.5 medium; another only with "P-788 exception:".
 mkdir "$T/ag"; printf -- '---\nname: screen-reviewer\nmodel: opus\neffort: medium\n---\nbody model: sonnet\n' > "$T/ag/screen-reviewer.md"
@@ -90,10 +103,10 @@ grep -q 'pr-size.sh" "$CODE" 0' "$W" && grep -q 'contents: read' "$W" && grep -q
 printf '| R1.1 | X-1 | test | test |\n' > "$T/focus-list.md"
 lp() { out=$(jq -n --arg t "$1" --arg p "$2" '{tool_name:$t,tool_input:{prompt:$p}}' | FOCUS_LIST="$T/focus-list.md" bash "$TOOLS/lane-preflight.sh" --hook); }
 lp mcp__claude-code-remote__create_session "$GOOD"; ok "(7) a brief with no model and effort line is refused" "$(deny)" "$out"
-lp mcp__claude-code-remote__create_session "${GOOD/Duplicate check: /Duplicate check: $FRESH_DUP }"$'\nModel: Opus 5.5, effort: medium\nItem: R1.2'; ok "(7) a brief naming model and effort starts (R1.2 is Proven: wave 0, always open)" "$([ -z "$out" ] && echo 1)" "$out"
-lp mcp__claude-code-remote__create_session "$(printf '%s' "${GOOD/Duplicate check: /Duplicate check: $FRESH_DUP }" | sed 's/; stop after 3 tries//')"$'\nModel: Opus 5.5, effort: medium\nItem: R1.2'; ok "(7) ... and is refused with no stop rule next to its Done when (LR-121)" "$(deny)" "$out"
-lp mcp__claude-code-remote__create_session "/qa after-merge"$'\nModel: Opus 5.5, effort: medium'; ok "(7) a start naming no row (qa, standby) needs only the model and effort line" "$([ -z "$out" ] && echo 1)" "$out"
-lp mcp__claude-code-remote__create_session $'/next screens B124\nModel: Opus 5.5, effort: medium'; ok "(7) a /next brief naming a row (B124) still needs Done when and Duplicate check" "$(deny)" "$out"
+lp mcp__claude-code-remote__create_session "${GOOD/Duplicate check: /Duplicate check: $FRESH_DUP }"$'\nModel: Opus 5.5, effort: medium\nDo it yourself: gh, git and the built-in browser.\nItem: R1.2'; ok "(7) a brief naming model and effort starts (R1.2 is Proven: wave 0, always open)" "$([ -z "$out" ] && echo 1)" "$out"
+lp mcp__claude-code-remote__create_session "$(printf '%s' "${GOOD/Duplicate check: /Duplicate check: $FRESH_DUP }" | sed 's/; stop after 3 tries//')"$'\nModel: Opus 5.5, effort: medium\nDo it yourself: gh, git and the built-in browser.\nItem: R1.2'; ok "(7) ... and is refused with no stop rule next to its Done when (LR-121)" "$(deny)" "$out"
+lp mcp__claude-code-remote__create_session "/qa after-merge"$'\nModel: Opus 5.5, effort: medium\nDo it yourself: gh, git and the built-in browser.'; ok "(7) a start naming no row (qa, standby) needs only the model and effort line" "$([ -z "$out" ] && echo 1)" "$out"
+lp mcp__claude-code-remote__create_session $'/next screens B124\nModel: Opus 5.5, effort: medium\nDo it yourself: gh, git and the built-in browser.'; ok "(7) a /next brief naming a row (B124) still needs Done when and Duplicate check" "$(deny)" "$out"
 lp mcp__claude-code-remote__create_session "/qa after-merge"; ok "(7) ... and is refused without it" "$(deny)" "$out"
 jq -e '[.hooks.PreToolUse[] | select(.matcher | test("create_session")) | .hooks[].command | select(test("lane-preflight.sh --hook"))] | length == 1' "$ROOTD/.claude/settings.json" >/dev/null
 ok "(7) settings.json runs the preflight hook on create_session too" "$([ $? = 0 ] && echo 1)"
