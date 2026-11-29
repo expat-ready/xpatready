@@ -393,6 +393,8 @@ jobs:
           node "$P/tools/graph.mjs" --check
           python3 ai-workers/problem-1-pathway-setup-and-form-filling/official-sources/fetch_official_sources.py
           node "$S/tools/count-any.mjs" --against "${RANGE%%..*}"
+          python3 -I "$P/tools/utc-day-check.py" --self-test   # LR-138 second instance: "today" is not the UTC day
+          python3 -I "$P/tools/utc-day-check.py" "${RANGE%%..*}"   # added app-code lines that cut a timestamp to a day need "utc-day: <why>"
           bash "$P/tools/check-select-suites.sh"
           bash "$P/tools/check-select-graph.sh"   # E3: the coverage graph narrows a covered app file, never anything it cannot speak for
           bash "$P/tools/test-spd-2.sh"   # SPD-2 (P-802): per-area migration slots, the re-stamp check, suites by module
