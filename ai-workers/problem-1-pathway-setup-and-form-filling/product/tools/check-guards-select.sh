@@ -48,6 +48,7 @@ r=$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --ch
 ok "a changed-file list that cannot be read: every row" "$(grep -q '^# all: cannot read --changed' <<< "$r" && echo 1)" "$r"
 is "a guards.d file changed: the rows it defines" "$X/guards.d/OS-b.sh\n" "selected: 2 3 4 "
 is "a file added to a folder a test lists (sub/): that test's rows" "A\t$X/sub/new.txt\n" "selected: 2 3 4 "
+is "a file changed in a folder a test lists (sub/s.txt): that test's rows (it reads the whole folder)" "$X/sub/s.txt\n" "selected: 2 3 4 "
 is "a file added that a traced script names (later.sh, named in helper.sh): that test's rows" "A\t$X/later.sh\n" "selected: 2 3 4 "
 is "a file added that only a test not in the map names (new-tool.sh): no fail-closed, its rows run" "A\t$X/new-tool.sh\n" "selected: 4 "
 is "a file changed that only a test not in the map names (new-lib.sh): its rows run, no fail-closed" "$X/new-lib.sh\n" "selected: 4 "
@@ -85,6 +86,15 @@ r=$(PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --pl
 ok "the plan: every row on a full run, parts for about 8 min each (1320 s of rows + 80 of traced tests → 3)" "$(grep -qx "MODE all" <<< "$r" && grep -qx "PARTS 3" <<< "$r" && echo 1)" "$r"
 for bad in 0/3 4/3 x; do PATH="$T/bin:$PATH" python3 -I "$D/guards-select.py" --items "$T/items" --part "$bad" > /dev/null 2>&1; r=$?
   ok "--part $bad is refused (exit 2)" "$([ $r = 2 ] && echo 1)" "exit $r"; done
+# A Python file read from its byte-code copy (__pycache__/name.cpython-NNN.pyc) is mapped as the source, name.py
+# (review of 319ee3bee: a used copy's re-trace lost gh_graphql.py for check-gh-graphql.sh).
+mkdir -p "$D/__pycache__"; printf 'x\n' > "$D/lib_x.py"
+printf 'openat(AT_FDCWD, "y", O_RDONLY) = 3<%s/__pycache__/lib_x.cpython-313.pyc>\n' "$(cd "$R" && pwd -P)/$X" > "$T/tr"
+python3 -I "$D/guards-select.py" --check-trace check-new.sh "$T/tr" > "$T/o"; r=$?
+ok "a module read from __pycache__ is mapped as its source .py" "$([ $r = 0 ] && grep -qx "NEW check-new.sh	$X/lib_x.py" "$T/o" && echo 1)" "exit $r: $(cat "$T/o")"
+printf 'openat(AT_FDCWD, "y", O_RDONLY) = 3<%s/sub/new.txt>\n' "$(cd "$R" && pwd -P)/$X" > "$T/tr"
+python3 -I "$D/guards-select.py" --check-trace check-b.sh "$T/tr" > "$T/o"; r=$?
+ok "a new file in a folder the test's map lists is no stale line (a test that copies the folder reads what main adds)" "$([ $r = 0 ] && [ ! -s "$T/o" ] && echo 1)" "exit $r: $(cat "$T/o")"
 # --check-trace: what a plain test opened against its map lines
 printf 'openat(AT_FDCWD, "x", O_RDONLY) = 3<%s/a.sh>\n' "$(cd "$R" && pwd -P)/$X" > "$T/tr"
 python3 -I "$D/guards-select.py" --check-trace check-a.sh "$T/tr" > "$T/o"; r=$?

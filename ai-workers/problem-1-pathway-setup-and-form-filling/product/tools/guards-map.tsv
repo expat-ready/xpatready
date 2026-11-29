@@ -307,6 +307,7 @@ check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/t
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-approve.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-gate.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-dir.sh
+check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-pr.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-red-on-old.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-refusal-triple.sh
@@ -471,6 +472,7 @@ check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/t
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr128.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr132.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr136.sh
+check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155facts.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155names.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155suite.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr162.sh
@@ -594,6 +596,7 @@ check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/t
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-approve.py
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-gate.py
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-dir.sh
+check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-label.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh
 check-copy-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-pr.sh
@@ -760,7 +763,9 @@ check-gh-fallback.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product
 check-gh-fallback.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/gh.sh
 check-gh-fallback.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-gh-fallback.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
+check-gh-graphql.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/gh_graphql.py
 check-gh-graphql.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
+check-gh-graphql.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/proof-read-watch.py
 check-gh-graphql.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/sle-watch.py
 check-gh-graphql.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/test_gh_graphql.py
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/
@@ -904,6 +909,7 @@ check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produ
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-approve.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-gate.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-dir.sh
+check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-pr.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-red-on-old.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-refusal-triple.sh
@@ -1068,6 +1074,7 @@ check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produ
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr128.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr132.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr136.sh
+check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155facts.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155names.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155suite.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr162.sh
@@ -1191,6 +1198,7 @@ check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produ
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-approve.py
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-gate.py
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-dir.sh
+check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-label.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh
 check-github-budget.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-pr.sh
@@ -1347,6 +1355,7 @@ check-guard-parts.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product
 check-guard-parts.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr128.sh
 check-guard-parts.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr132.sh
 check-guard-parts.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr136.sh
+check-guard-parts.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155facts.sh
 check-guard-parts.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155names.sh
 check-guard-parts.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155suite.sh
 check-guard-parts.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr162.sh
@@ -1404,6 +1413,7 @@ check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr128.sh
 check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr132.sh
 check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr136.sh
+check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155facts.sh
 check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155names.sh
 check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155suite.sh
 check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr162.sh
@@ -1446,6 +1456,7 @@ check-guards-d.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-guards-select.sh	.github/workflows/guards.yml
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-burn-watch.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-guards.sh
+check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards-map.tsv
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards-select.py
@@ -1466,6 +1477,7 @@ check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produ
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr128.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr132.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr136.sh
+check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155facts.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155names.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155suite.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr162.sh
@@ -1723,6 +1735,7 @@ check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-approve.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-gate.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-dir.sh
+check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-pr.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-red-on-old.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-refusal-triple.sh
@@ -1887,6 +1900,7 @@ check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr128.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr132.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr136.sh
+check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155facts.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155names.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155suite.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr162.sh
@@ -2010,6 +2024,7 @@ check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/to
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-approve.py
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-gate.py
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-dir.sh
+check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-label.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh
 check-lead-age.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-pr.sh
@@ -2172,6 +2187,7 @@ check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/pro
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/bulk-delete-guard.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/burn-watch.py
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/capacity-watch.py
+check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/cg-only.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-kind.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-route.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-act-age.sh
@@ -2293,6 +2309,7 @@ check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/pro
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-approve.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-gate.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-dir.sh
+check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-pr.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-red-on-old.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-refusal-triple.sh
@@ -2457,6 +2474,7 @@ check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/pro
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr128.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr132.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr136.sh
+check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155facts.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155names.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155suite.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr162.sh
@@ -2580,6 +2598,7 @@ check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/pro
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-approve.py
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-gate.py
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-dir.sh
+check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-label.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh
 check-lead-watch-lite.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-pr.sh
@@ -2929,6 +2948,7 @@ check-orphan-checks.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produ
 check-orphan-checks.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr128.sh
 check-orphan-checks.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr132.sh
 check-orphan-checks.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr136.sh
+check-orphan-checks.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155facts.sh
 check-orphan-checks.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155names.sh
 check-orphan-checks.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155suite.sh
 check-orphan-checks.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr162.sh
@@ -3103,6 +3123,9 @@ check-records-dir.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product
 check-records-dir.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/current-lead.sh
 check-records-dir.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-records-dir.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-dir.sh
+check-records-keep-facts.sh	.github/workflows/pr-rules.yml
+check-records-keep-facts.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
+check-records-keep-facts.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py
 check-records-pr.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-docs.sh
 check-records-pr.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/current-lead.sh
 check-records-pr.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
@@ -3134,6 +3157,7 @@ check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prod
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/bulk-delete-guard.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/burn-watch.py
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/capacity-watch.py
+check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/cg-only.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-kind.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-route.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-act-age.sh
@@ -3256,6 +3280,7 @@ check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prod
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-approve.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-gate.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-dir.sh
+check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-pr.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-red-on-old.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-register-rows.sh
@@ -3423,6 +3448,7 @@ check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prod
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-approve.py
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-gate.py
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-dir.sh
+check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-label.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh
 check-refusal-triple.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-pr.sh
@@ -3690,6 +3716,7 @@ check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-approve.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-ready-gate.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-dir.sh
+check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-pr.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-red-on-old.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-refusal-triple.sh
@@ -3853,6 +3880,7 @@ check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr128.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr132.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr136.sh
+check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155facts.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155names.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr155suite.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guards.d/OS-0lr162.sh
@@ -3976,6 +4004,7 @@ check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-approve.py
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-gate.py
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-dir.sh
+check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-label.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh
 check-session-start-size.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-pr.sh

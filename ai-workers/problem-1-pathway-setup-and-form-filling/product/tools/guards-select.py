@@ -9,8 +9,9 @@ many parts to start.
     printing the lines to add. A test not in the map yet runs, with all its rows, on every PR (fail closed, per test).
   * Selection. A plain test runs when a changed file is one it opened; its map can only go stale when it, or a file it
     opens, changes, and that PR runs and traces it. A mutation row (guard|file|edit|test) runs when a changed file is
-    its file, its guards.d file or a file its test opened; for an added, deleted or renamed file also when its test
-    listed that file's folder, listed the repository through git (ls-files, grep: .git/index), or opened a script
+    its file, its guards.d file, a file its test opened, or a file in a folder its test listed (a test that copies or
+    reads a whole folder reads what is added to it); for an added, deleted or renamed file also when its test listed
+    the repository through git (ls-files, grep: .git/index), or opened a script
     that names the file. Everything runs (fail closed) when there is no changed-file list (not a pull request's test
     merge, git failed), the runner changed (RUNNER), or a changed file on guards.yml's paths is in no test's map, no
     row's file and not named by a new test (unmapped). Files off guards.yml's paths cannot change a guard. With a
@@ -52,6 +53,7 @@ DEFAULT_ROW_S, DEFAULT_TEST_S = 20.0, 5.0
 TRACE_FACTOR = 4.5       # a test under strace takes about 4-4.5 times as long (check-queue-gate.sh: 77 s, traced 349 s)
 STRACE = ["strace", "-f", "-qq", "-y", "-e", "trace=open,openat", "-e", "signal=none"]
 INDEX = ".git/index"     # a map line for a test that listed the repository through git (ls-files, grep)
+PYC = re.compile(r"^([A-Za-z0-9_.-]+?)\.[a-z]+-\d+(?:\.opt-\d)?\.pyc(?:\.\d+)?$")   # name.cpython-313[.opt-1].pyc[.tmp]
 OPENED = re.compile(r"= \d+<(/[^>]*)>")
 
 
@@ -115,8 +117,16 @@ def traced(log):
         if not p.startswith(ROOT + os.sep):
             continue
         rel = os.path.relpath(p, ROOT)
-        if rel == ".git" or rel.startswith(".git" + os.sep) or "__pycache__" in rel.split(os.sep):
-            continue   # git's other files; Python's byte-code cache (written, never a source)
+        parts = rel.split(os.sep)
+        if "__pycache__" in parts:   # Python opened its byte-code copy, not the source: the source is the read
+            m = PYC.match(parts[-1])
+            if not m or parts[-2] != "__pycache__":
+                continue
+            rel = os.sep.join(parts[:-2] + [m.group(1) + ".py"])
+            if not os.path.isfile(os.path.join(ROOT, rel)):
+                continue
+        if rel == ".git" or rel.startswith(".git" + os.sep):
+            continue   # git's other files
         seen.add(rel + "/" if os.path.isdir(p) else rel)
     return seen
 
@@ -217,9 +227,9 @@ def select(tests, rows, changed, why=None):
     reached = set()
     for s, p in mine:
         base, d = os.path.basename(p), os.path.dirname(p) + "/"
-        ts = {t for t in alltests if p in files[t]}
+        ts = {t for t in alltests if p in files[t] or d in files[t]}   # a listed folder: the test reads what is in it
         if s in "ADR":   # whether it exists matters: a folder listing, or a script that names the file
-            ts |= {t for t in alltests if d in files[t] or INDEX in files[t] or any(names(f, base) for f in scripts[t])}
+            ts |= {t for t in alltests if INDEX in files[t] or any(names(f, base) for f in scripts[t])}
         ts |= {t for t in new if names(TREL + t, base)}
         if not ts and p not in srcs and s != "D":
             return "all", "unmapped (no test reads it): " + p, alltests, every
@@ -282,7 +292,9 @@ def check_trace(test, log):
         for l in lines:
             print("NEW " + l)
         return 0
-    miss = [l for l in lines if l.split("\t")[1] not in mp[test]]
+    # a file in a folder the test's map lists (it copies or reads the whole folder) is mapped: new files there are no news
+    miss = [l for l in lines if l.split("\t")[1] not in mp[test]
+            and os.path.dirname(l.split("\t")[1]) + "/" not in mp[test]]
     for l in miss:
         print("STALE " + l)
     return 1 if miss else 0
