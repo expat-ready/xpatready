@@ -103,8 +103,8 @@ if not hook("opus", "high"): bad.append("agent-model-guard.sh --hook lets a high
 if hook("opus", "medium") or hook("", ""): bad.append("agent-model-guard.sh --hook denies an Opus-medium launch (P-788)")
 def brief(text):
     return subprocess.run(["bash", os.path.join(HERE, "brief-check.sh"), "--brief"], input=text, capture_output=True, text=True).returncode
-if brief("Model: Fable 5.2, effort: high. You are a standby.") == 0: bad.append("brief-check.sh --brief passes a Fable-high brief (P-788)")
-if brief("Model: Opus 5.5, effort: medium. You are a standby.") != 0: bad.append("brief-check.sh --brief refuses an Opus-medium brief")
+if brief("Model: Fable 5.2, effort: high. You are a standby.\nDo it yourself: gh and git.") == 0: bad.append("brief-check.sh --brief passes a Fable-high brief (P-788)")
+if brief("Model: Opus 5.5, effort: medium. You are a standby.\nDo it yourself: gh and git.") != 0: bad.append("brief-check.sh --brief refuses an Opus-medium brief")
 
 for b in bad:
     print("MODEL RULE:", b)
