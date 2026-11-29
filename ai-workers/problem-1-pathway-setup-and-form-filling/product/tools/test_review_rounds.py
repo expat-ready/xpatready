@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for review-rounds.py (ENF-783a, P-783 (1), P-293): a test PR with a third reviewer round fails; the same PR
-with the Lead's "Lead allows round 3:" line passes. Runs the tool as `python3 -I` on comment files. US$0, no network.
+with the Lead's "Lead allows round 3:" line passes, and so does one with a fresh reviewer's decision (Lead 17). Runs the tool as `python3 -I` on comment files. US$0, no network.
   python3 -I product/tools/test_review_rounds.py
 """
 import json
@@ -164,6 +164,40 @@ class ReviewRounds(unittest.TestCase):
         os.unlink(f.name)
         self.assertEqual(r.returncode, 2)
         self.assertIn("failing closed", r.stdout)
+
+
+SHA3 = "aaaabbbbccccddddeeeeffff0000111122223333"
+R4 = c("Reviewer: Approve %s" % SHA3, cid=4)                      # a fourth round, on yet another head
+
+
+class FreshReviewer(unittest.TestCase):
+    """Lead 17 (29 Nov): a fresh independent reviewer's decision, not a Lead allowance, lets round 3+ go on."""
+
+    def test_four_rounds_refused_then_a_fresh_approve_passes(self):
+        self.assertEqual(run([R1, R2, R3, R4])[0], 1)
+        rc, out = run([R1, R2, R3, R4, c("Fresh reviewer: Approve %s\n\nWhole PR read." % SHA3, cid=5)])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("1 reviewer round(s)", out)
+
+    def test_the_refusal_names_the_fresh_reviewer_line(self):
+        self.assertIn("Fresh reviewer: <verdict> <sha>", run([R1, R2, R3])[1])
+
+    def test_a_fresh_reviewer_has_one_more_round_then_the_limit(self):
+        f = c("**Fresh reviewer: Changes**\nImportant: x.", cid=5)
+        self.assertEqual(run([R1, R2, R3, f, c("Reviewer: Approve %s" % SHA, cid=6)])[0], 0)
+        self.assertEqual(run([R1, R2, R3, f, c("Reviewer: Approve %s" % SHA, cid=6), c("Reviewer: Changes", cid=7)])[0], 1)
+
+    def test_ready_lines_repeating_the_fresh_approve_are_the_same_round(self):
+        f = c("Fresh reviewer: Approve %s" % SHA3, cid=5)
+        rc, out = run([R1, R2, R3, R4, f, c("Reviewer: Approve %s\nReady for Lead read %s" % (SHA3, SHA3), cid=6)])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("1 reviewer round(s)", out)
+
+    def test_a_fresh_line_without_write_access_or_from_a_bot_or_in_prose_is_not_seen(self):
+        for f in (c("Fresh reviewer: Approve %s" % SHA3, assoc="CONTRIBUTOR", cid=5),
+                  c("Fresh reviewer: Approve %s" % SHA3, login="github-actions[bot]", typ="Bot", cid=5),
+                  c("A fresh reviewer: Approve %s would help." % SHA3, cid=5)):
+            self.assertEqual(run([R1, R2, R3, R4, f])[0], 1, f["body"])
 
 
 if __name__ == "__main__":
