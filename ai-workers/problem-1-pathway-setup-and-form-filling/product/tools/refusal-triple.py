@@ -18,7 +18,7 @@ import os, re, sys
 GUARDS = ["agent-model-guard.sh", "away-guard.sh", "founder-click-guard.sh",
           "lane-preflight.sh", "lead-check-guard.sh", "merge-guard.sh",
           "queued-push-guard.sh", "resource-claim-guard.sh", "stop-check.sh", "ist-time-guard.py",
-          "shell-trap-guard.py", "main-copy-suite-guard.py", "start-cap-guard.py"]
+          "shell-trap-guard.py", "main-copy-suite-guard.py", "start-cap-guard.py", "outside-write-guard.py"]
 WINDOW = 4
 SITE = re.compile(r'permissionDecision"?\s*:\s*"deny"|decision"?\s*:\s*"block"|reasons="(\$reasons)?- (?!note:)')   # a stop-check part is a site too (its "- note:" line is not a refusal)
 RULE = re.compile(r'Rule [A-Z][A-Za-z]*-?[0-9][0-9A-Za-z()]*:')

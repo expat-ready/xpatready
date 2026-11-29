@@ -1448,6 +1448,7 @@ check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produ
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-hooks-wired.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lab-cap.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lane-wait-guard.sh
+check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-outside-write-guard.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-product-brake.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-start-cap-guard.sh
@@ -3537,6 +3538,14 @@ check-outside-deps-watch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/
 check-outside-deps-watch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-outside-deps-watch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
 check-outside-deps-watch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/outside-deps-watch.py
+check-outside-write-guard.sh	.claude/settings.json
+check-outside-write-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/app-token.sh
+check-outside-write-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/gh.sh
+check-outside-write-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
+check-outside-write-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/main-copy-suite-guard.py
+check-outside-write-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/outside-write-guard.py
+check-outside-write-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/queued-push-guard.sh
+check-outside-write-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/shell-trap-guard.py
 check-owed-watch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-owed-watch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-watch.sh
 check-owed-watch.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/owed-watch.py
