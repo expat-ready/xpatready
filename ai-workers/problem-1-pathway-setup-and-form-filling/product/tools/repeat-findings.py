@@ -182,6 +182,10 @@ def self_test():
             or any(r["covered"] for r in summarise(group(found), [(words("test proves nothing"), "REVIEW.md §1")], 3))),
         ("a handled key not shared by the group does not cover it", not any(r["covered"] for r in summarise(group(found), [(words("calendar timezone rounding"), "x")], 3))),
         ("a screens folder and the PR its review names count as one PR", summarise(group(findings_in("Major: no permission check on the write path route\n", "screens/X") + findings_in("Major: no permission check on the write path route\n", "#77") + findings_in("Major: no permission check on the write path route\n", "#78")), [], 3, {"screens/X": {"#77"}}) == []),
+        ("a handled key word only one PR of the group uses does not cover it (shared across 2+ PRs only)",
+            not any(r["covered"] for r in summarise(group(found), [(words("missing permission check"), "x")], 3) if "permission" in r["label"])
+            and any(r["covered"] for r in summarise(group(found), [(words("permission check write"), "x")], 3) if "permission" in r["label"])),
+        ("a two-word handled key is refused even with a where", read_handled_text("permission check\tREVIEW.md §1\n")[1] != []),
         ("a handled line without a where is refused", read_handled_text("test proves nothing\n")[1] != []),
         ("two findings in one source count once", summarise(group(findings_in("Major: no permission check on the write path route\nMinor: permission check missing on the write path route\n", "#9")), [], 2) == []),
     ]
