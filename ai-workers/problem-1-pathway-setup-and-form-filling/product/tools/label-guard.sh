@@ -4,7 +4,8 @@
 # added to one (F4; pull_request_target, so the guard is main's copy and a PR cannot change it). When the PR carries `review: approved`, its head must be reviewed: walking
 # back from the head along first parents, every step must be a pure merge of main (P-318 (1): the merge is exactly what
 # git's own merge gives with no conflict, its second parent is on main, and it changes none of the PR's own files, or,
-# LR-148, changes them but leaves the PR's own diff against its base line for line the same) until a commit with a
+# LR-148, changes them but leaves the PR's own diff against its base line for line the same: the reviewed text is
+# unchanged, not its behaviour; main's code around it is proved by the suites on the merged head) until a commit with a
 # reviewer Approve: a PR comment line "Reviewer: Approve <7 to 40 hex characters of its SHA>", or a GitHub review
 # APPROVED on it, by someone with write access (OWNER, MEMBER, COLLABORATOR). Otherwise the label comes off and a
 # comment says why. The walk starts from the PR's head as GitHub reads it now, never from the push's "before", so a

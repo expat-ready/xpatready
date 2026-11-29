@@ -48,7 +48,9 @@ git checkout -q -b m2 "$c1"; git merge -q --no-edit main >/dev/null 2>&1; mine=$
 # LR-148: main changes line 1 too (a conflict with c1), and main makes c1's own change (the PR's diff then shrinks).
 git checkout -q -b mc main; sed -i.bak 's/^one$/ONE/; s/^1$/ONE/' a.txt; rm -f a.txt.bak; git commit -qam "main: a line 1"; mainc=$(git rev-parse HEAD)
 git checkout -q -b m7 "$c1"; git merge -q --no-edit "$mainc" >/dev/null 2>&1; sed -i.bak '/^[<=>|]\{7\}/d; /^ONE$/d' a.txt; rm -f a.txt.bak; git add a.txt; git commit -qm "merge, conflict resolved"; resolved=$(git rev-parse HEAD)
-git checkout -q -b m8 "$c1"; git merge -q --no-edit "$mainc" >/dev/null 2>&1; git add a.txt; git commit -qm "merge, markers committed"; markers=$(git rev-parse HEAD)
+# Markers committed exactly as the guard's own merge-tree writes them (review M1 on #4271: \`git merge\`'s labels differ, so
+# a fixture made by git merge was caught by the tree test, never by the conflict test it is meant to prove).
+mtree=$(git merge-tree --write-tree "$c1" "$mainc" 2>/dev/null | head -1); markers=$(git commit-tree "$mtree" -p "$c1" -p "$mainc" -m "merge, markers committed")
 git checkout -q -b ms main; sed -i.bak 's/^1$/one/' a.txt; rm -f a.txt.bak; echo s > s.txt; git add -A; git commit -qm "main: the PR's change too"; mains=$(git rev-parse HEAD)
 git checkout -q -b m9 "$c1"; git merge -q --no-edit "$mains" >/dev/null 2>&1; same=$(git rev-parse HEAD)
 git checkout -q -b side "$c1"; echo x > d.txt; git add d.txt; git commit -qm side; git checkout -q -b m4 "$c1"; git merge -q --no-edit side; notmain=$(git rev-parse HEAD)
@@ -111,9 +113,10 @@ ok "LR-148 fixture: main's line 1 conflicts with the PR's (git's own merge exits
 MREF=mc guard "$c1" "$resolved" "$label" "$(cm "Reviewer: Approve $c1")"
 ok "LR-148: a merge of main whose conflict was resolved by hand loses the label" "$(removed)" "$out / $log"
 echo "$out" | grep -q "has conflicts in git's own merge"; ok "LR-148: ... saying the merge had conflicts" "$([ $? = 0 ] && echo 1)" "$out"
-grep -q '^<<<<<<<' <(git -C "$R" show "$markers:a.txt"); ok "LR-148 fixture: the markers commit holds git's conflict markers" "$([ $? = 0 ] && echo 1)" ""
+grep -q '^<<<<<<<' <(git -C "$R" show "$markers:a.txt"); ok "LR-148 fixture: the markers commit holds git's conflict markers, in exactly merge-tree's tree" "$([ $? = 0 ] && [ "$(git -C "$R" rev-parse "$markers^{tree}")" = "$(git -C "$R" merge-tree --write-tree "$c1" "$mainc" 2>/dev/null | head -1)" ] && echo 1)" ""
 MREF=mc guard "$c1" "$markers" "$label" "$(cm "Reviewer: Approve $c1")"
 ok "LR-148: a conflicted merge committed as git left it (markers, the same tree as merge-tree's answer) loses the label" "$(removed)" "$out / $log"
+echo "$out" | grep -q "has conflicts in git's own merge"; ok "LR-148: ... on the conflict test (the tree test alone would pass it)" "$([ $? = 0 ] && echo 1)" "$out"
 MREF=ms guard "$c1" "$same" "$label" "$(cm "Reviewer: Approve $c1")"
 ok "LR-148: a clean merge where main already made the PR's change (the PR's own diff changes) loses the label (fails closed)" "$(removed)" "$out / $log"
 echo "$out" | grep -q "and the PR's own diff with them"; ok "LR-148: ... saying the PR's own diff changed" "$([ $? = 0 ] && echo 1)" "$out"
