@@ -10,10 +10,10 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Panel, Table } from "@/components/ui/controls";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { endSession, setStaffToken, staffApi, StaffApiError, staffToken, useStaffToken } from "@/modules/platform/session";
-import { money } from "../invoices/contract";
+import { day, money } from "../invoices/contract";
 import { accountTitle, lineWords, linesOf, PAGE, periodProblem, periodQuery, SEND_KEY, Sent, sendBody, sentWords, StatementPage, WORDING, type Period } from "./contract";
 
-const at = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const at = (iso: string) => day(iso.slice(0, 10));
 
 /** The PDF needs the bearer token, so it is fetched and saved, not linked (as the invoice PDF). */
 async function downloadPdf(base: string, q: Record<string, string>) {
@@ -42,6 +42,7 @@ function Preview({ base, period }: { base: string; period: Period }) {
   if (!first.accounts.length) return <p data-statement-empty className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-text-muted">No entries for this client in this period.</p>;
   return (
     <div className="flex flex-col gap-5" data-statement-preview data-trust-shows={first.trustShows || undefined}>
+      <p className="text-xs text-text-muted">The PDF prints these accounts, then today's summary{first.trustShows ? " and the money held in trust per case" : ""}.</p>
       {first.accounts.map((a) => {
         const rows = linesOf(items, a);
         return (
@@ -91,7 +92,9 @@ function StatementPanel({ open, onOpenChange, base, name, returnFocus }: { open:
   const [pdfBusy, setPdfBusy] = React.useState(false), [pdfError, setPdfError] = React.useState<string | null>(null);
   const sending = React.useRef(false), result = React.useRef<HTMLDivElement>(null);
   const period: Period = mode === "EVERYTHING" ? { mode } : { mode, from, to };
-  const local = periodProblem(period), shown = local ?? (refusal && (refusal.field === "from" || refusal.field === "to") ? { field: refusal.field, words: refusal.words } : null);
+  const local = periodProblem(period), shown = (local && (from || to) ? local : null) ?? (refusal?.field === "from" && mode === "DATES" ? { field: "from", words: refusal.words } : null);
+  // review I1: the API's `to` names both the recipient (no or a bad email address) and the end date (over 5,000 lines), so a
+  // `to` refusal is never put on the To date field; it shows in the banner whatever the period.
   const send = async () => {
     if (sending.current || local) return;
     sending.current = true; setBusy(true); setRefusal(null);
@@ -106,7 +109,7 @@ function StatementPanel({ open, onOpenChange, base, name, returnFocus }: { open:
   const pdf = async () => { setPdfBusy(true); setPdfError(null); try { await downloadPdf(base, periodQuery(period)); } catch (x) { setPdfError(x instanceof StaffApiError ? x.message : "Could not download the PDF. Please try again."); } finally { setPdfBusy(false); } };
   const words = done ? sentWords(done, name) : null;
   return (
-    <Panel open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }} title="Send statement" description={`A statement for ${name}, sent now by you.`} returnFocus={returnFocus}
+    <Panel open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }} title="Send statement" description="Sent now by you, to the client below." returnFocus={returnFocus}
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>Close</Button>
         {done && done.email !== "NOT_SENT" ? null : <Button onClick={() => void send()} busy={busy} disabled={busy || !!local} data-statement-send>Send statement</Button>}</>}>
       <div className="flex flex-col gap-5" data-statement-panel>
@@ -117,19 +120,19 @@ function StatementPanel({ open, onOpenChange, base, name, returnFocus }: { open:
           <label className="flex items-center gap-2 text-sm"><input type="radio" name="statement-period" checked={mode === "DATES"} onChange={() => setMode("DATES")} data-period="DATES" />Dates</label>
           {mode === "DATES" ? (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="From" error={shown?.field === "from" ? shown.words : null}><Input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setRefusal(null); }} data-period-from /></Field>
-              <Field label="To" error={shown?.field === "to" ? shown.words : null}><Input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setRefusal(null); }} data-period-to /></Field>
+              <Field label="From date" error={shown?.field === "from" ? shown.words : null}><Input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setRefusal(null); }} data-period-from /></Field>
+              <Field label="To date" error={shown?.field === "to" ? shown.words : null}><Input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setRefusal(null); }} data-period-to /></Field>
             </div>
           ) : null}
         </fieldset>
         <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-          <div className="min-w-0"><dt className="text-xs font-medium text-text-muted">To</dt><dd className="[overflow-wrap:anywhere]" data-statement-to>{name}</dd><dd className="text-xs text-text-muted">Their email address on file; no copies.</dd></div>
+          <div className="min-w-0"><dt className="text-xs font-medium text-text-muted">Send to</dt><dd className="[overflow-wrap:anywhere]" data-statement-to>{name}</dd><dd className="text-xs text-text-muted">Their email address on file; no copies.</dd></div>
           <div className="min-w-0"><dt className="text-xs font-medium text-text-muted">Wording</dt><dd data-statement-wording>{WORDING}</dd><dd className="text-xs text-text-muted">Fixed for now (Sample wording).</dd></div>
         </dl>
-        {refusal && !(refusal.field === "from" || refusal.field === "to") ? <Notice tone="danger" title="Nothing was sent"><span data-statement-refusal>{refusal.words}</span></Notice> : null}
+        {refusal && !(refusal.field === "from" && mode === "DATES") ? <Notice tone="danger" title="Nothing was sent"><span data-statement-refusal>{refusal.words}</span></Notice> : null}
         <section aria-labelledby="statement-preview-h" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 id="statement-preview-h" className="text-base font-semibold">What {name} gets</h3>
+            <h3 id="statement-preview-h" className="text-base font-semibold">Statement accounts</h3>
             <Button variant="outline" size="sm" busy={pdfBusy} disabled={pdfBusy || !!local} onClick={() => void pdf()} data-statement-pdf>Download PDF</Button>
           </div>
           {pdfError ? <Notice tone="danger" title="Could not download the PDF"><span data-statement-pdf-error>{pdfError}</span></Notice> : null}

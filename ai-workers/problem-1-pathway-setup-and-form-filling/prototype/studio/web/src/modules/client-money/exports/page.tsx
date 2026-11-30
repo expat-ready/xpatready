@@ -81,36 +81,39 @@ function Status({ id, onAgain }: { id: string; onAgain: () => void }) {
         </>
       ) : null}
       {problem ? <Notice tone="danger" title="Could not download the file"><span data-export-download-error>{problem}</span></Notice> : null}
-      {state !== "QUEUED" ? <div>{again}</div> : null}
+      <div>{again}</div>
     </section>
   );
 }
 
-function Start({ trustShows, onStarted }: { trustShows: boolean; onStarted: (id: string) => void }) {
+function Start({ trustShows, trustUnknown, onStarted }: { trustShows: boolean; trustUnknown: boolean; onStarted: (id: string) => void }) {
   const offered = kindsFor(trustShows);
   const [from, setFrom] = React.useState(() => thisMonth().from), [to, setTo] = React.useState(() => thisMonth().to), [kinds, setKinds] = React.useState<Kind[]>(offered);
-  const [tried, setTried] = React.useState(false);
-  const start = useMutation({ mutationFn: async () => ExportState.parse(await staffApi(`${API}`, { method: "POST", json: { id: crypto.randomUUID(), from, to, kinds: offered.filter((k) => kinds.includes(k)) } })), onSuccess: (x) => onStarted(x.id) });
+  const [tried, setTried] = React.useState(false), id = React.useRef<string | null>(null), sending = React.useRef(false);
+  // break m1: one export id per form, sent again by any repeat of Start (the API answers the same id once), and a ref guard
+  const start = useMutation({ mutationFn: async () => { id.current ??= crypto.randomUUID(); return ExportState.parse(await staffApi(`${API}`, { method: "POST", json: { id: id.current, from, to, kinds: offered.filter((k) => kinds.includes(k)) } })); },
+    onSuccess: (x) => onStarted(x.id), onSettled: () => { sending.current = false; } });
   const local = periodProblem(from, to), none = !kinds.length;
   const e = start.error instanceof StaffApiError ? start.error : null, apiField = e ? (["from", "to", "kinds"].find((f) => e.field(f)) ?? null) : null;
   const err = (f: "from" | "to") => (tried && local?.field === f ? local.words : apiField === f ? e!.field(f) : null);
-  const go = () => { setTried(true); if (local || none || start.isPending) return; start.mutate(); };
+  const go = () => { setTried(true); if (local || none || sending.current) return; sending.current = true; start.mutate(); };
   return (
     <form className="flex flex-col gap-5 rounded-xl border border-border bg-surface-raised p-4" aria-labelledby="start-h" onSubmit={(ev) => { ev.preventDefault(); go(); }} data-export-start>
       <h2 id="start-h" className="text-lg font-semibold">New export</h2>
       <div className="grid max-w-md grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="From" error={err("from")}><Input type="date" value={from} onChange={(ev) => setFrom(ev.target.value)} data-export-from /></Field>
-        <Field label="To" error={err("to")}><Input type="date" value={to} onChange={(ev) => setTo(ev.target.value)} data-export-to /></Field>
+        <Field label="From" error={err("from")}><Input type="date" value={from} onChange={(ev) => { setFrom(ev.target.value); id.current = null; }} data-export-from /></Field>
+        <Field label="To" error={err("to")}><Input type="date" value={to} onChange={(ev) => { setTo(ev.target.value); id.current = null; }} data-export-to /></Field>
       </div>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-xs font-medium text-text">Files (one CSV each)</legend>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {KINDS.filter((k) => offered.includes(k.kind)).map((k) => (
             <label key={k.kind} className="flex min-h-9 items-center gap-2 text-sm">
-              <input type="checkbox" checked={kinds.includes(k.kind)} onChange={(ev) => setKinds((s) => (ev.target.checked ? [...s, k.kind] : s.filter((x) => x !== k.kind)))} data-export-kind={k.kind} />{k.label}
+              <input type="checkbox" checked={kinds.includes(k.kind)} onChange={(ev) => { id.current = null; setKinds((s) => (ev.target.checked ? [...s, k.kind] : s.filter((x) => x !== k.kind))); }} data-export-kind={k.kind} />{k.label}
             </label>
           ))}
         </div>
+        {trustUnknown ? <p className="text-xs text-text-muted" data-export-trust-unknown>Could not check the firm's trust setting, so the Trust ledger file is not offered. Reload the page to try again.</p> : null}
         {tried && none ? <p role="alert" className="text-xs text-text-danger" data-export-none>Choose at least one file.</p> : null}
       </fieldset>
       {start.isError && (!apiField || apiField === "kinds") ? <Notice tone="danger" title="The export did not start"><span data-export-refusal>{(apiField && e?.field(apiField)) || e?.message || "Please try again."}</span></Notice> : null}
@@ -120,7 +123,7 @@ function Start({ trustShows, onStarted }: { trustShows: boolean; onStarted: (id:
 }
 
 function Body() {
-  const me = usePlatformStaff(), [params, setParams] = useSearchParams(), id = exportIdOf(params.get("export"));
+  const me = usePlatformStaff(), [params, setParams] = useSearchParams(), raw = params.get("export"), id = exportIdOf(raw);
   const allowed = me.keys.includes(EXPORT_KEY), trust = useShortfall(allowed);
   const header = (
     <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold">Exports</h1>
@@ -130,9 +133,10 @@ function Body() {
   return (
     <div className="flex flex-col gap-6" data-exports>
       {header}
-      {id ? <Status key={id} id={id} onAgain={() => setParams({}, { replace: false })} />
+      {raw !== null && !id ? <Notice tone="info" title="Export not found" action={<Button variant="outline" onClick={() => setParams({})} data-export-again>Start another export</Button>}><span data-export-missing>There is no export at this address, or it is not one of your firm's.</span></Notice>
+        : id ? <Status key={id} id={id} onAgain={() => setParams({}, { replace: false })} />
         : trust.isLoading ? <Loading label="Loading" rows={2} />
-        : <Start trustShows={trust.isSuccess} onStarted={(x) => setParams({ export: x })} />}
+        : <Start trustShows={trust.isSuccess} trustUnknown={trust.isError && !(trust.error instanceof StaffApiError && trust.error.status === 404)} onStarted={(x) => setParams({ export: x })} />}
     </div>
   );
 }

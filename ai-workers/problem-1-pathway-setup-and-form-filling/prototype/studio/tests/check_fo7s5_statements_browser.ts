@@ -19,7 +19,7 @@
 // Sample firm and Sample figures only; re-runnable (each run makes its own clients; the firm's trust answer is put back). US$0,
 // no model call; live AI off. Screenshots (deviceScaleFactor 1) in product/screens/fo-7s-money/build/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo7s5 4441 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s5_statements_browser.ts 4441 xr_studio_fo7s5
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -234,9 +234,12 @@ try {
   await p.locator("[data-export-again]").click(); await p.locator("[data-export-start]").waitFor({ timeout: 30_000 });
   const today = new Date().toISOString().slice(0, 10);
   await p.locator("[data-export-from]").fill(`${today.slice(0, 8)}01`); await p.locator("[data-export-to]").fill(today);
-  await p.locator("[data-export-go]").click();
+  // break m1: five clicks in one task (faster than any person) still start one export
+  const jobs = () => (existsSync(join(FILES, A, "money-exports")) ? readdirSync(join(FILES, A, "money-exports")).length : 0), jobsBefore = jobs();
+  await p.locator("[data-export-go]").evaluate((b) => { for (let i = 0; i < 5; i++) (b as HTMLButtonElement).click(); });
   await p.locator('[data-export="READY"], [data-export="FAILED"]').waitFor({ timeout: 60_000 });
   const fullId = new URL(p.url()).searchParams.get("export") ?? "";
+  ok("FO-7s5 E1 (break m1): five clicks on Start export in one go start exactly one export", jobs() === jobsBefore + 1, { before: jobsBefore, after: jobs() });
   const payRow = p.locator('[data-export-file="PAYMENTS"] [data-export-rows]'), payRows = Number(await payRow.getAttribute("data-export-rows"));
   ok("FO-7s5 E1 fail: this month's Payments file has rows and no \"No records\" note", payRows >= 1 && !(await payRow.innerText()).includes(NO_RECORDS), { payRows, text: await payRow.innerText() });
   const [fresh] = await Promise.all([p.waitForEvent("download", { timeout: 30_000 }), p.locator('[data-export-download="PAYMENTS"]').click()]);
@@ -257,6 +260,8 @@ try {
   await exportsPage(p, `?export=${fullId}`);
   ok("FO-7s5 E3 pass: a later visit to the expired export says the same words", (await p.locator('[data-export="EXPIRED"] [data-export-words]').innerText()).trim() === EXPIRED_WORDS);
   axeAll.push(...(await serious(p)).map((x) => `exports expired: ${x}`)); await shot(p, "exports-expired-1440");
+  await exportsPage(p, "?export=not-an-id");
+  ok("FO-7s5 E3 (break m3): a damaged export address says \"Export not found\", never a blank form", (await p.locator("[data-export-missing]").count()) === 1 && (await p.locator("[data-export-start]").count()) === 0);
   const ps = await tab(TSOLO);
   await exportsPage(ps, `?export=${emptyId}`);
   const soloFile = await api(TSOLO, "GET", `${M}/exports/${emptyId}/payments.csv`), ownFile = await api(TBILL, "GET", `${M}/exports/${emptyId}/payments.csv`);
