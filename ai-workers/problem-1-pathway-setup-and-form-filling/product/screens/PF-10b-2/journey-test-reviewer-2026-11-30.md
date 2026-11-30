@@ -38,3 +38,26 @@ Two undo jobs: safe. Store down mid-undo: resumes, each record once (DW9). An un
 
 **7/10 with one 0: fail.** Most valuable fixes: I1 (store what each row left), I2 (an undo voids, never withdraws), I3 (page the kept list).
 Not tested: a real screen reader, an intended user's walk, a live second worker process.
+
+## Round 2 (head `428b99af312bce7a5fcd187e7cbb23344cb82c67`)
+Copy `isolated.sh rv35b 4436` (never :4400). j_35 with `JOURNEY_STRICT=1`: **21/21**. The copy and its database were dropped afterwards. The journeys that failed in round 1 were re-checked against this diff:
+* J6 (re-import after undo): a person the import **made** now gets a live consent (check_pf10t DW7 "review I2"). A person it **merged into** still ends "withdrawn". Accepted as privacy-safe, with an X-row question (review Round 2, I2).
+* J7 (an edit while a long import runs): held. The content test keeps the edited person, and links and consents count from the row's own write (DW7 "review I1", DW9 "break F2").
+* J8 (kept past row 50): the list is filtered and paged by the server. Read in the code. No walk to page 2 (review N3).
+* Undo of A after B's undo (break F1): held, Ana is removed. Undo while another import runs: 409 in words.
+* F5 focus return: in the code (`returnFocus`). Not walked by keyboard this round.
+
+| Criterion | R1 | R2 | Evidence |
+|---|---|---|---|
+| Task completed | 1 | 1 | j_35 W5, W9 |
+| Next step obvious | 1 | 1 | unchanged |
+| Plain words | 1 | 1 | IMPORT_RUNNING sentence in words |
+| Feedback and state | ½ | ½ | the run table still says Created after an undo (N2) |
+| Correct data | 0 | ½ | I1, F1, F2 fixed. A merged person's consent stays withdrawn (I2, accepted) |
+| Error recovery | ½ | ½ | J6 still fails for a merged person |
+| Accessibility and screen sizes | 1 | 1 | axe clean at 375, 1024 and 1440; focus return added |
+| Speed | 1 | 1 | unchanged |
+| Visual quality | 1 | 1 | unchanged |
+| Trust and sources | ½ | 1 | the kept list is complete and lists errors separately |
+
+**8.5/10, no 0: pass.** The most valuable next step is the consent "void" X-row (raises correct data and error recovery).
