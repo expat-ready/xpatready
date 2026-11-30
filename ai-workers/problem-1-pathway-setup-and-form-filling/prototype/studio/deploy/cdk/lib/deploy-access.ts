@@ -139,7 +139,7 @@ const roleOfName = (t: Tpl) => Object.fromEntries(Object.entries(t.Resources ?? 
 export function trustFindings(t: Tpl, subjects: Record<Stage, readonly string[]> = DEPLOY_SUBJECTS): string[] {
   const out: string[] = [];
   const res = Object.entries(t.Resources ?? {});
-  for (const [id, r] of res) if (!(r.Type in STACK_TYPES)) out.push(`${id}: ${r.Type} in the stack (only the provider, the two roles and their policies may be)`);
+  for (const [id, r] of res) if (!(r.Type in STACK_TYPES)) out.push(`${id}: ${r.Type} in the stack (only the provider, the two roles, their policies and CDK's metadata may be)`);
   for (const [type, [min, max]] of Object.entries(STACK_TYPES)) { const n = res.filter(([, r]) => r.Type === type).length; if (n < min || n > max) out.push(`${n} × ${type} in the stack, not ${min === max ? min : `${min}-${max}`}`); }
   const providers = new Set(res.filter(([, r]) => r.Type === "AWS::IAM::OIDCProvider").map(([id]) => id));
   if (providers.size > 1) out.push(`${providers.size} OIDC providers in the stack`);

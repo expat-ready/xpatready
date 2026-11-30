@@ -180,9 +180,11 @@ jobs:
           [ -n "$task" ] && [ "$task" != None ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || echo "::warning::could not deregister $copy (deregister it by hand; RUNBOOK-deploy.md §4)"; echo "::error::the migration task did not start"; exit 1; }
           echo "migration task $task"
           # Up to 45 minutes (an index build can be slow; the CLI's waiter gives up at 10 while the task runs on)
-          status=""
+          status=""; fails=0
           for _ in $(seq 1 270); do
-            status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text) || status="" # one failed poll is not the end
+            # up to two failed polls in a row are tolerated (throttling); a third is the real error, said as such
+            if status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text); then fails=0
+            else fails=$((fails + 1)); status=""; [ "$fails" -lt 3 ] || { echo "::error::cannot read the migration task $task (3 failed polls in a row); it may still run: check the ECS console before deploying again"; exit 1; }; fi
             [ "$status" = STOPPED ] && break
             sleep 10
           done
@@ -214,8 +216,8 @@ jobs:
         run: |
           if [ -n "$URL" ] && bash "$STUDIO/tools/deploy-smoke.sh" "$URL"; then exit 0; fi
           [ -n "$URL" ] || echo "::error::the repository variable STAGING_URL is not set"
+          if [ "$PREVIOUS" = "$DIGEST" ]; then echo "::error::staging failed its smoke test, and it ran $DIGEST before this run too (a re-run): there is no earlier digest to put back; choose one (RUNBOOK-deploy.md §3)"; exit 1; fi
           echo "::error::staging failed its smoke test: putting $PREVIOUS back; production is not deployed"
-          [ "$PREVIOUS" != "$DIGEST" ] || echo "::error::staging ran $DIGEST before this run too (a re-run): there is no earlier digest to put back; choose one (RUNBOOK-deploy.md §3)"
           bash "$STUDIO/tools/rollback.sh" "$PREVIOUS" --stage "$STAGE" || echo "::error::the way back failed too: run tools/rollback.sh $PREVIOUS --stage staging (RUNBOOK-deploy.md §3)"
           exit 1
 
@@ -285,9 +287,11 @@ jobs:
           [ -n "$task" ] && [ "$task" != None ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || echo "::warning::could not deregister $copy (deregister it by hand; RUNBOOK-deploy.md §4)"; echo "::error::the migration task did not start"; exit 1; }
           echo "migration task $task"
           # Up to 45 minutes (an index build can be slow; the CLI's waiter gives up at 10 while the task runs on)
-          status=""
+          status=""; fails=0
           for _ in $(seq 1 270); do
-            status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text) || status="" # one failed poll is not the end
+            # up to two failed polls in a row are tolerated (throttling); a third is the real error, said as such
+            if status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text); then fails=0
+            else fails=$((fails + 1)); status=""; [ "$fails" -lt 3 ] || { echo "::error::cannot read the migration task $task (3 failed polls in a row); it may still run: check the ECS console before deploying again"; exit 1; }; fi
             [ "$status" = STOPPED ] && break
             sleep 10
           done
@@ -318,7 +322,7 @@ jobs:
         run: |
           if [ -n "$URL" ] && bash "$STUDIO/tools/deploy-smoke.sh" "$URL"; then exit 0; fi
           [ -n "$URL" ] || echo "::error::the repository variable PRODUCTION_URL is not set"
+          if [ "$PREVIOUS" = "$DIGEST" ]; then echo "::error::production failed its smoke test, and it ran $DIGEST before this run too (a re-run): there is no earlier digest to put back; choose one now (RUNBOOK-deploy.md §3)"; exit 1; fi
           echo "::error::production failed its smoke test: putting $PREVIOUS back"
-          [ "$PREVIOUS" != "$DIGEST" ] || echo "::error::production ran $DIGEST before this run too (a re-run): there is no earlier digest to put back; choose one now (RUNBOOK-deploy.md §3)"
           bash "$STUDIO/tools/rollback.sh" "$PREVIOUS" --stage "$STAGE" || echo "::error::the way back failed too: run tools/rollback.sh $PREVIOUS now (RUNBOOK-deploy.md §3)"
           exit 1
