@@ -163,10 +163,12 @@ jobs:
             --query "StackResourceSummaries[?ResourceType=='AWS::ECS::Cluster' || ResourceType=='AWS::ECS::TaskDefinition'].[ResourceType,LogicalResourceId,PhysicalResourceId]")
           cluster=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::Cluster"{print $3}')
           td=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::TaskDefinition" && $2 ~ /^AppMigrate/ {print $3}')
-          [ "$(printf '%s' "$cluster" | grep -c .)" = 1 ] && [ "$(printf '%s' "$td" | grep -c .)" = 1 ] || { echo "::error::$stack: expected one cluster and one migration task definition, found '$cluster' / '$td'"; exit 1; }
+          [ "$(printf '%s' "$cluster" | grep -c .)" = 1 ] || { echo "::error::$stack: expected one cluster, found '$cluster'"; exit 1; }
+          [ "$(printf '%s' "$td" | grep -c .)" = 1 ] || { echo "::error::$stack: expected one migration task definition, found '$td'"; exit 1; }
           out() { aws cloudformation describe-stacks --stack-name "$stack" --output text --query "Stacks[0].Outputs[?starts_with(OutputKey,'$1')].OutputValue"; }
           sg=$(out AppMigrateSecurityGroup); subnets=$(out AppAppSubnets)
-          [ -n "$sg" ] && [ -n "$subnets" ] || { echo "::error::$stack: no migration security group or app subnets in its outputs"; exit 1; }
+          [ -n "$sg" ] || { echo "::error::$stack: no migration security group in its outputs"; exit 1; }
+          [ -n "$subnets" ] || { echo "::error::$stack: no app subnets in its outputs"; exit 1; }
           # A copy of the stack's own migration task definition, only the image's digest changed (same repository,
           # roles, secrets, settings, logs); CloudFormation's own revision gets the digest in the service step
           aws ecs describe-task-definition --task-definition "$td" --query taskDefinition > "$RUNNER_TEMP/td.json"
@@ -177,7 +179,8 @@ jobs:
           copy=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/copy.json" --query taskDefinition.taskDefinitionArn --output text)
           task=$(aws ecs run-task --cluster "$cluster" --task-definition "$copy" --launch-type FARGATE --count 1 --started-by "deploy-$GITHUB_RUN_ID" \
             --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --query 'tasks[0].taskArn' --output text)
-          [ -n "$task" ] && [ "$task" != None ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || echo "::warning::could not deregister $copy (deregister it by hand; RUNBOOK-deploy.md §4)"; echo "::error::the migration task did not start"; exit 1; }
+          [ "$task" != None ] || task=""
+          [ -n "$task" ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || echo "::warning::could not deregister $copy (deregister it by hand; RUNBOOK-deploy.md §4)"; echo "::error::the migration task did not start"; exit 1; }
           echo "migration task $task"
           # Up to 45 minutes (an index build can be slow; the CLI's waiter gives up at 10 while the task runs on)
           status=""; fails=0
@@ -270,10 +273,12 @@ jobs:
             --query "StackResourceSummaries[?ResourceType=='AWS::ECS::Cluster' || ResourceType=='AWS::ECS::TaskDefinition'].[ResourceType,LogicalResourceId,PhysicalResourceId]")
           cluster=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::Cluster"{print $3}')
           td=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::TaskDefinition" && $2 ~ /^AppMigrate/ {print $3}')
-          [ "$(printf '%s' "$cluster" | grep -c .)" = 1 ] && [ "$(printf '%s' "$td" | grep -c .)" = 1 ] || { echo "::error::$stack: expected one cluster and one migration task definition, found '$cluster' / '$td'"; exit 1; }
+          [ "$(printf '%s' "$cluster" | grep -c .)" = 1 ] || { echo "::error::$stack: expected one cluster, found '$cluster'"; exit 1; }
+          [ "$(printf '%s' "$td" | grep -c .)" = 1 ] || { echo "::error::$stack: expected one migration task definition, found '$td'"; exit 1; }
           out() { aws cloudformation describe-stacks --stack-name "$stack" --output text --query "Stacks[0].Outputs[?starts_with(OutputKey,'$1')].OutputValue"; }
           sg=$(out AppMigrateSecurityGroup); subnets=$(out AppAppSubnets)
-          [ -n "$sg" ] && [ -n "$subnets" ] || { echo "::error::$stack: no migration security group or app subnets in its outputs"; exit 1; }
+          [ -n "$sg" ] || { echo "::error::$stack: no migration security group in its outputs"; exit 1; }
+          [ -n "$subnets" ] || { echo "::error::$stack: no app subnets in its outputs"; exit 1; }
           # A copy of the stack's own migration task definition, only the image's digest changed (same repository,
           # roles, secrets, settings, logs); CloudFormation's own revision gets the digest in the service step
           aws ecs describe-task-definition --task-definition "$td" --query taskDefinition > "$RUNNER_TEMP/td.json"
@@ -284,7 +289,8 @@ jobs:
           copy=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/copy.json" --query taskDefinition.taskDefinitionArn --output text)
           task=$(aws ecs run-task --cluster "$cluster" --task-definition "$copy" --launch-type FARGATE --count 1 --started-by "deploy-$GITHUB_RUN_ID" \
             --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --query 'tasks[0].taskArn' --output text)
-          [ -n "$task" ] && [ "$task" != None ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || echo "::warning::could not deregister $copy (deregister it by hand; RUNBOOK-deploy.md §4)"; echo "::error::the migration task did not start"; exit 1; }
+          [ "$task" != None ] || task=""
+          [ -n "$task" ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || echo "::warning::could not deregister $copy (deregister it by hand; RUNBOOK-deploy.md §4)"; echo "::error::the migration task did not start"; exit 1; }
           echo "migration task $task"
           # Up to 45 minutes (an index build can be slow; the CLI's waiter gives up at 10 while the task runs on)
           status=""; fails=0
