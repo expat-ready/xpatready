@@ -44,7 +44,11 @@ async function signIn(firmKey: string, email: string): Promise<string> {
   console.error(`STOP  local sign-in refused for ${email} (start the copy with PLATFORM_IDENTITY=local): ${b.detail}`); process.exit(2);
 }
 if (!A || !bEmail || fo.failed.length) { console.error("STOP  setup: the Sample firms are missing"); process.exit(2); }
-const tok = { R: await signIn("sample-firm", ownerEmail), B: await signIn("sample-solo", bEmail) };
+const roEmail = `fo5sd-reader-${run}@sample-firm.example.com`;
+const roId = sql(`insert into platform_staff (id, firm_id, email, display_name, actor_id, updated_at) values (gen_random_uuid(), '${A}', '${roEmail}', 'Sample reader ${run}', 'fo5sd-reader-${run}', now()) returning id`);
+sql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), '${A}', '${roId}', 'READ_ONLY', 'seed:FO-5sd-test')`);
+sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${A}', 'platform.everyone_sees_all', 'true', 'system:test') on conflict (firm_id, key) do update set value = 'true' returning key`);   // the reader sees the owner's prospects
+const tok = { R: await signIn("sample-firm", ownerEmail), B: await signIn("sample-solo", bEmail), RO: await signIn("sample-firm", roEmail) };
 type Ans = { status: number; body: any; text: string };   // eslint-disable-line @typescript-eslint/no-explicit-any -- answers read loosely, as the other checks
 async function call(t: string | null, method: string, path: string, body?: unknown): Promise<Ans> {
   const form = body instanceof FormData;
@@ -103,7 +107,7 @@ try {
   const panel = (await r.locator("[data-declined-panel]").innerText().catch(() => "")).replace(/\s+/g, " ");
   const date = new Date().toLocaleDateString("en-CA", { dateStyle: "medium" });
   ok("R1.55 J-55 W3 / FO-5sd pass: after the client's decline the retainer page reads Declined with the client's reason word for word and the date",
-    (await status(r).innerText()) === "Declined" && (await r.locator("[data-decline-reason]").innerText()) === REASON && panel.includes(`${D.name} declined version 1 on ${date}`), panel.slice(0, 260));
+    (await status(r).innerText()) === "Declined" && (await r.locator("[data-decline-reason]").innerText({ timeout: 2_000 }).catch(() => "(none shown)")) === REASON && panel.includes(`${D.name} declined version 1 on ${date}`), panel.slice(0, 260));
   ok("R1.55 FO-5sd: the panel's sentence ends with one full stop (never \"a.m..\")", !/\.\.(\s|$)/.test(panel), panel.slice(0, 120));
   ok("R1.55 FO-5sd pass: Edit and resend stays the next step (Edit offered; the panel says version 2 comes next)", (await r.getByRole("button", { name: "Edit", exact: true }).count()) === 1 && panel.includes("Edit and resend makes version 2"));
   await r.screenshot({ path: join(SHOTS, "declined-page-1440.png"), fullPage: true });
@@ -129,6 +133,13 @@ try {
   ok("R1.55 FO-5sd: no sideways scroll at 375 on the declined retainer page", !(await m.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)));
   await m.context().close();
 
+  // ---------------------------------------------------------------------------------------------- review I1: the next step only to who may edit
+  const ro = await pageAs(tok.RO);
+  await openRetainer(ro, D.id); await ro.locator("[data-declined-panel] [data-decline-reason]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  ok("R1.55 FO-5sd review I1 pass: a read-only person sees the decline, its reason and date", (await ro.locator("[data-decline-reason]").innerText({ timeout: 2_000 }).catch(() => "")) === REASON);
+  ok("R1.55 FO-5sd review I1 fail: a read-only person is not told to edit and resend (no next-step line, no Edit button)", (await ro.locator("[data-next-step]").count()) === 0 && (await ro.getByRole("button", { name: "Edit", exact: true }).count()) === 0);
+  await ro.context().close();
+
   // ---------------------------------------------------------------------------------------------- firm B sees nothing
   const bApi = await call(tok.B, "GET", `/front-office/retainers/${D.id}/signing`), aApi = await call(tok.R, "GET", `/front-office/retainers/${D.id}/signing`);
   ok("R1.55 FO-5sd fail: firm B asking for firm A's declined retainer's signing state gets the one 404, no reason", bApi.status === 404 && !bApi.text.includes(REASON), bApi.status);
@@ -139,6 +150,7 @@ try {
   await b.context().close();
   ok("FO-5sd: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 } finally {
+  sql(`delete from platform_firm_setting where firm_id = '${A}' and key = 'platform.everyone_sees_all' returning key`);
   await browser.close();
 }
 process.exit(summary() ? 1 : 0);

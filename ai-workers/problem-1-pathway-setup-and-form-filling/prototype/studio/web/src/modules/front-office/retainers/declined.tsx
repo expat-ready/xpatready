@@ -24,14 +24,15 @@ export function useDecline(retainerId: string, declined: boolean) {
   return s?.declinedAt ? { name: s.name, at: s.declinedAt, reason: s.declineReason?.trim() ? s.declineReason : null } : null;
 }
 
-/** The page's panel: "<client> declined version n on <date>." with the reason (or "No reason given."). */
-export function DeclinedNotice({ retainerId, client, version }: { retainerId: string; client: string; version: number }) {
+/** The page's panel: "<client> declined version n on <date>." with the reason (or "No reason given."); the next step only
+ *  to a person who may edit (review I1, as the Sent notice). */
+export function DeclinedNotice({ retainerId, client, version, mayEdit }: { retainerId: string; client: string; version: number; mayEdit: boolean }) {
   const d = useDecline(retainerId, true);
   return (
     <div data-declined-panel>
       <Notice tone="warn" title={stop(d ? `${client} declined version ${version} on ${day(d.at)}` : `${client} declined version ${version}`)}>
         {d ? d.reason ? <p className="[overflow-wrap:anywhere]">Their reason: <q dir="auto" data-decline-reason className="whitespace-pre-wrap">{d.reason}</q></p> : <p data-no-reason>No reason given.</p> : null}
-        <p>Edit and resend makes version {version + 1}; the declined version stays as it was.</p>
+        {mayEdit ? <p data-next-step>Edit and resend makes version {version + 1}; the declined version stays as it was.</p> : null}   {/* review I1: only to who may edit */}
       </Notice>
     </div>
   );
