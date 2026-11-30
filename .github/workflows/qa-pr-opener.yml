@@ -1,0 +1,50 @@
+# qa PR opener (lab lane QA-PR, founder A512, 30 Nov): a cloud qa lane's gh writes are refused, so its proof waited on a
+# branch until the Lead opened the PR by hand (R1.55, #4423). On a push to claude/** whose newest commit subject starts
+# with "qa:" and whose branch touches only qa records, state records or studio tests, and that has no PR yet, this opens
+# the PR with GITHUB_TOKEN. It never labels and never approves (P-277). The rules live in product/tools/qa-pr-opener.sh
+# (tested by check-qa-pr-opener.sh). GITHUB_TOKEN starts no run, so the PR's checks start on the lane's next push.
+# Never cancelled (P-371): one run per branch at a time, the later one waits and then sees the PR.
+name: qa-pr-opener
+on:
+  push:
+    branches: ["claude/**"]
+    paths:   # a cheap first filter; the script checks that EVERY file of the branch is in these places
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/**"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/state/**"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/**"
+  pull_request:   # the test job: the opener's rules on fixtures, when the opener changes (no PR is opened from here)
+    paths:
+      - ".github/workflows/qa-pr-opener.yml"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-qa-pr-opener.sh"
+permissions: {}
+concurrency:
+  group: qa-pr-opener-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  open:
+    if: ${{ github.event_name == 'push' && !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Open the qa PR when the rules hold
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh
+  test:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: qa-pr-opener rules on fixtures
+        run: bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-qa-pr-opener.sh
