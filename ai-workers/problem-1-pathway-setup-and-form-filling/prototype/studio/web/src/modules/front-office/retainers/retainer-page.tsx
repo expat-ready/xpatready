@@ -17,6 +17,7 @@ import { Loading } from "../sales/loading";
 import { SalesFrame, useStaff } from "../sales/sales-frame";
 import { staffApi, StaffApiError, staffToken } from "../sales/session";
 import { cad, centsIn, isNoFee, NO_FEE, EDITABLE, R_KEY, Representatives, Retainer, STATUS, TemplateChecklist, Templates, VALUE_LABELS, WHEN } from "./contract";
+import { DeclinedNotice } from "./declined";
 import { OFFLINE_FROM, SignedOfflinePanel, WITHDRAWABLE, WithdrawPanel } from "./end-panels";
 
 type Row = { label: string; amount: string; when: string; dueOn: string };
@@ -147,6 +148,7 @@ function RetainerBody({ id }: { id: string }) {
       </header>
       {draft && r.versions.some((x) => x.sentAt) ? <Notice tone="warn" title={`Version ${r.version.n} is not sent yet: ${client} cannot sign until you send it.`} /> : null}
       {r.status === "SENT" || r.status === "VIEWED" ? <Notice tone="info" title={`Waiting for ${client} to sign version ${r.version.n}.`}>{mayEdit ? "Edit makes a new version; the sent one stays as it was and the new one is sent again." : null}</Notice> : null}
+      {r.status === "DECLINED" ? <DeclinedNotice retainerId={r.id} client={client} version={r.version.n} /> : null}   {/* FO-5sd */}
       {!EDITABLE.includes(r.status) ? <Notice tone="info" title={r.status === "WITHDRAWN" ? "This retainer is withdrawn. Prepare a new one from the prospect." : `${client} has already signed. This retainer can no longer change.`} /> : null}
       {warnings.map((w) => <Notice key={w} tone="warn" title={w} />)}
       {error && !error.field && error.code !== "SEND_BLOCKED" ? <Notice tone="danger" title={error.text} action={noDisclosure && form ? (options[0].prints && !templateId ? <Button variant="link" size="sm" busy={save.isPending} onClick={resave}>Save version {next} with the disclosure</Button>
