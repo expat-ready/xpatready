@@ -8,12 +8,13 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page, type Request } from "playwright";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4562), DBNAME = process.argv[3] ?? "xr_studio_screens_pf6f";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -42,7 +43,7 @@ async function handOffLink(ownerToken: string, email: string): Promise<string> {
   if (!acc.handOff) throw new Error(`accept refused: ${acc.detail}`);
   return acc.handOff.url;
 }
-const browser: Browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 type Seen = { page: Page; method: string; path: string };
 const seen: Seen[] = [];

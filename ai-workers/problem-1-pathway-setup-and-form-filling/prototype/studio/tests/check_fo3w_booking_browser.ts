@@ -14,7 +14,7 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
@@ -23,6 +23,7 @@ import { FakeClock } from "../ports/clock.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { fakeMail } from "../ports/mail.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const COPY = Number(process.argv[2] ?? 4531), DBNAME = process.argv[3] ?? "xr_studio_screens_fo3w", HELD = COPY + 300, LIMITED = COPY + 301;
@@ -48,6 +49,8 @@ const host = async (firmId: string, name: string) => {
   // Mon-Fri 09:00-17:00, Sunday 00:00-04:00 (the DST nights, J-P5) and Monday 19:00-20:00 (an evening past UTC midnight,
   // Devin #1921) Toronto. Sample.
   await db.foAvailability.createMany({ data: [1, 2, 3, 4, 5].map((weekday) => ({ firmId, staffId: s.id, weekday, startMinute: 540, endMinute: 1020, timeZone: TZ })).concat([{ firmId, staffId: s.id, weekday: 0, startMinute: 0, endMinute: 240, timeZone: TZ }, { firmId, staffId: s.id, weekday: 1, startMinute: 1140, endMinute: 1200, timeZone: TZ }]) });
+  // FO-3v part 1: the join line is the host's own My meeting link (the type's meetingLink is not a source, AG-16-73).
+  await db.foVideoPref.create({ data: { firmId, staffId: s.id, myMeetingLink: "https://meet.example/sample-room", sourceChoice: "MY_LINK" } });
   return s;
 };
 const F = await host(M.id, "Client F"), FQ = await host(Q.id, "Client C");
@@ -75,7 +78,7 @@ async function serve(port: number, limits: Record<string, number>) {
 }
 const apps = [await serve(HELD, { slotsPerIp: 100_000, bookPerIp: 100_000, bookPerFirm: 100_000, tokenPerIp: 100_000 }), await serve(LIMITED, { slotsPerIp: 20, windowMinutes: 1 })];
 const BASE = `http://localhost:${HELD}`;
-const browser: Browser = await chromium.launch({ headless: !process.env.HEADED, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED }));
 const errors: string[] = [], outside: string[] = [];
 async function visitor(zone: string, width = 1440, now?: Date): Promise<{ p: Page; ctx: BrowserContext }> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: zone, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
