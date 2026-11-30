@@ -176,3 +176,48 @@ Scope: only this diff (REVIEW.md §6 round 2 of the fresh count). 748af8c35 is t
 `git status`: only this record file is changed by me. `break-report-r4.md` also shows as modified in the worktree; I did not touch it.
 
 Verdict: Approve
+
+---
+
+# Round after CI (diff-only, bd5d9f13..e447c84d)
+
+Scope: only `git diff bd5d9f132 e447c84d2b7f793827581b631acf1c55f2c52723`. bd5d9f132 is a clean merge of main and was not re-read. 6bdb4032e, which came after, adds only `break-report-r4.md` lines (a record) and no code.
+
+**Summary: 0 Important, 2 Nit, 0 Pre-existing.**
+
+## What I ran (at e447c84d2)
+* `check_pf4bs_sign_in`: **49/0**. Both new DW4 PF-27 checks pass.
+* With `PGBIN` unset: `check_pf8b_f4_migrations` 9/9, `f5_pg18_grants` 14/14, `f6_pg18_nobypass` 26/26, `f7_data_walls` 17/17, `f8_seeds_nobypass` 15/15.
+* Mutations, each in a scratch copy:
+
+| Mutation | Result |
+|---|---|
+| The password door's `p?.locked` line removed | red: DW4 PF-27 (a) |
+| Both `localSessionAfterCode` lock lines removed | red: DW4 PF-27 (b) |
+| Only the SECURITY_LOCK pre-check removed | green, and correct: `recordSignIn` re-reads the firm under the person's row lock and answers `"locked"` (defence in depth, as in main's `localSignIn`) |
+| Only the `"locked"` answer line removed | `authMs` stays `number \| "locked"` and is passed to `issue({ authTimeMs })`. That is the TS2322 the `types` job failed on at 07512605, so the type check pins it. A local `tsc` ran out of memory in this sandbox, so I did not re-run it. |
+| The `"firm locked"` refusal line removed | green: N-a below |
+
+## Checks asked for
+* **It matches main's other doors.** It uses the same `FIRM_LOCKED` words, the 401 "Account locked" and the code, as `localSignIn` (`service.ts:207`, `:217`) and `authenticateIn` (`:144`, `:151`).
+  * `Person.locked` is read from the same firm row that the door already reads as that firm.
+  * `localSessionAfterCode` now has the same two layers as `localSignIn`: a pre-check, and the answer under the row lock.
+* **No enumeration.** "Locked" is said only after `port.password` accepts the password (`sign-in.ts:196-198`).
+  * A wrong password while the firm is locked gets the usual floored `SIGN_IN_REFUSED`; DW4 (a) asserts it.
+  * An unknown email cannot reach the branch. The locked answer is not floored, which is fine: the password is already proven.
+* **Counted like a refusal.** It returns before the give-back, like not-active (break r4 m1). After 5 tries, a person at a locked firm gets the same floored `SIGN_IN_REFUSED` with no line.
+* **The PF-27 race is covered:**
+  * A lock committing after door 1 reads the person: the attempt is issued, but the code door refuses at the pre-check (`service.ts:230`). DW4 (b) proves this case.
+  * A lock committing during `recordSignIn`: main's re-read under the row lock answers `"locked"`, which maps to 401 `FIRM_LOCKED` with no token (`:233`).
+  * In both cases the attempt's nonce is already marked used, so a retry gets `ATTEMPT_EXPIRED`.
+* **The migration pair is right.** `GRANT CREATE ON SCHEMA public TO xr_wall_reader` comes before the `OWNER TO`, and the REVOKE comes straight after. This is the same order as main's `20261122060000_fo7c1_account_firm_lookup` (lines 12/16/19).
+  * The function's grants are unchanged (DW5 still pins them), and f4 to f8 pass.
+  * This migration was never on main, so changing it changes no applied checksum outside the builder's own databases.
+
+## Nits
+* N-a `sign-in.ts:198`: the `"firm locked"` refusal line is written, but no check asserts it. Mutation L4 survives. One audit count in DW4 (a) would pin it.
+* N-b `sign-in.ts:196-198`: the order differs from main's doors. A deactivated person at a locked firm gets `STAFF_NOT_ACTIVE` here, but `FIRM_LOCKED` at `localSignIn` and `authenticateIn`, which check the firm first. Both answers refuse, so this is wording only.
+
+`git status`: only this record is changed by me.
+
+Verdict: Approve
