@@ -227,8 +227,10 @@ export class PlatformIdentity implements OnModuleInit {
     const firm = firmId ? await withFirm(firmId, () => this.db.platformFirm.findUnique({ where: { id: firmId }, select: { id: true, key: true, status: true } })) : null;
     if (!firm) return unauthorized("That email and password don't match.", "SIGN_IN_REFUSED");
     if (firm.status === "DELETED") return problem(401, "Account closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
+    if (firm.status === "SECURITY_LOCK") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // PF-27: locked between the two steps
     const authMs = await withFirm(firm.id, () => this.recordSignIn(firm.id, firm.key, staffId, "sign-in page, local stand-in", (last, revoked) => Math.max(this.clock.now(), (last ?? 0) + 1, (revoked ?? 0) + 1)));
     if (authMs === "inactive") return unauthorized("This staff account is not active. Ask your firm's Owner or Admin.", "STAFF_NOT_ACTIVE");
+    if (authMs === "locked") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // locked while the sign-in is recorded (PF-27 round 3 M1)
     if (authMs === null) return unauthorized("That email and password don't match.", "SIGN_IN_REFUSED");
     return { token: this.port.issue(staffId, { authTimeMs: authMs, secondStep: true }), tokenType: "Bearer", expiresIn: 3600 };
   }

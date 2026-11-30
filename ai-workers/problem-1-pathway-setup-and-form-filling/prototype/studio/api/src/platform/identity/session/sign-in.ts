@@ -32,14 +32,14 @@ import { parseInput, strict } from "../../http/input.ts";
 import { actorWord, auditStaff } from "../audit.ts";
 import { problem, unauthorized } from "../keys.ts";
 import { PlatformClock } from "../port.ts";
-import { PlatformIdentity, emailOf } from "../service.ts";
+import { FIRM_LOCKED, PlatformIdentity, emailOf } from "../service.ts";
 
 export const SIGN_IN_PORT = Symbol("SIGN_IN_PORT");
 /** The secret box that seals attempts (null: not set up on this server, every sign-in answers 503). */
 export const SIGN_IN_BOX = Symbol("SIGN_IN_BOX");
 
 /** The staff member an email names (read by the door through platform_staff_of_email, as their firm). */
-export type Person = { staffId: string; firmId: string; firmKey: string; active: boolean };
+export type Person = { staffId: string; firmId: string; firmKey: string; active: boolean; locked: boolean };
 export type Step = "code" | "set-up";
 export type PasswordAnswer = { ok: true; step: Step; session: string; username: string; key?: string } | { ok: false };
 export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn?: number } | { ok: false; why: "code" | "expired" };
@@ -174,7 +174,7 @@ export class SignInDoor {
     if (!staffId || !firmId) return null;
     const s = await withFirm(firmId, () => this.db.platformStaff.findFirst({ where: { id: staffId, firmId }, select: { status: true, firm: { select: { key: true, status: true } } } }));
     if (!s || s.firm.status === "DELETED") return null;
-    return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE" };
+    return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" };
   }
   private async refusedLine(p: Person, why: string) {
     await withFirm(p.firmId, () => this.db.$transaction((tx) => auditStaff(tx, { firmId: p.firmId, firmKey: p.firmKey, actor: actorWord(p.staffId), action: "platform.staff.sign_in_refused", entityKey: p.staffId, summary: `a sign-in was refused (${why})`, detail: { staffId: p.staffId, why }, before: null, after: null })));
@@ -194,6 +194,8 @@ export class SignInDoor {
     if (!a.ok) return refuse(p, "wrong password");
     // Not active is a refusal (break r4 m1): its tries stay counted, so over a limit it is the same 401 with no line.
     if (p && !p.active) { await this.refusedLine(p, "not active"); return unauthorized(SIGN_IN_WORDS.inactive, "STAFF_NOT_ACTIVE"); }
+    // PF-27 (SA-2-34): a locked firm's staff, said only after the right password; counted like any refusal (the reason is never said).
+    if (p?.locked) { await this.refusedLine(p, "firm locked"); return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" }); }
     this.byAddress.give(address); this.byEmailAddress.give(pair); this.byEmail.give(email);
     const attempt = box.seal(OWNER, JSON.stringify({ s: a.session, u: a.username, st: a.step, x: now + ATTEMPT_MS, n: randomBytes(16).toString("base64url") }));
     if (attempt.length > ATTEMPT_MAX) problem(502, "Sign-in failed", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });

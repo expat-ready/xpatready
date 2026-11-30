@@ -9,6 +9,9 @@
 CREATE FUNCTION platform_staff_of_email(email text) RETURNS uuid
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
   AS $fn$ SELECT CASE WHEN count(*) = 1 THEN min(s.id::text)::uuid END FROM platform_staff s WHERE s.email = $1 $fn$;
+-- PF-8b F4 (main): xr_wall_reader may own a new function only inside this pair (check_pf8b_f4_migrations).
+GRANT CREATE ON SCHEMA public TO xr_wall_reader;
 ALTER FUNCTION platform_staff_of_email(text) OWNER TO xr_wall_reader;
+REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
 REVOKE ALL ON FUNCTION platform_staff_of_email(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION platform_staff_of_email(text) TO xr_app, xr_staff_bypass;

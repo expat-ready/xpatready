@@ -246,6 +246,21 @@ try {
   await signIn(T.email, "wrong-again"); await signIn("still.nobody@example.com");
   ok("PF-4bs DW4 pass: a wrong password for a known person writes one refusal line on their firm; an unknown email writes none",
     audits("platform.staff.sign_in_refused") === refusedBefore + 1 && audits("platform.staff.sign_in_refused", T.id) === before + 2, audits("platform.staff.sign_in_refused"));
+  // PF-27 on main (SA-2-34): a locked firm's staff do not sign in at this door either; "locked" only after the right
+  // password (an unknown email cannot learn it), and a firm locked between the two steps issues no token.
+  nextWindow();
+  const tFirm = sql(`select firm_id from platform_staff where id = '${T.id}'`), tPrior = sql(`select status from platform_firm where id = '${tFirm}'`);
+  const beforeLock = await signIn(T.email);
+  sql(`update platform_firm set status = 'SECURITY_LOCK' where id = '${tFirm}'`);
+  const lockedPw = await signIn(T.email), lockedWrong = await signIn(T.email, "wrong-while-locked");
+  clock.t += 30_000;
+  const lockedCode = await code(beforeLock.body.attempt, codeOf(T.id));
+  sql(`update platform_firm set status = '${tPrior}' where id = '${tFirm}'`);
+  ok("PF-4bs DW4 fail (PF-27 on main): a locked firm's staff member with the right password → 401 FIRM_LOCKED; a wrong password while locked is the usual SIGN_IN_REFUSED",
+    lockedPw.status === 401 && lockedPw.body.code === "FIRM_LOCKED" && lockedWrong.status === 401 && lockedWrong.body.code === "SIGN_IN_REFUSED", [lockedPw.body, lockedWrong.body]);
+  ok("PF-4bs DW4 fail (PF-27 on main): the firm locked between the password and the code → the right code gets 401 FIRM_LOCKED and no token",
+    beforeLock.status === 200 && lockedCode.status === 401 && lockedCode.body.code === "FIRM_LOCKED" && !lockedCode.body.token, [beforeLock.status, lockedCode.body]);
+  nextWindow();
   sql(`update platform_staff set status = 'DEACTIVATED' where id = '${T.id}'`);
   // Break r4 m1: a deactivated person's tries count like any refusal; over the limit, the same 401 and no line.
   nextWindow();
