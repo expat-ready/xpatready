@@ -197,10 +197,10 @@ R1.74	2	it reminds the case's people before it falls due	confirmed	qa/reports/20
 R1.74	3	a period in working days skips weekends and the firm's holidays (a pass and a fail each)	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24
 R1.74	4	judged on the checklist row's words (no BACKLOG row)	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24
 R1.75	1	My Tasks, Unassigned and handover on screen and API	not			
-R1.76	1	Staff add a note to a case or a person, kept add-only with who and when	not			
-R1.76	2	each case, person and prospect has its own timeline of what happened to it	not			
-R1.76	3	another firm's lines never appear	not			
-R1.76	4	judged on the checklist row's words (no BACKLOG row)	not			
+R1.76	1	Staff add a note to a case or a person, kept add-only with who and when	not	qa/reports/after-merge-20261129-1609.md	fb0e6f508	2026-11-29
+R1.76	2	each case, person and prospect has its own timeline of what happened to it	confirmed	qa/reports/after-merge-20261129-1609.md	fb0e6f508	2026-11-29
+R1.76	3	another firm's lines never appear	confirmed	qa/reports/after-merge-20261129-1609.md	fb0e6f508	2026-11-29
+R1.76	4	judged on the checklist row's words (no BACKLOG row)	confirmed	qa/reports/after-merge-20261129-1609.md	fb0e6f508	2026-11-29
 R1.77	1	Submission number and UCI recorded (C8.2)	confirmed	qa/reports/2026-11-18-rescore-g-l.md	c66a41c96	2026-11-20
 R1.77	2	a case decided, withdrawn, closed and reopened with audit lines (CS-C1)	confirmed	qa/reports/2026-11-18-rescore-g-l.md	c66a41c96	2026-11-20
 R1.79	1	Dashboards for the front office, cases and the firm read from the records, within the person's rights	not			
