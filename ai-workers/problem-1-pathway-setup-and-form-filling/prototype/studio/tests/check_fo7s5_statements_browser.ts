@@ -19,7 +19,7 @@
 // Sample firm and Sample figures only; re-runnable (each run makes its own clients; the firm's trust answer is put back). US$0,
 // no model call; live AI off. Screenshots (deviceScaleFactor 1) in product/screens/fo-7s-money/build/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo7s5 4441 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s5_statements_browser.ts 4441 xr_studio_fo7s5
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -188,7 +188,9 @@ try {
     sends.length === 1 && JSON.parse(sends[0]).period === "EVERYTHING" && Object.keys(JSON.parse(sends[0])).length === 1
       && ((sentState === "SENT" && sentText.includes(`Statement sent to ${NAME}`)) || (sentState === "HELD" && sentText.includes("waiting"))) && audits() === before + 1,
     { sends, sentState, sentText, audits: [before, audits()] });
-  ok("FO-7s5 S3: after sending, the result has focus and there is no second Send", (await focused(sent)) && (await sendBtn.count()) === 0);
+  // fresh review N1: wait for focus (it moves after the result is drawn), failing loudly at 5 s
+  const hasFocus = await pb.waitForFunction(() => document.activeElement?.hasAttribute("data-statement-sent"), undefined, { timeout: 5000 }).then(() => true, () => false);
+  ok("FO-7s5 S3: after sending, the result has focus and there is no second Send", hasFocus && (await sendBtn.count()) === 0);
   axeAll.push(...(await serious(pb, "[role=dialog]")).map((x) => `panel sent: ${x}`)); await shot(pb, "statement-sent-1440");
   // review I1: the API refuses a client with no email address (422 naming `to`): with the default Everything period the
   // panel says so in words and nothing is sent or audited
@@ -235,7 +237,8 @@ try {
   const today = new Date().toISOString().slice(0, 10);
   await p.locator("[data-export-from]").fill(`${today.slice(0, 8)}01`); await p.locator("[data-export-to]").fill(today);
   // break m1: five clicks in one task (faster than any person) still start one export
-  const jobs = () => (existsSync(join(FILES, A, "money-exports")) ? readdirSync(join(FILES, A, "money-exports")).length : 0), jobsBefore = jobs();
+  // PF-14's jobs live in pg-boss's own schema (platform_jobs), one row per key, never deleted (pgboss-jobs.ts)
+  const jobs = () => Number(sql(`select count(*) from platform_jobs.job where name = 'client_money.export'`)), jobsBefore = jobs();
   await p.locator("[data-export-go]").evaluate((b) => { for (let i = 0; i < 5; i++) (b as HTMLButtonElement).click(); });
   await p.locator('[data-export="READY"], [data-export="FAILED"]').waitFor({ timeout: 60_000 });
   const fullId = new URL(p.url()).searchParams.get("export") ?? "";

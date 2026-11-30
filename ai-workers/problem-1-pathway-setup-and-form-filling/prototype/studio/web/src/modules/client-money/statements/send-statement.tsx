@@ -91,6 +91,8 @@ function StatementPanel({ open, onOpenChange, base, name, returnFocus }: { open:
   const [busy, setBusy] = React.useState(false), [done, setDone] = React.useState<Sent | null>(null), [refusal, setRefusal] = React.useState<{ field: string | null; words: string } | null>(null);
   const [pdfBusy, setPdfBusy] = React.useState(false), [pdfError, setPdfError] = React.useState<string | null>(null);
   const sending = React.useRef(false), result = React.useRef<HTMLDivElement>(null);
+  // fresh review N1: focus moves to the result once it is drawn (an effect after the render, never a frame guessed ahead)
+  React.useEffect(() => { if (done) result.current?.focus(); }, [done]);
   const period: Period = mode === "EVERYTHING" ? { mode } : { mode, from, to };
   const local = periodProblem(period), shown = (local && (from || to) ? local : null) ?? (refusal?.field === "from" && mode === "DATES" ? { field: "from", words: refusal.words } : null);
   // review I1: the API's `to` names both the recipient (no or a bad email address) and the end date (over 5,000 lines), so a
@@ -100,7 +102,7 @@ function StatementPanel({ open, onOpenChange, base, name, returnFocus }: { open:
     sending.current = true; setBusy(true); setRefusal(null);
     try {
       const r = Sent.parse(await staffApi(`${base}/statement/send`, { method: "POST", json: sendBody(period) }));
-      setDone(r); requestAnimationFrame(() => result.current?.focus());
+      setDone(r);
     } catch (x) {
       const e = x instanceof StaffApiError ? x : null, field = e ? (["to", "from", "period"].find((f) => e.field(f)) ?? null) : null;
       setRefusal({ field, words: (field && e?.field(field)) || e?.message || "Please try again." });
