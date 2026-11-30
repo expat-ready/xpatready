@@ -35,3 +35,7 @@ updated: 2026-11-30 09:29 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 
 ## Lead 3, 10:36 IST
 - #3681: a Lead-prefixed answer posted (the gate needs "Lead N" at the start). #3647: Lead read 91eeafb8eb (migration byte-identical to c730221ea, mergify scope only). #3303: select-suites fix = L2's first job (told), R1.64 goes on. #4381 re-labelled after round-2 Approve. R1.111 started: all 11 expansion lanes running.
+
+## Lead 3, 10:45 IST check
+- Guards on main green (dispatched run 46356138761); the queue moves: 4 merge batches running (#4392, #4393, #4395, #4400), so no manual merges (each would restart 4 batches).
+- Lead reads posted on qa journeys #4385 (j_60) and #4388 (j_98); #4384 and #4377 read earlier; they go through the queue.
