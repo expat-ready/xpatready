@@ -51,3 +51,6 @@ updated: 2026-11-30 09:29 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 
 ## Lead 3, 11:05 IST
 - Founder (A501 follow-up): the Lead does every unblock step itself in the built-in browser, the founder only signs in and approves; secrets go from the provider page straight to the Mac env file, never chat. R1.98 Question 1: founder delegates the decision to the Lead after research (agent writing design/r198-lmia-decision-2026-11-30.md). Human sample R1.10/R1.48: the Lead walks both and the founder answers yes/no on screenshots (a human check cannot be answered by an agent).
+
+## Lead 3, 11:09 IST
+- Answers: #3639 ci run 46355584060 re-run (cancelled by a concurrent re-run); #3681 no quarantine, rerun after #4384 merges; #4394 (L2 select-suites) brake reads stale merges, the Lead hand-merges it at the first check with no batch running (P-214); #4408 S1 rows: SA8-D15 viewer read by the builder (P-604 exception), R1.121 Works with escalation stored and an AG-11 note, Sample values kept. #3635 Lead-prefixed pointer.
