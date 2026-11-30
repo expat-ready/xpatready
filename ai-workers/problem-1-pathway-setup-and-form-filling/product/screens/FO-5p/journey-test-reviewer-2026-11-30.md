@@ -40,3 +40,25 @@ PR #4374 at `39b1440edc303618c638a481b5aa26dd681bafae`. This row is API-only (no
 * A screen reader, and an intended user's unaided walk (D17 and D20 stay with the founder).
 * Microsoft Word rendering (LibreOffice only).
 * The SES adapter.
+
+---
+
+## Round 2 re-score at `9297c46374c97f5ada1d2d9188a59911c47759a0` (diff only)
+No live copy this round. The changed journeys are re-judged from `check_fo5p_preview.ts` (25/25), which runs the real render path through `preview.preview`.
+* **Journey 3, empty value:** the fee gap now reads "Fee". **Held.**
+* **Journey 6, Send me a test:** `held` is now in the answer. **Held.**
+* **Journey 7, break it with a hostile file (`w:sectPrChange`):** marked on every section, and no page-setup history is left in the file. The same check against round-1 `mark.ts` fails (both sections unmarked). **Held** (was Failed).
+* **Journey 8, break it with a slow send:** still not run live. Read from the diff: with MessagesMail, the note and the outbox row commit together and dispatch runs after the commit. A slow store or a timeout rolls both back and nothing is sent, so a retry is safe. **Held by reading.**
+
+| Criterion | R1 | R2 | Evidence |
+|---|---|---|---|
+| Task completed | 1 | 1 | Journeys 1, 2, 6 |
+| Next step obvious | ½ | ½ | There is still no screen to act on the gaps |
+| Plain words | ½ | 1 | The label reads "Fee" (D3) |
+| Feedback and state | 1 | 1 | `held` is now returned |
+| Correct data | ½ | 1 | Tracked page-setup template marked (D2) |
+| Error recovery | ½ | 1 | Note and email commit together; a refusal rolls the note back (D5) |
+| Speed | 1 | 1 | Unchanged |
+| Trust and sources | 1 | 1 | Unchanged |
+
+**7.5 of 8 scored, scaled: 9.4/10** (pass line 8). Accessibility and visual quality are N/A (no screen).

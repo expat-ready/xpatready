@@ -52,3 +52,41 @@ I did not open the file in Microsoft Word (LibreOffice only). I did not run `gra
 Journey score (reviewer, API-only, scaled): **7.5/10**. Report: `screens/FO-5p/journey-test-reviewer-2026-11-30.md`.
 
 Reviewer: Changes 39b1440edc303618c638a481b5aa26dd681bafae
+
+---
+
+## Round 2 (diff only, P-277): `39b1440edc303618c638a481b5aa26dd681bafae..9297c46374c97f5ada1d2d9188a59911c47759a0`
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### What I ran
+* `tests/check_fo5p_preview.ts` at `9297c46`: 25 passed, 0 failed (scratch database on :54329, 13.7 s).
+* The same check in a throwaway worktree of `9297c46` with **round-1 `mark.ts`** put back: 24 passed, 1 failed. The new D2 pass line fails with `{"sections":2,"unmarked":["section 1 default: none","section 2 default: none"]}`. The builder's claim holds: the test would fail without the fix. The worktree was removed afterwards.
+* No live copy was started (not needed for the diff; never :4400).
+
+### Round-1 findings
+1. **Important 1: fixed (root cause).** `preview/mark.ts:47-48` strips every `w:sectPrChange` (self-closing or with a body; it cannot nest in itself, so the lazy match to its first close is correct) before any header or section is read. If one is left over, it raises `Unmarkable` (fails closed). The stripped `document.xml` is written back even when no header of ours is added (`:93`), so no page-setup history remains in the preview. Paragraph-level `w:pPrChange` cannot hold a `w:sectPr` (the schema's `CT_PPrBase`), so the same nesting cannot come in another way. The checker reads sections the same way (`check_fo5p_preview.ts:62`). It has a pass case (`:161-165`, which also asserts that no `sectPrChange` is left in the file) and a fail case (`:166-170`, the round-1 result is caught). Both go through `preview.preview`, so through the real render.
+2. **Important 2: fixed (root cause).** With the app's `MessagesMail` (`sendIn`, `platform/messages/send/mail.ts:57`), `preview/service.ts:152-155` writes the note and the outbox row in one transaction, and dispatches after the commit. A refused or suppressed row throws inside that transaction (`mail.ts:95`), so the note rolls back and nothing is sent. MessagesMail's `dispatch` catches its own failure and leaves it to the sweep, so the answer cannot become a 500 after the commit. A port without `sendIn` (a fake) sends first and then writes the note in its own short transaction (`:157-160`), the house order. Tests: D5 pass with a `sendIn` stub (`check_fo5p_preview.ts:233-241`, where dispatch sees the committed note), and D5 fail where the outbox refuses (`:242-247`, the note rolls back).
+3. **Nit 3: kept with a reason** (two open PRs on service.ts). It stays as a follow-up row for the tech lead (see Questions).
+4. **Nit 4: fixed.** `PLAIN` (`service.ts:49`) gives the fee gap the label "Fee". D3 asserts `label === "Fee"` and that no gap's label or words contain `{` or `}`.
+5. **Nit 5: fixed.** `held` is returned on both paths (`service.ts:156`, `:158`). The pass stub asserts `held: true`.
+
+### PF-28 allow list (the input sweep's exception list)
+`tests/pf28-allow-list.json:11-12` and `check_pf28_inputs.ts:118` (exceptions ceiling 23 → 25). These are honest by the sweep's own rule:
+* Each entry matches `REASON` (`check_pf28_inputs.ts:39`: "By design (awaiting the tech lead): " followed by at least 40 characters).
+* `{}` really is a valid body on both routes. No record means the Sample record. The test-email body never names an address. D2 and D5 send `{}`.
+* So with the sweep's random template id, the honest answer is 404, not 422. This is the same reasoning already on the list for Prepare retainer, the download link and Convert.
+* The ceiling comment names the PR and says "awaiting the tech lead". The ceiling's "only shrinks" rule has been raised this way before (FO-5d, FO-6 4b), each time pending the Lead's acceptance, so the Lead still has to accept it by name (Questions).
+
+### New findings (in the diff only)
+6. **Nit** (bug class: duplicated helper; duck typing). `preview/service.ts:150-151` uses its own cast `MailPort & { sendIn? }` and its own branch, where the house helper `mailIn` (`platform/messages/send/mail.ts:105-108`, PF-19r) already does the same split with `heldOf`. The duck typing is what lets the test's stub stand in for MessagesMail, which is fair, but the result is two copies of the outbox rule. **Fix (follow-up, not needed for this PR):** use `mailIn`, or have `mailIn` check for `sendIn` structurally, so there is one place for the rule.
+7. **Nit** (bug class: test assertion is vacuous). `check_fo5p_preview.ts:242-246`: the `refusing` stub puts `dispatch` on the port object, but `sendTest` only ever calls the `dispatch` that `sendIn` returns. So `!dispatched` is always true and proves nothing. The line still holds because of its real assertion (`notes() === n1`, the note rolls back). **Fix:** drop `!dispatched` from the assertion, or have the stub return a `dispatch` after writing a row on `tx` and then throw, so the check proves the dispatch is skipped.
+
+### Questions (left-out work, P-582)
+* The tech lead's acceptance, by name and reason, of the two PF-28 exceptions and the ceiling 23 → 25 (#4374).
+* Round 1's Nit 3 (the private `Retainers` methods reached through `as unknown as Inner`) needs its follow-up row once the two open service.ts PRs merge.
+* Round 1's other Questions still stand: organisations, leads and cases cannot be picked; there is no approval preview; `language` is untested; there is no preview button; there is no idempotency key or per-person limit on "Send me a test".
+
+Journey score (reviewer, API-only, scaled, re-scored on this diff): **9.4/10**. Report: `screens/FO-5p/journey-test-reviewer-2026-11-30.md`, round-2 section.
+
+Reviewer: Approve 9297c46374c97f5ada1d2d9188a59911c47759a0
