@@ -8,10 +8,11 @@
 //   tsx studio/tests/walk_c614_1440.ts 4432 xr_studio_c614walk
 /* eslint-disable @typescript-eslint/no-explicit-any -- a walk reads responses loosely */
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { answer, call as API0, openCase, sql as sql0, yearsAgo } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const PORT = Number(process.argv[2] ?? 4432);
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "product", "screens", "B136", "walk");
@@ -24,8 +25,8 @@ const ok = (n: string, c: boolean, d?: unknown) => { c ? pass++ : fail++; consol
   const vv = sql("select id from combination where combination_key = 'vv.single'");
   const MARRIAGE = sql(`select document_type_key from document_requirement where combination_id = '${vv}' and applies_to_roles = 'couple_once' and status <> 'RETIRED' order by version desc limit 1`);
   // The project pins its own Playwright; a cloud copy has the pre-installed browser at this path (PW_CHROMIUM overrides).
-  const exe = process.env.PW_CHROMIUM ?? (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined);
-  const browser = await chromium.launch(exe ? { executablePath: exe } : {});
+  // PW_CHROMIUM still overrides; else the studio's shared rule (LR-183, acceptance/lib/launch-options.cjs)
+  const browser = await chromium.launch(launchLib.chromiumOptions(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {}));
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   const as = async (actor: string) => { await page.evaluate((a: string) => { try { localStorage.setItem("xr-actor", a); } catch { /* storage blocked */ } }, actor); };

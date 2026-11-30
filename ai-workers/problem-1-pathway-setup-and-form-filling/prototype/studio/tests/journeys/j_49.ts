@@ -25,7 +25,7 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -44,6 +44,7 @@ import { fakeConsent, type ConsentPort } from "../../ports/consent.ts";
 import { fakeJobs } from "../../ports/jobs.ts";
 import type { MessageSend } from "../../ports/messages.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j49", Number(process.argv[3] ?? 4592)];
@@ -87,7 +88,7 @@ const outbox = (id: string): Row => JSON.parse(rawSql(`select json_build_object(
 const consentRows = (person: string) => JSON.parse(rawSql(`select coalesce(json_agg(json_build_object('source', source, 'kind', recorded_kind, 'withdrawn', withdrawn_at is not null, 'via', withdrawn_via) order by given_at), '[]') from msg_consent where firm_id = '${firmId}' and subject_kind = 'FO_PERSON' and subject_id = '${person}' and channel = 'EMAIL' and purpose = 'MARKETING'`)) as { source: string; kind: string; withdrawn: boolean; via: string | null }[];
 const withdrawals = (person: string) => Number(sql(`select count(*) from msg_consent_withdrawal where firm_id = '${firmId}' and subject_kind = 'FO_PERSON' and subject_id = '${person}' and channel = 'EMAIL' and purpose = 'MARKETING' and via = 'UNSUBSCRIBE'`));
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 async function pageAs(t: string | null): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
@@ -104,7 +105,7 @@ try {
   const book = async (who: string, address: string, tick: boolean) => {
     const v = await pageAs(null);
     await v.goto(`${BASE}/book/sample-firm`); await v.locator("[data-type-card]").first().waitFor({ timeout: 30_000 });
-    await v.getByRole("link", { name: "Choose Free consultation" }).click(); await v.getByRole("heading", { name: "Choose a time" }).waitFor();
+    await v.getByRole("link", { name: "Choose Free consultation", exact: true }).click(); await v.getByRole("heading", { name: "Choose a time" }).waitFor();
     const days = v.locator('[role="group"] button:not([disabled])');
     for (let i = 0; i < 3 && (await days.count()) === 0; i++) { await v.getByRole("button", { name: "Next month" }).click(); await v.waitForTimeout(800); }
     await days.first().click(); await v.locator("[data-day-times] li button").first().click();

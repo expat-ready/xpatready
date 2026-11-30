@@ -1,0 +1,30 @@
+# Held parts (P-251, RULES.md row 99; Lead 19 on #4281, 29 Nov 14:0x IST: "the hold still stands"). Nobody builds these
+# until the product owner of SA-01B rules. One held part per line: <HOLD-NN> | <part, word for word from BACKLOG.md's
+# "Held by the product owner of SA-01B (P-251)" section> | <source decision>. pr-rules refuses a PR whose title or body
+# names a HOLD- ID listed here (tools/held-check.py). Releasing a part: the tech lead deletes its line in a records PR
+# (git history keeps it); IDs are never reused. The short names inside a line (E1-E6, G5, C11, X3) are not checked: they
+# clash with other items' names. PR titles and bodies never name a listed HOLD- ID, even to discuss it: name the part in
+# words or point at this file.
+HOLD-01 | L-SA3 (C1 ready to file) | P-251
+HOLD-02 | X3's guarded Add | P-251, P-252
+HOLD-03 | L-SA11 (C2, P-252) | P-251, P-252
+HOLD-04 | G5 (P-248 startable) | P-251, P-248
+HOLD-05 | P-245 extension rows E1–E6 | P-251, P-245
+HOLD-06 | L-SA6 (C2–C4, C7–C9) | P-251
+HOLD-07 | L-SA7 (C2–C4, C7–C9) | P-251
+HOLD-08 | L-SA8 (C2–C4, C7–C9) | P-251
+HOLD-09 | L-SA9 (C2–C4, C7–C9) | P-251
+HOLD-10 | L-SA10 (C2–C4, C7–C9) | P-251
+HOLD-11 | C11 | P-251
+HOLD-12 | no-row hold SA1B-D100 | P-251
+HOLD-13 | no-row hold SA1B-D72/D66 | P-251
+HOLD-14 | no-row hold SA1B-D29 | P-251
+HOLD-15 | no-row hold SA1B-D77 | P-251
+HOLD-16 | no-row hold SA1B-D93 | P-251
+HOLD-17 | no-row hold SA1B-D89/D107 | P-251
+HOLD-18 | no-row hold SA1B-D75 | P-251
+HOLD-19 | Design-only (concept sent to the product owner before any build): pin per filing | P-251
+HOLD-20 | Design-only: a case with several combinations | P-251
+HOLD-21 | Design-only: an organisation subject for employer facts | P-251
+HOLD-22 | Design-only: household and filing scopes (L-SA4 waits for these) | P-251
+HOLD-23 | Design-only: PartyRelationship "whose fact" | P-251

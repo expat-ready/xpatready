@@ -8,7 +8,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -17,6 +17,7 @@ import { platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.
 import { CLOSED_DAYS, readSetting, writeSetting } from "../api/src/platform/settings.ts";
 import { wallToUtc } from "../api/src/front-office/booking/slots.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4573), DBNAME = process.argv[3] ?? "xr_studio_screens_fo3st3";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -61,7 +62,7 @@ const closed = (await readSetting<string[]>(db, firm.id, CLOSED_DAYS.key)) ?? []
 if (!closed.includes(XMAS)) await writeSetting(db, { firmId: firm.id, key: CLOSED_DAYS.key, value: [...closed, XMAS], by: "seed:FO-3st3-test", workspaceId: await platformAuditWorkspaceId(db), reason: "FO-3st3 J-T3: 25 December is closed (Sample)" });
 const publicNames = async () => ((await call(null, "GET", "/public/firms/sample-firm/book")).body?.types ?? []).map((t: { name: string }) => t.name) as string[];
 
-const browser: Browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 async function open(tok: string, width = 1440, path = HOME, ready = "[data-booking-types]"): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce", timezoneId: TZ, locale: "en-GB" });

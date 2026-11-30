@@ -9,11 +9,12 @@
 // Screenshots (deviceScaleFactor 1) in product/screens/CS-DL1/screenshots/.
 //   zsh studio/tools/isolated.sh rt_csdl1b 4472 start && tsx studio/tests/check_csdl1_deadlines_browser.ts 4472 xr_studio_rt_csdl1b
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { AUTHOR, DB, OFFICER, PORT, sql } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CS-DL1", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -55,7 +56,7 @@ const set = (firmId: string, key: string, value: unknown) => writeSetting(db, { 
 const B = (await idOf("sample-solo"))!;
 await set(B, CLOSED_DAYS.key, ["2027-03-08", "2027-03-09"]); await set(B, TIME_ZONE.key, "Asia/Tokyo");
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });
