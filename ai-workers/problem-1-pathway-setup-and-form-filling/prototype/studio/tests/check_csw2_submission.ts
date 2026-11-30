@@ -78,7 +78,7 @@ try {
   const all = TABLES.map((t) => `${t}=${firmsOf(t)}`);
   ok("CS-W2 DW6.1 pass: after the migration every row of the six tables carries its case's firm (two of sample-firm, one of sample-solo, none empty)", all.every((x) => x.endsWith("=2/1/0")), all);
   const ghost = A.err(`insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number) values ('${u(15)}', '${W}', '${CMB}', 'W2S-5', 'user-P', 'user-O', 'ghost-firm', 'C-2026-00005')`);
-  ok("CS-W2 DW6.1 fail: a case whose key has no platform firm cannot be written (CS-W1 part 2), so no submission row is left without a firm", /null value in column "firm_id"/.test(ghost), ghost.slice(0, 120));
+  ok("CS-W2 DW6.1 fail (CS-W1 part 2's rule, the premise of this backfill): a case whose key has no platform firm cannot be written, so no submission row is left without a firm", /null value in column "firm_id"/.test(ghost), ghost.slice(0, 120));
 
   // ---------------------------------------------------------------- DW6.2: the fill on insert
   const ins = {
@@ -120,7 +120,7 @@ try {
   ok("CS-W2 DW6.3 fail: through each of the eleven composite keys, a firm A row cannot name a firm B parent (fill and guards set aside)", keys.length === 11 && keys.every(([, r]) => r === "refused"), keys.filter(([, r]) => r !== "refused"));
   ok("CS-W2 DW6.3 pass: the same record with all its parents of its own firm goes in", A.err(`begin; alter table filing_record disable trigger user; ${rec({})}; rollback;`) === "");
   const kept = TABLES.map((t) => A.err(`update ${t} set firm_id = null where firm_id = '${F1}'`));
-  ok("CS-W2 DW6.3 fail: a firm once set cannot be emptied (which would skip the keys) in any of the six tables, nor changed, as owner and as xr_app",
+  ok("CS-W2 DW6.3 fail: a firm once set cannot be emptied (which would skip the keys) in any of the six tables, as owner and as xr_app (a change to another firm is refused earlier by the keys and the fill)",
     kept.every((e) => /case_submission_firm_keep: a \w+ row keeps its firm/.test(e)) && /case_submission_firm_keep/.test(A.err(`update filing_person_record set firm_id = null, filing_id = '${b.FL}' where id = '${a.PR}'`, "xr_app")), kept.map((e) => e.slice(0, 90)));
   // #3831's breaker M1: a case's rows cannot name another case's item, filing or group; case 3 is of case 1's firm, so the keys pass and the triggers answer.
   const g = ids(3);
@@ -129,8 +129,16 @@ try {
     A.err(`update filing_record set submission_group_id = '${a.G}' where id = '${g.FR}'`, "xr_app"),
     A.err(`insert into signed_scan (id, workspace_id, case_id, item_id, file_name, media_type, size_bytes, sha256, path, uploaded_by) values ('${u(345)}', '${W}', '${g.K}', '${a.IT}', 'a.pdf', 'application/pdf', 1, '${SHA}', 'p', 'x')`, "xr_app"),
   ];
-  ok("CS-W2 DW6.3 fail (#3831's breaker M1): a sign step, record or scan cannot name another case's item or group (of the same firm), as xr_app",
+  ok("CS-W2 DW6.3 fail (#3831's breaker M1): an update of a sign step's item or a record's group, or a new scan, cannot name another case's row (of the same firm), as xr_app",
     cross.every((e) => /case_submission_same_case: a \w+ row can only name rows of its own case|case_submission_case_fixed|case_stage_ended|changes only in/.test(e)) && cross.filter((e) => /case_submission_same_case|case_submission_case_fixed/.test(e)).length >= 2, cross.map((e) => e.slice(0, 110)));
+  // Fresh review r3 I-1: updates of a sign step's item or a record's filing are also refused by case_fixed and C8.2, so the
+  // same-case rule on sign_step and filing_record is proved by inserts, which only it refuses (same firm, so no key answers).
+  const crossIns = [
+    A.err(`insert into sign_step (id, workspace_id, case_id, item_id, key, done_by) values ('${u(347)}', '${W}', '${g.K}', '${a.IT}', 'sign_in_pen', 'user-O')`, "xr_app"),
+    A.err(`insert into filing_record (id, workspace_id, case_id, filing_id, submission_group_id, our_reference, submitted_on, application_number, prepared_by, recorded_by, filed_facts) values ('${u(348)}', '${W}', '${g.K}', '${u(330)}', '${g.G}', 'R3', '2026-11-02', 'V8', 'x', 'x', '{}')`, "xr_app"),
+  ];
+  ok("CS-W2 DW6.3 fail (fresh review r3): a new sign step cannot name another case's item, nor a new record another case's filing (of the same firm), as xr_app",
+    crossIns.every((e) => /case_submission_same_case: a (sign_step|filing_record) row can only name rows of its own case/.test(e)), crossIns.map((e) => e.slice(0, 110)));
   // Round 1 m2: a sign step or scan keeps its case and item (case 3's cannot move under case 1 of the same firm).
   const mv = [A.err(`update sign_step set case_id = '${a.K}', item_id = '${a.IT}' where id = '${g.SS}'`, "xr_app"), A.err(`update signed_scan set item_id = '${u(0)}' where id = '${a.SC}'`, "xr_app")];
   ok("CS-W2 DW6.3 fail (round 1 m2): a sign step and a scan keep their case and item, as xr_app", mv.every((e) => /case_submission_case_fixed: a \w+ row keeps its case and item/.test(e)), mv.map((e) => e.slice(0, 100)));
