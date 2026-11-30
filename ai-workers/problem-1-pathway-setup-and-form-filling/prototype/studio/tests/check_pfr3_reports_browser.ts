@@ -85,14 +85,15 @@ try {
   ok("PF-R3 BR7 pass (API): the Owner's export is a CSV of the table (currency first, amounts as answered) and writes one audit line with scope and rows",
     ex.status === 200 && ex.text.replace(/^﻿/, "").startsWith("Currency,Tax name,Tax\r\n") && ex.text.includes("CAD,HST,130.00") && ex.text.includes("USD,GST,10.00") && lines() === before + 1
       && /"scope": ?"financial"/.test(line) && /"rows": ?2/.test(line) && !line.includes("130.00") && (ex.headers.get("content-disposition") ?? "").includes(`reports-tax-collected-${month}.csv`), { status: ex.status, text: ex.text.slice(0, 200), line });
-  const noKey = await api(TO, "POST", "/platform/reports/export", { metric: "reports.money.tax_collected", filters });
+  // a table the Case Officer may read (their own case load), so the 403 can only come from the missing export key (mutation, round 3)
+  const noKey = await api(TO, "POST", "/platform/reports/export", { metric: "reports.cases.case_load", filters });
   const withheld = await api(TM, "POST", "/platform/reports/export", { metric: "reports.money.tax_collected", filters });
   const tile = await api(TR, "POST", "/platform/reports/export", { metric: "reports.money.fees_billed", filters });
   const bad = await api(TR, "POST", "/platform/reports/export", { metric: "reports.money.tax_collected", filters: { from: "2026-02-30" } });
   const none = await api(TR, "POST", "/platform/reports/export", { metric: "reports.money.tax_collected", filters: { from: "2020-01-01", to: "2020-01-31" } });
-  ok("PF-R3 BR7 fail (API; challenge M4, break m3): no export key → 403; a WITHHELD table (Case Manager, no money access) → 403; a single figure → 400; a bad date → 422; an empty table → 422; none writes a line",
-    noKey.status === 403 && withheld.status === 403 && withheld.body?.code === "WITHHELD" && tile.status === 400 && tile.body?.code === "NOT_A_TABLE" && bad.status === 422 && none.status === 422 && none.body?.code === "NOTHING_TO_EXPORT" && lines() === before + 1,
-    { noKey: noKey.status, withheld: [withheld.status, withheld.body?.code], tile: [tile.status, tile.body?.code], bad: bad.status });
+  ok("PF-R3 BR7 fail (API; challenge M4, break m3): no export key → 403 MISSING_PERMISSION, even for a table they may read; a WITHHELD table (Case Manager, no money access) → 403; a single figure → 400; a bad date → 422; an empty table → 422; none writes a line",
+    noKey.status === 403 && noKey.body?.code === "MISSING_PERMISSION" && withheld.status === 403 && withheld.body?.code === "WITHHELD" && tile.status === 400 && tile.body?.code === "NOT_A_TABLE" && bad.status === 422 && none.status === 422 && none.body?.code === "NOTHING_TO_EXPORT" && lines() === before + 1,
+    { noKey: [noKey.status, noKey.body?.code], withheld: [withheld.status, withheld.body?.code], tile: [tile.status, tile.body?.code], bad: bad.status });
 
   // ----------------------------------------------------------------------------------------------------------- the browser
   const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
