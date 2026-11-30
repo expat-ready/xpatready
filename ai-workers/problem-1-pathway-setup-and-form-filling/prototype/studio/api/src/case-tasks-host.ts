@@ -1,0 +1,63 @@
+// CS-T1's hosts (R1.75 part 2; PF-29d's case half, batch 5; shape screens/tk-tasks/shape-r175.md p2; AG-7-88, AG-13-67):
+// the case side's task hosts `case` and `case_client`, registered on the platform's TaskHosts at start-up. The row names
+// Runtime.reach; that door answers a simulated case actor, so a staff reader is judged by `caseScope` (case-access.ts), the
+// one staff rule reach's own staff routes and the case search use (view.all: the firm's cases; view.own: the client's file
+// owner or an open team row), with agent/case:show, which every case read route asks. A client is seen when its file owner
+// is the reader or one of its cases is in the scope. Anything else (another firm, a case outside the scope, no key) is
+// absent, so the task is Restricted to its assignee or maker (AG-13-67). Labels: "<case number> · <client name>" and
+// "<client name> (CL-00012)", typed Individual or Corporate by the client's kind.
+import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
+import { Prisma, type PrismaClient } from "@prisma/client";
+import { caseScope, caseScopeWhere } from "./case-access.ts";
+import { Db } from "./core.ts";
+import { firmScope } from "./platform/firm-scope.ts";
+import type { StaffContext } from "./platform/identity/keys.ts";
+import { refKey, TaskHosts, type HostRef, type HostView } from "./platform/tasks/hosts.ts";
+
+const SHOW = "agent/case:show";
+const kindWords = (k: string) => (k === "COMPANY" ? "Corporate" : "Individual");
+const clientCode = (n: number) => `CL-${String(n).padStart(5, "0")}`;   // clients.ts clientCode
+const cut = (s: string, n: number) => { const c = [...s]; return c.length > n ? `${c.slice(0, n - 1).join("")}…` : s; };
+
+@Injectable()
+export class CaseTaskHosts implements OnModuleInit {
+  constructor(@Inject(Db) private readonly db: PrismaClient, @Inject(TaskHosts) private readonly hosts: TaskHosts) {}
+  onModuleInit() {
+    this.hosts.register("case", (reader, refs) => this.cases(reader, refs));
+    this.hosts.register("case_client", (reader, refs) => this.clients(reader, refs));
+  }
+
+  private scope(reader: StaffContext) { return caseScope(this.db, { firmId: reader.firmId, staffId: reader.staffId, keys: reader.keys }); }
+
+  /** The cases among `refs` this reader may see now. */
+  async cases(reader: StaffContext, refs: HostRef[]): Promise<Map<string, HostView>> {
+    const out = new Map<string, HostView>();
+    if (!refs.length || !reader.keys.includes(SHOW)) return out;
+    const s = await this.scope(reader);
+    const rows = await this.db.case.findMany({ where: { AND: [caseScopeWhere(s), { id: { in: refs.map((r) => r.id) } }] }, select: { id: true, caseNumber: true, client: { select: { displayName: true, displayKind: true } } } });
+    const byId = new Map(rows.map((c) => [c.id, c]));
+    for (const r of refs) {
+      const c = byId.get(r.id);
+      if (c) out.set(refKey(r), { label: cut(`${c.caseNumber} · ${c.client.displayName}`, 200), url: `/cases/${c.id}`, typeLabel: kindWords(c.client.displayKind), zone: null });
+    }
+    return out;
+  }
+
+  /** The case clients among `refs` this reader may see now. */
+  async clients(reader: StaffContext, refs: HostRef[]): Promise<Map<string, HostView>> {
+    const out = new Map<string, HostView>();
+    if (!refs.length || !reader.keys.includes(SHOW)) return out;
+    const s = await this.scope(reader);
+    if (!s.member || !s.own) return out;
+    const ids = refs.map((r) => r.id);
+    const rows = await this.db.caseClient.findMany({ where: firmScope(s.firmId, { id: { in: ids } }) as Prisma.CaseClientWhereInput, select: { id: true, clientNumber: true, displayName: true, displayKind: true, fileOwner: true } });
+    const viaCase = s.all ? null : new Set((await this.db.case.findMany({ where: { AND: [caseScopeWhere(s), { clientId: { in: ids } }] }, select: { clientId: true } })).map((c) => c.clientId));
+    const byId = new Map(rows.map((c) => [c.id, c]));
+    for (const r of refs) {
+      const c = byId.get(r.id);
+      if (!c || !(s.all || c.fileOwner === s.staffId || viaCase!.has(c.id))) continue;
+      out.set(refKey(r), { label: `${cut(c.displayName, 180)} (${clientCode(c.clientNumber)})`, url: `/clients/${c.id}`, typeLabel: kindWords(c.displayKind), zone: null });
+    }
+    return out;
+  }
+}

@@ -197,9 +197,13 @@ export class Tasks {
   /** PATCH: title, details, category, due and priority (agent/task:edit; the host visible). */
   async edit(s: StaffContext, id: string, body: unknown): Promise<TaskView> {
     const b = (idParam(id, "task"), parse(EditTask, body));
+    // #3635 round-3 N1: a due date's zone is read before the transaction (zoneOf's reads take their own connection), who-may first.
+    const pre = b.due ? await this.readable(s, id) : null;
+    if (pre && (!this.has(s, KEY.edit) || !pre.host)) forbidden("You can view this task but not change it.");
+    const zone = pre && b.due ? await this.zoneOf(s, b.due.zone, pre.row.dueZone, pre.host!.zone) : undefined;
     return this.change(s, id, b.version, "plat.task.edit", "Task changed", async (row, host) => {
       if (!this.has(s, KEY.edit) || !host) forbidden("You can view this task but not change it.");
-      const zone = b.due ? await this.zoneOf(s, b.due.zone, row.dueZone, host!.zone) : undefined;
+      if (pre && row.version !== pre.row.version) conflict(CHANGED, { code: "STALE", version: row.version });
       return { ...(b.title !== undefined ? { title: b.title } : {}), ...(b.description !== undefined ? { description: b.description } : {}), ...(b.category !== undefined ? { category: b.category } : {}),
         ...(b.priority !== undefined ? { priority: b.priority } : {}), ...(b.due === null ? { dueAt: null, dueZone: null } : b.due && zone ? { dueAt: dueInstant(b.due, zone), dueZone: zone } : {}) };
     });
@@ -221,12 +225,14 @@ export class Tasks {
   async take(s: StaffContext, id: string): Promise<TaskView> {
     const { row, host } = await this.readable(s, id);
     if (!host || !(this.has(s, KEY.assign) || (this.has(s, KEY.all) && this.has(s, KEY.edit)))) forbidden("You can view these tasks but not take them.");
-    await this.activeStaff(this.deps.db, s.firmId, s.staffId);
     return this.deps.db.$transaction(async (tx) => {
+      await this.activeStaff(tx, s.firmId, s.staffId);   // #3635 round-6 nit 1: the person's share lock held to the end
       const n = await tx.platTask.updateMany({ where: firmScope(s.firmId, { id: row.id, assigneeStaffId: null, status: { in: [...OPEN_STATUSES] }, archivedAt: null }),
         data: { assigneeStaffId: s.staffId, assignedBy: this.actor(s), version: { increment: 1 } } });
       const now = await tx.platTask.findFirstOrThrow({ where: firmScope(s.firmId, { id: row.id }) });
       if (n.count === 0) {
+        // #3635 round-6 nit 2: taking my own open task again changes nothing and is no conflict.
+        if (now.assigneeStaffId === s.staffId && (OPEN_STATUSES as readonly string[]).includes(now.status)) return this.view(now, host, (await this.people(tx, s.firmId, [s.staffId])).get(s.staffId) ?? null);
         if (now.assigneeStaffId) {
           const who = (await this.people(tx, s.firmId, [now.assigneeStaffId])).get(now.assigneeStaffId);
           conflict(`${who?.name ?? "Someone"} already has this task`, { code: "TAKEN", assignee: who ?? null });
