@@ -37,6 +37,7 @@ export const ERASE_COLUMNS: Readonly<Record<string, readonly [EraseTreatment, st
   "msg_outbox.subject_id": ["KEEP", "message_addresses: a message's address must stay a valid address (msg_address_ok); it says whom the message was sent to; named as not yet erasable; its events' detail is cleared"],
   "plat_complaint.subject_id": ["ELSEWHERE", "the platform's eraser (part 2c); until it is registered the front office counts these rows as KEPT (awaiting_other_eraser)"],
   "plat_data_request.person_id": ["ELSEWHERE", "the register of requests is our record of the request, kept (part 2c, SA-11-28)"],
+  "platform_person_export.person_id": ["ELSEWHERE", "PF-26's one-person export: the platform's eraser (part 2c) answers for it; the row (who asked, when, why) is the platform's record of the request; its file is deleted at its 7-day expiry unless a legal hold keeps it (not yet counted as KEPT here: question to the tech lead on #3733)"],
   "case_client.fo_person_id": ["ELSEWHERE", "the case side's eraser (CS-X2); until it is registered the front office counts these rows as KEPT (awaiting_other_eraser)"],
   "case_client.fo_company_id": ["ELSEWHERE", "the case side's eraser (CS-X2)"],
   "money_credit_entry.person_id": ["KEEP", "client_financial: AUD-5's floor (7 years)"],
