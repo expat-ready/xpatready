@@ -200,6 +200,19 @@ try {
     const pill = await noteCard(m.page, marked).locator("[data-note-client-pill]").innerText();
     ok("PN7 pass: the note shows 'Marked for the client', stored CLIENT_VISIBLE", pill.includes("Marked for the client") && sql(`select visibility from case_note where case_client_id = '${P}' and text = '${q(marked)}'`) === "CLIENT_VISIBLE", pill);
     ok("PN7 fail: the panel never says the client can see a note on a person", !(await panel(m.page).innerText()).includes("Client can see this"));
+    // Fresh review I1: marking an existing note, its History says "Marked for the client", never "Shown to the client".
+    const later = `Marked later ${run}`;
+    await panel(m.page).locator("[data-note-text]").fill(later);
+    await panel(m.page).locator("[data-note-add]").click();
+    await noteCard(m.page, later).waitFor({ timeout: 30000 });
+    await noteCard(m.page, later).locator("[data-note-visibility]").click();
+    await noteCard(m.page, later).locator("[data-note-client-pill]").waitFor({ timeout: 30000 });
+    await noteCard(m.page, later).locator("[data-note-history]").click();
+    await noteCard(m.page, later).locator("[data-note-version]").nth(1).waitFor({ timeout: 30000 });
+    const laterHist = await noteCard(m.page, later).locator("[data-note-versions]").innerText();
+    ok("PN7 pass: marking an existing person's note, its History reads 'Marked for the client'", laterHist.includes("Marked for the client"), laterHist.slice(0, 200));
+    ok("PN7 fail: the History never says 'Shown to the client' on a person", !laterHist.includes("Shown to the client"), laterHist.slice(0, 200));
+    ok("PN7: the hint is the checkbox's description (aria-describedby)", (await panel(m.page).locator("[data-note-for-client]").getAttribute("aria-describedby")) === "note-for-client-hint");
     const clientRead = await call("GET", `/runtime/cases/${A1}`, undefined, { actor: "user-P" });
     ok("PN7 fail: and indeed the client's case read does not carry the person's note (the words match the data)", clientRead.status === 200 && !JSON.stringify(clientRead.body).includes(marked), clientRead.status);
     await m.close();

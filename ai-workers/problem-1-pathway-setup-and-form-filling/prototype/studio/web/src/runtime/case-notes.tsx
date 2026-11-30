@@ -45,8 +45,8 @@ const WRITER_H = "min-h-[17rem]", NOTES_H = "h-[20rem]", LINES_H = "h-[26rem]", 
 /** Review r1 I1 (CS-NT1n): the client's pages read CLIENT_VISIBLE notes of a case only (service.ts clientNotesOf), so a
  *  person's note marked for the client is kept marked but no client page shows it yet: its words say so, never "sees". */
 const FOR_CLIENT = {
-  case: { box: "For the client", boxTip: "The client sees this note on their page. Leave it off for notes meant only for your team.", pill: "Client can see this", pillTip: "The client sees this note on their page.", show: "Show to the client" },
-  client: { box: "Mark for the client", boxTip: "Kept marked for the client. Client pages show notes on a case only for now, so the client does not see this note yet.", pill: "Marked for the client", pillTip: "Marked for the client. Client pages show notes on a case only for now, so the client does not see it yet.", show: "Mark for the client" },
+  case: { box: "For the client", boxTip: "The client sees this note on their page. Leave it off for notes meant only for your team.", pill: "Client can see this", pillTip: "The client sees this note on their page.", show: "Show to the client", shown: "Shown to the client" },
+  client: { box: "Mark for the client", boxTip: "Kept marked for the client. Client pages show notes on a case only for now, so the client does not see this note yet.", pill: "Marked for the client", pillTip: "Marked for the client. Client pages show notes on a case only for now, so the client does not see it yet.", show: "Mark for the client", shown: "Marked for the client" },
 } as const;
 const BOX = "overflow-y-auto rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
@@ -160,12 +160,13 @@ function Writer({ s, share, draft }: { s: Subject; share: boolean; draft: React.
       {/* CS-NT1n: a person has no "who may be mentioned" list (the people read is a case's, ruling 1 on #3694), so no Mention. */}
       {s.kind === "case" ? <Mention caseId={s.id} token={token} picked={picked} setPicked={setPicked} /> : null}
       <div className="flex flex-wrap items-center gap-3">
-        {share ? <label className="flex items-center gap-2 text-sm" title={FOR_CLIENT[s.kind].boxTip}><input type="checkbox" checked={forClient} onChange={(e) => setForClient(e.target.checked)} data-note-for-client /> {FOR_CLIENT[s.kind].box}</label> : null}
+        {share ? <label className="flex items-center gap-2 text-sm" title={FOR_CLIENT[s.kind].boxTip}><input type="checkbox" checked={forClient} onChange={(e) => setForClient(e.target.checked)} aria-describedby={s.kind === "client" ? "note-for-client-hint" : undefined} data-note-for-client /> {FOR_CLIENT[s.kind].box}</label> : null}
         {n >= COUNT_FROM ? <span className="text-xs text-text-muted" data-note-count>{n.toLocaleString("en-GB")} / 5,000</span> : null}
         <span className="flex-1" />
         <Button className="min-h-11 max-[520px]:w-full sm:min-h-9" onClick={() => void add()} disabled={tooLong} busy={busy} data-note-add>{busy ? "Adding…" : "Add note"}</Button>
       </div>
-      {forClient && s.kind === "client" ? <p className="text-xs text-text-muted" data-note-for-client-hint>The client does not see notes on a person yet: client pages show notes on a case only for now.</p> : null}
+      {/* Fresh review n2: the hint is the checkbox's description and is announced when it appears. */}
+      {s.kind === "client" ? <p id="note-for-client-hint" role="status" className="text-xs text-text-muted" data-note-for-client-hint>{forClient ? "The client does not see notes on a person yet: client pages show notes on a case only for now." : ""}</p> : null}
       {told ? <p role="status" className="text-xs text-text-muted" data-note-told>{told}</p> : null}
     </div>
   );
@@ -274,7 +275,7 @@ function NoteCard({ s, note, mayEdit, share }: { s: Subject; note: CaseNote; may
           {history ? <div className="mt-2 border-l-2 border-border pl-3" data-note-versions>
             {hist.isLoading ? <Skeleton className="h-10 w-full" /> : hist.isError ? <p className="text-xs text-text-danger">{errWords(hist.error, "history", "read", s.kind)}</p>
               : <ol className="space-y-1.5">{hist.data!.versions.map((v, i, a) => { const prev = a[i + 1];
-                  const what = !prev ? "Written" : [v.text !== prev.text && "Words changed", v.pinned !== prev.pinned && (v.pinned ? "Pinned" : "Unpinned"), v.visibility !== prev.visibility && (v.visibility === "CLIENT_VISIBLE" ? "Shown to the client" : "Made internal")].filter(Boolean).join(", ");
+                  const what = !prev ? "Written" : [v.text !== prev.text && "Words changed", v.pinned !== prev.pinned && (v.pinned ? "Pinned" : "Unpinned"), v.visibility !== prev.visibility && (v.visibility === "CLIENT_VISIBLE" ? FOR_CLIENT[s.kind].shown : "Made internal")].filter(Boolean).join(", ");
                   return <li key={v.versionId} className="text-xs" data-note-version={v.version}><span className="font-medium">{what}</span> · {who(v.by.name)} · {when(v.at)}{!prev || v.text !== prev.text ? <span className="mt-0.5 block whitespace-pre-wrap text-text-muted"><bdi>{v.text}</bdi></span> : null}</li>; })}</ol>}
           </div> : null}
         </>
