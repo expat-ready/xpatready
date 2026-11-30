@@ -23,7 +23,7 @@
 //   DW11 a sound PDF whose check takes longer than 5 s (90,000 pages) is stored: the check runs outside the transaction.
 //   DW12 names come through the rail as sent (no latin1 "repair").
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
-//   zsh studio/tools/isolated.sh csd1u 4433 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh csd1u 4433 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_csd1u_staff_door.ts 4433 xr_studio_csd1u
+//   zsh studio/tools/isolated.sh csd1u 4433 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csd1u_staff_door.ts 4433 xr_studio_csd1u
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
