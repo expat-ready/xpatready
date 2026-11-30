@@ -257,7 +257,7 @@ R1.102	1	A search by name, email or file number finds the firm's people and case
 R1.104	1	A booking whose type needs it cannot start until signed	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.104	2	the reminder goes	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
 R1.104	3	the signed copy is on the person. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-capability-R1.104-R1.55-R1.61-qa9.md	e397c7dc	2026-11-25
-R1.105	1	Each record kind has a keep period	not			
+R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-11-30-capability-R1.105.md	d9a950621	2026-11-30
 R1.105	2	deleting inside it refused	not			
 R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not			
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not			
