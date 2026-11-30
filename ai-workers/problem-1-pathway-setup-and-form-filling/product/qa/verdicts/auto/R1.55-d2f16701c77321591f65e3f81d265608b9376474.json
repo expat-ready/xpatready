@@ -1,0 +1,32 @@
+{
+  "item": "R1.55",
+  "name": "55 Withdraw, re-issue, decline, signed offline",
+  "pr": 4389,
+  "sha": "d2f16701c77321591f65e3f81d265608b9376474",
+  "run_id": "46380542295",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/46380542295",
+  "at": "2026-11-30T08:22:41.782Z",
+  "overall": "FAIL",
+  "why": [
+    "tests/journeys/j_55.ts: fail"
+  ],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_55.ts",
+      "result": "fail",
+      "exit": 1
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": null,
+  "trace": "https://github.com/expat-ready/xpatready/actions/runs/46380542295/artifacts/15358382987",
+  "file": "product/qa/verdicts/auto/R1.55-d2f16701c77321591f65e3f81d265608b9376474.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
