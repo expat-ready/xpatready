@@ -178,7 +178,7 @@ R1.62	1	A client signs in and sees only their own cases and the progress stream 
 R1.62	2	another client's case by URL refused	not			
 R1.63	1	As C6.4	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
 R1.64	1	A dropped upload resumes where it stopped (tus)	not			
-R1.64	2	a finished file is stored once	not			
+R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-01-capability-R1.64.md	261cbcd7	2026-12-01
 R1.65	1	Files stored in ca-central-1 under the firm's prefix, versioned and encrypted	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
 R1.65	2	another firm's key refused	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
 R1.66	1	A file is not served until its scan is clean	not			
