@@ -7,7 +7,7 @@
 import * as React from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
+import { Button, Dialog, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FoldOut } from "@/components/fold-out";
 import { Loading } from "@/modules/front-office/sales/loading";
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError } from "../session";
 import { useTargets } from "./imports-page";
-import { Attestation, Batch, consentMapped, COPY, doneWords, importWords, KEY, OUTCOME_WORDS, Rows, runBlocked, stateWords, stepOf, TIPS, usedElsewhere, type Columns, type Outcome } from "./contract";
+import { Attestation, Batch, consentMapped, COPY, doneWords, importWords, KEY, OUTCOME_WORDS, Rows, runBlocked, stateWords, stepOf, TIPS, undoneWords, undoUntilWords, usedElsewhere, type Columns, type Outcome } from "./contract";
 
 const errorOf = (e: unknown, fallback: string) => (e instanceof StaffApiError ? e.message : fallback);
 const STEPS = ["File", "Columns", "Preview"] as const;
@@ -243,14 +243,77 @@ function Running({ b }: { b: Batch }) {
   );
 }
 
+/** PF-10b part 2 (AG-18-21): the result report, a CSV the server makes formula-safe, saved as a file. */
+function ReportButton({ b }: { b: Batch }) {
+  const [busy, setBusy] = React.useState(false), [err, setErr] = React.useState<string | null>(null);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const text = await staffApi<string>(`/platform/imports/${b.id}/report`);
+      const url = URL.createObjectURL(new Blob([`\ufeff${String(text).replace(/^\ufeff/, "")}`], { type: "text/csv;charset=utf-8" })), a = document.createElement("a");
+      a.href = url; a.download = `import-${b.id.slice(0, 8)}-result.csv`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    } catch (x) { setErr(errorOf(x, "Could not make the report. Try again.")); } finally { setBusy(false); }
+  };
+  return <span className="flex flex-col gap-1"><Button variant="outline" busy={busy} onClick={() => void save()} data-report>Download the result (CSV)</Button>{err ? <span role="alert" className="text-sm text-text-danger">{err}</span> : null}</span>;
+}
+
+/** PF-10b part 2 (AG-18-39, -41; P-348d): one Undo control, with a confirmation; the server runs it as a job. */
+function UndoControl({ b }: { b: Batch }) {
+  const qc = useQueryClient(), [open, setOpen] = React.useState(false), [busy, setBusy] = React.useState(false), [err, setErr] = React.useState<string | null>(null);
+  const opener = React.useRef<HTMLButtonElement | null>(null);
+  const go = async () => {
+    setBusy(true); setErr(null);
+    try { await staffApi(`/platform/imports/${b.id}/undo`, { method: "POST", json: { confirm: true } }); setOpen(false); await qc.invalidateQueries({ queryKey: ["pf", "imports", b.id] }); }
+    catch (x) { setErr(errorOf(x, "Could not undo. Try again.")); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Button ref={opener} variant="outline" onClick={() => { setErr(null); setOpen(true); }} data-undo>Undo this import</Button>
+      <Dialog open={open} onOpenChange={setOpen} returnFocus={() => opener.current} title="Undo this import?" description="The people this import added are removed and the fields it filled are emptied again. Anyone worked on since the import is kept and listed."
+        footer={<><Button variant="outline" onClick={() => setOpen(false)}>Keep the import</Button><Button busy={busy} onClick={() => void go()} data-undo-confirm>Undo the import</Button></>}>
+        {err ? <p role="alert" className="text-sm text-text-danger" data-undo-error>{err}</p> : <p className="text-sm text-text">This cannot be reversed: to bring them back, import the file again.</p>}
+      </Dialog>
+    </>
+  );
+}
+
+/** The undo's own rows of one outcome — kept (worked on since) or not undone — each with its reason in words (AG-18-41),
+ *  filtered and paged by the server (review I3: every kept record is listed, not only those on the first page). */
+function KeptList({ b, outcome }: { b: Batch; outcome: "SKIP" | "ERROR" }) {
+  const [page, setPage] = React.useState(1);
+  const rows = useQuery({ queryKey: ["pf", "imports", b.id, "undo-rows", b.state, outcome, page], queryFn: async () => Rows.parse(await staffApi(`/platform/imports/${b.id}/rows?phase=UNDO&outcome=${outcome}&page=${page}`)) });
+  if (rows.isError) return <p role="alert" className="text-sm text-text-danger">{errorOf(rows.error, "Could not load the records the undo kept.")}</p>;
+  if (!rows.data?.rows.length) return null;
+  const pages = Math.max(1, Math.ceil(rows.data.total / rows.data.pageSize));
+  return (
+    <div className="flex flex-col gap-2">
+      <Table label={outcome === "SKIP" ? "Kept by the undo" : "Not undone"} head={["Row", outcome === "SKIP" ? "Why it was kept" : "Why it was not undone"]} dense>
+        {rows.data.rows.map((r) => <tr key={r.row} data-kept-row={r.row}><td className="tabular-nums">{r.row}</td><td data-kept-reason>{r.reasons.map((x) => x.words).join("; ")}</td></tr>)}
+      </Table>
+      {pages > 1 ? <div className="flex items-center gap-2 text-xs text-text-muted"><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page} of {pages}</span><Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)} data-kept-next>Next</Button></div> : null}
+    </div>
+  );
+}
+
 function Result({ b }: { b: Batch }) {
-  const navigate = useNavigate();
-  const s = stateWords(b.state, b.counts);
+  const navigate = useNavigate(), me = usePlatformStaff();
+  const undoing = b.state === "UNDOING" || b.state === "UNDONE";
+  // The run's own outcome stays the first notice's title after an undo (the undo has its own notice below).
+  const s = undoing ? stateWords(b.counts.errors ? "PARTIAL" : "COMPLETED", b.counts) : stateWords(b.state, b.counts);
   return (
     <div className="flex flex-col gap-4" data-step="result">
-      <Notice tone={b.state === "COMPLETED" ? "ok" : b.state === "PARTIAL" ? "warn" : "info"} title={s.text}><span data-done>{doneWords(b.counts)}</span></Notice>
+      <Notice tone={s.tone === "ok" ? "ok" : s.tone === "warn" ? "warn" : "info"} title={s.text}><span data-done>{doneWords(b.counts)}</span></Notice>
+      {b.state === "UNDOING" ? <p role="status" className="text-sm text-text" data-undoing>Undoing… the page updates when it is done.</p> : null}
+      {b.state === "UNDONE" && b.undo ? <Notice tone="info" title="Undone"><span data-undone>{undoneWords(b.undo)}</span></Notice> : null}
+      {b.state === "UNDONE" && b.undo?.kept ? <KeptList b={b} outcome="SKIP" /> : null}
+      {b.state === "UNDONE" && b.undo?.errors ? <KeptList b={b} outcome="ERROR" /> : null}
+      {b.canUndo && b.undoDeadline && me.keys.includes(KEY.undo) ? <p className="text-sm text-text-muted" data-undo-until>{undoUntilWords(b.undoDeadline)}</p> : null}
       <RowsTable b={b} phase="RUN" />
-      <div><Button variant="outline" onClick={() => navigate("/platform/import")}>Back to imports</Button></div>
+      <div className="flex flex-wrap items-start gap-2">
+        <Button variant="outline" onClick={() => navigate("/platform/import")}>Back to imports</Button>
+        <ReportButton b={b} />
+        {b.canUndo && !undoing && me.keys.includes(KEY.undo) ? <UndoControl b={b} /> : null}
+      </div>
     </div>
   );
 }
@@ -259,7 +322,7 @@ function BatchBody({ id }: { id: string }) {
   const me = usePlatformStaff(), [params] = useSearchParams(), navigate = useNavigate();
   const runs = me.keys.includes(KEY.run);
   const batch = useQuery({ queryKey: ["pf", "imports", id, "view"], queryFn: async () => Batch.parse(await staffApi(`/platform/imports/${id}`)),
-    refetchInterval: (q) => (q.state.data?.state === "RUNNING" ? 2_000 : false),
+    refetchInterval: (q) => (q.state.data?.state === "RUNNING" || q.state.data?.state === "UNDOING" ? 2_000 : false),
     // The answer's keys include the file's own column names (a column named "constructor" or "__proto__"): structural
     // sharing walks them as objects and threw, so the answer is kept as parsed (break M1).
     structuralSharing: false });

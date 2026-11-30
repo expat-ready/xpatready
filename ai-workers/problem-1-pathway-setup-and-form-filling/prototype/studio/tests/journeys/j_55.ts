@@ -65,7 +65,7 @@ const fo = await seedSampleFirmsFrontOffice(db);
 const firmId = sql(`select id from platform_firm where key = 'sample-firm'`);
 ok("J-55 setup: the Sample firm and its front office are seeded", !!firmId && fo.failed.length === 0, fo.failed);
 const [ownerId, ownerEmail] = sql(`select id || '|' || email from platform_staff where actor_id = 'user-R'`).split("|");   // Owner + Case Manager, licensed
-// Two engaged prospects (Sample), as j_53's setup: A is withdrawn then re-prepared; B is declined then signed on paper.
+// Two engaged prospects (Sample), as j_53's setup: A is withdrawn, re-prepared (version 2) and that retainer is signed on paper; B is re-issued (version 3) and declined.
 const prospect = (tag: string) => {
   const given = `Client${tag}${run}`, email = `j55.${tag.toLowerCase()}.${run}@example.com`;
   const pid = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firmId}', '${given}', 'Sample', '${email}', 'test', now()) returning id`);
@@ -176,9 +176,17 @@ try {
   // ---------------------------------------------------------------------------------------------- W3 a decline kept with its reason
   // The client opens the signing link from their email (FO-6's public door) and declines with a reason of their own.
   const REASON = `The fee is more than we agreed on the call (Sample ${run})`;
-  const mails = (await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(`j55.b.${run}@example.com`)}`)).json().catch(() => ({}))) as { messages?: { subject: string; body: string }[] };
+  // Version 2's and version 3's "Please sign" emails are both sent after their send's commit; read the inbox until both are
+  // there (up to 20 s), or the newest link may still be version 2's ended one (lane A5 on #4369: 2 of 4 runs).
+  type Inbox = { messages?: { subject: string; body: string }[] };
+  let mails: Inbox = {};
+  for (let t = 0; t < 40; t++) {
+    mails = (await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(`j55.b.${run}@example.com`)}`)).json().catch(() => ({}))) as Inbox;
+    if ((mails.messages ?? []).filter((m) => /^Please sign/.test(m.subject)).length >= 2) break;
+    await p.waitForTimeout(500);
+  }
   // The demo inbox lists newest first (demo-inbox.ts: sentAt desc), so the first link is version 3's, not version 2's ended one.
-  const link = (mails.messages ?? []).map((m) => m.body.match(/https?:\/\/[^\s)]+\/sign[^\s)]*/)?.[0]).find(Boolean);
+  const link = (mails.messages ?? []).filter((m) => /^Please sign/.test(m.subject)).map((m) => m.body.match(/https?:\/\/[^\s)]+\/sign[^\s)]*/)?.[0]).find(Boolean);
   ok("J-55 W3 (parts missing: FO-6, the signing email and its public door): the client has a signing link for version 3 in their email", !!link, { mails: (mails.messages ?? []).map((m) => m.subject) });
   let declinedVia = "no link";
   if (link) {
@@ -193,50 +201,56 @@ try {
   ok("J-55 W3 (parts missing: FO-6, the decline with its reason): the client's decline is kept with their own reason, word for word, and the retainer reads DECLINED",
     declinedVia === "door" && kept !== "0" && (await retOf(B.id))[0].status === "DECLINED", { declinedVia, kept });
   await p.goto(`${BASE}/front-office/retainers/${rb.id}`); await status.waitFor({ timeout: 15_000 });
+  // The Declined panel fills its date and reason from a second read (GET retainers/:id/signing, FO-5sd's declined.tsx);
+  // wait for it as FO-5sd's own check does, or the page is read before the reason arrives (item-proof 46380542295).
+  await p.locator("[data-declined-panel] [data-decline-reason], [data-declined-panel] [data-no-reason]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
   const declinedNow = (await p.locator("main").innerText()).replace(/\s+/g, " ");
   ok("J-55 W3 (parts missing: FO-6 decline, FO-5s' declined state): the retainer page shows Declined with the client's reason, word for word", /declined/i.test(declinedNow) && declinedNow.includes(REASON), declinedNow.slice(0, 260));
 
   // ---------------------------------------------------------------------------------------------- W4 Signed offline needs the file, moves the prospect
-  await p.goto(`${BASE}/front-office/retainers/${rb.id}`); await status.waitFor({ timeout: 15_000 });
+  // W4 files Signed offline on its own sent retainer, client A's version 2 (W2), not the one W3 declined (lane A5 on #4369).
+  let [, ra2] = await retOf(A.id);
+  await p.goto(`${BASE}/front-office/retainers/${ra2.id}`); await status.waitFor({ timeout: 15_000 });
   const offOffered = await p.getByRole("button", { name: /signed offline|signed on paper/i }).count();
   ok("J-55 W4 (parts missing: FO-5s' Signed offline panel): the retainer page offers Signed offline on a sent retainer", offOffered === 1, `${offOffered} buttons`);
-  const off = `/api/front-office/retainers/${rb.id}/signed-offline`;
-  const noFile = await multipart(off, { expectedVersion: "3", reason: "Signed at the office" }, null, tok);
-  ok("J-55 W4 fail: Signed offline with no file is refused on the file field in words (\"Upload the signed PDF.\"); nothing changes", noFile.status === 422 && JSON.stringify(noFile.body).includes("Upload the signed PDF.") && (await retOf(B.id))[0].status === "SENT", noFile);
-  const notPdf = await multipart(off, { expectedVersion: "3", reason: "Signed at the office" }, { name: "signed.pdf", type: "application/pdf", bytes: Buffer.from("not a pdf at all") }, tok);
-  ok("J-55 W4 fail: a file that is not a PDF (named .pdf) is refused (422, \"must be a PDF\"); nothing changes", notPdf.status === 422 && /PDF/.test(JSON.stringify(notPdf.body)) && (await retOf(B.id))[0].status === "SENT", notPdf);
-  const noWhy = await multipart(off, { expectedVersion: "3", reason: "" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF }, tok);
+  const off = `/api/front-office/retainers/${ra2.id}/signed-offline`;
+  const noFile = await multipart(off, { expectedVersion: "2", reason: "Signed at the office" }, null, tok);
+  ok("J-55 W4 fail: Signed offline with no file is refused on the file field in words (\"Upload the signed PDF.\"); nothing changes", noFile.status === 422 && JSON.stringify(noFile.body).includes("Upload the signed PDF.") && (await retOf(A.id))[1].status === "SENT", noFile);
+  const notPdf = await multipart(off, { expectedVersion: "2", reason: "Signed at the office" }, { name: "signed.pdf", type: "application/pdf", bytes: Buffer.from("not a pdf at all") }, tok);
+  ok("J-55 W4 fail: a file that is not a PDF (named .pdf) is refused (422, \"must be a PDF\"); nothing changes", notPdf.status === 422 && /PDF/.test(JSON.stringify(notPdf.body)) && (await retOf(A.id))[1].status === "SENT", notPdf);
+  const noWhy = await multipart(off, { expectedVersion: "2", reason: "" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF }, tok);
   ok("J-55 W4 fail: Signed offline with no reason is refused (422)", noWhy.status === 422, noWhy.status);
-  const signed = await multipart(off, { expectedVersion: "3", reason: "Signed at the office" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF }, tok);
-  [rb] = await retOf(B.id);
-  const stage = sql(`select s.kind::text || '|' || coalesce(p.won_via::text, '') from fo_prospect p join fo_stage s on s.id = p.stage_id where p.id = '${B.id}'`);
-  ok("J-55 W4: with the PDF and a reason the retainer is filed Signed on paper (SIGNED_OFFLINE, the file's sha256 kept)", signed.status === 200 && rb.status === "SIGNED_OFFLINE" && !!rb.offlineFileSha256 && rb.offlineReason === "Signed at the office", { status: signed.status, r: rb.status });
-  ok("J-55 W4: the prospect moves to Won (via SIGNED_OFFLINE) once, with one prospect.won audit line", stage === "WON|SIGNED_OFFLINE" && sql(`select count(*) from audit_event where firm_id = '${firmId}' and action = 'prospect.won' and (entity_key = '${B.id}' or detail::text like '%${B.id}%')`) === "1", stage);
-  const twice = await multipart(off, { expectedVersion: "3", reason: "again" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF }, tok);
-  ok("J-55 W4 fail: a second Signed offline is refused (409); still one prospect.won line", twice.status === 409 && sql(`select count(*) from audit_event where firm_id = '${firmId}' and action = 'prospect.won' and (entity_key = '${B.id}' or detail::text like '%${B.id}%')`) === "1", twice.status);
-  const wdSigned = await j("POST", `/api/front-office/retainers/${rb.id}/withdraw`, { expectedVersion: 3, expectedStatus: "SIGNED_OFFLINE", reason: "x" }, tok);
+  const signed = await multipart(off, { expectedVersion: "2", reason: "Signed at the office" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF }, tok);
+  [, ra2] = await retOf(A.id);
+  const stage = sql(`select s.kind::text || '|' || coalesce(p.won_via::text, '') from fo_prospect p join fo_stage s on s.id = p.stage_id where p.id = '${A.id}'`);
+  ok("J-55 W4: with the PDF and a reason the retainer is filed Signed on paper (SIGNED_OFFLINE, the file's sha256 kept)", signed.status === 200 && ra2.status === "SIGNED_OFFLINE" && !!ra2.offlineFileSha256 && ra2.offlineReason === "Signed at the office", { status: signed.status, r: ra2.status });
+  ok("J-55 W4: the prospect moves to Won (via SIGNED_OFFLINE) once, with one prospect.won audit line", stage === "WON|SIGNED_OFFLINE" && sql(`select count(*) from audit_event where firm_id = '${firmId}' and action = 'prospect.won' and (entity_key = '${A.id}' or detail::text like '%${A.id}%')`) === "1", stage);
+  const twice = await multipart(off, { expectedVersion: "2", reason: "again" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF }, tok);
+  ok("J-55 W4 fail: a second Signed offline is refused (409); still one prospect.won line", twice.status === 409 && sql(`select count(*) from audit_event where firm_id = '${firmId}' and action = 'prospect.won' and (entity_key = '${A.id}' or detail::text like '%${A.id}%')`) === "1", twice.status);
+  const wdSigned = await j("POST", `/api/front-office/retainers/${ra2.id}/withdraw`, { expectedVersion: 2, expectedStatus: "SIGNED_OFFLINE", reason: "x" }, tok);
   ok("J-55 W4 fail: a retainer signed on paper cannot be withdrawn (409, final)", wdSigned.status === 409, wdSigned.status);
   // "as a signature does": FO-6's signature completes with one signing.completed event; the paper signature raises its own
   // event (retainer.signed_offline) and the same prospect.won. The event table is read for both names.
-  const ev = sql(`select count(*) filter (where type = 'retainer.signed_offline') || '|' || count(*) filter (where type = 'prospect.won') from module_event where firm_id = '${firmId}' and (payload::text like '%${rb.id}%' or subject_id = '${B.id}')`);
+  const ev = sql(`select count(*) filter (where type = 'retainer.signed_offline') || '|' || count(*) filter (where type = 'prospect.won') from module_event where firm_id = '${firmId}' and (payload::text like '%${ra2.id}%' or subject_id = '${A.id}')`);
   ok("J-55 W4: as a signature does, the paper signature raises its event and prospect.won once (outbox)", /^1\|1$/.test(ev), ev);
-  await p.goto(`${BASE}/front-office/prospects/${B.id}`); await card.waitFor({ timeout: 30_000 }); await p.waitForTimeout(500);
+  await p.goto(`${BASE}/front-office/prospects/${A.id}`); await card.waitFor({ timeout: 30_000 }); await p.waitForTimeout(500);
   const cardWords = (await card.innerText()).replace(/\s+/g, " ");
   ok("J-55 W4: the prospect's card says the retainer is signed on paper", /signed on paper|signed offline/i.test(cardWords), cardWords.slice(0, 200));
   await shot("W4-signed-on-paper"); await axe("W4 the won prospect's card");
 
   // ---------------------------------------------------------------------------------------------- W5 roles
-  const anonW = await j("POST", `/api/front-office/retainers/${as[1].id}/withdraw`, { expectedVersion: 2, expectedStatus: "SENT", reason: "x" });
-  const anonO = await multipart(`/api/front-office/retainers/${as[1].id}/signed-offline`, { expectedVersion: "2", reason: "x" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF });
-  ok("J-55 W5 fail: with no session, withdraw and signed offline are refused (401) and nothing changes", anonW.status === 401 && anonO.status === 401 && (await retOf(A.id))[1].status === "SENT", [anonW.status, anonO.status]);
+  const aBefore = (await retOf(A.id))[1].status, bBefore = (await retOf(B.id))[0].status;
+  const anonW = await j("POST", `/api/front-office/retainers/${ra2.id}/withdraw`, { expectedVersion: 2, expectedStatus: "SENT", reason: "x" });
+  const anonO = await multipart(`/api/front-office/retainers/${ra2.id}/signed-offline`, { expectedVersion: "2", reason: "x" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF });
+  ok("J-55 W5 fail: with no session, withdraw and signed offline are refused (401) and nothing changes on either retainer", anonW.status === 401 && anonO.status === 401 && (await retOf(A.id))[1].status === aBefore && (await retOf(B.id))[0].status === bBefore, [anonW.status, anonO.status]);
 
   // ---------------------------------------------------------------------------------------------- W6 R1.56's first step
   // The firm's payment settings, written as a seed line as j_59 does (FO-7ts' own settings route is not on main yet).
   sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${firmId}', 'seed:J-55', now()) on conflict (firm_id) do nothing; select 1`);
-  const inv = await j("POST", "/api/front-office/money/invoices", { personId: B.pid, currency: "CAD" }, tok);
+  const inv = await j("POST", "/api/front-office/money/invoices", { personId: A.pid, currency: "CAD" }, tok);
   ok("J-55 W6: the walk ends at R1.56's first step: an invoice draft for the won client is accepted (FO-7b)", inv.status === 200 || inv.status === 201, { status: inv.status, body: JSON.stringify(inv.body).slice(0, 200) });
   for (const width of [400, 1024]) {
-    await p.setViewportSize({ width, height: 900 }); await p.goto(`${BASE}/front-office/retainers/${rb.id}`); await status.waitFor({ timeout: 15_000 });
+    await p.setViewportSize({ width, height: 900 }); await p.goto(`${BASE}/front-office/retainers/${ra2.id}`); await status.waitFor({ timeout: 15_000 });
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     ok(`J-55 W6: the signed retainer page at ${width} px has no sideways scroll`, wide <= 1, wide);
   }
