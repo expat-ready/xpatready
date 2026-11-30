@@ -23,3 +23,7 @@ updated: 2026-11-30 09:29 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 - Main's guards red twice on part 33: check-guard-parts "longest 9.6 min" vs limit 9.5 (344.7 min of rows over the 36-part cap); deterministic, so re-runs cannot clear it, and it holds the checks queue. Lead fix #4380 (limit 10.0; part jobs run under timeout 60), fresh reviewer running; merge ahead of the queue on Approve + green (P-214, P-757). Raising the 36-part cap goes to L2.
 - #4374: B3's prepared body applied by the Lead; fresh reviewer Approve on 606608208f; B3 pushes d207c30 (fast fix), then a one-line re-review and the label.
 - #4377 (j_55) and #4372 (j_56) check-only qa fixes: Lead read posted; merge at the next check (P-757).
+
+## Lead 3, 10:19 IST
+- Answers: #3675 round 9 allowed diff-only (REVOKE on plat_support_session); #3681 Lead read 8f1a112c9 (re-stamp, prices include tax: total = amount + estimated tax); #4374 option (b) push 9dd51ef (w:t text, clears 3 CodeQL alerts without dismissing).
+- Merge batch run 46350895510 failed on check_csd6 DW6 (Monday before 09:17 UTC), dequeued #4372: Lead test fix #4384.
