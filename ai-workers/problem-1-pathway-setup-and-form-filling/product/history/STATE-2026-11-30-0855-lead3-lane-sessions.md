@@ -48,3 +48,6 @@ updated: 2026-11-30 09:29 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 ## Lead 3, 10:57 IST
 - Founder A499 → P-873: stretch targets 76 by 1 Dec 20:00 IST, 90 by 3 Dec 20:00 IST (72/82 floors). RULES.md folded to P-873 (G-873 row). **Owed: once #4381 merges, a 2-line PR sets product-progress.py TARGETS to (1 Dec 20:00, 78), (3 Dec 20:00, 93) per P-874.**
 - Records PR #4409 replaces #4379 (closed; its CI ran before #4380). Lead branch merged origin/main (48a97893e1).
+
+## Lead 3, 11:05 IST
+- Founder (A501 follow-up): the Lead does every unblock step itself in the built-in browser, the founder only signs in and approves; secrets go from the provider page straight to the Mac env file, never chat. R1.98 Question 1: founder delegates the decision to the Lead after research (agent writing design/r198-lmia-decision-2026-11-30.md). Human sample R1.10/R1.48: the Lead walks both and the founder answers yes/no on screenshots (a human check cannot be answered by an agent).
