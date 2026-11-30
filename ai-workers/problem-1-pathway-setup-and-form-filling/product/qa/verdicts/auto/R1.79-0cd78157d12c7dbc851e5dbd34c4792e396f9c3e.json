@@ -1,0 +1,30 @@
+{
+  "item": "R1.79",
+  "name": "79 Firm dashboards and reports",
+  "pr": 3864,
+  "sha": "0cd78157d12c7dbc851e5dbd34c4792e396f9c3e",
+  "run_id": "46411730270",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/46411730270",
+  "at": "2026-11-30T11:45:28.952Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_79.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/46411730270/artifacts/15374871663",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.79-0cd78157d12c7dbc851e5dbd34c4792e396f9c3e.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
