@@ -24,6 +24,7 @@ Works wording: "A template uses only picker fields; preview fills it from a chos
   - A typed `{{ passport_number }}` is marked "not a field" in the preview.
   - Publish says "Not published", marks the message field aria-invalid and names the field. Nothing is stored. Underneath, the API refuses it with 422 on `fields.body`, and on `fields.subject` for the subject.
   - With the field removed, Publish says "Published: version 1", the store holds only picker fields, and the list says "Your wording, version 1".
+**Through the API only (FO-5p added no screen):**
 - **R1 (FO-5p):**
   - The Owner chooses a real prospect from their own list and previews the retainer template with it. The `.docx` holds that prospect's name, the firm's name and the fee, and is marked Preview.
   - With no fee amount, the fee is listed as blocking Send.
@@ -32,8 +33,8 @@ Works wording: "A template uses only picker fields; preview fills it from a chos
 - **W4:** no sideways scroll at 1440 px, axe clean, and no page or console error.
 - **W5:** the walk ends at R1.46's first step: the message is one plain text box, ready to type in.
 
-**Gate A: PASS.** The walk is by screens, and it ends at the next capability's first step.
-**Findings:** QA-796 is closed, because its retainer preview with a real record is R1 above (moved to `BUGS-CLOSED.md`). There is no other open finding on R1.45.
+**Gate A: PASS** on the message templates. They are walked by screens through all three clauses, and the walk ends at R1.46's first step. The retainer template's preview with a real record is proven only through the API (R1): `POST /front-office/retainer-templates/:id/preview`, and #4374 added no web file.
+**Findings:** QA-796 is narrowed and lowered to Minor, not closed. The route is built, but Sales › Retainer templates still has no preview with a record on screen, and no BACKLOG row holds that screen. The fresh reviewer corrected an earlier draft of this report, which had closed QA-796 and listed R1 and R2 as screen steps.
 **Clauses:** all 3 confirmed.
 
 ## R1.35 Contacts import: **Works** (re-scored on the same run)
@@ -68,5 +69,6 @@ Works wording: "Staff add a note to a case or a person, kept add-only with who a
 **Clauses:** 3 ("another firm's lines never appear") confirmed, through the API 404s and the prospect page. Clauses 1 and 2 wait on the person steps by screens. Clause 4 is about how the row is judged and is left as it was.
 
 ## Questions for the Lead
+0. **QA-796:** write a row for the retainer-preview screen, or rule it later. R1.45 is Works on its clauses either way.
 1. **R1.76:** shall qa write the j_76 person-page step now, as a journey PR (it needs one reviewer round and then walks j_76 on main)? R1.76 would then be Works if it passes.
 2. **A521 and X-Contacts-view** are not on main yet. Please land them, so that R1.35's Works cites a ruling that is on main and QA-802 can close.
