@@ -1,7 +1,9 @@
 // CS-W2 part submission (Release 1 row R1.3; BACKLOG CS-W2; brief design/briefs/CS-W2.md part 6; contract v0.1 §8 steps 2,
 // 2a, conditions 1 and 3; P-575, P-588 (4)): the platform firm on the six submission tables. Each named case has a pass and a fail.
 //   1. a scratch database: every migration before 20261130032900_shared__csw2_submission_firm_id, two Sample firms, a case of
-//      each and one of a key with no platform firm, each with a filing, an item and one row in each submission table; then
+//      each and a second case of sample-firm (CS-W1 part 2, on main before this migration, makes a case's firm required, so a
+//      case of a key with no platform firm can no longer be written; the cross-case checks use a case of the same firm, which
+//      the keys let through, so the same-case rule answers), each with a filing, an item and one row in each submission table; then
 //      the migration and every later one. DW6.1 (backfill), DW6.2 (fill), DW6.3 (each composite key, the keep), DW6.4 (names,
 //      INVOKER, the follow past the append-only and record guards). A second scratch database: a firm A record under firm
 //      B's group stops the migration with words (DW6.1 fail).
@@ -22,7 +24,7 @@ const BIN = "/opt/homebrew/opt/postgresql@18/bin", HOST = "127.0.0.1:54329", pg 
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const SHA = "0".repeat(64);
 const TABLES = ["sign_step", "signed_scan", "filing_record", "fee_receipt_file", "filing_person_record", "filing_record_correction"];
-const [W, CMB, F1, F2, F3, PARTY] = [u(1), u(2), u(3), u(4), u(5), u(6)];
+const [W, CMB, F1, F2, PARTY] = [u(1), u(2), u(3), u(4), u(6)];
 
 function scratch(name: string) {
   const DB = `xr_studio_csw2s_${name}_${process.pid}`, url = (user = "xr_studio") => `postgresql://${user}@${HOST}/${DB}`;
@@ -63,7 +65,7 @@ const seedBase = `set session_replication_role = replica;
 // ------------------------------------------------------------------------------------------ 1. the scratch database
 const A = scratch("mig");
 try {
-  A.sql(seedBase + caseRows(1, "sample-firm", F1) + caseRows(2, "sample-solo", F2) + caseRows(3, "ghost-firm", null));
+  A.sql(seedBase + caseRows(1, "sample-firm", F1) + caseRows(2, "sample-solo", F2) + caseRows(3, "sample-firm", F1));
   const procs = () => A.sql(`select string_agg(p.proname, ',' order by 1) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'`).split(",");
   const before = new Set(procs());
   A.file(join(MIG, NEW, "migration.sql"));
@@ -74,8 +76,9 @@ try {
   // ---------------------------------------------------------------- DW6.1: the backfill
   const firmsOf = (t: string) => A.sql(`select count(*) filter (where firm_id = '${F1}') || '/' || count(*) filter (where firm_id = '${F2}') || '/' || count(*) filter (where firm_id is null) from ${t}`);
   const all = TABLES.map((t) => `${t}=${firmsOf(t)}`);
-  ok("CS-W2 DW6.1 pass: after the migration every row of the six tables carries its case's firm (one of each Sample firm per table)", all.every((x) => x.endsWith("=1/1/1")), all);
-  ok("CS-W2 DW6.1 fail: a case whose key has no platform firm leaves its rows empty, never another firm's", all.every((x) => /\/1$/.test(x)));
+  ok("CS-W2 DW6.1 pass: after the migration every row of the six tables carries its case's firm (two of sample-firm, one of sample-solo, none empty)", all.every((x) => x.endsWith("=2/1/0")), all);
+  const ghost = A.err(`insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number) values ('${u(15)}', '${W}', '${CMB}', 'W2S-5', 'user-P', 'user-O', 'ghost-firm', 'C-2026-00005')`);
+  ok("CS-W2 DW6.1 fail: a case whose key has no platform firm cannot be written (CS-W1 part 2), so no submission row is left without a firm", /null value in column "firm_id"/.test(ghost), ghost.slice(0, 120));
 
   // ---------------------------------------------------------------- DW6.2: the fill on insert
   const ins = {
@@ -119,35 +122,44 @@ try {
   const kept = TABLES.map((t) => A.err(`update ${t} set firm_id = null where firm_id = '${F1}'`));
   ok("CS-W2 DW6.3 fail: a firm once set cannot be emptied (which would skip the keys) in any of the six tables, nor changed, as owner and as xr_app",
     kept.every((e) => /case_submission_firm_keep: a \w+ row keeps its firm/.test(e)) && /case_submission_firm_keep/.test(A.err(`update filing_person_record set firm_id = null, filing_id = '${b.FL}' where id = '${a.PR}'`, "xr_app")), kept.map((e) => e.slice(0, 90)));
-  // #3831's breaker M1: a firm-less case's rows cannot name another case's item, filing or group (the keys skip them).
+  // #3831's breaker M1: a case's rows cannot name another case's item, filing or group; case 3 is of case 1's firm, so the keys pass and the triggers answer.
   const g = ids(3);
   const cross = [
     A.err(`update sign_step set item_id = '${a.IT}' where id = '${g.SS}'`, "xr_app"),
     A.err(`update filing_record set submission_group_id = '${a.G}' where id = '${g.FR}'`, "xr_app"),
     A.err(`insert into signed_scan (id, workspace_id, case_id, item_id, file_name, media_type, size_bytes, sha256, path, uploaded_by) values ('${u(345)}', '${W}', '${g.K}', '${a.IT}', 'a.pdf', 'application/pdf', 1, '${SHA}', 'p', 'x')`, "xr_app"),
   ];
-  ok("CS-W2 DW6.3 fail (#3831's breaker M1): a firm-less case's sign step, record or scan cannot name another case's item or group, as xr_app",
+  ok("CS-W2 DW6.3 fail (#3831's breaker M1): a sign step, record or scan cannot name another case's item or group (of the same firm), as xr_app",
     cross.every((e) => /case_submission_same_case: a \w+ row can only name rows of its own case|case_submission_case_fixed|case_stage_ended|changes only in/.test(e)) && cross.filter((e) => /case_submission_same_case|case_submission_case_fixed/.test(e)).length >= 2, cross.map((e) => e.slice(0, 110)));
-  // Round 1 m2: a sign step or scan keeps its case and item (a firm-less one could otherwise move under firm A's case).
+  // Round 1 m2: a sign step or scan keeps its case and item (case 3's cannot move under case 1 of the same firm).
   const mv = [A.err(`update sign_step set case_id = '${a.K}', item_id = '${a.IT}' where id = '${g.SS}'`, "xr_app"), A.err(`update signed_scan set item_id = '${u(0)}' where id = '${a.SC}'`, "xr_app")];
   ok("CS-W2 DW6.3 fail (round 1 m2): a sign step and a scan keep their case and item, as xr_app", mv.every((e) => /case_submission_case_fixed: a \w+ row keeps its case and item/.test(e)), mv.map((e) => e.slice(0, 100)));
   // Round 1 m3: the fee receipt's and the record's same-case rules each refuse.
   const sc = [A.err(`insert into fee_receipt_file (id, workspace_id, case_id, filing_id, file_name, media_type, size_bytes, sha256, path, uploaded_by) values ('${u(346)}', '${W}', '${g.K}', '${a.FL}', 'r.pdf', 'application/pdf', 1, '${SHA}', 'p', 'x')`, "xr_app"),
     A.err(`update filing_record set filing_id = '${a.FL}' where id = '${g.FR}'`, "xr_app")];
-  ok("CS-W2 DW6.3 fail (round 1 m3): a firm-less case's fee receipt cannot name another case's record, nor its record another case's filing, as xr_app",
+  ok("CS-W2 DW6.3 fail (round 1 m3): a fee receipt cannot name another case's record, nor a record another case's filing (of the same firm), as xr_app",
     sc.every((e) => /case_submission_same_case|changes only in/.test(e)) && /case_submission_same_case/.test(sc[0]), sc.map((e) => e.slice(0, 100)));
-  const moveCase = A.err(`update runtime_case set firm_id = '${F2}' where id = '${a.K}'`);
-  ok("CS-W2 DW6.3 fail: a case's firm cannot move while its submission rows name it (ON UPDATE RESTRICT)", /violates RESTRICT setting of foreign key constraint/.test(moveCase), moveCase.slice(0, 160));
+  // A case holding only a sign step (no filings rows of its own), so the RESTRICT that answers is a submission key.
+  A.sql(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number, firm_id) values ('${u(14)}', '${W}', '${CMB}', 'W2S-4', 'user-P', 'user-O', 'sample-firm', 'C-2026-00004', '${F1}');
+    insert into sign_step (id, workspace_id, case_id, item_id, key, done_by, firm_id) values ('${u(24)}', '${W}', '${u(14)}', '${a.IT}', 'scan_received', 'user-O', '${F1}')`);
+  const moveCase = A.err(`begin; alter table runtime_case disable trigger case_firm_fixed; update runtime_case set firm_id = '${F2}' where id = '${u(14)}'; rollback;`);   // CS-W1 part 2's guard set aside, so the key answers
+  ok("CS-W2 DW6.3 fail: a case's firm cannot move while its sign step names it (ON UPDATE RESTRICT on sign_step's key)", /violates RESTRICT setting of foreign key constraint "sign_step_case_id_firm_id_fkey"/.test(moveCase), moveCase.slice(0, 160));
 
   // ---------------------------------------------------------------- DW6.4: names, rights, the follow, the guards
   ok("CS-W2 DW6.4 pass: the migration adds exactly five functions, all case_submission_*", added.sort().join(",") === "case_submission_case_fixed,case_submission_firm_backfill,case_submission_firm_follow,case_submission_firm_keep,case_submission_same_case", added);
   const defs = A.sql(`select string_agg(proname || ':' || prosecdef || ':' || coalesce(array_to_string(proconfig, ';'), ''), ' | ' order by proname) from pg_proc where proname like 'case_submission_%'`);
   ok("CS-W2 DW6.4 fail: none is SECURITY DEFINER, each pins its search_path with pg_temp last", !defs.includes(":true:") && defs.split(" | ").every((d) => /search_path=pg_catalog, public, pg_temp$/.test(d)), defs);
   ok("CS-W2 DW6.4 fail: the backfill is not callable by PUBLIC", A.sql(`select has_function_privilege('public', 'case_submission_firm_backfill()', 'EXECUTE')`) === "f");
-  A.sql(`set session_replication_role = replica; insert into platform_firm (id, key, operating_name, country_code, contact_email, updated_at) values ('${F3}', 'ghost-firm', 'Ghost', 'CA', 'a@ghost.example.com', now())`);
-  A.sql(`select case_firm_backfill()`);
-  const after = TABLES.map((t) => `${t}=${A.sql(`select count(*) filter (where firm_id = '${F3}') || '/' || count(*) filter (where firm_id is null) from ${t}`)}`);
-  ok("CS-W2 DW6.4 pass (the follow): when the ghost key's case gets its firm, its rows in all six tables follow, past the append-only and record guards", after.every((x) => x.endsWith("=1/0")), after);
+  // The follow and the backfill past the guards: case 3's rows written with no firm (as a restore). A filing whose firm
+  // arrives later takes its UCI record and correction along; the backfill fills the case's four. (The case-side follow can
+  // no longer fire: CS-W1 part 2 fixes a case's firm.)
+  A.sql(`set session_replication_role = replica; update filing set firm_id = null where id = '${g.FL}'; ${TABLES.map((t) => `update ${t} set firm_id = null where id in ('${g.SS}', '${g.SC}', '${g.FR}', '${g.FE}', '${g.PR}', '${g.CO}')`).join("; ")}`);
+  A.sql(`update filing set firm_id = '${F1}' where id = '${g.FL}'`);
+  const followed = [A.sql(`select firm_id from filing_person_record where id = '${g.PR}'`), A.sql(`select firm_id from filing_record_correction where id = '${g.CO}'`)];
+  const filled = A.sql(`select case_submission_firm_backfill()`);
+  const after = TABLES.map((t) => `${t}=${A.sql(`select count(*) filter (where firm_id is null) from ${t}`)}`);
+  ok("CS-W2 DW6.4 pass (the follow): when a filing gets its firm, its UCI record and correction follow past the record guards; the backfill fills the case's sign step, scan, record and fee receipt past theirs, none left empty",
+    followed.every((f) => f === F1) && filled === "4" && after.every((x) => x.endsWith("=0")), [followed, filled, after]);
   const guards = [
     A.err(`update signed_scan set file_name = 'b.pdf' where id = '${a.SC}'`), A.err(`update fee_receipt_file set file_name = 'b.pdf' where id = '${a.FE}'`),
     A.err(`update filing_record set our_reference = 'X' where id = '${a.FR}'`), A.err(`update filing_person_record set recorded_by = 'x' where id = '${a.PR}'`),
@@ -158,16 +170,15 @@ try {
   ok("CS-W2 DW6.4 pass: a second backfill run changes nothing", A.sql(`select case_submission_firm_backfill()`) === "0");
 } finally { A.drop(); }
 
-// Round 1 m1: a fee receipt of a firm-less case naming another case's record stops the migration (the follow would
-// otherwise fail the same-case rule later and stop case_firm_backfill() for every case).
+// Round 1 m1: a fee receipt naming another case's record (of the same firm, so no key would catch it) stops the migration.
 const C = scratch("fee");
 try {
   const [a, g] = [ids(1), ids(3)];
-  C.sql(seedBase + caseRows(1, "sample-firm", F1) + caseRows(3, "ghost-firm", null) + `
+  C.sql(seedBase + caseRows(1, "sample-firm", F1) + caseRows(3, "sample-firm", F1) + `
     update fee_receipt_file set filing_id = '${a.FL}' where id = '${g.FE}';`);
   let stop = "";
   try { C.file(join(MIG, NEW, "migration.sql")); } catch (e) { stop = String((e as { stderr?: string }).stderr ?? e); }
-  ok("CS-W2 DW6.1 fail (round 1 m1): a fee receipt of a firm-less case naming another case's record stops the migration, naming the row", new RegExp(`CS-W2 submission stopped: .*fee_receipt_file ${g.FE} \\(its record is another case's\\)`).test(stop), stop.slice(0, 300));
+  ok("CS-W2 DW6.1 fail (round 1 m1): a fee receipt naming another case's record (of the same firm) stops the migration, naming the row", new RegExp(`CS-W2 submission stopped: .*fee_receipt_file ${g.FE} \\(its record is another case's\\)`).test(stop), stop.slice(0, 300));
 } finally { C.drop(); }
 
 const B = scratch("bad");
