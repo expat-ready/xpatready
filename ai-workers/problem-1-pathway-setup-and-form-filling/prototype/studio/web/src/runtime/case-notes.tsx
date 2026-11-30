@@ -42,18 +42,32 @@ type Draft = { text: string; picked: { staffId: string; name: string }[]; forCli
 /** Review M2 (concept §4): the panel keeps one height while it loads and after, so nothing below it moves: the writer
  *  keeps its room, and the notes and the timeline lines scroll inside boxes of fixed height. */
 const WRITER_H = "min-h-[17rem]", NOTES_H = "h-[20rem]", LINES_H = "h-[26rem]", CHIPS_H = "h-9";
+/** Review r1 I1 (CS-NT1n): the client's pages read CLIENT_VISIBLE notes of a case only (service.ts clientNotesOf), so a
+ *  person's note marked for the client is kept marked but no client page shows it yet: its words say so, never "sees". */
+const FOR_CLIENT = {
+  case: { box: "For the client", boxTip: "The client sees this note on their page. Leave it off for notes meant only for your team.", pill: "Client can see this", pillTip: "The client sees this note on their page.", show: "Show to the client", shown: "Shown to the client" },
+  client: { box: "Mark for the client", boxTip: "Kept marked for the client. Client pages show notes on a case only for now, so the client does not see this note yet.", pill: "Marked for the client", pillTip: "Marked for the client. Client pages show notes on a case only for now, so the client does not see it yet.", show: "Mark for the client", shown: "Marked for the client" },
+} as const;
 const BOX = "overflow-y-auto rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
-export function useCaseNotes(caseId: string) {
+/** CS-NT1n: the notes of a case, or of a case client (a person; CS-NT1 part 3's /runtime/clients/:id/notes, the same rules). */
+type Subject = { kind: "case" | "client"; id: string };
+const notesOf = (s: Subject) => `/runtime/${s.kind === "case" ? "cases" : "clients"}/${s.id}/notes`;
+/** After a change: the notes and the timeline that shows them (a case's, or the person's: both keyed by the id). */
+const reread = (qc: ReturnType<typeof useQueryClient>, s: Subject) => Promise.all([qc.invalidateQueries({ queryKey: ["pf", "case-notes", s.id] }), qc.invalidateQueries({ queryKey: ["pf", "case-timeline", s.id] })]);
+
+export function useCaseNotes(caseId: string) { return useNotes({ kind: "case", id: caseId }); }
+function useNotes(s: Subject) {
   const token = useStaffToken();
-  return useQuery({ queryKey: ["pf", "case-notes", caseId, token], enabled: !!token, retry: false, queryFn: async () => CaseNotesView.parse(await staffApi(`/runtime/cases/${caseId}/notes`)) });
+  return useQuery({ queryKey: ["pf", "case-notes", s.id, token], enabled: !!token, retry: false, queryFn: async () => CaseNotesView.parse(await staffApi(notesOf(s))) });
 }
 
 /** The panel. A fixed-height skeleton while it loads, so nothing below moves. */
 export function CaseNotesPanel({ caseId }: { caseId: string }) {
   const token = useStaffToken();
   const me = useMe();
-  const notes = useCaseNotes(caseId);
+  const subject: Subject = { kind: "case", id: caseId };
+  const notes = useNotes(subject);
   const draft = React.useRef<Draft>({ text: "", picked: [], forClient: false });   // kept across a lost sign-in (DP9, break m3)
   const keys = me.data?.keys ?? [];
   return (
@@ -76,8 +90,8 @@ export function CaseNotesPanel({ caseId }: { caseId: string }) {
           : <div className="divide-y divide-border">
               <div className="space-y-3 px-4 py-3">
                 <h3 className="text-sm font-semibold">Notes</h3>
-                <div className={WRITER_H}>{keys.includes(EDIT) ? <Writer caseId={caseId} share={keys.includes(SHARE)} draft={draft} /> : <p className="text-[13px] text-text-muted" data-notes-read-only>Your role can read notes but not add them.</p>}</div>
-                <div role="region" aria-label="Note list" tabIndex={0} className={`${NOTES_H} ${BOX}`}><NoteList caseId={caseId} notes={notes.data!.notes} mayEdit={keys.includes(EDIT)} share={keys.includes(SHARE)} /></div>
+                <div className={WRITER_H}>{keys.includes(EDIT) ? <Writer s={subject} share={keys.includes(SHARE)} draft={draft} /> : <p className="text-[13px] text-text-muted" data-notes-read-only>Your role can read notes but not add them.</p>}</div>
+                <div role="region" aria-label="Note list" tabIndex={0} className={`${NOTES_H} ${BOX}`}><NoteList s={subject} notes={notes.data!.notes} mayEdit={keys.includes(EDIT)} share={keys.includes(SHARE)} /></div>
               </div>
               <Timeline path={`/runtime/cases/${caseId}/timeline`} chips />
             </div>}
@@ -85,7 +99,32 @@ export function CaseNotesPanel({ caseId }: { caseId: string }) {
   );
 }
 
-function Writer({ caseId, share, draft }: { caseId: string; share: boolean; draft: React.MutableRefObject<Draft> }) {
+/** CS-NT1n (R1.76, QA-472): the note box on a person's (case client's) page, beside its Timeline section. The same writer,
+ *  list, pin, versions and refusals as the case panel, on CS-NT1 part 3's client notes route; no Mention (a person has
+ *  no case team to pick from). The page around it already asks for the staff sign-in (clients.tsx StaffOnly). */
+export function ClientNotesPanel({ clientId }: { clientId: string }) {
+  const me = useMe();
+  const subject: Subject = { kind: "client", id: clientId };
+  const notes = useNotes(subject);
+  const draft = React.useRef<Draft>({ text: "", picked: [], forClient: false });
+  const keys = me.data?.keys ?? [];
+  return (
+    <section aria-labelledby="client-notes-h" className="space-y-3 rounded-xl border border-border bg-surface-raised px-4 py-3" data-client-notes>
+      <div>
+        <h2 id="client-notes-h" className="text-lg font-semibold">Notes</h2>
+        <p className="text-[13px] text-text-muted">Notes on this client for your team, unless you mark one for the client. Each note also shows on the Timeline below.</p>
+      </div>
+      {notes.isLoading || me.isLoading ? <div className="space-y-3" data-notes-loading><Skeleton className="h-44 w-full" /><Skeleton className={`${NOTES_H} w-full`} /></div>
+        : notes.isError ? <Notice tone="danger" title={(notes.error as StaffApiError)?.status === 404 ? "Not available to you" : "The notes could not be loaded"} action={<Button size="sm" variant="secondary" busy={notes.isFetching} onClick={() => void notes.refetch()}>Try again</Button>}>{errWords(notes.error, "notes", "read", "client")}</Notice>
+          : <>
+              {keys.includes(EDIT) ? <Writer s={subject} share={keys.includes(SHARE)} draft={draft} /> : <p className="text-[13px] text-text-muted" data-notes-read-only>Your role can read notes but not add them.</p>}
+              <div role="region" aria-label="Notes on this client" tabIndex={0} className={`max-h-[20rem] ${BOX}`}><NoteList s={subject} notes={notes.data!.notes} mayEdit={keys.includes(EDIT)} share={keys.includes(SHARE)} /></div>
+            </>}
+    </section>
+  );
+}
+
+function Writer({ s, share, draft }: { s: Subject; share: boolean; draft: React.MutableRefObject<Draft> }) {
   const qc = useQueryClient();
   const token = useStaffToken();
   const [text, setText] = React.useState(draft.current.text);
@@ -105,11 +144,11 @@ function Writer({ caseId, share, draft }: { caseId: string; share: boolean; draf
     if (tooLong) return;
     setBusy(true); setError(null); setTold(null);
     try {
-      await staffApi(`/runtime/cases/${caseId}/notes`, { method: "POST", json: { text, ...(forClient ? { visibility: "CLIENT_VISIBLE" } : {}), ...(picked.length ? { mentions: picked.map((p) => p.staffId) } : {}), idempotencyKey: key.current } });
+      await staffApi(notesOf(s), { method: "POST", json: { text, ...(forClient ? { visibility: "CLIENT_VISIBLE" } : {}), ...(picked.length ? { mentions: picked.map((p) => p.staffId) } : {}), idempotencyKey: key.current } });
       if (picked.length) setTold(`Told: ${picked.map((p) => p.name).join(", ")}`);
       set(""); setPicked([]); setForClient(false);
-      await Promise.all([qc.invalidateQueries({ queryKey: ["pf", "case-notes", caseId] }), qc.invalidateQueries({ queryKey: ["pf", "case-timeline", caseId] })]);
-    } catch (e) { setError(errWords(e, "note")); } finally { setBusy(false); }
+      await reread(qc, s);
+    } catch (e) { setError(errWords(e, "note", "add", s.kind)); } finally { setBusy(false); }
   };
   return (
     <div className="space-y-2" data-notes-writer>
@@ -117,14 +156,17 @@ function Writer({ caseId, share, draft }: { caseId: string; share: boolean; draf
       <Textarea id="new-note" dir="auto" rows={3} value={text} aria-invalid={error || tooLong ? true : undefined} aria-describedby="new-note-note"
         className="max-h-56 min-h-20" onChange={(e) => set(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void add(); } }} data-note-text />
       <p id="new-note-note" role={error || tooLong ? "alert" : undefined} className={error || tooLong ? "text-xs text-text-danger" : "text-xs text-text-muted"} data-note-error={error || tooLong ? "" : undefined}>
-        {tooLong ? `Keep the note to 5,000 characters (${n.toLocaleString("en-GB")} now).` : error ?? "Typing \"@Name\" tells no one: use Mention to pick people."}</p>
-      <Mention caseId={caseId} token={token} picked={picked} setPicked={setPicked} />
+        {tooLong ? `Keep the note to 5,000 characters (${n.toLocaleString("en-GB")} now).` : error ?? (s.kind === "case" ? "Typing \"@Name\" tells no one: use Mention to pick people." : "Up to 5,000 characters. Ctrl+Enter adds the note.")}</p>
+      {/* CS-NT1n: a person has no "who may be mentioned" list (the people read is a case's, ruling 1 on #3694), so no Mention. */}
+      {s.kind === "case" ? <Mention caseId={s.id} token={token} picked={picked} setPicked={setPicked} /> : null}
       <div className="flex flex-wrap items-center gap-3">
-        {share ? <label className="flex items-center gap-2 text-sm" title="The client sees this note on their page. Leave it off for notes meant only for your team."><input type="checkbox" checked={forClient} onChange={(e) => setForClient(e.target.checked)} data-note-for-client /> For the client</label> : null}
+        {share ? <label className="flex items-center gap-2 text-sm" title={FOR_CLIENT[s.kind].boxTip}><input type="checkbox" checked={forClient} onChange={(e) => setForClient(e.target.checked)} aria-describedby={s.kind === "client" ? "note-for-client-hint" : undefined} data-note-for-client /> {FOR_CLIENT[s.kind].box}</label> : null}
         {n >= COUNT_FROM ? <span className="text-xs text-text-muted" data-note-count>{n.toLocaleString("en-GB")} / 5,000</span> : null}
         <span className="flex-1" />
         <Button className="min-h-11 max-[520px]:w-full sm:min-h-9" onClick={() => void add()} disabled={tooLong} busy={busy} data-note-add>{busy ? "Adding…" : "Add note"}</Button>
       </div>
+      {/* Fresh review n2: the hint is the checkbox's description and is announced when it appears. */}
+      {s.kind === "client" ? <p id="note-for-client-hint" role="status" className="text-xs text-text-muted" data-note-for-client-hint>{forClient ? "The client does not see notes on a person yet: client pages show notes on a case only for now." : ""}</p> : null}
       {told ? <p role="status" className="text-xs text-text-muted" data-note-told>{told}</p> : null}
     </div>
   );
@@ -159,20 +201,20 @@ function Mention({ caseId, token, picked, setPicked }: { caseId: string; token: 
   );
 }
 
-function NoteList({ caseId, notes, mayEdit, share }: { caseId: string; notes: CaseNote[]; mayEdit: boolean; share: boolean }) {
+function NoteList({ s, notes, mayEdit, share }: { s: Subject; notes: CaseNote[]; mayEdit: boolean; share: boolean }) {
   const [all, setAll] = React.useState(false);
   if (!notes.length) return <p className="text-sm text-text-muted" data-notes-empty>No notes yet. Notes are for your team unless you mark one for the client.</p>;
   const pinned = notes.filter((x) => x.pinned), rest = notes.filter((x) => !x.pinned);
   const shown = all ? notes : [...pinned, ...rest.slice(0, FIRST_NOTES)];
   return (
     <div className="space-y-2">
-      <ul className="space-y-2" data-notes-list>{shown.map((x) => <NoteCard key={x.id} caseId={caseId} note={x} mayEdit={mayEdit} share={share} />)}</ul>
+      <ul className="space-y-2" data-notes-list>{shown.map((x) => <NoteCard key={x.id} s={s} note={x} mayEdit={mayEdit} share={share} />)}</ul>
       {shown.length < notes.length ? <Button size="sm" variant="ghost" onClick={() => setAll(true)} data-notes-show-all>Show all {notes.length} notes</Button> : null}
     </div>
   );
 }
 
-function NoteCard({ caseId, note, mayEdit, share }: { caseId: string; note: CaseNote; mayEdit: boolean; share: boolean }) {
+function NoteCard({ s, note, mayEdit, share }: { s: Subject; note: CaseNote; mayEdit: boolean; share: boolean }) {
   const qc = useQueryClient();
   const token = useStaffToken();
   const [editing, setEditing] = React.useState<string | null>(null);
@@ -182,21 +224,21 @@ function NoteCard({ caseId, note, mayEdit, share }: { caseId: string; note: Case
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [conflict, setConflict] = React.useState<CaseNote | null>(null);
-  const hist = useQuery({ queryKey: ["pf", "case-note-history", caseId, note.id, note.version, token], enabled: !!token && history, retry: false,
-    queryFn: async () => CaseNoteHistory.parse(await staffApi(`/runtime/cases/${caseId}/notes/${note.id}/versions`)) });
+  const hist = useQuery({ queryKey: ["pf", "case-note-history", s.id, note.id, note.version, token], enabled: !!token && history, retry: false,
+    queryFn: async () => CaseNoteHistory.parse(await staffApi(`${notesOf(s)}/${note.id}/versions`)) });
   const put = async (what: "text" | "pin" | "visibility", json: Record<string, unknown>, version = note.version) => {
     setBusy(true); setError(null);
     try {
-      await staffApi(`/runtime/cases/${caseId}/notes/${note.id}/${what}`, { method: "PUT", json: { ...json, version } });
+      await staffApi(`${notesOf(s)}/${note.id}/${what}`, { method: "PUT", json: { ...json, version } });
       if (what === "text") { setEditing(null); setConflict(null); }
-      await Promise.all([qc.invalidateQueries({ queryKey: ["pf", "case-notes", caseId] }), qc.invalidateQueries({ queryKey: ["pf", "case-timeline", caseId] })]);
+      await reread(qc, s);
     } catch (e) {
       // BR-5: a stale version → the note as it is now (read again: the shared problem parser keeps no `current`).
       const cur = e instanceof StaffApiError && e.status === 409 && e.problem.code === "NOTE_CHANGED"
-        ? await staffApi(`/runtime/cases/${caseId}/notes`).then((v) => CaseNotesView.parse(v).notes.find((x) => x.id === note.id) ?? null, () => null) : null;
+        ? await staffApi(notesOf(s)).then((v) => CaseNotesView.parse(v).notes.find((x) => x.id === note.id) ?? null, () => null) : null;
       if (cur && what === "text") setConflict(cur);
-      else setError(e instanceof StaffApiError && e.status === 409 ? "Someone changed this note since you opened it. Nothing was saved; look again and retry." : errWords(e, "change", "change"));
-      if (cur) void qc.invalidateQueries({ queryKey: ["pf", "case-notes", caseId] });
+      else setError(e instanceof StaffApiError && e.status === 409 ? "Someone changed this note since you opened it. Nothing was saved; look again and retry." : errWords(e, "change", "change", s.kind));
+      if (cur) void qc.invalidateQueries({ queryKey: ["pf", "case-notes", s.id] });
     } finally { setBusy(false); }
   };
   const lines = note.text.split("\n").length > 6 || note.text.length > 600;
@@ -221,19 +263,19 @@ function NoteCard({ caseId, note, mayEdit, share }: { caseId: string; note: Case
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-text-muted">
             <span data-note-by>{who(note.author.name)} · <time dateTime={note.writtenAt} title={new Date(note.writtenAt).toString()}>{when(note.writtenAt)}</time></span>
             {note.pinned ? <Pill tone="info" title="Pinned notes stay at the top for everyone.">Pinned</Pill> : null}
-            {note.visibility === "CLIENT_VISIBLE" ? <Pill tone="warn" title="The client sees this note on their page.">Client can see this</Pill> : null}
+            {note.visibility === "CLIENT_VISIBLE" ? <span className="inline-flex" data-note-client-pill><Pill tone="warn" title={FOR_CLIENT[s.kind].pillTip}>{FOR_CLIENT[s.kind].pill}</Pill></span> : null}
             {note.edited ? <span className="inline-flex" data-note-edited><Pill title="The words changed since the note was written. History shows every version.">Edited</Pill></span> : null}
             <span className="flex-1" />
             {mayEdit ? <Button size="sm" variant="ghost" busy={busy} onClick={() => void put("pin", { pinned: !note.pinned })} data-note-pin>{note.pinned ? "Unpin" : "Pin"}</Button> : null}
             {mayEdit && note.canEditText && (share || note.visibility !== "CLIENT_VISIBLE") ? <Button size="sm" variant="ghost" onClick={() => { setEditing(note.text); setBase(note.version); }} data-note-edit>Edit</Button> : null}
-            {share ? <Button size="sm" variant="ghost" busy={busy} onClick={() => void put("visibility", { visibility: note.visibility === "CLIENT_VISIBLE" ? "INTERNAL" : "CLIENT_VISIBLE" })} data-note-visibility>{note.visibility === "CLIENT_VISIBLE" ? "Make internal" : "Show to the client"}</Button> : null}
+            {share ? <Button size="sm" variant="ghost" busy={busy} onClick={() => void put("visibility", { visibility: note.visibility === "CLIENT_VISIBLE" ? "INTERNAL" : "CLIENT_VISIBLE" })} data-note-visibility>{note.visibility === "CLIENT_VISIBLE" ? "Make internal" : FOR_CLIENT[s.kind].show}</Button> : null}
             <Button size="sm" variant="ghost" aria-expanded={history} onClick={() => setHistory(!history)} data-note-history><FoldArrow open={history} />History</Button>
           </div>
           {error ? <p role="alert" className="mt-1 text-xs text-text-danger">{error}</p> : null}
           {history ? <div className="mt-2 border-l-2 border-border pl-3" data-note-versions>
-            {hist.isLoading ? <Skeleton className="h-10 w-full" /> : hist.isError ? <p className="text-xs text-text-danger">{errWords(hist.error, "history")}</p>
+            {hist.isLoading ? <Skeleton className="h-10 w-full" /> : hist.isError ? <p className="text-xs text-text-danger">{errWords(hist.error, "history", "read", s.kind)}</p>
               : <ol className="space-y-1.5">{hist.data!.versions.map((v, i, a) => { const prev = a[i + 1];
-                  const what = !prev ? "Written" : [v.text !== prev.text && "Words changed", v.pinned !== prev.pinned && (v.pinned ? "Pinned" : "Unpinned"), v.visibility !== prev.visibility && (v.visibility === "CLIENT_VISIBLE" ? "Shown to the client" : "Made internal")].filter(Boolean).join(", ");
+                  const what = !prev ? "Written" : [v.text !== prev.text && "Words changed", v.pinned !== prev.pinned && (v.pinned ? "Pinned" : "Unpinned"), v.visibility !== prev.visibility && (v.visibility === "CLIENT_VISIBLE" ? FOR_CLIENT[s.kind].shown : "Made internal")].filter(Boolean).join(", ");
                   return <li key={v.versionId} className="text-xs" data-note-version={v.version}><span className="font-medium">{what}</span> · {who(v.by.name)} · {when(v.at)}{!prev || v.text !== prev.text ? <span className="mt-0.5 block whitespace-pre-wrap text-text-muted"><bdi>{v.text}</bdi></span> : null}</li>; })}</ol>}
           </div> : null}
         </>
