@@ -2,7 +2,7 @@
 
 current_lead: local_a34c06c1-82c9-4deb-95fa-9e6e2489a903 Lead 9 · 30 Nov 23:40 IST (fresh chat; Lead 8 local_aea06355 had Bash blocked and stood down; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 02:5x IST: #4455 (R1.64 last part) and #3675 (R1.87 AUD-3b) merged: qa asked for both verdicts in claude.ai; #4421 re-stamped (migration byte-identical, Lead read 9d4bbdad6), label after full run; #3815, #4441 on full runs. Earlier lines of this night: git history of this file.
+updated: 2026-12-01 02:5x IST: #4455 (R1.64 last part) and #3675 (R1.87 AUD-3b) merged: qa asked for both verdicts in claude.ai; #4421 re-stamped (migration byte-identical, Lead read 9d4bbdad6), label after full run; #3815, #4441 on full runs. Lead 9 check e195ca88 :07/:37; standby Lead 10 gap check every 10 min. Works 68/110. Merged tonight: #4458 (shard 23 fix), #4431, #4387, #4430, #4455, #3675. In queue/full runs: #3681, #3815, #4421, #4441 (+3), #4439 (lane rights, A516). #3633 waits on its full run then label. Earlier lines of this night: git history of this file.
 
 
 ## Hand-over Lead 5 → Lead 6
