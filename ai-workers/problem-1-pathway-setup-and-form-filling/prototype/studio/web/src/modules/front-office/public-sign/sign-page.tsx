@@ -10,7 +10,7 @@ import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Textarea } from "@/components/ui/controls";
 import { Loading } from "../sales/loading";
-import { CodeSent, Consented, Declined, door, isProblem, LOST, NO_ANSWER, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Problem, type Waiting } from "./contract";
+import { CodeSent, Consented, Declined, door, isProblem, LOST, NO_ANSWER, untilServer, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Problem, type Waiting } from "./contract";
 import { SignFrame } from "./frame";
 
 type Step = "resume" | "code-ask" | "code-enter" | "consent" | "frame";
@@ -20,6 +20,7 @@ type View =
   | { kind: "error"; message: string }
   | { kind: "ended"; state: string; message: string; firm: string }
   | { kind: "waiting"; w: Waiting; step: Step; url?: string; expiresAt?: string };
+const RENEW_MIN_MS = 60_000, RENEW_MAX_MS = 570_000;
 const POLL_MS = 10_000, POLL_MAX_MS = 60_000;   // 6 reads a minute while the frame is shown, under the door's 30 per link; a failure doubles the wait (challenge M3)
 
 /** The view a refusal leads to, or null when the refusal belongs on the field that asked (a wrong code, a long reason). */
@@ -133,7 +134,7 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
           {step === "resume" ? <Loading label="Opening your agreement" rows={1} /> : null}
           {step === "code-ask" || step === "code-enter" ? <CodeStep token={token} why={why} sent={step === "code-enter"} onSent={() => go("code-enter")} onVerified={() => go("consent")} onCodeOff={() => go("consent")} fail={fail} /> : null}
           {step === "consent" ? <ConsentStep token={token} w={w} onOpened={(url, at) => go("frame", url, at)} onNeedCode={(why) => { setWhy(`Your signing session ended. ${why}`); go("code-ask"); }} onChanged={reload} fail={fail} /> : null}
-          {step === "frame" && view.url ? <FrameStep token={token} url={view.url} expiresAt={view.expiresAt} firm={w.firm} setView={setView} onRenew={(url, at) => setView({ ...view, url, expiresAt: at })} /> : null}
+          {step === "frame" && view.url ? <FrameStep token={token} url={view.url} expiresAt={view.expiresAt} firm={w.firm} setView={setView} onRenew={(url, at) => setView({ ...view, url, expiresAt: at })} onEnded={(why) => { setWhy(`Your signing session ended. ${why}`); go(w.codeRequired ? "code-ask" : "consent"); }} /> : null}
         </section></MovedBy.Provider>
       ) : null}
       <DeclinePanel token={token} firm={w.firm} open={declining} setOpen={setDeclining} setView={setView} fail={fail} />
@@ -226,15 +227,16 @@ function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { toke
 }
 
 /** The signing frame and a new-tab link for a frame that does not load; the state is re-read until the door ends it. */
-function FrameStep({ token, url, expiresAt, firm, setView, onRenew }: { token: string; url: string; expiresAt?: string; firm: string; setView: (v: View) => void; onRenew: (url: string, expiresAt: string) => void }) {
+function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: { token: string; url: string; expiresAt?: string; firm: string; setView: (v: View) => void; onRenew: (url: string, expiresAt: string) => void; onEnded: (why: string) => void }) {
   // Review nit 1 (challenge m2): the frame's link lasts a few minutes (the fake's 10); a fresh one is asked for 30 s before
   // it ends, so a client who reads slowly is never shown "This test link does not work.".
   React.useEffect(() => {
-    const end = expiresAt ? Date.parse(expiresAt) : NaN;
-    if (!Number.isFinite(end)) return;
-    const t = window.setTimeout(() => { void door(token, "/session", Session).then((s) => onRenew(s.url, s.expiresAt), () => undefined); }, Math.max(5_000, end - Date.now() - 30_000));
+    const left = expiresAt ? untilServer(expiresAt) : NaN;
+    if (!Number.isFinite(left)) return;
+    // On the server's clock (break round 2 M2), never sooner than a minute nor later than 9.5 minutes (the fake's link is 10).
+    const t = window.setTimeout(() => { void door(token, "/session", Session).then((s) => onRenew(s.url, s.expiresAt), (e) => { if (isProblem(e) && e.code === "SESSION_NEEDED") onEnded(e.detail ?? "Enter the code we emailed you first."); }); }, Math.min(RENEW_MAX_MS, Math.max(RENEW_MIN_MS, left - 30_000)));
     return () => window.clearTimeout(t);
-  }, [token, expiresAt, onRenew]);
+  }, [token, expiresAt, onRenew, onEnded]);
   React.useEffect(() => {
     let stop = false, wait = POLL_MS, timer = 0;
     const check = async () => {

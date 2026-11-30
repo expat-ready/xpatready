@@ -90,3 +90,44 @@ rule; noted because the probe doubles the cost of every reload.
 * **Layout:** 375 px with the frame and 512 px (1024 at 200 %) with the frame: no sideways scroll.
 * **Keyboard:** at the frame step Tab goes frame → new-tab link → Decline to sign → back to the top; no trap.
 * **Emoji:** 100 family emoji count as 500 (code points, as the door counts); no page error in any run.
+
+## Round 2 (diff-only, 24484aa60..34ea8eeab)
+Copy `brk2_fo6cs` on :4574 (`--ttl 45 PLATFORM_IDENTITY=local`), same setup; scripts and screenshots in the scratchpad, copy
+stopped. Caveat: `web/dist` is shared by every copy and was rebuilt from the builder's uncommitted `workspace.tsx` during this
+run (04:19); the sign-page files were identical to 34ea8eeab throughout, the storage check below ran on that rebuilt bundle.
+
+**Still open — Major. M2 is fixed only when the phone's clock matches the server's.** The renewal timer counts down to the
+door's `expiresAt` with the browser's own clock (`sign-page.tsx` FrameStep, `Date.parse(expiresAt) - Date.now() - 30_000`).
+(a) Phone 2 minutes behind (`page.clock.install`, time = now − 2 min, real 10 min 40 s on the frame): no `GET …/session`
+after the consent, the frame says "This test link does not work", nothing signed (`signed_at` null), the outer page still
+says "Read the agreement … and sign it there". Any clock more than 30 s behind gets round 1's M2. (b) Phone 12 minutes ahead:
+in 30 s, 7 `…/session` calls and 6 frame reloads: the frame reloads every 5 s (`Math.max(5_000, …)`), so a client filling the
+vendor's form loses it every 5 s. Without skew it works: `expiresAt` shortened to +40 s → one renewal 10 s later, the frame
+changes, no further calls in 50 s, Sign in the renewed frame → CLIENT_SIGNED.
+
+**New — Minor. A failed renewal is silent.** Session cookie ended (SQL, `session_expires_at` +5 min) before the frame's
+renewal: the renewal gets 401 SESSION_NEEDED, dropped by `() => undefined`; nothing is said; at 10 min the frame is dead
+("This test link does not work"), not signed, and the page never sends the client to the code (m3's note is not used here).
+Only a client on the frame for more than 30 minutes meets it.
+
+**Still open — Minor. m2 in another spelling.** `/Sign/` and `/SIGN/` now send `Referrer-Policy: no-referrer` (held), but
+`/%73ign/<token>` is sent without it and React Router decodes it: the live page renders (state `waiting`). `//sign/<token>`
+also lacks it but renders no signing page. A hand-made address only.
+
+**Held (re-tried):**
+* M1: offline Decline at the frame step (375 px, Arabic + emoji reason) → panel stays, reason kept, "No answer came back.
+  Check your connection and try again." on the field, Decline and Keep still there; back online, Decline → DECLINED with the
+  reason intact. Offline Send me a code, Confirm code (code kept in the field) and Continue to sign (tick kept): the same
+  sentence on the step, buttons kept; back online Continue opens the frame.
+* m1: a fresh tab on `/sign/<token>` stores `{"tabs":[]}`, at the code and the frame steps; no token in sessionStorage. A
+  tab that already kept `/programs` keeps it after opening the link and Back (checked on the rebuilt bundle above only).
+* m3: session ended at the consent → back to "Confirm it is you" with "Your signing session ended. Enter the code we emailed
+  you first.", focus on the step heading.
+* m4: Arabic and Hebrew firm names at 375 and 1024: H1, the frame sentence, the decline Notice, the "You declined" and the
+  reload's "Reply to …'s email" headings all LTR with the name in `<bdi>` (screenshot `n-rtl-375-panel.png`).
+* m5: a 168-character firm name without spaces (with `<img onerror>`): no sideways scroll at 375 or 1024 with the panel open;
+  drawn as text, no dialog.
+* m6: 495 letters + 10 zero-width spaces: the page sends, the door answers 200 Declined (counter still shows "505 of 500",
+  cosmetic). 501 letters: the door's 422 "At most 500 characters" on the field.
+* m7: no `aria-live` left on the counter.
+* m8 was not retested (the reload path did not change in the diff).

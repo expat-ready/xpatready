@@ -317,23 +317,40 @@ try {
   await np.context().close();
 
   // ---------------------------------------------------------------------------------------------- break M2: the frame's link is renewed
-  const R = await sent("R");
+  // On the server's clock (break round 2): a browser clock that is right, 2 minutes behind or 12 minutes ahead.
   sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${firmA}', 'front_office.signing_email_code', 'false', 'system:test') on conflict (firm_id, key) do update set value = 'false' returning key`);
-  const rctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), rp = await rctx.newPage(); rp.on("pageerror", (e) => errors.push(String(e)));
-  await rp.clock.install(); await rp.goto(`${BASE}/sign/${R.token}`); await rp.getByRole("checkbox").waitFor();
-  await rp.getByLabel("I agree to sign this agreement electronically.").check(); await rp.getByRole("button", { name: "Continue to sign" }).click();
-  await rp.locator("[data-signing-frame]").waitFor();
-  const src1 = await rp.locator("[data-signing-frame]").getAttribute("src");
-  await rp.clock.fastForward("05:00");
-  ok("R1.61 FO-6cs break M2 fail: before the frame's link nears its end (5 of 10 minutes), the page keeps the same link", (await rp.locator("[data-signing-frame]").getAttribute("src")) === src1);
-  const renewed = rp.waitForResponse((r) => r.url().endsWith(`/api/public/sign/${R.token}/session`), { timeout: 10_000 }).catch(() => null);
-  await rp.clock.fastForward("04:40");
-  const got = await renewed;
-  let src2 = src1;
-  await until(async () => { src2 = await rp.locator("[data-signing-frame]").getAttribute("src"); return src2 !== src1; }, 10_000);
-  ok("R1.61 FO-6cs break M2 pass: 30 s before the frame's 10-minute link ends, the page asks for a fresh one and the frame shows it", !!got && !!src2 && src2 !== src1 && src2.includes("/api/public/sign-fake/"), { asked: got?.status() ?? "no call", body: got ? (await got.text()).slice(0, 160) : "", changed: src2 !== src1 });
-  await rctx.close();
+  for (const [skew, label] of [[0, "a right clock"], [-120_000, "a clock 2 minutes behind"], [720_000, "a clock 12 minutes ahead"]] as const) {
+    const R = await sent(`R${label.length}`);
+    const rctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), rp = await rctx.newPage(); rp.on("pageerror", (e) => errors.push(String(e)));
+    await rp.clock.install({ time: Date.now() + skew }); await rp.goto(`${BASE}/sign/${R.token}`); await rp.getByRole("checkbox").waitFor();
+    await rp.getByLabel("I agree to sign this agreement electronically.").check(); await rp.getByRole("button", { name: "Continue to sign" }).click();
+    await rp.locator("[data-signing-frame]").waitFor();
+    const src1 = await rp.locator("[data-signing-frame]").getAttribute("src");
+    let asks = 0; rp.on("request", (r) => { if (r.url().endsWith(`/api/public/sign/${R.token}/session`)) asks++; });
+    await rp.clock.fastForward("05:00");
+    ok(`R1.61 FO-6cs break M2 fail (${label}): halfway through the frame's 10-minute link the page keeps it and asks for no other`, (await rp.locator("[data-signing-frame]").getAttribute("src")) === src1 && asks === 0, asks);
+    const renewed = rp.waitForResponse((r) => r.url().endsWith(`/api/public/sign/${R.token}/session`), { timeout: 10_000 }).catch(() => null);
+    await rp.clock.fastForward("04:40");
+    const got = await renewed;
+    let src2 = src1;
+    await until(async () => { src2 = await rp.locator("[data-signing-frame]").getAttribute("src"); return src2 !== src1; }, 10_000);
+    ok(`R1.61 FO-6cs break M2 pass (${label}): before the link ends the page asks once for a fresh one and the frame shows it`, got?.status() === 200 && asks === 1 && !!src2 && src2 !== src1, { asked: got?.status() ?? "no call", asks, changed: src2 !== src1 });
+    await rctx.close();
+  }
   sql(`delete from platform_firm_setting where firm_id = '${firmA}' and key = 'front_office.signing_email_code' returning key`);   // after: switching the code on ends a code-off session (door.ts liveSession)
+  // break round 2 minor: a renewal that meets an ended session says so and goes back to the code (code on).
+  const V = await sent("V");
+  const vctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), vp = await vctx.newPage(); vp.on("pageerror", (e) => errors.push(String(e)));
+  await vp.clock.install(); await vp.goto(`${BASE}/sign/${V.token}`); await vp.getByRole("button", { name: "Send me a code" }).waitFor();
+  const vBefore = (await inbox(V.p.email)).length; await vp.getByRole("button", { name: "Send me a code" }).click();
+  await vp.getByLabel("Code from the email").fill(await codeFor(V.p.email, vBefore)); await vp.getByRole("button", { name: "Confirm code" }).click();
+  await vp.getByLabel("I agree to sign this agreement electronically.").check(); await vp.getByRole("button", { name: "Continue to sign" }).click();
+  await vp.locator("[data-signing-frame]").waitFor();
+  sql(`update fo_signer set session_expires_at = now() - interval '1 minute' where request_id = '${V.req}' and role = 'CLIENT' returning id`);
+  await vp.clock.fastForward("09:40"); await vp.locator("[data-session-ended]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  ok("R1.61 FO-6cs break round 2: a frame renewal that meets an ended session sends the client back to the code with the reason in words",
+    (await vp.locator("[data-signing-frame]").count()) === 0 && (await words(vp)).includes("Your signing session ended."));
+  await vctx.close();
 
   // ---------------------------------------------------------------------------------------------- break m3: why the code is asked again
   const X = await sent("X");
@@ -347,7 +364,8 @@ try {
     (await xp.getByRole("button", { name: "Send me a code" }).count()) === 1 && (await words(xp)).includes("Your signing session ended. Enter the code we emailed you first."));
   await xp.context().close();
   const upper = await fetch(`${BASE}/Sign/${X.token}`);
-  ok("R1.61 FO-6cs break m2: /Sign/<token> in another letter case is sent with Referrer-Policy: no-referrer too", upper.headers.get("referrer-policy") === "no-referrer", upper.headers.get("referrer-policy"));
+  const encoded = await fetch(`${BASE}/%73ign/${X.token}`);
+  ok("R1.61 FO-6cs break m2: /Sign/<token> in another letter case, and /%73ign/<token>, are sent with Referrer-Policy: no-referrer too", upper.headers.get("referrer-policy") === "no-referrer" && encoded.headers.get("referrer-policy") === "no-referrer", [upper.headers.get("referrer-policy"), encoded.headers.get("referrer-policy")]);
 
   // ---------------------------------------------------------------------------------------------- axe at three widths
   const W = await sent("W");

@@ -34,6 +34,12 @@ export function problemOf(data: unknown, status: number): Problem {
 }
 export const isProblem = (e: unknown): e is Problem => !!e && typeof e === "object" && typeof (e as Problem).status === "number" && typeof (e as Problem).fields === "object";
 
+/** How far the server's clock is ahead of this browser's, from the last answer's Date header (break round 2 M2: a phone's
+ *  clock can be minutes off, and the frame's link expiry is the server's time). 0 until an answer came. */
+let serverSkewMs = 0;
+/** Milliseconds until a server time, read on the server's clock. */
+export const untilServer = (iso: string) => Date.parse(iso) - (Date.now() + serverSkewMs);
+
 /** One call to the door for this link. `rest` is "", "/code", "/code/verify", "/consent", "/session" or "/decline". */
 export async function door<T>(token: string, rest: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
   let res: Response;
@@ -44,6 +50,8 @@ export async function door<T>(token: string, rest: string, schema: z.ZodType<T>,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch { throw { status: 0, fields: {} } satisfies Problem; }   // no answer (network lost)
+  const served = Date.parse(res.headers.get("date") ?? "");
+  if (Number.isFinite(served)) serverSkewMs = served - Date.now();
   const text = await res.text();
   let data: unknown; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) throw problemOf(data, res.status);
