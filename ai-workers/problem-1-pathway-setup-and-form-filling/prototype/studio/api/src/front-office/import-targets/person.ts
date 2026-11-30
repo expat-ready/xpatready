@@ -8,7 +8,12 @@
 // unsubscribe or a suppression. The source is the batch (origin Import, its source name: the engine's plat_import_row,
 // GET /api/platform/imports/origin/fo_person/:id). Quiet (AG-18-43, -59): nothing here sends, invites or starts a recipe;
 // a person made here is a record only, no lead. One audit line per person made or filled, in the row's transaction.
-import type { Prisma } from "@prisma/client";
+// Undo (PF-10b part 2; AG-18-40, -41): a person is worked on since the import when edited after the batch finished,
+// merged, or linked since (a lead, call, note, booking, prospect, company, check, signer, case, money record, a message,
+// a consent or withdrawal not from this batch; for a person the batch merged into, only links made after it, on the
+// tables that keep a time). Remove withdraws the batch's consent, then deletes the person; restore empties again only the
+// fields the merge filled and withdraws the batch's consent. One audit line each.
+import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import type { AuditPort } from "../../../../ports/audit.ts";
 import { EMAIL_KEPT, type ConsentPort } from "../../../../ports/consent.ts";
@@ -24,6 +29,17 @@ type Tx = Prisma.TransactionClient;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
 /** Languages a person may be served in (Sample: ISO 639-1 codes the firms use; AG-2 has no list). */
 export const LANGUAGES = ["en", "fr", "es", "pt", "zh", "hi", "pa", "ar", "tl", "ur", "fa", "ko", "vi", "ru", "uk", "de", "it", "ja"];
+/** Links to a person (table, person column, whether the table keeps created_at): any of them is work on the person. */
+const LINKS: [string, string, boolean][] = [
+  ["fo_lead", "person_id", true], ["fo_lead", "possible_match_person_id", true], ["fo_call", "person_id", true], ["fo_note", "person_id", true],
+  ["fo_booking", "person_id", true], ["fo_prospect", "subject_person_id", true], ["fo_prospect", "primary_contact_person_id", true],
+  ["case_client", "fo_person_id", true], ["money_invoice", "person_id", true], ["money_trust_entry", "person_id", true],
+  ["money_trust_request", "person_id", true], ["money_credit_entry", "person_id", true], ["money_to_move", "person_id", true],
+  ["money_move_line", "person_id", true], ["plat_data_request", "person_id", true],
+  ["fo_arrival_receipt", "person_id", false], ["fo_company_contact", "person_id", false], ["fo_conflict_check", "person_id", false],
+  ["fo_identity_check", "person_id", false], ["fo_signer", "person_id", false], ["money_party_tax_treatment", "person_id", false],
+  ["money_trust_shortfall", "person_id", false],
+];
 const YES = ["yes", "y", "true", "1", "oui"], NO = ["no", "n", "false", "0", "non"];
 
 export const PERSON_FIELDS: TargetField[] = [
@@ -129,6 +145,50 @@ export class PersonImportTarget implements ImportTarget<Tx> {
     }
     if (fields.includes("marketingConsent")) await this.recordConsent(tx, ctx, e.id);
     return { before };
+  }
+
+  async workedOnSince(tx: Tx, firmId: string, id: string, w: { since: Date; batchId: string; created: boolean }): Promise<string | null> {
+    const fid = firmScope(firmId).firmId;
+    const p = await tx.foPerson.findFirst({ where: firmScope(fid, { id }), select: { updatedAt: true, mergedIntoId: true } });
+    if (!p) return "gone";
+    if (p.mergedIntoId || (await tx.foPerson.count({ where: firmScope(fid, { mergedIntoId: id }) }))) return "merged_since";
+    if (p.updatedAt > w.since) return "edited_since";
+    const after = (timed: boolean) => (w.created ? Prisma.sql`` : timed ? Prisma.sql` and created_at > ${w.since}` : null);
+    const links = LINKS.map(([t, c, timed]) => ({ t, c, cond: after(timed) })).filter((l) => l.cond !== null)
+      .map((l) => Prisma.sql`exists (select 1 from ${Prisma.raw(`"${l.t}"`)} where firm_id = ${fid}::uuid and ${Prisma.raw(`"${l.c}"`)} = ${id}::uuid${l.cond!})`);
+    const [r] = await tx.$queryRaw<{ linked: boolean; messaged: boolean; consent: boolean }[]>`select (${Prisma.join(links, " or ")}) as linked,
+      exists (select 1 from msg_outbox where firm_id = ${fid}::uuid and subject_kind = 'FO_PERSON' and subject_id = ${id}::uuid${after(true)!}) as messaged,
+      (exists (select 1 from msg_consent where firm_id = ${fid}::uuid and subject_kind = 'FO_PERSON' and subject_id = ${id}::uuid and source_ref is distinct from ${`import:${w.batchId}`}${after(true)!})
+        or exists (select 1 from msg_consent_withdrawal where firm_id = ${fid}::uuid and subject_kind = 'FO_PERSON' and subject_id = ${id}::uuid${after(true)!})) as consent`;
+    return r.linked ? "linked_since" : r.messaged ? "messaged_since" : r.consent ? "consent_changed" : null;
+  }
+
+  async remove(tx: Tx, ctx: ImportContext, id: string): Promise<void> {
+    const firmId = firmScope(ctx.firmId).firmId;
+    await this.withdrawBatchConsent(tx, ctx, id);
+    const n = await tx.foPerson.deleteMany({ where: firmScope(firmId, { id, mergedIntoId: null }) });
+    if (n.count !== 1) throw new Error("PersonImportTarget.remove: the person is not there to remove");
+    await this.audit.record(tx, { firmId, actor: ctx.actor, action: "front_office.person.import_removed", entity: "fo_person", entityKey: id, summary: "An undone import removed a person it had added.", detail: { foPersonId: id, batchId: ctx.batchId }, before: { imported: true }, after: null });
+  }
+
+  async restore(tx: Tx, ctx: ImportContext, id: string, before: Record<string, string | null>): Promise<void> {
+    const firmId = firmScope(ctx.firmId).firmId;
+    // Only the person's own columns the merge could fill, and only those empty before it (a field it had is never touched).
+    const cols = PERSON_FIELDS.map((f) => f.key).filter((k) => k !== "marketingConsent" && k in before && before[k] === null);
+    const p = await tx.foPerson.findFirst({ where: firmScope(firmId, { id, mergedIntoId: null }), select: Object.fromEntries(cols.map((c) => [c, true])) as never });
+    if (!p) throw new Error("PersonImportTarget.restore: the person is not there to restore");
+    const filled = cols.filter((c) => (p as Record<string, unknown>)[c] !== null);
+    if (filled.length) {
+      await tx.foPerson.updateMany({ where: firmScope(firmId, { id, mergedIntoId: null }), data: Object.fromEntries(filled.map((c) => [c, null])) });
+      await this.audit.record(tx, { firmId, actor: ctx.actor, action: "front_office.person.import_restored", entity: "fo_person", entityKey: id, summary: `An undone import emptied ${filled.length} field${filled.length === 1 ? "" : "s"} it had filled.`, detail: { foPersonId: id, batchId: ctx.batchId, fields: filled }, before: { fields: filled }, after: Object.fromEntries(filled.map((c) => [c, null])) });
+    }
+    await this.withdrawBatchConsent(tx, ctx, id);
+  }
+
+  /** The marketing consent this batch recorded for the person, if still live, is withdrawn (by the undoing staff). */
+  private async withdrawBatchConsent(tx: Tx, ctx: ImportContext, personId: string) {
+    const live = await tx.msgConsent.count({ where: firmScope(ctx.firmId, { subjectKind: "FO_PERSON" as const, subjectId: personId, sourceRef: `import:${ctx.batchId}`, withdrawnAt: null }) });
+    if (live) await this.consent.withdraw(tx, { firmId: ctx.firmId, subject: { kind: "FO_PERSON", id: personId }, channel: "EMAIL", purpose: "MARKETING", via: "STAFF", by: ctx.actor });
   }
 
   private async recordConsent(tx: Tx, ctx: ImportContext, personId: string) {
