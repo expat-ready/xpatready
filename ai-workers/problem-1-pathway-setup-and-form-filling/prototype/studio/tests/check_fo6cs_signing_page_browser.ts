@@ -281,11 +281,11 @@ try {
   const S = await sent("S");
   const sp = await open("not-a-token");
   await sp.goto(`${BASE}/`); await sp.waitForLoadState("networkidle").catch(() => undefined);
-  await sp.goto(`${BASE}/sign/${S.token}`); await sp.locator("[data-sign-state]").first().waitFor();
-  await sp.goto(`${BASE}/`); await sp.waitForLoadState("networkidle").catch(() => undefined);
+  await sp.goto(`${BASE}/sign/${S.token}`); await sp.locator("[data-sign-state]").first().waitFor(); await sp.waitForTimeout(500);
+  // Read while still on the signing page (review round 2 R2-I1: going back to "/" first would overwrite an old entry and prove nothing).
   const stored = await sp.evaluate(() => Object.keys(sessionStorage).map((k) => `${k}=${sessionStorage.getItem(k)}`).join("\n"));
   ok("R1.61 FO-6cs review I1 pass: opened in a tab that showed the Studio, the signing page's address (its token) is kept in no session storage", !stored.includes(S.token) && !stored.includes(S.token.split(".")[1]), stored.slice(0, 200));
-  ok("R1.61 FO-6cs review I1 fail: the Studio's own tab list is still kept (only the signing page is left out)", /xr\.workspace/.test(stored), stored.slice(0, 200));
+  ok("R1.61 FO-6cs review I1 fail: the Studio's own tab is still kept, at its own address (only the signing page is left out)", /xr\.workspace[^=]*=.*"path":"\/"/.test(stored), stored.slice(0, 200));
   await sp.context().close();
 
   // ---------------------------------------------------------------------------------------------- review I2: polling stays under the door's limit

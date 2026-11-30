@@ -40,3 +40,34 @@ A real screen reader; an intended client's unaided walk (D17, D20 stay with the 
 **Verdict: Block.** It does not ship until the 3 Important findings are fixed. In REVIEW.md §4 terms this is Changes: the approach is sound and each fix is clear. Fix list: Important 1 (workspace storage and its test), Important 2 (polling count test), Important 3 (network error on the field, input kept).
 
 Reviewer: Changes 24484aa60dfb1bee96b4a96b0080c3db54d4da31
+
+---
+
+# Round 2 (diff only, P-277: `git diff 24484aa60..34ea8eeab`)
+
+Commit **34ea8eeab774718a20fd5d02590e6db8451fa82b** (c49701c33 review fixes, 34ea8eeab breaker fixes). Read: only that diff, the builder's answers (PR comment 7268555677), break-report.md.
+Ran my own copy `rev2_fo6cs` on :4573 (local identity, stopped afterwards): the builder's check **81/81**. I also ran a Playwright probe of my own (scratchpad, not committed) for I1.
+Journey score: **8.5/10, pass** (round 1, `journey-test-reviewer-2026-11-30.md`). It is unchanged, and the diff does not touch the walked path in a way that needs a re-walk.
+
+## Summary
+**1 Important, 2 Nit, 0 Pre-existing**
+
+## Round 1 findings
+* **I1 (storage): the fix is right, but its test proves nothing. Still open: see R2-I1.** `workspace.tsx:131` now drops `/sign` paths from the kept list. My probe, on `/sign/<token>` after `/`: `xr.workspace.v1:local = {"tabs":[],…}`, so no token is stored.
+* **I2 (polling): fixed.** `check_fo6cs…:291-303` counts the door calls: 2 in 25 s while visible, 0 while hidden. A 5 s interval would make 5 calls, and a hidden-tab poll would make more than 0, so both checks fail on the old bug.
+* **I3 (lost answer): fixed (root cause).** `endedBy` no longer turns status 0 into the page-wide error. The first load (`resolve`) still shows it. The steps and the Decline panel now show `LOST` on the field. The test (`:306-317`) aborts the decline route, checks that the panel, the reason and the sentence stay, then shows that a retry declines with the reason kept. Without the fix the panel would disappear and the test would fail.
+* **Breaker M1:** same as I3, fixed.
+* **Breaker M2 (frame link renewal): fixed.** `sign-page.tsx:229-237` asks for a new `/session` 30 s before `expiresAt`. The clock test (`:320-335`) shows the same src at 5 minutes, then a 200 and a new src at 9:40. Without renewal the src would not change, so the test fails on the old bug.
+* Breaker m2 (Referrer-Policy in any letter case), m3 (the reason the session ended), m4 (`<bdi>`), m5 (`overflow-wrap`), m6 (the door's 422 decides) and m7 (no live counter): each is fixed and has a check (m4 and m5 by code reading). Round 1 Nit 1 and Nit 2 are fixed. Nit 3 is not addressed and stays a Nit.
+
+## Important
+**R2-I1. The I1 test reads the storage only after leaving the signing page, so it passes without the fix.** Bug class: *test proves nothing* (REVIEW.md §2: a claim the tests do not prove). `tests/check_fo6cs_signing_page_browser.ts:285-286` goes `/` → `/sign/<token>` → `/` and reads sessionStorage after the second `/`. On that last load, `load()` (`workspace.tsx:106`) moves the kept active tab to the current address and renames it (`act.path = cur; act.title = guess(cur)`). That overwrites the `/sign/<token>` entry the old code wrote. Probe: I put the old build's value `{"tabs":[{"id":"a1","path":"/sign/<t>","title":"<t>"}],"active":"a1"}` in storage and loaded `/`. The result was `{"tabs":[{"id":"a1","path":"/","title":"Immigration programs"}]}`, with no token. So the check is green with or without line 131. **Fix:** read sessionStorage while still on `/sign/<token>`, after the page has drawn, and assert that no value contains the token or its secret part. Keep the final `/` read for the "Studio list still kept" check. One line moves, and the fix itself stays as it is. This is a symptom-level fix to the test, not to the product.
+
+## Nit
+1. `sign-page.tsx:235`: a failed renewal is dropped (`() => undefined`). After the 30-minute signing session (code on), `/session` answers SESSION_NEEDED. The frame then shows the stand-in's "link does not work" and the page says nothing. **Fix:** send the rejection through `fail()`. On SESSION_NEEDED, take the client to the code with `why`, the same path as m3. Class: *error swallowed*.
+2. `workspace.tsx:106` + `:131`: the Studio tab that was active is moved to `/sign/…` and then filtered out, so it is lost. When the person comes back to Studio, that tab is gone (probe: `"tabs":[]`). **Fix:** in `load()`, do not move a kept tab to a `SIGN_LINK` address; give the signing page its own tab, which is never kept. Class: *state lost*.
+
+## Verdict
+**Verdict: Block.** This is round 2 (REVIEW.md §3: an Important still open after round 2 is a Block, and the tech lead decides). It is not a risky PR. Fix list: R2-I1 only (move the storage read in the I1 test onto the signing page). The product fix it guards is correct.
+
+Reviewer: Block 34ea8eeab774718a20fd5d02590e6db8451fa82b
