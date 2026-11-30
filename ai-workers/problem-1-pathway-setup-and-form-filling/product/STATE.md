@@ -1,17 +1,16 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_0a6a1773-ee45-4b52-9905-00ddc554371c Lead 5 · 30 Nov 14:51 IST (after Lead 4 local_6b2eda7a at 60% context, P-565/P-446; Opus 5.5 medium, P-788)
+current_lead: local_6ca1ad59-918f-47d0-aa7b-4a2b66233912 Lead 6 · 30 Nov 15:38 IST (after Lead 5 local_0a6a1773 at 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 15:23 IST (clock): **Lead 5 current; Lead 4 → Lead 5 hand-over block below. Lead 4's page before it, word for word: `history/STATE-2026-11-30-1451-lead4-before-handover.md`.**
+updated: 2026-11-30 15:38 IST (clock): **Lead 5 → Lead 6 hand-over (block below). Lead 5's page before it, word for word: `history/STATE-2026-11-30-1538-lead5-before-handover.md`.**
 
 
-## Hand-over Lead 4 → Lead 5 (14:51 IST 30 Nov; Lead 4 at 60% context, P-565)
-**Do first:** create your 30-min check (`run lead-watch; read STATE Start here`), CronDelete your gap check, send Lead 4 (local_6b2eda7a) your CronList, rename "Lead 5 · 30 Nov <IST>", invoke /lead. Standbys: Lead 6 (local_6ca1ad59, gap a41b44ed) and Lead 7 (local_b9879926, gap eabd31e2, ready 15:0x IST).
-**The founder is out 5-6 h (phone, Remote Control).** A cron or message turn cannot start sessions: starts need his typed turn.
-**Lanes started by Lead 5 (30 Nov ~15:1x IST, claude.ai, Opus 5.5 medium):** R1.5 staff sign-in (#3815 takeover), PF-8c deploy workflow, qa R1.98, qa R1.106, qa R1.87, qa R1.105, qa R1.54, lab QA-PR opener. Each qa lane ends with a 'PR to open:' block if its writes are refused: the Lead opens and labels within 30 min (P-880).
-Lead 4's 'Where we are' and 'Next, in order' (14:51) and Lead 5's 15:1x check, word for word: `history/STATE-2026-11-30-1530-lead5-lead4-handover-lines.md` (open items: R1.48 reopen, 9 labelled PRs in no batch, EICAR proof, Stripe key …1oSJ, nightly red suites 22).
-**15:2x-15:3x IST:** re-ran the failed csd6 parts for #4370 (run 46358484948) and #4373 (run 46350316351); answered #3815 (Accept lookup, go by slots, fix CodeQL in code), #3864 (j_79 stays, /run full posted), #4421 (Lead read on bdd82c17), #4426 PF-8c (size: exception label, follow-up row **PF-8d owed in BACKLOG**: /api/health/ready reports environment before the first deploy). Relabel #4370/#4373 when pr-suites is green.
-Earlier Lead 5 progress (15:0x) and today's outside accounts (P-875), word for word: `history/STATE-2026-11-30-1520-lead5-progress-and-accounts.md`.
+## Hand-over Lead 5 → Lead 6 (15:38 IST 30 Nov; P-446)
+**Do first:** create your 30-min check (`run lead-watch; read STATE Start here`), CronDelete your gap check (a41b44ed), send Lead 5 (local_0a6a1773) your CronList, rename "Lead 6 · 30 Nov <IST>", invoke /lead. Standby: Lead 7 (local_b9879926, gap eabd31e2); top up to two at the founder's next typed turn.
+**Where we are (15:35 check):** Proven **68 of 110** (+1 today: R1.56 Works); target P-874 78 by 1 Dec 20:00 IST (10 short). Constraint = qa proof (P-880, Theory of Constraints, qa = drum). Founder standing approval **A513**: Lead labels, merges and does exceptional GitHub work; keep the pace, don't waste tokens, watch every lane in claude.ai so nobody waits.
+**Lanes started by Lead 5 in claude.ai (Opus 5.5 medium):** R1.5 staff sign-in (#3815, answered 15:2x), PF-8c deploy (#4426, size: exception, answered), qa R1.98, R1.106, R1.87, R1.105, R1.54, lab QA-PR auto PR opener. qa lanes end with a 'PR to open:' block when their writes are refused: open it from the Mac (curl + gh auth token), Lead read + `Reviewer: Approve <sha>` + label within 30 min.
+**In flight:** #4423 (R1.55 verdict + j_55 fix): merged main to clear a conflict dequeue (36ed6c55), re-approved, `@mergifyio requeue` 15:4x; after merge dispatch walks.yml j_55 on main for Works. #4345 and #4387 (qa records): pr-rules red only on missing Done when / Duplicate check lines; Lead added both 15:4x; relabel/requeue when pr-rules is green. #4370, #4373: failed csd6 parts re-run 15:2x; relabel when pr-suites green. #3633: lane told "OK merge main"; it asks 'Lead read needed: <sha>' when green (money migration, P-423). #4421: Lead read posted on bdd82c17. #4408 S1 rows labelled; S1 opens R1.115/R1.117/R1.120. Lab PRs #4394 #4397 #4399 #4383 #4116 #4381 held by the product brake (by design).
+**Owed:** PF-8d row in BACKLOG (/api/health/ready reports environment before the first deploy); nightly 30 Nov red (suites 22); R1.48 reopen by qa (A508); #4387 culprit of failed batches; client sign-in lane waits for the founder to switch it to Auto (his click only); EICAR proof; Stripe key …1oSJ expiry; cycle-plan.json for today.
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
