@@ -10,7 +10,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -19,6 +19,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4564), DBNAME = process.argv[3] ?? "xr_studio_screens_fo5s3";
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -78,7 +79,7 @@ const PDF = join(WORK, "signed.pdf"), NOT_PDF = join(WORK, "fake.pdf");
 writeFileSync(PDF, Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% Sample signed retainer (FO-5s3), not a real signature\ntrailer << /Root 1 0 R >>\n%%EOF\n", "latin1"));
 writeFileSync(NOT_PDF, "this is not a PDF at all");
 
-const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 async function pageAs(t: string, width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();

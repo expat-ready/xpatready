@@ -11,7 +11,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createRequire } from "node:module";
@@ -23,6 +23,7 @@ import { ConsentStore } from "../api/src/platform/messages/consent/consent-store
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { embedSnippet } from "../web/src/modules/front-office/embed/snippet.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4526), DBNAME = process.argv[3] ?? "xr_studio_screens_fo4b";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -92,7 +93,7 @@ const preBad = await raw("OPTIONS", `/api/public/forms/not-a-token-at-all-xxxxxx
 ok("FO-4b fail: a pre-flight for an unknown form is the one not-available answer, nothing about which forms exist", preBad.status === 404 && /FORM_NOT_AVAILABLE/.test(preBad.body) && preBad.headers["access-control-allow-origin"] === undefined, { status: preBad.status });
 
 // The browser.
-const browser: Browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 async function context(width = 1440): Promise<{ ctx: BrowserContext; p: Page }> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();

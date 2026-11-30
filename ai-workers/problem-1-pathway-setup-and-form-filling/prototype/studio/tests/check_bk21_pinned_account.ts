@@ -12,10 +12,11 @@
 //        would allow only Paper) never narrows them, and a channel change the released account accepts is saved.
 // Each with a pass and a fail. Synthetic people (Sample); US$0, live AI off. Never :4400.
 //   zsh studio/tools/isolated.sh runtime_bk21 4482 start && tsx studio/tests/check_bk21_pinned_account.ts 4482 xr_studio_runtime_bk21
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { APPROVER, AUTHOR, PORT, call, firms, inDays, main, needVisitorVisa, ok, openCase, prepare, readyToFile, sql, yearsAgo } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "BK-21", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -36,7 +37,7 @@ await main("BK-21", "an open case keeps its released IRCC account until a releas
   const pick = (account: string | null, from: string | null) => call("PATCH", `/combinations/${vv}/account`, { account, from }, AUTHOR);
   const prep = async (id: string) => (await prepare(id, f.officer!)).p as unknown as Prep | null;
   const team = { representative: f.rep!, caseOfficers: [f.officer!] };
-  const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   try {
     // An open case, made Ready to file C7.6's own way, before any draft change.
     const a = await openCase(vv, [{ role: "principal", name: "Sample Client BK-21 A", dob: yearsAgo(40) }], team);

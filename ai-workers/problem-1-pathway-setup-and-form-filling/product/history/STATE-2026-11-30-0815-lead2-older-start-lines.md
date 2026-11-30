@@ -1,0 +1,6 @@
+# Older STATE lines, word for word (moved by Lead 2, 30 Nov 08:15 IST)
+
+## Hand-over Lead 19 → Lead 20 (14:40 IST): word for word in `history/STATE-2026-11-29-1535-lead20-handover-block-L19.md` (do-first steps, founder's A469 plan, gate map, Lead reads, answered list, lanes).
+## Account switch, 29 Nov 23:54 IST (A471): Lead 20's block word for word in `history/STATE-2026-11-30-0045-lead1-switch-block-L20.md`. Still owed from it: walks j_76 for R1.76; BACKLOG row CS-NT1 part 4 (Notes box on the client page); Lead reads #4116, #3808, #3219; Lab lane starter routine stays paused until the founder says so. Done by Lead 1: Lead and check started, Mac copy recut, LR-155 lane (honesty B).
+✅ **DONE 14:5x IST 27 Nov (A439): built-in pane signed in to claude.ai and GitHub.** Was: 🔐 **Owed 27 Nov (founder, 23:3x IST 26 Nov: "Tomorrow"): sign in to claude.ai again in Chrome** (signed out 23:3x; the built-in pane is signed out too). Until then lanes are reached only through PR comments; first reply on sign-in: R1.22 export chain and R1.79 reports (awaiting input), R1.3 walls (merge conflicts).
+✅ **Factory v3 step 0 DONE 10:5x IST 27 Nov (Lead 3, browser): fork PR workflows need approval for all external contributors.** Next: limit xr-mac to queue-gate.yml (plan step 3).
