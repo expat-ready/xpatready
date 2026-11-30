@@ -4,8 +4,8 @@
 // the live switch is paired with the stand-in launcher on the usage line (P-192): no model call, US$0.
 //   zsh studio/tools/isolated.sh forms_d2p4 4459 start STUDIO_AI_LIVE=approved STUDIO_FAKE_LAUNCHER=ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/fixtures/fake-launch.mjs STUDIO_FAULT_SOURCE=imm5257e.pdf && tsx studio/tests/check_forms_d2_live_fails_offer_saved.ts 4459 xr_studio_forms_d2p4
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { chromium } from "playwright";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2] ?? 4459), DB = process.argv[3] ?? "xr_studio_forms_d2p4", BASE = `http://localhost:${PORT}`;
 type J = Record<string, any>;
@@ -57,7 +57,7 @@ const words = (r: { body: J }) => String(r.body?.detail ?? r.body?.message ?? ""
   // Browser: the link opens the form's Draft dialog, on Saved.
   const href = live.view?.error?.next?.href;
   if (href) {
-    const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) }); const p = await b.newPage();
+    const b = await chromium.launch(launchLib.chromiumOptions({ headless: true })); const p = await b.newPage();
     await p.goto(BASE); await p.evaluate(() => { try { localStorage.setItem("xr-actor", "user-A"); } catch { /* ignore */ } });
     await p.goto(`${BASE}${href}`);
     const dlg = p.getByRole("dialog", { name: /^Draft the field map of IMM 5257/ });

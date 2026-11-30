@@ -1,0 +1,28 @@
+# P-868, reviewer round 1 on #4350 (Important 2): a PR that changes the lab re-proof list, the lab register or
+# lab-proofs.py runs lab-proofs.py check (seconds), so a broken list shows on that PR, not first in the nightly. A row the
+# PR moves back from Proven is a WARN (exit 0); a listed command no longer word for word in its evidence is a FAIL.
+# Read-only and apart from lab-proofs.yml, whose nightly jobs hold write tokens (write-token.py: no write job in a
+# workflow a PR controls). Not a merge condition. No model call, US$0.
+name: lab-proofs-check
+on:
+  pull_request:
+    paths:
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/design/lab-proofs.tsv"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/design/lab-register-2026-11-27.md"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lab-proofs.py"
+permissions:
+  contents: read
+concurrency:
+  group: lab-proofs-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: the list matches the register (lab-proofs.py check)
+        run: |
+          set -o pipefail
+          python3 -I ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lab-proofs.py check | tee -a "$GITHUB_STEP_SUMMARY"

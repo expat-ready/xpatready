@@ -36,7 +36,7 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -45,6 +45,7 @@ import { LocalFiles } from "../../api/src/front-office/files.ts";
 import { fileKeyOf } from "../../api/src/platform/messages/send/messages.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j86", Number(process.argv[3] ?? 4486)];
@@ -99,7 +100,7 @@ const ourEmail = `platform.owner.${run}@expatready.example`;
 let ourStaffId = "";
 try { ourStaffId = (await (db as unknown as { platSystemStaff: { create(a: unknown): Promise<{ id: string }> } }).platSystemStaff.create({ data: { email: ourEmail, displayName: "Sample Platform Owner", grants: { create: [{ roleCode: "platform-owner" }] } } })).id; } catch (e) { console.log(`note: no plat_system_staff (${String(e).slice(0, 120)})`); }
 const ourTok: string | undefined = ourStaffId ? (await j("POST", "/api/system/session/local", { email: ourEmail, secondStep: true })).body?.token : undefined;
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
 const p: Page = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));

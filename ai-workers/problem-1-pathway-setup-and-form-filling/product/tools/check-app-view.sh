@@ -91,7 +91,7 @@ check() { NOW=$1 bash "$TOOLS/app-view-check.sh" "${@:2}"; echo "rc=$?"; }
 o=$(check $NOW); ok "no file yet: ACT never read" "$(grep -q '^rc=1' <<< "$o" && grep -q 'ACT   app view never read' <<< "$o" && echo 1)" "$o"
 printf '%s\n' "$view" | NOW=$NOW bash "$TOOLS/app-view-save.sh" >/dev/null
 ok "app-view-save.sh writes the IST time and the lines" "$(head -1 "$APP_VIEW_FILE" | grep -qE '^saved [0-9]{2} [A-Z][a-z]{2} [0-9:]{5} IST epoch '"$NOW"'$' && [ "$(grep -c '^FLAG' "$APP_VIEW_FILE")" = 5 ] && echo 1)" "$(head -2 "$APP_VIEW_FILE")"
-o=$(check $((NOW + 10 * 60))); ok "a 10-min-old view: one ACT per flagged session (5)" "$(grep -q '^rc=5' <<< "$o" && grep -q '^ACT   app view: Lane asks' <<< "$o" && grep -q '^ACT   app view: Lane full' <<< "$o" && echo 1)" "$o"
+o=$(check $((NOW + 10 * 60))); ok "a 10-min-old view: one ACT per flagged session (5), plus one for the finished lane not archived (LR-177)" "$(grep -q '^rc=6' <<< "$o" && grep -q '^ACT   app view: finished lane not archived: Lane quiet' <<< "$o" && grep -q '^ACT   app view: Lane asks' <<< "$o" && grep -q '^ACT   app view: Lane full' <<< "$o" && echo 1)" "$o"
 o=$(check $((NOW + 15 * 60)) --stale-only); ok "15 min is still fresh" "$(grep -q '^rc=0' <<< "$o" && echo 1)" "$o"
 o=$(check $((NOW + 16 * 60))); ok "a 16-min-old view: ACT app view not read in 16 min" "$(grep -q '^rc=1' <<< "$o" && grep -q '^ACT   app view not read in 16 min' <<< "$o" && echo 1)" "$o"
 printf '%s\n' "$(lv "$(cat "$T/sessions.json")")" | NOW=$NOW bash "$TOOLS/app-view-save.sh" >/dev/null
@@ -114,7 +114,8 @@ transcript() {  # $1 the turn's prompt → a transcript: the prompt, then a tool
     {type:"user", message:{content:[{type:"tool_result", content:"run lead-watch; read STATE Start here"}]}}, {type:"user", isMeta:true, message:{content:"x"}},
     {type:"user", message:{content:"Stop hook feedback: stale"}}, {type:"user", message:{content:"<task-notification>agent done</task-notification>"}}' > "$T/t.jsonl"; }
 stop() {  # $1 lane, $2 clock, $3 prompt → block | pass
-  transcript "$3"; local out; out=$(jq -n --arg d "$T/copy" --arg t "$T/t.jsonl" '{hook_event_name:"Stop", cwd:$d, transcript_path:$t, stop_hook_active:true}' | NOW=$2 FAKE_LANE="$1" bash "$G")
+  transcript "$3"; local out; mkdir -p "$T/lw"; echo "$2 0 x 30" > "$T/lw/full-check"   # LR-167: lead-watch finished just now
+  out=$(jq -n --arg d "$T/copy" --arg t "$T/t.jsonl" '{hook_event_name:"Stop", cwd:$d, transcript_path:$t, stop_hook_active:true}' | LEAD_WATCH_STATE_DIR="$T/lw" NOW=$2 FAKE_LANE="$1" bash "$G")
   if printf '%s' "$out" | jq -e '.decision == "block" and (.reason | test("app view not read in"))' >/dev/null 2>&1; then echo block; else echo pass; fi; }
 C='run lead-watch; read STATE Start here'
 r=$(stop lead $((NOW + 16 * 60)) "$C"); ok "the hook refuses a check turn whose app view is 16 min old (even on a repeat stop)" "$([ "$r" = block ] && echo 1)" "got $r"

@@ -41,7 +41,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -49,6 +49,7 @@ import { copyFirmHoursTo } from "../../api/src/front-office/booking-seed.ts";
 import { platformAuditWorkspaceId } from "../../api/src/platform/audit/audit-event.ts";
 import { TIME_ZONE, writeSetting } from "../../api/src/platform/settings.ts";
 import { recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j38", Number(process.argv[3] ?? 4438)];
@@ -103,7 +104,7 @@ await db.platformRoleGrant.create({ data: { firmId: firm.id, staffId: host.id, r
 await db.foConsultationType.create({ data: { firmId: firm.id, slug: "free", name: "Free consultation", modes: ["VIDEO"], hostStaffIds: [host.id], minutes: 30, windowDays: 250 } });   // W9: the next clock change is at most ~240 days away
 console.log(`setup (not through the product: no firm, staff, hours or type screens in this walk): firm ${key} in ${FIRM_ZONE}, one host, type "free"`);
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: BOOKER_ZONE, locale: "en-GB", colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage();
 const shot = (page: Page, name: string) => page.screenshot({ path: join(SHOTS, `${name}-1440.png`), fullPage: true });

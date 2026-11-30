@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const { ok, summary } = recorder();
 const PORT = Number(process.argv[2] ?? 4517), BASE = `http://localhost:${PORT}`;
@@ -66,7 +67,7 @@ async function open(browser: Browser, out: string, path: string, shot?: string):
   return seen;
 }
 
-const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 try {
   // 6 APP_ROUTES and App.tsx's routes agree; the hook is one expression ahead of the top-level catch-all.
   const app = readFileSync(join(WEB, "src", "App.tsx"), "utf8"), mod = readFileSync(join(WEB, "src", "modules.tsx"), "utf8");
