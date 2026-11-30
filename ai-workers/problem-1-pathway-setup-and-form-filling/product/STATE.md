@@ -18,15 +18,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | # | Ask (IST) | Status |
 |---|---|---|
 | A509-A510 | 30 Nov 14:5x-15:0x (typed in Lead 4's session, relayed word for word) | A509: "Raise it to 23" (WIP cap 23 for today; founder edited settings.json env WIP_CAP=23; back to 12 tomorrow; amends P-866 for 30 Nov only). A510: "…Lead 5 to do that, and if he needs anything, he can ask me, otherwise he should give me thumbs up, so that I can go." → full report with confidence, delay, blockers, recovery sent by Lead 5 at 15:02 IST | A509 done; A510 answered |
-| A505-A508 | 30 Nov 13:5x-14:4x | hand-merges done (A505); human sample by the Lead (P-878): R1.10 yes, R1.48 no, qa reopens R1.48 (A506, A508); WIP-cap exception for R1.5 + PF-8c has no code path, starts wait (A507): word for word in `history/STATE-2026-11-30-1129-lead4-asks-A503-A504-rows.md` | open |
-| A503-A504 | 30 Nov 11:2x | stages owner and #3755 (rebuilt as #4413, merged queue; Stage 1 lanes wait on the founder's typed turn) and the hand-over weak spot in code (A504, open): rows word for word in `history/STATE-2026-11-30-1129-lead4-asks-A503-A504-rows.md` | open |
-| A494-A502 | 30 Nov 08:2x-11:4x | targets (now P-874), A495 scheduling in code (P-871), A498 product line (#4381), A501 outside unblocks (P-875), A502 real product path: rows word for word in `history/STATE-2026-11-30-1200-lead3-asks-A498-A502-rows.md`; open items in the hand-over block | |
-| A496-A497 | 30 Nov 08:4x-09:2x | throughput panel (82 by 3 Dec is a stretch) and P-872 lanes 12 → ~23: rows word for word in `history/STATE-2026-11-30-1055-lead3-asks-A496-A497-rows.md`; 22 cloud lanes running since 10:35 IST | |
-| A492-A493 | 30 Nov 08:2x-08:3x | product-first enforcement (P-870, G-9) and the lab order: rows word for word in `history/STATE-2026-11-30-0930-lead3-asks-A492-A493-rows.md`; the order is the 🧪 line below | |
-| A490-A491 | 30 Nov 07:5x-08:1x | lab status and the factory model review: rows word for word in `history/STATE-2026-11-30-0858-lead3-asks-A490-A491-rows.md` | |
+| A467-A508 | 27-30 Nov | rows word for word in `history/STATE-2026-11-30-1503-lead5-asks-A467-A508-rows.md` (A503-A508 open items in the hand-over block) | |
 | A419-A466 | 27-29 Nov | pointer rows word for word: `history/STATE-2026-11-30-0755-lead2-asks-A435-A466-rows.md` | |
-| A481-A489 | 30 Nov 01:1x-01:3x | Lead 1's asks (audit, owners, credits, Enterprise Claude, blocked prompts) | rows word for word: `history/STATE-2026-11-30-0850-lead2-before-handover.md` and the files they name |
-| A467-A480 | 29-30 Nov | pointer rows word for word: `history/STATE-2026-11-30-0145-lead1-asks-A472-A480-pointers.md` | |
 
 ## Start here (next Lead)
 🎯 **Target (founder P-874 / A500, 30 Nov 11:1x IST, from first principles): Release 1 Works 78 by 1 Dec 20:00 IST and 93 by 3 Dec 20:00 IST must-achieve, ideal 97 by 3 Dec 08:00 (P-873's 76/90 superseded (floors A494: 72 by 1 Dec 08:00, 82 by 3 Dec 08:00; from 67 on 30 Nov 08:00). Every check reports Works now vs the hour ladder in `design/lane-plan-48h-2026-11-30.md` and the gap.**
