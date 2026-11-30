@@ -55,7 +55,7 @@ for t, n in TARGETS:
     if now < t:
         h = (t - now).total_seconds() / 3600
         parts.append(f'{n} by {t.strftime("%d %b %H:%M")} IST: need {max(n - c["Works"], 0)} in {h:.0f} h')
-        if not parts[1:]:   # the next target decides the colour: on or above the straight line from the last point
+        if not any(': need ' in x for x in parts[:-1]):   # the first target still ahead decides the pace: on or above the straight line from the last point
             frac = max(0.0, min(1.0, (now - prev_t).total_seconds() / (t - prev_t).total_seconds()))
             if c['Works'] < prev_n + frac * (n - prev_n):
                 mark = '🔴'
