@@ -146,7 +146,7 @@ export class RetainerPreview {
     const subject = `[Test] ${p.template.name} (preview, version ${p.template.version})`.slice(0, 200);
     const message = { firmId: ctx.firmId, to: me.email, replyTo: firm.contactEmail, class: "TRANSACTIONAL" as const, templateKey: "retainer.preview_test", subject,
       text: `This is a test of the template "${p.template.name}" (version ${p.template.version}), filled with ${p.record.kind === "SAMPLE" ? "Sample details" : "a record you chose"}. It is marked "${MARK}" and was sent only to you.\n`,
-      attachments: [{ filename: p.filename, contentType: p.contentType, bytes: p.bytes }] };
+      attachments: [{ filename: p.filename, contentType: p.contentType, bytes: new Uint8Array(p.bytes) }] };
     const note = (tx: Tx) => this.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: "retainer.template.test_sent", entity: "fo_retainer_template", entityKey: p.template.id,
       summary: `Test preview sent to the sender's own email (version ${p.template.version})`, detail: { templateId: p.template.id, version: p.template.version, sampleRecord: p.record.kind === "SAMPLE" }, before: null, after: null });
     // The house helper (PF-19r, `mailIn`): in this transaction with the app's sender, dispatched after the commit.
