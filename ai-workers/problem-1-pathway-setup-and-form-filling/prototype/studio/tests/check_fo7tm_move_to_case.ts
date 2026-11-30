@@ -198,6 +198,14 @@ try {
   const within = await move({ personId: PC, caseId: CASE_C, amountMinor: 3000 });
   ok("FO-7tm MV8 pass: after 80.00 more comes in before a case (30.00 in all), a move of 30.00 is moved and the total stays 30.00",
     !!depC2 && within.status === 201 && whole(PC) === 3000 && caseBalance(PC, null) === 10000, [within.status, within.body, whole(PC)]);
+  // -------------------------------------------------------------------- break N2: a merged-away client's picker
+  const PM = person(A, "m");
+  sql(`set session_replication_role = replica; insert into fo_prospect (id, firm_id, number, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, owner_staff_id, created_by, updated_at) values (gen_random_uuid(), '${A}', 'P-07209', gen_random_uuid(), 'INDIVIDUAL', gen_random_uuid(), '${PM}', '${PM}', '${staffR}', 'seed:FO-7tm', now())`);
+  const livePick = await call(tR, "GET", `/moves-to-case/cases?personId=${PM}`);
+  sql(`set session_replication_role = replica; update fo_person set merged_into_id = '${PD}', merged_at = now() where id = '${PM}'`);
+  const mergedPick = await call(tR, "GET", `/moves-to-case/cases?personId=${PM}`);
+  ok("FO-7tm break N2: the picker answers a live client (200, no case yet) and refuses a merged-away one (409 PARTY_MERGED), never offering a case a move would refuse",
+    livePick.status === 200 && livePick.body.items.length === 0 && mergedPick.status === 409 && mergedPick.body.code === "PARTY_MERGED", [livePick.status, mergedPick.status, mergedPick.body]);
 } catch (e) {
   ok("FO-7tm: the check ran to the end", false, e instanceof Error ? e.stack : String(e));
 } finally {

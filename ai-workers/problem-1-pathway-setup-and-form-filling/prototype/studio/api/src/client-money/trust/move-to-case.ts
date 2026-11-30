@@ -10,7 +10,8 @@
 //   read through CS-MV1's caseLinks: 422). The person: of the firm (404) and seen by the caller (404).
 // * The idempotency key (required) names the − half: its id is derived from the firm and the key, so the same key twice
 //   writes once (the second answers the move already made, 200) and a key used for another move is 409 KEY_USED. No
-//   schema: the id is the entry's own primary key.
+//   schema: the id is the entry's own primary key. The key matches the money (person, case, currency, amount), not the
+//   reason: a retry with other words answers the move already made, whose audit line keeps the first reason (break N1).
 // * The reason (required) is kept on the audit line: the ledger's reason column is for refunds and corrections only
 //   (money_trust_entry_reason_check).
 // * Trust that does not show (not YES, nothing held) → 404, as every trust route. Trust NO with money held still moves:
@@ -63,6 +64,7 @@ export class TrustMoveToCase {
     if (!(await trustShows(this.db as unknown as Tx, f))) notFound("trust record");
     const who = await partyOf(this.db, f, q);
     if (!seen.parties.includes(who.id)) notFound("person");
+    await this.db.$transaction((tx) => liveParty(tx, f, who.id, seen));   // break N2: a merged-away client offers no case (409 PARTY_MERGED)
     const rows = seen.cases.length ? await this.db.$queryRaw<{ case_id: string }[]>`select l.case_id::text as case_id from (${caseLinks(f)}) l
       where l.pid = ${who.id}::uuid and l.case_id = any(${seen.cases}::uuid[]) order by l.case_id` : [];
     const labels = await labelsOf(this.db, f, rows.map((r) => ({ personId: null, companyId: null, caseId: r.case_id })));
