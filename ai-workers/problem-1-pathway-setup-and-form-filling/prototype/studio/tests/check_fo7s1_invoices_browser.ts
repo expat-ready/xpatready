@@ -17,7 +17,7 @@
 // Sample firm and Sample figures only; re-runnable (each run makes its own invoices). US$0, no model call; live AI off.
 // Screenshots (deviceScaleFactor 1) in product/screens/fo-7s-money/build/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo7s1 4751 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s1_invoices_browser.ts 4751 xr_studio_fo7s1
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -26,6 +26,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { billToWord, centsOf, money } from "../web/src/modules/client-money/invoices/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4751), process.argv[3] ?? "xr_studio_fo7s1"];
@@ -105,7 +106,7 @@ ok("FO-7s1 B1 fail: a decimal comma, stray commas, spaces, three decimals and 0 
   ["5,50", "1,0,0", "1 000,50", "1000.005", "0.00", "-5", "1e3"].every((t) => cents(t) === null));
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
@@ -134,7 +135,7 @@ try {
   const po = await tab(TOWNER); await list(po);
   const menu = await po.locator('nav[aria-label="Money"] [data-money-menu]').allInnerTexts();
   ok("FO-7s1 L1: the Money area's menu offers Invoices (and FO-7s3a's Payments), and the list shows this run's CAD and USD invoices with their numbers and status words",
-    JSON.stringify(menu) === JSON.stringify(["Invoices", "Payments"]) && (await po.locator(`[data-invoice-row="${cadNo}"]`).count()) === 1 && (await po.locator(`[data-invoice-row="${usdNo}"]`).count()) === 1
+    JSON.stringify(menu) === JSON.stringify(["Invoices", "Payments", "Exports"])   /* FO-7s5: Exports, the Owner holds agent/billing:export */ && (await po.locator(`[data-invoice-row="${cadNo}"]`).count()) === 1 && (await po.locator(`[data-invoice-row="${usdNo}"]`).count()) === 1
     && (await po.locator(`[data-invoice-row="${cadNo}"]`).getByText("Open").count()) === 1, { menu });
   const billCad = await po.locator(`[data-invoice-row="${cadNo}"] [data-bill-to]`).innerText(), billUsd = await po.locator(`[data-invoice-row="${usdNo}"] [data-bill-to]`).innerText();
   ok("FO-7s1 N1 pass: Bill to shows the stored names from FO-7q part 3 (#3306): \"Client b Sample\" and \"Client u Sample\"; no case on either (—)",

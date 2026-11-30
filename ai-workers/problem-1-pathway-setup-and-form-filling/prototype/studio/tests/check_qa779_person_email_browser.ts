@@ -13,7 +13,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -22,6 +22,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4449), DBNAME = process.argv[3] ?? "xr_studio_qa779b";
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -70,7 +71,7 @@ const up = new FormData(); up.set("name", `Standard retainer ${run}`); up.set("f
 const tpl = await call(tok.R, "POST", "/front-office/retainer-templates", up);
 ok("R1.53 QA-779 setup: the Sample starter template is uploaded", starter.ok && tpl.status === 201, tpl.body);
 
-const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 async function pageAs(t: string, width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();

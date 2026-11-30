@@ -43,6 +43,7 @@ import { copyFirmHoursTo } from "../../api/src/front-office/booking-seed.ts";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j46", Number(process.argv[3] ?? 4446)];
@@ -96,7 +97,7 @@ const publishAudits = () => Number(sql(`select count(*) from audit_event where f
 ok(`J-46 setup: the Sample firm with its front office, the Owner (user-R) and the Case Officer (user-O); the product's limit read from its registry: ${LIMIT ?? "none"} [registry: PF-19c part 1]`,
   !!A && !!R && !!O && fo.failed.length === 0, { limit: LIMIT, registry: existsSync(REGISTRY) });
 
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 150 : 0, ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 150 : 0 }));
 const errors: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `j46-${name}.png`), fullPage: true }).catch(() => undefined);
 const newPage = async (width = 1440, token?: string) => {

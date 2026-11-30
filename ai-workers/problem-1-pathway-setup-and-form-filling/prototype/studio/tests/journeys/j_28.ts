@@ -47,6 +47,7 @@ import { fakeAlerts } from "../../ports/alert.ts";
 import { FakeClock } from "../../ports/clock.ts";
 import { fakeJobs } from "../../ports/jobs.ts";
 import { recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j28", Number(process.argv[3] ?? 4428)];
@@ -93,7 +94,7 @@ const personOf = (email: string, nth = 0) => sql(`select id from fo_person where
 const rowsOf = (person: string) => (person ? sql(`select channel || '|' || purpose || '|' || source || '|' || coalesce(wording_id::text, '-') || '|' || recorded_by || '|' || (withdrawn_at is null) from msg_consent where subject_id = '${person}' order by given_at, id`) : "").split("\n").filter(Boolean);
 const allowed = async (person: string, channel: "EMAIL" | "WHATSAPP", address: string) => consent.allows(db, { firmId: firm.id, subject: { kind: "FO_PERSON", id: person }, channel, address, class: "MARKETING" });
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-CA", timezoneId: "America/Toronto", colorScheme: "light", reducedMotion: "reduce" });
 const errors: string[] = [];
 const newPage = async () => { const p = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e).slice(0, 200))); return p; };

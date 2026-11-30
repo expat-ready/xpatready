@@ -27,10 +27,11 @@
 // Screenshots: product/screens/J-19/screenshots/. Run from prototype/ (HEADED=1 opens a visible browser):
 //   zsh studio/tools/isolated.sh j19 4419 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j19 4419 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_19.ts j19 4419
 import "reflect-metadata";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const NAME = process.argv[2] ?? "j19", PORT = Number(process.argv[3] ?? 4419), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 const SHOTS = join(import.meta.dirname, "..", "..", "..", "..", "product", "screens", "J-19", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -47,7 +48,7 @@ const j = async (method: string, path: string, body?: unknown, token?: string): 
 const inbox = async (address: string) => ((await j("GET", `/api/demo/platform-inbox?address=${encodeURIComponent(address)}`)).body.messages ?? []) as { subject: string; body: string }[];
 const VERIFY = "Your ExpatReady verification code", ALREADY = "You already have an ExpatReady account";
 
-const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
 const errors: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
 const email = `owner.j19.${run}@example.com`, firmName = `Sample Évora Firm 移民 ${run}`;
