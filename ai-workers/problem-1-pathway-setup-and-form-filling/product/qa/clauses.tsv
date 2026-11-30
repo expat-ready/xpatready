@@ -127,9 +127,9 @@ R1.42	3	staff record the outcome and the note	confirmed	qa/reports/2026-11-21-ca
 R1.43	1	A busy event in the connected calendar blocks the slot within minutes	not			
 R1.43	2	a booking appears there	not			
 R1.43	3	disconnecting stops both	not			
-R1.45	1	A template uses only picker fields	not			
-R1.45	2	preview fills it from a chosen real record	not			
-R1.45	3	an unknown field refused on save, named	not			
+R1.45	1	A template uses only picker fields	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
+R1.45	2	preview fills it from a chosen real record	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
+R1.45	3	an unknown field refused on save, named	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	e173d711	2026-11-30
 R1.46	1	The box saves	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc6017	2026-11-24
 R1.46	2	a field goes in from the picker	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc6017	2026-11-24
 R1.46	3	over the length limit refused with the limit	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc6017	2026-11-24
@@ -199,7 +199,7 @@ R1.74	4	judged on the checklist row's words (no BACKLOG row)	confirmed	qa/report
 R1.75	1	My Tasks, Unassigned and handover on screen and API	not			
 R1.76	1	Staff add a note to a case or a person, kept add-only with who and when	not			
 R1.76	2	each case, person and prospect has its own timeline of what happened to it	not			
-R1.76	3	another firm's lines never appear	not			
+R1.76	3	another firm's lines never appear	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	0b644488	2026-11-30
 R1.76	4	judged on the checklist row's words (no BACKLOG row)	not			
 R1.77	1	Submission number and UCI recorded (C8.2)	confirmed	qa/reports/2026-11-18-rescore-g-l.md	c66a41c96	2026-11-20
 R1.77	2	a case decided, withdrawn, closed and reopened with audit lines (CS-C1)	confirmed	qa/reports/2026-11-18-rescore-g-l.md	c66a41c96	2026-11-20
