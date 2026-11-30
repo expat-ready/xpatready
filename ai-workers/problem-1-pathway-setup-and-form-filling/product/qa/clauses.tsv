@@ -244,9 +244,9 @@ R1.96	4	the ledger stays balanced each time	confirmed	qa/reports/2026-11-26-qa1b
 R1.97	1	Each line holds the hash of the one before	not			
 R1.97	2	a changed or removed line is detected by the check	not			
 R1.97	3	the daily export lands in S3 Object Lock in ca-central-1	not			
-R1.98	1	A corporate prospect with company and contacts is created and won	not			
-R1.98	2	employer and contacts carry onto the case	not			
-R1.98	3	LMIA case work gets its own capability rows	not			
+R1.98	1	A corporate prospect with company and contacts is created and won	not	qa/reports/2026-11-30-capability-R1.98.md	d9a950621	2026-11-30
+R1.98	2	employer and contacts carry onto the case	not	qa/reports/2026-11-30-capability-R1.98.md	d9a950621	2026-11-30
+R1.98	3	LMIA case work gets its own capability rows	not	qa/reports/2026-11-30-capability-R1.98.md	d9a950621	2026-11-30
 R1.99	1	Proposed values and document reading run on the guardrails on any pathway's forms (BK-14), C3.1, C6.5 and C7.5 Works on main's head	confirmed	qa/reports/2026-11-16-capability-R1-eight.md	90ea6cfe	2026-11-16
 R1.99	2	judged on the checklist row's words	confirmed	qa/reports/2026-11-16-capability-R1-eight.md	90ea6cfe	2026-11-16
 R1.100	1	Sign-up cannot finish without accepting the current versions	confirmed	qa/reports/2026-11-21-capability-r1100-screen.md	3abfe81c	2026-11-21
