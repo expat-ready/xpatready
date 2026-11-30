@@ -1,0 +1,2 @@
+Entry points: FO-5p (retainers/preview/): POST retainer-templates/:id/preview (body prospectId?, representativeStaffId?, fees?; key agent/retainer:draft; JSON: the "Preview — not sent" marked .docx as base64 beside its gaps; a prospect the person may not open → 404; stores nothing), POST retainer-templates/:id/preview/test-email (same body; the caller's own staff email only, "[Test]" subject, one audit line on fo_retainer_template, none on the client)
+Tests: tests/check_fo5p_preview.ts
