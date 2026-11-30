@@ -12,3 +12,9 @@ updated: 2026-11-30 09:29 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 - B1 waits on the founder: cloud environment network list + apt.postgresql.org (Lead may not approve permission prompts).
 - Lead 5 standby start refused: OS-86 switch gate needs `switch.sh baseline 8`, whose write to ~/.claude/xr-switch is outside this sandbox.
 - Waves review (founder approval to rearrange) and 11 expansion briefs running in Lead subagents.
+
+## Lead 3, 09:47 IST
+- Answers posted and typed into each lane: #3864 (A2) label now, j_79 is in the PR; #4370 (A3) undo voids import consent as its own row, conservative meanwhile; #4373 (A4) re-run parts (4) after 09:17 UTC = 14:47 IST (check_csd6 DW6 Monday-morning clock bug; test fix = own row); #4375 (A1) client-read gap = own row after PF-4p; #4374 (B3) lane posts its body, fresh reviewer re-reviews 86b5a5b..1c75fd3, then the Lead applies body, label, re-run.
+- B2 also owns #3371 fixes (fresh reviewer: Request changes, comment 7268579773). #3214 (R1.5 concept) Request changes (eight Cognito actions, not seven): parked with R1.5.
+- Rows for the shaping lane: ConsentPort void (PF-19a), csd6 clock fix, portal person read of CLIENT_VISIBLE notes, #3864 Minors r3-m1..m6, FO-5p follow-ups.
+- **14:47 IST: re-run #4373's failed part (4) if the lane has not.**
