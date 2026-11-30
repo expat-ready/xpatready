@@ -87,3 +87,28 @@ BIC-04 Met (field words for empty and reversed dates) · BIC-11 Met (one primary
 
 Verdict: Approve
 Fresh reviewer: Approve c602f6aa297de917d47c7beaa6693c7ee09a9671
+
+## Round 2 (diff only, P-277: `git diff c602f6a..f975006`)
+Same fresh reviewer, 30 Nov 2026. Head **`f9750064b3c732924521f02e4dec5cfc5afda905`**.
+* **Read only the diff:** `send-statement.tsx` (+2/−1), `check_fo7s5_statements_browser.ts` (+5/−3), and my two review files.
+* **Running copy:** `fresh_fo7s5` on :4448 (never :4400), US$0, stopped and removed.
+* **Suite:** **30/30 in all 3 runs**, including the focus check and the five-clicks check.
+* **`check-select-suites.sh`:** 96 passed, 0 failed.
+
+### Summary
+**0 Important, 0 Nit, 0 Pre-existing** new in this round. N2 and P1 from round 1 stay as logged (Nit and Pre-existing, not blocking).
+
+### Round-1 findings
+* **N1: fixed at the root cause.**
+  * **Product:** `send-statement.tsx:95` moves focus in `useEffect(..., [done])`, which runs after the commit, so the result div exists when focus moves. The `requestAnimationFrame` guess is gone (`:105`).
+  * **Effect timing:** the effect fires on the first `done` and on a NOT_SENT followed by a SENT, because each is a new object. Focus never moves on a refusal, which is correct.
+  * **Check:** `check_fo7s5…:192` waits up to 5 s with `waitForFunction` for `activeElement` to hold `data-statement-sent`, and records a FAIL if it times out, never a crash. It still requires no second Send.
+* **CI's select-suites failure: fixed, and the test still proves break m1.**
+  * **What changed:** the five-clicks check now counts `platform_jobs.job` rows named `client_money.export`, instead of reading the files folder.
+  * **Why the count holds:** pg-boss keeps every row (`pgboss-jobs.ts:8,256,260`: `deleteAfterSeconds 0`, waiting rows for 10 years). The count is before and after on an isolated database (seen: 1→2, 3→4, 5→6).
+  * **Why it still fails without the fix:** before m1's fix, 5 clicks sent 5 ids, which makes 5 rows.
+  * **Clean-up:** `existsSync` and `readdirSync` were removed. `FILES` and `join` are still used by the expiry fixture (`:255`).
+* **N2 and P1:** not touched in this diff; unchanged as logged.
+
+Verdict: Approve
+Fresh reviewer: Approve f9750064b3c732924521f02e4dec5cfc5afda905
