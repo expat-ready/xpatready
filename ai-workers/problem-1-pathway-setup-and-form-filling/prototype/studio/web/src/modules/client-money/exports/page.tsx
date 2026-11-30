@@ -77,7 +77,7 @@ function Status({ id, onAgain }: { id: string; onAgain: () => void }) {
               );
             })}
           </ul>
-          <p className="text-xs text-text-muted" data-export-expires>Links expire {whenWords(x.expiresAt)} (Sample). Amounts are in their own currency, never converted or added together; days are cut in UTC.</p>
+          <p className="text-xs text-text-muted" data-export-expires>Links expire {whenWords(x.expiresAt, day)} (Sample). Amounts are in their own currency, never converted or added together; days are cut in UTC.</p>
         </>
       ) : null}
       {problem ? <Notice tone="danger" title="Could not download the file"><span data-export-download-error>{problem}</span></Notice> : null}
@@ -92,7 +92,8 @@ function Start({ trustShows, trustUnknown, onStarted }: { trustShows: boolean; t
   const [tried, setTried] = React.useState(false), id = React.useRef<string | null>(null), sending = React.useRef(false);
   // break m1: one export id per form, sent again by any repeat of Start (the API answers the same id once), and a ref guard
   const start = useMutation({ mutationFn: async () => { id.current ??= crypto.randomUUID(); return ExportState.parse(await staffApi(`${API}`, { method: "POST", json: { id: id.current, from, to, kinds: offered.filter((k) => kinds.includes(k)) } })); },
-    onSuccess: (x) => onStarted(x.id), onSettled: () => { sending.current = false; } });
+    onSuccess: (x) => onStarted(x.id), onSettled: () => { sending.current = false; },
+    onError: (e) => { if (e instanceof StaffApiError && e.status === 409) id.current = null; } });   // break round 2 n3: a used id is never sent again
   const local = periodProblem(from, to), none = !kinds.length;
   const e = start.error instanceof StaffApiError ? start.error : null, apiField = e ? (["from", "to", "kinds"].find((f) => e.field(f)) ?? null) : null;
   const err = (f: "from" | "to") => (tried && local?.field === f ? local.words : apiField === f ? e!.field(f) : null);
@@ -113,10 +114,10 @@ function Start({ trustShows, trustUnknown, onStarted }: { trustShows: boolean; t
             </label>
           ))}
         </div>
-        {trustUnknown ? <p className="text-xs text-text-muted" data-export-trust-unknown>Could not check the firm's trust setting, so the Trust ledger file is not offered. Reload the page to try again.</p> : null}
+        {trustUnknown ? <p className="text-xs text-text-muted" data-export-trust-unknown>Could not load every file choice. Reload the page to try again.</p> : null}
         {tried && none ? <p role="alert" className="text-xs text-text-danger" data-export-none>Choose at least one file.</p> : null}
       </fieldset>
-      {start.isError && (!apiField || apiField === "kinds") ? <Notice tone="danger" title="The export did not start"><span data-export-refusal>{(apiField && e?.field(apiField)) || e?.message || "Please try again."}</span></Notice> : null}
+      {start.isError && (!apiField || apiField === "kinds") ? <Notice tone="danger" title="The export did not start"><span data-export-refusal>{e?.status === 409 ? "This export could not start. Start the export again." : (apiField && e?.field(apiField)) || e?.message || "Please try again."}</span></Notice> : null}
       <div><Button type="submit" busy={start.isPending} disabled={start.isPending} data-export-go>Start export</Button></div>
     </form>
   );

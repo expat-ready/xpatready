@@ -129,7 +129,7 @@ function StatementPanel({ open, onOpenChange, base, name, returnFocus }: { open:
           <div className="min-w-0"><dt className="text-xs font-medium text-text-muted">Send to</dt><dd className="[overflow-wrap:anywhere]" data-statement-to>{name}</dd><dd className="text-xs text-text-muted">Their email address on file; no copies.</dd></div>
           <div className="min-w-0"><dt className="text-xs font-medium text-text-muted">Wording</dt><dd data-statement-wording>{WORDING}</dd><dd className="text-xs text-text-muted">Fixed for now (Sample wording).</dd></div>
         </dl>
-        {refusal && !(refusal.field === "from" && mode === "DATES") ? <Notice tone="danger" title="Nothing was sent"><span data-statement-refusal>{refusal.words}</span></Notice> : null}
+        {refusal && !(refusal.field === "from" && mode === "DATES") ? <Notice tone="danger" title="Nothing was sent"><span className="[overflow-wrap:anywhere]" data-statement-refusal>{refusal.words}</span></Notice> : null}
         <section aria-labelledby="statement-preview-h" className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 id="statement-preview-h" className="text-base font-semibold">Statement accounts</h3>

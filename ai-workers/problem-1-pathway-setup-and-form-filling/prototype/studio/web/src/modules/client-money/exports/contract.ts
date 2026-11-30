@@ -46,14 +46,13 @@ export function periodProblem(from: string, to: string): { field: "from" | "to";
 }
 /** The default period: this month so far, in UTC days, as the API cuts them ("Period cut in UTC"). */
 export function thisMonth(now = new Date()): { from: string; to: string } {
-  const to = now.toISOString().slice(0, 10);
+  const to = now.toISOString().slice(0, 10);   // utc-day: the export API cuts periods in UTC days ("Period cut in UTC", FO-7r part 3)
   return { from: `${to.slice(0, 8)}01`, to };
 }
-/** "17 Nov 2026, 23:10 UTC" (review N2: the invoices' day format): the link's end, in the same zone as the period. */
-export function whenWords(iso: string): string {
-  const d = new Date(iso);
-  const [y, m, dd] = d.toISOString().slice(0, 10).split("-").map(Number);
-  return `${dd} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]} ${y}, ${d.toISOString().slice(11, 16)} UTC`;
+/** "17 Nov 2026, 23:10 UTC" (review N2, N4: the invoices' day() passed in, so this file keeps no app import): the link's end, in the same zone as the period. */
+export function whenWords(iso: string, day: (d: string) => string): string {
+  const t = new Date(iso).toISOString();   // utc-day: the link's end is shown in UTC, the zone the export's period is cut in
+  return `${day(t.slice(0, 10))}, ${t.slice(11, 16)} UTC`;
 }
 /** The export id in the page's address (?export=<id>), so a reload or a later visit finds it; anything else is no id. */
 export const exportIdOf = (raw: string | null) => (raw && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw) ? raw.toLowerCase() : null);
