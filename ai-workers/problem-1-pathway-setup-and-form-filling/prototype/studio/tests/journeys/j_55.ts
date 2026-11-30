@@ -65,7 +65,7 @@ const fo = await seedSampleFirmsFrontOffice(db);
 const firmId = sql(`select id from platform_firm where key = 'sample-firm'`);
 ok("J-55 setup: the Sample firm and its front office are seeded", !!firmId && fo.failed.length === 0, fo.failed);
 const [ownerId, ownerEmail] = sql(`select id || '|' || email from platform_staff where actor_id = 'user-R'`).split("|");   // Owner + Case Manager, licensed
-// Two engaged prospects (Sample), as j_53's setup: A is withdrawn then re-prepared; B is declined then signed on paper.
+// Two engaged prospects (Sample), as j_53's setup: A is withdrawn, re-prepared (version 2) and that retainer is signed on paper; B is re-issued (version 3) and declined.
 const prospect = (tag: string) => {
   const given = `Client${tag}${run}`, email = `j55.${tag.toLowerCase()}.${run}@example.com`;
   const pid = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firmId}', '${given}', 'Sample', '${email}', 'test', now()) returning id`);
@@ -236,9 +236,10 @@ try {
   await shot("W4-signed-on-paper"); await axe("W4 the won prospect's card");
 
   // ---------------------------------------------------------------------------------------------- W5 roles
-  const anonW = await j("POST", `/api/front-office/retainers/${as[1].id}/withdraw`, { expectedVersion: 2, expectedStatus: "SENT", reason: "x" });
-  const anonO = await multipart(`/api/front-office/retainers/${as[1].id}/signed-offline`, { expectedVersion: "2", reason: "x" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF });
-  ok("J-55 W5 fail: with no session, withdraw and signed offline are refused (401) and nothing changes (A's paper signature and B's decline stay)", anonW.status === 401 && anonO.status === 401 && (await retOf(A.id))[1].status === "SIGNED_OFFLINE" && (await retOf(B.id))[0].status === "DECLINED", [anonW.status, anonO.status]);
+  const aBefore = (await retOf(A.id))[1].status, bBefore = (await retOf(B.id))[0].status;
+  const anonW = await j("POST", `/api/front-office/retainers/${ra2.id}/withdraw`, { expectedVersion: 2, expectedStatus: "SENT", reason: "x" });
+  const anonO = await multipart(`/api/front-office/retainers/${ra2.id}/signed-offline`, { expectedVersion: "2", reason: "x" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF });
+  ok("J-55 W5 fail: with no session, withdraw and signed offline are refused (401) and nothing changes on either retainer", anonW.status === 401 && anonO.status === 401 && (await retOf(A.id))[1].status === aBefore && (await retOf(B.id))[0].status === bBefore, [anonW.status, anonO.status]);
 
   // ---------------------------------------------------------------------------------------------- W6 R1.56's first step
   // The firm's payment settings, written as a seed line as j_59 does (FO-7ts' own settings route is not on main yet).
