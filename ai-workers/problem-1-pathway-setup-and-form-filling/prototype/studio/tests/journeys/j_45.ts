@@ -235,7 +235,7 @@ try {
   const r0 = rCounts();
   const rPrev = await api(TR, "POST", `/front-office/retainer-templates/${rTpl.body?.id}/preview`, { prospectId: PROSPECT, fees: [{ label: "Deposit on signing", amountMinor: 150000, when: "ON_SIGNING" }] });
   const rDoc = rPrev.body?.file ? new PizZip(Buffer.from(rPrev.body.file, "base64")) : null;
-  const rText = rDoc?.file("word/document.xml")?.asText().replace(/<[^>]+>/g, "") ?? "";
+  const rText = [...(rDoc?.file("word/document.xml")?.asText() ?? "").matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join("");   // the w:t text, read (never stripped: CodeQL)
   const rMarked = !!rDoc && Object.keys(rDoc.files).some((f) => /^word\/header\d+\.xml$/.test(f) && (rDoc.file(f)?.asText() ?? "").includes(rPrev.body?.mark ?? "--"));
   ok(`J-45 R1: the Owner chooses a real prospect from their own list (Samira Okafor${run}) and previews the retainer template with it: the .docx holds that prospect's name, the firm's name and the fee, marked "${rPrev.body?.mark ?? "?"}"; nothing stored (AG-12-89, FO-5p)`,
     chosen && rTpl.status === 201 && rPrev.status === 200 && rPrev.body?.record?.id === PROSPECT && rText.includes(`Client: Samira Okafor${run}`) && rText.includes(`Firm: ${FIRM}`) && rText.includes("CAD 1,500.00") && rMarked && rPrev.body?.mark === "Preview — not sent" && rCounts() === r0,

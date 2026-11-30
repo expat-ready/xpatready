@@ -52,7 +52,9 @@ async function refusal(fn: () => Promise<unknown>): Promise<{ status: number; bo
   }
 }
 /** The text of a .docx's body. */
-const bodyText = (b: Uint8Array) => new PizZip(b).file("word/document.xml")?.asText().replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, "") ?? "";
+/** The text Word shows in a part: each paragraph's `w:t` runs, one line per paragraph (read, never stripped: CodeQL). */
+const wordText = (xml: string) => xml.split("</w:p>").map((para) => [...para.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join("")).join("\n");
+const bodyText = (b: Uint8Array) => wordText(new PizZip(b).file("word/document.xml")?.asText() ?? "");
 /** Every section's default (and first, with titlePg) header, resolved as Word does (a section without one inherits the
  *  earlier section's), and whether each holds the mark: an independent reading, not mark.ts's own. */
 function marksEverySection(b: Uint8Array): { sections: number; unmarked: string[] } {
@@ -70,7 +72,7 @@ function marksEverySection(b: Uint8Array): { sections: number; unmarked: string[
     }
     for (const type of ["default", ...(/<w:titlePg\s*\/>/.test(inner) ? ["first"] : [])]) {
       const part = held[type], xml = part ? zip.file(`word/${part}`)?.asText() ?? "" : "";
-      if (!xml.includes(`string="${MARK}"`) || !xml.replace(/<[^>]+>/g, "").includes(MARK)) unmarked.push(`section ${i + 1} ${type}: ${part ?? "none"}`);
+      if (!xml.includes(`string="${MARK}"`) || !wordText(xml).includes(MARK)) unmarked.push(`section ${i + 1} ${type}: ${part ?? "none"}`);
     }
   });
   return { sections: sects.length, unmarked };
