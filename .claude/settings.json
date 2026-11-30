@@ -81,7 +81,12 @@
     ],
     "allow": [
       "Bash(gh pr edit * --add-label \"review: approved\")",
-      "Bash(gh pr edit * --remove-label \"review: approved\")"
+      "Bash(gh pr edit * --remove-label \"review: approved\")",
+      "Bash(gh pr ready *)",
+      "Bash(gh pr edit * --body-file *)",
+      "Bash(gh run rerun * --failed)",
+      "Bash(curl -s -X PATCH -H * https://api.github.com/repos/expat-ready/xpatready/pulls/*)",
+      "Bash(curl -s -X POST -H * https://api.github.com/graphql -d *markPullRequestReadyForReview*)"
     ]
   },
   "hooks": {
