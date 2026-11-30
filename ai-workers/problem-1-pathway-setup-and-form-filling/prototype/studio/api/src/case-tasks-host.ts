@@ -7,12 +7,11 @@
 // absent, so the task is Restricted to its assignee or maker (AG-13-67). Labels: "<case number> · <client name>" and
 // "<client name> (CL-00012)", typed Individual or Corporate by the client's kind.
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
-import { Prisma, type PrismaClient } from "@prisma/client";
+import type { Prisma } from "@prisma/client";
 import { caseScope, caseScopeWhere } from "./case-access.ts";
-import { Db } from "./core.ts";
 import { firmScope } from "./platform/firm-scope.ts";
 import type { StaffContext } from "./platform/identity/keys.ts";
-import { refKey, TaskHosts, type HostRef, type HostView } from "./platform/tasks/hosts.ts";
+import { refKey, TaskHosts, type HostDb, type HostRef, type HostView } from "./platform/tasks/hosts.ts";
 
 const SHOW = "agent/case:show";
 const kindWords = (k: string) => (k === "COMPANY" ? "Corporate" : "Individual");
@@ -21,20 +20,20 @@ const cut = (s: string, n: number) => { const c = [...s]; return c.length > n ? 
 
 @Injectable()
 export class CaseTaskHosts implements OnModuleInit {
-  constructor(@Inject(Db) private readonly db: PrismaClient, @Inject(TaskHosts) private readonly hosts: TaskHosts) {}
+  constructor(@Inject(TaskHosts) private readonly hosts: TaskHosts) {}
   onModuleInit() {
-    this.hosts.register("case", (reader, refs) => this.cases(reader, refs));
-    this.hosts.register("case_client", (reader, refs) => this.clients(reader, refs));
+    this.hosts.register("case", (reader, refs, db) => this.cases(reader, refs, db));
+    this.hosts.register("case_client", (reader, refs, db) => this.clients(reader, refs, db));
   }
 
-  private scope(reader: StaffContext) { return caseScope(this.db, { firmId: reader.firmId, staffId: reader.staffId, keys: reader.keys }); }
+  private scope(reader: StaffContext, db: HostDb) { return caseScope(db, { firmId: reader.firmId, staffId: reader.staffId, keys: reader.keys }); }
 
-  /** The cases among `refs` this reader may see now. */
-  async cases(reader: StaffContext, refs: HostRef[]): Promise<Map<string, HostView>> {
+  /** The cases among `refs` this reader may see now, read on `db` (the caller's transaction). */
+  async cases(reader: StaffContext, refs: HostRef[], db: HostDb): Promise<Map<string, HostView>> {
     const out = new Map<string, HostView>();
     if (!refs.length || !reader.keys.includes(SHOW)) return out;
-    const s = await this.scope(reader);
-    const rows = await this.db.case.findMany({ where: { AND: [caseScopeWhere(s), { id: { in: refs.map((r) => r.id) } }] }, select: { id: true, caseNumber: true, client: { select: { displayName: true, displayKind: true } } } });
+    const s = await this.scope(reader, db);
+    const rows = await db.case.findMany({ where: { AND: [caseScopeWhere(s), { id: { in: refs.map((r) => r.id) } }] }, select: { id: true, caseNumber: true, client: { select: { displayName: true, displayKind: true } } } });
     const byId = new Map(rows.map((c) => [c.id, c]));
     for (const r of refs) {
       const c = byId.get(r.id);
@@ -44,14 +43,14 @@ export class CaseTaskHosts implements OnModuleInit {
   }
 
   /** The case clients among `refs` this reader may see now. */
-  async clients(reader: StaffContext, refs: HostRef[]): Promise<Map<string, HostView>> {
+  async clients(reader: StaffContext, refs: HostRef[], db: HostDb): Promise<Map<string, HostView>> {
     const out = new Map<string, HostView>();
     if (!refs.length || !reader.keys.includes(SHOW)) return out;
-    const s = await this.scope(reader);
+    const s = await this.scope(reader, db);
     if (!s.member || !s.own) return out;
     const ids = refs.map((r) => r.id);
-    const rows = await this.db.caseClient.findMany({ where: firmScope(s.firmId, { id: { in: ids } }) as Prisma.CaseClientWhereInput, select: { id: true, clientNumber: true, displayName: true, displayKind: true, fileOwner: true } });
-    const viaCase = s.all ? null : new Set((await this.db.case.findMany({ where: { AND: [caseScopeWhere(s), { clientId: { in: ids } }] }, select: { clientId: true } })).map((c) => c.clientId));
+    const rows = await db.caseClient.findMany({ where: firmScope(s.firmId, { id: { in: ids } }) as Prisma.CaseClientWhereInput, select: { id: true, clientNumber: true, displayName: true, displayKind: true, fileOwner: true } });
+    const viaCase = s.all ? null : new Set((await db.case.findMany({ where: { AND: [caseScopeWhere(s), { clientId: { in: ids } }] }, select: { clientId: true } })).map((c) => c.clientId));
     const byId = new Map(rows.map((c) => [c.id, c]));
     for (const r of refs) {
       const c = byId.get(r.id);

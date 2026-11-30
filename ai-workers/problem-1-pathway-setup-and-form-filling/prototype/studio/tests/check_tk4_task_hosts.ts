@@ -104,6 +104,13 @@ try {
   const P9 = await person("Other"), wrongPerson = await add(OFF2, { type: "fo_person", id: P9, contextType: "LEAD", contextId: L1.id }), noContext = await add(OFF2, { type: "fo_person", id: P1 });
   ok("TK4 fail: a lead context of another person, or a person with no context, is no record the maker can see (404)", wrongPerson.status === 404 && noContext.status === 404, { wrongPerson: wrongPerson.status, noContext: noContext.status });
 
+  // Review r1 nit 3: a lead whose owner is deactivated counts as Unassigned (seen by view.all or assign holders); an active owner's is theirs.
+  const [GONE] = (await q<{ id: string }>("insert into platform_staff (id, firm_id, email, display_name, actor_id, status, updated_at) values (gen_random_uuid(), $1, 'gone@tk4.example.com', 'Sample Gone', 'tk4-gone', 'DEACTIVATED', now()) returning id", [FA])).map((r) => r.id);
+  const P3 = await person("Cleo"), L3 = await lead(P3, GONE!), P4 = await person("Dev"), L4 = await lead(P4, OFF);
+  const goneLead = await add(OWNER, { type: "fo_person", id: P3, contextType: "LEAD", contextId: L3.id }), activeLead = await add(OWNER, { type: "fo_person", id: P4, contextType: "LEAD", contextId: L4.id });
+  ok("TK4 pass and fail (lead rule): a lead whose owner is deactivated is Unassigned, so the Owner (view.all, assign) adds a task on it (201); a lead an active colleague owns is not the Owner's to see (404)",
+    goneLead.status === 201 && goneLead.body.host?.label?.startsWith("Cleo Sample") && activeLead.status === 404, { goneLead: goneLead.status, activeLead: activeLead.status });
+
   // ---------------------------------------------------------------- TK5 fo_person on a prospect (PF-29d)
   const P2 = await person("Ben"), PR = await prospect(P2, OFF);
   const t2 = await add(OFF, { type: "fo_person", id: P2, contextType: "PROSPECT", contextId: PR.id });
@@ -144,8 +151,8 @@ try {
   const unarchive = await code("update plat_task set archived_at = null, version = version + 1 where id = $1", [closed]);
   ok("TK7 pass and fail (m2): well-formed rows insert (Asia/Kolkata, UTC, a cancelled task, an assignee with who assigned); a closed task is archived once, and the archive is never taken back (23514)",
     fine.every((x) => x === "ok") && archive === "ok" && unarchive === "23514", { fine, archive, unarchive });
-  const exec = await q<{ app: boolean; data: boolean }>("select has_function_privilege('xr_app', 'plat_task_assignee_in_firm()', 'EXECUTE') as app, has_function_privilege('xr_data', 'plat_task_write()', 'EXECUTE') as data");
-  ok("TK7 fail (m1): the app's roles cannot call the task trigger functions themselves (EXECUTE taken from PUBLIC); the triggers still fire (TK4-TK6's writes)", exec[0]!.app === false && exec[0]!.data === false, exec);
+  const exec = await q<{ app: boolean; data: boolean; arc: boolean }>("select has_function_privilege('xr_app', 'plat_task_assignee_in_firm()', 'EXECUTE') as app, has_function_privilege('xr_data', 'plat_task_write()', 'EXECUTE') as data, has_function_privilege('xr_app', 'plat_task_archive_once()', 'EXECUTE') as arc");
+  ok("TK7 fail (m1): the app's roles cannot call the task trigger functions themselves (EXECUTE taken from PUBLIC); the triggers still fire (TK4-TK6's writes)", exec[0]!.app === false && exec[0]!.data === false && exec[0]!.arc === false, exec);
 
   // ---------------------------------------------------------------- TK8 carried fixes: N1 and Take it's nits
   const firmTask = await add(OWNER, { type: "firm" }, { due: { date: "2026-12-01", time: "09:00", zone: "America/Toronto" } });
@@ -158,10 +165,15 @@ try {
     spread.every((e) => e.status === 200) && Date.now() - t0 < 4000, { codes: spread.map((e) => e.status), ms: Date.now() - t0 });
   ok("TK8 pass (round-3 N1): 20 due-date edits at once on one version: one is kept (200) and the other 19 are 409 \"This task changed\", none 500",
     codes.filter((c) => c === 200).length === 1 && codes.filter((c) => c === 409).length === 19, codes);
+  // Review r1 I1: a change on a real host asks the host inside its transaction, on that transaction (no second connection).
+  const onLead2 = await Promise.all(Array.from({ length: 20 }, () => add(OFF2, onL1))), onCase = await Promise.all(Array.from({ length: 20 }, () => add(OFF, { type: "case", id: X.id })));
+  const t1s = Date.now(), hostEdits = await Promise.all([...onLead2.map((m) => call("PATCH", `/api/platform/tasks/${m.body.id}`, OFF2, { version: 1, title: "Call back" })), ...onCase.map((m) => call("PATCH", `/api/platform/tasks/${m.body.id}`, OFF, { version: 1, title: "Call back" }))]);
+  ok("TK8 pass (review r1 I1): 20 lead tasks and 20 case tasks edited at once are all kept (200) in under 4 s, none 500",
+    onLead2.every((m) => m.status === 201) && onCase.every((m) => m.status === 201) && hostEdits.every((e) => e.status === 200) && Date.now() - t1s < 4000, { codes: hostEdits.map((e) => e.status), ms: Date.now() - t1s });
   const [ro] = (await q<{ id: string }>("insert into platform_staff (id, firm_id, email, display_name, actor_id, status, updated_at) values (gen_random_uuid(), $1, 'reader@tk4.example.com', 'Sample Reader', 'tk4-reader', 'ACTIVE', now()) returning id", [FA])).map((r) => r.id);
   await q("insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), $1, $2, 'READ_ONLY', 'seed:tk4')", [FA, ro]);
   const roEdit = await call("PATCH", `/api/platform/tasks/${firmTask.body.id}`, ro!, { version: 2, due: { date: "2026-12-03", time: "10:00" } });
-  ok("TK8 fail (N1, who-may first): Read-only (view.all, no edit) changing the due date is 403 before any zone is read, and nothing changes",
+  ok("TK8 fail (N1, who-may first): Read-only (view.all, no edit) changing the due date is 403 and nothing changes",
     roEdit.status === 403 && (await q<{ version: number }>("select version from plat_task where id = $1", [firmTask.body.id]))[0]!.version === 2, roEdit.status);
   const open = await add(OWNER, { type: "firm" });
   const take1 = await call("POST", `/api/platform/tasks/${open.body.id}/take`, OFF), take2 = await call("POST", `/api/platform/tasks/${open.body.id}/take`, OFF), take3 = await call("POST", `/api/platform/tasks/${open.body.id}/take`, OWNER);

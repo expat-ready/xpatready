@@ -3,18 +3,16 @@
 // A task on a person is made in a context: the lead (LEAD) or the prospect (PROSPECT) it was added from. The reader sees it
 // by that record's own rule, the one its list and read use: a lead by common.ts `visibilityOf` + `sees` (an inactive owner
 // counting as Unassigned, as leads.ts), a prospect by prospects.ts's (all with "everyone sees all", else their own). Either
-// needs agent/prospect:view.own or view.all. No context, a context of another person, or another firm's record: nothing,
+// needs agent/prospect:view.own or view.all, and agent/prospect:show (the key the lead and prospect reads ask; review r1 nit 1). No context, a context of another person, or another firm's record: nothing,
 // so the task is Restricted to its assignee or maker and absent for everyone else (AG-13-67). The label is the person's
 // name and the record's stage and number ("Client A Sample · Lead L-00012"), never an email, phone or note.
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
-import type { PrismaClient } from "@prisma/client";
-import { Db } from "../core.ts";
 import { firmScope } from "../platform/firm-scope.ts";
 import type { StaffContext } from "../platform/identity/keys.ts";
-import { refKey, TaskHosts, type HostRef, type HostView } from "../platform/tasks/hosts.ts";
+import { refKey, TaskHosts, type HostDb, type HostRef, type HostView } from "../platform/tasks/hosts.ts";
 import { sees, visibilityOf } from "./sales/common.ts";
 
-const VIEW_KEYS = ["agent/prospect:view.own", "agent/prospect:view.all"];
+const VIEW_KEYS = ["agent/prospect:view.own", "agent/prospect:view.all"], READ_KEY = "agent/prospect:show";
 const TYPE_WORDS = { INDIVIDUAL: "Individual", CORPORATE: "Corporate" } as const;
 const NAME_MAX = 150;
 const nameOf = (p: { givenNames: string | null; familyName: string | null } | undefined) => {
@@ -25,24 +23,24 @@ const nameOf = (p: { givenNames: string | null; familyName: string | null } | un
 
 @Injectable()
 export class FrontOfficeTaskHost implements OnModuleInit {
-  constructor(@Inject(Db) private readonly db: PrismaClient, @Inject(TaskHosts) private readonly hosts: TaskHosts) {}
-  onModuleInit() { this.hosts.register("fo_person", (reader, refs) => this.see(reader, refs)); }
+  constructor(@Inject(TaskHosts) private readonly hosts: TaskHosts) {}
+  onModuleInit() { this.hosts.register("fo_person", (reader, refs, db) => this.see(reader, refs, db)); }
 
-  /** The person records among `refs` this reader may see now, keyed by refKey. */
-  async see(reader: StaffContext, refs: HostRef[]): Promise<Map<string, HostView>> {
+  /** The person records among `refs` this reader may see now, keyed by refKey, read on `db` (the caller's transaction). */
+  async see(reader: StaffContext, refs: HostRef[], db: HostDb): Promise<Map<string, HostView>> {
     const out = new Map<string, HostView>();
-    if (!refs.length || !VIEW_KEYS.some((k) => reader.keys.includes(k))) return out;
+    if (!refs.length || !reader.keys.includes(READ_KEY) || !VIEW_KEYS.some((k) => reader.keys.includes(k))) return out;
     const leadIds = refs.filter((r) => r.contextType === "LEAD" && r.contextId).map((r) => r.contextId!);
     const prospectIds = refs.filter((r) => r.contextType === "PROSPECT" && r.contextId).map((r) => r.contextId!);
     const [leads, prospects, vis] = await Promise.all([
-      leadIds.length ? this.db.foLead.findMany({ where: firmScope(reader.firmId, { id: { in: leadIds } }), select: { id: true, number: true, personId: true, ownerStaffId: true } }) : [],
-      prospectIds.length ? this.db.foProspect.findMany({ where: firmScope(reader.firmId, { id: { in: prospectIds } }), select: { id: true, number: true, type: true, subjectPersonId: true, primaryContactPersonId: true, ownerStaffId: true, stage: { select: { label: true } } } }) : [],
-      visibilityOf(this.db, reader),
+      leadIds.length ? db.foLead.findMany({ where: firmScope(reader.firmId, { id: { in: leadIds } }), select: { id: true, number: true, personId: true, ownerStaffId: true } }) : [],
+      prospectIds.length ? db.foProspect.findMany({ where: firmScope(reader.firmId, { id: { in: prospectIds } }), select: { id: true, number: true, type: true, subjectPersonId: true, primaryContactPersonId: true, ownerStaffId: true, stage: { select: { label: true } } } }) : [],
+      visibilityOf(db, reader),
     ]);
     const owners = [...new Set(leads.map((l) => l.ownerStaffId).filter((o): o is string => !!o))];
-    const active = new Set(owners.length ? (await this.db.platformStaff.findMany({ where: firmScope(reader.firmId, { id: { in: owners }, status: "ACTIVE" as const }), select: { id: true } })).map((s) => s.id) : []);
+    const active = new Set(owners.length ? (await db.platformStaff.findMany({ where: firmScope(reader.firmId, { id: { in: owners }, status: "ACTIVE" as const }), select: { id: true } })).map((s) => s.id) : []);
     const personIds = [...new Set(refs.map((r) => r.id))];
-    const people = new Map((await this.db.foPerson.findMany({ where: firmScope(reader.firmId, { id: { in: personIds } }), select: { id: true, givenNames: true, familyName: true } })).map((p) => [p.id, p]));
+    const people = new Map((await db.foPerson.findMany({ where: firmScope(reader.firmId, { id: { in: personIds } }), select: { id: true, givenNames: true, familyName: true } })).map((p) => [p.id, p]));
     const leadOf = new Map(leads.map((l) => [l.id, l])), prospectOf = new Map(prospects.map((p) => [p.id, p]));
     for (const r of refs) {
       const person = people.get(r.id);

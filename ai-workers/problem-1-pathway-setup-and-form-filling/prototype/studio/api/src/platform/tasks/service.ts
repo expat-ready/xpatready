@@ -111,8 +111,8 @@ export class Tasks {
   }
 
   /** The hosts of these rows as this reader may see them (hosts.ts), keyed by row id. */
-  async hostsOf(s: StaffContext, rows: Row[]): Promise<Map<string, HostView>> {
-    const seen = await this.deps.hosts.see(s, rows.map((r) => ({ type: r.hostType, id: r.hostId ?? r.id, contextType: r.contextType as never, contextId: r.contextId })));
+  async hostsOf(s: StaffContext, rows: Row[], db: PrismaClient | Tx = this.deps.db): Promise<Map<string, HostView>> {
+    const seen = await this.deps.hosts.see(s, rows.map((r) => ({ type: r.hostType, id: r.hostId ?? r.id, contextType: r.contextType as never, contextId: r.contextId })), db);
     const out = new Map<string, HostView>();
     for (const r of rows) { const v = seen.get(`${r.hostType}|${refKey({ id: r.hostId ?? r.id, contextType: r.contextType as never, contextId: r.contextId })}`); if (v) out.set(r.id, v); }
     return out;
@@ -120,7 +120,7 @@ export class Tasks {
 
   /** Rows this reader may read, as shown; the others are left out (BR-3, AG-13-67). */
   async views(s: StaffContext, rows: Row[], db: PrismaClient | Tx = this.deps.db): Promise<TaskView[]> {
-    const [hosts, people] = await Promise.all([this.hostsOf(s, rows), this.people(db, s.firmId, rows.map((r) => r.assigneeStaffId))]);
+    const [hosts, people] = await Promise.all([this.hostsOf(s, rows, db), this.people(db, s.firmId, rows.map((r) => r.assigneeStaffId))]);
     const out: TaskView[] = [];
     for (const r of rows) {
       const h = hosts.get(r.id), mine = this.mine(s, r);
@@ -142,7 +142,7 @@ export class Tasks {
     if (typeof id !== "string" || !UUID.test(id)) return notInFirm("task");
     const row = await db.platTask.findFirst({ where: firmScope(s.firmId, { id: id.toLowerCase(), archivedAt: null }) });
     if (!row) return notInFirm("task");
-    const host = (await this.hostsOf(s, [row])).get(row.id) ?? null;
+    const host = (await this.hostsOf(s, [row], db)).get(row.id) ?? null;
     if (!(this.mine(s, row) || (host && this.has(s, KEY.all)))) return notInFirm("task");
     return { row, host };
   }
@@ -177,7 +177,7 @@ export class Tasks {
     if (isFirm && (b.host.contextType || b.host.contextId)) refused("Choose the record this task is on.", { host: "A firm task has no context." });
     if (!b.host.contextType !== !b.host.contextId) refused("Choose the record this task is on.", { host: "A context names its type and id together." });
     const hostId = b.host.id?.toLowerCase() ?? null, contextType = b.host.contextType ?? null, contextId = b.host.contextId?.toLowerCase() ?? null;
-    const seen = await this.deps.hosts.see(s, [{ type: b.host.type, id: hostId ?? firmId, contextType, contextId }]);
+    const seen = await this.deps.hosts.see(s, [{ type: b.host.type, id: hostId ?? firmId, contextType, contextId }], this.deps.db);
     const host = seen.get(`${b.host.type}|${refKey({ id: hostId ?? firmId, contextType, contextId })}`);
     if (!host) return notInFirm("record");
     if (b.assigneeStaffId && b.assigneeStaffId !== s.staffId && !this.has(s, KEY.assign)) forbidden("Only people who can assign tasks can give a task to someone else.");

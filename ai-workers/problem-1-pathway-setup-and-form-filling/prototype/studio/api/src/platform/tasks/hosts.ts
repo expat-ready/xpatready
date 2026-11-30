@@ -3,6 +3,7 @@
 // and some ids it returns the ones the reader may see now, with words, page, type label and office zone. One it leaves out
 // is "Restricted" to the task's assignee or maker and absent for others; a host that throws sees nothing (logged).
 import { Injectable, Logger } from "@nestjs/common";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import type { StaffContext } from "../identity/keys.ts";
 
 export const HOST_TYPES = ["fo_person", "case", "case_client", "firm"] as const;
@@ -14,8 +15,11 @@ export type ContextType = (typeof CONTEXT_TYPES)[number];
 export type HostView = { label: string; url: string; typeLabel: string | null; zone: string | null };
 /** The ids a host is asked about: the record and the context it was made in (a prospect's task made while it was a lead). */
 export type HostRef = { id: string; contextType: ContextType | null; contextId: string | null };
-/** One module's host: the reader and some records of its type (all in the reader's firm) → the ones the reader may see. */
-export type TaskHost = (reader: StaffContext, refs: HostRef[]) => Promise<Map<string, HostView>>;
+/** The database a host reads on: the caller's transaction when there is one (#4421 review r1 I1: never a second connection). */
+export type HostDb = PrismaClient | Prisma.TransactionClient;
+/** One module's host: the reader and some records of its type (all in the reader's firm) → the ones the reader may see,
+ *  read on `db`. */
+export type TaskHost = (reader: StaffContext, refs: HostRef[], db: HostDb) => Promise<Map<string, HostView>>;
 
 /** An app path only: one leading slash, never "//" (a browser reads //host as another site; PF-18n break m3). */
 const PAGE = /^\/(?!\/)[A-Za-z0-9/_-]{1,200}$/;
@@ -37,14 +41,14 @@ export class TaskHosts {
   }
   has(type: string): type is HostType { return this.hosts.has(type as HostType); }
   /** What this reader may see of these records, keyed `<type>|refKey`. A type with no host sees nothing. */
-  async see(reader: StaffContext, items: ({ type: string } & HostRef)[]): Promise<Map<string, HostView>> {
+  async see(reader: StaffContext, items: ({ type: string } & HostRef)[], db: HostDb): Promise<Map<string, HostView>> {
     const out = new Map<string, HostView>();
     const byType = new Map<string, HostRef[]>();
     for (const i of items) if (this.has(i.type)) (byType.get(i.type) ?? byType.set(i.type, []).get(i.type)!).push({ id: i.id, contextType: i.contextType, contextId: i.contextId });
     await Promise.all([...byType].map(async ([type, refs]) => {
       const asked = new Set(refs.map(refKey));
       try {
-        const got = await this.hosts.get(type as HostType)!(reader, refs);
+        const got = await this.hosts.get(type as HostType)!(reader, refs, db);
         // Only asked records with a well-formed answer (a host can never add another record or an outside link).
         for (const [k, v] of got) {
           if (asked.has(k) && typeof v.label === "string" && v.label.length > 0 && v.label.length <= 200 && PAGE.test(v.url)) {
