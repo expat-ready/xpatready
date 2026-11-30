@@ -42,8 +42,13 @@ export function MoveToCase({ personId, currency, availableMinor }: { personId: s
     } catch (err) {
       const x = err instanceof StaffApiError ? err : null;
       if (x?.status === 422) setErrors({ caseId: x.field("caseId"), amount: x.field("amountMinor"), reason: x.field("reason") });
-      setFailed(x ? x.message : "The money was not moved. Please try again.");
-      if (x && x.status !== 422) key.current = newKey();   // refused: a corrected try is a new move
+      // Review r1 #1 (record-payment.tsx's break round 2 M1): a 5xx or a lost answer may come after the move was made, so
+      // the key is kept and a retry gets the same move back (200), never a second pair. Only a refusal (4xx, nothing
+      // written) makes the next try a new move.
+      const refused = !!x && x.status >= 400 && x.status < 500;
+      setFailed(refused ? x!.message : "We could not confirm the move: it may have been made. Check the ledger below, or press Move to the case again: the same move is never made twice.");
+      if (refused && x!.status !== 422) key.current = newKey();
+      void qc.invalidateQueries({ queryKey: ["fo", "money"] });   // review r1 #4: the limit shown is read again
     } finally { setBusy(false); }
   };
 

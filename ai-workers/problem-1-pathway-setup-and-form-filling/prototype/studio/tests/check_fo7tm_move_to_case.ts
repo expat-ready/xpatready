@@ -73,7 +73,7 @@ try {
   // neither agent/refund:create nor agent/invoice:issue (BR-11: a clerk takes money but does not return it); user-O: a
   // Case Officer given agent/invoice:issue and agent/refund:create here but seeing no case and no client (C5's fail
   // closed); user-S: sample-solo's Owner.
-  const tR = await signIn("user-R", "sample-firm"), tT = await signIn("user-T", "sample-firm"), tO = await signIn("user-O", "sample-firm"), tS = await signIn("user-S", "sample-solo");
+  const tR = await signIn("user-R", "sample-firm"), tO = await signIn("user-O", "sample-firm"), tS = await signIn("user-S", "sample-solo");
   const staffR = sql(`select id from platform_staff where actor_id = 'user-R' and firm_id = '${A}'`);
   const W = "00000000-0000-4000-8000-0000000f27a0", CLIENT_A = "00000000-0000-4000-8000-0000000f27a1", CLIENT_C = "00000000-0000-4000-8000-0000000f27a2", CLIENT_B = "00000000-0000-4000-8000-0000000f27a3";
   const CASE = "00000000-0000-4000-8000-0000000f27b1", CASE2 = "00000000-0000-4000-8000-0000000f27b2", CASE_C = "00000000-0000-4000-8000-0000000f27b3", CASE_B = "00000000-0000-4000-8000-0000000f27b4";
@@ -93,7 +93,7 @@ try {
       (gen_random_uuid(), '${A}', 'P-07202', gen_random_uuid(), 'INDIVIDUAL', gen_random_uuid(), '${PC}', '${PC}', '${staffR}', 'seed:FO-7tm', now()),
       (gen_random_uuid(), '${A}', 'P-07203', gen_random_uuid(), 'INDIVIDUAL', gen_random_uuid(), '${PD}', '${PD}', '${staffR}', 'seed:FO-7tm', now());
     delete from platform_role_permission where role = 'CASE_OFFICER' and permission_key in ('agent/case:view.all', 'agent/prospect:view.all');
-    insert into platform_role_permission (role, permission_key) values ('CASE_OFFICER', 'agent/invoice:issue'), ('CASE_OFFICER', 'agent/refund:create'), ('CASE_MANAGER', 'agent/payment:record')
+    insert into platform_role_permission (role, permission_key) values ('CASE_OFFICER', 'agent/invoice:issue'), ('CASE_OFFICER', 'agent/refund:create'), ('CASE_OFFICER', 'agent/payment:record'), ('CASE_MANAGER', 'agent/payment:record')
       on conflict do nothing`);
   for (const f of [A, B]) sql(`insert into money_payment_settings (firm_id, trust_details, updated_by, updated_at) values ('${f}', 'Trust account (Sample)', 'seed:FO-7tm', now())`);
   const audits = (action: string) => Number(sql(`select count(*) from audit_event where action = '${action}'`));
@@ -135,11 +135,14 @@ try {
   ok("FO-7tm MV7 pass: one audit line (trust_money.moved_to_case) names the move's − half, the amount and the reason",
     audits("trust_money.moved_to_case") === 1 && line === `CAD 400.00 moved from before a case to a case for Client a Sample.|${okMove.body?.fromEntryId}|Retainer signed for this case (Sample)`, line);
   const n7 = entries();
+  // user-O holds agent/payment:record here (the seed above) but sees no case and no client: C5's 404, never the guard's 403.
   const unseen = await move({ personId: PA, caseId: CASE, amountMinor: 100 }, tO);
+  const unseenPicker = await call(tO, "GET", `/moves-to-case/cases?personId=${PA}`);
+  const unseenKey = await move({ personId: PA, caseId: CASE, amountMinor: 100, idempotencyKey: `fo7tm-unseen-${k}` }, tO);
   const noKey = await call(tR, "POST", "/moves-to-case", { personId: PA, caseId: CASE, currency: "CAD", amountMinor: 100, reason: "Sample" });
   const noReason = await move({ personId: PA, caseId: CASE, amountMinor: 100, reason: " " });
-  ok("FO-7tm MV7 fail: a staff member who sees neither the client nor the case gets 404 (or 403 without the key); no idempotency key or an empty reason is a field error (422); nothing written",
-    [403, 404].includes(unseen.status) && noKey.status === 422 && noReason.status === 422 && entries() === n7, [unseen.status, noKey.status, noReason.status]);
+  ok("FO-7tm MV7 fail: a staff member holding the key who sees neither the client nor the case gets 404 on the move (twice) and on the picker; no idempotency key or an empty reason is a field error (422); nothing written",
+    unseen.status === 404 && unseenKey.status === 404 && unseenPicker.status === 404 && noKey.status === 422 && noReason.status === 422 && entries() === n7 && audits("trust_money.moved_to_case") === 1, [unseen.status, unseenKey.status, unseenPicker.status, noKey.status, noReason.status]);
 
   // ------------------------------------------------------------------------------------ MV2: another person's case
   const n2 = entries();

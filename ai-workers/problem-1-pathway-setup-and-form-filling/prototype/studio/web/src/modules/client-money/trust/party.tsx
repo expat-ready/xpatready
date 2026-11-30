@@ -85,6 +85,8 @@ function Body() {
   const short = s.trustShows ? cols.filter((f) => (f.trustMinor ?? 0) < 0) : [];
   // break M1: a case (or the money before a case) below zero is shown on its own, red and labelled, even when the client's
   // total in that currency is above zero; it is never counted as holding money.
+  /** FO-7tm: what can move to a case in a currency: held before a case, never more than held in all (the server's rule too). */
+  const movable = (f: Figures) => Math.min(s.cases.find((c) => !c.caseId && c.currency === f.currency)?.trustMinor ?? 0, f.trustMinor ?? 0);
   const shortCases = s.trustShows ? s.cases.filter((c) => (c.trustMinor ?? 0) < 0 && !short.some((f) => f.currency === c.currency)) : [];
   return (
     <div className="flex flex-col gap-8" data-party-money>
@@ -119,8 +121,7 @@ function Body() {
             <div key={f.currency} className="flex flex-col gap-3">
               <h3 className="text-base font-semibold">Trust ledger — {f.currency}</h3>
               {/* FO-7tm: money before a case can move to one of the client's cases (never more than held before a case or in all) */}
-              {param === "personId" && me.keys.includes(MOVE_KEY) && Math.min(s.cases.find((c) => !c.caseId && c.currency === f.currency)?.trustMinor ?? 0, f.trustMinor ?? 0) > 0
-                ? <MoveToCase personId={id} currency={f.currency} availableMinor={Math.min(s.cases.find((c) => !c.caseId && c.currency === f.currency)?.trustMinor ?? 0, f.trustMinor ?? 0)} /> : null}
+              {param === "personId" && me.keys.includes(MOVE_KEY) && movable(f) > 0 ? <MoveToCase personId={id} currency={f.currency} availableMinor={movable(f)} /> : null}
               <Ledger param={param} id={id} currency={f.currency} cases={cases} />
             </div>
           ))}
