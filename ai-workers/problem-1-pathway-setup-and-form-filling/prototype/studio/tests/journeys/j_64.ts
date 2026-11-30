@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { chromium, devices, type BrowserContext, type Page } from "playwright";
 import { textPdf } from "../../acceptance/lib/fixtures.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 
@@ -67,7 +68,7 @@ const bigPdf = (n: number, tag: string) => textPdf(["SYNTHETIC SPECIMEN - MADE-U
 const fileRows = () => Number(sql(`select count(*) from plat_file`));
 const docRows = () => Number(sql(`select count(*) from case_document where subject_id = '${person}' and document_type = 'letter_of_invitation'`));
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));   // LR-183: the shared launch rule
 const errors: string[] = [];
 /** One walk: open the case's Documents, sign in inline, choose the file, cut the network mid-upload, bring it back. */
 async function walk(label: string, ctxOpts: Parameters<typeof browser.newContext>[0], file: { name: string; bytes: Buffer }, cut: boolean, shot: string) {
