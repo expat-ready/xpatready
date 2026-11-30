@@ -35,7 +35,7 @@ const LINKS: [string, string, boolean][] = [
   ["fo_booking", "person_id", true], ["fo_prospect", "subject_person_id", true], ["fo_prospect", "primary_contact_person_id", true],
   ["case_client", "fo_person_id", true], ["money_invoice", "person_id", true], ["money_trust_entry", "person_id", true],
   ["money_trust_request", "person_id", true], ["money_credit_entry", "person_id", true], ["money_to_move", "person_id", true],
-  ["money_move_line", "person_id", true], ["plat_data_request", "person_id", true],
+  ["money_move_line", "person_id", true],   // plat_data_request: not readable by the app's role (the privacy module's own)
   ["fo_arrival_receipt", "person_id", false], ["fo_company_contact", "person_id", false], ["fo_conflict_check", "person_id", false],
   ["fo_identity_check", "person_id", false], ["fo_signer", "person_id", false], ["money_party_tax_treatment", "person_id", false],
   ["money_trust_shortfall", "person_id", false],

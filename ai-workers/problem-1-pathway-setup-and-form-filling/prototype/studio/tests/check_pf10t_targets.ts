@@ -9,6 +9,9 @@
 //   DW4 source: a created person's origin is Import, its batch and its source name;
 //   DW5 a re-import of the same file adds no person and no consent;
 //   DW6 quiet: no lead, no message in the outbox (AG-18-43, -59); the target is registered by the feature.
+//   DW7 (PF-10b part 2) the undo of people: a person edited since is kept ("edited_since"); the other person made is
+//       removed; the merged people get back their empty fields (a field they had is kept); the batch's consents of the
+//       people removed or put back are withdrawn; nothing new to fill means not worked on (null).
 // US$0, no network.
 //   tsx studio/tests/check_pf10t_targets.ts
 import "reflect-metadata";
@@ -23,6 +26,7 @@ import { fakeFiles } from "../ports/files.ts";
 import { ImportTargets } from "../ports/import-target.ts";
 import { FakeClock } from "../ports/clock.ts";
 import { fakeJobs } from "../ports/jobs.ts";
+import { fakeNotifications } from "../ports/notifications.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
@@ -77,7 +81,7 @@ let svc: InstanceType<typeof ImportService> | null = null;
 try {
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
     { provide: IMPORT_TARGETS, useValue: targets }, { provide: CONSENT_PORT, useValue: consentStore }, FrontOfficeImportTargets,
-    { provide: ImportService, useFactory: (d: InstanceType<typeof Db>) => (svc = new ImportService({ db: d, audit: auditEvent, files, targets: targets as never, jobs })), inject: [Db] }];
+    { provide: ImportService, useFactory: (d: InstanceType<typeof Db>) => (svc = new ImportService({ db: d, audit: auditEvent, files, targets: targets as never, jobs, notifications: fakeNotifications() })), inject: [Db] }];
   @Module({ controllers: [PlatformIdentityController, ImportController] as never[], providers: providers as never[] }) class TestApp {}
   const nest = await NestFactory.create(TestApp, { logger: false }); await nest.listen(0, "127.0.0.1"); app = nest;
   base = `http://127.0.0.1:${(nest.getHttpServer().address() as { port: number }).port}`;
@@ -193,6 +197,24 @@ try {
   ok("PF-10t DW4 fail: another firm's Owner sees none of this firm's imports, and not this firm's person's origin", listS.status === 200 && listS.body.total === 0 && origS.status === 200 && origS.body.imported === false, [listS.body, origS.body]);
   const origO = await call("GET", `/api/platform/imports/origin/fo_person/${a.id}`, { token: tO }), origQ = await call("GET", `/api/platform/imports/origin/fo_person/${a.id}?x=1`, { token: tR });
   ok("PF-10t DW4 fail: the origin without view-report → 403; an unknown query key → 422 (PF-28)", origO.status === 403 && origQ.status === 422, [origO.status, origQ.status]);
+  // DW7: the undo of people (PF-10b part 2; AG-18-40, -41).
+  const batchId = up.body.id as string;
+  const made = (await db.platImportRow.findMany({ where: { firmId: FIRM_A, batchId, phase: "RUN", outcome: "CREATE", recordId: { not: a.id } }, select: { recordId: true } })).map((r) => ({ id: r.recordId! }));
+  const finished = new Date(String(run.body.finishedAt));
+  ok("PF-10t DW7 pass: a person the import made and nobody touched is not worked on since (null)", await db.$transaction((tx) => target.workedOnSince(tx as never, FIRM_A, a.id, { since: finished, batchId, created: true })) === null);
+  sql(`update fo_person set family_name = 'Edited', updated_at = now() + interval '1 second' where id = '${a.id}'`);
+  ok("PF-10t DW7 fail: once edited after the import → \"edited_since\"", await db.$transaction((tx) => target.workedOnSince(tx as never, FIRM_A, a.id, { since: finished, batchId, created: true })) === "edited_since");
+  const un = await call("POST", `/api/platform/imports/${batchId}/undo`, { token: tR, body: { confirm: true } }); await jobs.runDue();
+  const after = await call("GET", `/api/platform/imports/${batchId}`, { token: tR });
+  const b2 = await db.foPerson.findUniqueOrThrow({ where: { id: B.id } }), p2 = await db.foPerson.findUniqueOrThrow({ where: { id: P.id } });
+  ok("PF-10t DW7 pass: the undo → UNDONE: 1 removed, 2 put back, 1 kept (the edited person, untouched)",
+    un.status === 201 && after.body.state === "UNDONE" && JSON.stringify(after.body.undo) === JSON.stringify({ removed: made.length, restored: 2, kept: 1, errors: 0 }) && made.length === 1
+      && !(await db.foPerson.findUnique({ where: { id: made[0].id } })) && (await db.foPerson.findUniqueOrThrow({ where: { id: a.id } })).familyName === "Edited", [after.body.undo, made.length, after.body.finishedAt, sql(`select string_agg(row_number::text || outcome::text || reasons::text, ' ') from plat_import_row where batch_id = '${batchId}' and phase = 'UNDO'`)]);
+  ok("PF-10t DW7 pass: Client B's phone and language and Client P's language empty again; the fields they had (names, P's phone) kept",
+    b2.phone === null && b2.language === null && b2.familyName === "B" && p2.language === null && p2.phone === "+14165550199" && p2.givenNames === "Client", [b2, p2]);
+  ok("PF-10t DW7 fail: no consent of this batch is left live on a person removed or put back; one audit line per person removed or emptied",
+    sql(`select count(*) from msg_consent where firm_id = '${FIRM_A}' and source_ref = 'import:${batchId}' and withdrawn_at is null and subject_id <> '${a.id}'`) === "0"
+      && sql("select count(*) from audit_event where action = 'front_office.person.import_removed'") === "1" && sql("select count(*) from audit_event where action = 'front_office.person.import_restored'") === "2");
 } catch (e) {
   ok("the check ran to the end", false, String((e as Error).stack ?? e));
 } finally {

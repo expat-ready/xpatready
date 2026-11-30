@@ -21,6 +21,11 @@
 //   W8 375, 1024 and 1440 px: the list and the import page have no sideways scroll and no WCAG 2.2 A/AA violation (axe);
 //      no page error. The walk ends on the list, the import "Done with errors" (imported people have no front-office
 //      page yet: challenge B1, a follow-up row).
+//   W9 (PF-10b part 2) someone edits Ben after the import; the Owner opens the import, saves the result report (a CSV
+//      with every row), reads until when it can be undone, presses Undo this import and confirms → "Undone: 1 removed,
+//      1 put back as before, 1 kept (worked on since the import)." with Ben's row listed and its reason; underneath Ana is
+//      gone and her imported consent withdrawn, the known person's phone is empty again with "Kim" kept, Ben is untouched;
+//      a second undo is refused (409) and the person who undid it has an "import-finished" notification.
 // Re-runnable on one copy (the emails carry the run's id). Sample firm and people only; US$0, no model call, live AI off,
 // no live mail. Screenshots: product/screens/J-35/screenshots/. Run from prototype/ (HEADED=1 opens a visible browser):
 //   zsh studio/tools/isolated.sh j35 4435 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j35 4435 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_35.ts j35 4435
@@ -50,6 +55,11 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Ans = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other journeys
 const api = async (t: string, path: string): Promise<Ans> => {
   const r = await fetch(`${BASE}/api${path}`, { headers: { authorization: `Bearer ${t}` } });
+  const text = await r.text(); let j: unknown = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
+  return { status: r.status, body: j };
+};
+const post = async (t: string, path: string, body: unknown): Promise<Ans> => {
+  const r = await fetch(`${BASE}/api${path}`, { method: "POST", headers: { authorization: `Bearer ${t}`, "content-type": "application/json" }, body: JSON.stringify(body) });
   const text = await r.text(); let j: unknown = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
   return { status: r.status, body: j };
 };
@@ -209,6 +219,32 @@ try {
   const endRow = await seen(p.locator('[data-import-row][data-state="PARTIAL"]'), 20_000);
   await shot(p, "w8-end-list-1440");
   ok("J-35 W8: the walk ends on the list: the import \"Done with errors\" with its counts; no page error on any page walked", endRow && errors.length === 0, errors.slice(0, 3));
+
+  // ---------------------------------------------------------------------------------------------- W9 the report and the undo
+  const benBefore = ben ? await db.foPerson.findUniqueOrThrow({ where: { id: ben.id } }) : null;
+  if (ben) sql(`update fo_person set family_name = 'Newer', updated_at = now() + interval '1 second' where id = '${ben.id}'`);   // someone worked on Ben since
+  await p.goto(`${BASE}/platform/import/${batchId}`);
+  const until = await seen(p.locator("[data-undo-until]"), 20_000);
+  const rdl = await Promise.all([p.waitForEvent("download", { timeout: 15_000 }), p.locator("[data-report]").click()]).then(([d]) => d, () => null);
+  const report = rdl ? readFileSync((await rdl.path())!, "utf8").replace(/^\ufeff/, "").split("\r\n") : [];
+  ok("J-35 W9: the Owner saves the result report: a CSV with a header and one line per row of the file, each with its outcome; the bad row's reason in words",
+    until && report[0] === "Row,Outcome,Different from the preview,Record,Reasons,Undo,First name,Last name,Email,Phone,Marketing" && report.filter(Boolean).length === 6 && /^3,Not imported,,,Email: is not an email address,/.test(report[3] ?? ""), report.slice(0, 4));
+  await p.locator("[data-undo]").click();
+  await shot(p, "w9-undo-confirm-1440");
+  await p.locator("[data-undo-confirm]").click();
+  const undoneOk = await seen(p.locator("[data-undone]"), 60_000);
+  const undoneText = (await p.locator("[data-undone]").innerText().catch(() => "")).trim(), keptWhy = (await p.locator("[data-kept-reason]").allInnerTexts().catch(() => [] as string[])).map((x) => x.trim());
+  await shot(p, "w9-undone-1440");
+  ok("J-35 W9: Undo this import, confirmed → \"Undone: 1 removed, 1 put back as before, 1 kept (worked on since the import).\" and Ben's row kept with its reason",
+    undoneOk && undoneText === "Undone: 1 removed, 1 put back as before, 1 kept (worked on since the import)." && keptWhy.length === 1 && keptWhy[0] === "record: was edited since the import", { undoneText, keptWhy });
+  const k2 = await db.foPerson.findUniqueOrThrow({ where: { id: known.id } }), anaGone = ana ? !(await db.foPerson.findUnique({ where: { id: ana.id } })) : false, ben2 = ben ? await db.foPerson.findUnique({ where: { id: ben.id } }) : null;
+  const anaLive = ana ? sql(`select count(*) from msg_consent where subject_id = '${ana.id}' and purpose = 'MARKETING' and withdrawn_at is null`) : "x";
+  const again2 = await post(TR, `/platform/imports/${batchId}/undo`, { confirm: true });
+  const told = sql(`select count(*) from msg_notification where firm_id = '${A}' and kind = 'import-finished' and item_id = '${batchId}'`);
+  ok("J-35 W9: underneath: Ana removed and her imported consent withdrawn; the known person's phone empty again, \"Kim\" kept; Ben untouched (worked on since); a second undo refused 409; the Owner notified",
+    anaGone && anaLive === "0" && k2.phone === null && k2.givenNames === "Kim" && ben2?.familyName === "Newer" && ben2?.email === benBefore?.email && again2.status === 409 && told === "1",
+    { anaGone, anaLive, k2: [k2.givenNames, k2.phone], ben: ben2?.familyName, again: again2.status, told });
+  ok("J-35 W9: no page error during the undo", errors.length === 0, errors.slice(0, 3));
   await p.context().close();
 } catch (e) {
   ok("J-35: the walk ran to its end", false, String(e).slice(0, 500));
