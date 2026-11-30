@@ -22,6 +22,8 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { droppedLine, fakeSavedViews, ListRegistry, type SavedViewPort } from "../ports/saved-views.ts";
+import { runContract } from "../ports/contracts/contract.ts";
+import { savedViewPortContract } from "../ports/contracts/saved-view-port.contract.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
@@ -34,16 +36,15 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
 
 // ------------------------------------------------------------------ V1: the port (no database)
-const contract = (name: string, port: SavedViewPort) => {
-  const reg = { filterSchema: z.record(z.string(), z.string()), shareKey: "agent/thing:share", check: async (_c: unknown, f: Record<string, string | string[]>) => ({ filter: f, dropped: [] }) };
-  port.registerList("fo.things", reg);
-  const refused = (k: string, r: unknown) => { try { port.registerList(k, r as never); return false; } catch { return true; } };
-  ok(`PF-22v V1 pass (${name}): a list registers and is read back`, port.lists().join() === "fo.things" && port.listOf("fo.things") === reg);
-  ok(`PF-22v V1 fail (${name}): a second registration, a bad name, a missing check or share key is refused`,
-    refused("fo.things", reg) && refused("Bad List", reg) && refused("fo.other", { ...reg, check: undefined }) && refused("fo.other2", { ...reg, shareKey: "share" }) && port.listOf("fo.none") === undefined);
-};
-contract("fake", fakeSavedViews());
-contract("real rule", new ListRegistry());
+// The shared contract (ports/contracts/saved-view-port.contract.ts, PF-0c) on the fake and the port's own rule; the app's
+// adapter runs it below, once its class is loaded.
+await runContract(savedViewPortContract, "fakeSavedViews", () => fakeSavedViews(), ok);
+await runContract(savedViewPortContract, "ListRegistry", () => new ListRegistry(), ok);
+{ // PF-0c DW3: a registry that takes a list twice breaks the contract (the contract can fail)
+  class Twice extends ListRegistry { override registerList(kind: string, r: Parameters<SavedViewPort["registerList"]>[1]) { try { super.registerList(kind, r); } catch (e) { if (!String(e).includes("already registered")) throw e; } } }
+  const r = await runContract(savedViewPortContract, "Twice", () => new Twice(), null);
+  ok("PF-22v V1 fail: a registry that takes a list twice fails SavedViewPort's contract", r.failed.includes("a second registration of a list is refused and keeps the first"), r);
+}
 ok("PF-22v V1: the dropped line says one part or several", droppedLine(1) === "1 filter part no longer applies" && droppedLine(2) === "2 filter parts no longer apply" && droppedLine(0) === null);
 
 execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
@@ -67,6 +68,17 @@ const { Leads } = await import("../api/src/front-office/sales/leads.ts");
 const { Prospects } = await import("../api/src/front-office/sales/prospects.ts");
 const { SALES_PORTS } = await import("../api/src/front-office/sales/public.ts");
 const { SalesController } = await import("../api/src/front-office/sales/routes.ts");
+const { SavedViewRegistry } = await import("../api/src/platform/saved-views/registry.ts");
+await runContract(savedViewPortContract, "SavedViewRegistry", () => new SavedViewRegistry(), ok);
+{ // CodeQL js/polynomial-redos on custom-fields/filter.ts: a range's ends come from a plain search, linear on any input
+  const { rangeOf } = await import("../api/src/platform/custom-fields/filter.ts");
+  const same = (r: readonly string[], want: string[]) => r.join("|") === want.join("|");
+  ok("PF-22v range pass: the first \"..\" splits (2500.75..5000), either end may be open, no \"..\" is both ends",
+    same(rangeOf("2500.75..5000"), ["2500.75", "5000"]) && same(rangeOf(" 1000 .."), ["1000", ""]) && same(rangeOf("..2026-12-31"), ["", "2026-12-31"])
+    && same(rangeOf("42"), ["42", "42"]) && same(rangeOf("1..2..3"), ["1", "2..3"]));
+  const evil = ".." + "..a".repeat(40_000) + "\n", t0 = performance.now(); rangeOf(evil); const ms = performance.now() - t0;
+  ok(`PF-22v range fail: "..a" repeated 40,000 times with a line break does not stall the request (${ms.toFixed(1)} ms, under 50)`, ms < 50, ms);
+}
 const { Activity } = await import("../api/src/front-office/sales/calls.ts");
 const { Timeline } = await import("../api/src/front-office/sales/timeline.ts");
 const { clearingConflicts } = await import("./lib/conflict-clear.ts");

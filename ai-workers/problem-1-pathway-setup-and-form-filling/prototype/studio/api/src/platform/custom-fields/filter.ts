@@ -36,8 +36,10 @@ export const cfPart = (q: Record<string, unknown>): Record<string, string[]> =>
 
 const refuse = (fields: Record<string, string>): never =>
   problem(FIELD_ERROR_STATUS, "Check the filter", `${Object.values(fields).join(" ")}`.slice(0, 600), { code: "INVALID_FILTER", fields });
-const range = (s: string) => { const m = /^(.*?)\.\.(.*)$/.exec(s);   // the first ".." splits, so 2500.75 is one number (review M5)
-  return m ? [m[1].trim(), m[2].trim()] as const : [s.trim(), s.trim()] as const; };
+/** A range's two ends: the first ".." splits, so 2500.75 is one number (review M5); no "..": the value is both ends. A plain
+ *  search, not a regular expression: `^(.*?)\.\.(.*)$` backtracks polynomially on "..a..a…" with a line break (CodeQL). */
+export const rangeOf = (s: string) => { const i = s.indexOf("..");
+  return i >= 0 ? [s.slice(0, i).trim(), s.slice(i + 2).trim()] as const : [s.trim(), s.trim()] as const; };
 
 /** One field's condition as SQL on plat_custom_value v, or the plain words when the asked value does not fit the field. */
 function condition(f: { label: string; type: CustomFieldType; options: string[] }, asked: string[]): Prisma.Sql | string {
@@ -54,7 +56,7 @@ function condition(f: { label: string; type: CustomFieldType; options: string[] 
     }
     case "NUMBER": case "DATE": {
       if (asked.length !== 1) return `One range for ${f.label}, like 1000..5000.`;
-      const [lo, hi] = range(asked[0]);
+      const [lo, hi] = rangeOf(asked[0]);
       if (!lo && !hi) return `Give at least one end for ${f.label}.`;
       const ends = [lo, hi].map((e) => (e ? readValue(shape, f.type === "NUMBER" ? Number(e) : e) : { value: null }));
       const bad = ends.find((e) => "issue" in e);
