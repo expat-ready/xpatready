@@ -53,3 +53,34 @@ Scope is concept-payments.md (j) and the FO-7s5 item. Server routes are FO-7r's:
 - **Scope:** no schedule, repeat or monthly control anywhere.
 
 Screenshots: /tmp/claude-0/-home-user-xpatready/fbbcf856-96c3-516c-ba81-0dd05d5cd9b4/scratchpad/{noemail-EVERYTHING,noemail-DATES,panel-375,panel-1440at200,failed,session-end}.png (session scratchpad, not committed).
+
+## Round 2 (diff-only, ec24e4195 → c6bba7e50)
+Own copy `brk2_fo7s5` on :4447 (AI_LIVE=off, PLATFORM_IDENTITY=local), seeded by the suite (30/30 pass). Extra fixtures: a no-email client, a 300-character no-email client (Zoë Ñandú 李小龙 W…W مرحبا), and two 5,200-line clients (one with email, one without), written by SQL as `check_fo7r_statement_send.ts` P4 does. Attacks through Playwright with route interception, and psql. Copy stopped at the end. US$0.
+
+### Re-tries
+- **M1 (no email): fixed.** Everything → banner "Nothing was sent: NoEmailR2 Sample has no email address on file: add one first. Nothing was sent." Dates (from only) → the same banner, nothing under To date. statement.sent stayed at 0 after three clicks.
+- **M1's 5,000-line twin: fixed.** Everything and Dates (from 2000-01-01) both say "This statement has more than 5,000 lines: choose a shorter period." in the banner, and 0 audit lines. Editing a date clears it. Download PDF says the same words.
+- **m1: fixed.** Five clicks in one task during a slow 503 → 1 POST; five more after the error → 1 POST, then 1 job; 6 Enter presses → 1 POST, 1 job. A lost answer (server stored, client saw a reset) then a retry sent the **same id** and made 1 job (2 → 3 folders).
+- **m2: fixed.** A stuck Preparing export now shows "Start another export", which leads to the form.
+- **m3: fixed.** `?export=` empty, `junk`, `<img onerror>`, `../../etc`, a leading space and a cut-short id all show "Export not found" with Start another export. No dialog ran and there were no page errors. An upper-case id still works. Keyboard Enter on the button opens the form, and Back returns to the notice. Case Officer with `?export=junk` still gets "You do not have access".
+- **m4: fixed.** Switching to Dates shows no red words. Send is off, and the preview says "Choose the dates to see the statement." Clearing a typed date returns to that state. to < from still says why.
+- **m5: partly fixed.** The description and the heading no longer carry the name, and the sent state at 375 px has nothing past the edge. See n1 for the new spot.
+- **m6: fixed for trust-on firms.** With a 500 or a 502 HTML answer from GET …/trust/shortfall, the form says "Could not check the firm's trust setting, so the Trust ledger file is not offered. Reload the page to try again." A 404 gives no note. When a later read succeeds, Trust ledger comes back ticked. See n2.
+- **m7: fixed.** The labels are "From date", "To date" and "Send to".
+
+### New findings
+- **n1 (Minor): a long name breaks out of the M1 banner.** The new refusal banner prints the client's name (`send-statement.tsx:132`, `[data-statement-refusal]` has no `overflow-wrap:anywhere`). With the 300-character name, the W-run runs past the Notice and the panel edge and is clipped, at 375 px and at 1440 px / 200 %. The page has no sideways scroll. Screenshots: `long-375.png`, `long-1440at200.png`.
+- **n2 (Minor): the trust note names trust on a firm whose trust is off.** sample-solo (trust off) with a 500 from the shortfall read sees "Could not check the firm's trust setting … Trust ledger" (`exports/page.tsx:116`). The same firm normally sees no word "trust" (checked: false). The rule in round 1's "What held" (no trust word while trust is off) only breaks during an outage. Neutral words would keep it ("Some files could not be offered…").
+- **n3 (Minor): a 409 "id already used" leaves the form stuck, in system words.** To set it up, I forwarded the first POST with other files (so the server stored that id) and dropped its answer. Every later Start re-sends the same id (`exports/page.tsx:94`). The result is 5 POSTs and 5 times "The export did not start: This export id is already used for another period or files.", which names an internal id and does not say what to do. Only changing a date or a file gets a fresh id, and then 1 new job. Ordinary use cannot reach this: every field change resets the id, and a same-body repeat gets 202. The one gap is the offered files changing under the form (a trust refetch flipping `trustShows`), which sends a different body without resetting the id. Screenshot `exp-409.png`.
+
+### What held (new code)
+- **Changing the period after a failed start** (500 not forwarded): the two retries reused the id, and editing From gave a new id and 1 job.
+- **Editing during a request:** typing a new From while a POST was in flight, then letting it fail, sent a new id with the new period. The ref guard was released after each error (onSettled), and Start worked again every time.
+- **Layout:** no sideways scroll on Exports (the form and the damaged-address notice) at 375 px, 1024 px and 1440 px / 200 %.
+- **Exports period words** still wait for a first try: no words for to < from before Start; after it, "The last day is before the first day." and "Choose the first day of the period."
+- **Outside the diff (not a finding):** a 500 with an empty `{}` body shows the refusal text "500" (the shared StaffApiError message).
+
+Screenshots: /tmp/claude-0/-home-user-xpatready/fbbcf856-96c3-516c-ba81-0dd05d5cd9b4/scratchpad/r2/{m1-everything,m1-dates,bulk-everything,bulk-dates,long-375,long-1440at200,long-sent-375,exp-409,trust-unknown}.png (session scratchpad, not committed).
+
+Verdict: Approve
+No Major or Blocker remains: M1 is fixed in both period modes and for the 5,000-line refusal. n1–n3 are Minor.
