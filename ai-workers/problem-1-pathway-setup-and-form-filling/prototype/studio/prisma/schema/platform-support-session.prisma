@@ -1,3 +1,4 @@
+// platform-support-session.prisma — our staff's read-only support sessions into one firm (AUD-3b, R1.87). Owner: Lead B (platform, P-559).
 // AUD-3b (R1.87; SA-2-16, SA-2-17, SA-2-18, SA-11-11; P-607 (4); BACKLOG AUD-3b, amendment 2: its own area file):
 // a support session of ExpatReady's own staff into one firm. Part 1: read-only sessions only (CHANGE waits on the
 // firm's "Allow support to make changes" setting, a later part). Our own register (PF-12's OWN list): forced row-level
