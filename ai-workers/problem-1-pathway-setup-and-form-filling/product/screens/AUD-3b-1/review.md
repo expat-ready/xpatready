@@ -369,3 +369,105 @@ Round 5 approved 068d8e3e2. CI's `fast` job then failed on that commit: `check_c
 Not checked: anything outside this diff, including the rest of CI (`fast` is expected to pass now, since the reported sweep is green); the journey (this diff does not change behaviour, so the round-4 score of 9.4 / 10 stands).
 
 Reviewer: Approve 485e04b715735ae04ed78d8c3e037516d1ce6ed1
+
+---
+
+# Round 8 (fresh reviewer, whole head b8b88a8ea…)
+
+Fresh reviewer under REVIEW.md §6: this context did not build the PR and took no part in rounds 1-7. It reviews the **whole head** b8b88a8eaab9ba566c08a93f5e24cff1f1730ee4 (`git rev-parse HEAD` confirmed at the start). It covers all 17 files of `git diff origin/main...HEAD`, not just the diff since afbdb0f93. During this round the branch moved to 43caca359, but that commit only adds the breaker's `break-report.md` (records only, no code), so this verdict is for b8b88a8ea's code. API and migration only, no screen: the browser parts of screen-review and journey-test do not apply (journey: `journey-test-reviewer-2026-11-25.md`, Round 8).
+
+**1 Important, 3 Nit, 1 Pre-existing**
+
+## What I ran (exit codes)
+* PR worktree, run only (nothing edited apart from these two records):
+  * `check_aud3b_support_session.ts`: 26 passed, 0 failed, exit 0.
+  * `check_pf12_walls.ts`: 110/0, exit 0.
+  * `migration-slots.py check origin/main..HEAD`: PASS, exit 0.
+  * `migration-slots.py mergify --check .mergify.yml`: PASS, exit 0.
+  * `module-cards.py pr <changed files>`: PASS, exit 0.
+* Isolated full API (`isolated.sh rv8 4437 … PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`, stopped in the same command each time; never :4400):
+  * Probe of the rules and the grants: exit 0.
+  * API journeys J1-J8: exit 0. No 5xx and no `audit_write_failed`.
+  * `probe_r187_firm_sees_our_read.ts rv8 4437`: 9/12, exit 1. These are the builder's results: P5 AUD-3b PASS and P2 "the Owner sees the line" PASS. P2's "reason" step is qa's (the Lead's ruling). P5 audit search and P6 belong to other rows.
+* Scratch worktree of the head (removed afterwards):
+  * A trial merge with origin/main (1795 commits ahead of the merge-base) is clean. On the merged tree: `check_aud3b_support_session.ts` 26/0, `check_aud3_access.ts` 67/0 and `check_case_feed.ts` 42/42, each exit 0.
+  * `check_pf12_walls.ts` gives 105/5 at baseline here. All 5 failures come from the environment: the spawned API cannot resolve tsx through the symlinked node_modules. So for that suite I count only the change from baseline.
+* Scratch database (dropped afterwards): every migration applied, then the bypass role was tried as xr_app (R8-I1).
+* Two left-over databases, `xr_studio_aud3b_5732` and `_18586`, were made at 04:05 and 04:09, before my first run. They are not mine and I left them alone.
+
+## Mutations (scratch worktree, each applied alone and reverted)
+| Mutation | Result |
+|---|---|
+| Advisory lock removed from `plat_support_session_start` | **Killed 3 of 6 runs** (R8-n1) |
+| `open()` ignores `ended_at` | Survived, 26/0 (R8-n3) |
+| `REVOKE ALL ON FUNCTION … FROM PUBLIC` removed | Survived in the aud3b suite. In PF-12 only the 5 environment failures (no test owns it; the breaker checked the grant by hand) |
+| `FORCE ROW LEVEL SECURITY` removed | Killed by `check_pf12_walls.ts` (one new failure beyond the 5 from the environment) |
+| Refusal path no longer marks `req.supportSession` | Killed (SS2 and SS3) |
+| A read of any firm allowed (own-firm check removed) | Killed (SS3) |
+| `@NoFirmData` GET refused | Killed (SS2 `/me`) |
+| Seed also grants `platform-billing-ops` | Killed (SS1 catalogue and key) |
+| `supportReason` no longer added in `audit-event.ts` | Killed (SS2) |
+| Insert trigger's own firm check removed | Survived. Not a finding: the definer checks the firm first, so this is a second guard |
+
+## What holds (checked on the whole head)
+* **Changing data:**
+  * Every non-GET/HEAD call that sends the header is refused 403 with one line (`service.ts:110`).
+  * The only GET under /api/system that writes beyond its access line (the CSV export) is refused by the `:export` key rule (`:112`).
+  * On the merged tree, main's new system routes (firm-lock, audit search) are POSTs or `@ReadsAcrossFirms`, so a session refuses them.
+  * DELETE, PATCH and PUT have no handler, so they get 404.
+* **Reading another firm:**
+  * `@ReadsFirm` compares the path id, lower-cased, with the session's firm (`:114-116`). Across firms is refused. Only `/me` and `/switches` (`@NoFirmData`) are allowed.
+  * A system token outside /api/system is stopped by the plane wall (403, J-probe).
+  * Two headers, an empty header, or another person's session → 401.
+  * The session grants no key: the guard still checks each route's own keys first.
+* **Past 60 minutes:**
+  * `ends_at` is set by the database (`migration.sql:65-66`) and can never move (`:76-78`).
+  * `plat_support_session_open` checks `ends_at > clock_timestamp()` on every call (`:126`).
+  * At minute 61: 401 (SS4, J7). There is no refresh path.
+* **Migration:**
+  * Additive. It has its own folder `20261130032500_shared__aud3b_support_session`, after main's newest 20261127005100, with a Mergify scope.
+  * Both definers are SECURITY DEFINER, owned by `xr_wall_reader`, with `search_path = pg_catalog, public, pg_temp`. EXECUTE is granted to xr_data, and PUBLIC has none (`pg_proc` on the isolated copy). Both refuse inside a firm's session (SS5).
+  * RLS is forced with 0 policies.
+  * The seed is exactly `platform-owner` and `platform-support` (SA-07 Appendix A line 874: Own, Sup; SS1 and `check_pf4s_system_signin.ts`).
+  * The schema file matches the SQL column for column.
+* **Audit lines:**
+  * The start line has the session in its column and `detail.reason`.
+  * Each allowed read in a session, and its `platform.bypass` line, carries `support_session_id` and `detail.supportReason` (J2).
+  * Each refusal line carries the session, the route and why (SS3, J4). A read without the header carries neither (SS2 fail).
+* **Tests:** every rule in the PR body's list has a line that fails without it (the builder's 19, plus my spot checks above), with the exceptions in R8-n1 and R8-n3.
+
+## Findings (ranked)
+1. **Important, R8-I1: the register's "only way in is the definers" is not true. The bypass role can read, insert and update `plat_support_session` directly, so a session can be opened with no start line and no one-at-a-time check.** Bug class: over-broad table grant.
+   * Where the claim is made: `service.ts:15` ("its definers are the only way in"), `migration.sql:8-11`, and the header of `platform-support-session.prisma`.
+   * What the migration does: `migration.sql:91` revokes only DELETE and TRUNCATE from xr_data. INSERT, SELECT and UPDATE stay (`information_schema.role_table_grants` on the isolated copy: `xr_data|INSERT,SELECT,UPDATE`).
+   * How it is reached: `xr_staff_bypass` is BYPASSRLS and a member of xr_data, and xr_app is a member of `xr_staff_bypass`. The API takes that role for every named bypass use (`firm-scope.ts:69, 577`).
+   * Failure scenario, run on a scratch database with every migration: as xr_app, `SET LOCAL ROLE xr_staff_bypass`, then two plain INSERTs. Both succeed: two open READ sessions for one staff member, 60 minutes each. The firm's trail has 0 lines.
+   * So any later code that writes through a bypass use, for example `platSupportSession.create` in SA-2-19's list or SA-2-41's end, opens a session that SA-11-11's start line never records. The database does not stop it. The triggers still hold READ, the 60 minutes and no delete (the breaker confirmed this), so this is a hole in audit completeness, not in read-only.
+   * House precedent: `20261123200000_pf21b_data_requests/migration.sql:106`, `REVOKE ALL … FROM xr_data; -- break m1: not even the bypass role; the definers are the way in`. Legal holds keep the grant but say so in their header ("The bypass role and the owner read the table itself").
+   * Fix (one line plus one test):
+     * Change `migration.sql:91` to `REVOKE ALL ON "plat_support_session" FROM xr_data;`. No code reads the table outside the definers, and `xr_wall_reader` keeps its access through PF-12's own grants.
+     * I ran that change: the first 25 checks pass. Only SS5's `select count(*) … as xr_app` (`check_aud3b_support_session.ts:213`) now gets "permission denied" instead of "0".
+     * Make that check expect a refusal, and add "as xr_app with `SET ROLE xr_staff_bypass`: select and insert are refused". That test then fails if the rule is removed.
+     * The alternative: keep the grant and correct the three comments to say what the bypass can do (legal holds' wording). That is a resolution the Lead can record in one line (§5).
+     * Either works for me. The first matches the claim the PR already makes.
+2. **Nit, R8-n1: the one-at-a-time race test fails only about half the time without the lock.** Bug class: flaky test, weak kill.
+   * Removing `pg_advisory_xact_lock` (`migration.sql:111`) was killed in 3 of 6 runs by "two starts at once by one person open exactly one session" (`check_aud3b_support_session.ts:143-145`).
+   * The code is right: the breaker's 8 parallel starts gave one 201.
+   * Fix: fire 8-10 starts at once in the test, so the race shows up every run.
+3. **Nit, R8-n2: the END line at the 60-minute expiry (SA-11-11 "SHALL emit IMPERSONATION_START/END") is not named among the later parts.** Bug class: left-out work not named (P-582).
+   * The PR body defers only "the end with our staff member's own session (SA-2-41)". A session that runs out writes no line. The start line's "until <time>" is the only trace on the firm's trail.
+   * Fix: one line under "Later AUD-3b parts" or Questions, so the Lead adds the row.
+4. **Nit, R8-n3: no test covers an ended session (`ended_at` set) answering 401.** The `open()` mutation that drops `s.ended_at IS NULL` survives 26/0 (`migration.sql:126`).
+   * Nothing in part 1 ends a session early, so the API cannot reach this today. SA-2-41's part will rely on it.
+   * Fix, now or in that part: after SS5's SQL end of session O, call a read with O's header and expect 401.
+5. **Pre-existing, R8-p1 (not this PR's to fix): `plat_legal_hold` has the same direct write path for the bypass role.** It keeps INSERT and UPDATE for xr_data (`20261122180000_pf21b_legal_holds/migration.sql:111`), and its header claims only the read. This is for a later row if the Lead wants every OWN register like `plat_data_request`.
+
+R2-S1 (the guard's "at most 500" above 500, against "1-200" below it) is still the same: J1 gives REASON_TOO_LONG "at most 500", and J1b gives "1-200". It is referred to here by its number, not raised again. Rounds 1-7 recorded the stated items (no throttle on refusal lines, If-Match refusing first, the session only covering calls that send its header, PF-6sb's 401 handling) and they are not findings.
+
+## Questions for the Lead (left-out work, P-582)
+* R8-n2: the END line at the 60-minute expiry (SA-11-11).
+* R8-I1, if resolved by rewording rather than revoking: whether every OWN register should close the bypass role's direct writes (R8-p1).
+
+Not checked: any screen, keyboard or zoom, a screen reader, D17 and D20 (no screen); the full api tsc run (since round 5's full run, the code has changed only in two entity literals and in comments; since afbdb0f93, only the migration folder name and two comments changed); `prisma migrate diff` (I compared the schema file with the SQL by hand instead).
+
+Fresh reviewer: Changes b8b88a8eaab9ba566c08a93f5e24cff1f1730ee4

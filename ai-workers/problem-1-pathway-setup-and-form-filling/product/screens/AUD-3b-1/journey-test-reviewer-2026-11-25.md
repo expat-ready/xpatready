@@ -225,3 +225,45 @@ Data: 4 sessions opened (J1, J14c, `a@.co`, the emoji), and every start line's r
 Fix that would raise it: one limit and one wording above 500 (plain words).
 
 Not tested: any screen, a screen reader, an intended user's walk (D17 and D20), the firm Owner's view (unchanged in this diff).
+
+# Round 8 (fresh reviewer, whole head b8b88a8ea; all journeys again)
+**Setup:**
+* `isolated.sh rv8 4437 start --ttl 30 PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`, run from the PR worktree and stopped in the same command (never :4400).
+* Two new Support people. Firms A and B are the copy's first two sample firms.
+* Still API only, with no screen.
+
+| # | Journey | Result |
+|---|---|---|
+| J1 | Support starts with a 600-character reason | 422 REASON_TOO_LONG "A reason is at most 500 characters." (R2-S1, unchanged) |
+| J1b | The same with 300 characters | 422 INVALID "…of 1-200 characters, in plain text. Nothing was opened." |
+| J1c | The same with "Ticket 512: the firm cannot see its invoices" | 201 (19 ms) |
+| J2 | Reads firm A in the session | 200 (48 ms). Its `firm_read` and `bypass` lines carry the session and the reason |
+| J3 | Changes our staff's access in the session | 403 MISSING_PERMISSION: the guard refuses first, because Support lacks the key |
+| J4 | Reads firm B in the session | 403 SUPPORT_SESSION_REFUSED "a support session reads only its own firm."; one refusal line on A |
+| J5 | Starts a second session while one is open | 409, with the end time: "start the next one after it ends" |
+| J6 | Another Support person sends this session's id | 401 SUPPORT_SESSION_ENDED |
+| J7 | Minute 61 (ends_at moved back by the table owner, triggers off for that statement) | 401 SUPPORT_SESSION_ENDED, nothing read |
+| J8 | Recovery: a new start that still sends the old header | 201 |
+
+**Data:** under the session, the firm's trail has exactly started, bypass, firm_read and one refusal line. No line for any refusal opened a session. The API log has no 5xx and no `audit_write_failed`.
+
+**Break it:** two headers, an empty header, an upper-case id and firm, and a firm-side path with our token (403 at the plane wall); see review.md, Round 8. Underneath, the bypass role can open a session with no start line (R8-I1). No journey can reach that, but it weakens the trail the firm relies on.
+
+## Score (each 0, ½ or 1)
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | J1c, J2 |
+| Next step obvious | 1 | 409 gives the end time; 401 says "Start a new one", and J8 works |
+| Plain words | ½ | Two limits: "at most 500" above 500, "1-200" below it (R2-S1) |
+| Feedback and state | 1 | A distinct code for each outcome: 201, 401, 403, 409 and 422 |
+| Correct data | 1 | Every line in the session carries the session id and the reason as stored |
+| Error recovery | 1 | J1b → J1c, J7 → J8 |
+| Accessibility and screen sizes | N/A | No screen |
+| Speed | 1 | 8-48 ms per call |
+| Visual quality | N/A | No screen |
+| Trust and sources | 1 | Who, when and why are on the firm's own trail. R8-I1 is a database hole, not something a journey can reach |
+
+**7.5 of the 8 criteria that apply = 9.4 / 10: a pass, no criterion at 0.** The Important R8-I1 still blocks the merge (review.md).
+Fix that would raise the score: one limit and one wording for the reason (plain words).
+
+Not tested: any screen, a screen reader, an intended user's walk (D17 and D20), the firm Owner's view in the console (the probe's P2 shows the API side).

@@ -209,8 +209,16 @@ try {
   ok("AUD-3b SS5 fail (round 2, reviewer S2: the database wall): inside a firm's session the app's role is refused both definers (start and open), whatever the code does",
     refusedAsApp(firmA, `select * from plat_support_session_start('${firmA}'::uuid, '${OWNER}'::uuid, 'Sample: from a firm')`, /only ExpatReady's own staff/)
     && refusedAsApp(firmA, `select * from plat_support_session_open('${O}'::uuid, '${OWNER}'::uuid)`, /only ExpatReady's own staff/) && sessions(`reason = 'Sample: from a firm'`) === 0);
+  // Round 8 (fresh reviewer, R8-I1): the definers are the only way in: not even the bypass role (xr_data's member) reads,
+  // inserts or changes a session directly (pf21b_data_requests' REVOKE ALL), so no session opens without its start line.
+  const bypass = (q: string) => refusedAsApp(null, `set local role xr_staff_bypass; ${q}`, /permission denied/);
+  ok("AUD-3b SS5 fail (round 8, R8-I1: the definers are the only way in): the bypass role cannot read, insert, change or end a session directly",
+    bypass(`select count(*) from plat_support_session`)
+    && bypass(`insert into plat_support_session (id, firm_id, staff_id, reason, ends_at) values (gen_random_uuid(), '${firmA}', '${OWNER}', 'Sample: by the bypass', now())`)
+    && bypass(`update plat_support_session set ended_at = now(), end_reason = 'x' where id = '${again.body.id}'`)
+    && sessions(`reason = 'Sample: by the bypass'`) === 0);
   ok("AUD-3b SS5 fail (walls, PF-12's OWN list): the app's own role reads no session directly, and cannot insert one; a CHANGE session is refused at the database in this part",
-    sql(`select count(*) from plat_support_session`, "xr_app") === "0" && refused(`insert into plat_support_session (id, firm_id, staff_id, reason, ends_at) values (gen_random_uuid(), '${firmA}', '${OWNER}', 'x', now())`, "xr_app")
+    refusedAsApp(null, `select count(*) from plat_support_session`, /permission denied/) && refused(`insert into plat_support_session (id, firm_id, staff_id, reason, ends_at) values (gen_random_uuid(), '${firmA}', '${OWNER}', 'x', now())`, "xr_app")
     && refused(`insert into plat_support_session (id, firm_id, staff_id, reason, mode, ends_at) values (gen_random_uuid(), '${firmA}', '${OWNER}', 'x', 'CHANGE', now())`));
 } finally {
   for (const a of apps) await a.close().catch(() => undefined);

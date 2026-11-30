@@ -88,7 +88,7 @@ BEGIN
 END $fn$;
 CREATE TRIGGER "plat_support_session_kept" BEFORE DELETE ON "plat_support_session" FOR EACH ROW EXECUTE FUNCTION plat_support_session_kept();
 CREATE TRIGGER "plat_support_session_no_truncate" BEFORE TRUNCATE ON "plat_support_session" FOR EACH STATEMENT EXECUTE FUNCTION plat_support_session_kept();
-REVOKE DELETE, TRUNCATE ON "plat_support_session" FROM xr_data;
+REVOKE ALL ON "plat_support_session" FROM xr_data;   -- round 8, R8-I1: not even the bypass role (pf21b_data_requests); the definers are the way in
 
 -- Our own register: forced, no policy (PF-12's OWN list).
 ALTER TABLE "plat_support_session" ENABLE ROW LEVEL SECURITY;
