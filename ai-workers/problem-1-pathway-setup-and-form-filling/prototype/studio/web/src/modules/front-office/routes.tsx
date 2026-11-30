@@ -21,6 +21,7 @@ import { ConflictConfirmPage } from "./compliance/conflict/confirm-page";
 import { WebFormSettingsPage } from "./sales/web-form-settings-page";
 import { WebFormPage } from "./sales/web-form-page";
 import { PeopleToMergePage } from "./duplicates/people-to-merge-page";
+import { SignPage } from "./public-sign/sign-page";
 
 export const routes: ModuleRoute[] = [
   { path: "/front-office/web-form/:token", element: <WebFormPage /> },
@@ -42,4 +43,5 @@ export const routes: ModuleRoute[] = [
   { path: "/book/:firmKey", element: <BookingEntry /> },   // the list here; on a firm's own address a type, or manage
   { path: "/book/:firmKey/manage", element: <BookingManagePage /> },
   { path: "/book/:firmKey/:slug", element: <BookingTypePage /> },
+  { path: "/sign/:token", element: <SignPage /> },   // FO-6cs: the client's signing page, public (the emailed link, link-mail.ts)
 ];
