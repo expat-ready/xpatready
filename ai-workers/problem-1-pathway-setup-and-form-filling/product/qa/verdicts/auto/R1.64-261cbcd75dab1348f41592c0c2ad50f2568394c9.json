@@ -1,0 +1,30 @@
+{
+  "item": "R1.64",
+  "name": "64 Upload that resumes after a dropped connection",
+  "pr": 4455,
+  "sha": "261cbcd75dab1348f41592c0c2ad50f2568394c9",
+  "run_id": "46513753209",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/46513753209",
+  "at": "2026-11-30T21:16:19.978Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_64.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/46513753209/artifacts/15425245348",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.64-261cbcd75dab1348f41592c0c2ad50f2568394c9.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
