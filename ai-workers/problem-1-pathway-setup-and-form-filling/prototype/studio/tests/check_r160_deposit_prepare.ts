@@ -1,4 +1,4 @@
-// R1.60 part a1 (product/screens/R1.60/rules.md on #3371: R1-R6, R8, R16, B1-B6, cases 1-7 and 15, O5; AG-6-61
+// R1.60 part a1 (product/screens/R1.60/rules.md on #3371: R1-R6, R8, R16, B1-B6, cases 1, 1b, 2-7 and 15, O5; AG-6-61
 // §5.1-§5.7, §9, §13; Lead 4 approved the shape on #3371, 25 Nov): a signed retainer version prepares one trust
 // deposit request (PREPARED, Ask me first, no DR- number, never an invoice); the same signature again prepares none.
 // Through the real paths: Send and the fake vendor's webhook for an e-signature (FO-6), and Signed offline (FO-5),
@@ -28,7 +28,8 @@ import { useSigningMail, useSigningPort } from "../api/src/front-office/signing/
 import { SigningHooksController } from "../api/src/front-office/signing/hooks.ts";
 import { fakeSigning, type SigningHookCall } from "../api/src/front-office/signing/port.ts";
 import { Signing } from "../api/src/front-office/signing/service.ts";
-import { DEPOSIT_LISTENER, notDue, prepareDepositOnSigning } from "../api/src/client-money/trust/on-signed.ts";
+import { DEPOSIT_LISTENER, notDue, prepareDepositOnSigning, taxInside } from "../api/src/client-money/trust/on-signed.ts";
+import { taxForLine } from "../api/src/client-money/invoices/tax-round.ts";
 import { TrustReads } from "../api/src/client-money/trust/reads.ts";
 import { TrustMoney } from "../api/src/client-money/trust/service.ts";
 import { DepositOnSigning } from "../api/src/features/client-money-trust.ts";
@@ -269,6 +270,26 @@ try {
   ok("R1.60 R4 pass: a firm not registered for tax prepares the deposit row with 0 estimated tax", sql(`select amount_minor || ':' || estimated_tax_minor from money_trust_request where id = '${reqFor(r10)}'`) === "100000:0");
   ok("R1.60 R4 fail: the registered firm's request (case 1) carried 13 %, not 0", sql(`select estimated_tax_minor from money_trust_request where id = '${q1}'`) === "13000");
   sql(`update money_payment_settings set tax_registered = true where firm_id = '${A}'`);
+
+  // ----------------------------------------- R4, case 1b: prices include tax (Lead 5, 25 Nov, #3371 comment 7155224599)
+  // No tax on top: the row is the total due, the tax inside it is stored as the estimated tax, the rest as the amount
+  // (total due = amount_minor + estimated_tax_minor, always). Sample: 1,000.00 at 13 % → 884.96 + 115.04.
+  sql(`update money_payment_settings set prices_include_tax = true where firm_id = '${A}'`);
+  const p11 = await prospect("Hana"), r11 = await draft(p11);
+  await svc.signedOffline(R, r11, { expectedVersion: "1", reason: "Signed at the office" }, pdf("r160 inclusive"));
+  const q11 = reqFor(r11), stored11 = sql(`select amount_minor || ':' || estimated_tax_minor from money_trust_request where id = '${q11}'`);
+  const [amt11, tax11] = stored11.split(":").map(Number);
+  ok("R1.60 case 1b pass (R4): prices include tax → one PREPARED request whose total due is the row, CAD 1,000.00 in all (884.96 + 115.04 estimated tax inside it, Sample 13 %)",
+    q11 !== "" && stored11 === "88496:11504" && amt11 + tax11 === 100000, { q11, stored11 });
+  ok("R1.60 case 1b pass (R16): the audit line says the tax is inside the price",
+    sql(`select count(*) from audit_event where entity_key = '${q11}' and action = 'trust_money.request_prepared' and summary like '%inside the price%'`) === "1");
+  // Planted fail: the old rule (tax added on top of the row) gives 1,000.00 + 130.00 = 1,130.00, which this check refuses.
+  const onTop = 100000 + taxForLine(100000, 130000);
+  ok("R1.60 case 1b fail (planted): tax added on top (CAD 1,130.00, counted twice) is not the stored total", onTop === 113000 && amt11 + tax11 !== onTop);
+  ok("R1.60 case 1b pass: taxInside rounds half to even, integers only (1,000.00 → 115.04; 0 rate → 0; 1 cent → 0)",
+    taxInside(100000, 130000) === 11504 && taxInside(100000, 0) === 0 && taxInside(1, 130000) === 0 && taxInside(113, 130000) === 13);
+  ok("R1.60 case 1b fail: a rate past 100 % or a negative price is refused", (() => { try { taxInside(-1, 130000); return false; } catch { try { taxInside(100, 1_000_001); return false; } catch { return true; } } })());
+  sql(`update money_payment_settings set prices_include_tax = false where firm_id = '${A}'`);
 
   // ------------------------------------------------------------- case 15: no invoice anywhere, and none in the code path
   ok("R1.60 case 15 pass (R1): after every case, no money_invoice row exists beyond the ones before", count("money_invoice") === invoices0);

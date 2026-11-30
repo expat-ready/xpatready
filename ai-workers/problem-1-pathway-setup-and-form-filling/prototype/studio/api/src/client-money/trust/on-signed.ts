@@ -7,7 +7,11 @@
 //   above zero. Otherwise nothing is written: the row is billed later by Bill this (Ready to bill, R15).
 // * Amount (R4): the deposit row as signed (the version's own rows, never a draft), in its currency (CAD or USD);
 //   the estimated tax is the Bill-to province's GST/HST (P-701) on it, rounded once by FO-7b's line rule (taxForLine),
-//   stored apart (estimated_tax_minor). Not registered for tax, or no province: 0.
+//   stored apart (estimated_tax_minor). Not registered for tax, or no province: 0. The total due is always
+//   amount_minor + estimated_tax_minor. When the firm's "Prices include tax" is on (money_payment_settings
+//   .prices_include_tax; Lead 5's ruling, 25 Nov, #3371 comment 7155224599: no tax added on top, the tax shown inside the
+//   price), the row is that total: the tax inside it (taxInside) is stored as the estimated tax and the rest as the
+//   amount, so the tax is never counted twice (rules.md R4, case 1b).
 // * Holder (R5): the retainer's client, the person or the company. No retainer names a case on main, so no case is set
 //   (the case lead's item, gap G1, joins when a retainer of a case exists: part b).
 // * Ask me first (R6, gap G2: no Automatic messages row on main, so every firm is ASK_FIRST): the request is PREPARED,
@@ -56,21 +60,33 @@ async function notPrepared(tx: Tx, deps: DepositDeps, firmId: string, signed: Re
   return null;
 }
 
+/** The tax inside a price that includes it, in minor units: priceMinor × ratePpm ÷ (1,000,000 + ratePpm), rounded by
+ *  FO-7b's one rule (round half to even, integers only). 1,000.00 at 13 % → 115.04 (Sample). */
+export function taxInside(priceMinor: number, ratePpm: number): number {
+  if (!Number.isSafeInteger(priceMinor) || priceMinor < 0 || !Number.isSafeInteger(ratePpm) || ratePpm < 0 || ratePpm > 1_000_000) throw new RangeError("taxInside: a whole, non-negative price and a rate from 0 to 1,000,000 ppm");
+  const num = BigInt(priceMinor) * BigInt(ratePpm), den = 1_000_000n + BigInt(ratePpm);
+  const q = num / den, r2 = (num % den) * 2n;
+  return Number(r2 > den || (r2 === den && q % 2n === 1n) ? q + 1n : q);
+}
+
 /** The listener: prepares the version's deposit request when it is due. Returns it, or null when nothing was written. */
 export async function prepareDepositOnSigning(tx: Tx, deps: DepositDeps, firmId: string, signed: RetainerSigned): Promise<Prepared> {
   if (depositRequestMode(firmId) === "OFF") return null;
-  const [facts] = await tx.$queryRaw<{ answer: string | null; registered: boolean | null; address: unknown }[]>`
-    select s.trust_answer::text as answer, s.tax_registered as registered, f.business_address as address
+  const [facts] = await tx.$queryRaw<{ answer: string | null; registered: boolean | null; inclusive: boolean | null; address: unknown }[]>`
+    select s.trust_answer::text as answer, s.tax_registered as registered, s.prices_include_tax as inclusive, f.business_address as address
       from platform_firm f left join money_payment_settings s on s.firm_id = f.id where f.id = ${firmId}::uuid`;
   if (notDue(signed, facts?.answer ?? null)) return null;
   const row = signed.fees[0], amount = BigInt(row.amountMinor!), currency = MoneyCurrency.safeParse(row.currency);
   const by = signed.actor;
   if (!currency.success) return notPrepared(tx, deps, firmId, signed, `its currency ${row.currency} is not one trust takes (CAD or USD)`);
   if (amount > BigInt(MINOR_MAX)) return notPrepared(tx, deps, firmId, signed, "its amount is more than one request can hold");
-  const amountMinor = Number(amount);
+  const rowMinor = Number(amount);
   const party = signed.personId ? { kind: "PERSON" as const, id: signed.personId } : { kind: "COMPANY" as const, id: signed.companyId! };
   const tax = taxDefault({ firmProvince: billToProvince({ businessAddress: facts?.address ?? null }, party, null), registered: facts?.registered === true });
-  const estimatedTaxMinor = taxForLine(amountMinor, tax.ratePpm);
+  // R4 (Lead 5, 25 Nov): prices that include tax add nothing on top; the tax inside the row is shown apart from it.
+  const inclusive = facts?.inclusive === true;
+  const estimatedTaxMinor = inclusive ? taxInside(rowMinor, tax.ratePpm) : taxForLine(rowMinor, tax.ratePpm);
+  const amountMinor = inclusive ? rowMinor - estimatedTaxMinor : rowMinor;
   if (amountMinor + estimatedTaxMinor > MINOR_MAX) return notPrepared(tx, deps, firmId, signed, "its amount with the estimated tax is more than one request can hold");   // break a1 m4
   const [text] = await tx.$queryRaw<{ ok: boolean }[]>`select money_text_ok(${`Deposit on signing: ${row.label}`}, 500) as ok`;
   const purpose = text?.ok ? `Deposit on signing: ${row.label}` : "Deposit on signing";
@@ -84,9 +100,9 @@ export async function prepareDepositOnSigning(tx: Tx, deps: DepositDeps, firmId:
   if (!made.length) return null;   // R8: a second call for this version is a quiet no-op
   const id = made[0].id;
   await deps.audit.record(tx, { firmId, actor: by, action: "trust_money.request_prepared", entity: "money_trust_request", entityKey: id,
-    summary: `Deposit request prepared (Ask me first): ${currency.data} ${MONEY(amountMinor)} + ${MONEY(estimatedTaxMinor)} estimated ${tax.taxName ?? "tax"}, from the signed retainer (version ${signed.version}). Not sent: a person sends it.`,
+    summary: `Deposit request prepared (Ask me first): ${currency.data} ${MONEY(amountMinor)} + ${MONEY(estimatedTaxMinor)} estimated ${tax.taxName ?? "tax"}${inclusive ? " (inside the price: prices include tax)" : ""}, from the signed retainer (version ${signed.version}). Not sent: a person sends it.`,
     detail: { trustRequestId: id, retainerId: signed.retainerId, retainerVersionId: signed.retainerVersionId, via: signed.via, mode: "ASK_FIRST" }, before: null,
-    after: { status: "Prepared", personId: signed.personId, companyId: signed.companyId, amountMinor, estimatedTaxMinor, currency: currency.data, taxSource: tax.source } });
+    after: { status: "Prepared", personId: signed.personId, companyId: signed.companyId, amountMinor, estimatedTaxMinor, currency: currency.data, taxSource: tax.source, pricesIncludeTax: inclusive } });
   if (deps.notifications) await deps.notifications.notify(tx, { staffId: signed.representativeStaffId }, NOTIFICATION_KIND.DEPOSIT_REQUEST_PREPARED, { kind: "trust-request", id });
   return { id, amountMinor, estimatedTaxMinor, currency: currency.data };
 }
