@@ -28,13 +28,13 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync } from "node:fs";
 import { chromium, type Page } from "playwright";
 import { PgBoss } from "pg-boss";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { DEAD_LETTER, JOBS_SCHEMA } from "../../api/src/platform/jobs/pgboss-jobs.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j93", Number(process.argv[3] ?? 4493)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -90,7 +90,7 @@ finally { await boss.stop({ graceful: false, wait: true }).catch(() => undefined
 const deadOf = (firm: string) => Number(sql(`select count(*) from ${JOBS_SCHEMA}.job where name = '${DEAD_LETTER}' and data->>'firmId' = '${firm}'`));
 ok("J-93 setup: firm A has a failed job on PF-14's dead-letter list (stand-in, written by pg-boss), firm B none of this run", /^[0-9a-f-]{36}$/.test(deadSeeded) && deadOf(A) >= 1, { deadSeeded, A: deadOf(A), B: deadOf(B) });
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 try {
   // ---------------------------------------------------------------------------------------- W1 our staff sign in on their own pool

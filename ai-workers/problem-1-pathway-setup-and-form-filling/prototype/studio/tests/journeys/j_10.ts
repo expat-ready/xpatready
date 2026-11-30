@@ -68,6 +68,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import ts from "typescript";
 import { recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const NAME = process.argv[2] ?? "j10", PORT = Number(process.argv[3] ?? 4410), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -276,7 +277,7 @@ try {
   ({ PLATFORM_ACCESS } = await import("../../api/src/platform/identity/keys.ts"));
   ({ SYSTEM_ACCESS } = await import("../../api/src/platform/system-identity/keys.ts"));
   ({ FIELD_ERROR_STATUS } = await import("../../api/src/platform/http/input.ts"));
-  browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0 }));
   const reached = (await call("GET", "/api/public/plans")).status !== 0;
   ok(`J-10 setup: the copy answers on :${PORT}`, reached);
   if (!reached) throw new Error("no copy");

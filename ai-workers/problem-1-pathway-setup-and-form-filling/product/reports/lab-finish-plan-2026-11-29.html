@@ -1,0 +1,237 @@
+<title>Lab Finish Line</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column; each question is a band; status as chips; the rule pipeline as a horizontal track that stacks on phones */
+:root{
+  --bg:#f5f7f6; --panel:#ffffff; --fg:#17201d; --muted:#5b6964; --line:#d9e1de;
+  --accent:#0f6e5c; --accent-soft:#dcefe9;
+  --ok:#1f7a3a; --ok-bg:#e1f3e6; --warn:#9a6200; --warn-bg:#fbefd6; --bad:#b3261e; --bad-bg:#fbe3e1; --idle:#56616b; --idle-bg:#e8ecef;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0f1513; --panel:#17201d; --fg:#e7eeeb; --muted:#9aa9a3; --line:#2a3632; --accent:#5cc9ae; --accent-soft:#183a32;
+  --ok:#7fd69a; --ok-bg:#163223; --warn:#f0c068; --warn-bg:#3a2c10; --bad:#ff8f86; --bad-bg:#3d1a17; --idle:#b4bec7; --idle-bg:#252d33; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1513; --panel:#17201d; --fg:#e7eeeb; --muted:#9aa9a3; --line:#2a3632; --accent:#5cc9ae; --accent-soft:#183a32;
+  --ok:#7fd69a; --ok-bg:#163223; --warn:#f0c068; --warn-bg:#3a2c10; --bad:#ff8f86; --bad-bg:#3d1a17; --idle:#b4bec7; --idle-bg:#252d33; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.55}
+.wrap{max-width:980px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px;display:grid;gap:28px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0}
+h1{font-size:2rem;line-height:1.15}
+h2{font-size:1.35rem}
+h3{font-size:1.02rem}
+p{margin:0;max-width:68ch}
+.eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+section{display:grid;gap:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:12px;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:6px}
+.kpi b{font-family:var(--display);font-size:1.6rem;font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--idle-bg);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent)}
+.chip{display:inline-block;font-family:var(--mono);font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.c-ok{color:var(--ok);background:var(--ok-bg)} .c-warn{color:var(--warn);background:var(--warn-bg)} .c-bad{color:var(--bad);background:var(--bad-bg)} .c-idle{color:var(--idle);background:var(--idle-bg)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:.9rem}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+td.id{font-family:var(--mono);font-size:.78rem;color:var(--muted);white-space:nowrap}
+.track{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.step{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--panel);display:grid;gap:4px;min-width:0}
+.step small{color:var(--muted)}
+.step.gap{border-color:var(--bad);background:var(--bad-bg)}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.col{display:grid;gap:8px;align-content:start;min-width:0}
+.col h3{display:flex;gap:8px;align-items:center}
+ul{margin:0;padding-left:1.1rem;display:grid;gap:4px}
+.venn{display:grid;grid-template-columns:1.3fr 1fr;gap:12px;align-items:center}
+.big{border:2px solid var(--accent);border-radius:14px;padding:16px;display:grid;gap:10px}
+.inner{border:2px dashed var(--bad);border-radius:12px;padding:12px;background:var(--bad-bg);display:grid;gap:4px}
+.q{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
+.q:last-child{border-bottom:0}
+.q .n{font-family:var(--mono);color:var(--muted);font-size:.8rem;padding-top:2px}
+.ask{border-left:4px solid var(--accent);background:var(--accent-soft);padding:14px 16px;border-radius:6px;display:grid;gap:6px}
+.tl{display:grid;gap:0}
+.tl div{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.tl b{font-family:var(--mono);font-size:.82rem;font-variant-numeric:tabular-nums}
+@media (max-width:720px){.track,.three,.venn{grid-template-columns:1fr}.tl div{grid-template-columns:1fr;gap:2px}.q{grid-template-columns:auto 1fr}.q .chip{grid-column:2}}
+</style>
+
+<div class="wrap">
+
+<header style="display:grid;gap:8px">
+  <span class="eyebrow">Expat Ready · tech lead · 29 Nov 2026, 13:1x IST · Lead 18</span>
+  <h1>Finishing the lab before product at full power</h1>
+  <p>Your decision at 13:2x IST (P-864): lab only, product paused. This page answers every question you asked Leads 16 and 17 today, shows why rules were not live, and lists the items that give most of the benefit, each with how we prove it works.</p>
+</header>
+
+<section>
+  <div class="kpis">
+    <div class="kpi"><span class="eyebrow">Lab built</span><b>112 / 150</b><div class="bar"><i style="width:74.7%"></i></div><small>74% · on main, 13:11 IST</small></div>
+    <div class="kpi"><span class="eyebrow">Lab proven</span><b>83 / 150</b><div class="bar"><i style="width:55.3%"></i></div><small>55% · plan said 28 Nov 10:00 IST: late</small></div>
+    <div class="kpi"><span class="eyebrow">Today's enforcement set</span><b>4 / 8</b><div class="bar"><i style="width:50%"></i></div><small>merged · 3 queued, 1 being built</small></div>
+    <div class="kpi"><span class="eyebrow">Weekly plan used</span><b>82%</b><div class="bar"><i style="width:82%;background:var(--warn)"></i></div><small>resets 4 Dec 04:30 IST</small></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">1 · Your questions today</span>
+  <h2>Every question, and where it stands</h2>
+  <div class="panel">
+    <div class="q"><span class="n">07:5x</span><span>"Why did you not raise that they need me … ask one question at a time."</span><span class="chip c-ok">answered · P-863</span></div>
+    <div class="q"><span class="n">08:54</span><span>"There was an enforced rule that you should always do it yourself. You're still asking me. Why is this not enforced?"</span><span class="chip c-warn">answered · fix below (gap 2, 3)</span></div>
+    <div class="q"><span class="n">12:54</span><span>"Explain visually what we are doing … what's enforced and what's not … why a Lead is not following the rules. Should I restart?"</span><span class="chip c-ok">this page, sections 2-4</span></div>
+    <div class="q"><span class="n">13:04</span><span>"Why is my Mac red? Can't my Mac copy and main always be in sync? Nothing should be hooked to my local."</span><span class="chip c-warn">section 3, items E1-E2 (not built yet)</span></div>
+    <div class="q"><span class="n">13:04</span><span>"What is the right way in industry?"</span><span class="chip c-ok">section 3</span></div>
+    <div class="q"><span class="n">13:04</span><span>"What is the difference between lab work and enforcement work?"</span><span class="chip c-ok">section 2</span></div>
+    <div class="q"><span class="n">13:04</span><span>"So many decisions and rules for agents. Give me clarity."</span><span class="chip c-warn">item E7: top 15 rules for your OK</span></div>
+    <div class="q"><span class="n">13:04</span><span>"What is our proven rate, delivery rate, target rate?"</span><span class="chip c-warn">section 6 (product rate set after the lab)</span></div>
+    <div class="q"><span class="n">13:4x</span><span>"When are we completing the lab, and why is enforcement of the 80% items not live?"</span><span class="chip c-ok">sections 4 and 6</span></div>
+    <div class="q"><span class="n">13:4x</span><span>"The domain, and how to keep it safe."</span><span class="chip c-ok">section 7</span></div>
+    <div class="q"><span class="n">13:5x</span><span>"Write a test that checks the entire lab and enforcement, run it many times, full visibility, before I start product on the next account."</span><span class="chip c-ok">section 5: the lab exam</span></div>
+  </div>
+  <p style="color:var(--muted);font-size:.88rem">"80-50 rules" I read as "the items that give 80% of the benefit" (your next message said this). Tell me if you meant something else.</p>
+</section>
+
+<section>
+  <span class="eyebrow">2 · Lab vs enforcement</span>
+  <h2>Enforcement is one part of the lab</h2>
+  <div class="venn">
+    <div class="big">
+      <h3>The lab = the whole software factory</h3>
+      <p>Everything that lets agents build the product without you: who does what, lanes that start and wake themselves, the merge queue, tests, measures, security, records.</p>
+      <div class="inner">
+        <h3 style="color:var(--bad)">Enforcement = rules a machine makes impossible to break</h3>
+        <p>A rule is enforced only when a check refuses the wrong action (a PR cannot merge, a session cannot start, a turn cannot end). A rule that lives only in a document depends on an agent remembering it.</p>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>Example: "do it yourself"</h3>
+      <ul>
+        <li><b>Written</b> (lab): rule P-862 says agents do clicks themselves.</li>
+        <li><b>Enforced</b> (not yet): a check stops a Lead message that asks you to click when the browser could do it. Today only a warning hook exists, and it ran from a stale copy, so the Lead still asked you.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">3 · How a rule becomes live</span>
+  <h2>Was, gap, to be</h2>
+  <div class="track">
+    <div class="step"><b>1 · Decided</b><small>written in DECISIONS</small></div>
+    <div class="step gap"><b>2 · Built</b><small>a lane writes the check</small><span class="chip c-bad">gap 1: many never built</span></div>
+    <div class="step gap"><b>3 · Merged</b><small>review, queue, main</small><span class="chip c-bad">gap 2: sat in open PRs</span></div>
+    <div class="step"><b>4a · Live on GitHub</b><small>every PR, at once</small><span class="chip c-ok">always worked</span></div>
+    <div class="step gap"><b>4b · Live on your Mac</b><small>Lead's hooks read this folder</small><span class="chip c-bad">gap 3: folder stuck at 27 Nov</span></div>
+  </div>
+  <div class="panel scroll">
+    <table>
+      <thead><tr><th>Area</th><th>Was (until today)</th><th>Gap</th><th>To be</th><th>Industry way</th></tr></thead>
+      <tbody>
+        <tr><td>Mac copy</td><td>Long-lived folder, 716 commits behind main, uncommitted changes blocked the refresh. Hook only warned.</td><td>Rules merged after 27 Nov never ran for the Lead.</td><td>Every session starts on main or refuses to start (E1); every Lead check goes red when behind (E2). Recut done at 13:0x.</td><td>A fresh copy every session.</td></tr>
+        <tr><td>Where rules run</td><td>Many rules ran only in Mac hooks.</td><td>A stale or different laptop skips them.</td><td>Rules that matter run on GitHub: required checks, merge queue, branch rules (E3, E4). Mac hooks only warn early.</td><td>Server-side required checks.</td></tr>
+        <tr><td>Number of rules</td><td>863 decisions, about 126 text-only rules for agents.</td><td>Nobody can hold them all; agents forget.</td><td>About 15 core rules, each with a named enforcer and a test (E7). The rest are history.</td><td>A short policy set, each automated.</td></tr>
+        <tr><td>Built vs merged</td><td>Enforcement PRs waited on a review line, a conflict or a label.</td><td>A rule in an open PR enforces nothing.</td><td>Finish before starting (WIP cap 8); approval kept across a pure merge from main (F3).</td><td>Small PRs, merge queue, no idle PRs.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">4 · The 80% checklist</span>
+  <h2>16 items that give most of the benefit</h2>
+  <p>"Live" means merged on main and passing its lab exam test (section 5) three times in a row. Status as of 13:1x IST.</p>
+  <div class="panel scroll">
+    <table>
+      <thead><tr><th>#</th><th>Item</th><th>Benefit</th><th>Status</th><th>Proof it is live</th></tr></thead>
+      <tbody>
+        <tr><td class="id">E1</td><td>Every Mac session starts on main, or refuses to start</td><td>Mac never stale; nothing depends on your laptop</td><td><span class="chip c-idle">not started</span></td><td>Start a session on an old copy: it moves to main or stops</td></tr>
+        <tr><td class="id">E2</td><td>Each Lead check goes red when the Mac copy is behind main</td><td>Stale copy caught in 10 min</td><td><span class="chip c-idle">not started</span></td><td>Roll the copy back one commit: next check shows red</td></tr>
+        <tr><td class="id">E3</td><td>GitHub rules on main: required checks, no force push (LR-072)</td><td>Nothing reaches main without checks, from any machine</td><td><span class="chip c-idle">not started</span></td><td>Push straight to main: refused</td></tr>
+        <tr><td class="id">E4</td><td>Rule check (pr-rules) required in every queue (LR-182)</td><td>Size, duplicate and Done-when rules hold on every PR</td><td><span class="chip c-warn">built</span></td><td>A PR with no Done-when cannot merge</td></tr>
+        <tr><td class="id">E5</td><td>A Lead check cannot end without a fresh lead-watch run (#4085)</td><td>No silent Lead; gaps like 09:20 and 11:30 stop</td><td><span class="chip c-warn">in merge queue</span></td><td>End a check turn without it: the turn is blocked</td></tr>
+        <tr><td class="id">E6</td><td>Brake: product first in the queue, WIP cap 8 (A455)</td><td>Speed held when product restarts</td><td><span class="chip c-warn">being built</span></td><td>Open a 9th PR: refused</td></tr>
+        <tr><td class="id">E7</td><td>Top 15 rules, each with an enforcer (LR-155; #4183, #4185 merged, #4184 queued)</td><td>Agents follow rules without remembering them</td><td><span class="chip c-warn">3 of ~15</span></td><td>One break-it test per rule, all refused</td></tr>
+        <tr><td class="id">F1</td><td>Lanes wake themselves; nobody waits unseen (LR-146, LR-177)</td><td>No idle lanes for hours</td><td><span class="chip c-warn">built</span></td><td>Leave a lane idle 15 min: it gets its next step</td></tr>
+        <tr><td class="id">F2</td><td>Split the slow guards check, 35-45 min down to ~10</td><td>3-4x faster merges</td><td><span class="chip c-idle">not started</span></td><td>Median check time measured on 10 PRs</td></tr>
+        <tr><td class="id">F3</td><td>Approval kept across a pure merge from main (LR-148)</td><td>Ends most re-label churn</td><td><span class="chip c-idle">not started</span></td><td>Merge main into an approved PR: still approved</td></tr>
+        <tr><td class="id">F4</td><td>Burn watch for the weekly plan (LR-099, #4049)</td><td>No surprise at 95%</td><td><span class="chip c-warn">in merge queue</span></td><td>Simulated 4%/h: alert fires</td></tr>
+        <tr><td class="id">S1</td><td>Second GitHub org owner and recovery codes (LR-063)</td><td>No lock-out if one account is lost</td><td><span class="chip c-bad">needs you</span></td><td>Org shows two owners</td></tr>
+        <tr><td class="id">S2</td><td>Read-only tokens for reviewers, qa and routines (LR-064)</td><td>A reviewer cannot change code</td><td><span class="chip c-idle">not started</span></td><td>Reviewer push: refused</td></tr>
+        <tr><td class="id">S3</td><td>Code owners for pipeline and .github files (LR-061)</td><td>Pipeline changes need the Lead's read</td><td><span class="chip c-idle">not started</span></td><td>Pipeline PR without the Lead's approval: blocked</td></tr>
+        <tr><td class="id">D1</td><td>expatready.com held by Expat Ready (section 7)</td><td>Site and mail safe</td><td><span class="chip c-ok">done</span></td><td>Registrant and DNS owner both Expat Ready (you, 14:0x IST)</td></tr>
+        <tr><td class="id">X1</td><td>The lab exam itself (section 5)</td><td>Your confidence before product</td><td><span class="chip c-idle">not started</span></td><td>3 green runs in a row on main</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p style="color:var(--muted);font-size:.88rem">The other ~50 lab rows (calendar-bound reviews, later quality checks, the private-repo move) stay on the register and run behind these.</p>
+</section>
+
+<section>
+  <span class="eyebrow">4b · Why "8" was only a slice</span>
+  <h2>All 126 agent rules, and where each goes</h2>
+  <p>Most of the 863 decisions are product choices or replaced by newer ones. The rules agents must follow come to 126 (audit of 27 Nov). Today's 8 PRs were the first, most harmful of the top 15.</p>
+  <div class="panel scroll">
+    <table>
+      <thead><tr><th>Group</th><th>Rules</th><th>What happens</th><th>Bar</th></tr></thead>
+      <tbody>
+        <tr><td>Enforced</td><td>40</td><td>Keep; the lab exam re-tests each one</td><td><div class="bar"><i style="width:31.7%;background:var(--ok)"></i></div></td></tr>
+        <tr><td>Partly enforced</td><td>35</td><td>Close the gap; 9 are built but not switched on</td><td><div class="bar"><i style="width:27.8%;background:var(--warn)"></i></div></td></tr>
+        <tr><td>Text only</td><td>16</td><td>Build an enforcer</td><td><div class="bar"><i style="width:12.7%;background:var(--bad)"></i></div></td></tr>
+        <tr><td>Judgement</td><td>18</td><td>Stay as guidance; code can't check style</td><td><div class="bar"><i style="width:14.3%;background:var(--idle)"></i></div></td></tr>
+        <tr><td>Retire</td><td>17</td><td>Out of date; remove</td><td><div class="bar"><i style="width:13.5%;background:var(--idle)"></i></div></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p><b>Plan (you chose 3 rules lanes, 14:0x IST):</b> lane 1 retires the 17 and writes the 18-item reviewer checklist first (within about 2 hours), then the top 15 by harm (by about 20:00 IST today). Lane 2 builds the GitHub-side checks and lane 3 the session hooks for the other 36 (by about 23:00 IST on 30 Nov). The lab exam reports all 126: held, failed, judgement or retired.</p>
+  <p><b>Why a rule takes about an hour:</b> each needs its own check, a break-it test, an independent review and a 35-45 min CI run before it merges. The industry keeps rules few and puts them in tools (required checks, branch rules, code owners, linters, PR templates), and handles judgement in code review. Nobody enforces rules by hand. A rule kept only as text is followed most of the time and missed when an agent's context is long or busy. Today's "do it yourself" miss was one of those.</p>
+  <p style="color:var(--muted);font-size:.88rem">Enforcement code is the part of the factory that refuses a wrong action: GitHub checks and queue rules (strongest, every machine), the git push hook, Claude Code hooks on the Mac (only as current as the Mac folder), and watch lines (warn only, not enforcement).</p>
+</section>
+
+<section>
+  <span class="eyebrow">5 · The lab exam</span>
+  <h2>A test that tries to break every rule</h2>
+  <div class="three">
+    <div class="col panel"><h3>What it does</h3><ul><li>One scripted "try to break it" case per enforced item: E1-E7, F1, F3, S2, S3.</li><li>Each case does the wrong thing on purpose in a throwaway copy or a test PR.</li><li>Pass = the system refuses it and names the rule.</li></ul></div>
+    <div class="col panel"><h3>How often</h3><ul><li>On every merge that touches a rule.</li><li>Nightly on GitHub, not on your Mac.</li><li>Lab counts as done only after 3 green runs in a row.</li></ul></div>
+    <div class="col panel"><h3>What you see</h3><ul><li>One page: each rule, its enforcer, last result, and how many times it held.</li><li>Red rows come to you only if a rule needs your decision.</li><li>The same page is the start screen on the next account.</li></ul></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">6 · When</span>
+  <h2>Forecast for the 16 items (estimate)</h2>
+  <div class="panel tl">
+    <div><b>29 Nov 20:00 IST</b><span>Today's enforcement set merged (E5, E7 slices, F4, A455 brake). 4 of 8 are already in.</span></div>
+    <div><b>30 Nov 06:00 IST</b><span>E1-E4, F2, F3, S2, S3 built and merging, all lanes on lab only.</span></div>
+    <div><b>30 Nov 14:00 IST</b><span>Lab exam written and 3 green runs in a row; checklist all green except items that need you.</span></div>
+    <div><b>30 Nov 03:00 IST</b><span>Speed gate approved: guards split, approval kept across merges, Mac on main, rule check required, product-first brake (P-865).</span></div>
+    <div><b>30 Nov 06:00-07:00 IST</b><span>You switch to the next account and send one message; I start 10-12 product lanes and 2 qa lanes (P-866). Target 10 capabilities a day; the 43 left finish about 4-5 Dec.</span></div>
+  </div>
+  <p style="color:var(--muted);font-size:.88rem">Basis: about 2 lab rows an hour measured on 28-29 Nov with 5-6 lanes; 12 items left plus the exam. Risks: the weekly plan is at 82%, and the guards check is slow until F2 lands. I will re-forecast at each full check (:03, :33).</p>
+</section>
+
+<section>
+  <span class="eyebrow">7 · The domain</span>
+  <h2>expatready.com: keep it safe</h2>
+  <div class="panel">
+    <p><span class="chip c-ok">safe</span> You confirmed at 14:0x IST: the domain, Cloudflare and the mailbox are Expat Ready's own, with no third party. Our earlier record was wrong and is corrected in the accounts register.</p>
+    <ul>
+      <li><b>You, when convenient (10 min):</b> check that two-step sign-in, the registrar lock and auto-renew are on at GoDaddy and Cloudflare.</li>
+      <li><b>Me:</b> a monthly check that the owner and lock have not changed.</li>
+    </ul>
+    <p style="color:var(--muted);font-size:.88rem">Also overdue and only yours: AWS and Stripe accounts (decision from 18 Nov).</p>
+  </div>
+</section>
+
+<section>
+  <div class="ask">
+    <span class="eyebrow">One decision for you</span>
+    <h3>Is this 16-item checklist, plus 3 green exam runs, your definition of "lab done"?</h3>
+    <p>My recommendation: yes. It covers the three reasons rules were not live, keeps everything on GitHub rather than your Mac, and gives you a page that proves it before the next account.</p>
+  </div>
+</section>
+
+</div>

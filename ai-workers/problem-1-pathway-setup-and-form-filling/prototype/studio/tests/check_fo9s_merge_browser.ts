@@ -18,7 +18,7 @@
 //   zsh studio/tools/isolated.sh screens_mrg 4573 start PLATFORM_IDENTITY=local && tsx studio/tests/check_fo9s_merge_browser.ts 4573 xr_studio_screens_mrg
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -27,6 +27,7 @@ import { chromium, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4573), DBNAME = process.argv[3] ?? "xr_studio_screens_mrg", BASE = `http://localhost:${PORT}`;
@@ -72,7 +73,7 @@ const omar = await person("Omar", "Haddad", null, null), omar2 = await person("O
 const ines = await person("Ines", "Costa", null, null), ines2 = await person("Ines", "Kosta", null, null), P_INES = pairOf(ines.person, ines2.person);
 ok("FO-9s part 3 setup: three Sample pairs on To review", !!P_LENA && !!P_OMAR && !!P_INES);
 
-const browser = await chromium.launch(existsSync("/opt/pw-browsers/chromium") && process.platform !== "darwin" ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {});
+const browser = await chromium.launch(launchLib.chromiumOptions());
 const errors: string[] = [];
 async function pageAs(width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();

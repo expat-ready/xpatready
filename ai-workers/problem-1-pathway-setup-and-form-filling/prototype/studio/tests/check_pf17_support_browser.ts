@@ -16,12 +16,13 @@
 // AI off. Screenshots (deviceScaleFactor 1) in product/screens/PF-17-4/screenshots/. Run from prototype/:
 //   zsh studio/tools/isolated.sh pf17s 4465 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_pf17_support_browser.ts 4465 xr_studio_pf17s
 // (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh pf17s 4465 stop)
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { ageWords, SESSION_KEY, STATUS_WORDS, SUPPORT_COPY } from "../web/src/modules/system/contract.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4465), process.argv[3] ?? "xr_studio_pf17s"];
@@ -75,7 +76,7 @@ const tLong = raise(B, `Sample${run}five${"x".repeat(180)}`, "/platform/me", "WA
 seedStaff("auditor.pf17c@expatready.example.com", "Auditor (Sample)", "platform-auditor");
 seedStaff("billing.pf17c@expatready.example.com", "Billing (Sample)", "platform-billing-ops");
 
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
 const ctxAs = async (token: string, width = 1440, height = 900): Promise<BrowserContext> => {
   const c = await browser.newContext({ viewport: { width, height }, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 1 });
