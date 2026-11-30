@@ -42,6 +42,12 @@ type Draft = { text: string; picked: { staffId: string; name: string }[]; forCli
 /** Review M2 (concept §4): the panel keeps one height while it loads and after, so nothing below it moves: the writer
  *  keeps its room, and the notes and the timeline lines scroll inside boxes of fixed height. */
 const WRITER_H = "min-h-[17rem]", NOTES_H = "h-[20rem]", LINES_H = "h-[26rem]", CHIPS_H = "h-9";
+/** Review r1 I1 (CS-NT1n): the client's pages read CLIENT_VISIBLE notes of a case only (service.ts clientNotesOf), so a
+ *  person's note marked for the client is kept marked but no client page shows it yet: its words say so, never "sees". */
+const FOR_CLIENT = {
+  case: { box: "For the client", boxTip: "The client sees this note on their page. Leave it off for notes meant only for your team.", pill: "Client can see this", pillTip: "The client sees this note on their page.", show: "Show to the client" },
+  client: { box: "Mark for the client", boxTip: "Kept marked for the client. Client pages show notes on a case only for now, so the client does not see this note yet.", pill: "Marked for the client", pillTip: "Marked for the client. Client pages show notes on a case only for now, so the client does not see it yet.", show: "Mark for the client" },
+} as const;
 const BOX = "overflow-y-auto rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 /** CS-NT1n: the notes of a case, or of a case client (a person; CS-NT1 part 3's /runtime/clients/:id/notes, the same rules). */
@@ -154,11 +160,12 @@ function Writer({ s, share, draft }: { s: Subject; share: boolean; draft: React.
       {/* CS-NT1n: a person has no "who may be mentioned" list (the people read is a case's, ruling 1 on #3694), so no Mention. */}
       {s.kind === "case" ? <Mention caseId={s.id} token={token} picked={picked} setPicked={setPicked} /> : null}
       <div className="flex flex-wrap items-center gap-3">
-        {share ? <label className="flex items-center gap-2 text-sm" title="The client sees this note on their page. Leave it off for notes meant only for your team."><input type="checkbox" checked={forClient} onChange={(e) => setForClient(e.target.checked)} data-note-for-client /> For the client</label> : null}
+        {share ? <label className="flex items-center gap-2 text-sm" title={FOR_CLIENT[s.kind].boxTip}><input type="checkbox" checked={forClient} onChange={(e) => setForClient(e.target.checked)} data-note-for-client /> {FOR_CLIENT[s.kind].box}</label> : null}
         {n >= COUNT_FROM ? <span className="text-xs text-text-muted" data-note-count>{n.toLocaleString("en-GB")} / 5,000</span> : null}
         <span className="flex-1" />
         <Button className="min-h-11 max-[520px]:w-full sm:min-h-9" onClick={() => void add()} disabled={tooLong} busy={busy} data-note-add>{busy ? "Adding…" : "Add note"}</Button>
       </div>
+      {forClient && s.kind === "client" ? <p className="text-xs text-text-muted" data-note-for-client-hint>The client does not see notes on a person yet: client pages show notes on a case only for now.</p> : null}
       {told ? <p role="status" className="text-xs text-text-muted" data-note-told>{told}</p> : null}
     </div>
   );
@@ -255,12 +262,12 @@ function NoteCard({ s, note, mayEdit, share }: { s: Subject; note: CaseNote; may
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-text-muted">
             <span data-note-by>{who(note.author.name)} · <time dateTime={note.writtenAt} title={new Date(note.writtenAt).toString()}>{when(note.writtenAt)}</time></span>
             {note.pinned ? <Pill tone="info" title="Pinned notes stay at the top for everyone.">Pinned</Pill> : null}
-            {note.visibility === "CLIENT_VISIBLE" ? <Pill tone="warn" title="The client sees this note on their page.">Client can see this</Pill> : null}
+            {note.visibility === "CLIENT_VISIBLE" ? <span className="inline-flex" data-note-client-pill><Pill tone="warn" title={FOR_CLIENT[s.kind].pillTip}>{FOR_CLIENT[s.kind].pill}</Pill></span> : null}
             {note.edited ? <span className="inline-flex" data-note-edited><Pill title="The words changed since the note was written. History shows every version.">Edited</Pill></span> : null}
             <span className="flex-1" />
             {mayEdit ? <Button size="sm" variant="ghost" busy={busy} onClick={() => void put("pin", { pinned: !note.pinned })} data-note-pin>{note.pinned ? "Unpin" : "Pin"}</Button> : null}
             {mayEdit && note.canEditText && (share || note.visibility !== "CLIENT_VISIBLE") ? <Button size="sm" variant="ghost" onClick={() => { setEditing(note.text); setBase(note.version); }} data-note-edit>Edit</Button> : null}
-            {share ? <Button size="sm" variant="ghost" busy={busy} onClick={() => void put("visibility", { visibility: note.visibility === "CLIENT_VISIBLE" ? "INTERNAL" : "CLIENT_VISIBLE" })} data-note-visibility>{note.visibility === "CLIENT_VISIBLE" ? "Make internal" : "Show to the client"}</Button> : null}
+            {share ? <Button size="sm" variant="ghost" busy={busy} onClick={() => void put("visibility", { visibility: note.visibility === "CLIENT_VISIBLE" ? "INTERNAL" : "CLIENT_VISIBLE" })} data-note-visibility>{note.visibility === "CLIENT_VISIBLE" ? "Make internal" : FOR_CLIENT[s.kind].show}</Button> : null}
             <Button size="sm" variant="ghost" aria-expanded={history} onClick={() => setHistory(!history)} data-note-history><FoldArrow open={history} />History</Button>
           </div>
           {error ? <p role="alert" className="mt-1 text-xs text-text-danger">{error}</p> : null}

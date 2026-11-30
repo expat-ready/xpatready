@@ -10,6 +10,8 @@
 //   PN5 firm B's Owner opening firm A's person page sees "No such client" and no note; the notes route answers 404
 //   PN6 keyboard only (Tab to the box, type, Ctrl+Enter adds; Pin by keyboard puts it first), axe-core (WCAG 2.2 AA)
 //       clean at 1024 and 1440 px, no sideways scroll
+//   PN7 (review r1 I1) a note marked for the client says what is true: "Marked for the client" and that client pages show
+//       notes on a case only for now, never "Client can see this" (fail: the client's case read indeed does not carry it)
 // Setup is by API (opening a case makes its case client). No model call, US$0, never :4400.
 //   zsh studio/tools/isolated.sh csnt1n 4461 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && trap 'zsh studio/tools/isolated.sh csnt1n 4461 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_csnt1n_person_note_browser.ts 4461 xr_studio_csnt1n [shots-dir]
 import { execFileSync } from "node:child_process";
@@ -170,8 +172,10 @@ try {
       await k.page.keyboard.press("Control+Enter");
       await noteCard(k.page, kbNote).waitFor({ timeout: 30000 }).catch(() => undefined);
       ok(`PN6 ${width}px: Ctrl+Enter adds the note, stored once`, stored(P, kbNote) === 1);
-      // Pin it by keyboard: focus its Pin button and press Enter; it moves first.
-      await noteCard(k.page, kbNote).locator("[data-note-pin]").focus();
+      // Pin it by keyboard (review r1 n3): Tab from where the focus is until its Pin button, then Enter; it moves first.
+      let onPin = false;
+      for (let i = 0; i < 60 && !onPin; i++) { await k.page.keyboard.press("Tab"); onPin = await noteCard(k.page, kbNote).locator("[data-note-pin]").evaluate((el) => el === document.activeElement).catch(() => false); }
+      ok(`PN6 ${width}px: the note's Pin is reached by Tab`, onPin);
       await k.page.keyboard.press("Enter");
       await panel(k.page).locator("[data-note][data-note-pinned]", { hasText: kbNote }).waitFor({ timeout: 30000 }).catch(() => undefined);
       ok(`PN6 ${width}px: Pin by keyboard puts the note first`, ((await panel(k.page).locator("[data-note]").first().innerText()).includes(kbNote)) && sql(`select pinned from case_note where case_client_id = '${P}' and text = '${q(kbNote)}' order by version desc limit 1`) === "t");
@@ -182,6 +186,23 @@ try {
       if (SHOTS) await k.page.screenshot({ path: `${SHOTS}/csnt1n-keyboard-${width}.png`, fullPage: true });
       await k.close();
     }
+    // ---- PN7: a note marked for the client says what is true --------------------------------------------------------
+    const marked = `Marked note ${run}`;
+    const m = await pageAs(browser, tOwner, 1440);
+    await openClient(m.page, P);
+    await panel(m.page).locator("[data-note-for-client]").check();
+    const boxWords = await panel(m.page).locator("label:has([data-note-for-client])").innerText();
+    const hint = await panel(m.page).locator("[data-note-for-client-hint]").innerText().catch(() => "");
+    ok("PN7 pass: the box reads 'Mark for the client' and, once ticked, says the client does not see notes on a person yet", boxWords.includes("Mark for the client") && hint.includes("does not see notes on a person yet"), { boxWords, hint });
+    await panel(m.page).locator("[data-note-text]").fill(marked);
+    await panel(m.page).locator("[data-note-add]").click();
+    await noteCard(m.page, marked).locator("[data-note-client-pill]").waitFor({ timeout: 30000 });
+    const pill = await noteCard(m.page, marked).locator("[data-note-client-pill]").innerText();
+    ok("PN7 pass: the note shows 'Marked for the client', stored CLIENT_VISIBLE", pill.includes("Marked for the client") && sql(`select visibility from case_note where case_client_id = '${P}' and text = '${q(marked)}'`) === "CLIENT_VISIBLE", pill);
+    ok("PN7 fail: the panel never says the client can see a note on a person", !(await panel(m.page).innerText()).includes("Client can see this"));
+    const clientRead = await call("GET", `/runtime/cases/${A1}`, undefined, { actor: "user-P" });
+    ok("PN7 fail: and indeed the client's case read does not carry the person's note (the words match the data)", clientRead.status === 200 && !JSON.stringify(clientRead.body).includes(marked), clientRead.status);
+    await m.close();
   } finally { await browser.close(); }
 } catch (e) { ok("no error during the check", false, String(e)); }
 console.log(`${pass} passed, ${fail} failed`);
