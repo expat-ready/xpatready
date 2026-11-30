@@ -51,7 +51,7 @@ export class TaskHosts {
         const got = await this.hosts.get(type as HostType)!(reader, refs, db);
         // Only asked records with a well-formed answer (a host can never add another record or an outside link).
         for (const [k, v] of got) {
-          if (asked.has(k) && typeof v.label === "string" && v.label.length > 0 && v.label.length <= 200 && PAGE.test(v.url)) {
+          if (asked.has(k) && typeof v.label === "string" && v.label.length > 0 && [...v.label].length <= 200 && PAGE.test(v.url)) {
             out.set(`${type}|${k}`, { label: v.label, url: v.url, typeLabel: typeof v.typeLabel === "string" ? v.typeLabel.slice(0, 40) : null, zone: typeof v.zone === "string" ? v.zone : null });
           }
         }

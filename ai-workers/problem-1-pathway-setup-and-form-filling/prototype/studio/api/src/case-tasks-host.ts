@@ -4,7 +4,8 @@
 // one staff rule reach's own staff routes and the case search use (view.all: the firm's cases; view.own: the client's file
 // owner or an open team row), with agent/case:show, which every case read route asks. A client is seen when its file owner
 // is the reader or one of its cases is in the scope. Anything else (another firm, a case outside the scope, no key) is
-// absent, so the task is Restricted to its assignee or maker (AG-13-67). Labels: "<case number> · <client name>" and
+// absent, so the task is Restricted to its assignee or maker (AG-13-67). A context must be one of the record's own cases (a
+// case task: that case; a client task: one of the client's cases in the scope), else nothing (#4421 break m1). Labels: "<case number> · <client name>" and
 // "<client name> (CL-00012)", typed Individual or Corporate by the client's kind.
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
@@ -37,7 +38,7 @@ export class CaseTaskHosts implements OnModuleInit {
     const byId = new Map(rows.map((c) => [c.id, c]));
     for (const r of refs) {
       const c = byId.get(r.id);
-      if (c) out.set(refKey(r), { label: cut(`${c.caseNumber} · ${c.client.displayName}`, 200), url: `/cases/${c.id}`, typeLabel: kindWords(c.client.displayKind), zone: null });
+      if (c && (r.contextType === null || (r.contextType === "CASE" && r.contextId === c.id))) out.set(refKey(r), { label: cut(`${c.caseNumber} · ${c.client.displayName}`, 200), url: `/cases/${c.id}`, typeLabel: kindWords(c.client.displayKind), zone: null });
     }
     return out;
   }
@@ -50,11 +51,14 @@ export class CaseTaskHosts implements OnModuleInit {
     if (!s.member || !s.own) return out;
     const ids = refs.map((r) => r.id);
     const rows = await db.caseClient.findMany({ where: firmScope(s.firmId, { id: { in: ids } }) as Prisma.CaseClientWhereInput, select: { id: true, clientNumber: true, displayName: true, displayKind: true, fileOwner: true } });
+    const ctxIds = refs.filter((r) => r.contextType === "CASE" && r.contextId).map((r) => r.contextId!);
+    const ctxClient = new Map(ctxIds.length ? (await db.case.findMany({ where: { AND: [caseScopeWhere(s), { id: { in: ctxIds } }] }, select: { id: true, clientId: true } })).map((k) => [k.id, k.clientId]) : []);
     const viaCase = s.all ? null : new Set((await db.case.findMany({ where: { AND: [caseScopeWhere(s), { clientId: { in: ids } }] }, select: { clientId: true } })).map((c) => c.clientId));
     const byId = new Map(rows.map((c) => [c.id, c]));
     for (const r of refs) {
       const c = byId.get(r.id);
       if (!c || !(s.all || c.fileOwner === s.staffId || viaCase!.has(c.id))) continue;
+      if (r.contextType !== null && !(r.contextType === "CASE" && ctxClient.get(r.contextId ?? "") === c.id)) continue;
       out.set(refKey(r), { label: `${cut(c.displayName, 180)} (${clientCode(c.clientNumber)})`, url: `/clients/${c.id}`, typeLabel: kindWords(c.displayKind), zone: null });
     }
     return out;

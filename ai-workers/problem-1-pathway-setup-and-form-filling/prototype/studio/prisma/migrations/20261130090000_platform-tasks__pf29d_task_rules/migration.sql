@@ -3,9 +3,9 @@
 -- SQLSTATE 23514 (check_violation) for a broken rule.
 ALTER TABLE "plat_task"
   -- m3: the stored title and category are trimmed (the service stores them so), and a title is not only blank-looking
-  -- characters (no-break, zero-width, ideographic spaces, BOM).
-  ADD CONSTRAINT "plat_task_title_trimmed_check" CHECK ("title" = btrim("title") AND char_length(btrim("title", U&' \00A0\200B\3000\FEFF')) >= 1),
-  ADD CONSTRAINT "plat_task_category_trimmed_check" CHECK ("category" IS NULL OR ("category" = btrim("category") AND char_length(btrim("category", U&' \00A0\200B\3000\FEFF')) >= 1)),
+  -- characters (no-break, zero-width, ideographic and Hangul fillers, BOM, blank braille; break p2a m3).
+  ADD CONSTRAINT "plat_task_title_trimmed_check" CHECK ("title" = btrim("title") AND char_length(btrim("title", U&' \00A0\200B\3000\FEFF\115F\1160\3164\FFA0\2800')) >= 1),
+  ADD CONSTRAINT "plat_task_category_trimmed_check" CHECK ("category" IS NULL OR ("category" = btrim("category") AND char_length(btrim("category", U&' \00A0\200B\3000\FEFF\115F\1160\3164\FFA0\2800')) >= 1)),
   -- m3: a due zone is a region name (Area/City) or UTC, as the service stores them; never a POSIX string, localtime or Factory.
   ADD CONSTRAINT "plat_task_due_zone_name_check" CHECK ("due_zone" IS NULL OR "due_zone" ~ '^([A-Z][A-Za-z]*(/[A-Za-z0-9_+-]+)+|UTC)$'),
   -- m3: who and when are set together and only on a completed task; an assignee and who assigned are set together.

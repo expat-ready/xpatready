@@ -35,7 +35,7 @@ const tidy = (s: string) => s.normalize("NFC").trim();
 /** A title: what needs doing, 1-200 characters on one line (AG-13-1). */
 const Title = z.string().transform(tidy).pipe(z.string().refine((s) => s.length > 0 && HAS_WORD(s), "Write what needs doing (up to 200 characters)").refine((s) => chars(s) <= 200, "Write what needs doing (up to 200 characters)").refine((s) => !CONTROL.test(s), "One line, no hidden characters"));
 const Description = z.string().nullish().transform((v) => (v == null || !tidy(v) ? null : v.normalize("NFC").trimEnd())).refine((v) => v === null || chars(v) <= 5000, "Details: up to 5,000 characters").refine((v) => v === null || !LONG_CONTROL.test(v), "No hidden characters");
-const Category = z.string().nullish().transform((v) => (v == null || !tidy(v) ? null : tidy(v))).refine((v) => v === null || chars(v) <= 40, "A category: up to 40 characters").refine((v) => v === null || !CONTROL.test(v), "One line, no hidden characters");
+const Category = z.string().nullish().transform((v) => (v == null || !tidy(v) ? null : tidy(v))).refine((v) => v === null || chars(v) <= 40, "A category: up to 40 characters").refine((v) => v === null || !CONTROL.test(v), "One line, no hidden characters").refine((v) => v === null || HAS_WORD(v), "A category needs a letter or a digit");
 /** Review r2 M2: a zone the firm's setting accepts (settings.ts TIME_ZONE: Asia/Kolkata and Asia/Calcutta), or a listed name in any case. */
 const LISTED = new Map(Intl.supportedValuesOf("timeZone").map((z0) => [z0.toLowerCase(), z0] as const));
 const zoneRule = (z0: string) => TIME_ZONE.schema.safeParse(z0).success;

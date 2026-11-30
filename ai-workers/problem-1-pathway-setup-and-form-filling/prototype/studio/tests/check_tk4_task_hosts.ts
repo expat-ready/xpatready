@@ -111,6 +111,17 @@ try {
   ok("TK4 pass and fail (lead rule): a lead whose owner is deactivated is Unassigned, so the Owner (view.all, assign) adds a task on it (201); a lead an active colleague owns is not the Owner's to see (404)",
     goneLead.status === 201 && goneLead.body.host?.label?.startsWith("Cleo Sample") && activeLead.status === 404, { goneLead: goneLead.status, activeLead: activeLead.status });
 
+  // Break r1 M2: after a duplicates merge the lead names the survivor; a task on the merged-away person follows the merge.
+  const P5 = await person("Eve"), L5 = await lead(P5, OFF), t5 = await add(OFF, { type: "fo_person", id: P5, contextType: "LEAD", contextId: L5.id });
+  const P6 = await person("Evelyn");
+  await rep("update fo_person set merged_into_id = $2, merged_at = now() where id = $1", [P5, P6]); await rep("update fo_lead set person_id = $2 where id = $1", [L5.id, P6]);
+  const merged = await get(t5.body.id, OFF), mergedOther = await get(t5.body.id, OFF2);
+  ok("TK4 pass and fail (break r1 M2): after Eve is merged into Evelyn, the lead's owner still reads the task named after the survivor; another view.own person still gets 404",
+    t5.status === 201 && merged.status === 200 && merged.body.host?.label === `Evelyn Sample · Lead ${L5.number}` && mergedOther.status === 404, { merged: merged.body, mergedOther: mergedOther.status });
+  // Break r1 m2: a long name of astral characters is cut by characters and still names the record.
+  const P7 = await person("\u{20000}".repeat(120)), L7 = await lead(P7, OFF), t7 = await add(OFF, { type: "fo_person", id: P7, contextType: "LEAD", contextId: L7.id });
+  ok("TK4 pass (break r1 m2): a 120-character name of astral characters still names the lead (201, label at most 200 characters)", t7.status === 201 && [...t7.body.host.label].length <= 200, { status: t7.status });
+
   // ---------------------------------------------------------------- TK5 fo_person on a prospect (PF-29d)
   const P2 = await person("Ben"), PR = await prospect(P2, OFF);
   const t2 = await add(OFF, { type: "fo_person", id: P2, contextType: "PROSPECT", contextId: PR.id });
@@ -132,6 +143,10 @@ try {
   const cX = await add(OFF, { type: "case_client", id: X.client }), cY = await add(OFF, { type: "case_client", id: Y.client });
   ok("TK6 pass and fail (CS-T1): the client of a case in reach is a host (\"Client 1 (Sample) (CL-00901)\", /clients/<id>); the client of a case out of reach is not (404)",
     cX.status === 201 && cX.body.host?.label === "Client 1 (Sample) (CL-00901)" && cX.body.host?.url === `/clients/${X.client}` && cY.status === 404, { cX: cX.body, cY: cY.status });
+  const wrongCtx = await add(OFF, { type: "case", id: X.id, contextType: "LEAD", contextId: L1.id }), otherCase = await add(OFF, { type: "case", id: X.id, contextType: "CASE", contextId: Y.id });
+  const clientOther = await add(OWNER, { type: "case_client", id: X.client, contextType: "CASE", contextId: Y.id }), clientOwn = await add(OFF, { type: "case_client", id: X.client, contextType: "CASE", contextId: X.id });
+  ok("TK6 pass and fail (break r1 m1): a case task's context is that case and a client task's one of its cases (201); a lead or another case as context is no host (404)",
+    wrongCtx.status === 404 && otherCase.status === 404 && clientOther.status === 404 && clientOwn.status === 201, { wrongCtx: wrongCtx.status, otherCase: otherCase.status, clientOther: clientOther.status, clientOwn: clientOwn.status });
   const Z = await kase(FB, "sample-solo"), zFromA = await add(OWNER, { type: "case", id: Z.id });
   ok("TK6 fail: another firm's case is no host, even for the Owner with view.all (404)", zFromA.status === 404, zFromA.status);
 
@@ -143,6 +158,8 @@ try {
   const loose = { padded: await ins({ title: `  ${"x".repeat(200)}  ` }), nbsp: await ins({ title: "  " }), zwsp: await ins({ title: "​" }), padCat: await ins({ category: " Call " }),
     localtime: await ins({ due_at: new Date(), due_zone: "localtime" }), posix: await ins({ due_at: new Date(), due_zone: "EST5EDT" }), completedOpen: await ins({ completed_at: new Date() }),
     assignedByAlone: await ins({ assigned_by: "staff:x" }), assigneeAlone: await ins({ assignee_staff_id: OFF }), blankMaker: await ins({ created_by: " " }), archivedOpen: await ins({ archived_at: new Date() }) };
+  const blankCat = await add(OWNER, { type: "firm" }, { category: "\u3164\u2800" }), blankCatRow = await ins({ category: "\u3164" });
+  ok("TK7 fail (break p2a m3): a category of Hangul filler or blank braille only is refused by the service (422) and the table (23514)", blankCat.status === 422 && blankCatRow === "23514", { blankCat: blankCat.status, blankCatRow });
   ok("TK7 fail (m3, m2): a padded title or category, a no-break or zero-width title, a POSIX or localtime zone, completion or assignment fields alone, a blank maker and an archived open task are each refused (23514)",
     Object.values(loose).every((x) => x === "23514"), loose);
   const closed = randomUUID();

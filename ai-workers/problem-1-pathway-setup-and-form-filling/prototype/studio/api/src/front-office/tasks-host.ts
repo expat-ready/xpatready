@@ -39,20 +39,29 @@ export class FrontOfficeTaskHost implements OnModuleInit {
     ]);
     const owners = [...new Set(leads.map((l) => l.ownerStaffId).filter((o): o is string => !!o))];
     const active = new Set(owners.length ? (await db.platformStaff.findMany({ where: firmScope(reader.firmId, { id: { in: owners }, status: "ACTIVE" as const }), select: { id: true } })).map((s) => s.id) : []);
-    const personIds = [...new Set(refs.map((r) => r.id))];
-    const people = new Map((await db.foPerson.findMany({ where: firmScope(reader.firmId, { id: { in: personIds } }), select: { id: true, givenNames: true, familyName: true } })).map((p) => [p.id, p]));
+    // Break r1 M2: a task's person may since have been merged into another (duplicates merge, FO-9): the lead or prospect
+    // then names the survivor, so each person's merge chain is followed (at most 5 steps) and the survivor's name shown.
+    type P = { id: string; givenNames: string | null; familyName: string | null; mergedIntoId: string | null };
+    const people = new Map<string, P>();
+    let want = [...new Set(refs.map((r) => r.id))];
+    for (let step = 0; step < 5 && want.length; step++) {
+      const got = await db.foPerson.findMany({ where: firmScope(reader.firmId, { id: { in: want } }), select: { id: true, givenNames: true, familyName: true, mergedIntoId: true } });
+      for (const p of got) people.set(p.id, p);
+      want = [...new Set(got.map((p) => p.mergedIntoId).filter((m): m is string => !!m && !people.has(m)))];
+    }
+    const chain = (id: string) => { const out: P[] = []; for (let p = people.get(id); p && out.length < 6; p = p.mergedIntoId ? people.get(p.mergedIntoId) : undefined) out.push(p); return out; };
     const leadOf = new Map(leads.map((l) => [l.id, l])), prospectOf = new Map(prospects.map((p) => [p.id, p]));
     for (const r of refs) {
-      const person = people.get(r.id);
+      const ch = chain(r.id), ids = new Set(ch.map((p) => p.id)), person = ch[ch.length - 1];
       if (!person) continue;
       if (r.contextType === "LEAD") {
         const l = leadOf.get(r.contextId ?? "");
-        if (!l || l.personId !== r.id || !sees(vis, reader, l.ownerStaffId && active.has(l.ownerStaffId) ? l.ownerStaffId : null)) continue;
+        if (!l || !ids.has(l.personId) || !sees(vis, reader, l.ownerStaffId && active.has(l.ownerStaffId) ? l.ownerStaffId : null)) continue;
         out.set(refKey(r), { label: `${nameOf(person)} · Lead ${l.number}`, url: `/front-office/leads/${l.id}`, typeLabel: null, zone: null });
       } else if (r.contextType === "PROSPECT") {
         const p = prospectOf.get(r.contextId ?? "");
-        if (!p || (p.subjectPersonId !== r.id && p.primaryContactPersonId !== r.id) || !(vis.seesAll || p.ownerStaffId === reader.staffId)) continue;
-        out.set(refKey(r), { label: `${nameOf(person)} · ${p.stage.label.slice(0, 30)} ${p.number}`, url: `/front-office/prospects/${p.id}`, typeLabel: TYPE_WORDS[p.type], zone: null });
+        if (!p || (!ids.has(p.subjectPersonId ?? "") && !ids.has(p.primaryContactPersonId)) || !(vis.seesAll || p.ownerStaffId === reader.staffId)) continue;
+        out.set(refKey(r), { label: `${nameOf(person)} · ${[...p.stage.label].slice(0, 30).join("")} ${p.number}`, url: `/front-office/prospects/${p.id}`, typeLabel: TYPE_WORDS[p.type], zone: null });
       }
     }
     return out;
