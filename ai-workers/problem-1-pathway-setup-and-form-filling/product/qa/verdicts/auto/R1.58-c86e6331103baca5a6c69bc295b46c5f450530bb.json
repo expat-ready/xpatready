@@ -1,0 +1,30 @@
+{
+  "item": "R1.58",
+  "name": "58 Trust or operating on every payment; per-client ledger; \"to move\" list",
+  "pr": 4373,
+  "sha": "c86e6331103baca5a6c69bc295b46c5f450530bb",
+  "run_id": "46402997728",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/46402997728",
+  "at": "2026-11-30T10:50:36.825Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_58.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/46402997728/artifacts/15370747696",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.58-c86e6331103baca5a6c69bc295b46c5f450530bb.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
