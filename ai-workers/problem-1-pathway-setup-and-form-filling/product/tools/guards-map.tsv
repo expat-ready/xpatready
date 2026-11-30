@@ -1449,6 +1449,7 @@ check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produ
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lab-cap.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lane-wait-guard.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-outside-write-guard.sh
+check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-pr-body-check.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-product-brake.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-start-cap-guard.sh
