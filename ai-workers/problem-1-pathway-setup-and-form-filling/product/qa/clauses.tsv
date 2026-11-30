@@ -151,19 +151,19 @@ R1.53	2	edits make versions until sent	confirmed	qa/reports/2026-11-25-qa11-r153
 R1.53	3	a sent retainer cannot change. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.54	1	Signing in the vendor's sandbox (no priced call) returns the signed file and its evidence, stored on the person	not			
 R1.54	2	any uploaded PDF can be sent for signature	not			
-R1.55	1	Withdraw stops the link	not			
-R1.55	2	re-issue makes a new version	not			
-R1.55	3	a decline kept with its reason	not			
-R1.55	4	Signed offline needs the uploaded file and moves the prospect as a signature does	not			
+R1.55	1	Withdraw stops the link	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
+R1.55	2	re-issue makes a new version	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
+R1.55	3	a decline kept with its reason	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
+R1.55	4	Signed offline needs the uploaded file and moves the prospect as a signature does	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
 R1.56	1	An invoice from a signed retainer adds the client's province's tax from a cited table	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
 R1.56	2	the government fee is its own untaxed line	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
 R1.56	3	totals in integer cents	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
 R1.57	1	A client pays by card through the firm's own account in test mode	not			
 R1.57	2	the money is booked to operating, never trust (P-567)	not			
 R1.57	3	a failed card leaves the invoice unpaid with the reason	not			
-R1.58	1	Every payment is trust or operating (the database refuses neither)	not			
-R1.58	2	a client's trust balance never goes below zero through a payment out, a transfer or a move (fail case)	not			
-R1.58	3	a reversal of a payment recorded by hand is always accepted and may take it below zero, and the party then shows red on the shortfall list (P-634, P-653 (2))	not			
+R1.58	1	Every payment is trust or operating (the database refuses neither)	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
+R1.58	2	a client's trust balance never goes below zero through a payment out, a transfer or a move (fail case)	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
+R1.58	3	a reversal of a payment recorded by hand is always accepted and may take it below zero, and the party then shows red on the shortfall list (P-634, P-653 (2))	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
 R1.58	4	earned trust money is on "to move" until moved. Unconfirmed: no counsel	not			
 R1.59	1	Integer cents with currency	confirmed	qa/reports/2026-11-20-capability-R1.59.md	ff699741	2026-11-20
 R1.59	2	tax rounded per line by one stated rule	confirmed	qa/reports/2026-11-20-capability-R1.59.md	ff699741	2026-11-20
