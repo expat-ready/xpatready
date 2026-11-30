@@ -35,7 +35,7 @@ const tidy = (s: string) => s.normalize("NFC").trim();
 /** A title: what needs doing, 1-200 characters on one line (AG-13-1). */
 const Title = z.string().transform(tidy).pipe(z.string().refine((s) => s.length > 0 && HAS_WORD(s), "Write what needs doing (up to 200 characters)").refine((s) => chars(s) <= 200, "Write what needs doing (up to 200 characters)").refine((s) => !CONTROL.test(s), "One line, no hidden characters"));
 const Description = z.string().nullish().transform((v) => (v == null || !tidy(v) ? null : v.normalize("NFC").trimEnd())).refine((v) => v === null || chars(v) <= 5000, "Details: up to 5,000 characters").refine((v) => v === null || !LONG_CONTROL.test(v), "No hidden characters");
-const Category = z.string().nullish().transform((v) => (v == null || !tidy(v) ? null : tidy(v))).refine((v) => v === null || chars(v) <= 40, "A category: up to 40 characters").refine((v) => v === null || !CONTROL.test(v), "One line, no hidden characters");
+const Category = z.string().nullish().transform((v) => (v == null || !tidy(v) ? null : tidy(v))).refine((v) => v === null || chars(v) <= 40, "A category: up to 40 characters").refine((v) => v === null || !CONTROL.test(v), "One line, no hidden characters").refine((v) => v === null || HAS_WORD(v), "A category needs a letter or a digit");
 /** Review r2 M2: a zone the firm's setting accepts (settings.ts TIME_ZONE: Asia/Kolkata and Asia/Calcutta), or a listed name in any case. */
 const LISTED = new Map(Intl.supportedValuesOf("timeZone").map((z0) => [z0.toLowerCase(), z0] as const));
 const zoneRule = (z0: string) => TIME_ZONE.schema.safeParse(z0).success;
@@ -111,8 +111,8 @@ export class Tasks {
   }
 
   /** The hosts of these rows as this reader may see them (hosts.ts), keyed by row id. */
-  async hostsOf(s: StaffContext, rows: Row[]): Promise<Map<string, HostView>> {
-    const seen = await this.deps.hosts.see(s, rows.map((r) => ({ type: r.hostType, id: r.hostId ?? r.id, contextType: r.contextType as never, contextId: r.contextId })));
+  async hostsOf(s: StaffContext, rows: Row[], db: PrismaClient | Tx = this.deps.db): Promise<Map<string, HostView>> {
+    const seen = await this.deps.hosts.see(s, rows.map((r) => ({ type: r.hostType, id: r.hostId ?? r.id, contextType: r.contextType as never, contextId: r.contextId })), db);
     const out = new Map<string, HostView>();
     for (const r of rows) { const v = seen.get(`${r.hostType}|${refKey({ id: r.hostId ?? r.id, contextType: r.contextType as never, contextId: r.contextId })}`); if (v) out.set(r.id, v); }
     return out;
@@ -120,7 +120,7 @@ export class Tasks {
 
   /** Rows this reader may read, as shown; the others are left out (BR-3, AG-13-67). */
   async views(s: StaffContext, rows: Row[], db: PrismaClient | Tx = this.deps.db): Promise<TaskView[]> {
-    const [hosts, people] = await Promise.all([this.hostsOf(s, rows), this.people(db, s.firmId, rows.map((r) => r.assigneeStaffId))]);
+    const [hosts, people] = await Promise.all([this.hostsOf(s, rows, db), this.people(db, s.firmId, rows.map((r) => r.assigneeStaffId))]);
     const out: TaskView[] = [];
     for (const r of rows) {
       const h = hosts.get(r.id), mine = this.mine(s, r);
@@ -142,7 +142,7 @@ export class Tasks {
     if (typeof id !== "string" || !UUID.test(id)) return notInFirm("task");
     const row = await db.platTask.findFirst({ where: firmScope(s.firmId, { id: id.toLowerCase(), archivedAt: null }) });
     if (!row) return notInFirm("task");
-    const host = (await this.hostsOf(s, [row])).get(row.id) ?? null;
+    const host = (await this.hostsOf(s, [row], db)).get(row.id) ?? null;
     if (!(this.mine(s, row) || (host && this.has(s, KEY.all)))) return notInFirm("task");
     return { row, host };
   }
@@ -177,7 +177,7 @@ export class Tasks {
     if (isFirm && (b.host.contextType || b.host.contextId)) refused("Choose the record this task is on.", { host: "A firm task has no context." });
     if (!b.host.contextType !== !b.host.contextId) refused("Choose the record this task is on.", { host: "A context names its type and id together." });
     const hostId = b.host.id?.toLowerCase() ?? null, contextType = b.host.contextType ?? null, contextId = b.host.contextId?.toLowerCase() ?? null;
-    const seen = await this.deps.hosts.see(s, [{ type: b.host.type, id: hostId ?? firmId, contextType, contextId }]);
+    const seen = await this.deps.hosts.see(s, [{ type: b.host.type, id: hostId ?? firmId, contextType, contextId }], this.deps.db);
     const host = seen.get(`${b.host.type}|${refKey({ id: hostId ?? firmId, contextType, contextId })}`);
     if (!host) return notInFirm("record");
     if (b.assigneeStaffId && b.assigneeStaffId !== s.staffId && !this.has(s, KEY.assign)) forbidden("Only people who can assign tasks can give a task to someone else.");
@@ -197,9 +197,13 @@ export class Tasks {
   /** PATCH: title, details, category, due and priority (agent/task:edit; the host visible). */
   async edit(s: StaffContext, id: string, body: unknown): Promise<TaskView> {
     const b = (idParam(id, "task"), parse(EditTask, body));
+    // #3635 round-3 N1: a due date's zone is read before the transaction (zoneOf's reads take their own connection), who-may first.
+    const pre = b.due ? await this.readable(s, id) : null;
+    if (pre && (!this.has(s, KEY.edit) || !pre.host)) forbidden("You can view this task but not change it.");
+    const zone = pre && b.due ? await this.zoneOf(s, b.due.zone, pre.row.dueZone, pre.host!.zone) : undefined;
     return this.change(s, id, b.version, "plat.task.edit", "Task changed", async (row, host) => {
       if (!this.has(s, KEY.edit) || !host) forbidden("You can view this task but not change it.");
-      const zone = b.due ? await this.zoneOf(s, b.due.zone, row.dueZone, host!.zone) : undefined;
+      if (pre && row.version !== pre.row.version) conflict(CHANGED, { code: "STALE", version: row.version });
       return { ...(b.title !== undefined ? { title: b.title } : {}), ...(b.description !== undefined ? { description: b.description } : {}), ...(b.category !== undefined ? { category: b.category } : {}),
         ...(b.priority !== undefined ? { priority: b.priority } : {}), ...(b.due === null ? { dueAt: null, dueZone: null } : b.due && zone ? { dueAt: dueInstant(b.due, zone), dueZone: zone } : {}) };
     });
@@ -221,12 +225,14 @@ export class Tasks {
   async take(s: StaffContext, id: string): Promise<TaskView> {
     const { row, host } = await this.readable(s, id);
     if (!host || !(this.has(s, KEY.assign) || (this.has(s, KEY.all) && this.has(s, KEY.edit)))) forbidden("You can view these tasks but not take them.");
-    await this.activeStaff(this.deps.db, s.firmId, s.staffId);
     return this.deps.db.$transaction(async (tx) => {
+      await this.activeStaff(tx, s.firmId, s.staffId);   // #3635 round-6 nit 1: the person's share lock held to the end
       const n = await tx.platTask.updateMany({ where: firmScope(s.firmId, { id: row.id, assigneeStaffId: null, status: { in: [...OPEN_STATUSES] }, archivedAt: null }),
         data: { assigneeStaffId: s.staffId, assignedBy: this.actor(s), version: { increment: 1 } } });
       const now = await tx.platTask.findFirstOrThrow({ where: firmScope(s.firmId, { id: row.id }) });
       if (n.count === 0) {
+        // #3635 round-6 nit 2: taking my own open task again changes nothing and is no conflict.
+        if (now.assigneeStaffId === s.staffId && (OPEN_STATUSES as readonly string[]).includes(now.status)) return this.view(now, host, (await this.people(tx, s.firmId, [s.staffId])).get(s.staffId) ?? null);
         if (now.assigneeStaffId) {
           const who = (await this.people(tx, s.firmId, [now.assigneeStaffId])).get(now.assigneeStaffId);
           conflict(`${who?.name ?? "Someone"} already has this task`, { code: "TAKEN", assignee: who ?? null });
