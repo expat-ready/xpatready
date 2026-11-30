@@ -211,3 +211,28 @@ The earlier Nits (2, 3) and the Pre-existing finding (4) stay as logged and do n
 **Verdict: Approve.**
 
 Fresh reviewer: Approve 98487cd0a930c1d7cd01dc81310da6cc29ef18de
+
+### Round 3 re-review 2 (diff 212d961..199bebe)
+**0 Important, 0 Nit, 0 Pre-existing.** This is a diff-only review (P-293) of the push after my Approve on 98487cd. I read `git diff 212d96170 199bebee6`: five files. `212d961` is a clean merge of origin/main with no conflict.
+
+**The audit line keeps the same fields.**
+- `routes.ts:92-94` now writes the object itself, as before: `firmId`, `actor`, `action: "report.exported"`, `entity: "plat_report_export"`, a fresh `entityKey`, `before`/`after` null.
+- `exportWords` (`export.ts:63-67`) builds `summary` and `detail` with the same code as the old `exportLine`: metric, scope, rows and the filter strings, never a figure.
+- The line is still committed in its own transaction before `res.send`.
+- On my copy the stored detail was `{to, from, rows: 2, scope: "financial", firmId, metric}`, with no amount. `firmId` is added by the shared writer to every line (`audit-event.ts:67`), not by this diff.
+
+**Listing the (i) toggletip as a non-fold-out is right.**
+- `data-report-tip` is a toggletip: `aria-expanded` says whether one sentence of help is showing. It is not a section of content that folds.
+- A fold-out arrow on an (i) would mislead. The entry is narrow (one file, one marker) and gives its reason. BK-2's scan still fails if the marker disappears.
+
+**The launch change is in step with LR-183.** The browser check and j_79 now launch through `launch-options.cjs`'s `chromiumOptions`, which keeps the browser order the checks used inline; headless and slowMo are passed through. No test logic changed.
+
+**Runs at 199bebe:**
+- The four guards: `check_aud_values` 14/14, `check_case_feed` 42/42, `check_bk2_fold_outs` 16/16, `check_launch_options` 30/30, each exit 0.
+- `check_pfr3_reports_browser.ts`: 42/42, exit 0, on my own copy `rv3` on :4741, started and stopped in one command; :4400 never used.
+
+**Not run by me:** j_79 and the other report suites (PF-R1, CS-R1, PF-R2fo, PF-R2cm). Only the launch line changed in j_79.
+
+**Verdict: Approve.**
+
+Fresh reviewer: Approve 199bebee604589eb68d44b5bd51c8e489ef9921d
