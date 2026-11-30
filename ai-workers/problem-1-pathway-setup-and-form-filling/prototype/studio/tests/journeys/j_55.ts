@@ -201,6 +201,9 @@ try {
   ok("J-55 W3 (parts missing: FO-6, the decline with its reason): the client's decline is kept with their own reason, word for word, and the retainer reads DECLINED",
     declinedVia === "door" && kept !== "0" && (await retOf(B.id))[0].status === "DECLINED", { declinedVia, kept });
   await p.goto(`${BASE}/front-office/retainers/${rb.id}`); await status.waitFor({ timeout: 15_000 });
+  // The Declined panel fills its date and reason from a second read (GET retainers/:id/signing, FO-5sd's declined.tsx);
+  // wait for it as FO-5sd's own check does, or the page is read before the reason arrives (item-proof 46380542295).
+  await p.locator("[data-declined-panel] [data-decline-reason], [data-declined-panel] [data-no-reason]").first().waitFor({ timeout: 15_000 }).catch(() => undefined);
   const declinedNow = (await p.locator("main").innerText()).replace(/\s+/g, " ");
   ok("J-55 W3 (parts missing: FO-6 decline, FO-5s' declined state): the retainer page shows Declined with the client's reason, word for word", /declined/i.test(declinedNow) && declinedNow.includes(REASON), declinedNow.slice(0, 260));
 
