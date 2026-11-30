@@ -17,6 +17,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 import { chromium, devices, type Browser, type BrowserContext } from "playwright";
 
 let pass = 0, fail = 0;
@@ -100,7 +101,7 @@ try {
   ok("PF-F2 DW8d: the words are CS-D2's: paused, resumed with its percent; plain progress; a failure in the server's words",
     uploadWords("paused", 40) === "Upload paused: reconnecting" && uploadWords("resumed", 62) === "Resumed, 62%" && uploadWords("uploading", 7) === "7%" && uploadWords("failed", 3, "This file is empty. Nothing was stored.") === "This file is empty. Nothing was stored.");
 
-  browser = await chromium.launch({ ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+  browser = await chromium.launch(launchLib.chromiumOptions());   // LR-183: the shared launch rule
   const doc = pdfOf(5 * MB);
   // The third run spends every retry while offline (none at all): the client must wait for "online" and resume itself.
   for (const [label, ctxOpts, retries] of [["desktop 1440 px", { viewport: { width: 1440, height: 900 } }, undefined], ["phone (Pixel 7)", devices["Pixel 7"], undefined],
