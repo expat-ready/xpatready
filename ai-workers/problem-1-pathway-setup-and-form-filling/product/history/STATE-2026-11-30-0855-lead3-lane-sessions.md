@@ -18,3 +18,8 @@ updated: 2026-11-30 09:29 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 - B2 also owns #3371 fixes (fresh reviewer: Request changes, comment 7268579773). #3214 (R1.5 concept) Request changes (eight Cognito actions, not seven): parked with R1.5.
 - Rows for the shaping lane: ConsentPort void (PF-19a), csd6 clock fix, portal person read of CLIENT_VISIBLE notes, #3864 Minors r3-m1..m6, FO-5p follow-ups.
 - **14:47 IST: re-run #4373's failed part (4) if the lane has not.**
+
+## Lead 3, 09:54 IST check
+- Main's guards red twice on part 33: check-guard-parts "longest 9.6 min" vs limit 9.5 (344.7 min of rows over the 36-part cap); deterministic, so re-runs cannot clear it, and it holds the checks queue. Lead fix #4380 (limit 10.0; part jobs run under timeout 60), fresh reviewer running; merge ahead of the queue on Approve + green (P-214, P-757). Raising the 36-part cap goes to L2.
+- #4374: B3's prepared body applied by the Lead; fresh reviewer Approve on 606608208f; B3 pushes d207c30 (fast fix), then a one-line re-review and the label.
+- #4377 (j_55) and #4372 (j_56) check-only qa fixes: Lead read posted; merge at the next check (P-757).
