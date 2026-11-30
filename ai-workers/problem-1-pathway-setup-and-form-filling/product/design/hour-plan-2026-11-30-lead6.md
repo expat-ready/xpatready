@@ -41,3 +41,8 @@ High: 70 by 30 Nov 19:00. Expected: 74-75 by 1 Dec 20:00 (rows 1-7 with their co
 * **R1.55 slipped:** qa says j_55 W1/W4 used the API, not screens. #4441 (j_55 drives the panels) must merge, then j_55 walks on main. New ETA 30 Nov 22:00.
 * **R1.58 slipped out of the window:** qa lists parts missing (FO-7s3a after part 1, FO-7s3b after part 1a, FO-7m). Not by 1 Dec 20:00.
 * Checkpoint 19:00 becomes **70 by 20:00** (R1.35, R1.79). Forecast unchanged at 74-75 by 1 Dec 20:00 (R1.58 out, R1.35 and R1.79 in early).
+
+## Update 19:43 IST (Lead 6)
+* Merged: #4403 (R1.111 part; j_111 is still to be written by qa), #4374 (R1.45 FO-5p, j_45 green on main, run 46435037024) and #4375 (R1.76 note box, j_76 running).
+* #4441 will now carry R1.79, R1.35 (A521), R1.45 and R1.76 under one Reviewer line, which only the founder can post.
+* **Checkpoint 70 by 20:00 slipped:** no founder line on #4441 yet. New ETA: about 60-90 min after the founder posts it (queue plus records). If posted by 20:30, Works reaches 72 (R1.79, R1.35, R1.45, R1.76 counted as 4 only if j_76 passes) around 22:00.
