@@ -1,4 +1,4 @@
-# Hour plan to Release 1 Works 78, Lead 6, 30 Nov 17:35 IST
+# Hour plan to Release 1 Works 78, Lead 6, 30 Nov 17:24 IST
 
 Measured 30 Nov 17:18 IST from qa/CAPABILITIES.md on origin/main: **Works 68, Partial 15, Not built 27 (110)**. Target (P-874): 78 by 1 Dec 20:00 IST. Gap: 10 in 26.5 h.
 How a row becomes Works: its last part merges → a journey walk on main is green → qa's verdict PR merges. Measured today: a merge takes a median of 28 min from approval; a walk on main about 30 min; a qa verdict PR about 60-90 min (open, check, records queue).
