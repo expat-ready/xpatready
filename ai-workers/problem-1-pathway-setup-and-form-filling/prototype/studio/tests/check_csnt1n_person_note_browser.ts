@@ -13,7 +13,7 @@
 //   PN7 (review r1 I1) a note marked for the client says what is true: "Marked for the client" and that client pages show
 //       notes on a case only for now, never "Client can see this" (fail: the client's case read indeed does not carry it)
 // Setup is by API (opening a case makes its case client). No model call, US$0, never :4400.
-//   zsh studio/tools/isolated.sh csnt1n 4461 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && trap 'zsh studio/tools/isolated.sh csnt1n 4461 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_csnt1n_person_note_browser.ts 4461 xr_studio_csnt1n [shots-dir]
+//   zsh studio/tools/isolated.sh csnt1n 4461 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && tsx studio/tests/check_csnt1n_person_note_browser.ts 4461 xr_studio_csnt1n [shots-dir]
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
