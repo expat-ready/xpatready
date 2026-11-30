@@ -87,3 +87,110 @@ Nine Minors (m1-m9), with the scorecard and D-scores, are in this file at `2af41
 A real screen reader (the toggletip's `role=status` mounts with its text, so it may not be announced; the button's accessible name carries the words anyway); an intended user's unaided walk (D17 and D20 stay with the founder); the walk video (no ffmpeg).
 
 Reviewer: Approve 2af419e2e07be078159f1874028f91d9f507400c
+
+## Round 3 (fresh reviewer, whole head c209a44)
+**1 Important, 2 Nit, 1 Pre-existing.** Reviewer: a fresh context with no earlier round on #3864 (REVIEW.md §6), 30 Nov. I reviewed the whole head `c209a4407695742a1090fb66040ab8540e9c203a` (`git diff origin/main...c209a44`). The branch later gained `939643d`, the breaker's round-3 record only (break-report.md); no code changed. Isolated copy `rv3` on :4741 only, started and stopped in the same command; :4400 never used. Not a risky PR in REVIEW §5's sense (no money writes, schema, migration or CI). It does read permissions, and those were checked.
+
+**What I ran**
+- `check_pfr3_reports_browser.ts` on fresh copies: **41/41, exit 0**, three times.
+- `j_79.ts` (fresh copy, `PLATFORM_SAMPLE_SEED=on`): **12/12, exit 0**.
+- My own Playwright walk (script in the session scratchpad, not committed):
+  - widths 375, 512 (1024 px at 200 %), 1024 and 1440;
+  - every (i) opened at each width;
+  - the export with the network dropped;
+  - keyboard Tab from the filters to Export CSV;
+  - a Case Officer with an upper-case `person`;
+  - the API: an outside staff id, an upper-case staff id, a forged `scope`, no token.
+
+**Round 2's Majors (break report R2-M1, R2-M2): fixed at the root, and each test fails without its fix**
+- **R2-M1 (person id in capitals):**
+  - `contract.ts:51-52` matches the id case-insensitively and keeps the people list's spelling, so the picker, the badge and the query agree.
+  - I ran `readFilters` with an upper-case id: it returns the list's lower-case id.
+  - The old line (`out.staffId = staffId`) makes the picker read "", so "BR1 pass (break R2-M1)" (`check…:193-195`) fails.
+- **R2-M2 (impossible dates crash the page):**
+  - `isDay` (`contract.ts:41`) now tests `Number.isNaN` before `toISOString`.
+  - I ran the old form on `2026-13-01`, `2026-11-32`, `2026-00-10` and `2026-11-00`: each throws `RangeError`. The head returns false for each, and `2028-02-29` stays true.
+  - Without the fix the page crashes. `open()` then times out, and the outer catch exits 1 (`check…:197`, `:245-248`). The PR says plainly that the named line is not reached.
+
+**Mutation lines:** all six are believable from the code.
+- The export key (`routes.ts:73`): without it, the Case Officer's `case_load` export gives 200 or 422, never 403 `MISSING_PERMISSION` (`check…:89`, `:95`).
+- The audit line: `lines()` is unchanged, so the check fails.
+- People for every viewer: `dC.body.people` is defined, so the check fails.
+- The label rule: the inline `csvOf` assertion (`check…:41-42`) fails.
+
+**Permissions, audit and CSV: held**
+- **People list:** answered only for view.all (`routes.ts:64`).
+- **Export:** needs `agent/report:export`, checked before the body is read. My forged `scope` from the Case Officer got 403 `MISSING_PERMISSION`, and no token got 401.
+- **Withheld and unavailable:** WITHHELD gives 403 and UNAVAILABLE gives 503, with no line in either case.
+- **Audit line before the file:** the line is committed in its own transaction before `res.send` (`routes.ts:91-96`).
+- **Filters:** reuses `MetricFilters` (the real-date check, a uuid for the person, strict), so the file name cannot carry injected text.
+- **CSV writer:** a number, or an amount outside column 0, is written raw. Everything else goes through the shared formula-safe `csvRow`.
+- **Outside staff id:** answers 422 `NOTHING_TO_EXPORT`. An upper-case staff id gives the same reading as the lower-case one.
+- **Not raised:** masking (AG-14-26, AG7-D10).
+
+**Findings**
+1. **Important: a failed export connection says nothing and throws a page error.** Bug class: unhandled rejection, missing error state.
+   - Where: `reports-page.tsx:117-121`, `:125`.
+   - `exportNow` has `try … finally` but no `catch`. When `fetch` rejects (server restarting, network drop), no "Not exported" notice shows, the button simply comes back, and "Failed to fetch" is an uncaught page error.
+   - Reproduce: my walk, `route.abort("failed")` on `/export`, gave `errorNotice 0, said 0, pageerror ["Failed to fetch"]`.
+   - Breaks: UXL-12 (an error state for every action, "throttle the network; click every action") and the suite's own "no page error" bar. The breaker's round 3 tested a 500 (handled) but not a dropped connection.
+   - **Fix:** add `catch { setExportError("The export did not work. Try again."); }` in `exportNow`. Add a check that aborts the route and asserts `[data-report-export-error]` and no page error. That test fails today.
+2. **Nit: the "Not counted yet" (i) words cover their own button.** Bug class: fixed offset overlay.
+   - Where: `reports-page.tsx:30`.
+   - The fixed `top-11` puts the words over the body line. At every width, `elementFromPoint` at the button's centre hits the words, so a second press cannot close them; Escape or a click elsewhere does.
+   - Same cause as the breaker's r3-m3: one fix closes both (position below the trigger's row).
+3. **Nit: the CSV label rule assumes column 0 is the label.** Bug class: positional assumption. It is the breaker's r3-m1, not repeated here.
+   - Where: `export.ts:46-51`.
+   - The doc comment's claim is false for per-currency tables, where `currency` is moved first. Not an injection.
+   - Fix: guard by column name (the first non-`currency` text column), or reword the claim.
+4. **Pre-existing: the shared `Table` shows no cue that it scrolls sideways at 375 px.** Bug class: missing scroll affordance.
+   - Where: `components/ui/controls.tsx:177`.
+   - UXL-10 says "wide tables … show they scroll". The ageing table is cut at "0.0" (my `tip-375.png`). The page itself never scrolls sideways.
+
+**Not re-raised (breaker's round 3, Minors):** r3-m2 file name for a part-month range, r3-m4 Escape on the words, r3-m5 year 0000, r3-m6 32 px targets at 720 px and wider.
+
+**Questions (left-out work, P-582):** none new. The follow-up rows for drill-through and overdue-by-person are named in the PR.
+
+## D1–D20 (round 3)
+- D1 4: every BR met.
+- D2 4: line before file.
+- D3 4.
+- D4 N/A.
+- D5 3: export network drop (1).
+- D6 4.
+- D7 N/A.
+- D8 3: "My account › Reports" (accepted, round 2).
+- D9 4.
+- D10 4.
+- D11 3: no error on a dropped export (1).
+- D12 4: tip overlay (2).
+- D13 4: axe 0 serious at 375, 1024 and 1440; keyboard reaches Export.
+- D14 4.
+- D15 5: LCP 388 ms.
+- D16 4: 41 checks with real mutations; no network-failure check.
+- D17 simulated only.
+- D18 4.
+- D19 4: J-79 12/12.
+- D20 simulated only.
+
+## Scorecard (round 3; BIC-11, -13, -14, -18, -19, -20 apply)
+| BIC | R3 | Evidence |
+|---|---|---|
+| 11 | Met | only Retry is filled |
+| 13 | Met | From after To: field error, both dates kept, no query |
+| 14 | Partly | toggletip by keyboard and tap; "Not counted yet" words cover their trigger (2) |
+| 18 | Met | skeletons only while loading; "Fix the dates above" otherwise |
+| 19 | Met | one heading per card; red only for errors |
+| 20 | Met | keyboard-complete; 1024 and 200 % with no sideways scroll |
+
+**Journey score: 8.5/10, pass** (`journey-test-reviewer-2026-11-30.md`).
+
+**Not checked:**
+- a real screen reader;
+- an intended user's unaided walk (D17 and D20 stay with the founder);
+- the walk video (no ffmpeg);
+- the mutations I did not run myself: I confirmed them from the code, and R2-M1 and R2-M2 by running the old and new logic.
+
+**Verdict: Changes.** Fix finding 1, with its failing test first.
+
+Fresh reviewer: Changes c209a4407695742a1090fb66040ab8540e9c203a
