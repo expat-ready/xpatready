@@ -97,3 +97,17 @@ Verdict: Approve
 * **n1 (Minor, new and small): the backstop outlives a reactivation.** Send 25 not-active tries (5 addresses × 5), then reactivate the person. The right password from a new address answers 401 `SIGN_IN_REFUSED` until the 15-minute window passes; after it: 200 `set-up`. This is the accepted per-email backstop residual, now reachable by tries that answer `STAFF_NOT_ACTIVE`. On Cognito it needs the person's real password. No change needed for this PR; it could go in the reactivation help text.
 
 Verdict: Approve
+
+## Round after CI (diff-only, bd5d9f13..e447c84d)
+**Scope:** only `git diff bd5d9f132 e447c84d2` (sign-in.ts `Person.locked` and FIRM_LOCKED, service.ts `localSessionAfterCode`, the migration's grant/revoke pair), run in the working tree at e447c84d2. Scratch harness: `scratchpad/breaker/attack6.mts`. I started no server and dropped every scratch database and cluster.
+* **No token for a locked firm (held).** Right password while locked: 401 `FIRM_LOCKED`, counted like a refusal. From one address: 5 × `FIRM_LOCKED` with 5 "firm locked" lines, then `SIGN_IN_REFUSED` with no line. 20 parallel: 5 × `FIRM_LOCKED` and 15 × `SIGN_IN_REFUSED`. Locked between the steps: `FIRM_LOCKED`, no token. With the lock in flight (a second session holding the firm's staff rows `FOR UPDATE` and setting `SECURITY_LOCK`), the waiting code step answers `FIRM_LOCKED` with no token when the lock commits, and 200 when it rolls back. A token issued before a lock gets 401 `FIRM_LOCKED` on `/me` (main's guard). A deactivated person in a locked firm gets `STAFF_NOT_ACTIVE`.
+* **No leak without the password (held).** Wrong passwords for a locked firm's staff: the usual 401 `SIGN_IN_REFUSED` and "wrong password" lines, no 500. Timing at the limit: 253-256 ms locked, 251-256 ms unknown. The 5 `FIRM_LOCKED` answers before the limit take 8-24 ms, without the floor, but they need the right password and their words differ anyway (the same as `STAFF_NOT_ACTIVE`, round 5).
+* **Migration (held).** In the end state, `nspacl` on public has no `xr_wall_reader=C` and the function's owner and ACL are as before. On the shared local cluster, `has_schema_privilege` stays true only because `xr_wall_reader` is a member of the superuser `xr_studio` there, which this PR did not set up. The clean-cluster checks are authoritative and pass with `PGBIN` unset (runuser, /usr/lib/postgresql/18/bin) on ports 4621-4627:
+  * f4: 9/9, including the grant-first, revoke-after rule;
+  * f5, non-superuser RDS shape: 14/14;
+  * f6: 26/26; f7: 17/17; f8: 15/15.
+
+  The rollback still drops the function.
+* Nit, not a finding: the code door's `FIRM_LOCKED` gives its tries back (`sign-in.ts:228`, before `localSessionAfterCode`). That needs a live attempt and a fresh TOTP step, so it stays bounded.
+
+Verdict: Approve
