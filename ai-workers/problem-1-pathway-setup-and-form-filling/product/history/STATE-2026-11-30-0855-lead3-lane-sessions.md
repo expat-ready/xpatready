@@ -39,3 +39,8 @@ updated: 2026-11-30 09:29 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 ## Lead 3, 10:45 IST check
 - Guards on main green (dispatched run 46356138761); the queue moves: 4 merge batches running (#4392, #4393, #4395, #4400), so no manual merges (each would restart 4 batches).
 - Lead reads posted on qa journeys #4385 (j_60) and #4388 (j_98); #4384 and #4377 read earlier; they go through the queue.
+
+## Lead 3, 10:49 IST (founder: "we have not proven anything so far")
+- Lead reads: #3675 f41f4bfc50 (REVOKE ALL), #3633 e652e45e73 (fail-closed pay), #3635 51cdc5ddcd (temporary GRANT/REVOKE, byte-identical), #3647 pointer; S1's re-wave #4390 approved + records label (4 answers yes).
+- Merged today to main: records and pipeline only (#4363 #4365 #4367 #4371 #3371 #4380); no product merge yet. In the queue now: #3864 (R1.79, the first product item that can reach Works), #4377, #4384, #4385, #4387+#4388.
+- Bottleneck: guards red on main held every merge until #4380 merged at 10:23 IST; now review rounds and Lead reads, then the queue.
