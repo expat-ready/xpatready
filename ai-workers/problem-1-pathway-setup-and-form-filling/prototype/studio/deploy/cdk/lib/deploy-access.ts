@@ -49,11 +49,11 @@ export type Grant = { actions: string[]; resources: string[]; conditions?: Recor
 /** Every statement a stage's role holds, exactly. Resources are written with ${AWS::Partition} and ${AWS::AccountId}. */
 export function grantsFor(s: Stage): Record<string, Grant> {
   return {
-    EcrLogin: { actions: ["ecr:GetAuthorizationToken"], resources: ["*"] }, // AWS: no resource
     // staging's role builds and pushes to both repositories (pushing is not deploying: tags are immutable and nothing
     // runs by tag); production's only checks the digest is in its repository (rollback.sh)
     ...(s === "staging"
-      ? { EcrPush: { actions: ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:CompleteLayerUpload", "ecr:DescribeImages", "ecr:GetDownloadUrlForLayer", "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:UploadLayerPart"], resources: STAGES.map((x) => ARN("ecr", `repository/${repositoryName(x)}`)) } }
+      ? { EcrLogin: { actions: ["ecr:GetAuthorizationToken"], resources: ["*"] }, // AWS: no resource
+          EcrPush: { actions: ["ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:CompleteLayerUpload", "ecr:DescribeImages", "ecr:GetDownloadUrlForLayer", "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:UploadLayerPart"], resources: STAGES.map((x) => ARN("ecr", `repository/${repositoryName(x)}`)) } }
       : { EcrRead: { actions: ["ecr:DescribeImages"], resources: [ARN("ecr", `repository/${repositoryName(s)}`)] } }),
     // production also reads staging's stack: its job refuses a digest staging does not run now (break W4)
     StackRead: { actions: ["cloudformation:DescribeStackEvents", "cloudformation:DescribeStacks", "cloudformation:ListStackResources"], resources: (s === "production" ? [s, other(s)] : [s]).map((x) => ARN("cloudformation", `stack/${stackName(x as Stage)}/*`)) },
@@ -64,6 +64,7 @@ export function grantsFor(s: Stage): Record<string, Grant> {
     BootstrapVersion: { actions: ["ssm:GetParameters"], resources: [ARN("ssm", "parameter/cdk-bootstrap/*/version")] },
     TaskDefinitionRead: { actions: ["ecs:DescribeTaskDefinition"], resources: ["*"] }, // AWS: no resource
     TaskDefinitionRegister: { actions: ["ecs:RegisterTaskDefinition"], resources: ["*"], conditions: { StringEquals: { "aws:RequestedRegion": HOME_REGION } } }, // AWS: no resource
+    // Unconfirmed whether AWS reads a resource here (it may take "*" only); the workflow warns when a deregister is refused
     TaskDefinitionDeregister: { actions: ["ecs:DeregisterTaskDefinition"], resources: [ARN("ecs", `task-definition/${migrationFamily(s)}:*`)] },
     // RunTask on the copy's family only, in the stage's own cluster (CloudFormation names it `xr-<stage>-…`)
     MigrationRun: { actions: ["ecs:DescribeTasks", "ecs:RunTask"], resources: [ARN("ecs", `task-definition/${migrationFamily(s)}:*`), ARN("ecs", `task/${stackName(s)}-*/*`)], conditions: { ArnLike: { "ecs:cluster": ARN("ecs", `cluster/${stackName(s)}-*`) } } },
@@ -126,7 +127,9 @@ const render = (v: unknown): unknown => {
   }
   return v;
 };
-const IAM_TYPES = ["AWS::IAM::OIDCProvider", "AWS::IAM::Role", "AWS::IAM::Policy"];
+/** Exactly these resources and no other (a nested stack, a custom resource, a function or a repository policy could grant
+ *  access the checks below never read). The provider is absent when its ARN comes from context. */
+const STACK_TYPES: Record<string, [number, number]> = { "AWS::IAM::OIDCProvider": [0, 1], "AWS::IAM::Role": [2, 2], "AWS::IAM::Policy": [2, 2], "AWS::CDK::Metadata": [0, 1] };
 const roleOfName = (t: Tpl) => Object.fromEntries(Object.entries(t.Resources ?? {}).filter(([, r]) => r.Type === "AWS::IAM::Role").map(([id, r]) => [String(r.Properties?.RoleName), id]));
 
 /** The stack holds GitHub's provider (or none, with a context ARN), exactly the two roles by name and one policy each,
@@ -136,7 +139,8 @@ const roleOfName = (t: Tpl) => Object.fromEntries(Object.entries(t.Resources ?? 
 export function trustFindings(t: Tpl, subjects: Record<Stage, readonly string[]> = DEPLOY_SUBJECTS): string[] {
   const out: string[] = [];
   const res = Object.entries(t.Resources ?? {});
-  for (const [id, r] of res) if (r.Type.startsWith("AWS::IAM::") && !IAM_TYPES.includes(r.Type)) out.push(`${id}: ${r.Type} in the stack (only the provider, the two roles and their policies may be)`);
+  for (const [id, r] of res) if (!(r.Type in STACK_TYPES)) out.push(`${id}: ${r.Type} in the stack (only the provider, the two roles and their policies may be)`);
+  for (const [type, [min, max]] of Object.entries(STACK_TYPES)) { const n = res.filter(([, r]) => r.Type === type).length; if (n < min || n > max) out.push(`${n} × ${type} in the stack, not ${min === max ? min : `${min}-${max}`}`); }
   const providers = new Set(res.filter(([, r]) => r.Type === "AWS::IAM::OIDCProvider").map(([id]) => id));
   if (providers.size > 1) out.push(`${providers.size} OIDC providers in the stack`);
   for (const id of providers) {

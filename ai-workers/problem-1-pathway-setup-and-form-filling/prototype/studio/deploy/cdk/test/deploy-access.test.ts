@@ -75,6 +75,9 @@ test("PF-8c trust fail: a weakened audience, operator, principal, action, sessio
     ["provider audience widened", (x) => { x.Resources.GitHub.Properties.ClientIdList.push("sigstore"); }, "provider audiences"],
     ["a third role", (x) => { x.Resources.Other = clone(role(x, "staging")); x.Resources.Other.Properties.RoleName = "xr-other"; }, "roles"],
     ["an admin RolePolicy", (x) => { x.Resources.Admin = { Type: "AWS::IAM::RolePolicy", Properties: { RoleName: "xr-github-deploy-staging", PolicyName: "a", PolicyDocument: { Statement: [{ Effect: "Allow", Action: "*", Resource: "*" }] } } }; }, "AWS::IAM::RolePolicy in the stack"],
+    ["a nested stack", (x) => { x.Resources.Nested = { Type: "AWS::CloudFormation::Stack", Properties: { TemplateURL: "https://example.com/t.json" } }; }, "AWS::CloudFormation::Stack in the stack"],
+    ["a custom resource", (x) => { x.Resources.Any = { Type: "Custom::Anything", Properties: {} }; }, "Custom::Anything in the stack"],
+    ["a repository policy", (x) => { x.Resources.Repo = { Type: "AWS::ECR::RepositoryPolicy", Properties: {} }; }, "AWS::ECR::RepositoryPolicy in the stack"],
     ["a managed policy", (x) => { role(x, "staging").Properties.ManagedPolicyArns = ["arn:aws:iam::aws:policy/AdministratorAccess"]; }, "ManagedPolicyArns"],
   ];
   for (const [name, plant, words] of cases) {
@@ -97,7 +100,7 @@ test("PF-8c trust: an existing provider passed by context is trusted by ARN; a m
 test("PF-8c permissions pass: each role holds exactly its stage's grants; production's touch production only", () => {
   assert.deepEqual(permissionFindings(t), []);
   assert.deepEqual(stmts(t, "staging").map((s) => s.Sid), ["EcrLogin", "EcrPush", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]);
-  assert.deepEqual(stmts(t, "production").map((s) => s.Sid), ["EcrLogin", "EcrRead", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]);
+  assert.deepEqual(stmts(t, "production").map((s) => s.Sid), ["EcrRead", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]);
   const text = (s: string) => JSON.stringify(stmts(t, s as "staging"));
   for (const sidName of ["StackUpdate", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]) {
     assert.ok(!JSON.stringify(sid(t, "staging", sidName)).includes("production"), `staging ${sidName} names production`);
@@ -123,7 +126,8 @@ test("PF-8c permissions fail: a wider action, resource, condition or attachment 
     ["iam:CreateRole", "staging", (x) => { stmts(x, "staging").push({ Sid: "Extra", Effect: "Allow", Action: "iam:CreateRole", Resource: "*" }); }, "not one of staging's statements"],
     ["a duplicate Sid with *", "production", (x) => { stmts(x, "production").push({ ...clone(sid(x, "production", "StackUpdate")), Resource: "*" }); }, "named twice"],
     ["NotAction", "staging", (x) => { sid(x, "staging", "EcrLogin").NotAction = "iam:*"; }, "NotAction"],
-    ["a statement removed", "production", (x) => { stmts(x, "production").splice(10, 1); }, "MigrationRoles is missing"],
+    ["ECR login on production", "production", (x) => { stmts(x, "production").push(clone(sid(x, "staging", "EcrLogin"))); }, "not one of production's statements"],
+    ["a statement removed", "production", (x) => { stmts(x, "production").splice(9, 1); }, "MigrationRoles is missing"],
     ["policy on another role", "staging", (x) => { policy(x, "staging").Properties.Roles = [{ Ref: "Other" }]; }, "not exactly one deploy role"],
     ["policy on a user too", "production", (x) => { policy(x, "production").Properties.Users = ["someone"]; }, "not exactly one deploy role"],
   ];

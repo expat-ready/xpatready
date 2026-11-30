@@ -62,9 +62,11 @@ jobs:
           printf '%s' "$PRODUCTION_ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy-production$' || { echo "::error::the repository variable AWS_PRODUCTION_DEPLOY_ROLE_ARN is not the production deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
           # The shared steps are written out in each job (actionlint reads no YAML anchors): they must be identical, so
           # production runs exactly what staging proved
-          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install -q --user --break-system-packages pyyaml==6.0.3
+          python3 -I -c 'import yaml' 2>/dev/null || python3 -m pip install -q --target "$RUNNER_TEMP/py" pyyaml==6.0.3
           python3 -I - .github/workflows/deploy.yml <<'PY'
-          import sys, yaml
+          import os, sys
+          sys.path.insert(0, os.path.join(os.environ.get("RUNNER_TEMP", "/nonexistent"), "py"))
+          import yaml
           w = yaml.safe_load(open(sys.argv[1]))
           SHARED = ("AWS credentials", "the digest running now", "migration task", "the service runs")
           pick = lambda job: [s for s in w["jobs"][job]["steps"] if s.get("name", "").startswith(SHARED)]
@@ -175,17 +177,17 @@ jobs:
           copy=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/copy.json" --query taskDefinition.taskDefinitionArn --output text)
           task=$(aws ecs run-task --cluster "$cluster" --task-definition "$copy" --launch-type FARGATE --count 1 --started-by "deploy-$GITHUB_RUN_ID" \
             --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --query 'tasks[0].taskArn' --output text)
-          [ -n "$task" ] && [ "$task" != None ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || true; echo "::error::the migration task did not start"; exit 1; }
+          [ -n "$task" ] && [ "$task" != None ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || echo "::warning::could not deregister $copy (deregister it by hand; RUNBOOK-deploy.md §4)"; echo "::error::the migration task did not start"; exit 1; }
           echo "migration task $task"
           # Up to 45 minutes (an index build can be slow; the CLI's waiter gives up at 10 while the task runs on)
           status=""
           for _ in $(seq 1 270); do
-            status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text)
+            status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text) || status="" # one failed poll is not the end
             [ "$status" = STOPPED ] && break
             sleep 10
           done
           [ "$status" = STOPPED ] || { echo "::error::the migration task $task still runs after 45 minutes; nothing was deployed. Watch it in the ECS console, then run the deploy again once it stopped (RUNBOOK-deploy.md §4)"; exit 1; }
-          aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || true
+          aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || echo "::warning::could not deregister $copy (deregister it by hand; RUNBOOK-deploy.md §4)"
           read -r code reason < <(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output text --query 'tasks[0].[containers[0].exitCode,stoppedReason]')
           # Its lines stay in CloudWatch (they can name the database host): this public log shows only the outcome
           [ "$code" = 0 ] || { echo "::error::the migration failed (exit $code: $reason); nothing was deployed and the service still runs the earlier digest. Its lines: CloudWatch /xr/$STAGE/app, stream migrate/migrate/${task##*/} (RUNBOOK-deploy.md §4)"; exit 1; }
@@ -213,6 +215,7 @@ jobs:
           if [ -n "$URL" ] && bash "$STUDIO/tools/deploy-smoke.sh" "$URL"; then exit 0; fi
           [ -n "$URL" ] || echo "::error::the repository variable STAGING_URL is not set"
           echo "::error::staging failed its smoke test: putting $PREVIOUS back; production is not deployed"
+          [ "$PREVIOUS" != "$DIGEST" ] || echo "::error::staging ran $DIGEST before this run too (a re-run): there is no earlier digest to put back; choose one (RUNBOOK-deploy.md §3)"
           bash "$STUDIO/tools/rollback.sh" "$PREVIOUS" --stage "$STAGE" || echo "::error::the way back failed too: run tools/rollback.sh $PREVIOUS --stage staging (RUNBOOK-deploy.md §3)"
           exit 1
 
@@ -279,17 +282,17 @@ jobs:
           copy=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/copy.json" --query taskDefinition.taskDefinitionArn --output text)
           task=$(aws ecs run-task --cluster "$cluster" --task-definition "$copy" --launch-type FARGATE --count 1 --started-by "deploy-$GITHUB_RUN_ID" \
             --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --query 'tasks[0].taskArn' --output text)
-          [ -n "$task" ] && [ "$task" != None ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || true; echo "::error::the migration task did not start"; exit 1; }
+          [ -n "$task" ] && [ "$task" != None ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || echo "::warning::could not deregister $copy (deregister it by hand; RUNBOOK-deploy.md §4)"; echo "::error::the migration task did not start"; exit 1; }
           echo "migration task $task"
           # Up to 45 minutes (an index build can be slow; the CLI's waiter gives up at 10 while the task runs on)
           status=""
           for _ in $(seq 1 270); do
-            status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text)
+            status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text) || status="" # one failed poll is not the end
             [ "$status" = STOPPED ] && break
             sleep 10
           done
           [ "$status" = STOPPED ] || { echo "::error::the migration task $task still runs after 45 minutes; nothing was deployed. Watch it in the ECS console, then run the deploy again once it stopped (RUNBOOK-deploy.md §4)"; exit 1; }
-          aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || true
+          aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || echo "::warning::could not deregister $copy (deregister it by hand; RUNBOOK-deploy.md §4)"
           read -r code reason < <(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output text --query 'tasks[0].[containers[0].exitCode,stoppedReason]')
           # Its lines stay in CloudWatch (they can name the database host): this public log shows only the outcome
           [ "$code" = 0 ] || { echo "::error::the migration failed (exit $code: $reason); nothing was deployed and the service still runs the earlier digest. Its lines: CloudWatch /xr/$STAGE/app, stream migrate/migrate/${task##*/} (RUNBOOK-deploy.md §4)"; exit 1; }
@@ -316,5 +319,6 @@ jobs:
           if [ -n "$URL" ] && bash "$STUDIO/tools/deploy-smoke.sh" "$URL"; then exit 0; fi
           [ -n "$URL" ] || echo "::error::the repository variable PRODUCTION_URL is not set"
           echo "::error::production failed its smoke test: putting $PREVIOUS back"
+          [ "$PREVIOUS" != "$DIGEST" ] || echo "::error::production ran $DIGEST before this run too (a re-run): there is no earlier digest to put back; choose one now (RUNBOOK-deploy.md §3)"
           bash "$STUDIO/tools/rollback.sh" "$PREVIOUS" --stage "$STAGE" || echo "::error::the way back failed too: run tools/rollback.sh $PREVIOUS now (RUNBOOK-deploy.md §3)"
           exit 1
