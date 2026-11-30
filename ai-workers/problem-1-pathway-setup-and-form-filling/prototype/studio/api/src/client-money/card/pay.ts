@@ -56,10 +56,11 @@ export async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<
 
 export type PayPorts = { rail: CardRail; audit: AuditPort<Tx>; clock: ClockPort; appUrl: string; scopeOf: ScopeOf; notReady?: string | null };
 
-/** PF-27 stands in here until `firmAllows(firmId, 'pay')` is on main: a firm under a security lock takes no card payment. */
+/** PF-27 stands in here until `firmAllows(firmId, 'PAY')` is on main: a firm in SECURITY_LOCK or PAYMENT_HOLD takes no payment
+ *  (PF-27 brief part 2, DW7; SA-2-35). Break round 8 M1 (#3633): PAYMENT_HOLD was missing. */
 export async function payAllowed(db: Tx | PrismaClient, firmId: string): Promise<boolean> {
   const f = await db.platformFirm.findFirst({ where: { id: firmId }, select: { status: true } });
-  return !!f && f.status !== "SECURITY_LOCK";
+  return !!f && f.status !== "SECURITY_LOCK" && f.status !== "PAYMENT_HOLD";
 }
 
 /** Why an invoice takes no pay link now (null: it does). Full amount only (AG-6-14 rule 2): something must be due. */
@@ -130,8 +131,11 @@ export class CardPay {
   }
 
   private async offline(db: PrismaClient, firmId: string, v: InvoiceView, firm: Firm): Promise<NonNullable<PayAnswer["offline"]>> {
-    const s = await db.moneyPaymentSettings.findFirst({ where: firmScope(firmId), select: { operatingDetails: true } }), details = s?.operatingDetails?.trim() || null;
-    const message = (await payAllowed(db, firmId)) ? CARD_DOWN : NOT_AVAILABLE.replace(" Nothing was charged.", "");
+    // Break round 8 M2 (#3633): a firm that takes no payment (SA-2-35) shows no transfer details either, only the neutral words
+    // and its contact line: a lock answers a suspected takeover, and changed payout details are the usual takeover move.
+    const allowed = await payAllowed(db, firmId);
+    const s = allowed ? await db.moneyPaymentSettings.findFirst({ where: firmScope(firmId), select: { operatingDetails: true } }) : null, details = s?.operatingDetails?.trim() || null;
+    const message = allowed ? CARD_DOWN : NOT_AVAILABLE.replace(" Nothing was charged.", "");
     const reach = [firm.phone, firm.email].filter(Boolean).join(", ");
     return { message, details, contact: details ? null : `Please contact ${firm.name}${reach ? `, ${reach}` : ""} to arrange payment.`, reference: v.number ?? "" };
   }

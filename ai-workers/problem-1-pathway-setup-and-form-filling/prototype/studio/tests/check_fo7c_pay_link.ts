@@ -164,10 +164,13 @@ try {
   await pay(A, I1, "user-R", 40000, "fo7c2a-part-offline");
   const s3 = await call(undefined, "POST", `/public/pay/${T1}/session`), k3 = sessions().at(-1)?.key;
   ok("FO-7c DW5 pass (AG-6-14 rule 2): after 400.00 paid another way, the session is for exactly the 600.00 still due, under a new key", s3.status === 200 && k3?.startsWith(`fo7c-pay-${I1}-1-`) && k3 !== made[0].key && asked.at(-1)?.amountMinor === 60000 && (await call(undefined, "GET", `/public/pay/${T1}`)).body.invoice.dueMinor === 60000, k3);
-  sql(`update platform_firm set status = 'SECURITY_LOCK' where id = '${A}'`);
-  const lg = await call(undefined, "GET", `/public/pay/${T1}`), ls = await call(undefined, "POST", `/public/pay/${T1}/session`); sql(`update platform_firm set status = 'ACTIVE' where id = '${A}'`);
-  ok("FO-7c DW5 fail (PF-27's stand-in): a locked firm's link offers no card and its session is refused in PF-27's neutral words (no word \"lock\")",
-    lg.status === 200 && lg.body.card.offered === false && ls.status === 409 && ls.body.code === "NOT_AVAILABLE" && !/lock/i.test(JSON.stringify([lg.body, ls.body])), [lg.body, ls.body]);
+  for (const st of ["SECURITY_LOCK", "PAYMENT_HOLD"]) {   // break round 8 M1-M2: both refuse paying (PF-27 DW7), and show no transfer details
+    sql(`update platform_firm set status = '${st}' where id = '${A}'`);
+    const lg = await call(undefined, "GET", `/public/pay/${T1}`), ls = await call(undefined, "POST", `/public/pay/${T1}/session`); sql(`update platform_firm set status = 'ACTIVE' where id = '${A}'`);
+    ok(`FO-7c DW5 fail (PF-27's stand-in, ${st}): no card, the session refused in PF-27's neutral words (no "lock", "hold" or "payment hold"), the saved transfer details not shown, only the contact line`,
+      lg.status === 200 && lg.body.card.offered === false && ls.status === 409 && ls.body.code === "NOT_AVAILABLE" && !/lock|hold/i.test(JSON.stringify([lg.body, ls.body]))
+      && sql(`select coalesce(operating_details, '') from money_payment_settings where firm_id = '${A}'`) !== "" && lg.body.offline?.details === null && /^Please contact /.test(lg.body.offline?.contact ?? ""), [lg.body, ls.body]);
+  }
 
   { const U = sql(`insert into money_invoice (firm_id, person_id, currency, created_by, updated_at) values ('${A}', '${PA}', 'USD', 'seed:FO-7c-2a', now()) returning id`);
     sql(`insert into money_invoice_line (firm_id, invoice_id, position, kind, description, quantity, unit_amount_minor, amount_minor, tax_rate_ppm, tax_minor, currency) values ('${A}', '${U}', 1, 'FEE', 'Professional fee (Sample)', 1, 25000, 25000, 0, 0, 'USD')`);
