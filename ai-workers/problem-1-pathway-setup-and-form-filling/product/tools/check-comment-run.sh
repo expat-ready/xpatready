@@ -11,7 +11,9 @@
 #      nightly.yml on main with exactly the parsed inputs, re-runs only a finished failed ci run's failed jobs, replies
 #      with the run or the reason, and never echoes the comment. CI-PRE (P-731): "/run full" dispatches ci.yml on main
 #      with this PR's number and head only, never for a fork or an outsider, and a red run of the same head re-runs
-#      only its failed parts, named in the reply. US$0, no network.
+#      only its failed parts, named in the reply. Throughput change 2: "/run walks j_76 [j_80 …]" dispatches walks.yml
+#      on main with exactly those journeys after checking each against main's journey folder; "/run walks" alone and an
+#      unknown id (j_999) are refused in words, before any dispatch. US$0, no network.
 #   bash product/tools/check-comment-run.sh
 set -u
 . "$(dirname "$0")/guard-test-lib.sh"
@@ -57,6 +59,9 @@ r("a fixed reply only when the parser itself failed (#1658 m3)", len(oops) == 1 
 nw = yaml.safe_load(open(wf.replace("comment-run.yml", "nightly.yml")))
 ni = ((nw.get("on", nw.get(True)) or {}).get("workflow_dispatch") or {}).get("inputs") or {}
 r("nightly.yml takes capabilities, data (six|checkpoint) and request, and names its run by request", set(ni) == {"capabilities", "data", "request"} and ni["data"].get("options") == ["six", "checkpoint"] and "inputs.request" in str(nw.get("run-name")), str(list(ni)) + " " + str(nw.get("run-name")))
+ww = yaml.safe_load(open(wf.replace("comment-run.yml", "walks.yml")))
+wi = ((ww.get("on", ww.get(True)) or {}).get("workflow_dispatch") or {}).get("inputs") or {}
+r("walks.yml takes journeys and request, and names its run by request", set(wi) == {"journeys", "request"} and "inputs.request" in str(ww.get("run-name")) and "walks · " in str(ww.get("run-name")), str(list(wi)) + " " + str(ww.get("run-name")))
 if act:
     r("the second step reads no comment text (its id, a number, only)", not re.search(r"comment\.(?!id\b)", str(act[0].get("env"))), str(act[0].get("env")))
     open(f"{w}/act.sh", "w").write(act[0]["run"])
@@ -74,7 +79,7 @@ ok "write-token.py: no finding on comment-run.yml" "$([ -z "$wt" ] && echo 1 || 
 # --- 2. the parser and gate. parse <assoc> <is_pr> <body> → $W/out (GITHUB_OUTPUT)
 parse() { : > "$W/out"; ( cd "$W" && ASSOC="$1" IS_PR="$2" BODY="$3" GITHUB_OUTPUT="$W/out" bash --noprofile --norc -eo pipefail "$W/parse.sh" ) >/dev/null 2>&1; }
 val() { sed -n "s/^$1=//p" "$W/out"; }
-clean() { ! grep -qv -E '^(action=(nightly|rerun|full|refuse|ignore)|caps=C[0-9.]+( C[0-9.]+)*|data=(six|checkpoint)|reason=[^=]*)$' "$W/out"; }
+clean() { ! grep -qv -E '^(action=(nightly|rerun|full|walks|refuse|ignore)|caps=C[0-9.]+( C[0-9.]+)*|data=(six|checkpoint)|journeys=j_[0-9]+( j_[0-9]+)*|reason=[^=]*)$' "$W/out"; }
 want() {  # want <name> <action> [caps] [data]
   local a c d; a=$(val action); c=$(val caps); d=$(val data)
   local good=1; [ "$a" = "$2" ] || good=0; [ -z "${3+x}" ] || [ "$c" = "$3" ] || good=0; [ -z "${4+x}" ] || [ "$d" = "$4" ] || good=0
@@ -95,6 +100,19 @@ parse MEMBER yes "/run full${CR}${NL}after the fix"; want "pass: a member's /run
 parse OWNER "" "/run full"; want "fail: /run full on an issue, not a pull request, is ignored" ignore
 for b in "/run full now" "/run  full" "/run Full" "/run full 123" "/run full 0123456789abcdef0123456789abcdef01234567" "/run full; id" '/run full $(touch pwned)' "/runfull"; do
   parse OWNER yes "$b"; want "fail: refused $(printf '%q' "$b") (/run full takes nothing: the PR and its head come from GitHub)" refuse
+done
+# Throughput change 2: /run walks
+parse MEMBER yes "/run walks j_76${CR}${NL}after the merge"; want "pass: a member's /run walks j_76 (text below ignored)" walks
+ok "pass: ... the journeys are exactly j_76" "$([ "$(val journeys)" = j_76 ] && echo 1 || echo 0)" "$(cat "$W/out")"
+parse OWNER yes "/run walks j_80 j_6 j_76 j_6"; want "pass: several journeys, sorted by number, once each" walks
+ok "pass: ... j_6 j_76 j_80" "$([ "$(val journeys)" = "j_6 j_76 j_80" ] && echo 1 || echo 0)" "$(cat "$W/out")"
+parse OWNER yes "/run walks j_999"; want "pass: /run walks j_999 has a journey's shape (main's folder decides, in the second step)" walks
+for a in NONE CONTRIBUTOR ""; do parse "$a" yes "/run walks j_76"; want "fail: an outsider's ($(printf '%q' "$a")) /run walks is ignored" ignore; done
+parse OWNER yes "/run walks"; want "fail: refused /run walks with no journey" refuse
+ok "fail: ... the refusal says to name 1 to 20 journeys" "$(grep -q '^reason=name 1 to 20 journeys' "$W/out" && echo 1 || echo 0)" "$(cat "$W/out")"
+for b in "/run walks 76" "/run walks j_076" "/run walks j_0" "/run walks j_1000" "/run walks J_76" "/run walks j76" "/run walks j_76,j_80" "/run walks  j_76" "/run walks j_76 six" \
+         '/run walks j_76 $(touch pwned)' "/run walks j_76;id" "/run walks $(printf 'j_1 %.0s' $(seq 1 21))"; do
+  parse OWNER yes "$b"; want "fail: refused $(printf '%q' "$b")" refuse
 done
 parse OWNER "" "/run nightly C7.3";  want "fail: a comment on an issue, not a pull request, is ignored" ignore
 parse OWNER no "/rerun failed";      want "fail: is_pr other than yes is ignored" ignore
@@ -128,6 +146,8 @@ case "$*" in
   *"/jobs"*) jqf "$@" <<< "${FAKE_JOBS:-{\"jobs\":[]}}";;
   *"ci.yml/runs"*"created="*) jqf "$@" <<< "${FAKE_NEW:-{\"workflow_runs\":[]}}";;
   *"nightly.yml/runs"*) jqf "$@" <<< "${FAKE_NIGHTLY:-{\"workflow_runs\":[]}}";;
+  *"walks.yml/runs"*) jqf "$@" <<< "${FAKE_WALKS:-{\"workflow_runs\":[]}}";;
+  *"/contents/"*) [ "${FAKE_CONTENTS_RC:-0}" = 0 ] || exit 1; [ -n "${FAKE_CONTENTS:-}" ] || FAKE_CONTENTS='[{"name":"j_6.ts","type":"file"},{"name":"j_76.ts","type":"file"},{"name":"j_80.ts","type":"file"},{"name":"fixtures","type":"dir"},{"name":"walk.mjs","type":"file"}]'; jqf "$@" <<< "$FAKE_CONTENTS";;
   *"/pulls/"*) [ -n "${FAKE_PULL:-}" ] || FAKE_PULL='{"head":{"sha":"0123456789abcdef0123456789abcdef01234567","ref":"claude/x","repo":{"full_name":"o/r"}},"state":"open"}'; jqf "$@" <<< "$FAKE_PULL";;
   *"ci.yml/runs"*) jqf "$@" <<< "${FAKE_RUNS:-{\"workflow_runs\":[]}}";;
   *"rerun-failed-jobs"*) exit "${FAKE_RERUN_RC:-0}";;
@@ -137,7 +157,8 @@ GH
 chmod +x "$W/bin/gh"; printf '#!/bin/sh\nexit 0\n' > "$W/bin/sleep"; chmod +x "$W/bin/sleep"
 act() { : > "$W/log"; : > "$W/replies"
   ( cd "$W" && PATH="$W/bin:$PATH" GH_LOG="$W/log" GH_REPLIES="$W/replies" GH_TOKEN=x REPO=o/r PR=7 GITHUB_SERVER_URL=https://github.com \
-      COMMENT_ID="${FAKE_COMMENT_ID:-555}" REVIEWERS="${FAKE_REVIEWERS:-}" THIS_RUN=https://github.com/o/r/actions/runs/1 ACTION="$1" CAPS="${2:-}" DATA="${3:-}" REASON="${4:-}" bash --noprofile --norc -eo pipefail "$W/act.sh" ) >/dev/null 2>&1; echo $?; }
+      COMMENT_ID="${FAKE_COMMENT_ID:-555}" REVIEWERS="${FAKE_REVIEWERS:-}" THIS_RUN=https://github.com/o/r/actions/runs/1 ACTION="$1" CAPS="${2:-}" DATA="${3:-}" REASON="${4:-}" \
+      JOURNEYS="${FAKE_JOURNEYS:-}" JDIR=s/tests/journeys bash --noprofile --norc -eo pipefail "$W/act.sh" ) >/dev/null 2>&1; echo $?; }
 calls() { grep -c "$1" "$W/log"; }
 
 nr() { printf '{"html_url":"https://github.com/o/r/actions/runs/%s","display_title":"%s"}' "$1" "$2"; }
@@ -157,6 +178,34 @@ for bad in "C7.3;id" "C7.3 \$(id)" "" "C7.3${NL}C5.4"; do
 done
 rc=$(act nightly "C7.3" fixture)
 ok "nightly: a data value outside six|checkpoint is refused before any dispatch" "$([ "$rc" != 0 ] && [ "$(calls dispatches)" = 0 ] && echo 1 || echo 0)" "rc $rc"
+
+# Throughput change 2: /run walks in the second step
+WALKS="{\"workflow_runs\":[$(nr 88 'walks · PR #8 comment 999'),$(nr 89 'walks · PR #7 comment 555'),$(nr 87 'walks')]}"
+rc=$(FAKE_JOURNEYS=j_76 FAKE_WALKS="$WALKS" act walks)
+ok "walks: /run walks j_76 dispatches walks.yml on main for j_76 with this comment's tag" "$([ "$rc" = 0 ] && grep -qxF 'api -X POST repos/o/r/actions/workflows/walks.yml/dispatches -f ref=main -f inputs[journeys]=j_76 -f inputs[request]=PR #7 comment 555' "$W/log" && [ "$(calls dispatches)" = 1 ] && echo 1 || echo 0)" "rc $rc; $(tr '\n' '|' < "$W/log")"
+ok "walks: ... reads main's journey folder first, and replies once with its own run's link" "$(grep -qxF 'api -X GET repos/o/r/contents/s/tests/journeys -f ref=main --jq .[] | select(.type == "file") | .name' "$W/log" && [ "$(wc -l < "$W/replies")" = 1 ] && grep -q 'runs/89' "$W/replies" && ! grep -q 'runs/88' "$W/replies" && echo 1 || echo 0)" "$(tr '\n' '|' < "$W/log") $(cat "$W/replies")"
+rc=$(FAKE_JOURNEYS="j_6 j_76 j_80" act walks)
+ok "walks: three known journeys → one dispatch with all three; no run found yet → walks' page" "$([ "$rc" = 0 ] && grep -qF 'inputs[journeys]=j_6 j_76 j_80' "$W/log" && grep -q 'workflows/walks.yml' "$W/replies" && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
+rc=$(FAKE_JOURNEYS=j_999 act walks)
+ok "walks: /run walks j_999 (no such file on main) is refused naming j_999, nothing dispatched" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 0 ] && grep -q 'refused: no journey file on main for j_999' "$W/replies" && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
+rc=$(FAKE_JOURNEYS="j_76 j_7 j_999" act walks)
+ok "walks: one known and two unknown → refused naming both unknown, nothing dispatched (j_7 is not j_76)" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 0 ] && grep -q 'for j_7 j_999 ' "$W/replies" && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
+rc=$(FAKE_JOURNEYS=j_76 FAKE_CONTENTS_RC=1 act walks)
+ok "walks: main's folder cannot be read → says so, step fails, nothing dispatched" "$([ "$rc" != 0 ] && [ "$(calls dispatches)" = 0 ] && grep -q 'could not read the journey folder' "$W/replies" && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
+rc=$(FAKE_JOURNEYS=j_76 FAKE_DISPATCH_RC=1 act walks)
+ok "walks: GitHub refuses the dispatch → says so, step fails" "$([ "$rc" != 0 ] && grep -q 'could not start walks.yml' "$W/replies" && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
+for bad in "j_76;id" "j_76 \$(id)" "" "j_076" "j_76${NL}j_80" "fixtures/j_0_fails"; do
+  rc=$(FAKE_JOURNEYS="$bad" act walks)
+  ok "walks: a tampered journey list $(printf '%q' "$bad") is refused before any API call but the reply" "$([ "$rc" != 0 ] && [ "$(calls dispatches)" = 0 ] && [ "$(calls contents)" = 0 ] && echo 1 || echo 0)" "rc $rc; $(tr '\n' '|' < "$W/log")"
+done
+# End to end: the parser's output into the second step (Done when: j_76 dispatched; /run walks and j_999 refused in words)
+for c in "/run walks j_76" "/run walks" "/run walks j_999"; do
+  parse OWNER yes "$c"; rc=$(FAKE_JOURNEYS="$(val journeys)" act "$(val action)" "" "" "$(val reason)")
+  case "$c" in
+    *j_76) ok "end to end: $c → walks.yml dispatched for j_76" "$([ "$rc" = 0 ] && grep -qF 'walks.yml/dispatches -f ref=main -f inputs[journeys]=j_76 ' "$W/log" && echo 1 || echo 0)" "rc $rc; $(tr '\n' '|' < "$W/log")";;
+    *) ok "end to end: $c → refused in words, nothing dispatched" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 0 ] && grep -q '^\*\*comment-run (D3, P-506):\*\* refused: ' "$W/replies" && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")";;
+  esac
+done
 
 H=0123456789abcdef0123456789abcdef01234567; F=fedcba9876543210fedcba9876543210fedcba98
 runj() { printf '{"id":%s,"status":"%s","conclusion":%s,"html_url":"https://github.com/o/r/actions/runs/%s","head_repository":{"full_name":"%s"},"head_branch":"%s"}' "$1" "$2" "$3" "$1" "${4:-o/r}" "${5:-claude/x}"; }

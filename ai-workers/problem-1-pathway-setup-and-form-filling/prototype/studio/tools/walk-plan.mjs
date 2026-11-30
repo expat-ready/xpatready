@@ -15,7 +15,9 @@
 //     (R1.40 -> j_38), when j_<n>.ts is on main. Skipped with a reason when the PR names no item, or changes nothing the
 //     app runs (no file under APP: a records-only PR leaves main's walk as it was), except a qa PR (title starting
 //     "qa:"; LR-055, OS-07): its verdict is about main as it stands, so the items it names walk on main's head even
-//     when it changes only qa records. At most 20. No
+//     when it changes only qa records. Throughput change 2 (30 Nov): each journey file the merged PR adds or changes
+//     (tests/journeys/j_<n>.ts, still on main) walks too, named by "journey file", even when no item is named: a journey
+//     that lands after its item's merge no longer waits for a dispatch by hand. At most 20. No
 //     fixtures: they ran on the PR; the comment counts real journeys only. walk-report.yml posts the result.
 //   * The fixtures j_0_fails and j_0_throws join every non-empty pull_request and dispatch matrix (the workflow's own
 //     self-test). Zero journeys and no machinery change: an empty matrix with a reason; walks.yml then skips the walk
@@ -88,11 +90,12 @@ function pushPlan({ d, all, title, body, changed, pr }) {
   for (const i of detect(body).items) add(i, "Completes");
   const who = pr ? `#${pr}` : "this push";
   if (!pr) return { matrix: [], reason: "skipped: this push to main is no PR's merge commit (a direct push): nothing to walk", warn: "" };
-  if (!named.size) return { matrix: [], reason: `skipped: ${who}'s title names no R1 item and its body has no Completes line`, warn: "" };
   const ch = changed.map((f) => f.trim()).filter(Boolean), app = ch.filter((f) => APP.some((a) => f.startsWith(a)));
+  const own = all.filter((id) => ch.includes(`${d}/${id}.ts`));   // journey files the PR adds or changes, still on main
+  if (!named.size && !own.length) return { matrix: [], reason: `skipped: ${who}'s title names no R1 item, its body has no Completes line and it changes no journey file`, warn: "" };
   const items = [...named.keys()].sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)));
   const qa = isQaTitle(title);
-  if (!app.length && !qa) return { matrix: [], reason: `skipped: ${who} names ${items.join(" ")} but changes nothing the app or a journey runs (${ch.length} file(s), none under studio/, contracts/, p2/ or p5/): main's walk is as before`, warn: "" };
+  if (!app.length && !qa && !own.length) return { matrix: [], reason: `skipped: ${who} names ${items.join(" ")} but changes nothing the app or a journey runs (${ch.length} file(s), none under studio/, contracts/, p2/ or p5/): main's walk is as before`, warn: "" };
   const by = new Map(), why = [];
   for (const item of items) {
     const id = journeyOf(item).replace(/^tests\/journeys\/|\.ts$/g, "");
@@ -100,8 +103,9 @@ function pushPlan({ d, all, title, body, changed, pr }) {
     const e = by.get(id) ?? { name: id, file: id, expect: "pass", items: [], via: [] };
     e.items.push(item); e.via.push(named.get(item)); by.set(id, e);
   }
+  for (const id of own) { const e = by.get(id) ?? { name: id, file: id, expect: "pass", items: [], via: [] }; e.via.push("journey file"); by.set(id, e); }
   let matrix = [...by.values()].sort((a, b) => byNum(a.name, b.name)).map((e) => ({ ...e, items: e.items.join(" "), via: [...new Set(e.via)].join(", ") }));
-  for (const e of matrix) why.push(`${e.name}: ${e.items} (${e.via})`);
+  for (const e of matrix) why.push(`${e.name}: ${e.items || "its own file changed"} (${e.via})`);
   let warn = "";
   if (matrix.length > CAP) { warn = `${matrix.length} journeys named (over ${CAP}): walking the first ${CAP}; not walked: ${matrix.slice(CAP).map((e) => e.name).join(" ")}`; matrix = matrix.slice(0, CAP); }
   if (!matrix.length) return { matrix, reason: `skipped: ${who}: ${why.join("; ")}`, warn };
@@ -163,9 +167,11 @@ export function walkPlan({ event, jdir, want = "", changed = [], body = "", titl
 }
 
 /** The merged PR's comment from a push plan and its walks' walk.json files (walk-report.yml). null: nothing to post. */
-const VIA = /^(title|Completes|title and Completes)(, (title|Completes|title and Completes))*$/;
-/** A plan entry the comment may show: walks' artifact is data, so its values must be what pushPlan writes (review m3). */
-const shaped = (j) => !!j && ID.test(String(j.name)) && /^R1\.[1-9]\d{0,2}( R1\.[1-9]\d{0,2})*$/.test(String(j.items)) && VIA.test(String(j.via));
+const VIA = /^(title|Completes|title and Completes|journey file)(, (title|Completes|title and Completes|journey file))*$/;
+/** A plan entry the comment may show: walks' artifact is data, so its values must be what pushPlan writes (review m3);
+ *  no item only for a journey walked because its own file changed. */
+const shaped = (j) => !!j && ID.test(String(j.name)) && VIA.test(String(j.via))
+  && (/^R1\.[1-9]\d{0,2}( R1\.[1-9]\d{0,2})*$/.test(String(j.items)) || (j.items === "" && String(j.via).split(", ").includes("journey file")));
 export function walkComment({ plan, results, runId, runUrl, sha, attempt = "" }) {
   if (!plan || !Array.isArray(plan.matrix) || !plan.matrix.length || !/^[1-9]\d{0,6}$/.test(String(plan.pr ?? ""))) return null;
   const bad = plan.matrix.filter((j) => !shaped(j)).length, good = plan.matrix.filter(shaped);
@@ -186,7 +192,7 @@ export function walkComment({ plan, results, runId, runUrl, sha, attempt = "" })
     "",
     "| Journey | Item (named by) | Verdict | PASS | FAIL | HELD | Exit | Seconds |",
     "|---|---|---|---|---|---|---|---|",
-    ...rows.map(({ j, w, verdict }) => `| ${j.name} | ${j.items ?? "-"} (${j.via ?? "-"}) | ${verdict} | ${cell(w?.pass)} | ${cell(w?.fail)} | ${cell(w?.held)} | ${cell(w?.exit)} | ${cell(w?.seconds)} |`),
+    ...rows.map(({ j, w, verdict }) => `| ${j.name} | ${j.items || "-"} (${j.via ?? "-"}) | ${verdict} | ${cell(w?.pass)} | ${cell(w?.fail)} | ${cell(w?.held)} | ${cell(w?.exit)} | ${cell(w?.seconds)} |`),
   ];
   const lines = rows.flatMap(({ j, w }) => (Array.isArray(w?.failed) ? w.failed.slice(0, 5).map((l) => `${j.name}: ${clean(l)}`) : []));
   const none = rows.filter((r) => !r.w).map((r) => r.j.name);
@@ -264,6 +270,15 @@ export function selftest() {
     const forged = { ...plan14, matrix: [{ name: "../../etc", file: "x", expect: "pass", items: "R1.3", via: "title" }, { name: "j_3", file: "j_3", expect: "pass", items: "R1.3 <img>", via: "title" }, { name: "j_5", file: "j_5", expect: "pass", items: "R1.5", via: "@someone" }, plan14.matrix[0]] };
     const c17 = walkComment({ plan: forged, results: rdir, runId: "9", runUrl: "u", sha: "s" }) ?? "";
     t("T17 plan entries not shaped as a journey id, R1 ids and a fixed \"named by\" are not shown, only counted", /: 1 PASS, 0 FAIL of 1 journey\n/.test(c17) && c17.includes("3 plan entries not shown") && !/etc|<img>|@someone/.test(c17), c17);
+    // Throughput change 2: a merged PR changing a journey file walks it on main, item named or not.
+    const p19 = [push("qa: journey j_4 for R1.4", "", [`${J}/j_4.ts`]), push("tooling: no item", "", [`${J}/j_4.ts`, `${J}/j_99.ts`]), push("runtime: R1.3", "", [app, `${J}/j_3.ts`, `${J}/j_6.ts`])];
+    t("T19 a merged PR adding or changing j_<n>.ts walks it on main (named by \"journey file\"), with no item named too; a journey file not on main is not walked; an item's journey whose file also changed is one entry",
+      names(p19[0]) === "j_4" && p19[0].matrix[0].via === "title, journey file" && names(p19[1]) === "j_4" && p19[1].matrix[0].items === "" && p19[1].matrix[0].via === "journey file"
+      && names(p19[2]) === "j_3 j_6" && p19[2].matrix[0].via === "title, journey file" && p19[2].matrix[1].items === "", p19);
+    put("results/walk-result-j_4/walk.json", JSON.stringify({ exit: 0, pass: 3, fail: 0, held: 0, seconds: 20, failed: [] }));
+    const c19 = walkComment({ plan: p19[1], results: rdir, runId: "5", runUrl: "u", sha: "s" }) ?? "";
+    t("T19b the comment shows a journey-file walk with \"-\" as its item; an item-less entry not named by \"journey file\" is not shown", c19.includes("| j_4 | - (journey file) | PASS | 3 | 0 | 0 | 0 | 20 |")
+      && walkComment({ plan: { ...p19[1], matrix: [{ ...p19[1].matrix[0], via: "title" }] }, results: rdir, runId: "5", runUrl: "u", sha: "s" }) === null, c19);
     for (let n = 1; n <= 25; n++) put(`${J}/j_${n}.ts`, "");
     const p18 = push(`runtime: ${Array.from({ length: 25 }, (_, i) => `R1.${i + 1}`).join(", ")}`, "", [app]);
     t("T18 a merged PR naming 25 items walks the first 20 and warns naming the rest", p18.matrix.length === 20 && /25 journeys named \(over 20\): walking the first 20; not walked: j_21 j_22 j_23 j_24 j_25$/.test(p18.warn), { n: p18.matrix.length, warn: p18.warn });
@@ -274,7 +289,7 @@ export function selftest() {
 function main(argv) {
   const [cmd] = argv, opt = {};
   for (let i = cmd === "selftest" || cmd === "comment" ? 1 : 0; i < argv.length; i++) if (argv[i].startsWith("--")) opt[argv[i].slice(2)] = argv[++i] ?? "";
-  if (cmd === "selftest") { const f = selftest(); for (const l of f) console.log(`FAIL  walk-plan ${l}`); console.log(f.length ? `walk-plan self-test: ${f.length} failed` : "PASS  walk-plan self-test: T1-T18 hold (with T1b, T5b, T5c, T9b, T12b)"); return f.length ? 1 : 0; }
+  if (cmd === "selftest") { const f = selftest(); for (const l of f) console.log(`FAIL  walk-plan ${l}`); console.log(f.length ? `walk-plan self-test: ${f.length} failed` : "PASS  walk-plan self-test: T1-T19 hold (with T1b, T5b, T5c, T9b, T12b, T19b)"); return f.length ? 1 : 0; }
   const file = (k) => (opt[k] && existsSync(opt[k]) ? readFileSync(opt[k], "utf8") : "");
   if (cmd === "comment") {
     let plan = null; try { plan = JSON.parse(file("plan")); } catch { plan = null; }
