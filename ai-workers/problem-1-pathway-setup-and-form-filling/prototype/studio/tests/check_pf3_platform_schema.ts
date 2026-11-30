@@ -7,7 +7,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CSW1_PART2 } from "./runtime/sample-firms.ts";
 import { firmScope, FirmScopeError, inFirm } from "../api/src/platform/firm-scope.ts";
@@ -77,7 +77,12 @@ try {
   // firm keys, a case with no platform firm named) run on the migrations before it; part 2 has its own suite check_csw1_part2.ts.
   for (const d of all.filter((x) => x >= NEW && x < CSW1_PART2)) psql(DEMO, ["-f", join(MIG, d, "migration.sql")]);
   ok("PF-3 pass: the migration applies to a demo-data copy and leaves its rows as they were", sql(DEMO, `select (select count(*) from runtime_case) || ':' || (select count(*) from audit_event) || ':' || (select string_agg(firm_key || '/' || case_number, ',' order by id) from runtime_case)`) === before, before);
-  ok("PF-3 pass: migrate diff after it on the demo-data copy names no PF-3 table or type", platformDiff(DEMO).length === 0, platformDiff(DEMO));
+  // The demo copy stops before CS-W1 part 2, so a later migration's own tables and types are absent here by design (PF-26
+  // part 2's platform_person_export, re-stamped after it): left out of this diff by name. The empty database above gets
+  // every migration and its diff still names them all.
+  const notOnDemo = all.filter((x) => x >= CSW1_PART2).flatMap((d) => [...readFileSync(join(MIG, d, "migration.sql"), "utf8").matchAll(/CREATE\s+(?:TABLE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?/gi)].map((m) => m[1]));
+  const demoDiff = platformDiff(DEMO).filter((l) => !notOnDemo.some((n) => new RegExp(`\\b${n}\\b`).test(l)));
+  ok("PF-3 pass: migrate diff after it on the demo-data copy names no PF-3 table or type (tables and types of migrations not applied here left out)", demoDiff.length === 0, demoDiff);
 
   // ------------------------------------------------------------------------------------------------- catalogues (data)
   // Keys later rows add to the catalogue (P-601; Lead B on #1753): Appendix C is asserted exactly for SA-06's own keys, and
