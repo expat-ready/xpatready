@@ -38,10 +38,13 @@ enum PlatImportRowOutcome {
   ERROR
 }
 
-/// A row's phase: a dry run's preview (writes nothing to target records, AG-18-15) or the run's result.
+/// A row's phase: a dry run's preview (writes nothing to target records, AG-18-15), the run's result, or the undo's
+/// result for one record the run created or merged (PF-10b part 2, AG-18-40, -41: CREATE removed, MERGE restored, SKIP
+/// kept as worked on since, ERROR not undone; migration <stamp>_platform-import__pf10b_undo).
 enum PlatImportRowPhase {
   DRY_RUN
   RUN
+  UNDO
 }
 
 /// One import of one file into one target (AG-18-52: scoped to the importer's firm). mapping is the column → field map

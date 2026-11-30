@@ -12,6 +12,15 @@
 //       a job, never in the request; each row once; a merge fills only empty fields; a stopped job resumes and decides
 //       as the preview did; a row the target refuses is an error and the run goes on; a re-import creates nothing;
 //   DW6 firm walls, permission keys, one audit line per step (counts only).
+// Part 2 (AG-18-17, -21, -22, -39, -40, -41):
+//   DW7 the result report: every row's outcome, record, reasons in words, a row that differs from the preview marked, the
+//       row's cells formula-safe (a =HYPERLINK cell stored as text, neutralised in the report); refused before the end,
+//       to another firm and without the key;
+//   DW8 the notification: the importer told once when a run ends (completed, partly, failed) and when an undo ends; a
+//       notification that cannot be written rolls the finish back (the job runs again); its label for readers who may;
+//   DW9 the undo: refused without the key, unconfirmed, for an import that made nothing, past its 14 days (in words), and
+//       while a later import merged into its records; removes what it created, puts back a merge's before-image, keeps
+//       a record worked on since (listed with its reason), resumes after a stop touching each record once; UNDONE.
 // A scratch database and a Nest app of PF-4's guard and this row's classes with the local stand-in sign-in. US$0.
 //   tsx studio/tests/check_pf10b_import_engine.ts
 import "reflect-metadata";
@@ -26,6 +35,7 @@ import { fakeFiles } from "../ports/files.ts";
 import { ImportTargetUnavailable, ImportTargets, type Existing, type ImportTarget } from "../ports/import-target.ts";
 import { FakeClock } from "../ports/clock.ts";
 import { fakeJobs } from "../ports/jobs.ts";
+import { fakeNotifications } from "../ports/notifications.ts";
 import { CsvRefused, MAX_ROWS, readCsv, safeCell } from "../api/src/platform/import/csv.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
@@ -56,7 +66,8 @@ ok("PF-10b DW1 fail: a header over 200 UTF-16 units (101 emoji: re-review N1) or
 ok("PF-10b DW1 pass (break F7): a CR-only ';' file and a line of spaces only", readCsv(enc("a;b\r1;2,5\r  \r")).rows.map((r) => r.join("|")).join("/") === "1|2,5");
 // ------------------------------------------------- the test target: a real table, written in the engine's transaction
 type Tx = { $queryRaw: <T>(q: TemplateStringsArray, ...v: unknown[]) => Promise<T>; $executeRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<number> };
-let unavailableAt: string | null = null;
+let unavailableAt: string | null = null, unavailableRemove: string | null = null;
+const sinceSeen = new Map<string, Date>();   // break F2: the time each undo measures "worked on since" from, by record
 const testTarget: ImportTarget<unknown> = {
   key: "test_contact", label: "Test contacts", recordKind: "test_contact", personalData: true, version: 1, keyField: "email",
   fields: [
@@ -84,12 +95,24 @@ const testTarget: ImportTarget<unknown> = {
     for (const f of fields) await (tx as Tx).$executeRaw`update test_contact set city = case when ${f} = 'city' then ${v[f]} else city end, consent = case when ${f} = 'consent' then ${v[f]} else consent end where id = ${e.id}::uuid`;
     return { before: e.values };
   },
+  async workedOnSince(tx, firmId, id, w) {
+    sinceSeen.set(id, w.since);
+    const [r] = await (tx as Tx).$queryRaw<{ edited: boolean }[]>`select edited from test_contact where firm_id = ${firmId}::uuid and id = ${id}::uuid`;
+    return !r ? "gone" : r.edited ? "edited_since" : null;
+  },
+  async remove(tx, _ctx, id) {
+    if (unavailableRemove === id) { unavailableRemove = null; throw new ImportTargetUnavailable(); }
+    await (tx as Tx).$executeRaw`delete from test_contact where id = ${id}::uuid`;
+  },
+  async restore(tx, _ctx, id, before, _values) {
+    await (tx as Tx).$executeRaw`update test_contact set city = case when ${before.city === null} then null else city end, consent = case when ${before.consent === null} then null else consent end where id = ${id}::uuid`;
+  },
 };
 // --------------------------------------------------------------------------------------------- the scratch database
 execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
 for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [urlOf(DB), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
 // The name check stands for a target that refuses a row on write (its own key or check): break M2, M3.
-sql("create table test_contact (id uuid primary key, firm_id uuid not null, name text check (name <> 'Refused'), email text, city text, consent text, unique (firm_id, email))");
+sql("create table test_contact (id uuid primary key, firm_id uuid not null, name text check (name <> 'Refused'), email text, city text, consent text, edited boolean not null default false, unique (firm_id, email))");
 process.env.DATABASE_URL = urlOf(DB);
 for (const k of ["PLATFORM_IDENTITY", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET"]) delete process.env[k];
 process.env.PLATFORM_ENVIRONMENT = "local";
@@ -104,14 +127,16 @@ const { PlatformIdentityController } = await import("../api/src/platform/identit
 const { ImportService } = await import("../api/src/platform/import/engine.ts");
 const { ImportController } = await import("../api/src/platform/import/routes.ts");
 const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
-const { default: feature, registerImportJobs } = await import("../api/src/features/platform-import.ts");
+const { default: feature, registerImportJobs, importLabels } = await import("../api/src/features/platform-import.ts");
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
 const clock = new (class extends PlatformClock { t = Date.now(); override now() { return this.t; } })();
 const local = new LocalIdentity("pf10b-check-signing-key-0123456789abcdef", () => clock.now());
 const targets = new ImportTargets<unknown>();
 targets.register(testTarget);
-const files = fakeFiles(), jclock = new FakeClock(), jobs = fakeJobs(jclock);
+const files = fakeFiles(), jclock = new FakeClock(), jobs = fakeJobs(jclock), notes = fakeNotifications({ now: () => jclock.now() });
+let notifyFails = false;   // DW8: the notification cannot be written → the finish rolls back
+const notifications = { notify: async (tx: unknown, r: { staffId: string }, k: never, i: { kind: never; id: string }) => { if (notifyFails) throw new Error("notification store down"); await notes.notify(tx, r, k, i); } };
 const contacts = () => Number(sql("select count(*) from test_contact"));
 const contact = (email: string) => JSON.parse(sql(`select coalesce(row_to_json(c)::text, 'null') from test_contact c where email = '${email}'`) || "null");
 
@@ -130,12 +155,12 @@ let app: { close(): Promise<void> } | null = null;
 try {
   let svc: InstanceType<typeof ImportService> | null = null;
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
-    { provide: ImportService, useFactory: (d: InstanceType<typeof Db>) => (svc = new ImportService({ db: d, audit: auditEvent, files, targets: targets as never, jobs, now: () => jclock.now() })), inject: [Db] }];
+    { provide: ImportService, useFactory: (d: InstanceType<typeof Db>) => (svc = new ImportService({ db: d, audit: auditEvent, files, targets: targets as never, jobs, notifications: notifications as never, now: () => jclock.now() })), inject: [Db] }];
   @Module({ controllers: [PlatformIdentityController, ImportController] as never[], providers: providers as never[] }) class TestApp {}
   const nest = await NestFactory.create(TestApp, { logger: false }); await nest.listen(0, "127.0.0.1"); app = nest;
   base = `http://127.0.0.1:${(nest.getHttpServer().address() as { port: number }).port}`;
   await registerImportJobs(jobs, svc!);
-  ok("setup: the feature registers the controller, the registry, the service and the job's handler", feature.controllers.length === 1 && feature.controllers[0] === ImportController && feature.providers.length === 3);
+  ok("setup: the feature registers the controller, the registry, the service and the job's handler", feature.controllers.length === 1 && feature.controllers[0] === ImportController && feature.providers.length === 4);
 
   await seedSampleFirms(db);
   const FIRM_A = (await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } })).id;
@@ -224,6 +249,94 @@ try {
   const otherFirm = await call("GET", `/api/platform/imports/${B1}`, { token: tS }), otherRows = await call("GET", `/api/platform/imports/${B1}/rows`, { token: tS });
   ok("PF-10b DW6 fail: firm B's Owner gets 404 for firm A's import and its rows", otherFirm.status === 404 && otherRows.status === 404, otherFirm.body);
   ok("PF-10b DW6 pass: one audit line per step (3 uploads, 5 dry runs, 3 starts, 3 finishes), none naming a person's value", lines("platform.import.uploaded") === 3 && lines("platform.import.dry_run") === 5 && lines("platform.import.started") === 3 && lines("platform.import.finished") === 3 && !sql("select string_agg(summary || detail::text, ' ') from audit_event where action like 'platform.import.%'").includes("client.test"));
+
+  // --------------------------------------------------------------------------------------------- DW7: the result report
+  const staffR = sql(`select importer_staff_id from plat_import_batch where id = '${B1}'`);
+  const csvOf = (r: Res) => String(r.body).replace(/^﻿/, "").split("\r\n").filter(Boolean);
+  const rep1 = await call("GET", `/api/platform/imports/${B1}/report`, { token: tR }), l1 = csvOf(rep1);
+  ok("PF-10b DW7 pass: the result report of import 1: a header and one line per row — outcome, record, reasons in words, then the row's cells (AG-18-21)",
+    rep1.status === 200 && l1[0] === "Row,Outcome,Different from the preview,Record,Reasons,Undo,Full name,E-mail,City,Marketing" && l1.length === 6
+      && l1[1].startsWith("1,Created,,test_contact/") && l1[2].startsWith(`2,Merged,,test_contact/${KNOWN},`) && l1[3].startsWith("3,Not imported,,,Email: is not an email address,,Client C,not-an-email") && /^4,Skipped,,,Email: is the same as an earlier row/.test(l1[4]), l1);
+  const rep3 = csvOf(await call("GET", `/api/platform/imports/${u3.body.id}/report`, { token: tR }));
+  ok("PF-10b DW7 pass: a row whose outcome differs from the preview is marked (AG-18-17): row 4 \"Yes (preview: Created)\"", rep3[4].startsWith("4,Not imported,Yes (preview: Created),,row: could not be saved") && rep3[5].startsWith("5,Created,,"), rep3);
+  const FX = "Full name,E-mail,City\r\n\"=HYPERLINK(\"\"http://evil.test\"\",\"\"x\"\")\",fx@x.test,@SUM(1)\r\n";
+  const uf = await upload(tR, FX, "target=test_contact&source=Formula"), df = await dry(tR, uf.body.id, { columns: { "Full name": "name", "E-mail": "email", City: "city" } });
+  const notReady = await call("GET", `/api/platform/imports/${uf.body.id}/report`, { token: tR });
+  ok("PF-10b DW7 fail: the report before the import has run → 409 NOT_FINISHED in words", notReady.status === 409 && notReady.body.code === "NOT_FINISHED" && /when the import has finished/.test(notReady.body.detail), notReady.body);
+  await run(tR, uf.body.id, df.body.dryRunHash);
+  const UF = uf.body.id as string, repF = await call("GET", `/api/platform/imports/${UF}/report`, { token: tR }), lf = csvOf(repF);
+  ok("PF-10b DW7 pass: a =HYPERLINK cell is stored as the text it is (never evaluated, AG-18-6) …", contact("fx@x.test")?.name === "=HYPERLINK(\"http://evil.test\",\"x\")", contact("fx@x.test"));
+  ok("PF-10b DW7 fail: … and the report neutralises it and the @ cell: each starts with a quote mark, so a spreadsheet never runs it (AG-18-21)",
+    lf[1].includes("\"'=HYPERLINK(\"\"http://evil.test\"\",\"\"x\"\")\"") && lf[1].endsWith(",'@SUM(1)") && !/(^|,)[=@+]/.test(lf[1]) && repF.status === 200, lf);
+  const repB = await call("GET", `/api/platform/imports/${B1}/report`, { token: tS }), repO = await call("GET", `/api/platform/imports/${B1}/report`, { token: tO });
+  ok("PF-10b DW7 fail: firm B's Owner → 404; a Case Officer without agent/import:view-report → 403", repB.status === 404 && repO.status === 403, [repB.status, repO.status]);
+  ok("PF-10b DW7 pass: each download is one audit line, counts only (no cell's value)", lines("platform.import.report_downloaded") === 3 && !sql("select string_agg(summary || detail::text, ' ') from audit_event where action = 'platform.import.report_downloaded'").includes("client.test"));
+  // --------------------------------------------------------------------------------------------- DW8: the notification
+  const told = (id: string) => notes.sent().filter((n) => n.kind === "import-finished" && n.item.kind === "import" && n.item.id === id);
+  ok("PF-10b DW8 pass: the importer was told once for each run that ended: partly (import 1), failed (the re-import), completed (the formula file) (AG-18-22)",
+    [B1, up2.body.id, UF].every((id) => told(id).length === 1 && told(id)[0].staffId === staffR), notes.sent());
+  const un = await upload(tR, "Full name,E-mail\r\nNia,nia@x.test\r\n", "target=test_contact&source=Notify"), dn = await dry(tR, un.body.id, { columns: { "Full name": "name", "E-mail": "email" } });
+  notifyFails = true;
+  await run(tR, un.body.id, dn.body.dryRunHash);
+  ok("PF-10b DW8 fail: the notification cannot be written → the finish rolls back: the import stays RUNNING, no finish line (fail-closed, P-607)", (await view(un.body.id)).state === "RUNNING" && told(un.body.id).length === 0 && lines("platform.import.finished") === 4);
+  notifyFails = false; await jclock.advance({ minutes: 1 });
+  await run(tR, un.body.id, dn.body.dryRunHash);
+  ok("PF-10b DW8 pass: run again → COMPLETED, the row written once, the importer told once", (await view(un.body.id)).state === "COMPLETED" && told(un.body.id).length === 1 && Number(sql("select count(*) from test_contact where email = 'nia@x.test'")) === 1);
+  const readerR = { staffId: staffR, firmId: FIRM_A, firmKey: "sample-firm", roles: ["OWNER"], keys: ["agent/import:view-report"], duties: [], authTime: 0, via: "local" as const };
+  const lab = await importLabels(db, targets as never, readerR, [B1]), labNoKey = await importLabels(db, targets as never, { ...readerR, keys: [] }, [B1]);
+  const FIRM_S = sql("select id from platform_firm where key = 'sample-solo'"), labOther = await importLabels(db, targets as never, { ...readerR, firmId: FIRM_S }, [B1]);
+  ok("PF-10b DW8 pass/fail: the notification's label names the import and opens its page; none without the key or for another firm",
+    lab.get(B1)?.label === "Import of test contacts from Old CRM: done with errors" && lab.get(B1)?.link === `/platform/import/${B1}` && labNoKey.size === 0 && labOther.size === 0, [...lab]);
+  // --------------------------------------------------------------------------------------------- DW9: the undo
+  const undo = async (token: string, id: string, body: unknown = { confirm: true }) => { const r = await call("POST", `/api/platform/imports/${id}/undo`, { token, body }); await jobs.runDue(); return r; };
+  // Break F4: another import into the same target still running may yet merge into these records → refused until it ends.
+  const ur = await upload(tR, "Full name,E-mail\r\nRay,ray@x.test\r\n", "target=test_contact&source=Running"), drr = await dry(tR, ur.body.id, { columns: { "Full name": "name", "E-mail": "email" } });
+  notifyFails = true; await run(tR, ur.body.id, drr.body.dryRunHash); notifyFails = false;
+  const whileRunning = await undo(tR, B1);
+  ok("PF-10b DW9 fail (break F4): another import into this kind of record still running → 409 IMPORT_RUNNING in words, nothing undone", (await view(ur.body.id)).state === "RUNNING" && whileRunning.status === 409 && whileRunning.body.code === "IMPORT_RUNNING" && /is running: undo this one when it has finished/.test(whileRunning.body.detail) && (await view(B1)).state === "PARTIAL", whileRunning.body);
+  await jclock.advance({ minutes: 1 }); await run(tR, ur.body.id, drr.body.dryRunHash);
+  ok("PF-10b DW9 pass: once it has finished the way is clear (COMPLETED)", (await view(ur.body.id)).state === "COMPLETED");
+  const noUndoKey = await undo(tO, B1), noConfirm = await undo(tR, B1, {}), nothing = await undo(tR, up2.body.id), wall = await undo(tS, B1);
+  ok("PF-10b DW9 fail: a Case Officer (no agent/import:undo) → 403; no confirmation → 422; an import that made nothing → 409 NOTHING_TO_UNDO; firm B → 404",
+    noUndoKey.status === 403 && noConfirm.status === 422 && nothing.status === 409 && nothing.body.code === "NOTHING_TO_UNDO" && /added nothing/.test(nothing.body.detail) && wall.status === 404 && (await view(B1)).state === "PARTIAL", [noUndoKey.status, noConfirm.body, nothing.body, wall.status]);
+  // A later import merges into Cy (made by the resume import): that import must be undone first (AG-18-41).
+  const ul = await upload(tR, "Full name,E-mail,City\r\nCy,cy@x.test,Paris\r\n", "target=test_contact&source=Later"), dl = await dry(tR, ul.body.id, { columns: { "Full name": "name", "E-mail": "email", City: "city" } });
+  await run(tR, ul.body.id, dl.body.dryRunHash);
+  const blocked = await undo(tR, u3.body.id);
+  ok("PF-10b DW9 fail: a later import merged into one of its records → 409 LATER_IMPORT naming it: undo that one first", contact("cy@x.test")?.city === "Paris" && blocked.status === 409 && blocked.body.code === "LATER_IMPORT" && /later import \(from Later, .*\) added to records of this one: undo that import first/.test(blocked.body.detail) && blocked.body.laterImportId === ul.body.id, blocked.body);
+  const undoLater = await undo(tR, ul.body.id), vl = await view(ul.body.id);
+  ok("PF-10b DW9 pass: undo the later import → UNDONE: Cy's city put back to empty (its before-image), Cy kept (the earlier import made it)", undoLater.status === 201 && undoLater.body.state === "UNDOING" && vl.state === "UNDONE" && JSON.stringify(vl.undo) === JSON.stringify({ removed: 0, restored: 1, kept: 0, errors: 0 }) && contact("cy@x.test")?.city === null && contact("cy@x.test")?.name === "Cy", vl);
+  sql("update test_contact set edited = true where email = 'dup@x.test'");   // someone worked on Ann since the import
+  const u3undo = await undo(tR, u3.body.id), v3u = await view(u3.body.id);
+  const kept = (await call("GET", `/api/platform/imports/${u3.body.id}/rows?phase=UNDO&outcome=SKIP`, { token: tR })).body;
+  ok("PF-10b DW9 pass: now the resume import's undo runs: Zed and Cy removed; Ann, edited since, kept — UNDONE with 2 removed, 1 kept (AG-18-40, -41)",
+    u3undo.status === 201 && v3u.state === "UNDONE" && JSON.stringify(v3u.undo) === JSON.stringify({ removed: 2, restored: 0, kept: 1, errors: 0 }) && contact("crash@x.test") === null && contact("cy@x.test") === null && contact("dup@x.test")?.name === "Ann", v3u);
+  ok("PF-10b DW9 fail: the record worked on since is not touched and is listed for the importer with its reason in words", kept.phase === "UNDO" && kept.total === 1 && kept.rows[0].row === 3 && kept.rows[0].reasons[0].words === "Record: was edited since the import", kept);
+  // Import 1: the store is down while Client A is removed → the undo job stops; Undo again resumes, each record once.
+  const aId = contact("a@client.test").id as string;
+  unavailableRemove = aId;
+  const u1 = await undo(tR, B1);
+  ok("PF-10b DW9 (store down): the undo answers at once UNDOING; its job stopped at Client A, nothing undone yet", u1.status === 201 && u1.body.state === "UNDOING" && (await view(B1)).state === "UNDOING" && contact("a@client.test") !== null, u1.body);
+  await jclock.advance({ minutes: 1 });
+  await undo(tR, B1);
+  const v1u = await view(B1), bb = contact("b@client.test");
+  ok("PF-10b DW9 pass: Undo again resumes → UNDONE: Client A (created) removed; Client B (merged) back to its before-image — city and consent empty, its name kept",
+    v1u.state === "UNDONE" && JSON.stringify(v1u.undo) === JSON.stringify({ removed: 1, restored: 1, kept: 0, errors: 0 }) && contact("a@client.test") === null && bb.name === "Client B" && bb.city === null && bb.consent === null
+      && sql(`select count(*) || '/' || count(distinct row_number) from plat_import_row where batch_id = '${B1}' and phase = 'UNDO'`) === "2/2", [v1u, bb]);
+  const wroteB = sql(`select (extract(epoch from written_at) * 1000)::bigint from plat_import_row where batch_id = '${B1}' and phase = 'RUN' and record_id = '${KNOWN}'`);
+  ok("PF-10b DW9 pass (break F2): each record's \"worked on since\" is measured from its own row's write, not the batch's finish", String(sinceSeen.get(KNOWN)?.getTime()) === wroteB, [sinceSeen.get(KNOWN), wroteB]);
+  const twice = await undo(tR, B1);
+  ok("PF-10b DW9 fail: undo an undone import again → 409 ALREADY_UNDONE", twice.status === 409 && twice.body.code === "ALREADY_UNDONE", twice.body);
+  const rep1u = csvOf(await call("GET", `/api/platform/imports/${B1}/report`, { token: tR })), rep3u = csvOf(await call("GET", `/api/platform/imports/${u3.body.id}/report`, { token: tR }));
+  ok("PF-10b DW9 pass: the report after the undo says what the undo did to each row", /^1,Created,,test_contact\/[0-9a-f-]+,,Removed,/.test(rep1u[1]) && /^2,Merged,,[^,]+,,Put back as before,/.test(rep1u[2]) && /^3,Created,,[^,]+,,Kept: Record: was edited since the import,/.test(rep3u[3]), [rep1u, rep3u]);
+  ok("PF-10b DW9 pass: the person who undid is told when each undo ends; one audit line per undo started and ended, counts only",
+    told(B1).length === 1 && told(u3.body.id).length === 1 && told(ul.body.id).length === 1 && lines("platform.import.undo_started") === 3 && lines("platform.import.undone") === 3 && !sql("select string_agg(summary || detail::text, ' ') from audit_event where action like 'platform.import.undo%'").includes("client.test"));
+  // The window: 14 days (Sample) after the formula import finished.
+  ok("PF-10b DW9 pass: inside the window the formula import can be undone (canUndo)", (await view(UF)).canUndo === true);
+  await jclock.advance({ days: 15 });
+  const late = await undo(tR, UF), vf = await view(UF);
+  ok("PF-10b DW9 fail: past its 14 days → 409 UNDO_WINDOW_PASSED in words naming the day it ended; nothing removed (AG-18-39)",
+    late.status === 409 && late.body.code === "UNDO_WINDOW_PASSED" && /^This import can no longer be undone: the 14 days to undo it ended on [A-Z][a-z]+ \d{1,2}, \d{4}\.$/.test(late.body.detail) && vf.state === "COMPLETED" && vf.canUndo === false && contact("fx@x.test") !== null, late.body);
   const targetsRes = await call("GET", "/api/platform/imports/targets", { token: tR });
   ok("PF-10b DW2 pass: the targets list names the test target, its fields and the two wordings", targetsRes.body.targets[0].key === "test_contact" && targetsRes.body.targets[0].fields.length === 4 && /Unconfirmed: no counsel/.test(targetsRes.body.attestation.unconfirmed));
   ok("PF-10b fail: the registry refuses a second target with the same key", (() => { try { targets.register(testTarget); return false; } catch { return true; } })());

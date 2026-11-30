@@ -5,16 +5,19 @@
 // withdrawal names its invoice (a link waits on the invoice's id in the ledger's answer: contract gap); a balance below zero (only after a reversal) is red with "Trust shortfall after a reversal".
 // Out of the caller's view, another firm's or unknown: one plain "not found", never "CAD 0 held" (C5). Not here yet: Pay from
 // trust and Refund to client (FO-7s3b part 1b), Send statement (FO-7s5), the case's own view /money/cases/:id (part 1b).
+// FO-7tm: "Move to a case" (move-to-case.tsx) under each currency's ledger heading while money is held before a case.
 import * as React from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Button, Notice, Table } from "@/components/ui/controls";
+import { SendStatement } from "../statements/send-statement";   // FO-7s5
 import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { money } from "../invoices/contract";
 import { entryWords, heldWords, kindWord, LedgerPage, SHORTFALL_LABEL, shortfallWords, Summary, type Figures } from "./contract";
+import { MOVE_KEY, MoveToCase } from "./move-to-case";
 
 const NOT_TRACKED = "Not tracked yet";
 /** A negative trust figure is never bare (BR-3, DW7): red, with its label. */
@@ -83,10 +86,13 @@ function Body() {
   const short = s.trustShows ? cols.filter((f) => (f.trustMinor ?? 0) < 0) : [];
   // break M1: a case (or the money before a case) below zero is shown on its own, red and labelled, even when the client's
   // total in that currency is above zero; it is never counted as holding money.
+  /** FO-7tm: what can move to a case in a currency: held before a case, never more than held in all (the server's rule too). */
+  const movable = (f: Figures) => Math.min(s.cases.find((c) => !c.caseId && c.currency === f.currency)?.trustMinor ?? 0, f.trustMinor ?? 0);
   const shortCases = s.trustShows ? s.cases.filter((c) => (c.trustMinor ?? 0) < 0 && !short.some((f) => f.currency === c.currency)) : [];
   return (
     <div className="flex flex-col gap-8" data-party-money>
       <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{s.party.name ?? "Client"} — Money</h1>
+        <SendStatement kind={kind} id={id} name={s.party.name} keys={me.keys} />
         <p className="text-sm text-text-muted">Each currency is shown on its own and never added to another.</p></header>
       <section aria-labelledby="summary" className="flex flex-col gap-3">
         <h2 id="summary" className="text-lg font-semibold">Summary</h2>
@@ -116,6 +122,8 @@ function Body() {
           {cols.map((f) => (
             <div key={f.currency} className="flex flex-col gap-3">
               <h3 className="text-base font-semibold">Trust ledger — {f.currency}</h3>
+              {/* FO-7tm: money before a case can move to one of the client's cases (never more than held before a case or in all) */}
+              {param === "personId" && me.keys.includes(MOVE_KEY) && movable(f) > 0 ? <MoveToCase personId={id} currency={f.currency} availableMinor={movable(f)} /> : null}
               <Ledger param={param} id={id} currency={f.currency} cases={cases} />
             </div>
           ))}
