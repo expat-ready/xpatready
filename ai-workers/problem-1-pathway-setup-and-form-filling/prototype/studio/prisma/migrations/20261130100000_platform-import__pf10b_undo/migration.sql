@@ -48,3 +48,16 @@ BEGIN
   IF r."phase"::text = 'UNDO' AND TG_OP = 'INSERT' AND st = 'UNDOING' THEN RETURN NEW; END IF;
   RAISE EXCEPTION 'plat_import_row: kept for undo and the batch list (% of a % row refused while the batch is %)', TG_OP, r."phase", st USING ERRCODE = 'insufficient_privilege';
 END $fn$;
+-- CREATE OR REPLACE keeps the owner but resets SECURITY DEFINER and the pinned search_path: set them again as PF-10a did
+-- (PF-12's wall: a firm table's trigger function runs as xr_wall_reader; tests/check_pf12_walls.ts), with PF-8b F4's
+-- hand-over pair for RDS (tests/check_pf8b_f4_migrations.ts).
+GRANT CREATE ON SCHEMA public TO xr_wall_reader;
+DO $readers$
+BEGIN
+  EXECUTE 'ALTER FUNCTION pf_import_row_open() SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp';
+  EXECUTE 'ALTER FUNCTION pf_import_row_open() OWNER TO xr_wall_reader';
+  -- No one calls a trigger function directly; a trigger fires it without EXECUTE (PF-10a, break R2-F1).
+  EXECUTE 'REVOKE ALL ON FUNCTION pf_import_row_open() FROM PUBLIC';
+END
+$readers$;
+REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
