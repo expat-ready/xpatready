@@ -9,12 +9,13 @@
 // Screenshots (deviceScaleFactor 1) in product/screens/pf-r3-reports/screenshots/. Run from prototype/:
 //   zsh studio/tools/isolated.sh pfr3 4731 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pfr3_reports_browser.ts 4731 xr_studio_pfr3
 import "reflect-metadata";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Browser, type Page } from "playwright";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { csvOf } from "../api/src/platform/reports/export.ts";
 import { client, recorder } from "./runtime/api.ts";
@@ -96,7 +97,7 @@ try {
     { noKey: [noKey.status, noKey.body?.code], withheld: [withheld.status, withheld.body?.code], tile: [tile.status, tile.body?.code], bad: bad.status });
 
   // ----------------------------------------------------------------------------------------------------------- the browser
-  const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+  const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));   // LR-183: one launch rule
   const errs: string[] = [];
   const tab = async (token: string, width = 1440) => {
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce", acceptDownloads: true });

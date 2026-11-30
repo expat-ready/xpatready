@@ -11,7 +11,6 @@
 //    amounts as answered, written as numbers (a negative one is never turned into text: break m4); no total row; the
 //    audit trail's one CSV writer (formula-safe) for every other cell. Not masked: AG-14-26 ("not masked (governed only
 //    by agent/report:export)", AG7-D10; agent/report:reveal-pii withdrawn).
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { MetricFilters, MetricKey, REPORT_KEYS, type MetricAnswer } from "../../../../ports/metrics.ts";
 import { csvRow } from "../audit/csv.ts";
@@ -59,10 +58,10 @@ export function fileNameOf(key: string, f: MetricFilters): string {
   return `reports-${what}-${when}.csv`;
 }
 
-/** The audit line's fields (ids and facts only: the metric key, the filters, the scope and the row count). */
-export function exportLine(firmId: string, actor: string, a: MetricAnswer, f: MetricFilters, rows: number) {
+/** The audit line's words and detail (ids and facts only: the metric key, the filters, the scope and the row count); the
+ *  route writes the line's object itself, so the audit sweeps can read its entity (check_aud_values, check_case_feed). */
+export function exportWords(a: MetricAnswer, f: MetricFilters, rows: number) {
   const detail: Record<string, string | number> = { metric: a.key, scope: a.scope ?? "none", rows };
   for (const [k, v] of Object.entries(f)) if (typeof v === "string") detail[k] = v;
-  return { firmId, actor, action: "report.exported", entity: "plat_report_export", entityKey: randomUUID(),
-    summary: `Report table exported: ${a.label}, ${rows} row${rows === 1 ? "" : "s"}.`, detail, before: null, after: null };
+  return { summary: `Report table exported: ${a.label}, ${rows} row${rows === 1 ? "" : "s"}.`, detail };
 }

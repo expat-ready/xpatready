@@ -18,10 +18,11 @@
 // and lead screens that make them have their own journeys); the sign-in is PF-4's local stand-in (PLATFORM_IDENTITY=local).
 // Sample data only; US$0, no model call, live AI off. Screenshots: product/screens/J-79/screenshots/. Run from prototype/:
 //   zsh studio/tools/isolated.sh j79 4479 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && trap 'zsh studio/tools/isolated.sh j79 4479 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_79.ts j79 4479
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { client, recorder } from "../runtime/api.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -53,7 +54,7 @@ const month = (back: number) => `date_trunc('month', (now() at time zone 'Americ
 const billedIn = (back: number, cur: string) => sql(`select coalesce(sum(money_invoice_total(i.firm_id, i.id)), 0) - coalesce((select sum(c.amount_minor) from money_credit_note c join money_invoice j on j.id = c.invoice_id where j.firm_id = '${A}' and j.currency = '${cur}' and (c.created_at at time zone 'America/Toronto') >= ${month(back)} and (c.created_at at time zone 'America/Toronto') < ${month(back)} + interval '1 month'), 0)
   from money_invoice i where i.firm_id = '${A}' and i.currency = '${cur}' and i.issued_at is not null and (i.issued_at at time zone 'America/Toronto') >= ${month(back)} and (i.issued_at at time zone 'America/Toronto') < ${month(back)} + interval '1 month'`);
 
-const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0 }));   // LR-183: one launch rule
 async function signIn(mail: string, width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce", acceptDownloads: true }), p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(String(e)));

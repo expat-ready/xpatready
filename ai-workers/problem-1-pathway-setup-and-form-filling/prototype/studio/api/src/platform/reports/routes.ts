@@ -12,6 +12,7 @@
 // All three need a report key: the guard lets any signed-in staff member in (AnyStaff) and the door refuses 403 without one,
 // because view.own, view.all and view-financial each open it alone (PermissionKeys would need all of them). The request
 // already runs as the caller's firm (PF-4's guard, PF-12's walls), so every read is walled. It writes nothing (AG-14-1).
+import { randomUUID } from "node:crypto";
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { mayReport, queryRefusal, REPORT_KEYS, ReportQuery, ReportRefused, type ReportAnswer } from "../../../../ports/metrics.ts";
@@ -23,7 +24,7 @@ import { AnyStaff, forbidden, problem, staffOf, type StaffContext } from "../ide
 import { PlatformClock } from "../identity/port.ts";
 import { readSetting, TIME_ZONE } from "../settings.ts";
 import { DASHBOARDS, isDashboardRole } from "./dashboards.ts";
-import { csvOf, ExportBody, exportLine, fileNameOf, mayExport, monthOf, seesPeople } from "./export.ts";
+import { csvOf, ExportBody, exportWords, fileNameOf, mayExport, monthOf, seesPeople } from "./export.ts";
 import { MetricRegistry } from "./registry.ts";
 
 type R = { platform?: StaffContext };
@@ -88,7 +89,9 @@ export class ReportsController {
     const rows = a.reading.rows;
     if (!rows.length) problem(422, "Nothing to export", "This table has no rows for these filters, so nothing was exported.", { code: "NOTHING_TO_EXPORT" });
     // the line first, committed on its own; a line that cannot be written means no file (P-607 (3))
-    await this.database().$transaction((tx) => auditEvent.record(tx, exportLine(firmScope(ctx.firmId).firmId, actorWord(ctx.staffId), a, filters, rows.length)));
+    const { summary, detail } = exportWords(a, filters, rows.length);
+    await this.database().$transaction((tx) => auditEvent.record(tx, { firmId: firmScope(ctx.firmId).firmId, actor: actorWord(ctx.staffId), action: "report.exported",
+      entity: "plat_report_export", entityKey: randomUUID(), summary, detail, before: null, after: null }));
     res.status(200).setHeader("Content-Type", "text/csv; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="${fileNameOf(metric, filters)}"`);
     res.setHeader("Cache-Control", "no-store"); res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("X-Export-Rows", String(rows.length));
