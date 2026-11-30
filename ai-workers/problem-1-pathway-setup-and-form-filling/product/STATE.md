@@ -17,6 +17,7 @@ updated: 2026-11-30 14:51 IST (clock): **Lead 4 → Lead 5 hand-over (block belo
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A511 | 30 Nov 15:0x, typed to Lead 5 | "I already told you that you have all my approvals. Go ahead, right, and use the inbuilt browser and inbuilt selection and do everything yourself, right? And you can use computer skills also." → #4423 labelled; P-879 (Stage 1 R1.5 + PF-8c start, waves allow notes); session permission-mode changes stay his click | in progress |
 | A509-A510 | 30 Nov 14:5x-15:0x (typed in Lead 4's session, relayed word for word) | A509: "Raise it to 23" (WIP cap 23 for today; founder edited settings.json env WIP_CAP=23; back to 12 tomorrow; amends P-866 for 30 Nov only). A510: "…Lead 5 to do that, and if he needs anything, he can ask me, otherwise he should give me thumbs up, so that I can go." → full report with confidence, delay, blockers, recovery sent by Lead 5 at 15:02 IST | A509 done; A510 answered |
 | A467-A508 | 27-30 Nov | rows word for word in `history/STATE-2026-11-30-1503-lead5-asks-A467-A508-rows.md` (A503-A508 open items in the hand-over block) | |
 | A419-A466 | 27-29 Nov | pointer rows word for word: `history/STATE-2026-11-30-0755-lead2-asks-A435-A466-rows.md` | |
