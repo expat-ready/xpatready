@@ -169,13 +169,16 @@ try {
   await pay(A, I1, "user-R", 40000, "fo7c2a-part-offline");
   const s3 = await call(undefined, "POST", `/public/pay/${T1}/session`), k3 = sessions().at(-1)?.key;
   ok("FO-7c DW5 pass (AG-6-14 rule 2): after 400.00 paid another way, the session is for exactly the 600.00 still due, under a new key", s3.status === 200 && k3?.startsWith(`fo7c-pay-${I1}-1-`) && k3 !== made[0].key && asked.at(-1)?.amountMinor === 60000 && (await call(undefined, "GET", `/public/pay/${T1}`)).body.invoice.dueMinor === 60000, k3);
-  for (const st of ["SECURITY_LOCK", "PAYMENT_HOLD"]) {   // break round 8 M1-M2: both refuse paying (PF-27 DW7), and show no transfer details
+  for (const st of ["SECURITY_LOCK", "PAYMENT_HOLD", "DELETED", "ABANDONED", "PROVISIONING"]) {   // break round 8 M1-M2, Lead 3: fail closed, only ACTIVE or TRIAL pays; no transfer details
     sql(`update platform_firm set status = '${st}' where id = '${A}'`);
     const lg = await call(undefined, "GET", `/public/pay/${T1}`), ls = await call(undefined, "POST", `/public/pay/${T1}/session`); sql(`update platform_firm set status = 'ACTIVE' where id = '${A}'`);
     ok(`FO-7c DW5 fail (PF-27's stand-in, ${st}): no card, the session refused in PF-27's neutral words (no "lock", "hold" or "payment hold"), the saved transfer details not shown, only the contact line`,
       lg.status === 200 && lg.body.card.offered === false && ls.status === 409 && ls.body.code === "NOT_AVAILABLE" && !/lock|hold/i.test(JSON.stringify([lg.body, ls.body]))
       && sql(`select coalesce(operating_details, '') from money_payment_settings where firm_id = '${A}'`) !== "" && lg.body.offline?.details === null && /^Please contact /.test(lg.body.offline?.contact ?? ""), [lg.body, ls.body]);
   }
+  { sql(`update platform_firm set status = 'TRIAL' where id = '${A}'`);   // its session is the 9th hosted-page call counted from `before` below
+    const tg = await call(undefined, "GET", `/public/pay/${T1}`), ts = await call(undefined, "POST", `/public/pay/${T1}/session`); sql(`update platform_firm set status = 'ACTIVE' where id = '${A}'`);
+    ok("FO-7c DW5 pass (Lead 3 on #3633): a TRIAL firm takes payment as an ACTIVE one: the card offered and a hosted page made", tg.status === 200 && tg.body.card.offered === true && ts.status === 200 && typeof ts.body.url === "string", [tg.body, ts.body]); }
 
   { const U = sql(`insert into money_invoice (firm_id, person_id, currency, created_by, updated_at) values ('${A}', '${PA}', 'USD', 'seed:FO-7c-2a', now()) returning id`);
     sql(`insert into money_invoice_line (firm_id, invoice_id, position, kind, description, quantity, unit_amount_minor, amount_minor, tax_rate_ppm, tax_minor, currency) values ('${A}', '${U}', 1, 'FEE', 'Professional fee (Sample)', 1, 25000, 25000, 0, 0, 'USD')`);
@@ -206,13 +209,13 @@ try {
     ok("FO-7c DW11 pass (review round 3 Minor 7): the page handed out last is the one left open: it takes the card before its expiry", paysKept); }
   await pay(A, I1, "user-R", 60000, "fo7c2a-rest-offline");
   const settled = await call(undefined, "GET", `/public/pay/${T2}`), settledS = await call(undefined, "POST", `/public/pay/${T2}/session`);
-  ok("FO-7c DW5 fail: once paid in full the link is the same not-found as an unknown one (GET and POST), no session", settled.status === 404 && settledS.status === 404 && settled.body.detail === LINK_NOT_WORKING && sessions().length === before + 8, settled.body);
+  ok("FO-7c DW5 fail: once paid in full the link is the same not-found as an unknown one (GET and POST), no session", settled.status === 404 && settledS.status === 404 && settled.body.detail === LINK_NOT_WORKING && sessions().length === before + 9, settled.body);
   const unknown = await call(undefined, "GET", `/public/pay/${A.replace(/-/g, "")}.${"A".repeat(43)}`), malformed = await call(undefined, "GET", "/public/pay/nonsense");
   ok("FO-7c DW5 fail: an unknown and a malformed link → the same 404 and words", unknown.status === 404 && malformed.status === 404 && unknown.body.detail === malformed.body.detail, [unknown.body, malformed.body]);
 
   const plain = await read(await fetch(`${base}/api${LINK(IB)}`, { method: "POST", headers: { "content-type": "text/plain", authorization: `Bearer ${tB}` }, body: "amountMinor=1" }));
   const plainS = await read(await fetch(`${base}/api/public/pay/${B.replace(/-/g, "")}.${"B".repeat(43)}/session`, { method: "POST", headers: { "content-type": "text/plain" }, body: "x" }));
-  ok("FO-7c door fail (review minor): a body that is not JSON on the client's session door → 415, no hosted payment", plainS.status === 415 && sessions().length === before + 8, plainS.body);
+  ok("FO-7c door fail (review minor): a body that is not JSON on the client's session door → 415, no hosted payment", plainS.status === 415 && sessions().length === before + 9, plainS.body);
   const chunked = await read(await fetch(`${base}/api${LINK(IB)}`, { method: "POST", headers: { "content-type": "text/plain", authorization: `Bearer ${tB}` }, body: new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("x")); c.close(); } }), duplex: "half" } as RequestInit));
   ok("FO-7c DW5 fail (break round 2 n1): a chunked body that is not JSON (no Content-Length) → 415 too, no new link", chunked.status === 415 && hashOf(IB, B) === createHash("sha256").update(TB).digest("hex"), chunked.body);
   ok("FO-7c DW5 fail (break m3): a body that is not JSON on the pay-link route → 415, no new link", plain.status === 415 && hashOf(IB, B) === createHash("sha256").update(TB).digest("hex"), plain.body);

@@ -56,11 +56,12 @@ export async function oneAtATime<T>(key: string, fn: () => Promise<T>): Promise<
 
 export type PayPorts = { rail: CardRail; audit: AuditPort<Tx>; clock: ClockPort; appUrl: string; scopeOf: ScopeOf; notReady?: string | null };
 
-/** PF-27 stands in here until `firmAllows(firmId, 'PAY')` is on main: a firm in SECURITY_LOCK or PAYMENT_HOLD takes no payment
- *  (PF-27 brief part 2, DW7; SA-2-35). Break round 8 M1 (#3633): PAYMENT_HOLD was missing. */
+/** PF-27 stands in here until `firmAllows(firmId, 'PAY')` is on main. Fail closed (P-607; Lead 3 on #3633, break round 8 M1):
+ *  only an ACTIVE or TRIAL firm takes payment; SECURITY_LOCK and PAYMENT_HOLD (PF-27 DW7, SA-2-35), DELETED, ABANDONED,
+ *  PROVISIONING and any new status take none (nobody at a closed firm can sign in to see or refund the money). */
 export async function payAllowed(db: Tx | PrismaClient, firmId: string): Promise<boolean> {
   const f = await db.platformFirm.findFirst({ where: { id: firmId }, select: { status: true } });
-  return !!f && f.status !== "SECURITY_LOCK" && f.status !== "PAYMENT_HOLD";
+  return !!f && (f.status === "ACTIVE" || f.status === "TRIAL");
 }
 
 /** Why an invoice takes no pay link now (null: it does). Full amount only (AG-6-14 rule 2): something must be due. */
