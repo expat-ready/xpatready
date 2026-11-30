@@ -45,7 +45,7 @@ No new bug. **0 Blocker · 0 Critical · 0 Major · 0 Minor new.** QA-776 (Ambig
 
 ## Questions for the tech lead
 1. **Part list:** `MVP-CHECKLIST.md` line 292 still says "R1.87: AUD-3 parts 1-3, AUD-3b parts 1-3"; #3675's body says later AUD-3b parts come "after R1.87 is Works" (your 25 Nov ruling). Should line 292 read "AUD-3 parts 1-3, the breach-read line (#3660), AUD-3b part 1"? I scored by your ruling.
-2. **Duplicate row:** BACKLOG row **AUD-3r** (added 56d3dc361) asks for the breach-read line that #3660 merged on 25 Nov (P6 passes on main). Close it as done by #3660?
+2. **Duplicate row (done):** BACKLOG row **AUD-3r** (added 56d3dc361) asked for the breach-read line #3660 merged on 25 Nov (P6 passes on main); this PR marks it done by #3660. Revert that line if you meant something more.
 3. **`j_87`:** shall qa write it now from this probe (API steps P1-P7 plus the firm's Activity log page), so #3675 (or a records PR) can carry `Completes: R1.87` and item-proof proves it on merge?
 
 ## Suggestions
