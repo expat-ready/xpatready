@@ -1,0 +1,55 @@
+# Break report: FO-7s5 (R1.111, Send statement and Money › Exports), round 1
+
+PR #4403 (draft), branch claude/amazing-cerf-d5lb8y, at commit ec24e4195. While I worked, the branch moved on to b2d2c0c8c (review round 1: one test and a date-format change in `exports/contract.ts`). `statements/send-statement.tsx` and `exports/page.tsx` did not change, so every finding below still applies at b2d2c0c.
+I ran my own isolated copy, `brk_fo7s5`, on :4444 with AI_LIVE=off and PLATFORM_IDENTITY=local, and seeded it with `check_fo7s5_statements_browser.ts`, which passed 27 of 27. Then I attacked through Playwright (Chromium from `chromiumOptions()`), curl and psql. Export fixtures were written straight into `var/isolated-brk_fo7s5/front-office-files/<firm A>/money-exports/`: an expired one (`request.json` "at" set 8 days back), a failed one (`failed.json` with no `done.json`) and one stuck in Preparing (a request with no job). I stopped the copy at the end. US$0.
+Scope is concept-payments.md (j) and the FO-7s5 item. Server routes are FO-7r's: I tested them for walls but did not file findings against them.
+
+## Findings
+
+### M1 (Major): a client with no email address: Send shows no reason at all in the default Everything mode
+- **Steps:** add a won person with `email = null` (NoEmail Client). Open /money/parties/person/<id>, click **Send statement…**, keep **Everything** (the default) and click **Send statement**.
+- **Expected:** "Nothing was sent" with the API's words: "NoEmail Client has no email address on file: add one first. Nothing was sent."
+- **Actual:** the API answers 422 with `fields.to` and nothing is sent (statement.sent audit lines stay at 0 → 0). The panel shows no words at all: the text "no email" is not in the panel and `[data-statement-refusal]` count = 0. The Send button stays live and does the same silent nothing on every click.
+  - In **Dates** mode the same words do show, but under the **To date** field, styled as a date error (screenshot `noemail-DATES.png`). That field shares its label "To" with the recipient row below it.
+- **Cause:** `statements/send-statement.tsx:94` treats any API `to` field as the date field, and `:129` keeps the general Notice off for `to`. While Everything is chosen the date fields are not on screen (`:118`), so the words go nowhere.
+- **Same hole:** FO-7r's "more than 5,000 lines: choose a shorter period" refusal also names `to`. An Everything send for a large client would also fail silently.
+- **Breaks:** the brief's "Send must refuse in words" and concept (j) "refusals in the API's words".
+
+### Minor
+- **m1. Start export has a weaker double-click guard than Send.** It relies on `start.isPending` (`exports/page.tsx:97`), and each attempt makes a new `crypto.randomUUID()` (`:93`). Five `el.click()` calls in one script task gave 5 export jobs (6 → 11 folders).
+  - Real input held: dblclick, triple click, four rapid mouse presses, two clicks one task apart and 8 Enter presses each gave exactly 1 job.
+  - Send's `sending` ref held in every case: 1 audit line for 5 clicks in one task, and 1 for 8 Enter presses.
+  - Because the id is not kept for a retry, a POST whose answer is lost and then retried makes a second job. Holding one id per form opening, as the money panels do, would close both gaps.
+- **m2. A stuck export has no way out.** When an export stays Preparing (fixture `aaaaaaaa-…-000000000003`, no job), the page polls every 2 s indefinitely. It keeps saying "This page updates by itself", and "Start another export" is hidden while Preparing (`exports/page.tsx:84`). The only exit is the Exports menu.
+- **m3. A damaged export address quietly shows a blank form.** `?export=` with a junk value (`../../etc`, `<img src=x onerror=…>`, empty, or a cut-short id) shows the blank **New export** form, and the bad value stays in the address (`exports/contract.ts:59` maps it to "no id"). A shortened link from an email reads as "my export is gone" with no words. An unknown well-formed id correctly says "Export not found". No script ran and nothing broke.
+- **m4. Send statement shows a date error before anything was typed.** Switching the period to **Dates** at once shows "Choose a from date, a to date or both." in red under From (screenshot `panel-375.png`). Exports waits for a first try (`tried`); Send statement does not (`send-statement.tsx:94`, `:120`).
+- **m5. A long client name breaks out of the panel at 375 px and at 200 % zoom.** With an unbroken 300-character name (Zoë Ñandú 李小龙 W…W مرحبا):
+  - the panel description "A statement for …" and the heading "What … gets" (`send-statement.tsx:109`, `:132`) run past the panel's right edge and are clipped;
+  - the page itself still has no sideways scroll, and the To row wraps correctly.
+- **m6. A failed trust check hides Trust ledger without saying so.** The Trust ledger box depends on `trust.isSuccess` (`exports/page.tsx:135`). With trust on, any error other than 404 from the shortfall read (a 500 or a timeout) drops Trust ledger without a word. The API would accept it.
+- **m7. Two different fields are both labelled "To".** The period's to date and the recipient row both carry the label "To" in the same panel (`send-statement.tsx:121`, `:126`). M1 shows the cost: the recipient's refusal appears under the date field.
+
+## What held
+- **Walls:**
+  - Case Officer user-O: Send → 403 `agent/invoice:issue` and POST exports → 403 `agent/billing:export`. In the UI there is no "Send statement…" button, no Exports menu item, and /money/exports (even with a valid `?export=`) says "You do not have access to exports".
+  - sample-solo user-S on firm A's party: statement and send → 404 "No such client in your firm", and the UI says "Client not found". On firm A's export: GET 404 and file 404. A path trick (`..%2Frequest.json`) → 404.
+- **Periods:**
+  - to before from: refused in the UI ("The last day is before the first day." / "The to date is before the from date.") and by the API (422 `to`).
+  - Typed 1998/1999 dates: the API's words ("from 2000 to 2999") show under From.
+  - 2000-01-01 to 2999-12-31 is accepted and comes back Ready.
+  - A duplicate kind → 422 "Name each file once". Sending with no period → 422 `period`.
+- **Trust off vs on:**
+  - sample-solo (trust off): Exports offers 6 files and no Trust ledger. The page and the statement contain no word "trust". The statement shows separate INVOICES CAD and INVOICES USD blocks. POST TRUST_LEDGER → 422 "There is no trust ledger".
+  - Firm A (trust Yes): Trust ledger is offered, and the statement shows Trust blocks per currency.
+- **Currencies:** every statement block shows only its own currency and no figure adds currencies together. CSV rows carry their own currency.
+- **Export states:**
+  - Failed: plain words and no Download.
+  - Expired: "This link has expired. Start the export again." (a 410 while the page was open was already covered by the suite).
+  - Upper-case id works. A duplicated `&export=` takes the first value.
+  - Reload keeps `?export=`. Back after a start returns to the form.
+- **Session ending mid-flow:** while the page was polling, signing the same actor in elsewhere replaced the page with "Signed in elsewhere … Sign in again here". No page errors.
+- **Keyboard:** the export form goes by Tab, Space and Enter in a sensible order (menu → dates → files → Start export). With nothing ticked it says "Choose at least one file." The panel opens and closes by keyboard (suite).
+- **Layout:** at 375 px and 1440 px at 200 % there is no sideways scroll on Exports or the panel (apart from m5).
+- **Scope:** no schedule, repeat or monthly control anywhere.
+
+Screenshots: /tmp/claude-0/-home-user-xpatready/fbbcf856-96c3-516c-ba81-0dd05d5cd9b4/scratchpad/{noemail-EVERYTHING,noemail-DATES,panel-375,panel-1440at200,failed,session-end}.png (session scratchpad, not committed).
