@@ -19,7 +19,7 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -28,6 +28,7 @@ import { platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4561), DBNAME = process.argv[3] ?? "xr_studio_screens_dup", BASE = `http://localhost:${PORT}`;
@@ -61,7 +62,7 @@ const lena = await post(tok.O, { requestId: randomUUID(), givenNames: `Lena${run
 const omar = await post(tok.O, { requestId: randomUUID(), givenNames: `Omar${run}`, familyName: "Haddad", email: `omar.${run}@example.org`, source: "Phone call", confirmedNew: true });
 const hidden = await post(tok.T, { requestId: randomUUID(), givenNames: `Hidden${run}`, familyName: "Sample", email: `hidden.${run}@example.org`, source: "Referral", confirmedNew: true });
 
-const browser = await chromium.launch(existsSync("/opt/pw-browsers/chromium") && process.platform !== "darwin" ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {});
+const browser = await chromium.launch(launchLib.chromiumOptions());
 const errors: string[] = [];
 async function pageAs(t: string, width = 1440): Promise<{ p: Page; checks: string[]; leadStatuses: number[] }> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();

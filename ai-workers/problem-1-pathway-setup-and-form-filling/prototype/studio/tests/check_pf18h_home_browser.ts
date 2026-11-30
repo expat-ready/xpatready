@@ -21,7 +21,7 @@
 //   zsh studio/tools/isolated.sh pf18h 4718 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf18h_home_browser.ts 4718 xr_studio_pf18h
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -37,6 +37,7 @@ import { FakeClock } from "../ports/clock.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { NOTIFICATION_KIND } from "../ports/notifications.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4718), process.argv[3] ?? "xr_studio_pf18h"];
@@ -101,7 +102,7 @@ const needs = (t: string) => api(t, "GET", "/platform/me/needs-you");
 const rowsOf = (staff: string, unread = true) => Number(sql(`select count(*) from msg_notification where staff_id = '${staff}' and item_id = '${STEP}'${unread ? " and read_at is null" : ""}`));
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 200 : 0, ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 200 : 0 }));
 const errs: string[] = [];
 const tab = async (token: string, width = 1440, actor = "user-O") => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });

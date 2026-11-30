@@ -16,7 +16,7 @@
 // Run from prototype/ (US$0, no model call; HEADED=1 for a visible browser):
 //   zsh studio/tools/isolated.sh j110 4437 start --ttl 30 PLATFORM_IDENTITY=local PROSPECT_WON_POLL_MS=500 && trap 'zsh studio/tools/isolated.sh j110 4437 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_110.ts j110 4437
 import "reflect-metadata";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -25,6 +25,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { buildDocx } from "../../api/src/front-office/retainers/docx.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { readSetting, TIME_ZONE } from "../../api/src/platform/settings.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const POLL = Number(process.env.PROSPECT_WON_POLL_MS) || 500;   // the copy is started with the same value (the run line)
 const [NAME, PORT] = [process.argv[2] ?? "j110", Number(process.argv[3] ?? 4437)];
@@ -74,7 +75,7 @@ async function sendRetainer() {
 }
 ok("J-110 setup: the Sample firm, a person with a lead owned by the Case Officer, and a retainer template", tpl.status === 201 || tpl.status === 200, tpl);
 
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce", acceptDownloads: true }), o = await ctx.newPage();

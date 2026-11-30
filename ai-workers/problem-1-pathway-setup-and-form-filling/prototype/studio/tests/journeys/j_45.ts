@@ -28,7 +28,7 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Locator, type Page } from "playwright";
@@ -38,6 +38,7 @@ import { FIELDS, kindOf } from "../../api/src/platform/messages/templates/regist
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j45", Number(process.argv[3] ?? 4455)];
@@ -88,7 +89,7 @@ const held = LEAD ? { first: sql(`select p.given_names from fo_lead l join fo_pe
 ok("J-45 setup: the Sample firm with its front office, the Owner (user-R), the Case Officer (user-O), and one real lead the Owner owns",
   !!A && !!R && !!O && fo.failed.length === 0 && !!LEAD && !!held?.number && !!KIND, { lead: added.status, held, kind: !!KIND });
 
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 150 : 0, ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 150 : 0 }));
 const errors: string[] = [];
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `j45-${name}.png`), fullPage: true }).catch(() => undefined);
 async function signIn(mail: string): Promise<Page> {
