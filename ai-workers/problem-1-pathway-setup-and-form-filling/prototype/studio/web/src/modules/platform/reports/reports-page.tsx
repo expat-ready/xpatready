@@ -117,7 +117,8 @@ function Reports() {
   const exportNow = async (metric: string) => {
     if (exporting.current) return;   // one export per press (break m2); every Export button shows busy meanwhile (r2-m3)
     exporting.current = true; setBusyExport(true);
-    try { await exportOnce(metric); } finally { exporting.current = false; setBusyExport(false); }
+    // a lost connection is said, never a silent page error (round 3 review I-1)
+    try { await exportOnce(metric); } catch { setSaid(""); setExportError("The export did not work: the connection was lost. Try again."); } finally { exporting.current = false; setBusyExport(false); }
   };
   const exportOnce = async (metric: string) => {
     setSaid(""); setExportError("");

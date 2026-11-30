@@ -134,6 +134,9 @@ try {
     await po.locator("[data-report-export-said]").waitFor();
     ok("PF-R3 BR7 pass (browser): Export CSV downloads the table and says it is recorded; one more audit line", dl.suggestedFilename() === `reports-tax-collected-${month}.csv` && lines() === before2 + 1);
     ok("PF-R3 BR7 fail: a TILE has no Export button", (await card(po, "reports.money.fees_billed").locator("[data-report-export]").count()) === 0);
+    // round 3 review I-1: a lost connection says "Not exported" and is no page error (no line: the server never answered)
+    await po.route("**/api/platform/reports/export", (r) => r.abort("failed")); await po.locator('[data-report-export="reports.money.tax_collected"]').click(); await po.locator("[data-report-export-error]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+    ok("PF-R3 BR7 fail (review r3 I-1): a failed export connection shows \"Not exported\", never \"Downloaded\", and throws no page error", (await po.locator("[data-report-export-error]").count()) === 1 && (await po.locator("[data-report-export-said]").count()) === 0 && !errs.some((e) => /fetch/i.test(e)), errs); await po.unroute("**/api/platform/reports/export");
     await po.screenshot({ path: join(SHOTS, "billing-finance-1440.png"), fullPage: true });
 
     // BR-6: one unavailable figure (a route rewrite of the answer) shows Retry, never a 0
