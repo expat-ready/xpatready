@@ -73,7 +73,7 @@ jobs:
       parts: ${{ steps.plan.outputs.parts }}
       changed: ${{ steps.plan.outputs.changed }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2   # the test merge and its first parent (main): the PR's changed files
       - name: which rows this PR's files can affect, and how many parts
@@ -101,7 +101,7 @@ jobs:
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2   # as plan: each part recomputes the same selection and deal
       - name: zsh (isolated.sh is a zsh script) and strace (the plain tests' reads are checked against guards-map.tsv)

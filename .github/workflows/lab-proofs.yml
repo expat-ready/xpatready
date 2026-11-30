@@ -33,9 +33,9 @@ jobs:
     timeout-minutes: 120
     permissions: { contents: read }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }   # some checks read origin/main and its history
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -51,7 +51,7 @@ jobs:
         run: |
           git config user.email "lab-proofs@users.noreply.github.com"; git config user.name "lab-proofs"
           python3 -I "$P/tools/lab-proofs.py" run --out "$RUNNER_TEMP/lab-proof-results.tsv" --summary "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
           name: lab-proof-results
@@ -65,7 +65,7 @@ jobs:
     timeout-minutes: 10
     permissions: { contents: write }   # one commit to lab/proof-results only (the push names that branch)
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
         with: { name: lab-proof-results, path: "${{ runner.temp }}/in" }
       - name: add the results to lab/proof-results (lab-progress.py and report read them there)
@@ -99,9 +99,9 @@ jobs:
     timeout-minutes: 10
     permissions: { contents: read }
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }   # main: lab-proofs.py, the register, RULES.md
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         continue-on-error: true   # no branch yet: the report says no results were read
         with: { ref: lab/proof-results, path: .lab-results, persist-credentials: false }
       - name: the status text and one file per failed proof (lab-proofs.py report)
@@ -110,7 +110,7 @@ jobs:
           python3 -I "$P/tools/lab-proofs.py" report --results .lab-results/lab-proof-results.tsv \
             --body "$RUNNER_TEMP/report/status.md" --failed-dir "$RUNNER_TEMP/report/failed"
           cat "$RUNNER_TEMP/report/status.md" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: lab-proofs-report, path: "${{ runner.temp }}/report", if-no-files-found: error }
 
   issues:   # no checkout, no repository code: the issues token reaches only gh below (round 2 on #4350)
@@ -120,7 +120,7 @@ jobs:
     timeout-minutes: 10
     permissions: { issues: write }
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: lab-proofs-report, path: "${{ runner.temp }}/report" }
       - name: rewrite the pinned issue; open an issue per failed proof unless one is open for that row
         env: { GH_TOKEN: "${{ github.token }}" }
