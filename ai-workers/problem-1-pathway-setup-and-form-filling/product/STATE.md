@@ -2,7 +2,7 @@
 
 current_lead: local_3e1e896c-8108-4631-a1d0-bdcec23fd573 Lead 3 · 30 Nov 08:38 IST (after Lead 2 local_da05d8b3 at ~350k context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 08:55 IST (clock): **Lead 3 took over 08:45 IST (check c47bdc5d `3,33`). 12 cloud lanes started 08:48-08:55 IST in claude.ai (A1-A5, B1-B3, C1, C2, Q1, Q2; Opus 5.5 Medium; session ids and checks: `history/STATE-2026-11-30-0855-lead3-lane-sessions.md`). L1 waits for #3675. #4345: fresh reviewer Approve on e283d2699c, labelled `review: approved`, failed pr-rules re-run 08:54. Still to tell the founder at his next turn: 72 likely missed by 1-2; 82 needs Stripe test keys, AWS domain, signing vendor today.** Lead 2 → Lead 3 hand-over (block below). Product restarts from the two-track 48 h lane plan; targets 72 Works by 1 Dec 08:00, 82 by 3 Dec 08:00 (A494). Earlier status lines: `history/STATE-2026-11-30-0850-lead2-before-handover.md`.**
+updated: 2026-11-30 08:58 IST (clock): **Lead 3 took over 08:45 IST (check c47bdc5d `3,33`). 12 cloud lanes started 08:48-08:55 IST in claude.ai (A1-A5, B1-B3, C1, C2, Q1, Q2; Opus 5.5 Medium; session ids and checks: `history/STATE-2026-11-30-0855-lead3-lane-sessions.md`). L1 waits for #3675. #4345: fresh reviewer Approve on e283d2699c, labelled `review: approved`, failed pr-rules re-run 08:54. Still to tell the founder at his next turn: 72 likely missed by 1-2; 82 needs Stripe test keys, AWS domain, signing vendor today.** Lead 2 → Lead 3 hand-over (block below). Product restarts from the two-track 48 h lane plan; targets 72 Works by 1 Dec 08:00, 82 by 3 Dec 08:00 (A494). Earlier status lines: `history/STATE-2026-11-30-0850-lead2-before-handover.md`.**
 
 
 ## Hand-over Lead 2 → Lead 3 (08:38 IST 30 Nov)
@@ -16,6 +16,7 @@ updated: 2026-11-30 08:55 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A496 | 30 Nov 08:4x | how to reach 82 by 3 Dec without lowering the bar (expert panel) | `design/throughput-panel-2026-11-30.md` (Lead 2, ddb635849): a process problem, ~80% of PR open time idle; promise 79-80 by 3 Dec, 82 a 20-40% stretch, honest 4 Dec. Lead 3 does (1) the 2 h batch (#3675 #3633 #3860 #3861 #3647 lines; rows R1.116/R1.113/R1.114; FO-6cs concept), (5) parts side by side + qa journeys ahead, (6) founder asks; 2/3/4/8 need a second lab lane: founder asked by Lead 2 |
 | A495 | 30 Nov 08:4x | enforce the scheduling practices (4 of 5 only partly applied) through code, hooks, browser | P-871 + BACKLOG G-10, lab order 1b after G-9 |
 | A494 | 30 Nov 08:2x | targets: "Yes, set those" (72 Works by 1 Dec 08:00, 82 by 3 Dec 08:00) | set; 🎯 line in Start here |
 | A493 | 30 Nov 08:3x | product-first enforcement first; list the next 10 lab and enforcement items | order in Start here (🧪 line); G-9 first |
