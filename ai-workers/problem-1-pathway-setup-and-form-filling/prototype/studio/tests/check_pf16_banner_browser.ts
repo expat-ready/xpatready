@@ -14,7 +14,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -22,6 +22,7 @@ import { BillingBanner, bannerDaysLeft } from "../api/src/platform/billing/banne
 import type { BillingPorts } from "../api/src/platform/billing/webhook.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4431), DBNAME = process.argv[3] ?? "xr_studio_runtime_pf16b";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -57,7 +58,7 @@ async function signIn(email: string) {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- answers read loosely, as the other checks
 const read = async (tok: string): Promise<{ status: number; body: any }> => { const r = await fetch(`${BASE}/api/platform/billing/banner`, { headers: { authorization: `Bearer ${tok}` } }); return { status: r.status, body: await r.json().catch(() => null) }; };
 
-const browser: Browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [], stripeHits: string[] = [];
 async function newPage(tok: string, width = 1440): Promise<{ p: Page; asked: () => number }> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();

@@ -10,7 +10,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { format } from "node:util";
@@ -35,6 +35,7 @@ import { fakeAlerts } from "../ports/alert.ts";
 import { FakeClock } from "../ports/clock.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import type { MessageSend } from "../ports/messages.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 400)}` : ""}`); };
@@ -66,7 +67,7 @@ if (process.argv[2] === "--app") {
     ok("R28 walk: the link opens a page with one Unsubscribe button and records nothing yet", pageRes.status === 200 && /<button[^>]*>Unsubscribe<\/button>/.test(pageHtml) && await allowed("EMAIL", "MARKETING"));
     // A person: open the link at 1440 px and press the one button (SHOTS=<folder> keeps the two screenshots).
     const { chromium } = await import("playwright");
-    const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) }), tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true })), tab = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await tab.goto(`${base}${path}`);
     if (process.env.SHOTS) await tab.screenshot({ path: join(process.env.SHOTS, "r28-unsubscribe-page-1440.png") });
     const [answer] = await Promise.all([tab.waitForNavigation(), tab.getByRole("button", { name: "Unsubscribe" }).click()]);
