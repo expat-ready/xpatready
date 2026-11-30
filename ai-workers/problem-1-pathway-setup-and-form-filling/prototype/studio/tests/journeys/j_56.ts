@@ -1,9 +1,9 @@
 // J-56 (map row 56, R1.56: client invoices, tax by province, government-fee line): the join-and-walk for the row, over
 // FO-7a (#1758, the money schema), FO-7b part 1a (drafts and lines, integer cents), FO-7g part 1 (the cited GST/HST
-// table and the default from the firm's province), and the parts still to come: FO-7b part 1b (issue, PDF; #2953),
-// FO-7g part 1w (the draft line takes the default; a government fee refuses tax), FO-7g part 3 (the Bill-to's own
-// province), FO-7b's draft from a signed retainer, FO-7q (reads) and FO-7s1 (the invoice screens). Written by Track B's
-// qa lane (22 Nov, A286) before the build finishes, so qa only runs it when the last part merges.
+// table and the default from the firm's province), FO-7b part 1b (issue, PDF; #2953), FO-7g part 1w (the draft line
+// takes the default; a government fee refuses tax), FO-7g part 3 (the Bill-to's own province, #3156), FO-7w1 (the draft
+// from a signed retainer, #3654, #3737), FO-7q (reads) and FO-7s1 (the invoice screens, #3305), all merged by 30 Nov.
+// Written by Track B's qa lane (22 Nov, A286) before the build finished.
 // Done when (CAPABILITIES R1.56): "An invoice from a signed retainer adds the client's province's tax from a cited
 // table; the government fee is its own untaxed line; totals in integer cents".
 //   W1 (an invoice from a signed retainer): a draft started from the client's signed retainer carries its fee rows.
@@ -169,7 +169,7 @@ try {
   const anon = await api(null, "GET", `/front-office/money/invoices/${INV}`), other = await api(TB, "GET", `/front-office/money/invoices/${INV}`), otherTax = await api(TB, "GET", `/front-office/money/tax-default?partyKind=PERSON&partyId=${PA}`);
   ok("R1.56 W8 fail: no session gets 401; firm B gets 404 on firm A's invoice and on its client's tax default", anon.status === 401 && other.status === 404 && otherTax.status === 404, [anon.status, other.status, otherTax.status]);
 
-  // ----------------------------------------------------------------------- W9: by screens, to R1.57's first step
+  // ----------------------------------------------------------------------- W9: by screens, the issued invoice's page
   const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
