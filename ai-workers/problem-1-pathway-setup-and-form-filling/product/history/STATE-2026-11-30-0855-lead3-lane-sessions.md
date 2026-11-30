@@ -27,3 +27,8 @@ updated: 2026-11-30 09:29 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 ## Lead 3, 10:19 IST
 - Answers: #3675 round 9 allowed diff-only (REVOKE on plat_support_session); #3681 Lead read 8f1a112c9 (re-stamp, prices include tax: total = amount + estimated tax); #4374 option (b) push 9dd51ef (w:t text, clears 3 CodeQL alerts without dismissing).
 - Merge batch run 46350895510 failed on check_csd6 DW6 (Monday before 09:17 UTC), dequeued #4372: Lead test fix #4384.
+
+## Lead 3, 10:26 IST
+- **#4380 merged** by the Lead in the browser (P-214/P-757; merge 3782a45cc8); guards dispatched on main to clear the red and release the checks queue.
+- #4384 (csd6 clock): fresh reviewer Approve, body "Checks changed:" line, Lead read, ready, labelled; merge when CI is green (check-only fix).
+- #4381 round 2: lead-watch-lite now prints product + lab lines by name (CI's lite check failed on line 1); guards.d/OS-0a498.sh registers check-product-progress with 4 MUT rows (orphan check); diff-only re-review running.
