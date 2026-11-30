@@ -35,3 +35,9 @@ High: 70 by 30 Nov 19:00. Expected: 74-75 by 1 Dec 20:00 (rows 1-7 with their co
 1. The five held enforcement PRs (#4381 #4399 #4397 #4383 #4394): #4383 walks journeys on main by itself after each merge, which removes the walk step from every row above.
 2. Lanes doing their own GitHub steps (settings #4439 after the founder's tighter command).
 3. qa capacity aimed only at rows 1-11, in this order (P-880).
+
+## Update 17:38 IST (Lead 6)
+* R1.35 (#4370) and R1.79 (#3864) merged about 17:1x; walks on main green (run 46412091491 j_35; run 46411730058 j_79). Only the qa verdicts are left. Asked of the qa after-merge lane. ETA Works 30 Nov 20:00.
+* **R1.55 slipped:** qa says j_55 W1/W4 used the API, not screens. #4441 (j_55 drives the panels) must merge, then j_55 walks on main. New ETA 30 Nov 22:00.
+* **R1.58 slipped out of the window:** qa lists parts missing (FO-7s3a after part 1, FO-7s3b after part 1a, FO-7m). Not by 1 Dec 20:00.
+* Checkpoint 19:00 becomes **70 by 20:00** (R1.35, R1.79). Forecast unchanged at 74-75 by 1 Dec 20:00 (R1.58 out, R1.35 and R1.79 in early).
