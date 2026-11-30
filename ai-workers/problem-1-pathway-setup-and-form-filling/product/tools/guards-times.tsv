@@ -20,10 +20,6 @@ TEST	check-queue-gate.sh	check-queue-gate.sh	58.2
 TEST	check-lead-watch-board.sh	check-lead-watch-board.sh	1.5
 TEST	check-known-failures.sh	check-known-failures.sh	4.0
 TEST	check-queued-push-guard.sh	check-queued-push-guard.sh	1.9
-TEST	check-lead-read-guard.sh	check-lead-read-guard.sh	3.4
-TEST	check-gmail-start-check.sh	check-gmail-start-check.sh	0.3
-TEST	check-lead-act-check.sh	check-lead-act-check.sh	0.5
-TEST	check-wip-guard.sh	check-wip-guard.sh	0.8
 TEST	check-ist-time-guard.sh	check-ist-time-guard.sh	1.1
 TEST	check-conformance-check.sh	check-conformance-check.sh	1.1
 TEST	check-pipeline-heartbeat.sh	check-pipeline-heartbeat.sh	0.3
@@ -174,7 +170,6 @@ ROW	15 start wake	check-queue-gate.sh	58.3
 ROW	LW speed nofetch	check-lead-watch-speed.sh	4.8
 ROW	LW speed cut	check-lead-watch-speed.sh	4.7
 ROW	18	check-queued-push-guard.sh	2.0
-ROW	20	check-gmail-start-check.sh	0.4
 ROW	24 queue	check-conformance-check.sh	0.9
 ROW	25 merge	check-pipeline-heartbeat.sh	0.3
 ROW	25 pages	check-pipeline-heartbeat.sh	0.3
@@ -300,7 +295,6 @@ ROW	LW speed answer	check-lead-watch-speed.sh	4.3
 ROW	LW speed key	check-lead-watch-speed.sh	4.3
 ROW	LW speed list	check-lead-watch-speed.sh	4.3
 ROW	18 bulk	check-queued-push-guard.sh	1.6
-ROW	21 check	check-lead-act-check.sh	0.4
 ROW	24 side	check-conformance-check.sh	0.9
 ROW	25 queue	check-pipeline-heartbeat.sh	0.3
 ROW	25 parked	check-pipeline-heartbeat.sh	0.3
@@ -425,8 +419,6 @@ ROW	15 start rid	check-queue-gate.sh	66.7
 ROW	LW speed once	check-lead-watch-speed.sh	4.7
 ROW	LW speed off	check-lead-watch-speed.sh	4.7
 ROW	LW speed seconds	check-lead-watch-speed.sh	4.6
-ROW	19	check-lead-read-guard.sh	3.4
-ROW	21 board	check-lead-act-check.sh	0.6
 ROW	24 version	check-conformance-check.sh	0.9
 ROW	25 lane	check-pipeline-heartbeat.sh	0.3
 ROW	25 expired	check-pipeline-heartbeat.sh	0.3
@@ -551,8 +543,6 @@ ROW	15 deq unlabel	check-queue-gate.sh	57.8
 ROW	LW speed together	check-lead-watch-speed.sh	103.0
 ROW	LW speed step	check-lead-watch-speed.sh	4.6
 ROW	LW speed gh	check-lead-watch-speed.sh	4.5
-ROW	19 head	check-lead-read-guard.sh	3.6
-ROW	22	check-wip-guard.sh	0.8
 ROW	24 trig	check-conformance-check.sh	0.8
 ROW	25 nightly	check-pipeline-heartbeat.sh	0.3
 ROW	25 resume	check-pipeline-heartbeat.sh	0.3
@@ -677,8 +667,6 @@ ROW	15 proof deq	check-queue-gate.sh	71.3
 ROW	LW speed order	check-lead-watch-speed.sh	4.3
 ROW	LW speed fetch	check-lead-watch-speed.sh	5.0
 ROW	16 source	check-lead-watch-board.sh	1.6
-ROW	19 own	check-lead-read-guard.sh	4.3
-ROW	22 bug	check-wip-guard.sh	0.9
 ROW	24 beat	check-conformance-check.sh	1.0
 ROW	25 conf	check-pipeline-heartbeat.sh	0.3
 ROW	25 parkread	check-pipeline-heartbeat.sh	0.3
@@ -803,7 +791,6 @@ ROW	15 start red	check-queue-gate.sh	73.7
 ROW	LW speed rc	check-lead-watch-speed.sh	5.0
 ROW	LW speed sweep	check-lead-watch-speed.sh	5.0
 ROW	16 count	check-lead-watch-board.sh	1.7
-ROW	19 curl	check-lead-read-guard.sh	4.5
 ROW	23	check-ist-time-guard.sh	1.4
 ROW	24 events	check-conformance-check.sh	1.3
 ROW	25 new	check-pipeline-heartbeat.sh	0.4
@@ -928,7 +915,6 @@ ROW	15 start	check-queue-gate.sh	73.2
 ROW	LW speed disk	check-lead-watch-speed.sh	5.2
 ROW	LW speed asks	check-lead-watch-speed.sh	5.0
 ROW	17 wall	check-known-failures.sh	4.4
-ROW	19 identity	check-lead-read-guard.sh	4.6
 ROW	24 deny	check-conformance-check.sh	1.2
 ROW	24 allowed	check-conformance-check.sh	1.3
 ROW	25 escalate	check-pipeline-heartbeat.sh	0.4
@@ -1053,7 +1039,6 @@ ROW	15 start who	check-queue-gate.sh	47.3
 ROW	LW speed ended	check-lead-watch-speed.sh	4.5
 ROW	LW speed shut	check-lead-watch-speed.sh	4.2
 ROW	17 count	check-known-failures.sh	3.0
-ROW	19 ghrepo	check-lead-read-guard.sh	2.8
 ROW	24 hooks	check-conformance-check.sh	0.8
 ROW	24 gate	check-conformance-check.sh	0.7
 ROW	25 carry	check-pipeline-heartbeat.sh	0.3

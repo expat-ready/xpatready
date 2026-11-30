@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # LR-155 slice (memory-enforcement audit 27 Nov, top 15 no. 2, rows 24, 60, 85: built but not running): the hooks
 # queued-push-guard.sh (B193, P-619) and ist-time-guard.py (P-302; wired after its plan-word fix, #4309) run from
-# .claude/settings.json. Left unwired (review of #4285): wip-guard.py (P-622), qa/built/ is never emptied, so it would
-# refuse almost every build start.
+# .claude/settings.json. wip-guard.py (P-622) was left unwired (review of #4285: qa/built/ is never emptied, so it would
+# refuse almost every build start) and retired by LR-155 (rules/retired-2026-11-29.md, "Hooks retired").
 # Break-it test through the wiring, not the guard file: each case reads the commands settings.json runs for that tool
 # (matcher as a regex; entries with an `if:` filter are skipped), runs them as Claude Code does (bash -c, with
 # CLAUDE_PROJECT_DIR = this repository), does the wrong thing and expects a deny naming the rule; the right thing passes.

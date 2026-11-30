@@ -161,3 +161,6 @@ Moved word for word from RULES.md by Lead 81, 22:1x IST 18 Nov (25 KB limit; P-6
 | P-611b | One queue for reports, questions, blockers, approvals (owner, ack, timeout); no hand-over with an un-acked item. Full row: `rules/tech-lead.md`. | script: items.py | 15 Nov |
 | P-532 | The Lead is the founder's single contact and owns every session; hand-over lists each lane's last message and whom it waits on. | script: handover.sh (part) | 13 Nov |
 | P-502 | No hit-and-trial: measured evidence, root cause, a named framework, standard libraries first; a guess is a labelled hypothesis with its test. | prose | 12 Nov |
+
+## G-847 line (moved word for word from RULES.md 30 Nov by Lead 1, size wall)
+| G-847 | Lab only, product paused (P-864 amends P-863); honesty checks merged by 07:00 IST 30 Nov (nightly re-run of Proven lab rows, top-15 rules as GitHub blocks, unwired hooks wired or retired, enforced counted only when a machine blocks), product lanes start 08:00 IST 30 Nov or the founder's first message after it (P-868 amends P-866, P-865's speed gate done); target 10 Works a day. Daily honesty tracking without anyone remembering: nightly job rewrites a pinned GitHub issue and opens one per failure; check-docs refuses a new prose-only rule without a reason or planned check and any drop in machine counts (P-869). | prose (STATE) | P-868, 30 Nov |

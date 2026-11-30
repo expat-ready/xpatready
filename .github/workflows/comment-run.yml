@@ -21,6 +21,11 @@
 #                                                  failing parts are named and only they re-run
 #   /rerun failed                                  re-runs only the failed parts of the PR's newest ci run for its
 #                                                  head (P-371: never cancel; only when the log shows no code cause)
+#   /run walks j_76 [j_80 …]                       throughput change 2 (proof from the merge, 30 Nov): walks.yml on main,
+#                                                  walking those journeys (1 to 20 ids j_<n>), recorded; every id must be
+#                                                  a studio/tests/journeys/j_<n>.ts on main (read through the API), else
+#                                                  refused naming it. `/run walks` alone is refused. qa walks main's head
+#                                                  from any PR, the merged one included (gate A, P-339)
 # The reply names the run, or why it was refused. Test: product/tools/check-comment-run.sh (in check-guards.sh).
 name: comment-run
 on:
@@ -56,6 +61,7 @@ jobs:
           line=${line%"${line##*[! ]}"}
           if [ "${#line}" -gt 120 ]; then refuse "the command line is longer than 120 characters"; fi
           re_run='^/run nightly(( C[1-9][0-9]?\.[1-9][0-9]?){1,8})( (six|checkpoint))?$'   # no leading zero: C07.3 is not C7.3 (#1658 m6)
+          re_walks='^/run walks(( j_[1-9][0-9]{0,2}){1,20})$'   # walk-plan.mjs's journey id: j_1 to j_999, no leading zero
           if [ "$line" = "/rerun failed" ]; then
             out action rerun
           elif [ "$line" = "/run full" ]; then
@@ -63,10 +69,17 @@ jobs:
           elif [[ "$line" =~ $re_run ]]; then
             caps=$(printf '%s\n' ${BASH_REMATCH[1]} | sort -u | tr '\n' ' '); caps=${caps% }
             out action nightly; out caps "$caps"; out data "${BASH_REMATCH[4]:-six}"
+          elif [[ "$line" =~ $re_walks ]]; then
+            js=$(printf '%s\n' ${BASH_REMATCH[1]} | sort -t_ -k2,2n -u | tr '\n' ' '); js=${js% }
+            out action walks; out journeys "$js"
+          elif [[ "$line" == "/run walks" ]]; then
+            refuse "name 1 to 20 journeys to walk on main, e.g. \`/run walks j_76\` or \`/run walks j_76 j_80\` (each a studio/tests/journeys/j_<n>.ts on main)"
+          elif [[ "$line" == "/run walks "* ]]; then
+            refuse "journeys are written j_<n> (1 to 999, no leading zero), 1 to 20 of them, one space apart, e.g. \`/run walks j_76 j_80\`"
           elif [[ "$line" == "/run nightly" ]]; then
             refuse "name 1 to 8 capabilities, e.g. \`/run nightly C7.3 C5.4\`; the full nightly set runs every night at 01:53 IST (ask the tech lead for an extra one)"
           else
-            refuse "not a known command. Use \`/run nightly C7.3 [C5.4 …] [six|checkpoint]\` (1 to 8 capability ids; data six or checkpoint, nightly.yml's choices; a pack with no run on that data uses its fixture by itself), \`/run full\` (every suite a merge batch runs, on this head; P-731) or \`/rerun failed\`, alone on the comment's first line"
+            refuse "not a known command. Use \`/run nightly C7.3 [C5.4 …] [six|checkpoint]\` (1 to 8 capability ids; data six or checkpoint, nightly.yml's choices; a pack with no run on that data uses its fixture by itself), \`/run full\` (every suite a merge batch runs, on this head; P-731), \`/run walks j_76 [j_80 …]\` (those journeys walked on main) or \`/rerun failed\`, alone on the comment's first line"
           fi
       - id: act
         name: start the run and reply on the pull request
@@ -77,6 +90,8 @@ jobs:
           PR: ${{ github.event.issue.number }}
           ACTION: ${{ steps.p.outputs.action }}
           CAPS: ${{ steps.p.outputs.caps }}
+          JOURNEYS: ${{ steps.p.outputs.journeys }}
+          JDIR: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys
           DATA: ${{ steps.p.outputs.data }}
           REASON: ${{ steps.p.outputs.reason }}
           COMMENT_ID: ${{ github.event.comment.id }}
@@ -105,6 +120,28 @@ jobs:
               done
               where=${url:-"the newest run on [nightly's page]($GITHUB_SERVER_URL/$REPO/actions/workflows/nightly.yml)"}
               reply "started nightly.yml on main: re-test of $CAPS on the $DATA data: $where. ([this run]($THIS_RUN))";;
+            walks)
+              # Throughput change 2: walks.yml on main (its own copy, ref main) with the journeys named. Defence in depth:
+              # the shape again, then every id against main's journey folder (one API call); an unknown id is refused by
+              # name before any dispatch. Main's code only: a PR's head is never walked from here (walks' cache rule).
+              [[ "$JOURNEYS" =~ ^j_[1-9][0-9]{0,2}( j_[1-9][0-9]{0,2}){0,19}$ ]] || { reply "refused: the parsed values failed their check. ([this run]($THIS_RUN))"; exit 1; }
+              [[ "$PR" =~ ^[0-9]+$ && "$COMMENT_ID" =~ ^[0-9]+$ ]] || { reply "refused: no PR or comment number. ([this run]($THIS_RUN))"; exit 1; }
+              have=$(gh api -X GET "repos/$REPO/contents/$JDIR" -f ref=main --jq '.[] | select(.type == "file") | .name') || { reply "could not read the journey folder on main (GitHub refused; see [this run]($THIS_RUN)). Ask the tech lead."; exit 1; }
+              missing=""
+              for j in $JOURNEYS; do grep -qxF "$j.ts" <<< "$have" || missing="$missing $j"; done
+              if [ -n "$missing" ]; then reply "refused: no journey file on main for${missing} (studio/tests/journeys/j_<n>.ts); nothing started. Check the id, or merge the journey first. ([this run]($THIS_RUN))"; exit 0; fi
+              export TAG="PR #$PR comment $COMMENT_ID"
+              since=$(date -u -d '-60 seconds' +%Y-%m-%dT%H:%M:%SZ)
+              if ! gh api -X POST "repos/$REPO/actions/workflows/walks.yml/dispatches" -f ref=main -f "inputs[journeys]=$JOURNEYS" -f "inputs[request]=$TAG" >/dev/null; then
+                reply "could not start walks.yml (GitHub refused the dispatch; see [this run]($THIS_RUN)). Ask the tech lead."; exit 1
+              fi
+              url=""
+              for _ in 1 2 3 4 5 6 7 8 9 10; do
+                url=$(gh api -X GET "repos/$REPO/actions/workflows/walks.yml/runs" -f event=workflow_dispatch -f branch=main -f "created=>=$since" -f per_page=30 --jq '[.workflow_runs[] | select(.display_title == "walks · " + env.TAG)][0].html_url // empty' 2>/dev/null) || url=""
+                [ -n "$url" ] && break; sleep 3
+              done
+              where=${url:-"the newest run on [walks' page]($GITHUB_SERVER_URL/$REPO/actions/workflows/walks.yml)"}
+              reply "started walks.yml on main: $JOURNEYS (and the two failing self-test fixtures), each recorded as walk-<journey>-<sha>: $where. ([this run]($THIS_RUN))";;
             rerun)
               # The PR's head commit, repository and branch: a run of another PR (a fork) on the same commit is not this
               # PR's run (#1658 break M2; as ci.yml's memory filters on head_repository).

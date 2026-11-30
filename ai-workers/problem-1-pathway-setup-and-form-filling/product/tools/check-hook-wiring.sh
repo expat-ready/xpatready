@@ -33,9 +33,11 @@ ok "stale lines fail: a wired tool, a missing tool, a tool that declares no hook
   "$([ $r = 1 ] && grep -q 'lists helper-x.sh, but it is wired now' <<<"$out" && grep -q 'lists gone-x.sh, which is not in' <<<"$out" && grep -q 'lists plain-x.sh, whose header declares no hook' <<<"$out" && echo 1)" "exit $r: $out"
 printf '' > "$D/hook-unwired.tsv"; sed -i 's#stop-x.sh"#stop-x.sh; python3 new-guard.py"#' "$T/r/.claude/settings.json"; run
 ok "once wired in settings.json, it passes" "$([ $r = 0 ] && echo 1)" "exit $r: $out"
-printf '#!/bin/bash\n# no hook here\n' > "$D/stop-x.sh"; sed -i 's#; python3 new-guard.py##' "$T/r/.claude/settings.json"; run
+printf '#!/bin/bash\n# no hook here\n' > "$D/stop-x.sh"; sed -i 's#; python3 new-guard.py##' "$T/r/.claude/settings.json"
+printf '#!/bin/bash\n# a script nothing runs\nbash helper-x.sh\n' > "$D/caller-x.sh"; run   # #4351: the real tree no longer lists a tool that proves this
 ok "a tool called only by an unwired tool is unwired (no wiring through a script nothing runs)" \
   "$([ $r = 1 ] && grep -q 'helper-x.sh declares a hook' <<<"$out" && echo 1)" "exit $r: $out"
+rm "$D/caller-x.sh"
 printf '#!/bin/bash\n# Stop hook: wired\n# helper-c.sh is only named in this comment\nbash check-y.sh\n' > "$D/stop-x.sh"
 sed -i 's#"bash x/stop-x.sh"#"bash x/stop-x.sh"#' "$T/r/.claude/settings.json"
 printf '#!/bin/bash\n# Stop hook part named only in a comment\n' > "$D/helper-c.sh"

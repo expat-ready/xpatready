@@ -19,7 +19,7 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
 
 const st = spawnSync("node", [TOOL, "selftest"], { encoding: "utf8" });
-ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T18: the push plan and the comment) exits 0", st.status === 0 && /T1-T18 hold/.test(st.stdout), st.stdout + st.stderr);
+ok("W1 walk-plan.mjs selftest (T1-T9: imports followed, Completes read, machinery walks the fixtures only, no PR cap, dispatch cap and input checks; T10-T19: the push plan and the comment) exits 0", st.status === 0 && /T1-T19 hold/.test(st.stdout), st.stdout + st.stderr);
 
 const real = readdirSync(join(ROOT, J)).filter((f) => /^j_[1-9]\d*\.ts$/.test(f));
 const p = walkPlan({ event: "pull_request", jdir: J, changed: [`${J}/j_6.ts`], body: "Done when: x\n", root: ROOT });
@@ -98,6 +98,15 @@ try {
     out.status === 3 && out.stdout === "" && c.status === 0 && c.stdout.startsWith("## Walks on merge (ENF-733, P-733): 1 PASS, 1 FAIL of 2 journeys\n") && c.stdout.includes("run [45444030492](https://github.com/o/r/actions/runs/45444030492)")
     && c.stdout.includes("| j_29 | R1.29 (title) | PASS | 25 | 0 | 0 | 0 | 120 |") && c.stdout.includes("| j_38 | R1.40 (Completes) | FAIL (no result) |"), { out: out.status, c: c.stdout + c.stderr });
 } finally { rmSync(tmp, { recursive: true, force: true }); }
+
+// Throughput change 2 (30 Nov): a merge that changes tests/journeys walks those journeys. walks.yml's push trigger is main
+// with no paths filter (a filter would have to list tests/journeys), and the push plan walks a changed journey file even
+// when the PR names no item; comment-run.yml's "/run walks" dispatches with a request, named in the run's title.
+const pushOn = (() => { const i = code.indexOf("\n  push:"); return code.slice(i, code.indexOf("\n", code.indexOf("branches:", i)) + 1); })();
+const jf = walkPlan({ event: "push", jdir: J, title: "qa: journey for the next item", changed: [`${J}/j_76.ts`], pr: "4400", sha: "d".repeat(40), root: ROOT });
+ok("W14 a push to main under tests/journeys starts walks.yml (push: branches [main], no paths or paths-ignore) and its plan walks the changed j_76 on main (\"journey file\"); a dispatch takes a request and names its run by it",
+  /\n  push:\s*\n\s*branches: \[main\]/.test(pushOn) && !/paths/.test(code.slice(code.indexOf("\n  push:"), code.indexOf("\npermissions:")))
+  && ids(jf) === "j_76" && jf.matrix[0].via === "journey file" && /request:\s*\n\s*description:/.test(code) && /run-name: "\$\{\{ inputs\.request && format\('walks · \{0\}', inputs\.request\) \|\| '' \}\}"/.test(code), { pushOn, jf });
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
