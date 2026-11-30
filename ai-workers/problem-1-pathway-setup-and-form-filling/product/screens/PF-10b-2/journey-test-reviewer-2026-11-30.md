@@ -61,3 +61,6 @@ Copy `isolated.sh rv35b 4436` (never :4400). j_35 with `JOURNEY_STRICT=1`: **21/
 | Trust and sources | ½ | 1 | the kept list is complete and lists errors separately |
 
 **8.5/10, no 0: pass.** The most valuable next step is the consent "void" X-row (raises correct data and error recovery).
+
+## Fresh reviewer (head 4c62759ea)
+j_35 replayed with `JOURNEY_STRICT=1` on isolated copy `rvf35` :4437: 21/21 (W1 to W9; axe at 375, 1024 and 1440 px clean; no page error). Data checked underneath: the LINKS list misses four tables that name a person (review.md "Fresh reviewer" F1). Score **9/10, no 0: pass** (correct data ½ for F1; visual quality ½ because the run table still reads "Created" after an undo). No headed walk; no screen reader.

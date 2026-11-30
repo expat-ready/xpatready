@@ -205,7 +205,7 @@ try {
   const valuesOfP = async (id: string) => { const q = await db.foPerson.findUniqueOrThrow({ where: { id } }); return Object.fromEntries(Object.entries({ givenNames: q.givenNames, familyName: q.familyName, email: q.email, phone: q.phone, language: q.language }).filter(([, v]) => v !== null)) as Record<string, string>; };
   let sinceX = new Date();
   const worked = async (id: string, created = true, since = sinceX, before: Record<string, string | null> | null = null, values?: Record<string, string>) => db.$transaction(async (tx) => target.workedOnSince(tx as never, FIRM_A, id, { since, batchId, created, values: values ?? await valuesOfP(id), before }));
-  const X = await Promise.all([1, 2, 3, 4, 5].map((n) => mk({ givenNames: "Link", familyName: `X${n}`, email: `x${n}@client.test` })));
+  const X = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => mk({ givenNames: "Link", familyName: `X${n}`, email: `x${n}@client.test` })));
   await new Promise((r) => setTimeout(r, 1100));   // updated_at of the people above is before `since` below
   sinceX = new Date();
   const fresh = await Promise.all(X.map((x) => worked(x.id)));
@@ -213,9 +213,13 @@ try {
   sql(`insert into msg_outbox (id, firm_id, subject_kind, subject_id, channel, address, rendered_hash, class, updated_at) values (gen_random_uuid(), '${FIRM_A}', 'FO_PERSON', '${X[1].id}', 'EMAIL', 'x2@client.test', repeat('a', 64), 'TRANSACTIONAL', now())`);
   await db.$transaction((tx) => consentStore.record(tx, { firmId: FIRM_A, subject: { kind: "FO_PERSON", id: X[2].id }, channel: "EMAIL", purpose: "MARKETING", basis: "IMPORT_DECLARED", source: "IMPORT_DECLARED", sourceRef: "import:another-batch", recordedKind: "USER", recordedBy: "staff:test" }));
   await mk({ givenNames: "Gone", familyName: "Into X4", mergedIntoId: X[3].id, mergedAt: new Date() });
-  ok("PF-10t DW7 pass: five untouched people are not worked on since (null each)", fresh.every((w) => w === null), fresh);
-  ok("PF-10t DW7 fail: a note on the person → linked_since; a message to them → messaged_since; a consent from elsewhere → consent_changed; someone merged into them → merged_since",
-    await worked(X[0].id) === "linked_since" && await worked(X[1].id) === "messaged_since" && await worked(X[2].id) === "consent_changed" && await worked(X[3].id) === "merged_since");
+  // Fresh review I1: a complaint about the person (no foreign key to fo_person) is work on them too.
+  const handler = sql("select s.id from platform_staff s join platform_firm f on f.id = s.firm_id where s.actor_id = 'user-R' and f.key = 'sample-firm'");
+  sql(`begin; with c as (insert into plat_complaint (id, firm_id, subject_kind, subject_id, received_at, channel, category, summary, handler_staff_id, acknowledge_by, recorded_by, updated_at) values (gen_random_uuid(), '${FIRM_A}', 'FRONT_OFFICE_PERSON', '${X[5].id}', now(), 'EMAIL', 'SERVICE', 'A complaint about the service', '${handler}', now() + interval '2 days', 'staff:test', now()) returning id, received_at)
+    insert into plat_complaint_event (id, firm_id, complaint_id, kind, at, actor) select gen_random_uuid(), '${FIRM_A}', id, 'RECEIVED', received_at, 'staff:test' from c; commit;`);
+  ok("PF-10t DW7 pass: six untouched people are not worked on since (null each)", fresh.every((w) => w === null), fresh);
+  ok("PF-10t DW7 fail: a note on the person → linked_since; a message to them → messaged_since; a consent from elsewhere → consent_changed; someone merged into them → merged_since; a complaint about them → linked_since (fresh review I1)",
+    await worked(X[0].id) === "linked_since" && await worked(X[1].id) === "messaged_since" && await worked(X[2].id) === "consent_changed" && await worked(X[3].id) === "merged_since" && await worked(X[5].id) === "linked_since");
   const since5 = new Date(Date.now() + 1500);   // X5 has a note from before the import it is merged by …
   sql(`insert into fo_note (firm_id, person_id, text, by_actor) values ('${FIRM_A}', '${X[4].id}', 'An older note', 'staff:test')`);
   const pre = await worked(X[4].id, false, since5, { givenNames: "Link", familyName: "X5", email: "x5@client.test", phone: null, language: null });

@@ -94,3 +94,81 @@ check_pf10b_import_engine 72/72 and check_pf10t_targets 37/37 (127.0.0.1:54329).
 **Verdict: Approve.** No open Important. I2 is resolved with the reason above. Important findings to fix: none.
 
 Reviewer: Approve 428b99af312bce7a5fcd187e7cbb23344cb82c67
+
+## Fresh reviewer (REVIEW.md §6): whole head `4c62759ea0563274fbd4a3f8bdcc537b26dd85df`
+
+This reviewer had no earlier round on this PR and did not build it. Scope: `git diff origin/main...4c62759ea` (18 files), read in full: the engine, the routes, the person target, the ports, the migration, the web flow and the tests. Requirement text: `task-spec.py PF-10b` only (AG-18-21, -22, -39, -40, -41). This is a risky PR (a migration and permission keys), so REVIEW.md §5 applies. The tech lead's rulings stand and are not raised again: Lead 3, comment 7268623379, on undo withdrawing rather than voiding a consent, and on time-less link tables for merged people.
+
+**2 Important, 2 Nit, 1 Pre-existing.**
+
+### What holds (checked by me)
+* **Commit 4c62759ea, the CI fix: right and complete (root cause).** `CREATE OR REPLACE FUNCTION` keeps the owner and the ACL. It resets `prosecdef` and `proconfig`, and the migration's last block sets both again. The `ALTER FUNCTION ... SECURITY DEFINER SET search_path`, `OWNER TO xr_wall_reader` and `REVOKE ALL ... FROM PUBLIC` statements match PF-10a's loop (`20261124050000.../migration.sql:314-326`). They sit inside the GRANT/REVOKE CREATE pair that check_pf8b_f4 requires. On a non-superuser migrator, `CREATE OR REPLACE` of a function owned by xr_wall_reader is allowed because PF-12 makes the migrator a member of that role (`20261116013000.../migration.sql:149`). I ran `tools/rds-shape-check.sh 15461` (PostgreSQL 18, migrator NOSUPERUSER with rds_superuser): **all passed**. Every migration applied from empty, this one included. The walls hold as xr_app, and the reader holds no CREATE afterwards. pf_import_row_open is the only function this migration replaces.
+* **The migration's other parts.** The enum value is used only through `phase::text`, so it is safe in the transaction that adds it. The outcome check is PF-10a's text with only the UNDO exception added. `undo_shape` holds for every row the job writes (the ERROR fallback names its record).
+* **The keys.** `agent/import:undo` is PF-3's seeded row (Owner and Admin). Report uses view-report and undo uses undo, both through `batch()`'s firm scope. The labeller checks the key and the firm.
+* **The CSV** passes every cell, the header included, through `safeCell`.
+* **The notification** is sent in the finish transaction, so it is never sent twice.
+* **Two undo jobs at once** cannot both write a record's outcome: the advisory lock and the unique (batch, UNDO, row) key stop the second.
+* **`restore`** empties a field only while it still holds the import's value (`person.ts:186-190`).
+* **j_35** at this head on an isolated copy (`rvf35` :4437, `JOURNEY_STRICT=1`): **21/21**. The copy was stopped and dropped afterwards.
+
+### Findings
+**F1 Important: undo deletes a person whom other records still point at.** Bug class: incomplete reference check (dangling reference).
+* Where: `person.ts:34-43` (LINKS), as used by `workedOnSince` (`person.ts:166-172`) before `remove` (`person.ts:178`).
+* The header (`person.ts:11-15`) and AG-18-41 promise that a person linked since the import is kept. But four tables that name an `fo_person` are not checked:
+  * `money_trust_entry.payee_person_id`: a refund paid to another person (`client-money.prisma:542`; the check allows `payee_person_id <> person_id`).
+  * `plat_complaint` (`subject_kind = 'FRONT_OFFICE_PERSON'`, `subject_id`; `platform-register.prisma:75`).
+  * `auto_run` (`subject_kind = 'FO_PERSON'`, `subject_id`; `platform-automation.prisma:72-73`): an enrolment in a recipe, the AG-18-41 "switched ACTIVE" case.
+  * `fo_retainer.signer_person_id` (`front-office-retainers.prisma:108`).
+* None of these has a foreign key to fo_person (the database's FK list shows only fo_lead, fo_call, fo_note, fo_prospect, fo_company_contact and fo_arrival_receipt, all RESTRICT). So nothing in the database stops the delete either. All four tables are readable by xr_app.
+* Failure scenario: an Owner imports people. A week later, a trust refund for client X is paid to imported person Y (payee Y, reason recorded). Y has no other link. The Owner then undoes the import. Y's content is unchanged, so `workedOnSince` returns null and `remove` deletes Y. The trust ledger entry, a money record kept for good, now names a person who no longer exists. The same happens to a complaint about Y, or to a recipe run enrolled on Y that has not sent yet: it stays enrolled on a deleted person.
+* Fix:
+  * Add `["money_trust_entry","payee_person_id",true]` and `["fo_retainer","signer_person_id",true]` to LINKS.
+  * Add `plat_complaint` (FRONT_OFFICE_PERSON) and `auto_run` (FO_PERSON) as subject-kind exists clauses, beside msg_outbox.
+  * Add one check in check_pf10t DW7: a payee or complaint row makes it `linked_since`.
+  * Better: check the list against `information_schema` columns that name a person, so a new table cannot be missed silently.
+
+**F2 Important: the migration records no rollback.** Bug class: broken house rule ([M] migration standard).
+* Where: `prisma/migrations/20261130100000_platform-import__pf10b_undo/migration.sql:1-9`.
+* `STANDARDS.md:34` says: "[M] Migrations expand → migrate → contract, preserve existing records, recorded rollback."
+* Every migration since 25 Nov records one, as a `-- Rollback:` line or a `rollback.sql` (I checked all 14). PF-10a has a `rollback.sql`. This one has neither. Its rollback is not obvious:
+  * the enum value cannot be dropped, so it stays, unused;
+  * a restored PF-10a function body must again get SECURITY DEFINER, the pinned search_path and the owner hand-over inside the GRANT/REVOKE CREATE pair, or check_pf12_walls fails, exactly as CI did before 4c62759ea.
+* Fix: a `-- Rollback (in this order):` block, or a `rollback.sql`, that:
+  * refuses while any UNDO row exists;
+  * drops `plat_import_row_undo_shape`;
+  * restores PF-10a's `plat_import_row_outcome_shape` and function text, then re-applies the definer block inside the pair;
+  * says the enum value stays.
+
+**N1 Nit: `remove` deletes without the content check that `restore` has** (`person.ts:178` against `:188`). Bug class: check-then-act race.
+* The content test (`person.ts:157-165`) reads the person without a lock. The delete re-checks only `id` and `merged_into_id`.
+* Undo also runs while other imports run: `run()` (`engine.ts:197`) does not refuse while another batch of the target is UNDOING.
+* Failure scenario: a staff edit, or another import's merge, commits between the read and the DELETE. It is then deleted with the person.
+* The window is one record's transaction, so this is narrow. Fix: `SELECT ... FOR UPDATE` on the person first, or put the same column equality and `time_zone IS NULL` in the `deleteMany` where clause.
+
+**N2 Nit: after an undo, the run table still says "Created · Imported from Old CRM"** for a person who was removed (screenshot `J-35/screenshots/j35-w9-undone-1440.png`). Round 1 raised this as N2. Here it only costs the visual-quality point below.
+
+**P1 Pre-existing: PF-10a's trigger functions can lose their definer settings to any later `CREATE OR REPLACE`.** Only check_pf12_walls guards this, after the fact. Logged for a later row (a lint on migrations: a `CREATE OR REPLACE` of a function owned by xr_wall_reader must be followed by its ALTER block).
+
+### Questions (left out, for the tech lead's X-row)
+1. F1's generic form: a registry of what references a person, so FO-9b merge, PF-21 erasure and this undo read one list.
+2. Round 2's Q3 and Q4 still stand: content-only restore for merged people, and IMPORT_RUNNING with a lost worker.
+
+### Journey score (reviewer, fresh): 9/10, no 0: pass
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | j_35 W9 at this head: report saved, undo done |
+| Next step obvious | 1 | |
+| Plain words | 1 | |
+| Feedback and state | 1 | "Undoing…" status, "Undone" notice, notification |
+| Correct data | ½ | F1 (deletes a referenced person) |
+| Error recovery | 1 | 409s in words, kept list paged by the server |
+| Accessibility and screen sizes | 1 | axe clean at 375, 1024 and 1440 px |
+| Speed | 1 | strict LCP and CLS passed |
+| Visual quality | ½ | N2 |
+| Trust and sources | 1 | origin and kept reasons shown |
+
+Could not check: a real screen reader, an intended user's unaided walk (D17 and D20 stay with the founder), or a headed walk by me (scripted replay only).
+
+**Verdict: Changes.** Fix F1 and F2. Both are clear and small; on this risky PR each is fixed or resolved with a one-line reason (§5).
+
+Fresh reviewer: Changes 4c62759ea0563274fbd4a3f8bdcc537b26dd85df

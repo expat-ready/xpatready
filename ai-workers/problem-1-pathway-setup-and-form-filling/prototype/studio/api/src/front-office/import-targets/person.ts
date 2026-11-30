@@ -30,16 +30,26 @@ type Tx = Prisma.TransactionClient;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
 /** Languages a person may be served in (Sample: ISO 639-1 codes the firms use; AG-2 has no list). */
 export const LANGUAGES = ["en", "fr", "es", "pt", "zh", "hi", "pa", "ar", "tl", "ur", "fa", "ko", "vi", "ru", "uk", "de", "it", "ja"];
-/** Links to a person (table, person column, whether the table keeps created_at): any of them is work on the person. */
-const LINKS: [string, string, boolean][] = [
-  ["fo_lead", "person_id", true], ["fo_lead", "possible_match_person_id", true], ["fo_call", "person_id", true], ["fo_note", "person_id", true],
-  ["fo_booking", "person_id", true], ["fo_prospect", "subject_person_id", true], ["fo_prospect", "primary_contact_person_id", true],
-  ["case_client", "fo_person_id", true], ["money_invoice", "person_id", true], ["money_trust_entry", "person_id", true],
-  ["money_trust_request", "person_id", true], ["money_credit_entry", "person_id", true], ["money_to_move", "person_id", true],
-  ["money_move_line", "person_id", true],   // plat_data_request: not readable by the app's role (the privacy module's own)
-  ["fo_arrival_receipt", "person_id", false], ["fo_company_contact", "person_id", false], ["fo_conflict_check", "person_id", false],
-  ["fo_identity_check", "person_id", false], ["fo_signer", "person_id", false], ["money_party_tax_treatment", "person_id", false],
-  ["money_trust_shortfall", "person_id", false],
+/** Links to a person: the table, its person column, its time column (null: it keeps none) and, for a table that names
+ *  several kinds of subject, the condition that the row is about a front-office person. Any of them is work on the person.
+ *  Fresh review I1: a refund's payee, a complaint about the person, a recipe enrolment and a retainer's signer too (none
+ *  has a foreign key that would stop the delete). */
+const LINKS: { t: string; c: string; at: string | null; kind?: string }[] = [
+  { t: "fo_lead", c: "person_id", at: "created_at" }, { t: "fo_lead", c: "possible_match_person_id", at: "created_at" },
+  { t: "fo_call", c: "person_id", at: "created_at" }, { t: "fo_note", c: "person_id", at: "created_at" },
+  { t: "fo_booking", c: "person_id", at: "created_at" }, { t: "fo_prospect", c: "subject_person_id", at: "created_at" },
+  { t: "fo_prospect", c: "primary_contact_person_id", at: "created_at" }, { t: "fo_retainer", c: "signer_person_id", at: "created_at" },
+  { t: "case_client", c: "fo_person_id", at: "created_at" }, { t: "money_invoice", c: "person_id", at: "created_at" },
+  { t: "money_trust_entry", c: "person_id", at: "created_at" }, { t: "money_trust_entry", c: "payee_person_id", at: "created_at" },
+  { t: "money_trust_request", c: "person_id", at: "created_at" }, { t: "money_credit_entry", c: "person_id", at: "created_at" },
+  { t: "money_to_move", c: "person_id", at: "created_at" }, { t: "money_move_line", c: "person_id", at: "created_at" },
+  { t: "plat_complaint", c: "subject_id", at: "created_at", kind: "subject_kind::text = 'FRONT_OFFICE_PERSON'" },
+  { t: "auto_run", c: "subject_id", at: "started_at", kind: "subject_kind = 'FO_PERSON'" },
+  // plat_data_request: not readable by the app's role (the privacy module's own).
+  { t: "fo_arrival_receipt", c: "person_id", at: null }, { t: "fo_company_contact", c: "person_id", at: null },
+  { t: "fo_conflict_check", c: "person_id", at: null }, { t: "fo_identity_check", c: "person_id", at: null },
+  { t: "fo_signer", c: "person_id", at: null }, { t: "money_party_tax_treatment", c: "person_id", at: null },
+  { t: "money_trust_shortfall", c: "person_id", at: null },
 ];
 /** A person's own columns an import writes (the consent field is ConsentPort's, not a column). */
 const COLUMNS = ["givenNames", "familyName", "email", "phone", "language"];
@@ -154,6 +164,9 @@ export class PersonImportTarget implements ImportTarget<Tx> {
 
   async workedOnSince(tx: Tx, firmId: string, id: string, w: { since: Date; batchId: string; created: boolean; values: Record<string, string>; before: Record<string, string | null> | null }): Promise<string | null> {
     const fid = firmScope(firmId).firmId;
+    // The person's row is locked for the rest of the undo row's transaction, so no edit lands between this test and the
+    // remove or restore (fresh review N1).
+    await tx.$queryRaw`select 1 from fo_person where firm_id = ${fid}::uuid and id = ${id}::uuid for update`;
     const p = await tx.foPerson.findFirst({ where: firmScope(fid, { id }), select: { mergedIntoId: true, timeZone: true, givenNames: true, familyName: true, email: true, phone: true, language: true } });
     if (!p) return "gone";
     if (p.mergedIntoId || (await tx.foPerson.count({ where: firmScope(fid, { mergedIntoId: id }) }))) return "merged_since";
@@ -162,13 +175,13 @@ export class PersonImportTarget implements ImportTarget<Tx> {
     const cur = p as unknown as Record<string, string | null>;
     const touched = w.created ? COLUMNS.some((k) => cur[k] !== (w.values[k] ?? null)) || p.timeZone !== null : filledBy(w.before ?? {}, w.values).some((k) => cur[k] !== w.values[k]);
     if (touched) return "edited_since";
-    const after = (timed: boolean) => (w.created ? Prisma.sql`` : timed ? Prisma.sql` and created_at > ${w.since}` : null);
-    const links = LINKS.map(([t, c, timed]) => ({ t, c, cond: after(timed) })).filter((l) => l.cond !== null)
-      .map((l) => Prisma.sql`exists (select 1 from ${Prisma.raw(`"${l.t}"`)} where firm_id = ${fid}::uuid and ${Prisma.raw(`"${l.c}"`)} = ${id}::uuid${l.cond!})`);
+    const after = (at: string | null) => (w.created ? Prisma.sql`` : at ? Prisma.sql` and ${Prisma.raw(`"${at}"`)} > ${w.since}` : null);
+    const links = LINKS.map((l) => ({ ...l, cond: after(l.at) })).filter((l) => l.cond !== null)
+      .map((l) => Prisma.sql`exists (select 1 from ${Prisma.raw(`"${l.t}"`)} where firm_id = ${fid}::uuid and ${Prisma.raw(`"${l.c}"`)} = ${id}::uuid${l.kind ? Prisma.raw(` and ${l.kind}`) : Prisma.empty}${l.cond!})`);
     const [r] = await tx.$queryRaw<{ linked: boolean; messaged: boolean; consent: boolean }[]>`select (${Prisma.join(links, " or ")}) as linked,
-      exists (select 1 from msg_outbox where firm_id = ${fid}::uuid and subject_kind = 'FO_PERSON' and subject_id = ${id}::uuid${after(true)!}) as messaged,
-      (exists (select 1 from msg_consent where firm_id = ${fid}::uuid and subject_kind = 'FO_PERSON' and subject_id = ${id}::uuid and source_ref is distinct from ${`import:${w.batchId}`}${after(true)!})
-        or exists (select 1 from msg_consent_withdrawal where firm_id = ${fid}::uuid and subject_kind = 'FO_PERSON' and subject_id = ${id}::uuid${after(true)!})) as consent`;
+      exists (select 1 from msg_outbox where firm_id = ${fid}::uuid and subject_kind = 'FO_PERSON' and subject_id = ${id}::uuid${after("created_at")!}) as messaged,
+      (exists (select 1 from msg_consent where firm_id = ${fid}::uuid and subject_kind = 'FO_PERSON' and subject_id = ${id}::uuid and source_ref is distinct from ${`import:${w.batchId}`}${after("created_at")!})
+        or exists (select 1 from msg_consent_withdrawal where firm_id = ${fid}::uuid and subject_kind = 'FO_PERSON' and subject_id = ${id}::uuid${after("created_at")!})) as consent`;
     return r.linked ? "linked_since" : r.messaged ? "messaged_since" : r.consent ? "consent_changed" : null;
   }
 

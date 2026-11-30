@@ -61,3 +61,12 @@ BEGIN
 END
 $readers$;
 REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
+
+-- Rollback (in this order; fresh review I2): (1) the batches first: no batch may be UNDOING or UNDONE and no UNDO row may
+-- remain (`select count(*) from plat_import_row where phase::text = 'UNDO'` must be 0; UNDO rows are kept history, so a
+-- rollback with any is refused by hand, never by deleting them); (2) DROP CONSTRAINT "plat_import_row_undo_shape";
+-- (3) DROP CONSTRAINT "plat_import_row_outcome_shape" and ADD it again as PF-10a's migration wrote it (ERROR names no
+-- record; before_image only on a RUN MERGE, read without ::text); (4) CREATE OR REPLACE pf_import_row_open() as PF-10a
+-- wrote it, then the block above again (SECURITY DEFINER, pinned search_path, owner xr_wall_reader, REVOKE ALL FROM
+-- PUBLIC, inside GRANT/REVOKE CREATE ON SCHEMA public TO xr_wall_reader), or check_pf12_walls fails; (5) the enum value
+-- UNDO stays: PostgreSQL cannot drop an enum value, and an unused value is harmless (the Prisma enum keeps it).
