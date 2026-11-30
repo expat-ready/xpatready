@@ -296,8 +296,9 @@ try {
   }
   // ---------------------------------------------------------------------------------------- R: the real app (the copy)
   // Last, after every journey on the held server: R2 books the copy's first free time by the system clock, on the same
-  // host and database, so run first it took a time the journeys assert (30 Nov 2026 12:30-20:00 Toronto: the 4-hour
-  // notice puts it on Monday 30 Nov 19:00, and its 10-minute gap after hides 19:30, which BR-3 asserts).
+  // host and database, so run first it took a time the journeys assert (30 Nov 2026 12:30-15:30 Toronto: the 4-hour
+  // notice puts it on Monday 30 Nov 19:00 or 19:30, and its 10-minute gap after hides 19:30, which BR-3 asserts;
+  // 11:30-12:30 it took 16:00 or 16:30, hiding break M1's 16:30).
   {
     const { p, ctx } = await visitor(TZ);
     await p.goto(`http://localhost:${COPY}/book/maple`); await p.locator("[data-type-card]").first().waitFor({ timeout: 30_000 });
