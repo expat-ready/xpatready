@@ -2,7 +2,7 @@
 
 current_lead: local_3e1e896c-8108-4631-a1d0-bdcec23fd573 Lead 3 · 30 Nov 08:38 IST (after Lead 2 local_da05d8b3 at ~350k context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 09:32 IST (clock): **Lead 3 current since 08:45 IST (check c47bdc5d `3,33`). 12 cloud lanes running since 08:48-08:55 (A1-A5, B1-B3, C1, C2, Q1, Q2); founder P-872 (A497): ~23 lanes, 11 more briefs being drafted, starts from ~10:50 IST. Lead rulings, sessions and earlier status lines: `history/STATE-2026-11-30-0855-lead3-lane-sessions.md`. Still to tell the founder: 72 by 1 Dec likely missed by 1-2; 82 needs Stripe test keys, AWS domain, signing vendor today.**
+updated: 2026-11-30 09:42 IST (clock): **Lead 3 current since 08:45 IST (check c47bdc5d `3,33`). 12 cloud lanes running since 08:48-08:55 (A1-A5, B1-B3, C1, C2, Q1, Q2); founder P-872 (A497): ~23 lanes, 11 more briefs being drafted, starts from ~10:50 IST. Lead rulings, sessions and earlier status lines: `history/STATE-2026-11-30-0855-lead3-lane-sessions.md`. Still to tell the founder: 72 by 1 Dec likely missed by 1-2; 82 needs Stripe test keys, AWS domain, signing vendor today.**
 
 
 ## Hand-over Lead 2 → Lead 3 (08:38 IST 30 Nov)
@@ -11,6 +11,9 @@ updated: 2026-11-30 09:32 IST (clock): **Lead 3 current since 08:45 IST (check c
 **Targets (A494):** 72 Works by 1 Dec 08:00, 82 by 3 Dec 08:00. Honest forecast after two reviews: 70 at +24 h (71-72 with levers), 73 at +48 h; 82 about 5 Dec (about 4 Dec with founder decisions: Stripe test keys into the Mac environment, AWS domain, signing vendor). **Tell the founder at his next turn: 72 will likely be missed by 1-2, and 82 by 3 Dec needs those decisions today.** Write the R1.116 row to free lane C2 (now on CS-W2 #3840, no Works in 48 h).
 **Every check:** Works now vs the ladder and the gap; walks dispatch by hand only when a journey lands after its item's merge; item-proof.yml by hand after the second R1.87 merge; `lab-cap.py wip` before each refill.
 **Lessons:** records PRs need `Reviewer: Approve <head>` plus `Lead read the diff:`; never push the lead branch while its records PR is queued (B193 hook); `.claude/` merges cannot be applied inside the sandbox (founder ran them 07:44); the 15-min gap limit vs 30-min check gives false gaps (interim 35-min push rule, G-7).
+
+
+**🚀 P-872 start order: `design/lane-plan-expansion-2026-11-30.md` (new starts from 10:27 IST, 4 per 15 min).**
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
