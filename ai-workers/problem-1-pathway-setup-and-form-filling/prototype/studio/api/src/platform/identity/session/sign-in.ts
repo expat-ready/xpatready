@@ -22,7 +22,7 @@
 // * The password is never logged, stored or echoed (the test scans everything the process prints).
 // * Unconfirmed: no counsel. The Sample numbers above are not from the team's requirements (none name them).
 import { Inject, Injectable } from "@nestjs/common";
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { SecretRefused, type SecretBoxPort } from "../../../../../ports/secret-box.ts";
 import { Db } from "../../../core.ts";
@@ -64,7 +64,15 @@ export function totp(secret: Buffer, step: number): string {
   const h = createHmac("sha1", secret).update(c).digest(), o = h[h.length - 1] & 15;
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
-const sameText = (a: string, b: string) => timingSafeEqual(createHash("sha256").update(a).digest(), createHash("sha256").update(b).digest());
+/** Constant-time text compare with no hash (CodeQL js/insufficient-password-hash, alerts 154/155): both sides are padded
+ *  with zero bytes to one length, compared with timingSafeEqual, and then their true lengths must match too (so a value
+ *  padded with zero bytes, a prefix or a longer one is refused). */
+export function sameText(a: string, b: string): boolean {
+  const x = Buffer.from(a, "utf8"), y = Buffer.from(b, "utf8"), n = Math.max(x.length, y.length, 1);
+  const px = Buffer.alloc(n), py = Buffer.alloc(n); x.copy(px); y.copy(py);
+  const same = timingSafeEqual(px, py);
+  return same && x.length === y.length;
+}
 
 /** The local stand-in's password for every staff member: Sample, only where PLATFORM_IDENTITY=local (local environment). */
 export const LOCAL_SAMPLE_PASSWORD = "Sample-pass-01";

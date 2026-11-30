@@ -102,6 +102,13 @@ try {
   const noPw = await signIn(R.email, ""), extra = await call("POST", "/api/platform/session/sign-in", { body: { email: R.email, password: SAMPLE_PW, firmKey: "x" } });
   const missing = await call("POST", "/api/platform/session/sign-in", { body: { email: R.email } }), missingCode = await call("POST", "/api/platform/session/sign-in/code", { body: {} });
   ok("PF-4bs DW1 fail: an empty password → 401 SIGN_IN_REFUSED; an unknown field or a missing one → 422 (the one input rule, PF-28)", noPw.status === 401 && noPw.body.code === "SIGN_IN_REFUSED" && extra.status === 422 && missing.status === 422 && missingCode.status === 422, [noPw.body, extra.status, missing.status, missingCode.status]);
+  // CodeQL js/insufficient-password-hash (alerts 154, 155; Lead 5 on #3815): the compare hashes nothing, and a prefix,
+  // a longer value or one padded with zero bytes is still refused (the length check behind the padded compare).
+  const st = (SI as { sameText?: (a: string, b: string) => boolean }).sameText;
+  ok("PF-4bs DW1 pass (CodeQL 154/155): the password compare is constant-time over padded bytes and hashes nothing",
+    typeof st === "function" && !/createHash|createHmac/.test(String(st)) && /timingSafeEqual/.test(String(st)) && st(SAMPLE_PW, SAMPLE_PW) && st("é", "é"), String(st));
+  ok("PF-4bs DW1 fail (CodeQL 154/155): a prefix, a longer value, one padded with zero bytes, an empty one or another letter is refused",
+    typeof st === "function" && ![SAMPLE_PW.slice(0, -1), `${SAMPLE_PW}1`, `${SAMPLE_PW}\0`, `${SAMPLE_PW}\0\0\0`, "", SAMPLE_PW.replace("S", "s")].some((x) => st(x, SAMPLE_PW) || st(SAMPLE_PW, x)) && !st("\0", ""));
   // Review M1, break M1: a known email with a wrong password (person read, refusal line) and an unknown one take the same time.
   const timeOf = async (email: string) => { const t = performance.now(); await signIn(email, "wrong-for-timing"); return performance.now() - t; };
   const known: number[] = [], unknownT: number[] = [];
@@ -216,7 +223,7 @@ try {
   ok("PF-4bs DW4 pass: a wrong password for a known person writes one refusal line on their firm; an unknown email writes none",
     audits("platform.staff.sign_in_refused") === refusedBefore + 1 && audits("platform.staff.sign_in_refused", T.id) === before + 2, audits("platform.staff.sign_in_refused"));
 
-  // -------------------------------------------------------------- DW5: the lookup (migration 20261126100000)
+  // -------------------------------------------------------------- DW5: the lookup (migration 20261130104900)
   const fn = sql(`select pg_get_userbyid(p.proowner) || '|' || p.prosecdef || '|' || array_to_string(p.proconfig, ',') || '|' || pg_get_function_result(p.oid) || '|' || has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.proname = 'platform_staff_of_email'`);
   const grantees = sql(`select string_agg(distinct split_part(a::text, '=', 1), ',' order by split_part(a::text, '=', 1)) from pg_proc p, unnest(p.proacl) a where p.proname = 'platform_staff_of_email'`);
   ok("PF-4bs DW5 pass: platform_staff_of_email is owned by xr_wall_reader, SECURITY DEFINER, search_path pinned (pg_temp last), returns a uuid only, not PUBLIC; EXECUTE for exactly xr_app and xr_staff_bypass (and its owner)",
