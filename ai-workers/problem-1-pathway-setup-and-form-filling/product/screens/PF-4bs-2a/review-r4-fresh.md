@@ -221,3 +221,21 @@ Scope: only `git diff bd5d9f132 e447c84d2b7f793827581b631acf1c55f2c52723`. bd5d9
 `git status`: only this record is changed by me.
 
 Verdict: Approve
+
+---
+
+# Round after re-stamp (diff-only, 19a4979c..8d01bf21)
+
+Scope: only `git diff -M 19a4979c62af5c1e379a9aa0843efac9a0334921 8d01bf21f46656e95693068e33710dec56c590e1` (4 files, 3 lines changed). The new stamp, 20261130215300, also sorts after #4421's 20261130211100.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+* **A pure rename.** `git diff -M --summary` shows the folder `20261130104900_platform__pf4bs_sign_in_lookup` renamed to `20261130215300_platform__pf4bs_sign_in_lookup`.
+  * `migration.sql` is 100% renamed, and `cmp` of the old blob against the new one reports no difference.
+  * `rollback.sql` changes only the stamp in its comment; its `DROP FUNCTION` is unchanged.
+* **No stale stamp.** `git grep 20261130104900 8d01bf21 -- ':!*/screens/*'` finds nothing (exit 1). The two other changed lines are the stamp in the module row file and the DW5 test comment.
+* **Slot check.** `migration-slots.py check origin/main..HEAD` gives PASS: 1 new migration against main's newest, 20261130142900.
+
+The SQL is byte-identical to e447c84d2, which I approved last round, so the earlier results stand: `check_pf4bs_sign_in` 49/0 and the pf8b suites. I did not re-run them for a rename.
+
+Verdict: Approve
