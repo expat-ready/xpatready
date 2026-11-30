@@ -22,7 +22,18 @@ EOF
 sed 's#^\*\*Done when:\*\* .*#&\nMutation: remove the x rule -> check_x.ts fails (exit 1)#' "$W/bad.md" > "$W/good.md"
 sed 's#^\*\*Done when:\*\* .*#&\nMutation: remove the x rule -> check_x.ts fails (exit 0)#' "$W/bad.md" > "$W/zero.md"
 { cat "$W/good.md"; printf '\n**Explainer**\nWhat changed: a workflow.\nWhy: a reason.\nWhat could break: a run.\n'; } > "$W/pipe-good.md"
-run() { python3 -I "$PRB" --base HEAD "$@" > "$W/out" 2>&1; echo $?; }
+# Every case runs the tool's copy in a throwaway repository with a commit (fresh-review finding on #4397: check-guards.sh
+# --mutate runs this test in a copy made with "git init" and no commit, where --base HEAD cannot be read). The copy is
+# taken here, after any mutation of the tool, so a mutation row still reaches it.
+R="$W/real"; mkdir -p "$R/.github/workflows" "$R/$(dirname "$S")"
+mkdir -p "$R/ai-workers/problem-1-pathway-setup-and-form-filling/product" && cp -r "$TOOLS" "$R/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools"
+mkdir -p "$R/$S/tools" "$R/$S/api/src" && cp "$TOOLS/../../prototype/studio/tools/item-proof.mjs" "$R/$S/tools/" && cp "$WF" "$R/.github/workflows/"
+mkdir -p "$R/ai-workers/problem-1-pathway-setup-and-form-filling/product/design" && cp "$TOOLS/../design/held-parts.txt" "$R/ai-workers/problem-1-pathway-setup-and-form-filling/product/design/"
+printf '# throwaway\n' > "$R/AGENTS.md"; printf '__pycache__/\n*.pyc\n' > "$R/.gitignore"
+seq 1 1000 | sed 's/^/export const v/;s/$/ = 1;/' > "$R/$S/api/src/big.ts"
+( cd "$R" && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -qm base )
+RP="$R/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-body-check.py"
+run() { (cd "$R" && python3 -I "$RP" --base HEAD "$@") > "$W/out" 2>&1; echo $?; }
 
 rc=$(run --body "$W/bad.md" --files "$W/app")
 ok "done when: an app-code PR whose body has no Mutation line exits 1, naming LR-138's step and the line it lacks" "$([ "$rc" = 1 ] && grep -q '^FAIL  an app-code PR names one mutation per rule under Done when (LR-138)' "$W/out" && grep -q 'MUTATION MISSING' "$W/out" && echo 1 || echo 0)" "rc $rc; $(tail -5 "$W/out")"
@@ -46,7 +57,7 @@ ok "no body file: exit 2, said, never a pass (LR-043)" "$([ "$rc" = 2 ] && grep 
 
 # The steps come from pr-rules.yml itself, not a copy: --list names every step whose script reads "$BODY" or "$TITLE",
 # and this tool's source names none of the rule scripts.
-python3 -I "$PRB" --body /dev/null --list > "$W/list" 2>&1; rc=$?
+(cd "$R" && python3 -I "$RP" --body /dev/null --list) > "$W/list" 2>&1; rc=$?
 want=$(python3 - "$WF" <<'PY'
 import sys, yaml
 for jn, job in yaml.safe_load(open(sys.argv[1]))["jobs"].items():
@@ -73,16 +84,10 @@ ok "a body step added to pr-rules.yml runs with no change to the tool (and fails
 
 # Review M1 on #4397: the mode lanes run (no --files): the file list and counts from git, HEAD^1 as the merge-base. A
 # throwaway repository with the tools, pr-rules.yml and real commits on a branch.
-R="$W/real"; mkdir -p "$R/.github/workflows" "$R/$(dirname "$S")"
-mkdir -p "$R/ai-workers/problem-1-pathway-setup-and-form-filling/product" && cp -r "$TOOLS" "$R/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools"
-mkdir -p "$R/$S/tools" "$R/$S/api/src" && cp "$TOOLS/../../prototype/studio/tools/item-proof.mjs" "$R/$S/tools/" && cp "$WF" "$R/.github/workflows/"
-mkdir -p "$R/ai-workers/problem-1-pathway-setup-and-form-filling/product/design" && cp "$TOOLS/../design/held-parts.txt" "$R/ai-workers/problem-1-pathway-setup-and-form-filling/product/design/"
-printf '# throwaway\n' > "$R/AGENTS.md"; printf '__pycache__/\n*.pyc\n' > "$R/.gitignore"
-seq 1 1000 | sed 's/^/export const v/;s/$/ = 1;/' > "$R/$S/api/src/big.ts"
-( cd "$R" && git init -q -b main && git add -A && git -c user.name=t -c user.email=t@t commit -qm base && git checkout -qb lane
+( cd "$R" && git checkout -qb lane
   printf '{"name":"x","dependencies":{"left-pad":"1.3.0"}}\n' > package.json && git add -A && git -c user.name=t -c user.email=t@t commit -qm dep
   git mv "$S/api/src/big.ts" "$S/api/src/moved.ts" && printf 'export const x = 1;\n' > "$S/api/src/x.ts" && git add -A && git -c user.name=t -c user.email=t@t commit -qm move )
-RP="$R/ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-body-check.py"; BASE=$(git -C "$R" rev-parse main)
+BASE=$(git -C "$R" rev-parse main)
 real() { (cd "$R" && python3 -I "$RP" --base "$BASE" "$@") > "$W/out" 2>&1; echo $?; }
 { cat "$W/good.md"; printf '\nSTANDARDS §1: left-pad, a test fixture.\n'; } > "$W/good-dep.md"
 rc=$(real --body "$W/bad.md")
