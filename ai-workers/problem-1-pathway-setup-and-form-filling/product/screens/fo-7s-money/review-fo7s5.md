@@ -91,3 +91,52 @@ Independent reviewer (Opus 5.5, did not build it), 30 Nov 2026. Commit **`ec24e4
 * `graph.mjs` exits 0, but its 29 pages do not parse the `/money/*` module routes (as noted in earlier reviews).
 
 Reviewer: Changes ec24e41951731b2426c27060dab5c596b42e92f5
+
+## Round 2 (diff only, P-277: `git diff ec24e41..c6bba7e`)
+Same reviewer, 30 Nov 2026. Head **`c6bba7e50c974378c47e0e7dfb8a9e117d3bc5e0`**. I read only the diff: 4 code files (`send-statement.tsx`, `exports/page.tsx`, `exports/contract.ts`, the check) and the records. Isolated copy `rev2_fo7s5` on :4446 (never :4400), `AI_LIVE=off PLATFORM_IDENTITY=local`, US$0, stopped and removed at the end. `check_fo7s5_statements_browser.ts 4446 xr_studio_rev2_fo7s5`: **30/30 PASS** on my copy. My probe script is in the scratchpad (not committed). Risky PR (money, REVIEW.md §5): the one round-1 Important is fixed.
+
+### Summary
+**0 Important, 2 Nit, 0 Pre-existing** (new in this round; P1 from round 1 stays logged for an API row). Journey score 10/10 (pass; see the round-2 section of `journey-test-reviewer-fo7s5-2026-11-30.md`).
+
+### Round-1 findings
+* **I1 / break M1 (refusal swallowed): fixed, and the screen-side root cause is fixed.**
+  * `send-statement.tsx:95,132`: a `to` refusal never goes to the To date field and always shows in "Nothing was sent". Only a `from` refusal in Dates stays on its field.
+  * The API's ambiguous `to` (P1) is left alone; this is the safe reading of both its meanings.
+  * The new check "S3 fail (review I1)" fails without the change, because before it `[data-statement-refusal]` never appeared. It asserts the words, no `statement.sent` line, and that Send is enabled again.
+  * Probe in **Dates** (from date only) on a client with no email: the banner reads "… has no email address on file: add one first. Nothing was sent." and there is no red text under either date field.
+* **N1 (preview overclaims): fixed.** The heading is now "Statement accounts" (`:135`), and a note says what the PDF adds (`:45`).
+  * **BR-1 (Trust words only while trust shows) holds.** The note mentions "money held in trust" only when `first.trustShows`, and the S1 fail check (trust Unanswered: no trust word) passes.
+* **N2 (mixed date formats): fixed.** `at` uses `day()` (`send-statement.tsx:16`), and `whenWords` gives "7 Dec 2026, 23:10 UTC" (`contract.ts:53-57`); see N4.
+* **Break m1 (export double start): fixed.**
+  * `exports/page.tsx:93-99` keeps one export id per form and adds a ref guard.
+  * Checked against the questions in the brief:
+    * **No changed period under an old id:** the id is cleared on every change to From, To or a file box (`:104,105,112`). `offered` is fixed for each mount, and a new form (Start another export, Back) mounts with a fresh ref.
+    * **Probe:** a POST aborted by the network and retried unchanged reused the same id, which the API answers once (`exports.ts:93-109`). A retry after changing To sent a new id.
+    * **Server backstop:** even if the client slipped, the API answers 409 "already used for another period", never a silent wrong export.
+    * **The ref guard resets on error:** `onSettled` clears it on success and on error. In the probe, the second click after the abort went out.
+  * The check "E1 (break m1)" counts jobs: 5 clicks in one task start 1 job.
+* **m2 (stuck export has no way out): fixed.** "Start another export" now shows in every state (`:84`).
+* **m3 (damaged address shows a blank form): fixed.** A present but malformed `?export=` says "Export not found" with a way out (`:136`). The no-access check still comes first (`:132`). Checked by "E3 (break m3)".
+* **m4 (red date error before typing): fixed.**
+  * The local period error shows only once a date is typed (`send-statement.tsx:95`).
+  * With both dates empty, Send and Download PDF stay off, and the preview area says "Choose the dates to see the statement." (probe). So the off state is explained without red text.
+* **m5 (long name overflows): fixed.** The description and heading no longer carry the name (`:112,135`), and the name's row keeps `[overflow-wrap:anywhere]`.
+* **m6 (trust check failure is silent): fixed, but see N3.**
+* **m7 (two fields labelled "To"): fixed.** The labels are now "From date", "To date" and "Send to" (probe).
+
+### New findings in the diff
+**N3 (Nit; bug class "rule leak in an error path"; BR-1 Trust words only while trust shows):** `exports/page.tsx:116,139`.
+* The fix for m6 shows "Could not check the firm's trust setting, so the Trust ledger file is not offered." on any shortfall error other than 404.
+* **Probe:** with the shortfall read forced to 500 on sample-solo (trust off), that sentence appears on a firm that must see no trust word.
+* **Normal path is clean:** in that same firm with no forced error, the page has no "trust" word, because 404 means trust off.
+* **Why a Nit, not Important:** it needs a server failure of that one read. The 403 route (a role with `billing:export` but not `invoice:show`) is not reachable today: every built-in role with export has `invoice:show` (`pf3_platform_tables/migration.sql:541-543,807-811`), and there are no custom roles yet.
+* **Fix:** neutral words, for example "Could not load every file choice. Reload the page to try again."
+
+**N4 (Nit; bug class "duplicated formatter", D3 Reuse):** `exports/contract.ts:55-56` copies `day()`'s month list.
+* Fix: `` `${day(d.toISOString().slice(0, 10))}, ${d.toISOString().slice(11, 16)} UTC` ``.
+
+### Questions (unchanged from round 1)
+Nothing new is left out by this diff.
+
+Verdict: Approve
+Reviewer: Approve c6bba7e50c974378c47e0e7dfb8a9e117d3bc5e0

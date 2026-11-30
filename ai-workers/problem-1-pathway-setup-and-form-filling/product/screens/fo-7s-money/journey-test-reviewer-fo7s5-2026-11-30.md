@@ -64,3 +64,23 @@ Reviewer role, commit `ec24e41951731b2426c27060dab5c596b42e92f5`. Isolated copy 
 * A real screen reader, and an intended user's unaided walk (D17, D20 stay with the founder).
 * HELD and NOT_SENT in a browser.
 * A Failed export.
+
+## Round 2 (diff only, head c6bba7e, :4446)
+* **Rerun:** journeys 1-5 through `check_fo7s5_statements_browser.ts`, 30/30 PASS, plus my scratchpad probe.
+* **Refused send, Everything:** a client with no email gets "… has no email address on file: add one first. Nothing was sent." Send is enabled again, and there is no audit line.
+* **Refused send, Dates:** the same banner, with no red text under the date fields.
+* **Switching to Dates:** no red text before typing. Send is off, and the preview area says "Choose the dates to see the statement."
+* **Exports:**
+  * A lost answer retried unchanged reuses its id, and a changed period gets a new id.
+  * Five clicks start one job.
+  * A damaged `?export=` says "Export not found".
+  * A stuck export can be left with "Start another export".
+* **Break it:** a shortfall read forced to 500 on a trust-off firm shows a sentence naming the Trust ledger (review N3, Nit).
+
+| Criterion | R1 | R2 | Evidence |
+|---|---|---|---|
+| Feedback and state | ½ | 1 | the refusal shows in both modes (I1 fixed) |
+| Error recovery | ½ | 1 | the refusal is in words, and Send is live again; a stuck or damaged export has a way out |
+| Other 8 criteria | 8 | 8 | unchanged; plain words are better ("From date", "To date", "Send to") |
+
+**10/10, pass.** The one wording slip on an error path (N3) is too small to lower Plain words.
