@@ -10,6 +10,7 @@ import * as React from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Button, Notice, Table } from "@/components/ui/controls";
+import { SendStatement } from "../statements/send-statement";   // FO-7s5
 import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
@@ -91,6 +92,7 @@ function Body() {
   return (
     <div className="flex flex-col gap-8" data-party-money>
       <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{s.party.name ?? "Client"} — Money</h1>
+        <SendStatement kind={kind} id={id} name={s.party.name} keys={me.keys} />
         <p className="text-sm text-text-muted">Each currency is shown on its own and never added to another.</p></header>
       <section aria-labelledby="summary" className="flex flex-col gap-3">
         <h2 id="summary" className="text-lg font-semibold">Summary</h2>
