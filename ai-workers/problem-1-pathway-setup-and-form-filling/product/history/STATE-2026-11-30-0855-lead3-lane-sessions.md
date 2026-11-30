@@ -44,3 +44,7 @@ updated: 2026-11-30 09:29 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 - Lead reads: #3675 f41f4bfc50 (REVOKE ALL), #3633 e652e45e73 (fail-closed pay), #3635 51cdc5ddcd (temporary GRANT/REVOKE, byte-identical), #3647 pointer; S1's re-wave #4390 approved + records label (4 answers yes).
 - Merged today to main: records and pipeline only (#4363 #4365 #4367 #4371 #3371 #4380); no product merge yet. In the queue now: #3864 (R1.79, the first product item that can reach Works), #4377, #4384, #4385, #4387+#4388.
 - Bottleneck: guards red on main held every merge until #4380 merged at 10:23 IST; now review rounds and Lead reads, then the queue.
+
+## Lead 3, 10:57 IST
+- Founder A499 → P-873: stretch targets 76 by 1 Dec 20:00 IST, 90 by 3 Dec 20:00 IST (72/82 floors). RULES.md folded to P-873 (G-873 row). **Owed: once #4381 merges, a 2-line PR sets product-progress.py TARGETS to (1 Dec 20:00, 76), (3 Dec 20:00, 90).**
+- Records PR #4409 replaces #4379 (closed; its CI ran before #4380). Lead branch merged origin/main (48a97893e1).
