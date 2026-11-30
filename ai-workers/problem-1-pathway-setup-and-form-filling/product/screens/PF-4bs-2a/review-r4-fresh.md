@@ -136,3 +136,43 @@ Cognito (2b), two real tasks, the page (PR 3), `check_pf28_inputs` (b) and `chec
 The line to post on the PR is `Fresh reviewer: Changes 5d46e92ae66f9d48eadfb061bef3f6f1600d4ac5` (no code change at 748af8c35). To fix before Approve: Important 1, the four tests.
 
 Verdict: Changes
+
+---
+
+# Round 5 (diff-only): `git diff 5d46e92ae..f83a2cf45bc2844efa92f93aca6833063db42f0b`
+
+Scope: only this diff (REVIEW.md §6 round 2 of the fresh count). 748af8c35 is the breaker's record only. The code changes are in `session/sign-in.ts` (+3/-2) and `tests/check_pf4bs_sign_in.ts` (+34/-2); the rest is records.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.** Important 1 (a-d) is fixed, and each part is pinned by a check that fails under its mutation.
+
+## What I ran (at f83a2cf45)
+* `check_pf4bs_sign_in`: **47/0** in the worktree, and 47/0 again in a fresh scratch copy (the run that made the base for the mutations).
+* **8 mutations of my own**, each in its own scratch copy (the worktree was not edited). All 8 were red:
+
+| Mutation | Fails |
+|---|---|
+| B5: the pair and email checks moved to `over()` before the provider; counted only after a wrong password | I1a, and the new DW4 m1 check |
+| C: the code door's `byAddress.take` removed | I1b |
+| D-address: only the password door's address give-back removed | I1c |
+| D-pair: only the pair give-back removed | I1c |
+| D-email: only the email give-back removed | I1c, I1d |
+| E-address: only the code door's address give-back removed | I1d |
+| E-person: only the person give-back removed | I1d |
+| The not-active check moved back after the give-back (the old order) | the new DW4 m1 check |
+
+## Important 1, part by part
+* **(a) Fixed.** The provider takes 50 ms (`pwDelay`), so the race window is real. The check is `asked <= 5` with all twenty answers the same 401 (`check_pf4bs_sign_in.ts:200-206`).
+* **(b) Fixed.** 26 wrong codes go from one address, rotating across R, O and T, so each person stays at 9 or fewer, under their own 10. The 26th gets 429 `TOO_MANY_TRIES` with the address's own words, so a person-limit 429 cannot pass the check by mistake.
+* **(c) Fixed.** 26 right-password sign-ins from one address are more than the pair limit (5), the backstop (25) and the address limit (25). Each of the three give-backs, removed on its own, is caught.
+* **(d) Fixed.** 26 code steps go from one address, one 30-second step apart. That totals 13 minutes, inside the 15-minute window, so the count is not reset. Both the address and the person give-back, removed on their own, are caught.
+
+## The rest of the diff
+* **Break r4 m1** (`sign-in.ts:195-197`): a not-active person's tries now stay counted. Over the pair limit, the 6th right-password try gets the same floored 401 `SIGN_IN_REFUSED` and writes no line. The new DW4 check pins it.
+  * Nothing else moves: the active path's give-back is unchanged, and the inactive answer gave away nothing new (it already came only after a right password).
+  * The test sets T back to ACTIVE before DW5.
+* **N1:** the header's words now match the code (an attempt that is made up, used or expired is refused before any count).
+* **N2 is not changed, and that is accepted:** `sign-in.ts` imports `service.ts`, so importing `SIGN_IN_WORDS` back would make an import cycle. **N3** (the PR body) is handled outside the code.
+
+`git status`: only this record file is changed by me. `break-report-r4.md` also shows as modified in the worktree; I did not touch it.
+
+Verdict: Approve
