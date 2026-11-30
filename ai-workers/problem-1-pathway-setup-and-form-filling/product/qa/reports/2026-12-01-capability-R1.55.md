@@ -1,4 +1,4 @@
-# qa capability R1.55: withdraw, re-issue, decline, signed offline (1 Dec ~04:1x IST)
+# qa capability R1.55: withdraw, re-issue, decline, signed offline (1 Dec ~04:0x IST)
 
 Cloud qa, Opus 5.5 medium, for Lead 9. Main head cf59783a9, the merge of #4441, which made j_55 drive the Withdraw and Signed offline panels. GitHub's runners, live AI off, no model call, US$0.
 
