@@ -238,6 +238,8 @@ try {
   const n1 = await callAt(off1.base, "POST", "/api/platform/session/sign-in", { body: { email: O.email, password: SAMPLE_PW } });
   const n2 = await callAt(off2.base, "POST", "/api/platform/session/sign-in", { body: { email: O.email, password: SAMPLE_PW } });
   ok("PF-4bs DW6 fail: on a server not on the stand-in (until part 2b), or with no sealing key, sign-in → 503 SIGN_IN_NOT_SET_UP", n1.status === 503 && n1.body.code === "SIGN_IN_NOT_SET_UP" && n2.status === 503 && n2.body.code === "SIGN_IN_NOT_SET_UP", [n1.body, n2.body]);
+  const e1 = await callAt(off1.base, "POST", "/api/platform/session/sign-in", { body: {} }), e2 = await callAt(off1.base, "POST", "/api/platform/session/sign-in/code", { body: {} });
+  ok("PF-4bs DW6 fail: not on the stand-in, the gate answers first, whatever the body: an empty body on either door → 503 SIGN_IN_NOT_SET_UP (never 422)", e1.status === 503 && e1.body.code === "SIGN_IN_NOT_SET_UP" && e2.status === 503 && e2.body.code === "SIGN_IN_NOT_SET_UP", [e1.status, e2.status]);
   ok("PF-4bs DW6 pass: RFC 6238's test vector (SHA-1, T = 59 s) gives 287082", SI.totp(Buffer.from("12345678901234567890"), Math.floor(59 / 30)) === "287082");
 
   // ---------------------------------------------------------------------------- DW7: the password in no output
