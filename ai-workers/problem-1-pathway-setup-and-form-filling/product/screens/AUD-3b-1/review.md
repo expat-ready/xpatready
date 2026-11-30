@@ -471,3 +471,51 @@ R2-S1 (the guard's "at most 500" above 500, against "1-200" below it) is still t
 Not checked: any screen, keyboard or zoom, a screen reader, D17 and D20 (no screen); the full api tsc run (since round 5's full run, the code has changed only in two entity literals and in comments; since afbdb0f93, only the migration folder name and two comments changed); `prisma migrate diff` (I compared the schema file with the SQL by hand instead).
 
 Fresh reviewer: Changes b8b88a8eaab9ba566c08a93f5e24cff1f1730ee4
+
+---
+
+# Round 9 (diff-only b8b88a8ea..72299c545)
+
+Allowed by the Lead (comment 7269054651). Head 72299c545014612cd3565a9097162ab936ca20b8 (`git rev-parse HEAD` confirmed). The code diff has two parts:
+* `migration.sql:91` is now `REVOKE ALL ON "plat_support_session" FROM xr_data;`.
+* `check_aud3b_support_session.ts` has a new SS5 case, and line 213 now expects a refusal.
+
+The records files in the diff were not reviewed.
+
+**0 Important, 0 Nit, 0 Pre-existing new.** R8-I1 is fixed at the root: the grant is removed, not just the comment changed. R8-n1, R8-n2, R8-n3 and R8-p1 stay as recorded in round 8 (Nits and a Pre-existing, none blocking).
+
+## What I ran (exit codes)
+* The shared PostgreSQL on :54329 was down when this round started. The log shows no shutdown, and the last line is at 04:37. The first runs of aud3b and PF-12 failed with "connection refused". I restarted it with the `pg_ctl` line from the brief, and all the numbers below come from after the restart.
+* In the PR worktree (run only):
+  * `check_aud3b_support_session.ts`: 27 passed, 0 failed, exit 0.
+  * `check_pf12_walls.ts`: 110/0, exit 0.
+  * `check_pf8b_f4_migrations.ts`: 9/9, exit 0.
+  * `check_pf8b_f5_pg18_grants.ts`: 14/14, exit 0 (every migration, applied as an RDS-shaped non-superuser).
+  * `check_pf8b_f6_pg18_nobypass.ts`: 26/26, exit 0.
+  * `check_pf8b_f7_data_walls.ts`: 17/17, exit 0.
+  * `migration-slots.py check origin/main..HEAD`: PASS, exit 0.
+* On a scratch database with every migration (dropped afterwards), I re-ran round 8's reproduction as xr_app with `SET LOCAL ROLE xr_staff_bypass`:
+  * the two INSERTs, the SELECT and the UPDATE (end) are each refused: `permission denied for table plat_support_session`;
+  * `has_table_privilege` for SELECT, INSERT and UPDATE is false for xr_data, xr_app and xr_staff_bypass, and true for xr_wall_reader;
+  * the table's ACL is only the owner's (`xr_studio=arwdDxtm`).
+* In a scratch worktree (removed afterwards), I put back `REVOKE DELETE, TRUNCATE` (the round-8 line). `check_aud3b_support_session.ts` then gives 25/2, exit 1. Both the new R8-I1 case and the changed line-213 case fail, so the new test is red without the fix.
+
+## Checks
+* **R8-I1 closed:** the bypass role can no longer read, insert, change or end a session. Neither can xr_app, which now gets "permission denied" where before it saw 0 rows. So no session can open without the definer and its start line.
+* **The definers still work.** On the scratch database, as xr_app with no firm:
+  * `plat_support_session_start` gives STARTED, then OPEN for the same person;
+  * `plat_support_session_open` returns the session;
+  * after the trigger-guarded end (table owner, as SS5 does it), `open` returns nothing.
+  * In the full suite, SS1-SS4 cover start, 409, reads and 401 through the API.
+* **The definers do not depend on xr_data:**
+  * they run as `xr_wall_reader`;
+  * PF-12 (`20261116013000_pf12_firm_walls/migration.sql:100-131`) gives that role the migration owner's rights, either by membership (superuser runner) or by direct grants and default privileges on every table (non-superuser/RDS runner). That migration says "Not xr_data's rights alone: later migrations take rights away from xr_data";
+  * locally the reader's access comes from the owner's ACL, not from xr_data;
+  * f5 and f6 apply every migration as the RDS shapes and pass.
+* **Nothing else reads the table directly:**
+  * in `studio/` (api, web, ports, engine, tools, tests), `plat_support_session` appears only in `service.ts` (definer calls and the entity literal), in `check_aud4_firm_log.ts:103` (an entity string on a sample line, not a query), in the PF-12 OWN list and in this suite;
+  * no code uses `platSupportSession` through Prisma;
+  * main's newer code was already checked in round 8's trial merge.
+* The migration's own comment now matches what it does, and `service.ts:15` ("its definers are the only way in") is now true.
+
+Reviewer: Approve 72299c545014612cd3565a9097162ab936ca20b8
