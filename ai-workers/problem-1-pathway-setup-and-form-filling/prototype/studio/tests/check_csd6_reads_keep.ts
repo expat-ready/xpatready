@@ -211,7 +211,12 @@ await main("CS-D6 reads", "Read by list, the fingerprint and the file check; sta
     const shortPass = sql(`select to_char(((closed_at at time zone '${zone}')::date + interval '6 years')::date, 'YYYY-MM-DD') from runtime_case where id = '${kShort.id}'`)!;
     const early = told.filter((t) => t.id === kShort.id && new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(t.at) < shortPass);
     ok("CS-D6 DW6 fail: the case a day short of its period is never told about before the day it passes", early.length === 0 && told.some((t) => t.id === kShort.id), { shortPass, early: early.length, later: told.filter((t) => t.id === kShort.id).length });
-    const n0 = told.length, q = await new KeepPeriodReminders({ db, jobs: watched as never, notifications: notifications as never, clock, keepPeriods: new KeepPeriods(db) }).weekly();
+    // Lead 3 (30 Nov): run this week's weekly job once first, whatever the hour, so the call below is truly the second of
+    // its ISO week (on a Monday before 09:17 UTC the 14 days end before that week's scheduled run, and the hand call was the
+    // first: CI red on every PR and merge batch that ran this suite that morning, runs 46350316351, 46350895510).
+    const kpr = new KeepPeriodReminders({ db, jobs: watched as never, notifications: notifications as never, clock, keepPeriods: new KeepPeriods(db) });
+    await kpr.weekly(); await clock.advance({ minutes: 1 });
+    const n0 = told.length, q = await kpr.weekly();
     await clock.advance({ minutes: 1 });
     ok("CS-D6 DW6 fail: a second weekly run in the same week queues nothing and tells nobody", q === 0 && told.length === n0, [q, told.length - n0]);
     const sent0 = inner.sent().length, done = jobs.jobs.filter((x) => x.status === "done" && x.name === KEEP_REMIND_JOB);
