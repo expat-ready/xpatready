@@ -141,3 +141,61 @@ Note: `screenshots/owner-1440.png` changed in the working tree at 16:25 UTC. Thi
 - **CSV:** text cells are still guarded (`'=HYPERLINK…`, `'+SUM`, `'-2+3`, `'@cmd`). Headings are written as the page shows them; amounts are raw (`CAD,0.00,3415.43,…`). An empty table gives 422 `NOTHING_TO_EXPORT` with no audit line, and WITHHELD still wins over empty (403).
 - **Bar list:** 15 bars, then "Show all 200", by keyboard too. "No payments in this period" is shown for Fees collected.
 - **Errors:** no page error in any run except R2-M2.
+
+## Round 3 (whole head c209a44)
+- **Copy:** `bk3` on :4742 (`isolated.sh … --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local`), stopped afterwards; :4400 never used. Nothing committed; no code changed.
+- **Seed:** Sample firm, plus Read-only, Billing / Finance, Admin, a staff member with no role, and a Case Manager named `=HYPERLINK("http://x.invalid","Click")`. Also 8 open cases on stages `=HYPERLINK(…)`, `+SUM(1,2)`, `-5.00`, `1234.50`, `Étape 文件 مرحلة`, a 296-character name and `Documents` ×2 (3 of them on the Case Officer's team). Also 5 overdue CAD/USD invoices for clients `-120.00`, `1234.50`, `=cmd|' /C calc'!A0`, `@SUM(1+1) x` and `李 小龍`.
+- **Tools:** curl for the API; Playwright (Chromium) at 375, 720 (200 % of 1440), 1024 and 1440 px. Screenshots are in the session scratchpad only.
+- **Scope:** BR-1 to BR-8 and §4 of concept-draft r2. Masking is not raised (AG-14-26, AG7-D10). Round 1's m10 (client type and person are not in the file name) is not re-raised.
+
+### Blockers and Majors
+None.
+
+### Minor
+- **r3-m1 · A label that looks like an amount still becomes a number in the CSV (r2-m4 holds only for a negative label in the first column).**
+  - Do: export `reports.cases.case_load` with a stage named `1234.50`. Then run `csvOf` on an `overdue_by_client`-shaped row (client `-120.00`; currency, client, …).
+  - Expected: a label stays text (`export.ts:47-48`: "a label that looks like an amount stays text").
+  - Actual: the stage row is `1234.50,1`, which a spreadsheet reads as the number 1234.5. The per-currency row is `CAD,-120.00,PERSON,500.00,40`: the client name is written raw and becomes −120.
+  - Cause: `export.ts:51` treats only column 0 as the label. In a per-currency table, `columnsOf` (`:40`) puts `currency` first, so the label sits at index 1. Column 0 is guarded only by the formula guard (`audit/csv.ts:6`), which never fires for a positive amount shape. Not an injection; latent for clients, since `overdue_by_client` is on no dashboard.
+- **r3-m2 · A part-month range gets a whole-month file name.**
+  - Do: export with `from=2026-11-01&to=2026-11-15` (UI Custom dates, or the API).
+  - Expected: a name showing the range, e.g. `…-2026-11-01-to-2026-11-15.csv`.
+  - Actual: `reports-overdue-ageing-2026-11.csv`, the same name as a full-month export of a different table.
+  - Cause: `export.ts:58` checks the same month and a start on the 1st, but never that `to` is the month's last day.
+- **r3-m3 · The open (i) tip covers the Export CSV button.**
+  - Do: on "Open cases by stage" or "Overdue ageing", press (i).
+  - Actual: the words open at `top-11` over the card. At 375 px they cover the lower 16 px of the 44 px Export button, and `elementFromPoint` there hits the tip. At 720, 1024 and 1440 px they cover 4 px. They also hide the first bar row (screenshot `r3-tip-over-export-375.png`).
+  - Cause: `reports-page.tsx:30` uses a fixed `top-11`, which ignores the height of the heading row and its button.
+- **r3-m4 · Escape does not close the tip once its words have focus.**
+  - Do: open (i), click the words (they stay open, as r2-m1 asked), then press Escape.
+  - Actual: the tip stays open, with focus on the words' `span`. Only Tab-away or the button closes it (WCAG 1.4.13 dismissible).
+  - Cause: Escape is handled only on the button (`reports-page.tsx:28`). The words' span (`:30`) has no `onKeyDown`.
+- **r3-m5 · Year 0000 in the address gives blank date boxes over a real query.**
+  - Do: open `?from=0000-01-01&to=0000-01-31`.
+  - Actual: Month says "Custom dates…" and From and To are empty, because Chrome's date input cannot show year 0. The query still asks for year 0, and every card shows "No … in this period" under "Whole firm".
+  - Cause: `isDay` (`contract.ts:41`) accepts year 0000, as does the server. An edge case.
+- **r3-m6 · r2-m5 is fixed only below 640 px.**
+  - Export CSV is 44 px tall at 375 px, but 32 px at 720 px (200 % zoom of 1440) and wider, against §4c's 44 px targets (`reports-page.tsx:76`, `sm:min-h-8`; the same for Retry and "Show all").
+
+### Round 2's fixes: verified
+- **R2-M1:** held. `?person=<UPPER-CASE id>` as the Owner and as an Admin selects the person, sends the lower-case id and shows "<Name>'s work". Repeated `person` takes the first one. A leading `%20` or an 8,000-character value is dropped ("Everyone", no `staffId`).
+- **R2-M2:** held. `from=2026-13-01`, `to=2026-11-32`, month `00`, day `00` and `+02026-…` fall back to the firm's month, with no page error in any run.
+- **r2-m2:** held. From after To shows the field message, and every card says "Fix the dates above", not a skeleton.
+- **r2-m3:** held. During a 2 s export, every Export button is disabled and `aria-busy`. A triple press gave 1 request, 1 download and 1 audit line.
+- **r2-m1:** held. The tip stays inside the card at every width, with no sideways scroll (only r3-m3 and r3-m4 remain).
+
+### What held in round 3
+- **Roles:**
+  - GET filters: `people` only for Owner, Admin and Case Manager. `canExport` is true for those three and false for Case Officer, Read-only and Billing / Finance. No role gives 403, and the page shows the no-permission notice.
+  - POST export without the key gives 403 `MISSING_PERMISSION`, even for the Case Officer's own case load. The Case Manager on tax or ageing gets 403 `WITHHELD`. No token gives 401. None of these writes a line.
+  - The Case Officer's `?person=` is dropped ("You", no `staffId`). Their direct `/query` with another person's `staffId` gets 403 `OWN_ONLY`. On `?dashboard=owner` they get WITHHELD money cards and no Export.
+- **Address and body:**
+  - `dashboard=OWNER`, an empty value or an encoded `%63ase-manager` all work: they fall back or decode. `clientType=corporate` or empty falls back to All; with repeats, the first wins.
+  - On the API: an upper-case metric, `clientType` `individual` or `ALL`, `filters:null`, `scope`, a top-level array, a datetime and from > to all give 422. Bad JSON gives 400, a 2 MB body 413, a `text/plain` body 422, and an odd dashboard name (`__proto__`, `constructor`, `owner%00`) 404.
+- **CSV:**
+  - `=`, `+`, `-` and `@` labels are guarded and quoted per RFC 4180. Arabic, Chinese and accented text survive in UTF-8 with the byte-order mark. The 296-character name is whole in the file and truncated with a title on screen.
+  - WITHHELD, UNAVAILABLE, 401, 500, NOTHING_TO_EXPORT and MISSING_PERMISSION each show their own message and no "Downloaded". A hostile `filename="../../evil.csv"` is saved as `_.._evil.csv`.
+- **Stale answers:** with Individual held for 2.5 s and Corporate answered at once, the page drew Corporate and the late Individual answer never replaced it. An export pressed before a filter change holds the filters of the press (audit line checked).
+- **Layout and keyboard:**
+  - No sideways scroll at 375, 720, 1024 or 1440 px; the ageing table scrolls inside its card.
+  - Tab order: Dashboard, Month, Person, Client type, each (i), Export CSV. Enter opens a tip and Enter on Export downloads the file. The arrow keys change the month in the address.
