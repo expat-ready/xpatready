@@ -1193,6 +1193,7 @@ Source: capability map draft 5.2 §0 (CAPABILITY-SOURCING-MAP.md, private notes;
 | X-ActionLine | One general action-line model for every pathway (SA-01B Extension 2), replacing CS-98s3a's corporate-only `corp_rule_action_line` | SA-01B Ext. 2; AG-17 §3.3 | Lead 62 on #1886 (16 Nov, P-610 narrowest fix): the corporate stand-in in R1. |
 | X-Backup | AWS Backup vault lock in compliance mode | — | Batch 1: governance mode in R1 until the first cloud drill passes. |
 | X-Zip-xlsx | `.xlsx` import, if no reader passes P-587 at PF-10b's gate | AG-18-4 | S1 question 7. |
+| X-Contacts-view | A contacts view to browse people imported by PF-10b (QA-802), outside R1.35 | founder A521, 30 Nov 18:29 IST (confirms Lead 5's 'later row' on #3644) | Not scheduled; R1.35 is Works without it. |
 
 ## Case rows RQ-01 to RQ-08 (P-814, 23 Nov; DRAFT: not ready, the Lead shapes each one with a duplicate check and touch list before a lane takes it)
 RQ-02 to RQ-08 go first within the 101 (founder). RQ-01 is shaped only, until he confirms it. The rule's edges are researched first: whether a same-Program rule wrongly blocks a sponsored spouse's open work permit (P-493 (3)), and whether "new case" warns or forces (P-492: "a warning, never a block"). Rows word for word from the requirement audit of 23 Nov (code read, no test run); its "Launch must" column is the audit's guess.
