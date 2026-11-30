@@ -2,7 +2,7 @@
 
 current_lead: local_3e1e896c-8108-4631-a1d0-bdcec23fd573 Lead 3 · 30 Nov 08:38 IST (after Lead 2 local_da05d8b3 at ~350k context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 10:53 IST (clock): **Lead 3 current since 08:45 IST (check c47bdc5d `3,33`). 12 cloud lanes running since 08:48-08:55 (A1-A5, B1-B3, C1, C2, Q1, Q2); founder P-872 (A497): ~23 lanes, 11 more briefs being drafted, starts from ~10:50 IST. Lead rulings, sessions and earlier status lines: `history/STATE-2026-11-30-0855-lead3-lane-sessions.md`. Still to tell the founder: 72 by 1 Dec likely missed by 1-2; 82 needs Stripe test keys, AWS domain, signing vendor today.**
+updated: 2026-11-30 10:55 IST (clock): **Lead 3 current since 08:45 IST (check c47bdc5d `3,33`). 12 cloud lanes running since 08:48-08:55 (A1-A5, B1-B3, C1, C2, Q1, Q2); founder P-872 (A497): ~23 lanes, 11 more briefs being drafted, starts from ~10:50 IST. Lead rulings, sessions and earlier status lines: `history/STATE-2026-11-30-0855-lead3-lane-sessions.md`. Still to tell the founder: 72 by 1 Dec likely missed by 1-2; 82 needs Stripe test keys, AWS domain, signing vendor today.**
 
 
 ## Hand-over Lead 2 → Lead 3 (08:38 IST 30 Nov)
@@ -30,7 +30,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A467-A480 | 29-30 Nov | pointer rows word for word: `history/STATE-2026-11-30-0145-lead1-asks-A472-A480-pointers.md` | |
 
 ## Start here (next Lead)
-🎯 **Target (founder "Yes, set those", 30 Nov 08:28 IST, A494): Release 1 Works 72 by 1 Dec 08:00 IST and 82 by 3 Dec 08:00 IST (from 67 on 30 Nov 08:00). Every check reports Works now vs the hour ladder in `design/lane-plan-48h-2026-11-30.md` and the gap.**
+🎯 **Target (founder P-873 / A499, 30 Nov 10:5x IST, stretch): Release 1 Works 76 by 1 Dec 20:00 IST and 90 by 3 Dec 20:00 IST (floors A494: 72 by 1 Dec 08:00, 82 by 3 Dec 08:00; from 67 on 30 Nov 08:00). Every check reports Works now vs the hour ladder in `design/lane-plan-48h-2026-11-30.md` and the gap.**
 🧪 **Lab order from 30 Nov (A493, P-870: one lab lane at a time, product first): 1 G-9 product-first enforced · 1b G-10 scheduling enforced in code (P-871: WIP cap counts drafts, qa as drum, finish before start, critical path) · 2 reporting engine back (board data.json stale since 15 Nov; timeline A244, progress page A460) · 3 lab After numbers measured · 4 G-7 gap limit · 5 G-6 + A489 start gate never silently blocks · 6 nightly full run green (0 of 7) · 7 Code Review on risky PRs, then Approvals · 8 morning issue schedule proven (07:30 run did not fire 30 Nov) · 9 the 5 top rules with no enforcer (lane B: nos. 1, 3, 4, 7, 14) · 10 CODEOWNERS + auto-mode refusals. Later: G-8.**
 🧩 **Plan-audit owners (A487) and the 30 Nov night plan (A478, ended 08:00): word for word in `history/STATE-2026-11-30-0850-lead2-before-handover.md`.**
 📊🔴 **A440 + A427 (founder, in force): EVERY check report STARTS with the line from `python3 product/tools/lab-progress.py` (🟢/🔴, Built % and Proven % of the lab register on main, need vs measured rows/h, ETA vs plan Built 27 Nov 23:00 / Proven 28 Nov 10:00 IST). Anything that needs the founder is a separate line starting 🔴. Never skip, even in a short report.**
