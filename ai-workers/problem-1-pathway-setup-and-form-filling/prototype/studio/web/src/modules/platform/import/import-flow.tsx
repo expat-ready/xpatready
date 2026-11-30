@@ -276,15 +276,21 @@ function UndoControl({ b }: { b: Batch }) {
   );
 }
 
-/** The undo's own rows: each record kept (worked on since) or not undone, with its reason in words (AG-18-41). */
-function KeptList({ b }: { b: Batch }) {
-  const rows = useQuery({ queryKey: ["pf", "imports", b.id, "undo-rows", b.state], queryFn: async () => Rows.parse(await staffApi(`/platform/imports/${b.id}/rows?phase=UNDO`)) });
-  const kept = (rows.data?.rows ?? []).filter((r) => r.outcome === "SKIP" || r.outcome === "ERROR");
-  if (!kept.length) return null;
+/** The undo's own rows of one outcome — kept (worked on since) or not undone — each with its reason in words (AG-18-41),
+ *  filtered and paged by the server (review I3: every kept record is listed, not only those on the first page). */
+function KeptList({ b, outcome }: { b: Batch; outcome: "SKIP" | "ERROR" }) {
+  const [page, setPage] = React.useState(1);
+  const rows = useQuery({ queryKey: ["pf", "imports", b.id, "undo-rows", b.state, outcome, page], queryFn: async () => Rows.parse(await staffApi(`/platform/imports/${b.id}/rows?phase=UNDO&outcome=${outcome}&page=${page}`)) });
+  if (rows.isError) return <p role="alert" className="text-sm text-text-danger">{errorOf(rows.error, "Could not load the records the undo kept.")}</p>;
+  if (!rows.data?.rows.length) return null;
+  const pages = Math.max(1, Math.ceil(rows.data.total / rows.data.pageSize));
   return (
-    <Table label="Kept by the undo" head={["Row", "Why it was kept"]} dense>
-      {kept.map((r) => <tr key={r.row} data-kept-row={r.row}><td className="tabular-nums">{r.row}</td><td data-kept-reason>{r.reasons.map((x) => x.words).join("; ")}</td></tr>)}
-    </Table>
+    <div className="flex flex-col gap-2">
+      <Table label={outcome === "SKIP" ? "Kept by the undo" : "Not undone"} head={["Row", outcome === "SKIP" ? "Why it was kept" : "Why it was not undone"]} dense>
+        {rows.data.rows.map((r) => <tr key={r.row} data-kept-row={r.row}><td className="tabular-nums">{r.row}</td><td data-kept-reason>{r.reasons.map((x) => x.words).join("; ")}</td></tr>)}
+      </Table>
+      {pages > 1 ? <div className="flex items-center gap-2 text-xs text-text-muted"><Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page} of {pages}</span><Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)} data-kept-next>Next</Button></div> : null}
+    </div>
   );
 }
 
@@ -298,7 +304,8 @@ function Result({ b }: { b: Batch }) {
       <Notice tone={s.tone === "ok" ? "ok" : s.tone === "warn" ? "warn" : "info"} title={s.text}><span data-done>{doneWords(b.counts)}</span></Notice>
       {b.state === "UNDOING" ? <p role="status" className="text-sm text-text" data-undoing>Undoing… the page updates when it is done.</p> : null}
       {b.state === "UNDONE" && b.undo ? <Notice tone="info" title="Undone"><span data-undone>{undoneWords(b.undo)}</span></Notice> : null}
-      {b.state === "UNDONE" ? <KeptList b={b} /> : null}
+      {b.state === "UNDONE" && b.undo?.kept ? <KeptList b={b} outcome="SKIP" /> : null}
+      {b.state === "UNDONE" && b.undo?.errors ? <KeptList b={b} outcome="ERROR" /> : null}
       {b.canUndo && b.undoDeadline && me.keys.includes(KEY.undo) ? <p className="text-sm text-text-muted" data-undo-until>{undoUntilWords(b.undoDeadline)}</p> : null}
       <RowsTable b={b} phase="RUN" />
       <div className="flex flex-wrap items-start gap-2">

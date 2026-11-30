@@ -261,6 +261,14 @@ export class ImportService {
       await withFirm(firmId, () => this.d.notifications.notify(tx, { staffId: b.importerStaffId }, NOTIFICATION_KIND.IMPORT_FINISHED, { kind: "import", id: batchId }));
     });
   }
+  /** What a row imports (the target's check of its mapped cells), or null when it no longer passes the check. */
+  private valuesOf(t: ImportTarget<Tx>, header: string[], cells: string[], m: Mapping): Record<string, string> | null {
+    if (cells.length !== header.length) return null;
+    const mapped: Record<string, string> = {};
+    header.forEach((h, k) => { const f = m.columns[h]; const v = cells[k].trim(); if (f && v !== "") mapped[f] = v; });
+    const c = t.check(mapped);
+    return "values" in c ? c.values : null;
+  }
   /** A row's natural key, added to `seen`, or null (a row that fails its check or has no key). */
   private keyOf(t: ImportTarget<Tx>, header: string[], cells: string[], m: Mapping, seen: Set<string>): string | null {
     if (cells.length !== header.length) return null;
@@ -363,6 +371,9 @@ export class ImportService {
     const t = this.target(b.targetKey), actor = actorWord(staffId);
     const ctx: ImportContext = { firmId, actor, batchId, sourceName: b.sourceName, declared: false };
     const done = new Set((await this.d.db.platImportRow.findMany({ where: { firmId, batchId, phase: "UNDO" }, select: { rowNumber: true } })).map((r) => r.rowNumber));
+    // What each row imported, read again from the stored file (review I1: the target compares the record with it and a
+    // restore empties only the fields the merge filled, whatever happened to the record's other fields meanwhile).
+    const csv = await this.file({ firmId } as StaffContext, b), mapping = Mapping.parse(b.mapping);
     const todo = await this.d.db.platImportRow.findMany({ where: { firmId, batchId, phase: "RUN", outcome: { in: ["CREATE", "MERGE"] } }, orderBy: { rowNumber: "asc" } });
     for (const r of todo) {
       if (done.has(r.rowNumber) || !r.recordId || !r.recordKind) continue;
@@ -370,10 +381,11 @@ export class ImportService {
       try {
         await this.d.db.$transaction(async (tx) => {
           await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${`import-undo:${firmId}:${r.recordKind}:${r.recordId}`}, 0))`;
-          const why = await t.workedOnSince(tx, firmId, r.recordId!, { since: b.finishedAt!, batchId, created: r.outcome === "CREATE" });
-          if (why !== null) { await tx.platImportRow.create({ data: { ...row, outcome: "SKIP", reasons: [Reason.parse({ field: "record", rule: why })] } }); return; }
+          const values = this.valuesOf(t, csv.header, csv.rows[r.rowNumber - 1] ?? [], mapping), before = r.outcome === "MERGE" ? (r.beforeImage ?? {}) as Record<string, string | null> : null;
+          const why = values === null ? "undo_failed" : await t.workedOnSince(tx, firmId, r.recordId!, { since: b.finishedAt!, batchId, created: r.outcome === "CREATE", values, before });
+          if (why !== null) { await tx.platImportRow.create({ data: { ...row, outcome: why === "undo_failed" ? "ERROR" : "SKIP", reasons: [Reason.parse({ field: "record", rule: why })] } }); return; }
           if (r.outcome === "CREATE") await t.remove(tx, ctx, r.recordId!);
-          else await t.restore(tx, ctx, r.recordId!, (r.beforeImage ?? {}) as Record<string, string | null>);
+          else await t.restore(tx, ctx, r.recordId!, before!, values!);
           await tx.platImportRow.create({ data: { ...row, outcome: r.outcome } });
         });
       } catch (e) {

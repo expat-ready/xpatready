@@ -8,8 +8,9 @@
 // unsubscribe or a suppression. The source is the batch (origin Import, its source name: the engine's plat_import_row,
 // GET /api/platform/imports/origin/fo_person/:id). Quiet (AG-18-43, -59): nothing here sends, invites or starts a recipe;
 // a person made here is a record only, no lead. One audit line per person made or filled, in the row's transaction.
-// Undo (PF-10b part 2; AG-18-40, -41): a person is worked on since the import when edited after the batch finished,
-// merged, or linked since (a lead, call, note, booking, prospect, company, check, signer, case, money record, a message,
+// Undo (PF-10b part 2; AG-18-40, -41): a person is worked on since the import when their content differs from what the
+// import left (a made person: every field as imported; a merged one: each field it filled still as imported), edited
+// after the batch finished, merged, or linked since (a lead, call, note, booking, prospect, company, check, signer, case, money record, a message,
 // a consent or withdrawal not from this batch; for a person the batch merged into, only links made after it, on the
 // tables that keep a time). Remove withdraws the batch's consent, then deletes the person; restore empties again only the
 // fields the merge filled and withdraws the batch's consent. One audit line each.
@@ -40,6 +41,10 @@ const LINKS: [string, string, boolean][] = [
   ["fo_identity_check", "person_id", false], ["fo_signer", "person_id", false], ["money_party_tax_treatment", "person_id", false],
   ["money_trust_shortfall", "person_id", false],
 ];
+/** A person's own columns an import writes (the consent field is ConsentPort's, not a column). */
+const COLUMNS = ["givenNames", "familyName", "email", "phone", "language"];
+/** The columns a merge filled: empty in its before-image and given by the row. */
+const filledBy = (before: Record<string, string | null>, values: Record<string, string>) => COLUMNS.filter((k) => k in before && before[k] === null && values[k] !== undefined);
 const YES = ["yes", "y", "true", "1", "oui"], NO = ["no", "n", "false", "0", "non"];
 
 export const PERSON_FIELDS: TargetField[] = [
@@ -147,12 +152,15 @@ export class PersonImportTarget implements ImportTarget<Tx> {
     return { before };
   }
 
-  async workedOnSince(tx: Tx, firmId: string, id: string, w: { since: Date; batchId: string; created: boolean }): Promise<string | null> {
+  async workedOnSince(tx: Tx, firmId: string, id: string, w: { since: Date; batchId: string; created: boolean; values: Record<string, string>; before: Record<string, string | null> | null }): Promise<string | null> {
     const fid = firmScope(firmId).firmId;
-    const p = await tx.foPerson.findFirst({ where: firmScope(fid, { id }), select: { updatedAt: true, mergedIntoId: true } });
+    const p = await tx.foPerson.findFirst({ where: firmScope(fid, { id }), select: { updatedAt: true, mergedIntoId: true, timeZone: true, givenNames: true, familyName: true, email: true, phone: true, language: true } });
     if (!p) return "gone";
     if (p.mergedIntoId || (await tx.foPerson.count({ where: firmScope(fid, { mergedIntoId: id }) }))) return "merged_since";
-    if (p.updatedAt > w.since) return "edited_since";
+    // Content first (review I1: an edit made while the batch was still writing has a time before its finish).
+    const cur = p as unknown as Record<string, string | null>;
+    const touched = w.created ? COLUMNS.some((k) => cur[k] !== (w.values[k] ?? null)) || p.timeZone !== null : filledBy(w.before ?? {}, w.values).some((k) => cur[k] !== w.values[k]);
+    if (touched || p.updatedAt > w.since) return "edited_since";
     const after = (timed: boolean) => (w.created ? Prisma.sql`` : timed ? Prisma.sql` and created_at > ${w.since}` : null);
     const links = LINKS.map(([t, c, timed]) => ({ t, c, cond: after(timed) })).filter((l) => l.cond !== null)
       .map((l) => Prisma.sql`exists (select 1 from ${Prisma.raw(`"${l.t}"`)} where firm_id = ${fid}::uuid and ${Prisma.raw(`"${l.c}"`)} = ${id}::uuid${l.cond!})`);
@@ -171,15 +179,14 @@ export class PersonImportTarget implements ImportTarget<Tx> {
     await this.audit.record(tx, { firmId, actor: ctx.actor, action: "front_office.person.import_removed", entity: "fo_person", entityKey: id, summary: "An undone import removed a person it had added.", detail: { foPersonId: id, batchId: ctx.batchId }, before: { imported: true }, after: null });
   }
 
-  async restore(tx: Tx, ctx: ImportContext, id: string, before: Record<string, string | null>): Promise<void> {
+  async restore(tx: Tx, ctx: ImportContext, id: string, before: Record<string, string | null>, values: Record<string, string>): Promise<void> {
     const firmId = firmScope(ctx.firmId).firmId;
-    // Only the person's own columns the merge could fill, and only those empty before it (a field it had is never touched).
-    const cols = PERSON_FIELDS.map((f) => f.key).filter((k) => k !== "marketingConsent" && k in before && before[k] === null);
-    const p = await tx.foPerson.findFirst({ where: firmScope(firmId, { id, mergedIntoId: null }), select: Object.fromEntries(cols.map((c) => [c, true])) as never });
-    if (!p) throw new Error("PersonImportTarget.restore: the person is not there to restore");
-    const filled = cols.filter((c) => (p as Record<string, unknown>)[c] !== null);
+    // Only the fields the merge filled (empty before it, given by the row) and only while they still hold what it wrote:
+    // a field the person had, or one someone filled later, is never emptied (review I1).
+    const filled = filledBy(before, values);
     if (filled.length) {
-      await tx.foPerson.updateMany({ where: firmScope(firmId, { id, mergedIntoId: null }), data: Object.fromEntries(filled.map((c) => [c, null])) });
+      const n = await tx.foPerson.updateMany({ where: firmScope(firmId, { id, mergedIntoId: null, ...Object.fromEntries(filled.map((c) => [c, values[c]])) }), data: Object.fromEntries(filled.map((c) => [c, null])) });
+      if (n.count !== 1) throw new Error("PersonImportTarget.restore: the person changed since the import");
       await this.audit.record(tx, { firmId, actor: ctx.actor, action: "front_office.person.import_restored", entity: "fo_person", entityKey: id, summary: `An undone import emptied ${filled.length} field${filled.length === 1 ? "" : "s"} it had filled.`, detail: { foPersonId: id, batchId: ctx.batchId, fields: filled }, before: { fields: filled }, after: Object.fromEntries(filled.map((c) => [c, null])) });
     }
     await this.withdrawBatchConsent(tx, ctx, id);

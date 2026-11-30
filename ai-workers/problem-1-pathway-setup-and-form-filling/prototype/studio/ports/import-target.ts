@@ -56,15 +56,18 @@ export interface ImportTarget<Tx = unknown> {
   /** Fills only `fields` (from fills()) on the record; returns the record's values before, for undo (AG-18-40). */
   merge(tx: Tx, ctx: ImportContext, existing: Existing, values: Record<string, string>, fields: string[]): Promise<{ before: Record<string, string | null> }>;
   /** PF-10b part 2 (AG-18-41): why the record must be kept by an undo — a rule name (a name, never a value), e.g.
-   *  `edited_since` — or null when no one worked on it since `w.since` (the batch's finish). `w.created`: this batch made
-   *  the record (so anything linked to it came after), else it merged into it. This batch's own work (its create or merge,
-   *  its consent) is not work since. In the undo row's transaction. */
-  workedOnSince(tx: Tx, firmId: string, id: string, w: { since: Date; batchId: string; created: boolean }): Promise<string | null>;
+   *  `edited_since` — or null when no one worked on it since the import. `w.created`: this batch made the record (so
+   *  anything linked to it came after), else it merged into it (`w.before`, its before-image). `w.values`: what the row
+   *  imported (check()'s values, from the file), so a target compares the record's content with what the import left,
+   *  whatever the clocks say; `w.since` is the batch's finish. This batch's own work is not work since. In the undo row's
+   *  transaction. */
+  workedOnSince(tx: Tx, firmId: string, id: string, w: { since: Date; batchId: string; created: boolean; values: Record<string, string>; before: Record<string, string | null> | null }): Promise<string | null>;
   /** Removes a record this batch created, with what the import made with it (AG-18-40); throws if it cannot. */
   remove(tx: Tx, ctx: ImportContext, id: string): Promise<void>;
-  /** Puts back a record this batch merged into: the fields the merge filled (empty in `before`) are empty again, and what
-   *  else the merge added (a consent) is undone (AG-18-40). Never touches a field `before` had. */
-  restore(tx: Tx, ctx: ImportContext, id: string, before: Record<string, string | null>): Promise<void>;
+  /** Puts back a record this batch merged into: only the fields the merge filled (empty in `before` and given by the
+   *  row's `values`) are empty again, and what else the merge added (a consent) is undone (AG-18-40). Never touches a
+   *  field `before` had, nor one the row did not give. */
+  restore(tx: Tx, ctx: ImportContext, id: string, before: Record<string, string | null>, values: Record<string, string>): Promise<void>;
 }
 /** A target's store cannot be reached (not a fault of the row): the engine stops the job, to be retried from the first
  *  row not written. Any other error a target throws makes that row an error and the run goes on. */

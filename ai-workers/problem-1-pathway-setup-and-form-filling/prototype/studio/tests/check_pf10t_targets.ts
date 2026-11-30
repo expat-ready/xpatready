@@ -198,23 +198,56 @@ try {
   const origO = await call("GET", `/api/platform/imports/origin/fo_person/${a.id}`, { token: tO }), origQ = await call("GET", `/api/platform/imports/origin/fo_person/${a.id}?x=1`, { token: tR });
   ok("PF-10t DW4 fail: the origin without view-report → 403; an unknown query key → 422 (PF-28)", origO.status === 403 && origQ.status === 422, [origO.status, origQ.status]);
   // DW7: the undo of people (PF-10b part 2; AG-18-40, -41).
-  const batchId = up.body.id as string;
+  const batchId = up.body.id as string, finished = new Date(String(run.body.finishedAt));
   const made = (await db.platImportRow.findMany({ where: { firmId: FIRM_A, batchId, phase: "RUN", outcome: "CREATE", recordId: { not: a.id } }, select: { recordId: true } })).map((r) => ({ id: r.recordId! }));
-  const finished = new Date(String(run.body.finishedAt));
-  ok("PF-10t DW7 pass: a person the import made and nobody touched is not worked on since (null)", await db.$transaction((tx) => target.workedOnSince(tx as never, FIRM_A, a.id, { since: finished, batchId, created: true })) === null);
+  const madeEmail = (await db.foPerson.findUniqueOrThrow({ where: { id: made[0].id } })).email!;
+  // Each "worked on" rule, on people of their own (review I4): the rule's signal → its name; none → null.
+  const valuesOfP = async (id: string) => { const q = await db.foPerson.findUniqueOrThrow({ where: { id } }); return Object.fromEntries(Object.entries({ givenNames: q.givenNames, familyName: q.familyName, email: q.email, phone: q.phone, language: q.language }).filter(([, v]) => v !== null)) as Record<string, string>; };
+  let sinceX = new Date();
+  const worked = async (id: string, created = true, since = sinceX, before: Record<string, string | null> | null = null) => db.$transaction(async (tx) => target.workedOnSince(tx as never, FIRM_A, id, { since, batchId, created, values: await valuesOfP(id), before }));
+  const X = await Promise.all([1, 2, 3, 4, 5].map((n) => mk({ givenNames: "Link", familyName: `X${n}`, email: `x${n}@client.test` })));
+  await new Promise((r) => setTimeout(r, 1100));   // updated_at of the people above is before `since` below
+  sinceX = new Date();
+  const fresh = await Promise.all(X.map((x) => worked(x.id)));
+  sql(`insert into fo_note (firm_id, person_id, text, by_actor) values ('${FIRM_A}', '${X[0].id}', 'A call note', 'staff:test')`);
+  sql(`insert into msg_outbox (id, firm_id, subject_kind, subject_id, channel, address, rendered_hash, class, updated_at) values (gen_random_uuid(), '${FIRM_A}', 'FO_PERSON', '${X[1].id}', 'EMAIL', 'x2@client.test', repeat('a', 64), 'TRANSACTIONAL', now())`);
+  await db.$transaction((tx) => consentStore.record(tx, { firmId: FIRM_A, subject: { kind: "FO_PERSON", id: X[2].id }, channel: "EMAIL", purpose: "MARKETING", basis: "IMPORT_DECLARED", source: "IMPORT_DECLARED", sourceRef: "import:another-batch", recordedKind: "USER", recordedBy: "staff:test" }));
+  await mk({ givenNames: "Gone", familyName: "Into X4", mergedIntoId: X[3].id, mergedAt: new Date() });
+  ok("PF-10t DW7 pass: five untouched people are not worked on since (null each)", fresh.every((w) => w === null), fresh);
+  ok("PF-10t DW7 fail: a note on the person → linked_since; a message to them → messaged_since; a consent from elsewhere → consent_changed; someone merged into them → merged_since",
+    await worked(X[0].id) === "linked_since" && await worked(X[1].id) === "messaged_since" && await worked(X[2].id) === "consent_changed" && await worked(X[3].id) === "merged_since");
+  const since5 = new Date(Date.now() + 1500);   // X5 has a note from before the import it is merged by …
+  sql(`insert into fo_note (firm_id, person_id, text, by_actor) values ('${FIRM_A}', '${X[4].id}', 'An older note', 'staff:test')`);
+  const pre = await worked(X[4].id, false, since5, { givenNames: "Link", familyName: "X5", email: "x5@client.test", phone: null, language: null });
+  await new Promise((r) => setTimeout(r, 1600));
+  sql(`insert into fo_note (firm_id, person_id, text, by_actor) values ('${FIRM_A}', '${X[4].id}', 'A newer note', 'staff:test')`);
+  const post = await worked(X[4].id, false, since5, { givenNames: "Link", familyName: "X5", email: "x5@client.test", phone: null, language: null });
+  ok("PF-10t DW7 pass/fail: for a person the import merged into, a note from before the import is not work since (null); one after it is (linked_since)", pre === null && post === "linked_since", [pre, post]);
+  ok("PF-10t DW7 pass: a person the import made and nobody touched is not worked on since (null)", await worked(a.id, true, finished) === null);
   sql(`update fo_person set family_name = 'Edited', updated_at = now() + interval '1 second' where id = '${a.id}'`);
-  ok("PF-10t DW7 fail: once edited after the import → \"edited_since\"", await db.$transaction((tx) => target.workedOnSince(tx as never, FIRM_A, a.id, { since: finished, batchId, created: true })) === "edited_since");
+  ok("PF-10t DW7 fail: once edited after the import → \"edited_since\"", await worked(a.id, true, finished) === "edited_since");
+  // Review I1: edits made while the batch was still writing (their time before its finish): Client B's imported language
+  // changed; Client P given an email (empty before, not in the row). Neither may be lost by the undo.
+  sql(`update fo_person set language = 'fr', updated_at = '2000-01-01' where id = '${B.id}'`);
+  sql(`update fo_person set email = 'p@client.test', updated_at = '2000-01-01' where id = '${P.id}'`);
   const un = await call("POST", `/api/platform/imports/${batchId}/undo`, { token: tR, body: { confirm: true } }); await jobs.runDue();
   const after = await call("GET", `/api/platform/imports/${batchId}`, { token: tR });
   const b2 = await db.foPerson.findUniqueOrThrow({ where: { id: B.id } }), p2 = await db.foPerson.findUniqueOrThrow({ where: { id: P.id } });
-  ok("PF-10t DW7 pass: the undo → UNDONE: 1 removed, 2 put back, 1 kept (the edited person, untouched)",
-    un.status === 201 && after.body.state === "UNDONE" && JSON.stringify(after.body.undo) === JSON.stringify({ removed: made.length, restored: 2, kept: 1, errors: 0 }) && made.length === 1
-      && !(await db.foPerson.findUnique({ where: { id: made[0].id } })) && (await db.foPerson.findUniqueOrThrow({ where: { id: a.id } })).familyName === "Edited", [after.body.undo, made.length, after.body.finishedAt, sql(`select string_agg(row_number::text || outcome::text || reasons::text, ' ') from plat_import_row where batch_id = '${batchId}' and phase = 'UNDO'`)]);
-  ok("PF-10t DW7 pass: Client B's phone and language and Client P's language empty again; the fields they had (names, P's phone) kept",
-    b2.phone === null && b2.language === null && b2.familyName === "B" && p2.language === null && p2.phone === "+14165550199" && p2.givenNames === "Client", [b2, p2]);
+  ok("PF-10t DW7 pass: the undo → UNDONE: the made person removed, Client P put back, Client A (edited) and Client B (its imported language changed) kept",
+    un.status === 201 && after.body.state === "UNDONE" && JSON.stringify(after.body.undo) === JSON.stringify({ removed: 1, restored: 1, kept: 2, errors: 0 }) && made.length === 1
+      && !(await db.foPerson.findUnique({ where: { id: made[0].id } })) && (await db.foPerson.findUniqueOrThrow({ where: { id: a.id } })).familyName === "Edited", [after.body.undo, made.length]);
+  ok("PF-10t DW7 fail (review I1): Client P's language (the import's) is empty again but the email given meanwhile is kept; Client B untouched (phone and \"fr\" kept)",
+    p2.language === null && p2.email === "p@client.test" && p2.phone === "+14165550199" && p2.givenNames === "Client" && b2.language === "fr" && b2.phone === "+14165550102" && b2.familyName === "B", [b2, p2]);
   ok("PF-10t DW7 fail: no consent of this batch is left live on a person removed or put back; one audit line per person removed or emptied",
-    sql(`select count(*) from msg_consent where firm_id = '${FIRM_A}' and source_ref = 'import:${batchId}' and withdrawn_at is null and subject_id <> '${a.id}'`) === "0"
-      && sql("select count(*) from audit_event where action = 'front_office.person.import_removed'") === "1" && sql("select count(*) from audit_event where action = 'front_office.person.import_restored'") === "2");
+    sql(`select count(*) from msg_consent where firm_id = '${FIRM_A}' and source_ref = 'import:${batchId}' and withdrawn_at is null and subject_id not in ('${a.id}', '${B.id}')`) === "0"
+      && sql("select count(*) from audit_event where action = 'front_office.person.import_removed'") === "1" && sql("select count(*) from audit_event where action = 'front_office.person.import_restored'") === "1");
+  // Review I2: the file fixed and imported again after the undo → the consent is written live (given after the withdrawal).
+  const upF = await call("POST", "/api/platform/imports?target=person&source=Fixed%20file", { token: tR, csv: `First name,Last name,Email,Marketing\r\nClient,Again,${madeEmail},yes\r\n` });
+  const dr3 = await call("POST", `/api/platform/imports/${upF.body.id}/dry-run`, { token: tR, body: { columns: { "First name": "givenNames", "Last name": "familyName", Email: "email", Marketing: "marketingConsent" }, declared: true } });
+  await call("POST", `/api/platform/imports/${upF.body.id}/run`, { token: tR, body: { dryRunHash: dr3.body.dryRunHash } }); await jobs.runDue();
+  const again = await db.foPerson.findFirst({ where: { firmId: FIRM_A, email: madeEmail } });
+  ok("PF-10t DW7 pass (review I2): after an undo the fixed file imported again writes the person and a live IMPORT_DECLARED consent",
+    !!again && sql(`select count(*) from msg_consent where subject_id = '${again.id}' and source_ref = 'import:${upF.body.id}' and withdrawn_at is null`) === "1", [dr3.body.totals, again?.id]);
 } catch (e) {
   ok("the check ran to the end", false, String((e as Error).stack ?? e));
 } finally {

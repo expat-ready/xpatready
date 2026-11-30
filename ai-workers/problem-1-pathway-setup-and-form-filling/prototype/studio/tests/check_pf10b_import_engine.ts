@@ -102,7 +102,7 @@ const testTarget: ImportTarget<unknown> = {
     if (unavailableRemove === id) { unavailableRemove = null; throw new ImportTargetUnavailable(); }
     await (tx as Tx).$executeRaw`delete from test_contact where id = ${id}::uuid`;
   },
-  async restore(tx, _ctx, id, before) {
+  async restore(tx, _ctx, id, before, _values) {
     await (tx as Tx).$executeRaw`update test_contact set city = case when ${before.city === null} then null else city end, consent = case when ${before.consent === null} then null else consent end where id = ${id}::uuid`;
   },
 };
