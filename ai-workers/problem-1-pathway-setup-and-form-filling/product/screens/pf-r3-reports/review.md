@@ -194,3 +194,20 @@ Reviewer: Approve 2af419e2e07be078159f1874028f91d9f507400c
 **Verdict: Changes.** Fix finding 1, with its failing test first.
 
 Fresh reviewer: Changes c209a4407695742a1090fb66040ab8540e9c203a
+
+### Round 3 re-review (diff c209a44..98487cd)
+**0 Important, 0 Nit, 0 Pre-existing new.** This is a diff-only re-review (P-277, P-293). The only code is in `98487cd`; the other commits are records.
+
+**I-1 (a failed export connection was silent): fixed at the root.**
+- `reports-page.tsx:121`: `exportNow` now catches any rejection from `exportOnce`. That covers a failed `fetch` and a failed read of the file. It clears "Downloaded" and shows "Not exported" with "The export did not work: the connection was lost. Try again." The guard and the busy state are still reset in `finally`.
+- `check_pfr3_reports_browser.ts:137-139`: the new check aborts `/export` and asserts three things: the error notice shows, "Downloaded" does not, and no "fetch" page error is thrown.
+
+**What I ran.** Each run was on my own copy `rv3` on :4741, from a detached scratch worktree at `98487cd`, started and stopped in the same command (:4400 never used). The worktree was removed afterwards.
+- At `98487cd`: **42/42, exit 0**.
+- With the `catch` removed (in the scratch copy only): **40/42, exit 1**. The I-1 check and "no page error in any tab" both fail, with `["Failed to fetch"]`. So the test fails without the fix.
+
+The earlier Nits (2, 3) and the Pre-existing finding (4) stay as logged and do not block. Nothing else in the diff raises a finding.
+
+**Verdict: Approve.**
+
+Fresh reviewer: Approve 98487cd0a930c1d7cd01dc81310da6cc29ef18de
