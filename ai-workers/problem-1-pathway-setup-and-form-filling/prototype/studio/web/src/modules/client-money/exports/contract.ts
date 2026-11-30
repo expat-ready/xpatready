@@ -49,10 +49,11 @@ export function thisMonth(now = new Date()): { from: string; to: string } {
   const to = now.toISOString().slice(0, 10);
   return { from: `${to.slice(0, 8)}01`, to };
 }
-/** "17 Nov 2026, 23:10 UTC": the link's end, in the same zone as the period. */
+/** "17 Nov 2026, 23:10 UTC" (review N2: the invoices' day format): the link's end, in the same zone as the period. */
 export function whenWords(iso: string): string {
   const d = new Date(iso);
-  return `${d.toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}, ${d.toISOString().slice(11, 16)} UTC`;
+  const [y, m, dd] = d.toISOString().slice(0, 10).split("-").map(Number);
+  return `${dd} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][m - 1]} ${y}, ${d.toISOString().slice(11, 16)} UTC`;
 }
 /** The export id in the page's address (?export=<id>), so a reload or a later visit finds it; anything else is no id. */
 export const exportIdOf = (raw: string | null) => (raw && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw) ? raw.toLowerCase() : null);

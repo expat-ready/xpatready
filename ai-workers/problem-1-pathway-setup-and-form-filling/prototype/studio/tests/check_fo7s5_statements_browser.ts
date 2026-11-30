@@ -190,6 +190,16 @@ try {
     { sends, sentState, sentText, audits: [before, audits()] });
   ok("FO-7s5 S3: after sending, the result has focus and there is no second Send", (await focused(sent)) && (await sendBtn.count()) === 0);
   axeAll.push(...(await serious(pb, "[role=dialog]")).map((x) => `panel sent: ${x}`)); await shot(pb, "statement-sent-1440");
+  // review I1: the API refuses a client with no email address (422 naming `to`): with the default Everything period the
+  // panel says so in words and nothing is sent or audited
+  const PN = moneyVisible(sql, A, "person", sql(`insert into fo_person (id, firm_id, given_names, family_name, created_by, updated_at) values (gen_random_uuid(), '${A}', 'ClientN${run}', 'Sample', 'seed:FO-7s5', now()) returning id`));
+  await pb.goto(`${BASE}/money/parties/person/${PN}`); await pb.locator("[data-party-money]").waitFor({ timeout: 30_000 });
+  await pb.locator("[data-send-statement]").click(); await pb.locator("[data-statement-panel]").waitFor({ timeout: 30_000 }); await preview(pb);
+  await pb.locator("[data-statement-send]").click();
+  const refused = pb.locator("[data-statement-refusal]"); await refused.waitFor({ timeout: 30_000 });
+  const noMail = Number(sql(`select count(*) from audit_event where firm_id = '${A}' and action = 'statement.sent' and entity_key = '${PN}'`));
+  ok("FO-7s5 S3 fail (review I1): a client with no email address, Everything: the panel says \"… has no email address on file … Nothing was sent.\" and no statement.sent line is written",
+    (await refused.innerText()).includes("has no email address on file") && (await pb.locator("[data-statement-sent]").count()) === 0 && noMail === 0 && (await pb.locator("[data-statement-send]").isEnabled()), { text: await refused.innerText(), noMail });
   await pb.context().close();
 
   // ---------------------------------------------------------------------------------------------- E2: the key
