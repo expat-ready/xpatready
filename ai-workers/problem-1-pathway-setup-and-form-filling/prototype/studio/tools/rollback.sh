@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# PF-8c: point a stage's service at an image digest in one step — a rollback to an earlier digest, and the deploy step
+# of .github/workflows/deploy.yml (the same command, so the way back is the way forward).
+#   bash studio/tools/rollback.sh <sha256:digest> [--stage production|staging] [--dry-run]
+# What it does (stage default: production; region ca-central-1, the estate's):
+#   1. refuses anything but sha256:<64 hex>, and a digest that is not in the stage's repository xr-<stage>-studio;
+#   2. reads the digest the stack runs now (its ImageDigest parameter, CDK key AppImageDigest<hash>) and says it, so the way back from this step is known;
+#   3. updates the stack xr-<stage> with its previous template, ImageDigest changed and every other parameter kept;
+#      CloudFormation registers the task definitions and ECS replaces the tasks (minimum 100 % healthy, so two keep
+#      serving); the deployment circuit breaker rolls back a digest whose tasks fail their health check, and the stack
+#      update then fails and rolls back too;
+#   4. waits for the update and prints the elapsed time; on failure, the stack's failure reasons, and exits 1.
+# No migration runs: migrations are additive, so an earlier image runs on the newer schema (a migration that is not
+# additive says so in its PR and carries its own back-out step: deploy/RUNBOOK-deploy.md).
+# Needs the AWS CLI with credentials that may update the stack (the deploy role, or the founder's CloudShell).
+# --dry-run prints the AWS calls it would make and calls nothing. bash 3.2 compatible. US$0 beyond the running estate.
+set -uo pipefail
+REGION="ca-central-1"; STAGE="production"; DRY=""; DIGEST=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --stage) STAGE="${2:-}"; shift 2;;
+    --dry-run) DRY=1; shift;;
+    -*) echo "unknown option: $1" >&2; exit 2;;
+    *) [ -z "$DIGEST" ] || { echo "one digest only" >&2; exit 2; }; DIGEST="$1"; shift;;
+  esac
+done
+[ -n "$DIGEST" ] || { echo "usage: rollback.sh <sha256:digest> [--stage production|staging] [--dry-run]" >&2; exit 2; }
+printf '%s' "$DIGEST" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "refused: '$DIGEST' is not a digest (sha256: and 64 lower-case hex); a tag is never deployed" >&2; exit 2; }
+case "$STAGE" in production|staging) ;; *) echo "refused: --stage must be production or staging, not '$STAGE'" >&2; exit 2;; esac
+STACK="xr-$STAGE"; REPO="xr-$STAGE-studio"
+aws_() { if [ -n "$DRY" ]; then echo "would run: aws --region $REGION $*" >&2; else aws --region "$REGION" "$@"; fi; }
+[ -n "$DRY" ] || command -v aws >/dev/null || { echo "the AWS CLI is not installed (CloudShell has it)" >&2; exit 2; }
+
+# 1. the digest is in the stage's repository
+if [ -z "$DRY" ] && ! aws_ ecr describe-images --repository-name "$REPO" --image-ids "imageDigest=$DIGEST" --query 'imageDetails[0].imageDigest' --output text >/dev/null 2>&1; then
+  echo "refused: $DIGEST is not in $REPO (list them: aws ecr describe-images --repository-name $REPO --region $REGION)" >&2; exit 1
+fi
+[ -z "$DRY" ] || aws_ ecr describe-images --repository-name "$REPO" --image-ids "imageDigest=$DIGEST"
+
+# 2. what runs now, and the other parameters' names (each kept as it is)
+# The digest parameter's key is CDK's (`AppImageDigest<hash>`, service.ts's ImageDigest): exactly one key may name it.
+if [ -n "$DRY" ]; then KEYS="OnCallEmail AppImageDigestAD604B5A BootstrapVersion"
+  aws_ cloudformation describe-stacks --stack-name "$STACK"
+else
+  KEYS=$(aws_ cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].Parameters[].ParameterKey' --output text) || { echo "could not read $STACK" >&2; exit 1; }
+fi
+DKEY=$(printf '%s' "$KEYS" | tr -s '[:blank:]' '\n' | grep -E '^(App)?ImageDigest[A-F0-9]*$' || true)
+[ "$(printf '%s' "$DKEY" | grep -c .)" = 1 ] || { echo "refused: $STACK has $(printf '%s' "$DKEY" | grep -c .) image-digest parameters (${DKEY:-none}), not exactly one" >&2; exit 1; }
+if [ -n "$DRY" ]; then NOW="sha256:<what $STACK runs now>"
+else NOW=$(aws_ cloudformation describe-stacks --stack-name "$STACK" --query "Stacks[0].Parameters[?ParameterKey=='$DKEY'].ParameterValue" --output text) || exit 1; fi
+echo "$STACK runs $NOW now (to return to it: bash tools/rollback.sh $NOW --stage $STAGE)"
+if [ "$NOW" = "$DIGEST" ]; then echo "$STACK already runs $DIGEST: nothing to do"; exit 0; fi
+
+# 3. the update: the previous template, ImageDigest changed, every other parameter kept
+params=("ParameterKey=$DKEY,ParameterValue=$DIGEST")
+for k in $KEYS; do [ "$k" = "$DKEY" ] || params+=("ParameterKey=$k,UsePreviousValue=true"); done
+start=$(date +%s)
+aws_ cloudformation update-stack --stack-name "$STACK" --use-previous-template --parameters "${params[@]}" \
+  --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND >/dev/null || { echo "the update was refused (see above)" >&2; exit 1; }
+echo "updating $STACK to $DIGEST …"
+
+# 4. wait (CloudFormation waits for the ECS deployment to finish or its circuit breaker to roll it back)
+if ! aws_ cloudformation wait stack-update-complete --stack-name "$STACK"; then
+  echo "FAILED: $STACK did not reach $DIGEST; the reasons CloudFormation gives:" >&2
+  aws_ cloudformation describe-stack-events --stack-name "$STACK" --max-items 30 \
+    --query "StackEvents[?contains(ResourceStatus,'FAILED')].[Timestamp,LogicalResourceId,ResourceStatusReason]" --output text >&2 || true
+  echo "the stack rolls back to $NOW by itself; check: aws cloudformation describe-stacks --stack-name $STACK --region $REGION" >&2
+  exit 1
+fi
+echo "$STACK runs $DIGEST (took $(( $(date +%s) - start ))s). Next: the smoke test (deploy/RUNBOOK-deploy.md)."

@@ -101,6 +101,13 @@ For the R1.13 and R1.15 proofs while no staging domain can be registered. R1.24 
 ## Feature flags (not set yet)
 `cdk.json` sets four flags only. Two findings for the later row PF-8c-flags (Lead 13): synth reports the others as unset, and `npm run synth` and the tests build the App without reading `cdk.json`, so its flags reach only the CLI. Turning on the recommended set changes PF-8rc's template (the copy target's ARN form; a Lambda for the default security group), so that row reconciles PF-8rc's guards too.
 
+## Deploy access (PF-8c, `lib/deploy-access.ts`, `bin/deploy-access.ts`, `test/deploy-access.test.ts`)
+* **Its own app and stack** `xr-deploy-access` (ca-central-1), apart from the estate's app, so the estate's allow lists (only AWS services assume a role) stay as they are. `npm run synth:access` writes `cdk.out.access/`; `npm test` runs its checks with the rest.
+* **GitHub's OIDC provider** (audience `sts.amazonaws.com`; L1, no Lambda) or, with `-c xr:oidcProviderArn=<arn>`, the account's existing one.
+* **The role `xr-github-deploy`**: `sts:AssumeRoleWithWebIdentity` only, `aud` = `sts.amazonaws.com`, `sub` exactly one of `repo:expat-ready/xpatready:ref:refs/heads/main`, `…:ref:refs/tags/v*`, `…:environment:production`. `trustFindings` fails on any other subject, operator, principal, action or statement (a planted `repo:expat-ready/xpatready:*`, `refs/heads/*`, `refs/tags/*`, `pull_request`, `environment:staging`, a fork's main each fail).
+* **Its grants** (`DEPLOY_ACTIONS`, `RESOURCE_SHAPES`, `permissionFindings`): push to `xr-<stage>-studio`; read and update the stacks `xr-<stage>`; read the CDK bootstrap version; copy the migration task definition as `xr-<stage>-migrate-deploy` and run it in a stage's cluster, passing only `xr-<stage>-*` roles to ECS tasks; read the migration's log stream. "*" only where AWS takes no resource.
+* **Known limit:** CloudFormation updates a stack with the stack's own execution role, so the role can change the two stacks, not only their image (`../RUNBOOK-deploy.md` §5).
+* **Deployed by the founder** once, from CloudShell: `../RUNBOOK-deploy.md` §1.
+
 ## Next rows
-* **PF-8c:** deploy from CI.
 * **PF-8rc, held part:** the cloud drill (a restore to 15 minutes ago, recovery within 4 hours, evidence in `deploy/evidence/`), and the quarterly reminder. Both wait for the account (P-551).
