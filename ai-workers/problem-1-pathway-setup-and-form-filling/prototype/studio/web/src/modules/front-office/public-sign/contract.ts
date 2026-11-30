@@ -1,0 +1,58 @@
+// FO-6cs (concept product/screens/fo-6cs-client-signing/concept.md §6): the client's signing page talks to FO-6's public
+// door (api/src/front-office/signing/door.controller.ts) and nothing else. Answers are parsed at the edge, so a changed
+// answer fails loudly, never on a client's screen. Calls are same-origin with the browser's cookies: the door's signing
+// session is an http-only cookie on the link's own path (door.ts), so no token or code is ever kept in page storage.
+// Every sentence a refusal shows is the door's own (`detail` or `message`), never copied here (BR-6, BR-7).
+import { z } from "zod";
+
+export const Waiting = z.object({
+  state: z.literal("WAITING"), message: z.string(), firm: z.string(), document: z.string(), version: z.number(),
+  codeRequired: z.boolean(), consentText: z.string(), consentTextVersion: z.string(),
+});
+export type Waiting = z.infer<typeof Waiting>;
+export const Ended = z.object({ state: z.enum(["UPDATED", "WITHDRAWN", "DECLINED", "SIGNED", "EXPIRED"]), message: z.string(), firm: z.string() });
+export type Ended = z.infer<typeof Ended>;
+export const State = z.discriminatedUnion("state", [Waiting, Ended]);
+export type State = z.infer<typeof State>;
+export const CodeSent = z.object({ sent: z.literal(true) }).passthrough();
+export const Verified = z.object({ verified: z.literal(true) }).passthrough();
+export const Consented = z.object({ consented: z.literal(true) }).passthrough();
+/** The frame's address, only http(s) (challenge m6: it goes into an iframe src and a link href). */
+export const Session = z.object({ url: z.string().refine((u) => /^https?:\/\//i.test(u), "not a web address"), expiresAt: z.string() });
+export const Declined = z.object({ state: z.literal("DECLINED"), message: z.string(), firm: z.string() }).passthrough();
+
+/** A refused answer: its status, the door's code, its sentence, and (409 on an ended link) the ended state and firm. */
+export type Problem = { status: number; code?: string; detail?: string; state?: string; firm?: string; fields: Record<string, string> };
+export function problemOf(data: unknown, status: number): Problem {
+  const d = data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : {};
+  const fields: Record<string, string> = {};
+  // PF-28's field errors: { fields: { reason: "…" } } or issues ["reason: …"]; either is read, both are optional.
+  if (d.fields && typeof d.fields === "object") for (const [k, v] of Object.entries(d.fields as Record<string, unknown>)) if (typeof v === "string") fields[k] = v;
+  if (Array.isArray(d.issues)) for (const i of d.issues) if (typeof i === "string" && i.includes(":")) { const [k, ...rest] = i.split(":"); fields[k.trim()] ??= rest.join(":").trim(); }
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  return { status, code: str(d.code), detail: str(d.detail), state: str(d.state), firm: str(d.firm), fields };
+}
+export const isProblem = (e: unknown): e is Problem => !!e && typeof e === "object" && typeof (e as Problem).status === "number" && typeof (e as Problem).fields === "object";
+
+/** One call to the door for this link. `rest` is "", "/code", "/code/verify", "/consent", "/session" or "/decline". */
+export async function door<T>(token: string, rest: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/public/sign/${encodeURIComponent(token)}${rest}`, {
+      method: body === undefined ? "GET" : "POST", credentials: "same-origin", cache: "no-store", referrerPolicy: "no-referrer",
+      headers: { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch { throw { status: 0, fields: {} } satisfies Problem; }   // no answer (network lost)
+  const text = await res.text();
+  let data: unknown; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) throw problemOf(data, res.status);
+  return schema.parse(data);
+}
+
+/** The door's longest reason, counted as it counts (decline.ts: characters of the cleaned text). */
+export const REASON_MAX = 500;
+export const reasonCount = (s: string) => [...s.trim()].length;
+/** The page's own words when the door gave none: the one not-found (the door's own sentence, rule 3) and a lost network. */
+export const NOT_WORK = "This link does not work.";
+export const NO_ANSWER = "This page could not be loaded. Please try again.";

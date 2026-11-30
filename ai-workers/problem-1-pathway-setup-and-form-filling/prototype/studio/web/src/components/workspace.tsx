@@ -47,7 +47,7 @@ const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cas
 /** Pages for people outside the firm, or before anyone is signed in (breaker N1 on 30ab3cde2): never an in-app tab of a
  *  staff or Studio workspace; a link to one keeps the browser's way. */
 const STAFF = /^\/(platform|front-office|home|account|settings)(\/|$)/;
-const PUBLIC = /^\/(sign-in|sign-up|link|inbox|pricing|book|invitation|front-office\/web-form)(\/|$)/;
+const PUBLIC = /^\/(sign-in|sign-up|sign|link|inbox|pricing|book|invitation|front-office\/web-form)(\/|$)/;   // FO-6cs: /sign/<token>, the client's signing page
 const here = () => window.location.pathname + window.location.search + window.location.hash;
 const newId = () => Math.random().toString(36).slice(2, 10);
 /** Until a page names itself: the address's last part in words. */
