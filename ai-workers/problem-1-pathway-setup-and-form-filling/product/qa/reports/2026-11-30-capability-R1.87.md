@@ -44,8 +44,8 @@ No new bug. **0 Blocker · 0 Critical · 0 Major · 0 Minor new.** QA-776 (Ambig
 * 400/1024 px and axe for the Activity log page: covered by R1.88/R1.93's rows, not redone.
 
 ## Questions for the tech lead
-1. **Part list (answered, Lead 6 on #4431):** `MVP-CHECKLIST.md` line 292 now reads "AUD-3 parts 1-3, the breach-read line (#3660), AUD-3b part 1", updated in this PR.
-2. **Duplicate row (done):** BACKLOG row **AUD-3r** (added 56d3dc361) asked for the breach-read line #3660 merged on 25 Nov (P6 passes on main); this PR marks it done by #3660. Revert that line if you meant something more.
+1. **Part list (answered, Lead 6 on #4431):** proposed line for `MVP-CHECKLIST.md` line 292 (a tech lead file, P-314: qa does not edit it): "- R1.87: AUD-3 parts 1-3, the breach-read line (#3660), AUD-3b part 1 (the tech lead's ruling, 25 Nov; later AUD-3b parts come after R1.87 is Works)".
+2. **Duplicate row:** BACKLOG row **AUD-3r** (added 56d3dc361) asks for the breach-read line #3660 merged on 25 Nov (P6 passes on main). Proposed: mark it done by #3660 (a tech lead file, P-314: qa does not edit it).
 3. **`j_87` (answered, Lead 6 on #4431):** qa writes it after #3675 merges, as a separate row.
 
 ## Suggestions

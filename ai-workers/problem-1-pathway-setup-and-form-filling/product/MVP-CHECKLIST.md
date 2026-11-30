@@ -289,7 +289,7 @@ The board counts each listed part; a PR title must name it the same way ("runtim
 - R1.8: AUD-1a, AUD-1b, AUD-1m part 1, AUD-1m part 2a, AUD-1m part 2b
 - R1.105: AUD-5 parts 1-2
 - R1.97: AUD-1c parts 1-2, AUD-2 parts 1-2, AUD-2c parts 1-2
-- R1.87: AUD-3 parts 1-3, the breach-read line (#3660), AUD-3b part 1 (the tech lead's ruling, 25 Nov; Lead 6 confirmed on #4431, 30 Nov; later AUD-3b parts come after R1.87 is Works)
+- R1.87: AUD-3 parts 1-3, AUD-3b parts 1-3
 - R1.88: AUD-4, AUD-4s parts 1-2 (1 = concept)
 - R1.102: CS-S1 parts 1-2
 - R1.79: CS-R1 parts 1-2
