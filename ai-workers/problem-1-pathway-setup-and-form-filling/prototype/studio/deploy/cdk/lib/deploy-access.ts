@@ -4,8 +4,8 @@
 //  * The provider: GitHub's token issuer, audience `sts.amazonaws.com`. An account holds one provider per issuer, so an
 //    account that already has it passes its ARN as `-c xr:oidcProviderArn=<arn>` and none is created.
 //  * Two roles, one per stage, so the founder's approval is enforced by AWS, not only by the workflow file (break B1):
-//      `xr-github-deploy-staging`     trusts this repository's main and its release tags (vYYYY.MM.DD, vYYYY.MM.DD.N);
-//                                     acts on staging only, and may push the image to both stages' repositories
+//      `xr-github-deploy-staging`     trusts only this repository's main (deploys start by hand from main; deploy
+//                                     by tag is a later row, Lead 6 on #4426); acts on staging only, and may push the image to both stages' repositories
 //      `xr-github-deploy-production`  trusts only a job running in the `production` environment (GitHub writes
 //                                     `environment:<name>` instead of the ref when a job names an environment, and
 //                                     runs it only after the environment's required reviewer approves); acts on
@@ -32,10 +32,10 @@ export const stackName = (s: Stage) => `xr-${s}`;
 export const repositoryName = (s: Stage) => `xr-${s}-studio`; // service.ts: the stage's ECR repository
 /** The family the deploy registers its migration copy under (.github/workflows/deploy.yml). */
 export const migrationFamily = (s: Stage) => `xr-${s}-migrate-deploy`;
-/** The only `sub` values each role trusts. Release tags are vYYYY.MM.DD or vYYYY.MM.DD.N (`?` is one character; no `*`,
- *  which in IAM also matches `/`, so `v/x` would pass: break W1). */
+/** The only `sub` values each role trusts. No tag: a tag can point at an unmerged commit whose own workflow then runs
+ *  (product/tools/write-token.py, W0/W1); deploy by tag waits for a row whose check main's copy runs (Lead 6 on #4426). */
 export const DEPLOY_SUBJECTS: Record<Stage, readonly string[]> = {
-  staging: [`repo:${REPOSITORY}:ref:refs/heads/main`, `repo:${REPOSITORY}:ref:refs/tags/v????.??.??`, `repo:${REPOSITORY}:ref:refs/tags/v????.??.??.?`],
+  staging: [`repo:${REPOSITORY}:ref:refs/heads/main`],
   production: [`repo:${REPOSITORY}:environment:${PRODUCTION_ENVIRONMENT}`],
 };
 export const OIDC_PROVIDER_ARN = /^arn:aws:iam::[0-9]{12}:oidc-provider\/token\.actions\.githubusercontent\.com$/;
@@ -93,7 +93,7 @@ export class DeployAccessStack extends Stack {
     this.roles = Object.fromEntries(STAGES.map((s) => {
       const role = new iam.Role(this, s === "staging" ? "Staging" : "Production", {
         roleName: roleName(s),
-        description: `PF-8c: GitHub Actions deploys ${s} from ${REPOSITORY} by OIDC (${s === "staging" ? "main and release tags" : "the production environment, after approval"})`,
+        description: `PF-8c: GitHub Actions deploys ${s} from ${REPOSITORY} by OIDC (${s === "staging" ? "main" : "the production environment, after approval"})`,
         assumedBy: new iam.FederatedPrincipal(providerArn, {
           StringEquals: { [`${ISSUER_HOST}:aud`]: AUDIENCE },
           StringLike: { [`${ISSUER_HOST}:sub`]: [...DEPLOY_SUBJECTS[s]] },

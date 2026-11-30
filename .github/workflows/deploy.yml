@@ -1,9 +1,10 @@
 # PF-8c (checklist C20, map row 1): deploy the studio to the founder's AWS account (ca-central-1), with a way back.
-# Started by hand from main (Actions → deploy → Run workflow) or by pushing a release tag vYYYY.MM.DD (or vYYYY.MM.DD.N).
-# Nothing else starts it: no pull request, no other branch, no fork. The gate job refuses them, and AWS trusts only
-# this: staging's role trusts main and release tags; production's role trusts only a job in the `production` environment,
-# which GitHub runs only after its required reviewer approves (deploy/cdk/lib/deploy-access.ts).
-#   gate        the run is this repository, from main or from a release tag whose commit is on main
+# Started by hand from main only (Actions → deploy → Run workflow). Nothing else starts it: no pull request, no tag, no
+# other branch, no fork. The gate job refuses them, and AWS trusts only this: staging's role trusts main; production's
+# role trusts only a job in the `production` environment, which GitHub runs only after its required reviewer approves
+# (deploy/cdk/lib/deploy-access.ts). Deploy by tag is a later row (Lead 6 on #4426): a tag can point at an unmerged
+# commit, whose own copy of this file would run (product/tools/write-token.py).
+#   gate        the run is this repository, started by hand from main
 #   build       builds the image once (studio/Dockerfile) and pushes it to both stages' ECR repositories; every later
 #               step names it by digest, never by tag
 #   staging     the migration task (prisma migrate deploy) from the new image, then the service (tools/rollback.sh: the
@@ -23,8 +24,6 @@
 name: deploy
 on:
   workflow_dispatch:
-  push:
-    tags: ["v[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]", "v[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].[1-9]"]
 permissions: {}
 env:
   AWS_REGION: ca-central-1
@@ -41,8 +40,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: refuse a fork, a pull request, another branch, or a tag whose commit is not on main
+      - name: refuse a fork or any start but by hand from main
         id: check
         env:
           REPO: ${{ github.repository }}
@@ -53,11 +51,7 @@ jobs:
           PRODUCTION_ROLE: ${{ vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN }}
         run: |
           [ "$REPO" = expat-ready/xpatready ] || { echo "::error::refused: deploys run only in expat-ready/xpatready, not $REPO"; exit 1; }
-          if [ "$EVENT:$REF" = workflow_dispatch:refs/heads/main ]; then :
-          elif [ "$EVENT" = push ] && printf '%s' "$REF" | grep -qE '^refs/tags/v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9])?$'; then
-            git fetch --no-tags origin main
-            git merge-base --is-ancestor "$SHA" FETCH_HEAD || { echo "::error::refused: tag $REF points at $SHA, which is not on main"; exit 1; }
-          else echo "::error::refused: a deploy starts from main by hand or from a release tag vYYYY.MM.DD, not $EVENT on $REF"; exit 1; fi
+          [ "$EVENT:$REF" = workflow_dispatch:refs/heads/main ] || { echo "::error::refused: a deploy starts by hand from main, not $EVENT on $REF"; exit 1; }
           printf '%s' "$STAGING_ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy-staging$' || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is not the staging deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
           printf '%s' "$PRODUCTION_ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy-production$' || { echo "::error::the repository variable AWS_PRODUCTION_DEPLOY_ROLE_ARN is not the production deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
           # The shared steps are written out in each job (actionlint reads no YAML anchors): they must be identical, so

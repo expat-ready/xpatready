@@ -1,5 +1,5 @@
-// PF-8c's assertion tests for the deploy roles (lib/deploy-access.ts): staging's role admits only this repository's main
-// and its release tags, production's only its production environment, and each planted wider subject fails the check;
+// PF-8c's assertion tests for the deploy roles (lib/deploy-access.ts): staging's role admits only this repository's main,
+// production's only its production environment, and each planted wider subject fails the check;
 // each role's grants are exactly its stage's. Synth only: no AWS account, key or network. Run: npm test, in deploy/cdk.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,9 +26,9 @@ const sid = (x: Tpl, stage: "staging" | "production", name: string) => stmts(x, 
 const SUB = "token.actions.githubusercontent.com:sub", AUD = "token.actions.githubusercontent.com:aud";
 const R = "repo:expat-ready/xpatready";
 
-test("PF-8c trust pass: staging trusts main and release tags; production trusts only its environment", () => {
+test("PF-8c trust pass: staging trusts only main; production trusts only its environment", () => {
   assert.deepEqual(trustFindings(t), []);
-  assert.deepEqual(trust(t, "staging").Condition.StringLike[SUB], [`${R}:ref:refs/heads/main`, `${R}:ref:refs/tags/v????.??.??`, `${R}:ref:refs/tags/v????.??.??.?`]);
+  assert.deepEqual(trust(t, "staging").Condition.StringLike[SUB], [`${R}:ref:refs/heads/main`]);
   assert.deepEqual(trust(t, "production").Condition.StringLike[SUB], [`${R}:environment:production`]);
   for (const s of ["staging", "production"] as const) assert.deepEqual(trust(t, s).Condition.StringEquals, { [AUD]: "sts.amazonaws.com" });
   assert.deepEqual(Object.values(t.Resources).map((r) => r.Type).sort(), ["AWS::IAM::OIDCProvider", "AWS::IAM::Policy", "AWS::IAM::Policy", "AWS::IAM::Role", "AWS::IAM::Role"]);
@@ -40,8 +40,8 @@ test("PF-8c trust fail: each planted wider subject is caught, on either role", (
     "repo:expat-ready/*", // every repository of the organisation
     `${R}:ref:refs/heads/*`, // any branch
     `${R}:ref:refs/heads/main*`, // main-something
-    `${R}:ref:refs/tags/*`, // any tag
-    `${R}:ref:refs/tags/v*`, // v* also matches v/x in IAM (break W1)
+    `${R}:ref:refs/tags/*`, // any tag (a tag can point at an unmerged commit)
+    `${R}:ref:refs/tags/v????.??.??`, // even a release tag: deploy by tag is a later row
     `${R}:pull_request`,
     `${R}:environment:staging`,
     "repo:someone/xpatready:ref:refs/heads/main", // a fork's main
@@ -70,7 +70,7 @@ test("PF-8c trust fail: a weakened audience, operator, principal, action, sessio
     ["another account's provider", (x) => { trust(x, "production").Principal = { Federated: "arn:aws:iam::999999999999:oidc-provider/token.actions.githubusercontent.com" }; }, "trusted principal"],
     ["sts:AssumeRole as well", (x) => { trust(x, "staging").Action = ["sts:AssumeRoleWithWebIdentity", "sts:AssumeRole"]; }, "trust actions"],
     ["a second statement", (x) => { role(x, "staging").Properties.AssumeRolePolicyDocument.Statement.push({ Effect: "Allow", Action: "sts:AssumeRole", Principal: { Service: "ecs-tasks.amazonaws.com" } }); }, "trust statements"],
-    ["main missing", (x) => { trust(x, "staging").Condition.StringLike[SUB] = DEPLOY_SUBJECTS.staging.slice(1); }, "does not name subject"],
+    ["main missing", (x) => { trust(x, "staging").Condition.StringLike[SUB] = [`${R}:ref:refs/heads/develop`]; }, "does not name subject"],
     ["12-hour sessions", (x) => { role(x, "production").Properties.MaxSessionDuration = 43200; }, "sessions last"],
     ["provider audience widened", (x) => { x.Resources.GitHub.Properties.ClientIdList.push("sigstore"); }, "provider audiences"],
     ["a third role", (x) => { x.Resources.Other = clone(role(x, "staging")); x.Resources.Other.Properties.RoleName = "xr-other"; }, "roles"],
