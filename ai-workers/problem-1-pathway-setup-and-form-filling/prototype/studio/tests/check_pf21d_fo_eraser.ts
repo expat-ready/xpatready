@@ -175,7 +175,17 @@ try {
   sql(`insert into case_client (id, workspace_id, firm_key, client_number, display_name, display_kind, created_by, firm_id, fo_person_id)
     select gen_random_uuid(), (select id from workspace limit 1), 'sample-firm', 900001, 'Sample Client', 'PERSON', 'seed', '${A}', '${B2.p}' returning id`);
   const b2 = await erase({ requestId: uuid(), firmId: A, personId: B2.p });
-  ok("PF-21d 2b fail (break B2): a case-side client row of the person keeps the answer KEPT awaiting_other_eraser, never ERASED", b2.outcome === "KEPT" && /Kept \(waiting for another module's eraser\): case or complaint rows 1/.test(b2.note), b2);
+  ok("PF-21d 2b fail (break B2): a case-side client row of the person keeps the answer KEPT awaiting_other_eraser, never ERASED", b2.outcome === "KEPT" && /Kept \(waiting for another module's eraser\): case, complaint or export rows 1/.test(b2.note), b2);
+  // B2 for PF-26 part 2 (#3733 round 6, I1): a READY one-person export still holds a full copy of the person's data in its
+  // file until the platform's eraser (part 2c) deletes it: KEPT awaiting_other_eraser, never ERASED. An EXPIRED one's file
+  // is gone: not counted.
+  const exportRow = (p: string, state: "READY" | "EXPIRED") => { const id = uuid(); sql(`insert into platform_person_export (id, firm_id, person_id, requested_by, reason, state, records, file_key, sha256, size_bytes, expires_at, finished_at)
+    values ('${id}', '${A}', '${p}', '${hostId}', 'Sample reason', '${state}', array['${p}']::uuid[], 'person-export/${id}/${uuid()}.json', repeat('a', 64), 10, now() + interval '7 days', now())`); };
+  const EXR = seed(A, "exr.pf21dfo@example.com", false), EXE = seed(A, "exe.pf21dfo@example.com", false);
+  exportRow(EXR.p, "READY"); exportRow(EXE.p, "EXPIRED");
+  const exr = await erase({ requestId: uuid(), firmId: A, personId: EXR.p }), exe = await erase({ requestId: uuid(), firmId: A, personId: EXE.p });
+  ok("PF-21d 2b fail (break B2, PF-26): a READY person export of the person keeps the answer KEPT awaiting_other_eraser (its file holds their data), never ERASED", exr.outcome === "KEPT" && /case, complaint or export rows 1/.test(exr.note), exr);
+  ok("PF-21d 2b pass (break B2, PF-26): an EXPIRED person export (its file deleted) does not hold the answer back", !/waiting for another module's eraser/.test(exe.note), exe);
   // M1: a record merged into the person keeps its old words until the person is erased; then it is anonymised too.
   const SURV = seed(A, "surv.pf21dfo@example.com", false), LOSER = seed(A, "loser.pf21dfo@example.com", false);
   sql(`update fo_person set merged_into_id = '${SURV.p}', merged_at = now() where id = '${LOSER.p}'`);
