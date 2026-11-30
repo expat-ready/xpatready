@@ -59,7 +59,7 @@ export interface ImportTarget<Tx = unknown> {
    *  `edited_since` — or null when no one worked on it since the import. `w.created`: this batch made the record (so
    *  anything linked to it came after), else it merged into it (`w.before`, its before-image). `w.values`: what the row
    *  imported (check()'s values, from the file), so a target compares the record's content with what the import left,
-   *  whatever the clocks say; `w.since` is the batch's finish. This batch's own work is not work since. In the undo row's
+   *  whatever the clocks say; `w.since` is when the row was written (the database's time). This batch's own work is not work since. In the undo row's
    *  transaction. */
   workedOnSince(tx: Tx, firmId: string, id: string, w: { since: Date; batchId: string; created: boolean; values: Record<string, string>; before: Record<string, string | null> | null }): Promise<string | null>;
   /** Removes a record this batch created, with what the import made with it (AG-18-40); throws if it cannot. */

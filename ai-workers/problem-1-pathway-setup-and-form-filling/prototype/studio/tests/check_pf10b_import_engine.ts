@@ -67,6 +67,7 @@ ok("PF-10b DW1 pass (break F7): a CR-only ';' file and a line of spaces only", r
 // ------------------------------------------------- the test target: a real table, written in the engine's transaction
 type Tx = { $queryRaw: <T>(q: TemplateStringsArray, ...v: unknown[]) => Promise<T>; $executeRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<number> };
 let unavailableAt: string | null = null, unavailableRemove: string | null = null;
+const sinceSeen = new Map<string, Date>();   // break F2: the time each undo measures "worked on since" from, by record
 const testTarget: ImportTarget<unknown> = {
   key: "test_contact", label: "Test contacts", recordKind: "test_contact", personalData: true, version: 1, keyField: "email",
   fields: [
@@ -94,7 +95,8 @@ const testTarget: ImportTarget<unknown> = {
     for (const f of fields) await (tx as Tx).$executeRaw`update test_contact set city = case when ${f} = 'city' then ${v[f]} else city end, consent = case when ${f} = 'consent' then ${v[f]} else consent end where id = ${e.id}::uuid`;
     return { before: e.values };
   },
-  async workedOnSince(tx, firmId, id) {
+  async workedOnSince(tx, firmId, id, w) {
+    sinceSeen.set(id, w.since);
     const [r] = await (tx as Tx).$queryRaw<{ edited: boolean }[]>`select edited from test_contact where firm_id = ${firmId}::uuid and id = ${id}::uuid`;
     return !r ? "gone" : r.edited ? "edited_since" : null;
   },
@@ -287,6 +289,13 @@ try {
     lab.get(B1)?.label === "Import of test contacts from Old CRM: done with errors" && lab.get(B1)?.link === `/platform/import/${B1}` && labNoKey.size === 0 && labOther.size === 0, [...lab]);
   // --------------------------------------------------------------------------------------------- DW9: the undo
   const undo = async (token: string, id: string, body: unknown = { confirm: true }) => { const r = await call("POST", `/api/platform/imports/${id}/undo`, { token, body }); await jobs.runDue(); return r; };
+  // Break F4: another import into the same target still running may yet merge into these records → refused until it ends.
+  const ur = await upload(tR, "Full name,E-mail\r\nRay,ray@x.test\r\n", "target=test_contact&source=Running"), drr = await dry(tR, ur.body.id, { columns: { "Full name": "name", "E-mail": "email" } });
+  notifyFails = true; await run(tR, ur.body.id, drr.body.dryRunHash); notifyFails = false;
+  const whileRunning = await undo(tR, B1);
+  ok("PF-10b DW9 fail (break F4): another import into this kind of record still running → 409 IMPORT_RUNNING in words, nothing undone", (await view(ur.body.id)).state === "RUNNING" && whileRunning.status === 409 && whileRunning.body.code === "IMPORT_RUNNING" && /is running: undo this one when it has finished/.test(whileRunning.body.detail) && (await view(B1)).state === "PARTIAL", whileRunning.body);
+  await jclock.advance({ minutes: 1 }); await run(tR, ur.body.id, drr.body.dryRunHash);
+  ok("PF-10b DW9 pass: once it has finished the way is clear (COMPLETED)", (await view(ur.body.id)).state === "COMPLETED");
   const noUndoKey = await undo(tO, B1), noConfirm = await undo(tR, B1, {}), nothing = await undo(tR, up2.body.id), wall = await undo(tS, B1);
   ok("PF-10b DW9 fail: a Case Officer (no agent/import:undo) → 403; no confirmation → 422; an import that made nothing → 409 NOTHING_TO_UNDO; firm B → 404",
     noUndoKey.status === 403 && noConfirm.status === 422 && nothing.status === 409 && nothing.body.code === "NOTHING_TO_UNDO" && /added nothing/.test(nothing.body.detail) && wall.status === 404 && (await view(B1)).state === "PARTIAL", [noUndoKey.status, noConfirm.body, nothing.body, wall.status]);
@@ -314,6 +323,8 @@ try {
   ok("PF-10b DW9 pass: Undo again resumes → UNDONE: Client A (created) removed; Client B (merged) back to its before-image — city and consent empty, its name kept",
     v1u.state === "UNDONE" && JSON.stringify(v1u.undo) === JSON.stringify({ removed: 1, restored: 1, kept: 0, errors: 0 }) && contact("a@client.test") === null && bb.name === "Client B" && bb.city === null && bb.consent === null
       && sql(`select count(*) || '/' || count(distinct row_number) from plat_import_row where batch_id = '${B1}' and phase = 'UNDO'`) === "2/2", [v1u, bb]);
+  const wroteB = sql(`select (extract(epoch from written_at) * 1000)::bigint from plat_import_row where batch_id = '${B1}' and phase = 'RUN' and record_id = '${KNOWN}'`);
+  ok("PF-10b DW9 pass (break F2): each record's \"worked on since\" is measured from its own row's write, not the batch's finish", String(sinceSeen.get(KNOWN)?.getTime()) === wroteB, [sinceSeen.get(KNOWN), wroteB]);
   const twice = await undo(tR, B1);
   ok("PF-10b DW9 fail: undo an undone import again → 409 ALREADY_UNDONE", twice.status === 409 && twice.body.code === "ALREADY_UNDONE", twice.body);
   const rep1u = csvOf(await call("GET", `/api/platform/imports/${B1}/report`, { token: tR })), rep3u = csvOf(await call("GET", `/api/platform/imports/${u3.body.id}/report`, { token: tR }));

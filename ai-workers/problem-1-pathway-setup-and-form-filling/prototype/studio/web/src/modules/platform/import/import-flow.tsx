@@ -260,6 +260,7 @@ function ReportButton({ b }: { b: Batch }) {
 /** PF-10b part 2 (AG-18-39, -41; P-348d): one Undo control, with a confirmation; the server runs it as a job. */
 function UndoControl({ b }: { b: Batch }) {
   const qc = useQueryClient(), [open, setOpen] = React.useState(false), [busy, setBusy] = React.useState(false), [err, setErr] = React.useState<string | null>(null);
+  const opener = React.useRef<HTMLButtonElement | null>(null);
   const go = async () => {
     setBusy(true); setErr(null);
     try { await staffApi(`/platform/imports/${b.id}/undo`, { method: "POST", json: { confirm: true } }); setOpen(false); await qc.invalidateQueries({ queryKey: ["pf", "imports", b.id] }); }
@@ -267,8 +268,8 @@ function UndoControl({ b }: { b: Batch }) {
   };
   return (
     <>
-      <Button variant="outline" onClick={() => { setErr(null); setOpen(true); }} data-undo>Undo this import</Button>
-      <Dialog open={open} onOpenChange={setOpen} title="Undo this import?" description="The people this import added are removed and the fields it filled are emptied again. Anyone worked on since the import is kept and listed."
+      <Button ref={opener} variant="outline" onClick={() => { setErr(null); setOpen(true); }} data-undo>Undo this import</Button>
+      <Dialog open={open} onOpenChange={setOpen} returnFocus={() => opener.current} title="Undo this import?" description="The people this import added are removed and the fields it filled are emptied again. Anyone worked on since the import is kept and listed."
         footer={<><Button variant="outline" onClick={() => setOpen(false)}>Keep the import</Button><Button busy={busy} onClick={() => void go()} data-undo-confirm>Undo the import</Button></>}>
         {err ? <p role="alert" className="text-sm text-text-danger" data-undo-error>{err}</p> : <p className="text-sm text-text">This cannot be reversed: to bring them back, import the file again.</p>}
       </Dialog>

@@ -9,8 +9,8 @@
 // GET /api/platform/imports/origin/fo_person/:id). Quiet (AG-18-43, -59): nothing here sends, invites or starts a recipe;
 // a person made here is a record only, no lead. One audit line per person made or filled, in the row's transaction.
 // Undo (PF-10b part 2; AG-18-40, -41): a person is worked on since the import when their content differs from what the
-// import left (a made person: every field as imported; a merged one: each field it filled still as imported), edited
-// after the batch finished, merged, or linked since (a lead, call, note, booking, prospect, company, check, signer, case, money record, a message,
+// import left (a made person: every field as imported, no time zone; a merged one: each field it filled still as
+// imported), merged, or linked since the row was written (a lead, call, note, booking, prospect, company, check, signer, case, money record, a message,
 // a consent or withdrawal not from this batch; for a person the batch merged into, only links made after it, on the
 // tables that keep a time). Remove withdraws the batch's consent, then deletes the person; restore empties again only the
 // fields the merge filled and withdraws the batch's consent. One audit line each.
@@ -154,13 +154,14 @@ export class PersonImportTarget implements ImportTarget<Tx> {
 
   async workedOnSince(tx: Tx, firmId: string, id: string, w: { since: Date; batchId: string; created: boolean; values: Record<string, string>; before: Record<string, string | null> | null }): Promise<string | null> {
     const fid = firmScope(firmId).firmId;
-    const p = await tx.foPerson.findFirst({ where: firmScope(fid, { id }), select: { updatedAt: true, mergedIntoId: true, timeZone: true, givenNames: true, familyName: true, email: true, phone: true, language: true } });
+    const p = await tx.foPerson.findFirst({ where: firmScope(fid, { id }), select: { mergedIntoId: true, timeZone: true, givenNames: true, familyName: true, email: true, phone: true, language: true } });
     if (!p) return "gone";
     if (p.mergedIntoId || (await tx.foPerson.count({ where: firmScope(fid, { mergedIntoId: id }) }))) return "merged_since";
-    // Content first (review I1: an edit made while the batch was still writing has a time before its finish).
+    // By content, not by updated_at (review I1, break F1: a later import's merge and its undo move updated_at without
+    // anyone working on the person; an edit during the run has a time before the batch's finish).
     const cur = p as unknown as Record<string, string | null>;
     const touched = w.created ? COLUMNS.some((k) => cur[k] !== (w.values[k] ?? null)) || p.timeZone !== null : filledBy(w.before ?? {}, w.values).some((k) => cur[k] !== w.values[k]);
-    if (touched || p.updatedAt > w.since) return "edited_since";
+    if (touched) return "edited_since";
     const after = (timed: boolean) => (w.created ? Prisma.sql`` : timed ? Prisma.sql` and created_at > ${w.since}` : null);
     const links = LINKS.map(([t, c, timed]) => ({ t, c, cond: after(timed) })).filter((l) => l.cond !== null)
       .map((l) => Prisma.sql`exists (select 1 from ${Prisma.raw(`"${l.t}"`)} where firm_id = ${fid}::uuid and ${Prisma.raw(`"${l.c}"`)} = ${id}::uuid${l.cond!})`);

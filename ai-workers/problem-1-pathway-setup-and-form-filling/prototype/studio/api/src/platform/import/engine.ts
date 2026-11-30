@@ -350,6 +350,9 @@ export class ImportService {
       const own = await this.d.db.platImportRow.findMany({ where: { firmId: s.firmId, batchId: b.id, phase: "RUN", outcome: { in: ["CREATE", "MERGE"] } }, select: { recordId: true, writtenAt: true } });
       const mine = own.map((r) => r.recordId!).filter(Boolean), last = own.reduce((m, r) => (r.writtenAt > m ? r.writtenAt : m), new Date(0));
       const later = mine.length ? await this.d.db.platImportRow.findFirst({ where: { firmId: s.firmId, phase: "RUN", outcome: "MERGE", recordKind: t.recordKind, recordId: { in: mine }, batchId: { not: b.id }, writtenAt: { gt: last }, batch: { state: { not: "UNDONE" } } }, include: { batch: { select: { sourceName: true, createdAt: true } } } }) : null;
+      // An import into the same kind of record still running may yet merge into these records (break F4): wait for it.
+      const running = await this.d.db.platImportBatch.findFirst({ where: { firmId: s.firmId, targetKey: b.targetKey, state: "RUNNING", id: { not: b.id } }, select: { id: true } });
+      if (running) fail(409, "IMPORT_RUNNING", `Another import into ${t.label.toLowerCase()} is running: undo this one when it has finished.`, { runningImportId: running.id });
       if (later) fail(409, "LATER_IMPORT", `A later import (from ${later.batch.sourceName.slice(0, 80)}, ${dateWords(later.batch.createdAt)}) added to records of this one: undo that import first.`, { laterImportId: later.batchId });
       await this.d.db.$transaction(async (tx) => {
         const n = await tx.platImportBatch.updateMany({ where: { firmId: s.firmId, id: b.id, state: { in: ["COMPLETED", "PARTIAL"] } }, data: { state: "UNDOING" } });
@@ -382,7 +385,8 @@ export class ImportService {
         await this.d.db.$transaction(async (tx) => {
           await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${`import-undo:${firmId}:${r.recordKind}:${r.recordId}`}, 0))`;
           const values = this.valuesOf(t, csv.header, csv.rows[r.rowNumber - 1] ?? [], mapping), before = r.outcome === "MERGE" ? (r.beforeImage ?? {}) as Record<string, string | null> : null;
-          const why = values === null ? "undo_failed" : await t.workedOnSince(tx, firmId, r.recordId!, { since: b.finishedAt!, batchId, created: r.outcome === "CREATE", values, before });
+          // Since the row's own write (break F2: work done while the batch still ran is work since; both times the database's).
+          const why = values === null ? "undo_failed" : await t.workedOnSince(tx, firmId, r.recordId!, { since: r.writtenAt, batchId, created: r.outcome === "CREATE", values, before });
           if (why !== null) { await tx.platImportRow.create({ data: { ...row, outcome: why === "undo_failed" ? "ERROR" : "SKIP", reasons: [Reason.parse({ field: "record", rule: why })] } }); return; }
           if (r.outcome === "CREATE") await t.remove(tx, ctx, r.recordId!);
           else await t.restore(tx, ctx, r.recordId!, before!, values!);

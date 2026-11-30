@@ -204,7 +204,7 @@ try {
   // Each "worked on" rule, on people of their own (review I4): the rule's signal → its name; none → null.
   const valuesOfP = async (id: string) => { const q = await db.foPerson.findUniqueOrThrow({ where: { id } }); return Object.fromEntries(Object.entries({ givenNames: q.givenNames, familyName: q.familyName, email: q.email, phone: q.phone, language: q.language }).filter(([, v]) => v !== null)) as Record<string, string>; };
   let sinceX = new Date();
-  const worked = async (id: string, created = true, since = sinceX, before: Record<string, string | null> | null = null) => db.$transaction(async (tx) => target.workedOnSince(tx as never, FIRM_A, id, { since, batchId, created, values: await valuesOfP(id), before }));
+  const worked = async (id: string, created = true, since = sinceX, before: Record<string, string | null> | null = null, values?: Record<string, string>) => db.$transaction(async (tx) => target.workedOnSince(tx as never, FIRM_A, id, { since, batchId, created, values: values ?? await valuesOfP(id), before }));
   const X = await Promise.all([1, 2, 3, 4, 5].map((n) => mk({ givenNames: "Link", familyName: `X${n}`, email: `x${n}@client.test` })));
   await new Promise((r) => setTimeout(r, 1100));   // updated_at of the people above is before `since` below
   sinceX = new Date();
@@ -223,9 +223,10 @@ try {
   sql(`insert into fo_note (firm_id, person_id, text, by_actor) values ('${FIRM_A}', '${X[4].id}', 'A newer note', 'staff:test')`);
   const post = await worked(X[4].id, false, since5, { givenNames: "Link", familyName: "X5", email: "x5@client.test", phone: null, language: null });
   ok("PF-10t DW7 pass/fail: for a person the import merged into, a note from before the import is not work since (null); one after it is (linked_since)", pre === null && post === "linked_since", [pre, post]);
-  ok("PF-10t DW7 pass: a person the import made and nobody touched is not worked on since (null)", await worked(a.id, true, finished) === null);
+  const aImported = await valuesOfP(a.id);   // what the import wrote for Client A
+  ok("PF-10t DW7 pass: a person the import made and nobody touched is not worked on since (null)", await worked(a.id, true, finished, null, aImported) === null);
   sql(`update fo_person set family_name = 'Edited', updated_at = now() + interval '1 second' where id = '${a.id}'`);
-  ok("PF-10t DW7 fail: once edited after the import → \"edited_since\"", await worked(a.id, true, finished) === "edited_since");
+  ok("PF-10t DW7 fail: once edited after the import → \"edited_since\"", await worked(a.id, true, finished, null, aImported) === "edited_since");
   // Review I1: edits made while the batch was still writing (their time before its finish): Client B's imported language
   // changed; Client P given an email (empty before, not in the row). Neither may be lost by the undo.
   sql(`update fo_person set language = 'fr', updated_at = '2000-01-01' where id = '${B.id}'`);
@@ -248,6 +249,17 @@ try {
   const again = await db.foPerson.findFirst({ where: { firmId: FIRM_A, email: madeEmail } });
   ok("PF-10t DW7 pass (review I2): after an undo the fixed file imported again writes the person and a live IMPORT_DECLARED consent",
     !!again && sql(`select count(*) from msg_consent where subject_id = '${again.id}' and source_ref = 'import:${upF.body.id}' and withdrawn_at is null`) === "1", [dr3.body.totals, again?.id]);
+  // Break F1: import A makes Ana; import B fills her phone; B must be undone first; then A's undo removes Ana (B's merge
+  // and its undo moved updated_at, but nobody worked on her).
+  const cols = { "First name": "givenNames", "Last name": "familyName", Email: "email", Phone: "phone" };
+  const imp = async (src: string, csv: string) => { const u = await call("POST", `/api/platform/imports?target=person&source=${src}`, { token: tR, csv }); const d = await call("POST", `/api/platform/imports/${u.body.id}/dry-run`, { token: tR, body: { columns: cols } }); await call("POST", `/api/platform/imports/${u.body.id}/run`, { token: tR, body: { dryRunHash: d.body.dryRunHash } }); await jobs.runDue(); return u.body.id as string; };
+  const undoP = async (id: string) => { const r = await call("POST", `/api/platform/imports/${id}/undo`, { token: tR, body: { confirm: true } }); await jobs.runDue(); return r; };
+  const IA = await imp("Import%20A", "First name,Last name,Email,Phone\r\nAna,Later,ana.l@client.test,\r\n"), IB = await imp("Import%20B", "First name,Last name,Email,Phone\r\nAna,Later,ana.l@client.test,416 555 0177\r\n");
+  const refusedA = await undoP(IA), undoneB = await undoP(IB), ana = await db.foPerson.findFirst({ where: { firmId: FIRM_A, email: "ana.l@client.test" } });
+  const undoneA = await undoP(IA), va = await call("GET", `/api/platform/imports/${IA}`, { token: tR });
+  ok("PF-10t DW7 fail (break F1): A's undo refused while B merged into Ana; B undone puts her phone back to empty", refusedA.status === 409 && refusedA.body.code === "LATER_IMPORT" && undoneB.status === 201 && ana?.phone === null, [refusedA.body, ana?.phone]);
+  ok("PF-10t DW7 pass (break F1): then A's undo removes Ana (1 removed, 0 kept): a later import and its undo are not work on her",
+    undoneA.status === 201 && JSON.stringify(va.body.undo) === JSON.stringify({ removed: 1, restored: 0, kept: 0, errors: 0 }) && !(await db.foPerson.findFirst({ where: { firmId: FIRM_A, email: "ana.l@client.test" } })), va.body.undo);
 } catch (e) {
   ok("the check ran to the end", false, String((e as Error).stack ?? e));
 } finally {
