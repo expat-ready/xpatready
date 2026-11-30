@@ -151,6 +151,11 @@ try {
   const firmTask = await add(OWNER, { type: "firm" }, { due: { date: "2026-12-01", time: "09:00", zone: "America/Toronto" } });
   const edits = await Promise.all(Array.from({ length: 20 }, (_, i) => call("PATCH", `/api/platform/tasks/${firmTask.body.id}`, OWNER, { version: 1, due: { date: "2026-12-02", time: `09:${String(i).padStart(2, "0")}` } })));
   const codes = edits.map((e) => e.status);
+  // The reviewer's measure (review-p1-r3.md N1): 20 tasks, each edited at once to a due date with no zone named (the stored zone).
+  const many = await Promise.all(Array.from({ length: 20 }, () => add(OWNER, { type: "firm" }, { due: { date: "2026-12-01", time: "09:00", zone: "America/Toronto" } })));
+  const t0 = Date.now(), spread = await Promise.all(many.map((m) => call("PATCH", `/api/platform/tasks/${m.body.id}`, OWNER, { version: 1, due: { date: "2026-12-04", time: "11:00" } })));
+  ok("TK8 pass (round-3 N1, the reviewer's measure): 20 different tasks' due dates changed at once are all kept (200) in under 4 s, none 500",
+    spread.every((e) => e.status === 200) && Date.now() - t0 < 4000, { codes: spread.map((e) => e.status), ms: Date.now() - t0 });
   ok("TK8 pass (round-3 N1): 20 due-date edits at once on one version: one is kept (200) and the other 19 are 409 \"This task changed\", none 500",
     codes.filter((c) => c === 200).length === 1 && codes.filter((c) => c === 409).length === 19, codes);
   const [ro] = (await q<{ id: string }>("insert into platform_staff (id, firm_id, email, display_name, actor_id, status, updated_at) values (gen_random_uuid(), $1, 'reader@tk4.example.com', 'Sample Reader', 'tk4-reader', 'ACTIVE', now()) returning id", [FA])).map((r) => r.id);
