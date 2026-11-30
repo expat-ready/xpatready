@@ -4,12 +4,15 @@
 // CS-MV1's MoneyVisibilityPort adapter (PgMoneyVisibility), as FO-7q's reads use it.
 // FO-7t part 3: the To move routes (TrustToMoveController) and the 25-day item on PF-14's job runner, armed when the app
 // starts only once a NotificationPort is bound (PF-18n's NOTIFICATION_PORT); without one it says so once in its log.
+// FO-7tm: the move of a client's money before a case to one of their cases (TrustMoveToCaseController).
 import { Inject, Injectable, Optional, type OnModuleInit } from "@nestjs/common";
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
 import { TrustReads } from "../client-money/trust/reads.ts";
 import { TrustController } from "../client-money/trust/routes.ts";
 import { TrustMoney } from "../client-money/trust/service.ts";
+import { TrustMoveToCase } from "../client-money/trust/move-to-case.ts";
+import { TrustMoveToCaseController } from "../client-money/trust/move-to-case-routes.ts";
 import { TrustToMove } from "../client-money/trust/to-move.ts";
 import { ToMoveReminder } from "../client-money/trust/to-move-reminder.ts";
 import { TrustToMoveController } from "../client-money/trust/to-move-routes.ts";
@@ -43,8 +46,9 @@ export class TrustToMoveJobs implements OnModuleInit {
   }
 }
 
-export default { controllers: [TrustController, TrustToMoveController], providers: [
+export default { controllers: [TrustController, TrustToMoveController, TrustMoveToCaseController], providers: [
   { provide: TrustMoney, useFactory: (db: Db, c: PlatformClock, mail?: MailPort) => new TrustMoney(db, auditEvent, { now: () => new Date(c.now()) }, mail ?? null, scopeOf(db)), inject: [Db, PlatformClock, { token: MAIL_PORT, optional: true }] },
   { provide: TrustReads, useFactory: (db: Db) => new TrustReads(db, scopeOf(db)), inject: [Db] },
   { provide: TrustToMove, useFactory: (db: Db, c: PlatformClock) => new TrustToMove(db, auditEvent, { now: () => new Date(c.now()) }, scopeOf(db)), inject: [Db, PlatformClock] },
+  { provide: TrustMoveToCase, useFactory: (db: Db) => new TrustMoveToCase(db, auditEvent, scopeOf(db)), inject: [Db] },
   TrustToMoveJobs] } satisfies Feature;
