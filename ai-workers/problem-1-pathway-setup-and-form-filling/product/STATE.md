@@ -2,7 +2,7 @@
 
 current_lead: local_6ca1ad59-918f-47d0-aa7b-4a2b66233912 Lead 6 · 30 Nov 15:38 IST (after Lead 5 local_0a6a1773 at 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 18:56 IST (clock): manual sweep 18:5x; founder Reviewer lines owed on #4441 #3633 #4431; earlier updates of 30 Nov word for word in `history/STATE-2026-11-30-1857-lead6-updated-line.md`.
+updated: 2026-11-30 19:14 IST (clock): check 19:14: Works 68; queued #4403 #4426 #4374 #4375; #3675 and #3815 Lead reads posted (3815 body applied); founder Reviewer lines still owed on #4441 #3633 #4431; earlier updates of 30 Nov word for word in `history/STATE-2026-11-30-1857-lead6-updated-line.md`.
 
 
 ## Hand-over Lead 5 → Lead 6
