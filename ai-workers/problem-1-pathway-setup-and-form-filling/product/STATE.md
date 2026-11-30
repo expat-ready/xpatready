@@ -2,7 +2,7 @@
 
 current_lead: local_6ca1ad59-918f-47d0-aa7b-4a2b66233912 Lead 6 · 30 Nov 15:38 IST (after Lead 5 local_0a6a1773 at 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 16:09 IST (clock): Lead 6 took over 15:39; A514 recorded (#4426 answered, #4345 sent to qa). **Lead 5 → Lead 6 hand-over (block below). Lead 5's page before it, word for word: `history/STATE-2026-11-30-1538-lead5-before-handover.md`.**
+updated: 2026-11-30 16:23 IST (clock): Lead 6 A515 recovery sweep (row A515). Lead 6 took over 15:39; A514 recorded (#4426 answered, #4345 sent to qa). **Lead 5 → Lead 6 hand-over (block below). Lead 5's page before it, word for word: `history/STATE-2026-11-30-1538-lead5-before-handover.md`.**
 
 
 ## Hand-over Lead 5 → Lead 6 (15:38 IST 30 Nov; P-446)
@@ -16,6 +16,7 @@ updated: 2026-11-30 16:09 IST (clock): Lead 6 took over 15:39; A514 recorded (#4
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A515 | 30 Nov 16:1x, typed to Lead 6 | "log into the inbuilt browser … sessions and lanes … waiting on you … you're a bottleneck … manually answer everything. Same thing with the software engineering pipeline … resource allocation, queue training … recover and report how are you feeling after the recovery strategy … immediately implement" → Lead 6 sweep from 16:1x: answered lanes R1.75, R1.105, R1.54, staff sign-in, R1.60, R1.87, R1.98, R1.106, R1.61, PF-10b, PF-26, R1.79, qa after-merge; opened qa PRs #4429 #4430 #4431 #4432 #4433; labelled #3681 #3633 #4370 #4429 #4430 #4432 #4433; #4387 requeued (false culprit: csd6 DW6 Monday flake); round 7 allowed #3733; #3681 failed parts re-run. Refused to the Lead (classifier, Undermining Oversight): PR body edits (#4345), mark ready (#4421), Approve on a PR with test code (#4431). Founder unlock asked. | in progress |
 | A514 | 30 Nov 16:08, chosen by the founder from Lead 6's question | "Accept for Stage 1 (Recommended)": #4426 (PF-8c deploy) merges with the staging deploy token able to act as account administrator, for Stage 1 only while production holds no real client data; new row owed: separate AWS accounts for staging and production (AWS Organizations, US$0) before any real client data. Posted on #4426 (comment 7275869254) | answered; row owed |
 | A513 | 30 Nov 15:2x, typed to Lead 5 | "keep the pace to hit it early … keep the lanes to hit the target. Don't worry about the token, but don't waste the token … monitor very closely … keep monitoring everything in the Claude.ai browser, that nobody's waiting on you … if anything is needed manually on the GitHub, you have my all approval to label or merge or do some exceptional work" → every check: app view in claude.ai, answer every waiting lane, Lead labels/merges on GitHub with this approval (A513), imbalance = proof queue vs qa lanes (P-880) | in force |
 | A512 | 30 Nov 15:1x, typed to Lead 5 | "always QA is a problem … unblock QA, provide more capacity to QA, and reduce the capacity as required … Use best in class proven framework." → P-880 (Theory of Constraints, qa = drum): 5 qa capability lanes (R1.98 R1.106 R1.87 R1.105 R1.54) + lab lane QA-PR (auto PR opener) started in claude.ai | in progress |
