@@ -1448,7 +1448,9 @@ check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/produ
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-hooks-wired.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lab-cap.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lane-wait-guard.sh
+check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-lane-watchdog.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-outside-write-guard.sh
+check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-pr-body-check.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-product-brake.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-records-keep-facts.sh
 check-guards-select.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-start-cap-guard.sh
@@ -3243,6 +3245,7 @@ check-live-ai-off.sh	.github/workflows/comment-run.yml
 check-live-ai-off.sh	.github/workflows/cycle-timeline.yml
 check-live-ai-off.sh	.github/workflows/demo-update.yml
 check-live-ai-off.sh	.github/workflows/deploy-synth.yml
+check-live-ai-off.sh	.github/workflows/deploy.yml
 check-live-ai-off.sh	.github/workflows/enf-803.yml
 check-live-ai-off.sh	.github/workflows/guards.yml
 check-live-ai-off.sh	.github/workflows/item-proof.yml
@@ -3288,6 +3291,7 @@ check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototy
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/count-any.mjs
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-dump.mjs
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/demo-smoke.mjs
+check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/deploy-smoke.sh
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/deps-fresh.sh
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/field-map-check-jobs.ts
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/field-map-new-jobs.ts
@@ -3307,6 +3311,7 @@ check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototy
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/record_canada_fixtures.ts
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/restart-api.sh
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/restore-drill.sh
+check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/rollback.sh
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/safety/migration-check.py
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/safety/route-sweep.ts
 check-live-ai-off.sh	ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/safety/route-walk.ts
