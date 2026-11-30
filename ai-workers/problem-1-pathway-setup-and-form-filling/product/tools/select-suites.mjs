@@ -137,7 +137,7 @@ function scansFolder(src, re) {
       const id = m[2];
       if (NOT_A_PATH.has(id) || seen.has(id)) continue;
       seen.add(id);
-      const def = code.match(new RegExp(`(?:\\b(?:const|let|var)\\s+|,\\s*)${id.replace(/\$/g, "\\$")}\\s*=(?!=|>)\\s*([^;\\n]*)`));
+      const def = code.match(new RegExp(`(?:\\b(?:const|let|var)\\s+|,\\s*)${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*=(?!=|>)\\s*([^;\\n]*)`));
       if (!def) return null;
       const r = follow(def[1], seen);
       if (r === null) return null;
