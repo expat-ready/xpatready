@@ -60,8 +60,8 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB
 const clock = new (class extends PlatformClock { t = Date.now(); override now() { return this.t; } })();
 const local = new LocalIdentity("pf4bs-check-signing-key-0123456789abcdef", () => clock.now());
 const signInKey = randomBytes(32), port = new SI.LocalSignIn(signInKey, () => clock.now());
-let asked = 0, codesAsked = 0, codeDelay = 0;
-const pw = port.password.bind(port); port.password = async (...a) => { asked++; return pw(...a); };
+let asked = 0, codesAsked = 0, codeDelay = 0, pwDelay = 0;
+const pw = port.password.bind(port); port.password = async (...a) => { asked++; if (pwDelay) await new Promise((r) => setTimeout(r, pwDelay)); return pw(...a); };
 const pc = port.code.bind(port); port.code = async (...a) => { codesAsked++; if (codeDelay) await new Promise((r) => setTimeout(r, codeDelay)); return pc(...a); };
 const box = aesGcmSecretBox({ current: 1, keys: new Map([[1, new Secret("test ring", randomBytes(32).toString("base64"))]]) });
 const codeOf = (staffId: string, dt = 0) => SI.totp(port.secretOf(staffId), Math.floor((clock.now() + dt) / 30_000));
@@ -197,6 +197,30 @@ try {
   const par = await Promise.all(Array.from({ length: 20 }, () => code(pAttempt, wrongOf(T.id))));
   codeDelay = 0;
   ok(`PF-4bs DW3 fail (review M2 scenario C, break m2): 20 parallel wrong codes on one attempt with a 50 ms provider — at most ${SI.LIMITS.codesPerAttempt} reach it`, codesAsked <= SI.LIMITS.codesPerAttempt && par.every((r) => r.status === 401), { codesAsked, statuses: par.map((r) => r.status).join() });
+  // Fresh review r4, Important 1: each limiter rule the header claims, with a check that goes red when it is removed.
+  // (a) The email limits are counted before the provider is asked: parallel wrong passwords on one email from one address.
+  nextWindow(); pwDelay = 50; asked = 0;
+  const pairBurst = await Promise.all(Array.from({ length: 20 }, (_, i) => signIn(R.email, `wrong-burst-${i}`, "192.0.2.70")));
+  pwDelay = 0;
+  ok(`PF-4bs DW3 fail (fresh review r4 I1a): 20 parallel wrong passwords for one email from one address, with a 50 ms provider — at most ${SI.LIMITS.emailAddress} reach it, all the same 401`,
+    asked <= SI.LIMITS.emailAddress && pairBurst.every((r) => r.status === 401 && r.body.code === "SIGN_IN_REFUSED"), { asked, statuses: pairBurst.map((r) => r.status).join() });
+  // (b) The code door counts refused tries per address: wrong codes for three people from one address → 429 at the 26th.
+  nextWindow();
+  const codeHome = "192.0.2.71", people = [R, O, T]; let codeAddr: Res = { status: 0, body: null };
+  for (let i = 0; i <= SI.LIMITS.address; i++) { const who = people[i % 3]; codeAddr = await code((await signIn(who.email)).body.attempt, wrongOf(who.id), codeHome); }
+  ok(`PF-4bs DW3 fail (fresh review r4 I1b): ${SI.LIMITS.address} wrong codes from one address across three people → the next is 429 TOO_MANY_TRIES there (each person below their own limit)`,
+    codeAddr.status === 429 && codeAddr.body.code === "TOO_MANY_TRIES" && codeAddr.body.detail === SI.SIGN_IN_WORDS.slow, codeAddr.body);
+  // (c) A success gives its tries back on the password door: more right-password sign-ins from one address than any limit.
+  nextWindow();
+  const office = "192.0.2.72", rights: number[] = [];
+  for (let i = 0; i <= SI.LIMITS.email; i++) rights.push((await signIn(T.email, SAMPLE_PW, office)).status);
+  ok(`PF-4bs DW3 pass (fresh review r4 I1c): ${SI.LIMITS.email + 1} right-password sign-ins for one person from one office address all answer 200 (a success gives its tries back)`, rights.every((s) => s === 200), rights.join());
+  // (d) A success gives its tries back on the code door: more signed-in code steps for one person, from one address, than any limit.
+  nextWindow();
+  const codeOffice = "192.0.2.73", signedIn: number[] = [];
+  for (let i = 0; i <= SI.LIMITS.address; i++) { clock.t += 30_000; signedIn.push((await code((await signIn(T.email)).body.attempt, codeOf(T.id), codeOffice)).status); }
+  ok(`PF-4bs DW3 pass (fresh review r4 I1d): ${SI.LIMITS.address + 1} signed-in code steps for one person from one address all answer 200 (more than the person's ${SI.LIMITS.codesPerPerson} and the address's ${SI.LIMITS.address})`, signedIn.every((s) => s === 200), signedIn.join());
+  nextWindow();
   // The limiter's memory (review m1, break m5).
   const tries = new SI.Tries(2, 1000, 3);
   tries.take("victim", 0); tries.take("victim", 0); tries.take("a", 0); tries.take("b", 0);
@@ -222,6 +246,16 @@ try {
   await signIn(T.email, "wrong-again"); await signIn("still.nobody@example.com");
   ok("PF-4bs DW4 pass: a wrong password for a known person writes one refusal line on their firm; an unknown email writes none",
     audits("platform.staff.sign_in_refused") === refusedBefore + 1 && audits("platform.staff.sign_in_refused", T.id) === before + 2, audits("platform.staff.sign_in_refused"));
+  sql(`update platform_staff set status = 'DEACTIVATED' where id = '${T.id}'`);
+  // Break r4 m1: a deactivated person's tries count like any refusal; over the limit, the same 401 and no line.
+  nextWindow();
+  const gone = "192.0.2.74", linesGone = audits("platform.staff.sign_in_refused", T.id), goneAnswers: Res[] = [];
+  for (let i = 0; i <= SI.LIMITS.emailAddress; i++) goneAnswers.push(await signIn(T.email, SAMPLE_PW, gone));
+  ok(`PF-4bs DW4 fail (break r4 m1): ${SI.LIMITS.emailAddress} right-password tries for a deactivated person from one address write ${SI.LIMITS.emailAddress} lines; the next is 401 SIGN_IN_REFUSED and writes none`,
+    goneAnswers.slice(0, -1).every((r) => r.body.code === "STAFF_NOT_ACTIVE") && goneAnswers.at(-1)!.status === 401 && goneAnswers.at(-1)!.body.code === "SIGN_IN_REFUSED" && audits("platform.staff.sign_in_refused", T.id) === linesGone + SI.LIMITS.emailAddress,
+    { codes: goneAnswers.map((r) => r.body.code).join(), lines: audits("platform.staff.sign_in_refused", T.id) - linesGone });
+  nextWindow();
+  sql(`update platform_staff set status = 'ACTIVE' where id = '${T.id}'`);
 
   // -------------------------------------------------------------- DW5: the lookup (migration 20261130104900)
   const fn = sql(`select pg_get_userbyid(p.proowner) || '|' || p.prosecdef || '|' || array_to_string(p.proconfig, ',') || '|' || pg_get_function_result(p.oid) || '|' || has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.proname = 'platform_staff_of_email'`);

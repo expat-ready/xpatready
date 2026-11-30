@@ -14,7 +14,8 @@
 //     - per email and address: 5 wrong passwords per 15 minutes (target 10), the same 401, the provider is not asked;
 //     - per email from every address: 25 (target 50), the same 401: a backstop, so a stranger must use many addresses
 //       to keep a person out (break M4; one address alone no longer can);
-//     - per address: 25 refused tries of either door (target 50), then 429;
+//     - per address: 25 refused tries (target 50), then 429: wrong passwords, and codes once their attempt opened and
+//       is still live (a made-up, used or expired attempt is refused before any count);
 //     - per person: 10 wrong codes (target 20), then 429; per attempt: 5 wrong codes, then the attempt ends (M2, review M2).
 //   The address is the last X-Forwarded-For hop (the load balancer's, concept §2: the one trusted hop), else the socket's.
 // * Every refusal of the password door answers no sooner than MIN_REFUSAL_MS after it arrived, so a known email and an
@@ -191,8 +192,9 @@ export class SignInDoor {
     if (limited) return refuse(null, null);   // over a limit: the provider is not asked, and no line (m2)
     const a = await this.port.password(email, password, p);
     if (!a.ok) return refuse(p, "wrong password");
-    this.byAddress.give(address); this.byEmailAddress.give(pair); this.byEmail.give(email);
+    // Not active is a refusal (break r4 m1): its tries stay counted, so over a limit it is the same 401 with no line.
     if (p && !p.active) { await this.refusedLine(p, "not active"); return unauthorized(SIGN_IN_WORDS.inactive, "STAFF_NOT_ACTIVE"); }
+    this.byAddress.give(address); this.byEmailAddress.give(pair); this.byEmail.give(email);
     const attempt = box.seal(OWNER, JSON.stringify({ s: a.session, u: a.username, st: a.step, x: now + ATTEMPT_MS, n: randomBytes(16).toString("base64url") }));
     if (attempt.length > ATTEMPT_MAX) problem(502, "Sign-in failed", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
     return a.step === "set-up"
