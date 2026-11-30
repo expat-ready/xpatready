@@ -132,14 +132,25 @@ try {
   const sentReq = signingRequests(ra.id);
   ok("J-55 W1 (parts missing: FO-6, the signing request): Send made one live signing request with the client's link for version 2", /^1\|SENT:-$/.test(sentReq), sentReq);
   const offered = await p.getByRole("button", { name: /^Withdraw/ }).count();
-  ok("J-55 W1 (parts missing: FO-5s' Withdraw panel): the retainer page offers Withdraw on a sent retainer", offered === 1, `${offered} Withdraw buttons; the page says: ${(await p.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 200)}`);
+  ok("J-55 W1: the retainer page offers Withdraw on a sent retainer", offered === 1, `${offered} Withdraw buttons; the page says: ${(await p.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 200)}`);
   const noReason = await j("POST", `/api/front-office/retainers/${ra.id}/withdraw`, { expectedVersion: 2, expectedStatus: "SENT", reason: "   " }, tok);
-  ok("J-55 W1 fail: a withdraw with a blank reason is refused on the reason field (422); the retainer stays Sent", noReason.status === 422 && JSON.stringify(noReason.body).includes("reason") && (await retOf(A.id))[0].status === "SENT", noReason);
+  ok("J-55 W1 fail underneath (API): a withdraw with a blank reason is refused on the reason field (422); the retainer stays Sent", noReason.status === 422 && JSON.stringify(noReason.body).includes("reason") && (await retOf(A.id))[0].status === "SENT", noReason);
   const stale = await j("POST", `/api/front-office/retainers/${ra.id}/withdraw`, { expectedVersion: 1, expectedStatus: "SENT", reason: "Client changed plans" }, tok);
-  ok("J-55 W1 fail: a withdraw of a version the page no longer shows is refused (409), nothing changes", stale.status === 409 && (await retOf(A.id))[0].status === "SENT", stale.status);
-  const wd = await j("POST", `/api/front-office/retainers/${ra.id}/withdraw`, { expectedVersion: 2, expectedStatus: "SENT", reason: "Client changed plans" }, tok);
+  ok("J-55 W1 fail underneath (API): a withdraw of a version the page no longer shows is refused (409), nothing changes", stale.status === 409 && (await retOf(A.id))[0].status === "SENT", stale.status);
+  // The withdraw itself goes through FO-5s' Withdraw panel (gate A by screens, P-348c); the two refusals above stay as API
+  // checks underneath (qa review on the R1.55 verdict, 30 Nov).
+  await p.locator("[data-open-withdraw]").click();
+  const wdPanel = p.getByRole("dialog", { name: "Withdraw this retainer" }); await wdPanel.waitFor({ timeout: 10_000 });
+  await wdPanel.getByRole("button", { name: "Withdraw retainer" }).click();
+  const wdBlank = await wdPanel.getByRole("alert").first().innerText({ timeout: 5_000 }).catch(() => "");
+  ok("J-55 W1 fail (by screens): Withdraw on the panel with no reason is refused on the Reason field (\"Give a reason\"); the retainer stays Sent", wdBlank.includes("Give a reason") && (await retOf(A.id))[0].status === "SENT", wdBlank);
+  await wdPanel.getByLabel("Reason").fill("Client changed plans");
+  await wdPanel.getByRole("button", { name: "Withdraw retainer" }).click();
+  await wdPanel.waitFor({ state: "detached", timeout: 15_000 }).catch(() => undefined);
+  await p.locator("[data-retainer-status]", { hasText: "Withdrawn" }).waitFor({ timeout: 15_000 }).catch(() => undefined);
+  const wd = { status: (await p.locator("[data-retainer-status]").innerText().catch(() => "")) === "Withdrawn" ? 200 : 0 };
   [ra] = await retOf(A.id);
-  ok("J-55 W1: Withdraw with a reason: the retainer is Withdrawn, the reason kept, version 2's request ended (WITHDRAWN), one audit line", wd.status === 200 && ra.status === "WITHDRAWN" && ra.withdrawnReason === "Client changed plans" && ra.versions[1].endReason === "WITHDRAWN"
+  ok("J-55 W1 (by screens): Withdraw with a reason on the panel: the page reads Withdrawn and the retainer is Withdrawn, the reason kept, version 2's request ended (WITHDRAWN), one audit line", wd.status === 200 && ra.status === "WITHDRAWN" && ra.withdrawnReason === "Client changed plans" && ra.versions[1].endReason === "WITHDRAWN"
     && sql(`select count(*) from audit_event where firm_id = '${firmId}' and action = 'retainer.withdrawn' and (entity_key = '${ra.id}' or detail::text like '%${ra.id}%')`) === "1", { status: wd.status, r: ra.status });
   const afterReq = signingRequests(ra.id);
   ok("J-55 W1 (parts missing: FO-6, the withdraw stops the signing link): the client's signing request is cancelled with reason WITHDRAWN", /^1\|CANCELLED:WITHDRAWN$/.test(afterReq), afterReq);
@@ -212,18 +223,30 @@ try {
   let [, ra2] = await retOf(A.id);
   await p.goto(`${BASE}/front-office/retainers/${ra2.id}`); await status.waitFor({ timeout: 15_000 });
   const offOffered = await p.getByRole("button", { name: /signed offline|signed on paper/i }).count();
-  ok("J-55 W4 (parts missing: FO-5s' Signed offline panel): the retainer page offers Signed offline on a sent retainer", offOffered === 1, `${offOffered} buttons`);
+  ok("J-55 W4: the retainer page offers Signed offline on a sent retainer", offOffered === 1, `${offOffered} buttons`);
   const off = `/api/front-office/retainers/${ra2.id}/signed-offline`;
   const noFile = await multipart(off, { expectedVersion: "2", reason: "Signed at the office" }, null, tok);
-  ok("J-55 W4 fail: Signed offline with no file is refused on the file field in words (\"Upload the signed PDF.\"); nothing changes", noFile.status === 422 && JSON.stringify(noFile.body).includes("Upload the signed PDF.") && (await retOf(A.id))[1].status === "SENT", noFile);
+  ok("J-55 W4 fail underneath (API): Signed offline with no file is refused on the file field in words (\"Upload the signed PDF.\"); nothing changes", noFile.status === 422 && JSON.stringify(noFile.body).includes("Upload the signed PDF.") && (await retOf(A.id))[1].status === "SENT", noFile);
   const notPdf = await multipart(off, { expectedVersion: "2", reason: "Signed at the office" }, { name: "signed.pdf", type: "application/pdf", bytes: Buffer.from("not a pdf at all") }, tok);
-  ok("J-55 W4 fail: a file that is not a PDF (named .pdf) is refused (422, \"must be a PDF\"); nothing changes", notPdf.status === 422 && /PDF/.test(JSON.stringify(notPdf.body)) && (await retOf(A.id))[1].status === "SENT", notPdf);
+  ok("J-55 W4 fail underneath (API): a file that is not a PDF (named .pdf) is refused (422, \"must be a PDF\"); nothing changes", notPdf.status === 422 && /PDF/.test(JSON.stringify(notPdf.body)) && (await retOf(A.id))[1].status === "SENT", notPdf);
   const noWhy = await multipart(off, { expectedVersion: "2", reason: "" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF }, tok);
-  ok("J-55 W4 fail: Signed offline with no reason is refused (422)", noWhy.status === 422, noWhy.status);
-  const signed = await multipart(off, { expectedVersion: "2", reason: "Signed at the office" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF }, tok);
+  ok("J-55 W4 fail underneath (API): Signed offline with no reason is refused (422)", noWhy.status === 422, noWhy.status);
+  // The filing itself goes through FO-5s' Signed offline panel (gate A by screens, P-348c); the three refusals above stay
+  // as API checks underneath.
+  await p.getByRole("button", { name: "Signed offline" }).click();
+  const offPanel = p.getByRole("dialog", { name: "Record as signed on paper" }); await offPanel.waitFor({ timeout: 10_000 });
+  await offPanel.getByLabel("Reason").fill("Signed at the office");
+  await offPanel.getByRole("button", { name: "Record as signed on paper" }).click();
+  const offNoFile = await offPanel.getByRole("alert").first().innerText({ timeout: 5_000 }).catch(() => "");
+  ok("J-55 W4 fail (by screens): Signed offline on the panel with no file is refused in words (\"Upload the signed PDF.\"); the retainer stays Sent", offNoFile.includes("Upload the signed PDF.") && (await retOf(A.id))[1].status === "SENT", offNoFile);
+  await offPanel.getByLabel("Signed PDF").setInputFiles({ name: "signed.pdf", mimeType: "application/pdf", buffer: PDF });
+  await offPanel.getByRole("button", { name: "Record as signed on paper" }).click();
+  await offPanel.waitFor({ state: "detached", timeout: 15_000 }).catch(() => undefined);
+  await p.locator("[data-retainer-status]", { hasText: "Signed on paper" }).waitFor({ timeout: 15_000 }).catch(() => undefined);
+  const signed = { status: (await p.locator("[data-retainer-status]").innerText().catch(() => "")) === "Signed on paper" ? 200 : 0 };
   [, ra2] = await retOf(A.id);
   const stage = sql(`select s.kind::text || '|' || coalesce(p.won_via::text, '') from fo_prospect p join fo_stage s on s.id = p.stage_id where p.id = '${A.id}'`);
-  ok("J-55 W4: with the PDF and a reason the retainer is filed Signed on paper (SIGNED_OFFLINE, the file's sha256 kept)", signed.status === 200 && ra2.status === "SIGNED_OFFLINE" && !!ra2.offlineFileSha256 && ra2.offlineReason === "Signed at the office", { status: signed.status, r: ra2.status });
+  ok("J-55 W4 (by screens): with the PDF and a reason on the panel the page reads Signed on paper and the retainer is SIGNED_OFFLINE (the file's sha256 kept)", signed.status === 200 && ra2.status === "SIGNED_OFFLINE" && !!ra2.offlineFileSha256 && ra2.offlineReason === "Signed at the office", { status: signed.status, r: ra2.status });
   ok("J-55 W4: the prospect moves to Won (via SIGNED_OFFLINE) once, with one prospect.won audit line", stage === "WON|SIGNED_OFFLINE" && sql(`select count(*) from audit_event where firm_id = '${firmId}' and action = 'prospect.won' and (entity_key = '${A.id}' or detail::text like '%${A.id}%')`) === "1", stage);
   const twice = await multipart(off, { expectedVersion: "2", reason: "again" }, { name: "signed.pdf", type: "application/pdf", bytes: PDF }, tok);
   ok("J-55 W4 fail: a second Signed offline is refused (409); still one prospect.won line", twice.status === 409 && sql(`select count(*) from audit_event where firm_id = '${firmId}' and action = 'prospect.won' and (entity_key = '${A.id}' or detail::text like '%${A.id}%')`) === "1", twice.status);
