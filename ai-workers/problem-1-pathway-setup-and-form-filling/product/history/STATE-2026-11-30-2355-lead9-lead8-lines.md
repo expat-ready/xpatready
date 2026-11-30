@@ -7,3 +7,6 @@ updated: 2026-11-30 22:5x IST (clock): Lead 8 took over 22:55. Incident: from 21
 
 ## Founder ask row A521, moved word for word by Lead 9 at 00:1x IST 1 Dec (size wall)
 | A521 | 30 Nov 18:29, chosen by the founder from Lead 6's question | "Later row (Recommended)": the contacts view after import (QA-802) is its own later row (BACKLOG X-Contacts-view), outside R1.35; R1.35 becomes Works on today's runs (walks 46412091491 j_35) | qa records it after #4441 merges |
+
+## Founder ask row A520, moved word for word by Lead 9 at 00:3x IST 1 Dec (size wall; its keyword 'manual sweep' stays in Start here)
+| A520 | 30 Nov 17:39, typed to Lead 6 | "give me just some keywords … which I can remind … for the future agent also … are you going to generate more leads … should we be creating some skills … I don't want to over engineer" → keyword "manual sweep" = the 6 steps atop Start here, which every check reads (its prompt says so); one Lead plus standby for now; a "lane desk" deputy only if questions still wait over 10 min tomorrow after lanes get their own GitHub rights; no new skill now (the stop-hook enforcer #4381 and a top-5 lead-watch list land after 1 Dec 20:00) | in force |
