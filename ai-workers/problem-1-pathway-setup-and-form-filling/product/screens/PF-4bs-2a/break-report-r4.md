@@ -88,3 +88,12 @@ None. I checked the round 1-2 Majors myself (see "What held").
 * **The password** appears nowhere in `api.log` (364 lines, including the bad-JSON and wrong-type paths), in no audit line, and in no harness output.
 
 Verdict: Approve
+
+## Round 5 (diff-only: 5d46e92ae..f83a2cf45)
+**Scope:** only the diff: the not-active refusal moved before the give-back (`sign-in.ts:195-197`), four new DW3 checks, one new DW4 check and header wording. I ran the code from a `git archive` of f83a2cf45. The suite there: 47 passed, 0 failed. No server was started. I read the new checks (I1a-d and the r4 m1 check) against the code and each tests what its name says; I did not mutate the code to confirm each goes red.
+* **m1 is fixed.** A deactivated person, the right password, one address, 30 tries: 5 × `STAFF_NOT_ACTIVE` with 5 lines, then 20 × 401 `SIGN_IN_REFUSED` with no line, then 5 × 429. With 20 of those tries sent in parallel: 5 lines, then the same 401. The code door writes no line for not-active (`recordSignIn` returns "inactive"), and no attempt can be made for a deactivated person, so there is no second path for lines.
+* **No new enumeration (held).** Once a limit applies, the answers are identical: 401 `SIGN_IN_REFUSED`, median 252.1 ms for a deactivated person with the right password, 251.6 ms for an unknown email, 251.8 ms for an active person with a wrong password. The 5 `STAFF_NOT_ACTIVE` answers before the limit take 6 ms, without the floor; they need the right password and the words already differ, so this is unchanged and not a finding.
+* **Lockout of others at the same address (held, not new).** A deactivated person's 25 retries make the address answer 429; a colleague's right password there then gets 429. That is exactly what 25 wrong passwords from any typist do (30 typos: 25 × 401, then 429). It is the accepted NAT minor.
+* **n1 (Minor, new and small): the backstop outlives a reactivation.** Send 25 not-active tries (5 addresses × 5), then reactivate the person. The right password from a new address answers 401 `SIGN_IN_REFUSED` until the 15-minute window passes; after it: 200 `set-up`. This is the accepted per-email backstop residual, now reachable by tries that answer `STAFF_NOT_ACTIVE`. On Cognito it needs the person's real password. No change needed for this PR; it could go in the reactivation help text.
+
+Verdict: Approve
