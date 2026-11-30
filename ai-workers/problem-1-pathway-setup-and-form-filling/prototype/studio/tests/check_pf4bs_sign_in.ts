@@ -272,7 +272,7 @@ try {
   nextWindow();
   sql(`update platform_staff set status = 'ACTIVE' where id = '${T.id}'`);
 
-  // -------------------------------------------------------------- DW5: the lookup (migration 20261130104900)
+  // -------------------------------------------------------------- DW5: the lookup (migration 20261130215300)
   const fn = sql(`select pg_get_userbyid(p.proowner) || '|' || p.prosecdef || '|' || array_to_string(p.proconfig, ',') || '|' || pg_get_function_result(p.oid) || '|' || has_function_privilege('public', p.oid, 'execute') from pg_proc p where p.proname = 'platform_staff_of_email'`);
   const grantees = sql(`select string_agg(distinct split_part(a::text, '=', 1), ',' order by split_part(a::text, '=', 1)) from pg_proc p, unnest(p.proacl) a where p.proname = 'platform_staff_of_email'`);
   ok("PF-4bs DW5 pass: platform_staff_of_email is owned by xr_wall_reader, SECURITY DEFINER, search_path pinned (pg_temp last), returns a uuid only, not PUBLIC; EXECUTE for exactly xr_app and xr_staff_bypass (and its owner)",
