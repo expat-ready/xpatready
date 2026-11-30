@@ -23,7 +23,7 @@ The tech lead's ruling (Lead 2, P-294, 30 Nov) moves the card payment link (FO-7
   * Its own walk: [46347746542](https://github.com/expat-ready/xpatready/actions/runs/46347746542) PASS. One fresh Opus reviewer round: Approve, no Blocker or Major; two wording Minors fixed.
 
 ## Bugs
-* **QA-800** (new, Bug · Major, runtime / case side): `check_csd6_reads_keep.ts` DW6 fails every Monday 00:00 to 09:17 UTC (fake clock started at the real time, advanced exactly 14 days, lands before that week's 09:17 UTC cron). It took #4372 out of the queue (batch #4378, run 46350895510, shard 9), and it fails every merge batch that runs shard 9 in that window. Major, not Minor, because it blocks the whole product queue for about 9 h each week.
+* **QA-800** (Bug · Major, already **fixed**, row in `BUGS-CLOSED.md`): `check_csd6_reads_keep.ts` DW6 failed every Monday from 00:00 to 09:17 UTC. Its fake clock started at the real time and moved forward 14 days, ending before that week's 09:17 UTC cron. It took #4372 out of the queue (batch #4378, run 46350895510, shard 9). Lead 3 had fixed it in #4384 (2a2ccff96, merged 05:47Z): the test now calls `weekly()` once before the check. qa read the code on beba25aa4, before that fix; the fresh reader of this records PR caught it.
 * Nothing new on R1.56 itself.
 
 ## Not tested here
@@ -31,7 +31,7 @@ The tech lead's ruling (Lead 2, P-294, 30 Nov) moves the card payment link (FO-7
 * Coverage (c8): not run (a capability round; the row's verdict rests on its journey).
 
 ## Questions for the Lead
-* None blocking. Who fixes QA-800 before next Monday (runtime lane, case side)? Recommendation: pin `FakeClock` to a fixed instant in DW6. It is one line.
+* None.
 
 ## Suggestions
 * *Later · Capability:* assert in j_56 that W1's retainer line is re-rated to 14 % when the Bill-to becomes NS. Today W6 and W9 cover it only through the totals.
