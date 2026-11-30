@@ -45,3 +45,14 @@ A real screen reader; an intended user's unaided walk (D17/D20 stay with the fou
 **Verdict: Block** (one open Important: Finding 1; Changes in REVIEW.md §4 words: a clear, small fix).
 
 Reviewer: Changes 310012d0bff0496cd708f1db2aab5dcd75da9a16
+
+## Round 2 (diff only: `git diff 310012d0..e8db9dab`, P-277)
+**0 Important, 1 Nit, 0 Pre-existing** (Nit 2 from round 1 is still open and does not block; no new findings).
+* **Finding 1 (Important): fixed, root cause.** `declined.tsx:35` now shows the next-step line only when `mayEdit`, and `retainer-page.tsx:151` passes the same `mayEdit` the Sent notice uses. The check gains a READ_ONLY reader with a pass line (sees the reason) and a fail line (no `[data-next-step]`, no Edit button). The fail line would catch the gate being removed again.
+* Rerun on my own isolated copy from a detached worktree at e8db9dab (port 4579): **20/20, exit 0**, both "review I1" lines pass.
+* Note, not a finding: the check's `finally` deletes `platform.everyone_sees_all` instead of restoring an earlier value. That is harmless on a fresh isolated copy, and the check refuses the demo database.
+* j_55 34/34 is still unmeasured, as agreed with the tech lead (round 1 Questions).
+
+**Verdict: Approve** (no open Important).
+
+Reviewer: Approve e8db9dab6fdf89bd1e9b560e7abe9bd58e49ab5c
