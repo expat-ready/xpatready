@@ -77,8 +77,8 @@ try {
   const money = new InvoiceMoney(owner, auditEvent, { now: () => new Date() }, null, undefined, async () => "ALL");
   const ctxOf = (firm: string, actor: string) => ({ firmId: firm, staffId: staff(actor, firm), keys: [], authTime: Date.now() / 1000 }) as never;
   /** An invoice of one 1,000.00 fee line (Sample), issued through FO-7b's own route unless `draft`. */
-  const invoice = async (firm: string, party: string, actor: string, draft = false) => {
-    const id = sql(`insert into money_invoice (firm_id, person_id, currency, created_by, updated_at) values ('${firm}', '${party}', 'CAD', 'seed:FO-7c-2a', now()) returning id`);
+  const invoice = async (firm: string, party: string, actor: string, draft = false, deposit = false) => {
+    const id = sql(`insert into money_invoice (firm_id, person_id, currency, deposit, created_by, updated_at) values ('${firm}', '${party}', 'CAD', ${deposit}, 'seed:FO-7c-2a', now()) returning id`);
     sql(`insert into money_invoice_line (firm_id, invoice_id, position, kind, description, quantity, unit_amount_minor, amount_minor, tax_rate_ppm, tax_minor, currency) values ('${firm}', '${id}', 1, 'FEE', 'Professional fee (Sample)', 1, 100000, 100000, 0, 0, 'CAD')`);
     if (!draft) await withFirm(firm, () => money.issue(ctxOf(firm, actor), id, {}));
     return id;
@@ -107,6 +107,9 @@ try {
   const paid = await call(tOwner, "POST", LINK(I2));
   const I3 = await invoice(A, PA, "user-R"); await withFirm(A, () => money.credit(ctxOf(A, "user-R"), I3, { full: true, reason: "Issued by mistake (Sample)" }));
   const credited = await call(tOwner, "POST", LINK(I3));
+  const DEP = await invoice(A, PA, "user-R", false, true), I4 = await invoice(A, PA, "user-R"), dep = await call(tOwner, "POST", LINK(DEP)), notDep = await call(tOwner, "POST", LINK(I4));
+  ok("FO-7c DW5 fail (P-567 (3), FO-7w1): an issued deposit invoice (\"On signing\") → 409 DEPOSIT, no link stored; the same invoice not a deposit → a link",
+    dep.status === 409 && dep.body.code === "DEPOSIT" && hashOf(DEP) === "none" && notDep.status === 200 && hashOf(I4) !== "none", [dep.body, notDep.status]);
   ok("FO-7c DW5 fail: a paid invoice → 409 NOTHING_DUE; a credited one → 409 SETTLED; no link stored", paid.status === 409 && paid.body.code === "NOTHING_DUE" && credited.status === 409 && credited.body.code === "SETTLED" && hashOf(I2) === "none" && hashOf(I3) === "none", [paid.body, credited.body]);
   const officer = await call(tOfficer, "POST", LINK(I1)), anon = await call(undefined, "POST", LINK(I1));
   ok("FO-7c DW5 fail: a person without agent/payment:online → 403; not signed in → 401", officer.status === 403 && anon.status === 401, [officer.body, anon.body]);

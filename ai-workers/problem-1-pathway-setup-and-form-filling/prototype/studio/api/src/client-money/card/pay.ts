@@ -13,8 +13,8 @@
 //     amount due and the count of payments so far (the same session while nothing changed). Money never falls back to
 //     another account (AG-16-17): no card account, no card.
 //   * An unknown, malformed, replaced or settled link is the one not-found (LINK_NOT_WORKING), so a link tells a guesser nothing.
-// No "deposit invoice" exists on main (an advance is a trust request, never an invoice; FO-7b has no deposit predicate):
-// said in the PR. PF-27's firmAllows is not on main: `payAllowed` stands in for it (Lead 4 on #3633, (1)).
+// A deposit invoice (FO-7w1's `deposit`: it bills a retainer's "On signing" row, AG-6-61) takes no pay link, as a trust
+// request takes none: card money goes only into operating (P-567 (3)). PF-27's firmAllows is not on main: `payAllowed` stands in for it (Lead 4 on #3633, (1)).
 // Legal reading of card-into-operating: Unconfirmed: no counsel.
 import { createHash, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -66,6 +66,7 @@ export async function payAllowed(db: Tx | PrismaClient, firmId: string): Promise
 export function notPayable(v: InvoiceView): { code: string; detail: string } | null {
   if (v.status !== "ISSUED") return { code: "DRAFT", detail: "Issue the invoice first: a draft has no pay link. Nothing was changed." };
   if (v.statusWord === "Credited" || v.statusWord === "Written off" || v.statusWord === "Refunded") return { code: "SETTLED", detail: `${v.number} is ${v.statusWord.toLowerCase()}: it takes no payment. Nothing was changed.` };
+  if (v.deposit) return { code: "DEPOSIT", detail: `${v.number} is a deposit ("On signing"): a card payment goes into the firm's operating account, so a deposit takes no pay link. Nothing was changed.` };
   if (v.dueMinor <= 0) return { code: "NOTHING_DUE", detail: `Nothing is left to pay on ${v.number}. Nothing was changed.` };
   return null;
 }
