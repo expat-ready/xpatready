@@ -2,7 +2,7 @@
 
 current_lead: local_3e1e896c-8108-4631-a1d0-bdcec23fd573 Lead 3 · 30 Nov 08:38 IST (after Lead 2 local_da05d8b3 at ~350k context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 09:54 IST (clock): **Lead 3 current since 08:45 IST (check c47bdc5d `3,33`). 12 cloud lanes running since 08:48-08:55 (A1-A5, B1-B3, C1, C2, Q1, Q2); founder P-872 (A497): ~23 lanes, 11 more briefs being drafted, starts from ~10:50 IST. Lead rulings, sessions and earlier status lines: `history/STATE-2026-11-30-0855-lead3-lane-sessions.md`. Still to tell the founder: 72 by 1 Dec likely missed by 1-2; 82 needs Stripe test keys, AWS domain, signing vendor today.**
+updated: 2026-11-30 10:03 IST (clock): **Lead 3 current since 08:45 IST (check c47bdc5d `3,33`). 12 cloud lanes running since 08:48-08:55 (A1-A5, B1-B3, C1, C2, Q1, Q2); founder P-872 (A497): ~23 lanes, 11 more briefs being drafted, starts from ~10:50 IST. Lead rulings, sessions and earlier status lines: `history/STATE-2026-11-30-0855-lead3-lane-sessions.md`. Still to tell the founder: 72 by 1 Dec likely missed by 1-2; 82 needs Stripe test keys, AWS domain, signing vendor today.**
 
 
 ## Hand-over Lead 2 → Lead 3 (08:38 IST 30 Nov)
@@ -19,6 +19,7 @@ updated: 2026-11-30 09:54 IST (clock): **Lead 3 current since 08:45 IST (check c
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A498 | 30 Nov 10:0x | "you are only reporting lab status, not product? can you include both and enforce it" | #4381 (approved, labelled): product-progress.py prints the 🟢/🔴 product line first in lab-progress.py; stop-check (8b) refuses a Lead report with the lab line and no product line. Until it merges the Lead runs product-progress.py by hand at every check |
 | A497 | 30 Nov 09:2x | best-in-class parallel use of the spare tokens (8% weekly, more accounts Tuesday) toward done by ~5 Dec; then: "don't create a lot of partial work ... token you use ... and then there's no proven ... There should be some relationship" | P-872: 12 → ~23 lanes (8 takeovers of parked drafts, Q3, S1 shaping, L2 lab 24 h); briefs drafted by 3 agents, starts from ~10:50 IST (OS-86 gate). Guard against partials: takeovers only (no new Partial), E6 cap, finish before start (P-871), Q3 proves each finish; every check reports proven Works per day against tokens used; if proven/day has not risen by 1 Dec 10:00 IST, the Lead cuts back to the lanes that proved |
 | A496 | 30 Nov 08:4x | how to reach 82 by 3 Dec without lowering the bar (expert panel) | `design/throughput-panel-2026-11-30.md` (Lead 2, ddb635849): a process problem, ~80% of PR open time idle; promise 79-80 by 3 Dec, 82 a 20-40% stretch, honest 4 Dec. Lead 3 does (1) the 2 h batch (#3675 #3633 #3860 #3861 #3647 lines; rows R1.116/R1.113/R1.114; FO-6cs concept), (5) parts side by side + qa journeys ahead, (6) founder asks; 2/3/4/8 need a second lab lane: founder asked by Lead 2 |
 | A495 | 30 Nov 08:4x | enforce the scheduling practices (4 of 5 only partly applied) through code, hooks, browser | P-871 + BACKLOG G-10, lab order 1b after G-9 |
