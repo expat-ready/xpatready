@@ -2,7 +2,7 @@
 
 current_lead: local_6b2eda7a-050a-40eb-8bdf-70ac06b5eec5 Lead 4 · 30 Nov 11:15 IST (after Lead 3 local_3e1e896c at 647k context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 13:56 IST (clock): A503 #3755 rebuilt as #4413, A504 hand-over weak spot recorded. **Lead 3 → Lead 4 hand-over (block below). Lead 3's page before it, word for word: `history/STATE-2026-11-30-1200-lead3-before-handover.md`; Lead 3's sessions and rulings: `history/STATE-2026-11-30-0855-lead3-lane-sessions.md`.**
+updated: 2026-11-30 14:10 IST (clock): A503 #3755 rebuilt as #4413, A504 hand-over weak spot recorded. **Lead 3 → Lead 4 hand-over (block below). Lead 3's page before it, word for word: `history/STATE-2026-11-30-1200-lead3-before-handover.md`; Lead 3's sessions and rulings: `history/STATE-2026-11-30-0855-lead3-lane-sessions.md`.**
 
 
 ## Hand-over Lead 3 → Lead 4 (11:15 IST 30 Nov; Lead 3 at 647k context, P-446/P-565)
@@ -17,6 +17,7 @@ updated: 2026-11-30 13:56 IST (clock): A503 #3755 rebuilt as #4413, A504 hand-ov
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A506 | 30 Nov 14:10 | founder: "have you worked yourself as a best-in-class manual testers ... I was relying on your functional and automation test cases"; asked the purpose of R1.10/R1.48 and for human-like end-to-end testing so the human is only the last 5-10%. Lead 4 answered (spot check only so far) and the founder chose the Lead walks the human sample with journey-test (**P-878**). R1.10/R1.48 walks started. Plan: Stage 3 production-like gate as the full end-to-end walk. | open |
 | A505 | 30 Nov 13:56 | founder chose "Yes, merge them" (Lead 4's question, after auto mode refused the API merge: "[Destructive or Unwanted Actions]"): #4401 #4396 #4385 #4372 (check/test only, approved, CI green, held only by the product brake) hand-merged in the browser at the read heads under P-757 ✅ | done |
 | A503-A504 | 30 Nov 11:2x | stages owner and #3755 (rebuilt as #4413, merged queue; Stage 1 lanes wait on the founder's typed turn) and the hand-over weak spot in code (A504, open): rows word for word in `history/STATE-2026-11-30-1129-lead4-asks-A503-A504-rows.md` | open |
 | A494-A502 | 30 Nov 08:2x-11:4x | targets (now P-874), A495 scheduling in code (P-871), A498 product line (#4381), A501 outside unblocks (P-875), A502 real product path: rows word for word in `history/STATE-2026-11-30-1200-lead3-asks-A498-A502-rows.md`; open items in the hand-over block | |
