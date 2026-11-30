@@ -72,7 +72,7 @@ export function SignPage() {
   if (view.kind === "loading") return <SignFrame title="Your agreement"><Loading label="Loading your agreement" rows={3} /></SignFrame>;
   if (view.kind === "not-found") return <SignFrame title={NOT_WORK}><Plain state="not-found" text={NOT_WORK} /></SignFrame>;
   if (view.kind === "error") return <SignFrame title="Your agreement"><Plain state="error" text={view.message} /></SignFrame>;
-  if (view.kind === "ended") return <SignFrame firm={firm} title={view.message}><Plain state={view.state.toLowerCase()} text={view.message} /></SignFrame>;
+  if (view.kind === "ended") return <SignFrame firm={firm} title={view.message}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} /></SignFrame>;
   return (
     <SignFrame firm={firm} title={`Sign your ${view.w.document}`}>
       <WaitingView token={token} view={view} setView={setView} reload={load} />
@@ -80,11 +80,19 @@ export function SignPage() {
   );
 }
 
+/** The door's English sentence with the firm's name isolated (break m4: an Arabic or Hebrew name must not turn the whole
+ *  sentence right to left). */
+function Said({ text, firm }: { text: string; firm?: string }) {
+  if (!firm || !text.includes(firm)) return <>{text}</>;
+  const parts = text.split(firm);
+  return <>{parts.map((x, i) => <React.Fragment key={i}>{i ? <bdi>{firm}</bdi> : null}{x}</React.Fragment>)}</>;
+}
+
 /** A sentence and nothing to press: ended, not found, or no answer. Focus starts on it so it is read first. */
-function Plain({ state, text }: { state: string; text: string }) {
+function Plain({ state, text, firm }: { state: string; text: string; firm?: string }) {
   const h = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { h.current?.focus(); }, [text]);
-  return <h1 ref={h} tabIndex={-1} dir="auto" className="text-xl font-semibold outline-none [overflow-wrap:anywhere]" data-sign-state={state}>{text}</h1>;
+  return <h1 ref={h} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]" data-sign-state={state}><Said text={text} firm={firm} /></h1>;
 }
 
 function WaitingView({ token, view, setView, reload }: { token: string; view: Extract<View, { kind: "waiting" }>; setView: (v: View) => void; reload: () => Promise<void> }) {
@@ -105,11 +113,12 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
     return p;
   };
   const [declining, setDeclining] = React.useState(false);
+  const [why, setWhy] = React.useState<string | null>(null);   // break m3: why the code is asked again
 
   return (
     <div className="flex flex-col gap-6" data-sign-state="waiting">
       <div className="flex flex-col gap-1">
-        <h1 dir="auto" className="text-xl font-semibold [overflow-wrap:anywhere]">{w.message}</h1>
+        <h1 className="text-xl font-semibold [overflow-wrap:anywhere]"><Said text={w.message} firm={w.firm} /></h1>
         <p className="text-sm text-text-muted">Version {w.version} · Sent for your signature</p>
       </div>
       <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Steps">
@@ -122,8 +131,8 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
       {!declining ? (
         <MovedBy.Provider value={moved}><section aria-labelledby="sign-step" className="flex flex-col gap-4 rounded-lg border border-border bg-surface-raised p-4">
           {step === "resume" ? <Loading label="Opening your agreement" rows={1} /> : null}
-          {step === "code-ask" || step === "code-enter" ? <CodeStep token={token} sent={step === "code-enter"} onSent={() => go("code-enter")} onVerified={() => go("consent")} onCodeOff={() => go("consent")} fail={fail} /> : null}
-          {step === "consent" ? <ConsentStep token={token} w={w} onOpened={(url, at) => go("frame", url, at)} onNeedCode={() => go("code-ask")} onChanged={reload} fail={fail} /> : null}
+          {step === "code-ask" || step === "code-enter" ? <CodeStep token={token} why={why} sent={step === "code-enter"} onSent={() => go("code-enter")} onVerified={() => go("consent")} onCodeOff={() => go("consent")} fail={fail} /> : null}
+          {step === "consent" ? <ConsentStep token={token} w={w} onOpened={(url, at) => go("frame", url, at)} onNeedCode={(why) => { setWhy(`Your signing session ended. ${why}`); go("code-ask"); }} onChanged={reload} fail={fail} /> : null}
           {step === "frame" && view.url ? <FrameStep token={token} url={view.url} expiresAt={view.expiresAt} firm={w.firm} setView={setView} onRenew={(url, at) => setView({ ...view, url, expiresAt: at })} /> : null}
         </section></MovedBy.Provider>
       ) : null}
@@ -140,7 +149,7 @@ function StepHeading({ children }: { children: React.ReactNode }) {
   return <h2 id="sign-step" ref={h} tabIndex={-1} className="text-base font-semibold outline-none">{children}</h2>;
 }
 
-function CodeStep({ token, sent, onSent, onVerified, onCodeOff, fail }: { token: string; sent: boolean; onSent: () => void; onVerified: () => void; onCodeOff: () => void; fail: (e: unknown) => Problem }) {
+function CodeStep({ token, why, sent, onSent, onVerified, onCodeOff, fail }: { token: string; why: string | null; sent: boolean; onSent: () => void; onVerified: () => void; onCodeOff: () => void; fail: (e: unknown) => Problem }) {
   const [code, setCode] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [note, setNote] = React.useState<string | null>(null);
@@ -162,6 +171,7 @@ function CodeStep({ token, sent, onSent, onVerified, onCodeOff, fail }: { token:
   if (!sent) return (
     <>
       <StepHeading>Confirm it is you</StepHeading>
+      {why ? <p role="status" className="text-sm font-medium" data-session-ended>{why}</p> : null}
       <p className="text-sm">We will email a 6-digit code to the address this link was sent to.</p>
       {error ? <p role="alert" className="text-sm text-text-danger">{error}</p> : null}
       <div><Button size="lg" onClick={() => void ask(false)} busy={busy === "send"}>Send me a code</Button></div>
@@ -182,7 +192,7 @@ function CodeStep({ token, sent, onSent, onVerified, onCodeOff, fail }: { token:
   );
 }
 
-function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { token: string; w: Waiting; onOpened: (url: string, expiresAt: string) => void; onNeedCode: () => void; onChanged: () => Promise<void>; fail: (e: unknown) => Problem }) {
+function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { token: string; w: Waiting; onOpened: (url: string, expiresAt: string) => void; onNeedCode: (why: string) => void; onChanged: () => Promise<void>; fail: (e: unknown) => Problem }) {
   const [agree, setAgree] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -197,7 +207,7 @@ function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { toke
       onOpened(s.url, s.expiresAt);
     } catch (e2) {
       const p = fail(e2);
-      if (p.code === "SESSION_NEEDED" && w.codeRequired) onNeedCode();
+      if (p.code === "SESSION_NEEDED" && w.codeRequired) onNeedCode(p.detail ?? "Enter the code we emailed you first.");
       else if (p.code === "CONSENT_CHANGED") await onChanged();
       else if (!p.state && p.status !== 404) setError(p.detail ?? LOST);
     } finally { setBusy(false); }
@@ -247,7 +257,7 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew }: { token: s
   return (
     <>
       <StepHeading>Sign</StepHeading>
-      <p className="text-sm">Read the agreement from {firm} below and sign it there. This page updates when your signature is recorded.</p>
+      <p className="text-sm [overflow-wrap:anywhere]">Read the agreement from <bdi>{firm}</bdi> below and sign it there. This page updates when your signature is recorded.</p>
       <iframe src={url} title="Signing page" referrerPolicy="no-referrer" className="h-[70vh] min-h-96 w-full rounded-lg border border-border bg-white" data-signing-frame />
       <p className="text-sm"><a href={url} target="_blank" rel="noopener noreferrer" className="text-text-link underline">Open the signing page in a new tab</a> if it does not show above.</p>
     </>
@@ -266,7 +276,6 @@ function DeclinePanel({ token, firm, open, setOpen, setView, fail }: { token: st
   const n = reasonCount(reason), over = n > REASON_MAX;
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (over) { setError(`At most ${REASON_MAX} characters.`); return; }
     setBusy(true); setError(null);
     try {
       const d = await door(token, "/decline", Declined, reason.trim() ? { reason } : {});
@@ -282,7 +291,7 @@ function DeclinePanel({ token, firm, open, setOpen, setView, fail }: { token: st
   return (
     <form onSubmit={send} noValidate onKeyDown={(e) => { if (e.key === "Escape" && !busy) setOpen(false); }} aria-labelledby="decline-h" className="flex flex-col gap-4 rounded-lg border border-border border-l-4 border-l-danger bg-surface-raised p-4" data-decline-panel>
       <h2 id="decline-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">Decline this agreement?</h2>
-      <Notice tone="warn">If you decline, {firm} is told and this link stops working. They can send you a new version.</Notice>
+      <Notice tone="warn" className="[overflow-wrap:anywhere]">If you decline, <bdi>{firm}</bdi> is told and this link stops working. They can send you a new version.</Notice>
       <Field label="Reason for declining (optional)" error={error} hint={<span className={over ? "text-text-danger" : undefined}>{n} of {REASON_MAX} characters</span>}>
         <Textarea value={reason} onChange={(e) => { setReason(e.target.value); setError(null); }} rows={4} className="text-base" />
       </Field>

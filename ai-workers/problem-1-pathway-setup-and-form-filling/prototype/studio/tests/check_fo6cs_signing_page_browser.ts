@@ -212,6 +212,7 @@ try {
   ok("R1.55 FO-6cs BR-5: Keep the agreement closes the panel and returns focus to Decline to sign", (await b.evaluate(() => document.activeElement?.textContent)) === "Decline to sign" && (await b.locator("[data-decline-panel]").count()) === 0);
   await b.getByRole("button", { name: "Decline to sign" }).click();
   await b.getByLabel(/reason/i).fill("x".repeat(501)); await b.getByRole("button", { name: "Decline agreement" }).click();
+  await b.locator("[data-decline-panel] [role=alert]").waitFor({ timeout: 10_000 });   // the door's 422 decides (break m6)
   ok("R1.55 FO-6cs BR-5 fail: a reason over 500 characters is refused on the field in words; nothing is declined",
     (await words(b)).includes("At most 500 characters.") && retainerStatus(B.retainerId) === "SENT" && requestStatus(B.req) === "SENT", { retainer: retainerStatus(B.retainerId) });
   const REASON = `The fee is more than we agreed on the call (Sample ${run})`;
@@ -314,6 +315,39 @@ try {
   await np.getByRole("button", { name: "Decline agreement" }).click(); await np.locator("[data-sign-state=declined-now]").waitFor({ timeout: 15_000 }).catch(() => undefined);
   ok("R1.55 FO-6cs review I3 pass: once the connection is back, the same Decline goes through with the reason kept", retainerStatus(N.retainerId) === "DECLINED" && sql(`select count(*) from fo_signer where request_id = '${N.req}' and decline_reason like 'Lost on the way%'`) === "1");
   await np.context().close();
+
+  // ---------------------------------------------------------------------------------------------- break M2: the frame's link is renewed
+  const R = await sent("R");
+  sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${firmA}', 'front_office.signing_email_code', 'false', 'system:test') on conflict (firm_id, key) do update set value = 'false' returning key`);
+  const rctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), rp = await rctx.newPage(); rp.on("pageerror", (e) => errors.push(String(e)));
+  await rp.clock.install(); await rp.goto(`${BASE}/sign/${R.token}`); await rp.getByRole("checkbox").waitFor();
+  await rp.getByLabel("I agree to sign this agreement electronically.").check(); await rp.getByRole("button", { name: "Continue to sign" }).click();
+  await rp.locator("[data-signing-frame]").waitFor();
+  const src1 = await rp.locator("[data-signing-frame]").getAttribute("src");
+  await rp.clock.fastForward("05:00");
+  ok("R1.61 FO-6cs break M2 fail: before the frame's link nears its end (5 of 10 minutes), the page keeps the same link", (await rp.locator("[data-signing-frame]").getAttribute("src")) === src1);
+  const renewed = rp.waitForResponse((r) => r.url().endsWith(`/api/public/sign/${R.token}/session`), { timeout: 10_000 }).catch(() => null);
+  await rp.clock.fastForward("04:40");
+  const got = await renewed;
+  let src2 = src1;
+  await until(async () => { src2 = await rp.locator("[data-signing-frame]").getAttribute("src"); return src2 !== src1; }, 10_000);
+  ok("R1.61 FO-6cs break M2 pass: 30 s before the frame's 10-minute link ends, the page asks for a fresh one and the frame shows it", !!got && !!src2 && src2 !== src1 && src2.includes("/api/public/sign-fake/"), { asked: got?.status() ?? "no call", body: got ? (await got.text()).slice(0, 160) : "", changed: src2 !== src1 });
+  await rctx.close();
+  sql(`delete from platform_firm_setting where firm_id = '${firmA}' and key = 'front_office.signing_email_code' returning key`);   // after: switching the code on ends a code-off session (door.ts liveSession)
+
+  // ---------------------------------------------------------------------------------------------- break m3: why the code is asked again
+  const X = await sent("X");
+  const xp = await open(X.token), xBefore = (await inbox(X.p.email)).length;
+  await xp.getByRole("button", { name: "Send me a code" }).click(); await xp.getByLabel("Code from the email").fill(await codeFor(X.p.email, xBefore));
+  await xp.getByRole("button", { name: "Confirm code" }).click(); await xp.getByRole("checkbox").waitFor();
+  sql(`update fo_signer set session_expires_at = now() - interval '1 minute' where request_id = '${X.req}' and role = 'CLIENT' returning id`);
+  await xp.getByLabel("I agree to sign this agreement electronically.").check(); await xp.getByRole("button", { name: "Continue to sign" }).click();
+  await xp.locator("[data-session-ended]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  ok("R1.61 FO-6cs break m3: a session that ended sends the client back to the code with the reason in words, not silently",
+    (await xp.getByRole("button", { name: "Send me a code" }).count()) === 1 && (await words(xp)).includes("Your signing session ended. Enter the code we emailed you first."));
+  await xp.context().close();
+  const upper = await fetch(`${BASE}/Sign/${X.token}`);
+  ok("R1.61 FO-6cs break m2: /Sign/<token> in another letter case is sent with Referrer-Policy: no-referrer too", upper.headers.get("referrer-policy") === "no-referrer", upper.headers.get("referrer-policy"));
 
   // ---------------------------------------------------------------------------------------------- axe at three widths
   const W = await sent("W");
