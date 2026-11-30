@@ -32,3 +32,6 @@ updated: 2026-11-30 09:29 IST (clock): **Lead 3 took over 08:45 IST (check c47bd
 - **#4380 merged** by the Lead in the browser (P-214/P-757; merge 3782a45cc8); guards dispatched on main to clear the red and release the checks queue.
 - #4384 (csd6 clock): fresh reviewer Approve, body "Checks changed:" line, Lead read, ready, labelled; merge when CI is green (check-only fix).
 - #4381 round 2: lead-watch-lite now prints product + lab lines by name (CI's lite check failed on line 1); guards.d/OS-0a498.sh registers check-product-progress with 4 MUT rows (orphan check); diff-only re-review running.
+
+## Lead 3, 10:36 IST
+- #3681: a Lead-prefixed answer posted (the gate needs "Lead N" at the start). #3647: Lead read 91eeafb8eb (migration byte-identical to c730221ea, mergify scope only). #3303: select-suites fix = L2's first job (told), R1.64 goes on. #4381 re-labelled after round-2 Approve. R1.111 started: all 11 expansion lanes running.

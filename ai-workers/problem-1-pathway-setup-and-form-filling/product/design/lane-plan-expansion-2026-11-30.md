@@ -6,3 +6,4 @@ Founder A497 / P-872. Briefs: the Lead's scratchpad `briefs/F-X-*.txt` (filled, 
 
 **Started:** B2 → R1.60 (09:4x, existing session); 10:03-10:06 IST: R1.95 (session_01MXNda8B9DgVwB6A27ieVVV), R1.64, Q3 (with R1.111 in place of R1.22/R1.5), L2 (session_01MXNda6fiNqi6risSSX4s2D; plus select-suites fix and the guards part cap after #4380). Next at 10:2x: R1.34, R1.62, R1.75, S1; then R1.111.
 **10:19 IST:** R1.34 (cse_01MXNda9Hzk5b4emELbZr2kQ), R1.62 (cse_01MXNda69Da7ZewC6TtdBNFk), R1.75 (cse_01MXNda4nZppRF7N89M53wy9), S1 (cse_01MXNda6kgH19wDMaFyYpKXr, with today's follow-up rows) started. Left: R1.111 at the next slot (~10:40). Lead fixes: #4380 guards limit (approved, labelled), #4381 product line (approved, labelled), #4384 csd6 Monday clock (reviewer running).
+**10:36 IST:** R1.111 started (session_01MXNda69WgPrN1HNhEavDy1). All 11 P-872 lanes running (22 cloud lanes in all).
