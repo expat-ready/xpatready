@@ -19,6 +19,7 @@ import { readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import PizZip from "pizzip";
 import { fakeMail } from "../ports/mail.ts";
+import { MessagesMail } from "../api/src/platform/messages/send/mail.ts";
 import { LocalFiles } from "../api/src/front-office/files.ts";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { buildDocx } from "../api/src/front-office/retainers/docx.ts";
@@ -233,18 +234,18 @@ try {
   // The app's mail sender (sendIn: the outbox row in the caller's transaction; review round 1, Important 2 and Nit 5).
   const notes = () => count("audit_event", `action = 'retainer.template.test_sent'`);
   let dispatchedAfter = -1, inTx = 0;
-  const withSendIn = { send: async () => { throw new Error("send must not be called when sendIn exists"); },
-    sendIn: async (_tx: unknown, m: { to: string }) => { inTx++; if (m.to !== R_EMAIL) throw new Error("not the caller"); return { messageId: "m-1", held: true, dispatch: async () => { dispatchedAfter = notes(); } }; } };
+  // A MessagesMail (so mailIn takes its sendIn path) whose outbox is this stub: no messages module needed here.
+  const asMessagesMail = (sendIn: (tx: unknown, m: { to: string }) => Promise<unknown>) => Object.assign(Object.create(MessagesMail.prototype), { send: async () => { throw new Error("send must not be called: sendIn is the app's path"); }, sendIn });
+  const withSendIn = asMessagesMail(async (_tx, m) => { inTx++; if (m.to !== R_EMAIL) throw new Error("not the caller"); return { messageId: "m-1", held: true, dispatch: async () => { dispatchedAfter = notes(); } }; });
   const n0 = notes();
   const viaIn = await new RetainerPreview(db, svc, files, withSendIn as never).sendTest(R, tpl.id, {});
   ok("FO-5p D5 pass: with the app's sender, the note and the outbox row are written in one transaction and the email is dispatched only after its commit (the note is already visible then); a held email is said (held: true)",
     inTx === 1 && notes() === n0 + 1 && dispatchedAfter === n0 + 1 && viaIn.held === true && viaIn.sentTo === R_EMAIL, { inTx, dispatchedAfter, n0, viaIn });
-  let dispatched = false;
-  const refusing = { send: async () => { throw new Error("no"); }, sendIn: async () => { throw new Error("the outbox refused it"); }, dispatch: () => { dispatched = true; } };
+  const refusing = asMessagesMail(async () => { throw new Error("the outbox refused it"); });
   const n1 = notes();
   const refusedIn = await refusal(() => new RetainerPreview(db, svc, files, refusing as never).sendTest(R, tpl.id, {}));
-  ok("FO-5p D5 fail: when the outbox refuses the email inside the transaction, the note rolls back with it and nothing is dispatched",
-    refusedIn !== null && notes() === n1 && !dispatched, refusedIn);
+  ok("FO-5p D5 fail: when the outbox refuses the email inside the transaction, the note rolls back with it (round 2, Nit 7: the note is the proof)",
+    refusedIn !== null && notes() === n1, refusedIn);
 
   // ------------------------------------------------------------------------------------- the mark on its own
   const plain = markPreview(buildDocx(["One line"]));

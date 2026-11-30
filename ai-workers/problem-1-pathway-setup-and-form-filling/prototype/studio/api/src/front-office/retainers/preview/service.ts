@@ -7,10 +7,10 @@
 // retainer, no version, no file, no audit line, no event. Without a record, Sample values fill it.
 // "Send me a test" emails the same preview to the caller's own staff email, "[Test]" in the subject; the body names no
 // address (an unknown field is refused, named). It is noted on the template's history (one audit line on
-// fo_retainer_template), never on a client record: the line holds no prospect, person or address. With the app's mail
-// sender (`sendIn`: the outbox row in the caller's transaction) the note and the email are written together and the email
-// is dispatched after the commit, so a rolled-back note sends nothing; a port without it (a fake) sends first, then the
-// note is written in its own short transaction (review round 1, Important 2). The firm's daily cap holding it is said.
+// fo_retainer_template), never on a client record: the line holds no prospect, person or address. The email goes through
+// the house helper `mailIn` (PF-19r): with the app's sender the note and the outbox row are written in one transaction and
+// the email is dispatched after the commit, so a rolled-back note sends nothing (review round 1, Important 2; round 2,
+// Nit 6); a test's port sends at once. The firm's daily cap holding it is said (`held`).
 // The service's methods are read through its instance (`Retainers` keeps them private; two open PRs change service.ts,
 // P-526b): one source for the values, the visibility and the gaps.
 import { Inject, Injectable, Optional } from "@nestjs/common";
@@ -23,6 +23,7 @@ import { auditEvent } from "../../../platform/audit/audit-event.ts";
 import { parseInput, strict } from "../../../platform/http/input.ts";
 import { problem, type StaffContext } from "../../../platform/identity/keys.ts";
 import { MAIL_PORT } from "../../../platform/identity/session/mail.ts";
+import { mailIn } from "../../../platform/messages/send/mail.ts";
 import { LocalFiles } from "../../files.ts";
 import { DOCX, renderDocx, UnreadableDocx } from "../docx.ts";
 import { cad, PLACEHOLDERS, WHEN_WORDS } from "../placeholders.ts";
@@ -148,17 +149,10 @@ export class RetainerPreview {
       attachments: [{ filename: p.filename, contentType: p.contentType, bytes: p.bytes }] };
     const note = (tx: Tx) => this.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: "retainer.template.test_sent", entity: "fo_retainer_template", entityKey: p.template.id,
       summary: `Test preview sent to the sender's own email (version ${p.template.version})`, detail: { templateId: p.template.id, version: p.template.version, sampleRecord: p.record.kind === "SAMPLE" }, before: null, after: null });
-    const mail = this.mail as MailPort & { sendIn?: (tx: Tx, m: typeof message) => Promise<{ held?: boolean; dispatch: () => Promise<void> }> };
-    let held: boolean;
-    if (typeof mail.sendIn === "function") {
-      const out = await this.db.$transaction(async (tx) => { await note(tx); return mail.sendIn!(tx, message); });
-      held = out.held === true;
-      await out.dispatch();
-    } else {
-      const out = await mail.send(message) as { held?: boolean };
-      held = out?.held === true;
-      await this.db.$transaction(async (tx) => { await note(tx); });
-    }
+    // The house helper (PF-19r, `mailIn`): in this transaction with the app's sender, dispatched after the commit.
+    const out = await this.db.$transaction(async (tx) => { await note(tx); return mailIn(this.mail!, tx, message); });
+    await out.dispatch();
+    const held = out.held;
     return { sentTo: me.email, subject, held };
   }
 }
