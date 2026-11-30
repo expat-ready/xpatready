@@ -1,6 +1,6 @@
-// PF-8c's assertion tests for the deploy role (lib/deploy-access.ts): the trust policy admits only this repository's
-// main, its v* tags and its production environment, and a planted wider subject fails the check; the role's grants
-// are exactly the deploy's. Synth only: no AWS account, key or network. Run: npm test, in deploy/cdk.
+// PF-8c's assertion tests for the deploy roles (lib/deploy-access.ts): staging's role admits only this repository's main
+// and its release tags, production's only its production environment, and each planted wider subject fails the check;
+// each role's grants are exactly its stage's. Synth only: no AWS account, key or network. Run: npm test, in deploy/cdk.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { App } from "aws-cdk-lib";
@@ -12,59 +12,70 @@ import { DEPLOY_SUBJECTS, DeployAccessStack, permissionFindings, trustFindings }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- a synthesized template is loose JSON that the tests plant into by hand
 type Json = any;
 type Tpl = { Resources: Record<string, { Type: string; Properties: Record<string, Json> }> };
-const build = (props = {}) => { const app = new App({ analyticsReporting: false }); const s = new DeployAccessStack(app, "xr-deploy-access", props); return { app, s, t: Assert.fromStack(s).toJSON() as Tpl }; };
+const build = (props = {}) => { const app = new App({ analyticsReporting: false }); const s = new DeployAccessStack(app, "xr-deploy-access", props); return { app, t: Assert.fromStack(s).toJSON() as Tpl }; };
 const { app, t } = build();
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
-const roleOf = (x: Tpl) => Object.values(x.Resources).find((r) => r.Type === "AWS::IAM::Role")!;
-const trustOf = (x: Tpl) => roleOf(x).Properties.AssumeRolePolicyDocument.Statement[0];
-const policyOf = (x: Tpl) => Object.values(x.Resources).find((r) => r.Type === "AWS::IAM::Policy")!.Properties.PolicyDocument.Statement as Record<string, Json>[];
+const role = (x: Tpl, stage: "staging" | "production") => Object.values(x.Resources).find((r) => r.Type === "AWS::IAM::Role" && r.Properties.RoleName === `xr-github-deploy-${stage}`)!;
+const trust = (x: Tpl, stage: "staging" | "production") => role(x, stage).Properties.AssumeRolePolicyDocument.Statement[0];
+const policy = (x: Tpl, stage: "staging" | "production") => {
+  const id = Object.entries(x.Resources).find(([, r]) => r === role(x, stage))![0];
+  return Object.values(x.Resources).find((r) => r.Type === "AWS::IAM::Policy" && r.Properties.Roles[0].Ref === id)!;
+};
+const stmts = (x: Tpl, stage: "staging" | "production") => policy(x, stage).Properties.PolicyDocument.Statement as Record<string, Json>[];
+const sid = (x: Tpl, stage: "staging" | "production", name: string) => stmts(x, stage).find((s) => s.Sid === name)!;
 const SUB = "token.actions.githubusercontent.com:sub", AUD = "token.actions.githubusercontent.com:aud";
+const R = "repo:expat-ready/xpatready";
 
-test("PF-8c trust pass: the role trusts GitHub's provider for main, v* tags and the production environment only", () => {
+test("PF-8c trust pass: staging trusts main and release tags; production trusts only its environment", () => {
   assert.deepEqual(trustFindings(t), []);
-  assert.deepEqual(trustOf(t).Condition.StringLike[SUB], [
-    "repo:expat-ready/xpatready:ref:refs/heads/main",
-    "repo:expat-ready/xpatready:ref:refs/tags/v*",
-    "repo:expat-ready/xpatready:environment:production",
-  ]);
-  assert.deepEqual(trustOf(t).Condition.StringEquals, { [AUD]: "sts.amazonaws.com" });
-  assert.deepEqual(Object.values(t.Resources).map((r) => r.Type).sort(), ["AWS::IAM::OIDCProvider", "AWS::IAM::Policy", "AWS::IAM::Role"]);
+  assert.deepEqual(trust(t, "staging").Condition.StringLike[SUB], [`${R}:ref:refs/heads/main`, `${R}:ref:refs/tags/v????.??.??`, `${R}:ref:refs/tags/v????.??.??.?`]);
+  assert.deepEqual(trust(t, "production").Condition.StringLike[SUB], [`${R}:environment:production`]);
+  for (const s of ["staging", "production"] as const) assert.deepEqual(trust(t, s).Condition.StringEquals, { [AUD]: "sts.amazonaws.com" });
+  assert.deepEqual(Object.values(t.Resources).map((r) => r.Type).sort(), ["AWS::IAM::OIDCProvider", "AWS::IAM::Policy", "AWS::IAM::Policy", "AWS::IAM::Role", "AWS::IAM::Role"]);
 });
 
-test("PF-8c trust fail: each planted wider subject is caught", () => {
-  for (const wide of [
-    "repo:expat-ready/xpatready:*", // any ref, pull request or environment
+test("PF-8c trust fail: each planted wider subject is caught, on either role", () => {
+  const wide = [
+    `${R}:*`, // any ref, pull request or environment
     "repo:expat-ready/*", // every repository of the organisation
-    "repo:expat-ready/xpatready:ref:refs/heads/*", // any branch
-    "repo:expat-ready/xpatready:ref:refs/tags/*", // any tag, not only v*
-    "repo:expat-ready/xpatready:pull_request", // a pull request's run
-    "repo:expat-ready/xpatready:environment:staging", // another environment
+    `${R}:ref:refs/heads/*`, // any branch
+    `${R}:ref:refs/heads/main*`, // main-something
+    `${R}:ref:refs/tags/*`, // any tag
+    `${R}:ref:refs/tags/v*`, // v* also matches v/x in IAM (break W1)
+    `${R}:pull_request`,
+    `${R}:environment:staging`,
     "repo:someone/xpatready:ref:refs/heads/main", // a fork's main
     "*",
-  ]) {
+  ];
+  for (const stage of ["staging", "production"] as const) for (const w of wide) {
     const x = clone(t);
-    trustOf(x).Condition.StringLike[SUB] = [...DEPLOY_SUBJECTS, wide];
+    trust(x, stage).Condition.StringLike[SUB] = [...DEPLOY_SUBJECTS[stage], w];
     const f = trustFindings(x);
-    assert.ok(f.some((l) => l.includes(`trusts subject "${wide}"`)), `${wide}: ${f.join("; ")}`);
-    const y = clone(t);
-    trustOf(y).Condition.StringLike[SUB] = wide; // replacing the list, as a single string
-    assert.ok(trustFindings(y).length >= 1, `${wide} alone`);
+    assert.ok(f.some((l) => l.includes(`trusts subject "${w}"`)), `${stage} ${w}: ${f.join("; ")}`);
   }
+  // main on the production role is a break too: approval would no longer be needed (break B1)
+  const x = clone(t); trust(x, "production").Condition.StringLike[SUB] = [`${R}:environment:production`, `${R}:ref:refs/heads/main`];
+  assert.ok(trustFindings(x).some((l) => l.includes(`trusts subject "${R}:ref:refs/heads/main"`)));
 });
 
-test("PF-8c trust fail: a weakened audience, operator, principal, action or second statement is caught", () => {
+test("PF-8c trust fail: a weakened audience, operator, principal, action, session or extra IAM resource is caught", () => {
   const cases: [string, (x: Tpl) => void, string][] = [
-    ["aud by StringLike *", (x) => { const c = trustOf(x).Condition; delete c.StringEquals; c.StringLike[AUD] = "*"; }, "operators"],
-    ["no aud", (x) => { delete trustOf(x).Condition.StringEquals; }, "operators"],
-    ["ForAnyValue sub", (x) => { const c = trustOf(x).Condition; c["ForAnyValue:StringLike"] = c.StringLike; delete c.StringLike; }, "operators"],
-    ["sub by StringEquals too", (x) => { trustOf(x).Condition.StringEquals[SUB] = "repo:expat-ready/xpatready:pull_request"; }, "aud condition"],
-    ["another principal", (x) => { trustOf(x).Principal = { Federated: { "Fn::GetAtt": ["GitHub", "Arn"] }, AWS: "*" }; }, "trusted principal"],
-    ["a plain AWS principal", (x) => { trustOf(x).Principal = { AWS: "arn:aws:iam::111122223333:root" }; }, "trusted principal"],
-    ["sts:AssumeRole as well", (x) => { trustOf(x).Action = ["sts:AssumeRoleWithWebIdentity", "sts:AssumeRole"]; }, "trust actions"],
-    ["a second statement", (x) => { roleOf(x).Properties.AssumeRolePolicyDocument.Statement.push({ Effect: "Allow", Action: "sts:AssumeRole", Principal: { Service: "ecs-tasks.amazonaws.com" } }); }, "trust statements"],
-    ["main missing", (x) => { trustOf(x).Condition.StringLike[SUB] = DEPLOY_SUBJECTS.slice(1); }, "does not name subject"],
+    ["aud by StringLike *", (x) => { const c = trust(x, "production").Condition; delete c.StringEquals; c.StringLike[AUD] = "*"; }, "operators"],
+    ["no aud", (x) => { delete trust(x, "staging").Condition.StringEquals; }, "operators"],
+    ["IfExists", (x) => { const c = trust(x, "staging").Condition; c.StringLikeIfExists = c.StringLike; delete c.StringLike; }, "operators"],
+    ["ForAnyValue sub", (x) => { const c = trust(x, "production").Condition; c["ForAnyValue:StringLike"] = c.StringLike; delete c.StringLike; }, "operators"],
+    ["sub by StringEquals too", (x) => { trust(x, "production").Condition.StringEquals[SUB] = `${R}:pull_request`; }, "aud condition"],
+    ["another principal", (x) => { trust(x, "staging").Principal = { Federated: { "Fn::GetAtt": ["GitHub", "Arn"] }, AWS: "*" }; }, "trusted principal"],
+    ["a plain AWS principal", (x) => { trust(x, "production").Principal = { AWS: "arn:aws:iam::111122223333:root" }; }, "trusted principal"],
+    ["another account's provider", (x) => { trust(x, "production").Principal = { Federated: "arn:aws:iam::999999999999:oidc-provider/token.actions.githubusercontent.com" }; }, "trusted principal"],
+    ["sts:AssumeRole as well", (x) => { trust(x, "staging").Action = ["sts:AssumeRoleWithWebIdentity", "sts:AssumeRole"]; }, "trust actions"],
+    ["a second statement", (x) => { role(x, "staging").Properties.AssumeRolePolicyDocument.Statement.push({ Effect: "Allow", Action: "sts:AssumeRole", Principal: { Service: "ecs-tasks.amazonaws.com" } }); }, "trust statements"],
+    ["main missing", (x) => { trust(x, "staging").Condition.StringLike[SUB] = DEPLOY_SUBJECTS.staging.slice(1); }, "does not name subject"],
+    ["12-hour sessions", (x) => { role(x, "production").Properties.MaxSessionDuration = 43200; }, "sessions last"],
     ["provider audience widened", (x) => { x.Resources.GitHub.Properties.ClientIdList.push("sigstore"); }, "provider audiences"],
-    ["a second role", (x) => { x.Resources.Other = clone(roleOf(x)); }, "roles in the stack"],
+    ["a third role", (x) => { x.Resources.Other = clone(role(x, "staging")); x.Resources.Other.Properties.RoleName = "xr-other"; }, "roles"],
+    ["an admin RolePolicy", (x) => { x.Resources.Admin = { Type: "AWS::IAM::RolePolicy", Properties: { RoleName: "xr-github-deploy-staging", PolicyName: "a", PolicyDocument: { Statement: [{ Effect: "Allow", Action: "*", Resource: "*" }] } } }; }, "AWS::IAM::RolePolicy in the stack"],
+    ["a managed policy", (x) => { role(x, "staging").Properties.ManagedPolicyArns = ["arn:aws:iam::aws:policy/AdministratorAccess"]; }, "ManagedPolicyArns"],
   ];
   for (const [name, plant, words] of cases) {
     const x = clone(t); plant(x);
@@ -77,37 +88,50 @@ test("PF-8c trust: an existing provider passed by context is trusted by ARN; a m
   const arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com";
   const { t: x } = build({ oidcProviderArn: arn });
   assert.deepEqual(trustFindings(x), []);
-  assert.equal(trustOf(x).Principal.Federated, arn);
+  assert.deepEqual(permissionFindings(x), []);
+  assert.equal(trust(x, "production").Principal.Federated, arn);
   assert.ok(!Object.values(x.Resources).some((r) => r.Type === "AWS::IAM::OIDCProvider"));
   assert.throws(() => build({ oidcProviderArn: "arn:aws:iam::123456789012:oidc-provider/example.com" }), /xr:oidcProviderArn/);
 });
 
-test("PF-8c permissions pass: the role's grants are exactly the deploy's, in ca-central-1, on the stages' own names", () => {
+test("PF-8c permissions pass: each role holds exactly its stage's grants; production's touch production only", () => {
   assert.deepEqual(permissionFindings(t), []);
-  assert.deepEqual(policyOf(t).map((s) => s.Sid), ["EcrLogin", "EcrPush", "StackRead", "StackUpdate", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionCopy", "MigrationRun", "MigrationRoles", "MigrationLogs"]);
+  assert.deepEqual(stmts(t, "staging").map((s) => s.Sid), ["EcrLogin", "EcrPush", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]);
+  assert.deepEqual(stmts(t, "production").map((s) => s.Sid), ["EcrLogin", "EcrRead", "StackRead", "StackUpdate", "StackRole", "BootstrapVersion", "TaskDefinitionRead", "TaskDefinitionRegister", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]);
+  const text = (s: string) => JSON.stringify(stmts(t, s as "staging"));
+  for (const sidName of ["StackUpdate", "TaskDefinitionDeregister", "MigrationRun", "MigrationRoles"]) {
+    assert.ok(!JSON.stringify(sid(t, "staging", sidName)).includes("production"), `staging ${sidName} names production`);
+    assert.ok(!JSON.stringify(sid(t, "production", sidName)).includes("staging"), `production ${sidName} names staging`);
+  }
+  assert.ok(!text("production").includes("ecr:PutImage"));
 });
 
-test("PF-8c permissions fail: a wider action, resource or condition is caught", () => {
+test("PF-8c permissions fail: a wider action, resource, condition or attachment is caught", () => {
   const join = (tail: string) => ({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, tail]] });
-  const cases: [string, (s: Record<string, Json>[]) => void, string][] = [
-    ["ecr:*", (s) => { s[1].Action.push("ecr:*"); }, "actions"],
-    ["every stack", (s) => { s[3].Resource = [join(":cloudformation:ca-central-1:*:stack/*")]; }, "not one the deploy needs"],
-    ["another region", (s) => { s[1].Resource = [join(":ecr:us-east-1:x:repository/xr-staging-studio")]; }, "not one the deploy needs"],
-    ["update any stack", (s) => { s[3].Resource = "*"; }, 'resource "*"'],
-    ["PassRole to anything", (s) => { delete s[8].Condition; }, "PassRole not limited"],
-    ["PassRole any role", (s) => { s[8].Resource = "*"; }, 'resource "*"'],
-    ["RunTask any cluster", (s) => { delete s[7].Condition; }, "RunTask not limited"],
-    ["iam:CreateRole", (s) => { s.push({ Sid: "Extra", Effect: "Allow", Action: "iam:CreateRole", Resource: "*" }); }, "not one of the deploy's statements"],
-    ["NotAction", (s) => { s[0].NotAction = "iam:*"; }, "NotAction"],
-    ["a statement removed", (s) => { s.splice(9, 1); }, "MigrationLogs is missing"],
+  const cases: [string, "staging" | "production", (x: Tpl) => void, string][] = [
+    ["ecr:*", "staging", (x) => { sid(x, "staging", "EcrPush").Action.push("ecr:*"); }, "actions"],
+    ["every stack", "staging", (x) => { sid(x, "staging", "StackUpdate").Resource = join(":cloudformation:ca-central-1:*:stack/*"); }, "resources"],
+    ["staging updates production", "staging", (x) => { sid(x, "staging", "StackUpdate").Resource = [sid(x, "staging", "StackUpdate").Resource, sid(x, "production", "StackUpdate").Resource]; }, "resources"],
+    ["another region", "staging", (x) => { sid(x, "staging", "EcrPush").Resource[0] = join(":ecr:us-east-1:x:repository/xr-staging-studio"); }, "resources"],
+    ["update any stack", "production", (x) => { sid(x, "production", "StackUpdate").Resource = "*"; }, "resources"],
+    ["PassRole to anything", "production", (x) => { delete sid(x, "production", "MigrationRoles").Condition; }, "conditions"],
+    ["PassRole any role", "staging", (x) => { sid(x, "staging", "MigrationRoles").Resource = "*"; }, "resources"],
+    ["RunTask any cluster", "staging", (x) => { delete sid(x, "staging", "MigrationRun").Condition; }, "conditions"],
+    ["RunTask cluster in any region", "production", (x) => { sid(x, "production", "MigrationRun").Condition.ArnLike["ecs:cluster"] = "arn:aws:ecs:*:*:cluster/xr-*"; }, "conditions"],
+    ["RunTask cluster list with *", "production", (x) => { const c = sid(x, "production", "MigrationRun").Condition.ArnLike; c["ecs:cluster"] = [c["ecs:cluster"], "*"]; }, "conditions"],
+    ["deregister anything", "staging", (x) => { sid(x, "staging", "TaskDefinitionDeregister").Resource = "*"; }, "resources"],
+    ["iam:CreateRole", "staging", (x) => { stmts(x, "staging").push({ Sid: "Extra", Effect: "Allow", Action: "iam:CreateRole", Resource: "*" }); }, "not one of staging's statements"],
+    ["a duplicate Sid with *", "production", (x) => { stmts(x, "production").push({ ...clone(sid(x, "production", "StackUpdate")), Resource: "*" }); }, "named twice"],
+    ["NotAction", "staging", (x) => { sid(x, "staging", "EcrLogin").NotAction = "iam:*"; }, "NotAction"],
+    ["a statement removed", "production", (x) => { stmts(x, "production").splice(10, 1); }, "MigrationRoles is missing"],
+    ["policy on another role", "staging", (x) => { policy(x, "staging").Properties.Roles = [{ Ref: "Other" }]; }, "not exactly one deploy role"],
+    ["policy on a user too", "production", (x) => { policy(x, "production").Properties.Users = ["someone"]; }, "not exactly one deploy role"],
   ];
-  for (const [name, plant, words] of cases) {
-    const x = clone(t); plant(policyOf(x));
+  for (const [name, , plant, words] of cases) {
+    const x = clone(t); plant(x);
     const f = permissionFindings(x);
     assert.ok(f.some((l) => l.includes(words)), `${name}: ${f.join("; ")}`);
   }
-  const m = clone(t); roleOf(m).Properties.ManagedPolicyArns = ["arn:aws:iam::aws:policy/AdministratorAccess"];
-  assert.ok(permissionFindings(m).some((l) => l.includes("managed policies")));
 });
 
 test("PF-8c region: the deploy-access stack is in ca-central-1 and names no other region; the estate's app is unchanged", () => {

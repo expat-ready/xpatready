@@ -1,36 +1,31 @@
 # PF-8c (checklist C20, map row 1): deploy the studio to the founder's AWS account (ca-central-1), with a way back.
-# Started by hand from main (Actions → deploy → Run workflow) or by pushing a release tag v*. Nothing else starts it: no
-# pull request, no other branch, no fork (the gate job refuses them, and the AWS role trusts only this repository's
-# main, its v* tags and its production environment: deploy/cdk/lib/deploy-access.ts).
-#   gate        the run is this repository, from main or from a v* tag whose commit is on main
+# Started by hand from main (Actions → deploy → Run workflow) or by pushing a release tag vYYYY.MM.DD (or vYYYY.MM.DD.N).
+# Nothing else starts it: no pull request, no other branch, no fork. The gate job refuses them, and AWS trusts only
+# this: staging's role trusts main and release tags; production's role trusts only a job in the `production` environment,
+# which GitHub runs only after its required reviewer approves (deploy/cdk/lib/deploy-access.ts).
+#   gate        the run is this repository, from main or from a release tag whose commit is on main
 #   build       builds the image once (studio/Dockerfile) and pushes it to both stages' ECR repositories; every later
 #               step names it by digest, never by tag
 #   staging     the migration task (prisma migrate deploy) from the new image, then the service (tools/rollback.sh: the
-#               stack's ImageDigest parameter, ECS circuit breaker with rollback), then tools/deploy-smoke.sh
-#   production  waits for the GitHub environment `production`'s required reviewer (P-875: the founder approves every
-#               production deploy), then the same three steps
+#               stack's image digest parameter, ECS circuit breaker with rollback), then tools/deploy-smoke.sh; a failed
+#               smoke test puts the earlier digest back
+#   production  waits for the founder's approval (P-875), refuses a digest staging does not run now, then the same steps
 # AWS by OpenID Connect, by hand (P-583: GitHub-owned actions only, so no third-party credentials action): the job asks
-# GitHub for a token with audience sts.amazonaws.com and exchanges it for one-hour credentials of the role in the
-# repository variable AWS_DEPLOY_ROLE_ARN (an ARN, not a secret). No AWS key is stored in the repository or its settings.
+# GitHub for a token with audience sts.amazonaws.com and exchanges it for one-hour credentials. No AWS key is stored in
+# the repository or its settings.
 # Repository variables (Settings → Secrets and variables → Actions → Variables; none is a secret):
-#   AWS_DEPLOY_ROLE_ARN   the role xr-deploy-access outputs (RoleArn)
-#   STAGING_URL           https://… where staging answers (no-domain mode: https://<LoadBalancerHost>)
-#   STAGING_SELF_SIGNED   1 while staging serves the self-signed certificate (PF-8b F3); unset otherwise
-#   STAGING_FIRM_URL      optional: https://<firm>.staging.<domain> once staging has its domain
-#   PRODUCTION_URL        https://… where production answers
-#   PRODUCTION_FIRM_URL   https://<firm>.<domain> of a firm that exists in production (the smoke test requires it)
+#   AWS_STAGING_DEPLOY_ROLE_ARN     the StagingRoleArn output of xr-deploy-access (build and staging)
+#   AWS_PRODUCTION_DEPLOY_ROLE_ARN  the ProductionRoleArn output (production)
+#   STAGING_URL, STAGING_SELF_SIGNED (1 while staging serves the self-signed certificate, PF-8b F3), STAGING_FIRM_URL
+#   (optional), PRODUCTION_URL, PRODUCTION_FIRM_URL (a firm that exists in production; the smoke test requires it)
 # Runbook: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/RUNBOOK-deploy.md.
 # Cost: GitHub minutes (public repository: US$0); AWS: the running estate, ECR storage per image (Sample, not measured).
 name: deploy
 on:
   workflow_dispatch:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9]", "v[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9][0-9].[1-9]"]
 permissions: {}
-concurrency:
-  # One deploy at a time; a waiting deploy is never cancelled by a newer one (P-371)
-  group: deploy
-  cancel-in-progress: false
 env:
   AWS_REGION: ca-central-1
   AWS_DEFAULT_REGION: ca-central-1
@@ -54,28 +49,28 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           SHA: ${{ github.sha }}
-          ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          STAGING_ROLE: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
+          PRODUCTION_ROLE: ${{ vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN }}
         run: |
           [ "$REPO" = expat-ready/xpatready ] || { echo "::error::refused: deploys run only in expat-ready/xpatready, not $REPO"; exit 1; }
-          case "$EVENT:$REF" in
-            workflow_dispatch:refs/heads/main) ;;
-            push:refs/tags/v*)
-              git fetch --no-tags origin main
-              git merge-base --is-ancestor "$SHA" FETCH_HEAD || { echo "::error::refused: tag $REF points at $SHA, which is not on main"; exit 1; };;
-            *) echo "::error::refused: a deploy starts from main by hand or from a v* tag, not $EVENT on $REF"; exit 1;;
-          esac
-          printf '%s' "$ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy$' || { echo "::error::the repository variable AWS_DEPLOY_ROLE_ARN is not set to the deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
-          # The credential, migration and deploy steps are written out in each job (actionlint reads no YAML anchors):
-          # they must be identical, so production runs exactly what staging proved
-          python3 -c 'import yaml' 2>/dev/null || pip install -q pyyaml==6.0.3
+          if [ "$EVENT:$REF" = workflow_dispatch:refs/heads/main ]; then :
+          elif [ "$EVENT" = push ] && printf '%s' "$REF" | grep -qE '^refs/tags/v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[1-9])?$'; then
+            git fetch --no-tags origin main
+            git merge-base --is-ancestor "$SHA" FETCH_HEAD || { echo "::error::refused: tag $REF points at $SHA, which is not on main"; exit 1; }
+          else echo "::error::refused: a deploy starts from main by hand or from a release tag vYYYY.MM.DD, not $EVENT on $REF"; exit 1; fi
+          printf '%s' "$STAGING_ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy-staging$' || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is not the staging deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
+          printf '%s' "$PRODUCTION_ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy-production$' || { echo "::error::the repository variable AWS_PRODUCTION_DEPLOY_ROLE_ARN is not the production deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
+          # The shared steps are written out in each job (actionlint reads no YAML anchors): they must be identical, so
+          # production runs exactly what staging proved
+          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install -q --user --break-system-packages pyyaml==6.0.3
           python3 -I - .github/workflows/deploy.yml <<'PY'
           import sys, yaml
           w = yaml.safe_load(open(sys.argv[1]))
-          SHARED = ("AWS credentials", "migration task", "the service runs")
-          pick = lambda job: {s["name"]: s for s in w["jobs"][job]["steps"] if s.get("name", "").startswith(SHARED)}
+          SHARED = ("AWS credentials", "the digest running now", "migration task", "the service runs")
+          pick = lambda job: [s for s in w["jobs"][job]["steps"] if s.get("name", "").startswith(SHARED)]
           st, pr, bu = pick("staging"), pick("production"), pick("build")
-          if len(st) != 3 or st != pr or list(bu.values()) != [s for n, s in st.items() if n.startswith("AWS credentials")]:
-              sys.exit("::error::the jobs' credential, migration and deploy steps differ: production would not run what staging proved")
+          if len(st) != 5 or st != pr or bu != [s for s in st if s["name"].startswith("AWS credentials")][:1]:
+              sys.exit("::error::the jobs' shared credential, migration and deploy steps differ: production would not run what staging proved")
           PY
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
           echo "deploying $SHA ($EVENT on $REF)"
@@ -85,6 +80,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions: { contents: read, id-token: write }
+    env:
+      ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
@@ -93,18 +90,16 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.gate.outputs.sha }}
       - name: AWS credentials by OpenID Connect (one hour; masked)
-        env:
-          ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
           set -euo pipefail
           tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
           echo "::add-mask::$tok"
-          read -r key secret session < <(aws sts assume-role-with-web-identity --role-arn "$ROLE" \
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
             --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB" --web-identity-token "$tok" --duration-seconds 3600 \
             --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
           for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
           { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
-          echo "ACCOUNT=$(printf '%s' "$ROLE" | cut -d: -f5)" >> "$GITHUB_ENV"
+          echo "ACCOUNT=$(printf '%s' "$ROLE_ARN" | cut -d: -f5)" >> "$GITHUB_ENV"
       - name: build once, push to both stages' repositories, read the digest
         id: push
         run: |
@@ -126,34 +121,42 @@ jobs:
   staging:
     needs: [gate, build]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     permissions: { contents: read, id-token: write }
+    # One staging deploy at a time. GitHub keeps one waiting run per group: a newer run replaces a waiting one (never
+    # the one deploying)
+    concurrency: { group: deploy-staging, cancel-in-progress: false }
     env:
       STAGE: staging
       DIGEST: ${{ needs.build.outputs.digest }}
+      ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           ref: ${{ needs.gate.outputs.sha }}
       - name: AWS credentials by OpenID Connect (one hour; masked)
-        env:
-          ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
           set -euo pipefail
           tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
           echo "::add-mask::$tok"
-          read -r key secret session < <(aws sts assume-role-with-web-identity --role-arn "$ROLE" \
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
             --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB" --web-identity-token "$tok" --duration-seconds 3600 \
             --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
           for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
           { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
-          echo "ACCOUNT=$(printf '%s' "$ROLE" | cut -d: -f5)" >> "$GITHUB_ENV"
+          echo "ACCOUNT=$(printf '%s' "$ROLE_ARN" | cut -d: -f5)" >> "$GITHUB_ENV"
+      - name: the digest running now (the way back if the smoke test fails)
+        run: |
+          set -euo pipefail
+          printf '%s' "$DIGEST" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::no digest from the build"; exit 1; }
+          previous=$(bash "$STUDIO/tools/rollback.sh" --current --stage "$STAGE")
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+          echo "xr-$STAGE runs $previous now; deploying $DIGEST"
       - name: migration task (prisma migrate deploy) from the new image, before any task serves it
         run: |
           set -euo pipefail
           stack="xr-$STAGE"; family="xr-$STAGE-migrate-deploy"
-          printf '%s' "$DIGEST" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::no digest from the build"; exit 1; }
           res=$(aws cloudformation list-stack-resources --stack-name "$stack" --output text \
             --query "StackResourceSummaries[?ResourceType=='AWS::ECS::Cluster' || ResourceType=='AWS::ECS::TaskDefinition'].[ResourceType,LogicalResourceId,PhysicalResourceId]")
           cluster=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::Cluster"{print $3}')
@@ -163,69 +166,101 @@ jobs:
           sg=$(out AppMigrateSecurityGroup); subnets=$(out AppAppSubnets)
           [ -n "$sg" ] && [ -n "$subnets" ] || { echo "::error::$stack: no migration security group or app subnets in its outputs"; exit 1; }
           # A copy of the stack's own migration task definition, only the image's digest changed (same repository,
-          # roles, secrets, settings, logs); CloudFormation's own revision gets the digest in the next step
+          # roles, secrets, settings, logs); CloudFormation's own revision gets the digest in the service step
           aws ecs describe-task-definition --task-definition "$td" --query taskDefinition > "$RUNNER_TEMP/td.json"
           jq --arg d "$DIGEST" --arg f "$family" '{family: $f, containerDefinitions: (.containerDefinitions | map(.image |= sub("@sha256:[a-f0-9]{64}$"; "@" + $d))),
               taskRoleArn, executionRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform} | with_entries(select(.value != null))' \
             "$RUNNER_TEMP/td.json" > "$RUNNER_TEMP/copy.json"
           jq -e --arg d "$DIGEST" '.containerDefinitions | length == 1 and (.[0].image | endswith("@" + $d))' "$RUNNER_TEMP/copy.json" >/dev/null || { echo "::error::the migration's image is not by digest in its repository"; exit 1; }
           copy=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/copy.json" --query taskDefinition.taskDefinitionArn --output text)
-          trap 'aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || true' EXIT
           task=$(aws ecs run-task --cluster "$cluster" --task-definition "$copy" --launch-type FARGATE --count 1 --started-by "deploy-$GITHUB_RUN_ID" \
             --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --query 'tasks[0].taskArn' --output text)
-          [ -n "$task" ] && [ "$task" != None ] || { echo "::error::the migration task did not start"; exit 1; }
+          [ -n "$task" ] && [ "$task" != None ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || true; echo "::error::the migration task did not start"; exit 1; }
           echo "migration task $task"
-          aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$task"
+          # Up to 45 minutes (an index build can be slow; the CLI's waiter gives up at 10 while the task runs on)
+          status=""
+          for _ in $(seq 1 270); do
+            status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text)
+            [ "$status" = STOPPED ] && break
+            sleep 10
+          done
+          [ "$status" = STOPPED ] || { echo "::error::the migration task $task still runs after 45 minutes; nothing was deployed. Watch it in the ECS console, then run the deploy again once it stopped (RUNBOOK-deploy.md §4)"; exit 1; }
+          aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || true
           read -r code reason < <(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output text --query 'tasks[0].[containers[0].exitCode,stoppedReason]')
-          aws logs get-log-events --log-group-name "/xr/$STAGE/app" --log-stream-name "migrate/migrate/${task##*/}" --limit 40 --query 'events[].message' --output text || echo "(the migration's log lines could not be read)"
-          [ "$code" = 0 ] || { echo "::error::the migration failed (exit $code: $reason); nothing was deployed and the service still runs the earlier digest (RUNBOOK-deploy.md, a failed migration)"; exit 1; }
+          # Its lines stay in CloudWatch (they can name the database host): this public log shows only the outcome
+          [ "$code" = 0 ] || { echo "::error::the migration failed (exit $code: $reason); nothing was deployed and the service still runs the earlier digest. Its lines: CloudWatch /xr/$STAGE/app, stream migrate/migrate/${task##*/} (RUNBOOK-deploy.md §4)"; exit 1; }
           echo "migration done on $stack"
+      - name: AWS credentials by OpenID Connect (one hour; masked)
+        run: |
+          set -euo pipefail
+          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$tok"
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB" --web-identity-token "$tok" --duration-seconds 3600 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+          { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+          echo "ACCOUNT=$(printf '%s' "$ROLE_ARN" | cut -d: -f5)" >> "$GITHUB_ENV"
       - name: the service runs the new digest (tools/rollback.sh; ECS circuit breaker with rollback)
         run: bash "$STUDIO/tools/rollback.sh" "$DIGEST" --stage "$STAGE"
-      - name: smoke test (tools/deploy-smoke.sh; staging runs PLATFORM_ENVIRONMENT=test)
+      - name: smoke test (tools/deploy-smoke.sh; staging runs PLATFORM_ENVIRONMENT=test); on failure, the earlier digest back
         env:
           URL: ${{ vars.STAGING_URL }}
           SMOKE_EXPECT_ENVIRONMENT: test
           SMOKE_INSECURE: ${{ vars.STAGING_SELF_SIGNED }}
           SMOKE_FIRM_URL: ${{ vars.STAGING_FIRM_URL }}
         run: |
-          [ -n "$URL" ] || { echo "::error::the repository variable STAGING_URL is not set"; exit 1; }
-          bash "$STUDIO/tools/deploy-smoke.sh" "$URL" || { echo "::error::staging failed its smoke test: production is not deployed. Roll staging back with tools/rollback.sh <earlier digest> --stage staging (RUNBOOK-deploy.md)"; exit 1; }
+          if [ -n "$URL" ] && bash "$STUDIO/tools/deploy-smoke.sh" "$URL"; then exit 0; fi
+          [ -n "$URL" ] || echo "::error::the repository variable STAGING_URL is not set"
+          echo "::error::staging failed its smoke test: putting $PREVIOUS back; production is not deployed"
+          bash "$STUDIO/tools/rollback.sh" "$PREVIOUS" --stage "$STAGE" || echo "::error::the way back failed too: run tools/rollback.sh $PREVIOUS --stage staging (RUNBOOK-deploy.md §3)"
+          exit 1
 
   production:
     needs: [gate, build, staging]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
     # P-875: the environment's required reviewer (the founder) approves before this job starts; its token's subject is
-    # environment:production, the third subject the role trusts
+    # environment:production, the only subject production's role trusts
     environment: production
     permissions: { contents: read, id-token: write }
+    concurrency: { group: deploy-production, cancel-in-progress: false }
     env:
       STAGE: production
       DIGEST: ${{ needs.build.outputs.digest }}
+      ROLE_ARN: ${{ vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
           ref: ${{ needs.gate.outputs.sha }}
       - name: AWS credentials by OpenID Connect (one hour; masked)
-        env:
-          ROLE: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
           set -euo pipefail
           tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
           echo "::add-mask::$tok"
-          read -r key secret session < <(aws sts assume-role-with-web-identity --role-arn "$ROLE" \
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
             --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB" --web-identity-token "$tok" --duration-seconds 3600 \
             --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
           for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
           { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
-          echo "ACCOUNT=$(printf '%s' "$ROLE" | cut -d: -f5)" >> "$GITHUB_ENV"
+          echo "ACCOUNT=$(printf '%s' "$ROLE_ARN" | cut -d: -f5)" >> "$GITHUB_ENV"
+      - name: refuse a digest staging does not run now (a late re-run of an older deploy)
+        run: |
+          set -euo pipefail
+          now=$(bash "$STUDIO/tools/rollback.sh" --current --stage staging)
+          [ "$now" = "$DIGEST" ] || { echo "::error::staging runs $now, not this run's $DIGEST: production deploys only what staging runs now (start a new deploy)"; exit 1; }
+      - name: the digest running now (the way back if the smoke test fails)
+        run: |
+          set -euo pipefail
+          printf '%s' "$DIGEST" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::no digest from the build"; exit 1; }
+          previous=$(bash "$STUDIO/tools/rollback.sh" --current --stage "$STAGE")
+          echo "PREVIOUS=$previous" >> "$GITHUB_ENV"
+          echo "xr-$STAGE runs $previous now; deploying $DIGEST"
       - name: migration task (prisma migrate deploy) from the new image, before any task serves it
         run: |
           set -euo pipefail
           stack="xr-$STAGE"; family="xr-$STAGE-migrate-deploy"
-          printf '%s' "$DIGEST" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::no digest from the build"; exit 1; }
           res=$(aws cloudformation list-stack-resources --stack-name "$stack" --output text \
             --query "StackResourceSummaries[?ResourceType=='AWS::ECS::Cluster' || ResourceType=='AWS::ECS::TaskDefinition'].[ResourceType,LogicalResourceId,PhysicalResourceId]")
           cluster=$(printf '%s\n' "$res" | awk '$1=="AWS::ECS::Cluster"{print $3}')
@@ -235,30 +270,51 @@ jobs:
           sg=$(out AppMigrateSecurityGroup); subnets=$(out AppAppSubnets)
           [ -n "$sg" ] && [ -n "$subnets" ] || { echo "::error::$stack: no migration security group or app subnets in its outputs"; exit 1; }
           # A copy of the stack's own migration task definition, only the image's digest changed (same repository,
-          # roles, secrets, settings, logs); CloudFormation's own revision gets the digest in the next step
+          # roles, secrets, settings, logs); CloudFormation's own revision gets the digest in the service step
           aws ecs describe-task-definition --task-definition "$td" --query taskDefinition > "$RUNNER_TEMP/td.json"
           jq --arg d "$DIGEST" --arg f "$family" '{family: $f, containerDefinitions: (.containerDefinitions | map(.image |= sub("@sha256:[a-f0-9]{64}$"; "@" + $d))),
               taskRoleArn, executionRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform} | with_entries(select(.value != null))' \
             "$RUNNER_TEMP/td.json" > "$RUNNER_TEMP/copy.json"
           jq -e --arg d "$DIGEST" '.containerDefinitions | length == 1 and (.[0].image | endswith("@" + $d))' "$RUNNER_TEMP/copy.json" >/dev/null || { echo "::error::the migration's image is not by digest in its repository"; exit 1; }
           copy=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/copy.json" --query taskDefinition.taskDefinitionArn --output text)
-          trap 'aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || true' EXIT
           task=$(aws ecs run-task --cluster "$cluster" --task-definition "$copy" --launch-type FARGATE --count 1 --started-by "deploy-$GITHUB_RUN_ID" \
             --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$sg],assignPublicIp=DISABLED}" --query 'tasks[0].taskArn' --output text)
-          [ -n "$task" ] && [ "$task" != None ] || { echo "::error::the migration task did not start"; exit 1; }
+          [ -n "$task" ] && [ "$task" != None ] || { aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || true; echo "::error::the migration task did not start"; exit 1; }
           echo "migration task $task"
-          aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$task"
+          # Up to 45 minutes (an index build can be slow; the CLI's waiter gives up at 10 while the task runs on)
+          status=""
+          for _ in $(seq 1 270); do
+            status=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].lastStatus' --output text)
+            [ "$status" = STOPPED ] && break
+            sleep 10
+          done
+          [ "$status" = STOPPED ] || { echo "::error::the migration task $task still runs after 45 minutes; nothing was deployed. Watch it in the ECS console, then run the deploy again once it stopped (RUNBOOK-deploy.md §4)"; exit 1; }
+          aws ecs deregister-task-definition --task-definition "$copy" >/dev/null || true
           read -r code reason < <(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --output text --query 'tasks[0].[containers[0].exitCode,stoppedReason]')
-          aws logs get-log-events --log-group-name "/xr/$STAGE/app" --log-stream-name "migrate/migrate/${task##*/}" --limit 40 --query 'events[].message' --output text || echo "(the migration's log lines could not be read)"
-          [ "$code" = 0 ] || { echo "::error::the migration failed (exit $code: $reason); nothing was deployed and the service still runs the earlier digest (RUNBOOK-deploy.md, a failed migration)"; exit 1; }
+          # Its lines stay in CloudWatch (they can name the database host): this public log shows only the outcome
+          [ "$code" = 0 ] || { echo "::error::the migration failed (exit $code: $reason); nothing was deployed and the service still runs the earlier digest. Its lines: CloudWatch /xr/$STAGE/app, stream migrate/migrate/${task##*/} (RUNBOOK-deploy.md §4)"; exit 1; }
           echo "migration done on $stack"
+      - name: AWS credentials by OpenID Connect (one hour; masked)
+        run: |
+          set -euo pipefail
+          tok=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          echo "::add-mask::$tok"
+          read -r key secret session < <(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name "gh-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB" --web-identity-token "$tok" --duration-seconds 3600 \
+            --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]' --output text)
+          for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
+          { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
+          echo "ACCOUNT=$(printf '%s' "$ROLE_ARN" | cut -d: -f5)" >> "$GITHUB_ENV"
       - name: the service runs the new digest (tools/rollback.sh; ECS circuit breaker with rollback)
         run: bash "$STUDIO/tools/rollback.sh" "$DIGEST" --stage "$STAGE"
-      - name: smoke test (tools/deploy-smoke.sh; production, with a firm address)
+      - name: smoke test (tools/deploy-smoke.sh; production, with a firm address); on failure, the earlier digest back
         env:
           URL: ${{ vars.PRODUCTION_URL }}
           SMOKE_EXPECT_ENVIRONMENT: production
           SMOKE_FIRM_URL: ${{ vars.PRODUCTION_FIRM_URL }}
         run: |
-          [ -n "$URL" ] || { echo "::error::the repository variable PRODUCTION_URL is not set"; exit 1; }
-          bash "$STUDIO/tools/deploy-smoke.sh" "$URL" || { echo "::error::production failed its smoke test. Roll back now: tools/rollback.sh <the digest it ran before, printed above> (RUNBOOK-deploy.md)"; exit 1; }
+          if [ -n "$URL" ] && bash "$STUDIO/tools/deploy-smoke.sh" "$URL"; then exit 0; fi
+          [ -n "$URL" ] || echo "::error::the repository variable PRODUCTION_URL is not set"
+          echo "::error::production failed its smoke test: putting $PREVIOUS back"
+          bash "$STUDIO/tools/rollback.sh" "$PREVIOUS" --stage "$STAGE" || echo "::error::the way back failed too: run tools/rollback.sh $PREVIOUS now (RUNBOOK-deploy.md §3)"
+          exit 1
