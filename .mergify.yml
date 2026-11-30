@@ -266,6 +266,11 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-automation.prisma"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-automation__*/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-custom:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-custom.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-custom__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
       mig-platform-entitlements:
         include:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-entitlements.prisma"
@@ -310,6 +315,11 @@ scopes:
         include:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-system.prisma"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-system__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-tasks:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-tasks.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-tasks__*/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
       mig-platform-web-address:
         include:
@@ -390,6 +400,7 @@ scopes:
     mig-pathways: 1
     mig-platform: 1
     mig-platform-automation: 1
+    mig-platform-custom: 1
     mig-platform-entitlements: 1
     mig-platform-files: 1
     mig-platform-import: 1
@@ -399,6 +410,7 @@ scopes:
     mig-platform-register: 1
     mig-platform-support: 1
     mig-platform-system: 1
+    mig-platform-tasks: 1
     mig-platform-web-address: 1
     mig-proposals: 1
     mig-review: 1
@@ -454,6 +466,15 @@ priority_rules:
       - -label = records
     priority: high
     allow_checks_interruption: false
+  # P-863 (fresh review): a lab PR that joined the product queue (one file outside the pipeline paths) waits behind every
+  # product PR there, so product merges first in that queue too. Listed last: a lab fix to main (fixes-main, above) keeps
+  # its high priority. No allow_checks_interruption: it never restarts a running batch.
+  - name: lab-last
+    conditions:
+      - title ~= (?i)(\blab\b|\bLR-\d+|^(tooling|pipeline|ship-security|cleanup)\b)
+      - -label = records
+    priority: low
+    allow_checks_interruption: false
 
 queue_rules:
   - name: verdicts
@@ -492,6 +513,12 @@ queue_rules:
       # comment lines above it.
       - check-success = pr-rules
       - -label=records
+      # P-863 (fresh review): a lab PR with one file outside the pipeline paths (a .gitignore, a studio test, a B119 script;
+      # 7 of 17 recent lab PRs) joins this queue, so the brake holds it here too: a lab title (the lanes' title forms, the
+      # same words product-brake.py and lab-cap.py read) needs product-brake green, as in the pipeline queue.
+      - or:
+          - check-success = product-brake
+          - -title ~= (?i)(\blab\b|\bLR-\d+|^(tooling|pipeline|ship-security|cleanup)\b)
       # P-717 (a), P-861: a PR whose every file is pipeline work goes to the queue "pipeline" (listed after product), never
       # a product batch: this clause keeps it out. Fast route (P-847): pipeline work plus records counts as pipeline work.
       - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
@@ -548,6 +575,20 @@ queue_rules:
       # (no paths filter; only Mergify's own mergify/* batch branches skip it, and they never meet queue_conditions).
       - check-success = pr-rules
       - -label=records
+      # P-863 (founder A461, 29 Nov: "some enforced rule ... not a hypothesis"): the product brake. While the median
+      # approve-to-merge of the last 6 product merges is over 45 min and a product PR waits, product-brake.py
+      # (product-brake.yml: each merge, label and push, and every 30 min) posts the status product-brake as failure on the
+      # labelled PRs that are not product, so a pipeline (lab) PR waits out of this queue until it drops; product PRs never
+      # need it. The one exception (P-214, fixes to the checks themselves): a "Fixes main:" line (the fixes-main rule's own
+      # pattern) AND a change to the brake or queue files themselves, so a lab PR cannot pass by writing the line alone
+      # (review round 1). Not proven true by any check: the Lead reads it (P-214). A broken check outside these files while
+      # the brake is on: take the label off the waiting product PRs (the unlabeled run frees the brake at once) or merge
+      # the fix by hand (lead-merge.sh). Test: check-queue-rules.py, check-product-brake.sh.
+      - or:
+          - check-success = product-brake
+          - and:
+              - body ~= (?im)^[\s>*-]*(\d+[.)][ \t]+)?(\*\*|__)?Fixes main(\*\*|__)?[ \t]*:[ \t*_`]*(?!(none|no|n/a)(?![a-z0-9/-]))[^\s*_`]
+              - files ~= ^(\.mergify\.yml|\.github/workflows/(product-brake|queue-gate)\.yml|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/(product-brake\.py|queue-gate\.sh))$
       - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       - or:
           - check-success = xfa-engine
