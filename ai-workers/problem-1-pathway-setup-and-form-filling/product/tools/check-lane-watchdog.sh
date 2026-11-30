@@ -40,6 +40,44 @@ printf '{"not": "a list"}' > "$W/bad.json"; rc=$(LANE_WATCHDOG_GH="$W/bin/gh" py
 ok "unreadable input: exit 2, said (ACT), nothing judged" "$([ "$rc" = 2 ] && grep -q '^ACT   lane-watchdog: the open PRs could not be read' "$W/out" && echo 1 || echo 0)" "rc $rc; $(cat "$W/out")"
 ok "merge-wake.py stays a script (its main runs only when run, so lane-watchdog can import its helpers)" "$(grep -q '^if __name__ == "__main__":' "$TOOLS/merge-wake.py" && grep -q 'merge-wake.py' "$LW" && echo 1 || echo 0)" ""
 
+# Review M2 on #4399: the --fetch path against a stand-in gh serving canned GitHub answers by path.
+cat > "$W/fakegh.py" <<'GH'
+import json, os, sys
+a = sys.argv[1:]; log = os.environ["FAKE_LOG"]
+open(log, "a").write(" ".join(a) + "\n")
+A, D, E = "a" * 40, "d" * 40, "e" * 40
+if "-X" in a: print("{}"); sys.exit(0)
+path = next(x for x in a if x.startswith("repos/"))
+def pr(n, ref, sha, repo="o/r", labels=()):
+    return {"number": n, "title": f"t{n}", "head": {"ref": ref, "sha": sha, "repo": {"full_name": repo} if repo else None}, "labels": [{"name": l} for l in labels]}
+if path.startswith("repos/o/r/pulls?"):
+    out = [pr(201, "claude/a", A), pr(202, "claude/b", A, "evil/fork"), pr(203, "lead/x", A), pr(204, "claude/c", A, labels=["records"]), pr(205, "claude/d", D), pr(206, "claude/e", E), pr(207, "claude/gone", A, None)]
+elif path.startswith("repos/o/r/commits/") and "/check-runs" not in path:
+    sha = path.split("/")[4].split("?")[0]; out = {"commit": {"committer": {"date": os.environ["T_OLD"] if sha != E else os.environ["T_NEW"]}}}
+elif "/actions/workflows/ci.yml/runs" in path:
+    out = {"workflow_runs": [{"id": 9, "status": "completed", "conclusion": "failure", "head_branch": "claude/a", "head_repository": {"full_name": "o/r"}}] if "claude/a" in path else []}
+elif "/actions/runs/9/jobs" in path:
+    out = {"jobs": [{"name": "fast", "conclusion": "failure"}, {"name": "types", "conclusion": "success"}, {"name": "ci", "conclusion": "failure"}]}
+elif "/check-runs" in path:
+    out = {"check_runs": [{"name": "fast", "conclusion": "failure"}, {"name": "pr-rules", "conclusion": "failure"}, {"name": "ci", "conclusion": "failure"}]} if A in path else {"check_runs": []}
+elif "/issues/205/comments" in path:
+    out = [{"body": "**Lane watchdog (throughput change 4):** no push on `" + D + "`"}]
+elif "/comments" in path:
+    out = []
+else:
+    sys.exit("unexpected " + path)
+print(json.dumps(out))
+GH
+printf '#!/usr/bin/env bash\nexec python3 %s "$@"\n' "$W/fakegh.py" > "$W/bin/fgh"; chmod +x "$W/bin/fgh"
+: > "$W/flog"; FAKE_LOG="$W/flog" T_OLD="$(iso 120)" T_NEW="$(iso 10)" LANE_WATCHDOG_GH="$W/bin/fgh" python3 -I "$LW" --fetch --repo o/r --post --now "$NOW" --app-view "$W/none" > "$W/out" 2>&1; rc=$?
+ok "--fetch: this repository's quiet claude/* PRs are named (#201, #205); a fork, a lead/ branch, a records PR, a deleted fork and a fresh push are not" "$([ "$rc" = 0 ] && grep -q '^QUIET #201 ' "$W/out" && grep -q '^QUIET #205 ' "$W/out" && ! grep -qE '#20(2|3|4|6|7)\b' "$W/out" && echo 1 || echo 0)" "rc $rc; $(cat "$W/out")"
+ok "--fetch: newest first (#205 before #201)" "$([ "$(grep -n '^QUIET #205' "$W/out" | cut -d: -f1)" -lt "$(grep -n '^QUIET #201' "$W/out" | cut -d: -f1)" ] && echo 1 || echo 0)" "$(cat "$W/out")"
+ok "--fetch (review M1): failed = ci.yml's newest run's failed jobs (fast), not the closing ci job; pr-rules is \"also red\", never re-run" "$(grep -q '^QUIET #201 .*failed: fast; also red: pr-rules' "$W/out" && echo 1 || echo 0)" "$(grep 201 "$W/out")"
+ok "--fetch (review B1): comments are read since the head's time, every page; a watchdog comment naming the head stops a second post (#205)" "$(grep -q 'issues/201/comments?since=' "$W/flog" && grep -q '^QUIET #205 .*already woken for this head' "$W/out" && ! grep -q 'POST repos/o/r/issues/205/comments' "$W/flog" && echo 1 || echo 0)" "$(grep comments "$W/flog")"
+ok "--fetch --post: one post, on #201, starting /rerun failed and naming pr-rules as also red" "$([ "$(grep -c '^api -X POST' "$W/flog")" = 1 ] && grep -q '^api -X POST repos/o/r/issues/201/comments -f body=/rerun failed$' "$W/flog" && grep -q 'Also red (not re-run here; fix or answer them): pr-rules' "$W/flog" && echo 1 || echo 0)" "$(grep -A3 POST "$W/flog")"
+FAKE_LOG="$W/flog" T_OLD="$(iso 4000)" T_NEW="$(iso 10)" LANE_WATCHDOG_GH="$W/bin/fgh" python3 -I "$LW" --fetch --repo o/r --post --now "$NOW" --app-view "$W/none" > "$W/out" 2>&1
+ok "a PR quiet for over 48 h is named, never woken (parked drafts do not take the posts)" "$(grep -q '^QUIET #201 .*quiet over 48 h: named, not woken' "$W/out" && echo 1 || echo 0)" "$(grep 201 "$W/out")"
+
 # The routine prompt passes routine-check.py (turn cap and run log, LR-104), as an enabled 30-minute routine.
 python3 - "$RT" "$W/routines.json" <<'PY'
 import json, re, sys
