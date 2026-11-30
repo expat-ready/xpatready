@@ -290,11 +290,12 @@ function KeptList({ b }: { b: Batch }) {
 
 function Result({ b }: { b: Batch }) {
   const navigate = useNavigate(), me = usePlatformStaff();
-  const s = stateWords(b.state, b.counts);
   const undoing = b.state === "UNDOING" || b.state === "UNDONE";
+  // The run's own outcome stays the first notice's title after an undo (the undo has its own notice below).
+  const s = undoing ? stateWords(b.counts.errors ? "PARTIAL" : "COMPLETED", b.counts) : stateWords(b.state, b.counts);
   return (
     <div className="flex flex-col gap-4" data-step="result">
-      <Notice tone={b.state === "COMPLETED" ? "ok" : b.state === "PARTIAL" ? "warn" : "info"} title={s.text}><span data-done>{doneWords(b.counts)}</span></Notice>
+      <Notice tone={s.tone === "ok" ? "ok" : s.tone === "warn" ? "warn" : "info"} title={s.text}><span data-done>{doneWords(b.counts)}</span></Notice>
       {b.state === "UNDOING" ? <p role="status" className="text-sm text-text" data-undoing>Undoing… the page updates when it is done.</p> : null}
       {b.state === "UNDONE" && b.undo ? <Notice tone="info" title="Undone"><span data-undone>{undoneWords(b.undo)}</span></Notice> : null}
       {b.state === "UNDONE" ? <KeptList b={b} /> : null}

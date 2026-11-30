@@ -49,7 +49,9 @@ export const RULE_WORDS: Record<string, string> = {
   linked_since: "has work linked to it since the import (a lead, call, note, booking, case or payment)", messaged_since: "was sent a message since the import",
   consent_changed: "had its consent changed since the import", undo_failed: "could not be undone (left as it is)",
 };
-export const reasonWords = (t: ImportTarget<unknown> | undefined, r: Reason) => `${t?.fields.find((f) => f.key === r.field)?.label ?? r.field}: ${RULE_WORDS[r.rule] ?? r.rule.replace(/_/g, " ")}`;
+/** A reason's field in words: the target's label, "Record" for the undo's own reasons (about the whole record), else the name. */
+const FIELD_WORDS: Record<string, string> = { record: "Record" };
+export const reasonWords = (t: ImportTarget<unknown> | undefined, r: Reason) => `${t?.fields.find((f) => f.key === r.field)?.label ?? FIELD_WORDS[r.field] ?? r.field}: ${RULE_WORDS[r.rule] ?? r.rule.replace(/_/g, " ")}`;
 
 export type ImportDeps = { db: PrismaClient; audit: AuditPort<Tx>; files: FilesPort; targets: ImportTargets<Tx>; jobs: JobPort; notifications: NotificationPort<Tx>; now?: () => Date };
 /** The outcome words of the result report (AG-18-21) and of the undo's rows. */

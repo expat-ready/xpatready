@@ -302,7 +302,7 @@ try {
   const kept = (await call("GET", `/api/platform/imports/${u3.body.id}/rows?phase=UNDO&outcome=SKIP`, { token: tR })).body;
   ok("PF-10b DW9 pass: now the resume import's undo runs: Zed and Cy removed; Ann, edited since, kept — UNDONE with 2 removed, 1 kept (AG-18-40, -41)",
     u3undo.status === 201 && v3u.state === "UNDONE" && JSON.stringify(v3u.undo) === JSON.stringify({ removed: 2, restored: 0, kept: 1, errors: 0 }) && contact("crash@x.test") === null && contact("cy@x.test") === null && contact("dup@x.test")?.name === "Ann", v3u);
-  ok("PF-10b DW9 fail: the record worked on since is not touched and is listed for the importer with its reason in words", kept.phase === "UNDO" && kept.total === 1 && kept.rows[0].row === 3 && kept.rows[0].reasons[0].words === "record: was edited since the import", kept);
+  ok("PF-10b DW9 fail: the record worked on since is not touched and is listed for the importer with its reason in words", kept.phase === "UNDO" && kept.total === 1 && kept.rows[0].row === 3 && kept.rows[0].reasons[0].words === "Record: was edited since the import", kept);
   // Import 1: the store is down while Client A is removed → the undo job stops; Undo again resumes, each record once.
   const aId = contact("a@client.test").id as string;
   unavailableRemove = aId;
@@ -317,7 +317,7 @@ try {
   const twice = await undo(tR, B1);
   ok("PF-10b DW9 fail: undo an undone import again → 409 ALREADY_UNDONE", twice.status === 409 && twice.body.code === "ALREADY_UNDONE", twice.body);
   const rep1u = csvOf(await call("GET", `/api/platform/imports/${B1}/report`, { token: tR })), rep3u = csvOf(await call("GET", `/api/platform/imports/${u3.body.id}/report`, { token: tR }));
-  ok("PF-10b DW9 pass: the report after the undo says what the undo did to each row", /^1,Created,,test_contact\/[0-9a-f-]+,,Removed,/.test(rep1u[1]) && /^2,Merged,,[^,]+,,Put back as before,/.test(rep1u[2]) && /^3,Created,,[^,]+,,Kept: record: was edited since the import,/.test(rep3u[3]), [rep1u, rep3u]);
+  ok("PF-10b DW9 pass: the report after the undo says what the undo did to each row", /^1,Created,,test_contact\/[0-9a-f-]+,,Removed,/.test(rep1u[1]) && /^2,Merged,,[^,]+,,Put back as before,/.test(rep1u[2]) && /^3,Created,,[^,]+,,Kept: Record: was edited since the import,/.test(rep3u[3]), [rep1u, rep3u]);
   ok("PF-10b DW9 pass: the person who undid is told when each undo ends; one audit line per undo started and ended, counts only",
     told(B1).length === 1 && told(u3.body.id).length === 1 && told(ul.body.id).length === 1 && lines("platform.import.undo_started") === 3 && lines("platform.import.undone") === 3 && !sql("select string_agg(summary || detail::text, ' ') from audit_event where action like 'platform.import.undo%'").includes("client.test"));
   // The window: 14 days (Sample) after the formula import finished.

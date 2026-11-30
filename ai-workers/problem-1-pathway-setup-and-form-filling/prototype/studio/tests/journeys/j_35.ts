@@ -236,7 +236,7 @@ try {
   const undoneText = (await p.locator("[data-undone]").innerText().catch(() => "")).trim(), keptWhy = (await p.locator("[data-kept-reason]").allInnerTexts().catch(() => [] as string[])).map((x) => x.trim());
   await shot(p, "w9-undone-1440");
   ok("J-35 W9: Undo this import, confirmed → \"Undone: 1 removed, 1 put back as before, 1 kept (worked on since the import).\" and Ben's row kept with its reason",
-    undoneOk && undoneText === "Undone: 1 removed, 1 put back as before, 1 kept (worked on since the import)." && keptWhy.length === 1 && keptWhy[0] === "record: was edited since the import", { undoneText, keptWhy });
+    undoneOk && undoneText === "Undone: 1 removed, 1 put back as before, 1 kept (worked on since the import)." && keptWhy.length === 1 && keptWhy[0] === "Record: was edited since the import", { undoneText, keptWhy });
   const k2 = await db.foPerson.findUniqueOrThrow({ where: { id: known.id } }), anaGone = ana ? !(await db.foPerson.findUnique({ where: { id: ana.id } })) : false, ben2 = ben ? await db.foPerson.findUnique({ where: { id: ben.id } }) : null;
   const anaLive = ana ? sql(`select count(*) from msg_consent where subject_id = '${ana.id}' and purpose = 'MARKETING' and withdrawn_at is null`) : "x";
   const again2 = await post(TR, `/platform/imports/${batchId}/undo`, { confirm: true });
