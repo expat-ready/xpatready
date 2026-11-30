@@ -4,7 +4,7 @@
 // stays); a section that would have no header of a kind it shows (default; first page with `titlePg`; even pages with the
 // document's `evenAndOddHeaders`) and inherits none from an earlier section gets our header, which holds only the mark.
 // The mark is a plain bold line at the top and a diagonal watermark shape (VML `textpath`, the form Word writes for its
-// own watermarks). It runs on bytes our own render produced (already through the size caps and the allowlist), never on
+// own watermarks). Tracked page-setup changes are dropped from the preview first (see markPreview). It runs on bytes our own render produced (already through the size caps and the allowlist), never on
 // an upload. A header that is not a `w:hdr` part is refused (`Unmarkable`), never sent unmarked.
 import PizZip from "pizzip";
 
@@ -39,8 +39,13 @@ const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).e
 /** The rendered .docx with the mark on every page. Throws Unmarkable. */
 export function markPreview(bytes: Uint8Array): Uint8Array {
   const zip = new PizZip(bytes);
-  const docXml = zip.file("word/document.xml")?.asText();
-  if (!docXml) throw new Unmarkable("no word/document.xml");
+  const raw = zip.file("word/document.xml")?.asText();
+  if (!raw) throw new Unmarkable("no word/document.xml");
+  // Review round 1, Important 1: a tracked page-setup change (`w:sectPrChange`) holds the section's OLD `w:sectPr`, whose
+  // close would end the section's match early and lend it the old header references. The preview drops that history
+  // (a preview is never sent), so only the live section is read and marked.
+  const docXml = raw.replace(/<w:sectPrChange\b[^>]*?(?:\/>|>[^]*?<\/w:sectPrChange>)/g, "");
+  if (/<w:sectPrChange\b/.test(docXml)) throw new Unmarkable("a tracked page-setup change could not be read");
   const relsName = "word/_rels/document.xml.rels";
   let rels = zip.file(relsName)?.asText() ?? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>`;
   const targets = new Map([...rels.matchAll(/<Relationship\b[^>]*>/g)].map((m) => [attr(m[0], "Id") ?? "", m[0]]));
@@ -85,6 +90,6 @@ export function markPreview(bytes: Uint8Array): Uint8Array {
     const types = zip.file("[Content_Types].xml")?.asText() ?? "";
     zip.file("[Content_Types].xml", types.replace(/<\/Types>\s*$/, `<Override PartName="/word/${part}" ContentType="${HEADER_CT}"/></Types>`));
     zip.file("word/document.xml", declare(doc, /<w:document\b[^>]*>/, ["r"]));
-  }
+  } else if (docXml !== raw) zip.file("word/document.xml", docXml);
   return new Uint8Array(zip.generate({ type: "uint8array", compression: "DEFLATE" }));
 }

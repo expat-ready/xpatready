@@ -7,8 +7,10 @@
 // retainer, no version, no file, no audit line, no event. Without a record, Sample values fill it.
 // "Send me a test" emails the same preview to the caller's own staff email, "[Test]" in the subject; the body names no
 // address (an unknown field is refused, named). It is noted on the template's history (one audit line on
-// fo_retainer_template, inside the same transaction as the hand-over to the MailPort), never on a client record: the line
-// holds no prospect, person or address.
+// fo_retainer_template), never on a client record: the line holds no prospect, person or address. With the app's mail
+// sender (`sendIn`: the outbox row in the caller's transaction) the note and the email are written together and the email
+// is dispatched after the commit, so a rolled-back note sends nothing; a port without it (a fake) sends first, then the
+// note is written in its own short transaction (review round 1, Important 2). The firm's daily cap holding it is said.
 // The service's methods are read through its instance (`Retainers` keeps them private; two open PRs change service.ts,
 // P-526b): one source for the values, the visibility and the gaps.
 import { Inject, Injectable, Optional } from "@nestjs/common";
@@ -42,6 +44,9 @@ export const SAMPLE = {
   client: "Sample Client", email: "client@sample.invalid", phone: "+1 555 0100", representative: "Sample Representative",
   licensingBody: "Sample licensing body", licence: "Sample-000000", fee: { label: "Professional fee (Sample)", amountMinor: 250000n, when: "ON_SIGNING" as const, dueOn: null },
 };
+
+/** The gap labels a person reads where the placeholder list's own label names template syntax (review round 1, Nit 4). */
+const PLAIN: Record<string, string> = { fees: "Fee", signerPersonId: "Who signs", representativeStaffId: "Representative (licensed)" };
 
 export type Gap = { field: string; label: string; says: string; blocksSend: boolean };
 export type Preview = {
@@ -108,7 +113,7 @@ export class RetainerPreview {
   /** What would block Send, then each placeholder the template prints that this record leaves empty. */
   private gaps(values: Record<string, unknown>, signerId: string | null, placeholders: string[], repOk: boolean): Gap[] {
     const c = this.retainers.completeness(values, signerId, placeholders, true);
-    const label = (n: string) => PLACEHOLDERS.find((p) => p.name === n)?.label ?? n;
+    const label = (n: string) => PLAIN[n] ?? PLACEHOLDERS.find((p) => p.name === n)?.label ?? n;
     const out: Gap[] = Object.entries(c.blockers).map(([field, says]) => ({ field, label: label(field), says, blocksSend: true }));
     if (!repOk) out.push({ field: "representativeStaffId", label: "Representative (licensed)", says: "Choose the representative.", blocksSend: true });
     for (const n of c.missing) if (!out.some((g) => g.field === n)) out.push({ field: n, label: label(n), says: `${label(n)} is missing.`, blocksSend: false });
@@ -129,7 +134,7 @@ export class RetainerPreview {
   }
 
   /** "Send me a test": the preview to the caller's own staff email, noted on the template's history only. */
-  async sendTest(ctx: StaffContext, templateId: string, body: Record<string, unknown>): Promise<{ sentTo: string; subject: string }> {
+  async sendTest(ctx: StaffContext, templateId: string, body: Record<string, unknown>): Promise<{ sentTo: string; subject: string; held: boolean }> {
     const p = await this.preview(ctx, templateId, body);
     if (!this.mail) return problem(503, "Email is not set up", "Email is not set up on this copy, so nothing was sent.", { code: "NO_MAIL" });
     const [me, firm] = await Promise.all([
@@ -138,14 +143,23 @@ export class RetainerPreview {
     ]);
     if (!me?.email) return problem(409, "Not possible now", "Your account has no email to send the test to.", { code: "NO_OWN_EMAIL" });
     const subject = `[Test] ${p.template.name} (preview, version ${p.template.version})`.slice(0, 200);
-    await this.db.$transaction(async (tx) => {
-      await this.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: "retainer.template.test_sent", entity: "fo_retainer_template", entityKey: p.template.id,
-        summary: `Test preview sent to the sender's own email (version ${p.template.version})`, detail: { templateId: p.template.id, version: p.template.version, sampleRecord: p.record.kind === "SAMPLE" }, before: null, after: null });
-      await this.mail!.send({ firmId: ctx.firmId, to: me.email, replyTo: firm.contactEmail, class: "TRANSACTIONAL", templateKey: "retainer.preview_test", subject,
-        text: `This is a test of the template "${p.template.name}" (version ${p.template.version}), filled with ${p.record.kind === "SAMPLE" ? "Sample details" : "a record you chose"}. It is marked "${MARK}" and was sent only to you.\n`,
-        attachments: [{ filename: p.filename, contentType: p.contentType, bytes: p.bytes }] });
-    });
-    return { sentTo: me.email, subject };
+    const message = { firmId: ctx.firmId, to: me.email, replyTo: firm.contactEmail, class: "TRANSACTIONAL" as const, templateKey: "retainer.preview_test", subject,
+      text: `This is a test of the template "${p.template.name}" (version ${p.template.version}), filled with ${p.record.kind === "SAMPLE" ? "Sample details" : "a record you chose"}. It is marked "${MARK}" and was sent only to you.\n`,
+      attachments: [{ filename: p.filename, contentType: p.contentType, bytes: p.bytes }] };
+    const note = (tx: Tx) => this.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: "retainer.template.test_sent", entity: "fo_retainer_template", entityKey: p.template.id,
+      summary: `Test preview sent to the sender's own email (version ${p.template.version})`, detail: { templateId: p.template.id, version: p.template.version, sampleRecord: p.record.kind === "SAMPLE" }, before: null, after: null });
+    const mail = this.mail as MailPort & { sendIn?: (tx: Tx, m: typeof message) => Promise<{ held?: boolean; dispatch: () => Promise<void> }> };
+    let held: boolean;
+    if (typeof mail.sendIn === "function") {
+      const out = await this.db.$transaction(async (tx) => { await note(tx); return mail.sendIn!(tx, message); });
+      held = out.held === true;
+      await out.dispatch();
+    } else {
+      const out = await mail.send(message) as { held?: boolean };
+      held = out?.held === true;
+      await this.db.$transaction(async (tx) => { await note(tx); });
+    }
+    return { sentTo: me.email, subject, held };
   }
 }
 

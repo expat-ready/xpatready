@@ -58,7 +58,9 @@ function marksEverySection(b: Uint8Array): { sections: number; unmarked: string[
   const zip = new PizZip(b), doc = zip.file("word/document.xml")?.asText() ?? "", rels = zip.file("word/_rels/document.xml.rels")?.asText() ?? "";
   const target = (rid: string) => new RegExp(`<Relationship\\b[^>]*Id="${rid}"[^>]*Target="([^"]+)"`).exec(rels)?.[1] ?? new RegExp(`<Relationship\\b[^>]*Target="([^"]+)"[^>]*Id="${rid}"`).exec(rels)?.[1];
   const held: Record<string, string> = {}, unmarked: string[] = [];
-  const sects = [...doc.matchAll(/<w:sectPr\b[^>]*?(?:\/>|>([^]*?)<\/w:sectPr>)/g)];
+  // As Word reads it: a tracked page-setup change's old w:sectPr is history, not the section (review round 1, Important 1).
+  const live = doc.replace(/<w:sectPrChange\b[^>]*?(?:\/>|>[^]*?<\/w:sectPrChange>)/g, "");
+  const sects = [...live.matchAll(/<w:sectPr\b[^>]*?(?:\/>|>([^]*?)<\/w:sectPr>)/g)];
   sects.forEach((s, i) => {
     const inner = s[1] ?? "";
     for (const r of inner.matchAll(/<w:headerReference\b[^>]*>/g)) {
@@ -81,6 +83,17 @@ function withOwnHeader(): Uint8Array {
   zip.file("[Content_Types].xml", zip.file("[Content_Types].xml")!.asText().replace("</Types>", `<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>`));
   const doc = zip.file("word/document.xml")!.asText().replace("<w:document ", `<w:document xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" `)
     .replace("<w:body>", `<w:body><w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:titlePg/></w:sectPr></w:pPr></w:p>`);
+  zip.file("word/document.xml", doc);
+  return new Uint8Array(zip.generate({ type: "uint8array", compression: "DEFLATE" }));
+}
+
+/** A template whose section has no header now, but a tracked page-setup change whose OLD settings named the firm's header
+ *  (Word writes this when "Track changes" is on and a header is removed): review round 1, Important 1. */
+function withTrackedPageSetup(): Uint8Array {
+  const zip = new PizZip(withOwnHeader());
+  const doc = zip.file("word/document.xml")!.asText()
+    .replace(`<w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:titlePg/></w:sectPr>`, `<w:sectPr><w:sectPrChange w:id="1" w:author="Sample" w:date="2026-11-30T00:00:00Z"><w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr></w:sectPrChange></w:sectPr>`)
+    .replace(/<w:sectPr\/><\/w:body>/, `<w:sectPr><w:sectPrChange w:id="2" w:author="Sample" w:date="2026-11-30T00:00:00Z"><w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr></w:sectPrChange></w:sectPr></w:body>`);
   zip.file("word/document.xml", doc);
   return new Uint8Array(zip.generate({ type: "uint8array", compression: "DEFLATE" }));
 }
@@ -145,6 +158,16 @@ try {
   const m2 = marksEverySection(own2.bytes), hdr = new PizZip(own2.bytes).file("word/header1.xml")?.asText() ?? "";
   ok("FO-5p D2 pass: with the firm's own header and a different first page over two sections, every section's pages carry the mark and the firm's header stays",
     m2.sections === 2 && m2.unmarked.length === 0 && hdr.includes("Firm letterhead (Sample)") && hdr.includes(MARK), m2);
+  const tracked = withTrackedPageSetup();
+  const own3 = await preview.preview(R, (await svc.uploadTemplate(R, { name: "Tracked page setup (Sample)" }, { bytes: tracked, size: 3000 })).id, { prospectId: mine, fees: FEE });
+  const m3 = marksEverySection(own3.bytes);
+  ok("FO-5p D2 pass (review round 1, Important 1): a template with a tracked page-setup change (its old settings name a header, the live section has none) is marked on every section",
+    m3.sections === 2 && m3.unmarked.length === 0 && !new PizZip(own3.bytes).file("word/document.xml")!.asText().includes("sectPrChange"), m3);
+  const fooled = new PizZip(tracked);
+  fooled.file("word/header1.xml", fooled.file("word/header1.xml")!.asText().replace("</w:hdr>", `<w:p><w:r><w:t>${MARK}</w:t></w:r><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textpath string="${MARK}"/></v:shape></w:pict></w:r></w:p></w:hdr>`));
+  const mFooled = marksEverySection(new Uint8Array(fooled.generate({ type: "uint8array" })));
+  ok("FO-5p D2 fail (review round 1, Important 1): marking only the header the tracked change names (the round-1 code's result) is caught: the live sections show no mark",
+    mFooled.unmarked.length === 2, mFooled);
   const unmarkedTemplate = marksEverySection(withOwnHeader());
   ok("FO-5p D2 fail: the check itself finds an unmarked file (the same template before marking: no mark on any section: both default headers and the first page)", unmarkedTemplate.unmarked.length === 3, unmarkedTemplate);
   const sample = await preview.preview(R, tpl.id, {}), sampleText = bodyText(sample.bytes);
@@ -162,8 +185,8 @@ try {
   const noFee = await preview.preview(R, tpl.id, { prospectId: mine });
   sql(`update fo_person set phone = null where id = (select subject_person_id from fo_prospect where id = '${mine}')`);
   const noPhone = await preview.preview(R, tpl.id, { prospectId: mine, fees: FEE });
-  ok("FO-5p D3 pass: with no fee amount, the gaps beside the download list the fee as blocking Send, in plain words",
-    noFee.gaps.some((g) => g.field === "fees" && g.blocksSend && /Fee is missing/.test(g.says)), noFee.gaps);
+  ok("FO-5p D3 pass: with no fee amount, the gaps beside the download list the fee as blocking Send, in plain words (labelled \"Fee\", never template syntax: review round 1, Nit 4)",
+    noFee.gaps.some((g) => g.field === "fees" && g.blocksSend && /Fee is missing/.test(g.says) && g.label === "Fee") && noFee.gaps.every((g) => !/[{}]/.test(g.label + g.says)), noFee.gaps);
   ok("FO-5p D3 pass: a printed value the record leaves empty (the client's phone) is listed as missing, not blocking",
     noPhone.gaps.some((g) => g.field === "client.phone" && !g.blocksSend && /phone/i.test(g.says)), noPhone.gaps);
   ok("FO-5p D3 fail: with the fee filled, no fee gap is listed; the Sample preview lists no gap at all",
@@ -206,6 +229,22 @@ try {
   const noMail = await refusal(() => new RetainerPreview(db, svc, files, null).sendTest(R, tpl.id, {}));
   ok("FO-5p D5 fail: the Case Officer cannot send a test of the Owner's prospect (404), and a copy with no mail port says so (503), sending nothing",
     asOTest?.status === 404 && noMail?.status === 503 && mail.sent.length === before + 1, { asOTest: asOTest?.status, noMail: noMail?.status });
+
+  // The app's mail sender (sendIn: the outbox row in the caller's transaction; review round 1, Important 2 and Nit 5).
+  const notes = () => count("audit_event", `action = 'retainer.template.test_sent'`);
+  let dispatchedAfter = -1, inTx = 0;
+  const withSendIn = { send: async () => { throw new Error("send must not be called when sendIn exists"); },
+    sendIn: async (_tx: unknown, m: { to: string }) => { inTx++; if (m.to !== R_EMAIL) throw new Error("not the caller"); return { messageId: "m-1", held: true, dispatch: async () => { dispatchedAfter = notes(); } }; } };
+  const n0 = notes();
+  const viaIn = await new RetainerPreview(db, svc, files, withSendIn as never).sendTest(R, tpl.id, {});
+  ok("FO-5p D5 pass: with the app's sender, the note and the outbox row are written in one transaction and the email is dispatched only after its commit (the note is already visible then); a held email is said (held: true)",
+    inTx === 1 && notes() === n0 + 1 && dispatchedAfter === n0 + 1 && viaIn.held === true && viaIn.sentTo === R_EMAIL, { inTx, dispatchedAfter, n0, viaIn });
+  let dispatched = false;
+  const refusing = { send: async () => { throw new Error("no"); }, sendIn: async () => { throw new Error("the outbox refused it"); }, dispatch: () => { dispatched = true; } };
+  const n1 = notes();
+  const refusedIn = await refusal(() => new RetainerPreview(db, svc, files, refusing as never).sendTest(R, tpl.id, {}));
+  ok("FO-5p D5 fail: when the outbox refuses the email inside the transaction, the note rolls back with it and nothing is dispatched",
+    refusedIn !== null && notes() === n1 && !dispatched, refusedIn);
 
   // ------------------------------------------------------------------------------------- the mark on its own
   const plain = markPreview(buildDocx(["One line"]));
