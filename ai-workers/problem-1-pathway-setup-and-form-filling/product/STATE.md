@@ -2,7 +2,7 @@
 
 current_lead: local_0a6a1773-ee45-4b52-9905-00ddc554371c Lead 5 · 30 Nov 14:51 IST (after Lead 4 local_6b2eda7a at 60% context, P-565/P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 14:51 IST (clock): **Lead 4 → Lead 5 hand-over (block below). Lead 4's page before it, word for word: `history/STATE-2026-11-30-1451-lead4-before-handover.md`.**
+updated: 2026-11-30 15:23 IST (clock): **Lead 5 current; Lead 4 → Lead 5 hand-over block below. Lead 4's page before it, word for word: `history/STATE-2026-11-30-1451-lead4-before-handover.md`.**
 
 
 ## Hand-over Lead 4 → Lead 5 (14:51 IST 30 Nov; Lead 4 at 60% context, P-565)
