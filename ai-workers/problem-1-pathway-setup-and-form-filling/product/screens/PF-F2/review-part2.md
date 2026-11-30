@@ -271,3 +271,55 @@ None.
 - **Outside this diff, not counted:** a genuine conflict that outlasts the delay list is refused with the raw words "Upload-Offset conflict". The pre-fix client did the same.
 
 Verdict: Approve b3ef75bb06705e13cb2ad06b3809ace6a83398b7
+
+# Round 6 (fresh reviewer, diff-only 817891fc..bf3b85421; "Lead allows round 6: diff-only 817891fc..88b17457", the brief extends it to HEAD)
+
+**0 Important, 1 Nit, 0 Pre-existing.**
+
+Reviewed head `bf3b85421f10534646eb495e11a3a9cc1b6fb1a8`. `817891fc` is records only on top of round 5's `b3ef75bb` (this file, +59 lines), so it is the right base. I read only the diff since then (P-277, review round 2 is diff only), as three parts.
+
+## The three parts
+
+1. **88b174576, two type fixes in the suite.**
+   - `tests/check_pff2_resume_browser.ts:91`: `new Set<string>(...)`.
+   - `:336`: the `init` callback now awaits `ctx.addInitScript(...)` and returns nothing.
+   - Neither changes behaviour. Awaiting the script is, if anything, stricter: it is in place before the page opens.
+2. **647976373, the merge of origin/main (merge base for the PR now `d200c96cf`).**
+   - **The PR's own files.** Of the PR's own files, only `studio/package.json` and `package-lock.json` changed since 817891fc. `resumable-upload.ts`, `MODULE.rows/PF-F2.md` and the gate page are byte-identical. The suite differs only by commit 1 and commit 3. `git diff d200c96cf HEAD --stat` lists the same 8 PR files as before, and nothing from main.
+   - **package.json.** Main's file plus one line, `"tus-js-client": "4.3.1"` (`git diff d200c96cf 647976373 -- studio/package.json`).
+   - **The lockfile.** I diffed `packages` with python, `d200c96cf` against HEAD:
+     - **Added: exactly 16 packages, removed: none.** Each new entry is identical (version, resolved, integrity) to the one in the PR's earlier lock at 817891fc.
+     - **Changed: only the root entry and four flags.** The root entry gains `tus-js-client: 4.3.1`. `graceful-fs`, `proper-lockfile`, `proper-lockfile/node_modules/signal-exit` and `retry` lose `devOptional` and nothing else.
+     - No other top-level key differs. The claim holds.
+   - **Versions against gate entry 23.** They equal it: tus-js-client 4.3.1, js-base64 3.9.6, url-parse 1.5.10, querystringify 2.2.0, requires-port 1.0.0, is-stream 2.0.1, combine-errors 3.0.4, custom-error-instance 2.1.1, lodash.uniqby 4.5.0 and its six `lodash._*` helpers. The 16th, `buffer-from` 1.1.2, is new only because main has dropped it since the gate was written. See r6-n1.
+3. **bf3b85421, DW8e and DW8m reach the confirm again.**
+   - **The root cause is real (`api/src/platform/files/uploads/rail.ts:81-85`).** Since part 1b, a HEAD at offset = size runs `finish` and sets `Upload-File-Id`. tus-js-client's resume then succeeds on the HEAD answer, so `onSuccess` found an id and `confirm()` (`resumable-upload.ts:118`) was never called. So this commit fixes the root cause, not a symptom: the two tests now take the path they are named for.
+   - **The assertion proves rule 3 (done only with the stored file's id).** The cut PATCH always carries `Upload-Offset` < size: it is cut when `off + 256 KiB >= size`, so `off` is the last chunk's start. tus-js-client sends no PATCH after a HEAD that reports offset = size. So `PATCH:${small.length}` in `reqs` can only be the client's empty PATCH at the end. Together with `!!result`, `rowOf(result) === smallSha` and one row, this shows the confirm ran and its answer gave the stored id.
+   - **Re-run on bf3b85421.**
+     - Unchanged: 32/32, exit 0, 85 s.
+     - **Mutation M2** (`if (id) finish(id); else void confirm();` → `finish(id ?? "");`): exit 1, and both DW8e (`:195`) and DW8m (`:337`) fail.
+     - I restored the file with `git checkout`, and `git status` is clean.
+   - **Stripping the header is a fair model.** `Upload-File-Id` on a HEAD answer is the rail's own extension, not tus: a standard tus server names no file on HEAD. The same holds for a proxy or CDN that drops headers it does not know, or for an older rail during a rolling deploy. Only the HEAD answer is changed. The real rail still answers the confirm PATCH, and the stored row and sha256 are real.
+   - **Nothing else in the suite became vacuous for the same reason.** Only DW8e (`:195`) and DW8m (`:337`) name the confirm. The other paths that now go through the HEAD finish claim nothing about the confirm:
+     - DW8e "finish fails once" (`:201`): the retried HEAD now runs the finish and names the file. The test claims only "tried again, done with the stored id, one file", which still holds.
+     - DW8k "finish always fails" (`:285`): the HEAD's 500 feeds the same retry loop. The test claims retries, words and the kept upload.
+     - DW8e "refused finish" (`:207`, `:211`): refused at the PATCH, before any HEAD.
+     - DW8i, abort while paused (`:268`): it never reaches the confirm, and claims nothing about it.
+
+## Important
+None.
+
+## Nit
+- **r6-n1. Gate entry 23's lockfile count is stale after the merge.**
+  - **Where:** `product/design/tech-gate-files-tus-2026-11-23.md:42`. Bug class: record accuracy, P-587 (gold-class only; licence, upkeep, maintainers recorded).
+  - **What is wrong:** the page says "15 packages new (130 lines added)". Against today's main the lock adds 16 packages, and the lockfile diff is +140/-7 lines. The 16th is `buffer-from` 1.1.2: main has removed it since 23 Nov, and tus-js-client's Node entry brings it back.
+  - **What the page already says:** line 45 names `buffer-from` as reached only by the Node entry, which the web app never loads.
+  - **What is missing:** the page records no licence for it (MIT in the lockfile).
+  - **Severity: Nit, not blocking.** The version is the gated tree's own, there is no runtime effect in the browser, and the Lead reads the lockfile before the label (P-423).
+  - **Fix:** in line 42, say "16 packages new (since the merge of main on 30 Nov; `buffer-from` 1.1.2, MIT, Node entry only)", with the line count re-measured.
+
+## Judged as fine
+- **Round 5's r5-m1 and r5-n1** (the one 409 still retried has no test; a stale test name) are outside this diff and stay as round 5 left them. I raise nothing new on them.
+- **The confirm's own failure branches** (a 5xx, no answer, or a 4xx on the empty PATCH) were not touched by this diff. I raise nothing on them here.
+
+Verdict: Approve bf3b85421f10534646eb495e11a3a9cc1b6fb1a8
