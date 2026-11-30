@@ -2,7 +2,7 @@
 
 current_lead: local_6ca1ad59-918f-47d0-aa7b-4a2b66233912 Lead 6 · 30 Nov 15:38 IST (after Lead 5 local_0a6a1773 at 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 20:43 IST (clock): check 20:42: Works 68; #3303 merged; #4448 records waits pr-suites (gate relabels); founder Reviewer line on #4441 (45c4c61d6, 3 Works) still owed; earlier updates of 30 Nov word for word in `history/STATE-2026-11-30-1857-lead6-updated-line.md`.
+updated: 2026-11-30 21:14 IST (clock): check 21:12: Works 68; lab #4399 #4397 #4116 merged; the Mac copy cannot merge main (main changed .claude/skills/next/SKILL.md, read-only in the sandbox): the founder runs the merge in Terminal; #3698 body + base main applied; #3675 /run full; #4441 founder line still owed; earlier updates of 30 Nov word for word in `history/STATE-2026-11-30-1857-lead6-updated-line.md`.
 
 
 ## Hand-over Lead 5 → Lead 6
