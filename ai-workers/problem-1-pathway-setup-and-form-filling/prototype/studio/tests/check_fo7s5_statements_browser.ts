@@ -28,6 +28,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { money } from "../web/src/modules/client-money/invoices/contract.ts";
 import { EXPIRED_WORDS, NO_RECORDS } from "../web/src/modules/client-money/exports/contract.ts";
+import { moneyVisible } from "./lib/money-visible.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -70,7 +71,7 @@ const role = await api(TOWNER, "PATCH", `/platform/staff/${staffOf("user-T")}/ro
 const TBILL = await signIn("sample-firm", "user-T"), TOFFICER = await signIn("sample-firm", "user-O"), TSOLO = await signIn("sample-solo", "user-S");
 const keyOf = (r: string, k: string) => sql(`select count(*) from platform_role_permission where role = '${r}' and permission_key = '${k}'`) !== "0";
 const NAME = `ClientB${run} Sample`;
-const PB = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'ClientB${run}', 'Sample', 'fo7s5.${run}.b@example.org', 'seed:FO-7s5', now()) returning id`);
+const PB = moneyVisible(sql, A, "person", sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'ClientB${run}', 'Sample', 'fo7s5.${run}.b@example.org', 'seed:FO-7s5', now()) returning id`));   // a won client the callers can see (C5)
 const issue = async (currency: string, unitMinor: number) => {
   const d = await api(TOWNER, "POST", `${M}/invoices`, { personId: PB, currency });
   const l = await api(TOWNER, "POST", `${M}/invoices/${d.body?.id}/lines`, { kind: "FEE", description: "Fee (Sample)", unitMinor, ratePpm: 0 });
