@@ -84,3 +84,30 @@ Screenshots: /tmp/claude-0/-home-user-xpatready/fbbcf856-96c3-516c-ba81-0dd05d5c
 
 Verdict: Approve
 No Major or Blocker remains: M1 is fixed in both period modes and for the 5,000-line refusal. n1–n3 are Minor.
+
+## Round 3 (latest push, 429ff7a77 → c602f6aa2)
+Own copy `brk3_fo7s5` on :4449 (AI_LIVE=off, PLATFORM_IDENTITY=local), seeded by the suite (30/30 pass), then Playwright with route interception, psql and a count of stored `request.json` files. Copy stopped at the end. US$0.
+
+### Re-tries
+- **Link end (FO-7s5 E3, the "Links expire" line): held.** Real export: expiresAt `2026-12-07T06:41:23.827Z` shows "7 Dec 2026, 06:41 UTC". Rewriting the answer: `…12-06T23:59:59.999Z` → 6 Dec, 23:59; `…12-07T00:00:00Z` → 7 Dec, 00:00; `2026-12-31T23:59Z` → 31 Dec 2026; `2027-01-01T00:00:30+00:00` → 1 Jan 2027, 00:00; `…12-07T01:30+05:30` → 6 Dec, 20:00; `…12-06T20:15-05:00` → 7 Dec, 01:15; `2028-02-29T23:30Z` → 29 Feb 2028. The words were the same with the browser set to Pacific/Kiritimati (+14), America/Los_Angeles, Asia/Kolkata and UTC. The day never moves with the viewer's zone.
+- **n2 / BR-1 (no trust word while trust is off): fixed, including the error path.** On sample-solo (trust off) and on sample-firm set back to Unanswered, I made GET …/trust/shortfall fail five ways: 500 problem+json, 502 HTML, network abort, 403, and 200 with a junk body. Every time the page text, aria labels and file choices held no "trust". The note reads "Could not load every file choice. Reload the page to try again." Trust ledger was not offered and there were no page errors. Screenshot `br1-solo-500.png`.
+- **n3 (409 "id already used"): fixed.**
+  - Faked 409 once, then 5 Enter presses: 2 POSTs with different ids, 1 new job, and the address carries the new id.
+  - The real 409: the server holds the id with other files (answer lost), and the retry gets a genuine 409 from the API. The next Start sends a new id, gets 202 and makes 1 job from the form.
+  - Two 409s in a row: a new id each time, never the used one.
+  - The words are "The export did not start / This export could not start. Start the export again." They name no internal id and say what to do.
+- **Non-409 errors keep the id: held.** A 409, then a 500, then a 503 HTML page, then success. The ids were A, B, B, B: one change, after the 409 only. Then 1 job. The words were "Something went wrong." and "Something went wrong on our side. Please try again."
+- **n1 (long name in the refusal banner): fixed.** Three no-email clients: a 260-character `ZoëWWW…Ñandú` with no spaces, a mixed `Zoë Ñandú 李小龙 W… مرحبا`, and a 30×李小龙 name with an Arabic family name. At 375 px, 1024 px and 1440 px / 200 % (720 CSS px), the `[data-statement-refusal]` text wraps inside the Notice: its right edge is 18–29 px inside the panel's. Nothing in the panel goes past its edge, and the page has no sideways scroll. Screenshots `wrap-375-{0,1,2}.png`, `wrap-1440at200-0.png`.
+
+### New findings
+None in the diff.
+
+### Outside the diff (not findings)
+- When expiresAt cannot be read as a date ("not a date", forced by interception), the page shows its error screen ("This page could not be shown"). The old whenWords did the same, and the API always sends ISO.
+- After any failed Start, focus falls to `<body>`, because the button is disabled while the request is pending. A keyboard user has to Tab back. This predates the push.
+- A dropped connection still says "Please try again." (shared wording).
+
+Screenshots: /tmp/claude-0/-home-user-xpatready/fbbcf856-96c3-516c-ba81-0dd05d5cd9b4/scratchpad/r3/{br1-solo-500,r3-409,bad-date,wrap-375-0,wrap-375-1,wrap-375-2,wrap-1440at200-0}.png (session scratchpad, not committed).
+
+Verdict: Approve
+No Major or Blocker: n1, n2 and n3 are fixed, and the link-end words are right in every zone and at every midnight edge tried.
