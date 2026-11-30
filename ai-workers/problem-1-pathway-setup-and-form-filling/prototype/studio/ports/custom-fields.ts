@@ -100,7 +100,7 @@ export function readValue(f: FieldShape, raw: unknown): { value: string | number
     case "URL": { const u = /^https?:\/\//i.test(s) ? s : `https://${s}`; return [...u].length <= LIMITS.url && URL_.test(u) ? { value: u } : { issue: "Type a web address, for example example.com." }; }
     case "DATE": {
       const d = DATE.test(s) && s >= "0001-01-01" ? new Date(`${s}T00:00:00Z`) : null;   // year 0 is no date to the database (break m2)
-      return d && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? { value: s } : { issue: "Pick a real date, for example 2026-12-15." };
+      return d && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s ? { value: s } : { issue: "Pick a real date, for example 2026-12-15." };   // utc-day: round-trips the typed date at UTC midnight to prove it is a real calendar day; never today
     }
     default: return { issue: `Type a value for ${f.label}.` };
   }

@@ -22,6 +22,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { EntityRegistry, fakeCustomFields, readValue, keyFromLabel, type CustomFieldPort } from "../ports/custom-fields.ts";
+import { runContract } from "../ports/contracts/contract.ts";
+import { customFieldPortContract } from "../ports/contracts/custom-field-port.contract.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
@@ -34,17 +36,15 @@ let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { c ? pass++ : fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 500)}` : ""}`); };
 
 // ------------------------------------------------------------------ C1: the port (no database)
-const contract = async (name: string, port: CustomFieldPort) => {
-  const yes = { canView: async () => true, canEdit: async () => false };
-  port.registerEntity("fo_thing", yes);
-  let twice = false; try { port.registerEntity("fo_thing", yes); } catch { twice = true; }
-  let bad = false; try { port.registerEntity("Not A Kind", yes); } catch { bad = true; }
-  let half = false; try { port.registerEntity("fo_half", { canView: async () => true } as never); } catch { half = true; }
-  ok(`PF-22a C1 pass (${name}): a kind registers and its checks are read back`, port.kinds().join() === "fo_thing" && port.accessOf("fo_thing") === yes);
-  ok(`PF-22a C1 fail (${name}): a second registration, a bad name or a missing canEdit is refused; an unknown kind has no checks`, twice && bad && half && port.accessOf("fo_other") === undefined);
-};
-await contract("fake", fakeCustomFields());
-await contract("real rule", new EntityRegistry());
+// The shared contract (ports/contracts/custom-field-port.contract.ts, PF-0c) on the fake and the port's own rule; the
+// app's adapter runs it below, once its class is loaded.
+await runContract(customFieldPortContract, "fakeCustomFields", () => fakeCustomFields(), ok);
+await runContract(customFieldPortContract, "EntityRegistry", () => new EntityRegistry(), ok);
+{ // PF-0c DW3: a registry that takes a kind twice breaks the contract (the contract can fail)
+  class Twice extends EntityRegistry { override registerEntity(kind: string, a: Parameters<CustomFieldPort["registerEntity"]>[1]) { try { super.registerEntity(kind, a); } catch (e) { if (!String(e).includes("already registered")) throw e; } } }
+  const r = await runContract(customFieldPortContract, "Twice", () => new Twice(), null);
+  ok("PF-22a C1 fail: a registry that takes a kind twice fails CustomFieldPort's contract", r.failed.includes("a second registration of a kind is refused and keeps the first"), r);
+}
 ok("PF-22a C1: keys come from labels, a taken key gets _2", keyFromLabel("Referral partner", []) === "referral_partner" && keyFromLabel("Referral partner", ["referral_partner"]) === "referral_partner_2" && keyFromLabel("2nd visit", []) === "f_2nd_visit");
 const sel = { type: "SELECT" as const, options: ["Maple Law", "Northgate Legal"], label: "Referral partner" };
 ok("PF-22a C1: the value check mirrors the database (zero-width and U+0085 blanks trimmed; a real date only)",
@@ -73,6 +73,7 @@ const { Prospects } = await import("../api/src/front-office/sales/prospects.ts")
 const { clearingConflicts } = await import("./lib/conflict-clear.ts");
 const feature = (await import("../api/src/features/platform-custom-fields.ts")).default;
 const { CustomFieldRegistry } = await import("../api/src/platform/custom-fields/registry.ts");
+await runContract(customFieldPortContract, "CustomFieldRegistry", () => new CustomFieldRegistry(), ok);
 
 const db = new Db();
 let app: { close(): Promise<void>; get<T>(t: unknown): T } | undefined;
