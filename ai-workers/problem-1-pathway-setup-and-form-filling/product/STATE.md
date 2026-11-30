@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_6ca1ad59-918f-47d0-aa7b-4a2b66233912 Lead 6 · 30 Nov 15:38 IST (after Lead 5 local_0a6a1773 at 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
+current_lead: local_aea06355-a311-4190-b8fa-e912d21bb261 Lead 8 · 30 Nov 22:55 IST (took over from Lead 6 local_6ca1ad59 and standby Lead 7 local_b9879926, both blocked 21:13-22:48 by the E1 prompt gate after lead-sync could not merge main; founder order 22:4x; Opus 5.5 medium, P-788)
 
 updated: 2026-11-30 21:14 IST (clock): check 21:12: Works 68; lab #4399 #4397 #4116 merged; the Mac copy cannot merge main (main changed .claude/skills/next/SKILL.md, read-only in the sandbox): the founder runs the merge in Terminal; #3698 body + base main applied; #3675 /run full; #4441 founder line still owed; earlier updates of 30 Nov word for word in `history/STATE-2026-11-30-1857-lead6-updated-line.md`.
 
