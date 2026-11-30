@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { detect, plan, verdict, comment, page, scan, scanText, packLine, readVerdicts, journeyOf } from "../tools/item-proof.mjs";
+import { detect, plan, verdict, comment, qaNote, page, scan, scanText, packLine, readVerdicts, journeyOf } from "../tools/item-proof.mjs";
 import { videoSize } from "./journeys/video-size.ts";
 
 const F = join(import.meta.dirname, "fixtures", "item-proof"), TOOL = join(import.meta.dirname, "..", "tools", "item-proof.mjs");
@@ -76,6 +76,16 @@ ok("M2 an empty verdict file is skipped, the readable one kept", readVerdicts(md
 const cm2 = cli(["comment", "--dir", md2, "--items", "R1.6 R1.77"]);
 ok("M3 the comment names an item with no verdict as \"no verdict\"", cm2.status === 0 && /R1\.6 no verdict/.test(cm2.stdout) && /R1\.77 FAIL/.test(cm2.stdout), cm2.stdout.slice(0, 300));
 
+// N: throughput change 2 (30 Nov): the note on each open qa PR, where the qa lanes are subscribed.
+const qn = qaNote([vPass, vFail], { pr: 2200, url: "https://github.com/o/r/pull/2200#issuecomment-77", items: ["R1.6", "R1.77", "R1.40"] }) ?? "";
+ok("N1 the qa note names each item's verdict, an item with none, the merged PR's comment link and one /run walks line with each journey (R1.40 walks j_38)",
+  /^\*\*item-proof at the merge of #2200 [^\n]*R1\.6 PASS, R1\.77 FAIL, R1\.40 no verdict\. Verdict: https:\/\/github\.com\/o\/r\/pull\/2200#issuecomment-77\./.test(qn) && qn.includes("`/run walks j_6 j_77 j_38`"), qn);
+const qbad = qaNote([{ ...vPass, item: "R1.6 <img>" }], { pr: 2200, url: "javascript:x" });
+ok("N2 no note without a PR number or a readable item; a link that is not the PR's comment falls back to #<pr>", qaNote([vPass], { pr: "" }) === null && qbad === null
+  && (qaNote([vPass], { pr: 7, url: "https://evil.example/x" }) ?? "").includes("Verdict: #7."), qbad);
+const qc = cli(["qa-note", "--dir", md2, "--pr", "7", "--items", "R1.6 R1.77"]), qe = cli(["qa-note", "--dir", md2, "--pr", "x"]);
+ok("N3 the CLI prints the note (exit 0), and exits 3 printing nothing when there is none", qc.status === 0 && /R1\.77 FAIL, R1\.6 no verdict/.test(qc.stdout) && qe.status === 3 && qe.stdout === "", [qc.stdout, qe.status]);
+
 // C, G: the comment and the founder's page.
 const cm = comment([vPass, vFail], "Verdict file(s): saved");
 ok("C1 one comment names both items, each run, the video and the trace, and says it never marks Works", /R1\.6 PASS, R1\.77 FAIL/.test(cm) && cm.includes(base.runUrl) && /Video of the journey: https:\/\/example\.test\/art\/9/.test(cm) && /Trace and step screenshots/.test(cm) && /never marks Works/.test(cm), cm);
@@ -116,6 +126,10 @@ ok("W3b packs go through pack-line; the verdict is written aside under pipefail;
 ok("W4 the recording is kept 90 days, named proof-<item>-<sha>", /name: proof-\$\{\{ matrix\.item \}\}-\$\{\{ needs\.detect\.outputs\.sha \}\}\s*\n\s*path: [^\n]+\n\s*retention-days: 90/.test(wf));
 ok("W5 verdicts go to the branch auto-verdicts, never main; one comment; CAPABILITIES.md never written", /BRANCH: auto-verdicts/.test(wf) && !/git[^\n]*\bpush\b[^\n]*\bmain\b/.test(wf.replace(/^#.*$/gm, "")) && (wf.match(/issues\/\$PR\/comments/g) ?? []).length === 1 && !/CAPABILITIES\.md"?\s*$/m.test(wf.replace(/^#.*$/gm, "")));
 ok("W6 no secret is read; the PR body reaches the shell only through env", !/secrets\./.test(wf) && !/run:[^\n]*github\.event\.pull_request\.body/.test(wf));
+const qaStep = wf.slice(wf.indexOf("name: the same verdict, short, on each open qa PR"));
+ok("W5b throughput change 2: after the merged PR's comment, the qa note goes on open \"qa:\" PRs only (at most 10), never failing the report",
+  wf.indexOf("issues/$PR/comments") < wf.indexOf("name: the same verdict, short, on each open qa PR") && /continue-on-error: true/.test(qaStep.slice(0, 300)) && /item-proof\.mjs" qa-note/.test(qaStep)
+  && qaStep.includes("/^\\s*qa\\s*:/i.test(p.title") && /head -10/.test(qaStep) && /issues\/\$QA\/comments/.test(qaStep), qaStep.slice(0, 1200));
 const prr = readFileSync(join(ROOT, ".github", "workflows", "pr-rules.yml"), "utf8");
 ok("W7 pr-rules checks the Completes line with item-proof.mjs detect", /item-proof\.mjs detect/.test(prr));
 
