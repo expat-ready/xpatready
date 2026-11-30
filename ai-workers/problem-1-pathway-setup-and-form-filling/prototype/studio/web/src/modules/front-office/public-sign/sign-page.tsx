@@ -10,7 +10,7 @@ import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Textarea } from "@/components/ui/controls";
 import { Loading } from "../sales/loading";
-import { CodeSent, Consented, Declined, door, isProblem, NO_ANSWER, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Problem, type Waiting } from "./contract";
+import { CodeSent, Consented, Declined, door, isProblem, LOST, NO_ANSWER, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Problem, type Waiting } from "./contract";
 import { SignFrame } from "./frame";
 
 type Step = "resume" | "code-ask" | "code-enter" | "consent" | "frame";
@@ -19,15 +19,14 @@ type View =
   | { kind: "not-found" }
   | { kind: "error"; message: string }
   | { kind: "ended"; state: string; message: string; firm: string }
-  | { kind: "waiting"; w: Waiting; step: Step; url?: string };
+  | { kind: "waiting"; w: Waiting; step: Step; url?: string; expiresAt?: string };
 const POLL_MS = 10_000, POLL_MAX_MS = 60_000;   // 6 reads a minute while the frame is shown, under the door's 30 per link; a failure doubles the wait (challenge M3)
 
 /** The view a refusal leads to, or null when the refusal belongs on the field that asked (a wrong code, a long reason). */
 function endedBy(p: Problem, firm: string): View | null {
   if (p.status === 404) return { kind: "not-found" };
   if (p.status === 409 && p.state) return { kind: "ended", state: p.state, message: p.detail ?? "", firm: p.firm ?? firm };
-  if (p.status === 0) return { kind: "error", message: NO_ANSWER };
-  return null;
+  return null;   // a lost answer (status 0) stays on the field that asked, with what was typed (review I3)
 }
 
 /** The link's view from its state alone, drawn at once (challenge m3: Decline shows without waiting for the probe). */
@@ -46,7 +45,7 @@ async function resolve(token: string): Promise<View> {
 async function resume(token: string, w: Waiting): Promise<View> {
   try {
     const sess = await door(token, "/session", Session);
-    return { kind: "waiting", w, step: "frame", url: sess.url };
+    return { kind: "waiting", w, step: "frame", url: sess.url, expiresAt: sess.expiresAt };
   } catch (e) {
     const p = isProblem(e) ? e : null, gone = p ? endedBy(p, w.firm) : null;
     if (gone && p?.status !== 0) return gone;
@@ -97,7 +96,7 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
   ];
   const at = steps.findIndex((s) => s.key.includes(step));
   const [moved, setMoved] = React.useState(false);
-  const go = (next: Step, url?: string) => { setMoved(true); setView({ ...view, step: next, url }); };
+  const go = (next: Step, url?: string, expiresAt?: string) => { setMoved(true); setView({ ...view, step: next, url, expiresAt }); };
   /** A refusal that ended the link or lost it changes the whole page; else the step shows it on its field. */
   const fail = (e: unknown): Problem => {
     const p: Problem = isProblem(e) ? e : { status: 0, fields: {} };
@@ -124,8 +123,8 @@ function WaitingView({ token, view, setView, reload }: { token: string; view: Ex
         <MovedBy.Provider value={moved}><section aria-labelledby="sign-step" className="flex flex-col gap-4 rounded-lg border border-border bg-surface-raised p-4">
           {step === "resume" ? <Loading label="Opening your agreement" rows={1} /> : null}
           {step === "code-ask" || step === "code-enter" ? <CodeStep token={token} sent={step === "code-enter"} onSent={() => go("code-enter")} onVerified={() => go("consent")} onCodeOff={() => go("consent")} fail={fail} /> : null}
-          {step === "consent" ? <ConsentStep token={token} w={w} onOpened={(url) => go("frame", url)} onNeedCode={() => go("code-ask")} onChanged={reload} fail={fail} /> : null}
-          {step === "frame" && view.url ? <FrameStep token={token} url={view.url} firm={w.firm} setView={setView} /> : null}
+          {step === "consent" ? <ConsentStep token={token} w={w} onOpened={(url, at) => go("frame", url, at)} onNeedCode={() => go("code-ask")} onChanged={reload} fail={fail} /> : null}
+          {step === "frame" && view.url ? <FrameStep token={token} url={view.url} expiresAt={view.expiresAt} firm={w.firm} setView={setView} onRenew={(url, at) => setView({ ...view, url, expiresAt: at })} /> : null}
         </section></MovedBy.Provider>
       ) : null}
       <DeclinePanel token={token} firm={w.firm} open={declining} setOpen={setDeclining} setView={setView} fail={fail} />
@@ -149,7 +148,7 @@ function CodeStep({ token, sent, onSent, onVerified, onCodeOff, fail }: { token:
   const ask = async (resend: boolean) => {
     setBusy("send"); setError(null);
     try { await door(token, "/code", CodeSent, resend ? { resend: true } : {}); setNote(resend ? "We sent a new code." : null); onSent(); }
-    catch (e) { const p = fail(e); if (p.code === "CODE_OFF") onCodeOff(); else if (p.status && !p.state && p.status !== 404) setError(p.detail ?? NO_ANSWER); }
+    catch (e) { const p = fail(e); if (p.code === "CODE_OFF") onCodeOff(); else if (!p.state && p.status !== 404) setError(p.detail ?? LOST); }
     finally { setBusy(null); }
   };
   const verify = async (e: React.FormEvent) => {
@@ -157,7 +156,7 @@ function CodeStep({ token, sent, onSent, onVerified, onCodeOff, fail }: { token:
     if (!/^\d{6}$/.test(code.replace(/\s/g, ""))) { setError("Enter the 6 digits from the email."); return; }
     setBusy("verify"); setError(null);
     try { await door(token, "/code/verify", Verified, { code: code.replace(/\s/g, "") }); onVerified(); }
-    catch (e2) { const p = fail(e2); if (p.code === "CODE_OFF") onCodeOff(); else if (p.status && !p.state && p.status !== 404) setError(p.fields.code ?? p.detail ?? NO_ANSWER); }
+    catch (e2) { const p = fail(e2); if (p.code === "CODE_OFF") onCodeOff(); else if (!p.state && p.status !== 404) setError(p.fields.code ?? p.detail ?? LOST); }
     finally { setBusy(null); }
   };
   if (!sent) return (
@@ -183,7 +182,7 @@ function CodeStep({ token, sent, onSent, onVerified, onCodeOff, fail }: { token:
   );
 }
 
-function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { token: string; w: Waiting; onOpened: (url: string) => void; onNeedCode: () => void; onChanged: () => Promise<void>; fail: (e: unknown) => Problem }) {
+function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { token: string; w: Waiting; onOpened: (url: string, expiresAt: string) => void; onNeedCode: () => void; onChanged: () => Promise<void>; fail: (e: unknown) => Problem }) {
   const [agree, setAgree] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -195,12 +194,12 @@ function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { toke
     try {
       await door(token, "/consent", Consented, { agree: true, consentTextVersion: w.consentTextVersion });
       const s = await door(token, "/session", Session);
-      onOpened(s.url);
+      onOpened(s.url, s.expiresAt);
     } catch (e2) {
       const p = fail(e2);
       if (p.code === "SESSION_NEEDED" && w.codeRequired) onNeedCode();
       else if (p.code === "CONSENT_CHANGED") await onChanged();
-      else if (p.status && !p.state && p.status !== 404) setError(p.detail ?? NO_ANSWER);
+      else if (!p.state && p.status !== 404) setError(p.detail ?? LOST);
     } finally { setBusy(false); }
   };
   return (
@@ -217,7 +216,15 @@ function ConsentStep({ token, w, onOpened, onNeedCode, onChanged, fail }: { toke
 }
 
 /** The signing frame and a new-tab link for a frame that does not load; the state is re-read until the door ends it. */
-function FrameStep({ token, url, firm, setView }: { token: string; url: string; firm: string; setView: (v: View) => void }) {
+function FrameStep({ token, url, expiresAt, firm, setView, onRenew }: { token: string; url: string; expiresAt?: string; firm: string; setView: (v: View) => void; onRenew: (url: string, expiresAt: string) => void }) {
+  // Review nit 1 (challenge m2): the frame's link lasts a few minutes (the fake's 10); a fresh one is asked for 30 s before
+  // it ends, so a client who reads slowly is never shown "This test link does not work.".
+  React.useEffect(() => {
+    const end = expiresAt ? Date.parse(expiresAt) : NaN;
+    if (!Number.isFinite(end)) return;
+    const t = window.setTimeout(() => { void door(token, "/session", Session).then((s) => onRenew(s.url, s.expiresAt), () => undefined); }, Math.max(5_000, end - Date.now() - 30_000));
+    return () => window.clearTimeout(t);
+  }, [token, expiresAt, onRenew]);
   React.useEffect(() => {
     let stop = false, wait = POLL_MS, timer = 0;
     const check = async () => {
@@ -264,7 +271,7 @@ function DeclinePanel({ token, firm, open, setOpen, setView, fail }: { token: st
     try {
       const d = await door(token, "/decline", Declined, reason.trim() ? { reason } : {});
       setView({ kind: "ended", state: "declined-now", message: d.message, firm: d.firm });
-    } catch (e2) { const p = fail(e2); if (p.status && !p.state && p.status !== 404) setError(p.fields.reason ?? p.detail ?? NO_ANSWER); }
+    } catch (e2) { const p = fail(e2); if (!p.state && p.status !== 404) setError(p.fields.reason ?? p.detail ?? LOST); }
     finally { setBusy(false); }
   };
   if (!open) return (
@@ -276,7 +283,7 @@ function DeclinePanel({ token, firm, open, setOpen, setView, fail }: { token: st
     <form onSubmit={send} noValidate onKeyDown={(e) => { if (e.key === "Escape" && !busy) setOpen(false); }} aria-labelledby="decline-h" className="flex flex-col gap-4 rounded-lg border border-border border-l-4 border-l-danger bg-surface-raised p-4" data-decline-panel>
       <h2 id="decline-h" ref={heading} tabIndex={-1} className="text-base font-semibold outline-none">Decline this agreement?</h2>
       <Notice tone="warn">If you decline, {firm} is told and this link stops working. They can send you a new version.</Notice>
-      <Field label="Reason for declining (optional)" error={error} hint={<span aria-live="polite" className={over ? "text-text-danger" : undefined}>{n} of {REASON_MAX} characters</span>}>
+      <Field label="Reason for declining (optional)" error={error} hint={<span className={over ? "text-text-danger" : undefined}>{n} of {REASON_MAX} characters</span>}>
         <Textarea value={reason} onChange={(e) => { setReason(e.target.value); setError(null); }} rows={4} className="text-base" />
       </Field>
       <div className="flex flex-wrap items-center gap-3">

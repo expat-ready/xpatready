@@ -276,6 +276,45 @@ try {
     reachDecline && inPanel && (await k.evaluate(() => document.activeElement?.textContent)) === "Decline to sign" && retainerStatus(K.retainerId) !== "DECLINED");
   await k.context().close();
 
+  // ---------------------------------------------------------------------------------------------- review I1: never stored
+  const S = await sent("S");
+  const sp = await open("not-a-token");
+  await sp.goto(`${BASE}/`); await sp.waitForLoadState("networkidle").catch(() => undefined);
+  await sp.goto(`${BASE}/sign/${S.token}`); await sp.locator("[data-sign-state]").first().waitFor();
+  await sp.goto(`${BASE}/`); await sp.waitForLoadState("networkidle").catch(() => undefined);
+  const stored = await sp.evaluate(() => Object.keys(sessionStorage).map((k) => `${k}=${sessionStorage.getItem(k)}`).join("\n"));
+  ok("R1.61 FO-6cs review I1 pass: opened in a tab that showed the Studio, the signing page's address (its token) is kept in no session storage", !stored.includes(S.token) && !stored.includes(S.token.split(".")[1]), stored.slice(0, 200));
+  ok("R1.61 FO-6cs review I1 fail: the Studio's own tab list is still kept (only the signing page is left out)", /xr\.workspace/.test(stored), stored.slice(0, 200));
+  await sp.context().close();
+
+  // ---------------------------------------------------------------------------------------------- review I2: polling stays under the door's limit
+  const Q = await sent("Q");
+  sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${firmA}', 'front_office.signing_email_code', 'false', 'system:test') on conflict (firm_id, key) do update set value = 'false' returning key`);
+  const q = await open(Q.token);
+  await q.getByLabel("I agree to sign this agreement electronically.").check(); await q.getByRole("button", { name: "Continue to sign" }).click();
+  await q.locator("[data-signing-frame]").waitFor();
+  sql(`delete from platform_firm_setting where firm_id = '${firmA}' and key = 'front_office.signing_email_code' returning key`);
+  let calls = 0; const counting = (r: { url(): string }) => { if (r.url().includes(`/api/public/sign/${Q.token}`)) calls++; };
+  q.on("request", counting); await q.waitForTimeout(25_000); const visible = calls;
+  await q.evaluate(`Object.defineProperty(document, "visibilityState", { configurable: true, get() { return "hidden"; } }); document.dispatchEvent(new Event("visibilitychange"));`);   // a string: tsx's helpers do not exist in the page
+  calls = 0; await q.waitForTimeout(25_000); const hidden = calls;
+  ok("R1.61 FO-6cs review I2 pass: with the frame shown and the tab visible, the page reads the link at most every 10 s (≤ 3 calls in 25 s, under the door's 30 a minute)", visible >= 1 && visible <= 3, visible);
+  ok("R1.61 FO-6cs review I2 fail: with the tab hidden it makes no call at all", hidden === 0, hidden);
+  await q.context().close();
+
+  // ---------------------------------------------------------------------------------------------- review I3: a lost answer keeps the page
+  const N = await sent("N");
+  const np = await open(N.token);
+  await np.getByRole("button", { name: "Decline to sign" }).click(); await np.getByLabel(/reason/i).fill(`Lost on the way (Sample ${run})`);
+  await np.route(`**/api/public/sign/${N.token}/decline`, (r) => r.abort("internetdisconnected"));
+  await np.getByRole("button", { name: "Decline agreement" }).click(); await np.locator("[data-decline-panel] [role=alert]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  ok("R1.55 FO-6cs review I3 fail: a lost connection on Decline shows the error on the field; the panel and the typed reason stay; nothing is declined",
+    (await np.locator("[data-decline-panel]").count()) === 1 && (await np.getByLabel(/reason/i).inputValue()).startsWith("Lost on the way") && (await words(np)).includes("No answer came back. Check your connection and try again.") && retainerStatus(N.retainerId) === "SENT");
+  await np.unroute(`**/api/public/sign/${N.token}/decline`);
+  await np.getByRole("button", { name: "Decline agreement" }).click(); await np.locator("[data-sign-state=declined-now]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  ok("R1.55 FO-6cs review I3 pass: once the connection is back, the same Decline goes through with the reason kept", retainerStatus(N.retainerId) === "DECLINED" && sql(`select count(*) from fo_signer where request_id = '${N.req}' and decline_reason like 'Lost on the way%'`) === "1");
+  await np.context().close();
+
   // ---------------------------------------------------------------------------------------------- axe at three widths
   const W = await sent("W");
   await atWidths(W.token, "waiting");

@@ -56,3 +56,5 @@ export const reasonCount = (s: string) => [...s.trim()].length;
 /** The page's own words when the door gave none: the one not-found (the door's own sentence, rule 3) and a lost network. */
 export const NOT_WORK = "This link does not work.";
 export const NO_ANSWER = "This page could not be loaded. Please try again.";
+/** A step that got no answer (review I3): said on the field, with what was typed kept. */
+export const LOST = "No answer came back. Check your connection and try again.";

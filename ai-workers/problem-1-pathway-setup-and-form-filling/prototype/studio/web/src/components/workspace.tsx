@@ -48,6 +48,7 @@ const personAreaOf = (path: string) => { const p = itemOf(path); return /^\/(cas
  *  staff or Studio workspace; a link to one keeps the browser's way. */
 const STAFF = /^\/(platform|front-office|home|account|settings)(\/|$)/;
 const PUBLIC = /^\/(sign-in|sign-up|sign|link|inbox|pricing|book|invitation|front-office\/web-form)(\/|$)/;   // FO-6cs: /sign/<token>, the client's signing page
+const SIGN_LINK = /^\/sign(\/|$)/;
 const here = () => window.location.pathname + window.location.search + window.location.hash;
 const newId = () => Math.random().toString(36).slice(2, 10);
 /** Until a page names itself: the address's last part in words. */
@@ -127,7 +128,8 @@ export function WorkspaceRouter({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     // The signed-out list ("local": the Studio and the case area) never keeps a staff page's address (breaker m1 on 30ab3cde2:
     // a reload after Sign out wrote it there).
-    const kept = shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs;
+    // FO-6cs (review I1): the client's signing page is never kept in any list: its address holds the link's token.
+    const kept = (shownOwner.current === "local" ? tabs.filter((t) => !STAFF.test(itemOf(t.path))) : tabs).filter((t) => !SIGN_LINK.test(itemOf(t.path)));
     if (shownOwner.current !== NOBODY) try { sessionStorage.setItem(storeOf(shownOwner.current), JSON.stringify({ tabs: kept.map(({ id, path, title }) => ({ id, path, title })), active })); } catch { /* not kept */ }
   }, [tabs, active]);
   React.useEffect(() => { setMounted((m) => (m.has(active) ? m : new Set(m).add(active))); }, [active]);
