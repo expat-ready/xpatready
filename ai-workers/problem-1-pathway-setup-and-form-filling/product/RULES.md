@@ -1,4 +1,4 @@
-# Rule register (as of **P-873**, 30 Nov 11:0x IST; earlier: `history/RULES-2026-11-30-1100-lead3.md`)
+# Rule register (as of **P-874**, 30 Nov 11:1x IST; earlier: `history/RULES-2026-11-30-1100-lead3.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -10,7 +10,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
 | G-847 | Lab only until 08:00 IST 30 Nov, then product with honesty checks and daily tracking; word for word in `rules/goal-and-order.md` › G-847 line (moved 30 Nov, size wall). | prose (STATE) | P-869, 30 Nov |
-| G-873 | Product first at stretch pace: one lab lane (G-9) plus L2 for 24 h, scheduling in code (G-10), ~23 lanes finishing parked work, Works 76 by 1 Dec 20:00 and 90 by 3 Dec 20:00 IST; word for word in `rules/goal-and-order.md` › G-873 line. | prose (STATE; product line A498 #4381, G-9 and G-10 owed) | P-870 to P-873, 30 Nov |
+| G-873 | Product first at stretch pace: one lab lane (G-9) plus L2 for 24 h, scheduling in code (G-10), ~23 lanes finishing parked work, Works 78 by 1 Dec 20:00 and 93 by 3 Dec 20:00 IST (P-874); word for word in `rules/goal-and-order.md` › G-873 line. | prose (STATE; product line A498 #4381, G-9 and G-10 owed) | P-870 to P-874, 30 Nov |
 | IDX-30 | P-850, P-851, P-854-P-859, P-867 (size exception #4301) in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
 | G-848 | Word for word in `rules/goal-and-order.md` › G-848 line (moved 29 Nov, size wall). | CI: queue-gate.sh (owed, lab-automation) | P-848, 27 Nov |
 | G-849 | Word for word in `rules/goal-and-order.md` › G-849 line (moved 29 Nov, size wall). | CI: Claude Approvals check, observe mode (.claude/approvals.yml on main; enforcement owed, audit item 1) | P-849, 27 Nov |
