@@ -1,0 +1,2 @@
+Entry points: `POST /api/front-office/money/trust/moves-to-case` and `GET …/moves-to-case/cases?personId=` (`trust/move-to-case-routes.ts`, `trust/move-to-case.ts`, FO-7tm): a client's money before a case moved to one of their cases as FO-7ts's MOVE_TO_CASE pair, never more than they hold before a case or in all (P-607), one audit line, idempotency key → the − half's id.
+Tests: tests/check_fo7tm_move_to_case.ts

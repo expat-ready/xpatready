@@ -20,10 +20,12 @@ for n in 2 3 4 5 7; do
   ok "parts 1..$n together cover every test and every row exactly once" "$([ "$(sort "$T/u")" = "$(sort "$T/all")" ] && echo 1)" "$(diff <(sort "$T/all") <(sort "$T/u") | head -4)"
 done
 # Lead 16 (29 Nov, P-863): the parts are dealt by measured time, so on a full run every part is under 15 min (13.5 of
-# items plus about 1.5 of set-up), and the plan asks for no more parts than that needs.
+# items plus about 1.5 of set-up), and the plan asks for no more parts than that needs. Lead 3 (30 Nov): 344.7 min of rows
+# over the 36-part cap was 9.6 a part (limit 10.0, #4380); lab L2 (b) raised the cap to 48 (guards-select.py MAX_PARTS), so
+# each part is back near 8 min and the limit is 9.0.
 plan=$(bash "$G" --mutate --plan); np=$(sed -n 's/^PARTS //p' <<< "$plan"); worst=0
 for i in $(seq 1 "${np:-1}"); do m=$(bash "$G" --mutate --part "$i/$np" --list | sed -n 's/^LOAD \([0-9.]*\) min$/\1/p'); worst=$(python3 -c "print(max($worst, ${m:-99}))"); done
-ok "a full run: $np parts, the longest $worst min of measured items (each under 9.5 estimated, so under 15 even at the 1.5x run 46243769580 showed)" "$(python3 -c "print(1 if 1 < ${np:-0} <= 36 and $worst < 9.5 else '')")" "$plan"
+ok "a full run: $np parts, the longest $worst min of measured items (each under 9.0 estimated, so under 14 even at the 1.5x run 46243769580 showed; each part job may run 60 min)" "$(python3 -c "print(1 if 1 < ${np:-0} <= 48 and $worst < 9.0 else '')")" "$plan"
 for bad in 0/4 5/4 x 3 1/0; do bash "$G" --mutate --part "$bad" --list > /dev/null 2>&1; r=$?
   ok "--part $bad is refused (exit 2), never a silent empty part" "$([ $r = 2 ] && echo 1)" "exit $r"; done
 # guards.yml: the matrix, the closing job, the limit
