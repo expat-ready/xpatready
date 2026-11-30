@@ -129,7 +129,8 @@ ok("W6 no secret is read; the PR body reaches the shell only through env", !/sec
 const qaStep = wf.slice(wf.indexOf("name: the same verdict, short, on each open qa PR"));
 ok("W5b throughput change 2: after the merged PR's comment, the qa note goes on open \"qa:\" PRs only (at most 10), never failing the report",
   wf.indexOf("issues/$PR/comments") < wf.indexOf("name: the same verdict, short, on each open qa PR") && /continue-on-error: true/.test(qaStep.slice(0, 300)) && /item-proof\.mjs" qa-note/.test(qaStep)
-  && qaStep.includes("/^\\s*qa\\s*:/i.test(p.title") && /head -10/.test(qaStep) && /issues\/\$QA\/comments/.test(qaStep), qaStep.slice(0, 1200));
+  && qaStep.includes('test("^\\\\s*qa\\\\s*:"; "i")') && /gh api --paginate "repos\/\$GITHUB_REPOSITORY\/pulls\?state=open&/.test(qaStep) && /head -10 qa-all\.txt > qa-prs\.txt/.test(qaStep)
+  && /issues\/\$QA\/comments/.test(qaStep), qaStep.slice(0, 1200));
 const prr = readFileSync(join(ROOT, ".github", "workflows", "pr-rules.yml"), "utf8");
 ok("W7 pr-rules checks the Completes line with item-proof.mjs detect", /item-proof\.mjs detect/.test(prr));
 
