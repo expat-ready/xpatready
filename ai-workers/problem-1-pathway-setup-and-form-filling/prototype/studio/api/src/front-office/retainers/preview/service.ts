@@ -128,7 +128,7 @@ export class RetainerPreview {
       "client.name": SAMPLE.client, "client.email": SAMPLE.email, "client.phone": SAMPLE.phone, "company.name": null,
       "signer.name": SAMPLE.client, "signer.email": SAMPLE.email,
       "representative.name": SAMPLE.representative, "representative.licensing_body": SAMPLE.licensingBody, "representative.licence_number": SAMPLE.licence,
-      "firm.name": firm.operatingName, "agreement.date": new Date(this.inner.clock.now()).toISOString().slice(0, 10), "agreement.version": "Preview",
+      "firm.name": firm.operatingName, "agreement.date": new Date(this.inner.clock.now()).toISOString().slice(0, 10), "agreement.version": "Preview",   // utc-day: the same day a draft of this template prints (Retainers.mergeValues), so the Sample preview reads as a draft would
       fees: fees.map((f) => ({ label: f.label, amount: f.amountMinor === null ? null : cad(f.amountMinor), when: WHEN_WORDS[f.when], due_on: f.dueOn })),
       "fees.total": amounts.length ? cad(amounts.reduce((a, b) => a + b, 0n)) : null, "conflict.disclosure": null,
     };
