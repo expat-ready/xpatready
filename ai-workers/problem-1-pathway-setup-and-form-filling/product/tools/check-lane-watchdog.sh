@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Throughput panel change 4 (30 Nov, lab lane L2): the test of product/tools/lane-watchdog.py and its routine prompt
-# (ops/lane-watchdog-routine.md). Fixture PRs at a fixed clock; a stand-in gh logs the posts. US$0, no network.
+# (tools/lane-watchdog-routine.md). Fixture PRs at a fixed clock; a stand-in gh logs the posts. US$0, no network.
 #   bash product/tools/check-lane-watchdog.sh
 set -u
 . "$(dirname "$0")/guard-test-lib.sh"
-LW="$TOOLS/lane-watchdog.py"; RT="$TOOLS/../ops/lane-watchdog-routine.md"
+LW="$TOOLS/lane-watchdog.py"; RT="$TOOLS/lane-watchdog-routine.md"   # in tools/, which check-guards.sh copies; it does not copy ops/ (fresh review on #4399)
 W=$(mktemp -d "${TMPDIR:-/tmp}/lwd.XXXXXXXX") && [ -d "$W" ] || { echo "no temp dir: nothing was checked"; exit 2; }; trap 'rm -rf "$W"' EXIT
 NOW=1764500000; iso() { python3 -c "import datetime,sys; print(datetime.datetime.fromtimestamp($NOW - int(sys.argv[1]) * 60, datetime.timezone.utc).isoformat().replace('+00:00','Z'))" "$1"; }
 A=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; B=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb; C=cccccccccccccccccccccccccccccccccccccccc

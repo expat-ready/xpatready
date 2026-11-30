@@ -16,7 +16,7 @@ GitHub budget: about 2 calls a lane PR plus 2 a quiet one, under 200 a run (LR-1
 ## The prompt
 
 ```
-Lane watchdog (throughput change 4; product/ops/lane-watchdog-routine.md). Model: Opus 5.5, effort: medium (P-788). Turn cap 4: at most 4 turns, then stop.
+Lane watchdog (throughput change 4; product/tools/lane-watchdog-routine.md). Model: Opus 5.5, effort: medium (P-788). Turn cap 4: at most 4 turns, then stop.
 1. In this session's checkout of expat-ready/xpatready: git fetch origin main && git checkout -q origin/main, then
    python3 -I ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane-watchdog.py --fetch --post
 2. Reply with its output lines word for word, then one run log line: "run log: lane-watchdog <UTC yyyy-mm-dd hh:mm>, <n> quiet, <m> woken".

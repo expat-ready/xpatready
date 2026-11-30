@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lane watchdog (throughput panel change 4, "lanes keep moving without a driver", 30 Nov; lab lane L2 under P-872).
 The panel measured 80% of a product PR's open time as idle gaps over 2 h with no push, and the only clock was the Lead's
-30-minute check on the Mac. A cloud routine runs this every 30 min (ops/lane-watchdog-routine.md); it keeps working
+30-minute check on the Mac. A cloud routine runs this every 30 min (tools/lane-watchdog-routine.md); it keeps working
 through Lead hand-overs.
   Lane PR  open, its branch is a lane's (claude/...), not queued and not approved-and-waiting (labels "queued" or
            "review: approved" with no failed part: the queue owns it). Drafts count: lanes work in drafts.
@@ -105,7 +105,7 @@ def body(p, quiet_min, now):
         parts += f" Also red (not re-run here; fix or answer them): {', '.join(clean(x, 40) for x in p['other'][:6])}."
     return (f"{first}{TAG} no push for {mins:.0f} min (over {quiet_min}) on `{sha}`.{parts} "
             f"Lane of this PR: pick it up now, re-launch your reviewer on the head if a round is owed, or say in a comment what it waits for. "
-            f"(Posted once per head by the 30-minute cloud routine, ops/lane-watchdog-routine.md.)")
+            f"(Posted once per head by the 30-minute cloud routine, tools/lane-watchdog-routine.md.)")
 
 
 def main(argv=None):
