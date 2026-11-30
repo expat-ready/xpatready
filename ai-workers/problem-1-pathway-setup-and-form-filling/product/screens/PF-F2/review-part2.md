@@ -212,3 +212,114 @@
 - **From earlier rounds, already recorded as follow-ups in the PR:** while a chunk is in flight, the percent counts bytes sent, not bytes the server kept (in R1 the page said "42%" when the server held 21 %).
 
 **Verdict: Approve.** There is no open Blocker or Major at `24a72150ec7bd312c222e7c64408bca9472d6bc6`.
+
+---
+
+# Round 5 (diff-only, 73a7f219 onward)
+
+**Reviewed head:** `b3ef75bb06705e13cb2ad06b3809ace6a83398b7`. The Lead allowed a diff-only read of `73a7f219` onward (P-277). What I read: `git show 73a7f219`, which changes `tryAgain` in `web/src/lib/resumable-upload.ts` and adds one DW8e assertion to `tests/check_pff2_resume_browser.ts`. I did not re-review the rest of the PR.
+
+**The merges change none of the PR's files.** `git diff 73a7f219 HEAD -- $(git diff --name-only origin/main...HEAD)` is empty (0 lines over the PR's 8 files). So the merges `172bf2de1` and `b3ef75bb0` touch nothing in this PR.
+
+**How I checked it.**
+- **The suite at this head:** passed 32, failed 0. `tus-js-client` 4.3.1 was declared but not installed in this copy's ignored `node_modules`. I added it there; no tracked file changed.
+- **Probes:** three scratch probes (R5-A, R5-B, R5-C) went into copies of the suite in the session scratchpad, never into the repository. I ran them twice:
+  - **At this head:** passed 35, failed 0.
+  - **With the client from before `73a7f219` (`73a7f219^`):** passed 33, failed 2.
+- **Ports:** everything used `listen(0)`. Nothing used :4400. I dropped the one scratch database that a first failed run left behind.
+
+## The four checks
+1. **The server's real body matches after trimming.**
+   - `@tus/utils` 0.7.3 (`dist/constants.js`) defines `INVALID_OFFSET` as `{ status_code: 409, body: 'Upload-Offset conflict\n' }`. `@tus/server` 2.4.7's `PatchHandler` throws it when `upload.offset !== offset`.
+   - The rail's `onResponseError` (`#words`) returns `undefined` for any error that carries `status_code` and `body`, so tus's own body is sent unchanged.
+   - Probe R5-A recorded the body the browser received from the real rail: exactly `"Upload-Offset conflict\n"`. Trimmed, it equals the literal in `tryAgain`.
+2. **The body reaches `tryAgain` on both paths.**
+   - **tus-js-client (`onError`):** a non-2xx PATCH goes to `_emitHttpError(req, res, …)`, so `DetailedError.originalResponse` is set. The browser `XHRHttpStack.getBody()` returns `xhr.responseText`, and no `responseType` is set, so the text is there. `onError` passes `res.getBody?.()` to `lost`, and `lost` passes `res?.body` to `tryAgain`.
+   - **`confirm()`:** passes `r.text()` as `body` to `lost`.
+   - The probes prove both paths. R5-A covers `onError` with a real rail 409. R5-B covers `confirm()` with a stubbed 409 carrying tus's body.
+3. **A genuine offset conflict is still tried again, but no test in the PR proves it.**
+   - **R5-A (onError path).** It resends the second chunk's PATCH to the real rail with a stale `Upload-Offset`, and the rail answers its own 409. Requests: `POST, PATCH:0, PATCH:262144 (409), HEAD, PATCH:262144, …, PATCH:1048576`. The upload ends done, with the original sha256.
+   - **R5-B (confirm path).** The last PATCH's answer loses `Upload-File-Id`. The empty PATCH at the end then gets `409 text/plain "Upload-Offset conflict\n"` once. Requests: `… PATCH:1228787 (409), HEAD, PATCH:1228787`. The upload ends done with the stored file's id.
+   - The one mention of "Upload-Offset conflict" in the suite is a comment. See r5-m1 below for the severity I give this gap.
+4. **Narrowing the retry causes no regression I would count. Only the behaviour changed.**
+   - **R5-C:** a proxy-style `409 text/plain "Conflict"` mid-upload now ends at its first answer. There is no HEAD, and the page says "Conflict". `retry()` then resumes the same upload and finishes it.
+   - **With the old client,** R5-C failed my "final at first answer" check: it retried the 409 silently and completed.
+   - **Why I accept the change:**
+     - It matches rule 3: "A refusal (4xx) is final".
+     - The upload address is kept.
+     - 409 is an answer about the application, not something a proxy normally sends.
+     - The rail's own plain-text 409s ("This file is already stored.", a plan limit) are now final, which is the point of the fix.
+   - **The new DW8e assertion has teeth.** Against the old client it fails, with `HEAD, PATCH:1228787, HEAD, PATCH:1228787` after the refused finish. That matches the commit message.
+
+## Blocker
+None.
+
+## Major
+None.
+
+## Minor
+- **r5-m1. No test pins the one 409 that is still retried.**
+  - **The risk:** the retry depends on an exact string from a transitive dependency (`@tus/utils` `^0.7.3`, through `@tus/server` 2.4.7). If tus ever changes that text, genuine offset conflicts quietly become final refusals and CI stays green. Until `retry()` is pressed, the page would show the tus jargon "Upload-Offset conflict".
+  - **Why it is Minor, not Major:**
+    - This head behaves correctly (R5-A and R5-B).
+    - The failure mode is safe: the upload is kept, `retry()` resumes from HEAD, and nothing is stored wrongly.
+    - The case is rare: every attempt starts with HEAD, so a conflict needs a stale offset, for example after a stall cut while the server is still writing.
+  - **Fix:** add R5-A as a named DW8e pass test. It bends one PATCH's `Upload-Offset` through `route.continue`, the real rail answers 409, and the test expects HEAD, then done with the original sha256.
+
+## nit
+- **r5-n1. A stale test name.** The existing DW8e test name still says "a refused finish (409 problem+json)". The answer is actually text/plain: tus's `write` sends a string body, and `refusalWords` takes the `text/plain` branch. The new comment right below it says so correctly. **Fix:** rename it to "(409 plain text)".
+- **Outside this diff, not counted:** a genuine conflict that outlasts the delay list is refused with the raw words "Upload-Offset conflict". The pre-fix client did the same.
+
+Verdict: Approve b3ef75bb06705e13cb2ad06b3809ace6a83398b7
+
+# Round 6 (fresh reviewer, diff-only 817891fc..bf3b85421; "Lead allows round 6: diff-only 817891fc..88b17457", the brief extends it to HEAD)
+
+**0 Important, 1 Nit, 0 Pre-existing.**
+
+Reviewed head `bf3b85421f10534646eb495e11a3a9cc1b6fb1a8`. `817891fc` is records only on top of round 5's `b3ef75bb` (this file, +59 lines), so it is the right base. I read only the diff since then (P-277, review round 2 is diff only), as three parts.
+
+## The three parts
+
+1. **88b174576, two type fixes in the suite.**
+   - `tests/check_pff2_resume_browser.ts:91`: `new Set<string>(...)`.
+   - `:336`: the `init` callback now awaits `ctx.addInitScript(...)` and returns nothing.
+   - Neither changes behaviour. Awaiting the script is, if anything, stricter: it is in place before the page opens.
+2. **647976373, the merge of origin/main (merge base for the PR now `d200c96cf`).**
+   - **The PR's own files.** Of the PR's own files, only `studio/package.json` and `package-lock.json` changed since 817891fc. `resumable-upload.ts`, `MODULE.rows/PF-F2.md` and the gate page are byte-identical. The suite differs only by commit 1 and commit 3. `git diff d200c96cf HEAD --stat` lists the same 8 PR files as before, and nothing from main.
+   - **package.json.** Main's file plus one line, `"tus-js-client": "4.3.1"` (`git diff d200c96cf 647976373 -- studio/package.json`).
+   - **The lockfile.** I diffed `packages` with python, `d200c96cf` against HEAD:
+     - **Added: exactly 16 packages, removed: none.** Each new entry is identical (version, resolved, integrity) to the one in the PR's earlier lock at 817891fc.
+     - **Changed: only the root entry and four flags.** The root entry gains `tus-js-client: 4.3.1`. `graceful-fs`, `proper-lockfile`, `proper-lockfile/node_modules/signal-exit` and `retry` lose `devOptional` and nothing else.
+     - No other top-level key differs. The claim holds.
+   - **Versions against gate entry 23.** They equal it: tus-js-client 4.3.1, js-base64 3.9.6, url-parse 1.5.10, querystringify 2.2.0, requires-port 1.0.0, is-stream 2.0.1, combine-errors 3.0.4, custom-error-instance 2.1.1, lodash.uniqby 4.5.0 and its six `lodash._*` helpers. The 16th, `buffer-from` 1.1.2, is new only because main has dropped it since the gate was written. See r6-n1.
+3. **bf3b85421, DW8e and DW8m reach the confirm again.**
+   - **The root cause is real (`api/src/platform/files/uploads/rail.ts:81-85`).** Since part 1b, a HEAD at offset = size runs `finish` and sets `Upload-File-Id`. tus-js-client's resume then succeeds on the HEAD answer, so `onSuccess` found an id and `confirm()` (`resumable-upload.ts:118`) was never called. So this commit fixes the root cause, not a symptom: the two tests now take the path they are named for.
+   - **The assertion proves rule 3 (done only with the stored file's id).** The cut PATCH always carries `Upload-Offset` < size: it is cut when `off + 256 KiB >= size`, so `off` is the last chunk's start. tus-js-client sends no PATCH after a HEAD that reports offset = size. So `PATCH:${small.length}` in `reqs` can only be the client's empty PATCH at the end. Together with `!!result`, `rowOf(result) === smallSha` and one row, this shows the confirm ran and its answer gave the stored id.
+   - **Re-run on bf3b85421.**
+     - Unchanged: 32/32, exit 0, 85 s.
+     - **Mutation M2** (`if (id) finish(id); else void confirm();` → `finish(id ?? "");`): exit 1, and both DW8e (`:195`) and DW8m (`:337`) fail.
+     - I restored the file with `git checkout`, and `git status` is clean.
+   - **Stripping the header is a fair model.** `Upload-File-Id` on a HEAD answer is the rail's own extension, not tus: a standard tus server names no file on HEAD. The same holds for a proxy or CDN that drops headers it does not know, or for an older rail during a rolling deploy. Only the HEAD answer is changed. The real rail still answers the confirm PATCH, and the stored row and sha256 are real.
+   - **Nothing else in the suite became vacuous for the same reason.** Only DW8e (`:195`) and DW8m (`:337`) name the confirm. The other paths that now go through the HEAD finish claim nothing about the confirm:
+     - DW8e "finish fails once" (`:201`): the retried HEAD now runs the finish and names the file. The test claims only "tried again, done with the stored id, one file", which still holds.
+     - DW8k "finish always fails" (`:285`): the HEAD's 500 feeds the same retry loop. The test claims retries, words and the kept upload.
+     - DW8e "refused finish" (`:207`, `:211`): refused at the PATCH, before any HEAD.
+     - DW8i, abort while paused (`:268`): it never reaches the confirm, and claims nothing about it.
+
+## Important
+None.
+
+## Nit
+- **r6-n1. Gate entry 23's lockfile count is stale after the merge.**
+  - **Where:** `product/design/tech-gate-files-tus-2026-11-23.md:42`. Bug class: record accuracy, P-587 (gold-class only; licence, upkeep, maintainers recorded).
+  - **What is wrong:** the page says "15 packages new (130 lines added)". Against today's main the lock adds 16 packages, and the lockfile diff is +140/-7 lines. The 16th is `buffer-from` 1.1.2: main has removed it since 23 Nov, and tus-js-client's Node entry brings it back.
+  - **What the page already says:** line 45 names `buffer-from` as reached only by the Node entry, which the web app never loads.
+  - **What is missing:** the page records no licence for it (MIT in the lockfile).
+  - **Severity: Nit, not blocking.** The version is the gated tree's own, there is no runtime effect in the browser, and the Lead reads the lockfile before the label (P-423).
+  - **Fix:** in line 42, say "16 packages new (since the merge of main on 30 Nov; `buffer-from` 1.1.2, MIT, Node entry only)", with the line count re-measured.
+
+## Judged as fine
+- **Round 5's r5-m1 and r5-n1** (the one 409 still retried has no test; a stale test name) are outside this diff and stay as round 5 left them. I raise nothing new on them.
+- **The confirm's own failure branches** (a 5xx, no answer, or a 4xx on the empty PATCH) were not touched by this diff. I raise nothing on them here.
+
+Verdict: Approve bf3b85421f10534646eb495e11a3a9cc1b6fb1a8

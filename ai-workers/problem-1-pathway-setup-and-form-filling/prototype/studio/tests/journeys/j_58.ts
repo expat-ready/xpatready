@@ -36,13 +36,13 @@
 //   zsh studio/tools/isolated.sh j58 4458 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j58 4458 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_58.ts j58 4458
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j58", Number(process.argv[3] ?? 4458)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -187,14 +187,19 @@ try {
     refusedWrite(entryQ("WITHDRAWAL_TO_INVOICE", -(b2 + 1), PA, { inv: INV1 }), /Only CAD 1,000\.00 is available/) && balance(PA) === b2);
 
   // ----------------------------------------------------------------- W3: never below zero through a transfer
-  const CASE = randomUUID();   // a case id (money_trust_entry.case_id has no foreign key; the move route checks the case: not built)
-  const b3 = balance(PA), n3 = entries(PA);
-  const w3over = await api(TA, "POST", `${M}/trust/moves-to-case`, { personId: PA, caseId: CASE, currency: "CAD", amountMinor: b3 + 1 });
-  const over3 = refusedWords(w3over, /available|pre-case|before a case|more than/i) && entries(PA) === n3;
-  const w3ok = await api(TA, "POST", `${M}/trust/moves-to-case`, { personId: PA, caseId: CASE, currency: "CAD", amountMinor: 40000 });
-  ok("R1.58 W3 fail (part missing: the move-to-case route, \"a new FO-7t part\" (unnamed; route name guessed: POST /trust/moves-to-case)): moving 0.01 more pre-case money to a case than the client holds is refused, nothing written; moving 400.00 writes the pair and leaves the balance as it was",
-    over3 && (w3ok.status === 201 || w3ok.status === 200) && sql(`select string_agg(amount_minor || '@' || (case_id is not null), ',' order by seq) from money_trust_entry where person_id = '${PA}' and kind = 'MOVE_TO_CASE'`) === "-40000@false,40000@true" && balance(PA) === b3,
-    { over: w3over.status, within: w3ok.status, detail: w3ok.body?.detail ?? null });
+  // FO-7tm (#4373; W3 aligned by the builder on Lead 3's ruling, comment 7268163448): the move goes to a real case of the
+  // same client (client C's CASE2: the route refuses another client's case, and an unseen one is 404), with the row's
+  // idempotency key and reason; client C first holds 500.00 more before a case.
+  const b3 = balance(PA);
+  const d3 = await deposit(PC, 50000);
+  const pre3 = () => Number(sql(`select coalesce(sum(amount_minor), 0) from money_trust_entry where firm_id = '${A}' and person_id = '${PC}' and currency = 'CAD' and case_id is null`));
+  const p3 = pre3(), w3 = balance(PC), n3c = entries(PC);
+  const w3over = await api(TA, "POST", `${M}/trust/moves-to-case`, { personId: PC, caseId: CASE2, currency: "CAD", amountMinor: p3 + 1, reason: `Retainer signed for this case (Sample ${run})`, idempotencyKey: key() });
+  const over3 = refusedWords(w3over, /available|pre-case|before a case|more than/i) && entries(PC) === n3c;
+  const w3ok = await api(TA, "POST", `${M}/trust/moves-to-case`, { personId: PC, caseId: CASE2, currency: "CAD", amountMinor: 40000, reason: `Retainer signed for this case (Sample ${run})`, idempotencyKey: key() });
+  ok("R1.58 W3 fail (FO-7tm, #4373: POST /trust/moves-to-case): moving 0.01 more pre-case money to the client's own case than the client holds before a case is refused in words, nothing written; moving 400.00 writes the pair and leaves the client's trust balance as it was",
+    d3.viaApi && over3 && (w3ok.status === 201 || w3ok.status === 200) && sql(`select string_agg(amount_minor || '@' || coalesce(case_id::text, 'none'), ',' order by seq) from money_trust_entry where person_id = '${PC}' and kind = 'MOVE_TO_CASE'`) === `-40000@none,40000@${CASE2}` && balance(PC) === w3 && pre3() === p3 - 40000,
+    { over: w3over.status, overDetail: w3over.body?.detail ?? null, within: w3ok.status, detail: w3ok.body?.detail ?? null });
   const mv = randomUUID();
   ok("R1.58 W3 fail underneath (FO-7ts part 2, on main): written straight to the ledger, a move to a case of 0.01 more than the client's pre-case money is refused by the database",
     refusedWrite(`begin; ${entryQ("MOVE_TO_CASE", -(b3 + 1), PA, { id: mv })}; ${entryQ("MOVE_TO_CASE", b3 + 1, PA, { kase: randomUUID(), from: mv })}; commit;`, /pre-case|available|below zero|balance/i) && balance(PA) === b3);
@@ -273,7 +278,7 @@ try {
     sf.status === 200 && !!sfRow && sfRow.balanceMinor === -20000 && sfRow.currency === "CAD" && sfRow.reversalEntryId === revEntry(), { status: sf.status, row: sfRow ?? null });
 
   // the screen: Money › Trust shows the client in red (FO-7s3b's trust area; P-634's red shortfall)
-  const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     await ctx.route(/stripe\.com/, (r) => r.abort());

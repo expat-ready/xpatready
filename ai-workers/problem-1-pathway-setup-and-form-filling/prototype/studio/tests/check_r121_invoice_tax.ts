@@ -8,7 +8,6 @@
 // Run from prototype/:
 //   zsh studio/tools/isolated.sh r121tax 4723 start PLATFORM_IDENTITY=local && tsx studio/tests/check_r121_invoice_tax.ts 4723 xr_studio_r121tax
 import "reflect-metadata";
-import { existsSync } from "node:fs";
 import { chromium } from "playwright";
 import { BillingInvoice, fakeBilling, standInCustomer } from "../ports/billing.ts";
 import { PROVINCE_TAX_RATES } from "../api/src/client-money/tax/canada-gst-hst.ts";
@@ -18,6 +17,7 @@ import { BillingStandIn, standInTax } from "../api/src/platform/billing/stand-in
 import { runtimeBillingPorts } from "../api/src/platform/firms/runtime-ports.ts";
 import { invoiceUrl, standInUrl } from "../web/src/modules/platform/saas/billing-contract.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2] ?? 4723), DB = process.argv[3] ?? "xr_studio_r121tax", BASE = `http://localhost:${PORT}`;
 const { ok, summary } = recorder();
@@ -59,7 +59,7 @@ const noStandIn = new BillingStandIn({} as never, { standIn: null, clock: { now:
 ok("R1.21 port fail: a server with no stand-in (a Stripe key, or not local) issues nothing: 404", await noStandIn.issue({ firmId: a } as never).then(() => false, (e: { getStatus?: () => number }) => e.getStatus?.() === 404));
 
 // ---------------------------------------------------------------------------------------------- the read and the list
-const browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const stripe: string[] = [];
 type Firm = { key: string; email: string; token: string; invoiceId?: string };
 async function firm(tag: string): Promise<Firm> {

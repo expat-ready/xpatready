@@ -89,7 +89,7 @@ def leading(title):
 def jrow_parts():
     """{item: {part ids}} from each J-row's "Parts it joins:" line in BACKLOG*.md."""
     m = {}
-    for f in sorted(glob.glob(os.path.join(BACKLOG_DIR, "BACKLOG*.md"))):
+    for f in sorted(glob.glob(os.path.join(BACKLOG_DIR, "BACKLOG*.md"))) + sorted(glob.glob(os.path.join(BACKLOG_DIR, "history", "BACKLOG-done-*.md"))):   # LR-091
         for l in open(f, encoding="utf-8").read().split("\n"):
             c = l.split("|")
             if len(c) < 5 or not re.fullmatch(r"J-[0-9]+", c[1].strip()):
@@ -142,7 +142,9 @@ def mode(base):
     p = subprocess.run(["git", "-C", ROOT, "log", base, "--first-parent", "-m", "--diff-filter=A", "--format=%cI", "--", SELF],
                        capture_output=True, text=True)
     first = [l for l in p.stdout.split("\n") if l.strip()]
-    if p.returncode or not first:
+    if p.returncode:   # LR-043: history that cannot be read is said and fails, never a report-only pass
+        print(f"ready-gate: cannot read main's history at {base}: {p.stderr.strip()[:200]}"); sys.exit(2)
+    if not first:
         return "report", "the gate is not on main yet: report-only"
     since = datetime.fromisoformat(first[-1])
     until = since + timedelta(hours=REPORT_HOURS)

@@ -2,7 +2,9 @@
 # Guard 2 (founder, 6 Nov ~03:00 IST): a label never outlives a review. Runs label-guard.sh on real git histories with
 # GitHub answered by a stand-in curl (labels, comments, reviews from files; DELETE and POST written to a log). Cases:
 # #1052's (a new fix commit, Approve only on the old head) loses the label; an Approve naming the new head, a GitHub
-# review on it, or a pure merge of main touching none of the PR's files keeps it. US$0, no network.
+# review on it, or a pure merge of main touching none of the PR's files keeps it; LR-148: a clean merge of main that
+# touches the PR's files keeps it when the PR's own diff is unchanged, and a conflict resolved, markers committed, a hand
+# edit or a changed PR diff loses it. US$0, no network.
 #   bash product/tools/check-label-guard.sh
 set -u
 . "$(dirname "$0")/guard-test-lib.sh"
@@ -43,13 +45,21 @@ git checkout -q -b m5 "$pure"; git merge -q --no-edit main >/dev/null 2>&1; pure
 git checkout -q -b m6 "$c2"; git merge -q --no-edit main >/dev/null 2>&1; fixmerged=$(git rev-parse HEAD)
 git checkout -q main; sed -i.bak 's/^8$/eight/' a.txt; rm -f a.txt.bak; git commit -qam "main: a"
 git checkout -q -b m2 "$c1"; git merge -q --no-edit main >/dev/null 2>&1; mine=$(git rev-parse HEAD)
+# LR-148: main changes line 1 too (a conflict with c1), and main makes c1's own change (the PR's diff then shrinks).
+git checkout -q -b mc main; sed -i.bak 's/^one$/ONE/; s/^1$/ONE/' a.txt; rm -f a.txt.bak; git commit -qam "main: a line 1"; mainc=$(git rev-parse HEAD)
+git checkout -q -b m7 "$c1"; git merge -q --no-edit "$mainc" >/dev/null 2>&1; sed -i.bak '/^[<=>|]\{7\}/d; /^ONE$/d' a.txt; rm -f a.txt.bak; git add a.txt; git commit -qm "merge, conflict resolved"; resolved=$(git rev-parse HEAD)
+# Markers committed exactly as the guard's own merge-tree writes them (review M1 on #4271: \`git merge\`'s labels differ, so
+# a fixture made by git merge was caught by the tree test, never by the conflict test it is meant to prove).
+mtree=$(git merge-tree --write-tree "$c1" "$mainc" 2>/dev/null | head -1); markers=$(git commit-tree "$mtree" -p "$c1" -p "$mainc" -m "merge, markers committed")
+git checkout -q -b ms main; sed -i.bak 's/^1$/one/' a.txt; rm -f a.txt.bak; echo s > s.txt; git add -A; git commit -qm "main: the PR's change too"; mains=$(git rev-parse HEAD)
+git checkout -q -b m9 "$c1"; git merge -q --no-edit "$mains" >/dev/null 2>&1; same=$(git rev-parse HEAD)
 git checkout -q -b side "$c1"; echo x > d.txt; git add d.txt; git commit -qm side; git checkout -q -b m4 "$c1"; git merge -q --no-edit side; notmain=$(git rev-parse HEAD)
 git checkout -q main
 label='[{"name":"review: approved"},{"name":"queued"}]'
 guard() {  # $1 before, $2 after, $3 labels, $4 comments, $5 reviews, $6 the PR's head now → $out, $log
   jq -n --arg h "${6:-$2}" '{head: {sha: $h}}' > "$T/fx/pull.json"; [ "${6:-}" = unreadable ] && rm -f "$T/fx/pull.json"
   echo "$3" > "$T/fx/labels.json"; echo "$4" > "$T/fx/comments.json"; echo "${5:-[]}" > "$T/fx/reviews.json"; : > "$T/fx/log"
-  out=$(cd "$R" && PATH="$T/bin:$PATH" FX="$T/fx" GH_TOKEN=x REPO=o/r PR=1052 BEFORE="$1" AFTER="$2" API=https://api.test MAIN_REF=main QUEUE_GATE="$T/bin/qg" LABELED="${LABELED:-}" bash "$G" 2>&1); r=$?
+  out=$(cd "$R" && PATH="$T/bin:$PATH" FX="$T/fx" GH_TOKEN=x REPO=o/r PR=1052 BEFORE="$1" AFTER="$2" API=https://api.test MAIN_REF="${MREF:-main}" QUEUE_GATE="$T/bin/qg" LABELED="${LABELED:-}" bash "$G" 2>&1); r=$?
   log=$(cat "$T/fx/log"); }
 cm() { jq -n --arg b "$1" --arg a "${2:-OWNER}" '[{body: $b, author_association: $a}]'; }
 removed() { [ $r = 0 ] && echo "$log" | grep -q '^DELETE label' && echo "$log" | grep -q '^POST comment \*\*Label guard:\*\*' && echo 1; }
@@ -93,11 +103,25 @@ FAIL_COMMENTS=1 guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c2")"
 ok "comments that cannot be read count as no Approve (fails closed)" "$(removed)" "$out / $log"
 guard "$c1" "$c2" "$label" "[]"; body=$(grep '^POST' "$T/fx/log")
 ok "the guard's own comment names no SHA after 'Reviewer: Approve' (it must never approve itself)" "$( ! echo "$body" | grep -qiE 'reviewer: approve[^a-z]*[0-9a-f]{7}' && echo 1)" "$body"
+guard "$c1" "$mine" "$label" "$(cm "Reviewer: Approve $c1")"
+ok "LR-148 (F3): a clean merge of main that changes the PR's own file, the PR's own diff unchanged, keeps the label" "$(kept)" "exit $r, $out / $log"
+echo "$out" | grep -q "a.txt), cleanly, and the PR's own diff is unchanged: counted as pure (LR-148)"; ok "LR-148: ... and says why, naming the file" "$([ $? = 0 ] && echo 1)" "$out"
 guard "$c1" "$mine" "$label" "[]"
-ok "a merge of main that changes the PR's own file loses the label" "$(removed)" "$out / $log"
-echo "$out" | grep -q 'a.txt'; ok "... and names that file" "$([ $? = 0 ] && echo 1)" "$out"
-guard "$c1" "$evil" "$label" "[]"
-ok "a merge of main with a hand edit added loses the label" "$(removed)" "$out / $log"
+ok "LR-148: the same clean merge with no Approve anywhere loses the label" "$(removed)" "$out / $log"
+[ "$(git -C "$R" diff "$c1" "$resolved" --stat | grep -c a.txt)" = 1 ] && ! git -C "$R" merge-tree --write-tree "$c1" "$mainc" >/dev/null 2>&1
+ok "LR-148 fixture: main's line 1 conflicts with the PR's (git's own merge exits 1)" "$([ $? = 0 ] && echo 1)" "$(git -C "$R" log --oneline -3 "$resolved")"
+MREF=mc guard "$c1" "$resolved" "$label" "$(cm "Reviewer: Approve $c1")"
+ok "LR-148: a merge of main whose conflict was resolved by hand loses the label" "$(removed)" "$out / $log"
+echo "$out" | grep -q "has conflicts in git's own merge"; ok "LR-148: ... saying the merge had conflicts" "$([ $? = 0 ] && echo 1)" "$out"
+grep -q '^<<<<<<<' <(git -C "$R" show "$markers:a.txt"); ok "LR-148 fixture: the markers commit holds git's conflict markers, in exactly merge-tree's tree" "$([ $? = 0 ] && [ "$(git -C "$R" rev-parse "$markers^{tree}")" = "$(git -C "$R" merge-tree --write-tree "$c1" "$mainc" 2>/dev/null | head -1)" ] && echo 1)" ""
+MREF=mc guard "$c1" "$markers" "$label" "$(cm "Reviewer: Approve $c1")"
+ok "LR-148: a conflicted merge committed as git left it (markers, the same tree as merge-tree's answer) loses the label" "$(removed)" "$out / $log"
+echo "$out" | grep -q "has conflicts in git's own merge"; ok "LR-148: ... on the conflict test (the tree test alone would pass it)" "$([ $? = 0 ] && echo 1)" "$out"
+MREF=ms guard "$c1" "$same" "$label" "$(cm "Reviewer: Approve $c1")"
+ok "LR-148: a clean merge where main already made the PR's change (the PR's own diff changes) loses the label (fails closed)" "$(removed)" "$out / $log"
+echo "$out" | grep -q "and the PR's own diff with them"; ok "LR-148: ... saying the PR's own diff changed" "$([ $? = 0 ] && echo 1)" "$out"
+guard "$c1" "$evil" "$label" "$(cm "Reviewer: Approve $c1")"
+ok "a merge of main with a hand edit added loses the label, even on an approved commit (LR-148 (2))" "$(removed)" "$out / $log"
 guard "$c1" "$notmain" "$label" "[]"
 ok "a merge of a branch that is not main loses the label" "$(removed)" "$out / $log"
 guard "$c2" "$pure" "$label" "[]"
@@ -123,6 +147,13 @@ ok "CI-PRE: ... and says the full run is asked only after a failed merge batch (
 echo "1 no full run on ${c2:0:9} yet: comment \`/run full\` on the PR (asked because the merge batch run 890 failed with this PR in it, P-743)" > "$T/fx/proof"
 guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c2")"
 ok "P-743: a PR a failed batch held, with no full run: the label comes off and the comment names the batch run" "$(grep -q '^DELETE label' <<< "$log" && grep -q 'asked because the merge batch run 890 failed with this PR in it, P-743' <<< "$log" && echo 1)" "exit $r, $out / $log"
+# LR-169 (#4019): proof exits 3 while the head's own pr-suites run is going: the label is kept, with a line saying so
+echo "3 pr-suites is not green on ${c2:0:9}: its pr-suites run 99 has not ended (LR-169)" > "$T/fx/proof"
+guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c2")"
+ok "LR-169: a reviewed head whose pr-suites run is still going keeps the label (proof exit 3)" "$(kept)" "exit $r, $out / $log"
+ok "LR-169: ... and says the queue gate judges it at the run's end" "$(grep -q 'its pr-suites run has not ended: .*run 99 has not ended.*the queue gate judges the label at its end, LR-169' <<< "$out" && echo 1)" "$out"
+echo "4 something else" > "$T/fx/proof"; guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c2")"
+ok "LR-169: any other proof exit still fails closed (exit 2: the workflow takes the label off)" "$([ $r = 2 ] && echo 1)" "exit $r, $out / $log"
 rm -f "$T/fx/proof"; guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c2")"
 ok "P-743: a reviewed head that no failed batch held (proof exits 0 with no full run): the label stays" "$(kept)" "$out / $log"
 echo "1 no full run on ${c2:0:9} yet: comment \`/run full\` on the PR" > "$T/fx/proof"; guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c2")"
@@ -133,6 +164,8 @@ LABELED="review: approved" guard "" "$c2" "$label" "$(cm "Reviewer: Approve $c2"
 ok "CI-PRE: the label just put on is a relabel (the failed-batch rule is asked)" "$(grep -qx "proof PR=1052 HEADS= $c2 RELABEL=1" "$T/fx/proof.log" && echo 1)" "$(cat "$T/fx/proof.log")"
 LABELED="queued" guard "" "$c2" "$label" "$(cm "Reviewer: Approve $c2")"
 ok "CI-PRE: Mergify's queued is not a relabel (a batch's other PRs keep their label)" "$(grep -qx "proof PR=1052 HEADS= $c2 RELABEL=0" "$T/fx/proof.log" && echo 1)" "$(cat "$T/fx/proof.log")"
+echo "1 pr-suites is not green on ${c2:0:9}: failure on ${c2:0:9} (https://github.test/r) (P-822)" > "$T/fx/proof"; LABELED="review: approved" guard "" "$c2" "$label" "$(cm "Reviewer: Approve $c2")"
+ok "P-822: a person's label with pr-suites red comes off, and the comment says pr-suites, not the full run" "$(grep -q '^DELETE label' <<< "$log" && grep -q '^POST comment \*\*Label guard (P-822):\*\* `review: approved` removed from the head .*: pr-suites is not green on' <<< "$log" && grep -q 'the check `pr-suites`) green on the head' "$T/fx/body" && ! grep -q '/run full' "$T/fx/body" && echo 1)" "$out / $log / $(cat "$T/fx/body")"
 echo "2 queue-gate: GH_TOKEN is not set" > "$T/fx/proof"; guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c2")"
 ok "CI-PRE: a proof that could not finish stops the guard (exit 2; the workflow then takes the label off)" "$([ $r = 2 ] && [ -z "$log" ] && echo 1)" "exit $r, $out / $log"
 rm -f "$T/fx/proof" "$T/fx/proof.log"; guard "$c1" "$c2" "$label" "[]"
@@ -147,17 +180,23 @@ echo proof > "$QA/reports/2026-11-19-after-merge-r128-works/README.md"; git add 
 git checkout -qb a main; sed -i.bak 's/^1$/R1.28 Works/' "$QA/BUGS.md"; rm -f "$QA/BUGS.md.bak"; echo b >> "$APP"; git commit -qam "qa + app"; a1=$(git rev-parse HEAD)
 git checkout -q main; sed -i.bak 's/^8$/QA-600 open/' "$QA/BUGS.md"; rm -f "$QA/BUGS.md.bak"; git commit -qam "main: BUGS.md"
 git checkout -q -b qm "$q1"; git merge -q --no-edit main >/dev/null 2>&1; qmerge=$(git rev-parse HEAD)
+git checkout -q -b qs main; sed -i.bak 's/^1$/R1.28 Works/' "$QA/BUGS.md"; rm -f "$QA/BUGS.md.bak"; git commit -qam "main: the same BUGS.md row"
+git checkout -q -b qsm "$q1"; git merge -q --no-edit qs >/dev/null 2>&1; qsame=$(git rev-parse HEAD)
 git checkout -q -b am "$a1"; git merge -q --no-edit main >/dev/null 2>&1; amerge=$(git rev-parse HEAD); git checkout -q main; cd - >/dev/null
 reclabel='[{"name":"review: approved"},{"name":"records"}]'
 guard "$q1" "$qmerge" "$reclabel" "$(cm "Reviewer: Approve $q1")"
 ok "ENF-746a: a qa-only PR (records label) keeps its Approve across a merge of main that changes its own BUGS.md" "$(kept)" "exit $r, $out / $log"
 ok "ENF-746a: ... and the full-run rule is asked from the merge back to the approved commit (records-only: exempt there)" "$(grep -qx "proof PR=1052 HEADS= $qmerge $q1 RELABEL=0" "$T/fx/proof.log" && echo 1)" "$(cat "$T/fx/proof.log" 2>&1)"
 guard "$q1" "$qmerge" "$label" "$(cm "Reviewer: Approve $q1")"
-ok "ENF-746a: the same merge without the records label (set from a full checkout) voids the Approve (fails closed)" "$(removed)" "$out / $log"
+ok "LR-148: the same clean merge without the records label keeps the Approve too (the PR's own diff is unchanged)" "$(kept)" "$out / $log"
 guard "$a1" "$amerge" "$reclabel" "$(cm "Reviewer: Approve $a1")"
-ok "ENF-746a: a PR with one app file (records label or not) loses the Approve when main's merge changes its own BUGS.md" "$(removed)" "$out / $log"
+ok "LR-148: a PR with an app file keeps the Approve across a clean merge of main that changes its BUGS.md elsewhere" "$(kept)" "$out / $log"
+MREF=qs guard "$q1" "$qsame" "$reclabel" "$(cm "Reviewer: Approve $q1")"
+ok "ENF-746a: where main made the same BUGS.md change (the PR's diff shrinks), a records-only PR still keeps its Approve" "$(kept)" "exit $r, $out / $log"
+MREF=qs guard "$q1" "$qsame" "$label" "$(cm "Reviewer: Approve $q1")"
+ok "ENF-746a: ... and without the records label it is voided (fails closed)" "$(removed)" "$out / $log"
 echo "$out" | grep -q 'BUGS.md'; ok "ENF-746a: ... naming that file, as today" "$([ $? = 0 ] && echo 1)" "$out"
-RECORDS_ONLY=/nonexistent guard "$q1" "$qmerge" "$reclabel" "$(cm "Reviewer: Approve $q1")"
+RECORDS_ONLY=/nonexistent MREF=qs guard "$q1" "$qsame" "$reclabel" "$(cm "Reviewer: Approve $q1")"
 ok "ENF-746a: records-only.sh that cannot run voids the Approve (fails closed)" "$(removed)" "$out / $log"
 R=$R0; rm -f "$T/fx/proof.log"
 W="$(cd "$TOOLS/../../../.." && pwd)/.github/workflows/label-guard.yml"

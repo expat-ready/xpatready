@@ -6,7 +6,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
@@ -16,6 +16,7 @@ import { ConsentStore } from "../api/src/platform/messages/consent/consent-store
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4524), DBNAME = process.argv[3] ?? "xr_studio_screens_fo4";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -51,7 +52,7 @@ async function signIn(email: string): Promise<string> {
 }
 const tokens = { T: await signIn(T.email), O: await signIn(O.email), RO: await signIn(RO.email) };
 const staffCall = (tok: string, method: string, path: string) => fetch(`${BASE}/api${path}`, { method, headers: { authorization: `Bearer ${tok}` } });
-const browser: Browser = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 async function pageAs(tok: string | null, width = 1440): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
@@ -113,7 +114,10 @@ ok("FO-4 BR-3 reload: sent again, it is thanked and stored with no consent row",
   ok("PF-28 part 3b pass: the public form refuses an unknown field 422 naming it", unknown.status === 422 && !!unknown.body?.fields?.pf28Unknown, unknown);
   ok("PF-28 part 3b fail: a wrong type (givenNames: 5) and a post with no submission id are 422 naming the field; nothing is stored", wrong.status === 422 && !!wrong.body?.fields?.givenNames && missing.status === 422 && !!missing.body?.fields?.submissionId && sql(`select count(*) from fo_lead where firm_id = '${A}'`) === leadsBefore, { wrong, missing });
 }
-// DW2: the same person again (known now): the same words, and a second lead flagged as a possible match (BR-2).
+// DW2: the same person again (known now): the same words, and a second lead flagged as a possible match (BR-2). FO-9b
+// part 2b merges a safe repeat by itself, so Lena is given money first (a Sample tax setting): her repeat is never merged
+// by itself and waits, flagged, for a person (P-574 (2)).
+sql(`set session_replication_role = replica; insert into money_party_tax_treatment (firm_id, person_id, treatment, updated_by) values ('${A}', (select person_id from fo_lead where id = '${lenaId}'), 'EXEMPT', 'seed:fo4') returning 1`);
 const again = await sendForm(visitor, { given: `${lena}b`, family: "Park", email: `lena.${run}@example.org` });
 ok("FO-4 DW2 pass: a known person's enquiry gets the same thank-you, word for word", again.replace(`${lena}b`, lena) === first || again === first, { first, again });
 // DW2 fail side: a form that is off says only that.

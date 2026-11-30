@@ -17,6 +17,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "esbuild";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 import { chromium, devices, type Browser, type BrowserContext } from "playwright";
 
 let pass = 0, fail = 0;
@@ -88,7 +89,7 @@ try {
   await seedSampleFirms(owner);
   const A = sql(`select id from platform_firm where key = 'sample-firm'`);
   const signIn = async () => (await (await fetch(`${base}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", actorId: "user-R", secondStep: true }) })).json()).token as string;
-  const P = randomUUID(), P_FAIL_ONCE = randomUUID(), P_REFUSE = randomUUID(), P_ALWAYS = randomUUID(), P_WRITEFAIL = randomUUID(), people = new Set([P, P_FAIL_ONCE, P_REFUSE, P_ALWAYS, P_WRITEFAIL]);
+  const P = randomUUID(), P_FAIL_ONCE = randomUUID(), P_REFUSE = randomUUID(), P_ALWAYS = randomUUID(), P_WRITEFAIL = randomUUID(), people = new Set<string>([P, P_FAIL_ONCE, P_REFUSE, P_ALWAYS, P_WRITEFAIL]);
   let failedOnce = false, storeBack = false;
   nest.get(UploadDoors).register("STAFF", { allowedKinds: ["pdf"], authorize: async (_c, m) => (m.personId && people.has(m.personId) ? { personId: m.personId } : null), keyOf: (t, id) => `uploads/${t.personId}/${id}`,
     onComplete: async (_tx, f) => {
@@ -100,7 +101,7 @@ try {
   ok("PF-F2 DW8d: the words are CS-D2's: paused, resumed with its percent; plain progress; a failure in the server's words",
     uploadWords("paused", 40) === "Upload paused: reconnecting" && uploadWords("resumed", 62) === "Resumed, 62%" && uploadWords("uploading", 7) === "7%" && uploadWords("failed", 3, "This file is empty. Nothing was stored.") === "This file is empty. Nothing was stored.");
 
-  browser = await chromium.launch({ ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+  browser = await chromium.launch(launchLib.chromiumOptions());   // LR-183: the shared launch rule
   const doc = pdfOf(5 * MB);
   // The third run spends every retry while offline (none at all): the client must wait for "online" and resume itself.
   for (const [label, ctxOpts, retries] of [["desktop 1440 px", { viewport: { width: 1440, height: 900 } }, undefined], ["phone (Pixel 7)", devices["Pixel 7"], undefined],
@@ -186,12 +187,14 @@ try {
   const lostAnswer = await run(P, {}, async (page) => {
     await page.route("**/api/platform/files/uploads/*", async (route) => {
       const off = Number(route.request().headers()["upload-offset"] ?? -1);
+      // Part 1b's HEAD names the stored file itself; without its Upload-File-Id only the client's confirm (rule 3) can find it.
+      if (route.request().method() === "HEAD") { const r = await route.fetch(); const h = { ...r.headers() }; delete h["upload-file-id"]; return route.fulfill({ response: r, headers: h }); }
       if (!cutFinal && route.request().method() === "PATCH" && off + 256 * 1024 >= small.length) { cutFinal = true; await route.fetch(); return route.abort("connectionreset"); }
       return route.continue();
     });
   }, 0, false);
-  ok("PF-F2 DW8e fail (review B1, break M1): the last answer lost after the server stored the file → the page still ends done with the stored file's id (never an empty id), one file",
-    cutFinal && !!lostAnswer.result && rowOf(lostAnswer.result) === smallSha && rowsFor(P) === before1 + 1, { cutFinal, result: lostAnswer.result, reqs: lostAnswer.reqs });
+  ok("PF-F2 DW8e fail (review B1, break M1): the last answer lost after the server stored the file, and a HEAD that names no file → the client's empty PATCH at the end asks for it, and the page ends done with the stored file's id (never an empty id), one file",
+    cutFinal && lostAnswer.reqs.includes(`PATCH:${small.length}`) && !!lostAnswer.result && rowOf(lostAnswer.result) === smallSha && rowsFor(P) === before1 + 1, { cutFinal, result: lostAnswer.result, reqs: lostAnswer.reqs });
   await lostAnswer.ctx.close();
 
   // B1: the finish fails once on the server (500): the client tries again and ends with the stored file's id.
@@ -326,12 +329,14 @@ try {
   const oldBrowser = await run(P, {}, async (page) => {
     await page.route("**/api/platform/files/uploads/*", async (route) => {
       const off = Number(route.request().headers()["upload-offset"] ?? -1);
+      // Part 1b's HEAD names the stored file itself; without its Upload-File-Id only the client's confirm (rule 3) can find it.
+      if (route.request().method() === "HEAD") { const r = await route.fetch(); const h = { ...r.headers() }; delete h["upload-file-id"]; return route.fulfill({ response: r, headers: h }); }
       if (!cutFinal2 && route.request().method() === "PATCH" && off + 256 * 1024 >= small.length) { cutFinal2 = true; await route.fetch(); return route.abort("connectionreset"); }
       return route.continue();
     });
-  }, 0, false, { init: (ctx) => ctx.addInitScript(() => { delete (AbortSignal as unknown as { any?: unknown }).any; }) });
-  ok("PF-F2 DW8m fail (break R3-M1): with no AbortSignal.any and the last answer lost, the page still ends done with the stored file's id (never paused for ever)",
-    cutFinal2 && !!oldBrowser.result && rowOf(oldBrowser.result) === smallSha && rowsFor(P) === before12 + 1, { result: oldBrowser.result, failed: oldBrowser.failed, words: oldBrowser.words.slice(-3) });
+  }, 0, false, { init: async (ctx) => { await ctx.addInitScript(() => { delete (AbortSignal as unknown as { any?: unknown }).any; }); } });
+  ok("PF-F2 DW8m fail (break R3-M1): with no AbortSignal.any, the last answer lost and a HEAD that names no file, the confirm runs and the page still ends done with the stored file's id (never paused for ever)",
+    cutFinal2 && oldBrowser.reqs.includes(`PATCH:${small.length}`) && !!oldBrowser.result && rowOf(oldBrowser.result) === smallSha && rowsFor(P) === before12 + 1, { result: oldBrowser.result, failed: oldBrowser.failed, words: oldBrowser.words.slice(-3), reqs: oldBrowser.reqs });
   await oldBrowser.ctx.close();
 
   // Break R3-m1: the picked file changes on disk mid-upload: said in words at once, never retried for ever as "paused".

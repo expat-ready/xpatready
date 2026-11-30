@@ -24,7 +24,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -33,6 +33,7 @@ import { copyFirmHoursTo } from "../api/src/front-office/booking-seed.ts";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4442), process.argv[3] ?? "xr_studio_pf13c"];
@@ -86,7 +87,7 @@ ok("PF-13c setup: both Sample firms have a public type \"free\"; the Owner of fi
   !!A.id && !!B.id && fo.failed.length === 0 && !!TR && pubA0?.colour === NEUTRAL && !pubA0?.logo && pubB0?.colour === NEUTRAL && !pubB0?.logo, { pubA0, pubB0 });
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const tab = async (width = 1440) => { const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" }); const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); return p; };
 const shot = (p: Page, name: string) => p.screenshot({ path: join(SHOTS, `pf13c-${name}.png`), fullPage: true });

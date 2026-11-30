@@ -9,11 +9,12 @@
 // no sideways scroll, no duplicate ids. Screenshots: product/screens/C6.12/screenshots/B151-*. No model call (US$0).
 //   zsh studio/tools/isolated.sh scr_b151 4443 start && tsx studio/tests/check_b151_unpriced_browser.ts 4443 xr_studio_scr_b151
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Locator, type Route } from "playwright";
 import { CLIENT, OFFICER, PORT, call, firms, inDays, needVisitorVisa, openCase, prepare, readyToFile, sql, yearsAgo, type Person } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "C6.12", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -46,7 +47,7 @@ const v = fs ? await viewOf(fs.id) : null;
 const declared = (v?.filings ?? []).flatMap((f) => f.applicants.filter((a) => a.mode === "declared_only"));
 ok("setup: the Express Entry stream case is released on the checkpoint, its fees are not worked out (no fee lines in the table), and the child not travelling is declared only", !!v?.derived && v.fees_worked_out === false && !!v.fees_why && declared.some((a) => a.subject === fs?.subjects["Sample Child E1"]), { fsId, worked: v?.fees_worked_out, declared, not_filing: v?.not_filing });
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });

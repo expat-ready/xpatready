@@ -1,0 +1,13 @@
+# The reviewer's 18 judgement rules (REVIEW.md §9, LR-155)
+
+Moved word for word from REVIEW.md §9 by Lead 20, 29 Nov 17:5x IST: REVIEW.md is an instruction file kept under 80 lines (AGENTS.md rule 8; check-review-converges.sh). The reviewer reads this list for §9 on every PR a rule touches.
+
+* **12** Stage paths by name; check `diff --stat` after suites (memory scratch-worktree-push-and-staging): every file in the diff belongs to the row. · **29** A check or pipeline fix lands ahead, and a hand merge only while the queue is broken, each with its written reason (P-214, P-691; memory unblock-merge-flow-rule).
+* **50** A message to a lane is confirmed as a bubble; Return, not Cmd+Return; one send per check (memory claude-ai-prompt-box-send). · **80** No new account, key or purchase by anyone but the founder (P-551, P-821): the diff signs up for nothing and adds no paid plan or key.
+* **92** No hit-and-trial: evidence, root cause, a named framework (P-502; memory no-hit-and-trial, every-ask-framework). · **96** The founder gives product direction only; the Lead owns the pipeline; check RULES before saying "stays with you" (P-384, P-486; memory founder-product-only).
+* **97** Consultant mode: decide what sources settle, ask only preference (P-390, P-628; memory consultant-mode). · **98** The strategy desk and the Lead talk directly; the founder never relays (P-511, P-514).
+* **99** Business language; jargon explained (memory business-language-rule, communication-style). · **100** Visual pages keep all information; fewer words never cut detail (memory visual-review-style, keep-depth-in-visuals).
+* **102** UX style, modern design, information first; test like a person; improvements go to the founder first (P-473; memory modern-design, test-like-human, lead-owns-outcome-and-ux, surgical-screen-by-screen).
+* **103** Reuse POC research; claims about the team's design verified against sources (memory reuse-poc-research, verify-against-sources). · **104** Coach role, grill the founder; a missing tool is asked about and installed, never worked around (P-632; memory coach-role, missing-tools-ask-and-install).
+* **105a** Tokens like money: filter output, no re-reads, no raw dumps (P-440b, P-440c; memory tokens-like-money). · **105b** Founder deck and plan wording; team roles by responsibility (memory founder-deck-wording, founder-plan-style, team-rr-mapping).
+* **105c** Organised folders, never work out of Downloads (memory organised-folders-no-downloads). · **105d** The POC is production tech; readiness judged without tenants or environments (P-335; memory poc-production-scope). · **105e** Interview one question at a time, with a recommendation (memory interview-one-question, interview-selectable-questions).

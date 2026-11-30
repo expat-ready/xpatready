@@ -54,7 +54,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page, type Response } from "playwright";
@@ -64,6 +64,7 @@ import { PlanBookings } from "../../api/src/platform/entitlements/plan-booking.t
 import { chooseFiles } from "../../api/src/platform/files/choose.ts";
 import { withFirm } from "../../api/src/platform/firm-scope.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j20", Number(process.argv[3] ?? 4420)];
@@ -95,7 +96,7 @@ const limit = (n: number) => sql(`update platform_plan set seats_limit = ${n} wh
 const invitations = (email: string) => Number(sql(`select count(*) from platform_invitation where email = '${email}'`));
 const invited: string[] = [];   // revoked in the finally: the walk is repeatable on a kept copy
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 200 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 200 : 0 }));
 const errors: string[] = [];
 const fresh = async (): Promise<Page> => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
