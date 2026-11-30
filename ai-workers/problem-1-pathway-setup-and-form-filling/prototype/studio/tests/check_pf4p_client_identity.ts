@@ -229,6 +229,16 @@ try {
   // PF-0c: the client stand-in passes IdentityPort's contract, as every identity adapter does.
   const ACC = randomUUID();
   await runContract(identityPortContract, "ClientLocalIdentity", () => { const id = new ClientLocalIdentity(SIGNING, () => Date.now()); return { identity: id, who: { staffId: ACC }, token: ({ secondStep }: { secondStep: boolean }) => id.issue(ACC, { authTimeMs: Date.now() - 60_000, secondStep }), expiredToken: () => new ClientLocalIdentity(SIGNING, () => Date.now() - 2 * 3600_000).issue(ACC, { authTimeMs: Date.now() - 2 * 3600_000 - 60_000 }) }; }, ok);
+  // The rollback (the tech lead's read, P-601; review I1 on #3647): run, not only read, on this scratch database, then the migration again.
+  // The folder is found on disk, so a re-stamp that leaves the old name inside rollback.sql fails here.
+  const FOLDER = readdirSync(MIG).find((x) => /^\d{14}_platform-client-identity__pf4p_client_identity$/.test(x)) ?? "", RB = join(MIG, FOLDER, "rollback.sql");
+  const psqlFile = (f: string) => { try { execFileSync(join(BIN, "psql"), [urlOf(DB), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-1", "-f", f], { stdio: ["ignore", "ignore", "pipe"] }); return true; } catch { return false; } };
+  sql(`create table if not exists "_prisma_migrations" (migration_name text); insert into "_prisma_migrations" (migration_name) values ('${FOLDER}')`);
+  const rolled = !!FOLDER && psqlFile(RB);
+  const left = sql(`select (select count(*) from pg_class where relname in ('platform_client_account', 'platform_client_invitation')) + (select count(*) from pg_proc where proname in ('platform_client_account_firm', 'pf4p_client_person_ok', 'pf4p_client_account_kept')) + (select count(*) from pg_type where typname = 'PlatClientAccountStatus')`);
+  ok("PF-4p pass (P-601): the rollback runs in one transaction, drops both tables, the three functions and the status type, and clears its own _prisma_migrations row (named as its folder)",
+    rolled && left === "0" && sql(`select count(*) from "_prisma_migrations" where migration_name = '${FOLDER}'`) === "0", { FOLDER, rolled, left, rows: sql(`select string_agg(migration_name, ',') from "_prisma_migrations"`) });
+  ok("PF-4p fail (P-601): after the rollback the migration applies again (nothing left blocks it)", psqlFile(join(MIG, FOLDER, "migration.sql")) && sql(`select platform_client_account_firm(gen_random_uuid()) is null`) === "t");
   console.log(`PENDING  PF-4p SA-2-35: a held or locked firm's client reads status and own documents only — PF-27's firmAllows is not on main; the stub allows all (${await firmAllows(FA, "portal.upload")}). PF-27 turns this line into its test.`);
 } finally {
   for (const a of apps) await a.close().catch(() => undefined);
