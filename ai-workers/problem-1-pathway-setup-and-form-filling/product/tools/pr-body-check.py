@@ -15,7 +15,10 @@ added to or changed in pr-rules.yml is run the next time, and a step this tool c
 Usage (from anywhere in the clone):
   python3 -I product/tools/pr-body-check.py --body <file> [--title "<title>"] [--base <ref>] [--files <paths file>]
          [--label "size: exception"] [--list]
-  --list prints the steps it would run and those it cannot, and exits 0.
+  --list prints the steps it would run and those it cannot, and exits 0. --files replaces only the file list (and gives
+  every file 0 changed lines); the steps that read git itself still diff this clone against --base. A branch behind main
+  is checked against its own tree; pr-rules checks the PR merged with main. Pass --label "size: exception" when the PR
+  carries that label.
 Exit 0: every body step passed (warnings shown); 1: a step failed (its output and name shown); 2: it cannot read its
 input (no body file, no pr-rules.yml, no git), said, never "ok" (LR-043). Test: product/tools/check-pr-body-check.sh."""
 import argparse, json, os, re, shutil, subprocess, sys, tempfile
@@ -26,8 +29,12 @@ READS = re.compile(r'"\$(BODY|TITLE)"')
 GH_SHIM = r'''#!/usr/bin/env python3
 import json, os, re, subprocess, sys
 a = sys.argv[1:]
-jq = a[a.index("--jq") + 1] if "--jq" in a else None
-paths = [x for x in a if x.startswith("repos/")]
+jq, paths, i = None, [], 1
+while a[:1] == ["api"] and i < len(a):   # only the flags pr-rules' steps use; anything else fails the step (fail closed)
+    if a[i] == "--paginate": i += 1
+    elif a[i] == "--jq" and i + 1 < len(a): jq = a[i + 1]; i += 2
+    elif a[i].startswith("repos/") and not paths: paths.append(a[i]); i += 1
+    else: sys.exit("gh (pr-body-check stand-in): an argument it does not know: " + a[i])
 if a[:1] != ["api"] or len(paths) != 1:
     sys.exit("gh (pr-body-check stand-in): only the PR's file list and labels are answered here: " + " ".join(a))
 p = paths[0].split("?")[0]
@@ -59,31 +66,37 @@ def file_list(root, base, files_arg):
         except OSError as e:
             die(f"cannot read --files {files_arg}: {e}")
         return [{"filename": n, "additions": 0, "deletions": 0} for n in names]
-    counts = {}
-    for l in git("diff", "--numstat", "--no-renames", f"{base}...HEAD", root=root).splitlines():
-        a, d, n = l.split("\t", 2)
-        counts[n] = (int(a) if a.isdigit() else 0, int(d) if d.isdigit() else 0)
-    out = []
-    for l in git("diff", "--name-status", "-M", f"{base}...HEAD", root=root).splitlines():
-        parts = l.split("\t")
-        if parts[0].startswith("R") and len(parts) == 3:
-            a, d = counts.get(parts[2], (0, 0))
-            out.append({"filename": parts[2], "previous_filename": parts[1], "additions": a, "deletions": d})
-        elif len(parts) >= 2:
-            a, d = counts.get(parts[1], (0, 0))
-            out.append({"filename": parts[1], "additions": a, "deletions": d})
+    # GitHub counts a renamed file's changed lines only, so the counts come from the same rename detection (-M), read
+    # with -z: "<add>\t<del>\t<path>\0", or for a rename "<add>\t<del>\t\0<old>\0<new>\0" (review M2 on #4397).
+    out, f = [], git("diff", "--numstat", "-M", "-z", f"{base}...HEAD", root=root).split("\0")
+    i = 0
+    while i < len(f) and f[i]:
+        a, d, n = f[i].split("\t", 2)
+        a, d = (int(a) if a.isdigit() else 0), (int(d) if d.isdigit() else 0)
+        if n:
+            out.append({"filename": n, "additions": a, "deletions": d}); i += 1
+        else:
+            out.append({"filename": f[i + 2], "previous_filename": f[i + 1], "additions": a, "deletions": d}); i += 3
     return out
 
 
 def plan(wf):
     """(run, skipped): the body steps this runs, as (name, if, env, script); the ones it cannot, as (name, reason)."""
-    import yaml  # PyYAML, as write-token.py and check-comment-run.sh
+    try:
+        import yaml  # PyYAML, as write-token.py and check-comment-run.sh
+    except ImportError:
+        die("PyYAML is not installed (python3 -m pip install pyyaml)")
     try:
         d = yaml.safe_load(open(wf, encoding="utf-8"))
         steps = d["jobs"]["pr-rules"]["steps"]
     except Exception as e:  # noqa: BLE001 - any unreadable workflow is exit 2
         die(f"cannot read the steps of job pr-rules in {wf}: {e}")
     run, skipped = [], []
+    for jn, job in (d.get("jobs") or {}).items():   # review m2: a body check in another job is named, never run here
+        if jn != "pr-rules":
+            for s in job.get("steps") or []:
+                if READS.search(str(s.get("run") or "")) or any("pull_request.body" in str(v) for v in (s.get("env") or {}).values()):
+                    skipped.append((str(s.get("name") or jn), f"it is in job {jn}, which needs GitHub's event"))
     for s in steps:
         script, name = str(s.get("run") or ""), str(s.get("name") or s.get("id") or "?")
         if not READS.search(script):
@@ -96,6 +109,10 @@ def plan(wf):
                   .replace("${{ github.event.pull_request.number }}", "0"))
         if "${{" in script:
             skipped.append((name, "its script needs a value only GitHub has (${{ }})"))
+            continue
+        lost = [k for k, v in (s.get("env") or {}).items() if "${{" in str(v) and k != "GH_TOKEN"]
+        if lost:
+            skipped.append((name, f"its env needs values only GitHub has ({', '.join(lost)})"))
             continue
         env = {k: str(v) for k, v in (s.get("env") or {}).items() if "${{" not in str(v)}
         run.append((name, cond, env, script))
@@ -145,8 +162,12 @@ def main(argv=None):
         fj, lj = os.path.join(tmp, "files.json"), os.path.join(tmp, "labels.json")
         json.dump(files, open(fj, "w")); json.dump([{"name": n} for n in o.label], open(lj, "w"))
         names = "\n".join(p for f in files for p in (f["filename"], f.get("previous_filename")) if p) + "\n"
+        if not os.path.isfile(os.path.join(HERE, "records-only.sh")):
+            die("records-only.sh is not beside this tool")
         rec = subprocess.run(["bash", os.path.join(HERE, "records-only.sh"), "is-records", "--files"], cwd=root, input=names,
                              capture_output=True, text=True).stdout.strip() or "no"
+        if not o.files and git("status", "--porcelain", "--untracked-files=no", root=root).strip():
+            print("pr-body-check: WARNING: the clone has uncommitted changes; only committed ones are in the file list (commit first, as pr-rules sees the push)")
         T = os.path.relpath(HERE, root)
         print(f"pr-body-check: pr-rules.yml's {len(steps)} body step(s) on {o.body}, {len(files)} changed file(s) against {base[:9]}, records only: {rec}")
         failed = 0
