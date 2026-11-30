@@ -2,7 +2,7 @@
 
 current_lead: local_6ca1ad59-918f-47d0-aa7b-4a2b66233912 Lead 6 · 30 Nov 15:38 IST (after Lead 5 local_0a6a1773 at 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-11-30 16:35 IST (clock): A516 rule lines to the founder. Lead 6 check 16:31: #4423 R1.55 and #4433 merged 16:2x; walks.yml j_55 j_58 dispatched on main (qa reads verdicts); #3864 #4387 requeued; #4370 waits ci re-run (queue-fresh); A515 sweep (row A515). Lead 6 took over 15:39; A514 recorded (#4426 answered, #4345 sent to qa). **Lead 5 → Lead 6 hand-over (block below). Lead 5's page before it, word for word: `history/STATE-2026-11-30-1538-lead5-before-handover.md`.**
+updated: 2026-11-30 16:44 IST (clock): check 16:44: #4429 #4430 #4432 (and #4345) pr-rules red, the Lead's own Done when wording lacks a brief-check word (test/check/pass/run): fix the bodies with "checks pass" once the A516 rule lands; #3681 re-run in progress; #3733 lane stopped on rate_limit. A516 rule lines to the founder. Lead 6 check 16:31: #4423 R1.55 and #4433 merged 16:2x; walks.yml j_55 j_58 dispatched on main (qa reads verdicts); #3864 #4387 requeued; #4370 waits ci re-run (queue-fresh); A515 sweep (row A515). Lead 6 took over 15:39; A514 recorded (#4426 answered, #4345 sent to qa). **Lead 5 → Lead 6 hand-over (block below). Lead 5's page before it, word for word: `history/STATE-2026-11-30-1538-lead5-before-handover.md`.**
 
 
 ## Hand-over Lead 5 → Lead 6 (15:38 IST 30 Nov; P-446)
