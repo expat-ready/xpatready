@@ -155,9 +155,9 @@ R1.55	1	Withdraw stops the link	not
 R1.55	2	re-issue makes a new version	not			
 R1.55	3	a decline kept with its reason	not			
 R1.55	4	Signed offline needs the uploaded file and moves the prospect as a signature does	not			
-R1.56	1	An invoice from a signed retainer adds the client's province's tax from a cited table	not			
-R1.56	2	the government fee is its own untaxed line	not			
-R1.56	3	totals in integer cents	not			
+R1.56	1	An invoice from a signed retainer adds the client's province's tax from a cited table	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
+R1.56	2	the government fee is its own untaxed line	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
+R1.56	3	totals in integer cents	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
 R1.57	1	A client pays by card through the firm's own account in test mode	not			
 R1.57	2	the money is booked to operating, never trust (P-567)	not			
 R1.57	3	a failed card leaves the invoice unpaid with the reason	not			
