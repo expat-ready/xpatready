@@ -13,6 +13,7 @@ Home: `ai-workers/problem-1-pathway-setup-and-form-filling/product/` (P). **The 
 3. Check last night's full run first (`gh run list --workflow nightly.yml --limit 1`): a red one is fixed before anything else. Then read `STATE.md`, the Owners, Now and Next of `BACKLOG.md`, open PRs (`gh pr list`), new `qa/BUGS.md` rows, and the inbox (`lane.sh inbox`, Devin's reports).
 4. **Read `RULES.md` (one current page, P-440), then only the `DECISIONS.md` rows newer than its "as of", word for word** (P-314; 2 Nov: a summary dropped two rules). Older rows' live rules are on RULES.md (check-docs fails if it lags over 3). Put the active rules in STATE "Start here", which the check reads.
 5. Check before the founder leaves that sessions can be started (none start over Remote Control) and that qa is running.
+6. **Founder desk alive?** If not, or near 400k context, open a fresh one from its track file. **Enforcer scheduled task present and reported in the last 35 min?** If not, recreate it (A531).
 
 ## Not drifting (founder, 2 Nov; P-228 (9))
 * Every founder ask goes into `STATE.md` "Founder asks" the moment it arrives. List each part of a long ask, answer each part, and tick it there.
@@ -34,7 +35,7 @@ Home: `ai-workers/problem-1-pathway-setup-and-form-filling/product/` (P). **The 
 
 ## 30-minute check (CronCreate, first minute); rules: WAY-OF-WORKING "Night playbook" (P-291)
 **Its prompt is exactly `run lead-watch; read STATE Start here`** (founder, 6 Nov: a prompt listing rows goes stale). Row details live in STATE, never in the prompt; a hook (`lead-check-guard.sh`) refuses any other recurring prompt in the Lead's copy.
-Batches, red checks, merges, each builder's activity and questions, the demo at :4400; 3-5 plain lines to the founder. Each check also asks: did anything I started stop, fail or go quiet? Restart or replace it (an idle cloud lane with work left gets "continue" and its next step), say so. Judge progress against the three goals at the top of `STATE.md`: today, this week, the M2 gate. When things change, reread dropped options.
+Batches, red checks, merges, each builder's activity and questions, the demo at :4400; 3-5 plain lines to the founder. Each check also asks: did anything I started stop, fail or go quiet? Founder desk alive (else, or near 400k, a fresh one from its track file)? Enforcer scheduled task present and reported in the last 35 min (else recreate it, A531)? After a long founder conversation, run the missed check first (A530). Restart or replace it (an idle cloud lane with work left gets "continue" and its next step), say so. Judge progress against the three goals at the top of `STATE.md`: today, this week, the M2 gate. When things change, reread dropped options.
 
 ## Daily measures
 In WAY-OF-WORKING "Questions and stuck" (with `tools/flow-measure.py`, P-371); report them once a day and when asked.
