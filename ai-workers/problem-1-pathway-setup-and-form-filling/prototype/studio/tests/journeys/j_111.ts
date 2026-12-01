@@ -136,8 +136,9 @@ try {
 
   // ----------------------------------------------------------------------------------------------------------- W3
   const today = new Date().toISOString().slice(0, 10);   // the copy and the export run in UTC (FO-7s5's utc-day marks)
-  await p.goto(`${BASE}/money`); await p.locator('[data-money-menu="Exports"]').first().waitFor({ timeout: 60_000 });
-  await p.locator('[data-money-menu="Exports"]:visible').first().click();
+  await p.goto(`${BASE}/money/invoices`);   // the Money area's home (MONEY_AREA.home); its menu shows Exports only with agent/billing:export
+  const exportsLink = p.locator('[data-money-menu="Exports"]:visible').first();
+  await exportsLink.waitFor({ timeout: 60_000 }); await exportsLink.click();
   await p.locator("[data-export-start]").waitFor({ timeout: 60_000 });
   const audits0 = Number(sql(`select count(*) from audit_event where action = 'money_export.created'`));
   await p.locator("[data-export-from]").fill(today); await p.locator("[data-export-to]").fill(today);
