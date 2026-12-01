@@ -252,6 +252,14 @@ try {
   ok("FO-14 DW16 pass/fail: streamFor returns only sent updates, newest first (NOT_SENT, queued, suppressed, held left out), and the activity", stream.updates.length === 2 && stream.updates[0].text.startsWith("yyyy") && stream.updates[1].caseId === caseC
     && stream.lastUpdate?.getTime() === stream.updates[0].at.getTime() && stream.activity[0]?.kind === "SIGN_IN", stream);
   console.log("PENDING  FO-14: payments (FO-7c pay door, open PR) record PAID when it merges (not counted)");
+  // Review I2 on #3701: source_ref is LINK (no personal words) for the eraser, so it holds a door's row id only (last here: an
+  // event added earlier would be the newest one DW6 reads).
+  const insRef = (ref: string) => `insert into fo_portal_activity_event (firm_id, person_id, kind, source, source_ref) values ('${FA}', '${PA}', 'VIEW', 'signing', '${ref}')`;
+  ok("FO-14 fail (review I2 on #3701): a source_ref of words is refused by the table and the port",
+    refusedBySql(insRef("passport of Jane Q Public.pdf"), /fo_portal_activity_event_shape/) && refusedBySql(insRef("signer-42"), /fo_portal_activity_event_shape/)
+    && await rec(FA, { firmId: FA, personId: PA, kind: "VIEW", source: "signing", sourceRef: "passport of Jane Q Public.pdf" }).then(() => false, (e) => (e as Error).name === "PortalActivityRefused" || /sourceRef/.test(String(e))));
+  const refId = "6f1c2a9e-1b2c-4d3e-8f4a-5b6c7d8e9f01";
+  ok("FO-14 pass (review I2 on #3701): a source_ref that is a door's row id (a uuid) is stored", (sql(insRef(refId)), count(`source_ref = '${refId}'`) === 1));
 } catch (e) {
   ok("FO-14: the test ran to its end", false, e instanceof Error ? `${e.name}: ${e.message} ${e.stack?.split("\n").slice(1, 4).join(" ")}` : String(e));
 } finally {

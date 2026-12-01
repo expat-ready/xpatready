@@ -65,7 +65,7 @@ ALTER TABLE "fo_client_update" ADD CONSTRAINT "fo_client_update_shape" CHECK (
   AND char_length("request_key") BETWEEN 1 AND 255 AND "request_hash" ~ '^[0-9a-f]{64}$');
 ALTER TABLE "fo_portal_activity_event" ADD CONSTRAINT "fo_portal_activity_event_shape" CHECK (
   "source" ~ '^[a-z]+(-[a-z]+)*$' AND char_length("source") <= 40
-  AND ("source_ref" IS NULL OR (char_length("source_ref") BETWEEN 1 AND 200 AND "source_ref" !~ '[[:cntrl:]]')));
+  AND ("source_ref" IS NULL OR "source_ref" ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'));   -- a door's row id only: the eraser treats the row as LINK (review I2 on #3701)
 
 -- The person is the firm's own fo_person; the time is the database's (a door never backdates an event). Only for the real
 -- table, in the session's own firm (a look-alike temp table, or another firm's id, learns nothing).

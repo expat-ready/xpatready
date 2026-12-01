@@ -2,7 +2,7 @@
 // (ports/fakes/portal-activity.fake.ts) and by PgPortalActivity (api/src/front-office/activity/adapter.ts) in
 // tests/check_fo14_activity.ts. The port file's sentences: an event recorded in the caller's transaction is read back,
 // newest first, with its kind, case, source and a time; another firm's events never appear; another firm's person is
-// refused and nothing is kept; a bad kind, source or unknown field is refused; `limit` caps the read.
+// refused and nothing is kept; a bad kind, source, source ref (a row id only: review I2 on #3701) or unknown field is refused; `limit` caps the read.
 import { defineContract, expect, expectRefused } from "./contract.ts";
 import { PortalActivityRefused, type PortalActivityPort } from "../portal-activity.ts";
 
@@ -25,7 +25,7 @@ export const portalActivityPortContract = defineContract("PortalActivityPort", (
     async run() {
       const h = await make(), p = await h.person(h.firmA);
       await h.inFirm(h.firmA, (tx) => h.port.record(tx, { firmId: h.firmA, personId: p, kind: "VIEW", source: "signing" }));
-      await h.inFirm(h.firmA, (tx) => h.port.record(tx, { firmId: h.firmA, personId: p, kind: "PAID", caseId: CASE, source: "pay-link", sourceRef: "link-1" }));
+      await h.inFirm(h.firmA, (tx) => h.port.record(tx, { firmId: h.firmA, personId: p, kind: "PAID", caseId: CASE, source: "pay-link", sourceRef: "0b6e4d2a-7c1f-4e8b-9a3d-2f5c6e7d8a91" }));
       const r = await h.read(h.firmA, () => h.port.recent(h.firmA, p, 10));
       expect(r.length === 2 && r[0].kind === "PAID" && r[0].caseId === CASE && r[0].source === "pay-link" && r[1].kind === "VIEW" && r[1].caseId === null, "two events, newest first", r);
       expect(r.every((e) => e.at instanceof Date) && r[0].at.getTime() >= r[1].at.getTime(), "each has a time, newest first", r);
@@ -53,10 +53,10 @@ export const portalActivityPortContract = defineContract("PortalActivityPort", (
     },
   },
   {
-    name: "a bad kind, a bad source or an unknown field is refused",
+    name: "a bad kind, a bad source, a source ref that is not a row id or an unknown field is refused",
     async run() {
       const h = await make(), p = await h.person(h.firmA);
-      for (const bad of [{ kind: "OPENED", source: "signing" }, { kind: "VIEW", source: "Signing door" }, { kind: "VIEW", source: "" }, { kind: "VIEW", source: "signing", extra: 1 }])
+      for (const bad of [{ kind: "OPENED", source: "signing" }, { kind: "VIEW", source: "Signing door" }, { kind: "VIEW", source: "" }, { kind: "VIEW", source: "signing", extra: 1 }, { kind: "VIEW", source: "signing", sourceRef: "passport of Jane Q Public.pdf" }])
         await expectRefused(() => h.inFirm(h.firmA, (tx) => h.port.record(tx, { firmId: h.firmA, personId: p, ...bad } as never)), `refused: ${JSON.stringify(bad)}`, refused);
       expect((await h.read(h.firmA, () => h.port.recent(h.firmA, p, 10))).length === 0, "nothing kept");
     },

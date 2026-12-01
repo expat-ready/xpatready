@@ -24,8 +24,8 @@ export const PortalActivityRecord = z.strictObject({
   kind: z.enum(PORTAL_ACTIVITY_KINDS),
   caseId: Id.optional(),
   source: z.string().max(40).regex(ACTIVITY_SOURCE),
-  /** The door's own row id (a signer, a pay link, a booking). */
-  sourceRef: z.string().min(1).max(200).regex(/^[^\p{Cc}]*$/u).optional(),
+  /** The door's own row id (a signer, a pay link, a booking): a uuid, never words (the eraser treats the row as LINK; review I2 on #3701). */
+  sourceRef: z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).optional(),
 });
 export type PortalActivityRecord = z.input<typeof PortalActivityRecord>;
 
