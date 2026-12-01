@@ -6,7 +6,6 @@
 // amendment's own versions are part b's (R14). Another firm's version, or none, answers false (firm-scoped read).
 import type { RetainerVersionSignedPort, SignedOpen, SignedRetainersPort } from "../../../../ports/retainer-signed.ts";
 import type { Tx } from "../sales/common.ts";
-import { signedFees } from "./signed-hooks.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -27,19 +26,20 @@ export const pgRetainerVersionSigned: RetainerVersionSignedPort<Tx> = {
 export const pgSignedRetainers: SignedRetainersPort<Tx> = {
   async signedUnrequested(tx, firmId) {
     if (!UUID.test(firmId)) return [];
-    const rows = await tx.$queryRaw<{ id: string; versionId: string; n: number; status: string; subject: string; signer: string | null; company: string | null; prospect: string | null; rep: string; depositRowId: string }[]>`
+    // One query, whatever the number of retainers (review b I-1, break b M2: never a read per retainer inside the Owner's
+    // answer): each signed current version with its fee rows in schedule order, as signedFees reads them.
+    const rows = await tx.$queryRaw<{ id: string; versionId: string; n: number; status: string; subject: string; signer: string | null; company: string | null; prospect: string | null; rep: string; depositRowId: string;
+      fees: { label: string; amountMinor: string | null; currency: string; when: string }[] }[]>`
       select r.id::text as id, v.id::text as "versionId", v.n, r.status::text as status, r.subject::text as subject, r.signer_person_id::text as signer, r.company_id::text as company,
-        r.prospect_id::text as prospect, r.representative_staff_id::text as rep, f.id::text as "depositRowId"
+        r.prospect_id::text as prospect, r.representative_staff_id::text as rep, f.id::text as "depositRowId",
+        (select json_agg(json_build_object('label', x.label, 'amountMinor', x.amount_minor::text, 'currency', x.currency, 'when', x.when::text) order by x.position)
+           from fo_retainer_fee_row x where x.firm_id = v.firm_id and x.version_id = v.id) as fees
       from fo_retainer r join fo_retainer_version v on v.firm_id = r.firm_id and v.retainer_id = r.id and v.n = r.current_version
         join lateral (select x.id, x.when, x.amount_minor from fo_retainer_fee_row x where x.firm_id = v.firm_id and x.version_id = v.id order by x.position limit 1) f on true
       where r.firm_id = ${firmId}::uuid and r.kind = 'RETAINER' and r.status in ('SIGNED', 'SIGNED_OFFLINE') and f.when = 'ON_SIGNING' and f.amount_minor > 0
       order by r.created_at, r.id`;
-    const out: SignedOpen[] = [];
-    for (const r of rows) {
-      out.push({ depositRowId: r.depositRowId, signed: { retainerId: r.id, retainerVersionId: r.versionId, version: r.n, kind: "RETAINER", via: r.status === "SIGNED" ? "E_SIGNED" : "SIGNED_OFFLINE",
-        representativeStaffId: r.rep, personId: r.subject === "COMPANY" ? null : r.signer, companyId: r.subject === "COMPANY" ? r.company : null, prospectId: r.prospect,
-        fees: await signedFees(tx, firmId, r.versionId) } });
-    }
-    return out;
+    return rows.map((r): SignedOpen => ({ depositRowId: r.depositRowId, signed: { retainerId: r.id, retainerVersionId: r.versionId, version: r.n, kind: "RETAINER", via: r.status === "SIGNED" ? "E_SIGNED" : "SIGNED_OFFLINE",
+      representativeStaffId: r.rep, personId: r.subject === "COMPANY" ? null : r.signer, companyId: r.subject === "COMPANY" ? r.company : null, prospectId: r.prospect,
+      fees: r.fees.map((f) => ({ label: f.label, amountMinor: f.amountMinor, currency: f.currency.trim(), when: f.when })) } }));
   },
 };

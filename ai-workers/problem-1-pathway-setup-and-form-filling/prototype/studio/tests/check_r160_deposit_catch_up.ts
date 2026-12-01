@@ -179,8 +179,11 @@ try {
 
   // Firm B: a retainer signed while trust was NO; the Owner then answers Yes.
   sql(`update money_payment_settings set trust_answer = 'NO', trust_answered_by = 'staff:${S.staffId}' where firm_id = '${B}'`);
-  const eve = await retainer(S, "Eve");
-  ok("R1.60 case 13 setup (firm B): Eve's retainer is signed on paper while trust is NO, and prepares nothing", reqsOf(eve.version).length === 0);
+  const eve = await retainer(S, "Eve"), ike = await retainer(S, "Ike");
+  ok("R1.60 case 13 setup (firm B): Eve's and Ike's retainers are signed on paper while trust is NO, and prepare nothing", reqsOf(eve.version).length === 0 && reqsOf(ike.version).length === 0);
+  // Break b M1: Ike is then merged into Eve (a merge moves no money and Ike has none, so it is allowed; the retainer keeps
+  // naming Ike). The tombstone is written as FO-9b's merge writes it.
+  sql(`update fo_person set merged_into_id = '${eve.personId}', merged_at = now() where id = '${ike.personId}'`);
   // Planted fail: a trust service without the catch-up (as before part b) answers Yes and prepares nothing for Eve.
   const bare = new TrustMoney(db, auditEvent, { now: () => new Date() }, null, async () => ({ cases: [], parties: [] }), new TrustDocuments(), pgRetainerVersionSigned);
   const bareYes = await bare.setAnswer(S, { answer: "YES" }) as Record<string, unknown>;
@@ -189,6 +192,9 @@ try {
   const yesB = await call(tS, "PUT", "/answer", { answer: "YES" });
   ok("R1.60 case 13 pass (firm B, No → Yes): Eve's retainer, signed while trust was No, gets one PREPARED request (firm B not registered for tax: 0 estimated tax)",
     yesB.status === 200 && yesB.body?.depositRequestsPrepared === 1 && reqsOf(eve.version).length === 1 && stateOf(reqsOf(eve.version)[0]) === "none:true:false:false:100000:0", yesB.body);
+  ok("R1.60 case 13 fail (break b M1, FO-9b part 2m): Ike's retainer, whose client was merged away, gets no request: it is held (one trust_money.request_held line naming PARTY_MERGED), and the answer says so",
+    yesB.body?.depositRequestsHeld === 1 && reqsOf(ike.version).length === 0
+      && count("audit_event", `action = 'trust_money.request_held' and entity_key = '${ike.version}' and detail->>'fault' = 'PARTY_MERGED'`) === 1, yesB.body);
   ok("R1.60 case 13 fail (walls): firm B's Yes prepared nothing at firm A, and firm A's none at firm B",
     count("money_trust_request", `firm_id = '${B}' and prepared_at is not null`) === 1 && count("money_trust_request", `firm_id = '${A}' and prepared_at is not null`) === 1);
 
@@ -227,7 +233,7 @@ try {
   const holding = db.$transaction(async (tx) => { await tx.$queryRaw`select 1 from money_payment_settings where firm_id = ${B}::uuid for share`; await sleep(800); releasedAt = Date.now(); }, { timeout: 10_000 });
   await sleep(100);
   const [, after] = await Promise.all([holding, call(tS, "PUT", "/answer", { answer: "YES" }).then((r) => ({ r, at: Date.now() }))]);
-  ok("R1.60 case 13 fail (race, the other order): the Owner's Yes waits for a signing holding the answer's share lock, so its catch-up reads that signing committed",
+  ok("R1.60 case 13 setup (race, the other order; review b Nit 1: a hand-held share lock, not a signing, so it shows the lock order only): the Owner's Yes waits for a transaction holding the answer's share lock",
     after.r.status === 200 && after.at >= releasedAt && releasedAt > 0, { status: after.r.status, at: after.at, releasedAt });
 
   // ------------------------------------------------------------- G3: SignedRetainersPort, fake and adapter, one contract
@@ -247,6 +253,23 @@ try {
     return rows.map((r) => ({ signed: { ...facts(ada, r.v), retainerId: r.id }, depositRowId: ada.depositRow })); } };
   const loose = await runContract(signedRetainersPortContract, "everyRetainer", (): SignedRetainersHarness => ({ ...g3Pg(), port: everyRetainer }), null);
   ok("R1.60 b G3 fail: an adapter that lists every retainer, signed or not, fails the contract", loose.failed.includes("a signed retainer with no deposit row, and one not signed, are not listed"), loose);
+
+  // ------------------------------------------------------------- review b I-1, break b M2: no read per retainer
+  /** A transaction that counts its raw statements. */
+  const counting = (tx: unknown) => { const c = { n: 0 }; const p = new Proxy(tx as object, { get(t, k, r) { const v = Reflect.get(t, k, r);
+    return (k === "$queryRaw" || k === "$executeRaw") && typeof v === "function" ? (...a: unknown[]) => { c.n++; return (v as (...x: unknown[]) => unknown).apply(t, a); } : v; } }); return { tx: p, c }; };
+  const pgCalls = await inTx(async (tx) => { const k = counting(tx); const got = await pgSignedRetainers.signedUnrequested(k.tx as never, A); return { n: k.c.n, rows: got.length }; });
+  ok("R1.60 b I-1 pass: the signed-retainer read is one statement for all of firm A's signed retainers, fee rows included", pgCalls.n === 1 && pgCalls.rows >= 2, pgCalls);
+  const many = await inTx(async (tx) => {
+    const t = tx as typeof db, big = fakeSignedRetainers();
+    const vs = await t.$queryRaw<{ v: string }[]>`insert into money_trust_request (firm_id, person_id, amount_minor, currency, purpose, created_by, retainer_version_id, prepared_at, estimated_tax_minor, updated_at)
+      select ${A}::uuid, ${ada.personId}::uuid, 100, 'CAD', 'Sample load (R1.60 b)', 'test:r160b', gen_random_uuid(), now(), 0, now() from generate_series(1, 300) returning retainer_version_id::text as v`;
+    for (const x of vs) big.add(A, { signed: facts(ada, x.v), depositRowId: randomUUID() });
+    const k = counting(tx); const out = await prepareSignedBeforeYes(k.tx as never, { audit: auditEvent, notifications: null, signed: big }, A, `staff:${R.staffId}`);
+    return { n: k.c.n, prepared: out.prepared.length, held: out.held.length };
+  });
+  ok("R1.60 b I-1 pass (B4): a Yes over 300 signed retainers that already hold requests prepares none in one statement (no savepoint, no read per retainer)", many.n === 1 && many.prepared === 0 && many.held === 0, many);
+  ok("R1.60 b M2 pass: the Owner's answer runs with its own longer transaction limit (60 s, Sample), not Prisma's 5 s", (await import("../api/src/client-money/trust/service.ts")).ANSWER_TIMEOUT_MS === 60_000);
 
   // ------------------------------------------------------------- case 12: depositReceived (R12)
   const real = new ClientMoney(db);
