@@ -1,0 +1,2 @@
+Entry points: `case-document-door.ts` (CS-D1 part 2, R1.64): `CaseStaffDoor` also registers `CLIENT_LINK` (`documents/client-link-door.ts`); `LinkUploadsController` serves `/api/link/files/uploads` (every tus method; `LinkOnlyGuard`, `PersonLinks.signed`, the case's platform firm) and hands the request to the rail as `CLIENT_LINK` with the link's id as the uploader.
+Tests: CS-D1 part 2: `tests/check_csd1_doors.ts`.
