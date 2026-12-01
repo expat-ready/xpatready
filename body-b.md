@@ -28,13 +28,16 @@ Why: rules written as text drift; GitHub's server-side rules cannot be routed ar
 What could break: nothing until the founder acts; turning Active too early would stop merges (the page gates that on rule insights).
 
 **Questions** (each with your recommendation):
+* Fix the two red heartbeat items (mergify.queue.product, mergify.queue.pipeline) first, so the new drift alarm stands out. Recommendation: a manifest update in the next pipeline PR.
 * Move the CODEOWNERS draft live right after the walk, so the Evaluate data includes the Code Owner rule? Recommendation: yes. GitHub sends no review request to the PR's own author, so the cost is close to nothing.
-* The drift check's allow-list comparison needs about 10 lines in conformance-check.py, which is outside the A529 freeze. Recommendation: grant the exception. Without it, the builders' rights (P-885) have no drift check.
 * The stamp alarm waits until the Enforcer writes `refs/heads/enforcer/stamp`. It returned 404 at 09:xx IST.
 
 **Done when:** the page holds every ruleset setting by name, the walk adds up to under 30 minutes (27), and the CODEOWNERS draft is valid syntax and inert (outside .github/, the root and docs/). Test: the reviewer checks each fact against the repo and re-adds the walk times (27, under 30).
 
 Reviewer (Opus, fresh context): round 1 Changes on 110b3913f (4 Important, 4 Nit, all fixed); round 2 `Reviewer: Approve 4d7b6c2724320d82efbedc6ffe2ad7d9b32fbcd2`.
+Drift-check code (P-885 (A), freeze exception by the tech lead, Lead 10): its own commit 2a64d65. conformance-check.py compares the allow lines exactly against manifest 1.12.0 `settings.allow_exact`. `python3 -I product/tools/test_conformance_check.py` → 29/0 (exit 0). Removing the check fails `test_builders_allow_lines_compared_exactly` (exit 1). Fresh Opus reviewer: `Reviewer: Approve 2a64d65dadbbd241906e0d8e1e104d0e485a41ba`. Open nits: the missing-file branch lists no `settings.allow` item, and the manifest's `_about` text still says lists compare as sets.
+Mutation: allow_exact check removed -> test_conformance_check.py test_builders_allow_lines_compared_exactly fails (exit 1)
+Note for the tech lead: on main, the heartbeat's conformance is already red on mergify.queue.product and mergify.queue.pipeline (manifest 1.11.0 differs from .mergify.yml), not caused by this PR.
 
 Item: none (pipeline; founder A529, A530 item 3, P-885 (A)).
 
