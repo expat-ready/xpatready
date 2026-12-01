@@ -15,6 +15,8 @@ export type EraseTreatment = "ERASE" | "KEEP" | "LINK" | "ELSEWHERE" | "NOT-PERS
 export const ERASE_COLUMNS: Readonly<Record<string, readonly [EraseTreatment, string]>> = {
   "fo_lead.person_id": ["ERASE", "the person's leads: interested_in_text, close_note and source_detail cleared"],
   "fo_lead.possible_match_person_id": ["LINK", "a possible-match flag on a lead: an id only"],
+  "fo_client_update.person_id": ["ERASE", "the person's \"Tell the client\" messages (FO-14): body becomes 'Erased.' under the same narrow exception as notes (insert-only otherwise; Lead 11's ruling on #3701)"],
+  "fo_portal_activity_event.person_id": ["LINK", "what the client did in the portal (FO-14): a kind, ids, a source and a time, no personal words"],
   "fo_note.person_id": ["ERASE", "the person's notes: text becomes 'Erased.' under part 2b-2's narrow exception (insert-only otherwise)"],
   "fo_call.person_id": ["ERASE", "the person's calls: notes cleared"],
   "fo_arrival_receipt.person_id": ["ERASE", "the person's arrival receipts: ip_hash cleared (the payload hash and intake key hold no words)"],
@@ -36,7 +38,9 @@ export const ERASE_COLUMNS: Readonly<Record<string, readonly [EraseTreatment, st
   "fo_signer.person_id": ["KEEP", "signing: signing evidence names who signed (Sample, P-819)"],
   "msg_outbox.subject_id": ["KEEP", "message_addresses: a message's address must stay a valid address (msg_address_ok); it says whom the message was sent to; named as not yet erasable; its events' detail is cleared"],
   "plat_complaint.subject_id": ["ELSEWHERE", "the platform's eraser (part 2c); until it is registered the front office counts these rows as KEPT (awaiting_other_eraser)"],
+  "platform_client_account.person_id": ["ELSEWHERE", "a client's portal account (PF-4p): the platform's side answers for it; part 1 writes no account, and PF-4p part 2 (invite, the first writer) adds its erase treatment and its count in the eraser's KEPT note"],
   "plat_data_request.person_id": ["ELSEWHERE", "the register of requests is our record of the request, kept (part 2c, SA-11-28)"],
+  "platform_person_export.person_id": ["ELSEWHERE", "PF-26's one-person export: the platform's eraser (part 2c) answers for it; the row (who asked, when, why) is the platform's record of the request; its file is deleted at its 7-day expiry unless a legal hold keeps it; until part 2c is registered a READY export counts as KEPT (awaiting_other_eraser, eraser.ts)"],
   "case_client.fo_person_id": ["ELSEWHERE", "the case side's eraser (CS-X2); until it is registered the front office counts these rows as KEPT (awaiting_other_eraser)"],
   "case_client.fo_company_id": ["ELSEWHERE", "the case side's eraser (CS-X2)"],
   "money_credit_entry.person_id": ["KEEP", "client_financial: AUD-5's floor (7 years)"],

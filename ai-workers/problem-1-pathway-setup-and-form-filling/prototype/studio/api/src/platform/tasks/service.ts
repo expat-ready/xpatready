@@ -93,14 +93,24 @@ const cut = (d: string | null) => (d === null || d.length <= 3990 ? d : `${[...d
 const valuesOf = (r: Row) => ({ title: r.title, description: cut(r.description), descriptionChars: r.description === null ? 0 : [...r.description].length, category: r.category, assignee: r.assigneeStaffId, dueAt: r.dueAt?.toISOString() ?? null, dueZone: r.dueZone,
   priority: r.priority, status: r.status, cancelReason: r.cancelReason, hostType: r.hostType, host: r.hostId, contextType: r.contextType, context: r.contextId, version: r.version });
 
+export type { Row as TaskRow };
 export type TaskDeps = { db: PrismaClient; audit: AuditPort<Tx>; hosts: TaskHosts; offices: OfficeClockPort; now?: () => Date };
 
 export class Tasks {
   constructor(private readonly deps: TaskDeps) {}
   private now() { return this.deps.now ? this.deps.now() : new Date(); }
-  private actor(s: StaffContext) { return `staff:${s.staffId}`; }
+  actor(s: StaffContext) { return `staff:${s.staffId}`; }
   private has(s: StaffContext, k: string) { return s.keys.includes(k); }
   private mine(s: StaffContext, r: Row) { return r.assigneeStaffId === s.staffId || r.createdBy === this.actor(s); }
+  /** Who may read a task (BR-3, AG-13-67): its assignee or maker always; anyone else needs the host visible and view.all,
+   *  or, for an open unassigned task that is not a lead's, agent/task:assign (AG-13-62: the Unassigned list is theirs to hand
+   *  out; #4470 break M1). A closed one is view.all's (AG-13-62 lists open tasks only; break r2 m4). */
+  canRead(s: StaffContext, r: Pick<Row, "assigneeStaffId" | "createdBy" | "status" | "contextType">, host: HostView | null | undefined): boolean {
+    if (r.assigneeStaffId === s.staffId || r.createdBy === this.actor(s)) return true;
+    if (!host) return false;
+    // Break r2 m1: a lead's task is not in Unassigned (AG-2-13c's own list), so :assign alone does not open it.
+    return this.has(s, KEY.all) || (this.has(s, KEY.assign) && r.assigneeStaffId === null && r.contextType !== "LEAD" && (OPEN_STATUSES as readonly string[]).includes(r.status));
+  }
 
   /** The people named on these rows, as shown (one read). */
   async people(db: PrismaClient | Tx, firmId: string, ids: (string | null)[]): Promise<Map<string, PersonView>> {
@@ -123,13 +133,13 @@ export class Tasks {
     const [hosts, people] = await Promise.all([this.hostsOf(s, rows, db), this.people(db, s.firmId, rows.map((r) => r.assigneeStaffId))]);
     const out: TaskView[] = [];
     for (const r of rows) {
-      const h = hosts.get(r.id), mine = this.mine(s, r);
-      if (!(mine || (h && this.has(s, KEY.all)))) continue;
+      const h = hosts.get(r.id);
+      if (!this.canRead(s, r, h)) continue;
       out.push(this.view(r, h ?? "RESTRICTED", r.assigneeStaffId ? people.get(r.assigneeStaffId) ?? null : null));
     }
     return out;
   }
-  private view(r: Row, host: HostView | "RESTRICTED", assignee: PersonView | null): TaskView {
+  view(r: Row, host: HostView | "RESTRICTED", assignee: PersonView | null): TaskView {
     return { id: r.id, version: r.version, title: r.title, description: r.description, category: r.category, dueAt: r.dueAt?.toISOString() ?? null, dueZone: r.dueZone,
       priority: r.priority, status: r.status, cancelReason: r.cancelReason, completedAt: r.completedAt?.toISOString() ?? null, completedBy: r.completedBy,
       assignee, createdBy: r.createdBy, createdAt: r.createdAt.toISOString(), hostType: host === "RESTRICTED" ? null : r.hostType,
@@ -143,12 +153,12 @@ export class Tasks {
     const row = await db.platTask.findFirst({ where: firmScope(s.firmId, { id: id.toLowerCase(), archivedAt: null }) });
     if (!row) return notInFirm("task");
     const host = (await this.hostsOf(s, [row], db)).get(row.id) ?? null;
-    if (!(this.mine(s, row) || (host && this.has(s, KEY.all)))) return notInFirm("task");
+    if (!this.canRead(s, row, host)) return notInFirm("task");
     return { row, host };
   }
 
   /** An active staff member of this firm, or the person's 422 (AG-13-2, BR-19: never suspended or deactivated). */
-  private async activeStaff(db: PrismaClient | Tx, firmId: string, staffId: string): Promise<void> {
+  async activeStaff(db: PrismaClient | Tx, firmId: string, staffId: string): Promise<void> {
     const [p] = await db.$queryRaw<{ status: string }[]>`select status::text from platform_staff where firm_id = ${firmScope(firmId).firmId}::uuid and id = ${staffId}::uuid for share`;
     if (p?.status === "ACTIVE" && !(await holdsKey(db, firmId, staffId, KEY.own))) refused("Choose someone who can see tasks.", { assigneeStaffId: "This person's roles give them no tasks: choose someone else." });
     if (!p || p.status !== "ACTIVE") refused("Choose an active member of your firm.", { assigneeStaffId: p ? "This person is not active: choose someone else." : "Choose a member of your firm." });
@@ -161,6 +171,13 @@ export class Tasks {
     if (named != null) { const c = canonicalZone(named); return c && (await this.dbKnows(c)) ? c : refused("Please check the highlighted details.", { due: "Choose a time zone from the list." }); }
     for (const z0 of given) { const c = canonicalZone(z0); if (c && (await this.dbKnows(c))) return c; }
     return canonicalZone(await this.deps.offices.zoneFor(s.firmId, await this.deps.offices.officeOfStaff(s.firmId, s.staffId))) ?? refused("Choose a time zone for this due date.", { due: "Name a time zone: your office's is not one on the list." });
+  }
+
+  /** PF-29c (P-806 (3), BR-2): the reader's own office zone, else the firm's, else UTC; read before any transaction. */
+  async readerZone(s: StaffContext): Promise<string> {
+    // Review N1: the firm's zone is read only when the office's is not usable.
+    for (const read of [async () => this.deps.offices.zoneFor(s.firmId, await this.deps.offices.officeOfStaff(s.firmId, s.staffId)), () => this.deps.offices.zoneFor(s.firmId, null)]) { const c = canonicalZone(await read()); if (c && (await this.dbKnows(c))) return c; }
+    return "UTC";
   }
 
   async get(s: StaffContext, id: string): Promise<TaskView> {
@@ -292,7 +309,7 @@ export class Tasks {
     });
   }
 
-  private audit(tx: Tx, s: StaffContext, after: Row, action: string, summary: string, before: Row | null) {
+  audit(tx: Tx, s: StaffContext, after: Row, action: string, summary: string, before: Row | null) {
     return this.deps.audit.record(tx, { firmId: s.firmId, actor: this.actor(s), action, entity: "plat_task", entityKey: after.id, summary,
       detail: { taskId: after.id, hostType: after.hostType, version: after.version, status: after.status }, before: before ? valuesOf(before) : null, after: valuesOf(after) });
   }

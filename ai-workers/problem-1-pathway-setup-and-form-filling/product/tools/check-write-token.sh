@@ -203,6 +203,74 @@ jobs:
   j: { runs-on: x, permissions: { pull-requests: write }, steps: [ { run: "git worktree add w pr/head && bash w/x.sh; node pr/x.mjs" } ] }
 EOF
 case_ pass - "records-label.yml's shape (main's commit, PR fetched as data, names only)" < "$ROOT/.github/workflows/records-label.yml"
+# LAB-QAPR-2 (breaker M1, m1): a key in a branch-run workflow, and App-token jobs judged as write jobs.
+case_ fail W6 "a branch-pushed workflow naming a repository secret (its own copy could print it)" <<'EOF'
+on: { push: { branches: ["claude/**"] } }
+permissions: {}
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "$K" | base64
+        env: { K: "${{ secrets.QA_PR_APP_PRIVATE_KEY }}" }
+EOF
+for form in "toJSON(secrets)" "secrets['QA_PR_APP_PRIVATE_KEY']" "secrets .QA_PR_APP_PRIVATE_KEY"; do
+case_ fail W6 "a branch-pushed workflow reading the key as $form" <<EOF
+on: { push: { branches: ["claude/**"] } }
+permissions: {}
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "\$K" | base64
+        env: { K: "\${{ $form }}" }
+EOF
+done
+case_ fail W6 "a branch-pushed workflow passing secrets: inherit to a called workflow" <<'EOF'
+on: { push: { branches: ["claude/**"] } }
+permissions: {}
+jobs:
+  x:
+    uses: ./.github/workflows/called.yml
+    secrets: inherit
+EOF
+case_ pass - "a branch-pushed workflow naming only GITHUB_TOKEN" <<'EOF'
+on: { push: { branches: ["claude/**"] } }
+permissions: {}
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+        env: { T: "${{ secrets.GITHUB_TOKEN }}" }
+EOF
+case_ fail T1 "a workflow_run App-token job (read-only GITHUB_TOKEN) checking out the branch's head" <<'EOF'
+on: { workflow_run: { workflows: [t], types: [completed] } }
+permissions: {}
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.workflow_run.head_sha }}" }
+      - uses: actions/create-github-app-token@v3
+        with: { app-id: "1", private-key: "${{ secrets.K }}" }
+EOF
+case_ fail T3 "a workflow_run App-token job pasting the branch name into run:" <<'EOF'
+on: { workflow_run: { workflows: [t], types: [completed] } }
+permissions: {}
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    steps:
+      - uses: actions/create-github-app-token@v3
+        with: { app-id: "1", private-key: "${{ secrets.K }}" }
+      - run: echo "${{ github.event.workflow_run.head_branch }}"
+EOF
+case_ pass - "qa-pr-opener.yml's shape (workflow_run, main's checkout, App token, branch through env:)" < "$ROOT/.github/workflows/qa-pr-opener.yml"
+case_ pass - "qa-pr-trigger.yml's shape (branch-run, no scope, no secret)" < "$ROOT/.github/workflows/qa-pr-trigger.yml"
 
 # 3. records-label.sh with a stand-in gh, on real merged PRs of main (merge commits: ^1 the base, ^2 the PR's head).
 mkdir -p "$W/bin"
