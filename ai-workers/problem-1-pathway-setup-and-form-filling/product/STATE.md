@@ -2,7 +2,7 @@
 
 current_lead: local_1efbe445-9863-47d4-a56d-c8bf282d3b4e Lead 13 · 1 Dec 18:57 IST (took over from Lead 12 local_01f55862 past 200k beyond its start read, P-446; started by the Founder desk, A536/A539; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 16:34 IST: Lead 12 wrote its hand-over to Lead 13 (block below). Works 72/110; #4529 (+2) and #4470 queued; target 74 by 20:00 (A546).
+updated: 2026-12-01 20:42 IST: Lead 13 current since 18:57. Works 74/110 (A546 target met 19:32). In queue or labelled: #4537, #4549, #4550; open: #4547, #4548, #4552.
 
 
 ## Hand-over Lead 5 → Lead 6
@@ -11,22 +11,8 @@ Done 15:39 IST 30 Nov; the block word for word in `history/STATE-2026-11-30-1655
 ## Hand-over Lead 9 → Lead 10 (1 Dec 09:0x IST)
 Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 
-## Hand-over Lead 12 → Lead 13 (written 1 Dec 16:34 IST; Lead 12 past 200k beyond its start read, P-446; no standby yet)
-**Start:** Lead 13 is started by the Founder desk at the founder's first typed desktop message (he is at the laptop from about 18:00, A539). First action: CronCreate `run lead-watch; read STATE Start here` (17,47), update `current_lead:` above, message Lead 12 (local_01f55862) "take over now" is NOT needed: Lead 12 stops when Lead 13's CronList shows its check.
-**Target A546:** 74 Works by 20:00 IST, no gate lowered. Now 72 (R1.87 via #4530 merged). Last +2: #4529 (QA-808, R1.48 + R1.29) labelled and queued (outside-wave label on it); after it merges the "QA after-merge verification" lane (cse_01MXNda7v8KfTyiLS7vemBxn, 54% context) re-walks R1.48 and R1.29 on main and opens one verdict PR; read and label it (records, Reviewer: Approve <full head>).
-**In the queue:** #4529, #4470 (R1.75 2b; lane then does part 2c). **Label when green:** #4534 (R1.34 erasure follow-ups; Lead read posted; Nit on lock order), #3647 (R1.62 client sign-in; migration re-dated 20261201102100, Lead read posted, body and comment applied; `/run full` asked — check the full run, then label).
-**Lanes Lead 12 briefed (typed in claude.ai, browser pane works with form_input + Send):** PF-26 lane (cse_01MXNda9Hzk5b4emELbZr2kQ) builds FO-7t-cx (R1.58, money: Lead reads before label); hook lane (cse_01MXNda728TENFbGqMb3ejk4) fixes its hook path then runs its own fresh reviewer for #4497 (A540 gate fix; keep #4497 open); client sign-in lane ends at #3647's label, then R1.62 part 2 (PF-4p p2 + PF-4pw) needs a lane.
-**Founder owes (via the desk):** approvals.yml OK for Resumable uploads part 2 (lane parked in state/lanes-parked.tsv); human sample 18:00 (R1.56, R1.90, R1.69, R1.76; demo at :4400 checked by a 17:45 one-shot in Lead 12, re-check if Lead 12 is gone); closing lab PRs #4485, #4503-#4506 (Lead 12's close was refused by the permission classifier).
-**Known false alarms:** Enforcer C13 (after-read-owed.sh ignores reads from the PR's own login; row LAB-ARO-1); #4520 `fast` fails "NO CAPABILITY: P-886" until decision-impact.sh accepts FO-7s5a (row LAB-DI-1). Both rows are in the desk inbox (side-session-notes/local_a34c06c1…/founder-desk-inbox.md), lab work after 20:00 (A517).
-**After 20:00 (A547):** reopen #4485 and #4503-#4506 (the founder closes them about 18:00).
-**Owed by the Lead:** AUD-3r rows a2/W3b/W4 (lane cse_01MXNda7FFk21DrViCb2JwCP waits); FO-7s3a-n1 and #3887 audit-retry rows; R1.98 lane stopped (read its last report).
-
-**Lead 13 progress (19:5x IST):** 74/110 at 19:32 (#4544 merged, A546 met). #4537 re-labelled (full run green, Lead read + Approve on 3d08b092a). Opened #4547 (QA-808 race test fix, lane cse_01MXNda5GX) and draft #4548 (R1.75 part 2c; 'Lead allows round 3: option 1' posted; lane cse_01MXNda7qA builds it; Lead reads migration before label). qa lane cse_01MXNda7v8 told to merge main into #4531 (conflict in qa/BUGS.md, CAPABILITIES.md), then Lead reads and labels. Built-in browser was down 19:2x-19:4x.
-
-**Lead 13, 20:3x IST:** reopened #4485, #4503-#4506 at 20:08 (A547). #4531 labelled (Lead read + Approve 9a44fe1f4). Opened and labelled #4549 (qa j_61 W8 token shape) and #4550 (LAB-DI-1). #4548 (R1.75 p2c): round 3 Approve 07fa67156 in review-p2c-r3.md, Lead read posted on d9dd9d90e, body updated; NOT yet ready or labelled: the permission classifier refused the Lead copying the reviewer's 'Reviewer:' lines onto the PR (founder to decide how reviewer lines reach PRs whose lanes cannot comment).
-
-## Hand-over Lead 11 → Lead 12 (1 Dec 13:13 IST)
-Word for word in `history/STATE-2026-12-01-1608-lead12-lead11-handover-block.md` (Lead 12's progress since 13:13 is its last line).
+## Hand-over Lead 12 → Lead 13 and Lead 11 → Lead 12
+Done; both blocks and Lead 13's progress lines word for word in `history/STATE-2026-12-01-2042-lead13-lead12-handover-and-progress.md`. Still open from them: AUD-3r rows a2/W3b/W4 (lane cse_01MXNda7FFk waits); FO-7s3a-n1 and #3887 audit-retry rows; R1.62 part 2 (PF-4p p2 + PF-4pw) needs a lane; Resumable uploads part 2 waits on the founder's approvals.yml OK; #4548 (R1.75 p2c) waits on the founder's answer on reviewer lines; #4485 guards red since 09:00 IST (lane fixes); nightly started by hand 20:3x IST (DW6 fix #4552).
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
