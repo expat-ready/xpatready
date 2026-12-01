@@ -145,6 +145,30 @@ ok "... waves.md rebuilt in the replay (check passes, both moves), old head kept
 (cd "$T/lm" && git switch -q -c lane-x && echo lane > lane-x.txt && git add lane-x.txt && git commit -qm "lane work" && git switch -q lead/2026-11-28 && git merge -q --no-ff --no-edit lane-x)
 (cd "$T/seed" && git fetch -q origin lm-pr && git merge -q --squash FETCH_HEAD >/dev/null && git commit -qm "records PR lm (squash)" && git push -q origin main >/dev/null 2>&1); ss lm
 ok "a lane merged into the Lead branch after its merged records is never dropped: no recut, main merged in, lane work kept" "$(at_main lm && [ "$(git -C "$T/lm" branch --show-current)" = lead/2026-11-28 ] && [ -f "$T/lm/lane-x.txt" ] && echo 1)" "$ctx"
+# ---- review on #4497 (Lead 12): revert, same-day recut, replay-conflict restore, failing generated-file rebuild ----
+sqpr() {  # $1 copy, $2 commit: that commit squash-merged into main as its "records PR"
+  git -C "$T/$1" push -q origin "$2:refs/heads/$1-pr" >/dev/null 2>&1
+  (cd "$T/seed" && git pull -q origin main && git fetch -q origin "$1-pr" && git merge -q --squash FETCH_HEAD >/dev/null && git commit -qm "records PR $1 (squash)" && git push -q origin main >/dev/null 2>&1); }
+# (R1) a revert of a commit the squash took nets to nothing, yet main still has the change: it is replayed, never dropped
+(cd "$T/seed" && git pull -q origin main); copy rv 2026-11-28; records rv 5 400
+(cd "$T/rv" && echo x > x.txt && git add x.txt && git commit -qm "add x"); sqpr rv "$(git -C "$T/rv" rev-parse HEAD)"
+git -C "$T/rv" revert --no-edit HEAD >/dev/null; records rv 1 410; ss rv
+ok "REVIEW (1): a revert hidden by a squash-merged records PR is replayed, so x.txt stays removed (never dropped)" "$(at_main rv && [ ! -e "$T/rv/x.txt" ] && grep -q 'not really on main' <<<"$ctx" && git -C "$T/rv" log --format=%s origin/main..HEAD | grep -q '^Revert "add x"' && echo 1)" "$ctx"
+# (R2) same-day recut: the copy is on lead/<today>, already pushed: the recut takes a new name, and the next start is stable
+(cd "$T/seed" && git pull -q origin main); copy sd "$TODAY"; records sd 8 500; sqpr sd "$(git -C "$T/sd" rev-parse HEAD)"; old=$(git -C "$T/sd" rev-parse HEAD)
+records sd 2 510; old=$(git -C "$T/sd" rev-parse HEAD); ss sd; b1=$(git -C "$T/sd" branch --show-current)
+ok "REVIEW (2): a same-day recut never reuses lead/$TODAY (pushed): new name lead/$TODAY-r<HHMM>, 2 replayed, old branch untouched" "$(at_main sd && case "$b1" in "lead/$TODAY-r"*) true;; *) false;; esac && [ "$(git -C "$T/sd" rev-parse "lead/$TODAY")" = "$old" ] && [ "$(git -C "$T/sd" rev-list --count --no-merges origin/main..HEAD)" = 2 ] && echo 1)" "$b1 $ctx"
+ss sd; ok "... and the next start keeps it (no second recut, no loop)" "$([ "$(git -C "$T/sd" branch --show-current)" = "$b1" ] && [ "$(git -C "$T/sd" for-each-ref --format=x "refs/heads/lead/$TODAY-r*" | grep -c x)" = 1 ] && grep -q "already on origin/main ($b1)" <<<"$ctx" && echo 1)" "$ctx"
+# (R3) a replay that conflicts in a record: the recut is undone (old branch at its old head, nothing in progress), then refused
+(cd "$T/seed" && git pull -q origin main); copy rc 2026-11-28; records rc 6 600; sqpr rc "$(git -C "$T/rc" rev-parse HEAD)"
+(cd "$T/rc" && echo "lead line" >> "$PRODREL/BACKLOG.md" && git add -A && git commit -qm "lead backlog line"); old=$(git -C "$T/rc" rev-parse HEAD)
+(cd "$T/seed" && echo "main line" >> "$PRODREL/BACKLOG.md" && git add -A && git commit -qm "main backlog line" && git push -q origin main >/dev/null 2>&1); ss rc
+ok "REVIEW (3a): a replay conflict in a record restores the old branch at its old head, leaves nothing in progress, then refuses naming it" "$(jq -e '.continue == false and (.stopReason | test("BACKLOG.md") and test("recut was tried and undone"))' <<<"$out" >/dev/null && [ "$(git -C "$T/rc" branch --show-current)" = lead/2026-11-28 ] && [ "$(git -C "$T/rc" rev-parse HEAD)" = "$old" ] && [ ! -e "$T/rc/.git/CHERRY_PICK_HEAD" ] && [ ! -e "$T/rc/.git/MERGE_HEAD" ] && ! git -C "$T/rc" rev-parse -q --verify "refs/heads/lead/$TODAY" >/dev/null && echo 1)" "$out"
+# (R4) a generated file whose hand-written part conflicts cannot be rebuilt: refused, naming it, nothing in progress
+(cd "$T/seed" && git pull -q origin main); copy gf 2026-11-28
+(cd "$T/gf" && sed -i.b '1s/.*/# Release 1 waves (lead title)/' "$W" && rm -f "$W.b" && git commit -qam "lead retitles waves")
+(cd "$T/seed" && sed -i.b '1s/.*/# Release 1 waves (main title)/' "$W" && rm -f "$W.b" && git commit -qam "main retitles waves" && git push -q origin main >/dev/null 2>&1); ss gf
+ok "REVIEW (3b): a generated file that cannot be rebuilt (its hand-written title conflicts) refuses, naming it, nothing in progress" "$(jq -e '.continue == false and (.stopReason | test("waves.md") and test("could not be rebuilt"))' <<<"$out" >/dev/null && [ ! -e "$T/gf/.git/MERGE_HEAD" ] && echo 1)" "$out"
 copy rec 2026-11-28; (cd "$T/rec" && echo "lead row" >> "$PRODREL/DECISIONS.md" && git add -A && git commit -qm "lead row")
 (cd "$T/seed" && echo "main row" >> "$PRODREL/DECISIONS.md" && git add -A && git commit -qm "main row" && git push -q origin main >/dev/null 2>&1); ss rec
 ok "a conflict in a record (DECISIONS.md) still refuses, naming the file, and leaves no merge in progress" "$(jq -e '.continue == false and (.stopReason | test("DECISIONS.md"))' <<<"$out" >/dev/null && [ ! -e "$T/rec/.git/MERGE_HEAD" ] && echo 1)" "$out"

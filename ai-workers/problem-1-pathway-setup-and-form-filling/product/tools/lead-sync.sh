@@ -119,34 +119,72 @@ mergeup() {  # merge main in; 0 merged, 1 refused (merge aborted, CONF names the
   g merge -q --no-edit "$M" >/dev/null 2>&1 && return 0
   [ -e "$gd/MERGE_HEAD" ] || return 1
   resolve_conflicts theirs && g commit -q --no-edit >/dev/null 2>&1 && return 0
-  g merge --abort >/dev/null 2>&1; return 1
+  g merge --abort >/dev/null 2>&1 || g reset -q --merge >/dev/null 2>&1
+  [ -e "$gd/MERGE_HEAD" ] && refuse "${did}a merge of $M could not be aborted (git merge --abort failed): in a terminal run git merge --abort, then lead-sync.sh start"
+  return 1
 }
 # Recut (A540 (1)): the newest commit of the branch whose content is already on main (its records PR merged, by a
 # merge or a squash) is found by a binary search of `git merge-tree` (offline, about 0.1 s each); when there is one,
-# the branch is recut as lead/<today> from origin/main and only the commits after it are replayed (conflicts as above).
-# The old head is kept at refs/lead-sync-backup/<date time>; a replay that fails restores it and the merge below runs.
+# the branch is recut from origin/main and only what main lacks is replayed (conflicts as above). The old head is kept at
+# refs/lead-sync-backup/<date time>; a replay that fails restores it and the merge below runs.
 onmain() { local t; t=$(g merge-tree --write-tree "$M" "$1" 2>/dev/null | head -1) && [ "$t" = "$(g rev-parse "$M^{tree}")" ]; }
+blob() { g rev-parse -q --verify "$1:$2" 2>/dev/null || echo none; }
+# own_change_on_main <commit> <path>: 0 when that commit's own change to path is already in main (empty on main).
+own_change_on_main() {
+  local c=$1 f=$2 tmp r; tmp=$(mktemp -d "${TMPDIR:-/tmp}/leadsync-own.XXXXXX") || return 1
+  [ "$(blob "$c^" "$f")" = none ] && : > "$tmp/b" || g show "$c^:$f" > "$tmp/b" 2>/dev/null
+  [ "$(blob "$c" "$f")" = none ] && : > "$tmp/c" || g show "$c:$f" > "$tmp/c" 2>/dev/null
+  [ "$(blob "$M" "$f")" = none ] && : > "$tmp/m" || g show "$M:$f" > "$tmp/m" 2>/dev/null
+  r=1
+  if [ "$(blob "$c" "$f")" = none ] && [ "$(blob "$c^" "$f")" != none ]; then [ "$(blob "$M" "$f")" = none ] && r=0   # a deletion
+  elif git merge-file -p "$tmp/m" "$tmp/b" "$tmp/c" > "$tmp/o" 2>/dev/null && cmp -s "$tmp/o" "$tmp/m"; then r=0; fi
+  rm -rf "$tmp"; return $r
+}
 recut_merged() {
-  local list n lo hi mid c rest bk
+  local list n lo hi mid c C rest keep="" f bk tgt
   list=$(g rev-list --first-parent --no-merges --reverse "$M..HEAD"); n=$(printf '%s\n' "$list" | grep -c .)
   [ "$n" -gt 0 ] || return 1
   onmain "$(printf '%s\n' "$list" | sed -n 1p)" || return 1
   lo=1; hi=$n
   while [ "$lo" -lt "$hi" ]; do mid=$(( (lo + hi + 1) / 2 )); if onmain "$(printf '%s\n' "$list" | sed -n "${mid}p")"; then lo=$mid; else hi=$((mid - 1)); fi; done
+  C=$(printf '%s\n' "$list" | sed -n "${lo}p")
   rest=$(printf '%s\n' "$list" | sed -n "$((lo + 1)),\$p")
   # a merge after it of a branch that is not on main (a lane merged into the Lead branch) cannot be replayed: no recut
-  for c in $(g rev-list --first-parent --merges "$(printf '%s\n' "$list" | sed -n "${lo}p")..HEAD"); do
-    g merge-base --is-ancestor "$c^2" "$M" || return 1; done
+  for c in $(g rev-list --first-parent --merges "$C..HEAD"); do g merge-base --is-ancestor "$c^2" "$M" || return 1; done
+  # Review on #4497 (1): "content on main" can hide a commit main still lacks, e.g. a revert of a commit the squash took
+  # (the pair nets to nothing). Every path the dropped commits touched whose content at C differs from main's is checked
+  # commit by commit; a commit whose own change is not already in main is replayed too, in order, never dropped.
+  while IFS= read -r f; do [ -n "$f" ] || continue
+    [ "$(blob "$C" "$f")" = "$(blob "$M" "$f")" ] && continue
+    for c in $(g rev-list --reverse "$(printf '%s\n' "$list" | sed -n 1p)^..$C" -- "$f"); do
+      own_change_on_main "$c" "$f" || keep="$keep $c"; done
+  done < <(g log --format= --name-only "$(printf '%s\n' "$list" | sed -n 1p)^..$C" | sort -u)
+  keep=$(printf '%s\n' $keep | awk 'NF && !s[$0]++')
+  keep=$(for c in $(printf '%s\n' "$list" | sed -n "1,${lo}p"); do grep -qx "$c" <<<"$keep" && echo "$c"; done)
+  # Review on #4497 (2): never recut onto the branch it is on, nor one already pushed (origin/lead/<today> would diverge
+  # and every later push or sync would fight it): the recut gets a new name lead/<today>-r<HHMM>.
+  tgt=$new
+  if [ "$br" = "$tgt" ] || g rev-parse -q --verify "refs/remotes/origin/$tgt" >/dev/null || g rev-parse -q --verify "refs/heads/$tgt" >/dev/null; then
+    tgt="$new-r$(today '%H%M')"; while g rev-parse -q --verify "refs/heads/$tgt" >/dev/null; do tgt="$tgt-x"; done
+  fi
   bk="refs/lead-sync-backup/$(today '%Y%m%d-%H%M%S')"; g update-ref "$bk" HEAD || return 1
-  g switch -q -C "$new" "$M" 2>/dev/null || return 1
-  g config "branch.$new.remote" origin; g config "branch.$new.merge" "refs/heads/$new"
-  for c in $rest; do
+  g switch -q -c "$tgt" "$M" 2>/dev/null || return 1
+  g config "branch.$tgt.remote" origin; g config "branch.$tgt.merge" "refs/heads/$tgt"
+  for c in $keep $rest; do
     g cherry-pick --allow-empty --keep-redundant-commits "$c" >/dev/null 2>&1 && continue
     if resolve_conflicts ours && g -c core.editor=true cherry-pick --continue >/dev/null 2>&1; then continue; fi
-    g cherry-pick --abort >/dev/null 2>&1; g switch -q -C "${br:-$new}" "$bk" 2>/dev/null; return 2
+    restore_from "$bk" "$tgt"; return 2
   done
-  how="recut ${br:-detached} → $new: $lo commit(s) already on $M (records PR merged), $(printf '%s\n' "$rest" | grep -c .) replayed (old head kept at $bk)"
+  how="recut ${br:-detached} → $tgt: $lo commit(s) already on $M (records PR merged), $(printf '%s\n' $keep $rest | grep -c .) replayed$([ -n "$keep" ] && echo " (of them $(printf '%s\n' $keep | grep -c .) not really on main, e.g. a revert)") (old head kept at $bk)"
   return 0
+}
+# restore_from <backup ref> <half-made branch>: back to the old branch at its old head, or refuse with the exact commands
+restore_from() {
+  g cherry-pick --abort >/dev/null 2>&1 || g reset -q --merge >/dev/null 2>&1
+  if [ -e "$gd/CHERRY_PICK_HEAD" ] || ! g switch -q "$br" 2>/dev/null || [ "$(g rev-parse HEAD)" != "$(g rev-parse "$1")" ]; then
+    refuse "${did}a recut replay failed and the copy could not be put back by itself: in a terminal run git cherry-pick --abort; git switch $br; git reset --keep $1 (the old head), then lead-sync.sh start"
+  fi
+  g branch -q -D "$2" >/dev/null 2>&1; g config --remove-section "branch.$2" >/dev/null 2>&1; return 0
 }
 # 3. onto origin/main
 own=$(g rev-list --count "$M..HEAD")
