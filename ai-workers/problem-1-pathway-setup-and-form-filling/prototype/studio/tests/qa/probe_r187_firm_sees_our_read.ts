@@ -133,17 +133,20 @@ try {
   ok("R1.87 P5 fail (AUD-3 part 2): firm A's own Owner (a firm session, not ours) cannot open our side's report (401 or 403)", repFirm.status === 401 || repFirm.status === 403, { status: repFirm.status });
   const search = await j("GET", `/api/system/audit?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, undefined, ourTok);
   ok("R1.87 P5 (AUD-3 part 3, #3657): our audit search answers (200)", search.status === 200, { status: search.status });
-  // P7: the "why" (AUD-3b part 1, #3675; the tech lead's ruling on #3675). Our sign-in above is within 5 minutes.
+  // P7: the "why" (AUD-3b part 1, #3675; the tech lead's ruling on #3675). A fresh sign-in first: the start asks one in
+  // the last 5 minutes (reviewer minor on #4431: a slow run must not fail falsely).
+  const our7 = await j("POST", "/api/system/session/local", { email: ourEmail, secondStep: true });
+  const ourTok7 = String(our7.body?.token ?? ourTok);
   const REASON = `Sample: ticket 42, the firm cannot see its invoices (R1.87 ${run})`;
-  const sess = await j("POST", `/api/system/firms/${A}/support-sessions`, { reason: REASON }, ourTok);
+  const sess = await j("POST", `/api/system/firms/${A}/support-sessions`, { reason: REASON }, ourTok7);
   const S = typeof sess.body === "object" ? String(sess.body?.id ?? "") : "";
   ok("R1.87 P7 (AUD-3b part 1, #3675): our Platform Owner starts a support session into firm A with a reason (201, READ)", sess.status === 201 && !!S && sess.body?.mode === "READ", { status: sess.status, mode: sess.body?.mode });
   const t7 = sql(`select clock_timestamp()::text`);
-  const inSess = S ? await j("GET", `/api/system/firms/${A}`, undefined, ourTok, { "x-support-session": S }) : { status: 0, body: null };
-  const why = sql(`select coalesce((select id::text || '|' || coalesce(support_session_id::text, 'none') || '|' || coalesce(detail->>'supportReason', 'none') from audit_event where firm_id = '${A}' and action = 'platform.system.firm_read' and at >= '${t7}' order by at desc limit 1), '')`);
-  const [whyId, whySess, whyReason] = why.split("|");
-  ok("R1.87 P7 (\"who, when and why\"; QA-776 as ruled): a read of firm A inside the session (200) writes a line on firm A's trail carrying the session id and its reason",
-    inSess.status === 200 && whySess === S && whyReason === REASON, { read: inSess.status, why: why.slice(0, 300) });
+  const inSess = S ? await j("GET", `/api/system/firms/${A}`, undefined, ourTok7, { "x-support-session": S }) : { status: 0, body: null };
+  const why = sql(`select coalesce((select id::text || '|' || coalesce(support_session_id::text, 'none') || '|' || coalesce(detail->>'supportReason', 'none') || '|' || coalesce(actor, '') from audit_event where firm_id = '${A}' and action = 'platform.system.firm_read' and at >= '${t7}' order by at desc limit 1), '')`);
+  const [whyId, whySess, whyReason, whyActor] = why.split("|");
+  ok("R1.87 P7 (\"who, when and why\"; QA-776 as ruled): a read of firm A inside the session (200) writes a line on firm A's trail naming our staff member (who), carrying the session id and its reason (why)",
+    inSess.status === 200 && whySess === S && whyReason === REASON && (whyActor ?? "").includes(ourId), { read: inSess.status, why: why.slice(0, 300) });
   const seenWhy = await j("GET", `/api/platform/audit?ours=1&from=${encodeURIComponent(from)}&to=${encodeURIComponent(new Date(Date.now() + 3_600_000).toISOString())}`, undefined, tA);
   const txtWhy = JSON.stringify(seenWhy.body ?? "");
   ok("R1.87 P7 (AUD-4s): firm A's Owner sees that in-session line under \"ExpatReady staff access\"", seenWhy.status === 200 && !!whyId && txtWhy.includes(whyId), { status: seenWhy.status, has: !!whyId && txtWhy.includes(whyId) });
