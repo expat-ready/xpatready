@@ -220,9 +220,35 @@ const pointsIn = (releaseId: string) => sql(`select snapshot->'score_grids'->0->
     ok("AS-1g pass (citation, fresh breaker M2): a quote in words, read today, is accepted (201)", x.status === 201, [x.status, words(x)]);
     const qItem = ((await call("GET", "/review-queue", undefined, "user-B")).body?.items ?? []).find((i: any) => i.id === `change:${x.body?.id}`);
     ok("AS-1g pass (To review, fresh breaker M1): the second person reads the grid's own source (behind its pass mark and maximum)", /the grid's source: https:\/\/example\.org\/test-page §Test section 2, [0-9-]+: "Test words \(fixture\): the grid's own page\."/.test(qItem?.what ?? ""), qItem?.what?.slice(0, 260));
-    const held = x.body?.id; await approve(held);
+    let held = x.body?.id; await approve(held);
     x = await propose({ ...withRef(cite("Test words (fixture): corrected."), ORPHAN), combinations: [other] });
     ok("AS-1g fail (one open place, fresh breaker m4): while an approved import waits for its combination's release, the next import is refused (409) naming that release", x.status === 409 && x.body?.code === "GRID_AWAITS_RELEASE" && words(x).includes(other) && sql(`select status from library_change where id='${held}'`) === "APPROVED", [x.status, words(x)]);
+    // Fresh review r2 I-1: an approved import no release has carried is withdrawn by its proposer (never another person).
+    let wd = await call("POST", `/library/changes/${held}/withdraw`, { note: "Test: not mine (AS-1g)." }, "user-B");
+    ok("AS-1g fail (withdraw approved, fresh review r2 I-1): another person cannot withdraw the approved import (403); it stays applied", wd.status === 403 && sql(`select status from library_change where id='${held}'`) === "APPROVED" && sql(`select count(*) from score_ruleset where key='${ORPHAN}'`) === "1", [wd.status, words(wd)]);
+    wd = await call("POST", `/library/changes/${held}/withdraw`, { note: "Test: a wrong value found before any release (AS-1g)." });
+    ok("AS-1g pass (withdraw approved, fresh review r2 I-1): its proposer withdraws it before any release; with no grid before it, the grid is removed", wd.status < 300 && sql(`select status from library_change where id='${held}'`) === "WITHDRAWN" && sql(`select count(*) from score_ruleset where key='${ORPHAN}'`) === "0", [wd.status, words(wd)]);
+    x = await propose({ ...withRef(cite("Test words (fixture): the grid's own page."), ORPHAN), combinations: [other] });
+    held = x.body?.id; await approve(held);
+    // A released grid's corrected import, approved and then withdrawn: release 2's 9 points come back, fingerprint and all.
+    const [, sha2] = latest(wp);
+    x = await propose(grid(8)); const eight = x.body?.id; await approve(eight);
+    const d8 = (await call("GET", `/combinations/${wp}/config?mode=draft`)).body;
+    wd = await call("POST", `/library/changes/${eight}/withdraw`, { note: "Test: 8 points was a typo (AS-1g)." });
+    const back = (await call("GET", `/combinations/${wp}/config?mode=draft`)).body;
+    ok("AS-1g pass (withdraw approved, fresh review r2 I-1): withdrawing the approved 8-point import puts back release 2's 9 points, and the draft's fingerprint is release 2's again", d8?.snapshot?.score_grids?.[0]?.factors?.[0]?.bands?.[0]?.points === 8 && wd.status < 300 && back?.snapshot?.score_grids?.[0]?.factors?.[0]?.bands?.[0]?.points === 9 && back?.sha256 === sha2, [wd.status, words(wd), back?.snapshot?.score_grids?.[0]?.factors?.[0]?.bands?.[0]?.points]);
+    // Fresh breaker r2 M1: an import naming two combinations is released by the first release that carries it, so a
+    // combination that cannot release never holds the key.
+    {
+      const both = { ...grid(7), combinations: ["wp.family", other] };
+      x = await propose(both); const two = x.body?.id; await approve(two);
+      const before = sql(`select status from library_change where id='${two}'`);
+      r = await release(wp);
+      ok("AS-1g pass (released by its first release, fresh breaker r2 M1): a grid naming wp.family and another combination is released when wp.family's release carries it", before === "APPROVED" && r.status < 300 && pointsIn(latest(wp)[0]) === "7" && sql(`select status from library_change where id='${two}'`) === "RELEASED", [before, r.status, words(r), sql(`select status from library_change where id='${two}'`)]);
+      x = await propose({ ...both, label: "AS-1g sample grid (test, corrected)" });
+      ok("AS-1g pass (never locked, fresh breaker r2 M1): the next import of that key waits (201) although the other combination has not released", x.status === 201, [x.status, words(x)]);
+      if (x.status === 201) await call("POST", `/library/changes/${x.body.id}/withdraw`, { note: "Test: withdrawn (AS-1g r2 M1)." });
+    }
     sql(`update combination set retired_at = now() where combination_key = '${other}'`);
     try {
       x = await propose({ ...withRef(cite("Test words (fixture): corrected."), ORPHAN), combinations: ["wp.family"] });

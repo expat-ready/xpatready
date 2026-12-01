@@ -16,7 +16,7 @@ import { actorOf, Audit, Db, need, readerOf, Workspace, type Actor } from "./cor
 import { APPROVAL_HOOKS } from "./lifecycle.ts";
 import { asBypass, touchPlatform } from "./platform/firm-scope.ts";
 import { SCORE_GRIDS_APPLY } from "./library-score-grids.bypass.ts";
-import { GRID_INCLUDE, gridWords, snapGrid, type SnapGrid } from "../../engine/score-grids.ts";
+import { GRID_INCLUDE, gridOf, gridWords, snapGrid, type SnapGrid } from "../../engine/score-grids.ts";
 import { INVISIBLE, UNSTORABLE } from "../../contracts/documents.ts";
 
 type H = string | undefined;
@@ -33,7 +33,7 @@ const KEY = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/;
 // Breaker M5, m2: words with no control character or half an emoji; invisible characters never count as words.
 // Fresh breaker M2 (1 Dec): format, filler and blank characters and lone combining marks are not words either (U+00AD,
 // U+2800, U+3164, U+180E, a lone U+0301); the migration's score_source_ref_ok strips the same list.
-const HIDDEN = /[\p{Cf}\p{Mn}\p{Me}\p{Z}\s\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFE00-\uFE0F\uFFA0]/gu;
+const HIDDEN = /[\p{C}\p{Mn}\p{Me}\p{Z}\s\uFFFC\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFE00-\uFE0F\uFFA0]/gu;
 const said = (what: string, max: number) => z.string().refine((x) => !UNSTORABLE.test(x), `${what} has a character that cannot be stored`).transform((x) => x.replace(INVISIBLE, "").trim()).pipe(z.string().min(1, `${what} is empty`).max(max)).refine((x) => x.replace(HIDDEN, "").length > 0, `${what} has no visible words`);
 // Fresh breaker M2: the day it was read is never after today (one day's grace for time zones east of UTC).
 const realDate = (d: string) => { const t = Date.parse(`${d}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d && d >= "2000-01-01" && t <= Date.now() + 86_400_000; };
@@ -191,7 +191,7 @@ export class ScoreGrids implements OnModuleInit {
       const held = await tx.libraryChange.findFirst({ where: { workspaceId, kind: GRID_KIND, key: g.key, status: "APPROVED" } });
       if (held) {
         const live = await liveCombinations(tx, workspaceId, (held.matches as { grid?: Grid }).grid?.combinations ?? []);
-        if (live.length) throw problem(409, "Waits for a release", `The approved import of "${g.key}" is already applied and waits for ${live.length === 1 ? "the release" : "the releases"} of ${live.map((x) => x.combinationKey).join(", ")}. Release ${live.length === 1 ? "it" : "them"}, then import this file again.`, { code: "GRID_AWAITS_RELEASE" });
+        if (live.length) throw problem(409, "Waits for a release", `The approved import of "${g.key}" is already applied and waits for ${live.length === 1 ? "the release" : "the releases"} of ${live.map((x) => x.combinationKey).join(", ")}. Release ${live.length === 1 ? "it" : "them"}, or its proposer withdraws it (the grid it replaced comes back), then import this file again.`, { code: "GRID_AWAITS_RELEASE" });
         await tx.libraryChange.update({ where: { id: held.id }, data: { status: "WITHDRAWN", decisionNote: `None of the combinations it names is left to release it; replaced by a later import of the same grid, proposed by ${actor.name}.` } });
       }
       const open = await tx.libraryChange.findFirst({ where: { kind: GRID_KIND, key: g.key, status: "WAITING" } });
@@ -200,7 +200,8 @@ export class ScoreGrids implements OnModuleInit {
       const now = await readGrid(tx, g.key);
       if (now?.importSha256 === sha) throw problem(409, "Nothing changes", `"${g.label}" is already in the library exactly as in this file.`);
       return tx.libraryChange.create({ data: { workspaceId, kind: GRID_KIND, key: g.key, label: words(g).slice(0, 300), action: GRID_ACTION, reason: b.data.reason, status: "WAITING", proposedBy: actor.id,
-        matches: { grid: g, sha256: sha, before_sha256: now?.importSha256 ?? null } as unknown as Prisma.InputJsonValue } });
+        // Fresh review r2 I-1: the grid it replaces is kept, so an approved import no release has carried can be withdrawn.
+        matches: { grid: g, sha256: sha, before_sha256: now?.importSha256 ?? null, before: now ? gridOf(now) : null } as unknown as Prisma.InputJsonValue } });
     });
     await this.audit.log(workspaceId, actor.id, "proposed", "score grid", g.key, `${actor.name} proposed the score grid ${words(g)} (sha256 ${sha.slice(0, 12)}; ${((r) => r.sample ? `${r.sample} of ${r.rows} rows Sample` : "every row cited")(sampleRows(g))}); waits for a second person. Why: ${b.data.reason}`.slice(0, 600));
     return { id: c.id, status: c.status, label: c.label, sha256: sha };
@@ -231,21 +232,47 @@ export class ScoreGrids implements OnModuleInit {
   }
 }
 
+/** Fresh review r2 I-1 (1 Dec; as withdrawApprovedDefaults): the proposer withdraws an approved import no release has
+ *  carried yet; the grid it replaced comes back (none before: the grid is removed), on the bypass use under the key's
+ *  lock. Refused when the stored grid changed since, or when a release already carries it. */
+export async function withdrawApprovedScoreGrid(db: Db, actor: Actor, c: LibraryChange, why: string) {
+  const m = c.matches as { grid?: Grid; sha256?: string; before_sha256?: string | null; before?: Grid | null };
+  await asBypass(SCORE_GRIDS_APPLY, () => db.$transaction(async (tx) => {
+    await touchPlatform(tx);
+    await tx.$executeRawUnsafe(`select pg_advisory_xact_lock(hashtext($1))`, lockKey(c.key));
+    const now = await tx.libraryChange.findUnique({ where: { id: c.id } });
+    if (now?.status !== "APPROVED") throw problem(409, "Already decided", `This import is already ${String(now?.status ?? "gone").toLowerCase()}. Refresh to see it.`);
+    if ((await readGrid(tx, c.key))?.importSha256 !== m.sha256) throw problem(409, "Changed since", "This grid changed in the library after this import was approved, so nothing was withdrawn. Refresh to see it.");
+    for (const k of await liveCombinations(tx, c.workspaceId, m.grid?.combinations ?? [])) {
+      const last = await tx.configRelease.findFirst({ where: { combinationId: k.id }, orderBy: { version: "desc" }, select: { snapshot: true } });
+      if (((last?.snapshot as { score_grids?: SnapGrid[] } | null)?.score_grids ?? []).some((x) => x.key === c.key && x.sha256 === m.sha256)) throw problem(409, "Already released", `${k.combinationKey}'s release already carries this grid, so it is not withdrawn; import a corrected file once the other releases carry it.`);
+    }
+    if (m.before && m.before_sha256) await writeGrid(tx, m.before, m.before_sha256, actor.id);
+    else await tx.scoreRuleset.deleteMany({ where: { key: c.key } });
+    const note = `${c.decisionNote ? `Approved: ${c.decisionNote.replace(/\.$/, "")}. ` : ""}Withdrawn by ${actor.name}: ${why}`.slice(0, 300);
+    const done = await tx.libraryChange.updateMany({ where: { id: c.id, status: "APPROVED" }, data: { status: "WITHDRAWN", decisionNote: note } });
+    if (!done.count) throw problem(409, "Already decided", "Someone released or withdrew this at the same moment. Refresh to see it.");
+  }, { timeout: 30_000, maxWait: 10_000 }));
+  await new Audit(db).log(c.workspaceId, actor.id, "withdrawn", "score grid", c.key, `${actor.name} withdrew the approved score grid import "${c.label ?? c.key}"; ${m.before ? "the grid it replaced is back" : "the grid is removed"}. Why: ${why}`.slice(0, 600), { change: c.id });
+}
+
 /** The combinations of these keys that exist and are not retired: the ones whose release can still carry a grid. */
 const liveCombinations = (tx: Tx, workspaceId: string, keys: string[]) => tx.combination.findMany({ where: { workspaceId, combinationKey: { in: keys }, retiredAt: null }, select: { id: true, combinationKey: true } });
 
-/** At a release (publishLibraryChanges): an approved import is released once every combination it names that exists and
- *  is not retired has a release carrying exactly this grid. */
+/** At a release (publishLibraryChanges): an approved import is released once a combination it names (existing, not
+ *  retired) has a release carrying exactly this grid. Fresh breaker r2 M1 (1 Dec): waiting for every combination locked the
+ *  key while one of them could not release; the grid is platform-wide data already applied, so each other combination
+ *  carries it in its own next release, named on its Review for the expert's sign-off (engine/validate.ts). */
 export async function releaseScoreGrids(tx: Tx, workspaceId: string, pack: number) {
   const out: { kind: string; key: string; label: string; action: string }[] = [];
   for (const c of await tx.libraryChange.findMany({ where: { workspaceId, kind: GRID_KIND, status: "APPROVED" } })) {
     const m = c.matches as { grid?: Grid; sha256?: string };
     const combos = await liveCombinations(tx, workspaceId, m.grid?.combinations ?? []);   // fresh review nit: a retired one never releases
-    let carried = combos.length > 0;
+    let carried = false;
     for (const k of combos) {
       const last = await tx.configRelease.findFirst({ where: { combinationId: k.id }, orderBy: { version: "desc" }, select: { snapshot: true } });
       const grids = ((last?.snapshot as { score_grids?: SnapGrid[] } | null)?.score_grids ?? []);
-      if (!grids.some((x) => x.key === c.key && x.sha256 === m.sha256)) carried = false;
+      if (grids.some((x) => x.key === c.key && x.sha256 === m.sha256)) carried = true;
     }
     if (!carried) continue;
     await tx.libraryChange.update({ where: { id: c.id }, data: { status: "RELEASED", releasedIn: pack } });

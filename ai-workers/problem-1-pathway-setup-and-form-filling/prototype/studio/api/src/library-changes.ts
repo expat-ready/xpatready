@@ -29,7 +29,7 @@ import { mustVerifyView, refuseNotExpert, releaseMustVerify, withdrawApprovedMus
 import { PROVIDERS_KIND, providersView, releaseProviders, withdrawApprovedProviders } from "./document-providers.ts"; // C6.14
 import { DEFAULTS_KIND, defaultsView, releaseDefaults, withdrawApprovedDefaults } from "./document-type-defaults.ts"; // CS-D7c
 import { MUST_VERIFY_KIND } from "../../contracts/must-verify.ts";
-import { GRID_KIND, gridView, releaseScoreGrids } from "./library-score-grids.ts"; // AS-1g
+import { GRID_KIND, gridView, releaseScoreGrids, withdrawApprovedScoreGrid } from "./library-score-grids.ts"; // AS-1g
 
 export const LIBRARY_KINDS = ["field", "section", "document_type", "check"] as const;
 export type LibraryKind = (typeof LIBRARY_KINDS)[number];
@@ -320,6 +320,11 @@ export async function withdrawChange(db: Db, actor: Actor, id: string, note?: st
     const why = (note ?? "").trim();
     if (why.length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
     return db.$transaction(async (tx) => { await withdrawApprovedProviders(tx, actor, c, why); return changeView((await tx.libraryChange.findUnique({ where: { id } }))!); });
+  }
+  if (c.kind === GRID_KIND && c.status === "APPROVED") { // AS-1g (fresh review r2 I-1): as the defaults; the grid it replaced comes back
+    const why = (note ?? "").trim();
+    if (why.length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
+    await withdrawApprovedScoreGrid(db, actor, c, why); return changeView((await db.libraryChange.findUnique({ where: { id } }))!);
   }
   if (c.kind === DEFAULTS_KIND && c.status === "APPROVED") { // CS-D7c: as the provider roles
     const why = (note ?? "").trim();
