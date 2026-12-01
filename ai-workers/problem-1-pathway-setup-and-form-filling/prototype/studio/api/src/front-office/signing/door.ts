@@ -50,7 +50,7 @@ const notWork = (): never => problem(404, "Not found", NOT_WORK, { code: "LINK_N
 type Offline = { message: string; details: string | null; contact: string | null; reference: string } | null;
 export type PayStep = {
   signedStep(firmId: string, personId: string, signerId: string, payToken: string): Promise<{ state: "TO_PAY"; number: string; currency: "CAD" | "USD"; amountDueMinor: number; amountDue: string; card: { offered: boolean }; offline: Offline } | { state: "USED" } | { state: "REPLACED" } | null>;
-  signedLink(firmId: string, personId: string, signerId: string, payToken: string, actor: string): Promise<{ url: string; payDoor: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number }>;
+  signedLink(firmId: string, personId: string, signerId: string, payToken: string, actor: string, shown: string): Promise<{ url: string; payDoor: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number }>;
 };
 /** FO-6j: the pay link's token for a signing link: firm-first like every door token, its secret part the SHA-256 of the
  *  signing token (one way: the pay link never reveals the signing link). */
@@ -171,15 +171,17 @@ export class SigningDoor {
 
   /** POST …/pay, FO-6j: FO-7c part 2a's pay link for the invoice the signed link offers (the link alone is the key, as the
    *  pay link itself is). Before signing, after use, past expiry, or with nothing to pay: refused in words (409). */
-  pay(token: unknown) {
+  pay(token: unknown, shown: string) {
     return this.open(token, async (f) => {
       const e = this.ended(f);
       if (!e) problem(409, "Sign first", "Sign the agreement first.", { code: "NOT_SIGNED" });
       if (e!.state !== "SIGNED") this.refuseIfEnded(f);
       const step = await this.payStep(f);
       if (!step) problem(409, "Nothing to pay", `${e!.message} There is nothing to pay on this link.`, { code: "NOTHING_TO_PAY", state: "SIGNED", firm: f.firm });
+      // Break M4: the page names the invoice it showed; another one now (a payment landed, another link took it) is CHANGED.
+      if (step!.state === "TO_PAY" && step!.invoice.number !== shown) problem(409, "Try again", "This invoice changed at the same time. Open the link again.", { code: "CHANGED" });
       if (step!.state !== "TO_PAY") problem(409, "This link has ended", step!.message, { code: `LINK_${step!.state}`, state: step!.state, firm: f.firm });
-      const l = await this.o.pay!.signedLink(f.firmId, f.signer.personId!, f.signer.id, f.payToken, ACTOR);
+      const l = await this.o.pay!.signedLink(f.firmId, f.signer.personId!, f.signer.id, f.payToken, ACTOR, shown);
       return { payLink: l.url, payDoor: l.payDoor, number: l.number, currency: l.currency, amountDueMinor: l.amountDueMinor };
     });
   }

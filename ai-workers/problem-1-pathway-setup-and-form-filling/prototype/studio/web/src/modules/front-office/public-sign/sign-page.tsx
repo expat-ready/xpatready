@@ -291,7 +291,7 @@ function PayView({ token, p, setView, reload }: { token: string; p: ToPay; setVi
     setBusy(true); setError(null);
     let link: { payDoor: string } | null = null;
     try {
-      link = await door(token, "/pay", PayLink, {});
+      link = await door(token, "/pay", PayLink, { invoice: p.invoice.number });   // break M4: only the invoice shown
       const hosted = await payDoor(`${link.payDoor}/session`, Hosted);
       window.location.assign(hosted.url);
     } catch (e) {
@@ -304,7 +304,9 @@ function PayView({ token, p, setView, reload }: { token: string; p: ToPay; setVi
       // link's state, so the page shows what is true now (break m2: the invoice changed under the click).
       const v = link ? null : endedBy(q, p.firm);
       if (v) { setView(v); return; }
-      await reload();
+      // Break m10: only a 404 or 409 means the link or its invoice changed; a 429 or a server error keeps the page and says why.
+      if (q.status === 404 || q.status === 409) { await reload(); return; }
+      setError(q.detail ?? LOST);
     }
   };
   return (

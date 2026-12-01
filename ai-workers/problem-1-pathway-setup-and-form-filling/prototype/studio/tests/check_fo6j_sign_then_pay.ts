@@ -99,7 +99,9 @@ try {
       update fo_signature_request set status = 'CLIENT_SIGNED' where id = '${rq}'`);
     return token;
   };
-  const st = (t: string) => call("GET", `/public/sign/${t}`), payIt = (t: string) => call("POST", `/public/sign/${t}/pay`, {});
+  const st = (t: string) => call("GET", `/public/sign/${t}`);
+  /** Pay as the page does: it names the invoice number the link's state showed (break M4). */
+  const payIt = async (t: string, shown?: string) => call("POST", `/public/sign/${t}/pay`, { invoice: shown ?? (await st(t)).body?.invoice?.number ?? "none" });
   const hashOf = (id: string) => sql(`select coalesce(pay_link_token_hash, 'none') from money_invoice where id = '${id}'`);
   const boundOf = (id: string) => sql(`select coalesce(signing_signer_id::text, 'none') from money_invoice where id = '${id}'`);
   const signerOf = (t: string) => sql(`select id from fo_signer where link_token_sha256 = '${createHash("sha256").update(t).digest("hex")}'`);
@@ -183,6 +185,16 @@ try {
   ok("FO-6j R6 pass (break m1): with the first link holding I10a (still due), the second link offers and binds I10b", s10.body.invoice?.number === numberOf(I10b) && p10.status === 200 && boundOf(I10b) === signerOf(T10b), [s10.body, p10.body]);
   ok("FO-6j R6 fail (break m1): the second link never offers I10a; I10a stays bound to the first link with its pay link", !s10.text.includes(numberOf(I10a)) && boundOf(I10a) === signerOf(T10a)
     && hashOf(I10a) === createHash("sha256").update(payTokenOf(A.replace(/-/g, ""), T10a)).digest("hex"), s10.body);
+  // break M4 (round 2): Pay names the invoice the page showed; another one now is CHANGED, never bound or paid.
+  const P11 = person(A, "m"), I11a = await invoice(A, P11, 5000), I11b = await invoice(A, P11, 90000), T11 = link(A, P11, { signed: true });
+  const shown11 = (await st(T11)).body.invoice.number;
+  await withFirm(A, () => money.record(ctxOf(A), I11a, { method: "E_TRANSFER", amountMinor: 5000, idempotencyKey: "fo6j-m4-paid" }));   // paid while the page was open
+  const p11 = await payIt(T11, shown11), noBody = await call("POST", `/public/sign/${T11}/pay`, {});
+  ok("FO-6j R6 fail (round 2 break M4): the shown invoice paid meanwhile, Pay naming it → 409 CHANGED in words; the other invoice (CAD 900.00) is neither bound nor linked",
+    shown11 === numberOf(I11a) && p11.status === 409 && p11.body.code === "CHANGED" && /open the link again/i.test(p11.body.detail) && boundOf(I11b) === "none" && hashOf(I11b) === "none", p11.body);
+  ok("FO-6j R6 fail (round 2 break M4): Pay without the shown invoice → 422, nothing bound", noBody.status === 422 && boundOf(I11b) === "none", noBody.body);
+  const p11b = await payIt(T11);
+  ok("FO-6j R6 pass (round 2 break M4): re-read, the link shows I11b and Pay naming it binds it", p11b.status === 200 && p11b.body.number === numberOf(I11b) && boundOf(I11b) === signerOf(T11), p11b.body);
   // break m3: a bound invoice credited in full → USED, in words that do not claim a payment.
   const P7 = person(A, "k"), I7 = await invoice(A, P7, 15000), T7 = link(A, P7, { signed: true }); await payIt(T7);
   await withFirm(A, () => money.credit(ctxOf(A), I7, { full: true, reason: "Issued by mistake (Sample)" }));

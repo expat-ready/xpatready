@@ -50,7 +50,8 @@ type Rs = { setHeader(name: string, value: string | string[]): unknown };
 const ipOf = (r: Rq) => String(r.ip ?? r.socket?.remoteAddress ?? "unknown");
 const CodeBody = strict({ resend: z.boolean().optional() });
 const VerifyBody = strict({ code: text(20) });
-const PayBody = strict({});
+/** FO-6j (#4556 break M4): the invoice number the page showed; Pay never pays another one. */
+const PayBody = strict({ invoice: text(40) });
 const ConsentBody = strict({ agree: z.literal(true), consentTextVersion: text(40) });
 // FO-5d: at most 500 characters once cleaned (AG05-D4(7); counted in characters, review m2); empty is none.
 const DeclineBody = strict({ reason: z.string().max(8 * DECLINE_REASON_MAX).optional()
@@ -109,12 +110,12 @@ export class SigningDoorController {
     return counted(ipOf(r), () => this.door.decline(token, parseInput(DeclineBody, body ?? {})));
   }
 
-  /** FO-6j: after signing, FO-7c part 2a's pay link for the client's invoice (an empty JSON body). */
+  /** FO-6j: after signing, FO-7c part 2a's pay link for the client's invoice (the body names the invoice the page showed). */
   @Post(":token/pay") @HttpCode(200)
   pay(@Param("token") token: string, @Body() body: unknown, @Req() r: Rq, @Res({ passthrough: true }) res: Rs) {
     this.begin(r, res, token, true);
-    parseInput(PayBody, body ?? {});
-    return counted(ipOf(r), () => this.door.pay(token));
+    const b = parseInput(PayBody, body ?? {});
+    return counted(ipOf(r), () => this.door.pay(token, b.invoice));
   }
 
   @OpenRead("the client's signing session: the provider's embedded link, only for the browser that holds the session, FO-6 part 4b") @Get(":token/session")   // QA-53 REVIEWED

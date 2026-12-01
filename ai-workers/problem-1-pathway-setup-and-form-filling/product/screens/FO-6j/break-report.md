@@ -88,3 +88,69 @@ signed-link GET runs up to 50 `invoiceFacts` reads, and the page polls the GET e
 - Real wiring on the isolated copy (J-61): W1-W4 and W8 pass, so the page shows "1. Sign (done) 2. Pay" with the invoice and amount. W5-W7 fail only because FO-7c's card-event recording is not on main (J-61 names that part), so the page cannot reach USED after a card payment.
 
 Breaker: Changes c9cfad7870e36208e66767548b5ef016ba87769e
+
+## Round 2 (diff only, head `526c6a666e859f6bb08799cdd9f638bb29864058`)
+How: `git diff c9cfad787..526c6a666`; round 1's scenario script re-run against the new signatures plus new attacks (a scratch DB
+with every migration from empty, the real door and pay controllers, the fake rail, FO-7b's `InvoiceMoney`); the page by reading.
+No isolated copy was needed. US$0. Paths are under `prototype/studio/`. Fixed nothing.
+
+### Round 1, re-run
+- **M1 fixed** (money): a withdrawn or updated request after the client signed: GET `SIGNED`, Pay 409 `NOTHING_TO_PAY`, nothing stored. The words are n2.
+- **M2 fixed:** a staff link after a bind: GET `REPLACED`, Pay 409 `REPLACED`, the staff link still 200, the derived link 404, 2 audit lines.
+- **M3 (a) fixed:** the bound invoice is paid through the staff link: `USED`, Pay 409, and the next invoice is never bound or given a hash.
+  **M3 (b) unchanged:** an unbound link whose invoice was paid another way offers INV-0004. That is judgement call 4, the Lead's, so it is not counted.
+- **m1 fixed:** link 2 never offers the invoice bound to link 1 (`SIGNED`, Pay 409). Link 1's pay link stays 200, with 1 audit line.
+- **m2 fixed:** Pay racing a full e-transfer gives 409 `CHANGED` "Open the link again". The next GET offers the next invoice.
+- **m3 fixed:** a credited bound invoice gives `USED` "…nothing is left to pay on its invoice."
+- **m4 fixed:** a locked firm gives `SIGNED` and Pay 409, with nothing stored. With a bound invoice: `SIGNED` while locked, the binding is kept, and `TO_PAY` comes back once unlocked.
+- **m5 fixed:** with no card, GET has `card.offered:false` and the firm's offline details. Pay gives 409 `CARD_NOT_OFFERED`, with no hash, no binding and no audit line. The page shows the offline details without a call (`sign-page.tsx:291`).
+- **m6 fixed by words:** EXPIRED now says "Ask <firm> how to pay.", and the derived pay link still answers 200.
+- **m7 and m8 fixed (by reading):** a pay-door failure re-reads the state (`sign-page.tsx:305-307`), and `pageshow` clears `busy`. m10 is a side effect of this change.
+- **n1:** the cap is gone; see n3.
+
+### New findings
+**M4 Major: Pay binds, and sends the client to pay, a different invoice from the one the page showed.**
+(a) A person has links L1 and L2 and invoices X1 (CAD 50.00) and X2 (CAD 900.00). L2's page shows "Pay CAD 50.00" for X1. L1 presses Pay
+(binding X1), then L2 presses Pay. Result: 200 for **INV-0022 (X2)**, and X2 is now bound to L2 for good. (b) One link shows X1, X1 is paid
+by e-transfer, then the client presses Pay on the open tab (the Pay view does not poll). Result: 200 for X2, which is bound for good.
+Expected: 409 `CHANGED` "Open the link again", the case m2's fix was made for. Actual: `signedLink` picks again on its own
+(`pay.ts:230`, `firstPayable` `pay.ts:269`), and the page goes straight to the hosted page (`sign-page.tsx:296`) without comparing `l.number` with
+`p.invoice.number`. So a button labelled "Pay CAD 50.00" leads to a CAD 900.00 checkout and fixes the link to an invoice the client never
+saw. Stripe's own page still shows the real amount, so no money moves without the card step. Fix: the POST names the invoice the page
+showed (or its number), and the server answers `CHANGED` when its pick differs; at minimum the page reloads when `l.number !== p.invoice.number`.
+
+**m9 Minor: a click racing the first bind answers "There is nothing to pay on this link."** Did: 20 Pay clicks at once on one unbound
+link, 15 rounds. In 1 round, 2 clicks gave 409 `NOTHING_TO_PAY` (with no `state`); round 2's 10-click run had 2 more. Cause: `signedStep` reads the
+binding (`pay.ts:206`), and then `firstPayable` (`pay.ts:215`) excludes the invoice the winner bound and committed in between, so the answer is null.
+A GET in that window answers plain `SIGNED` with no Pay. The page re-reads, so it recovers. The API answer is still false. Fix: when no binding was
+found and `firstPayable` is empty, read the binding again, or `signedLink` answers `CHANGED` for null.
+
+**m10 Minor (by reading): a refusal that leaves the link payable now shows no words.** A `/session` 429 ("Too many payment pages
+asked for at once", `pay.ts:50`) or a 5xx from the rail goes to `reload()` (`sign-page.tsx:307`). The view flashes "loading" and PayView
+mounts again with `error` reset, so the client sees the same Pay button and no reason. Round 1 showed `q.detail`. Fix: re-read
+only on 404 or 409; for 429 and 5xx keep `setError(q.detail ?? LOST)`.
+
+**m11 Minor (the Lead decides): a bound link whose agreement is then withdrawn still takes a card.** Did: bind, then
+`CANCELLED/WITHDRAWN`. The signing link says "This agreement has been signed." with no Pay, but `POST /api/public/pay/<derived>/session` gives
+200 and a payment page. The client has been told "Agreement withdrawn". Under judgement call 1 the invoice may still be owed, so this is
+for the Lead: either the pay token stops with the request, or this is the intended behaviour and should be written down.
+
+**n2 Nit:** a withdrawn or updated request after the client signed answers "This agreement has been signed.", not the withdrawn or updated
+words. `ended()` checks `signedAt` first (`door.ts:91`, not in this diff). The money part of M1 is fixed.
+**n3 Nit:** `firstPayable` has no cap and reads every issued invoice one by one, including settled ones. Its comment says "nothing
+due … never read" (`pay.ts:268-270`), but only deposits and bound invoices are filtered in SQL. Measured: 120 settled invoices and 1 open one
+give a GET of 304 ms on average, against 8 ms with 1 open one. Fix: filter on the amount due in SQL, or put back a cap.
+**n4 Nit:** `signing_signer_id` is "written once" only by convention: an issued invoice's binding can be cleared in SQL (`update … set
+signing_signer_id = null` is accepted; `money_invoice_write` does not freeze it). After rollback.sql every binding is gone, so a used link
+reopens to the next invoice (the rollback file says so).
+
+### What held (round 2)
+- 10 and 20 clicks at once on one link: exactly 1 audit line and one binding. 5 rounds of 2 clicks at once (a double click): all 200.
+- 15 clicks at once over 5 links of one person with 5 invoices: no link ever bound 2 invoices and no invoice 2 links. The losers got
+  `CHANGED`; retries bound one more link per round. Every bound hash is its own link's derived hash, with 1 audit line per invoice.
+- The partial unique index refuses a second invoice for one signer in SQL. Prisma's error text matches the `signedLink` catch, so it maps to `CHANGED`.
+- REPLACED, then another staff link, then a partial payment: still `REPLACED`, and the staff link pays. Once paid in full: `USED`, Pay 409.
+- A partial credit on a bound invoice: `TO_PAY` with the new amount (CAD 250.00 of 400.00).
+- Pay racing a staff `makeLink` on an unbound invoice: no 5xx. It ends bound and payable, and the audit line says the earlier link stops.
+- Migrations from empty apply clean. rollback.sql (with 17 bound rows) drops the index, the column and the migration row, and runs clean
+  a second time. Applying `migration.sql` again is clean.

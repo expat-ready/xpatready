@@ -213,6 +213,8 @@ export class CardPay {
     }
     if (!(await payAllowed(this.db, firmId))) return null;
     v ??= await this.firstPayable(tx, firmId, personId, today);
+    // Break m9: another click may have bound this link's invoice between the two reads: read the binding once more.
+    if (!v && !bound && (await this.db.moneyInvoice.findFirst({ where: firmScope(firmId, { signingSignerId: signerId }), select: { id: true } }))) return this.signedStep(firmId, personId, signerId, payToken);
     if (!v) return null;
     const account = await this.cardAccount(this.db, firmId);
     return { state: "TO_PAY", invoiceId: v.id, ...this.due(v), card: { offered: account !== null }, offline: account ? null : await this.offline(this.db, firmId, v, await this.firmOf(firmId)) };
@@ -223,7 +225,7 @@ export class CardPay {
    *  The same token every time, so a second click writes nothing. Refused in words (409): used, replaced, nothing to pay,
    *  the card not offered (with the offline details; nothing bound: break m5), a firm that takes no payment, and an
    *  invoice that changed under the click (CHANGED: open the link again; break m2). */
-  async signedLink(firmId: string, personId: string, signerId: string, payToken: string, actor: string): Promise<{ url: string; payDoor: string; number: string; amountDueMinor: number; currency: "CAD" | "USD" }> {
+  async signedLink(firmId: string, personId: string, signerId: string, payToken: string, actor: string, shown: string): Promise<{ url: string; payDoor: string; number: string; amountDueMinor: number; currency: "CAD" | "USD" }> {
     if (!PAY_TOKEN.test(payToken) || !payToken.startsWith(`${firmId.replace(/-/g, "")}.`)) throw new Error("FO-6j: the pay token is not this firm's");
     const today = dayOf(this.p.clock.now()), hash = sha(payToken);
     if (!(await payAllowed(this.db, firmId))) refuse("NOT_AVAILABLE", NOT_AVAILABLE);
@@ -232,8 +234,9 @@ export class CardPay {
     if (step!.state === "USED") refuse("LINK_USED", SIGNED_LINK_USED);
     if (step!.state === "REPLACED") refuse("LINK_REPLACED", SIGNED_LINK_REPLACED);
     const offer = step as Extract<SignedStep, { state: "TO_PAY" }>;
-    if (!offer.card.offered) problem(409, "Not possible now", offer.offline?.message ?? CARD_DOWN, { code: "CARD_NOT_OFFERED", offline: offer.offline });
     const changed = (): never => refuse("CHANGED", "This invoice changed at the same time. Open the link again.");
+    if (offer.number !== shown) changed();   // break M4: never bind or pay an invoice the client was not shown
+    if (!offer.card.offered) problem(409, "Not possible now", offer.offline?.message ?? CARD_DOWN, { code: "CARD_NOT_OFFERED", offline: offer.offline });
     const v = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`select 1 from money_invoice where firm_id = ${firmId}::uuid and id = ${offer.invoiceId}::uuid for update`;
       const row = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: offer.invoiceId }), select: { payLinkTokenHash: true, signingSignerId: true } });
