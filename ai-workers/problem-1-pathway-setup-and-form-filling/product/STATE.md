@@ -1,15 +1,17 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_345e6fe3-d2ae-4e7a-822f-9dd5405c643c Lead 14 · 1 Dec 21:38 IST (took over from Lead 13 local_1efbe445 at 380k context, past 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
+current_lead: local_27a96680-dfef-4cd5-bbda-03e2186029af Lead 15 · 1 Dec 22:42 IST (took over from Lead 14 local_345e6fe3 at 337k context, past 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 22:41 IST: Lead 14 overnight push (A554); 5 PRs labelled; Works 74/110.
+updated: 2026-12-01 22:42 IST: Lead 14 hands over to Lead 15 (block below). Works 74/110.
 
 
 ## Earlier hand-overs
 Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-pointers.md` (Lead 5→6, 9→10, 11→12, 12→13).
 
-## Hand-over Lead 13 → Lead 14 (done 21:39 IST)
-Word for word in `history/STATE-2026-12-01-2235-lead14-handover-13-to-14.md`. Still open from it: #3840 re-date + review/3840, #3860 review/3860, records PR #4520 Impact lines, money after-reads, AUD-3r a2.
+## Hand-over Lead 14 → Lead 15 (22:42 IST 1 Dec; P-446)
+**First:** CronCreate `17,47 * * * *` `run lead-watch; read STATE Start here`, CronDelete your gap check (9f1f38b8), send Lead 14 (local_345e6fe3) your CronList, rename "Lead 15 · 1 Dec <IST>", invoke /lead. No standby now: start one at the founder's next typed line. Earlier hand-over (13 → 14) word for word in `history/` (pointer in git at de2a8e2030).
+**Founder waits on you for one typed "go" (sent while the Lead is IDLE: a "go" typed mid-turn is counted in the earlier turn, and LR-104 then refuses with 5 already started; Lead 14 hit this three times; R1.58 brief now names #4483's CAPABILITIES overlap):** then start, 5 per turn max (LR-104): R1.58 qa (`/qa capability R1.58`), R1.111 FO-7s5 screens, the A553 five-checks tooling lane, R1.36, R1.62 p2, plus Lead 16 standby next turn. Lead 14's briefs for R1.58 and R1.111 passed every start hook except the count; copy them from this session (local_345e6fe3) or rewrite: Item, Wave, Duplicate check with exact HH:MM, Touches (exact files, none from open #3424/#3808), Done when + stop after 3 tries, Do it yourself, Model line. R1.36/R1.62 p2/R1.111 need focus-list.md rows (R1.111 already added).
+**Watch:** #4548 (R1.75) part-6 re-run of run 46685317925 (c76 C8.2, outside its code): green → stays labelled; red again → cover it (P-371). #3840 (R1.3) pr-suites started 22:38. #4509 → when merged, Lead read + label #4484 (R1.64; needs its own reviewer Approve on head). R1.34 lane will push its PR body to `pr-body/runtime-pf26` → open PR from claude/runtime-pf26 (head 366c6884b; its last commit is only a review file after the Approve on e3b19e7c0, so get a diff-only Approve of 366c6884b). R1.60 lane on part b. R1.106 lane on round 3 of #3478. Desk has the Cloudflare NS step (A551; zone Z0807389R25U5MYXPS, 4 NS values in the desk message). FO-NY-TR backlog row and waves.tsv R1.60-a2 done are owed. A553 five checks need a lane. App view saved 22:37.
 
 ## Overnight push, Lead 14 at 22:41 IST (A554)
 Labelled: #4509 (founder P-387 + reviewer agent), #3860 R1.95, #4547 QA-808, #3840 R1.3 (ready; pr-suites running), #4548 R1.75 (part 6 re-run, c76 C8.2 outside its code). #3478 R1.106: round 3 allowed, migration read, ready; lane reviewing. R1.34 lane: PR create refused, asked to push its body to pr-body/runtime-pf26, then Lead opens it (head 366c6884b; its last commit is a review file, so a diff-only Approve of 366c6884b is needed). R1.60: a2 already merged (#4480; my dup check missed it), lane sent to part b. Owed by Lead: FO-NY-TR row, waves.tsv a2 done. Next starts at the founder's next typed line: R1.58 qa, R1.111 FO-7s5, A553 checks, R1.36, R1.62 p2.
