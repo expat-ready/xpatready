@@ -52,3 +52,15 @@ Head `c9cfad7870e36208e66767548b5ef016ba87769e`, 1 Dec 2026. Isolated copy `rev_
 * An intended user's unaided walk (D17 and D20 stay with the founder).
 * The card payment and USED reached on the real copy (not on main).
 * Back from the hosted page (break report m8; read from the code only).
+
+## Round 2, head `526c6a666e859f6bb08799cdd9f638bb29864058`
+* j_61 on the isolated copy `rev2_fo6j` (:4473): **17/20**. Only W5 and the W6 and W7 page lines fail, as on main (no card-event recording).
+* `check_fo6j_pay_step_browser.ts`: 40/40. This covers the no-card offline words, the keyboard path to the hosted page, used on click, used and replaced pages, axe at 375, 1024 and 1440 px, and no sideways scroll.
+
+**Score changes:**
+* Plain words: ½ → ½. The words are neutral now, but with no card the "Pay CAD …" button leads to "Online payment is temporarily unavailable" (review N4).
+* Correct data: ½ → 1 (I1 and I2 fixed).
+* Error recovery: ½ → 1 (a pay-door refusal re-reads the link).
+* Task completed: stays ½ (W5).
+
+**9/10, no criterion at 0: pass.**

@@ -90,3 +90,58 @@ The breaker's other minors (m4 locked firm shows Pay, m5 "You pay by card" when 
 **Verdict: Changes.** In the screen skill's words: Block, so the PR is not labelled `review: approved`. To fix: I1, I2, I3.
 
 Reviewer: Changes c9cfad7870e36208e66767548b5ef016ba87769e
+
+## Round 2 (diff only, P-277), head `526c6a666e859f6bb08799cdd9f638bb29864058`
+
+I read only `git diff c9cfad787..526c6a666`. Risky PR (money, schema): REVIEW.md §5 applies.
+
+**0 Important, 2 Nit, 0 Pre-existing.** Journey score **9/10** (up from 8; the journey-test report has a round-2 block).
+
+### What I ran (on 526c6a666)
+* `check_fo6j_sign_then_pay.ts`: **38/0**.
+* `check_fo6j_pay_step_browser.ts` on the isolated copy `rev2_fo6j`, :4473: **40/40**. P1 really calls nothing on Pay when the card is not offered (`[]` asked).
+* j_61 on a fresh `rev2_fo6j` copy, :4473: **17/20**, the same three as round 1 (W5, and the W6 and W7 page lines). They cannot pass on main (round-1 Questions). W4's API and page lines pass on this head with the m5 change. I stopped the copy after each run.
+
+### Round-1 findings
+* **I1 (state precedence): fixed, root cause.** `door.ts:162` offers the pay step only while the request is `CLIENT_SIGNED` or `SIGNED`. R6 proves WITHDRAWN, UPDATED and DECLINED each give no TO_PAY, a 409 on Pay and nothing bound, and that CLIENT_SIGNED still offers the invoice. `SIGNED_OFFLINE` is not counted, which is the safe side.
+* **I2 (fragile binding): fixed, root cause.** The binding is now `money_invoice.signing_signer_id`. It is written once under the row lock, and only where it is still null (`pay.ts` signedLink). The partial unique index `(firm_id, signing_signer_id)` allows one invoice per link, and a unique-violation race answers CHANGED.
+  * The GET checks USED first, then REPLACED (`pay.ts:211`). It never rebinds and never moves to the next invoice once bound.
+  * R6 covers a staff re-link (REPLACED, staff's hash kept), settled another way (USED, I6b untouched), credited (USED, neutral words), and two links of one person (break m1).
+  * The migration is additive: one nullable column and an index on a column that is all null. `rollback.sql` is beside it. The Lead reads it, since `migration-additive.py` flags the index (P-228).
+* **I3 (test proves nothing): fixed.** `tests/check_fo6j_pay_step_browser.ts` adds a real-copy P1 (no card), P2 (card offered, stubbed, Tab then Enter to the hosted page), P3 (used on click), and P4 (used and replaced). Each has a pass and a fail, with axe at 375, 1024 and 1440 px and no sideways scroll.
+* **N1 / m7 (pay-door 404 stranding): fixed.** A pay-door refusal re-reads the link (`sign-page.tsx:307`).
+* **N2 / m3 (wording): fixed.** The used words are neutral, and R6 has a fail line for them.
+* **N3 / m2 (race said "paid"): fixed.** The answer is CHANGED and the page re-reads.
+* **Breaker's other findings:**
+  * **m4 (locked firm): fixed.** It answers SIGNED, with a pass and a fail.
+  * **m6 (expired words): fixed.** The words are now "Ask <firm> how to pay."
+  * **m8 (Back from the hosted page): fixed** by a `pageshow` reset. This is read from the code; no test covers it, which I accept for a Minor.
+  * **n1 (50-invoice cap): fixed** by filtering in SQL.
+* **P1 and P2:** these stay Pre-existing, as in round 1 (P2 is qa's tightening of j_61's REFUSED pattern).
+
+### The m5 change: accepted, with one Nit
+* **Change:** with no card offered, the Pay step still shows "Pay CAD 250.00". The click makes no call and binds nothing, and it shows the firm's offline words with the invoice as the reference (AG-6-49 "offline details when no card").
+* **Why I accept it:**
+  * It is honest: the line above the button says "Pay shows how <firm> takes payment", and "by card" is never said.
+  * It is safe: no write, no pay link, no audit line.
+  * It is no worse than round 0, which showed the same button and then the same offline words after two calls and a binding.
+* **Is it shaped to pass j_61 W4?** The builder says openly that it keeps W4 green on a copy. I accept it because the client-facing result is true. See N4 for the label.
+* **Consequence for the Lead (Questions, not a finding):** with no card, nothing is ever bound. So for every firm without a card account (and every lane copy), the link never reaches USED. After an offline payment, it offers the person's next open invoice, or plain SIGNED. This is the builder's judgement call 4 (break M3 (b)) widened from "a client who never pressed Pay" to every firm with no card. The row's "once paid it answers 'used'" therefore holds only where a card is offered. The Lead should confirm this or open a row (for example, bind on the first no-card Pay click too).
+
+### New findings (in the diff)
+**N4 Nit (misleading affordance), `web/src/modules/front-office/public-sign/sign-page.tsx:290` and `:332`.**
+* **Problem:** with no card offered, the button reads "Pay CAD 250.00". Pressing it shows "Online payment is temporarily unavailable. Please contact …".
+* **Fix:** label the button "How to pay CAD 250.00" when `!p.card.offered`, and have qa let j_61 W4 accept that label. Or the Lead keeps it as is.
+
+**N5 Nit (silent failure), `sign-page.tsx:307`.**
+* **Problem:** any refusal that does not end the link (a 500 from the door, a pay-door 5xx, CHANGED) re-reads the state. When the state comes back the same TO_PAY, the client sees the same Pay step with no word about why nothing happened.
+* **Fix:** after `reload()`, keep the door's `detail` (or LOST) as the `role="alert"` line when the state is unchanged.
+
+### Questions (left-out work, P-582)
+* **The no-card binding gap** above is for the Lead.
+* **The card-event row** for j_61 W5 (round 1) is still open.
+* **Judgement calls 1 and 3** still need the Lead, as in round 1.
+
+**Verdict: Approve.** I1, I2 and I3 are fixed with tests that fail without them (the builder's mutation lines). No new Important. The Nits do not block. The Lead still reads the migration and the diff before the label (P-423, P-228).
+
+Reviewer: Approve 526c6a666e859f6bb08799cdd9f638bb29864058
