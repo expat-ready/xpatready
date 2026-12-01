@@ -14,7 +14,7 @@ Body (everything below the line):
 
 **migration + changed shared contract (ports/notifications.ts, additive).** R1.75 "My Tasks, Unassigned and handover on screen and API", part 2c of the shape (`product/screens/tk-tasks/shape-r175.md`, p2): the rest of the p2 row, split from #4470 (merged 1 Dec) as agreed with Lead 11 and Lead 12. API only.
 
-**What and why.** #4470 delivered PF-29c's queues and bulk. This PR closes the p2 row's remaining items: the zone rule left from part 1's review (N2-N4), #4421's five carried fixes, `Idempotency-Key` on task create (STANDARDS §4), the case officer's after-filing items read-only in My Tasks (P-806 (1)), and the "task assigned" notice through `NotificationPort`. It also corrects PF-29c's acceptance wording in BACKLOG (Lead 11's decision on #4470).
+**What and why.** #4470 delivered PF-29c's queues and bulk. This PR closes the p2 row's remaining items: the zone rule left from part 1's review (N2-N4), #4421's five carried fixes, `Idempotency-Key` on task create (STANDARDS §4), the case officer's after-filing items read-only in My Tasks (P-806 (1)), and the "task assigned" notice through `NotificationPort`. It proposes, for the tech lead (BACKLOG is the Lead's file, P-314), PF-29c's corrected acceptance line: "a Case Manager without `:view.all` and without `:assign` → 403 on Unassigned" (AG-13-62; Lead 11's decision on #4470).
 
 **Explainer** (schema, permissions)
 * What changed: task create can be repeated safely with a request key (two new columns on the task table); the table also refuses padded or wordless titles; the rest is service behaviour, listed below.
@@ -41,7 +41,6 @@ In plain words:
 * Migration `20261201114500_platform-tasks__pf29c2_request_key_rules` (additive): `request_key` and `request_hash` (NULL), their shape check, a partial unique index per firm, a never-changes trigger; the padding and word checks on title and category.
 * `prisma/schema/platform-tasks.prisma`: the two columns; N3's orphan comment line removed.
 * `features/platform-tasks.ts`: the optional `NOTIFICATION_PORT` and `TaskNotificationLabels`.
-* BACKLOG PF-29c: "without `:view.all` and without `:assign` → 403".
 
 **Done when** (`tests/check_tk3c_task_part2c.ts`, a pass and a fail each; 22 checks):
 * C1 zone rule: "utc" and "asia/kolkata" are kept as UTC and Asia/Kolkata; US/Pacific-New is 422; a firm zone PostgreSQL does not list is 422 (not 500); Asia/Kolkata as the firm zone is used.
