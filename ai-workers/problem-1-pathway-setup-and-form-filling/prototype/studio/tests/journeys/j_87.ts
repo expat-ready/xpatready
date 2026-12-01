@@ -9,7 +9,9 @@
 //      platform.system.firm_read line and its platform.bypass line on firm A's trail, one correlation id, naming our staff
 //      member (who) at the database's time (when); none on firm B's.
 //   W2 by screens: our console's Breaches page › a breach naming firm A (recorded through the API: recording is R1.86's) ›
-//      its page opens; that read writes one OUR_STAFF line on firm A's trail (#3660, P-834), none on firm B's.
+//      its page opens; that read writes at least one OUR_STAFF line on firm A's trail (#3660, P-834; one per read of the
+//      page, which may fetch more than once), none on firm B's. Our console session is a stand-in token put in the
+//      browser's session storage (as j_93: our console has no sign-in card for the SQL stand-in).
 //   W3 nobody can remove one: the database refuses a delete or a change of the line from any user (aud_event_no_change).
 //   W4 the why (the tech lead's ruling on #3675): our Platform Owner starts a support session into firm A with a reason
 //      (POST …/support-sessions; no console screen yet, PF-6sb) and reads firm A inside it (X-Support-Session): the line
@@ -89,11 +91,12 @@ try {
   const sawList = await link.waitFor({ timeout: 15_000 }).then(() => true, () => false);
   const t2 = now();
   if (sawList) await link.click();
-  const opened = sawList && await cp.getByText(DESC).first().waitFor({ timeout: 15_000 }).then(() => /\/system\/privacy\/breaches\/[0-9a-f-]{36}$/.test(cp.url()), () => false);
+  const opened = sawList && await cp.waitForURL(/\/system\/privacy\/breaches\/[0-9a-f-]{36}$/, { timeout: 15_000 }).then(() => cp.getByText(DESC).first().waitFor({ timeout: 15_000 })).then(() => true, () => false);
   await cp.waitForLoadState("networkidle").catch(() => undefined);
   const w2A = ours(A, t2, `and actor like '%${ourId}%'`), w2B = ours(B, t2);
+  const w2Id = sql(`select coalesce((select id::text from audit_event where firm_id = '${A}' and actor_type::text = 'OUR_STAFF' and at >= '${t2}' and actor like '%${ourId}%' order by at desc limit 1), '')`);
   ok("J-87 W2 (#3660, P-834; by screens): on our console's Breaches page, our Platform Owner opens the breach naming firm A; that read writes an OUR_STAFF line naming our staff member on firm A's trail, none on firm B's",
-    rec.status === 201 && sawList && opened && Number(w2A) >= 1 && w2B === "0", { recorded: rec.status, list: sawList, opened, url: cp.url(), firmA: w2A, firmB: w2B });
+    rec.status === 201 && sawList && opened && Number(w2A) >= 1 && !!w2Id && w2B === "0", { recorded: rec.status, list: sawList, opened, url: cp.url(), firmA: w2A, firmB: w2B });
   await cp.context().close();
 
   // ---------------------------------------------------------------------------------------- W3 nobody can remove one
@@ -129,14 +132,17 @@ try {
     await f.waitFor({ timeout: 15_000 }); await f.click();
     await p.getByText("ExpatReady staff only").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
     // The list has loaded once its sentence reads back the filter (never a fixed wait; reviewer minor on #4477).
-    const loaded = await p.locator("[data-audit-sentence]").filter({ hasText: /ExpatReady staff/i }).waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    // The sentence reads the filter back at once (placeholder rows stay while the new answer loads), so the list must also
+    // be no longer busy (reviewer minor).
+    const loaded = await p.locator("[data-audit-sentence]").filter({ hasText: /ExpatReady staff/i }).waitFor({ timeout: 15_000 }).then(() => true, () => false)
+      && await p.locator("[data-audit-list]:not([aria-busy])").waitFor({ timeout: 15_000 }).then(() => true, () => false);
     return { fromMenu, loaded };
   };
   for (const width of [1440, 1024, 400]) {
     const p = await signIn("sample-firm", emailOf("user-R"), width);
     const { fromMenu, loaded } = await staffAccess(p);
     const rowOf = (id: string) => p.locator(`[data-audit-line="${id}"]`);
-    const shownAll = loaded && (await rowOf(w1Id).count()) === 1 && (await rowOf(w4Id).count()) === 1 && (await p.locator("[data-audit-line]").filter({ hasText: /ExpatReady/ }).count()) >= 3;
+    const shownAll = loaded && (await rowOf(w1Id).count()) === 1 && (await rowOf(w2Id).count()) === 1 && (await rowOf(w4Id).count()) === 1;
     const pill = width >= 640 ? shownAll && await rowOf(w4Id).getByText("Support session").isVisible() : shownAll;
     if (shownAll) { await p.locator(`[data-audit-when="${w4Id}"]`).focus(); await p.keyboard.press("Enter"); }
     const open = p.locator(`#audit-open-${w4Id}`);
@@ -152,8 +158,8 @@ try {
   }
   const pB = await signIn("sample-solo", emailOf("user-S"), 1440);
   const b = await staffAccess(pB);
-  const leaked = (await pB.locator(`[data-audit-line="${w1Id}"], [data-audit-line="${w4Id}"]`).count()) + ((await pB.content()).includes(S) ? 1 : 0);
-  ok("J-87 W6: firm B's Owner, the same page and filter, its list loaded: no line of firm A's (neither W1's nor W4's, nor the session id)", b.loaded && leaked === 0, { loaded: b.loaded, leaked });
+  const leaked = (await pB.locator(`[data-audit-line="${w1Id}"], [data-audit-line="${w2Id}"], [data-audit-line="${w4Id}"]`).count()) + ((await pB.content()).includes(S) ? 1 : 0);
+  ok("J-87 W6: firm B's Owner, the same page and filter, its list loaded: no line of firm A's (not W1's, W2's or W4's, nor the session id)", b.loaded && leaked === 0, { loaded: b.loaded, leaked });
   await pB.context().close();
   ok("J-87 W7: no page error", errors.length === 0, errors.slice(0, 3));
 } finally {
