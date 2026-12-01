@@ -40,6 +40,6 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 | C14 | Disk 10 GB free or more; tmp_pack under 1 GiB | df, find | red under 10 GB |
 | C15 | Weekly plan 90% or less | get_usage | red |
 
-Report (the script prints it): 🟢 automatic (PASS), 🟡 still manual (FAIL the Lead does by hand), 🔴 needs action (who and the founder's exact step). The founder's push: any red line at once; otherwise once, on the scheduled :14 run (minute 05-25) of 09, 13, 17 and 21 IST.
+Report (the script prints it): 🟢 automatic (PASS), 🟡 still manual (FAIL the Lead does by hand), 🔴 needs action (who and the founder's exact step). The founder's push: a red finding at once, the same finding again only after 60 min or when it changes (the stamp carries `red <Cnn>:<sig> at <epoch>`); otherwise once, on the scheduled :14 run (minute 05-25) of 09, 13, 17 and 21 IST.
 Each run pushes an empty-tree commit to `refs/heads/enforcer/stamp` (message: IST time, FAIL count), so a GitHub alarm can push the founder when no report came in 45 min.
 Not checks, because something else enforces them already: the Lead's check stamp alarm (`lead-gap.yml` on GitHub) and the Lead copy's age (`lead-age.sh recut` in the session-start hook). A529: remove a check when GitHub or a hook enforces it; never more than 15.
