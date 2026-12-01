@@ -2,7 +2,7 @@
 
 current_lead: local_1efbe445-9863-47d4-a56d-c8bf282d3b4e Lead 13 · 1 Dec 18:57 IST (took over from Lead 12 local_01f55862 past 200k beyond its start read, P-446; started by the Founder desk, A536/A539; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 20:51 IST: Lead 13, before the 21:00 Mac restart (block below). Works 74/110.
+updated: 2026-12-01 21:27 IST: Lead 13 after the restart; #4537 and #4549 merged; nightly by hand 15:01 UTC green; #4548 labelled. Works 74/110.
 
 
 ## Hand-over Lead 5 → Lead 6
@@ -11,9 +11,9 @@ Done 15:39 IST 30 Nov; the block word for word in `history/STATE-2026-11-30-1655
 ## Hand-over Lead 9 → Lead 10 (1 Dec 09:0x IST)
 Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 
-## Restart 1 Dec 21:00 IST (founder, via the desk): Lead 13 resumes here
+## Restart 1 Dec 21:00 IST (done ~21:20; Lead 13 check a04ccdee re-created): Lead 13 resumes here
 **After the restart:** open Lead 13 (local_1efbe445) or a new chat typing `/lead`; first CronCreate `17,47 * * * *` with the prompt exactly `run lead-watch; read STATE Start here` (Lead 13's job 2c0e714c dies with the restart). Lead 14 standby (local_345e6fe3) keeps a gap check `3-59/10 * * * *` `run lead-watch gap` (re-create it there too).
-**Next steps, in order:** (1) records PR #4520: decision-impact fails, rows P-872-P-876, P-882, P-883, P-887 lack "Impact:" and P-873-P-876 lack a capability or backlog row (rows are on this branch only, not on main); write each honestly from the full row, then land it. (2) #4548 (R1.75 p2c): round 3 Approve 07fa67156 in review-p2c-r3.md, Lead read on d9dd9d90e posted; A549: the reviewer's own session posts its Approve line; then the Lead marks ready and labels. (3) lanes: 14 wave items unstaffed (R1.3, R1.34, R1.36, R1.60, R1.62 first); start at the founder's typed "start lanes". (4) money after-reads owed (Enforcer C13): #4498 #4482 #4373 #4220 #3888 #3887 #3812 #3805 #3753 #3633. (5) AUD-3r rows a2/W3b/W4. (6) Founder owes: approvals.yml OK for Resumable uploads part 2 (P-387).
+**Next steps, in order:** (1) records PR #4520: decision-impact fails, rows P-872-P-876, P-882, P-883, P-887 lack "Impact:" and P-873-P-876 lack a capability or backlog row (rows are on this branch only, not on main); write each honestly from the full row, then land it. (2) #4548 (R1.75 p2c): round 3 Approve 07fa67156 in review-p2c-r3.md, Lead read on d9dd9d90e posted; A549 done: the lane's reviewer posted its Approve on d9dd9d90e; Lead 13 marked it ready and labelled 21:2x. (3) lanes: 14 wave items unstaffed (R1.3, R1.34, R1.36, R1.60, R1.62 first); start at the founder's typed "start lanes". (4) money after-reads owed (Enforcer C13): #4498 #4482 #4373 #4220 #3888 #3887 #3812 #3805 #3753 #3633. (5) AUD-3r rows a2/W3b/W4. (6) Founder owes: approvals.yml OK for Resumable uploads part 2 (P-387).
 **In flight:** #4537 requeued (batch-failures line posted); #4549, #4550 labelled; #4547 (QA-808 race, lane reviews diff-only), #4552 (DW6 test fix) open; nightly started by hand 20:3x IST; #4485 guards red since 09:00 (its lane). Lab PRs #4485, #4503-#4506 reopened 20:08 (A547). Desk notes: two Enforcer runs overlapped at 20:35; ~35 finished Enforcer sessions unarchived.
 
 ## Hand-over Lead 12 → Lead 13 and Lead 11 → Lead 12
