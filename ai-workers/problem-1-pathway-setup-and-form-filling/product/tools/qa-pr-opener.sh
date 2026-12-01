@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# qa PR opener (lab lane QA-PR, P-880; founder A512, A536 / P-888: lanes open their own PRs). A cloud qa lane's gh writes
-# are refused, so its proof sat on a branch until the Lead opened the PR by hand (R1.55, #4423). Run by
-# .github/workflows/qa-pr-opener.yml on a push to claude/**, FROM MAIN'S COPY (the workflow checks out the default branch;
-# the pushed branch is read only through git at $SHA, so a branch cannot swap in its own script). Opens the PR with the
-# workflow's GITHUB_TOKEN when ALL hold, else says why not and exits 0:
+# qa PR opener (lab rows QA-PR / LAB-QAPR-2; founder A512, A536 / P-888, A541: lanes open their own PRs). A cloud qa
+# lane's gh writes are refused, so its proof sat on a branch until the Lead opened the PR by hand (R1.55, #4423).
+# Run by .github/workflows/qa-pr-opener.yml (workflow_run, so MAIN's copy of that file and of this script) after
+# qa-pr-trigger.yml ran for a push to claude/**; the pushed branch is read only through git at $SHA. Opens the PR with
+# the qa PR opener App's token when ALL hold, else says why not and exits 0:
 #   1. the newest commit's subject starts with "qa:" and has words after it;
 #   2. every file the branch changes against origin/main (three-dot, renames split into delete + add) is a regular
 #      file under product/qa/, product/state/ or prototype/studio/tests/ (journeys, checks): no app code, no tools,
@@ -13,12 +13,10 @@
 # minus "claude/", "/" -> "-") if present, text and under 60 KB; else the branch's commit messages (in a text block) plus
 # the "Done when:" and "Duplicate check:" lines of their bodies (their text in inline code), so no @-mention notifies
 # anyone and no "closes #n" closes anything.
-# It never labels and never approves (P-277: reviewer line, then label).
-# GitHub's limits: GITHUB_TOKEN starts no workflow run, so the new PR has no checks until the lane's next push from its
-# own token; and POST /pulls needs the repository setting "Allow GitHub Actions to create and approve pull requests"
-# (off under P3c): with it off this fails red with that reason.
-#   REPO=owner/name BRANCH=claude/x SHA=<sha> [BASE=main] bash product/tools/qa-pr-opener.sh
-# Needs git (a checkout with origin/<BASE> and $SHA fetched), gh (GH_TOKEN), jq. Tested by check-qa-pr-opener.sh. US$0.
+# It never labels and never approves (P-277: reviewer line, then label). An App token's PR starts the PR's checks.
+#   REPO=owner/name BRANCH=claude/x SHA=<sha> [BASE=main] GH_TOKEN=<token> bash product/tools/qa-pr-opener.sh
+# Needs git (a checkout with origin/<BASE> and $SHA fetched), gh, jq. It never prints the token. Tested by
+# check-qa-pr-opener.sh. US$0.
 set -u
 : "${REPO:?REPO}" "${BRANCH:?BRANCH}" "${SHA:?SHA}"
 BASE="${BASE:-main}"
@@ -86,8 +84,8 @@ if out=$(gh api -X POST "repos/$REPO/pulls" --input "$TMP/qa-pr.json" --jq '"#\(
 else
   case "$out" in
     *"already exists"*) skip "a PR was opened meanwhile";;
-    *"not permitted to create or approve pull requests"*)
-      echo "::error title=qa-pr-opener::GitHub Actions may not create PRs in this repository (setting \"Allow GitHub Actions to create and approve pull requests\" is off, P3c): the founder's decision, or an App token. The Lead opens this PR by hand meanwhile."
+    *"Resource not accessible by integration"*|*"not permitted to create"*|*"HTTP 401"*|*"HTTP 403"*)
+      echo "::error title=qa-pr-opener::GitHub refused the qa PR opener App (pull requests: write on this repository, its key in QA_PR_APP_PRIVATE_KEY, its id in QA_PR_APP_ID): the Lead opens this PR by hand until the App is fixed."
       exit 1;;
   esac
   echo "qa-pr-opener: open failed: $out"; exit 1

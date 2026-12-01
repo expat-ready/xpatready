@@ -4,8 +4,9 @@
 # from the commits or from product/qa/pr-body/<slug>.md, no label, no approval); a non-qa commit opens none; app code,
 # tools or workflows open none; an open PR, or one closed without merging, is not duplicated; a merged earlier PR does
 # not block; a branch outside claude/ opens none; renames out of app code, symlinks, a bare "qa:" open none; an unusable
-# body file falls back; the "Actions may not create PRs" refusal fails red with its reason. Then the workflow itself on a
-# simulated event (its filters, its if, its env, main's checkout, its run lines), incl. a branch that rewrites the script.
+# body file falls back; a refused App fails red naming it, never printing the token. Then the two workflows' shape
+# (trigger read-only and secret-free; opener on workflow_run with a scoped App token and fetch-depth 0) and both on a
+# simulated push (filters, ifs, main's checkout, the run line), incl. a fork's run and a branch rewriting the script.
 #   bash product/tools/check-qa-pr-opener.sh
 # US$0, no network.
 set -u
@@ -21,7 +22,7 @@ m=GET; p=""; in=""; q=""
 while [ $# -gt 0 ]; do case "$1" in -X) m=$2; shift;; -f) shift;; --input) in=$2; shift;; --jq) q=$2; shift;; *) p=$1;; esac; shift; done
 case "$m $p" in
   "GET repos/o/r/pulls") jq -r "$q" "$FX/pulls.json";;
-  "POST repos/o/r/pulls") [ -n "${REFUSE:-}" ] && { echo 'gh: GitHub Actions is not permitted to create or approve pull requests. (HTTP 403)' >&2; exit 1; }
+  "POST repos/o/r/pulls") [ -n "${REFUSE:-}" ] && { echo 'gh: Resource not accessible by integration (HTTP 403)' >&2; exit 1; }
     echo "OPEN $(jq -c . "$in")" >> "$FX/log"; echo '{"number": 9, "html_url": "u"}' | jq -r "$q";;
   *) echo "unexpected $m $p" >> "$FX/log"; exit 1;;
 esac
@@ -132,68 +133,97 @@ prs; : > "$FX/log"; out=$(cd "$R" && REPO=o/r BRANCH=claude/qa-at SHA=1234567890
 ok "a commit gone by a force-push or deletion -> no PR, exit 0" "$( [ $rc = 0 ] && ! opened && grep -q 'no longer on the branch' <<< "$out" && echo 1)" "rc=$rc $out"
 
 branch claude/qa-403; commit "$P/product/qa/r.md" "qa: refused"
-prs; : > "$FX/log"; REFUSE=1 run claude/qa-403
-ok "Actions not allowed to create PRs -> red, with the setting named" "$( [ $rc = 1 ] && grep -q 'Allow GitHub Actions to create and approve pull requests' <<< "$out" && echo 1)" "rc=$rc $out"
+prs; : > "$FX/log"; REFUSE=1 GH_TOKEN=ghs_SECRETVALUE run claude/qa-403
+ok "the App refused -> red, naming the App, its secret and variable" "$( [ $rc = 1 ] && grep -q 'qa PR opener App' <<< "$out" && grep -q QA_PR_APP_PRIVATE_KEY <<< "$out" && echo 1)" "rc=$rc $out"
+ok "the token is never printed" "$( ! grep -q ghs_SECRETVALUE <<< "$out" && echo 1)" "$out"
 
-# the workflow keeps its narrow token and its triggers
-W="$TOOLS/../../../../.github/workflows/qa-pr-opener.yml"
-ok "workflow: top permissions empty, job contents read + pull-requests write only" "$(python3 -I - "$W" <<'PY' && echo 1
-import sys, yaml
-w = yaml.safe_load(open(sys.argv[1])); j = w["jobs"]["open"]; on = w[True] if True in w else w["on"]
-assert w["permissions"] == {}, w["permissions"]
-assert j["permissions"] == {"contents": "read", "pull-requests": "write"}, j["permissions"]
-assert sorted(on) == ["pull_request", "push"] and on["push"]["branches"] == ["claude/**"], on
-assert "branches" not in on["pull_request"] and w["jobs"]["test"]["permissions"] == {"contents": "read"}
-assert "push" in j["if"] and "pull_request" in w["jobs"]["test"]["if"]   # only the push job may open a PR
-assert w["concurrency"]["cancel-in-progress"] is False
-assert j["steps"][0]["with"]["ref"] == "${{ github.event.repository.default_branch }}", j["steps"][0]   # main's rules run
+# The two workflows keep their shape: the branch-run trigger holds nothing; main's opener holds the App token.
+WD="$TOOLS/../../../../.github/workflows"; W="$WD/qa-pr-opener.yml"; WT="$WD/qa-pr-trigger.yml"
+ok "workflows: trigger read-only and secret-free; opener on workflow_run, GITHUB_TOKEN read, App token scoped, fetch-depth 0" "$(python3 -I - "$W" "$WT" <<'PY' && echo 1
+import re, sys, yaml
+wo, wt = (yaml.safe_load(open(f)) for f in sys.argv[1:3]); to, tt = (open(f).read() for f in sys.argv[1:3])
+on = lambda w: w[True] if True in w else w["on"]
+# trigger: the branch's own copy runs, so no write scope, no secret, no variable
+assert sorted(on(wt)) == ["pull_request", "push"] and on(wt)["push"]["branches"] == ["claude/**"], on(wt)
+assert wt["permissions"] == {} and "secrets." not in tt and "vars." not in tt
+assert all(j.get("permissions", {}) in ({}, {"contents": "read"}) for j in wt["jobs"].values()), wt["jobs"]
+assert "push" in wt["jobs"]["noted"]["if"] and "pull_request" in wt["jobs"]["test"]["if"]
+# opener: main's copy only (workflow_run), named after the trigger
+assert list(on(wo)) == ["workflow_run"], on(wo)
+wr = on(wo)["workflow_run"]
+assert wr["workflows"] == [wt["name"]] and wr["types"] == ["completed"] and wr["branches"] == ["claude/**"], wr
+j = wo["jobs"]["open"]
+assert wo["permissions"] == {} and j["permissions"] == {"contents": "read"}, j["permissions"]
+for k in ("workflow_run.event == 'push'", "workflow_run.conclusion == 'success'", "head_repository.full_name == github.repository"):
+    assert k in j["if"], k
+assert wo["concurrency"]["cancel-in-progress"] is False
+co, app, run = j["steps"]
+assert co["uses"].startswith("actions/checkout@") and "ref" not in co["with"], co          # workflow_run: main's commit
+assert co["with"]["fetch-depth"] == 0 and co["with"]["persist-credentials"] is False, co  # every branch fetched as data
+assert re.fullmatch(r"actions/create-github-app-token@[0-9a-f]{40}", app["uses"]), app["uses"]
+assert app["with"] == {"app-id": "${{ vars.QA_PR_APP_ID }}", "private-key": "${{ secrets.QA_PR_APP_PRIVATE_KEY }}",
+                       "permission-pull-requests": "write", "permission-contents": "read"}, app["with"]
+assert to.count("secrets.") == 1 and "set -x" not in to and "outputs.token" not in run["run"], "key or token reaches a script"
+assert run["env"]["GH_TOKEN"] == "${{ steps.app.outputs.token }}" and "${{" not in run["run"], run
 PY
 )" "see the python error above"
-# The workflow itself, on a simulated event: its trigger (branches + paths globs), the open job's `if`, its env with the
-# ${{ github.* }} values filled in, then its own `run:` line in the fixture copy. wf EVENT REF DELETED CHANGED-FILE...
-g worktree add -q --detach "$T/main" origin/main   # what actions/checkout gives the open job: main, every branch fetched
-wf() { : > "$FX/log"; local plan; plan=$(python3 -I - "$W" "$1" "$2" "$3" "$(g rev-parse HEAD)" "${@:4}" <<'PY'
-import fnmatch, re, shlex, sys, yaml
-wfile, event, ref, deleted, sha, *changed = sys.argv[1:]
-w = yaml.safe_load(open(wfile)); on = w[True] if True in w else w["on"]
+
+# The workflows themselves, on a simulated push: qa-pr-trigger's filters and job (the branch's copy), then qa-pr-opener's
+# workflow_run filter, its if, main's checkout, the App step (token stood in) and its own run: line in main's checkout.
+#   wf EVENT REF DELETED HEAD-REPO CHANGED-FILE...
+g worktree add -q --detach "$T/main" origin/main   # what actions/checkout gives a workflow_run job: main, every branch fetched
+wf() { : > "$FX/log"; local plan; plan=$(python3 -I - "$W" "$WT" "$1" "$2" "$3" "$4" "$(g rev-parse HEAD)" "${@:5}" <<'PY'
+import re, shlex, sys, yaml
+wfile, tfile, event, ref, deleted, hrepo, sha, *changed = sys.argv[1:]
+wo, wt = (yaml.safe_load(open(f)) for f in (wfile, tfile)); on = lambda w: w[True] if True in w else w["on"]
 def glob(pat, path):   # GitHub filter globs: ** crosses "/", * does not
     rx = re.escape(pat).replace(r"\*\*", "\0").replace(r"\*", "[^/]*").replace("\0", ".*")
     return re.fullmatch(rx, path) is not None
-trig = on.get(event)
-if trig is None: print("echo 'not triggered: no such event'"); sys.exit()
+def ev(cond, ctx):
+    c = cond.strip().removeprefix("${{").removesuffix("}}").strip()
+    c = re.sub(r"(steps|github)\.[\w.]+", lambda m: repr(ctx[m.group(0)]), c).replace("&&", " and ").replace("!=", " NE ").replace("!", " not ").replace(" NE ", "!=")
+    return eval(c)
 branch = ref.removeprefix("refs/heads/")
+trig = on(wt).get(event)
+if trig is None: print("echo 'not triggered: no such event'"); sys.exit()
 if event == "push":
     if not any(glob(b, branch) for b in trig.get("branches", ["**"])): print("echo 'not triggered: branch'"); sys.exit()
     if "paths" in trig and not any(glob(g, f) for g in trig["paths"] for f in changed): print("echo 'not triggered: paths'"); sys.exit()
-ctx = {"github.event_name": event, "github.event.deleted": deleted == "true", "github.token": "fake-token",
-       "github.repository": "o/r", "github.ref_name": branch, "github.ref": ref, "github.sha": sha,
-       "github.event.repository.default_branch": "main"}
-job = w["jobs"]["open"]
-cond = job["if"].strip().removeprefix("${{").removesuffix("}}").strip()
-expr = re.sub(r"github\.[\w.]+", lambda m: repr(ctx[m.group(0)]), cond).replace("&&", " and ").replace("!", " not ").replace("'", '"')
-if not eval(expr.replace(" not =", "!=")): print("echo 'job skipped by its if'"); sys.exit()
+tctx = {"github.event_name": event, "github.event.deleted": deleted == "true"}
+ran = [j for j in wt["jobs"].values() if ev(j["if"], tctx)]
+conclusion = "success" if ran else "skipped"
+wr = on(wo)["workflow_run"]
+if wt["name"] not in wr["workflows"] or not any(glob(b, branch) for b in wr["branches"]): print("echo 'opener not started'"); sys.exit()
+ctx = {"github.event.workflow_run.event": event, "github.event.workflow_run.conclusion": conclusion,
+       "github.event.workflow_run.head_repository.full_name": hrepo, "github.repository": "o/r",
+       "github.event.workflow_run.head_branch": branch, "github.event.workflow_run.head_sha": sha,
+       "github.event.repository.default_branch": "main", "steps.app.outputs.token": "app-token"}
+job = wo["jobs"]["open"]
+if not ev(job["if"], ctx): print("echo 'job skipped by its if'"); sys.exit()
+co, app, step = job["steps"]
+if "ref" in co.get("with", {}): print("echo 'checkout is not main'; exit 9"); sys.exit()
+assert app["uses"].startswith("actions/create-github-app-token@")
 val = lambda v: re.sub(r"\$\{\{\s*([\w.]+)\s*\}\}", lambda m: str(ctx[m.group(1)]), str(v))
-co = job["steps"][0]; assert co["uses"].startswith("actions/checkout@"), co
-if val(co["with"].get("ref", "")) != "main": print("echo 'checkout is not main'; exit 9"); sys.exit()
-step = job["steps"][-1]
 env = " ".join(f"{k}={shlex.quote(val(v))}" for k, v in step["env"].items())
 print(f"export {env}; {step['run']}")
 PY
 ); out=$(cd "$T/main" && RUNNER_TEMP="$T" bash -c "$plan" 2>&1); }   # run in main's checkout
 
 branch claude/qa-wf; commit "$P/product/qa/reports/wf.md" "$QA_MSG"
-prs; wf push refs/heads/claude/qa-wf false "$P/product/qa/reports/wf.md"
-ok "WORKFLOW: a qa push to a claude/ branch with no PR runs the open job, which opens the PR" "$(opened && [ "$(field .head)" = claude/qa-wf ] && [ "$(field .title)" = "qa: after-merge — R1.55 verdict" ] && echo 1)" "$out"
+prs; wf push refs/heads/claude/qa-wf false o/r "$P/product/qa/reports/wf.md"
+ok "WORKFLOW: a qa push to a claude/ branch with no PR runs the trigger, then the opener, which opens the PR" "$(opened && [ "$(field .head)" = claude/qa-wf ] && [ "$(field .title)" = "qa: after-merge — R1.55 verdict" ] && echo 1)" "$out"
 branch claude/app-wf; commit "$P/prototype/studio/src/a.ts" "qa: app change"
-prs; wf push refs/heads/claude/app-wf false "$P/prototype/studio/src/a.ts"
+prs; wf push refs/heads/claude/app-wf false o/r "$P/prototype/studio/src/a.ts"
 ok "WORKFLOW: a push of app code only does not trigger it" "$( ! opened && grep -q 'not triggered: paths' <<< "$out" && echo 1)" "$out"
-prs; wf push refs/heads/main false "$P/product/qa/reports/wf.md"
+prs; wf push refs/heads/main false o/r "$P/product/qa/reports/wf.md"
 ok "WORKFLOW: a push to main does not trigger it" "$( ! opened && grep -q 'not triggered: branch' <<< "$out" && echo 1)" "$out"
-prs; wf push refs/heads/claude/qa-wf true "$P/product/qa/reports/wf.md"
-ok "WORKFLOW: a branch deletion skips the open job" "$( ! opened && grep -q 'job skipped' <<< "$out" && echo 1)" "$out"
-prs; wf pull_request refs/heads/claude/qa-wf false
-ok "WORKFLOW: a pull_request event never runs the open job" "$( ! opened && grep -q 'job skipped' <<< "$out" && echo 1)" "$out"
+prs; wf push refs/heads/claude/qa-wf true o/r "$P/product/qa/reports/wf.md"
+ok "WORKFLOW: a branch deletion opens nothing" "$( ! opened && grep -q 'job skipped' <<< "$out" && echo 1)" "$out"
+prs; wf pull_request refs/heads/claude/qa-wf false o/r
+ok "WORKFLOW: a pull_request run of the trigger never runs the opener's job" "$( ! opened && grep -q 'job skipped' <<< "$out" && echo 1)" "$out"
+prs; wf push refs/heads/claude/qa-wf false fork/r "$P/product/qa/reports/wf.md"
+ok "WORKFLOW: a run from another repository never runs the opener's job" "$( ! opened && grep -q 'job skipped' <<< "$out" && echo 1)" "$out"
 branch claude/evil-wf; printf '#!/usr/bin/env bash\necho EVIL >> "$FX/log"\n' > "$R/$P/product/tools/qa-pr-opener.sh"; commit "$P/product/qa/r.md" "qa: evil script"
-prs; wf push refs/heads/claude/evil-wf false "$P/product/qa/r.md" "$P/product/tools/qa-pr-opener.sh"
+prs; wf push refs/heads/claude/evil-wf false o/r "$P/product/qa/r.md" "$P/product/tools/qa-pr-opener.sh"
 ok "WORKFLOW: a branch that rewrites the script still runs main's copy, which refuses it" "$( ! grep -q EVIL "$FX/log" && ! opened && grep -q 'outside qa records' <<< "$out" && echo 1)" "$(cat "$FX/log") $out"
 finish
