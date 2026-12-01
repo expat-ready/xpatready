@@ -17,10 +17,11 @@ import { billToWord, day, Detail, INVOICES_HOME, KIND_WORD, money, rateWord, STA
 import { CreditNotePanel } from "./credit-note-panel";
 import { RecordPaymentPanel } from "../payments/record-payment";
 
-/** The PDF needs the bearer token, so it is fetched and saved, not linked. */
-async function downloadPdf(id: string, number: string) {
+/** The PDF needs the bearer token, so it is fetched and saved, not linked. `path` is under /api/front-office/money (FO-7s3a
+ *  part 2 saves a payment's receipt with it too). */
+export async function downloadPdf(path: string, number: string) {
   const token = staffToken();
-  const res = await fetch(`/api/front-office/money/invoices/${id}/pdf`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  const res = await fetch(`/api/front-office/money${path}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
   if (!res.ok) {
     const t = await res.text(); let d: unknown = t; try { d = JSON.parse(t); } catch { /* text */ }
     if (res.status === 401 && staffToken() === token) { if (token) endSession("NOT_SIGNED_IN"); else setStaffToken(null); }
@@ -72,7 +73,7 @@ function DetailBody() {
         <div className="flex flex-wrap gap-2">
           {acts.has("RECORD_PAYMENT") && inv.number ? <Button ref={payOpener} className="max-sm:h-11" onClick={() => setPaying(true)} data-action="RECORD_PAYMENT">Record payment…</Button> : null}
           {acts.has("CREDIT_NOTE") ? <Button ref={opener} variant={acts.has("RECORD_PAYMENT") ? "outline" : undefined} className="max-sm:h-11" onClick={() => setCrediting(true)} data-action="CREDIT_NOTE">Use a credit note</Button> : null}
-          {acts.has("DOWNLOAD_PDF") ? <Button variant="outline" className="max-sm:h-11" busy={pdfBusy} data-action="DOWNLOAD_PDF" onClick={() => { setPdfBusy(true); setPdfProblem(null); downloadPdf(inv.id, number).catch((e) => { setPdfProblem(e instanceof StaffApiError ? e.message : "Could not download the PDF."); requestAnimationFrame(() => pdfBox.current?.focus()); }).finally(() => setPdfBusy(false)); }}>Download PDF</Button> : null}
+          {acts.has("DOWNLOAD_PDF") ? <Button variant="outline" className="max-sm:h-11" busy={pdfBusy} data-action="DOWNLOAD_PDF" onClick={() => { setPdfBusy(true); setPdfProblem(null); downloadPdf(`/invoices/${inv.id}/pdf`, number).catch((e) => { setPdfProblem(e instanceof StaffApiError ? e.message : "Could not download the PDF."); requestAnimationFrame(() => pdfBox.current?.focus()); }).finally(() => setPdfBusy(false)); }}>Download PDF</Button> : null}
         </div>
       </header>
       {pdfProblem ? <div ref={pdfBox} tabIndex={-1} className="outline-none"><Notice tone="danger" title="No PDF"><span data-pdf-problem>{pdfProblem}</span></Notice></div> : null}
