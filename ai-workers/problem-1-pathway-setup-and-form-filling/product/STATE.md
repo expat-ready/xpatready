@@ -2,7 +2,7 @@
 
 current_lead: local_27a96680-dfef-4cd5-bbda-03e2186029af Lead 15 · 1 Dec 22:42 IST (took over from Lead 14 local_345e6fe3 at 337k context, past 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 22:42 IST: Lead 14 hands over to Lead 15 (block below). Works 74/110.
+updated: 2026-12-01 22:58 IST: Lead 15 current; 4 lanes + Lead 16 standby started on the founder's go. Works 74/110.
 
 
 ## Earlier hand-overs
@@ -10,7 +10,7 @@ Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-p
 
 ## Hand-over Lead 14 → Lead 15 (22:42 IST 1 Dec; P-446)
 **First:** CronCreate `17,47 * * * *` `run lead-watch; read STATE Start here`, CronDelete your gap check (9f1f38b8), send Lead 14 (local_345e6fe3) your CronList, rename "Lead 15 · 1 Dec <IST>", invoke /lead. No standby now: start one at the founder's next typed line. Earlier hand-over (13 → 14) word for word in `history/` (pointer in git at de2a8e2030).
-**Founder waits on you for one typed "go" (sent while the Lead is IDLE: a "go" typed mid-turn is counted in the earlier turn, and LR-104 then refuses with 5 already started; Lead 14 hit this three times; R1.58 brief now names #4483's CAPABILITIES overlap):** then start, 5 per turn max (LR-104): R1.58 qa (`/qa capability R1.58`), R1.111 FO-7s5 screens, the A553 five-checks tooling lane, R1.36, R1.62 p2, plus Lead 16 standby next turn. Lead 14's briefs for R1.58 and R1.111 passed every start hook except the count; copy them from this session (local_345e6fe3) or rewrite: Item, Wave, Duplicate check with exact HH:MM, Touches (exact files, none from open #3424/#3808), Done when + stop after 3 tries, Do it yourself, Model line. R1.36/R1.62 p2/R1.111 need focus-list.md rows (R1.111 already added).
+**Lead 15 started on the founder's "go" (22:5x IST):** cloud lanes R1.111 FO-7s5 (task_06c3e131), R1.36 PF-20 (task_abaf3cd9), R1.62 PF-4pw (task_f6dec191), R1.58 qa (task_dfe5f9df); standby Lead 16 local_d2fa1621. A553 tooling lane refused by the lab cap (2 lab lanes: #4497, #4550): start it when one ends (brief in Lead 15's chat). Owed: the row for FO-7c part 2b + copy fake pay page (#4556, Lead 14's answer 22:47). focus-list rows R1.36, R1.62 added.
 **Watch:** #4548 (R1.75) part-6 re-run of run 46685317925 (c76 C8.2, outside its code): green → stays labelled; red again → cover it (P-371). #3840 (R1.3) pr-suites started 22:38. #4509 → when merged, Lead read + label #4484 (R1.64; needs its own reviewer Approve on head). R1.34 lane will push its PR body to `pr-body/runtime-pf26` → open PR from claude/runtime-pf26 (head 366c6884b; its last commit is only a review file after the Approve on e3b19e7c0, so get a diff-only Approve of 366c6884b). R1.60 lane on part b. R1.106 lane on round 3 of #3478. Desk has the Cloudflare NS step (A551; zone Z0807389R25U5MYXPS, 4 NS values in the desk message). FO-NY-TR backlog row and waves.tsv R1.60-a2 done are owed. A553 five checks need a lane. App view saved 22:37.
 
 ## Overnight push (A554)
