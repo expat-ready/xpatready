@@ -22,17 +22,22 @@ import { INVISIBLE, UNSTORABLE } from "../../contracts/documents.ts";
 type H = string | undefined;
 type Tx = Prisma.TransactionClient;
 export const GRID_KIND = "score_grid", GRID_ACTION = "SET_SCORE_GRID";
-/** One import of a key waits at a time; a returned one, or an approved one no release has carried, is replaced by the
- *  next import of its key (review B1, breaker M1/M2: never a key locked for good). */
+/** One import of a key waits at a time; a returned one is replaced by the next import of its key. An approved one waits
+ *  for its combinations' releases (its values are already applied), and is set aside when none of them is left (fresh
+ *  breaker B1, 1 Dec: never a key locked for good). */
 const REPLACED = ["RETURNED"];   // review r2 M1: an approved one is replaced only when the next one is applied (apply)
 const problem = (status: number, title: string, detail: string, extra: Record<string, unknown> = {}) =>
   new HttpException({ type: `https://expatready.local/problems/${title.toLowerCase().replace(/[^a-z]+/g, "-")}`, title, status, detail, ...extra }, status);
 const KEY = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/;
 
 // Breaker M5, m2: words with no control character or half an emoji; invisible characters never count as words.
-const said = (what: string, max: number) => z.string().refine((x) => !UNSTORABLE.test(x), `${what} has a character that cannot be stored`).transform((x) => x.replace(INVISIBLE, "").trim()).pipe(z.string().min(1, `${what} is empty`).max(max));
-const realDate = (d: string) => { const t = Date.parse(`${d}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d && d >= "2000-01-01" && d <= "2099-12-31"; };
-const SourceRef = z.union([z.literal("Sample"), z.strictObject({ url: z.string().max(500).regex(/^https:\/\/[^\s/]+\.[^\s]+$/, "url is the official page's https address"), section: said("section", 300), quote: said("quote", 2000), date: z.string().refine(realDate, "date is the day it was read, YYYY-MM-DD") })]).optional();
+// Fresh breaker M2 (1 Dec): format, filler and blank characters and lone combining marks are not words either (U+00AD,
+// U+2800, U+3164, U+180E, a lone U+0301); the migration's score_source_ref_ok strips the same list.
+const HIDDEN = /[\p{Cf}\p{Mn}\p{Me}\p{Z}\s\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFE00-\uFE0F\uFFA0]/gu;
+const said = (what: string, max: number) => z.string().refine((x) => !UNSTORABLE.test(x), `${what} has a character that cannot be stored`).transform((x) => x.replace(INVISIBLE, "").trim()).pipe(z.string().min(1, `${what} is empty`).max(max)).refine((x) => x.replace(HIDDEN, "").length > 0, `${what} has no visible words`);
+// Fresh breaker M2: the day it was read is never after today (one day's grace for time zones east of UTC).
+const realDate = (d: string) => { const t = Date.parse(`${d}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d && d >= "2000-01-01" && t <= Date.now() + 86_400_000; };
+const SourceRef = z.union([z.literal("Sample"), z.strictObject({ url: z.string().max(500).regex(/^https:\/\/[^\s/]+\.[^\s]+$/, "url is the official page's https address"), section: said("section", 300), quote: said("quote", 2000), date: z.string().refine(realDate, "date is the day it was read, YYYY-MM-DD, not after today") })]).optional();
 const INT = z.number().int().min(0).max(100_000);   // breaker M1: never past the INTEGER column, refused here, not at approval
 const SCORE = z.number({ message: "a score is a finite number" }).min(-1000).max(1000);
 const Band = z.strictObject({ when: z.record(z.string(), z.unknown()), points: INT, source_ref: SourceRef });
@@ -180,6 +185,15 @@ export class ScoreGrids implements OnModuleInit {
       const found = await tx.combination.findMany({ where: { workspaceId, combinationKey: { in: g.combinations }, retiredAt: null }, select: { combinationKey: true } });
       const missing = g.combinations.filter((k) => !found.some((f) => f.combinationKey === k));
       if (missing.length) throw problem(400, "Name existing combinations", `${missing.join(", ")} ${missing.length === 1 ? "is not a combination" : "are not combinations"} in the library (or ${missing.length === 1 ? "is" : "are"} retired). Nothing was proposed.`, { code: "GRID_COMBINATION" });
+      // Fresh breaker B1, m4 (1 Dec): an approved import no release has carried holds the key's one open place
+      // (library_change_one_open). It is set aside when none of its combinations is left to release it; otherwise the
+      // author is told which releases carry it.
+      const held = await tx.libraryChange.findFirst({ where: { workspaceId, kind: GRID_KIND, key: g.key, status: "APPROVED" } });
+      if (held) {
+        const live = await liveCombinations(tx, workspaceId, (held.matches as { grid?: Grid }).grid?.combinations ?? []);
+        if (live.length) throw problem(409, "Waits for a release", `The approved import of "${g.key}" is already applied and waits for ${live.length === 1 ? "the release" : "the releases"} of ${live.map((x) => x.combinationKey).join(", ")}. Release ${live.length === 1 ? "it" : "them"}, then import this file again.`, { code: "GRID_AWAITS_RELEASE" });
+        await tx.libraryChange.update({ where: { id: held.id }, data: { status: "WITHDRAWN", decisionNote: `None of the combinations it names is left to release it; replaced by a later import of the same grid, proposed by ${actor.name}.` } });
+      }
       const open = await tx.libraryChange.findFirst({ where: { kind: GRID_KIND, key: g.key, status: "WAITING" } });
       if (open) throw problem(409, "Already waiting", `An import of "${g.key}" already waits on To review: its proposer withdraws it, or a second person returns it, before another.`);
       await tx.libraryChange.updateMany({ where: { kind: GRID_KIND, key: g.key, status: { in: REPLACED } }, data: { status: "WITHDRAWN", decisionNote: `Replaced by a later import of the same grid, proposed by ${actor.name}.` } });
@@ -217,13 +231,16 @@ export class ScoreGrids implements OnModuleInit {
   }
 }
 
-/** At a release (publishLibraryChanges): an approved import is released once every combination it names that exists has
- *  a release carrying exactly this grid. */
+/** The combinations of these keys that exist and are not retired: the ones whose release can still carry a grid. */
+const liveCombinations = (tx: Tx, workspaceId: string, keys: string[]) => tx.combination.findMany({ where: { workspaceId, combinationKey: { in: keys }, retiredAt: null }, select: { id: true, combinationKey: true } });
+
+/** At a release (publishLibraryChanges): an approved import is released once every combination it names that exists and
+ *  is not retired has a release carrying exactly this grid. */
 export async function releaseScoreGrids(tx: Tx, workspaceId: string, pack: number) {
   const out: { kind: string; key: string; label: string; action: string }[] = [];
   for (const c of await tx.libraryChange.findMany({ where: { workspaceId, kind: GRID_KIND, status: "APPROVED" } })) {
     const m = c.matches as { grid?: Grid; sha256?: string };
-    const combos = await tx.combination.findMany({ where: { workspaceId, combinationKey: { in: m.grid?.combinations ?? [] } }, select: { id: true } });
+    const combos = await liveCombinations(tx, workspaceId, m.grid?.combinations ?? []);   // fresh review nit: a retired one never releases
     let carried = combos.length > 0;
     for (const k of combos) {
       const last = await tx.configRelease.findFirst({ where: { combinationId: k.id }, orderBy: { version: "desc" }, select: { snapshot: true } });

@@ -34,7 +34,7 @@ const src = (r?: SourceRef) => (r === "Sample" || !r ? "Sample" : `${r.url} §${
 export function gridWords(g: GridFileShape): string {
   const rows = [g, ...g.factors, ...g.factors.flatMap((f) => f.bands), ...g.language_conversion];
   const sample = rows.filter((r) => r.source_ref === "Sample").length;
-  const head = `${g.label} (${g.selection_model === "FIXED_PASS_MARK" ? `pass mark ${g.pass_mark}` : "ranking total, no pass mark"}, maximum ${g.maximum}; for ${g.combinations.join(", ")}; ${n(rows.length - sample, "row")} cited, ${sample} Sample).`;
+  const head = `${g.label} (${g.selection_model === "FIXED_PASS_MARK" ? `pass mark ${g.pass_mark}` : "ranking total, no pass mark"}, maximum ${g.maximum}; for ${g.combinations.join(", ")}; ${n(rows.length - sample, "row")} cited, ${sample} Sample; the grid's source: ${src(g.source_ref)}).`; // fresh breaker M1
   const factors = g.factors.map((f) => `${f.key} (${f.role.toLowerCase()}, maximum ${f.maximum}; ${src(f.source_ref)}): ${f.bands.map((b) => `${conditionWords(b.when)} → ${n(b.points, "point")} [${src(b.source_ref)}]`).join("; ")}`);
   const lang = g.language_conversion.length ? [`Language: ${g.language_conversion.map((c) => `${c.test} ${c.skill.toLowerCase()} ${c.score_min}-${c.score_max} → CLB ${c.clb} [${src(c.source_ref)}]`).join("; ")}`] : [];
   return [head, ...factors, ...lang].join(" · ");

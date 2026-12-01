@@ -9,7 +9,7 @@
 --     (INSERT, UPDATE, DELETE, TRUNCATE revoked from xr_data); the configurator's guarded change writes them on its named
 --     bypass use (configurator.score-grids.apply, api/src/library-score-grids.bypass.ts) as xr_staff_bypass.
 -- Rollback (as the migration's owner): DROP TABLE "language_conversion", "score_band", "score_factor", "score_ruleset";
---   DROP TYPE "score_role", "score_selection_model"; delete this folder's row from _prisma_migrations. Library changes of
+--   DROP FUNCTION score_source_ref_ok(jsonb, boolean); DROP TYPE "score_role", "score_selection_model"; delete this folder's row from _prisma_migrations. Library changes of
 --   kind score_grid stay as records; releases that carried a grid keep it in their frozen snapshot.
 
 -- CreateEnum
@@ -99,7 +99,9 @@ ALTER TABLE "language_conversion" ADD CONSTRAINT "language_conversion_ruleset_id
 -- A source is an https page, a section and a quote with words in them (invisible characters do not count), and a real
 -- calendar date (breaker M5).
 CREATE FUNCTION score_source_ref_ok(ref jsonb, sample boolean) RETURNS boolean LANGUAGE plpgsql IMMUTABLE AS $fn$
-DECLARE said text := '[^[:space:]\u200b-\u200f\u2060\ufeff]';
+-- Fresh breaker M2 (1 Dec): format, filler and blank characters and combining marks are not words (as said() in
+-- api/src/library-score-grids.ts): a section or quote needs one character outside this list.
+DECLARE said text := '[^[:space:]\u00ad\u0300-\u036f\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufe00-\ufe0f\ufeff\uffa0]';
 BEGIN
   IF sample THEN RETURN ref IS NULL; END IF;
   IF ref IS NULL OR jsonb_typeof(ref) <> 'object' OR NOT ref ?& array['url', 'section', 'quote', 'date'] THEN RETURN false; END IF;

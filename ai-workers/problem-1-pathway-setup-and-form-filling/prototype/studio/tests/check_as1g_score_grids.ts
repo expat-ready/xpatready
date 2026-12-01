@@ -183,12 +183,53 @@ const pointsIn = (releaseId: string) => sql(`select snapshot->'score_grids'->0->
   r = r.status < 300 ? await approve(r.body.id) : r;
   const draft2 = (await call("GET", `/combinations/${wp}/config?mode=draft`)).body;
   ok("AS-1g fail (one point): one band's points 10 → 9 changes the draft's fingerprint from release 1's", r.status < 300 && draft2?.sha256 && draft2.sha256 !== sha1 && draft2?.snapshot?.score_grids?.[0]?.factors?.[0]?.bands?.[0]?.points === 9, [r.status, words(r), draft2?.sha256?.slice(0, 12)]);
+  // Fresh review I-1 (1 Dec): approved but not released, 9 points stay out of the published view (it reads the release's copy).
+  const pub2 = (await call("GET", `/combinations/${wp}/config?mode=published`)).body;
+  ok("AS-1g fail (published view, fresh review I-1): 9 points approved but not released do not reach the published view; it still gives release 1's 10 points and fingerprint", pub2?.snapshot?.score_grids?.[0]?.factors?.[0]?.bands?.[0]?.points === 10 && pub2?.release?.sha256 === sha1, [pub2?.snapshot?.score_grids?.[0]?.factors?.[0]?.bands?.[0]?.points, pub2?.release?.sha256?.slice(0, 12)]);
   const line2 = ((await call("GET", `/combinations/${wp}`)).body?.draft?.changes ?? []).find((x: any) => x.kind === "Score grid");
   ok("AS-1g pass (review, breaker m5): the changed grid's release line shows the point value before and after", line2?.change === "changed" && /now age .*→ 9 points/.test(line2?.label ?? "") && /was age .*→ 10 points/.test(line2?.label ?? ""), line2?.label);
   r = await release(wp);
   const [rel2] = latest(wp);
   ok("AS-1g pass (release 2): release 2 carries 9 points", r.status < 300 && rel2 !== rel1 && pointsIn(rel2) === "9", [r.status, words(r)]);
   ok("AS-1g pass (P-496 (1)): the case is still pinned to release 1, whose grid still gives 10 points", sql(`select config_release_id from pack_work_pin where case_id='${caseId}' order by revision desc limit 1`) === rel1 && pointsIn(rel1) === "10");
+  // Fresh review I-1 (1 Dec): the pinned case works from release 1's frozen copy, so release 1's grid edited underneath
+  // its fingerprint is refused, never read as if it were the release.
+  const prep1 = await call("GET", `/runtime/cases/${caseId}/prepare`, undefined, OFFICER);
+  ok("AS-1g pass (P-496 (1), prepare): the pinned case prepares from release 1 after release 2", prep1.status < 300, [prep1.status, words(prep1)]);
+  sql(`update config_release set snapshot = jsonb_set(snapshot, '{score_grids,0,factors,0,bands,0,points}', '11') where id='${rel1}'`);
+  const prep2 = await call("GET", `/runtime/cases/${caseId}/prepare`, undefined, OFFICER);
+  sql(`update config_release set snapshot = jsonb_set(snapshot, '{score_grids,0,factors,0,bands,0,points}', '10') where id='${rel1}'`);
+  ok("AS-1g fail (P-496 (1), fresh review I-1): release 1's grid changed underneath its fingerprint (10 → 11 points) is refused (409), nothing prepared", prep2.status === 409 && /no longer matches its fingerprint/.test(words(prep2)), [prep2.status, words(prep2)]);
+
+  // 6b. Fresh breaker (1 Dec): citations are real words and real days (M2); the grid's own source is shown (M1); an approved
+  // import whose combinations are all gone never locks its key (B1), and one still waiting for a release says so (m4).
+  {
+    const today = new Date().toISOString().slice(0, 10), tomorrow2 = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    const cite = (quote: string, date = today) => ({ url: "https://example.org/test-page", section: "Test section 2", quote, date });
+    const withRef = (ref: unknown, key = KEY) => ({ ...grid(), key, source_ref: ref });
+    let x = await propose(withRef(cite("Test words (fixture).", tomorrow2)));
+    ok("AS-1g fail (citation date, fresh breaker M2): a source read on a day after today is refused (400), nothing proposed", x.status === 400 && /not after today/.test(words(x)), [x.status, words(x)]);
+    const hidden = ["\u3164\u2800", "\u00ad\u180e", "\u0301", "\u200b \u2060"].map((q) => JSON.parse(`"${q}"`) as string);
+    const refused = [] as number[]; for (const q of hidden) refused.push((await propose(withRef(cite(q)))).status);
+    ok("AS-1g fail (citation words, fresh breaker M2): a quote of only filler, format, blank or combining characters is refused (400 each)", refused.every((st) => st === 400), refused);
+    const dbHidden = ["U&'\\3164\\2800'", "U&'\\00AD'", "U&'\\0301'"].map((q) => fails("xr_studio", `insert into score_ruleset (id, key, label, selection_model, maximum, combination_keys, sample, source_ref, import_sha256, imported_by) values (gen_random_uuid(), 'as1g.hidden', 'x', 'DRAW_RANKING', 10, '{wp.nothing}', false, jsonb_build_object('url', 'https://example.org/x', 'section', 's', 'quote', ${q}, 'date', '2026-11-24'), 'x', 'test')`));
+    ok("AS-1g fail (citation words, database, fresh breaker M2): the table's check refuses the same quotes", dbHidden.every((e) => /score_ruleset_cited/.test(e)), dbHidden.map((e) => e.slice(0, 60)));
+    const other = sql(`select combination_key from combination where combination_key <> 'wp.family' and retired_at is null order by combination_key limit 1`);
+    const ORPHAN = "as1g.orphan_grid";
+    x = await propose({ ...withRef(cite("Test words (fixture): the grid's own page."), ORPHAN), combinations: [other] });
+    ok("AS-1g pass (citation, fresh breaker M2): a quote in words, read today, is accepted (201)", x.status === 201, [x.status, words(x)]);
+    const qItem = ((await call("GET", "/review-queue", undefined, "user-B")).body?.items ?? []).find((i: any) => i.id === `change:${x.body?.id}`);
+    ok("AS-1g pass (To review, fresh breaker M1): the second person reads the grid's own source (behind its pass mark and maximum)", /the grid's source: https:\/\/example\.org\/test-page §Test section 2, [0-9-]+: "Test words \(fixture\): the grid's own page\."/.test(qItem?.what ?? ""), qItem?.what?.slice(0, 260));
+    const held = x.body?.id; await approve(held);
+    x = await propose({ ...withRef(cite("Test words (fixture): corrected."), ORPHAN), combinations: [other] });
+    ok("AS-1g fail (one open place, fresh breaker m4): while an approved import waits for its combination's release, the next import is refused (409) naming that release", x.status === 409 && x.body?.code === "GRID_AWAITS_RELEASE" && words(x).includes(other) && sql(`select status from library_change where id='${held}'`) === "APPROVED", [x.status, words(x)]);
+    sql(`update combination set retired_at = now() where combination_key = '${other}'`);
+    try {
+      x = await propose({ ...withRef(cite("Test words (fixture): corrected."), ORPHAN), combinations: ["wp.family"] });
+      ok("AS-1g pass (never locked, fresh breaker B1): once none of its combinations is left, the approved import is set aside with its reason and the next import waits (201)", x.status === 201 && sql(`select status || '|' || decision_note from library_change where id='${held}'`).startsWith("WITHDRAWN|None of the combinations it names is left"), [x.status, words(x), sql(`select status from library_change where id='${held}'`)]);
+      if (x.status === 201) await call("POST", `/library/changes/${x.body.id}/withdraw`, { note: "Test: withdrawn (AS-1g fresh breaker B1)." });
+    } finally { sql(`update combination set retired_at = null where combination_key = '${other}'`); }
+  }
 
   // 7. No score or pass-mark number in api/src or engine code (P-319's guard pattern): grids are data.
   const ROOT = join(import.meta.dirname, "..");
