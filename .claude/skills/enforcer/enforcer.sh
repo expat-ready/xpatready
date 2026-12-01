@@ -65,6 +65,18 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   printf 'REFUSED (E1, Lead copy not on main): test\n' > "$d/.git/lead-sync-refused"
   t "FAIL C02 red prompt-gate: on (REFUSED" "enforcer x: 0 FAIL (0 red)" "same reason after a run without the marker (gate lifted): red again"
   : > "$d/.git/lead-sync-refused"; t "PASS C02 prompt-gate: off" "gate-trip $tr1" "empty marker (gate lifted): PASS"
+  # SKILL.md beside this script (in the repository): its front matter must parse as YAML (review round 7: a bare ": "
+  # in the description broke it). The downloaded copy in $TMPDIR has no SKILL.md beside it: said, never a silent pass.
+  sk="$(cd "$(dirname "$0")" && pwd)/SKILL.md"
+  if [ -f "$sk" ]; then
+    if fm=$(python3 -I -c 'import sys, yaml
+t = open(sys.argv[1]).read().split("---")
+try: d = yaml.safe_load(t[1]) if len(t) > 2 and t[0].strip() == "" else None
+except yaml.YAMLError as x: sys.exit(" ".join(str(x).split())[:160])
+assert isinstance(d, dict) and d.get("name") == "enforcer" and isinstance(d.get("description"), str), "no name/description mapping"
+print("name %s, description %d chars" % (d["name"], len(d["description"])))' "$sk" 2>&1); then echo "ok      SKILL.md front matter parses ($fm)"
+    else echo "FAILED  SKILL.md front matter: $(head -1 <<<"$fm")"; bad=1; fi
+  else echo "skip    SKILL.md front matter: no SKILL.md beside $0 (run the self-test in the repository)"; fi
   rm -rf "$d"; exit "$bad"
 fi
 TOKEN=$(gh auth token 2>/dev/null) || TOKEN=""
