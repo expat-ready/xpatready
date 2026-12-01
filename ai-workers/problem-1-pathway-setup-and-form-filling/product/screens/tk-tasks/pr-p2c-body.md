@@ -3,7 +3,7 @@
 (Opened by Lead 13 as draft PR #4548.) GitHub refused this cloud session's `POST repos/expat-ready/xpatready/pulls` (as it refused its PR edits and comments on #4470). For the tech lead:
 
 1. Open a draft PR from `claude/tender-cray-4kfmy8` into `main` with the title and body below.
-2. Read the migration `20261201114500_platform-tasks__pf29c2_request_key_rules` before the label (P-601).
+2. Read the migration `20261201233500_platform-tasks__pf29c2_request_key_rules` before the label (P-601).
 3. The reviewer and breaker reports for the head will be beside this file (`review-p2c-r*.md`, `break-report-p2c-r*.md`).
 
 Title: migration + changed shared contract (ports/notifications.ts, additive) — runtime: R1.75 — PF-29c part 2c: zone rule, #4421's carried items, Idempotency-Key, after-filing items in My Tasks, the task-assigned notice
@@ -38,7 +38,7 @@ In plain words:
 * `platform/tasks/bulk.ts`: reschedule uses a record's zone only when it is on the list (the fresh reviewer's nit on #4470).
 * `platform/tasks/notice-labels.ts` (new): labels notification items of kind `task` by `Tasks.canRead`.
 * `ports/notifications.ts`: `TASK_ASSIGNED` (group WORK_HANDED_TO_ME) and item kind `task`, added lines only.
-* Migration `20261201114500_platform-tasks__pf29c2_request_key_rules` (additive, no UPDATE): `request_key` and `request_hash` (NULL), their shape check, a partial unique index per firm, a never-changes trigger; the padding checks on title and category, NOT VALID (rows part 1 saved are not scanned).
+* Migration `20261201233500_platform-tasks__pf29c2_request_key_rules` (additive, no UPDATE): `request_key` and `request_hash` (NULL), their shape check, a partial unique index per firm, a never-changes trigger; the padding checks on title and category, NOT VALID (rows part 1 saved are not scanned).
 * `prisma/schema/platform-tasks.prisma`: the two columns; N3's orphan comment line removed.
 * `features/platform-tasks.ts`: the optional `NOTIFICATION_PORT` and `TaskNotificationLabels`.
 
