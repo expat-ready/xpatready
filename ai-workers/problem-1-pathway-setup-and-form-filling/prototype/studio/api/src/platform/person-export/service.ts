@@ -144,6 +144,10 @@ export class PersonExports {
     const personId = idParam(rawPerson, "person"), { reason } = parseInput(RequestBody, body ?? {}), firmId = s.firmId;
     this.open();
     const row = await this.d.db.$transaction(async (tx) => {
+      // PF-26 part 3a (review I2, break F2): the person row FOR SHARE, so a request waits for an erasure in flight (the
+      // eraser holds it FOR UPDATE): this export is then either counted by that erasure (it holds the answer while QUEUED or
+      // READY) or built after it, from erased data. Never a copy read before the erasure and finished after it.
+      await tx.$queryRaw`SELECT 1 FROM fo_person WHERE firm_id = ${firmScope(firmId).firmId}::uuid AND id = ${personId}::uuid FOR SHARE`;
       await this.seen(tx, s, personId);
       // Review m4: a second click while the first is still being prepared is the same export, not a second copy; one
       // queued longer than STALE_MS lost its build and is closed (break R2-M1). Two requests in the same instant can still

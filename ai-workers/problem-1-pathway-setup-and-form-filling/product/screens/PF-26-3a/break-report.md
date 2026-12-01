@@ -1,0 +1,79 @@
+# PF-26 part 3a (one person's data export: the front office's sales sections) — break report
+
+Head `bcedb896ff36d9cba455d430ee36e14dc2d8b4de`, diff `origin/main...HEAD`. Harness: a copy of `tests/check_pf26_sales_export.ts`
+as `studio/tests/zz_break_pf26_3a.ts`, with a scratch database on 127.0.0.1:54329. I deleted the copy after the run and its
+database was dropped. API only; no screen in this part. R1.34 is one person's data export, logged. SA-11-40 is the rule
+"only the subject's records, never another person's".
+
+## Findings
+
+**F1 — Blocker: an undone merge puts another live person's whole record into the survivor's export.**
+`api/src/front-office/person-export/sales.ts:43` reads `foDupMerge` with `{ kind: "PERSON", survivorId: people }` and does
+not filter on `undoneAt`. Undo (`duplicates/merge/service.ts:318,335`) clears the loser's `merged_into_id`, so the loser is a
+separate live person again. The merge row stays, with `loser_snapshot.loser` holding the loser's full `fo_person` row (name,
+email, phone, language).
+Steps:
+1. Create person S1 and person L1 (given name `LiveAgainLoser`).
+2. Insert `fo_dup_merge` (PERSON, survivor S1, loser L1, `loser_snapshot` `{"loser":{"given_names":"LiveAgainLoser","email":"other@example.com"}}`, `undone_at` now), which is what Undo leaves.
+3. Call `salesExporter.sections` for S1 with records `[S1]`.
+Expected: the `merges` section is empty, because L1 is not in S1's records. Actual: `merges` holds the row, with
+`LiveAgainLoser` and `other@example.com`. This breaks port rule 3 and SA-11-40. The section's own title, "Earlier records
+merged into this one", is also untrue for an undone merge.
+
+**F2 — Major: an erasure can still complete while an export of the person is in flight (F3 is only partly fixed).**
+`erase/eraser.ts:95` counts QUEUED and READY exports when the eraser runs. That works only for exports that existed before
+the erasure started. `PersonExports.request` and the build (`platform/person-export/service.ts` `seen`, `lineageOf`) use
+plain SELECTs. They never wait on the eraser's `FOR UPDATE` on `fo_person` (`eraser.ts:51`).
+Steps:
+1. Open the eraser's firm transaction for person P11 (given name `RaceGiven11`). `frontOfficeEraser.erase` returns `ERASED` ("Cleared: person 1"), and the transaction is held open.
+2. Insert a QUEUED `platform_person_export` for P11 from another connection.
+3. Read `fo_person` for P11 in a `REPEATABLE READ READ ONLY` transaction, as the build does. This returns `RaceGiven11`.
+4. Commit the eraser.
+5. Mark the export READY.
+Expected: the erasure is held, or the build sees the erased record. Actual: the outcome is `ERASED` while a READY export
+holds the pre-erasure name. The comment at `eraser.ts:91-92` claims "the answer waits until no export of the person is in
+flight"; that is not true for an export asked for during the erasure's transaction.
+
+**F3 — Major: a lead's possible match names the other side of a duplicate pair.**
+`sales.ts:37` exports the whole `fo_lead` row, including `possibleMatchPersonId` (`arrival.ts:106` fills it). That is another
+person's record id. The file's own header (`sales.ts:7-8`) leaves out `fo_dup_review` for exactly this reason: it "name[s]
+another person's record beside this one (SA-11-40)".
+Steps:
+1. Seed a lead for P2.
+2. `update fo_lead set possible_match_person_id = M2`.
+3. Export P2.
+Expected: M2's id is absent. Actual: it is in `leads[].possibleMatchPersonId`.
+
+**F4 — Minor: a company prospect where the person is only the primary contact carries a colleague's lead id.**
+`sales.ts:38` exports the whole prospect row, and its `leadId` can be another contact's lead. Only direct SQL can make this
+today: no code creates CORPORATE prospects (`sales/prospects.ts:177` makes INDIVIDUAL ones only).
+Steps:
+1. Create company Beta with contacts P3 and C3.
+2. Create C3's lead `lc` and a CORPORATE prospect (lead `lc`, subject Beta, primary contact P3).
+3. Export P3.
+Expected: no id from C3's records. Actual: `prospects[].leadId = lc`. C3's lead source, attribution, call, note and their
+note on the deal stay out (held).
+
+**F5 — Minor: when the subject was the loser of a merge that was later undone, the export leaves out that merge row.**
+Only `survivorId` is matched. Undone merge S1 to L1, exported for L1: the `merges` section is empty, although
+`loser_snapshot` is L1's own earlier record (AG-2-93 rule 4 completeness). Fixing F1 should decide this case at the same time.
+
+**F6 — Minor: a dead QUEUED export keeps an erasure KEPT with no end.**
+A QUEUED row whose build job was lost is closed "(stale)" only when the same requester asks again (`service.ts:152-153`).
+Nothing else sweeps it, so after the F3 change the erasure stays KEPT `awaiting_other_eraser` ("case, complaint or export
+rows 1") indefinitely. It fails safe (never a false ERASED), but nothing ever releases it.
+
+## What held
+* exporterCases on front-office.sales: the person and the records merged into them are in it; a family member and another firm are not.
+* The key (firm, lead, person) refuses a call or a note on P2's lead keyed to another person (insert refused).
+* Corporate prospect: the colleague's lead source, attribution, call, note and note on the deal are not in P3's export.
+* A COMPANY merge row whose `survivor_id` equals the person's id is not swept in (the `kind` filter).
+* Cross-firm: firm B's subject asked inside firm A's transaction, and firm A's person asked in firm B, both return six empty sections with no data.
+* An empty person: all six declared sections are answered, all empty (rule 4).
+* A 2,000-times repeated Arabic and Chinese note (about 22,000 characters) comes back whole and unmasked (rule 5).
+* Erasure with a QUEUED export: KEPT. READY: KEPT. FAILED: ERASED. EXPIRED: ERASED.
+* Erasing survivor Y while a READY export of X (merged into Y after that export) exists: KEPT, "export rows 1". The lineage gap I suspected is covered.
+* `fo_lead_attribution` is insert-only; the trigger refuses updates.
+* Out of the build's scope (P-26): two scratch databases `xr_studio_pf26s_1196` and `xr_studio_pf26s_2165`, left by earlier runs, are still on :54329. Mine was dropped.
+
+Verdict: Block bcedb896ff36d9cba455d430ee36e14dc2d8b4de

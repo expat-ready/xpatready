@@ -89,7 +89,8 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   // eraser is registered, so the request never reads COMPLETED while they still hold the person's words. PF-26 part 2: a READY
   // one-person export's file is a full copy of the person's data until it expires or part 2c deletes it (an EXPIRED one's is gone).
   // PF-26 part 3a (break round 6 F3): a QUEUED one counts too: its build may have read the person before this erasure and
-  // write READY after it, so the answer waits until no export of the person is in flight.
+  // write READY after it. A request made while this erasure runs waits for it (the request reads fo_person FOR SHARE, this
+  // eraser holds it FOR UPDATE), so it is either counted here or built from erased data.
   ["awaiting_other_eraser", `SELECT (SELECT count(*) FROM case_client WHERE firm_id = $1::uuid AND fo_person_id = $2::uuid)
      + (SELECT count(*) FROM plat_complaint WHERE firm_id = $1::uuid AND subject_id = $2::uuid)
      + (SELECT count(*) FROM platform_person_export WHERE firm_id = $1::uuid AND person_id = $2::uuid AND state IN ('QUEUED', 'READY')) AS n`],

@@ -274,6 +274,21 @@ try {
   ok("PF-26 fail/pass (break M3): a delete that fails leaves the row EXPIRED with its file; the job's retry deletes the file",
     n2.status === 201 && sql(`select state from platform_person_export where id = '${n2.body.id}'`) === "EXPIRED" && afterFailedDelete && !(await files.exists(FIRM_A, k2)), k2);
 
+  // ------------------------------------------------------------------- an erasure in flight (PF-26 3a, review I2, break F2)
+  {
+    const LOCKED = person(FIRM_A, "LockedDuringErasure"); [tR, tT] = [await signIn("user-R"), await signIn("user-T")];
+    let release!: () => void; const held = new Promise<void>((r) => { release = r; });
+    const eraser = withFirm(FIRM_A, () => (db as any).$transaction(async (tx: any) => {   // as the front-office eraser does
+      await tx.$queryRawUnsafe(`SELECT 1 FROM fo_person WHERE firm_id = $1::uuid AND id = $2::uuid FOR UPDATE`, FIRM_A, LOCKED); await held;
+    }, { timeout: 30_000 }));
+    await new Promise((r) => setTimeout(r, 300));
+    let done = false; const asking = ask(tT, LOCKED, "Asked during an erasure (Sample)").then((r) => { done = true; return r; });
+    await new Promise((r) => setTimeout(r, 1500));
+    const waited = !done; release(); await eraser; const asked = await asking;
+    ok("PF-26 3a pass/fail (review I2, break F2): a request made while an erasure holds the person FOR UPDATE waits for it (not answered after 1.5 s), then answers 201 once the erasure ends",
+      waited && asked.status === 201, { waited, status: asked.status, body: asked.body });
+  }
+
   // ------------------------------------------------------------------- the table's rules and walls
   const id1 = first.body.id;
   ok("PF-26 fail (database): who, for whom and why never change; EXPIRED never goes back; a request is never deleted; a READY row needs its file facts",
