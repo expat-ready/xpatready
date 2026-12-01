@@ -89,10 +89,12 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   ["message_addresses", `SELECT count(*) AS n FROM msg_outbox WHERE firm_id = $1::uuid AND subject_kind = 'FO_PERSON' AND subject_id = $2::uuid`],
   // Break B2: rows another module's eraser answers for (the case side's CS-X2, the platform's part 2c) are counted until that
   // eraser is registered, so the request never reads COMPLETED while they still hold the person's words. PF-26 part 2: a READY
-  // one-person export's file is a full copy of the person's data until it expires or part 2c deletes it (an EXPIRED one's is gone).
+  // one-person export's file is a full copy of the data of every record it read (`records`: the person and their merged
+  // records, which an undone merge splits off again) until part 2c deletes it. An EXPIRED row is not counted: its file is
+  // deleted after the commit, and a delete that keeps failing ends on the job runner's dead-letter list for an operator
+  // (#3733 round 7 N2; who owns such a file is part 2c's).
   ["awaiting_other_eraser", `SELECT (SELECT count(*) FROM case_client WHERE firm_id = $1::uuid AND fo_person_id = $2::uuid)
-     + (SELECT count(*) FROM plat_complaint WHERE firm_id = $1::uuid AND subject_id = $2::uuid)
-     + (SELECT count(*) FROM platform_person_export WHERE firm_id = $1::uuid AND person_id = $2::uuid AND state = 'READY') AS n`],
+     + (SELECT count(*) FROM plat_complaint WHERE firm_id = $1::uuid AND subject_id = $2::uuid) AS n`],
   // Break m3: mail filed to the person, addresses linked to them and unmatched mail suggesting them (nothing writes these yet).
   ["mail_not_yet_erasable", `SELECT (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND filed_id = $2::uuid)
      + (SELECT count(*) FROM msg_address_link WHERE firm_id = $1::uuid AND record_id = $2::uuid)
@@ -154,10 +156,19 @@ export const frontOfficeEraser: Eraser<Tx> = {
       `WITH RECURSIVE gone AS (SELECT id FROM fo_person WHERE firm_id = $1::uuid AND merged_into_id = $2::uuid
          UNION SELECT p.id FROM fo_person p JOIN gone g ON p.merged_into_id = g.id WHERE p.firm_id = $1::uuid)
        SELECT p.id::text AS id, p.email, p.phone, p.phone_e164 FROM fo_person p JOIN gone g ON g.id = p.id WHERE p.firm_id = $1::uuid`, order.firmId, order.personId)];
+    // #4534 round 1 I1: every record erased here is locked before anything is counted (ordered by id, after the person
+    // above), so an export's finish step (which holds these rows FOR SHARE) either commits first and is counted, or waits
+    // and sees the change.
+    const ids = `{${people.map((p) => p.id).join(",")}}`;
+    await tx.$queryRawUnsafe(`SELECT 1 FROM fo_person WHERE firm_id = $1::uuid AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE`, order.firmId, ids);
+    // PF-26: a READY one-person export's file holds the data of every record it read (`records`), until part 2c deletes it;
+    // counted once across the person and their merged records (#4534 round 1 I2), never once per record.
+    const [{ n: exports }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(
+      `SELECT count(*) AS n FROM platform_person_export WHERE firm_id = $1::uuid AND state = 'READY' AND (person_id = ANY($2::uuid[]) OR records && $2::uuid[])`, order.firmId, ids);
     // Counted before the changes: the suppression is matched on the address each record still holds (a re-run finds none).
     const kept: { cls: string; n: number }[] = [];
     for (const [cls, q] of KEPT_SQL) {
-      let total = 0;
+      let total = cls === "awaiting_other_eraser" ? Number(exports) : 0;
       for (const p of people) { const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(q, ...args(q, [order.firmId, p.id, p.email, p.phone_e164 ?? p.phone])); total += Number(n); }
       if (total > 0) kept.push({ cls, n: total });
     }
