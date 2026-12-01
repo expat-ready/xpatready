@@ -322,7 +322,7 @@ export async function withdrawChange(db: Db, actor: Actor, id: string, note?: st
     return db.$transaction(async (tx) => { await withdrawApprovedProviders(tx, actor, c, why); return changeView((await tx.libraryChange.findUnique({ where: { id } }))!); });
   }
   if (c.kind === GRID_KIND && c.status === "APPROVED") { // AS-1g (fresh review r2 I-1): as the defaults; the grid it replaced comes back
-    const why = (note ?? "").trim();
+    const why = (note ?? "").normalize("NFKC").replace(/[\p{C}\p{Z}\p{Mn}\p{Me}]+/gu, " ").trim(); // round 3 breaker m2: as B154, invisible characters are no reason
     if (why.length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
     await withdrawApprovedScoreGrid(db, actor, c, why); return changeView((await db.libraryChange.findUnique({ where: { id } }))!);
   }

@@ -226,6 +226,8 @@ const pointsIn = (releaseId: string) => sql(`select snapshot->'score_grids'->0->
     // Fresh review r2 I-1: an approved import no release has carried is withdrawn by its proposer (never another person).
     let wd = await call("POST", `/library/changes/${held}/withdraw`, { note: "Test: not mine (AS-1g)." }, "user-B");
     ok("AS-1g fail (withdraw approved, fresh review r2 I-1): another person cannot withdraw the approved import (403); it stays applied", wd.status === 403 && sql(`select status from library_change where id='${held}'`) === "APPROVED" && sql(`select count(*) from score_ruleset where key='${ORPHAN}'`) === "1", [wd.status, words(wd)]);
+    wd = await call("POST", `/library/changes/${held}/withdraw`, { note: JSON.parse('"\\u200b\\u200b\\u200b\\u2060"') });
+    ok("AS-1g fail (withdraw approved, round 3 breaker m2): a reason of only invisible characters is no reason (400); it stays applied", wd.status === 400 && sql(`select status from library_change where id='${held}'`) === "APPROVED", [wd.status, words(wd)]);
     wd = await call("POST", `/library/changes/${held}/withdraw`, { note: "Test: a wrong value found before any release (AS-1g)." });
     ok("AS-1g pass (withdraw approved, fresh review r2 I-1): its proposer withdraws it before any release; with no grid before it, the grid is removed", wd.status < 300 && sql(`select status from library_change where id='${held}'`) === "WITHDRAWN" && sql(`select count(*) from score_ruleset where key='${ORPHAN}'`) === "0", [wd.status, words(wd)]);
     x = await propose({ ...withRef(cite("Test words (fixture): the grid's own page."), ORPHAN), combinations: [other] });

@@ -191,7 +191,7 @@ export class ScoreGrids implements OnModuleInit {
       const held = await tx.libraryChange.findFirst({ where: { workspaceId, kind: GRID_KIND, key: g.key, status: "APPROVED" } });
       if (held) {
         const live = await liveCombinations(tx, workspaceId, (held.matches as { grid?: Grid }).grid?.combinations ?? []);
-        if (live.length) throw problem(409, "Waits for a release", `The approved import of "${g.key}" is already applied and waits for ${live.length === 1 ? "the release" : "the releases"} of ${live.map((x) => x.combinationKey).join(", ")}. Release ${live.length === 1 ? "it" : "them"}, or its proposer withdraws it (the grid it replaced comes back), then import this file again.`, { code: "GRID_AWAITS_RELEASE" });
+        if (live.length) throw problem(409, "Waits for a release", `The approved import of "${g.key}" is already applied and waits for a release of ${live.length === 1 ? "" : "one of "}${live.map((x) => x.combinationKey).join(", ")}. Release ${live.length === 1 ? "it" : "one of them"}, or its proposer withdraws it (the grid it replaced comes back), then import this file again.`, { code: "GRID_AWAITS_RELEASE" });
         await tx.libraryChange.update({ where: { id: held.id }, data: { status: "WITHDRAWN", decisionNote: `None of the combinations it names is left to release it; replaced by a later import of the same grid, proposed by ${actor.name}.` } });
       }
       const open = await tx.libraryChange.findFirst({ where: { kind: GRID_KIND, key: g.key, status: "WAITING" } });
@@ -290,7 +290,8 @@ export async function releaseScoreGrids(tx: Tx, workspaceId: string, pack: numbe
       if (grids.some((x) => x.key === c.key && x.sha256 === m.sha256)) carried = true;
     }
     if (!carried) continue;
-    await tx.libraryChange.update({ where: { id: c.id }, data: { status: "RELEASED", releasedIn: pack } });
+    // Round 3 breaker M1: only a change still approved is released (a withdraw that won the key's lock stays withdrawn).
+    if (!(await tx.libraryChange.updateMany({ where: { id: c.id, status: "APPROVED" }, data: { status: "RELEASED", releasedIn: pack } })).count) continue;
     out.push({ kind: c.kind, key: c.key, label: c.label ?? c.key, action: c.action });
   }
   return out;
