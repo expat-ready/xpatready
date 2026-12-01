@@ -154,3 +154,46 @@ reopens to the next invoice (the rollback file says so).
 - Pay racing a staff `makeLink` on an unbound invoice: no 5xx. It ends bound and payable, and the audit line says the earlier link stops.
 - Migrations from empty apply clean. rollback.sql (with 17 bound rows) drops the index, the column and the migration row, and runs clean
   a second time. Applying `migration.sql` again is clean.
+
+## Round 3 (diff only, `c9cfad787..073e3c8ed`; head `2d73899f979223ae947d094f99d5ffb9f54458a6`)
+How: round 2's harness with Pay's new body (a scratch DB with every migration from empty, the real door and pay controllers, the fake
+rail, FO-7b's `InvoiceMoney`); the page by reading. No isolated copy was needed. US$0. Paths are under `prototype/studio/`. Fixed nothing.
+
+### Round 2, re-run
+- **M4 (a) fixed:** L2 shows INV-0001. L1 pays it, then L2 sends `{invoice:"INV-0001"}`: 409 `CHANGED` "Open the link again".
+  INV-0002 gets no binding, no hash and no audit line. L2 opens again, shows INV-0002, and Pay gives 200 for INV-0002.
+- **M4 (b) fixed:** the shown invoice is paid by e-transfer, then Pay with its number gives 409 `CHANGED`. Neither invoice is bound or hashed.
+- **m9 fixed (one invoice):** 15 rounds of 20 clicks at once on one link: all 200, with 1 audit line each. Round 2 saw 2 false
+  `NOTHING_TO_PAY` in the same run. With two invoices it is still there; see m12.
+- **m10 fixed (by reading):** `sign-page.tsx:308-309`. A 429 from either door has no `state`, so `endedBy` gives null and `setError(q.detail)` runs.
+  A 5xx does the same, and only 404 and 409 re-read.
+
+### New findings
+**m12 Minor: a click racing its own link's first bind answers `CHANGED` when the person has a second open invoice.** Did: 80 rounds,
+each with one person, invoices X1 and X2 and one link showing X1, then 20 Pay `{invoice:X1}` plus 8 GETs at once. In 1 round, one click got
+409 `CHANGED` (1 in 1,600). X2 was never bound and there was 1 audit line. Expected: 200, because this link holds X1. Cause: `signedStep` reads
+the binding (`pay.ts:206`), and the winner commits before `firstPayable` (`pay.ts:215`). That now skips X1 and returns X2. m9's re-read (`pay.ts:217`) runs
+only when `v` is null, so the door sees X2 ≠ X1 (`door.ts:182`). A GET in the same window can show X2 for a link bound to X1; not seen in 640 GETs.
+No money moves: the page re-reads and shows X1. Fix: when `!bound`, read the binding again after `firstPayable` whatever `v` is.
+
+**n5 Nit: after `CHANGED` the page shows a new amount with no words.** `sign-page.tsx:308` reloads, and PayView mounts again with
+`error` cleared. A client who pressed "Pay CAD 50.00" now sees "Pay CAD 900.00" with only the new heading. It takes a second, deliberate
+click, so this is a Nit. Fix: carry the refusal's words ("This invoice changed… Open the link again." or "The amount changed") into the next view.
+
+### What held (round 3)
+- Spoofing: the server picks again and compares, so a client can only name the invoice the link would offer anyway. Each of these gave
+  409 `CHANGED` and nothing was bound, hashed or audited: the person's own second invoice; another person's invoice; another firm's
+  `INV-0001`; lower case; `""`; spaces only; full-width `ＩＮＶ`; a trailing zero-width space.
+- 41 and 10,000 characters, a number, null, an array, a missing field, no body: 422 `INVALID` with "Nothing was saved". An extra field `id` gives 422.
+  The answers never echo the value sent.
+- Leading or trailing spaces, NBSP, tab or newline around the right number: trimmed, then 200 for that invoice. The result is the same invoice, so this is harmless.
+- Order of checks: a bound link given another number gives `CHANGED`, and its own number gives 200. A used link gives `USED` whatever number is sent.
+  On a firm without a card, a wrong number gives `CHANGED` and the right one gives `CARD_NOT_OFFERED`, with nothing bound (A559; the page never calls).
+- Two links naming the same number: 15 rounds of 3 links × 3 clicks at once. Each round, exactly one link got 200 (three times) and the
+  other six clicks got `CHANGED`. The shown invoice had exactly 1 audit line, and the second invoice was never bound.
+- `CHANGED` cannot loop forever. Each `CHANGED` means an invoice was bound or paid, and a person has a finite number of invoices. 6 links of one person and
+  6 invoices, each looping GET then Pay(shown) at once: all bound in 1-6 tries, 6 distinct bindings. A moving target (each shown invoice
+  paid just before Pay): `CHANGED` ×3, then `NOTHING_TO_PAY`, then GET `SIGNED`, with nothing bound. m9's recursion (`pay.ts:217`) runs only
+  while `!bound`, and the call inside it finds the binding, so it ends.
+
+Breaker: Approve 2d73899f979223ae947d094f99d5ffb9f54458a6
