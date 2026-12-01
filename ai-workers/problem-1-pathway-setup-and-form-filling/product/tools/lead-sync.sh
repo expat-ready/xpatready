@@ -3,14 +3,16 @@
 # my local."): the Lead's copy starts every session on origin/main, or the session does not start.
 #   lead-sync.sh start [dir]   session-start.sh, Lead copies only. Steps, each refusing with its reason (exit 1):
 #     1. fetch origin main only (bounded: SYNC_FETCH_S, 60 s); after a failed or timed-out fetch the half-written
-#        .git/objects/pack/tmp_pack_* files are deleted, then it refuses
+#        .git/objects/pack/tmp_pack_* files are deleted, then it warns and exits 0 (1 Dec: a slow GitHub froze every chat)
 #     2. tracked files changed: `git stash push -m "lead-sync <date time IST> <branch>"` (a named stash, never lost; git
 #        stash list shows it), then go on
 #     3. onto origin/main (nothing to do when already 0 behind): a copy with no commit of its own (every commit already on main) is recut as
 #        `git switch -C lead/<today IST> origin/main` (upstream origin/lead/<today>), unless a local lead/<today> holds a
 #        commit not on main: then that branch is checked out and main merged in. A copy with commits of its own keeps
-#        them: origin/main is merged in (never a rebase or reset: pushed history is never rewritten, P-82); a conflict is
-#        aborted and refused. On branch main: a fast-forward.
+#        them: when its oldest commits are already on main (its records PR merged) it is recut as lead/<today> and the
+#        rest replayed (old head kept under refs/lead-sync-backup/); else origin/main is merged in (pushed history is never
+#        rewritten, P-82). Conflicts in generated files are rebuilt, in settings/tools/app code main's side is taken, in a
+#        record the merge is aborted and refused. Over 5 commits of its own: a WARN. On branch main: a fast-forward.
 #     4. it checks the copy is 0 behind origin/main, else refuses
 #     Prints one line; exit 0 in sync, 1 refused (the line says why and what to run). A refusal also writes
 #     .git/lead-sync-refused, and lead-sync-gate.sh (UserPromptSubmit) blocks every prompt while it exists: a SessionStart
@@ -24,7 +26,11 @@ mode=${1:-}; D=${2:-.}; M=origin/main; now=${NOW:-$(date +%s)}
 g() { git -C "$D" "$@"; }
 today() { TZ=Asia/Kolkata date -d "@$now" "+${1:-%Y-%m-%d}" 2>/dev/null || TZ=Asia/Kolkata date -r "$now" "+${1:-%Y-%m-%d}"; }
 MARK=""   # .git/lead-sync-refused: while it exists, lead-sync-gate.sh blocks every prompt in this copy (the real stop)
-refuse() { local m="REFUSED (E1, Lead copy not on main): $1"; [ -n "$MARK" ] && printf '%s\n' "$m" > "$MARK" 2>/dev/null; echo "$m"; exit 1; }
+# A540 (6): the marker's mtime is the trip. The same refusal again (counts aside) leaves the file untouched, so a frozen
+# copy is one trip however many sessions start; the standby's 10-min `lead-watch gap` turns a new trip into one founder push.
+refuse() { local m="REFUSED (E1, Lead copy not on main): $1"
+  if [ -n "$MARK" ] && [ "$({ tr -d '0-9' < "$MARK"; } 2>/dev/null)" != "$(printf '%s\n' "$m" | tr -d '0-9')" ]; then printf '%s\n' "$m" > "$MARK" 2>/dev/null; fi
+  echo "$m"; exit 1; }
 case "$mode" in
   behind)
     g rev-parse -q --verify "$M^{commit}" >/dev/null || { echo "ACT   Mac copy: $M is not readable here (E2): git fetch origin main"; exit 1; }
@@ -66,26 +72,83 @@ while IFS= read -r f; do
   else k="$gd/lead-sync-kept/$(today '%Y%m%d-%H%M')/$f"; mkdir -p "$(dirname "$k")" && mv "$D/$f" "$k" && kept="$kept $f"; fi
 done < <(g diff --name-only --diff-filter=A HEAD "$M" 2>/dev/null)
 [ -n "$kept" ] && did="${did}untracked files in the way moved to $gd/lead-sync-kept:${kept}; "
-# A Lead branch carries records (STATE, DECISIONS, history, design, BACKLOG, RULES). A conflict anywhere else (settings,
-# tools, hooks, CI, app code) means main holds the newer, reviewed version: take main's side there and finish the merge.
-# A conflict in a record still refuses (it needs a person). mergeup <branch-label>: 0 merged, 1 refused (merge aborted).
-mergeup() {
-  g merge -q --no-edit "$M" >/dev/null 2>&1 && return 0
-  [ -e "$gd/MERGE_HEAD" ] || return 1
-  local u rec="" f; u=$(g diff --name-only --diff-filter=U 2>/dev/null)
-  [ -n "$u" ] || { g merge --abort >/dev/null 2>&1; return 1; }
-  while IFS= read -r f; do
-    case "$f" in .claude/*|.githooks/*|.github/*|*/product/tools/*|*/prototype/*|*/code/*) g checkout -q --theirs -- "$f" 2>/dev/null && g add -- "$f" || rec="$rec $f";;
+# Conflict handling (1 Dec, A540; the gate froze every chat three times). A Lead branch carries records (STATE,
+# DECISIONS, history, design, BACKLOG, RULES); a conflict there needs a person and still refuses. Two kinds do not:
+#  - a generated file (any file with a "<!-- <tool> gen: start" marker, e.g. design/waves.md from tools/waves.py): the
+#    hand-written parts are merged with the generated block left out, then the block is rebuilt by `<tool> gen` from the
+#    merged sources (a source in conflict is a record, so it refuses first);
+#  - settings, tools, hooks, CI, app code (.claude, .githooks, .github, product/tools, prototype, code): main holds the
+#    newer, reviewed version, so main's side is taken.
+# resolve_conflicts <main-side: theirs in a merge, ours in a cherry-pick onto main>: 0 when every conflict is staged.
+ROOTW=$(g rev-parse --show-toplevel 2>/dev/null); CONF=""
+stage_of() { [ "$1" = theirs ] && echo 3 || echo 2; }
+gen_tool() {  # $1 file → the generator's name from its marker, on either side of the conflict
+  local k n; for k in 3 2; do n=$(g show ":$k:$1" 2>/dev/null | grep -m1 -oE '<!-- [A-Za-z0-9_.-]+ gen: start' | awk '{print $2}')
+    [ -n "$n" ] && { echo "$n"; return 0; }; done; return 1; }
+strip_gen() { awk -v n="$1" 'index($0, "<!-- " n " gen: start")==1 {print; skip=1; next} index($0, "<!-- " n " gen: end")==1 {skip=0} !skip'; }
+gen_rebuild() {  # $1 file, $2 tool: 3-way merge of the hand-written parts, then `<tool> gen`
+  local f=$1 n=$2 d tool="" k tmp; d=$(dirname "$f")
+  while :; do [ -f "$ROOTW/$d/tools/$n" ] && { tool="$ROOTW/$d/tools/$n"; break; }; [ "$d" = . ] || [ "$d" = / ] && break; d=$(dirname "$d"); done
+  [ -n "$tool" ] || return 1
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/leadsync-gen.XXXXXX") || return 1
+  for k in 1 2 3; do g show ":$k:$f" 2>/dev/null | strip_gen "$n" > "$tmp/$k"; done
+  git merge-file -p "$tmp/2" "$tmp/1" "$tmp/3" > "$tmp/out" 2>/dev/null || { rm -rf "$tmp"; return 1; }
+  grep -q "<!-- $n gen: start" "$tmp/out" || { rm -rf "$tmp"; return 1; }
+  cp "$tmp/out" "$ROOTW/$f"; rm -rf "$tmp"
+  case "$tool" in *.py) (cd "$ROOTW" && python3 -I "$tool" gen) ;; *) (cd "$ROOTW" && bash "$tool" gen) ;; esac >/dev/null 2>&1 || return 1
+  ! grep -qE '^(<<<<<<<|>>>>>>>) ' "$ROOTW/$f" && g add -- "$f"
+}
+take_main() {  # $1 file, $2 main side: main's version, or main's deletion
+  local k; k=$(stage_of "$2")
+  if g ls-files -u -- "$1" | awk '{print $3}' | grep -qx "$k"; then g checkout -q "--$2" -- "$1" && g add -- "$1"
+  else g rm -q -f -- "$1" >/dev/null 2>&1; fi; }
+resolve_conflicts() {
+  local side=$1 u f rec="" gens="" n
+  u=$(g diff --name-only --diff-filter=U 2>/dev/null); [ -n "$u" ] || return 1
+  while IFS= read -r f; do [ -n "$f" ] || continue
+    if n=$(gen_tool "$f"); then gens="$gens$f $n"$'\n'; continue; fi
+    case "$f" in .claude/*|.githooks/*|.github/*|*/product/tools/*|*/prototype/*|*/code/*) take_main "$f" "$side" || rec="$rec $f";;
       *) rec="$rec $f";; esac
   done <<<"$u"
-  if [ -z "$rec" ] && g commit -q --no-edit >/dev/null 2>&1; then did="${did}conflicts taken from $M:$(printf ' %s' $u); "; return 0; fi
-  g merge --abort >/dev/null 2>&1; CONF="${rec:-$(printf ' %s' $u)}"; return 1
+  [ -z "$rec" ] || { CONF="$rec"; return 1; }
+  while read -r f n; do [ -n "$f" ] || continue; gen_rebuild "$f" "$n" || rec="$rec $f"; done <<<"$gens"
+  [ -z "$rec" ] || { CONF="$rec (generated file could not be rebuilt)"; return 1; }
+  did="${did}conflicts resolved without a person:$(printf ' %s' $u); "; return 0
 }
-CONF=""
+mergeup() {  # merge main in; 0 merged, 1 refused (merge aborted, CONF names the files)
+  g merge -q --no-edit "$M" >/dev/null 2>&1 && return 0
+  [ -e "$gd/MERGE_HEAD" ] || return 1
+  resolve_conflicts theirs && g commit -q --no-edit >/dev/null 2>&1 && return 0
+  g merge --abort >/dev/null 2>&1; return 1
+}
+# Recut (A540 (1)): the newest commit of the branch whose content is already on main (its records PR merged, by a
+# merge or a squash) is found by a binary search of `git merge-tree` (offline, about 0.1 s each); when there is one,
+# the branch is recut as lead/<today> from origin/main and only the commits after it are replayed (conflicts as above).
+# The old head is kept at refs/lead-sync-backup/<date time>; a replay that fails restores it and the merge below runs.
+onmain() { local t; t=$(g merge-tree --write-tree "$M" "$1" 2>/dev/null | head -1) && [ "$t" = "$(g rev-parse "$M^{tree}")" ]; }
+recut_merged() {
+  local list n lo hi mid c rest bk
+  list=$(g rev-list --first-parent --no-merges --reverse "$M..HEAD"); n=$(printf '%s\n' "$list" | grep -c .)
+  [ "$n" -gt 0 ] || return 1
+  onmain "$(printf '%s\n' "$list" | sed -n 1p)" || return 1
+  lo=1; hi=$n
+  while [ "$lo" -lt "$hi" ]; do mid=$(( (lo + hi + 1) / 2 )); if onmain "$(printf '%s\n' "$list" | sed -n "${mid}p")"; then lo=$mid; else hi=$((mid - 1)); fi; done
+  rest=$(printf '%s\n' "$list" | sed -n "$((lo + 1)),\$p")
+  bk="refs/lead-sync-backup/$(today '%Y%m%d-%H%M%S')"; g update-ref "$bk" HEAD || return 1
+  g switch -q -C "$new" "$M" 2>/dev/null || return 1
+  g config "branch.$new.remote" origin; g config "branch.$new.merge" "refs/heads/$new"
+  for c in $rest; do
+    g cherry-pick --allow-empty --keep-redundant-commits "$c" >/dev/null 2>&1 && continue
+    if resolve_conflicts ours && g -c core.editor=true cherry-pick --continue >/dev/null 2>&1; then continue; fi
+    g cherry-pick --abort >/dev/null 2>&1; g switch -q -C "${br:-$new}" "$bk" 2>/dev/null; return 2
+  done
+  how="recut ${br:-detached} → $new: $lo commit(s) already on $M (records PR merged), $(printf '%s\n' "$rest" | grep -c .) replayed (old head kept at $bk)"
+  return 0
+}
 # 3. onto origin/main
 own=$(g rev-list --count "$M..HEAD")
 new="lead/$(today)"
-if [ "$(g rev-list --count "HEAD..$M")" = 0 ]; then
+if [ "$(g rev-list --count "HEAD..$M")" = 0 ] && ! { [ "$own" -gt 0 ] && [ "$br" != main ] && [ -n "$br" ] && onmain "$(g rev-list --first-parent --no-merges --reverse "$M..HEAD" | sed -n 1p)"; }; then
   how="already on $M (${br:-detached})"
 elif [ "$br" = main ]; then
   g merge -q --ff-only "$M" >/dev/null 2>&1 || refuse "${did}local main has commits not on origin/main and cannot fast-forward: push them on a lead/<date> branch, then start again"
@@ -103,9 +166,16 @@ elif [ "$own" = 0 ]; then
   fi
 else
   [ -n "$br" ] || refuse "${did}a detached HEAD with $own commit(s) not on main: put them on a branch (git switch -c lead/$(today)-kept), then start again"
-  mergeup || refuse "${did}merging $M into $br ($own commit(s) of its own) conflicts in a record or a commit hook refused it (${CONF# }): in a terminal run git merge origin/main, fix those files, git commit, then bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start"
-  how="merged $M into $br (its $own commit(s) kept)"
+  recut_merged; rc=$?
+  if [ "$rc" != 0 ]; then
+    [ "$rc" = 2 ] && did="${did}a recut was tried and undone (a replay conflicted in a record); "
+    mergeup || refuse "${did}merging $M into $br ($own commit(s) of its own) conflicts in a record or a commit hook refused it (${CONF# }): in a terminal run git merge origin/main, fix those files, git commit, then bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start"
+    how="merged $M into $br (its $own commit(s) kept)"
+  fi
 fi
+# A540 (1): a Lead branch should carry about 5 commits of its own at most (its records PR merges, then it is recut)
+mine=$(g rev-list --count --no-merges "$M..HEAD" 2>/dev/null || echo 0)
+[ "${mine:-0}" -gt "${LEAD_OWN_MAX:-5}" ] && did="${did}WARN (A540): this Lead branch carries $mine commits of its own not on $M (about ${LEAD_OWN_MAX:-5} at most): open or merge its records PR (bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-pr.sh); the next start recuts it once that PR merges; "
 # 4. proof
 left=$(g rev-list --count "HEAD..$M")
 [ "$left" = 0 ] || refuse "${did}still $left behind $M after: $how"
