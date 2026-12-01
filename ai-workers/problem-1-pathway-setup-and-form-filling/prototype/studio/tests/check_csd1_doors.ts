@@ -234,4 +234,4 @@ try {
 } finally {
   await db.$disconnect();
 }
-summary();
+process.exit(summary() ? 1 : 0);
