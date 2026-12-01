@@ -85,7 +85,12 @@ try {
   const bounced = await until(async () => rows().some((r) => r.state === "BOUNCED"), 150_000);
   ok("QA-808 setup: the first confirmation hard-bounces and the address is suppressed", bounced && sql(`select count(*) from msg_suppression where firm_id = '${firmId}' and address = '${address}' and reason = 'HARD_BOUNCE'`) === "1", rows());
   await book("Sample");
-  await until(async () => rows().length >= 2, 60_000);
+  // The second row is written queued, then stopped by the worker, and its person is merged at arrival: wait for all
+  // three (a race seen in merge batch #4540's first try, which read the row before it was stopped), at most 90 s; a
+  // time-out leaves them unmet and the setup step below fails and says so.
+  const settled = () => { const r = rows(); return r.length >= 2 && r[r.length - 1].state === "SUPPRESSED"
+    && sql(`select count(*) from fo_person where firm_id = '${firmId}' and lower(email) = '${address}' and merged_into_id is not null`) === "1"; };
+  await until(async () => settled(), 90_000);
   const all = rows(), first = all[0], second = all[all.length - 1];
   const survivor = sql(`select id from fo_person where firm_id = '${firmId}' and lower(email) = '${address}' and merged_into_id is null`);
   const mergedAway = sql(`select coalesce(string_agg(id::text, ','), '') from fo_person where firm_id = '${firmId}' and lower(email) = '${address}' and merged_into_id is not null`).split(",").filter(Boolean);
