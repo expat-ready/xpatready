@@ -10,7 +10,8 @@
 //   P6 a person only: no schedule field is taken (422 naming it); a mail failure answers NOT_SENT and writes no line;
 //   P7 Send statement names its period on purpose: EVERYTHING or DATES (no period → 422 naming period, before the client);
 //   P8 Always whole (A534 / P-886): a sent statement covers the client's whole account; a sender who cannot see every case
-//      of the client is refused (403 STATEMENT_NOT_WHOLE, plain words), and the on-screen view stays narrowed.
+//      of the client, or a send that names one case, is refused (403 STATEMENT_NOT_WHOLE, plain words); the on-screen view
+//      and the PDF download stay narrowed.
 // A scratch database (every migration), the money features in a Nest app with PF-4's guard and PF-12's walls; fixtures
 // through FO-7b's and FO-7t's real routes. No network, no model call (US$0). Dropped at the end.
 //   tsx studio/tests/check_fo7r_statement_send.ts
@@ -203,6 +204,11 @@ try {
   ok("FO-7r P8 fail: a sender whose scope hides one of the client's cases → 403 STATEMENT_NOT_WHOLE, saying why in plain words (Everything or Dates); nothing sent, no line",
     narrow?.getStatus?.() === 403 && body8?.code === "STATEMENT_NOT_WHOLE" && !!body8?.detail?.includes("cannot see every case of Client a Sample") && !!body8?.detail?.includes("Nothing was sent")
     && narrowCase?.getStatus?.() === 403 && mail.sent.length === n8 + 1 && Number(sql(`select count(*) from audit_event where action = 'statement.sent'`)) === l8 + 1, { body8, narrowCase: narrowCase?.getStatus?.() });
+  const oneCase = await refusal(sender([K1.toLowerCase()]).send(ctxR, "person", PA, { ...ALL, caseId: K1 })), body8c = oneCase?.getResponse?.() as { code?: string; detail?: string } | undefined;
+  const oneCasePdf = await sender([K1.toLowerCase()]).pdf(ctxR, "person", PA, { caseId: K1 });
+  ok("FO-7r P8 fail: a send that names one case (K1), even by a sender who sees every case, → 403 STATEMENT_NOT_WHOLE \"cannot be limited to one case\", nothing sent, no line; that case's PDF still downloads",
+    oneCase?.getStatus?.() === 403 && body8c?.code === "STATEMENT_NOT_WHOLE" && !!body8c?.detail?.includes("cannot be limited to one case") && mail.sent.length === n8 + 1
+    && Number(sql(`select count(*) from audit_event where action = 'statement.sent'`)) === l8 + 1 && oneCasePdf.bytes.length > 0, { body8c });
   const allView = await new MoneyStatement(owner, async () => "ALL").statement(ctxR, "person", PA, { pageSize: "200" }), narrowView = await new MoneyStatement(owner, sees([])).statement(ctxR, "person", PA, { pageSize: "200" });
   const ofI1 = (v: { items: { invoiceId?: string | null }[] }) => v.items.filter((l) => l.invoiceId === i1).length;
   const narrowPdf = await sender([]).pdf(ctxR, "person", PA, {});

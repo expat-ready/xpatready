@@ -28,7 +28,9 @@
 //       client's whole account, so the sender must see every case of that client: each case linked to the client
 //       (caseLinks) and each case any of the client's money rows (invoices, trust entries, credit entries) carries. One
 //       the sender's scope hides answers 403 STATEMENT_NOT_WHOLE in plain words, before anything is written or sent. It
-//       is read in the statement's own snapshot. The PDF download and the on-screen reads stay scope-narrowed.
+//       is read in the statement's own snapshot. A send that names a case is narrower than the whole account, so it is
+//       refused the same way (Lead 11 on the founder's words, 1 Dec), after the case is found to be this client's (an
+//       unknown case stays 404). The PDF download and the on-screen reads, one case's included, stay scope-narrowed.
 import { randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -123,6 +125,8 @@ export class StatementSend {
       await sortMemory(tx);
       const party = await partyFor(tx, f, kind, id, scope), showTrust = await trustShows(tx, f);
       if (caseId) await this.caseOfClient(tx, f, party, scope, caseId);
+      if (whole && caseId) forbidden(`A statement sent to ${party.name ?? "a client"} always covers their whole account, so it cannot be limited to one case. `
+        + "To read one case's statement, view it on screen or download its PDF. Nothing was sent.", "STATEMENT_NOT_WHOLE");
       if (whole && await this.hiddenCases(tx, f, party, scope) > 0) forbidden(`You cannot see every case of ${party.name ?? "this client"}, so this statement would not cover their whole account. `
         + "A statement sent to a client always covers everything: ask someone who sees all their cases to send it. Nothing was sent.", "STATEMENT_NOT_WHOLE");
       const st = await allLines(tx, f, party, scope, caseId, showTrust, q.from, q.to, STATEMENT_LINE_MAX);
