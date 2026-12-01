@@ -20,6 +20,8 @@
 //   CL4 another person's line on the same case, and a line on another case → 404 at creation, nothing staged.
 //   CL5 the walls between doors: the staff officer's HEAD of the link's upload id (staff route) → 404; the link's HEAD of
 //       the staff upload id (link route) → 404; the link session on the staff route → 401.
+//   SL5, CL7 (review I1) a line marked Not applicable between creation and the last byte → 409 at the finish, nothing stored,
+//       no staging copy; a version that moved before the finish → 409 "changed after you opened it".
 //   CL6 a line marked Not applicable → 409 in words; a PDF that does not open → CS-D1t's words at the finish, nothing stored.
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
 //   zsh studio/tools/isolated.sh csd1d 4436 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csd1_doors.ts 4436 xr_studio_csd1d
@@ -70,9 +72,9 @@ try {
     return r.status < 300;
   };
   const open = (ls: Line[]) => ls.filter((l) => !l.set && !l.never_waivable && ["not_requested", "requested", "rejected"].includes(l.state));
-  const pLines = open(await linesOf(k.id, k.P)), sLines = open(await linesOf(k.id, k.S)), otherCase = open(await linesOf(k2.id, k2.S));
+  const pLines = open(await linesOf(k.id, k.P)), p2Lines = open(await linesOf(k2.id, k2.P)), sLines = open(await linesOf(k.id, k.S)), otherCase = open(await linesOf(k2.id, k2.S));
   ok("CS-D1 part 2 setup: a Sample case of sample-firm with the principal's and the partner's open checklist lines, and a second case",
-    !!VV && !!k.id && pLines.length >= 3 && sLines.length >= 3 && otherCase.length >= 1, { VV, k, p: pLines.length, s: sLines.length, o: otherCase.length });
+    !!VV && !!k.id && pLines.length >= 3 && sLines.length >= 3 && otherCase.length >= 1 && p2Lines.length >= 2, { VV, k, p: pLines.length, s: sLines.length, o: otherCase.length });
   const signIn = async (actor: string, firmKey = "sample-firm") => {
     const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey, email: sql(`select email from platform_staff where actor_id = '${actor}'`), secondStep: true }) });
     return ((await r.json().catch(() => ({}))) as { token?: string }).token ?? "";
@@ -156,6 +158,25 @@ try {
   rawSql(`update platform_staff set actor_id = '${OTHER}' where id = '${soloStaff}'; update platform_staff set actor_id = 'user-T' where id = '${rep2Staff}'`);
   ok("CS-D1 SL3 fail (the door's firm check): a sample-solo session bridged to a sample-firm case user → 404 for a sample-firm line, nothing staged", !!tCross && cross.status === 404 && !idOf(cross), { signedIn: !!tCross, status: cross.status, text: cross.text });
 
+  // SL5 (review I1 on #4484): the door's check again with the bytes. A line marked Not applicable after the upload opened
+  // and before its last byte → 409 in words at the finish: no plat_file row, no document, the line unchanged, the staging
+  // copy gone. A version seen at creation that moved before the finish → 409 "changed after you opened it".
+  const finishAfter = async (base: string, token: string, door: string, lineId: string, change: () => Promise<unknown>, m: Record<string, string> = {}) => {
+    const bytes = pdf(`mid-${lineId.slice(0, 6)}`), c = await create(base, token, door, lineId, bytes.length, m), id = idOf(c), half = Math.floor(bytes.length / 2);
+    const first = await patch(base, token, id, 0, bytes.subarray(0, half));
+    await change();
+    const rest = await patch(base, token, id, half, bytes.subarray(half));
+    return { create: c.status, first: first.status, status: rest.status, text: rest.text, staged: staged(id) };
+  };
+  const L5 = p2Lines[0], files5a = fileRows();   // the second case's principal: lines no other step touches
+  const sl5 = await finishAfter(STAFF_UPLOADS, tOfficer, "STAFF", L5.id, () => markNotApplicable(k2.id, k2.P, L5.id));
+  ok("CS-D1 SL5 fail: the officer's upload for a line marked Not applicable between creation and the last byte → 409 in words at the finish; no plat_file row, no document, the line Not applicable, the staging copy gone",
+    sl5.create === 201 && sl5.first === 204 && sl5.status === 409 && /request it again before uploading\. Nothing was stored\./.test(sl5.text) && fileRows() === files5a && docsOn(L5.id) === 0 && stateOf(L5.id) === "not_applicable" && !sl5.staged, sl5);
+  const L5v = p2Lines[1], v5 = (await linesOf(k2.id, k2.P)).find((x) => x.id === L5v.id)!.version;
+  const sl5v = await finishAfter(STAFF_UPLOADS, tOfficer, "STAFF", L5v.id, () => call("POST", `/runtime/checklist-lines/${L5v.id}/request`, { version: v5 }, OFFICER), { version: String(v5) });
+  ok("CS-D1 SL5 fail: an upload opened with the line's version, the line requested before the finish → 409 \"changed after you opened it\", nothing stored",
+    sl5v.create === 201 && sl5v.status === 409 && /changed after you opened it/.test(sl5v.text) && fileRows() === files5a && docsOn(L5v.id) === 0 && !sl5v.staged, sl5v);
+
   // ---------------------------------------------------------------- SL4: PF-F4 at the finish
   const junk = new Uint8Array(Buffer.from("MZ this is not a PDF, only a Sample of other bytes behind a .pdf name ".repeat(20)));
   const j = await create(STAFF_UPLOADS, tOfficer, "STAFF", L3.id, junk.length), jp = await patch(STAFF_UPLOADS, tOfficer, idOf(j), 0, junk);
@@ -223,10 +244,17 @@ try {
   const doorSwap = await create(LINK_UPLOADS, session, "STAFF", sLines[1].id, 1000);
   ok("CS-D1 CL5 fail: the link session naming the STAFF door → 404, nothing staged", doorSwap.status === 404 && !idOf(doorSwap), doorSwap.status);
 
+  // CL7 (review I1 on #4484): the CLIENT_LINK door's check again with the bytes: the officer marks the person's line Not
+  // applicable between creation and the last byte → 409 in words, nothing stored, the line unchanged, no staging copy.
+  const C7 = sLines[1], files7 = fileRows();
+  const cl7 = await finishAfter(LINK_UPLOADS, session, "CLIENT_LINK", C7.id, () => markNotApplicable(k.id, k.S, C7.id));
+  ok("CS-D1 CL7 fail: the person's upload for a line the officer marks Not applicable before the last byte → 409 in words at the finish; no plat_file row, no document, the line Not applicable, the staging copy gone",
+    cl7.create === 201 && cl7.first === 204 && cl7.status === 409 && /request it again before uploading/.test(cl7.text) && fileRows() === files7 && docsOn(C7.id) === 0 && stateOf(C7.id) === "not_applicable" && !cl7.staged, cl7);
+
   // ---------------------------------------------------------------- CL6: the line's state and CS-D1t
-  const naS = await markNotApplicable(k.id, k.S, sLines[1].id);
+  const naS = stateOf(sLines[1].id) === "not_applicable";   // marked by the officer in CL7
   const recv = await create(LINK_UPLOADS, session, "CLIENT_LINK", sLines[1].id, 1000);
-  ok("CS-D1 CL6 fail: the person's line marked Not applicable by the officer → 409 in words, nothing staged", naS && recv.status === 409 && /request it again before uploading/.test(recv.text) && !idOf(recv), { naS, status: recv.status, text: recv.text });
+  ok("CS-D1 CL6 fail: the person's line marked Not applicable by the officer → 409 in words at creation, nothing staged", naS && recv.status === 409 && /request it again before uploading/.test(recv.text) && !idOf(recv), { naS, status: recv.status, text: recv.text });
   const broken = new Uint8Array(Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.from("Sample bytes of a PDF that does not open (CS-D1 part 2)\n".repeat(30))]));
   const bc = await create(LINK_UPLOADS, session, "CLIENT_LINK", sLines[2].id, broken.length), bp = await patch(LINK_UPLOADS, session, idOf(bc), 0, broken);
   ok("CS-D1 CL6 fail: a PDF that does not open → refused at the finish in words (\"Nothing was stored.\"), no plat_file row, no document, the line unchanged",

@@ -17,6 +17,7 @@
 import { HttpException } from "@nestjs/common";
 import { MAX_DOCUMENT_BYTES } from "../../../contracts/documents.ts";
 import { CASE_FILE_KINDS, checkedCaseFile, type CaseChecklists, type LineTarget } from "../case-checklist.ts";
+import { roleWords } from "../../../engine/runtime/case-checklist.ts";
 import type { Db } from "../core.ts";
 import type { UploadDoorRegistration } from "../platform/files/uploads/doors.ts";
 import { lineBody, lineFor, lineTarget, worded } from "./staff-door.ts";
@@ -48,7 +49,7 @@ export function caseClientLinkDoor(d: { db: Db; checklists: CaseChecklists }): U
       const line = await lineOf(file.firmId, file.target.linkId ?? "", file.target.lineId, lineBody(file.target));
       if (!line) throw new HttpException({ title: "Not found", status: 404, detail: "This document can no longer be uploaded through your link. Nothing was stored." }, 404);
       const checked = { ...(await worded(() => checkedCaseFile({ buffer: Buffer.from(bytes), originalname: file.name, mimetype: file.mediaType }))), name: file.name };
-      ready.set(file.target, { line, checked, bytes, role: line.person.role });
+      ready.set(file.target, { line, checked, bytes, role: roleWords(line.person.role) });   // review N2: words, never the key
     },
     async onComplete(tx, file) {
       const r = ready.get(file.target);
