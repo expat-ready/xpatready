@@ -57,7 +57,7 @@ slug=${BRANCH#claude/}; slug=${slug//\//-}
 bodyfile="$P/product/qa/pr-body/$slug.md"
 : > "$TMP/qa-pr-body"
 if git cat-file -e "$SHA:$bodyfile" 2>/dev/null; then
-  git show "$SHA:$bodyfile" > "$TMP/qa-pr-body"
+  git show "$SHA:$bodyfile" > "$TMP/qa-pr-body" || { echo "qa-pr-opener: $bodyfile could not be read (blob fetch); using the commit messages"; : > "$TMP/qa-pr-body"; }
   if ! tr -d '\000' < "$TMP/qa-pr-body" | cmp -s - "$TMP/qa-pr-body"; then echo "qa-pr-opener: $bodyfile is not text; using the commit messages"; : > "$TMP/qa-pr-body"
   elif [ "$(wc -c < "$TMP/qa-pr-body")" -gt 60000 ]; then echo "qa-pr-opener: $bodyfile is over 60 KB; using the commit messages"; : > "$TMP/qa-pr-body"
   fi
@@ -82,8 +82,11 @@ fi
 printf '\n<!-- Opened by qa-pr-opener.yml from %s (body: %s). No label, no approval (P-277). -->\n' "$SHA" "$src" >> "$TMP/qa-pr-body"
 
 ref=$(jq -rn --arg b "$BRANCH" '$b | split("/") | map(@uri) | join("/")')
-tip=$(gh api "repos/$REPO/git/ref/heads/$ref" --jq .object.sha 2>/dev/null) || tip=""
-[ "$tip" = "$SHA" ] || skip "the branch has moved on from $SHA (now ${tip:-gone}); the newer push has its own run"
+if ! tip=$(gh api "repos/$REPO/git/ref/heads/$ref" --jq .object.sha 2>"$TMP/qa-pr-tip.err"); then
+  grep -q 'HTTP 404' "$TMP/qa-pr-tip.err" && skip "the branch is gone; nothing to open"
+  echo "qa-pr-opener: could not read the branch's tip: $(head -c 300 "$TMP/qa-pr-tip.err")"; exit 1   # red, never a silent skip
+fi
+[ "$tip" = "$SHA" ] || skip "the branch has moved on from $SHA (now $tip); the newer push has its own run"
 
 jq -n --arg t "${subject:0:256}" --arg h "$BRANCH" --arg b "$BASE" --rawfile body "$TMP/qa-pr-body" \
   '{title: $t, head: $h, base: $b, body: $body}' > "$TMP/qa-pr.json" || { echo "qa-pr-opener: could not build the request"; exit 1; }

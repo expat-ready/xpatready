@@ -13,9 +13,10 @@ default, counted as write; or that mints a GitHub App token, LAB-QAPR-2) could r
     W3  a run: line names the product's files (ai-workers/, "$P/", "$S/", "$T/") outside that checkout's path;
     W4  a write job uses a local action or workflow (uses: ./...), the PR's code;
     W5  a write job downloads an artifact into the workspace (no path:) or runs a file from one;
-    W6  the workflow names a secret other than GITHUB_TOKEN: the branch's copy runs, so it could print or send it (LAB-QAPR-2
-        breaker M1: a repository secret reaches every branch-pushed workflow; a key belongs in an environment that main's
-        workflow_run job names).
+    W6  the workflow names a secret other than GITHUB_TOKEN (secrets.X, secrets['X'], toJSON(secrets), secrets: inherit):
+        the branch's copy runs, so it could print or send it (LAB-QAPR-2 breaker M1). A guard on the file a PR shows, not the
+        boundary: a branch's push runs before any check, and triggers other than push/pull_request are not counted. The
+        boundary is where the key lives: an environment limited to main, named by main's workflow_run job.
   Main's-code workflows that hold PR data (pull_request_target, workflow_run, issue_comment, pull_request_review,
   pull_request_review_comment: main's copy runs, with the token):
     T1  a checkout names the PR's code (head.sha/ref, refs/pull/, merge_commit_sha, workflow_run.head_*, another
@@ -47,7 +48,7 @@ SWITCH = re.compile(r"\bgit\b[^\n]*\b(checkout|switch|worktree|reset|restore|arc
 RUN_PR = re.compile(r"\b(npm|npx|node|bash|sh|zsh|python3?|tsx|make|source)\b[^\n]*(\s|^|[\"'])pr/")
 INJECT = re.compile(r"\$\{\{\s*github\.(event\.(pull_request\.(title|body|head\.ref|head\.label)|issue\.(title|body)"
                     r"|comment\.body|review\.body|review_comment\.body|workflow_run\.(head_branch|display_title|head_commit\.message))|head_ref)\s*\}\}")
-SECRET = re.compile(r"secrets\.(?!GITHUB_TOKEN\b)[A-Za-z_][A-Za-z0-9_]*")
+SECRET = re.compile(r"secrets\s*\.\s*(?!GITHUB_TOKEN\b)[A-Za-z_][A-Za-z0-9_]*|secrets\s*\[|toJSON\(\s*secrets\s*\)")
 MINTS_APP_KEY = ("create-github-app-token",)   # an action that mints an App installation credential: the job can write
 PRODUCT = re.compile(r"(?<![\w/.-])(\./)?ai-workers/|\"?\$\{?[PST]\}?/")
 
@@ -82,6 +83,13 @@ def strings(x):
         yield x
 
 
+def inherits(x):
+    """True when any mapping under x passes `secrets: inherit` (a called workflow gets every secret)."""
+    if isinstance(x, dict):
+        return any((k == "secrets" and v == "inherit") or inherits(v) for k, v in x.items())
+    return isinstance(x, list) and any(inherits(v) for v in x)
+
+
 def writes(perm):
     """True when this permissions value can give any write scope (None: GitHub's default, counted)."""
     if perm is None:
@@ -101,7 +109,7 @@ def check(name, text):
     pr = pr_controlled(trig)
     trusted = bool(set(trig) & TRUSTED)
     if pr:
-        named = sorted({m.group(0) for v in strings(doc) for m in SECRET.finditer(v)})
+        named = sorted({m.group(0) for v in strings(doc) for m in SECRET.finditer(v)} | ({"secrets: inherit"} if inherits(doc) else set()))
         if named:
             out.append(f"W6 {name}: names {', '.join(named)} in a workflow the PR or branch controls (its own copy runs)")
     for jid, job in (doc.get("jobs") or {}).items():

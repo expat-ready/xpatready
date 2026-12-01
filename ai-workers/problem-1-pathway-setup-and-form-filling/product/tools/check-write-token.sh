@@ -214,6 +214,26 @@ jobs:
       - run: echo "$K" | base64
         env: { K: "${{ secrets.QA_PR_APP_PRIVATE_KEY }}" }
 EOF
+for form in "toJSON(secrets)" "secrets['QA_PR_APP_PRIVATE_KEY']" "secrets .QA_PR_APP_PRIVATE_KEY"; do
+case_ fail W6 "a branch-pushed workflow reading the key as $form" <<EOF
+on: { push: { branches: ["claude/**"] } }
+permissions: {}
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "\$K" | base64
+        env: { K: "\${{ $form }}" }
+EOF
+done
+case_ fail W6 "a branch-pushed workflow passing secrets: inherit to a called workflow" <<'EOF'
+on: { push: { branches: ["claude/**"] } }
+permissions: {}
+jobs:
+  x:
+    uses: ./.github/workflows/called.yml
+    secrets: inherit
+EOF
 case_ pass - "a branch-pushed workflow naming only GITHUB_TOKEN" <<'EOF'
 on: { push: { branches: ["claude/**"] } }
 permissions: {}

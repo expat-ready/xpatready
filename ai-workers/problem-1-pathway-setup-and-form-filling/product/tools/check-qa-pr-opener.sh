@@ -22,7 +22,7 @@ m=GET; p=""; in=""; q=""
 while [ $# -gt 0 ]; do case "$1" in -X) m=$2; shift;; -f) shift;; --input) in=$2; shift;; --jq) q=$2; shift;; *) p=$1;; esac; shift; done
 case "$m $p" in
   "GET repos/o/r/pulls") jq -r "$q" "$FX/pulls.json";;
-  "GET repos/o/r/git/ref/heads/"*) b=${p#repos/o/r/git/ref/heads/}; s=$(git -C "$R" rev-parse -q --verify "refs/heads/$b") || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
+  "GET repos/o/r/git/ref/heads/"*) [ -n "${TIP_ERR:-}" ] && { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }; b=${p#repos/o/r/git/ref/heads/}; s=$(git -C "$R" rev-parse -q --verify "refs/heads/$b") || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
     echo "{\"object\": {\"sha\": \"$s\"}}" | jq -r "$q";;
   "POST repos/o/r/pulls") [ -n "${REFUSE:-}" ] && { echo 'gh: Resource not accessible by integration (HTTP 403)' >&2; exit 1; }
     echo "OPEN $(jq -c . "$in")" >> "$FX/log"; echo '{"number": 9, "html_url": "u"}' | jq -r "$q";;
@@ -137,6 +137,9 @@ ok "a commit gone by a force-push or deletion -> no PR, exit 0" "$( [ $rc = 0 ] 
 branch claude/qa-tip; commit "$P/product/qa/r.md" "qa: verdict"; A=$(g rev-parse HEAD); commit "$P/prototype/studio/src/a.ts" "fix: app"
 prs; : > "$FX/log"; out=$(cd "$R" && REPO=o/r BRANCH=claude/qa-tip SHA=$A RUNNER_TEMP="$T" bash "$TOOLS/qa-pr-opener.sh" 2>&1); rc=$?
 ok "the branch moved on (app code pushed after the qa commit) -> no PR, exit 0" "$( [ $rc = 0 ] && ! opened && grep -q 'moved on' <<< "$out" && echo 1)" "rc=$rc $out"
+branch claude/qa-tiperr; commit "$P/product/qa/r.md" "qa: tip error"
+prs; : > "$FX/log"; TIP_ERR=1 run claude/qa-tiperr
+ok "the branch tip cannot be read (an API error, not a 404) -> red, no PR" "$( [ $rc = 1 ] && ! opened && grep -q "could not read the branch's tip" <<< "$out" && echo 1)" "rc=$rc $out"
 branch claude/qa-sq; commit "$P/product/qa/r.md" "qa: squashed"
 prs "[{\"number\": 3, \"state\": \"closed\", \"merged_at\": \"2026-12-01T00:00:00Z\", \"head\": {\"sha\": \"$(g rev-parse HEAD)\"}}]"; run claude/qa-sq
 ok "a merged PR of this very commit (squash, then a re-run) is not reopened" "$( ! opened && grep -q '#3 closed' <<< "$out" && echo 1)" "$out"

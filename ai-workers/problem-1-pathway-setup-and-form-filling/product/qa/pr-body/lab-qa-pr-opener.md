@@ -29,13 +29,13 @@ Title = that subject, cut to 256 characters. Body = `product/qa/pr-body/<branch-
 * **STANDARDS §1 record:** `product/design/tech-gate-create-github-app-token-2026-12-01.md` (options, why v3.3.0, upkeep, licence, the secret's reach). Builders never edit `ENVIRONMENT.md` (P-189), so the Lead copies or links it.
 * **#4510's guards failure:** the missing `guards-map.tsv` lines, `check-live-ai-off.sh` for `qa-pr-opener.yml` and `qa-pr-trigger.yml`. The test's map now matches its strace (`guards-select.py --map`).
 * **`write-token.py`** (two new rules, each with fail and pass fixtures in `check-write-token.sh`):
-  * **W6** fails a branch- or PR-controlled workflow that names a secret other than GITHUB_TOKEN.
-  * A job that mints an App token now counts as a write job, so T1–T3 and W1–W5 judge it. Before, a read-only GITHUB_TOKEN hid it.
+  * **W6** fails a push- or PR-triggered workflow that names a secret other than GITHUB_TOKEN, in any of these forms: `secrets.X`, `secrets['X']`, `toJSON(secrets)`, `secrets: inherit`. Other triggers (`create`, `workflow_dispatch`) are not counted; the environment is the boundary.
+  * A job that mints an App token with `actions/create-github-app-token` now counts as a write job, so T1–T3 and W1–W5 judge it. Before, a read-only GITHUB_TOKEN hid it. Other minting actions are not recognised.
 
 **Checks and results** (each command and its exit code):
 * `actionlint` (v1.7.7) on both workflows: exit 0.
 * `python3 product/tools/write-token.py`: 39 workflows, 0 findings, exit 0. #4510's head failed it, which is what turned its `fast` job red.
-* `bash product/tools/check-qa-pr-opener.sh`: 40 passed, 0 failed, exit 0.
+* `bash product/tools/check-qa-pr-opener.sh`: 41 passed, 0 failed, exit 0.
   * **The workflows' shape.**
     * The trigger has no write scope, names no secret or variable, and is triggered by push to `claude/**`.
     * The opener runs only on `workflow_run` of that trigger, has top permissions `{}` and job `contents: read`, and its `if` checks push, success and same repository.
@@ -51,19 +51,20 @@ Title = that subject, cut to 256 characters. Body = `product/qa/pr-body/<branch-
     * the body: the file is used; binary or over-60 KB falls back; the title is cut to 256; mentions are contained;
     * a vanished commit exits 0;
     * the branch moved on (app code pushed after the qa commit) opens none;
+    * the tip cannot be read (an API error, not a 404) fails red instead of skipping silently; a 404 (branch gone) skips;
     * a merged PR of this very commit (a squash, then a re-run) is not reopened;
     * **a refused App fails red, naming the App, its secret and variable, and never prints the token.**
-* **Fail-first** (each restored afterwards; 40/40):
+* **Fail-first** (each restored afterwards; 41/41):
   * `fetch-depth: 0` removed: 1 FAIL;
   * a push trigger added to the opener: 1 FAIL;
   * the same-repository check dropped: FAIL;
   * an extra App scope (`permission-workflows: write`): 1 FAIL;
-  * the branch-tip check off, the squash rule off, or the body read from `HEAD` instead of the pushed commit: 1 FAIL each;
-  * `write-token.py`'s W6 off: its fixture fails; App-token jobs not counted as write jobs: both App fixtures fail.
+  * the branch-tip check off, the squash rule off, the body read from `HEAD` instead of the pushed commit, or a tip API error treated as "gone": 1 FAIL each;
+  * `write-token.py`'s W6 off: its fixture fails; W6 narrowed back to `secrets.X`: the 4 other forms fail; App-token jobs not counted as write jobs: both App fixtures fail.
   * The earlier rule mutations from #4510 still apply.
 * `bash product/tools/check-workflow-security.sh`: 24 passed (both actions SHA-pinned with their versions).
 * `bash product/tools/check-live-ai-off.sh`: 30 passed.
-* `bash product/tools/check-write-token.sh`: 33 passed, 1 failed (6 new cases, all pass). The one failure is local only: "the two merged PRs are in this clone's history" needs a full clone. #4510's head fails that same line plus the write-token one.
+* `bash product/tools/check-write-token.sh`: 37 passed, 1 failed (10 new cases, all pass). The one failure is local only: "the two merged PRs are in this clone's history" needs a full clone. #4510's head fails that same line plus the write-token one.
 * `shellcheck`: info notes only (SC1091, SC2094, SC2016, all intended).
 
 **Before and after:** nothing visible
@@ -72,7 +73,12 @@ Title = that subject, cut to 256 characters. Body = `product/qa/pr-body/<branch-
 
 **Cost:** US$0, live AI off
 
-**Precondition of the merge (founder, settings).** Move `QA_PR_APP_PRIVATE_KEY` from the repository's secrets into environment **`qa-pr-opener`**, and set that environment's deployment branches to **main only**. Without this, any workflow a writer (or a cloud lane) pushes on any branch can read the key and publish it, for example base64-encoded, which masking misses (breaker M1). With a leaked key, someone can open PRs for app code and edit or close PRs; merging still needs a member's Approve (label-guard). The job already names the environment, and a `workflow_run` job runs on main, so it passes the branch rule. Until the key is moved, the job still reads the repository secret.
+**Precondition of the merge (founder, settings; confirm before labelling).**
+1. Environment **`qa-pr-opener`** exists, with deployment branches set to **main only**.
+2. `QA_PR_APP_PRIVATE_KEY` is stored **only** in that environment; the repository-level copy is deleted. Otherwise branch workflows still read it.
+3. Recommended: rotate the App's key when storing it there, since it was a repository secret for a while.
+
+Why: Without this, any workflow a writer (or a cloud lane) pushes on any branch can read the key and publish it, for example base64-encoded, which masking misses (breaker M1). With a leaked key, someone can open PRs for app code and edit or close PRs; merging still needs a member's Approve (label-guard). The job already names the environment, and a `workflow_run` job runs on main, so it passes the branch rule. Until the key is moved, the job still reads the repository secret.
 
 **Risk:** medium (pipeline; a workflow with an App key).
 1. **The key's reach.** Covered by the precondition. W6 also stops a branch-run workflow file that names the key from passing `write-token.py`. That is a guard, not the boundary: a lane's own PR fails it, but its push alone already ran.
