@@ -329,7 +329,13 @@ try {
   const n3bJob = jobs.jobs.find((j) => j.key === stepDueJobKey(n3bStep));
   ok("PF-20f n3 fail: the job queued at its time that still comes early throws, so the runner tries it again (the step stays QUEUED, never used up quietly)",
     n3bJob?.status === "failed" && /before its time/.test(n3bJob.error ?? "") && (await db.autoStepRun.findUniqueOrThrow({ where: { id: n3bStep } })).state === "QUEUED", n3bJob);
-  ok("PF-20f n3 pass: ending a run cancels its step's job at its time too", (await tx((t) => auto.endRunsFor(t, firmA, pN3b, "replied"))).length === 1);
+  await tx((t) => auto.endRunsFor(t, firmA, pN3b, "replied"));
+  const pN3c = { kind: "FO_PERSON" as const, id: uuid() }, rN3c = await enrolNow(firmA, "test.service", pN3c, box("n3c")), n3cStep = rN3c.started ? rN3c.stepRunIds[0] : "";
+  sql(`update auto_step_run set due_at = due_at + interval '30 minutes' where id = '${n3cStep}'`);
+  await clock.advance({ minutes: 61 });
+  const n3cEnd = await tx((t) => auto.endRunsFor(t, firmA, pN3c, "replied"));
+  await auto.cancelJobs(n3cEnd);
+  ok("PF-20f n3 fail: ending a run cancels its step's job at its time too (no job left waiting for an ended run)", n3cEnd.length === 1 && jobs.jobs.find((j) => j.key === stepDueJobKey(n3cStep))?.status === "cancelled", jobs.jobs.find((j) => j.key === stepDueJobKey(n3cStep)));
 
   // ------------------------------------------------------------------------------------------- n4 stricter class; no steps
   sql(`update auto_recipe_step set class = 'SERVICE' where recipe_id = (select id from auto_recipe where firm_id = '${firmA}' and key = 'test.strict')`);
