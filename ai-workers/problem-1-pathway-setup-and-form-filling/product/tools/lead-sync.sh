@@ -43,7 +43,10 @@ TO=$(command -v timeout || command -v gtimeout || true)
 if ! ${TO:+"$TO" "${SYNC_FETCH_S:-60}"} git -C "$D" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin main 2>/dev/null; then
   n=$(find "$gd/objects/pack" -maxdepth 1 -name 'tmp_pack_*' 2>/dev/null | wc -l | tr -d ' ')
   find "$gd/objects/pack" -maxdepth 1 -name 'tmp_pack_*' -delete 2>/dev/null
-  refuse "origin main could not be fetched (GitHub unreachable or over ${SYNC_FETCH_S:-60} s); ${n} tmp_pack file(s) deleted. Check the network, then start again."
+  # E1-safe (1 Dec, founder: "it gets stuck"): a slow or unreachable GitHub says nothing about whether the copy is off
+  # main, so it no longer blocks every prompt. It warns; lead-watch's E2 line (lead-sync.sh behind) still ACTs if behind.
+  echo "WARN (E1): origin main could not be fetched (GitHub unreachable or over ${SYNC_FETCH_S:-60} s); ${n} tmp_pack file(s) deleted. Working on the local copy, which may be behind: run lead-sync.sh start when the network is back."
+  exit 0
 fi
 g rev-parse -q --verify "$M^{commit}" >/dev/null || refuse "$M is not readable after the fetch"
 br=$(g branch --show-current 2>/dev/null); did=""
@@ -53,6 +56,32 @@ if [ -n "$(g status --porcelain --untracked-files=no 2>/dev/null)" ]; then
   g stash push -q -m "$name" >/dev/null 2>&1 || refuse "tracked files are changed and could not be stashed: commit or stash them (git stash push -m \"$name\")"
   did="changed files stashed as \"$name\" (git stash list); "
 fi
+# 2b. untracked files main adds (left by a QA run or an earlier half merge) make every merge fail. A byte-identical
+#     one is removed; a different one is moved, never lost, to .git/lead-sync-kept/<date time>/<path>.
+kept=""
+while IFS= read -r f; do
+  [ -n "$f" ] && [ -e "$D/$f" ] || continue
+  g ls-files --error-unmatch -- "$f" >/dev/null 2>&1 && continue
+  if g show "$M:$f" 2>/dev/null | cmp -s - "$D/$f"; then rm -f "$D/$f"
+  else k="$gd/lead-sync-kept/$(today '%Y%m%d-%H%M')/$f"; mkdir -p "$(dirname "$k")" && mv "$D/$f" "$k" && kept="$kept $f"; fi
+done < <(g diff --name-only --diff-filter=A HEAD "$M" 2>/dev/null)
+[ -n "$kept" ] && did="${did}untracked files in the way moved to $gd/lead-sync-kept:${kept}; "
+# A Lead branch carries records (STATE, DECISIONS, history, design, BACKLOG, RULES). A conflict anywhere else (settings,
+# tools, hooks, CI, app code) means main holds the newer, reviewed version: take main's side there and finish the merge.
+# A conflict in a record still refuses (it needs a person). mergeup <branch-label>: 0 merged, 1 refused (merge aborted).
+mergeup() {
+  g merge -q --no-edit "$M" >/dev/null 2>&1 && return 0
+  [ -e "$gd/MERGE_HEAD" ] || return 1
+  local u rec="" f; u=$(g diff --name-only --diff-filter=U 2>/dev/null)
+  [ -n "$u" ] || { g merge --abort >/dev/null 2>&1; return 1; }
+  while IFS= read -r f; do
+    case "$f" in .claude/*|.githooks/*|.github/*|*/product/tools/*|*/prototype/*|*/code/*) g checkout -q --theirs -- "$f" 2>/dev/null && g add -- "$f" || rec="$rec $f";;
+      *) rec="$rec $f";; esac
+  done <<<"$u"
+  if [ -z "$rec" ] && g commit -q --no-edit >/dev/null 2>&1; then did="${did}conflicts taken from $M:$(printf ' %s' $u); "; return 0; fi
+  g merge --abort >/dev/null 2>&1; CONF="${rec:-$(printf ' %s' $u)}"; return 1
+}
+CONF=""
 # 3. onto origin/main
 own=$(g rev-list --count "$M..HEAD")
 new="lead/$(today)"
@@ -65,7 +94,7 @@ elif [ "$own" = 0 ]; then
   extra=0; [ "$br" != "$new" ] && g rev-parse -q --verify "refs/heads/$new" >/dev/null && extra=$(g rev-list --count "$new" --not "$M")
   if [ "$extra" != 0 ]; then
     g switch -q "$new" 2>/dev/null || refuse "${did}could not switch to $new (it holds $extra commit(s) not on main)"
-    g merge -q --no-edit "$M" >/dev/null 2>&1 || { g merge --abort >/dev/null 2>&1; refuse "${did}merging $M into $new conflicts: merge it by hand, then start again"; }
+    mergeup || refuse "${did}merging $M into $new conflicts in a record (${CONF# }): merge it by hand, then start again"
     how="switched to $new (its $extra commit(s) kept) and merged $M"
   else
     g switch -q -C "$new" "$M" 2>/dev/null || refuse "${did}the recut to $new failed: git switch -C $new $M"
@@ -74,7 +103,7 @@ elif [ "$own" = 0 ]; then
   fi
 else
   [ -n "$br" ] || refuse "${did}a detached HEAD with $own commit(s) not on main: put them on a branch (git switch -c lead/$(today)-kept), then start again"
-  g merge -q --no-edit "$M" >/dev/null 2>&1 || { g merge --abort >/dev/null 2>&1; refuse "${did}merging $M into $br ($own commit(s) of its own) conflicts or a commit hook refused it: merge it by hand, then start again"; }
+  mergeup || refuse "${did}merging $M into $br ($own commit(s) of its own) conflicts in a record or a commit hook refused it (${CONF# }): in a terminal run git merge origin/main, fix those files, git commit, then bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start"
   how="merged $M into $br (its $own commit(s) kept)"
 fi
 # 4. proof

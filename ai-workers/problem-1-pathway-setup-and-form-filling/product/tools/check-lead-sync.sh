@@ -39,7 +39,9 @@ ok "... and the stash holds the edit (never lost)" "$(git -C "$T/dirty" stash sh
 (cd "$T/own" && echo own > own.txt && git add own.txt && git commit -qm "a record of its own"); ss own
 ok "a Lead copy with a commit of its own: origin/main merged in, the commit kept, 0 behind" "$(at_main own && git -C "$T/own" log --format=%s | grep -q 'a record of its own' && [ "$(git -C "$T/own" branch --show-current)" = lead/2026-11-28 ] && echo 1)" "$ctx"
 # (4) a failing recut stops the start: a conflicting own commit
-(cd "$T/clash" && echo "its own line" >> log.txt && git commit -qam "conflicting record"); ss clash
+main_moves_state() { (cd "$T/seed" && echo "$1" >> "$PRODREL/STATE.md" && git commit -qam "$1" && git push -q origin main >/dev/null 2>&1); }
+main_moves_state "main edits STATE"
+(cd "$T/clash" && echo "its own line" >> "$PRODREL/STATE.md" && git commit -qam "conflicting record"); ss clash
 ok "a failing recut (merge conflict) stops the session: continue false, the reason named" "$(jq -e '.continue == false and (.stopReason | test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
 ok "... the copy is left as it was: no merge in progress, its commit kept" "$([ ! -e "$T/clash/.git/MERGE_HEAD" ] && git -C "$T/clash" log -1 --format=%s | grep -q 'conflicting record' && echo 1)" "$(git -C "$T/clash" status --short | head -3)"
 gate() { out=$(jq -n --arg c "$T/$1" '{hook_event_name:"UserPromptSubmit", cwd:$c, prompt:"hello"}' | bash "$TOOLS/lead-sync-gate.sh"); }
@@ -50,9 +52,9 @@ ok "... a later sync that succeeds lifts the block (the marker is removed)" "$([
 # (5) origin unreachable: tmp_pack files deleted, the start refused
 touch "$T/nofetch/.git/objects/pack/tmp_pack_aaaa" "$T/nofetch/.git/objects/pack/tmp_pack_bbbb"
 git -C "$T/nofetch" remote set-url origin "$T/gone.git"; ss nofetch
-ok "an unreachable origin stops the session, naming the fetch" "$(jq -e '.continue == false and (.stopReason | test("could not be fetched"))' <<<"$out" >/dev/null && echo 1)" "$out"
-ok "... and the tmp_pack files a failed fetch leaves are deleted (2 named)" "$([ -z "$(ls "$T/nofetch/.git/objects/pack" | grep tmp_pack)" ] && jq -e '.stopReason | test("2 tmp_pack file")' <<<"$out" >/dev/null && echo 1)" "$(ls "$T/nofetch/.git/objects/pack")"
-gate nofetch; ok "... and its prompts are blocked until it syncs" "$(jq -e '.decision == "block" and (.reason | test("could not be fetched"))' <<<"$out" >/dev/null && echo 1)" "$out"
+ok "an unreachable origin no longer stops the session: it goes on with a WARN naming the fetch (1 Dec: it got stuck)" "$(jq -e '.continue != false' <<<"$out" >/dev/null && grep -q 'WARN (E1): origin main could not be fetched' <<<"$ctx" && echo 1)" "$out"
+ok "... and the tmp_pack files a failed fetch leaves are deleted (2 named)" "$([ -z "$(ls "$T/nofetch/.git/objects/pack" | grep tmp_pack)" ] && grep -q '2 tmp_pack file' <<<"$ctx" && echo 1)" "$(ls "$T/nofetch/.git/objects/pack")"
+gate nofetch; ok "... and its prompts are not blocked (no marker for a network failure)" "$([ -z "$out" ] && [ ! -e "$T/nofetch/.git/lead-sync-refused" ] && echo 1)" "$out"
 # (6) on branch main: a fast-forward; (7) an existing lead/<today> holding a commit is used, never reset
 git clone -q "$T/origin.git" "$T/onmain" 2>/dev/null; copy keep 2026-11-28
 (cd "$T/keep" && git branch -q "lead/$TODAY" origin/main && git switch -q "lead/$TODAY" && echo k > keep.txt && git add keep.txt && git commit -qm "today's record" && git switch -q lead/2026-11-28)
@@ -90,4 +92,17 @@ git init -q "$T/bare-copy"; out=$(bash "$TOOLS/lead-sync.sh" behind "$T/bare-cop
 ok "E2: origin/main unreadable is an ACT too" "$([ $r = 1 ] && grep -q '^ACT   Mac copy: origin/main is not readable' <<<"$out" && echo 1)" "exit $r: $out"
 ok "E2: lead-watch.sh runs it every check and counts its ACT (step 1c5)" "$(grep -qF 'lsb=$(bash "$TOOLS/lead-sync.sh" behind "$TOOLS" 2>&1); echo "$lsb"; act=$((act + $(grep -c '"'"'^ACT'"'"' <<<"$lsb")))' "$TOOLS/lead-watch.sh" && echo 1)" "step 1c5"
 ok "E1: session-start fetches main and its own upstream only, never every branch" "$(grep -q 'git fetch -q origin main 2>/dev/null; then' "$TOOLS/session-start.sh" && grep -q 'git fetch -q origin "$up" 2>/dev/null; true; }' "$TOOLS/session-start.sh" && ! grep -qE 'git fetch -q origin 2>' "$TOOLS/session-start.sh" && echo 1)" "session-start.sh"
+# (10) 1 Dec: a conflict in settings or tools (not a record) is taken from main and the merge finishes
+copy cfg 2026-11-28; mkdir -p "$T/seed/.claude"; (cd "$T/seed" && echo '{"a":1}' > .claude/settings.json && git add -A && git commit -qm "settings on main" && git push -q origin main >/dev/null 2>&1)
+(cd "$T/cfg" && mkdir -p .claude && echo '{"a":2}' > .claude/settings.json && git add -A && git commit -qm "lead's settings")
+main_moves_state "main edits STATE again"; (cd "$T/cfg" && echo "lead record" > "$PRODREL/history-note.md" && git add -A && git commit -qm "a record"); ss cfg
+ok "a settings.json conflict (main vs Lead branch) is taken from main and the session goes on, 0 behind" "$(jq -e '.continue != false' <<<"$out" >/dev/null && at_main cfg && grep -q '"a":1' "$T/cfg/.claude/settings.json" && git -C "$T/cfg" log --format=%s | grep -q 'a record' && [ ! -e "$T/cfg/.git/lead-sync-refused" ] && echo 1)" "$out"
+# (11) untracked files main adds are cleared: identical removed, different kept under .git/lead-sync-kept
+copy untr 2026-11-28; (cd "$T/untr" && echo own > own2.txt && git add own2.txt && git commit -qm own2)
+(cd "$T/seed" && echo same > same.txt && echo theirs > diff.txt && git add -A && git commit -qm "qa files" && git push -q origin main >/dev/null 2>&1)
+echo same > "$T/untr/same.txt"; echo mine > "$T/untr/diff.txt"; ss untr
+ok "untracked files main adds no longer break the merge: identical removed, a different one kept under .git/lead-sync-kept" "$(at_main untr && [ "$(cat "$T/untr/diff.txt")" = theirs ] && ls "$T/untr/.git/lead-sync-kept/"*/diff.txt >/dev/null 2>&1 && grep -q mine "$T/untr/.git/lead-sync-kept/"*/diff.txt && echo 1)" "$out"
+# (12) a stale marker lifts itself once the copy is on main (merged by hand in a terminal)
+(cd "$T/cfg" && echo "REFUSED (E1, Lead copy not on main): old" > .git/lead-sync-refused); gate cfg
+ok "a stale refusal marker on a copy that is now 0 behind origin/main lifts itself (no prompt blocked)" "$([ -z "$out" ] && [ ! -e "$T/cfg/.git/lead-sync-refused" ] && echo 1)" "$out"
 finish

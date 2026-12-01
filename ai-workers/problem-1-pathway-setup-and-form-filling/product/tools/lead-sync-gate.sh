@@ -7,6 +7,10 @@
 input=$(cat 2>/dev/null); cwd=$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)
 gd=$(git -C "${cwd:-.}" rev-parse --absolute-git-dir 2>/dev/null) || exit 0
 [ -s "$gd/lead-sync-refused" ] || exit 0
+# Self-heal (1 Dec): a copy merged by hand (or by a later sync) that is now 0 behind its local origin/main, with no merge
+# in progress, is on main: the stale marker goes and the prompt passes. Before this, a marker outlived its cause.
+if [ ! -e "$gd/MERGE_HEAD" ] && git -C "${cwd:-.}" rev-parse -q --verify origin/main >/dev/null 2>&1 \
+   && [ "$(git -C "${cwd:-.}" rev-list --count HEAD..origin/main 2>/dev/null)" = 0 ]; then rm -f "$gd/lead-sync-refused"; exit 0; fi
 why=$(head -c 600 "$gd/lead-sync-refused")
 jq -n --arg w "$why" '{decision:"block", reason:("Rule E1: this Lead copy is not on origin/main, so this session may not work (" + $w + "). Fix: do what it names, then run `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start` in a terminal (it lifts this block when the copy is on main), or start a new session.")}'
 exit 0
