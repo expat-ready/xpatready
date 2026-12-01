@@ -2,7 +2,7 @@
 
 current_lead: local_27a96680-dfef-4cd5-bbda-03e2186029af Lead 15 · 1 Dec 22:42 IST (took over from Lead 14 local_345e6fe3 at 337k context, past 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 23:08 IST: Lead 15; A557 go 1 started 5 lanes (9 tonight + Lead 16 standby). Works 74/110.
+updated: 2026-12-01 23:12 IST: Lead 15; A557 go 2 started 5 more (14 tonight + Lead 16 standby). Works 74/110.
 
 
 ## Earlier hand-overs
@@ -13,6 +13,8 @@ Done: Lead 15 created its check, started R1.111, R1.36, R1.62, R1.58 lanes and L
 
 **A557 go 1 (23:0x IST), Lead 15 started 5 cloud lanes:** S1 shaping (task_3d2574e7; drafts rows in design/backlog-drafts-S1-2026-12-02.md, Lead moves them into BACKLOG), qa A (task_46502c08), qa B (task_66136bd9), R1.107 AS-2 (task_5c4542c5), R1.1 on the AWS address (task_85df24df). Go 2 next: F5 (check the R1.34 lane first, it may cover it), AUD-3r a2 (after S1's rows), 3 more wave-4 AWS items (add waves.tsv allow + focus-list rows first), A553 at a lab slot.
 
+**A557 go 2 (23:1x IST):** R1.5 (task_0f674e2c), R1.15 (task_a2f0f126), R1.105 (task_edb94ff8), R1.66 (task_85c0dc9e), R1.97 continuing #2129 (task_798f54c9); waves.tsv allow + focus-list rows added. 14 new lanes tonight. #4547 merge: founder's yes came via the desk, but my copy's merge was refused (auto mode); asked him in the Lead chat.
+
 ## Overnight push (A554)
 Lead 14's status at 22:4x IST word for word in `history/STATE-2026-12-01-2243-lead14-overnight-push-block.md`; what is open is in the hand-over block above.
 
@@ -20,11 +22,8 @@ Lead 14's status at 22:4x IST word for word in `history/STATE-2026-12-01-2243-le
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
-| A557 | 1 Dec 23:0x (desk) | Founder: "Yes, ~18 lanes; warn at 85% (Recommended)": about 18 lanes tonight, 5 per typed "go" (two more coming); order (1) S1 shaping BACKLOG rows R1.113-R1.121 + read/label #4499, (2)-(3) two extra qa lanes walking each merge within 1 h, (4) R1.107, (5) F5 PF-26 hand-over, (6) AUD-3r a2, (7)-(10) the 4 most ready AWS-held wave-4 items of R1.1/R1.5/R1.15/R1.22/R1.66/R1.97/R1.105 on AWS's own address (A556; waves.tsv `allow:`). Lab cap holds; desk warns him before 85% weekly. | in force |
-| A556 | 1 Dec 22:5x (desk) | Founder: "Skip DNS, use AWS address (Recommended)" (P-625 staging on AWS's own address; P-640 separate staging domain at Cloudflare Registrar if ever needed). A551 step 2 stops: neither Cloudflare login holds a domain; expatready.com's NS (jill/rick.ns.cloudflare.com) sit under a third login he looks up 2 Dec (for R1.24). AWS console signed in: unblock the AWS-held wave-4 items on the AWS address. | in force |
-| A555 | 1 Dec 22:2x (typed to Lead 14; earlier to the desk) | #4509 approved by the founder (P-387): "Approve #4509 (Recommended)"; Lead read posted on dd7118f83; independent reviewer agent checking for its Approve line, then label, then #4484 (R1.64). A551 step 1 found done (zone Z0807389R25U5MYXPS existed); step 2 Cloudflare NS records with the desk. | in force |
-| A554 | 1 Dec 22:0x (desk, A539) | Founder wants +10 Works by 08:00-10:00 IST 2 Dec and will do every sign-in/approval at once; overnight push in order: R1.75 #4548 → qa verdict; R1.58 qa walk; R1.95 #3860 → #3861; R1.3 #3840 re-date + label; R1.98 lane answers now; R1.64 #4484 once #4509 approved; any Partial whose last part is in an open PR; qa walks each merge within 1 h; 08:00 batch now if he types it; no records/tooling PRs tonight except A553. | in force |
-| A553 | 1 Dec 22:0x (desk, A539; his words "Yes, add all 5 (Recommended)") | Five scripted Enforcer checks (every 15 min; desk acts on each alarm), one small tooling PR, never pausing builders: (1) under 5 building lanes for 30 min → red to desk, desk asks for "start lanes"; (2) "start lanes" reminder 08:00 and 20:00 IST; (3) outside-dependency due-date alarm 2 days before, then daily (AWS, Stripe, Google OAuth overdue); (4) founder-pending items with age first in every desk/Lead report; (5) disk alarm under 25 GB + daily archive of finished Enforcer sessions. | in force (lane at the next start) |
+| A558 | 1 Dec 23:0x (desk) | Founder: "Don't worry about the token... use it. Don't waste any token... There should be some outcome of the token." Weekly plan (66%) may be used tonight for product; account switch 2 Dec; 85% stays a notice, not a brake; every lane ends in a PR toward a Works verdict; no records/lab work beyond the A553 checks. | in force |
+| A553-A557 | 1 Dec 22:0x-23:0x | word for word in `history/STATE-2026-12-01-2312-lead15-asks-A555-A557.md` (A553 five Enforcer checks: lane at a free lab slot; A554 overnight push; A555 #4509; A556 skip DNS, AWS address; A557 ~18 lanes) | in force |
 | A550-A552 | 1 Dec 20:5x-21:5x | word for word in `history/STATE-2026-12-01-2241-lead14-asks-A550-A552.md` (A550 start lanes: done 21:5x; A551 AWS staging fallback: zone exists, Cloudflare NS step with the desk; A552 reviewer commits file on review/<PR>, Lead cites) | in force |
 | A532-A549 | 1 Dec 08:4x-20:5x | pointer rows word for word in `history/STATE-2026-12-01-2205-lead14-asks-A532-A549-pointers.md` (A548 AI walks the daily sample; A549 amended by A552; A534 statement send whole) | in force |
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |

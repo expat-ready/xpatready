@@ -80,3 +80,8 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.119 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.120 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
 | R1.121 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.5 | R1.5 | Lead 15 | next open part on AWS's own address (A556, A557) |
+| R1.15 | R1.15 | Lead 15 | next open part on AWS's own address (A556, A557) |
+| R1.66 | R1.66 | Lead 15 | next open part on AWS's own address (A556, A557) |
+| R1.105 | R1.105 | Lead 15 | next open part on AWS's own address (A556, A557) |
+| R1.97 | AUD-1c | Lead 15 | AUD-1c part 1 (#2129), then the daily export to S3 Object Lock |
