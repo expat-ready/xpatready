@@ -1,0 +1,57 @@
+# DRAFT CODEOWNERS (enforcement sprint part b, 1 Dec 2026; design/github-ruleset-2026-12-01.md §2.2 and §4.3).
+# Not live: GitHub reads CODEOWNERS only at .github/CODEOWNERS, CODEOWNERS or docs/CODEOWNERS. The Lead moves it there in
+# its own PR before the ruleset's Code Owner rule turns Active (at production, P-858). Owner: the org team code-owners
+# (created in the founder's walk, step 1; Write access). Patterns follow .gitignore rules: a pattern with no slash
+# matches at any depth; the last matching line wins. The paths mirror .claude/approvals.yml's risky rules (P-849).
+
+# Default: no owner, so routine PRs never wait on a person (P-858 until production).
+
+# Money: client money, fees, payments, trust, invoices, billing, plans, entitlements (approvals.yml rule 2)
+*client-money*      @expat-ready/code-owners
+*fees*              @expat-ready/code-owners
+*-fee.*             @expat-ready/code-owners
+*-fee-*             @expat-ready/code-owners
+fee-*               @expat-ready/code-owners
+*payment*           @expat-ready/code-owners
+*trust*             @expat-ready/code-owners
+*invoice*           @expat-ready/code-owners
+*refund*            @expat-ready/code-owners
+*billing*           @expat-ready/code-owners
+*ledger*            @expat-ready/code-owners
+*pric*              @expat-ready/code-owners
+*stripe*            @expat-ready/code-owners
+*money*             @expat-ready/code-owners
+*entitlement*       @expat-ready/code-owners
+*plan-change*       @expat-ready/code-owners
+*cost-check*        @expat-ready/code-owners
+cost-gate.ts        @expat-ready/code-owners
+currencies.ts       @expat-ready/code-owners
+
+# Schema and migrations (approvals.yml rule 3; P-600)
+/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/   @expat-ready/code-owners
+prisma.config.*     @expat-ready/code-owners
+
+# Permissions, roles, identity, firm scope, secrets (approvals.yml rule 4)
+*permission*        @expat-ready/code-owners
+*role*              @expat-ready/code-owners
+*identity*          @expat-ready/code-owners
+*case-access*       @expat-ready/code-owners
+*audit-access*      @expat-ready/code-owners
+*firm-wall*         @expat-ready/code-owners
+*secret-box*        @expat-ready/code-owners
+*.bypass.ts         @expat-ready/code-owners
+*-scope.ts          @expat-ready/code-owners
+firm-lock/          @expat-ready/code-owners
+staff-read/         @expat-ready/code-owners
+/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/core.ts          @expat-ready/code-owners
+/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/system/  @expat-ready/code-owners
+
+# Pipeline and agent permissions (P-387, P-423): settings, hooks, skills, CI, the merge queue, the owners file itself
+/.claude/           @expat-ready/code-owners
+/.github/           @expat-ready/code-owners
+/.mergify.yml       @expat-ready/code-owners
+/.githooks/         @expat-ready/code-owners
+
+# New open-source packages (P-553, STANDARDS §1)
+package.json        @expat-ready/code-owners
+package-lock.json   @expat-ready/code-owners
