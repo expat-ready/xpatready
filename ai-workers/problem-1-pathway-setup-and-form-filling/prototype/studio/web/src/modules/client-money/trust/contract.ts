@@ -77,3 +77,7 @@ export function heldWords(cases: z.infer<typeof CaseFigures>[], currency: string
   const parts = [onCases ? `${onCases} case${onCases === 1 ? "" : "s"}` : null, before ? `${money(before.trustMinor ?? 0, currency)} before a case` : null].filter(Boolean);
   return `Trust held: ${money(total, currency)}${parts.length ? ` (${parts.join(", ")})` : ""}`;
 }
+
+/** FO-7s3a part 2: FO-7t's `GET …/trust/answer` (any staff member reads it; only the Owner may change it, AG-6-59 r8). */
+export const TrustAnswer = z.object({ answer: z.enum(["UNANSWERED", "YES", "NO"]), answeredBy: z.string().nullable(), answeredAt: z.string().nullable() });
+export type TrustAnswer = z.infer<typeof TrustAnswer>;

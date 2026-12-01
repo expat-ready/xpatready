@@ -4,14 +4,19 @@
 // submit of it; Record disables on the first click. A question the API asks (a duplicate reference: "Record anyway?") is shown in
 // its words with "Record anyway", which resubmits on the same key with the API's acknowledge flag. Money over the balance is
 // never refused: the API records it all and answers the extra; into operating a person chooses Keep as credit (FO-7b's choice
-// route; Refund there is FO-7s4's). No "Received into" while trust does not show (FO-7s3a part 2 adds it). Not here: Paid by and
-// Note (FO-7b's route takes neither: contract gap, named in the PR).
+// route; Refund there is FO-7s4's). FO-7s3a part 2 (AG-6-69; concept-payments.md (c)): while the firm's trust answer is Yes, a
+// required pick with no default, "Where did this money arrive? Operating account · Trust account", sent as `receivedInto`; a
+// card terminal payment is Operating only. With any other answer (Unanswered, No) nothing about trust is shown and the API's
+// default (operating) applies. Money received into trust is applied to this invoice by the API in the same step, and any extra
+// stays in the payer's trust balance (no Keep as credit for it). Not here: Paid by and Note (FO-7b's route takes neither:
+// contract gap, named in the PR); the "Trust first" setting (concept-settings.md) is not on main, so the pick shows whenever Yes.
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Panel, Select } from "@/components/ui/controls";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { centsOf, money } from "../invoices/contract";
-import { cleanReference, METHODS, newKey, Recorded, recordedWords, type Method } from "./contract";
+import { useTrustAnswer } from "../trust/question";
+import { cleanReference, intoWord, METHODS, newKey, Recorded, recordedWords, type Into, type Method } from "./contract";
 
 type Props = { open: boolean; onOpenChange: (o: boolean) => void; invoiceId: string; number: string; currency: string; dueMinor: number; party: string; returnFocus: () => HTMLElement | null };
 /** The API's questions a person may answer "Record anyway" to, and the flag that answers each (FO-7b's PaymentIn). */
@@ -26,7 +31,10 @@ const MINOR_MAX = 2_147_483_647;   // FO-7b's limit (ports/client-money.ts MINOR
 export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, currency, dueMinor, party, returnFocus }: Props) {
   const qc = useQueryClient();
   const [method, setMethod] = React.useState<Method | "">(""), [amount, setAmount] = React.useState(""), [on, setOn] = React.useState(defaultDay()), [reference, setReference] = React.useState("");
-  const [errors, setErrors] = React.useState<{ method?: string; amount?: string; on?: string; reference?: string }>({});
+  const [into, setInto] = React.useState<Into | "">("");
+  const [errors, setErrors] = React.useState<{ method?: string; amount?: string; on?: string; reference?: string; into?: string }>({});
+  // AG-6-69: "Received into" only while the answer is Yes (never Unanswered, never No); a card terminal is operating only.
+  const trustOn = useTrustAnswer(open).data?.answer === "YES", cardTerminal = method === "CARD_TERMINAL", sentInto: Into | "" = cardTerminal ? "OPERATING" : into;
   const [problem, setProblem] = React.useState<string | null>(null), [ask, setAsk] = React.useState<{ code: string; words: string } | null>(null);
   const [acks, setAcks] = React.useState<Record<string, boolean>>({}), [busy, setBusy] = React.useState(false), [done, setDone] = React.useState<Recorded | null>(null);
   const [kept, setKept] = React.useState<string | null>(null), [keeping, setKeeping] = React.useState(false);
@@ -37,9 +45,9 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
   React.useEffect(() => {
     if (!open) return;
     key.current = newKey();   // a new opening is a new payment (FO-7s3a DW4)
-    setMethod(""); setAmount(""); setOn(defaultDay()); setReference(""); setErrors({}); setProblem(null); setAsk(null); setAcks({}); setDone(null); setKept(null); setUnsure(false);
+    setMethod(""); setAmount(""); setOn(defaultDay()); setReference(""); setInto(""); setErrors({}); setProblem(null); setAsk(null); setAcks({}); setDone(null); setKept(null); setUnsure(false);
   }, [open]);
-  const dirty = !done && (!!method || !!amount || !!reference);
+  const dirty = !done && (!!method || !!amount || !!reference || !!into);
   /** Asked before any close (Close, Escape, X): never while Record is busy; after "No answer yet" it says what may have happened. */
   const mayClose = () => !busy && (!dirty || window.confirm(unsure ? "This payment may already be recorded. Close anyway? The invoice shows it if it was." : "Discard this payment?"));
   const close = () => { if (mayClose()) onOpenChange(false); };   // break m1: the footer's Close asks too
@@ -47,11 +55,12 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
   const send = async (extraAcks: Record<string, boolean> = acks) => {
     if (sending.current) return;
     const parsed = centsOf(amount);
-    const bad = { method: method ? undefined : "Choose how the money was paid.", amount: "error" in parsed ? parsed.error : parsed.cents > MINOR_MAX ? `That amount is too large: at most ${money(MINOR_MAX, currency)}.` : undefined, on: on ? undefined : "Enter the date the money was received." };
-    if (bad.method || bad.amount || bad.on) { setErrors(bad); setProblem(null); setAsk(null); requestAnimationFrame(() => document.querySelector<HTMLElement>('#record-payment-form [aria-invalid="true"]')?.focus()); return; }
+    const bad = { method: method ? undefined : "Choose how the money was paid.", amount: "error" in parsed ? parsed.error : parsed.cents > MINOR_MAX ? `That amount is too large: at most ${money(MINOR_MAX, currency)}.` : undefined, on: on ? undefined : "Enter the date the money was received.",
+      into: trustOn && !sentInto ? "Choose where the money arrived: the operating account or the trust account." : undefined };
+    if (bad.method || bad.amount || bad.on || bad.into) { setErrors(bad); setProblem(null); setAsk(null); requestAnimationFrame(() => document.querySelector<HTMLElement>('#record-payment-form [aria-invalid="true"]')?.focus()); return; }
     sending.current = true; setBusy(true); setErrors({}); setProblem(null); setAsk(null);
     try {
-      const body = { method, amountMinor: (parsed as { cents: number }).cents, currency, receivedOn: on, ...(cleanReference(reference) ? { reference: cleanReference(reference) } : {}), idempotencyKey: key.current, ...extraAcks };
+      const body = { method, amountMinor: (parsed as { cents: number }).cents, currency, receivedOn: on, ...(cleanReference(reference) ? { reference: cleanReference(reference) } : {}), ...(trustOn && sentInto ? { receivedInto: sentInto } : {}), idempotencyKey: key.current, ...extraAcks };
       const r = Recorded.parse(await staffApi(`/front-office/money/invoices/${invoiceId}/payments`, { method: "POST", json: body }));
       setDone(r); setUnsure(false); requestAnimationFrame(() => doneBox.current?.focus());
       await qc.invalidateQueries({ queryKey: ["fo", "money"] });
@@ -60,7 +69,7 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
       // Break round 2 M1: a 5xx may come after the payment was saved (a gateway time-out, the answer's own read): not a refusal
       else if (x instanceof StaffApiError && x.status < 500) {
         setUnsure(false);
-        setErrors({ method: x.field("method") ?? undefined, amount: x.field("amountMinor") ? `Enter an amount in ${currency}, for example 100.00.` : undefined, on: x.field("receivedOn") ?? undefined, reference: x.field("reference") ?? undefined });
+        setErrors({ method: x.field("method") ?? undefined, amount: x.field("amountMinor") ? `Enter an amount in ${currency}, for example 100.00.` : undefined, on: x.field("receivedOn") ?? undefined, reference: x.field("reference") ?? undefined, into: x.field("receivedInto") ?? undefined });
         setProblem(x.message);
         await qc.invalidateQueries({ queryKey: ["fo", "money"] });   // a refusal may mean the invoice changed elsewhere: read it again
       } else { setUnsure(true); setProblem(null); await qc.invalidateQueries({ queryKey: ["fo", "money"] }); }
@@ -91,11 +100,18 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
             <dt className="text-text-muted">Amount</dt><dd className="text-right tabular-nums" data-figure>{money(done.amountMinor, done.currency)}</dd>
             <dt className="text-text-muted">{done.invoice.number ?? number}</dt><dd className="text-right" data-pay-invoice-status>{done.invoice.statusWord} · Balance due <span className="tabular-nums" data-figure>{money(done.invoice.dueMinor, done.currency)}</span></dd>
           </dl>
+          {done.receivedInto === "TRUST" && done.trust ? (
+            <dl className="grid grid-cols-2 gap-y-1 text-sm" data-pay-trust>
+              <dt className="text-text-muted">Received into</dt><dd className="text-right" data-pay-received-into>{intoWord(done.receivedInto)}</dd>
+              <dt className="text-text-muted">Paid from it to {done.invoice.number ?? number}</dt><dd className="text-right tabular-nums" data-figure data-pay-trust-applied>{money(done.trust.appliedMinor, done.currency)}</dd>
+              <dt className="text-text-muted">{party}'s trust balance after</dt><dd className="text-right tabular-nums" data-figure data-pay-trust-balance>{money(done.trust.balanceMinor, done.currency)}</dd>
+            </dl>
+          ) : trustOn ? <p className="text-sm" data-pay-received-into>Received into: {intoWord(done.receivedInto)}</p> : null}
           {!done.cleared ? <p className="text-sm" data-pay-uncleared>Not yet cleared: a cheque counts as cleared only once the bank has it.</p> : null}
           {extra && extra.amountMinor > 0 ? (
             <div className="flex flex-col gap-2 rounded-xl border border-border p-3" data-pay-extra>
               <p className="text-sm font-medium"><span data-figure>{money(extra.amountMinor, done.currency)}</span> extra{extra.note ? ` · ${extra.note}` : ""}</p>
-              {waiting ? <>
+              {done.receivedInto === "TRUST" ? <p className="text-sm" data-pay-extra-trust>It stays in {party}'s trust balance.</p> : waiting ? <>
                 <p className="text-sm text-text-muted">More than was due was received. Choose what happens to it.</p>
                 <div><Button variant="outline" busy={keeping} onClick={() => void keep()} data-pay-keep>Keep as credit</Button></div>
               </> : kept ? <p className="text-sm" data-pay-kept>{kept}</p> : null}
@@ -116,6 +132,22 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
           <Field label={`Amount (${currency})`} error={errors.amount} hint={(() => { const p = centsOf(amount); return amount && "cents" in p ? <>Recorded as <strong data-pay-reads>{money(p.cents, currency)}</strong>.</> : `For example 1,000.00. Balance due ${money(dueMinor, currency)}.`; })()}>
             <Input inputMode="decimal" value={amount} readOnly={unsure} onChange={(e) => { setAmount(e.target.value); setErrors((x) => ({ ...x, amount: undefined })); setAsk(null); }} data-pay-amount />
           </Field>
+          {trustOn ? (
+            <fieldset className="flex flex-col gap-2" data-pay-into-group aria-describedby={errors.into ? "pay-into-error" : "pay-into-hint"}>
+              <legend className="text-sm font-medium">Received into: where did this money arrive?</legend>
+              {(["OPERATING", "TRUST"] as const).map((v) => {
+                const off = v === "TRUST" && cardTerminal;
+                return (
+                  <label key={v} className={`flex min-h-9 items-center gap-2 text-sm ${off ? "text-text-muted" : ""}`}>
+                    <input type="radio" name="pay-into" value={v} checked={sentInto === v} disabled={off || unsure} aria-invalid={errors.into && !off ? "true" : undefined} onChange={() => { setInto(v); setErrors((x) => ({ ...x, into: undefined })); setAsk(null); }} data-pay-into={v} />
+                    {intoWord(v)}
+                  </label>
+                );
+              })}
+              {errors.into ? <p id="pay-into-error" role="alert" className="text-xs text-text-danger" data-pay-into-error>{errors.into}</p>
+                : <p id="pay-into-hint" className="text-xs text-text-muted">{cardTerminal ? "A card terminal payment goes to the operating account only." : "Where the money actually arrived. Into trust, it pays this invoice from the client's trust balance in the same step."}</p>}
+            </fieldset>
+          ) : null}
           <Field label="Date received" error={errors.on}><Input type="date" value={on} max={latestDay()} readOnly={unsure} onChange={(e) => { setOn(e.target.value); setErrors((x) => ({ ...x, on: undefined })); }} data-pay-date /></Field>
           <Field label="Reference (optional)" error={errors.reference} hint="A cheque number or the bank's reference, for example 4471.">
             <Input value={reference} readOnly={unsure} onChange={(e) => { setReference(e.target.value); setErrors((x) => ({ ...x, reference: undefined })); setAsk(null); setAcks({}); }} data-pay-reference />
