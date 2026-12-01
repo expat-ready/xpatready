@@ -185,3 +185,19 @@ Scope: 4fc29f8fb (the last Approve) to f9adaeeb3: 6249e85f2 (CodeQL js/polynomia
 
 Verdict: Approve f9adaeeb3a236248375fd0d5f355b9330ab9ffd1
 Reviewer: Approve f9adaeeb3a236248375fd0d5f355b9330ab9ffd1
+
+## Round 7 (diff-only, 1 Dec 2026, a fresh Opus reviewer): head `e37b4214e3048048fdcf0b0ba7d493ec83b7c735`
+Summary: 0 Important, 0 Nit, 0 Pre-existing.
+
+Scope: f9adaeeb3 (the last Approve) to e37b4214e. This covers 6ded6fe12 (records only) and the merge e37b4214e of origin/main, which now includes #3860 (PF-22a part 2) and #3840 (CS-W2).
+* The PR's own files (`git diff f9adaeeb3 HEAD -- $(git diff --name-only origin/main...HEAD)`): only `pr-3861-body.md` (new, +104) and this file (+12) changed. All 13 code, port, contract and test files are byte-identical to f9adaeeb3.
+* What main brought in, checked for semantic conflicts:
+  * Unchanged: everything the PR's code imports, namely `identity/keys.ts`, `firm-scope.ts`, `idempotency.ts`, `http/if-match.ts`, `ports/custom-fields.ts`, `core.ts`'s `Db`, `sales/common.ts`, `source-filter.ts` and `features.ts`. The whole of `front-office/sales/`, `platform/custom-fields/`, `platform/saved-views/` and `platform-custom.prisma` is unchanged too. That is expected, because #3860's approved head was already merged into this branch in round 6. PF-4's platform guard (`identity/guard.ts`) is unchanged.
+  * Changed, but only by additions: `core.ts` ConfigReadGuard passes `/api/portal` through (PF-4p), which leaves `/api/platform` and `/api/front-office` as they were. `http/input.ts` adds `/api/portal` to INPUT_PATHS, and the PR's routes stay under `/api/platform` with the same body limit. `ports/audit.ts` adds `person:` to AuditActor, so the PR's `staff:` lines still pass. `audit-event.ts` and `audit/context.ts` add `supportReason`, which only appears inside a support session. `identity/service.ts` adds a new method. `platform.prisma` adds the PF-26 and PF-29a back-relations, and the `plat_saved_view` and custom-field tables are untouched. The only migration that names those tables is still `20261127014900_shared__pf22a_custom_fields`. Main's new migrations do not touch them.
+  * New caller: `tests/journeys/j_95.ts` (qa, R1.95), which arrives through main. Its part 3 steps (W3 `?cf.<key>=`, W4 personal view hidden from a colleague, W5 403 on an Agent's share, W7 `droppedLine` "1 filter part no longer applies") match what this PR answers. Its commit 08ee482c9 records 13/23 on parts 1-3, with only the PF-22s screens failing. It walks only once part 5 (`Completes: R1.95`) merges, so it does not gate this PR.
+* Ran on e37b4214e: `check_pf22v_saved_views.ts`, 61 passed and 0 failed (its own scratch DB, never :4400). `tsc --noEmit -p api/tsconfig.json` ran out of memory in this sandbox (8 GB heap), so the typecheck is left to CI. No type a PF-22v file uses changed.
+* Earlier Importants: none open. Nit 1 from round 6 (`filter.ts:41`) is unchanged and recorded in the PR body. The open follow-ups are unchanged: R3-2, R4-m1, the per-view queries and the screen honouring `empty`.
+* Journey score unchanged: **9.4 / 10, pass** (nothing reachable changed).
+
+Verdict: Approve e37b4214e3048048fdcf0b0ba7d493ec83b7c735
+Reviewer: Approve e37b4214e3048048fdcf0b0ba7d493ec83b7c735

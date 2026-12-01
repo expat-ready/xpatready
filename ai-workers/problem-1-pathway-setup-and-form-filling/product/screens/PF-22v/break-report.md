@@ -139,3 +139,19 @@ Verdict: Changes 21fce934c89868b4855446f450c56ec5ac89170b
 **Held again:** injection and wildcards, visibility on both lists, permissions, firm walls, leavers, odd keys and text, the size bound (n=190 saves, n=200 → 422), versions and idempotent retries, and the races (one winner each time, no 500, audit lines matching). The Prisma limit: 32,000 ids pass, 33,000 fail. No open Blocker or Major.
 
 Verdict: Approve 277dbeda616cd36136a30df7eff5fc44640fd233
+
+## Round 5 (diff only, 1 Dec 2026): head `e37b4214e3048048fdcf0b0ba7d493ec83b7c735`
+Scope: since f9adaeeb3, records and e37b4214e (merge of origin/main, which now has #3860 merged). Also the PR's own code since 277dbeda6.
+* **PR's own code since 277dbeda6:** only `filter.ts` (`rangeOf`, a plain `indexOf("..")` split), the SavedViewPort contract (`ports/contracts/saved-view-port.contract.ts`), and the test (it now runs the contract, `rangeOf` and the V3 share-by-PATCH case). The reviewer's round 6 covered these; nothing new found.
+* **Main's new code:** nothing under `platform/custom-fields`, `platform/saved-views`, `front-office/sales` or `ports/saved-views.ts` changed (`git diff f9adaeeb3 HEAD` on them is empty). No migration touches `plat_saved_view`, `plat_custom_value`/`_field`, `fo_lead` or `fo_prospect`, and none changes `agent/prospect:configure-pipeline`. The new code that could matter: the client portal guard and plane (PF-4p, `client-identity/guard.ts`, `core.ts:99`), password sign-in (PF-4bs), read-only support sessions (AUD-3b), the sales section of the person export (PF-26 3a) and the lead/prospect task host (PF-29d).
+* **Run:** `check_pf22v_saved_views.ts` passed 61, failed 0. Then the full app at HEAD on an isolated copy (:4633, PLATFORM_IDENTITY=local; stopped and dropped afterwards), using script `brk5.mts` in the scratchpad:
+  * Case officer shares their own view by PATCH → 403 SHARE_NOT_ALLOWED. Case officer PATCHes the Owner's shared view → 403. Held.
+  * Same calls on mixed-case paths (`/API/PLATFORM/…`, `/api/Platform/…`) → 403, or 401 with no token, or the web page's HTML. Never 2xx on the API. This behaviour predates main and is not new.
+  * A client-plane token (PF-4p's own key and issuer) on saved views, on `/front-office/leads?cf.x=1`, and through `/api/portal/../platform/…` and `%2e%2e` → 401 TOKEN_REFUSED. A staff token on `/api/portal/me` → 401. The planes do not mix. Held.
+  * `X-Support-Session` on a firm route has no effect: the officer's PATCH of a shared view is still 403, because support sessions apply only to `/api/system` (`support-session/service.ts:8`). Held.
+  * Firm B's Owner PATCHing firm A's shared view → 404; firm B's list → empty. Held.
+  * In the migrated database, FORCE RLS is on for `plat_saved_view`, `plat_custom_value`, `plat_custom_field`, `fo_lead` and `fo_prospect`. `configure-pipeline` is granted to OWNER and ADMIN only.
+* The person export and the PF-29d task host read leads and prospects through their own key checks. They read neither saved views nor `cf.` filters, so they cannot widen a view.
+* No new finding. Open Minors are unchanged: R3-m1 (the screen must honour `empty`), R4-m1 (archived cf part plus one past 30 k), m5 (queries per view), R2-m2.
+
+Verdict: Approve e37b4214e3048048fdcf0b0ba7d493ec83b7c735

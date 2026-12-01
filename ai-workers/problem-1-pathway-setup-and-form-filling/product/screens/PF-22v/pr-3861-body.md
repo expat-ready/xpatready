@@ -1,4 +1,4 @@
-Changed shared contract (new port): `ports/saved-views.ts`. FO-2's leads and prospects queries also take `cf.<key>` (challenge B1; additive, every other unknown key is still refused). No migration: `plat_saved_view` is #3639's. #3639 (part 1) merged on 30 Nov. **Stacked on #3860** (part 2, its approved head 63f37280e merged in as b6c4ce678): until #3860 merges, this diff shows it too; this PR's own change is `claude/runtime-pf22a-routes..claude/runtime-pf22v-views`. Merge #3860 first.
+Changed shared contract (new port): `ports/saved-views.ts`. FO-2's leads and prospects queries also take `cf.<key>` (challenge B1; additive, every other unknown key is still refused). No migration: `plat_saved_view` is #3639's. #3639 (part 1) merged on 30 Nov. #3860 (part 2) merged on 1 Dec 23:49 IST and main is merged in (e37b4214e), so this diff now shows PF-22v's files only (18).
 
 **What and why.** R1.95, part 3 of 5, BACKLOG row PF-22v (AG-2-23 rules 5-7 and failure states, AG-2-64, AG-2-90). Staff save the filters they use often as a named view, personal or shared with the firm, and the leads and pipeline lists can filter by a custom field. Row text: "a saved view keeps its filters per person". The Views menu is part 5.
 
@@ -93,6 +93,12 @@ Baseline 1 Dec on f9adaeeb3a236248375fd0d5f355b9330ab9ffd1, on a fresh isolated 
 * Checks on f9adaeeb3, each exit 0: check_pf22v_saved_views 61/0; `check-port-contracts.mjs` (this tree's and main's) 0 problems; `utc-day-check.py`, `migration-slots.py check` (0 new), `module-cards.py pr` PASS; graph G1 0, G2 0; count-any 415 = base.
 * Review round 2 (diff-only, 4fc29f8fb..f9adaeeb3, a fresh Opus reviewer): **Approve**, 0 Important, 1 Nit (the line-break note above).
 
+**Since the last Approve (f9adaeeb3), 2 Dec (taken over by a new R1.95 runtime lane):**
+* e37b4214e: merged origin/main (it now holds #3860). Automatic, no conflict. None of PF-22v's 13 code, port, contract or test files changed (byte-identical to f9adaeeb3), and nothing main brought touches `front-office/sales/`, `platform/custom-fields/`, `platform/saved-views/`, `platform-custom.prisma` or PF-4's guard.
+* Checks on e37b4214e, each exit 0: check_pf22v_saved_views 61/61; check_pf22a_custom_fields 68/68; check_fo2_leads_prospects 119/119; check_fo2p3_prospects 44/44; check_fo2v_lead_visibility 14/14; check_fo2b_corporate 61/61; check_pf6b_permission_rules 42/42; check_aud_values 14/14. On fresh isolated copies, each started and stopped in one command: check_fo4sf_source_filter 34/34, check_r130_prospect_source 32/32, check_pf28_inputs 51/51 (its usage line omits `--tsconfig studio/api/tsconfig.json`; without it, tsx fails on parameter decorators; no code cause in this PR). `check-port-contracts.mjs` 0 problems; graph G1 0, G2 0; count-any 415 = base; module-cards PASS; pr-body-check PASS. `run-suites.sh --changed` selects ALL (`ports/` is a shared contract), so only the touched suites ran here; CI runs the rest.
+* **R1.95 journey walk** (`journeys/j_95.ts`, isolated copy j95 :4495, exit 1 as expected): **13/23**. Every step of parts 1-3 passes: W3 the `cf.` filter, W4 a personal view hidden from a colleague, W5 the Agent's share refused (403) and the Owner's shared view listed, W7 "1 filter part no longer applies", plus part 2's W1, W2 and W6 (FIELD_IN_USE 409 without a confirm; that rule is #3860's, not this PR's). The 10 failing steps are all PF-22s screen steps (parts 4-5, not built), each named so by the journey.
+* Review round 7 (diff-only, f9adaeeb3..e37b4214e, a fresh Opus reviewer): **Approve**, 0 Important, 0 Nit; `tsc` ran out of memory in the sandbox, so CI's typecheck is the gate. Breaker round 5 (the merge's new code: portal tokens, support sessions, firm walls, row-level security after every migration): **Approve**, nothing new.
+
 Stop after 3 tries on the same test, then a "Question for the tech lead" comment (LR-121).
 
 Size exception: P-844
@@ -102,3 +108,4 @@ Duplicate check: searched BACKLOG*.md (PF-22v; FO-4 has filters but no saved vie
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_01MXNda8B9DgVwB6A27ieVVV
+https://claude.ai/code/session_01MXNda6BBPdmPiZNvZYEt4Z
