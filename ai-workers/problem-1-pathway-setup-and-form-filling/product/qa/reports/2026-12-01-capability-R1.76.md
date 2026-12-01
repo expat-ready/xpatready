@@ -28,19 +28,19 @@ The counts are from the job logs. A push walk job is green even with FAIL lines,
 ### Underneath (API and database)
 - **W1-W2:** a case note keeps who and when. An edit writes the next version, and the first version stays readable.
 - **Add-only:** the database refuses UPDATE and DELETE on `case_note` and on `fo_note`.
-- **W3:** a prospect note is stored once on its person (`fo_note`).
+- **W3:** a note on case client A1 is added through the API, and a prospect note is stored once on its person (`fo_note`).
 - **W4-W6:** each case, person and prospect timeline shows only its own lines.
 - **W7:** firm B's lines never appear, and reading firm B's records answers 404.
 
 **Gate A (P-348c):** the walk ends with the person's note on that person's Timeline. That Timeline is what the next reader of the record opens, so the output is usable.
 
 ## Clauses (qa/clauses.tsv)
-- **Clause 1** ("Staff add a note to a case or a person, kept add-only with who and when") is now **confirmed**. The case and the person are walked by screens, with the author stored. Add-only holds in the database (W2).
+- **Clause 1** ("Staff add a note to a case or a person, kept add-only with who and when") is now **confirmed**. The case and the person are walked by screens, with the author stored. The walk shows add-only (UPDATE and DELETE refused) on case notes (W2) and on `fo_note`. For a person's note, add-only and "when" come from the code, not the walk: `case_note.created_at` is `NOT NULL DEFAULT CURRENT_TIMESTAMP` (migration `20261122110000_csnt1a_case_note`), and migration `20261126100000_shared__csnt1c_case_client_note` (lines 32-42) extends the row triggers that refuse UPDATE and DELETE to client notes. A later j_76 tidy can add one refusal on a person's note.
 - **Clauses 2-4** stay confirmed.
 
 ## Bugs
 - **QA-472 (Gap, Major) closed.** Its last point, the person's note and timeline by screens, passes on main's head. The row moves to `qa/BUGS-CLOSED.md`.
-- No open Major on R1.76.
+- No open Major on R1.76. QA-800 (UX, Minor) stays open.
 - nit, not logged: several j_76 labels still read "(part missing: CS-NT1 …)" from before those parts merged. Each of those steps passes, so the labels are stale, not the product.
 
 ## Not tested
