@@ -6,7 +6,7 @@
 //   W2 Send statement sends and says to whom;
 //   W3 Money › Exports for today: started from the screen, READY, the Invoices, Payments and Trust ledger CSVs downloaded
 //      with the screen's own buttons; per currency, invoices − payments into operating equals the statement's INVOICES
-//      closing − opening, and the trust ledger's last running balance the TRUST closing (clause 2); the screen's row
+//      closing − opening, and the client's trust ledger rows sum to the TRUST change (clause 2); the screen's row
 //      counts equal the files';
 //   W4 wrong input: To before From is refused on the field, nothing starts; no file chosen is refused;
 //   W5 walls: a Case Officer (no agent/billing:export) at /money/exports by URL is refused in words; another firm's
