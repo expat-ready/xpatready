@@ -123,3 +123,21 @@ Round 2 is the last round without the tech lead's `Lead allows round 3:` line (R
 Reviewer: Block 46ffd34b2fa750a7c760bd9e569cf1ed0904e148
 
 Verdict: Block 46ffd34b2fa750a7c760bd9e569cf1ed0904e148
+
+## Round 3 (diff only: `git diff 46ffd34b2fa750a7c760bd9e569cf1ed0904e148 b7d0097a9faef4fe1df2e42de181c59705bf8ff3`)
+
+**This round has no standing yet (REVIEW.md §6).** The tech lead has not posted `Lead allows round 3:`. So this verdict is for
+the tech lead to accept with that line, or to replace with a fresh reviewer's `Fresh reviewer: <verdict> <sha>`. It is not an
+approval the builder can label `review: approved` on by itself.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.** The code change is one function in `sales.ts` `merge()`, plus the test seed. The rest of the diff is records (the break report, this file, the PR body).
+* **I5: fixed.** On the merged-away side, `loserOwn()` now returns only the snapshot's `loser`. That is the loser's own `fo_person` row, read before the tombstone, so its `merged_into_id` is still empty and names no one (`duplicates/merge/service.ts:262`). `{"erased": true}` passes through unchanged.
+* My round-2 script (`/tmp/claude-0/-home-user-xpatready/2a6e01b7-e4a5-57d7-8751-5842eee952bc/scratchpad/r2.mts`, real snapshot shape) now **PASSES**: C's export holds no email, phone or id of B.
+* The test now seeds the real `MergeSnapshot` shape, with `survivorAfter`, `changes[].to` and `present` naming B. It checks for B's after-fields, email and id. `check_pf26_sales_export.ts` at b7d0097a: **9 passed, 0 failed** (rerun by me).
+* One remark, not a finding: a snapshot with no `loser` key passes through whole. mergeRecords always writes `loser`, so only hand-seeded rows would take that path.
+
+**Journey score, round 3 (reviewer role):** task 1, plain words 1, correct data 1, error recovery 1, trust 1. That is 5 of the 5 criteria that apply, **10/10 scaled, pass**. No browser criteria apply until part 6.
+
+Reviewer: Approve b7d0097a9faef4fe1df2e42de181c59705bf8ff3 (stands only with the tech lead's `Lead allows round 3:` line)
+
+Verdict: Approve b7d0097a9faef4fe1df2e42de181c59705bf8ff3
