@@ -147,11 +147,20 @@ export class TrustMoney {
     const seen = await this.scopeOf(ctx);
     return this.write(async (tx) => {
       if (!(await trustShows(tx, f))) notFound("trust request");
+      // FO-7t-cx (#4498 break M2): the party's trust lock first (money_trust_lock, FO-7lk's one order, as a deposit takes
+      // it), then the request row, so a deposit naming this request and this cancel never both win.
+      const [lk] = await tx.$queryRaw<{ party: string; currency: string }[]>`select coalesce(person_id, company_id)::text as party, currency::text
+        from money_trust_request where firm_id = ${f}::uuid and id = ${rid}::uuid`;
+      if (lk?.party) await tx.$executeRaw`select money_trust_lock(${f}::uuid, ${lk.party}::uuid, ${lk.currency}::"MoneyCurrency")`;
       const [r] = await tx.$queryRaw<{ number: string | null; cancelled: boolean; sent: boolean; prepared: boolean; case_id: string | null; party: string | null }[]>`select number, cancelled_at is not null as cancelled,
         sent_at is not null as sent, prepared_at is not null as prepared, case_id::text, coalesce(person_id, company_id)::text as party
         from money_trust_request where firm_id = ${f}::uuid and id = ${rid}::uuid for update`;
       if (!r || !(r.case_id ? seen.cases.includes(r.case_id) : !!r.party && seen.parties.includes(r.party))) return notFound("trust request");
       if (r.cancelled) refuse("CANCELLED", `${r.number ?? "This request"} is already cancelled. Nothing was changed.`);
+      // A request that has taken money is never cancelled (FO-7t-cx): any payment naming it, in any amount.
+      const [pd] = await tx.$queryRaw<{ n: number; minor: bigint | number | null }[]>`select count(*)::int as n, sum(amount_minor) as minor
+        from money_payment where firm_id = ${f}::uuid and trust_request_id = ${rid}::uuid`;
+      if (pd && pd.n > 0) refuse("PAID", `${lk!.currency} ${MONEY(Number(pd.minor ?? 0))} has been paid on ${r.number ?? "this request"}, so it is not cancelled. Nothing was changed.`);
       await textOk(tx, "reason", c.reason, 200);
       await tx.moneyTrustRequest.update({ where: { firmId_id: { firmId: f, id: rid } }, data: { cancelledAt: this.clock.now(), cancelledBy: by, cancelReason: c.reason } });
       // R1.60 a2, R11: on a PREPARED deposit request this is "Don't send": cancelled with no number, never given one.

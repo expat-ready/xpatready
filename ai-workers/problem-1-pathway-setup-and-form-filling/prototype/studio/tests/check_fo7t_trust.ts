@@ -394,6 +394,25 @@ try {
   ok("FO-7t DW6 pass (build round 1, break Major 1): the newest ledger row is the last in the lock's order (seq), with the party's balance, though its transaction started first",
     late.status === 201 && newest.body.items?.[0]?.kind === "REFUND_TO_CLIENT" && newest.body.items[0].balanceAfterMinor === dbBal("CAD")
     && sql(`select (select created_at from money_trust_entry where kind = 'REFUND_TO_CLIENT') < (select e.created_at from money_trust_entry e join money_payment p on p.id = e.payment_id where p.idempotency_key = 'fo7t-order-late')`) === "t", [newest.body, late.body]);
+
+  // ------------------------------------------------------------------- FO-7t-cx (#4498 break M2): a paid request is never cancelled
+  const paidReq = await call(tR, "POST", "/requests", { ...reqBody, amountMinor: 5000 });
+  const cent = await dep({ method: "E_TRANSFER", amountMinor: 1, trustRequestId: paidReq.body.id, idempotencyKey: `fo7tcx-cent-${paidReq.body.id}` });
+  const cancelsBeforePaid = audits("trust_money.request_cancelled");
+  const paidCancel = await call(tR, "POST", `/requests/${paidReq.body.id}/cancel`, { reason: "No longer needed (Sample)" });
+  ok("FO-7t-cx fail: cancelling a request with CAD 0.01 paid on it → 409 PAID in words; cancelled_at stays empty; no audit line",
+    cent.status === 201 && paidCancel.status === 409 && paidCancel.body.code === "PAID" && paidCancel.body.detail === `CAD 0.01 has been paid on ${paidReq.body.number}, so it is not cancelled. Nothing was changed.`
+      && sql(`select cancelled_at is null from money_trust_request where id = '${paidReq.body.id}'`) === "t" && audits("trust_money.request_cancelled") === cancelsBeforePaid, [cent.status, paidCancel.status, paidCancel.body]);
+  // A deposit and a cancel at the same moment, 20 times: exactly one wins each time, never both.
+  const races: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    const q = await call(tR, "POST", "/requests", { ...reqBody, amountMinor: 1000 });
+    const [d, c] = await Promise.all([dep({ method: "E_TRANSFER", amountMinor: 100, trustRequestId: q.body.id, idempotencyKey: `fo7tcx-race-${q.body.id}` }), call(tR, "POST", `/requests/${q.body.id}/cancel`, { reason: "Raced (Sample)" })]);
+    const both = sql(`select (cancelled_at is not null)::text || ':' || (select count(*) from money_payment where trust_request_id = r.id) from money_trust_request r where id = '${q.body.id}'`);
+    races.push(`${d.status}/${c.status}/${both}`);
+  }
+  ok("FO-7t-cx pass/fail (20 races): a deposit and a cancel sent together — each time exactly one wins (Cancelled with no payment, or the payment with the request open), never both",
+    races.every((r) => r === "201/409/false:1" || r === "409/200/true:0"), races);
 } catch (e) {
   ok("FO-7t: the check ran to the end", false, e instanceof Error ? e.stack : String(e));
 } finally {
