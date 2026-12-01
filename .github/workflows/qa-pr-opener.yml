@@ -1,9 +1,14 @@
-# qa PR opener (lab lane QA-PR, founder A512, 30 Nov): a cloud qa lane's gh writes are refused, so its proof waited on a
-# branch until the Lead opened the PR by hand (R1.55, #4423). On a push to claude/** whose newest commit subject starts
-# with "qa:" and whose branch touches only qa records, state records or studio tests, and that has no PR yet, this opens
-# the PR with GITHUB_TOKEN. It never labels and never approves (P-277). The rules live in product/tools/qa-pr-opener.sh
-# (tested by check-qa-pr-opener.sh). GITHUB_TOKEN starts no run, so the PR's checks start on the lane's next push.
-# Never cancelled (P-371): one run per branch at a time, the later one waits and then sees the PR.
+# qa PR opener (lab lane QA-PR, P-880; founder A512, A536 / P-888): a cloud qa lane's gh writes are refused, so its proof
+# waited on a branch until the Lead opened the PR by hand (R1.55, #4423). On a push to claude/** whose newest commit
+# subject starts with "qa:", whose branch touches only qa records, state records or studio tests, and that has no PR yet,
+# this opens the PR with GITHUB_TOKEN. It never labels and never approves (P-277). The rules live in
+# product/tools/qa-pr-opener.sh (tested by check-qa-pr-opener.sh) and run from MAIN's checkout: the pushed branch is read
+# only through git at github.sha, so a branch cannot swap in its own script (breaker on this PR, B1). This file itself
+# comes from the pushed branch, as for every push workflow; changing it needs the workflow scope.
+# GitHub's limits: GITHUB_TOKEN starts no run, so the PR's checks start on the lane's next push; and opening needs the
+# repository setting "Allow GitHub Actions to create and approve pull requests" (off under P3c), else the run is red
+# with that reason. One run per branch at a time; nobody cancels one (P-371), though GitHub replaces a waiting run with
+# a newer push's run, which judges the newer commit.
 name: qa-pr-opener
 on:
   push:
@@ -29,7 +34,7 @@ jobs:
     permissions: { contents: read, pull-requests: write }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: { fetch-depth: 0, persist-credentials: false }
+        with: { ref: "${{ github.event.repository.default_branch }}", fetch-depth: 0, persist-credentials: false }   # main's rules; every branch fetched
       - name: Open the qa PR when the rules hold
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,7 +42,10 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
           BASE: ${{ github.event.repository.default_branch }}
-        run: bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh
+        run: |
+          s=ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh
+          if [ ! -f "$s" ]; then echo "qa-pr-opener: main has no $s yet; nothing to do"; exit 0; fi
+          bash "$s"
   test:
     if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
@@ -46,5 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
+      - name: PyYAML for the workflow cases
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --quiet pyyaml==6.0.2
       - name: qa-pr-opener rules on fixtures
         run: bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-qa-pr-opener.sh

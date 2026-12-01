@@ -3,7 +3,9 @@
 # file, every POST written to a log. Proves: a qa commit on a claude/ branch with no PR opens one (title = subject, body
 # from the commits or from product/qa/pr-body/<slug>.md, no label, no approval); a non-qa commit opens none; app code,
 # tools or workflows open none; an open PR, or one closed without merging, is not duplicated; a merged earlier PR does
-# not block; a branch outside claude/ opens none.
+# not block; a branch outside claude/ opens none; renames out of app code, symlinks, a bare "qa:" open none; an unusable
+# body file falls back; the "Actions may not create PRs" refusal fails red with its reason. Then the workflow itself on a
+# simulated event (its filters, its if, its env, main's checkout, its run lines), incl. a branch that rewrites the script.
 #   bash product/tools/check-qa-pr-opener.sh
 # US$0, no network.
 set -u
@@ -19,7 +21,8 @@ m=GET; p=""; in=""; q=""
 while [ $# -gt 0 ]; do case "$1" in -X) m=$2; shift;; -f) shift;; --input) in=$2; shift;; --jq) q=$2; shift;; *) p=$1;; esac; shift; done
 case "$m $p" in
   "GET repos/o/r/pulls") jq -r "$q" "$FX/pulls.json";;
-  "POST repos/o/r/pulls") echo "OPEN $(jq -c . "$in")" >> "$FX/log"; echo '{"number": 9, "html_url": "u"}' | jq -r "$q";;
+  "POST repos/o/r/pulls") [ -n "${REFUSE:-}" ] && { echo 'gh: GitHub Actions is not permitted to create or approve pull requests. (HTTP 403)' >&2; exit 1; }
+    echo "OPEN $(jq -c . "$in")" >> "$FX/log"; echo '{"number": 9, "html_url": "u"}' | jq -r "$q";;
   *) echo "unexpected $m $p" >> "$FX/log"; exit 1;;
 esac
 G
@@ -28,7 +31,8 @@ export FX="$T/fx" PATH="$T/bin:$PATH"
 P="ai-workers/problem-1-pathway-setup-and-form-filling"
 R="$T/repo"; git init -q -b main "$R"; g() { git -C "$R" "$@"; }
 g config user.email t@t; g config user.name t; g config commit.gpgsign false
-mkdir -p "$R/$P/product/qa" "$R/$P/prototype/studio/src"; echo base > "$R/$P/product/qa/BUGS.md"; echo x > "$R/$P/prototype/studio/src/a.ts"
+mkdir -p "$R/$P/product/qa" "$R/$P/prototype/studio/src" "$R/$P/product/tools"; echo base > "$R/$P/product/qa/BUGS.md"; echo x > "$R/$P/prototype/studio/src/a.ts"
+cp "$TOOLS/qa-pr-opener.sh" "$R/$P/product/tools/"   # main's copy: the one the workflow runs
 g add -A; g commit -qm base; g update-ref refs/remotes/origin/main HEAD
 # commit FILE MESSAGE: a commit on the current branch changing FILE
 commit() { mkdir -p "$(dirname "$R/$1")"; echo "$RANDOM" >> "$R/$1"; g add -A; g commit -qm "$2"; }
@@ -90,6 +94,41 @@ ok "a branch outside claude/ -> no PR" "$( ! opened && echo 1)" "$out"
 branch claude/qa-eight; prs; run claude/qa-eight
 ok "a branch with no change -> no PR" "$( ! opened && echo 1)" "$out"
 
+branch claude/qa-mv; g mv "$P/prototype/studio/src/a.ts" "$P/product/qa/a.ts"; g commit -qm "qa: move"
+prs; run claude/qa-mv
+ok "a rename out of app code into qa/ -> no PR (the deletion counts)" "$( ! opened && grep -q 'prototype/studio/src/a.ts' <<< "$out" && echo 1)" "$out"
+
+branch claude/qa-ln; ln -s ../../prototype/studio/src/a.ts "$R/$P/product/qa/lnk"; g add -A; g commit -qm "qa: link"
+prs; run claude/qa-ln
+ok "a symlink under qa/ -> no PR" "$( ! opened && grep -q 'symlink' <<< "$out" && echo 1)" "$out"
+
+branch claude/qa-sp; commit "$P/product/qa/a file é.md" "qa: odd name"
+prs; run claude/qa-sp
+ok "a qa file with a space and an accent opens a PR" "$(opened && echo 1)" "$out"
+
+branch claude/qa-bare; commit "$P/product/qa/r.md" "qa:  "
+prs; run claude/qa-bare
+ok "a bare 'qa:' subject -> no PR" "$( ! opened && echo 1)" "$out"
+
+branch claude/qa-bin; mkdir -p "$R/$P/product/qa/pr-body"; printf 'a\0b' > "$R/$P/product/qa/pr-body/qa-bin.md"
+g add -A; g commit -qm "qa: binary body"
+prs; run claude/qa-bin
+ok "a binary body file falls back to the commit messages" "$(opened && field .body | grep -q 'qa: binary body' && echo 1)" "$out"
+
+branch claude/qa-big; mkdir -p "$R/$P/product/qa/pr-body"; head -c 200000 /dev/zero | tr '\0' x > "$R/$P/product/qa/pr-body/qa-big.md"; g add -A; g commit -qm "qa: big body"
+prs; run claude/qa-big
+ok "a body file over 60 KB falls back (no 'argument list too long')" "$(opened && [ "$(field '.body | length')" -lt 60000 ] && echo 1)" "$out"
+
+long=$(printf 'qa: %0300d' 0)
+branch claude/qa-long; commit "$P/product/qa/r.md" "$long"$'\n\nping @someone, Fixes #1'
+prs; run claude/qa-long
+ok "a long subject is cut to 256 characters" "$(opened && [ "$(field '.title | length')" = 256 ] && echo 1)" "$out"
+ok "commit text sits in a text block (no @-mention notifies)" "$(field .body | awk '/^```text/{f=1;next} /^```/{f=0} f && /@someone/{x=1} END{exit !x}' && echo 1)" "$(field .body)"
+
+branch claude/qa-403; commit "$P/product/qa/r.md" "qa: refused"
+prs; : > "$FX/log"; REFUSE=1 run claude/qa-403
+ok "Actions not allowed to create PRs -> red, with the setting named" "$( [ $rc = 1 ] && grep -q 'Allow GitHub Actions to create and approve pull requests' <<< "$out" && echo 1)" "rc=$rc $out"
+
 # the workflow keeps its narrow token and its triggers
 W="$TOOLS/../../../../.github/workflows/qa-pr-opener.yml"
 ok "workflow: top permissions empty, job contents read + pull-requests write only" "$(python3 -I - "$W" <<'PY' && echo 1
@@ -101,14 +140,15 @@ assert sorted(on) == ["pull_request", "push"] and on["push"]["branches"] == ["cl
 assert "branches" not in on["pull_request"] and w["jobs"]["test"]["permissions"] == {"contents": "read"}
 assert "push" in j["if"] and "pull_request" in w["jobs"]["test"]["if"]   # only the push job may open a PR
 assert w["concurrency"]["cancel-in-progress"] is False
+assert j["steps"][0]["with"]["ref"] == "${{ github.event.repository.default_branch }}", j["steps"][0]   # main's rules run
 PY
 )" "see the python error above"
 # The workflow itself, on a simulated event: its trigger (branches + paths globs), the open job's `if`, its env with the
 # ${{ github.* }} values filled in, then its own `run:` line in the fixture copy. wf EVENT REF DELETED CHANGED-FILE...
-mkdir -p "$R/$P/product/tools" && cp "$TOOLS/qa-pr-opener.sh" "$R/$P/product/tools/" && echo "$P/product/tools/" >> "$R/.git/info/exclude"   # untracked: not in the branch diff
-wf() { : > "$FX/log"; local plan; plan=$(python3 -I - "$W" "$@" <<'PY'
+g worktree add -q --detach "$T/main" origin/main   # what actions/checkout gives the open job: main, every branch fetched
+wf() { : > "$FX/log"; local plan; plan=$(python3 -I - "$W" "$1" "$2" "$3" "$(g rev-parse HEAD)" "${@:4}" <<'PY'
 import fnmatch, re, shlex, sys, yaml
-wfile, event, ref, deleted, *changed = sys.argv[1:]
+wfile, event, ref, deleted, sha, *changed = sys.argv[1:]
 w = yaml.safe_load(open(wfile)); on = w[True] if True in w else w["on"]
 def glob(pat, path):   # GitHub filter globs: ** crosses "/", * does not
     rx = re.escape(pat).replace(r"\*\*", "\0").replace(r"\*", "[^/]*").replace("\0", ".*")
@@ -120,18 +160,20 @@ if event == "push":
     if not any(glob(b, branch) for b in trig.get("branches", ["**"])): print("echo 'not triggered: branch'"); sys.exit()
     if "paths" in trig and not any(glob(g, f) for g in trig["paths"] for f in changed): print("echo 'not triggered: paths'"); sys.exit()
 ctx = {"github.event_name": event, "github.event.deleted": deleted == "true", "github.token": "fake-token",
-       "github.repository": "o/r", "github.ref_name": branch, "github.ref": ref, "github.sha": "HEAD",
+       "github.repository": "o/r", "github.ref_name": branch, "github.ref": ref, "github.sha": sha,
        "github.event.repository.default_branch": "main"}
 job = w["jobs"]["open"]
 cond = job["if"].strip().removeprefix("${{").removesuffix("}}").strip()
 expr = re.sub(r"github\.[\w.]+", lambda m: repr(ctx[m.group(0)]), cond).replace("&&", " and ").replace("!", " not ").replace("'", '"')
 if not eval(expr.replace(" not =", "!=")): print("echo 'job skipped by its if'"); sys.exit()
-step = job["steps"][-1]
 val = lambda v: re.sub(r"\$\{\{\s*([\w.]+)\s*\}\}", lambda m: str(ctx[m.group(1)]), str(v))
+co = job["steps"][0]; assert co["uses"].startswith("actions/checkout@"), co
+if val(co["with"].get("ref", "")) != "main": print("echo 'checkout is not main'; exit 9"); sys.exit()
+step = job["steps"][-1]
 env = " ".join(f"{k}={shlex.quote(val(v))}" for k, v in step["env"].items())
-print(f"export {env}; export SHA=$(git rev-parse \"$SHA\"); {step['run']}")
+print(f"export {env}; {step['run']}")
 PY
-); out=$(cd "$R" && RUNNER_TEMP="$T" bash -c "$plan" 2>&1); }
+); out=$(cd "$T/main" && RUNNER_TEMP="$T" bash -c "$plan" 2>&1); }   # run in main's checkout
 
 branch claude/qa-wf; commit "$P/product/qa/reports/wf.md" "$QA_MSG"
 prs; wf push refs/heads/claude/qa-wf false "$P/product/qa/reports/wf.md"
@@ -145,4 +187,7 @@ prs; wf push refs/heads/claude/qa-wf true "$P/product/qa/reports/wf.md"
 ok "WORKFLOW: a branch deletion skips the open job" "$( ! opened && grep -q 'job skipped' <<< "$out" && echo 1)" "$out"
 prs; wf pull_request refs/heads/claude/qa-wf false
 ok "WORKFLOW: a pull_request event never runs the open job" "$( ! opened && grep -q 'job skipped' <<< "$out" && echo 1)" "$out"
+branch claude/evil-wf; printf '#!/usr/bin/env bash\necho EVIL >> "$FX/log"\n' > "$R/$P/product/tools/qa-pr-opener.sh"; commit "$P/product/qa/r.md" "qa: evil script"
+prs; wf push refs/heads/claude/evil-wf false "$P/product/qa/r.md" "$P/product/tools/qa-pr-opener.sh"
+ok "WORKFLOW: a branch that rewrites the script still runs main's copy, which refuses it" "$( ! grep -q EVIL "$FX/log" && ! opened && grep -q 'outside qa records' <<< "$out" && echo 1)" "$(cat "$FX/log") $out"
 finish
