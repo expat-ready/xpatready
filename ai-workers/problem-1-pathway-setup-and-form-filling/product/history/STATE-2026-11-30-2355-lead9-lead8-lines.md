@@ -29,3 +29,6 @@ updated: 2026-11-30 22:5x IST (clock): Lead 8 took over 22:55. Incident: from 21
 
 ## Founder ask row A527, moved word for word by Lead 9 at 08:3x IST 1 Dec (size wall)
 | A527 | 1 Dec 07:0x IST, spoken | "how's the progress … analysis what worked, what did not … try doing 80 by 8 o'clock or more … check all the lanes that are waiting on you, clean the disk space, remove all the stale lanes … 10-15 every day … is manual sweep working?" → analysis + plan to 80 in Lead 9's reply; lanes started for R1.60 a2, R1.64 CS-D1 part 2, R1.58 FO-7s3a; disk and stale sessions cleaned | in force |
+
+## Founder ask row A528, moved word for word by Lead 9 at 08:4x IST 1 Dec (size wall)
+| A528 | 1 Dec 07:2x IST, spoken | "what was the reason of lead outage … fix all of these … target 10 by evening … 7 in first 12 hour and 7 in next 12 hour … complete mathematics … contracts … is talking to you the issue that you get drifted … one dedicated person … product brake explain and recommend … remaining work in 3-4 sentences … important work done first" → `design/plan-24h-2026-12-01-lead9.md` (arithmetic, resources, blockers, founder desk, contracts, brake, sweep 7-10) | answered 07:4x |
