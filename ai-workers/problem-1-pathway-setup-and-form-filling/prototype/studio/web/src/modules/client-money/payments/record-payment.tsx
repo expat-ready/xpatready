@@ -88,7 +88,9 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
         yesNow = fresh.answer === "YES";
         if (yesNow && !sentInto) { setErrors({ into: "Choose where the money arrived: the operating account or the trust account." }); setFocusErr((n) => n + 1); return; }
       }
-      const intoNow: Into | null = unsure ? sentIntoRef.current : yesNow && sentInto ? sentInto : null;
+      // Review I1 (part 3): an explicit Trust pick is always sent, even if the answer turned No meanwhile, so the API refuses it
+      // in its words (TRUST_OFF, nothing saved); it is never dropped into operating without a word.
+      const intoNow: Into | null = unsure ? sentIntoRef.current : (yesNow || into === "TRUST") && sentInto ? sentInto : null;
       sentIntoRef.current = intoNow;
       const body = { method, amountMinor: (parsed as { cents: number }).cents, currency, receivedOn: on, ...(cleanReference(reference) ? { reference: cleanReference(reference) } : {}), ...(intoNow ? { receivedInto: intoNow } : {}), idempotencyKey: key.current, ...extraAcks };
       const r = Recorded.parse(await staffApi(`/front-office/money/invoices/${invoiceId}/payments`, { method: "POST", json: body }));

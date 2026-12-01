@@ -174,7 +174,7 @@ try {
   await closeDialog(pb);
   ok("FO-7s3a p3 Q2 pass: the request is Paid, CAD 1,130.00 paid into trust, the deposit names the request", (await pb.locator('[data-fact="paid"]').innerText()) === "CAD 1,130.00"
     && sql(`select count(*) from money_payment where trust_request_id = '${reqRow[0]}' and received_into = 'TRUST'`) === "1");
-  ok("FO-7s3a p3 Q2 fail: a paid request offers no Cancel", (await pb.locator('[data-action="CANCEL_REQUEST"]').count()) === 0);
+  ok("FO-7s3a p3 Q2 fail: a paid request offers no Cancel and no second Record trust deposit (break n2)", (await pb.locator('[data-action="CANCEL_REQUEST"]').count()) === 0 && (await pb.locator('[data-action="RECORD_DEPOSIT"]').count()) === 0);
   // Q3: cancel a second request
   const r2 = await api(TBILL, "POST", `${M}/trust/requests`, { personId: PB, amountMinor: 50000, currency: "CAD", purpose: `Second deposit ${run}` });
   await pb.goto(`${BASE}/money/trust/requests/${r2.body?.id}`); await pb.locator("[data-request-number]").waitFor({ timeout: 20_000 });
@@ -184,6 +184,8 @@ try {
     (await pb.locator("[data-cancel-reason]").getAttribute("aria-invalid")) === "true" && sql(`select cancelled_at is null from money_trust_request where id = '${r2.body?.id}'`) === "t");
   await pb.locator("[data-cancel-reason]").fill("The client paid by another route (Sample)"); await pb.locator("[data-cancel-submit]").click();
   await pb.locator("[data-request-status]").getByText("Cancelled", { exact: true }).waitFor({ timeout: 15_000 });
+  await pb.waitForTimeout(300);
+  ok("FO-7s3a p3 Q3 pass (break m3): after the cancel, focus is on the saved notice, not lost to the page", await pb.evaluate(() => !!document.activeElement?.querySelector("[data-request-said]")));
   ok("FO-7s3a p3 Q3 pass: with a reason the request is Cancelled, keeps its number, and offers no Record trust deposit or Cancel",
     sql(`select cancel_reason from money_trust_request where id = '${r2.body?.id}'`) === "The client paid by another route (Sample)" && (await pb.locator('[data-action="RECORD_DEPOSIT"]').count()) === 0 && (await pb.locator('[data-action="CANCEL_REQUEST"]').count()) === 0);
   // Q4: no trust details → saved unsent
@@ -194,6 +196,26 @@ try {
   ok("FO-7s3a p3 Q4 pass: with the trust details empty the request is saved, not sent, in the API's words, and has no number",
     /Add your trust payment details/.test(unsentW) && sql(`select coalesce(number, '-') || (sent_at is null) from money_trust_request where firm_id = '${A}' and purpose = 'Unsent ${run}'`) === "-true", unsentW);
   setDetails(DETAILS);
+  const unsentId = sql(`select id from money_trust_request where firm_id = '${A}' and purpose = 'Unsent ${run}'`);
+  await pb.goto(`${BASE}/money/trust/requests/${unsentId}`); await pb.locator("[data-request-status]").getByText("Waiting", { exact: true }).waitFor({ timeout: 20_000 });
+  ok("FO-7s3a p3 Q4 fail (break m2): an unsent request offers no Record trust deposit (the API would refuse it)", (await pb.locator('[data-action="RECORD_DEPOSIT"]').count()) === 0);
+  // break M2: money lands while the Cancel dialog is open: the request is read again and not cancelled
+  const r3 = await api(TBILL, "POST", `${M}/trust/requests`, { personId: PB, amountMinor: 30000, currency: "CAD", purpose: `Third deposit ${run}` });
+  await pb.goto(`${BASE}/money/trust/requests/${r3.body?.id}`); await pb.locator('[data-action="CANCEL_REQUEST"]').waitFor({ timeout: 20_000 });
+  await pb.locator('[data-action="CANCEL_REQUEST"]').click(); await pb.locator("[data-cancel-reason]").fill("Not needed (Sample)");
+  const landed = await api(TBILL, "POST", `${M}/trust/deposits`, { personId: PB, trustRequestId: r3.body?.id, currency: "CAD", amountMinor: 20000, method: "WIRE", reference: `M2-${run}`, idempotencyKey: `fo7s3a3-${run}-m2` });
+  await pb.locator("[data-cancel-submit]").click(); await pb.locator("[data-cancel-error]").waitFor({ timeout: 15_000 });
+  ok("FO-7s3a p3 Q3 fail (break M2): CAD 200.00 paid on it while the Cancel dialog was open: not cancelled, said in words",
+    landed.status === 201 && /CAD 200\.00 has been paid on DR-\d+, so it is not cancelled/.test(await pb.locator("[data-cancel-error]").innerText()) && sql(`select cancelled_at is null from money_trust_request where id = '${r3.body?.id}'`) === "t");
+  await pb.keyboard.press("Escape");
+  // break m1: the answer turns No while Record trust deposit is open on the client's page: the panel stays and says why
+  await partyPage(pb); await pb.locator("[data-record-deposit]").click(); await pb.locator("[data-dep-method]").waitFor();
+  await pb.locator("[data-dep-method]").selectOption("WIRE"); await pb.locator("[data-dep-amount]").fill("7.00");
+  setAnswer("NO"); const dm1 = deposits();
+  await pb.locator("[data-dep-save]").click(); await pb.locator("[data-dep-problem]").waitFor({ timeout: 15_000 });
+  ok("FO-7s3a p3 D1 fail (break m1): the answer turned No while the deposit panel was open: the panel stays, shows the API's refusal, nothing written",
+    (await dialog(pb).count()) === 1 && /trust/i.test(await pb.locator("[data-dep-problem]").innerText()) && deposits() === dm1, await pb.locator("[data-dep-problem]").innerText());
+  setAnswer("YES"); await closeDialog(pb);
   // Q5: No with money held
   setAnswer("NO");
   await partyPage(pb); await pb.locator("[data-trust-section]").waitFor({ timeout: 20_000 }); await pb.waitForTimeout(800);
@@ -223,6 +245,17 @@ try {
     noGroup === 0 && pays(INV) === p0 && (await pb.locator("[data-pay-into-group]").count()) === 1, { noGroup });
   await pb.locator('[data-pay-into="OPERATING"]').check(); await pb.locator("[data-pay-save]").click(); await pb.locator("[data-pay-done]").waitFor({ timeout: 15_000 });
   ok("FO-7s3a p3 P m5 pass: with the pick made it records once, into OPERATING", pays(INV) === String(Number(p0) + 1) && sql(`select received_into from money_payment where invoice_id = '${INV}' order by received_at desc, id limit 1`) === "OPERATING");
+  await closeDialog(pb);
+  // review I1: Yes → No while open, with Trust account picked: never recorded into operating without a word
+  await pb.getByRole("button", { name: "Record payment…" }).click(); await pb.locator("[data-pay-into-group]").waitFor({ timeout: 15_000 });
+  await pb.locator("[data-pay-method]").selectOption("WIRE"); await pb.locator("[data-pay-amount]").fill("50.00"); await pb.locator('[data-pay-into="TRUST"]').check();
+  setAnswer("NO");
+  const p1 = pays(INV);
+  await pb.locator("[data-pay-save]").click(); await pb.locator("[data-pay-problem]").waitFor({ timeout: 15_000 });
+  const offW = await pb.locator("[data-pay-problem]").innerText();
+  ok("FO-7s3a p3 P I1 fail: Trust account picked, then the answer turned No: refused in the API's words, nothing written (never into operating)",
+    /doesn't hold client money in trust/.test(offW) && /Nothing was saved/.test(offW) && pays(INV) === p1, offW);
+  setAnswer("YES");
   await closeDialog(pb);
   // n2: a refusal re-reads the money; the pick stays while the answer is read again (held 2 s)
   await pb.getByRole("button", { name: "Record payment…" }).click(); await pb.locator("[data-pay-into-group]").waitFor({ timeout: 15_000 });

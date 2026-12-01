@@ -13,13 +13,14 @@ import { RecordDepositPanel } from "./record-deposit";
 export function TrustMoneyIn({ personId, companyId, name }: { personId: string | null; companyId: string | null; name: string }) {
   const me = usePlatformStaff(), yes = useTrustAnswer().data?.answer === "YES";
   const [open, setOpen] = React.useState(false), opener = React.useRef<HTMLButtonElement>(null);
-  if (!yes || !me.keys.includes(REQUEST_KEY)) return null;
+  // Break m1: an open deposit panel stays mounted if the answer turns No meanwhile, so the API's refusal is shown in it.
+  if ((!yes && !open) || !me.keys.includes(REQUEST_KEY)) return null;
   return (
     <div className="flex flex-col gap-2" data-trust-money-in>
-      <div className="flex flex-wrap items-start gap-2">
+      {yes ? <div className="flex flex-wrap items-start gap-2">
         <NewTrustRequest personId={personId} companyId={companyId} name={name} />
         <div><Button ref={opener} variant="outline" className="max-sm:h-11" onClick={() => setOpen(true)} data-record-deposit>Record trust deposit…</Button></div>
-      </div>
+      </div> : null}
       <RecordDepositPanel open={open} onOpenChange={setOpen} returnFocus={() => opener.current} party={{ personId, companyId, name }} />
     </div>
   );

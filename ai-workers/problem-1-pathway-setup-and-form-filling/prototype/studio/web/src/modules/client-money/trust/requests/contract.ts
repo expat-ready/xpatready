@@ -24,8 +24,9 @@ export type RequestView = z.infer<typeof RequestView>;
 export const Deposited = z.object({ paymentId: z.string(), entryId: z.string(), receiptNumber: z.string(), cleared: z.boolean(), receiptEmail: z.enum(["SENT", "NO_ADDRESS", "NOT_SENT"]) });
 export type Deposited = z.infer<typeof Deposited>;
 
-/** A request takes money while it is open: never once cancelled (the database refuses it too). */
-export const takesMoney = (r: Pick<RequestView, "status">) => r.status !== "Cancelled";
+/** Record trust deposit is offered on a request that was sent and still waits for money (break m2, n2): never unsent
+ *  (Waiting, Prepared: the API refuses it), cancelled, or already Paid (more money goes on the client's page, before a case). */
+export const takesMoney = (r: Pick<RequestView, "status">) => r.status === "Sent" || r.status === "Part paid";
 /** Cancel is offered while nothing has been paid on it; a paid request is settled, not cancelled. */
 export const mayCancel = (r: Pick<RequestView, "status" | "paidMinor">) => r.status !== "Cancelled" && r.paidMinor === 0;
 export const emailWords = (e: string, party: string) =>

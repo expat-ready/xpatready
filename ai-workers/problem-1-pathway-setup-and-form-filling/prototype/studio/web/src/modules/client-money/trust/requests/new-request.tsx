@@ -55,14 +55,15 @@ export function NewTrustRequest({ personId, companyId, name }: { personId: strin
         description={<>Asks {name} to pay money into your trust account before the work. It is emailed with your trust account's details; there is no card or pay link.</>}
         footer={<><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" form="new-trust-request" busy={busy} disabled={busy} data-request-send>Send request</Button></>}>
         <form id="new-trust-request" onSubmit={submit} className="flex flex-col gap-4" noValidate>
-          {personId ? (
+          {personId ? (<>
             <Field label="Case (optional)" error={errors.caseId} hint="Leave empty for money held before a case.">
               <Select value={caseId} onChange={(e) => setCaseId(e.target.value)} disabled={!cases.data?.items.length} data-request-case>
-                <option value="">{cases.data ? (cases.data.items.length ? "Before a case" : "No case: before a case") : "Loading cases…"}</option>
+                <option value="">{cases.data ? (cases.data.items.length ? "Before a case" : "No case: before a case") : cases.isError ? "Before a case" : "Loading cases…"}</option>
                 {cases.data?.items.map((c) => <option key={c.caseId} value={c.caseId}>{c.caseLabel ?? "A case"}</option>)}
               </Select>
             </Field>
-          ) : null}
+            {cases.isError ? <p className="text-sm" data-request-cases-error>This client's cases could not be loaded, so the request would be for money before a case. <button type="button" className="text-text-link underline underline-offset-2" onClick={() => void cases.refetch()} data-request-cases-retry>Try again</button></p> : null}
+          </>) : null}
           <Field label="Currency"><Select value={currency} onChange={(e) => setCurrency(e.target.value)} data-request-currency>{CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</Select></Field>
           <Field label={`Amount (${currency})`} error={errors.amount} hint={(() => { const p = centsOf(amount); return amount && "cents" in p ? <>Requested as <strong data-request-reads>{money(p.cents, currency)}</strong>.</> : "For example 1,130.00."; })()}>
             <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} data-request-amount />

@@ -25,10 +25,10 @@ function Body() {
     queryFn: async () => (await staffApi(`/front-office/money/parties/${q.data!.personId ? "person" : "company"}/${q.data!.personId ?? q.data!.companyId}/summary`)) as { party?: { name?: string | null } } });
   const [depositing, setDepositing] = React.useState(false), [cancelling, setCancelling] = React.useState(false), [reason, setReason] = React.useState(""), [reasonErr, setReasonErr] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<string | null>(null), [failed, setFailed] = React.useState<string | null>(null);
-  const depOpener = React.useRef<HTMLButtonElement>(null), cancelOpener = React.useRef<HTMLButtonElement>(null), sending = React.useRef(false);
+  const depOpener = React.useRef<HTMLButtonElement>(null), cancelOpener = React.useRef<HTMLButtonElement>(null), sending = React.useRef(false), saidBox = React.useRef<HTMLDivElement>(null);
   if (q.isError) {
     const e = q.error instanceof StaffApiError ? q.error : null;
-    return e?.status === 404 ? <Notice tone="info" title="Trust request not found"><span data-request-missing>There is no trust request at this address, or it is not one you can see. <Link to="/money/invoices" className="text-text-link underline">Back to Money</Link></span></Notice>
+    return e?.status === 404 ? <Notice tone="info" title="Trust request not found"><span data-request-missing>There is no trust request at this address, or it is not one you can see. <Link to="/money/trust" className="text-text-link underline">Back to Trust</Link></span></Notice>
       : <Notice tone="danger" title="Could not load the trust request"><span data-request-error>{e?.message ?? "Please reload the page."}</span></Notice>;
   }
   if (!q.data) return <Loading label="Loading the trust request" rows={4} />;
@@ -39,8 +39,12 @@ function Body() {
     if (!reason.trim()) { setReasonErr("Say why the request is cancelled."); return; }
     sending.current = true; setBusy(true); setFailed(null);
     try {
+      // Break M2: money may have landed since the page was read (the route itself cancels a paid request: a question for the
+      // tech lead). The request is read again first; once anything is paid on it, it is not cancelled from here.
+      const now = RequestView.parse(await staffApi(`/front-office/money/trust/requests/${r.id}`));
+      if (!mayCancel(now)) { setFailed(now.status === "Cancelled" ? `${now.number ?? "This request"} is already cancelled. Nothing was changed.` : `${money(now.paidMinor, now.currency)} has been paid on ${now.number ?? "this request"}, so it is not cancelled. Nothing was changed.`); return; }
       await staffApi(`/front-office/money/trust/requests/${r.id}/cancel`, { method: "POST", json: { reason: reason.trim() } });
-      setCancelling(false); setSaid(`${r.number ?? "The request"} is cancelled. It takes no money now.`);
+      setCancelling(false); setSaid(`${r.number ?? "The request"} is cancelled. It takes no money now.`); requestAnimationFrame(() => saidBox.current?.focus());   // break m3
     } catch (x) { setFailed(x instanceof StaffApiError ? x.message : "Not saved. Please try again."); }
     finally { sending.current = false; setBusy(false); await qc.invalidateQueries({ queryKey: ["fo", "money"] }); }
   };
@@ -59,7 +63,7 @@ function Body() {
           </div>
         ) : null}
       </header>
-      {said ? <Notice tone="ok" title="Saved"><span data-request-said>{said}</span></Notice> : null}
+      {said ? <div ref={saidBox} tabIndex={-1} className="outline-none"><Notice tone="ok" title="Saved"><span data-request-said>{said}</span></Notice></div> : null}
       <section aria-labelledby="req-facts-h" className="flex flex-col gap-3">
         <h2 id="req-facts-h" className="text-lg font-semibold">Request</h2>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -73,7 +77,7 @@ function Body() {
       </section>
       <RecordDepositPanel open={depositing} onOpenChange={setDepositing} returnFocus={() => depOpener.current}
         party={{ personId: r.personId, companyId: r.companyId, name }} request={{ id: r.id, number: r.number, currency: r.currency, caseId: r.caseId, openMinor: Math.max(0, r.amountMinor - r.paidMinor) }} />
-      <Dialog open={cancelling} onOpenChange={setCancelling} guard title={`Cancel ${r.number ?? "this trust request"}`} returnFocus={() => cancelOpener.current}
+      <Dialog open={cancelling} onOpenChange={setCancelling} guard title={`Cancel ${r.number ?? "this trust request"}`} returnFocus={() => cancelOpener.current ?? saidBox.current}
         description="A cancelled request keeps its number and takes no money. The client is not emailed."
         footer={<><Button variant="outline" onClick={() => setCancelling(false)}>Keep it</Button><Button type="submit" form="cancel-request" variant="destructive" busy={busy} disabled={busy} data-cancel-submit>Cancel request</Button></>}>
         <form id="cancel-request" onSubmit={cancel} className="flex flex-col gap-4" noValidate>
