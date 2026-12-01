@@ -1,0 +1,1 @@
+runtime: QA-814 — adding a lead by hand sets up the firm's front office on first use (FO-1a); isolated.sh seeds the Sample firms
