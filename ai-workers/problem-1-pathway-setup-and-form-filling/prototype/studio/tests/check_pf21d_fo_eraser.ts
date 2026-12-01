@@ -186,6 +186,12 @@ try {
   const exr = await erase({ requestId: uuid(), firmId: A, personId: EXR.p }), exe = await erase({ requestId: uuid(), firmId: A, personId: EXE.p });
   ok("PF-21d 2b fail (break B2, PF-26): a READY person export of the person keeps the answer KEPT awaiting_other_eraser (its file holds their data), never ERASED", exr.outcome === "KEPT" && /case, complaint or export rows 1/.test(exr.note), exr);
   ok("PF-21d 2b pass (break B2, PF-26): an EXPIRED person export (its file deleted) does not hold the answer back", !/waiting for another module's eraser/.test(exe.note), exe);
+  // PF-26 part 3a (#3733 break round 6, F3): an export still QUEUED may have read the person before this erasure and turn READY
+  // after it, so it holds the answer back too.
+  const EXQ = seed(A, "exq.pf21dfo@example.com", false);
+  sql(`insert into platform_person_export (id, firm_id, person_id, requested_by, reason) values ('${uuid()}', '${A}', '${EXQ.p}', '${hostId}', 'Sample reason')`);
+  const exq = await erase({ requestId: uuid(), firmId: A, personId: EXQ.p });
+  ok("PF-21d 2b fail (PF-26 3a, break F3): a QUEUED person export of the person keeps the answer KEPT awaiting_other_eraser (its build may turn READY after the erasure), never ERASED", exq.outcome === "KEPT" && /case, complaint or export rows 1/.test(exq.note), exq);
   // M1: a record merged into the person keeps its old words until the person is erased; then it is anonymised too.
   const SURV = seed(A, "surv.pf21dfo@example.com", false), LOSER = seed(A, "loser.pf21dfo@example.com", false);
   sql(`update fo_person set merged_into_id = '${SURV.p}', merged_at = now() where id = '${LOSER.p}'`);

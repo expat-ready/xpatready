@@ -88,9 +88,11 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   // Break B2: rows another module's eraser answers for (the case side's CS-X2, the platform's part 2c) are counted until that
   // eraser is registered, so the request never reads COMPLETED while they still hold the person's words. PF-26 part 2: a READY
   // one-person export's file is a full copy of the person's data until it expires or part 2c deletes it (an EXPIRED one's is gone).
+  // PF-26 part 3a (break round 6 F3): a QUEUED one counts too: its build may have read the person before this erasure and
+  // write READY after it, so the answer waits until no export of the person is in flight.
   ["awaiting_other_eraser", `SELECT (SELECT count(*) FROM case_client WHERE firm_id = $1::uuid AND fo_person_id = $2::uuid)
      + (SELECT count(*) FROM plat_complaint WHERE firm_id = $1::uuid AND subject_id = $2::uuid)
-     + (SELECT count(*) FROM platform_person_export WHERE firm_id = $1::uuid AND person_id = $2::uuid AND state = 'READY') AS n`],
+     + (SELECT count(*) FROM platform_person_export WHERE firm_id = $1::uuid AND person_id = $2::uuid AND state IN ('QUEUED', 'READY')) AS n`],
   // Break m3: mail filed to the person, addresses linked to them and unmatched mail suggesting them (nothing writes these yet).
   ["mail_not_yet_erasable", `SELECT (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND filed_id = $2::uuid)
      + (SELECT count(*) FROM msg_address_link WHERE firm_id = $1::uuid AND record_id = $2::uuid)
