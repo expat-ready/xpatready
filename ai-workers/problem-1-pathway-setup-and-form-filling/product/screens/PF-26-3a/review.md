@@ -83,3 +83,43 @@ In REVIEW.md's terms that is **Changes**: the approach is sound and each fix is 
 Reviewer: Changes bcedb896ff36d9cba455d430ee36e14dc2d8b4de
 
 Verdict: Changes bcedb896ff36d9cba455d430ee36e14dc2d8b4de
+
+## Round 2 (diff only: `git diff bcedb896ff36d9cba455d430ee36e14dc2d8b4de 46ffd34b2fa750a7c760bd9e569cf1ed0904e148`)
+
+**Summary: 1 Important, 0 Nit, 0 Pre-existing** (new in this diff; round-1 findings are referred to by number).
+Suites at 46ffd34b, rerun by me: `check_pf26_sales_export.ts` 9/0, `check_pf21d_fo_eraser.ts` 51/0, `check_pf26_person_export.ts` 34/0.
+
+**Round-1 findings**
+* **I1: fixed for the survivor's side.** An undone merge no longer gives B the other person's snapshot or id (`sales.ts`, `merge()`; test "a merge that was undone holds no trace of the other person"). The new loser side introduces I5 below.
+* **I2: fixed, root cause.** `request()` now locks `fo_person` FOR SHARE first (`platform/person-export/service.ts:147-150`). The eraser takes FOR UPDATE before its counts, and each count is a fresh READ COMMITTED statement. So a request is either committed before the count (and counted) or waits for the erasure's commit (and is built from erased data). There is no lock cycle: the request takes no further `fo_person` lock. The new waiting test is in `check_pf26_person_export.ts`, and the `eraser.ts:92-93` comment is now accurate.
+* **I3: fixed.** The stage (key, label, kind), the lost reason, the close reason and the service now carry labels, and there is a `prospect-stage-history` section. A LOST prospect is tested.
+* **I4: fixed.** The registration is tested on a real `PersonExportRegistry`, and a lost prospect is seeded and checked.
+* **N1: fixed** (`possibleMatchPersonId` dropped; the lead id is dropped for primary-contact-only prospects). **N2:** left open as a Minor. It fails safe, and that is accepted.
+
+**I5 (Important, SA-11-40 "privacy requests work per person record"; bug class: another person's data swept in; a regression from the I1 fix).**
+On the "merged away" side, `sales.ts` `merge()` returns `snapshot: m.loserSnapshot` whole. The snapshot mergeRecords really writes is
+`{ loser, changes, copied, survivorAfter, present }` (`duplicates/merge/service.ts:35, 262`).
+* `survivorAfter` holds the *survivor's* field values after the merge: B's name, email and phone.
+* `changes[].to` and `present` hold B's record id.
+
+So once a merge is undone, C (now a separate person) gets B's data in C's own export. The new test seeds a flat
+`{"givenNames":"UndoneC",...}` snapshot that mergeRecords never writes, so it cannot see this (bug class: test fixture not the real shape).
+
+Failing case: `/tmp/claude-0/-home-user-xpatready/2a6e01b7-e4a5-57d7-8751-5842eee952bc/scratchpad/r2.mts` gives the undone merge a snapshot in mergeRecords' shape and exports C with `records: [C]`.
+C's `merges[0].snapshot.survivorAfter` = `{"email":"b.secret@example.com","phone":"+15550001111","givenNames":"ClientB",…}`, and `changes[0].to` and `present[0]` are B's id. FAIL.
+
+Fix:
+* On the loser side, return only `(m.loserSnapshot as MergeSnapshot).loser`. Handle `{"erased": true}` as it is.
+* Seed the test's undone merge in the real shape. A real `mergeRecords` then `unmergeRecords` is best; otherwise a snapshot with `survivorAfter`, `changes` and `present` naming B.
+* Check that C's export has no B email, phone or id.
+
+The survivor side (`survivorBefore`, B's own pre-merge values) is correct.
+
+**Journey score, round 2 (reviewer role):** the same five criteria apply. Task ½ (I5); plain words 1; correct data 0 (I5: another person's data still reaches a package); error recovery 1 (I2 fixed); trust ½→1 (labels now readable).
+That is 3.5 of 5 applicable, **7.0/10 scaled: fail** ("correct data" is 0).
+
+Round 2 is the last round without the tech lead's `Lead allows round 3:` line (REVIEW.md §6). An Important still open after round 2 is a Block, and the tech lead decides.
+
+Reviewer: Block 46ffd34b2fa750a7c760bd9e569cf1ed0904e148
+
+Verdict: Block 46ffd34b2fa750a7c760bd9e569cf1ed0904e148
