@@ -10,7 +10,7 @@ import { firmScope } from "../firm-scope.ts";
 import type { StaffContext } from "../identity/keys.ts";
 import type { HostView } from "./hosts.ts";
 import { FIRM_TX } from "../identity/session/firm-lock.ts";
-import { dueInstant, zoneIn, type ZoneNames, KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
+import { dueInstant, healed, zoneIn, type ZoneNames, KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
 
 export const BULK_MAX = 200;
 export const BULK_ACTIONS = ["reassign", "reprioritise", "reschedule", "complete", "archive"] as const;
@@ -71,7 +71,7 @@ export class TaskBulk {
       for (const r of rows) {
         const data = this.change(b, r, hosts.get(r.id) ?? null, myZone, actor, names);
         if (!data) { out.push(r); continue; }
-        await tx.platTask.updateMany({ where: firmScope(firmId, { id: r.id }) as Prisma.PlatTaskWhereInput, data: { ...data, version: { increment: 1 } } });
+        await tx.platTask.updateMany({ where: firmScope(firmId, { id: r.id }) as Prisma.PlatTaskWhereInput, data: { ...healed(r), ...data, version: { increment: 1 } } });
         const after = await tx.platTask.findFirstOrThrow({ where: firmScope(firmId, { id: r.id }) as Prisma.PlatTaskWhereInput });
         await this.tasks.audit(tx, s, after, `plat.task.bulk.${b.action}`, `Task ${SUMMARY[b.action]} (bulk)`, r);
         if (after.assigneeStaffId !== r.assigneeStaffId) await this.tasks.told(tx, s, after.id, after.assigneeStaffId);

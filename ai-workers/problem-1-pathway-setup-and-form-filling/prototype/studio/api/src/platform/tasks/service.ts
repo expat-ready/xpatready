@@ -30,9 +30,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HIDDEN = /[\p{Cc}\u00ad\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff\ufff9-\ufffb\u{e0000}-\u{e007f}]/u;
 const CONTROL = HIDDEN;
 const LONG_CONTROL = { test: (s: string) => HIDDEN.test(s.replace(/[\t\n\r]/g, "")) };
-/** The table's word check (migration 20261201114500): what remains once ASCII punctuation and spaces, blank-looking and
- *  hidden characters, symbol and emoji blocks are taken out. The service asks it too, so a title the table would refuse
- *  ("①", "々" alone) is a 422 on the field, never a 500 (part 2c review r1 I1). */
+/** The word rule's strip (part 2c review r1 I1): what remains once ASCII punctuation and spaces, blank-looking and hidden
+ *  characters, symbol and emoji blocks are taken out must hold a letter or digit, so "①" or "々" alone is a 422 on the
+ *  field. The service's rule alone: the table keeps no word check (Lead 13, option 1 on #4548). */
 const TABLE_STRIP = new RegExp("[\\u{20}-\\u{2f}\\u{3a}-\\u{40}\\u{5b}-\\u{60}\\u{7b}-\\u{a0}\\u{ad}\\u{2000}-\\u{206f}\\u{3000}-\\u{303f}\\u{feff}\\u{3164}\\u{ffa0}\\u{2800}\\u{2190}-\\u{2bff}\\u{1f000}-\\u{1faff}\\u{e0000}-\\u{e007f}]", "gu");   // the migration's ranges; controls are refused before (HIDDEN), Hangul fillers and variation selectors (U+FE00-FE0F, emoji presentation) are stripped in HAS_WORD
 const HAS_WORD = (s: string) => { const t = s.replace(/[\u115f\u1160\u3164\uffa0]/g, "").replace(/\p{Variation_Selector}/gu, ""); return /[\p{L}\p{N}]/u.test(t) && t.replace(TABLE_STRIP, "").length > 0; };
 const chars = (s: string) => [...s].length;
@@ -106,6 +106,13 @@ const valuesOf = (r: Row) => ({ title: r.title, description: cut(r.description),
   priority: r.priority, status: r.status, cancelReason: r.cancelReason, hostType: r.hostType, host: r.hostId, contextType: r.contextType, context: r.contextId, version: r.version });
 
 export type { Row as TaskRow };
+/** Part 2c review r1-r2 I2 (Lead 13, option 1 on #4548): every change also writes the title and category trimmed, so a row
+ *  part 1 saved with blank-looking padding (String.trim kept Hangul fillers and blank braille) passes the table's padding
+ *  checks on its next change instead of failing it (a 500). Only what differs is written; an emptied category is none. */
+export function healed(r: Pick<Row, "title" | "category">): { title?: string; category?: string | null } {
+  const title = tidy(r.title), category = r.category === null ? null : tidy(r.category) || null;
+  return { ...(title !== r.title && title.length > 0 ? { title } : {}), ...(category !== r.category ? { category } : {}) };
+}
 /** Marks a create answered from an earlier request with the same Idempotency-Key (the route answers 200, not 201). */
 export const REPEATED: unique symbol = Symbol("repeated");
 export type TaskDeps = { db: PrismaClient; audit: AuditPort<Tx>; hosts: TaskHosts; offices: OfficeClockPort; now?: () => Date; notify?: NotificationPort<Tx> };
@@ -296,7 +303,7 @@ export class Tasks {
     return this.deps.db.$transaction(async (tx) => {
       await this.activeStaff(tx, s.firmId, s.staffId);   // #3635 round-6 nit 1: the person's share lock held to the end
       const n = await tx.platTask.updateMany({ where: firmScope(s.firmId, { id: row.id, assigneeStaffId: null, status: { in: [...OPEN_STATUSES] }, archivedAt: null }),
-        data: { assigneeStaffId: s.staffId, assignedBy: this.actor(s), version: { increment: 1 } } });
+        data: { ...healed(row), assigneeStaffId: s.staffId, assignedBy: this.actor(s), version: { increment: 1 } } });
       const now = await tx.platTask.findFirstOrThrow({ where: firmScope(s.firmId, { id: row.id }) });
       if (n.count === 0) {
         // #3635 round-6 nit 2: taking my own open task again changes nothing and is no conflict.
@@ -356,7 +363,7 @@ export class Tasks {
       const data = await decide(row, host, tx);
       if (row.version !== version) conflict(CHANGED, { code: "STALE", version: row.version });
       if (!Object.keys(data).length) return this.view(row, host ?? "RESTRICTED", row.assigneeStaffId ? (await this.people(tx, s.firmId, [row.assigneeStaffId])).get(row.assigneeStaffId) ?? null : null);
-      const n = await tx.platTask.updateMany({ where: firmScope(s.firmId, { id: row.id, version }), data: { ...data, version: { increment: 1 } } });
+      const n = await tx.platTask.updateMany({ where: firmScope(s.firmId, { id: row.id, version }), data: { ...healed(row), ...data, version: { increment: 1 } } });
       if (n.count === 0) conflict(CHANGED, { code: "STALE" });
       const after = await tx.platTask.findFirstOrThrow({ where: firmScope(s.firmId, { id: row.id }) });
       await this.audit(tx, s, after, action, summary, row);

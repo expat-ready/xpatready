@@ -135,14 +135,16 @@ try {
   const padded = await add(OWNER, { title: "\u3164 Call the client \u2800", category: "\u00a0Calls\u3164" });
   const ins = (cols: Record<string, unknown>) => { const c = { firm_id: FA, host_type: "firm", title: "Sample task", created_by: "seed:tk3c", ...cols }; return q(`insert into plat_task (${Object.keys(c).join(", ")}) values (${Object.keys(c).map((_, i) => `$${i + 1}`).join(", ")})`, Object.values(c)).then(() => "ok", (e: { code?: string }) => e.code ?? "error"); };
   const circled = await add(OWNER, { title: "\u2460" }), ideo = await add(OWNER, { title: "\u3005" }), circledRow = await ins({ title: "\u2460" });
-  const rows = { padTitle: await ins({ title: "\u3164Call" }), padCat: await ins({ category: "Calls\u2800" }), emoji: await ins({ title: "😀👍" }), dots: await ins({ title: "…!!" }), catEmoji: await ins({ category: "🔥" }) };
+  const rows = { padTitle: await ins({ title: "\u3164Call" }), padCat: await ins({ category: "Calls\u2800" }) };
+  const wordless = { emoji: (await add(OWNER, { title: "😀👍" })).status, dots: (await add(OWNER, { title: "…!!" })).status, catEmoji: (await add(OWNER, { category: "🔥" })).status };
   const words = { cyrillic: await ins({ title: "Позвонить клиенту" }), hindi: await ins({ title: "ग्राहक को कॉल करें" }), arabicDigits: await ins({ title: "٣" }), cjk: await ins({ title: "電話する" }) };
   ok("C2 pass (blank padding): Hangul filler, blank braille and no-break padding is trimmed by the service (201, stored \"Call the client\" and \"Calls\")",
     padded.status === 201 && padded.body.title === "Call the client" && (await q<{ category: string }>("select category from plat_task where id = $1", [padded.body.id]))[0]!.category === "Calls", padded.body);
-  ok("C2 fail (the table's rule): a padded title or category, and a title or category of only emoji or punctuation, is refused by the table (23514)", Object.values(rows).every((x) => x === "23514"), rows);
-  ok("C2 pass (the table's rule, any locale): Cyrillic, Devanagari, an Arabic-Indic digit and CJK titles are kept", Object.values(words).every((x) => x === "ok"), words);
-  ok("C2 fail (part 2c review r1 I1): a title the table's word check refuses (circled one, an iteration mark alone) is 422 on the field from the service, never a 500; the table refuses it too",
-    circled.status === 422 && ideo.status === 422 && circledRow === "23514", [circled.status, ideo.status, circledRow]);
+  ok("C2 fail (the table's padding rule): a padded title or category is refused by the table (23514)", Object.values(rows).every((x) => x === "23514"), rows);
+  ok("C2 fail (the service's word rule): a title or category of only emoji or punctuation is 422 on the field", Object.values(wordless).every((x) => x === 422), wordless);
+  ok("C2 pass (the table, any locale): Cyrillic, Devanagari, an Arabic-Indic digit and CJK titles are kept", Object.values(words).every((x) => x === "ok"), words);
+  ok("C2 fail (part 2c review r1 I1): a title with no letter or digit once symbols are taken out (circled one, an iteration mark alone) is 422 on the field from the service, never a 500; the table keeps no word check, so a part-1 row like it stays changeable",
+    circled.status === 422 && ideo.status === 422 && circledRow === "ok", [circled.status, ideo.status, circledRow]);
   const fam = "👩\u200d👩\u200d👧", near = `${"a".repeat(147)}${fam}`, cutNear = cutText(near, 150), fits = cutText(`${"a".repeat(140)}${fam}`, 150);
   ok("C2 pass and fail (whole characters): a family emoji that fits is kept whole; one that would pass 150 is dropped whole (no part of its sequence, no ZWJ left), with \"…\"",
     fits.endsWith(fam) && cutNear === `${"a".repeat(147)}…` && !cutNear.includes("\u200d") && [...cutNear].length <= 150, [[...cutNear].length, cutNear.slice(-3)]);
@@ -155,6 +157,31 @@ try {
   })).catch((e: Error) => ({ error: e.message.slice(0, 200) }));
   ok("C2 pass and fail (savepoint): a host whose query fails inside a transaction sees nothing (its tasks Restricted), the firm host still answers, and the transaction goes on (no 500)",
     "seen" in inTx && inTx.seen === 1 && inTx.still === 1, inTx);
+
+  // ---------------------------------------------------------------- C6 old padded rows heal on their next change (Lead 13, option 1 on #4548)
+  // Rows part 1 could save (its String.trim kept Hangul fillers and blank braille), placed as the migration leaves them:
+  // the padding checks dropped, the rows written, the checks added back NOT VALID.
+  const b1x = (await add(OWNER, { title: "A clean task for the batch" })).body.id!;
+  const defs = await q<{ name: string; def: string }>("select conname as name, pg_get_constraintdef(oid) as def from pg_constraint where conrelid = 'plat_task'::regclass and conname in ('plat_task_title_unpadded_check', 'plat_task_category_unpadded_check')");
+  for (const d of defs) await q(`alter table plat_task drop constraint "${d.name}"`);
+  const old = async (title: string, category: string | null, assignee: string | null) => (await q<{ id: string }>("insert into plat_task (firm_id, host_type, title, category, assignee_staff_id, assigned_by, created_by) values ($1, 'firm', $2, $3, $4::uuid, $5, $6) returning id", [FA, title, category, assignee, assignee ? `staff:${OWNER}` : null, `staff:${OWNER}`]))[0]!.id;
+  const oldDone = await old("Call the client\u3164", "\u2800Calls", OFF), oldAssign = await old("\u2800Book the exam", null, null), oldEdit = await old("Send the letter\u3164", null, OFF);
+  const oldStale = await old("Renew the permit\u3164", null, OFF), oldOther = await old("Check the file\u2800", null, OFF), oldBulk = await old("\u3164Collect the fee", null, OFF);
+  for (const d of defs) await q(`alter table plat_task add constraint "${d.name}" ${d.def} not valid`);
+  const row = async (id: string) => (await q<{ title: string; category: string | null; status: string; version: number }>("select title, category, status, version from plat_task where id = $1", [id]))[0]!;
+  const done = await call("POST", `/api/platform/tasks/${oldDone}/complete`, OFF, { version: 1 });
+  const assignedOld = await call("POST", `/api/platform/tasks/${oldAssign}/assign`, OWNER, { version: 1, assigneeStaffId: OFF2 });
+  const edited = await call("PATCH", `/api/platform/tasks/${oldEdit}`, OWNER, { version: 1, priority: "HIGH" });
+  const bulkOld = await call("POST", "/api/platform/tasks/bulk", OWNER, { action: "reprioritise", ids: [oldBulk, b1x], priority: "URGENT" });
+  ok("C6 pass (option 1): a part-1 row with padding is completed (200, title and category trimmed), assigned (200) and edited (200); a bulk batch holding one passes (200)",
+    done.status === 200 && (await row(oldDone)).title === "Call the client" && (await row(oldDone)).category === "Calls" && (await row(oldDone)).status === "COMPLETED"
+    && assignedOld.status === 200 && (await row(oldAssign)).title === "Book the exam" && edited.status === 200 && (await row(oldEdit)).title === "Send the letter"
+    && bulkOld.status === 200 && (await row(oldBulk)).title === "Collect the fee", [done.status, assignedOld.status, edited.status, bulkOld.status]);
+  const stale = await call("PATCH", `/api/platform/tasks/${oldStale}`, OWNER, { version: 9, priority: "HIGH" }), notMine = await call("POST", `/api/platform/tasks/${oldOther}/take`, OFF2);
+  const newPadded = await ins({ title: "Call again\u3164" });
+  ok("C6 fail: a refused change heals nothing (a stale edit 409, Take it on a task someone has 409: both rows keep their padding, version 1); a new padded row is still refused by the table (23514)",
+    stale.status === 409 && (await row(oldStale)).title === "Renew the permit\u3164" && (await row(oldStale)).version === 1 && notMine.status === 409 && (await row(oldOther)).version === 1 && (await row(oldOther)).title === "Check the file\u2800" && newPadded === "23514",
+    [stale.status, notMine.status, newPadded]);
 
   // ---------------------------------------------------------------- C3 Idempotency-Key on create (STANDARDS §4)
   const K = { "idempotency-key": `tk3c-${randomUUID()}` };
