@@ -101,5 +101,11 @@ nohup zsh -c 'trap '"'"'kill $s 2>/dev/null; exit 0'"'"' TERM; sleep $1 & s=$!; 
   else echo "$(date) ttl reached: $4 on $3 is no longer the copy this timer was set for; nothing stopped"; fi' \
   isolated-ttl $(( TTL * ${ISOLATED_TTL_UNIT:-60} )) "$SPID" "$PORT" "$NAME" "${0:A}" "$DB" "$TTLPID" >> "$STUDIO/var/isolated-logs/$NAME-ttl.log" 2>&1 &
 echo $! > "$TTLPID"
-for i in {1..60}; do curl -s -o /dev/null "localhost:$PORT/api/session" && { echo "isolated $NAME on http://localhost:$PORT ($DB), stops itself in $TTL min"; exit 0; }; sleep 0.5; done
-echo "did not start"; tail -20 "$VARDIR/api.log"; exit 1
+up=""; for i in {1..60}; do curl -s -o /dev/null "localhost:$PORT/api/session" && { up=1; break; }; sleep 0.5; done
+[[ -n "$up" ]] || { echo "did not start"; tail -20 "$VARDIR/api.log"; exit 1; }
+# QA-814: FO-1a's seed for the Sample firms (and any firm made since without one), as the demo reset should: the server's
+# Sample seed above makes the firms but not their front office. Idempotent; skipped with PLATFORM_SAMPLE_SEED=off.
+if [[ "${PLATFORM_SAMPLE_SEED:-on}" != "off" && " $* " != *" PLATFORM_SAMPLE_SEED=off "* ]]; then
+  seeded=$(DATABASE_URL="$URL" ./node_modules/.bin/tsx --tsconfig api/tsconfig.json api/src/front-office/firm-seed.ts 2>&1) || { echo "refused: FO-1a's seed failed on $NAME: ${seeded[1,600]}"; zsh "${0:A}" "$NAME" "$PORT" stop; exit 1; }
+fi
+echo "isolated $NAME on http://localhost:$PORT ($DB), stops itself in $TTL min"; exit 0
