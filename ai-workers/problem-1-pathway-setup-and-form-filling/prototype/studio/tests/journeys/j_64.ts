@@ -268,10 +268,10 @@ try {
   const A8 = `partner.j64.${run}@example.com`;
   await call("POST", `/runtime/cases/${caseId}/people/${partner}/link`, { address: A8 }, CLIENT);
   const inbox8 = async () => ((await call("GET", `/demo/inbox?address=${encodeURIComponent(A8)}`, undefined, null)).body?.messages ?? []) as { kind: string; link?: string; body?: string }[];
-  let tok8 = "", code8 = "";
-  for (let i = 0; i < 60 && !tok8; i++) { tok8 = /#t=([A-Za-z0-9_-]{43})/.exec((await inbox8()).find((x) => x.kind === "link")?.link ?? "")?.[1] ?? ""; if (!tok8) await new Promise((r) => setTimeout(r, 500)); }
+  // The demo inbox's copy is written in the send's own transaction (person-link.ts), so it is there when the call answers.
+  const tok8 = /#t=([A-Za-z0-9_-]{43})/.exec((await inbox8()).find((x) => x.kind === "link")?.link ?? "")?.[1] ?? "";
   await call("POST", "/link/code/send", { token: tok8 }, null);
-  for (let i = 0; i < 60 && !code8; i++) { code8 = (/code is (\d{3}) (\d{3})/.exec((await inbox8()).find((x) => x.kind === "code")?.body ?? "") ?? []).slice(1).join(""); if (!code8) await new Promise((r) => setTimeout(r, 500)); }
+  const code8 = (/code is (\d{3}) (\d{3})/.exec((await inbox8()).find((x) => x.kind === "code")?.body ?? "") ?? []).slice(1).join("");
   const session8 = ((await call("POST", "/link/code", { token: tok8, code: code8 }, null)).body?.session as string) ?? "";
   await tus(session8, "POST", "/api/link/consent");
   const LINK = "/api/link/files/uploads", [line8] = await openLines(partner), [principalLine] = await openLines(person);
