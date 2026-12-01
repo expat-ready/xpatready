@@ -272,6 +272,8 @@ try {
     values (gen_random_uuid(), 'FIRM', '${A}', 'FO_PERSON', '${X.p}', 'EMAIL', 'TRANSACTIONAL', 'SENT', 'x.pf21dfo@example.com', repeat('b', 64), now(), now()) returning id`);
   const evKind = one(`select udt_name from information_schema.columns where table_name = 'msg_event' and column_name = 'kind'`);
   sql(`insert into msg_event (id, firm_id, outbox_id, kind, occurred_at, detail) values (gen_random_uuid(), '${A}', '${outbox}', enum_first(null::"${evKind}"), now(), '{"to": "x.pf21dfo@example.com"}')`);
+  // FO-14 (Lead 11's ruling on #3701): a "Tell the client" message's words are the person's, cleared under the same narrow exception.
+  sql(`insert into fo_client_update (firm_id, person_id, body, sent_by, state, request_key, request_hash) values ('${A}', '${X.p}', 'Sample words to the client', 'staff:pf21dfo', 'NOT_SENT', 'pf21dfo-update', repeat('d', 64))`);
   const outboxL = one(`insert into msg_outbox (id, audience, firm_id, subject_kind, subject_id, channel, class, state, address, rendered_hash, created_at, updated_at)
     values (gen_random_uuid(), 'FIRM', '${A}', 'FO_PERSON', '${XL.p}', 'EMAIL', 'TRANSACTIONAL', 'SENT', 'xl.pf21dfo@example.com', repeat('c', 64), now(), now()) returning id`);
   sql(`insert into msg_event (id, firm_id, outbox_id, kind, occurred_at, detail) values (gen_random_uuid(), '${A}', '${outboxL}', enum_first(null::"${evKind}"), now(), '{"to": "xl.pf21dfo@example.com"}')`);
@@ -308,6 +310,23 @@ try {
   const untouched = () => one(`select concat_ws('|', (select click_id from fo_lead_attribution where lead_id = '${X.lead}'), (select loser_snapshot::text from fo_dup_merge where id = '${mergeId}'), (select detail::text from msg_event where outbox_id = '${outbox}'))`);
   ok("PF-21d 2b-2 fail (review M2): attribution, merge snapshots and message events refuse the same updates without a claim, with a forged request, a wrong claim time, another person's claim or another column; nothing changed",
     Object.values(others).every((r) => r !== "changed") && untouched() === `Sample-click|{"loser": {"email": "xl.pf21dfo@example.com"}}|{"to": "x.pf21dfo@example.com"}`, others);
+  const updSql = `update fo_client_update set body = 'Erased.' where person_id = '${X.p}'`;
+  const upd: Record<string, string> = {
+    none: asApp(A, "", updSql), forged: asApp(A, flags(uuid(), claimOf(rX)), updSql), wrongClaim: asApp(A, flags(rX, "2026-01-01T00:00:00.000Z"), updSql),
+    otherPerson: asApp(A, flags(rOther, claimOf(rOther)), updSql), duringMerge: asApp(A, `${flags(rX, claimOf(rX))} select set_config('fo_dup.merging', 'on', true);`, updSql),
+    otherColumn: asApp(A, flags(rX, claimOf(rX)), `update fo_client_update set body = 'Erased.', reason = 'x' where person_id = '${X.p}'`),
+    otherWords: asApp(A, flags(rX, claimOf(rX)), `update fo_client_update set body = 'Something else' where person_id = '${X.p}'`),
+    delete: asApp(A, flags(rX, claimOf(rX)), `delete from fo_client_update where person_id = '${X.p}'`),
+  };
+  // The table's owner may update every column, so here only the trigger's own rule refuses another column (review of the column grant).
+  const asOwner = (q: string) => { try { sql(`begin; select set_config('app.firm_id', '${A}', true); ${flags(rX, claimOf(rX))} ${q}; commit`); return "changed"; } catch (e) { return String((e as { stderr?: string }).stderr ?? e).slice(0, 200); } };
+  for (const [k, col] of [["ownerReason", "reason = 'x'"], ["ownerState", "state = 'ACCEPTED', outbox_id = gen_random_uuid()"], ["ownerCase", "case_id = gen_random_uuid()"], ["ownerSender", "sent_by = 'staff:other'"]] as const)
+    upd[k] = asOwner(`update fo_client_update set body = 'Erased.', ${col} where person_id = '${X.p}'`);
+  const updBody = () => one(`select body from fo_client_update where person_id = '${X.p}'`);
+  ok("FO-14 fail (PF-21d's exception): a \"Tell the client\" message refuses the eraser's update without a claim, with a forged request, a wrong claim time, another person's claim, during a merge, another column (as the app, and as the table's owner past the column grant) or other words, and a delete; nothing changed",
+    Object.values(upd).every((r) => r !== "changed") && updBody() === "Sample words to the client", upd);
+  ok("FO-14 pass (PF-21d's exception): with this person's claim, the message's words alone become \"Erased.\" (rolled back here)",
+    asApp(A, flags(rX, claimOf(rX)), `${updSql}; rollback; begin`) === "changed" && updBody() === "Sample words to the client");
   // Review M1: the other tables sharing msg_write_once keep their own refusal and error code (restrict_violation).
   const wording = asApp(A, "", `update msg_consent_wording set id = id where false or true`);
   ok("PF-21d 2b-2 fail (review M1): msg_consent_wording still refuses with its own words (write-once), never a missing-field error", /is write-once/.test(wording) && !/has no field/.test(wording), wording);
@@ -328,6 +347,8 @@ try {
   const xSteps = sql(`select string_agg(note, ' | ') from plat_data_request_event where request_id = '${rX}'`);
   ok("PF-21d 2b-2 pass: through the daily job, the person's notes read \"Erased.\", their lead's attribution words are null, the merge's snapshots are erased, their message's event detail is null, the merged-away record is anonymised",
     run2.partial.includes(rX) && cleared === `Erased.|0|{"erased": true}{"erased": true}|null|-` && /notes 2/.test(xSteps) && /lead attribution 2/.test(xSteps) && /merge recor/.test(xSteps), { cleared, run2, xSteps: xSteps.slice(0, 400) });   // the 300-character note may cut the end of the cleared list (R2-m3); the rows above are the proof
+  ok("FO-14 pass (PF-21d's exception): through the daily job, the person's \"Tell the client\" message reads \"Erased.\" (its step comes after the 300-character note's end, so the words are read, not the note)",
+    one(`select body from fo_client_update where person_id = '${X.p}'`) === "Erased.", one(`select body from fo_client_update where person_id = '${X.p}'`));
   ok("PF-21d 2b-2 pass: what stays kept is said (the messages' addresses, not yet erasable), and the insert-only rows are no longer counted as not yet erasable",
     /Kept \(not yet erasable\): message addresses \(whom each was sent to\) 2/.test(xSteps) && !/notes, attribution, merge and message records/.test(xSteps), xSteps.slice(0, 400));
   const loserRows = one(`select concat_ws('|', (select text from fo_note where person_id = '${XL.p}'), (select coalesce(click_id, 'null') from fo_lead_attribution where lead_id = '${XL.lead}'), (select coalesce(detail::text, 'null') from msg_event where outbox_id = '${outboxL}'))`);
