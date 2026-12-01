@@ -1,19 +1,18 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_27a96680-dfef-4cd5-bbda-03e2186029af Lead 15 · 1 Dec 22:42 IST (took over from Lead 14 local_345e6fe3 at 337k context, past 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
+current_lead: local_d2fa1621-db09-4910-b47d-8e0f56aa63f6 Lead 16 · 1 Dec 23:08 IST (took over from Lead 15 local_27a96680 at high context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 23:12 IST: Lead 15; A557 go 2 started 5 more (14 tonight + Lead 16 standby). Works 74/110.
+updated: 2026-12-01 23:08 IST: Lead 15 hands over to Lead 16 (block below). Works 74/110.
 
 
 ## Earlier hand-overs
 Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-pointers.md` (Lead 5→6, 9→10, 11→12, 12→13).
 
-## Hand-over Lead 14 → Lead 15 (22:42 IST 1 Dec; P-446)
-Done: Lead 15 created its check, started R1.111, R1.36, R1.62, R1.58 lanes and Lead 16 standby. Still open from it (watch #4548, #3840, #4509 → #4484, R1.34 PR body, A553 lane at a free lab slot, FO-7c part 2b row): word for word in `history/STATE-2026-12-01-2318-lead15-handover-14-to-15.md`.
-
-**A557 go 1 (23:0x IST), Lead 15 started 5 cloud lanes:** S1 shaping (task_3d2574e7; drafts rows in design/backlog-drafts-S1-2026-12-02.md, Lead moves them into BACKLOG), qa A (task_46502c08), qa B (task_66136bd9), R1.107 AS-2 (task_5c4542c5), R1.1 on the AWS address (task_85df24df). Go 2 next: F5 (check the R1.34 lane first, it may cover it), AUD-3r a2 (after S1's rows), 3 more wave-4 AWS items (add waves.tsv allow + focus-list rows first), A553 at a lab slot.
-
-**A557 go 2 (23:1x IST):** R1.5 (task_0f674e2c), R1.15 (task_a2f0f126), R1.105 (task_edb94ff8), R1.66 (task_85c0dc9e), R1.97 continuing #2129 (task_798f54c9); waves.tsv allow + focus-list rows added. 14 new lanes tonight. #4547 merge: founder's yes came via the desk, but my copy's merge was refused (auto mode); asked him in the Lead chat.
+## Hand-over Lead 15 → Lead 16 (23:08 IST 1 Dec; P-446)
+**First:** CronCreate `17,47 * * * *` `run lead-watch; read STATE Start here`, CronDelete your gap check (0366ff0f), send Lead 15 (local_27a96680) your CronList, rename "Lead 16 · 1 Dec <IST>", tell the desk local_4bbf3e30, invoke /lead. No standby: start Lead 17 at the founder's next typed line.
+**Hot (desk 23:0x):** (1) #4548 (R1.75) lost its labels after the pr-suites re-run: re-label or cover the unrelated red part so it queues behind #3860/#3840. (2) #4484 (R1.64) waits on #4509 merging, then Lead read + label. (3) #4547 (QA-808 test race fix, holds the queue): founder said "Yes, merge 4547 now (Recommended)" via the desk (P-214); Lead 15's merge and labels were refused by the auto-mode classifier (Undermining Oversight), so the founder was asked to add a permission rule or merge it himself; Lead read posted (comment 7319346491). (4) #3478 (R1.106): needs `size: exception` + the lane's body from review/3478; same refusal; lane parked in lanes-parked.tsv.
+**Started tonight (A557, 14 cloud lanes):** R1.111, R1.36, R1.62, R1.58 qa; S1 shaping (drafts in design/backlog-drafts-S1-2026-12-02.md → move into BACKLOG), qa A, qa B, R1.107, R1.1; R1.5, R1.15, R1.105, R1.66, R1.97 (continues #2129). Owed: A553 lane at a free lab slot (#4497/#4550 hold it), F5 (check the R1.34 lane covers it), AUD-3r a2 after S1's rows, nightly red of 1 Dec 14:56 (run 46616452715), human sample R1.69/R1.76. Founder may type "go" again (A557: ~18 lanes).
+Older (Lead 14 → 15): word for word in `history/STATE-2026-12-01-2318-lead15-handover-14-to-15.md`.
 
 ## Overnight push (A554)
 Lead 14's status at 22:4x IST word for word in `history/STATE-2026-12-01-2243-lead14-overnight-push-block.md`; what is open is in the hand-over block above.
