@@ -8,7 +8,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@prisma/client";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { eraserCases } from "../ports/contracts/erasure-port.contract.ts";
@@ -197,7 +197,28 @@ try {
   exportRow(MGL.p, "READY");
   sql(`update fo_person set merged_into_id = '${MGS.p}', merged_at = now() where id = '${MGL.p}'`);
   const mgs = await erase({ requestId: uuid(), firmId: A, personId: MGS.p });
-  ok("PF-21d 2b fail (break B2, PF-26; #3733 round 7 Nit 2): a READY export of a record merged into the person keeps the person's answer KEPT", mgs.outcome === "KEPT" && /case, complaint or export rows 1/.test(mgs.note), mgs);
+  ok("PF-21d 2b pass (break B2, PF-26; #3733 round 7 Nit 2, a regression guard): a READY export of a record merged into the person keeps the person's answer KEPT", mgs.outcome === "KEPT" && /case, complaint or export rows 1/.test(mgs.note), mgs);
+  // #4534 round 1 I2: one export that read the person and a record merged into them counts once, not once per record.
+  const DS = seed(A, "ds.pf21dfo@example.com", false), DL = seed(A, "dl.pf21dfo@example.com", false);
+  exportRow(DS.p, "READY", [DS.p, DL.p]);
+  sql(`update fo_person set merged_into_id = '${DS.p}', merged_at = now() where id = '${DL.p}'`);
+  const ds = await erase({ requestId: uuid(), firmId: A, personId: DS.p });
+  ok("PF-21d 2b fail (#4534 round 1 I2): one READY export holding the person and their merged record is counted once (rows 1, never 2)", ds.outcome === "KEPT" && /case, complaint or export rows 1(?![0-9])/.test(ds.note), ds);
+  // #4534 round 1 I1: the eraser locks every record it erases before it counts, so an export of a merged record cannot turn
+  // READY between the count and the change. The race, made certain: another session holds the merged record's lock (as
+  // the export's finish step does) and records the export READY before it lets go, while the erasure starts.
+  const SK = seed(A, "sk.pf21dfo@example.com", false), LK = seed(A, "lk.pf21dfo@example.com", false);
+  sql(`update fo_person set merged_into_id = '${SK.p}', merged_at = now() where id = '${LK.p}'`);
+  const xid = uuid();
+  const finishing = spawn(join(BIN, "psql"), [URL_, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-c", `begin; select 1 from fo_person where id = '${LK.p}' for share; select pg_sleep(1.5);
+    insert into platform_person_export (id, firm_id, person_id, requested_by, reason, state, records, file_key, sha256, size_bytes, expires_at, finished_at)
+    values ('${xid}', '${A}', '${LK.p}', '${hostId}', 'Sample reason', 'READY', array['${LK.p}']::uuid[], 'person-export/${xid}/${uuid()}.json', repeat('a', 64), 10, now() + interval '7 days', now()); commit;`], { stdio: "ignore" });
+  const finishedAt = new Promise((r) => finishing.on("exit", r));
+  await new Promise((r) => setTimeout(r, 400));
+  const sk = await erase({ requestId: uuid(), firmId: A, personId: SK.p });
+  const finishedCode = await finishedAt;
+  ok("PF-21d 2b fail (#4534 round 1 I1): an export of a merged record recorded READY while the erasure runs is counted (the eraser locks every record before counting): KEPT, never ERASED",
+    finishedCode === 0 && sk.outcome === "KEPT" && /export rows 1(?![0-9])/.test(sk.note), { finishedCode, sk });
   // M1: a record merged into the person keeps its old words until the person is erased; then it is anonymised too.
   const SURV = seed(A, "surv.pf21dfo@example.com", false), LOSER = seed(A, "loser.pf21dfo@example.com", false);
   sql(`update fo_person set merged_into_id = '${SURV.p}', merged_at = now() where id = '${LOSER.p}'`);

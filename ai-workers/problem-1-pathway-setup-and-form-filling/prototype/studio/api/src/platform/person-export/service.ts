@@ -37,11 +37,16 @@ import { readSetting, TIME_ZONE } from "../settings.ts";
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
 export const PERSON_EXPORT_KEY = "agent/data-export:request";
-/** The records' identity as one fingerprint (names, email, phone; ordered by id), read in `tx`; `lock` takes FOR SHARE. */
+/** The records' identity as one fingerprint (names, email, phone, language, time zone; ordered by id), read in `tx`;
+ *  `lock` takes FOR SHARE. It does not cover a module's own rows: an erasure that clears only those (a second erasure of an
+ *  already anonymised record) is not seen here; the eraser's count covers that order (it locks first). */
 async function identityPrint(tx: Prisma.TransactionClient, firmId: string, records: string[], lock: boolean): Promise<string> {
+  // The person (records[0]) is locked first, as the eraser does, then the rest by id: the two never wait on each other in a
+  // circle (#4534 round 1 Nit 3). A row value keeps NULL, empty and a '|' inside a value apart (break F5).
+  if (lock) await tx.$queryRaw`select 1 from fo_person where firm_id = ${firmId}::uuid and id = ${records[0]}::uuid for share`;
   const q = lock
-    ? tx.$queryRaw<{ k: string }[]>`select md5(concat_ws('|', id, given_names, family_name, email, phone)) as k from fo_person where firm_id = ${firmId}::uuid and id = any(${records}::uuid[]) order by id for share`
-    : tx.$queryRaw<{ k: string }[]>`select md5(concat_ws('|', id, given_names, family_name, email, phone)) as k from fo_person where firm_id = ${firmId}::uuid and id = any(${records}::uuid[]) order by id`;
+    ? tx.$queryRaw<{ k: string }[]>`select md5(row(id, given_names, family_name, email, phone, language, time_zone)::text) as k from fo_person where firm_id = ${firmId}::uuid and id = any(${records}::uuid[]) order by id for share`
+    : tx.$queryRaw<{ k: string }[]>`select md5(row(id, given_names, family_name, email, phone, language, time_zone)::text) as k from fo_person where firm_id = ${firmId}::uuid and id = any(${records}::uuid[]) order by id`;
   return (await q).map((r) => r.k).join(",");
 }
 /** The download's file name: the firm's own day in its zone, never the UTC day (an export at 21:00 in Toronto is that day). */
@@ -222,9 +227,9 @@ export class PersonExports {
 
   /** QUEUED → READY or FAILED with one audit line, in one transaction: "ready" or "failed" as recorded, false when the row
    *  was no longer QUEUED. A READY carries the identity fingerprint the build read (`seen`): the records are locked here
-   *  (FOR SHARE, the eraser takes FOR UPDATE) and read again, and a change since the build's snapshot (an erasure, or any
-   *  edit of a name, email or phone) records FAILED "(changed)" instead, so a READY file never holds words already gone
-   *  (#3733 round 6 F3). Whichever of the two commits first, the other sees it: the eraser then counts this READY row. */
+   *  (FOR SHARE, the eraser takes FOR UPDATE on every record before it counts) and read again; a change since the build's
+   *  snapshot (an erasure that anonymises a record, or any edit of a name, email, phone, language or time zone) records
+   *  FAILED "(changed)" instead (#3733 round 6 F3). If this commits first, the eraser waits and counts this READY row. */
   private async finish(exportId: string, firmId: string, r0: PlatformPersonExport, data: Prisma.PlatformPersonExportUpdateManyMutationInput, made: { sha256: string; records: number } | null, seen?: { records: string[]; print: string }): Promise<"ready" | "failed" | false> {
     return this.d.db.$transaction(async (tx) => {
       if (seen && (await identityPrint(tx, firmId, seen.records, true)) !== seen.print) { data = { state: "FAILED", failedModule: "(changed)", finishedAt: data.finishedAt }; made = null; }
@@ -251,7 +256,7 @@ export class PersonExports {
     if (r?.state === "READY" && r.expiresAt) { await this.d.jobs.schedule(EXPIRE_JOB, r.expiresAt, { exportId }, { key: expireKey(exportId, r.expiresAt), firmId }); return; }
     if (!r || r.state !== "QUEUED") return;
     const r0 = r, now = this.d.now();
-    let made: { bytes: Uint8Array; sha256: string; records: string[]; print: string } | null = null, failedModule: string | null = null;
+    let made: { bytes: Uint8Array; sha256: string; records: string[]; print: string } | null, failedModule: string | null = null;
     try {
       made = await this.d.db.$transaction(async (tx) => {
         await tx.$executeRaw`set transaction read only`;
