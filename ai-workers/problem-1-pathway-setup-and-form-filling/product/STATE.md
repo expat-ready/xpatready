@@ -18,6 +18,7 @@ Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 **Lanes Lead 12 briefed (typed in claude.ai, browser pane works with form_input + Send):** PF-26 lane (cse_01MXNda9Hzk5b4emELbZr2kQ) builds FO-7t-cx (R1.58, money: Lead reads before label); hook lane (cse_01MXNda728TENFbGqMb3ejk4) fixes its hook path then runs its own fresh reviewer for #4497 (A540 gate fix; keep #4497 open); client sign-in lane ends at #3647's label, then R1.62 part 2 (PF-4p p2 + PF-4pw) needs a lane.
 **Founder owes (via the desk):** approvals.yml OK for Resumable uploads part 2 (lane parked in state/lanes-parked.tsv); human sample 18:00 (R1.56, R1.90, R1.69, R1.76; demo at :4400 checked by a 17:45 one-shot in Lead 12, re-check if Lead 12 is gone); closing lab PRs #4485, #4503-#4506 (Lead 12's close was refused by the permission classifier).
 **Known false alarms:** Enforcer C13 (after-read-owed.sh ignores reads from the PR's own login; row LAB-ARO-1); #4520 `fast` fails "NO CAPABILITY: P-886" until decision-impact.sh accepts FO-7s5a (row LAB-DI-1). Both rows are in the desk inbox (side-session-notes/local_a34c06c1…/founder-desk-inbox.md), lab work after 20:00 (A517).
+**After 20:00 (A547):** reopen #4485 and #4503-#4506 (the founder closes them about 18:00).
 **Owed by the Lead:** AUD-3r rows a2/W3b/W4 (lane cse_01MXNda7FFk21DrViCb2JwCP waits); FO-7s3a-n1 and #3887 audit-retry rows; R1.98 lane stopped (read its last report).
 
 ## Hand-over Lead 11 → Lead 12 (1 Dec 13:13 IST)
@@ -27,6 +28,7 @@ Word for word in `history/STATE-2026-12-01-1608-lead12-lead11-handover-block.md`
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A547 | 1 Dec 16:3x (through the Founder desk, A539) | Founder picked "Park them till 20:00 (Recommended)": lab PRs #4485 and #4503-#4506 are closed by the founder himself at about 18:00 with the note "parked for the lab cap, reopen after 20:00, A517"; #4497 stays open. The Lead reopens them after 20:00. Recorded by Lead 12 at 16:39 IST. | in force (reopen after 20:00) |
 | A546 | 1 Dec 16:0x (through the Founder desk, A539) | Founder picked "Accept 74, no gates lowered (Recommended)" as the target for 1 Dec 20:00 IST, on Lead 12's recovery plan (levers: QA-808 #4529, +2 for R1.48 and R1.29; R1.87 #4530, +1, merged). Nothing counts without qa proof on main. Recorded by Lead 12 at 16:07 IST. | in force |
 | A542-A545 | 1 Dec 11:1x-12:0x | word for word in `history/STATE-2026-12-01-1313-lead11-asks-A542-A545.md` (bookings attach to an open prospect; merge keeps message history, R1.29 Partial till QA-808; booking with open lead attaches; every step in the built-in browser) | in force |
 | A537-A541 | 1 Dec 10:1x-10:5x | word for word in `history/STATE-2026-12-01-1211-lead11-asks-A537-A541.md` (R1.79 focus; QA-810 AG02-D6; questions via the desk; gate fix first; PR opener on a GitHub App) | in force |
