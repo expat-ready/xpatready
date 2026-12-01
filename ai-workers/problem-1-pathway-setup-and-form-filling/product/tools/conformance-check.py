@@ -3,7 +3,8 @@
 
 Compares the repository at origin/main (or a --root folder, or another --ref) with the approved manifest
 product/design/engineering-approved-setup.json, read from the same place, item by item:
-  settings  the agents' deny lines in .claude/settings.json (a set: extra lines allowed, a missing one fails); hooks not
+  settings  the agents' deny lines in .claude/settings.json (a set: extra lines allowed, a missing one fails); the allow
+            lines exactly, when the manifest has allow_exact (P-885 (A): an added or removed allow line fails); hooks not
             switched off (disableAllHooks); each required hook entry: event + matcher + type command + command, and its
             "if" exactly as the manifest has it (absent means absent: an added "if" can stop a hook from firing);
   mergify   .mergify.yml: max_parallel_checks, mode, capacities (a key ending in * pins every scope of that family),
@@ -143,6 +144,14 @@ def check_settings(src, m, rules=None):
         found += f"; missing: {', '.join(miss[:5])}" + (f" and {len(miss) - 5} more" if len(miss) > 5 else "")
     out = [item("settings", "settings.deny", "fail" if miss else "pass", f"all {len(want)} required deny lines",
                 found, {"missing": miss})]
+    if "allow_exact" in cfg:  # P-885 (A): the builders' rights are the allow lines, compared exactly (added or removed fails)
+        a, aw = set((d.get("permissions") or {}).get("allow") or []), set(cfg["allow_exact"])
+        extra, gone = sorted(a - aw), sorted(aw - a)
+        out.append(item("settings", "settings.allow", "fail" if extra or gone else "pass",
+                        f"exactly the {len(aw)} approved allow lines",
+                        "as approved" if not (extra or gone) else "; ".join(
+                            x for x in (extra and f"added: {', '.join(extra)}", gone and f"removed: {', '.join(gone)}") if x),
+                        {"added": extra, "removed": gone}))
     off = d.get("disableAllHooks")
     out.append(item("settings", "settings.hooks_on", "fail" if off else "pass", "disableAllHooks absent or false",
                     f"disableAllHooks {json.dumps(off)}" if off is not None else "absent"))

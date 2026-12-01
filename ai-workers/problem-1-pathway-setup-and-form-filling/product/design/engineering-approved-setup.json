@@ -1,7 +1,7 @@
 {
  "_about": "The approved engineering set-up (CK-1, founder asks A151 and A154, 17 Nov 2026). Owned by the tech lead: a change to the set-up is approved first, then this file gets a new version and a change_log row in the same PR as the change. tools/conformance-check.py compares origin/main with it (lists compare as sets: extra lines allowed, a missing one fails) and prints enforced: yes | no. The ruleset item is read only by the heartbeat workflow (the agents' deny list blocks ruleset reads in sessions); 'required': false tolerates no ruleset until the tech lead sets it true after the move (18 Nov).",
- "version": "1.11.0",
- "date": "2026-11-28",
+ "version": "1.12.0",
+ "date": "2026-12-01",
  "owner": "the tech lead",
  "change_log": [
   {
@@ -81,6 +81,12 @@
    "date": "2026-11-28",
    "change": "P-861 (LR-172): P-827's one-time \"pipeline first\" ends; the queue pipeline moves back after product. queue_order becomes verdicts > product > pipeline > records. product's own pipeline-path clause (files ~= ^(?!(...)), the same pattern pipeline selects with) keeps a pipeline-only PR out of product, so it falls through to pipeline; the top-level priority rules near-proven and fixes-main are unchanged and act within their own queue (first among the PRs waiting in it), so a pipeline-only main fix now waits behind product's queue (the tech lead's ruling, Lead 13: within its own queue is enough); pipeline still never sets allow_checks_interruption.",
    "approval": "founder, P-861 (records PR #4073), passed on by the tech lead (Lead 13, 28 Nov): product ahead of pipeline, verdicts first; fixes-main unchanged (first within its own queue)"
+  },
+  {
+   "version": "1.12.0",
+   "date": "2026-12-01",
+   "change": "P-885 (A) drift check: settings.allow_exact, the 4 allow lines of .claude/settings.json on main (the builders' rights: label on Approve, mark ready, re-run failed parts). conformance-check.py compares them exactly; an added or removed allow line turns the heartbeat red.",
+   "approval": "founder P-885 / A533 (A); freeze exception granted by the tech lead (Lead 10, 1 Dec 09:xx IST)"
   }
  ],
  "settings": {
@@ -161,6 +167,12 @@
    "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__copy_file",
    "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__trash_file",
    "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__share_file"
+  ],
+  "allow_exact": [
+   "Bash(gh pr edit * --add-label \"review: approved\")",
+   "Bash(gh pr edit * --remove-label \"review: approved\")",
+   "Bash(gh pr ready *)",
+   "Bash(gh run rerun * --failed)"
   ],
   "hooks_required": [
    {

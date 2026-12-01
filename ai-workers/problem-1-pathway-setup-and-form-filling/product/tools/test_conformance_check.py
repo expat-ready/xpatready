@@ -21,6 +21,7 @@ S, M, C, LIB = ".claude/settings.json", ".mergify.yml", ".github/workflows/ci.ym
 MANIFEST = {
     "version": "9.9.9", "date": "2026-11-17", "owner": "the tech lead", "change_log": [],
     "settings": {"path": S, "deny_required": ["Bash(git push --force*)", "Bash(gh run cancel *)", "Bash(*/rulesets*)"],
+                 "allow_exact": ["Bash(gh pr ready *)", "Bash(gh run rerun * --failed)"],
                  "hooks_required": [
                      {"event": "Stop", "matcher": None, "command": "bash tools/stop-check.sh"},
                      {"event": "PreToolUse", "matcher": "Bash", "if": "Bash(gh pr merge*)",
@@ -58,7 +59,8 @@ def dump(d):
 
 
 def good_files():
-    settings = {"permissions": {"deny": MANIFEST["settings"]["deny_required"] + ["Bash(extra *)"]},
+    settings = {"permissions": {"deny": MANIFEST["settings"]["deny_required"] + ["Bash(extra *)"],
+                                "allow": list(MANIFEST["settings"]["allow_exact"])},
                 "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "bash tools/stop-check.sh"}]}],
                           "PreToolUse": [{"matcher": "Bash", "hooks": [
                               {"type": "command", "if": "Bash(gh pr merge*)", "command": "bash tools/merge-guard.sh"}]}]}}
@@ -155,6 +157,16 @@ class Conformance(unittest.TestCase):
         self.assertEqual([i for i in r["items"] if i["id"] == "settings.deny"][0]["detail"]["missing"],
                          ["Bash(gh run cancel *)"])
         self.assertEqual(r["enforced"], "no")
+
+    def test_builders_allow_lines_compared_exactly(self):  # P-885 (A): the builders' rights drift check
+        self.assertEqual(status(self.check(lambda f: None), "settings.allow"), "pass")
+        r = self.check(edit(S, lambda d: d["permissions"]["allow"].append("Bash(gh pr merge *)")))
+        self.assertEqual(status(r, "settings.allow"), "fail")
+        self.assertEqual([i for i in r["items"] if i["id"] == "settings.allow"][0]["detail"]["added"], ["Bash(gh pr merge *)"])
+        self.assertEqual(r["enforced"], "no")
+        r = self.check(edit(S, lambda d: d["permissions"]["allow"].remove("Bash(gh pr ready *)")))
+        self.assertEqual(status(r, "settings.allow"), "fail")
+        self.assertEqual([i for i in r["items"] if i["id"] == "settings.allow"][0]["detail"]["removed"], ["Bash(gh pr ready *)"])
 
     def test_settings_missing_fails_every_settings_item(self):
         r = self.check(lambda f: f.pop(S))
