@@ -2,7 +2,7 @@
 
 current_lead: local_d2fa1621-db09-4910-b47d-8e0f56aa63f6 Lead 16 · 1 Dec 23:08 IST (took over from Lead 15 local_27a96680 at high context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 02:19 IST: Lead 16 hand-over block written (Lead 17 at founder's first typed line). Works 74/110.
+updated: 2026-12-02 04:48 IST: Lead 16 hand-over block written (Lead 17 at founder's first typed line). Works 74/110.
 
 
 ## Earlier hand-overs
@@ -14,7 +14,7 @@ Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-p
 **Approved, waiting on (1):** #4568 R1.107, #4556 R1.61 (migration+money: Lead diff read owed; review files review/4556), #3478, qa A #4564/#4566/#4569 (+#4571/#4574), #4565 R1.34 (pr-suites first).
 **Held:** #4509 (approvals.yml no-sign-in door, founder A555): no Reviewer line on the PR at all; pr-rules red; needs its lane (cse_01MXNda7BABUD5gLqVYt264g) to run a real reviewer, then Lead read. #4548 R1.75: lane re-dating its migration past 20261201155900.
 **Running lanes:** R1.58 qa session_01MXNda7eXDpv7yYRUuHmfPG · #3861 takeover (R1.95 Works needs it) session_01MXNda6BBPdmPiZNvZYEt4Z · j_111 (R1.111's last piece, #4573) in session_01MXNda8RdMTZxZ2sfCxCbjD · S1 batch 5 (all owed rows) session_01MXNda57e2wdXk4aUUykdoe · R1.62 PF-4pw session_01MXNda7QqCbHv5xUKK9CeHJ · R1.36 session_01MXNda5pGJTNjiRf9yAm4hg · qa A/B. Next at free slots: R1.5, R1.15, R1.105, R1.66, R1.97 (briefs in side-session-notes/local_345e6fe3…/briefs-go2/, refresh the Duplicate check line), R1.113-R1.121 builds.
-**Major:** QA-814 (#4574): a firm made in the app adding a lead by hand first gets a raw 500; fix lane session_01MXNda9BngSkcfFVq77HXPD (seed FO-1a on first use, like booking).
+**Major:** QA-814 fix #4580 (Approve 73be7b6d3; label waits on (1)). Owed rows: firm.created seeds FO-1a + concurrent-first-Add check; founder Q: may an ABANDONED firm's Owner sign in (identity/service.ts:142)?
 **Owed:** money after-reads (Enforcer C13: #4537, #4498, #4482 …), lab note: lab-cap.py counts records-only rows and absent lanes as WIP; board refresh (SLE B).
 
 ## Lead 16 running notes
