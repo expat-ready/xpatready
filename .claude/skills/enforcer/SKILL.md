@@ -9,7 +9,7 @@ Read-only. Never push (except this skill's own branch), label, comment, merge, r
 
 ## Set up (once per session)
 1. Rename the session "Enforcer · 15 checks every 30 min" (set_session_title "self").
-2. CronCreate `12,42 * * * *`, prompt exactly `run enforcer` (session-only; recurring jobs end after 30 days).
+2. CronCreate a one-shot (`recurring: false`) at the next :12 or :42, prompt exactly `run enforcer`. In the Lead's copy a hook (F-6Nov) refuses any recurring job except the Lead's check, so each run schedules the next one-shot (step 6).
 
 ## Each run ("run enforcer")
 1. `get_usage`: read the "Weekly · all models" percent.
@@ -19,6 +19,7 @@ Read-only. Never push (except this skill's own branch), label, comment, merge, r
 3. All PASS: send nothing. Otherwise SendMessage the current Lead (`product/CURRENT-LEAD.md` on origin/main, `current_lead:` line) the FAIL lines only, first line "Enforcer HH:MM IST: n FAIL" (time from `TZ=Asia/Kolkata date`).
 4. Any line `FAIL Enn red …`: one PushNotification to the founder, one line under 200 characters, the red lines only.
 5. A FAIL line that says "unreadable" three runs in a row: tell the Lead which check and why, once.
+6. CronCreate the next one-shot `run enforcer` at the next :12 or :42 (recurring: false).
 
 ## The checks (`enforcer.sh`; exit = number of FAILs)
 | ID | Check | From | Red |
