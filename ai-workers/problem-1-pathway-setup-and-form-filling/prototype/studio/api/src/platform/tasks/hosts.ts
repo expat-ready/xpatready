@@ -40,6 +40,17 @@ export class TaskHosts {
     this.hosts.set(type, host);
   }
   has(type: string): type is HostType { return this.hosts.has(type as HostType); }
+  /** PF-29c (P-806 (2)): the case side's count of unassigned cases this reader may see, for the badge; one module owns it. */
+  private caseQueue: ((reader: StaffContext, db: HostDb) => Promise<number>) | null = null;
+  registerCaseQueue(count: (reader: StaffContext, db: HostDb) => Promise<number>): void {
+    if (this.caseQueue) throw new Error("TaskHosts: the case queue count is already registered");
+    this.caseQueue = count;
+  }
+  /** The unassigned cases this reader may see, or null when no module counts them (a failure is logged, null). */
+  async unassignedCases(reader: StaffContext, db: HostDb): Promise<number | null> {
+    if (!this.caseQueue) return null;
+    try { return await this.caseQueue(reader, db); } catch { this.log.warn("tasks: the case queue count failed"); return null; }
+  }
   /** What this reader may see of these records, keyed `<type>|refKey`. A type with no host sees nothing. */
   async see(reader: StaffContext, items: ({ type: string } & HostRef)[], db: HostDb): Promise<Map<string, HostView>> {
     const out = new Map<string, HostView>();
