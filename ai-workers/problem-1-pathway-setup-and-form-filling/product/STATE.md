@@ -20,6 +20,8 @@ Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A538 | 1 Dec 10:2x IST, to the desk | QA-810: "Team rule AG02-D6 (Recommended)": a known person's new enquiry creates a new lead with the "Asked again" banner and one alert to the owner; nothing links automatically, staff click Link, no automatic "Combined in" (replaces Lead 11's 10:0x answer) | in force; qa lane told |
+| A537 | 1 Dec 10:1x IST, to the desk | "Add R1.79 (Recommended)": R1.79 on focus-list.md; start the A534 statement-fix builder | focus list done; builder starts at his next typed line |
 | A536 | 1 Dec 09:3x IST, to the desk | the founder never opens a Lead (the Lead keeps a standby, hands over by itself); builders do every step but independent review; the Lead does missing steps by hand each check until enforced, measured → P-888 | in force |
 | A535 | 1 Dec 09:2x IST, to the desk | desk items go to founder-desk-inbox.md first, read at the Lead's check boundary, never lost → P-887 | in force |
 | A534 | 1 Dec 09:1x IST, to the desk | "Always whole (Recommended)": a sent statement always covers the whole account, else refused with a clear message; the narrower view on screen only (#3753 gap) → P-886; fix row owed (reports/send.ts, statement-document.ts) | in force, row owed |
