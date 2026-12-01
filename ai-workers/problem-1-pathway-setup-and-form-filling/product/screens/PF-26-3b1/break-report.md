@@ -80,3 +80,48 @@ the person's. This may be intended, because the mail is unconfirmed. If so, the 
 * **Rule 4.** All six declared sections are answered, even when empty (cases 3 and 6).
 
 Breaker: Block 887ad9f720e8c31a8aa6acdd6cbebffe324ef11c
+
+## Round 2: the diff `887ad9f72..2cfa81c2a` (head `2cfa81c2aa1169952dfccac6318946163da525ac`)
+
+**Method.** Same as round 1. I ran a new scratch script,
+`/tmp/claude-0/-home-user-xpatready/0d057834-f4d5-5aa7-bd77-c1cc7ee23505/scratchpad/break2.mts`, against the head's
+`messages.ts`, copied out with `git show` and only its imports re-pointed. The working tree again holds someone else's
+uncommitted edit to `messages.ts`. I did not test it, and I did not run the suite, because the suite would read that edit.
+
+**B1 is fixed.** I re-ran the round 1 reproduction (case R1):
+* R's email and R's address link on the CORPORATE prospect are no longer in P's package, and they are in R's own package.
+* P's own mail is still in P's package after the primary contact moves from P to R (case R1c), and it is not in R's.
+* m2 is fixed: events carry their `detail`, and emails carry every stored column.
+
+**Attempts to get another person's data in again:**
+* **R2. Minor: a family member's address linked to the person's own record.** Staff link spouse Q's address to P2's record
+  ("this address belongs to P2"). P2 and Q are both contacts of the company Beta, and Q is its prospect's primary contact.
+  Q's own work email filed to Beta's prospect, Q's address link on that prospect, and the suppression on Q's address
+  then all go into P2's package.
+  Q's mail on Q's own lead stays out (R2b), and a link of P2's address on Q's lead stays out (R7).
+  I rate this Minor, not a Blocker. It needs both a link that the firm itself recorded as P2's address and a shared
+  company. The exporter follows the firm's own attribution, and without address history on main it cannot tell the two
+  people apart. It is the same class as a shared address (round 1 case 2). The module row should name it.
+* **R3. Minor (by design): a shared role address on a company prospect.** P3's recorded email is the company's
+  `hr@gamma.example`. Colleague S3's mail sent from `hr@` and filed to Gamma's prospect goes into P3's package. The mail
+  carries P3's recorded address, so this follows the stated rule. The module row should name it with R2.
+* **R4. Held: an ended company contact** (`valid_to` in the past). Mail on that company's prospect from P4's own address,
+  or with P4 in cc, is in the package (P4's own correspondence). The other contact T4's mail that does not carry P4's
+  address stays out.
+* **R5. Held: a prospect of a company P5 has no link to.** P5 is only in cc on mail filed to that company's prospect,
+  and it stays out: shared prospects are limited to the person's companies and the prospects where they are primary
+  contact.
+* **R6. Minor (missing data, not a leak): a from address with a display name.** `from_address` has no format check,
+  only lower case and a length limit, so `p sample <p@acme.example>` is accepted. That mail, filed to the company
+  prospect, is missing from P's package because the exporter matches exact addresses. No writer on main sets
+  `msg_email` yet, so this is latent.
+* **Matched by id alone (reviewer I2).** The test files rows under kind words that differ from the exporter's on purpose.
+  Uuids cannot collide across kinds, so this held.
+* **m1 is partly fixed.** A suppression on an address linked to the person's records is now in the package. A former
+  address is still not, because no address history exists on main, as the fix says.
+* **R8. Held: scale.** 200 record ids: 32 ms.
+
+No Blocker or Major in round 2. R2, R3 and R6 are Minor; R2 and R3 should be named in the module row. m3 (unmatched mail)
+is with the Lead.
+
+Breaker: Approve 2cfa81c2aa1169952dfccac6318946163da525ac
