@@ -6,10 +6,14 @@
 // * consent withdrawals: every unsubscribe, STOP or staff withdrawal, stored as its own row (AG-10-24);
 // * messages: every outbox row sent (or stopped) to the person, with its address, class, state, the template and version
 //   it used and its delivery events; the rendered text is not stored on main (only its hash), so only the hash goes out;
-// * emails: every email a connected mailbox filed to the person's record, lead or prospect (PF-19m), its addresses,
-//   subject and times; its body and attachments as the file store's keys (references, as AG-2-93 rule 4 says of documents);
+// * emails: every email a connected mailbox filed to the person's record, lead or own prospect (PF-19m), and, on a company
+//   prospect they are a contact of, those carrying one of their own addresses; every stored column;
+//   its body and attachments as the file store's keys (references, as AG-2-93 rule 4 says of documents);
 // * address links: a staff member's "this address belongs to this record" (PF-19m);
-// * suppressions: the firm's "send nothing more" rows on an address recorded on the person (email lower case, phone E.164).
+// Emails and address links are matched on the filed record's id alone, never on its kind word (`filed_kind`,
+// `record_kind`): no writer on main fixes those words, and the ids are random uuids, so another record's row cannot match
+// (review round 1, I2; the eraser matches the same way).
+// * suppressions: the firm's "send nothing more" rows on the person's own addresses (on their records or linked to them).
 // Never another person's row: every read is by the person's own ids (subject id, filed record id) or the person's own
 // recorded addresses; a family member is a person of their own and is never swept in (rule 3, SA-11-40). Staff in-app
 // notifications (msg_notification) name staff and an item id only, never a person: not a section.
@@ -25,10 +29,6 @@ type Tx = Prisma.TransactionClient;
 const plain = (row: Record<string, unknown>): ExportItem =>
   Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : (v ?? null)])) as ExportItem;
 
-/** The record kinds an email or an address link may be filed to that are this person's (PF-19m's `filed_kind` /
- *  `record_kind` words; the person's record, their leads and their prospects). */
-export const PERSON_RECORD_KINDS = ["fo-person", "fo-lead", "fo-prospect"] as const;
-
 export const messagesExporter: PersonExporter<Tx> = {
   module: "platform.messages",
   declares: ["consents", "consent-withdrawals", "messages", "emails", "address-links", "suppressions"],
@@ -39,28 +39,30 @@ export const messagesExporter: PersonExporter<Tx> = {
     const withdrawals = await tx.msgConsentWithdrawal.findMany({ where: firmScope(s.firmId, subject), orderBy: [{ withdrawnAt: "asc" }, { id: "asc" }] });
     const outbox = await tx.msgOutbox.findMany({ where: firmScope(s.firmId, subject), orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       include: { templateVersion: { select: { version: true, template: { select: { key: true, kind: true, language: true } } } },
-        events: { select: { kind: true, occurredAt: true }, orderBy: [{ occurredAt: "asc" }, { id: "asc" }] } } });
+        events: { orderBy: [{ occurredAt: "asc" }, { id: "asc" }] } } });
 
-    // The person's own records, leads and prospects: what an email or an address link can be filed to about them.
+    // What an email or an address link can be filed to about this person alone: their records, their leads and the
+    // prospects they are the subject of. A company prospect is the company's and its other contacts' too (break round 1,
+    // B1): of what is filed there (the person is its primary contact or a contact of its company), only an email that
+    // carries one of the person's own addresses, or a link of one, is theirs; never because of who is primary contact today.
     const ids = { in: s.records };
-    const leads = await tx.foLead.findMany({ where: firmScope(s.firmId, { personId: ids }), select: { id: true } });
-    const prospects = await tx.foProspect.findMany({ where: firmScope(s.firmId, { OR: [{ subjectPersonId: ids }, { primaryContactPersonId: ids }] }), select: { id: true } });
-    const filed = [
-      { kind: "fo-person", ids: s.records },
-      { kind: "fo-lead", ids: leads.map((l) => l.id) },
-      { kind: "fo-prospect", ids: prospects.map((p) => p.id) },
-    ].filter((f) => f.ids.length);
-    const emails = filed.length ? await tx.msgEmail.findMany({ where: firmScope(s.firmId, { OR: filed.map((f) => ({ filedKind: f.kind, filedId: { in: f.ids } })) }),
-      orderBy: [{ sentAt: "asc" }, { id: "asc" }],
-      select: { id: true, direction: true, fromAddress: true, toAddresses: true, ccAddresses: true, viaAddress: true, subject: true, sentAt: true,
-        threadKey: true, bodyFileKey: true, attachmentFileKeys: true, filedKind: true, filedId: true, filedBy: true, filedAt: true, mailbox: { select: { address: true } } } }) : [];
-    const links = filed.length ? await tx.msgAddressLink.findMany({ where: firmScope(s.firmId, { OR: filed.map((f) => ({ recordKind: f.kind, recordId: { in: f.ids } })) }),
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : [];
-
-    // The addresses recorded on the person's records (email lower case, phone in E.164), for the suppressions on them.
     const people = await tx.foPerson.findMany({ where: firmScope(s.firmId, { id: ids }), select: { email: true, phoneE164: true } });
-    const emailsOf = [...new Set(people.map((p) => p.email?.toLowerCase()).filter((x): x is string => !!x))];
+    const leads = await tx.foLead.findMany({ where: firmScope(s.firmId, { personId: ids }), select: { id: true } });
+    const own = await tx.foProspect.findMany({ where: firmScope(s.firmId, { subjectPersonId: ids }), select: { id: true } });
+    const ownTo = [...s.records, ...leads.map((l) => l.id), ...own.map((p) => p.id)];
+    const ownLinks = await tx.msgAddressLink.findMany({ where: firmScope(s.firmId, { recordId: { in: ownTo } }), orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+    // The person's own addresses: on their records (email lower case, phone in E.164) and linked to them (review m1).
+    const emailsOf = [...new Set([...people.map((p) => p.email?.toLowerCase()), ...ownLinks.map((l) => l.address)].filter((x): x is string => !!x))];
     const phonesOf = [...new Set(people.map((p) => p.phoneE164).filter((x): x is string => !!x))];
+    const companies = (await tx.foCompanyContact.findMany({ where: firmScope(s.firmId, { personId: ids }), select: { companyId: true } })).map((c) => c.companyId);
+    const shared = (await tx.foProspect.findMany({ where: firmScope(s.firmId, { type: "CORPORATE" as const, OR: [{ primaryContactPersonId: ids }, { subjectCompanyId: { in: companies } }] }), select: { id: true } })).map((p) => p.id);
+    const mine = { in: emailsOf };
+    const emails = await tx.msgEmail.findMany({ where: firmScope(s.firmId, { OR: [{ filedId: { in: ownTo } },
+      ...(shared.length && emailsOf.length ? [{ filedId: { in: shared }, OR: [{ fromAddress: mine }, { toAddresses: { hasSome: emailsOf } }, { ccAddresses: { hasSome: emailsOf } }] }] : [])] }),
+      orderBy: [{ sentAt: "asc" }, { id: "asc" }], include: { mailbox: { select: { address: true } } } });
+    const sharedLinks = shared.length && emailsOf.length ? await tx.msgAddressLink.findMany({ where: firmScope(s.firmId, { recordId: { in: shared }, address: mine }) }) : [];
+    const links = [...ownLinks, ...sharedLinks].sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime() || x.id.localeCompare(y.id));
+
     const suppressions = emailsOf.length || phonesOf.length ? await tx.msgSuppression.findMany({
       where: firmScope(s.firmId, { OR: [{ channel: "EMAIL" as const, address: { in: emailsOf } }, { channel: "WHATSAPP" as const, address: { in: phonesOf } }] }),
       orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : [];
