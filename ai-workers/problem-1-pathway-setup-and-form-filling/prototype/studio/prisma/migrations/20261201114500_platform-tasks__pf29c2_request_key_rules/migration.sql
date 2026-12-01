@@ -4,6 +4,8 @@
 -- one trigger; no row or old rule changes. SQLSTATE 23514 (check_violation) for a broken rule.
 --   * one task per (firm, request key); the key and its SHA-256 come together, the key 1-255 visible ASCII characters,
 --     the hash 64 lowercase hex (as plat_complaint, PF-21i), and they never change once the task is made;
+--   * NOT VALID (part 2c review r1 I2): rows already saved are not scanned (part 1 trimmed with String.trim, which keeps
+--     Hangul fillers and blank braille), so no saved row can stop this migration; every new or changed row is checked;
 --   * a title or category has no blank-looking padding (no-break, ideographic and Hangul fillers, blank braille, tab and
 --     line ends), and holds a letter or digit: something remains once ASCII punctuation, spaces, blank-looking and
 --     hidden characters and the emoji blocks are taken out. This backstop does not use the database's locale (Mac, CI and
@@ -21,11 +23,11 @@ ALTER TABLE "plat_task"
   ADD CONSTRAINT "plat_task_request_shape_check" CHECK (
     ("request_key" IS NULL AND "request_hash" IS NULL)
     OR ("request_key" IS NOT NULL AND "request_hash" IS NOT NULL AND "request_key" ~ '^[!-~]{1,255}$' AND "request_hash" ~ '^[0-9a-f]{64}$')),
-  ADD CONSTRAINT "plat_task_title_unpadded_check" CHECK ("title" = btrim("title", U&' \00A0\3000\115F\1160\3164\FFA0\2800\0009\000A\000D')),
-  ADD CONSTRAINT "plat_task_category_unpadded_check" CHECK ("category" IS NULL OR "category" = btrim("category", U&' \00A0\3000\115F\1160\3164\FFA0\2800\0009\000A\000D')),
+  ADD CONSTRAINT "plat_task_title_unpadded_check" CHECK ("title" = btrim("title", U&' \00A0\3000\115F\1160\3164\FFA0\2800\0009\000A\000D')) NOT VALID,
+  ADD CONSTRAINT "plat_task_category_unpadded_check" CHECK ("category" IS NULL OR "category" = btrim("category", U&' \00A0\3000\115F\1160\3164\FFA0\2800\0009\000A\000D')) NOT VALID,
   ADD CONSTRAINT "plat_task_words_check" CHECK (
     char_length(regexp_replace("title", '[\u0001-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u00A0\u00AD\u2000-\u206F\u3000-\u303F\uFEFF\u115F\u1160\u3164\uFFA0\u2800\uFE00-\uFE0F\u2190-\u2BFF\U0001F000-\U0001FAFF\U000E0000-\U000E007F]', '', 'g')) >= 1
-    AND ("category" IS NULL OR char_length(regexp_replace("category", '[\u0001-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u00A0\u00AD\u2000-\u206F\u3000-\u303F\uFEFF\u115F\u1160\u3164\uFFA0\u2800\uFE00-\uFE0F\u2190-\u2BFF\U0001F000-\U0001FAFF\U000E0000-\U000E007F]', '', 'g')) >= 1));
+    AND ("category" IS NULL OR char_length(regexp_replace("category", '[\u0001-\u002F\u003A-\u0040\u005B-\u0060\u007B-\u00A0\u00AD\u2000-\u206F\u3000-\u303F\uFEFF\u115F\u1160\u3164\uFFA0\u2800\uFE00-\uFE0F\u2190-\u2BFF\U0001F000-\U0001FAFF\U000E0000-\U000E007F]', '', 'g')) >= 1)) NOT VALID;
 
 -- One task per firm and request key; tasks made without a key are outside the index.
 CREATE UNIQUE INDEX "plat_task_firm_request_key" ON "plat_task" ("firm_id", "request_key") WHERE "request_key" IS NOT NULL;

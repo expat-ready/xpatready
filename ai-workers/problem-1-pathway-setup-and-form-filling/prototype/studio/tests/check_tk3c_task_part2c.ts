@@ -134,12 +134,15 @@ try {
   ok("C2 fail (merged-away person): a new task on a person merged into another is 422 naming the record; C2 pass: on the survivor it is made (201)", onMerged.status === 422 && onSurvivor.status === 201, [onMerged.body, onSurvivor.status]);
   const padded = await add(OWNER, { title: "\u3164 Call the client \u2800", category: "\u00a0Calls\u3164" });
   const ins = (cols: Record<string, unknown>) => { const c = { firm_id: FA, host_type: "firm", title: "Sample task", created_by: "seed:tk3c", ...cols }; return q(`insert into plat_task (${Object.keys(c).join(", ")}) values (${Object.keys(c).map((_, i) => `$${i + 1}`).join(", ")})`, Object.values(c)).then(() => "ok", (e: { code?: string }) => e.code ?? "error"); };
+  const circled = await add(OWNER, { title: "\u2460" }), ideo = await add(OWNER, { title: "\u3005" }), circledRow = await ins({ title: "\u2460" });
   const rows = { padTitle: await ins({ title: "\u3164Call" }), padCat: await ins({ category: "Calls\u2800" }), emoji: await ins({ title: "😀👍" }), dots: await ins({ title: "…!!" }), catEmoji: await ins({ category: "🔥" }) };
   const words = { cyrillic: await ins({ title: "Позвонить клиенту" }), hindi: await ins({ title: "ग्राहक को कॉल करें" }), arabicDigits: await ins({ title: "٣" }), cjk: await ins({ title: "電話する" }) };
   ok("C2 pass (blank padding): Hangul filler, blank braille and no-break padding is trimmed by the service (201, stored \"Call the client\" and \"Calls\")",
     padded.status === 201 && padded.body.title === "Call the client" && (await q<{ category: string }>("select category from plat_task where id = $1", [padded.body.id]))[0]!.category === "Calls", padded.body);
   ok("C2 fail (the table's rule): a padded title or category, and a title or category of only emoji or punctuation, is refused by the table (23514)", Object.values(rows).every((x) => x === "23514"), rows);
   ok("C2 pass (the table's rule, any locale): Cyrillic, Devanagari, an Arabic-Indic digit and CJK titles are kept", Object.values(words).every((x) => x === "ok"), words);
+  ok("C2 fail (part 2c review r1 I1): a title the table's word check refuses (circled one, an iteration mark alone) is 422 on the field from the service, never a 500; the table refuses it too",
+    circled.status === 422 && ideo.status === 422 && circledRow === "23514", [circled.status, ideo.status, circledRow]);
   const fam = "👩\u200d👩\u200d👧", near = `${"a".repeat(147)}${fam}`, cutNear = cutText(near, 150), fits = cutText(`${"a".repeat(140)}${fam}`, 150);
   ok("C2 pass and fail (whole characters): a family emoji that fits is kept whole; one that would pass 150 is dropped whole (no part of its sequence, no ZWJ left), with \"…\"",
     fits.endsWith(fam) && cutNear === `${"a".repeat(147)}…` && !cutNear.includes("\u200d") && [...cutNear].length <= 150, [[...cutNear].length, cutNear.slice(-3)]);

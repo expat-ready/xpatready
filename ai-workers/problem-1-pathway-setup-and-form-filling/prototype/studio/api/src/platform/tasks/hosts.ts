@@ -86,8 +86,10 @@ export class TaskHosts {
     const byType = new Map<string, HostRef[]>();
     for (const i of items) if (this.has(i.type)) (byType.get(i.type) ?? byType.set(i.type, []).get(i.type)!).push({ id: i.id, contextType: i.contextType, contextId: i.contextId });
     // #4421 carried item: inside a transaction a host's failed query would abort the caller's whole transaction (500), so
-    // each host runs in its own savepoint there, one after another (one connection); outside, all at once.
-    const inTx = !("$connect" in db);   // a transaction client has no $connect (it does carry $transaction)
+    // each host runs in its own savepoint there, one after another (a transaction is one connection, and savepoints nest
+    // in order); outside a transaction the hosts run at once. Prisma's transaction client has no $connect (it does carry
+    // $transaction), which is how the two are told apart.
+    const inTx = !("$connect" in db);
     const ask = async ([type, refs]: [string, HostRef[]]) => {
       const asked = new Set(refs.map(refKey));
       if (inTx) await db.$executeRawUnsafe("savepoint task_host");

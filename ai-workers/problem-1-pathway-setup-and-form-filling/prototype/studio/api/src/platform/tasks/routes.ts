@@ -28,7 +28,7 @@ export class TasksController {
   @Post() @PermissionKeys(KEY.create)
   async create(@Req() r: R, @Body() b: unknown, @Headers(IDEMPOTENCY_HEADER) k: unknown, @Res({ passthrough: true }) res: { status(code: number): unknown }) {
     parse(CreateTask, b);
-    const key = k === undefined ? undefined : readIdempotencyKey(k, "");
+    const key = k === undefined ? undefined : readIdempotencyKey(k, "Send one Idempotency-Key value (1 to 255 visible characters), or no header at all.");
     const out = await this.tasks.create(staffOf(r), b, key);
     if (out[REPEATED]) res.status(200);
     return out;
