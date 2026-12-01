@@ -111,6 +111,9 @@ const PORTAL_SOURCE = "^\\/api\\/portal(\\/|$)", PORTAL_FLAGS = "i";
 const exactPortalPath = (re: RegExp) => re.source === PORTAL_SOURCE && re.flags === PORTAL_FLAGS;
 const isPortal = (path: string) => PORTAL_PATH.test(path);
 const PORTAL_DOORS: Record<string, number> = { "POST /api/portal/session/local": 403 };
+/** PF-4pw: the portal reads with no session (@PortalSignIn), each with its exact answer here: the invitation link check gives
+ *  the one 404 for any link that is not live (this copy has none), to every caller. */
+const PORTAL_READ_DOORS: Record<string, number> = { "GET /api/portal/invitations/:firmKey/:token": 404 };
 /** PF-4f m2: the sign-in doors (@StaffSignIn: no session yet) are a reviewed list, each with the exact status it answers
  *  here (m1). This copy starts without PLATFORM_IDENTITY (the usage line), so the local stand-in's door refuses every
  *  caller with 403 LOCAL_SIGN_IN_OFF (service.ts localSignIn). A new door fails the list check until reviewed. */
@@ -296,12 +299,12 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
   // PF-4p (R1.62): the client portal's routes, asked like PF-4s's.
   ok("PF-4p: the exemption is exactly PORTAL_PATH (source and flags pinned); a widened one fails the pin", exactPortalPath(PORTAL_PATH) && !exactPortalPath(/^\/api\//i) && !exactPortalPath(/^\/api\/portal/i), { source: PORTAL_PATH.source, flags: PORTAL_PATH.flags });
   const portalReads = all.filter((x) => isPortal(x.path)), wrongPortal: string[] = [];
-  for (const r of [...portalReads.map((x) => ({ path: x.path, method: "GET", door: false })), ...portalWrites]) for (const actor of [null, "user-A", "user-O", "user-P"]) {
+  for (const r of [...portalReads.map((x) => ({ path: x.path, method: "GET", door: `GET ${x.path}` in PORTAL_READ_DOORS })), ...portalWrites]) for (const actor of [null, "user-A", "user-O", "user-P"]) {
     const x = await fetch(`http://localhost:${PORT}${r.path.replace(/:id\b/g, "00000000-0000-4000-8000-000000000000")}`, { method: r.method, headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: r.method === "GET" ? undefined : JSON.stringify(r.door ? { firmKey: "sample-firm", email: "nobody@example.test" } : {}) });
     const text = await x.text(); let body: unknown = text; try { body = JSON.parse(text); } catch { /* text */ }
-    if (platformWrong({ status: x.status, body }, r.door ? PORTAL_DOORS[`${r.method} ${r.path}`] ?? -1 : undefined)) wrongPortal.push(`${r.method} ${r.path} as ${actor ?? "nobody"}: ${x.status} ${text.slice(0, 80)}`);
+    if (platformWrong({ status: x.status, body }, r.door ? { ...PORTAL_DOORS, ...PORTAL_READ_DOORS }[`${r.method} ${r.path}`] ?? -1 : undefined)) wrongPortal.push(`${r.method} ${r.path} as ${actor ?? "nobody"}: ${x.status} ${text.slice(0, 80)}`);
   }
-  ok(`PF-4p: the client portal's routes (${portalReads.length} reads, ${portalWrites.length} writes) answer nobody and x-actor alone 401 (the sign-in door: its exact status in PORTAL_DOORS), never data`, portalReads.length >= 1 && portalWrites.length >= 1 && wrongPortal.length === 0, wrongPortal);
+  ok(`PF-4p: the client portal's routes (${portalReads.length} reads, ${portalWrites.length} writes) answer nobody and x-actor alone 401 (the sign-in door: its exact status in PORTAL_DOORS), never data`, portalReads.length >= 1 && portalWrites.length >= 1 && wrongPortal.length === 0 && Object.keys(PORTAL_READ_DOORS).every((k) => portalReads.some((x) => `GET ${x.path}` === k)), wrongPortal);
   ok("PF-4p: the portal sign-in doors in the code are exactly PORTAL_DOORS", JSON.stringify(portalWrites.filter((w) => w.door).map((w) => `${w.method} ${w.path}`).sort()) === JSON.stringify(Object.keys(PORTAL_DOORS).sort()), portalWrites);
   // CS-C1s part 2 (#2169): a runtime read that declares permission keys is marked a case read, but ConfigReadGuard leaves
   // it to PF-4's guard (a staff session only), so it is asked here like a platform route: x-actor never opens it.

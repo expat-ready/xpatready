@@ -40,6 +40,10 @@ function refuseStatus(status: string): never {
   if (status === "REVOKED") return problem(401, "Account closed", ENDED, { code: "CLIENT_REVOKED" });
   return problem(401, "Not active yet", "This portal account is not active yet. Open the invitation your firm sent you.", { code: "CLIENT_NOT_ACTIVE" });
 }
+/** PF-4pw (break M2): a merged-away record's account signs in no more; the firm invites the surviving record. */
+function refuseMerged(): never {
+  return problem(401, "Account moved", "Your firm has updated your client record, so this portal account no longer opens. Contact your firm for a new invitation.", { code: "CLIENT_MERGED" });
+}
 /** The email as stored: NFC, lower case, no space of any kind at either end (the database check refuses any inside). */
 const EDGE_SPACE = new Set([..." \t\n\v\f\r\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u200b\u2028\u2029\u202f\u205f\u3000\ufeff"]);
 const normalEmail = (v: string) => { const c = [...v.normalize("NFC")]; let i = 0, j = c.length; while (i < j && EDGE_SPACE.has(c[i])) i++; while (j > i && EDGE_SPACE.has(c[j - 1])) j--; return c.slice(i, j).join("").toLowerCase(); };   // a scan, not a regex (CodeQL: polynomial regex on input)
@@ -65,6 +69,7 @@ export class ClientIdentity {
       if (!a || !firm) return unauthorized(UNKNOWN, "UNKNOWN_CLIENT");
       if (firm.status === "DELETED") return problem(401, "Portal closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
       if (a.status !== "ACTIVE") return refuseStatus(a.status);
+      if (await this.mergedAway(firmId, a.personId)) return refuseMerged();   // PF-4pw (break M2; FO-9b's columns.ts: "refused at sign-in by the guard's person check")
       if (a.sessionsEndedAt && id.authTime * 1000 <= a.sessionsEndedAt.getTime()) return unauthorized("This session was ended. Sign in again.", "SESSION_ENDED");
       if (!(await firmAllows(firmId, "portal.read"))) return problem(403, "Not available", "This isn't available right now. Contact your firm.", { code: "FIRM_NOT_AVAILABLE" });
       return { accountId: a.id, firmId, firmKey: firm.key, personId: a.personId, email: a.email, authTime: id.authTime, via: id.via };
@@ -85,6 +90,10 @@ export class ClientIdentity {
     enterFirm(firm.id);   // PF-12: the rest of the sign-in runs as this firm
     const a = await this.db.platClientAccount.findFirst({ where: firmScope(firm.id, { email: normalEmail(body.email) }) });
     if (!a) { logPort.warn("client_sign_in_unknown", { firmId: firm.id }); return unauthorized(UNKNOWN, "UNKNOWN_CLIENT"); }   // no account, nothing to name on a line (an email never goes on one)
+    if (a.status === "ACTIVE" && (await this.mergedAway(firm.id, a.personId))) {
+      await this.db.$transaction((tx) => this.line(tx, a, "platform.client.sign_in_refused", "a client's sign-in was refused (the record was merged into another)", { status: "MERGED" }, null, null));
+      return refuseMerged();
+    }
     if (a.status !== "ACTIVE") {
       await this.db.$transaction((tx) => this.line(tx, a, "platform.client.sign_in_refused", `a client's sign-in was refused (account ${a.status.toLowerCase().replace(/_/g, " ")})`, { status: a.status }, null, null));
       return refuseStatus(a.status);
@@ -146,6 +155,11 @@ export class ClientIdentity {
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       select: { id: true, caseNumber: true, createdAt: true, closedAt: true, combination: { select: { label: true } }, stages: { where: { state: "CURRENT" }, select: { clientName: true }, take: 1 } },
     });
+  }
+
+  /** PF-4pw (break M2): the account's person was merged into another record (FO-9b); the account stays with the old record. */
+  private async mergedAway(firmId: string, personId: string) {
+    return !(await this.db.foPerson.findFirst({ where: firmScope(firmId, { id: personId, mergedIntoId: null }), select: { id: true } }));
   }
 
   /** One audit line about a client's account, as the client (person:<id>, CLIENT; AG-15-38), in the caller's transaction. */

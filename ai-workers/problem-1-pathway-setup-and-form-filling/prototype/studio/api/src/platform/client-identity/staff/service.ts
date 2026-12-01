@@ -16,6 +16,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { normaliseAddress } from "../../../../../ports/consent.ts";
 import type { MessagePort, SendResult } from "../../../../../ports/messages.ts";
 import { Db } from "../../../core.ts";
 import { auditEvent } from "../../audit/audit-event.ts";
@@ -35,19 +36,26 @@ export const INVITE_KEY = "agent/portal:invite", MANAGE_KEY = "agent/portal:mana
 export const PORTAL_INVITE_MESSAGES = Symbol.for("platform.PortalInviteMessages");
 /** AG-15-1, BR-4: an invitation link works for 7 days, once. */
 export const INVITATION_DAYS = 7;
+/** The access state lists the newest 20 invitations and says when there are more (moreInvitations). */
+export const HISTORY = 20;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const ACCEPTED: ReadonlySet<SendResult["state"]> = new Set(["QUEUED", "SENT", "DELIVERED"]);
 // One line of ordinary text, as PF-26's reason: a letter or digit, no control or invisible character.
 const Reason = z.string().trim().min(1, "Give a reason.").max(300, "At most 300 characters.").regex(/[\p{L}\p{N}]/u, "Give a reason in words.")
-  .refine((s) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s), "Remove control and invisible characters.");
+  .refine((s) => !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(s), "Remove control and invisible characters.")
+  .refine((s) => !/[^\s@]+@[^\s@]+/.test(s), "Leave email addresses out of the reason: it goes on the audit trail.");
 const WithReason = strict({ reason: Reason });
 const MaybeReason = strict({ reason: Reason.optional() });
 export const hashOf = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
 /** The gate's reason as staff read it: "unsubscribed" for a one-click unsubscribe or STOP, else the row's own words. */
-const plainReason = (r: SendResult) => {
+const plainReason = (r: SendResult): string => {
   const why = r.reason ?? r.state;
-  return /UNSUBSCRIBE|STOP/.test(why) ? "unsubscribed" : /HARD_BOUNCE/.test(why) ? "the address bounced" : /COMPLAINT/.test(why) ? "the client marked an email as spam" : /STAFF/.test(why) ? "the firm stopped emails to this address" : why;
+  if (/UNSUBSCRIBE|STOP/.test(why)) return "unsubscribed";
+  if (/HARD_BOUNCE/.test(why)) return "the address bounced";
+  if (/COMPLAINT/.test(why)) return "the client marked an email as spam";
+  if (/STAFF/.test(why)) return "the firm stopped emails to this address";
+  return "the address cannot receive emails from the firm now";   // any other refusal (the gate's own code stays on the audit line)
 };
 const langOf = (l: string | null) => (/^fr\b/i.test(l ?? "") || /^fran[cç]ais$/i.test(l ?? "") ? "fr" : "en");
 /** The invitation's words (Sample copy; en and fr, AG-15-36). The firm's branding is MessagePort's layout (PF-13). */
@@ -55,6 +63,8 @@ function words(lang: "en" | "fr", firmName: string, link: string) {
   if (lang === "fr") return { subject: `Votre portail client chez ${firmName}`, text: `Bonjour,\n\n${firmName} vous invite à son portail client, où vous suivrez votre dossier.\n\nOuvrez ce lien pour activer votre accès et choisir un mot de passe (valable ${INVITATION_DAYS} jours, une seule fois) :\n${link}\n\nSi vous n'attendiez pas ce courriel, ignorez-le.` };
   return { subject: `Your client portal at ${firmName}`, text: `Hello,\n\n${firmName} has invited you to its client portal, where you can follow your case.\n\nOpen this link to activate your access and choose a password (it works once, for ${INVITATION_DAYS} days):\n${link}\n\nIf you did not expect this email, you can ignore it.` };
 }
+/** A malformed person id is the one 404 before any body is read (PF-28's order). */
+const idOk = (personId: unknown) => { if (typeof personId !== "string" || !UUID.test(personId)) notInFirm("person"); };
 const live = (i: { usedAt: Date | null; voidedAt: Date | null; expiresAt: Date }, now: number) => !i.usedAt && !i.voidedAt && i.expiresAt.getTime() > now;
 
 @Injectable()
@@ -72,6 +82,7 @@ export class ClientPortalAccess {
 
   /** POST invite (agent/portal:invite): a principal applicant with no access yet (AG-15-1, -49, -50). */
   invite(ctx: StaffContext, personId: string, input: unknown) {
+    idOk(personId);
     parseInput(strict({}), input ?? {});
     return this.send(ctx, personId, "invite", (a) => {
       if (a && a.status !== "NOT_INVITED") return refuse(a.status, "invite");
@@ -80,6 +91,7 @@ export class ClientPortalAccess {
 
   /** POST resend (agent/portal:invite): a fresh link; the earlier one is void once the new one is accepted (AG-15-2). */
   resend(ctx: StaffContext, personId: string, input: unknown) {
+    idOk(personId);
     parseInput(strict({}), input ?? {});
     return this.send(ctx, personId, "resend", (a) => {
       if (a?.status !== "PENDING_ACTIVATION") return refuse(a?.status ?? "NOT_INVITED", "resend");
@@ -88,6 +100,7 @@ export class ClientPortalAccess {
 
   /** POST reinvite (agent/portal:manage): a revoked client gets a fresh link (AG-15-8). */
   reinvite(ctx: StaffContext, personId: string, input: unknown) {
+    idOk(personId);
     parseInput(strict({}), input ?? {});
     return this.send(ctx, personId, "reinvite", (a) => {
       if (a?.status !== "REVOKED") return refuse(a?.status ?? "NOT_INVITED", "reinvite");
@@ -96,24 +109,28 @@ export class ClientPortalAccess {
 
   /** POST suspend { reason } (agent/portal:manage): an ACTIVE client is paused; sessions end; data kept (AG-15-4). */
   suspend(ctx: StaffContext, personId: string, input: unknown) {
+    idOk(personId);
     const { reason } = parseInput(WithReason, input);
     return this.move(ctx, personId, ["ACTIVE"], "SUSPENDED", true, "platform.client.suspended", "a client's portal access was paused", reason);
   }
 
   /** POST unsuspend (agent/portal:manage): back to ACTIVE; the client signs in again (earlier sessions stay ended). */
   unsuspend(ctx: StaffContext, personId: string, input: unknown) {
+    idOk(personId);
     const { reason } = parseInput(MaybeReason, input ?? {});
     return this.move(ctx, personId, ["SUSPENDED"], "ACTIVE", false, "platform.client.unsuspended", "a client's portal access was restored", reason);
   }
 
   /** POST revoke { reason? } (agent/portal:manage): every session ends, sign-in is blocked, links void, the record stays (AG-15-6). */
   revoke(ctx: StaffContext, personId: string, input: unknown) {
+    idOk(personId);
     const { reason } = parseInput(MaybeReason, input ?? {});
     return this.move(ctx, personId, ["PENDING_ACTIVATION", "ACTIVE", "SUSPENDED"], "REVOKED", true, "platform.client.revoked", "a client's portal access was revoked", reason);
   }
 
   /** POST sessions/end (agent/portal:manage): the firm signs the client out everywhere (AG-15-7). */
   endSessions(ctx: StaffContext, personId: string, input: unknown) {
+    idOk(personId);
     const { reason } = parseInput(MaybeReason, input ?? {});
     return this.move(ctx, personId, ["ACTIVE", "SUSPENDED"], null, true, "platform.client.sessions_ended", "the firm ended every portal session of a client", reason);
   }
@@ -125,8 +142,10 @@ export class ClientPortalAccess {
     const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${firmKey}) as f`)[0]?.f;
     if (!firmId) return notInFirm("invitation");
     return withFirm(firmId, async () => {
-      const i = await this.db.platClientInvitation.findFirst({ where: firmScope(firmId, { tokenHash: hashOf(token) }), select: { expiresAt: true, usedAt: true, voidedAt: true, account: { select: { status: true } } } });
+      const i = await this.db.platClientInvitation.findFirst({ where: firmScope(firmId, { tokenHash: hashOf(token) }), select: { expiresAt: true, usedAt: true, voidedAt: true, account: { select: { status: true, personId: true } } } });
       if (!i || !live(i, this.clock.now()) || i.account.status !== "PENDING_ACTIVATION") return notInFirm("invitation");
+      // A record merged into another since the invitation: its link no longer works (the survivor is invited afresh).
+      if (!(await this.db.foPerson.findFirst({ where: firmScope(firmId, { id: i.account.personId, mergedIntoId: null }), select: { id: true } }))) return notInFirm("invitation");
       const f = await this.db.platformFirm.findUnique({ where: { id: firmId }, select: { key: true, operatingName: true, status: true } });
       if (!f || f.status === "DELETED") return notInFirm("invitation");
       return { firm: { key: f.key, name: f.operatingName }, expiresAt: i.expiresAt.toISOString() };
@@ -139,40 +158,50 @@ export class ClientPortalAccess {
       const p = await this.person(tx, ctx, personId);
       // One writer per person: two clicks never make two accounts or two live links.
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`portal-access:${firm}:${p.id}`}))`;
-      let a = await this.locked(tx, firm, p.id);
+      const a = await this.locked(tx, firm, p.id);
       allowed(a);
       const [principal] = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from case_client k join runtime_case c on c.client_id = k.id and c.firm_id = k.firm_id where k.firm_id = ${firm}::uuid and k.fo_person_id = ${p.id}::uuid`;
       if (!principal?.n) problem(409, "Not a principal applicant", "Only the principal applicant on a case gets a portal login in Release 1; this person is not the client on any of the firm's cases. The principal applicant handles the family's to-dos, documents and questions.", { code: "NOT_PRINCIPAL" });
-      const email = p.email?.normalize("NFC").trim().toLowerCase();
-      if (!email || !/^[^@\s]+@[^@\s]+$/.test(email)) problem(409, "No email address", "Add this client's email address first: the invitation goes by email.", { code: "NO_EMAIL" });
-      const taken = await tx.platClientAccount.findFirst({ where: firmScope(firm, { email, NOT: { personId: p.id } }), select: { id: true } });
-      if (taken) problem(409, "Email used by another client", "Another client's portal account uses this email address. Give this client their own address.", { code: "EMAIL_TAKEN" });
-      if (!a) {
-        const made = await tx.platClientAccount.create({ data: { id: randomUUID(), firmId: firm, personId: p.id, email, status: "NOT_INVITED" } });
-        a = made as Account;
-      } else if (a.email !== email) {   // a corrected address before the client is active: the invitation goes to the current one
-        await tx.platClientAccount.update({ where: { id: a.id }, data: { email } });
-        a = { ...a, email };
+      // The one form MessagePort sends to and the consent gate looks up (normaliseAddress: NFKC, invisible characters and a
+      // trailing dot removed, lower case), so the duplicate check, the stored account and the send all name one inbox (break M1).
+      if (!p.email) problem(409, "No email address", "Add this client's email address first: the invitation goes by email.", { code: "NO_EMAIL" });
+      let email = "";
+      try { email = normaliseAddress("EMAIL", p.email); } catch { problem(409, "Not a valid email address", "This client's email address cannot receive email. Correct it on the client's record first.", { code: "NO_EMAIL" }); }
+      const taken = await tx.platClientAccount.findFirst({ where: firmScope(firm, { email, NOT: { personId: p.id } }), select: { personId: true } });
+      if (taken) {
+        const merged = !(await tx.foPerson.findFirst({ where: firmScope(firm, { id: taken.personId, mergedIntoId: null }), select: { id: true } }));
+        if (merged) problem(409, "Email held by a merged record", "This address belongs to the portal account of a record that was merged into another. That account no longer opens, but it still holds the address: use another address for this client for now.", { code: "EMAIL_TAKEN" });
+        emailTaken();
       }
       const f = await tx.platformFirm.findUnique({ where: { id: firm }, select: { key: true, operatingName: true } });
       const token = randomBytes(32).toString("base64url"), invitationId = randomUUID(), now = this.clock.now();
       const link = `${publicBaseUrl().replace(/\/+$/, "")}/portal/${encodeURIComponent(f?.key ?? ctx.firmKey)}/activate/${token}`;
       const sent = await this.messages.send(tx, { firmId: firm, person: { kind: "FO_PERSON", id: p.id }, channel: "EMAIL", class: "TRANSACTIONAL", address: email,
         content: words(langOf(p.language), Array.from(f?.operatingName ?? "your firm").slice(0, 90).join(""), link), idempotencyKey: `portal-invitation:${invitationId}` });
-      const accepted = ACCEPTED.has(sent.state), before = { status: a.status };
-      if (!accepted) {
+      const before = { status: a?.status ?? "NOT_INVITED" };
+      if (!ACCEPTED.has(sent.state)) {
+        // Refused: nothing about the account changes (no account made, its address and links untouched; AG-15-1 §13 Q21,
+        // AG-15-2). Only the outbox row (the send path's own record) and this line remain.
         const reason = plainReason(sent);
-        await this.line(tx, firm, by, a.id, "platform.client.invitation_not_sent", `a portal invitation was not sent (${reason})`, { personId: p.id, kind, manual: true, outboxId: sent.outboxId, reason }, before, before);
-        return { accountId: a.id, personId: p.id, sent: false as const, reason, queued: null };
+        await this.line(tx, firm, by, a?.id ?? null, p.id, "platform.client.invitation_not_sent", `a portal invitation was not sent (${reason})`, { kind, manual: true, outboxId: sent.outboxId, reason, gate: sent.reason ?? sent.state }, before, before);
+        return { personId: p.id, sent: false as const, reason, queued: null };
       }
-      // Accepted: earlier live links void, the new link's hash kept, the account waits for activation.
-      const voided = await tx.platClientInvitation.updateMany({ where: firmScope(firm, { accountId: a.id, usedAt: null, voidedAt: null }), data: { voidedAt: new Date(now) } });
-      await tx.platClientInvitation.create({ data: { id: invitationId, firmId: firm, accountId: a.id, tokenHash: hashOf(token), expiresAt: new Date(now + INVITATION_DAYS * 86_400_000), createdBy: by, createdAt: new Date(now) } });
-      await tx.platClientAccount.update({ where: { id: a.id }, data: { status: "PENDING_ACTIVATION" } });
+      // Accepted: the account is made (or takes the current address, before the client is active), earlier live links
+      // void, the new link's hash is kept, and the account waits for activation.
+      const id = a?.id ?? randomUUID();
+      try {
+        if (!a) await tx.platClientAccount.create({ data: { id, firmId: firm, personId: p.id, email, status: "PENDING_ACTIVATION" } });
+        else await tx.platClientAccount.update({ where: { id }, data: { email, status: "PENDING_ACTIVATION" } });
+      } catch (e) {   // another person's account took the address since the check (two staff at once): the unique key says so
+        if ((e as { code?: string }).code === "P2002") emailTaken();
+        throw e;
+      }
+      const voided = await tx.platClientInvitation.updateMany({ where: firmScope(firm, { accountId: id, usedAt: null, voidedAt: null }), data: { voidedAt: new Date(now) } });
+      await tx.platClientInvitation.create({ data: { id: invitationId, firmId: firm, accountId: id, tokenHash: hashOf(token), expiresAt: new Date(now + INVITATION_DAYS * 86_400_000), createdBy: by, createdAt: new Date(now) } });
       const action = { invite: "platform.client.invited", resend: "platform.client.invitation_resent", reinvite: "platform.client.reinvited" }[kind];
       const summary = { invite: "a client was invited to the portal by a staff member", resend: "a client's portal invitation was sent again; the earlier link no longer works", reinvite: "a revoked client was invited to the portal again" }[kind];
-      await this.line(tx, firm, by, a.id, action, summary, { personId: p.id, kind, manual: true, invitationId, outboxId: sent.outboxId, voided: String(voided.count) }, before, { status: "PENDING_ACTIVATION" });
-      return { accountId: a.id, personId: p.id, sent: true as const, reason: null, queued: sent.state === "QUEUED" ? sent.outboxId : null };
+      await this.line(tx, firm, by, id, p.id, action, summary, { kind, manual: true, invitationId, outboxId: sent.outboxId, voided: String(voided.count) }, before, { status: "PENDING_ACTIVATION" });
+      return { personId: p.id, sent: true as const, reason: null, queued: sent.state === "QUEUED" ? sent.outboxId : null };
     }));
     if (out.queued) await this.messages.dispatch(firm, [out.queued]).catch(() => undefined);   // a lost dispatch is the outbox sweep's
     const message = out.sent ? null : `Invitation not ${kind === "resend" ? "re-sent" : "sent"}: ${out.reason}`;
@@ -192,7 +221,7 @@ export class ClientPortalAccess {
       const ended = endSessions ? new Date(Math.max(now, a.lastSignInAt?.getTime() ?? 0, a.sessionsEndedAt?.getTime() ?? 0)) : a.sessionsEndedAt;
       await tx.platClientAccount.update({ where: { id: a.id }, data: { ...(to ? { status: to } : {}), sessionsEndedAt: ended } });
       if (to === "REVOKED") await tx.platClientInvitation.updateMany({ where: firmScope(firm, { accountId: a.id, usedAt: null, voidedAt: null }), data: { voidedAt: new Date(now) } });
-      await this.line(tx, firm, by, a.id, action, summary, { personId: p.id, ...(reason ? { reason } : {}) },
+      await this.line(tx, firm, by, a.id, p.id, action, summary, { ...(reason ? { reason } : {}) },
         { status: a.status, sessionsEndedAt: a.sessionsEndedAt?.toISOString() ?? null }, { status: to ?? a.status, sessionsEndedAt: ended?.toISOString() ?? null });
       return p.id;
     }));
@@ -214,20 +243,22 @@ export class ClientPortalAccess {
 
   private async view(db: Tx | Db, firm: string, p: { id: string }, a: Account | null) {
     const now = this.clock.now();
-    if (!a) return { personId: p.id, status: "NOT_INVITED" as Status, lastSignInAt: null, sessionMayBeOpen: false, invitations: [] };
-    const inv = await db.platClientInvitation.findMany({ where: firmScope(firm, { accountId: a.id }), orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: 20,
+    if (!a) return { personId: p.id, status: "NOT_INVITED" as Status, lastSignInAt: null, sessionMayBeOpen: false, invitations: [], moreInvitations: false };
+    const inv = await db.platClientInvitation.findMany({ where: firmScope(firm, { accountId: a.id }), orderBy: [{ createdAt: "desc" }, { id: "asc" }], take: HISTORY + 1,
       select: { id: true, createdAt: true, createdBy: true, expiresAt: true, usedAt: true, voidedAt: true } });
     const last = a.lastSignInAt?.getTime() ?? 0;
     // The client plane keeps one "ended at" per account, not a row per session (PF-4p part 1): a session may be open when the
     // newest sign-in is after it and within the session's hour.
     const open = a.status === "ACTIVE" && last > (a.sessionsEndedAt?.getTime() ?? 0) && last + CLIENT_LOCAL_TTL_SECONDS * 1000 > now;
     return { personId: p.id, status: a.status, lastSignInAt: a.lastSignInAt?.toISOString() ?? null, sessionMayBeOpen: open,
-      invitations: inv.map((i) => ({ id: i.id, sentAt: i.createdAt.toISOString(), sentBy: i.createdBy, expiresAt: i.expiresAt.toISOString(),
+      moreInvitations: inv.length > HISTORY, invitations: inv.slice(0, HISTORY).map((i) => ({ id: i.id, sentAt: i.createdAt.toISOString(), sentBy: i.createdBy, expiresAt: i.expiresAt.toISOString(),
         state: i.usedAt ? "USED" : i.voidedAt ? "VOIDED" : i.expiresAt.getTime() <= now ? "EXPIRED" : "LIVE" })) };
   }
 
-  private line(tx: Tx, firmId: string, actor: string, accountId: string, action: string, summary: string, detail: Record<string, string | boolean | null>, before: Record<string, string | null> | null, after: Record<string, string | null> | null) {
-    return auditEvent.record(tx, { firmId, actor, action, entity: "platform_client_account", entityKey: accountId, summary, detail: { accountId, ...detail }, before, after });
+  /** One line about a client's portal access, as the staff member: on the account, or on the person when no account exists
+   *  (a first invitation the gate refused). */
+  private line(tx: Tx, firmId: string, actor: string, accountId: string | null, personId: string, action: string, summary: string, detail: Record<string, string | boolean | null>, before: Record<string, string | null> | null, after: Record<string, string | null> | null) {
+    return auditEvent.record(tx, { firmId, actor, action, entity: accountId ? "platform_client_account" : "fo_person", entityKey: accountId ?? personId, summary, detail: { accountId, personId, ...detail }, before, after });
   }
 }
 
@@ -238,6 +269,7 @@ const NEXT: Record<Status, string> = {
   SUSPENDED: "This client's access is paused: restore it, or revoke it.",
   REVOKED: "This client's access is revoked: use Re-invite.",
 };
+const emailTaken = (): never => problem(409, "Email used by another client", "Another client's portal account uses this email address. Give this client their own address.", { code: "EMAIL_TAKEN" });
 /** 409 with the client's current state and what to do instead. */
 function refuse(status: Status | string, verb: string): never {
   return problem(409, "Not possible now", `You cannot ${verb.replace(/_/g, " ")} now. ${NEXT[status as Status] ?? ""}`.trim(), { code: "PORTAL_STATE", status });

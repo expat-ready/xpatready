@@ -92,17 +92,19 @@ try {
   const W = randomUUID(), CMB = randomUUID();
   // Firm A: Client A (principal), Client F (French, principal), a family member (no case), Client U (unsubscribed), Client I
   // (imported by staff), Client N (no email); firm B: Client C.
-  const [PA, PF, PM, PU, PI, PN, PC] = Array.from({ length: 7 }, () => randomUUID());
+  const [PA, PF, PM, PU, PI, PN, PC, PV, PX, PJ, PW, PE, PG] = Array.from({ length: 13 }, () => randomUUID());
   const people: [string, string, string, string | null, string | null][] = [[PA, FA, "A", "client.a@example.test", null], [PF, FA, "F", "client.f@example.test", "fr"],
-    [PM, FA, "M", "family.m@example.test", null], [PU, FA, "U", "client.u@example.test", null], [PI, FA, "I", "client.i@example.test", null], [PN, FA, "N", null, null], [PC, FB, "C", "client.c@example.test", null]];
-  const principals = [PA, PF, PU, PI, PN, PC];
+    [PM, FA, "M", "family.m@example.test", null], [PU, FA, "U", "client.u@example.test", null], [PI, FA, "I", "client.i@example.test", null], [PN, FA, "N", null, null], [PC, FB, "C", "client.c@example.test", null],
+    [PV, FA, "V", "client.v@example.test", null], [PX, FA, "X", "client.a@example.test", null],
+    [PJ, FA, "J", "joe@example.test", null], [PW, FA, "W", "\uff4aoe@example.test.", null], [PE, FA, "E", "\u00e9lodie@example.test", null], [PG, FA, "G", "client.g@example.test", null]];
+  const principals = [PA, PF, PU, PI, PN, PC, PV, PX, PJ, PW, PE, PG];
   sql(`set session_replication_role = replica;
     insert into fo_sales_setup (firm_id) values ('${FA}'), ('${FB}');
     insert into fo_person (id, firm_id, given_names, family_name, email, language, created_by, updated_at) values ${people.map(([id, f, n, e, l]) => `('${id}', '${f}', 'Client', '${n}', ${e ? `'${e}'` : "null"}, ${l ? `'${l}'` : "null"}, '${id === PI ? "staff:import-run" : "seed:pf4pw"}', now())`).join(", ")};
     insert into combination (id, workspace_id, program_def_id, combination_key, label, participants, created_by) values ('${CMB}', '${W}', '${randomUUID()}', 'pf4pw', 'Sample work permit', '[]', 'seed:pf4pw');
     ${principals.map((p, n) => { const k = randomUUID(), f = p === PC ? FB : FA, key = p === PC ? "sample-solo" : "sample-firm";
       return `insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ('${k}', '${W}', '${key}', '${f}', ${n + 1}, 'Client', 'PERSON', '${p}', 'seed:pf4pw');
-        insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, client_id, firm_key, firm_id, created_at, status) values ('${randomUUID()}', '${W}', '${CMB}', 'user-P', 'seed:pf4pw', 'C-2026-0000${n + 1}', '${k}', '${key}', '${f}', now(), 'OPEN');`; }).join("\n")}
+        insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, client_id, firm_key, firm_id, created_at, status) values ('${randomUUID()}', '${W}', '${CMB}', 'user-P', 'seed:pf4pw', 'C-2026-${String(n + 1).padStart(5, "0")}', '${k}', '${key}', '${f}', now(), 'OPEN');`; }).join("\n")}
     insert into msg_firm (firm_id) values ('${FA}') on conflict do nothing;
     insert into msg_suppression (id, firm_id, channel, address, reason, created_by) values (gen_random_uuid(), '${FA}', 'EMAIL', 'client.u@example.test', 'UNSUBSCRIBE', 'seed:pf4pw');
     set session_replication_role = origin;`);
@@ -127,7 +129,7 @@ try {
   const [tOwner, tOfficer, tReadOnly, tOther] = [await staff("sample-firm", "user-R"), await staff("sample-firm", "user-O"), await staff("sample-firm", "user-T"), await staff("sample-solo", "user-S")];
   const act = (t: string, p: string, verb: string, body: unknown = {}) => call(base, verb === "state" ? "GET" : "POST", `/api/platform/clients/${p}/portal${verb === "state" ? "" : `/${verb}`}`, { token: t, body: verb === "state" ? undefined : body });
   const clientSignIn = (email: string, firmKey = "sample-firm") => call(base, "POST", "/api/portal/session/local", { body: { firmKey, email } });
-  const lines = (personId: string, action: string) => Number(sql(`select count(*) from audit_event where entity = 'platform_client_account' and detail->>'personId' = '${personId}' and action = '${action}'`));
+  const lines = (personId: string, action: string) => Number(sql(`select count(*) from audit_event where entity in ('platform_client_account', 'fo_person') and detail->>'personId' = '${personId}' and action = '${action}'`));
   const outbox = (personId: string) => sql(`select coalesce(string_agg(state::text || ' ' || class::text, ','), '') from msg_outbox where subject_id = '${personId}'`);
   /** The newest invitation email's words for a person (the rendered message MessagePort stored). */
   const mailOf = async (personId: string) => {
@@ -196,11 +198,49 @@ try {
   ok("PF-4pw DW5 fail: an unsubscribed address is not sent: \"Invitation not sent: unsubscribed\"; the client stays not invited, no link kept",
     unsub.status === 200 && unsub.body.sent === false && unsub.body.message === "Invitation not sent: unsubscribed" && unsub.body.status === "NOT_INVITED" && unsub.body.invitations.length === 0 && outbox(PU) === "SUPPRESSED TRANSACTIONAL", unsub.body);
   ok("PF-4pw DW5 pass: the refused send is one audit line \"not sent\" with its reason", lines(PU, "platform.client.invitation_not_sent") === 1 && lines(PU, "platform.client.invited") === 0);
+  ok("PF-4pw DW5 fail (review I1): a refused first invite makes no account (nothing holds the address)", sql(`select count(*) from platform_client_account where person_id = '${PU}'`) === "0");
   sql(`alter table msg_suppression disable trigger user; delete from msg_suppression where address = 'client.u@example.test'; alter table msg_suppression enable trigger user`);
   ok("PF-4pw DW5 pass: once the address may receive it, the invitation goes (the gate passes TRANSACTIONAL)", (await act(tOwner, PU, "invite")).body.status === "PENDING_ACTIVATION");
   sql(`insert into msg_suppression (id, firm_id, channel, address, reason, created_by) values (gen_random_uuid(), '${FA}', 'EMAIL', 'client.u@example.test', 'UNSUBSCRIBE', 'seed:pf4pw')`);
   const tu = tokenIn((await mailOf(PU))?.text ?? ""), reU = await act(tOwner, PU, "resend");
   ok("PF-4pw DW5 fail: a resend the gate refuses changes nothing: \"Invitation not re-sent: unsubscribed\", the earlier link still works (AG-15-2)", reU.body.message === "Invitation not re-sent: unsubscribed" && reU.body.status === "PENDING_ACTIVATION" && (await linkCheck(tu)).status === 200, reU.body);
+
+  // Review I1: the person's address changes to a suppressed one, then a resend the gate refuses: the account keeps its address
+  // and the earlier link still works.
+  await act(tOwner, PV, "invite");
+  const tv = tokenIn((await mailOf(PV))?.text ?? "");
+  sql(`set session_replication_role = replica; update fo_person set email = 'client.v.new@example.test' where id = '${PV}'; set session_replication_role = origin;
+    insert into msg_suppression (id, firm_id, channel, address, reason, created_by) values (gen_random_uuid(), '${FA}', 'EMAIL', 'client.v.new@example.test', 'UNSUBSCRIBE', 'seed:pf4pw')`);
+  const reV = await act(tOwner, PV, "resend");
+  ok("PF-4pw DW5 fail (review I1): a refused resend to a changed, suppressed address changes nothing: the account's address, its status and the earlier link",
+    reV.body.sent === false && sql(`select email || ' ' || status from platform_client_account where person_id = '${PV}'`) === "client.v@example.test PENDING_ACTIVATION" && (await linkCheck(tv)).status === 200, reV.body);
+  sql(`set session_replication_role = replica; update fo_person set email = 'client.v2@example.test' where id = '${PV}'; set session_replication_role = origin`);
+  const reV2 = await act(tOwner, PV, "resend");
+  ok("PF-4pw DW4 pass: an accepted resend after a corrected address goes to the new address, which the account now holds; the old link is void",
+    reV2.body.sent === true && (await mailOf(PV))?.to === "client.v2@example.test" && sql(`select email from platform_client_account where person_id = '${PV}'`) === "client.v2@example.test" && (await linkCheck(tv)).status === 404, reV2.body);
+  const taken = await act(tOwner, PX, "invite");
+  ok("PF-4pw DW2 fail: a second principal with an address another client's account holds → 409 EMAIL_TAKEN, nothing sent", taken.status === 409 && taken.body.code === "EMAIL_TAKEN" && outbox(PX) === "", taken.body);
+
+  // Break M1: one inbox, however the address is spelt (MessagePort's normaliseAddress is the one form).
+  ok("PF-4pw DW3 pass: Joe is invited", (await act(tOwner, PJ, "invite")).body.status === "PENDING_ACTIVATION");
+  const look = await act(tOwner, PW, "invite");
+  ok("PF-4pw DW2 fail (break M1): a lookalike of Joe's address (a fullwidth letter and a trailing dot) → 409 EMAIL_TAKEN, never a second link to the same inbox", look.status === 409 && look.body.code === "EMAIL_TAKEN" && outbox(PW) === "", look.body);
+  // Break M3: ordinary input never answers 500.
+  const accent = await act(tOwner, PE, "invite");
+  ok("PF-4pw DW2 fail (break M3): an address that cannot receive email (an accented local part) → 409 NO_EMAIL, nothing sent", accent.status === 409 && accent.body.code === "NO_EMAIL" && outbox(PE) === "", accent.body);
+  // Break M2: a record merged into another: its link and its account no longer open.
+  const merge = (on: boolean) => sql(`set session_replication_role = replica; update fo_person set merged_into_id = ${on ? `'${PA}'` : "null"}, merged_at = ${on ? "now()" : "null"} where id = '${PG}'; set session_replication_role = origin`);
+  await act(tOwner, PG, "invite");
+  const tg = tokenIn((await mailOf(PG))?.text ?? "");
+  ok("PF-4pw DW3 pass: G's link works before the merge", (await linkCheck(tg)).status === 200);
+  merge(true);
+  ok("PF-4pw DW10 fail (break M2): once G's record is merged into another, G's link → 404", (await linkCheck(tg)).status === 404);
+  merge(false);
+  sql(`update platform_client_account set status = 'ACTIVE' where person_id = '${PG}'`);
+  const tG = String((await clientSignIn("client.g@example.test")).body.token);
+  merge(true);
+  const gMe = await call(base, "GET", "/api/portal/me", { token: tG }), gIn = await clientSignIn("client.g@example.test");
+  ok("PF-4pw DW10 fail (break M2): a merged-away record's live session → 401 and its sign-in is refused (CLIENT_MERGED)", gMe.status === 401 && gMe.body.code === "CLIENT_MERGED" && gIn.status === 401 && gIn.body.code === "CLIENT_MERGED", [gMe.body, gIn.body]);
 
   // DW6: suspend / unsuspend (Client A activated: activation is the next part, so the account is made ACTIVE directly)
   sql(`update platform_client_invitation set used_at = now() where token_hash = encode(sha256(convert_to('${t2b}', 'UTF8')), 'hex'); update platform_client_account set status = 'ACTIVE' where person_id = '${PA}'`);
@@ -209,7 +249,8 @@ try {
   ok("PF-4pw DW9 pass: the access state shows ACTIVE, the last sign-in and a session that may be open", await act(tReadOnly, PA, "state").then((r) => r.body.status === "ACTIVE" && !!r.body.lastSignInAt && r.body.sessionMayBeOpen === true));
   const offSuspend = await act(tOfficer, PA, "suspend", { reason: "Unpaid invoice" });
   ok("PF-4pw DW1 fail: a Case Officer (no agent/portal:manage) suspending → 403, the client still reads", offSuspend.status === 403 && (await call(base, "GET", "/api/portal/me", { token: tA })).status === 200, offSuspend.body);
-  const noReason = await act(tOwner, PA, "suspend", {}), blank = await act(tOwner, PA, "suspend", { reason: " ​ " });
+  const noReason = await act(tOwner, PA, "suspend", {}), blank = await act(tOwner, PA, "suspend", { reason: " \u200b " }), withEmail = await act(tOwner, PA, "suspend", { reason: "ask boss@firm.test" });
+  ok("PF-4pw DW6 fail (break M3): a reason holding an email address → 422 (it would go on the audit trail), never a 500", withEmail.status === 422, withEmail.body);
   ok("PF-4pw DW6 fail: suspend without a reason, or with only spaces and an invisible character → 422 naming the field", noReason.status === 422 && blank.status === 422 && /reason/.test(noReason.text), [noReason.body, blank.body]);
   const sus = await act(tOwner, PA, "suspend", { reason: "Unpaid invoice" });
   const nextReq = await call(base, "GET", "/api/portal/me", { token: tA }), signInSus = await clientSignIn("client.a@example.test");
