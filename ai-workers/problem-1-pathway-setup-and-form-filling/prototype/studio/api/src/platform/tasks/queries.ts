@@ -10,7 +10,7 @@ import { z } from "zod";
 import { firmScope } from "../firm-scope.ts";
 import { forbidden, type StaffContext } from "../identity/keys.ts";
 import { KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
-import { HOST_TYPES } from "./hosts.ts";
+import { HOST_TYPES, type HostView } from "./hosts.ts";
 import { edgesAt, rangeOf, windowOf, WINDOW_WORDS, WINDOWS, type Edges, type Window } from "./windows.ts";
 
 export const STATUSES = ["OPEN", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
@@ -24,9 +24,9 @@ const list = <T extends readonly [string, ...string[]]>(values: T) => z.string()
 const Cursor = z.string().max(200).transform((v, ctx) => {
   try {
     const c = JSON.parse(Buffer.from(v, "base64url").toString("utf8")) as { d: unknown; i: unknown };
-    // #4470 review I3: a due time in the years a due date may have (2000-2100), else a forged link reaches PostgreSQL.
+    // #4470 review I3: a due time near the years a due date may have (2000-2100 local, so 1999-2101 in UTC; break r2 m2), else a forged link reaches PostgreSQL.
     const d = typeof c.d === "string" ? new Date(c.d) : null, y = d?.getUTCFullYear() ?? 0;
-    if ((c.d === null || (d && !Number.isNaN(d.getTime()) && y >= 2000 && y <= 2100)) && typeof c.i === "string" && UUID.test(c.i)) return { d, i: c.i.toLowerCase() };
+    if ((c.d === null || (d && !Number.isNaN(d.getTime()) && y >= 1999 && y <= 2101)) && typeof c.i === "string" && UUID.test(c.i)) return { d, i: c.i.toLowerCase() };
   } catch { /* below */ }
   ctx.addIssue({ code: "custom", message: "A page link from this list" }); return z.NEVER;
 }).optional();
@@ -72,11 +72,14 @@ export class TaskQueries {
     const zone = await this.tasks.readerZone(s), e = edgesAt(this.now(), zone);
     const me = s.staffId, actor = this.tasks.actor(s);
     const who: Prisma.PlatTaskWhereInput = q.who === "by" ? { createdBy: actor, OR: [{ assigneeStaffId: null }, { assigneeStaffId: { not: me } }] } : { assigneeStaffId: me };
-    let where = firmScope(s.firmId, { AND: [who, ...filtered(q, e, false)] }) as Prisma.PlatTaskWhereInput;
-    // #4470 review I2: a record filter keeps only tasks whose record the reader can see, so a Restricted task's record
-    // type or id is never confirmed by being listed (AG-13-67 (c)); the total counts the same set.
-    if (q.hostType || q.hostId) where = { AND: [where, { id: { in: [...(await this.visibleIds(s, where))] } }] };
+    const where = firmScope(s.firmId, { AND: [who, ...filtered(q, e, false)] }) as Prisma.PlatTaskWhereInput;
     const take = q.limit ?? 50;
+    // #4470 review I2 (break r2 M1): a record filter lists only tasks whose record the reader can see, so a Restricted
+    // task's record type or id is never confirmed by being listed (AG-13-67 (c)); read like Unassigned, page by page.
+    if (q.hostType || q.hostId) {
+      const got = await this.scan(s, where, q.cursor, take), counted = await this.countVisible(s, where);
+      return { items: (await this.tasks.views(s, got.rows)).map((v) => this.item(v, e)), total: counted.total, ...(counted.capped ? { totalCapped: true } : {}), next: got.next, zone };
+    }
     const [rows, total] = await Promise.all([
       this.deps.db.platTask.findMany({ where: { AND: [where, after(q.cursor)] }, orderBy: ORDER, take: take + 1 }),
       this.deps.db.platTask.count({ where }),
@@ -94,13 +97,28 @@ export class TaskQueries {
   private unassignedWhere(s: StaffContext, f: Common, e: Edges): Prisma.PlatTaskWhereInput {
     return firmScope(s.firmId, { AND: [{ assigneeStaffId: null }, { OR: [{ contextType: null }, { contextType: { not: "LEAD" } }] }, ...filtered(f, e, true)] }) as Prisma.PlatTaskWhereInput;
   }
-  /** The ids among `where`'s rows (at most COUNT_CAP) whose record this reader can see. */
-  private async visibleIds(s: StaffContext, where: Prisma.PlatTaskWhereInput): Promise<Set<string>> {
-    const rows = await this.deps.db.platTask.findMany({ where, select: { id: true, hostType: true, hostId: true, contextType: true, contextId: true }, orderBy: ORDER, take: COUNT_CAP });
-    return new Set((await this.tasks.hostsOf(s, rows as TaskRow[])).keys());
+  /** Rows of `where` after `cursor` whose record this reader can see, up to `take`, reading at most COUNT_CAP rows (in
+   *  batches of at least 200) before giving a short page; `next` resumes after the last row given or read. */
+  private async scan(s: StaffContext, where: Prisma.PlatTaskWhereInput, from: { d: Date | null; i: string } | undefined, take: number): Promise<{ rows: TaskRow[]; hosts: Map<string, HostView>; next: string | null }> {
+    const kept: TaskRow[] = [], seen = new Map<string, HostView>(), batch = Math.max(take * 2, 200);
+    let cursor = from, scanned: TaskRow | null = null, stopped: TaskRow | null = null, exhausted = false;
+    for (let read = 0; read < COUNT_CAP && !stopped && !exhausted; read += batch) {
+      const rows = await this.deps.db.platTask.findMany({ where: { AND: [where, after(cursor)] }, orderBy: ORDER, take: batch });
+      exhausted = rows.length < batch;
+      const hosts = await this.tasks.hostsOf(s, rows);
+      for (const r of rows) {
+        scanned = r;
+        const h = hosts.get(r.id);
+        if (h) { kept.push(r); seen.set(r.id, h); }
+        if (kept.length === take) { stopped = r; exhausted = exhausted && r === rows[rows.length - 1]; break; }
+      }
+      if (scanned) cursor = { d: scanned.dueAt, i: scanned.id };
+    }
+    const nextRow = exhausted ? null : stopped ?? scanned;
+    return { rows: kept, hosts: seen, next: nextRow ? cursorOf(nextRow) : null };
   }
-  /** How many unassigned tasks this reader may see, up to COUNT_CAP rows read (host columns only). */
-  private async countUnassigned(s: StaffContext, where: Prisma.PlatTaskWhereInput): Promise<{ total: number; capped: boolean }> {
+  /** How many of `where`'s rows this reader can see the record of, up to COUNT_CAP rows read (host columns only). */
+  private async countVisible(s: StaffContext, where: Prisma.PlatTaskWhereInput): Promise<{ total: number; capped: boolean }> {
     const rows = await this.deps.db.platTask.findMany({ where, select: { id: true, hostType: true, hostId: true, contextType: true, contextId: true }, orderBy: ORDER, take: COUNT_CAP + 1 });
     const hosts = await this.tasks.hostsOf(s, rows.slice(0, COUNT_CAP) as TaskRow[]);
     return { total: hosts.size, capped: rows.length > COUNT_CAP };
@@ -112,27 +130,11 @@ export class TaskQueries {
     const q = parse(UnassignedQuery, query);
     const zone = await this.tasks.readerZone(s), e = edgesAt(this.now(), zone);
     const where = this.unassignedWhere(s, q, e), take = q.limit ?? 50;
-    const items: TaskView[] = [];
-    let cursor = q.cursor, scanned: TaskRow | null = null, stopped: TaskRow | null = null, exhausted = false;
-    // #4470 break m3: read up to COUNT_CAP rows before giving a short page, so hidden records rarely leave a page empty.
-    const batch = Math.max(take * 2, 200);
-    for (let read = 0; read < COUNT_CAP && !stopped && !exhausted; read += batch) {
-      const rows = await this.deps.db.platTask.findMany({ where: { AND: [where, after(cursor)] }, orderBy: ORDER, take: batch });
-      exhausted = rows.length < batch;
-      const hosts = await this.tasks.hostsOf(s, rows);
-      for (const r of rows) {
-        scanned = r;
-        const h = hosts.get(r.id);
-        if (h) items.push(this.tasks.view(r, h, null));
-        if (items.length === take) { stopped = r; exhausted = exhausted && r === rows[rows.length - 1]; break; }
-      }
-      if (scanned) cursor = { d: scanned.dueAt, i: scanned.id };
-    }
-    // The next page starts after the last row given, or after the last row read when the read limit ran out first.
-    const nextRow = exhausted ? null : stopped ?? scanned;
-    const { total, capped } = await this.countUnassigned(s, where);
-    return { items: items.map((v) => this.item(v, e)), total, ...(capped ? { totalCapped: true } : {}), next: nextRow ? cursorOf(nextRow) : null, zone };
+    const got = await this.scan(s, where, q.cursor, take);
+    const { total, capped } = await this.countVisible(s, where);
+    return { items: got.rows.map((r) => this.item(this.tasks.view(r, got.hosts.get(r.id)!, null), e)), total, ...(capped ? { totalCapped: true } : {}), next: got.next, zone };
   }
+
 
   /** GET home (AG-11-115, BR-11): mine, open, due by the end of today in my zone; urgent or overdue first (oldest due
    *  first), then by due time; at most 20 with the total, the same set as My Tasks' "Due today or overdue". */
@@ -149,7 +151,7 @@ export class TaskQueries {
    *  `agent/case:assign` holders; null where the reader holds neither key's count (no badge). */
   async badge(s: StaffContext): Promise<{ tasks: number | null; cases: number | null; tasksCapped?: boolean }> {
     const e = edgesAt(this.now(), "UTC");   // no window filter: the zone does not change the set
-    const t = s.keys.includes(KEY.assign) ? await this.countUnassigned(s, this.unassignedWhere(s, {}, e)) : null;
+    const t = s.keys.includes(KEY.assign) ? await this.countVisible(s, this.unassignedWhere(s, {}, e)) : null;
     const cases = s.keys.includes(CASE_ASSIGN) ? await this.deps.hosts.unassignedCases(s, this.deps.db) : null;
     return { tasks: t ? t.total : null, cases, ...(t?.capped ? { tasksCapped: true } : {}) };
   }

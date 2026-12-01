@@ -103,11 +103,13 @@ export class Tasks {
   private has(s: StaffContext, k: string) { return s.keys.includes(k); }
   private mine(s: StaffContext, r: Row) { return r.assigneeStaffId === s.staffId || r.createdBy === this.actor(s); }
   /** Who may read a task (BR-3, AG-13-67): its assignee or maker always; anyone else needs the host visible and view.all,
-   *  or, for an open unassigned task, agent/task:assign (AG-13-62: the Unassigned list is theirs to hand out; #4470 break M1). */
-  canRead(s: StaffContext, r: Pick<Row, "assigneeStaffId" | "createdBy" | "status">, host: HostView | null | undefined): boolean {
+   *  or, for an open unassigned task that is not a lead's, agent/task:assign (AG-13-62: the Unassigned list is theirs to hand
+   *  out; #4470 break M1). A closed one is view.all's (AG-13-62 lists open tasks only; break r2 m4). */
+  canRead(s: StaffContext, r: Pick<Row, "assigneeStaffId" | "createdBy" | "status" | "contextType">, host: HostView | null | undefined): boolean {
     if (r.assigneeStaffId === s.staffId || r.createdBy === this.actor(s)) return true;
     if (!host) return false;
-    return this.has(s, KEY.all) || (this.has(s, KEY.assign) && r.assigneeStaffId === null && (OPEN_STATUSES as readonly string[]).includes(r.status));
+    // Break r2 m1: a lead's task is not in Unassigned (AG-2-13c's own list), so :assign alone does not open it.
+    return this.has(s, KEY.all) || (this.has(s, KEY.assign) && r.assigneeStaffId === null && r.contextType !== "LEAD" && (OPEN_STATUSES as readonly string[]).includes(r.status));
   }
 
   /** The people named on these rows, as shown (one read). */

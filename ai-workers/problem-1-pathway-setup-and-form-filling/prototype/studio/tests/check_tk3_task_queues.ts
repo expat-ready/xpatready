@@ -45,7 +45,7 @@ const sql = new pg.Pool({ connectionString: URL, max: 2 });   // the owner: sees
 const q = async <T = Record<string, unknown>>(text: string, v: unknown[] = []) => (await sql.query(text, v)).rows as T[];
 let app: { close(): Promise<void> } | undefined;
 type Item = { id: string; window: string; host: unknown; title: string; priority: string; status: string; assignee: { id: string } | null; dueAt: string | null };
-type Body = { items?: Item[]; total?: number; next?: string | null; detail?: string; ids?: string[]; tasks?: number | null; cases?: number | null; changed?: number; host?: unknown };
+type Body = { items?: Item[]; total?: number; next?: string | null; detail?: string; ids?: string[]; tasks?: number | null; cases?: number | null; changed?: number; changedIds?: string[]; totalCapped?: boolean; host?: unknown };
 
 try {
   await seedSampleFirms(db);
@@ -144,9 +144,10 @@ try {
   const cmRead = await call("GET", `/api/platform/tasks/${handOut}`, CM), cmTake = await call("POST", `/api/platform/tasks/${handOut}/take`, CM);
   const cmBulk = await call("POST", "/api/platform/tasks/bulk", CM, { action: "reassign", ids: [handOut2], assigneeStaffId: OFF });
   const cmAfter = await call("GET", `/api/platform/tasks/${late}`, CM);   // an assigned task of someone else's: still not theirs
+  const cmLead = await call("GET", `/api/platform/tasks/${await task({ title: "Call the walk-in lead", ctx: "LEAD", ctxId: randomUUID() })}`, CM);
   ok("TK3-3 pass (AG-13-62, review I1): with :assign but no view.all, the Case Manager opens a listed Unassigned task (200), takes it (200) and bulk-assigns another (200, changed 1)",
-    ids(cmAssignOnly).includes(handOut) && cmRead.status === 200 && cmTake.status === 200 && cmBulk.status === 200 && cmBulk.body.changed === 1, { listed: ids(cmAssignOnly).includes(handOut), cmRead: cmRead.status, cmTake: cmTake.status, cmBulk: cmBulk.body });
-  ok("TK3-3 fail (AG-13-67): without view.all, a task assigned to someone else stays unreadable to them (404)", cmAfter.status === 404, cmAfter.status);
+    ids(cmAssignOnly).includes(handOut) && cmRead.status === 200 && cmTake.status === 200 && cmBulk.status === 200 && cmBulk.body.changed === 1 && cmBulk.body.changedIds?.[0] === handOut2, { listed: ids(cmAssignOnly).includes(handOut), cmRead: cmRead.status, cmTake: cmTake.status, cmBulk: cmBulk.body });
+  ok("TK3-3 fail (AG-13-67, break r2 m1): without view.all, a task assigned to someone else, or an unassigned lead's task (not in Unassigned), stays unreadable to them (404)", cmAfter.status === 404 && cmLead.status === 404, { cmAfter: cmAfter.status, cmLead: cmLead.status });
   await q("delete from platform_role_permission where role = 'CASE_MANAGER' and permission_key = 'agent/task:assign'");
   const cmNeither = await call("GET", "/api/platform/tasks/unassigned", CM);
   await q("insert into platform_role_permission (role, permission_key) values ('CASE_MANAGER', 'agent/task:view.all'), ('CASE_MANAGER', 'agent/task:assign') on conflict do nothing");
@@ -162,6 +163,8 @@ try {
   ok("TK3-4 fail (AG-13-67 (c), review I2): the record filters never list the Restricted task (case type, firm type or its case id), so they confirm nothing about its record",
     [byCase, byFirm, byId].every((r) => r.status === 200 && !ids(r).includes(hiddenTask)) && byId.body.total === 0, { byCase: ids(byCase).includes(hiddenTask), byFirm: ids(byFirm).includes(hiddenTask), byId: byId.body });
   const forged = (d: string) => Buffer.from(JSON.stringify({ d, i: randomUUID() })).toString("base64url");
+  const edge = await call("GET", `/api/platform/tasks/mine?cursor=${forged("2101-01-01T04:59:00Z")}`, OFF);
+  ok("TK3-4 pass (break r2 m2): a page link after a task due 31 Dec 2100 23:59 Toronto (2101 in UTC) still pages (200)", edge.status === 200, edge.status);
   const bad = await Promise.all([call("GET", `/api/platform/tasks/mine?cursor=${forged("0000-01-01T00:00:00Z")}`, OFF), call("GET", `/api/platform/tasks/unassigned?cursor=${forged("-000001-01-01T00:00:00Z")}`, OWNER), call("GET", `/api/platform/tasks/mine?cursor=not-a-link`, OFF)]);
   ok("TK3-4 fail (review I3): a forged page link (year 0, a negative year, junk) is 422, never 500", bad.every((r) => r.status === 422), bad.map((r) => r.status));
   ok("TK3-4 fail (AG-13-67): another officer's My Tasks does not list it, and reading it is 404", off2Mine.status === 200 && !ids(off2Mine).includes(hiddenTask) && off2Get.status === 404, { off2: ids(off2Mine).includes(hiddenTask), get: off2Get.status });
@@ -184,29 +187,36 @@ try {
 
   // ---------------------------------------------------------------- TK3-7 10,000 tasks: the first page (index, < 300 ms)
   const BIG = await person("busy", "CASE_OFFICER");
-  // 10,000 tasks in the firm: 1,000 for the busy officer, the rest spread over 9 colleagues and Unassigned; due times at
+  // 10,000 tasks in the firm: 2,500 for the busy officer (over 2,000 open: the record filter's read limit), the rest spread over colleagues and Unassigned; due times at
   // minute precision, as the service writes them (dueInstant), every 70 sharing a minute, so the officer's 6 open tasks in each minute straddle page edges (the cursor's id tie-break).
   const crowd = [OWNER, OFF, OFF2, CM, BIG];
   await q(`insert into plat_task (firm_id, host_type, title, assignee_staff_id, assigned_by, due_at, due_zone, status, completed_at, completed_by, created_by)
     select $1, 'firm', 'Sample task ' || g, a, case when a is null then null else 'staff:' || $3 end, date_trunc('minute', now()) + ((g / 70) || ' minutes')::interval, 'America/Toronto',
       case when g % 7 = 0 then 'COMPLETED' else 'OPEN' end, case when g % 7 = 0 then now() end, case when g % 7 = 0 then 'staff:' || $3 end, 'staff:' || $3
-    from generate_series(1, 10000) g, lateral (select case when g % 10 = 0 then $2::uuid when g % 10 = 1 then null else ($4::uuid[])[1 + g % 4] end as a) x`, [FA, BIG, OWNER, crowd.slice(0, 4)]);
+    from generate_series(1, 10000) g, lateral (select case when g % 4 = 0 then $2::uuid when g % 10 = 1 then null else ($4::uuid[])[1 + g % 4] end as a) x`, [FA, BIG, OWNER, crowd.slice(0, 4)]);
   await q("analyze plat_task");
+  const OPEN_BIG = Number((await q<{ n: string }>("select count(*) as n from plat_task where assignee_staff_id = $1 and status = 'OPEN'", [BIG]))[0]!.n);
   await call("GET", "/api/platform/tasks/mine", BIG);   // warm
   const times: number[] = []; let first = { status: 0, body: {} as Body };
   for (let i = 0; i < 3; i++) { const t0 = performance.now(); first = await call("GET", "/api/platform/tasks/mine?limit=50", BIG); times.push(performance.now() - t0); }
   const ms = [...times].sort((x, y) => x - y)[1]!;
   const plan = (await q<{ "QUERY PLAN": string }>(`explain select * from plat_task where firm_id = $1 and assignee_staff_id = $2 and archived_at is null and status in ('OPEN', 'IN_PROGRESS') order by due_at asc nulls last, id asc limit 51`, [FA, BIG])).map((r) => r["QUERY PLAN"]).join("\n");
-  ok("TK3-7 pass: with 10,000 tasks in the firm (1,000 for one officer, 858 of them open), My Tasks' first page answers 200 with 50 items and a next link in under 300 ms (median of 3), and EXPLAIN uses the assignee index",
-    first.status === 200 && first.body.items?.length === 50 && !!first.body.next && first.body.total === 858 && ms < 300 && plan.includes("plat_task_firm_id_assignee_staff_id_status_due_at_idx"), { ms, total: first.body.total, plan });
+  ok("TK3-7 pass: with 10,000 tasks in the firm (2,500 for one officer, 2,143 of them open), My Tasks' first page answers 200 with 50 items and a next link in under 300 ms (median of 3), and EXPLAIN uses the assignee index",
+    first.status === 200 && first.body.items?.length === 50 && !!first.body.next && first.body.total === OPEN_BIG && ms < 300 && plan.includes("plat_task_firm_id_assignee_staff_id_status_due_at_idx"), { ms, total: first.body.total, plan });
   const second = await call("GET", `/api/platform/tasks/mine?limit=50&cursor=${first.body.next}`, BIG);
   const soloMine = await call("GET", "/api/platform/tasks/mine", SOLO);
   ok("TK3-7 fail: the next page shares no task with the first, and another firm's person sees none of the 10,000",
     second.status === 200 && !ids(second).some((i) => ids(first).includes(i)) && second.body.items?.length === 50 && (soloMine.body.items ?? []).every((i) => i.title === "Other firm"), { second: second.status, solo: soloMine.body.total });
-  // Every open task of the officer's, read page by page, is read once (the keyset through shared minutes).
-  const seen = new Set<string>(); let cur: string | null | undefined = undefined, pages = 0;
-  do { const p = await call("GET", `/api/platform/tasks/mine?limit=100${cur ? `&cursor=${cur}` : ""}`, BIG); ids(p).forEach((i) => seen.add(i)); cur = p.body.next; pages++; } while (cur && pages < 20);
-  ok("TK3-7 pass (keyset): reading all pages gives each of the 858 open tasks once", seen.size === 858 && pages === 9, { seen: seen.size, pages });
+  // Every open task of the officer's, read page by page, is read once (the keyset through shared minutes), with and
+  // without a record filter (break r2 M1: past 2,000 matches the filtered list must still reach every task).
+  const readAll = async (extra: string) => {
+    const seen = new Set<string>(); let cur: string | null | undefined = undefined, pages = 0, firstPage: { body: Body } | null = null;
+    do { const p = await call("GET", `/api/platform/tasks/mine?limit=100${extra}${cur ? `&cursor=${cur}` : ""}`, BIG); firstPage ??= p; ids(p).forEach((i) => seen.add(i)); cur = p.body.next; pages++; } while (cur && pages < 40);
+    return { seen: seen.size, pages, first: firstPage!.body };
+  };
+  const plainAll = await readAll(""), filteredAll = await readAll("&hostType=firm");
+  ok(`TK3-7 pass (keyset): reading all pages gives each of the ${OPEN_BIG} open tasks once, with and without the record filter`, OPEN_BIG > 2000 && plainAll.seen === OPEN_BIG && plainAll.pages === Math.ceil(OPEN_BIG / 100) && filteredAll.seen === OPEN_BIG, { OPEN_BIG, plainAll, filteredAll: { seen: filteredAll.seen, pages: filteredAll.pages } });
+  ok("TK3-7 fail (break r2 M1, review r2 nit): past 2,000 matches the filtered total says it is at least 2,000 (totalCapped), never a silent 2,000", filteredAll.first.total === 2000 && filteredAll.first.totalCapped === true, filteredAll.first.total);
   await q("delete from plat_task where title like 'Sample task %'");
 
   // ---------------------------------------------------------------- TK3-8 Unassigned: lead tasks left out, prospect tasks in (AG-13-62)

@@ -36,7 +36,9 @@ export class TaskBulk {
   constructor(private readonly tasks: Tasks, private readonly deps: TaskDeps) {}
   private now() { return this.deps.now ? this.deps.now() : new Date(); }
 
-  async run(s: StaffContext, body: unknown): Promise<{ changed: number; items: TaskView[] }> {
+  /** `changedIds` names every task changed; `items` only those the person may still read after it (break r2 m3: a task an
+   *  :assign-only person hands to a colleague is no longer theirs to read). */
+  async run(s: StaffContext, body: unknown): Promise<{ changed: number; changedIds: string[]; items: TaskView[] }> {
     const raw = (body ?? {}) as { ids?: unknown };
     if (Array.isArray(raw.ids) && raw.ids.length > BULK_MAX) problem(400, `Choose up to ${BULK_MAX} tasks at a time.`, []);
     const b = parse(BulkBody, body);
@@ -68,8 +70,8 @@ export class TaskBulk {
         await this.tasks.audit(tx, s, after, `plat.task.bulk.${b.action}`, `Task ${SUMMARY[b.action]} (bulk)`, r);
         out.push(after);
       }
-      const changed = out.filter((r, i) => r !== rows[i]).length;
-      return { changed, items: await this.tasks.views(s, out, tx) };
+      const changedIds = out.filter((r, i) => r !== rows[i]).map((r) => r.id);
+      return { changed: changedIds.length, changedIds, items: await this.tasks.views(s, out, tx) };
     }, FIRM_TX);   // review N2: up to 200 changes and audit lines in one transaction (about 1 s measured)
   }
 
