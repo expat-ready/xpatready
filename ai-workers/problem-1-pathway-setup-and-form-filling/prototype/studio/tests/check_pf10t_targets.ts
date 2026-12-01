@@ -217,6 +217,13 @@ try {
   const handler = sql("select s.id from platform_staff s join platform_firm f on f.id = s.firm_id where s.actor_id = 'user-R' and f.key = 'sample-firm'");
   sql(`begin; with c as (insert into plat_complaint (id, firm_id, subject_kind, subject_id, received_at, channel, category, summary, handler_staff_id, acknowledge_by, recorded_by, updated_at) values (gen_random_uuid(), '${FIRM_A}', 'FRONT_OFFICE_PERSON', '${X[5].id}', now(), 'EMAIL', 'SERVICE', 'A complaint about the service', '${handler}', now() + interval '2 days', 'staff:test', now()) returning id, received_at)
     insert into plat_complaint_event (id, firm_id, complaint_id, kind, at, actor) select gen_random_uuid(), '${FIRM_A}', id, 'RECEIVED', received_at, 'staff:test' from c; commit;`);
+  // FO-14 (review I1 on #3701): a "Tell the client" message saved NOT_SENT (no outbox row) and a portal event are work on the person too.
+  const Y = await Promise.all([1, 2].map((n) => mk({ givenNames: "Fo14", familyName: `Y${n}` })));
+  const sinceY = new Date(Date.now() - 1);
+  sql(`insert into fo_client_update (firm_id, person_id, body, sent_by, state, reason, request_key, request_hash) values ('${FIRM_A}', '${Y[0].id}', 'Words to the client', 'staff:test', 'NOT_SENT', 'no email address', 'pf10t-fo14', repeat('e', 64))`);
+  sql(`insert into fo_portal_activity_event (firm_id, person_id, kind, source) values ('${FIRM_A}', '${Y[1].id}', 'VIEW', 'signing')`);
+  ok("FO-14 fail (review I1 on #3701): an import's undo does not delete a person with a NOT_SENT client update or a portal event (linked_since each)",
+    await worked(Y[0].id, true, sinceY) === "linked_since" && await worked(Y[1].id, true, sinceY) === "linked_since", [await worked(Y[0].id, true, sinceY), await worked(Y[1].id, true, sinceY)]);
   ok("PF-10t DW7 pass: six untouched people are not worked on since (null each)", fresh.every((w) => w === null), fresh);
   ok("PF-10t DW7 fail: a note on the person → linked_since; a message to them → messaged_since; a consent from elsewhere → consent_changed; someone merged into them → merged_since; a complaint about them → linked_since (fresh review I1)",
     await worked(X[0].id) === "linked_since" && await worked(X[1].id) === "messaged_since" && await worked(X[2].id) === "consent_changed" && await worked(X[3].id) === "merged_since" && await worked(X[5].id) === "linked_since");
