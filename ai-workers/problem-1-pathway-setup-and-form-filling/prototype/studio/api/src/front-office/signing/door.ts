@@ -15,10 +15,12 @@
 //   * Every write takes the request's row lock and writes one audit line (actor system:signing-door), never a code or token.
 //   * FO-6j (R1.61, j_61 W4-W8): once the client signed, the same link answers the client's invoice to pay (TO_PAY: its
 //     number and amount due) and `pay` gives FO-7c part 2a's pay link for it; once that invoice takes no more payment the
-//     link answers USED; past its expiry a link with something to pay answers EXPIRED. The money side is client money's
-//     (`PayStep`, CardPay's signedStep and signedLink, wired by the feature): the door never reads money_*. The pay link's
-//     token is derived from this link's token (`payTokenOf`), so it is the same every time and binds the link to one
-//     invoice; a signed link with no invoice to pay (or no PayStep) stays SIGNED.
+//     link answers USED; REPLACED when the firm made a newer pay link for that invoice; past its expiry a link with
+//     something to pay answers EXPIRED. Only a request still CLIENT_SIGNED or SIGNED offers it: a withdrawn, updated or
+//     declined one never asks for money (#4556 review I1). The money side is client money's (`PayStep`, CardPay's
+//     signedStep and signedLink, wired by the feature): the door never reads money_*. The pay link's token is derived from
+//     this link's token (`payTokenOf`), the same every time; client money binds the invoice to this signer once. A signed
+//     link with no invoice to pay (or no PayStep, or a firm that takes no payment) stays SIGNED.
 // The words are Sample. Legal points (e-signature identity and consent): Unconfirmed: no counsel.
 import { createHash, randomBytes } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -45,14 +47,15 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const notWork = (): never => problem(404, "Not found", NOT_WORK, { code: "LINK_NOT_WORKING" });
 
 /** FO-6j: client money's pay step for a signed link (CardPay.signedStep / signedLink). */
+type Offline = { message: string; details: string | null; contact: string | null; reference: string } | null;
 export type PayStep = {
-  signedStep(firmId: string, personId: string, payToken: string): Promise<{ state: "TO_PAY"; number: string; currency: "CAD" | "USD"; amountDueMinor: number; amountDue: string } | { state: "USED" } | null>;
-  signedLink(firmId: string, personId: string, payToken: string, actor: string): Promise<{ url: string; payDoor: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number }>;
+  signedStep(firmId: string, personId: string, signerId: string, payToken: string): Promise<{ state: "TO_PAY"; number: string; currency: "CAD" | "USD"; amountDueMinor: number; amountDue: string; card: { offered: boolean }; offline: Offline } | { state: "USED" } | { state: "REPLACED" } | null>;
+  signedLink(firmId: string, personId: string, signerId: string, payToken: string, actor: string): Promise<{ url: string; payDoor: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number }>;
 };
 /** FO-6j: the pay link's token for a signing link: firm-first like every door token, its secret part the SHA-256 of the
  *  signing token (one way: the pay link never reveals the signing link). */
 export const payTokenOf = (firmHex: string, token: string) => `${firmHex}.${createHash("sha256").update(`fo6j-pay\u0000${token}`).digest("base64url")}`;
-export const USED_WORDS = "This link has been used: the agreement is signed and its invoice is paid.";
+export const USED_WORDS = "This link has been used: the agreement is signed and nothing is left to pay on its invoice.";
 
 type Found = {
   firmId: string; firm: string; payToken: string;
@@ -155,13 +158,15 @@ export class SigningDoor {
   /** FO-6j: what a link the client signed offers next, or null (plain SIGNED): the invoice to pay, USED once it is paid,
    *  EXPIRED when it is past the link's expiry with something still to pay. Writes nothing. */
   private async payStep(f: Found) {
-    if (!this.o.pay || !f.signer.signedAt || !f.signer.personId) return null;
-    const p = await this.o.pay.signedStep(f.firmId, f.signer.personId, f.payToken);
+    // Review I1: only a request the client signed and nobody ended since (a decline, a withdrawal, an update) asks for money.
+    if (!this.o.pay || !f.signer.signedAt || !f.signer.personId || !(f.request.status === "CLIENT_SIGNED" || f.request.status === "SIGNED")) return null;
+    const p = await this.o.pay.signedStep(f.firmId, f.signer.personId, f.signer.id, f.payToken);
     if (!p) return null;
     if (p.state === "USED") return { state: "USED" as const, message: USED_WORDS, firm: f.firm };
-    if (f.request.expiresAt.getTime() <= this.now().getTime()) return { state: "EXPIRED" as const, message: `This link has expired. Ask ${f.firm} for a new payment link.`, firm: f.firm };
+    if (p.state === "REPLACED") return { state: "REPLACED" as const, message: `This payment link was replaced by a newer one. Please use the latest email from ${f.firm}.`, firm: f.firm };
+    if (f.request.expiresAt.getTime() <= this.now().getTime()) return { state: "EXPIRED" as const, message: `This link has expired. Ask ${f.firm} how to pay.`, firm: f.firm };
     return { state: "TO_PAY" as const, message: `This agreement has been signed. ${f.firm} asks you to pay invoice ${p.number}: ${p.currency} ${p.amountDue}.`, firm: f.firm,
-      invoice: { number: p.number, currency: p.currency, amountDueMinor: p.amountDueMinor, amountDue: p.amountDue } };
+      invoice: { number: p.number, currency: p.currency, amountDueMinor: p.amountDueMinor, amountDue: p.amountDue }, card: p.card, offline: p.offline };
   }
 
   /** POST …/pay, FO-6j: FO-7c part 2a's pay link for the invoice the signed link offers (the link alone is the key, as the
@@ -174,7 +179,7 @@ export class SigningDoor {
       const step = await this.payStep(f);
       if (!step) problem(409, "Nothing to pay", `${e!.message} There is nothing to pay on this link.`, { code: "NOTHING_TO_PAY", state: "SIGNED", firm: f.firm });
       if (step!.state !== "TO_PAY") problem(409, "This link has ended", step!.message, { code: `LINK_${step!.state}`, state: step!.state, firm: f.firm });
-      const l = await this.o.pay!.signedLink(f.firmId, f.signer.personId!, f.payToken, ACTOR);
+      const l = await this.o.pay!.signedLink(f.firmId, f.signer.personId!, f.signer.id, f.payToken, ACTOR);
       return { payLink: l.url, payDoor: l.payDoor, number: l.number, currency: l.currency, amountDueMinor: l.amountDueMinor };
     });
   }

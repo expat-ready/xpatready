@@ -77,7 +77,7 @@ export function SignPage() {
   if (view.kind === "loading") return <SignFrame title="Your agreement"><Loading label="Loading your agreement" rows={3} /></SignFrame>;
   if (view.kind === "not-found") return <SignFrame title={NOT_WORK}><Plain state="not-found" text={NOT_WORK} /></SignFrame>;
   if (view.kind === "error") return <SignFrame title="Your agreement"><Plain state="error" text={view.message} /></SignFrame>;
-  if (view.kind === "pay") return <SignFrame firm={firm} title="Pay your invoice"><PayView token={token} p={view.p} setView={setView} /></SignFrame>;
+  if (view.kind === "pay") return <SignFrame firm={firm} title="Pay your invoice"><PayView token={token} p={view.p} setView={setView} reload={load} /></SignFrame>;
   if (view.kind === "ended") return <SignFrame firm={firm} title={view.message}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} /></SignFrame>;
   return (
     <SignFrame firm={firm} title={`Sign your ${view.w.document}`}>
@@ -275,26 +275,36 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: {
 /** FO-6j: the Pay step. The door's sentence (signed; the invoice and the amount), the invoice in a line, and one Pay
  *  button: it asks the door for the pay link, then the pay door for its hosted page, and goes there. A refusal that ends
  *  the link (used, expired) changes the page; the card not offered shows the firm's offline details or contact line. */
-function PayView({ token, p, setView }: { token: string; p: ToPay; setView: (v: View) => void }) {
+function PayView({ token, p, setView, reload }: { token: string; p: ToPay; setView: (v: View) => void; reload: () => Promise<void> }) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [offline, setOffline] = React.useState<Offline | null>(null);
   const h = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => { h.current?.focus(); }, []);
+  // Break m8: Back from the hosted payment page may restore this page from the browser's cache with Pay still busy.
+  React.useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false); }; window.addEventListener("pageshow", back); return () => window.removeEventListener("pageshow", back); }, []);
   const amount = `${p.invoice.currency} ${p.invoice.amountDue}`;
   const pay = async () => {
+    // Break m5: no card here (the firm's account, or none on this server): Pay shows the firm's own way to pay at once,
+    // with no call, so nothing is bound and no card page is promised.
+    if (!p.card.offered) { setOffline(p.offline ?? { message: "Online payment is not available right now.", details: null, contact: `Please contact ${p.firm} to arrange payment.`, reference: p.invoice.number }); return; }
     setBusy(true); setError(null);
+    let link: { payDoor: string } | null = null;
     try {
-      const l = await door(token, "/pay", PayLink, {});
-      const hosted = await payDoor(`${l.payDoor}/session`, Hosted);
+      link = await door(token, "/pay", PayLink, {});
+      const hosted = await payDoor(`${link.payDoor}/session`, Hosted);
       window.location.assign(hosted.url);
     } catch (e) {
       const q: Problem = isProblem(e) ? e : { status: 0, fields: {} };
-      const v = endedBy(q, p.firm);
-      if (v && q.status !== 0) setView(v);
-      else if (q.offline) setOffline(q.offline);
-      else setError(q.detail ?? LOST);
       setBusy(false);
+      if (q.offline) { setOffline(q.offline); return; }
+      if (q.status === 0) { setError(LOST); return; }
+      // The signing door's own refusal that ends the link (used, replaced, expired) changes the page; any other refusal,
+      // and every refusal from the pay door (a 404 there is the pay link's, not this link's: break m7), re-reads this
+      // link's state, so the page shows what is true now (break m2: the invoice changed under the click).
+      const v = link ? null : endedBy(q, p.firm);
+      if (v) { setView(v); return; }
+      await reload();
     }
   };
   return (
@@ -319,7 +329,7 @@ function PayView({ token, p, setView }: { token: string; p: ToPay; setView: (v: 
           </div>
         ) : (
           <>
-            <p className="text-sm">You pay by card on a secure payment page. This page does not see your card.</p>
+            <p className="text-sm">{p.card.offered ? "You pay by card on a secure payment page. This page does not see your card." : `Pay shows how ${p.firm} takes payment.`}</p>
             {error ? <p role="alert" className="text-sm text-text-danger">{error}</p> : null}
             <div><Button size="lg" onClick={() => void pay()} busy={busy}>Pay {amount}</Button></div>
           </>

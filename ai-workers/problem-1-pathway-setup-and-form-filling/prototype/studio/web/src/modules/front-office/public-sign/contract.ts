@@ -10,11 +10,14 @@ export const Waiting = z.object({
   codeRequired: z.boolean(), consentText: z.string(), consentTextVersion: z.string(),
 });
 export type Waiting = z.infer<typeof Waiting>;
-export const Ended = z.object({ state: z.enum(["UPDATED", "WITHDRAWN", "DECLINED", "SIGNED", "EXPIRED"]), message: z.string(), firm: z.string() });
+export const Ended = z.object({ state: z.enum(["UPDATED", "WITHDRAWN", "DECLINED", "SIGNED", "EXPIRED", "REPLACED"]), message: z.string(), firm: z.string() });
 export type Ended = z.infer<typeof Ended>;
 /** FO-6j: a signed link with the client's invoice to pay (the door's sentence names the number and the amount). */
 export const ToPay = z.object({ state: z.literal("TO_PAY"), message: z.string(), firm: z.string(),
-  invoice: z.object({ number: z.string(), currency: z.enum(["CAD", "USD"]), amountDueMinor: z.number().int(), amountDue: z.string() }) });
+  invoice: z.object({ number: z.string(), currency: z.enum(["CAD", "USD"]), amountDueMinor: z.number().int(), amountDue: z.string() }),
+  /** Whether the card is offered now; when not, the firm's offline details or contact line (AG-6-49), shown without Pay. */
+  card: z.object({ offered: z.boolean() }),
+  offline: z.object({ message: z.string(), details: z.string().nullable(), contact: z.string().nullable(), reference: z.string() }).nullable() });
 export type ToPay = z.infer<typeof ToPay>;
 /** FO-6j: signed and paid: the link has been used (nothing to press). */
 export const Used = z.object({ state: z.literal("USED"), message: z.string(), firm: z.string() });
