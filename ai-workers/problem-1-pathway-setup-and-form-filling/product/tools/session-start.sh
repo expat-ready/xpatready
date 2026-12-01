@@ -13,7 +13,9 @@ cd "$ROOT" || exit 0; LANE=$(bash "$PH/tools/lane.sh" whoami 2>/dev/null)
 # SessionStart hook cannot stop a session itself), and this hook says why at once.
 behind=""; sync=""
 case "$LANE" in lead|lead-stale)
-  sync=$(SYNC_FETCH_S=12 bash "$PH/tools/lead-sync.sh" start "$ROOT" 2>&1)
+  # P-885 (B): only the session on the current_lead line syncs; its id comes from the hook input (empty: skipped)
+  sid=$(printf '%s' "$input" | jq -r '.session_id // empty' 2>/dev/null)
+  sync=$(SYNC_SESSION_ID="$sid" SYNC_FETCH_S=12 bash "$PH/tools/lead-sync.sh" start "$ROOT" 2>&1)
   case "$sync" in REFUSED*)
     jq -n --arg r "$sync" '{continue:false, stopReason:("Session not started: " + $r), systemMessage:$r,
       hookSpecificOutput:{hookEventName:"SessionStart",additionalContext:("STOP: " + $r + " Do nothing else in this session.")}}'

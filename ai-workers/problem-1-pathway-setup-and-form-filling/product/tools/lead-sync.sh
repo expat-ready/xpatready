@@ -42,6 +42,19 @@ case "$mode" in
   start) ;;
   *) echo "usage: lead-sync.sh start|behind [dir]" >&2; exit 2;;
 esac
+# P-885 / A533 (B) (1 Dec; at 08:45 IST the Enforcer task's start stashed the Lead's unsaved records): called by
+# session-start, SYNC_SESSION_ID carries the hook's session_id, and the sync runs only when it is the session on the
+# current_lead line (current-lead.sh --id; its "local_" prefix ignored). Any other session in the Lead's folder (the
+# Enforcer, the founder desk, standbys), an empty id, or an unreadable line: skipped, exit 0, nothing fetched, stashed,
+# moved or marked. Unset (a person running the command in a terminal): it runs as before.
+if [ -n "${SYNC_SESSION_ID+set}" ]; then
+  TOc=$(command -v timeout || command -v gtimeout || true)
+  lead=$(cd "$D" && ${TOc:+"$TOc" 15} bash "$(cd "$(dirname "$0")" && pwd)/current-lead.sh" --id 2>/dev/null | head -1)
+  if [ -z "$SYNC_SESSION_ID" ] || [ -z "$lead" ] || { [ "${lead#local_}" != "${SYNC_SESSION_ID#local_}" ]; }; then
+    echo "lead-sync skipped (P-885): this session (${SYNC_SESSION_ID:-no id}) is not the current Lead (${lead:-line unreadable}); nothing stashed or moved."
+    exit 0
+  fi
+fi
 gd=$(g rev-parse --absolute-git-dir 2>/dev/null) || refuse "$D is not a git copy"
 MARK="$gd/lead-sync-refused"
 # GNU timeout is gtimeout on the Mac (Homebrew; ENVIRONMENT.md); with neither, the fetch runs bounded by its low-speed limit only.

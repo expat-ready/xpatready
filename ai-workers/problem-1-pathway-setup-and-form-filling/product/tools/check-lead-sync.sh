@@ -16,13 +16,14 @@ TODAY=2026-11-29
 git init -q --bare -b main "$T/origin.git" 2>/dev/null || git init -q --bare "$T/origin.git"
 git clone -q "$T/origin.git" "$T/seed" 2>/dev/null; cd "$T/seed" || exit 2; git checkout -q -b main 2>/dev/null
 mkdir -p "$PRODREL/tools"; cp -R "$TOOLS/." "$PRODREL/tools/"; printf '# State\n' > "$PRODREL/STATE.md"; echo base > log.txt
+printf 'current_lead: local_1ead0000-0000-4000-8000-000000000001 Lead 7 · test\n' > "$PRODREL/CURRENT-LEAD.md"; LEADSID=1ead0000-0000-4000-8000-000000000001
 git add -A; git commit -qm base; git push -q origin main
 copy() {  # $1 name, $2 branch: a Lead copy on lead/$2 at main's tip, pushed
   git clone -q "$T/origin.git" "$T/$1" 2>/dev/null; git -C "$T/$1" checkout -q -b "lead/$2" origin/main
   git -C "$T/$1" push -q -u origin "lead/$2" >/dev/null 2>&1; }
 main_moves() { (cd "$T/seed" && echo "$1" >> log.txt && git commit -qam "$1" && git push -q origin main >/dev/null 2>&1); }
 ss() {  # session-start in copy $1 → $out (the JSON), $ctx (its context)
-  out=$(cd "$T/$1" && echo "{\"cwd\":\"$T/$1\"}" | bash "$PRODREL/tools/session-start.sh" 2>&1)
+  out=$(cd "$T/$1" && jq -n --arg c "$T/$1" --arg s "${2-$LEADSID}" '{cwd:$c, session_id:$s}' | bash "$PRODREL/tools/session-start.sh" 2>&1)
   ctx=$(jq -r '.hookSpecificOutput.additionalContext // empty' <<<"$out" 2>/dev/null); }
 at_main() { [ "$(git -C "$T/$1" rev-list --count HEAD..origin/main)" = 0 ] && git -C "$T/$1" merge-base --is-ancestor origin/main HEAD; }
 copy clean 2026-11-28; copy dirty 2026-11-28; copy own 2026-11-28; copy clash 2026-11-28; copy nofetch 2026-11-28
@@ -95,6 +96,14 @@ ok "A530 (b): a merge conflict on .claude/settings.json takes main's copy; its o
 ok "A530 (c): a Lead branch whose records PR merged (its tree equals main's) is recut onto lead/$TODAY at main" "$(at_main rec && [ "$(git -C "$T/rec" branch --show-current)" = "lead/$TODAY" ] && [ "$(git -C "$T/rec" rev-parse HEAD)" = "$(git -C "$T/rec" rev-parse origin/main)" ] && git -C "$T/rec" rev-parse -q --verify refs/heads/lead/2026-11-28 >/dev/null && echo 1)" "$ctx"
 copy old 2026-11-28; ss old
 ok "A530 (c): a lead/<older day> already at main with no commit of its own is recut onto lead/$TODAY" "$([ "$(git -C "$T/old" branch --show-current)" = "lead/$TODAY" ] && at_main old && echo 1)" "$ctx"
+# P-885 / A533 (B): only the session on the current_lead line syncs; any other session in the Lead's folder never stashes
+copy other 2026-11-28; main_moves "main moves for P-885"; echo "unsaved record" >> "$T/other/log.txt"
+ss other "9e9e9e9e-0000-4000-8000-00000000e9e9"
+ok "P-885: a session that is not the current Lead (the Enforcer, the desk, a standby) skips the sync: nothing stashed, branch kept" "$(grep -q 'unsaved record' "$T/other/log.txt" && [ -z "$(git -C "$T/other" stash list)" ] && [ "$(git -C "$T/other" branch --show-current)" = lead/2026-11-28 ] && [ ! -e "$T/other/.git/lead-sync-refused" ] && grep -q 'lead-sync skipped (P-885)' <<<"$out" && echo 1)" "$out"
+ss other ""
+ok "P-885: a start with no session id skips too (fails safe: never stashes)" "$(grep -q 'unsaved record' "$T/other/log.txt" && [ -z "$(git -C "$T/other" stash list)" ] && grep -q 'lead-sync skipped (P-885)' <<<"$out" && echo 1)" "$out"
+ss other "local_$LEADSID"
+ok "P-885: the session on the current_lead line (with or without local_) syncs as before" "$(at_main other && git -C "$T/other" stash list | grep -q 'lead-sync' && echo 1)" "$out"
 # (8) a non-Lead copy: its branch is never moved by the sync
 git clone -q "$T/origin.git" "$T/lane" 2>/dev/null; git -C "$T/lane" checkout -q -b claude/some-lane-x origin/main~1; ss lane
 ok "a non-Lead copy (unbound) is not synced: its branch and head stay" "$([ "$(git -C "$T/lane" branch --show-current)" = claude/some-lane-x ] && [ "$(git -C "$T/lane" rev-list --count HEAD..origin/main)" -ge 1 ] && ! grep -q 'Lead copy on origin/main' <<<"$ctx" && echo 1)" "$ctx"
