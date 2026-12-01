@@ -17,6 +17,8 @@ import { lineId, noRetryOnRefusal } from "./questionnaire";
 import { FoldOut } from "@/components/fold-out";
 import { DocumentFlagsDialog } from "@/pages/case/document-flags/panel"; // CS-D7
 import { DocumentReads } from "./document-reads";
+import { DocumentPreview } from "./document-preview"; // CS-D5 part 2
+import { OtherDocuments, type CaseKind, type OtherDocument } from "./other-documents"; // CS-D1u
 
 /** What the panel reads of a line as the API answers it (api/src/case-checklist.ts StoredLine, from the engine's PersonLine
  *  in engine/runtime/case-checklist.ts). Declared here, not imported: the engine file reads Node modules the web build has not. */
@@ -40,9 +42,11 @@ type TranslationLine = { id: string; label: string; document_id: string; for_doc
 type Age = { years: number | null; on: string | null; why: string; worked_out: boolean };
 type Person = { subject: string; label: string; role: string; applies: boolean; lines: ChecklistLine[]; waiting: ChecklistLine[]; not_needed: ChecklistLine[]; age?: Age; translations?: TranslationLine[];
   /** C6.14 BR-4: whether the person may provide a shared document today (the server's rule), and why not. */
-  may_provide?: { ok: boolean; why: string } };
+  may_provide?: { ok: boolean; why: string };
+  /** CS-D1u: the person's documents with no checklist line. */
+  other_documents?: OtherDocument[] };
 export type ChecklistView =
-  | { derived: true; stand_in: "SI-14"; people: Person[]; basis: string; empty_release: boolean; ages_on_why: string }
+  | { derived: true; stand_in: "SI-14"; people: Person[]; basis: string; empty_release: boolean; ages_on_why: string; case_kinds?: CaseKind[] }
   | { derived: false; why: string };
 
 const HAVE: readonly LineState[] = ["received", "being_checked", "approved"];
@@ -80,13 +84,13 @@ function Body({ caseId, caseSubject, d, nameOf }: { caseId: string; caseSubject:
   if (d.empty_release) return <div className="p-4"><Notice tone="warn" title="This release has no document lines">{d.basis}</Notice></div>;
   return (
     <div className="divide-y divide-border">
-      {d.people.map((p) => <PersonDocuments key={p.subject} caseId={caseId} caseSubject={caseSubject} p={p} people={d.people} nameOf={nameOf} />)}
+      {d.people.map((p) => <PersonDocuments key={p.subject} caseId={caseId} caseSubject={caseSubject} p={p} people={d.people} nameOf={nameOf} kinds={d.case_kinds ?? []} />)}
       <p className="px-4 py-2 text-xs text-text-muted">{d.basis} {d.ages_on_why}</p>
     </div>
   );
 }
 
-function PersonDocuments({ caseId, caseSubject, p, people, nameOf }: { caseId: string; caseSubject: string; p: Person; people: Person[]; nameOf: (id: string) => string }) {
+function PersonDocuments({ caseId, caseSubject, p, people, nameOf, kinds }: { caseId: string; caseSubject: string; p: Person; people: Person[]; nameOf: (id: string) => string; kinds: CaseKind[] }) {
   const { n, m } = received(p.lines);
   const id = `docs-${p.subject}`;
   return (
@@ -119,6 +123,7 @@ function PersonDocuments({ caseId, caseSubject, p, people, nameOf }: { caseId: s
                 onClick={() => { if (window.location.hash === `#${to}`) window.dispatchEvent(new HashChangeEvent("hashchange")); }}>{unquoted(x.question)}{x.on === "case" ? " (for the application)" : ""}</a></React.Fragment>; })}</p> : null}
             </li>))}</ul>
         </div>) : null}
+      <OtherDocuments caseId={caseId} subject={p.subject} label={p.label} docs={p.other_documents ?? []} kinds={kinds} nameOf={nameOf} />
       {p.not_needed.length ? (
         <FoldOut className="mt-2 text-sm" data-not-needed summaryClassName="text-xs font-medium text-text-muted" summary={<>Not needed now ({p.not_needed.length})</>}>
           <ul className="mt-1 space-y-1">{p.not_needed.map((l) => <li key={l.id} className="text-[13px]"><span className="font-medium">{l.label}</span>: <span className="text-text-muted">{l.reason}</span></li>)}</ul>
@@ -136,6 +141,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
   const [providers, setProviders] = React.useState(false);
   const [flags, setFlags] = React.useState<string | null>(null); // CS-D7: the document whose flags are open
   const [details, setDetails] = React.useState(false);   // CS-D6 part 1: the current files' fingerprint, check and "Read by"
+  const [preview, setPreview] = React.useState<StoredDocument | null>(null);   // CS-D5 part 2: the file being previewed
   const file = React.useRef<HTMLInputElement>(null);
   const member = React.useRef<string | null>(null); // C6.15: which member of the line's set the chosen file is
   // Review and break M1 (WCAG 2.4.3): after every action and when a dialog closes, focus goes back to this line's ⋯ button,
@@ -169,11 +175,14 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
         {l.never_waivable ? <p className="mt-0.5 text-xs font-medium" data-never-waivable>{l.state === "not_applicable" || l.state === "waived" ? "Never waived now: it still blocks Ready to file; request it again" : l.never_if?.length ? `Never waived if ${l.never_if.join(", ")} calls for it: Ready to file waits until it is received or that answer rules it out` : "Never waived: Ready to file waits until it is received"}</p> : null}
         {l.state_reason ? <p className="mt-0.5 text-xs text-text-muted [overflow-wrap:anywhere]">{l.state_reason}</p> : null}</div>
       <div className="min-w-0 text-[13px] [overflow-wrap:anywhere]"><p data-reason>{l.reason}</p>
-        {l.quote ? <FoldOut className="mt-0.5" summaryClassName="text-xs text-text-link" summary="Source"><p className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]" data-quote>{l.quote}</p></FoldOut> : null}
+        {/* WCAG 2.5.8 (batch #3518): a 24 px target, as the file name below it now is a button too. */}
+        {l.quote ? <FoldOut className="mt-0.5" summaryClassName="inline-flex min-h-6 items-center text-xs text-text-link" summary="Source"><p className="mt-1 text-xs text-text-muted [overflow-wrap:anywhere]" data-quote>{l.quote}</p></FoldOut> : null}
         {l.set ? <div className="mt-1 text-xs" data-line-set={l.set.mode}><p>{l.set.words}</p>
           {l.set.members.filter((m) => m.when_staff).map((m) => <p key={m.key} className="text-text-muted">{m.name} is acceptable when: {m.when_staff}</p>)}
           {l.set_status ? <p className={l.set_status.met ? "text-text-muted" : "font-medium"} data-set-status={l.set_status.met ? "met" : "open"}>{l.set_status.words}</p> : null}</div> : null}
-        <p className="mt-0.5 text-xs text-text-muted">{current ? <>{currents.length > 1 || current.member ? "Files" : "File"}: <span className="[overflow-wrap:anywhere]">{currents.map((d) => `${d.file_name}${d.member ? ` (${d.member.name})` : ""}`).join(", ")}</span>{earlier ? ` · ${earlier} earlier` : ""}</> : "No file yet"}{l.state_at ? ` · Last change ${when(l.state_at)}${l.state_by ? ` by ${nameOf(l.state_by)}` : ""}` : ""}</p>
+        <p className="mt-0.5 text-xs text-text-muted">{current ? <>{currents.length > 1 || current.member ? "Files" : "File"}: <span className="[overflow-wrap:anywhere]">{currents.map((d, i) => <React.Fragment key={d.id}>{i ? ", " : ""}
+          {/* CS-D5 part 2 (concept S1): each current file's name opens its preview beside the case. */}
+          <button type="button" className="inline-flex min-h-6 max-w-full items-center text-left text-text-link underline [overflow-wrap:anywhere]" aria-label={`Preview ${d.file_name}`} onClick={() => setPreview(d)} data-preview-open={d.id}>{d.file_name}</button>{d.member ? ` (${d.member.name})` : ""}</React.Fragment>)}</span>{earlier ? ` · ${earlier} earlier` : ""}</> : "No file yet"}{l.state_at ? ` · Last change ${when(l.state_at)}${l.state_by ? ` by ${nameOf(l.state_by)}` : ""}` : ""}</p>
         {l.on_file ? <p className="mt-0.5 text-xs font-medium text-text-warn" data-on-file>{l.on_file.words}</p> : null}
         {(l.flag_warnings ?? []).map((w) => <p key={w} className="mt-0.5 text-xs font-medium text-text-warn" data-flag-warning>{w}</p>)}
         {error ? <p role="alert" className="mt-1 text-xs text-text-danger" data-line-error>{error}</p> : null}</div>
@@ -207,6 +216,8 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
           {currents.map((d) => <div key={d.id} className="space-y-2">{currents.length > 1 ? <p className="font-medium">{d.file_name}{d.member ? ` (${d.member.name})` : ""}</p> : null}<DocumentReads doc={d} /></div>)}
         </div>
       </Dialog> : null}
+      {preview ? <DocumentPreview file={preview} label={label} uploadedBy={nameOf(preview.uploaded_by)} close={() => setPreview(null)}
+        returnFocus={() => document.querySelector<HTMLElement>(`[data-line="${l.id}"] [data-preview-open="${preview.id}"]`) ?? trigger.current} /> : null}
       {history ? <Dialog open onOpenChange={(o) => { if (!o) { setHistory(false); back(); } }} title={`History: ${label}`}>
         <div className="min-w-0 space-y-2 text-sm [overflow-wrap:anywhere]" data-history>
           <p>State: {l.state_words}{l.state_at ? `, since ${when(l.state_at)}${l.state_by ? ` by ${nameOf(l.state_by)}` : ""}` : ""}{l.state_reason ? `. Reason: ${l.state_reason}` : ""}.</p>

@@ -31,13 +31,14 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { platformAuditWorkspaceId } from "../../api/src/platform/audit/audit-event.ts";
 import { CLOSED_DAYS, TIME_ZONE, writeSetting } from "../../api/src/platform/settings.ts";
 import { recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j37", Number(process.argv[3] ?? 4437)];
@@ -87,7 +88,7 @@ await db.foConsultationType.create({ data: { firmId: firm.id, slug: "free", name
 const aEmail = `booker-a-${run}@j37-client.example`, bEmail = `booker-b-${run}@j37-client.example`;
 console.log(`setup (not through the product: no firm, staff, hours or type screens in this walk): firm ${key} in ${ZONE}, one host on every hour, type "free" (60 min notice, every 5 min)`);
 
-const launch = () => chromium.launch({ headless: !HEADED, slowMo: HEADED ? 150 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const launch = () => chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 150 : 0 }));
 const browsers: Browser[] = [await launch(), await launch()];   // two people, two browsers
 const pageIn = async (b: Browser) => (await b.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: ZONE, locale: "en-GB", colorScheme: "light", reducedMotion: "reduce" })).newPage();
 const [pa, pb] = [await pageIn(browsers[0]), await pageIn(browsers[1])];

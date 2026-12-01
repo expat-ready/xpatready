@@ -77,11 +77,11 @@ export type Snapshot = {
   /** QA-237, QA-239 (engine/held-conditions.ts): the library conditions this combination cannot honour, so its question is
    *  asked every time here (its placement carries no condition). Present only when there are any; never part of the
    *  fingerprint, so another combination's condition never makes this one "changed". */
+  held_conditions?: { lineage: string; fact: string; condition: unknown; condition_effect: string | null; condition_plain: string | null; why: string[] }[];
   /** AS-1g (P-577): the score grids that name this combination, frozen with the release (a draft reads the library's
    *  grid tables; the published view, the latest release's copy). Present only when there are any, so other
    *  configurations keep their fingerprint. */
   score_grids?: SnapGrid[];
-  held_conditions?: { lineage: string; fact: string; condition: unknown; condition_effect: string | null; condition_plain: string | null; why: string[] }[];
   row_versions: Record<string, string>;
 };
 

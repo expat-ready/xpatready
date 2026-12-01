@@ -11,7 +11,8 @@
 #       pr-suites' plan and walks' plan must have a condition that skips a draft and runs on a ready PR (M2).
 # The expressions are evaluated by a small reader of GitHub's expression language (literals, contexts, ! && || == !=,
 # parentheses, startsWith, contains, format; strings compared ignoring case, as GitHub does); a context it cannot know
-# (needs., steps., a status function) fails the check instead of passing it.
+# (needs., steps., a status function) fails the check instead of passing it; needs. is read only where a case models it
+# (F2: guards.yml's part job runs when its plan found parts, needs.plan.outputs.n).
 # P-371's "never cancel" is about the Lead or a lane cancelling runs by hand; config supersession is this rule.
 #   bash product/tools/check-pr-concurrency.sh        Reads the workflow files only; US$0, no network.
 #   PRC_WORKFLOWS=<dir> reads another copy of .github/workflows (the mutation tests).
@@ -111,6 +112,11 @@ class Parser:
         if f == "always" and not a: return True   # a status function: the job runs whatever its needs ended with
         raise Unknown(f"function {f}()")
     def ctxval(self, path):
+        if path[0] == "needs" and "needs" in self.ctx:   # F2: only where a case models it (guards.yml's plan outputs)
+            v = self.ctx["needs"]
+            for k in path[1:]: v = v.get(k) if isinstance(v, dict) else None
+            if v is None: raise Unknown(f"context {'.'.join(path)} is not modelled here")
+            return v
         if path[0] not in ("github", "inputs"): raise Unknown(f"context {'.'.join(path)}")
         v = self.ctx if path[0] == "github" else self.ctx.get("inputs", {})
         if path[0] == "github" and len(path) > 1 and path[1] not in self.ctx:
@@ -167,7 +173,7 @@ for f, event in A.items():
     d, on = load(f); n += 1
     try:
         for why, ctx0, want in CASES:
-            ctx = {**ctx0, "event_name": event}; n += 1
+            ctx = {**ctx0, "event_name": event, "workflow": WF["name"]}; n += 1   # #3007 round 3 R3-1: the real name
             if not want and not any(runs(j, ctx) for j in (d.get("jobs") or {}).values()): continue   # no job runs for a batch (pr-rules)
             gs = groups(d, ctx)
             if not gs: bad.append(f"{f}: {why}: no concurrency group"); continue
@@ -219,7 +225,7 @@ for f in ("guards.yml", "trace.yml", "cockpit-tests.yml", "lead-tools-tests.yml"
         bad.append(f"{f}: no ready_for_review trigger, so a draft skipped now never runs when it is ready"); continue
     for name, j in jobs.items():
         for why, ctx, want in (("a draft", pr(7, "claude/x", True), False), ("a ready PR", pr(7, "claude/x"), True), ("a merge-queue batch", BATCH, True)):
-            n += 1
+            n += 1; ctx = {**ctx, "needs": {"plan": {"outputs": {"n": "2"}}}}   # F2: guards.yml's plan found parts to run
             try: r = truthy(ev(j.get("if", True), ctx, is_if=True))
             except Unknown as e: bad.append(f"{f}: job {name}: cannot read its condition ({e})"); continue
             if r is not want: bad.append(f"{f}: job {name} {'skips' if want else 'runs on'} {why}")

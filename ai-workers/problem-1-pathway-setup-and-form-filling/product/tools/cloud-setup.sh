@@ -26,7 +26,11 @@ fi
 echo "node $(node -v) / npm $(npm -v)"
 
 echo "== packages (npm ci)"
-[ -d "$STUDIO/node_modules/.bin" ] && echo "already installed" || (cd "$STUDIO" && npm ci --no-fund --no-audit)
+# npm ci when missing or the lockfile changed; writes the stamp start.sh reads. "|| exit 1", never "&& echo": under
+# set -e a failure on the left of && does not stop the script, so a failed install went on to the schema (Lead's ruling
+# on #3569, comment 7144485389).
+bash "$STUDIO/tools/deps-fresh.sh" "$STUDIO" || exit 1
+echo "studio packages match package-lock.json"
 
 echo "== prototype packages (contracts and AI runner, AIW-D259; prototype/node_modules links here)"
 PN="$ROOT/.tools/solution-1-prototype/node"; PSRC="$P/prototype/env/node"
@@ -51,13 +55,11 @@ command -v zsh >/dev/null && echo "zsh $(zsh --version | cut -d' ' -f2)"
 echo "== python helpers (api PY path, hash-pinned)"
 VENV="$ROOT/.tools/solution-1-prototype/.venv"
 case "$(uname -s)" in Linux) LOCK="$P/prototype/env/requirements-linux.lock";; *) LOCK="$P/prototype/env/requirements.lock";; esac
-if [ ! -x "$VENV/bin/python" ]; then
-  [ -f "$LOCK" ] || { echo "missing $LOCK"; exit 1; }
-  mkdir -p "$ROOT/.tools/solution-1-prototype"
-  python3 -m venv "$VENV" 2>/dev/null || { apt python3-venv && python3 -m venv "$VENV"; }
-  "$VENV/bin/pip" install -q --require-hashes --no-deps --only-binary :all: -r "$LOCK"
-fi
-"$VENV/bin/python" -c "import pypdf, cryptography, zxingcpp; print('pypdf', pypdf.__version__)"
+# LR-180 (qa #4083): in a session python-helpers.sh never stops the set-up; a gap (a python3 whose wheels the lock does
+# not pin, no venv module) is one WARNING naming it, and the rest (PostgreSQL, the schema) still runs. In CI (CI set) the
+# same WARNING stops it (exit 1), because CI's tests call the venv's python.
+[ -x "$VENV/bin/python" ] || python3 -c 'import venv, ensurepip' 2>/dev/null || apt python3-venv || true
+bash "$P/product/tools/python-helpers.sh" "$VENV" "$LOCK"
 
 echo "== postgresql 18 on 127.0.0.1:$PGPORT"
 PGBIN=""

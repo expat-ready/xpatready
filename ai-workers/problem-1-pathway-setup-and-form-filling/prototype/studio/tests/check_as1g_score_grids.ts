@@ -58,7 +58,7 @@ const pointsIn = (releaseId: string) => sql(`select snapshot->'score_grids'->0->
   // 0. The migration, measured right after its own migration on a scratch database (rows rev 16.7, Amendment 6): never
   // assumed to be the newest.
   {
-    const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), NEW = "20261124060000_as1g_score_grids", BIN = "/opt/homebrew/opt/postgresql@18/bin";
+    const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), NEW = "20261201163500_library-score-grids__as1g_score_grids", BIN = "/opt/homebrew/opt/postgresql@18/bin";
     const SCR = `xr_studio_as1g_mig_${process.pid}`, PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
     const all = readdirSync(MIG).filter((d) => /^\d{14}_/.test(d)).sort(), before = all.filter((d) => d < NEW), after = all.filter((d) => d > NEW);
     const run = (d: string) => execFileSync(join(BIN, "psql"), [`postgresql://xr_studio@127.0.0.1:54329/${SCR}`, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "pipe", "pipe"] });

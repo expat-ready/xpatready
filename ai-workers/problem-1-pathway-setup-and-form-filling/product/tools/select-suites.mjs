@@ -61,6 +61,10 @@ const ROOT = execSync("git rev-parse --show-toplevel", { encoding: "utf8" }).tri
 const P = "ai-workers/problem-1-pathway-setup-and-form-filling", PR = `${P}/prototype`, S = `${PR}/studio`;
 const SKIP = new Set(["check_catalogue_scale.cjs"]);   // as in run-suites.sh: not a regression suite
 const SMOKE = ["check_engine.ts", "check_case_engine.ts", "check_w1_structure.ts", "check_screen01_api.ts", "check_w1_start_setup.ts", "check_dv_backbone_browser.cjs"];
+// Lead 12, founder 24 Nov 00:4x IST: two pure guards (no server, no database; measured ~12 s and ~2 s) that read engine/,
+// api/src/ and p2/ as text always run for a change there, --direct included: 2 of 2 product reds that night were these.
+const GUARDS = ["check_b164_no_engine_keys.ts", "check_irm_editions.ts"];
+const guardSrc = (f) => /\.(ts|tsx|mjs|cjs|js)$/.test(f) && [`${S}/api/src/`, `${S}/engine/`, `${PR}/p2/`].some((d) => f.startsWith(d));
 const CONTRACT_CHECK = "check_contract_seams.ts", SCHEMA_CHECK = "check_prisma_schema.ts";   // B121, P-376 (7)
 const RUNTIME_GROUP = ["check_runtime_r1c.cjs", "check_runtime_r1d.ts", "check_runtime_r1a.ts"];
 const DOCS0 = /\.(md|txt|png|jpe?g|gif|webp|svg|pdf)$/i;
@@ -100,7 +104,62 @@ const codeTexts = new Map();   // a suite's text without its comments (a // afte
 const codeText = (n) => codeTexts.get(n) ?? codeTexts.set(n, text.get(n).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1")).get(n);
 const browser = [...suites.keys()].filter((n) => /playwright|chromium/.test(text.get(n)));
 // Suites that read every file of a source folder (the deny-by-default route check, the stand-in and words scans).
-const scanners = (re) => [...suites.keys()].filter((n) => /readdirSync|globSync/.test(text.get(n)) && re.test(text.get(n)));
+// #3303 (Lead 5, 26 Nov): a suite that lists only other folders (prisma/migrations, its own work folder) and names
+// web/src elsewhere (an import) was counted as a scanner. Now each readdirSync/globSync call's first argument is read:
+// a suite is a scanner when an argument names the folder, directly or through the constants it is built from (const,
+// let or var in the suite, followed through). An argument that cannot be followed (a function parameter, an alias of
+// the function, a value from elsewhere) keeps the old rule: the folder named anywhere in the suite. Conservative: only
+// a suite whose every listing is followed to constants that name neither folder leaves the set.
+const NOT_A_PATH = new Set(["join", "resolve", "normalize", "dirname", "basename", "relative", "import", "process", "require", "__dirname", "__filename",
+  "String", "path", "new", "URL", "fileURLToPath", "true", "false", "null", "undefined", "await", "of", "in"]);
+function firstArg(code, i) {   // code[i] is the "(" after the call: its first argument, to the top-level "," or ")"
+  let depth = 0, q = "", out = "";
+  for (let k = i + 1; k < code.length; k++) {
+    const c = code[k];
+    if (q) { out += c; if (c === "\\") { out += code[++k] ?? ""; continue; } if (c === q) q = ""; continue; }
+    if (c === '"' || c === "'" || c === "`") { q = c; out += c; continue; }
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") { if (depth === 0) return out; depth--; }
+    else if (c === "," && depth === 0) return out;
+    out += c;
+  }
+  return null;
+}
+const unquote = (t) => t.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, " ").replace(/`(?:\\.|[^`\\])*`/g, (m) => [...m.matchAll(/\$\{([^}]*)\}/g)].map((x) => x[1]).join(" "));
+/** "yes": a listing names the folder; "no": every listing followed, none names it; "unknown": one could not be followed. */
+function scansFolder(src, re) {
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1")
+    .replace(/\bimport\s*\{[^}]*\}\s*from\s*["'][^"']+["']/g, "").replace(/(?:const|let|var)\s*\{[^}]*\}\s*=\s*await\s+import\([^)]*\)/g, "");
+  let unknown = false;
+  const follow = (expr, seen) => {   // true: names the folder; false: does not; null: cannot be followed
+    if (re.test(expr)) return true;
+    for (const m of unquote(expr).matchAll(/(^|[^.\w$])([A-Za-z_$][\w$]*)/g)) {
+      const id = m[2];
+      if (NOT_A_PATH.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      const def = code.match(new RegExp(`(?:\\b(?:const|let|var)\\s+|,\\s*)${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*=(?!=|>)\\s*([^;\\n]*)`));
+      if (!def) return null;
+      const r = follow(def[1], seen);
+      if (r === null) return null;
+      if (r) return true;
+    }
+    return false;
+  };
+  for (const m of code.matchAll(/\b(readdirSync|globSync)\b/g)) {
+    const after = code.slice(m.index + m[0].length).match(/^\s*\(/);
+    if (!after) { unknown = true; continue; }   // an alias (const rd = readdirSync) or a value passed on
+    const arg = firstArg(code, m.index + m[0].length + after[0].length - 1);
+    const r = arg === null ? null : follow(arg, new Set());
+    if (r === true) return "yes";
+    if (r === null) unknown = true;
+  }
+  return unknown ? "unknown" : "no";
+}
+const scanners = (re) => [...suites.keys()].filter((n) => {
+  const t = text.get(n);
+  if (!/readdirSync|globSync/.test(t) || !re.test(t)) return false;
+  return scansFolder(t, re) !== "no";
+});
 const apiScanners = scanners(/["'`]api["'`]|api\/src/), webScanners = scanners(/["'`]web["'`]|web\/src/);
 
 // Relative imports and requires of a file, resolved to repository paths ("@/x" is web/src/x; "./x.js" may be x.ts).
@@ -544,6 +603,7 @@ if (alls.length) { console.log(`ALL\t${alls[0]}${alls.length > 1 ? ` (+${alls.le
 if (browserWhy.length) for (const n of browser) add(n, `every browser suite: ${browserWhy[0]}${browserWhy.length > 1 ? ` (+${browserWhy.length - 1} more)` : ""}`);
 if (covUsed) for (const n of COV.unmapped) add(n, "coverage graph: unmapped (no data, always runs)");
 if (covUsed) for (const n of COV.unseen) add(n, "coverage graph: not in the graph (newer than it), always runs");
+{ const g = changed.find(guardSrc); if (g) for (const n of GUARDS) if (suites.has(n)) add(n, `pure guard: always for a change to api/src, engine or p2 (${basename(g)})`); }
 if (RUNTIME_GROUP.some((n) => why.has(n))) for (const n of RUNTIME_GROUP) if (!why.has(n) && suites.has(n)) add(n, "runtime R1 suites run together (one copy, in order)");
 for (const n of SMOKE) if (suites.has(n)) add(n, "smoke");
 for (const n of suites.keys()) if (why.has(n)) {

@@ -51,6 +51,14 @@ o=$(sel "$S/web/src/pages/history.tsx"); n=$(grep -c . <<< "$o"); ok "that page 
 o=$(dsel "$S/engine/near.ts" "$Q/prototype/p2/prompts/who-can-be.v1.md" "$T/run-suites.sh"); ok "--direct never runs everything" "$(! all "$o" && echo 1)" "$(head -1 <<< "$o")"
 o=$(dsel "$T/run-suites.sh"); ok "--direct: run-suites.sh still runs the suites that name it" "$(! only_smoke "$o" && echo 1)" "$(head -2 <<< "$o" | tr '\n' ' ')"
 o=$(dsel "$S/tests/check_queue_tx.ts"); ok "--direct: a changed suite still runs itself" "$(has "$o" check_queue_tx.ts && echo 1)" "$(head -2 <<< "$o" | tr '\n' ' ')"
+# Lead 12, founder 24 Nov 00:4x IST: the pure guards check_b164_no_engine_keys.ts (~12 s) and check_irm_editions.ts (~2 s;
+# no server, no database) always run for a change to api/src, engine or p2. --direct skipped them for a file that would
+# run everything (api/src/features/*, core.ts, main.ts): the "reads every file in api/src" rule came after its continue.
+for m in sel dsel; do for f in "$S/api/src/features/platform-reports.ts" "$S/api/src/core.ts" "$S/api/src/main.ts" "$S/engine/agreement.ts" "$Q/prototype/p2/launch.ts"; do
+  o=$($m "$f"); ok "pass ($m): ${f#$Q/prototype/} runs check_b164_no_engine_keys.ts and check_irm_editions.ts (or everything)" "$( (all "$o" || (has "$o" check_b164_no_engine_keys.ts && has "$o" check_irm_editions.ts)) && echo 1)" "$(grep -E '^ALL|b164|irm_editions' <<< "$o" | tr '\n' ' ' | cut -c1-200)"
+done; done
+o=$(dsel "$S/api/src/features/platform-reports.ts" "$S/api/src/core.ts"); ok "pass (--direct): the reason names the always-run guard rule" "$(grep -P '^check_b164_no_engine_keys\.ts\t' <<< "$o" | grep -q 'pure guard' && echo 1)" "$(grep -E 'b164|irm' <<< "$o" | tr '\n' ' ')"
+for m in sel dsel; do o=$($m "$Q/product/STATE.md" "$S/web/src/main.tsx" "$S/api/src/platform/MODULE.rows/PF-R1.md"); ok "fail ($m): records, a web file and an api/src note do not take the guard rule" "$(! grep -q 'pure guard' <<< "$o" && echo 1)" "$(grep -E 'pure guard' <<< "$o" | tr '\n' ' ' | cut -c1-200)"; done
 
 # The graph's rules, each with a passing and a failing case, on a made-up repository (fixed files, so the real code
 # changing never moves these): who uses what is read from the files themselves.
@@ -109,6 +117,20 @@ o=$(gsel "$S/samples/new.json"); ok "graph fail: a folder named only on a finger
 o=$(gsel "$S/engine/other.ts"); ok "graph pass: the R1 set-up (setup_visitor_visa.ts) using the file runs the R1 suites" "$(has "$o" check_runtime_r1a.ts && echo 1)" "$(tr '\n' ' ' <<< "$o")"
 o=$(gsel "$Q/prototype/p1/helper_b.py"); ok "graph pass: a Python import (helper_a.py imports helper_b) reaches the suite running helper_a.py (check_p)" "$(has "$o" check_p.ts && echo 1)" "$(tr '\n' ' ' <<< "$o")"
 o=$(dsel "$S/prisma/migrations/x/migration.sql"); ok "--direct: a migration alone chooses check_prisma_schema.ts (review m3)" "$(has "$o" check_prisma_schema.ts && echo 1)" "$(head -2 <<< "$o" | tr '\n' ' ')"
+# (after the graph cases: these four suites would change the synthetic repository's suite counts they rely on)
+# #3303 (Lead 5, 26 Nov): a scanner is a suite whose readdirSync/globSync call is on a web/src or api/src path, followed
+# through its constants; a call that cannot be followed (a parameter) keeps the old rule (the folder named anywhere).
+( cd "$G" && mkdir -p "$S/web/src/lib" && printf 'export const x = 1;\n' > "$S/web/src/lib/x.ts" && printf 'export const y = 1;\n' > "$S/web/src/lib/y.ts"
+  printf 'import { readdirSync } from "node:fs";\nconst STUDIO = join(import.meta.dirname, ".."), WEB = join(STUDIO, "web", "src");\nreaddirSync(WEB);\n' > "$S/tests/check_ws1.ts"
+  printf 'import { readdirSync } from "node:fs";\nconst STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");\nconst WORK = join(STUDIO, "var", `w-${process.pid}`);\nfor (const d of readdirSync(MIG)) console.log(d);\nreaddirSync(join(WORK, "staging"));\nconst { x } = await import("../web/src/lib/x.ts");\n' > "$S/tests/check_ws2.ts"
+  printf 'import { readdirSync } from "node:fs";\nconst walk = (d) => readdirSync(d);\nwalk(join(STUDIO, "web", "src"));\n' > "$S/tests/check_ws3.ts"
+  printf 'import { globSync } from "node:fs";\nconst API = join(STUDIO, "api/src");\nglobSync(`${API}/**/*.ts`);\n' > "$S/tests/check_ws4.ts" )
+o=$(gsel "$S/web/src/lib/y.ts")
+ok "scanner pass: a suite listing web/src through a constant reads every file there (check_ws1)" "$(grep -qP '^check_ws1\.ts\t.*reads every file in web/src' <<< "$o" && echo 1)" "$(tr '\n' ' ' <<< "$o")"
+ok "scanner fail (#3303): a suite listing only prisma/migrations and its work folder, importing a web/src file, is no scanner (check_ws2)" "$(! has "$o" check_ws2.ts && echo 1)" "$(tr '\n' ' ' <<< "$o")"
+ok "scanner pass: a listing through a parameter (cannot be followed) keeps the old rule (check_ws3)" "$(grep -qP '^check_ws3\.ts\t.*reads every file in web/src' <<< "$o" && echo 1)" "$(tr '\n' ' ' <<< "$o")"
+o=$(gsel "$S/web/src/lib/x.ts"); ok "scanner: check_ws2 still runs for the web file it imports, by its import, not as a scanner" "$(has "$o" check_ws2.ts && ! grep -qP '^check_ws2\.ts\t.*reads every file' <<< "$o" && echo 1)" "$(grep ws2 <<< "$o")"
+o=$(gsel "$S/api/src/demo.ts"); ok "scanner pass: a globSync on a template built from an api/src constant reads every file there (check_ws4); the web ones do not" "$(grep -qP '^check_ws4\.ts\t.*reads every file in api/src' <<< "$o" && ! grep -qP '^check_ws(1|2)\.ts\t.*api/src' <<< "$o" && echo 1)" "$(grep ws <<< "$o" | tr '\n' ' ')"
 (cd "$G" && rm -rf .git); gsel "$S/engine/core.ts" >/dev/null 2>&1; c=$?; ok "graph fail-safe: outside a git copy the selector stops with an error (run-suites.sh then fails: exit 2)" "$([ "$c" != 0 ] && echo 1)" "exit $c"
 
 # change-kind.sh: what CI runs for each kind of pull request.

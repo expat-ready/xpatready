@@ -1,9 +1,9 @@
 // J-56 (map row 56, R1.56: client invoices, tax by province, government-fee line): the join-and-walk for the row, over
 // FO-7a (#1758, the money schema), FO-7b part 1a (drafts and lines, integer cents), FO-7g part 1 (the cited GST/HST
-// table and the default from the firm's province), and the parts still to come: FO-7b part 1b (issue, PDF; #2953),
-// FO-7g part 1w (the draft line takes the default; a government fee refuses tax), FO-7g part 3 (the Bill-to's own
-// province), FO-7b's draft from a signed retainer, FO-7q (reads) and FO-7s1 (the invoice screens). Written by Track B's
-// qa lane (22 Nov, A286) before the build finishes, so qa only runs it when the last part merges.
+// table and the default from the firm's province), FO-7b part 1b (issue, PDF; #2953), FO-7g part 1w (the draft line
+// takes the default; a government fee refuses tax), FO-7g part 3 (the Bill-to's own province, #3156), FO-7w1 (the draft
+// from a signed retainer, #3654, #3737), FO-7q (reads) and FO-7s1 (the invoice screens, #3305), all merged by 30 Nov.
+// Written by Track B's qa lane (22 Nov, A286) before the build finished.
 // Done when (CAPABILITIES R1.56): "An invoice from a signed retainer adds the client's province's tax from a cited
 // table; the government fee is its own untaxed line; totals in integer cents".
 //   W1 (an invoice from a signed retainer): a draft started from the client's signed retainer carries its fee rows.
@@ -17,14 +17,17 @@
 //   W7 (the invoice is issued): an INV- number, the tax frozen, and the PDF shows the tax line and the untaxed
 //       government-fee line.
 //   W8 (roles): no session 401, another firm 404.
-//   W9 (by screens): Money › Invoices lists the issued invoice with its tax; the walk ends at R1.57's first step
-//       (the invoice offers the client a card payment link).
-// Fails on main today (P-606) only on the steps whose parts are not merged; each failing label names the part.
+//   W9 (by screens): Money › Invoices lists the issued invoice with its tax; the issued invoice's page is where R1.57
+//       starts.
+// Moved to R1.57 (the tech lead's ruling, Lead 2, P-294, 30 Nov): W9's former last step, "the invoice offers the client a
+// card payment link" (FO-7c, FO-7s2's Copy or Send pay link), is R1.57's first step, not R1.56's: R1.56 is the invoice,
+// its province's tax and its government-fee line. R1.57's journey (j_57, draft #3692) scores it; it is not in this file.
+// Every part R1.56 counts on is on main (30 Nov); a failing step is a regression, not a missing part.
 // Sample data only (13 % ON and 14 % NS are read from the cited table, never typed here); US$0, no model call, no live
 // mail, no Stripe call. Tax readings Unconfirmed: no counsel. Run from prototype/ (HEADED=1 opens a visible browser):
 //   zsh studio/tools/isolated.sh j56 4456 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j56 4456 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_56.ts j56 4456
 import "reflect-metadata";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -33,6 +36,7 @@ import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { CRA_RATES_URL, PROVINCE_TAX_RATES } from "../../api/src/client-money/tax/canada-gst-hst.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j56", Number(process.argv[3] ?? 4456)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -96,7 +100,7 @@ try {
 
   // ------------------------------------------------------------------------------- W1: from the signed retainer
   const w1 = await api(TA, "POST", "/front-office/money/invoices", { personId: PA, currency: "CAD", retainerId: RET });
-  ok("R1.56 W1 (part missing: invoice from retainer (row to be named by Lead B); FO-7s1 'Start from retainer'): a draft started from the client's signed retainer carries its 1,500.00 fee row",
+  ok("R1.56 W1 (FO-7w1, #3654, #3737): a draft started from the client's signed retainer carries its 1,500.00 fee row",
     w1.status === 201 && /FEE:150000:/.test(lines(w1.body?.id ?? "00000000-0000-0000-0000-000000000000")), { status: w1.status, detail: w1.body?.detail ?? w1.body?.errors ?? null, retainerSeeded: !!RET });
   // The rest of the walk drafts by hand (FO-7b part 1a) so each later step is scored on its own part.
   const d = w1.status === 201 ? w1 : await api(TA, "POST", "/front-office/money/invoices", { personId: PA, currency: "CAD" });
@@ -126,13 +130,14 @@ try {
     t3b.status === 422 && sql(`select bill_to_province from money_invoice where id = '${INV}'`) === "NS", { status: t3b.status, body: t3b.body });
 
   // ------------------------------------------------------------------------------------- W4: the tax is added
+  const pre4 = lines(INV);   // W1's draft already holds the retainer's 1,500.00 fee row: score the line W4 adds, not that one
   const w4 = await api(TA, "POST", `/front-office/money/invoices/${INV}/lines`, { kind: "FEE", description: "Professional fee: application (Sample)", unitMinor: 150000 });
   const dflt = t3.body?.source === "PARTY_PROVINCE" ? NS.ratePpm : ON.ratePpm;
-  ok("R1.56 W4 (part missing: FO-7g part 1w, the draft line takes taxDefault): a fee line sent with no rate takes the client's default tax",
-    w4.status === 201 && lines(INV).startsWith(`FEE:150000:${dflt}:`), { status: w4.status, detail: w4.body?.detail ?? w4.body?.errors ?? null, lines: lines(INV) });
+  ok("R1.56 W4 (FO-7g part 1w): a fee line sent with no rate takes the client's default tax",
+    w4.status === 201 && lines(INV).startsWith(pre4) && new RegExp(`(^|,)FEE:150000:${dflt}:\\d+$`).test(lines(INV)) && lines(INV) !== pre4, { status: w4.status, detail: w4.body?.detail ?? w4.body?.errors ?? null, lines: lines(INV) });
   const before4 = lines(INV);
   const w4b = await api(TA, "POST", `/front-office/money/invoices/${INV}/lines`, { kind: "FEE", description: "Second fee (Sample)", unitMinor: 10000, ratePpm: 1300 });
-  ok("R1.56 W4 fail (part missing: FO-7g part 1w): a fee line sent with a rate of its own (1300 ppm) is refused or given the default; 1300 is never stored",
+  ok("R1.56 W4 fail (FO-7g part 1w): a fee line sent with a rate of its own (1300 ppm) is refused or given the default; 1300 is never stored",
     !/:1300:/.test(lines(INV)) && (w4b.status === 422 || lines(INV) !== before4), { status: w4b.status, lines: lines(INV) });
 
   // --------------------------------------------------------------------------- W5: the government fee, untaxed
@@ -140,7 +145,7 @@ try {
   ok("R1.56 W5: a government fee is its own line at 0 tax", (w5.status === 201 || w5.status === 200) && lines(INV).includes("GOVERNMENT_FEE:15500:0:0"), { status: w5.status, lines: lines(INV), detail: w5.body?.detail ?? w5.body?.errors });
   const n5 = lines(INV);
   const w5b = await api(TA, "POST", `/front-office/money/invoices/${INV}/lines`, { kind: "GOVERNMENT_FEE", description: "Biometrics fee (Sample)", unitMinor: 8500, ratePpm: dflt });
-  ok("R1.56 W5 fail (part missing: FO-7g part 1w, lineRatePpm's refusal): asking to tax a government fee is refused in words (422), nothing saved",
+  ok("R1.56 W5 fail (FO-7g part 1w, lineRatePpm's refusal): asking to tax a government fee is refused in words (422), nothing saved",
     w5b.status === 422 && /government fee/i.test(JSON.stringify(w5b.body)) && lines(INV) === n5, { status: w5b.status, lines: lines(INV), body: w5b.body });
 
   // ------------------------------------------------------------------------------------ W6: integer cents
@@ -153,19 +158,19 @@ try {
   // ------------------------------------------------------------------------------------ W7: issued, PDF
   const w7 = await api(TA, "POST", `/front-office/money/invoices/${INV}/issue`, {});
   const issued = w7.body?.invoice ?? w7.body;   // FO-7b part 1b answers { invoice: { … } }
-  ok("R1.56 W7 (part missing: FO-7b part 1b, #2953): the invoice issues with an INV- number and a due date; one audit line 'invoice.issued'",
+  ok("R1.56 W7 (FO-7b part 1b, #2953): the invoice issues with an INV- number and a due date; one audit line 'invoice.issued'",
     w7.status === 200 && /^INV-/.test(String(issued?.number ?? "")) && !!issued?.dueDate && sql(`select count(*) from audit_event where action = 'invoice.issued' and entity_key = '${INV}'`) === "1", { status: w7.status, number: issued?.number, dueDate: issued?.dueDate, body: w7.body?.detail });
   const frozen = refusedWrite(`update money_invoice_line set tax_minor = tax_minor + 1 where invoice_id = '${INV}' and kind = 'FEE'`);
-  ok("R1.56 W7 (part missing: FO-7b part 1b, #2953): once issued, the tax on its lines is frozen (the database refuses a change)", w7.status === 200 && frozen, { issued: w7.status });
+  ok("R1.56 W7 (FO-7b part 1b, #2953): once issued, the tax on its lines is frozen (the database refuses a change)", w7.status === 200 && frozen, { issued: w7.status });
   const pdf = await fetch(`${BASE}/api/front-office/money/invoices/${INV}/pdf`, { headers: { authorization: `Bearer ${TA}` } });
-  ok("R1.56 W7 (part missing: FO-7b part 1b, #2953): the invoice PDF opens (application/pdf)", pdf.status === 200 && /pdf/.test(pdf.headers.get("content-type") ?? ""), { status: pdf.status, type: pdf.headers.get("content-type") });
+  ok("R1.56 W7 (FO-7b part 1b, #2953): the invoice PDF opens (application/pdf)", pdf.status === 200 && /pdf/.test(pdf.headers.get("content-type") ?? ""), { status: pdf.status, type: pdf.headers.get("content-type") });
 
   // ------------------------------------------------------------------------------------------- W8: roles
   const anon = await api(null, "GET", `/front-office/money/invoices/${INV}`), other = await api(TB, "GET", `/front-office/money/invoices/${INV}`), otherTax = await api(TB, "GET", `/front-office/money/tax-default?partyKind=PERSON&partyId=${PA}`);
   ok("R1.56 W8 fail: no session gets 401; firm B gets 404 on firm A's invoice and on its client's tax default", anon.status === 401 && other.status === 404 && otherTax.status === 404, [anon.status, other.status, otherTax.status]);
 
-  // ----------------------------------------------------------------------- W9: by screens, to R1.57's first step
-  const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  // ----------------------------------------------------------------------- W9: by screens, the issued invoice's page
+  const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     await ctx.route(/stripe\.com/, (r) => r.abort());
@@ -174,13 +179,22 @@ try {
     await p.getByLabel("Firm key").fill("sample-firm"); await p.getByLabel("Work email").fill(emailA); await p.getByRole("button", { name: "Sign in" }).click();
     await p.locator("[data-account], [data-terms-page]").first().waitFor({ timeout: 20_000 }).catch(() => undefined);
     await p.goto(`${BASE}/money/invoices`); await p.waitForLoadState("networkidle").catch(() => undefined);
-    const words = (await p.locator("body").innerText()).replace(/\s+/g, " ");
     const num = String(issued?.number ?? "");   // empty when the invoice did not issue: the step cannot pass on "INV-" alone
+    // Aligned by qa 8 (24 Nov) to FO-7s1 part 1 (#3305): the list names each invoice by its number ([data-invoice-row]) and
+    // its total; its tax is on the invoice's own page (Totals › Tax, and each line's tax with its rate), which a person
+    // reaches from the number's link. The screen prints the amount and the rate, not the tax's name, so the step reads the
+    // tax figure the issue froze (issued.taxMinor, "CAD 1,234.00" as the screen's one formatter writes it).
+    const row = p.locator(`[data-invoice-row="${num || "none"}"]`), listed = num ? await row.count() : 0;
     await p.screenshot({ path: join(SHOTS, "w9-money-invoices-1440.png"), fullPage: true });
-    ok("R1.56 W9 (parts missing: FO-7s1 the invoice screens, FO-7q the invoice reads): Money › Invoices lists the issued invoice with its number and its tax",
-      /^INV-\d/.test(num) && words.includes(num) && /\bHST\b/.test(words) && (await p.locator("[data-invoice]").count()) >= 1, words.slice(0, 200));
-    ok("R1.56 W9: the walk ends at R1.57's first step: the invoice offers the client a card payment link (parts missing: FO-7c, FO-7s1)",
-      (await p.getByRole("button", { name: /pay(ment)? link|card/i }).count()) >= 1);
+    if (listed) { await row.getByRole("link", { name: num }).click(); await p.locator("[data-invoice-number]").waitFor({ timeout: 20_000 }).catch(() => undefined); }
+    const cad = (m: unknown) => typeof m === "number" ? `${Math.trunc(Math.abs(m) / 100).toLocaleString("en-CA")}.${String(Math.abs(m) % 100).padStart(2, "0")}` : "none";
+    const totals = listed ? (await p.locator("[data-totals]").innerText().catch(() => "")).replace(/\s+/g, " ") : "";
+    const lineTax = listed ? (await p.locator("[data-line-tax]").allInnerTexts().catch(() => [])).join(" | ") : "";
+    await p.screenshot({ path: join(SHOTS, "w9-invoice-detail-1440.png"), fullPage: true });
+    ok("R1.56 W9 (FO-7s1 part 1, #3305, on main): Money › Invoices lists the issued invoice by its number; its page, opened from the list, shows its tax (Totals › Tax as issued, each taxed line with its rate)",
+      /^INV-\d/.test(num) && listed === 1 && (await p.locator("[data-invoice-number]").innerText().catch(() => "")) === num
+        && new RegExp(`Tax [A-Z]{3} ${cad(issued?.taxMinor).replace(".", "\\.")}`).test(totals) && (issued?.taxMinor ?? 0) > 0 && /\d%\)/.test(lineTax),
+      { num, listed, totals, lineTax, taxMinor: issued?.taxMinor ?? null });
     await ctx.close();
   } finally { await browser.close(); }
 } finally {

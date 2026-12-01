@@ -3,7 +3,9 @@
 # commit). Run by .github/workflows/label-guard.yml on every push to a pull request and whenever `review: approved` is
 # added to one (F4; pull_request_target, so the guard is main's copy and a PR cannot change it). When the PR carries `review: approved`, its head must be reviewed: walking
 # back from the head along first parents, every step must be a pure merge of main (P-318 (1): the merge is exactly what
-# git's own merge gives, its second parent is on main, and it changes none of the PR's own files) until a commit with a
+# git's own merge gives with no conflict, its second parent is on main, and it changes none of the PR's own files, or,
+# LR-148, changes them but leaves the PR's own diff against its base line for line the same: the reviewed text is
+# unchanged, not its behaviour; main's code around it is proved by the suites on the merged head) until a commit with a
 # reviewer Approve: a PR comment line "Reviewer: Approve <7 to 40 hex characters of its SHA>", or a GitHub review
 # APPROVED on it, by someone with write access (OWNER, MEMBER, COLLABORATOR). Otherwise the label comes off and a
 # comment says why. The walk starts from the PR's head as GitHub reads it now, never from the push's "before", so a
@@ -64,21 +66,32 @@ pure() {  # $1 a commit → 0 when it is a pure merge of main touching none of t
   read -r -a par <<< "$(git rev-list --parents -n 1 "$1" 2>/dev/null | cut -d' ' -f2-)"
   [ "${#par[@]}" -eq 2 ] || { why="${1:0:9} is a new commit"; return 1; }
   git merge-base --is-ancestor "${par[1]}" "$MAIN_REF" 2>/dev/null || { why="${1:0:9} merges a branch that is not main"; return 1; }
-  t=$(git merge-tree --write-tree "${par[0]}" "${par[1]}" 2>/dev/null | head -1)
+  # LR-148: git's own merge must also be clean (exit 0): a conflicted merge committed as git left it, markers and all,
+  # has the same tree as merge-tree's conflicted answer, so the tree test alone would pass it.
+  t=$(git merge-tree --write-tree "${par[0]}" "${par[1]}" 2>/dev/null); mt=$?; t=$(echo "$t" | head -1)
+  [ "$mt" = 0 ] || { why="${1:0:9}'s merge of main has conflicts in git's own merge (resolved by hand or committed with markers)"; return 1; }
   [ -n "$t" ] && [ "$t" = "$(git rev-parse "$1^{tree}")" ] || { why="${1:0:9} differs from git's own merge of main (edited by hand or conflicted)"; return 1; }
   mine=$(git diff --no-renames --name-only "$(git merge-base "${par[0]}" "${par[1]}")" "${par[0]}")
   touched=$(git diff --no-renames --name-only "${par[0]}" "$1")
   both=$(comm -12 <(echo "$mine" | sort -u) <(echo "$touched" | sort -u) | grep . | head -5)
-  if [ -n "$both" ]; then
+  if [ -n "$both" ] && same_diff "$(git merge-base "${par[0]}" "${par[1]}")" "${par[0]}" "${par[1]}" "$1"; then
+    # LR-148 (checklist F3): a clean merge of main that changes the PR's own files keeps the Approve when the PR's own
+    # change is line for line what the reviewer read: its diff against its base, before and after the merge, is the same.
+    echo "${1:0:9}'s merge of main changes the PR's own files ($(echo "$both" | paste -sd ' ' -)), cleanly, and the PR's own diff is unchanged: counted as pure (LR-148)"
+  elif [ -n "$both" ]; then
     # ENF-746a (P-746, founder 20 Nov): a records-only PR (qa's proof records) keeps its Approve across a merge of main
     # that changes only records files it also changes (BUGS.md, CAPABILITIES.md): no code a reviewer read changed.
     # Both tests fail closed, as queue-gate.sh records(): the "records" label (records-label.yml, from a full checkout)
     # and main's records-only.sh on every file the PR changes. Any other PR keeps the rule above (P-318 (1)).
     records_pr "$mine" && records_pr "$both" \
-      || { why="${1:0:9}'s merge of main changes the PR's own files ($(echo "$both" | paste -sd ' ' -))"; return 1; }
+      || { why="${1:0:9}'s merge of main changes the PR's own files ($(echo "$both" | paste -sd ' ' -)) and the PR's own diff with them"; return 1; }
     echo "${1:0:9}'s merge of main changes only records files of this records-only PR ($(echo "$both" | paste -sd ' ' -)): counted as pure (ENF-746a)"
   fi
   next=${par[0]}; return 0; }
+prdiff() {  # $1 base, $2 tip → the change from base to tip, no context, without line numbers or blob ids
+  git diff --no-renames --no-color --no-ext-diff -U0 "$1" "$2" 2>/dev/null | sed -e '/^index /d' -e 's/^@@ .*/@@/'; }
+same_diff() {  # $1 old base, $2 the approved side, $3 main's side, $4 the merge → 0 when the PR's own diff is unchanged
+  local a b; a=$(prdiff "$1" "$2") && b=$(prdiff "$3" "$4") && [ -n "$a" ] && [ "$a" = "$b" ]; }
 records_pr() {  # $1 changed paths → 0 when the PR carries the records label and main's records-only.sh calls them records
   echo "$labels" | jq -e 'any(.[]; .name == "records")' >/dev/null || return 1
   [ "$(printf '%s\n' "$1" | (cd "$HERE" && bash "${RECORDS_ONLY:-$HERE/records-only.sh}" is-records --files) 2>/dev/null)" = yes ]; }
@@ -91,6 +104,9 @@ while [ -z "$why" ] && [ "$merges" -le 50 ]; do
     relabel=0; [ "${LABELED:-}" = "$LABEL" ] && relabel=1
     unproved=$(PR=$PR HEADS="$seen" RELABEL=$relabel bash "${QUEUE_GATE:-$(dirname "$0")/queue-gate.sh}" proof 2>/dev/null); p=$?
     [ "$p" = 1 ] && break
+    # LR-169 (#4019): a label put on while the head's own pr-suites run is still going (the PR just marked ready) is kept;
+    # queue-gate.sh takes it off at that run's end unless it ended green.
+    [ "$p" = 3 ] && { echo "kept: ${c:0:9} has a reviewer Approve ($by); its pr-suites run has not ended: $unproved (the queue gate judges the label at its end, LR-169)"; exit 0; }
     [ "$p" = 0 ] || { echo "label-guard: the full-run check could not finish: $unproved"; exit 2; }
     [ "$merges" = 0 ] && echo "kept: ${c:0:9} has a reviewer Approve ($by)" \
       || echo "kept: ${AFTER:0:9} is $merges pure merge(s) of main (P-318 (1)) on ${c:0:9}, which has a reviewer Approve ($by)"
@@ -105,8 +121,11 @@ enc=$(jq -rn --arg l "$LABEL" '$l|@uri')
 api -X DELETE "$API/repos/$REPO/issues/$PR/labels/$enc" >/dev/null || { echo "label-guard: could not remove the label"; exit 2; }
 [ -z "$unproved" ] || { why=$unproved; body="**Label guard (CI-PRE, P-731):** \`$LABEL\` removed from the head \`${AFTER:0:9}\`: $why.
 
-To label again: after a failed merge batch held this PR, the label needs one green full run on the head (comment \`/run full\`; when it ends green the queue gate labels a reviewed head by itself, or a person does where P-423 keeps the Lead's read) and a comment line naming every failed part of that batch run; a PR no failed batch held needs neither (P-743)."; }
-[ -n "$unproved" ] || body="**Label guard:** \`$LABEL\` removed. The head \`${AFTER:0:9}\`${BEFORE:+ (was \`${BEFORE:0:9}\`)} is not covered by a reviewer Approve: walking back from it, $why, before any commit with an Approve. Only pure merges of main that touch none of this PR's files may follow an approved commit (P-318 (1)).
+To label again: after a failed merge batch held this PR, the label needs one green full run on the head (comment \`/run full\`; when it ends green the queue gate labels a reviewed head by itself, or a person does where P-423 keeps the Lead's read) and a comment line naming every failed part of that batch run; a PR no failed batch held needs neither (P-743)."
+  case "$why" in "pr-suites is not green"*) body="**Label guard (P-822):** \`$LABEL\` removed from the head \`${AFTER:0:9}\`: $why.
+
+To label again: the PR's affected suites (the check \`pr-suites\`) green on the head: fix and push, or re-run its failed parts; then the label goes back on (the queue gate puts it on by itself where no path keeps the Lead's read).";; esac; }
+[ -n "$unproved" ] || body="**Label guard:** \`$LABEL\` removed. The head \`${AFTER:0:9}\`${BEFORE:+ (was \`${BEFORE:0:9}\`)} is not covered by a reviewer Approve: walking back from it, $why, before any commit with an Approve. Only clean merges of main may follow an approved commit: ones that touch none of this PR's files (P-318 (1)), or touch them and leave this PR's own diff line for line the same (LR-148).
 
 To label again: the reviewer re-reviews the diff since its last approved commit (P-293), the PR gets a comment line \"Reviewer: Approve\" followed by the new head's SHA, then the label goes back on (founder, 6 Nov ~03:00 IST: \"a label never outlives a review\")."
 api -X POST "$API/repos/$REPO/issues/$PR/comments" -d "$(jq -n --arg b "$body" '{body: $b}')" >/dev/null || echo "label-guard: label removed, but the comment failed"

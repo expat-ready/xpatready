@@ -20,7 +20,7 @@ import { readCatalogue } from "./catalogue.ts";
 import { CognitoIdentity } from "./cognito.ts";
 import { FIRM_KEY, dutiesOf, forbidden, problem, unauthorized, type StaffContext } from "./keys.ts";
 import { LocalIdentity } from "./local.ts";
-import { PgEntitlements, seatsUsed } from "../entitlements/limits.ts";
+import { PgEntitlements, seatLimitOf, seatsUsed } from "../entitlements/limits.ts";
 import { writeMoneyKeysGranted } from "./money-line.ts";
 import { IdentityRefused, PlatformClock, identityConfig, type IdentityPort, type VerifiedIdentity } from "./port.ts";
 import { MAIL_PORT, SYSTEM_REPLY_TO } from "./session/mail.ts";
@@ -39,6 +39,8 @@ export const ANOTHER_DEVICE = "You signed in on another device";
 const NOT_ACTIVE_NOW = "This staff account has been deactivated. Ask your firm's Owner or Admin.";
 /** PF-11c: the words a closed firm's staff see at sign-in (our own fact only, SA-2-38). */
 export const FIRM_CLOSED = "This firm's ExpatReady account is closed. Sign-in is no longer possible.";
+/** PF-27 (SA-2-34): a locked firm's staff, at sign-in and on every request (the reason is never said). */
+export const FIRM_LOCKED = "This firm's ExpatReady account is locked, so sign-in is not possible at the moment. ExpatReady will contact the firm's Owner.";
 /** An Owner change needs an identity check this recent (AG-1-42). */
 export { STEP_UP_SECONDS } from "./session/step-up.ts";
 /** PF-28 part 2a: the local sign-in door's body (untrimmed: emailOf reads spaces). Read after the door's gate. */
@@ -138,11 +140,16 @@ export class PlatformIdentity implements OnModuleInit {
     if (!staff) return unauthorized("This sign-in is not a staff member of any firm here.", "UNKNOWN_STAFF");
     // PF-11c (SA-2-21): a firm closed on day 90 refuses every sign-in, whatever the session.
     if (staff.firm.status === "DELETED") return problem(401, "Account closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
+    // PF-27 (SA-2-34): a security lock ends every staff session at once: the guard refuses the next request.
+    if (staff.firm.status === "SECURITY_LOCK") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });
     if (staff.status !== "ACTIVE") return unauthorized(staff.status === "DEACTIVATED" ? "This staff account has been deactivated. Ask your firm's Owner or Admin." : "This staff account is suspended. Ask your firm's Owner or Admin.", "STAFF_NOT_ACTIVE");
     const authMs = id.authTime * 1000;
     // Cognito: a session with a later sign-in time than the last one seen is a new sign-in, which ends the older one.
-    if (id.via === "cognito" && (!staff.lastSignInAt || staff.lastSignInAt.getTime() < authMs)
-      && (await this.recordSignIn(staff.firmId, staff.firm.key, staff.id, "cognito", (last) => (last !== null && last >= authMs ? null : authMs))) === "inactive") return unauthorized(NOT_ACTIVE_NOW, "STAFF_NOT_ACTIVE");
+    if (id.via === "cognito" && (!staff.lastSignInAt || staff.lastSignInAt.getTime() < authMs)) {
+      const r = await this.recordSignIn(staff.firmId, staff.firm.key, staff.id, "cognito", (last) => (last !== null && last >= authMs ? null : authMs));
+      if (r === "inactive") return unauthorized(NOT_ACTIVE_NOW, "STAFF_NOT_ACTIVE");
+      if (r === "locked") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // locked while signing in (round 3 breaker M1)
+    }
     const rev = await this.db.platformSessionRevocation.findFirst({ where: firmScope(staff.firmId, { staffId: staff.id }), orderBy: { revokedAt: "desc" } });
     // A session that started at or before the person's last revocation is refused (deactivation, a newer sign-in).
     if (rev && authMs <= rev.revokedAt.getTime()) return unauthorized(rev.reason === "another-device" ? ANOTHER_DEVICE : "This session was ended. Sign in again.", rev.reason === "another-device" ? "SIGNED_IN_ELSEWHERE" : "SESSION_REVOKED");
@@ -161,12 +168,17 @@ export class PlatformIdentity implements OnModuleInit {
    *  deadlock and a stream of sign-ins never starves a staff change (re-break R1: an explicit key share here did). They
    *  meet only on the person's row; under that lock the person must still be active, so a sign-in that raced a
    *  deactivation is refused ("inactive") rather than dated after it, where reactivation would bring its token back. */
-  private async recordSignIn(firmId: string, firmKey: string, staffId: string, via: string, atOf: (lastMs: number | null, revokedMs: number | null) => number | null): Promise<number | null | "inactive"> {
+  private async recordSignIn(firmId: string, firmKey: string, staffId: string, via: string, atOf: (lastMs: number | null, revokedMs: number | null) => number | null): Promise<number | null | "inactive" | "locked"> {
     return this.db.$transaction(async (tx) => {
       const fid = firmScope(firmId).firmId;
       const [row] = await tx.$queryRaw<{ last: Date | null; status: string }[]>`select last_sign_in_at as last, status::text as status from platform_staff where id = ${staffId}::uuid and firm_id = ${fid}::uuid for update`;
       if (!row) return null;
       if (row.status !== "ACTIVE") return "inactive" as const;
+      // PF-27 (round 3 breaker M1): the firm's status again, under the person's row lock. A sign-in that passed the door's
+      // check before a lock committed is refused here, not dated after the lock's revocation (a plain read: the lock holds
+      // this row before it commits, so its status is seen; no lock on the firm row, so J-5 B1's order is kept).
+      const [firm] = await tx.$queryRaw<{ status: string }[]>`select status::text as status from platform_firm where id = ${fid}::uuid`;
+      if (firm?.status === "SECURITY_LOCK" || firm?.status === "DELETED") return "locked" as const;
       const rev = await tx.platformSessionRevocation.findFirst({ where: firmScope(firmId, { staffId }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } });
       const atMs = atOf(row.last?.getTime() ?? null, rev?.revokedAt.getTime() ?? null);
       if (atMs === null) return null;   // another request recorded this sign-in already
@@ -192,6 +204,7 @@ export class PlatformIdentity implements OnModuleInit {
     const firm = firmId ? await withFirm(firmId, () => this.db.platformFirm.findUnique({ where: { key }, select: { id: true, key: true, status: true } })) : null;
     // PF-11c (break m1): a closed firm's door issues no token and writes no sign-in line.
     if (firm?.status === "DELETED") return problem(401, "Account closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
+    if (firm?.status === "SECURITY_LOCK") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });
     if (firm) enterFirm(firm.id);   // PF-12: the rest of the sign-in runs as this firm
     const who = typeof body.actorId === "string" && body.actorId ? { actorId: body.actorId } : { email: emailOf(body.email) };
     const staff = firm && await this.db.platformStaff.findFirst({ where: firmScope(firm.id, who) });
@@ -201,8 +214,25 @@ export class PlatformIdentity implements OnModuleInit {
     // The new session starts after the last sign-in and the last revocation (a deactivation in the same millisecond).
     const authMs = await this.recordSignIn(firm.id, firm.key, staff.id, "local stand-in", (last, revoked) => Math.max(this.clock.now(), (last ?? 0) + 1, (revoked ?? 0) + 1));
     if (authMs === "inactive") return unauthorized("This staff account is not active. Ask your firm's Owner or Admin.", "STAFF_NOT_ACTIVE");   // deactivated while signing in (J-5 B2)
+    if (authMs === "locked") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // locked while signing in (round 3 breaker M1)
     if (authMs === null) return unauthorized("No staff member signs in with that firm key and work email.", "UNKNOWN_STAFF");
     return { token: this.port.issue(staff.id, { authTimeMs: authMs, secondStep: true }), tokenType: "Bearer", expiresIn: 3600, staffId: staff.id, firmKey: firm.key };
+  }
+
+  /** PF-4bs part 2a: after the sign-in page's password and code (session/sign-in.ts), the local stand-in's session. The
+   *  sign-in is recorded as at the local door (older session ended, one audit line), read as the person's firm. */
+  async localSessionAfterCode(staffId: string) {
+    if (!(this.port instanceof LocalIdentity)) return problem(403, "Not available", "The local sign-in stand-in is off on this server (PLATFORM_IDENTITY is not local).", { code: "LOCAL_SIGN_IN_OFF" });
+    const firmId = UUID.test(staffId) ? (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f : null;
+    const firm = firmId ? await withFirm(firmId, () => this.db.platformFirm.findUnique({ where: { id: firmId }, select: { id: true, key: true, status: true } })) : null;
+    if (!firm) return unauthorized("That email and password don't match.", "SIGN_IN_REFUSED");
+    if (firm.status === "DELETED") return problem(401, "Account closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
+    if (firm.status === "SECURITY_LOCK") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // PF-27: locked between the two steps
+    const authMs = await withFirm(firm.id, () => this.recordSignIn(firm.id, firm.key, staffId, "sign-in page, local stand-in", (last, revoked) => Math.max(this.clock.now(), (last ?? 0) + 1, (revoked ?? 0) + 1)));
+    if (authMs === "inactive") return unauthorized("This staff account is not active. Ask your firm's Owner or Admin.", "STAFF_NOT_ACTIVE");
+    if (authMs === "locked") return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" });   // locked while the sign-in is recorded (PF-27 round 3 M1)
+    if (authMs === null) return unauthorized("That email and password don't match.", "SIGN_IN_REFUSED");
+    return { token: this.port.issue(staffId, { authTimeMs: authMs, secondStep: true }), tokenType: "Bearer", expiresIn: 3600 };
   }
 
   async me(s: StaffContext) {
@@ -232,8 +262,8 @@ export class PlatformIdentity implements OnModuleInit {
    *  transaction (PF-15: the one plan-limit check; fail closed with no live plan). One check for `adding` more people:
    *  `fit` is how many of them the plan takes (all of them when allowed). Shared by seatCheck and the batch (PF-4c1b). */
   private async seatRoom(tx: Tx, firmId: string, adding: number) {
-    const limits = new PgEntitlements(tx, () => this.clock.now());
-    const plan = await limits.limitOf(firmId, "seats");
+    const now = () => this.clock.now(), limits = new PgEntitlements(tx, now);
+    const plan = await seatLimitOf(tx, firmId, now);   // the limit and the plan it is (a booked lower plan: that plan, QA-774)
     const used = await seatsUsed(tx, firmId);
     const r = await limits.check(firmId, "seats", used + Math.max(adding, 1) - 1);   // one more is allowed below the limit, so `adding` fit while used + adding - 1 is below it
     const limit = r.allowed ? (plan.limit ?? 0) : r.limit;
@@ -246,7 +276,7 @@ export class PlatformIdentity implements OnModuleInit {
     const { allowed, limit, used, plan } = await this.seatRoom(tx, firmId, adding);
     const afterInvites = used + adding, removeCount = allowed ? 0 : Math.max(1, afterInvites - limit);
     if (!allowed) problem(409, "Plan limit reached", plan.planCode
-      ? `Your plan (${plan.planName}) allows ${limit} ${limit === 1 ? "person" : "people"}, counting active, suspended and invited people (${used} now). Revoke a pending invitation or deactivate someone first, or change the plan.`
+      ? `Your ${plan.booked ? "booked plan" : "plan"} (${plan.limitPlanName}) allows ${limit} ${limit === 1 ? "person" : "people"}, counting active, suspended and invited people (${used} now). Revoke a pending invitation or deactivate someone first, or change the plan.`
       : "Your firm has no live subscription, so nobody can be added.", { code: "PLAN_LIMIT_REACHED", metric: "seats", limit, used, upgradePath: "Change the plan in Settings, Billing.", seatsLimit: limit, seatsUsed: used, afterInvites, removeCount });
     return { seatsLimit: limit, seatsUsed: used, afterInvites };
   }
@@ -446,7 +476,7 @@ export class PlatformIdentity implements OnModuleInit {
       }
       const valid = rows.filter((r) => !r.flags.length);
       const room = await this.seatRoom(tx, actor.firmId, valid.length);   // the form's one EntitlementPort check (seatRoom)
-      const over = overSeatWords(room.limit, room.plan.planName);
+      const over = overSeatWords(room.limit, room.plan.planCode ? room.plan.limitPlanName : null, room.plan.booked);
       for (const r of valid.slice(room.fit)) r.flags.push({ code: "OVER_SEAT_LIMIT", detail: over });
       const made = [];
       for (const r of valid.slice(0, room.fit)) {

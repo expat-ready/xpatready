@@ -27,7 +27,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { fakeLegalHolds } from "../../ports/legal-hold.ts";
@@ -37,6 +37,7 @@ import { PgLegalHolds } from "../../api/src/platform/register/holds/adapter.ts";
 import { seedSampleFirmsFrontOffice } from "../../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j85", Number(process.argv[3] ?? 4485)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -74,18 +75,30 @@ if (!firmTok) { console.error("STOP  local sign-in refused (start the copy with 
 const ourEmail = table("plat_system_staff") ? `j85.owner.${run}@expatready.example` : "";
 if (ourEmail) { console.log("  note: stand-in: our Platform Owner written by SQL (PF-4s has no invite)"); rawSql(`with s as (insert into plat_system_staff (id, email, display_name, status) values (gen_random_uuid(), '${ourEmail}', 'Sample Platform Owner', 'ACTIVE') returning id) insert into plat_system_role_grant (id, staff_id, role_code) select gen_random_uuid(), id, 'platform-owner' from s`); }
 const ourTok: string | undefined = ourEmail ? (await j("POST", "/api/system/session/local", { email: ourEmail, secondStep: true })).body?.token : undefined;
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
 const p: Page = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
 const shot = (name: string) => p.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: true });
+/** Opens a console page as a person does: our console keeps its session in this tab's sessionStorage ("xr-system-session",
+ *  PF-17 part 4 PR B, #3489), so a bare goto lands on its sign-in card; when the card shows ("Work email" and "Sign in",
+ *  and no "Firm key"), our Platform Owner signs in through it (PF-4s's local stand-in). Aligned by qa 8 (24 Nov, PF-21rs
+ *  concept r2 §8 M3, #3492): j_85's browser never signed in before. */
+const consoleGoto = async (path: string) => {
+  await p.goto(`${BASE}${path}`); await p.waitForLoadState("networkidle").catch(() => undefined); await p.waitForTimeout(500);
+  const email = p.getByLabel("Work email");
+  if (ourEmail && await email.count() && !(await p.getByLabel("Firm key").count())) {
+    await email.fill(ourEmail); await p.getByRole("button", { name: "Sign in" }).click();
+    await p.waitForLoadState("networkidle").catch(() => undefined); await p.waitForTimeout(800);
+  }
+};
 
 try {
   // ---------------------------------------------------------------------------------------------- W1 a privacy request is logged
   // Our console: PF-4s part 1 (#2927) signs our own staff in; PF-17 is the console; PF-21rs its Privacy pages.
   const ourSignIn = await j("GET", "/api/system/register/requests");
   ok("J-85 W1 (PF-4s part 1, PF-21b part 3, on main): our register answers as a guarded area (401 with no session, never 404)", ourSignIn.status === 401, ourSignIn.status);
-  await p.goto(`${BASE}/system/privacy/requests`); await p.waitForLoadState("networkidle").catch(() => undefined); await p.waitForTimeout(800);
+  await consoleGoto("/system/privacy/requests");
   const consoleWords = (await p.locator("body").innerText()).replace(/\s+/g, " ");
   ok("J-85 W1 (parts missing: PF-21rs, PF-17): our console's Privacy › Requests page opens with \"Log a request\"", (await p.getByRole("heading", { name: /privacy|data requests/i }).count()) > 0 && (await p.getByRole("button", { name: /log a request/i }).count()) > 0, consoleWords.slice(0, 200));
   await shot("W1-console-privacy-requests");
@@ -103,7 +116,7 @@ try {
   const moved = reqId ? [await j("POST", `/api/system/register/requests/${reqId}/status`, { status: "IN_PROGRESS" }, ourTok), await j("POST", `/api/system/register/requests/${reqId}/status`, { status: "COMPLETED", actionsTaken: "Sent the person's records (Sample)" }, ourTok)] : [];
   const evs = table("plat_data_request_event") && reqId ? sql(`select count(*) from plat_data_request_event where request_id = '${reqId}'`) : "no table";
   ok("J-85 W2 (PF-21b part 3, on main): the request moves In progress then Completed, each change an insert-only event (plat_data_request_event)", moved.length === 2 && moved.every((m) => m.status === 200) && Number(evs) >= 3, { moved: moved.map((m) => m.status), evs });
-  if (reqId) { await p.goto(`${BASE}/system/privacy/requests/${reqId}`); await p.waitForLoadState("networkidle").catch(() => undefined); }
+  if (reqId) await consoleGoto(`/system/privacy/requests/${reqId}`);
   const reqPage = reqId ? (await p.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ") : "";
   ok("J-85 W2 (part missing: PF-21rs, our console's Privacy pages): the request's page lists each event and its outcome", !!reqId && /in progress/i.test(reqPage) && /completed/i.test(reqPage) && reqPage.includes("Sent the person's records"), reqPage.slice(0, 200) || "no request to open");
 
@@ -151,17 +164,60 @@ try {
   // A DELETION request for the held person, approved, then the erasure run for it: HELD, and the person's row stays.
   const del = await j("POST", "/api/system/register/requests", { type: "DELETION", requester: `Requester${run} Sample`, requesterEmail: `j85.${run}@example.com`, receivedOn: new Date().toISOString().slice(0, 10), firmId, subject: { kind: "PERSON", id: personId } }, ourTok);
   const delId = typeof del.body === "object" ? del.body?.id : undefined;
-  const approved = delId ? await j("POST", `/api/system/register/requests/${delId}/approve`, {}, ourTok) : { status: 0, body: null };
-  const erased = delId ? await j("POST", `/api/system/register/requests/${delId}/erase-now`, {}, ourTok) : { status: 0, body: null };
-  ok("J-85 W5 (part missing: PF-21d, the erasure; its approve and erase routes are this journey's guesses): an approved DELETION request for a held person is carried out as HELD: nothing erased, the person's row stays, the request says so",
-    approved.status === 200 && JSON.stringify(erased.body ?? "").includes("HELD") && sql(`select count(*) from fo_person where id = '${personId}'`) === "1", { logged: del.status, approved: approved.status, erased: erased.status });
+  // Aligned by qa 10 on #3235's head 2e859e10f (PF-21d part 1b, stacked on part 1a #3234): approve is
+  // POST /api/system/erasure/requests/:id/approve (no reason asked) and the request's erasure state
+  // GET /api/system/erasure/requests/:id; the erasure itself is the daily job (platform.register.erasure_daily, 07:40
+  // Toronto), run here in this process on a fake clock (approval day + 7) against this copy's database: Erasure.run with
+  // the real "Data erasure" switch and the real hold adapter. Part 1b registers no eraser (part 2 brings the platform and
+  // front-office erasers), so the hold-first rule is walked with one stand-in eraser that only counts its calls (said).
+  // Imported when present, so the journey still runs on main (each step then fails naming its part).
+  const torontoToday = new Date().toLocaleDateString("en-CA", { timeZone: "America/Toronto" });
+  const plus7 = new Date(Date.parse(`${torontoToday}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+  const approved = delId ? await j("POST", `/api/system/erasure/requests/${delId}/approve`, undefined, ourTok) : { status: 0, body: null };
+  const eview = delId ? await j("GET", `/api/system/erasure/requests/${delId}`, undefined, ourTok) : { status: 0, body: null };
+  ok("J-85 W5 (part missing: PF-21d part 1b, #3235): our Platform Owner approves the DELETION request for the held person: it reads In progress, erasing on approval day + 7 (SA-11-16 (a))",
+    approved.status === 200 && eview.status === 200 && eview.body?.status === "IN_PROGRESS" && eview.body?.eraseOn === plus7, { logged: del.status, approved: approved.status, view: eview.body, plus7 });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- modules present only once PF-21d's parts merge
+  const [erM, swM, regM]: any[] = await Promise.all(["../../api/src/platform/erasure/service.ts", "../../api/src/platform/switches/service.ts", "../../api/src/platform/erasure/registry.ts"].map((m) => import(m).catch(() => null)));
+  const { PlatformClock } = await import("../../api/src/platform/identity/port.ts");
+  const runOn = async (day: string, erasers: { module: string; erase: () => Promise<{ outcome: string; note: string }> }[]) => {
+    if (!erM || !swM || !regM) return { result: null, error: "PF-21d's erasure service is not on this commit" };
+    const at = Date.parse(`${day}T15:00:00Z`), noAudit = { audit: async () => undefined };   // 10:00 Toronto; approve and cancel write the audit lines, a run writes steps
+    const clock = new (class extends PlatformClock { override now() { return at; } })();
+    const registry = new regM.ErasureRegistry(); for (const e of erasers) registry.register(e);
+    // Review M1 on #3713: the job runs as the app does, on the walled client (xr_app in each order's firm), never the owner's.
+    const { walledPool } = await import("../../api/src/platform/firm-scope.ts");
+    const appDb = new PrismaClient({ adapter: new PrismaPg(walledPool(`postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`), { disposeExternalPool: true }) });
+    const svc = new erM.Erasure(appDb, noAudit, clock, new swM.PlatSwitches(appDb, noAudit), registry, new PgLegalHolds());
+    try { return { result: await svc.run(), error: "" }; } catch (e) { return { result: null, error: String(e).slice(0, 200) }; } finally { await appDb.$disconnect().catch(() => undefined); }
+  };
+  let standInCalls = 0;
+  const day7 = await runOn(plus7, [{ module: "qa.stand-in", erase: async () => { standInCalls++; return { outcome: "NOTHING", note: "J-85 stand-in eraser" }; } }]);
+  const steps = delId ? sql(`select coalesce(string_agg(kind::text || ':' || coalesce(note, ''), ' | ' order by seq), '') from plat_data_request_event where request_id = '${delId}'`) : "";
+  const statusAfter = delId ? sql(`select status::text from plat_data_request where id = '${delId}'`) : "";
+  ok("J-85 W5 (part missing: PF-21d part 1b; the daily job's Erasure.run called in this process on day 7 on a fake clock, one stand-in eraser, said; its 07:40 Toronto schedule is not proven here): the held person's order is carried out as HELD: no eraser called, the hold's reason on the request's step, the person's row stays",
+    !!day7.result && day7.result.held.includes(delId) && standInCalls === 0 && statusAfter === "HELD" && steps.includes("Sample litigation (J-85)") && sql(`select count(*) from fo_person where id = '${personId}'`) === "1",
+    { error: day7.error, held: day7.result?.held, calls: standInCalls, status: statusAfter, steps: steps.slice(-300) });
+  // The same for a person with no hold, with the app's own erasers (part 2). PF-21d part 2b-1 registers the front
+  // office's eraser (imported when present; without it the registry is empty and the run says "No module has registered
+  // an eraser yet", SKIPPED, never a false COMPLETED). This person holds no kept class, so the end is COMPLETED.
+  const del2 = await j("POST", "/api/system/register/requests", { type: "DELETION", requester: `Other${run} Sample`, requesterEmail: `j85.other.${run}@example.com`, receivedOn: torontoToday, firmId, subject: { kind: "PERSON", id: otherPerson } }, ourTok);
+  const del2Id = typeof del2.body === "object" ? del2.body?.id : undefined;
+  const approved2 = del2Id ? await j("POST", `/api/system/erasure/requests/${del2Id}/approve`, undefined, ourTok) : { status: 0, body: null };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- present only once PF-21d part 2b-1 merges
+  const foM: any = await import("../../api/src/front-office/erase/eraser.ts").catch(() => null);
+  const day7b = await runOn(plus7, foM ? [foM.frontOfficeEraser] : []);
+  const other2 = sql(`select coalesce((select family_name from fo_person where id = '${otherPerson}'), 'gone')`);   // review M1: the name is replaced, the given names emptied
+  ok("J-85 W5 (part missing: PF-21d part 2, the platform and front-office erasers): an approved DELETION for a person with no hold is carried out on day 7: the request Completed and the person's record anonymised in place",
+    approved2.status === 200 && !!day7b.result && day7b.result.erased.includes(del2Id) && sql(`select status::text from plat_data_request where id = '${del2Id ?? "00000000-0000-0000-0000-000000000000"}'`) === "COMPLETED" && other2 !== "gone" && /^Erased person \d+$/.test(other2),   // the row stays, its name replaced (reviewer m3, #3533)
+    { approved: approved2.status, error: day7b.error, erased: day7b.result?.erased, skipped: day7b.result?.skipped, familyName: other2 });
 
   // ---------------------------------------------------------------------------------------------- W6 roles
   const firmReg = await j("GET", "/api/system/register/requests", undefined, firmTok), firmHold = await j("POST", "/api/system/register/holds", { firmId, scope: { kind: "FIRM" }, reason: "x" }, firmTok);
   ok("J-85 W6 (PF-4s part 1, PF-21b parts 2-3, on main): a firm's own Owner is refused on our register and on placing a hold (403, never 404: the routes exist and refuse)", firmReg.status === 403 && firmHold.status === 403, [firmReg.status, firmHold.status]);
 
   // ---------------------------------------------------------------------------------------------- W7 R1.86's first step
-  await p.goto(`${BASE}/system/privacy/breaches`); await p.waitForLoadState("networkidle").catch(() => undefined); await p.waitForTimeout(500);
+  await consoleGoto("/system/privacy/breaches");
   ok("J-85 W7 (parts missing: PF-21rs, PF-21c): the walk ends at R1.86's first step: our console's Breaches page offers \"Record a breach\"", (await p.getByRole("button", { name: /record a breach/i }).count()) > 0);
   await shot("W7-console-breaches");
   ok("J-85: no page error during the walk", errors.length === 0, errors.slice(0, 5));

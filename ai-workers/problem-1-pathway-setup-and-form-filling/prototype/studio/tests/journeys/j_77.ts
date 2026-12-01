@@ -31,12 +31,12 @@
 // Run from prototype/ (HEADED=1 opens a visible browser, slowed; on Linux under xvfb-run):
 //   zsh studio/tools/isolated.sh j77 4477 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && trap 'zsh studio/tools/isolated.sh j77 4477 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_77.ts j77 4477
 import "reflect-metadata";
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Page } from "playwright";
 import { PgCaseCount } from "../../api/src/case-count.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 // <name> <port>, as tests/journeys/walk.mjs and j_6.ts call a journey; the shared helpers read <port> <db>, so they get those.
 const [NAME, PORT_ARG] = [process.argv[2] ?? "j77", process.argv[3] ?? "4477"];
@@ -83,7 +83,7 @@ try {
   ok("J-77 setup: firm B (Sample solo firm) has its own case", bCase.status === 201 && !!bCase.body?.id, bCase.status);
 
   // ---------------------------------------------------------------------------------------------------- the browser
-  const b = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const b = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
   const p = await ctx.newPage(); const errs: string[] = [];
   p.on("pageerror", (e) => errs.push(e.message));
@@ -213,7 +213,9 @@ try {
   await tab.getByRole("dialog").locator("[data-act-refusal]").waitFor({ timeout: 15_000 });
   ok("J-77 W4 fail: the Withdraw held open in another tab is refused in the screen's words; the case stays open",
     (await tab.getByRole("dialog").locator("[data-act-refusal]").innerText()) === "A filing has a decision, so the case cannot be withdrawn. Close it with a reason instead." && one(`select status from runtime_case where id = '${a.id}'`) === "OPEN");
-  await tab.close();
+  // page.close() has no time limit and can hang (CI run 45429673590, a probe on a busy machine: 2 of 6,416 closes of a tab just opened were not back in 20 s).
+  await tab.waitForLoadState("load", { timeout: 15000 }).catch(() => {});
+  if (await Promise.race([tab.close().then(() => "closed"), new Promise((f) => setTimeout(f, 15000, "late"))]) === "late") console.log("NOTE  j_77.ts: the second tab was not closed after 15 s; going on");
 
   // ---- DW2: every act writes one audit line by staff:<id> -----------------------------------------------------------------
   const staffR = one(`select id from platform_staff where email = 'representative@sample-firm.example.com'`);

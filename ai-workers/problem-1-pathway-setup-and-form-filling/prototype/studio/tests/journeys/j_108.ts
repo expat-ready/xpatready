@@ -17,7 +17,7 @@
 // Run from prototype/ (US$0, no model call; HEADED=1 for a visible browser):
 //   zsh studio/tools/isolated.sh j108 4438 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j108 4438 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_108.ts j108 4438
 import "reflect-metadata";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -27,6 +27,7 @@ import { buildDocx } from "../../api/src/front-office/retainers/docx.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { platformAuditWorkspaceId } from "../../api/src/platform/audit/audit-event.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../../api/src/platform/settings.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 
 const [NAME, PORT] = [process.argv[2] ?? "j108", Number(process.argv[3] ?? 4438)];
 const BASE = `http://127.0.0.1:${PORT}`, DB_URL = `postgresql://xr_studio@127.0.0.1:54329/xr_studio_${NAME}`;
@@ -70,7 +71,7 @@ const tpl = await api(rTok, "POST", "/retainer-templates", tplForm);
 const draft = await api(rTok, "POST", `/prospects/${ana.prospectId}/retainers`, { templateId: tpl.body?.id, fees: [{ label: "Fee (Sample)", amountMinor: 100000, when: "ON_SIGNING" }] });
 ok("J-108 setup: a current client with the same email (converted), the prospect, and a draft retainer", conv0.status === 200 && !!ana.prospectId && draft.status === 201, [conv0.status, draft.status]);
 
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), r = await ctx.newPage();

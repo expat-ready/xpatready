@@ -35,11 +35,11 @@
 // Run from prototype/ (HEADED=1 opens a visible browser, slowed; on Linux under xvfb-run):
 //   zsh studio/tools/isolated.sh j74 4474 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && trap 'zsh studio/tools/isolated.sh j74 4474 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_74.ts j74 4474
 import "reflect-metadata";
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium } from "playwright";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const [NAME, PORT_ARG] = [process.argv[2] ?? "j74", process.argv[3] ?? "4474"];
 process.argv[2] = PORT_ARG; process.argv[3] = `xr_studio_${NAME}`;
@@ -86,7 +86,7 @@ try {
   const mine = (id: string, status?: string) => jobs.jobs.filter((j) => j.name === REMINDER_JOB && j.payload.caseId === id && (!status || j.status === status));
 
   // ---------------------------------------------------------------------------------------------------- W1, W2 on screen
-  const b = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const b = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" })).newPage(); const errs: string[] = [];
   p.on("pageerror", (e) => errs.push(e.message));
   await p.goto(BASE); await p.evaluate(() => localStorage.setItem("xr-actor", "user-O"));
@@ -219,7 +219,11 @@ try {
   await reach(fld("cancel", "reason")); await p.keyboard.type("The due date was typed wrong (test walk)");
   await reach(gov("cancel").locator("[data-gov-cancel-send]")); await p.keyboard.press("Enter"); await gov("cancel").waitFor({ state: "detached", timeout: 15_000 });
   await steps.locator('[data-gov-state="cancelled"]').waitFor();
-  const due2 = new Date(Date.parse(`${due}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  // Recorded again a week later (aligned by qa 8, 24 Nov, QA-781): the walk's clock already stands at the first step's
+  // 7-day run (W6b), and the app never arms a reminder whose day has passed (stillToCome, `case-deadlines/plan.ts:35`), so a due date one
+  // day earlier (as before) left 2 armed on most run days, 3 only when it fell on a weekend. A week later keeps all three
+  // ahead of the clock on any day, and its 7-day reminder falls on or before the cancelled step's 2-day point (W7b NR).
+  const due2 = new Date(Date.parse(`${due}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
   await record(due2); await steps.locator('[data-gov-state="open"]').waitFor();
   await dl2.sweep();
   const m2 = (await steps.locator('[data-gov-state="open"]').getAttribute("data-gov-step"))!, tc = await steps.locator('[data-gov-state="cancelled"]').innerText();

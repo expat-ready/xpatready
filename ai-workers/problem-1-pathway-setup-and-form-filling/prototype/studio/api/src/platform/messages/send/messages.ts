@@ -26,9 +26,9 @@ import { systemClock, type ClockPort } from "../../../../../ports/clock.ts";
 import { normaliseAddress, type Channel, type ConsentPort } from "../../../../../ports/consent.ts";
 import { sha256Hex, type FilesPort } from "../../../../../ports/files.ts";
 import type { JobPort } from "../../../../../ports/jobs.ts";
-import { DAILY_CAP, HELD_DAILY_LIMIT, AnyMessageSend, MessageRefused, MessageRepeated, fillFields, gateReason, isPlatformAccount, PLATFORM_ACCOUNT_NAME, render, type MessageSend, type MessagePort, type PlatformAccountSend, type PlatformAccountSendInput, type Rendered, type SendResult } from "../../../../../ports/messages.ts";
+import { DAILY_CAP, HELD_DAILY_LIMIT, AnyMessageSend, MessageRefused, MessageRepeated, fillFields, gateReason, isPlatformAccount, PLATFORM_ACCOUNT_NAME, render, type MessageSend, type MessagePort, type MessageWordsPort, type PlatformAccountSend, type PlatformAccountSendInput, type Rendered, type SendResult } from "../../../../../ports/messages.ts";
 import type { z } from "zod";
-import { BypassNotRecorded, firmScope, touchEachFirm, touchPlatform } from "../../firm-scope.ts";
+import { BypassNotRecorded, firmScope, touchEachFirm, touchPlatform, withFirm } from "../../firm-scope.ts";
 import { ACCOUNT_MAIL_FROM, readSetting, TIME_ZONE } from "../../settings.ts";
 import { ensureMessagesFirm } from "../consent/messages-firm.ts";
 import { logPort } from "../../observability/log.ts";
@@ -81,7 +81,7 @@ function inTransaction(tx: Tx): Tx {
   return tx;
 }
 
-export class Messages implements MessagePort<Tx> {
+export class Messages implements MessagePort<Tx>, MessageWordsPort {
   private readonly clock: ClockPort;
   constructor(private readonly d: MessagesDeps) { this.clock = d.clock ?? systemClock; }
 
@@ -158,6 +158,26 @@ export class Messages implements MessagePort<Tx> {
     return { outboxId: id, state: "QUEUED", reason: null, repeated: false };
   }
 
+  /** PF-21rs R0 (QA-757): a firm's message's subject and text as stored when it was written, in that firm's own scope; the
+   *  file is checked as the worker checks it before sending (rendered_hash, its own outbox id and firm). */
+  async storedWords(firmIdIn: string, outboxId: string): Promise<{ subject: string; text: string } | null> {
+    const { firmId } = firmScope(firmIdIn);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(outboxId)) return null;
+    const id = outboxId.toLowerCase();
+    return withFirm(firmId, () => this.d.db.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<{ rendered_hash: string }[]>`SELECT "rendered_hash" FROM "msg_outbox" WHERE "firm_id" = ${firmId}::uuid AND "id" = ${id}::uuid`;
+      if (!row) return null;
+      // Break M1, m1 (#3492): a store that refuses or throws (S3's IntegrityMismatch, AccessDenied, EISDIR) or a body that
+      // is not a JSON object is "cannot be read back", never an error for the whole read.
+      const file = await this.d.files.get(firmId, fileKeyOf(firmId, id)).catch(() => null);
+      if (!file || (await sha256Hex(file.bytes)) !== row.rendered_hash) return null;
+      let r: Partial<Rendered> | null = null;
+      try { r = JSON.parse(new TextDecoder().decode(file.bytes)) as Partial<Rendered>; } catch { return null; }
+      if (typeof r !== "object" || r === null || r.outboxId !== id || r.firmId !== firmId || typeof r.subject !== "string" || typeof r.text !== "string") return null;
+      return { subject: r.subject, text: r.text };
+    }));
+  }
+
   async dispatch(firmIdIn: string | null, outboxIds: string[]): Promise<void> {
     if (firmIdIn === null) {   // PF-19p: platform account rows, one platform job each (no firm)
       for (const id of outboxIds) await this.d.jobs.enqueue(SEND_QUEUE, { outboxId: id, platform: true }, { key: platformJobKey(id, 0), platform: true });
@@ -165,6 +185,15 @@ export class Messages implements MessagePort<Tx> {
     }
     const { firmId } = firmScope(firmIdIn);
     for (const id of outboxIds) await this.d.jobs.enqueue(SEND_QUEUE, { firmId, outboxId: id }, { key: `msg.send:${firmId}:${id}`, firmId });
+  }
+
+  /** PF-20 (R1.36, break M2): withdraws a firm's rows still QUEUED (held by the daily limit or not yet sent) inside the
+   *  caller's transaction: each becomes SUPPRESSED with `reason`, so the worker and the sweep, which send only QUEUED rows,
+   *  never send it. A row already sent, or another firm's, is left as it is. Answers how many were withdrawn. */
+  async withdrawQueued(tx: Tx, firmIdIn: string, outboxIds: string[], reason: string): Promise<number> {
+    if (!outboxIds.length) return 0;
+    const { firmId } = firmScope(firmIdIn);
+    return (await tx.msgOutbox.updateMany({ where: firmScope(firmId, { id: { in: outboxIds }, state: "QUEUED" as const }), data: { state: "SUPPRESSED", stateReason: reason.slice(0, 200) } })).count;
   }
 
   /** The worker: sends one outbox row at most once. Answers what happened (for logs and tests); `null`: a platform account row (PF-19p). */

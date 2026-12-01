@@ -9,7 +9,8 @@
 # Founder 1 Nov night (reverses P-210's limit of one): the repository is public, so batches run free on GitHub's
 # machines, not the one Mac; up to 6 batches are checked at once, each assuming the ones ahead of it pass.
 merge_queue:
-  max_parallel_checks: 4   # Lead 4, 22 Nov 15:47 IST (pipeline fix, P-214): 12 to 4. At 15:44 IST 10 batches ran at once, each with
+  max_parallel_checks: 12   # Lead 13, 28 Nov 16:4x IST (pipeline fix, P-214; queue-depth.py: 0 of 20 batches failed, under 10%: 12; GitHub
+  # Enterprise Cloud runners since 18 Nov). Before: 4, by Lead 4, 22 Nov 15:47 IST (pipeline fix, P-214): 12 to 4. At 15:44 IST 10 batches ran at once, each with
   # 17-27 jobs waiting for a machine: 113 jobs running, 163 workflow runs queued, nothing merged since 14:35 IST. Fewer
   # batches at a time let the front batches finish instead of all starving. 12 was CI-SPEED-1 (founder A253, 21 Nov),
   # set when 74 jobs ran with no shortage; load has since doubled. Earlier: 6 (P-739), 3 (CK-1).
@@ -19,7 +20,7 @@ merge_queue:
   mode: parallel
 
 # Scopes: the fenced modules, as their module cards claim them (.claude/rules/modules, product/tools/module-cards.py),
-# plus each module's own schema file; migrations one at a time (capacity 1: a second migration failed queued PRs 60%
+# plus each module's own schema file; migrations one at a time PER AREA (SPD-2; capacity 1: a second migration failed queued PRs 60%
 # of the time, design/merge-queue-causes-2026-11-16.md); pipeline work (checks, workflows, Mergify, tools, agent rules)
 # its own lane, never batched with product (P-717 (a)). Path owners (P-785 (2) step 2, founder 22 Nov): each area's own
 # screens (web/src/modules/<area>/**), its tests (tests/check_<area id>*) and its feature files (api/src/features/
@@ -43,6 +44,7 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-*.prisma"
           # P-785 (2) step 2: the area's own screens, tests and feature files (check-mergify-scopes.sh, path owners)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/system/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf*"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_aud*"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-*.ts"
@@ -69,6 +71,7 @@ scopes:
           # P-785 (2) step 2: the area's own screens, tests and feature files (check-mergify-scopes.sh, path owners)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo7*"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/client-money-*.ts"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/client-money/**"   # FO-7s1: the Money area's screens
       case-side:
         include:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/runtime.ts"
@@ -78,6 +81,7 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-deadlines/*.ts"   # card api-cases (CS-DL1 part 2, #2317)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/search/*.ts"   # card api-cases (CS-S1 part 2, #2913)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/case-notes/*.ts"   # card api-cases (CS-NT1 part 1, #2999)
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/documents/*.ts"   # card api-cases (CS-D6 part 2, #3497)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/assessments.ts"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/team.ts"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/person-link.ts"
@@ -150,9 +154,213 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/field-drafts.ts"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/draft-contract.ts"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/answer-keys.ts"
-      migrations:
+      # SPD-2 (P-802, founder 22 Nov): one migration slot per area, not one for the whole product. A migration folder is
+      # named <stamp>_<area>__<name> (<area>: the schema file it changes; "shared" when it writes tables of several), and
+      # mig-<area> holds that schema file, the folders named for it and the shared ones (capacity 1 each, below): two
+      # migrations of different areas queue together, two of one area wait in order, a shared one waits for every area.
+      # ci.yml's job "fast" refuses a migration that names no area, the wrong one, or a stamp not after main's newest
+      # (product/tools/migration-slots.py check, with the exact git mv). Generated: migration-slots.py mergify; checked
+      # by check-mergify-scopes.sh (migration-slots.py mergify --check). Undo: one scope "migrations" over migrations/**.
+      mig-answers:
         include:
-          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/answers.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_answers__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-case-notes:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/case-notes.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_case-notes__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-case-search:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/case-search.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_case-search__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-cases:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/cases.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_cases__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-client-money:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/client-money.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_client-money__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-evidence:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/evidence.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_evidence__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-filings:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/filings.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_filings__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-forms:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/forms.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_forms__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-front-office-activity:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/front-office-activity.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_front-office-activity__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-front-office-booking:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/front-office-booking.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_front-office-booking__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-front-office-compliance:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/front-office-compliance.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_front-office-compliance__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-front-office-consult:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/front-office-consult.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_front-office-consult__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-front-office-duplicates:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/front-office-duplicates.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_front-office-duplicates__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-front-office-retainers:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/front-office-retainers.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_front-office-retainers__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-front-office-sales:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/front-office-sales.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_front-office-sales__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-front-office-signing:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/front-office-signing.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_front-office-signing__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-front-office-video:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/front-office-video.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_front-office-video__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-governance:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/governance.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_governance__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-library:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/library.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_library__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-pathways:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/pathways.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_pathways__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-automation:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-automation.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-automation__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-client-identity:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-client-identity.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-client-identity__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-custom:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-custom.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-custom__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-entitlements:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-entitlements.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-entitlements__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-files:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-files.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-files__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-import:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-import.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-import__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-messages:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-messages.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-messages__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-offices:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-offices.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-offices__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-permissions:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-permissions.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-permissions__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-register:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-register.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-register__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-support:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-support.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-support__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-support-session:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-support-session.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-support-session__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-system:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-system.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-system__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-tasks:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-tasks.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-tasks__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-web-address:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-web-address.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-web-address__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-proposals:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/proposals.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_proposals__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-review:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/review.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_review__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-submission:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/submission.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_submission__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-testing:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/testing.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_testing__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
       pipeline:
         include:
           - ".github/**"
@@ -175,13 +383,57 @@ scopes:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/extension.prisma"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/audit.prisma"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/migration_lock.toml"
+      # SPD-2: a migration of a barrier schema file is a barrier too (migration-slots.py)
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_audit__*/**"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_base__*/**"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_extension__*/**"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_links__*/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/main.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/core.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/studio.ts"
   capacities:
     money: 1
-    migrations: 1
     pipeline: 1
+    mig-answers: 1
+    mig-case-notes: 1
+    mig-case-search: 1
+    mig-cases: 1
+    mig-client-money: 1
+    mig-evidence: 1
+    mig-filings: 1
+    mig-forms: 1
+    mig-front-office-activity: 1
+    mig-front-office-booking: 1
+    mig-front-office-compliance: 1
+    mig-front-office-consult: 1
+    mig-front-office-duplicates: 1
+    mig-front-office-retainers: 1
+    mig-front-office-sales: 1
+    mig-front-office-signing: 1
+    mig-front-office-video: 1
+    mig-governance: 1
+    mig-library: 1
+    mig-pathways: 1
+    mig-platform: 1
+    mig-platform-automation: 1
+    mig-platform-client-identity: 1
+    mig-platform-custom: 1
+    mig-platform-entitlements: 1
+    mig-platform-files: 1
+    mig-platform-import: 1
+    mig-platform-messages: 1
+    mig-platform-offices: 1
+    mig-platform-permissions: 1
+    mig-platform-register: 1
+    mig-platform-support: 1
+    mig-platform-support-session: 1
+    mig-platform-system: 1
+    mig-platform-tasks: 1
+    mig-platform-web-address: 1
+    mig-proposals: 1
+    mig-review: 1
+    mig-submission: 1
+    mig-testing: 1
 
 
 # One product queue (D1, P-416, founder 8 Nov ~09:05 IST "Approve all stands"): M2 is 60/60 (P-415), so the two queues
@@ -200,8 +452,48 @@ scopes:
 # CAPABILITIES.md among the last 300 closed PRs (17 Nov), all 7 had a "qa:" title and none a claude/qa- branch (cloud
 # sessions name their own branches). No allow_checks_interruption: Mergify's default inserts a higher-priority PR just
 # after the batches whose checks already run, so a verdict never restarts a running product batch.
+# P-861 (founder, records PR #4073; LR-172, 28 Nov): the order is verdicts, product, pipeline, records again; P-827's
+# one-time "pipeline first" (25 Nov) has ended (the pipeline queue's comment below).
 # product/screens/B119/check-queue-rules.py reads this file and fails when the queues stop routing that way. The daily
 # records PR (P-336) stays.
+# OS-50 (P-733, P-820; full-power #129; OS-PM 4, 26 Nov): a PR that completes a Release 1 item goes first among the PRs
+# waiting in its queue, so the next proof lands sooner. Its body has a "Completes: R1.<n>" line, read as CI's item-proof.mjs
+# and proof-read-watch.py read it (optionally a list item, quote or bold); a records PR never. Top level, as Mergify reads
+# priority rules (inside a queue rule it refused the file: "Extra inputs are not permitted", #3825). No
+# allow_checks_interruption: it goes ahead of waiting PRs only, never restarting a running batch. Checked by
+# product/screens/B119/check-queue-rules.py.
+# F2 (P-853, founder A446, 27 Nov; P-214): a PR that fixes main (a red main, or a red `fast` or `guards` check) goes first
+# among the PRs waiting in its queue, so the PRs blocked behind the fix wait less. queue-gate.sh and lead-watch.sh name no
+# main fix (no label, no body line), so the PR body says so on a line of its own, "Fixes main: <the red run or check>"
+# (optionally a list item, numbered item, quote or bold; "Fixes main: none", "no" or "n/a", bold or not, does not count);
+# a records PR never. The
+# queue's conditions are unchanged: the label, green ci, guards (F4) and the rest still hold. Top level, as Mergify reads
+# priority rules (inside a queue rule it refused the file, #3825). No allow_checks_interruption: it goes ahead of waiting
+# PRs only, never restarting a running batch. Checked by product/screens/B119/check-queue-rules.py.
+# Both rules share one top-level list; near-proven stays first (check-queue-rules.py's OS-50 rows edit priority_rules[0]).
+priority_rules:
+  - name: near-proven
+    conditions:
+      - body ~= (?m)^[\s>*-]*(\*\*|__)?Completes(\*\*|__)?\s*:(\*\*|__)?\s*R1\.\d+
+      - -label = records
+    priority: high
+    allow_checks_interruption: false
+  - name: fixes-main
+    conditions:
+      - body ~= (?im)^[\s>*-]*(\d+[.)][ \t]+)?(\*\*|__)?Fixes main(\*\*|__)?[ \t]*:[ \t*_`]*(?!(none|no|n/a)(?![a-z0-9/-]))[^\s*_`]
+      - -label = records
+    priority: high
+    allow_checks_interruption: false
+  # P-863 (fresh review): a lab PR that joined the product queue (one file outside the pipeline paths) waits behind every
+  # product PR there, so product merges first in that queue too. Listed last: a lab fix to main (fixes-main, above) keeps
+  # its high priority. No allow_checks_interruption: it never restarts a running batch.
+  - name: lab-last
+    conditions:
+      - title ~= (?i)(\blab\b|\bLR-\d+|^(tooling|pipeline|ship-security|cleanup)\b)
+      - -label = records
+    priority: low
+    allow_checks_interruption: false
+
 queue_rules:
   - name: verdicts
     batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
@@ -212,6 +504,8 @@ queue_rules:
       - -draft
       - "label = review: approved"
       - check-success = ci
+      # LR-181: as records (a verdict PR is a records PR): pr-rules skips its body and size rules; the always-on steps hold it when red.
+      - check-success = pr-rules
       - label = records
       - "title ~= ^qa:"
       - files ~= qa/CAPABILITIES\.md$
@@ -237,8 +531,15 @@ queue_rules:
       # comment lines above it.
       - check-success = pr-rules
       - -label=records
-      # P-717 (a): a PR whose every file is pipeline work goes to the queue "pipeline" below, never a product batch.
-      - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/))
+      # P-863 (fresh review): a lab PR with one file outside the pipeline paths (a .gitignore, a studio test, a B119 script;
+      # 7 of 17 recent lab PRs) joins this queue, so the brake holds it here too: a lab title (the lanes' title forms, the
+      # same words product-brake.py and lab-cap.py read) needs product-brake green, as in the pipeline queue.
+      - or:
+          - check-success = product-brake
+          - -title ~= (?i)(\blab\b|\bLR-\d+|^(tooling|pipeline|ship-security|cleanup)\b)
+      # P-717 (a), P-861: a PR whose every file is pipeline work goes to the queue "pipeline" (listed after product), never
+      # a product batch: this clause keeps it out. Fast route (P-847): pipeline work plus records counts as pipeline work.
+      - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       # B170a (#1545, reviewer minor 5; Lead 18, P-214): a PR that changes the XFA engine (the paths that start
       # .github/workflows/xfa-engine.yml) also needs that workflow's own check green; ci does not run the engine's tests.
       - or:
@@ -267,9 +568,19 @@ queue_rules:
     merge_method: merge
   # P-717 (a), founder 19 Nov ~07:3x IST: pipeline work (checks, workflows, Mergify, tools, agent rules) has its own
   # lane. Every file of the PR is a pipeline path; with the scope "pipeline" (capacity 1) it never shares a batch with
-  # product code and, after product in priority, never holds a product PR back. The XFA engine rule applies here too.
+  # product code. The XFA engine rule applies here too.
+  # P-861 (founder, records PR #4073; LR-172, 28 Nov): product ahead of pipeline again, ending P-827's one-time
+  # "pipeline first" (25 Nov). Mergify takes the first queue whose conditions hold, so product keeps a pipeline-only PR
+  # out by its own clause (files ~= ^(?!(<pipeline paths>)): at least one file outside them), the same pattern this
+  # queue selects with (check-queue-rules.py compares the two); a pipeline-only PR falls through to this queue. verdicts
+  # stays first and the top-level priority rules (near-proven, fixes-main) are unchanged.
+  # Fast route (lab lane, 27 Nov; DECISIONS P-847): this is the tooling queue; a pipeline PR may also carry records
+  # (product/ .md, images, .txt, .html, the records-only.sh definition), so a tool fix with its STATE or design note
+  # never falls into the product queue and its batches. Still: the review label, green ci, the XFA rule, capacity 1
+  # (scope "pipeline"), never with app code.
   - name: pipeline
-    batch_size: 2
+    batch_size: 4   # Lead 13, 28 Nov (P-214): was 2 (P-715, set at 40% failed batches); 0 of the last 20 batches failed and 13 lab PRs
+    # waited in this one-at-a-time queue (capacity 1), so a batch of 4 halves the wait; undo: 2.
     batch_max_failure_resolution_attempts: 2
     batch_max_wait_time: 2 min
     queue_conditions:
@@ -277,11 +588,38 @@ queue_rules:
       - -draft
       - "label = review: approved"
       - check-success = ci
+      # LR-181 (enforcement audit, top gap; P-214 merge-flow fix): pr-rules gates this queue too, so a pipeline PR with a
+      # red Done when, explainer, model rule, stale base or register line (LR-178) is not queued. pr-rules runs on every PR
+      # (no paths filter; only Mergify's own mergify/* batch branches skip it, and they never meet queue_conditions).
+      - check-success = pr-rules
       - -label=records
-      - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/))
+      # P-863 (founder A461, 29 Nov: "some enforced rule ... not a hypothesis"): the product brake. While the median
+      # approve-to-merge of the last 6 product merges is over 45 min and a product PR waits, product-brake.py
+      # (product-brake.yml: each merge, label and push, and every 30 min) posts the status product-brake as failure on the
+      # labelled PRs that are not product, so a pipeline (lab) PR waits out of this queue until it drops; product PRs never
+      # need it. The one exception (P-214, fixes to the checks themselves): a "Fixes main:" line (the fixes-main rule's own
+      # pattern) AND a change to the brake or queue files themselves, so a lab PR cannot pass by writing the line alone
+      # (review round 1). Not proven true by any check: the Lead reads it (P-214). A broken check outside these files while
+      # the brake is on: take the label off the waiting product PRs (the unlabeled run frees the brake at once) or merge
+      # the fix by hand (lead-merge.sh). Test: check-queue-rules.py, check-product-brake.sh.
+      - or:
+          - check-success = product-brake
+          - and:
+              - body ~= (?im)^[\s>*-]*(\d+[.)][ \t]+)?(\*\*|__)?Fixes main(\*\*|__)?[ \t]*:[ \t*_`]*(?!(none|no|n/a)(?![a-z0-9/-]))[^\s*_`]
+              - files ~= ^(\.mergify\.yml|\.github/workflows/(product-brake|queue-gate)\.yml|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/(product-brake\.py|queue-gate\.sh))$
+      - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       - or:
           - check-success = xfa-engine
           - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)
+      # F4 (P-853, founder A446, 27 Nov): a pipeline PR whose guards are red never merges (one did while guards was
+      # optional). guards.yml runs only on its `paths`, so the aggregate job `guards` is required when the PR touches one
+      # of them; a PR touching none gets no run and is not held. Keep this regex in step with guards.yml's `paths` block:
+      # check-queue-rules.py compares them on every tracked file.
+      # Lab A2 (LR-044, 28 Nov): every workflow is on guards.yml's paths (\.github/workflows/), so no workflow is named here;
+      # the two report-only workflows stay unnamed here (their own two tests check that).
+      - or:
+          - check-success = guards
+          - -files ~= ^(\.claude/(settings\.json$|skills/|agents/)|\.github/workflows/|\.github/pull_request_template\.md$|\.githooks/|\.mergify\.yml$|(CONTRIBUTING|CLAUDE|AGENTS|REVIEW)\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/(tools/|WAY-OF-WORKING\.md$|focus-list\.md$|rules/account-switch\.md$|state/items\.schema\.json$|screens/B119/|design/(waves\.(tsv|md)|night-checklist\.json|full-power-plan-2026-11-17\.md|engineering-approved-setup\.json)$)|ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/|packages/xfa-engine/(fixtures/synthetic|src/__tests__/fixtures)/[^/]+\.pdf$)
     merge_conditions:
       - check-success = ci
     merge_method: merge
@@ -294,6 +632,10 @@ queue_rules:
       - -draft
       - "label = review: approved"
       - check-success = ci
+      # LR-181: pr-rules gates records too. A records-only PR skips its body and size rules (pr-rules.yml, records-only.sh
+      # on the file list); the always-on steps (LR-156 stale base, the model rule, clean-up, comment filter, waves, deps line)
+      # still run, so a stale or otherwise red records PR is held.
+      - check-success = pr-rules
       - label = records
     merge_conditions:
       - check-success = ci

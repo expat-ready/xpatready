@@ -13,7 +13,7 @@
 // view says is next not done (the first later part not done; the overview when none), never the part just left.
 //   zsh tools/isolated.sh qa_445 4472 start && node tests/qa/check_qa445_save_and_continue.cjs 4472 [database] [shots dir] [width]
 //   (loads the configured checkpoint itself when the copy has no released Visitor visa, about 2 min; never :4400)
-const fs = require("fs"); const path = require("path"); const { chromium } = require("playwright");
+const path = require("path"); const { chromium } = require("playwright");
 const port = process.argv[2]; if (!port || port === "4400") { console.log("usage: <port of an isolated copy>, never 4400"); process.exit(2); }
 const SHOTS = process.argv[4], W = Number(process.argv[5] ?? 1440), PRESSES = Number(process.env.QA445_PRESSES ?? 10);
 const base = `http://localhost:${port}`;
@@ -47,7 +47,7 @@ const nextNotDone = (parts, from) => { for (let k = 1; k < parts.length; k++) { 
     const l = await call("POST", "/demo/load", "user-A", { sample: "configured" });
     if (l.status >= 300) { console.log("STOP the configured checkpoint did not load", l.status); process.exit(2); }
   }
-  const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : fs.existsSync("/opt/pw-browsers/chromium-1243/chrome-linux64/chrome") ? { executablePath: "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome" } : {}) });
+  const b = await chromium.launch(require("../../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true }));
   for (const [fam, combo] of [["Visitor visa", "Visitor visa"], ["Study permit", "Outside Canada"]]) {
     const row = await find(combo);
     const ref = `QA445-${fam.length}-${Date.now() % 100000}`;
