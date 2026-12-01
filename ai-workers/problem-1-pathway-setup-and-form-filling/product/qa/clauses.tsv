@@ -212,9 +212,9 @@ R1.84	1	As M2's rows (60/60 Works)	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11
 R1.85	1	A privacy request is logged and worked to an outcome within its time	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.85	2	a legal hold stops deletion	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.86	1	A breach is recorded with its assessment and the firms notified, each with time and words	confirmed	qa/reports/2026-11-25-capability-R1.86-works-qa9.md	a9269080	2026-11-25
-R1.87	1	Every read of a firm's data by our staff writes who, when and why	not	qa/reports/2026-11-30-capability-R1.87.md	d9a95062	2026-11-30
-R1.87	2	the firm sees those lines	confirmed	qa/reports/2026-11-30-capability-R1.87.md	d9a95062	2026-11-30
-R1.87	3	nobody can remove one	confirmed	qa/reports/2026-11-30-capability-R1.87.md	d9a95062	2026-11-30
+R1.87	1	Every read of a firm's data by our staff writes who, when and why	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
+R1.87	2	the firm sees those lines	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
+R1.87	3	nobody can remove one	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
 R1.88	1	An Owner or Admin filters by person, record and date and exports	confirmed	qa/reports/2026-11-22-capability-R1.88.md	f198c943	2026-11-22
 R1.88	2	other roles refused	confirmed	qa/reports/2026-11-22-capability-R1.88.md	f198c943	2026-11-22
 R1.89	1	Plans, prices and trial read from the plan table (no number typed into the page)	confirmed	qa/reports/2026-11-22-capability-R1.89-works.md	71984ae8	2026-11-22
