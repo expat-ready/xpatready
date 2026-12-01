@@ -2,9 +2,11 @@
 
 Cloud qa, Opus 5.5 medium, for Lead 9. Main head 9960e49ef, the merge of #3633 (FO-7c part 2a, the pay link and pay door on the fake rail). GitHub's runners, live AI off, no model call, no processor call, US$0.
 
-## Verdict: Partial, parts missing: FO-6j, FO-7c's payment record (part 2b per #3633), the pay page (FO-7s2 part 2 per #3633) (no verdict, P-606)
+## Verdict: Partial, parts missing: FO-6j, FO-7c's payment record (part 2b per #3633), the pay page (FO-7s2 part 2 per #3633), the invoice signing prepares (FO-7b / FO-7t part 4) (no verdict, P-606)
 
 **Ruled 1 Dec 09:1x IST by the tech lead (Lead 9), answering this report's question:** R1.61 ("Sign and pay by single-use link") needs the whole journey by screens: sign, then pay through the link and pay page, with the payment recorded. If FO-7c's payment record or the pay page is not on main, R1.61 is Partial with those parts named as missing (P-606). #3633 (FO-7c part 2a, the pay link and pay door) is merged. Neither the payment record nor the pay page is on main ed969dc37 (no FO-7c, FO-7s2 or FO-6j commit since 9960e49ef), so all three are named.
+
+**Lead 10 (1 Dec, after 09:07 IST) adds the invoice that signing prepares (FO-7b / FO-7t part 4).** It is not on main either: j_61's setup still takes its fallback ("started from the retainer when that part merges, else a plain draft"; the log reads `"draft":409,"fallback":201`), and #3177, J-61's challenge ("not ready (FO-7c part 2, PF-27 and the invoice made on signing"), is still open. Lead 10 asks to keep R1.61 Partial until FO-6j is on main, then re-walk j_61. #3633 is already on main (9960e49ef, 1 Dec 00:31Z).
 
 #3633 does not complete R1.61. Its body says "R1.61's last part is FO-6j (one link, sign then pay), a separate PR: no `Completes:` line here". It also says "No money is recorded here (part 2b)" and "the pay page is FO-7s2 part 2".
 
