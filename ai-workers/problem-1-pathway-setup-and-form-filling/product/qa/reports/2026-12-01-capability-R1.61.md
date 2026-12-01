@@ -51,20 +51,20 @@ BACKLOG's FO-6j row ("one single-use link that, once signed, answers the client'
 | W5: the client pays the open amount by card through the link; one CARD payment recorded | no pay step on the link | FO-6j; the payment record (FO-7c part 2b per #3633); the pay page (FO-7s2 part 2 per #3633) (ruled R1.61 parts, 1 Dec) |
 | W6 (screens): the used link refused in words as signed **and paid** | "This agreement has been signed.", `paid: false` | FO-6j (the "used" state after payment) |
 | W7 (screens): the forwarded used link refused | same as W6 | FO-6j |
-| W8: an expired link refused in words ("expired"), no code, no Sign | 404 "This link does not work." | **not a missing part: a journey defect, fixed in this PR** (below) |
+| W8: an expired link refused in words ("expired"), no code, no Sign | 404 "This link does not work." | **not a missing part: a journey defect; its fix goes in its own small PR** (below) |
 
-On W8 (fresh reviewer's finding): the failure came from the journey's own stand-in token. `tests/journeys/j_61.ts` built the expired link's token as `randomBytes(24).toString("base64url")` (32 characters, no firm id). Main's door accepts only `TOKEN_SHAPE` (`front-office/signing/door.ts:35`: the firm id's 32 hex digits, a dot, 43 base64url characters) and answers anything else with its one 404 "This link does not work." before it reads the expiry. On a well-formed token, main already refuses an expired link in words (`door.ts:77`: `EXPIRED`, "This link has expired. Ask <firm> to send the agreement again."). This PR writes the stand-in token in the door's shape. The PR's own walk of j_61 shows whether W8 then passes on main's code. qa owns the fix (the lane plan's "align j_61 W6-W8 to FO-6's door states"); it is not FO-6j's.
+On W8 (fresh reviewer's finding): the failure came from the journey's own stand-in token. `tests/journeys/j_61.ts` built the expired link's token as `randomBytes(24).toString("base64url")` (32 characters, no firm id). Main's door accepts only `TOKEN_SHAPE` (`front-office/signing/door.ts:35`: the firm id's 32 hex digits, a dot, 43 base64url characters) and answers anything else with its one 404 "This link does not work." before it reads the expiry. On a well-formed token, main already refuses an expired link in words (`door.ts:77`: `EXPIRED`, "This link has expired. Ask <firm> to send the agreement again."). The fix (the stand-in token in the door's shape) goes in its own small PR; that PR's walk of j_61 shows whether W8 then passes on main's code. qa owns the fix (the lane plan's "align j_61 W6-W8 to FO-6's door states"); it is not FO-6j's.
 
 #3633's own pay link (staff make a no-login pay link; the client gets a card page for the amount due) has no screen yet ("On the demo: nothing visible yet"). So it cannot be walked by screens; its API checks are in `check_fo7c_pay_link.ts` (#3633's suites).
 
 ## Clauses (qa/clauses.tsv)
 All three stay **not**: the signing half holds, but each clause names the paying half or the joined link.
 - 1 "One link opens the document to sign, then the invoice to pay": the second half fails.
-- 2 "it works once and expires": works once holds for signing only. The expiry was not tested on main, because W8's token was malformed (fixed here). The joined sign-then-pay link waits on FO-6j.
+- 2 "it works once and expires": works once holds for signing only. The expiry was not tested on main, because W8's token was malformed (the fix goes in its own small PR). The joined sign-then-pay link waits on FO-6j.
 - 3 "a used or forwarded-after-use link refused in words": holds for signing only. "Signed and paid" waits on FO-6j.
 
 ## Bugs
-- No new product bug. There is no open Major on R1.61. W8's malformed stand-in token is a journey defect, fixed in this PR.
+- No new product bug. There is no open Major on R1.61. W8's malformed stand-in token is a journey defect; its fix goes in its own small PR (the tech lead, 1 Dec: this verdict PR stays records and qa checks only, since a j_61.ts change starts a walk that stays red while R1.61 is Partial).
 - **QA-803, the tech lead's ruling (Lead 9, 1 Dec 06:2x IST), recorded here:** R1.64's row says "A dropped upload resumes where it stopped (tus)" with no carve-out, so every upload door counts (staff, checklist, client). R1.64 stays Partial until CS-D1 parts 2 and 3 merge. QA-803 is now the record of that ruling and is kept open until then.
 
 ## Not tested
