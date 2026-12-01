@@ -1,0 +1,43 @@
+::group::check_tk4_task_hosts.ts failed (exit 1): its FAIL lines and the last 40 lines of ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites/check_tk4_task_hosts.log
+FAIL  TK7 fail (m3, m2): a padded title or category, a no-break or zero-width title, a POSIX or localtime zone, completion or assignment fields alone, a blank maker and an archived open task are each refused (23514) — {"padded":"23514","nbsp":"23514","zwsp":"23514","padCat":"23514","localtime":"22023","posix":"23514","completedOpen":"23514","assignedByAlone":"23514","assigneeAlone":"23514","blankMaker":"23514","archivedOpen":"23514"}
+--- last 40 lines
+NOTICE:  database "xr_studio_tk4_23795" does not exist, skipping
+{"time":"2026-12-01T02:16:03.298Z","level":"info","event":"platform_bypass","use":"direct-process","method":"none"}
+PASS  TK4 pass (PF-29d): a task on a lead is visible to the lead's owner (view.own), labelled with the person's name, stage and number, linked to the lead
+PASS  TK4 fail (PF-29d): another view.own person cannot read it (404) nor add a task on that lead (404)
+PASS  TK4 pass (PF-29d, rev 15): a "Client request" task carries its category, stored and read back
+PASS  TK4 pass (AG-13-67): after the lead moves to Officer Two, its assignee still reads the task as Restricted (no name, page or context) and Officer Two reads it named
+PASS  TK4 fail: a lead context of another person, or a person with no context, is no record the maker can see (404)
+PASS  TK4 pass and fail (lead rule): a lead whose owner is deactivated is Unassigned, so the Owner (view.all, assign) adds a task on it (201); a lead an active colleague owns is not the Owner's to see (404)
+PASS  TK4 pass and fail (break r1 M2): after Eve is merged into Evelyn, the lead's owner still reads the task named after the survivor; another view.own person still gets 404
+PASS  TK4 pass (break r1 m2): a 120-character name of astral characters still names the lead (201, label at most 200 characters)
+PASS  TK5 pass (PF-29d): a task on my prospect names the person, the stage and the number, typed Individual, linked to the prospect
+PASS  TK5 fail (PF-29d): another view.own person (404) and firm B's person (404) do not read it
+PASS  TK6 pass (CS-T1): a case officer on X's team (view.own) adds a task on X, labelled "<case number> · <client>", typed Individual, linked to the case
+PASS  TK6 pass and fail (CS-T1, AG-13-67): a task on case Y, outside the officer's reach, is Restricted for its assignee and absent for another officer (404); the officer cannot add one on Y (404)
+PASS  TK6 pass and fail (CS-T1): the client of a case in reach is a host ("Client 1 (Sample) (CL-00901)", /clients/<id>); the client of a case out of reach is not (404)
+PASS  TK6 pass and fail (break r1 m1): a case task's context is that case and a client task's one of its cases (201); a lead or another case as context is no host (404)
+PASS  TK6 fail: another firm's case is no host, even for the Owner with view.all (404)
+PASS  TK7 fail (break p2a m3): a category of Hangul filler or blank braille only is refused by the service (422) and the table (23514)
+FAIL  TK7 fail (m3, m2): a padded title or category, a no-break or zero-width title, a POSIX or localtime zone, completion or assignment fields alone, a blank maker and an archived open task are each refused (23514) — {"padded":"23514","nbsp":"23514","zwsp":"23514","padCat":"23514","localtime":"22023","posix":"23514","completedOpen":"23514","assignedByAlone":"23514","assigneeAlone":"23514","blankMaker":"23514","archivedOpen":"23514"}
+PASS  TK7 pass and fail (m2): well-formed rows insert (Asia/Kolkata, UTC, a cancelled task, an assignee with who assigned); a closed task is archived once, and the archive is never taken back (23514)
+PASS  TK7 fail (m1): the app's roles cannot call the task trigger functions themselves (EXECUTE taken from PUBLIC); the triggers still fire (TK4-TK6's writes)
+PASS  TK8 pass (round-3 N1, the reviewer's measure): 20 different tasks' due dates changed at once are all kept (200) in under 4 s, none 500
+PASS  TK8 pass (round-3 N1): 20 due-date edits at once on one version: one is kept (200) and the other 19 are 409 "This task changed", none 500
+PASS  TK8 pass (review r1 I1): 20 lead tasks and 20 case tasks edited at once are all kept (200) in under 4 s, none 500
+PASS  TK8 fail (N1, who-may first): Read-only (view.all, no edit) changing the due date is 403 and nothing changes
+PASS  TK8 pass and fail (round-6 nit 2): taking my own task again is 200 and changes nothing (version 2, one take audit line); someone else's Take it is 409 naming me
+23 passed, 1 failed
+::endgroup::
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_csw3_firm_scope.ts | PASS | 47 s | 48/48 passed |
+| check_fo7c_card_payments.ts | PASS | 12 s | 43 passed, 0 failed |
+| check_fo7c_pay_link.ts | PASS | 17 s | 52 passed, 0 failed |
+| check_pf12_walls.ts | PASS | 39 s | 110 passed, 0 failed |
+| check_pf27_lock.ts | PASS | 17 s | 28 passed, 0 failed |
+| check_pf4bs_sign_in.ts | PASS | 34 s | 49 passed, 0 failed |
+| check_pf4s_system_signin.ts | PASS | 16 s | 104/104 passed |
+| check_r160_deposit_prepare.ts | PASS | 15 s | 52 passed, 0 failed |
+| check_tk4_task_hosts.ts | FAIL | 12 s | exit 1: FAIL  TK7 fail (m3, m2): a padded title or category, a no-break or zero-width ti |
+commit 8776c7a5d · only the chosen suites ran (--changed ) · logs in ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites · copies named qa_*, ports +16000
