@@ -21,11 +21,11 @@ The visitor books twice by screens on `/book/sample-firm` with the same name and
 | B1 data: the stopped message is filed under a person who has a lead | **FAIL** | **FAIL** |
 | B1 by screens: a lead page's Messages box shows it as stopped | **FAIL** | **FAIL** |
 | B2: the visitor is not told "We have sent the details to …" | **FAIL** | **FAIL** |
-| B3: one email makes at most one open lead | **FAIL** | **FAIL** |
+| B3: one email makes at most one open lead (removed from the check after A542; see QA-810) | **FAIL** | **FAIL** |
 | B4: Failed raises a staff alert | **FAIL** (code) | **FAIL** |
 | No page error | PASS | PASS |
 
-The check's ninth line, the setup, passed both times.
+The check's ninth line, the setup, passed both times. After A542 the booking-based B3 steps were removed; the check (8 lines) gave **4/8 twice** on main 108499a70's code (1 Dec ~12:4x IST), the same B1, B2 and B4 failures.
 
 ## Findings
 
@@ -47,7 +47,18 @@ The check's ninth line, the setup, passed both times.
 - **Expected:** words that do not claim a send that will not happen. For example, "We will email the details to …". Or, when the address is known to be suppressed, tell the visitor to check it.
 - **Owning lane:** screens (FO-3w booking page) with front office.
 
-### QA-810 · Bug · Minor: a known person's new booking is merged into them by itself, with no "Asked again" flag and no alert
+### QA-810 · Bug · Minor: a known person's repeat web-form enquiry is merged into them by itself, with no "Asked again" notice and no alert
+- **The founder's A538 (1 Dec 10:2x IST):** "Team rule AG02-D6 stands: a known person's new enquiry creates a NEW lead with the 'Asked again' banner and one alert to the owner. Nothing links automatically; staff click Link. There is no automatic 'Combined in'."
+- **The founder's A542 (1 Dec 11:1x IST), relayed by Lead 11:** a booking by a person with an open prospect attaches to it automatically (AG02-D6, AG02-D12: no new lead, shown on the timeline, the prospect moves to Consult); A538's "Asked again" applies to web-form repeat enquiries only.
+- **Re-cut to the web form.** `tests/qa/check_qa_a538_web_repeat.ts` on main 108499a70's code (isolated copies, 1 Dec ~12:3x IST): a visitor sends the firm's web form twice by screens with one email; the first lead is given an owner before the second send (stand-in, said). A1 PASS: the repeat makes a new lead. A2 FAIL: the second enquiry's person **is merged by itself** into the first (`merged_into_id` set; the automatic merge at arrival, FO-9b part 2b). A3 FAIL: the new lead then has `possible_match_person_id` **empty** and its page shows **no possible-match notice**. A4 FAIL: the owner has **no alert** for the new lead (`msg_notification` 0; `ports/notifications.ts` has no kind for a repeat enquiry).
+- **Expected:** a new OPEN lead on its own person, flagged as a possible match with the notice, one alert to the matched person's owner, nothing merged or linked until staff click Link.
+- **Capabilities:** R1.26 (the public enquiry form) and R1.29 (the duplicate rule). Minor, so no row is re-scored.
+- **The booking case is out of QA-810 and asked instead:** the booking test (`check_qa_r148_bounce_seen.ts`) had **no prospect**: the first booking made an OPEN lead only. A542 covers a person with an open **prospect**; A538 covers the web form. A booking by a person with an open lead and no prospect is ruled by neither; AG-2-84 rule 8 says such a booking "makes a new lead with the possible-match banner", and main makes the lead, then merges it by itself (FO-9b part 2b). Question for the tech lead: which rule applies there? The booking-based A538 steps (B3a-c) are removed from the R1.48 check until then.
+- **Owning lane:** front office (arrival, duplicates).
+
+<details><summary>Earlier text of QA-810 (before A542; kept, rule 8)</summary>
+
+#### QA-810 (earlier) · Bug · Minor: a known person's new booking is merged into them by itself, with no "Asked again" flag and no alert
 - **The founder ruled (A538, 1 Dec 10:2x IST, relayed by Lead 11, replacing Lead 11's earlier answers):** "Team rule AG02-D6 stands: a known person's new enquiry creates a NEW lead with the 'Asked again' banner and one alert to the owner. Nothing links automatically; staff click Link. There is no automatic 'Combined in'. Test main against that rule and log any difference as a qa bug."
 - Tested on main 108499a70's code (branch head 679f384f5 merged with it; isolated copies `qa48` and `qa48b`, twice, 1 Dec ~12:0x IST, 4/11 both runs; `tests/qa/check_qa_r148_bounce_seen.ts` B3a-B3c, all FAIL): (a) the second booking's person **is merged by itself** into the first (`merged_into_id` set), by the automatic merge at arrival (FO-9b part 2b); (b) after that merge the new lead sits on the first person with `possible_match_person_id` **empty**, and its lead page shows **no possible-match notice**; (c) the first lead's owner has **no alert** for the new lead (`msg_notification`: 0 rows; `ports/notifications.ts` has no kind for a repeat enquiry).
 - **Expected (A538, AG02-D6, AG-2-84 rules 7-8):** a new OPEN lead on its own person, flagged as a possible match with the notice (the lead page already has one: `web/src/modules/front-office/sales/lead-page.tsx:151`), one alert to the matched person's owner, nothing merged or linked until staff click Link.
@@ -72,6 +83,9 @@ The check's ninth line, the setup, passed both times.
 
 </details>
 
+
+</details>
+
 ### QA-811 · Gap · Minor: Failed takes about half an hour and raises no alert
 - In `platform/messages/send/messages.ts`, a refused send is retried after a growing wait (`SWEEP_AFTER_MS` 2 min, doubled: 2, 4, 8, 16 minutes). The 5th refusal writes FAILED with one FAILED event and a log line.
 - No AlertPort raise accompanies FAILED. The only alert in that file is the daily-cap alert. The Messages box words FAILED as "Failed", but only on the person the row is filed under (see QA-808).
@@ -81,6 +95,9 @@ The check's ninth line, the setup, passed both times.
 - **Owning lane:** messages (PF-19b).
 
 ## R1.29 re-scored: Partial (was Works)
+
+**Kept Partial after A542, and why (asked of the tech lead, who asked to revert it):** this re-score does not rest on the booking rule. It rests on QA-808's reader gap: the Messages box lists only the lead's own person (`messages/staff-routes.ts:74`), while the merge design keeps a message on the merged-away person and says "a reader follows merged_into_id to the survivor" (`duplicates/merge/columns.ts:4-6, 36`). That holds for any merge, staff or automatic, and A542 does not touch it. The evidence was an automatic merge (the only one the walk produced); a staff merge was not walked. If the tech lead rules that "merge keeps both histories" does not cover messages, R1.29 returns to Works with that ruling cited.
+
 
 QA-808 (Major) breaks R1.29's clause 2, "merge keeps both histories, never automatic when either has a case or money": after the automatic merge at arrival, the kept record's Messages box does not show the merged-away person's email (SUPPRESSED): the merge leaves the email on the merged-away person by design (`front-office/duplicates/merge/columns.ts:36`, `msg_outbox.subject_id` STAYS), and the design says "a reader follows fo_person/fo_company.merged_into_id to the survivor" (columns.ts:4-6); the Messages box does not: it lists only `subjectId: s.id`, the lead's own person (`platform/messages/staff-routes.ts:74`). Clause 2 is now **not**; clauses 1 and 3 stay confirmed (not touched by this run). Evidence: the third run's database read above, on main ed969dc37.
 
