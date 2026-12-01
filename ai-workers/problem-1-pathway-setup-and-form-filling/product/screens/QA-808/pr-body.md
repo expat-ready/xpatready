@@ -19,7 +19,13 @@ What could break: who sees which messages. The read starts from a lead or person
 
 **Cost:** US$0. Live AI off.
 
+**Review round 1** (fresh Opus reviewer at 0a455a10d; `screens/QA-808/review.md`, `journey-test-reviewer-2026-12-01.md`): **Approve**, 0 Important, 2 Nits, 0 Pre-existing. The reviewer re-ran the check on its own copy (13/13, exit 0) and walked the survivor's lead page at 400, 1024 and 1440 px (no sideways scroll, no errors, axe WCAG 2.2 A/AA 0 violations); journey score 8.5/10. Firm walls, visibility (unchanged, before the lineage), paging with `in`, Undo and the case side checked. Nits, answered here, not pushed (a Nit starts no push; carried to the next change in this file):
+- N1: `mergedLineage` repeats `person-export/service.ts` `lineageOf` (one query per level, stops quietly at 20; the export's is one query that throws past 200). Recommend one shared helper next to `livePersonId` in `front-office/duplicates/merge/follow.ts`, as a follow-up.
+- N2: two test lines prove little (the MERGE_DEPTH constant check; "another firm's id reads nothing" passes because the helper echoes its start id). Recommend tightening them with N1.
+
 **Named gaps:**
+- Unsubscribe after a merge (reviewer, from the code, not run): `channels/email/unsubscribe.ts:88-92` records a withdrawal on the clicked email's own person; a click on an older email of a merged-away person may leave the survivor subscribed to marketing (R1.29, AG-2-83 rule 8). Recommend an X-row to confirm.
+- Erasure (reviewer, from the code): `front-office/erase/eraser.ts:85-87` counts message addresses of the erased person only, not of people merged into it: the PF-21 owner's call.
 - qa's "B1 data" wording expects the row to move; with A543 met by the read, recommend qa rewords it to "the survivor's Messages box shows it".
 - There is no person page with a Messages box on main (the panel is mounted on the lead page only); the person read is proven by the API.
 - Other readers of `msg_outbox` by subject (none on the staff screens today) should follow the same lineage if one is added.
