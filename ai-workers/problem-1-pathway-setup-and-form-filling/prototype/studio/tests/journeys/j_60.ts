@@ -23,7 +23,7 @@
 //   Gate A ends at the next capability's first step (P-348): W12: the client's money is recorded against the sent request
 //                                   (R1.58's trust deposit, #3033's route) and the request reads Paid.
 // Parts (rules.md "Part a1 … a2 … b"): part a1 (#3681: prepare on signing, the read, the Needs you item: W1-W3, W10,
-// W11's first half), part a2 (not opened yet: Send, Edit amount, Don't send, who may act, R17: W5-W9, W12), part b (R13:
+// W11's first half), part a2 (#4480: Send, Edit amount, Don't send, who may act, R17: W5-W9, W12), part b (R13:
 // W11's second half; it carries `Completes: R1.60`). W4 (a screen showing the prepared request) and W3's bell line need
 // parts no R1.60 PR lists: the rules name the Needs you label as a gap (#3681 "Named gaps") and the trust request list is
 // FO-7s3a part 2 ("Not here yet" on Money › Trust): each failing label names it, for a Lead's BACKLOG row. Each failing
@@ -69,7 +69,7 @@ const words = (a: Ans) => JSON.stringify(a.body ?? a.text);
 const hasCol = (t: string, c: string) => sql(`select count(*) from information_schema.columns where table_schema = current_schema() and table_name = '${t}' and column_name = '${c}'`) === "1";
 const note = (s: string) => console.log(`  note: ${s}`);
 const PDF = new Blob([Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n% Sample signed retainer (J-60), not a real signature\ntrailer << /Root 1 0 R >>\n%%EOF\n", "latin1")], { type: "application/pdf" });
-const A1 = "part a1 (#3681)", A2 = "part a2 (no PR yet)", PB = "part b (no PR yet; Completes: R1.60)";
+const A1 = "part a1 (#3681)", A2 = "part a2 (#4480)", PB = "part b (no PR yet; Completes: R1.60)";
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED }));
 
 try {
@@ -192,24 +192,30 @@ try {
 
   // ------------------------------------------------------------------------- W5-W9: a person acts on it (part a2)
   const Q = q1[0] ?? randomUUID();
-  const send0 = await api(tok.R, "POST", `${T}/requests/${Q}/send`, {});   // guessed: part a2's Send route
-  ok(`J-60 W5 fail (${A2}, R7, B7): with the trust details empty, Send is refused with "Add your trust payment details" and the request stays PREPARED with no number (route guessed: POST …/trust/requests/:id/send)`,
+  const send0 = await api(tok.R, "POST", `${T}/requests/${Q}/send`, {});   // #4480's Send route (guessed first, built as guessed)
+  ok(`J-60 W5 fail (${A2}, R7, B7): with the trust details empty, Send is refused with "Add your trust payment details" and the request stays PREPARED with no number (route: POST …/trust/requests/:id/send)`,
     [409, 422].includes(send0.status) && /Add your trust payment details/.test(words(send0)) && q1.length === 1 && sql(`select coalesce(number, 'none') || ':' || (sent_at is null)::text from money_trust_request where id = '${Q}'`) === "none:true", [send0.status, words(send0).slice(0, 200)]);
   const roSend = await api(tok.RO, "POST", `${T}/requests/${Q}/send`, {}), roEdit = await api(tok.RO, "PATCH", `${T}/requests/${Q}`, { amountMinor: 1, estimatedTaxMinor: 0 });
   const roCancel = await api(tok.RO, "POST", `${T}/requests/${Q}/cancel`, { reason: "Not mine to cancel (Sample)" }), bRead = await api(tok.S, "GET", `${T}/requests/${Q}`);
   ok(`J-60 W6 fail (${A2}, R9): a colleague without agent/payment:record is refused Send, Edit amount and Don't send (403 each) and the request stays PREPARED; firm B reads firm A's request as not found (404)`,
     q1.length === 1 && roSend.status === 403 && roEdit.status === 403 && roCancel.status === 403 && bRead.status === 404 && sql(`select (cancelled_at is null)::text || ':' || amount_minor from money_trust_request where id = '${Q}'`) === "true:100000",
     [roSend.status, roEdit.status, roCancel.status, bRead.status]);
-  const edit = await api(tok.R, "PATCH", `${T}/requests/${Q}`, { amountMinor: 120000, estimatedTaxMinor: 15600 });   // guessed: part a2's Edit amount route
+  const edit = await api(tok.R, "PATCH", `${T}/requests/${Q}`, { amountMinor: 120000, estimatedTaxMinor: 15600 });   // #4480's Edit amount route (guessed first, built as guessed)
   const editAudit = q1.length ? sql(`select count(*) from audit_event where action in ('trust.request_amount_edited', 'trust_money.request_amount_edited') and entity_key = '${Q}'`) : "0";
-  ok(`J-60 W7 pass (${A2}, R10): Edit amount while PREPARED stores CAD 1,200.00 + CAD 156.00 with one before-and-after audit line (route guessed: PATCH …/trust/requests/:id)`,
+  ok(`J-60 W7 pass (${A2}, R10): Edit amount while PREPARED stores CAD 1,200.00 + CAD 156.00 with one before-and-after audit line (route: PATCH …/trust/requests/:id)`,
     edit.status === 200 && q1.length === 1 && sql(`select amount_minor || ':' || coalesce(estimated_tax_minor::text, '-') from money_trust_request where id = '${Q}'`) === "120000:15600" && editAudit === "1", [edit.status, words(edit).slice(0, 200), editAudit]);
   sql(`update money_payment_settings set trust_details = 'Trust account (Sample J-60): transit 00011, institution 001, account 1234567' where firm_id = '${A}'`);
   note("stand-in: firm A's trust details written by SQL (Getting paid, FO-7s1, has no screen on main)");
   const send1 = await api(tok.R, "POST", `${T}/requests/${Q}/send`, {});
   const num = q1.length ? sql(`select coalesce(number, '') from money_trust_request where id = '${Q}'`) : "";
-  const mail = ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(ada.p.email)}`)).json().catch(() => ({}))) as { messages?: { subject: string; body: string }[] }).messages ?? [];
-  const m = mail.find((x) => num && (x.subject + x.body).includes(num));
+  // The email leaves through PF-19b's outbox worker just after Send answers (about a second on a copy): read the inbox
+  // until it holds the number, at most 15 s; a time-out leaves m unset, and the step below fails and says so.
+  let mail: { subject: string; body: string }[] = [], m: { subject: string; body: string } | undefined;
+  for (let i = 0; i < 15 && num && !m; i++) {
+    if (i) await new Promise((r) => setTimeout(r, 1000));
+    mail = ((await (await fetch(`${BASE}/api/demo/platform-inbox?address=${encodeURIComponent(ada.p.email)}`)).json().catch(() => ({}))) as { messages?: { subject: string; body: string }[] }).messages ?? [];
+    m = mail.find((x) => (x.subject + x.body).includes(num));
+  }
   ok(`J-60 W8 pass (${A2}, B5, B9): with the details filled, Send takes a DR- number; Ada's email holds the number, CAD 1,356.00 with the estimated tax and the trust details, and offers no card`,
     send1.status === 200 && /^DR-\d+/.test(num) && !!m && /1,356\.00/.test(m.body) && m.body.includes("transit 00011") && !/\bcard\b/i.test(m.body), { status: send1.status, num, mails: mail.length, body: m?.body.slice(0, 300) });
   const editSent = await api(tok.R, "PATCH", `${T}/requests/${Q}`, { amountMinor: 90000, estimatedTaxMinor: 11700 });
