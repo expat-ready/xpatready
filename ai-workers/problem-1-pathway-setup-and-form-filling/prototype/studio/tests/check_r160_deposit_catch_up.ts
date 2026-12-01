@@ -256,8 +256,16 @@ try {
 
   // ------------------------------------------------------------- review b I-1, break b M2: no read per retainer
   /** A transaction that counts its raw statements. */
-  const counting = (tx: unknown) => { const c = { n: 0 }; const p = new Proxy(tx as object, { get(t, k, r) { const v = Reflect.get(t, k, r);
-    return (k === "$queryRaw" || k === "$executeRaw") && typeof v === "function" ? (...a: unknown[]) => { c.n++; return (v as (...x: unknown[]) => unknown).apply(t, a); } : v; } }); return { tx: p, c }; };
+  // Review b r2 I-1: every statement counts, raw or through a model (findMany, create, ...): a model delegate is wrapped too.
+  const counting = (tx: unknown) => {
+    const c = { n: 0 };
+    const wrap = (o: object): object => new Proxy(o, { get(t, k, r) {
+      const v = Reflect.get(t, k, r);
+      if (typeof v === "function") return (...a: unknown[]) => { c.n++; return (v as (...x: unknown[]) => unknown).apply(t, a); };
+      return v !== null && typeof v === "object" && typeof k === "string" && !k.startsWith("_") ? wrap(v as object) : v;
+    } });
+    return { tx: wrap(tx as object), c };
+  };
   const pgCalls = await inTx(async (tx) => { const k = counting(tx); const got = await pgSignedRetainers.signedUnrequested(k.tx as never, A); return { n: k.c.n, rows: got.length }; });
   ok("R1.60 b I-1 pass: the signed-retainer read is one statement for all of firm A's signed retainers, fee rows included", pgCalls.n === 1 && pgCalls.rows >= 2, pgCalls);
   const many = await inTx(async (tx) => {
@@ -269,7 +277,47 @@ try {
     return { n: k.c.n, prepared: out.prepared.length, held: out.held.length };
   });
   ok("R1.60 b I-1 pass (B4): a Yes over 300 signed retainers that already hold requests prepares none in one statement (no savepoint, no read per retainer)", many.n === 1 && many.prepared === 0 && many.held === 0, many);
-  ok("R1.60 b M2 pass: the Owner's answer runs with its own longer transaction limit (60 s, Sample), not Prisma's 5 s", (await import("../api/src/client-money/trust/service.ts")).ANSWER_TIMEOUT_MS === 60_000);
+  // Planted: round 1's adapter (a fee-row read per retainer through the model) is seen by the counter.
+  const perRow = await inTx(async (tx) => { const k = counting(tx); await (k.tx as typeof db).foRetainerFeeRow.findMany({ where: { firmId: A }, take: 1 }); await (k.tx as typeof db).foRetainerFeeRow.findMany({ where: { firmId: A }, take: 1 }); return k.c.n; });
+  ok("R1.60 b I-1 fail (planted, review b r2 I-1): reads through a model are counted too (two findMany calls count 2)", perRow === 2, perRow);
+  // Break b M2, review b r2 I-1: a catch-up past Prisma's 5 s default still saves the answer (its own limit).
+  sql(`update money_payment_settings set trust_answer = 'NO', trust_answered_by = 'staff:${S.staffId}' where firm_id = '${B}'`);
+  const slowPort = { async signedUnrequested(tx: unknown) { await (tx as typeof db).$executeRaw`select pg_sleep(5.5)`; return []; } };
+  const slowTrust = new TrustMoney(db, auditEvent, { now: () => new Date() }, null, async () => ({ cases: [], parties: [] }), new TrustDocuments(), pgRetainerVersionSigned, { audit: auditEvent, notifications: null, signed: slowPort });
+  const slowYes = await slowTrust.setAnswer(S, { answer: "YES" }).catch((e) => ({ error: String(e) })) as Record<string, unknown>;
+  ok("R1.60 b M2 pass: an Owner's Yes whose catch-up takes 5.5 s is saved (its transaction's own 60 s limit, not Prisma's 5 s)",
+    slowYes.answer === "YES" && sql(`select trust_answer from money_payment_settings where firm_id = '${B}'`) === "YES", slowYes);
+  // Review b r2 I-2: a signing during a long Yes keeps its signature; only the deposit request is held.
+  sql(`update money_payment_settings set trust_answer = 'NO', trust_answered_by = 'staff:${S.staffId}' where firm_id = '${B}'`);
+  const jo = await retainer(S, "Jo", DEPOSIT, false);
+  const longYes = db.$transaction(async (tx) => {
+    await tx.$queryRaw`select 1 from money_payment_settings where firm_id = ${B}::uuid for update`;
+    await tx.$executeRaw`update money_payment_settings set trust_answer = 'YES', trust_answered_by = 'staff:slow-yes' where firm_id = ${B}::uuid`;
+    await sleep(6500);
+  }, { timeout: 20_000 });
+  await sleep(200);
+  const joSign = await svc.signedOffline(S, jo.rid, { expectedVersion: "1", reason: "Signed at the office" }, pdf("r160b Jo")).then(() => "saved", (e) => `refused: ${String((e as Error)?.message ?? e).slice(0, 200)}`);
+  await longYes;
+  ok("R1.60 b r2 I-2 pass: a paper signature made while a long Yes holds the trust answer (6.5 s) is saved: Signed on paper",
+    joSign === "saved" && sql(`select status from fo_retainer where id = '${jo.rid}'`) === "SIGNED_OFFLINE", joSign);
+  ok("R1.60 b r2 I-2 fail: its deposit request is not prepared but held: one retainer.signed_listener_held line, no request (a person makes it)",
+    reqsOf(jo.version).length === 0 && count("audit_event", `action = 'retainer.signed_listener_held' and entity_key = '${jo.rid}'`) === 1);
+  // Review b r2 Nit 3 (break b m1): a Bill this holding the retainer's lock while it writes the deposit row's line wins:
+  // the catch-up waits for the lock, reads the line, and prepares nothing.
+  const kim = { rid: randomUUID(), personId: ada.personId }, kimV = randomUUID(), kimRow = randomUUID(), kimPort = fakeSignedRetainers();
+  kimPort.add(A, { signed: facts(kim, kimV), depositRowId: kimRow });
+  const billing = db.$transaction(async (tx) => {
+    await tx.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${`money.bill-retainer:${kim.rid}`}, 0))`;
+    const inv = await tx.$queryRaw<{ id: string }[]>`insert into money_invoice (firm_id, person_id, currency, created_by, due_date, updated_at) values (${A}::uuid, ${ada.personId}::uuid, 'CAD', 'test:r160b-kim', current_date, now()) returning id::text as id`;
+    await tx.$executeRaw`insert into money_invoice_line (firm_id, invoice_id, position, kind, description, quantity, unit_amount_minor, amount_minor, tax_rate_ppm, tax_minor, currency, source_fee_row_id)
+      values (${A}::uuid, ${inv[0].id}::uuid, 1, 'FEE', 'Deposit on signing', 1, 100000, 100000, 0, 0, 'CAD', ${kimRow}::uuid)`;
+    await sleep(800);
+  }, { timeout: 10_000 });
+  await sleep(150);
+  const kimOut = await db.$transaction((tx) => prepareSignedBeforeYes(tx, { audit: auditEvent, notifications: null, signed: kimPort }, A, `staff:${R.staffId}`), { timeout: 10_000 });
+  await billing;
+  ok("R1.60 b m1 fail (review b r2 Nit 3): a Bill this of the deposit row committing under the retainer's lock during the catch-up wins: billed, no request",
+    kimOut.billed.length === 1 && kimOut.prepared.length === 0 && reqsOf(kimV).length === 0, kimOut);
 
   // ------------------------------------------------------------- case 12: depositReceived (R12)
   const real = new ClientMoney(db);
@@ -315,8 +363,8 @@ try {
   await db.$transaction((tx) => retainerSigned(tx, auditEvent, A, { ...amendment, retainerVersionId: amendNone, fees: [{ label: "On filing", amountMinor: "50000", currency: "CAD", when: "WHEN_SUBMITTED" }] }));
   ok("R1.60 case 14 fail (B1): an amendment whose first row is not On signing prepares none", reqsOf(amendNone).length === 0);
 
-  ok("R1.60 b pass (R1): no invoice row beyond Bo's hand-made one", count("money_invoice") === invoices0 + 1);
-  ok("R1.60 b pass: nothing was held by the signing listener in any case", count("audit_event", `action = 'retainer.signed_listener_held'`) === 0);
+  ok("R1.60 b pass (R1): no invoice row beyond the two hand-made ones (Bo's and Kim's Bill this stand-ins)", count("money_invoice") === invoices0 + 2);
+  ok("R1.60 b pass: nothing was held by the signing listener but Jo's (the long Yes)", count("audit_event", `action = 'retainer.signed_listener_held'`) === 1);
 } catch (e) {
   fail++;
   console.log(`FAIL  R1.60 b: the check stopped — ${String((e as Error)?.stack ?? e).slice(0, 1500)}`);
