@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_01f55862-bd6f-44b7-8786-b2f075a93e25 Lead 12 · 1 Dec 13:13 IST (took over from Lead 11 local_f2ed3d63 at 51% context, P-565; Opus 5.5 medium, P-788)
+current_lead: local_1efbe445-9863-47d4-a56d-c8bf282d3b4e Lead 13 · 1 Dec 18:57 IST (took over from Lead 12 local_01f55862 past 200k beyond its start read, P-446; started by the Founder desk, A536/A539; Opus 5.5 medium, P-788)
 
 updated: 2026-12-01 16:34 IST: Lead 12 wrote its hand-over to Lead 13 (block below). Works 72/110; #4529 (+2) and #4470 queued; target 74 by 20:00 (A546).
 
@@ -55,4 +55,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, from 13:13). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
+New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
