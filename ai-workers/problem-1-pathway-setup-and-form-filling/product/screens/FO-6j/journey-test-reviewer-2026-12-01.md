@@ -64,3 +64,15 @@ Head `c9cfad7870e36208e66767548b5ef016ba87769e`, 1 Dec 2026. Isolated copy `rev_
 * Task completed: stays ½ (W5).
 
 **9/10, no criterion at 0: pass.**
+
+## Round 3, head `2d73899f979223ae947d094f99d5ffb9f54458a6`
+* j_61 on a fresh isolated copy `rev3j_fo6j` (:4473), run twice: **17/20** both times. Only W5 and the W6 and W7 page lines fail, as on main. W5's `payUrlHost` is "none": the copy offers no card (A559, ruled).
+* `check_fo6j_pay_step_browser.ts` (`rev3_fo6j`, :4473): 40/40. `check_fo6j_sign_then_pay.ts`: 41/0.
+
+**Score changes:** none.
+* Error recovery stays 1, now with words on a 429 or 5xx (m10).
+* Correct data stays 1. Pay never binds an invoice the page did not show (M4).
+* Plain words stay ½ (review N4, kept by the Lead; a CHANGED re-read swaps the amount without a word, review N5).
+* Task completed stays ½ (W5, FO-7c2b).
+
+**9/10, no criterion at 0: pass.**

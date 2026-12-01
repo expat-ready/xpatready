@@ -145,3 +145,40 @@ I read only `git diff c9cfad787..526c6a666`. Risky PR (money, schema): REVIEW.md
 **Verdict: Approve.** I1, I2 and I3 are fixed with tests that fail without them (the builder's mutation lines). No new Important. The Nits do not block. The Lead still reads the migration and the diff before the label (P-423, P-228).
 
 Reviewer: Approve 526c6a666e859f6bb08799cdd9f638bb29864058
+
+## Round 3 (diff only, `Lead allows round 3:` Lead 16), head `2d73899f979223ae947d094f99d5ffb9f54458a6`
+
+I read only `git diff c9cfad787..2d73899f9` (records under `screens/FO-6j/` skipped); the new code since my round 2 is `526c6a666..2d73899f9`: 073e3c8ed (break M4, m9, m10) and 2d73899f9 (two module row files). Risky PR (money): REVIEW.md §5 applies. The Lead's and the founder's rulings (A559, A560, "the client's invoice is the one the page showed", Pay ends with the signing link, label with j_61 at 17/20) are not raised again.
+
+**0 Important, 1 Nit, 0 Pre-existing.** Journey score **9/10**, unchanged (round-3 block in the journey-test report).
+
+### What I ran (on 2d73899f9)
+* `check_fo6j_sign_then_pay.ts`: **41/0** (the three new M4 lines: shown invoice paid meanwhile → 409 CHANGED, the CAD 900.00 invoice neither bound nor linked; no `invoice` → 422, nothing bound; re-read, then Pay naming I11b binds it).
+* `check_fo6j_pay_step_browser.ts` on the isolated copy `rev3_fo6j`, :4473: **40/40**.
+* j_61 on a fresh isolated copy `rev3j_fo6j`, :4473, run twice: **17/20** both times, the same three as rounds 1 and 2 (W5, W6 and W7 page lines). W5's detail is `payUrlHost: "none"`: on a lane copy the card is not offered (A559), so the page's card path never reaches the real door in any run. One copy at a time; each stopped after its run.
+
+### Breaker's round-2 findings
+* **M4 (Pay pays an invoice the page did not show): fixed, root cause.**
+  * `door.controller.ts:54` and `:117`: the body is `strict({ invoice: text(40) })`; a missing number is 422.
+  * `door.ts:181-182` refuses a TO_PAY whose number differs with 409 CHANGED before anything is written.
+  * `pay.ts:238` checks again inside `signedLink`, on its own fresh `signedStep`, before the card check and before the row lock. The locked row is `offer.invoiceId`, the invoice just compared, and the lock re-reads `invoiceFacts`. So a payment landing between the check and the bind still answers CHANGED (`pay.ts:247`), and a second link taking it answers CHANGED (`pay.ts:243` and `:251`, or the unique index at `:258`).
+  * Invoice numbers are unique per firm (`@@unique([firmId, number])`), so comparing by number is sound.
+  * The page sends `{ invoice: p.invoice.number }` (`sign-page.tsx:294`). CHANGED has no `state`, so `endedBy` passes it on and the 409 re-reads the link (`:308`).
+  * Both of the breaker's scenarios, (a) two links and (b) paid on an open tab, now end in CHANGED and a re-read, never a bind.
+* **m9 (a click racing the first bind says "nothing to pay"): fixed.** `pay.ts:216-217`: when nothing was bound and `firstPayable` is empty, the binding is read again and the step recurses once with it found. The recursion ends because the second call takes the `bound` branch. The other half of the race (`firstPayable` picks a different invoice because the winner bound the first) is now caught by M4's check (CHANGED, then a re-read). No test, which I accept for a Minor (a timing race).
+* **m10 (429 or 5xx shows no words): fixed.** `sign-page.tsx:307-309`: only a 404 or 409 re-reads; anything else keeps the page and shows `q.detail ?? LOST` in the `role="alert"` line. No test, which I accept for a Minor.
+* **2d73899f9 (module rows):** both entry points exist (`api/src/features/front-office-signing.ts:44` wires `CardPay` as an optional pay step; `sign-page.tsx` `PayView`). The rows match the file format of their neighbours.
+* **Round-2 N5 (silent re-read):** partly fixed by m10. A CHANGED re-read still swaps "Pay CAD 50.00" for the new invoice with no word about why. It stays a Nit; I do not raise it again.
+
+### New findings (in the diff)
+**N6 Nit (test proves nothing), `tests/check_fo6j_pay_step_browser.ts:128-130`, for `sign-page.tsx:294`.**
+* **Problem:** the page half of M4 is not asserted anywhere. The P2 and P3 stubs answer the `/pay` POST whatever its body is. On a copy the card is never offered (j_61 W5 `payUrlHost: "none"`), so no run sends the page's real body to the real door. Mutation: put `{}` back at `sign-page.tsx:294`. All 41 + 40 lines still pass, and in production every card Pay would get a 422 with no way to pay.
+* **Why it is a Nit and not Important:** the line is correct as read. The money-safety half (never bind or pay an unseen invoice) is proven on the server, with fail lines. And this regression fails closed: nothing is bound or paid.
+* **Fix:** in the `offered` stub, answer 422 unless `r.request().postDataJSON()?.invoice === I1.number`, and add a P2 fail line for it.
+
+### Questions (left-out work, P-582)
+* Unchanged from round 2: the card-event row for j_61 W5 (the Lead's FO-7c2b covers W5-W7).
+
+**Verdict: Approve.** M4 is fixed at the root, with fail lines, on both the door and `signedLink`. m9 and m10 are fixed. No new Important; N6 does not block. The Lead still reads the migration and the diff before the label (P-423, P-228).
+
+Reviewer: Approve 2d73899f979223ae947d094f99d5ffb9f54458a6
