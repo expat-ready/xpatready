@@ -6,6 +6,7 @@
   "engines": { "node": ">=22.18" },
   "scripts": {
     "synth": "node bin/app.ts",
+    "synth:access": "node bin/deploy-access.ts",
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
