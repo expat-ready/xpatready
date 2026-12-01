@@ -2,15 +2,22 @@
 
 current_lead: local_d2fa1621-db09-4910-b47d-8e0f56aa63f6 Lead 16 · 1 Dec 23:08 IST (took over from Lead 15 local_27a96680 at high context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 00:11 IST: Lead 16 current; lanes answered, R1.58 qa + #3861 lanes started; label/ready waits on founder permission. Works 74/110.
+updated: 2026-12-02 00:14 IST: Lead 16 hand-over block written (Lead 17 at founder's first typed line). Works 74/110.
 
 
 ## Earlier hand-overs
 Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-pointers.md` (Lead 5→6, 9→10, 11→12, 12→13).
 
-## Lead 16 (local_d2fa1621, current since 23:09 IST 1 Dec)
-Checks 23:17 and 23:47, word for word in `history/STATE-2026-12-01-2352-lead16-checks-2317-2347.md`. Live: label/ready calls refused in the Lead session by the auto-mode classifier [Undermining Oversight]; founder permission ask (P-387) via desk for #4568, #4556 (Lead diff read owed), #3478, qa A #4564/#4566/#4569. Lanes started 23:2x-23:3x: R1.36, R1.62 p2, qa R1.111. Next at a free slot: R1.58 qa, then R1.5, R1.15, R1.105, R1.66, R1.97 (briefs in side-session-notes/local_345e6fe3…/briefs-go2/). Owed: AUD-3r rows, CloudFront row, PF-4pw client-activation row, eraser bug row, #4544, Lead 17 standby at founder's next typed line.
-00:11 IST: started R1.58 qa session_01MXNda7eXDpv7yYRUuHmfPG and #3861 takeover (R1.95 needs it) session_01MXNda6BBPdmPiZNvZYEt4Z; S1 batch 5 = all owed rows; R1.75 told to re-date #4548; #4509 held by pr-rules (no reviewer line) + Lead read: security policy, needs a real reviewer from its lane. Lead 16 context ~300k: past P-446, hand over at the founder's next typed line (Lead 17).
+## Hand-over Lead 16 → Lead 17 (written 00:14 IST 2 Dec; P-446, Lead 16 ~305k)
+**First:** at the founder's first typed line, start Lead 17 (local, use_worktree false, Opus 5.5 medium); it creates `17,47 * * * *` `run lead-watch; read STATE Start here`, sends Lead 16 (local_d2fa1621) its CronList, renames, tells the desk local_4bbf3e30, invokes /lead; Lead 16 then CronDeletes 0003df6c. Then start two standbys.
+**Founder decisions waiting (desk has them word for word):** (1) permission: Lead session's ready/label/title calls refused by the auto-mode classifier [Undermining Oversight]. Narrow option: a fixed tools/pr-gate.sh + one allow line in .claude/settings.local.json; NOT opened (desk: only on his go). (2) R1.62: the requirement's key table (resend expired link = :invite) vs its transition table (= :manage); followed key table. (3) R1.1 production: CloudFront row (recommended) vs leave production; option 3 applied tonight. (4) WIP cap 14 vs A557 ~18.
+**Approved, waiting on (1):** #4568 R1.107, #4556 R1.61 (migration+money: Lead diff read owed; review files review/4556), #3478, qa A #4564/#4566/#4569 (+#4571/#4574), #4565 R1.34 (pr-suites first).
+**Held:** #4509 (approvals.yml no-sign-in door, founder A555): no Reviewer line on the PR at all; pr-rules red; needs its lane (cse_01MXNda7BABUD5gLqVYt264g) to run a real reviewer, then Lead read. #4548 R1.75: lane re-dating its migration past 20261201155900.
+**Running lanes:** R1.58 qa session_01MXNda7eXDpv7yYRUuHmfPG · #3861 takeover (R1.95 Works needs it) session_01MXNda6BBPdmPiZNvZYEt4Z · j_111 (R1.111's last piece, #4573) in session_01MXNda8RdMTZxZ2sfCxCbjD · S1 batch 5 (all owed rows) session_01MXNda57e2wdXk4aUUykdoe · R1.62 PF-4pw session_01MXNda7QqCbHv5xUKK9CeHJ · R1.36 session_01MXNda5pGJTNjiRf9yAm4hg · qa A/B. Next at free slots: R1.5, R1.15, R1.105, R1.66, R1.97 (briefs in side-session-notes/local_345e6fe3…/briefs-go2/, refresh the Duplicate check line), R1.113-R1.121 builds.
+**Owed:** money after-reads (Enforcer C13: #4537, #4498, #4482 …), lab note: lab-cap.py counts records-only rows and absent lanes as WIP; board refresh (SLE B).
+
+## Lead 16 running notes
+Word for word in `history/STATE-2026-12-02-0035-lead16-running-notes.md` (the hand-over block above carries what is live).
 
 ## Hand-over Lead 15 → Lead 16 (23:08 IST 1 Dec; done 23:09)
 Word for word in `history/STATE-2026-12-01-2335-lead16-handover-15-to-16.md`.
