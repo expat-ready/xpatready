@@ -26,3 +26,6 @@ updated: 2026-11-30 22:5x IST (clock): Lead 8 took over 22:55. Incident: from 21
 
 ## Founder ask row A526, moved word for word by Lead 9 at 07:4x IST 1 Dec (size wall)
 | A526 | 1 Dec 00:4x IST, typed to Lead 9 | "Keep the manual sweep … manual standbys, you can raise it … all pre-approvals work from Claude.ai … sessions are waiting on you. Manually manage the GitHub.com … keep the entire software pipeline … unblocked and flowing … to meet our targets … changes in the framework … Use them" → Lead does GitHub steps on github.com in the built-in browser (ready, label, close) after its read; sweeps every waiting claude.ai lane each check | in force |
+
+## Founder ask row A527, moved word for word by Lead 9 at 08:3x IST 1 Dec (size wall)
+| A527 | 1 Dec 07:0x IST, spoken | "how's the progress … analysis what worked, what did not … try doing 80 by 8 o'clock or more … check all the lanes that are waiting on you, clean the disk space, remove all the stale lanes … 10-15 every day … is manual sweep working?" → analysis + plan to 80 in Lead 9's reply; lanes started for R1.60 a2, R1.64 CS-D1 part 2, R1.58 FO-7s3a; disk and stale sessions cleaned | in force |
