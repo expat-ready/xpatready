@@ -1,0 +1,16 @@
+NOTICE:  database "xr_studio_r15" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated r15 on http://localhost:4476 (xr_studio_r15), stops itself in 30 min
+PASS  R1.5 S1 (PF-4bs DW1): the email typed with capitals signs in (200, step set-up, a key for the app) — {"status":200,"body":{"step":"set-up","attempt":"sb1.v1.sojpIGEd-AXynvl3.A1TnRDJ1HB5OJdQcY9mE_g.5-A9I9BO_EEcusJrQ-oItgeW4BqyM12XY_adF_R0GhXEKnZ7SHaRtD4NqzI4u1a6vGAlgG-S60RhO_JZC-3VOMcbaGcLn57zLiQZaUSCKvexlPsEwCDjpp7cAWQ2PTl032vNV9zJzmJp1H0ZQTr1jJibGSSJz2AiwUc_
+PASS  R1.5 S2: an email pasted with a space after it is refused in words about the email (422 EMAIL_INVALID), never a 500 — {"status":422,"body":{"type":"https://expatready.local/problems/email-invalid","title":"Check the email","status":422,"detail":"The email contains a space or an invisible character. Type it again without them.","message":"The email contains a space or an invis
+FAIL  R1.5 S3: the code typed as the authenticator app shows it ("123 456") is accepted (a token) — {"status":401,"body":{"type":"https://expatready.local/problems/code-refused","title":"Code not accepted","status":401,"detail":"That code didn't work. Check the code in your authenticator app and try again.","message":"That code didn't work. Check the code in
+FAIL  R1.5 S4: the code pasted with a space after it is accepted (a token) — {"status":401,"body":{"type":"https://expatready.local/problems/code-refused","title":"Code not accepted","status":401,"detail":"That code didn't work. Check the code in your authenticator app and try again.","message":"That code didn't work. Check the code in
+PASS  R1.5 S5 (PF-4bs DW2): the right 6-digit code signs in; /api/platform/me answers 200 as that person — {"me":200,"body":{"staffId":"c1004d54-2ba8-4170-95d3-f901f368f9ac","firmId":"6998f776-516b-4d4f-9870-e2cc727f6f7c","firmKey":"sample-firm","displayName":"Representative (Sample)","email":"representative@sample-firm.example.com","roles":["OWNER","CASE_MANAGER"]
+PASS  R1.5 S6: a double click on the code (two parallel right codes on one attempt) signs in exactly once; the other is told to start again — {"step":"code","both":[[200,null],[401,"ATTEMPT_EXPIRED"]]}
+PASS  R1.5 S7: a wrong password in Hindi gets the same plain 401 ("That email and password don't match.") — {"status":401,"body":{"type":"https://expatready.local/problems/sign-in-refused","title":"Sign in again","status":401,"detail":"That email and password don't match.","message":"That email and password don't match.","code":"SIGN_IN_REFUSED"}}
+PASS  R1.5 S8: a 1,001-character password is refused in words on the field (422), never a 500 — {"status":422,"body":{"type":"https://expatready.local/problems/invalid","title":"Check the details","status":422,"detail":"One field needs a change: password: This is too long: at most 1000 characters. Nothing was saved.","message":"One field needs a change: 
+
+6/8 passed
+stopped r15 (database and files removed; log in var/isolated-logs/r15-api.log)

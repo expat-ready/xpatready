@@ -1,0 +1,38 @@
+copy j60 on :4460 start --ttl 30 PLATFORM_IDENTITY=local: exit 0
+record: no video: Playwright's ffmpeg-1013 is not installed (/opt/pw-browsers/ffmpeg-1013/ffmpeg-linux); trace and step screenshots are still kept
+  note: stand-in: tax registration (Ontario) and empty trust details written by SQL (Getting paid, FO-7s1, has no screen on main)
+PASS  J-60 setup: the Sample firms, their payment settings, firm A's Owner, a read-only colleague and firm B's Owner signed in, a retainer template in each firm — {"failed":[],"tpl":{"A":"b25ef5db-30e4-4cc2-9a81-579f25786b07","B":"8b50bac2-68e3-437a-b868-df0487ff6c05"}}
+PASS  J-60 setup: firm A's Owner answers the trust question Yes (PUT …/trust/answer, #3033); firm B's stays Unanswered — [200,"{\"answer\":\"YES\",\"held\":[]}"]
+PASS  J-60 W1 setup: Ada's retainer (first row Deposit on signing CAD 1,000.00) is sent, version 1
+PASS  J-60 W1 setup (screen, R1.55): the Owner records Ada's retainer as signed on paper on its page; the page reads Signed on paper
+PASS  J-60 W1 pass (part a1 (#3681), R3-R6, B5): exactly one trust deposit request for Ada's signed version: CAD 1,000.00 with CAD 130.00 estimated tax apart (Ontario 13 %, Sample), on Ada, PREPARED (prepared, not sent, not cancelled), no DR- number — {"requests":1,"prepCols":true,"fig":"100000:13000:CAD:835b70ff-2460-4357-bd83-b40e730b94d6:true:true:true:none"}
+PASS  J-60 W1b pass (part a1 (#3681), B6): the request read says Prepared, with its estimated tax, no number, and the signed version (version 1 of Ada's retainer) — [200,"{\"id\":\"dae1dd3d-8c1b-4b1a-9bf7-732f53976a32\",\"number\":null,\"status\":\"Prepared\",\"amountMinor\":100000,\"currency\":\"CAD\",\"paidMinor\":0,\"purpose\":\"Deposit on signing: Deposit on signing\",\"personId\":\"835b70ff-2460-4357-bd83-b40e730b94d
+PASS  J-60 W1c pass (part a1 (#3681), R1, R15): no invoice is written by the signature (a deposit is money to hold, not an earned fee) — [0,0]
+PASS  J-60 W2 pass (part a1 (#3681), B4; the replay itself is check_r160 case 2): a second paper signature is refused (409) and Ada still has exactly one request, with one request_prepared audit line (trust_money.request_prepared on #3681) — {"status":409,"requests":1,"audits":1}
+PASS  J-60 W3 pass (part a1 (#3681), R6, G1): one Needs you notification (deposit-request-prepared, group NEEDS_YOU) for the file owner, Ada's representative — {"items":1}
+FAIL  J-60 W3b pass (screen; needs the Needs you label for item kind trust-request, named as a gap on #3681, no BACKLOG row yet): the Owner's bell lists the prepared deposit request for Adamx42azbcfa59 Sample, and opening it shows the request — "Notifications Times in America/Toronto Mark all read Something needs you 30 Nov, 21:12 · Unread · This item can no longer be opened Mark read See all Choose what you get"
+FAIL  J-60 W4 pass (screen; needs FO-7s3a part 2, the trust request list, which no R1.60 part lists: a BACKLOG row from the Lead): Ada's Money page shows the deposit request, Prepared, CAD 1,130.00 with the estimated tax, and offers Send, Edit amount and Don't send — "Money › Client Adamx42azbcfa59 Sample — Money Send statement… Each currency is shown on its own and never added to another. Summary No issued invoices or trust money for this client yet. Trust No trust entries for this client yet."
+FAIL  J-60 W5 fail (part a2 (no PR yet), R7, B7): with the trust details empty, Send is refused with "Add your trust payment details" and the request stays PREPARED with no number (route guessed: POST …/trust/requests/:id/send) — [404,"{\"type\":\"https://expatready.local/problems/404\",\"title\":\"Not found\",\"status\":404,\"detail\":\"Cannot POST /api/front-office/money/trust/requests/dae1dd3d-8c1b-4b1a-9bf7-732f53976a32/send\",\"message\":\"Cann"]
+FAIL  J-60 W6 fail (part a2 (no PR yet), R9): a colleague without agent/payment:record is refused Send, Edit amount and Don't send (403 each) and the request stays PREPARED; firm B reads firm A's request as not found (404) — [404,404,403,404]
+FAIL  J-60 W7 pass (part a2 (no PR yet), R10): Edit amount while PREPARED stores CAD 1,200.00 + CAD 156.00 with one before-and-after audit line (route guessed: PATCH …/trust/requests/:id) — [404,"{\"type\":\"https://expatready.local/problems/404\",\"title\":\"Not found\",\"status\":404,\"detail\":\"Cannot PATCH /api/front-office/money/trust/requests/dae1dd3d-8c1b-4b1a-9bf7-732f53976a32\",\"message\":\"Cannot P","0"]
+  note: stand-in: firm A's trust details written by SQL (Getting paid, FO-7s1, has no screen on main)
+FAIL  J-60 W8 pass (part a2 (no PR yet), B5, B9): with the details filled, Send takes a DR- number; Ada's email holds the number, CAD 1,356.00 with the estimated tax and the trust details, and offers no card — {"status":404,"num":"","mails":1}
+FAIL  J-60 W8b fail (part a2 (no PR yet), R10): once sent, Edit amount is refused (409) and the figures stay — 404
+PASS  J-60 W9 fail (part a1 (#3681) with #3033's cancel route; the rules give R11 to part a2 (no PR yet)): Don't send with an empty reason is refused (400/422) and the request stays PREPARED — {"off":200,"requests":1,"status":422}
+PASS  J-60 W9 pass (part a1 (#3681) with #3033's cancel route; the rules give R11 to part a2 (no PR yet)): Don't send with a reason cancels Ben's PREPARED request: Cancelled, the reason kept, still no number — {"status":200,"body":"{\"id\":\"74c19281-bbbd-48ef-87e5-ebc74aad2e7f\",\"status\":\"Cancelled\",\"number\":null}"}
+PASS  J-60 W10 fail (part a1 (#3681), B1): a retainer whose first row is not "On signing" is signed on paper and prepares nothing — {"off":200,"requests":0}
+PASS  J-60 W11 fail (part a1 (#3681), B1): at firm B, trust Unanswered, Dee's retainer with a deposit row is signed on paper and prepares nothing — {"off":200,"requests":0}
+FAIL  J-60 W11 pass (part b (no PR yet; Completes: R1.60), R13): firm B's Owner answers Yes, and one PREPARED request is prepared for Dee's signed, unrequested deposit row — {"yes":200,"requests":0}
+FAIL  J-60 W11 fail (part b (no PR yet; Completes: R1.60), B4): answering Yes again prepares no second request — {"requests":0}
+FAIL  J-60 W12 pass (gate A's next step, R1.58 on main; reached only after part a2 (no PR yet)'s Send): the client's e-Transfer is recorded against the sent request (POST …/trust/deposits, 201) and the request reads Paid for the amount with its estimated tax (CAD 1,356.00), with no "more than requested" note (#3681's read compares the amount alone: its named gap for part a2) — "no sent request"
+record: no screenshot for step 8: page.screenshot: Timeout 30000ms exceeded.
+Call log:
+[2m  - taking page screenshot[22m
+[2m  - waiting for fonts to load...[22m
+[2m  - fonts loaded[22m
+
+
+13/23 passed
+journey j_60: exit 1
+copy j60 stop: exit 0
+walk j_60: 13 PASS, 10 FAIL; 0 video, 1 trace, 19 step screenshots → /tmp/claude-0/walk-j_60-1
