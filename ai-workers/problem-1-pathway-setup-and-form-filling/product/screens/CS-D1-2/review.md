@@ -87,3 +87,53 @@ timing that part 3 owns, or for finding 2.
 **Verdict: Changes.** Fix finding 1.
 
 Reviewer: Changes ee6e462c907f7794ef85eee8c46aa471254e5c75
+
+## Round 2: diff only, `ee6e462c9..883086e08`
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff). One commit (883086e08). It changes 3 code files
+(client-link-door.ts +1/-1 and an import, routes.ts comment, check_csd1_doors.ts +31/-5) and adds the round-1 records.
+Builder's answers: PR comment 7299026873.
+
+### What I ran (isolated copy rev2 on :4455, never :4400)
+`tests/check_csd1_doors.ts` on 883086e08: **36/36** (33 before, plus SL5 x2 and CL7). I did not run j_64, as the brief
+said: it overwrites tracked screenshots, and the diff does not touch what it covers. I did not run the mutations myself
+because I edit no app code. The builder reports M7 (STAFF `check`: version and state dropped) and M8 (CLIENT_LINK
+`check`: state dropped), each caught.
+
+### Round-1 findings
+* **I1 (the check at finish is not tested): fixed. It fixes the root cause, the missing test.** `finishAfter`
+  (check_csd1_doors.ts:164-170) creates the upload (201), sends half (204), runs the change, then sends the rest. The
+  change therefore lands between creation and the last byte, as the output shows (`create 201, first 204, status 409`).
+  * SL5 (STAFF), on the second case's principal, whose lines no other step touches: Not applicable mid-upload gives 409
+    with "request it again before uploading. Nothing was stored.". It then asserts no new `plat_file`, no `case_document`
+    on the line, the line `not_applicable` and the staging file gone.
+  * SL5v opens with `version` V, `request` moves the line, and the finish gives 409 "changed after you opened it", with
+    nothing stored and no staging file.
+  * CL7 (CLIENT_LINK): the officer marks the person's line Not applicable mid-upload, and the same assertions follow.
+
+  All of this is what I1 asked. **The test fails without the fix.** storeOnLine (case-checklist.ts:403-404) only refuses
+  on a version moved between `check` and the commit. So with the recheck dropped from `check`, the file would be stored
+  and the line moved to Received. Neither the 409 nor the "request it again" words would appear, so the M7/M8 claim is
+  consistent with the code. CL6 now reuses the Not applicable state CL7 set (`naS = stateOf(...)`). If CL7's change
+  failed, CL6 would fail too, so this coupling hides nothing.
+* **N2 (raw role key in the person's name): fixed in the code.** client-link-door.ts:52 now uses
+  `roleWords(line.person.role)`, the same helper api/src/case-checklist.ts:21 imports. The CL1 regex
+  (check_csd1_doors.ts:223) still is not pinned to the words. That is the optional half of N2, a Nit, so it does not
+  block.
+* **N3 (stale route note): fixed.** routes.ts:2-5 now points to features/case-document-door.ts, which holds
+  `@Controller("api/link/files/uploads")` at :35.
+* **P4, P5 (pre-existing): unchanged, as they should be.** They wait for a later row, and the builder's comment lists
+  them as follow-ups.
+* **Breaker m1-m4: answered with reasons** in the builder's comment. The breaker approved, so none of them blocks.
+
+### New problems in the diff
+None. The new import (`../../../engine/runtime/case-checklist.ts`) is the module the API already uses for `roleWords`.
+The test changes only add steps and move CL6's Not applicable mark into CL7. No assertion was weakened: CL6's 409 at
+creation is still checked.
+
+Journey test (reviewer): round 1's **7.5/10** stands (`journey-test-reviewer-2026-12-01.md`). This diff changes no
+journey. The ½ taken off for finding 2 is now fixed in the code, but I did not re-score the journey in round 2.
+
+**Verdict: Approve.** No Important is open.
+
+Reviewer: Approve 883086e08ceed92a433f791598bef05ac3b15fae
