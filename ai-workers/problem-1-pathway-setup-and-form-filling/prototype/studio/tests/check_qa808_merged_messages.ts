@@ -12,8 +12,8 @@
 //   S3 an unrelated person of the firm reads none of them; mergedLineage follows a merge of a merge, is bounded in depth and
 //      never crosses firms (the helper itself, on this copy's database).
 // The person view has no screen of its own on main (the panel is mounted on the lead page only), so S2 reads it by API.
-// Sample rows only; US$0, no model call, no real email. Run from prototype/:
-//   zsh studio/tools/isolated.sh q808 4476 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh q808 4476 stop' EXIT && studio/node_modules/.bin/tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa808_merged_messages.ts q808 4476
+// Sample rows only; US$0, no model call, no real email. Run from prototype/ (run-suites.sh reads this line; stop the copy after):
+//   zsh studio/tools/isolated.sh q808 4476 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa808_merged_messages.ts 4476 xr_studio_q808
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -27,9 +27,9 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
-const [NAME, PORT] = [process.argv[2] ?? "q808", Number(process.argv[3] ?? 4476)];
-if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
-const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
+const [PORT, DBNAME] = [Number(process.argv[2] ?? 4476), process.argv[3] ?? "xr_studio_q808"];
+if (PORT === 4400 || !/^xr_studio_[a-z0-9_]+$/.test(DBNAME)) { console.log("refused: never the demo on :4400, and the database is xr_studio_<copy>"); process.exit(2); }
+const BASE = `http://localhost:${PORT}`;
 const { ok, summary } = recorder();
 const { sql: rawSql, until } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n").map((l) => l.trim()).find((l) => l && !/^(INSERT \d+ \d+|UPDATE \d+)$/.test(l)) ?? "";
