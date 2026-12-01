@@ -171,7 +171,13 @@ try {
 
   // ------------------------------------------------------------------- the job and the package (rules 5, 8, 10, 11)
   await jobs.runDue();
-  const done = await call("GET", `${P(CLIENT_B)}/${first.body.id}`, tT), got = await call("GET", `${P(CLIENT_B)}/${first.body.id}/download`, tT);
+  const done = await call("GET", `${P(CLIENT_B)}/${first.body.id}`, tT);
+  // The file name's day is the firm's (review round 9, Important 1): a zone whose day always differs from the UTC day of
+  // this row (UTC+14 from 10:00 UTC, else UTC-11), set for the download, so the old UTC slice cannot pass. Unset after.
+  const madeAt = new Date(done.body.createdAt), ZONE = madeAt.getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Pacific/Pago_Pago";
+  sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${FIRM_A}', 'platform.time_zone', '"${ZONE}"', 'seed:pf26') on conflict (firm_id, key) do update set value = excluded.value`);
+  const got = await call("GET", `${P(CLIENT_B)}/${first.body.id}/download`, tT);
+  sql(`delete from platform_firm_setting where firm_id = '${FIRM_A}' and key = 'platform.time_zone'`);
   const pkg = got.status === 200 ? JSON.parse(new TextDecoder().decode(got.bytes)) : null;
   const persons = pkg?.modules.find((m: any) => m.module === "front-office.person")?.sections[0].items ?? [];
   ok("PF-26 pass (AG-2-93 rules 3, 5, 8, 10, 11; SA-11-40): the job makes it READY; the requester downloads one JSON file holding every module, Client B and the merged record, unmasked, the person's language, the deleted invoice marked, no family member",
@@ -182,9 +188,9 @@ try {
   const list = await call("GET", P(CLIENT_B), tR);
   // The file's date is the firm's day in its own zone, never the UTC day (LR-138's utc-day-check, fast on #3733): an export
   // made at 03:00 UTC on 1 Dec is still 30 Nov in Toronto.
-  ok("PF-26 pass/fail (file name): the download's file name carries the firm's local date (03:00 UTC 1 Dec is 2026-11-30 in America/Toronto, 2026-12-01 in Asia/Kolkata), and the route sends that name",
+  ok("PF-26 pass/fail (file name): the download's file name carries the firm's local date (03:00 UTC 1 Dec is 2026-11-30 in America/Toronto, 2026-12-01 in Asia/Kolkata), and the route sends the firm's day (a zone whose day differs from the UTC day)",
     exportFileName("America/Toronto", new Date("2026-12-01T03:00:00Z")) === "person-data-2026-11-30.json" && exportFileName("Asia/Kolkata", new Date("2026-12-01T03:00:00Z")) === "person-data-2026-12-01.json"
-      && /^attachment; filename="person-data-\d{4}-\d{2}-\d{2}\.json"$/.test(got.headers?.get("content-disposition") ?? ""), { name: got.headers?.get("content-disposition") });
+      && got.headers?.get("content-disposition") === `attachment; filename="${exportFileName(ZONE, madeAt)}"` && exportFileName(ZONE, madeAt) !== `person-data-${madeAt.toISOString().slice(0, 10)}.json`, { name: got.headers?.get("content-disposition"), zone: ZONE, madeAt });
   ok("PF-26 fail (AG-2-93 §10: only the requester downloads): the Owner (another staff member), another firm's staff, and the requester through another person's path → 404; the Owner's list shows only the Owner's own export",
     others.every((r) => r.status === 404) && list.status === 200 && list.body.items.every((i: any) => i.id !== first.body.id), [others.map((r) => r.status), list.body]);
   flags.failing = true; const f1 = await ask(tT, CLIENT_B); await jobs.runDue(); flags.failing = false;

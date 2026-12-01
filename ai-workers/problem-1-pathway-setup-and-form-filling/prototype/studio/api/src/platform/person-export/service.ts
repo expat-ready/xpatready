@@ -31,7 +31,8 @@ import { idParam, parseInput } from "../http/input.ts";
 import { actorWord } from "../identity/audit.ts";
 import { problem, type StaffContext } from "../identity/keys.ts";
 import { firmScope, withFirm } from "../firm-scope.ts";
-import { localDate, readFirmCalendar } from "../calendar/working-days.ts";
+import { localDate } from "../calendar/working-days.ts";
+import { readSetting, TIME_ZONE } from "../settings.ts";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
@@ -199,8 +200,7 @@ export class PersonExports {
       if (!f || f.sha256 !== r.sha256) throw new HttpException({ title: "Not available", status: 500, detail: "The stored export does not match its record. Request it again.", code: "FILE_MISMATCH" }, 500);
       await this.d.audit.record(tx, { firmId: s.firmId, actor: actorWord(s.staffId), action: "platform.person_export.downloaded", entity: "platform_person_export", entityKey: r.id,
         summary: "One person's data export was downloaded", detail: { scope: "PERSON", personId: r.personId, sha256: r.sha256, sizeBytes: r.sizeBytes }, before: null, after: values(r) });
-      const { zone } = await readFirmCalendar(tx, s.firmId);
-      return { bytes: f.bytes, name: exportFileName(zone, r.createdAt), sha256: r.sha256! };
+      return { bytes: f.bytes, name: exportFileName(await readSetting<string>(tx, s.firmId, TIME_ZONE.key), r.createdAt), sha256: r.sha256! };
     });
   }
 
