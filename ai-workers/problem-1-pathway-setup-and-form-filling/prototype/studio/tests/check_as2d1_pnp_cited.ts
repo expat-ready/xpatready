@@ -18,7 +18,7 @@
 //      page and the quote); the three streams loaded (tests/runtime/setup_provincial_streams.ts) and released with every
 //      gate's source; listAssessable() lists the three as assessment only; Open a case on one → 409.
 // No browser, no model call (US$0).
-//   zsh studio/tools/isolated.sh runtime_as2d1 4438 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_as2d1_pnp_cited.ts 4438 xr_studio_runtime_as2d1
+//   zsh studio/tools/isolated.sh runtime_as2d1 4438 start && tsx studio/tests/check_as2d1_pnp_cited.ts 4438 xr_studio_runtime_as2d1
 import "reflect-metadata";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
