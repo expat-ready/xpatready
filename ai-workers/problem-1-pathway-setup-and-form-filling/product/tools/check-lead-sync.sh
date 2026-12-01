@@ -141,12 +141,16 @@ ss f3r; gate f3r
 ok "FREEZE 3 + merged records PR: the branch is recut as lead/$TODAY from origin/main, 6 commits replayed, 0 behind" "$(at_main f3r && [ "$(git -C "$T/f3r" branch --show-current)" = "lead/$TODAY" ] && [ "$(git -C "$T/f3r" rev-list --count --no-merges origin/main..HEAD)" = 6 ] && grep -q '190 commit(s) already on origin/main' <<<"$ctx" && echo 1)" "$ctx"
 ok "... waves.md rebuilt in the replay (check passes, both moves), old head kept under refs/lead-sync-backup, no block" "$(wavesok f3r && grep -qx "$(git -C "$T/f3r" rev-parse lead/2026-11-28)" <(git -C "$T/f3r" for-each-ref --format='%(objectname)' refs/lead-sync-backup) && [ -z "$out" ] && echo 1)" "$ctx"
 # (A540 (6)) the founder push: a refusal is one trip; the standby's 10-min `lead-watch gap` prints one PUSH line for it
+(cd "$T/seed" && git pull -q origin main); copy lm 2026-11-28; records lm 10 300; c10=$(git -C "$T/lm" rev-parse HEAD); git -C "$T/lm" push -q origin "$c10:refs/heads/lm-pr" >/dev/null 2>&1
+(cd "$T/lm" && git switch -q -c lane-x && echo lane > lane-x.txt && git add lane-x.txt && git commit -qm "lane work" && git switch -q lead/2026-11-28 && git merge -q --no-ff --no-edit lane-x)
+(cd "$T/seed" && git fetch -q origin lm-pr && git merge -q --squash FETCH_HEAD >/dev/null && git commit -qm "records PR lm (squash)" && git push -q origin main >/dev/null 2>&1); ss lm
+ok "a lane merged into the Lead branch after its merged records is never dropped: no recut, main merged in, lane work kept" "$(at_main lm && [ "$(git -C "$T/lm" branch --show-current)" = lead/2026-11-28 ] && [ -f "$T/lm/lane-x.txt" ] && echo 1)" "$ctx"
 copy rec 2026-11-28; (cd "$T/rec" && echo "lead row" >> "$PRODREL/DECISIONS.md" && git add -A && git commit -qm "lead row")
 (cd "$T/seed" && echo "main row" >> "$PRODREL/DECISIONS.md" && git add -A && git commit -qm "main row" && git push -q origin main >/dev/null 2>&1); ss rec
 ok "a conflict in a record (DECISIONS.md) still refuses, naming the file, and leaves no merge in progress" "$(jq -e '.continue == false and (.stopReason | test("DECISIONS.md"))' <<<"$out" >/dev/null && [ ! -e "$T/rec/.git/MERGE_HEAD" ] && echo 1)" "$out"
 mkdir -p "$T/lw"; echo "$NOW" > "$T/lw/last-check"
 gapr() { gout=$(LEAD_SYNC_GITDIR="$T/rec/.git" LEAD_WATCH_STATE_DIR="$T/lw" bash "$TOOLS/lead-watch.sh" gap 2>&1); gr=$?; }
-mt() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1"; }
+mt() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"; }
 gapr; ok "PUSH (A540 (6)): the next gap check after a trip prints one PUSH line naming the gate and the fix, exit 1" "$([ $gr = 1 ] && [ "$(grep -c '^PUSH: 🔴 Prompt gate tripped' <<<"$gout")" = 1 ] && grep -q 'unstick' <<<"$gout" && echo 1)" "rc=$gr $gout"
 gapr; ok "... the same trip is not pushed twice (deduped by the marker's mtime), still an ACT" "$([ $gr = 1 ] && ! grep -q '^PUSH:' <<<"$gout" && grep -q '^ACT   prompt gate on' <<<"$gout" && echo 1)" "rc=$gr $gout"
 m1=$(mt "$T/rec/.git/lead-sync-refused"); sleep 1; (cd "$T/rec" && echo "lead row 2" >> "$PRODREL/STATE.md" && git add -A && git commit -qm "another record"); ss rec; gapr

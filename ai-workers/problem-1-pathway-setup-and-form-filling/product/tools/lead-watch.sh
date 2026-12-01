@@ -35,7 +35,7 @@ if [ "${1:-}" = gap ]; then
   # The Enforcer's C02 (every 15 min) is the backup.
   ggd=${LEAD_SYNC_GITDIR:-$(git -C "$(dirname "$0")" rev-parse --absolute-git-dir 2>/dev/null)}; gx=0
   if [ -n "$ggd" ] && [ -s "$ggd/lead-sync-refused" ]; then
-    trip=$(stat -f %m "$ggd/lead-sync-refused" 2>/dev/null || stat -c %Y "$ggd/lead-sync-refused" 2>/dev/null)
+    trip=$(stat -c %Y "$ggd/lead-sync-refused" 2>/dev/null || stat -f %m "$ggd/lead-sync-refused" 2>/dev/null)
     if [ -n "$trip" ] && [ "$(cat "$ggd/lead-sync-pushed" 2>/dev/null)" != "$trip" ]; then
       echo "PUSH: 🔴 Prompt gate tripped: every chat in the Lead's copy is frozen. $(head -c 220 "$ggd/lead-sync-refused" | tr '\n' ' ')Fix: type unstick in the Lead chat, or in Terminal: cd ~/Desktop/Xpatready && bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start (standby: send this line now as one PushNotification, A540 (6))"
       echo "$trip" > "$ggd/lead-sync-pushed" 2>/dev/null

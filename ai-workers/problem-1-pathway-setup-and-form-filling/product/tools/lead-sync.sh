@@ -134,6 +134,9 @@ recut_merged() {
   lo=1; hi=$n
   while [ "$lo" -lt "$hi" ]; do mid=$(( (lo + hi + 1) / 2 )); if onmain "$(printf '%s\n' "$list" | sed -n "${mid}p")"; then lo=$mid; else hi=$((mid - 1)); fi; done
   rest=$(printf '%s\n' "$list" | sed -n "$((lo + 1)),\$p")
+  # a merge after it of a branch that is not on main (a lane merged into the Lead branch) cannot be replayed: no recut
+  for c in $(g rev-list --first-parent --merges "$(printf '%s\n' "$list" | sed -n "${lo}p")..HEAD"); do
+    g merge-base --is-ancestor "$c^2" "$M" || return 1; done
   bk="refs/lead-sync-backup/$(today '%Y%m%d-%H%M%S')"; g update-ref "$bk" HEAD || return 1
   g switch -q -C "$new" "$M" 2>/dev/null || return 1
   g config "branch.$new.remote" origin; g config "branch.$new.merge" "refs/heads/$new"
