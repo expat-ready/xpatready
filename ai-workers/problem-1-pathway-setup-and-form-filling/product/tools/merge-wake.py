@@ -202,7 +202,8 @@ def main():
     print(f"wake  {n} of {len(prs)} open pull requests say what they wait on, {wake} may go on; {sum(1 for t in merged.values() if now - t < 3600)} merges in the last hour")
 
 
-try:
-    main()
-except Exception as e:   # said, never a silent pass
-    print(f"ACT   wake: not read ({type(e).__name__}: {str(e)[:120]})")
+if __name__ == "__main__":   # lane-watchdog.py imports clean() and lane() (throughput change 4)
+    try:
+        main()
+    except Exception as e:   # said, never a silent pass
+        print(f"ACT   wake: not read ({type(e).__name__}: {str(e)[:120]})")

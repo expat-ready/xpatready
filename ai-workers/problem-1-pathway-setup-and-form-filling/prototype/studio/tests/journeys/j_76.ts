@@ -20,7 +20,7 @@
 //      timelines and lists never show them, and firm A reading firm B's record is 404 (only counted where firm A's own
 //      read of that route answers 200, so a missing route never passes as a wall).
 //   W8 by screens: the notes and timeline panel on the case page (CS-NT1 part 4) and the prospect page's timeline
-//      (FO-4 part 2b).
+//      (FO-4 part 2b); and the client page (CS-NT1n): a note in its Notes box, shown on that person's own Timeline.
 // Fails on main today only where a part is not merged (P-606); each failing label names its part. Assumed paths (said):
 // CS-NT1 part 3's /api/runtime/cases/:id/timeline is the brief's; the case client's notes route
 // (/api/runtime/clients/:id/notes) is a guess; a person's timeline is CS-NT1t's /api/runtime/clients/:id/timeline; the
@@ -195,6 +195,28 @@ try {
   const onTimeline = sawProspect && (await p.getByText(prospectNote).first().waitFor({ timeout: 10_000 }).then(() => true, () => false));
   ok("J-76 W8 (part missing: FO-4 part 2b, the prospect page's notes and timeline): the prospect page shows its timeline with the note, and never firm B's",
     onTimeline && (await p.getByText(bProspectNote).count()) === 0, { page: sawProspect, note: onTimeline });
+  // W8, the person (CS-NT1n #4375, CS-NT1t): client A1's page, its "Notes" box and its own Timeline, by screens. W3 and W5
+  // prove the same through the API; this step is gate A by screens for "a note on a person" and "each person its own
+  // timeline" (qa capability R1.76, 30 Nov: QA-472 narrowed to this point).
+  const screenPersonNote = `Sample person screen note ${run}: call after 5 pm`;
+  await p.goto(`${BASE}/clients/${clientA1}`);
+  const sawClient = await p.locator("[data-client-page]").waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  const clientNotes = p.locator("[data-client-notes]");
+  const sawBox = sawClient && (await clientNotes.locator("[data-note-text]").waitFor({ timeout: 15_000 }).then(() => true, () => false));
+  let personOnScreen = false, personOnTimeline = false;
+  if (sawBox) {
+    await clientNotes.getByLabel("New note").fill(screenPersonNote);
+    await clientNotes.getByRole("button", { name: /^add note$/i }).click();
+    // A list line, not the note box (React mirrors a textarea's value into its text).
+    personOnScreen = await p.getByRole("region", { name: "Notes on this client" }).getByRole("listitem").filter({ hasText: screenPersonNote }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    personOnTimeline = await p.locator("[data-client-timeline] [data-timeline-note]").filter({ hasText: screenPersonNote }).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  }
+  const personRow = sql(`select count(*) || '|' || coalesce(max(author), '') from case_note where case_client_id = '${clientA1}' and text = '${screenPersonNote}'`);
+  ok("J-76 W8 (by screens, CS-NT1n): on client A1's page the Owner adds a note in the Notes box; it shows in the client's notes and on that person's own Timeline, stored once on the person with its author",
+    sawBox && personOnScreen && personOnTimeline && personRow === `1|staff:${R.id}`, { page: sawClient, box: sawBox, list: personOnScreen, timeline: personOnTimeline, row: personRow });
+  const clientTimelineText = (await p.locator("[data-client-timeline]").innerText().catch(() => ""));
+  ok("J-76 W8 (by screens): client A1's Timeline, loaded with its own note, never shows firm B's lines",
+    personOnTimeline && !clientTimelineText.includes(bCaseNote) && !clientTimelineText.includes(bProspectNote), { page: sawClient });
   ok("J-76: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 } finally {
   await browser.close();

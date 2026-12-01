@@ -30,7 +30,7 @@ const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.
 const FAMILIES = /^(platform_|fo_|money_|msg_|auto_|plat_complaint)/;
 const CATALOGUES = ["platform_plan", "platform_role_permission", "platform_setting_definition", "platform_permission_key", "platform_terms_version"];
 /** Our own registers: row-level security forced and no policy at all, so only the bypass role reaches them. */
-const OWN = ["platform_signup_pending", "plat_breach", "plat_breach_event", "plat_breach_notice", "plat_data_request", "plat_legal_hold"];
+const OWN = ["platform_signup_pending", "plat_breach", "plat_breach_event", "plat_breach_notice", "plat_data_request", "plat_legal_hold", "plat_support_session"];
 /** Catalogues made after PF-12 (no firm_id; read by every firm and the case side): PF-15's plan limits. */
 const LATER_CATALOGUES = ["platform_plan_limit", "platform_limit_change"];
 const EXCEPTIONS = [...CATALOGUES, ...LATER_CATALOGUES, ...OWN];
@@ -55,6 +55,9 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   review_finding: "case side (CS-W2 review; CS-W4)", filing_review: "case side (CS-W2 review; CS-W4)", readiness_pass: "case side (CS-W2 review; CS-W4)",
   review_round: "case side (CS-W2 review; CS-W4)", review_round_filing: "case side (CS-W2 review; CS-W4)", review_round_form: "case side (CS-W2 review; CS-W4)",
   review_check: "case side (CS-W2 review; CS-W4)",
+  // CS-W2 part submission: the firm column on the six submission tables; walled with the case side (CS-W4)
+  sign_step: "case side (CS-W2 submission; CS-W4)", signed_scan: "case side (CS-W2 submission; CS-W4)", filing_record: "case side (CS-W2 submission; CS-W4)",
+  fee_receipt_file: "case side (CS-W2 submission; CS-W4)", filing_person_record: "case side (CS-W2 submission; CS-W4)", filing_record_correction: "case side (CS-W2 submission; CS-W4)",
 };
 const elsewhere = (t: string) => Object.hasOwn(FIRM_ID_ELSEWHERE, t);   // never a prototype name (break m1)
 /** The tables with a firm column: firm_id, or the case side's firm_key (break M2). */

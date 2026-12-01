@@ -58,7 +58,8 @@ jobs:
   # Lead 16 (29 Nov, P-863: product restarts; the guards wait was the longest machine wait, 35-45 min on every tooling PR):
   # plan picks the tests and rows the PR's files can affect (guards-select.py: the tests whose traced reads,
   # guards-map.tsv, include a changed file, and their rows; everything when the runner changed or a file is unmapped) and
-  # deals them by measured time (guards-times.tsv) into as many parts as keep each near 8 min, at most 36: a full run
+  # deals them by measured time (guards-times.tsv) into as many parts as keep each near 8 min, at most 48 (lab L2 (b), 30 Nov: was 36,
+  # which left 9.6 min a part once the rows reached 344.7 min; the plan's count allows 1-99): a full run
   # (~250 min with the traced tests) gets 30 parts of about 8 min estimated (run 46243769580 ran 1.5 times its estimate
   # at worst: 15m37s for 10.2), so under 15; a PR touching one tool 1-2.
   # The runner check (and a missing strace) is repeated here in shell, clearing the selection, so a
