@@ -1,10 +1,18 @@
-# Rule register (as of **P-878**, 30 Nov 14:10 IST; earlier: `history/RULES-2026-11-30-1410-lead4.md`)
+# Rule register (as of **P-882**, 1 Dec 08:4x IST; earlier: `history/RULES-2026-12-01-0845-lead9.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
 **Account facts:** `rules/tokens-money-account.md` (Enterprise Cloud; CI machines are not the constraint, A389).
 
 **Retired and moved rows** (B193 part 5; P-312, P-611c, P-641 since): `rules/merged-and-retired-2026-11-16.md`; struck parts of live rows: `rules/struck-2026-11-30.md`. The 17 out-of-date rules of the 27 Nov audit (struck below where they are rows) and what overrules each: `rules/retired-2026-11-29.md`.
+
+## 1 Dec rows (P-879 to P-882)
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| P-879 | The founder's approvals cover the Lead's GitHub and claude.ai steps in the built-in browser (A511). | prose | 30 Nov |
+| P-880 | qa capacity scales with merges: one qa lane per two merges, reduced when idle (A512). | prose | 30 Nov |
+| P-881 | Rule budget: at most 15 text-only rules; a new rule only with its automatic check or replacing one; fixes after incidents are settings or automation; no new custom process script unless built-ins cannot and it happened twice (A529). | prose | 1 Dec |
+| P-882 | Roles: founder talks to the Founder desk, the Lead acts in short turns, the Enforcer (Mac scheduled task every 30 min, Sonnet) checks 1-6 then the sweep and reports 🟢/🟡/🔴; after a long founder talk the Lead runs the missed check first; target 15 Works a day from 2 Dec (A530). | prose | 1 Dec |
 
 ## Goal and order (detail: `rules/goal-and-order.md`)
 | ID | Rule | Enforced by | As of |
@@ -79,30 +87,8 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-439 | Retired 29 Nov (LR-155 R15): overruled by comment-run.yml lines 1-3, cloud lanes start runs by comment. | prose | P-612 |
 | P-312a | Live AI tokens and write tokens are never widened for lanes (P-387). | CI: check-write-token.sh (part) | P-612 |
 
-## Builders and qa (detail: `rules/builders-and-qa.md`)
-| ID | Rule | Enforced by | As of |
-|---|---|---|---|
-| P-278 | One row per session and per PR, fresh branch from origin/main, one session per branch (P-436 (2)). | script: lane.sh (part: binding) | P-612 |
-| P-526 | No duplicates: a duplicate check before shaping and building, one `Duplicate check:` line in row and PR. | CI: pr-rules brief-check.sh (part: the "Duplicate check:" line; not yet a required check) | 13 Nov |
-| P-526b | Rows name what they touch and wait on; overlapping touch lists never run at once. | prose | 13 Nov |
-| P-526c | No ruling lives only in an unmerged PR: records PRs over 24 h are merged or closed. | prose | 13 Nov |
-| P-337 | A lane ends when its PR is labelled; a warm lane may take one more row it knows (P-341). | prose | P-612 |
-| P-438b | One builder at a time on prisma/schema.prisma and api/src/case-prepare.ts; the Lead names the holder in STATE. | prose | P-612 |
-| P-270 | Merge main in only on a conflict; a PR that has merged main three times lands next (P-436 (1)). | prose | P-612 |
-| P-303 | Reviews on Opus: reviewer always; breaker only for money, schema, permissions or a new screen (P-278). | hook: agent-model-guard.sh --hook (part; `rules/tokens-money-account.md`) | P-612 |
-| P-277 | Word for word in `rules/builders-and-qa.md` › P-277 line (moved 29 Nov, size wall). | prose | P-612 |
-| P-385 | Label only on `Reviewer: Approve <exact head sha>` and green CI. Full row: `rules/builders-and-qa.md`. | CI: label-guard.yml | P-612 |
-| LR-138 | An app-code PR names under "Done when" one `Mutation: <rule removed> -> <test> fails (exit N)` per rule it adds or changes, or `Mutation: none: <why>` (#4216, Lead 15 option 1 on #4198). | CI: pr-rules mutation-check.py | 29 Nov |
-| P-352 | New screens: a walk by screens before the first review and a best-in-class section in the concept (P-392). | prose | P-612 |
-| P-319 | No combination key, form number or program-specific branch in engine code (P-425). | prose (slice guards retired 8 Nov) | P-612 |
-| P-348d | A mutating route a pack's set-up calls needs a caller in web/src or an allow-list line. | CI: route-has-screen.mjs | P-612 |
-| QA-221 | Each form's own official words decide who fills it and what it asks (ruling, 4 Nov). | prose | 4 Nov |
-| P-335 | No multi-tenant work in the reference-app code, except the PF-* and FO-* modules (P-357, P-559); POC code held to production grade. | prose | P-612 |
-| P-251 | Held parts are listed in STATE, nobody builds them (P-265, P-284, P-316); EE police and medical block is the one hard stop besides Validate (P-172, P-315). | prose | P-612 |
-| P-293b | Word for word in `rules/builders-and-qa.md` › P-293b line (moved 29 Nov, size wall). | script: current-lead.sh, check-docs.sh (part: one current_lead line) | P-612 |
-| P-314 | Builders never edit STATE.md, RULES.md, DECISIONS.md, BACKLOG.md; qa alone edits qa/CAPABILITIES.md and qa/BUGS.md. | hook: stop-check.sh (Stop) | P-612 |
-| P-434b | qa: one row per lane in parallel, packs on GitHub's machines, gate A by screens. | prose | P-612 |
-| P-175 | Live AI off and US$0 in every lane; never press a priced button. | script: p2/ledger.ts, launcher live off by default (part) | P-612 |
+## Builders and qa
+Word for word in `rules/builders-and-qa.md` (moved 1 Dec, size wall; the rows there stay in force).
 
 ## The tech lead (detail: `rules/tech-lead.md`)
 | ID | Rule | Enforced by | As of |
