@@ -8,17 +8,24 @@ Founder decision A529 / P-881 (1 Dec 08:3x IST, tech lead Lead 9): turn text rul
 
 | Sort | Meaning | Rows |
 |---|---|---|
-| **Delete** | Not a rule: an index row, an expired time box, a plan or target, vocabulary, or a duplicate. The decision itself stays in DECISIONS, because rows are never deleted there (P-188). | **42** |
-| **GitHub setting** | A ruleset rule, CODEOWNERS or a repository setting does the job server-side, where no session can route around it. | **8** |
-| **CI check (existing)** | A workflow or Mergify condition on main already checks it. It **blocks** only once that check is required (part b). | **29** |
+| **Delete** | Not a rule: an index row, an expired time box, a plan or target, vocabulary, or a duplicate. The decision itself stays in DECISIONS, because rows are never deleted there (P-188). | **39** |
+| **GitHub setting** | A ruleset rule, CODEOWNERS or a repository setting does the job server-side, where no session can route around it. | **9** |
+| **CI check (existing)** | A workflow or Mergify condition on main already checks it. It **blocks** only once that check is required (part b). | **28** |
 | **Claude Code permission or hook** | A deny line or a hook already wired in `.claude/settings.json`, or one added in part (c). This is an early warning, not a boundary (docs: a Bash rule "isn't a security boundary around the program"). | **18** |
-| **Human judgement** | No machine can decide it, e.g. value, UX, evidence or order of work. It belongs in a skill or brief, not in a register of enforced rules. | **61** |
+| **Human judgement** | No machine can decide it, e.g. value, UX, evidence or order of work. It belongs in a skill or brief, not in a register of enforced rules. | **64** |
 
 ## What the sort shows (judgement, confidence in brackets)
 
-1. **Most of the register is not enforceable rules (high).** 42 rows should go: 22 index rows (`IDX-*`), 6 expired time boxes or dates (G-847, P-609, P-663, P-734, P-542's suspension text, P-685), 8 duplicates, 2 already struck (P-439, P-363), and plan, vocabulary or staffing notes. Another 61 rows are judgement. P-857 (5) set a register target of about 40 rows. That target is met by keeping the 55 GitHub, CI and Claude Code rows in the register and moving the 61 judgement rows into the skills and briefs that already carry them. Deleting the 42 alone does not reach it.
-2. **The 8 GitHub-setting rows carry most of the safety value (high).** They are approval on the exact head (P-385), required `pr-suites` (P-822), the bypass log (P-691), CODEOWNERS on risky paths (P-823, P-637, P-387, P-553) and Claude Approvals (G-849). Each one replaces owed or custom code: label-guard, lead-read, queue-gate's label code and merge-guard (part d).
-3. **"CI check (existing)" does not mean "blocks" yet (high).** Today the only merge gate is Mergify's queue conditions. Anyone with write access can still click Merge in GitHub on a PR whose checks are red or missing. The ruleset in part (b) makes `ci`, `pr-rules` and `pr-suites` required on the server. Until then, the 29 CI rows are as strong as Mergify's config.
+1. **Most of the register is not enforceable rules (high).** 39 rows should go:
+   * 22 index rows (`IDX-*`);
+   * 3 expired time boxes or dates (G-847, P-609, P-663);
+   * 8 duplicates or superseded rows (P-558, P-587, P-820, P-423, P-628, P-647, P-446f, P-175b);
+   * 2 already struck (P-439, P-363);
+   * 4 plan, vocabulary or staffing notes (P-501, P-286, P-636, P-644).
+
+   Another 64 rows are judgement. P-857 (5) set a register target of about 40 rows. Keeping only the 55 GitHub, CI and Claude Code rows, and moving the 64 judgement rows into the skills and briefs that already carry them, gets to 55. That is 15 over the target; reaching 40 also needs some machine rows merged. Deleting the 39 alone leaves 119.
+2. **The 9 GitHub-setting rows carry most of the safety value (high).** They are approval on the exact head (P-385), required `pr-suites` (P-822), the bypass log (P-691), CODEOWNERS on risky paths (P-823, P-637, P-387, P-553), Claude Approvals (G-849) and GitHub approval replacing the label (P-845 (3)). Each one replaces owed or custom code: label-guard, lead-read, queue-gate's label code and merge-guard (part d).
+3. **"CI check (existing)" does not mean "blocks" yet (high).** Some steps are warnings even inside their check (for example safety.yml's migration step is continue-on-error). Today the only merge gate is Mergify's queue conditions. Anyone with write access can still click Merge in GitHub on a PR whose checks are red or missing. The ruleset in part (b) makes `ci`, `pr-rules` and `pr-suites` required on the server. Until then, the 28 CI rows are as strong as Mergify's config.
 4. **Stale "Enforced by" cells (high).** F-7Nov and P-302 say `prose`, but PreToolUse hooks enforce them (main-copy-suite-guard.py, ist-time-guard.py). IDX-11 is met by `model` and `effortLevel` in settings.json.
 5. **Conflicts to settle, not silently resolved (medium).**
    * P-348e says sessions start "only in a founder-typed turn". P-856's hourly lane-starter routine starts lanes with no founder turn.
@@ -63,7 +70,7 @@ Founder decision A529 / P-881 (1 Dec 08:3x IST, tech lead Lead 9): turn text rul
 | 29 | P-532 | Goal and order | **Human judgement** | script: handover.sh (part) | The Lead as single contact. handover.sh helps; the content is judgement. |
 | 30 | P-542 | Goal and order | **CI check (existing)** | prose | Product never waits on pipeline: .mergify.yml `lab-last` priority plus product-brake.yml (P-870). The "suspended until restart" text has expired; drop it. |
 | 31 | P-551 | Goal and order | **Claude Code permission or hook** | prose | New deny lines in part (c) refuse `gh auth login/refresh`, `gh ssh-key` and `gh gpg-key`. Org billing is founder-only already (one owner, P-859). |
-| 32 | P-553 | Goal and order | **GitHub setting** | prose | New open-source packages: CODEOWNERS on package.json and package-lock.json (Evaluate) plus Dependabot alerts. The STANDARDS §1 line stays the reviewer's read. |
+| 32 | P-553 | Goal and order | **GitHub setting** | prose | New open-source packages: pr-rules already requires a "STANDARDS §1:" line on a new package (E16). CODEOWNERS on package.json and package-lock.json (Evaluate) adds the review; whether the reason is good stays the reviewer's read. |
 | 33 | P-565 | Goal and order | **Human judgement** | prose | Vendor facts from public sources. Context hand-over is judgement (context-line.sh only prints). |
 | 34 | P-576 | Goal and order | **Human judgement** | prose | Order of work. Busy-file overlap is a Lead call: Mergify scopes serialise merges, not editing. |
 | 35 | P-582 | Goal and order | **Human judgement** | prose | Left-out items as X-rows. The reviewer reads it. |
@@ -71,7 +78,7 @@ Founder decision A529 / P-881 (1 Dec 08:3x IST, tech lead Lead 9): turn text rul
 | 37 | P-593 | Goal and order | **Human judgement** | script: library-freshness.py (part: a master behind its feeds is listed) | The board as the one door is a design principle. |
 | 38 | IDX-13 | Goal and order | **Delete** | script: cockpit-data.py | Index (P-595, P-596). P-595's "Source:" line lives in trace.yml. |
 | 39 | IDX-12 | Goal and order | **Delete** | prose | Index. Its P-597 part is already retired. |
-| 40 | P-600 | Goal and order | **CI check (existing)** | prose | Additive migrations, own folder, later stamp: safety.yml (migrations path) plus migration-slots.py in the Mergify scope check. The Lead's read becomes a CODEOWNERS review at production (P-858). |
+| 40 | P-600 | Goal and order | **CI check (existing)** | prose | Additive migrations, own folder, later stamp: migration-slots.py in the Mergify scope check. safety.yml's migration step is continue-on-error (warning only), so it would not block even as a required check. The Lead's read becomes a CODEOWNERS review at production (P-858). |
 | 41 | P-604 | Goal and order | **Human judgement** | prose | What a builder reads cannot be policed. sources/ is not in cloud copies anyway. |
 | 42 | P-605 | Goal and order | **Claude Code permission or hook** | hook: agent-model-guard.sh --hook (part; `rules/tokens-money-account.md`) | agent-model-guard.sh hook plus `"model": "opus"` in settings.json (existing). "No mid-session switch" is judgement: `availableModels` binds only from managed settings. |
 | 43 | P-606 | Goal and order | **CI check (existing)** | CI: pr-rules (part) | pr-rules brief-check.sh (Done when names its test). It blocks once `pr-rules` is a required check in the ruleset. |
@@ -101,7 +108,7 @@ Founder decision A529 / P-881 (1 Dec 08:3x IST, tech lead Lead 9): turn text rul
 | 67 | P-526c | Builders and qa | **CI check (existing)** | prose | The pr-rules LR-156 step fails a records or lead/* branch older than 24 h. |
 | 68 | P-337 | Builders and qa | **Human judgement** | prose | When a lane ends. |
 | 69 | P-438b | Builders and qa | **Human judgement** | prose | One builder at a time on schema.prisma and case-prepare.ts is an editing lock, not a merge rule. Mergify scopes only serialise merges. |
-| 70 | P-270 | Builders and qa | **Human judgement** | prose | Merge main only on a conflict. Keep the ruleset's "require branches to be up to date" OFF so GitHub does not force it. |
+| 70 | P-270 | Builders and qa | **Human judgement** | prose | Merge main only on a conflict. pr-rules warns on it; keep the ruleset's "require branches to be up to date" OFF so GitHub does not force a merge of main. |
 | 71 | P-303 | Builders and qa | **Claude Code permission or hook** | hook: agent-model-guard.sh --hook (part; `rules/tokens-money-account.md`) | agent-model-guard.sh hook (reviewer on Opus). The breaker choice is judgement. |
 | 72 | P-277 | Builders and qa | **CI check (existing)** | prose | review-rounds.yml counts rounds (existing). |
 | 73 | P-385 | Builders and qa | **GitHub setting** | CI: label-guard.yml | The ruleset's "Require approval of the most recent reviewable push" plus "Dismiss stale approvals" is GitHub's built-in form of "Approve on the exact head sha". label-guard.yml retires once the approval is a real GitHub review (retire list). |
@@ -144,7 +151,7 @@ Founder decision A529 / P-881 (1 Dec 08:3x IST, tech lead Lead 9): turn text rul
 | 110 | P-618 | The tech lead | **Human judgement** | script: outside-deps-watch.py | Outside-dependency dates (outside-deps-watch.py, run by hand). |
 | 111 | IDX-29 | The tech lead | **Delete** | prose | Index row. |
 | 112 | P-622 | The tech lead | **Human judgement** | prose (B193, B194) | Theory-of-constraints practice. |
-| 113 | P-623 | The tech lead | **CI check (existing)** | prose (B193, B194) | product-brake.yml WIP cap (existing). The qa ordering part is judgement. |
+| 113 | P-623 | The tech lead | **Human judgement** | prose (B193, B194) | "2 waiting per group or 24 h" has no machine check: product-brake.yml measures approval-to-merge time, not WIP, and lab-cap.py (12 open lane PRs) only reports. The Lead holds the cap. |
 | 114 | P-628 | The tech lead | **Delete** | prose | Duplicate of P-294 and P-390 (the Lead rules while the founder is away and records the reasons). |
 | 115 | P-632 | The tech lead | **Human judgement** | prose (B198) | Escalating a missing tool. |
 | 116 | P-636 | The tech lead | **Delete** | script: cockpit-data.py (part) | Vocabulary (Planned, Built, Proven). It belongs in GLOSSARY.md. |
@@ -160,7 +167,7 @@ Founder decision A529 / P-881 (1 Dec 08:3x IST, tech lead Lead 9): turn text rul
 | 126 | P-663 | The tech lead | **Delete** | prose | The 19-24 Nov ramp dates have expired. The "no new row while P95 > 60 min" part is a Lead call. |
 | 127 | P-678 | The tech lead | **Human judgement** | script: private-sync.sh | Private home sync (private-sync.sh, run by hand). |
 | 128 | P-683 | The tech lead | **CI check (existing)** | prose | pr-rules warns on a ready PR with no Approve line (LR-047). With required approval in the ruleset, the order stops mattering. |
-| 129 | P-685 | The tech lead | **Delete** | script: tools/pr-ready.sh | A one-time clean-up of old drafts. |
+| 129 | P-685 | The tech lead | **Human judgement** | script: tools/pr-ready.sh | The one-time draft clean-up is done; its standing part, "the Lead runs it, never the founder", is judgement. |
 | 130 | P-686 | The tech lead | **CI check (existing)** | script: pr-size.sh, decision-impact.sh, check-docs.sh | pr-size.sh skips records-only PRs (existing). |
 | 131 | P-691 | The tech lead | **GitHub setting** | prose (ruleset bypass; library/engineering-change-log.md) | Ruleset bypass list: organization admin only, "for pull requests only". GitHub's rule insights log every bypass, which replaces the hand log. |
 | 132 | P-699 | The tech lead | **Human judgement** | prose | Do the step yourself in the browser when a tool path is stuck. |
@@ -168,7 +175,7 @@ Founder decision A529 / P-881 (1 Dec 08:3x IST, tech lead Lead 9): turn text rul
 | 134 | P-731 | The tech lead | **CI check (existing)** | CI: label-guard (CI-PRE, owed) | label-guard re-labels after a failed batch (CI-PRE, owed). A retire candidate once required approval and Mergify requeue replace labels. |
 | 135 | P-822 | The tech lead | **GitHub setting** | CI: queue-gate (owed, OS-3) | `pr-suites` as a required check in the ruleset. It is enforced at merge, which is stronger than "before the label", and needs no queue-gate code. |
 | 136 | P-733 | The tech lead | **Human judgement** | CI: walks.yml (ENF-733), #2233; prose | Nearest-done-first lane order. The automatic proof is item-proof.yml. |
-| 137 | P-734 | The tech lead | **Delete** | script: check-focus-list.sh (#2254) | Its 22 Nov lock has expired. "Daily number: Proven" duplicates P-636. |
+| 137 | P-734 | The tech lead | **Human judgement** | script: check-focus-list.sh (#2254) | Its 22 Nov lock has expired. The live part is the focus-list brief guard (check-focus-list.sh, #2254), which no workflow on main runs, so it is a Lead step today. "Daily number: Proven" duplicates P-636. |
 | 138 | IDX-14 | The tech lead | **Delete** | prose | Index of product rulings. |
 | 139 | IDX-17 | The tech lead | **Delete** | CI: queue-gate.sh FULL_FROM; script: records-only.sh | Index. The live parts (FULL_FROM, records-only.sh) are code already. |
 | 140 | IDX-19 | The tech lead | **Delete** | script: B204 waves check | Index row. |
@@ -188,5 +195,5 @@ Founder decision A529 / P-881 (1 Dec 08:3x IST, tech lead Lead 9): turn text rul
 | 154 | P-295b | Tokens, money, account | **Human judgement** | script: p2/ledger.ts (part) | The paid-run protocol. The ledger reserves the money; the rest is the Lead's. |
 | 155 | P-377 | Tokens, money, account | **Human judgement** | prose | Live runs from a Terminal tab. |
 | 156 | P-461 | Tokens, money, account | **Human judgement** | prose | Use the plan to its limit; tell the founder at 98%. |
-| 157 | P-845 | Tokens, money, account | **Delete** | prose | Superseded by P-849 (no machine user). "Keep Mergify" stays a DECISIONS row. |
+| 157 | P-845 | Tokens, money, account | **GitHub setting** | prose | Part (1), the machine user, is superseded by P-849. Parts (2) and (3) stand (the ~US$1,000 first-month agent cap; Code Review on risky paths; keep Mergify; GitHub approval replaces the label). The label-to-approval switch is a ruleset item (part b, retire list R2). |
 | 158 | P-458 | Tokens, money, account | **Human judgement** | prose | Account switch order (get_usage first). |
