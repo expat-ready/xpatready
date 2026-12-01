@@ -1,10 +1,10 @@
-# Rule register (as of **P-882**, 1 Dec 08:5x IST; earlier: `history/RULES-2026-12-01-0845-lead9.md`)
+# Rule register (as of **P-886**, 1 Dec 09:2x IST; earlier: `history/RULES-2026-12-01-0925-lead10.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
 **Account facts:** `rules/tokens-money-account.md` (Enterprise Cloud; CI machines are not the constraint, A389).
 
-**Retired and moved rows** (B193 part 5; P-312, P-611c, P-641 since): `rules/merged-and-retired-2026-11-16.md`; struck parts of live rows: `rules/struck-2026-11-30.md`. The 17 out-of-date rules of the 27 Nov audit (struck below where they are rows) and what overrules each: `rules/retired-2026-11-29.md`.
+**Retired and moved rows** (B193 part 5; P-312, P-611c, P-641 since): `rules/merged-and-retired-2026-11-16.md`; struck parts of live rows: `rules/struck-2026-11-30.md`. More: `rules/register-legend.md`.
 
 ## Goal and order (detail: `rules/goal-and-order.md`)
 | ID | Rule | Enforced by | As of |
@@ -12,6 +12,10 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | G-847 | Lab only until 08:00 IST 30 Nov, then product with honesty checks and daily tracking; word for word in `rules/goal-and-order.md` › G-847 line (moved 30 Nov, size wall). | prose (STATE) | P-869, 30 Nov |
 | P-881 | Rule budget 15; no new custom script (DECISIONS) | prose | 1 Dec |
 | P-882 | Founder desk, Lead, Enforcer; 15 Works/day (DECISIONS) | prose | 1 Dec |
+| P-883 | Desk, Enforcer alive; drill | prose | 1 Dec |
+| P-884 | Cap 14, wave 3 | script: waves.py | 1 Dec |
+| P-885 | Builders mark ready, re-run own tests | prose | 1 Dec |
+| P-886 | Sent statement always whole | prose | 1 Dec |
 | G-873 | Product first at stretch pace: one lab lane (G-9) plus L2 for 24 h, scheduling in code (G-10), ~23 lanes … (full row: `rules/goal-and-order.md`, 1 Dec) | prose (STATE; product line A498 #4381, G-9 and G-10 owed) | P-870 to P-874, 30 Nov |
 | IDX-31 | P-875-P-878 stand: `rules/tech-lead.md` › IDX-31. | prose | 30 Nov |
 | IDX-30 | P-850, P-851, P-854-P-859, P-867 (size exception #4301) in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
