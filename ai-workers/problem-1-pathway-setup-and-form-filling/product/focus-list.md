@@ -69,3 +69,14 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.34 | PF-26, PF-26s, CS-X1 | Lead 14 | PF-26 parts 1, 1b, 2, PF-26s, CS-X1 parts 1-3 |
 | R1.111 | FO-7s5 | Lead 14 | FO-7s5 (Send statement and Exports screens) |
 | R1.106 | AS-1g, AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c | Lead 14 | AS-1g (#3478 draft), AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c |
+| R1.107 | AS-2 | Lead 15 | AS-2 parts (five provincial streams, client copy) |
+| R1.1 | R1.1 | Lead 15 | next open part on AWS's own address (A556, A557) |
+| R1.113 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.114 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.115 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.116 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.117 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.118 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.119 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.120 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |
+| R1.121 | S1 | Lead 15 | S1 shaping writes its BACKLOG row first (A557) |

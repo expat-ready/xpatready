@@ -2,7 +2,7 @@
 
 current_lead: local_27a96680-dfef-4cd5-bbda-03e2186029af Lead 15 · 1 Dec 22:42 IST (took over from Lead 14 local_345e6fe3 at 337k context, past 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 22:58 IST: Lead 15 current; 4 lanes + Lead 16 standby started on the founder's go. Works 74/110.
+updated: 2026-12-01 23:08 IST: Lead 15; A557 go 1 started 5 lanes (9 tonight + Lead 16 standby). Works 74/110.
 
 
 ## Earlier hand-overs
@@ -10,6 +10,8 @@ Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-p
 
 ## Hand-over Lead 14 → Lead 15 (22:42 IST 1 Dec; P-446)
 Done: Lead 15 created its check, started R1.111, R1.36, R1.62, R1.58 lanes and Lead 16 standby. Still open from it (watch #4548, #3840, #4509 → #4484, R1.34 PR body, A553 lane at a free lab slot, FO-7c part 2b row): word for word in `history/STATE-2026-12-01-2318-lead15-handover-14-to-15.md`.
+
+**A557 go 1 (23:0x IST), Lead 15 started 5 cloud lanes:** S1 shaping (task_3d2574e7; drafts rows in design/backlog-drafts-S1-2026-12-02.md, Lead moves them into BACKLOG), qa A (task_46502c08), qa B (task_66136bd9), R1.107 AS-2 (task_5c4542c5), R1.1 on the AWS address (task_85df24df). Go 2 next: R1.62? no: F5 (check the R1.34 lane first, it may cover it), AUD-3r a2 (after S1's rows), 3 more wave-4 AWS items (add waves.tsv allow + focus-list rows first), A553 at a lab slot.
 
 ## Overnight push (A554)
 Lead 14's status at 22:4x IST word for word in `history/STATE-2026-12-01-2243-lead14-overnight-push-block.md`; what is open is in the hand-over block above.
