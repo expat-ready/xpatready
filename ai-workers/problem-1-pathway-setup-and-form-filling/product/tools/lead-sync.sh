@@ -18,6 +18,13 @@
 #     (a new session, or this command in a terminal) removes it. session-start passes SYNC_FETCH_S=12 (its hook has 30 s).
 #   lead-sync.sh behind [dir]  lead-watch.sh, after its fetch: "ACT   Mac copy <n> behind origin/main ..." when behind
 #                              (exit 1), else "copy   in sync with origin/main" (exit 0); origin/main unreadable is an ACT.
+#   A530 / P-882 item 2 (1 Dec; on 30 Nov 21:13-23:40 IST the gate blocked two Leads: 7 untracked tools files identical
+#   to main's stopped the merge): (a) untracked files that main also has, byte for byte, are moved aside to
+#   .git/lead-sync-aside/<stamp>/ before the switch or merge (a different untracked file still refuses, never lost);
+#   (b) a merge that conflicts on .claude/settings.json takes main's copy (settings stay as on main, P-387), other
+#   conflicts still abort and refuse; (c) a lead/* branch is recut onto lead/<today> at origin/main once its own work is
+#   all on main (its records PR merged: the tree equals main's), and a lead/<older day> with no commit of its own is
+#   recut too; the old branch is kept, never rewritten. The gate's "unstick" pass and founder push: lead-sync-gate.sh.
 # Env: SYNC_FETCH_S, NOW (epoch, tests). Test: check-lead-sync.sh.
 set -u
 mode=${1:-}; D=${2:-.}; M=origin/main; now=${NOW:-$(date +%s)}
@@ -53,11 +60,37 @@ if [ -n "$(g status --porcelain --untracked-files=no 2>/dev/null)" ]; then
   g stash push -q -m "$name" >/dev/null 2>&1 || refuse "tracked files are changed and could not be stashed: commit or stash them (git stash push -m \"$name\")"
   did="changed files stashed as \"$name\" (git stash list); "
 fi
+# 2b (A530 (a)). Untracked leftovers that main also has, byte for byte, would stop the switch or merge: move them aside.
+SET=".claude/settings.json"; aside=""; na=0
+while IFS= read -r -d '' f; do
+  want=$(g rev-parse -q --verify "$M:./$f" 2>/dev/null) || continue
+  [ "$(g hash-object -- "$f" 2>/dev/null)" = "$want" ] || continue
+  [ -n "$aside" ] || aside="$gd/lead-sync-aside/$(today '%Y-%m-%d-%H%M%S')"
+  mkdir -p "$aside/$(dirname -- "$f")" && mv -- "$D/$f" "$aside/$f" && na=$((na + 1))
+done < <(g ls-files -z --others --exclude-standard 2>/dev/null)
+[ "$na" = 0 ] || did="${did}${na} untracked file(s) identical to main's moved aside to ${aside#"$gd"/} ; "
+# A merge of main that conflicts only on .claude/settings.json takes main's copy (P-387); any other conflict aborts.
+merge_main() {
+  g merge -q --no-edit "$M" >/dev/null 2>&1 && return 0
+  local u; u=$(g diff --name-only --diff-filter=U 2>/dev/null)
+  if [ "$u" = "$SET" ] && g checkout -q --theirs -- "$SET" 2>/dev/null && g add -- "$SET" 2>/dev/null \
+     && g -c core.editor=true commit -q --no-edit >/dev/null 2>&1; then
+    did="${did}a conflict on $SET took main's copy; "; return 0
+  fi
+  g merge --abort >/dev/null 2>&1; return 1
+}
+recut() {  # onto lead/<today> at origin/main; the old branch stays as it is
+  g switch -q -C "$new" "$M" 2>/dev/null || refuse "${did}the recut to $new failed: git switch -C $new $M"
+  g config "branch.$new.remote" origin; g config "branch.$new.merge" "refs/heads/$new"
+}
 # 3. onto origin/main
 own=$(g rev-list --count "$M..HEAD")
 new="lead/$(today)"
 if [ "$(g rev-list --count "HEAD..$M")" = 0 ]; then
   how="already on $M (${br:-detached})"
+  if [ "$own" = 0 ] && [ "${br#lead/}" != "$br" ] && [ "$br" != "$new" ] && ! g rev-parse -q --verify "refs/heads/$new" >/dev/null; then
+    recut; how="recut $br → $new (no commit of its own, A530 (c))"
+  fi
 elif [ "$br" = main ]; then
   g merge -q --ff-only "$M" >/dev/null 2>&1 || refuse "${did}local main has commits not on origin/main and cannot fast-forward: push them on a lead/<date> branch, then start again"
   how="main fast-forwarded"
@@ -65,21 +98,23 @@ elif [ "$own" = 0 ]; then
   extra=0; [ "$br" != "$new" ] && g rev-parse -q --verify "refs/heads/$new" >/dev/null && extra=$(g rev-list --count "$new" --not "$M")
   if [ "$extra" != 0 ]; then
     g switch -q "$new" 2>/dev/null || refuse "${did}could not switch to $new (it holds $extra commit(s) not on main)"
-    g merge -q --no-edit "$M" >/dev/null 2>&1 || { g merge --abort >/dev/null 2>&1; refuse "${did}merging $M into $new conflicts: merge it by hand, then start again"; }
+    merge_main || refuse "${did}merging $M into $new conflicts: merge it by hand, then start again"
     how="switched to $new (its $extra commit(s) kept) and merged $M"
   else
-    g switch -q -C "$new" "$M" 2>/dev/null || refuse "${did}the recut to $new failed: git switch -C $new $M"
-    g config "branch.$new.remote" origin; g config "branch.$new.merge" "refs/heads/$new"
-    how="recut ${br:-detached} → $new"
+    recut; how="recut ${br:-detached} → $new"
   fi
 else
   [ -n "$br" ] || refuse "${did}a detached HEAD with $own commit(s) not on main: put them on a branch (git switch -c lead/$(today)-kept), then start again"
-  g merge -q --no-edit "$M" >/dev/null 2>&1 || { g merge --abort >/dev/null 2>&1; refuse "${did}merging $M into $br ($own commit(s) of its own) conflicts or a commit hook refused it: merge it by hand, then start again"; }
+  merge_main || refuse "${did}merging $M into $br ($own commit(s) of its own) conflicts or a commit hook refused it: merge it by hand, then start again"
   how="merged $M into $br (its $own commit(s) kept)"
+  # A530 (c): the branch's own work is all on main (its records PR merged), so the next records start from a fresh branch.
+  if [ "${br#lead/}" != "$br" ] && [ "$br" != "$new" ] && g diff --quiet "$M" HEAD -- 2>/dev/null; then
+    recut; how="$how; its work is all on $M, so recut $br → $new (A530 (c))"
+  fi
 fi
 # 4. proof
 left=$(g rev-list --count "HEAD..$M")
 [ "$left" = 0 ] || refuse "${did}still $left behind $M after: $how"
-rm -f "$MARK"
+rm -f "$MARK" "$gd/lead-sync-pushed"
 echo "Lead copy on $M (E1): ${did}${how} at $(g rev-parse --short=9 HEAD). Skills and hooks that changed take effect in the next session."
 exit 0

@@ -42,8 +42,11 @@ ok "a Lead copy with a commit of its own: origin/main merged in, the commit kept
 (cd "$T/clash" && echo "its own line" >> log.txt && git commit -qam "conflicting record"); ss clash
 ok "a failing recut (merge conflict) stops the session: continue false, the reason named" "$(jq -e '.continue == false and (.stopReason | test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
 ok "... the copy is left as it was: no merge in progress, its commit kept" "$([ ! -e "$T/clash/.git/MERGE_HEAD" ] && git -C "$T/clash" log -1 --format=%s | grep -q 'conflicting record' && echo 1)" "$(git -C "$T/clash" status --short | head -3)"
-gate() { out=$(jq -n --arg c "$T/$1" '{hook_event_name:"UserPromptSubmit", cwd:$c, prompt:"hello"}' | bash "$TOOLS/lead-sync-gate.sh"); }
-gate clash; ok "the start is really stopped: every prompt in that copy is blocked (lead-sync-gate.sh), naming the conflict" "$(jq -e '.decision == "block" and (.reason | test("Rule E1") and test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
+gate() { out=$(jq -n --arg c "$T/$1" --arg p "${2:-hello}" '{hook_event_name:"UserPromptSubmit", cwd:$c, prompt:$p}' | bash "$TOOLS/lead-sync-gate.sh"); }
+gate clash; ok "A530: the first prompt after a trip gets through once, only to push the founder and try the sync (no block)" "$(jq -e '(.decision // "") != "block" and (.hookSpecificOutput.additionalContext | test("PushNotification") and test("Do NOT do the task") and test("conflicts"))' <<<"$out" >/dev/null && [ -e "$T/clash/.git/lead-sync-pushed" ] && echo 1)" "$out"
+gate clash; ok "the start is really stopped: every later prompt in that copy is blocked (lead-sync-gate.sh), naming the conflict" "$(jq -e '.decision == "block" and (.reason | test("Rule E1") and test("conflicts") and test("unstick"))' <<<"$out" >/dev/null && echo 1)" "$out"
+gate clash "Unstick please"; ok "A530: a prompt starting 'unstick' always gets through, with the reason and the sync command" "$(jq -e '(.decision // "") != "block" and (.hookSpecificOutput.additionalContext | test("Unstick only") and test("lead-sync.sh start") and test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
+gate clash "please unstick"; ok "... but 'unstick' later in a prompt is not the pass (still blocked)" "$(jq -e '.decision == "block"' <<<"$out" >/dev/null && echo 1)" "$out"
 gate clean; ok "... a copy that synced is never blocked" "$([ -z "$out" ] && echo 1)" "$out"
 (cd "$T/clash" && git reset -q --hard origin/main); out=$(bash "$TOOLS/lead-sync.sh" start "$T/clash"); gate clash
 ok "... a later sync that succeeds lifts the block (the marker is removed)" "$([ -z "$out" ] || true; [ ! -e "$T/clash/.git/lead-sync-refused" ] && [ -z "$(jq -n --arg c "$T/clash" '{cwd:$c}' | bash "$TOOLS/lead-sync-gate.sh")" ] && echo 1)" "$(ls "$T/clash/.git" | grep lead-sync)"
@@ -52,7 +55,7 @@ touch "$T/nofetch/.git/objects/pack/tmp_pack_aaaa" "$T/nofetch/.git/objects/pack
 git -C "$T/nofetch" remote set-url origin "$T/gone.git"; ss nofetch
 ok "an unreachable origin stops the session, naming the fetch" "$(jq -e '.continue == false and (.stopReason | test("could not be fetched"))' <<<"$out" >/dev/null && echo 1)" "$out"
 ok "... and the tmp_pack files a failed fetch leaves are deleted (2 named)" "$([ -z "$(ls "$T/nofetch/.git/objects/pack" | grep tmp_pack)" ] && jq -e '.stopReason | test("2 tmp_pack file")' <<<"$out" >/dev/null && echo 1)" "$(ls "$T/nofetch/.git/objects/pack")"
-gate nofetch; ok "... and its prompts are blocked until it syncs" "$(jq -e '.decision == "block" and (.reason | test("could not be fetched"))' <<<"$out" >/dev/null && echo 1)" "$out"
+gate nofetch; gate nofetch; ok "... and its prompts are blocked until it syncs" "$(jq -e '.decision == "block" and (.reason | test("could not be fetched"))' <<<"$out" >/dev/null && echo 1)" "$out"
 # (6) on branch main: a fast-forward; (7) an existing lead/<today> holding a commit is used, never reset
 git clone -q "$T/origin.git" "$T/onmain" 2>/dev/null; copy keep 2026-11-28
 (cd "$T/keep" && git branch -q "lead/$TODAY" origin/main && git switch -q "lead/$TODAY" && echo k > keep.txt && git add keep.txt && git commit -qm "today's record" && git switch -q lead/2026-11-28)
@@ -77,6 +80,21 @@ ok "with neither timeout nor gtimeout on PATH the sync still moves the copy onto
 git clone -q "$T/origin.git" "$T/orphan" 2>/dev/null; (cd "$T/orphan" && git checkout -q -b claude/gone-lane-x origin/main && git push -q -u origin claude/gone-lane-x >/dev/null 2>&1 && git push -q origin --delete claude/gone-lane-x >/dev/null 2>&1)
 main_moves "main moves five"; ss orphan
 ok "a lane copy whose upstream was deleted on GitHub still fetches main (no false 'could not be reached')" "$(! grep -q 'could not be reached' <<<"$ctx" && [ "$(git -C "$T/orphan" rev-parse origin/main)" = "$(git -C "$T/seed" rev-parse HEAD)" ] && echo 1)" "$ctx"
+# A530 / P-882 item 2 (the 30 Nov 21:13-23:40 IST block)
+copy left 2026-11-28; copy diff 2026-11-28; copy set 2026-11-28; copy rec 2026-11-28
+(cd "$T/seed" && mkdir -p tools2 .claude && printf 'same\n' > tools2/a.sh && printf 'same b\n' > tools2/b.sh && printf '{"a":1}\n' > .claude/settings.json && git add -A && git commit -qm "main adds tools2 and settings" && git push -q origin main >/dev/null 2>&1)
+mkdir -p "$T/left/tools2"; printf 'same\n' > "$T/left/tools2/a.sh"; printf 'same b\n' > "$T/left/tools2/b.sh"; ss left
+ok "A530 (a): untracked files identical to main's no longer stop the sync: moved aside, copy on main" "$(at_main left && [ -n "$(find "$T/left/.git/lead-sync-aside" -path '*tools2/a.sh' 2>/dev/null)" ] && grep -q '2 untracked file(s) identical to main' <<<"$ctx" && echo 1)" "$ctx"
+mkdir -p "$T/diff/tools2"; printf 'MINE, not main\n' > "$T/diff/tools2/a.sh"; ss diff
+ok "A530 (a): an untracked file that differs from main's is never moved or lost: the start is refused" "$(jq -e '.continue == false' <<<"$out" >/dev/null && grep -q 'MINE' "$T/diff/tools2/a.sh" && echo 1)" "$out"
+(cd "$T/set" && mkdir -p .claude && printf '{"a":"lane"}\n' > .claude/settings.json && echo s > set.txt && git add -A && git commit -qm "own settings edit and a record")
+(cd "$T/seed" && printf '{"a":2}\n' > .claude/settings.json && git commit -qam "main changes settings" && git push -q origin main >/dev/null 2>&1); ss set
+ok "A530 (b): a merge conflict on .claude/settings.json takes main's copy; its own record kept, 0 behind" "$(at_main set && [ "$(git -C "$T/set" show HEAD:.claude/settings.json)" = '{"a":2}' ] && git -C "$T/set" log --format=%s | grep -q 'own settings edit' && grep -q "took main's copy" <<<"$ctx" && echo 1)" "$ctx"
+(cd "$T/rec" && echo r > rec.txt && git add rec.txt && git commit -qm "records" && git push -q >/dev/null 2>&1)
+(cd "$T/seed" && git pull -q origin main >/dev/null 2>&1; echo r > rec.txt && git add rec.txt && git commit -qm "records (squash-merged PR)" && git push -q origin main >/dev/null 2>&1); ss rec
+ok "A530 (c): a Lead branch whose records PR merged (its tree equals main's) is recut onto lead/$TODAY at main" "$(at_main rec && [ "$(git -C "$T/rec" branch --show-current)" = "lead/$TODAY" ] && [ "$(git -C "$T/rec" rev-parse HEAD)" = "$(git -C "$T/rec" rev-parse origin/main)" ] && git -C "$T/rec" rev-parse -q --verify refs/heads/lead/2026-11-28 >/dev/null && echo 1)" "$ctx"
+copy old 2026-11-28; ss old
+ok "A530 (c): a lead/<older day> already at main with no commit of its own is recut onto lead/$TODAY" "$([ "$(git -C "$T/old" branch --show-current)" = "lead/$TODAY" ] && at_main old && echo 1)" "$ctx"
 # (8) a non-Lead copy: its branch is never moved by the sync
 git clone -q "$T/origin.git" "$T/lane" 2>/dev/null; git -C "$T/lane" checkout -q -b claude/some-lane-x origin/main~1; ss lane
 ok "a non-Lead copy (unbound) is not synced: its branch and head stay" "$([ "$(git -C "$T/lane" branch --show-current)" = claude/some-lane-x ] && [ "$(git -C "$T/lane" rev-list --count HEAD..origin/main)" -ge 1 ] && ! grep -q 'Lead copy on origin/main' <<<"$ctx" && echo 1)" "$ctx"
