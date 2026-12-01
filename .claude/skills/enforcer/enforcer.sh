@@ -93,8 +93,22 @@ else
   d=$(python3 -I -c 'import json,sys
 p=json.load(open(sys.argv[1]))["prs"]
 print(" ".join("#%d" % x["number"] for x in p if x.get("draft") and any(a.get("sha") == x.get("head") for a in x.get("approves", []))))' "$W/sle.json" 2>/dev/null)
-  s=""; [ -n "$a" ] && s="$s not queued: $a;"; [ -n "$r" ] && s="$s Approve+green, no label: $r;"; [ -n "$q" ] && s="$s labelled but red: $q;"; [ -n "$d" ] && s="$s draft with Approve on head: $d;"
-  [ -n "$s" ] && fail C04 approved-stuck "${s# } -> Lead: requeue, label, re-run the red part, or Ready for review + Lead read + label" || pass C04 approved-stuck "none over 30 min"
+  # Lead 9 (09:1x): act-now list = PRs updated in the last 24 h (the dump's updated_at); older ones are one count.
+  split24() { python3 -I -c 'import json,sys,datetime as d
+p={"#%d" % x["number"]: x.get("updated_at","") for x in json.load(open(sys.argv[1]))["prs"]}
+now=d.datetime.now(d.timezone.utc); new=[]; old=0
+for n in sys.argv[2].split():
+    u=p.get(n,"")
+    try: young=(now-d.datetime.fromisoformat(u.replace("Z","+00:00"))).total_seconds() < 86400
+    except Exception: young=True
+    new.append(n) if young else None; old+= 0 if young else 1
+print(" ".join(new) + (" (+%d older than 24 h)" % old if old else ""))' "$W/sle.json" "$1"; }
+  s=""; for k in "not queued:$a" "Approve+green, no label:$r" "labelled but red:$q" "draft with Approve on head:$d"; do
+    v=${k#*:}; [ -n "${v// /}" ] && s="$s ${k%%:*}: $(split24 "$v");"; done
+  today=$(grep -oE ': #[0-9]+' <<<"$s" | head -1)
+  if [ -z "$s" ]; then pass C04 approved-stuck "none over 30 min"
+  elif [ -z "$today" ]; then pass C04 approved-stuck "none from the last 24 h;${s}"
+  else fail C04 approved-stuck "${s# } -> Lead: requeue, label, re-run the red part, or Ready for review + Lead read + label"; fi
 fi
 
 # C05 no builder in claude.ai waiting over 15 min (the Lead's saved app view, app-view-json.py; the view itself must be
@@ -147,8 +161,10 @@ else q=$(sed -nE 's/^sle +(miss|due) Q (#[0-9]+): .*unanswered ([0-9]+) min.*/\2
 
 # C11 a lane PR with work left, quiet 90 min to 3 days (older ones are SLE's stale list, not a live lane).
 if [ "$SLE_OK" -eq 0 ]; then fail C11 lane-silent-90 "unreadable: sle-watch.py gave no dump -> Lead: run sle-watch.py"
-else l=$(sed -nE 's/^sle +miss L (#[0-9]+): quiet ([0-9]+) min with work left.*/\1 \2/p' <<<"$sle" | awk '$2 > 90 && $2 <= 4320 {printf "%s %dh ", $1, $2/60}')
-  [ -n "$l" ] && fail C11 lane-silent-90 "quiet over 90 min with work left: $l-> Lead: send each lane its next step" || pass C11 lane-silent-90 "no lane PR quiet 90 min-3 days"; fi
+else Lq=$(sed -nE 's/^sle +miss L (#[0-9]+): quiet ([0-9]+) min with work left.*/\1 \2/p' <<<"$sle")
+  l=$(awk '$2 > 90 && $2 < 1440 {printf "%s %dh ", $1, $2/60}' <<<"$Lq"); lo=$(awk '$2 >= 1440 && $2 <= 4320' <<<"$Lq" | grep -c .)
+  if [ -n "$l" ]; then fail C11 lane-silent-90 "quiet 90 min-24 h with work left: $l(+$lo quiet 1-3 days) -> Lead: send each lane its next step"
+  else pass C11 lane-silent-90 "no lane PR quiet 90 min-24 h (+$lo quiet 1-3 days)"; fi; fi
 
 # C12 (plan §8 step 8) an open PR adding a migration dated older than main's newest.
 mig="ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations"
