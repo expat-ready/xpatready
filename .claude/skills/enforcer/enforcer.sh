@@ -1,162 +1,212 @@
 #!/usr/bin/env bash
-# enforcer.sh — founder A529 / P-881 (1 Dec 2026): at most 15 read-only checks taken from STATE "Start here" (the A520
-# manual sweep) and plan-24h-2026-12-01-lead9.md §8. Each check prints exactly one line:
-#   PASS Enn name: what was seen
-#   FAIL Enn name: what is wrong                (the Lead acts)
-#   FAIL Enn red name: what is wrong            (also one push notification to the founder)
-# A check that cannot read its facts FAILs ("unreadable"), never a silent PASS. Exit = number of FAIL lines.
-# It changes nothing: GitHub GET calls only (sle-watch.py, queue-blocked.py, queue-red.py, qa-due.sh, after-read-owed.sh
-# and curl), and git in its own scratch clone. The main copy is only read (its .git size and lead-age.sh line).
-# Reused, not rewritten (A529 freeze): every GitHub judgement comes from an existing product/tools script on origin/main.
-#   bash enforcer.sh [--weekly PCT] [--clone DIR] [--main-copy DIR]
-#     --weekly     the "Weekly · all models" percent the skill read with get_usage (E15 FAILs when it is not given)
-#     --clone      scratch clone of origin/main the tools run from (default $TMPDIR/enforcer-run; made on first run)
-#     --main-copy  the Lead's main copy (default ~/Desktop/Xpatready)
-# A check is removed when GitHub or a hook enforces it (A529). Not here for that reason: the Lead's check stamp
-# (.github/workflows/lead-gap.yml judges it every 10 min on GitHub).
+# enforcer.sh — founder A529/P-881, A530, A531 (1 Dec 2026): 15 read-only checks, in the founder's order, from STATE
+# "Start here" (A520 manual sweep) and plan-24h-2026-12-01-lead9.md §8. Each check prints exactly one line:
+#   PASS Cnn name: what was seen
+#   FAIL Cnn name: what is wrong -> who: step              (🟡 the Lead does it by hand)
+#   FAIL Cnn red name: what is wrong -> who: step          (🔴 also a push to the founder)
+# A check that cannot read its facts FAILs ("unreadable"), never a silent PASS. Then the report block for the Lead, and a
+# "PUSH:" line only when the founder gets a push (any red FAIL, or the 09/13/17/21 IST report run). Exit = FAIL count.
+# Changes nothing except its own stamp ref refs/heads/enforcer/stamp (A530 (4); empty tree, fast-forward, never forced)
+# and its scratch clone. GitHub: GET calls through existing tools (sle-watch.py, queue-blocked.py, queue-red.py,
+# qa-due.sh, after-read-owed.sh) and curl. Reused, not rewritten (A529 freeze).
+#   bash enforcer.sh --weekly PCT --sessions FILE --desk FILE [--clone DIR] [--main-copy DIR] [--no-stamp]
+#     --weekly    "Weekly · all models" percent from get_usage           (C15)
+#     --sessions  list_sessions output, verbatim JSON (limit 40)          (C07, C08)
+#     --desk      list_events of the Founder desk, limit 2, verbatim      (C08)
+# A check is removed when GitHub or a hook enforces it (A529); never more than 15.
 set -u
-WEEKLY=""; CLONE="${TMPDIR:-/tmp}/enforcer-run"; MAIN="$HOME/Desktop/Xpatready"; REPO=expat-ready/xpatready
+WEEKLY=""; SESS=""; DESK=""; CLONE="${TMPDIR:-/tmp}/enforcer-run"; MAIN="$HOME/Desktop/Xpatready"; STAMP=1
+REPO=expat-ready/xpatready; DESK_ID=local_2b157946-8b5a-45ff-8a54-cc84ebe87f9d
+LW="${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}"
 while [ $# -gt 0 ]; do case "$1" in
-  --weekly) WEEKLY=$2; shift 2;; --clone) CLONE=$2; shift 2;; --main-copy) MAIN=$2; shift 2;;
-  *) echo "usage: enforcer.sh [--weekly PCT] [--clone DIR] [--main-copy DIR]" >&2; exit 2;; esac; done
+  --weekly) WEEKLY=$2; shift 2;; --sessions) SESS=$2; shift 2;; --desk) DESK=$2; shift 2;;
+  --clone) CLONE=$2; shift 2;; --main-copy) MAIN=$2; shift 2;; --no-stamp) STAMP=0; shift;;
+  *) echo "usage: enforcer.sh --weekly PCT --sessions FILE --desk FILE [--clone DIR] [--main-copy DIR] [--no-stamp]" >&2; exit 2;; esac; done
+abs() { [ -n "$1" ] && [ -e "$1" ] && echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" || echo "$1"; }
+SESS=$(abs "$SESS"); DESK=$(abs "$DESK")   # the script works inside its clone below
 P=ai-workers/problem-1-pathway-setup-and-form-filling/product
-fails=0
-pass() { echo "PASS $1 $2: $3"; }
-fail() { echo "FAIL $1 $2: $3"; fails=$((fails + 1)); }
+LINES=""; fails=0; reds=0
+emit() { echo "$1"; LINES="$LINES$1"$'\n'; }
+pass() { emit "PASS $1 $2: $3"; }
+fail() { emit "FAIL $1 $2: $3"; fails=$((fails + 1)); }
+red()  { emit "FAIL $1 red $2: $3"; fails=$((fails + 1)); reds=$((reds + 1)); }
 TOKEN=$(gh auth token 2>/dev/null) || TOKEN=""
-[ -n "$TOKEN" ] || { echo "FAIL E00 red setup: no GitHub token (gh auth token); no check could run"; exit 1; }
+[ -n "$TOKEN" ] || { echo "FAIL C00 red setup: no GitHub token (gh auth token) -> Lead: fix gh auth on the Mac"; echo "PUSH: Enforcer could not run: no GitHub token on the Mac"; exit 1; }
 export GH_TOKEN="$TOKEN"
+NOW=$(/bin/date -u +%s); IST=$(TZ=Asia/Kolkata /bin/date '+%H:%M'); H=$(TZ=Asia/Kolkata /bin/date '+%H'); MIN=$(TZ=Asia/Kolkata /bin/date '+%M')
+mins() { python3 -I -c 'import sys,datetime as d; t=d.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00")); print(int((int(sys.argv[2])-t.timestamp())//60))' "$1" "$NOW" 2>/dev/null; }
 
-# Scratch clone at origin/main (never `timeout` around a fetch: a killed fetch leaves GBs of tmp_pack garbage).
+# Scratch clone of origin/main (never `timeout` around a fetch: a killed fetch leaves GBs of tmp_pack garbage).
 AUTH="http.extraheader=Authorization: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
-if [ ! -d "$CLONE/.git" ]; then
-  git -c "$AUTH" clone -q --depth 500 --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2
-else
-  git -C "$CLONE" -c "$AUTH" fetch -q --depth 500 origin main 2>&1 | tail -2
-  git -C "$CLONE" checkout -q -f --detach FETCH_HEAD
-fi
-T="$CLONE/$P/tools"; [ -f "$T/sle-watch.py" ] || { echo "FAIL E00 red setup: scratch clone $CLONE has no tools; no check could run"; exit 1; }
+if [ ! -d "$CLONE/.git" ]; then git -c "$AUTH" clone -q --depth 500 --single-branch -b main "https://github.com/$REPO.git" "$CLONE" 2>&1 | tail -2
+else git -C "$CLONE" -c "$AUTH" fetch -q --depth 500 origin main 2>&1 | tail -2; git -C "$CLONE" checkout -q -f --detach FETCH_HEAD; fi
+T="$CLONE/$P/tools"; [ -f "$T/sle-watch.py" ] || { echo "FAIL C00 red setup: scratch clone $CLONE has no tools -> Lead: delete $CLONE"; echo "PUSH: Enforcer could not run: scratch clone broken"; exit 1; }
 cd "$CLONE" || exit 1
 W=$(mktemp -d "${TMPDIR:-/tmp}/enforcer.XXXXXX"); trap 'rm -rf "$W"' EXIT
 gh() { bash "$T/gh.sh" "$@"; }   # gh with the TLS fallback (P-363), as the tools use it
-NOW=$(/bin/date -u +%s)
 
-# E01 Release 1 Works vs the founder's targets (A500/P-874: 78 by 1 Dec 20:00 IST, 93 by 3 Dec 20:00 IST; start 67 on
-# 30 Nov 08:00 IST). Behind the straight line to the next target = FAIL; a target time passed below its number = red.
-caps=$(git show "HEAD:$P/qa/CAPABILITIES.md" 2>/dev/null)
-works=$(grep -E '^\| *R1\.[0-9]+ ' <<<"$caps" | grep -c '| Works |'); total=$(grep -cE '^\| *R1\.[0-9]+ ' <<<"$caps")
-if [ "$total" -eq 0 ]; then fail E01 works-pace "unreadable: no R1 rows in qa/CAPABILITIES.md on main"
-else
-  t0=$(/bin/date -j -f '%Y-%m-%d %H:%M %z' '2026-11-30 08:00 +0530' +%s); t1=$(/bin/date -j -f '%Y-%m-%d %H:%M %z' '2026-12-01 20:00 +0530' +%s)
-  t2=$(/bin/date -j -f '%Y-%m-%d %H:%M %z' '2026-12-03 20:00 +0530' +%s)
-  if [ "$NOW" -ge "$t2" ] && [ "$works" -lt 93 ]; then fail E01 "red works-pace" "Release 1 Works $works/$total, target 93 by 3 Dec 20:00 IST missed by $((93 - works))"
-  elif [ "$NOW" -ge "$t1" ] && [ "$works" -lt 78 ]; then fail E01 "red works-pace" "Release 1 Works $works/$total, target 78 by 1 Dec 20:00 IST missed by $((78 - works))"
-  else
-    if [ "$NOW" -lt "$t1" ]; then a=$t0; b=$t1; wa=67; wb=78; tgt="78 by 1 Dec 20:00 IST"; else a=$t1; b=$t2; wa=78; wb=93; tgt="93 by 3 Dec 20:00 IST"; fi
-    need=$(( wa + ( (wb - wa) * (NOW - a) ) / (b - a) ))
-    if [ "$works" -lt "$need" ]; then fail E01 works-pace "Release 1 Works $works/$total, straight line to $tgt needs $need now: slipped $((need - works))"
-    else pass E01 works-pace "Release 1 Works $works/$total, on the line to $tgt (need $need now)"; fi
-  fi
-fi
+# C01 the Lead's 30-min check ran in the last 35 min (newest of lead-watch's local stamp and the pushed
+# refs/heads/lead/check-stamp). Over 35: the Lead is told; over 50 (35 + 15 with no answer): red, the founder is pushed.
+t_loc=$(tr -dc 0-9 < "$LW/last-check" 2>/dev/null); t_loc=${t_loc:-0}
+git -c "$AUTH" fetch -q --depth 1 origin "+refs/heads/lead/check-stamp:refs/enforcer/lead-stamp" 2>/dev/null
+t_rem=$(git show refs/enforcer/lead-stamp:lead-check-stamp.json 2>/dev/null | jq -r '.epoch // 0' 2>/dev/null); t_rem=${t_rem:-0}
+t=$(( t_loc > t_rem ? t_loc : t_rem ))
+if [ "$t" -eq 0 ]; then red C01 lead-check "unreadable: no local or pushed check stamp -> founder: say \"take over now\" to the standby"
+else age=$(( (NOW - t) / 60 ))
+  if [ "$age" -gt 50 ]; then red C01 lead-check "last Lead check $age min ago (over 35 + 15) -> founder: say \"take over now\" to the standby"
+  elif [ "$age" -gt 35 ]; then fail C01 lead-check "last Lead check $age min ago (over 35) -> Lead: run the check now"
+  else pass C01 lead-check "last Lead check $age min ago"; fi; fi
 
-# E02 Queue held by checks or red main (queue-blocked.py: main's guards, failed merge batches, dequeues in 2 h).
-qb=$(python3 -I "$T/queue-blocked.py" 2>&1); rc=$?
-if grep -q '^ACT' <<<"$qb"; then fail E02 "red queue-held" "$(grep '^ACT' <<<"$qb" | head -3 | sed 's/^ACT *//' | tr '\n' ' ')"
-elif grep -q '^checks .*not held' <<<"$qb"; then pass E02 queue-held "main's guards green, no failed batch or dequeue in 2 h"
-else fail E02 queue-held "unreadable (queue-blocked.py exit $rc): $(tail -1 <<<"$qb" | cut -c1-160)"; fi
+# C02 the prompt gate (.git/lead-sync-refused in the main copy) is off; on = every prompt in the Lead's copy is blocked.
+if [ -s "$MAIN/.git/lead-sync-refused" ]; then
+  red C02 prompt-gate "on ($(head -c 120 "$MAIN/.git/lead-sync-refused" | tr '\n' ' ')) -> founder: in Terminal run: cd ~/Desktop/Xpatready && bash $P/tools/lead-sync.sh start"
+elif [ -d "$MAIN/.git" ]; then pass C02 prompt-gate "off"
+else fail C02 prompt-gate "unreadable: $MAIN/.git not found -> Lead: check the main copy path"; fi
 
-# sle-watch.py once for E03-E06 and E11 (one GraphQL read of the open PRs' comments and labels).
-sle=$(python3 -I "$T/sle-watch.py" --grouped --dump "$W/sle.json" 2>&1)
-if [ ! -s "$W/sle.json" ]; then for e in "E03 approved-not-queued" "E04 approved-unlabelled" "E05 question-20" "E06 lane-silent-90" "E11 draft-approved"; do
-    fail ${e% *} ${e#* } "unreadable: sle-watch.py gave no dump ($(tail -1 <<<"$sle" | cut -c1-120))"; done
-else
-  # E03 labelled `review: approved`, not queued over 20 min (SLE A).
-  a=$(grep -E '^sle +miss A #' <<<"$sle" | grep -oE '#[0-9]+: approved [0-9]+ min' | sed 's/: approved / /; s/ min/m/' | tr '\n' ' ')
-  [ -n "$a" ] && fail E03 approved-not-queued "over 20 min: $a" || pass E03 approved-not-queued "none over 20 min"
-  # E04 Approve on head + green ci, no label over 30 min (SLE R).
-  r=$(grep -E '^sle +miss R #' <<<"$sle" | grep -oE '^sle +miss R #[0-9]+' | grep -oE '#[0-9]+' | tr '\n' ' ')
-  [ -n "$r" ] && fail E04 approved-unlabelled "Approve on head and ci green, unlabelled over 30 min: $r" || pass E04 approved-unlabelled "none over 30 min"
-  # E05 "Question for the tech lead" unanswered over 20 min (SLE Q lines, the age they print).
-  q=$(grep -E '^sle +(miss|due) Q #' <<<"$sle" | sed -nE 's/^sle +(miss|due) Q (#[0-9]+): .*unanswered ([0-9]+) min.*/\2 \3/p' | awk '$2 > 20 {printf "%s %sm ", $1, $2}')
-  [ -n "$q" ] && fail E05 question-20 "unanswered over 20 min: $q" || pass E05 question-20 "no question over 20 min"
-  # E06 a lane PR with work left and no activity for 90 min to 3 days (older ones are SLE's stale list, not a live lane).
-  l=$(sed -nE 's/^sle +miss L (#[0-9]+): quiet ([0-9]+) min with work left.*/\1 \2/p' <<<"$sle" | awk '$2 > 90 && $2 <= 4320 {printf "%s %dh ", $1, $2/60}')
-  [ -n "$l" ] && fail E06 lane-silent-90 "quiet over 90 min with work left: $l" || pass E06 lane-silent-90 "no lane PR quiet 90 min-3 days"
-  # E11 (A526) a draft with `Reviewer: Approve` on its head: Ready for review, Lead read, label.
-  d=$(python3 -I -c 'import json,sys
-p=json.load(open(sys.argv[1]))["prs"]
-print(" ".join("#%d" % x["number"] for x in p if x.get("draft") and any(a.get("sha") == x.get("head") for a in x.get("approves", []))))' "$W/sle.json" 2>&1)
-  [ -n "$d" ] && fail E11 draft-approved "draft with Approve on its head (Ready for review, then Lead read + label): $d" || pass E11 draft-approved "no draft carries an Approve on its head"
-fi
+# C03 every app-code merge has its after-merge qa round within 30 min (qa-due.sh; its own open-round search goes through
+# gh-fallback, which cannot send a query with spaces, so that search is asked here by curl).
+qd=$(bash "$T/qa-due.sh" --ref HEAD --no-open-check 2>&1); rc=$?
+busy=$(curl -sS -G -H "Authorization: Bearer $TOKEN" "https://api.github.com/search/issues" --data-urlencode "q=repo:$REPO is:pr is:open in:title after-merge" 2>/dev/null | jq -r '[.items[]? | select(.title | test("^(qa:|records: qa).*after-merge"; "i")) | "#\(.number)"] | join(" ")' 2>/dev/null) || busy="?"
+case "$qd" in
+  DUE*) if [ -n "$busy" ] && [ "$busy" != "?" ]; then pass C03 qa-verdict "after-merge qa round open: $busy"
+        else sha=$(awk '{print $2}' <<<"$qd"); ct=$(git log -1 --format=%ct "$sha" 2>/dev/null || echo "$NOW"); age=$(( (NOW - ct) / 60 ))
+          if [ "$age" -gt 30 ]; then fail C03 qa-verdict "${qd:4:100} merged $age min ago, no qa round -> Lead: start /qa after-merge"
+          else pass C03 qa-verdict "qa round due, merge $age min old"; fi; fi;;
+  NONE*) pass C03 qa-verdict "${qd:0:100}";;
+  *) fail C03 qa-verdict "unreadable (qa-due.sh exit $rc): ${qd:0:100} -> Lead: run qa-due.sh";;
+esac
 
-# E07 labelled PR whose head fails a required or Mergify queue check (queue-red.py; re-run the part when it is a known
-# main fault, plan §8 step 7).
-# Only labelled PRs carry the check rollup (100 PRs with it time out on GitHub, 504); one retry.
+# sle-watch.py once (one GraphQL read of open PRs' comments and labels) for C04, C10, C11.
+sle=$(python3 -I "$T/sle-watch.py" --grouped --dump "$W/sle.json" 2>&1); SLE_OK=0; [ -s "$W/sle.json" ] && SLE_OK=1
+# Labelled PRs with their check rollup (100 PRs with it time out on GitHub, 504), one retry; all open PRs, light.
 lab=""; for i in 1 2; do lab=$(gh pr list --repo "$REPO" --state open --search 'label:"review: approved"' --limit 60 --json number,title,labels,isDraft,headRefName,statusCheckRollup 2>/dev/null) && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$lab" && break; lab=""; done
 prs=$(gh pr list --repo "$REPO" --state open --limit 100 --json number,isDraft,headRefName 2>/dev/null); jq -e 'type == "array"' >/dev/null 2>&1 <<<"$prs" || prs=""
-if [ -z "$lab" ]; then fail E07 red-after-approval "unreadable: labelled PRs could not be listed"
+
+# C04 no approved PR stuck over 30 min: labelled and not queued (SLE A), Approve on head + green ci and unlabelled (SLE R),
+# labelled and red on a required or queue check (queue-red.py), a draft with Approve on its head (A526).
+if [ "$SLE_OK" -eq 0 ] || [ -z "$lab" ]; then fail C04 approved-stuck "unreadable: sle-watch.py dump or labelled PRs -> Lead: run sle-watch.py"
 else
+  a=$(sed -nE 's/^sle +miss A (#[0-9]+): approved ([0-9]+) min.*/\1 \2/p' <<<"$sle" | awk '$2 > 30 {printf "%s ", $1}')
+  r=$(sed -nE 's/^sle +miss R (#[0-9]+):.*/\1/p' <<<"$sle" | tr '\n' ' ')
   req=$(gh api "repos/$REPO/rules/branches/main" --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context] | join(",")' 2>/dev/null)
-  qr=$(python3 -I "$T/queue-red.py" --required "${req:-ci}" <<<"$lab" 2>&1)
-  x=$(grep -E '^ACT' <<<"$qr" | grep -oE '#[0-9]+[^:]*' | cut -c1-60 | head -8 | tr '\n' ';')
-  [ -n "$x" ] && fail E07 red-after-approval "labelled, red on a required check: $x" || pass E07 red-after-approval "no labelled PR red on a required check"
+  q=$(python3 -I "$T/queue-red.py" --required "${req:-ci}" <<<"$lab" 2>&1 | grep -E '^ACT' | grep -oE '#[0-9]+' | sort -u | tr '\n' ' ')
+  d=$(python3 -I -c 'import json,sys
+p=json.load(open(sys.argv[1]))["prs"]
+print(" ".join("#%d" % x["number"] for x in p if x.get("draft") and any(a.get("sha") == x.get("head") for a in x.get("approves", []))))' "$W/sle.json" 2>/dev/null)
+  s=""; [ -n "$a" ] && s="$s not queued: $a;"; [ -n "$r" ] && s="$s Approve+green, no label: $r;"; [ -n "$q" ] && s="$s labelled but red: $q;"; [ -n "$d" ] && s="$s draft with Approve on head: $d;"
+  [ -n "$s" ] && fail C04 approved-stuck "${s# } -> Lead: requeue, label, re-run the red part, or Ready for review + Lead read + label" || pass C04 approved-stuck "none over 30 min"
 fi
 
-# E08 (plan §8 step 8) an open PR adding a migration dated older than main's newest: it needs a re-date message.
+# C05 no builder in claude.ai waiting over 15 min (the Lead's saved app view, app-view-json.py; the view itself must be
+# under 15 min old, else nobody can tell).
+AV="$MAIN/$P/state/app-view-latest.txt"
+if python3 -I "$T/app-view-json.py" "$AV" "$W/av.json" >/dev/null 2>&1; then
+  vt=$(sed -n '1s/.* epoch \([0-9][0-9]*\)$/\1/p' "$AV"); vage=$(( (NOW - ${vt:-0}) / 60 ))
+  if [ "$vage" -gt 15 ]; then fail C05 builder-waiting "app view $vage min old, waits unseen -> Lead: read claude.ai/code with app-view.js and save it (lead-watch.sh app-view-read)"
+  else w=$(jq -r '[.lanes[] | select(.state == "need_input" and ((.idle_min // 0) + '"$vage"') > 15) | "\(.title[0:30]) \(.idle_min + '"$vage"')m"] | join("; ")' "$W/av.json" 2>/dev/null)
+    [ -n "$w" ] && fail C05 builder-waiting "waiting for an answer over 15 min: $w -> Lead: answer each in claude.ai" || pass C05 builder-waiting "no builder waiting over 15 min (view $vage min old)"; fi
+else fail C05 builder-waiting "unreadable: no saved app view at $AV -> Lead: read claude.ai/code with app-view.js and save it"; fi
+
+# C06 Release 1 Works added today (IST) vs 15 a day: honest gap against 15 x the share of the day gone.
+caps_now=$(git show "HEAD:$P/qa/CAPABILITIES.md" 2>/dev/null); w_now=$(grep -E '^\| *R1\.[0-9]+ ' <<<"$caps_now" | grep -c '| Works |'); tot=$(grep -cE '^\| *R1\.[0-9]+ ' <<<"$caps_now")
+d0=$(TZ=Asia/Kolkata /bin/date -j -f '%Y-%m-%d %H:%M:%S' "$(TZ=Asia/Kolkata /bin/date '+%Y-%m-%d') 00:00:00" +%s)
+c0=$(git rev-list -1 --before="$d0" HEAD 2>/dev/null)
+if [ "$tot" -eq 0 ] || [ -z "$c0" ]; then fail C06 works-today "unreadable: qa/CAPABILITIES.md on main or main at 00:00 IST -> Lead: count by hand"
+else w0=$(git show "$c0:$P/qa/CAPABILITIES.md" 2>/dev/null | grep -E '^\| *R1\.[0-9]+ ' | grep -c '| Works |'); got=$((w_now - w0)); need=$(( 15 * (NOW - d0) / 86400 ))
+  [ "$got" -lt "$need" ] && fail C06 works-today "Release 1 Works $w_now/$tot, +$got today vs $need due by now (15 a day): gap $((need - got)) -> Lead: say it in the report" \
+    || pass C06 works-today "Release 1 Works $w_now/$tot, +$got today ($need due by now at 15 a day)"; fi
+
+# C07 a Lead is alive: current_lead in STATE (the Lead's copy) is a session not archived and running or active in 40 min.
+cl=$(sed -nE 's/^current_lead: (local_[0-9a-f-]+).*/\1/p' "$MAIN/$P/STATE.md" 2>/dev/null | head -1)
+if [ -z "$cl" ] || [ ! -s "$SESS" ]; then fail C07 lead-alive "unreadable: current_lead line in STATE.md or --sessions file -> Lead: check STATE.md"
+else row=$(jq -c --arg id "$cl" '[.[] | select(.sessionId == $id)][0] // empty' "$SESS" 2>/dev/null)
+  la=$(jq -r '.lastActivityAt // empty' <<<"$row" 2>/dev/null); age=$( [ -n "$la" ] && mins "$la" || echo 99999)
+  if [ -n "$row" ] && [ "$(jq -r '.isArchived' <<<"$row")" = false ] && { [ "$(jq -r '.isRunning' <<<"$row")" = true ] || [ "$age" -le 40 ]; }; then
+    pass C07 lead-alive "$(jq -r '.title' <<<"$row") (${age} min since activity)"
+  else red C07 lead-alive "current_lead $cl not a live session (last activity ${age} min) -> founder: no live Lead: say \"take over now\" to the standby"; fi; fi
+
+# C08 the Founder desk is alive: not archived, and active in 60 min or idle with its last message not the founder's.
+if [ ! -s "$SESS" ] || [ ! -s "$DESK" ]; then fail C08 founder-desk "unreadable: --sessions or --desk file -> Lead: check the Founder desk"
+else row=$(jq -c --arg id "$DESK_ID" '[.[] | select(.sessionId == $id)][0] // empty' "$SESS" 2>/dev/null)
+  la=$(jq -r '.lastActivityAt // empty' <<<"$row" 2>/dev/null); age=$( [ -n "$la" ] && mins "$la" || echo 99999)
+  last=$(grep -E '^\[[a-z_ ]+\]' "$DESK" | tail -1 | sed -E 's/^\[([a-z_ ]+)\].*/\1/')
+  if [ -z "$row" ] || [ "$(jq -r '.isArchived' <<<"$row")" != false ]; then fail C08 founder-desk "Founder desk archived or not listed -> Lead: reopen the Founder desk"
+  elif [ "$age" -le 60 ] || { [ "$(jq -r '.isRunning' <<<"$row")" = false ] && [ "$last" != user ]; }; then pass C08 founder-desk "alive (${age} min since activity, last: ${last:-?})"
+  else fail C08 founder-desk "${age} min quiet with the founder's message unanswered -> Lead: wake the Founder desk"; fi; fi
+
+# C09 merge queue held by checks or red main (queue-blocked.py: main's guards, failed merge batches, dequeues in 2 h).
+qb=$(python3 -I "$T/queue-blocked.py" 2>&1); rc=$?
+if grep -q '^ACT' <<<"$qb"; then red C09 queue-held "$(grep '^ACT' <<<"$qb" | head -2 | sed 's/^ACT *//' | cut -c1-140 | tr '\n' ' ') -> Lead: read and merge the check-only fix"
+elif grep -q '^checks .*not held' <<<"$qb"; then pass C09 queue-held "main's guards green, no failed batch or dequeue in 2 h"
+else fail C09 queue-held "unreadable (queue-blocked.py exit $rc): $(tail -1 <<<"$qb" | cut -c1-120) -> Lead: run queue-blocked.py"; fi
+
+# C10 a "Question for the tech lead" unanswered over 20 min (SLE Q, the age it prints).
+if [ "$SLE_OK" -eq 0 ]; then fail C10 question-20 "unreadable: sle-watch.py gave no dump -> Lead: run sle-watch.py"
+else q=$(sed -nE 's/^sle +(miss|due) Q (#[0-9]+): .*unanswered ([0-9]+) min.*/\2 \3/p' <<<"$sle" | awk '$2 > 20 {printf "%s %sm ", $1, $2}')
+  [ -n "$q" ] && fail C10 question-20 "unanswered over 20 min: $q-> Lead: answer on the PR" || pass C10 question-20 "no question over 20 min"; fi
+
+# C11 a lane PR with work left, quiet 90 min to 3 days (older ones are SLE's stale list, not a live lane).
+if [ "$SLE_OK" -eq 0 ]; then fail C11 lane-silent-90 "unreadable: sle-watch.py gave no dump -> Lead: run sle-watch.py"
+else l=$(sed -nE 's/^sle +miss L (#[0-9]+): quiet ([0-9]+) min with work left.*/\1 \2/p' <<<"$sle" | awk '$2 > 90 && $2 <= 4320 {printf "%s %dh ", $1, $2/60}')
+  [ -n "$l" ] && fail C11 lane-silent-90 "quiet over 90 min with work left: $l-> Lead: send each lane its next step" || pass C11 lane-silent-90 "no lane PR quiet 90 min-3 days"; fi
+
+# C12 (plan §8 step 8) an open PR adding a migration dated older than main's newest.
 mig="ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations"
 newest=$(git ls-tree --name-only "HEAD:$mig" 2>/dev/null | grep -E '^[0-9]{14}_' | sort | tail -1 | cut -c1-14)
-if [ -z "$newest" ] || [ -z "$prs" ]; then fail E08 migration-older "unreadable: main's migrations or the open PRs"
-else
-  old=""; bad=0
+if [ -z "$newest" ] || [ -z "$prs" ]; then fail C12 migration-older "unreadable: main's migrations or the open PRs -> Lead: check by hand"
+else old=""; bad=0
   for n in $(jq -r '.[] | select(.isDraft | not) | select(.headRefName | startswith("mergify/") | not) | .number' <<<"$prs"); do
     f=$(curl -sS -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/$REPO/pulls/$n/files?per_page=100" 2>/dev/null) || { bad=1; continue; }
     jq -e 'type == "array"' >/dev/null 2>&1 <<<"$f" || { bad=1; continue; }
     for ts in $(jq -r --arg m "$mig/" '.[] | select(.status == "added") | .filename | select(startswith($m)) | ltrimstr($m) | split("/")[0]' <<<"$f" | grep -E '^[0-9]{14}_' | cut -c1-14 | sort -u); do
       [ "$ts" \< "$newest" ] && old="$old #$n ($ts)"; done
   done
-  if [ -n "$old" ]; then fail E08 migration-older "migration older than main's newest $newest:$old"
-  elif [ "$bad" -eq 1 ]; then fail E08 migration-older "unreadable: a PR's files could not be read"
-  else pass E08 migration-older "no open PR adds a migration older than main's newest $newest"; fi
+  if [ -n "$old" ]; then fail C12 migration-older "older than main's newest $newest:$old -> Lead: send the lane a re-date message"
+  elif [ "$bad" -eq 1 ]; then fail C12 migration-older "unreadable: a PR's files could not be read -> Lead: check by hand"
+  else pass C12 migration-older "no open PR adds a migration older than $newest"; fi; fi
+
+# C13 (P-823) a money after-read overdue (merge + 60 min, no "Lead read the diff: <head>"). GNU date and mktemp.
+ao=$(PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH" REPO=$REPO bash "$T/after-read-owed.sh" 2>&1); rc=$?
+case $rc in
+  0) pass C13 reads-owed "no money after-read overdue";;
+  1) fail C13 reads-owed "money after-read overdue: $(sed -nE 's/^OWED money (#[0-9]+) merged .*, ([0-9]+) min overdue.*/\1 \2m/p' <<<"$ao" | head -10 | tr '\n' ' ')-> Lead: read each diff, post \"Lead read the diff: <head>\"";;
+  *) fail C13 reads-owed "unreadable (after-read-owed.sh exit $rc): $(tail -1 <<<"$ao" | cut -c1-100) -> Lead: run after-read-owed.sh";;
+esac
+
+# C14 disk: free under 10 GB is red; tmp_pack garbage over 1 GiB in the main copy's .git (plan §8 step 9) is a FAIL.
+free=$(df -g "$MAIN" 2>/dev/null | awk 'NR==2 {print $4}')
+kb=$(find "$MAIN/.git/objects/pack" "$MAIN/.git/worktrees" -name 'tmp_pack_*' -type f -exec du -k {} + 2>/dev/null | awk '{s += $1} END {print s + 0}')
+if [ -z "$free" ]; then fail C14 disk "unreadable: df $MAIN -> Lead: check disk"
+elif [ "$free" -lt 10 ]; then red C14 disk "${free} GB free (under 10), tmp_pack $((kb / 1024)) MiB -> Lead: free space (disk.sh), prune tmp_pack_* over 5 min old"
+elif [ "$kb" -gt 1048576 ]; then fail C14 disk "${free} GB free, tmp_pack $((kb / 1024)) MiB (over 1 GiB) -> Lead: prune tmp_pack_* over 5 min old"
+else pass C14 disk "${free} GB free, tmp_pack $((kb / 1024)) MiB"; fi
+
+# C15 weekly plan over 90% (get_usage, passed with --weekly).
+if ! [[ "$WEEKLY" =~ ^[0-9]{1,3}$ ]]; then fail C15 weekly-plan "unreadable: --weekly not given -> enforcer session: read get_usage"
+elif [ "$WEEKLY" -gt 90 ]; then red C15 weekly-plan "weekly plan ${WEEKLY}% used (over 90) -> founder: plan the account switch"
+else pass C15 weekly-plan "weekly plan ${WEEKLY}% used"; fi
+
+# Stamp for the lead-gap alarm (A530 (4)): one empty-tree commit on refs/heads/enforcer/stamp, message = the IST time,
+# parent = the previous stamp (fast-forward, never forced). Plumbing only: no working-tree or index change.
+st="stamp not pushed (--no-stamp)"
+if [ "$STAMP" -eq 1 ]; then
+  git -c "$AUTH" fetch -q --depth 1 origin "+refs/heads/enforcer/stamp:refs/enforcer/stamp" 2>/dev/null
+  par=$(git rev-parse -q --verify 'refs/enforcer/stamp^{commit}' 2>/dev/null)
+  et=$(git hash-object -t tree -w /dev/null)
+  c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
+      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)")
+  if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"; else st="stamp push refused"; fi
 fi
 
-# E09 (sweep step 2, plan §8 step 10) an app-code merge with no after-merge qa round over 30 min after it (qa-due.sh).
-qd=$(bash "$T/qa-due.sh" --ref HEAD --no-open-check 2>&1); rc=$?
-# qa-due.sh's own open-round search goes through gh-fallback, which cannot send a query with spaces: asked here by curl.
-busy=$(curl -sS -G -H "Authorization: Bearer $TOKEN" "https://api.github.com/search/issues" --data-urlencode "q=repo:$REPO is:pr is:open in:title after-merge" 2>/dev/null | jq -r '[.items[]? | select(.title | test("^(qa:|records: qa).*after-merge"; "i")) | "#\(.number)"] | join(" ")' 2>/dev/null) || busy="?"
-[ -n "$busy" ] && [ "$busy" != "?" ] && [ "${qd#DUE}" != "$qd" ] && qd="BUSY an after-merge qa round is open: $busy"
-case "$qd" in
-  DUE*) sha=$(awk '{print $2}' <<<"$qd"); ct=$(git log -1 --format=%ct "$sha" 2>/dev/null || echo "$NOW"); age=$(( (NOW - ct) / 60 ))
-        if [ "$age" -gt 30 ]; then fail E09 qa-after-merge "${qd:0:120} — merged $age min ago, no qa round"; else pass E09 qa-after-merge "qa round due, merge only $age min old"; fi;;
-  BUSY*failed*) fail E09 qa-after-merge "unreadable: ${qd:0:120}";;
-  NONE*|BUSY*) pass E09 qa-after-merge "${qd:0:120}";;
-  *) fail E09 qa-after-merge "unreadable (qa-due.sh exit $rc): ${qd:0:120}";;
-esac
-
-# E10 (P-823) a money after-read overdue (merge + 60 min, no "Lead read the diff: <head>").
-ao=$(PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH" REPO=$REPO bash "$T/after-read-owed.sh" 2>&1); rc=$?   # GNU date -d and mktemp in $TMPDIR
-case $rc in
-  0) pass E10 reads-owed "no money after-read overdue ($(grep -c '^OWED' <<<"$ao") owed in all)";;
-  1) fail E10 reads-owed "money after-read overdue (no Lead read of the head): $(sed -nE 's/^OWED money (#[0-9]+) merged .*, ([0-9]+) min overdue.*/\1 \2m/p' <<<"$ao" | head -10 | tr '\n' ' ')";;
-  *) fail E10 reads-owed "unreadable (after-read-owed.sh exit $rc): $(tail -1 <<<"$ao" | cut -c1-120)";;
-esac
-
-# E12 free disk under 10 GB (the Lead frees space below 10; lanes pause test runs below 3).
-free=$(df -g "$MAIN" 2>/dev/null | awk 'NR==2 {print $4}')
-if [ -z "$free" ]; then fail E12 disk "unreadable: df $MAIN"
-elif [ "$free" -lt 10 ]; then fail E12 "red disk" "${free} GB free (under 10)"
-else pass E12 disk "${free} GB free"; fi
-
-# E13 (plan §8 step 9) tmp_pack garbage over 1 GiB in the main copy's .git (killed fetches).
-kb=$(find "$MAIN/.git/objects/pack" "$MAIN/.git/worktrees" -name 'tmp_pack_*' -type f -exec du -k {} + 2>/dev/null | awk '{s += $1} END {print s + 0}')
-[ "$kb" -gt 1048576 ] && fail E13 tmp-pack "$((kb / 1024)) MiB of tmp_pack_* in $MAIN/.git (prune files older than 5 min)" || pass E13 tmp-pack "$((kb / 1024)) MiB of tmp_pack_*"
-
-# E14 (sweep step 6) the Lead's copy synced: lead-age.sh line (stale = base over 24 h or 200 behind origin/main).
-la=$(cd "$MAIN" && bash "$T/lead-age.sh" line 2>&1); rc=$?
-case $rc in 0) pass E14 lead-copy "$la";; 1) fail E14 lead-copy "stale: $la";; *) fail E14 lead-copy "unreadable (exit $rc): ${la:0:120}";; esac
-
-# E15 weekly plan over 90% (the skill reads get_usage and passes --weekly).
-if ! [[ "$WEEKLY" =~ ^[0-9]{1,3}$ ]]; then fail E15 weekly-plan "unreadable: --weekly not given (read get_usage)"
-elif [ "$WEEKLY" -gt 90 ]; then fail E15 "red weekly-plan" "weekly plan ${WEEKLY}% used (over 90): plan the account switch"
-else pass E15 weekly-plan "weekly plan ${WEEKLY}% used"; fi
-
+# Report block: the Lead gets all of it every run; the founder gets the PUSH line.
+pn=$(grep -c '^PASS' <<<"$LINES"); yl=$(grep '^FAIL' <<<"$LINES" | grep -vE '^FAIL C[0-9]+ red ')
+rl=$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES")
+echo "---"
+echo "Enforcer $IST IST · $pn PASS · $fails FAIL ($reds red) · $st"
+echo "🟢 automatic ($pn): $(grep '^PASS' <<<"$LINES" | awk '{sub(":", "", $3); printf "%s %s · ", $2, $3}')"
+echo "🟡 still manual, Lead by hand ($((fails - reds))):"; [ -n "$yl" ] && sed -E 's/^FAIL (C[0-9]+) ([^:]+): .* -> (.*)$/  \1 \2 -> \3/' <<<"$yl"
+echo "🔴 needs action ($reds):"; [ -n "$rl" ] && sed -E 's/^FAIL (C[0-9]+) red ([^:]+): (.*) -> (.*)$/  \1 \2: \4/' <<<"$rl"
+slot=0; case "$H" in 09|13|17|21) m=$((10#$MIN)); [ "$m" -ge 5 ] && [ "$m" -le 25 ] && slot=1;; esac   # the scheduled :14 run only
+if [ "$reds" -gt 0 ]; then echo "PUSH: 🔴 $(sed -E 's/^FAIL (C[0-9]+) red ([^:]+): .* -> [^:]*: (.*)$/\1 \3/' <<<"$rl" | head -2 | tr '\n' ' ' | cut -c1-150) · 🟢 $pn/15 🟡 $((fails - reds))"
+elif [ "$slot" -eq 1 ]; then echo "PUSH: Enforcer $IST IST: 🟢 $pn/15 automatic · 🟡 $((fails - reds)) manual ($(grep -oE '^FAIL C[0-9]+' <<<"$yl" | awk '{printf "%s ", $2}')) · 🔴 0: nothing for you"; fi
 exit "$fails"
