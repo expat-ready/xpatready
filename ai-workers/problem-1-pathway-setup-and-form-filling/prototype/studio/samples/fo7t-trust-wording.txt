@@ -32,3 +32,23 @@ Received into trust: {{currency}} {{amount}} by {{method}} on {{receivedOn}}{{re
 {{request}}
 {{cleared}}
 We hold this money in trust for {{party}}. It leaves trust only to pay an invoice we have issued to you, or back to you.
+# R1.60 part a2 (AG-6-61 §5.5, rules.md B9): a deposit request prepared on signing, sent by a person. The amount due is
+# the deposit row with its estimated tax, both stored figures. It carries the trust details block and nothing to click:
+# no pay link yet (gap G4) and no card (P-829: R1.57's card pay link is attached later, in that row).
+== deposit_request.subject ==
+Trust deposit request {{number}} from {{firmName}}
+== deposit_request ==
+{{firmName}}
+
+TRUST DEPOSIT REQUEST {{number}}
+Date {{sentOn}}
+To: {{party}}
+
+Please pay {{currency}} {{total}} into our trust account as the deposit for: {{purpose}}.
+This includes {{currency}} {{tax}} estimated tax on the deposit of {{currency}} {{amount}}.
+We hold this money in trust for you. It leaves trust only to pay an invoice we have issued to you, or back to you.
+
+How to pay into trust:
+{{trustDetails}}
+
+Please quote {{number}} with your payment. We send you a receipt when it arrives.
