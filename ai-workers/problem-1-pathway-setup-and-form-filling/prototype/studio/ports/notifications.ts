@@ -23,6 +23,7 @@ export const NOTIFICATION_KIND = {
   RETAINER_DECLINED: "retainer-declined", // FO-5d: the client declined a retainer; the prospect's owner (else its representative) is told (AG-5-68 r4); item: the retainer
   NOTE_MENTION: "note-mention", // CS-NT1 part 3: I was @mentioned in a note (AG-13-22); item: its case, or its case client
   IMPORT_FINISHED: "import-finished", // PF-10b part 2: my import's run or undo ended (completed, partly, failed; AG-18-22); item: the import
+  DEPOSIT_REQUEST_PREPARED: "deposit-request-prepared", // R1.60 a1: a signed retainer prepared a trust deposit request, Ask me first (AG-6-61 §5.4); item: the request
 } as const;
 export type NotificationKind = (typeof NOTIFICATION_KIND)[keyof typeof NOTIFICATION_KIND];
 /** Each kind's group, from AG-16 §3.3 "What is in it": a kind without a group fails the type check. */
@@ -38,9 +39,10 @@ export const NOTIFICATION_GROUP: Record<NotificationKind, NotificationGroup> = {
   [NOTIFICATION_KIND.RETAINER_DECLINED]: "NEEDS_YOU",
   [NOTIFICATION_KIND.NOTE_MENTION]: "MENTIONS",
   [NOTIFICATION_KIND.IMPORT_FINISHED]: "NEEDS_YOU",
+  [NOTIFICATION_KIND.DEPOSIT_REQUEST_PREPARED]: "NEEDS_YOU",
 };
 /** What a notification points at. Consumers add their own. */
-export const NOTIFICATION_ITEM_KIND = ["case", "firm", "staff", "review-round", "case-stage", "case-milestone", "lead", "retainer", "booking", "case-client", "import"] as const;   // lead: PF-18n part 2; retainer: FO-5d; booking: FO-3v part 1; case-client: CS-NT1 part 3 (a note's @mention); import: PF-10b part 2
+export const NOTIFICATION_ITEM_KIND = ["case", "firm", "staff", "review-round", "case-stage", "case-milestone", "lead", "retainer", "booking", "case-client", "import", "trust-request"] as const;   // lead: PF-18n part 2; retainer: FO-5d; booking: FO-3v part 1; case-client: CS-NT1 part 3 (a note's @mention); import: PF-10b part 2; trust-request: R1.60 a1
 export type NotificationItemKind = (typeof NOTIFICATION_ITEM_KIND)[number];
 export const NotificationKindSchema = z.enum(NOTIFICATION_KIND);
 export const NotificationRecipient = z.strictObject({ staffId: Uuid });
