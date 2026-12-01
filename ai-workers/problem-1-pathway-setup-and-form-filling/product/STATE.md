@@ -18,6 +18,7 @@ Done at 09:37 IST; the block is word for word in `history/STATE-2026-12-01-1053-
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A545 | 1 Dec 12:0x IST, to the desk | Standing: the desk and the Lead do every GitHub, claude.ai or AWS step themselves in the built-in browser; a step that must be his (a key, a code, a click the classifier or permissions refuse) gets the exact page opened and prefilled, then one step at a time to him; never a workaround around a refusal | in force |
 | A544 | 1 Dec 11:5x IST, to the desk | "Yes, attach to lead (Recommended)": a person with an open lead and no prospect who books attaches to that lead; AG-2-84 rule 8 applies | in force; qa lane told |
 | A543 | 1 Dec 11:5x IST, to the desk | R1.29 "Yes, keep messages (Recommended)": a merge keeps the whole communication history incl. delivery and bounce state; R1.29 stays Partial until QA-808 is fixed | in force; #4512 labelled; QA-808 fix row owed |
 | A542 | 1 Dec 11:1x IST, to the desk | Bookings: "Follow team rules (Recommended)": a booking by a person with an open prospect attaches to it automatically (AG02-D6, AG02-D12: no new lead, on the timeline, prospect to Consult); main is right; A538's "Asked again" is for web-form repeat enquiries only; no builder | in force; #4512 unlabelled, qa reverts R1.29 |
