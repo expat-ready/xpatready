@@ -8,7 +8,7 @@
 //   B3 (Minor) the same email does not make two open leads;
 //   B4 (Minor) a message that ends Failed raises a staff alert or a staff-visible line (read from the code: messages.ts).
 // Fails today on each finding; passes when fixed. Sample rows only; US$0, no model call, no real email. Run from prototype/:
-//   zsh studio/tools/isolated.sh qa48 4471 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh qa48 4471 stop' EXIT && studio/node_modules/.bin/tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_qa_r148_bounce_seen.ts qa48 4471
+//   zsh studio/tools/isolated.sh qa48 4474 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh qa48 4474 stop' EXIT && studio/node_modules/.bin/tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_qa_r148_bounce_seen.ts qa48 4474
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
@@ -22,7 +22,7 @@ import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 
-const [NAME, PORT] = [process.argv[2] ?? "qa48", Number(process.argv[3] ?? 4471)];
+const [NAME, PORT] = [process.argv[2] ?? "qa48", Number(process.argv[3] ?? 4474)];
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
 const { ok, summary } = recorder();
