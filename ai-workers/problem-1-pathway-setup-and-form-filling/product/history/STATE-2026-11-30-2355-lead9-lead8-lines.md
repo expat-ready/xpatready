@@ -35,3 +35,6 @@ updated: 2026-11-30 22:5x IST (clock): Lead 8 took over 22:55. Incident: from 21
 
 ## Founder ask row A529, moved word for word by Lead 9 at 09:0x IST 1 Dec (size wall)
 | A529 | 1 Dec 08:3x IST, pasted | "stop the rule loop … Rule budget … Enforcer lane … Enforcement sprint … Freeze … Report to me at 13:00 IST in 5 lines" → P-881; enforcer lane and sprint lane started; 13:00 report scheduled | in force |
+
+## Founder ask row A530, moved word for word by Lead 9 at 09:0x IST 1 Dec (size wall)
+| A530 | 1 Dec 08:3x IST, pasted | roles (Founder desk / Lead / Enforcer), enforcer by Mac scheduled task every 30 min on Sonnet, checks 1-6 in order, 🟢🟡🔴 reports 09/13/17/21 IST, sprint to-do 1-5, missed check first after long talks, 15 Works/day from 2 Dec → P-882 | in force |
