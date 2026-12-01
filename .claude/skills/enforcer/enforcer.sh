@@ -171,12 +171,17 @@ if python3 -I "$T/app-view-json.py" "$AV" "$W/av.json" >/dev/null 2>&1; then
   if [ "$vt" -eq 0 ]; then fail C05 lane-waiting "unreadable: the app view's saved time is missing, not an epoch or in the future -> Lead: save the app view again"
   elif [ "$vage" -gt 30 ]; then red C05 lane-waiting "app view $vage min old: lanes waiting on the Lead are unseen -> Lead: read claude.ai/code with app-view.js and save it (lead-watch.sh app-view-read)"
   elif [ "$vage" -gt 15 ]; then fail C05 lane-waiting "app view $vage min old, waits unseen -> Lead: read claude.ai/code with app-view.js and save it (lead-watch.sh app-view-read)"
-  else parked=$(awk -F'\t' '$1 ~ /^cse_/ {print $1 "\t" $2}' "$PARK" 2>/dev/null | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}' 2>/dev/null); parked=${parked:-'{}'}
-    wl=$(jq -r --argjson pk "$parked" --argjson va "$vage" '.lanes[]
+  else parked=$(awk -F'\t' '$1 ~ /^(cse_|session_)/ {print $1 "\t" $2}' "$PARK" 2>/dev/null | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}' 2>/dev/null); parked=${parked:-'{}'}
+    wl=$(jq -r --argjson pk "$parked" --argjson va "$vage" '
+        def t: try (sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch null;   # any bad time: null, never an error
+        now as $now | .lanes[]
         | select(.state == "need_input" or (((.waits_for // "") | ascii_downcase | gsub("^\\s+|\\s+$"; "")) as $w | $w != "" and $w != "none"))
         | select((.title // "") | test("^(Lead |Founder desk|Enforcer)") | not)
-        | select(($pk[.session_id // ""] // "") as $p | $p == "" or ($p | sub("\\.[0-9]+"; "") | fromdateiso8601) < ((.last_message_at // "1970-01-01T00:00:00+00:00") | sub("\\+00:00$"; "Z") | sub("\\.[0-9]+"; "") | fromdateiso8601))
-        | "\((.idle_min // 0) + $va)\t\(.title[0:32])\t\((.waits_for // .state)[0:60])"' "$W/av.json" 2>/dev/null); jrc=$?
+        | (if .idle_min == null then null else .idle_min + $va end) as $age              # idle "?" = age unknown
+        | ((.last_message_at // "" | t) // (if $age == null then null else $now - $age * 60 end)) as $last
+        | ($pk[.session_id // ""] // "" | if . == "" then null else (t // 0) end) as $park  # unreadable park time: no park
+        | select($park == null or $last == null or $park < $last)                         # unknown last message: the park lifts
+        | "\(if $age == null then 999 else $age end)\t\(.title[0:32])\t\((if (.waits_for // "") == "" then .state else .waits_for end)[0:60])\(if $age == null then " (idle unknown)" else "" end)"' "$W/av.json" 2>/dev/null); jrc=$?
     if [ "$jrc" -ne 0 ]; then fail C05 lane-waiting "unreadable: the app view JSON (jq exit $jrc) -> Lead: save the app view again"
     else fw=$(awk -F'\t' 'tolower($3) ~ /^[[:space:]]*founder/' <<<"$wl"); wl=$(awk -F'\t' 'tolower($3) !~ /^[[:space:]]*founder/' <<<"$wl")
       f30=$(awk -F'\t' '$1 > 30 {printf "%s %sm (%s); ", $2, $1, $3}' <<<"$fw"); [ -n "$f30" ] && DESKL="waiting on the founder over 30 min: $f30"
@@ -274,6 +279,31 @@ if ! [[ "$WEEKLY" =~ ^[0-9]{1,3}$ ]]; then fail C15 weekly-plan "unreadable: --w
 elif [ "$WEEKLY" -gt 90 ]; then red C15 weekly-plan "weekly plan ${WEEKLY}% used (over 90) -> founder: plan the account switch"
 else pass C15 weekly-plan "weekly plan ${WEEKLY}% used"; fi
 
+# Founder push (reviewer round 4, findings 6 and 7): one push per red finding, again only when it changes or 60 min have
+# passed. Each red line's signature (its text without digits) and first push time ride in the stamp as
+# "red <Cnn>:<sig> at <epoch>"; the text is cut by characters, never mid-arrow or mid-emoji.
+REDS=""; PUSHTXT=""
+if [ "$reds" -gt 0 ]; then
+  PYPUSH=$(cat <<'PY'
+import hashlib, re, sys
+now, prev = int(sys.argv[1]), sys.argv[2]
+old = {m.group(1): int(m.group(2)) for m in re.finditer(r"red (C\d+:[0-9a-f]{8}) at (\d+)", prev)}
+keep, push = [], []
+for line in sys.stdin.read().splitlines():
+    m = re.match(r"FAIL (C\d+) red [^:]+: (.*) -> (.*)$", line)
+    if not m: continue
+    key = m.group(1) + ":" + hashlib.sha1(re.sub(r"\d+", "", m.group(2)).encode()).hexdigest()[:8]
+    at = old.get(key)
+    if at is None or now - at >= 3600: at = now; push.append(f"{m.group(1)} {m.group(2)} → {m.group(3)}")
+    keep.append(f"red {key} at {at}")
+text = " · ".join(push)
+print(" ".join(keep)); print((text[:180] + "…") if len(text) > 181 else text)
+PY
+)
+  out=$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | python3 -I -c "$PYPUSH" "$NOW" "$prev_msg")
+  REDS=$(sed -n 1p <<<"$out"); PUSHTXT=$(sed -n 2p <<<"$out")
+fi
+
 # Stamp for the lead-gap alarm (A530 (4)): one empty-tree commit on refs/heads/enforcer/stamp, message = the IST time,
 # parent = the previous stamp (fast-forward, never forced). Plumbing only: no working-tree or index change.
 st="stamp not pushed (--no-stamp)"
@@ -281,7 +311,7 @@ if [ "$STAMP" -eq 1 ]; then
   par=$(git rev-parse -q --verify 'refs/enforcer/stamp^{commit}' 2>/dev/null)
   et=$(git hash-object -t tree -w /dev/null)
   c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
-      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}")
+      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${REDS:+ $REDS}")
   if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
   else st="stamp push refused"; fail C00 stamp "refs/heads/enforcer/stamp push refused: the 45-min alarm will not see this run -> Lead: check the token and the ref"; fi
 fi
@@ -296,6 +326,6 @@ echo "🟡 still manual, Lead by hand ($((fails - reds))):"; [ -n "$yl" ] && sed
 echo "🔴 needs action ($reds):"; [ -n "$rl" ] && sed -E 's/^FAIL (C[0-9]+) red ([^:]+): (.*) -> (.*)$/  \1 \2: \4/' <<<"$rl"
 [ -n "$DESKL" ] && echo "DESK: 🔴 $DESKL"
 slot=0; case "$H" in 09|13|17|21) m=$((10#$MIN)); [ "$m" -ge 5 ] && [ "$m" -le 25 ] && slot=1;; esac   # the scheduled :14 run only
-if [ "$reds" -gt 0 ]; then echo "PUSH: 🔴 $(sed -E 's/^FAIL (C[0-9]+) red [^:]+: (.*) -> (.*)$/\1 \2 → \3/' <<<"$rl" | cut -c1-160 | head -2 | tr '\n' ' ')· 🟢 $pn/15 🟡 $((fails - reds))"
+if [ -n "$PUSHTXT" ]; then echo "PUSH: 🔴 $PUSHTXT · 🟢 $pn/15 🟡 $((fails - reds))"
 elif [ "$slot" -eq 1 ]; then echo "PUSH: Enforcer $IST IST: 🟢 $pn/15 automatic · 🟡 $((fails - reds)) manual ($(grep -oE '^FAIL C[0-9]+' <<<"$yl" | awk '{printf "%s ", $2}')) · 🔴 0: nothing for you"; fi
 exit "$fails"
