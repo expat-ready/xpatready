@@ -40,6 +40,7 @@ import { invoiceInScope } from "../reads/visibility.ts";
 import { liveParty } from "../live-party.ts";
 import type { MoneyVisibility } from "../../../../ports/money-visibility.ts";
 import type { RetainerVersionSignedPort } from "../../../../ports/retainer-signed.ts";
+import { prepareSignedBeforeYes, type CatchUpDeps } from "./deposit-request.ts";
 
 type Tx = Prisma.TransactionClient;
 const id = (what: string) => z.string().regex(UUID, `${what} is not an id.`);
@@ -90,7 +91,7 @@ export async function partyOf(tx: Tx | PrismaClient, firm: string, p: { personId
 export class TrustMoney {
   constructor(private readonly db: PrismaClient, private readonly audit: AuditPort<Tx>, private readonly clock: ClockPort, private readonly mail: MailPort | null,
     private readonly scopeOf: (ctx: StaffContext) => Promise<MoneyVisibility>, private readonly docs: DocumentRenderPort = new TrustDocuments(),
-    private readonly signedRead: RetainerVersionSignedPort<Tx> | null = null) {}
+    private readonly signedRead: RetainerVersionSignedPort<Tx> | null = null, private readonly catchUp: CatchUpDeps | null = null) {}
 
   /** GET /trust/answer: always answers, also with trust off (it is how trust is turned on). */
   async answer(ctx: StaffContext) {
@@ -109,9 +110,12 @@ export class TrustMoney {
         await tx.moneyPaymentSettings.update({ where: { firmId: f }, data: { trustAnswer: answer, trustAnsweredBy: by } });
         await this.audit.record(tx, { firmId: f, actor: by, action: "trust_money.answered", entity: "money_payment_settings", entityKey: f, summary: `Holds client money in trust: ${s.answer} → ${answer}.`, before: { answer: s.answer }, after: { answer } });
       }
+      // R1.60 part b (R13): moving to Yes prepares the deposit requests owed by retainers signed before it, in this
+      // transaction, after the answer's own audit line. Yes again changes nothing, so it prepares nothing (B4 besides).
+      const caughtUp = s.answer !== "YES" && answer === "YES" && this.catchUp ? await prepareSignedBeforeYes(tx, this.catchUp, f, by) : null;
       const held = answer === "NO" ? await heldOf(tx, f) : [];
       const message = held.length ? `${held.map((h) => `${h.currency} ${MONEY(h.amountMinor)} is held for ${h.cases} case${h.cases === 1 ? "" : "s"}.`).join(" ")} Trust screens stay visible until it is settled.` : undefined;
-      return { answer, held, ...(message ? { message } : {}) };
+      return { answer, held, ...(message ? { message } : {}), ...(caughtUp ? { depositRequestsPrepared: caughtUp.prepared.length, ...(caughtUp.held.length ? { depositRequestsHeld: caughtUp.held.length } : {}) } : {}) };
     });
   }
 

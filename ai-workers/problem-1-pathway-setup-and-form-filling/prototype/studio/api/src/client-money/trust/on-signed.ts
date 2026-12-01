@@ -72,6 +72,11 @@ export function taxInside(priceMinor: number, ratePpm: number): number {
 /** The listener: prepares the version's deposit request when it is due. Returns it, or null when nothing was written. */
 export async function prepareDepositOnSigning(tx: Tx, deps: DepositDeps, firmId: string, signed: RetainerSigned): Promise<Prepared> {
   if (depositRequestMode(firmId) === "OFF") return null;
+  // R1.60 part b (R13): the answer is read under a share lock on the firm's settings row, the row the Owner's answer
+  // locks for update. A signing and a Yes at the same moment then run one after the other: either this reads YES, or the
+  // Yes's catch-up (deposit-request.ts prepareSignedBeforeYes) reads this signature, committed. Never neither (READ COMMITTED: the locked
+  // read takes the newest answer). No settings row: trust is not on (nothing to lock).
+  await tx.$queryRaw`select 1 from money_payment_settings where firm_id = ${firmId}::uuid for share`;
   const [facts] = await tx.$queryRaw<{ answer: string | null; registered: boolean | null; inclusive: boolean | null; address: unknown }[]>`
     select s.trust_answer::text as answer, s.tax_registered as registered, s.prices_include_tax as inclusive, f.business_address as address
       from platform_firm f left join money_payment_settings s on s.firm_id = f.id where f.id = ${firmId}::uuid`;
@@ -106,3 +111,4 @@ export async function prepareDepositOnSigning(tx: Tx, deps: DepositDeps, firmId:
   if (deps.notifications) await deps.notifications.notify(tx, { staffId: signed.representativeStaffId }, NOTIFICATION_KIND.DEPOSIT_REQUEST_PREPARED, { kind: "trust-request", id });
   return { id, amountMinor, estimatedTaxMinor, currency: currency.data };
 }
+
