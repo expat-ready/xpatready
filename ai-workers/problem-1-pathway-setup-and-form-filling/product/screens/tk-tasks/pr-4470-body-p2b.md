@@ -21,22 +21,24 @@ Body (everything below the line):
 
 **Plan, as built.** Requirements from `task-spec.py PF-29c` and the shape's p2 row. **Split (the previous body's own rule, "past 800, split along the carried items"):** this PR is PF-29c whole; the shape's other p2 items move to **part 2c**, one PR: today's `CaseTask` after-filing items read-only in My Tasks (P-806 (1)), the "task assigned" notice through `NotificationPort`, `Idempotency-Key` on `POST /api/platform/tasks` (migration), N2-N4 from review-p1-r3.md, and #4421's carried items (merge chain to 64 steps, merged-away person refused, blank-looking padding rule, savepoint for a host error, emoji-safe name cut).
 
-**Done when** (`tests/check_tk3_task_queues.ts`, a pass and a fail each, on a fixed clock in America/Toronto; 24 checks):
+**Done when** (`tests/check_tk3_task_queues.ts`, a pass and a fail each, on a fixed clock in America/Toronto; 30 checks):
 * TK3-1: a task due 23:30 local is "Today" at 23:00 and "Overdue" at 00:01; the window filter agrees.
   * Mutation: windowOf's Overdue test `dueAt < e.now` made `dueAt < e.endOfToday` -> TK3-1 fails (exit 1)
 * TK3-2: across the 1 Nov DST change the order stays right (01:30 EDT before 01:15 EST) and the 25-hour Sunday's 23:30 task is still Today at 23:00 EST.
   * Mutation: `endOfToday` as today's midnight + 24 h -> TK3-2 fails (exit 1)
-* TK3-3: a Case Manager without `view.all` and `:assign` → 403 on Unassigned; with `:assign` only → 200.
+* TK3-3: a Case Manager without `view.all` and `:assign` → 403 on Unassigned; with `:assign` only → 200, and they open, take and bulk-assign what it lists (a task assigned to someone else stays 404).
   * Mutation: `|| s.keys.includes(KEY.assign)` dropped from `gateUnassigned` -> TK3-3 fails (exit 1)
-* TK3-4: a task on a case its assignee cannot see shows to the assignee as "Restricted", absent for another officer (and 404).
+  * Mutation: `canRead` without its `:assign` branch for open unassigned tasks -> TK3-3 fails (exit 1)
+* TK3-4: a task on a case its assignee cannot see shows to the assignee as "Restricted", absent for another officer (and 404); the record filters (`hostType`, `hostId`) never list it; a forged page link is 422.
   * Mutation: `views()` without `mine ||` (host-visible rows only) -> TK3-4 fails (exit 1)
+  * Mutation: the record filters without the visible-record restriction -> TK3-4 fails (exit 1)
 * TK3-5: bulk with one id of another firm → 404, nothing changed; on the firm's own two → 200, two audit lines.
   * Mutation: the bulk `unseen` refusal skipped -> TK3-5 fails (exit 1)
 * TK3-6: 201 ids → 400; 200 ids are read.
   * Mutation: `BULK_MAX = 201` -> TK3-6 fails (exit 1)
 * TK3-7: 10,000 tasks in the firm: My Tasks' first page in under 300 ms (median of 3), EXPLAIN shows `plat_task_firm_id_assignee_staff_id_status_due_at_idx`; reading every page gives each task once; another firm sees none.
   * Mutation: the cursor's same-due `id` tie-break dropped -> TK3-7 fails (exit 1; 842 of 858 tasks read)
-* Extras from the shape: TK3-8 a lead task is not in Unassigned, a firm task is; TK3-9 a Case Manager's badge names both numbers, a Case Officer's is `null`; TK3-10 Home's order, cap and total, bulk without the key 403, archive of an open task 409, soft archive of a done one, bulk reschedule in the task's zone.
+* Extras from the shape: TK3-8 a lead task is not in Unassigned, a firm task and a prospect task are; TK3-9 a Case Manager's badge names both numbers, a Case Officer's is `null`; TK3-10 Home's order, cap and total, bulk without the key 403, archive of an open task 409, soft archive of a done one, bulk reschedule in the task's zone, and to the same time changes nothing.
   * Mutation: lead tasks no longer left out of Unassigned -> TK3-8 fails (exit 1)
   * Mutation: the badge's `:assign` test dropped -> TK3-9 fails (exit 1)
   * Mutation: Home's urgent-first tier without URGENT -> TK3-10 fails (exit 1)
@@ -46,9 +48,12 @@ Stop after 3 tries on the same test, then a "Question for the tech lead" comment
 **Rules settled:** AG-13-5 (My Tasks; P-806 (3) my office zone over "firm TZ"), AG-13-6 (bulk, soft archive), AG-13-62 (Unassigned: view.all **or** assign; leads left out; visible hosts only), AG-13-67 (Restricted), AG-11-115 (Home), BR-3 (DST), BR-14 (audit per task), P-806 (2) (badge).
 
 **Checks and results.**
-* `tsx tests/check_tk3_task_queues.ts`: 24 passed, 0 failed (exit 0).
-* `run-suites.sh --changed origin/main..HEAD` selected ALL (a shared feature file), so per `/next` §4 I ran the task suites: `check_tk1_tasks.ts` 42/0 (exit 0), `check_tk3_task_queues.ts` 24/0 (exit 0), `check_tk4_task_hosts.ts` 23/1 (exit 1): **Pre-existing, environment**: TK7's `localtime` zone row gets 22023 instead of 23514 in this cloud container, and `origin/main` 5d3f8dd71 fails the same line here; untouched by this PR (CI's runner decides).
-* Mutations: 10 run, 10 killed (lines above).
+* `tsx tests/check_tk3_task_queues.ts`: 30 passed, 0 failed (exit 0).
+* `typecheck.mjs` (CI's, 12 GB heap): no new type errors (15 known), exit 0.
+* `run-suites.sh --changed origin/main..HEAD` selected ALL (a shared feature file), so per `/next` §4 I ran the task suites: `check_tk1_tasks.ts` 42/0 (exit 0), `check_tk3_task_queues.ts` 30/0 (exit 0), `check_tk4_task_hosts.ts` 23/1 (exit 1): **Pre-existing, environment**: TK7's `localtime` zone row gets 22023 instead of 23514 in this cloud container, and `origin/main` 5d3f8dd71 fails the same line here; untouched by this PR (CI's runner decides).
+* Mutations: 12 run, 12 killed (lines above).
+
+**Review round 1 (b333057ee):** reviewer Changes (`screens/tk-tasks/review-p2b-r1.md`), breaker Changes (`break-report-p2b-r1.md`); all fixed in c4975c07b. I1 / M1 and P1: one read rule, `Tasks.canRead` — assignee or maker; else the record visible and `view.all`, or `:assign` for an open unassigned task (AG-13-62) — used by one task's read, the lists and bulk. I2 / m2: a record filter keeps only tasks whose record the reader can see, total included. I3 / m1: page links only for due years 2000-2100, else 422. m3: Unassigned reads up to 2,000 rows (batches of at least 200) before giving a short page. m4: a bulk reschedule to the same time is no change. N1: the firm's zone is read only when the office's is not usable. N2: bulk runs under `FIRM_TX` (12 s). Review Q2: the prospect task is now tested (TK3-8).
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 415, unchanged.
 * Walk at 1440 px (P-352): not applicable, API only (no screen until p4); the queues' journey is walked through the routes in TK3.
 
@@ -62,6 +67,7 @@ Stop after 3 tries on the same test, then a "Question for the tech lead" comment
 
 **Questions** (each with my recommendation):
 1. **Unassigned's gate: `view.all` or `:assign`, not both.** PF-29c's Done when says "a Case Manager without `:view.all` → 403", but AG-13-62 says visible to holders of `view.all` **and to** holders of `:assign` (SA6-D6), and the approved concept and shape say "or". Requirements come first (AGENTS rule 2), so I built "or" and tested both sides. Recommend the Lead corrects the row's Done when line.
+3. **"Assigned by me" means "made by me"** (`createdBy`), the maker who always sees a Restricted task (AG-13-67). Concept BR-1's test says "a task I assigned"; counting whoever last assigned it would also widen who sees a Restricted task. Recommend keeping "made by me" here and a row for the assigner if the founder wants it (review Q3).
 2. **Part 2c for the rest of the shape's p2 row** (list above). Recommend yes: it keeps this PR under 800 lines of code and tests, as the previous body planned; I can take it next in this session.
 
 Duplicate check: searched open PRs ("PF-29c", "tasks/mine", "unassigned", "bulk"), BACKLOG.md's PF-29c row and main's code (`git grep tasks/mine`, `TaskQueries`); main has no task queue routes; the only PF-29c PR is this one. None.
