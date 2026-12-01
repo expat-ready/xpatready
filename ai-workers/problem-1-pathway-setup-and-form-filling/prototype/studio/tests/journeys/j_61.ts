@@ -253,10 +253,12 @@ try {
 
   // ---------------------------------------------------------------------------------------------- W8 and expires
   // Stand-in (said): a signing request for client B's retainer written by SQL with its time already past (sent 15 days ago,
-  // expired 1 day ago, Sample), as FO-6 would leave it on day 15; its token's sha256 by this journey's reading of FO-6.
+  // expired 1 day ago, Sample), as FO-6 would leave it on day 15. Its token has the door's shape (TOKEN_SHAPE in
+  // front-office/signing/door.ts: the firm id's 32 hex digits, a dot, 43 base64url characters), else the door answers its one
+  // "This link does not work." before reading the expiry; the signer row keeps the whole token's sha256, as service.ts writes it.
   await conflictCheck(B); await prepare(B, "1800", false);
   const [rb] = await retOf(B.id);
-  const T_EXP = randomBytes(24).toString("base64url"), sha = createHash("sha256").update(T_EXP).digest("hex");
+  const T_EXP = `${firmId.replace(/-/g, "")}.${randomBytes(32).toString("base64url")}`, sha = createHash("sha256").update(T_EXP).digest("hex");
   let expWritten = false;
   try {
     const vId = rb.versions.find((v) => v.n === rb.currentVersion)!.id;
