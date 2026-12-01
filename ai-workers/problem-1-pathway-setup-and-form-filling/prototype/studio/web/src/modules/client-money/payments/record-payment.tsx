@@ -36,7 +36,15 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
   // AG-6-69: "Received into" only while the answer is Yes (never Unanswered, never No); a card terminal is operating only.
   // Review I1: an answer not yet known (loading, refreshing for this opening, or failed) never lets a payment through without the
   // pick: Record waits, and a failed read says so in neutral words (no trust word: the answer may not be Yes) with Try again.
-  const answer = useTrustAnswer(open), answerKnown = answer.isSuccess && !answer.isFetching;
+  // Part 3 (break n2): "known" is this opening's own read of the answer, finished and successful; a background refresh
+  // afterwards (after any refusal the money keys are read again) never hides the pick or turns Record off.
+  // Known = a successful read that landed after this opening began (its time is past the opening's baseline); failed = this
+  // opening's read failed with no success since. The opening is noticed while rendering, never by a state change in an effect.
+  const answer = useTrustAnswer(open), [base, setBase] = React.useState({ open: false, data: 0, error: 0 });
+  if (open !== base.open) setBase({ open, data: answer.dataUpdatedAt, error: answer.errorUpdatedAt });
+  const answerKnown = open === base.open && answer.isSuccess && answer.dataUpdatedAt > base.data;
+  const read: "pending" | "ok" | "failed" = answerKnown ? "ok" : open === base.open && answer.errorUpdatedAt > base.error && !answer.isFetching ? "failed" : "pending";
+  const readAnswer = React.useCallback(async () => { const r = await answer.refetch(); return r.isSuccess ? r.data : undefined; }, [answer]);
   React.useEffect(() => { if (open) void answer.refetch(); }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps -- read afresh on each opening only
   const trustOn = answerKnown && answer.data?.answer === "YES", cardTerminal = method === "CARD_TERMINAL", sentInto: Into | "" = cardTerminal ? "OPERATING" : into;
   const [problem, setProblem] = React.useState<string | null>(null), [ask, setAsk] = React.useState<{ code: string; words: string } | null>(null);
@@ -49,13 +57,14 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
   // Break m1 (part 2): where the money went, as first sent on this key; a retry after "No answer yet" sends exactly that again,
   // never a value rebuilt from a trust answer that changed meanwhile.
   const sentIntoRef = React.useRef<Into | null>(null);
+  const [maybeDone, setMaybeDone] = React.useState(false);
   // Review round 2: the first field in error is focused after it renders (an effect, not a frame that may run before it).
   const [focusErr, setFocusErr] = React.useState(0);
   React.useEffect(() => { if (focusErr) document.querySelector<HTMLElement>('#record-payment-form [aria-invalid="true"]')?.focus(); }, [focusErr]);
   React.useEffect(() => {
     if (!open) return;
     key.current = newKey();   // a new opening is a new payment (FO-7s3a DW4)
-    setMethod(""); setAmount(""); setOn(defaultDay()); setReference(""); setInto(""); setErrors({}); setProblem(null); setAsk(null); setAcks({}); setDone(null); setKept(null); setUnsure(false); sentIntoRef.current = null;
+    setMethod(""); setAmount(""); setOn(defaultDay()); setReference(""); setInto(""); setErrors({}); setProblem(null); setAsk(null); setAcks({}); setDone(null); setKept(null); setUnsure(false); sentIntoRef.current = null; setMaybeDone(false);
   }, [open]);
   const dirty = !done && (!!method || !!amount || !!reference || !!into);
   /** Asked before any close (Close, Escape, X): never while Record is busy; after "No answer yet" it says what may have happened. */
@@ -63,14 +72,25 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
   const close = () => { if (mayClose()) onOpenChange(false); };   // break m1: the footer's Close asks too
 
   const send = async (extraAcks: Record<string, boolean> = acks) => {
-    if (sending.current || !answerKnown) return;
+    if (sending.current || (!answerKnown && !unsure)) return;   // review N3: a retry after "No answer yet" sends what it first sent
     const parsed = centsOf(amount);
     const bad = { method: method ? undefined : "Choose how the money was paid.", amount: "error" in parsed ? parsed.error : parsed.cents > MINOR_MAX ? `That amount is too large: at most ${money(MINOR_MAX, currency)}.` : undefined, on: on ? undefined : "Enter the date the money was received.",
       into: trustOn && !sentInto ? "Choose where the money arrived: the operating account or the trust account." : undefined };
     if (bad.method || bad.amount || bad.on || bad.into) { setErrors(bad); setProblem(null); setAsk(null); setFocusErr((n) => n + 1); return; }
     sending.current = true; setBusy(true); setErrors({}); setProblem(null); setAsk(null);
     try {
-      const intoNow: Into | null = unsure ? sentIntoRef.current : trustOn && sentInto ? sentInto : null;
+      // Part 3 (break m5): the answer may have changed while the panel was open (No → Yes elsewhere): it is read again before a
+      // new payment is sent, and a Yes the panel had not shown stops here and asks where the money arrived.
+      let yesNow = false;
+      if (!unsure) {
+        const fresh = await readAnswer();
+        if (!fresh) { setProblem(null); return; }
+        yesNow = fresh.answer === "YES";
+        if (yesNow && !sentInto) { setErrors({ into: "Choose where the money arrived: the operating account or the trust account." }); setFocusErr((n) => n + 1); return; }
+      }
+      // Review I1 (part 3): an explicit Trust pick is always sent, even if the answer turned No meanwhile, so the API refuses it
+      // in its words (TRUST_OFF, nothing saved); it is never dropped into operating without a word.
+      const intoNow: Into | null = unsure ? sentIntoRef.current : (yesNow || into === "TRUST") && sentInto ? sentInto : null;
       sentIntoRef.current = intoNow;
       const body = { method, amountMinor: (parsed as { cents: number }).cents, currency, receivedOn: on, ...(cleanReference(reference) ? { reference: cleanReference(reference) } : {}), ...(intoNow ? { receivedInto: intoNow } : {}), idempotencyKey: key.current, ...extraAcks };
       const r = Recorded.parse(await staffApi(`/front-office/money/invoices/${invoiceId}/payments`, { method: "POST", json: body }));
@@ -81,7 +101,7 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
       // Break m1 (part 2): after "No answer yet", the key already used means this opening's payment was most likely recorded:
       // never "Nothing was saved" with the fields unlocked; it stays held and says to check the invoice.
       else if (unsure && x instanceof StaffApiError && x.status === 409 && x.problem.code === "KEY_USED") {
-        setProblem("This payment may already be recorded: the invoice shows it if it was. Close this panel and check the invoice before recording it again.");
+        setProblem(null); setMaybeDone(true);   // break m7: said under "No answer yet" (warn), never under "Not recorded"
         await qc.invalidateQueries({ queryKey: ["fo", "money"] });
       }
       // Break round 2 M1: a 5xx may come after the payment was saved (a gateway time-out, the answer's own read): not a refusal
@@ -89,7 +109,7 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
         setUnsure(false);
         setErrors({ method: x.field("method") ?? undefined, amount: x.field("amountMinor") ? `Enter an amount in ${currency}, for example 100.00.` : undefined, on: x.field("receivedOn") ?? undefined, reference: x.field("reference") ?? undefined, into: x.field("receivedInto") ?? undefined });
         setProblem(x.message);
-        await qc.invalidateQueries({ queryKey: ["fo", "money"] });   // a refusal may mean the invoice changed elsewhere: read it again
+        void qc.invalidateQueries({ queryKey: ["fo", "money"] });   // a refusal may mean the invoice changed elsewhere: read it again (part 3, n2: Record is not held while it is read)
       } else { setUnsure(true); setProblem(null); await qc.invalidateQueries({ queryKey: ["fo", "money"] }); }
     } finally { sending.current = false; setBusy(false); }
   };
@@ -109,7 +129,7 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
     <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} confirmClose={mayClose}
       title="Record payment" description={`On ${number}. Balance due: ${money(dueMinor, currency)}. Money over the balance is recorded in full.`}
       footer={done ? <Button onClick={() => onOpenChange(false)} data-pay-close>Done</Button>
-        : <><Button variant="ghost" disabled={busy} onClick={close}>Close</Button><Button type="submit" form="record-payment-form" busy={busy || answer.isFetching} disabled={busy || !answerKnown} data-pay-save>Record</Button></>}>
+        : <><Button variant="ghost" disabled={busy} onClick={close}>Close</Button><Button type="submit" form="record-payment-form" busy={busy || (read === "pending" && !unsure)} disabled={busy || maybeDone || (!answerKnown && !unsure)} data-pay-save>Record</Button></>}>
       {done ? (
         <div ref={doneBox} tabIndex={-1} className="flex flex-col gap-3 outline-none" data-pay-done>
           <Notice tone="ok" title="Payment recorded"><span data-pay-receipt>{recordedWords(done, party)}</span></Notice>
@@ -140,8 +160,8 @@ export function RecordPaymentPanel({ open, onOpenChange, invoiceId, number, curr
       ) : (
         <form id="record-payment-form" className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void send(); }} noValidate>
           {problem ? <Notice tone="danger" title="Not recorded"><span data-pay-problem>{problem}</span></Notice> : null}
-          {answer.isError && !answer.isFetching ? <Notice tone="danger" title="Not ready to record" action={<Button variant="outline" onClick={() => void answer.refetch()} data-pay-settings-retry>Try again</Button>}><span data-pay-settings-error>This firm's payment settings could not be loaded, so this payment can't be recorded yet. Nothing was saved.</span></Notice> : null}
-          {unsure ? <Notice tone="warn" title="No answer yet"><span data-pay-unsure>No answer came back, so this payment may already be recorded. Press Record again: it is recorded once at most. The fields stay as they were sent.</span></Notice> : null}
+          {read === "failed" && !unsure ? <Notice tone="danger" title="Not ready to record" action={<Button variant="outline" onClick={() => void readAnswer()} data-pay-settings-retry>Try again</Button>}><span data-pay-settings-error>This firm's payment settings could not be loaded, so this payment can't be recorded yet. Nothing was saved.</span></Notice> : null}
+          {unsure ? <Notice tone="warn" title="No answer yet"><span data-pay-unsure>{maybeDone ? "This payment may already be recorded: the invoice shows it if it was. Close this panel and check the invoice before recording it again." : "No answer came back, so this payment may already be recorded. Press Record again: it is recorded once at most. The fields stay as they were sent."}</span></Notice> : null}
           {ask ? <Notice tone="warn" title="Check before recording" action={<Button busy={busy} onClick={anyway} data-pay-anyway>Record anyway</Button>}><span data-pay-ask={ask.code}>{ask.words}</span></Notice> : null}
           <Field label="Method" error={errors.method}>
             <Select value={method} disabled={unsure} onChange={(e) => { const m = e.target.value as Method; setMethod(m); if (m === "CARD_TERMINAL") setInto((i) => (i === "TRUST" ? "" : i)); setErrors((x) => ({ ...x, method: undefined })); setAsk(null); }} data-pay-method>
