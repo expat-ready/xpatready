@@ -5,6 +5,8 @@
 # matches at any depth; the last matching line wins. The paths mirror .claude/approvals.yml's risky rules (P-849).
 
 # Default: no owner, so routine PRs never wait on a person (P-858 until production).
+# Known breadth (review round 1): *role*, *trust*, *money*, *fees* also match product .md records (for example
+# research-roles-*.md). Accepted for the draft; narrow them to the studio tree before the Code Owner rule turns Active.
 
 # Money: client money, fees, payments, trust, invoices, billing, plans, entitlements (approvals.yml rule 2)
 *client-money*      @expat-ready/code-owners
