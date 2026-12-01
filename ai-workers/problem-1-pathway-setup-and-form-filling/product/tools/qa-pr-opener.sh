@@ -10,8 +10,9 @@
 #      no workflows, no symlinks or submodules;
 #   3. the branch has no open PR, and no PR someone closed without merging (their call stands).
 # Title = that subject (cut to 256 characters). Body = product/qa/pr-body/<branch-slug>.md at the commit (slug: branch
-# minus "claude/", "/" -> "-") if present, text and under 60 KB; else the branch's commit messages (in a text block, so
-# no @-mention notifies anyone) plus the "Done when:" and "Duplicate check:" lines of their bodies.
+# minus "claude/", "/" -> "-") if present, text and under 60 KB; else the branch's commit messages (in a text block) plus
+# the "Done when:" and "Duplicate check:" lines of their bodies (their text in inline code), so no @-mention notifies
+# anyone and no "closes #n" closes anything.
 # It never labels and never approves (P-277: reviewer line, then label).
 # GitHub's limits: GITHUB_TOKEN starts no workflow run, so the new PR has no checks until the lane's next push from its
 # own token; and POST /pulls needs the repository setting "Allow GitHub Actions to create and approve pull requests"
@@ -26,7 +27,9 @@ TMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 skip() { echo "qa-pr-opener: no PR — $*"; exit 0; }
 
 case "$BRANCH" in claude/*) ;; *) skip "branch $BRANCH is not claude/**";; esac
-subject=$(git log -1 --format=%s "$SHA") || { echo "qa-pr-opener: commit $SHA not found"; exit 1; }
+# force-pushed or deleted before this run fetched: the newer push has its own run, and a deleted branch needs no PR
+git cat-file -e "$SHA^{commit}" 2>/dev/null || skip "commit $SHA is no longer on the branch (force-pushed or deleted)"
+subject=$(git log -1 --format=%s "$SHA") || { echo "qa-pr-opener: commit $SHA not readable"; exit 1; }
 case "$subject" in qa:*[![:space:]]*) ;; *) skip "newest commit subject does not start with 'qa:' and a summary ($subject)";; esac
 
 git rev-parse -q --verify "origin/$BASE^{commit}" >/dev/null || { echo "qa-pr-opener: origin/$BASE not fetched"; exit 1; }
@@ -69,8 +72,8 @@ else
       | sed 's/```/` ` `/g' | head -c 50000
     echo '```'
     for k in 'Done when:' 'Duplicate check:'; do
-      line=$(grep -m1 "^$k" "$TMP/qa-pr-log" | head -c 4000 || true)
-      [ -n "$line" ] && printf '\n%s\n' "$line"
+      line=$(grep -m1 "^$k" "$TMP/qa-pr-log" | head -c 4000 | tr -d '`' || true)
+      [ -n "$line" ] && printf '\n%s `%s`\n' "$k" "$(sed "s/^$k[[:space:]]*//" <<< "$line")"
     done
   } > "$TMP/qa-pr-body"
 fi

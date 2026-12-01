@@ -51,7 +51,7 @@ ok "qa commit, qa paths only, no PR -> opens one" "$( [ $rc = 0 ] && opened && e
 ok "title is the newest commit subject" "$( [ "$(field .title)" = "qa: add the j_6 replay" ] && echo 1)" "$(field .title)"
 ok "head and base" "$( [ "$(field .head) $(field .base)" = "claude/qa-one main" ] && echo 1)" "$(field .head) $(field .base)"
 body=$(field .body)
-ok "body carries Done when and Duplicate check lines" "$(grep -qx 'Done when: CAPABILITIES row R1.55 reads Works.' <<< "$body" && grep -qx 'Duplicate check: no open PR names R1.55.' <<< "$body" && echo 1)" "$body"
+ok "body carries Done when and Duplicate check lines" "$(grep -qx 'Done when: `CAPABILITIES row R1.55 reads Works.`' <<< "$body" && grep -qx 'Duplicate check: `no open PR names R1.55.`' <<< "$body" && echo 1)" "$body"
 ok "body lists every commit, no attribution trailer" "$(grep -q 'qa: after-merge' <<< "$body" && grep -q 'qa: add the j_6' <<< "$body" && ! grep -q Co-Authored-By <<< "$body" && echo 1)" "$body"
 ok "never labels or approves (only one POST, to /pulls, with no label field)" "$( [ "$(wc -l < "$FX/log")" = 1 ] && [ "$(field 'has("labels")')" = false ] && echo 1)" "$(cat "$FX/log")"
 
@@ -124,6 +124,12 @@ branch claude/qa-long; commit "$P/product/qa/r.md" "$long"$'\n\nping @someone, F
 prs; run claude/qa-long
 ok "a long subject is cut to 256 characters" "$(opened && [ "$(field '.title | length')" = 256 ] && echo 1)" "$out"
 ok "commit text sits in a text block (no @-mention notifies)" "$(field .body | awk '/^```text/{f=1;next} /^```/{f=0} f && /@someone/{x=1} END{exit !x}' && echo 1)" "$(field .body)"
+
+branch claude/qa-at; commit "$P/product/qa/r.md" $'qa: at\n\nDone when: ok @someone closes #2 `x`'
+prs; run claude/qa-at
+ok "a Done when line's text sits in inline code (no mention, no 'closes #2')" "$(field .body | grep -qx 'Done when: `ok @someone closes #2 x`' && echo 1)" "$(field .body)"
+prs; : > "$FX/log"; out=$(cd "$R" && REPO=o/r BRANCH=claude/qa-at SHA=1234567890123456789012345678901234567890 RUNNER_TEMP="$T" bash "$TOOLS/qa-pr-opener.sh" 2>&1); rc=$?
+ok "a commit gone by a force-push or deletion -> no PR, exit 0" "$( [ $rc = 0 ] && ! opened && grep -q 'no longer on the branch' <<< "$out" && echo 1)" "rc=$rc $out"
 
 branch claude/qa-403; commit "$P/product/qa/r.md" "qa: refused"
 prs; : > "$FX/log"; REFUSE=1 run claude/qa-403
