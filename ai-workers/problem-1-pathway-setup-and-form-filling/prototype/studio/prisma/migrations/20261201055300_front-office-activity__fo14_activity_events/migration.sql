@@ -87,8 +87,17 @@ CREATE TRIGGER "fo_activity_person" BEFORE INSERT ON "fo_portal_activity_event" 
 CREATE TRIGGER "fo_update_person" BEFORE INSERT ON "fo_client_update" FOR EACH ROW EXECUTE FUNCTION fo_activity_person_ok();
 
 -- Insert-only: an event is a record of what the client did; it is never changed or removed.
+-- One narrow exception (Lead 11's ruling on #3701, PF-21d 2b-2's for notes): the person's claimed erasure turns a "Tell the
+-- client" message's words into 'Erased.', nothing else (fo_compliance_erasure_names asks the claim, its time and the firm).
 CREATE FUNCTION fo_activity_kept() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
+  IF TG_TABLE_NAME = 'fo_client_update' AND TG_OP = 'UPDATE' THEN   -- nested: only fo_client_update's row has these fields
+    IF NEW."body" = 'Erased.' AND fo_compliance_erasure_names(OLD."firm_id", OLD."person_id")
+       AND (NEW."id", NEW."firm_id", NEW."person_id", NEW."case_id", NEW."sent_by", NEW."outbox_id", NEW."state", NEW."reason", NEW."request_key", NEW."request_hash", NEW."created_at")
+           IS NOT DISTINCT FROM (OLD."id", OLD."firm_id", OLD."person_id", OLD."case_id", OLD."sent_by", OLD."outbox_id", OLD."state", OLD."reason", OLD."request_key", OLD."request_hash", OLD."created_at") THEN
+      RETURN NEW;
+    END IF;
+  END IF;
   RAISE EXCEPTION '%: written once, never changed or removed (% refused)', TG_TABLE_NAME, TG_OP USING ERRCODE = 'insufficient_privilege';
 END $fn$;
 CREATE TRIGGER "fo_activity_kept" BEFORE UPDATE OR DELETE ON "fo_portal_activity_event" FOR EACH ROW EXECUTE FUNCTION fo_activity_kept();
@@ -96,6 +105,7 @@ CREATE TRIGGER "fo_activity_no_truncate" BEFORE TRUNCATE ON "fo_portal_activity_
 CREATE TRIGGER "fo_update_kept" BEFORE UPDATE OR DELETE ON "fo_client_update" FOR EACH ROW EXECUTE FUNCTION fo_activity_kept();
 CREATE TRIGGER "fo_update_no_truncate" BEFORE TRUNCATE ON "fo_client_update" FOR EACH STATEMENT EXECUTE FUNCTION fo_activity_kept();
 REVOKE UPDATE, DELETE, TRUNCATE ON "fo_portal_activity_event", "fo_client_update" FROM xr_data;
+GRANT UPDATE ("body") ON "fo_client_update" TO xr_data;   -- the erasure exception's one column; the trigger above refuses every other update
 
 -- PF-12's wall (forced policy naming the session's firm; the firm-first gate before the area's own triggers).
 ALTER TABLE "fo_portal_activity_event" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
