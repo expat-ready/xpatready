@@ -10,11 +10,13 @@ import { TZDate } from "@date-fns/tz";
 import { z } from "zod";
 import type { AuditPort } from "../../../../ports/audit.ts";
 import type { OfficeClockPort } from "../../../../ports/offices.ts";
+import { NOTIFICATION_KIND, type NotificationPort } from "../../../../ports/notifications.ts";
 import { firmScope, notInFirm } from "../firm-scope.ts";
 import { fieldsOf, FIELD_ERROR_STATUS, idParam } from "../http/input.ts";
 import { forbidden, type StaffContext } from "../identity/keys.ts";
 import { TIME_ZONE } from "../settings.ts";
 import { holdsKey } from "../identity/catalogue.ts";
+import { lockRequestKey, requestHash } from "../idempotency.ts";
 import { CONTEXT_TYPES, HOST_TYPES, refKey, type HostView, type TaskHosts } from "./hosts.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -30,26 +32,29 @@ const CONTROL = HIDDEN;
 const LONG_CONTROL = { test: (s: string) => HIDDEN.test(s.replace(/[\t\n\r]/g, "")) };
 const HAS_WORD = (s: string) => /[\p{L}\p{N}]/u.test(s.replace(/[\u115f\u1160\u3164\uffa0]/g, ""));
 const chars = (s: string) => [...s].length;
-const tidy = (s: string) => s.normalize("NFC").trim();
+/** #4421 carried item: blank-looking padding (no-break, ideographic and Hangul fillers, blank braille) is trimmed with
+ *  ordinary spaces; zero-width and other hidden characters stay refused (HIDDEN), never silently dropped. */
+const tidy = (s: string) => s.normalize("NFC").replace(/^[\s\u115f\u1160\u3164\uffa0\u2800]+|[\s\u115f\u1160\u3164\uffa0\u2800]+$/gu, "");
 
 /** A title: what needs doing, 1-200 characters on one line (AG-13-1). */
 const Title = z.string().transform(tidy).pipe(z.string().refine((s) => s.length > 0 && HAS_WORD(s), "Write what needs doing (up to 200 characters)").refine((s) => chars(s) <= 200, "Write what needs doing (up to 200 characters)").refine((s) => !CONTROL.test(s), "One line, no hidden characters"));
 const Description = z.string().nullish().transform((v) => (v == null || !tidy(v) ? null : v.normalize("NFC").trimEnd())).refine((v) => v === null || chars(v) <= 5000, "Details: up to 5,000 characters").refine((v) => v === null || !LONG_CONTROL.test(v), "No hidden characters");
-const Category = z.string().nullish().transform((v) => (v == null || !tidy(v) ? null : tidy(v))).refine((v) => v === null || chars(v) <= 40, "A category: up to 40 characters").refine((v) => v === null || !CONTROL.test(v), "One line, no hidden characters").refine((v) => v === null || HAS_WORD(v), "A category needs a letter or a digit");
-/** Review r2 M2: a zone the firm's setting accepts (settings.ts TIME_ZONE: Asia/Kolkata and Asia/Calcutta), or a listed name in any case. */
-const LISTED = new Map(Intl.supportedValuesOf("timeZone").map((z0) => [z0.toLowerCase(), z0] as const));
-const zoneRule = (z0: string) => TIME_ZONE.schema.safeParse(z0).success;
-export const canonicalZone = (z0: unknown): string | null => {
-  if (typeof z0 !== "string" || z0.length > 64) return null;
-  if (zoneRule(z0)) return z0;
-  const listed = LISTED.get(z0.toLowerCase());
-  return listed && zoneRule(listed) ? listed : null;
-};
+// Only an ordinary-blank category is "none"; one of blank-looking characters alone stays refused (break p2a m3).
+const Category = z.string().nullish().transform((v) => (v == null || !v.trim() ? null : tidy(v))).refine((v) => v === null || chars(v) <= 40, "A category: up to 40 characters").refine((v) => v === null || !CONTROL.test(v), "One line, no hidden characters").refine((v) => v === null || HAS_WORD(v), "A category needs a letter or a digit");
+/** A zone is one both sides know (#3635 review r2 M2, break m1; p1 review r3 N2, N4): a region name or UTC that the firm's
+ *  setting accepts (settings.ts TIME_ZONE) and PostgreSQL lists (pg_timezone_names), kept as IANA spells it (Asia/Kolkata
+ *  stays Asia/Kolkata; a retired name such as US/Pacific-New is in neither), matched in any letter case ("utc",
+ *  "asia/kolkata"). The table's shape check (migration 20261130211100) is the same pattern. */
+const ZONE_SHAPE = /^([A-Z][A-Za-z]*(\/[A-Za-z0-9_+-]+)+|UTC)$/;
+const zoneRule = (z0: string) => ZONE_SHAPE.test(z0) && TIME_ZONE.schema.safeParse(z0).success;
+export type ZoneNames = Map<string, string>;
+/** One zone from the list, by any letter case, or null. */
+export const zoneIn = (names: ZoneNames, z0: unknown): string | null => (typeof z0 === "string" && z0.length <= 64 ? names.get(z0.toLowerCase()) ?? null : null);
 /** A due date in a zone (the record's office zone when none is named): a date, and a time or the end of that day. */
 const Due = z.strictObject({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A date as 2026-11-25"),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "A time as 17:30").nullish(),
-  zone: z.string().max(64).nullish().transform((v) => (v == null ? v : canonicalZone(v) ?? v)).refine((v) => v == null || canonicalZone(v) !== null, "A time zone from the list"),
+  zone: z.string().max(64, "A time zone from the list").nullish(),   // checked against the list in zoneOf (PostgreSQL's names)
 }).refine((d) => { const [y, m, day] = d.date.split("-").map(Number); const t = new Date(Date.UTC(y!, m! - 1, day!)); return t.getUTCFullYear() === y && t.getUTCMonth() === m! - 1 && t.getUTCDate() === day && y! >= 2000 && y! <= 2100; }, { message: "A real date between 2000 and 2100", path: ["date"] });
 const StaffId = z.string().regex(UUID, "A staff member of this firm").transform((s) => s.toLowerCase());
 const Version = z.number().int().min(1);
@@ -66,6 +71,9 @@ export const CancelTask = z.strictObject({ version: Version, reason: z.string().
 
 const refused = (detail: string, fields: Record<string, string> = {}): never => {
   throw new HttpException({ type: "https://expatready.local/problems/task-refused", title: "Task not saved", status: FIELD_ERROR_STATUS, detail, code: "INVALID", fields }, FIELD_ERROR_STATUS);
+};
+const keyReused = (): never => {
+  throw new HttpException({ type: "https://expatready.local/problems/idempotency-key-reused", title: "Request key already used", status: FIELD_ERROR_STATUS, detail: "This request key was already used for a different task.", code: "IDEMPOTENCY_KEY_REUSED" }, FIELD_ERROR_STATUS);
 };
 const conflict = (detail: string, extra: Record<string, unknown> = {}): never => {
   throw new HttpException({ type: "https://expatready.local/problems/task-conflict", title: "Task not changed", status: 409, detail, ...extra }, 409);
@@ -94,7 +102,9 @@ const valuesOf = (r: Row) => ({ title: r.title, description: cut(r.description),
   priority: r.priority, status: r.status, cancelReason: r.cancelReason, hostType: r.hostType, host: r.hostId, contextType: r.contextType, context: r.contextId, version: r.version });
 
 export type { Row as TaskRow };
-export type TaskDeps = { db: PrismaClient; audit: AuditPort<Tx>; hosts: TaskHosts; offices: OfficeClockPort; now?: () => Date };
+/** Marks a create answered from an earlier request with the same Idempotency-Key (the route answers 200, not 201). */
+export const REPEATED: unique symbol = Symbol("repeated");
+export type TaskDeps = { db: PrismaClient; audit: AuditPort<Tx>; hosts: TaskHosts; offices: OfficeClockPort; now?: () => Date; notify?: NotificationPort<Tx> };
 
 export class Tasks {
   constructor(private readonly deps: TaskDeps) {}
@@ -164,19 +174,30 @@ export class Tasks {
     if (!p || p.status !== "ACTIVE") refused("Choose an active member of your firm.", { assigneeStaffId: p ? "This person is not active: choose someone else." : "Choose a member of your firm." });
   }
 
-  /** Break m1: a zone this runtime knows but PostgreSQL does not (US/Pacific-New) would fail the row's check: asked first. */
-  private async dbKnows(zone: string): Promise<boolean> { try { await this.deps.db.$queryRaw`select now() at time zone ${zone}`; return true; } catch { return false; } }
-  /** The first of these zones known by its canonical name, else my office's, else the firm's, else UTC. */
+  /** The zone list, read once per process from PostgreSQL (p1 review r3 N4: a failed read is an error, never "unknown";
+   *  the next call reads again). */
+  private names: Promise<ZoneNames> | null = null;
+  zoneNames(): Promise<ZoneNames> {
+    this.names ??= this.deps.db.$queryRaw<{ name: string }[]>`select name from pg_timezone_names`
+      .then((rows) => new Map(rows.map((r) => r.name).filter(zoneRule).map((n) => [n.toLowerCase(), n] as const)))
+      .catch((e: unknown) => { this.names = null; throw e; });
+    return this.names;
+  }
+  /** The named zone (422 when it is not on the list), else the first given one on the list (the task's, the record's), else
+   *  my office's, else the firm's; neither on the list → 422 (p1 review r3 N2: never a 500 from the table's check). */
   private async zoneOf(s: StaffContext, named: string | null | undefined, ...given: (string | null | undefined)[]): Promise<string> {
-    if (named != null) { const c = canonicalZone(named); return c && (await this.dbKnows(c)) ? c : refused("Please check the highlighted details.", { due: "Choose a time zone from the list." }); }
-    for (const z0 of given) { const c = canonicalZone(z0); if (c && (await this.dbKnows(c))) return c; }
-    return canonicalZone(await this.deps.offices.zoneFor(s.firmId, await this.deps.offices.officeOfStaff(s.firmId, s.staffId))) ?? refused("Choose a time zone for this due date.", { due: "Name a time zone: your office's is not one on the list." });
+    const names = await this.zoneNames();
+    if (named != null) return zoneIn(names, named) ?? refused("Please check the highlighted details.", { due: "Choose a time zone from the list." });
+    for (const z0 of given) { const c = zoneIn(names, z0); if (c) return c; }
+    return zoneIn(names, await this.deps.offices.zoneFor(s.firmId, await this.deps.offices.officeOfStaff(s.firmId, s.staffId)))
+      ?? refused("Choose a time zone for this due date.", { due: "Name a time zone: your office's is not one on the list." });
   }
 
   /** PF-29c (P-806 (3), BR-2): the reader's own office zone, else the firm's, else UTC; read before any transaction. */
   async readerZone(s: StaffContext): Promise<string> {
     // Review N1: the firm's zone is read only when the office's is not usable.
-    for (const read of [async () => this.deps.offices.zoneFor(s.firmId, await this.deps.offices.officeOfStaff(s.firmId, s.staffId)), () => this.deps.offices.zoneFor(s.firmId, null)]) { const c = canonicalZone(await read()); if (c && (await this.dbKnows(c))) return c; }
+    const names = await this.zoneNames();
+    for (const read of [async () => this.deps.offices.zoneFor(s.firmId, await this.deps.offices.officeOfStaff(s.firmId, s.staffId)), () => this.deps.offices.zoneFor(s.firmId, null)]) { const c = zoneIn(names, await read()); if (c) return c; }
     return "UTC";
   }
 
@@ -185,8 +206,11 @@ export class Tasks {
     return this.view(row, host ?? "RESTRICTED", row.assigneeStaffId ? (await this.people(this.deps.db, s.firmId, [row.assigneeStaffId])).get(row.assigneeStaffId) ?? null : null);
   }
 
-  /** POST: a new task on a host the maker can see now (agent/task:create; the route checks the key). 201. */
-  async create(s: StaffContext, body: unknown): Promise<TaskView> {
+  /** POST: a new task on a host the maker can see now (agent/task:create; the route checks the key). 201. With an
+   *  Idempotency-Key (STANDARDS §4, platform/idempotency.ts; optional here: a caller without one makes a task each time),
+   *  a repeat by the same person with the same body answers the task the first request made (marked REPEATED), and the
+   *  same key with another body or person is 422 IDEMPOTENCY_KEY_REUSED; the key is per firm. */
+  async create(s: StaffContext, body: unknown, key?: string): Promise<TaskView & { [REPEATED]?: true }> {
     const b = parse(CreateTask, body);
     const firmId = firmScope(s.firmId).firmId;
     const isFirm = b.host.type === "firm";
@@ -197,16 +221,30 @@ export class Tasks {
     const seen = await this.deps.hosts.see(s, [{ type: b.host.type, id: hostId ?? firmId, contextType, contextId }], this.deps.db);
     const host = seen.get(`${b.host.type}|${refKey({ id: hostId ?? firmId, contextType, contextId })}`);
     if (!host) return notInFirm("record");
+    // #4421 carried item: a person merged into another takes no new task; the survivor does (its old tasks still read).
+    if (host.retired) refused("This record was merged into another. Add the task there.", { host: "Merged into another record: open that one." });
     if (b.assigneeStaffId && b.assigneeStaffId !== s.staffId && !this.has(s, KEY.assign)) forbidden("Only people who can assign tasks can give a task to someone else.");
     const zone = b.due ? await this.zoneOf(s, b.due.zone, host.zone) : null;
+    const hash = key === undefined ? null : requestHash(body);
     return this.deps.db.$transaction(async (tx) => {
+      if (key !== undefined) {
+        await lockRequestKey(tx, "plat.task.create", firmId, key);
+        const first = await tx.platTask.findFirst({ where: firmScope(firmId, { requestKey: key }) });
+        if (first) {
+          if (first.requestHash !== hash || first.createdBy !== this.actor(s)) keyReused();
+          const v = this.view(first, (await this.hostsOf(s, [first], tx)).get(first.id) ?? "RESTRICTED", first.assigneeStaffId ? (await this.people(tx, firmId, [first.assigneeStaffId])).get(first.assigneeStaffId) ?? null : null);
+          return { ...v, [REPEATED]: true as const };
+        }
+      }
       if (b.assigneeStaffId) await this.activeStaff(tx, firmId, b.assigneeStaffId);
       const row = await tx.platTask.create({ data: {
+        requestKey: key ?? null, requestHash: hash,
         firmId, hostType: b.host.type, hostId, contextType, contextId, title: b.title, description: b.description ?? null, category: b.category ?? null,
         assigneeStaffId: b.assigneeStaffId ?? null, assignedBy: b.assigneeStaffId ? this.actor(s) : null,
         dueAt: b.due && zone ? dueInstant(b.due, zone) : null, dueZone: zone, priority: b.priority ?? "MEDIUM", createdBy: this.actor(s),
       } });
       await this.audit(tx, s, row, "plat.task.create", "Task added", null);
+      await this.told(tx, s, row.id, row.assigneeStaffId);
       return this.view(row, host, row.assigneeStaffId ? (await this.people(tx, firmId, [row.assigneeStaffId])).get(row.assigneeStaffId) ?? null : null);
     });
   }
@@ -263,7 +301,11 @@ export class Tasks {
 
   /** POST complete: Done (the assignee, or agent/task:edit with the host visible). */
   async complete(s: StaffContext, id: string, body: unknown): Promise<TaskView> {
-    const b = (idParam(id, "task"), parse(VersionOnly, body));
+    idParam(id, "task");
+    // P-806 (1): an after-filing case item is listed in My Tasks but done on its filing page, never here.
+    if (UUID.test(id) && !(await this.deps.db.platTask.findFirst({ where: firmScope(s.firmId, { id: id.toLowerCase() }), select: { id: true } })) && (await this.deps.hosts.isCaseItem(s, id.toLowerCase(), this.deps.db)))
+      conflict("Complete on the filing page.", { code: "CASE_ITEM" });
+    const b = parse(VersionOnly, body);
     return this.change(s, id, b.version, "plat.task.complete", "Task done", async (row, host) => {
       if (!(row.assigneeStaffId === s.staffId || (this.has(s, KEY.edit) && host))) forbidden("Only the person it is assigned to, or someone who can change tasks, can mark it done.");
       if (!(OPEN_STATUSES as readonly string[]).includes(row.status)) conflict("This task is already closed.");
@@ -305,10 +347,17 @@ export class Tasks {
       if (n.count === 0) conflict(CHANGED, { code: "STALE" });
       const after = await tx.platTask.findFirstOrThrow({ where: firmScope(s.firmId, { id: row.id }) });
       await this.audit(tx, s, after, action, summary, row);
+      if (after.assigneeStaffId !== row.assigneeStaffId) await this.told(tx, s, after.id, after.assigneeStaffId);
       return this.view(after, host ?? "RESTRICTED", after.assigneeStaffId ? (await this.people(tx, s.firmId, [after.assigneeStaffId])).get(after.assigneeStaffId) ?? null : null);
     });
   }
 
+  /** PF-29c part 2c: the new assignee is told "a task was given to you" (TASK_ASSIGNED), in the change's transaction, when
+   *  someone else gave it (never for Take it or a task I give myself); ids only (AG-7-39 r10); no port, no notice. */
+  async told(tx: Tx, s: StaffContext, taskId: string, to: string | null | undefined): Promise<void> {
+    if (!to || to === s.staffId || !this.deps.notify) return;
+    await this.deps.notify.notify(tx, { staffId: to }, NOTIFICATION_KIND.TASK_ASSIGNED, { kind: "task", id: taskId });
+  }
   audit(tx: Tx, s: StaffContext, after: Row, action: string, summary: string, before: Row | null) {
     return this.deps.audit.record(tx, { firmId: s.firmId, actor: this.actor(s), action, entity: "plat_task", entityKey: after.id, summary,
       detail: { taskId: after.id, hostType: after.hostType, version: after.version, status: after.status }, before: before ? valuesOf(before) : null, after: valuesOf(after) });

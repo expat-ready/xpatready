@@ -1,11 +1,10 @@
 // platform-tasks.prisma — the firm's tasks (PF-29a, R1.75; one file per area, DB-SPLIT). Owner: the R1.75 screens lane.
-// Migration 20261130045200_platform-tasks__pf29a_plat_task holds the rules Prisma cannot say. Written only by api/src/platform/tasks/.
+// Migrations 20261130045200 (PF-29a), 20261130211100 (PF-29d) and 20261201114500 (PF-29c part 2c: request key) hold the rules Prisma cannot say. Written only by api/src/platform/tasks/.
 
 /// One task (AG-13-1, -2, -5, -8, -62; BR-19) on a host a module registers (tasks/hosts.ts): fo_person, case, case_client or
 /// firm (no host_id), with the context it was made in. No assignee = Unassigned; the assignee is same-firm staff by trigger
 /// (Prisma cannot say an optional composite key), active by the service. Due time with its zone; CANCELLED needs a reason;
 /// version is the change counter (409 when stale); source_key once per firm; *_by are actor words (staff:<id>, system:<door>).
-/// (`staff:<id>`, `system:<door>`), as the audit lines carry.
 model PlatTask {
   id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   firmId          String    @map("firm_id") @db.Uuid
@@ -27,6 +26,8 @@ model PlatTask {
   completedAt     DateTime? @map("completed_at") @db.Timestamptz
   archivedAt      DateTime? @map("archived_at") @db.Timestamptz
   sourceKey       String?   @map("source_key")
+  requestKey      String?   @map("request_key")
+  requestHash     String?   @map("request_hash")
   version         Int       @default(1)
   createdBy       String    @map("created_by")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz

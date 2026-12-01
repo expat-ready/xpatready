@@ -12,12 +12,11 @@ import type { Prisma } from "@prisma/client";
 import { caseScope, caseScopeWhere } from "./case-access.ts";
 import { firmScope } from "./platform/firm-scope.ts";
 import type { StaffContext } from "./platform/identity/keys.ts";
-import { refKey, TaskHosts, type HostDb, type HostRef, type HostView } from "./platform/tasks/hosts.ts";
+import { cutText as cut, refKey, TaskHosts, type HostDb, type HostRef, type HostView } from "./platform/tasks/hosts.ts";
 
 const SHOW = "agent/case:show";
 const kindWords = (k: string) => (k === "COMPANY" ? "Corporate" : "Individual");
 const clientCode = (n: number) => `CL-${String(n).padStart(5, "0")}`;   // clients.ts clientCode
-const cut = (s: string, n: number) => { const c = [...s]; return c.length > n ? `${c.slice(0, n - 1).join("")}…` : s; };
 
 @Injectable()
 export class CaseTaskHosts implements OnModuleInit {
@@ -26,6 +25,22 @@ export class CaseTaskHosts implements OnModuleInit {
     this.hosts.register("case", (reader, refs, db) => this.cases(reader, refs, db));
     this.hosts.register("case_client", (reader, refs, db) => this.clients(reader, refs, db));
     this.hosts.registerCaseQueue((reader, db) => this.unassignedCases(reader, db));
+    this.hosts.registerCaseItems({ list: (reader, db) => this.afterFiling(reader, db), owns: async (reader, id, db) => (await this.afterFiling(reader, db, id)).length > 0 });
+  }
+
+  /** PF-29c part 2c (P-806 (1), CS-T1): the open after-filing items (C8.2 `CaseTask`, kind after_filing_change, current
+   *  stage) of the cases where this reader is the current case officer, in the reader's case scope; at most 200, oldest
+   *  first. Read-only here: they are done on the case page, never tasks (AG-13-65). */
+  async afterFiling(reader: StaffContext, db: HostDb, onlyId?: string) {
+    if (!reader.keys.includes(SHOW)) return [];
+    const s = await this.scope(reader, db);
+    if (!s.member || !s.teamIds.length) return [];
+    const rows = await db.caseTask.findMany({
+      where: { ...(onlyId ? { id: onlyId } : {}), kind: "after_filing_change", state: "open", stage: { state: "CURRENT" },
+        case: { AND: [caseScopeWhere(s), { team: { some: { endedAt: null, role: "OFFICER", userId: { in: s.teamIds } } } }] } },
+      select: { id: true, words: true, createdAt: true, case: { select: { id: true, caseNumber: true, client: { select: { displayName: true } } } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 200 });
+    return rows.map((t) => ({ id: t.id, title: cut(t.words, 200), caseLabel: cut(`${t.case.caseNumber} · ${t.case.client.displayName}`, 200), url: `/cases/${t.case.id}`, createdAt: t.createdAt }));
   }
 
   /** PF-29c (P-806 (2), shape p2/p3): open cases in the reader's scope with no current OFFICER, for the Tasks badge. CS-T1's
