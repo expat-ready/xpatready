@@ -1,5 +1,5 @@
-// library-score-grids.prisma — Score grids as cited data on a release (AS-1g, R1.106; AG-3-5 to AG-3-7, AG-3-17 to AG-3-19;
-// P-577). Platform-wide configurator tables (no workspace, no firm): read by the app role, written only through the
+// library-score-grids.prisma — Score grids as cited data on a release (AS-1g, R1.106). Owner: the runtime lane (configurator data).
+// Sources: AG-3-5 to AG-3-7, AG-3-17 to AG-3-19; P-577. Platform-wide configurator tables (no workspace, no firm): read by the app role, written only through the
 // configurator's guarded change (api/src/library-score-grids.ts) on its named bypass use; the migration revokes the app
 // role's writes. Every row carries its official source (source_ref: url, section, quote, date) or the label Sample
 // (sample = true), never both and never neither (a check in SQL). A combination's release copies the grids that name it
