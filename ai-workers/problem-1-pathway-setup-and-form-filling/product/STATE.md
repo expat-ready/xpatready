@@ -2,7 +2,7 @@
 
 current_lead: local_01f55862-bd6f-44b7-8786-b2f075a93e25 Lead 12 · 1 Dec 13:13 IST (took over from Lead 11 local_f2ed3d63 at 51% context, P-565; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 13:13 IST: Lead 11 hands over to Lead 12 (block below). Works 72/110 at 16:0x (R1.87 merged; target 74 by 20:00 per A546).
+updated: 2026-12-01 16:08 IST: Lead 12 current since 13:13 (took over from Lead 11). Works 72/110 (R1.87 merged; target 74 by 20:00 per A546); #4529 (QA-808, +2) and #4470 in the merge queue.
 
 
 ## Hand-over Lead 5 → Lead 6
@@ -11,14 +11,8 @@ Done 15:39 IST 30 Nov; the block word for word in `history/STATE-2026-11-30-1655
 ## Hand-over Lead 9 → Lead 10 (1 Dec 09:0x IST)
 Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 
-## Hand-over Lead 11 → Lead 12 (1 Dec 13:13 IST; Lead 11 at 51% context, P-565)
-**Branch:** this copy is on `lead/2026-12-01` (recut from main, A540 (1)); push with `git push origin HEAD:refs/heads/lead/2026-12-01` (.git/config is write-protected, no upstream). Records PR **#4520** (replaces #4490): re-post `Reviewer: Approve <head>` + label after every push.
-**Owed today:** money after-reads #3633 #3753 #3805 #3812 #3887 #4373 by 14:30 IST (a subagent of Lead 11 was reading them; #3888 #4220 #4482 done) · migration reads #3701 (FO-14, re-stamped 20261201055300; then its body changes (a)-(c) from the client sign-in lane, size exception, label) and #3647 (parts (2) re-running) · QA-808 fix row (A543: a merge keeps message/bounce history; R1.29 Partial until fixed) · nightly owner: desk starts the CS-D6 DW6 builder from the founder's next turn (brief sent to the desk 13:1x).
-**In the queue / labelled:** #4498 (R1.58 trust screens; money read within 1 h of merge), #4488 (Enforcer, approved 7fda8d571; then open founder-waits from claude/enforcer-founder-waits, body in desk notes enforcer-founder-waits-pr.md, review 7fda8d571..e55677208), #4470 (R1.75 2b; lane starts 2c after merge), #3733, #4507, #4512, #4515 (before #4501), #4494, #4511 merged.
-**Waiting:** #4509 (approvals.yml line for #4484) needs an independent Approve: the founder posts it, never the Lead (classifier: Lead wrote it) · #4510 LAB-QAPR-2 on the PR-opener lane (App ID var + key saved, A541) · #4497 hook lane on A540 gate fix · #4485 real test failure (its lane) · #4381 guards-map lines (its lane).
-**Founder rulings today:** A537-A545 (STATE rows + history file). Founder talks only to the desk (A539); every founder-typed start goes through the desk; Lead's browser pane is hidden: use the desk's lane sweeps (inbox) as the lane view and save UNREADABLE when the pane can't be read.
-**Lead 11's crons:** deleted at hand-over; Lead 12 makes its own 30-min check (`run lead-watch; read STATE Start here`, 17,47).
-**Lead 12 since 13:13 IST:** check c1accdfb (17,47) made, gap check deleted · #4498 money after-read done (no defect; Minor FO-7s3a-n1 to shape: idempotency key on New trust request) · #4515 body completed (Done when + Explainer), pr-rules green, queued · #4470 pasted, review lines, permissions read, ready, labelled; PF-29c Done when fixed to "view.all or :assign" (AG-13-62); part 2c approved · #3701 migration read posted (no finding); label waits on the lane's body changes (a)-(c), asked of the desk · #3647 is dirty: lane merges main · answers for lanes in the desk inbox (13:2x block). Still owed: the 6 money after-reads (Lead 11's subagent), QA-808 row, FO-7s3a-n1 row, standby Lead 13 at the founder's next turn (desk).
+## Hand-over Lead 11 → Lead 12 (1 Dec 13:13 IST)
+Word for word in `history/STATE-2026-12-01-1608-lead12-lead11-handover-block.md` (Lead 12's progress since 13:13 is its last line).
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
