@@ -5,7 +5,8 @@
 //   B1 (Major) the stopped message is on the record staff open: the lead page's Messages box of a lead for that email
 //      shows it (stopped, in words), and the stopped row's subject is a person who has a lead;
 //   B2 (Minor) the visitor is not told "We have sent the details to ..." when the address is suppressed;
-//   B3 (Minor) the same email does not make two open leads;
+//   B3 (Minor, the founder's A538, AG02-D6) a known person's new enquiry makes a NEW lead on its own person with the
+//      possible-match ("Asked again") notice and one alert to the matched lead's owner; nothing is linked or merged by itself;
 //   B4 (Minor) a message that ends Failed raises a staff alert or a staff-visible line (read from the code: messages.ts).
 // Fails today on each finding; passes when fixed. Sample rows only; US$0, no model call, no real email. Run from prototype/:
 //   zsh studio/tools/isolated.sh qa48 4474 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh qa48 4474 stop' EXIT && studio/node_modules/.bin/tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_qa_r148_bounce_seen.ts qa48 4474
@@ -104,9 +105,26 @@ try {
   ok("B2 (Minor): the visitor is not told \"We have sent the details to ...\" when nothing can be sent to that address",
     !/We have sent the details to/i.test(confirm2), confirm2.replace(/\s+/g, " ").slice(0, 300));
 
-  // ---------------------------------------------------------------------------------------------- B3 one open lead per email
-  const open = leads.filter(([, , st]) => st === "OPEN");
-  ok("B3 (Minor): the same email does not make two open leads", open.length <= 1, { people: people.length, leads });
+  // ---------------------------------------------------------------------------------------------- B3 the founder's A538 (AG02-D6)
+  await new Promise((r) => setTimeout(r, 10_000));   // the arrival's background job (the automatic merge, FO-9b part 2b) has run by now
+  const ppl = rawSql(`select id || '|' || coalesce(merged_into_id::text, '') from fo_person where firm_id = '${firmId}' and lower(email) = '${address}' order by created_at`).trim().split("\n").filter(Boolean).map((x) => x.split("|"));
+  ok("B3a (Minor, A538): the second booking's person is not merged or linked by itself (two live people with that email)",
+    ppl.length === 2 && ppl.every(([, m]) => m === ""), ppl);
+  const [first, second2] = ppl.map(([id]) => id);
+  const nl = rawSql(`select l.id || '|' || l.person_id || '|' || l.state || '|' || coalesce(l.possible_match_person_id::text, '') from fo_lead l where l.firm_id = '${firmId}' and l.person_id in ('${first}', '${second2 ?? first}') order by l.created_at desc limit 1`).trim().split("|");
+  const firstOwner = sql(`select coalesce(owner_staff_id::text, '') from fo_lead where firm_id = '${firmId}' and person_id = '${first}' order by created_at limit 1`);
+  let notice = "";
+  if (nl[0]) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } }), p: Page = await ctx.newPage();
+    await ctx.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), token);
+    await p.goto(`${BASE}/front-office/leads/${nl[0]}`); await p.waitForTimeout(3000);
+    notice = (await p.locator("main").innerText().catch(() => "")).replace(/\s+/g, " ");
+    await ctx.close();
+  }
+  ok("B3b (Minor, A538): the new lead is OPEN on the second person, flagged as a possible match of the first, and its page shows the possible-match notice",
+    nl[1] === second2 && nl[2] === "OPEN" && nl[3] === first && /possible match|same email|asked again/i.test(notice), { lead: nl, notice: notice.slice(0, 200) });
+  const alerts = firstOwner ? sql(`select count(*) from msg_notification where firm_id = '${firmId}' and staff_id = '${firstOwner}' and item_id = '${nl[0]}' and kind <> 'lead-assigned'`) : "0";
+  ok("B3c (Minor, A538): the matched person's lead owner gets one alert for the new lead", alerts === "1", { owner: firstOwner, alerts });
 
   // ---------------------------------------------------------------------------------------------- B4 Failed tells staff
   const src = readFileSync(join(STUDIO, "api", "src", "platform", "messages", "send", "messages.ts"), "utf8");

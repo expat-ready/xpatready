@@ -47,7 +47,18 @@ The check's ninth line, the setup, passed both times.
 - **Expected:** words that do not claim a send that will not happen. For example, "We will email the details to …". Or, when the address is known to be suppressed, tell the visitor to check it.
 - **Owning lane:** screens (FO-3w booking page) with front office.
 
-### QA-810 · Bug · Minor: after a repeat arrival, the same email has two open leads
+### QA-810 · Bug · Minor: a known person's new booking is merged into them by itself, with no "Asked again" flag and no alert
+- **The founder ruled (A538, 1 Dec 10:2x IST, relayed by Lead 11, replacing Lead 11's earlier answers):** "Team rule AG02-D6 stands: a known person's new enquiry creates a NEW lead with the 'Asked again' banner and one alert to the owner. Nothing links automatically; staff click Link. There is no automatic 'Combined in'. Test main against that rule and log any difference as a qa bug."
+- Tested on main 108499a70's code (branch head 679f384f5 merged with it; isolated copies `qa48` and `qa48b`, twice, 1 Dec ~12:0x IST, 4/11 both runs; `tests/qa/check_qa_r148_bounce_seen.ts` B3a-B3c, all FAIL): (a) the second booking's person **is merged by itself** into the first (`merged_into_id` set), by the automatic merge at arrival (FO-9b part 2b); (b) after that merge the new lead sits on the first person with `possible_match_person_id` **empty**, and its lead page shows **no possible-match notice**; (c) the first lead's owner has **no alert** for the new lead (`msg_notification`: 0 rows; `ports/notifications.ts` has no kind for a repeat enquiry).
+- **Expected (A538, AG02-D6, AG-2-84 rules 7-8):** a new OPEN lead on its own person, flagged as a possible match with the notice (the lead page already has one: `web/src/modules/front-office/sales/lead-page.tsx:151`), one alert to the matched person's owner, nothing merged or linked until staff click Link.
+- **Capabilities:** the lead-intake rows R1.37 (booking door) and R1.26 (enquiry form), and R1.29 (merge). Minor, so no row is re-scored (Lead 10's rule).
+- **Conflicts to settle (question for the tech lead):** A538's "Nothing links automatically" removes the automatic merge at arrival that the founder's P-574 (2) asked for (FO-9b part 2b, `duplicates/merge/at-arrival.ts`), and R1.29's acceptance ("merge … never automatic when either has a case or money") assumes an automatic merge. Which applies to arrivals? If A538, QA-808's cause no longer arises at arrival, but the Messages box still does not follow any staff merge (QA-808 stays).
+- **Owning lane:** front office (arrival, duplicates).
+- **History (kept, rule 8):** first logged as an Ambiguity, then a Conflict (AG02-D6 against the tech lead's first rule), then a Bug on the tech lead's second ruling (an automatic merge closing the newer lead "Combined into"); A538 replaced both rulings. The earlier text follows.
+
+<details><summary>Earlier text of QA-810</summary>
+
+#### QA-810 (earlier) · Bug · Minor: after a repeat arrival, the same email has two open leads
 - Two bookings with the same email and name leave two OPEN leads on one person: the second booking's new person and lead are merged in by the automatic merge at arrival (see QA-808's cause).
 - **The tech lead's ruling (Lead 11, 1 Dec):** "A repeat arrival by the same person (matched by the duplicate rule: email or E.164 phone) adds to their open lead as a new activity with its source. It doesn't create a second lead. A new lead is made only when no open lead exists (the earlier one is won, lost or closed). This is standard CRM practice and keeps one owner per person. Log it as a bug against the capability if main does otherwise."
 - **The team's requirement says the opposite at arrival**, in so many words: AG-2-84 rule 7, "A repeat inquiry while the person has an open lead makes a second lead (AG02-D6)." (AG-02 file line 986), and AG-2-68 rule 2, "A repeat inquiry while a lead is open still makes a second lead (AG02-D6)." (line 1768). Also AG-02's glossary, "**Asked again** … A new lead is made with the banner, and the matched person's owner is told once (AG02-D6)" (`domain/requirements-2026-11-02/02-functional-requirements/agent/AG-02-prospect-lead-sales-crm_v2.6_2026-10-28.md`:272; its worked example, line 580: "Client B … fills the web form again with the same email. Lead L-00040 is created at once"). Main follows the requirement (`front-office/sales/arrival.ts`: "A repeat enquiry is a new lead and person, flagged as a possible match"). The requirement's one exception is an open **prospect** (line 564: "He has an open prospect, so the booking makes no new lead"), which main also follows (`arrival-port.ts`).
@@ -57,6 +68,9 @@ The check's ninth line, the setup, passed both times.
 - **Ruled by the tech lead (Lead 11, 1 Dec), as the Lead's call under P-384 (the founder gives product direction; the Lead owns UX and the pipeline), with no founder step:** "The rule stands, and it is consistent with AG02-D6. Yes: an automatic merge closes the newer lead as 'Combined into <older lead>', with a link back and its activity moved across. Log any difference on main as a qa bug."
 - **So QA-810 is now a Bug (Minor):** on main the automatic merge leaves both leads OPEN; expected the newer lead CLOSED "Combined into <older lead>" with a link back and its activity moved across. Capabilities: R1.29 (the merge), and the lead-intake rows R1.26 and R1.37. Minor, so no row is re-scored. qa's reading that AG-2-84 rule 7 makes a second lead first is kept in the record; the Lead ruled the end state (one open lead), which main does not reach.
 - **Owning lane:** front office (duplicates merge, arrival).
+
+
+</details>
 
 ### QA-811 · Gap · Minor: Failed takes about half an hour and raises no alert
 - In `platform/messages/send/messages.ts`, a refused send is retried after a growing wait (`SWEEP_AFTER_MS` 2 min, doubled: 2, 4, 8, 16 minutes). The 5th refusal writes FAILED with one FAILED event and a log line.
