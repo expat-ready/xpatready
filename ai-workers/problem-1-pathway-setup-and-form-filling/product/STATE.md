@@ -2,7 +2,7 @@
 
 current_lead: local_01f55862-bd6f-44b7-8786-b2f075a93e25 Lead 12 · 1 Dec 13:13 IST (took over from Lead 11 local_f2ed3d63 at 51% context, P-565; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 13:13 IST: Lead 11 hands over to Lead 12 (block below). Works 73/110 (72 when #4512 merges; target 78 by 20:00).
+updated: 2026-12-01 13:13 IST: Lead 11 hands over to Lead 12 (block below). Works 72/110 at 16:0x (R1.87 merged; target 74 by 20:00 per A546).
 
 
 ## Hand-over Lead 5 → Lead 6
@@ -24,6 +24,7 @@ Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A546 | 1 Dec 16:0x (through the Founder desk, A539) | Founder picked "Accept 74, no gates lowered (Recommended)" as the target for 1 Dec 20:00 IST, on Lead 12's recovery plan (levers: QA-808 #4529, +2 for R1.48 and R1.29; R1.87 #4530, +1, merged). Nothing counts without qa proof on main. Recorded by Lead 12 at 16:07 IST. | in force |
 | A542-A545 | 1 Dec 11:1x-12:0x | word for word in `history/STATE-2026-12-01-1313-lead11-asks-A542-A545.md` (bookings attach to an open prospect; merge keeps message history, R1.29 Partial till QA-808; booking with open lead attaches; every step in the built-in browser) | in force |
 | A537-A541 | 1 Dec 10:1x-10:5x | word for word in `history/STATE-2026-12-01-1211-lead11-asks-A537-A541.md` (R1.79 focus; QA-810 AG02-D6; questions via the desk; gate fix first; PR opener on a GitHub App) | in force |
 | A532-A536 | 1 Dec 08:4x-09:3x | word for word in `history/STATE-2026-12-01-1053-lead11-asks-A532-A536.md` (all in force; A534 fix is FO-7s5a, #4511) | in force |
