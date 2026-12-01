@@ -179,13 +179,25 @@ try {
   // B2 for PF-26 part 2 (#3733 round 6, I1): a READY one-person export still holds a full copy of the person's data in its
   // file until the platform's eraser (part 2c) deletes it: KEPT awaiting_other_eraser, never ERASED. An EXPIRED one's file
   // is gone: not counted.
-  const exportRow = (p: string, state: "READY" | "EXPIRED") => { const id = uuid(); sql(`insert into platform_person_export (id, firm_id, person_id, requested_by, reason, state, records, file_key, sha256, size_bytes, expires_at, finished_at)
-    values ('${id}', '${A}', '${p}', '${hostId}', 'Sample reason', '${state}', array['${p}']::uuid[], 'person-export/${id}/${uuid()}.json', repeat('a', 64), 10, now() + interval '7 days', now())`); };
+  const exportRow = (p: string, state: "READY" | "EXPIRED", records: string[] = [p]) => { const id = uuid(); sql(`insert into platform_person_export (id, firm_id, person_id, requested_by, reason, state, records, file_key, sha256, size_bytes, expires_at, finished_at)
+    values ('${id}', '${A}', '${p}', '${hostId}', 'Sample reason', '${state}', array[${records.map((r) => `'${r}'`).join(", ")}]::uuid[], 'person-export/${id}/${uuid()}.json', repeat('a', 64), 10, now() + interval '7 days', now())`); };
   const EXR = seed(A, "exr.pf21dfo@example.com", false), EXE = seed(A, "exe.pf21dfo@example.com", false);
   exportRow(EXR.p, "READY"); exportRow(EXE.p, "EXPIRED");
   const exr = await erase({ requestId: uuid(), firmId: A, personId: EXR.p }), exe = await erase({ requestId: uuid(), firmId: A, personId: EXE.p });
   ok("PF-21d 2b fail (break B2, PF-26): a READY person export of the person keeps the answer KEPT awaiting_other_eraser (its file holds their data), never ERASED", exr.outcome === "KEPT" && /case, complaint or export rows 1/.test(exr.note), exr);
   ok("PF-21d 2b pass (break B2, PF-26): an EXPIRED person export (its file deleted) does not hold the answer back", !/waiting for another module's eraser/.test(exe.note), exe);
+  // #3733 round 7: an export holds every record it read (its `records`), not only its person. Breaker N1: after a merge is
+  // undone, the survivor's READY export still holds the split-off record's data, so erasing that record is KEPT. Reviewer
+  // Nit 2: a READY export of a record later merged into the person is counted when the person is erased.
+  const UNS = seed(A, "uns.pf21dfo@example.com", false), UNL = seed(A, "unl.pf21dfo@example.com", false);
+  exportRow(UNS.p, "READY", [UNS.p, UNL.p]);   // made while UNL was merged into UNS; the merge was then undone
+  const unl = await erase({ requestId: uuid(), firmId: A, personId: UNL.p });
+  ok("PF-21d 2b fail (break B2, PF-26; #3733 round 7 N1): a READY export of another record that read this one (an undone merge) keeps the answer KEPT, never ERASED", unl.outcome === "KEPT" && /case, complaint or export rows 1/.test(unl.note), unl);
+  const MGS = seed(A, "mgs.pf21dfo@example.com", false), MGL = seed(A, "mgl.pf21dfo@example.com", false);
+  exportRow(MGL.p, "READY");
+  sql(`update fo_person set merged_into_id = '${MGS.p}', merged_at = now() where id = '${MGL.p}'`);
+  const mgs = await erase({ requestId: uuid(), firmId: A, personId: MGS.p });
+  ok("PF-21d 2b fail (break B2, PF-26; #3733 round 7 Nit 2): a READY export of a record merged into the person keeps the person's answer KEPT", mgs.outcome === "KEPT" && /case, complaint or export rows 1/.test(mgs.note), mgs);
   // M1: a record merged into the person keeps its old words until the person is erased; then it is anonymised too.
   const SURV = seed(A, "surv.pf21dfo@example.com", false), LOSER = seed(A, "loser.pf21dfo@example.com", false);
   sql(`update fo_person set merged_into_id = '${SURV.p}', merged_at = now() where id = '${LOSER.p}'`);
