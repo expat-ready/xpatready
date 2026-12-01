@@ -20,6 +20,8 @@ Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A536 | 1 Dec 09:3x IST, to the desk | the founder never opens a Lead (the Lead keeps a standby, hands over by itself); builders do every step but independent review; the Lead does missing steps by hand each check until enforced, measured → P-888 | in force |
+| A535 | 1 Dec 09:2x IST, to the desk | desk items go to founder-desk-inbox.md first, read at the Lead's check boundary, never lost → P-887 | in force |
 | A534 | 1 Dec 09:1x IST, to the desk | "Always whole (Recommended)": a sent statement always covers the whole account, else refused with a clear message; the narrower view on screen only (#3753 gap) → P-886; fix row owed (reports/send.ts, statement-document.ts) | in force, row owed |
 | A533 | 1 Dec 08:5x IST, to the desk | builders mark ready and re-run their own tests as a standing rule, enforced by settings + a drift check (sprint item 3) → P-885 | in force |
 | A532 | 1 Dec 08:4x IST, to the desk | "Raise cap 8 to 14" → P-884 (cap 14, wave 3 open, review 3 Dec) | in force |
