@@ -12,11 +12,11 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | G-847 | Lab only until 08:00 IST 30 Nov, then product with honesty checks and daily tracking; word for word in `rules/goal-and-order.md` › G-847 line (moved 30 Nov, size wall). | prose (STATE) | P-869, 30 Nov |
 | P-881 | Rule budget 15; no new custom script (DECISIONS) | prose | 1 Dec |
 | P-882 | Founder desk, Lead, Enforcer; 15 Works/day (DECISIONS) | prose | 1 Dec |
-| P-883 | Desk, Enforcer alive; drill | script: enforcer.sh C07/C08 (#4488, scheduled task enforcer-30min) | 1 Dec |
+| P-883 | Desk, Enforcer alive; drill | prose (judgement: owed, #4488 C07/C08) | 1 Dec |
 | P-884 | Cap 14, wave 3 | script: waves.py | 1 Dec |
-| P-885 | Builders mark ready, re-run own tests | prose (judgement: settings allow lines until the drift check in enforcement sprint (b) #4503 lands) | 1 Dec |
-| P-886 | Sent statement always whole | prose (judgement: a product rule; the statement-fix row's tests prove it, row owed A534) | 1 Dec |
-| G-873 | Product first at stretch pace: one lab lane (G-9) plus L2 for 24 h, scheduling in code (G-10), ~23 lanes … (full row: `rules/goal-and-order.md`, 1 Dec) | prose (judgement: a planning goal; STATE product line A498 #4381, G-9 and G-10 owed) | P-870 to P-874, 30 Nov |
+| P-885 | Builders mark ready, re-run own tests | prose (judgement: owed, #4503) | 1 Dec |
+| P-886 | Sent statement always whole | prose (judgement: owed, A534 row's tests) | 1 Dec |
+| G-873 | Product first at stretch pace … (full row: `rules/goal-and-order.md`, 1 Dec) | prose (judgement: plan goal; G-9/G-10 owed) | P-870 to P-874, 30 Nov |
 | IDX-31 | P-875-P-878 stand: `rules/tech-lead.md` › IDX-31. | prose | 30 Nov |
 | IDX-30 | P-850, P-851, P-854-P-859, P-867 (size exception #4301) in DECISIONS; text: `rules/goal-and-order.md`. | prose | 28 Nov |
 | G-848 | Word for word in `rules/goal-and-order.md` › G-848 line (moved 29 Nov, size wall). | CI: queue-gate.sh (owed, lab-automation) | P-848, 27 Nov |
