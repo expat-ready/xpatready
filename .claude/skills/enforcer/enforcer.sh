@@ -16,7 +16,7 @@
 # A check is removed when GitHub or a hook enforces it (A529); never more than 15.
 set -u
 WEEKLY=""; SESS=""; DESK=""; CLONE="${TMPDIR:-/tmp}/enforcer-run"; MAIN="$HOME/Desktop/Xpatready"; STAMP=1
-REPO=expat-ready/xpatready; DESK_ID=local_d9deacf9-682b-493f-8bbe-00d52839268e   # the Founder desk (founder: he talks only to it, 1 Dec 10:2x IST)
+REPO=expat-ready/xpatready; DESK_ID=local_2b157946-8b5a-45ff-8a54-cc84ebe87f9d   # the Founder desk (founder: he talks only to it, 1 Dec 10:2x IST)
 LW="${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}"
 while [ $# -gt 0 ]; do case "$1" in
   --weekly) WEEKLY=$2; shift 2;; --sessions) SESS=$2; shift 2;; --desk) DESK=$2; shift 2;;
