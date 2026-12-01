@@ -8,7 +8,10 @@
 //   P4 bounded: more than 5,000 lines → 422 "choose a shorter period"; a shorter period prints;
 //   P5 who: another firm's client 404, no session 401, and a person without agent/invoice:show gets no PDF (403);
 //   P6 a person only: no schedule field is taken (422 naming it); a mail failure answers NOT_SENT and writes no line;
-//   P7 Send statement names its period on purpose: EVERYTHING or DATES (no period → 422 naming period, before the client).
+//   P7 Send statement names its period on purpose: EVERYTHING or DATES (no period → 422 naming period, before the client);
+//   P8 Always whole (A534 / P-886): a sent statement covers the client's whole account; a sender who cannot see every case
+//      of the client, or a send that names one case, is refused (403 STATEMENT_NOT_WHOLE, plain words); the on-screen view
+//      and the PDF download stay narrowed.
 // A scratch database (every migration), the money features in a Nest app with PF-4's guard and PF-12's walls; fixtures
 // through FO-7b's and FO-7t's real routes. No network, no model call (US$0). Dropped at the end.
 //   tsx studio/tests/check_fo7r_statement_send.ts
@@ -182,6 +185,56 @@ try {
   ok("FO-7r break M3 fail: another client's case, or an unknown case, → 404, nothing sent", notHers.status === 404 && notHersSend.status === 404 && random.status === 404 && mail.sent.length === n2, { notHers: notHers.status, notHersSend: notHersSend.status, random: random.status });
   const past = pdfText((await call(tA, "GET", `${S}/statement.pdf?to=2020-01-31`)).bytes);
   ok("FO-7r break M2 pass: today's figures on a past period's statement are headed \"As of <today>\"", past.includes(`As of ${new Date().toISOString().slice(0, 10)}:`) && past.includes("Closing balance: CAD 0.00"), past.slice(-500));
+  // P8 Always whole (founder A534 / P-886, R1.79; Unconfirmed: no counsel): a statement sent to a client covers the whole
+  // account. Send statement with a scope that sees every case of the client sends; one that hides a case (here K1, which
+  // carries i1) is 403 STATEMENT_NOT_WHOLE in plain words, nothing sent, no line; the on-screen statement under the same
+  // narrow scope still answers, narrowed, as before. The scope is passed in (the app's own is PgMoneyVisibility's).
+  const { MoneyStatement } = await import("../api/src/client-money/reports/statement.ts");
+  const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
+  const ctxR = { staffId: sql(`select id from platform_staff where actor_id = 'user-R' and firm_id = '${A}'`), firmId: A, firmKey: "sample-firm", roles: [], keys: [], duties: [], authTime: 0, via: "local" as const };
+  const sees = (cases: string[]) => async () => ({ cases, parties: [PA.toLowerCase()] });
+  const sender = (cases: string[]) => new StatementSend(owner, sees(cases), auditEvent, mail, { now: () => new Date() });
+  const refusal = async (p: Promise<unknown>) => { try { await p; return null; } catch (e) { return (e as { getStatus?: () => number; getResponse?: () => unknown }); } };
+  const n8 = mail.sent.length, l8 = Number(sql(`select count(*) from audit_event where action = 'statement.sent'`));
+  const whole = await sender([K1.toLowerCase()]).send(ctxR, "person", PA, ALL);
+  ok("FO-7r P8 pass: a sender who sees every case of the client (K1) sends the whole statement, with its line", whole.email === "SENT" && mail.sent.length === n8 + 1
+    && Number(sql(`select count(*) from audit_event where action = 'statement.sent'`)) === l8 + 1, whole);
+  const narrow = await refusal(sender([]).send(ctxR, "person", PA, ALL)), narrowCase = await refusal(sender([K2.toLowerCase()]).send(ctxR, "person", PA, { period: "DATES", from: "2020-01-01" }));
+  const body8 = narrow?.getResponse?.() as { code?: string; detail?: string } | undefined;
+  ok("FO-7r P8 fail: a sender whose scope hides one of the client's cases → 403 STATEMENT_NOT_WHOLE, saying why in plain words (Everything or Dates); nothing sent, no line",
+    narrow?.getStatus?.() === 403 && body8?.code === "STATEMENT_NOT_WHOLE" && !!body8?.detail?.includes("cannot see every case of Client a Sample") && !!body8?.detail?.includes("Nothing was sent")
+    && narrowCase?.getStatus?.() === 403 && mail.sent.length === n8 + 1 && Number(sql(`select count(*) from audit_event where action = 'statement.sent'`)) === l8 + 1, { body8, narrowCase: narrowCase?.getStatus?.() });
+  const oneCase = await refusal(sender([K1.toLowerCase()]).send(ctxR, "person", PA, { ...ALL, caseId: K1 })), body8c = oneCase?.getResponse?.() as { code?: string; detail?: string } | undefined;
+  const oneCasePdf = await sender([K1.toLowerCase()]).pdf(ctxR, "person", PA, { caseId: K1 });
+  ok("FO-7r P8 fail: a send that names one case (K1), even by a sender who sees every case, → 403 STATEMENT_NOT_WHOLE \"cannot be limited to one case\", nothing sent, no line; that case's PDF still downloads",
+    oneCase?.getStatus?.() === 403 && body8c?.code === "STATEMENT_NOT_WHOLE" && !!body8c?.detail?.includes("cannot be limited to one case") && mail.sent.length === n8 + 1
+    && Number(sql(`select count(*) from audit_event where action = 'statement.sent'`)) === l8 + 1 && oneCasePdf.bytes.length > 0, { body8c });
+  // review round 1 (Important): the client's cases include those its money rows carry, even when the case is linked to
+  // another client (a trust entry keeps the client it was written for, trust/service.ts). K3, K4, K5 are linked to the
+  // no-email client; PA holds one invoice on K3, its trust deposit moved onto K4 and one credit entry on K5 (Sample rows,
+  // undone after). A sender who sees K1 and two of the three is refused; one who sees all four sends, though PA's draft
+  // invoice sits on K6, which they do not see (a draft never prints; breaker r1 m1).
+  const [K3, K4, K5, K6] = [0, 1, 2, 3].map(() => sql(`select gen_random_uuid()`));
+  sql(`set session_replication_role = replica;
+    insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, firm_key, firm_id, case_number, client_id) values
+      ('${K3}', '${W}', gen_random_uuid(), 'user-P', 'user-O', 'sample-firm', '${A}', 'C-2026-97003', '${CLB}'), ('${K4}', '${W}', gen_random_uuid(), 'user-P', 'user-O', 'sample-firm', '${A}', 'C-2026-97004', '${CLB}'),
+      ('${K5}', '${W}', gen_random_uuid(), 'user-P', 'user-O', 'sample-firm', '${A}', 'C-2026-97005', '${CLB}'), ('${K6}', '${W}', gen_random_uuid(), 'user-P', 'user-O', 'sample-firm', '${A}', 'C-2026-97006', '${CLB}');
+    insert into money_invoice (firm_id, person_id, case_id, number, currency, due_date, issued_at, issued_by, created_by, updated_at) values ('${A}', '${PA}', '${K3}', 'P8-K3', 'CAD', date '2026-03-01', now() - interval '1 hour', 'seed:FO-7s5a', 'seed:FO-7s5a', now());
+    insert into money_invoice (firm_id, person_id, case_id, currency, due_date, created_by, updated_at) values ('${A}', '${PA}', '${K6}', 'CAD', date '2026-03-01', 'seed:FO-7s5a', now());
+    update money_trust_entry set case_id = '${K4}' where firm_id = '${A}' and person_id = '${PA}' and kind = 'DEPOSIT' and case_id is null;
+    insert into money_credit_entry (firm_id, person_id, case_id, kind, amount_minor, currency, seq, balance_after_minor, payment_id, created_by) values ('${A}', '${PA}', '${K5}', 'KEPT', 100, 'CAD', 1, 100, '${p1.id}', 'seed:FO-7s5a')`);
+  const lo = (...ks: string[]) => ks.map((k) => k.toLowerCase());
+  const hides = await Promise.all([lo(K1, K4, K5), lo(K1, K3, K5), lo(K1, K3, K4)].map(async (cs) => (await refusal(sender(cs).send(ctxR, "person", PA, ALL)))?.getStatus?.()));
+  const n8b = mail.sent.length, all4 = await sender(lo(K1, K3, K4, K5)).send(ctxR, "person", PA, ALL);
+  ok("FO-7r P8 fail: a case the client's invoice, trust entry or credit entry carries counts, though the case is linked to another client: hiding any one of K3, K4, K5 → 403; seeing all four sends (a draft on unseen K6 does not count)",
+    hides.every((h) => h === 403) && all4.email === "SENT" && mail.sent.length === n8b + 1 && n8b === n8 + 1, { hides, all4 });
+  sql(`set session_replication_role = replica; delete from money_credit_entry where created_by = 'seed:FO-7s5a'; update money_trust_entry set case_id = null where firm_id = '${A}' and case_id = '${K4}'; delete from money_invoice where created_by = 'seed:FO-7s5a'`);
+  const allView = await new MoneyStatement(owner, async () => "ALL").statement(ctxR, "person", PA, { pageSize: "200" }), narrowView = await new MoneyStatement(owner, sees([])).statement(ctxR, "person", PA, { pageSize: "200" });
+  const ofI1 = (v: { items: { invoiceId?: string | null }[] }) => v.items.filter((l) => l.invoiceId === i1).length;
+  const narrowPdf = pdfText(Buffer.from((await sender([]).pdf(ctxR, "person", PA, {})).bytes)), wholePdf = pdfText(Buffer.from((await sender(lo(K1)).pdf(ctxR, "person", PA, {})).bytes)), i1No = sql(`select number from money_invoice where id = '${i1}'`);
+  ok("FO-7r P8 pass: the on-screen statement and the PDF download stay narrowed for the same scope (no i1 line on screen, i1's number not in the PDF), whole for one that sees all",
+    ofI1(allView) > 0 && ofI1(narrowView) === 0 && narrowView.items.length < allView.items.length && !!i1No && wholePdf.includes(i1No) && !narrowPdf.includes(i1No), { all: allView.items.length, narrow: narrowView.items.length });
+
   // M1: an audit failure sends nothing (the line and the email are one step); a mail failure rolls the line back (P6)
   sql(`create function fo7r2_refuse() returns trigger language plpgsql as $$ begin if new.action = 'statement.sent' then raise exception 'refused for the check'; end if; return new; end $$;
     create trigger fo7r2_refuse before insert on audit_event for each row execute function fo7r2_refuse()`);
