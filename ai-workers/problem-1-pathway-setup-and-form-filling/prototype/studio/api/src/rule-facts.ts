@@ -128,6 +128,9 @@ export function gateRule(g: { key: string; label: string; condition: Record<stri
   if (src.problem) return { problem: src.problem };
   if (!src.source) return { problem: "A gate's fact is added with the gate's source: its official page (the address, the section, the words quoted and the date read) or the Sample label." };
   const s = src.source;
+  // Review nit 3 on #4568: the proposal keeps the page and quote (contracts/proposal-item.ts ProposalSource), so a longer
+  // one is refused here in words rather than by the contract's generic refusal.
+  if ("url" in s && (s.url.length > 300 || s.quote.length > 1000)) return { problem: "A gate's fact is proposed with the gate's page (at most 300 characters) and the words quoted (at most 1000 characters): shorten the quote to the words that hold the rule." };
   const cites = "sample" in s ? "source: Sample" : `source: ${s.url}, ${s.section}, "${s.quote}", read ${s.date}`;
   return { rule: { kind: "gate", key, sentence: clip(`${WORD.gate} ${key}: ${label} (${cites})`), tree: g.condition }, source: s };
 }

@@ -12,13 +12,15 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { statesValue } from "../../engine/source-register.ts";
 import { client, type Res } from "./api.ts";
 
 export const STREAMS_DIR = join(import.meta.dirname, "..", "..", "samples", "provincial-streams");
 export const PROVINCIAL_NODE = "provincial_nominees"; // the six's Provincial nominees program (samples/wave1.json)
 export type StreamFact = { key: string; label: string; meaning: string; valueType: string };
 export type StreamGate = { key: string; label: string; condition: Record<string, unknown>; source: Record<string, unknown> };
-export type StreamFile = { about: string; province: string; label: string; combination_key: string; facts: StreamFact[]; gates: StreamGate[];
+export type BoundWords = { gate: string; value: number; quote: string };
+export type StreamFile = { about: string; province: string; label: string; combination_key: string; facts: StreamFact[]; gates: StreamGate[]; bound_words: BoundWords[];
   profiles: { eligible: { role: string; known: Record<string, unknown> }[]; not: { role: string; known: Record<string, unknown> }[]; not_fails: string }; worked: { eligible: string; not: string } };
 export const streamFiles = (only?: string[]) => readdirSync(STREAMS_DIR).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)).filter((f) => !only?.length || only.includes(f)).sort()
   .map((name) => ({ name, file: JSON.parse(readFileSync(join(STREAMS_DIR, `${name}.json`), "utf8")) as StreamFile }));
@@ -29,6 +31,17 @@ export const factsOf = (n: unknown): string[] => {
   const o = n as { field?: unknown; args?: unknown[]; arg?: unknown };
   return [...new Set([...(typeof o.field === "string" ? [o.field] : []), ...(o.args ?? []).flatMap(factsOf), ...factsOf(o.arg)])];
 };
+
+/** Review I2 on #4568: the words of the page that state a gate's number, chosen once and never by trial: the gate's own
+ *  quoted parts first, then the stream file's `bound_words` named for exactly this gate and number (a TEER bound). null
+ *  when none states it, so a threshold no words of its own gate state is never registered as cited. */
+export function wordsFor(s: StreamFile, gateKey: string, value: string | number): string | null {
+  const g = s.gates.find((x) => x.key === gateKey);
+  if (!g) return null;
+  const own = String(g.source.quote).split(" / ");
+  const named = s.bound_words.filter((b) => b.gate === gateKey && String(b.value) === String(value)).map((b) => b.quote);
+  return [...own, ...named].find((q) => statesValue(q, String(value))) ?? null;
+}
 
 const AUTHOR = "user-A", REVIEWER = "user-C", APPROVER = "user-B";
 type Call = (method: string, path: string, body?: unknown, actor?: string | null) => Promise<Res>;
@@ -46,6 +59,7 @@ export async function loadStream(call: Call, sql: (q: string) => string, s: Stre
   if (!combo) return stop("the combination", made);
   if (sql(`select count(*) from config_release where combination_id='${combo}' and status='RELEASED'`) !== "0") return { combination: combo, problems }; // loaded before
   // 2. the facts the library lacks, each proposed with the first gate that reads it, accepted, then approved by a second person.
+  const proposed = new Set<string>();
   for (const f of s.facts) {
     if (sql(`select count(*) from canonical_field where canonical_field_key='${f.key}' and status <> 'RETIRED'`) !== "0") continue;
     const g = s.gates.find((x) => factsOf(x.condition).includes(f.key));
@@ -54,8 +68,10 @@ export async function loadStream(call: Call, sql: (q: string) => string, s: Stre
     if (add.status >= 300) return stop(`"Add the fact this rule needs" for ${f.key}`, add);
     const d = await call("POST", "/review/proposals/decide", { ids: [add.body.proposalId], action: "accept", reason: `${f.key} for the gate ${g.key} (${s.province}; its official quote is the proposal's source; the fact's wording is Sample)` }, AUTHOR);
     if (d.status >= 300) return stop(`accepting ${f.key}`, d);
+    proposed.add(f.key);
   }
-  for (const c of (await call("GET", "/library/changes?status=WAITING")).body ?? []) {
+  // Review nit 2 on #4568: only the library changes this load proposed, never another waiting change of the workspace.
+  for (const c of ((await call("GET", "/library/changes?status=WAITING")).body ?? []).filter((x: { kind?: string; key?: string }) => x.kind === "field" && proposed.has(String(x.key)))) {
     const a = await call("POST", `/library/changes/${c.id}/approve`, {}, REVIEWER);
     if (a.status >= 300) return stop(`approving the library change ${c.id}`, a);
   }
@@ -64,18 +80,14 @@ export async function loadStream(call: Call, sql: (q: string) => string, s: Stre
   const now = (await call("GET", url, undefined, AUTHOR)).body;
   const save = await call("PUT", url, { gates: s.gates, judgement: [], assessmentOnly: true, ...(now?.version ? { version: now.version } : {}) }, AUTHOR);
   if (save.status >= 300) return stop("saving the gates", save);
-  // 3b. the source register (G1): each number a gate publishes cites words of the same official page that state it, as
-  // the author does on Review and release (the gate's own quote first, then its section, then the stream's other gates).
+  // 3b. the source register (G1): each number a gate publishes cites the words wordsFor() names, once, as the author
+  // does on Review and release; a number no words of its own gate state stops the load.
   const numbers = ((await call("GET", `/combinations/${combo}/sources`, undefined, AUTHOR)).body?.numbers ?? []) as { kind: string; key: string; address: string; value: string; item: string; passes: boolean }[];
   for (const n of numbers.filter((x) => !x.passes)) {
-    const own = s.gates.find((g) => g.key === n.item);
-    const cands = [own, ...s.gates.filter((g) => g !== own)].flatMap((g) => g ? [...String(g.source.quote).split(" / ").map((q) => ({ g, q })), { g, q: String(g.source.section) }] : []);
-    let saved: Res | null = null;
-    for (const { g, q } of cands) {
-      saved = await call("PUT", `/combinations/${combo}/sources/${n.kind}/${encodeURIComponent(n.key)}`, { address: n.address, value: n.value, version: 0, cited: { url: g.source.url, page: g.source.section, quote: q, date: g.source.date } }, AUTHOR);
-      if (saved.status < 300) break;
-    }
-    if (!saved || saved.status >= 300) return stop(`the source of ${n.item} ${n.address} (${n.value}): no quoted words of the page state it`, saved ?? { status: 0, body: null });
+    const g = s.gates.find((x) => x.key === n.item), q = wordsFor(s, n.item, n.value);
+    if (!g || !q) { problems.push(`${s.province}: ${n.item} compares ${n.value}, which no words of its own gate (or its named bound words) state`); return { combination: combo, problems }; }
+    const saved = await call("PUT", `/combinations/${combo}/sources/${n.kind}/${encodeURIComponent(n.key)}`, { address: n.address, value: n.value, version: 0, cited: { url: g.source.url, page: g.source.section, quote: q, date: g.source.date } }, AUTHOR);
+    if (saved.status >= 300) return stop(`the source of ${n.item} ${n.address} (${n.value})`, saved);
   }
   // 4. submit, sign every change, release by a different person.
   const sub = await call("POST", `/combinations/${combo}/submit`, { note: `AS-2d1: ${s.label}, assessment only; gates quoted from the official page (read 25 Nov 2026), fact wording Sample` }, AUTHOR);

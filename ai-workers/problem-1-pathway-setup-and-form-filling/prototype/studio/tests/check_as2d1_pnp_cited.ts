@@ -1,10 +1,12 @@
 // AS-2d1 (R1.107, map row 107; shape product/screens/AS-2/shape.md; P-831, P-650 (2), AGENTS rule 4, P-170): Ontario
 // Workforce Priority, BC Skills Immigration Skilled Worker and Saskatchewan Occupation In-Demand, cited, as assessment-only
 // releases. Each rule of the part, a pass and a fail:
-//   Q  every gate quotes the sources file (product/screens/AS-2/sources-2026-11-25.md, read at source on 25 Nov 2026) word
-//      for word: its page, its section and each quoted part; a quote not on that list is caught;
-//   V  every number a gate compares is stated in words quoted from the same page, and every code it lists is on the quoted
-//      line of the sources file; a number no quote states is caught;
+//   Q  every gate quotes its own row of the sources file (product/screens/AS-2/sources-2026-11-25.md, read at source on
+//      25 Nov 2026) word for word: its section and each quoted part on one row, its page that row's province's; a changed
+//      word, another page or another row's section is caught;
+//   V  every number a gate compares is stated by its own quoted parts, or by words of its page the file names for exactly
+//      that gate and number (a TEER bound; the loader registers the same words, wordsFor); every code it lists is a quoted
+//      part and exactly the row's codes; 3 years on BC's experience, a dropped code or an added code is caught (#4568 I1, I2);
 //   S  a fact the page does not define as answered (Saskatchewan's points total, the consultant's count) is labelled
 //      Sample; without the label it is caught (Lead 5's (c) on #3663);
 //   F  every fact a gate reads is listed with its words once, the same in every file that shares it; a gate fact missing
@@ -25,13 +27,12 @@ import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { snapshotEligibility } from "../engine/eligibility-gates.ts";
-import { statesValue } from "../engine/source-register.ts";
 import { gateRule } from "../api/src/rule-facts.ts";
 import { ConfiguratorEligibility, prismaReleases, type ReleaseRow } from "../api/src/configurator/eligibility.door.ts";
 import { EligibilityResult } from "../ports/eligibility.port.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import { client } from "./runtime/api.ts";
-import { factsOf, loadStream, streamFiles, type StreamFile, type StreamGate } from "./runtime/setup_provincial_streams.ts";
+import { factsOf, loadStream, streamFiles, wordsFor, type StreamFile, type StreamGate } from "./runtime/setup_provincial_streams.ts";
 
 const PORT = Number(process.argv[2] ?? 4438), DB = process.argv[3] ?? "xr_studio_runtime_as2d1";
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -44,41 +45,61 @@ const files = streamFiles(PART);
 ok("setup: the part's three stream files are there (on, bc, sk)", files.map((f) => f.name).join(",") === "bc,on,sk", files.map((f) => f.name));
 const parts = (g: StreamGate) => String(g.source.quote).split(" / ");
 
-// ------------------------------------------------------------------ Q: word for word from the sources file
-/** The gate's quote problems against the sources file: its page, section and each quoted part must be there. */
-const quoteProblems = (g: StreamGate) => [
-  ...(SOURCES.includes(String(g.source.url)) ? [] : [`page ${g.source.url}`]),
-  ...(SOURCES.includes(String(g.source.section)) ? [] : [`section ${g.source.section}`]),
-  ...parts(g).filter((q) => !SOURCES.includes(q)).map((q) => `quote "${q}"`),
-  ...(g.source.date === "2026-11-25" ? [] : [`date ${g.source.date}`]),
-];
+// ------------------------------------------------------------------ Q: word for word, on the gate's own row of the sources file
+const BLOCKS = SOURCES.split("\n## ");
+/** Review nit 1 on #4568: the gate's row of the sources file (a table line holding its section and every quoted part),
+ *  inside its province's block, which names its page; each problem in words. */
+const quoteProblems = (g: StreamGate) => {
+  const sec = ` ${String(g.source.section)} |`;
+  const block = BLOCKS.find((b) => b.split("\n").some((l) => l.startsWith("|") && l.includes(sec) && parts(g).every((q) => l.includes(q))));
+  return [
+    ...(block ? [] : [`no row of the sources file holds the section "${g.source.section}" and every quoted part`]),
+    ...(block && !block.includes(String(g.source.url)) ? [`page ${g.source.url} is not the page of its row's province`] : []),
+    ...parts(g).filter((q) => !SOURCES.includes(q)).map((q) => `quote "${q}"`),
+    ...(g.source.date === "2026-11-25" ? [] : [`date ${g.source.date}`]),
+  ];
+};
 for (const { name, file } of files) {
   const bad = file.gates.flatMap((g) => quoteProblems(g).map((p) => `${g.key}: ${p}`));
-  ok(`Q pass (${name}): all ${file.gates.length} gates quote the sources file word for word (page, section, each part, read 25 Nov 2026)`, file.gates.length >= 7 && !bad.length, bad);
+  const bound = file.bound_words.filter((b) => !SOURCES.includes(b.quote) || !file.gates.some((g) => g.key === b.gate)).map((b) => `${b.gate}: "${b.quote}"`);
+  ok(`Q pass (${name}): all ${file.gates.length} gates quote their own row of the sources file word for word (page, section, each part, read 25 Nov 2026); each named bound's words are on it`, file.gates.length >= 7 && !bad.length && !bound.length, { bad, bound });
 }
 {
-  const g = files[0].file.gates[0];
-  ok("Q fail: a quote changed by one word is caught", quoteProblems({ ...g, source: { ...g.source, quote: String(g.source.quote).replace(/Must|must|Have/, "Should") } }).length === 1);
+  const on = files.find((x) => x.name === "on")!.file, g = on.gates[0], bc = files.find((x) => x.name === "bc")!.file;
+  ok("Q fail: a quote changed by one word is caught", quoteProblems({ ...g, source: { ...g.source, quote: String(g.source.quote).replace(/Have/, "Should") } }).length >= 1);
   ok("Q fail: a page not on the sources file is caught", quoteProblems({ ...g, source: { ...g.source, url: "https://www.example.gov/other" } }).length === 1);
+  ok("Q fail: another province's page on a gate is caught (the row ties the page)", quoteProblems({ ...g, source: { ...g.source, url: String(bc.gates[0].source.url) } }).length === 1);
+  ok("Q fail: a section from another row is caught", quoteProblems({ ...g, source: { ...g.source, section: "4. Language" } }).length >= 1);
 }
 
-// ------------------------------------------------------------------ V: every number stated by the page; every code on its line
+// ------------------------------------------------------------------ V: every number stated by its own gate's words; the codes quoted, exactly
 const numbersOfTree = (n: unknown): number[] => { if (!n || typeof n !== "object") return []; const o = n as { value?: unknown; args?: unknown[]; arg?: unknown }; return [...(typeof o.value === "number" ? [o.value] : []), ...(o.args ?? []).flatMap(numbersOfTree), ...numbersOfTree(o.arg)]; };
 const codesOfTree = (n: unknown): string[] => { if (!n || typeof n !== "object") return []; const o = n as { value?: unknown; args?: unknown[]; arg?: unknown }; return [...(Array.isArray(o.value) ? o.value.filter((v): v is string => typeof v === "string") : []), ...(o.args ?? []).flatMap(codesOfTree), ...codesOfTree(o.arg)]; };
-/** Numbers of a gate no words of its page (its quote parts, then any gate's section or quote of the same file) state. */
-const unstated = (g: StreamGate, f: StreamFile) => numbersOfTree(g.condition).filter((v) => ![...parts(g), ...f.gates.flatMap((x) => [...parts(x), String(x.source.section)])].some((q) => statesValue(q, String(v))));
-const codeLine = (g: StreamGate) => SOURCES.split("\n").find((l) => l.includes(String(g.source.quote))) ?? "";
+/** Review I2 on #4568: the numbers of a gate that neither its own quoted parts nor its named bound words state (the same
+ *  choice the loader registers, wordsFor). */
+const unstated = (g: StreamGate, f: StreamFile) => numbersOfTree(g.condition).filter((v) => !wordsFor({ ...f, gates: f.gates.map((x) => (x.key === g.key ? g : x)) }, g.key, v));
+/** Review I1 on #4568: a gate's codes are each a quoted part, and exactly the codes its sources row lists. */
+const codeProblems = (g: StreamGate) => {
+  const codes = codesOfTree(g.condition);
+  if (!codes.length) return [];
+  const row = SOURCES.split("\n").find((l) => l.startsWith("|") && l.includes(parts(g)[0])) ?? "";
+  const listed = (/\(([\d, ]+)\)\s*\|\s*$/.exec(row)?.[1] ?? "").split(",").map((c) => c.trim()).filter(Boolean);
+  return [...codes.filter((c) => !parts(g).includes(c)).map((c) => `code ${c} is not a quoted part`), ...listed.filter((c) => !codes.includes(c)).map((c) => `code ${c} of the row is missing`), ...codes.filter((c) => !listed.includes(c)).map((c) => `code ${c} is not on the row`)];
+};
 for (const { name, file } of files) {
-  const bad = file.gates.flatMap((g) => [...unstated(g, file).map((v) => `${g.key}: ${v}`), ...codesOfTree(g.condition).filter((c) => !codeLine(g).includes(c)).map((c) => `${g.key}: code ${c}`)]);
-  ok(`V pass (${name}): every number a gate compares is stated on its page, every listed code is on the quoted line`, !bad.length && file.gates.some((g) => numbersOfTree(g.condition).length), bad);
-  const own = file.gates.filter((g) => numbersOfTree(g.condition).length).flatMap((g) => numbersOfTree(g.condition).filter((v) => !parts(g).some((q) => statesValue(q, String(v))) && !statesValue(String(g.source.section), String(v))).map((v) => `${g.key}: ${v}`));
-  console.log(`      ${name}: numbers stated by another gate's words of the same page (TEER bounds): ${own.join(", ") || "none"}`);
+  const bad = file.gates.flatMap((g) => [...unstated(g, file).map((v) => `${g.key}: ${v}`), ...codeProblems(g).map((p) => `${g.key}: ${p}`)]);
+  ok(`V pass (${name}): every number a gate compares is stated by its own quote or a named bound's words; every listed code is quoted, exactly the row's`, !bad.length && file.gates.some((g) => numbersOfTree(g.condition).length), bad);
 }
 {
   const f = files.find((x) => x.name === "bc")!.file, g = f.gates.find((x) => x.key === "bc.experience")!;
-  ok("V fail: a number no words of the page state (7 years) is caught", unstated({ ...g, condition: { ...g.condition, value: 7 } }, f).includes(7));
-  const n = f.gates.find((x) => x.key === "bc.ineligible_occupations")!;
-  ok("V fail: a code not on the quoted line is caught", codesOfTree({ op: "not", arg: { op: "in", field: "person.noc_code", value: ["99999"] } }).filter((c) => !codeLine(n).includes(c)).length === 1);
+  ok("V fail (review I2): BC's experience at 3 years is caught, though the page says 3 elsewhere (TEER 0, 1, 2, or 3)", unstated({ ...g, condition: { ...g.condition, value: 3 } }, f).includes(3));
+  ok("V fail: 7 years is caught", unstated({ ...g, condition: { ...g.condition, value: 7 } }, f).includes(7));
+  const on = files.find((x) => x.name === "on")!.file, lang = on.gates.find((x) => x.key === "on.language_teer_0_3")!;
+  ok("V fail: a TEER bound with its named words removed is caught", unstated(lang, { ...on, bound_words: on.bound_words.filter((b) => b.gate !== lang.key) }).includes(3));
+  const n = f.gates.find((x) => x.key === "bc.ineligible_occupations")!, codes = codesOfTree(n.condition);
+  const withCodes = (list: string[]) => ({ ...n, condition: { op: "not", arg: { op: "in", field: "person.noc_code", value: list } } });
+  ok("V fail (review I1): a code dropped from the list is caught", codeProblems(withCodes(codes.slice(1))).some((p) => p.includes("missing")));
+  ok("V fail (review I1): a code added to the list is caught", codeProblems(withCodes([...codes, "99999"])).some((p) => p.includes("not a quoted part")));
 }
 
 // ------------------------------------------------------------------ S: an answered total the page does not define is Sample
@@ -110,6 +131,7 @@ for (const { name, file } of files) ok(`F pass (${name}): every fact a gate read
   ok("K fail: a gate with no source is refused in words", /official page .* or the Sample label/.test(gateRule({ ...g, source: undefined }, "2026-12-01").problem ?? ""));
   ok("K fail: a gate with an http page is refused", !!gateRule({ ...g, source: { ...g.source, url: "http://www.saskatchewan.ca/x" } }, "2026-12-01").problem);
   ok("K fail: a bad gate key is refused", /not a gate key/.test(gateRule({ ...g, key: "SK Points" }, "2026-12-01").problem ?? ""));
+  ok("K fail (review nit 3): a quote longer than the proposal keeps (1000) is refused in words", /at most 1000 characters/.test(gateRule({ ...g, source: { ...g.source, quote: "a ".repeat(600) + "60 points" } }, "2026-12-01").problem ?? ""));
 }
 
 // ------------------------------------------------------------------ P: two worked profiles per stream, through the door
