@@ -12,6 +12,7 @@ Done 15:39 IST 30 Nov; the block word for word in `history/STATE-2026-11-30-1655
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A532 | 1 Dec 08:4x IST, to the desk | "Raise cap 8 to 14" → P-884 (cap 14, wave 3 open, review 3 Dec) | in force |
 | A531 | 1 Dec 08:5x IST, typed | add-on to A530: desk/enforcer alive checks in the lead skill (#4485), two enforcer checks, drill by 14:00 IST → P-883; drill 11:37-12:18 IST | in force |
 | A530 | 1 Dec 08:3x IST, pasted | roles (Founder desk / Lead / Enforcer), enforcer by Mac scheduled task every 30 min on Sonnet, checks 1-6 in order, 🟢🟡🔴 reports 09/13/17/21 IST, sprint to-do 1-5, missed check first after long talks, 15 Works/day from 2 Dec → P-882 | in force |
 | A419-A529 | 27-30 Nov | A520-A529 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
