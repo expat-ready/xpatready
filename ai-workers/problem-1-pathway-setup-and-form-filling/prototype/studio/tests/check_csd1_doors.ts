@@ -6,8 +6,9 @@
 //       and finishes: one plat_file (STAFF, SCANNING, the original's sha256), one case_document on the line with the same
 //       sha256, the line Received, one audit line naming the staff member; a chunk sent at a wrong offset → 409.
 //   SL2 a repeated finish (an empty PATCH at the end, then HEAD) → the same file id, no second plat_file row or document.
-//   SL3 another firm's staff member → 404 at creation, nothing staged; an unknown line id → 404; a line already Received
-//       → 409 in words, nothing staged; a version older than the line's → 409 in words.
+//   SL3 another firm's staff member → 404 at creation, nothing staged (also one bridged to this firm's case user: the
+//       door's own firm check); an unknown line id → 404; a line marked Not applicable → 409 in words, nothing staged; a
+//       version other than the line's → 409 in words; a Received line takes a replacement (201).
 //   SL4 bytes of no allowed kind behind a .pdf name → PF-F4's words at the finish, no row, the line unchanged.
 //   CLIENT_LINK door (api/src/documents/client-link-door.ts), the person's own link (C6.16):
 //   CL1 the person's upload for their own line through /api/link/files/uploads, cut and resumed, finishes: the Location
@@ -19,7 +20,7 @@
 //   CL4 another person's line on the same case, and a line on another case → 404 at creation, nothing staged.
 //   CL5 the walls between doors: the staff officer's HEAD of the link's upload id (staff route) → 404; the link's HEAD of
 //       the staff upload id (link route) → 404; the link session on the staff route → 401.
-//   CL6 a line already Received → 409 in words; a PDF that does not open → CS-D1t's words at the finish, nothing stored.
+//   CL6 a line marked Not applicable → 409 in words; a PDF that does not open → CS-D1t's words at the finish, nothing stored.
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
 //   zsh studio/tools/isolated.sh csd1d 4436 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csd1_doors.ts 4436 xr_studio_csd1d
 import "reflect-metadata";
@@ -144,6 +145,16 @@ try {
   ok("CS-D1 SL3 fail: a version other than the line's → 409 in words (\"changed after you opened it\"), nothing staged", stale.status === 409 && /changed after you opened it/.test(stale.text) && !idOf(stale), { status: stale.status, text: stale.text });
   const fresh = await create(STAFF_UPLOADS, tOfficer, "STAFF", L3.id, 1000, { version: String(L3.version) });
   ok("CS-D1 SL3 pass: the same line with the version the officer saw opens (201)", fresh.status === 201 && staged(idOf(fresh)), { status: fresh.status, text: fresh.text });
+
+  // SL3b (labelled test data, CS-D1u DW3's way): the door's own firm check. sample-solo's Owner's sign-in bridged to a
+  // sample-firm case user: Runtime.reach lets that user in, so only the door's check (the case's platform firm is the
+  // session's) refuses. Restored after.
+  const soloStaff = sql(`select id from platform_staff where actor_id = '${OTHER}'`), rep2Staff = sql(`select id from platform_staff where actor_id = 'user-T'`);
+  rawSql(`update platform_staff set actor_id = null where id = '${rep2Staff}'; update platform_staff set actor_id = 'user-T' where id = '${soloStaff}'`);
+  const tCross = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-solo", email: sql(`select email from platform_staff where id = '${soloStaff}'`), secondStep: true }) }).then((r) => r.json()).then((j: { token?: string }) => j.token ?? "").catch(() => "");
+  const cross = await create(STAFF_UPLOADS, tCross, "STAFF", L3.id, 1000);
+  rawSql(`update platform_staff set actor_id = '${OTHER}' where id = '${soloStaff}'; update platform_staff set actor_id = 'user-T' where id = '${rep2Staff}'`);
+  ok("CS-D1 SL3 fail (the door's firm check): a sample-solo session bridged to a sample-firm case user → 404 for a sample-firm line, nothing staged", !!tCross && cross.status === 404 && !idOf(cross), { signedIn: !!tCross, status: cross.status, text: cross.text });
 
   // ---------------------------------------------------------------- SL4: PF-F4 at the finish
   const junk = new Uint8Array(Buffer.from("MZ this is not a PDF, only a Sample of other bytes behind a .pdf name ".repeat(20)));
