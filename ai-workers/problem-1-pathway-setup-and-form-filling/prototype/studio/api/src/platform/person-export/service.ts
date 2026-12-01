@@ -31,10 +31,13 @@ import { idParam, parseInput } from "../http/input.ts";
 import { actorWord } from "../identity/audit.ts";
 import { problem, type StaffContext } from "../identity/keys.ts";
 import { firmScope, withFirm } from "../firm-scope.ts";
+import { localDate, readFirmCalendar } from "../calendar/working-days.ts";
 
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
 export const PERSON_EXPORT_KEY = "agent/data-export:request";
+/** The download's file name: the firm's own day in its zone, never the UTC day (an export at 21:00 in Toronto is that day). */
+export const exportFileName = (zone: string, createdAt: Date) => `person-data-${localDate(zone, createdAt)}.json`;
 export const BUILD_JOB = "platform.person_export.build", EXPIRE_JOB = "platform.person_export.expire";
 /** The modules whose sections make the package complete (AG-2-93 rule 4; shape parts 2-4), each named exactly (review
  *  round 2: no wildcard, so part 3a alone never opens it): the person record (part 2), the front office's sales and its
@@ -196,7 +199,8 @@ export class PersonExports {
       if (!f || f.sha256 !== r.sha256) throw new HttpException({ title: "Not available", status: 500, detail: "The stored export does not match its record. Request it again.", code: "FILE_MISMATCH" }, 500);
       await this.d.audit.record(tx, { firmId: s.firmId, actor: actorWord(s.staffId), action: "platform.person_export.downloaded", entity: "platform_person_export", entityKey: r.id,
         summary: "One person's data export was downloaded", detail: { scope: "PERSON", personId: r.personId, sha256: r.sha256, sizeBytes: r.sizeBytes }, before: null, after: values(r) });
-      return { bytes: f.bytes, name: `person-data-${r.createdAt.toISOString().slice(0, 10)}.json`, sha256: r.sha256! };
+      const { zone } = await readFirmCalendar(tx, s.firmId);
+      return { bytes: f.bytes, name: exportFileName(zone, r.createdAt), sha256: r.sha256! };
     });
   }
 

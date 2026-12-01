@@ -48,7 +48,7 @@ const { withFirm } = await import("../api/src/platform/firm-scope.ts");
 const { PgLegalHolds } = await import("../api/src/platform/register/holds/adapter.ts");
 const { PersonExportRegistry } = await import("../api/src/platform/person-export/registry.ts");
 const { PersonExportController } = await import("../api/src/platform/person-export/routes.ts");
-const { PersonExports, canSee, lineageOf, LINEAGE_MAX, PERSON_EXPORT_KEY } = await import("../api/src/platform/person-export/service.ts");
+const { PersonExports, canSee, lineageOf, LINEAGE_MAX, PERSON_EXPORT_KEY, exportFileName } = await import("../api/src/platform/person-export/service.ts");
 const { personRecordExporter } = await import("../api/src/front-office/person-export/person.ts");
 const feature = (await import("../api/src/features/platform-person-export.ts")).default;
 const foFeature = (await import("../api/src/features/front-office-person-export.ts")).default;
@@ -180,6 +180,11 @@ try {
       && pkg.masked === false && pkg.language === "fr" && pkg.modules[6].sections[0].items[0].deleted === true && !JSON.stringify(pkg).includes("FamilyMember") && flags.asked[0] === [CLIENT_B, MERGED].join("+"), { done: done.body, pkg });
   const others = await Promise.all([call("GET", `${P(CLIENT_B)}/${first.body.id}/download`, tR), call("GET", `${P(CLIENT_B)}/${first.body.id}`, tR), call("GET", `${P(CLIENT_B)}/${first.body.id}/download`, tS), call("GET", `${P(NO_LEAD)}/${first.body.id}/download`, tT)]);
   const list = await call("GET", P(CLIENT_B), tR);
+  // The file's date is the firm's day in its own zone, never the UTC day (LR-138's utc-day-check, fast on #3733): an export
+  // made at 03:00 UTC on 1 Dec is still 30 Nov in Toronto.
+  ok("PF-26 pass/fail (file name): the download's file name carries the firm's local date (03:00 UTC 1 Dec is 2026-11-30 in America/Toronto, 2026-12-01 in Asia/Kolkata), and the route sends that name",
+    exportFileName("America/Toronto", new Date("2026-12-01T03:00:00Z")) === "person-data-2026-11-30.json" && exportFileName("Asia/Kolkata", new Date("2026-12-01T03:00:00Z")) === "person-data-2026-12-01.json"
+      && /^attachment; filename="person-data-\d{4}-\d{2}-\d{2}\.json"$/.test(got.headers?.get("content-disposition") ?? ""), { name: got.headers?.get("content-disposition") });
   ok("PF-26 fail (AG-2-93 §10: only the requester downloads): the Owner (another staff member), another firm's staff, and the requester through another person's path → 404; the Owner's list shows only the Owner's own export",
     others.every((r) => r.status === 404) && list.status === 200 && list.body.items.every((i: any) => i.id !== first.body.id), [others.map((r) => r.status), list.body]);
   flags.failing = true; const f1 = await ask(tT, CLIENT_B); await jobs.runDue(); flags.failing = false;
