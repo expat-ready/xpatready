@@ -86,9 +86,11 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   // A message's address must stay a valid address (msg_outbox's check msg_address_ok): it says whom the message was sent to.
   ["message_addresses", `SELECT count(*) AS n FROM msg_outbox WHERE firm_id = $1::uuid AND subject_kind = 'FO_PERSON' AND subject_id = $2::uuid`],
   // Break B2: rows another module's eraser answers for (the case side's CS-X2, the platform's part 2c) are counted until that
-  // eraser is registered, so the request never reads COMPLETED while they still hold the person's words.
+  // eraser is registered, so the request never reads COMPLETED while they still hold the person's words. PF-26 part 2: a READY
+  // one-person export's file is a full copy of the person's data until it expires or part 2c deletes it (an EXPIRED one's is gone).
   ["awaiting_other_eraser", `SELECT (SELECT count(*) FROM case_client WHERE firm_id = $1::uuid AND fo_person_id = $2::uuid)
-     + (SELECT count(*) FROM plat_complaint WHERE firm_id = $1::uuid AND subject_id = $2::uuid) AS n`],
+     + (SELECT count(*) FROM plat_complaint WHERE firm_id = $1::uuid AND subject_id = $2::uuid)
+     + (SELECT count(*) FROM platform_person_export WHERE firm_id = $1::uuid AND person_id = $2::uuid AND state = 'READY') AS n`],
   // Break m3: mail filed to the person, addresses linked to them and unmatched mail suggesting them (nothing writes these yet).
   ["mail_not_yet_erasable", `SELECT (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND filed_id = $2::uuid)
      + (SELECT count(*) FROM msg_address_link WHERE firm_id = $1::uuid AND record_id = $2::uuid)
@@ -120,7 +122,7 @@ const args = (q: string, all: unknown[]) => all.slice(0, Math.max(...[...q.match
 export const KEPT_WORDS: Readonly<Record<string, readonly [string, "sample" | "floor" | "other" | "later"]>> = {
   consent: ["consent proof", "sample"], signing: ["signing evidence", "sample"], retainer: ["retainer agreements", "sample"], identity_check: ["identity checks", "sample"],
   conflict_check: ["conflict checks", "sample"], do_not_contact: ["do-not-contact address", "sample"], client_financial: ["money records (7 years)", "floor"],
-  activity_log: ["activity log lines (7 years)", "floor"], awaiting_other_eraser: ["case or complaint rows", "other"], insert_only_records: ["notes, attribution, merge and message records", "later"],
+  activity_log: ["activity log lines (7 years)", "floor"], awaiting_other_eraser: ["case, complaint or export rows", "other"], insert_only_records: ["notes, attribution, merge and message records", "later"],
   message_addresses: ["message addresses (whom each was sent to)", "later"],   // review m4: as 2b-1 agreed, not a new Sample class
   mail_not_yet_erasable: ["filed mail", "later"],
 };
