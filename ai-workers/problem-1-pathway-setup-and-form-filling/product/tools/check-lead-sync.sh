@@ -98,10 +98,10 @@ ok "A530 (b): a merge conflict on .claude/settings.json takes main's copy; its o
 (cd "$T/rec" && echo r > rec.txt && git add rec.txt && git commit -qm "records" && git push -q >/dev/null 2>&1)
 (cd "$T/seed" && git pull -q origin main >/dev/null 2>&1; echo r > rec.txt && git add rec.txt && git commit -qm "records (squash-merged PR)" && git push -q origin main >/dev/null 2>&1); ss rec
 ok "A530 (c): a Lead branch whose records PR merged (its tree equals main's) is recut onto lead/$TODAY at main" "$(at_main rec && [ "$(git -C "$T/rec" branch --show-current)" = "lead/$TODAY" ] && [ "$(git -C "$T/rec" rev-parse HEAD)" = "$(git -C "$T/rec" rev-parse origin/main)" ] && git -C "$T/rec" rev-parse -q --verify refs/heads/lead/2026-11-28 >/dev/null && echo 1)" "$ctx"
-copy tday 2026-11-28; (cd "$T/tday" && echo t > tday.txt && git add tday.txt && git commit -qm "tday record" && git push -q >/dev/null 2>&1 && git branch -q "lead/$TODAY" origin/main && git switch -q "lead/$TODAY" && echo keep > today.txt && git add today.txt && git commit -qm "today's own record" && git switch -q lead/2026-11-28)
+copy tday 2026-11-28; (cd "$T/tday" && echo t > tday.txt && git add tday.txt && git commit -qm "tday record" && git branch -q "lead/$TODAY" origin/main && git switch -q "lead/$TODAY" && echo keep > today.txt && git add today.txt && git commit -qm "today's own record" && git switch -q lead/2026-11-28)
 (cd "$T/seed" && git pull -q origin main >/dev/null 2>&1; echo t > tday.txt && git add tday.txt && git commit -qm "tday (squash-merged PR)" && git push -q origin main >/dev/null 2>&1)
 keep=$(git -C "$T/tday" rev-parse "lead/$TODAY"); ss tday
-ok "A530 (c), review r1: the recut never resets an existing lead/$TODAY that holds its own commit" "$(git -C "$T/tday" merge-base --is-ancestor "$keep" "lead/$TODAY" && echo 1)" "$ctx"
+ok "A530 (c), review r1: the recut never resets an existing lead/$TODAY that holds its own commit" "$([ -n "$keep" ] && git -C "$T/tday" log -1 --format=%s "$keep" | grep -q "today's own record" && git -C "$T/tday" merge-base --is-ancestor "$keep" "lead/$TODAY" && echo 1)" "$ctx"
 copy old 2026-11-28; ss old
 ok "A530 (c): a lead/<older day> already at main with no commit of its own is recut onto lead/$TODAY" "$([ "$(git -C "$T/old" branch --show-current)" = "lead/$TODAY" ] && at_main old && echo 1)" "$ctx"
 # P-885 / A533 (B): only the session on the current_lead line syncs; any other session in the Lead's folder never stashes
