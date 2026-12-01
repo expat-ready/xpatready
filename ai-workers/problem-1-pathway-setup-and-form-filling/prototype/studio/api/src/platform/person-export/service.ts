@@ -37,6 +37,18 @@ import { readSetting, TIME_ZONE } from "../settings.ts";
 type Tx = Prisma.TransactionClient;
 type Db = PrismaClient | Tx;
 export const PERSON_EXPORT_KEY = "agent/data-export:request";
+/** The records' identity as one fingerprint (names, email, phone, language, time zone; ordered by id), read in `tx`;
+ *  `lock` takes FOR SHARE. It does not cover a module's own rows: an erasure that clears only those (a second erasure of an
+ *  already anonymised record) is not seen here; the eraser's count covers that order (it locks first). */
+async function identityPrint(tx: Prisma.TransactionClient, firmId: string, records: string[], lock: boolean): Promise<string> {
+  // The person (records[0]) is locked first, as the eraser does, then the rest by id: the two never wait on each other in a
+  // circle (#4534 round 1 Nit 3). A row value keeps NULL, empty and a '|' inside a value apart (break F5).
+  if (lock) await tx.$queryRaw`select 1 from fo_person where firm_id = ${firmId}::uuid and id = ${records[0]}::uuid for share`;
+  const q = lock
+    ? tx.$queryRaw<{ k: string }[]>`select md5(row(id, given_names, family_name, email, phone, language, time_zone)::text) as k from fo_person where firm_id = ${firmId}::uuid and id = any(${records}::uuid[]) order by id for share`
+    : tx.$queryRaw<{ k: string }[]>`select md5(row(id, given_names, family_name, email, phone, language, time_zone)::text) as k from fo_person where firm_id = ${firmId}::uuid and id = any(${records}::uuid[]) order by id`;
+  return (await q).map((r) => r.k).join(",");
+}
 /** The download's file name: the firm's own day in its zone, never the UTC day (an export at 21:00 in Toronto is that day). */
 export const exportFileName = (zone: string, createdAt: Date) => `person-data-${localDate(zone, createdAt)}.json`;
 export const BUILD_JOB = "platform.person_export.build", EXPIRE_JOB = "platform.person_export.expire";
@@ -213,9 +225,14 @@ export class PersonExports {
       summary: "One person's data export failed", detail: { scope: "PERSON", personId: r.personId, sha256: null, records: null, module: "(stale)" }, before: values(r), after: values(after) });
   }
 
-  /** QUEUED → READY or FAILED with one audit line, in one transaction; false when the row was no longer QUEUED. */
-  private async finish(exportId: string, firmId: string, r0: PlatformPersonExport, data: Prisma.PlatformPersonExportUpdateManyMutationInput, made: { sha256: string; records: number } | null): Promise<boolean> {
+  /** QUEUED → READY or FAILED with one audit line, in one transaction: "ready" or "failed" as recorded, false when the row
+   *  was no longer QUEUED. A READY carries the identity fingerprint the build read (`seen`): the records are locked here
+   *  (FOR SHARE, the eraser takes FOR UPDATE on every record before it counts) and read again; a change since the build's
+   *  snapshot (an erasure that anonymises a record, or any edit of a name, email, phone, language or time zone) records
+   *  FAILED "(changed)" instead (#3733 round 6 F3). If this commits first, the eraser waits and counts this READY row. */
+  private async finish(exportId: string, firmId: string, r0: PlatformPersonExport, data: Prisma.PlatformPersonExportUpdateManyMutationInput, made: { sha256: string; records: number } | null, seen?: { records: string[]; print: string }): Promise<"ready" | "failed" | false> {
     return this.d.db.$transaction(async (tx) => {
+      if (seen && (await identityPrint(tx, firmId, seen.records, true)) !== seen.print) { data = { state: "FAILED", failedModule: "(changed)", finishedAt: data.finishedAt }; made = null; }
       const n = await tx.platformPersonExport.updateMany({ where: { id: exportId, firmId, state: "QUEUED" }, data });
       if (n.count !== 1) return false;
       const after = await tx.platformPersonExport.findUniqueOrThrow({ where: { id: exportId } });
@@ -223,7 +240,7 @@ export class PersonExports {
       await this.d.audit.record(tx, { firmId, actor: SYSTEM, action: ready ? "platform.person_export.ready" : "platform.person_export.failed", entity: "platform_person_export", entityKey: exportId,
         summary: ready ? "One person's data export is ready" : "One person's data export failed", detail: { scope: "PERSON", personId: r0.personId, sha256: made?.sha256 ?? null, records: made?.records ?? null, module: ready ? null : after.failedModule },
         before: values(r0), after: values(after) });
-      return true;
+      return ready ? "ready" : "failed";
     });
   }
 
@@ -239,7 +256,7 @@ export class PersonExports {
     if (r?.state === "READY" && r.expiresAt) { await this.d.jobs.schedule(EXPIRE_JOB, r.expiresAt, { exportId }, { key: expireKey(exportId, r.expiresAt), firmId }); return; }
     if (!r || r.state !== "QUEUED") return;
     const r0 = r, now = this.d.now();
-    let made: { bytes: Uint8Array; sha256: string; records: string[] } | null = null, failedModule: string | null = null;
+    let made: { bytes: Uint8Array; sha256: string; records: string[]; print: string } | null, failedModule: string | null = null;
     try {
       made = await this.d.db.$transaction(async (tx) => {
         await tx.$executeRaw`set transaction read only`;
@@ -252,26 +269,28 @@ export class PersonExports {
         const out = await packageBytes(withLanguage);
         // The size limit (review round 2): the file store's own, FILE_MAX_BYTES (25 MB); a larger package fails whole.
         if (out.bytes.byteLength > FILE_MAX_BYTES) throw new ExporterFailed("(too-large)", "the package is over the file store's limit");
-        return { ...out, records };
+        return { ...out, records, print: await identityPrint(tx, firmId, records, false) };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     } catch (e) { failedModule = e instanceof ExporterFailed ? e.module : "(build)"; made = null; }
     const key = `person-export/${exportId}/${randomUUID()}.json`;
     const stored = made ? await this.d.files.put(firmId, key, made.bytes, "application/json").catch(() => { failedModule = "(files)"; return null; }) : null;
     const expiresAt = new Date(now.getTime() + EXPIRY_DAYS * 86_400_000);
-    let won = false;
+    let recorded = false;
     try {
-      won = await this.finish(exportId, firmId, r0, stored && made
+      const result = await this.finish(exportId, firmId, r0, stored && made
         ? { state: "READY", fileKey: stored.key, sha256: stored.sha256, sizeBytes: made.bytes.byteLength, records: made.records, expiresAt, finishedAt: now }
-        : { state: "FAILED", failedModule: failedModule ?? "(build)", finishedAt: now }, made && stored ? { sha256: stored.sha256, records: made.records.length } : null);
+        : { state: "FAILED", failedModule: failedModule ?? "(build)", finishedAt: now }, made && stored ? { sha256: stored.sha256, records: made.records.length } : null,
+        made && stored ? { records: made.records, print: made.print } : undefined);
+      recorded = result === "ready";
     } finally {
       // This attempt's file has no record: never left behind. When the final step's answer was lost, the row is read
       // again first, so a file it did record is never deleted (break R2-m4).
-      if (!won && stored) {
+      if (!recorded && stored) {
         const now2 = await this.d.db.platformPersonExport.findFirst({ where: firmScope(firmId, { id: exportId }), select: { fileKey: true } }).catch(() => null);
         if (now2?.fileKey !== stored.key) await this.d.files.delete(firmId, stored.key);
       }
     }
-    if (won && stored) await this.d.jobs.schedule(EXPIRE_JOB, expiresAt, { exportId }, { key: expireKey(exportId, expiresAt), firmId });   // a throw retries the job, which re-ensures it
+    if (recorded && stored) await this.d.jobs.schedule(EXPIRE_JOB, expiresAt, { exportId }, { key: expireKey(exportId, expiresAt), firmId });   // a throw retries the job, which re-ensures it
   }
 
   /** The expiry job, safe to run again (review M2, break M2, M3, m3):

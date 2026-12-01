@@ -75,7 +75,7 @@ try {
   // The registry: the front office's real person exporter, and stand-ins for the case side and client money (part 4 makes
   // them real) that mark what they were asked; `failing` makes the money stand-in throw, `writing` makes it write.
   const flags = { failing: false, writing: false, asked: [] as string[] };
-  const caseSide: PersonExporter<never> = { module: "case-side", declares: ["cases"], async sections(_tx, s) { flags.asked.push(s.records.join("+")); return [{ name: "cases", title: "Cases", items: [] }]; } };
+  const caseSide: PersonExporter<never> = { module: "case-side", declares: ["cases"], async sections(_tx, s) { flags.asked.push(s.records.join("+")); const mid = inject.midBuild; inject.midBuild = null; mid?.(); return [{ name: "cases", title: "Cases", items: [] }]; } };
   const money: PersonExporter<any> = { module: "client-money", declares: ["invoices"], async sections(tx, s) {
     if (flags.failing) throw new Error(`invoice of ${s.personId} unreadable`);
     if (flags.writing) await tx.$executeRawUnsafe(`update fo_person set language = 'en' where id = '${s.personId}'`);
@@ -84,7 +84,7 @@ try {
   const holds = { on: false, real: new PgLegalHolds(), isHeld(tx: never, f: string, q: never) { return this.on ? Promise.resolve({ held: true as const, holds: [] }) : this.real.isHeld(tx, f, q); } };
   const registry = new PersonExportRegistry();
   // Failures injected once (review M3, break M1/M3, review m3): the "ready" line, a file delete, the queueing.
-  const inject = { readyLine: false, deleteOnce: false, enqueueOnce: false, scheduleOnce: false }, puts: string[] = [], schedules: { key: string; queued: boolean }[] = [];
+  const inject = { readyLine: false, deleteOnce: false, enqueueOnce: false, scheduleOnce: false, midBuild: null as null | (() => void) }, puts: string[] = [], schedules: { key: string; queued: boolean }[] = [];
   const wAudit = { record: (tx: never, e: { action: string }) => { if (inject.readyLine && e.action === "platform.person_export.ready") { inject.readyLine = false; throw new Error("audit down"); } return (auditEvent as any).record(tx, e); } };
   const wFiles = { ...files, put: async (f: string, k: string, b: Uint8Array, t: string) => { puts.push(k); return files.put(f, k, b, t); }, get: files.get.bind(files), exists: files.exists.bind(files),
     delete: async (f: string, k: string) => { if (inject.deleteOnce) { inject.deleteOnce = false; throw new Error("store down"); } return files.delete(f, k); } } as typeof files;
@@ -275,6 +275,17 @@ try {
   ok("PF-26 fail/pass (break M3): a delete that fails leaves the row EXPIRED with its file; the job's retry deletes the file",
     n2.status === 201 && sql(`select state from platform_person_export where id = '${n2.body.id}'`) === "EXPIRED" && afterFailedDelete && !(await files.exists(FIRM_A, k2)), k2);
 
+  // #3733 round 6 F3: an erasure (or any change to the person's identity) committed while the build reads must not leave a
+  // READY copy of the old words. The build's snapshot cannot see it; the finish step locks the records and compares.
+  const nameBefore = sql(`select family_name from fo_person where id = '${CLIENT_B}'`);
+  inject.midBuild = () => sql(`update fo_person set family_name = 'Erased person 1' where id = '${CLIENT_B}'`);
+  const mid = await ask(tT, CLIENT_B, "Mid-build change (Sample)"); const putsMid = puts.length; await jobs.runDue();
+  const midRow = sql(`select state || '|' || coalesce(failed_module, '') || '|' || coalesce(file_key, '') from platform_person_export where id = '${mid.body.id}'`);
+  const midFile = puts.length > putsMid ? await files.exists(FIRM_A, puts[puts.length - 1]) : null;
+  sql(`update fo_person set family_name = '${nameBefore}' where id = '${CLIENT_B}'`);
+  ok("PF-26 fail (#3733 round 6 F3): the person's identity changed (an erasure) while the build read → FAILED \"(changed)\", no READY row, and the attempt's file deleted",
+    mid.status === 201 && midRow === "FAILED|(changed)|" && midFile === false, { midRow, midFile, puts: puts.length - putsMid });
+
   // ------------------------------------------------------------------- the table's rules and walls
   const id1 = first.body.id;
   ok("PF-26 fail (database): who, for whom and why never change; EXPIRED never goes back; a request is never deleted; a READY row needs its file facts",
@@ -347,7 +358,7 @@ try {
       return { subject: { firmId: FIRM_A, personId: me, records: [me, old] }, marker: `Own${k}`, deletedMarker: null, mergedMarker: `Merged${k}`, familyMarker: `Family${k}`, otherFirmMarker: `Elsewhere${k}` };
     },
   }))) { try { await c.run(); ok(`PF-26 exporterCases front-office.sales: ${c.name}`, true); } catch (e) { ok(`PF-26 exporterCases front-office.sales: ${c.name}`, false, String((e as Error).message)); } }
-  ok("PF-26 pass (part 3a, AG-2-93 rules 3-4): each sales section holds the person's and the merged record's rows (leads 5 each: open, closed, three engaged; prospects 4 each: open, lost, won, company; one move each), the possible-match flag on their own lead (1), never the family member's",
+  ok("PF-26 pass (part 3a, AG-2-93 rules 3-4): each sales section holds the person's and the merged record's rows (leads 5 each: one closed, four engaged; prospects 4 each: open, lost, won, company; one move each), the possible-match flag on their own lead (1), never the family member's",
     salesSeen === JSON.stringify([["leads", 10], ["prospects", 8], ["prospect-moves", 2], ["calls", 2], ["notes", 2], ["possible-matches", 1], ["company-links", 2], ["tasks", 2]]), salesSeen);
   ok("PF-26 pass (part 3a, review round 1 I2; AG-2-93 rules 4-5): the words travel with the ids — each prospect names its stage (key, label, kind: open, LOST, WON), the lost one its reason, the closed lead its close reason, a lead the service it was interested in, a move its stages",
     salesWords, salesWordsSeen);
