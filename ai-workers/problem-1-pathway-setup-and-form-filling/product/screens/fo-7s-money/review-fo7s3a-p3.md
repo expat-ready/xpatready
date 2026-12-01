@@ -64,3 +64,20 @@ D1 correct data: Partly (I1). D2 states: Partly (N1). D3 words: met (API's words
 A real screen reader. An intended user's unaided walk (D17, D20 stay with the founder). Live email delivery (mail is logged on the isolated copy).
 
 Reviewer: Changes 6c4cff9a395cdcb71d5a603bb043d787f904c308
+
+## Round 2 (diff only: `git diff 6c4cff9a3..293b7b191`), 1 Dec 2026
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing** (new in this diff). Head reviewed: **`293b7b1918d3293d553cc0ecb3029ab467a292ea`**. My own copy fo7s3a3rv2 on :4767 (never :4400): `check_fo7s3a_p3_trust_requests_browser.ts` **33/33, exit 0**. A probe re-walked I1. The copy is stopped and the tree is clean.
+
+**Earlier findings:**
+* **I1: fixed (root cause).** `payments/record-payment.tsx:93` now sends an explicit Trust pick even when the fresh answer is No, so FO-7b refuses it with TRUST_OFF. Probe: Wire CAD 50.00 with Trust picked, answer set to No, then Record. The result is "This firm doesn't hold client money in trust… Nothing was saved." and **0 payments written** (before: R-0005 into OPERATING). New line "P I1 fail" (`check_fo7s3a_p3…:256`).
+* **N1: fixed.** `new-request.tsx:65` says the cases could not be loaded, that the request would be before a case, and offers Try again.
+* **N2: fixed.** `detail.tsx:31` now reads "Back to Trust" and links to `/money/trust`.
+* **Question 1 (a Paid request takes deposits): answered.** `contract.ts:29`: `takesMoney` is now Sent or Part paid only.
+* **Breaker changes in the diff, read:** M2's cancel re-reads the request first and refuses once anything is paid (`detail.tsx:42-44`, line "Q3 fail (break M2)"). A window remains between the read and the POST, so the route-level fix is rightly with the tech lead. m1 keeps an open deposit panel mounted after No (`actions.tsx:17`). m3 moves focus to the saved notice. Nothing new to raise in these.
+
+**N3. Nit (new, in this diff): after the TRUST_OFF refusal the panel is stuck.** Bug class: **dead-end after refusal**. The pick group is hidden (the answer is No), but `into` stays TRUST, so every further Record is refused the same way (probe: a second press gives the same refusal, still 0 payments). The money is safe. The person recovers by closing and reopening the panel, but nothing tells them to. Fix: on TRUST_OFF, clear `into` (`setInto("")`) so the next Record goes to operating as the person now chooses. Or add "Close and record it again" to the words.
+
+Round 2 verdict: no open Important, and this risky PR's one Important is fixed with a failing-first test line. **Approve.**
+
+Reviewer: Approve 293b7b1918d3293d553cc0ecb3029ab467a292ea
