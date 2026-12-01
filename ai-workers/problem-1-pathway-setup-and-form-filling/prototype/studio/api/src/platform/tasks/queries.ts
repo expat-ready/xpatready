@@ -2,7 +2,7 @@
 // the task queues. My Tasks (assigned to me, or made by me for someone else), Unassigned (open, no assignee, no lead task;
 // `view.all` or `:assign`, AG-13-62), Home (mine, due by the end of today, at most 20 with the total) and the badge
 // (unassigned work for people who can reassign). Windows are worked out in the reader's own office zone (windows.ts).
-// Pages are keyset pages on (due, id), due first and no date last, which is also window order; the database pages,
+// Pages are keyset pages on (due, id; due times at minute precision, as the service writes them), due first and no date last, which is also window order; the database pages,
 // never an in-memory scan of the firm's tasks. My own tasks are always listed: a host I cannot see shows "Restricted".
 // An Unassigned task is listed only when its host is visible to the reader (AG-13-62 SA6-D6(a)).
 import type { Prisma } from "@prisma/client";
@@ -24,7 +24,9 @@ const list = <T extends readonly [string, ...string[]]>(values: T) => z.string()
 const Cursor = z.string().max(200).transform((v, ctx) => {
   try {
     const c = JSON.parse(Buffer.from(v, "base64url").toString("utf8")) as { d: unknown; i: unknown };
-    if ((c.d === null || (typeof c.d === "string" && !Number.isNaN(Date.parse(c.d)))) && typeof c.i === "string" && UUID.test(c.i)) return { d: c.d === null ? null : new Date(c.d as string), i: c.i.toLowerCase() };
+    // #4470 review I3: a due time in the years a due date may have (2000-2100), else a forged link reaches PostgreSQL.
+    const d = typeof c.d === "string" ? new Date(c.d) : null, y = d?.getUTCFullYear() ?? 0;
+    if ((c.d === null || (d && !Number.isNaN(d.getTime()) && y >= 2000 && y <= 2100)) && typeof c.i === "string" && UUID.test(c.i)) return { d, i: c.i.toLowerCase() };
   } catch { /* below */ }
   ctx.addIssue({ code: "custom", message: "A page link from this list" }); return z.NEVER;
 }).optional();
@@ -70,7 +72,10 @@ export class TaskQueries {
     const zone = await this.tasks.readerZone(s), e = edgesAt(this.now(), zone);
     const me = s.staffId, actor = this.tasks.actor(s);
     const who: Prisma.PlatTaskWhereInput = q.who === "by" ? { createdBy: actor, OR: [{ assigneeStaffId: null }, { assigneeStaffId: { not: me } }] } : { assigneeStaffId: me };
-    const where = firmScope(s.firmId, { AND: [who, ...filtered(q, e, false)] }) as Prisma.PlatTaskWhereInput;
+    let where = firmScope(s.firmId, { AND: [who, ...filtered(q, e, false)] }) as Prisma.PlatTaskWhereInput;
+    // #4470 review I2: a record filter keeps only tasks whose record the reader can see, so a Restricted task's record
+    // type or id is never confirmed by being listed (AG-13-67 (c)); the total counts the same set.
+    if (q.hostType || q.hostId) where = { AND: [where, { id: { in: [...(await this.visibleIds(s, where))] } }] };
     const take = q.limit ?? 50;
     const [rows, total] = await Promise.all([
       this.deps.db.platTask.findMany({ where: { AND: [where, after(q.cursor)] }, orderBy: ORDER, take: take + 1 }),
@@ -89,6 +94,11 @@ export class TaskQueries {
   private unassignedWhere(s: StaffContext, f: Common, e: Edges): Prisma.PlatTaskWhereInput {
     return firmScope(s.firmId, { AND: [{ assigneeStaffId: null }, { OR: [{ contextType: null }, { contextType: { not: "LEAD" } }] }, ...filtered(f, e, true)] }) as Prisma.PlatTaskWhereInput;
   }
+  /** The ids among `where`'s rows (at most COUNT_CAP) whose record this reader can see. */
+  private async visibleIds(s: StaffContext, where: Prisma.PlatTaskWhereInput): Promise<Set<string>> {
+    const rows = await this.deps.db.platTask.findMany({ where, select: { id: true, hostType: true, hostId: true, contextType: true, contextId: true }, orderBy: ORDER, take: COUNT_CAP });
+    return new Set((await this.tasks.hostsOf(s, rows as TaskRow[])).keys());
+  }
   /** How many unassigned tasks this reader may see, up to COUNT_CAP rows read (host columns only). */
   private async countUnassigned(s: StaffContext, where: Prisma.PlatTaskWhereInput): Promise<{ total: number; capped: boolean }> {
     const rows = await this.deps.db.platTask.findMany({ where, select: { id: true, hostType: true, hostId: true, contextType: true, contextId: true }, orderBy: ORDER, take: COUNT_CAP + 1 });
@@ -104,9 +114,11 @@ export class TaskQueries {
     const where = this.unassignedWhere(s, q, e), take = q.limit ?? 50;
     const items: TaskView[] = [];
     let cursor = q.cursor, scanned: TaskRow | null = null, stopped: TaskRow | null = null, exhausted = false;
-    for (let round = 0; round < 5 && !stopped && !exhausted; round++) {
-      const rows = await this.deps.db.platTask.findMany({ where: { AND: [where, after(cursor)] }, orderBy: ORDER, take: take * 2 });
-      exhausted = rows.length < take * 2;
+    // #4470 break m3: read up to COUNT_CAP rows before giving a short page, so hidden records rarely leave a page empty.
+    const batch = Math.max(take * 2, 200);
+    for (let read = 0; read < COUNT_CAP && !stopped && !exhausted; read += batch) {
+      const rows = await this.deps.db.platTask.findMany({ where: { AND: [where, after(cursor)] }, orderBy: ORDER, take: batch });
+      exhausted = rows.length < batch;
       const hosts = await this.tasks.hostsOf(s, rows);
       for (const r of rows) {
         scanned = r;

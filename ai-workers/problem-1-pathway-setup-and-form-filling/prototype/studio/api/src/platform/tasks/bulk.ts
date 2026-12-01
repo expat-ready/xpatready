@@ -9,6 +9,7 @@ import { z } from "zod";
 import { firmScope } from "../firm-scope.ts";
 import type { StaffContext } from "../identity/keys.ts";
 import type { HostView } from "./hosts.ts";
+import { FIRM_TX } from "../identity/session/firm-lock.ts";
 import { canonicalZone, dueInstant, KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
 
 export const BULK_MAX = 200;
@@ -48,9 +49,8 @@ export class TaskBulk {
       const rows = await tx.platTask.findMany({ where: firmScope(firmId, { id: { in: ids }, archivedAt: null }) as Prisma.PlatTaskWhereInput });
       const hosts = await this.tasks.hostsOf(s, rows, tx);
       const byId = new Map(rows.map((r) => [r.id, r]));
-      const mine = (r: TaskRow) => r.assigneeStaffId === s.staffId || r.createdBy === actor;
       // Not readable = not found, as one task's read is (PF-3: another firm's or a hidden task is never named).
-      const unseen = ids.filter((id) => { const r = byId.get(id); return !r || !(mine(r) || (hosts.has(id) && s.keys.includes(KEY.all))); });
+      const unseen = ids.filter((id) => { const r = byId.get(id); return !r || !this.tasks.canRead(s, r, hosts.get(id)); });
       if (unseen.length) problem(404, `Nothing changed: ${tasksWord(unseen.length)} could not be found.`, unseen);
       const refused = rows.filter((r) => !this.may(s, b.action, r, hosts.get(r.id) ?? null)).map((r) => r.id);
       if (refused.length) problem(403, `Nothing changed: you cannot do this to ${tasksWord(refused.length)}.`, refused);
@@ -70,7 +70,7 @@ export class TaskBulk {
       }
       const changed = out.filter((r, i) => r !== rows[i]).length;
       return { changed, items: await this.tasks.views(s, out, tx) };
-    });
+    }, FIRM_TX);   // review N2: up to 200 changes and audit lines in one transaction (about 1 s measured)
   }
 
   /** Who may do it to one task: the single action's own rule (service.ts, BR-8). */
@@ -88,8 +88,9 @@ export class TaskBulk {
       case "reprioritise": return b.priority === r.priority ? null : { priority: b.priority };
       case "reschedule": {
         if (b.due === null) return r.dueAt === null ? null : { dueAt: null, dueZone: null };
-        const zone = canonicalZone(r.dueZone) ?? canonicalZone(host?.zone) ?? myZone;
-        return { dueAt: dueInstant(b.due, zone), dueZone: zone };
+        const zone = canonicalZone(r.dueZone) ?? canonicalZone(host?.zone) ?? myZone, dueAt = dueInstant(b.due, zone);
+        // Break m4: the same due time in the same zone changes nothing (no version, no audit line).
+        return r.dueAt?.getTime() === dueAt.getTime() && r.dueZone === zone ? null : { dueAt, dueZone: zone };
       }
       case "complete": return { status: "COMPLETED", completedAt: this.now(), completedBy: actor };
       case "archive": return { archivedAt: this.now() };

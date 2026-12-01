@@ -136,9 +136,17 @@ try {
     win(sun, D.c) === "TODAY" && win(sun, D.d) !== "TODAY" && win(sun, D.a) === "OVERDUE", { c: win(sun, D.c), d: win(sun, D.d), a: win(sun, D.a) });
 
   // ---------------------------------------------------------------- TK3-3 Unassigned's gate (AG-13-62: view.all or :assign)
+  const handOut = await task({ title: "Hand me out" }), handOut2 = await task({ title: "Hand me out too" });
   const ownerU = await call("GET", "/api/platform/tasks/unassigned", OWNER), cmU = await call("GET", "/api/platform/tasks/unassigned", CM);
   await q("delete from platform_role_permission where role = 'CASE_MANAGER' and permission_key = 'agent/task:view.all'");
   const cmAssignOnly = await call("GET", "/api/platform/tasks/unassigned", CM);
+  // #4470 review I1 / break M1: what Unassigned lists, an :assign-only person can open, take and bulk-assign.
+  const cmRead = await call("GET", `/api/platform/tasks/${handOut}`, CM), cmTake = await call("POST", `/api/platform/tasks/${handOut}/take`, CM);
+  const cmBulk = await call("POST", "/api/platform/tasks/bulk", CM, { action: "reassign", ids: [handOut2], assigneeStaffId: OFF });
+  const cmAfter = await call("GET", `/api/platform/tasks/${late}`, CM);   // an assigned task of someone else's: still not theirs
+  ok("TK3-3 pass (AG-13-62, review I1): with :assign but no view.all, the Case Manager opens a listed Unassigned task (200), takes it (200) and bulk-assigns another (200, changed 1)",
+    ids(cmAssignOnly).includes(handOut) && cmRead.status === 200 && cmTake.status === 200 && cmBulk.status === 200 && cmBulk.body.changed === 1, { listed: ids(cmAssignOnly).includes(handOut), cmRead: cmRead.status, cmTake: cmTake.status, cmBulk: cmBulk.body });
+  ok("TK3-3 fail (AG-13-67): without view.all, a task assigned to someone else stays unreadable to them (404)", cmAfter.status === 404, cmAfter.status);
   await q("delete from platform_role_permission where role = 'CASE_MANAGER' and permission_key = 'agent/task:assign'");
   const cmNeither = await call("GET", "/api/platform/tasks/unassigned", CM);
   await q("insert into platform_role_permission (role, permission_key) values ('CASE_MANAGER', 'agent/task:view.all'), ('CASE_MANAGER', 'agent/task:assign') on conflict do nothing");
@@ -150,6 +158,12 @@ try {
   const offMine = await call("GET", "/api/platform/tasks/mine", OFF), off2Mine = await call("GET", "/api/platform/tasks/mine", OFF2), off2Get = await call("GET", `/api/platform/tasks/${hiddenTask}`, OFF2);
   const shown = offMine.body.items?.find((i) => i.id === hiddenTask);
   ok("TK3-4 pass (AG-13-67): a task on a case its assignee cannot see is in the assignee's My Tasks as \"Restricted\", title only (no host name)", offMine.status === 200 && shown?.host === "RESTRICTED" && shown.title === "Chase the passport copy", { status: offMine.status, shown });
+  const byCase = await call("GET", "/api/platform/tasks/mine?hostType=case", OFF), byFirm = await call("GET", "/api/platform/tasks/mine?hostType=firm", OFF), byId = await call("GET", `/api/platform/tasks/mine?hostId=${hidden}`, OFF);
+  ok("TK3-4 fail (AG-13-67 (c), review I2): the record filters never list the Restricted task (case type, firm type or its case id), so they confirm nothing about its record",
+    [byCase, byFirm, byId].every((r) => r.status === 200 && !ids(r).includes(hiddenTask)) && byId.body.total === 0, { byCase: ids(byCase).includes(hiddenTask), byFirm: ids(byFirm).includes(hiddenTask), byId: byId.body });
+  const forged = (d: string) => Buffer.from(JSON.stringify({ d, i: randomUUID() })).toString("base64url");
+  const bad = await Promise.all([call("GET", `/api/platform/tasks/mine?cursor=${forged("0000-01-01T00:00:00Z")}`, OFF), call("GET", `/api/platform/tasks/unassigned?cursor=${forged("-000001-01-01T00:00:00Z")}`, OWNER), call("GET", `/api/platform/tasks/mine?cursor=not-a-link`, OFF)]);
+  ok("TK3-4 fail (review I3): a forged page link (year 0, a negative year, junk) is 422, never 500", bad.every((r) => r.status === 422), bad.map((r) => r.status));
   ok("TK3-4 fail (AG-13-67): another officer's My Tasks does not list it, and reading it is 404", off2Mine.status === 200 && !ids(off2Mine).includes(hiddenTask) && off2Get.status === 404, { off2: ids(off2Mine).includes(hiddenTask), get: off2Get.status });
 
   // ---------------------------------------------------------------- TK3-5 bulk is all or nothing, firm-checked (AG-13-6)
@@ -196,9 +210,15 @@ try {
   await q("delete from plat_task where title like 'Sample task %'");
 
   // ---------------------------------------------------------------- TK3-8 Unassigned: lead tasks left out, prospect tasks in (AG-13-62)
+  const [fp] = await rep("insert into fo_person (id, firm_id, given_names, family_name, created_by, updated_at) values (gen_random_uuid(), $1, 'Rhea', 'Sample', 'seed:tk3', now()) returning id", [FA]);
+  const [st] = await rep("insert into fo_stage (id, firm_id, pipeline, key, label, sort_order, kind) values (gen_random_uuid(), $1, 'INDIVIDUAL', 'TK3_PROPOSAL', 'Proposal sent', 90, 'ACTIVE') returning id", [FA]);
+  const [pr] = await rep("insert into fo_prospect (id, firm_id, number, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, owner_staff_id, created_by, updated_at) values (gen_random_uuid(), $1, 'P-77001', gen_random_uuid(), 'INDIVIDUAL', $2, $3, $3, $4, 'seed:tk3', now()) returning id", [FA, st.id, fp.id, OWNER]);
+  const prospectT = await task({ title: "Send the proposal", host: "fo_person", hostId: fp.id, ctx: "PROSPECT", ctxId: pr.id });
   const leadT = await task({ title: "Call the new lead", ctx: "LEAD", ctxId: randomUUID() }), plain = await task({ title: "Order business cards" });
-  const un = await call("GET", "/api/platform/tasks/unassigned", OWNER);
-  ok("TK3-8 pass and fail (AG-13-62): an unassigned firm task is in Unassigned; an unassigned lead task is not (it belongs to Unassigned leads)", ids(un).includes(plain) && !ids(un).includes(leadT), ids(un));
+  const un = await call("GET", "/api/platform/tasks/unassigned?limit=100", OWNER);
+  ok("TK3-8 pass (AG-13-62): an unassigned firm task and an unassigned prospect task (named after the person) are in Unassigned",
+    ids(un).includes(plain) && un.body.items?.find((i) => i.id === prospectT)?.host !== undefined && String((un.body.items?.find((i) => i.id === prospectT)?.host as { label?: string } | undefined)?.label).startsWith("Rhea Sample"), un.body.items?.map((i) => [i.title, i.host]));
+  ok("TK3-8 fail (AG-13-62): an unassigned lead task is not (it belongs to Unassigned leads)", !ids(un).includes(leadT), ids(un));
 
   // ---------------------------------------------------------------- TK3-9 the badge (P-806 (2), BR-12)
   const noOfficer = await kase();
@@ -222,6 +242,9 @@ try {
     doneArchive.status === 200 && (await q<{ archived_at: Date | null }>("select archived_at from plat_task where id = $1", [h.done]))[0]!.archived_at !== null, doneArchive.body);
   const resched = await call("POST", "/api/platform/tasks/bulk", OWNER, { action: "reschedule", ids: [b1], due: { date: "2026-12-07", time: "09:00" } });
   const [rb] = await q<{ due_at: Date; due_zone: string }>("select due_at, due_zone from plat_task where id = $1", [b1]);
+  const again = await call("POST", "/api/platform/tasks/bulk", OWNER, { action: "reschedule", ids: [b1], due: { date: "2026-12-07", time: "09:00" } });
+  ok("TK3-10 fail (break m4): rescheduling to the same due time changes nothing (changed 0, no new audit line)", again.status === 200 && again.body.changed === 0
+    && (await q("select 1 from audit_event where entity_key = $1 and action = 'plat.task.bulk.reschedule'", [b1])).length === 1, again.body);
   ok("TK3-10 pass (BR-2): bulk \"Due date…\" sets the date in the task's own zone (09:00 Toronto = 14:00Z)", resched.status === 200 && rb!.due_at.toISOString() === "2026-12-07T14:00:00.000Z" && rb!.due_zone === "America/Toronto", { resched: resched.body, rb });
 } catch (e) {
   ok("TK3: the check itself ran to the end", false, String((e as Error)?.stack ?? e));

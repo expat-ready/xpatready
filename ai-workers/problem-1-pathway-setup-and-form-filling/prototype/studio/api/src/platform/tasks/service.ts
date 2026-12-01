@@ -102,6 +102,13 @@ export class Tasks {
   actor(s: StaffContext) { return `staff:${s.staffId}`; }
   private has(s: StaffContext, k: string) { return s.keys.includes(k); }
   private mine(s: StaffContext, r: Row) { return r.assigneeStaffId === s.staffId || r.createdBy === this.actor(s); }
+  /** Who may read a task (BR-3, AG-13-67): its assignee or maker always; anyone else needs the host visible and view.all,
+   *  or, for an open unassigned task, agent/task:assign (AG-13-62: the Unassigned list is theirs to hand out; #4470 break M1). */
+  canRead(s: StaffContext, r: Pick<Row, "assigneeStaffId" | "createdBy" | "status">, host: HostView | null | undefined): boolean {
+    if (r.assigneeStaffId === s.staffId || r.createdBy === this.actor(s)) return true;
+    if (!host) return false;
+    return this.has(s, KEY.all) || (this.has(s, KEY.assign) && r.assigneeStaffId === null && (OPEN_STATUSES as readonly string[]).includes(r.status));
+  }
 
   /** The people named on these rows, as shown (one read). */
   async people(db: PrismaClient | Tx, firmId: string, ids: (string | null)[]): Promise<Map<string, PersonView>> {
@@ -124,8 +131,8 @@ export class Tasks {
     const [hosts, people] = await Promise.all([this.hostsOf(s, rows, db), this.people(db, s.firmId, rows.map((r) => r.assigneeStaffId))]);
     const out: TaskView[] = [];
     for (const r of rows) {
-      const h = hosts.get(r.id), mine = this.mine(s, r);
-      if (!(mine || (h && this.has(s, KEY.all)))) continue;
+      const h = hosts.get(r.id);
+      if (!this.canRead(s, r, h)) continue;
       out.push(this.view(r, h ?? "RESTRICTED", r.assigneeStaffId ? people.get(r.assigneeStaffId) ?? null : null));
     }
     return out;
@@ -144,7 +151,7 @@ export class Tasks {
     const row = await db.platTask.findFirst({ where: firmScope(s.firmId, { id: id.toLowerCase(), archivedAt: null }) });
     if (!row) return notInFirm("task");
     const host = (await this.hostsOf(s, [row], db)).get(row.id) ?? null;
-    if (!(this.mine(s, row) || (host && this.has(s, KEY.all)))) return notInFirm("task");
+    if (!this.canRead(s, row, host)) return notInFirm("task");
     return { row, host };
   }
 
@@ -166,7 +173,8 @@ export class Tasks {
 
   /** PF-29c (P-806 (3), BR-2): the reader's own office zone, else the firm's, else UTC; read before any transaction. */
   async readerZone(s: StaffContext): Promise<string> {
-    for (const z0 of [await this.deps.offices.zoneFor(s.firmId, await this.deps.offices.officeOfStaff(s.firmId, s.staffId)), await this.deps.offices.zoneFor(s.firmId, null)]) { const c = canonicalZone(z0); if (c && (await this.dbKnows(c))) return c; }
+    // Review N1: the firm's zone is read only when the office's is not usable.
+    for (const read of [async () => this.deps.offices.zoneFor(s.firmId, await this.deps.offices.officeOfStaff(s.firmId, s.staffId)), () => this.deps.offices.zoneFor(s.firmId, null)]) { const c = canonicalZone(await read()); if (c && (await this.dbKnows(c))) return c; }
     return "UTC";
   }
 
