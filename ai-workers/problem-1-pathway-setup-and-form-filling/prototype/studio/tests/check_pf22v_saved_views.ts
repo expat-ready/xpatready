@@ -178,6 +178,9 @@ try {
   ok("PF-22v V3 pass: with the key an Admin shares \"All open\"; every staff member sees it, unable to change it", allOpen.status === 201 && allOpen.body.shared && seenBy.every((r) => r.body.shared.some((v: { id: string; canChange: boolean }) => v.id === allOpen.body.id && !v.canChange)), seenBy.map((r) => r.body));
   const agentChange = await call("PATCH", `${V}/${allOpen.body.id}`, agent.token, { name: "Mine" }), agentDel = await call("DELETE", `${V}/${allOpen.body.id}`, agent.token);
   ok("PF-22v V3 fail: changing or deleting a shared view without the key → 403", agentChange.status === 403 && agentDel.status === 403, [agentChange.body, agentDel.status]);
+  const selfShare = await call("PATCH", `${V}/${p1.body.id}`, agent.token, { shared: true });
+  ok("PF-22v V3 fail: an Agent without the key cannot share their own personal view by changing it → 403 SHARE_NOT_ALLOWED, still personal",
+    selfShare.status === 403 && selfShare.body.code === "SHARE_NOT_ALLOWED" && sql(`select owner_staff_id is not null from plat_saved_view where id = '${p1.body.id}'`) === "t", selfShare.body);
   const opened = await call("GET", `${FO}/prospects?${new URLSearchParams(seenBy[0].body.shared[0].applies)}`, agent.token);
   const adminOpened = await call("GET", `${FO}/prospects?${new URLSearchParams(seenBy[0].body.shared[0].applies)}`, admin.token);
   ok("PF-22v V3 pass: the shared \"All open\" view opened by a view.own Agent shows only their own prospects (2), never the other Agent's",
