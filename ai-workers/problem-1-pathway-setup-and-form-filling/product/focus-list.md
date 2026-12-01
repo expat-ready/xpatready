@@ -60,3 +60,12 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.105 | PF-5 | Lead B (Track B) | PF-5 part 4; AUD-2 and PF-11c blocked (AUD-5 done, #2197) |
 | R1.85 | PF-21b, PF-21d | Lead B (Track B) | PF-21b parts 2-3, PF-21d, PF-21rs |
 | R1.76 | CS-NT1 | Lead B (Track B) | CS-NT1 parts 1-3 (#2320), CS-NT1t |
+
+## Added by Lead 14, 1 Dec 21:5x IST (founder "start lanes", A550; Lead 13's recovery plan)
+| Item | Rows a brief may name | Lead | Parts left |
+|---|---|---|---|
+| R1.61 | FO-6j, J-61 | Lead 14 | FO-6j (one link, sign then pay; j_61 W4-W8), then FO-7c part 2b and FO-7s2 part 2 |
+| R1.60 | R1.60-a2, FO-NY-TR | Lead 14 | a1 (#3681 draft), a2, b; Needs you label for trust requests |
+| R1.34 | PF-26, PF-26s, CS-X1 | Lead 14 | PF-26 parts 1, 1b, 2, PF-26s, CS-X1 parts 1-3 |
+| R1.111 | FO-7s5 | Lead 14 | FO-7s5 (Send statement and Exports screens) |
+| R1.106 | AS-1g, AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c | Lead 14 | AS-1g (#3478 draft), AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c |
