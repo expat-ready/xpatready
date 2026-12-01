@@ -2,13 +2,15 @@
 
 Cloud qa, Opus 5.5 medium, for Lead 9. Main head 9960e49ef, the merge of #3633 (FO-7c part 2a, the pay link and pay door on the fake rail). GitHub's runners, live AI off, no model call, no processor call, US$0.
 
-## Verdict: Partial, parts missing: FO-6j (no verdict, P-606); FO-7c's payment record and a pay page asked of the tech lead
+## Verdict: Partial, parts missing: FO-6j, FO-7c's payment record (part 2b per #3633), the pay page (FO-7s2 part 2 per #3633) (no verdict, P-606)
+
+**Ruled 1 Dec 09:1x IST by the tech lead (Lead 9), answering this report's question:** R1.61 ("Sign and pay by single-use link") needs the whole journey by screens: sign, then pay through the link and pay page, with the payment recorded. If FO-7c's payment record or the pay page is not on main, R1.61 is Partial with those parts named as missing (P-606). #3633 (FO-7c part 2a, the pay link and pay door) is merged. Neither the payment record nor the pay page is on main ed969dc37 (no FO-7c, FO-7s2 or FO-6j commit since 9960e49ef), so all three are named.
 
 #3633 does not complete R1.61. Its body says "R1.61's last part is FO-6j (one link, sign then pay), a separate PR: no `Completes:` line here". It also says "No money is recorded here (part 2b)" and "the pay page is FO-7s2 part 2".
 
 BACKLOG's FO-6j row ("one single-use link that, once signed, answers the client's invoice and offers Pay (j_61 W4-W8) … a link forwarded after use or expired is refused in words") has not merged. Main has only the row (56d3dc361).
 
-**Not settled, asked of the tech lead:** #3633 and the lane plan (`design/lane-plan-48h-2026-11-30.md`: "FO-6j carries `Completes: R1.61`") call FO-6j the last part. But j_61 W5 needs "one CARD payment recorded from the processor's event", and #3633 says "No money is recorded here (part 2b)". FO-6j's row waits only on FO-6cs and FO-7c part 2a. FO-7c is a named R1.61 part (MVP-CHECKLIST row 61: "FO-6, FO-7c"); its later part (BACKLOG row FO-7c; #3633 calls it part 2b) looks needed too. #3633 also says the pay page is FO-7s2 part 2, but FO-7s2 is row 57's part, not a named R1.61 part. Question for the tech lead: does R1.61 also wait on FO-7c's payment record (part 2b) and a pay page, or does FO-6j bring them?
+**Asked of the tech lead (answered above):** #3633 and the lane plan (`design/lane-plan-48h-2026-11-30.md`: "FO-6j carries `Completes: R1.61`") call FO-6j the last part. But j_61 W5 needs "one CARD payment recorded from the processor's event", and #3633 says "No money is recorded here (part 2b)". FO-6j's row waits only on FO-6cs and FO-7c part 2a. FO-7c is a named R1.61 part (MVP-CHECKLIST row 61: "FO-6, FO-7c"); its later part (BACKLOG row FO-7c; #3633 calls it part 2b) looks needed too. #3633 also says the pay page is FO-7s2 part 2, but FO-7s2 is row 57's part, not a named R1.61 part. Question for the tech lead: does R1.61 also wait on FO-7c's payment record (part 2b) and a pay page, or does FO-6j bring them?
 
 ## Evidence
 
@@ -32,7 +34,7 @@ BACKLOG's FO-6j row ("one single-use link that, once signed, answers the client'
 |---|---|---|
 | W4 (API): after the signature, the same link answers the invoice to pay | `{"state":"SIGNED","message":"This agreement has been signed."}`: no invoice number or amount (INV-0001, 25000 expected) | FO-6j |
 | W4 (screens): the link's page shows the invoice and offers Pay | "This agreement has been signed." | FO-6j (FO-6cs's page, Pay step) |
-| W5: the client pays the open amount by card through the link; one CARD payment recorded | no pay step on the link | FO-6j; and the payment record (FO-7c part 2b per #3633) and a pay page (FO-7s2 part 2 per #3633), asked of the tech lead |
+| W5: the client pays the open amount by card through the link; one CARD payment recorded | no pay step on the link | FO-6j; the payment record (FO-7c part 2b per #3633); the pay page (FO-7s2 part 2 per #3633) (ruled R1.61 parts, 1 Dec) |
 | W6 (screens): the used link refused in words as signed **and paid** | "This agreement has been signed.", `paid: false` | FO-6j (the "used" state after payment) |
 | W7 (screens): the forwarded used link refused | same as W6 | FO-6j |
 | W8: an expired link refused in words ("expired"), no code, no Sign | 404 "This link does not work." | **not a missing part: a journey defect, fixed in this PR** (below) |
