@@ -34,16 +34,17 @@ red()  { emit "FAIL $1 red $2: $3"; fails=$((fails + 1)); reds=$((reds + 1)); }
 
 # C02 the prompt gate is off: .git/lead-sync-refused in the Lead's copy (lead-sync.sh writes it when it refuses;
 # lead-sync-gate.sh then blocks every prompt there). On = red and one founder push per trip (founder A540 (6)): the trip
-# is the marker's mtime, carried as "gate-trip <mtime>" from stamp to stamp; a later run on the same trip is a FAIL
-# without red (no second push). A new trip (a new marker) is red again.
+# is keyed on the marker's first line (refuse() rewriting the same reason is the same trip; reviewer, round 5), carried
+# as "gate-trip <key>" from stamp to stamp while the marker exists; a later run on the same trip is a FAIL without red
+# (no second push). A different reason, or the same one after the gate was lifted (a run without the marker), is red.
 GATE=""
 c02() {   # $1 the Lead's copy, $2 the previous stamp's message
   local m="$1/.git/lead-sync-refused" trip seen fix
   fix="founder: in Terminal run: cd ~/Desktop/Xpatready && bash $P/tools/lead-sync.sh start"
   if [ -s "$m" ]; then
-    trip=$(stat -f %m "$m" 2>/dev/null || stat -c %Y "$m" 2>/dev/null); GATE="gate-trip ${trip:-0}"
-    seen=$(sed -nE 's/.*gate-trip ([0-9]+).*/\1/p' <<<"$2" | head -1)
-    if [ -n "$trip" ] && [ "$seen" = "$trip" ]; then fail C02 prompt-gate "still on since $(TZ=Asia/Kolkata /bin/date -r "$trip" '+%H:%M IST'), the founder was pushed at the trip -> $fix"
+    trip=$(head -1 "$m" | shasum | cut -c1-10); GATE="gate-trip $trip"
+    seen=$(sed -nE 's/.*gate-trip ([0-9a-f]{10}).*/\1/p' <<<"$2" | head -1)
+    if [ "$seen" = "$trip" ]; then fail C02 prompt-gate "still on ($(head -c 80 "$m" | tr '\n' ' ')), the founder was pushed at the trip -> $fix"
     else red C02 prompt-gate "on ($(head -c 120 "$m" | tr '\n' ' ')) -> $fix"; fi
   elif [ -d "$1/.git" ]; then pass C02 prompt-gate "off"
   else fail C02 prompt-gate "unreadable: $1/.git not found -> Lead: check the main copy path"; fi
@@ -52,13 +53,17 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest.XXXXXX") && mkdir -p "$d/.git" || exit 2; bad=0
   t() { local want=$1 prev=$2 got; got=$(c02 "$d" "$prev"); case "$got" in "$want"*) echo "ok      $3";; *) echo "FAILED  $3: got: $got"; bad=1;; esac; }
   t "PASS C02 prompt-gate: off" "" "no marker: PASS"
-  printf 'REFUSED (E1, Lead copy not on main): test\n' > "$d/.git/lead-sync-refused"; touch -t 202612011000 "$d/.git/lead-sync-refused"
-  tr1=$(stat -f %m "$d/.git/lead-sync-refused" 2>/dev/null || stat -c %Y "$d/.git/lead-sync-refused")
+  printf 'REFUSED (E1, Lead copy not on main): test\n' > "$d/.git/lead-sync-refused"
+  tr1=$(head -1 "$d/.git/lead-sync-refused" | shasum | cut -c1-10)
   t "FAIL C02 red prompt-gate: on (REFUSED" "enforcer 01 Dec epoch 1: 0 FAIL" "marker, first run of the trip: red (one push)"
   c02 "$d" "" >/dev/null; [ "$GATE" = "gate-trip $tr1" ] && echo "ok      the stamp records gate-trip $tr1" || { echo "FAILED  stamp marker: $GATE"; bad=1; }
-  t "FAIL C02 prompt-gate: still on since" "enforcer x: 1 FAIL (1 red) gate-trip $tr1" "same trip on the next run: FAIL, not red (no second push)"
-  touch -t 202612011100 "$d/.git/lead-sync-refused"
-  t "FAIL C02 red prompt-gate: on (REFUSED" "enforcer x: 1 FAIL (1 red) gate-trip $tr1" "a new trip (new marker time): red again"
+  t "FAIL C02 prompt-gate: still on" "enforcer x: 1 FAIL (1 red) gate-trip $tr1" "same trip on the next run: FAIL, not red (no second push)"
+  printf 'REFUSED (E1, Lead copy not on main): test\nsecond line changed\n' > "$d/.git/lead-sync-refused"
+  t "FAIL C02 prompt-gate: still on" "gate-trip $tr1" "refuse() rewrote the same reason: same trip, no push"
+  printf 'REFUSED (E1): another reason\n' > "$d/.git/lead-sync-refused"
+  t "FAIL C02 red prompt-gate: on (REFUSED" "gate-trip $tr1" "a different reason: red again"
+  printf 'REFUSED (E1, Lead copy not on main): test\n' > "$d/.git/lead-sync-refused"
+  t "FAIL C02 red prompt-gate: on (REFUSED" "enforcer x: 0 FAIL (0 red)" "same reason after a run without the marker (gate lifted): red again"
   : > "$d/.git/lead-sync-refused"; t "PASS C02 prompt-gate: off" "gate-trip $tr1" "empty marker (gate lifted): PASS"
   rm -rf "$d"; exit "$bad"
 fi
@@ -275,7 +280,7 @@ elif [ "$WEEKLY" -gt 90 ]; then red C15 weekly-plan "weekly plan ${WEEKLY}% used
 else pass C15 weekly-plan "weekly plan ${WEEKLY}% used"; fi
 
 # Founder push (reviewer round 4, findings 6 and 7): one push per red finding, again only when it changes or 60 min have
-# passed. Each red line's signature (its text without digits) and first push time ride in the stamp as
+# passed; only C05's push names its finding, every other check's push is its step. Each red line's signature (its text without digits) and first push time ride in the stamp as
 # "red <Cnn>:<sig> at <epoch>"; the text is cut by characters, never mid-arrow or mid-emoji.
 REDS=""; PUSHTXT=""
 if [ "$reds" -gt 0 ]; then
@@ -289,7 +294,8 @@ for line in sys.stdin.read().splitlines():
     if not m: continue
     key = m.group(1) + ":" + hashlib.sha1(re.sub(r"\d+", "", m.group(2)).encode()).hexdigest()[:8]
     at = old.get(key)
-    if at is None or now - at >= 3600: at = now; push.append(f"{m.group(1)} {m.group(2)} → {m.group(3)}")
+    if at is None or now - at >= 3600:   # C05 carries its finding (which lanes); other checks keep their step text
+        at = now; push.append(f"{m.group(1)} {m.group(2)} → {m.group(3)}" if m.group(1) == "C05" else f"{m.group(1)} {m.group(3).split(': ', 1)[-1]}")
     keep.append(f"red {key} at {at}")
 text = " · ".join(push)
 print(" ".join(keep)); print((text[:180] + "…") if len(text) > 181 else text)
