@@ -48,6 +48,10 @@ gate clash; ok "A530: the first prompt after a trip gets through once, only to p
 gate clash; ok "the start is really stopped: every later prompt in that copy is blocked (lead-sync-gate.sh), naming the conflict" "$(jq -e '.decision == "block" and (.reason | test("Rule E1") and test("conflicts") and test("unstick"))' <<<"$out" >/dev/null && echo 1)" "$out"
 gate clash "Unstick please"; ok "A530: a prompt starting 'unstick' always gets through, with the reason and the sync command" "$(jq -e '(.decision // "") != "block" and (.hookSpecificOutput.additionalContext | test("Unstick only") and test("lead-sync.sh start") and test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
 gate clash "please unstick"; ok "... but 'unstick' later in a prompt is not the pass (still blocked)" "$(jq -e '.decision == "block"' <<<"$out" >/dev/null && echo 1)" "$out"
+gate clash "please refactor X
+unstick"; ok "... nor 'unstick' at the start of a later line (first line only, review r1)" "$(jq -e '.decision == "block"' <<<"$out" >/dev/null && echo 1)" "$out"
+sleep 1; echo "REFUSED (E1, Lead copy not on main): refused again" > "$T/clash/.git/lead-sync-refused"; gate clash
+ok "... a sync that refuses again never re-arms the one-time pass: still blocked (review r1)" "$(jq -e '.decision == "block"' <<<"$out" >/dev/null && echo 1)" "$out"
 gate clean; ok "... a copy that synced is never blocked" "$([ -z "$out" ] && echo 1)" "$out"
 (cd "$T/clash" && git reset -q --hard origin/main); out=$(bash "$TOOLS/lead-sync.sh" start "$T/clash"); gate clash
 ok "... a later sync that succeeds lifts the block (the marker is removed)" "$([ -z "$out" ] || true; [ ! -e "$T/clash/.git/lead-sync-refused" ] && [ -z "$(jq -n --arg c "$T/clash" '{cwd:$c}' | bash "$TOOLS/lead-sync-gate.sh")" ] && echo 1)" "$(ls "$T/clash/.git" | grep lead-sync)"
@@ -94,6 +98,10 @@ ok "A530 (b): a merge conflict on .claude/settings.json takes main's copy; its o
 (cd "$T/rec" && echo r > rec.txt && git add rec.txt && git commit -qm "records" && git push -q >/dev/null 2>&1)
 (cd "$T/seed" && git pull -q origin main >/dev/null 2>&1; echo r > rec.txt && git add rec.txt && git commit -qm "records (squash-merged PR)" && git push -q origin main >/dev/null 2>&1); ss rec
 ok "A530 (c): a Lead branch whose records PR merged (its tree equals main's) is recut onto lead/$TODAY at main" "$(at_main rec && [ "$(git -C "$T/rec" branch --show-current)" = "lead/$TODAY" ] && [ "$(git -C "$T/rec" rev-parse HEAD)" = "$(git -C "$T/rec" rev-parse origin/main)" ] && git -C "$T/rec" rev-parse -q --verify refs/heads/lead/2026-11-28 >/dev/null && echo 1)" "$ctx"
+copy tday 2026-11-28; (cd "$T/tday" && echo t > tday.txt && git add tday.txt && git commit -qm "tday record" && git push -q >/dev/null 2>&1 && git branch -q "lead/$TODAY" origin/main && git switch -q "lead/$TODAY" && echo keep > today.txt && git add today.txt && git commit -qm "today's own record" && git switch -q lead/2026-11-28)
+(cd "$T/seed" && git pull -q origin main >/dev/null 2>&1; echo t > tday.txt && git add tday.txt && git commit -qm "tday (squash-merged PR)" && git push -q origin main >/dev/null 2>&1)
+keep=$(git -C "$T/tday" rev-parse "lead/$TODAY"); ss tday
+ok "A530 (c), review r1: the recut never resets an existing lead/$TODAY that holds its own commit" "$(git -C "$T/tday" merge-base --is-ancestor "$keep" "lead/$TODAY" && echo 1)" "$ctx"
 copy old 2026-11-28; ss old
 ok "A530 (c): a lead/<older day> already at main with no commit of its own is recut onto lead/$TODAY" "$([ "$(git -C "$T/old" branch --show-current)" = "lead/$TODAY" ] && at_main old && echo 1)" "$ctx"
 # P-885 / A533 (B): only the session on the current_lead line syncs; any other session in the Lead's folder never stashes

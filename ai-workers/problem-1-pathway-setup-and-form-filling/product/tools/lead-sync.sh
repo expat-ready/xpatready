@@ -44,12 +44,12 @@ case "$mode" in
 esac
 # P-885 / A533 (B) (1 Dec; at 08:45 IST the Enforcer task's start stashed the Lead's unsaved records): called by
 # session-start, SYNC_SESSION_ID carries the hook's session_id, and the sync runs only when it is the session on the
-# current_lead line (current-lead.sh --id; its "local_" prefix ignored). Any other session in the Lead's folder (the
+# current_lead line (current-lead.sh --id --no-fetch: refs as last fetched, never every lead/* head; "local_" ignored). Any other session in the Lead's folder (the
 # Enforcer, the founder desk, standbys), an empty id, or an unreadable line: skipped, exit 0, nothing fetched, stashed,
 # moved or marked. Unset (a person running the command in a terminal): it runs as before.
 if [ -n "${SYNC_SESSION_ID+set}" ]; then
   TOc=$(command -v timeout || command -v gtimeout || true)
-  lead=$(cd "$D" && ${TOc:+"$TOc" 15} bash "$(cd "$(dirname "$0")" && pwd)/current-lead.sh" --id 2>/dev/null | head -1)
+  lead=$(cd "$D" && ${TOc:+"$TOc" 15} bash "$(cd "$(dirname "$0")" && pwd)/current-lead.sh" --id --no-fetch 2>/dev/null | head -1)
   if [ -z "$SYNC_SESSION_ID" ] || [ -z "$lead" ] || { [ "${lead#local_}" != "${SYNC_SESSION_ID#local_}" ]; }; then
     echo "lead-sync skipped (P-885): this session (${SYNC_SESSION_ID:-no id}) is not the current Lead (${lead:-line unreadable}); nothing stashed or moved."
     exit 0
@@ -86,7 +86,7 @@ done < <(g ls-files -z --others --exclude-standard 2>/dev/null)
 merge_main() {
   g merge -q --no-edit "$M" >/dev/null 2>&1 && return 0
   local u; u=$(g diff --name-only --diff-filter=U 2>/dev/null)
-  if [ "$u" = "$SET" ] && g checkout -q --theirs -- "$SET" 2>/dev/null && g add -- "$SET" 2>/dev/null \
+  if [ "$u" = "$SET" ] && g checkout -q --theirs -- ":/$SET" 2>/dev/null && g add -- ":/$SET" 2>/dev/null \
      && g -c core.editor=true commit -q --no-edit >/dev/null 2>&1; then
     did="${did}a conflict on $SET took main's copy; "; return 0
   fi
@@ -121,7 +121,8 @@ else
   merge_main || refuse "${did}merging $M into $br ($own commit(s) of its own) conflicts or a commit hook refused it: merge it by hand, then start again"
   how="merged $M into $br (its $own commit(s) kept)"
   # A530 (c): the branch's own work is all on main (its records PR merged), so the next records start from a fresh branch.
-  if [ "${br#lead/}" != "$br" ] && [ "$br" != "$new" ] && g diff --quiet "$M" HEAD -- 2>/dev/null; then
+  if [ "${br#lead/}" != "$br" ] && [ "$br" != "$new" ] && ! g rev-parse -q --verify "refs/heads/$new" >/dev/null \
+     && g diff --quiet "$M" HEAD -- 2>/dev/null; then
     recut; how="$how; its work is all on $M, so recut $br → $new (A530 (c))"
   fi
 fi
