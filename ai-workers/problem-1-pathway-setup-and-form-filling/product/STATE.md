@@ -2,7 +2,7 @@
 
 current_lead: local_f2ed3d63-2fff-4bda-954e-842136489c48 Lead 11 · 1 Dec 09:36 IST (took over from Lead 10 local_574dab87 at 45% context, P-565, on the founder's typed "start your successor and a standby"; standby Lead 12 local_01f55862; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 11:46 IST: Lead 11 current since 09:37. A531 drill started 11:46 IST (Lead's 30-min check deleted; the enforcer runs alone; drill end 12:18 recreates it). Works 73/110 (target 78 by 20:00).
+updated: 2026-12-01 12:18 IST: Lead 11 current since 09:37. A531 drill 11:46-12:18 done: Enforcer runs fired and reached the Lead (pass on detection); 7 of 15 checks still manual, phone push not delivered, task prompt names Lead 9. Lead check recreated 12:18. Works 73/110 (target 78 by 20:00).
 
 
 ## Hand-over Lead 5 → Lead 6
