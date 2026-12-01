@@ -21,7 +21,7 @@ Body (everything below the line):
 
 **Plan, as built.** Requirements from `task-spec.py PF-29c` and the shape's p2 row. **Split (the previous body's own rule, "past 800, split along the carried items"):** this PR is PF-29c whole; the shape's other p2 items move to **part 2c**, one PR: today's `CaseTask` after-filing items read-only in My Tasks (P-806 (1)), the "task assigned" notice through `NotificationPort`, `Idempotency-Key` on `POST /api/platform/tasks` (migration), N2-N4 from review-p1-r3.md, and #4421's carried items (merge chain to 64 steps, merged-away person refused, blank-looking padding rule, savepoint for a host error, emoji-safe name cut).
 
-**Done when** (`tests/check_tk3_task_queues.ts`, a pass and a fail each, on a fixed clock in America/Toronto; 30 checks):
+**Done when** (`tests/check_tk3_task_queues.ts`, a pass and a fail each, on a fixed clock in America/Toronto; 32 checks):
 * TK3-1: a task due 23:30 local is "Today" at 23:00 and "Overdue" at 00:01; the window filter agrees.
   * Mutation: windowOf's Overdue test `dueAt < e.now` made `dueAt < e.endOfToday` -> TK3-1 fails (exit 1)
 * TK3-2: across the 1 Nov DST change the order stays right (01:30 EDT before 01:15 EST) and the 25-hour Sunday's 23:30 task is still Today at 23:00 EST.
@@ -29,6 +29,7 @@ Body (everything below the line):
 * TK3-3: a Case Manager without `view.all` and `:assign` → 403 on Unassigned; with `:assign` only → 200, and they open, take and bulk-assign what it lists (a task assigned to someone else stays 404).
   * Mutation: `|| s.keys.includes(KEY.assign)` dropped from `gateUnassigned` -> TK3-3 fails (exit 1)
   * Mutation: `canRead` without its `:assign` branch for open unassigned tasks -> TK3-3 fails (exit 1)
+  * Mutation: `canRead`'s `:assign` branch without the lead exclusion -> TK3-3 fails (exit 1)
 * TK3-4: a task on a case its assignee cannot see shows to the assignee as "Restricted", absent for another officer (and 404); the record filters (`hostType`, `hostId`) never list it; a forged page link is 422.
   * Mutation: `views()` without `mine ||` (host-visible rows only) -> TK3-4 fails (exit 1)
   * Mutation: the record filters without the visible-record restriction -> TK3-4 fails (exit 1)
@@ -36,8 +37,9 @@ Body (everything below the line):
   * Mutation: the bulk `unseen` refusal skipped -> TK3-5 fails (exit 1)
 * TK3-6: 201 ids → 400; 200 ids are read.
   * Mutation: `BULK_MAX = 201` -> TK3-6 fails (exit 1)
-* TK3-7: 10,000 tasks in the firm: My Tasks' first page in under 300 ms (median of 3), EXPLAIN shows `plat_task_firm_id_assignee_staff_id_status_due_at_idx`; reading every page gives each task once; another firm sees none.
-  * Mutation: the cursor's same-due `id` tie-break dropped -> TK3-7 fails (exit 1; 842 of 858 tasks read)
+* TK3-7: 10,000 tasks in the firm (2,500 for one officer, 2,143 open): My Tasks' first page in under 300 ms (median of 3), EXPLAIN shows `plat_task_firm_id_assignee_staff_id_status_due_at_idx`; reading every page gives each task once, with and without a record filter (past 2,000 matches the filtered total says `totalCapped`); another firm sees none.
+  * Mutation: the cursor's same-due `id` tie-break dropped -> TK3-7 fails (exit 1; 842 of 858 tasks read, at 1,000 tasks)
+  * Mutation: the filtered scan ignores the caller's page link -> TK3-7 fails (exit 1)
 * Extras from the shape: TK3-8 a lead task is not in Unassigned, a firm task and a prospect task are; TK3-9 a Case Manager's badge names both numbers, a Case Officer's is `null`; TK3-10 Home's order, cap and total, bulk without the key 403, archive of an open task 409, soft archive of a done one, bulk reschedule in the task's zone, and to the same time changes nothing.
   * Mutation: lead tasks no longer left out of Unassigned -> TK3-8 fails (exit 1)
   * Mutation: the badge's `:assign` test dropped -> TK3-9 fails (exit 1)
@@ -48,12 +50,14 @@ Stop after 3 tries on the same test, then a "Question for the tech lead" comment
 **Rules settled:** AG-13-5 (My Tasks; P-806 (3) my office zone over "firm TZ"), AG-13-6 (bulk, soft archive), AG-13-62 (Unassigned: view.all **or** assign; leads left out; visible hosts only), AG-13-67 (Restricted), AG-11-115 (Home), BR-3 (DST), BR-14 (audit per task), P-806 (2) (badge).
 
 **Checks and results.**
-* `tsx tests/check_tk3_task_queues.ts`: 30 passed, 0 failed (exit 0).
+* `tsx tests/check_tk3_task_queues.ts`: 32 passed, 0 failed (exit 0).
 * `typecheck.mjs` (CI's, 12 GB heap): no new type errors (15 known), exit 0.
-* `run-suites.sh --changed origin/main..HEAD` selected ALL (a shared feature file), so per `/next` §4 I ran the task suites: `check_tk1_tasks.ts` 42/0 (exit 0), `check_tk3_task_queues.ts` 30/0 (exit 0), `check_tk4_task_hosts.ts` 23/1 (exit 1): **Pre-existing, environment**: TK7's `localtime` zone row gets 22023 instead of 23514 in this cloud container, and `origin/main` 5d3f8dd71 fails the same line here; untouched by this PR (CI's runner decides).
-* Mutations: 12 run, 12 killed (lines above).
+* `run-suites.sh --changed origin/main..HEAD` selected ALL (a shared feature file), so per `/next` §4 I ran the task suites: `check_tk1_tasks.ts` 42/0 (exit 0), `check_tk3_task_queues.ts` 32/0 (exit 0), `check_tk4_task_hosts.ts` 23/1 (exit 1): **Pre-existing, environment**: TK7's `localtime` zone row gets 22023 instead of 23514 in this cloud container, and `origin/main` 5d3f8dd71 fails the same line here; untouched by this PR (CI's runner decides).
+* Mutations: 14 run, 14 killed (lines above).
 
 **Review round 1 (b333057ee):** reviewer Changes (`screens/tk-tasks/review-p2b-r1.md`), breaker Changes (`break-report-p2b-r1.md`); all fixed in c4975c07b. I1 / M1 and P1: one read rule, `Tasks.canRead` — assignee or maker; else the record visible and `view.all`, or `:assign` for an open unassigned task (AG-13-62) — used by one task's read, the lists and bulk. I2 / m2: a record filter keeps only tasks whose record the reader can see, total included. I3 / m1: page links only for due years 2000-2100, else 422. m3: Unassigned reads up to 2,000 rows (batches of at least 200) before giving a short page. m4: a bulk reschedule to the same time is no change. N1: the firm's zone is read only when the office's is not usable. N2: bulk runs under `FIRM_TX` (12 s). Review Q2: the prospect task is now tested (TK3-8).
+
+**Review round 2 (08efbe5ec):** reviewer Approve (`review-p2b-r2.md`, one nit); breaker Changes (`break-report-p2b-r2.md`); fixed in 86f04205a's parent. r2 M1 and the reviewer's nit: a record filter now reads page by page like Unassigned (`scan`), so every task is reachable; its total says `totalCapped` past 2,000. r2 m1: `canRead`'s `:assign` branch leaves out a lead's task. r2 m2: page links accept UTC years 1999-2101, so the server's own link after a task due 31 Dec 2100 local still pages. r2 m3: bulk answers `changedIds` (every task changed) beside `items` (those still readable). **Kept, with reason:** r2 m4 (an `:assign`-only person who cancels an unassigned task cannot reopen it): a closed task is not in Unassigned, so it is `view.all`'s (AG-13-62 lists open tasks); the same holds for one task's read. r1 m3's remainder: when over 2,000 hidden-record tasks come first, a page can still be empty with a `next` link and `totalCapped`; the screen (p4) follows `next`.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 415, unchanged.
 * Walk at 1440 px (P-352): not applicable, API only (no screen until p4); the queues' journey is walked through the routes in TK3.
 
