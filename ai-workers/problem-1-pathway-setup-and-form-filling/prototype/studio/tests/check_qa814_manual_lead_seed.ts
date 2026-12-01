@@ -3,7 +3,7 @@
 // The manual leads path (`sales/arrival.ts` arrive) seeds FO-1a on first use, as the booking does; `tools/isolated.sh`
 // seeds the Sample firms' FO-1a on start. On an isolated copy of the running app (never :4400), API only, Sample data,
 // US$0, no model call, live AI off. Run from prototype/:
-//   zsh studio/tools/isolated.sh qa814 4476 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh qa814 4476 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa814_manual_lead_seed.ts qa814 4476
+//   zsh studio/tools/isolated.sh qa814 4476 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa814_manual_lead_seed.ts 4476 xr_studio_qa814
 //   S1 pass: on a fresh copy the two Sample firms already have a seeded front office (isolated.sh's seed step).
 //   S2 pass: a firm made with no front office (as sign-up leaves one: firm, Owner, plan, accepted terms; no fo_sales_setup)
 //       adds a lead by hand → 201, the lead is the Owner's; underneath its setup is seeded once (seeded_at, stages,
@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { firmInTransaction } from "../api/src/platform/firm-scope.ts";
 
-const NAME = process.argv[2] ?? "qa814", PORT = Number(process.argv[3] ?? 4476), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
+const PORT = Number(process.argv[2] ?? 4476), DBNAME = process.argv[3] ?? "xr_studio_qa814", BASE = `http://localhost:${PORT}`;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
 let pass = 0, fail = 0;
 const ok = (n: string, c: unknown, d?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${n}${!c && d !== undefined ? ` — ${JSON.stringify(d).slice(0, 400)}` : ""}`); };
