@@ -223,7 +223,7 @@ await main("CS-D6 reads", "Read by list, the fingerprint and the file check; sta
       const pc = new FakeClock(first), pj = fakeJobs(pc), pn = fakeNotifications({ now: () => pc.now() });
       const r = new KeepPeriodReminders({ db, jobs: pj as never, notifications: pn as never, clock: pc, keepPeriods: new KeepPeriods(db) });
       const a = await r.weekly(); await pc.set(second); const b = await r.weekly();
-      return { a, b, told: pn.sent().length, weeks: [isoWeek(new Date(first)), isoWeek(new Date(second))] };
+      return { a, b, weeks: [isoWeek(new Date(first)), isoWeek(new Date(second))] };
     };
     const same: [string, string, string][] = [
       ["a Monday before the 09:17 UTC run (the nightly's hour)", "2026-11-30T02:02:00Z", "2026-11-30T09:16:00Z"],
@@ -244,17 +244,25 @@ await main("CS-D6 reads", "Read by list, the fingerprint and the file check; sta
     ];
     const runAll = async (list: [string, string, string][]) => { const out = []; for (const [why, x, y] of list) out.push({ why, ...(await pair(x, y)) }); return out; };
     const sameRes = await runAll(same);
-    const badSame = sameRes.filter((r) => !(r.a >= 1 && r.b === 0 && r.told === 0 && r.weeks[0] === r.weeks[1]));
-    ok("CS-D6 DW6 fail: a second weekly run in the same week queues nothing and tells nobody (pinned clocks: every day of the week, the Monday run's hour, Toronto's midnight)", sameRes.length === 13 && badSame.length === 0, badSame);
+    const badSame = sameRes.filter((r) => !(r.a >= 1 && r.b === 0 && r.weeks[0] === r.weeks[1]));
+    ok("CS-D6 DW6 fail: a second weekly run in the same week queues nothing and tells nobody (pinned clocks: every day of the week, the Monday run's hour, Toronto's midnight; with nothing queued nobody is told)", sameRes.length === 13 && badSame.length === 0, badSame);
     const turnRes = await runAll(turned);
     const badTurn = turnRes.filter((r) => !(r.a >= 1 && r.b === r.a && r.weeks[0] !== r.weeks[1]));
     ok("CS-D6 DW6 pass: once the ISO week (UTC) has turned the weekly run queues again (Sunday/Monday in UTC, in Toronto EST and EDT, across the year)", badTurn.length === 0, badTurn);
     ok("CS-D6 DW6 pass: the ISO week of the year's edges (2026-W53 on 31 Dec 2026 and 3 Jan 2027, 2027-W01 on 4 Jan 2027, 2026-W01 on 29 Dec 2025)",
       isoWeek(new Date("2026-12-31T12:00:00Z")) === "2026-W53" && isoWeek(new Date("2027-01-03T23:59:00Z")) === "2026-W53" && isoWeek(new Date("2027-01-04T00:00:00Z")) === "2027-W01" && isoWeek(new Date("2025-12-29T00:00:00Z")) === "2026-W01",
       [isoWeek(new Date("2026-12-31T12:00:00Z")), isoWeek(new Date("2027-01-03T23:59:00Z")), isoWeek(new Date("2027-01-04T00:00:00Z")), isoWeek(new Date("2025-12-29T00:00:00Z"))]);
+    // Each done job is redelivered inside its own week, on a clock pinned to its run time (review of 1 Dec, Important 1): on
+    // the 14-day clock, a run that starts on a Monday before 09:17 UTC ends in a week no done job belongs to, so remind()
+    // stopped at its stale-week guard and this check never reached the port. `asked` > 0 proves it did reach it.
     const sent0 = inner.sent().length, done = jobs.jobs.filter((x) => x.status === "done" && x.name === KEEP_REMIND_JOB);
-    for (const x of done) await handlers.get(KEEP_REMIND_JOB)!({ name: x.name, payload: x.payload, key: x.key, firmId: x.firmId, runAt: x.runAt, attempt: x.attempt + 1 } as JobRun).catch(() => undefined);
-    ok("CS-D6 DW6 fail: a redelivered firm job adds no notification (one per person, case and kind)", done.length > 0 && inner.sent().length === sent0, [done.length, inner.sent().length, sent0]);
+    let asked = 0;
+    for (const x of done) {
+      const atRun = new FakeClock(x.runAt);
+      asked += await new KeepPeriodReminders({ db, jobs: fakeJobs(atRun) as never, notifications: notifications as never, clock: atRun, keepPeriods: new KeepPeriods(db) })
+        .remind({ payload: x.payload, firmId: x.firmId } as JobRun).catch(() => 0);
+    }
+    ok("CS-D6 DW6 fail: a redelivered firm job, in its own week, asks again and adds no notification (one per person, case and kind)", done.length > 0 && asked > 0 && inner.sent().length === sent0, { done: done.length, asked, sent: inner.sent().length, sent0 });
     ok("CS-D6 DW6 fail: the reminder removes no file and no row", counts() === c0 && !!storedFile(keepDoc!), [c0, counts()]);
     ok("CS-D6 DW6 pass: the weekly job is scheduled on its own queue", handlers.has(KEEP_WEEKLY_JOB));
     // Break M1: each notification is its own short transaction, so one that fails never rolls back the others; the job

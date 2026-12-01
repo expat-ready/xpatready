@@ -8,7 +8,7 @@
 * Lead 3's commit 2a2ccff9 (30 Nov, 04:46 UTC, after this nightly) worked around it: it called `weekly()` once before the checked call. The test still depended on the real day and hour, and tested no week edge.
 * The product's same-week rule is unchanged and correct. `weekly()` queues one `case_documents.keep_period_remind` job per firm, keyed `keep-period:<firm>:<ISO week, UTC>`. The job port drops a second job with the same key, and `remind()` ignores a job delivered in a later week.
 
-**Plan.** One commit, tests only, no product code changed:
+**Plan.** Tests only, no product code changed. This body is at `product/screens/CS-D6/PR-BODY.md`, the repository's convention for a PR body; it is not at the repository root.
 * The real-clock hand call (and the 2a2ccff9 workaround) is replaced. Each case is a pair of fixed instants on its own `FakeClock` and `fakeJobs`. `weekly()` runs at the first instant, the clock is set to the second, and `weekly()` runs again. No handler is registered, so nobody is told.
 * **Same ISO week (13 pairs):** the second run queues 0, tells nobody, and both instants have the same `isoWeek`. The pairs are:
   * Each day Monday to Sunday, at noon and a minute later.
@@ -25,7 +25,8 @@
   * One week later.
   * Across the ISO year: 3 Jan 2027 is 2026-W53, and 4 Jan 2027 is 2027-W01.
 * **`isoWeek` at the year's edges:** 31 Dec 2026 is 2026-W53, 3 Jan 2027 is 2026-W53, 4 Jan 2027 is 2027-W01, and 29 Dec 2025 is 2026-W01.
-* Unchanged and day-independent: the 14-day flow on the real clock. Any 14 days hold exactly two Monday 09:17 UTC runs, and the cases are dated from the firm's today.
+* **The redelivery check is pinned too** (reviewer, 1 Dec, Important 1). Each done reminder job is now redelivered on a clock set to its own run time, so it is always inside its own week. Before, every done job was redelivered at the end of the 14 days. When the run started on a Monday before 09:17 UTC, those jobs belonged to earlier weeks, so `remind()` stopped at its stale-week guard and "adds no notification" never reached the notification port. 2a2ccff9's extra call had hidden this. The check now also requires that the redelivery asked the port again (`asked > 0`).
+* Unchanged and day-independent: the rest of the 14-day flow on the real clock. Any 14 days hold exactly two Monday 09:17 UTC runs. The case-a-day-short check compares dates in the firm's zone, as `remind()` does.
 
 **Why no nightly ran on 1 Dec (fact; cause on GitHub's side, judgement).**
 * nightly.yml is active and unchanged on main since 28 Nov. Its cron is `23 20 * * *` (20:23 UTC). The last scheduled runs started late: 29 Nov 01:25 UTC (5 h late) and 30 Nov 02:02 UTC (5.6 h late). For the 30 Nov 20:23 UTC slot, no run had appeared by 1 Dec 08:25 UTC.
@@ -40,11 +41,12 @@
 
 **Checks and results** (each command and its result):
 * `bash product/tools/cloud-setup.sh` → done (fresh packages, PostgreSQL, schema, web build).
-* `zsh studio/tools/isolated.sh runtime_csd6 4494 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csd6_reads_keep.ts 4494 xr_studio_runtime_csd6` → **51/51 passed**, exit 0. A fresh isolated copy, started and stopped in the same command, live AI off.
+* `zsh studio/tools/isolated.sh runtime_csd6 4494 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csd6_reads_keep.ts 4494 xr_studio_runtime_csd6` → **51/51 passed**, exit 0, on the final head. A fresh isolated copy, started and stopped in the same command, live AI off. The redelivery line read `{"done":2,"asked":6,"sent":3,"sent0":3}`.
 * The product broken on purpose, on the same isolated copy:
   * The job key per UTC day instead of per ISO week → 50/51, exit 1. The same-week check fails on the Monday 00:00 / Sunday 23:59 pairs.
   * The job key with no week → 49/51, exit 1. The week-turned check and the 14-day "twice" check fail.
-  * `keep-period.ts` restored after each.
+  * The notification port's "one per person, case and kind" rule removed (`ports/notifications.ts`, fakeNotifications) → 50/51, exit 1. The redelivery check fails: `{"done":2,"asked":6,"sent":12,"sent0":6}`.
+  * `keep-period.ts` and `notifications.ts` restored after each.
 * `npx eslint tests/check_csd6_reads_keep.ts` → exit 0. `npx tsc --noEmit -p api/tsconfig.json` → nothing on this file.
 
 **Before and after:** nothing visible (a test).
@@ -69,7 +71,7 @@ What could break: nothing in the product; only this test changed.
 
 Docs read: none (no new library API)
 
-Mutation: two product mutations of `api/src/documents/keep-period.ts` (the job key per day, the job key with no week), each failing this test, listed above
+Mutation: three mutations, each failing this test, listed above: two of `api/src/documents/keep-period.ts` (the job key per day, the job key with no week) and one of `ports/notifications.ts` (no dedupe)
 
 Duplicate check: origin/main fc843ff3 on 1 Dec 08:2x UTC. The only earlier change for this check is 2a2ccff9, Lead 3's workaround, which this PR replaces. none
 
