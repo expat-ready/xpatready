@@ -3262,6 +3262,8 @@ check-live-ai-off.sh	.github/workflows/pipeline-heartbeat.yml
 check-live-ai-off.sh	.github/workflows/pr-rules.yml
 check-live-ai-off.sh	.github/workflows/pr-suites.yml
 check-live-ai-off.sh	.github/workflows/product-brake.yml
+check-live-ai-off.sh	.github/workflows/qa-pr-opener.yml
+check-live-ai-off.sh	.github/workflows/qa-pr-trigger.yml
 check-live-ai-off.sh	.github/workflows/queue-gate.yml
 check-live-ai-off.sh	.github/workflows/records-label.yml
 check-live-ai-off.sh	.github/workflows/red-on-old.yml
