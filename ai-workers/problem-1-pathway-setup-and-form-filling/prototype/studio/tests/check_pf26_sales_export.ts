@@ -79,7 +79,7 @@ try {
   sql(`insert into fo_stage_move (firm_id, prospect_id, to_stage_id, cause, by_actor) values ('${FIRM_A}', '${lostP}', '${lostStage}', 'PERSON', 'user-R')`);
   // Review I1, break F1/F5: another person C merged into B and the merge undone: C is a separate person again.
   const C = person(FIRM_A, "UndoneC");
-  sql(`insert into fo_dup_merge (firm_id, kind, survivor_id, loser_id, loser_snapshot, survivor_before, choices, automatic, by, undone_at, undone_by) values ('${FIRM_A}', 'PERSON', '${B}', '${C}', '{"givenNames":"UndoneC","email":"undone.c@example.com"}', '{"givenNames":"ClientBBefore"}', '{}', false, 'user-R', now(), 'user-R')`);
+  sql(`insert into fo_dup_merge (firm_id, kind, survivor_id, loser_id, loser_snapshot, survivor_before, choices, automatic, by, undone_at, undone_by) values ('${FIRM_A}', 'PERSON', '${B}', '${C}', '${JSON.stringify({ loser: { givenNames: "UndoneC", email: "undone.c@example.com" }, changes: [{ t: "fo_lead", id: crypto.randomUUID(), c: "person_id", from: C, to: B }], copied: { consents: [], withdrawals: [] }, survivorAfter: { givenNames: "ClientBAfter", email: "b.after@example.com" }, present: [B] })}', '{"givenNames":"ClientBBefore"}', '{}', false, 'user-R', now(), 'user-R')`);
   sql(`update fo_person set merged_into_id = '${B}', merged_at = now() where id = '${OLD}'`);
   sql(`insert into fo_dup_merge (firm_id, kind, survivor_id, loser_id, loser_snapshot, survivor_before, choices, automatic, by) values ('${FIRM_A}', 'PERSON', '${B}', '${OLD}', '{"givenNames":"ClientBOld"}', '{}', '{}', false, 'user-R')`);
   const sections = checkAnswer(salesExporter, await run(FIRM_A, (tx) => salesExporter.sections(tx, { firmId: FIRM_A, personId: B, records: [B, OLD] })));
@@ -97,8 +97,8 @@ try {
     !!undone && !text.includes("UndoneC") && !text.includes("undone.c@example.com") && !text.includes(C) && (undone.snapshot as any)?.givenNames === "ClientBBefore", undone);
   const cOwn = checkAnswer(salesExporter, await run(FIRM_A, (tx) => salesExporter.sections(tx, { firmId: FIRM_A, personId: C, records: [C] })));
   const cMerges = cOwn.find((x) => x.name === "merges")!.items, cText = JSON.stringify(cOwn);
-  ok("PF-26 3a pass (break F5): the person merged away and then split again gets their own old snapshot, and never the survivor's (ClientB)",
-    cMerges.length === 1 && cMerges[0].side === "merged away" && (cMerges[0].snapshot as any)?.givenNames === "UndoneC" && !cText.includes("ClientBBefore") && !cText.includes(B), cMerges);
+  ok("PF-26 3a pass/fail (break F5, G1; review I5): the person merged away and then split again gets their own old record (the snapshot's loser), never the survivor's: not its fields before or after the merge, not its id in the moved rows",
+    cMerges.length === 1 && cMerges[0].side === "merged away" && (cMerges[0].snapshot as any)?.givenNames === "UndoneC" && !cText.includes("ClientBBefore") && !cText.includes("ClientBAfter") && !cText.includes("b.after@example.com") && !cText.includes(B), cMerges);
   ok("PF-26 3a fail (break F3, review N1): a lead's possible match (another person's record) is not in it", by.leads.every((l) => !("possibleMatchPersonId" in l)) && !text.includes(OTHER), by.leads.map((l) => Object.keys(l)));
   ok("PF-26 3a fail (SA-11-40): another person of the same firm (their lead, call and note) is not in it", !/SrcOther|CallOther|NoteOther|SomeoneElse/.test(text), text.slice(0, 400));
   const { PersonExportRegistry } = await import("../api/src/platform/person-export/registry.ts");

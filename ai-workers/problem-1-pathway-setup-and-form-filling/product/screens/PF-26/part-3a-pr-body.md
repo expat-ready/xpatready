@@ -14,7 +14,7 @@
   * a QUEUED export now holds the answer too: `awaiting_other_eraser` counts `state IN ('QUEUED', 'READY')`, in `front-office/erase/eraser.ts`;
   * an export request reads the person row `FOR SHARE` first (`platform/person-export/service.ts`), so a request made while an erasure holds the row `FOR UPDATE` waits for it, then is either counted by it or built from erased data.
 
-**Review round 1** (on `bcedb896f`): reviewer Changes (I1-I4, N1-N2), breaker Block (F1 Blocker, F2-F3 Major, F4-F6 Minor). Fixed: I1 and F1 (an undone merge leaked the other person), F5 (that person's own old snapshot), I2 and F2 (a request during the erasure), I3 (status, reasons and service by label; stage history), I4 (the registration on a real registry; a lost prospect), F3 and N1 (possible match out), F4 (a colleague's lead id out). Left as listed Minors: N2 and F6 (a QUEUED export whose build job was lost holds the erasure until its requester asks again; this fails safe, never a false ERASED).
+**Review round 1** (on `bcedb896f`): reviewer Changes (I1-I4, N1-N2), breaker Block (F1 Blocker, F2-F3 Major, F4-F6 Minor). Fixed: I1 and F1 (an undone merge leaked the other person), F5 (that person's own old snapshot), I2 and F2 (a request during the erasure), I3 (status, reasons and service by label; stage history), I4 (the registration on a real registry; a lost prospect), F3 and N1 (possible match out), F4 (a colleague's lead id out). **Review round 2** (on `46ffd34b`): reviewer Block (I5) and breaker Block (G1), the same leak: the merged-away person's side of an undone merge returned the whole merge snapshot, whose `survivorAfter`, `changes` and `present` name the survivor. Fixed: only the snapshot's `loser` comes; the test seeds the real `MergeSnapshot` shape. Left as listed Minors: N2 and F6 (a QUEUED export whose build job was lost holds the erasure until its requester asks again; this fails safe, never a false ERASED).
 
 **Checks and results** at the head (each exit 0):
 * `check_pf26_sales_export.ts` 9/0:
@@ -42,6 +42,7 @@ Mutation: the eraser counting READY exports only (`state = 'READY'`) -> check_pf
 Mutation: every merge row exported whole (`const both = true`) -> check_pf26_sales_export.ts fails (exit 1)
 Mutation: the lead's possible match kept (the `OTHER_PERSON_FIELDS` delete removed) -> check_pf26_sales_export.ts fails (exit 1)
 Mutation: the request's `FOR SHARE` on the person removed -> check_pf26_person_export.ts fails (exit 1)
+Mutation: the merged-away side's whole merge snapshot returned (not only its `loser`) -> check_pf26_sales_export.ts fails (exit 1)
 
 Card unchanged: the front-office card's frozen lines are untouched; this part's items are in `front-office/MODULE.rows/PF-26-3a.md` (P-712). The eraser change is one condition inside an existing entry.
 

@@ -66,7 +66,10 @@ export const salesExporter: PersonExporter<Tx> = {
     const merge = (m: (typeof merges)[number]) => {
       const both = mine.has(m.survivorId.toLowerCase()) && mine.has(m.loserId.toLowerCase());
       if (both) return plainRow(m);
-      const ownSide = mine.has(m.loserId.toLowerCase()) ? { side: "merged away", snapshot: m.loserSnapshot } : { side: "kept", snapshot: m.survivorBefore };
+      // Review I5, break G1: the merged-away side's own data is only the snapshot's `loser` (MergeSnapshot): its
+      // survivorAfter, changes[].to and present name the survivor. An erased snapshot ({"erased": true}) comes as it is.
+      const loserOwn = (snap: unknown) => (snap && typeof snap === "object" && "loser" in snap ? (snap as { loser: unknown }).loser : snap);
+      const ownSide = mine.has(m.loserId.toLowerCase()) ? { side: "merged away", snapshot: loserOwn(m.loserSnapshot) } : { side: "kept", snapshot: m.survivorBefore };
       return plainRow({ id: m.id, at: m.at, undoneAt: m.undoneAt, ...ownSide });
     };
     return [

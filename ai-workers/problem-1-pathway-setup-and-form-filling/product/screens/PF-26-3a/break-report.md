@@ -77,3 +77,21 @@ rows 1") indefinitely. It fails safe (never a false ERASED), but nothing ever re
 * Out of the build's scope (P-26): two scratch databases `xr_studio_pf26s_1196` and `xr_studio_pf26s_2165`, left by earlier runs, are still on :54329. Mine was dropped.
 
 Verdict: Block bcedb896ff36d9cba455d430ee36e14dc2d8b4de
+
+## Round 2 (diff `bcedb896f..46ffd34b2`; harness `tests/zz_break_pf26_3a_r2.ts` with the real `mergeRecords` and `unmergeRecords`, run and then deleted; 14 passed, 2 failed)
+**G1 — Blocker: an undone merge still puts the other person into the merged-away person's export.** `sales.ts:69`: on the "merged away" side, `snapshot: m.loserSnapshot` is the whole MergeSnapshot. Its `survivorAfter` is the survivor's merged fields, and `changes[].to` carries the survivor's id for each row that was moved.
+* (a) Create S9 (`KeptNine`, `kept9@example.com`) and L9; merge L9 into S9 with `choices {givenNames: SURVIVOR, email: SURVIVOR}`; Undo; export L9. Expected: nothing of S9. Actual: `merges[0].snapshot.survivorAfter = {givenNames: "KeptNine", email: "kept9@example.com", …}`.
+* (b) Chain A into B, then B into C; Undo B into C (the only link that can be undone); export B. Expected: nothing of C. Actual: `survivorAfter {givenNames: "ChainC", email: "c@example.com"}`. With the default picks it leaks whenever a field kept the survivor's value. The person's own side is `loserSnapshot.loser`.
+
+**Held in round 2:**
+* F1: the survivor's export of an undone merge gets only `side: kept` with its own `survivorBefore`. F5: the merged-away side is now in that person's export.
+* Chain: while it stands, C's lineage is C, B, A and both merge rows come whole; the inner link (A into B) cannot be undone while B into C stands; after the Undo, C's export holds nothing of A or B.
+* F3: `possibleMatchPersonId` is gone. F4: a company prospect where P3 is only the primary contact has no `leadId`, and none of the colleague's lead, source, attribution, call or notes.
+* Stage history: both moves of that company prospect are in, with `from` and `to` labels (`{key, label, kind}`); they hold only firm stage names, the cause and the staff actor.
+* Labels: the closed lead's `closeReason` is `{key: ADDED_TO_PROSPECT, label, kind: LEAD_CLOSE}`, with `closeReasonId` kept and nothing masked. I did not test `interestedInService`: the sample firm has no service.
+* F2 race, reproduced: while the eraser's transaction holds P11 FOR UPDATE, the request's new `FOR SHARE` read waits (1.5 s lock timeout). After the commit, a REPEATABLE READ read sees `given_names` null. A QUEUED export made first keeps the erasure KEPT ("export rows 1"). The end-to-end request is covered by `check_pf26_person_export.ts`, at its new "an erasure in flight" line.
+* Cross-firm and empty: firm A's person asked in firm B returns nothing; an empty person gets all 7 sections, all empty.
+
+**F6:** I agree with Minor. It fails safe (KEPT, never a false ERASED); it needs only a sweep of stale QUEUED rows later.
+
+Verdict: Block 46ffd34b2fa750a7c760bd9e569cf1ed0904e148
