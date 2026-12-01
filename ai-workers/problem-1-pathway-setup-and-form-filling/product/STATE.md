@@ -2,7 +2,7 @@
 
 current_lead: local_f2ed3d63-2fff-4bda-954e-842136489c48 Lead 11 · 1 Dec 09:36 IST (took over from Lead 10 local_574dab87 at 45% context, P-565, on the founder's typed "start your successor and a standby"; standby Lead 12 local_01f55862; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 10:17 IST: Lead 11 current since 09:37 (took over from Lead 10). Works 73/110 (+5 today, target 78 by 20:00). A537 R1.79 on focus list; A538 QA-810 = AG02-D6.
+updated: 2026-12-01 10:53 IST: Lead 11 current since 09:37 (took over from Lead 10). Works 73/110 (+5 today, target 78 by 20:00). A537 R1.79 on focus list; A538 QA-810 = AG02-D6.
 
 
 ## Hand-over Lead 5 → Lead 6
@@ -11,10 +11,8 @@ Done 15:39 IST 30 Nov; the block word for word in `history/STATE-2026-11-30-1655
 ## Hand-over Lead 9 → Lead 10 (1 Dec 09:0x IST)
 Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 
-## Hand-over Lead 10 → next Lead (1 Dec 09:2x IST; Lead 10 at 45% context, P-565; no standby)
-**Open these PRs (lanes cannot create PRs; P-880, the Lead opens them):** S1 shaping's four (tooling R1_ROW AS-/J- + records shaping 3/4/5, lane cse_01MXNda6kgH19wDMaFyYpKXr); enforcement sprint's five branches (claude/enforcement-sprint-2, -a, -b, -c, -d; lane cse_01MXNda6uaZZALDEYaeFURfk; it also asks a freeze exception for ~10 lines in conformance-check.py); claude/lead-sync-never-brick (Mac "Hook prompt issue investigation"); qa's verdict PR (branch claude/wonderful-cray-jxui4l, head f39fbd053: R1.48 Partial, R1.61 Partial; title and body in its lane cse_01MXNda7v8KfTyiLS7vemBxn).
-**Answer:** FO-7s3a lane (cse_01MXNda6tYoC6ephSLeFBxea, #4482 merged): go on part 3 now or a brief; qa: payment record and pay page stay R1.61 parts (Lead 9's ruling stands; #3633 is the pay link and door).
-**Watch:** #4480 and #3733 labelled at 09:1x; qa proofs asked for R1.45, R1.35, R1.79 (the gap to 78); #4488 Changes sent to its author, re-read diff-only on the next head; #4381 #4485 #4487 approved, not queued; drill one-shots and the 12:55 report job live only in Lead 10's session (local_574dab87): the next Lead recreates them if Lead 10 is closed. A534/P-886 recorded (statement always whole): brief a builder for the fix row. 🔴 Founder: the enforcer-30min task still messages Lead 9's id; Lead 10's edit was refused.
+## Hand-over Lead 10 → Lead 11
+Done at 09:37 IST; the block is word for word in `history/STATE-2026-12-01-1053-lead11-asks-A532-A536.md`. Its items: PRs opened (#4494 #4497 #4499-#4506 #4507 #4510), #4488 in review round 3, FO-7s5a builder running (#4511).
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
@@ -25,11 +23,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A539 | 1 Dec 10:3x IST, to the desk | The founder talks only to the Founder desk; every question for him (lanes', qa's, the Lead's) goes to the desk, which returns his answers word for word for the Lead to record; the Lead relays lane "Founder: …" questions to the desk, never leaves them in lane chats | in force |
 | A538 | 1 Dec 10:2x IST, to the desk | QA-810: "Team rule AG02-D6 (Recommended)": a known person's new enquiry creates a new lead with the "Asked again" banner and one alert to the owner; nothing links automatically, staff click Link, no automatic "Combined in" (replaces Lead 11's 10:0x answer) | in force; qa lane told |
 | A537 | 1 Dec 10:1x IST, to the desk | "Add R1.79 (Recommended)": R1.79 on focus-list.md; start the A534 statement-fix builder | focus list done; builder starts at his next typed line |
-| A536 | 1 Dec 09:3x IST, to the desk | the founder never opens a Lead (the Lead keeps a standby, hands over by itself); builders do every step but independent review; the Lead does missing steps by hand each check until enforced, measured → P-888 | in force |
-| A535 | 1 Dec 09:2x IST, to the desk | desk items go to founder-desk-inbox.md first, read at the Lead's check boundary, never lost → P-887 | in force |
-| A534 | 1 Dec 09:1x IST, to the desk | "Always whole (Recommended)": a sent statement always covers the whole account, else refused with a clear message; the narrower view on screen only (#3753 gap) → P-886; fix row owed (reports/send.ts, statement-document.ts) | in force, row owed |
-| A533 | 1 Dec 08:5x IST, to the desk | builders mark ready and re-run their own tests as a standing rule, enforced by settings + a drift check (sprint item 3) → P-885 | in force |
-| A532 | 1 Dec 08:4x IST, to the desk | "Raise cap 8 to 14" → P-884 (cap 14, wave 3 open, review 3 Dec) | in force |
+| A532-A536 | 1 Dec 08:4x-09:3x | word for word in `history/STATE-2026-12-01-1053-lead11-asks-A532-A536.md` (all in force; A534 fix is FO-7s5a, #4511) | in force |
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
