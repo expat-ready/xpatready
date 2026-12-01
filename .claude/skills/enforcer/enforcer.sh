@@ -34,6 +34,7 @@ TOKEN=$(gh auth token 2>/dev/null) || TOKEN=""
 [ -n "$TOKEN" ] || { echo "FAIL C00 red setup: no GitHub token (gh auth token) -> Lead: fix gh auth on the Mac"; echo "PUSH: Enforcer could not run: no GitHub token on the Mac"; exit 1; }
 export GH_TOKEN="$TOKEN"
 NOW=$(/bin/date -u +%s); IST=$(TZ=Asia/Kolkata /bin/date '+%H:%M'); H=$(TZ=Asia/Kolkata /bin/date '+%H'); MIN=$(TZ=Asia/Kolkata /bin/date '+%M')
+ep() { [[ "${1:-}" =~ ^[0-9]{10}$ ]] && [ "$1" -le $((NOW + 300)) ] && echo "$1" || echo 0; }   # an epoch, or 0 (unreadable, future)
 mins() { python3 -I -c 'import sys,datetime as d; t=d.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00")); print(int((int(sys.argv[2])-t.timestamp())//60))' "$1" "$NOW" 2>/dev/null; }
 
 # Scratch clone of origin/main (never `timeout` around a fetch: a killed fetch leaves GBs of tmp_pack garbage).
@@ -51,17 +52,22 @@ prev_msg=$(git log -1 --format=%B refs/enforcer/stamp 2>/dev/null); TOLD=""
 
 # C01 the Lead's 30-min check ran in the last 35 min (newest of lead-watch's local stamp and the pushed
 # refs/heads/lead/check-stamp). Over 35: the Lead is told, and this run's stamp records "lead-told <check epoch>". The
-# next run (15 min later) that still sees the same old check: red, the founder is pushed. Over 50 is red regardless.
-t_loc=$(tr -dc 0-9 < "$LW/last-check" 2>/dev/null); t_loc=${t_loc:-0}
+# next run at least 10 min after the Lead was told ("lead-told <check epoch> at <told epoch>", carried from stamp to
+# stamp) that still sees the same old check: red, the founder is pushed. Over 50 is red regardless. A retry seconds
+# later stays yellow (reviewer, 09:2x).
+t_loc=$(ep "$(tr -d '[:space:]' < "$LW/last-check" 2>/dev/null)")
 git -c "$AUTH" fetch -q --depth 1 origin "+refs/heads/lead/check-stamp:refs/enforcer/lead-stamp" 2>/dev/null
-t_rem=$(git show refs/enforcer/lead-stamp:lead-check-stamp.json 2>/dev/null | jq -r '.epoch // 0' 2>/dev/null); t_rem=${t_rem:-0}
+t_rem=$(ep "$(git show refs/enforcer/lead-stamp:lead-check-stamp.json 2>/dev/null | jq -r '.epoch // 0' 2>/dev/null)")
 t=$(( t_loc > t_rem ? t_loc : t_rem ))
-if [ "$t" -eq 0 ]; then red C01 lead-check "unreadable: no local or pushed check stamp -> founder: say \"take over now\" to the standby"
+if [ "$t" -eq 0 ]; then red C01 lead-check "unreadable: no valid local or pushed check stamp (missing, not an epoch, or in the future) -> founder: say \"take over now\" to the standby"
 else age=$(( (NOW - t) / 60 ))
-  told=$(sed -nE 's/.*lead-told ([0-9]+).*/\1/p' <<<"$prev_msg" | head -1)
-  if [ "$age" -gt 35 ] && { [ "$age" -gt 50 ] || [ "$told" = "$t" ]; }; then TOLD="lead-told $t"
-    red C01 lead-check "last Lead check $age min ago, the Lead was told and no check came -> founder: say \"take over now\" to the standby"
-  elif [ "$age" -gt 35 ]; then TOLD="lead-told $t"; fail C01 lead-check "last Lead check $age min ago (over 35) -> Lead: run the check now"
+  told=$(sed -nE 's/.*lead-told ([0-9]+) at ([0-9]+).*/\1/p' <<<"$prev_msg" | head -1)
+  told_at=$(ep "$(sed -nE 's/.*lead-told ([0-9]+) at ([0-9]+).*/\2/p' <<<"$prev_msg" | head -1)")
+  [ "$told" = "$t" ] && [ "$told_at" -gt 0 ] || told_at=$NOW          # first time this old check is seen: told now
+  [ "$age" -gt 35 ] && TOLD="lead-told $t at $told_at"
+  if [ "$age" -gt 35 ] && { [ "$age" -gt 50 ] || [ $((NOW - told_at)) -ge 600 ]; }; then
+    red C01 lead-check "last Lead check $age min ago, the Lead was told $(( (NOW - told_at) / 60 )) min ago and no check came -> founder: say \"take over now\" to the standby"
+  elif [ "$age" -gt 35 ]; then fail C01 lead-check "last Lead check $age min ago (over 35) -> Lead: run the check now"
   else pass C01 lead-check "last Lead check $age min ago"; fi; fi
 
 # C02 the prompt gate (.git/lead-sync-refused in the main copy) is off; on = every prompt in the Lead's copy is blocked.
@@ -84,7 +90,8 @@ case "$qd" in
         else age=$(( (NOW - ct) / 60 ))
           if [ "$age" -gt 30 ]; then fail C03 qa-verdict "${qd:4:100} merged $age min ago, no qa round -> Lead: start /qa after-merge"
           else pass C03 qa-verdict "qa round due, merge $age min old"; fi; fi;;
-  NONE*) pass C03 qa-verdict "${qd:0:100}";;
+  NONE*) if [ "$(git rev-list --count HEAD 2>/dev/null || echo 0)" -ge 50 ]; then pass C03 qa-verdict "${qd:0:100}"
+         else fail C03 qa-verdict "unreadable: the scratch clone has too little history for qa-due.sh -> Lead: run qa-due.sh"; fi;;
   *) fail C03 qa-verdict "unreadable (qa-due.sh exit $rc): ${qd:0:100} -> Lead: run qa-due.sh";;
 esac
 
@@ -127,8 +134,9 @@ fi
 # under 15 min old, else nobody can tell).
 AV="$MAIN/$P/state/app-view-latest.txt"
 if python3 -I "$T/app-view-json.py" "$AV" "$W/av.json" >/dev/null 2>&1; then
-  vt=$(sed -n '1s/.* epoch \([0-9][0-9]*\)$/\1/p' "$AV"); vage=$(( (NOW - ${vt:-0}) / 60 ))
-  if [ "$vage" -gt 15 ]; then fail C05 builder-waiting "app view $vage min old, waits unseen -> Lead: read claude.ai/code with app-view.js and save it (lead-watch.sh app-view-read)"
+  vt=$(ep "$(sed -n '1s/.* epoch \([0-9][0-9]*\)$/\1/p' "$AV")"); vage=$(( (NOW - vt) / 60 ))
+  if [ "$vt" -eq 0 ]; then fail C05 builder-waiting "unreadable: the app view's saved time is missing, not an epoch or in the future -> Lead: save the app view again"
+  elif [ "$vage" -gt 15 ]; then fail C05 builder-waiting "app view $vage min old, waits unseen -> Lead: read claude.ai/code with app-view.js and save it (lead-watch.sh app-view-read)"
   else w=$(jq -r '[.lanes[] | select(.state == "need_input" and ((.idle_min // 0) + '"$vage"') > 15) | "\(.title[0:30]) \(.idle_min + '"$vage"')m"] | join("; ")' "$W/av.json" 2>/dev/null); jrc=$?
     if [ "$jrc" -ne 0 ]; then fail C05 builder-waiting "unreadable: the app view JSON (jq exit $jrc) -> Lead: save the app view again"
     else [ -n "$w" ] && fail C05 builder-waiting "waiting for an answer over 15 min: $w -> Lead: answer each in claude.ai" || pass C05 builder-waiting "no builder waiting over 15 min (view $vage min old)"; fi; fi
@@ -139,9 +147,11 @@ caps_now=$(git show "HEAD:$P/qa/CAPABILITIES.md" 2>/dev/null); w_now=$(grep -E '
 d0=$(TZ=Asia/Kolkata /bin/date -j -f '%Y-%m-%d %H:%M:%S' "$(TZ=Asia/Kolkata /bin/date '+%Y-%m-%d') 00:00:00" +%s)
 c0=$(git rev-list -1 --before="$d0" HEAD 2>/dev/null)
 if [ "$tot" -eq 0 ] || [ -z "$c0" ]; then fail C06 works-today "unreadable: qa/CAPABILITIES.md on main or main at 00:00 IST -> Lead: count by hand"
-else w0=$(git show "$c0:$P/qa/CAPABILITIES.md" 2>/dev/null | grep -E '^\| *R1\.[0-9]+ ' | grep -c '| Works |'); got=$((w_now - w0)); need=$(( 15 * (NOW - d0) / 86400 ))
-  [ "$got" -lt "$need" ] && fail C06 works-today "Release 1 Works $w_now/$tot, +$got today vs $need due by now (15 a day): gap $((need - got)) -> Lead: say it in the report" \
-    || pass C06 works-today "Release 1 Works $w_now/$tot, +$got today ($need due by now at 15 a day)"; fi
+else caps0=$(git show "$c0:$P/qa/CAPABILITIES.md" 2>/dev/null); w0=$(grep -E '^\| *R1\.[0-9]+ ' <<<"$caps0" | grep -c '| Works |'); got=$((w_now - w0)); need=$(( 15 * (NOW - d0) / 86400 ))
+  if ! grep -qE '^\| *R1\.[0-9]+ ' <<<"$caps0"; then fail C06 works-today "unreadable: qa/CAPABILITIES.md at main ${c0:0:9} (00:00 IST) -> Lead: count by hand"
+  elif [ "$got" -lt "$need" ]
+  then fail C06 works-today "Release 1 Works $w_now/$tot, +$got today vs $need due by now (15 a day): gap $((need - got)) -> Lead: say it in the report"
+  else pass C06 works-today "Release 1 Works $w_now/$tot, +$got today ($need due by now at 15 a day)"; fi; fi
 
 # C07 a Lead is alive: current_lead in STATE (the Lead's copy) is a session not archived and running or active in 40 min.
 cl=$(sed -nE 's/^current_lead: (local_[0-9a-f-]+).*/\1/p' "$MAIN/$P/STATE.md" 2>/dev/null | head -1)
@@ -187,8 +197,10 @@ newest=$(git ls-tree --name-only "HEAD:$mig" 2>/dev/null | grep -E '^[0-9]{14}_'
 if [ -z "$newest" ] || [ -z "$prs" ]; then fail C12 migration-older "unreadable: main's migrations or the open PRs -> Lead: check by hand"
 else old=""; bad=0
   for n in $(jq -r '.[] | select(.isDraft | not) | select(.headRefName | startswith("mergify/") | not) | .number' <<<"$prs"); do
-    f=$(curl -sS -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/$REPO/pulls/$n/files?per_page=100" 2>/dev/null) || { bad=1; continue; }
-    jq -e 'type == "array"' >/dev/null 2>&1 <<<"$f" || { bad=1; continue; }
+    f='[]'; pg=1; while [ "$pg" -le 30 ]; do   # GitHub lists at most 3,000 files a PR, 100 a page
+      one=$(curl -sS -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/$REPO/pulls/$n/files?per_page=100&page=$pg" 2>/dev/null) || { bad=1; break; }
+      jq -e 'type == "array"' >/dev/null 2>&1 <<<"$one" || { bad=1; break; }
+      f=$(jq -s '.[0] + .[1]' <(echo "$f") <(echo "$one")); [ "$(jq length <<<"$one")" -lt 100 ] && break; pg=$((pg + 1)); done
     for ts in $(jq -r --arg m "$mig/" '.[] | select(.status == "added") | .filename | select(startswith($m)) | ltrimstr($m) | split("/")[0]' <<<"$f" | grep -E '^[0-9]{14}_' | cut -c1-14 | sort -u); do
       [ "$ts" \< "$newest" ] && old="$old #$n ($ts)"; done
   done
@@ -225,7 +237,8 @@ if [ "$STAMP" -eq 1 ]; then
   et=$(git hash-object -t tree -w /dev/null)
   c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
       git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}")
-  if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"; else st="stamp push refused"; fi
+  if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
+  else st="stamp push refused"; fail C00 stamp "refs/heads/enforcer/stamp push refused: the 45-min alarm will not see this run -> Lead: check the token and the ref"; fi
 fi
 
 # Report block: the Lead gets all of it every run; the founder gets the PUSH line.
