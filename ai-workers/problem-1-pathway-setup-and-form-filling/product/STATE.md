@@ -20,6 +20,7 @@ Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A539 | 1 Dec 10:3x IST, to the desk | The founder talks only to the Founder desk; every question for him (lanes', qa's, the Lead's) goes to the desk, which returns his answers word for word for the Lead to record; the Lead relays lane "Founder: …" questions to the desk, never leaves them in lane chats | in force |
 | A538 | 1 Dec 10:2x IST, to the desk | QA-810: "Team rule AG02-D6 (Recommended)": a known person's new enquiry creates a new lead with the "Asked again" banner and one alert to the owner; nothing links automatically, staff click Link, no automatic "Combined in" (replaces Lead 11's 10:0x answer) | in force; qa lane told |
 | A537 | 1 Dec 10:1x IST, to the desk | "Add R1.79 (Recommended)": R1.79 on focus-list.md; start the A534 statement-fix builder | focus list done; builder starts at his next typed line |
 | A536 | 1 Dec 09:3x IST, to the desk | the founder never opens a Lead (the Lead keeps a standby, hands over by itself); builders do every step but independent review; the Lead does missing steps by hand each check until enforced, measured → P-888 | in force |
