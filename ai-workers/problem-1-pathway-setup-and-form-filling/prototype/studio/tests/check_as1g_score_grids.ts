@@ -6,7 +6,7 @@
 // number appears in api/src or engine code (P-319's guard pattern). Every value here is Sample (test words), never an
 // IRCC value: the cited Express Entry grids are AS-1c's. Rules only, no AI (US$0).
 //   zsh studio/tools/isolated.sh runtime_as1g 4436 start && tsx studio/tests/check_as1g_score_grids.ts 4436 xr_studio_runtime_as1g
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs";
@@ -255,6 +255,27 @@ const pointsIn = (releaseId: string) => sql(`select snapshot->'score_grids'->0->
       ok("AS-1g pass (never locked, fresh breaker B1): once none of its combinations is left, the approved import is set aside with its reason and the next import waits (201)", x.status === 201 && sql(`select status || '|' || decision_note from library_change where id='${held}'`).startsWith("WITHDRAWN|None of the combinations it names is left"), [x.status, words(x), sql(`select status from library_change where id='${held}'`)]);
       if (x.status === 201) await call("POST", `/library/changes/${x.body.id}/withdraw`, { note: "Test: withdrawn (AS-1g fresh breaker B1)." });
     } finally { sql(`update combination set retired_at = null where combination_key = '${other}'`); }
+    // Round 3 review I-1: a release built its snapshot before its transaction; the grid changing in that window (a withdraw
+    // or another apply, both under the key's lock) refuses the release instead of shipping a grid the library no longer holds.
+    {
+      x = await propose(grid(6)); const six = x.body?.id; await approve(six);
+      await sourceEveryNumber(PORT, wp); await call("POST", `/combinations/${wp}/submit`, {});
+      const sme = (((await call("GET", `/combinations/${wp}/review`)).body?.submission?.changeSummary ?? []) as any[]).filter((y) => y.needs_sme).map((y) => `${y.kind}|${y.key}`);
+      if (sme.length) await call("POST", `/combinations/${wp}/signoff`, { items: sme, action: "signed" }, "user-C");
+      const stored = sql(`select import_sha256 from score_ruleset where key='${KEY}'`), [relBefore] = latest(wp);
+      const holder = spawn(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-X", "-q"], { stdio: ["pipe", "ignore", "ignore"] });
+      holder.stdin.write(`select pg_advisory_lock(hashtext('score_grid:${KEY}'));\n`);
+      await new Promise((res) => setTimeout(res, 500));
+      const pending = call("POST", `/combinations/${wp}/approve`, {}, "user-B");
+      await new Promise((res) => setTimeout(res, 3000));   // the release has built its snapshot and waits for the key's lock
+      sql(`update score_ruleset set import_sha256 = 'changed-under-the-release' where key='${KEY}'`);
+      holder.stdin.write("select pg_advisory_unlock_all();\n\\q\n"); holder.stdin.end();
+      const raced = await pending;
+      ok("AS-1g fail (release race, round 3 review I-1): a grid changed after the release built its snapshot refuses the release (409), nothing released", raced.status === 409 && /score grid "as1g.sample_grid" changed while/.test(words(raced)) && latest(wp)[0] === relBefore && sql(`select status from library_change where id='${six}'`) === "APPROVED", [raced.status, words(raced)]);
+      sql(`update score_ruleset set import_sha256 = '${stored}' where key='${KEY}'`);
+      const again = await call("POST", `/combinations/${wp}/approve`, {}, "user-B");
+      ok("AS-1g pass (release race, round 3 review I-1): with the grid as the snapshot saw it, the same release goes through and carries 6 points", again.status < 300 && pointsIn(latest(wp)[0]) === "6" && sql(`select status from library_change where id='${six}'`) === "RELEASED", [again.status, words(again)]);
+    }
   }
 
   // 7. No score or pass-mark number in api/src or engine code (P-319's guard pattern): grids are data.

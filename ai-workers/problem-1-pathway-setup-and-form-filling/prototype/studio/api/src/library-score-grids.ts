@@ -247,13 +247,28 @@ export async function withdrawApprovedScoreGrid(db: Db, actor: Actor, c: Library
       const last = await tx.configRelease.findFirst({ where: { combinationId: k.id }, orderBy: { version: "desc" }, select: { snapshot: true } });
       if (((last?.snapshot as { score_grids?: SnapGrid[] } | null)?.score_grids ?? []).some((x) => x.key === c.key && x.sha256 === m.sha256)) throw problem(409, "Already released", `${k.combinationKey}'s release already carries this grid, so it is not withdrawn; import a corrected file once the other releases carry it.`);
     }
+    // Round 3 review N-1: a grid recorded before it without its file is refused, never deleted in its place.
+    if (m.before_sha256 && !m.before) throw problem(409, "Cannot restore", "The grid this import replaced was not recorded with it, so nothing was withdrawn. Import a corrected file once a release carries this one.");
     if (m.before && m.before_sha256) await writeGrid(tx, m.before, m.before_sha256, actor.id);
     else await tx.scoreRuleset.deleteMany({ where: { key: c.key } });
     const note = `${c.decisionNote ? `Approved: ${c.decisionNote.replace(/\.$/, "")}. ` : ""}Withdrawn by ${actor.name}: ${why}`.slice(0, 300);
     const done = await tx.libraryChange.updateMany({ where: { id: c.id, status: "APPROVED" }, data: { status: "WITHDRAWN", decisionNote: note } });
     if (!done.count) throw problem(409, "Already decided", "Someone released or withdrew this at the same moment. Refresh to see it.");
+    await new Audit(tx as never).log(c.workspaceId, actor.id, "withdrawn", "score grid", c.key, `${actor.name} withdrew the approved score grid import "${c.label ?? c.key}"; ${m.before ? "the grid it replaced is back" : "the grid is removed"}. Why: ${why}`.slice(0, 600), { change: c.id });
   }, { timeout: 30_000, maxWait: 10_000 }));
-  await new Audit(db).log(c.workspaceId, actor.id, "withdrawn", "score grid", c.key, `${actor.name} withdrew the approved score grid import "${c.label ?? c.key}"; ${m.before ? "the grid it replaced is back" : "the grid is removed"}. Why: ${why}`.slice(0, 600), { change: c.id });
+}
+
+/** Round 3 review I-1 (1 Dec): inside a release's transaction, before anything is published. The release built its
+ *  snapshot (and ran its tests) before the transaction; an import withdrawn or applied in that window would ship a grid
+ *  the library no longer holds. Each grid the snapshots carry is locked by its key (the lock withdraw and apply take, in
+ *  key order) and must still be the stored one; otherwise nothing is released. */
+export async function gridsUnchanged(tx: Tx, snapshots: { score_grids?: SnapGrid[] }[], label: string) {
+  const grids = new Map<string, string>();
+  for (const s of snapshots) for (const g of s.score_grids ?? []) grids.set(g.key, g.sha256);
+  for (const key of [...grids.keys()].sort()) {
+    await tx.$executeRawUnsafe(`select pg_advisory_xact_lock(hashtext($1))`, lockKey(key));
+    if ((await readGrid(tx, key))?.importSha256 !== grids.get(key)) throw problem(409, "Release refused", `Release refused: the score grid "${key}" changed while "${label}" was being released, so nothing was released. Review the change, submit it again, then release.`, { code: "GRID_CHANGED" });
+  }
 }
 
 /** The combinations of these keys that exist and are not retired: the ones whose release can still carry a grid. */
