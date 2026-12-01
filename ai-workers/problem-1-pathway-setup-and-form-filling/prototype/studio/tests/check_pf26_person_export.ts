@@ -300,6 +300,7 @@ try {
   // rows written before the merge, as the merge leaves them), a family member's and the same person in firm B.
   // The Sample front office (stages for a prospect), seeded only here, after part 2's checks.
   await (await import("../api/src/front-office/firm-seed.ts")).seedSampleFirmsFrontOffice(new (await import("@prisma/client")).PrismaClient({ adapter: new (await import("@prisma/adapter-pg")).PrismaPg({ connectionString: urlOf(DB) }) }));
+  sql(`insert into fo_service (firm_id, label, sort_order, created_by) select '${FIRM_A}', 'Study permit (Sample)', 1, 'seed:pf26' where not exists (select 1 from fo_service where firm_id = '${FIRM_A}')`);
   const salesRows = (firm: string, p: string, m: string, withProspect: boolean) => {
     const l = sql(`insert into fo_lead (firm_id, person_id, door, source, source_detail, state, engaged_at, engaged_by, created_by, updated_at) values ('${firm}', '${p}', 'MANUAL', 'Sample', '${m} lead', 'ENGAGED', now(), 'seed:pf26', 'seed:pf26', now()) returning id`).split("\n")[0];
     sql(`insert into fo_note (firm_id, person_id, lead_id, visibility, text, by_actor) values ('${firm}', '${p}', '${l}', 'INTERNAL', '${m} note', 'seed:pf26')`);
@@ -308,11 +309,26 @@ try {
     sql(`insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values ('${co}', '${firm}', '${m} company', lower('${m} company'), 'seed:pf26', now())`);
     sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${firm}', '${co}', '${p}', 'HR', 'seed:pf26')`);
     sql(`insert into plat_task (firm_id, host_type, host_id, title, created_by) values ('${firm}', 'fo_person', '${p}', '${m} task', 'seed:pf26')`);
-    if (withProspect) try { sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, lost_note, currency, created_by, updated_at)
-      values ('${firm}', '${l}', 'INDIVIDUAL', (select id from fo_stage where firm_id = '${firm}' and pipeline = 'INDIVIDUAL' and kind = 'ACTIVE' order by sort_order limit 1), '${p}', '${p}', '${m} prospect', 'CAD', 'seed:pf26', now())`); } catch (e) { throw new Error(`prospect seed: ${String((e as { stderr?: unknown }).stderr ?? e)}`); }
+    if (withProspect) try {
+      // Review round 1, I1: every state the section claims — a closed lead with its reason, and a lost, a won and a
+      // company prospect (reached through the person as its contact), each on its own engaged lead; one stage move.
+      const st = (pipe: string, kind: string) => `(select id from fo_stage where firm_id = '${firm}' and pipeline = '${pipe}' and kind = '${kind}' order by sort_order limit 1)`;
+      const rs = (kind: string) => `(select id from fo_reason where firm_id = '${firm}' and kind = '${kind}' order by sort_order limit 1)`;
+      const eng = (what: string) => sql(`insert into fo_lead (firm_id, person_id, door, source, source_detail, state, engaged_at, engaged_by, interested_in_service_id, created_by, updated_at) values ('${firm}', '${p}', 'MANUAL', 'Sample', '${m} ${what}', 'ENGAGED', now(), 'seed:pf26', (select id from fo_service where firm_id = '${firm}' order by sort_order limit 1), 'seed:pf26', now()) returning id`).split("\n")[0];
+      sql(`insert into fo_lead (firm_id, person_id, door, source, source_detail, state, close_reason_id, close_reason_kind, closed_at, closed_by, created_by, updated_at) values ('${firm}', '${p}', 'MANUAL', 'Sample', '${m} closed lead', 'CLOSED', ${rs("LEAD_CLOSE")}, 'LEAD_CLOSE', now(), 'seed:pf26', 'seed:pf26', now())`);
+      const open = sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, lost_note, currency, created_by, updated_at)
+        values ('${firm}', '${l}', 'INDIVIDUAL', ${st("INDIVIDUAL", "ACTIVE")}, '${p}', '${p}', '${m} prospect', 'CAD', 'seed:pf26', now()) returning id`).split("\n")[0];
+      sql(`insert into fo_stage_move (firm_id, prospect_id, to_stage_id, cause, by_actor) select firm_id, id, stage_id, 'PERSON', 'seed:pf26' from fo_prospect where id = '${open}'`);
+      sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, lost_reason_id, lost_reason_kind, lost_note, currency, created_by, updated_at)
+        values ('${firm}', '${eng("lead of a lost prospect")}', 'INDIVIDUAL', ${st("INDIVIDUAL", "LOST")}, '${p}', '${p}', ${rs("PROSPECT_LOST")}, 'PROSPECT_LOST', '${m} lost prospect', 'CAD', 'seed:pf26', now())`);
+      sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, won_via, won_at, currency, created_by, updated_at)
+        values ('${firm}', '${eng("lead of a won prospect")}', 'INDIVIDUAL', ${st("INDIVIDUAL", "WON")}, '${p}', '${p}', 'SIGNED_OFFLINE', now(), 'CAD', 'seed:pf26', now())`);
+      sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_company_id, primary_contact_person_id, lost_note, currency, created_by, updated_at)
+        values ('${firm}', '${eng("lead of a company prospect")}', 'CORPORATE', ${st("CORPORATE", "ACTIVE")}, '${co}', '${p}', '${m} company prospect', 'CAD', 'seed:pf26', now())`);
+    } catch (e) { throw new Error(`prospect seed: ${String((e as { stderr?: unknown }).stderr ?? e)}`); }
     return l;
   };
-  let salesSeen = "";
+  let salesSeen = "", salesWords = false, salesWordsSeen: any = null;
   for (const c of exporterCases(async () => ({
     exporter: salesExporter as never,
     run: (firm, fn) => withFirm(firm, () => (db as any).$transaction((tx: never) => fn(tx))) as never,
@@ -323,11 +339,18 @@ try {
       sql(`update fo_person set merged_into_id = '${me}', merged_at = now() where id = '${old}'`);
       const out = await withFirm(FIRM_A, () => (db as any).$transaction((tx: never) => salesExporter.sections(tx, { firmId: FIRM_A, personId: me, records: [me, old] })));
       salesSeen = JSON.stringify(out.map((x: any) => [x.name, x.items.length]));
+      const sec = (n: string) => out.find((x: any) => x.name === n)?.items ?? [];
+      const kinds = sec("prospects").map((x: any) => x.stage?.kind).sort().join();
+      salesWordsSeen = { kinds, lost: sec("prospects").find((x: any) => x.stage?.kind === "LOST")?.lostReason, closed: sec("leads").find((x: any) => x.state === "CLOSED")?.closeReason, service: sec("leads").find((x: any) => x.interestedInServiceId)?.interestedInService, move: sec("prospect-moves")[0] };
+      salesWords = kinds === "ACTIVE,ACTIVE,ACTIVE,ACTIVE,LOST,LOST,WON,WON" && sec("prospects").every((x: any) => x.stage?.key && x.stage?.label)
+        && !!salesWordsSeen.lost?.label && !!salesWordsSeen.closed?.label && !!salesWordsSeen.service?.label && !!salesWordsSeen.move?.toStage?.label;
       return { subject: { firmId: FIRM_A, personId: me, records: [me, old] }, marker: `Own${k}`, deletedMarker: null, mergedMarker: `Merged${k}`, familyMarker: `Family${k}`, otherFirmMarker: `Elsewhere${k}` };
     },
   }))) { try { await c.run(); ok(`PF-26 exporterCases front-office.sales: ${c.name}`, true); } catch (e) { ok(`PF-26 exporterCases front-office.sales: ${c.name}`, false, String((e as Error).message)); } }
-  ok("PF-26 pass (part 3a, AG-2-93 rules 3-4): each sales section holds the person's and the merged record's row (2 each), the possible-match flag on their own lead (1), never the family member's",
-    salesSeen === JSON.stringify([["leads", 2], ["prospects", 2], ["calls", 2], ["notes", 2], ["possible-matches", 1], ["company-links", 2], ["tasks", 2]]), salesSeen);
+  ok("PF-26 pass (part 3a, AG-2-93 rules 3-4): each sales section holds the person's and the merged record's rows (leads 5 each: open, closed, three engaged; prospects 4 each: open, lost, won, company; one move each), the possible-match flag on their own lead (1), never the family member's",
+    salesSeen === JSON.stringify([["leads", 10], ["prospects", 8], ["prospect-moves", 2], ["calls", 2], ["notes", 2], ["possible-matches", 1], ["company-links", 2], ["tasks", 2]]), salesSeen);
+  ok("PF-26 pass (part 3a, review round 1 I2; AG-2-93 rules 4-5): the words travel with the ids — each prospect names its stage (key, label, kind: open, LOST, WON), the lost one its reason, the closed lead its close reason, a lead the service it was interested in, a move its stages",
+    salesWords, salesWordsSeen);
 } finally {
   await app?.close();
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for the sweep */ }
