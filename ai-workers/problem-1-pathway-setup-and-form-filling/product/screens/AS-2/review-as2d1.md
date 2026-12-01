@@ -101,3 +101,48 @@ None given. The journey-test skill scores screens in a browser, and this diff ha
 * Important 2: V and the loader accept only the gate's own words, or named words for the TEER bounds, with a fail case for 3 years.
 
 Verdict: Changes 862e7be4b75f0a557846651453bace6a4912dbab
+
+---
+
+# Round 2: diff only, `862e7be4b..ed13791f2` (REVIEW.md §6)
+
+Round 2 reads only the diff `862e7be4b75f0a557846651453bace6a4912dbab..ed13791f22fd91d769cf3f4a6803100d5045ae28`, against the builder's answers (PR comment 7320579111). Nothing outside that diff is raised.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+## The round-1 findings
+* **Important 1 (BC's NOC codes not in their quote): fixed, at the root cause.**
+  * `bc.json`: each of the 12 codes is now its own quoted part of `bc.ineligible_occupations`.
+  * `check_as2d1_pnp_cited.ts`, `codeProblems`, requires three things: each code is a quoted part; no code of the sources row is missing; no code is added. Both new fail cases (a code dropped, `99999` added) fail as they should.
+* **Important 2 (a number accepted when any words of the page state it): fixed, at the root cause.**
+  * `setup_provincial_streams.ts` `wordsFor()` accepts only the gate's own quoted parts, or `bound_words` the file names for exactly that gate and number. The choice is made once: the try-until-accepted loop is gone (judgement rule 92, no hit-and-trial).
+  * The loader and V share the same function. `bound_words` is used only for Ontario's four TEER bounds, and each of those quotes is on the sources file.
+  * Mutation, rerun on a fresh copy (port 4450) with `bc.experience` set to 3 years: **52/56, exit 1**.
+    * V fails with "bc.experience: 3".
+    * The loader stops BC with "bc.experience compares 3, which no words of its own gate (or its named bound words) state".
+    * So nothing is registered and BC is not released.
+    * File restored and copy stopped afterwards.
+* **Nit 1 (section and page checked as substrings): fixed.** A gate must match one table row holding its section and every quoted part, inside the block of the province that names its page. New fails: another province's page, and another row's section.
+* **Nit 2 (the loader approved every waiting change): fixed.** It approves only the `field` changes for the fact keys it proposed. On a fresh copy all three streams loaded and released, so the filter does match the real list.
+* **Nit 3 (source limits wider than the proposal contract): fixed.** `gateRule` refuses a page over 300 characters or a quote over 1000 characters in words. A new K fail covers it.
+
+## Run (fresh isolated copy on port 4449; live AI off; US$0)
+* `check_as2d1_pnp_cited.ts`: **56/56, exit 0**.
+* The source register holds 18 entries for the three streams. The Ontario TEER bounds now cite exactly their named words:
+  * the three `gt 3` bounds cite "Job offer under TEER category 0, 1, 2 or 3";
+  * the `lt 4` bound on experience 4-5 cites "Job offer for a TEER category 4 or 5 employment position";
+  * the `lt 4` bound on language 4-5 cites its own quote.
+  * BC and Saskatchewan cite only their own quotes.
+
+## The questions
+The builder's answers are noted:
+* Question 2: keep as designed; a follow-up row can flag a library fact that no rule reads.
+* Question 3: an X-row for Ontario's TEER 4-5 branch.
+* Question 1 (the demo) stays with the tech lead.
+
+## Note on the head
+* `origin/claude/happy-pasteur-rbpkbl` is now `eee17eaf3`, one commit after `ed13791f2`. That commit adds only this review file, as round 1's record (`git diff --stat ed13791f2 eee17eaf3`: 1 file, `review-as2d1.md`). I did not make that commit.
+* The code I reviewed is `ed13791f2`'s, and `eee17eaf3` has the same code.
+* Under REVIEW.md §2, a records file needs no further review. This round-2 section is left uncommitted.
+
+Verdict: Approve ed13791f22fd91d769cf3f4a6803100d5045ae28
