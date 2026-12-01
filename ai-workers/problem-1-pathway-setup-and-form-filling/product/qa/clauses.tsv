@@ -87,7 +87,7 @@ R1.28	1	Each purpose recorded with time, wording and source	confirmed	qa/reports
 R1.28	2	withdrawing one keeps the others	confirmed	qa/reports/2026-11-19-after-merge-r128.md	95fbf96bf	2026-11-19
 R1.28	3	a record is never edited, only superseded	confirmed	qa/reports/2026-11-19-after-merge-r128.md	95fbf96bf	2026-11-19
 R1.29	1	Adding a lead that matches name, email or phone warns before saving	confirmed	qa/reports/2026-11-26-qa1b.md	a1fd1b69	2026-11-26
-R1.29	2	merge keeps both histories, never automatic when either has a case or money	not	qa/reports/2026-12-01-capability-R1.48.md	ed969dc3	2026-12-01
+R1.29	2	merge keeps both histories, never automatic when either has a case or money	confirmed	qa/reports/2026-12-01-capability-R1.48-R1.29-works.md	964b14c2	2026-12-01
 R1.29	3	a merge can be undone from the review list	confirmed	qa/reports/2026-11-26-qa1b.md	a1fd1b69	2026-11-26
 R1.30	1	Filter by stage, owner, source and date	confirmed	qa/reports/2026-11-20-r130-qa12.md	ce8e05b1	2026-11-20
 R1.30	2	the board moves a lead by drag and by keyboard	confirmed	qa/reports/2026-11-20-r130-qa12.md	ce8e05b1	2026-11-20
@@ -134,7 +134,7 @@ R1.46	1	The box saves	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc60
 R1.46	2	a field goes in from the picker	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc6017	2026-11-24
 R1.46	3	over the length limit refused with the limit	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc6017	2026-11-24
 R1.47	1	Every email on both sides uses the one layout with the firm's branding, checked on every send path	confirmed	qa/reports/2026-11-21-capability-R1.47-q4.md	bfd1b2de	2026-11-21
-R1.48	1	Each message shows Sent, Delivered, Bounced or Failed from the provider's test events	not	qa/reports/2026-12-01-capability-R1.48.md	ed969dc3	2026-12-01
+R1.48	1	Each message shows Sent, Delivered, Bounced or Failed from the provider's test events	confirmed	qa/reports/2026-12-01-capability-R1.48-R1.29-works.md	964b14c2	2026-12-01
 R1.48	2	a hard bounce stops sends to that address	confirmed	qa/reports/2026-11-20-capability-R1.48-main.md	f0b4fb03	2026-11-20
 R1.48	3	the from-name is the firm's	confirmed	qa/reports/2026-11-20-capability-R1.48-main.md	f0b4fb03	2026-11-20
 R1.49	1	A send without the purpose's consent refused before it leaves, on every path (fail case each)	confirmed	qa/reports/2026-11-21-capability-r149.md	56275477	2026-11-21
@@ -212,9 +212,9 @@ R1.84	1	As M2's rows (60/60 Works)	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11
 R1.85	1	A privacy request is logged and worked to an outcome within its time	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.85	2	a legal hold stops deletion	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.86	1	A breach is recorded with its assessment and the firms notified, each with time and words	confirmed	qa/reports/2026-11-25-capability-R1.86-works-qa9.md	a9269080	2026-11-25
-R1.87	1	Every read of a firm's data by our staff writes who, when and why	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
-R1.87	2	the firm sees those lines	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
-R1.87	3	nobody can remove one	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
+R1.87	1	Every read of a firm's data by our staff writes who, when and why	confirmed	qa/reports/2026-12-01-capability-R1.87-works.md	fac7ed0f	2026-12-01
+R1.87	2	the firm sees those lines	confirmed	qa/reports/2026-12-01-capability-R1.87-works.md	fac7ed0f	2026-12-01
+R1.87	3	nobody can remove one	confirmed	qa/reports/2026-12-01-capability-R1.87-works.md	fac7ed0f	2026-12-01
 R1.88	1	An Owner or Admin filters by person, record and date and exports	confirmed	qa/reports/2026-11-22-capability-R1.88.md	f198c943	2026-11-22
 R1.88	2	other roles refused	confirmed	qa/reports/2026-11-22-capability-R1.88.md	f198c943	2026-11-22
 R1.89	1	Plans, prices and trial read from the plan table (no number typed into the page)	confirmed	qa/reports/2026-11-22-capability-R1.89-works.md	71984ae8	2026-11-22

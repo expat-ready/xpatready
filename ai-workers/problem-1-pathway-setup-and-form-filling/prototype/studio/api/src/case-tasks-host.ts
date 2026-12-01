@@ -25,6 +25,15 @@ export class CaseTaskHosts implements OnModuleInit {
   onModuleInit() {
     this.hosts.register("case", (reader, refs, db) => this.cases(reader, refs, db));
     this.hosts.register("case_client", (reader, refs, db) => this.clients(reader, refs, db));
+    this.hosts.registerCaseQueue((reader, db) => this.unassignedCases(reader, db));
+  }
+
+  /** PF-29c (P-806 (2), shape p2/p3): open cases in the reader's scope with no current OFFICER, for the Tasks badge. CS-T1's
+   *  Unassigned-cases queue (part p3) lists the same set. */
+  async unassignedCases(reader: StaffContext, db: HostDb): Promise<number> {
+    if (!reader.keys.includes(SHOW)) return 0;
+    const s = await this.scope(reader, db);
+    return db.case.count({ where: { AND: [caseScopeWhere(s), { status: "OPEN" }, { team: { none: { endedAt: null, role: "OFFICER" } } }] } });
   }
 
   private scope(reader: StaffContext, db: HostDb) { return caseScope(db, { firmId: reader.firmId, staffId: reader.staffId, keys: reader.keys }); }

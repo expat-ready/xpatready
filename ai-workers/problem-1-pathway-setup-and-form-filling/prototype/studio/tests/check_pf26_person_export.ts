@@ -50,6 +50,7 @@ const { PersonExportRegistry } = await import("../api/src/platform/person-export
 const { PersonExportController } = await import("../api/src/platform/person-export/routes.ts");
 const { PersonExports, canSee, lineageOf, LINEAGE_MAX, PERSON_EXPORT_KEY, exportFileName } = await import("../api/src/platform/person-export/service.ts");
 const { personRecordExporter } = await import("../api/src/front-office/person-export/person.ts");
+const { salesExporter } = await import("../api/src/front-office/person-export/sales.ts");
 const feature = (await import("../api/src/features/platform-person-export.ts")).default;
 const foFeature = (await import("../api/src/features/front-office-person-export.ts")).default;
 
@@ -74,7 +75,7 @@ try {
   // The registry: the front office's real person exporter, and stand-ins for the case side and client money (part 4 makes
   // them real) that mark what they were asked; `failing` makes the money stand-in throw, `writing` makes it write.
   const flags = { failing: false, writing: false, asked: [] as string[] };
-  const caseSide: PersonExporter<never> = { module: "case-side", declares: ["cases"], async sections(_tx, s) { flags.asked.push(s.records.join("+")); return [{ name: "cases", title: "Cases", items: [] }]; } };
+  const caseSide: PersonExporter<never> = { module: "case-side", declares: ["cases"], async sections(_tx, s) { flags.asked.push(s.records.join("+")); const mid = inject.midBuild; inject.midBuild = null; mid?.(); return [{ name: "cases", title: "Cases", items: [] }]; } };
   const money: PersonExporter<any> = { module: "client-money", declares: ["invoices"], async sections(tx, s) {
     if (flags.failing) throw new Error(`invoice of ${s.personId} unreadable`);
     if (flags.writing) await tx.$executeRawUnsafe(`update fo_person set language = 'en' where id = '${s.personId}'`);
@@ -83,7 +84,7 @@ try {
   const holds = { on: false, real: new PgLegalHolds(), isHeld(tx: never, f: string, q: never) { return this.on ? Promise.resolve({ held: true as const, holds: [] }) : this.real.isHeld(tx, f, q); } };
   const registry = new PersonExportRegistry();
   // Failures injected once (review M3, break M1/M3, review m3): the "ready" line, a file delete, the queueing.
-  const inject = { readyLine: false, deleteOnce: false, enqueueOnce: false, scheduleOnce: false }, puts: string[] = [], schedules: { key: string; queued: boolean }[] = [];
+  const inject = { readyLine: false, deleteOnce: false, enqueueOnce: false, scheduleOnce: false, midBuild: null as null | (() => void) }, puts: string[] = [], schedules: { key: string; queued: boolean }[] = [];
   const wAudit = { record: (tx: never, e: { action: string }) => { if (inject.readyLine && e.action === "platform.person_export.ready") { inject.readyLine = false; throw new Error("audit down"); } return (auditEvent as any).record(tx, e); } };
   const wFiles = { ...files, put: async (f: string, k: string, b: Uint8Array, t: string) => { puts.push(k); return files.put(f, k, b, t); }, get: files.get.bind(files), exists: files.exists.bind(files),
     delete: async (f: string, k: string) => { if (inject.deleteOnce) { inject.deleteOnce = false; throw new Error("store down"); } return files.delete(f, k); } } as typeof files;
@@ -117,7 +118,7 @@ try {
   ok("PF-26 fail (shape, review m7): with the case side and client money not registered, a request answers 503 NOT_AVAILABLE_YET and the action is not offered; no row made",
     early.status === 503 && early.body.code === "NOT_AVAILABLE_YET" && earlyAllowed.status === 503 && rows() === 0, [early.body, earlyAllowed.body]);
   const stub = (module: string): PersonExporter<never> => ({ module, declares: ["items"], sections: async () => [{ name: "items", title: module, items: [] }] });
-  registry.register(stub("front-office.sales") as never); registry.register(stub("front-office.services") as never); registry.register(stub("platform.messages") as never);
+  registry.register(salesExporter as never); registry.register(stub("front-office.services") as never); registry.register(stub("platform.messages") as never);
   registry.register(stub("case-side.extra") as never);   // a wildcard look-alike opens nothing
   const notYet = await ask(tT, CLIENT_B);
   ok("PF-26 fail (review round 2): every module but case-side and client-money registered (and a case-side.extra look-alike) → still 503", notYet.status === 503 && rows() === 0, notYet.body);
@@ -274,6 +275,17 @@ try {
   ok("PF-26 fail/pass (break M3): a delete that fails leaves the row EXPIRED with its file; the job's retry deletes the file",
     n2.status === 201 && sql(`select state from platform_person_export where id = '${n2.body.id}'`) === "EXPIRED" && afterFailedDelete && !(await files.exists(FIRM_A, k2)), k2);
 
+  // #3733 round 6 F3: an erasure (or any change to the person's identity) committed while the build reads must not leave a
+  // READY copy of the old words. The build's snapshot cannot see it; the finish step locks the records and compares.
+  const nameBefore = sql(`select family_name from fo_person where id = '${CLIENT_B}'`);
+  inject.midBuild = () => sql(`update fo_person set family_name = 'Erased person 1' where id = '${CLIENT_B}'`);
+  const mid = await ask(tT, CLIENT_B, "Mid-build change (Sample)"); const putsMid = puts.length; await jobs.runDue();
+  const midRow = sql(`select state || '|' || coalesce(failed_module, '') || '|' || coalesce(file_key, '') from platform_person_export where id = '${mid.body.id}'`);
+  const midFile = puts.length > putsMid ? await files.exists(FIRM_A, puts[puts.length - 1]) : null;
+  sql(`update fo_person set family_name = '${nameBefore}' where id = '${CLIENT_B}'`);
+  ok("PF-26 fail (#3733 round 6 F3): the person's identity changed (an erasure) while the build read → FAILED \"(changed)\", no READY row, and the attempt's file deleted",
+    mid.status === 201 && midRow === "FAILED|(changed)|" && midFile === false, { midRow, midFile, puts: puts.length - putsMid });
+
   // ------------------------------------------------------------------- the table's rules and walls
   const id1 = first.body.id;
   ok("PF-26 fail (database): who, for whom and why never change; EXPIRED never goes back; a request is never deleted; a READY row needs its file facts",
@@ -293,6 +305,63 @@ try {
       return { subject: { firmId: FIRM_A, personId: me, records: [me, old] }, marker: `Own${k}`, deletedMarker: null, mergedMarker: `Merged${k}`, familyMarker: `Family${k}`, otherFirmMarker: `Elsewhere${k}` };
     },
   }))) { try { await c.run(); ok(`PF-26 exporterCases front-office.person: ${c.name}`, true); } catch (e) { ok(`PF-26 exporterCases front-office.person: ${c.name}`, false, String((e as Error).message)); } }
+
+  // ------------------------------------------------------------------- part 3a: the front office's sales sections keep the rules
+  // Each table of the section gets one row carrying the marker: the person's own, an earlier record merged into them (its
+  // rows written before the merge, as the merge leaves them), a family member's and the same person in firm B.
+  // The Sample front office (stages for a prospect), seeded only here, after part 2's checks.
+  await (await import("../api/src/front-office/firm-seed.ts")).seedSampleFirmsFrontOffice(new (await import("@prisma/client")).PrismaClient({ adapter: new (await import("@prisma/adapter-pg")).PrismaPg({ connectionString: urlOf(DB) }) }));
+  sql(`insert into fo_service (firm_id, label, sort_order, created_by) select '${FIRM_A}', 'Study permit (Sample)', 1, 'seed:pf26' where not exists (select 1 from fo_service where firm_id = '${FIRM_A}')`);
+  const salesRows = (firm: string, p: string, m: string, withProspect: boolean) => {
+    const l = sql(`insert into fo_lead (firm_id, person_id, door, source, source_detail, state, engaged_at, engaged_by, created_by, updated_at) values ('${firm}', '${p}', 'MANUAL', 'Sample', '${m} lead', 'ENGAGED', now(), 'seed:pf26', 'seed:pf26', now()) returning id`).split("\n")[0];
+    sql(`insert into fo_note (firm_id, person_id, lead_id, visibility, text, by_actor) values ('${firm}', '${p}', '${l}', 'INTERNAL', '${m} note', 'seed:pf26')`);
+    sql(`insert into fo_call (firm_id, person_id, lead_id, direction, outcome, seconds, started_at, notes, by_actor) values ('${firm}', '${p}', '${l}', 'OUT', 'CONNECTED', 60, now(), '${m} call', 'seed:pf26')`);
+    const co = crypto.randomUUID();
+    sql(`insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values ('${co}', '${firm}', '${m} company', lower('${m} company'), 'seed:pf26', now())`);
+    sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${firm}', '${co}', '${p}', 'HR', 'seed:pf26')`);
+    sql(`insert into plat_task (firm_id, host_type, host_id, title, created_by) values ('${firm}', 'fo_person', '${p}', '${m} task', 'seed:pf26')`);
+    if (withProspect) try {
+      // Review round 1, I1: every state the section claims — a closed lead with its reason, and a lost, a won and a
+      // company prospect (reached through the person as its contact), each on its own engaged lead; one stage move.
+      const st = (pipe: string, kind: string) => `(select id from fo_stage where firm_id = '${firm}' and pipeline = '${pipe}' and kind = '${kind}' order by sort_order limit 1)`;
+      const rs = (kind: string) => `(select id from fo_reason where firm_id = '${firm}' and kind = '${kind}' order by sort_order limit 1)`;
+      const eng = (what: string) => sql(`insert into fo_lead (firm_id, person_id, door, source, source_detail, state, engaged_at, engaged_by, interested_in_service_id, created_by, updated_at) values ('${firm}', '${p}', 'MANUAL', 'Sample', '${m} ${what}', 'ENGAGED', now(), 'seed:pf26', (select id from fo_service where firm_id = '${firm}' order by sort_order limit 1), 'seed:pf26', now()) returning id`).split("\n")[0];
+      sql(`insert into fo_lead (firm_id, person_id, door, source, source_detail, state, close_reason_id, close_reason_kind, closed_at, closed_by, created_by, updated_at) values ('${firm}', '${p}', 'MANUAL', 'Sample', '${m} closed lead', 'CLOSED', ${rs("LEAD_CLOSE")}, 'LEAD_CLOSE', now(), 'seed:pf26', 'seed:pf26', now())`);
+      const open = sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, lost_note, currency, created_by, updated_at)
+        values ('${firm}', '${l}', 'INDIVIDUAL', ${st("INDIVIDUAL", "ACTIVE")}, '${p}', '${p}', '${m} prospect', 'CAD', 'seed:pf26', now()) returning id`).split("\n")[0];
+      sql(`insert into fo_stage_move (firm_id, prospect_id, to_stage_id, cause, by_actor) select firm_id, id, stage_id, 'PERSON', 'seed:pf26' from fo_prospect where id = '${open}'`);
+      sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, lost_reason_id, lost_reason_kind, lost_note, currency, created_by, updated_at)
+        values ('${firm}', '${eng("lead of a lost prospect")}', 'INDIVIDUAL', ${st("INDIVIDUAL", "LOST")}, '${p}', '${p}', ${rs("PROSPECT_LOST")}, 'PROSPECT_LOST', '${m} lost prospect', 'CAD', 'seed:pf26', now())`);
+      sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, won_via, won_at, currency, created_by, updated_at)
+        values ('${firm}', '${eng("lead of a won prospect")}', 'INDIVIDUAL', ${st("INDIVIDUAL", "WON")}, '${p}', '${p}', 'SIGNED_OFFLINE', now(), 'CAD', 'seed:pf26', now())`);
+      sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_company_id, primary_contact_person_id, lost_note, currency, created_by, updated_at)
+        values ('${firm}', '${eng("lead of a company prospect")}', 'CORPORATE', ${st("CORPORATE", "ACTIVE")}, '${co}', '${p}', '${m} company prospect', 'CAD', 'seed:pf26', now())`);
+    } catch (e) { throw new Error(`prospect seed: ${String((e as { stderr?: unknown }).stderr ?? e)}`); }
+    return l;
+  };
+  let salesSeen = "", salesWords = false, salesWordsSeen: any = null;
+  for (const c of exporterCases(async () => ({
+    exporter: salesExporter as never,
+    run: (firm, fn) => withFirm(firm, () => (db as any).$transaction((tx: never) => fn(tx))) as never,
+    async seed() {
+      const k = crypto.randomUUID().slice(0, 8), me = person(FIRM_A, `P${k}`), old = person(FIRM_A, `Q${k}`), fam = person(FIRM_A, `F${k}`), there = person(FIRM_B, `E${k}`);
+      const myLead = salesRows(FIRM_A, me, `Own${k}`, true); salesRows(FIRM_A, old, `Merged${k}`, true); salesRows(FIRM_A, fam, `Family${k}`, true); salesRows(FIRM_B, there, `Elsewhere${k}`, false);
+      sql(`update fo_lead set possible_match_person_id = '${fam}' where id = '${myLead}'`);
+      sql(`update fo_person set merged_into_id = '${me}', merged_at = now() where id = '${old}'`);
+      const out = await withFirm(FIRM_A, () => (db as any).$transaction((tx: never) => salesExporter.sections(tx, { firmId: FIRM_A, personId: me, records: [me, old] })));
+      salesSeen = JSON.stringify(out.map((x: any) => [x.name, x.items.length]));
+      const sec = (n: string) => out.find((x: any) => x.name === n)?.items ?? [];
+      const kinds = sec("prospects").map((x: any) => x.stage?.kind).sort().join();
+      salesWordsSeen = { kinds, lost: sec("prospects").find((x: any) => x.stage?.kind === "LOST")?.lostReason, closed: sec("leads").find((x: any) => x.state === "CLOSED")?.closeReason, service: sec("leads").find((x: any) => x.interestedInServiceId)?.interestedInService, move: sec("prospect-moves")[0] };
+      salesWords = kinds === "ACTIVE,ACTIVE,ACTIVE,ACTIVE,LOST,LOST,WON,WON" && sec("prospects").every((x: any) => x.stage?.key && x.stage?.label)
+        && !!salesWordsSeen.lost?.label && !!salesWordsSeen.closed?.label && !!salesWordsSeen.service?.label && !!salesWordsSeen.move?.toStage?.label;
+      return { subject: { firmId: FIRM_A, personId: me, records: [me, old] }, marker: `Own${k}`, deletedMarker: null, mergedMarker: `Merged${k}`, familyMarker: `Family${k}`, otherFirmMarker: `Elsewhere${k}` };
+    },
+  }))) { try { await c.run(); ok(`PF-26 exporterCases front-office.sales: ${c.name}`, true); } catch (e) { ok(`PF-26 exporterCases front-office.sales: ${c.name}`, false, String((e as Error).message)); } }
+  ok("PF-26 pass (part 3a, AG-2-93 rules 3-4): each sales section holds the person's and the merged record's rows (leads 5 each: one closed, four engaged; prospects 4 each: open, lost, won, company; one move each), the possible-match flag on their own lead (1), never the family member's",
+    salesSeen === JSON.stringify([["leads", 10], ["prospects", 8], ["prospect-moves", 2], ["calls", 2], ["notes", 2], ["possible-matches", 1], ["company-links", 2], ["tasks", 2]]), salesSeen);
+  ok("PF-26 pass (part 3a, review round 1 I2; AG-2-93 rules 4-5): the words travel with the ids — each prospect names its stage (key, label, kind: open, LOST, WON), the lost one its reason, the closed lead its close reason, a lead the service it was interested in, a move its stages",
+    salesWords, salesWordsSeen);
 } finally {
   await app?.close();
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for the sweep */ }
