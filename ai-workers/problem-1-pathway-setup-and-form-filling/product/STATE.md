@@ -21,6 +21,8 @@ Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 **After 20:00 (A547):** reopen #4485 and #4503-#4506 (the founder closes them about 18:00).
 **Owed by the Lead:** AUD-3r rows a2/W3b/W4 (lane cse_01MXNda7FFk21DrViCb2JwCP waits); FO-7s3a-n1 and #3887 audit-retry rows; R1.98 lane stopped (read its last report).
 
+**Lead 13 progress (19:5x IST):** 74/110 at 19:32 (#4544 merged, A546 met). #4537 re-labelled (full run green, Lead read + Approve on 3d08b092a). Opened #4547 (QA-808 race test fix, lane cse_01MXNda5GX) and draft #4548 (R1.75 part 2c; 'Lead allows round 3: option 1' posted; lane cse_01MXNda7qA builds it; Lead reads migration before label). qa lane cse_01MXNda7v8 told to merge main into #4531 (conflict in qa/BUGS.md, CAPABILITIES.md), then Lead reads and labels. Built-in browser was down 19:2x-19:4x.
+
 ## Hand-over Lead 11 → Lead 12 (1 Dec 13:13 IST)
 Word for word in `history/STATE-2026-12-01-1608-lead12-lead11-handover-block.md` (Lead 12's progress since 13:13 is its last line).
 
