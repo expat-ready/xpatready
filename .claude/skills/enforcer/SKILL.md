@@ -25,7 +25,7 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 | ID | Check | From | On FAIL |
 |---|---|---|---|
 | C01 | The Lead's 30-min check ran in the last 35 min | lead-watch `last-check` stamp and `lead/check-stamp` ref | over 35: Lead "run the check now" (the stamp records "lead-told <check epoch>"); the next run with that same old check, or over 50: red, founder "say take over now to the standby" |
-| C02 | The prompt gate (`.git/lead-sync-refused`) is off | main copy `.git` | red, founder gets the fix command |
+| C02 | The prompt gate (`.git/lead-sync-refused`, which lead-sync-gate.sh blocks prompts on) is off | main copy `.git` | red with the fix command, one founder push per trip (the stamp carries `gate-trip <marker mtime>`; the same trip later is a FAIL without a push; A540 (6)). Test: `bash enforcer.sh --self-test` |
 | C03 | Every app-code merge has its after-merge qa round within 30 min | qa-due.sh | Lead |
 | C04 | No approved PR stuck over 30 min (not queued, unlabelled, red, or a draft with Approve on head) | sle-watch.py A/R, queue-red.py | Lead |
 | C05 | No lane waiting on the Lead: state need_input or any "needs:" ask, including "open my PR" and "post the Reviewer line" (founder, 1 Dec 09:2x); parked rows count again once the lane writes after the park | saved app view (app-view-json.py), must be under 15 min old | 15-30 min: Lead; over 30 min, or the view over 30 min old: red |

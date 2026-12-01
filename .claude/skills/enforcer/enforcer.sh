@@ -10,17 +10,18 @@
 # and its scratch clone. GitHub: GET calls through existing tools (sle-watch.py, queue-blocked.py, queue-red.py,
 # qa-due.sh, after-read-owed.sh) and curl. Reused, not rewritten (A529 freeze).
 #   bash enforcer.sh --weekly PCT --sessions FILE --desk FILE [--clone DIR] [--main-copy DIR] [--no-stamp]
+#   bash enforcer.sh --self-test          C02's cases on fake marker files (no network); exit 0 when all pass
 #     --weekly    "Weekly · all models" percent from get_usage           (C15)
 #     --sessions  list_sessions output, verbatim JSON (limit 40)          (C07, C08)
 #     --desk      list_events of the Founder desk, limit 2, verbatim      (C08)
 # A check is removed when GitHub or a hook enforces it (A529); never more than 15.
 set -u
-WEEKLY=""; SESS=""; DESK=""; CLONE="${TMPDIR:-/tmp}/enforcer-run"; MAIN="$HOME/Desktop/Xpatready"; STAMP=1
+SELF=0; WEEKLY=""; SESS=""; DESK=""; CLONE="${TMPDIR:-/tmp}/enforcer-run"; MAIN="$HOME/Desktop/Xpatready"; STAMP=1
 REPO=expat-ready/xpatready; DESK_ID=local_2b157946-8b5a-45ff-8a54-cc84ebe87f9d
 LW="${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}"
 while [ $# -gt 0 ]; do case "$1" in
   --weekly) WEEKLY=$2; shift 2;; --sessions) SESS=$2; shift 2;; --desk) DESK=$2; shift 2;;
-  --clone) CLONE=$2; shift 2;; --main-copy) MAIN=$2; shift 2;; --no-stamp) STAMP=0; shift;;
+  --clone) CLONE=$2; shift 2;; --main-copy) MAIN=$2; shift 2;; --no-stamp) STAMP=0; shift;; --self-test) SELF=1; shift;;
   *) echo "usage: enforcer.sh --weekly PCT --sessions FILE --desk FILE [--clone DIR] [--main-copy DIR] [--no-stamp]" >&2; exit 2;; esac; done
 abs() { [ -n "$1" ] && [ -e "$1" ] && echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" || echo "$1"; }
 SESS=$(abs "$SESS"); DESK=$(abs "$DESK")   # the script works inside its clone below
@@ -30,6 +31,37 @@ emit() { echo "$1"; LINES="$LINES$1"$'\n'; }
 pass() { emit "PASS $1 $2: $3"; }
 fail() { emit "FAIL $1 $2: $3"; fails=$((fails + 1)); }
 red()  { emit "FAIL $1 red $2: $3"; fails=$((fails + 1)); reds=$((reds + 1)); }
+
+# C02 the prompt gate is off: .git/lead-sync-refused in the Lead's copy (lead-sync.sh writes it when it refuses;
+# lead-sync-gate.sh then blocks every prompt there). On = red and one founder push per trip (founder A540 (6)): the trip
+# is the marker's mtime, carried as "gate-trip <mtime>" from stamp to stamp; a later run on the same trip is a FAIL
+# without red (no second push). A new trip (a new marker) is red again.
+GATE=""
+c02() {   # $1 the Lead's copy, $2 the previous stamp's message
+  local m="$1/.git/lead-sync-refused" trip seen fix
+  fix="founder: in Terminal run: cd ~/Desktop/Xpatready && bash $P/tools/lead-sync.sh start"
+  if [ -s "$m" ]; then
+    trip=$(stat -f %m "$m" 2>/dev/null || stat -c %Y "$m" 2>/dev/null); GATE="gate-trip ${trip:-0}"
+    seen=$(sed -nE 's/.*gate-trip ([0-9]+).*/\1/p' <<<"$2" | head -1)
+    if [ -n "$trip" ] && [ "$seen" = "$trip" ]; then fail C02 prompt-gate "still on since $(TZ=Asia/Kolkata /bin/date -r "$trip" '+%H:%M IST'), the founder was pushed at the trip -> $fix"
+    else red C02 prompt-gate "on ($(head -c 120 "$m" | tr '\n' ' ')) -> $fix"; fi
+  elif [ -d "$1/.git" ]; then pass C02 prompt-gate "off"
+  else fail C02 prompt-gate "unreadable: $1/.git not found -> Lead: check the main copy path"; fi
+}
+if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAILED line per case
+  d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest.XXXXXX") && mkdir -p "$d/.git" || exit 2; bad=0
+  t() { local want=$1 prev=$2 got; got=$(c02 "$d" "$prev"); case "$got" in "$want"*) echo "ok      $3";; *) echo "FAILED  $3: got: $got"; bad=1;; esac; }
+  t "PASS C02 prompt-gate: off" "" "no marker: PASS"
+  printf 'REFUSED (E1, Lead copy not on main): test\n' > "$d/.git/lead-sync-refused"; touch -t 202612011000 "$d/.git/lead-sync-refused"
+  tr1=$(stat -f %m "$d/.git/lead-sync-refused" 2>/dev/null || stat -c %Y "$d/.git/lead-sync-refused")
+  t "FAIL C02 red prompt-gate: on (REFUSED" "enforcer 01 Dec epoch 1: 0 FAIL" "marker, first run of the trip: red (one push)"
+  c02 "$d" "" >/dev/null; [ "$GATE" = "gate-trip $tr1" ] && echo "ok      the stamp records gate-trip $tr1" || { echo "FAILED  stamp marker: $GATE"; bad=1; }
+  t "FAIL C02 prompt-gate: still on since" "enforcer x: 1 FAIL (1 red) gate-trip $tr1" "same trip on the next run: FAIL, not red (no second push)"
+  touch -t 202612011100 "$d/.git/lead-sync-refused"
+  t "FAIL C02 red prompt-gate: on (REFUSED" "enforcer x: 1 FAIL (1 red) gate-trip $tr1" "a new trip (new marker time): red again"
+  : > "$d/.git/lead-sync-refused"; t "PASS C02 prompt-gate: off" "gate-trip $tr1" "empty marker (gate lifted): PASS"
+  rm -rf "$d"; exit "$bad"
+fi
 TOKEN=$(gh auth token 2>/dev/null) || TOKEN=""
 [ -n "$TOKEN" ] || { echo "FAIL C00 red setup: no GitHub token (gh auth token) -> Lead: fix gh auth on the Mac"; echo "PUSH: Enforcer could not run: no GitHub token on the Mac"; exit 1; }
 export GH_TOKEN="$TOKEN"
@@ -70,11 +102,7 @@ else age=$(( (NOW - t) / 60 ))
   elif [ "$age" -gt 35 ]; then fail C01 lead-check "last Lead check $age min ago (over 35) -> Lead: run the check now"
   else pass C01 lead-check "last Lead check $age min ago"; fi; fi
 
-# C02 the prompt gate (.git/lead-sync-refused in the main copy) is off; on = every prompt in the Lead's copy is blocked.
-if [ -s "$MAIN/.git/lead-sync-refused" ]; then
-  red C02 prompt-gate "on ($(head -c 120 "$MAIN/.git/lead-sync-refused" | tr '\n' ' ')) -> founder: in Terminal run: cd ~/Desktop/Xpatready && bash $P/tools/lead-sync.sh start"
-elif [ -d "$MAIN/.git" ]; then pass C02 prompt-gate "off"
-else fail C02 prompt-gate "unreadable: $MAIN/.git not found -> Lead: check the main copy path"; fi
+c02 "$MAIN" "$prev_msg"
 
 # C03 every app-code merge has its after-merge qa round within 30 min (qa-due.sh; its own open-round search goes through
 # gh-fallback, which cannot send a query with spaces, so that search is asked here by curl).
@@ -248,7 +276,7 @@ if [ "$STAMP" -eq 1 ]; then
   par=$(git rev-parse -q --verify 'refs/enforcer/stamp^{commit}' 2>/dev/null)
   et=$(git hash-object -t tree -w /dev/null)
   c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
-      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}")
+      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}")
   if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
   else st="stamp push refused"; fail C00 stamp "refs/heads/enforcer/stamp push refused: the 45-min alarm will not see this run -> Lead: check the token and the ref"; fi
 fi
