@@ -23,9 +23,9 @@ The visitor books twice by screens on `/book/sample-firm` with the same name and
 | B2: the visitor is not told "We have sent the details to …" | **FAIL** | **FAIL** |
 | B3: one email makes at most one open lead | **FAIL** | **FAIL** |
 | B4: Failed raises a staff alert | **FAIL** (code) | **FAIL** |
+| No page error | PASS | PASS |
 
 The check's ninth line, the setup, passed both times.
-| No page error | PASS | PASS |
 
 ## Findings
 
