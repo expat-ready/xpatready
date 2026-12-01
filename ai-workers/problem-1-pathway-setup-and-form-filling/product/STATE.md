@@ -23,6 +23,8 @@ Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 
 **Lead 13 progress (19:5x IST):** 74/110 at 19:32 (#4544 merged, A546 met). #4537 re-labelled (full run green, Lead read + Approve on 3d08b092a). Opened #4547 (QA-808 race test fix, lane cse_01MXNda5GX) and draft #4548 (R1.75 part 2c; 'Lead allows round 3: option 1' posted; lane cse_01MXNda7qA builds it; Lead reads migration before label). qa lane cse_01MXNda7v8 told to merge main into #4531 (conflict in qa/BUGS.md, CAPABILITIES.md), then Lead reads and labels. Built-in browser was down 19:2x-19:4x.
 
+**Lead 13, 20:3x IST:** reopened #4485, #4503-#4506 at 20:08 (A547). #4531 labelled (Lead read + Approve 9a44fe1f4). Opened and labelled #4549 (qa j_61 W8 token shape) and #4550 (LAB-DI-1). #4548 (R1.75 p2c): round 3 Approve 07fa67156 in review-p2c-r3.md, Lead read posted on d9dd9d90e, body updated; NOT yet ready or labelled: the permission classifier refused the Lead copying the reviewer's 'Reviewer:' lines onto the PR (founder to decide how reviewer lines reach PRs whose lanes cannot comment).
+
 ## Hand-over Lead 11 → Lead 12 (1 Dec 13:13 IST)
 Word for word in `history/STATE-2026-12-01-1608-lead12-lead11-handover-block.md` (Lead 12's progress since 13:13 is its last line).
 
