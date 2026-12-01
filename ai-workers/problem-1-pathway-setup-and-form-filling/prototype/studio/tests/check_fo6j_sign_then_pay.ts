@@ -177,6 +177,12 @@ try {
   const T6b = link(A, P6, { signed: true }), s6b = await st(T6b);
   ok("FO-6j R6 pass (break m1): a second signed link of that person offers I6b, the invoice no other link holds", s6b.body.state === "TO_PAY" && s6b.body.invoice.number === numberOf(I6b), s6b.body);
   ok("FO-6j R6 fail (break m1): it never offers I6a, bound to the first link", !s6b.text.includes(numberOf(I6a)));
+  // break m1: the first link's invoice still due: a second signed link of that person never takes it from the first.
+  const P10 = person(A, "t"), I10a = await invoice(A, P10, 13000), I10b = await invoice(A, P10, 14000), T10a = link(A, P10, { signed: true }), T10b = link(A, P10, { signed: true });
+  await payIt(T10a); const s10 = await st(T10b), p10 = await payIt(T10b);
+  ok("FO-6j R6 pass (break m1): with the first link holding I10a (still due), the second link offers and binds I10b", s10.body.invoice?.number === numberOf(I10b) && p10.status === 200 && boundOf(I10b) === signerOf(T10b), [s10.body, p10.body]);
+  ok("FO-6j R6 fail (break m1): the second link never offers I10a; I10a stays bound to the first link with its pay link", !s10.text.includes(numberOf(I10a)) && boundOf(I10a) === signerOf(T10a)
+    && hashOf(I10a) === createHash("sha256").update(payTokenOf(A.replace(/-/g, ""), T10a)).digest("hex"), s10.body);
   // break m3: a bound invoice credited in full → USED, in words that do not claim a payment.
   const P7 = person(A, "k"), I7 = await invoice(A, P7, 15000), T7 = link(A, P7, { signed: true }); await payIt(T7);
   await withFirm(A, () => money.credit(ctxOf(A), I7, { full: true, reason: "Issued by mistake (Sample)" }));
