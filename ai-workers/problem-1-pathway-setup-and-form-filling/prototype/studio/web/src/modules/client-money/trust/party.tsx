@@ -18,6 +18,7 @@ import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { money } from "../invoices/contract";
 import { entryWords, heldWords, kindWord, LedgerPage, SHORTFALL_LABEL, shortfallWords, Summary, type Figures } from "./contract";
 import { MOVE_KEY, MoveToCase } from "./move-to-case";
+import { TrustMoneyIn } from "./requests/actions";
 
 const NOT_TRACKED = "Not tracked yet";
 /** A negative trust figure is never bare (BR-3, DW7): red, with its label. */
@@ -105,6 +106,8 @@ function Body() {
       {s.trustShows ? (
         <section aria-labelledby="trust" className="flex flex-col gap-3" data-trust-section>
           <h2 id="trust" className="text-lg font-semibold">Trust</h2>
+          {/* FO-7s3a part 3: New trust request and Record trust deposit, while the firm takes new trust money (answer Yes) */}
+          <TrustMoneyIn personId={param === "personId" ? id : null} companyId={param === "companyId" ? id : null} name={s.party.name ?? "Client"} />
           {held.length ? <ul className="flex flex-col gap-1 text-sm" data-trust-held>{held.map((h) => <li key={h}>{h}</li>)}</ul> : null}
           {short.map((f) => (
             <Notice key={f.currency} tone="danger" title={SHORTFALL_LABEL}>
