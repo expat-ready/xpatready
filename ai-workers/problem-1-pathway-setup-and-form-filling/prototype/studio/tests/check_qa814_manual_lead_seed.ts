@@ -9,7 +9,8 @@
 //       adds a lead by hand → 201, the lead is the Owner's; underneath its setup is seeded once (seeded_at, stages,
 //       reasons) and the receipt is CREATED.
 //   S3 pass: the same Add again (same requestId) → the same lead, no second seed or lead.
-//   S4 fail: a bad Add (no source) on another unseeded firm → 422 on the field, never 500.
+//   S4 fail (regression guard, not proof: the field check runs before arrive): a bad Add (no source) on another
+//       unseeded firm → 422 on the field, never 500.
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync } from "node:child_process";
@@ -75,7 +76,7 @@ try {
   // S4: a refused Add on another unseeded firm stays a field error.
   const g = await bareFirm("b"), tg = await signIn(g.key, g.email);
   const bad = await j("POST", "/api/front-office/leads", { requestId: randomUUID(), givenNames: "Client", email: "client.b@example.com" }, tg);
-  ok("QA-814 S4 fail: an Add with no source on an unseeded firm → 422 naming the field, never 500", bad.status === 422 && JSON.stringify(bad.body).includes("source"), { status: bad.status, body: bad.body });
+  ok("QA-814 S4 fail (regression guard): an Add with no source on an unseeded firm → 422 naming the field, never 500", bad.status === 422 && JSON.stringify(bad.body).includes("source"), { status: bad.status, body: bad.body });
 } catch (e) { fail++; console.log(`FAIL  ${String(e).slice(0, 400)}`); } finally { await db.$disconnect(); }
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

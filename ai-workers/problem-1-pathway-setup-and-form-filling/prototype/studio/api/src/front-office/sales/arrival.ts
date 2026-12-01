@@ -70,12 +70,12 @@ function placedWords(p: Placement, fact: "BOOKING_HOST" | "HOST_INACTIVE" | null
 /** QA-814: FO-1a's seed, once, when the firm has no sales setup row yet (as the booking's port, the person port, the
  *  import and the assignment rules do): a firm made in the app whose first act is adding a lead by hand gets its front
  *  office here, in the arrival's transaction, instead of a raw 500 on the receipt's key to fo_sales_setup. A firm FO-1a
- *  seeds none for (DELETED, ABANDONED) fails the arrival, never half an arrival. */
+ *  seeds none for (DELETED, ABANDONED) is refused in words (409 NO_FRONT_OFFICE), never half an arrival. */
 async function setupFirst(tx: Tx, firmId: string): Promise<void> {
   const has = async () => !!(await tx.foSalesSetup.findFirst({ where: firmScope(firmId), select: { firmId: true } }));
   if (await has()) return;
   await seedFirmFrontOffice(tx, firmId);
-  if (!(await has())) throw new Error("arrive: this firm has no front office");
+  if (!(await has())) conflict("This firm's front office is not open, so leads cannot be added.", "NO_FRONT_OFFICE");   // as assignment/rules.ts (review N1 on #4580)
 }
 
 export async function arrive(tx: Tx, a: ArrivalIn, ports: { audit: AuditPort<Tx>; consent: ConsentPort<Tx>; notifications?: NotificationPort<Tx> | null; autoMerge?: AutoMergeQueue | null }): Promise<ArrivalOut> {
