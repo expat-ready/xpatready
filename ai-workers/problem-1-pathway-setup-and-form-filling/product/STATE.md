@@ -12,9 +12,9 @@ Done 15:39 IST 30 Nov; the block word for word in `history/STATE-2026-11-30-1655
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A533 | 1 Dec 08:5x IST, to the desk | builders mark ready and re-run their own tests as a standing rule, enforced by settings + a drift check (sprint item 3) → P-885 | in force |
 | A532 | 1 Dec 08:4x IST, to the desk | "Raise cap 8 to 14" → P-884 (cap 14, wave 3 open, review 3 Dec) | in force |
-| A531 | 1 Dec 08:5x IST, typed | add-on to A530: desk/enforcer alive checks in the lead skill (#4485), two enforcer checks, drill by 14:00 IST → P-883; drill 11:37-12:18 IST | in force |
-| A419-A530 | 27-30 Nov | A520-A530 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
+| A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
 🔁🔴 **A520 MANUAL SWEEP (+ steps 7-10 of `design/plan-24h-2026-12-01-lead9.md` §8) (founder keyword "manual sweep", 30 Nov 17:39; every check and whenever the founder types it, until the enforcers land after 1 Dec 20:00):** 1 Release 1 Works N/110 vs `design/hour-plan-2026-11-30-lead6.md`: say "slipped" with row and new ETA · 2 every merge since the last check: its walk on main green → qa verdict asked or verdict PR opened and labelled within 30 min · 3 every labelled PR not queued: read why (conflict, queue-fresh, red part, dequeued) and fix it (requeue, re-run, Lead read) · 4 claude.ai sweep: every "Awaiting input" or "Unread" lane answered by message · 5 sle-watch shows no Q over target · 6 copy synced (lead-sync.sh start) so the check runs; stamp pushed · 7 (A526) github.com: every draft with Approve on its head → Ready for review in the browser, then Lead read + label.
