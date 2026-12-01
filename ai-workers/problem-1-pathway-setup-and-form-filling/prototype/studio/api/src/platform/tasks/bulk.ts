@@ -18,6 +18,9 @@ type Action = (typeof BULK_ACTIONS)[number];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DueDate = z.strictObject({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "A date as 2026-11-25"), time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "A time as 17:30").nullish() })
   .refine((d) => { const [y, m, day] = d.date.split("-").map(Number); const t = new Date(Date.UTC(y!, m! - 1, day!)); return t.getUTCFullYear() === y && t.getUTCMonth() === m! - 1 && t.getUTCDate() === day && y! >= 2000 && y! <= 2100; }, { message: "A real date between 2000 and 2100", path: ["date"] });
+/** PF-28: every field any action takes, so an unknown field is refused by name before the action is read (a body with
+ *  only an unknown field would otherwise be answered "action" alone). */
+const BulkKeys = z.strictObject({ action: z.unknown(), ids: z.unknown(), assigneeStaffId: z.unknown(), priority: z.unknown(), due: z.unknown() }).partial();
 export const BulkBody = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("reassign"), ids: z.array(z.string().regex(UUID, "A task id")).min(1), assigneeStaffId: z.string().regex(UUID, "A staff member of this firm").transform((s) => s.toLowerCase()).nullable() }),
   z.strictObject({ action: z.literal("reprioritise"), ids: z.array(z.string().regex(UUID, "A task id")).min(1), priority: z.enum(PRIORITIES) }),
@@ -41,6 +44,7 @@ export class TaskBulk {
   async run(s: StaffContext, body: unknown): Promise<{ changed: number; changedIds: string[]; items: TaskView[] }> {
     const raw = (body ?? {}) as { ids?: unknown };
     if (Array.isArray(raw.ids) && raw.ids.length > BULK_MAX) problem(400, `Choose up to ${BULK_MAX} tasks at a time.`, []);
+    parse(BulkKeys, body);
     const b = parse(BulkBody, body);
     const ids = [...new Set(b.ids.map((i) => i.toLowerCase()))];
     // Zones are read before the transaction (#3635 round-3 N1: never a second connection inside it).
