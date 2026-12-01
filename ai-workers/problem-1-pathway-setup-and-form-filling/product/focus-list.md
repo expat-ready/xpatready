@@ -27,6 +27,8 @@ Seeded 19 Nov from the two nearest-to-done lists: Lead B's lane order of 19 Nov 
 | R1.77 | J-77 | Build Lead C | J-77, after #2169 |
 | R1.74 | CS-DL1, CS-DL1b, J-74 | Build Lead C | CS-DL1b with J-74, after #2000 |
 | R1.67 | CS-D1t, J-67 | Build Lead C | CS-D1t with J-67 |
+| R1.79 | - | Lead 11 | statement send always whole (A534 / P-886; added 1 Dec by founder A537) |
+| R1.75 | PF-29c | Lead 11 | PF-29c part 2b (#4470 draft; row 2 of Lead 9's 24-hour plan; added 1 Dec for the takeover lane) |
 
 ## Two parts left
 | Item | Rows a brief may name | Lead | Parts left |

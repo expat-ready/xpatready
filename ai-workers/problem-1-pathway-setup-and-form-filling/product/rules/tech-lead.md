@@ -270,3 +270,7 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 | P-637 | Labels need no founder click: the bot labels on the rules; a Lead-read path also needs "Lead read the diff: <sha>" (B200). | CI: queue-gate.sh label (part) | 16 Nov |
 | P-731 | A PR that failed a batch is relabelled only after a green full run on its head, every failing suite named (P-733 (4)). | CI: label-guard (CI-PRE, owed) | 19 Nov |
 | P-618 | Outside dependencies: start at need − lead time − 2× buffer; 🔴 when due or stuck 48 h. Full row: `rules/tech-lead.md`. | script: outside-deps-watch.py | 15 Nov |
+
+**IDX-31 (30 Nov, Lead 4, word for word from RULES.md):** | IDX-31 | P-875 (outside accounts, US$25 AWS cap, prod deploys need the founder), P-876 (R1.98 LMIA rows), P-877 (a lane takes its next row in the same session, at most 3), P-878 (the Lead walks the weekly human sample with journey-test; founder yes/no from screenshots) stand in DECISIONS. | prose | 30 Nov |
+
+**P-734 (moved 30 Nov by Lead 4, size wall; word for word from RULES.md):** | P-734 | ~~P-733 runs unchanged to 22 Nov evening; no new workflow row before 23 Nov unless a fix;~~ daily number: Proven; the focus-list brief guard stays. Part retired 29 Nov (LR-155 R15): the 22 Nov lock expired. | script: check-focus-list.sh (#2254) | 19 Nov |

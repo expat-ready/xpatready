@@ -1,9 +1,9 @@
 # R1 id	wave (0 = Proven before the waves; 1-4 = P-745 waves)	journey	note (optional; "allow: <reason>" lets a lane start outside the two open waves)
-R1.1	4	J0	held: AWS (only an allow: note written the day the founder unblocks opens it)
+R1.1	4	J0	allow: founder A502/A503 Stage 1 real product path, AWS unblocked (P-875), go typed 30 Nov 15:0x IST (A511, P-879)
 R1.2	0	J0
 R1.3	2	J0
 R1.4	1	J0
-R1.5	4	J0	held: AWS (only an allow: note written the day the founder unblocks opens it)
+R1.5	4	J0	allow: founder A502/A503 Stage 1 real product path, AWS unblocked (P-875), go typed 30 Nov 15:0x IST (A511, P-879)
 R1.6	0	J0
 R1.8	1	J0
 R1.9	0	J0
