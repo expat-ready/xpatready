@@ -27,32 +27,3 @@ The rule register is `RULES.md`; this file holds the long text its rows came fro
 |---|---|---|---|
 | P-293b | Questions as a PR comment headed "Question for the tech lead"; briefs say report to the current Lead (P-373, P-409). | script: current-lead.sh, check-docs.sh (part: one current_lead line) | P-612 |
 | P-277 | Re-review reads only the diff since the last Approve; a pure main merge needs no review (P-318 (1)); at most two rounds, then the Lead decides (P-293 (3)). | prose | P-612 |
-
-
-## The RULES.md section as of P-878, moved word for word by Lead 9 on 1 Dec 08:4x IST (size wall)
-
-## Builders and qa (detail: `rules/builders-and-qa.md`)
-| ID | Rule | Enforced by | As of |
-|---|---|---|---|
-| P-278 | One row per session and per PR, fresh branch from origin/main, one session per branch (P-436 (2)). | script: lane.sh (part: binding) | P-612 |
-| P-526 | No duplicates: a duplicate check before shaping and building, one `Duplicate check:` line in row and PR. | CI: pr-rules brief-check.sh (part: the "Duplicate check:" line; not yet a required check) | 13 Nov |
-| P-526b | Rows name what they touch and wait on; overlapping touch lists never run at once. | prose | 13 Nov |
-| P-526c | No ruling lives only in an unmerged PR: records PRs over 24 h are merged or closed. | prose | 13 Nov |
-| P-337 | A lane ends when its PR is labelled; a warm lane may take one more row it knows (P-341). | prose | P-612 |
-| P-438b | One builder at a time on prisma/schema.prisma and api/src/case-prepare.ts; the Lead names the holder in STATE. | prose | P-612 |
-| P-270 | Merge main in only on a conflict; a PR that has merged main three times lands next (P-436 (1)). | prose | P-612 |
-| P-303 | Reviews on Opus: reviewer always; breaker only for money, schema, permissions or a new screen (P-278). | hook: agent-model-guard.sh --hook (part; `rules/tokens-money-account.md`) | P-612 |
-| P-277 | Word for word in `rules/builders-and-qa.md` › P-277 line (moved 29 Nov, size wall). | prose | P-612 |
-| P-385 | Label only on `Reviewer: Approve <exact head sha>` and green CI. Full row: `rules/builders-and-qa.md`. | CI: label-guard.yml | P-612 |
-| LR-138 | An app-code PR names under "Done when" one `Mutation: <rule removed> -> <test> fails (exit N)` per rule it adds or changes, or `Mutation: none: <why>` (#4216, Lead 15 option 1 on #4198). | CI: pr-rules mutation-check.py | 29 Nov |
-| P-352 | New screens: a walk by screens before the first review and a best-in-class section in the concept (P-392). | prose | P-612 |
-| P-319 | No combination key, form number or program-specific branch in engine code (P-425). | prose (slice guards retired 8 Nov) | P-612 |
-| P-348d | A mutating route a pack's set-up calls needs a caller in web/src or an allow-list line. | CI: route-has-screen.mjs | P-612 |
-| QA-221 | Each form's own official words decide who fills it and what it asks (ruling, 4 Nov). | prose | 4 Nov |
-| P-335 | No multi-tenant work in the reference-app code, except the PF-* and FO-* modules (P-357, P-559); POC code held to production grade. | prose | P-612 |
-| P-251 | Held parts are listed in STATE, nobody builds them (P-265, P-284, P-316); EE police and medical block is the one hard stop besides Validate (P-172, P-315). | prose | P-612 |
-| P-293b | Word for word in `rules/builders-and-qa.md` › P-293b line (moved 29 Nov, size wall). | script: current-lead.sh, check-docs.sh (part: one current_lead line) | P-612 |
-| P-314 | Builders never edit STATE.md, RULES.md, DECISIONS.md, BACKLOG.md; qa alone edits qa/CAPABILITIES.md and qa/BUGS.md. | hook: stop-check.sh (Stop) | P-612 |
-| P-434b | qa: one row per lane in parallel, packs on GitHub's machines, gate A by screens. | prose | P-612 |
-| P-175 | Live AI off and US$0 in every lane; never press a priced button. | script: p2/ledger.ts, launcher live off by default (part) | P-612 |
-
