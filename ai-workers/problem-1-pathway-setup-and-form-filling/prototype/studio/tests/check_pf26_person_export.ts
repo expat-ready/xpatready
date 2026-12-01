@@ -50,6 +50,7 @@ const { PersonExportRegistry } = await import("../api/src/platform/person-export
 const { PersonExportController } = await import("../api/src/platform/person-export/routes.ts");
 const { PersonExports, canSee, lineageOf, LINEAGE_MAX, PERSON_EXPORT_KEY, exportFileName } = await import("../api/src/platform/person-export/service.ts");
 const { personRecordExporter } = await import("../api/src/front-office/person-export/person.ts");
+const { salesExporter } = await import("../api/src/front-office/person-export/sales.ts");
 const feature = (await import("../api/src/features/platform-person-export.ts")).default;
 const foFeature = (await import("../api/src/features/front-office-person-export.ts")).default;
 
@@ -117,7 +118,7 @@ try {
   ok("PF-26 fail (shape, review m7): with the case side and client money not registered, a request answers 503 NOT_AVAILABLE_YET and the action is not offered; no row made",
     early.status === 503 && early.body.code === "NOT_AVAILABLE_YET" && earlyAllowed.status === 503 && rows() === 0, [early.body, earlyAllowed.body]);
   const stub = (module: string): PersonExporter<never> => ({ module, declares: ["items"], sections: async () => [{ name: "items", title: module, items: [] }] });
-  registry.register(stub("front-office.sales") as never); registry.register(stub("front-office.services") as never); registry.register(stub("platform.messages") as never);
+  registry.register(salesExporter as never); registry.register(stub("front-office.services") as never); registry.register(stub("platform.messages") as never);
   registry.register(stub("case-side.extra") as never);   // a wildcard look-alike opens nothing
   const notYet = await ask(tT, CLIENT_B);
   ok("PF-26 fail (review round 2): every module but case-side and client-money registered (and a case-side.extra look-alike) → still 503", notYet.status === 503 && rows() === 0, notYet.body);
@@ -293,6 +294,40 @@ try {
       return { subject: { firmId: FIRM_A, personId: me, records: [me, old] }, marker: `Own${k}`, deletedMarker: null, mergedMarker: `Merged${k}`, familyMarker: `Family${k}`, otherFirmMarker: `Elsewhere${k}` };
     },
   }))) { try { await c.run(); ok(`PF-26 exporterCases front-office.person: ${c.name}`, true); } catch (e) { ok(`PF-26 exporterCases front-office.person: ${c.name}`, false, String((e as Error).message)); } }
+
+  // ------------------------------------------------------------------- part 3a: the front office's sales sections keep the rules
+  // Each table of the section gets one row carrying the marker: the person's own, an earlier record merged into them (its
+  // rows written before the merge, as the merge leaves them), a family member's and the same person in firm B.
+  // The Sample front office (stages for a prospect), seeded only here, after part 2's checks.
+  await (await import("../api/src/front-office/firm-seed.ts")).seedSampleFirmsFrontOffice(new (await import("@prisma/client")).PrismaClient({ adapter: new (await import("@prisma/adapter-pg")).PrismaPg({ connectionString: urlOf(DB) }) }));
+  const salesRows = (firm: string, p: string, m: string, withProspect: boolean) => {
+    const l = sql(`insert into fo_lead (firm_id, person_id, door, source, source_detail, state, engaged_at, engaged_by, created_by, updated_at) values ('${firm}', '${p}', 'MANUAL', 'Sample', '${m} lead', 'ENGAGED', now(), 'seed:pf26', 'seed:pf26', now()) returning id`).split("\n")[0];
+    sql(`insert into fo_note (firm_id, person_id, lead_id, visibility, text, by_actor) values ('${firm}', '${p}', '${l}', 'INTERNAL', '${m} note', 'seed:pf26')`);
+    sql(`insert into fo_call (firm_id, person_id, lead_id, direction, outcome, seconds, started_at, notes, by_actor) values ('${firm}', '${p}', '${l}', 'OUT', 'CONNECTED', 60, now(), '${m} call', 'seed:pf26')`);
+    const co = crypto.randomUUID();
+    sql(`insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values ('${co}', '${firm}', '${m} company', lower('${m} company'), 'seed:pf26', now())`);
+    sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${firm}', '${co}', '${p}', 'HR', 'seed:pf26')`);
+    sql(`insert into plat_task (firm_id, host_type, host_id, title, created_by) values ('${firm}', 'fo_person', '${p}', '${m} task', 'seed:pf26')`);
+    if (withProspect) try { sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, lost_note, currency, created_by, updated_at)
+      values ('${firm}', '${l}', 'INDIVIDUAL', (select id from fo_stage where firm_id = '${firm}' and pipeline = 'INDIVIDUAL' and kind = 'ACTIVE' order by sort_order limit 1), '${p}', '${p}', '${m} prospect', 'CAD', 'seed:pf26', now())`); } catch (e) { throw new Error(`prospect seed: ${String((e as { stderr?: unknown }).stderr ?? e)}`); }
+    return l;
+  };
+  let salesSeen = "";
+  for (const c of exporterCases(async () => ({
+    exporter: salesExporter as never,
+    run: (firm, fn) => withFirm(firm, () => (db as any).$transaction((tx: never) => fn(tx))) as never,
+    async seed() {
+      const k = crypto.randomUUID().slice(0, 8), me = person(FIRM_A, `P${k}`), old = person(FIRM_A, `Q${k}`), fam = person(FIRM_A, `F${k}`), there = person(FIRM_B, `E${k}`);
+      const myLead = salesRows(FIRM_A, me, `Own${k}`, true); salesRows(FIRM_A, old, `Merged${k}`, true); salesRows(FIRM_A, fam, `Family${k}`, true); salesRows(FIRM_B, there, `Elsewhere${k}`, false);
+      sql(`update fo_lead set possible_match_person_id = '${fam}' where id = '${myLead}'`);
+      sql(`update fo_person set merged_into_id = '${me}', merged_at = now() where id = '${old}'`);
+      const out = await withFirm(FIRM_A, () => (db as any).$transaction((tx: never) => salesExporter.sections(tx, { firmId: FIRM_A, personId: me, records: [me, old] })));
+      salesSeen = JSON.stringify(out.map((x: any) => [x.name, x.items.length]));
+      return { subject: { firmId: FIRM_A, personId: me, records: [me, old] }, marker: `Own${k}`, deletedMarker: null, mergedMarker: `Merged${k}`, familyMarker: `Family${k}`, otherFirmMarker: `Elsewhere${k}` };
+    },
+  }))) { try { await c.run(); ok(`PF-26 exporterCases front-office.sales: ${c.name}`, true); } catch (e) { ok(`PF-26 exporterCases front-office.sales: ${c.name}`, false, String((e as Error).message)); } }
+  ok("PF-26 pass (part 3a, AG-2-93 rules 3-4): each sales section holds the person's and the merged record's row (2 each), the possible-match flag on their own lead (1), never the family member's",
+    salesSeen === JSON.stringify([["leads", 2], ["prospects", 2], ["calls", 2], ["notes", 2], ["possible-matches", 1], ["company-links", 2], ["tasks", 2]]), salesSeen);
 } finally {
   await app?.close();
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for the sweep */ }
