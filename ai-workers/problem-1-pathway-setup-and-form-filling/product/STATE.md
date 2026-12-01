@@ -2,7 +2,7 @@
 
 current_lead: local_01f55862-bd6f-44b7-8786-b2f075a93e25 Lead 12 · 1 Dec 13:13 IST (took over from Lead 11 local_f2ed3d63 at 51% context, P-565; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 16:08 IST: Lead 12 current since 13:13 (took over from Lead 11). Works 72/110 (R1.87 merged; target 74 by 20:00 per A546); #4529 (QA-808, +2) and #4470 in the merge queue.
+updated: 2026-12-01 16:34 IST: Lead 12 wrote its hand-over to Lead 13 (block below). Works 72/110; #4529 (+2) and #4470 queued; target 74 by 20:00 (A546).
 
 
 ## Hand-over Lead 5 → Lead 6
@@ -10,6 +10,15 @@ Done 15:39 IST 30 Nov; the block word for word in `history/STATE-2026-11-30-1655
 
 ## Hand-over Lead 9 → Lead 10 (1 Dec 09:0x IST)
 Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
+
+## Hand-over Lead 12 → Lead 13 (written 1 Dec 16:34 IST; Lead 12 past 200k beyond its start read, P-446; no standby yet)
+**Start:** Lead 13 is started by the Founder desk at the founder's first typed desktop message (he is at the laptop from about 18:00, A539). First action: CronCreate `run lead-watch; read STATE Start here` (17,47), update `current_lead:` above, message Lead 12 (local_01f55862) "take over now" is NOT needed: Lead 12 stops when Lead 13's CronList shows its check.
+**Target A546:** 74 Works by 20:00 IST, no gate lowered. Now 72 (R1.87 via #4530 merged). Last +2: #4529 (QA-808, R1.48 + R1.29) labelled and queued (outside-wave label on it); after it merges the "QA after-merge verification" lane (cse_01MXNda7v8KfTyiLS7vemBxn, 54% context) re-walks R1.48 and R1.29 on main and opens one verdict PR; read and label it (records, Reviewer: Approve <full head>).
+**In the queue:** #4529, #4470 (R1.75 2b; lane then does part 2c). **Label when green:** #4534 (R1.34 erasure follow-ups; Lead read posted; Nit on lock order), #3647 (R1.62 client sign-in; migration re-dated 20261201102100, Lead read posted, body and comment applied; `/run full` asked — check the full run, then label).
+**Lanes Lead 12 briefed (typed in claude.ai, browser pane works with form_input + Send):** PF-26 lane (cse_01MXNda9Hzk5b4emELbZr2kQ) builds FO-7t-cx (R1.58, money: Lead reads before label); hook lane (cse_01MXNda728TENFbGqMb3ejk4) fixes its hook path then runs its own fresh reviewer for #4497 (A540 gate fix; keep #4497 open); client sign-in lane ends at #3647's label, then R1.62 part 2 (PF-4p p2 + PF-4pw) needs a lane.
+**Founder owes (via the desk):** approvals.yml OK for Resumable uploads part 2 (lane parked in state/lanes-parked.tsv); human sample 18:00 (R1.56, R1.90, R1.69, R1.76; demo at :4400 checked by a 17:45 one-shot in Lead 12, re-check if Lead 12 is gone); closing lab PRs #4485, #4503-#4506 (Lead 12's close was refused by the permission classifier).
+**Known false alarms:** Enforcer C13 (after-read-owed.sh ignores reads from the PR's own login; row LAB-ARO-1); #4520 `fast` fails "NO CAPABILITY: P-886" until decision-impact.sh accepts FO-7s5a (row LAB-DI-1). Both rows are in the desk inbox (side-session-notes/local_a34c06c1…/founder-desk-inbox.md), lab work after 20:00 (A517).
+**Owed by the Lead:** AUD-3r rows a2/W3b/W4 (lane cse_01MXNda7FFk21DrViCb2JwCP waits); FO-7s3a-n1 and #3887 audit-retry rows; R1.98 lane stopped (read its last report).
 
 ## Hand-over Lead 11 → Lead 12 (1 Dec 13:13 IST)
 Word for word in `history/STATE-2026-12-01-1608-lead12-lead11-handover-block.md` (Lead 12's progress since 13:13 is its last line).
@@ -44,4 +53,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-Account of 27 Nov: … Lead 9 (local_e9b535bc, 20:51), Lead 10 (local_68bddbc4, 28 Nov 00:21), Lead 11 (local_574cc0be, 08:26), Lead 12 (local_20a76d0f, 10:21), Lead 13 (local_6d6761de, 13:07), Lead 14 (local_860bb0bd, 18:22), Lead 15 (local_5e450c9d, 29 Nov 01:30), Lead 16 (local_49d21fea, 07:03), Lead 17 (local_fabd5fdd, 29 Nov 08:47), Lead 18 (local_4ad9631e, 13:03), Lead 19 (local_308b4e08, 29 Nov 13:43), Lead 20 (local_462b9987, 29 Nov 14:40). New account of 30 Nov: Lead 1 (local_9e63f005, 30 Nov 00:19), Lead 2 (local_da05d8b3, 30 Nov 01:35-08:38), Lead 3 (local_3e1e896c, 30 Nov 08:45-11:15), Lead 4 (local_6b2eda7a, 30 Nov 11:15-14:51), Lead 5 (local_0a6a1773, 30 Nov 14:51-15:38), Lead 6 (local_6ca1ad59, 15:38-21:13, blocked by the E1 gate), Lead 7 standby (local_b9879926, blocked, stood down), Lead 8 (local_aea06355, 22:55-23:40, Bash blocked), Lead 9 (local_a34c06c1, 30 Nov 23:40-1 Dec 09:0x), Lead 10 (local_574dab87, standby from 01:00, current 1 Dec 09:07-09:36), Lead 11 (local_f2ed3d63, from 1 Dec 09:36), Lead 12 standby (local_01f55862). Earlier, word for word: `history/STATE-2026-11-28-1020-lead11-leads-in-order.md`.
+New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, from 13:13). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
