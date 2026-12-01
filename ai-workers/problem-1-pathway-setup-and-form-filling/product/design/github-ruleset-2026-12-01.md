@@ -98,7 +98,27 @@ Use a desktop browser signed in as the organization owner. Times are estimates.
 
 Steps 0 and 10 are the founder's only judgement calls. Everything else is fixed by this page. If any screen differs from the wording here (GitHub renames settings), stop and send the Lead a screenshot rather than guess.
 
-## 7. Each row this ruleset covers
+## 7. Drift check (P-885 / A533 (A)): red to the founder if builders' rights or the ruleset's protections change
+
+P-885 (in effect since #4439): builders mark their own PRs ready and re-run their own failed tests. Those rights are the 4 `allow` lines in `.claude/settings.json`. The ask is a scheduled check that goes red, as a red line to the founder, when they or the ruleset's protections (required review, required checks, merge queue) change.
+
+**Most of this already exists; no new workflow is needed (high).** `pipeline-heartbeat.yml` runs on every push to main, after every `ci` run on main, and on a schedule (`11,41 * * * *`). It runs `tools/conformance-check.py` against `design/engineering-approved-setup.json`, and a red scheduled run mails the owner. What it compares today:
+
+| Protection | Checked today? | Gap |
+|---|---|---|
+| Deny lines in settings.json | yes, as a set: a missing line fails | none |
+| **Allow lines in settings.json (the builders' rights)** | **no** | A widened allow, such as a new `gh pr merge` allow, passes unseen. |
+| Hooks in settings.json | yes, with `if` exactly | none |
+| Mergify queues, their order and conditions (our merge queue, §2.1) | yes (`check_mergify`) | none |
+| ci's jobs, triggers and write scopes | yes (`check_ci`) | none |
+| Ruleset on main | yes, but only `deletion`, `non_fast_forward` and required check `ci`, and `"required": false` | It reads GitHub's `rules/branches/main`, which returns **Active** rules only. Evaluate-mode rules are invisible to it, and `pr-rules`, `pr-suites` and the PR rule are not in the manifest. |
+
+**To close the gaps (each is the tech lead's call under the A529 freeze):**
+1. **Manifest only (no code), once `main-hard` is Active (§4.1):** in `engineering-approved-setup.json › ruleset`, set `"required": true`, `rules_required: ["deletion", "non_fast_forward", "pull_request", "required_status_checks"]`, `required_checks: ["ci", "pr-rules", "pr-suites"]`, plus a version and change_log row. From then on, a ruleset weakened in the GitHub UI turns the next heartbeat red.
+2. **About 10 lines in the existing conformance-check.py (needs a freeze exception):** compare `permissions.allow` **exactly** (a set equal to the manifest's `allow_exact`, so an added or removed line fails), with a test case in test_conformance_check.py. Without this, the builders' rights have no drift check. CODEOWNERS on `/.claude/` (§4.3) only asks for a review at production.
+3. **The red line to the founder:** a red **scheduled** heartbeat mails the owner (pipeline-heartbeat.yml lines 3 and 13-16). A red **event** run mails whoever triggered it, which is mostly mergify[bot]. With scheduled runs measured at 8-11 h apart (F7), the push-to-main trigger is what catches settings drift: a change to settings.json reaches main only through a merge, and that merge's run turns red at once. To also push the founder's phone, the §5 scheduled tasks can read the newest heartbeat result in the same prompt: one extra line, "and if the latest pipeline-heartbeat run on main is red, send a PushNotification naming its first failing item".
+
+## 8. Each row this ruleset covers
 
 | Rule | How it is enforced after the switch | Retires (part d) |
 |---|---|---|
