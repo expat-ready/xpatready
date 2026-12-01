@@ -4534,6 +4534,11 @@
       "count": 2
     }
   },
+  "tests/check_tk4_task_hosts.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    }
+  },
   "tests/check_tx_end_guard.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1
