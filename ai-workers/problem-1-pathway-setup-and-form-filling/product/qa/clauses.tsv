@@ -103,8 +103,8 @@ R1.33	3	two spellings of one number match as duplicates	confirmed	qa/reports/202
 R1.34	1	A holder of the key exports one person's data from every module in one file	not			
 R1.34	2	logged with who and why	not			
 R1.34	3	others refused	not			
-R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-11-30-capability-R1.35-R1.79.md	368c3320	2026-11-30
-R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-11-30-capability-R1.35-R1.79.md	368c3320	2026-11-30
+R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
+R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.36	1	A recipe sends at its time only to people with the purpose's consent	not			
 R1.36	2	message-many skips and counts those without	not			
 R1.36	3	switching a recipe off stops queued sends	not			
