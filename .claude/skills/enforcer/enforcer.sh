@@ -106,7 +106,7 @@ else
   d=$(python3 -I -c 'import json,sys
 p=json.load(open(sys.argv[1]))["prs"]
 print(" ".join("#%d" % x["number"] for x in p if x.get("draft") and any(a.get("sha") == x.get("head") for a in x.get("approves", []))))' "$W/sle.json" 2>/dev/null); drc=$?
-  # Lead 9 (09:1x): act-now list = PRs updated in the last 24 h (the dump's updated_at); older ones are one count.
+  # Any stuck PR is a FAIL (A530 check 4); inside it, PRs updated in the last 24 h are named, older ones are one count.
   split24() { python3 -I -c 'import json,sys,datetime as d
 p={"#%d" % x["number"]: x.get("updated_at","") for x in json.load(open(sys.argv[1]))["prs"]}
 now=d.datetime.now(d.timezone.utc); new=[]; old=0
@@ -118,10 +118,8 @@ for n in sys.argv[2].split():
 print(" ".join(new) + (" (+%d older than 24 h)" % old if old else ""))' "$W/sle.json" "$1"; }
   s=""; for k in "not queued:$a" "Approve+green, no label:$r" "labelled but red:$q" "draft with Approve on head:$d"; do
     v=${k#*:}; [ -n "${v// /}" ] && s="$s ${k%%:*}: $(split24 "$v");"; done
-  today=$(grep -oE ': #[0-9]+' <<<"$s" | head -1)
   if [ "$qrc" -ne 0 ] || [ "$drc" -ne 0 ]; then fail C04 approved-stuck "unreadable: queue-red.py exit $qrc, draft parse exit $drc -> Lead: run sle-watch.py and queue-red.py"
   elif [ -z "$s" ]; then pass C04 approved-stuck "none over 30 min"
-  elif [ -z "$today" ]; then pass C04 approved-stuck "none from the last 24 h;${s}"
   else fail C04 approved-stuck "${s# } -> Lead: requeue, label, re-run the red part, or Ready for review + Lead read + label"; fi
 fi
 
@@ -180,8 +178,8 @@ else q=$(sed -nE 's/^sle +(miss|due) Q (#[0-9]+): .*unanswered ([0-9]+) min.*/\2
 if [ "$SLE_OK" -eq 0 ]; then fail C11 lane-silent-90 "unreadable: sle-watch.py gave no dump -> Lead: run sle-watch.py"
 else Lq=$(sed -nE 's/^sle +miss L (#[0-9]+): quiet ([0-9]+) min with work left.*/\1 \2/p' <<<"$sle")
   l=$(awk '$2 > 90 && $2 < 1440 {printf "%s %dh ", $1, $2/60}' <<<"$Lq"); lo=$(awk '$2 >= 1440 && $2 <= 4320' <<<"$Lq" | grep -c .)
-  if [ -n "$l" ]; then fail C11 lane-silent-90 "quiet 90 min-24 h with work left: $l(+$lo quiet 1-3 days) -> Lead: send each lane its next step"
-  else pass C11 lane-silent-90 "no lane PR quiet 90 min-24 h (+$lo quiet 1-3 days)"; fi; fi
+  if [ -n "$l" ] || [ "$lo" -gt 0 ]; then fail C11 lane-silent-90 "quiet with work left: ${l:-none under 24 h }(+$lo quiet 1-3 days) -> Lead: send each lane its next step"
+  else pass C11 lane-silent-90 "no lane PR quiet 90 min-3 days"; fi; fi
 
 # C12 (plan §8 step 8) an open PR adding a migration dated older than main's newest.
 mig="ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations"
