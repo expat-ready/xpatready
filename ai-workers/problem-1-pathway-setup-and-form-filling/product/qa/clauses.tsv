@@ -134,7 +134,7 @@ R1.46	1	The box saves	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc60
 R1.46	2	a field goes in from the picker	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc6017	2026-11-24
 R1.46	3	over the length limit refused with the limit	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc6017	2026-11-24
 R1.47	1	Every email on both sides uses the one layout with the firm's branding, checked on every send path	confirmed	qa/reports/2026-11-21-capability-R1.47-q4.md	bfd1b2de	2026-11-21
-R1.48	1	Each message shows Sent, Delivered, Bounced or Failed from the provider's test events	confirmed	qa/reports/2026-11-20-capability-R1.48-main.md	f0b4fb03	2026-11-20
+R1.48	1	Each message shows Sent, Delivered, Bounced or Failed from the provider's test events	not	qa/reports/2026-12-01-capability-R1.48.md	ed969dc3	2026-12-01
 R1.48	2	a hard bounce stops sends to that address	confirmed	qa/reports/2026-11-20-capability-R1.48-main.md	f0b4fb03	2026-11-20
 R1.48	3	the from-name is the firm's	confirmed	qa/reports/2026-11-20-capability-R1.48-main.md	f0b4fb03	2026-11-20
 R1.49	1	A send without the purpose's consent refused before it leaves, on every path (fail case each)	confirmed	qa/reports/2026-11-21-capability-r149.md	56275477	2026-11-21
