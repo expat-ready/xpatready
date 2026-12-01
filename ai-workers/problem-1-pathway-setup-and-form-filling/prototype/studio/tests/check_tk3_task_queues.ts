@@ -171,10 +171,10 @@ try {
   // ---------------------------------------------------------------- TK3-7 10,000 tasks: the first page (index, < 300 ms)
   const BIG = await person("busy", "CASE_OFFICER");
   // 10,000 tasks in the firm: 1,000 for the busy officer, the rest spread over 9 colleagues and Unassigned; due times at
-  // minute precision, as the service writes them (dueInstant), some sharing a minute (the cursor's id tie-break).
+  // minute precision, as the service writes them (dueInstant), every 70 sharing a minute, so the officer's 6 open tasks in each minute straddle page edges (the cursor's id tie-break).
   const crowd = [OWNER, OFF, OFF2, CM, BIG];
   await q(`insert into plat_task (firm_id, host_type, title, assignee_staff_id, assigned_by, due_at, due_zone, status, completed_at, completed_by, created_by)
-    select $1, 'firm', 'Sample task ' || g, a, case when a is null then null else 'staff:' || $3 end, date_trunc('minute', now()) + ((g / 3) || ' minutes')::interval, 'America/Toronto',
+    select $1, 'firm', 'Sample task ' || g, a, case when a is null then null else 'staff:' || $3 end, date_trunc('minute', now()) + ((g / 70) || ' minutes')::interval, 'America/Toronto',
       case when g % 7 = 0 then 'COMPLETED' else 'OPEN' end, case when g % 7 = 0 then now() end, case when g % 7 = 0 then 'staff:' || $3 end, 'staff:' || $3
     from generate_series(1, 10000) g, lateral (select case when g % 10 = 0 then $2::uuid when g % 10 = 1 then null else ($4::uuid[])[1 + g % 4] end as a) x`, [FA, BIG, OWNER, crowd.slice(0, 4)]);
   await q("analyze plat_task");
