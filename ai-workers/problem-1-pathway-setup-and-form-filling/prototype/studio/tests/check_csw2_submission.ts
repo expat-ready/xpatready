@@ -1,6 +1,6 @@
 // CS-W2 part submission (Release 1 row R1.3; BACKLOG CS-W2; brief design/briefs/CS-W2.md part 6; contract v0.1 §8 steps 2,
 // 2a, conditions 1 and 3; P-575, P-588 (4)): the platform firm on the six submission tables. Each named case has a pass and a fail.
-//   1. a scratch database: every migration before 20261130032900_shared__csw2_submission_firm_id, two Sample firms, a case of
+//   1. a scratch database: every migration before 20261201155900_shared__csw2_submission_firm_id, two Sample firms, a case of
 //      each and a second case of sample-firm (CS-W1 part 2, on main before this migration, makes a case's firm required, so a
 //      case of a key with no platform firm can no longer be written; the cross-case checks use a case of the same firm, which
 //      the keys let through, so the same-case rule answers), each with a filing, an item and one row in each submission table; then
@@ -19,7 +19,7 @@ import { needVisitorVisa, openCase, prepare, signByHand, sql as copySql } from "
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
-const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), NEW = "20261130032900_shared__csw2_submission_firm_id";
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), NEW = "20261201155900_shared__csw2_submission_firm_id";
 const BIN = "/opt/homebrew/opt/postgresql@18/bin", HOST = "127.0.0.1:54329", pg = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const SHA = "0".repeat(64);
