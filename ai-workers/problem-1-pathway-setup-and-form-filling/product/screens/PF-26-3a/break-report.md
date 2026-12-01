@@ -71,18 +71,15 @@ rows 1") indefinitely. It fails safe (never a false ERASED), but nothing ever re
 * Cross-firm: firm B's subject asked inside firm A's transaction, and firm A's person asked in firm B, both return six empty sections with no data.
 * An empty person: all six declared sections are answered, all empty (rule 4).
 * A 2,000-times repeated Arabic and Chinese note (about 22,000 characters) comes back whole and unmasked (rule 5).
-* Erasure with a QUEUED export: KEPT. READY: KEPT. FAILED: ERASED. EXPIRED: ERASED.
+* Erasure with a QUEUED export: KEPT. READY: KEPT. FAILED: ERASED. EXPIRED: ERASED. `fo_lead_attribution` is insert-only; the trigger refuses updates.
 * Erasing survivor Y while a READY export of X (merged into Y after that export) exists: KEPT, "export rows 1". The lineage gap I suspected is covered.
-* `fo_lead_attribution` is insert-only; the trigger refuses updates.
 * Out of the build's scope (P-26): two scratch databases `xr_studio_pf26s_1196` and `xr_studio_pf26s_2165`, left by earlier runs, are still on :54329. Mine was dropped.
-
 Verdict: Block bcedb896ff36d9cba455d430ee36e14dc2d8b4de
 
 ## Round 2 (diff `bcedb896f..46ffd34b2`; harness `tests/zz_break_pf26_3a_r2.ts` with the real `mergeRecords` and `unmergeRecords`, run and then deleted; 14 passed, 2 failed)
 **G1 — Blocker: an undone merge still puts the other person into the merged-away person's export.** `sales.ts:69`: on the "merged away" side, `snapshot: m.loserSnapshot` is the whole MergeSnapshot. Its `survivorAfter` is the survivor's merged fields, and `changes[].to` carries the survivor's id for each row that was moved.
 * (a) Create S9 (`KeptNine`, `kept9@example.com`) and L9; merge L9 into S9 with `choices {givenNames: SURVIVOR, email: SURVIVOR}`; Undo; export L9. Expected: nothing of S9. Actual: `merges[0].snapshot.survivorAfter = {givenNames: "KeptNine", email: "kept9@example.com", …}`.
 * (b) Chain A into B, then B into C; Undo B into C (the only link that can be undone); export B. Expected: nothing of C. Actual: `survivorAfter {givenNames: "ChainC", email: "c@example.com"}`. With the default picks it leaks whenever a field kept the survivor's value. The person's own side is `loserSnapshot.loser`.
-
 **Held in round 2:**
 * F1: the survivor's export of an undone merge gets only `side: kept` with its own `survivorBefore`. F5: the merged-away side is now in that person's export.
 * Chain: while it stands, C's lineage is C, B, A and both merge rows come whole; the inner link (A into B) cannot be undone while B into C stands; after the Undo, C's export holds nothing of A or B.
@@ -91,7 +88,12 @@ Verdict: Block bcedb896ff36d9cba455d430ee36e14dc2d8b4de
 * Labels: the closed lead's `closeReason` is `{key: ADDED_TO_PROSPECT, label, kind: LEAD_CLOSE}`, with `closeReasonId` kept and nothing masked. I did not test `interestedInService`: the sample firm has no service.
 * F2 race, reproduced: while the eraser's transaction holds P11 FOR UPDATE, the request's new `FOR SHARE` read waits (1.5 s lock timeout). After the commit, a REPEATABLE READ read sees `given_names` null. A QUEUED export made first keeps the erasure KEPT ("export rows 1"). The end-to-end request is covered by `check_pf26_person_export.ts`, at its new "an erasure in flight" line.
 * Cross-firm and empty: firm A's person asked in firm B returns nothing; an empty person gets all 7 sections, all empty.
-
 **F6:** I agree with Minor. It fails safe (KEPT, never a false ERASED); it needs only a sweep of stale QUEUED rows later.
-
 Verdict: Block 46ffd34b2fa750a7c760bd9e569cf1ed0904e148
+
+## Round 3 (diff `46ffd34b2..b7d0097a9`; harness `tests/zz_break_pf26_3a_r3.ts` with the real `mergeRecords` and `unmergeRecords`, run and then deleted; 9 passed, 0 failed; the team's `check_pf26_sales_export.ts` 9/0)
+**G1 holds.** The merged-away side of an undone merge now returns only `loserSnapshot.loser` (`sales.ts:69-72`), and `mergeRecords` (`service.ts:263`) is the only writer of merge rows. F2 to F5 are unchanged since round 2; F6 stays Minor.
+* (a) L9 merged into S9 with every field SURVIVOR (S9 had a phone and its own lead, call and note), undone, then L9 exported: L9's merge row is `{side: "merged away", snapshot: <L9's own fo_person row>}`, with none of S9's words or id. S9's export has none of L9's.
+* (b) A into B into C (C's values kept), B into C undone. B's export has the A into B row whole plus B's own merged-away side, and nothing of C. C's export has nothing of A or B. (c) Undone, then erased (both snapshots set to `{"erased": true}` with the update trigger off, on my scratch database only): both people's exports show `snapshot: {"erased": true}` and nothing else.
+* (d) An undone pair later both merged into T: all three rows come whole in T's export (every side is T's). (e) The loser of an undone merge later merged into X: X's export holds nothing of the old survivor.
+Verdict: Approve b7d0097a9faef4fe1df2e42de181c59705bf8ff3
