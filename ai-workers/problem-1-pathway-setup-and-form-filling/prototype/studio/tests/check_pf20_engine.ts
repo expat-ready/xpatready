@@ -4,7 +4,10 @@
 // run goes on) · DW2 off starts no run; one run per person · DW3 a step switched off · DW4 off ends runs, cancels queued
 // steps and jobs, one audit line · DW5 a withdrawal ends the run · DW6 registration · DW7 once; firms apart · DW8 off
 // racing an enrolment (break M1) · DW9 a message held in the outbox is withdrawn by the off (break M2) · the input
-// checks (break m1-m3). Scratch database with every migration and the Sample firms; real MessagePort and ConsentStore with
+// checks (break m1-m3) · PF-20f (part 1's follow-ups): n1 an off racing a held step's send withdraws it and counts right ·
+// n2 an off and an "unsubscribed" end at once, 50 times, no deadlock · n3 an early job is queued again at its time · n4 the
+// stricter class and the "no steps" refusal · n6 the engine as xr_app under PF-12's walls, a quiet person enrolled in no
+// recipe, and one audit line per enrolment, skip and run end. Scratch database with every migration and the Sample firms; real MessagePort and ConsentStore with
 // the local email adapter; fakeJobs on a fake clock. No server, browser or model call; US$0. Removed at the end.
 //   tsx studio/tests/check_pf20_engine.ts
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -14,7 +17,8 @@ import { readdirSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { LocalFiles } from "../api/src/front-office/files.ts";
 import { auditEvent } from "../api/src/platform/audit/audit-event.ts";
-import { Automation, EnrolRefused, EXIT, STEP_QUEUE, STEP_REASON, stepJobKey } from "../api/src/platform/automation/engine.ts";
+import { Automation, EnrolRefused, EXIT, STEP_QUEUE, STEP_REASON, stepDueJobKey, stepJobKey } from "../api/src/platform/automation/engine.ts";
+import { wallUnscopedQueries, walledPool, withFirm } from "../api/src/platform/firm-scope.ts";
 import { AutomationRegistry } from "../api/src/platform/automation/registry.ts";
 import { localEmail } from "../api/src/platform/messages/channels/email/local.ts";
 import { ConsentStore } from "../api/src/platform/messages/consent/consent-store.ts";
@@ -56,6 +60,9 @@ try {
   const messages = new Messages({ db, consent, files, jobs, alerts: () => alerts, channels: channelsOf([["EMAIL", localEmail]]), clock });
   await messages.register();
   const registry = new AutomationRegistry();
+  // PF-20f n6: the test's own quiet check for FO_PERSON (the front office registers the real one with FO-12b).
+  const quietIds = new Set<string>();
+  registry.registerQuiet("FO_PERSON", async (_t, _f, id) => quietIds.has(id));
   const followUp = registry.register({ module: "test", key: "test.follow_up", label: "Follow-up (Sample)", description: "Three messages over three days (Sample).", defaultOn: false, steps: [
     { delayMinutes: 60, class: "MARKETING", subject: "News from the firm (Sample)", body: "Step 1 (Sample)." },
     { delayMinutes: 24 * 60, class: "MARKETING", subject: "More news (Sample)", body: "Step 2 (Sample)." },
@@ -242,6 +249,165 @@ try {
   await clock.advance({ minutes: 1 });
   const failState = await refusing.runStep(firmA, xFail.ids[0]), failRow = await db.autoStepRun.findUniqueOrThrow({ where: { id: xFail.ids[0] } });
   ok("PF-20 DW10 fail (review M2): a message the outbox refuses marks the step FAILED with its reason, nothing sent, and the run goes on", failState === "FAILED" && /needs the field/.test(failRow.reason ?? "") && (await outboxTo(xFail.a)).length === 0 && (await db.autoRun.findUniqueOrThrow({ where: { id: xFail.run } })).state === "RUNNING", failRow);
+
+  // =========================================================================================== PF-20f: part 1's follow-ups
+  const audits = (action: string, key: string) => Number(sql(`select count(*) from audit_event where action = '${action}' and entity_key = '${key}'`));
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** The real Messages, its send held `ms` first (the Conductor keeps its locks meanwhile). */
+  const slowSend = (ms: () => number) => ({ send: async (t: Parameters<typeof messages.send>[0], m: Parameters<typeof messages.send>[1]) => { await sleep(ms()); return messages.send(t, m); },
+    dispatch: (f: string | null, ids: string[]) => messages.dispatch(f, ids), storedWords: (f: string, id: string) => messages.storedWords(f, id),
+    withdrawQueued: (t: Parameters<typeof messages.withdrawQueued>[0], f: string, ids: string[], r: string) => messages.withdrawQueued(t, f, ids, r) }) as unknown as typeof messages;
+  const holdDailyLimit = () => { const d = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(clock.now()); sql(`insert into msg_send_counter (firm_id, day, sent, updated_at) values ('${firmA}', '${d}', 100000, now()) on conflict (firm_id, day) do update set sent = 100000`); return d; };
+  const enrolOnly = async (key: string, p: { kind: "FO_PERSON"; id: string }, a: string) => { const r = await tx((t) => auto.enrol(t, { firmId: firmA, recipeKey: key, subject: p, channel: "EMAIL", address: a, by: "staff:pf20" })); return r.started ? r : (() => { throw new Error(`not enrolled: ${JSON.stringify(r)}`); })(); };
+  registry.register({ module: "test", key: "test.race", label: "Race (Sample)", description: "Two marketing messages, now and in a day (Sample).", defaultOn: true, steps: [
+    { delayMinutes: 0, class: "MARKETING", subject: "Now (Sample)", body: "Now (Sample)." }, { delayMinutes: 24 * 60, class: "MARKETING", subject: "Later (Sample)", body: "Later (Sample)." }] });
+  registry.register({ module: "test", key: "test.unsub", label: "Unsubscribe race (Sample)", description: "Two marketing messages at once, then one a day later (Sample).", defaultOn: true, steps: [
+    { delayMinutes: 0, class: "MARKETING", subject: "One (Sample)", body: "One (Sample)." }, { delayMinutes: 0, class: "MARKETING", subject: "Two (Sample)", body: "Two (Sample)." }, { delayMinutes: 24 * 60, class: "MARKETING", subject: "Three (Sample)", body: "Three (Sample)." }] });
+  registry.register({ module: "test", key: "test.service", label: "Service (Sample)", description: "One service message in an hour (Sample).", defaultOn: true, steps: [{ delayMinutes: 60, class: "SERVICE", subject: "About your enquiry (Sample)", body: "Service (Sample)." }] });
+  registry.register({ module: "test", key: "test.strict", label: "Now marketing (Sample)", description: "One message the module now registers as marketing (Sample).", defaultOn: true, steps: [{ delayMinutes: 0, class: "MARKETING", subject: "News (Sample)", body: "Strict (Sample)." }] });
+  registry.register({ module: "test", key: "test.bare", label: "Bare (Sample)", description: "One service message (Sample).", defaultOn: true, steps: [{ delayMinutes: 0, class: "SERVICE", subject: "Bare (Sample)", body: "Bare (Sample)." }] });
+  await auto.recipes(firmA);
+
+  // ------------------------------------------------------------------------------------------- n1 off racing a held step's send
+  // The Conductor's send is held 1 s (its run and step locked); the off starts 0.3 s in. Before n1 the off read the handed
+  // steps before its UPDATE waited for the send, so the message the daily limit held stayed QUEUED and went later.
+  const n1Day = holdDailyLimit();
+  const pN1 = await consented(), aN1 = box("n1"), rN1 = await enrolOnly("test.race", pN1, aN1);
+  const slow1 = new Automation({ db, messages: slowSend(() => 1000), jobs, audit: auditEvent, registry, clock });
+  const sending = slow1.runStep(firmA, rN1.stepRunIds[0]);
+  await sleep(300);
+  const offN1 = await auto.setOn(firmA, "test.race", false, "staff:pf20");
+  const sentN1 = await sending;
+  sql(`update msg_send_counter set sent = 0 where firm_id = '${firmA}' and day = '${n1Day}'`);
+  await clock.advance({ days: 2 });
+  const n1Row = (await outboxTo(aN1))[0], n1Steps = await steps(rN1.runId);
+  ok("PF-20f n1 fail: a switch-off while a step's message is being handed over and held by the daily limit withdraws that message (SUPPRESSED \"CANCELLED: recipe switched off\"); it is never sent",
+    sentN1 === "SUCCESS" && n1Row?.state === "SUPPRESSED" && n1Row.stateReason === "CANCELLED: recipe switched off" && !n1Row.sentAt && n1Steps[1].state === "CANCELLED", { sentN1, n1Row, n1Steps: n1Steps.map((x) => x.state) });
+  ok("PF-20f n1 pass: the off counts it right: 1 run ended, the later step and the withdrawn message (2 queued messages)", offN1?.endedRuns === 1 && offN1.cancelledSteps === 2, offN1);
+
+  // ------------------------------------------------------------------------------------------- n2 off and "unsubscribed" at once
+  // Each repeat: step 1 handed to the outbox and held by the daily limit; consent withdrawn; step 2's Conductor (its send
+  // held 0-120 ms) ends the run "unsubscribed" while the off (started 0-80 ms in) ends it "recipe switched off". Before n2
+  // the off held step 1's outbox row and waited on step 2, which waited on that row: a deadlock, one side rolled back.
+  const n2: { errors: string[]; wrong: unknown[]; reasons: Record<string, number> } = { errors: [], wrong: [], reasons: {} };
+  const slow2 = new Automation({ db, messages: slowSend(() => Math.floor(Math.random() * 120)), jobs, audit: auditEvent, registry, clock });
+  for (let i = 0; i < 50; i++) {
+    await auto.setOn(firmA, "test.unsub", true, "staff:pf20");
+    const day = holdDailyLimit(), p = await consented(), a = box(`n2-${i}`), r = await enrolOnly("test.unsub", p, a);
+    await auto.runStep(firmA, r.stepRunIds[0]);
+    await tx((t) => consent.withdraw(t, { firmId: firmA, subject: p, channel: "EMAIL", purpose: "MARKETING", via: "UNSUBSCRIBE", by: "system:unsubscribe" }));
+    // No clock move here: the outbox's own retry would re-check consent and suppress step 1's held message first.
+    const [c, o] = await Promise.allSettled([sleep(Math.floor(Math.random() * 40)).then(() => slow2.runStep(firmA, r.stepRunIds[1])), sleep(Math.floor(Math.random() * 40)).then(() => auto.setOn(firmA, "test.unsub", false, "staff:pf20"))]);
+    for (const x of [c, o]) if (x.status === "rejected") n2.errors.push(String((x.reason as Error)?.message ?? x.reason).slice(0, 160));
+    const run = await db.autoRun.findUniqueOrThrow({ where: { id: r.runId } }), first = (await outboxTo(a)).find((m) => m.stateReason !== null && /^CANCELLED|daily limit/.test(m.stateReason));
+    n2.reasons[run.exitReason ?? "none"] = (n2.reasons[run.exitReason ?? "none"] ?? 0) + 1;
+    const offCount = o.status === "fulfilled" ? o.value?.endedRuns : -1;
+    if (run.state !== "ENDED" || !(run.exitReason === EXIT.UNSUBSCRIBED || run.exitReason === EXIT.RECIPE_OFF) || offCount !== (run.exitReason === EXIT.RECIPE_OFF ? 1 : 0) || first?.state !== "SUPPRESSED"
+      || (await db.autoStepRun.count({ where: { runId: r.runId, state: "QUEUED" } })) !== 0) n2.wrong.push({ i, run: [run.state, run.exitReason], offCount, first: [first?.state, first?.stateReason], all: (await outboxTo(a)).map((m) => [m.state, m.stateReason]), st: (await steps(r.runId)).map((x) => [x.state, x.reason]) });
+    sql(`update msg_send_counter set sent = 0 where firm_id = '${firmA}' and day = '${day}'`);
+  }
+  ok("PF-20f n2 fail: a switch-off and an \"unsubscribed\" end at once, 50 times: neither side fails (no deadlock, nothing rolled back)", n2.errors.length === 0, n2.errors.slice(0, 3));
+  ok("PF-20f n2 pass: every run ends once with one of the two reasons, the off counts only the run it ended, nothing stays queued and step 1's held message is withdrawn", n2.wrong.length === 0, { wrong: n2.wrong.slice(0, 3), reasons: n2.reasons });
+
+  // ------------------------------------------------------------------------------------------- n3 an early job
+  // The step's time moves 30 min after its job was queued (the job runner's clock ahead of ours): the job comes early.
+  const pN3 = { kind: "FO_PERSON" as const, id: uuid() }, aN3 = box("n3"), rN3 = await enrolNow(firmA, "test.service", pN3, aN3);
+  const n3Step = rN3.started ? rN3.stepRunIds[0] : "";
+  sql(`update auto_step_run set due_at = due_at + interval '30 minutes' where id = '${n3Step}'`);
+  await clock.advance({ minutes: 61 });
+  const n3Early = await db.autoStepRun.findUniqueOrThrow({ where: { id: n3Step } }), n3Due = jobs.jobs.find((j) => j.key === stepDueJobKey(n3Step));
+  ok("PF-20f n3 fail: a step job run before its time leaves the step QUEUED, sends nothing, and queues one job at the step's time",
+    n3Early.state === "QUEUED" && (await outboxTo(aN3)).length === 0 && n3Due?.status === "waiting" && n3Due.runAt.getTime() === n3Early.dueAt.getTime(), { n3Early, n3Due });
+  await clock.advance({ minutes: 30 });
+  const n3At = await db.autoStepRun.findUniqueOrThrow({ where: { id: n3Step } });
+  ok("PF-20f n3 pass: at its time it sends (SUCCESS, one message SENT)", n3At.state === "SUCCESS" && (await outboxTo(aN3)).map((o) => o.state).join() === "SENT", n3At);
+  const pN3b = { kind: "FO_PERSON" as const, id: uuid() }, rN3b = await enrolNow(firmA, "test.service", pN3b, box("n3b")), n3bStep = rN3b.started ? rN3b.stepRunIds[0] : "";
+  sql(`update auto_step_run set due_at = due_at + interval '30 minutes' where id = '${n3bStep}'`);
+  await clock.advance({ minutes: 61 });
+  sql(`update auto_step_run set due_at = due_at + interval '30 minutes' where id = '${n3bStep}'`);
+  await clock.advance({ minutes: 30 });
+  const n3bJob = jobs.jobs.find((j) => j.key === stepDueJobKey(n3bStep));
+  ok("PF-20f n3 fail: the job queued at its time that still comes early throws, so the runner tries it again (the step stays QUEUED, never used up quietly)",
+    n3bJob?.status === "failed" && /before its time/.test(n3bJob.error ?? "") && (await db.autoStepRun.findUniqueOrThrow({ where: { id: n3bStep } })).state === "QUEUED", n3bJob);
+  ok("PF-20f n3 pass: ending a run cancels its step's job at its time too", (await tx((t) => auto.endRunsFor(t, firmA, pN3b, "replied"))).length === 1);
+
+  // ------------------------------------------------------------------------------------------- n4 stricter class; no steps
+  sql(`update auto_recipe_step set class = 'SERVICE' where recipe_id = (select id from auto_recipe where firm_id = '${firmA}' and key = 'test.strict')`);
+  const pN4 = { kind: "FO_PERSON" as const, id: uuid() }, aN4 = box("n4"), rN4 = await enrolOnly("test.strict", pN4, aN4);
+  const n4Strict = await auto.runStep(firmA, rN4.stepRunIds[0]), n4Row = (await steps(rN4.runId))[0];
+  ok("PF-20f n4 fail: a step the firm's copy calls SERVICE but its module now registers as MARKETING is held to MARKETING: without consent it is SKIPPED \"NO_CONSENT: MARKETING\", nothing sent",
+    n4Strict === "SKIPPED" && n4Row.reason === "NO_CONSENT: MARKETING" && (await outboxTo(aN4)).every((o) => o.state !== "SENT"), n4Row);
+  const pN4s = { kind: "FO_PERSON" as const, id: uuid() }, aN4s = box("n4s"), rN4s = await enrolOnly("test.bare", pN4s, aN4s);
+  const n4s = await auto.runStep(firmA, rN4s.stepRunIds[0]);
+  await jobs.runDue();
+  ok("PF-20f n4 pass: a SERVICE step its module registers as SERVICE sends to the same kind of person (no marketing consent needed)", n4s === "SUCCESS" && (await outboxTo(aN4s)).map((o) => o.state).join() === "SENT", { n4s, out: (await outboxTo(aN4s)).map((o) => [o.state, o.stateReason]) });
+  const pN4e = { kind: "FO_PERSON" as const, id: uuid() };
+  sql(`delete from auto_recipe_step where recipe_id = (select id from auto_recipe where firm_id = '${firmA}' and key = 'test.bare')`);
+  const n4Empty = await tx((t) => auto.enrol(t, { firmId: firmA, recipeKey: "test.bare", subject: pN4e, channel: "EMAIL", address: box("n4e"), by: "staff:pf20" }));
+  ok("PF-20f n4 fail: a firm's recipe with no steps enrols no one (\"no steps\", no run, no enrolment line)", !n4Empty.started && n4Empty.reason === "no steps" && (await db.autoRun.count({ where: { subjectId: pN4e.id } })) === 0, n4Empty);
+
+  // ------------------------------------------------------------------------------------------- n6 quiet (AG-2-59)
+  const pQ = await consented(), aQ = box("quiet");
+  quietIds.add(pQ.id);
+  const qMkt = await tx((t) => auto.enrol(t, { firmId: firmA, recipeKey: "test.unsub", subject: pQ, channel: "EMAIL", address: aQ, by: "staff:pf20" }));
+  await auto.setOn(firmA, "test.unsub", true, "staff:pf20");
+  const qMkt2 = await tx((t) => auto.enrol(t, { firmId: firmA, recipeKey: "test.unsub", subject: pQ, channel: "EMAIL", address: aQ, by: "staff:pf20" }));
+  const qSvc = await tx((t) => auto.enrol(t, { firmId: firmA, recipeKey: "test.service", subject: pQ, channel: "EMAIL", address: aQ, by: "staff:pf20" }));
+  const qLines = Number(sql(`select count(*) from audit_event where action = 'automation.enrol.skipped' and detail->>'subjectId' = '${pQ.id}'`));
+  ok("PF-20f n6 fail (AG-2-59 rules 2, 17; AG-2-31 rule 4): a quiet person is enrolled in neither a marketing nor a service recipe; each skip is one audit line",
+    qMkt.reason === "recipe off" && !qMkt2.started && qMkt2.reason === "quiet" && !qSvc.started && qSvc.reason === "quiet" && (await db.autoRun.count({ where: { subjectId: pQ.id } })) === 0 && qLines === 2, { qMkt2, qSvc, qLines });
+  quietIds.delete(pQ.id);
+  const qOn = await enrolOnly("test.service", pQ, aQ);
+  ok("PF-20f n6 pass: the same person, started, is enrolled", qOn.started && audits("automation.run.enrolled", qOn.runId) === 1);
+  quietIds.add(pQ.id);
+  await clock.advance({ minutes: 61 });
+  await auto.runStep(firmA, qOn.stepRunIds[0]);
+  const qStep = (await steps(qOn.runId))[0];
+  ok("PF-20f n6 fail (AG-2-31 rule 5): a person made quiet after enrolment gets no step (SKIPPED \"QUIET: not started\", one skip line, nothing sent)",
+    qStep.state === "SKIPPED" && qStep.reason === STEP_REASON.QUIET && audits("automation.step.skipped", qStep.id) === 1 && (await outboxTo(aQ)).length === 0, qStep);
+  quietIds.delete(pQ.id);
+  const party = { kind: "CASE_PARTY" as const, id: uuid() };
+  const noCheck = await tx((t) => auto.enrol(t, { firmId: firmA, recipeKey: "test.service", subject: party, channel: "EMAIL", address: box("party"), by: "staff:pf20" }));
+  ok("PF-20f n6 fail: a kind of person no module answers for (no quiet check registered) is never enrolled (fail closed)", !noCheck.started && noCheck.reason === "quiet state unknown", noCheck);
+  let twiceQ = ""; try { registry.registerQuiet("FO_PERSON", async () => false); } catch (e) { twiceQ = String(e); }
+  ok("PF-20f n6 fail: a second quiet check for one kind stops the start-up", /registered twice/.test(twiceQ), twiceQ);
+
+  // ------------------------------------------------------------------------------------------- n6 audit lines
+  const sentStep = s1ok.id, skippedStep = s1no.id, still = await enrolOnly("test.service", { kind: "FO_PERSON", id: uuid() }, box("still"));
+  ok("PF-20f n6 pass: each enrolment wrote one line (the first two runs), each skip one (the person without consent), each run's end one (the off, \"unsubscribed\", the last step done)",
+    audits("automation.run.enrolled", runOk) === 1 && audits("automation.run.enrolled", runNo) === 1 && audits("automation.step.skipped", skippedStep) === 1
+    && audits("automation.run.ended", runOk) === 1 && audits("automation.run.ended", runW) === 1 && /unsubscribed/.test(sql(`select summary from audit_event where action = 'automation.run.ended' and entity_key = '${runW}'`))
+    && audits("automation.run.ended", qOn.runId) === 1 && /last step done/.test(sql(`select summary from audit_event where action = 'automation.run.ended' and entity_key = '${qOn.runId}'`)),
+    sql(`select action, entity_key, summary from audit_event where action like 'automation.%' and entity_key in ('${runOk}','${runNo}','${skippedStep}','${runW}','${qOn.runId}')`));
+  ok("PF-20f n6 fail: a step sent writes no skip line, an enrolment refused (recipe off) no enrolment line, and a run still running no end line",
+    audits("automation.step.skipped", sentStep) === 0 && Number(sql(`select count(*) from audit_event where action = 'automation.run.enrolled' and detail->>'subjectId' = '${pR.id}'`)) === 0 && audits("automation.run.enrolled", still.runId) === 1 && audits("automation.run.ended", still.runId) === 0,
+    [audits("automation.step.skipped", sentStep), sql(`select count(*) from audit_event where action = 'automation.run.enrolled' and detail->>'subjectId' = '${pR.id}'`), audits("automation.run.ended", still.runId)]);
+
+  // ------------------------------------------------------------------------------------------- n6 the engine as xr_app (PF-12)
+  const walled = new PrismaClient({ adapter: new PrismaPg(walledPool(URL)) });
+  try {
+    const wJobs = fakeJobs(clock);
+    const wMessages = new Messages({ db: walled, consent, files, jobs: wJobs, alerts: () => alerts, channels: channelsOf([["EMAIL", localEmail]]), clock });
+    await wMessages.register();
+    const wAuto = new Automation({ db: walled, messages: wMessages, jobs: wJobs, audit: auditEvent, registry, clock });
+    await wAuto.register();
+    ok("PF-20f n6 setup: the walled client is xr_app", (await withFirm(firmA, () => walled.$queryRaw<{ u: string }[]>`select current_user as u`))[0]?.u === "xr_app");
+    const pX = await consented(), aX = box("xr-app");
+    const wOn = await wAuto.setOn(firmA, "test.race", true, "staff:pf20");
+    const wR = await withFirm(firmA, () => walled.$transaction((t) => wAuto.enrol(t, { firmId: firmA, recipeKey: "test.race", subject: pX, channel: "EMAIL", address: aX, by: "staff:pf20" })));
+    if (wR.started) await wAuto.schedule(firmA, wR.stepRunIds);
+    await clock.advance({ minutes: 1 });
+    const wSteps = wR.started ? await steps(wR.runId) : [];
+    const wOff = await wAuto.setOn(firmA, "test.race", false, "staff:pf20");
+    ok("PF-20f n6 pass: as xr_app under the firm's walls the engine switches on, enrols, sends at its time (SENT) and switches off (the run ended, the later step cancelled)",
+      wOn?.on === true && wR.started && wSteps[0]?.state === "SUCCESS" && (await outboxTo(aX)).map((o) => o.state).join() === "SENT" && wOff?.endedRuns === 1 && wOff.cancelledSteps === 1, { wOn, wR, wSteps: wSteps.map((x) => x.state), wOff });
+    wallUnscopedQueries();   // as the API server does at start-up (FirmWallsInterceptor): a query with no firm reads nothing
+    let outside = "";
+    try { await walled.$transaction((t) => wAuto.enrol(t, { firmId: firmA, recipeKey: "test.race", subject: { kind: "FO_PERSON", id: uuid() }, channel: "EMAIL", address: box("outside"), by: "staff:pf20" })); } catch (e) { outside = String(e); }
+    const fromB = await withFirm(firmB, () => walled.autoRun.count({ where: { firmId: firmA } }));
+    ok("PF-20f n6 fail: a direct call outside the firm's walls is refused (an enrolment with no firm: the row rule refuses it), firm B reads none of firm A's runs and cannot run firm A's step",
+      /row-level security|violates/i.test(outside) && fromB === 0 && (await wAuto.runStep(firmB, wSteps[1]?.id ?? uuid())) === null && (await wAuto.runsFor(firmB, pX)).length === 0, { outside: outside.slice(0, 300), fromB });
+  } finally { await walled.$disconnect().catch(() => undefined); }
 } finally {
   await db.$disconnect().catch(() => undefined);
   spawnSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB], { stdio: "ignore" });
