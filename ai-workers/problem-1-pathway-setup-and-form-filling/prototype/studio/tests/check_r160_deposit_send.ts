@@ -121,12 +121,13 @@ try {
   let n = 0;
   const DEPOSIT = [{ label: "Deposit on signing", amountMinor: 100000, when: "ON_SIGNING" }, { label: "On filing", amountMinor: 50000, when: "WHEN_SUBMITTED" }];
   /** A new prospect's retainer (first row Deposit on signing CAD 1,000.00), signed on paper: its prepared request. */
-  const prepared = async (given: string) => {
+  const prepared = async (given: string, twice = false) => {
     const l = (await leads.add(R, { requestId: randomUUID(), givenNames: given, familyName: "Sample", email: `${given.toLowerCase()}${++n}@example.com`, source: "Phone call" })) as { id: string; person: { id: string } };
     const p = { id: (await pros.engage(R, l.id)).id, personId: l.person.id, email: `${given.toLowerCase()}${n}@example.com` };
     const rid = (await svc.draft(R, p.id, { templateId: tpl.id, fees: DEPOSIT })).id;
-    await svc.send(R, rid, { expectedVersion: 1 });
-    await svc.signedOffline(R, rid, { expectedVersion: "1", reason: "Signed at the office" }, pdf(`r160a2 ${given}`));
+    if (twice) await svc.edit(R, rid, { expectedStatus: "DRAFT", expectedVersion: 1, fees: DEPOSIT });   // version 2 replaces version 1 before sending
+    await svc.send(R, rid, { expectedVersion: twice ? 2 : 1 });
+    await svc.signedOffline(R, rid, { expectedVersion: twice ? "2" : "1", reason: "Signed at the office" }, pdf(`r160a2 ${given}`));
     const [qid, version] = sql(`select coalesce(string_agg(q.id::text || '|' || v.id::text, ','), '') from money_trust_request q join fo_retainer_version v on v.id = q.retainer_version_id where v.retainer_id = '${rid}'`).split("|");
     return { ...p, rid, qid, version };
   };
@@ -148,8 +149,8 @@ try {
   const body = m ? `${m.subject}\n${m.text}\n${m.html ?? ""}` : "";
   ok("R1.60 a2 case 8 pass (B5): with the details filled, Send answers 200 Sent with the database's DR- number, CAD 1,000.00 + 130.00 = 1,130.00, and one sent audit line",
     s1.status === 200 && s1.body?.status === "Sent" && /^DR-\d+$/.test(num) && s1.body?.number === num && s1.body?.totalMinor === 113000 && s1.body?.email === "SENT" && stateOf(ada.qid) === `${num}:true:true:false:100000:13000` && audits(ada.qid, "trust_money.request_sent") === 1, s1);
-  ok("R1.60 a2 case 8 pass (AG-6-61 §5.5): Ada's one email holds the number, CAD 1,130.00 with CAD 130.00 estimated tax, and the trust details",
-    mailTo(ada.email).length === 1 && body.includes(num) && /CAD 1,130\.00/.test(body) && /CAD 130\.00 estimated tax/.test(body) && body.includes("transit 00011") && m?.templateKey === "client_money.deposit_request", body.slice(0, 600));
+  ok("R1.60 a2 case 8 pass (AG-6-61 §5.5): Ada's one email holds the number, CAD 1,130.00 with CAD 130.00 estimated tax, and the trust details; its purpose once (break a2 m4)",
+    mailTo(ada.email).length === 1 && body.includes(num) && /signed retainer \(Deposit on signing\)\./.test(body) && !/Deposit on signing: Deposit on signing/.test(body) && /CAD 1,130\.00/.test(body) && /CAD 130\.00 estimated tax/.test(body) && body.includes("transit 00011") && m?.templateKey === "client_money.deposit_request", body.slice(0, 600));
   const read1 = await call(tR, "GET", `/requests/${ada.qid}`);
   ok("R1.60 a2 case 8 fail (B9, P-829): neither the email nor the request read offers a card or a pay link (no \"card\", no link, no attachment)",
     !/\bcard\b/i.test(body) && !/https?:\/\//.test(body) && !/pay link/i.test(body) && !(m?.attachments?.length) && !/card|payLink/i.test(JSON.stringify(read1.body)), { body: body.slice(0, 400), read: read1.body });
@@ -250,21 +251,38 @@ try {
   const d3 = await dep(fresh.qid, fresh.personId, 500, `r160a2-${process.pid}-3`), over = await call(tR, "GET", `/requests/${fresh.qid}`);
   ok("R1.60 a2 M1 pass: CAD 5.00 more reads \"CAD 5.00 more than requested\" (counted over amount + estimated tax)", d3.status === 201 && over.body?.extraNote === "CAD 5.00 more than requested", over.body);
 
+  // ------------------------------------------------------------- trust answered No after preparing (review a2 Nit 2, break m3)
+  const hal = await prepared("Hal");   // after the deposits above: trust answered No now still shows (money held), so the refusal is 409, not 404
+  const no = await call(tR, "PUT", "/answer", { answer: "NO" });
+  const off = [await call(tR, "POST", `/requests/${hal.qid}/send`), await call(tR, "PATCH", `/requests/${hal.qid}`, { amountMinor: 1000, estimatedTaxMinor: 0 })];
+  ok("R1.60 a2 fail (review a2 Nit 2): with trust answered No (money still held), Send and Edit amount are both refused 409 TRUST_OFF; Hal's request is untouched",
+    no.status === 200 && off.every((r) => r.status === 409 && r.body?.code === "TRUST_OFF") && stateOf(hal.qid) === "none:true:false:false:100000:13000", off.map((r) => r.body));
+  const back = await call(tR, "PUT", "/answer", { answer: "YES" }), halEdit = await call(tR, "PATCH", `/requests/${hal.qid}`, { amountMinor: 1000, estimatedTaxMinor: 130 });
+  ok("R1.60 a2 pass: trust answered Yes again, Edit amount on Hal's request works", back.status === 200 && halEdit.status === 200 && stateOf(hal.qid) === "none:true:false:false:1000:130", halEdit.body);
+
   // ------------------------------------------------------------- gap G5's port: one contract, fake and adapter
+  const gus = await prepared("Gus", true), gusV1 = sql(`select id from fo_retainer_version where retainer_id = '${gus.rid}' and n = 1`);
+  ok("R1.60 a2 G5 setup: Gus's retainer was signed as version 2 (version 1 replaced before sending), and its request names version 2",
+    !!gusV1 && gusV1 !== gus.version && sql(`select n from fo_retainer_version where id = '${gus.version}'`) === "2", { gusV1, v: gus.version });
   const g5Fake = (): RetainerVersionSignedHarness => {
-    const f = fakeRetainerVersionSigned(); f.sign(A, fresh.version);
-    return { port: f, firmId: A, otherFirmId: B, signedVersionId: fresh.version, inTransaction: (fn) => fn(undefined), unsign: async () => f.unsign(A, fresh.version) };
+    const f = fakeRetainerVersionSigned(); f.sign(A, gus.version);
+    return { port: f, firmId: A, otherFirmId: B, signedVersionId: gus.version, earlierVersionId: gusV1, inTransaction: (fn) => fn(undefined), unsign: async () => f.unsign(A, gus.version) };
   };
-  const g5Pg = (): RetainerVersionSignedHarness => ({ port: pgRetainerVersionSigned, firmId: A, otherFirmId: B, signedVersionId: fresh.version,
+  const g5Pg = (): RetainerVersionSignedHarness => ({ port: pgRetainerVersionSigned, firmId: A, otherFirmId: B, signedVersionId: gus.version, earlierVersionId: gusV1,
     inTransaction: async (fn) => { let out: unknown; await db.$transaction(async (tx) => { out = await fn(tx); throw new Error("rollback"); }).catch((e) => { if ((e as Error).message !== "rollback") throw e; }); return out as never; },
     // AG-05's undo does not exist on main and fo_retainer refuses any change to a signed retainer, so the stand-in turns
     // that table's triggers off inside this transaction only; it is rolled back, and the last check below proves it.
-    unsign: async (tx) => { await (tx as typeof db).$executeRawUnsafe("alter table fo_retainer disable trigger user"); await (tx as typeof db).$executeRaw`update fo_retainer set status = 'WITHDRAWN', withdrawn_reason = 'contract (Sample)', withdrawn_at = now(), withdrawn_by = 'system:r160a2-contract', offline_at = null, offline_reason = null, offline_by = null, offline_file_key = null, offline_file_sha256 = null where id = ${fresh.rid}::uuid`; } });
+    unsign: async (tx) => { await (tx as typeof db).$executeRawUnsafe("alter table fo_retainer disable trigger user"); await (tx as typeof db).$executeRaw`update fo_retainer set status = 'WITHDRAWN', withdrawn_reason = 'contract (Sample)', withdrawn_at = now(), withdrawn_by = 'system:r160a2-contract', offline_at = null, offline_reason = null, offline_by = null, offline_file_key = null, offline_file_sha256 = null where id = ${gus.rid}::uuid`; } });
   await runContract(retainerVersionSignedPortContract, "fakeRetainerVersionSigned", g5Fake, ok);
   await runContract(retainerVersionSignedPortContract, "pgRetainerVersionSigned", g5Pg, ok);
   const broken = await runContract(retainerVersionSignedPortContract, "alwaysSigned", (): RetainerVersionSignedHarness => ({ ...g5Pg(), port: { retainerVersionSigned: async () => true } }), null);
   ok("R1.60 a2 G5 fail: an adapter that always answers signed fails the contract", broken.failed.length >= 2, broken);
-  ok("R1.60 a2 G5: the retainer is still Signed on paper after the contract's rolled-back change", sql(`select status from fo_retainer where id = '${fresh.rid}'`) === "SIGNED_OFFLINE");
+  const anyVersion: RetainerVersionSignedHarness["port"] = { async retainerVersionSigned(tx, firmId, v) {   // review a2 Nit 1: the status alone, not the version
+    const [r] = await (tx as typeof db).$queryRaw<{ status: string }[]>`select r.status::text as status from fo_retainer_version x join fo_retainer r on r.firm_id = x.firm_id and r.id = x.retainer_id where x.firm_id = ${firmId}::uuid and x.id = ${v}::uuid`;
+    return r?.status === "SIGNED" || r?.status === "SIGNED_OFFLINE"; } };
+  const loose = await runContract(retainerVersionSignedPortContract, "statusOnly", (): RetainerVersionSignedHarness => ({ ...g5Pg(), port: anyVersion }), null);
+  ok("R1.60 a2 G5 fail (review a2 Nit 1): an adapter that reads the retainer's status but not which version fails the contract's earlier-version case", loose.failed.includes("an earlier version of a signed retainer answers false (only the signed version is signed)"), loose);
+  ok("R1.60 a2 G5: the retainer is still Signed on paper after the contract's rolled-back change", sql(`select status from fo_retainer where id = '${gus.rid}'`) === "SIGNED_OFFLINE");
 
   // ------------------------------------------------------------- no invoice anywhere, none in the code path
   ok("R1.60 a2 pass (R1): after every case, no money_invoice row beyond the ones before", count("money_invoice") === invoices0);

@@ -2,7 +2,7 @@
 // (fakeRetainerVersionSigned) and its adapter (api/src/front-office/retainers/signed-read.ts pgRetainerVersionSigned) in
 // tests/check_r160_deposit_send.ts (P-606 (8)). The port file's sentences: a signed version of the firm answers true; a
 // version no longer signed, another firm's version, an unknown id and a string that is not an id answer false, never
-// throw; the answer is the one the caller's transaction sees.
+// throw; an earlier version of a signed retainer answers false; the answer is the one the caller's transaction sees.
 import { defineContract, expect } from "./contract.ts";
 import type { RetainerVersionSignedPort } from "../retainer-signed.ts";
 
@@ -12,6 +12,8 @@ export type RetainerVersionSignedHarness = {
   firmId: string;
   otherFirmId: string;
   signedVersionId: string;
+  /** An earlier version of the same signed retainer (version 1, replaced by version 2 before it was signed). */
+  earlierVersionId: string;
   inTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T>;
   /** In the transaction: the version's retainer is no longer signed. */
   unsign(tx: unknown): Promise<void>;
@@ -33,6 +35,14 @@ export const retainerVersionSignedPortContract = defineContract("RetainerVersion
       const got = await h.inTransaction(async (tx) => [await h.port.retainerVersionSigned(tx, h.otherFirmId, h.signedVersionId),
         await h.port.retainerVersionSigned(tx, h.firmId, "00000000-0000-4000-8000-000000000000"), await h.port.retainerVersionSigned(tx, h.firmId, "x"), await h.port.retainerVersionSigned(tx, "x", h.signedVersionId)]);
       expect(got.every((g) => g === false), "false for each", got);
+    },
+  },
+  {
+    name: "an earlier version of a signed retainer answers false (only the signed version is signed)",
+    async run() {
+      const h = await make();
+      const got = await h.inTransaction(async (tx) => h.port.retainerVersionSigned(tx, h.firmId, h.earlierVersionId));
+      expect(got === false, "false for version 1 when version 2 was signed", got);
     },
   },
   {

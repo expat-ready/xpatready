@@ -184,7 +184,7 @@ export class TrustMoney {
       return { number: row.number!, sentAt: row.sentAt!, who, details, r, tax };
     });
     const data = { firmName: await this.firmName(f), number: made.number, sentOn: dayOf(made.sentAt), party: made.who.name, currency: made.r.currency, amount: MONEY(made.r.amount), tax: MONEY(made.tax),
-      total: MONEY(made.r.amount + made.tax), purpose: made.r.purpose, trustDetails: made.details };
+      total: MONEY(made.r.amount + made.tax), purpose: made.r.purpose.replace(/^Deposit on signing: /, ""), trustDetails: made.details };   // break a2 m4: a1's purpose names the row after its prefix
     return { id: rid, number: made.number, status: "Sent", amountMinor: made.r.amount, estimatedTaxMinor: made.tax, totalMinor: made.r.amount + made.tax, currency: made.r.currency,
       email: await this.email(f, made.who, "client_money.deposit_request", data, `deposit-request:${rid}`) };
   }
@@ -195,6 +195,7 @@ export class TrustMoney {
     const seen = await this.scopeOf(ctx);
     return this.write(async (tx) => {
       const r = await this.heldPrepared(tx, f, rid, seen, "edited");
+      await this.trustOn(tx, f);   // review a2 Nit 2: as Send, never a change while trust is answered No
       if (e.currency && e.currency !== r.currency) badField("currency", `This request is in ${r.currency}: its amount stays in ${r.currency}. Nothing was saved.`);
       const view = { id: rid, number: null, status: "Prepared", amountMinor: e.amountMinor, estimatedTaxMinor: e.estimatedTaxMinor, totalMinor: e.amountMinor + e.estimatedTaxMinor, currency: r.currency };
       if (r.amount === e.amountMinor && r.tax === e.estimatedTaxMinor) return { ...view, changed: false };   // nothing to change: no audit line

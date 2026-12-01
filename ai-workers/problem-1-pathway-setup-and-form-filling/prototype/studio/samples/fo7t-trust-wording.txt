@@ -44,7 +44,7 @@ TRUST DEPOSIT REQUEST {{number}}
 Date {{sentOn}}
 To: {{party}}
 
-Please pay {{currency}} {{total}} into our trust account as the deposit for: {{purpose}}.
+Please pay {{currency}} {{total}} into our trust account as the deposit under your signed retainer ({{purpose}}).
 This includes {{currency}} {{tax}} estimated tax on the deposit of {{currency}} {{amount}}.
 We hold this money in trust for you. It leaves trust only to pay an invoice we have issued to you, or back to you.
 
