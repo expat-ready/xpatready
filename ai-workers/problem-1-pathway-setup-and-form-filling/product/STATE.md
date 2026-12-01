@@ -2,21 +2,20 @@
 
 current_lead: local_345e6fe3-d2ae-4e7a-822f-9dd5405c643c Lead 14 · 1 Dec 21:38 IST (took over from Lead 13 local_1efbe445 at 380k context, past 200k beyond its start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 21:38 IST: Lead 13 hands over to Lead 14 (block below). Works 74/110.
+updated: 2026-12-01 22:35 IST: Lead 14 current; overnight push A554 (+10 by 10:00 2 Dec asked; honest +2 to +4 by 08:00). Works 74/110.
 
 
 ## Earlier hand-overs
 Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-pointers.md` (Lead 5→6, 9→10, 11→12, 12→13).
 
-## Hand-over Lead 13 → Lead 14 (21:38 IST 1 Dec; P-446)
-**First:** CronCreate `17,47 * * * *` `run lead-watch; read STATE Start here`, CronDelete your gap check, send Lead 13 (local_1efbe445) your CronList, rename "Lead 14 · 1 Dec 21:38 IST". **Recovery plan** sent to the desk at 22:0x (forecast 76 at 08:00, 84 by 3 Dec 18:00; first 5 lanes at the founder's "start lanes": R1.61 FO-6j, R1.34, R1.60, R1.111, R1.106, plus a qa lane walking R1.58 on main; next 5 at 08:00: R1.36, R1.62 p2, R1.107, F5, AUD-3r a2). #4550 dequeued by product-brake (P-863, by design). R1.98 lane waits on two Lead answers (P-728 reads qa/built/?; run walks j_79 on ed969dc37?). The restart notes follow.
-
-Restart notes and Lead 13's next steps (records PR #4520 rows, money reads owed, AUD-3r, #3840 re-date, #3860 re-review, founder owes #4509/Stripe/AWS) word for word in `history/STATE-2026-12-01-2138-lead13-restart-notes.md`.
+## Hand-over Lead 13 → Lead 14 (done 21:39 IST)
+Word for word in `history/STATE-2026-12-01-2235-lead14-handover-13-to-14.md`. Still open from it: #3840 re-date + review/3840, #3860 review/3860, records PR #4520 Impact lines, money after-reads, AUD-3r a2.
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A555 | 1 Dec 22:2x (typed to Lead 14; earlier to the desk) | #4509 approved by the founder (P-387): "Approve #4509 (Recommended)"; Lead read posted on dd7118f83; independent reviewer agent checking for its Approve line, then label, then #4484 (R1.64). A551 step 1 found done (zone Z0807389R25U5MYXPS existed); step 2 Cloudflare NS records with the desk. | in force |
 | A554 | 1 Dec 22:0x (desk, A539) | Founder wants +10 Works by 08:00-10:00 IST 2 Dec and will do every sign-in/approval at once; overnight push in order: R1.75 #4548 → qa verdict; R1.58 qa walk; R1.95 #3860 → #3861; R1.3 #3840 re-date + label; R1.98 lane answers now; R1.64 #4484 once #4509 approved; any Partial whose last part is in an open PR; qa walks each merge within 1 h; 08:00 batch now if he types it; no records/tooling PRs tonight except A553. | in force |
 | A553 | 1 Dec 22:0x (desk, A539; his words "Yes, add all 5 (Recommended)") | Five scripted Enforcer checks (every 15 min; desk acts on each alarm), one small tooling PR, never pausing builders: (1) under 5 building lanes for 30 min → red to desk, desk asks for "start lanes"; (2) "start lanes" reminder 08:00 and 20:00 IST; (3) outside-dependency due-date alarm 2 days before, then daily (AWS, Stripe, Google OAuth overdue); (4) founder-pending items with age first in every desk/Lead report; (5) disk alarm under 25 GB + daily archive of finished Enforcer sessions. | in force (lane at the next start) |
 | A552 | 1 Dec 21:5x (through the Founder desk, A539; his words: "Reviewer commits, Lead cites (Recommended)") | When a lane's GitHub comments are refused, its reviewer commits its review file (with the line `Reviewer: Approve <head sha>`) on the PR branch; the Lead posts the same line naming that file and its commit; the verdict stays the reviewer's. Applies to #3840, #3860, #4547 and any lane whose GitHub comments are refused (amends A549). Lead 14 practice: the review file goes on a sibling branch `review/<PR>` cut from the PR head, since a commit on the PR branch moves the head and label-guard.yml then strips the label; each check looks for review/3840, review/3860, review/4547 and cites the file + commit. Recorded by Lead 14 at 21:5x IST. | in force |
