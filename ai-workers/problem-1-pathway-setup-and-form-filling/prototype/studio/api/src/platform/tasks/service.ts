@@ -93,12 +93,13 @@ const cut = (d: string | null) => (d === null || d.length <= 3990 ? d : `${[...d
 const valuesOf = (r: Row) => ({ title: r.title, description: cut(r.description), descriptionChars: r.description === null ? 0 : [...r.description].length, category: r.category, assignee: r.assigneeStaffId, dueAt: r.dueAt?.toISOString() ?? null, dueZone: r.dueZone,
   priority: r.priority, status: r.status, cancelReason: r.cancelReason, hostType: r.hostType, host: r.hostId, contextType: r.contextType, context: r.contextId, version: r.version });
 
+export type { Row as TaskRow };
 export type TaskDeps = { db: PrismaClient; audit: AuditPort<Tx>; hosts: TaskHosts; offices: OfficeClockPort; now?: () => Date };
 
 export class Tasks {
   constructor(private readonly deps: TaskDeps) {}
   private now() { return this.deps.now ? this.deps.now() : new Date(); }
-  private actor(s: StaffContext) { return `staff:${s.staffId}`; }
+  actor(s: StaffContext) { return `staff:${s.staffId}`; }
   private has(s: StaffContext, k: string) { return s.keys.includes(k); }
   private mine(s: StaffContext, r: Row) { return r.assigneeStaffId === s.staffId || r.createdBy === this.actor(s); }
 
@@ -129,7 +130,7 @@ export class Tasks {
     }
     return out;
   }
-  private view(r: Row, host: HostView | "RESTRICTED", assignee: PersonView | null): TaskView {
+  view(r: Row, host: HostView | "RESTRICTED", assignee: PersonView | null): TaskView {
     return { id: r.id, version: r.version, title: r.title, description: r.description, category: r.category, dueAt: r.dueAt?.toISOString() ?? null, dueZone: r.dueZone,
       priority: r.priority, status: r.status, cancelReason: r.cancelReason, completedAt: r.completedAt?.toISOString() ?? null, completedBy: r.completedBy,
       assignee, createdBy: r.createdBy, createdAt: r.createdAt.toISOString(), hostType: host === "RESTRICTED" ? null : r.hostType,
@@ -148,7 +149,7 @@ export class Tasks {
   }
 
   /** An active staff member of this firm, or the person's 422 (AG-13-2, BR-19: never suspended or deactivated). */
-  private async activeStaff(db: PrismaClient | Tx, firmId: string, staffId: string): Promise<void> {
+  async activeStaff(db: PrismaClient | Tx, firmId: string, staffId: string): Promise<void> {
     const [p] = await db.$queryRaw<{ status: string }[]>`select status::text from platform_staff where firm_id = ${firmScope(firmId).firmId}::uuid and id = ${staffId}::uuid for share`;
     if (p?.status === "ACTIVE" && !(await holdsKey(db, firmId, staffId, KEY.own))) refused("Choose someone who can see tasks.", { assigneeStaffId: "This person's roles give them no tasks: choose someone else." });
     if (!p || p.status !== "ACTIVE") refused("Choose an active member of your firm.", { assigneeStaffId: p ? "This person is not active: choose someone else." : "Choose a member of your firm." });
@@ -161,6 +162,12 @@ export class Tasks {
     if (named != null) { const c = canonicalZone(named); return c && (await this.dbKnows(c)) ? c : refused("Please check the highlighted details.", { due: "Choose a time zone from the list." }); }
     for (const z0 of given) { const c = canonicalZone(z0); if (c && (await this.dbKnows(c))) return c; }
     return canonicalZone(await this.deps.offices.zoneFor(s.firmId, await this.deps.offices.officeOfStaff(s.firmId, s.staffId))) ?? refused("Choose a time zone for this due date.", { due: "Name a time zone: your office's is not one on the list." });
+  }
+
+  /** PF-29c (P-806 (3), BR-2): the reader's own office zone, else the firm's, else UTC; read before any transaction. */
+  async readerZone(s: StaffContext): Promise<string> {
+    for (const z0 of [await this.deps.offices.zoneFor(s.firmId, await this.deps.offices.officeOfStaff(s.firmId, s.staffId)), await this.deps.offices.zoneFor(s.firmId, null)]) { const c = canonicalZone(z0); if (c && (await this.dbKnows(c))) return c; }
+    return "UTC";
   }
 
   async get(s: StaffContext, id: string): Promise<TaskView> {
@@ -292,7 +299,7 @@ export class Tasks {
     });
   }
 
-  private audit(tx: Tx, s: StaffContext, after: Row, action: string, summary: string, before: Row | null) {
+  audit(tx: Tx, s: StaffContext, after: Row, action: string, summary: string, before: Row | null) {
     return this.deps.audit.record(tx, { firmId: s.firmId, actor: this.actor(s), action, entity: "plat_task", entityKey: after.id, summary,
       detail: { taskId: after.id, hostType: after.hostType, version: after.version, status: after.status }, before: before ? valuesOf(before) : null, after: valuesOf(after) });
   }
