@@ -166,15 +166,18 @@ try {
   // ---------------------------------------------------------------- C4 after-filing items in My Tasks (P-806 (1))
   const officer = await kase(), other = await kase();
   await rep("insert into case_team_member (id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), $1, $2, 'user-O', 'OFFICER', 'user-R')", [W, officer]);
+  // The Owner is on the case's team as its representative of record, not its officer: on the team, still not theirs here.
+  await rep("insert into case_team_member (id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), $1, $2, 'user-R', 'LEAD_REPRESENTATIVE', 'user-R')", [W, officer]);
   const stage = async (caseId: string) => (await rep("insert into case_stage (id, workspace_id, case_id, firm_key, firm_id, ord, stage_key, staff_name, client_name, combination_id, application_subject_id, state, started_from) values (gen_random_uuid(), $1, $2, 'sample-firm', $3, 1, 'k', 'S', 'S', gen_random_uuid(), gen_random_uuid(), 'CURRENT', 'BEGIN') returning id", [W, caseId, FA]))[0].id as string;
   const item = async (caseId: string, words: string) => (await rep("insert into case_task (id, workspace_id, case_id, kind, words, state, created_by, stage_id) values (gen_random_uuid(), $1, $2, 'after_filing_change', $3, 'open', 'rules', $4) returning id", [W, caseId, words, await stage(caseId)]))[0].id as string;
   const mineItem = await item(officer, "The address changed after filing: tell IRCC"), otherItem = await item(other, "Another case's change");
-  const offTasks = await call("GET", "/api/platform/tasks/mine?limit=100", OFF), off2Tasks = await call("GET", "/api/platform/tasks/mine?limit=100", OFF2), filtered = await call("GET", "/api/platform/tasks/mine?window=today", OFF);
+  const ownerTasks = await call("GET", "/api/platform/tasks/mine?limit=100", OWNER), offTasks = await call("GET", "/api/platform/tasks/mine?limit=100", OFF), off2Tasks = await call("GET", "/api/platform/tasks/mine?limit=100", OFF2), filtered = await call("GET", "/api/platform/tasks/mine?window=today", OFF);
   const shown = offTasks.body.items?.find((i) => i.id === mineItem);
   ok("C4 pass (P-806 (1)): the case officer's My Tasks ends with the case's after-filing item: read-only, No due date, \"Open the filing\" to the case page",
     shown?.source === "case_filing" && shown.readOnly === true && shown.window === "NONE" && shown.action?.label === "Open the filing" && shown.action.url === `/cases/${officer}` && shown.title.startsWith("The address changed"), shown);
-  ok("C4 fail: another case's item, another officer's list, and a window filter that leaves No due date out show none of them",
-    !ids(offTasks).includes(otherItem) && !ids(off2Tasks).includes(mineItem) && !ids(filtered).includes(mineItem), [ids(offTasks).includes(otherItem), ids(off2Tasks).includes(mineItem), ids(filtered).includes(mineItem)]);
+  ok("C4 fail: another case's item, another officer's list, the Owner's (who sees every case and is on this one's team as representative, not officer), and a window filter that leaves No due date out show none of them",
+    !ids(offTasks).includes(otherItem) && !ids(off2Tasks).includes(mineItem) && !ids(ownerTasks).includes(mineItem) && !ids(ownerTasks).includes(otherItem) && !ids(filtered).includes(mineItem),
+    [ids(offTasks).includes(otherItem), ids(off2Tasks).includes(mineItem), ids(ownerTasks).includes(mineItem), ids(filtered).includes(mineItem)]);
   const doneHere = await call("POST", `/api/platform/tasks/${mineItem}/complete`, OFF, { version: 1 }), doneOther = await call("POST", `/api/platform/tasks/${otherItem}/complete`, OFF, { version: 1 });
   ok("C4 fail (P-806 (1)): completing the item through the task routes is 409 \"Complete on the filing page.\", and it stays open; another case's item is 404",
     doneHere.status === 409 && doneHere.body.detail === "Complete on the filing page." && doneOther.status === 404 && (await q<{ state: string }>("select state from case_task where id = $1", [mineItem]))[0]!.state === "open", [doneHere.body, doneOther.status]);
