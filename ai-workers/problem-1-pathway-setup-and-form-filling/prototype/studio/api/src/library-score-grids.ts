@@ -36,7 +36,7 @@ const KEY = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/;
 const HIDDEN = /[\p{C}\p{Mn}\p{Me}\p{Z}\s\uFFFC\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFE00-\uFE0F\uFFA0]/gu;
 const said = (what: string, max: number) => z.string().refine((x) => !UNSTORABLE.test(x), `${what} has a character that cannot be stored`).transform((x) => x.replace(INVISIBLE, "").trim()).pipe(z.string().min(1, `${what} is empty`).max(max)).refine((x) => x.replace(HIDDEN, "").length > 0, `${what} has no visible words`);
 // Fresh breaker M2: the day it was read is never after today (one day's grace for time zones east of UTC).
-const realDate = (d: string) => { const t = Date.parse(`${d}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d && d >= "2000-01-01" && t <= Date.now() + 86_400_000; };
+const realDate = (d: string) => { const t = Date.parse(`${d}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d && d >= "2000-01-01" && t <= Date.now() + 86_400_000; }; // utc-day: a YYYY-MM-DD citation date checked as a real calendar day by a UTC round trip; "not after today" allows a day's grace for zones east of UTC
 const SourceRef = z.union([z.literal("Sample"), z.strictObject({ url: z.string().max(500).regex(/^https:\/\/[^\s/]+\.[^\s]+$/, "url is the official page's https address"), section: said("section", 300), quote: said("quote", 2000), date: z.string().refine(realDate, "date is the day it was read, YYYY-MM-DD, not after today") })]).optional();
 const INT = z.number().int().min(0).max(100_000);   // breaker M1: never past the INTEGER column, refused here, not at approval
 const SCORE = z.number({ message: "a score is a finite number" }).min(-1000).max(1000);
