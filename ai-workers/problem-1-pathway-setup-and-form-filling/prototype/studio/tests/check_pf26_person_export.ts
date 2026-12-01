@@ -396,6 +396,8 @@ try {
     const phone = `+1416555${String(Math.floor(Math.random() * 10_000)).padStart(4, "0")}`;
     sql(`update fo_person set phone = '${phone}' where id = '${p}'`);
     sql(`insert into msg_suppression (id, firm_id, channel, address, reason, note, created_by) values (gen_random_uuid(), '${firm}', 'EMAIL', '${addr}', 'HARD_BOUNCE', '${m} bounce', 'seed:pf26')`);
+    // Review round 2, R2-I1: an address linked to the person's record is theirs: its suppression comes in.
+    sql(`insert into msg_suppression (id, firm_id, channel, address, reason, note, created_by) values (gen_random_uuid(), '${firm}', 'EMAIL', '${m}.alt1@client.example', 'UNSUBSCRIBE', '${m} linked', 'seed:pf26')`);
     sql(`insert into msg_suppression (id, firm_id, channel, address, reason, note, created_by) select gen_random_uuid(), '${firm}', 'WHATSAPP', phone_e164, 'STOP', '${m} stop', 'seed:pf26' from fo_person where id = '${p}' and phone_e164 is not null`);
     return l;
   };
@@ -415,7 +417,8 @@ try {
       const coLead = sql(`insert into fo_lead (firm_id, person_id, door, source, state, engaged_at, engaged_by, created_by, updated_at) values ('${FIRM_A}', '${me}', 'MANUAL', 'Sample', 'ENGAGED', now(), 'seed:pf26', 'seed:pf26', now()) returning id`).split("\n")[0];
       const corp = sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_company_id, primary_contact_person_id, currency, created_by, updated_at)
         values ('${FIRM_A}', '${coLead}', 'CORPORATE', (select id from fo_stage where firm_id = '${FIRM_A}' and pipeline = 'CORPORATE' and kind = 'ACTIVE' order by sort_order limit 1), '${co}', '${me}', 'CAD', 'seed:pf26', now()) returning id`).split("\n")[0];
-      for (const [from, n] of [[`own${k}@client.example`, 8], [`family${k}@client.example`, 9]] as const)
+      // R2-I1: the person's linked address (own…alt1, linked to their record) makes the mail theirs too.
+      for (const [from, n] of [[`own${k}@client.example`, 8], [`family${k}@client.example`, 9], [`own${k}.alt1@client.example`, 10]] as const)
         sql(`insert into msg_email (id, firm_id, mailbox_id, direction, provider_message_id, thread_key, from_address, to_addresses, subject, sent_at, filed_kind, filed_id, filed_by, filed_at) values (gen_random_uuid(), '${FIRM_A}', '${mailbox}', 'INBOUND', 'corp-${k}-${n}', 'corp-${k}', '${from}', array['info@pf26-firm.example'], 'company mail ${n}', now(), 'fo-prospect', '${corp}', 'STAFF', now())`);
       sql(`insert into msg_address_link (id, firm_id, address, record_kind, record_id, created_by) values (gen_random_uuid(), '${FIRM_A}', 'family${k}.corp@client.example', 'fo-prospect', '${corp}', 'seed:pf26')`);
       sql(`update fo_prospect set primary_contact_person_id = '${fam}' where id = '${corp}'`);
@@ -429,8 +432,8 @@ try {
       return { subject: { firmId: FIRM_A, personId: me, records: [me, old] }, marker: `own${k}`, deletedMarker: null, mergedMarker: `merged${k}`, familyMarker: `family${k}`, otherFirmMarker: `elsewhere${k}` };
     },
   }))) { try { await c.run(); ok(`PF-26 exporterCases platform.messages: ${c.name}`, true); } catch (e) { ok(`PF-26 exporterCases platform.messages: ${c.name}`, false, String((e as Error).message)); } }
-  ok("PF-26 pass (part 3b-1, AG-2-93 rules 3-4): each messages section holds the person's and the merged record's rows (consents, withdrawals, messages, an email and an address link filed to each of the record, its lead and its prospect, whatever the kind word; suppressions on their email and their WhatsApp number; on a shared company prospect only the mail from their own address, whoever is primary contact), never the family member's, never a STAFF-subject row with the same id",
-    msgSeen === JSON.stringify([["consents", 2], ["consent-withdrawals", 2], ["messages", 2], ["emails", 7], ["address-links", 6], ["suppressions", 4]]), msgSeen);
+  ok("PF-26 pass (part 3b-1, AG-2-93 rules 3-4): each messages section holds the person's and the merged record's rows (consents, withdrawals, messages, an email and an address link filed to each of the record, its lead and its prospect, whatever the kind word; suppressions on their email and their WhatsApp number; on a shared company prospect only the mail from their own address, a linked one included, whoever is primary contact; the suppression on a linked address), never the family member's, never a STAFF-subject row with the same id",
+    msgSeen === JSON.stringify([["consents", 2], ["consent-withdrawals", 2], ["messages", 2], ["emails", 8], ["address-links", 6], ["suppressions", 6]]), msgSeen);
   ok("PF-26 pass (part 3b-1, AG-2-83 rule 3 evidence; AG-2-93 rule 5): each consent carries the words the person agreed to; each message its delivery events",
     JSON.stringify(msgWording) === JSON.stringify({ wording: ["You may send me news by email (Sample wording)", "You may send me news by email (Sample wording)"], events: ["DELIVERED", "DELIVERED"] }), msgWording);
 } finally {

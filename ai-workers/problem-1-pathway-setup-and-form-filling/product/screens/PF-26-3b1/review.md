@@ -122,3 +122,69 @@ unwritten kind words, or pin the words in `ports/` with a failing test). Then as
 only.
 
 Reviewer: Changes 887ad9f720e8c31a8aa6acdd6cbebffe324ef11c
+
+---
+
+## Round 2 (diff only: `git diff 887ad9f72..2cfa81c2a`)
+
+Head `2cfa81c2aa1169952dfccac6318946163da525ac`. I read only the diff: `messages.ts`, `check_pf26_person_export.ts`, and
+the review and break-report records the builder added (records are skipped under §2).
+
+**1 Important, 0 Nit, 0 Pre-existing** (new in this round; round-1 items are referred to by number)
+
+### What I ran
+* The full check at head: **42 passed, 0 failed**.
+* **Round-1 mutations, again on the new code.**
+  * A: the person's own prospects taken out of `ownTo`. Result: **41/1**, caught.
+  * B: the WhatsApp branch emptied. Result: **41/1**, caught.
+* **Mutations on the new code:**
+
+| Mutation | Result | What it shows |
+|---|---|---|
+| D: a shared company prospect's mail taken without the own-address filter (the breaker's B1 put back) | 40/2 | caught by "no family member's rows" and by the counts |
+| E: addresses linked to the person dropped from their own addresses (`messages.ts:55`, `...ownLinks.map((l) => l.address)` removed) | **42/0** | survives |
+| C: shared prospects found only through the company contact (the primary-contact branch at `messages.ts:58` dropped) | 42/0 | survives, but this is not a finding: the sales code always makes a corporate prospect's primary contact a contact of its company (`corporate/service.ts:126`, `:286`, `:351`), and past contacts keep their row with `validTo` set; the companies query does not filter on `validTo`, so the branch is redundant today |
+
+* I put each mutation back afterwards, and `messages.ts` is clean. The working tree also shows two `prototype/p2/runs/*.json`
+  changes; they are not mine and not in this diff.
+
+### Round-1 items
+* **I1: fixed.** The seed now files an email and an address link to the record, the lead and an INDIVIDUAL prospect,
+  sets a phone with a WHATSAPP suppression on it, and adds the shared CORPORATE prospect. The counts went up
+  (emails 7, links 6, suppressions 4). Mutations A and B now fail.
+* **I2: fixed at the root cause.** Mail and links are matched on `filedId` / `recordId` alone (`messages.ts:52-62`), the
+  same rule the eraser uses. The test files with other kind words on purpose (`prospect`, `lead`), so the kind can no
+  longer matter.
+* **N1: fixed.** The unused constant is gone.
+* **N2: fixed.** Emails are now whole rows plus the mailbox address, and events are whole rows.
+* **P1 and the Questions:** unchanged. They are outside the fix. The unfiled-mail question is in the PR body for the Lead.
+
+### Breaker B1 (checked within the diff)
+* A company prospect is now matched only through a filter. The person's emails and links on it count only when they
+  carry one of the person's own addresses (`from`, `to` or `cc`; the link's address). The match no longer depends on who
+  is primary contact today. The fail test covers this: two contacts of one company, mail from each, a link of the family
+  member's address, and the primary contact moved to the family member. Mutation D proves it.
+* INDIVIDUAL prospects lose nothing. Their subject is always their primary contact (`prospects.ts:177`), so
+  `subjectPersonId` alone is the same set as before.
+* Matching addresses by exact value is safe. `msg_email` addresses are lower case by check (migration
+  `20261125060000…`, `msg_email_from_check`, `msg_email_to_check`), and links are lower case by check too.
+
+### Findings
+
+**R2-I1. Important — claim not proved by a test.** `messages.ts:55`. This PR now counts addresses linked to the person
+(`msg_address_link`) as their own. The PR body claims this ("suppressions on the person's own addresses (on their
+records or linked to them)", the breaker's m1), and on a shared company prospect it also decides which emails are the
+person's. No test depends on it: with the linked addresses removed (mutation E), the check stays at 42/0.
+* The seed's linked addresses (`${m}.alt1-3@client.example`, test `:395`) carry no suppression.
+* No company-prospect email comes from a linked address.
+
+**Fix:** in `msgRows`, add an EMAIL suppression on `${m}.alt1@client.example`. In the B1 block, add one company-prospect
+email from `own${k}.alt1@client.example`. Raise the counts (suppressions 6, emails 8), and mutation E must then fail.
+
+### Verdict
+I1 and I2 from round 1 are fixed, and the breaker's B1 is fixed and proved. One new Important is open (R2-I1). It is in
+this diff and needs two seed rows to close. This is round 2, so under REVIEW.md §6 an open Important is a Block, and the
+tech lead decides: accept the fix with a diff-only check of that push (`Lead allows round 3:`), or send it to a fresh
+reviewer.
+
+Reviewer: Block 2cfa81c2aa1169952dfccac6318946163da525ac
