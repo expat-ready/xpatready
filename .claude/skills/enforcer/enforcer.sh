@@ -285,7 +285,8 @@ elif [ "$WEEKLY" -gt 90 ]; then red C15 weekly-plan "weekly plan ${WEEKLY}% used
 else pass C15 weekly-plan "weekly plan ${WEEKLY}% used"; fi
 
 # Founder push (reviewer round 4, findings 6 and 7): one push per red finding, again only when it changes or 60 min have
-# passed; only C05's push names its finding, every other check's push is its step. Each red line's signature (its text without digits) and first push time ride in the stamp as
+# passed; only C05's push names its finding, every other check's push is its step. Each red line's signature (its text without
+# minute and hour counts; ids like R1.87 and #4488 stay) and first push time ride in the stamp as
 # "red <Cnn>:<sig> at <epoch>"; the text is cut by characters, never mid-arrow or mid-emoji.
 REDS=""; PUSHTXT=""
 if [ "$reds" -gt 0 ]; then
@@ -297,7 +298,7 @@ keep, push = [], []
 for line in sys.stdin.read().splitlines():
     m = re.match(r"FAIL (C\d+) red [^:]+: (.*) -> (.*)$", line)
     if not m: continue
-    key = m.group(1) + ":" + hashlib.sha1(re.sub(r"\d+", "", m.group(2)).encode()).hexdigest()[:8]
+    key = m.group(1) + ":" + hashlib.sha1(re.sub(r"\b\d+\s*(?:m|min|h)\b", "", m.group(2)).encode()).hexdigest()[:8]   # ages out, ids (R1.87, #4488) kept
     at = old.get(key)
     if at is None or now - at >= 3600:   # C05 carries its finding (which lanes); other checks keep their step text
         at = now; push.append(f"{m.group(1)} {m.group(2)} → {m.group(3)}" if m.group(1) == "C05" else f"{m.group(1)} {m.group(3).split(': ', 1)[-1]}")
@@ -306,8 +307,9 @@ text = " · ".join(push)
 print(" ".join(keep)); print((text[:180] + "…") if len(text) > 181 else text)
 PY
 )
-  out=$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | python3 -I -c "$PYPUSH" "$NOW" "$prev_msg")
-  REDS=$(sed -n 1p <<<"$out"); PUSHTXT=$(sed -n 2p <<<"$out")
+  out=$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | python3 -I -c "$PYPUSH" "$NOW" "$prev_msg"); prc=$?
+  if [ "$prc" -eq 0 ] && [ -n "$(sed -n 1p <<<"$out")" ]; then REDS=$(sed -n 1p <<<"$out"); PUSHTXT=$(sed -n 2p <<<"$out")
+  else REDS=""; PUSHTXT="$(grep -E '^FAIL C[0-9]+ red ' <<<"$LINES" | sed -E 's/^FAIL (C[0-9]+) red [^:]+: .* -> (.*)$/\1 \2/' | tr '\n' ' ' | cut -c1-170) (dedupe step failed: every red pushed)"; fi
 fi
 
 # Stamp for the lead-gap alarm (A530 (4)): one empty-tree commit on refs/heads/enforcer/stamp, message = the IST time,
@@ -333,5 +335,6 @@ echo "🔴 needs action ($reds):"; [ -n "$rl" ] && sed -E 's/^FAIL (C[0-9]+) red
 [ -n "$DESKL" ] && echo "DESK: 🔴 $DESKL"
 slot=0; case "$H" in 09|13|17|21) m=$((10#$MIN)); [ "$m" -ge 5 ] && [ "$m" -le 25 ] && slot=1;; esac   # the scheduled :14 run only
 if [ -n "$PUSHTXT" ]; then echo "PUSH: 🔴 $PUSHTXT · 🟢 $pn/15 🟡 $((fails - reds))"
-elif [ "$slot" -eq 1 ]; then echo "PUSH: Enforcer $IST IST: 🟢 $pn/15 automatic · 🟡 $((fails - reds)) manual ($(grep -oE '^FAIL C[0-9]+' <<<"$yl" | awk '{printf "%s ", $2}')) · 🔴 0: nothing for you"; fi
+elif [ "$slot" -eq 1 ]; then rs=""; [ "$reds" -gt 0 ] && rs="$reds standing, already pushed in the last hour ($(grep -oE '^FAIL C[0-9]+ red' <<<"$rl" | awk '{printf "%s ", $2}'))"
+  echo "PUSH: Enforcer $IST IST: 🟢 $pn/15 automatic · 🟡 $((fails - reds)) manual ($(grep -oE '^FAIL C[0-9]+' <<<"$yl" | awk '{printf "%s ", $2}')) · 🔴 ${rs:-0: nothing for you}"; fi
 exit "$fails"
