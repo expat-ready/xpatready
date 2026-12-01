@@ -22,7 +22,7 @@ Rules settled: cited or Sample per row (AGENTS rule 4, P-170); app role reads on
 **Decisions inside the brief (P-628):** (1) combinations link by `combination_keys text[]` (a grid is platform-wide and can serve several); (2) language rows belong to their grid; (3) "two factors with overlapping bands for one fact" is read as bands within one factor: CRS's core and transferability factors read one CLB fact on purpose, so a cross-factor refusal would make a real CRS grid impossible (the fresh reviewer agrees); (4) an approved import cannot be withdrawn: its values are applied; the next import replaces it.
 
 **Checks and results** (fresh isolated copy, live AI off):
-* `tsx tests/check_as1g_score_grids.ts 4436 xr_studio_runtime_as1g`: **59/59, exit 0** at a8362c74d.
+* `tsx tests/check_as1g_score_grids.ts 4436 xr_studio_runtime_as1g`: **62/62, exit 0** at cae3eba4a.
 * `run-suites.sh --only` at e2b46196b (after the merge of main), all PASS: as1g 44/44 · as1m_eligibility_move 52/52 · b104_checkpoint all · b164_no_engine_keys 67/0 · b1_release_unmapped 14/14 · b83_undo_withdraw 173/173 · bypass_uses 52/0 · c119_library_items 70/0 · c45_supplies_release 10/10 · c95_release_update 34/34 · csd5c_type_defaults 24/24 · gcore_b2_door 52 · pf12_walls 110/0 · pf12b_bypass_audit 70/0. `--changed` selects every suite (`engine/snapshot.ts` is shared); the PR's `ci` runs them when marked ready.
 * `migration-slots.py check origin/main..HEAD`: PASS. `check-mergify-scopes.sh`: PASS. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 415 = base, no rise. `module-cards.py tree`: PASS.
 
@@ -30,20 +30,21 @@ Rules settled: cited or Sample per row (AGENTS rule 4, P-170); app role reads on
 * Rounds 1 and 2 (Nov, records on `claude/records-as1g`): Block → fixes in aa29a40, 865e7ad.
 * Fresh round 1 (REVIEW.md §6) at e2b46196b: reviewer Changes (I-1: the pinned-case line had no fail test), breaker Block (B1 key locked by an approved import whose combinations are gone; M1 grid source unseen; M2 future dates and hidden-only quotes). All fixed in f47fb4d9a with pass and fail tests; comment on this PR lists each and the Minors left with reasons.
 * Fresh round 2 (diff only) at f47fb4d9a: reviewer Block (I-1: an approved wrong grid could not be corrected before a release; no withdraw), breaker Changes (r2 M1: a named combination that cannot release held the key; r2 m1-m3 Minors). Fixed in a8362c74d: the proposer's withdraw of an approved import (as `withdrawApprovedDefaults`), release by the first carrying release, a wider hidden-character set; pass and fail tests and mutations below.
-* **A third round needs the tech lead's `Lead allows round 3:` line** (REVIEW.md §6): asked in a PR comment. Records: branch `review/3478`, `product/screens/AS-1g/`.
+* Round 3 (Lead allowed, diff only f47fb4d9a..a8362c74d, a fresh reviewer and breaker): both Changes, one finding between them: a release built its snapshot before its transaction, so a withdraw in that window shipped a withdrawn grid (reproduced). Fixed in d1496efd8 and cae3eba4a: both release paths lock and re-check every grid they carry inside the transaction (409 `GRID_CHANGED`), and only a change still approved is released; plus a refused withdraw when the replaced grid was not recorded, an invisible-only reason refused, clearer words. ci `fast`: "score grid" added to the configuration audit entities (`case-feed.ts`, check_case_feed 42/42); module row fragments for api-ai-runs, api-features, api-cases.
+* **Round 4 (diff only a8362c74d..cae3eba4a) needs the tech lead's line**: asked in a PR comment. Records: branch `review/3478`, `product/screens/AS-1g/`.
 
 **On the demo:** nothing new on screen. To try: `POST /api/library/score-grids` with the README's Sample grid as an author, approve it on To review as a second person, then submit and release the combination it names; its Review lists "Score grid".
 
 **Cost:** US$0. **Context share:** one runtime lane session.
 
-Size exception: 924 changed lines, 124 over: the fresh reviewer's and breaker's fixes over two rounds each came with their pass and fail tests (+170 lines); splitting the tests from their rules would merge rules without a fail test.
+Size exception: 970 changed lines, 170 over: the review and break fixes over three rounds each came with their pass and fail tests (+170 lines); splitting the tests from their rules would merge rules without a fail test.
 
 **Questions for the tech lead** (each with my recommendation): (1) the overlap reading (within one factor): amend the row's words to match (recommended); (2) m2, impossible grids (pass mark above the best reachable total): a check in AS-1s, which computes totals (recommended); (3) m3, grids are platform-wide rows a demo reset does not remove: leave as is (recommended); (4) breaker r2 m2: a set-aside import's values stay in the tables until the next import is applied, so an un-retired combination's draft carries them again, named on its Review for sign-off: leave as is (recommended); (5) the database's hidden-character list is narrower than the API's and has no date ceiling (an IMMUTABLE check cannot read today): the API is the only writer path (the app role cannot write), so leave as is (recommended).
 
 **Done when:**
 - [x] the row's test list, each with a pass and a fail: `check_as1g_score_grids` 54/54 exit 0
 - [x] typecheck, graph, `any` count, module card row (`MODULE.library.rows/AS-1g.md`), migration slot
-- [ ] `Lead allows round 3:`, then `Reviewer: Approve` on the head; the Lead's P-423 migration read; marked ready; full `ci` green; label
+- [ ] round 4's `Reviewer: Approve` on the head; the Lead's P-423 migration read; marked ready; full `ci` green; label
 - Mutation: the import's citation check removed (`cited` never refuses) -> check_as1g_score_grids fails (exit 1)
 - Mutation: the REVOKE of writes from xr_data removed from the migration -> check_as1g_score_grids fails (exit 1)
 - Mutation: the snapshot's fingerprint not recomputed after adding score_grids -> check_as1g_score_grids fails (exit 1)
@@ -56,11 +57,12 @@ Size exception: 924 changed lines, 124 over: the fresh reviewer's and breaker's 
 - Mutation: the grid's own source removed from the words -> check_as1g_score_grids fails (exit 1)
 - Mutation: the proposer's withdraw of an approved grid import removed (library-changes.ts) -> check_as1g_score_grids fails (exit 1)
 - Mutation: release only once every combination carries the grid (the old rule) -> check_as1g_score_grids fails (exit 1)
+- Mutation: the release's grid lock and re-check removed (studio.ts approve) -> check_as1g_score_grids fails (exit 1)
 - Mutation: none: the no-number-in-code guard is a test, not app code; its fail case plants stand-in scores and finds each
 
 Docs read: none (no new library API).
 
-Card unchanged: api-ai-runs (review-queue.ts gains one branch for the new kind, no new entry point) and api-features (one feature-flag file of the same shape as its neighbours); api-library's items are in `MODULE.library.rows/AS-1g.md`.
+Card unchanged: each touched module's items are in its row fragment: `MODULE.library.rows/AS-1g.md`, `MODULE.ai-runs.rows/AS-1g.md`, `MODULE.cases.rows/AS-1g.md`, `features/MODULE.rows/AS-1g.md`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
