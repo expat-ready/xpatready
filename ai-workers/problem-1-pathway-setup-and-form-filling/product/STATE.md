@@ -2,7 +2,7 @@
 
 current_lead: local_d2fa1621-db09-4910-b47d-8e0f56aa63f6 Lead 16 · 1 Dec 23:08 IST (took over from Lead 15 local_27a96680 at high context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 23:08 IST: Lead 15 hands over to Lead 16 (block below). Works 74/110.
+updated: 2026-12-01 23:51 IST: Lead 16 current; check 23:47 (label/ready refused in Lead session: founder permission ask). Works 74/110.
 
 
 ## Earlier hand-overs
