@@ -117,3 +117,40 @@ It needs three seed rows and new counts. M1 and M2 must then fail the check. The
 another person gets in.
 
 Fresh reviewer: Changes dfaa0560924084189fbb1785ca91ab9bff2ce6b6
+
+---
+
+## Round 2 (diff only: `git diff dfaa05609..e3b19e7c0`)
+
+Head `e3b19e7c0ca49b9a976c748e48f368dfe4608b29`. I read only the diff:
+* `tests/check_pf26_person_export.ts`: three seed rows, plus new counts and a new check name.
+* This file, committed by the builder. It is a record, so I skipped it under §2.
+
+`messages.ts` is unchanged.
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this round)
+
+### What I ran
+* The full check at head: **42 passed, 0 failed**.
+* M1 (on the shared prospect, only `fromAddress` matches; the to and cc branches dropped): **41 passed, 1 failed**,
+  caught.
+* M1b (only the cc branch dropped): **41 passed, 1 failed**, caught.
+* M2 (`sharedLinks` always empty): **41 passed, 1 failed**, caught.
+* I reverted each mutation with `git checkout`. Tracked files are clean.
+
+### I1: fixed
+* The B1 block now files three new rows on the company prospect:
+  * an OUTBOUND email to `own${k}@…`;
+  * an OUTBOUND email with that address in cc only (its to is `someone@acme.example`, which is not another seeded
+    person's address);
+  * a link of `own${k}@…` to the prospect.
+* The counts went to emails 10 and address links 7. The arithmetic checks out: 8 + 2 emails and 6 + 1 links.
+* The rows are added before the primary contact moves to the family member, so they also prove "whoever is primary
+  contact".
+* The check's name now states from, to and cc, and the link.
+
+### Verdict
+I1 is fixed, and no new finding is in the diff. Round 1's P1 and the body's Questions are unchanged and are with the
+tech lead.
+
+Fresh reviewer: Approve e3b19e7c0ca49b9a976c748e48f368dfe4608b29
