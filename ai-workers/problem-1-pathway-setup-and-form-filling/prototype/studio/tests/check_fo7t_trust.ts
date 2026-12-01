@@ -409,10 +409,29 @@ try {
     const q = await call(tR, "POST", "/requests", { ...reqBody, amountMinor: 1000 });
     const [d, c] = await Promise.all([dep({ method: "E_TRANSFER", amountMinor: 100, trustRequestId: q.body.id, idempotencyKey: `fo7tcx-race-${q.body.id}` }), call(tR, "POST", `/requests/${q.body.id}/cancel`, { reason: "Raced (Sample)" })]);
     const both = sql(`select (cancelled_at is not null)::text || ':' || (select count(*) from money_payment where trust_request_id = r.id) from money_trust_request r where id = '${q.body.id}'`);
-    races.push(`${d.status}/${c.status}/${both}`);
+    races.push(`${d.status}/${c.status}${c.status === 409 ? `:${c.body.code}` : ""}/${both}`);
   }
   ok("FO-7t-cx pass/fail (20 races): a deposit and a cancel sent together — each time exactly one wins (Cancelled with no payment, or the payment with the request open), never both",
-    races.every((r) => r === "201/409/false:1" || r === "409/200/true:0"), races);
+    races.every((r) => r === "201/409:PAID/false:1" || r === "409/200/true:0"), races);
+  // Break round 1 F1: a deposit reversed in full (a bounced cheque, recorded by mistake, the wrong client) took no money:
+  // the request cancels as before, and a part still kept is what the words name.
+  const rev = await call(tR, "POST", "/requests", { ...reqBody, amountMinor: 5000 });
+  const revDep = await dep({ method: "E_TRANSFER", amountMinor: 500, trustRequestId: rev.body.id, idempotencyKey: `fo7tcx-rev-${rev.body.id}` });
+  const revEntry = sql(`select e.id from money_trust_entry e join money_payment p on p.id = e.payment_id where p.idempotency_key = 'fo7tcx-rev-${rev.body.id}'`);
+  sql(`insert into money_trust_entry (firm_id, person_id, kind, amount_minor, currency, corrects_entry_id, correction_kind, reason, created_by)
+    values ('${A}', '${PA}', 'CORRECTION', -500, 'CAD', '${revEntry}', 'RECORDED_BY_MISTAKE', 'Recorded by mistake (Sample)', 'seed:FO-7t-cx')`);
+  const revCancel = await call(tR, "POST", `/requests/${rev.body.id}/cancel`, { reason: "Deposit was a mistake (Sample)" });
+  ok("FO-7t-cx pass (break round 1 F1): a request whose only deposit was reversed in full took no money → cancels (200, Cancelled)",
+    revDep.status === 201 && !!revEntry && revCancel.status === 200 && revCancel.body.status === "Cancelled", [revDep.status, revEntry, revCancel.status, revCancel.body]);
+  const partReq = await call(tR, "POST", "/requests", { ...reqBody, amountMinor: 5000 });
+  await dep({ method: "E_TRANSFER", amountMinor: 700, trustRequestId: partReq.body.id, idempotencyKey: `fo7tcx-part-${partReq.body.id}` });
+  await dep({ method: "E_TRANSFER", amountMinor: 300, trustRequestId: partReq.body.id, idempotencyKey: `fo7tcx-part2-${partReq.body.id}` });
+  const partEntry = sql(`select e.id from money_trust_entry e join money_payment p on p.id = e.payment_id where p.idempotency_key = 'fo7tcx-part2-${partReq.body.id}'`);
+  sql(`insert into money_trust_entry (firm_id, person_id, kind, amount_minor, currency, corrects_entry_id, correction_kind, reason, created_by)
+    values ('${A}', '${PA}', 'CORRECTION', -300, 'CAD', '${partEntry}', 'RECORDED_BY_MISTAKE', 'Recorded by mistake (Sample)', 'seed:FO-7t-cx')`);
+  const partCancel = await call(tR, "POST", `/requests/${partReq.body.id}/cancel`, { reason: "No longer needed (Sample)" });
+  ok("FO-7t-cx fail (break round 1 F1): one deposit kept, one reversed → 409 PAID naming only the kept amount (CAD 7.00)",
+    partCancel.status === 409 && partCancel.body.detail === `CAD 7.00 has been paid on ${partReq.body.number}, so it is not cancelled. Nothing was changed.`, [partCancel.status, partCancel.body]);
 } catch (e) {
   ok("FO-7t: the check ran to the end", false, e instanceof Error ? e.stack : String(e));
 } finally {
