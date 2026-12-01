@@ -193,4 +193,61 @@ export class CardPay {
       });
     });
   }
+
+  /** FO-6j (R1.61): the invoice a signed signing link offers, read as `firmId` (the caller runs as that firm). The link's
+   *  own pay token (`payToken`, derived by the signing door from its token) binds it: the invoice whose pay link is that
+   *  token is this link's, and once it takes no payment the link is USED. Unbound: the person's oldest issued invoice that
+   *  still takes a pay link (notPayable: never a draft, a deposit, a settled one or one with nothing due), else null.
+   *  Writes nothing (the door's GET). */
+  async signedStep(firmId: string, personId: string, payToken: string): Promise<SignedStep | null> {
+    const today = dayOf(this.p.clock.now());
+    const bound = await this.db.moneyInvoice.findFirst({ where: firmScope(firmId, { payLinkTokenHash: sha(payToken) }), select: { id: true } });
+    if (bound) {
+      const f = await invoiceFacts(this.db as unknown as Tx, firmId, bound.id, today);
+      if (!f) return null;
+      return notPayable(f.view) ? { state: "USED" } : { state: "TO_PAY", invoiceId: f.view.id, ...this.due(f.view) };
+    }
+    const v = await this.firstPayable(this.db as unknown as Tx, firmId, personId, today);
+    return v ? { state: "TO_PAY", invoiceId: v.id, ...this.due(v) } : null;
+  }
+
+  /** FO-6j: FO-7c part 2a's pay link for the invoice `signedStep` offers, with the signing link's own pay token: the same
+   *  token every time, so a second click writes nothing and the link stays bound (an earlier link of the invoice, staff's,
+   *  stops working, said in the audit line, as makeLink says it). Refused in words: a firm that takes no payment, and a
+   *  link whose invoice is paid (USED) or that has none. */
+  async signedLink(firmId: string, personId: string, payToken: string, actor: string): Promise<{ url: string; payDoor: string; number: string; amountDueMinor: number; currency: "CAD" | "USD" }> {
+    if (!PAY_TOKEN.test(payToken) || !payToken.startsWith(`${firmId.replace(/-/g, "")}.`)) throw new Error("FO-6j: the pay token is not this firm's");
+    const today = dayOf(this.p.clock.now()), hash = sha(payToken);
+    const v = await this.db.$transaction(async (tx) => {
+      const bound = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { payLinkTokenHash: hash }), select: { id: true } });
+      const pick = bound ? (await invoiceFacts(tx, firmId, bound.id, today))?.view ?? null : await this.firstPayable(tx, firmId, personId, today);
+      if (!pick || (bound && notPayable(pick))) refuse("LINK_USED", SIGNED_LINK_USED);
+      await tx.$queryRaw`select 1 from money_invoice where firm_id = ${firmId}::uuid and id = ${pick!.id}::uuid for update`;
+      if (!(await payAllowed(tx, firmId))) refuse("NOT_AVAILABLE", NOT_AVAILABLE);
+      const f = await invoiceFacts(tx, firmId, pick!.id, today);   // again under the row lock: a payment may have landed
+      if (!f) return notWork();
+      if (notPayable(f.view)) refuse("LINK_USED", SIGNED_LINK_USED);
+      const had = (await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: f.view.id }), select: { payLinkTokenHash: true } }))?.payLinkTokenHash ?? null;
+      if (had !== hash) {
+        await tx.moneyInvoice.updateMany({ where: firmScope(firmId, { id: f.view.id }), data: { payLinkTokenHash: hash } });
+        await this.p.audit.record(tx, { firmId, actor, action: "invoice.pay_link_made", entity: "money_invoice", entityKey: f.view.id,
+          summary: `Pay link made for ${f.view.number} from the client's signed signing link: ${f.view.currency} ${MONEY(f.view.dueMinor)} due${had ? "; the earlier link stops working" : ""}.`,
+          detail: { invoiceId: f.view.id, number: f.view.number, dueMinor: f.view.dueMinor, replaced: had !== null, from: "signing-link" }, before: { payLink: had ? "set" : "none" }, after: { payLink: "set" } });
+      }
+      return f.view;
+    }, { timeout: 30_000 });
+    return { url: `${this.p.appUrl}${PAY_PATH}/${payToken}`, payDoor: `/api/public/pay/${payToken}`, number: v.number ?? "", amountDueMinor: v.dueMinor, currency: v.currency };
+  }
+
+  private due(v: InvoiceView) { return { number: v.number ?? "", currency: v.currency, amountDueMinor: v.dueMinor, amountDue: MONEY(v.dueMinor) }; }
+  /** The person's oldest issued invoice that takes a pay link now, else null. */
+  private async firstPayable(tx: Tx, firmId: string, personId: string, today: string): Promise<InvoiceView | null> {
+    const rows = await tx.moneyInvoice.findMany({ where: firmScope(firmId, { personId, issuedAt: { not: null }, deposit: false }), orderBy: [{ issuedAt: "asc" }, { id: "asc" }], select: { id: true }, take: 50 });
+    for (const r of rows) { const f = await invoiceFacts(tx, firmId, r.id, today); if (f && !notPayable(f.view)) return f.view; }
+    return null;
+  }
 }
+
+/** FO-6j: what a signed signing link offers next: an invoice to pay (its number and amount due), or USED once paid. */
+export type SignedStep = { state: "TO_PAY"; invoiceId: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number; amountDue: string } | { state: "USED" };
+export const SIGNED_LINK_USED = "This link has been used: the agreement is signed and its invoice is paid.";
