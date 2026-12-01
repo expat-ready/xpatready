@@ -87,7 +87,7 @@ R1.28	1	Each purpose recorded with time, wording and source	confirmed	qa/reports
 R1.28	2	withdrawing one keeps the others	confirmed	qa/reports/2026-11-19-after-merge-r128.md	95fbf96bf	2026-11-19
 R1.28	3	a record is never edited, only superseded	confirmed	qa/reports/2026-11-19-after-merge-r128.md	95fbf96bf	2026-11-19
 R1.29	1	Adding a lead that matches name, email or phone warns before saving	confirmed	qa/reports/2026-11-26-qa1b.md	a1fd1b69	2026-11-26
-R1.29	2	merge keeps both histories, never automatic when either has a case or money	confirmed	qa/reports/2026-11-26-qa1b.md	a1fd1b69	2026-11-26
+R1.29	2	merge keeps both histories, never automatic when either has a case or money	not	qa/reports/2026-12-01-capability-R1.48.md	ed969dc3	2026-12-01
 R1.29	3	a merge can be undone from the review list	confirmed	qa/reports/2026-11-26-qa1b.md	a1fd1b69	2026-11-26
 R1.30	1	Filter by stage, owner, source and date	confirmed	qa/reports/2026-11-20-r130-qa12.md	ce8e05b1	2026-11-20
 R1.30	2	the board moves a lead by drag and by keyboard	confirmed	qa/reports/2026-11-20-r130-qa12.md	ce8e05b1	2026-11-20

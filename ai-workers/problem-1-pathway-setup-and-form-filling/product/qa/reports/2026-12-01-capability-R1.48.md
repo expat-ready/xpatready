@@ -36,9 +36,10 @@ The check's ninth line, the setup, passed both times.
 - The stopped message (`msg_outbox` SUPPRESSED, "SUPPRESSED: HARD_BOUNCE") has `subject_kind` FO_PERSON and `subject_id` = the second person.
 - The lead page's Messages box ("Every email to this person, from any of their leads") lists only the first person's mail. The run 1 text reads: "Booking · Bounced · The address does not exist or refuses email · Email to b…@example.com · Transactional · from Sample immigration firm". It shows the old bounce only.
 - No screen shows that the second confirmation was stopped.
+- **Cause (third run, 1 Dec ~10:xx IST, main ed969dc37, database read after the check):** the second person is the booking's new person, **merged into the first by the automatic merge at arrival** (FO-9b part 2b, `front-office/duplicates/merge/at-arrival.ts`): `fo_person.merged_into_id` = the first person. The merge moved that person's lead (both leads now sit on the first person) but **not its email**: the SUPPRESSED `msg_outbox` row still names the merged-away person as its subject.
 - **Expected:** the stopped message is on the person and lead staff work from, and it is shown as stopped, in words.
-- **Nearest capability:** R1.48. It also touches R1.28's arrival, where the booking makes a person and a lead.
-- **Owning lane:** front office (arrival and sales) together with messages (PF-19b's Messages box).
+- **Capabilities whose acceptance it breaks:** R1.48 clause 1 (the message's state shows nowhere), and **R1.29** clause 2 ("merge keeps both histories": after the automatic merge, the merged-away person's email history is not on the kept record). R1.29 is re-scored Partial in this PR.
+- **Owning lane:** front office (duplicates: the merge carries the person's messages, or the Messages box reads the merged-from people) together with messages (PF-19b's Messages box).
 
 ### QA-809 · UX · Minor: the visitor is told the email was sent when it cannot be
 - The confirmation always reads "We have sent the details to bounce.sample@example.com." (`web/src/modules/front-office/booking-public/type-page.tsx:261`, with no condition).
@@ -46,11 +47,12 @@ The check's ninth line, the setup, passed both times.
 - **Expected:** words that do not claim a send that will not happen. For example, "We will email the details to …". Or, when the address is known to be suppressed, tell the visitor to check it.
 - **Owning lane:** screens (FO-3w booking page) with front office.
 
-### QA-810 · Bug · Minor: the same email makes two open leads
-- Two bookings with the same email and name leave two OPEN leads on the first person, plus the stray second person.
-- The arrival path (`front-office/sales/arrival-port.ts`) folds a booking into an existing person only when that person has an open **prospect**. A lead alone does not count, so a repeat booking opens a second lead.
-- **Expected:** one open lead per person, as R1.28's arrival rules intend (a repeat arrival adds to the open lead), or the Lead's ruling if two leads are intended.
-- **Owning lane:** front office (arrival).
+### QA-810 · Ambiguity · Minor: the same email makes two open leads
+- Two bookings with the same email and name leave two OPEN leads on one person: the second booking's new person and lead are merged in by the automatic merge at arrival (see QA-808's cause).
+- This follows main's rules as written: `front-office/sales/arrival.ts` (AG-2-84, AG02-D6) says "A repeat enquiry is a new lead and person, flagged as a possible match … never linked or merged" (FO-9b part 2b now merges a safe one), and `arrival-port.ts` folds a booking into a person only when that person has an open **prospect**.
+- **No capability's acceptance is broken as written.** The lead-intake rows are R1.26 ("the same send twice within minutes makes one lead": the enquiry form's repeat key, not a later booking) and R1.37 (the public booking page: no rule on leads). R1.28 is consent, not lead intake, and is unaffected. R1.29 (one person record) holds: the people are merged.
+- **Question for the tech lead:** should a repeat arrival by the same person add to their open lead, rather than open a second one? If yes, this becomes a Gap on R1.37's booking door (or a new row).
+- **Owning lane:** front office (arrival), if ruled.
 
 ### QA-811 · Gap · Minor: Failed takes about half an hour and raises no alert
 - In `platform/messages/send/messages.ts`, a refused send is retried after a growing wait (`SWEEP_AFTER_MS` 2 min, doubled: 2, 4, 8, 16 minutes). The 5th refusal writes FAILED with one FAILED event and a log line.
@@ -59,6 +61,10 @@ The check's ninth line, the setup, passed both times.
 - **Expected:** a staff alert when a message ends Failed, and ideally sooner.
 - Checked by reading the code, not by waiting the half hour.
 - **Owning lane:** messages (PF-19b).
+
+## R1.29 re-scored: Partial (was Works)
+
+QA-808 (Major) breaks R1.29's clause 2, "merge keeps both histories, never automatic when either has a case or money": the automatic merge at arrival kept the lead but left the merged-away person's email (SUPPRESSED) on the tombstone, so the kept record's Messages box does not show it. Clause 2 is now **not**; clauses 1 and 3 stay confirmed (not touched by this run). Evidence: the third run's database read above, on main ed969dc37.
 
 ## Clauses (qa/clauses.tsv)
 - 1 "Each message shows Sent, Delivered, Bounced or Failed from the provider's test events": **not**. The stopped message shows nowhere a person looks (QA-808).
@@ -69,4 +75,4 @@ The check's ninth line, the setup, passed both times.
 - No headed walk by hand. The check is headless, by screens for the visitor and the lead page.
 - The shared demo :4400 was not opened from the cloud.
 - The founder's exact data (29 Nov, on the demo) is not on GitHub. These steps reproduce the points as the tech lead relayed them.
-- Whether R1.28 (lead intake) should also be re-scored for QA-810 is a question for the tech lead.
+- The earlier question about R1.28 was wrong: R1.28 is "Consent recorded per purpose", not lead intake, and it is unaffected (QA-810 above).
