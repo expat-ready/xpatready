@@ -24,6 +24,11 @@
 //     * The email's text is a short cover note; the statement itself is the attached PDF (review M1: the message layer
 //       takes at most 100,000 characters of text, about 1,400 lines).
 //     * The idempotency key is per request, because a person may send the same period again.
+//     * Always whole (founder A534 / P-886, R1.79; Unconfirmed: no counsel): a statement sent to a client covers the
+//       client's whole account, so the sender must see every case of that client: each case linked to the client
+//       (caseLinks) and each case any of the client's money rows (invoices, trust entries, credit entries) carries. One
+//       the sender's scope hides answers 403 STATEMENT_NOT_WHOLE in plain words, before anything is written or sent. It
+//       is read in the statement's own snapshot. The PDF download and the on-screen reads stay scope-narrowed.
 import { randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -36,7 +41,7 @@ import { firmScope, ownFirm } from "../../platform/firm-scope.ts";
 import { parseInput } from "../../platform/http/input.ts";
 import { SYSTEM_REPLY_TO } from "../../platform/identity/session/mail.ts";
 import { mailIn, mailReady } from "../../platform/messages/send/mail.ts";
-import type { StaffContext } from "../../platform/identity/keys.ts";
+import { forbidden, type StaffContext } from "../../platform/identity/keys.ts";
 import { addressOf } from "../invoices/money.ts";
 import { UUID, badField, notFound } from "../invoices/drafts.ts";
 import { dayOf } from "../invoices/facts.ts";
@@ -44,7 +49,7 @@ import { Day, trustShows } from "../reads/common.ts";
 import { failClosed, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
 import { partyOf } from "../trust/service.ts";
 import { caseLinks } from "../visibility-adapter.ts";
-import { kindOf, partyFor, sortMemory, type Party } from "./common.ts";
+import { kindOf, partyCol, partyFor, sortMemory, type Party } from "./common.ts";
 import { allLines } from "./statement.ts";
 import { STATEMENT_TEMPLATE, StatementDocuments, coverText, statementData } from "./statement-document.ts";
 import { summaryIn } from "./summary.ts";
@@ -79,7 +84,7 @@ export class StatementSend {
     const { period, ...dates } = parseInput(SendBody, body ?? {});
     if (period === "EVERYTHING" && (dates.from || dates.to)) badField("period", "Everything takes no dates: choose Dates to send a from and to.");
     if (period === "DATES" && !dates.from && !dates.to) badField("from", "Choose a from date, a to date or both.");
-    const b = await this.build(ctx, kind, id, dates), f = firmScope(ctx.firmId).firmId;
+    const b = await this.build(ctx, kind, id, dates, true), f = firmScope(ctx.firmId).firmId;
     if (!b.email) return badField("to", `${b.head.billTo} has no email address on file: add one first. Nothing was sent.`);
     if (!Address.safeParse(b.email).success || !channelTakes(b.email)) return badField("to", `${b.head.billTo}'s email address on file cannot receive mail: correct it first. Nothing was sent.`);
     if (!this.mail) return { email: "NOT_SENT", to: b.email, lines: b.lines };
@@ -110,7 +115,7 @@ export class StatementSend {
   }
 
   /** The whole statement, its summary, the letterhead and the client's address: one snapshot. */
-  private async build(ctx: StaffContext, kindRaw: string, id: string, input: unknown) {
+  private async build(ctx: StaffContext, kindRaw: string, id: string, input: unknown, whole = false) {
     const q = parseInput(Period, input ?? {}), kind = kindOf(kindRaw);
     if (q.from && q.to && q.from > q.to) badField("to", "to is before from.");
     const f = firmScope(ctx.firmId).firmId, scope = await this.scopeOf(ctx), issuedOn = dayOf(this.clock.now()), caseId = q.caseId?.toLowerCase();
@@ -118,6 +123,8 @@ export class StatementSend {
       await sortMemory(tx);
       const party = await partyFor(tx, f, kind, id, scope), showTrust = await trustShows(tx, f);
       if (caseId) await this.caseOfClient(tx, f, party, scope, caseId);
+      if (whole && await this.hiddenCases(tx, f, party, scope) > 0) forbidden(`You cannot see every case of ${party.name ?? "this client"}, so this statement would not cover their whole account. `
+        + "A statement sent to a client always covers everything: ask someone who sees all their cases to send it. Nothing was sent.", "STATEMENT_NOT_WHOLE");
       const st = await allLines(tx, f, party, scope, caseId, showTrust, q.from, q.to, STATEMENT_LINE_MAX);
       if (st.items.length > STATEMENT_LINE_MAX) badField("to", `This statement has more than ${STATEMENT_LINE_MAX.toLocaleString("en-CA")} lines: choose a shorter period. Nothing was printed or sent.`);
       const sum = await summaryIn(tx, f, party, scope, issuedOn, showTrust);
@@ -129,6 +136,20 @@ export class StatementSend {
       return { q, client: party, caseId, accounts: st.accounts, lines: st.items.length, issuedOn, head, email: who.email?.trim() || null,
         data: statementData(view, st.items, sum, head, issuedOn, caseId ? { caseId, label } : null) };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }
+
+  /** Always whole (P-886): how many of the client's cases the scope hides. The client's cases are those linked to it and
+   *  those its money rows carry (a row with no case is the client's own, which partyFor already let through). */
+  private async hiddenCases(tx: Tx, f: string, party: Party, scope: MoneyScope): Promise<number> {
+    if (scope === "ALL") return 0;
+    const own = (x: string) => Prisma.sql`${partyCol(party, x)} = ${party.id}::uuid`;
+    const [row] = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from (
+        select l.case_id from (${caseLinks(f)}) l where ${party.kind === "PERSON" ? Prisma.sql`l.pid = ${party.id}::uuid` : Prisma.sql`l.cid = ${party.id}::uuid`}
+        union select i.case_id from money_invoice i where i.firm_id = ${f}::uuid and ${own("i")} and i.case_id is not null
+        union select e.case_id from money_trust_entry e where e.firm_id = ${f}::uuid and ${own("e")} and e.case_id is not null
+        union select e.case_id from money_credit_entry e where e.firm_id = ${f}::uuid and ${own("e")} and e.case_id is not null) k
+      where not (k.case_id = any(${scope.cases}::uuid[]))`;
+    return row?.n ?? 0;
   }
 
   /** A case named by the request is one of this client's cases (its linked person or company) in the caller's scope, else
