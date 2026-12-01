@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_f2ed3d63-2fff-4bda-954e-842136489c48 Lead 11 · 1 Dec 09:36 IST (took over from Lead 10 local_574dab87 at 45% context, P-565, on the founder's typed "start your successor and a standby"; standby Lead 12 local_01f55862; Opus 5.5 medium, P-788)
+current_lead: local_01f55862-bd6f-44b7-8786-b2f075a93e25 Lead 12 · 1 Dec 13:13 IST (took over from Lead 11 local_f2ed3d63 at 51% context, P-565; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 12:58 IST: Lead 11 current since 09:37, Lead branch recut to lead/2026-12-01 (one commit on main, PR #4520 replaces #4490, A540 (1)). Drill 11:46-12:18 done (detection pass). Works 73/110 (target 78 by 20:00).
+updated: 2026-12-01 13:13 IST: Lead 11 hands over to Lead 12 (block below). Works 73/110 (72 when #4512 merges; target 78 by 20:00).
 
 
 ## Hand-over Lead 5 → Lead 6
@@ -11,17 +11,19 @@ Done 15:39 IST 30 Nov; the block word for word in `history/STATE-2026-11-30-1655
 ## Hand-over Lead 9 → Lead 10 (1 Dec 09:0x IST)
 Word for word in `history/STATE-2026-12-01-0920-lead9-handover-block.md`.
 
-## Hand-over Lead 10 → Lead 11
-Done at 09:37 IST; the block is word for word in `history/STATE-2026-12-01-1053-lead11-asks-A532-A536.md`. Its items: PRs opened (#4494 #4497 #4499-#4506 #4507 #4510), #4488 in review round 3, FO-7s5a builder running (#4511).
+## Hand-over Lead 11 → Lead 12 (1 Dec 13:13 IST; Lead 11 at 51% context, P-565)
+**Branch:** this copy is on `lead/2026-12-01` (recut from main, A540 (1)); push with `git push origin HEAD:refs/heads/lead/2026-12-01` (.git/config is write-protected, no upstream). Records PR **#4520** (replaces #4490): re-post `Reviewer: Approve <head>` + label after every push.
+**Owed today:** money after-reads #3633 #3753 #3805 #3812 #3887 #4373 by 14:30 IST (a subagent of Lead 11 was reading them; #3888 #4220 #4482 done) · migration reads #3701 (FO-14, re-stamped 20261201055300; then its body changes (a)-(c) from the client sign-in lane, size exception, label) and #3647 (parts (2) re-running) · QA-808 fix row (A543: a merge keeps message/bounce history; R1.29 Partial until fixed) · nightly owner: desk starts the CS-D6 DW6 builder from the founder's next turn (brief sent to the desk 13:1x).
+**In the queue / labelled:** #4498 (R1.58 trust screens; money read within 1 h of merge), #4488 (Enforcer, approved 7fda8d571; then open founder-waits from claude/enforcer-founder-waits, body in desk notes enforcer-founder-waits-pr.md, review 7fda8d571..e55677208), #4470 (R1.75 2b; lane starts 2c after merge), #3733, #4507, #4512, #4515 (before #4501), #4494, #4511 merged.
+**Waiting:** #4509 (approvals.yml line for #4484) needs an independent Approve: the founder posts it, never the Lead (classifier: Lead wrote it) · #4510 LAB-QAPR-2 on the PR-opener lane (App ID var + key saved, A541) · #4497 hook lane on A540 gate fix · #4485 real test failure (its lane) · #4381 guards-map lines (its lane).
+**Founder rulings today:** A537-A545 (STATE rows + history file). Founder talks only to the desk (A539); every founder-typed start goes through the desk; Lead's browser pane is hidden: use the desk's lane sweeps (inbox) as the lane view and save UNREADABLE when the pane can't be read.
+**Lead 11's crons:** deleted at hand-over; Lead 12 makes its own 30-min check (`run lead-watch; read STATE Start here`, 17,47).
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
-| A545 | 1 Dec 12:0x IST, to the desk | Standing: the desk and the Lead do every GitHub, claude.ai or AWS step themselves in the built-in browser; a step that must be his (a key, a code, a click the classifier or permissions refuse) gets the exact page opened and prefilled, then one step at a time to him; never a workaround around a refusal | in force |
-| A544 | 1 Dec 11:5x IST, to the desk | "Yes, attach to lead (Recommended)": a person with an open lead and no prospect who books attaches to that lead; AG-2-84 rule 8 applies | in force; qa lane told |
-| A543 | 1 Dec 11:5x IST, to the desk | R1.29 "Yes, keep messages (Recommended)": a merge keeps the whole communication history incl. delivery and bounce state; R1.29 stays Partial until QA-808 is fixed | in force; #4512 labelled; QA-808 fix row owed |
-| A542 | 1 Dec 11:1x IST, to the desk | Bookings: "Follow team rules (Recommended)": a booking by a person with an open prospect attaches to it automatically (AG02-D6, AG02-D12: no new lead, on the timeline, prospect to Consult); main is right; A538's "Asked again" is for web-form repeat enquiries only; no builder | in force; #4512 unlabelled, qa reverts R1.29 |
+| A542-A545 | 1 Dec 11:1x-12:0x | word for word in `history/STATE-2026-12-01-1313-lead11-asks-A542-A545.md` (bookings attach to an open prospect; merge keeps message history, R1.29 Partial till QA-808; booking with open lead attaches; every step in the built-in browser) | in force |
 | A537-A541 | 1 Dec 10:1x-10:5x | word for word in `history/STATE-2026-12-01-1211-lead11-asks-A537-A541.md` (R1.79 focus; QA-810 AG02-D6; questions via the desk; gate fix first; PR opener on a GitHub App) | in force |
 | A532-A536 | 1 Dec 08:4x-09:3x | word for word in `history/STATE-2026-12-01-1053-lead11-asks-A532-A536.md` (all in force; A534 fix is FO-7s5a, #4511) | in force |
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
