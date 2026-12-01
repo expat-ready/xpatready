@@ -1,6 +1,6 @@
 ---
 name: enforcer
-description: The Enforcer for the Pathway Configurator (founder A529/P-881, A530, A531) - a fixed checklist a fresh Sonnet session follows every 30 min (Mac scheduled task enforcer-30min, :14 and :44) - 15 read-only checks, each a command printing PASS or FAIL, no judgement; reports every run to the current Lead and pushes the founder for red lines and at 09:00, 13:00, 17:00 and 21:00 IST. Changes nothing. Use when the prompt is "run enforcer".
+description: The Enforcer for the Pathway Configurator (founder A529/P-881, A530, A531) - a fixed checklist a fresh Sonnet session follows every 30 min (Mac scheduled task enforcer-30min, every 15 min at :14, :29, :44, :59) - 15 read-only checks, each a command printing PASS or FAIL, no judgement; reports every run to the current Lead and pushes the founder for red lines and at 09:00, 13:00, 17:00 and 21:00 IST. Changes nothing. Use when the prompt is "run enforcer".
 ---
 
 # Enforcer (A529, A530, A531)
@@ -12,9 +12,9 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 1. `get_usage`: note the "Weekly · all models" percentUsed.
 2. `list_sessions` with limit 40. Write its JSON answer, unchanged, to `$TMPDIR/enforcer-in/sessions.json` (mkdir -p first).
 3. `list_events` session_id `local_2b157946-8b5a-45ff-8a54-cc84ebe87f9d` (the Founder desk), limit 2. Write its text answer, unchanged, to `$TMPDIR/enforcer-in/desk.txt`.
-4. Until the PR merges, take the script from its branch (one Bash call, `allowed_domains` github.com and api.github.com):
-   `cd ~/Desktop/Xpatready && git fetch -q origin claude/enforcer-skill && git show origin/claude/enforcer-skill:.claude/skills/enforcer/enforcer.sh > $TMPDIR/enforcer.sh`
-   (after the merge: `git show origin/main:.claude/skills/enforcer/enforcer.sh`).
+4. Download the script with curl (no git in the main copy; `allowed_domains` api.github.com). Until the PR merges ref is `claude/enforcer-skill`, after it `main`:
+   `curl -sSf -H "Authorization: Bearer $(gh auth token)" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/expat-ready/xpatready/contents/.claude/skills/enforcer/enforcer.sh?ref=claude/enforcer-skill" -o $TMPDIR/enforcer.sh`
+   (after the merge: `?ref=main`).
 5. Run it (same `allowed_domains`, timeout 600000; it takes about 2 min):
    `bash $TMPDIR/enforcer.sh --weekly <percent> --sessions $TMPDIR/enforcer-in/sessions.json --desk $TMPDIR/enforcer-in/desk.txt`
 6. SendMessage the current Lead (`current_lead:` id in `ai-workers/problem-1-pathway-setup-and-form-filling/product/STATE.md` of the main copy) the script's whole output, every run, PASS or FAIL.
@@ -24,7 +24,7 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 ## The checks (`enforcer.sh`, in the founder's order; exit = number of FAILs)
 | ID | Check | From | On FAIL |
 |---|---|---|---|
-| C01 | The Lead's 30-min check ran in the last 35 min | lead-watch `last-check` stamp and `lead/check-stamp` ref | over 35: Lead "run the check now"; over 50: red, founder "say take over now to the standby" |
+| C01 | The Lead's 30-min check ran in the last 35 min | lead-watch `last-check` stamp and `lead/check-stamp` ref | over 35: Lead "run the check now" (the stamp records "lead-told <check epoch>"); the next run with that same old check, or over 50: red, founder "say take over now to the standby" |
 | C02 | The prompt gate (`.git/lead-sync-refused`) is off | main copy `.git` | red, founder gets the fix command |
 | C03 | Every app-code merge has its after-merge qa round within 30 min | qa-due.sh | Lead |
 | C04 | No approved PR stuck over 30 min (not queued, unlabelled, red, or a draft with Approve on head) | sle-watch.py A/R, queue-red.py | Lead |
