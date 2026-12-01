@@ -22,6 +22,8 @@ m=GET; p=""; in=""; q=""
 while [ $# -gt 0 ]; do case "$1" in -X) m=$2; shift;; -f) shift;; --input) in=$2; shift;; --jq) q=$2; shift;; *) p=$1;; esac; shift; done
 case "$m $p" in
   "GET repos/o/r/pulls") jq -r "$q" "$FX/pulls.json";;
+  "GET repos/o/r/git/ref/heads/"*) b=${p#repos/o/r/git/ref/heads/}; s=$(git -C "$R" rev-parse -q --verify "refs/heads/$b") || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
+    echo "{\"object\": {\"sha\": \"$s\"}}" | jq -r "$q";;
   "POST repos/o/r/pulls") [ -n "${REFUSE:-}" ] && { echo 'gh: Resource not accessible by integration (HTTP 403)' >&2; exit 1; }
     echo "OPEN $(jq -c . "$in")" >> "$FX/log"; echo '{"number": 9, "html_url": "u"}' | jq -r "$q";;
   *) echo "unexpected $m $p" >> "$FX/log"; exit 1;;
@@ -30,7 +32,7 @@ G
 chmod +x "$T/bin/gh"
 export FX="$T/fx" PATH="$T/bin:$PATH"
 P="ai-workers/problem-1-pathway-setup-and-form-filling"
-R="$T/repo"; git init -q -b main "$R"; g() { git -C "$R" "$@"; }
+export R="$T/repo"; git init -q -b main "$R"; g() { git -C "$R" "$@"; }
 g config user.email t@t; g config user.name t; g config commit.gpgsign false
 mkdir -p "$R/$P/product/qa" "$R/$P/prototype/studio/src" "$R/$P/product/tools"; echo base > "$R/$P/product/qa/BUGS.md"; echo x > "$R/$P/prototype/studio/src/a.ts"
 cp "$TOOLS/qa-pr-opener.sh" "$R/$P/product/tools/"   # main's copy: the one the workflow runs
@@ -54,7 +56,7 @@ ok "head and base" "$( [ "$(field .head) $(field .base)" = "claude/qa-one main" 
 body=$(field .body)
 ok "body carries Done when and Duplicate check lines" "$(grep -qx 'Done when: `CAPABILITIES row R1.55 reads Works.`' <<< "$body" && grep -qx 'Duplicate check: `no open PR names R1.55.`' <<< "$body" && echo 1)" "$body"
 ok "body lists every commit, no attribution trailer" "$(grep -q 'qa: after-merge' <<< "$body" && grep -q 'qa: add the j_6' <<< "$body" && ! grep -q Co-Authored-By <<< "$body" && echo 1)" "$body"
-ok "never labels or approves (only one POST, to /pulls, with no label field)" "$( [ "$(wc -l < "$FX/log")" = 1 ] && [ "$(field 'has("labels")')" = false ] && echo 1)" "$(cat "$FX/log")"
+ok "never labels or approves (only one POST, to /pulls, with no label field)" "$( [ "$(grep -c . "$FX/log")" = 1 ] && [ "$(field 'has("labels")')" = false ] && echo 1)" "$(cat "$FX/log")"
 
 branch claude/qa-two; put "$P/product/qa/pr-body/qa-two.md" "**What and why.** From the file."; commit "$P/product/state/items.json" "qa: records"
 prs; run claude/qa-two
@@ -132,6 +134,13 @@ ok "a Done when line's text sits in inline code (no mention, no 'closes #2')" "$
 prs; : > "$FX/log"; out=$(cd "$R" && REPO=o/r BRANCH=claude/qa-at SHA=1234567890123456789012345678901234567890 RUNNER_TEMP="$T" bash "$TOOLS/qa-pr-opener.sh" 2>&1); rc=$?
 ok "a commit gone by a force-push or deletion -> no PR, exit 0" "$( [ $rc = 0 ] && ! opened && grep -q 'no longer on the branch' <<< "$out" && echo 1)" "rc=$rc $out"
 
+branch claude/qa-tip; commit "$P/product/qa/r.md" "qa: verdict"; A=$(g rev-parse HEAD); commit "$P/prototype/studio/src/a.ts" "fix: app"
+prs; : > "$FX/log"; out=$(cd "$R" && REPO=o/r BRANCH=claude/qa-tip SHA=$A RUNNER_TEMP="$T" bash "$TOOLS/qa-pr-opener.sh" 2>&1); rc=$?
+ok "the branch moved on (app code pushed after the qa commit) -> no PR, exit 0" "$( [ $rc = 0 ] && ! opened && grep -q 'moved on' <<< "$out" && echo 1)" "rc=$rc $out"
+branch claude/qa-sq; commit "$P/product/qa/r.md" "qa: squashed"
+prs "[{\"number\": 3, \"state\": \"closed\", \"merged_at\": \"2026-12-01T00:00:00Z\", \"head\": {\"sha\": \"$(g rev-parse HEAD)\"}}]"; run claude/qa-sq
+ok "a merged PR of this very commit (squash, then a re-run) is not reopened" "$( ! opened && grep -q '#3 closed' <<< "$out" && echo 1)" "$out"
+
 branch claude/qa-403; commit "$P/product/qa/r.md" "qa: refused"
 prs; : > "$FX/log"; REFUSE=1 GH_TOKEN=ghs_SECRETVALUE run claude/qa-403
 ok "the App refused -> red, naming the App, its secret and variable" "$( [ $rc = 1 ] && grep -q 'qa PR opener App' <<< "$out" && grep -q QA_PR_APP_PRIVATE_KEY <<< "$out" && echo 1)" "rc=$rc $out"
@@ -160,6 +169,9 @@ assert wo["concurrency"]["cancel-in-progress"] is False
 co, app, run = j["steps"]
 assert co["uses"].startswith("actions/checkout@") and "ref" not in co["with"], co          # workflow_run: main's commit
 assert co["with"]["fetch-depth"] == 0 and co["with"]["persist-credentials"] is False, co  # every branch fetched as data
+assert j["environment"] == "qa-pr-opener", j.get("environment")   # the key's main-only home (breaker M1)
+for k in ("workflow_run.event", "head_repository.full_name", "head_branch"):
+    assert k in wo["concurrency"]["group"], wo["concurrency"]   # a pull_request or fork run never displaces a push's
 assert re.fullmatch(r"actions/create-github-app-token@[0-9a-f]{40}", app["uses"]), app["uses"]
 assert app["with"] == {"app-id": "${{ vars.QA_PR_APP_ID }}", "private-key": "${{ secrets.QA_PR_APP_PRIVATE_KEY }}",
                        "permission-pull-requests": "write", "permission-contents": "read"}, app["with"]
@@ -209,9 +221,10 @@ print(f"export {env}; {step['run']}")
 PY
 ); out=$(cd "$T/main" && RUNNER_TEMP="$T" bash -c "$plan" 2>&1); }   # run in main's checkout
 
-branch claude/qa-wf; commit "$P/product/qa/reports/wf.md" "$QA_MSG"
+branch claude/qa-wf; put "$P/product/qa/pr-body/qa-wf.md" "From the branch's body file."; commit "$P/product/qa/reports/wf.md" "$QA_MSG"
 prs; wf push refs/heads/claude/qa-wf false o/r "$P/product/qa/reports/wf.md"
 ok "WORKFLOW: a qa push to a claude/ branch with no PR runs the trigger, then the opener, which opens the PR" "$(opened && [ "$(field .head)" = claude/qa-wf ] && [ "$(field .title)" = "qa: after-merge — R1.55 verdict" ] && echo 1)" "$out"
+ok "WORKFLOW: the body comes from the branch's file at the pushed commit, read from main's checkout" "$( [ "$(field .body | head -1)" = "From the branch's body file." ] && echo 1)" "$(field .body)"
 branch claude/app-wf; commit "$P/prototype/studio/src/a.ts" "qa: app change"
 prs; wf push refs/heads/claude/app-wf false o/r "$P/prototype/studio/src/a.ts"
 ok "WORKFLOW: a push of app code only does not trigger it" "$( ! opened && grep -q 'not triggered: paths' <<< "$out" && echo 1)" "$out"

@@ -3,7 +3,7 @@
 
 Reads every .github/workflows/*.yml (from the working tree, or from a git revision with --rev) and fails when a job
 that can hold a write token (any `write` scope or write-all in its own permissions, else the workflow's, else GitHub's
-default, counted as write) could run code from a pull request or a branch:
+default, counted as write; or that mints a GitHub App token, LAB-QAPR-2) could run code from a pull request or a branch:
 
   PR-controlled workflows (pull_request, or push to any branch but main: the branch's own copy of the file runs):
     W0  a write job that is not on ALLOW below: a new one is a reviewed change to this file, never silent;
@@ -12,7 +12,10 @@ default, counted as write) could run code from a pull request or a branch:
     W2  ... or keeps the token in .git/config (persist-credentials must be false);
     W3  a run: line names the product's files (ai-workers/, "$P/", "$S/", "$T/") outside that checkout's path;
     W4  a write job uses a local action or workflow (uses: ./...), the PR's code;
-    W5  a write job downloads an artifact into the workspace (no path:) or runs a file from one.
+    W5  a write job downloads an artifact into the workspace (no path:) or runs a file from one;
+    W6  the workflow names a secret other than GITHUB_TOKEN: the branch's copy runs, so it could print or send it (LAB-QAPR-2
+        breaker M1: a repository secret reaches every branch-pushed workflow; a key belongs in an environment that main's
+        workflow_run job names).
   Main's-code workflows that hold PR data (pull_request_target, workflow_run, issue_comment, pull_request_review,
   pull_request_review_comment: main's copy runs, with the token):
     T1  a checkout names the PR's code (head.sha/ref, refs/pull/, merge_commit_sha, workflow_run.head_*, another
@@ -44,6 +47,8 @@ SWITCH = re.compile(r"\bgit\b[^\n]*\b(checkout|switch|worktree|reset|restore|arc
 RUN_PR = re.compile(r"\b(npm|npx|node|bash|sh|zsh|python3?|tsx|make|source)\b[^\n]*(\s|^|[\"'])pr/")
 INJECT = re.compile(r"\$\{\{\s*github\.(event\.(pull_request\.(title|body|head\.ref|head\.label)|issue\.(title|body)"
                     r"|comment\.body|review\.body|review_comment\.body|workflow_run\.(head_branch|display_title|head_commit\.message))|head_ref)\s*\}\}")
+SECRET = re.compile(r"secrets\.(?!GITHUB_TOKEN\b)[A-Za-z_][A-Za-z0-9_]*")
+MINTS_APP_KEY = ("create-github-app-token",)   # an action that mints an App installation credential: the job can write
 PRODUCT = re.compile(r"(?<![\w/.-])(\./)?ai-workers/|\"?\$\{?[PST]\}?/")
 
 
@@ -65,6 +70,18 @@ def pr_controlled(trig):
     return False
 
 
+def strings(x):
+    """Every string value under x (keys too), comments excluded."""
+    if isinstance(x, dict):
+        for k, v in x.items():
+            yield str(k); yield from strings(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from strings(v)
+    elif isinstance(x, str):
+        yield x
+
+
 def writes(perm):
     """True when this permissions value can give any write scope (None: GitHub's default, counted)."""
     if perm is None:
@@ -83,10 +100,15 @@ def check(name, text):
     trig = triggers(doc)
     pr = pr_controlled(trig)
     trusted = bool(set(trig) & TRUSTED)
+    if pr:
+        named = sorted({m.group(0) for v in strings(doc) for m in SECRET.finditer(v)})
+        if named:
+            out.append(f"W6 {name}: names {', '.join(named)} in a workflow the PR or branch controls (its own copy runs)")
     for jid, job in (doc.get("jobs") or {}).items():
         job = job or {}
         perm = job["permissions"] if "permissions" in job else doc.get("permissions")
-        if not writes(perm):
+        app = any(a in str((st or {}).get("uses", "")) for st in job.get("steps") or [] for a in MINTS_APP_KEY)
+        if not writes(perm) and not app:
             continue
         where = f"{name} job {jid}"
         if pr and (name, jid) not in ALLOW:

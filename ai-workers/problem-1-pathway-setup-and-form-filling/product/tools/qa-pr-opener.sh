@@ -8,11 +8,14 @@
 #   2. every file the branch changes against origin/main (three-dot, renames split into delete + add) is a regular
 #      file under product/qa/, product/state/ or prototype/studio/tests/ (journeys, checks): no app code, no tools,
 #      no workflows, no symlinks or submodules;
-#   3. the branch has no open PR, and no PR someone closed without merging (their call stands).
+#   3. the branch has no open PR, no PR someone closed without merging (their call stands), and no merged PR of this
+#      very commit (a squash merge, then a re-run);
+#   4. the branch still points at that commit when the PR is opened (a later push has its own run; without this, a
+#      push of app code with another subject before this run would ride into the PR).
 # Title = that subject (cut to 256 characters). Body = product/qa/pr-body/<branch-slug>.md at the commit (slug: branch
 # minus "claude/", "/" -> "-") if present, text and under 60 KB; else the branch's commit messages (in a text block) plus
 # the "Done when:" and "Duplicate check:" lines of their bodies (their text in inline code), so no @-mention notifies
-# anyone and no "closes #n" closes anything.
+# anyone and no "closes #n" closes anything. The body file is the lane's own words, used as written.
 # It never labels and never approves (P-277: reviewer line, then label). An App token's PR starts the PR's checks.
 #   REPO=owner/name BRANCH=claude/x SHA=<sha> [BASE=main] GH_TOKEN=<token> bash product/tools/qa-pr-opener.sh
 # Needs git (a checkout with origin/<BASE> and $SHA fetched), gh, jq. It never prints the token. Tested by
@@ -25,6 +28,7 @@ TMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 skip() { echo "qa-pr-opener: no PR — $*"; exit 0; }
 
 case "$BRANCH" in claude/*) ;; *) skip "branch $BRANCH is not claude/**";; esac
+[[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "qa-pr-opener: SHA is not a full commit id"; exit 1; }
 # force-pushed or deleted before this run fetched: the newer push has its own run, and a deleted branch needs no PR
 git cat-file -e "$SHA^{commit}" 2>/dev/null || skip "commit $SHA is no longer on the branch (force-pushed or deleted)"
 subject=$(git log -1 --format=%s "$SHA") || { echo "qa-pr-opener: commit $SHA not readable"; exit 1; }
@@ -45,7 +49,7 @@ done < "$TMP/qa-pr-diff"
 
 owner=${REPO%%/*}
 prs=$(gh api -X GET "repos/$REPO/pulls" -f state=all -f head="$owner:$BRANCH" -f per_page=100 \
-  --jq '[.[] | select(.state == "open" or .merged_at == null) | "#\(.number) \(.state)"] | join(", ")') \
+  --jq '[.[] | select(.state == "open" or .merged_at == null or .head.sha == "'"$SHA"'") | "#\(.number) \(.state)"] | join(", ")') \
   || { echo "qa-pr-opener: could not list PRs for $BRANCH"; exit 1; }
 [ -z "$prs" ] || skip "the branch already has a PR ($prs)"
 
@@ -75,7 +79,11 @@ else
     done
   } > "$TMP/qa-pr-body"
 fi
-printf '\n<!-- Opened by qa-pr-opener.yml from %s (body: %s). No label, no approval (P-277). Checks start on the lane'"'"'s next push. -->\n' "$SHA" "$src" >> "$TMP/qa-pr-body"
+printf '\n<!-- Opened by qa-pr-opener.yml from %s (body: %s). No label, no approval (P-277). -->\n' "$SHA" "$src" >> "$TMP/qa-pr-body"
+
+ref=$(jq -rn --arg b "$BRANCH" '$b | split("/") | map(@uri) | join("/")')
+tip=$(gh api "repos/$REPO/git/ref/heads/$ref" --jq .object.sha 2>/dev/null) || tip=""
+[ "$tip" = "$SHA" ] || skip "the branch has moved on from $SHA (now ${tip:-gone}); the newer push has its own run"
 
 jq -n --arg t "${subject:0:256}" --arg h "$BRANCH" --arg b "$BASE" --rawfile body "$TMP/qa-pr-body" \
   '{title: $t, head: $h, base: $b, body: $body}' > "$TMP/qa-pr.json" || { echo "qa-pr-opener: could not build the request"; exit 1; }
