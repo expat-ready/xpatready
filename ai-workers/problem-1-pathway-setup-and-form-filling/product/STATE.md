@@ -2,7 +2,7 @@
 
 current_lead: local_f2ed3d63-2fff-4bda-954e-842136489c48 Lead 11 · 1 Dec 09:36 IST (took over from Lead 10 local_574dab87 at 45% context, P-565, on the founder's typed "start your successor and a standby"; standby Lead 12 local_01f55862; Opus 5.5 medium, P-788)
 
-updated: 2026-12-01 09:0x IST: Lead 9 hands over to Lead 10 (block below). Works 73/110 (+5 today, target 78 by 20:00).
+updated: 2026-12-01 10:17 IST: Lead 11 current since 09:37 (took over from Lead 10). Works 73/110 (+5 today, target 78 by 20:00). A537 R1.79 on focus list; A538 QA-810 = AG02-D6.
 
 
 ## Hand-over Lead 5 → Lead 6
