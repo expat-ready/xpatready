@@ -18,10 +18,11 @@ import { insertProposals } from "./proposals.ts";
 import { answerValues } from "./answer-values.ts";
 import { keyFor, refuseTakingOverReaders } from "./library-changes.ts";
 import { LibrarySources } from "./library-sources.ts";
+import { checkSource, KEY_PATTERN, LABEL_MAX } from "../../engine/eligibility-gates.ts";
 
 /** A rule that reads facts: where it sits, its key there, its sentence and its condition tree. */
-export type RuleRef = { kind: "form" | "question" | "requirement" | "rule" | "check" | "filing"; key: string; sentence: string; tree: unknown };
-const WORD: Record<RuleRef["kind"], string> = { form: "Form condition", question: "Question condition", requirement: "Document condition", rule: "Rule", check: "Check", filing: "Added filing" };
+export type RuleRef = { kind: "form" | "question" | "requirement" | "rule" | "check" | "filing" | "gate"; key: string; sentence: string; tree: unknown };
+const WORD: Record<RuleRef["kind"], string> = { form: "Form condition", question: "Question condition", requirement: "Document condition", rule: "Rule", check: "Check", filing: "Added filing", gate: "Eligibility gate" };
 /** The answer types a rule-only fact can take (the library's types; engine/snapshot.ts). */
 export const RULE_FACT_TYPES = Object.keys(VALUE_TYPE_TO_DATA_TYPE);
 /** A fact key as the rules write it: a subject group and a name (person.has_visa_refusal). */
@@ -111,7 +112,25 @@ export const AddRuleFact = z.object({
   meaning: z.string({ error: "Say what the fact means." }).trim().min(10, "Say what the fact means, in a sentence (10 characters or more).").max(500),
   valueType: z.enum(RULE_FACT_TYPES as [string, ...string[]], { message: `Choose the answer type: ${RULE_FACT_TYPES.join(", ")}.` }),
   values: ValueLabels,
+  /** AS-2d1 (R1.107; Lead 5's second answer on #3663): the eligibility gate being written that reads the fact. A gate
+   *  cannot be saved before the library has its fact (engine/eligibility-gates.ts checkGates), so the person gives the
+   *  gate here and `rule` names its key; its official source (or its Sample label) becomes the proposal's source. */
+  gate: z.object({ key: z.string(), label: z.string(), condition: z.record(z.string(), z.unknown()), source: z.unknown().optional() }, { error: "Give the gate as its key, label, rule and source." }).strict().optional(),
 }).strict();
+
+/** AS-2d1: a gate given with the add, as a rule that reads facts, or the refusal in words. Its source is required: an
+ *  official page (address, section, quote, date read) or the Sample label (AGENTS rule 4). */
+export function gateRule(g: { key: string; label: string; condition: Record<string, unknown>; source?: unknown }, today = new Date().toISOString().slice(0, 10)): { rule?: RuleRef; source?: { url: string; section: string; quote: string; date: string } | { sample: true }; problem?: string } {
+  const key = g.key.trim(), label = g.label.trim();
+  if (!KEY_PATTERN.test(key) || key.length > 80) return { problem: `"${key}" is not a gate key: lower-case words joined by dots or underscores, at most 80 characters.` };
+  if (label.length < 2 || label.length > LABEL_MAX) return { problem: `Give the gate a label of 2 to ${LABEL_MAX} characters: what a person reads beside its result.` };
+  const src = checkSource(g.source, today);
+  if (src.problem) return { problem: src.problem };
+  if (!src.source) return { problem: "A gate's fact is added with the gate's source: its official page (the address, the section, the words quoted and the date read) or the Sample label." };
+  const s = src.source;
+  const cites = "sample" in s ? "source: Sample" : `source: ${s.url}, ${s.section}, "${s.quote}", read ${s.date}`;
+  return { rule: { kind: "gate", key, sentence: clip(`${WORD.gate} ${key}: ${label} (${cites})`), tree: g.condition }, source: s };
+}
 
 /** The add by a rule's key (Day-0 acceptance C3.6, P-158 (5)): the person names the rule and says the fact in words;
  *  the system builds the key (subject.name), so a typed key is refused. A name close to a live field's needs a reason. */
@@ -154,9 +173,10 @@ export class RuleFacts {
     ]);
     const rules = rulesOf(snapshot);
     const library = new Set(fields.map((f) => f.canonicalFieldKey));
-    const missing = missingRuleFacts(rules, library, new Set(derived.map((d) => d.derivedKey)));
+    const worked = new Set(derived.map((d) => d.derivedKey));
+    const missing = missingRuleFacts(rules, library, worked);
     const waitingFor = new Map(waiting.map((w) => [String((w.work as { ruleFact?: unknown } | null)?.ruleFact ?? ""), w.id]));
-    return { rules, library, missing, waitingFor };
+    return { rules, library, missing, waitingFor, worked };
   }
 
   /** The facts this combination's rules need that no form asks, with the rules that read each and any waiting proposal. */
@@ -176,8 +196,13 @@ export class RuleFacts {
     const b = parsed.data!;
     const values = answerValues(b.valueType, b.values);
     const c = await this.combination(id);
-    const { rules, library, missing, waitingFor } = await this.state(c);
-    const rule = rules.find((r) => r.key === b.rule);
+    const { rules: saved, library, missing, waitingFor, worked } = await this.state(c);
+    // AS-2d1: a gate given with the add is the rule; it is not saved yet, so it counts beside the combination's rules.
+    const given = b.gate ? gateRule(b.gate) : null;
+    if (given?.problem) fail(`The gate ${b.gate!.key.trim()}: ${given.problem}`);
+    if (given && given.rule!.key !== b.rule) fail(`Name the gate's own key as the rule (${given.rule!.key}).`);
+    const rules = given ? [...saved, given.rule!] : saved;
+    const rule = given ? given.rule : rules.find((r) => r.key === b.rule);
     if (!rule) fail(`No condition, rule or check "${b.rule}" in this combination: a fact no form asks is added only for a rule that reads it.`);
     if (!factsRead(rule!.tree).includes(b.fact)) fail(`${rule!.sentence.split(":")[0]} does not read ${b.fact}: name the rule that needs it.`);
     const ruleValues = ruleValuesKnown(rules.filter((r) => factsRead(r.tree).includes(b.fact)), b.fact, values);
@@ -189,7 +214,7 @@ export class RuleFacts {
     // m7 (review c36 r3): one waiting item per name across the workspace, as on the add by a rule's key.
     if (await this.db.proposalItem.findFirst({ where: { workspaceId: c.workspaceId, kind: "field", status: "waiting", identityKey: normalizeLabel(b.label) }, select: { id: true } }))
       fail(`A proposal to add "${b.label}" is already waiting on To review › Proposals: decide it there.`, HttpStatus.CONFLICT);
-    if (!missing.some((m) => m.fact === b.fact)) fail(`${b.fact} is a derived fact, worked out from others: it is not asked.`, HttpStatus.CONFLICT);
+    if (!missing.concat(given ? missingRuleFacts([given.rule!], library, worked) : []).some((m) => m.fact === b.fact)) fail(`${b.fact} is a derived fact, worked out from others: it is not asked.`, HttpStatus.CONFLICT);
     if (!FACT_KEY.test(b.fact)) fail(`The rule reads "${b.fact}", which is not a fact key (group.name): correct the rule first.`);
     if (waitingFor.has(b.fact)) fail(`A proposal to add ${b.fact} is already waiting on To review › Proposals: decide it there.`, HttpStatus.CONFLICT);
     const subject = b.fact.split(".")[0];
@@ -209,9 +234,10 @@ export class RuleFacts {
     const [proposalId] = await insertProposals(tx, c.workspaceId, [{
       kind: "field", runId: job.id, step: "rule_fact", scope: { formEdition: null, combinationId: c.id }, landsOn: "library", reuse: { match: "new", existingKey: null },
       payload: { kind: "field", label: b.label, aliases: [], meaning: b.meaning, valueType: b.valueType, subject, ...(values ? { values } : {}), formBox: null },
-      source: { file: `rule ${rule!.key} (${c.combinationKey})`, sha256, edition: null, page: null, quote: rule!.sentence, quoteFound: true, rule: { key: rule!.key, sentence: rule!.sentence } },
+      // AS-2d1: a gate's fact carries the gate's official page and the words quoted there (or its Sample label).
+      source: { file: given?.source && "url" in given.source ? given.source.url : `rule ${rule!.key} (${c.combinationKey})`, sha256, edition: null, page: null, quote: given?.source && "quote" in given.source ? given.source.quote : rule!.sentence, quoteFound: true, rule: { key: rule!.key, sentence: rule!.sentence } },
       rounds: { draft: null, check: null },
-      rules: [{ rule: "named_rule_reads_fact", passed: true, why: null }, { rule: "not_in_library", passed: true, why: null }],
+      rules: [{ rule: "named_rule_reads_fact", passed: true, why: null }, { rule: "not_in_library", passed: true, why: null }, ...(given ? [{ rule: "gate_cited_or_sample", passed: true, why: null }] : [])],
       agreement: "rules_only", confidence: "check", reason: "Added for a rule, with a meaning a person wrote: a second person checks the name and meaning.",
       origin: "rules", identity: { key: normalizeLabel(b.label), near: [], nearReason: null }, relatesTo: null, revision: null, basis: "SAMPLE",
       work: { ruleFact: b.fact, ruleKind: rule!.kind, ruleValues }, // review m-r3a: re-checked at landing
