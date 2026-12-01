@@ -173,3 +173,15 @@ Verdict: Approve 277dbeda616cd36136a30df7eff5fc44640fd233
 Scope: 277dbeda6 to a1e249e6c. That is the records commit 89c333522 (round 4 records only: break-report.md, the journey-test report and this file) and the merge of part 2's new head 3226c5754. I compared part 3's own change from part 2 then (`cd73d1b74..277dbeda6`) with now (`3226c5754..a1e249e6c`), file by file. All 13 code and test files are identical, and only the three record files gained their round 4 sections. No old migration stamp appears in code. The coordinator ran check_pf22v_saved_views: 40/40. The journey score is unchanged: **9.4 / 10, pass**. Open Minors are unchanged (R3-2, R4-m1, the per-view queries, the screen honouring `empty`).
 
 Verdict: Approve a1e249e6cb62e2fd19980adaba07b9a6c09321fc
+
+## Round 6 (diff-only, 1 Dec 2026, a fresh Opus reviewer): head `f9adaeeb3a236248375fd0d5f355b9330ab9ffd1`
+Scope: 4fc29f8fb (the last Approve) to f9adaeeb3: 6249e85f2 (CodeQL js/polynomial-redos fixed with `rangeOf`, a plain `indexOf("..")` split; SavedViewPort's contract, PF-0c), b6c4ce678 (an automatic merge of #3860's approved head 63f37280e: `git merge-tree --write-tree 6249e85f2 63f37280e` equals the commit's tree; no PF-22v file changed by it) and f9adaeeb3 (the V3 fail case for the share check on a change).
+* Ran: `check-port-contracts.mjs` 0 problems (37 ports); `utc-day-check.py origin/main..HEAD` ok; `migration-slots.py check` PASS (0 new); `check_pf22v_saved_views.ts` 61 passed, 0 failed.
+* `rangeOf` matches the old pattern on "..", "a..", "..b", "1..2..3" and padded ends. On 40,000 × "..a" plus a line break the old pattern took 5.4 s and `rangeOf` 0.03 ms, so the 50 ms test is not vacuous and has a wide margin on CI.
+* The contract covers every promise of `ports/saved-views.ts` and everything the old V1 checked; it runs on fakeSavedViews, ListRegistry and SavedViewRegistry; the DW3 `Twice` registry fails exactly the second-registration case.
+* The new V3 case reaches only `service.ts:164`; with that check removed the PATCH answers 200 and the view becomes shared, so both of its assertions fail.
+* The deviation (merging part 2's head without a conflict) holds: without it this PR fails the two rules part 2 fixed, and no PF-22v line moves.
+* Nit 1 (`filter.ts:41`): "same meaning" is not quite true for a value with a line break. The old pattern never split it (refused as not a number); `rangeOf` splits it (`1..5\n` filters 1 to 5). Narrower than nothing, never wider; recorded in the PR body, no code change.
+
+Verdict: Approve f9adaeeb3a236248375fd0d5f355b9330ab9ffd1
+Reviewer: Approve f9adaeeb3a236248375fd0d5f355b9330ab9ffd1
