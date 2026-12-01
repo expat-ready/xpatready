@@ -55,3 +55,32 @@ The panel opens with an empty amount and no word that the request is already pai
 - **Keyboard:** Tab reaches the action; focus goes into the panel; Enter records; Escape closes and focus returns to the opener. An empty reason is refused, with focus on the field.
 - **390 px, 1024 px and 1440 at 200 %:** no sideways scroll; axe finds 0 serious issues on the page, panel and dialog; Record and Send stay visible. No page errors.
 - **Not a finding:** a double POST of a new request through the API makes two requests. This is the documented G20 departure.
+
+## Round 2
+
+Head `293b7b1918d3293d553cc0ecb3029ab467a292ea`, read as `git diff 6c4cff9..293b7b1`. Tested on isolated copy `fo7s3a3bk2` on :4768 (never :4400), with `AI_LIVE=off PLATFORM_IDENTITY=local`, stopped at the end. The PR's own check passed 33/33 on this copy. The branch later moved to `f1768f086`, which adds only review records; the code is the same.
+
+**Verdict: pass.** Every round-1 Blocker and Major is fixed. Two new Minors, both small. The M2 race between the re-read and the POST remains: it is with the tech lead (the route) and not counted here.
+
+### Round-1 findings, re-tried
+- **M1, fixed.** Trust account picked, answer set to No, Record → "This firm doesn't hold client money in trust, so a payment can't be received into trust. Nothing was saved." No payment was written. See R2-m2 for what happens next.
+- **M2, fixed (route race left with the tech lead).** With the Cancel dialog open, CAD 50.00 landed elsewhere, then Cancel request → "CAD 50.00 has been paid on DR-0001, so it is not cancelled. Nothing was changed." The request stays Part paid in the database. Cancelled elsewhere first → "DR-0002 is already cancelled. Nothing was changed."
+- **m1, fixed.** On the client's page, the answer turned No with the deposit panel open, then Record → the panel stays and shows "This firm no longer takes money into trust … Nothing was saved." Nothing written; the two actions are hidden behind the panel. See R2-m1 for the close.
+- **m2 and n2, fixed.** Waiting request: only Cancel request…. Sent and Part paid: Record trust deposit… is offered. Paid: no actions, and the panel keeps its receipt.
+- **m3, fixed.** After a cancel, focus goes to the "Saved … is cancelled" notice.
+- **n1, unchanged.** FO-7t's API text (the stray backtick); not this PR's code.
+
+### New in round 2
+#### R2-m1 (Minor): focus still falls to `<body>` in three other places where the opener is gone
+- After a deposit that pays the request in full → Done. Record trust deposit… has gone, so `returnFocus={() => depOpener.current}` returns null (`detail.tsx:78`).
+- After the Cancel dialog refuses because money is paid → Escape (Discard? Yes). Cancel request… has gone, and the said notice does not exist, so `cancelOpener.current ?? saidBox.current` is null (`detail.tsx:80`).
+- On the client's page, after the answer turned No and the panel shows the refusal → Close. The opener row is hidden (`actions.tsx:24`).
+- This is the same pattern as m3 (WCAG 2.4.3). By contrast, a part-paid Done returns focus to Record trust deposit… as it should.
+
+#### R2-m2 (Minor): after the M1 refusal, Record payment is a dead end
+- Steps: Trust account picked, answer turned No, Record → refused (correct). The "Received into" group is now hidden, because the answer is No.
+- Actual: the hidden pick is still TRUST (`record-payment.tsx:93`, `into === "TRUST"`). Every further Record sends trust again and gets the same refusal. The person cannot change the pick in the panel; only closing and reopening clears it. Nothing wrong is written.
+
+### Held in round 2
+- A lost answer on a deposit, then reload → the request reads Paid with no actions (one deposit).
+- No page errors in any tab.
