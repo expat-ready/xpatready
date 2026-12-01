@@ -2,11 +2,13 @@
 
 Cloud qa, Opus 5.5 medium, for Lead 9. Main head 9960e49ef, the merge of #3633 (FO-7c part 2a, the pay link and pay door on the fake rail). GitHub's runners, live AI off, no model call, no processor call, US$0.
 
-## Verdict: Partial, parts missing: FO-6j, FO-7c part 2b, FO-7s2 part 2 (no verdict, P-606)
+## Verdict: Partial, parts missing: FO-6j (no verdict, P-606); FO-7c's payment record and a pay page asked of the tech lead
 
 #3633 does not complete R1.61. Its body says "R1.61's last part is FO-6j (one link, sign then pay), a separate PR: no `Completes:` line here". It also says "No money is recorded here (part 2b)" and "the pay page is FO-7s2 part 2".
 
 BACKLOG's FO-6j row ("one single-use link that, once signed, answers the client's invoice and offers Pay (j_61 W4-W8) … a link forwarded after use or expired is refused in words") has not merged. Main has only the row (56d3dc361).
+
+**Not settled, asked of the tech lead:** #3633 and the lane plan (`design/lane-plan-48h-2026-11-30.md`: "FO-6j carries `Completes: R1.61`") call FO-6j the last part. But j_61 W5 needs "one CARD payment recorded from the processor's event", and #3633 says "No money is recorded here (part 2b)". FO-6j's row waits only on FO-6cs and FO-7c part 2a. FO-7c is a named R1.61 part (MVP-CHECKLIST row 61: "FO-6, FO-7c"); its later part (BACKLOG row FO-7c; #3633 calls it part 2b) looks needed too. #3633 also says the pay page is FO-7s2 part 2, but FO-7s2 is row 57's part, not a named R1.61 part. Question for the tech lead: does R1.61 also wait on FO-7c's payment record (part 2b) and a pay page, or does FO-6j bring them?
 
 ## Evidence
 
@@ -21,7 +23,8 @@ BACKLOG's FO-6j row ("one single-use link that, once signed, answers the client'
 - **W1:** Send makes one live signing request for version 2. The client's email holds exactly one link: a signing link, and no separate pay link.
 - **W2 (by screens):** the link opens the agreement to sign, names the firm, and shows no card form.
 - **W3:** the email code, consent, and the signing session work. The client signs, and the request reads CLIENT_SIGNED.
-- **W6 and W7 (API):** the used link, and the same link forwarded after use, both answer `SIGNED` with "This agreement has been signed.". Neither sends a new code nor opens a session, and neither shows personal data.
+- **W6 (API):** the used link answers `SIGNED` with "This agreement has been signed.", sends no new code, opens no signing session, and shows no personal data.
+- **W7 (API):** the same link forwarded after use answers the same way: no code is sent (409), and consent is refused (422).
 - There is no page error.
 
 ### What fails, and the part each needs
@@ -29,23 +32,23 @@ BACKLOG's FO-6j row ("one single-use link that, once signed, answers the client'
 |---|---|---|
 | W4 (API): after the signature, the same link answers the invoice to pay | `{"state":"SIGNED","message":"This agreement has been signed."}`: no invoice number or amount (INV-0001, 25000 expected) | FO-6j |
 | W4 (screens): the link's page shows the invoice and offers Pay | "This agreement has been signed." | FO-6j (FO-6cs's page, Pay step) |
-| W5: the client pays the open amount by card through the link; one CARD payment recorded | no pay step on the link | FO-6j, FO-7c part 2b (records the money), FO-7s2 part 2 (the pay page) |
+| W5: the client pays the open amount by card through the link; one CARD payment recorded | no pay step on the link | FO-6j; and the payment record (FO-7c part 2b per #3633) and a pay page (FO-7s2 part 2 per #3633), asked of the tech lead |
 | W6 (screens): the used link refused in words as signed **and paid** | "This agreement has been signed.", `paid: false` | FO-6j (the "used" state after payment) |
 | W7 (screens): the forwarded used link refused | same as W6 | FO-6j |
-| W8: an expired link refused in words ("expired"), no code, no Sign | 404 "This link does not work." | FO-6j ("expired is refused in words") |
+| W8: an expired link refused in words ("expired"), no code, no Sign | 404 "This link does not work." | **not a missing part: a journey defect, fixed in this PR** (below) |
 
-On W8: "This link does not work." is said in words, but the journey and FO-6j's row ask for "expired". When FO-6j lands, its own check should settle which wording applies. I have not logged it as a bug, because the part that owns it has not merged.
+On W8 (fresh reviewer's finding): the failure came from the journey's own stand-in token. `tests/journeys/j_61.ts` built the expired link's token as `randomBytes(24).toString("base64url")` (32 characters, no firm id). Main's door accepts only `TOKEN_SHAPE` (`front-office/signing/door.ts:35`: the firm id's 32 hex digits, a dot, 43 base64url characters) and answers anything else with its one 404 "This link does not work." before it reads the expiry. On a well-formed token, main already refuses an expired link in words (`door.ts:77`: `EXPIRED`, "This link has expired. Ask <firm> to send the agreement again."). This PR writes the stand-in token in the door's shape. The PR's own walk of j_61 shows whether W8 then passes on main's code. qa owns the fix (the lane plan's "align j_61 W6-W8 to FO-6's door states"); it is not FO-6j's.
 
 #3633's own pay link (staff make a no-login pay link; the client gets a card page for the amount due) has no screen yet ("On the demo: nothing visible yet"). So it cannot be walked by screens; its API checks are in `check_fo7c_pay_link.ts` (#3633's suites).
 
 ## Clauses (qa/clauses.tsv)
 All three stay **not**: the signing half holds, but each clause names the paying half or the joined link.
 - 1 "One link opens the document to sign, then the invoice to pay": the second half fails.
-- 2 "it works once and expires": the expired link is not refused as expired.
+- 2 "it works once and expires": works once holds for signing only. The expiry was not tested on main, because W8's token was malformed (fixed here). The joined sign-then-pay link waits on FO-6j.
 - 3 "a used or forwarded-after-use link refused in words": holds for signing only. "Signed and paid" waits on FO-6j.
 
 ## Bugs
-- No new bug. There is no open Major on R1.61.
+- No new product bug. There is no open Major on R1.61. W8's malformed stand-in token is a journey defect, fixed in this PR.
 - **QA-803, the tech lead's ruling (Lead 9, 1 Dec 06:2x IST), recorded here:** R1.64's row says "A dropped upload resumes where it stopped (tus)" with no carve-out, so every upload door counts (staff, checklist, client). R1.64 stays Partial until CS-D1 parts 2 and 3 merge. QA-803 is now the record of that ruling and is kept open until then.
 
 ## Not tested
