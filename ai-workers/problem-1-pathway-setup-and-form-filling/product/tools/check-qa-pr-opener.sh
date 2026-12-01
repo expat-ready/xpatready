@@ -103,4 +103,46 @@ assert "push" in j["if"] and "pull_request" in w["jobs"]["test"]["if"]   # only 
 assert w["concurrency"]["cancel-in-progress"] is False
 PY
 )" "see the python error above"
+# The workflow itself, on a simulated event: its trigger (branches + paths globs), the open job's `if`, its env with the
+# ${{ github.* }} values filled in, then its own `run:` line in the fixture copy. wf EVENT REF DELETED CHANGED-FILE...
+mkdir -p "$R/$P/product/tools" && cp "$TOOLS/qa-pr-opener.sh" "$R/$P/product/tools/" && echo "$P/product/tools/" >> "$R/.git/info/exclude"   # untracked: not in the branch diff
+wf() { : > "$FX/log"; local plan; plan=$(python3 -I - "$W" "$@" <<'PY'
+import fnmatch, re, shlex, sys, yaml
+wfile, event, ref, deleted, *changed = sys.argv[1:]
+w = yaml.safe_load(open(wfile)); on = w[True] if True in w else w["on"]
+def glob(pat, path):   # GitHub filter globs: ** crosses "/", * does not
+    rx = re.escape(pat).replace(r"\*\*", "\0").replace(r"\*", "[^/]*").replace("\0", ".*")
+    return re.fullmatch(rx, path) is not None
+trig = on.get(event)
+if trig is None: print("echo 'not triggered: no such event'"); sys.exit()
+branch = ref.removeprefix("refs/heads/")
+if event == "push":
+    if not any(glob(b, branch) for b in trig.get("branches", ["**"])): print("echo 'not triggered: branch'"); sys.exit()
+    if "paths" in trig and not any(glob(g, f) for g in trig["paths"] for f in changed): print("echo 'not triggered: paths'"); sys.exit()
+ctx = {"github.event_name": event, "github.event.deleted": deleted == "true", "github.token": "fake-token",
+       "github.repository": "o/r", "github.ref_name": branch, "github.ref": ref, "github.sha": "HEAD",
+       "github.event.repository.default_branch": "main"}
+job = w["jobs"]["open"]
+cond = job["if"].strip().removeprefix("${{").removesuffix("}}").strip()
+expr = re.sub(r"github\.[\w.]+", lambda m: repr(ctx[m.group(0)]), cond).replace("&&", " and ").replace("!", " not ").replace("'", '"')
+if not eval(expr.replace(" not =", "!=")): print("echo 'job skipped by its if'"); sys.exit()
+step = job["steps"][-1]
+val = lambda v: re.sub(r"\$\{\{\s*([\w.]+)\s*\}\}", lambda m: str(ctx[m.group(1)]), str(v))
+env = " ".join(f"{k}={shlex.quote(val(v))}" for k, v in step["env"].items())
+print(f"export {env}; export SHA=$(git rev-parse \"$SHA\"); {step['run']}")
+PY
+); out=$(cd "$R" && RUNNER_TEMP="$T" bash -c "$plan" 2>&1); }
+
+branch claude/qa-wf; commit "$P/product/qa/reports/wf.md" "$QA_MSG"
+prs; wf push refs/heads/claude/qa-wf false "$P/product/qa/reports/wf.md"
+ok "WORKFLOW: a qa push to a claude/ branch with no PR runs the open job, which opens the PR" "$(opened && [ "$(field .head)" = claude/qa-wf ] && [ "$(field .title)" = "qa: after-merge — R1.55 verdict" ] && echo 1)" "$out"
+branch claude/app-wf; commit "$P/prototype/studio/src/a.ts" "qa: app change"
+prs; wf push refs/heads/claude/app-wf false "$P/prototype/studio/src/a.ts"
+ok "WORKFLOW: a push of app code only does not trigger it" "$( ! opened && grep -q 'not triggered: paths' <<< "$out" && echo 1)" "$out"
+prs; wf push refs/heads/main false "$P/product/qa/reports/wf.md"
+ok "WORKFLOW: a push to main does not trigger it" "$( ! opened && grep -q 'not triggered: branch' <<< "$out" && echo 1)" "$out"
+prs; wf push refs/heads/claude/qa-wf true "$P/product/qa/reports/wf.md"
+ok "WORKFLOW: a branch deletion skips the open job" "$( ! opened && grep -q 'job skipped' <<< "$out" && echo 1)" "$out"
+prs; wf pull_request refs/heads/claude/qa-wf false
+ok "WORKFLOW: a pull_request event never runs the open job" "$( ! opened && grep -q 'job skipped' <<< "$out" && echo 1)" "$out"
 finish
