@@ -41,7 +41,7 @@ if (!owner || !officer) process.exit(1);
 const list = await call("GET", "?kind=fo_prospect", officer);
 ok("PF-22a full app: GET /api/platform/custom-fields?kind=fo_prospect answers 200 with a list for any staff member", list.status === 200 && Array.isArray(list.body?.fields) && list.body?.limit === 50, list);
 const noAuth = await fetch(`${BASE}/api/platform/custom-fields?kind=fo_prospect`);
-ok("PF-22a full app: no sign-in → 401", noAuth.status === 401, noAuth.status);
+ok("PF-22a full app: no sign-in → 401", noAuth.status === 401);
 
 // Wrong role
 const byOfficer = await call("POST", "", officer, { kind: "fo_prospect", label: "Budget qa", type: "NUMBER" });
