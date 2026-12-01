@@ -61,3 +61,40 @@ A real screen reader, and an intended user's unaided walk (D17 and D20 stay with
 **Verdict: Block** until I1 is fixed (risky PR). To fix: I1. In REVIEW.md §4 words, this is Changes: an open Important with a clear fix.
 
 Reviewer: Changes ce187debb793613a7717d7796960212d09acba4c
+
+---
+
+## Round 2 (diff only): `git diff ce187debb..20246370f`, head `20246370f38c96fa55b06e7b557192944a907ef7`
+Same reviewer, 1 Dec 2026. I read only the commits since `ce187debb`, under REVIEW.md §6.2.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing** (new in this round; round 1's items are referred to by number).
+
+**Suites on my own copy** (fo7s3arv2 :4763, never :4400; live AI off):
+* `check_fo7s3a_p2_trust_browser.ts`: **34/34, exit 0**.
+* My round-1 probe, re-run on this head, now gives:
+  * **The answer read fails (500) with the firm at Yes:** the pick is hidden and Record is disabled. Enter in the form does not submit, and **no payment is written** (before, it was OPERATING). The panel says "This firm's payment settings could not be loaded, so this payment can't be recorded yet. Nothing was saved." with Try again.
+  * **Stale answer:** the page was loaded while the answer was No and the firm was then set to Yes. On reopening, the panel reads the answer again and shows the pick.
+* The copy is stopped.
+
+### Round-1 items
+* **I1: fixed, at the root cause.** `record-payment.tsx` now treats an answer that is loading, refreshing or failed as unknown (`answerKnown = isSuccess && !isFetching`, about line 39).
+  * The answer is read again on every opening (`:40`).
+  * `trustOn` needs a known answer, and both `send()` (`:66`) and Record (`:112`) refuse while it is unknown.
+  * New line R5 proves it. Without the fix, the walk stops at the missing `[data-pay-settings-error]`, so the line fails.
+  * A refetch that fails after an earlier success flips the query to error, so the guard closes, not opens.
+  * This was a risky-PR Important, and it is now fixed.
+* **N1: fixed.** The download failure is titled "No receipt" (`payments/detail.tsx:47` and `:63`).
+* **N2: resolved.** The BR-10 departure is named in the header of `payments/detail.tsx` (lines 7-9) and in PR comment 7298542832.
+
+### Breaker fixes in the same diff (checked, no finding)
+* **M2:** `question.tsx` reads the answer again before the PUT. An answer already given elsewhere shows "Already answered" and changes nothing (new Q2 fail line). The API's held-money words show after No (Q3).
+* **m1:** a retry after "No answer yet" sends `sentIntoRef` again. KEY_USED in that state says the payment "may already be recorded".
+* **n1:** choosing Card terminal clears a Trust pick (R2 fail line). A ref guard stops a double Yes or No.
+
+### New in round 2
+**N3. Nit: two notices that contradict each other after "No answer yet".** Bug class: **contradictory state message**. `record-payment.tsx:93` sets `unsure`, then invalidates `["fo","money"]`. If the network is still down, the answer read fails, and the new notice at `:143` ("… can't be recorded yet. Nothing was saved.") shows above the `:144` warning ("this payment may already be recorded"). Record also stays off until the answer read works, although the retry only needs `sentIntoRef`. Money is not at risk: the retry uses the same key, so the API answers it once at most.
+* Fix: while `unsure`, drop "Nothing was saved" from the settings notice, or let the unsure retry skip the `answerKnown` check.
+
+**Verdict: Approve** on `20246370f38c96fa55b06e7b557192944a907ef7`. No Important is open, and the one risky-PR Important (I1) is fixed and verified. N3 is a Nit.
+
+Reviewer: Approve 20246370f38c96fa55b06e7b557192944a907ef7
