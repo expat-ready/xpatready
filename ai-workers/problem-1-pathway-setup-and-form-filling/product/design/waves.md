@@ -48,7 +48,7 @@ In-flight work outside Waves 1-2 finishes its current PR and stops: R1.76 (#2320
 <!-- waves.py gen: start (generated from design/waves.tsv and qa/CAPABILITIES.md; edit waves.tsv, then run tools/waves.py gen) -->
 ## Waves as code (B204)
 
-Now: 67 Works, 27 Not built, 16 Partial; active wave 1; lane starts open for waves 0, 1, 2; R1.95 by note.
+Now: 73 Works, 25 Not built, 12 Partial; active wave 1; lane starts open for waves 0, 1, 2; R1.1 by note; R1.5 by note; R1.95 by note.
 
 ### Wave 0: Proven before the waves (fixes only) (12)
 
@@ -66,13 +66,13 @@ Now: 67 Works, 27 Not built, 16 Partial; active wave 1; lane starts open for wav
 | J0 | R1.4 (Works), R1.8 (Works) |
 | J1 | R1.80 (Works) |
 | J2 | R1.100 (Works) |
-| J3 | R1.45 (Partial), R1.47 (Works) |
-| J4 | R1.26 (Works), R1.28 (Works), R1.30 (Works), R1.33 (Works), R1.35 (Partial) |
+| J3 | R1.45 (Works), R1.47 (Works) |
+| J4 | R1.26 (Works), R1.28 (Works), R1.30 (Works), R1.33 (Works), R1.35 (Works) |
 | J5 | R1.37 (Works), R1.40 (Works), R1.41 (Works) |
-| J6 | R1.55 (Partial), R1.61 (Partial) |
-| J7 | R1.72 (Works), R1.74 (Works), R1.76 (Partial), R1.77 (Works), R1.79 (Not built) |
+| J6 | R1.55 (Works), R1.61 (Partial) |
+| J7 | R1.72 (Works), R1.74 (Works), R1.76 (Works), R1.77 (Works), R1.79 (Works) |
 | J8 | R1.67 (Works) |
-| J9 | R1.56 (Partial), R1.58 (Partial), R1.60 (Not built), R1.111 (Not built) |
+| J9 | R1.56 (Works), R1.58 (Partial), R1.60 (Not built), R1.111 (Not built) |
 | J10 | R1.87 (Partial), R1.109 (Works) |
 
 ### Wave 2: Next (29)
@@ -85,7 +85,7 @@ Now: 67 Works, 27 Not built, 16 Partial; active wave 1; lane starts open for wav
 | J4 | R1.27 (Works), R1.31 (Works), R1.32 (Works), R1.36 (Not built), R1.106 (Partial), R1.107 (Not built), R1.108 (Works), R1.110 (Works) |
 | J5 | R1.42 (Works) |
 | J7 | R1.62 (Not built), R1.75 (Not built) |
-| J8 | R1.64 (Not built) |
+| J8 | R1.64 (Partial) |
 | J9 | R1.59 (Works) |
 | J10 | R1.34 (Not built) |
 
@@ -114,7 +114,7 @@ Now: 67 Works, 27 Not built, 16 Partial; active wave 1; lane starts open for wav
 | J9 | R1.57 (Not built) *, R1.96 (Works) |
 | J10 | R1.86 (Works), R1.88 (Works), R1.97 (Not built) *, R1.105 (Partial) * |
 
-\* R1.1: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.5: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.15: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.22: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.43: held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.52: held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.54: held: vendor sandbox + P-561 (only an allow: note written the day the founder unblocks opens it); R1.57: held: Stripe test keys (only an allow: note written the day the founder unblocks opens it); R1.66: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.91: held: Stripe test keys (only an allow: note written the day the founder unblocks opens it); R1.95: allow: running P-872 lane; waiting on question 8, back to wave 2 when answered (waves review 30 Nov); R1.97: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.98: waiting on Question 1 and QA-604; R1.105: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.112: held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.113: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.114: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.115: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.116: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.117: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.118: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.119: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.120: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.121: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1)
+\* R1.1: allow: founder A502/A503 Stage 1 real product path, AWS unblocked (P-875), go typed 30 Nov 15:0x IST (A511, P-879); R1.5: allow: founder A502/A503 Stage 1 real product path, AWS unblocked (P-875), go typed 30 Nov 15:0x IST (A511, P-879); R1.15: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.22: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.43: held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.52: held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.54: held: vendor sandbox + P-561 (only an allow: note written the day the founder unblocks opens it); R1.57: held: Stripe test keys (only an allow: note written the day the founder unblocks opens it); R1.66: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.91: held: Stripe test keys (only an allow: note written the day the founder unblocks opens it); R1.95: allow: running P-872 lane; waiting on question 8, back to wave 2 when answered (waves review 30 Nov); R1.97: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.98: waiting on Question 1 and QA-604; R1.105: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.112: held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.113: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.114: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.115: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.116: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.117: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.118: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.119: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.120: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.121: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1)
 
 <!-- waves.py gen: end -->
 
