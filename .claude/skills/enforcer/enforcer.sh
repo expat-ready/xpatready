@@ -130,17 +130,29 @@ print(" ".join(new) + (" (+%d older than 24 h)" % old if old else ""))' "$W/sle.
   else fail C04 approved-stuck "${s# } -> Lead: requeue, label, re-run the red part, or Ready for review + Lead read + label"; fi
 fi
 
-# C05 no builder in claude.ai waiting over 15 min (the Lead's saved app view, app-view-json.py; the view itself must be
-# under 15 min old, else nobody can tell).
-AV="$MAIN/$P/state/app-view-latest.txt"
+# C05 no lane waiting on the Lead (the Lead's saved app view, app-view-json.py). Waiting = state need_input, or a
+# "needs:" ask that is not none (an "open my PR" or "post the Reviewer line" ask counts: founder, 1 Dec 09:2x IST, desk
+# inbox). A row parked in state/lanes-parked.tsv is left out only while the park is newer than its last message; the
+# Lead, Founder desk and Enforcer sessions are not lanes. Over 15 min: the Lead; over 30 min: red to the founder.
+# The view must be under 15 min old, else nobody can tell (over 30 min old: red).
+AV="$MAIN/$P/state/app-view-latest.txt"; PARK="$MAIN/$P/state/lanes-parked.tsv"
 if python3 -I "$T/app-view-json.py" "$AV" "$W/av.json" >/dev/null 2>&1; then
   vt=$(ep "$(sed -n '1s/.* epoch \([0-9][0-9]*\)$/\1/p' "$AV")"); vage=$(( (NOW - vt) / 60 ))
-  if [ "$vt" -eq 0 ]; then fail C05 builder-waiting "unreadable: the app view's saved time is missing, not an epoch or in the future -> Lead: save the app view again"
-  elif [ "$vage" -gt 15 ]; then fail C05 builder-waiting "app view $vage min old, waits unseen -> Lead: read claude.ai/code with app-view.js and save it (lead-watch.sh app-view-read)"
-  else w=$(jq -r '[.lanes[] | select(.state == "need_input" and ((.idle_min // 0) + '"$vage"') > 15) | "\(.title[0:30]) \(.idle_min + '"$vage"')m"] | join("; ")' "$W/av.json" 2>/dev/null); jrc=$?
-    if [ "$jrc" -ne 0 ]; then fail C05 builder-waiting "unreadable: the app view JSON (jq exit $jrc) -> Lead: save the app view again"
-    else [ -n "$w" ] && fail C05 builder-waiting "waiting for an answer over 15 min: $w -> Lead: answer each in claude.ai" || pass C05 builder-waiting "no builder waiting over 15 min (view $vage min old)"; fi; fi
-else fail C05 builder-waiting "unreadable: no saved app view at $AV -> Lead: read claude.ai/code with app-view.js and save it"; fi
+  if [ "$vt" -eq 0 ]; then fail C05 lane-waiting "unreadable: the app view's saved time is missing, not an epoch or in the future -> Lead: save the app view again"
+  elif [ "$vage" -gt 30 ]; then red C05 lane-waiting "app view $vage min old: lanes waiting on the Lead are unseen -> Lead: read claude.ai/code with app-view.js and save it (lead-watch.sh app-view-read)"
+  elif [ "$vage" -gt 15 ]; then fail C05 lane-waiting "app view $vage min old, waits unseen -> Lead: read claude.ai/code with app-view.js and save it (lead-watch.sh app-view-read)"
+  else parked=$(awk -F'\t' '$1 ~ /^cse_/ {print $1 "\t" $2}' "$PARK" 2>/dev/null | jq -Rn '[inputs | split("\t") | {(.[0]): .[1]}] | add // {}' 2>/dev/null); parked=${parked:-'{}'}
+    wl=$(jq -r --argjson pk "$parked" --argjson va "$vage" '.lanes[]
+        | select(.state == "need_input" or (((.waits_for // "") | ascii_downcase | gsub("^\\s+|\\s+$"; "")) as $w | $w != "" and $w != "none"))
+        | select((.title // "") | test("^(Lead |Founder desk|Enforcer)") | not)
+        | select(($pk[.session_id // ""] // "") as $p | $p == "" or ($p | sub("\\.[0-9]+"; "") | fromdateiso8601) < ((.last_message_at // "1970-01-01T00:00:00+00:00") | sub("\\+00:00$"; "Z") | sub("\\.[0-9]+"; "") | fromdateiso8601))
+        | "\((.idle_min // 0) + $va)\t\(.title[0:32])\t\((.waits_for // .state)[0:60])"' "$W/av.json" 2>/dev/null); jrc=$?
+    if [ "$jrc" -ne 0 ]; then fail C05 lane-waiting "unreadable: the app view JSON (jq exit $jrc) -> Lead: save the app view again"
+    else r30=$(awk -F'\t' '$1 > 30 {printf "%s %sm (%s); ", $2, $1, $3}' <<<"$wl"); r15=$(awk -F'\t' '$1 > 15 && $1 <= 30 {printf "%s %sm; ", $2, $1}' <<<"$wl")
+      if [ -n "$r30" ]; then red C05 lane-waiting "waiting on the Lead over 30 min: $r30${r15:+15-30 min: $r15}-> Lead: answer each in claude.ai (open the PR, post the line) or park it with a reason"
+      elif [ -n "$r15" ]; then fail C05 lane-waiting "waiting on the Lead 15-30 min: $r15-> Lead: answer each in claude.ai or park it with a reason"
+      else pass C05 lane-waiting "no lane waiting on the Lead over 15 min (view $vage min old)"; fi; fi; fi
+else fail C05 lane-waiting "unreadable: no saved app view at $AV -> Lead: read claude.ai/code with app-view.js and save it"; fi
 
 # C06 Release 1 Works added today (IST) vs 15 a day: honest gap against 15 x the share of the day gone.
 caps_now=$(git show "HEAD:$P/qa/CAPABILITIES.md" 2>/dev/null); w_now=$(grep -E '^\| *R1\.[0-9]+ ' <<<"$caps_now" | grep -c '| Works |'); tot=$(grep -cE '^\| *R1\.[0-9]+ ' <<<"$caps_now")
@@ -250,6 +262,6 @@ echo "🟢 automatic ($pn): $(grep '^PASS' <<<"$LINES" | awk '{sub(":", "", $3);
 echo "🟡 still manual, Lead by hand ($((fails - reds))):"; [ -n "$yl" ] && sed -E 's/^FAIL (C[0-9]+) ([^:]+): .* -> (.*)$/  \1 \2 -> \3/' <<<"$yl"
 echo "🔴 needs action ($reds):"; [ -n "$rl" ] && sed -E 's/^FAIL (C[0-9]+) red ([^:]+): (.*) -> (.*)$/  \1 \2: \4/' <<<"$rl"
 slot=0; case "$H" in 09|13|17|21) m=$((10#$MIN)); [ "$m" -ge 5 ] && [ "$m" -le 25 ] && slot=1;; esac   # the scheduled :14 run only
-if [ "$reds" -gt 0 ]; then echo "PUSH: 🔴 $(sed -E 's/^FAIL (C[0-9]+) red ([^:]+): .* -> [^:]*: (.*)$/\1 \3/' <<<"$rl" | head -2 | tr '\n' ' ' | cut -c1-150) · 🟢 $pn/15 🟡 $((fails - reds))"
+if [ "$reds" -gt 0 ]; then echo "PUSH: 🔴 $(sed -E 's/^FAIL (C[0-9]+) red [^:]+: (.*) -> (.*)$/\1 \2 → \3/' <<<"$rl" | cut -c1-160 | head -2 | tr '\n' ' ')· 🟢 $pn/15 🟡 $((fails - reds))"
 elif [ "$slot" -eq 1 ]; then echo "PUSH: Enforcer $IST IST: 🟢 $pn/15 automatic · 🟡 $((fails - reds)) manual ($(grep -oE '^FAIL C[0-9]+' <<<"$yl" | awk '{printf "%s ", $2}')) · 🔴 0: nothing for you"; fi
 exit "$fails"
