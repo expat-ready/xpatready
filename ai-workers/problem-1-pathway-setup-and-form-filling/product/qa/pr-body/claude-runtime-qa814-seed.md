@@ -27,13 +27,22 @@ What could break: arrivals now read `fo_sales_setup` once before the receipt (on
 
 **Cost:** US$0. Live AI off. No migration, no shared contract changed.
 
-**Review round 1** (fresh Opus reviewer at 6c02c9e59; `screens/QA-814/review.md` on branch `review/runtime-qa814-seed`): **Approve**, 0 Important, 3 Nits, 1 Pre-existing. The reviewer ran the check on its own copies: 7/7 as built; 3/7 with the seed call removed (S2 and S3 answer 500); S1 fails with main's `isolated.sh`. Both halves are proven. A Nit starts no push, so they are answered here:
-- N1 `sales/arrival.ts:78`: a DELETED or ABANDONED firm gets a plain Error (500). No door reaches it today. Recommend `conflict(…, "NO_FRONT_OFFICE")` as `assignment/rules.ts:63` does, with the next change here.
-- N2 test S4 passes without the fix (the source check runs before `arrive()`): it is a regression guard, not proof. Recommend relabelling it.
-- N3 `isolated.sh`: with `PLATFORM_SAMPLE_SEED=off` exported and `=on` passed as an argument, the server seeds the Sample firms but this step skips. This is an edge case.
-- Pre-existing: `firm.created` has no in-app subscriber (`platform/firms/signup.ts:352`, `firm-seed.ts:162`), so an app-made firm has no stages, reasons or web form until a first-use path runs. Recommend a backlog row if the Lead wants setup at creation.
+**Review round 1** (fresh Opus reviewer at 6c02c9e59, `screens/QA-814/review-4580-round1.md` on `review/4580`): **Changes**. 1 Important, 3 Nits, 1 Pre-existing, all fixed in 73be7b6d3:
+- **I1** `tools/isolated.sh`: after a failed seed, the stop used `${0:A}`, which is resolved after `cd`. On a relative call it ran studio/studio/tools/isolated.sh and left the copy running. It now uses `SELF="${0:A}"`, set before any cd. The self-stop timer uses it too, which fixes P1.
+- **N1:** a firm FO-1a seeds none for now gets 409 `NO_FRONT_OFFICE` in words, as `assignment/rules.ts` does. **N2:** S4 is labelled a regression guard. **N3:** the seed follows the server's own `PLATFORM_SAMPLE_SEED`, where an argument wins over the exported value.
+- **Found by the builder:** 6c02c9e59 hung `product/tools/check-isolated-ttl.sh`, whose stand-in studio's fake `tsx` is a server. The seed step now runs only when the studio has `api/src/front-office/firm-seed.ts`. The guard itself is unchanged (it is the tech lead's file).
 
-Reviewer: Approve 6c02c9e591082622c18023f45039191a22b1e1d3
+Checks at 73be7b6d3:
+- The QA-814 check gives 7/7. `fo2_leads_prospects` gives 119 and `fo2p3b_arrival_port` gives 53, 0 failed.
+- A forced seed failure on a relative call exits 1 and leaves no listener, database, folder or timer.
+- With `PLATFORM_SAMPLE_SEED=off` exported and `=on` passed, both Sample firms are seeded; `off` alone seeds nothing.
+- `check-isolated-ttl.sh` finishes with 14 passed and 2 failed. Main's `isolated.sh` gives the same 2 failures on this machine, because the real `dropdb` in /opt/homebrew/opt/postgresql@18/bin shadows the guard's fake.
+
+**Review round 2** (diff 6c02c9e59..73be7b6d3, `review-4580-round2.md`): **Approve**, 0 Important, 0 Nit, 0 Pre-existing. The reviewer re-ran the check (7/7), the forced failure (clean stop) and the TTL guard (finishes; same 2 machine failures as main).
+- Pre-existing, from round 1: `firm.created` has no in-app subscriber. Recommend a backlog row if the Lead wants the front office set up when a firm is created.
+- Questions from round 1, for the Lead: an ABANDONED firm's Owner can sign in (`identity/service.ts:142` refuses only DELETED); no check runs two first Adds at once (the reviewer's probe of 6 at once gave 201 each, one setup row, no deadlock).
+
+Reviewer: Approve 73be7b6d33197ef1ecf59f5de9a4fea8afeb4ac8
 
 **Questions:** none.
 
