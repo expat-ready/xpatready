@@ -137,3 +137,70 @@ journey. The ½ taken off for finding 2 is now fixed in the code, but I did not 
 **Verdict: Approve.** No Important is open.
 
 Reviewer: Approve 883086e08ceed92a433f791598bef05ac3b15fae
+
+## Round 3: diff only, `9134f1b30..e5c990ca7` (a push after the round 2 Approve, REVIEW.md §6)
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+Round limit: this is a push after Approve with two rounds used, so under REVIEW.md §6 it is round 3. It needs the tech
+lead's `Lead allows round 3:` line, or a `Fresh reviewer:` line for the whole head. I found neither line on the PR. The
+coordinator asked for this review, and the tech lead decides how it counts.
+
+Two commits. Neither touches app code (`api/src` and `web` are unchanged in the diff).
+
+### 523b0831e: no wait loops for the link and code emails (flaky guard, LR-151)
+It removes four `setTimeout` retry loops from `tests/check_csd1_doors.ts:190-193` and `tests/journeys/j_64.ts:271-274`.
+Each one becomes a single read of the demo inbox.
+
+* **The builder's claim holds in the code.** Every demo inbox copy is written by `tx.demoMessage.create` inside the
+  same `inTx` callback as the send: person-link.ts:215 (Resend of the same email), :227 (a new link) and :342 (a code).
+  `inTx` (person-link.ts:61-63) is Prisma's interactive `$transaction`. The service awaits it before it returns, so the
+  row is committed before the HTTP answer goes out. Both routes return the service's promise directly (person-link.ts:508,
+  :519).
+* **No send path writes the copy later or in the background.** The only step after the commit is `dispatch`
+  (person-link.ts:106-108, the outbox worker). The local email adapter "never writes demo_message"
+  (platform/messages/channels/email/local.ts:3), and nothing in platform/messages/send/messages.ts writes it either
+  (:10). No other file writes `demoMessage` (I checked with grep), and person-link.ts has no `setTimeout`,
+  `setImmediate` or event emitter. The inbox read (person-link.ts:485) is a plain `findMany` on the committed rows.
+  The one case with no copy is `mail` returning false on an idempotent repeat (person-link.ts:100). Both tests use a fresh
+  address, and each send has its own fresh key (`case.link:${id}`, `code:${codeSendId}`), so that case cannot happen here.
+  It would also be an empty inbox, not a late one, so a wait loop would not have helped.
+* **No assertion was weakened.** The `ok("CS-D1 CL setup …")` check still needs `!!token && !!code && !!session`.
+  In j_64, the later steps still depend on `session8`, as before. Only the waiting is gone.
+* **Rerun (isolated copy rev3 on :4457, `xr_studio_rev3`, never :4400):** `check_csd1_doors.ts` gives **36/36**. That
+  matches the builder's count. I did not run j_64, as I was told, because it overwrites tracked screenshots.
+
+### e5c990ca7: the CS-W3 census lists the CLIENT_LINK door and its route (62 → 64)
+It adds `documents/client-link-door` and `features/case-document-door` to `ALLOW` in `tests/check_csw3_firm_scope.ts`,
+with a comment (:290-295). I checked each claim in the comment against the code at e5c990ca7:
+
+* **person_link is read only by ids the server holds.** client-link-door.ts:34 reads `personLink.findUnique({ id:
+  linkId })`. Here `linkId` is `ctx.actorId` (:45), which the route sets to `link.id` from `PersonLinks.signed(req.headers.authorization)`
+  (case-document-door.ts:44, :52). In `check`, it is `file.target.linkId` (:49), which the rail kept from `authorize`
+  (`lineTarget(…, { linkId: ctx.actorId })`, :46). Neither comes from a request field.
+* **runtime_case is read only by the session's case.** case-document-door.ts:49 reads `case.findUnique({ id: link.caseId })`
+  for `firmKey`, then `firmIdByKey` (:50). Without a firm, it answers 404 (:51).
+* **case-firm-door.ts scopes /api/link/*.** `doorFirm` (case-firm-door.ts:52-63) resolves every non-token link route
+  from the Bearer session's firm (`ofLinkSession`). The upload path is not a token door (`TOKEN_DOORS` :46).
+* **Every line read goes through CaseChecklists.** `lineFor` (staff-door.ts:71-78) calls `checklists.lineUploadTarget`,
+  which calls the private `line()` (case-checklist.ts:240-250, :364-366). For a link, `line()` gives 404 unless the row's
+  case and subject are the link's own. `lineFor` then checks the line's firm against the rail's firm again (:74-75). The
+  rerun's CL4 and CL5 show this: 404 for the principal's line, 404 for another case's line, and 404 across staff and link
+  upload ids.
+* **This is the census's intended route, not a weakening.** The block above `ALLOW` lists every earlier addition the
+  same way: the file, the row and the PR, and why its case-table reads are firm-safe (case-access, case-tasks-host and
+  the rest). The count assertion goes up by exactly two, with the reason added to its history text. `extra.length === 0`
+  stays, and so does the planted-file probe right after it (the census must still catch a new unlisted file). The two
+  files are new in this PR, so listing them with a reason is what the census asks for.
+* I did not rerun `check_csw3_firm_scope.ts`. The builder reports 48/48 on a fresh copy. The change only adds two names
+  and bumps the count, and I checked both by reading.
+
+### New problems in the diff
+None.
+
+Journey test (reviewer): round 1's **7.5/10** stands (`journey-test-reviewer-2026-12-01.md`). This diff changes no
+journey.
+
+**Verdict: Approve.** No Important is open. The round 3 count is for the tech lead (see above).
+
+Reviewer: Approve e5c990ca7
