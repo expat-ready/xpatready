@@ -79,7 +79,7 @@ try {
   const confirm2 = await book("Sample");
   await until(async () => rows().length >= 2, 60_000);
   const all = rows(), second = all[all.length - 1];
-  ok("data: the second confirmation is stopped (not sent to the suppressed address)", all.length >= 2 && second.state !== "SENT" && second.state !== "DELIVERED" && second.state !== "BOUNCED", all);
+  ok("data: the second confirmation is stopped (not sent to the suppressed address)", all.length >= 2 && second.state === "SUPPRESSED", all);
   const people = rawSql(`select id from fo_person where firm_id = '${firmId}' and lower(email) = '${address}' order by created_at`).trim().split("\n").filter(Boolean);
   const leads = rawSql(`select l.id || '|' || l.person_id || '|' || l.state from fo_lead l join fo_person p on p.id = l.person_id where l.firm_id = '${firmId}' and lower(p.email) = '${address}' order by l.created_at`).trim().split("\n").filter(Boolean).map((s) => s.split("|"));
   const subjectHasLead = !!second.subject && leads.some(([, pid]) => pid === second.subject);
@@ -110,9 +110,10 @@ try {
 
   // ---------------------------------------------------------------------------------------------- B4 Failed tells staff
   const src = readFileSync(join(STUDIO, "api", "src", "platform", "messages", "send", "messages.ts"), "utf8");
-  const failedBlock = src.slice(src.indexOf('state: "FAILED"') - 400, src.indexOf('state: "FAILED"') + 900);
-  ok("B4 (Minor, read from the code): a message that ends Failed raises a staff alert (AlertPort) where it is marked FAILED",
-    /alerts\(\)\.raise|enqueue\(CAP_ALERT_QUEUE|FAILED_ALERT/.test(failedBlock), "messages.ts: FAILED is written with a log line only");
+  // The whole file except the daily cap's alert: any alert raised or queued anywhere in it counts (the FAILED path is the only other place one belongs).
+  const noCap = src.replace(/CAP_ALERT_QUEUE[^\n]*/g, "").replace(/send_cap_reached[^\n]*/g, "");
+  ok("B4 (Minor, read from the code): messages.ts raises or queues a staff alert besides the daily cap's (none today: FAILED is written with a log line only)",
+    /alerts\(\)\.raise|ALERT_QUEUE|\.raise\(/.test(noCap), "messages.ts: the only alert is the daily cap's");
   ok("no page error", errors.length === 0, errors.slice(0, 3));
 } finally {
   await browser.close();

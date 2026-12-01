@@ -23,6 +23,8 @@ The visitor books twice by screens on `/book/sample-firm` with the same name and
 | B2: the visitor is not told "We have sent the details to …" | **FAIL** | **FAIL** |
 | B3: one email makes at most one open lead | **FAIL** | **FAIL** |
 | B4: Failed raises a staff alert | **FAIL** (code) | **FAIL** |
+
+The check's ninth line, the setup, passed both times.
 | No page error | PASS | PASS |
 
 ## Findings
@@ -50,11 +52,11 @@ The visitor books twice by screens on `/book/sample-firm` with the same name and
 - **Expected:** one open lead per person, as R1.28's arrival rules intend (a repeat arrival adds to the open lead), or the Lead's ruling if two leads are intended.
 - **Owning lane:** front office (arrival).
 
-### QA-807 · Gap · Minor: Failed takes about half an hour and tells no one
+### QA-807 · Gap · Minor: Failed takes about half an hour and raises no alert
 - In `platform/messages/send/messages.ts`, a refused send is retried after a growing wait (`SWEEP_AFTER_MS` 2 min, doubled: 2, 4, 8, 16 minutes). The 5th refusal writes FAILED with one FAILED event and a log line.
-- No AlertPort raise or staff line accompanies FAILED. The only alert in that file is the daily-cap alert.
+- No AlertPort raise accompanies FAILED. The only alert in that file is the daily-cap alert. The Messages box words FAILED as "Failed", but only on the person the row is filed under (see QA-804).
 - The founder measured about 22 minutes; pg-boss's own retries can make tries 2-4 sooner than the sweep.
-- **Expected:** staff learn that a message failed (an alert, or the Messages box on the lead or case they work from), and ideally sooner.
+- **Expected:** a staff alert when a message ends Failed, and ideally sooner.
 - Checked by reading the code, not by waiting the half hour.
 - **Owning lane:** messages (PF-19b).
 
