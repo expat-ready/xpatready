@@ -13,7 +13,7 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
@@ -22,6 +22,7 @@ import { FakeClock } from "../ports/clock.ts";
 import { fakeJobs } from "../ports/jobs.ts";
 import { fakeMail } from "../ports/mail.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const COPY = Number(process.argv[2] ?? 4533), DBNAME = process.argv[3] ?? "xr_studio_screens_fo3wm", HELD = COPY + 300;
@@ -67,7 +68,7 @@ app.getHttpAdapter().getInstance().get(/^\/(?!api\/).*/, (_q: unknown, res: { se
 await app.init(); await app.listen(HELD, "127.0.0.1");
 const BASE = `http://localhost:${HELD}`;
 
-const browser: Browser = await chromium.launch({ headless: !process.env.HEADED, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED }));
 const errors: string[] = [], outside: string[] = [], queries: string[] = [], consoleLines: string[] = [];
 async function visitor(width = 1440): Promise<{ p: Page; ctx: BrowserContext }> {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: "Asia/Dubai", colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();

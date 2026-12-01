@@ -11,6 +11,14 @@
 //   and one trust.deposited event; the receipt PDF is emailed after the commit and never undoes it. No card into trust.
 // Every rule the database holds (trust on, a cancelled request takes no money, the request's currency, the never-below-
 // zero balance) is its own: a refusal comes back as 409 in its words. Legal reading: Unconfirmed: no counsel.
+// R1.60 part a2 (product/screens/R1.60/rules.md R7, R9-R11, R17; AG-6-61 §5.4-§5.6, §5.11, §6, §8; P-829): a person acts
+// on a deposit request a signed retainer PREPARED. Send numbers it (the database's DR-, at send) and emails the client
+// the amount with its estimated tax and the trust details, never an invoice, never a card or pay link (B9, gap G4); it
+// is refused while the trust details are empty (R7, the request stays PREPARED) and while the retainer version is no
+// longer signed (R17, gap G5's port: nothing is cancelled by itself; Cancel with a reason is offered). Edit amount re-enters
+// the amount and estimated tax while PREPARED only (R10). Don't send is the cancel route with a reason: a PREPARED request
+// is cancelled with no number, and never gets one (R11). Each needs agent/payment:record (the routes) and the caller's
+// C5 sight of the request (R9: an unseen request is 404, as the read).
 import { HttpException } from "@nestjs/common";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -29,7 +37,9 @@ import { trustShows } from "../reads/common.ts";
 import { TrustDocuments, trustSubject, trustText, type TrustTemplate } from "./documents.ts";
 import { ApplyIn, RefundIn, applyTrust, refKey, refundTrust } from "./money-out.ts";
 import { invoiceInScope } from "../reads/visibility.ts";
+import { liveParty } from "../live-party.ts";
 import type { MoneyVisibility } from "../../../../ports/money-visibility.ts";
+import type { RetainerVersionSignedPort } from "../../../../ports/retainer-signed.ts";
 
 type Tx = Prisma.TransactionClient;
 const id = (what: string) => z.string().regex(UUID, `${what} is not an id.`);
@@ -44,6 +54,14 @@ export const DEPOSIT_METHODS = HandMethod.options.filter((m) => m !== "CARD_TERM
 export const AnswerIn = z.strictObject({ answer: z.enum(["YES", "NO"], { message: "Answer YES or NO." }) });
 export const RequestIn = z.strictObject({ ...party, amountMinor: amount, currency: MoneyCurrency, purpose: words("The purpose", 500) }).refine(oneParty, ONE_PARTY);
 export const CancelIn = z.strictObject({ reason: words("The reason", 200) });
+/** R1.60 a2, R10: Edit amount on a PREPARED deposit request: both figures re-entered in cents, the request's currency. */
+export const EditAmountIn = z.strictObject({ amountMinor: amount, currency: MoneyCurrency.optional(),
+  estimatedTaxMinor: z.number({ error: "The estimated tax (in cents) must be a whole number." }).int("The estimated tax (in cents) must be a whole number.").min(0, "The estimated tax is 0 or more.").max(MINOR_MAX, `The estimated tax is at most ${MONEY(MINOR_MAX)}.`) })
+  .refine((d) => d.amountMinor + d.estimatedTaxMinor <= MINOR_MAX, { message: `The amount with its estimated tax is at most ${MONEY(MINOR_MAX)}.`, path: ["estimatedTaxMinor"] });
+/** R17's words (rules.md, Lead 19's correction 3). */
+export const NO_LONGER_SIGNED = "This retainer is no longer signed. Cancel this request with a reason, or sign the retainer again.";
+type Held1 = { number: string | null; cancelled: boolean; sent: boolean; prepared: boolean; case_id: string | null; party: string | null; person_id: string | null; company_id: string | null;
+  amount: number; tax: number | null; currency: string; purpose: string; version: string | null };
 export const DepositIn = z.strictObject({ ...party, trustRequestId: id("The trust request").optional(),
   method: z.enum(DEPOSIT_METHODS, { message: "Trust takes bank transfer, e-Transfer, wire, cheque, cash or another offline method. Card money goes to the operating account only, never to trust." }),
   amountMinor: amount, currency: MoneyCurrency, reference: words("The reference", 200).optional(),
@@ -71,7 +89,8 @@ export async function partyOf(tx: Tx | PrismaClient, firm: string, p: { personId
 
 export class TrustMoney {
   constructor(private readonly db: PrismaClient, private readonly audit: AuditPort<Tx>, private readonly clock: ClockPort, private readonly mail: MailPort | null,
-    private readonly scopeOf: (ctx: StaffContext) => Promise<MoneyVisibility>, private readonly docs: DocumentRenderPort = new TrustDocuments()) {}
+    private readonly scopeOf: (ctx: StaffContext) => Promise<MoneyVisibility>, private readonly docs: DocumentRenderPort = new TrustDocuments(),
+    private readonly signedRead: RetainerVersionSignedPort<Tx> | null = null) {}
 
   /** GET /trust/answer: always answers, also with trust off (it is how trust is turned on). */
   async answer(ctx: StaffContext) {
@@ -103,6 +122,7 @@ export class TrustMoney {
     const made = await this.write(async (tx) => {
       await this.trustOn(tx, f);
       const who = await partyOf(tx, f, r), caseId = r.caseId ? await this.caseOf(tx, ctx, seen, r.caseId, who) : this.partySeen(seen, who);
+      await liveParty(tx, f, who.id, seen);   // FO-9b part 2m: never a request to a merged-away client
       await textOk(tx, "purpose", r.purpose, 500);
       const details = (await tx.moneyPaymentSettings.findFirst({ where: firmScope(f), select: { trustDetails: true } }))?.trustDetails?.trim() || null;
       const row = await tx.moneyTrustRequest.create({ data: { firmId: f, personId: who.personId, companyId: who.companyId, caseId, amountMinor: r.amountMinor, currency: r.currency, purpose: r.purpose, createdBy: by,
@@ -127,15 +147,63 @@ export class TrustMoney {
     const seen = await this.scopeOf(ctx);
     return this.write(async (tx) => {
       if (!(await trustShows(tx, f))) notFound("trust request");
-      const [r] = await tx.$queryRaw<{ number: string | null; cancelled: boolean; case_id: string | null; party: string | null }[]>`select number, cancelled_at is not null as cancelled, case_id::text, coalesce(person_id, company_id)::text as party
+      const [r] = await tx.$queryRaw<{ number: string | null; cancelled: boolean; sent: boolean; prepared: boolean; case_id: string | null; party: string | null }[]>`select number, cancelled_at is not null as cancelled,
+        sent_at is not null as sent, prepared_at is not null as prepared, case_id::text, coalesce(person_id, company_id)::text as party
         from money_trust_request where firm_id = ${f}::uuid and id = ${rid}::uuid for update`;
       if (!r || !(r.case_id ? seen.cases.includes(r.case_id) : !!r.party && seen.parties.includes(r.party))) return notFound("trust request");
       if (r.cancelled) refuse("CANCELLED", `${r.number ?? "This request"} is already cancelled. Nothing was changed.`);
       await textOk(tx, "reason", c.reason, 200);
       await tx.moneyTrustRequest.update({ where: { firmId_id: { firmId: f, id: rid } }, data: { cancelledAt: this.clock.now(), cancelledBy: by, cancelReason: c.reason } });
-      await this.audit.record(tx, { firmId: f, actor: by, action: "trust_money.request_cancelled", entity: "money_trust_request", entityKey: rid, summary: `Trust request ${r.number ?? "(unsent)"} cancelled.`,
-        detail: { trustRequestId: rid }, before: { status: "Open", cancelReason: null }, after: { status: "Cancelled", cancelReason: c.reason } });
+      // R1.60 a2, R11: on a PREPARED deposit request this is "Don't send": cancelled with no number, never given one.
+      const dontSend = r.prepared && !r.sent;
+      await this.audit.record(tx, { firmId: f, actor: by, action: "trust_money.request_cancelled", entity: "money_trust_request", entityKey: rid,
+        summary: dontSend ? "Deposit request not sent (Don't send): cancelled before it was sent, with no number." : `Trust request ${r.number ?? "(unsent)"} cancelled.`,
+        detail: { trustRequestId: rid, ...(dontSend ? { dontSend: true } : {}) }, before: { status: dontSend ? "Prepared" : "Open", cancelReason: null }, after: { status: "Cancelled", cancelReason: c.reason } });
       return { id: rid, status: "Cancelled", number: r.number };
+    });
+  }
+
+  /** POST /trust/requests/:id/send (R1.60 a2: R7, R9, R17, B5, B9): a person sends a PREPARED deposit request. */
+  async send(ctx: StaffContext, requestId: string) {
+    const rid = idOf(requestId, "trust request"), f = firmScope(ctx.firmId).firmId, by = `staff:${ctx.staffId}`;
+    const seen = await this.scopeOf(ctx);   // before the transaction (breaker r9-M1)
+    const made = await this.write(async (tx) => {
+      const r = await this.heldPrepared(tx, f, rid, seen, "sent");
+      await this.trustOn(tx, f);
+      if (!this.signedRead) refuse("RETAINER_CHECK_UNAVAILABLE", "The retainer's signed state cannot be checked right now, so this request was not sent. Try again later.");
+      if (!(await this.signedRead!.retainerVersionSigned(tx, f, r.version!))) refuse("RETAINER_NOT_SIGNED", `${NO_LONGER_SIGNED} Nothing was sent.`, { offer: ["cancel"] });
+      const details = (await tx.moneyPaymentSettings.findFirst({ where: firmScope(f), select: { trustDetails: true } }))?.trustDetails?.trim() || null;
+      if (!details) refuse("NO_TRUST_DETAILS", "Add your trust payment details in the payment settings first. This request stays prepared: nothing was sent.", { offer: ["trust-details"] });
+      const who = await partyOf(tx, f, { personId: r.person_id ?? undefined, companyId: r.company_id ?? undefined });
+      await liveParty(tx, f, who.id, seen);   // FO-9b part 2m: never a request to a merged-away client
+      const row = await tx.moneyTrustRequest.update({ where: { firmId_id: { firmId: f, id: rid } }, data: { sentAt: this.clock.now(), sentBy: by }, select: { number: true, sentAt: true } });
+      const tax = r.tax ?? 0;
+      await this.audit.record(tx, { firmId: f, actor: by, action: "trust_money.request_sent", entity: "money_trust_request", entityKey: rid,
+        summary: `Deposit request ${row.number} sent: ${r.currency} ${MONEY(r.amount + tax)} (${MONEY(r.amount)} + ${MONEY(tax)} estimated tax).`,
+        detail: { trustRequestId: rid, retainerVersionId: r.version }, before: { status: "Prepared", number: null }, after: { status: "Sent", number: row.number } });
+      return { number: row.number!, sentAt: row.sentAt!, who, details, r, tax };
+    });
+    const data = { firmName: await this.firmName(f), number: made.number, sentOn: dayOf(made.sentAt), party: made.who.name, currency: made.r.currency, amount: MONEY(made.r.amount), tax: MONEY(made.tax),
+      total: MONEY(made.r.amount + made.tax), purpose: made.r.purpose.replace(/^Deposit on signing: /, ""), trustDetails: made.details };   // break a2 m4: a1's purpose names the row after its prefix
+    return { id: rid, number: made.number, status: "Sent", amountMinor: made.r.amount, estimatedTaxMinor: made.tax, totalMinor: made.r.amount + made.tax, currency: made.r.currency,
+      email: await this.email(f, made.who, "client_money.deposit_request", data, `deposit-request:${rid}`) };
+  }
+
+  /** PATCH /trust/requests/:id (R1.60 a2: R10, R9): Edit amount on a PREPARED deposit request, one audit line. */
+  async editAmount(ctx: StaffContext, requestId: string, body: unknown) {
+    const rid = idOf(requestId, "trust request"), e = parse(EditAmountIn, body), f = firmScope(ctx.firmId).firmId, by = `staff:${ctx.staffId}`;
+    const seen = await this.scopeOf(ctx);
+    return this.write(async (tx) => {
+      const r = await this.heldPrepared(tx, f, rid, seen, "edited");
+      await this.trustOn(tx, f);   // review a2 Nit 2: as Send, never a change while trust is answered No
+      if (e.currency && e.currency !== r.currency) badField("currency", `This request is in ${r.currency}: its amount stays in ${r.currency}. Nothing was saved.`);
+      const view = { id: rid, number: null, status: "Prepared", amountMinor: e.amountMinor, estimatedTaxMinor: e.estimatedTaxMinor, totalMinor: e.amountMinor + e.estimatedTaxMinor, currency: r.currency };
+      if (r.amount === e.amountMinor && r.tax === e.estimatedTaxMinor) return { ...view, changed: false };   // nothing to change: no audit line
+      await tx.$executeRaw`update money_trust_request set amount_minor = ${e.amountMinor}, estimated_tax_minor = ${e.estimatedTaxMinor}, updated_at = now() where firm_id = ${f}::uuid and id = ${rid}::uuid`;
+      await this.audit.record(tx, { firmId: f, actor: by, action: "trust_money.request_amount_edited", entity: "money_trust_request", entityKey: rid,
+        summary: `Deposit request amount changed: ${r.currency} ${MONEY(r.amount)} + ${MONEY(r.tax ?? 0)} estimated tax → ${MONEY(e.amountMinor)} + ${MONEY(e.estimatedTaxMinor)}.`,
+        detail: { trustRequestId: rid }, before: { amountMinor: r.amount, estimatedTaxMinor: r.tax }, after: { amountMinor: e.amountMinor, estimatedTaxMinor: e.estimatedTaxMinor } });
+      return { ...view, changed: true };
     });
   }
 
@@ -186,6 +254,7 @@ export class TrustMoney {
         caseId ??= q.caseId;
       }
       if (!caseId) this.partySeen(seen, who);
+      await liveParty(tx, f, who.id, seen);   // FO-9b part 2m, under the party's lock, after C5's 404 (review M1)
       if (d.reference) {
         await textOk(tx, "reference", d.reference, 200);
         const [dup] = await tx.$queryRaw<{ n: bigint }[]>`select count(*) as n from money_payment p join money_trust_entry e on e.firm_id = p.firm_id and e.payment_id = p.id
@@ -222,7 +291,7 @@ export class TrustMoney {
         await textOk(tx, "pick", a.pick.reason, 200);
       }
       const done = await applyTrust(tx, this.audit, { firmId: f, by, today: dayOf(this.clock.now()), invoiceId: a.invoiceId, amountMinor: a.amountMinor, unclearedAcknowledged: a.unclearedAcknowledged, duplicateOf: a.duplicateOf,
-        pick: a.pick, ...(payer ? { payer: { personId: payer.personId, companyId: payer.companyId } } : {}) });
+        pick: a.pick, seen, ...(payer ? { payer: { personId: payer.personId, companyId: payer.companyId } } : {}) });
       const v = done.after.view;
       return { entryId: done.entryId, invoiceId: done.invoiceId, amountMinor: done.amountMinor, currency: done.currency, invoice: { number: v.number, statusWord: v.statusWord, dueMinor: v.dueMinor } };
     });
@@ -247,11 +316,24 @@ export class TrustMoney {
           payee = other ? { ...(other.personId ? { personId: other.personId } : { companyId: other.companyId! }), reason: r.payee.reason } : { name: r.payee.name, reason: r.payee.reason };
         }
       }
-      return refundTrust(tx, this.audit, { firmId: f, by, today: dayOf(this.clock.now()), holder: { personId: who.personId, companyId: who.companyId }, caseId, r, payee });
+      return refundTrust(tx, this.audit, { firmId: f, by, today: dayOf(this.clock.now()), holder: { personId: who.personId, companyId: who.companyId }, caseId, r, payee, seen });
     });
   }
 
   // ------------------------------------------------------------------------------------------------- helpers
+  /** R1.60 a2: the request, locked, that Send or Edit amount acts on: 404 while trust does not show or the caller does not
+   *  see it (C5, as the read and cancel); 409 unless it is PREPARED (cancelled, already sent, or #3033's unsent, B6). */
+  private async heldPrepared(tx: Tx, f: string, rid: string, seen: MoneyVisibility, act: "sent" | "edited"): Promise<Held1> {
+    if (!(await trustShows(tx, f))) notFound("trust request");
+    const [r] = await tx.$queryRaw<Held1[]>`select number, cancelled_at is not null as cancelled, sent_at is not null as sent, prepared_at is not null as prepared, case_id::text, coalesce(person_id, company_id)::text as party,
+        person_id::text, company_id::text, amount_minor as amount, estimated_tax_minor as tax, currency::text as currency, purpose, retainer_version_id::text as version
+      from money_trust_request where firm_id = ${f}::uuid and id = ${rid}::uuid for update`;
+    if (!r || !(r.case_id ? seen.cases.includes(r.case_id) : !!r.party && seen.parties.includes(r.party))) return notFound("trust request");
+    if (r.cancelled) refuse("CANCELLED", `${r.number ?? "This request"} is cancelled: it is not ${act}. Nothing was changed.`);
+    if (r.sent) refuse("ALREADY_SENT", act === "sent" ? `${r.number} is already sent. Nothing was changed.` : `${r.number} is already sent: its amount stays. Cancel it with a reason and make a new request if it is wrong. Nothing was changed.`);
+    if (!r.prepared) refuse("NOT_PREPARED", "This request was saved unsent without trust payment details: cancel it and make it again once the details are in. Nothing was changed.");
+    return r;
+  }
   /** With no case, the party itself must be one the caller sees (MoneyVisibilityPort; Lead B's money read): 404, as an
    *  unseen case, failing closed as the reads do. */
   private partySeen(seen: MoneyVisibility, who: Party): null {

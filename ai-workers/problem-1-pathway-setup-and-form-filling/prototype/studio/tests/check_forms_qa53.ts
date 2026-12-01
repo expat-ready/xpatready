@@ -42,7 +42,8 @@ function routes(dir = API) {
       if (/^@OpenRead\(.*\)$/.test(l.trim())) { pending = "open"; continue; } // C6.16: a controller-level open mark
       const c = /^@Controller\("([^"]*)"\)/.exec(l.trim());
       if (c) { prefix = c[1]; classMark = pending; pending = null; continue; }
-      for (const g of l.matchAll(/(@CaseRead\(\)\s*|@OpenRead\([^)]*\)\s*)?@Get\("([^"]*)"\)/g)) {
+      // PF-28 A2: an open mark's reason may hold parentheses inside its quotes ("… (QA-756)"), so a quoted reason is read whole.
+      for (const g of l.matchAll(/(@CaseRead\(\)\s*|@OpenRead\((?:"[^"]*"|[^)"])*\)\s*)?@Get\("([^"]*)"\)/g)) {
         const mark = g[1] ? (g[1].startsWith("@CaseRead") ? "case" : "open") : classMark;
         out.push({ path: `/${prefix}/${g[2]}`.replace(/\/+/g, "/").replace(/\/$/, ""), mark, file: f, keys: /@PermissionKeys\(/.test(l) });
       }
@@ -64,11 +65,18 @@ const REVIEWED: Record<string, "case" | "open"> = {
   "/api/demo/billing/invoices/:id": "open", // R1.21 (P-796): the billing stand-in's invoice page, as Stripe's hosted link (its random token is the key; 404 without the stand-in, a wrong token or another firm's id; asked in check_r121_invoice_tax.ts)
   "/api/public/sign/:token": "open", // FO-6 part 4b: a client's signing link: its state, the firm's name and the consent text, no personal data (its 256-bit firm-first token is the key, stored as a hash; unknown, malformed, other firm's or the firm signer's own token are one 404)
   "/api/public/sign-fake/:doc/:signer/:nonce": "open", // FO-6 part 4c: the lane copy's stand-in for the signing vendor's frame (fake adapter, PLATFORM_ENVIRONMENT=local only: not registered elsewhere and the start fails if it is); its 256-bit single-use 10-minute nonce is the key; the document title and the signer's side, never a name; unknown, used or expired nonces are one 404
+  "/api/public/pay/:token": "open", // FO-7c part 2a: the client's pay link (the token is the key): the invoice summary, the amount due and whether the card is offered, never personal data; creates nothing; unknown, replaced or settled links are one 404
   "/api/public/sign/:token/session": "open", // FO-6 part 4b: the provider's embedded link, only for the browser holding the session a right code started (HttpOnly cookie on the link's path; 401 otherwise)
+  // PF-28 A2 (#3544): the booking page's and the web-address doors' open reads, in @ form since A2 (before, applied as calls, this
+  // scan could not see them; their OpenRead marks and behaviour are unchanged): FO-3 and FO-3pa, each an unknown firm, type or
+  // link the one 404 (asked in check_fo3_booking.ts, check_fo3pa_public_answers.ts); QA-756's site; PF-25's sign-up lookups.
+  "/api/public/booking-site": "open", "/api/public/firms/:firmKey/book": "open", "/api/public/firms/:firmKey/book/:slug/slots": "open",
+  "/api/public/bookings/:token": "open", "/api/public/bookings/:token/slots": "open", "/api/public/bookings/:token/ics": "open",
+  "/api/public/web-address/availability": "open", "/api/public/web-address/suggestion": "open", "/api/public/site": "open",
   "/api/public/firms/:firmKey/branding/:kind": "open", // PF-13 part 1b: the firm's logo, favicon or banner by its stable ?v= link (nosniff, sandbox CSP; another image or firm 404)
 };
 /** FO-2: public doors that take a write from anyone (contracts §0.6): no person to name; an unknown token answers 404. */
-const PUBLIC_WRITES = ["/api/public/consultation-agreements/open", "/api/public/forms/:token/submissions", "/api/public/invitations/:token/accept", "/api/public/messages/ses-notices", "/api/public/sign-fake/:doc/:signer/:nonce", "/api/public/sign/:token/code", "/api/public/sign/:token/code/verify", "/api/public/sign/:token/consent", "/api/public/signup/:token", "/api/public/unsubscribe/:token"];   // FO-6 part 4b: the signing door's code, verify and consent (a client's link token is the key; no person is signed in; an unknown token answers 404, asked below)   // R1.90 (Lead 15 on #3040): the invited sign-up form (its private link's token is the key; no account exists yet, so it names nobody; an unknown or malformed token is the one 404; per-IP limit; asked below and in check_r190_invited_signup.ts)   // FO-3c: the client's consultation-agreement link (its token is the key; an unknown one is the one 404; per-IP limit). PF-19b part 2: one-click unsubscribe (unknown token 404) and SNS notices (signature checked first, else 400; asked in check_pf19b2_ses.ts)   // PF-4b: accept answers 410 to an unknown token (asked in its own suite)
+const PUBLIC_WRITES = ["/api/public/bookings/:token/cancel", "/api/public/bookings/:token/reschedule", "/api/public/consultation-agreements/open", "/api/public/firms/:firmKey/book/:slug/bookings", "/api/public/forms/:token/submissions", "/api/public/invitations/:token/accept", "/api/public/messages/ses-notices", "/api/public/pay/:token/session", "/api/public/sign-fake/:doc/:signer/:nonce", "/api/public/sign/:token/code", "/api/public/sign/:token/code/verify", "/api/public/sign/:token/consent", "/api/public/sign/:token/decline", "/api/public/signup/:token", "/api/public/unsubscribe/:token"];   // PF-28 A2 (#3544): the public booking page's three writes (FO-3, FO-3pa: the booking form, and the booker's own link's move and cancel; per-address limits; an unknown firm, type or link is the one 404; asked in check_fo3_booking.ts), visible to this scan since their @ form   // FO-6 part 4b: the signing door's code, verify and consent, and FO-5d's decline (a client's link token is the key; no person is signed in; an unknown token answers 404, asked below)   // R1.90 (Lead 15 on #3040): the invited sign-up form (its private link's token is the key; no account exists yet, so it names nobody; an unknown or malformed token is the one 404; per-IP limit; asked below and in check_r190_invited_signup.ts)   // FO-3c: the client's consultation-agreement link (its token is the key; an unknown one is the one 404; per-IP limit). PF-19b part 2: one-click unsubscribe (unknown token 404) and SNS notices (signature checked first, else 400; asked in check_pf19b2_ses.ts)   // PF-4b: accept answers 410 to an unknown token (asked in its own suite)
 /** PF-5 (contracts §0.6): the public sign-up doors name nobody by design (no account exists yet); each is asked below:
  *  an empty body is refused (400) or the door is shut on a copy without sign-up set up (503), never a 2xx. */
 const PUBLIC_DOOR_WRITES = ["/api/public/signup", "/api/public/signup/verify", "/api/hooks/stripe", "/api/hooks/stripe-connect", "/api/hooks/signing/:provider"];   // PF-5 part 2: Stripe's webhook (signature first: 400, or 503 not set up); FO-7c part 1 (Lead B on #2938): Stripe's connected-accounts webhook, the same; FO-6 part 3 (Lead B, #3065): the signing provider's webhook (the provider signs the body; no person; the event is applied as the request's firm; an empty or unsigned body 400)
@@ -100,7 +108,8 @@ const SYSTEM_DOORS: Record<string, number> = { "POST /api/system/session/local":
 /** PF-4f m2: the sign-in doors (@StaffSignIn: no session yet) are a reviewed list, each with the exact status it answers
  *  here (m1). This copy starts without PLATFORM_IDENTITY (the usage line), so the local stand-in's door refuses every
  *  caller with 403 LOCAL_SIGN_IN_OFF (service.ts localSignIn). A new door fails the list check until reviewed. */
-const DOORS: Record<string, number> = { "POST /api/platform/session/local": 403, "POST /api/platform/session/callback": 401 };   // PF-4b: no code → 401
+const DOORS: Record<string, number> = { "POST /api/platform/session/local": 403, "POST /api/platform/session/callback": 401,   // PF-4b: no code → 401
+  "POST /api/platform/session/sign-in": 503, "POST /api/platform/session/sign-in/code": 503 };   // PF-4bs part 2a: no PLATFORM_IDENTITY here → 503 SIGN_IN_NOT_SET_UP, before the body
 /** A platform answer that gives something away: not 401 (a sign-in door: not its exact status in DOORS, so a 2xx, 404
  *  or 5xx is caught), or a body with more than a problem's own fields. */
 const PROBLEM_FIELDS = new Set(["type", "title", "status", "detail", "message", "code"]);
@@ -291,7 +300,7 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
   ok("PF-4f m1 fail: a sign-in door answering 404, 500, 401 or 400 instead of its exact status is caught (status < 400 let 404 and 5xx pass)",
     [404, 500, 503, 401, 400].every((st) => platformWrong({ status: st, body: { type: "t", title: "t", status: st, detail: "d" } }, DOORS["POST /api/platform/session/local"])));
   ok("PF-4f m2 pass: the sign-in doors in the code are exactly the reviewed list [\"POST /api/platform/session/local\"]",
-    JSON.stringify(doorsOf(platformWrites)) === JSON.stringify(Object.keys(DOORS).sort()) && JSON.stringify(Object.keys(DOORS)) === JSON.stringify(["POST /api/platform/session/local", "POST /api/platform/session/callback"]), doorsOf(platformWrites));
+    JSON.stringify(doorsOf(platformWrites)) === JSON.stringify(Object.keys(DOORS).sort()) && JSON.stringify(Object.keys(DOORS)) === JSON.stringify(["POST /api/platform/session/local", "POST /api/platform/session/callback", "POST /api/platform/session/sign-in", "POST /api/platform/session/sign-in/code"]), doorsOf(platformWrites));
   // Review m-1: a door the line scan cannot see (@StaffSignIn on its own line, or on a GET) is still counted here: every
   // @StaffSignIn( mark in api/src (keys.ts, where it is defined and documented, aside) must be a door the scan found.
   const doorMarks = (dir: string) => tsFiles(dir).filter((f) => f !== "platform/identity/keys.ts").reduce((n, f) => n + (readFileSync(join(dir, f), "utf8").match(/@StaffSignIn\(/g) ?? []).length, 0);

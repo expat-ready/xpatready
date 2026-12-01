@@ -9,11 +9,12 @@
 //   zsh studio/tools/isolated.sh rt_c92b 4437 start && tsx studio/tests/check_c92_out_of_date_browser.ts 4437 xr_studio_rt_c92b
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { DB, OFFICER, PORT, answer, confirmAll, fillEverything, firms, itemsOf, needVisitorVisa, openCase, prepare, signByHand, sql, validateRoundTrip, yearsAgo } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const { ok, summary } = recorder();
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -32,7 +33,7 @@ ok("setup: IMM 5257 validated and read back", !!(await validateRoundTrip(c.id, "
 ok("setup: IMM 5476 signed by hand, its scan in", (await signByHand(c.id, itemsOf((await prepare(c.id, officer)).p, P, "IMM 5476")[0]?.id, "IMM 5476", P)) === 201);
 const current = () => sql(`select value_json #>> '{}' from client_canonical_answer where subject_id='${P}' and canonical_field_key='${FN}' and superseded_by_id is null`);
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: "light", reducedMotion: "reduce" });
 await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, officer);
 const errs: string[] = [];

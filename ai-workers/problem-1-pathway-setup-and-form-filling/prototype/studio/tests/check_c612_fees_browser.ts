@@ -11,12 +11,13 @@
 // product/screens/C6.12/screenshots/B5-*. No model call (US$0).
 //   zsh studio/tools/isolated.sh scr_c612f 4442 start && tsx studio/tests/check_c612_fees_browser.ts 4442 xr_studio_scr_c612f
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Locator } from "playwright";
 import { cad, familyFee, FEE_TABLE } from "../engine/runtime/filings.ts";
 import { CLIENT, FAMILY, OFFICER, PORT, answer, call, filingOf, needVisitorVisa, openCase, prepare, sql, yearsAgo } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "C6.12", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -58,7 +59,7 @@ const c = await openCase(vv, FAMILY);
 let v = await viewOf(c.id);
 ok("setup: the family case has one submission of four filings, fees worked out", v?.groups?.length === 1 && v.filings.length === 4 && v.fees_worked_out === true, v?.groups?.map((g) => g.filings.length));
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });

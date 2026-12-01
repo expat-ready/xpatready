@@ -9,12 +9,13 @@
 // screenshots/. No model call (US$0).
 //   zsh studio/tools/isolated.sh runtime_csd5b 4436 start && tsx studio/tests/check_csd5_flags_browser.ts 4436 xr_studio_runtime_csd5b
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs";
 import { APPROVER, AUTHOR, PORT, REVIEWER, call, openCase, sql } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CS-D7", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -49,7 +50,7 @@ ok("setup: the case opens and the passport is uploaded on its line", !!lineId &&
 if (!doc) { console.log(`\n${pass}/${pass + fail} passed`); process.exit(1); }
 
 // ---------------------------------------------------------------- the browser, keyboard only
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce", locale: "en-US" });
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });
