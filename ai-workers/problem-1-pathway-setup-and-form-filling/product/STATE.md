@@ -21,6 +21,8 @@ Lead 14's status at 22:4x IST word for word in `history/STATE-2026-12-01-2243-le
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A559 | 1 Dec 23:2x (desk) | R1.61 money rule 1, final: a firm with no card account shows its offline words on Pay, binds nothing, and after an offline payment the link moves to the client's next open invoice. Founder: "Keep it (Recommended)". Recorded on https://github.com/expat-ready/xpatready/pull/4556 | in force |
+| A560 | 1 Dec 23:2x (desk) | R1.61 money rule 2, final: a bound Pay link still opens FO-7c's pay door after the agreement is withdrawn (the invoice may still be owed). Founder: "Yes, link still works (Recommended)". Still his for the morning: #3478 label, #4556 title/body (or a permission rule) | in force |
 | A558 | 1 Dec 23:0x (desk) | Founder: "Don't worry about the token... use it. Don't waste any token... There should be some outcome of the token." Weekly plan (66%) may be used tonight for product; account switch 2 Dec; 85% stays a notice, not a brake; every lane ends in a PR toward a Works verdict; no records/lab work beyond the A553 checks. | in force |
 | A553-A557 | 1 Dec 22:0x-23:0x | word for word in `history/STATE-2026-12-01-2312-lead15-asks-A555-A557.md` (A553 five Enforcer checks: lane at a free lab slot; A554 overnight push; A555 #4509; A556 skip DNS, AWS address; A557 ~18 lanes) | in force |
 | A550-A552 | 1 Dec 20:5x-21:5x | word for word in `history/STATE-2026-12-01-2241-lead14-asks-A550-A552.md` (A550 start lanes: done 21:5x; A551 AWS staging fallback: zone exists, Cloudflare NS step with the desk; A552 reviewer commits file on review/<PR>, Lead cites) | in force |
