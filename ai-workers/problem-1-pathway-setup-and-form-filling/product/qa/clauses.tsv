@@ -103,8 +103,8 @@ R1.33	3	two spellings of one number match as duplicates	confirmed	qa/reports/202
 R1.34	1	A holder of the key exports one person's data from every module in one file	not			
 R1.34	2	logged with who and why	not			
 R1.34	3	others refused	not			
-R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-11-30-capability-R1.35-R1.79.md	368c3320	2026-11-30
-R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-11-30-capability-R1.35-R1.79.md	368c3320	2026-11-30
+R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
+R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.36	1	A recipe sends at its time only to people with the purpose's consent	not			
 R1.36	2	message-many skips and counts those without	not			
 R1.36	3	switching a recipe off stops queued sends	not			
@@ -151,10 +151,10 @@ R1.53	2	edits make versions until sent	confirmed	qa/reports/2026-11-25-qa11-r153
 R1.53	3	a sent retainer cannot change. Unconfirmed: no counsel	confirmed	qa/reports/2026-11-25-qa11-r153/reader-verdict.md	e397c7dc	2026-11-25
 R1.54	1	Signing in the vendor's sandbox (no priced call) returns the signed file and its evidence, stored on the person	not			
 R1.54	2	any uploaded PDF can be sent for signature	not			
-R1.55	1	Withdraw stops the link	not			
+R1.55	1	Withdraw stops the link	confirmed	qa/reports/2026-12-01-capability-R1.55.md	cf59783a	2026-12-01
 R1.55	2	re-issue makes a new version	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
 R1.55	3	a decline kept with its reason	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
-R1.55	4	Signed offline needs the uploaded file and moves the prospect as a signature does	not			
+R1.55	4	Signed offline needs the uploaded file and moves the prospect as a signature does	confirmed	qa/reports/2026-12-01-capability-R1.55.md	cf59783a	2026-12-01
 R1.56	1	An invoice from a signed retainer adds the client's province's tax from a cited table	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
 R1.56	2	the government fee is its own untaxed line	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
 R1.56	3	totals in integer cents	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
@@ -178,7 +178,7 @@ R1.62	1	A client signs in and sees only their own cases and the progress stream 
 R1.62	2	another client's case by URL refused	not			
 R1.63	1	As C6.4	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
 R1.64	1	A dropped upload resumes where it stopped (tus)	not			
-R1.64	2	a finished file is stored once	not			
+R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-01-capability-R1.64.md	261cbcd7	2026-12-01
 R1.65	1	Files stored in ca-central-1 under the firm's prefix, versioned and encrypted	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
 R1.65	2	another firm's key refused	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
 R1.66	1	A file is not served until its scan is clean	not			
@@ -197,7 +197,7 @@ R1.74	2	it reminds the case's people before it falls due	confirmed	qa/reports/20
 R1.74	3	a period in working days skips weekends and the firm's holidays (a pass and a fail each)	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24
 R1.74	4	judged on the checklist row's words (no BACKLOG row)	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24
 R1.75	1	My Tasks, Unassigned and handover on screen and API	not			
-R1.76	1	Staff add a note to a case or a person, kept add-only with who and when	not	qa/reports/after-merge-20261129-1609.md	fb0e6f508	2026-11-29
+R1.76	1	Staff add a note to a case or a person, kept add-only with who and when	confirmed	qa/reports/2026-12-01-capability-R1.76.md	b5d5fb53	2026-12-01
 R1.76	2	each case, person and prospect has its own timeline of what happened to it	confirmed	qa/reports/after-merge-20261129-1609.md	fb0e6f508	2026-11-29
 R1.76	3	another firm's lines never appear	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	0b644488	2026-11-30
 R1.76	4	judged on the checklist row's words (no BACKLOG row)	confirmed	qa/reports/after-merge-20261129-1609.md	fb0e6f508	2026-11-29
@@ -212,9 +212,9 @@ R1.84	1	As M2's rows (60/60 Works)	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11
 R1.85	1	A privacy request is logged and worked to an outcome within its time	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.85	2	a legal hold stops deletion	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.86	1	A breach is recorded with its assessment and the firms notified, each with time and words	confirmed	qa/reports/2026-11-25-capability-R1.86-works-qa9.md	a9269080	2026-11-25
-R1.87	1	Every read of a firm's data by our staff writes who, when and why	not	qa/reports/2026-11-30-capability-R1.87.md	d9a95062	2026-11-30
-R1.87	2	the firm sees those lines	confirmed	qa/reports/2026-11-30-capability-R1.87.md	d9a95062	2026-11-30
-R1.87	3	nobody can remove one	confirmed	qa/reports/2026-11-30-capability-R1.87.md	d9a95062	2026-11-30
+R1.87	1	Every read of a firm's data by our staff writes who, when and why	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
+R1.87	2	the firm sees those lines	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
+R1.87	3	nobody can remove one	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
 R1.88	1	An Owner or Admin filters by person, record and date and exports	confirmed	qa/reports/2026-11-22-capability-R1.88.md	f198c943	2026-11-22
 R1.88	2	other roles refused	confirmed	qa/reports/2026-11-22-capability-R1.88.md	f198c943	2026-11-22
 R1.89	1	Plans, prices and trial read from the plan table (no number typed into the page)	confirmed	qa/reports/2026-11-22-capability-R1.89-works.md	71984ae8	2026-11-22

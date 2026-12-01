@@ -6,6 +6,7 @@
 # item, the next wave and a noted exception, the active wave moves on when wave 1 has 3 unproven left, and wip counts
 # building and Built-not-Proven against caps 8 and 12. No network, US$0.
 #   bash product/tools/check-waves.sh
+export WAVES_CAP_BUILDING=8   # the fixtures below count against the old cap of 8 (A532 raised the live cap to 14)
 set -u
 . "$(dirname "$0")/guard-test-lib.sh"
 PH="$TOOLS/.."; W="$TOOLS/waves.py"

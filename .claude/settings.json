@@ -77,11 +77,21 @@
       "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__update_file",
       "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__copy_file",
       "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__trash_file",
-      "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__share_file"
+      "mcp__d0aed261-9b05-4aa6-b869-8e7650c5aab8__share_file",
+      "Bash(gh pr merge *)",
+      "Bash(gh pr ready*--undo*)",
+      "Bash(gh pr ready*http*)",
+      "Bash(gh run rerun*http*)",
+      "Bash(gh *--repo*)",
+      "Bash(gh * -R*)",
+      "Bash(gh pr edit*--base*)",
+      "Bash(gh pr edit* -B*)"
     ],
     "allow": [
       "Bash(gh pr edit * --add-label \"review: approved\")",
-      "Bash(gh pr edit * --remove-label \"review: approved\")"
+      "Bash(gh pr edit * --remove-label \"review: approved\")",
+      "Bash(gh pr ready *)",
+      "Bash(gh run rerun * --failed)"
     ]
   },
   "hooks": {
