@@ -2,8 +2,12 @@
 // FO-7q's `GET …/money/payments/:id` with its `allowedActions`): one payment: method, amount, date received, reference, the
 // invoice, the receipt number, cleared or "Not yet cleared", refunds, and "Received into" only when the read answers it (trust
 // shows). Actions only from `allowedActions` (BR-10): Keep as credit (KEEP_AS_CREDIT, FO-7b's choice route) for extra waiting
-// in operating. Refund…, Reverse entry… and Resend receipt are later rows' (FO-7s4; G3), absent here. Out of the caller's
-// view, another firm's or unknown: the same plain "not found", never an amount (C5).
+// in operating. Refund… and Reverse entry… are later rows' (FO-7s4), absent here. FO-7s3a part 2: **Download receipt** saves the
+// receipt PDF FO-7b already makes (`GET …/invoices/:id/payments/:paymentId/receipt.pdf`, agent/invoice:show). Resend receipt
+// (gap G3) needs a route no row has built: absent, and asked of the tech lead in the PR. Download receipt is shown from the
+// payment's own receipt number, not from `allowedActions` (FO-7q answers no DOWNLOAD_RECEIPT): a departure from BR-10, named in
+// the PR; nothing leaks, as this page and the PDF need the same key and the same view (C5). Out of the caller's view, another
+// firm's or unknown: the same plain "not found", never an amount (C5).
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
@@ -13,6 +17,7 @@ import { PlatformFrame, usePlatformStaff } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { day, money } from "../invoices/contract";
+import { downloadPdf } from "../invoices/detail";
 import { methodWord, PaymentRow, PAYMENTS_HOME, paymentStatus } from "./contract";
 
 const Fact = ({ k, v, data }: { k: string; v: React.ReactNode; data?: string }) => <div className="min-w-0"><dt className="text-xs font-medium text-text-muted">{k}</dt><dd className="text-sm tabular-nums [overflow-wrap:anywhere]" data-fact={data ?? k}>{v}</dd></div>;
@@ -20,7 +25,8 @@ const Fact = ({ k, v, data }: { k: string; v: React.ReactNode; data?: string }) 
 function DetailBody() {
   const { id = "" } = useParams(), token = useStaffToken(), me = usePlatformStaff(), qc = useQueryClient();
   const q = useQuery({ queryKey: ["fo", "money", "payment", token, id], enabled: !!token, retry: false, queryFn: async () => PaymentRow.parse(await staffApi(`/front-office/money/payments/${encodeURIComponent(id)}`)) });
-  const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<{ tone: "ok" | "danger"; text: string } | null>(null);
+  const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<{ tone: "ok" | "danger"; text: string; title?: string } | null>(null);
+  const [saving, setSaving] = React.useState(false), saidBox = React.useRef<HTMLDivElement>(null);
   if (q.isError) {
     const e = q.error instanceof StaffApiError ? q.error : null;
     return e?.status === 404 ? <Notice tone="info" title="Payment not found"><span data-payment-missing>There is no payment at this address, or it is not one you can see. <Link to={PAYMENTS_HOME} className="text-text-link underline">Back to payments</Link></span></Notice>
@@ -34,6 +40,13 @@ function DetailBody() {
     catch (x) { setSaid({ tone: "danger", text: x instanceof StaffApiError ? x.message : "Not saved. Please try again." }); }
     finally { setBusy(false); await qc.invalidateQueries({ queryKey: ["fo", "money"] }); }
   };
+  const receipt = async () => {
+    if (!p.invoiceId || !p.receiptNumber || saving) return;
+    setSaving(true); setSaid(null);
+    try { await downloadPdf(`/invoices/${p.invoiceId}/payments/${p.id}/receipt.pdf`, p.receiptNumber); }
+    catch (x) { setSaid({ tone: "danger", text: x instanceof StaffApiError ? x.message : "Could not download the receipt.", title: "No receipt" }); requestAnimationFrame(() => saidBox.current?.focus()); }
+    finally { setSaving(false); }
+  };
   return (
     <div className="flex flex-col gap-6">
       <MoneyMenuSmall keys={me.keys} />
@@ -42,9 +55,12 @@ function DetailBody() {
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold"><span data-payment-receipt>{p.receiptNumber ?? "Payment"}</span><Pill tone={status === "Recorded" ? "ok" : "neutral"}><span data-payment-status>{status}</span></Pill></h1>
           <p className="mt-1 text-base"><strong className="tabular-nums" data-figure data-payment-amount>{money(p.amountMinor, c)}</strong> · {methodWord(p.method)} · received {day(p.receivedOn)}</p>
         </div>
-        {acts.has("KEEP_AS_CREDIT") ? <Button variant="outline" busy={busy} onClick={() => void keep()} data-action="KEEP_AS_CREDIT">Keep {money(p.waitingMinor ?? 0, c)} extra as credit</Button> : null}
+        <div className="flex flex-wrap gap-2">
+          {p.invoiceId && p.receiptNumber ? <Button variant="outline" className="max-sm:h-11" busy={saving} onClick={() => void receipt()} data-action="DOWNLOAD_RECEIPT">Download receipt</Button> : null}
+          {acts.has("KEEP_AS_CREDIT") ? <Button variant="outline" className="max-sm:h-11" busy={busy} onClick={() => void keep()} data-action="KEEP_AS_CREDIT">Keep {money(p.waitingMinor ?? 0, c)} extra as credit</Button> : null}
+        </div>
       </header>
-      {said ? <Notice tone={said.tone} title={said.tone === "ok" ? "Saved" : "Not saved"}><span data-payment-said>{said.text}</span></Notice> : null}
+      {said ? <div ref={saidBox} tabIndex={-1} className="outline-none"><Notice tone={said.tone} title={said.title ?? (said.tone === "ok" ? "Saved" : "Not saved")}><span data-payment-said>{said.text}</span></Notice></div> : null}
       <section aria-labelledby="pay-facts-h" className="flex flex-col gap-3">
         <h2 id="pay-facts-h" className="text-lg font-semibold">Payment</h2>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
