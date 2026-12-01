@@ -11,14 +11,14 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 ## Steps
 1. `get_usage`: note the "Weekly · all models" percentUsed.
 2. `list_sessions` with limit 40. Write its JSON answer, unchanged, to `$TMPDIR/enforcer-in/sessions.json` (mkdir -p first).
-3. `list_events` session_id `local_2b157946-8b5a-45ff-8a54-cc84ebe87f9d` (the Founder desk), limit 2. Write its text answer, unchanged, to `$TMPDIR/enforcer-in/desk.txt`.
+3. `list_events` session_id `local_d9deacf9-682b-493f-8bbe-00d52839268e` (the Founder desk), limit 2. Write its text answer, unchanged, to `$TMPDIR/enforcer-in/desk.txt`.
 4. Download the script with curl (no git in the main copy; `allowed_domains` api.github.com). Until the PR merges ref is `claude/enforcer-skill`, after it `main`:
    `rm -f $TMPDIR/enforcer.sh && curl -sSf -H "Authorization: Bearer $(gh auth token)" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/expat-ready/xpatready/contents/.claude/skills/enforcer/enforcer.sh?ref=claude/enforcer-skill" -o $TMPDIR/enforcer.sh`
    (after the merge: `?ref=main`).
 5. Run it (same `allowed_domains`, timeout 600000; it takes about 2 min). Its exit code is the number of FAIL lines, not an error: step 5 failed only when the output has no line starting `Enforcer ` after `---`. Never run it twice in one session:
    `bash $TMPDIR/enforcer.sh --weekly <percent> --sessions $TMPDIR/enforcer-in/sessions.json --desk $TMPDIR/enforcer-in/desk.txt`
 6. SendMessage the current Lead (`current_lead:` id in `ai-workers/problem-1-pathway-setup-and-form-filling/product/STATE.md` of the main copy) the script's whole output, every run, PASS or FAIL.
-7. If the output has a line starting `PUSH:`, send PushNotification with the text after `PUSH: ` (one notification, nothing added).
+7. If the output has a line starting `DESK:`, SendMessage the Founder desk (`local_d9deacf9-682b-493f-8bbe-00d52839268e`) that line. If it has a line starting `PUSH:`, send PushNotification with the text after `PUSH: ` (one notification, nothing added; it is the backup).
 8. Stop. If step 4 (no file) or step 5 (no report line) fails three times, send the Lead the error text instead and stop.
 
 ## The checks (`enforcer.sh`, in the founder's order; exit = number of FAILs)
@@ -28,7 +28,7 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 | C02 | The prompt gate (`.git/lead-sync-refused`) is off | main copy `.git` | red, founder gets the fix command |
 | C03 | Every app-code merge has its after-merge qa round within 30 min | qa-due.sh | Lead |
 | C04 | No approved PR stuck over 30 min (not queued, unlabelled, red, or a draft with Approve on head) | sle-watch.py A/R, queue-red.py | Lead |
-| C05 | No lane waiting on the Lead: state need_input or any "needs:" ask, including "open my PR" and "post the Reviewer line" (founder, 1 Dec 09:2x); parked rows count again once the lane writes after the park | saved app view (app-view-json.py), must be under 15 min old | 15-30 min: Lead; over 30 min, or the view over 30 min old: red |
+| C05 | No lane waiting on the Lead: state need_input or any "needs:" ask, including "open my PR" and "post the Reviewer line" (founder, 1 Dec 09:2x); parked rows count again once the lane writes after the park | saved app view (app-view-json.py), must be under 15 min old | 15-30 min: Lead; over 30 min, or the view over 30 min old: red; an ask starting "Founder" over 30 min: red, and a `DESK:` line to the Founder desk |
 | C06 | Release 1 Works today vs 15 a day, honest gap | qa/CAPABILITIES.md on main, now vs 00:00 IST | Lead |
 | C07 | A Lead is alive: `current_lead` matches a live session | STATE.md + list_sessions | red, founder "no live Lead: say take over now to the standby" |
 | C08 | Founder desk alive: not archived, active in 60 min or idle with no unanswered founder message | list_sessions + list_events | Lead |

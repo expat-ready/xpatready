@@ -16,7 +16,7 @@
 # A check is removed when GitHub or a hook enforces it (A529); never more than 15.
 set -u
 WEEKLY=""; SESS=""; DESK=""; CLONE="${TMPDIR:-/tmp}/enforcer-run"; MAIN="$HOME/Desktop/Xpatready"; STAMP=1
-REPO=expat-ready/xpatready; DESK_ID=local_2b157946-8b5a-45ff-8a54-cc84ebe87f9d
+REPO=expat-ready/xpatready; DESK_ID=local_d9deacf9-682b-493f-8bbe-00d52839268e   # the Founder desk (founder: he talks only to it, 1 Dec 10:2x IST)
 LW="${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}"
 while [ $# -gt 0 ]; do case "$1" in
   --weekly) WEEKLY=$2; shift 2;; --sessions) SESS=$2; shift 2;; --desk) DESK=$2; shift 2;;
@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do case "$1" in
 abs() { [ -n "$1" ] && [ -e "$1" ] && echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" || echo "$1"; }
 SESS=$(abs "$SESS"); DESK=$(abs "$DESK")   # the script works inside its clone below
 P=ai-workers/problem-1-pathway-setup-and-form-filling/product
-LINES=""; fails=0; reds=0
+LINES=""; fails=0; reds=0; DESKL=""
 emit() { echo "$1"; LINES="$LINES$1"$'\n'; }
 pass() { emit "PASS $1 $2: $3"; }
 fail() { emit "FAIL $1 $2: $3"; fails=$((fails + 1)); }
@@ -134,7 +134,9 @@ fi
 # "needs:" ask that is not none (an "open my PR" or "post the Reviewer line" ask counts: founder, 1 Dec 09:2x IST, desk
 # inbox). A row parked in state/lanes-parked.tsv is left out only while the park is newer than its last message; the
 # Lead, Founder desk and Enforcer sessions are not lanes. Over 15 min: the Lead; over 30 min: red to the founder.
-# The view must be under 15 min old, else nobody can tell (over 30 min old: red).
+# The view must be under 15 min old, else nobody can tell (over 30 min old: red). A wait whose ask starts "Founder" is a
+# wait on the founder: over 30 min it is red too, and the report's "DESK:" line goes to the Founder desk (founder,
+# 1 Dec 10:2x IST: 🔴 to the desk, push as backup).
 AV="$MAIN/$P/state/app-view-latest.txt"; PARK="$MAIN/$P/state/lanes-parked.tsv"
 if python3 -I "$T/app-view-json.py" "$AV" "$W/av.json" >/dev/null 2>&1; then
   vt=$(ep "$(sed -n '1s/.* epoch \([0-9][0-9]*\)$/\1/p' "$AV")"); vage=$(( (NOW - vt) / 60 ))
@@ -148,8 +150,11 @@ if python3 -I "$T/app-view-json.py" "$AV" "$W/av.json" >/dev/null 2>&1; then
         | select(($pk[.session_id // ""] // "") as $p | $p == "" or ($p | sub("\\.[0-9]+"; "") | fromdateiso8601) < ((.last_message_at // "1970-01-01T00:00:00+00:00") | sub("\\+00:00$"; "Z") | sub("\\.[0-9]+"; "") | fromdateiso8601))
         | "\((.idle_min // 0) + $va)\t\(.title[0:32])\t\((.waits_for // .state)[0:60])"' "$W/av.json" 2>/dev/null); jrc=$?
     if [ "$jrc" -ne 0 ]; then fail C05 lane-waiting "unreadable: the app view JSON (jq exit $jrc) -> Lead: save the app view again"
-    else r30=$(awk -F'\t' '$1 > 30 {printf "%s %sm (%s); ", $2, $1, $3}' <<<"$wl"); r15=$(awk -F'\t' '$1 > 15 && $1 <= 30 {printf "%s %sm; ", $2, $1}' <<<"$wl")
-      if [ -n "$r30" ]; then red C05 lane-waiting "waiting on the Lead over 30 min: $r30${r15:+15-30 min: $r15}-> Lead: answer each in claude.ai (open the PR, post the line) or park it with a reason"
+    else fw=$(awk -F'\t' 'tolower($3) ~ /^[[:space:]]*founder/' <<<"$wl"); wl=$(awk -F'\t' 'tolower($3) !~ /^[[:space:]]*founder/' <<<"$wl")
+      f30=$(awk -F'\t' '$1 > 30 {printf "%s %sm (%s); ", $2, $1, $3}' <<<"$fw"); [ -n "$f30" ] && DESKL="waiting on the founder over 30 min: $f30"
+      r30=$(awk -F'\t' '$1 > 30 {printf "%s %sm (%s); ", $2, $1, $3}' <<<"$wl"); r15=$(awk -F'\t' '$1 > 15 && $1 <= 30 {printf "%s %sm; ", $2, $1}' <<<"$wl")
+      if [ -n "$f30" ]; then red C05 lane-waiting "${f30:+on the founder: $f30}${r30:+on the Lead: $r30}-> founder: answer each in claude.ai (the Founder desk has the list); Lead: answer the rest or park it with a reason"
+      elif [ -n "$r30" ]; then red C05 lane-waiting "waiting on the Lead over 30 min: $r30${r15:+15-30 min: $r15}-> Lead: answer each in claude.ai (open the PR, post the line) or park it with a reason"
       elif [ -n "$r15" ]; then fail C05 lane-waiting "waiting on the Lead 15-30 min: $r15-> Lead: answer each in claude.ai or park it with a reason"
       else pass C05 lane-waiting "no lane waiting on the Lead over 15 min (view $vage min old)"; fi; fi; fi
 else fail C05 lane-waiting "unreadable: no saved app view at $AV -> Lead: read claude.ai/code with app-view.js and save it"; fi
@@ -261,6 +266,7 @@ echo "Enforcer $IST IST · $pn PASS · $fails FAIL ($reds red) · $st"
 echo "🟢 automatic ($pn): $(grep '^PASS' <<<"$LINES" | awk '{sub(":", "", $3); printf "%s %s · ", $2, $3}')"
 echo "🟡 still manual, Lead by hand ($((fails - reds))):"; [ -n "$yl" ] && sed -E 's/^FAIL (C[0-9]+) ([^:]+): .* -> (.*)$/  \1 \2 -> \3/' <<<"$yl"
 echo "🔴 needs action ($reds):"; [ -n "$rl" ] && sed -E 's/^FAIL (C[0-9]+) red ([^:]+): (.*) -> (.*)$/  \1 \2: \4/' <<<"$rl"
+[ -n "$DESKL" ] && echo "DESK: 🔴 $DESKL"
 slot=0; case "$H" in 09|13|17|21) m=$((10#$MIN)); [ "$m" -ge 5 ] && [ "$m" -le 25 ] && slot=1;; esac   # the scheduled :14 run only
 if [ "$reds" -gt 0 ]; then echo "PUSH: 🔴 $(sed -E 's/^FAIL (C[0-9]+) red [^:]+: (.*) -> (.*)$/\1 \2 → \3/' <<<"$rl" | cut -c1-160 | head -2 | tr '\n' ' ')· 🟢 $pn/15 🟡 $((fails - reds))"
 elif [ "$slot" -eq 1 ]; then echo "PUSH: Enforcer $IST IST: 🟢 $pn/15 automatic · 🟡 $((fails - reds)) manual ($(grep -oE '^FAIL C[0-9]+' <<<"$yl" | awk '{printf "%s ", $2}')) · 🔴 0: nothing for you"; fi
