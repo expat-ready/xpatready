@@ -9,7 +9,7 @@
 // US$0, live AI off. Headless.
 //   zsh tools/isolated.sh qa_447 4472 start && node tests/qa/check_qa447_self_review_record.cjs 4472
 //   (loads the configured checkpoint itself when Study permit is not released; never :4400)
-const fs = require("fs"); const { chromium } = require("playwright");
+const { chromium } = require("playwright");
 const port = process.argv[2]; if (!port || port === "4400") { console.log("usage: <port of an isolated copy>, never 4400"); process.exit(2); }
 const base = `http://localhost:${port}`;
 const call = async (method, path, actor, body) => { const r = await fetch(base + "/api" + path, { method, headers: { "x-actor": actor, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }); let b = null; try { b = await r.json(); } catch { /* not JSON */ } return { status: r.status, body: b }; };
@@ -22,8 +22,7 @@ let failed = 0; const ok = (name, pass, detail) => { if (!pass) failed++; consol
     if (l.status >= 300) { console.log("STOP the configured checkpoint did not load", l.status); process.exit(2); }
   }
   const row = await sp();
-  const exe = fs.existsSync("/opt/pw-browsers/chromium-1243/chrome-linux64/chrome") ? { executablePath: "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome" } : {};
-  const b = await chromium.launch({ headless: true, ...exe });
+  const b = await chromium.launch(require("../../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true }));   // LR-183: no pinned revision
   const walk = async (tag, extra) => {
     const ref = `QA447${tag}-${Date.now() % 100000}`;
     const made = await call("POST", "/runtime/cases", "user-R", { combinationId: row.combination_id, reference: ref, clientActor: "user-P", principal: { displayName: `Sample Student ${tag}` }, idempotencyKey: ref, ...extra });

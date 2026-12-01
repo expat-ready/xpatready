@@ -28,6 +28,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4493), DBNAME = process.argv[3] ?? "xr_studio_csd5_browser", NAME = DBNAME.replace(/^xr_studio_/, "");
@@ -106,7 +107,7 @@ const previewed = (doc: string) => Number(sql(`select count(*) from audit_event 
 const fileOf = (doc: string) => { const rel = sql(`select path from case_document where id='${doc}'`); const p = rel ? join(STUDIO, "var", `isolated-${NAME}`, "workspaces", process.env.STUDIO_WORKSPACE_KEY?.trim() || "demo", rel) : null; return p && existsSync(p) ? p : null; };
 const stored = (doc: string) => { const p = fileOf(doc); return p ? createHash("sha256").update(readFileSync(p)).digest("hex") : null; };
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: BASE, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, c.officer);

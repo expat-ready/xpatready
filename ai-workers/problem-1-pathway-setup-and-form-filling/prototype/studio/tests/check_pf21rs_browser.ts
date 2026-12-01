@@ -16,9 +16,10 @@
 //         1024 and 1440 px (j_86 W9) with the dialog open too; no sideways page scroll.
 // Sample firms and Sample staff only; US$0, no model call, live AI off. Screenshots (deviceScaleFactor 1) in
 // product/screens/PF-21rs/screenshots/. Run from prototype/:
-//   zsh studio/tools/isolated.sh pf21rs 4434 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf21rs_browser.ts 4434 xr_studio_pf21rs
-// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh pf21rs 4434 stop)
-import { existsSync, mkdirSync } from "node:fs";
+//   zsh studio/tools/isolated.sh pf21rs 4434 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_pf21rs_browser.ts 4434 xr_studio_pf21rs
+// (the form run-suites.sh reads, "start && tsx studio/tests/…" with nothing between, or it runs on no copy: nightly 27 Nov; it
+// adds --tsconfig studio/api/tsconfig.json itself, and starts and stops the copy. By hand, stop it after: isolated.sh pf21rs 4434 stop)
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
@@ -27,6 +28,7 @@ import { SESSION_KEY } from "../web/src/modules/system/contract.ts";
 import { COPY, fieldErrors, firmsText, firmWords, fromLocalBox, noticesText, recordBody, STATUS_WORDS, statusOf, whenWords } from "../web/src/modules/system/privacy/contract.ts";
 import { dueWords, logBody, REQUEST_COPY, stepWords } from "../web/src/modules/system/privacy/requests.ts";
 import { coversWords, HOLD_COPY, holdBody, holdFieldErrors } from "../web/src/modules/system/privacy/holds.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4434), process.argv[3] ?? "xr_studio_pf21rs"];
@@ -87,7 +89,7 @@ const BREACHES = "/system/register/breaches";
       && JSON.stringify(holdFieldErrors({ "scope.id": "a uuid", firmId: "x", "scope.kind": "y", z: "w" })) === JSON.stringify({ id: "a uuid", firmId: "x", kind: "y", other: "w" }));
 }
 
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errors: string[] = [];
 const ctx = async (width = 1440, height = 900): Promise<BrowserContext> => browser.newContext({ viewport: { width, height }, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 1 });
 const pageIn = async (c: BrowserContext) => { const p = await c.newPage(); p.on("pageerror", (e) => errors.push(String(e))); return p; };

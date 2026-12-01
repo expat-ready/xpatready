@@ -254,7 +254,16 @@ class Ctx:
 
     def read(self, name):
         p = pathlib.Path(getattr(self.a, name))
-        return p.read_text(encoding="utf-8") if p.exists() else ""
+        text = p.read_text(encoding="utf-8") if p.exists() else ""
+        # Rows moved word for word out of DECISIONS.md (decisions/DECISIONS-*.md, lab clean-up 27 Nov) still resolve.
+        if name == "decisions" and p.exists() and p.resolve() == (PRODUCT / "DECISIONS.md").resolve():
+            for q in sorted((PRODUCT / "decisions").glob("DECISIONS-*.md")):
+                text += "\n" + q.read_text(encoding="utf-8")
+        # LR-091: BACKLOG's done rows moved word for word to history/BACKLOG-done-*.md (beside the BACKLOG read) still resolve.
+        if name == "backlog" and p.exists():
+            for q in sorted((p.parent / "history").glob("BACKLOG-done-*.md")):
+                text += "\n" + q.read_text(encoding="utf-8")
+        return text
 
 
 def check_item(item, ctx, decs, tids):
@@ -525,6 +534,9 @@ def cmd_render(ctx):
 
 def cmd_check(ctx, old_backlog):
     old_text = pathlib.Path(old_backlog).read_text(encoding="utf-8") if pathlib.Path(old_backlog).exists() else ""
+    # LR-091: the base's done rows (history/BACKLOG-done-*.md beside the base file; trace.yml writes them) are old rows too
+    for q in sorted((pathlib.Path(old_backlog).parent / "history").glob("BACKLOG-done-*.md")):
+        old_text += "\n" + q.read_text(encoding="utf-8")
     old_shaped = {r.id for r in parse_backlog(old_text) if r.shaped}
     old_lines = set(old_text.split("\n"))
     decs, tids = decisions(ctx.read("decisions")), trace_ids(ctx.read("trace"))
