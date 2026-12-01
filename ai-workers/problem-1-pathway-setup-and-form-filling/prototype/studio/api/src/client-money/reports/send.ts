@@ -143,13 +143,15 @@ export class StatementSend {
   }
 
   /** Always whole (P-886): how many of the client's cases the scope hides. The client's cases are those linked to it and
-   *  those its money rows carry (a row with no case is the client's own, which partyFor already let through). */
+   *  those its money rows carry (a row with no case is the client's own, which partyFor already let through). Only
+   *  issued invoices count, as only they print (breaker r1 m1); a case id no longer in runtime_case is in nobody's scope,
+   *  so its lines would be missing for every sender, and it stays refused. */
   private async hiddenCases(tx: Tx, f: string, party: Party, scope: MoneyScope): Promise<number> {
     if (scope === "ALL") return 0;
     const own = (x: string) => Prisma.sql`${partyCol(party, x)} = ${party.id}::uuid`;
     const [row] = await tx.$queryRaw<{ n: number }[]>`select count(*)::int as n from (
         select l.case_id from (${caseLinks(f)}) l where ${party.kind === "PERSON" ? Prisma.sql`l.pid = ${party.id}::uuid` : Prisma.sql`l.cid = ${party.id}::uuid`}
-        union select i.case_id from money_invoice i where i.firm_id = ${f}::uuid and ${own("i")} and i.case_id is not null
+        union select i.case_id from money_invoice i where i.firm_id = ${f}::uuid and ${own("i")} and i.issued_at is not null and i.case_id is not null
         union select e.case_id from money_trust_entry e where e.firm_id = ${f}::uuid and ${own("e")} and e.case_id is not null
         union select e.case_id from money_credit_entry e where e.firm_id = ${f}::uuid and ${own("e")} and e.case_id is not null) k
       where not (k.case_id = any(${scope.cases}::uuid[]))`;
