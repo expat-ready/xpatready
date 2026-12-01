@@ -15,7 +15,7 @@ Works 74/110 (+6 today). Done: #4565 opened for R1.34 (breaker Approve covers 36
 Word for word in `history/STATE-2026-12-01-2335-lead16-handover-15-to-16.md`.
 
 ## Overnight push (A554)
-Lead 14's status at 22:4x IST word for word in `history/STATE-2026-12-01-2243-lead14-overnight-push-block.md`; what is open is in the hand-over block above.
+Word for word in `history/STATE-2026-12-01-2355-lead16-overnight-push.md`.
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
