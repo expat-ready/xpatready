@@ -2,8 +2,8 @@
 // lead by hand and gets 201 with its setup seeded, never a raw 500 (Prisma P2003 on fo_arrival_receipt_firm_id_fkey).
 // The manual leads path (`sales/arrival.ts` arrive) seeds FO-1a on first use, as the booking does; `tools/isolated.sh`
 // seeds the Sample firms' FO-1a on start. On an isolated copy of the running app (never :4400), API only, Sample data,
-// US$0, no model call, live AI off. Run from studio/:
-//   zsh tools/isolated.sh qa814 4476 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh tools/isolated.sh qa814 4476 stop' EXIT && tsx --tsconfig api/tsconfig.json tests/check_qa814_manual_lead_seed.ts qa814 4476
+// US$0, no model call, live AI off. Run from prototype/:
+//   zsh studio/tools/isolated.sh qa814 4476 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh qa814 4476 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_qa814_manual_lead_seed.ts qa814 4476
 //   S1 pass: on a fresh copy the two Sample firms already have a seeded front office (isolated.sh's seed step).
 //   S2 pass: a firm made with no front office (as sign-up leaves one: firm, Owner, plan, accepted terms; no fo_sales_setup)
 //       adds a lead by hand → 201, the lead is the Owner's; underneath its setup is seeded once (seeded_at, stages,
