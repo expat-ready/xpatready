@@ -11,6 +11,7 @@
 //      invoice in the same step; Operating account records into OPERATING with no trust entry;
 //   R2 (card terminal, P-567 (3)) a card terminal payment cannot be picked into trust;
 //   R3 (cheque into trust) the API's "not cleared" question is shown in its words, and records on Record anyway;
+//   R5 (review I1) the firm at Yes but the answer read failing: Record is off and nothing is written; Try again brings the pick;
 //   R4 (extra into trust) money over the balance into trust stays in the client's trust balance: no Keep as credit;
 //   D1 (payment detail) the trust payment's page says Received into Trust account; Download receipt saves its PDF; fail: a
 //      payment out of view has no page and no download;
@@ -134,6 +135,7 @@ try {
   await pb.keyboard.press("Escape").catch(() => undefined);
 
   // ---------------------------------------------------------------------------------------------- Q2 (W0 by screens): the Owner's Yes
+  const stale = await tab(TOWNER); await invoices(stale); await stale.locator("[data-trust-question]").waitFor({ timeout: 20_000 });   // break M2: a tab left open
   const po = await tab(TOWNER);
   await invoices(po);
   const q = po.locator("[data-trust-question]");
@@ -149,6 +151,9 @@ try {
   ok("FO-7s3a p2 Q2 pass (j_58 W0 by screens): Yes by keyboard; the database keeps YES, by the Owner, with when", saved === `YES:staff:${OWNER}:true`, saved);
   await po.locator('nav[aria-label="Money"] [data-money-menu="Trust"]').waitFor({ timeout: 15_000 });
   ok("FO-7s3a p2 Q2 pass: the Trust area appears in the Money menu once Yes", (await po.locator('nav[aria-label="Money"] [data-money-menu="Trust"]').count()) === 1);
+  await stale.locator('[data-trust-answer="NO"]').click(); await stale.locator('[data-trust-saved]').waitFor({ timeout: 15_000 });
+  ok("FO-7s3a p2 Q2 fail (break M2): a second Owner tab still showing the question, answered No after Yes elsewhere, changes nothing and says it was already answered",
+    sql(`select trust_answer from money_payment_settings where firm_id = '${A}'`) === "YES" && (await stale.locator('[data-trust-saved="YES"]').innerText()).includes("answered elsewhere"), await stale.locator("[data-trust-saved]").innerText());
   await invoices(po); await payments(po); await po.waitForTimeout(500);
   ok("FO-7s3a p2 Q2 fail: answered once, the question is not asked again on Invoices or Payments", (await po.locator("[data-trust-question]").count()) === 0);
   const auditN = sql(`select count(*) from audit_event where action = 'trust_money.answered' and entity_key = '${A}'`);
@@ -190,9 +195,32 @@ try {
     intoOf(INV2) === "OPERATING" && opNoEntry === "0" && (await pb.locator("[data-pay-received-into]").innerText()) === "Received into: Operating account", { into: intoOf(INV2), opNoEntry });
   await pb.locator("[data-pay-close]").click(); await pb.locator('[role="dialog"]').waitFor({ state: "detached" });
 
+  // ---------------------------------------------------------------------------------------------- R5 (review I1): an unknown answer never records
+  // The firm is at Yes, but the panel's read of the answer fails (500): no pick can be shown, so Record must refuse, never
+  // send the payment without receivedInto (the API's default is operating).
+  await pb.route("**/api/front-office/money/trust/answer", (r) => r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "Sample outage", code: "INTERNAL" }) }));
+  await open(pb); await fill(pb, "BANK_TRANSFER", "100.00", `UK-${run}`);
+  await pb.locator("[data-pay-settings-error]").waitFor({ timeout: 15_000 });
+  const before5 = pays(INV2);
+  await pb.locator("[data-pay-save]").click({ force: true, trial: false }).catch(() => undefined);   // a disabled button: the click may be refused, which is the point
+  await pb.waitForTimeout(800);
+  const errW = await pb.locator("[data-pay-settings-error]").innerText();
+  ok("FO-7s3a p2 R5 fail: the firm at Yes but the answer read failing: Record is off, nothing is written, and the panel says why in words with no trust word",
+    (await pb.locator("[data-pay-save]").isDisabled()) && pays(INV2) === before5 && /can't be recorded yet/.test(errW) && !TRUST.test(errW) && (await pb.locator("[data-pay-into-group]").count()) === 0, { errW, before5, now: pays(INV2) });
+  await pb.unroute("**/api/front-office/money/trust/answer");
+  await pb.locator("[data-pay-settings-retry]").click();
+  await pb.locator("[data-pay-into-group]").waitFor({ timeout: 15_000 });
+  ok("FO-7s3a p2 R5 pass: Try again reads the answer, the pick appears, and Record is on again", !(await pb.locator("[data-pay-save]").isDisabled()) && (await pb.locator("[data-pay-settings-error]").count()) === 0);
+  await pb.locator('[role="dialog"]').getByRole("button", { name: "Close", exact: true }).last().click(); await pb.locator('[role="dialog"]').waitFor({ state: "detached", timeout: 5_000 });
+
   // ---------------------------------------------------------------------------------------------- R2: card terminal is operating only
   await open(pb); await pb.locator("[data-pay-method]").selectOption("CARD_TERMINAL");
   const trustOff = await pb.locator('[data-pay-into="TRUST"]').isDisabled(), opOn = await pb.locator('[data-pay-into="OPERATING"]').isChecked();
+  // break n1: Trust picked, then Card terminal, then back: the Trust pick is not brought back unasked
+  await pb.locator("[data-pay-method]").selectOption("WIRE"); await pb.locator('[data-pay-into="TRUST"]').check(); await pb.locator("[data-pay-method]").selectOption("CARD_TERMINAL"); await pb.locator("[data-pay-method]").selectOption("WIRE");
+  const backPick = await pb.locator("[data-pay-into-group] input:checked").count();
+  ok("FO-7s3a p2 R2 fail (break n1): Trust account, then Card terminal, then Wire again: nothing is picked, the person chooses again", backPick === 0, { backPick });
+  await pb.locator("[data-pay-method]").selectOption("CARD_TERMINAL");
   ok("FO-7s3a p2 R2 pass: a card terminal payment shows Operating account picked and Trust account not offered, with the reason in words",
     trustOff && opOn && /card terminal payment goes to the operating account only/.test(await pb.locator("[data-pay-into-group]").innerText()), { trustOff, opOn });
   const cardTrust = await api(TBILL, "POST", `${M}/invoices/${INV2}/payments`, { method: "CARD_TERMINAL", amountMinor: 100, currency: "CAD", receivedInto: "TRUST", idempotencyKey: `fo7s3a2-${run}-card` });
@@ -257,8 +285,9 @@ try {
   await pq.locator('[data-trust-answer="NO"]').click(); await pq.locator('[data-trust-saved="NO"]').waitFor({ timeout: 15_000 });
   const noWords = await pq.locator('[data-trust-saved="NO"]').innerText();
   await detail(pq, INV2); await open(pq); await pq.waitForTimeout(800);
-  ok("FO-7s3a p2 Q3 pass: the Owner answers No: saved, in words with no trust word, and the panel asks no \"Received into\" (the payment goes to operating)",
-    sql(`select trust_answer from money_payment_settings where firm_id = '${A}'`) === "NO" && !TRUST.test(noWords) && (await pq.locator("[data-pay-into-group]").count()) === 0, noWords);
+  ok("FO-7s3a p2 Q3 pass: the Owner answers No with money held: saved, the API's words that the money stays (AG-6-59 r6, break M2), and the panel asks no \"Received into\" (the payment goes to operating)",
+    sql(`select trust_answer from money_payment_settings where firm_id = '${A}'`) === "NO" && /Your firm bills after the work\./.test(noWords) && /CAD [\d,]+\.\d\d is held for \d+ cases?\..* Trust screens stay visible until it is settled\./.test(noWords)
+    && (await pq.locator("[data-pay-into-group]").count()) === 0, noWords);
   ok("FO-7s3a p2 K pass: at 390 px the panel with Received into, the payment's page and the question have no sideways scroll", !s1 && !s2 && !s3, { s1, s2, s3 });
   ok("FO-7s3a p2 K pass: axe-core finds 0 serious or critical (WCAG 2.2 A/AA) on the question, the panel and the payment's page at 1440 and 390 px", axeAll.length === 0, axeAll);
   await pw.evaluate(() => { const i = document.createElement("input"); document.querySelector("main")?.appendChild(i); });

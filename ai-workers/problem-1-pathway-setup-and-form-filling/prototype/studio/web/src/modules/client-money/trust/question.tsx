@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Notice } from "@/components/ui/controls";
 import { usePlatformStaff } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
-import { TrustAnswer } from "./contract";
+import { TrustAnswer, TrustAnswered } from "./contract";
 
 export const TRUST_ANSWER_PATH = "/front-office/money/trust/answer";
 /** Under ["fo", "money"], so every money write that invalidates that key reads the answer again. */
@@ -24,26 +24,40 @@ export function useTrustAnswer(enabled = true) {
 export function TrustQuestion() {
   const me = usePlatformStaff(), owner = me.roles.includes("OWNER"), qc = useQueryClient();
   const q = useTrustAnswer(owner);
-  const [busy, setBusy] = React.useState<"YES" | "NO" | null>(null), [problem, setProblem] = React.useState<string | null>(null), [said, setSaid] = React.useState<"YES" | "NO" | null>(null);
-  const box = React.useRef<HTMLDivElement>(null);
+  const [busy, setBusy] = React.useState<"YES" | "NO" | null>(null), [problem, setProblem] = React.useState<string | null>(null);
+  // `message`: the API's own words, e.g. after No with money held, "CAD 600.00 is held for 1 case. Trust screens stay visible
+  // until it is settled." (AG-6-59 r6; break M2). `already`: someone answered in another tab or session first.
+  const [said, setSaid] = React.useState<{ answer: "YES" | "NO"; message: string | null; already: boolean } | null>(null);
+  const box = React.useRef<HTMLDivElement>(null), sending = React.useRef(false);   // break n1: one save per click, also two clicks in one tick
   if (!owner) return null;
   if (said) {
     return (
-      <div ref={box} tabIndex={-1} className="outline-none" data-trust-saved={said}>
-        <Notice tone="ok" title="Saved">{said === "YES" ? "Your firm holds client money in a trust account. Trust is now in the Money menu." : "Your firm bills after the work."}</Notice>
+      <div ref={box} tabIndex={-1} className="outline-none" data-trust-saved={said.answer}>
+        <Notice tone={said.already ? "info" : "ok"} title={said.already ? "Already answered" : "Saved"}>
+          {said.already ? "This was answered elsewhere just now, so nothing was changed. " : null}
+          {said.answer === "YES" ? "Your firm holds client money in a trust account. Trust is in the Money menu." : "Your firm bills after the work."}
+          {said.message ? <span className="mt-1 block" data-trust-message>{said.message}</span> : null}
+        </Notice>
       </div>
     );
   }
   if (q.data?.answer !== "UNANSWERED") return null;
   const answer = async (a: "YES" | "NO") => {
-    if (busy) return;
-    setBusy(a); setProblem(null);
+    if (sending.current) return;
+    sending.current = true; setBusy(a); setProblem(null);
     try {
-      await staffApi(TRUST_ANSWER_PATH, { method: "PUT", json: { answer: a } });
-      setSaid(a); requestAnimationFrame(() => box.current?.focus());
+      // Break M2: a page left open may be out of date; the answer is read again first, and a firm already answered is never
+      // switched from here (the route takes no version: a question for the tech lead). Changing it is Getting paid's job.
+      const fresh = TrustAnswer.parse(await staffApi(TRUST_ANSWER_PATH));
+      if (fresh.answer !== "UNANSWERED") setSaid({ answer: fresh.answer, message: null, already: true });
+      else {
+        const r = TrustAnswered.parse(await staffApi(TRUST_ANSWER_PATH, { method: "PUT", json: { answer: a } }));
+        setSaid({ answer: r.answer, message: r.message ?? null, already: false });
+      }
+      requestAnimationFrame(() => box.current?.focus());
       await qc.invalidateQueries({ queryKey: ["fo", "money"] });
     } catch (x) { setProblem(x instanceof StaffApiError ? x.message : "Not saved. Please try again."); }
-    finally { setBusy(null); }
+    finally { sending.current = false; setBusy(null); }
   };
   return (
     <section aria-labelledby="trust-question-h" className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4" data-trust-question>
