@@ -93,11 +93,12 @@ export class TaskQueries {
     const next = rows.length > take ? cursorOf(page[page.length - 1]!) : null;
     // P-806 (1): the case officer's after-filing items close My Tasks (assigned to me) under "No due date", on its last page,
     // when no filter leaves them out (they are open, have no due date, priority or record filter).
-    const caseItems = q.who !== "by" && !q.priority && !q.hostType && !q.hostId && (!q.window || q.window.includes("NONE")) && (!q.status || q.status.includes("OPEN"))
-      ? (await this.deps.hosts.caseItemsOf(s, this.deps.db)).map((c): CaseItemView => ({ id: c.id, source: "case_filing", readOnly: true, title: c.title, status: "OPEN", window: "NONE", windowWord: WINDOW_WORDS.NONE,
-        host: { label: c.caseLabel, url: c.url, typeLabel: null }, action: { label: "Open the filing", url: c.url }, createdAt: c.createdAt.toISOString() }))
-      : [];
-    return { items: next ? items : [...items, ...caseItems], total: total + caseItems.length, next, zone };
+    const listed = q.who !== "by" && !q.priority && !q.hostType && !q.hostId && (!q.window || q.window.includes("NONE")) && (!q.status || q.status.includes("OPEN")) ? await this.deps.hosts.caseItemsOf(s, this.deps.db) : [];
+    const caseItems = listed.slice(0, 200).map((c): CaseItemView => ({ id: c.id, source: "case_filing", readOnly: true, title: c.title, status: "OPEN", window: "NONE", windowWord: WINDOW_WORDS.NONE,
+        host: { label: c.caseLabel, url: c.url, typeLabel: null }, action: { label: "Open the filing", url: c.url }, createdAt: c.createdAt.toISOString() }));
+    // Break p2c r1 m3: at most 200 after-filing items; past that the total says "at least" (totalCapped).
+    const capped = listed.length > 200;
+    return { items: next ? items : [...items, ...caseItems], total: total + caseItems.length, ...(capped ? { totalCapped: true } : {}), next, zone };
   }
 
   private gateUnassigned(s: StaffContext) {

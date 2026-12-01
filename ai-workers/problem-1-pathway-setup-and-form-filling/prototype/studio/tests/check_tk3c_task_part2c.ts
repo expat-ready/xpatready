@@ -165,6 +165,13 @@ try {
   ok("C3 pass: the same key and body again answers the first task (201 then 200, the same id, one row)", first.status === 201 && again.status === 200 && again.body.id === first.body.id && count === 1, [first.status, again.status, count]);
   ok("C3 fail: the same key with another body, or from another person, is 422 IDEMPOTENCY_KEY_REUSED; a key with a space is 400; nothing made", otherBody.status === 422 && otherBody.body.code === "IDEMPOTENCY_KEY_REUSED" && otherPerson.status === 422 && badKey.status === 400 && count === 1, [otherBody.body, otherPerson.status, badKey.status]);
   ok("C3 pass (optional key): without a key, two creates make two tasks", noKey1.status === 201 && noKey2.status === 201 && noKey1.body.id !== noKey2.body.id);
+  // Break p2c r1 m1: a repeat after the record was merged away still answers the first task (the key is read first).
+  const mp = await chain(1, "Repeat"), KM = { "idempotency-key": `tk3c-${randomUUID()}` }, onSurvivorKey = { host: { type: "fo_person", id: mp.survivor, contextType: "LEAD", contextId: mp.lead }, title: "Call before the merge" };
+  const firstM = await call("POST", "/api/platform/tasks", OFF, onSurvivorKey, KM);
+  const later = await foPerson("Repeat Later");
+  await rep("update fo_person set merged_into_id = $2, merged_at = now() where id = $1", [mp.survivor, later]); await rep("update fo_lead set person_id = $2 where id = $1", [mp.lead, later]);
+  const againM = await call("POST", "/api/platform/tasks", OFF, onSurvivorKey, KM);
+  ok("C3 pass (break m1): the same key and body after the record was merged away answers the first task (200, same id), not 422", firstM.status === 201 && againM.status === 200 && againM.body.id === firstM.body.id, [firstM.status, againM.status]);
 
   // ---------------------------------------------------------------- C4 after-filing items in My Tasks (P-806 (1))
   const officer = await kase(), other = await kase();
@@ -174,6 +181,11 @@ try {
   const stage = async (caseId: string) => (await rep("insert into case_stage (id, workspace_id, case_id, firm_key, firm_id, ord, stage_key, staff_name, client_name, combination_id, application_subject_id, state, started_from) values (gen_random_uuid(), $1, $2, 'sample-firm', $3, 1, 'k', 'S', 'S', gen_random_uuid(), gen_random_uuid(), 'CURRENT', 'BEGIN') returning id", [W, caseId, FA]))[0].id as string;
   const item = async (caseId: string, words: string) => (await rep("insert into case_task (id, workspace_id, case_id, kind, words, state, created_by, stage_id) values (gen_random_uuid(), $1, $2, 'after_filing_change', $3, 'open', 'rules', $4) returning id", [W, caseId, words, await stage(caseId)]))[0].id as string;
   const mineItem = await item(officer, "The address changed after filing: tell IRCC"), otherItem = await item(other, "Another case's change");
+  // Break p2c r1 m4: a closed case where the same person is officer: its item is not listed.
+  const closedCase = await kase();
+  await rep("insert into case_team_member (id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), $1, $2, 'user-O', 'OFFICER', 'user-R')", [W, closedCase]);
+  const closedItem = await item(closedCase, "A closed case's change");
+  await rep("update runtime_case set status = 'CLOSED', closed_at = now(), closed_reason = 'Sample: case finished', close_outcome = 'COMPLETED' where id = $1", [closedCase]);
   // An officer who holds agent/case:view.all (as every starter Case Officer does; the Owner here) on a third case.
   const ownerCase = await kase();
   await rep("insert into case_team_member (id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), $1, $2, 'user-R', 'OFFICER', 'user-R')", [W, ownerCase]);
@@ -183,8 +195,8 @@ try {
   ok("C4 pass (P-806 (1)): the case officer's My Tasks ends with the case's after-filing item: read-only, No due date, \"Open the filing\" to the case page",
     shown?.source === "case_filing" && shown.readOnly === true && shown.window === "NONE" && shown.action?.label === "Open the filing" && shown.action.url === `/cases/${officer}` && shown.title.startsWith("The address changed"), shown);
   ok("C4 pass (an officer with view.all): the Owner, officer of a third case, sees that case's item", ids(ownerTasks).includes(ownerItem), ids(ownerTasks).slice(-3));
-  ok("C4 fail: another case's item, another officer's list, the Owner's (who sees every case and is on this one's team as representative, not officer), and a window filter that leaves No due date out show none of them",
-    !ids(offTasks).includes(otherItem) && !ids(off2Tasks).includes(mineItem) && !ids(ownerTasks).includes(mineItem) && !ids(ownerTasks).includes(otherItem) && !ids(filtered).includes(mineItem),
+  ok("C4 fail: another case's item, a closed case's item (break m4), another officer's list, the Owner's (who sees every case and is on this one's team as representative, not officer), and a window filter that leaves No due date out show none of them",
+    !ids(offTasks).includes(otherItem) && !ids(offTasks).includes(closedItem) && !ids(off2Tasks).includes(mineItem) && !ids(ownerTasks).includes(mineItem) && !ids(ownerTasks).includes(otherItem) && !ids(filtered).includes(mineItem),
     [ids(offTasks).includes(otherItem), ids(off2Tasks).includes(mineItem), ids(ownerTasks).includes(mineItem), ids(filtered).includes(mineItem)]);
   const doneHere = await call("POST", `/api/platform/tasks/${mineItem}/complete`, OFF, { version: 1 }), doneOther = await call("POST", `/api/platform/tasks/${otherItem}/complete`, OFF, { version: 1 });
   ok("C4 fail (P-806 (1)): completing the item through the task routes is 409 \"Complete on the filing page.\", and it stays open; another case's item is 404",

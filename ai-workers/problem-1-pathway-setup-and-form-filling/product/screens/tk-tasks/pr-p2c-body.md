@@ -42,7 +42,7 @@ In plain words:
 * `prisma/schema/platform-tasks.prisma`: the two columns; N3's orphan comment line removed.
 * `features/platform-tasks.ts`: the optional `NOTIFICATION_PORT` and `TaskNotificationLabels`.
 
-**Done when** (`tests/check_tk3c_task_part2c.ts`, a pass and a fail each; 22 checks):
+**Done when** (`tests/check_tk3c_task_part2c.ts`, a pass and a fail each; 24 checks):
 * C1 zone rule: "utc" and "asia/kolkata" are kept as UTC and Asia/Kolkata; US/Pacific-New is 422; a firm zone PostgreSQL does not list is 422 (not 500); Asia/Kolkata as the firm zone is used.
   * Mutation: `zoneIn` matching only the exact spelling -> C1 fails (exit 1)
   * Mutation: the office or firm fallback not checked against the list -> C1 fails (exit 1)
@@ -63,10 +63,17 @@ Stop after 3 tries on the same test, then a "Question for the tech lead" comment
 **Rules settled:** STANDARDS §4 (idempotent creates); P-806 (1) (after-filing items, read-only, never tasks; AG-13-65); AG-13-2 and AG-7-39 r10 (the notice, ids only); AG-13-67 (the notice labelled by the one read rule); #3635 review r2 M2 and break m1 (IANA names as named, retired names refused); p1 review r3 N2-N4; #4421 round 2's carried items.
 
 **Checks and results.**
-* `run-suites.sh --only` (the task, input, wall, schema and notification suites): `check_tk1_tasks` 42/0, `check_tk3_task_queues` 32/0, `check_tk3c_task_part2c` 22/0, `check_pf28_inputs` 51/51, `check_pf12_walls` 110/0, `check_pf3_platform_schema` 75/0, `check_pf18n_notifications` 34/0, `check_pf18np_port` 11/0, `check_pf18n2_lead_notices` 32/0. `check_tk4_task_hosts` 23/1: **Pre-existing, environment** (TK7's `localtime` row gets 22023 in this cloud container; origin/main fails the same line here, and CI's runner passed it on #4470).
+* `run-suites.sh --only` (the task, input, wall, schema and notification suites): `check_tk1_tasks` 42/0, `check_tk3_task_queues` 32/0, `check_tk3c_task_part2c` 24/0, `check_pf28_inputs` 51/51, `check_pf12_walls` 110/0, `check_pf3_platform_schema` 75/0, `check_pf18n_notifications` 34/0, `check_pf18np_port` 11/0, `check_pf18n2_lead_notices` 32/0. `check_tk4_task_hosts` 23/1: **Pre-existing, environment** (TK7's `localtime` row gets 22023 in this cloud container; origin/main fails the same line here, and CI's runner passed it on #4470).
 * `typecheck.mjs` (CI's, 12 GB heap): no new type errors (15 known). `count-any`: 415, unchanged. `graph.mjs --check`: exit 0. The migration applies on a fresh database after every other migration.
 * Mutations: 10 run, 10 caught (lines above). Mutation C4a first survived and found a real bug: a Case Officer holding `agent/case:view.all` (every starter Case Officer) saw no after-filing items, because a view.all scope carries no team ids. Fixed in 1541216f2 with a check for a view.all officer.
 * Walk at 1440 px (P-352): not applicable, API only (no screen until p4).
+
+**Review round 1 (4c7b9b29e):** reviewer Changes (`review-p2c-r1.md`: I1, I2, three nits), breaker Changes (`break-report-p2c-r1.md`: M1 = I1, six minors). Fixed in 842945417 and the next commit:
+* I1 / M1: the table's word check refused titles the service accepted ("①", "々", "🄁"), a 500. The service now asks the same strip as the table (`TABLE_STRIP`, built from the migration's ranges), so such a title is a 422 on the field; C2 tests "①" and "々" (422) and the table (23514).
+* I2: part 1 trimmed with `String.trim`, which keeps Hangul fillers and blank braille, so a saved row could have padding. The padding and word checks are `NOT VALID`: saved rows are not scanned, so no row can stop the migration; every new or changed row is checked.
+* Nits: the notice label is cut to 100 characters (the list keeps up to 200 UTF-16 units); an empty `Idempotency-Key` header gets a sentence; the savepoint comment corrected.
+* m1: a repeat with the same key is answered before the record and permission checks (it gets its task after the record was merged away); C3 tests it. m3: the after-filing items are capped at 200 with `totalCapped` past that. m4: a closed case's items are not listed; C4 tests it.
+* **Kept, with reasons:** m2 (a repeat of a task archived since answers with its id, which then reads 404): the archive is what happened to it, and the repeat must not make a second task. m5 (a firm zone written by SQL outside the settings API, such as "asia/kolkata", gives a 500): the cause is `readSetting`, before this PR, and the settings route refuses those values; for the platform settings owner. m6 (bulk reassign of 200 tasks sends 200 notices): one notice per task is AG-7-39's rule (one per person, item and kind).
 
 **Judgement calls, for the reviewer:**
 * `Idempotency-Key` is **optional** on task create (complaints require it): requiring it would break every caller and the existing suites before p4's screen exists. Recommend p4 always sends one, and a later row makes it required.

@@ -217,6 +217,15 @@ export class Tasks {
   async create(s: StaffContext, body: unknown, key?: string): Promise<TaskView & { [REPEATED]?: true }> {
     const b = parse(CreateTask, body);
     const firmId = firmScope(s.firmId).firmId;
+    // Break p2c r1 m1: a repeat is answered before the record and permission checks, so it gets its task even when the
+    // record has since been merged away or hidden (the locked check in the transaction below still decides a first request).
+    if (key !== undefined) {
+      const first = await this.deps.db.platTask.findFirst({ where: firmScope(firmId, { requestKey: key }) });
+      if (first) {
+        if (first.requestHash !== requestHash(body) || first.createdBy !== this.actor(s)) keyReused();
+        return { ...this.view(first, (await this.hostsOf(s, [first])).get(first.id) ?? "RESTRICTED", first.assigneeStaffId ? (await this.people(this.deps.db, firmId, [first.assigneeStaffId])).get(first.assigneeStaffId) ?? null : null), [REPEATED]: true as const };
+      }
+    }
     const isFirm = b.host.type === "firm";
     if (isFirm !== !b.host.id) refused("Choose the record this task is on.", { host: isFirm ? "A firm task names no record." : "Name the record this task is on." });
     if (isFirm && (b.host.contextType || b.host.contextId)) refused("Choose the record this task is on.", { host: "A firm task has no context." });

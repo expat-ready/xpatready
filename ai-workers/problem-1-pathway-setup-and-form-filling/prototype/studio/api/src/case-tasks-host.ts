@@ -29,7 +29,7 @@ export class CaseTaskHosts implements OnModuleInit {
   }
 
   /** PF-29c part 2c (P-806 (1), CS-T1): the open after-filing items (C8.2 `CaseTask`, kind after_filing_change, current
-   *  stage) of the cases where this reader is the current case officer, in the reader's case scope; at most 200, oldest
+   *  stage) of the open cases where this reader is the current case officer, in the reader's case scope; at most 201 (the queue shows 200), oldest
    *  first. Read-only here: they are done on the case page, never tasks (AG-13-65). */
   async afterFiling(reader: StaffContext, db: HostDb, onlyId?: string) {
     if (!reader.keys.includes(SHOW)) return [];
@@ -41,9 +41,10 @@ export class CaseTaskHosts implements OnModuleInit {
     const mine = [s.staffId, ...(me?.actorId ? [me.actorId] : [])];
     const rows = await db.caseTask.findMany({
       where: { ...(onlyId ? { id: onlyId } : {}), kind: "after_filing_change", state: "open", stage: { state: "CURRENT" },
-        case: { AND: [caseScopeWhere(s), { team: { some: { endedAt: null, role: "OFFICER", userId: { in: mine } } } }] } },
+        // Break p2c r1 m4: a closed case's items are not the officer's work now.
+        case: { AND: [caseScopeWhere(s), { status: "OPEN" }, { team: { some: { endedAt: null, role: "OFFICER", userId: { in: mine } } } }] } },
       select: { id: true, words: true, createdAt: true, case: { select: { id: true, caseNumber: true, client: { select: { displayName: true } } } } },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 200 });
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 201 });
     return rows.map((t) => ({ id: t.id, title: cut(t.words, 200), caseLabel: cut(`${t.case.caseNumber} · ${t.case.client.displayName}`, 200), url: `/cases/${t.case.id}`, createdAt: t.createdAt }));
   }
 
