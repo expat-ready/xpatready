@@ -45,13 +45,13 @@ ok("PF-22a full app: no sign-in → 401", noAuth.status === 401, noAuth.status);
 
 // Wrong role
 const byOfficer = await call("POST", "", officer, { kind: "fo_prospect", label: "Budget qa", type: "NUMBER" });
-ok("PF-22a full app: a Case Officer cannot add a field (403), plain words", byOfficer.status === 403 && sql(`select count(*) from plat_custom_field where label = 'Budget qa'`) === "0", byOfficer);
+ok("PF-22a full app: a Case Officer cannot add a field (403), nothing made", byOfficer.status === 403 && sql(`select count(*) from plat_custom_field where label = 'Budget qa'`) === "0", byOfficer);
 
 // Non-English label
 const hindi = await call("POST", "", owner, { kind: "fo_prospect", label: `रेफ़रल 推荐人 ${RUN}`, type: "TEXT" });
 ok("PF-22a full app: a Hindi + Chinese label is kept exactly as typed and gets a usable key", hindi.status === 201 && hindi.body.label === `रेफ़रल 推荐人 ${RUN}` && typeof hindi.body.key === "string" && hindi.body.key.length > 0, hindi);
 const hindi2 = await call("POST", "", owner, { kind: "fo_prospect", label: `रेफ़रल 推荐 二 ${RUN}`, type: "TEXT" });
-ok("PF-22a full app: a second non-Latin label gets a different key (no clash on an empty slug)", hindi2.status === 201 && hindi2.body.key !== hindi.body.key, { a: hindi.body?.key, b: hindi2.body });
+ok("PF-22a full app: a second label with the same non-Latin base gets a different key (no clash)", hindi2.status === 201 && hindi2.body.key !== hindi.body.key, { a: hindi.body?.key, b: hindi2.body });
 
 // Very long and empty label
 const long = await call("POST", "", owner, { kind: "fo_prospect", label: "L".repeat(5000), type: "TEXT" });
