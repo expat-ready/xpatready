@@ -55,3 +55,27 @@ Concept-trust (f) r8 and walk step 1 ask for "Last changed … by <Owner>" under
 - 1024 px, 640 px (200 % zoom of 1280) and 390 px: no sideways scroll on the payment page or the panel. axe finds 0 violations in the panel at all three widths. The radio group is named by its legend, the error has role alert, and arrow keys work (the PR's K check).
 
 Not attacked because they are outside these items: Getting paid placement, Resend receipt (the PR says it is not built), trust requests and Record trust deposit, and reload during "No answer yet" (part 1's key per opening, broken in round fo7s3a-p1).
+
+## Round 2: head `20246370f38c96fa55b06e7b557192944a907ef7`
+
+Copy `fo7s3abk2` on :4764 (stopped at the end). The PR's check passed 34/34 there. I read only `git diff ce187de..2024637`.
+
+**Verdict: pass.** Both Majors are fixed. Two Minors and one Nit are left, and none of them can put money in the wrong account without a warning.
+
+### Round-1 findings re-tried
+- **M1, fixed.** Firm on Yes, the answer read returns 503, then Record. Record is disabled, and Enter in Amount records nothing. The panel shows "Not ready to record: This firm's payment settings could not be loaded … Nothing was saved." with no trust word. After Try again, Received into appears and Record is enabled. With the read held 5 s, Enter records nothing and Received into appears once the answer arrives.
+- **M2, fixed (a narrow gap remains: m6 below).** A stale tab presses No after another tab said Yes. The answer stays YES, and the tab says "Already answered: This was answered elsewhere just now, so nothing was changed. Your firm holds client money in a trust account." No with money held, pressed from the question, shows the API's words: "CAD 1,544.50 is held for 1 case. Trust screens stay visible until it is settled."
+- **m1, fixed.** The response is lost after a trust payment is saved, and the answer flips to No during the request. The retry replays: 1 payment, into TRUST, "already recorded from this panel". If the response is lost before the server saw it, the retry is refused with TRUST_OFF ("Nothing was saved"; true), and the next Record goes to OPERATING once.
+- **m2, still there in a narrower form (m5 below).** Reopening the panel now reads the answer again: a No→Yes flip before opening shows Received into.
+- **m3, left by the builder for Getting paid.** No finding.
+- **m4, fixed.** The receipt error is now titled "No receipt".
+- **n1, fixed.** Card terminal clears a Trust pick, and switching back to Cheque leaves no pick. An Operating pick is kept. Scripted Yes and No in the same tick send 1 PUT.
+
+### New or remaining (round 2)
+- **m5 (Minor): a No→Yes change while the panel is open still records into operating with no pick.** Steps: answer No, open Record payment, the Owner sets Yes through the API, then Bank transfer, CAD 100.00, Record. Result: OPERATING, with no pick asked. The read happens once, when the panel opens (`record-payment.tsx` refetch effect, staleTime 30 s). The API cannot catch this (operating is its default). Rare, since the answer is changed while a payment is being typed.
+- **m6 (Minor, known: the route takes no version, already a question for the tech lead): a true race between two Owner tabs is still possible.** Steps: two Owner tabs, question shown, and Yes in A and No in B pressed at the same moment. Both read UNANSWERED and both save, so there are 2 audit lines. The firm ends on NO. Tab A says "Saved: Your firm holds client money in a trust account". Tab B shows the held-money words. Tab A's notice is wrong until reload. Real clicks are rarely this close together.
+- **m7 (Minor): "Not recorded" title over "may already be recorded".** Steps: a lost response, so "No answer yet", then Record again and the API answers 409 KEY_USED (mocked). The panel shows the title **"Not recorded"** with the body "This payment may already be recorded: the invoice shows it if it was. Close this panel and check the invoice…" The title contradicts its own text. The fields stay held (correct). Cause: the shared `problem` notice title in `record-payment.tsx` (form branch, `title="Not recorded"`).
+- **n2 (Nit): after a refusal, Received into disappears while the answer is read again.** Every refusal invalidates `["fo","money"]`, and the panel waits on `!answer.isFetching`. Received into is hidden and Record disabled until the read returns. With the read held 3 s, the group was gone for 3 s, then came back with Trust still picked. Focus stays on the dialog, not on the field in error. Normally this is a flicker of a few tens of ms.
+
+### What held in round 2
+Record cannot go through on a failed or slow read (button and Enter both blocked). The failed-read words contain no trust word. Retries after "No answer yet" send what was first sent. KEY_USED after "No answer yet" never says "Nothing was saved" and keeps the fields held. A stale tab never overwrites an answer. The held-money message is shown. Card terminal clears Trust. The Yes/No guard holds within a single tick.
