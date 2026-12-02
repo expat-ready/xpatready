@@ -94,3 +94,74 @@ CREATE right on the database or on `public`.
 * Demo load followed by 3 resets with parallel writers: every chain intact afterwards, except the case planted in M1.
 
 Verdict: Changes d45874fba95a76dc2782594e1d4cbb0df368c532
+
+## Round 2 (diff only: d45874f..291b62133db538cf941ce02e9be7a56a697550fa)
+
+Setup: copy `brk_aud1c` on :4699 (`isolated.sh … start --ttl 40`, then stopped: database and files removed) and scratch
+database `xr_studio_brk_aud1c_s1` (a `pg_dump` of the copy), dropped after. Chains checked with SQL that recomputes every
+hash with `aud_event_canonical` and checks seq 1..n and prev_hash links. Round 1's report text above is kept as written.
+
+### Re-runs
+* **M1 is fixed.** As `xr_app`: platform line, firm-less line for a random workspace uuid, platform line. They now get
+  `platform` 1, `sample:<uuid>` 1, `platform` 2. Then 3 × `POST /api/demo/reset` gave 201, 201, 201. The orphan line was
+  swept, `platform` is 1..2 and intact, and every chain is intact.
+* **M2 is fixed.** On the scratch database, the Sample solo firm's id was moved away (owner) and a demo line naming that id
+  was written (it went on the firm's chain, seq 34), followed by a platform line for the same firm (seq 35). The id was put
+  back. The reset's delete is now refused (`DELETE refused`) and nothing is deleted. The firm's chain is 1..35, intact.
+* **m4 is fixed for years past 9999.** The CH4 vector `20000-01-01…` agrees in both forms. See R2-m3 for the edges that remain.
+
+### Attacks on the fixes
+* **Normal reset with the narrowed rule.** One load, 3 resets, then 8 more resets, with 5 writers running at the same time
+  (2 × demo lines by a demo id read *before* each insert, so the id is often stale; 1 × demo lines naming the Sample firm;
+  1 × platform lines; 1 × an API call). Every reset returned 201, no write failed, and afterwards every firm, `platform`
+  and Sample chain was intact. The firm-less lines written while no demo row existed (5 on `sample:<gone id>`) were removed
+  by the next sweep, leaving 0 orphan lines. So the narrowed rule refused no line that a normal reset deletes.
+* **Lines the reset should delete but cannot.** I could not find one. A line can only pass the old rule and fail the new
+  one if its chain key and the delete rule disagree. Both use the same test, and the migration's back-fill uses that
+  function too. The workspace guard means only the demo row is ever deleted and no row changes id or key. The only way I
+  could make them disagree is M2's case, where the owner changes a Sample firm row (R2-m1).
+* **xr_app against the replaced function.** It is still owned by `xr_wall_reader`, SECURITY DEFINER, with search_path
+  pinned. Its ACL is the default, as AUD-1a's was. Calling it directly gives "trigger functions can only be called as
+  triggers". `CREATE OR REPLACE` fails (no CREATE on `public`), and `DISABLE TRIGGER` fails (must be owner). With
+  `app.audit_sample_reset=on`, deleting the head of `platform` is refused. A forged `chain_key='sample:zzz'` on a
+  platform line was overwritten to `platform`. So there is no new path to delete a line from a firm or `platform` chain.
+* **Migration.** The function is word for word AUD-1a's apart from the added `OLD."chain_key" LIKE 'sample:%'`
+  (`migration.sql:157`). No other migration replaces `aud_event_no_change`. This migration is not on main yet, so no
+  database that applied the d45874f version needs a checksum fix.
+
+### Findings
+**R2-m1. Minor: when the two rules disagree, every later reset is refused, with a generic 500 and no repair path.**
+On the copy, I repeated M2's setup (the owner moves the Sample solo id away, a demo line names it, the id is put back).
+After that, `POST /api/demo/reset` returned 500 "Something went wrong on the server" twice. The demo row and its data stay
+as they were. Only the owner can repair it (switch the trigger off, or move the firm's id), because the line is
+insert-only. This trade-off is intended (`migration.sql:143-147`), and chains stay whole. Each refused attempt still adds
+one seed line per Sample firm to that firm's chain (the chain went from 33 to 36). That behaviour predates this change
+(`demo.ts:557` runs before the transaction). It is Minor because it needs the owner to edit `platform_firm`. The PR should
+list "a reset refused for good" next to m3, m5 and m6 as a known limit.
+
+**R2-m2. Minor (the code involved predates this change): a reset that races a writer can leave part of a Sample chain until the next sweep.**
+On the scratch database, `xr_app` wrote 3 lines on `sample:X` (X has no row). Session 1 started the reset's delete of
+X's lines and held its transaction for 3 s. During that time, session 2 inserted a line for X. That insert read the old
+head, which was not yet deleted, so it took seq 4. After both committed, `sample:X` holds only seq 4, and its prev_hash
+names a deleted line, so the verifier reports the chain broken. In the app, the same window exists between the reset
+transaction's `auditEvent.deleteMany` and its commit (`demo.ts:578-589`). `sweepOrphans` removes the line if the writer
+committed before the sweep ran; otherwise it stays until the next reset. No firm or `platform` chain is affected. But
+part 2's checker will flag that Sample chain if it checks Sample chains, and the migration's comment ("a reset removes
+whole Sample chains") is not true for that window.
+
+**R2-m3. Minor: the canonical time form is ambiguous for years BC and for ±infinity (the SQL side of m4).**
+`aud_event_canonical` writes `at` with `to_char(…'YYYY…')` (`migration.sql:63`), which drops the era. `xr_app` wrote one
+line at `0044-03-15 12:00+00 BC` and one at the same time AD, and both canonical texts were `0044-03-15T12:00:00.000000Z`.
+`'infinity'` is also accepted, and its canonical text is `null`. Acting as owner (triggers off), I moved line 184 from
+BC to AD and line 186 from `infinity` to `-infinity`. The full recompute still reported `platform` intact. These are
+changes to a stored value that the hash does not bind, so the AUD-2 export would not catch them either. Separately, for
+the `infinity` line the client reads `at` as null, and `canonicalAt` (`canonical.ts:60`) throws, while SQL hashes
+`null`, so the two forms disagree. It is Minor because no writer on main sends such times and the tampering needs the
+owner. Refusing them on insert, or writing them out in full, would close it.
+
+### What held in round 2
+M1 and M2 fixed. No gap in a firm's or `platform` chain after 12 resets with racing writers, the orphan sweep and a forced
+disagreement between the rules. No reset failed in normal use. No Sample line that should be deleted was refused. No new
+`xr_app` capability. Year 20000 agrees in both forms.
+
+Verdict: Approve 291b62133db538cf941ce02e9be7a56a697550fa
