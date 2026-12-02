@@ -1,5 +1,5 @@
 // PF-4bs part 2a (R1.5; concept r3 §2, approved by the tech lead 24 Nov on #3214): our own sign-in page's two doors, behind
-// SignInPort, on the local stand-in (the Cognito adapter is part 2b, on recorded answers). Requirements: AG-1-40 as changed
+// SignInPort, on the local stand-in; part 2b: the Cognito adapter (cognito-sign-in.ts, on recorded answers in CI). Requirements: AG-1-40 as changed
 // by contracts §7 §1.2 (two-step for every staff member, an authenticator app, no SMS, no email code), AG-1-55 (one
 // session: the older one ends), AG-1-10 (first sign-in sets up the app).
 //   POST /api/platform/session/sign-in      {email, password} → {step: "code" | "set-up", attempt, key?, otpauth?}
@@ -48,6 +48,8 @@ export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn
  *  AdminRespondToAuthChallenge (SOFTWARE_TOKEN_MFA, or MFA_SETUP after AssociateSoftwareToken). */
 export interface SignInPort {
   readonly via: "local" | "cognito";
+  /** Why this server cannot sign anyone in (part 2b: Cognito with no pool or client); null or absent when set up. */
+  readonly notReady?: string | null;
   password(email: string, password: string, person: Person | null): Promise<PasswordAnswer>;
   code(a: { session: string; username: string; step: Step }, code: string): Promise<CodeAnswer>;
 }
@@ -164,6 +166,7 @@ export class SignInDoor {
    *  and a sealing key is held, else 503 SIGN_IN_NOT_SET_UP. */
   private sealer() {
     if (this.port instanceof NotSetUpSignIn) return problem(503, "Sign-in not set up", NOT_SET_UP_WORDS, { code: "SIGN_IN_NOT_SET_UP" });
+    if (this.port.notReady) return problem(503, "Sign-in not set up", this.port.notReady, { code: "SIGN_IN_NOT_SET_UP" });
     return this.box ?? problem(503, "Sign-in not set up", "Sign-in is not set up on this server yet (no sealing key).", { code: "SIGN_IN_NOT_SET_UP" });
   }
 
@@ -226,13 +229,13 @@ export class SignInDoor {
     }
     if (this.usedNonces.has(a.n)) return expired();   // a parallel try on this attempt signed in first
     this.usedNonces.set(a.n, a.x); this.byAddress.give(address); this.codesByPerson.give(a.u);
-    if (r.token) return { token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 };   // Cognito (part 2b): our authenticate records it on the first call
+    if (r.token) return { token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 };   // Cognito (part 2b): PF-4's guard verifies it and our authenticate records it on the first call
     return this.id.localSessionAfterCode(r.username);
   }
 }
 
-/** Until part 2b (the Cognito adapter on recorded answers): every sign-in on a server not on the stand-in answers 503. */
-const NOT_SET_UP_WORDS = "Signing in with a password on this server comes with the next change (PF-4bs part 2b).";
+/** A server with no identity provider (PLATFORM_IDENTITY unset): every sign-in answers 503. */
+const NOT_SET_UP_WORDS = "Staff sign-in is not set up on this server (no identity provider is configured).";
 export class NotSetUpSignIn implements SignInPort {
   readonly via = "cognito" as const;
   async password(): Promise<PasswordAnswer> { return problem(503, "Sign-in not set up", NOT_SET_UP_WORDS, { code: "SIGN_IN_NOT_SET_UP" }); }
