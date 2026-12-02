@@ -22,7 +22,7 @@ import { fakeJobs } from "../ports/jobs.ts";
 import { FakeClock } from "../ports/clock.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
-const NEW = "20261202100000_shared__pf113_maintenance";
+const NEW = "20261202233700_shared__pf113_maintenance";
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const DB = `xr_studio_pf113_${process.pid}`, EMPTY = `xr_studio_pf113_empty_${process.pid}`, BACK = `xr_studio_pf113_back_${process.pid}`;

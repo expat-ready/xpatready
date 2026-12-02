@@ -6,7 +6,7 @@ Run from the repository root: `MUT_TIMEOUT=300 python3 <this script saved as run
 import subprocess, shutil, re, sys, os
 S='/home/user/xpatready/ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio'
 G=S+'/api/src/platform/maintenance/guard.ts'; ST=S+'/api/src/platform/maintenance/state.ts'
-MG=S+'/prisma/migrations/20261202100000_shared__pf113_maintenance/migration.sql'; RB=MG.replace('migration.sql','rollback.sql')
+MG=S+'/prisma/migrations/20261202233700_shared__pf113_maintenance/migration.sql'; RB=MG.replace('migration.sql','rollback.sql')
 muts=[
  ("MM1","guard.ts: closedDuringMaintenance always false",G,'return API_PATH.test(p) && !OPEN_DURING_MAINTENANCE.test(p);','return false && API_PATH.test(p);'),
  ("MM1","guard.ts: no Retry-After header",G,'if (a.retryAfter) res.setHeader("Retry-After", a.retryAfter);',''),
