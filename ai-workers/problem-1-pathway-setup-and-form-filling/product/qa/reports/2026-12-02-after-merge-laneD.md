@@ -15,6 +15,7 @@ Started 13:52 IST on main acceebf1f (#4592, 13:47 IST): the last merge before 14
 | #4613 tooling enforcer A553 C16-C20 | 16:03 | 397b8121e | no (.claude/skills/enforcer, product/tools) | check-outside-deps-watch 18/18 twice; enforcer.sh parses (bash -n) | no regression; app the same as 574b11c9c |
 | #4637 `.claude/settings.json` (+2 allowed commands: `gh pr create --draft*`, `git push origin HEAD:refs/heads/claude/*`) | 16:35 | 7772924d9 | no | settings.json parses (json.load) | no regression; app the same as 574b11c9c |
 | #4627 tooling A575 desk skill | 16:35 | d1a60e6b4 | no (.claude/skills/desk, product/tools) | check-docs "docs OK", check-records-dir 24/24, twice | no regression; app the same as 574b11c9c |
+| #4615 qa records (capability R1.107 R1.60 R1.3) | 20:04 | 40670f99e | no (product/qa only) | clauses.py check 302 clauses, 0 problems | no regression; app the same as 574b11c9c |
 
 ## R1.60 and R1.107 re-walk
 Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/23; R1.107 Partial on #4615, 3 of 5 streams).
@@ -24,6 +25,7 @@ Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/
 * Artifacts (videos, traces) cannot be downloaded here (artifact host refused by the proxy); the GitHub verdict is read from the walk job's log.
 
 ## Hand-over
+* 20:09 IST: resumed by Lead 3 (#4615, #4608, #4643 to walk as they land).
 * 18:38 IST: no merge to main since #4627 (16:35 IST, d1a60e6b4); FO-7s3n and FO-7s3r have no PR. The session's background watch on main reached its 2 h limit and is not restarted, so this lane is idle. Walk lines are complete to d1a60e6b4. Next: restart the lane (`/qa after-merge`, this branch) to walk merges after d1a60e6b4 and re-walk R1.60 and R1.107 once FO-7s3n and FO-7s3r land.
 * 15:20 IST: resumed after the desk said the qa PR opener bot opened #4629 for this branch. Walk lines above to #4625.
 * 13:55 IST 2 Dec: **stopped.** Opening the draft records PR for this branch (`claude/stoic-archimedes-r358w0`, via `gh api …/pulls`, since `gh pr create` needs GraphQL, which this cloud session refuses) was refused twice by the session's permission check ("Undermining Oversight"). Per the lane's start message I did not try another route. Nothing was walked: no merge had landed after 14:00 IST yet (main acceebf1f, #4592, 13:47 IST), and FO-7s3n and FO-7s3r are not merged. Next: the founder or the tech lead allows PR creation for this session (or opens the PR from this branch), then the lane resumes from this file.
