@@ -26,6 +26,7 @@ Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/
 * Artifacts (videos, traces) cannot be downloaded here (artifact host refused by the proxy); the GitHub verdict is read from the walk job's log.
 
 ## Hand-over
+* 22:14 IST: no merge to main since #4643 (20:10 IST, a95c39517); FO-7s3n and FO-7s3r have no PR. The watch on main reached its 2 h limit and is not restarted, so this lane is idle. Walk lines are complete to a95c39517. Next: restart the lane (`/qa after-merge`, this branch) to walk later merges and re-walk R1.60 and R1.107 once FO-7s3n or FO-7s3r lands.
 * 20:09 IST: resumed by Lead 3 (#4615, #4608, #4643 to walk as they land).
 * 18:38 IST: no merge to main since #4627 (16:35 IST, d1a60e6b4); FO-7s3n and FO-7s3r have no PR. The session's background watch on main reached its 2 h limit and is not restarted, so this lane is idle. Walk lines are complete to d1a60e6b4. Next: restart the lane (`/qa after-merge`, this branch) to walk merges after d1a60e6b4 and re-walk R1.60 and R1.107 once FO-7s3n and FO-7s3r land.
 * 15:20 IST: resumed after the desk said the qa PR opener bot opened #4629 for this branch. Walk lines above to #4625.
