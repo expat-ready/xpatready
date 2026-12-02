@@ -26,6 +26,7 @@ Started 13:52 IST on main acceebf1f (#4592, 13:47 IST): the last merge before 14
 | #4631 lane A records (after-merge #4607) | 04:21 (3 Dec) | 67bda6684 | no (product/qa only) | clauses check clean | no regression; app the same as f5059b4ee |
 | #4639 lane A records (after-merge #4610, R1.66 Partial, QA-815) | 04:22 (3 Dec) | 7bdfb33e6 | no (product/qa only) | clauses check clean | no regression; app the same as f5059b4ee |
 | #4634 lane A records (after-merge #4592 R1.97, #3861 R1.95) | 05:13 (3 Dec) | a9ca69927 | no (product/qa only) | clauses check clean | no regression; app the same as 7bdfb33e6 (j_111 18/18 twice there) |
+| #4596 lane A records (after-merge #4575, R1.111) | 05:24 (3 Dec) | 6c0c58281 | no (product/qa only) | clauses check clean; R1.111 row stays Partial ("one step left: a GitHub run of the pack on main's head") | no regression; app the same as 7bdfb33e6 |
 
 ## R1.60 and R1.107 re-walk
 Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/23; R1.107 Partial on #4615, 3 of 5 streams).
