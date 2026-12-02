@@ -266,6 +266,7 @@ try {
   registry.register({ module: "test", key: "test.service", label: "Service (Sample)", description: "One service message in an hour (Sample).", defaultOn: true, steps: [{ delayMinutes: 60, class: "SERVICE", subject: "About your enquiry (Sample)", body: "Service (Sample)." }] });
   registry.register({ module: "test", key: "test.strict", label: "Now marketing (Sample)", description: "One message the module now registers as marketing (Sample).", defaultOn: true, steps: [{ delayMinutes: 0, class: "MARKETING", subject: "News (Sample)", body: "Strict (Sample)." }] });
   registry.register({ module: "test", key: "test.bare", label: "Bare (Sample)", description: "One service message (Sample).", defaultOn: true, steps: [{ delayMinutes: 0, class: "SERVICE", subject: "Bare (Sample)", body: "Bare (Sample)." }] });
+  registry.register({ module: "test", key: "test.held1", label: "One held (Sample)", description: "One marketing message now (Sample).", defaultOn: true, steps: [{ delayMinutes: 0, class: "MARKETING", subject: "Only (Sample)", body: "Only (Sample)." }] });
   await auto.recipes(firmA);
 
   // ------------------------------------------------------------------------------------------- n1 off racing a held step's send
@@ -284,6 +285,32 @@ try {
   ok("PF-20f n1 fail: a switch-off while a step's message is being handed over and held by the daily limit withdraws that message (SUPPRESSED \"CANCELLED: recipe switched off\"); it is never sent",
     sentN1 === "SUCCESS" && n1Row?.state === "SUPPRESSED" && n1Row.stateReason === "CANCELLED: recipe switched off" && !n1Row.sentAt && n1Steps[1].state === "CANCELLED", { sentN1, n1Row, n1Steps: n1Steps.map((x) => x.state) });
   ok("PF-20f n1 pass: the off counts it right: 1 run ended, the later step and the withdrawn message (2 queued messages)", offN1?.endedRuns === 1 && offN1.cancelledSteps === 2, offN1);
+
+  // ------------------------------------------------------------------------------------------- review I1: the last step
+  // A one-step recipe: the Conductor sends its only step and ends the run "last step done" while the off waits for the
+  // run's lock. Before I1 the off found no running run and withdrew nothing; the held message went later.
+  const i1Day = holdDailyLimit();
+  const pI1 = await consented(), aI1 = box("i1"), rI1 = await enrolOnly("test.held1", pI1, aI1);
+  const sendingI1 = slow1.runStep(firmA, rI1.stepRunIds[0]);
+  await sleep(300);
+  const offI1 = await auto.setOn(firmA, "test.held1", false, "staff:pf20");
+  const sentI1 = await sendingI1;
+  await auto.setOn(firmA, "test.held1", true, "staff:pf20");
+  const pI1b = await consented(), aI1b = box("i1b"), rI1b = await enrolOnly("test.held1", pI1b, aI1b);
+  const doneI1b = await auto.runStep(firmA, rI1b.stepRunIds[0]);
+  const raceOff = await auto.setOn(firmA, "test.race", false, "staff:pf20");
+  const heldI1b = (await outboxTo(aI1b))[0];
+  ok("PF-20f I1 pass: a run that ended \"last step done\" keeps its held message until its own recipe is switched off (another recipe's off leaves it QUEUED)",
+    doneI1b === "SUCCESS" && (await db.autoRun.findUniqueOrThrow({ where: { id: rI1b.runId } })).exitReason === EXIT.FINISHED && heldI1b?.state === "QUEUED" && raceOff?.cancelledSteps === 0, { doneI1b, heldI1b: [heldI1b?.state, heldI1b?.stateReason], raceOff });
+  const offI1b = await auto.setOn(firmA, "test.held1", false, "staff:pf20");
+  sql(`update msg_send_counter set sent = 0 where firm_id = '${firmA}' and day = '${i1Day}'`);
+  await clock.advance({ days: 2 });
+  const i1Row = (await outboxTo(aI1))[0], i1bRow = (await outboxTo(aI1b))[0];
+  ok("PF-20f I1 fail: switching off while the last step is being sent, or after its run ended, withdraws its held message (SUPPRESSED \"CANCELLED: recipe switched off\", never sent), counted and written in the off's line",
+    sentI1 === "SUCCESS" && i1Row?.state === "SUPPRESSED" && i1Row.stateReason === "CANCELLED: recipe switched off" && !i1Row.sentAt && offI1?.endedRuns === 0 && offI1.cancelledSteps === 1
+    && i1bRow?.state === "SUPPRESSED" && !i1bRow.sentAt && offI1b?.cancelledSteps === 1
+    && /switched off: 0 running, 1 queued messages cancelled/.test(sql(`select string_agg(summary, ' | ') from audit_event where action = 'automation.recipe.off' and entity_key = (select id::text from auto_recipe where firm_id = '${firmA}' and key = 'test.held1')`)),
+    { sentI1, offI1, offI1b, i1Row: [i1Row?.state, i1Row?.stateReason], i1bRow: [i1bRow?.state, i1bRow?.stateReason] });
 
   // ------------------------------------------------------------------------------------------- n2 off and "unsubscribed" at once
   // Each repeat: step 1 handed to the outbox and held by the daily limit; consent withdrawn; step 2's Conductor (its send
@@ -335,6 +362,13 @@ try {
   await clock.advance({ minutes: 61 });
   const n3cEnd = await tx((t) => auto.endRunsFor(t, firmA, pN3c, "replied"));
   await auto.cancelJobs(n3cEnd);
+  const pN3d = { kind: "FO_PERSON" as const, id: uuid() }, rN3d = await enrolNow(firmA, "test.service", pN3d, box("n3d")), n3dStep = rN3d.started ? rN3d.stepRunIds[0] : "";
+  sql(`update auto_step_run set due_at = due_at + interval '30 minutes' where id = '${n3dStep}'`);
+  await clock.advance({ minutes: 61 });
+  await auto.setOn(firmA, "test.service", false, "staff:pf20");
+  const n3dJob = jobs.jobs.find((j) => j.key === stepDueJobKey(n3dStep));
+  await auto.setOn(firmA, "test.service", true, "staff:pf20");
+  ok("PF-20f fail (review N1): switching a recipe off cancels a step's job at its time too", n3dJob?.status === "cancelled", n3dJob);
   ok("PF-20f n3 fail: ending a run cancels its step's job at its time too (no job left waiting for an ended run)", n3cEnd.length === 1 && jobs.jobs.find((j) => j.key === stepDueJobKey(n3cStep))?.status === "cancelled", jobs.jobs.find((j) => j.key === stepDueJobKey(n3cStep)));
 
   // ------------------------------------------------------------------------------------------- n4 stricter class; no steps
@@ -375,6 +409,12 @@ try {
   const party = { kind: "CASE_PARTY" as const, id: uuid() };
   const noCheck = await tx((t) => auto.enrol(t, { firmId: firmA, recipeKey: "test.service", subject: party, channel: "EMAIL", address: box("party"), by: "staff:pf20" }));
   ok("PF-20f n6 fail: a kind of person no module answers for (no quiet check registered) is never enrolled (fail closed)", !noCheck.started && noCheck.reason === "quiet state unknown", noCheck);
+  let longWhy = ""; try { await tx((t) => auto.endRunsFor(t, firmA, pQ, "x".repeat(700))); } catch (e) { longWhy = String(e); }
+  let lineWhy = ""; try { await tx((t) => auto.endRunsFor(t, firmA, pQ, "replied\nand more")); } catch (e) { lineWhy = String(e); }
+  ok("PF-20f fail (review N2): a goal's reason longer than 200 characters or on two lines is refused, named, before any SQL", /endRunsFor: the reason must be one line/.test(longWhy) && /endRunsFor: the reason must be one line/.test(lineWhy), { longWhy, lineWhy });
+  registry.registerQuiet("CASE_PARTY", async () => undefined as unknown as boolean);
+  const unsure = await tx((t) => auto.enrol(t, { firmId: firmA, recipeKey: "test.service", subject: party, channel: "EMAIL", address: box("party2"), by: "staff:pf20" }));
+  ok("PF-20f fail (review N3): a quiet check that answers neither true nor false (the person not found) counts as unknown, never as started", !unsure.started && unsure.reason === "quiet state unknown", unsure);
   let twiceQ = ""; try { registry.registerQuiet("FO_PERSON", async () => false); } catch (e) { twiceQ = String(e); }
   ok("PF-20f n6 fail: a second quiet check for one kind stops the start-up", /registered twice/.test(twiceQ), twiceQ);
 
