@@ -113,6 +113,7 @@ const INVK = await issued(PM, 100000, CASEM), INVM = await issued(PM, 100000);
 // the breaker's two Minors (break-report-fo7s3b-p1b.md m1, m2): Client X holds a CAD 400.00 cheque; Client L has a 100-letter name with no space
 const PX = person("X"), LONG = `Verylongname${"Ä".repeat(4)}`.repeat(6) + run;
 const PL = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', '${LONG}', 'Sample', 'fo7s3bp.${run}.l@example.org', 'seed:FO-7s3b-p', now()) returning id`);
+for (const who of [PX, PL]) { prospect(who, "user-T"); prospect(who, "user-R"); }
 const dx = await dep(PX, 40000, "CHEQUE", "x1"), dl = await dep(PL, 10000, "E_TRANSFER", "l1"), INVX = await issued(PX, 30000), INVL = await issued(PL, 10000);
 ok("R1.58 FO-7s3b-1b setup (breaker m1, m2): Client X's CAD 400.00 cheque and invoice; Client L's long name, money and invoice", dx.status === 201 && dl.status === 201 && !!INVX && !!INVL, { dx: dx.status, dl: dl.status, INVX, INVL });
 const CASELABEL: string = (await api(TBILL, "GET", `${M}/invoices/${INVK}/detail`)).body?.caseLabel ?? "";   // the read's own case number
