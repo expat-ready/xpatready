@@ -487,11 +487,26 @@ const ORIGIN_VALUE = { "Fn::Select": [2, { "Fn::Split": ["/", { Ref: "AWS::Stack
 export function edgeFindings(t: Template, prefixList: string): string[] {
   const out = domainlessFindings(t);
   if (!PREFIX_LIST_PATTERN.test(prefixList)) out.push(`the expected prefix list ${json(prefixList)} is not a prefix list id`);
-  // (1) the load balancer: one, its security groups' ingress, its listeners and rules
+  // (0) break M2, M3: a value this check cannot read is refused, never read as empty. CDK writes no condition, Fn::If,
+  // Fn::Sub or import in these stacks, so any one of them (a whole list as Fn::If, a group id as Fn::Sub) is a finding.
+  if (Object.keys((t.Conditions ?? {}) as Record<string, unknown>).length) out.push(`a Conditions section (${Object.keys(t.Conditions as Record<string, unknown>).join(", ")}): edge mode is read as written, with no conditional value`);
+  for (const [id, r] of Object.entries((t.Resources ?? {}) as Record<string, Res & { Condition?: unknown }>)) {
+    const j = json(r);
+    for (const fn of ["Fn::If", "Fn::Sub", "Fn::ImportValue", "Fn::FindInMap"]) if (j.includes(`"${fn}"`)) out.push(`${id}: a ${fn} value, which this check cannot read`);
+    if (r.Condition !== undefined) out.push(`${id}: a resource made only under a condition`);
+  }
+  // (1) the load balancer: one, its one security group of this stack, the group's ingress, its listeners and rules
   const lbs = all(t, "AWS::ElasticLoadBalancingV2::LoadBalancer");
   if (lbs.length !== 1) return [...out, `${lbs.length} load balancers, not 1`];
   const [lbId, lb] = lbs[0];
-  const lbSgs = new Set(arr(lb.Properties?.SecurityGroups).map(refId));
+  const sgEntries = arr(lb.Properties?.SecurityGroups);
+  const ownSg = (v: unknown) => { const o = v as { Ref?: string; "Fn::GetAtt"?: [string, string] } | undefined; const id = o?.["Fn::GetAtt"]?.[1] === "GroupId" ? o["Fn::GetAtt"][0] : o?.Ref; return id && Object.keys(o!).length === 1 && t.Resources?.[id]?.Type === "AWS::EC2::SecurityGroup" ? id : undefined; };
+  // review I1, break M1: exactly one group, defined here (a literal sg- id or an import could admit anyone, unread)
+  if (sgEntries.length !== 1 || !ownSg(sgEntries[0])) out.push(`the load balancer's security groups are ${json(lb.Properties?.SecurityGroups).slice(0, 140)}, not exactly one group of this stack`);
+  const lbSgs = new Set(sgEntries.map(ownSg).filter((x): x is string => !!x));
+  // break M2: every separate ingress rule's group must be readable (a Ref or GetAtt GroupId of a group here)
+  for (const [id, x] of all(t, "AWS::EC2::SecurityGroupIngress")) if (!ownSg(x.Properties?.GroupId)) out.push(`${id}: an ingress rule whose group ${json(x.Properties?.GroupId).slice(0, 100)} cannot be read`);
+  for (const [id, sg] of all(t, "AWS::EC2::SecurityGroup")) if (sg.Properties?.SecurityGroupIngress !== undefined && !Array.isArray(sg.Properties.SecurityGroupIngress)) out.push(`${id}: its inline ingress cannot be read`);
   const ingress: [string, Record<string, unknown>][] = [
     ...all(t, "AWS::EC2::SecurityGroup").filter(([id]) => lbSgs.has(id)).flatMap(([id, sg]) => arr(sg.Properties?.SecurityGroupIngress).map((x) => [id, x as Record<string, unknown>] as [string, Record<string, unknown>])),
     ...all(t, "AWS::EC2::SecurityGroupIngress").filter(([, x]) => lbSgs.has(refId(x.Properties?.GroupId))).map(([id, x]) => [id, x.Properties ?? {}] as [string, Record<string, unknown>]),
@@ -500,8 +515,14 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
     && ["CidrIp", "CidrIpv6", "SourceSecurityGroupId", "SourceSecurityGroupName"].every((k) => x[k] === undefined);
   for (const [id, x] of ingress) if (!okIngress(x)) out.push(`${id}: the load balancer admits ${json({ ...x, GroupId: undefined, Description: undefined })}: only tcp 80 from CloudFront's prefix list ${prefixList} may reach it`);
   if (ingress.filter(([, x]) => okIngress(x)).length !== 1) out.push(`the load balancer has ${ingress.filter(([, x]) => okIngress(x)).length} rules from CloudFront's prefix list, not 1`);
-  const idle = arr(lb.Properties?.LoadBalancerAttributes).find((a) => g(a, "Key") === "idle_timeout.timeout_seconds");
-  const idleSeconds = Number(g(idle, "Value") ?? 60);
+  const attrs = lb.Properties?.LoadBalancerAttributes;
+  if (attrs !== undefined && !Array.isArray(attrs)) out.push("the load balancer's attributes cannot be read");
+  const attr = (k: string) => g(arr(attrs).find((a) => g(a, "Key") === k), "Value");
+  const idleSeconds = Number(attr("idle_timeout.timeout_seconds") ?? 60);
+  // break m5 (part 2 relies on it): the load balancer appends the edge's address to X-Forwarded-For, never keeps the
+  // viewer's forged header as it is, and adds no client port
+  if (attr("routing.http.xff_header_processing.mode") !== "append") out.push(`X-Forwarded-For processing is ${json(attr("routing.http.xff_header_processing.mode"))}, not "append" stated (part 2 reads the second-to-last hop)`);
+  if (attr("routing.http.xff_client_port.enabled") !== "false") out.push(`the X-Forwarded-For client port is ${json(attr("routing.http.xff_client_port.enabled"))}, not "false" stated`);
   const listeners = all(t, "AWS::ElasticLoadBalancingV2::Listener");
   for (const [id, l] of listeners) if (refId(l.Properties?.LoadBalancerArn) !== lbId || l.Properties?.Port !== 80 || l.Properties?.Protocol !== "HTTP") out.push(`${id}: a listener on ${json(l.Properties?.Protocol)} ${json(l.Properties?.Port)}: edge mode has one, HTTP on 80, reached only through CloudFront`);
   const http = listeners.filter(([, l]) => l.Properties?.Port === 80 && l.Properties?.Protocol === "HTTP");
@@ -513,24 +534,26 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
   const dist = all(t, "AWS::CloudFront::Distribution");
   const originHeaders = dist.flatMap(([, d]) => arr(g(d.Properties, "DistributionConfig", "Origins")).flatMap((o) => arr(g(o, "OriginCustomHeaders"))));
   const sent = originHeaders.find((x) => g(x, "HeaderName") === ORIGIN_HEADER);
-  let forwards = 0, old = 0;
+  let forwards = 0, old = 0, forwardAt = Infinity, oldAt = -Infinity;
   for (const [id, r] of all(t, "AWS::ElasticLoadBalancingV2::ListenerRule")) {
     if (refId(r.Properties?.ListenerArn) !== httpId) { out.push(`${id}: a listener rule on another listener`); continue; }
     const acts = arr(r.Properties?.Actions), conds = arr(r.Properties?.Conditions);
     const verify = header(r, ORIGIN_HEADER), tls = header(r, VIEWER_TLS_HEADER);
     const verified = verify.length === 1 && json(verify[0]) === json([ORIGIN_VALUE]) && !!sent && json(g(sent, "HeaderValue")) === json(ORIGIN_VALUE);
     if (acts.length === 1 && g(acts[0], "Type") === "forward") {
-      forwards++;
+      forwards++; forwardAt = Number(r.Properties?.Priority);
       if (!verified) out.push(`${id}: forwards to the app without needing the distribution's ${ORIGIN_HEADER} value (${json(verify).slice(0, 100)} against ${json(g(sent, "HeaderValue")).slice(0, 100)})`);
       if (tls.length !== 1 || sorted(tls[0]) !== sorted(VIEWER_TLS_OK)) out.push(`${id}: forwards without needing ${VIEWER_TLS_HEADER} ${VIEWER_TLS_OK.join(" or ")} (${json(tls)})`);
       if (conds.length !== 2) out.push(`${id}: the forward rule has ${conds.length} conditions, not the two headers`);
     } else if (acts.length === 1 && g(acts[0], "Type") === "fixed-response" && g(acts[0], "FixedResponseConfig", "StatusCode") === "426") {
-      old++;
+      old++; oldAt = Number(r.Properties?.Priority);
       if (!verified || conds.length !== 1) out.push(`${id}: the 426 rule does not need exactly the distribution's ${ORIGIN_HEADER} value`);
     } else out.push(`${id}: a listener rule answering ${json(acts).slice(0, 100)}: only the forward and the 426 rules belong here`);
   }
   if (forwards !== 1) out.push(`${forwards} forward rules on the port-80 listener, not 1`);
   if (old !== 1) out.push(`${old} rules answering an older viewer 426, not 1`);
+  // review N2, break m1: the forward rule is read first (a lower number), or every request gets 426
+  if (forwards === 1 && old === 1 && !(forwardAt < oldAt)) out.push(`the forward rule's priority ${forwardAt} is not before the 426 rule's ${oldAt}: every request would get 426`);
   // (2) the distribution
   if (dist.length !== 1) return [...out, `${dist.length} CloudFront distributions, not 1`];
   const [distId, d] = dist[0], c = (g(d.Properties, "DistributionConfig") ?? {}) as Record<string, unknown>;
@@ -544,8 +567,9 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
   if (c.IPV6Enabled !== true) out.push("IPv6 is off");
   if (arr(c.CustomErrorResponses).length) out.push(`custom error answers ${json(c.CustomErrorResponses).slice(0, 100)}: the app's own answers must pass through`);
   if (c.DefaultRootObject !== undefined) out.push(`a default root object ${json(c.DefaultRootObject)}`);
+  for (const k of ["ContinuousDeploymentPolicyId", "Staging", "TrustedKeyGroups"]) if (c[k] !== undefined && c[k] !== false) out.push(`${k} is set: not part of this row`);
   if (g(c, "Restrictions", "GeoRestriction", "RestrictionType") !== undefined && g(c, "Restrictions", "GeoRestriction", "RestrictionType") !== "none") out.push("a geo restriction: expats apply from abroad");
-  for (const k of ["WebACLId", "DefaultCacheBehavior.FunctionAssociations", "DefaultCacheBehavior.LambdaFunctionAssociations", "DefaultCacheBehavior.RealtimeLogConfigArn"]) if (g(c, ...k.split(".")) !== undefined) out.push(`${k} is set: a paid or code-running feature this row does not add`);
+  if (c.WebACLId !== undefined) out.push("WebACLId is set: a paid feature this row does not add");
   const origins = arr(c.Origins);
   if (origins.length !== 1) out.push(`${origins.length} origins, not 1`);
   const o = origins[0], oc = (g(o, "CustomOriginConfig") ?? {}) as Record<string, unknown>;
@@ -555,6 +579,8 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
   if (oc.OriginKeepaliveTimeout !== ORIGIN_KEEPALIVE_SECONDS) out.push(`origin keep-alive ${json(oc.OriginKeepaliveTimeout)}, not ${ORIGIN_KEEPALIVE_SECONDS}`);
   if (!(Number(oc.OriginKeepaliveTimeout) < idleSeconds)) out.push(`origin keep-alive ${json(oc.OriginKeepaliveTimeout)} s is not below the load balancer's idle timeout ${idleSeconds} s (a reused closing connection is a 502)`);
   if (idleSeconds !== LB_IDLE_SECONDS) out.push(`the load balancer's idle timeout is ${idleSeconds} s, not ${LB_IDLE_SECONDS}`);
+  // review N3, break m3: no Origin Shield (paid), no origin path, no access control on the one origin
+  for (const k of ["OriginShield", "OriginPath", "OriginAccessControlId", "S3OriginConfig", "VpcOriginConfig"]) if (g(o, k) !== undefined && g(o, k) !== "") out.push(`the origin sets ${k}: not part of this row`);
   if (arr(g(o, "OriginCustomHeaders")).length !== 1 || !sent || json(g(sent, "HeaderValue")) !== json(ORIGIN_VALUE)) out.push(`the origin sends ${json(g(o, "OriginCustomHeaders")).slice(0, 140)}, not only ${ORIGIN_HEADER} with the stack id's GUID`);
   // (3) cache and forwarding
   const policy = (v: unknown, type: string) => { const id = refId(v); const r = id ? t.Resources?.[id] : undefined; return r?.Type === type ? r : undefined; };
@@ -564,12 +590,20 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
       && g(cfg, "CookiesConfig", "CookieBehavior") === "all" && g(cfg, "QueryStringsConfig", "QueryStringBehavior") === "all";
   };
   const db = (c.DefaultCacheBehavior ?? {}) as Record<string, unknown>;
+  for (const k of ["CustomErrorResponses", "CacheBehaviors", "Origins", "Aliases"]) if (c[k] !== undefined && !Array.isArray(c[k])) out.push(`the distribution's ${k} cannot be read`);
   if (db.CachePolicyId !== CACHING_DISABLED_ID) out.push(`the default behaviour (the API, the pages) uses cache policy ${json(db.CachePolicyId)}, not CachingDisabled`);
   if (db.ForwardedValues !== undefined || db.MinTTL !== undefined || db.DefaultTTL !== undefined) out.push("the default behaviour uses the legacy cache settings");
   if (sorted(db.AllowedMethods) !== json(ALL_METHODS)) out.push(`the default behaviour allows ${json(db.AllowedMethods)}, not all seven methods`);
   if (!fwdOk(db.OriginRequestPolicyId)) out.push("the default behaviour's origin request policy does not forward every viewer header (Host with them), CloudFront-Viewer-TLS, every cookie and every query string");
   const viewers = [db, ...arr(c.CacheBehaviors)] as Record<string, unknown>[];
-  for (const b of viewers) if (b.ViewerProtocolPolicy !== "redirect-to-https") out.push(`${json(b.PathPattern ?? "default")}: viewer protocol ${json(b.ViewerProtocolPolicy)}, not redirect-to-https`);
+  for (const b of viewers) {
+    const at = json(b.PathPattern ?? "default");
+    if (b.ViewerProtocolPolicy !== "redirect-to-https") out.push(`${at}: viewer protocol ${json(b.ViewerProtocolPolicy)}, not redirect-to-https`);
+    // review N3, break m3: on every behaviour, no edge code (CloudFront Functions, Lambda@Edge), real-time logs, signed
+    // URLs or field-level encryption; and each goes to the one origin
+    for (const k of ["FunctionAssociations", "LambdaFunctionAssociations", "RealtimeLogConfigArn", "TrustedSigners", "TrustedKeyGroups", "FieldLevelEncryptionId", "SmoothStreaming"]) if (b[k] !== undefined && b[k] !== false && !(Array.isArray(b[k]) && !(b[k] as unknown[]).length)) out.push(`${at}: ${k} is set: a paid or code-running feature this row does not add`);
+    if (b.TargetOriginId !== g(o, "Id")) out.push(`${at}: goes to origin ${json(b.TargetOriginId)}, not the load balancer`);
+  }
   const headersPolicyIds = new Set(viewers.map((b) => json(b.ResponseHeadersPolicyId)));
   const extra = arr(c.CacheBehaviors) as Record<string, unknown>[];
   if (extra.length !== 1 || extra[0].PathPattern !== "/assets/*") out.push(`cache behaviours ${json(extra.map((b) => b.PathPattern))}: only /assets/* may be cached`);
@@ -579,6 +613,9 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
     if (b.Compress !== true) out.push("/assets/* is not compressed");
     const cp = g(policy(b.CachePolicyId, "AWS::CloudFront::CachePolicy")?.Properties, "CachePolicyConfig");
     if (cp === undefined || g(cp, "MinTTL") !== 0) out.push(`/assets/*'s minimum TTL is ${json(g(cp, "MinTTL"))}, not 0 (a higher one caches the fallback page under a missing name)`);
+    // break m2: an answer with no Cache-Control is not cached either (the default TTL applies then)
+    if (cp !== undefined && g(cp, "DefaultTTL") !== 0) out.push(`/assets/*'s default TTL is ${json(g(cp, "DefaultTTL"))}, not 0 (an answer without Cache-Control would be cached)`);
+    if (b.ForwardedValues !== undefined || b.MinTTL !== undefined || b.DefaultTTL !== undefined || b.MaxTTL !== undefined) out.push("/assets/* uses the legacy cache settings");
     if (!fwdOk(b.OriginRequestPolicyId)) out.push("/assets/*'s origin request policy is not the forward-all policy");
   }
   // (4) the response headers
@@ -604,4 +641,10 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
   if (json(e.get("PLATFORM_ADDRESS_SUFFIX")) !== json({ "Fn::GetAtt": [distId, "DomainName"] })) out.push(`PLATFORM_ADDRESS_SUFFIX is ${json(e.get("PLATFORM_ADDRESS_SUFFIX"))}, not the distribution's AWS name`);
   if (e.get("PLATFORM_EDGE") !== EDGE) out.push(`PLATFORM_EDGE is ${json(e.get("PLATFORM_EDGE"))}, not "${EDGE}"`);
   return out;
+}
+
+/** PF-8cf break m4: CloudFront and listener rules join ESTATE_TYPES for edge mode only: a domain or F3 stack has none
+ *  (a caching distribution planted there would pass every domain guard). */
+export function noEdgeFindings(t: Template): string[] {
+  return Object.entries((t.Resources ?? {}) as Record<string, Res>).filter(([, r]) => r.Type.startsWith("AWS::CloudFront::") || r.Type === "AWS::ElasticLoadBalancingV2::ListenerRule").map(([id, r]) => `${id}: ${r.Type} outside edge mode`);
 }

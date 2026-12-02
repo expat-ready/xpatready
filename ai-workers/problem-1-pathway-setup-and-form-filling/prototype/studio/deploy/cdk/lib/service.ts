@@ -274,7 +274,9 @@ export class AppService extends Construct {
       vpc, internetFacing: true, securityGroup: albSg, vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC }, dropInvalidHeaderFields: true,
       // F3: a fixed lower-case name, so the AWS host name is lower case, as PLATFORM_ADDRESS_SUFFIX requires (the loader refuses capitals)
       ...(noDomain ? { loadBalancerName: `xr-${stage}-app` } : {}),
-      ...(edge ? { idleTimeout: Duration.seconds(LB_IDLE_SECONDS) } : {}), // PF-8cf: stated, as the origin's keep-alive is held below it
+      // PF-8cf: stated, as the origin's keep-alive is held below it; X-Forwarded-For appended (the edge's address after the
+      // viewer's), never preserved as the viewer sent it, with no client port: part 2 reads the second-to-last hop
+      ...(edge ? { idleTimeout: Duration.seconds(LB_IDLE_SECONDS), xffHeaderProcessingMode: elbv2.XffHeaderProcessingMode.APPEND } : {}),
     });
     const targetProps = {
       port: CONTAINER_PORT, protocol: elbv2.ApplicationProtocol.HTTP, targets: [this.service],
@@ -282,6 +284,7 @@ export class AppService extends Construct {
       deregistrationDelay: Duration.seconds(30),
     };
     if (edge) {
+      loadBalancer.setAttribute("routing.http.xff_client_port.enabled", "false"); // written out: CDK leaves preserveXffClientPort=false unwritten
       // PF-8cf: port 80 only, reached only from CloudFront (the security group above); a request forwards to the tasks
       // only with this distribution's origin header and a viewer on TLS 1.2 or newer; an older viewer gets 426; anything
       // else (another account's distribution) the fixed 403

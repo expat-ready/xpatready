@@ -2,8 +2,8 @@
 // mode, `-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`. CloudFront serves the app at the
 // distribution's own address `https://<id>.cloudfront.net` on CloudFront's default certificate (no ACM certificate, no
 // us-east-1 stack, no alternate domain name); its one origin is the load balancer by its AWS name over HTTP port 80 (no
-// trusted certificate can be issued for an `*.elb.amazonaws.com` name, and CloudFront refuses a self-signed origin:
-// the row's Question 1). The load balancer answers only CloudFront (lib/service.ts: the managed prefix list on its
+// trusted certificate can be issued for an `*.elb.amazonaws.com` name, and CloudFront refuses a self-signed origin
+// (Unconfirmed: AWS's page was not readable from this lane): the row's Question 1). The load balancer answers only CloudFront (lib/service.ts: the managed prefix list on its
 // security group, and a listener that forwards only with this distribution's X-Origin-Verify header). Checked by
 // lib/service-checks.ts edgeFindings; why each setting: ../README.md "Edge mode". Built in the stage's ca-central-1
 // stack; CloudFront itself is global (tech gate entry 24, product/design/tech-gate-cloudfront-2026-12-01.md).
@@ -17,7 +17,9 @@ export const PREFIX_LIST_PATTERN = /^pl-[0-9a-f]{8,17}$/;
 /** The distribution's logical id, fixed: a replaced distribution gets a new address. */
 export const DISTRIBUTION_ID = "EdgeDistribution";
 export const ORIGIN_HEADER = "X-Origin-Verify";
-/** CloudFront tells the origin the viewer's TLS version in this header (the origin request policy forwards it). */
+/** CloudFront tells the origin the viewer's TLS version in this header (the origin request policy forwards it). Its value
+ *  starts with the protocol (`TLSv1.2:<cipher>:...`) and the load balancer's header condition matches `*` as a wildcard
+ *  (both Unconfirmed: AWS's pages were not readable from this lane; the AWS proof's `openssl s_client -tls1_1` shows it). */
 export const VIEWER_TLS_HEADER = "CloudFront-Viewer-TLS";
 export const VIEWER_TLS_OK = ["TLSv1.2*", "TLSv1.3*"];
 /** The origin header's value: the stack id's GUID, so it is in no code, no secret and no parameter, and a new stack gets

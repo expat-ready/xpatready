@@ -13,7 +13,7 @@ import { REGION_ALLOW, availabilityFindings, backupFindings, bucketFindings, byp
 import { DISTRIBUTION_ID } from "../lib/edge.ts";
 import { alarmFindings, retentionFindings } from "../lib/observability.ts";
 import { AppService, NO_DOMAIN } from "../lib/service.ts";
-import { edgeFindings, exposureFindings, filesTaskFindings, imageFindings, listenerFindings, loaderSettings, logFindings, noDomainFindings, roleFindings, secretReadFindings, signInTaskFindings, spreadFindings, taskDefinitions, taskSettingFindings } from "../lib/service-checks.ts";
+import { edgeFindings, noEdgeFindings, exposureFindings, filesTaskFindings, imageFindings, listenerFindings, loaderSettings, logFindings, noDomainFindings, roleFindings, secretReadFindings, signInTaskFindings, spreadFindings, taskDefinitions, taskSettingFindings } from "../lib/service-checks.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SETTINGS = loaderSettings(readFileSync(join(HERE, "..", "..", "..", "api", "src", "platform", "config", "settings.ts"), "utf8"));
@@ -195,4 +195,70 @@ test("PF-8cf nothing else moves: the four domain-mode templates and F3's staging
   // and the hash would see a change (a guard that the comparison is not blind)
   const t = clone(allStacks(buildApp().app).find((s) => s.name === "xr-staging")!.template); t.Resources!.X = { Type: "AWS::SNS::Topic" };
   assert.notEqual(sha(t), BEFORE.domain["xr-staging"]);
+});
+
+// --- review round 1 (I1, N2, N3) and break round 1 (M1-M3, m1-m5): each with its planted fail
+const lbId = (t: Template) => of(t, "AWS::ElasticLoadBalancingV2::LoadBalancer")[0][0];
+const lbSgId = (t: Template) => of(t, "AWS::EC2::SecurityGroup").find(([id]) => id.startsWith("AppLbSg"))![0];
+test("PF-8cf fail (review I1, break M1): a load-balancer security group from outside the template, by literal id or import, or a second group", () => {
+  caught("xr-production", "not exactly one group of this stack", (t) => { list(props(t, "AWS::ElasticLoadBalancingV2::LoadBalancer"), "SecurityGroups").push("sg-0123456789abcdef0" as unknown as J); });
+  caught("xr-production", "not exactly one group of this stack", (t) => { set(props(t, "AWS::ElasticLoadBalancingV2::LoadBalancer"), "SecurityGroups", [{ "Fn::ImportValue": "OpenSg" }]); });
+  caught("xr-staging", "not exactly one group of this stack", (t) => { const sg = lbSgId(t); list(props(t, "AWS::ElasticLoadBalancingV2::LoadBalancer"), "SecurityGroups").push({ "Fn::GetAtt": [of(t, "AWS::EC2::SecurityGroup").find(([id]) => id !== sg)![0], "GroupId"] }); });
+});
+
+test("PF-8cf fail (break M2): ingress whose group is written as Fn::Sub (two half-internet CIDRs) cannot hide", () => {
+  caught("xr-production", "cannot be read", (t) => {
+    for (const [i, cidr] of ["0.0.0.0/1", "128.0.0.0/1"].entries()) t.Resources![`PlantedHalf${i}`] = { Type: "AWS::EC2::SecurityGroupIngress", Properties: { GroupId: { "Fn::Sub": `\${${lbSgId(t)}.GroupId}` }, IpProtocol: "tcp", FromPort: 80, ToPort: 80, CidrIp: cidr } };
+  });
+  caught("xr-production", "a Fn::Sub value", (t) => { t.Resources!.PlantedSub = { Type: "AWS::EC2::SecurityGroupIngress", Properties: { GroupId: { "Fn::Sub": "${X.GroupId}" }, IpProtocol: "tcp", FromPort: 80, ToPort: 80, CidrIp: "0.0.0.0/1" } }; });
+});
+
+test("PF-8cf fail (break M3): a list written as Fn::If (inline ingress, custom error answers, attributes, restrictions) or a Conditions section is refused, never read as empty", () => {
+  const cond = (t: Template) => { t.Conditions = { Always: { "Fn::Equals": ["a", "a"] } }; };
+  caught("xr-production", "a Fn::If value", (t) => { cond(t); set(t.Resources![lbSgId(t)], "Properties.SecurityGroupIngress", { "Fn::If": ["Always", [{ IpProtocol: "-1", CidrIp: "0.0.0.0/0" }], []] }); });
+  caught("xr-production", "a Fn::If value", (t) => { cond(t); set(dist(t), "CustomErrorResponses", { "Fn::If": ["Always", [{ ErrorCode: 404, ResponseCode: 200, ResponsePagePath: "/index.html", ErrorCachingMinTTL: 300 }], []] }); });
+  caught("xr-staging", "a Fn::If value", (t) => { cond(t); set(props(t, "AWS::ElasticLoadBalancingV2::LoadBalancer"), "LoadBalancerAttributes", { "Fn::If": ["Always", [{ Key: "idle_timeout.timeout_seconds", Value: "4000" }], []] }); });
+  caught("xr-staging", "a Conditions section", cond);
+  caught("xr-staging", "a resource made only under a condition", (t) => { (t.Resources![DISTRIBUTION_ID] as J).Condition = "Always"; });
+  caught("xr-production", "cannot be read", (t) => { set(dist(t), "CustomErrorResponses", { Ref: "AWS::NoValue" }); });
+});
+
+test("PF-8cf fail (review N2, break m1): the 426 rule read before the forward rule (every request would get 426)", () => {
+  caught("xr-production", "is not before the 426 rule's", (t) => {
+    const rules = of(t, "AWS::ElasticLoadBalancingV2::ListenerRule");
+    (rules.find(([id]) => id.includes("Studio"))![1].Properties as J).Priority = 2;
+    (rules.find(([id]) => id.includes("OldTls"))![1].Properties as J).Priority = 1;
+  });
+});
+
+test("PF-8cf fail (break m2): /assets/*'s default TTL above 0, or the legacy cache settings there", () => {
+  caught("xr-production", "default TTL is 86400", (t) => set(props(t, "AWS::CloudFront::CachePolicy"), "CachePolicyConfig.DefaultTTL", 86400));
+  caught("xr-production", "/assets/* uses the legacy cache settings", (t) => set(dist(t), "CacheBehaviors.0.MinTTL", 0));
+});
+
+test("PF-8cf fail (review N3, break m3): edge code, real-time logs or another origin on /assets/*; Origin Shield, an origin path, continuous deployment", () => {
+  caught("xr-production", "FunctionAssociations is set", (t) => set(dist(t), "CacheBehaviors.0.FunctionAssociations", [{ EventType: "viewer-request", FunctionARN: "arn:aws:cloudfront::123456789012:function/x" }]));
+  caught("xr-production", "LambdaFunctionAssociations is set", (t) => set(dist(t), "CacheBehaviors.0.LambdaFunctionAssociations", [{ EventType: "origin-response", LambdaFunctionARN: "arn:aws:lambda:us-east-1:123456789012:function:x:1" }]));
+  caught("xr-staging", "RealtimeLogConfigArn is set", (t) => set(dist(t), "DefaultCacheBehavior.RealtimeLogConfigArn", "arn:aws:cloudfront::123456789012:realtime-log-config/x"));
+  caught("xr-staging", "not the load balancer", (t) => set(dist(t), "CacheBehaviors.0.TargetOriginId", "elsewhere"));
+  caught("xr-production", "the origin sets OriginShield", (t) => set(dist(t), "Origins.0.OriginShield", { Enabled: true, OriginShieldRegion: "ca-central-1" }));
+  caught("xr-production", "the origin sets OriginPath", (t) => set(dist(t), "Origins.0.OriginPath", "/api"));
+  caught("xr-production", "ContinuousDeploymentPolicyId is set", (t) => set(dist(t), "ContinuousDeploymentPolicyId", "abc"));
+});
+
+test("PF-8cf fail (break m4): no CloudFront type or listener rule outside edge mode (domain and F3 stacks)", () => {
+  const domain = allStacks(buildApp().app), f3 = allStacks(buildApp({ context: { "xr:domain": NO_DOMAIN, "xr:certArn": ARN } }).app);
+  for (const s of [...domain, ...f3]) assert.deepEqual(noEdgeFindings(s.template), [], s.name);
+  const t = clone(domain.find((s) => s.name === "xr-production")!.template);
+  t.Resources!.PlantedCdn = clone(tpl("xr-production")).Resources![DISTRIBUTION_ID];
+  assert.ok(noEdgeFindings(t).some((l) => l.includes("PlantedCdn: AWS::CloudFront::Distribution outside edge mode")));
+  assert.ok(noEdgeFindings(tpl("xr-production")).length >= 5); // and it fails an edge stack, so it is not blind
+});
+
+test("PF-8cf fail (break m5): X-Forwarded-For kept as the viewer sent it (preserve), or with the client port, is refused (part 2 reads the second-to-last hop)", () => {
+  const attrs = (t: Template) => list(props(t, "AWS::ElasticLoadBalancingV2::LoadBalancer"), "LoadBalancerAttributes");
+  caught("xr-production", "not \"append\" stated", (t) => { attrs(t).find((a) => a.Key === "routing.http.xff_header_processing.mode")!.Value = "preserve"; });
+  caught("xr-production", "not \"append\" stated", (t) => { const a = attrs(t); a.splice(a.findIndex((x) => x.Key === "routing.http.xff_header_processing.mode"), 1); });
+  caught("xr-staging", "not \"false\" stated", (t) => { attrs(t).find((a) => a.Key === "routing.http.xff_client_port.enabled")!.Value = "true"; });
+  assert.ok(lbId(tpl("xr-staging")));
 });
