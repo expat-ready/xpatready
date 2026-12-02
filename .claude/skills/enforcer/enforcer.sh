@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 # enforcer.sh — founder A529/P-881, A530, A531 (1 Dec 2026): 15 read-only checks, in the founder's order, from STATE
-# "Start here" (A520 manual sweep) and plan-24h-2026-12-01-lead9.md §8. Each check prints exactly one line:
+# "Start here" (A520 manual sweep) and plan-24h-2026-12-01-lead9.md §8; A553 (founder 1 Dec, "Yes, add all 5") adds
+# C16-C20: building lanes, the start-lanes reminder, outside-dependency dates, founder-pending items, disk 25 GB and the
+# daily archive of finished Enforcer sessions. Each check prints exactly one line:
 #   PASS Cnn name: what was seen
 #   FAIL Cnn name: what is wrong -> who: step              (🟡 the Lead does it by hand)
 #   FAIL Cnn red name: what is wrong -> who: step          (🔴 also a push to the founder)
 # A check that cannot read its facts FAILs ("unreadable"), never a silent PASS. Then the report block for the Lead, and a
-# "PUSH:" line only when the founder gets a push (any red FAIL, or the 09/13/17/21 IST report run). Exit = FAIL count.
+# "PUSH:" line only when the founder gets a push (any red FAIL, the 09/13/17/21 IST report run, or the 08:00/20:00
+# start-lanes reminder); a "DESK:" line when the Founder desk must ask the founder for "start lanes" (C16 red, C17), with
+# the founder-pending list; an "ARCHIVE:" line (once a day, from 09:00 IST) naming finished Enforcer sessions. Exit = FAIL count.
 # Changes nothing except its own stamp ref refs/heads/enforcer/stamp (A530 (4); empty tree, fast-forward, never forced)
 # and its scratch clone. GitHub: GET calls through existing tools (sle-watch.py, queue-blocked.py, queue-red.py,
 # qa-due.sh, after-read-owed.sh) and curl. Reused, not rewritten (A529 freeze).
 #   bash enforcer.sh --weekly PCT --sessions FILE --desk FILE [--clone DIR] [--main-copy DIR] [--no-stamp]
-#   bash enforcer.sh --self-test          C02's cases on fake marker files (no network); exit 0 when all pass
+#   bash enforcer.sh --self-test          C02 and C16-C20 on fake files (no network); exit 0 when all pass
 #     --weekly    "Weekly · all models" percent from get_usage           (C15)
-#     --sessions  list_sessions output, verbatim JSON (limit 40)          (C07, C08)
+#     --sessions  list_sessions output, verbatim JSON (limit 100)         (C07, C08, C16, C20)
 #     --desk      list_events of the Founder desk, limit 2, verbatim      (C08)
-# A check is removed when GitHub or a hook enforces it (A529); never more than 15.
+# A check is removed when GitHub or a hook enforces it (A529); never more than 20 (A529's 15, raised by A553's five).
+# Never pauses a builder (A553).
 set -u
 SELF=0; WEEKLY=""; SESS=""; DESK=""; CLONE="${TMPDIR:-/tmp}/enforcer-run"; MAIN="$HOME/Desktop/Xpatready"; STAMP=1
 REPO=expat-ready/xpatready; DESK_ID=local_2b157946-8b5a-45ff-8a54-cc84ebe87f9d
@@ -26,6 +31,7 @@ while [ $# -gt 0 ]; do case "$1" in
 abs() { [ -n "$1" ] && [ -e "$1" ] && echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")" || echo "$1"; }
 SESS=$(abs "$SESS"); DESK=$(abs "$DESK")   # the script works inside its clone below
 P=ai-workers/problem-1-pathway-setup-and-form-filling/product
+NC=20   # checks in this list (the report's "n/20")
 LINES=""; fails=0; reds=0
 emit() { echo "$1"; LINES="$LINES$1"$'\n'; }
 pass() { emit "PASS $1 $2: $3"; }
@@ -49,6 +55,125 @@ c02() {   # $1 the Lead's copy, $2 the previous stamp's message
   elif [ -d "$1/.git" ]; then pass C02 prompt-gate "off"
   else fail C02 prompt-gate "unreadable: $1/.git not found -> Lead: check the main copy path"; fi
 }
+# A553 (founder 1 Dec, "Yes, add all 5"): C16-C20. Each takes its facts as arguments (the self-test feeds fake ones) and
+# sets the stamp marker it carries to the next run. IST from an epoch, portable (the self-test runs on Linux too).
+istf() { python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone(d.timedelta(hours=5, minutes=30))).strftime(sys.argv[2]))' "$1" "$2"; }
+LOW=""; REMIND=""; REMTXT=""; DEPS=""; ARCH=""; ARCHIVE=""; PENDING=""; DESKTXT=""
+# Sessions that are not building lanes: the Lead and standbys, the Founder and strategy desks, the Enforcer, qa, CTO review.
+NOTLANE='^(Lead|Founder desk|Strategy desk|Enforcer|qa\b|CTO)'
+jqt='def t: try ((. // "") | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch 0;'
+
+# C16 at least 5 building lanes: list_sessions rows not archived, not a desk/Lead/Enforcer/qa, running or active in 20 min.
+# Under 5: a FAIL for the Lead, with "lanes-low <first epoch>" in the stamp; under 5 for 30 min: red, and the Founder desk
+# asks the founder for "start lanes" (DESK line). Never pauses a builder.
+c16() {   # $1 sessions JSON, $2 now epoch, $3 previous stamp message
+  local n since m
+  n=$(jq -r --argjson now "$2" --arg nl "$NOTLANE" "$jqt"'[.[] | select(.isArchived != true) | select((.title // "") | test($nl; "i") | not)
+      | select(.isRunning == true or ((.lastActivityAt | t) > $now - 1200))] | length' "$1" 2>/dev/null)
+  if ! [[ "$n" =~ ^[0-9]+$ ]]; then fail C16 lanes-low "unreadable: --sessions file -> Lead: count building lanes in claude.ai"; return; fi
+  if [ "$n" -ge 5 ]; then pass C16 lanes-low "$n building lanes (5 or more)"; return; fi
+  since=$(sed -nE 's/.*lanes-low ([0-9]{10}).*/\1/p' <<<"$3" | head -1)
+  [ -n "$since" ] && [ "$since" -le "$2" ] || since=$2
+  LOW="lanes-low $since"; m=$(( ($2 - since) / 60 ))
+  if [ "$m" -ge 30 ]; then red C16 lanes-low "$n building lanes for $m min (under 5) -> founder desk: ask the founder to say \"start lanes\""
+    DESKTXT="${DESKTXT}🔴 $n building lanes for $m min (under 5): ask the founder to say \"start lanes\" · "
+  else fail C16 lanes-low "$n building lanes for $m min (under 5; red at 30 min) -> Lead: start lanes"; fi
+}
+
+# C17 the "start lanes" reminder at 08:00 and 20:00 IST: the first run in 07:50-08:19 (19:50-20:19) sends it once (PUSH and
+# DESK lines; the stamp carries "remind <date>-<hour>"). Nothing to read, so it cannot FAIL.
+c17() {   # $1 now epoch, $2 previous stamp message
+  local hm key=""
+  hm=$(istf "$1" %H%M)
+  case "$hm" in 07[5-9]?|080?|081?) key="$(istf "$1" %Y-%m-%d)-08";; 19[5-9]?|200?|201?) key="$(istf "$1" %Y-%m-%d)-20";; esac
+  if [ -z "$key" ]; then pass C17 start-lanes-reminder "next at 08:00 or 20:00 IST"; return; fi
+  REMIND="remind $key"
+  if grep -q "remind $key" <<<"$2"; then pass C17 start-lanes-reminder "the ${key##*-}:00 IST reminder was already sent"
+  else pass C17 start-lanes-reminder "${key##*-}:00 IST reminder sent now"
+    REMTXT="⏰ ${key##*-}:00 IST: say \"start lanes\" to the Founder desk"; DESKTXT="${DESKTXT}${REMTXT} · "; fi
+}
+
+# C18 outside dependencies (design/outside-dependencies.md, read by outside-deps-watch.py): overdue now (its ACT lines:
+# start or decision date reached, blocked over 48 h or with no fallback) or a start or decision date within 2 days. The
+# founder is pushed once a day, on the first run from 09:00 IST ("deps-pushed <date>" in the stamp); the Lead every run.
+c18() {   # $1 outside-deps-watch.py, $2 register file ("" = its default), $3 now epoch, $4 previous stamp message
+  local cur soon od sn day h rc
+  cur=$(python3 -I "$1" ${2:+--file "$2"} --now "$(istf "$3" '%Y-%m-%d %H:%M')" 2>&1); rc=$?
+  if [ "$rc" -eq 99 ] || ! grep -qE '^(ACT outside|outside:)' <<<"$cur"; then
+    fail C18 outside-deps "unreadable (outside-deps-watch.py exit $rc): $(head -1 <<<"$cur" | cut -c1-100) -> Lead: fix design/outside-dependencies.md"; return; fi
+  od=$(sed -nE 's/^ACT outside: ([0-9]+ [^:]+):.*/\1/p' <<<"$cur" | sort -un | awk '{printf "%s%s", (NR > 1 ? ", " : ""), $0}')
+  soon=$(python3 -I "$1" ${2:+--file "$2"} --now "$(istf $(( $3 + 172800 )) '%Y-%m-%d %H:%M')" 2>/dev/null \
+         | sed -nE 's/^ACT outside: ([0-9]+ [^:]+): (start|decision) date ([0-9]+ [A-Za-z]+) reached.*/\1\t\2 \3/p')
+  sn=$(while IFS=$'\t' read -r row what; do [ -n "$row" ] && ! grep -q "^ACT outside: $row: ${what%% *} date" <<<"$cur" && printf '%s (%s), ' "$row" "$what"; done <<<"$soon")
+  sn=${sn%, }
+  if [ -z "$od$sn" ]; then pass C18 outside-deps "no outside dependency overdue or due within 2 days"; return; fi
+  local f="${od:+overdue: $od}${od:+${sn:+; }}${sn:+due within 2 days: $sn}"
+  day=$(istf "$3" %Y-%m-%d); h=$(istf "$3" %H)
+  if grep -q "deps-pushed $day" <<<"$4"; then DEPS="deps-pushed $day"
+    fail C18 outside-deps "$f (the founder was pushed today) -> Lead: get each decided or its fallback taken (design/outside-dependencies.md)"
+  elif [ "$((10#$h))" -ge 9 ]; then DEPS="deps-pushed $day"
+    red C18 outside-deps "$f -> founder: decide today or take the fallback: $f"
+  else fail C18 outside-deps "$f (the founder's push comes at 09:00 IST) -> Lead: get each decided or its fallback taken"; fi
+}
+
+# C19 founder-pending items, oldest first, in every report: founder asks in the Lead's STATE.md whose status waits on the
+# founder (cockpit-data.py's state_needs, the board's own "Needs you" rule), plus the "Waiting on the founder" line. The
+# list goes into the Lead's report block and every DESK line. FAILs only when it cannot be read.
+c19() {   # $1 the Lead's STATE.md, $2 cockpit-data.py, $3 now epoch
+  local out
+  if ! out=$(python3 -I - "$1" "$2" "$3" 2>&1 <<'PY'
+import importlib.util as u, re, sys, datetime as d
+st, cd, now = sys.argv[1], sys.argv[2], int(sys.argv[3])
+s = u.spec_from_file_location("cockpit_data", cd); m = u.module_from_spec(s); s.loader.exec_module(m)
+text = open(st, encoding="utf-8").read()
+asks, _forf, wait = m.state_needs(text)
+today = d.datetime.fromtimestamp(now, d.timezone(d.timedelta(hours=5, minutes=30))).date()
+MON = {k: i + 1 for i, k in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split())}
+when = {}
+for line in text.splitlines():   # the ask's date: the first "30 Nov" in its row after the id cell
+    c = [x.strip() for x in line.strip().strip("|").split("|")]
+    if len(c) > 2 and line.startswith("| "):
+        g = re.search(r"\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)", " ".join(c[1:3]))
+        if g:
+            y = today.year
+            try:
+                t = d.date(y, MON[g.group(2).lower()], int(g.group(1)))
+                t = t.replace(year=y - 1) if t > today + d.timedelta(days=31) else t
+                when.setdefault(c[0], t)
+            except ValueError:
+                pass
+far = d.date(9999, 1, 1)
+items = sorted(asks, key=lambda a: (when.get(a["id"], far), a["id"]))
+out = [f'{a["id"]} {when[a["id"]]:%d %b}: {a["line"]}' if a["id"] in when else f'{a["id"]} (undated): {a["line"]}' for a in items]
+if wait and not re.fullmatch(r"\W*(nothing|none|-)\W*", wait, re.I):
+    out.append(f"Waiting on the founder (undated): {wait}")
+print("\n".join(" ".join(x.split())[:200] for x in out))
+PY
+); then fail C19 founder-pending "unreadable: $(tail -1 <<<"$out" | cut -c1-100) -> Lead: list the founder-pending items by hand"; return; fi
+  PENDING=$out
+  if [ -z "$out" ]; then pass C19 founder-pending "nothing pending on the founder"
+  else pass C19 founder-pending "$(grep -c . <<<"$out") pending on the founder, oldest: $(head -1 <<<"$out" | cut -c1-80)"; fi
+}
+
+# C20 disk 25 GB free or more (C14 stays red under 10), and the daily archive of finished Enforcer sessions: from 09:00 IST,
+# once a day ("archived <date>" in the stamp), an ARCHIVE line names every Enforcer session not running, not archived and
+# quiet over 60 min, and the Enforcer session archives exactly those. One still there after 26 h: the archive was missed.
+c20() {   # $1 free GB, $2 sessions JSON, $3 now epoch, $4 previous stamp message
+  local fin old day h
+  fin=$(jq -r --argjson now "$3" "$jqt"'[.[] | select(.isArchived != true and .isRunning != true) | select((.title // "") | test("^Enforcer"))
+        | select((.lastActivityAt | t) > 0 and (.lastActivityAt | t) < $now - 3600) | .sessionId] | join(" ")' "$2" 2>/dev/null) || fin="?"
+  old=$(jq -r --argjson now "$3" "$jqt"'[.[] | select(.isArchived != true and .isRunning != true) | select((.title // "") | test("^Enforcer"))
+        | select((.lastActivityAt | t) > 0 and (.lastActivityAt | t) < $now - 93600)] | length' "$2" 2>/dev/null) || old="?"
+  day=$(istf "$3" %Y-%m-%d); h=$(istf "$3" %H)
+  if grep -q "archived $day" <<<"$4"; then ARCH="archived $day"
+  elif [ "$fin" != "?" ] && [ -n "$fin" ] && [ "$((10#$h))" -ge 9 ]; then ARCH="archived $day"; ARCHIVE=$fin; fi
+  local a=""; [ -n "$ARCHIVE" ] && a="; archiving $(wc -w <<<"$ARCHIVE" | tr -d ' ') finished Enforcer sessions now"
+  if ! [[ "$1" =~ ^[0-9]+$ ]]; then fail C20 disk-archive "unreadable: free disk -> Lead: check disk"
+  elif [ "$1" -lt 25 ]; then fail C20 disk-archive "$1 GB free (under 25; C14 is red under 10)$a -> Lead: free space (disk.sh) now"
+  elif [ "$fin" = "?" ] || [ "$old" = "?" ]; then fail C20 disk-archive "$1 GB free; unreadable: --sessions file for the archive -> Lead: archive finished Enforcer sessions by hand"
+  elif [ "$old" -gt 0 ] && [ -z "$ARCHIVE" ]; then fail C20 disk-archive "$1 GB free; $old finished Enforcer sessions over 26 h old not archived -> Lead: archive them (archive_session)"
+  else pass C20 disk-archive "$1 GB free (25 or more)$a"; fi
+}
 if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAILED line per case
   d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest.XXXXXX") && mkdir -p "$d/.git" || exit 2; bad=0
   t() { local want=$1 prev=$2 got; got=$(c02 "$d" "$prev"); case "$got" in "$want"*) echo "ok      $3";; *) echo "FAILED  $3: got: $got"; bad=1;; esac; }
@@ -65,6 +190,72 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   printf 'REFUSED (E1, Lead copy not on main): test\n' > "$d/.git/lead-sync-refused"
   t "FAIL C02 red prompt-gate: on (REFUSED" "enforcer x: 0 FAIL (0 red)" "same reason after a run without the marker (gate lifted): red again"
   : > "$d/.git/lead-sync-refused"; t "PASS C02 prompt-gate: off" "gate-trip $tr1" "empty marker (gate lifted): PASS"
+  # C16-C20 (A553) on fake sessions, register and STATE; E = 2 Dec 2026 10:00 IST. Each case: want-prefix, name, command.
+  E=1796185800; iso() { python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.123Z"))' "$1"; }
+  rs() { LOW=""; REMIND=""; REMTXT=""; DEPS=""; ARCH=""; ARCHIVE=""; PENDING=""; DESKTXT=""; }
+  c() { local want=$1 name=$2 got; shift 2; rs; "$@" > "$d/o" 2>&1; got=$(cat "$d/o")
+    case "$got" in "$want"*) echo "ok      $name";; *) echo "FAILED  $name: got: $got"; bad=1;; esac; }
+  is() { [ "$1" = "$2" ] && echo "ok      $3" || { echo "FAILED  $3: got '$1', want '$2'"; bad=1; }; }
+  ses() { local out="[" sep="" r; for r in "$@"; do IFS='|' read -r id title run arch agos <<<"$r"
+      out="$out$sep{\"sessionId\":\"$id\",\"title\":\"$title\",\"isRunning\":$run,\"isArchived\":$arch,\"lastActivityAt\":\"$(iso $((E - agos)))\"}"; sep=","; done; echo "$out]"; }
+  ses "l1|screens A|true|false|60" "l2|forms B|false|false|300" "l3|runtime C|true|false|0" "l4|evidence D|true|false|0" "l5|PF-9 lane|false|false|900" \
+      "x1|Lead 19 · 2 Dec|true|false|0" "x2|Founder desk|true|false|0" "x3|Enforcer 2 Dec 09:59|true|false|0" "x4|qa 1 after-merge|true|false|0" > "$d/s5.json"
+  ses "l1|screens A|true|false|60" "l2|forms B|false|false|7200" "l3|runtime C|true|false|0" "l4|evidence D|true|true|0" "l5|PF-9 lane|false|false|900" \
+      "x1|Lead 19|true|false|0" "x2|Founder desk|true|false|0" "x3|Enforcer|true|false|0" "x4|qa 2|true|false|0" "x5|Strategy desk|true|false|0" > "$d/s3.json"
+  c "PASS C16 lanes-low: 5 building lanes" "C16: 5 lanes running or active in 20 min (desks, Lead, Enforcer, qa not counted): PASS" c16 "$d/s5.json" "$E" ""
+  c "FAIL C16 lanes-low: 3 building lanes for 0 min (under 5; red at 30 min) -> Lead: start lanes" "C16: 3 lanes (one archived, one quiet 2 h): FAIL for the Lead" c16 "$d/s3.json" "$E" ""
+  is "$LOW" "lanes-low $E" "C16: the stamp records lanes-low <first epoch>"
+  c "FAIL C16 lanes-low: 3 building lanes for 29 min" "C16: under 5 for 29 min: still yellow" c16 "$d/s3.json" "$E" "enforcer x: 1 FAIL lanes-low $((E - 1740))"
+  c "FAIL C16 red lanes-low: 3 building lanes for 30 min (under 5) -> founder desk: ask the founder to say \"start lanes\"" "C16: under 5 for 30 min: red" c16 "$d/s3.json" "$E" "lanes-low $((E - 1800))"
+  case "$DESKTXT" in *'"start lanes"'*) echo "ok      C16 red: a DESK line asks for start lanes";; *) echo "FAILED  C16 DESK text: $DESKTXT"; bad=1;; esac
+  is "$LOW" "lanes-low $((E - 1800))" "C16: the first epoch is carried, not reset"
+  c "PASS C16 lanes-low: 5 building" "C16: back to 5: PASS, the low mark dropped" c16 "$d/s5.json" "$E" "lanes-low $((E - 1800))"; is "$LOW" "" "C16: no lanes-low in the stamp once 5 build"
+  echo 'not json' > "$d/bad.json"; c "FAIL C16 lanes-low: unreadable" "C16: unreadable sessions: FAIL, never a silent PASS" c16 "$d/bad.json" "$E" ""
+
+  c "PASS C17 start-lanes-reminder: 08:00 IST reminder sent now" "C17: the 07:59 run sends the 08:00 reminder" c17 $((E - 7260)) ""
+  is "$REMIND|$REMTXT" "remind 2026-12-02-08|⏰ 08:00 IST: say \"start lanes\" to the Founder desk" "C17: stamp marker and push text"
+  c "PASS C17 start-lanes-reminder: the 08:00 IST reminder was already sent" "C17: the 08:14 run does not send it twice" c17 $((E - 6360)) "x remind 2026-12-02-08"
+  [ -z "$REMTXT" ] && echo "ok      C17: no second push" || { echo "FAILED  C17 second push: $REMTXT"; bad=1; }
+  c "PASS C17 start-lanes-reminder: 20:00 IST reminder sent now" "C17: the 20:05 run sends the 20:00 one" c17 $((E + 36300)) "remind 2026-12-02-08"
+  c "PASS C17 start-lanes-reminder: next at" "C17: 10:00: nothing to send" c17 "$E" ""
+
+  R="$(cd "$(dirname "$0")/../../.." 2>/dev/null && pwd)/$P/tools"
+  if [ -f "$R/outside-deps-watch.py" ] && [ -f "$R/cockpit-data.py" ]; then
+    h='| # | Provider · what | Lead time | Needed by | Start | Owner | Status (02 Dec 09:00 IST) | Decision date · fallback |'
+    printf '%s\n|---|---|---|---|---|---|---|---|\n%s\n%s\n%s\n%s\n' "$h" '| 1 | Alpha · domain | x | y | started 20 Nov | founder | open | 30 Nov · fb |' \
+      '| 2 | Beta · keys | x | y | started 20 Nov | founder | open | 4 Dec · fb |' '| 3 | Gamma · oauth | x | y | started 20 Nov | founder | open | 20 Dec · fb |' \
+      '| 4 | Delta · sandbox | x | y | now | founder | **done**: key stored | 1 Dec · fb |' > "$d/deps.md"
+    printf '%s\n|---|---|---|---|---|---|---|---|\n%s\n' "$h" '| 3 | Gamma · oauth | x | y | started 20 Nov | founder | open | 20 Dec · fb |' > "$d/deps-ok.md"
+    c "FAIL C18 red outside-deps: overdue: 1 Alpha; due within 2 days: 2 Beta (decision 04 Dec) -> founder: decide today or take the fallback" \
+      "C18: overdue and 2 days before (a **done** row is quiet): red at 10:00, the founder pushed" c18 "$R/outside-deps-watch.py" "$d/deps.md" "$E" ""
+    is "$DEPS" "deps-pushed 2026-12-02" "C18: the stamp records deps-pushed <date>"
+    c "FAIL C18 outside-deps: overdue: 1 Alpha; due within 2 days: 2 Beta (decision 04 Dec) (the founder was pushed today)" "C18: later the same day: FAIL, no second push" \
+      c18 "$R/outside-deps-watch.py" "$d/deps.md" $((E + 3600)) "deps-pushed 2026-12-02"
+    c "FAIL C18 red outside-deps: overdue: 1 Alpha" "C18: next day: red again (daily)" c18 "$R/outside-deps-watch.py" "$d/deps.md" $((E + 86400)) "deps-pushed 2026-12-02"
+    c "FAIL C18 outside-deps: overdue: 1 Alpha; due within 2 days: 2 Beta (decision 04 Dec) (the founder's push comes at 09:00 IST)" "C18: 08:00: FAIL, the push waits for 09:00" \
+      c18 "$R/outside-deps-watch.py" "$d/deps.md" $((E - 7200)) ""
+    c "PASS C18 outside-deps: no outside dependency" "C18: a date 18 days out: PASS" c18 "$R/outside-deps-watch.py" "$d/deps-ok.md" "$E" ""
+    c "FAIL C18 outside-deps: unreadable" "C18: missing register: FAIL" c18 "$R/outside-deps-watch.py" "$d/none.md" "$E" ""
+
+    printf '%s\n' '## Founder asks (P-450 (4))' '| # | Ask (IST) | Status |' '|---|---|---|' \
+      '| A9 | 2 Dec 09:1x | pick a signing vendor | waits on the founder'"'"'s decision by 5 Dec |' '| A3 | 28 Nov 10:0x | Stripe test keys | needs the founder to put the keys in the Mac |' \
+      '| A5 | 30 Nov 08:00 | factory page | Lead 2 answering |' '| A7 | 29 Nov | a vendor | decided 29 Nov |' '' '## Start here' > "$d/STATE.md"
+    c "PASS C19 founder-pending: 2 pending on the founder, oldest: A3 28 Nov" "C19: asks waiting on the founder, oldest first (Lead-owned and decided rows left out)" c19 "$d/STATE.md" "$R/cockpit-data.py" "$E"
+    is "$(cut -d: -f1 <<<"$PENDING" | paste -sd, -)" "A3 28 Nov,A9 02 Dec" "C19: the list is oldest first"
+    printf '## Founder asks\n| # | Ask | Status |\n|---|---|---|\n| A5 | 30 Nov | x | Lead answering |\n' > "$d/S0.md"
+    c "PASS C19 founder-pending: nothing pending" "C19: nothing waits on the founder: PASS" c19 "$d/S0.md" "$R/cockpit-data.py" "$E"
+    c "FAIL C19 founder-pending: unreadable" "C19: STATE.md missing: FAIL" c19 "$d/missing.md" "$R/cockpit-data.py" "$E"
+  else echo "skip    C18, C19: no product tools at $R (run the self-test in the repository)"; fi
+
+  ses "e1|Enforcer 2 Dec 07:59|false|false|7200" "e2|Enforcer 2 Dec 09:59|true|false|0" "e3|Enforcer 1 Dec|false|true|90000" "e4|Enforcer 2 Dec 09:29|false|false|1500" \
+      "l1|screens A|false|false|7200" > "$d/se.json"
+  c "PASS C20 disk-archive: 30 GB free (25 or more); archiving 1 finished Enforcer sessions now" "C20: 09:00 or later, first run of the day: archive the finished one" c20 30 "$d/se.json" "$E" ""
+  is "$ARCHIVE|$ARCH" "e1|archived 2026-12-02" "C20: ARCHIVE names only the finished Enforcer session (not running, archived, under 60 min or a lane)"
+  c "PASS C20 disk-archive: 30 GB free (25 or more)" "C20: later the same day: no second archive" c20 30 "$d/se.json" $((E + 900)) "archived 2026-12-02"; is "$ARCHIVE" "" "C20: no ARCHIVE line"
+  c "FAIL C20 disk-archive: 24 GB free (under 25; C14 is red under 10)" "C20: under 25 GB: FAIL" c20 24 "$d/se.json" "$E" "archived 2026-12-02"
+  ses "e1|Enforcer 1 Dec 05:59|false|false|101000" > "$d/se2.json"
+  c "FAIL C20 disk-archive: 30 GB free; 1 finished Enforcer sessions over 26 h old" "C20: before 09:00, one over 26 h: the archive was missed" c20 30 "$d/se2.json" $((E - 7200)) ""
+  c "FAIL C20 disk-archive: unreadable: free disk" "C20: no df answer: FAIL" c20 "" "$d/se.json" "$E" ""
   # SKILL.md beside this script (in the repository): its front matter must parse as YAML (review round 7: a bare ": "
   # in the description broke it). The downloaded copy in $TMPDIR has no SKILL.md beside it: said, never a silent pass.
   sk="$(cd "$(dirname "$0")" && pwd)/SKILL.md"
@@ -291,6 +482,13 @@ if ! [[ "$WEEKLY" =~ ^[0-9]{1,3}$ ]]; then fail C15 weekly-plan "unreadable: --w
 elif [ "$WEEKLY" -gt 90 ]; then red C15 weekly-plan "weekly plan ${WEEKLY}% used (over 90) -> founder: plan the account switch"
 else pass C15 weekly-plan "weekly plan ${WEEKLY}% used"; fi
 
+# C16-C20 (A553): functions above, beside C02, so the self-test can feed them fake facts.
+c16 "$SESS" "$NOW" "$prev_msg"
+c17 "$NOW" "$prev_msg"
+c18 "$T/outside-deps-watch.py" "" "$NOW" "$prev_msg"
+c19 "$MAIN/$P/STATE.md" "$T/cockpit-data.py" "$NOW"
+c20 "$free" "$SESS" "$NOW" "$prev_msg"
+
 # Founder push (reviewer round 4, findings 6 and 7): one push per red finding, again only when it changes or 60 min have
 # passed; only C05's push names its finding, every other check's push is its step. Each red line's signature (its text without
 # minute and hour counts; ids like R1.87 and #4488 stay) and first push time ride in the stamp as
@@ -326,7 +524,7 @@ if [ "$STAMP" -eq 1 ]; then
   par=$(git rev-parse -q --verify 'refs/enforcer/stamp^{commit}' 2>/dev/null)
   et=$(git hash-object -t tree -w /dev/null)
   c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
-      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${REDS:+ $REDS}")
+      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${ARCH:+ $ARCH}${REDS:+ $REDS}")
   if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
   else st="stamp push refused"; fail C00 stamp "refs/heads/enforcer/stamp push refused: the 45-min alarm will not see this run -> Lead: check the token and the ref"; fi
 fi
@@ -339,8 +537,14 @@ echo "Enforcer $IST IST · $pn PASS · $fails FAIL ($reds red) · $st"
 echo "🟢 automatic ($pn): $(grep '^PASS' <<<"$LINES" | awk '{sub(":", "", $3); printf "%s %s · ", $2, $3}')"
 echo "🟡 still manual, Lead by hand ($((fails - reds))):"; [ -n "$yl" ] && sed -E 's/^FAIL (C[0-9]+) ([^:]+): .* -> (.*)$/  \1 \2 -> \3/' <<<"$yl"
 echo "🔴 needs action ($reds):"; [ -n "$rl" ] && sed -E 's/^FAIL (C[0-9]+) red ([^:]+): (.*) -> (.*)$/  \1 \2: \4/' <<<"$rl"
+echo "📋 founder pending, oldest first ($(grep -c . <<<"$PENDING")):"; [ -n "$PENDING" ] && sed 's/^/  /' <<<"$PENDING"   # C19, every report
 slot=0; case "$H" in 09|13|17|21) m=$((10#$MIN)); [ "$m" -ge 5 ] && [ "$m" -le 25 ] && slot=1;; esac   # the scheduled :14 run only
-if [ -n "$PUSHTXT" ]; then echo "PUSH: 🔴 $PUSHTXT · 🟢 $pn/15 🟡 $((fails - reds))"
+if [ -n "$PUSHTXT" ]; then echo "PUSH: 🔴 $PUSHTXT · 🟢 $pn/$NC 🟡 $((fails - reds))${REMTXT:+ · $REMTXT}"
 elif [ "$slot" -eq 1 ]; then rs=""; [ "$reds" -gt 0 ] && rs="$reds standing, already pushed in the last hour ($(grep -oE '^FAIL C[0-9]+ red' <<<"$rl" | awk '{printf "%s ", $2}'))"
-  echo "PUSH: Enforcer $IST IST: 🟢 $pn/15 automatic · 🟡 $((fails - reds)) manual ($(grep -oE '^FAIL C[0-9]+' <<<"$yl" | awk '{printf "%s ", $2}')) · 🔴 ${rs:-0: nothing for you}"; fi
+  echo "PUSH: Enforcer $IST IST: 🟢 $pn/$NC automatic · 🟡 $((fails - reds)) manual ($(grep -oE '^FAIL C[0-9]+' <<<"$yl" | awk '{printf "%s ", $2}')) · 🔴 ${rs:-0: nothing for you}${REMTXT:+ · $REMTXT}"
+elif [ -n "$REMTXT" ]; then echo "PUSH: $REMTXT"; fi
+# The Founder desk (C16 red, C17 reminder) gets one line with the founder-pending list (C19); the archive list (C20).
+pd=$(head -5 <<<"$PENDING" | cut -c1-110 | paste -sd ';' - | sed 's/;/; /g')
+[ -n "$DESKTXT" ] && echo "DESK: ${DESKTXT}founder pending, oldest first ($(grep -c . <<<"$PENDING")): ${pd:-nothing}"
+[ -n "$ARCHIVE" ] && echo "ARCHIVE: $ARCHIVE"
 exit "$fails"

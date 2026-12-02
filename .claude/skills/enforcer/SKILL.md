@@ -1,16 +1,16 @@
 ---
 name: enforcer
-description: The Enforcer for the Pathway Configurator (founder A529/P-881, A530, A531) - a fixed checklist a fresh session follows every 15 min (Mac scheduled task enforcer-30min, at :14, :29, :44, :59; P-788 exception named to the founder - Sonnet, because a read-only scripted run needs no judgement and costs less) - 15 read-only checks, each a command printing PASS or FAIL, no judgement; reports every run to the current Lead and pushes the founder for red lines and at 09:00, 13:00, 17:00 and 21:00 IST. Changes nothing. Use when the prompt is "run enforcer".
+description: The Enforcer for the Pathway Configurator (founder A529/P-881, A530, A531, A553) - a fixed checklist a fresh session follows every 15 min (Mac scheduled task enforcer-30min, at :14, :29, :44, :59; P-788 exception named to the founder - Sonnet, because a read-only scripted run needs no judgement and costs less) - 20 read-only checks, each a command printing PASS or FAIL, no judgement; reports every run to the current Lead and pushes the founder for red lines, at 09:00, 13:00, 17:00 and 21:00 IST and with the start-lanes reminder at 08:00 and 20:00 IST. Changes nothing but its stamp and the daily archive of finished Enforcer sessions. Use when the prompt is "run enforcer".
 ---
 
-# Enforcer (A529, A530, A531)
+# Enforcer (A529, A530, A531, A553)
 
 A fixed checklist. Do the steps in order, word for word. No judgement: the script decides PASS, FAIL and red.
-Never push (the script's own stamp ref is the one exception), label, comment, merge, re-run, message a lane, start or archive a session, or create a cron (the Mac scheduled task runs you).
+Never push (the script's own stamp ref is the one exception), label, comment, merge, re-run, message a lane, start a session, archive any session but those on the script's `ARCHIVE:` line, pause a builder, or create a cron (the Mac scheduled task runs you).
 
 ## Steps
 1. `get_usage`: note the "Weekly · all models" percentUsed.
-2. `list_sessions` with limit 40. Write its JSON answer, unchanged, to `$TMPDIR/enforcer-in/sessions.json` (mkdir -p first).
+2. `list_sessions` with limit 100 (A553: up to 96 Enforcer sessions a day must not push lanes, the Lead or the desk off the list). Write its JSON answer, unchanged, to `$TMPDIR/enforcer-in/sessions.json` (mkdir -p first).
 3. `list_events` session_id `local_2b157946-8b5a-45ff-8a54-cc84ebe87f9d` (the Founder desk), limit 2. Write its text answer, unchanged, to `$TMPDIR/enforcer-in/desk.txt`.
 4. Download the script with curl (no git in the main copy; `allowed_domains` api.github.com). Until the PR merges ref is `claude/enforcer-skill`, after it `main`:
    `rm -f $TMPDIR/enforcer.sh && curl -sSf -H "Authorization: Bearer $(gh auth token)" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/expat-ready/xpatready/contents/.claude/skills/enforcer/enforcer.sh?ref=claude/enforcer-skill" -o $TMPDIR/enforcer.sh`
@@ -19,7 +19,9 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
    `bash $TMPDIR/enforcer.sh --weekly <percent> --sessions $TMPDIR/enforcer-in/sessions.json --desk $TMPDIR/enforcer-in/desk.txt`
 6. SendMessage the current Lead (`current_lead:` id in `ai-workers/problem-1-pathway-setup-and-form-filling/product/STATE.md` of the main copy) the script's whole output, every run, PASS or FAIL.
 7. If the output has a line starting `PUSH:`, send PushNotification with the text after `PUSH: ` (one notification, nothing added).
-8. Stop. If step 4 (no file) or step 5 (no report line) fails three times, send the Lead the error text instead and stop.
+8. If the output has a line starting `DESK:`, SendMessage the Founder desk (`local_2b157946-8b5a-45ff-8a54-cc84ebe87f9d`) the text after `DESK: ` (nothing added).
+9. If the output has a line starting `ARCHIVE:`, `archive_session` each session id after `ARCHIVE: `, and no other session (the script names only Enforcer sessions finished over 60 min ago, once a day from 09:00 IST).
+10. Stop. If step 4 (no file) or step 5 (no report line) fails three times, send the Lead the error text instead and stop.
 
 ## The checks (`enforcer.sh`, in the founder's order; exit = number of FAILs)
 | ID | Check | From | On FAIL |
@@ -39,7 +41,12 @@ Never push (the script's own stamp ref is the one exception), label, comment, me
 | C13 | No money after-read overdue (P-823) | after-read-owed.sh | Lead |
 | C14 | Disk 10 GB free or more; tmp_pack under 1 GiB | df, find | red under 10 GB |
 | C15 | Weekly plan 90% or less | get_usage | red |
+| C16 | 5 or more building lanes (not a Lead, desk, Enforcer, qa or CTO session; running or active in 20 min) | list_sessions | under 5: Lead "start lanes"; under 5 for 30 min (stamp `lanes-low <epoch>`): red, and a `DESK:` line: the desk asks the founder for "start lanes" |
+| C17 | "start lanes" reminder at 08:00 and 20:00 IST | clock, stamp `remind <date>-<hour>` | never fails; the first run in 07:50-08:19 (19:50-20:19) adds it to `PUSH:` and `DESK:` once |
+| C18 | No outside dependency overdue or due within 2 days | outside-deps-watch.py on `design/outside-dependencies.md` | Lead every run; red to the founder once a day from 09:00 IST (stamp `deps-pushed <date>`) |
+| C19 | Founder-pending items, oldest first, in every report | the Lead's STATE.md, cockpit-data.py's "Needs you" rule | the list is printed under 📋 for the Lead and on every `DESK:` line; FAIL only when unreadable |
+| C20 | Disk 25 GB free or more; finished Enforcer sessions archived daily | df, list_sessions, stamp `archived <date>` | under 25 GB or a finished one over 26 h old: Lead; from 09:00 IST once a day an `ARCHIVE:` line (step 9) |
 
 Report (the script prints it): 🟢 automatic (PASS), 🟡 still manual (FAIL the Lead does by hand), 🔴 needs action (who and the founder's exact step). The founder's push: a red finding at once, the same finding again only after 60 min or when it changes (the stamp carries `red <Cnn>:<sig> at <epoch>`); otherwise once, on the scheduled :14 run (minute 05-25) of 09, 13, 17 and 21 IST.
 Each run pushes an empty-tree commit to `refs/heads/enforcer/stamp` (message: IST time, FAIL count), so a GitHub alarm can push the founder when no report came in 45 min.
-Not checks, because something else enforces them already: the Lead's check stamp alarm (`lead-gap.yml` on GitHub) and the Lead copy's age (`lead-age.sh recut` in the session-start hook). A529: remove a check when GitHub or a hook enforces it; never more than 15.
+Not checks, because something else enforces them already: the Lead's check stamp alarm (`lead-gap.yml` on GitHub) and the Lead copy's age (`lead-age.sh recut` in the session-start hook). A529: remove a check when GitHub or a hook enforces it; never more than 20 (A553 raised A529's 15 by its five). Test: `bash enforcer.sh --self-test` covers C02 and C16-C20.
