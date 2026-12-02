@@ -27,3 +27,8 @@ No Lead session was listed to this lane (ListAgents: none reachable), so this fi
   2. Run review round 2 on the new head (the diff since 40784b0fe) and a breaker on the same head (money, P-303). The breaker must use a clean archive of the commit: isolated copies share `web/dist`, so a web rebuild in the working tree changes what a running copy serves.
   3. Post `Reviewer: <verdict> <full head SHA>`, then mark the PR ready and add the label.
 * **Open questions for the tech lead:** both are in the PR body: the API lines in a screens row, and the issue-dialog tick's default.
+
+## Restart on the new account (2 Dec 2026, after the midday account switch; runtime lane, cloud)
+* **Opening the PR was refused again.** `gh pr create --draft` is blocked (GitHub GraphQL is not served to cloud sessions), and its REST form `POST repos/expat-ready/xpatready/pulls` (draft, base main, body from `claude-laughing-fermat-hydim0.pr-body.md`) was denied by this session's permission layer. It was not routed around. **Question for the tech lead:** please open the draft PR, or allow this lane to.
+* PR body: a `Rules settled:` line added (fca1d8856); `pr-body-check.py` exits 0.
+* Next: the breaker on code head 1b178b0bf from a clean archive, fixes, then review round 2 (diff since 40784b0fe).
