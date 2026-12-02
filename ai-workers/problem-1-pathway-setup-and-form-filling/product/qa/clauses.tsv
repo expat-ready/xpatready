@@ -100,9 +100,9 @@ R1.32	3	a person without the key cannot reassign	confirmed	qa/reports/2026-11-21
 R1.33	1	Stored as E.164 with country	confirmed	qa/reports/2026-11-19-wave0-carry-forward.md	d07a08fbc	2026-11-20
 R1.33	2	an impossible number refused on the field	confirmed	qa/reports/2026-11-19-wave0-carry-forward.md	d07a08fbc	2026-11-20
 R1.33	3	two spellings of one number match as duplicates	confirmed	qa/reports/2026-11-19-wave0-carry-forward.md	d07a08fbc	2026-11-20
-R1.34	1	A holder of the key exports one person's data from every module in one file	not			
-R1.34	2	logged with who and why	not			
-R1.34	3	others refused	not			
+R1.34	1	A holder of the key exports one person's data from every module in one file	not	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
+R1.34	2	logged with who and why	not	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
+R1.34	3	others refused	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
 R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.36	1	A recipe sends at its time only to people with the purpose's consent	not			
@@ -196,7 +196,7 @@ R1.74	1	A stage's government deadline is worked out from its rule and shown	conf
 R1.74	2	it reminds the case's people before it falls due	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24
 R1.74	3	a period in working days skips weekends and the firm's holidays (a pass and a fail each)	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24
 R1.74	4	judged on the checklist row's words (no BACKLOG row)	confirmed	qa/reports/2026-11-21-capability-R1.74-works-qa12.md	b6fdc65e	2026-11-24
-R1.75	1	My Tasks, Unassigned and handover on screen and API	not			
+R1.75	1	My Tasks, Unassigned and handover on screen and API	not	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
 R1.76	1	Staff add a note to a case or a person, kept add-only with who and when	confirmed	qa/reports/2026-12-01-capability-R1.76.md	b5d5fb53	2026-12-01
 R1.76	2	each case, person and prospect has its own timeline of what happened to it	confirmed	qa/reports/after-merge-20261129-1609.md	fb0e6f508	2026-11-29
 R1.76	3	another firm's lines never appear	confirmed	qa/reports/2026-11-30-capability-R1.45-R1.35-R1.76.md	0b644488	2026-11-30
@@ -272,8 +272,8 @@ R1.109	3	the list filters by state	confirmed	qa/reports/2026-11-19-gate-a-night.
 R1.110	1	Method, document type, issuing country and expiry recorded with who and when	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
 R1.110	2	an expired document refused as the basis	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
 R1.110	3	shown on the client	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
-R1.111	1	The statement's running balance equals the ledger	confirmed	qa/reports/2026-12-01-capability-R1.111.md	8341072f	2026-12-01
-R1.111	2	a period export sums to the same totals	confirmed	qa/reports/2026-12-01-capability-R1.111.md	8341072f	2026-12-01
+R1.111	1	The statement's running balance equals the ledger	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
+R1.111	2	a period export sums to the same totals	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
 R1.112	1	A video booking carries the host's provider link in the confirmation and invite	not			
 R1.112	2	a change keeps or replaces it	not			
 R1.112	3	none for in-person types	not			
