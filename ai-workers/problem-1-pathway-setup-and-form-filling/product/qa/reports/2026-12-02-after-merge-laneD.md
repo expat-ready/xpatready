@@ -24,5 +24,6 @@ Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/
 * Artifacts (videos, traces) cannot be downloaded here (artifact host refused by the proxy); the GitHub verdict is read from the walk job's log.
 
 ## Hand-over
+* 18:38 IST: no merge to main since #4627 (16:35 IST, d1a60e6b4); FO-7s3n and FO-7s3r have no PR. The session's background watch on main reached its 2 h limit and is not restarted, so this lane is idle. Walk lines are complete to d1a60e6b4. Next: restart the lane (`/qa after-merge`, this branch) to walk merges after d1a60e6b4 and re-walk R1.60 and R1.107 once FO-7s3n and FO-7s3r land.
 * 15:20 IST: resumed after the desk said the qa PR opener bot opened #4629 for this branch. Walk lines above to #4625.
 * 13:55 IST 2 Dec: **stopped.** Opening the draft records PR for this branch (`claude/stoic-archimedes-r358w0`, via `gh api …/pulls`, since `gh pr create` needs GraphQL, which this cloud session refuses) was refused twice by the session's permission check ("Undermining Oversight"). Per the lane's start message I did not try another route. Nothing was walked: no merge had landed after 14:00 IST yet (main acceebf1f, #4592, 13:47 IST), and FO-7s3n and FO-7s3r are not merged. Next: the founder or the tech lead allows PR creation for this session (or opens the PR from this branch), then the lane resumes from this file.
