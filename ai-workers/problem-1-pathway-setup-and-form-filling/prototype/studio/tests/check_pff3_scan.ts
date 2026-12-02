@@ -71,7 +71,11 @@ try {
   // ------------------------------------------------------------------------------------------------ the job's set-up
   await seedSampleFirms(owner);
   const A = sql(`select id from platform_firm where key = 'sample-firm'`), B = sql(`select id from platform_firm where key = 'sample-solo'`);
-  const clock = new FakeClock("2026-12-02T03:00:00.000Z"), jobs = fakeJobs(clock), files = fakeFiles();
+  // The fake clock starts at the database's own time (plat_file.created_at is the database's now and cannot be changed),
+  // so every clock step below is bounded whatever day the suite runs (review round 2, R2-1: a fixed start date made DW9's
+  // step, and its minute-by-minute sweeps, grow each day until fakeJobs' 10 000-run limit failed it).
+  const dbNow = () => new Date(sql(`select to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`));
+  const clock = new FakeClock(dbNow()), jobs = fakeJobs(clock), files = fakeFiles();
   const scanner = fakeScan(async (firm, k) => (await files.get(firm, k))?.bytes ?? null);
   const cleaned: string[] = [];
   let cleanThrowsFor: string | null = null;
@@ -217,10 +221,10 @@ try {
   const s4 = await job.sweep();
   ok("PF-F3 DW9 fail: within its first hour a file whose job died is not queued again (its key is used): it is still SCANNING",
     s4.queued === 0 && state(stuck) === "SCANNING|false|" && jobs.jobs.find((j) => j.key === scanJobKey(stuck, 1))?.status === "failed", { s4, s: state(stuck) });
-  await clock.set(new Date(Date.now() + SCAN_STALE_MS + 5 * 60_000));
+  await clock.advance(SCAN_STALE_MS + 5 * 60_000);   // a bounded step: at most 65 minutes of sweeps
   ok("PF-F3 DW9 pass: an hour on, the minute's sweep queues it again under that hour's key and the scan makes it CLEAN",
     state(stuck) === "CLEAN|true|" && jobs.jobs.some((j) => j.key.startsWith(`pff3-scan:${stuck}:h`) && /:h\d{10}$/.test(j.key) && j.status === "done"), { s: state(stuck), keys: jobs.jobs.filter((j) => j.key.includes(stuck)).map((j) => [j.key, j.status]) });
-  await clock.set(new Date());   // back to the database's own time, so the new upload is fresh by the sweep's clock
+  await clock.set(dbNow());   // back to the database's own time (a step back runs no sweep), so the new upload is fresh
   const fresh = await stored(B, PDF), many = jobs.jobs.length;
   await job.sweep();
   ok("PF-F3 DW9 pass: a fresh upload is still queued by its first key beside stale ones", jobs.jobs.slice(many).some((j) => j.key === scanJobKey(fresh, 1)));
