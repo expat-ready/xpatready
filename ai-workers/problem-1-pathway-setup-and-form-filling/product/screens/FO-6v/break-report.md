@@ -57,3 +57,43 @@ Both need a vendor-signed, inconsistent body, so the risk is low. Answering null
 - **Webhook accepted:** `s0` in upper case, `t` with leading zeros when it is signed as sent, 299 s in the future, a UTF-8 BOM body (signed).
 - **Signer naming.** A missing actor, or an address that is not a uuid, names no signer. A Completed event names no signer. `__proto__`/`constructor` keys in the body did not pollute anything.
 - **Vendor answers refused.** `http:` and `javascript:` signing links.
+
+## Round 2: head ac10124bc (diff 7b0b0391d..ac10124bc)
+Re-ran `attack.mts` (as `r1.mts`: the A2/A3 calls are now wrapped, and the stand-in answers `%PDF-1.7`). Then attacked the fixes themselves with `r2.mts`. The PR's own test passes 54/54.
+
+**Round 1 findings re-checked**
+- **M1 fixed in-process.** Two sends at once leave 1 envelope; the second is refused "being sent already" (A1). With the firm id and requestId in upper case, one is still refused (G1). The guard is released after a lost answer (G4) and after a refused file type (G5).
+- **M2 fixed.** A list that ignores the filter now gives BoldSignFailed "label filter not honoured", so nothing is sent (A2). Rows without labels (A3) and `result: null` (A3b) give BoldSignFailed, nothing sent.
+- **m1 open,** as stated (A4: one live envelope nobody can reach, its id not returned). Raised to the Lead; not counted again.
+- **m2 fixed.** `evil.example`, a `"` in the link, `http:`, `javascript:` and username/password are all refused.
+- **m3 fixed.** A body that fails mid-read gives `BoldSignFailed download (200)`.
+- **m4 fixed.** Files always come back as `application/pdf`, and a body not starting with `%PDF-` is refused.
+- **m5 fixed.** Both ambiguous bodies now name no signer.
+- **m6 fixed.** An undefined event header now verifies, and `created: "1764644400"` verifies.
+
+**New findings (Minor only)**
+- **r2-m1 Minor: one requestId from two firms at once makes 2 envelopes with the same label** (G2). The guard's key is `firm|label` (l. 166), but the label at the vendor carries no firm.
+  - Sent one after the other, firm B's send is refused "sent already" because of firm A's envelope. Firm B thereby learns that firm A's request exists.
+  - Real risk is very low: requestIds are uuids made by our server, so this needs a reused or guessed id.
+  - A guard keyed on the label alone matches the vendor's single namespace.
+- **r2-m2 Minor: two adapter instances in one process, or two processes, make 2 envelopes** (G3). The guard is per instance (`sending`, l. 77). The PR says our table's one send per version (#2038) holds this across processes.
+  - That holds only if the API part sends inside that row's lock or unique insert. It is not in this PR, so the API part's breaker must check it.
+- **r2-m3 Minor: the sign-link check allows more than "the vendor's link".**
+  - It accepts any `*.boldsign.com` host and any port: `https://app.boldsign.com/x` (the US region, not Canada), `https://app-ca.boldsign.com:8443/x`, `https://x.boldsign.com`, `https://*.boldsign.com/`.
+  - It returns the raw string, not the parsed `href`: `https://:@app-ca.boldsign.com/`, `…/#\u0000` and a backtick all pass as sent.
+  - Every one stays on a vendor host, so this is only a tightening, for example host `app-ca.boldsign.com` exactly, no port, and return `x.href`.
+
+**What held (round 2)**
+- **Look-alike links refused:** `evil.com\@app-ca.boldsign.com`, `evil.com%2f.boldsign.com`, a trailing dot, `boldsign.com.evil.com`, a full-width dot (`。`), a tab or space in the link, `[::1].boldsign.com`.
+  - A Cyrillic `а` in a label still resolves under `.boldsign.com` (punycode, still a vendor host).
+- **The %PDF- check:** `%PDF` without the dash, lower case `%pdf-` and a BOM before `%PDF-` are refused. A `%PDF-<html>` polyglot is accepted, but always typed as a PDF.
+- **The file name map:** `APPLICATION/PDF`, `application/pdf; charset=binary` and `application/pdf;` go up as `document.pdf`. A `.docx` goes up as `document.docx`. `application/msword`, `application/x-pdf` and `text/html` are refused before any call. A `name="x.html"` parameter changes neither the file name nor the part list.
+- **The cancel race** (a revoke that fails, then a re-read):
+  - the envelope turned Completed or Declined: SigningEnded;
+  - it turned Revoked: resolves, no change;
+  - still InProgress, Draft, or a 401: BoldSignFailed;
+  - one revoke call each time. The re-read goes back through `properties()`, so the firm check applies again.
+- **Unchanged since round 1:** the firm wall, the region, the key and timeout, form-field injection and every webhook refusal.
+- **Owed to the sandbox run:** if the vendor upper-cases labels, every send fails closed (G6). That is safe, but the run must confirm label casing.
+
+Breaker round 2: **Approve** ac10124bcfa4c8ca93e678417babbfa7e8ee6295. No open Blocker or Major. m1 is with the Lead. r2-m1 to r2-m3 are Minor, and r2-m2 must be checked when the API part binds the adapter.
