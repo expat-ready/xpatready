@@ -61,6 +61,7 @@ What a person sees: email and password, then a 6-digit code (or a set-up step wi
 
 **Questions** (each with my recommendation)
 * **Decided by the lane (founder rule, 2 Dec, "simplify": decide within the contracts): PR 3 is split into 3a and 3b.** Concept §6 PR 3 also has the set-password page on `/sign-in/callback` and "Send a new set-password link". Both need part 4's API, which is not on main: `{code}` → `step: set-password`, and `POST /api/platform/staff/:id/set-password-link`. So this PR is 3a (the card); 3b (the set-password page and the new-link button) comes with or after part 4. No contract changes: the doors, the routes and the order of the concept stay as approved.
+* **Lead 18's rulings (2 Dec):** (1) the 28-day refresh-cookie row: yes, drafted below (PF-4br), and the Lead lands it in BACKLOG at the next records batch; (2) the 3a/3b split: confirmed; (3) the PF-4bs row: yes, drafted below. Founder A574: decide within the written contracts, record the decision and the reason here, and escalate only a product or requirement conflict, or a permission. The one open escalation is a permission: opening this PR (`pr-refused-3a.md`).
 * **Backlog-row drafts for the Lead's records batch** (founder rule, 2 Dec: the lane drafts them, the Lead files them). Both are below. Lead 23's ruling 3 asked for the refresh-cookie row before PR 3 merges.
 
 **Row draft 1, PF-4br (runtime + web: firm staff stay signed in for 28 days unused on Cognito; R1.5 follow-up)**
