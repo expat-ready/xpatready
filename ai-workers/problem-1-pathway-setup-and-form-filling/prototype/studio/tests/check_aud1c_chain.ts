@@ -264,6 +264,21 @@ try {
   }
   ok("AUD-1c CH9 pass: 20 rounds of two transactions writing two firms' chains in opposite orders all commit; both chains intact; no deadlock counted",
     crossed === 0 && (await verifyChain(app, FIRM_D)).intact && (await verifyChain(app, FIRM_E)).intact && n(BARE, "select deadlocks from pg_stat_database where datname = current_database()") === deadlocks0, crossed);
+  // Lead 18's condition (1) on #4592: two transactions on the same firm, committing at the same moment, give one unbroken
+  // chain the verifier accepts. 10 rounds, each two transactions of 5 lines written turn about, committed together.
+  const FIRM_G = randomUUID(); let sameFails = 0;
+  for (let i = 0; i < 10; i++) {
+    const P1 = await pgc(), P2 = await pgc();
+    await P1.query("begin"); await P2.query("begin");
+    for (let k = 0; k < 5; k++) { await ins(P1, FIRM_G, `P1 ${i}.${k}`); await ins(P2, FIRM_G, `P2 ${i}.${k}`); }
+    const r = await Promise.all([P1.query("commit"), P2.query("commit")].map((q) => q.then(() => "ok", (e: Error) => e.message)));
+    sameFails += r.filter((x) => x !== "ok").length; await P1.end(); await P2.end();
+  }
+  const sameRuns = sql(BARE, `select count(*) || ',' || min(seq) || ',' || max(seq) || ',' || count(distinct seq) from audit_event where chain_key = '${FIRM_G}'`);
+  const blocks = sql(BARE, `select string_agg(left(summary, 2), '' order by seq) from audit_event where chain_key = '${FIRM_G}'`);
+  const sameVerdict = await verifyChain(app, FIRM_G);
+  ok("AUD-1c CH9 pass (Lead 18, condition 1): two transactions on one firm committing at the same moment, 10 rounds of 5 + 5 lines, give one unbroken chain 1..100 the verifier accepts; each transaction's lines sit together in its commit order",
+    sameFails === 0 && sameRuns === "100,1,100,100" && sameVerdict.intact && sameVerdict.read === 100 && /^((P1){5}(P2){5}|(P2){5}(P1){5}){10}$/.test(blocks), { sameFails, sameRuns, sameVerdict, blocks });
   const off = sql(BARE, `set session_replication_role = replica; ${line(W_PLAT, { firm_id: FIRM_E, summary: "written with the triggers off", actor_type: "SYSTEM" })} returning id`);
   const un = await unsealedLines(app);
   ok("AUD-1c CH9 fail: a line written with the triggers off (the owner's session) stays unsealed, in no chain, and unsealedLines names it; the firm's chain is not touched",
