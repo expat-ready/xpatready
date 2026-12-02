@@ -7,6 +7,7 @@ import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
 import { auditEvent } from "../platform/audit/audit-event.ts";
 import { boundFiles } from "../platform/files/choose.ts";
+import { gatedFiles } from "../platform/files/scan/gate.ts";
 import { PlatformClock } from "../platform/identity/port.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { PgLegalHolds } from "../platform/register/holds/adapter.ts";
@@ -21,7 +22,7 @@ export const PLATFORM_PERSON_EXPORT = Symbol("Platform.personExport");
 export default {
   controllers: [PersonExportController],
   providers: [PersonExportRegistry, { provide: PersonExports, useFactory: async (db: Db, port: PersonExportRegistry, jobs: PlatformJobs, clock: PlatformClock) => {
-    const svc = new PersonExports({ db, port, files: boundFiles(), jobs, audit: auditEvent, holds: new PgLegalHolds(), now: () => new Date(clock.now()) });
+    const svc = new PersonExports({ db, port, files: gatedFiles(db, boundFiles()), jobs, audit: auditEvent, holds: new PgLegalHolds(), now: () => new Date(clock.now()) });
     await svc.register(jobs);
     return svc;
   }, inject: [Db, PersonExportRegistry, PlatformJobs, PlatformClock] },
