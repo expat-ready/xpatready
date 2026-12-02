@@ -33,3 +33,11 @@ Builder's self-check (not a review): scratch copies only (never the main copy):
 - lead-sync.sh:157: a match now needs a clean merge-tree (exit 0), as the reviewer tested. Test X6 (modify/delete: main edits F.md, the Lead's c2 deletes it, the PR squashes c1 only): c2 is never dropped, the copy is restored and the merge refuses naming F.md. X6 fails on the old line (57/58) and passes with the fix.
 - The 8 s cut-off prints one line when it is hit (test X7, RECUT_S=0).
 - check-lead-sync.sh 58/58. The Minors from the 61d8a7eacb review stay as follow-ups.
+
+## Guards red on 5ecf7b7 (run 46826011903, parts 3, 5, 6, 8, 9): fixed in 844e41f8a + 1f93ce123 (2 Dec, 13:25 IST)
+- Part 8, abort, and part 9, marker: the E12 mutation rows now point at the moved lines. The abort row has no '|', because rows are split on it.
+- Part 5, lift: the test now checks that the sync itself removes the marker, before the gate runs (the gate also lifts a stale marker).
+- Part 6, timeout: the no-timeout test now requires a real fetch (no WARN, origin/main at the seed's tip).
+- Part 3: guards-map rows for design/waves.md and design/waves.tsv.
+- Local runs: all 13 E12 mutations go red, check-lead-sync.sh 58/58, check-guards-d 18/18, check-guards-select 44/44. The guards-map change makes CI run every part.
+- In flight at hand-over: a fresh Opus diff-only review of 5ecf7b7742..1f93ce1230, to be committed on review/4497. Next step: if it is Approve and guards are green, the Lead re-reads and keeps the label.
