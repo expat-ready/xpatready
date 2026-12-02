@@ -16,7 +16,7 @@ Changed shared contract (new port): `ports/saved-views.ts`. FO-2's leads and pro
   * Every change is audited (ids and the filter's keys, never its words).
 * **The filter is the list's own query words**, so a saved view is exactly what the list reads. `cf.<key>` filters by a custom field: any of the choices; text containing (any case, wildcards matched literally); `a..b` for numbers and dates; `true`/`false` for yes/no (`platform/custom-fields/filter.ts`). It narrows inside the list's own visibility, so a filter never widens what a person sees.
 * **Checked at save, dropped at read.** At save, a part the list would refuse is 400 `INVALID_FILTER`, naming the part: a stage, owner, view, type, date, source or custom-field value. At read, a part that no longer applies (a removed stage, an archived field, an owner who left) is dropped and named, e.g. "1 filter part no longer applies". The stored filter is kept until Replace (challenge M2).
-* **Front office (`front-office/sales/saved-view-lists.ts`).** It registers `fo.leads`, `fo.pipeline.individual`, `fo.pipeline.corporate` and `fo.prospects`.
+* **Front office (`front-office/sales/saved-view-lists.ts`).** It registers `fo.sales.leads`, `fo.pipeline.individual`, `fo.pipeline.corporate` and `fo.sales.prospects`.
 
 **Plan.** As in #3639's five-part plan (Lead 4). Touch: `ports/saved-views.ts`, `api/src/platform/saved-views/{registry,routes,service}.ts`, `api/src/platform/custom-fields/filter.ts`, `api/src/features/platform-saved-views.ts`, `api/src/front-office/sales/saved-view-lists.ts`, and in `front-office/sales/` `routes.ts` (two query schemas, two lines), `leads.ts` and `prospects.ts` (one filter line each). Also `tests/check_pf22v_saved_views.ts`, card rows `PF-22v.md`, and the review records in `screens/PF-22v/`.
 
@@ -35,6 +35,12 @@ Changed shared contract (new port): `ports/saved-views.ts`. FO-2's leads and pro
   * **round 3:** reviewer Approve, breaker Changes. A personal save could confirm another person's free-text source (QA-533). Fixed: firm-wide judging only for a share-key holder saving a shared view.
   * **round 4:** reviewer **Approve** (journey 9.4/10) and breaker **Approve** on 277dbeda6.
   * rounds 5-8: reviewer round 7 and breaker round 5 **Approve** on e37b4214e (the merge of main); round 8, records only since, **Approve 6bdb367** (`screens/PF-22v/verdict-3861.md` on review/3861).
+
+* **CI fixes on e8ef9a6ae (2 Dec, decided within contracts, A574).** The full run on 6bdb367 was red only with main's newer checks:
+  * B164 reads a two-part string such as `fo.leads` as a combination key, and its allow-list can only shrink. So the two list kinds are now `fo.sales.leads` and `fo.sales.prospects`, matching the `fo.pipeline.*` pair. No screen or stored view used them yet.
+  * Three type errors from `typecheck.mjs` are fixed with no change in behaviour: the check's return type names `empty`, the stage pipeline is a literal, and `ids` is no longer narrowed inside the loop.
+  * Main was merged first (6a149db45, no conflict). P-270 merges main only on a conflict, but these reds could not be reproduced or fixed without main's checks.
+  * Results: `typecheck.mjs` exit 0, check_pf22v 61/61, check_b164 67/67. A diff-only review of e8ef9a6ae follows (round 9).
 
 **Before and after:** nothing visible (API only).
 
@@ -88,3 +94,4 @@ Card unchanged: api-features gains one feature file through its registration sea
 Size exception: P-844
 
 Duplicate check: searched BACKLOG*.md (PF-22v; FO-4 has filters but no saved views; FO-12c reuses this filter language), every open PR including records PRs (26 Nov: only #3639 and #3860 of R1.95), main's code (`saved-view`, `SavedView`, `plat_saved_view`: none outside #3639) and qa/BUGS.md; none.
+
