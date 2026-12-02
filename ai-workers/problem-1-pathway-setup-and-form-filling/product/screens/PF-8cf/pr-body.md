@@ -44,8 +44,8 @@ Stop after 3 tries on any step, then ask the tech lead (LR-121).
 Mutation: each rule's planted fail above is the mutation; every `caught(...)` asserts the named finding appears on the broken copy, and the pass tests assert none on the real templates.
 
 ## Checks
-On head bb9d0d047:
-- `npm test` (deploy/cdk): **175 passed, 0 failed** (146 before, 29 new in `test/edge.test.ts`); `npm run synth` exit 0; `npm audit --omit=dev --audit-level=high` exit 0 (deploy-synth.yml's three steps).
+On code head 5aea55de4 (later commits are records only):
+- `npm test` (deploy/cdk): **176 passed, 0 failed** (146 before, 30 new in `test/edge.test.ts`); `npm run synth` exit 0; `npm audit --omit=dev --audit-level=high` exit 0 (deploy-synth.yml's three steps).
 - eslint on the touched TypeScript files: exit 0.
 - Domain mode and F3: the template hashes on this branch and on main ea7fa8297 are identical (computed in a main worktree; pinned in the test; the reviewer re-hashed all 8 stacks in round 2).
 - `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` exit 0 (415 at base, 415 now); `check-checks-changed.sh` 70 passed.
@@ -56,7 +56,10 @@ On head bb9d0d047:
 |---|---|---|---|
 | 1 | 8c6a04fd0 | Changes: I1 (a load-balancer group from outside the stack escapes the origin lock), 3 Nits | 3 Major (M1 = I1; M2 an ingress group written as Fn::Sub; M3 lists written as Fn::If read as empty), 7 Minor |
 | 2 | edf292aba | **Approve** (diff-only; each of 16 new checks switched off fails its test) | 1 Major (R2-M1: a Transform or Fn::Transform include not refused), 3 Minor |
-| 3 | bb9d0d047 | not run: needs the Lead's `Lead allows round 3:` line | not run |
+| 3 | bb9d0d047 | **Approve** (Nit R3-1: no test on the walk into lists) | 1 Major (R3-M1: Fn::Select over a literal list could hide a group's whole Properties), 1 Minor |
+| fix | 5aea55de4 | Fresh reviewer (REVIEW.md §6, Lead 19): **Approve** the whole diff; 1 Nit (this table, now fixed) | — |
+
+5aea55de4 answers R3-M1 (Fn::Select only over Fn::Split or Fn::GetAZs; Properties never an intrinsic), R3-m1 (an Fn:: key under Resources refused) and R3-1 (a test on the walk into lists).
 
 bb9d0d047 answers R2-M1 with an allow list: only the template sections and intrinsics CDK writes here are accepted, anything else (a top-level Transform, an Fn::Transform include, Fn::If, Fn::Sub, imports, mappings) is a finding; and R2-m1 (attributes plain and each key once), R2-m2 (no Restrictions at all). Each with a planted failing test. R2-m3 (`exposureFindings` on the tasks' port misses split CIDRs) is pre-existing code, not reachable (the tasks have no public address), left for a later row. Records: `product/screens/PF-8cf/review.md`, `break-report.md`.
 
@@ -76,6 +79,8 @@ Docs read: aws-cdk-lib@2.275.0 aws-cloudfront-origins README "From a load balanc
 Docs read: aws-cdk-lib@2.275.0 aws-elasticloadbalancingv2 alb/conditions.d.ts and application-listener-action.d.ts; aws-ec2 peer.d.ts prefixList (package's own docs, node_modules)
 
 DECISIONS rows A556/A565: on the Lead's records PR
+
+For the AWS proof (fresh reviewer's question): add one signed-in API request through the distribution, to show `Authorization: Bearer` reaches the app (Unconfirmed until then; every viewer header is forwarded and nothing is cached).
 
 ## Rulings (Lead 19, 2 Dec ~09:3x IST)
 - The plain-HTTP hop from CloudFront to the load balancer is accepted **for staging only**; production goes to the founder before go-live.
