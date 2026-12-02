@@ -10,7 +10,7 @@ import { firmScope } from "../firm-scope.ts";
 import type { StaffContext } from "../identity/keys.ts";
 import type { HostView } from "./hosts.ts";
 import { FIRM_TX } from "../identity/session/firm-lock.ts";
-import { canonicalZone, dueInstant, KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
+import { dueInstant, healed, zoneIn, type ZoneNames, KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
 
 export const BULK_MAX = 200;
 export const BULK_ACTIONS = ["reassign", "reprioritise", "reschedule", "complete", "archive"] as const;
@@ -49,6 +49,8 @@ export class TaskBulk {
     const ids = [...new Set(b.ids.map((i) => i.toLowerCase()))];
     // Zones are read before the transaction (#3635 round-3 N1: never a second connection inside it).
     const myZone = b.action === "reschedule" ? await this.tasks.readerZone(s) : "UTC";
+    // Fresh review nit: a record's zone is used only when it is on the zone list, as one task's edit does (zoneOf).
+    const names = b.action === "reschedule" ? await this.tasks.zoneNames() : new Map<string, string>();
     const firmId = firmScope(s.firmId).firmId, actor = this.tasks.actor(s);
     return this.deps.db.$transaction(async (tx) => {
       await tx.$queryRaw`select id from plat_task where firm_id = ${firmId}::uuid and id = any(${ids}::uuid[]) and archived_at is null order by id for update`;
@@ -67,11 +69,12 @@ export class TaskBulk {
 
       const out: TaskRow[] = [];
       for (const r of rows) {
-        const data = this.change(b, r, hosts.get(r.id) ?? null, myZone, actor);
+        const data = this.change(b, r, hosts.get(r.id) ?? null, myZone, actor, names);
         if (!data) { out.push(r); continue; }
-        await tx.platTask.updateMany({ where: firmScope(firmId, { id: r.id }) as Prisma.PlatTaskWhereInput, data: { ...data, version: { increment: 1 } } });
+        await tx.platTask.updateMany({ where: firmScope(firmId, { id: r.id }) as Prisma.PlatTaskWhereInput, data: { ...healed(r), ...data, version: { increment: 1 } } });
         const after = await tx.platTask.findFirstOrThrow({ where: firmScope(firmId, { id: r.id }) as Prisma.PlatTaskWhereInput });
         await this.tasks.audit(tx, s, after, `plat.task.bulk.${b.action}`, `Task ${SUMMARY[b.action]} (bulk)`, r);
+        if (after.assigneeStaffId !== r.assigneeStaffId) await this.tasks.told(tx, s, after.id, after.assigneeStaffId);
         out.push(after);
       }
       const changedIds = out.filter((r, i) => r !== rows[i]).map((r) => r.id);
@@ -88,13 +91,13 @@ export class TaskBulk {
   }
 
   /** What changes on one task, or null when nothing would. */
-  private change(b: z.output<typeof BulkBody>, r: TaskRow, host: HostView | null, myZone: string, actor: string): Prisma.PlatTaskUncheckedUpdateManyInput | null {
+  private change(b: z.output<typeof BulkBody>, r: TaskRow, host: HostView | null, myZone: string, actor: string, names: ZoneNames): Prisma.PlatTaskUncheckedUpdateManyInput | null {
     switch (b.action) {
       case "reassign": return b.assigneeStaffId === r.assigneeStaffId ? null : { assigneeStaffId: b.assigneeStaffId, assignedBy: b.assigneeStaffId ? actor : null };
       case "reprioritise": return b.priority === r.priority ? null : { priority: b.priority };
       case "reschedule": {
         if (b.due === null) return r.dueAt === null ? null : { dueAt: null, dueZone: null };
-        const zone = canonicalZone(r.dueZone) ?? canonicalZone(host?.zone) ?? myZone, dueAt = dueInstant(b.due, zone);
+        const zone = zoneIn(names, r.dueZone) ?? zoneIn(names, host?.zone) ?? myZone, dueAt = dueInstant(b.due, zone);
         // Break m4: the same due time in the same zone changes nothing (no version, no audit line).
         return r.dueAt?.getTime() === dueAt.getTime() && r.dueZone === zone ? null : { dueAt, dueZone: zone };
       }
