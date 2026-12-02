@@ -1,4 +1,4 @@
-Changed shared contract (new port): `ports/saved-views.ts`. FO-2's leads and prospects queries also take `cf.<key>` (challenge B1; additive, every other unknown key is still refused). No migration: `plat_saved_view` is #3639's. #3639 (part 1) merged on 30 Nov. #3860 (part 2) merged on 1 Dec 23:49 IST and main is merged in (e37b4214e), so this diff now shows PF-22v's files only (18).
+Changed shared contract (new port): `ports/saved-views.ts`. FO-2's leads and prospects queries also take `cf.<key>` (challenge B1; additive, every other unknown key is still refused). No migration: `plat_saved_view` is #3639's. **Stacked on #3860** (part 2), which is stacked on #3639. Until both merge, this diff shows them too; this PR's own change is `claude/runtime-pf22a-routes..claude/runtime-pf22v-views`.
 
 **What and why.** R1.95, part 3 of 5, BACKLOG row PF-22v (AG-2-23 rules 5-7 and failure states, AG-2-64, AG-2-90). Staff save the filters they use often as a named view, personal or shared with the firm, and the leads and pipeline lists can filter by a custom field. Row text: "a saved view keeps its filters per person". The Views menu is part 5.
 
@@ -21,7 +21,7 @@ Changed shared contract (new port): `ports/saved-views.ts`. FO-2's leads and pro
 **Plan.** As in #3639's five-part plan (Lead 4). Touch: `ports/saved-views.ts`, `api/src/platform/saved-views/{registry,routes,service}.ts`, `api/src/platform/custom-fields/filter.ts`, `api/src/features/platform-saved-views.ts`, `api/src/front-office/sales/saved-view-lists.ts`, and in `front-office/sales/` `routes.ts` (two query schemas, two lines), `leads.ts` and `prospects.ts` (one filter line each). Also `tests/check_pf22v_saved_views.ts`, card rows `PF-22v.md`, and the review records in `screens/PF-22v/`.
 
 **Checks and results** (each exit 0, on this branch):
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf22v_saved_views.ts`: **40/40**. It covers V1-V9: the port contract, personal and shared views, dropped parts, invalid filters, names and leavers, firm walls, the custom-field filter, and one fail test per review finding.
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf22v_saved_views.ts`: **61/61** (re-run 2 Dec on 6bdb367, exit 0; 40/40 at round 1). It covers V1-V9: the port contract, personal and shared views, dropped parts, invalid filters, names and leavers, firm walls, the custom-field filter, and one fail test per review finding.
 * Neighbour suites: check_pf22a_custom_fields 50/50; check_pf28_inputs 51/51, check_fo4sf_source_filter 34/34 and check_r130_prospect_source 32/32 (isolated copies); check_fo2_leads_prospects 119/119, check_fo2p3_prospects 44/44, check_fo2v_lead_visibility 14/14, check_fo2b_corporate 61/61, check_pf6b_permission_rules 42/42, check_aud_values 14/14.
 * **Review** (records in `screens/PF-22v/review.md`, `break-report.md` and `journey-test-reviewer-2026-11-26.md`):
   * **round 1:** reviewer Changes (6 Majors) and breaker Changes (3 Majors). Fixed with fail tests:
@@ -34,7 +34,7 @@ Changed shared contract (new port): `ports/saved-views.ts`. FO-2's leads and pro
   * **round 2:** both Changes. Fixed: only the unseen sources are left out, retries compare without regard to key order, and size is measured as the database measures it.
   * **round 3:** reviewer Approve, breaker Changes. A personal save could confirm another person's free-text source (QA-533). Fixed: firm-wide judging only for a share-key holder saving a shared view.
   * **round 4:** reviewer **Approve** (journey 9.4/10) and breaker **Approve** on 277dbeda6.
-  * Since then only merges of the parts below have landed; a diff-only check of those is running now.
+  * rounds 5-8: reviewer round 7 and breaker round 5 **Approve** on e37b4214e (the merge of main); round 8, records only since, **Approve 6bdb367** (`screens/PF-22v/verdict-3861.md` on review/3861).
 
 **Before and after:** nothing visible (API only).
 
@@ -70,42 +70,21 @@ Changed shared contract (new port): `ports/saved-views.ts`. FO-2's leads and pro
 * a leaver's shared view stays;
 * firm A's views never list for firm B.
 
-Baseline 1 Dec on f9adaeeb3a236248375fd0d5f355b9330ab9ffd1, on a fresh isolated copy (`isolated.sh runtime_pf22v 4462 start --ttl 60`, stopped in the same command): 60 passed, 0 failed before f9adaeeb3's added case, 61 after; exit 0. Each mutation is a real run, one rule removed at a time, the file restored after each (tree clean):
-* Mutation: the unknown-list refusal (400 `UNKNOWN_LIST`) removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 59 passed, 1 failed)
-* Mutation: the refusal of a filter part that no longer applies on save (400 `INVALID_FILTER`) removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 55 passed, 5 failed)
-* Mutation: the share key needed to save a shared view (403 `SHARE_NOT_ALLOWED`) removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 59 passed, 1 failed)
-* Mutation: another person's personal view answered 404 removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 56 passed, 4 failed)
-* Mutation: the share key needed to change or delete a shared view removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 59 passed, 1 failed)
-* Mutation: the list showing only the person's own and shared views removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 32 passed, 3 failed)
-* Mutation: the share key needed to share or unshare by a change (no test before; fail case added in f9adaeeb3) removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 58 passed, 3 failed)
-* Mutation: a view change's stale-version check (409 `STALE_VERSION`) removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 59 passed, 1 failed)
-* Mutation: the refusal of a cf SELECT value not among the field's choices removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 58 passed, 2 failed)
-* Mutation: the active-fields-only rule (an archived field is no filter) removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 59 passed, 1 failed)
-* Mutation: the split on the first `..` in `rangeOf` (split on the last instead) removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 59 passed, 1 failed)
-* Mutation: `rangeOf`'s plain search, the old pattern `^(.*?)\.\.(.*)$` put back (CodeQL js/polynomial-redos) removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 41 passed, 1 failed: 2.5 s against the 50 ms bound)
-* Mutation: ListRegistry's second-registration refusal (SavedViewPort's contract) removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 54 passed, 6 failed)
-* Mutation: ListRegistry's filter-schema, check and share-key check removed -> `tsx studio/tests/check_pf22v_saved_views.ts` fails (exit 1; 54 passed, 6 failed)
+Mutation: another person's personal view hidden (`mine()` owner check in saved-views/service.ts) removed -> check_pf22v_saved_views.ts fails (exit 1; 5 FAIL, V2)
+Mutation: sharing needs the list's share key on create (`notShared()` in create) removed -> check_pf22v_saved_views.ts fails (exit 1; V3 fail)
+Mutation: a filter part the list refuses is 400 INVALID_FILTER at save (`checked()` dropped-part refusal) removed -> check_pf22v_saved_views.ts fails (exit 1; 5 FAIL, V5 and V9)
+Mutation: a list returns only the caller's own and the firm's shared views (the owner-or-shared OR in list) removed -> check_pf22v_saved_views.ts fails (exit 1; V2 fail)
+Mutation: cf.<key> narrows the pipeline (the `custom` id filter in prospects.ts) removed -> check_pf22v_saved_views.ts fails (exit 1; V8 and V9)
 
-**Since the last Approve (4fc29f8fb), 30 Nov-1 Dec:**
-* 6249e85f2: CodeQL's high alert (js/polynomial-redos, `custom-fields/filter.ts`) fixed at the root: the range is split with `indexOf("..")`, not a regular expression. One behaviour change, noted by the reviewer (Nit): a value with a line break (`1..5\n`) used to fall through unsplit and be refused as not a number; it now splits (1 to 5). That is narrower than refusing, never wider. Also `ports/contracts/saved-view-port.contract.ts` (PF-0c; main's `check-port-contracts.mjs` needs one), run on fakeSavedViews, ListRegistry and SavedViewRegistry, plus a DW3 case.
-* b6c4ce678: merged #3860's approved head (63f37280e), the part this PR is stacked on. **Deviation, stated:** the Lead said merge main only on a conflict, and GitHub showed none; but without part 2's two fixes (CustomFieldPort's contract and the utc-day reason) this PR fails the same two CI rules #3860 failed. It is an automatic merge (merge-tree equals the commit's tree) and moves none of PF-22v's own lines.
-* f9adaeeb3: the share-key check on a change had no test (a mutation left the suite green); V3 now has its fail case.
-* Checks on f9adaeeb3, each exit 0: check_pf22v_saved_views 61/0; `check-port-contracts.mjs` (this tree's and main's) 0 problems; `utc-day-check.py`, `migration-slots.py check` (0 new), `module-cards.py pr` PASS; graph G1 0, G2 0; count-any 415 = base.
-* Review round 2 (diff-only, 4fc29f8fb..f9adaeeb3, a fresh Opus reviewer): **Approve**, 0 Important, 1 Nit (the line-break note above).
+**R1.95's remaining parts** (custom fields and saved views, map row 95):
+* part 1, the tables (#3639): merged;
+* part 2, PF-22a custom-field routes (#3860): merged;
+* part 3, PF-22v saved views and the custom-field filter: this PR;
+* parts 4-5, PF-22s screens: Settings › Custom fields and the custom-fields panel, then the Save view / Views menu on the leads list and the pipeline board (must honour `empty`), with `tests/check_pf22s_browser.ts` and the J-row walk; not started, a concept first;
+* qa proof of R1.95 after part 5 (no `Completes:` line here: this PR does not complete it).
 
-**Since the last Approve (f9adaeeb3), 2 Dec (taken over by a new R1.95 runtime lane):**
-* e37b4214e: merged origin/main (it now holds #3860). Automatic, no conflict. None of PF-22v's 13 code, port, contract or test files changed (byte-identical to f9adaeeb3), and nothing main brought touches `front-office/sales/`, `platform/custom-fields/`, `platform/saved-views/`, `platform-custom.prisma` or PF-4's guard.
-* Checks on e37b4214e, each exit 0: check_pf22v_saved_views 61/61; check_pf22a_custom_fields 68/68; check_fo2_leads_prospects 119/119; check_fo2p3_prospects 44/44; check_fo2v_lead_visibility 14/14; check_fo2b_corporate 61/61; check_pf6b_permission_rules 42/42; check_aud_values 14/14. On fresh isolated copies, each started and stopped in one command: check_fo4sf_source_filter 34/34, check_r130_prospect_source 32/32, check_pf28_inputs 51/51 (its usage line omits `--tsconfig studio/api/tsconfig.json`; without it, tsx fails on parameter decorators; no code cause in this PR). `check-port-contracts.mjs` 0 problems; graph G1 0, G2 0; count-any 415 = base; module-cards PASS; pr-body-check PASS. `run-suites.sh --changed` selects ALL (`ports/` is a shared contract), so only the touched suites ran here; CI runs the rest.
-* **R1.95 journey walk** (`journeys/j_95.ts`, isolated copy j95 :4495, exit 1 as expected): **13/23**. Every step of parts 1-3 passes: W3 the `cf.` filter, W4 a personal view hidden from a colleague, W5 the Agent's share refused (403) and the Owner's shared view listed, W7 "1 filter part no longer applies", plus part 2's W1, W2 and W6 (FIELD_IN_USE 409 without a confirm; that rule is #3860's, not this PR's). The 10 failing steps are all PF-22s screen steps (parts 4-5, not built), each named so by the journey.
-* Review round 7 (diff-only, f9adaeeb3..e37b4214e, a fresh Opus reviewer): **Approve**, 0 Important, 0 Nit; `tsc` ran out of memory in the sandbox, so CI's typecheck is the gate. Breaker round 5 (the merge's new code: portal tokens, support sessions, firm walls, row-level security after every migration): **Approve**, nothing new.
-
-Stop after 3 tries on the same test, then a "Question for the tech lead" comment (LR-121).
+Card unchanged: api-features gains one feature file through its registration seam (platform-saved-views.ts); none of that card's entry points, invariants, tables or tests change. The platform and front-office cards carry this row in `MODULE.rows/PF-22v.md`.
 
 Size exception: P-844
 
 Duplicate check: searched BACKLOG*.md (PF-22v; FO-4 has filters but no saved views; FO-12c reuses this filter language), every open PR including records PRs (26 Nov: only #3639 and #3860 of R1.95), main's code (`saved-view`, `SavedView`, `plat_saved_view`: none outside #3639) and qa/BUGS.md; none.
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-https://claude.ai/code/session_01MXNda8B9DgVwB6A27ieVVV
-https://claude.ai/code/session_01MXNda6BBPdmPiZNvZYEt4Z
