@@ -29,6 +29,7 @@ import { mustVerifyView, refuseNotExpert, releaseMustVerify, withdrawApprovedMus
 import { PROVIDERS_KIND, providersView, releaseProviders, withdrawApprovedProviders } from "./document-providers.ts"; // C6.14
 import { DEFAULTS_KIND, defaultsView, releaseDefaults, withdrawApprovedDefaults } from "./document-type-defaults.ts"; // CS-D7c
 import { MUST_VERIFY_KIND } from "../../contracts/must-verify.ts";
+import { UNSTORABLE } from "../../contracts/documents.ts"; // AS-1g (round 5 review I-1)
 import { GRID_KIND, gridView, HIDDEN, releaseScoreGrids, withdrawApprovedScoreGrid } from "./library-score-grids.ts"; // AS-1g
 
 export const LIBRARY_KINDS = ["field", "section", "document_type", "check"] as const;
@@ -323,6 +324,7 @@ export async function withdrawChange(db: Db, actor: Actor, id: string, note?: st
   }
   if (c.kind === GRID_KIND && c.status === "APPROVED") { // AS-1g (fresh review r2 I-1): as the defaults; the grid it replaced comes back
     const why = (note ?? "").trim(); // round 4 review N-1: stored as written; invisible and filler characters never count (HIDDEN)
+    if (UNSTORABLE.test(why)) throw problem(400, "Say why", "The reason has a character that cannot be stored (a control character or half an emoji)."); // round 5 review I-1
     if (why.replace(HIDDEN, "").length < 3 || why.length > 300) throw problem(400, "Say why", "Say why it is withdrawn (3 to 300 characters).");
     await withdrawApprovedScoreGrid(db, actor, c, why); return changeView((await db.libraryChange.findUnique({ where: { id } }))!);
   }
