@@ -105,6 +105,8 @@ try {
     (await errorText(p)) === SIGN_IN_WORDS.refused && (await p.locator('[data-step="password"]').count()) === 1 && !(await kept(p)).includes("xr-staff-session"), await errorText(p));
   ok("PF-4bs 3a: the password field is emptied after the door answers, and the doors are sent no bearer token",
     (await p.getByLabel("Password", { exact: true }).inputValue()) === "" && doors(p, "sign-in").every((s) => !s.auth));
+  ok("PF-4bs 3a (break r2 m-a): after a refused password sent with Next, focus is back on the password field",
+    await p.evaluate(() => (document.activeElement as HTMLElement | null)?.hasAttribute("data-password-field") ?? false));
 
   // ------------------------------------------------------------------- right password → set-up step with the key as text
   await typePassword(p, who, LOCAL_SAMPLE_PASSWORD);

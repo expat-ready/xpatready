@@ -42,14 +42,14 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
   const [code, setCode] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [copied, setCopied] = React.useState(false);
+  const [copied, setCopied] = React.useState<null | "yes" | "no">(null);
   const codeField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null), stepHeading = React.useRef<HTMLHeadingElement>(null);
   const H = headingLevel === 4 ? "h4" : "h2";
   // Focus follows the step, so a keyboard or screen reader user lands on the field to type next.
   // Break m6: on set-up the heading takes focus, so a screen reader reads the steps and the key before the field.
   React.useEffect(() => { if (stage.at !== "code") return; if (stage.step === "set-up") stepHeading.current?.focus(); else codeField.current?.focus(); }, [stage]);
 
-  const restart = (words: string | null) => { setStage({ at: "password" }); setCode(""); setCopied(false); setError(words); requestAnimationFrame(() => passwordField.current?.focus()); };
+  const restart = (words: string | null) => { setStage({ at: "password" }); setCode(""); setCopied(null); setError(words); requestAnimationFrame(() => passwordField.current?.focus()); };
 
   const sendPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,9 +58,10 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
     const a = await door<Start>("sign-in", { email: who, password });
     setPassword("");   // never kept past the first door's answer
     setBusy(false);
-    if (!a.ok) { setError(a.words); return; }
+    // Break r2 m-a: Next is disabled while busy, so focus would fall to the page; it goes back to the password field.
+    if (!a.ok) { setError(a.words); requestAnimationFrame(() => passwordField.current?.focus()); return; }
     const b = a.body as Partial<Start> | null;   // break m1: an empty or null body is not an answer
-    if (!b || (b.step !== "code" && b.step !== "set-up") || typeof b.attempt !== "string" || (b.step === "set-up" && typeof b.key !== "string")) { setError("The server answered in a way this page does not understand. Try again."); return; }
+    if (!b || (b.step !== "code" && b.step !== "set-up") || typeof b.attempt !== "string" || (b.step === "set-up" && (typeof b.key !== "string" || !b.key))) { setError("The server answered in a way this page does not understand. Try again."); requestAnimationFrame(() => passwordField.current?.focus()); return; }   // break r2 m-b: a set-up needs a key
     setCode(""); setStage({ at: "code", who, ...(b as Start) });
   };
 
@@ -84,7 +85,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
   };
 
   const copyKey = async (key: string) => {
-    try { await navigator.clipboard.writeText(key); setCopied(true); } catch { setCopied(false); }
+    try { await navigator.clipboard.writeText(key); setCopied("yes"); } catch { setCopied("no"); }
   };
 
   if (stage.at === "code") {
@@ -100,7 +101,9 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
               <li>Type this key (spaces don't matter):
                 <span className="mt-1 flex flex-wrap items-center gap-2">
                   <code className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm tracking-wider" data-set-up-key><span aria-hidden>{grouped(stage.key)}</span><span className="sr-only">{stage.key.split("").join(" ")}</span></code>
-                  <Button type="button" variant="secondary" size="sm" onClick={() => void copyKey(stage.key!)}>{copied ? "Key copied" : "Copy key"}</Button>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => void copyKey(stage.key!)}>Copy key</Button>
+                  {/* Break r2 m-d: the result is said, and announced, either way. */}
+                  <span role="status" className="text-xs text-text-muted" data-copy-status>{copied === "yes" ? "Key copied." : copied === "no" ? "Could not copy: type the key instead." : ""}</span>
                 </span>
               </li>
               <li>Type the 6-digit code the app then shows.</li>
