@@ -10,7 +10,9 @@
 #   body    <PR> <file>   set the PR body from a file in this repository
 # No merge, no other label, no other repository, no force. The Approve test: a PR comment line that is exactly
 # "Reviewer: Approve <full 40-hex head sha>" at the start of a line, for the PR's CURRENT head (A552 citations count:
-# the Lead posts that line when citing review/<PR>). Exit 0 done; 2 bad usage; 3 refused (no Approve on head); 4 GitHub error.
+# the Lead posts that line when citing review/<PR>; with one GitHub login the script cannot tell a reviewer's line from
+# the Lead's citation, so the safeguard is process: the Lead cites only from a review/<PR> commit). All comment pages
+# are read. Exit 0 done; 2 bad usage; 3 refused (no Approve on head); 4 GitHub error.
 # Self-test without network: PR_GATE_SELFTEST=1 bash pr-gate.sh  (checks the Approve matcher only).
 set -euo pipefail
 REPO="expat-ready/xpatready"
@@ -43,9 +45,19 @@ call() { curl -sS --fail-with-body -H "Authorization: Bearer $TOKEN" -H "Accept:
 
 pr_json=$(call "$API/pulls/$PR") || { echo "pr-gate: cannot read PR $PR" >&2; exit 4; }
 HEAD=$(jq -r .head.sha <<<"$pr_json")
+all_comments() {   # every comment, all pages (100 a page), as one JSON array
+  local page=1 out='[]' chunk
+  while :; do
+    chunk=$(call "$API/issues/$PR/comments?per_page=100&page=$page") || return 1
+    out=$(jq -s '.[0] + .[1]' <(printf '%s' "$out") <(printf '%s' "$chunk"))
+    [ "$(jq length <<<"$chunk")" -lt 100 ] && break
+    page=$((page + 1))
+  done
+  printf '%s' "$out"
+}
 need_approve() {
   local found
-  found=$(call "$API/issues/$PR/comments?per_page=100" | approve_on_head "$HEAD") || exit 4
+  found=$(all_comments | approve_on_head "$HEAD") || exit 4
   [ "$found" = 1 ] || { echo "pr-gate: refused, no 'Reviewer: Approve $HEAD' line on PR $PR's head" >&2; exit 3; }
 }
 
