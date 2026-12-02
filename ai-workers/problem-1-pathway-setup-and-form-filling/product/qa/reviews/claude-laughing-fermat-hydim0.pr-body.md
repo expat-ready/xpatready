@@ -25,6 +25,8 @@ First line: no migration. `front-office/sales/contract.ts` (shared, `Problem`) g
 * Test: `tests/check_fo7s3b_pay_browser.ts` (browsers on an isolated copy, the database read underneath) and two DW4 lines in `tests/check_fo7q_reads.ts`.
 
 **Done when** (this part; each line has a named test, a pass and a fail):
+* Only the Bill-to's money on the invoice's own case counts (r1, r2): a case invoice offers that case's money, an invoice with no case the money before a case. P9.
+* Two asks in a row (a repeat of uncleared money) end in one payment after both confirms; an unknown outcome says "could not confirm", never "not paid". P10, P11.
 * Two browsers each pay CAD 1,000.00 from CAD 1,130.00: one succeeds and the other sees "Only CAD 130.00 is available.", and the database holds one withdrawal (AG-6-68 r7). `check_fo7s3b_pay_browser.ts` P2.
 * The success says "Paid from trust: CAD X · Balance due: CAD Y" and the invoice shows both figures (r10); the ledger's entries sum to the balance shown. P3.
 * Offered only on an owing invoice, with `agent/invoice:issue`, while the Bill-to holds money for it; the amount is prefilled at the lower of available and due (r1-r3). P1, P7, DW4.
@@ -39,16 +41,27 @@ Mutation: PAY_FROM_TRUST offered without money available (`&& (f.trustAvailableM
 Mutation: the same-payer available read returns nothing (`trustAvailable` returns 0 in trust/money-out.ts) -> tests/check_fo7s3b_pay_browser.ts fails (exit 1; P1 pass red, no button)
 Mutation: the panel's limit (the lower of available and due) removed (pay-from-trust.tsx `if (p.cents > most)` never true) -> tests/check_fo7s3b_pay_browser.ts fails (exit 1; P4 pass red)
 Mutation: the refusal's words kept on screen after the invoice is read again (pay-from-trust.tsx clears the problem on a prop change, as the first build did) -> tests/check_fo7s3b_pay_browser.ts fails (exit 1; P2 pass red: the loser's panel no longer says "Only CAD 130.00 is available.")
+Mutation: every answer given since the panel opened is resent (pay-from-trust.tsx keeps only the newest answer) -> tests/check_fo7s3b_pay_browser.ts fails (exit 1; P10 pass red: the repeat is asked again after "Pay anyway")
+Mutation: an unknown outcome (no answer, a 5xx) never says "Nothing was paid" (pay-from-trust.tsx says it anyway) -> tests/check_fo7s3b_pay_browser.ts fails (exit 1; P11 pass and P11 fail red)
+Mutation: the available figure counts only the invoice's own case (`trustAvailable` reads before-a-case money for every invoice) -> tests/check_fo7s3b_pay_browser.ts fails (exit 1; P9 pass red)
 Mutation: "Pay anyway" sends `unclearedAcknowledged` (the line removed in pay-from-trust.tsx) -> tests/check_fo7s3b_pay_browser.ts fails (exit 1; after P6 fail, the confirm never pays and the walk stops red at its wait for the success words)
 Mutation: "Pay again" sends `duplicateOf` (the line removed in pay-from-trust.tsx) -> tests/check_fo7s3b_pay_browser.ts fails (exit 1; after P5 fail, the confirm never pays and the walk stops red at its wait for the success words)
 
 **Checks and results** (isolated copy `fo7s3p` on :4754, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
-* `tsx studio/tests/check_fo7s3b_pay_browser.ts 4754 xr_studio_fo7s3p`: 25/25, exit 0.
+* `tsx studio/tests/check_fo7s3b_pay_browser.ts 4754 xr_studio_fo7s3p`: 31/31, exit 0 (at 1b178b0bf).
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo7q_reads.ts`: 54 passed, 0 failed, exit 0.
 * `tsc --noEmit` web: exit 0; api `tsconfig.check.json`: no error in a changed file. The 15 errors it prints are in tests this PR doesn't touch (`check_c69_runs`, `check_cost_check`, `check_vv_checklist`, `check_x2b_bulk_apply`).
-* Mutations: each of the six above was applied alone, the named test run on the same isolated copy (the web rebuilt or the server restarted as needed), and the file put back. All six exit 1; logs on this lane's copy.
+* `run-suites.sh --changed` selected every suite (actions.ts feeds the invoice detail every browser suite reads), so per /next §4 only this PR's own suites ran here; the PR's GitHub check runs the rest.
+* Mutations: each of the nine above was applied alone, the named test run on the same isolated copy (the web rebuilt or the server restarted as needed), and the file put back. All nine exit 1; logs on this lane's copy.
 
 **Bugs the check found while building (fixed before the first commit):** (1) the panel's reset ran again when the invoice was read after a refusal, which wiped "Only CAD 130.00 is available." off the screen; it now resets only on opening. (2) the panel read the route's answer with the wrong shape, so a payment that went through said "Nothing was paid from trust". It now reads `invoice.dueMinor`, and any 2xx says it was paid.
+
+**Review round 1** (Opus reviewer on 40784b0fe: Changes, 3 Important; `product/screens/fo-7s-money/review-fo7s3b-p1b.md`), all fixed in 1b178b0bf with a test that failed first:
+* I1: a repeat of uncleared money looped between the two asks. Every answer is now kept and resent (P10).
+* I2: a lost answer or a 5xx said "Nothing was paid" even when the withdrawal was saved. It now says "No answer yet … could not confirm" (P11).
+* I3: no invoice in the test had a case. Added P9: case money versus money before a case.
+* N1: `availableMinor` is read from the refusal instead of from its words.
+* N2: "Change the amount" moves focus to the amount box.
 
 **Questions for the tech lead**
 1. **Question for the tech lead: an API line in a screens row.** The row's Touch list names only web files. Pay from trust needs the "available" figure and `allowedActions` (gaps G6 and G22, named in part 1a's PR #3805 as FO-7q additions). I added both here (3 small API changes, about 20 lines, no schema, read-only) rather than open a separate FO-7q row first. My recommendation: accept them in this PR. Pay from trust's limit rule then lives in one place (`money-out.ts`), and a split would leave a screen with nothing to read.
