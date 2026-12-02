@@ -125,8 +125,12 @@ c18() {   # $1 outside-deps-watch.py, $2 register file ("" = its default), $3 no
 # founder (cockpit-data.py's state_needs, the board's own "Needs you" rule), plus the "Waiting on the founder" line. The
 # list goes into the Lead's report block and every DESK line. FAILs only when it cannot be read.
 c19() {   # $1 the Lead's STATE.md, $2 cockpit-data.py, $3 now epoch
-  local out
-  if ! out=$(python3 -I - "$1" "$2" "$3" 2>&1 <<'PY'
+  local out py
+  grep -q '^## Founder asks' "$1" 2>/dev/null || {   # no section: unreadable, never a silent "nothing pending"
+    fail C19 founder-pending "unreadable: no \"## Founder asks\" section in $1 -> Lead: list the founder-pending items by hand"; return; }
+  # The Python is read into a variable, not written as a here-doc inside $( ): bash 3.2 (the Mac's /bin/bash) pairs the
+  # quotes of a here-doc body inside a command substitution (review of #4613). Here-doc guard in the self-test.
+  read -r -d '' py <<'PY' || true
 import importlib.util as u, re, sys, datetime as d
 st, cd, now = sys.argv[1], sys.argv[2], int(sys.argv[3])
 s = u.spec_from_file_location("cockpit_data", cd); m = u.module_from_spec(s); s.loader.exec_module(m)
@@ -154,7 +158,7 @@ if wait and not re.fullmatch(r"\W*(nothing|none|-)\W*", wait, re.I):
     out.append(f"Waiting on the founder (undated): {wait}")
 print("\n".join(" ".join(x.split())[:200] for x in out))
 PY
-); then fail C19 founder-pending "unreadable: $(tail -1 <<<"$out" | cut -c1-100) -> Lead: list the founder-pending items by hand"; return; fi
+  if ! out=$(python3 -I -c "$py" "$1" "$2" "$3" 2>&1); then fail C19 founder-pending "unreadable: $(tail -1 <<<"$out" | cut -c1-100) -> Lead: list the founder-pending items by hand"; return; fi
   PENDING=$out
   if [ -z "$out" ]; then pass C19 founder-pending "nothing pending on the founder"
   else pass C19 founder-pending "$(grep -c . <<<"$out") pending on the founder, oldest: $(head -1 <<<"$out" | cut -c1-80)"; fi
@@ -254,6 +258,8 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
     printf '## Founder asks\n| # | Ask | Status |\n|---|---|---|\n| A5 | 30 Nov | x | Lead answering |\n' > "$d/S0.md"
     c "PASS C19 founder-pending: nothing pending" "C19: nothing waits on the founder: PASS" c19 "$d/S0.md" "$R/cockpit-data.py" "$E"
     c "FAIL C19 founder-pending: unreadable" "C19: STATE.md missing: FAIL" c19 "$d/missing.md" "$R/cockpit-data.py" "$E"
+    printf '## Start here\n| A5 | 30 Nov | x | waits on the founder |\n' > "$d/S1.md"
+    c "FAIL C19 founder-pending: unreadable: no \"## Founder asks\" section" "C19: no Founder asks section: FAIL, not a silent PASS" c19 "$d/S1.md" "$R/cockpit-data.py" "$E"
   else echo "skip    C18, C19: no product tools at $R (run the self-test in the repository)"; fi
 
   ses "e1|Enforcer 2 Dec 07:59|false|false|7200" "e2|Enforcer 2 Dec 09:59|true|false|0" "e3|Enforcer 1 Dec|false|true|90000" "e4|Enforcer 2 Dec 09:29|false|false|1500" \
@@ -267,6 +273,11 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "FAIL C20 disk-25: unreadable: free disk" "C20: no df answer: FAIL" c20 "" "$d/se.json" "$E"
   pt=$(grep -vF 'portability guard' "$0" | grep -nE "sed [^|]*s/.*\\\\[tn][^a-z]*/" | head -1)   # portability guard: BSD sed writes \t and \n in a replacement as t and n
   [ -z "$pt" ] && echo "ok      portable: no sed replacement uses \\t or \\n" || { echo "FAILED  portable: a sed replacement uses \\t or \\n (BSD sed on the Mac): $pt"; bad=1; }   # portability guard
+  hd=$(awk -v q="'" '   # here-doc guard: a here-doc body inside a command substitution needs an even count of q (bash 3.2)
+    t != "" && $0 == t { if (n % 2) print s; t = ""; next }
+    t != "" { n += gsub(q, q); next }
+    index($0, "$(") && (i = index($0, "<<" q)) { r = substr($0, i + 3); t = substr(r, 1, index(r, q) - 1); n = 0; s = FNR }' "$0")
+  [ -z "$hd" ] && echo "ok      portable: every here-doc inside \$( ) has balanced quotes (bash 3.2)" || { echo "FAILED  portable: here-doc inside \$( ) at line $hd has an odd count of ' (bash 3.2 cannot parse it)"; bad=1; }
   ro=$(grep -vF 'read-only guard' "$0" "$(dirname "$0")/SKILL.md" 2>/dev/null | grep -E 'archive_session|ARCHIVE[=:]')   # read-only guard (founder 2 Dec, "Yes, keep read-only")
   [ -z "$ro" ] && echo "ok      read-only: no archive step in the script or SKILL.md" || { echo "FAILED  read-only: an archive step is back: $(head -1 <<<"$ro")"; bad=1; }   # read-only guard
   # SKILL.md beside this script (in the repository): its front matter must parse as YAML (review round 7: a bare ": "
