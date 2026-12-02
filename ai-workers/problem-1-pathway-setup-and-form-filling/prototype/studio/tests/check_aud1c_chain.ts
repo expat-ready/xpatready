@@ -18,7 +18,7 @@ import { SAMPLE_FIRM_ID, SAMPLE_FIRMS_SQL } from "./runtime/sample-firms.ts";
 
 const PORT = Number(process.argv[2] ?? 4697), COPY = process.argv[3] ?? "xr_studio_runtime_aud1c";
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
-const NEW = "20261202053000_audit__aud1c_hash_chain";
+const NEW = "20261202103000_audit__aud1c_hash_chain";
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const BARE = `xr_studio_aud1c_bare_${process.pid}`, EMPTY = `xr_studio_aud1c_empty_${process.pid}`;
@@ -291,27 +291,19 @@ try {
   const sameVerdict = await verifyChain(app, FIRM_G);
   ok("AUD-1c CH9 pass (Lead 18, condition 1): two transactions on one firm committing at the same moment, 10 rounds of 5 + 5 lines, give one unbroken chain 1..100 the verifier accepts; each transaction's lines sit together in its commit order",
     sameFails === 0 && sameRuns === "100,1,100,100" && sameVerdict.intact && sameVerdict.read === 100 && /^((P1){5}(P2){5}|(P2){5}(P1){5}){10}$/.test(blocks), { sameFails, sameRuns, sameVerdict, blocks });
-  // Review round 3, Important 1: no caller-set setting decides a head or skips a lock. As the app's connection: a forged
-  // head in app.audit_head and a forged app.audit_chains_locked change nothing.
+  // Review round 3, Important 1, and the fresh reviewer's Nit 2: the one setting the seal reads, app.audit_chains, only
+  // chooses which chain locks are taken early. Cleared, padded with other and made-up keys, or set to junk by the app's
+  // connection after its inserts, it never moves a seq or a hash.
   const FIRM_H = randomUUID();
   const asApp = (q: string) => sql(BARE, q, "xr_app");
-  asApp(`begin; insert into audit_event (id, workspace_id, firm_id, actor, action, entity, summary) values (gen_random_uuid(), '${W_PLAT}', '${FIRM_H}', 'system:check', 'check', 'aud1c', 'H 1'); commit;`);
-  asApp(`begin; select set_config('app.audit_head', '${FIRM_H}' || chr(31) || '500' || chr(31) || repeat('ab', 32), true), set_config('app.audit_chains_locked', 'on', true);
-    insert into audit_event (id, workspace_id, firm_id, actor, action, entity, summary) values (gen_random_uuid(), '${W_PLAT}', '${FIRM_H}', 'system:check', 'check', 'aud1c', 'H 2'), (gen_random_uuid(), '${W_PLAT}', '${FIRM_H}', 'system:check', 'check', 'aud1c', 'H 3'); commit;`);
+  const insH = (k: number) => `insert into audit_event (id, workspace_id, firm_id, actor, action, entity, summary) values (gen_random_uuid(), '${W_PLAT}', '${FIRM_H}', 'system:check', 'check', 'aud1c', 'H ${k}')`;
+  asApp(`begin; ${insH(1)}; select set_config('app.audit_chains', '', true); ${insH(2)}; commit;`);
+  asApp(`begin; ${insH(3)}; select set_config('app.audit_chains', chr(31) || 'platform' || chr(31) || 'made-up' || chr(31) || current_setting('app.audit_chains'), true); ${insH(4)}; commit;`);
+  asApp(`begin; ${insH(5)}; ${insH(6)}; select set_config('app.audit_chains', 'junk' || chr(31) || chr(31), true); commit;`);
   const vH = await verifyChain(app, FIRM_H);
-  ok("AUD-1c CH9 fail (review round 3, Important 1): a forged head in app.audit_head (seq 500, a made-up hash), set by the app's connection, is never used: the chain runs 1..3, each line on the one before, intact",
-    vH.intact && vH.read === 3 && sql(BARE, `select string_agg(seq::text, ',' order by seq) from audit_event where chain_key = '${FIRM_H}'`) === "1,2,3", vH);
-  let forgedCross = 0;
-  for (let i = 0; i < 10; i++) {
-    const X = await pgc(), Y = await pgc();
-    await X.query("begin"); await Y.query("begin");
-    await X.query("select set_config('app.audit_chains_locked', 'on', true)"); await Y.query("select set_config('app.audit_chains_locked', 'on', true)");
-    await ins(X, FIRM_D, `XF ${i} D`); await ins(Y, FIRM_E, `YF ${i} E`); await ins(X, FIRM_E, `XF ${i} E`); await ins(Y, FIRM_D, `YF ${i} D`);
-    const r = await Promise.all([X.query("commit"), Y.query("commit")].map((q) => q.then(() => "ok", (e: Error) => e.message)));
-    forgedCross += r.filter((x) => x !== "ok").length; await X.end(); await Y.end();
-  }
-  ok("AUD-1c CH9 fail (review round 3, Important 1): app.audit_chains_locked set by both transactions skips no lock: 10 rounds of opposite-order chains still all commit, both chains intact, no deadlock",
-    forgedCross === 0 && (await verifyChain(app, FIRM_D)).intact && (await verifyChain(app, FIRM_E)).intact && n(BARE, "select deadlocks from pg_stat_database where datname = current_database()") === deadlocks0, forgedCross);
+  ok("AUD-1c CH9 fail (review round 3, Important 1; fresh reviewer Nit 2): app.audit_chains cleared, padded with other and made-up keys, or set to junk after the inserts, by the app's connection: the chain still runs 1..6, each line on the one before, intact, nothing unsealed",
+    vH.intact && vH.read === 6 && sql(BARE, `select string_agg(seq::text, ',' order by seq) from audit_event where chain_key = '${FIRM_H}'`) === "1,2,3,4,5,6"
+    && n(BARE, `select count(*) from audit_event where firm_id = '${FIRM_H}' and seq is null`) === 0, vH);
   // Breaker round 3, M2: one transaction writes a demo line, deletes it (the reset's setting on) and writes its id again
   // for a firm. The first line's seal must not land on the second: the firm's chain starts at seq 1, intact.
   const FIRM_J = randomUUID(), reused = randomUUID();
