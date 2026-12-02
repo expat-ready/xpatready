@@ -46,6 +46,12 @@ out=$(PRIVATE_HOME_DIR="$T/ph" bash "$CD" 2>&1); ok "... and passes when the pri
 printf 'See `design/no-such-page.md`.\n' > "$PC/NOTE.md"; out=$(bash "$CD" 2>&1); r=$?
 ok "a link to a kept folder still fails when missing" "$([ $r = 1 ] && echo "$out" | grep -q 'no-such-page.md' && echo 1)" "exit $r: $out"
 rm "$PC/NOTE.md"
+# A575: the desk skill's two Mac-side file names pass; the same names in any other file still fail.
+mkdir -p "$T/c/.claude/skills/desk" && printf 'Use `account-switch-2026-12-02.md`; append to `founder-desk-inbox.md`.\n' > "$T/c/.claude/skills/desk/SKILL.md"
+out=$(bash "$CD" 2>&1); ok "the desk skill's two Mac-side file names pass check-docs (A575)" "$([ $? = 0 ] && echo 1)" "$out"
+cp "$T/c/.claude/skills/desk/SKILL.md" "$PC/NOTE.md"; out=$(bash "$CD" 2>&1); r=$?
+ok "... and the same names elsewhere still fail" "$([ $r = 1 ] && echo "$out" | grep -q 'NOTE.md: founder-desk-inbox.md' && echo 1)" "exit $r: $out"
+rm -r "$PC/NOTE.md" "$T/c/.claude/skills/desk"
 
 # current-lead.sh: CURRENT-LEAD.md on a newer ref wins; STATE.md on a still newer ref wins over it (transition).
 docs_copy "$T/s"; git init -q --bare -b main "$T/o.git"; git -C "$T/s" remote add origin "$T/o.git"; git -C "$T/s" -c push.negotiate=false push -q origin main
