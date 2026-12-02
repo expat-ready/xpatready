@@ -6,8 +6,9 @@
 --
 -- The chain: one per firm (chain_key = the firm id), one for platform-wide lines (chain_key = 'platform'), and one per
 -- demo workspace for its Sample lines (chain_key = 'sample:<workspace id>'). The Sample chain is exactly the set of lines
--- the demo reset may delete (AUD-1a's aud_event_no_change: the demo workspace's lines whose firm is none or a Sample
--- firm's; a workspace that is gone was a demo one, aud_event_workspace_guard), so a reset removes whole Sample chains and
+-- the demo reset may delete (AUD-1a's aud_event_no_change: the lines of the demo workspace or of a workspace id with no
+-- row, whose firm is none or a Sample firm's; only the demo row is ever deleted, aud_event_workspace_guard, so a gone
+-- workspace was a demo one or never existed), so a reset removes whole Sample chains and
 -- never breaks a firm's or the platform's chain (P-571 (1)). The reset makes a new demo workspace row, so the next Sample
 -- chain starts at seq 1 under its new key.
 --
@@ -73,13 +74,15 @@ CREATE FUNCTION aud_event_canonical(e "audit_event") RETURNS text
     coalesce(to_json(e."correlation_id")::text, 'null'),
     coalesce(to_json(e."support_session_id"::text)::text, 'null')) || ']' $fn$;
 
--- Which chain a line belongs to. The Sample test is aud_event_no_change's delete rule word for word (the demo workspace;
--- firm_id, else detail.firmId, none or a Sample firm's), so the lines the reset may delete are always a whole Sample
--- chain. Runs as xr_wall_reader (PF-12's pattern, as aud_event_no_change) so it sees the workspace and every firm row.
+-- Which chain a line belongs to. The Sample test is aud_event_no_change's delete rule word for word (the demo workspace
+-- or a workspace id with no row, which the orphan sweep deletes; firm_id, else detail.firmId, none or a Sample firm's),
+-- so the lines the reset may delete are always a whole Sample chain (review round 1, Important 1: a line written for a
+-- workspace the reset had just removed went on 'platform', and the next sweep cut a gap in it). Runs as xr_wall_reader (PF-12's pattern, as aud_event_no_change) so it sees the workspace and every firm row.
 CREATE FUNCTION aud_event_chain_key(ws uuid, firm uuid, detail jsonb) RETURNS text
   LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
   AS $fn$ SELECT CASE
-    WHEN EXISTS (SELECT 1 FROM "workspace" w WHERE w."id" = ws AND w."key" = 'demo')
+    WHEN (NOT EXISTS (SELECT 1 FROM "workspace" w WHERE w."id" = ws)
+          OR EXISTS (SELECT 1 FROM "workspace" w WHERE w."id" = ws AND w."key" = 'demo'))
      AND (coalesce(firm::text, detail->>'firmId') IS NULL
           OR EXISTS (SELECT 1 FROM "platform_firm" f WHERE f."key" IN ('sample-firm', 'sample-solo')
                        AND (f."id"::text = lower(coalesce(firm::text, detail->>'firmId')) OR f."key" = detail->>'firmId')))

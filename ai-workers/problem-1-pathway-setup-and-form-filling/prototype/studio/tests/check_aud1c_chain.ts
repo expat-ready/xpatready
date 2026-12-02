@@ -73,7 +73,7 @@ try {
 
   for (const d of before) psql(urlOf(BARE), ["-f", join(MIG, d, "migration.sql")]);
   sql(BARE, SAMPLE_FIRMS_SQL);
-  const W_DEMO = randomUUID(), W_PLAT = randomUUID(), W_OTHER = randomUUID();
+  const W_DEMO = randomUUID(), W_PLAT = randomUUID(), W_OTHER = randomUUID(), W_GONE = randomUUID();   // W_GONE: a workspace id with no row (the orphan sweep's lines)
   sql(BARE, `insert into workspace (id, key, label) values ('${W_DEMO}', 'demo', 'Demo'), ('${W_PLAT}', 'platform-audit', 'Platform audit lines'), ('${W_OTHER}', 'firm', 'Another workspace')`);
   // Lines of each kind, out of time order on insert, two at the same moment (the id breaks the tie).
   const T = (s: number) => `2026-11-30 10:00:${String(s).padStart(2, "0")}.123456+00`;
@@ -90,6 +90,8 @@ try {
     [W_DEMO, { at: T(8), firm_id: SAMPLE }, `sample:${W_DEMO}`],
     [W_DEMO, { at: T(9), detail: '{"firmId": "sample-solo"}' }, `sample:${W_DEMO}`],
     [W_DEMO, { at: T(10), firm_id: FIRM_C }, FIRM_C],
+    [W_GONE, { at: T(11) }, `sample:${W_GONE}`],   // review round 1, Important 1: the reset's orphan sweep may delete it, so never on 'platform'
+    [W_GONE, { at: T(12), firm_id: FIRM_C }, FIRM_C],   // a real firm's line there is never deleted: its firm's chain
   ];
   for (const [ws, extra] of seed) sql(BARE, line(ws, extra));
   const countBefore = n(BARE, "select count(*) from audit_event");
@@ -98,7 +100,7 @@ try {
   // Measured right after its own migration (rows rev 16.7), before any later one.
   const migrated = rowsOf(BARE, "true");
   const keyOk = seed.every(([, extra, key]) => migrated.some((r) => r.chainKey === key && r.at.startsWith(T(Number(extra.at!.slice(17, 19))).slice(0, 19).replace(" ", "T"))));
-  ok(`AUD-1c CH6 pass: every line already there is chained once, nothing removed (${countBefore} lines): a firm's line on its firm's chain, a firm-less one on 'platform', the demo workspace's Sample lines (firm none, a Sample firm by id or by key) on 'sample:<workspace>', a real firm's demo line on its firm's chain`,
+  ok(`AUD-1c CH6 pass: every line already there is chained once, nothing removed (${countBefore} lines): a firm's line on its firm's chain, a firm-less one on 'platform', the demo workspace's Sample lines (firm none, a Sample firm by id or by key) on 'sample:<workspace>', a firm-less line of a workspace id with no row on its own Sample chain (the orphan sweep deletes it), a real firm's demo line on its firm's chain`,
     migrated.length === countBefore && keyOk, migrated.map((r) => [r.chainKey, r.seq, r.at]));
   const aOrder = migrated.filter((r) => r.chainKey === FIRM_A).map((r) => `${r.seq}@${r.at.slice(17, 19)}`);
   const ties = migrated.filter((r) => r.chainKey === FIRM_A && r.at.slice(17, 19) === "03").map((r) => r.id);
@@ -135,7 +137,9 @@ try {
   ok("AUD-1c CH4 fail: JavaScript's own spellings would differ (1e-7, 1e+21, sorted by UTF-16 a key U+FFFF after an emoji): canonicalNumber writes them as jsonb does",
     JSON.stringify(1e-7) !== canonicalNumber(1e-7) && canonicalNumber(1e-7) === "0.0000001" && canonicalNumber(1.5e-7) === "0.00000015" && canonicalNumber(-2.5e21) === "-2500000000000000000000" && canonicalNumber(1.25e22) === "12500000000000000000000"
     && ["￿", "😀"].sort()[0] === "😀");
-  ok("AUD-1c CH4 fail: a time that is not UTC to the microsecond is refused by the TypeScript form (never hashed as given)", /UTC to the microsecond/.test(await err(() => canonicalLine({ ...VECTOR, at: "2026-12-02T03:04:05.678Z" }))) && /UTC to the microsecond/.test(await err(() => canonicalLine({ ...VECTOR, at: "2026-12-02T08:34:05.678901+05:30" }))));
+  ok("AUD-1c CH4 fail: a time that is not UTC to the microsecond as text is refused by the TypeScript form (never hashed as given): milliseconds, an offset, a Date read through the client (review round 1, Nit 2)",
+    /UTC to the microsecond/.test(await err(() => canonicalLine({ ...VECTOR, at: "2026-12-02T03:04:05.678Z" }))) && /UTC to the microsecond/.test(await err(() => canonicalLine({ ...VECTOR, at: "2026-12-02T08:34:05.678901+05:30" })))
+    && /a Date \(no microseconds\)/.test(await err(() => canonicalLine({ ...VECTOR, at: new Date() as never }))));
 
   // ------------------------------------------------------------------------------------------- CH5: 100 random lines, both forms agree
   let seedN = 1729;
@@ -236,6 +240,10 @@ try {
   if (L.status >= 300) { ok("AUD-1c setup: the sample loads on the copy", false, L.body); throw new Error("setup"); }
   const P_WS = sql(COPY, `insert into workspace (id, key, label) values (gen_random_uuid(), 'platform-audit', 'Platform audit lines (firm staff, roles, settings; never reset)') on conflict (key) do update set label = excluded.label returning id`);
   sql(COPY, line(P_WS, { firm_id: FIRM_A, actor: `staff:${FIRM_A}` })); sql(COPY, line(P_WS, {}));
+  // Review round 1, Important 1: a firm-less line written for a workspace the reset had just removed (the race the orphan
+  // sweep is for), then a platform line after it. The next reset's sweep deletes the first: never a gap on 'platform'.
+  const goneWs = randomUUID(); sql(COPY, line(goneWs, {})); sql(COPY, line(P_WS, {}));
+  const goneKey = sql(COPY, `select chain_key from audit_event where workspace_id = '${goneWs}'`);
   const demoWs = sql(COPY, "select id from workspace where key = 'demo'");
   const sampleBefore = n(COPY, `select count(*) from audit_event where chain_key = 'sample:${demoWs}'`);
   const keysBefore = (await chainKeys(copy)).filter((k) => !k.startsWith("sample:"));
@@ -248,6 +256,8 @@ try {
     && n(COPY, `select min(seq) from audit_event where chain_key = 'sample:${newWs}'`) === 1, { status: R.status, brokenBefore, brokenAfter });
   ok(`AUD-1c CH8 fail: the reset removed the old Sample chain whole (${sampleBefore} lines before, none after), never part of it, and no firm or 'platform' line went`,
     sampleBefore > 0 && n(COPY, `select count(*) from audit_event where chain_key = 'sample:${demoWs}'`) === 0 && newWs !== demoWs);
+  ok("AUD-1c CH8 fail (review round 1, Important 1): the firm-less line of a workspace with no row was on its own Sample chain, never 'platform'; the sweep removed it and 'platform' stays intact",
+    goneKey === `sample:${goneWs}` && n(COPY, `select count(*) from audit_event where workspace_id = '${goneWs}'`) === 0 && (await verifyChain(copy, "platform")).intact, goneKey);
 } catch (e) {
   if (String((e as Error).message) !== "setup") ok("AUD-1c: the check ran to the end", false, String((e as Error).stack ?? e).slice(0, 800));
 } finally {

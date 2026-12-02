@@ -18,10 +18,11 @@ import { createHash } from "node:crypto";
 export const CANONICAL_FORM = "xr-audit-chain/1";
 export const GENESIS_HASH: Buffer = Buffer.alloc(32);
 
-/** One line as the trail stores it. `at` as text in the canonical time form (the database's microseconds), or a Date
- *  (milliseconds; the last three digits are then 000). */
+/** One line as the trail stores it. `at` as text in the canonical time form (the database's microseconds), read as
+ *  to_char(at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'); never a Date, which has lost the microseconds (a
+ *  line read through the client would hash wrong without a word: review round 1, Nit 2). */
 export interface ChainLine {
-  chainKey: string; seq: bigint | number | string; id: string; workspaceId: string; at: string | Date;
+  chainKey: string; seq: bigint | number | string; id: string; workspaceId: string; at: string;
   actorType: string | null; actor: string; action: string; entity: string; entityKey: string | null; summary: string;
   detail: unknown; combinationId: string | null; firmId: string | null; caseId: string | null;
   correlationId: string | null; supportSessionId: string | null;
@@ -56,9 +57,8 @@ export function canonicalJson(v: unknown): string {
 }
 
 /** The canonical time form: UTC to the microsecond. */
-export function canonicalAt(at: string | Date): string {
-  if (at instanceof Date) return at.toISOString().replace(/Z$/, "000Z");
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(at)) throw new Error(`audit canonical form: time ${JSON.stringify(at)} is not UTC to the microsecond`);
+export function canonicalAt(at: unknown): string {
+  if (typeof at !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(at)) throw new Error(`audit canonical form: time ${at instanceof Date ? "a Date (no microseconds)" : JSON.stringify(at)} is not UTC to the microsecond as text`);
   return at;
 }
 
