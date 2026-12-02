@@ -182,3 +182,31 @@ I read only `git diff c9cfad787..2d73899f9` (records under `screens/FO-6j/` skip
 **Verdict: Approve.** M4 is fixed at the root, with fail lines, on both the door and `signedLink`. m9 and m10 are fixed. No new Important; N6 does not block. The Lead still reads the migration and the diff before the label (P-423, P-228).
 
 Reviewer: Approve 2d73899f979223ae947d094f99d5ffb9f54458a6
+
+## Round 4 (CI fixes; diff only, P-277, P-293), head `1f087906081d7a6184b6775bff25581ea390f659`
+Asked for by the tech lead (Lead 19). Read only `git diff 2d73899f979223ae947d094f99d5ffb9f54458a6..1f087906081d7a6184b6775bff25581ea390f659`: one commit, 2 files, +8/-5. (Round 3's Approve of `2d73899f9` is not written in this file; this section refers to it as the tech lead stated it.)
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+### What I ran (at `1f0879060`, port 4475 copy, never :4400)
+* `python3 -I …/product/tools/utc-day-check.py origin/main`: ok (no added app-code line cuts a timestamp to a day).
+* `check_fo6j_sign_then_pay.ts`: 41 passed, 0 failed.
+* `check_forms_qa53.ts` on an isolated copy (`rev4_qa53`, 4475): 52 passed, 0 failed; the new line answers `[404,404,404,404]` for code, verify, consent and pay.
+
+### Fix 1: the firm's day (LR-138, utc-day-check), `api/src/client-money/card/pay.ts:206`, `:231`, `:266`
+* **Right:** `firmToday` is `localDate(readFirmCalendar(db, firmId).zone, clock.now())`, the same reading `deadlineDay` uses in `api/src/case-stages.ts:79-80`. It reads the clock port, not `new Date()`. `readSetting` falls back to the setting's default zone when the firm stored none, so a firm with no calendar still gets a day.
+* **Safe:** `today` feeds only `invoiceFacts` → `invoiceStatus` (`ports/client-money.ts:80`), where it decides only "Overdue" versus "Open"/"Part paid". `notPayable` (`pay.ts:69-75`) reads DRAFT, Credited, Written off, Refunded, deposit and `dueMinor`, none of which depend on the day. So which invoice is offered, USED/REPLACED, the bind and the row-locked re-check are unchanged. The read runs as the firm (the caller is inside `enterFirm`), with `firmScope`, like the other reads in these methods.
+* **Cost:** `readFirmCalendar` reads three settings when only the zone is needed, and `signedLink` reads them twice (its own `today` and `signedStep`'s). That is a few small indexed reads on a click. Not a finding.
+
+### The mismatch with FO-7c's `dayOf` (asked by the tech lead)
+* FO-7c's methods in the same file (`pay.ts:99`, `:120`, `:177`) still cut the UTC day with a `utc-day:` reason, as every client-money invoice read does (`facts.ts` `dayOf`). So between the firm's midnight and UTC midnight, on an invoice's due date, the FO-6j step and the staff view or pay page can disagree on "Overdue".
+* **It does not matter here:** the FO-6j step never shows the status word (`due()` at `pay.ts:267` returns number, currency and amounts only; `SignedStep` carries no `statusWord`), and the word does not affect payability. The client cannot see the difference. The pay page they reach (FO-7c, `pay.ts:147`) shows the UTC-day word, which matches the staff view. The two will line up when client money moves `facts.ts` to the firm's zone, which those `utc-day:` lines already point to. That is outside this diff, so it is not raised.
+
+### Fix 2: the public write in QA-65's list, `tests/check_forms_qa53.ts:80`, `:256-257`
+* `/api/public/sign/:token/pay` joins `PUBLIC_WRITES` beside the door's code, verify, consent and decline, with the reason added to the comment (a client's link token is the key; no person is signed in).
+* The probe sends a body that fits `PayBody` (`{ invoice: "INV-0001" }`, `door.controller.ts:117`), so the 404 comes from the door's own link lookup, not from a field error (422). That is the same shape as its siblings. "No change" is held as for them: an unknown token never reaches `CardPay.signedLink`.
+* This is a root-cause fix: the route named nobody by design and was missing from the reviewed list. It is not a symptom patch.
+
+**Verdict: Approve.** Both CI fixes are correct and change nothing a client can see. No new Important. Round 3's carried Nits and the earlier rulings (A559, A560, the shown invoice, the expiry, j_61 at 17/20) are not re-raised. The Lead still reads the diff before the label (P-423, P-228).
+
+Reviewer: Approve 1f087906081d7a6184b6775bff25581ea390f659
