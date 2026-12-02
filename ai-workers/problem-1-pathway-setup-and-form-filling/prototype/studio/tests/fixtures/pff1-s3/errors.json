@@ -5,5 +5,6 @@
   "NoSuchKey": { "status": 404, "message": "The specified key does not exist." },
   "AccessDenied": { "status": 403, "message": "Access Denied" },
   "ExpiredRequest": { "status": 403, "code": "AccessDenied", "message": "Request has expired" },
+  "InvalidRequest": { "status": 400, "message": "Bucket is missing Object Lock Configuration" },
   "InternalError": { "status": 500, "message": "We encountered an internal error. Please try again." }
 }
