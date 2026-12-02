@@ -22,7 +22,6 @@ import type { Tx } from "./registry.ts";
 
 /** The download's file name: the firm's own day in its zone, never the UTC day (an export at 21:00 in Toronto is that day). */
 export const exportFileName = (zone: string, createdAt: Date) => `firm-data-${localDate(zone, createdAt)}.zip`;
-
 export const EXPORT_KEYS = { request: "agent/firm-data-export:request", list: "agent/firm-data-export:list" } as const;
 export const BUILD_JOB = "platform.firm_export.build";
 export const EXPIRE_JOB = "platform.firm_export.expire";
@@ -83,7 +82,6 @@ export class FirmExports {
     return { ...view(out.row, now), repeated: out.repeated };
   }
 
-  /** GET /api/platform/firm-export: the firm's requests, newest first. */
   async list(s: StaffContext): Promise<{ items: ExportView[] }> {
     const now = this.d.now();
     return this.d.db.$transaction(async (tx) => {
@@ -143,7 +141,6 @@ export class FirmExports {
     if (won && stored) await this.d.jobs.schedule(EXPIRE_JOB, expiresAt, { exportId }, { key: `firm-export:${exportId}:expire`, firmId });
   }
 
-  /** The expiry job: READY or DOWNLOADED past its 7 days → EXPIRED, one line. */
   /** The expiry job: READY or DOWNLOADED past its 7 days → EXPIRED, one line; the zip is then deleted (PF-Fd's order:
    *  the legal hold asked in the transaction that commits EXPIRED, the delete after it), or kept while a hold covers the firm. */
   async expire(exportId: string, firmId: string): Promise<void> {
