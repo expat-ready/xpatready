@@ -171,7 +171,7 @@ R1.59	3	mixed currencies refused	confirmed	qa/reports/2026-11-20-capability-R1.5
 R1.59	4	a pass and a fail test per rule	confirmed	qa/reports/2026-11-20-capability-R1.59.md	ff699741	2026-11-20
 R1.60	1	A signed retainer with a deposit row and trust Yes prepares one trust deposit request (Ask me first, no invoice)	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
 R1.60	2	the same signature event again makes none	confirmed	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
-R1.61	1	One link opens the document to sign, then the invoice to pay	not			
+R1.61	1	One link opens the document to sign, then the invoice to pay	confirmed	qa/reports/2026-12-02-capability-R1.105-R1.61-R1.106.md	e298580f5	2026-12-02
 R1.61	2	it works once and expires	not			
 R1.61	3	a used or forwarded-after-use link refused in words	not			
 R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	not			
