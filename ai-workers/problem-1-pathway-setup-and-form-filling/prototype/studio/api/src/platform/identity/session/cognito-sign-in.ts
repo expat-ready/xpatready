@@ -1,0 +1,143 @@
+// PF-4bs part 2b (R1.5; concept r3 §2, approved by the tech lead 24 Nov on #3214): SignInPort's Cognito adapter, the staff
+// pool's server-side sign-in through @aws-sdk/client-cognito-identity-provider 3.1161.0 (PF-Lc gate, #1820), signed by the
+// task's role. CI and lanes answer it from recorded shapes through the SDK's `requestHandler`, never the network
+// (tests/fixtures/pf4bs-cognito). The calls, as the SDK's own models describe them (dist-types/models, read 3 Dec 2026):
+//   The password step calls AdminInitiateAuth, AuthFlow ADMIN_USER_PASSWORD_AUTH ("Server-side username-password authentication with the
+//     password sent directly in the request"), USERNAME = the email (the pool's sign-in alias), with ContextData carrying the
+//     caller's address (concept §2 door 1). The answer:
+//       ChallengeName SOFTWARE_TOKEN_MFA → step "code";
+//       ChallengeName MFA_SETUP → AssociateSoftwareToken {Session} ("To set up time-based one-time password (TOTP) MFA, use
+//         the session returned ... as an input to AssociateSoftwareToken") → SecretCode (the key, base32) and a new Session
+//         → step "set-up";
+//       tokens with no challenge → refused 503: the pool is not requiring two-step sign-in (P-567), so nobody signs in;
+//       any other challenge (NEW_PASSWORD_REQUIRED: a temporary password; staff never get one, AdminCreateUser SUPPRESS) → refused.
+//     NotAuthorizedException, UserNotFoundException, PasswordResetRequiredException, UserNotConfirmedException → refused
+//     (the door's one 401: the reason is never said).
+//   code, step "code": AdminRespondToAuthChallenge SOFTWARE_TOKEN_MFA {USERNAME, SOFTWARE_TOKEN_MFA_CODE}.
+//   code, step "set-up": VerifySoftwareToken {Session, UserCode, FriendlyDeviceName} → Status SUCCESS and a Session ("This
+//     session ID satisfies an MFA_SETUP challenge"), then AdminRespondToAuthChallenge MFA_SETUP {USERNAME} with that Session.
+//   A wrong code (CodeMismatchException, EnableSoftwareTokenMFAException, ExpiredCodeException: a code already used) → "code";
+//   an ended session (NotAuthorizedException) → "expired". The answer's AccessToken and ExpiresIn go to the door, which
+//   runs our authenticate before answering; the refresh and ID tokens are dropped here (PF-4br keeps the refresh token).
+// Every other provider error becomes the port's own problem through provider.ts's mapProviderError (busy 503, not set up
+// 503, unreachable 503, else 502); the SDK's text, the password, the code and Cognito's Session are never logged or passed
+// on: a log line names the call and a known error's name only. One port call's whole time with Cognito: 3 s.
+// Not verified against a real pool (no AWS in this row; the staging proof is the founder's, not a merge gate): whether a
+// Session stays usable after a wrong code (if Cognito ends it, the next try is "expired" and the page starts again); the
+// real length of Cognito's Session (the fake's is 1,000 characters; the sealed attempt must stay under 2,000).
+import { AdminInitiateAuthCommand, AdminRespondToAuthChallengeCommand, AssociateSoftwareTokenCommand, CognitoIdentityProviderClient, VerifySoftwareTokenCommand,
+  type AuthenticationResultType, type CognitoIdentityProviderClientConfig } from "@aws-sdk/client-cognito-identity-provider";
+import { problem } from "../keys.ts";
+import type { IdentityConfig } from "../port.ts";
+import { COGNITO_DEADLINE_MS, mapProviderError } from "./provider.ts";
+import type { CodeAnswer, PasswordAnswer, Person, SignInPort, Step } from "./sign-in.ts";
+
+export type CognitoSignInOptions = {
+  /** Tests and lanes: the SDK's request handler with recorded answers, and made-up keys (never a real one in a file). */
+  requestHandler?: CognitoIdentityProviderClientConfig["requestHandler"];
+  credentials?: CognitoIdentityProviderClientConfig["credentials"];
+  /** One port call's whole time with Cognito, every request and retry together (default COGNITO_DEADLINE_MS). */
+  deadlineMs?: number;
+  /** ContextData's ServerName: the host the sign-in page is served from (STUDIO_PUBLIC_URL's host). */
+  serverName?: string;
+};
+const POOL_ID = /^ca-central-1_[0-9A-Za-z]+$/;
+const NOT_SET_UP = "SIGN_IN_NOT_SET_UP";
+/** Provider answers the adapter turns into the door's one refusal (the reason is never said to the caller). */
+const REFUSED = new Set(["NotAuthorizedException", "UserNotFoundException", "PasswordResetRequiredException", "UserNotConfirmedException"]);
+/** A wrong or used code on either code call. */
+const WRONG_CODE = new Set(["CodeMismatchException", "EnableSoftwareTokenMFAException", "ExpiredCodeException"]);
+/** Error names a log line may print as they are; any other prints as "OtherError" (a name is provider text). */
+const KNOWN = new Set([...REFUSED, ...WRONG_CODE, "TooManyRequestsException", "LimitExceededException", "AccessDeniedException", "ResourceNotFoundException",
+  "UnrecognizedClientException", "CredentialsProviderError", "InvalidParameterException", "InternalErrorException", "InvalidSignatureException", "ExpiredTokenException",
+  "TimeoutError", "AbortError", "InvalidUserPoolConfigurationException", "SoftwareTokenMFANotFoundException", "TooManyFailedAttemptsException"]);
+/** A provider answer this file handles itself (never leaves it). */
+class Said extends Error { constructor(readonly said: string) { super(said); } }
+const noSecondStep = (): never => problem(503, "Sign-in not set up", "Sign-in is refused: this server's sign-in pool did not ask for the second step, and every staff member must use two-step sign-in.", { code: "TWO_STEP_REQUIRED" });
+const odd = (): never => problem(502, "Sign-in provider error", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
+
+export class CognitoSignIn implements SignInPort {
+  readonly via = "cognito" as const;
+  private readonly client: Pick<CognitoIdentityProviderClient, "send"> | null;
+  private readonly notReady: string | null;
+  private readonly poolId: string;
+  private readonly clientId: string;
+  private readonly deadlineMs: number;
+  private readonly serverName: string;
+  constructor(config: IdentityConfig["cognito"], o: CognitoSignInOptions = {}) {
+    this.poolId = config.userPoolId ?? ""; this.clientId = config.clientId ?? "";
+    this.notReady = !config.userPoolId || !config.clientId ? "Staff sign-in is not set up on this server (no Cognito pool or app client is configured)."
+      : !POOL_ID.test(config.userPoolId) ? "Staff sign-in is not set up on this server: the Cognito pool must be in ca-central-1." : null;
+    this.deadlineMs = o.deadlineMs ?? COGNITO_DEADLINE_MS;
+    this.serverName = o.serverName ?? "unknown";
+    this.client = this.notReady ? null : new CognitoIdentityProviderClient({
+      region: "ca-central-1", maxAttempts: 2,
+      ...(o.credentials ? { credentials: o.credentials } : {}),
+      requestHandler: o.requestHandler ?? { requestTimeout: this.deadlineMs, connectionTimeout: 1_000 },
+    });
+  }
+  /** Whether the adapter can sign anyone in (a pool and an app client in ca-central-1 are configured). */
+  get ready() { return !this.notReady; }
+  private send(): Pick<CognitoIdentityProviderClient, "send"> { return this.client ?? problem(503, "Sign-in not set up", this.notReady!, { code: NOT_SET_UP }); }
+
+  /** One Cognito request; the names in `handled` come back as Said, every other error as the port's problem. */
+  private async call<T>(op: string, signal: AbortSignal, run: (c: Pick<CognitoIdentityProviderClient, "send">, o: { abortSignal: AbortSignal }) => Promise<T>, handled: Set<string>): Promise<T> {
+    const c = this.send();
+    try { return await run(c, { abortSignal: signal }); } catch (e) {
+      const err = e as { name?: unknown; $metadata?: { httpStatusCode?: number } }, raw = typeof err?.name === "string" ? err.name : "";
+      const name = KNOWN.has(raw) ? raw : signal.aborted ? "AbortError" : "OtherError", status = err?.$metadata?.httpStatusCode;
+      if (handled.has(name)) throw new Said(name);
+      console.warn(`sign-in: Cognito ${op} refused (${name}${status ? ` ${status}` : ""})`);
+      return mapProviderError(name, status);
+    }
+  }
+
+  async password(email: string, password: string, person: Person | null, from = "unknown"): Promise<PasswordAnswer> {
+    this.send();
+    const signal = AbortSignal.timeout(this.deadlineMs);
+    let out;
+    try {
+      out = await this.call("AdminInitiateAuth", signal, (c, o) => c.send(new AdminInitiateAuthCommand({
+        UserPoolId: this.poolId, ClientId: this.clientId, AuthFlow: "ADMIN_USER_PASSWORD_AUTH", AuthParameters: { USERNAME: email, PASSWORD: password },
+        ContextData: { IpAddress: from, ServerName: this.serverName, ServerPath: "/api/platform/session/sign-in", HttpHeaders: [] },
+      }), o), REFUSED);
+    } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
+    // Not a staff member here: refused whatever Cognito says, but only after asking it, so a known email and an unknown one
+    // cost the same round trip (the door's settle evens out the rest).
+    if (!person) return { ok: false };
+    if (!out.ChallengeName && out.AuthenticationResult) return noSecondStep();
+    if (typeof out.Session !== "string" || !out.Session) return odd();
+    if (out.ChallengeName === "SOFTWARE_TOKEN_MFA") return { ok: true, step: "code", session: out.Session, username: email };
+    if (out.ChallengeName !== "MFA_SETUP") return { ok: false };
+    const set = await this.call("AssociateSoftwareToken", signal, (c, o) => c.send(new AssociateSoftwareTokenCommand({ Session: out.Session }), o), new Set());
+    if (typeof set.SecretCode !== "string" || !/^[A-Z2-7]{16,}=*$/.test(set.SecretCode) || typeof set.Session !== "string" || !set.Session) return odd();
+    return { ok: true, step: "set-up", session: set.Session, username: email, key: set.SecretCode };
+  }
+
+  async code(a: { session: string; username: string; step: Step }, code: string): Promise<CodeAnswer> {
+    this.send();
+    const signal = AbortSignal.timeout(this.deadlineMs), handled = new Set([...WRONG_CODE, "NotAuthorizedException"]);
+    try {
+      let session = a.session, result: AuthenticationResultType | undefined;
+      if (a.step === "set-up") {
+        const v = await this.call("VerifySoftwareToken", signal, (c, o) => c.send(new VerifySoftwareTokenCommand({ Session: a.session, UserCode: code, FriendlyDeviceName: "ExpatReady" }), o), handled);
+        if (v.Status !== "SUCCESS") return { ok: false, why: "code" };
+        if (typeof v.Session !== "string" || !v.Session) return odd();
+        session = v.Session;
+        const r = await this.call("AdminRespondToAuthChallenge", signal, (c, o) => c.send(new AdminRespondToAuthChallengeCommand({
+          UserPoolId: this.poolId, ClientId: this.clientId, ChallengeName: "MFA_SETUP", Session: session, ChallengeResponses: { USERNAME: a.username } }), o), handled);
+        result = r.AuthenticationResult;
+      } else {
+        const r = await this.call("AdminRespondToAuthChallenge", signal, (c, o) => c.send(new AdminRespondToAuthChallengeCommand({
+          UserPoolId: this.poolId, ClientId: this.clientId, ChallengeName: "SOFTWARE_TOKEN_MFA", Session: session, ChallengeResponses: { USERNAME: a.username, SOFTWARE_TOKEN_MFA_CODE: code } }), o), handled);
+        result = r.AuthenticationResult;
+      }
+      const access = result?.AccessToken;
+      if (typeof access !== "string" || !access) return odd();
+      return { ok: true, username: a.username, token: access, expiresIn: typeof result.ExpiresIn === "number" && result.ExpiresIn > 0 ? result.ExpiresIn : 3600 };
+    } catch (e) {
+      if (!(e instanceof Said)) throw e;
+      return { ok: false, why: e.said === "NotAuthorizedException" ? "expired" : "code" };
+    }
+  }
+}

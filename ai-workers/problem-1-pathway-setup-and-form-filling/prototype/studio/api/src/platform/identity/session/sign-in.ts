@@ -1,5 +1,5 @@
 // PF-4bs part 2a (R1.5; concept r3 §2, approved by the tech lead 24 Nov on #3214): our own sign-in page's two doors, behind
-// SignInPort, on the local stand-in (the Cognito adapter is part 2b, on recorded answers). Requirements: AG-1-40 as changed
+// SignInPort: the local stand-in here, the Cognito adapter in cognito-sign-in.ts (part 2b, on recorded answers). Requirements: AG-1-40 as changed
 // by contracts §7 §1.2 (two-step for every staff member, an authenticator app, no SMS, no email code), AG-1-55 (one
 // session: the older one ends), AG-1-10 (first sign-in sets up the app).
 //   POST /api/platform/session/sign-in      {email, password} → {step: "code" | "set-up", attempt, key?, otpauth?}
@@ -48,7 +48,8 @@ export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn
  *  AdminRespondToAuthChallenge (SOFTWARE_TOKEN_MFA, or MFA_SETUP after AssociateSoftwareToken). */
 export interface SignInPort {
   readonly via: "local" | "cognito";
-  password(email: string, password: string, person: Person | null): Promise<PasswordAnswer>;
+  /** `from`: the caller's address (Cognito: ContextData.IpAddress). */
+  password(email: string, password: string, person: Person | null, from?: string): Promise<PasswordAnswer>;
   code(a: { session: string; username: string; step: Step }, code: string): Promise<CodeAnswer>;
 }
 
@@ -190,7 +191,7 @@ export class SignInDoor {
     if (!password) return refuse(null, null);
     const p = await this.person(email);
     if (limited) return refuse(null, null);   // over a limit: the provider is not asked, and no line (m2)
-    const a = await this.port.password(email, password, p);
+    const a = await this.port.password(email, password, p, address);
     if (!a.ok) return refuse(p, "wrong password");
     // Not active is a refusal (break r4 m1): its tries stay counted, so over a limit it is the same 401 with no line.
     if (p && !p.active) { await this.refusedLine(p, "not active"); return unauthorized(SIGN_IN_WORDS.inactive, "STAFF_NOT_ACTIVE"); }
@@ -226,13 +227,16 @@ export class SignInDoor {
     }
     if (this.usedNonces.has(a.n)) return expired();   // a parallel try on this attempt signed in first
     this.usedNonces.set(a.n, a.x); this.byAddress.give(address); this.codesByPerson.give(a.u);
-    if (r.token) return { token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 };   // Cognito (part 2b): our authenticate records it on the first call
+    // Cognito (part 2b): our authenticate runs before answering (concept §2 door 2): the guard's checks on the new token, the
+    // sign-in recorded, the older session ended, one audit line. A refusal there (not a staff member, not active, firm locked)
+    // is the answer, and no token leaves.
+    if (r.token) { await this.id.authenticate(r.token); return { token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }; }
     return this.id.localSessionAfterCode(r.username);
   }
 }
 
-/** Until part 2b (the Cognito adapter on recorded answers): every sign-in on a server not on the stand-in answers 503. */
-const NOT_SET_UP_WORDS = "Signing in with a password on this server comes with the next change (PF-4bs part 2b).";
+/** A server with no sign-in set up (no Cognito pool and app client, and not the local stand-in): every sign-in answers 503. */
+const NOT_SET_UP_WORDS = "Staff sign-in is not set up on this server (no Cognito pool or app client is configured).";
 export class NotSetUpSignIn implements SignInPort {
   readonly via = "cognito" as const;
   async password(): Promise<PasswordAnswer> { return problem(503, "Sign-in not set up", NOT_SET_UP_WORDS, { code: "SIGN_IN_NOT_SET_UP" }); }
