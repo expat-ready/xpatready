@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_f11dff45-12d1-42a8-af11-737bce6b2ba6 Lead 17 · 2 Dec 07:57 IST (took over from Lead 16 local_d2fa1621 at 55% context, P-446; Opus 5.5 medium, P-788)
+current_lead: local_d849cf51-952a-4078-9164-b19b6f12d2dd Lead 19 · 2 Dec 09:25 IST (took over from Lead 17 local_f11dff45 on a gap, P-286: no Lead check 49 min, stuck mid-turn at 338k; Opus 5.5 medium, P-788)
 
 updated: 2026-12-02 08:16 IST: Lead 17 current (07:58); founder "go" 08:00: standby Lead 19 running (Lead 18 start refused by classifier), six lanes started, ladder file live. Works 74/110.
 
