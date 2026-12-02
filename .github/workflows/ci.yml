@@ -159,7 +159,10 @@ jobs:
             export WHO="${GITHUB_REPOSITORY%%/*} $REVIEWERS"
             ok=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$FULL_PR/comments?per_page=100" --jq '[.[] | select(.user.login as $l | (env.WHO | split(" ")) | index($l)) | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
               | select((.body // "") | gsub("[*_`]"; "") | test("(^|\n)\\s*reviewer:\\s*approve[sd]?\\s+" + env.HEAD_SHA + "\\b"; "i"))] | length') || exit 1
-            grep -qx '[1-9][0-9]*' <<< "$ok" || { echo "::error::full run: no \"Reviewer: Approve <this head>\" line by the owner's account or a known reviewer on PR #$FULL_PR"; exit 1; }
+            # P-893 (founder A578): or, on a records-only or tooling PR, claude[bot]'s GitHub review APPROVED on this exact head
+            # (main's claude-approve.sh: the REST reviews and the PR's file list; never for app code).
+            grep -qx '[1-9][0-9]*' <<< "$ok" || REPO="$GITHUB_REPOSITORY" PR="$FULL_PR" bash "$P/tools/claude-approve.sh" check \
+              || { echo "::error::full run: no \"Reviewer: Approve <this head>\" line by the owner's account or a known reviewer on PR #$FULL_PR (nor, on a records-only or tooling PR, claude[bot]'s APPROVED review of this head, P-893)"; exit 1; }
           fi
           # A batch only when Mergify opened it (gate B break M2): a builder's branch named mergify/* stays a pull request.
           if [[ "$HEAD_REF" == mergify/* && "$PR_AUTHOR" == "mergify[bot]" ]]; then range=$(bash "$P/tools/pr-base.sh" queue)

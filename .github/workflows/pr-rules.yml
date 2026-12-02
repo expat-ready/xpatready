@@ -231,8 +231,12 @@ jobs:
         env:
           GH_TOKEN: "${{ github.token }}"
           HEAD_SHA: "${{ github.event.pull_request.head.sha }}"
+          PRN: "${{ github.event.pull_request.number }}"
         run: |
           set -o pipefail
+          # P-893 (founder A578): on a records-only or tooling PR, claude[bot]'s GitHub review APPROVED on this exact head
+          # counts as the Approve line (claude-approve.sh); app code still needs the line.
+          if REPO="$GITHUB_REPOSITORY" PR="$PRN" bash "$T/claude-approve.sh" check; then exit 0; fi
           gh api --paginate "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments" --jq '.[] | (.body // "") | @json' \
             | python3 -I "$T/ready-approve.py" --head "$HEAD_SHA"
   # ENF-782a part 1 (P-782 (2), founder 21 Nov): a PR saying "Completes: R1.n" fails unless every part listed for R1.n

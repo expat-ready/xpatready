@@ -180,7 +180,16 @@ jobs:
               export HEAD="$head" WHO="${REPO%%/*} ${REVIEWERS:-}"
               ok=$(gh api --paginate "repos/$REPO/issues/$PR/comments?per_page=100" --jq '[.[] | select(.user.login as $l | (env.WHO | split(" ")) | index($l)) | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
                 | select((.body // "") | gsub("[*_`]"; "") | test("(^|\n)\\s*reviewer:\\s*approve[sd]?\\s+" + env.HEAD + "\\b"; "i"))] | length') || { reply "could not read the PR's comments. ([this run]($THIS_RUN))"; exit 1; }
-              if ! grep -qx '[1-9][0-9]*' <<< "$ok"; then reply "refused: a full run starts only on a reviewed head: no \"Reviewer: Approve ${head:0:9}...\" line (the full commit id) by the owner's account or a known reviewer yet. ([this run]($THIS_RUN))"; exit 0; fi
+              # P-893 (founder A578): or, on a records-only or tooling PR (every changed path, both sides of a rename, is one
+              # of SCOPE_RE's: .mergify.yml's pipeline paths; main's claude-approve.sh carries the same, --self-test compares
+              # them), claude[bot]'s last verdict among its GitHub reviews of this exact head is APPROVED. App code: never.
+              if ! grep -qx '[1-9][0-9]*' <<< "$ok"; then
+                SCOPE_RE='^(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)'
+                cla=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100" --jq '.[] | select((.user.login // "") == "claude[bot]" and .commit_id == env.HEAD and (.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")) | .state' | tail -n 1) || cla=""
+                fl=""; [ "$cla" = APPROVED ] && { fl=$(gh api --paginate "repos/$REPO/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)') || fl=""; }
+                if [ "$cla" = APPROVED ] && [ -n "$fl" ] && [ "$(grep -cvE "$SCOPE_RE" <<< "$fl" || true)" = 0 ]; then ok=1; fi
+              fi
+              if ! grep -qx '[1-9][0-9]*' <<< "$ok"; then reply "refused: a full run starts only on a reviewed head: no \"Reviewer: Approve ${head:0:9}...\" line (the full commit id) by the owner's account or a known reviewer yet (nor, on a records-only or tooling PR, claude[bot]'s APPROVED review of this head, P-893). ([this run]($THIS_RUN))"; exit 0; fi
               export TITLE="full-run PR #$PR $head"
               run=$(gh api -X GET "repos/$REPO/actions/workflows/ci.yml/runs" -f event=workflow_dispatch -f branch=main -f per_page=100 \
                 --jq '[.workflow_runs[] | select(.display_title == env.TITLE)][0] // empty | [.id, .status, (.conclusion // "none"), .html_url] | @tsv') || { reply "could not list the full runs. ([this run]($THIS_RUN))"; exit 1; }

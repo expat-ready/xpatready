@@ -35,7 +35,11 @@ except ImportError:
 P = "ai-workers/problem-1-pathway-setup-and-form-filling"
 R = f"{P}/product"
 COND = re.compile(r"^(-)?([a-z][a-z-]*)\s*(?:(~=|=)\s*(.*))?$")
-LISTS = {"files", "label", "check-success", "check-failure"}
+LISTS = {"files", "label", "check-success", "check-failure", "approved-reviews-by"}
+# P-893 (founder A578): the records and pipeline queues take the review label, or claude[bot]'s approval with the status
+# claude-approve on the exact head (queue-gate.sh claudestatus); verdicts and product take the label alone.
+CLAUDE_ROUTE = {"or": ["label = review: approved", {"and": ["approved-reviews-by = claude[bot]", "check-success = claude-approve"]}]}
+CLA = "claude-approve"
 BRAKE = "product-brake"   # P-863: the status product-brake.py posts; the pipeline queue needs it (or a Fixes main: line)
 LABEL = "records"   # read from records-only.sh label in main()
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or "."
@@ -92,10 +96,10 @@ def _is_records(files):
 
 # E6 (P-772): pr-rules runs on every PR, so a case has it green unless it says otherwise; P-863: the product brake off too.
 def case(what, files, record, want, title="evidence: something", labels=("review: approved",), checks=("ci", "pr-rules", BRAKE),
-         draft=False, base="main", head="claude/keen-maxwell-x1", failed=(), body=""):
+         draft=False, base="main", head="claude/keen-maxwell-x1", failed=(), body="", approved=()):
     return {"what": what, "record": record, "want": want,
             "pr": {"files": list(files), "title": title, "label": list(labels), "check-success": list(checks), "check-failure": list(failed),
-                   "draft": draft, "base": base, "head": head, "body": body}}
+                   "draft": draft, "base": base, "head": head, "body": body, "approved-reviews-by": list(approved)}}
 
 
 A = f"{P}/prototype/studio"
@@ -193,6 +197,22 @@ CASES = [  # what, files, a record by #1139's definition?, the queue it must joi
          "tooling: lab LR-200 — x", checks=("ci", "queue-fresh", "pr-rules"), failed=(BRAKE,)),
     case("P-863: the same lab PR with the brake off: product (behind product PRs there, lab-last)", [f"{R}/tools/x.sh", f"{A}/tools/y.mjs"], False, "product",
          "pipeline: P-857 — x", checks=("ci", "queue-fresh", "pr-rules", BRAKE)),
+    # P-893 (founder A578): claude[bot]'s approval with the status claude-approve on the head stands in for the label in the
+    # records and pipeline queues only; app code never takes it; an approval without the status (an older head) never.
+    case("P-893: a tool PR with claude[bot]'s approval and claude-approve on the head, no label: pipeline", [f"{R}/tools/x.sh"], False, "pipeline",
+         labels=(), checks=G + (CLA,), approved=("claude[bot]",)),
+    case("P-893: a records PR with claude[bot]'s approval and claude-approve on the head, no label: records", [f"{R}/STATE.md"], True, "records",
+         labels=(), checks=("ci", "pr-rules", CLA), approved=("claude[bot]",)),
+    case("P-893: app code with only claude[bot]'s approval and claude-approve: no queue", [f"{A}/api/src/x.ts"], False, None,
+         labels=(), checks=F + (CLA,), approved=("claude[bot]",)),
+    case("P-893: a tool plus app code with only claude[bot]'s approval: no queue", [f"{R}/tools/x.sh", f"{A}/api/src/x.ts"], False, None,
+         labels=(), checks=F + ("guards", CLA, BRAKE), approved=("claude[bot]",)),
+    case("P-893: claude[bot]'s approval of an older head (no claude-approve on this head): no queue", [".mergify.yml"], False, None,
+         labels=(), checks=G, approved=("claude[bot]",)),
+    case("P-893: claude-approve without claude[bot]'s approval: no queue", [f"{R}/tools/x.sh"], False, None,
+         labels=(), checks=G + (CLA,)),
+    case("P-893: another account's approval with claude-approve: no queue", [f"{R}/STATE.md"], True, None,
+         labels=(), checks=("ci", "pr-rules", CLA), approved=("someone",)),
 ]
 
 
@@ -211,7 +231,7 @@ def planted_order(cfg):
     """P-863 (1), planted: an old pipeline PR that even fixes main (high priority), an old lab PR with one studio file
     (it joins the product queue), a records PR and a newer product PR wait together, the brake off; the product PR merges
     first, the lab PR in the product queue next (low priority there), then the pipeline PR, the records PR last."""
-    base = {"title": "x", "label": ["review: approved"], "check-failure": [], "draft": False, "base": "main", "head": "h"}
+    base = {"title": "x", "label": ["review: approved"], "check-failure": [], "draft": False, "base": "main", "head": "h", "approved-reviews-by": []}
     prs = [dict(base, n=1, age=1, files=[f"{R}/tools/x.sh"], body="Fixes main: guards red", **{"check-success": list(G)}),
            dict(base, n=2, age=2, files=[f"{R}/STATE.md"], body="", label=["review: approved", LABEL], **{"check-success": ["ci", "pr-rules"]}),
            dict(base, n=4, age=0, files=[f"{R}/tools/x.sh", f"{A}/tools/y.mjs"], body="", title="tooling: lab LR-200 — x",
@@ -262,9 +282,19 @@ def problems(cfg, have_script):
     for q in qs:
         conds = [c.replace(" ", "") for c in q.get("queue_conditions", []) if isinstance(c, str)]
         # LR-181 (enforcement audit, P-214): pr-rules gates every queue, not only product.
-        for need in ("base = main", "label = review: approved", "check-success = ci", "check-success = pr-rules"):
+        for need in ("base = main", "check-success = ci", "check-success = pr-rules"):
             if need.replace(" ", "") not in conds:
                 out.append(f"queue {q.get('name')}: queue_conditions lack {need!r} (no gate removed)")
+        # The review gate (P-893): the label alone in verdicts and product (app code: the reviewer agent's Approve, never
+        # claude[bot]'s); in records and pipeline the label or, exactly, claude[bot]'s approval with the status claude-approve.
+        allc = q.get("queue_conditions", [])
+        if q.get("name") in ("records", "pipeline"):
+            if CLAUDE_ROUTE not in allc:
+                out.append(f"queue {q.get('name')}: queue_conditions lack the review gate {CLAUDE_ROUTE!r} (P-893)")
+        elif "label=review:approved" not in conds:
+            out.append(f"queue {q.get('name')}: queue_conditions lack 'label = review: approved' (no gate removed)")
+        if q.get("name") not in ("records", "pipeline") and any(("claude[bot]" in str(c) or CLA in str(c)) for c in allc):
+            out.append(f"queue {q.get('name')}: takes claude[bot]'s approval, which never counts outside records and pipeline (P-893 (2))")
         if "check-success = ci" not in [c.strip() for c in q.get("merge_conditions", []) if isinstance(c, str)]:
             out.append(f"queue {q.get('name')}: merge_conditions lack 'check-success = ci' (the batch is tested)")
         # Each queue carries its own label guard, not only by being listed after the others (defence in depth).
@@ -494,13 +524,24 @@ def mutations(cfg):
         q["queue_conditions"] = [x for x in q["queue_conditions"] if BRAKE not in str(x)]; return c
     def no_lab_last(c):
         c = copy.deepcopy(c); c["priority_rules"] = [r for r in c["priority_rules"] if r["name"] != "lab-last"]; return c
+    def review_gate(c, name, fn):   # P-893: the review gate of one queue changed (string or the claude[bot] route)
+        c = copy.deepcopy(c); q = next(q for q in c["queue_rules"] if q["name"] == name)
+        q["queue_conditions"] = [y for y in (fn(x) if (x == CLAUDE_ROUTE or (isinstance(x, str) and x.replace(" ", "") == "label=review:approved")) else x
+                                             for x in q["queue_conditions"]) if y is not None]
+        return c
     def no_verdicts(c):
         c = copy.deepcopy(c); c["queue_rules"] = [q for q in c["queue_rules"] if q["name"] != "verdicts"]; return c
     return [
         ("product lets records in (-label=records removed)", drop("product", lambda x: x == "-label=records")),
         ("records lets unlabelled PRs in (label = records removed)", drop("records", lambda x: x == "label=records")),
         ("records skips green ci", drop("records", lambda x: x.startswith("check-success"))),
-        ("records skips the review label", drop("records", lambda x: x.startswith("label=review"))),
+        ("records skips the review label", review_gate(cfg, "records", lambda x: None)),
+        ("pipeline skips the review label (P-893)", review_gate(cfg, "pipeline", lambda x: None)),
+        ("P-893: product takes claude[bot]'s approval (app code)", review_gate(cfg, "product", lambda x: copy.deepcopy(CLAUDE_ROUTE))),
+        ("P-893: verdicts takes claude[bot]'s approval", review_gate(cfg, "verdicts", lambda x: copy.deepcopy(CLAUDE_ROUTE))),
+        ("P-893: records' claude[bot] route drops the exact-head status", review_gate(cfg, "records", lambda x: {"or": ["label = review: approved", "approved-reviews-by = claude[bot]"]})),
+        ("P-893: pipeline's claude[bot] route drops approved-reviews-by", review_gate(cfg, "pipeline", lambda x: {"or": ["label = review: approved", "check-success = claude-approve"]})),
+        ("P-893: pipeline's claude[bot] route takes anyone's approval", review_gate(cfg, "pipeline", lambda x: {"or": ["label = review: approved", {"and": ["approved-reviews-by ~= .", "check-success = claude-approve"]}]})),
         ("records accepts drafts", drop("records", lambda x: x == "-draft")),
         ("product accepts drafts", drop("product", lambda x: x == "-draft")),
         ("product drops base = main", drop("product", lambda x: x == "base=main")),

@@ -7,7 +7,8 @@
 # LR-148, changes them but leaves the PR's own diff against its base line for line the same: the reviewed text is
 # unchanged, not its behaviour; main's code around it is proved by the suites on the merged head) until a commit with a
 # reviewer Approve: a PR comment line "Reviewer: Approve <7 to 40 hex characters of its SHA>", or a GitHub review
-# APPROVED on it, by someone with write access (OWNER, MEMBER, COLLABORATOR). Otherwise the label comes off and a
+# APPROVED on it, by someone with write access (OWNER, MEMBER, COLLABORATOR), never claude[bot]; P-893: on a records-only or
+# tooling PR, claude[bot]'s APPROVED review on the head itself (claude-approve.sh; no walk back). Otherwise the label comes off and a
 # comment says why. The walk starts from the PR's head as GitHub reads it now, never from the push's "before", so a
 # cancelled or failed earlier run cannot let an unreviewed commit through (#1136 review M2). Fails closed: comments or
 # reviews that cannot be read count as no Approve.
@@ -63,7 +64,12 @@ named=$(echo "$comments" | jq -r ".[] | select($team) | .body // \"\"" | jq -Rr 
   | [scan("\\b[0-9a-f]{7,40}\\b")] | first // empty')   # only the first SHA after "Approve" (review n1)
 approved() {  # $1 a commit → 0 when a reviewer Approve names it
   local s; for s in $named; do case "$1" in "$s"*) echo "Approve line ($s)"; return 0;; esac; done
-  echo "$reviews" | jq -e --arg h "$1" "any(.[]; ($team) and .state == \"APPROVED\" and .commit_id == \$h)" >/dev/null && { echo "GitHub review"; return 0; }
+  # P-893 (2): claude[bot]'s review never counts through this clause (it is not the reviewer agent's Approve).
+  echo "$reviews" | jq -e --arg h "$1" "any(.[]; ($team) and (.user.login // \"\") != \"claude[bot]\" and .state == \"APPROVED\" and .commit_id == \$h)" >/dev/null && { echo "GitHub review"; return 0; }
+  # P-893 (1, 3): on a records-only or tooling PR, claude[bot]'s APPROVED review counts on the PR's head itself only (no
+  # walk back over merges of main: a new push voids it). claude-approve.sh reads the reviews and the file list again.
+  [ "$1" = "$AFTER" ] && [ -z "$headless" ] && PR=$PR HEAD_SHA=$1 bash "${CLAUDE_APPROVE:-$HERE/claude-approve.sh}" check >/dev/null 2>&1 \
+    && { echo "claude[bot]'s GitHub review on the head (P-893)"; return 0; }
   return 1; }
 pure() {  # $1 a commit → 0 when it is a pure merge of main touching none of the PR's files; else why in $why
   local par t mine touched both

@@ -68,7 +68,10 @@ jobs:
           export WHO="${GITHUB_REPOSITORY%%/*} $REVIEWERS"
           ok=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PRN/comments?per_page=100" --jq '[.[] | select(.user.login as $l | (env.WHO | split(" ")) | index($l)) | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
             | select((.body // "") | gsub("[*_`]"; "") | test("(^|\n)\\s*reviewer:\\s*approve[sd]?\\s+" + env.HEAD_SHA + "\\b"; "i"))] | length') || exit 1
-          grep -qx '[1-9][0-9]*' <<< "$ok" || { echo "::error::pr-suites: no \"Reviewer: Approve <this head>\" line by the owner's account or a known reviewer on PR #$PRN"; exit 1; }
+          # P-893 (founder A578): or, on a records-only or tooling PR, claude[bot]'s GitHub review APPROVED on this exact head
+          # (main's claude-approve.sh: the REST reviews and the PR's file list; never for app code).
+          grep -qx '[1-9][0-9]*' <<< "$ok" || REPO="$GITHUB_REPOSITORY" PR="$PRN" bash "$P/tools/claude-approve.sh" check \
+            || { echo "::error::pr-suites: no \"Reviewer: Approve <this head>\" line by the owner's account or a known reviewer on PR #$PRN (nor, on a records-only or tooling PR, claude[bot]'s APPROVED review of this head, P-893)"; exit 1; }
       - id: p
         name: which suites can this change affect? (pr-suites-plan.sh; a failed plan runs nothing, says so, and turns job pr-suites red, P-822)
         continue-on-error: true

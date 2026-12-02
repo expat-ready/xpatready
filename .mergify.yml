@@ -592,7 +592,17 @@ queue_rules:
     queue_conditions:
       - base = main
       - -draft
-      - "label = review: approved"
+      # P-893 (founder A578, 2 Dec): the review label, or claude[bot]'s GitHub review APPROVED on this exact head. Mergify's
+      # approved-reviews-by is not tied to a commit, so the status claude-approve (queue-gate.sh claudestatus, main's
+      # copy: claude-approve.sh read the REST reviews, user.login claude[bot], state APPROVED, commit_id the head, and the
+      # PR's file list, records-only or tooling) is required with it: a status sits on one commit, so a new push voids it.
+      # Records and pipeline queues only; verdicts and product keep the label alone (app code: the reviewer agent's
+      # Approve). Checked by check-queue-rules.py. Undo: put back the label line alone.
+      - or:
+          - "label = review: approved"
+          - and:
+              - approved-reviews-by = claude[bot]
+              - check-success = claude-approve
       - check-success = ci
       # LR-181 (enforcement audit, top gap; P-214 merge-flow fix): pr-rules gates this queue too, so a pipeline PR with a
       # red Done when, explainer, model rule, stale base or register line (LR-178) is not queued. pr-rules runs on every PR
@@ -636,7 +646,17 @@ queue_rules:
     queue_conditions:
       - base = main
       - -draft
-      - "label = review: approved"
+      # P-893 (founder A578, 2 Dec): the review label, or claude[bot]'s GitHub review APPROVED on this exact head. Mergify's
+      # approved-reviews-by is not tied to a commit, so the status claude-approve (queue-gate.sh claudestatus, main's
+      # copy: claude-approve.sh read the REST reviews, user.login claude[bot], state APPROVED, commit_id the head, and the
+      # PR's file list, records-only or tooling) is required with it: a status sits on one commit, so a new push voids it.
+      # Records and pipeline queues only; verdicts and product keep the label alone (app code: the reviewer agent's
+      # Approve). Checked by check-queue-rules.py. Undo: put back the label line alone.
+      - or:
+          - "label = review: approved"
+          - and:
+              - approved-reviews-by = claude[bot]
+              - check-success = claude-approve
       - check-success = ci
       # LR-181: pr-rules gates records too. A records-only PR skips its body and size rules (pr-rules.yml, records-only.sh
       # on the file list); the always-on steps (LR-156 stale base, the model rule, clean-up, comment filter, waves, deps line)

@@ -21,6 +21,8 @@ serve() { [ -f "$FX/$1" ] && cat "$FX/$1" || { echo '{"message":"Not Found"}'; e
 case "$m $p" in
   "GET pulls/"*/commits*) n=${p#pulls/}; n=${n%%/*}; [ "${pg:-1}" = 1 ] && [ -f "$FX/prcommits-$n.json" ] && cat "$FX/prcommits-$n.json" || echo '[]';;   # A552
   "GET pulls/"*/files*) n=${p#pulls/}; n=${n%%/*}; [ "${pg:-1}" = 1 ] && serve "files-$n.json" || echo '[]';;
+  "GET pulls/"*/reviews*) n=${p#pulls/}; n=${n%%/*}; [ "${pg:-1}" = 1 ] && [ -f "$FX/reviews-$n.json" ] && cat "$FX/reviews-$n.json" || echo '[]';;   # P-893
+  "GET commits/"*/status) s=${p#commits/}; [ -f "$FX/cstatus-${s%%/*}.json" ] && cat "$FX/cstatus-${s%%/*}.json" || echo '{"statuses":[]}';;   # P-893
   "GET pulls/"*) serve "pr-${p#pulls/}.json"; [ -f "$FX/pr-${p#pulls/}.after.json" ] && mv "$FX/pr-${p#pulls/}.after.json" "$FX/pr-${p#pulls/}.json" || true;;   # .after: the head moves after the first read
   "GET pulls?"*) if [ -f "$FX/pulls-p${pg:-1}.json" ]; then cat "$FX/pulls-p${pg:-1}.json"; elif [ "${pg:-1}" = 1 ] && [ -f "$FX/pulls.json" ]; then cat "$FX/pulls.json"; else echo '[]'; fi;;
   "GET actions/workflows/ci.yml/runs?event=workflow_dispatch"*) [ -n "${FAIL_FULL:-}" ] && { echo '{"message":"Server Error"}'; exit 22; }
@@ -819,7 +821,7 @@ txt=open(sys.argv[3]).read()
 if len(re.findall(r"GATE_B_NOT_TESTED: \"\$\{\{ github.event_name == .workflow_dispatch. && .warn. \|\| .. \}\}\"", txt)) != 3: bad.append("ci.yml: gate B must warn, not fail, on NOT TESTED in a full run (kind, fast, packs), as in a batch")
 if re.search(r"^ *cache: npm *$", txt, re.M): bad.append("ci.yml: a full run (a run of main) must not save to the cache of main")
 kb=[s for s in c["jobs"]["kind"]["steps"] if s.get("id") == "b"][0]
-if "vars.REVIEWERS" not in str(kb["env"].get("REVIEWERS")) or "reviewer:" not in kb["run"] or kb["run"].find("reviewer:") > kb["run"].find("pr-base.sh") or not re.search(r"grep -qx .\[1-9\]\[0-9\]\*. <<< \"\$ok\" \|\| \{[^}]*exit 1; \}", kb["run"]): bad.append("ci.yml: a full run must check for a reviewed head before the PR code is merged in")
+if "vars.REVIEWERS" not in str(kb["env"].get("REVIEWERS")) or "reviewer:" not in kb["run"] or kb["run"].find("reviewer:") > kb["run"].find("pr-base.sh") or not re.search(r"grep -qx .\[1-9\]\[0-9\]\*. <<< \"\$ok\" \|\|( [^\n]*/claude-approve\.sh\" check \\\n\s*\|\|)? \{[^}]*exit 1; \}", kb["run"]): bad.append("ci.yml: a full run must check for a reviewed head before the PR code is merged in")
 if set(ins) != {"pr", "head"}: bad.append("ci.yml workflow_dispatch inputs are not pr and head: %s" % list(ins))
 if "format('"'"'full-run PR #{0} {1}'"'"', inputs.pr, inputs.head)" not in str(c.get("run-name")): bad.append("ci.yml does not name a full run by its inputs")
 print("; ".join(bad) or "ok")' "$W" "${W%/*}/label-guard.yml" "${W%/*}/ci.yml" 2>&1)
@@ -1118,4 +1120,45 @@ rb 7 $TIP o 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
 +Reviewer: Approve $HEAD1"
 ok "review-branch.sh: the owner's account counts without REVIEWERS" "$(rbs | jq -e '.[0].author_association == "COLLABORATOR"' >/dev/null && echo 1)" "$(rbs)"
 norb 7; ok "review-branch.sh: no review/<PR> branch → []" "$([ "$(rbs)" = '[]' ] && echo 1)" "$(rbs)"
+# --- P-893 (founder A578, 2 Dec): claude[bot]'s GitHub review APPROVED on the exact head counts as the Approve line on a
+# records-only or tooling PR (claude-approve.sh), and gives the status claude-approve that .mergify.yml's records and pipeline
+# queues read in place of the label; never for app code, never for an older head.
+H5=5555555555555555555555555555555555555555
+cla() { jq -n --arg h "$2" --arg s "${3:-APPROVED}" '[{user: {login: "claude[bot]"}, state: $s, commit_id: $h, author_association: "NONE"}]' > "$T/fx/reviews-$1.json"; }
+nofull; norb 20; norb 21; echo '[]' > "$T/fx/comments-20.json"; SR_PRS="[20,21]" cirun $H5 completed success 2026-11-15T13:00:00Z
+prj 20 $H5 false records; files 20 "$PR3/STATE.md" "$PR3/qa/BUGS.md"; cla 20 $H5; run label 20
+ok "P-893 label: a records-only PR with claude[bot]'s APPROVED review of the head and no Approve line is labelled, the comment says why" "$([ $r = 0 ] && grep -qx 'LABEL 20' <<< "$log" && grep -q "^COMMENT 20 .*claude\[bot\]'s GitHub review APPROVED the head" <<< "$log" && echo 1)" "exit $r: $out / $log"
+ok "P-893 status: ... and the status claude-approve success on that head" "$(grep -qx "STATUS $H5 claude-approve success" <<< "$log" && echo 1)" "$log"
+echo '{"statuses":[{"context":"claude-approve","state":"success"}]}' > "$T/fx/cstatus-$H5.json"; run label 20
+ok "P-893 status: posted once (already success on the head: no second POST)" "$(! grep -q "STATUS $H5 claude-approve" <<< "$log" && echo 1)" "$log"; rm -f "$T/fx/cstatus-$H5.json"
+cla 20 $OLD; run label 20
+ok "P-893 label refused: claude[bot] approved an older commit only (a new push voids it): no label, no status" "$(! grep -q '^LABEL' <<< "$log" && ! grep -q 'claude-approve' <<< "$log" && echo 1)" "exit $r: $out / $log"
+cla 20 $H5 CHANGES_REQUESTED; run label 20
+ok "P-893 label refused: claude[bot]'s last verdict on the head is CHANGES_REQUESTED" "$(! grep -q '^LABEL' <<< "$log" && ! grep -q 'claude-approve' <<< "$log" && echo 1)" "$out / $log"
+cla 20 $H5; cmt 20 o OWNER "Reviewer: Changes requested on $H5: fix the table"; run label 20
+ok "P-893 label refused: the owner's \"Changes requested\" about the head wins over claude[bot]'s approval" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "$out / $log"
+echo '[]' > "$T/fx/comments-20.json"
+prj 20 $H5; files 20 "$S/api/src/other.ts"; cla 20 $H5; run label 20
+ok "P-893 label refused: an app-code PR with only claude[bot]'s approval of the head: no label, no status (P-893 (2))" "$(! grep -q '^LABEL' <<< "$log" && ! grep -q 'claude-approve' <<< "$log" && grep -q 'app code' <<< "$out" && echo 1)" "$out / $log"
+files 20 "$PR3/tools/x.sh" "$S/api/src/other.ts"; run label 20
+ok "P-893 label refused: a tool plus one app file is app code" "$(! grep -q '^LABEL' <<< "$log" && ! grep -q 'claude-approve' <<< "$log" && echo 1)" "$out / $log"
+files 20 ".github/workflows/x.yml" "$PR3/tools/x.sh"; run label 20
+ok "P-893 tooling: claude[bot]'s approval of the head gives claude-approve (the pipeline queue's route); the Lead-read paths still keep the label off" "$(grep -qx "STATUS $H5 claude-approve success" <<< "$log" && ! grep -q '^LABEL' <<< "$log" && echo 1)" "$out / $log"
+prj 21 $H5 true; jq '.node_id = "PR_n21"' "$T/fx/pr-21.json" > "$T/fx/p.json" && mv "$T/fx/p.json" "$T/fx/pr-21.json"
+files 21 "$PR3/tools/x.sh"; echo '[]' > "$T/fx/comments-21.json"; cla 21 $H5; rlist; READY_LIST=$RL run label 21
+ok "P-893 ready: a tooling draft with claude[bot]'s approval of the head is handed to the job ready" "$([ $r = 0 ] && grep -qx 21 "$RL" && echo 1)" "exit $r: $out / $log"
+READY_TOKEN=app run ready 21
+ok "P-893 ready: ready marks it, saying claude[bot]'s review approved the head" "$([ $r = 0 ] && grep -qx 'READY PR_n21' <<< "$log" && grep -q "^COMMENT 21 .*claude\[bot\]'s GitHub review APPROVED the head" <<< "$log" && echo 1)" "exit $r: $out / $log"
+cla 21 $OLD; READY_TOKEN=app run ready 21
+ok "P-893 ready refused: claude[bot]'s approval of an older commit" "$([ $r = 1 ] && ! grep -q '^READY' <<< "$log" && echo 1)" "exit $r: $out / $log"
+files 21 "$S/api/src/other.ts"; cla 21 $H5; READY_TOKEN=app run ready 21
+ok "P-893 ready refused: an app-code draft with only claude[bot]'s approval" "$([ $r = 1 ] && ! grep -q '^READY' <<< "$log" && echo 1)" "exit $r: $out / $log"
+# The sweep gives claude-approve to an open unlabelled PR that is not a draft (an approval starts no run of the gate).
+prj 20 $H5; files 20 "$PR3/tools/x.sh"; cla 20 $H5
+jq -n --arg h $H5 '[{number: 20, draft: false, labels: [], head: {sha: $h, ref: "claude/x"}}]' > "$T/fx/pulls.json"; echo '[]' > "$T/fx/issues.json"
+: > "$T/fx/log"; out=$(cd "$T/git" && PATH="$T/bin:$PATH" FX="$T/fx" QG_POLL=0 GH_TOKEN=x REPO=o/r API=https://api.test MAIN_REF=main GITHUB_EVENT_NAME=schedule GITHUB_EVENT_PATH=/dev/null bash "$G" event 2>&1); r=$?; log=$(cat "$T/fx/log")
+ok "P-893 sweep: an open unlabelled tooling PR claude[bot] approved on the head gets claude-approve" "$(grep -qx "STATUS $H5 claude-approve success" <<< "$log" && ! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+files 20 "$S/api/src/other.ts"; : > "$T/fx/log"; out=$(cd "$T/git" && PATH="$T/bin:$PATH" FX="$T/fx" QG_POLL=0 GH_TOKEN=x REPO=o/r API=https://api.test MAIN_REF=main GITHUB_EVENT_NAME=schedule GITHUB_EVENT_PATH=/dev/null bash "$G" event 2>&1); r=$?; log=$(cat "$T/fx/log")
+ok "P-893 sweep: ... never for an app-code PR" "$(! grep -q 'claude-approve' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rm -f "$T/fx/pulls.json" "$T/fx/issues.json" "$T/fx/reviews-20.json" "$T/fx/reviews-21.json"
 finish

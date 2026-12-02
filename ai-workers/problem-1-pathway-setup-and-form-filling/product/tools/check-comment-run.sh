@@ -148,6 +148,8 @@ case "$*" in
   *"nightly.yml/runs"*) jqf "$@" <<< "${FAKE_NIGHTLY:-{\"workflow_runs\":[]}}";;
   *"walks.yml/runs"*) jqf "$@" <<< "${FAKE_WALKS:-{\"workflow_runs\":[]}}";;
   *"/contents/"*) [ "${FAKE_CONTENTS_RC:-0}" = 0 ] || exit 1; [ -n "${FAKE_CONTENTS:-}" ] || FAKE_CONTENTS='[{"name":"j_6.ts","type":"file"},{"name":"j_76.ts","type":"file"},{"name":"j_80.ts","type":"file"},{"name":"fixtures","type":"dir"},{"name":"walk.mjs","type":"file"}]'; jqf "$@" <<< "$FAKE_CONTENTS";;
+  *"/reviews"*) jqf "$@" <<< "${FAKE_REVIEWS:-[]}";;   # P-893
+  *"/files"*) jqf "$@" <<< "${FAKE_FILES:-[]}";;   # P-893
   *"/pulls/"*) [ -n "${FAKE_PULL:-}" ] || FAKE_PULL='{"head":{"sha":"0123456789abcdef0123456789abcdef01234567","ref":"claude/x","repo":{"full_name":"o/r"}},"state":"open"}'; jqf "$@" <<< "$FAKE_PULL";;
   *"ci.yml/runs"*) jqf "$@" <<< "${FAKE_RUNS:-{\"workflow_runs\":[]}}";;
   *"rerun-failed-jobs"*) exit "${FAKE_RERUN_RC:-0}";;
@@ -259,6 +261,22 @@ for c in "$(ap o OWNER "looks good")" "$(ap o OWNER "Reviewer: Approve $F")" "$(
   rc=$(FAKE_COMMENTS="$c" act full)
   ok "full: refused on a head with no \"Reviewer: Approve <head>\" by the owner's account or a known reviewer (${c:0:70}): no run" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 0 ] && [ "$(calls rerun)" = 0 ] && grep -q 'only on a reviewed head' "$W/replies" && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
 done
+# P-893 (founder A578): claude[bot]'s GitHub review APPROVED on this exact head stands in for the line on a records-only or
+# tooling PR (the inline copy of claude-approve.sh's rule); never on app code, never for an older head.
+cr() { printf '[{"user":{"login":"claude[bot]"},"state":"%s","commit_id":"%s"}]' "$1" "$2"; }
+TF='[{"filename":"ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/x.sh"},{"filename":".github/workflows/x.yml"}]'
+rc=$(FAKE_COMMENTS="[]" FAKE_REVIEWS="$(cr APPROVED "$H")" FAKE_FILES="$TF" act full)
+ok "full (P-893): a tooling PR whose head claude[bot] APPROVED starts the run with no Approve line" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 1 ] && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
+rc=$(FAKE_COMMENTS="[]" FAKE_REVIEWS="$(cr APPROVED "$H")" FAKE_FILES='[{"filename":"ai-workers/problem-1-pathway-setup-and-form-filling/product/STATE.md"}]' act full)
+ok "full (P-893): a records-only PR whose head claude[bot] APPROVED starts the run" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 1 ] && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
+rc=$(FAKE_COMMENTS="[]" FAKE_REVIEWS="$(cr APPROVED "$F")" FAKE_FILES="$TF" act full)
+ok "full (P-893): claude[bot]'s approval of an older commit is refused" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 0 ] && grep -q 'only on a reviewed head' "$W/replies" && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
+rc=$(FAKE_COMMENTS="[]" FAKE_REVIEWS="$(cr APPROVED "$H")" FAKE_FILES='[{"filename":"ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/x.ts"}]' act full)
+ok "full (P-893 (2)): an app-code PR with only claude[bot]'s approval of the head is refused" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 0 ] && grep -q 'only on a reviewed head' "$W/replies" && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
+rc=$(FAKE_COMMENTS="[]" FAKE_REVIEWS="$(cr APPROVED "$H" | jq -c '. + [{"user":{"login":"claude[bot]"},"state":"CHANGES_REQUESTED","commit_id":"'$H'"}]')" FAKE_FILES="$TF" act full)
+ok "full (P-893): claude[bot]'s later CHANGES_REQUESTED on the head wins" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 0 ] && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
+rc=$(FAKE_COMMENTS="[]" FAKE_REVIEWS='[{"user":{"login":"someone"},"state":"APPROVED","commit_id":"'$H'"}]' FAKE_FILES="$TF" act full)
+ok "full (P-893): another account's GitHub approval does not count" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 0 ] && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
 rc=$(FAKE_REVIEWERS="other helper" FAKE_COMMENTS="$(ap helper COLLABORATOR "Reviewer: Approve $H")" act full)
 ok "full: a known reviewer's (REVIEWERS) Approve of the head lets the run start" "$([ "$rc" = 0 ] && [ "$(calls dispatches)" = 1 ] && echo 1 || echo 0)" "rc $rc; $(cat "$W/replies")"
 ok "full: the PR's comments are only counted, never echoed" "$(! grep -qi 'approve 0123' "$W/replies" && echo 1 || echo 0)" "$(cat "$W/replies")"

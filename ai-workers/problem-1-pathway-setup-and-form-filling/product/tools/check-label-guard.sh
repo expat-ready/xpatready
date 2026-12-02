@@ -21,6 +21,7 @@ case "$m $u" in
     case "$u" in *page=1) cat "$FX/comments.json";; *) echo '[]';; esac;;
   "GET "*/pulls/1052) cat "$FX/pull.json" 2>/dev/null || echo '{}';;
   "GET "*/reviews*page=1) cat "$FX/reviews.json";;
+  "GET "*/files*page=1) cat "$FX/files.json" 2>/dev/null || echo '[]';;   # P-893: claude-approve.sh reads the PR's files
   "GET "*) echo '[]';;
   "DELETE "*/labels/review%3A%20approved) echo "DELETE label" >> "$FX/log"; echo '[]';;
   "POST "*/comments) echo "POST comment $(echo "$d" | jq -r .body | head -1)" >> "$FX/log"; echo "$d" | jq -r .body > "$FX/body"; echo '{}';;
@@ -250,4 +251,27 @@ ok "A552: ... pushed by an account whose comment would not count (NONE): the lab
 jq -n --arg b "Reviewer: Approve $c1" '[{user: {login: "o"}, author_association: "COLLABORATOR", body: $b}]' > "$T/fx/branch.json"
 REVIEW_BRANCH="$T/bin/rb" guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c1")"
 ok "A552: ... naming the old head only: the label comes off" "$(removed)" "$out / $log"
+# P-893 (founder A578, 2 Dec): claude[bot]'s APPROVED review counts on a records-only or tooling PR, on the head itself only;
+# never on app code, never through the write-access review clause, never across a walk back over merges of main.
+clr() { jq -n --arg h "$1" --arg a "${2:-NONE}" '[{user: {login: "claude[bot]"}, state: "APPROVED", commit_id: $h, author_association: $a}]'; }
+TOOLF='[{"filename":"ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/x.sh"},{"filename":".github/workflows/x.yml"}]'
+echo "$TOOLF" > "$T/fx/files.json"
+guard "$c1" "$c2" "$label" "[]" "$(clr "$c2")"
+ok "P-893: a tooling PR whose head claude[bot] APPROVED keeps the label (no Approve line)" "$(kept)" "exit $r, $out / $log"
+echo '[{"filename":"ai-workers/problem-1-pathway-setup-and-form-filling/product/STATE.md"}]' > "$T/fx/files.json"
+guard "$c1" "$c2" "$label" "[]" "$(clr "$c2")"
+ok "P-893: a records-only PR whose head claude[bot] APPROVED keeps the label" "$(kept)" "exit $r, $out / $log"
+echo "$TOOLF" > "$T/fx/files.json"
+guard "$c1" "$c2" "$label" "[]" "$(clr "$c1")"
+ok "P-893: claude[bot] approved an older commit only (a new push voids it): the label comes off" "$(removed)" "exit $r, $out / $log"
+guard "$c1" "$pure" "$label" "[]" "$(clr "$c1")"
+ok "P-893: claude[bot]'s approval never carries over a pure merge of main (exact head only): the label comes off" "$(removed)" "exit $r, $out / $log"
+echo '[{"filename":"a.txt"},{"filename":"ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/x.ts"}]' > "$T/fx/files.json"
+guard "$c1" "$c2" "$label" "[]" "$(clr "$c2")"
+ok "P-893 (2): an app-code PR with only claude[bot]'s approval of the head loses the label" "$(removed)" "exit $r, $out / $log"
+guard "$c1" "$c2" "$label" "[]" "$(clr "$c2" COLLABORATOR)"
+ok "P-893 (2): ... even when claude[bot]'s review carries write access (never the reviewer clause)" "$(removed)" "exit $r, $out / $log"
+guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c2")" "$(clr "$c2")"
+ok "P-893: app code with the reviewer's Approve line on the head keeps the label (unchanged)" "$(kept)" "exit $r, $out / $log"
+rm -f "$T/fx/files.json"
 finish
