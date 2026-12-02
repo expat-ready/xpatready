@@ -112,3 +112,38 @@ Breaker: 3 Major
   - Other groups do not help: the tasks have no public address and sit behind their own group, which admits only the load balancer.
 
 Breaker: 1 Major
+
+## Round 3 (bb9d0d047, diff `cbd47527d..bb9d0d047`; working tree eeec3aafe, CDK files identical)
+
+**Method:** I re-ran every plant from rounds 1 and 2, then added new plants aimed at the allow list. `npm test` gives 175 pass and 0 fail.
+
+**Fixed (each plant now gives a finding):**
+- R2-M1: `Fn::Transform` in a resource's Properties or beside Type, and a top-level `Transform` (a macro or `AWS::LanguageExtensions`).
+- R2-m1: an attribute wrapped in `Fn::Select`, and a duplicate key such as `idle_timeout` or the X-Forwarded-For mode.
+- R2-m2: a geo restriction, wrapped or not.
+
+**Major**
+- **R3-M1. `Fn::Select` over a literal list is allowed anywhere, so it can replace a whole `Properties` block. The load balancer's group then reads as having no inline ingress.**
+  - What I did: `t.Resources.AppLbSg4B09523E.Properties = {"Fn::Select": [0, [{...Properties, SecurityGroupIngress: [{IpProtocol: "-1", CidrIp: "0.0.0.0/0"}]}]]}`.
+  - Expected: a finding. Actual: `edgeFindings`, `exposureFindings`, and the type, bypass, resource-policy and region guards all return `[]`.
+  - Why: the check reads `sg.Properties.SecurityGroupIngress` as undefined, which means "no inline rules". The real prefix-list rule is still a separate resource, so the count passes.
+  - Unconfirmed: that CloudFormation resolves an intrinsic at the root of `Properties`. AWS's pages were not readable from this lane. The same position with `Fn::If` is refused by the allow list now. I tried the same wrapper on the other resources the check reads; each fails closed:
+    - The load balancer, the listener, the forward rule, the separate ingress and `DistributionConfig` all give findings.
+    - So the group's inline ingress is the one open case. The task group would be a second, but it is unreachable.
+  - CDK writes `Fn::Select` only over `Fn::Split` (14) or `Fn::GetAZs` (12) in both edge stacks. I counted this on the PR head.
+  - The check should:
+    - Allow `Fn::Select` only when its list is an `Fn::Split` or an `Fn::GetAZs`.
+    - Refuse any intrinsic as a resource's whole `Properties` or as the whole value of a property it reads.
+
+**Minor**
+- **R3-m1. An `Fn::Transform` entry directly under `Resources` (its logical id is "Fn::Transform") is missed by `edgeFindings`.** The intrinsic walk looks inside each resource but never at the ids themselves. `typeFindings` refuses it, because the entry has no Type, so the estate still holds. `edgeFindings` should refuse any `Resources` key that starts with `Fn::`.
+
+**Held in round 3:**
+- **Intrinsic keys:** `Fn::Transform` as a key beside Type is caught. `Metadata`, `DependsOn`, `DeletionPolicy`/`UpdateReplacePolicy` set to Retain, and `UpdatePolicy` change no rule on the group, so they are not findings.
+- **`Fn::Select` in other positions:** wrapping the inline ingress list, an inline ingress element, a forward-rule condition, a TLS value (`*`), the listener's or rule's whole `Properties`, or `DistributionConfig` is caught.
+- **`Ref AWS::NoValue`:** used as the ingress list, a condition's `Field`, the 426 rule's only condition, or a third forward condition, it is caught. Each fails closed.
+- **Parameters:** a planted SSM-backed parameter used as the origin header value on both sides is caught. So is a parameter given as the load balancer's group.
+- **Composed or guessable header values:** `Fn::Join` making `*`, a known string on both sides, the `Fn::Select` index 0 (the guessable ARN prefix), and `AWS::StackName` in place of `AWS::StackId` are all caught. The value must be exactly the stack id's GUID on both sides.
+- **Outputs:** an export of the GUID only shows it to people who can already read the account. That is the limit the row already states.
+
+Breaker: 1 Major
