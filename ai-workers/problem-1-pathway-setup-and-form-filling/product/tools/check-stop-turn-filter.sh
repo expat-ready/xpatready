@@ -17,6 +17,8 @@ ok "founder turn: P-478 (the reply's wording) still blocks" "$(jq -r .block <<<"
 ok "founder turn: A468 and P-756 do not block" "$(jq -r .block <<<"$o" | grep -qE 'A468|P-756' || echo 1)" "$o"
 ok "founder turn: they are named in a deferred note" "$(jq -r .notes <<<"$o" | grep -q '2 rule item(s) wait for the next 30-min check' && echo 1)" "$o"
 ok "founder turn: the continuation line stays with its entry (STATE TOO BIG not counted apart)" "$(jq -r .notes <<<"$o" | grep -q '^A572: 2 ' && echo 1)" "$o"
+R3=$'- Rule LR-155: scratch over cap.\nRule P-771: (ENF-771) the reply blames machines without a number.\n'; o=$(printf '%s' "$R3" | python3 -I "$F" --transcript "$T/t.jsonl" --state "$T/s" --now 1000)
+ok "founder turn: P-771 (no leading dash) is its own entry and still blocks" "$(jq -r .block <<<"$o" | grep -q '^Rule P-771' && ! jq -r .block <<<"$o" | grep -q LR-155 && echo 1)" "$o"
 # 2. A check turn: every line blocks the first time, none within DEDUP_MIN, all again after it.
 tr_with "Yes, build it" "run lead-watch; read STATE Start here"; o=$(run 2000)
 ok "check turn: all three lines block the first time" "$(jq -r .block <<<"$o" | grep -c '^- Rule' | grep -qx 3 && echo 1)" "$o"

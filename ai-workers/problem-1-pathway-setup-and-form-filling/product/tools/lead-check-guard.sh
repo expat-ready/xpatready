@@ -76,7 +76,8 @@ print(n)' "$tp" 2>/dev/null)
   bc="${fc%/*}/b197-blocks.$(printf '%s' "$tp" | cksum | cut -d' ' -f1).${pos:-0}"
   if [ -z "$out" ]; then rm -f "$bc" 2>/dev/null
   else bn=$(( $(cat "$bc" 2>/dev/null || echo 0) + 1 )); mkdir -p "${fc%/*}" 2>/dev/null; echo "$bn" > "$bc" 2>/dev/null
-    if [ "$bn" -gt "${B197_MAX:-2}" ]; then rm -f "$bc" 2>/dev/null; out=""; gave="${gave:+$gave; }B197: this check ends with the app view still stale after ${B197_MAX:-2} blocks. Tell the founder: lanes were not read this check (A572)."; fi
+    if [ "$bn" -gt "${B197_MAX:-2}" ]; then out="";   # the counter stays: later stops in this turn pass too (review on #4619)
+      gave="${gave:+$gave; }B197: this check ends with the app view still stale after ${B197_MAX:-2} blocks. Tell the founder: lanes were not read this check (A572)."; fi
   fi
   if [ -n "$out" ]; then
     jq -n --arg r "$out" '{decision:"block",reason:("Rule B197: this is a 30-minute check and the app view is stale (founder A110). Fix: read every lane before you stop.\n" + $r + "\nIf the page cannot be read, save its UNREADABLE line and ask the founder to sign in.")}'
