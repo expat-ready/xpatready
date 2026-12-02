@@ -473,6 +473,9 @@ const ORIGIN_VALUE = { "Fn::Select": [2, { "Fn::Split": ["/", { Ref: "AWS::Stack
  *  else is refused by edgeFindings, never read as absent (break R2-M1). */
 export const EDGE_SECTIONS = ["AWSTemplateFormatVersion", "Description", "Metadata", "Parameters", "Outputs", "Rules", "Resources"];
 export const EDGE_INTRINSICS = ["Fn::Join", "Fn::GetAtt", "Fn::Select", "Fn::Split", "Fn::GetAZs"];
+/** An Fn::Select's argument as CDK writes it: [index, {Fn::Split: ...}] or [index, {Fn::GetAZs: ...}] (break R3-M1). */
+const selectsComputed = (v: unknown) => Array.isArray(v) && v.length === 2 && typeof v[0] === "number" && !!v[1] && typeof v[1] === "object" && !Array.isArray(v[1])
+  && Object.keys(v[1]).length === 1 && ["Fn::Split", "Fn::GetAZs"].includes(Object.keys(v[1])[0]);
 
 /** PF-8cf edge mode (`-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`; lib/edge.ts): every rule of the
  *  row, read off the synthesized template. (1) Origin locked: the load balancer's security groups admit exactly one rule,
@@ -492,16 +495,25 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
   const out = domainlessFindings(t);
   if (!PREFIX_LIST_PATTERN.test(prefixList)) out.push(`the expected prefix list ${json(prefixList)} is not a prefix list id`);
   // (0) break M2, M3, R2-M1: a value this check cannot read is refused, never read as empty. An allow list, not a list of
-  // the forbidden: the template's top-level sections are the five CDK writes (no Transform: a macro or AWS::Include would
+  // the forbidden: the template's top-level sections are those CDK writes (no Transform: a macro or AWS::Include would
   // rewrite the template at deploy, after every guard; no Conditions), and every intrinsic in a resource is one CDK
   // writes here (EDGE_INTRINSICS); Fn::If, Fn::Sub, Fn::ImportValue, Fn::FindInMap, Fn::Transform and any other is a finding.
   for (const k of Object.keys(t)) if (!EDGE_SECTIONS.includes(k)) out.push(`a top-level ${k} section: edge mode is read as written (no transform, condition or mapping)`);
   const intrinsics = (x: unknown, found: Set<string>): Set<string> => {
     if (Array.isArray(x)) x.forEach((v) => intrinsics(v, found));
-    else if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) { if (k.startsWith("Fn::") && !EDGE_INTRINSICS.includes(k)) found.add(k); intrinsics(v, found); }
+    else if (x && typeof x === "object") for (const [k, v] of Object.entries(x)) {
+      if (k.startsWith("Fn::") && !EDGE_INTRINSICS.includes(k)) found.add(k);
+      // break R3-M1: Fn::Select only over what CDK selects from (Fn::Split, Fn::GetAZs), never over a literal list,
+      // which could hide a whole value (a group's Properties with an open rule) from every read
+      if (k === "Fn::Select" && !selectsComputed(v)) found.add("Fn::Select over a literal list");
+      intrinsics(v, found);
+    }
     return found;
   };
   for (const [id, r] of Object.entries((t.Resources ?? {}) as Record<string, Res & { Condition?: unknown }>)) {
+    if (id.startsWith("Fn::")) out.push(`${id}: an intrinsic under Resources, not a resource`); // break R3-m1
+    const p = r.Properties as Record<string, unknown> | undefined;
+    if (p !== undefined && (typeof p !== "object" || Array.isArray(p) || Object.keys(p).some((k) => k.startsWith("Fn::") || k === "Ref"))) out.push(`${id}: its Properties are an intrinsic, which this check cannot read`); // break R3-M1
     for (const fn of intrinsics(r, new Set())) out.push(`${id}: a ${fn} value, which this check cannot read`);
     if (r.Condition !== undefined) out.push(`${id}: a resource made only under a condition`);
   }

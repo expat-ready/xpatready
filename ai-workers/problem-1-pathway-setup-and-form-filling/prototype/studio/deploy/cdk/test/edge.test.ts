@@ -281,3 +281,12 @@ test("PF-8cf fail (break R2-m1, R2-m2): a load balancer attribute wrapped in Fn:
   caught("xr-staging", "no geo restriction", (t) => set(dist(t), "Restrictions", { "Fn::Select": [0, [{ GeoRestriction: { RestrictionType: "whitelist", Locations: ["CA"] } }]] }));
   caught("xr-staging", "no geo restriction", (t) => set(dist(t), "Restrictions", { GeoRestriction: { RestrictionType: "none" } }));
 });
+
+test("PF-8cf fail (break R3-M1, R3-m1; review R3-1): Fn::Select over a literal list (a group's whole Properties), Properties as an intrinsic, an Fn:: key under Resources, an intrinsic inside a list", () => {
+  caught("xr-production", "Fn::Select over a literal list", (t) => { const sg = t.Resources![lbSgId(t)]; sg.Properties = { "Fn::Select": [0, [{ ...sg.Properties, SecurityGroupIngress: [{ IpProtocol: "-1", CidrIp: "0.0.0.0/0" }] }]] }; });
+  caught("xr-production", "its Properties are an intrinsic", (t) => { const sg = t.Resources![lbSgId(t)]; sg.Properties = { "Fn::Select": [0, [sg.Properties]] }; });
+  caught("xr-staging", "its Properties are an intrinsic", (t) => { t.Resources![lbSgId(t)].Properties = { Ref: "AWS::NoValue" }; });
+  caught("xr-staging", "Fn::Select over a literal list", (t) => set(dist(t), "Comment", { "Fn::Select": [0, ["a", "b"]] }));
+  caught("xr-production", "an intrinsic under Resources", (t) => { (t.Resources as J)["Fn::Transform"] = { Name: "AWS::Include", Parameters: { Location: "s3://b/x.yaml" } }; });
+  caught("xr-production", "a Fn::If value", (t) => set(dist(t), "CacheBehaviors.0.AllowedMethods", ["GET", { "Fn::If": ["c", "HEAD", "PUT"] }]));
+});
