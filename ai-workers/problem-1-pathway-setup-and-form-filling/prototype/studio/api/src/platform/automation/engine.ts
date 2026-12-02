@@ -27,6 +27,12 @@ export const STEP_QUEUE = "automation.step";
 export const stepJobKey = (stepRunId: string) => `auto.step:${stepRunId}`;
 /** PF-20f n3: the one job queued again at the step's time when its first job came early (the outbox key stays stepJobKey). */
 export const stepDueJobKey = (stepRunId: string) => `auto.step:${stepRunId}:due`;
+/** Sample (PF-20f review I1): how far back a switch-off looks for a step whose message the outbox still holds, in any
+ *  run of the recipe (one that ended "last step done" included). The daily limit holds a message until the next day's
+ *  sweep, so 14 days covers a long outage; an older held message is left to the outbox's own rules. */
+export const HELD_WINDOW_DAYS = 14;
+/** What ended a run when a module says so (endRunsFor): one line, at most 200 characters ("replied", "lead closed"). */
+const ExitReason = z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "one line");
 /** The engine's own actor on audit lines (a step skipped, a run ended by the Conductor). */
 const SYSTEM = "system:automation";
 /** Why a run ended (AG-2-31 rule 8, plus the engine's own two). */
@@ -113,7 +119,7 @@ export class Automation {
       let ended: string[] = [], cancelled: string[] = [], withdrawn = 0;
       // Off always ends what still runs, even when already off (break M1); enrol holds this row FOR SHARE meanwhile.
       if (!on) ({ ended, cancelled, withdrawn } = await this.#endRuns(tx, firmId, { recipeId: r.id }, EXIT.RECIPE_OFF, STEP_REASON.RECIPE_OFF, by));
-      if (r.on !== on || ended.length) {
+      if (r.on !== on || ended.length || withdrawn) {
         if (r.on !== on) await tx.autoRecipe.update({ where: { id: r.id }, data: { on, updatedAt: now, updatedBy: by } });
         const queued = cancelled.length + withdrawn;
         await this.d.audit.record(tx, { firmId, actor: by, action: on ? "automation.recipe.on" : "automation.recipe.off", entity: "plat_auto_recipe", entityKey: r.id,
@@ -122,7 +128,7 @@ export class Automation {
       }
       return { ended, cancelled, withdrawn };
     }));
-    for (const id of out.cancelled) await this.d.jobs.cancel(stepJobKey(id));
+    await this.cancelJobs(out.cancelled);   // review N1: both keys, the job at its time included
     return { key, on, endedRuns: out.ended.length, cancelledSteps: out.cancelled.length + out.withdrawn };
   }
 
@@ -181,7 +187,10 @@ export class Automation {
   /** Ends a person's running runs (a goal met: a reply, a booking, won, lost; AG-2-31 rule 8) in the caller's
    *  transaction; returns the step runs whose jobs to cancel after the commit (cancelJobs). */
   async endRunsFor(tx: Tx, firmId: string, subject: Subject, reason: string): Promise<string[]> {
-    return (await this.#endRuns(tx, firmId, { subject }, reason, STEP_REASON.RUN_ENDED, SYSTEM)).cancelled;
+    // Review N2: a reason that is not one short line is refused before any SQL (a programming error, named).
+    const why = ExitReason.safeParse(reason);
+    if (!why.success) throw new RangeError(`endRunsFor: the reason must be one line of 1-200 characters (${why.error.issues[0]?.message ?? "invalid"})`);
+    return (await this.#endRuns(tx, firmId, { subject }, why.data, STEP_REASON.RUN_ENDED, SYSTEM)).cancelled;
   }
   async cancelJobs(stepRunIds: string[]): Promise<void> { for (const id of stepRunIds) { await this.d.jobs.cancel(stepJobKey(id)); await this.d.jobs.cancel(stepDueJobKey(id)); } }
 
@@ -197,7 +206,9 @@ export class Automation {
   async #quiet(tx: Tx, firmId: string, subject: Subject): Promise<string | null> {
     const check = this.d.registry.quietCheck(subject.kind);
     if (!check) return STEP_REASON.QUIET_UNKNOWN;
-    return (await check(tx, firmId, subject.id)) ? STEP_REASON.QUIET : null;
+    // Review N3: only an explicit false is "not quiet"; true is quiet, anything else (a person the module cannot find) unknown.
+    const said: unknown = await check(tx, firmId, subject.id);
+    return said === false ? null : said === true ? STEP_REASON.QUIET : STEP_REASON.QUIET_UNKNOWN;
   }
 
   /** Locks the running runs FOR UPDATE in id order (n2: every path locks a run before its steps, and runs in one order,
@@ -214,16 +225,22 @@ export class Automation {
   async #endRuns(tx: Tx, firmId: string, of: RunsOf, exit: string, stepReason: string, actor: string): Promise<{ ended: string[]; cancelled: string[]; withdrawn: number }> {
     const now = this.#clock.now();
     const runs = await this.#lockRunning(tx, firmId, of);
-    if (!runs.length) return { ended: [], cancelled: [], withdrawn: 0 };
+    // Review I1: a switch-off goes on with no run left running: a run that just ended "last step done" (its step sent
+    // while this waited for the run's lock) can still have its message held in the outbox.
+    if (!runs.length && !("recipeId" in of)) return { ended: [], cancelled: [], withdrawn: 0 };
     // n1: the steps first. A step being sent holds its run, so the lock above waited for it; this UPDATE then reads it
     // SUCCESS and leaves it, and the read below (a fresh statement) sees its outbox row. A step awaiting approval is
     // closed too (review m5).
-    const cancelled = (await tx.autoStepRun.updateManyAndReturn({ where: firmScope(firmId, { runId: { in: runs }, state: { in: ["QUEUED", "AWAITING_APPROVAL"] as ("QUEUED" | "AWAITING_APPROVAL")[] } }), data: { state: "CANCELLED", reason: stepReason, doneAt: now }, select: { id: true } })).map((s) => s.id);
-    // Then a step handed to the outbox whose message still waits there (the daily limit, not yet sent) is withdrawn (break M2).
-    const handed = (await tx.autoStepRun.findMany({ where: firmScope(firmId, { runId: { in: runs }, state: "SUCCESS" as const, outboxId: { not: null } }), select: { outboxId: true } })).map((s) => s.outboxId as string);
+    const cancelled = !runs.length ? [] : (await tx.autoStepRun.updateManyAndReturn({ where: firmScope(firmId, { runId: { in: runs }, state: { in: ["QUEUED", "AWAITING_APPROVAL"] as ("QUEUED" | "AWAITING_APPROVAL")[] } }), data: { state: "CANCELLED", reason: stepReason, doneAt: now }, select: { id: true } })).map((s) => s.id);
+    // Then a step handed to the outbox whose message still waits there (the daily limit, not yet sent) is withdrawn (break
+    // M2). A switch-off looks in every run of the recipe, whatever its state, over HELD_WINDOW_DAYS (review I1); a goal met
+    // looks in the runs it ends.
+    const since = new Date(now.getTime() - HELD_WINDOW_DAYS * 24 * 60 * 60_000);
+    const handedOf = "recipeId" in of ? { run: firmScope(firmId, { recipeId: of.recipeId }), doneAt: { gte: since } } : { runId: { in: runs } };
+    const handed = (await tx.autoStepRun.findMany({ where: firmScope(firmId, { ...handedOf, state: "SUCCESS" as const, outboxId: { not: null } }), select: { outboxId: true } })).map((s) => s.outboxId as string);
     const withdrawn = handed.length ? await this.d.messages.withdrawQueued(tx, firmId, handed, `CANCELLED: ${stepReason}`) : 0;
     // n1: the ended runs are the ones this UPDATE changed.
-    const ended = await tx.autoRun.updateManyAndReturn({ where: firmScope(firmId, { id: { in: runs }, state: "RUNNING" as const }), data: { state: "ENDED", exitReason: exit, endedAt: now }, select: { id: true, recipe: { select: { key: true } } } });
+    const ended = !runs.length ? [] : await tx.autoRun.updateManyAndReturn({ where: firmScope(firmId, { id: { in: runs }, state: "RUNNING" as const }), data: { state: "ENDED", exitReason: exit, endedAt: now }, select: { id: true, recipe: { select: { key: true } } } });
     for (const r of ended) await this.#ranEnd(tx, firmId, r.id, r.recipe.key, exit, actor);
     return { ended: ended.map((r) => r.id), cancelled, withdrawn };
   }
