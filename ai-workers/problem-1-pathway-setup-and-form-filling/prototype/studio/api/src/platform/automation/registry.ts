@@ -2,7 +2,7 @@
 // start-up (the front office its four lead recipes, FO-12b); a firm's copy (auto_recipe and its steps) is made from it on
 // first read and keeps only the firm's on/off and each step's wording, timing and mode. A key registered twice stops the
 // start-up; a firm's recipe no module registers is never run. A step is one message in R1.36's slice (tasks, reminders
-// and assignment as step actions are later parts).
+// and assignment as step actions are later parts). PF-20f n6: each kind of person's owner registers its quiet check.
 import { z } from "zod";
 
 /** Sample (AG-2-31 rule 2): steps per recipe in Release 1 (the library's longest has three; no builder adds more). */
@@ -39,8 +39,17 @@ export const RecipeDef = z.strictObject({
 export type RecipeDef = z.input<typeof RecipeDef>;
 export type Recipe = z.output<typeof RecipeDef>;
 
+/** Who a step may go to (the engine's EnrolShape): a front-office person or a case party, never staff. */
+export const SubjectKind = z.enum(["FO_PERSON", "CASE_PARTY"]);
+export type SubjectKind = z.infer<typeof SubjectKind>;
+/** PF-20f n6 (AG-2-59 rules 2, 17; AG-2-31 rules 4, 5): true when the person is quiet ("Not started"), read in the
+ *  engine's transaction. The module that owns the person registers it (the front office for FO_PERSON); the engine reads
+ *  no person table itself, so no recipe has to know about imports (AG-2-59 §2). */
+export type QuietCheck = (tx: unknown, firmId: string, subjectId: string) => Promise<boolean>;
+
 export class AutomationRegistry {
   readonly #recipes = new Map<string, Recipe>();
+  readonly #quiet = new Map<SubjectKind, QuietCheck>();
 
   /** Registers one recipe. A key registered twice throws, naming the key and both modules (the start-up stops). */
   register(def: RecipeDef): Recipe {
@@ -49,6 +58,14 @@ export class AutomationRegistry {
     this.#recipes.set(r.key, r);
     return r;
   }
+  /** Registers the quiet check for one kind of person (once: a second one stops the start-up). A kind with none is
+   *  never enrolled and its steps never send (fail closed: "quiet state unknown"). */
+  registerQuiet(kind: SubjectKind, check: QuietCheck): void {
+    const k = SubjectKind.parse(kind);
+    if (this.#quiet.has(k)) throw new Error(`automation: the quiet check for ${k} is registered twice: one owner per kind of person`);
+    this.#quiet.set(k, check);
+  }
+  quietCheck(kind: string): QuietCheck | undefined { return this.#quiet.get(kind as SubjectKind); }
   get(key: string): Recipe | undefined { return this.#recipes.get(key); }
   has(key: string): boolean { return this.#recipes.has(key); }
   list(): Recipe[] { return [...this.#recipes.values()].sort((a, b) => a.key.localeCompare(b.key)); }
