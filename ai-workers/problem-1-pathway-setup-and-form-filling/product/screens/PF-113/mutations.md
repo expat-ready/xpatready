@@ -1,6 +1,6 @@
 # PF-113 part 1: the mutation runner (copy for the next session)
 
-Run from the repository root: `MUT_TIMEOUT=300 python3 <this script saved as run.py> [index ...]`. Each entry applies one change, runs tests/check_pf113_maintenance.ts, prints the failing checks, and restores the file. Never commit while it runs (the tree holds a mutated file). Last full run: indexes 0-12 on the round-2 code (see the hand-over commit); 13-21 (the round-2 fixes' own mutations) not yet run; index 3 ("the French message optional") now passes by design and is replaced by index 17 (the guard's schema).
+Run from the repository root: `MUT_TIMEOUT=300 python3 <this script saved as run.py> [index ...]`. Each entry applies one change, runs tests/check_pf113_maintenance.ts, prints the failing checks, and restores the file. Never commit while it runs (the tree holds a mutated file). Indexes 13-21 run at 69dfb492b, each exit 1; 22-24 are the round-2 fixes' own. Last full run: indexes 0-12 on the round-2 code (see the hand-over commit); 13-21 (the round-2 fixes' own mutations) not yet run; index 3 ("the French message optional") now passes by design and is replaced by index 17 (the guard's schema).
 
 ```python
 import subprocess, shutil, re, sys, os
@@ -30,6 +30,9 @@ muts=[
  ("MM1","guard.ts: no Retry-After ceiling",G,'String(Math.min(RETRY_CEIL_S, Math.max(','String((Math.max('),
  ("MM5","state.ts: the before's end in the database's spelling",ST,'before: { ...r.prior, estimatedEnd: isoText(r.prior.estimatedEnd) }','before: r.prior'),
  ("MM8","rollback.sql: no refusal while maintenance is on",RB,"RAISE EXCEPTION 'PF-113 rollback: maintenance mode is on;","RAISE NOTICE 'PF-113 rollback: maintenance mode is on;"),
+ ("MM6","state.ts: callers do not wait for the read in flight (R2-I1)",ST,'    if (this.reading) return this.reading;\n',''),
+ ("MM6","state.ts: a timed-out read stays out for ever (R2-N2)",ST,'(this.out && this.now() - this.outAt < OUT_FORGET_MS)','this.out'),
+ ("MM8","rollback.sql: the refusal's check in one AND again (R2-N1)",RB,"IS NOT NULL THEN\n    IF EXISTS (SELECT 1 FROM plat_maintenance_current() c WHERE c.is_on) THEN","IS NOT NULL AND EXISTS (SELECT 1 FROM plat_maintenance_current() c WHERE c.is_on) THEN\n    IF true THEN"),
 ]
 only=sys.argv[1:]
 for i,(rule,name,f,a,b) in enumerate(muts):

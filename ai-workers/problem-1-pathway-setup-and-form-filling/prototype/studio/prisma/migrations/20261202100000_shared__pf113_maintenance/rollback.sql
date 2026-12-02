@@ -3,10 +3,15 @@
 -- plat_maintenance_* functions, the trigger function and both tables; then this folder's row in _prisma_migrations, when the table exists.
 -- Nothing else was changed. Refused while maintenance mode is on (breaker m7: the running app would keep every firm and
 -- client route closed with no console route left to open them): turn it off first.
+-- Run it in one transaction that stops at the first error: psql -v ON_ERROR_STOP=1 -1 -f rollback.sql (breaker round 2 n3:
+-- plain psql -f prints the refusal and carries on). A second run changes nothing (review round 2 Nit 1).
 DO $$ BEGIN
   -- Read through the definer: under FORCE ROW LEVEL SECURITY a runner without BYPASSRLS would see no row and pass.
-  IF to_regprocedure('public.plat_maintenance_current()') IS NOT NULL AND EXISTS (SELECT 1 FROM plat_maintenance_current() c WHERE c.is_on) THEN
-    RAISE EXCEPTION 'PF-113 rollback: maintenance mode is on; turn it off (POST /api/system/maintenance) before rolling back';
+  -- Nested, not AND: the call is resolved when the whole condition is planned, so it must not be reached once dropped.
+  IF to_regprocedure('public.plat_maintenance_current()') IS NOT NULL THEN
+    IF EXISTS (SELECT 1 FROM plat_maintenance_current() c WHERE c.is_on) THEN
+      RAISE EXCEPTION 'PF-113 rollback: maintenance mode is on; turn it off (POST /api/system/maintenance) before rolling back';
+    END IF;
   END IF;
 END $$;
 DO $$

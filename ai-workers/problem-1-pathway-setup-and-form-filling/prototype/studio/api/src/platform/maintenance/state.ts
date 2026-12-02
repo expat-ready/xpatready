@@ -3,7 +3,10 @@
 //   definer any session may call) once the last read is REFRESH_MS old (Sample 4 s), and a read counts as failed after
 //   READ_TIMEOUT_MS (Sample 1 s; the definer itself gives up a lock wait sooner, lock_timeout 900 ms, so its connection
 //   goes back to the pool): a change made on another process is seen within 5 seconds, the row's figure. A new read never
-//   starts while an earlier one is still out (breaker M1: a hung read must not take a second connection, then a tenth).
+//   starts while an earlier one is still out (breaker M1: a hung read must not take a second connection, then a tenth),
+//   for at most OUT_FORGET_MS (round-2 Nit 2 / breaker n2: a read hung on a lost connection must not freeze the state);
+//   while a read has not yet answered or timed out, every caller waits for that same read (round-2 Important R2-I1: a
+//   fresh process starting during maintenance must not answer off before its first read).
 //   A change made here is seen at once (put), and a read that started before it can never undo it (a version count;
 //   review Nit 1). When a read fails it keeps the last value it read and logs it: a database error never opens or closes
 //   every route. Before any read has worked it answers off (the platform's usual state), logged the same way.
@@ -35,6 +38,8 @@ export const TOGGLE_KEY = "system/maintenance-mode:toggle";
 export const REFRESH_MS = 4_000;
 /** Sample: how long the guard waits for one read before it keeps the last value (a hung database never holds every request). */
 export const READ_TIMEOUT_MS = 1_000;
+/** Sample: how long a timed-out read may still be out before the cache asks again anyway (one more connection at most every 10 s). */
+export const OUT_FORGET_MS = 10_000;
 /** Sample: the latest estimated end, in days from now (breaker m4: a year 9999 end promised nothing). */
 export const END_MAX_DAYS = 30;
 /** Sample: the longest message, in characters, each language. */
@@ -50,11 +55,13 @@ export class MaintenanceCache {
   private readAt = Number.NEGATIVE_INFINITY;
   private reading: Promise<MaintenanceView> | null = null;
   private out: Promise<unknown> | null = null;
+  private outAt = Number.NEGATIVE_INFINITY;
   private version = 0;
   constructor(private readonly read: () => Promise<MaintenanceView>, private readonly now: () => number, private readonly timeoutMs = READ_TIMEOUT_MS) {}
   /** The state, read again when the last read is REFRESH_MS old or more; one read at a time for every caller. */
   async get(): Promise<MaintenanceView> {
-    if (this.now() - this.readAt < REFRESH_MS || this.out) return this.last ?? OFF;
+    if (this.reading) return this.reading;
+    if (this.now() - this.readAt < REFRESH_MS || (this.out && this.now() - this.outAt < OUT_FORGET_MS)) return this.last ?? OFF;
     const asked = this.version;
     this.reading ??= this.within().then((v) => { if (asked === this.version) this.last = v; return this.last ?? v; }, (e: unknown) => {
       logPort.warn("maintenance_read_failed", { kept: this.last ? (this.last.on ? "on" : "off") : "none (off)", error: e instanceof Error ? e.name : "error" });
@@ -68,7 +75,7 @@ export class MaintenanceCache {
     const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(`no answer within ${this.timeoutMs} ms`)), this.timeoutMs); });
     const read = this.read();
     const out = read.catch(() => undefined).finally(() => { if (this.out === out) this.out = null; });
-    this.out = out;
+    this.out = out; this.outAt = this.now();
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
   }
   /** A change made by this process: seen at once here (others within 5 seconds); a read already out cannot undo it. */

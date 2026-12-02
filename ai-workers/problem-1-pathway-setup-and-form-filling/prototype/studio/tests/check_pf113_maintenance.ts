@@ -82,7 +82,7 @@ const { Messages } = await import("../api/src/platform/messages/send/messages.ts
 const { MESSAGE_PORT } = await import("../api/src/features/platform-messages.ts");
 const feature = (await import("../api/src/features/platform-maintenance.ts")).default;
 const { MaintenanceGuard, closedDuringMaintenance } = await import("../api/src/platform/maintenance/guard.ts");
-const { MaintenanceCache, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY } = await import("../api/src/platform/maintenance/state.ts");
+const { MaintenanceCache, OUT_FORGET_MS, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY } = await import("../api/src/platform/maintenance/state.ts");
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
 wallUnscopedQueries();
 const apps: { close(): Promise<void> }[] = [];
@@ -201,8 +201,8 @@ try {
   const keptAgain = await cache.get();
   const fresh0 = new MaintenanceCache(async () => { throw new Error("connection refused"); }, () => 0);
   const none = await fresh0.get();
-  const many = new MaintenanceCache(async () => { reads++; await new Promise((r) => setTimeout(r, 20)); return { on: false, messageEn: null, messageFr: null, estimatedEnd: null }; }, () => 0);
-  const before = reads; await Promise.all([many.get(), many.get(), many.get()]);
+  const many = new MaintenanceCache(async () => { reads++; await new Promise((r) => setTimeout(r, 20)); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => 0);
+  const before = reads; const together = (await Promise.all([many.get(), many.get(), many.get()])).map((v) => v.on);
   let resolveSlow: (v: { on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: Date | null }) => void = () => undefined;
   const slowT = 0;
   const slow = new MaintenanceCache(() => new Promise((r) => { resolveSlow = r; }), () => slowT, 1000);
@@ -212,8 +212,9 @@ try {
   let hangT = 0; const hung = new MaintenanceCache(async () => { hangReads++; if (hangT > 0) return new Promise<never>(() => undefined); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => hangT, 50);
   await hung.get(); hangT = REFRESH_MS; const t0 = Date.now(), hungOn = await Promise.race([hung.get(), new Promise<{ on: false }>((r) => setTimeout(() => r({ on: false }), 1000))]), waited = Date.now() - t0;   // a read with no time limit would wait here for ever: it fails after 1 s
   hangT += REFRESH_MS; const hungAgain = await hung.get(); hangT += REFRESH_MS; await hung.get();
-  ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers off; concurrent callers share one read; a read that hangs counts as failed after its time limit (the last value, at once) and no second read starts while it is still out (breaker M1); a read that started before a change made here cannot undo it (review Nit 1)",
-    first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1 && hungOn.on && waited < 1000 && hungAgain.on && hangReads === 2 && afterRace.on, { first, kept, keptAgain, none, reads, hungOn, waited, hungAgain, hangReads, afterRace });
+  const readsWhileOut = hangReads; hangT = REFRESH_MS + OUT_FORGET_MS; await Promise.race([hung.get(), new Promise((r) => setTimeout(r, 200))]); const readsAfterForget = hangReads;
+  ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers off; concurrent callers share one read and all get its answer, on (review R2-I1: a fresh process never answers off before its first read); a read that hangs counts as failed after its time limit (the last value, at once) and no second read starts while it is still out (breaker M1), for at most OUT_FORGET_MS (review R2-N2, breaker n2); a read that started before a change made here cannot undo it (review Nit 1)",
+    first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1 && together.join() === "true,true,true" && readsWhileOut === 2 && readsAfterForget === 3 && hungOn.on && waited < 1000 && hungAgain.on && afterRace.on, { first, kept, keptAgain, none, reads, together, readsWhileOut, readsAfterForget, hungOn, waited, hungAgain, hangReads, afterRace });
   // ----------------------------------------------------------------------------------------------- turn off: MM5, MM1
   clock.t += REFRESH_MS;
   await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, reason: "Sample: on again, no end" } });
@@ -271,9 +272,10 @@ try {
   ok("PF-113 MM8 fail (breaker m7): the rollback is refused while maintenance mode is on, and changes nothing", refusedWhileOn && keptWhileOn, { refusedWhileOn, keptWhileOn });
   sqlOn(BACK, `select result from plat_maintenance_set(false, null, null, null, 'Sample: off for the rollback', 'staff:pf113')`);
   const rolledBack = (() => { try { psqlFile(BACK, join(MIG, NEW, "rollback.sql")); return true; } catch (e) { return String((e as { stderr?: unknown }).stderr ?? e).slice(0, 300); } })();
+  const rolledTwice = (() => { try { psqlFile(BACK, join(MIG, NEW, "rollback.sql")); return true; } catch (e) { return String((e as { stderr?: unknown }).stderr ?? e).slice(0, 300); } })();
   const gone = sqlOn(BACK, `select coalesce(to_regclass('plat_maintenance')::text, '-') || coalesce(to_regclass('plat_maintenance_event')::text, '-') || (select count(*) from pg_proc where proname like 'plat_maintenance%')`);
-  ok("PF-113 MM7/MM8 pass: after the rollback no role holds the key, both tables and every plat_maintenance function are gone",
-    rolledBack === true && holders(BACK) === "" && gone === "--0", { rolledBack, holders: holders(BACK), gone });
+  ok("PF-113 MM7/MM8 pass: after the rollback no role holds the key, both tables and every plat_maintenance function are gone; a second run of the rollback is harmless (review R2-N1)",
+    rolledBack === true && rolledTwice === true && holders(BACK) === "" && gone === "--0", { rolledBack, rolledTwice, holders: holders(BACK), gone });
   const again = (() => { try { psqlFile(BACK, join(MIG, NEW, "migration.sql")); return true; } catch (e) { return String((e as { stderr?: unknown }).stderr ?? e).slice(0, 300); } })();
   ok("PF-113 MM8 pass: the migration applies again after its rollback (the rollback left nothing behind)", again === true && holders(BACK) === "platform-owner" && shape(BACK) === "t|f|4", { again, holders: holders(BACK), shape: shape(BACK) });
   for (const d of all.filter((x) => x > NEW)) psqlFile(EMPTY, join(MIG, d, "migration.sql"));
