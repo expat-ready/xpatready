@@ -4,7 +4,7 @@
 * What it is: a client activates their portal account with a password: `POST /api/portal/invitations/:firmKey/:token/activate`, `ClientCredentialPort` (local scrypt, Sample; refusing Cognito adapter), one new table `platform_client_credential` (migration with rollback).
 * Refused: `gh api repos/expat-ready/xpatready/pulls -X POST` (draft PR) was denied by this cloud session's permission prompt, twice (once in a compound command, once alone). Not routed around (brief: commit the verdict here, ask the Lead).
 * Checks at this head: check_pf4pa_activation 46/0, check_pf4p_client_identity 67/0, check_pf12_walls 110/0, check_pf0p_ports 127/0, typecheck.mjs PASS (no new errors), graph.mjs exit 0, count-any 415 = base, pr-body-check PASS (one expected warning: no Completes line, not R1.62's last part).
-* Ask for the tech lead: open the draft PR from the branch with the body below (title: "runtime: R1.62 — PF-4pa part 1: a client activates their portal account with a password (migration)"), or tell this lane how it may open it. Reviewer and breaker verdicts (P-303: sign-in change) are added to this file on this branch as they come.
+* For the tech lead (information, not a request to act for this lane): the refusal is this session's own permission decision, so it goes back to the founder in this session; this lane does not ask another session to open the PR. Reviewer and breaker verdicts (P-303: a sign-in change) go in this file as they come.
 
 ## PR body (pr-body-check PASS)
 
