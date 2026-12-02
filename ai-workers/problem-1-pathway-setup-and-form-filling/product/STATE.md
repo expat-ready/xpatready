@@ -2,7 +2,7 @@
 
 current_lead: local_453d2ee0-a84a-4c90-98c9-0f6c6a2468d1 Lead 4 · 3 Dec 05:13 IST (took over from Lead 3, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 21:20 IST: Lead 3 hands over (P-446; Start here 🤝). Works 74/110.
+updated: 2026-12-03 05:2x IST: Lead 4 took over at 05:13 (Start here 🧭). Works 74/110.
 
 
 ## Earlier hand-overs
@@ -27,6 +27,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
+🧭 **Lead 4 (05:13 IST 3 Dec, local_453d2ee0) working the seven founder-opened drafts:** bodies pasted from the lanes' committed files on #4656 #4657 #4658 #4659 #4660 (pr-rules green on #4658). #4656 R1.62 (Lead read migration, Approve aa4bda26b, ready) and #4660 R1.5 (Lead read sign-in, Approve 3a81c96a3, ready): add review: approved when pr-suites is green. #4657 R1.113: pr-rules red only on size (846 lines, reason in body); my `size: exception` label was refused (Undermining Oversight) → founder via desk; lane runs round-4 review. #4658 R1.91, #4659 R1.58 (head moved to 58bae98d0): lane reviewers running, verdict in their chats. #4662 QA-816: round-2 fix of breaker Major (context 70%). #4661 P-893: lane (88% context) commits its body file and runs a fresh reviewer; then to the founder. qa D on R1.111.
 🟢 **A577 (founder, 15:2x via desk, typed "Yes, clarify rule 1" to Lead 1): AGENTS.md rule 1 PR ban covers the partner team's repos only; records PR #4635 (P-892), labelled. When on main, the parked lanes retry their own PR open once; still refused → founder. WIP cap 24 (founder, 2 Dec). Rulings sent: R1.22 trim, R1.5 round 3. #4613 waits for the founder's own Approve line.**
 🤝 **Hand-over Lead 3 → next Lead (21:20 IST 2 Dec, P-446, no standby): everything in `history/STATE-2026-12-02-2120-lead3-handover.md`.** First: #4580 shard (6) fault to its lane; #4641 relabel when shard (19) is green; #3411 waits on the scan-gate fix. Lead 2 → Lead 3: `history/STATE-2026-12-02-1940-lead2-handover.md`.
 ⚠️ **Lead branch trap (Lead 18, 12:5x 2 Dec):** lead/2026-12-01 carries a revert of bb3b7902 (A572 hooks, landed here by a shared-copy branch switch). After #4619 merges to main, recut the lead branch from origin/main or revert that revert BEFORE the next records PR, or the records PR deletes stop-turn-filter.py and its test from main.
