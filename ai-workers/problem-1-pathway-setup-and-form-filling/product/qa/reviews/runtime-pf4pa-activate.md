@@ -6,6 +6,12 @@
 * Checks at this head: check_pf4pa_activation 46/0, check_pf4p_client_identity 67/0, check_pf12_walls 110/0, check_pf0p_ports 127/0, typecheck.mjs PASS (no new errors), graph.mjs exit 0, count-any 415 = base, pr-body-check PASS (one expected warning: no Completes line, not R1.62's last part).
 * For the tech lead (information, not a request to act for this lane): the refusal is this session's own permission decision, so it goes back to the founder in this session; this lane does not ask another session to open the PR. Reviewer and breaker verdicts (P-303: a sign-in change) go in this file as they come.
 
+## Review round 1 (head 6b9db9be28fbddfe7a95069399dbdfb20a2fee25)
+* Reviewer (Opus, fresh context, REVIEW.md): **Approve**, 0 Important, 1 Nit, 0 Pre-existing. Re-ran check_pf4pa_activation 46/0, check_pf4p_client_identity 67/0, check_pf12_walls 110/0; own mutation (re-check in the transaction removed) failed the race test [200,200].
+* Nit: `credential.ts` `set_at` from the wall clock, not PlatformClock: to be fixed with the breaker's findings in one push (then a new round).
+* Notes for later rows (not findings): firmAllows at activation once PF-27 lands; a merge does not take the portal-access lock (PF-4pm); align the dead-link words, `hashOf` and `TOKEN` with #4572 once both are on main; part 2 should bound concurrent scrypt derivations (128 MiB each).
+* Breaker: running.
+
 ## PR body (pr-body-check PASS)
 
 Migration: one new table, `platform_client_credential` (`20261202120000_platform-client-identity__pf4pa_client_credential`, additive, with its rollback). For the tech lead's schema read (one migration in flight, P-228).
