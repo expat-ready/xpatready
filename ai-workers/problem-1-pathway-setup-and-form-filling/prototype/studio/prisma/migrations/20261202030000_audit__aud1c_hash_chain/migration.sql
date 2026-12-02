@@ -1,6 +1,6 @@
 -- AUD-1c part 1 (map row 97, R1.97 tamper-evident audit chain; SA-11-4@4cfd3199, AG-13-42@a9a48286, NFR5-08; P-571 (1),
 -- (3)): every audit line is hash-chained. Four columns on the trail (chain_key, seq, prev_hash, entry_hash), one unique
--- index, four functions and one insert trigger; the lines already there are chained once, oldest first. Additive:
+-- index, four functions and one insert trigger, and AUD-1a's delete rule narrowed to Sample chains (end of file); the lines already there are chained once, oldest first. Additive:
 -- nothing dropped, no foreign key. Part 2 (the 30-minute checker job, its alert and metric, the integrity routes) reads
 -- these columns; part 1's read-only verifier is api/src/platform/audit/chain/verify.ts.
 --
@@ -21,7 +21,7 @@
 --
 -- Order: columns (nullable); the functions; chain_key, seq and the hashes of the lines already there (aud_event_no_change
 -- switched off for this step only, the owner's own migration, then on again); NOT NULL and the unique index; the trigger.
--- Down (by hand): drop the trigger aud_event_chain, the four functions, the index and the four columns.
+-- Down (by hand): put back AUD-1a's aud_event_no_change; drop the trigger aud_event_chain, the four functions, the index and the four columns.
 
 -- AlterTable
 ALTER TABLE "audit_event" ADD COLUMN "chain_key" TEXT,
@@ -139,3 +139,30 @@ BEGIN
   RETURN NEW;
 END $fn$;
 CREATE TRIGGER "aud_event_chain" BEFORE INSERT ON "audit_event" FOR EACH ROW EXECUTE FUNCTION aud_event_chain();
+
+-- The demo reset's delete rule (AUD-1a's aud_event_no_change) also needs the line to be on a Sample chain (breaker round
+-- 1, M2): the line's chain is fixed when it is written, and the rule's own test reads the workspace and the Sample firm
+-- rows as they are when it is deleted. If the two ever disagree (a Sample firm's row missing when a demo line naming it
+-- was written, so the line went on that firm's chain), the reset is refused and changes nothing, never a gap in a firm's
+-- or the platform's chain. Only narrower than AUD-1a's rule: everything else word for word.
+CREATE OR REPLACE FUNCTION aud_event_no_change() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+  AS $fn$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    RAISE EXCEPTION 'audit lines are never changed or deleted (UPDATE refused): a correction is a new reversing line'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  IF coalesce(current_setting('app.audit_sample_reset', true), '') = 'on'
+     AND OLD."chain_key" LIKE 'sample:%'
+     AND (NOT EXISTS (SELECT 1 FROM "workspace" w WHERE w."id" = OLD."workspace_id")
+          OR EXISTS (SELECT 1 FROM "workspace" w WHERE w."id" = OLD."workspace_id" AND w."key" = 'demo'))
+     AND (coalesce(OLD."firm_id"::text, OLD."detail"->>'firmId') IS NULL
+          OR EXISTS (SELECT 1 FROM "platform_firm" f WHERE f."key" IN ('sample-firm', 'sample-solo')
+                       AND (f."id"::text = lower(coalesce(OLD."firm_id"::text, OLD."detail"->>'firmId')) OR f."key" = OLD."detail"->>'firmId'))) THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION 'audit lines are never changed or deleted (DELETE refused): only the demo reset removes the demo workspace''s Sample lines'
+    USING ERRCODE = 'insufficient_privilege';
+END $fn$;
+ALTER FUNCTION aud_event_no_change() OWNER TO xr_wall_reader;

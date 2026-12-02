@@ -67,8 +67,8 @@ try {
   const code = readFileSync(join(MIG, NEW, "migration.sql"), "utf8").replace(/^\s*--.*$/gm, "");
   ok(`AUD-1c CH6 pass: the migration has its own stamp, later than every one before it and unique (newest before it: ${before.at(-1)}; P-348 (8))`, all.includes(NEW) && before.every((d) => d < NEW) && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
   const named = [...code.matchAll(/CREATE (?:OR REPLACE )?(?:FUNCTION|TRIGGER) "?(\w+)"?/g)].map((m) => m[1]);
-  ok("AUD-1c CH6 pass: every function and trigger it creates is aud_event_* (four functions, one trigger); nothing dropped, no foreign key, UPDATE only of the trail's own new columns",
-    named.length === 5 && named.every((f) => f.startsWith("aud_event_")) && !/\bDROP\b|REFERENCES|FOREIGN KEY|DELETE\s+FROM/i.test(code)
+  ok("AUD-1c CH6 pass: every function and trigger it creates or replaces is aud_event_* (four new functions, one trigger, AUD-1a's delete rule narrowed); nothing dropped, no foreign key, UPDATE only of the trail's own new columns",
+    named.length === 6 && named.includes("aud_event_no_change") && named.every((f) => f.startsWith("aud_event_")) && !/\bDROP\b|REFERENCES|FOREIGN KEY|DELETE\s+FROM/i.test(code)
     && [...code.matchAll(/^\s*UPDATE\s+"audit_event"[^;]*?SET\s+([^;]*?)(?:FROM|WHERE|;|$)/gims)].every((m) => /^\s*"(chain_key|seq|prev_hash)"/.test(m[1])), named);
 
   for (const d of before) psql(urlOf(BARE), ["-f", join(MIG, d, "migration.sql")]);
@@ -137,6 +137,7 @@ try {
   ok("AUD-1c CH4 fail: JavaScript's own spellings would differ (1e-7, 1e+21, sorted by UTF-16 a key U+FFFF after an emoji): canonicalNumber writes them as jsonb does",
     JSON.stringify(1e-7) !== canonicalNumber(1e-7) && canonicalNumber(1e-7) === "0.0000001" && canonicalNumber(1.5e-7) === "0.00000015" && canonicalNumber(-2.5e21) === "-2500000000000000000000" && canonicalNumber(1.25e22) === "12500000000000000000000"
     && ["￿", "😀"].sort()[0] === "😀");
+  ok("AUD-1c CH4 pass (breaker m4): a year past 9999 is written as to_char writes it, and both forms agree", (() => { const far = { ...VECTOR, at: "20000-01-01T00:00:00.000000Z" }; return canonicalLine(far) === sqlCanon(far); })());
   ok("AUD-1c CH4 fail: a time that is not UTC to the microsecond as text is refused by the TypeScript form (never hashed as given): milliseconds, an offset, a Date read through the client (review round 1, Nit 2)",
     /UTC to the microsecond/.test(await err(() => canonicalLine({ ...VECTOR, at: "2026-12-02T03:04:05.678Z" }))) && /UTC to the microsecond/.test(await err(() => canonicalLine({ ...VECTOR, at: "2026-12-02T08:34:05.678901+05:30" })))
     && /a Date \(no microseconds\)/.test(await err(() => canonicalLine({ ...VECTOR, at: new Date() as never }))));
@@ -213,6 +214,21 @@ try {
     sql(BARE, line(W_PLAT, { firm_id: FIRM_C, summary: "after the breaks" }));
     return sql(BARE, `select seq || ':' || encode(prev_hash, 'hex') from audit_event where summary = 'after the breaks'`) === `${Number(head[0]) + 1}:${head[1]}`;
   })());
+
+  // ------------------------------------------------------------------------------------------- CH8 (scratch): the reset's delete rule
+  // Breaker round 1, M2: a demo line whose chain was fixed when its firm was not a Sample firm (the Sample firm's row was
+  // missing), and whose firm is a Sample firm by the time of the reset. The reset's delete is refused: never a gap.
+  const LATE = randomUUID(), solo = SAMPLE_FIRM_ID["sample-solo"];
+  sql(BARE, line(W_DEMO, { firm_id: LATE, summary: "named a firm before it was a Sample firm" })); sql(BARE, line(W_PLAT, { firm_id: LATE }));
+  sql(BARE, `set session_replication_role = replica; update platform_firm set id = '${LATE}' where key = 'sample-solo'`);
+  const lateErr = await err(() => sql(BARE, `begin; select set_config('app.audit_sample_reset', 'on', true); delete from audit_event where firm_id = '${LATE}' and workspace_id = '${W_DEMO}'; commit;`));
+  const lateIntact = (await verifyChain(app, LATE)).intact, lateLeft = n(BARE, `select count(*) from audit_event where firm_id = '${LATE}'`);
+  sql(BARE, `set session_replication_role = replica; update platform_firm set id = '${solo}' where key = 'sample-solo'`);
+  ok("AUD-1c CH8 fail (breaker M2): the reset's delete of a demo line on a firm's chain (its firm became a Sample firm later) is refused, and that firm's chain stays whole",
+    /DELETE refused/.test(lateErr) && lateLeft === 2 && lateIntact, lateErr.slice(0, 200));
+  const sampleLine = sql(BARE, `${line(W_DEMO, { summary: "a Sample line the reset removes" })} returning id`);
+  sql(BARE, `begin; select set_config('app.audit_sample_reset', 'on', true); delete from audit_event where id = '${sampleLine}'; commit;`);
+  ok("AUD-1c CH8 pass: the reset's delete of a Sample chain's line still goes (AUD-1a's rule otherwise unchanged)", n(BARE, `select count(*) from audit_event where id = '${sampleLine}'`) === 0);
 
   // ------------------------------------------------------------------------------------------- CH7: writers unchanged
   const audit = new Audit(app as never);

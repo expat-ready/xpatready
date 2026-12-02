@@ -7,7 +7,7 @@
 // The form: a JSON array, no spaces, in this order: the form's name, chain_key, seq, id, workspace_id, at, actor_type,
 // actor, action, entity, entity_key, summary, detail, combination_id, firm_id, case_id, correlation_id,
 // support_session_id. A missing value is null; uuids are lower case; `at` is UTC to the microsecond
-// (2026-12-02T03:00:00.123456Z); strings are JSON.stringify's (PostgreSQL's to_json escapes the same characters the same
+// (2026-12-02T03:00:00.123456Z; a year past 9999 has more digits, as to_char writes it); strings are JSON.stringify's (PostgreSQL's to_json escapes the same characters the same
 // way); detail is canonical JSON: every object's keys sorted by their UTF-8 bytes (PostgreSQL's COLLATE "C"), arrays in
 // order, a number as JSON.stringify writes it with any exponent written out in full (1e-7 → 0.0000001, 1e+21 → 1 and 21
 // zeros), which is how jsonb prints the number JavaScript sent. A number jsonb got from elsewhere in another spelling
@@ -58,7 +58,7 @@ export function canonicalJson(v: unknown): string {
 
 /** The canonical time form: UTC to the microsecond. */
 export function canonicalAt(at: unknown): string {
-  if (typeof at !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(at)) throw new Error(`audit canonical form: time ${at instanceof Date ? "a Date (no microseconds)" : JSON.stringify(at)} is not UTC to the microsecond as text`);
+  if (typeof at !== "string" || !/^\d{4,}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(at)) throw new Error(`audit canonical form: time ${at instanceof Date ? "a Date (no microseconds)" : JSON.stringify(at)} is not UTC to the microsecond as text`);
   return at;
 }
 
