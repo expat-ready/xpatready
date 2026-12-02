@@ -1,0 +1,30 @@
+{
+  "item": "R1.111",
+  "name": "111 Client statement and period exports for the accountant",
+  "pr": 4575,
+  "sha": "ca9bdb61712c397072ef1e8e02edfb411a0b45c7",
+  "run_id": "46804986845",
+  "run_url": "https://github.com/expat-ready/xpatready/actions/runs/46804986845",
+  "at": "2026-12-02T03:48:55.368Z",
+  "overall": "PASS",
+  "why": [],
+  "suites": [
+    {
+      "kind": "journey",
+      "name": "tests/journeys/j_111.ts",
+      "result": "pass",
+      "exit": 0
+    },
+    {
+      "kind": "scan",
+      "name": "no key or secret value in the recording",
+      "result": "pass",
+      "exit": 0
+    }
+  ],
+  "video": "https://github.com/expat-ready/xpatready/actions/runs/46804986845/artifacts/15568890043",
+  "trace": null,
+  "file": "product/qa/verdicts/auto/R1.111-ca9bdb61712c397072ef1e8e02edfb411a0b45c7.json",
+  "repo": "expat-ready/xpatready",
+  "note": "Machine half only (P-339 pack on main's head on GitHub's runners); qa reads this, walks the journey (gate A) and alone sets Works in qa/CAPABILITIES.md."
+}
