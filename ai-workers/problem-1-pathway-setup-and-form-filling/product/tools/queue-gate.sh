@@ -583,7 +583,7 @@ sweep() {  # A567/A552 (Lead 19, 2 Dec): every 30 minutes (and by hand), the ope
   refs=$(api "$API/repos/$REPO/git/matching-refs/heads/review") || { echo "queue-gate: cannot list the review/<PR> branches"; return 2; }
   refs=$(jq -r '.[]? | .ref // empty' <<< "$refs" | sed -nE 's#^refs/heads/review/([1-9][0-9]{0,6})$#\1#p')
   for n in $(jq -r --arg l "$LABEL" '.[]? | select((.head.ref | startswith("mergify/")) | not) | select(any(.labels[]?; .name == $l) | not)
-      | "\(.number) \(.draft)"' <<< "$op" | while read -r n d; do { [ "$d" = true ] || grep -qx "$n" <<< "$refs"; } && echo "$n"; done | head -n "${QG_SWEEP_MAX:-40}"); do
+      | "\(.number) \(.draft)"' <<< "$op" | while read -r n d; do { [ "$d" = true ] || grep -qx "$n" <<< "$refs"; } && echo "$n"; done | head -n "${QG_SWEEP_MAX:-60}"); do
     # One subshell per PR (review of #A567, Important 1): label() keeps state in globals (auto_line, full_rid, held_*,
     # suites_*, cs ...) that must never carry from one PR to the next, e.g. one PR's OS-05 covered line posted on another.
     ( PR=$n; TRIGGER=sweep label ) || rc=$?; done

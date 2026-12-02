@@ -19,6 +19,7 @@ while [ $# -gt 0 ]; do case "$1" in -X) m=$2; shift;; -d) d=$2; shift;; -H) shif
 p=${u#https://api.test/repos/o/r/}; pg=$(printf '%s' "$u" | sed -n 's/.*[?&]page=\([0-9]*\).*/\1/p')
 serve() { [ -f "$FX/$1" ] && cat "$FX/$1" || { echo '{"message":"Not Found"}'; exit 22; }; }
 case "$m $p" in
+  "GET pulls/"*/commits*) n=${p#pulls/}; n=${n%%/*}; [ "${pg:-1}" = 1 ] && [ -f "$FX/prcommits-$n.json" ] && cat "$FX/prcommits-$n.json" || echo '[]';;   # A552
   "GET pulls/"*/files*) n=${p#pulls/}; n=${n%%/*}; [ "${pg:-1}" = 1 ] && serve "files-$n.json" || echo '[]';;
   "GET pulls/"*) serve "pr-${p#pulls/}.json"; [ -f "$FX/pr-${p#pulls/}.after.json" ] && mv "$FX/pr-${p#pulls/}.after.json" "$FX/pr-${p#pulls/}.json" || true;;   # .after: the head moves after the first read
   "GET pulls?"*) if [ -f "$FX/pulls-p${pg:-1}.json" ]; then cat "$FX/pulls-p${pg:-1}.json"; elif [ "${pg:-1}" = 1 ] && [ -f "$FX/pulls.json" ]; then cat "$FX/pulls.json"; else echo '[]'; fi;;
@@ -991,6 +992,33 @@ rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
 +Reviewer: Approve $HEAD1"
 jq --arg t $TIP '[{after: $t, actor: {login: "helper"}, timestamp: "2026-11-15T16:00:00Z", activity_type: "branch_creation"}] + .' "$T/fx/activity-7.json" > "$T/fx/a.json" && mv "$T/fx/a.json" "$T/fx/activity-7.json"; REV=helper run label 7
 ok "breaker M2: review/<PR> deleted and pushed again on its old Approve after a Changes requested comment: the oldest push counts, no label" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+# breaker R1 (round 2): an Approve committed at 12:00, a Changes requested comment at 14:00, a record pushed on top at 15:00
+rb 7 $TIP helper 2026-11-15T12:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"
+jq -n --arg h $HEAD1 '[{user: {login: "o"}, author_association: "OWNER", created_at: "2026-11-15T14:00:00Z", body: ("Reviewer: Changes requested " + $h)}]' > "$T/fx/comments-7.json"
+rbon 7 $TIP2 helper 2026-11-15T15:00:00Z "@@ -0,0 +1 @@
++Breaker: notes"; REV=helper run label 7
+ok "breaker R1: a record pushed on top later never makes the branch's older Approve newer than a later Changes requested comment" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+jq -n --arg h $HEAD1 '[{user: {login: "o"}, author_association: "OWNER", created_at: "2026-11-15T11:00:00Z", body: ("Reviewer: Changes requested " + $h)}]' > "$T/fx/comments-7.json"; REV=helper run label 7
+ok "breaker R1: ... while an Approve committed after the comment still counts with the record on top: labelled" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+echo '[]' > "$T/fx/comments-7.json"; RB_MAX_COMMITS=1 REV=helper run label 7
+ok "breaker R2: a walk stopped by the commit cap (not by a merge commit or the head) blocks" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+jq --arg t $TIP '[.[] | select(.after != $t)]' "$T/fx/activity-7.json" > "$T/fx/a.json" && mv "$T/fx/a.json" "$T/fx/activity-7.json"
+jq --arg t $TIP2 '[.[] | select(.after != $t)]' "$T/fx/activity-7.json" > "$T/fx/a.json" && cp "$T/fx/activity-7.json" "$T/fx/a.keep"; REV=helper run label 7
+ok "breaker R1: ... dated by the push that brought it in (pushed together with the record on top): labelled" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+# review r2 (Important): a branch cut from an older PR head stops at the PR's commits: their binary files and lines never count
+OLDH=8888888888888888888888888888888888888888; echo '[]' > "$T/fx/comments-7.json"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"
+jq --arg o $OLDH '.parents = [{sha: $o}]' "$T/fx/commit-$TIP.json" > "$T/fx/c.json" && mv "$T/fx/c.json" "$T/fx/commit-$TIP.json"
+jq -n --arg h $HEAD1 '{parents: [{sha: "4444444444444444444444444444444444444444"}], files: [{filename: "x/screens/shot.png", changes: 0}, {filename: "x/big.sql", changes: 900}, {filename: "x/r.md", patch: ("@@ -0,0 +1 @@\n+Reviewer: Changes requested " + $h)}]}' > "$T/fx/commit-$OLDH.json"
+jq -n --arg o $OLDH --arg h $HEAD1 '[{sha: $o}, {sha: $h}]' > "$T/fx/prcommits-7.json"; REV=helper run label 7
+ok "review r2: review/<PR> cut from an older PR head: the walk stops at the PR's commits (their files and lines never count): labelled" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rm -f "$T/fx/prcommits-7.json"; REV=helper run label 7
+ok "review r2: ... (the same branch without the PR's commit list would walk into them and block)" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; jq '.files += [{filename: "x/screens/shot.png"}, {filename: "x/empty.txt", changes: 0}]' "$T/fx/commit-$TIP.json" > "$T/fx/c.json" && mv "$T/fx/c.json" "$T/fx/commit-$TIP.json"; REV=helper run label 7
+ok "review r2: a screenshot or an empty file on the branch does not block its Approve" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
 rb 7 $HEAD1 helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
 +Reviewer: Approve $HEAD1"; echo '[]' > "$T/fx/comments-7.json"; REV=helper run label 7
 ok "A552 refused: review/<PR> cut from the head with no commit of its own (its tip is the head) counts nothing" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
