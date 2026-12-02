@@ -6,6 +6,7 @@
 // registers it fails (`assertStandInPageAllowed`, Lead 29 on #3490).
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
+import { CardPay } from "../client-money/card/pay.ts";
 import type { MailPort } from "../../../ports/mail.ts";
 import { LocalFiles } from "../front-office/files.ts";
 import "../front-office/signing/email-code.ts";   // part 4a: registers the firm's email-code setting (P-564) at start
@@ -39,7 +40,8 @@ export function signingFeatureFor(env: string | undefined) {
       return new Signing(db, files, { now });
     }, inject: [Db, LocalFiles, PlatformClock, MESSAGES_MAIL, { token: NOTIFY_PORT, optional: true }] },
     RetainerNotificationLabels,   // FO-5d: names `retainer` items in a person's notification list
-    { provide: SigningDoor, useFactory: (db: Db, clock: PlatformClock) => new SigningDoor(db, { now: () => new Date(clock.now()) }), inject: [Db, PlatformClock] }],
+    // FO-6j: a signed link's pay step is client money's (CardPay, the client-money-card feature's provider; none bound: no pay step).
+    { provide: SigningDoor, useFactory: (db: Db, clock: PlatformClock, pay?: CardPay) => new SigningDoor(db, { now: () => new Date(clock.now()), pay: pay ?? undefined }), inject: [Db, PlatformClock, { token: CardPay, optional: true }] }],
   } satisfies Feature;
   assertStandInPageAllowed(feature.controllers, env);
   return feature;

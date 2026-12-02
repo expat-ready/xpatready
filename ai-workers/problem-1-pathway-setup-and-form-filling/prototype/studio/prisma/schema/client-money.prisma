@@ -300,6 +300,9 @@ model MoneyInvoice {
   /// FO-7w1: the invoice bills a retainer's "On signing" row, a deposit (Code s. 32; AG-6-61): never a card pay link
   /// (P-567 (3)). Set when the draft is made, fixed after.
   deposit                     Boolean            @default(false)
+  /// FO-6j: the client signer (fo_signer.id) whose signed link took this invoice's pay link; written once by client
+  /// money, no foreign key across the module wall. One invoice per signer (a partial unique index, in SQL).
+  signingSignerId             String?            @map("signing_signer_id") @db.Uuid
 
   settings     MoneyPaymentSettings @relation(fields: [firmId], references: [firmId], onDelete: Restrict, onUpdate: Restrict)
   lines        MoneyInvoiceLine[]
