@@ -1053,6 +1053,15 @@ ok "fresh I1: review/<PR> unreadable (a 5xx, the rate limit): refused, \"cannot 
 FAIL_RREF=1 run eligible 7
 ok "fresh I1: ... and eligible exits 3, so label-sweep keeps a label and tries again (an error never empties the queue)" "$([ $r = 3 ] && echo 1)" "exit $r: $out"
 ok "fresh I2: review-branch.sh never expands a possibly empty array bare under set -u (bash 3.2 on the Mac runner)" "$(! grep -nE '"\$\{[a-z_]+\[@\]\}"' "$TOOLS/review-branch.sh" | grep -v '\[@\]+' | grep -q . && echo 1)" "$(grep -nE '\[@\]' "$TOOLS/review-branch.sh")"
+# fresh review 2 of A568, I1: start/suitesstart dispatch only on a comment Approve (the dispatched workflows read comments only)
+rm -f "$T/fx/sdisp.json" "$T/fx/suiteruns.json"; prj 7 $HEAD1; files 7 "$S/api/src/form.ts"; NOSUITES=1 cirun $HEAD1 completed success 2026-11-15T13:00:00Z
+echo '{"check_runs": []}' > "$T/fx/suites-$HEAD1.json"; echo '[]' > "$T/fx/comments-7.json"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; TRIG=approve REV=helper run label 7
+ok "fresh 2 I1: a head approved only on review/<PR> starts no pr-suites run (pr-suites.yml would refuse it at once), and says why" "$(! grep -q '^SDISPATCH' <<< "$log" && grep -q 'reads PR comments only' <<< "$out" && echo 1)" "exit $r: $out / $log"
+cmt 7 o OWNER "Reviewer: Approve $HEAD1"; TRIG=approve REV=helper run label 7
+ok "fresh 2 I1: ... with the Approve as a comment, the pr-suites run starts as before (OS-87)" "$(grep -q "^SDISPATCH main 7 $HEAD1" <<< "$log" && echo 1)" "exit $r: $out / $log"
+norb 7; cirun $HEAD1 completed success 2026-11-15T13:00:00Z
 # review r2 (Important): a branch cut from an older PR head stops at the PR's commits: their binary files and lines never count
 OLDH=8888888888888888888888888888888888888888; echo '[]' > "$T/fx/comments-7.json"
 rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@

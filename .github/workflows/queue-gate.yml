@@ -57,7 +57,7 @@ jobs:
     # PR's files as names through the API, never the PR's code, so a self-hosted runner is safe here. Back to the hosted
     # pool with no PR: set the repository variable GATE_RUNNER to "ubuntu-latest" (JSON, with the quotes).
     runs-on: ${{ fromJSON(vars.GATE_RUNNER || '["self-hosted", "macOS", "xr-mac"]') }}
-    timeout-minutes: 10
+    timeout-minutes: 20   # A567: the 30-minute sweep of drafts and review/<PR> branches (up to 60 PRs) needs more than 10
     # issues/pull-requests: the label and comments; statuses: queue-fresh; actions: re-run a stale ci run, start a full run.
     permissions: { contents: read, issues: write, pull-requests: write, statuses: write, actions: write, checks: read }
     outputs:

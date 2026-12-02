@@ -373,8 +373,14 @@ approved() {  # the last "Reviewer:" verdict about $head by the owner's account 
   # push are put in time order (a stable sort), so the last verdict about the head still decides. Unreadable: none counted.
   # A branch that cannot be read refuses (and `eligible` exits 3: the sweep keeps a label and tries again), as unreadable
   # comments do: an error never hides a "Changes requested" committed there (fresh review of A568, I1).
-  rb_unread=""; if ! { br=$(PR=$PR HEAD_SHA=$head bash "${REVIEW_BRANCH:-$HERE/review-branch.sh}" 2>/dev/null) && jq -e 'type == "array"' <<< "$br" >/dev/null 2>&1; }; then
-    rb_unread=1; why="its branch review/$PR cannot be read"; return 1; fi
+  # $1 = comments: comment lines only (start/suitesstart: the runs they dispatch, ci.yml, pr-suites.yml, check a comment
+  # Approve only; a branch-only Approve would start a run that fails at once: fresh review 2 of A568, I1).
+  # One read of review/<PR> per PR and head in a run (rb_key): approved() is asked several times per PR (review 2, N2).
+  rb_unread=""
+  if [ "${1:-}" = comments ]; then br='[]'
+  elif [ "${rb_key:-}" = "$PR $head" ]; then br=$rb_cache
+  elif { br=$(PR=$PR HEAD_SHA=$head bash "${REVIEW_BRANCH:-$HERE/review-branch.sh}" 2>/dev/null) && jq -e 'type == "array"' <<< "$br" >/dev/null 2>&1; }; then rb_key="$PR $head"; rb_cache=$br
+  else rb_unread=1; why="its branch review/$PR cannot be read"; return 1; fi
   all=$(jq -s '(.[0] + .[1]) | sort_by(.created_at // "")' <(echo "$cs") <(echo "$br")) || { why="its comments cannot be read"; return 1; }
   echo "$all" | jq -r --argjson who "$who" '.[] | select((.user.login as $l | $who | index($l)) and (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")) | .body' \
     | tr -d '*_`' | grep -iE '^[[:space:]]*reviewer:' > "$H.v"; true
@@ -523,7 +529,7 @@ start() {  # the full run (comment-run.yml's "/run full": main's ci.yml by workf
   [ "$(echo "$pr" | jq -r .draft)" = false ] && [ "$(echo "$pr" | jq -r .base.ref)" = main ] || { echo "#$PR: a draft, or not based on main: no full run"; return 0; }
   [[ "$head" =~ ^[0-9a-f]{40}$ && "$PR" =~ ^[1-9][0-9]{0,6}$ ]] || { echo "#$PR: no head to run"; return 0; }
   ci; [ "$ci_state" = failure ] && { echo "#$PR: ci is red on ${head:0:9}: fix it first, no full run"; return 0; }   # ~7 job-hours on code whose fast checks fail
-  approved || { echo "#$PR: no full run: $why"; [ "$why" = "its comments cannot be read" ] && return 2; return 0; }   # ci.yml checks the same Approve again
+  approved comments || { echo "#$PR: no full run: $why (ci.yml's own check reads PR comments only: a review/<PR> Approve needs the line as a comment for the full run)"; [ "$why" = "its comments cannot be read" ] && return 2; return 0; }   # ci.yml checks the same Approve again
   full "$head"; [ "$full_state" = unread ] && { echo "#$PR: no full run started: $full_why"; return 2; }   # said: the job goes red, never a silent no-start
   [ "$full_state" = none ] || { echo "#$PR: no full run started: $full_why"; return 0; }   # running, green, or red (fix and push)
   api -X POST "$API/repos/$REPO/actions/workflows/ci.yml/dispatches" -d "$(jq -n --arg p "$PR" --arg h "$head" '{ref: "main", inputs: {pr: $p, head: $h}}')" >/dev/null \
@@ -543,7 +549,7 @@ suitesstart() {  # OS-87 (b): a head with no pr-suites run of its own (or a skip
   records && return 0   # a records-only PR runs no suite (P-822 does not ask it)
   suites "$head"
   case "$suites_state" in missing|skipped) ;; unread) echo "#$PR: no pr-suites run started: $suites_why"; return 2;; *) return 0;; esac
-  approved || { echo "#$PR: no pr-suites run started: $why"; [ "$why" = "its comments cannot be read" ] && return 2; return 0; }   # as start(): only a reviewed head's code runs in a run of main
+  approved comments || { echo "#$PR: no pr-suites run started: $why (pr-suites.yml's own check reads PR comments only)"; [ "$why" = "its comments cannot be read" ] && return 2; return 0; }   # as start(): only a reviewed head's code runs in a run of main
   api -X POST "$API/repos/$REPO/actions/workflows/pr-suites.yml/dispatches" -d "$(jq -n --arg p "$PR" --arg h "$head" '{ref: "main", inputs: {pr: $p, head: $h}}')" >/dev/null \
     || { echo "#$PR: the pr-suites run could not be started (GitHub refused the dispatch)"; return 2; }
   local i=0; while [ "$i" -lt "${QG_POLL:-10}" ]; do sleep 3; suites "$head"; case "$suites_state" in missing|skipped) ;; *) break;; esac; i=$((i + 1)); done
@@ -585,8 +591,11 @@ sweep() {  # A567/A552 (Lead 19, 2 Dec): every 30 minutes (and by hand), the ope
   # One call: matching-refs is not paginated (it answers every ref whatever page= says; breaker M3 of A567)
   refs=$(api "$API/repos/$REPO/git/matching-refs/heads/review") || { echo "queue-gate: cannot list the review/<PR> branches"; return 2; }
   refs=$(jq -r '.[]? | .ref // empty' <<< "$refs" | sed -nE 's#^refs/heads/review/([1-9][0-9]{0,6})$#\1#p')
-  for n in $(jq -r --arg l "$LABEL" '.[]? | select((.head.ref | startswith("mergify/")) | not) | select(any(.labels[]?; .name == $l) | not)
-      | "\(.number) \(.draft)"' <<< "$op" | while read -r n d; do { [ "$d" = true ] || grep -qx "$n" <<< "$refs"; } && echo "$n"; done | head -n "${QG_SWEEP_MAX:-60}"); do
+  local cand; cand=$(jq -r --arg l "$LABEL" '.[]? | select((.head.ref | startswith("mergify/")) | not) | select(any(.labels[]?; .name == $l) | not)
+      | "\(.number) \(.draft)"' <<< "$op" | while read -r n d; do { [ "$d" = true ] || grep -qx "$n" <<< "$refs"; } && echo "$n"; done)
+  local nc; nc=$(grep -c . <<< "$cand"; true)
+  [ "$nc" -le "${QG_SWEEP_MAX:-60}" ] || echo "queue-gate: sweep: $nc PRs qualify, the newest ${QG_SWEEP_MAX:-60} are judged now ($((nc - ${QG_SWEEP_MAX:-60})) left for a later sweep)"
+  for n in $(head -n "${QG_SWEEP_MAX:-60}" <<< "$cand"); do
     # One subshell per PR (review of #A567, Important 1): label() keeps state in globals (auto_line, full_rid, held_*,
     # suites_*, cs ...) that must never carry from one PR to the next, e.g. one PR's OS-05 covered line posted on another.
     ( PR=$n; TRIGGER=sweep label ) || rc=$?; done
