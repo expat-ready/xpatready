@@ -120,8 +120,8 @@ try {
     A.err(`update case_task set firm_id = '${F2}' where id = '${a.TK}'`, "xr_app"),
     A.err(`update pack_work_pin set firm_id = '${F2}' where id = '${a.PIN}'`),
   ];
-  ok("CS-W2 DW3.3 fail: a row's firm never changes, not even with its case moved to the other firm's case together (which the keys alone would let through), as xr_app and as owner",
-    moved.slice(0, 3).every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm/.test(e)) && /case_cases_firm_fixed|runtime_pin_frozen/.test(moved[3]), moved.map((e) => e.slice(0, 100)));
+  ok("CS-W2 DW3.3 fail: a row's firm never changes, not even with its case moved to the other firm's case together (which the keys alone would let through), as xr_app and as owner (for the pin, the firm guard answers before the pin guard: review r1 n3)",
+    moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm/.test(e)), moved.map((e) => e.slice(0, 100)));
   ok("CS-W2 DW3.3 pass: an update that keeps the firm still works (a team member ended, as team.ts does)", A.err(`begin; update case_team_member set ended_at = now(), ended_by = 'user-O', end_reason = 'Sample' where id = '${g.TM}'; rollback;`, "xr_app") === "");
   A.sql(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number, firm_id) values ('${u(14)}', '${W}', '${CMB}', 'W2C-4', 'user-P', 'user-O', 'sample-firm', 'C-2026-00004', '${F1}');
     insert into case_team_member (id, workspace_id, case_id, user_id, role, assigned_by, firm_id) values ('${u(24)}', '${W}', '${u(14)}', 'user-O', 'OFFICER', 'user-O', '${F1}')`);
