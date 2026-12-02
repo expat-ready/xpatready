@@ -395,7 +395,7 @@ try {
   const qSvc = await tx((t) => auto.enrol(t, { firmId: firmA, recipeKey: "test.service", subject: pQ, channel: "EMAIL", address: aQ, by: "staff:pf20" }));
   const qLines = Number(sql(`select count(*) from audit_event where action = 'automation.enrol.skipped' and detail->>'subjectId' = '${pQ.id}'`));
   ok("PF-20f n6 fail (AG-2-59 rules 2, 17; AG-2-31 rule 4): a quiet person is enrolled in neither a marketing nor a service recipe; each skip is one audit line",
-    qMkt.reason === "recipe off" && !qMkt2.started && qMkt2.reason === "quiet" && !qSvc.started && qSvc.reason === "quiet" && (await db.autoRun.count({ where: { subjectId: pQ.id } })) === 0 && qLines === 2, { qMkt2, qSvc, qLines });
+    !qMkt.started && qMkt.reason === "recipe off" && !qMkt2.started && qMkt2.reason === "quiet" && !qSvc.started && qSvc.reason === "quiet" && (await db.autoRun.count({ where: { subjectId: pQ.id } })) === 0 && qLines === 2, { qMkt2, qSvc, qLines });
   quietIds.delete(pQ.id);
   const qOn = await enrolOnly("test.service", pQ, aQ);
   ok("PF-20f n6 pass: the same person, started, is enrolled", qOn.started && audits("automation.run.enrolled", qOn.runId) === 1);
