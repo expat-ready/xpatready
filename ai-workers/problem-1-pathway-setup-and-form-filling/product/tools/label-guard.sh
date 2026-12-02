@@ -21,7 +21,7 @@
 # records files the PR also changes still counts as pure, so qa's proof records keep their Approve across main's merges.
 # Env: GH_TOKEN, REPO (owner/name), PR, AFTER (the push's head, or the PR's head when the label was added; the PR's
 # current head wins), BEFORE (for the comment; empty when the label was added); LABELED (the label just added, if any);
-# REVIEWERS (queue-gate.sh); QUEUE_GATE (the test's stand-in);
+# REVIEWERS (queue-gate.sh, review-branch.sh); QUEUE_GATE, REVIEW_BRANCH (the tests' stand-ins);
 # API (default https://api.github.com); MAIN_REF (default origin/main). Runs in a git copy holding main and the PR's
 # commits. Exit 0 when nothing was wrong or the label came off; 2 when the label could not be read or removed.
 # Test: check-label-guard.sh.
@@ -53,6 +53,10 @@ fi
 # Approves by people with write access (anyone can comment on a public repository; #1136 review M1).
 team='.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR"'
 comments=$(pages "repos/$REPO/issues/$PR/comments") || { echo "label-guard: comments unreadable: no Approve counted"; comments='[]'; }
+# A552 (Lead 19, 2 Dec): the verdict committed on review/<PR> counts as one more comment (review-branch.sh: the tip's added
+# "Reviewer:" lines, COLLABORATOR only when the account that pushed it is the owner's or in REVIEWERS), as in queue-gate.sh.
+br=$(PR=$PR bash "${REVIEW_BRANCH:-$HERE/review-branch.sh}" 2>/dev/null) && jq -e 'type == "array"' <<< "$br" >/dev/null 2>&1 || br='[]'
+comments=$(jq -s '.[0] + .[1]' <(echo "$comments") <(echo "$br") 2>/dev/null) || comments='[]'
 reviews=$(pages "repos/$REPO/pulls/$PR/reviews") || { echo "label-guard: reviews unreadable: no Approve counted"; reviews='[]'; }
 named=$(echo "$comments" | jq -r ".[] | select($team) | .body // \"\"" | jq -Rr 'gsub("[*_`]"; "")
   | select(test("\\breviewer:\\s*approve[sd]?\\b"; "i")) | sub("(?i)^.*?\\breviewer:\\s*approve[sd]?"; "")

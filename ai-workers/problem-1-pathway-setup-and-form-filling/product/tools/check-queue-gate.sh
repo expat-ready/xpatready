@@ -35,6 +35,11 @@ case "$m $p" in
   "GET commits/"*/check-runs?check_name=pr-suites*) s=${p#commits/}; serve "suites-${s%%/*}.json";;   # P-822
   "GET commits/"*/check-runs*) s=${p#commits/}; serve "checks-${s%%/*}.json";;
   "GET actions/runs/"*) serve "run-${p#actions/runs/}.json";;
+  "GET git/matching-refs/heads/review"*) [ "${pg:-1}" = 1 ] && [ -f "$FX/reviewrefs.json" ] && cat "$FX/reviewrefs.json" || echo '[]';;   # A552
+  "GET git/ref/heads/review/"*) serve "rref-${p#git/ref/heads/review/}.json";;
+  "GET commits/"*) serve "commit-${p#commits/}.json";;
+  "GET activity?"*) r=$(printf '%s' "$p" | sed -n 's#.*ref=refs/heads/review/\([0-9]*\).*#\1#p'); serve "activity-$r.json";;
+  "POST https://api.test/graphql") [ -n "${FAIL_READY:-}" ] && { echo '{"errors":[{"message":"no"}]}'; exit 0; }; echo "READY $(echo "$d" | jq -r .variables.id)" >> "$FX/log"; echo '{"data":{"markPullRequestReadyForReview":{"pullRequest":{"isDraft":false}}}}';;
   "POST issues/"*/labels) n=${p#issues/}; l=$(echo "$d" | jq -r '.labels[0]'); case "$l" in after-read*) [ -n "${FAIL_AFTERLABEL:-}" ] && { echo '{"message":"no"}'; exit 22; };; esac; if [ "$l" = "review: approved" ]; then echo "LABEL ${n%%/*}"; else echo "LABELNAME ${n%%/*} $l"; fi >> "$FX/log"; echo '[]';;
   "POST issues/"*/comments) n=${p#issues/}; echo "COMMENT ${n%%/*} $(echo "$d" | jq -r .body | head -1 | cut -c1-700)" >> "$FX/log"; echo '{}';;
   "POST statuses/"*) echo "STATUS ${p#statuses/} $(echo "$d" | jq -r '.context + " " + .state')" >> "$FX/log"; echo '{}';;
@@ -880,4 +885,84 @@ ok "LR-169 (breaker r2): app code with the label kept while its ready run is on 
 suites $HEAD1 completed success; rm -f "$T/fx/suiteruns.json"; run fresh 7
 ok "LR-169 (breaker r2): ... once pr-suites is green, queue-fresh is decided as before (not held)" "$(! grep -q 'has not ended (LR-169)' <<< "$out$log" && echo 1)" "exit $r: $out / $log"
 rm -f "$T/fx/suiteruns.json"; unset QG_NOW
+# --- A567 / A552 (Lead 19, 2 Dec): a draft with the Approve on its head is marked ready; an Approve committed on review/<PR> counts
+unset QG_NOW; rm -f "$T/fx/suiteruns.json" "$T/fx/sdisp.json" "$T/fx/issues.json"; nofull; full 41 7 $HEAD1 completed success
+rlist() { RL="$T/fx/ready"; : > "$RL"; }
+rb() {  # rb <n> <tip> <pusher> <push time> <patch> → review/<n> at <tip>, its commit's patch, the push that put it there
+  jq -n --arg t "$2" '{object: {type: "commit", sha: $t}}' > "$T/fx/rref-$1.json"
+  jq -n --arg p "$5" '{files: [{filename: "ai-workers/x/product/screens/X/review.md", patch: $p}]}' > "$T/fx/commit-$2.json"
+  jq -n --arg t "$2" --arg l "$3" --arg w "$4" '[{after: $t, actor: {login: $l}, timestamp: $w, activity_type: "push"}]' > "$T/fx/activity-$1.json"; }
+norb() { rm -f "$T/fx/rref-$1.json" "$T/fx/activity-$1.json"; }
+TIP=3333333333333333333333333333333333333333
+prj 7 $HEAD1 true; jq '.node_id = "PR_n7"' "$T/fx/pr-7.json" > "$T/fx/p.json" && mv "$T/fx/p.json" "$T/fx/pr-7.json"
+files 7 "$S/api/src/form.ts"; cirun $HEAD1 completed skipped 2026-11-15T13:00:00Z; norb 7
+cmt 7 o OWNER "Reviewer: Approve $HEAD1"; rlist; READY_LIST=$RL TRIG=approve run label 7
+ok "A567: a draft whose head has the owner's \"Reviewer: Approve <head>\" is handed to the job ready (no label, no refusal comment)" "$([ $r = 0 ] && grep -qx 7 "$RL" && ! grep -q '^LABEL\|^COMMENT' <<< "$log" && echo 1)" "exit $r: $out / $log / $(cat "$RL")"
+READY_TOKEN=app run ready 7
+ok "A567: ready marks it ready through GraphQL (its node id) and says so on the PR" "$([ $r = 0 ] && grep -qx 'READY PR_n7' <<< "$log" && grep -q '^COMMENT 7 \*\*Queue gate (A567):\*\* marked ready' <<< "$log" && echo 1)" "exit $r: $out / $log"
+cmt 7 o OWNER "Reviewer: Approve $OLD"; rlist; READY_LIST=$RL TRIG=approve run label 7
+ok "A567 refused: an Approve on an older head leaves the draft a draft (the old draft refusal, nothing handed over)" "$([ ! -s "$RL" ] && ! grep -q '^READY\|^LABEL' <<< "$log" && grep -q 'the PR is a draft' <<< "$out" && echo 1)" "exit $r: $out / $log"
+READY_TOKEN=app run ready 7
+ok "A567 refused: ready itself reads the head again and refuses an Approve on an older head (exit 1, no GraphQL)" "$([ $r = 1 ] && ! grep -q '^READY' <<< "$log" && echo 1)" "exit $r: $out / $log"
+cmt 7 someone NONE "Reviewer: Approve $HEAD1"; READY_TOKEN=app run ready 7
+ok "A567 refused: an Approve from an account that is not the owner's nor a known reviewer marks nothing ready" "$([ $r = 1 ] && ! grep -q '^READY' <<< "$log" && echo 1)" "exit $r: $out / $log"
+cmt 7 o OWNER "Reviewer: Approve $HEAD1"; run ready 7
+ok "A567: ready without the App token (READY_TOKEN) is an error, never a GITHUB_TOKEN ready (it would start no ci)" "$([ $r = 2 ] && ! grep -q '^READY' <<< "$log" && echo 1)" "exit $r: $out / $log"
+FAIL_READY=1 READY_TOKEN=app run ready 7
+ok "A567: GitHub answering the GraphQL call with errors is an error (exit 2), not a silent pass" "$([ $r = 2 ] && ! grep -q '^COMMENT' <<< "$log" && echo 1)" "exit $r: $out / $log"
+prj 7 $HEAD1; READY_TOKEN=app run ready 7
+ok "A567: a PR that is not a draft is not marked again" "$([ $r = 1 ] && ! grep -q '^READY' <<< "$log" && echo 1)" "exit $r: $out / $log"
+# A552: review/<PR>
+prj 7 $HEAD1; files 7 "$S/api/src/form.ts"; cirun $HEAD1 completed success 2026-11-15T13:00:00Z; echo '[]' > "$T/fx/comments-7.json"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +2 @@
++# PR 7 verdict
++**Reviewer: Approve** $HEAD1"
+REV=helper run label 7
+ok "A552: an Approve on the head committed on review/<PR> by a known reviewer counts as a comment: labelled" "$([ $r = 0 ] && grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $OLD"; REV=helper run label 7
+ok "A552 refused: review/<PR>'s Approve names an older head" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP stranger 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; REV=helper run label 7
+ok "A552 refused: review/<PR> pushed by an account that is not the owner's nor a known reviewer" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -1,2 +1,2 @@
+ Reviewer: Approve $HEAD1
+-old
++new"; REV=helper run label 7
+ok "A552 refused: the Approve line is only context in the tip commit, not a line it adds" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; rm -f "$T/fx/activity-7.json"; REV=helper run label 7
+ok "A552 refused: who pushed the tip cannot be read (fails closed)" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"
+jq -n --arg h $HEAD1 '[{user: {login: "o"}, author_association: "OWNER", created_at: "2026-11-15T15:00:00Z", body: ("Reviewer: Changes requested " + $h)}]' > "$T/fx/comments-7.json"; REV=helper run label 7
+ok "A552 refused: a later comment \"Changes requested\" on the head wins over the branch's earlier Approve (time order)" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T16:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; REV=helper run label 7
+ok "A552: ... and the branch's Approve pushed after that comment wins" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+echo '[]' > "$T/fx/comments-7.json"; files 7 "$S/api/src/form.ts" "$S/prisma/schema/cases.prisma"; REV=helper run label 7
+ok "A552: a review/<PR> Approve keeps every other rule: a schema change still waits for the Lead's read" "$(! grep -q '^LABEL' <<< "$log" && grep -q "Lead's read" <<< "$out" && echo 1)" "exit $r: $out / $log"
+files 7 "$S/api/src/form.ts"; cirun $HEAD1 completed failure 2026-11-15T13:00:00Z; REV=helper run label 7
+ok "A552: ... and a red ci on the head" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+cirun $HEAD1 completed success 2026-11-15T13:00:00Z; REV=helper REVIEW_BRANCH=/nonexistent run label 7
+ok "A552: review-branch.sh failing counts as no branch Approve" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+# the sweep (schedule): open unlabelled drafts and PRs with a review/<PR> branch
+prj 9 $HEAD1 true; jq '.node_id = "PR_n9"' "$T/fx/pr-9.json" > "$T/fx/p.json" && mv "$T/fx/p.json" "$T/fx/pr-9.json"; files 9 "$S/api/src/form.ts"; cmt 9 o OWNER "Reviewer: Approve $HEAD1"
+jq -n '[{number: 7, draft: false, head: {ref: "claude/x"}, labels: []}, {number: 9, draft: true, head: {ref: "claude/y"}, labels: []},
+  {number: 11, draft: false, head: {ref: "claude/z"}, labels: [{name: "review: approved"}]}, {number: 12, draft: false, head: {ref: "claude/q"}, labels: []}]' > "$T/fx/pulls.json"
+jq -n '[{ref: "refs/heads/review/7"}, {ref: "refs/heads/review/11"}, {ref: "refs/heads/reviewers"}]' > "$T/fx/reviewrefs.json"
+echo "[]" > "$T/fx/issues.json"; rlist; : > "$T/fx/log"; out=$(cd "$T/git" && PATH="$T/bin:$PATH" FX="$T/fx" QG_POLL=0 GH_TOKEN=x REPO=o/r API=https://api.test MAIN_REF=main REVIEWERS=helper READY_LIST=$RL GITHUB_EVENT_NAME=schedule GITHUB_EVENT_PATH=/dev/null bash "$G" event 2>&1); r=$?; log=$(cat "$T/fx/log")
+ok "A567/A552 sweep: the draft with the Approve on its head is handed to ready, and the PR whose review/<PR> Approves its head is labelled" "$(grep -qx 9 "$RL" && grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+ok "A567/A552 sweep: a labelled PR, and an unlabelled ready PR with no review/<PR> branch, are not judged by it" "$(! grep -q '#11: \|#12: ' <<< "$out" && echo 1)" "exit $r: $out / $log"
+rm -f "$T/fx/pulls.json" "$T/fx/reviewrefs.json" "$T/fx/issues.json"; norb 7
+# review-branch.sh on its own (label-guard.sh trusts its author_association, so it is proved here directly)
+rbs() { (cd "$T/git" && PATH="$T/bin:$PATH" FX="$T/fx" GH_TOKEN=x REPO=o/r API=https://api.test PR=7 REVIEWERS="${REV:-}" bash "$TOOLS/review-branch.sh" 2>&1); }
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"
+ok "review-branch.sh: a known reviewer's push is COLLABORATOR, at the push's time" "$(REV=helper rbs | jq -e --arg h $HEAD1 '.[0].author_association == "COLLABORATOR" and .[0].created_at == "2026-11-15T14:00:00Z" and .[0].body == ("Reviewer: Approve " + $h)' >/dev/null && echo 1)" "$(REV=helper rbs)"
+ok "review-branch.sh: a push by any other account is NONE (neither script counts it)" "$(REV=other rbs | jq -e '.[0].author_association == "NONE"' >/dev/null && echo 1)" "$(REV=other rbs)"
+rb 7 $TIP o 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"
+ok "review-branch.sh: the owner's account counts without REVIEWERS" "$(rbs | jq -e '.[0].author_association == "COLLABORATOR"' >/dev/null && echo 1)" "$(rbs)"
+norb 7; ok "review-branch.sh: no review/<PR> branch → []" "$([ "$(rbs)" = '[]' ] && echo 1)" "$(rbs)"
 finish
