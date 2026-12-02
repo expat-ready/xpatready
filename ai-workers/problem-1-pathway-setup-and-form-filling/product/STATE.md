@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_d2fa1621-db09-4910-b47d-8e0f56aa63f6 Lead 16 · 1 Dec 23:08 IST (took over from Lead 15 local_27a96680 at high context, P-446; Opus 5.5 medium, P-788)
+current_lead: local_f11dff45-12d1-42a8-af11-737bce6b2ba6 Lead 17 · 2 Dec 07:57 IST (took over from Lead 16 local_d2fa1621 at 55% context, P-446; Opus 5.5 medium, P-788)
 
 updated: 2026-12-02 07:53 IST: Lead 16 hand-over block written (Lead 17 at founder's first typed line). Works 74/110.
 
