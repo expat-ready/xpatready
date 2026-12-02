@@ -201,3 +201,35 @@ Not applicable to part 1, as in rounds 1 and 2: there is no screen. The journey 
 
 Reviewer: Approve 47d9ee7f362549c3c7e7f4698bbeab72c0fa4a88
 Verdict: Approve 47d9ee7f3. No open Important. R3-N1 and R3-N2 are records Nits; neither blocks.
+
+## Round 4 (diff only; the tech lead's line: "Lead allows round 4: diff since 47d9ee7f3 (Lead 2)")
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* Head reviewed: `17807a5c5314c853c44d250866f1de1ebca5b9e4`. Read only `git diff 47d9ee7f3..HEAD -- <this PR's files>` and `git show 17807a5c5 --stat -M`. First-parent commits since round 3: `22aff0d15` (records), `47b94300f` and `d9c409289` (merges of origin/main), `17807a5c5` (the migration's new stamp). Main's own files were not reviewed.
+
+### What I ran
+| Check | Result |
+|---|---|
+| Both merges: `git merge-tree --write-tree <parent1> <parent2>` compared with the merge's tree | identical for both (`7154d1a5d`, `2990bab90`). They are plain automatic merges with no hand edits. Neither touches a file of this PR (`git diff --name-only <m>^1 <m> -- <PR files>` is empty). HEAD also merges cleanly with today's origin/main `a9ca69927`. |
+| `git show 17807a5c5 -M` | `migration.sql` is a pure rename (100% similar, no SQL change). `rollback.sql` changes only the stamp in its head comment and in the `_prisma_migrations` delete. The other 7 files change one line each, the stamp only. |
+| `git grep 20261202100000 HEAD` | 3 hits, all in `review.md` (history). No stale reference elsewhere. |
+| Migration order | `20261202233700_shared__pf113_maintenance` is after main's newest, `20261202110000_shared__pf11_firm_export`. Main has gained no newer migration since. |
+| `python3 -I …/tools/migration-slots.py check origin/main..HEAD` | PASS (1 new migration against main's newest 20261202110000), exit 0 |
+| `tests/check_pf113_maintenance.ts` at head, in a scratch worktree (`tsx --tsconfig api/tsconfig.json`) | 24 passed, 0 failed, exit 0. This covers: the migration's own stamp after every earlier one; MM7 (the key after the migration); MM8 (refused while on); MM7/MM8 (rollback, then a harmless second run); MM8 (applies again after the rollback; `prisma migrate diff` empty) |
+| `pr-body-check.py --body qa/reviews/claude-runtime-pf113-maint.pr-body.md --base origin/main` | PASS. `screens/PF-113/pr-body.md` and the `qa/reviews` copy are byte-identical. |
+
+The demo database (127.0.0.1:54329) was not answering at the start, so I started it as the cluster's owner with `pg_ctl` and left it running. No app server and no isolated copy were started, so :4441 was not used and :4400 was not touched. My first run, with plain `node`, failed before its cleanup and left three `xr_studio_pf113_1741*` scratch databases behind; I dropped them. The shared tree was not changed except this section.
+
+### Round-3 Nits: each fix checked
+* **R3-N1 (claim vs code): fixed** in the PR body's wording (`pr-body.md:86`). It now says the suite runs the rollback with `ON_ERROR_STOP=1`, which matches `psqlFile` (`tests/check_pf113_maintenance.ts:31`). It also says correctly that `-1` only adds the one transaction. Both PR-body copies carry the fix.
+* **R3-N2 (stale record): fixed** (`mutations.md:3`). The self-contradicting clause is gone. The file now records the run per range: 0-12 at `ed7774bd2`, 13-21 at `69dfb492b`, 22-24 at `3975794a0`, plus round 3's re-run of 22-24 at `47d9ee7f3`. All three SHAs are ancestors of HEAD. The runner's `MG` path names the new folder.
+
+### Findings
+None in this diff.
+
+### Journey test
+Not applicable to part 1 (no screen), as in rounds 1-3. The journey score belongs to part 2's review.
+
+Reviewer: Approve 17807a5c5314c853c44d250866f1de1ebca5b9e4
+Verdict: Approve 17807a5c5. No open Important. The rename is complete and orders after main's newest migration; migrate, rollback and re-apply are proven at this head.
