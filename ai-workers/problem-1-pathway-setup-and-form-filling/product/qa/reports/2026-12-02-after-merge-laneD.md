@@ -10,6 +10,9 @@ Started 13:52 IST on main acceebf1f (#4592, 13:47 IST): the last merge before 14
 | #4607 (lead tooling) | 13:58 | 92cda7dfb | no | lane A, #4631 | no regression (lane A) |
 | #3861 PF-22v views, cf.* filter (R1.95 part 3) | 14:03 | e3ebc9758 | yes (api + ports + suite) | GitHub: walks 46842343728 j_95 13 PASS 10 FAIL (job 143326008170); item-proof 46842343850 prove skipped. Here (cloud copy, isolated, CI's data, live AI off): j_95 13/23 twice; check_pf22v_saved_views 61/61, check_pf22a_custom_fields 68/68, check_pf22a_custom_schema 86/86, twice | **no regression; R1.95 parts missing: PF-22s (part 4 Settings and record panel, part 5 Views menu; no PR), no verdict (P-606).** Every #3861 step underneath passes (W3 cf.* filter, W4 own view hidden from the Case Officer, W5 share refused 403 / Owner share listed, W7 dropped filter part named); the 10 FAILs are all PF-22s screen steps |
 | #4625 records (BACKLOG.md, 3 lines) | 15:15 | f4ac6614f | no | app the same as e3ebc9758, walked above | no regression |
+| #4610 R1.66 PF-F3 scan gate (part 2a) | 15:50 | 574b11c9c | yes (api files/scan, suites) | lane A, `claude/qa-am-4610` | lane A's (even minute, A557) |
+| #4622 pipeline A572 Lead Stop hooks | 16:03 | b5b86e2d5 | no (product/tools only) | check-lead-sync 24/24, check-stop-turn-filter 15/15, twice | no regression; app the same as 574b11c9c |
+| #4613 tooling enforcer A553 C16-C20 | 16:03 | 397b8121e | no (.claude/skills/enforcer, product/tools) | check-outside-deps-watch 18/18 twice; enforcer.sh parses (bash -n) | no regression; app the same as 574b11c9c |
 
 ## R1.60 and R1.107 re-walk
 Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/23; R1.107 Partial on #4615, 3 of 5 streams).
