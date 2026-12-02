@@ -88,6 +88,9 @@ const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf
 const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
 const local = new LocalIdentity("fo7c-check-signing-key-0123456789abcdef", () => clock.now());
 const rail = fakeCardRail({ webhookSecret: hookSecret }), mail = fakeMail(), notes = fakeNotifications();
+// FO-7s2 part 1: the addresses Stripe sends the Owner back to, kept as asked (a spy around the fake rail; the fake itself unchanged).
+const links: { refreshUrl: string; returnUrl: string }[] = [], railLink = rail.accountLink.bind(rail);
+rail.accountLink = async (i) => { links.push({ refreshUrl: i.refreshUrl, returnUrl: i.returnUrl }); return railLink(i); };
 let ahead = 0, lookups = 0;   // the service's clock, moved ahead for the step-up case; firm lookups made by the door
 type Res = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
 let app: { close(): Promise<void> } | null = null;
@@ -133,6 +136,8 @@ try {
   const first = await call(tOwner, "POST", ONB), acctA = row().split(":")[3];
   ok("FO-7c DW1 pass: the Owner, just signed in → one account (PENDING, an acct_ id), a hosted sign-up link, one audit line by the Owner", first.status === 200 && first.body.status === "PENDING" && /^https:\/\//.test(first.body.url) && /^PENDING:false:false:acct_/.test(row()) && made() === 1
     && sql(`select count(*) || ':' || min(actor) from audit_event where action = 'payment_account.onboarding_started' and firm_id = '${A}'`) === `1:staff:${staff("user-R", A)}`, first.body);
+  ok("FO-7s2 part 1 pass: Stripe sends the Owner back to Money → Getting paid (return and refresh), never the old Sample path", links.length === 1
+    && links[0].returnUrl === "https://app.example.test/money/settings/getting-paid?account=return" && links[0].refreshUrl === "https://app.example.test/money/settings/getting-paid?account=refresh", links);
   const [again, twin] = await Promise.all([call(tOwner, "POST", ONB), call(tOwner, "POST", ONB)]);
   ok("FO-7c DW1 pass: a second call (and two at once) → the same account, a fresh link each, no second account or audit line", again.status === 200 && twin.status === 200 && row().split(":")[3] === acctA && made() === 1 && new Set([first.body.url, again.body.url, twin.body.url]).size === 3 && audits("payment_account.onboarding_started") === 1, [again.body, twin.body]);
   const v0 = await call(tOwner, "GET", VIEW);
@@ -165,6 +170,7 @@ try {
   const to = () => mail.sent.map((m) => m.to).sort().join(",");
   ok("FO-7c DW2 pass: charges turned off after ACTIVE → a break (Failed): one email to each Owner and to nobody else, one home item, the alert's words on the status", broke.status === 200 && row() === `RESTRICTED:false:false:${acctA}` && to() === ownersA.join(",") && ownersA.length >= 1
     && notes.sent().length === ownersA.length && notes.sent().every((n) => n.kind === NOTIFICATION_KIND.PAYMENT_ACCOUNT_DISCONNECTED && n.item.id === A) && vBroke.body.alert?.words === BREAK_WORDS && audits("payment_account.broke") === 1, [to(), vBroke.body]);
+  ok("FO-7s2 part 1 pass: the break email links to Money → Getting paid, where the Owner reconnects", mail.sent.length >= 1 && mail.sent.every((m) => m.text.includes("open Money, Getting paid: https://app.example.test/money/settings/getting-paid") && !m.text.includes("/settings/payments")), mail.sent.map((m) => m.text));
   const sameBreak = await hook("account.updated.charges-disabled", acctA, "evt_fo7c_3"), stillOff = await hook("account.updated.charges-disabled", acctA, "evt_fo7c_4");
   ok("FO-7c DW2 fail: the same break event again, and another event while still broken → no second email, no second audit line", sameBreak.body.duplicate === true && stillOff.status === 200 && mail.sent.length === ownersA.length && audits("payment_account.broke") === 1, to());
   rail.set(acctA, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false });
