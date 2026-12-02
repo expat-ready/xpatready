@@ -7,8 +7,8 @@ R1.1	3	the smoke passes against the cloud address	not
 R1.2	1	PF-3's tables and rules exist by migration from empty and on top of demo data	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	2	each database rule refuses a bad row (a pass and a fail each)	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	3	check_pf3_platform_schema.ts green on main's head on GitHub's runners	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
-R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not			
-R1.3	2	the cross-firm test is a merge-queue gate	not			
+R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
+R1.3	2	the cross-firm test is a merge-queue gate	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
 R1.4	1	A request's firm is set for its database session from the signed-in person only	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
@@ -169,8 +169,8 @@ R1.59	1	Integer cents with currency	confirmed	qa/reports/2026-11-20-capability-R
 R1.59	2	tax rounded per line by one stated rule	confirmed	qa/reports/2026-11-20-capability-R1.59.md	ff699741	2026-11-20
 R1.59	3	mixed currencies refused	confirmed	qa/reports/2026-11-20-capability-R1.59.md	ff699741	2026-11-20
 R1.59	4	a pass and a fail test per rule	confirmed	qa/reports/2026-11-20-capability-R1.59.md	ff699741	2026-11-20
-R1.60	1	A signed retainer with a deposit row and trust Yes prepares one trust deposit request (Ask me first, no invoice)	not			
-R1.60	2	the same signature event again makes none	not			
+R1.60	1	A signed retainer with a deposit row and trust Yes prepares one trust deposit request (Ask me first, no invoice)	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
+R1.60	2	the same signature event again makes none	confirmed	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
 R1.61	1	One link opens the document to sign, then the invoice to pay	not			
 R1.61	2	it works once and expires	not			
 R1.61	3	a used or forwarded-after-use link refused in words	not			
@@ -262,8 +262,8 @@ R1.105	2	deleting inside it refused	not
 R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not			
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not			
 R1.106	2	a missing answer says what is needed	not			
-R1.107	1	Each stream says eligible or not with its cited rule	not			
-R1.107	2	a client copy can be sent	not			
+R1.107	1	Each stream says eligible or not with its cited rule	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
+R1.107	2	a client copy can be sent	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.108	2	no client without a recorded check (fail case). Unconfirmed: no counsel	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.109	1	A complaint recorded with who, about what, dates and outcome	confirmed	qa/reports/2026-11-19-gate-a-night.md	6f6efac88	2026-11-20
