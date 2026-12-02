@@ -10,7 +10,12 @@
 * Reviewer (Opus, fresh context, REVIEW.md): **Approve**, 0 Important, 1 Nit, 0 Pre-existing. Re-ran check_pf4pa_activation 46/0, check_pf4p_client_identity 67/0, check_pf12_walls 110/0; own mutation (re-check in the transaction removed) failed the race test [200,200].
 * Nit: `credential.ts` `set_at` from the wall clock, not PlatformClock: to be fixed with the breaker's findings in one push (then a new round).
 * Notes for later rows (not findings): firmAllows at activation once PF-27 lands; a merge does not take the portal-access lock (PF-4pm); align the dead-link words, `hashOf` and `TOKEN` with #4572 once both are on main; part 2 should bound concurrent scrypt derivations (128 MiB each).
-* Breaker: running.
+* Breaker: **Approve**, 0 Blocker, 0 Major, 7 Minor (m1 a status change without a void wins over an activation waiting on the account row: latent; m2 activation can race FO-9b's merge; m3 invisible characters past the email and only-spaces rules; m4 lone surrogates become one password; m5 clock skew; m6 a burst runs one scrypt each; m7 firm-key timing).
+* **Round verdict: Approve 6b9db9be28fbddfe7a95069399dbdfb20a2fee25** (the worse of the two).
+
+## Fixes after round 1: head 9d35ee537592362427beb98fb28463d5b16c7c37
+* Nit, m1, m2, m3, m4 fixed, each with a test; check_pf4pa_activation 52/0. Each fix's mutation fails its test. m5-m7 are left for part 2 (the password door and its limiter), as listed in the PR body.
+* Round 2 (P-277: reads the diff since 6b9db9be2): reviewer and breaker running.
 
 ## PR body (pr-body-check PASS)
 
@@ -32,8 +37,8 @@ Migration: one new table, `platform_client_credential` (`20261202120000_platform
 **What changes**
 * **The door:** `POST /api/portal/invitations/:firmKey/:token/activate` with `{password}` (`@PortalSignIn`; the token in the path). It lives in its own `PortalActivationController` in `client-identity/routes.ts`, so PF-4p's controller and its test app are unchanged.
 * **Every dead link gets one answer:** a 404 with "This link no longer works. Ask your firm to send you a new one." That covers an unknown or malformed token, another firm's key, a used, voided or expired link, a merged-away person's link, and an account that is not `PENDING_ACTIVATION`. A closed firm gets PF-4p's 401 `FIRM_CLOSED`.
-* **Password rules:** 12 to 256 characters, not only spaces, and not the account's email (compared trimmed and in any letter case). Each refusal is a 422 naming `password`, and the link stays live.
-* **One transaction** under PF-4pw's per-person lock (`portal-access:<firm>:<person>`), with the invitation row locked `FOR UPDATE` and checked again. It writes:
+* **Password rules:** 12 to 256 characters, not only spaces or invisible characters, no lone surrogate, and not the account's email (compared in any letter case with spaces and invisible characters removed). Each refusal is a 422 naming `password`, and the link stays live.
+* **One transaction** under PF-4pw's per-person lock (`portal-access:<firm>:<person>`), with the invitation row locked `FOR UPDATE` and checked again, the person row share-locked (a merge waits) and the account's status read again under its row lock. It writes:
   * the password;
   * the account `ACTIVE`, with `last_sign_in_at` set;
   * the link used, and every other live link of the account voided;
@@ -53,15 +58,15 @@ Migration: one new table, `platform_client_credential` (`20261202120000_platform
 2. The account-status check alone would refuse a used link after a normal activation. The used check also matters after a revoke and re-invite (AG-15-8), when the account is `PENDING_ACTIVATION` again; it has its own test.
 3. Activation sets `last_sign_in_at` (it is a sign-in) but writes only the `activated` line, not also `sign_in`: the row asks for one line.
 
-**Done when** (the row's part 1 lines; each a pass and a fail in `tests/check_pf4pa_activation.ts`, **46/0**, on a fake clock):
+**Done when** (the row's part 1 lines; each a pass and a fail in `tests/check_pf4pa_activation.ts`, **52/0**, on a fake clock):
 * A live link and a 12-character password → 200 with a session; the account `ACTIVE`, the link used, one line, one event; the session reads `/api/portal/me`.
 * The same link again → 404 in the words, nothing changes; and a used link of a re-invited account → 404.
 * A link 7 days and 1 second old → 404; one 6 days 23 hours old activates.
 * After a Resend, the first link → 404 and the second activates; activating one of two live links voids the other.
 * A link voided by a revoke, and a merged-away person's link → 404.
 * Firm B's token on firm A's key, an unknown firm, a malformed or an unknown token → 404, and no line for a malformed one.
-* 11 characters → 422 naming `password`, 12 pass; 257 refused, 256 pass; only spaces → 422; the email → 422; the link is still live after each.
-* Two activations at once: one 200, one 404, one line, one event.
+* 11 characters → 422 naming `password`, 12 pass; 257 refused, 256 pass; only spaces, twelve U+200B, twelve lone surrogates → 422; the email, also with a U+200B after it → 422; the link is still live after each.
+* Two activations at once: one 200, one 404, one line, one event. A revoke or a merge committed while the activation waits → 404, nothing written (breaker m1, m2).
 * No password, email or token in any audit line, log line or answer; the credential table holds a hash.
 * With sign-in not local → 401 `SIGN_IN_NOT_SET_UP`, and the link stays live and later activates.
 * The migration applies on an empty database and rolls back, and applies again with PF-12's wall. The demo-data copy runs at the isolated-copy step before the label.
@@ -74,15 +79,21 @@ Mutation: the PENDING_ACTIVATION check removed -> check_pf4pa_activation fails "
 Mutation: the not-the-email rule removed -> check_pf4pa_activation fails "a password that is the account's email → 422" and 5 more (38/6, exit 1)
 Mutation: the in-transaction re-check removed -> check_pf4pa_activation fails "two activations of one link at once → one 200, one 404" ([200,200]; 43/1, exit 1)
 Mutation: voiding the other live links disabled -> check_pf4pa_activation fails "activating one of two live links voids the other" (44/2, exit 1)
+Mutation: the account status re-read under its row lock removed -> check_pf4pa_activation fails "a revoke committed while the activation waits on the account row → 404" (50/2, exit 1)
+Mutation: the person row's `for share` removed -> check_pf4pa_activation fails "a merge committed while the activation waits on the person row → 404" (51/1, exit 1)
+Mutation: the email comparison back to `trim()` -> check_pf4pa_activation fails "the email with an invisible space after it (U+200B) → 422" and 6 more (45/7, exit 1)
+Mutation: "not only spaces" back to `/\S/` -> check_pf4pa_activation fails "twelve invisible spaces (U+200B) → 422" and 5 more (46/6, exit 1)
+Mutation: the lone-surrogate rule removed -> check_pf4pa_activation fails "twelve lone surrogates → 422" and 4 more (47/5, exit 1)
+Mutation: `set_at` from the wall clock again -> check_pf4pa_activation fails "the credential's set_at is the app's clock" (51/1, exit 1)
 Mutation: the closed-firm check removed -> check_pf4pa_activation fails "a closed firm's link → 401 FIRM_CLOSED" (43/1, exit 1)
 
 **Checks**
-* `check_pf4pa_activation.ts` 46/0 (exit 0) · `check_pf4p_client_identity.ts` 67/0 (exit 0).
+* `check_pf4pa_activation.ts` 52/0 (exit 0) · `check_pf4p_client_identity.ts` 67/0 (exit 0).
 * eslint on the changed files: clean. The two `firm-allows.ts` errors are already on main; that file is unchanged here.
 * `module-cards.py pr`: PASS.
 * Type check (`typecheck.mjs`, 12 GB heap as CI): PASS, no new errors (api 15 known, web 0) · `graph.mjs --check`: exit 0 · `count-any.mjs`: 415 = base.
 * `run-suites.sh --changed` chose all 821 suites (a migration is shared), so only the touched files' suites were run here: `check_pf12_walls.ts` 110/0 (the new table's wall) · `check_pf0p_ports.ts` 127/0 (migrate diff). The PR's own check runs the rest.
-* Reviewer and breaker: to follow. This changes a sign-in door, so it needs an Opus reviewer and a breaker on the exact head (P-303).
+* **Round 1 on 6b9db9be28fbddfe7a95069399dbdfb20a2fee25:** Opus reviewer Approve (0 Important, 1 Nit); breaker Approve (0 Blocker/Major, 7 Minor). Fixed in the next commit: the Nit (`set_at` on PlatformClock), m1 (status read again under the account row lock), m2 (person row `for share`, so a merge waits), m3 (invisible characters in the email comparison and the "not only spaces" rule) and m4 (lone surrogates refused). Each has a test. Left for part 2 (the password door and its limit): m5 (a `sessions_ended_at` over 60 s in the future spends the link while the token is refused: clock skew only), m6 (a burst on one link runs one scrypt each, about 128 MiB: part 2's limiter should bound concurrent derivations), m7 (timing shows whether a firm key exists, not whether a link does). Round 2 reads the diff since 6b9db9be2.
 
 Rules settled:
 * Activation sets a password and makes the account ACTIVE: AG-15-3@52d17b88
