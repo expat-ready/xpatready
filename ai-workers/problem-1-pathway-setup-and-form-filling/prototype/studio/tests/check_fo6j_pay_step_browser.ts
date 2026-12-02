@@ -1,7 +1,8 @@
 // FO-6j (R1.61, j_61 W4-W7; #4556 review I3): the Pay step of the client's signing page (/sign/:token) in a real browser,
 // each state a pass and a fail, keyboard only, axe-core (WCAG 2.2 AA) at 375, 1024 and 1440 px, no sideways scroll.
 //   P1 a signed link whose firm takes no card here shows the invoice (number, amount due) and Pay; Pay shows the firm's
-//      offline words at once, with no call and nothing bound, and the page never promises a card (AG-6-49; break m5).
+//      offline words at once, with no call and nothing written (the link's first answer bound its invoice, QA-816), and the
+//      page never promises a card (AG-6-49; break m5).
 //      The real door: a lane copy has no Stripe key, so FO-7c offers no card there.
 //   P2 with the card offered, Pay (by keyboard: Tab, Enter) asks the door for the pay link and goes to the hosted page.
 //      The door's three answers are stubbed in the browser (state with card offered, /pay, the pay door's /session),
@@ -112,8 +113,9 @@ try {
   await payButton(a).click(); await a.locator("[data-pay-offline]").waitFor({ timeout: 10_000 });
   const wa2 = await words(a);
   ok("R1.61 FO-6j P1 pass (AG-6-49): Pay shows the firm's offline words, with the invoice as the reference", wa2.includes(`Reference: ${I1.number}`), wa2.slice(0, 300));
-  ok("R1.61 FO-6j P1 fail (break m5): that Pay makes no call and binds nothing (no pay link, no signing link on the invoice)", asked.length === 0
-    && sql(`select count(*) from money_invoice where id = '${I1.id}' and (signing_signer_id is not null or pay_link_token_hash is not null)`) === "0", asked);
+  ok("R1.61 FO-6j P1 fail (break m5): that Pay makes no call and writes nothing (QA-816: the invoice is bound to this link since its first answer, one audit line)", asked.length === 0
+    && sql(`select count(*) from money_invoice where id = '${I1.id}' and signing_signer_id = (select id from fo_signer where link_token_sha256 = '${sha(T1)}')`) === "1"
+    && sql(`select count(*) from audit_event where action = 'invoice.pay_link_made' and entity_key = '${I1.id}'`) === "1", asked);
   ok("R1.61 FO-6j P1 fail: no personal data and no card form on the Pay step", !wa.includes(`Payera${run}`) && !wa.includes("@example.com") && (await a.locator("input[autocomplete='cc-number']").count()) === 0);
   await a.context().close();
   await atWidths(T1, "pay step, card not offered");

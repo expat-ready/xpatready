@@ -195,8 +195,9 @@ export class CardPay {
     });
   }
 
-  /** FO-6j (R1.61): what a signed signing link offers, read as `firmId` (the caller runs as that firm). Writes nothing (the
-   *  door's GET). The invoice bound to this link (`signing_signer_id`, written once by signedLink) is the link's for good:
+  /** FO-6j (R1.61): what a signed signing link offers, read as `firmId` (the caller runs as that firm). Writes nothing
+   *  (bindSigned binds). The invoice bound to this link (`signing_signer_id`, written once by bindSigned on the link's first
+   *  TO_PAY answer, QA-816, or by signedLink) is the link's for good:
    *  USED once it takes no more payment (paid, credited, written off), REPLACED when staff made a newer pay link for it
    *  (never rebound: #4556 break M2), else TO_PAY. Unbound: the person's oldest issued invoice that takes a pay link
    *  (notPayable: never a draft, a deposit, a settled one or one with nothing due) and is bound to no other link (break
@@ -212,23 +213,44 @@ export class CardPay {
       if (bound.payLinkTokenHash !== sha(payToken)) return { state: "REPLACED" };
       v = f.view;
     }
+    const bind = !v;
     if (!(await payAllowed(this.db, firmId))) return null;
     v ??= await this.firstPayable(tx, firmId, personId, today);
     // Break m9: another click may have bound this link's invoice between the two reads: read the binding once more.
     if (!v && !bound && (await this.db.moneyInvoice.findFirst({ where: firmScope(firmId, { signingSignerId: signerId }), select: { id: true } }))) return this.signedStep(firmId, personId, signerId, payToken);
     if (!v) return null;
     const account = await this.cardAccount(this.db, firmId);
-    return { state: "TO_PAY", invoiceId: v.id, ...this.due(v), card: { offered: account !== null }, offline: account ? null : await this.offline(this.db, firmId, v, await this.firmOf(firmId)) };
+    return { state: "TO_PAY", invoiceId: v.id, bound: !bind, ...this.due(v), card: { offered: account !== null }, offline: account ? null : await this.offline(this.db, firmId, v, await this.firmOf(firmId)) };
+  }
+
+  /** QA-816 (R1.61; Lead 18 on #4616, 07:06Z, 2 Dec): the link is bound to its invoice on its FIRST TO_PAY answer, not on
+   *  the first card Pay, so "it works once" holds with the card or without it: an invoice paid by hand (the offline words)
+   *  leaves the link USED, never moved on to the client's next invoice. The door calls this only when it is about to answer
+   *  TO_PAY (signed, not ended, not expired), with the number it is about to show. It binds that invoice once, as
+   *  signedLink does (`signing_signer_id` and the link's own pay token, only where still unbound; one audit line), and
+   *  answers the step again. Never throws for a race or a refusal: the invoice changed, another link took it, the firm
+   *  stopped taking payment → nothing bound, and the step is read again (at most one more bind attempt). */
+  async bindSigned(firmId: string, personId: string, signerId: string, payToken: string, actor: string, shown: string, tries = 2): Promise<SignedStep | null> {
+    if (!PAY_TOKEN.test(payToken) || !payToken.startsWith(`${firmId.replace(/-/g, "")}.`)) throw new Error("FO-6j: the pay token is not this firm's");
+    const step = await this.signedStep(firmId, personId, signerId, payToken);
+    if (!step || step.state !== "TO_PAY" || step.bound || step.number !== shown || tries <= 0) return step;
+    try { await this.bindOnce(firmId, signerId, payToken, actor, step.invoiceId, await this.firmToday(firmId)); } catch (e) {
+      const status = (e as { getStatus?: () => number })?.getStatus?.();
+      if (status !== 409 && !/P2002|unique constraint|money_invoice_signing_signer_id/i.test(String((e as Error)?.message ?? e))) throw e;
+    }
+    const again = await this.signedStep(firmId, personId, signerId, payToken);
+    return again?.state === "TO_PAY" && !again.bound ? this.bindSigned(firmId, personId, signerId, payToken, actor, again.number, tries - 1) : again;
   }
 
   /** FO-6j: FO-7c part 2a's pay link for the invoice `signedStep` offers, with the signing link's own pay token, binding
-   *  that invoice to this link once (`signing_signer_id`, only where still null; one invoice per link, a unique index).
-   *  The same token every time, so a second click writes nothing. Refused in words (409): used, replaced, nothing to pay,
-   *  the card not offered (with the offline details; nothing bound: break m5), a firm that takes no payment, and an
-   *  invoice that changed under the click (CHANGED: open the link again; break m2). */
+   *  that invoice to this link once if the door's first TO_PAY answer has not (`signing_signer_id`, only where still null;
+   *  one invoice per link, a unique index). The same token every time, so a second click writes nothing. Refused in words
+   *  (409): used, replaced, nothing to pay, the card not offered (with the offline details; the Pay itself writes nothing:
+   *  break m5), a firm that takes no payment, and an invoice that changed under the click (CHANGED: open the link again;
+   *  break m2). */
   async signedLink(firmId: string, personId: string, signerId: string, payToken: string, actor: string, shown: string): Promise<{ url: string; payDoor: string; number: string; amountDueMinor: number; currency: "CAD" | "USD" }> {
     if (!PAY_TOKEN.test(payToken) || !payToken.startsWith(`${firmId.replace(/-/g, "")}.`)) throw new Error("FO-6j: the pay token is not this firm's");
-    const today = await this.firmToday(firmId), hash = sha(payToken);
+    const today = await this.firmToday(firmId);
     if (!(await payAllowed(this.db, firmId))) refuse("NOT_AVAILABLE", NOT_AVAILABLE);
     const step = await this.signedStep(firmId, personId, signerId, payToken);
     if (!step) refuse("NOTHING_TO_PAY", "There is nothing to pay on this link.");
@@ -238,17 +260,27 @@ export class CardPay {
     const changed = (): never => refuse("CHANGED", "This invoice changed at the same time. Open the link again.");
     if (offer.number !== shown) changed();   // break M4: never bind or pay an invoice the client was not shown
     if (!offer.card.offered) problem(409, "Not possible now", offer.offline?.message ?? CARD_DOWN, { code: "CARD_NOT_OFFERED", offline: offer.offline });
-    const v = await this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`select 1 from money_invoice where firm_id = ${firmId}::uuid and id = ${offer.invoiceId}::uuid for update`;
-      const row = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: offer.invoiceId }), select: { payLinkTokenHash: true, signingSignerId: true } });
+    const v = await this.bindOnce(firmId, signerId, payToken, actor, offer.invoiceId, today);
+    return { url: `${this.p.appUrl}${PAY_PATH}/${payToken}`, payDoor: `/api/public/pay/${payToken}`, number: v.number ?? "", amountDueMinor: v.dueMinor, currency: v.currency };
+  }
+
+  /** FO-6j: bind `invoiceId` to this signing link once (`signing_signer_id` and the link's own pay token, only where still
+   *  unbound; one audit line), under the invoice's row lock. Bound to this link already: nothing written. Refused in words
+   *  (409): another link holds it or it changed (CHANGED), staff replaced its pay link (LINK_REPLACED), the firm takes no
+   *  payment. Used by bindSigned (the first TO_PAY answer, QA-816) and signedLink (Pay). */
+  private bindOnce(firmId: string, signerId: string, payToken: string, actor: string, invoiceId: string, today: string): Promise<InvoiceView> {
+    const hash = sha(payToken), changed = (): never => refuse("CHANGED", "This invoice changed at the same time. Open the link again.");
+    return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`select 1 from money_invoice where firm_id = ${firmId}::uuid and id = ${invoiceId}::uuid for update`;
+      const row = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: invoiceId }), select: { payLinkTokenHash: true, signingSignerId: true } });
       if (!row || (row.signingSignerId !== null && row.signingSignerId !== signerId)) return changed();
       if (row.signingSignerId === signerId && row.payLinkTokenHash !== hash) refuse("LINK_REPLACED", SIGNED_LINK_REPLACED);
       if (!(await payAllowed(tx, firmId))) refuse("NOT_AVAILABLE", NOT_AVAILABLE);
-      const f = await invoiceFacts(tx, firmId, offer.invoiceId, today);   // again under the row lock: a payment may have landed
+      const f = await invoiceFacts(tx, firmId, invoiceId, today);   // again under the row lock: a payment may have landed
       if (!f || notPayable(f.view)) return changed();
       if (row.signingSignerId === signerId) return f.view;   // bound already (another click): nothing to write
       const had = row.payLinkTokenHash;
-      const n = await tx.moneyInvoice.updateMany({ where: firmScope(firmId, { id: offer.invoiceId, signingSignerId: null }), data: { payLinkTokenHash: hash, signingSignerId: signerId } });
+      const n = await tx.moneyInvoice.updateMany({ where: firmScope(firmId, { id: invoiceId, signingSignerId: null }), data: { payLinkTokenHash: hash, signingSignerId: signerId } });
       if (n.count !== 1) return changed();
       await this.p.audit.record(tx, { firmId, actor, action: "invoice.pay_link_made", entity: "money_invoice", entityKey: f.view.id,
         summary: `Pay link made for ${f.view.number} from the client's signed signing link: ${f.view.currency} ${MONEY(f.view.dueMinor)} due${had ? "; the earlier link stops working" : ""}.`,
@@ -259,7 +291,6 @@ export class CardPay {
       if (/P2002|unique constraint|money_invoice_signing_signer_id/i.test(String((e as Error)?.message ?? e))) return changed();
       throw e;
     });
-    return { url: `${this.p.appUrl}${PAY_PATH}/${payToken}`, payDoor: `/api/public/pay/${payToken}`, number: v.number ?? "", amountDueMinor: v.dueMinor, currency: v.currency };
   }
 
   /** LR-138: the firm's day, from the clock port in the firm's zone (its calendar, as deadlineDay reads it). */
@@ -283,7 +314,7 @@ export class CardPay {
  *  and, when not, the firm's offline details), USED once its invoice takes no more payment, REPLACED when staff made a newer
  *  pay link for it. */
 export type SignedStep =
-  | { state: "TO_PAY"; invoiceId: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number; amountDue: string; card: { offered: boolean }; offline: PayAnswer["offline"] }
+  | { state: "TO_PAY"; invoiceId: string; bound: boolean; number: string; currency: "CAD" | "USD"; amountDueMinor: number; amountDue: string; card: { offered: boolean }; offline: PayAnswer["offline"] }
   | { state: "USED" } | { state: "REPLACED" };
 /** Neutral: the invoice may have been paid, credited or written off (break m3). */
 export const SIGNED_LINK_USED = "This link has been used: the agreement is signed and nothing is left to pay on its invoice.";
