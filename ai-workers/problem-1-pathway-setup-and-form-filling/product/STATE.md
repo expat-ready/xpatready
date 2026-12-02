@@ -15,16 +15,10 @@ Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-p
 **Held:** #4509 (approvals.yml no-sign-in door, founder A555): no Reviewer line on the PR at all; pr-rules red; needs its lane (cse_01MXNda7BABUD5gLqVYt264g) to run a real reviewer, then Lead read. #4548 R1.75: lane re-dating its migration past 20261201155900.
 **Running lanes:** R1.58 qa session_01MXNda7eXDpv7yYRUuHmfPG · #3861 takeover (R1.95 Works needs it) session_01MXNda6BBPdmPiZNvZYEt4Z · j_111 (R1.111's last piece, #4573) in session_01MXNda8RdMTZxZ2sfCxCbjD · S1 batch 5 (all owed rows) session_01MXNda57e2wdXk4aUUykdoe · R1.62 PF-4pw session_01MXNda7QqCbHv5xUKK9CeHJ · R1.36 session_01MXNda5pGJTNjiRf9yAm4hg · qa A/B. Next at free slots: R1.5, R1.15, R1.105, R1.66, R1.97 (briefs in side-session-notes/local_345e6fe3…/briefs-go2/, refresh the Duplicate check line), R1.113-R1.121 builds.
 **Major:** QA-814 fix #4580 (Approve 73be7b6d3; label waits on (1)). Owed rows: firm.created seeds FO-1a + concurrent-first-Add check; founder Q: may an ABANDONED firm's Owner sign in (identity/service.ts:142)?
-**Owed:** money after-reads (Enforcer C13: #4537, #4498, #4482 …), lab note: lab-cap.py counts records-only rows and absent lanes as WIP; board refresh (SLE B); Enforcer task/skill still name old Lead local_a34c06c1 and old desk local_2b157946 (live desk local_4bbf3e30): lab fix.
+**Owed:** money after-reads (Enforcer C13: #4537, #4498, #4482 …), lab note: lab-cap.py counts records-only rows and absent lanes as WIP; board refresh (SLE B); Enforcer ids stale (Lead a34c06c1, desk 2b157946): lab fix.
 
-## Lead 16 running notes
-Word for word in `history/STATE-2026-12-02-0035-lead16-running-notes.md` (the hand-over block above carries what is live).
-
-## Hand-over Lead 15 → Lead 16 (23:08 IST 1 Dec; done 23:09)
-Word for word in `history/STATE-2026-12-01-2335-lead16-handover-15-to-16.md`.
-
-## Overnight push (A554)
-Word for word in `history/STATE-2026-12-01-2355-lead16-overnight-push.md`.
+## Earlier blocks (word for word in history/)
+`STATE-2026-12-02-0035-lead16-running-notes.md` · `STATE-2026-12-01-2335-lead16-handover-15-to-16.md` · `STATE-2026-12-01-2355-lead16-overnight-push.md`.
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
