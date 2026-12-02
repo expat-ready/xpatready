@@ -1,6 +1,6 @@
 // PF-22v (R1.95, map row 95; AG-2-23 rules 5-7 and failure states, AG-2-64, AG-2-90; P-570, P-584 (2)): SavedViewPort,
-// the door through which a module names a list it owns (front office: fo.leads, fo.pipeline.individual,
-// fo.pipeline.corporate, fo.prospects), with its filter schema (zod: the list's own query words, so a saved filter is the
+// the door through which a module names a list it owns (front office: fo.sales.leads, fo.pipeline.individual,
+// fo.pipeline.corporate, fo.sales.prospects), with its filter schema (zod: the list's own query words, so a saved filter is the
 // same query the list reads), the key needed to share a view with the firm, and its check of a stored filter against
 // today's data (a removed stage, an archived field): the parts that no longer apply are dropped and named, the rest
 // applied. A view itself never widens what its viewer sees: the module applies its visibility when the list is read.

@@ -28,18 +28,18 @@ export class FrontOfficeSavedViewLists implements OnModuleInit {
   constructor(@Inject(Db) private readonly db: PrismaClient, @Inject(SavedViewRegistry) private readonly registry: SavedViewRegistry) {}
 
   onModuleInit() {
-    if (this.registry.listOf("fo.leads")) return;   // a second start of the same registry registers nothing new
+    if (this.registry.listOf("fo.sales.leads")) return;   // a second start of the same registry registers nothing new
     const reg = (shape: z.ZodRawShape, kind: "fo_person" | "fo_prospect", pipeline?: "INDIVIDUAL" | "CORPORATE"): ListRegistration<StaffContext> => ({
       filterSchema: customFieldQuery(shape) as unknown as z.ZodType<ViewFilter>, shareKey: FO_SHARE_KEY,
       check: (ctx, f, mode) => this.check(ctx, f, kind, pipeline, mode),
     });
-    this.registry.registerList("fo.leads", reg(LEADS_QUERY_SHAPE, "fo_person"));
+    this.registry.registerList("fo.sales.leads", reg(LEADS_QUERY_SHAPE, "fo_person"));
     this.registry.registerList("fo.pipeline.individual", reg(PIPELINE_SHAPE, "fo_prospect", "INDIVIDUAL"));
     this.registry.registerList("fo.pipeline.corporate", reg(PIPELINE_SHAPE, "fo_prospect", "CORPORATE"));
-    this.registry.registerList("fo.prospects", reg(PROSPECTS_QUERY_SHAPE, "fo_prospect"));
+    this.registry.registerList("fo.sales.prospects", reg(PROSPECTS_QUERY_SHAPE, "fo_prospect"));
   }
 
-  async check(ctx: StaffContext, filter: ViewFilter, kind: "fo_person" | "fo_prospect", fixed?: "INDIVIDUAL" | "CORPORATE", mode: "share" | "read" = "read"): Promise<{ filter: ViewFilter; dropped: DroppedPart[] }> {
+  async check(ctx: StaffContext, filter: ViewFilter, kind: "fo_person" | "fo_prospect", fixed?: "INDIVIDUAL" | "CORPORATE", mode: "share" | "read" = "read"): Promise<{ filter: ViewFilter; dropped: DroppedPart[]; empty?: boolean }> {
     const out: ViewFilter = { ...filter }, dropped: DroppedPart[] = [];
     const drop = (part: string, label: string) => { delete out[part]; dropped.push({ part, label }); };
     const one = (v: unknown) => (typeof v === "string" ? v : undefined);
@@ -72,7 +72,8 @@ export class FrontOfficeSavedViewLists implements OnModuleInit {
     }
     if (kind === "fo_prospect" && typeof filter.stage === "string" && filter.stage) {
       const type = fixed ?? (typeof filter.type === "string" && filter.type ? filter.type.toUpperCase() : "INDIVIDUAL");
-      const ok = type === "INDIVIDUAL" || type === "CORPORATE" ? await this.db.foStage.count({ where: firmScope(ctx.firmId, { pipeline: type, key: filter.stage.toUpperCase() }) }) : 0;
+      const pipeline = type === "INDIVIDUAL" ? "INDIVIDUAL" as const : type === "CORPORATE" ? "CORPORATE" as const : null;   // a literal for the Prisma enum (CI types)
+      const ok = pipeline ? await this.db.foStage.count({ where: firmScope(ctx.firmId, { pipeline, key: filter.stage.toUpperCase() }) }) : 0;
       if (!ok) drop("stage", `The stage “${filter.stage}” was removed.`);
     }
     if (typeof filter.owner === "string" && filter.owner) {

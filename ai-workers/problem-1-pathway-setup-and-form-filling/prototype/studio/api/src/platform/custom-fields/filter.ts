@@ -89,7 +89,7 @@ export async function customFieldIdsWhere(db: Tx | PrismaClient, firmIdRaw: stri
     else parts.push({ id: f.id, sql: c });
   }
   if (Object.keys(errors).length) refuse(errors);
-  let ids: Set<string> | null = null;
+  let ids = null as Set<string> | null;   // not narrowed to null inside the loop (CI types)
   for (const p of parts) {
     const rows = await db.$queryRaw<{ id: string }[]>`select v.entity_id::text as id from plat_custom_value v where v.firm_id = ${firmId}::uuid and v.field_id = ${p.id}::uuid and ${p.sql}`;
     const got: Set<string> = new Set(rows.map((r) => r.id));

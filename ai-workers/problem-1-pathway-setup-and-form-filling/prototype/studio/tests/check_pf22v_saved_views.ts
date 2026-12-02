@@ -206,12 +206,12 @@ try {
   ok("PF-22v V5 pass: a filter of the list's own words (stage, owner, from) saves", goodStage.status === 201 && goodStage.body.dropped.length === 0, goodStage.body);
 
   // ------------------------------------------------------------------ V6: same names, leavers
-  const twinA = await save(admin, { list: "fo.leads", name: "Hot leads", filter: { view: "all" }, shared: true });
-  const twinB = await save(leaver, { list: "fo.leads", name: "Hot leads", filter: { view: "mine" }, shared: true });
-  const twins = (await call("GET", `${V}?list=fo.leads`, agent.token)).body.shared.filter((v: { name: string }) => v.name === "Hot leads");
+  const twinA = await save(admin, { list: "fo.sales.leads", name: "Hot leads", filter: { view: "all" }, shared: true });
+  const twinB = await save(leaver, { list: "fo.sales.leads", name: "Hot leads", filter: { view: "mine" }, shared: true });
+  const twins = (await call("GET", `${V}?list=fo.sales.leads`, agent.token)).body.shared.filter((v: { name: string }) => v.name === "Hot leads");
   ok("PF-22v V6 pass: two views with one name are both kept, each labelled with who made it", twinA.status === 201 && twinB.status === 201 && twins.length === 2 && new Set(twins.map((v: { createdBy: { name: string } }) => v.createdBy.name)).size === 2, twins);
   sql(`update platform_staff set status = 'DEACTIVATED' where id = '${leaver.id}'`);
-  const afterLeave = (await call("GET", `${V}?list=fo.leads`, agent.token)).body.shared.find((v: { id: string }) => v.id === twinB.body.id);
+  const afterLeave = (await call("GET", `${V}?list=fo.sales.leads`, agent.token)).body.shared.find((v: { id: string }) => v.id === twinB.body.id);
   ok("PF-22v V6 pass: a leaver's shared view stays with the firm, its maker shown as no longer active", afterLeave && afterLeave.createdBy.active === false, afterLeave);
   const unshare = await call("PATCH", `${V}/${twinB.body.id}`, agent.token, { shared: false });
   const take = await call("PATCH", `${V}/${twinB.body.id}`, admin.token, { shared: false });
@@ -221,9 +221,9 @@ try {
 
   // ------------------------------------------------------------------ V9: review and break round 1 (each a fail test first)
   const rid = randomUUID();
-  const first = await call("POST", V, agent.token, { requestId: rid, list: "fo.leads", name: "Once", filter: {} });
-  const again = await call("POST", V, agent.token, { requestId: rid, list: "fo.leads", name: "Once", filter: {} });
-  const reused = await call("POST", V, agent.token, { requestId: rid, list: "fo.leads", name: "Other", filter: {} });
+  const first = await call("POST", V, agent.token, { requestId: rid, list: "fo.sales.leads", name: "Once", filter: {} });
+  const again = await call("POST", V, agent.token, { requestId: rid, list: "fo.sales.leads", name: "Once", filter: {} });
+  const reused = await call("POST", V, agent.token, { requestId: rid, list: "fo.sales.leads", name: "Other", filter: {} });
   ok("PF-22v V9 pass/fail (review M4): the same request again answers the same view, one row; the id reused for another view → 409",
     first.status === 201 && again.body.id === first.body.id && sql(`select count(*) from plat_saved_view where name = 'Once'`) === "1" && reused.status === 409 && reused.body.code === "REQUEST_REUSED", [again.body, reused.body]);
   const ver = first.body.version;
@@ -235,14 +235,14 @@ try {
   const sorted = await call("PATCH", `${V}/${first.body.id}`, agent.token, { sort: { by: "arrivedAt", dir: "asc" } });
   const unsorted = await call("PATCH", `${V}/${first.body.id}`, agent.token, { sort: null });
   ok("PF-22v V9 pass (review minor): a sort is set, and null clears it", sorted.body.sort?.by === "arrivedAt" && unsorted.status === 200 && unsorted.body.sort === null, unsorted.body);
-  const bad = await Promise.all([{ view: "bogus" }, { from: "31/31/2026" }, { source: "No Such Source" }].map((f) => save(agent, { list: "fo.leads", name: "Bad2", filter: f })));
-  const badType = await save(agent, { list: "fo.prospects", name: "Bad2", filter: { type: "SPACESHIP" } });
+  const bad = await Promise.all([{ view: "bogus" }, { from: "31/31/2026" }, { source: "No Such Source" }].map((f) => save(agent, { list: "fo.sales.leads", name: "Bad2", filter: f })));
+  const badType = await save(agent, { list: "fo.sales.prospects", name: "Bad2", filter: { type: "SPACESHIP" } });
   ok("PF-22v V9 fail (review M2, break M3): a view, a date, a source or a type the list would refuse → 400 at save, the part named; nothing saved",
     bad.every((r) => r.status === 400 && r.body.code === "INVALID_FILTER") && !!bad[0].body.fields?.view && !!bad[1].body.fields?.from && !!bad[2].body.fields?.source && badType.status === 400 && !!badType.body.fields?.type
       && sql(`select count(*) from plat_saved_view where name = 'Bad2'`) === "0", [...bad.map((r) => r.body), badType.body]);
-  const huge = await save(agent, { list: "fo.leads", name: "Huge", filter: { source: Array.from({ length: 40 }, (_, i) => `${i}`.padEnd(480, "x")) } });
-  const nulName = await save(agent, { list: "fo.leads", name: "a\u0000b", filter: {} });
-  const ctorKey = await save(agent, { list: "fo.leads", name: "Ctor", filter: { constructor: "x" } });
+  const huge = await save(agent, { list: "fo.sales.leads", name: "Huge", filter: { source: Array.from({ length: 40 }, (_, i) => `${i}`.padEnd(480, "x")) } });
+  const nulName = await save(agent, { list: "fo.sales.leads", name: "a\u0000b", filter: {} });
+  const ctorKey = await save(agent, { list: "fo.sales.leads", name: "Ctor", filter: { constructor: "x" } });
   ok("PF-22v V9 fail (review M6, break m1, m2): an oversized filter, a NUL in a name, a \"constructor\" key → 400/422, never a 500", huge.status === 422 && nulName.status === 422 && ctorKey.status === 400, [huge.status, nulName.status, ctorKey.status]);
   const budget = await call("POST", "/api/platform/custom-fields", admin.token, { kind: "fo_prospect", label: "Budget", type: "NUMBER" });
   await put(agent, "fo_prospect", mine2.prospect.id, { budget: 2500.5 });
@@ -252,26 +252,26 @@ try {
   // review M1 / challenge M3: a shared view naming a source the viewer's leads do not have is dropped for them, never a 422
   sql(`update fo_lead set source = 'Web form' where id = '${theirs.lead.id}'`);
   // break round 2 R2-M1: the Admin's own leads lack "Web form" (everyone-sees-all is off), yet it is a source of the firm, so it saves
-  const webView = await save(admin, { list: "fo.leads", name: "Web leads", filter: { view: "all", source: "Web form" }, shared: true });
-  const agentWeb = (await call("GET", `${V}?list=fo.leads`, agent.token)).body.shared.find((v: { id: string }) => v.id === webView.body.id);
+  const webView = await save(admin, { list: "fo.sales.leads", name: "Web leads", filter: { view: "all", source: "Web form" }, shared: true });
+  const agentWeb = (await call("GET", `${V}?list=fo.sales.leads`, agent.token)).body.shared.find((v: { id: string }) => v.id === webView.body.id);
   const agentOpens = await call("GET", `${FO}/leads?${new URLSearchParams(agentWeb?.applies ?? {})}`, agent.token);
   ok("PF-22v V9 pass (review M1, challenge M3): the Admin shares a source view; for an Agent whose leads lack that source the part is dropped and named, and the rest opens (200)",
     webView.status === 201 && agentWeb?.dropped[0]?.part === "source" && /Web form/.test(agentWeb.dropped[0].label) && agentOpens.status === 200, [webView.body, agentWeb, agentOpens.status]);
   ok("PF-22v V9 fail (round 2 R2-1, challenge M3): with none of its sources seen, the view opens empty for the Agent (empty: true), never as all their leads", agentWeb?.empty === true && /shows nothing/.test(agentWeb.dropped[0].label), agentWeb);
   await writeSetting(db, { firmId: A, key: EVERYONE_SEES_ALL.key, value: true, by: "system:test", workspaceId: ws });
-  const mixed = await save(admin, { list: "fo.leads", name: "Web or phone", filter: { view: "all", source: ["Web form", "Phone call"] }, shared: true });
+  const mixed = await save(admin, { list: "fo.sales.leads", name: "Web or phone", filter: { view: "all", source: ["Web form", "Phone call"] }, shared: true });
   await writeSetting(db, { firmId: A, key: EVERYONE_SEES_ALL.key, value: false, by: "system:test", workspaceId: ws });
-  const agentMixed = (await call("GET", `${V}?list=fo.leads`, agent.token)).body.shared.find((v: { id: string }) => v.id === mixed.body.id);
+  const agentMixed = (await call("GET", `${V}?list=fo.sales.leads`, agent.token)).body.shared.find((v: { id: string }) => v.id === mixed.body.id);
   ok("PF-22v V9 pass (round 2 R2-1): a mixed-source view keeps the sources the Agent sees (Phone call) and names only the unseen one",
     mixed.status === 201 && agentMixed?.applies.source === "Phone call" && agentMixed.empty === false && /Web form/.test(agentMixed.dropped[0].label) && /still apply/.test(agentMixed.dropped[0].label), agentMixed);
   const keyRid = randomUUID();
   const k1 = await call("POST", V, agent.token, { requestId: keyRid, list: "fo.pipeline.individual", name: "Two keys", filter: { stage: "QUALIFIED", owner: agent.id, from: "2026-01-01" } });
   const k2 = await call("POST", V, agent.token, { requestId: keyRid, list: "fo.pipeline.individual", name: "Two keys", filter: { from: "2026-01-01", owner: agent.id, stage: "QUALIFIED" } });
   ok("PF-22v V9 pass (round 2 R2-2): a retry with the filter's keys in another order answers the same view (no 409)", k1.status === 201 && k2.status === 201 && k2.body.id === k1.body.id, [k1.status, k2.status, k2.body]);
-  const guessed = await save(agent, { list: "fo.leads", name: "Guess", filter: { source: "Web form" } });
+  const guessed = await save(agent, { list: "fo.sales.leads", name: "Guess", filter: { source: "Web form" } });
   ok("PF-22v V9 fail (break round 3 R3-M1, QA-533): a personal save naming a source only another person's leads have → 400, the same as a made-up one (never confirms it)", guessed.status === 400 && /you can see/.test(guessed.body.fields?.source ?? ""), guessed.body);
-  const oneBad = await save(agent, { list: "fo.leads", name: "Half dates", filter: { from: "2026-01-01", to: "2026-13-45" } });
-  const reversed = await save(agent, { list: "fo.leads", name: "Backwards", filter: { from: "2026-06-01", to: "2026-01-01" } });
+  const oneBad = await save(agent, { list: "fo.sales.leads", name: "Half dates", filter: { from: "2026-01-01", to: "2026-13-45" } });
+  const reversed = await save(agent, { list: "fo.sales.leads", name: "Backwards", filter: { from: "2026-06-01", to: "2026-01-01" } });
   ok("PF-22v V9 fail (break round 2 R2-m5): a reversed range names the end", reversed.status === 400 && /before the start/.test(reversed.body.fields?.to ?? ""), reversed.body);
   ok("PF-22v V9 fail (round 2 R2-4): one bad date names only itself", oneBad.status === 400 && !!oneBad.body.fields?.to && !oneBad.body.fields?.from, oneBad.body);
   await writeSetting(db, { firmId: A, key: EVERYONE_SEES_ALL.key, value: true, by: "system:test", workspaceId: ws });
