@@ -121,11 +121,15 @@ export class EstateStack extends Stack {
     // xr:domain=none` means staging has no domain while production keeps its default (the app synthesizes both stacks).
     // xr:certArn names the imported certificate (no-domain staging only); xr:serviceTasks=0|2 (default 2) sets staging's task
     // count (production always runs 2: a 0 there would be an outage, break 2).
-    const domain = this.node.tryGetContext("xr:domain") as string | undefined, noDomainHere = domain === NO_DOMAIN && props.stage !== "production";
+    // PF-8cf: `-c xr:edge=cloudfront` (with xr:domain=none and xr:cfPrefixList) puts CloudFront in front of both stages'
+    // load balancers; it is the only way production runs without a domain (never on the self-signed certificate)
+    const edge = this.node.tryGetContext("xr:edge") as string | undefined;
+    const domain = this.node.tryGetContext("xr:domain") as string | undefined, noDomainHere = domain === NO_DOMAIN && (props.stage !== "production" || edge !== undefined);
     this.service = new AppService(this, "App", {
       stage: props.stage, vpc: this.vpc, key: this.key, database: this.database, appLogs: this.observability.appLogs,
       domain: domain === NO_DOMAIN && !noDomainHere ? undefined : domain,
       certArn: domain === NO_DOMAIN && !noDomainHere ? undefined : this.node.tryGetContext("xr:certArn"),
+      edge, cfPrefixList: this.node.tryGetContext("xr:cfPrefixList"),
       serviceTasks: props.stage === "production" ? undefined : this.node.tryGetContext("xr:serviceTasks"),
       files: this.buckets.documents, // PF-F1c: the cloud FilesPort's bucket (PLATFORM_FILES=s3)
     });
