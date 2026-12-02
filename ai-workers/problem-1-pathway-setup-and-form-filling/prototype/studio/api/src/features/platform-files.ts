@@ -35,7 +35,9 @@ export default {
     // Part 2a: bound only when the store is the local folder (filesAdapterOf, the store's own setting; review nit 2 on
     // #4583), and the stand-in reads through the gate's getForScan.
     { provide: ScanJob, useFactory: async (db: Db, files: FilesPort, doors: UploadDoors, clock: PlatformClock, jobs: PlatformJobs) => {
-      if (filesAdapterOf() !== "local") return null;
+      // Only PLATFORM_FILES is passed (PF-24w: PLATFORM_ENVIRONMENT is read once, by the loader); an unset store in
+      // production has already stopped the start-up in the store's own binding (boundFiles).
+      if (filesAdapterOf({ PLATFORM_FILES: process.env.PLATFORM_FILES }) !== "local") return null;
       const job = new ScanJob({ db, scan: new EicarOnlyScan(gatedFiles(db, files)), doors, jobs, now: () => clock.now() });
       await job.register(jobs);
       return job;
