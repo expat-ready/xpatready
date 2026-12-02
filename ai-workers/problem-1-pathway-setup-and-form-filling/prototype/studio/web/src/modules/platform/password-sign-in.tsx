@@ -16,7 +16,7 @@ import { problemOf } from "@/modules/front-office/sales/contract";
 import { setStaffToken } from "./session";
 
 type Start = { step: "code" | "set-up"; attempt: string; key?: string; otpauth?: string };
-type Stage = { at: "password" } | ({ at: "code" } & Start);
+type Stage = { at: "password" } | ({ at: "code"; who: string } & Start);
 /** One answer of a sign-in door: the body, or the server's plain reason and code. */
 type Answer<T> = { ok: true; body: T } | { ok: false; status: number; code: string | null; words: string };
 
@@ -43,22 +43,25 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [copied, setCopied] = React.useState(false);
-  const codeField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null);
+  const codeField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null), stepHeading = React.useRef<HTMLHeadingElement>(null);
   const H = headingLevel === 4 ? "h4" : "h2";
   // Focus follows the step, so a keyboard or screen reader user lands on the field to type next.
-  React.useEffect(() => { if (stage.at === "code") codeField.current?.focus(); }, [stage]);
+  // Break m6: on set-up the heading takes focus, so a screen reader reads the steps and the key before the field.
+  React.useEffect(() => { if (stage.at !== "code") return; if (stage.step === "set-up") stepHeading.current?.focus(); else codeField.current?.focus(); }, [stage]);
 
   const restart = (words: string | null) => { setStage({ at: "password" }); setCode(""); setCopied(false); setError(words); requestAnimationFrame(() => passwordField.current?.focus()); };
 
   const sendPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError(null);
-    const a = await door<Start>("sign-in", { email: email.trim(), password });
+    const who = email.trim();   // break m2: the attempt's email, whatever is typed while it is in flight (the fields are read-only then too)
+    const a = await door<Start>("sign-in", { email: who, password });
     setPassword("");   // never kept past the first door's answer
     setBusy(false);
     if (!a.ok) { setError(a.words); return; }
-    if ((a.body.step !== "code" && a.body.step !== "set-up") || typeof a.body.attempt !== "string") { setError("The server answered in a way this page does not understand. Try again."); return; }
-    setCode(""); setStage({ at: "code", ...a.body });
+    const b = a.body as Partial<Start> | null;   // break m1: an empty or null body is not an answer
+    if (!b || (b.step !== "code" && b.step !== "set-up") || typeof b.attempt !== "string" || (b.step === "set-up" && typeof b.key !== "string")) { setError("The server answered in a way this page does not understand. Try again."); return; }
+    setCode(""); setStage({ at: "code", who, ...(b as Start) });
   };
 
   const sendCode = async (e: React.FormEvent) => {
@@ -67,9 +70,9 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
     const typed = code.replace(/\s/g, "");
     if (!/^\d{6}$/.test(typed)) { setError("Type the 6 digits your authenticator app shows."); return; }
     setBusy(true); setError(null);
-    const a = await door<{ token?: unknown; expiresIn?: unknown }>("sign-in/code", { attempt: stage.attempt, code: typed });
+    const a = await door<{ token?: unknown; expiresIn?: unknown } | null>("sign-in/code", { attempt: stage.attempt, code: typed });
     setBusy(false);
-    if (a.ok && typeof a.body.token === "string") {
+    if (a.ok && typeof a.body?.token === "string") {
       setStaffToken(a.body.token, typeof a.body.expiresIn === "number" ? a.body.expiresIn : undefined);
       await onSignedIn?.();
       return;
@@ -88,7 +91,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
     const setUp = stage.step === "set-up";
     return (
       <div data-password-sign-in data-step={stage.step}>
-        <H className="text-sm font-semibold">{setUp ? "Set up your authenticator app" : "Type your 6-digit code"}</H>
+        <H ref={stepHeading} tabIndex={-1} className="text-sm font-semibold outline-none">{setUp ? "Set up your authenticator app" : "Type your 6-digit code"}</H>
         {setUp && stage.key ? (
           <div className="mt-2 flex flex-col gap-2 text-sm" data-set-up>
             <p>Your firm asks for a code from an authenticator app each time you sign in. Add ExpatReady to your app now:</p>
@@ -107,7 +110,7 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
           </div>
         ) : <p className="mt-1 text-sm text-text-muted">Open your authenticator app and type the code it shows for ExpatReady.</p>}
         <form className="mt-4 flex flex-col gap-3" onSubmit={sendCode} noValidate>
-          <Field label="6-digit code" hint={`For ${email.trim()}`}>
+          <Field label="6-digit code" hint={<span className="break-all">For {stage.who}</span>}>
             <Input ref={codeField} value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={9} pattern="[0-9 ]*" required data-code-field />
           </Field>
           {error ? <Notice tone="danger" title="Not signed in"><span data-sign-in-error>{error}</span></Notice> : null}
@@ -125,8 +128,10 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
       <H className="sr-only">Email and password</H>
       <p className="text-sm text-text-muted">First time here? Install an authenticator app on your phone first: you'll add ExpatReady to it after your password.</p>
       <form className="mt-3 flex flex-col gap-3" onSubmit={sendPassword}>
-        <Field label="Email"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required data-email-field /></Field>
-        <Field label="Password"><Input ref={passwordField} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required data-password-field /></Field>
+        {/* Break M1: type="text", not "email": the browser's own check refuses an accented name and sends a non-English domain as
+            punycode, so a staff member the server holds in Unicode could never sign in. The server decides what is an email. */}
+        <Field label="Email"><Input type="text" inputMode="email" spellCheck={false} autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={busy} autoComplete="username" required data-email-field /></Field>
+        <Field label="Password"><Input ref={passwordField} type="password" value={password} onChange={(e) => setPassword(e.target.value)} readOnly={busy} autoComplete="current-password" required data-password-field /></Field>
         {error ? <Notice tone="danger" title="Not signed in"><span data-sign-in-error>{error}</span></Notice> : null}
         <Button type="submit" busy={busy} className="self-start">Next</Button>
       </form>

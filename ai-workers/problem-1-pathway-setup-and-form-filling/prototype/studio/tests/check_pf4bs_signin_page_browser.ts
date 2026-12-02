@@ -113,7 +113,8 @@ try {
   const href = await p.locator("[data-otpauth]").getAttribute("href");
   ok("PF-4bs 3a pass: the right password on a first sign-in shows the set-up step: the key as text and an otpauth:// link, no QR image",
     /^[A-Z2-7]{16,}$/.test(key) && !!href?.startsWith("otpauth://totp/") && href.includes(`secret=${key}`) && (await p.locator('[data-password-sign-in] img, [data-password-sign-in] canvas').count()) === 0, { key, href });
-  ok("PF-4bs 3a: the focus moves to the code field", await p.locator("[data-code-field]").evaluate((e) => e === document.activeElement));
+  ok("PF-4bs 3a (break m6): on set-up the focus moves to the step's heading, so the steps and the key are read first",
+    await p.getByRole("heading", { name: "Set up your authenticator app" }).evaluate((e) => e === document.activeElement));
   const a1 = await axe(p); ok("PF-4bs 3a: axe clean at 1440 on the set-up step", a1.length === 0, a1.join(" | ") || undefined);
   await p.screenshot({ path: join(SHOTS, "3a-set-up-1440.png"), fullPage: true });
 
@@ -199,6 +200,22 @@ try {
     await e.locator('[data-step="password"] [data-sign-in-error]').waitFor({ timeout: 15_000 });
     ok(`PF-4bs 3a: an attempt the server ends (${what}, ${status} ${code}) returns to the password step with its words, the email kept, signed out`,
       (await errorText(e)) === words && (await e.getByLabel("Email", { exact: true }).inputValue()) === who && !(await kept(e)).includes("xr-staff-session"), await errorText(e));
+  }
+
+  // ------------------------------------------------------------------- break M1: emails the server holds in Unicode
+  // An accented name and a non-English domain: the browser's own email check refused the first and sent the second as
+  // punycode, so neither could ever sign in by the page (the API took both).
+  const owner = await apiSignIn(R);
+  for (const u of [`pf4bs3-josé-${run}@example.com`, `pf4bs3-${run}@müller-law.de`]) {
+    await newStaff(owner, u);
+    const x = await newPage(); await x.goto(`${BASE}/account`);
+    await x.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+    await typePassword(x, u, wrong); await x.locator("[data-sign-in-error]").waitFor({ timeout: 15_000 });
+    const sentWrong = doors(x, "sign-in").map((d) => JSON.parse(d.body ?? "{}").email);
+    ok(`PF-4bs 3a (break M1) fail: a wrong password for ${u} reaches the door as typed and is refused in its words`, sentWrong.length === 1 && sentWrong[0] === u && (await errorText(x)) === SIGN_IN_WORDS.refused, { sentWrong, said: await errorText(x) });
+    await typePassword(x, u, LOCAL_SAMPLE_PASSWORD);
+    const step = await x.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    ok(`PF-4bs 3a (break M1) pass: ${u} with the right password reaches the set-up step`, step, await errorText(x));
   }
 
   // ------------------------------------------------------------------- the stand-in below still signs in (the demo's way)
