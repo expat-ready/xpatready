@@ -8,7 +8,7 @@
 | Row | Verdict | Why |
 |---|---|---|
 | R1.61 Sign and pay | **Partial: one part missing, FO-7c2b** (the card payment recorded from the processor's event). No verdict (P-606) | Sign then pay through one link now works by screens: j_61 W1-W4 pass, and every state on the real door was walked, 20/20 twice. Not done: a card payment is never recorded (W5), so the main journey never reaches "used" (W6/W7 page lines). |
-| R1.105 Keep periods | **Partial: parts missing PF-11 (full export), PF-11s (its panel), AUD-2c (the real Object Lock bucket, an outside unblock), PF-11c part 2 (purge).** No verdict | AUD-2 part 2's S3 adapter is on main (34/34 twice), but a copy has no bucket (CLOSURE_ARCHIVE unset) and PF-11 does not exist, so no firm can close. j_105 is unchanged at 17/21. |
+| R1.105 Keep periods | **Partial: parts missing PF-11 (full export), PF-11s (its panel), AUD-2c (the real Object Lock bucket, an outside unblock), PF-11c part 2 (purge).** No verdict | AUD-2 part 2's S3 adapter is on main (34/34 twice), but a copy has no bucket (CLOSURE_ARCHIVE unset) and PF-11 does not exist, so no firm can close. j_105 is 18/21 after the W3 relabel (Lead 1's ruling, 15:4x IST); was 17/21. |
 | R1.106 AS-1 scores | **Partial: parts missing AS-1s, AS-1c, FO-15a, FO-15b, FO-15s, CS-106c.** No verdict | AS-1g (the grid tables) is on main, 67/67 twice. No grids are released and no scoring exists, so j_106 stays at 4/10. |
 
 The founder asked for "Works or Partial with the gap". All three rows are Partial, with the gap named. None can be Works, because each has parts not on main (P-606, P-339).
@@ -22,6 +22,7 @@ The founder asked for "Works or Partial with the gap". All three rows are Partia
 | FO-6j / FO-7c suites | `check_fo6j_sign_then_pay` 41/41 · `check_fo7c_pay_link` 52/52 · `check_fo7c_card_payments` 43/43 | each twice, exit 0 |
 | j_105 at AUD-2 part 2's merge, GitHub | walks [46811081262](https://github.com/expat-ready/xpatready/actions/runs/46811081262), job 143221270187 | 17/21 |
 | j_105 locally on e298580f5, qa_c105 :4472 | twice | 17/21 both runs, the same 4 FAIL (W2, W3, W4, W5) |
+| j_105 after the W3 relabel, e298580f5, qa_c105 :4472 (`PLATFORM_IDENTITY=local`) | twice | **18/21 both runs**; W3's three steps pass (Plan and billing 200 with "kept until 31 Jan 2027"; write 402; Leads read 402, "Your firm's subscription is on hold. Only billing and your data download are open…"); the same 3 FAIL (W2, W4, W5) |
 | AUD-2 / PF-11c suites | `check_aud2_s3_archive` 34/34 · `check_pf11c_close` 47/47 | twice, exit 0 |
 | AS-1g suite, qa_c106 :4471 | `check_as1g_score_grids` | 67/67 twice |
 | j_106 locally, qa_c106 :4471 | twice, after fixing the journey (see QA-815 below) | 4/10 both runs, the same 6 FAIL. No push walk ran j_106 for #3478. |
@@ -51,7 +52,7 @@ The FO-6j suite proves `USED` and `REPLACED` with a bound invoice. A lane copy n
 
 ## R1.105 notes
 * W5's label is now stale. AUD-2's S3 adapter merged; what still blocks closing is AUD-2c (a real bucket: outside unblock, staging keys answer `InvalidAccessKeyId` per #4587) and PF-11's full export (parked stack #3411/#3650/#3686). The W5 label should name those two parts (a small j_105 edit, next round).
-* W2 stays **QA-801** (j_105 probes routes nobody built). W3 stays the **Conflict** (402 on reads vs "read-only", #2992), still unsettled.
+* W2 stays **QA-801** (j_105 probes routes nobody built). W3's Conflict is **settled** (Lead 1, 13:4x IST 2 Dec, on #4616 and #2992, from SA-02 v2.24 SA-2-6: "staff can log in but only the payment screens and the data download work; all other staff requests are refused"; "read-only" in SA-02 is about support sessions and the client portal). j_105 W3 relabelled to that (desk relay of Lead 1, 15:3x IST): 402 with the on-hold words on the Leads read, 200 on Plan and billing; the Conflict tag is dropped. The data download's 200 on hold is W4's step (PF-11, not built). Clause 3 stays `not`: export and close are missing.
 
 ## R1.106 notes
 AS-1g gives the four tables, empty on the six. W1's second line now reads `gridTables: all 4, uncited 0, grids none`. W1-W5 wait on AS-1c (the cited FSW/CRS grids), AS-1s (the engine), FO-15a/b/s and CS-106c. None of them has a PR.
@@ -67,3 +68,9 @@ AS-1g gives the four tables, empty on the six. W1's second line now reads `gridT
 ## Suggestions
 * Bind the link to its invoice on first show (QA-816). *Needed for the proof* · *Capability*.
 * j_105 W5 label: name AUD-2c and PF-11 instead of "CLOSURE_ARCHIVE unset". *Later* · *Scaffolding*.
+
+## Verdict change and Done when (2 Dec 15:4x IST)
+* **Verdict change:** none to the three rows; all stay Partial. R1.105's W3 now passes by Lead 1's ruling: j_105 18/21 twice (was 17/21). R1.61 waits on the QA-816 fix (runtime lane 'QA-816 fix and FO-7c2b'); R1.106 unchanged.
+* **Done when:** each row scored with evidence linked (above); `python3 P/tools/clauses.py check` exits 0 and the `ci` and `pr-rules` checks are green on the head. Labelled `review: approved` (records only). *PR #4616's description still has the old "Done when" (pr-rules: names no test, check or exit code); this lane's edit of the description was refused. Lead 1 decides about it.*
+
+Hand-over: qa lane C, branch claude/charming-keller-qxxdb0, PR #4616. Done: j_105 W3 relabelled per Lead 1's SA-2-6 ruling, 18/21 twice on e298580f5; records updated. Open: pr-rules red on the PR description (edit refused; Lead 1's call); the head needs a "Reviewer: Approve <sha>" line before the label. Next: re-walk R1.61 (j_61 and `tests/qa/check_r161_pay_states.ts` S10) once the QA-816 fix merges; start the copy with `PLATFORM_IDENTITY=local`.
