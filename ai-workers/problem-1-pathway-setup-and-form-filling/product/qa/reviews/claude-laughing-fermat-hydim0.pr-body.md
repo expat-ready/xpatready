@@ -37,6 +37,8 @@ First line: no migration. `front-office/sales/contract.ts` (shared, `Problem`) g
 * Green `ci` and `pr-suites`, an Opus reviewer's `Reviewer: Approve <head>` and the breaker's verdict on the exact head (P-303, money).
 * Stop after 3 tries on any step.
 
+Rules settled: same payer only, the invoice's own case or money before a case (AG-6-68 r1, r2); the amount at most the lower of available and due (r3); a repeat within 2 minutes and uncleared money ask first (r5); the balance read again under the party's lock (r7, server, unchanged); the success words (r10); the route's key `agent/invoice:issue` (§8); no other way out of trust on these pages (P-603). Not a Completes line: R1.58 still needs parts 1c, 1d, 2, 3 and FO-7m.
+
 Mutation: PAY_FROM_TRUST offered without money available (`&& (f.trustAvailableMinor ?? 0) > 0` removed from reads/actions.ts) -> tests/check_fo7q_reads.ts fails (exit 1; "R1.58 FO-7s3b DW4 fail" red)
 Mutation: the same-payer available read returns nothing (`trustAvailable` returns 0 in trust/money-out.ts) -> tests/check_fo7s3b_pay_browser.ts fails (exit 1; P1 pass red, no button)
 Mutation: the panel's limit (the lower of available and due) removed (pay-from-trust.tsx `if (p.cents > most)` never true) -> tests/check_fo7s3b_pay_browser.ts fails (exit 1; P4 pass red)
