@@ -75,7 +75,13 @@ Docs read: aws-cdk-lib@2.275.0 aws-cloudfront README "Logging" and lib/*.d.ts (c
 Docs read: aws-cdk-lib@2.275.0 aws-cloudfront-origins README "From a load balancer" and http-origin.d.ts (package's own docs, node_modules)
 Docs read: aws-cdk-lib@2.275.0 aws-elasticloadbalancingv2 alb/conditions.d.ts and application-listener-action.d.ts; aws-ec2 peer.d.ts prefixList (package's own docs, node_modules)
 
-## Questions for the tech lead
+DECISIONS rows A556/A565: on the Lead's records PR
+
+## Rulings (Lead 19, 2 Dec ~09:3x IST)
+- The plain-HTTP hop from CloudFront to the load balancer is accepted **for staging only**; production goes to the founder before go-live.
+- The guard refusing a production deploy without the edge settings is a later row; the Lead shapes it.
+
+## Questions for the tech lead (answered above, kept for the record)
 1. **Question 1 of the row (the HTTP origin hop against "TLS 1.2+ everywhere").** Built as the row says: prefix list plus header. The hop from CloudFront to the load balancer is plain HTTP over AWS's network edge. My recommendation: accept it for staging now, and take it to the founder before production goes live, with the VPC origin (internal load balancer) as the fix if he refuses it.
 2. **Production smoke on the edge address.** `deploy-smoke.sh` requires `SMOKE_FIRM_URL` for production (kept, as you ruled), and production on AWS's address has no firm address, so the production smoke cannot pass in edge mode until a row decides it. My recommendation: a small follow-up row, after the founder's OK on production. For example, the production smoke could take the stage's own address in place of a firm address only in edge mode, and say so. Not changed here.
 3. **A556 in DECISIONS.md.** The row asks for the founder's own words as a DECISIONS.md row before the label; builders never edit DECISIONS.md. Will you add A556 and A565, or do you allow the label without it?
