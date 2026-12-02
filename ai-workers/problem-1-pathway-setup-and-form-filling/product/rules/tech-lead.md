@@ -274,3 +274,13 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 **IDX-31 (30 Nov, Lead 4, word for word from RULES.md):** | IDX-31 | P-875 (outside accounts, US$25 AWS cap, prod deploys need the founder), P-876 (R1.98 LMIA rows), P-877 (a lane takes its next row in the same session, at most 3), P-878 (the Lead walks the weekly human sample with journey-test; founder yes/no from screenshots) stand in DECISIONS. | prose | 30 Nov |
 
 **P-734 (moved 30 Nov by Lead 4, size wall; word for word from RULES.md):** | P-734 | ~~P-733 runs unchanged to 22 Nov evening; no new workflow row before 23 Nov unless a fix;~~ daily number: Proven; the focus-list brief guard stays. Part retired 29 Nov (LR-155 R15): the 22 Nov lock expired. | script: check-focus-list.sh (#2254) | 19 Nov |
+
+
+## Rows moved word for word from RULES.md (Lead 19, 2 Dec, size wall)
+| P-887 | Desk items for the Lead or Enforcer go first to founder-desk-inbox.md in the shared notes folder, then one short message; the Lead answers each at its next check, none dropped. | prose (desk track file) | 1 Dec |
+| P-888 | The founder never opens a Lead: the Lead keeps a standby (started at a typed founder turn) and hands over to it by itself (P-565); full row in DECISIONS. | prose | 1 Dec |
+| P-889 | R1.54 opens with an allow: note in design/waves.tsv, built behind SigningPort on a fake signer; P-561 BoldSign conditions stay; the Canada sandbox is owed only for the one live run. | prose (waves.tsv allow note) | 2 Dec |
+| P-890 | Staging runs on AWS's own address (A556); a separate staging domain only if ever needed (P-640). | prose | 2 Dec |
+| P-891 | CloudFront row for R1.1 (A565); plain HTTP CloudFront to load balancer for staging only, production to the founder before go-live. | prose | 2 Dec |
+
+| IDX-17 | Test-run rows P-742, ~~P-743 (`FULL_RUN_FROM` to 22 Nov 20:00 IST),~~ P-744 (B203 now): word for word in … (full row: `rules/goal-and-order.md`, 1 Dec) | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 20 Nov |
