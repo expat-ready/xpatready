@@ -25,6 +25,7 @@ import { staffActor } from "../../../../ports/staff.ts";
 import { firmScope, withFirm } from "../../platform/firm-scope.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { logPort } from "../../platform/observability/log.ts";
+import { localDate, readFirmCalendar } from "../../platform/calendar/working-days.ts";
 import { MONEY, UUID, notFound } from "../invoices/drafts.ts";
 import { dayOf, invoiceFacts } from "../invoices/facts.ts";
 import { invoiceInScope, type ScopeOf } from "../reads/visibility.ts";
@@ -202,7 +203,7 @@ export class CardPay {
    *  m1). A firm that takes no payment (PF-27's stand-in) is offered nothing (break m4). The card's state comes with it,
    *  and the firm's offline details when it is not offered (AG-6-49; break m5). */
   async signedStep(firmId: string, personId: string, signerId: string, payToken: string): Promise<SignedStep | null> {
-    const today = dayOf(this.p.clock.now()), tx = this.db as unknown as Tx;
+    const today = await this.firmToday(firmId), tx = this.db as unknown as Tx;
     const bound = await this.db.moneyInvoice.findFirst({ where: firmScope(firmId, { signingSignerId: signerId }), select: { id: true, payLinkTokenHash: true } });
     let v: InvoiceView | null = null;
     if (bound) {
@@ -227,7 +228,7 @@ export class CardPay {
    *  invoice that changed under the click (CHANGED: open the link again; break m2). */
   async signedLink(firmId: string, personId: string, signerId: string, payToken: string, actor: string, shown: string): Promise<{ url: string; payDoor: string; number: string; amountDueMinor: number; currency: "CAD" | "USD" }> {
     if (!PAY_TOKEN.test(payToken) || !payToken.startsWith(`${firmId.replace(/-/g, "")}.`)) throw new Error("FO-6j: the pay token is not this firm's");
-    const today = dayOf(this.p.clock.now()), hash = sha(payToken);
+    const today = await this.firmToday(firmId), hash = sha(payToken);
     if (!(await payAllowed(this.db, firmId))) refuse("NOT_AVAILABLE", NOT_AVAILABLE);
     const step = await this.signedStep(firmId, personId, signerId, payToken);
     if (!step) refuse("NOTHING_TO_PAY", "There is nothing to pay on this link.");
@@ -261,6 +262,8 @@ export class CardPay {
     return { url: `${this.p.appUrl}${PAY_PATH}/${payToken}`, payDoor: `/api/public/pay/${payToken}`, number: v.number ?? "", amountDueMinor: v.dueMinor, currency: v.currency };
   }
 
+  /** LR-138: the firm's day, from the clock port in the firm's zone (its calendar, as deadlineDay reads it). */
+  private async firmToday(firmId: string): Promise<string> { return localDate((await readFirmCalendar(this.db, firmId)).zone, this.p.clock.now()); }
   private due(v: InvoiceView) { return { number: v.number ?? "", currency: v.currency, amountDueMinor: v.dueMinor, amountDue: MONEY(v.dueMinor) }; }
   private async firmOf(firmId: string): Promise<Firm> {
     const row = await this.db.platformFirm.findFirst({ where: { id: firmId }, select: { operatingName: true, businessAddress: true, billingEmail: true, contactEmail: true } });
