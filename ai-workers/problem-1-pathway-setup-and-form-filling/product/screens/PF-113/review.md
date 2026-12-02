@@ -101,3 +101,71 @@ Not applicable to this part. Part 1 has no screen: the console page, the indicat
 
 Reviewer: Approve ed7774bd282745a32d39b5ab28b957f176fc3f10
 Verdict: Approve ed7774bd2
+
+## Round 2 (diff only, REVIEW.md §6)
+
+**1 Important, 3 Nit, 0 Pre-existing**
+
+* Head reviewed: `311e3b71abaa33b08edd418c80f0a4e299735e73`. Only `git diff ed7774bd2..311e3b71a` was read. The code change is `69dfb492b`: `guard.ts`, `state.ts`, the migration and `rollback.sql` of `20261202100000_shared__pf113_maintenance`, and `tests/check_pf113_maintenance.ts`. `311e3b71a` edits only the PR body.
+* Answers checked against the code: `screens/PF-113/round-1-answers.md` (FIXSHA `69dfb492b`).
+
+### What I ran
+| Check | Result |
+|---|---|
+| `tests/check_pf113_maintenance.ts` at head | 24 passed, 0 failed, exit 0 (lock-wait read gave up in 918 ms) |
+| Mutations 13-21 (runner from `mutations.md`, run in a scratch worktree at head, not in the shared tree) | all 9 make the suite fail, exit 1 |
+| `SetBody` probe (5 bodies) | see R2-N3 |
+| `MaintenanceCache` probe: 3 concurrent `get()` on a fresh cache, read answers on after 50 ms; head vs `ed7774bd2` | head `[true, false, false]`; `ed7774bd2` `[true, true, true]` (see R2-I1) |
+| `rollback.sql` run twice on a fully migrated scratch database; head vs `ed7774bd2` | head: run 2 exit 3 `function plat_maintenance_current() does not exist`; `ed7774bd2`: both runs exit 0 (see R2-N1) |
+
+No isolated copy was started. Every new finding is shown by a unit probe or by plain SQL, so :4441 was not used.
+
+### Round-1 findings: each answer checked
+* **Nit 1 (a refresh could undo a change): fixed.** `put()` bumps `version`, and a read started earlier is dropped (`state.ts:59`). Mutation 14 fails the `afterRace` check.
+* **Nit 2 (two date shapes on one audit line): fixed.** `isoText` is used on `before.estimatedEnd` (`state.ts`, the ALLOWED line). Mutation 20 fails the `before.estimatedEnd === END2` check.
+* **Nit 3 (a test title contradicted its check): fixed.** The title now matches the check, and `//api//platform` is added.
+* **Breaker answers:**
+  * M1, m1, m2, m3, m4, m5 and m7 each have a mutation (13, 15, 16, 17, 18, 19, 21) that fails the suite.
+  * m6 is unchanged, with a reason. That matches the shared shape of the `plat_*_system_only` definers, and I accept it.
+  * The M1 fix (`out`) brings in R2-I1 below.
+
+### Findings (all in `69dfb492b`)
+**R2-I1 (Important; bug class: fail-open race, a concurrency regression; root cause).** `api/src/platform/maintenance/state.ts:57`.
+* The new `|| this.out` check returns `this.last ?? OFF` before the `this.reading ??=` sharing at `:59` can run. Callers that arrive while the first read is out no longer wait for it. They get OFF.
+* Shown by the probe: maintenance is on in the database, and three requests reach a freshly started process together. They get `[on, off, off]`. At `ed7774bd2` they got `[on, on, on]`.
+* When this happens: a process that starts while maintenance is on, which is exactly a deploy or scale-out during a maintenance window. Its first firm and client requests pass the guard and reach firm routes for as long as the first read takes (milliseconds, up to the 1 s limit on a slow database).
+* That breaks MM1 (firm and portal routes answer 503 while on) for those requests.
+* The test claim "concurrent callers share one read" (`tests/check_pf113_maintenance.ts:204`, `:215`) is no longer proved. It counts reads (still 1), and its read answers off, so a caller that never shared the read passes too.
+* Fix:
+  * Share an in-flight read before the `out` check: `if (this.reading) return this.reading;` ahead of `if (this.out) return this.last ?? OFF;`. Keep `out` only for a read that has already timed out.
+  * Make the `many` read answer **on** and assert that every concurrent caller gets `on`.
+  * The fail test is the probe above: `[true, false, false]` at head.
+
+**R2-N1 (Nit; bug class: dead guard, a rollback that cannot be run again).** `prisma/migrations/20261202100000_shared__pf113_maintenance/rollback.sql:8`.
+* Postgres resolves `plat_maintenance_current()` when it parses the whole `IF` expression. The `to_regprocedure(...) IS NOT NULL AND` short-circuit therefore never protects it.
+* Once the function is gone, the rollback fails at once. Before this diff it ran a second time cleanly (every other statement is `IF EXISTS`).
+* The failure is loud and changes nothing, and the first run (the one the suite proves) works. So this is a Nit, not Important.
+* Fix: a nested `IF to_regprocedure(...) IS NOT NULL THEN IF EXISTS (...)`, or `EXECUTE` the check. Add a "rollback runs twice" line to MM8.
+
+**R2-N2 (Nit; bug class: liveness, the cache can freeze).** `state.ts:57` and `:70`.
+* While a timed-out read is still out, the cache never reads again. Nothing bounds how long it stays out:
+  * `lock_timeout` covers only lock waits.
+  * The pool has no `connectionTimeoutMillis`.
+  * There is no `statement_timeout`.
+* A socket that hangs during a database failover therefore freezes this process on its last value until TCP gives up (minutes). That breaks "a change made on another process is seen within 5 seconds" (`state.ts:59-62`) for that time.
+* Changes made in this process still work through `put()`.
+* Fix: forget `out` after a ceiling (for example 30 s, Sample) and log it. Or give the read a `statement_timeout` (`SET LOCAL` in the read's transaction) so that it always settles.
+
+**R2-N3 (Nit; bug class: claim vs code, "one 422 names every field").** `state.ts:96-97`.
+* Zod skips the `superRefine` once another field has failed its type. Two cases from the probe:
+  * `{on:true, messageEn:"x", reason:5}` gives a 422 naming only `reason`, with Zod's English default "Invalid input: expected string, received number".
+  * `{on:true, messageEn:5}` names only `messageEn`.
+* In both cases the missing French message is not named.
+* The console sends strings, so this is small.
+* Fix: give `reason` its own words (`z.string({ error: "Write the reason as text." })`), or do the message checks outside the schema the way the end's checks are done (`state.ts:135-140`).
+
+### Journey test
+Not applicable to part 1, as in round 1: there is no screen. The journey score belongs to part 2's review.
+
+Reviewer: Block 311e3b71abaa33b08edd418c80f0a4e299735e73
+Verdict: Block 311e3b71a. To fix: R2-I1 (share the in-flight first read, then a test where every concurrent caller gets on). The round limit is reached, so the tech lead decides whether a round 3 (`Lead allows round 3:`) or a fresh reviewer checks the fix.
