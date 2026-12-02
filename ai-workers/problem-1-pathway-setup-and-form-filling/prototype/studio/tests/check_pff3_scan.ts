@@ -8,7 +8,8 @@
 //   DW5 the sweep queues one scan per SCANNING file, as its own firm, once (a second sweep queues none), with each firm's
 //       platform.bypass line; another firm's job finds nothing and changes nothing
 //   DW6 ScanPort's contract, run by fakeScan and by EicarOnlyScan
-//   DW7 an onClean that throws rolls the CLEAN back: the file stays waiting
+//   DW7 an onClean that throws rolls the CLEAN back: SCAN_PENDING with a retry (through the job runner), then CLEAN
+//   DW9 a file whose scan job died before any write is queued again by the sweep once it is an hour old (review r1 I-1)
 //   DW8 the feature registers the sweep (every minute, UTC) and the scan on PF-14's runner while the store is local, and
 //       nothing on S3
 // The gate (409 while scanning, 410 quarantined), the state words and the scanner-down alert are later parts.
@@ -40,7 +41,7 @@ for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_S
 const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
 const { appDatabaseUrl, WalledPool, withFirm } = await import("../api/src/platform/firm-scope.ts");
 const { UploadDoors } = await import("../api/src/platform/files/uploads/doors.ts");
-const { ScanJob, SCAN_QUEUE, SCAN_SWEEP_QUEUE, SCAN_RETRY_DELAYS_MS, scanJobKey } = await import("../api/src/platform/files/scan/scan-job.ts");
+const { ScanJob, SCAN_QUEUE, SCAN_SWEEP_QUEUE, SCAN_RETRY_DELAYS_MS, SCAN_STALE_MS, scanJobKey } = await import("../api/src/platform/files/scan/scan-job.ts");
 const { EicarOnlyScan } = await import("../api/src/platform/files/scan/local-scan.ts");
 const { FILE_EVENT } = await import("../ports/events/files.ts");
 const { fakeFiles } = await import("../ports/files.ts");
@@ -164,13 +165,26 @@ try {
   ok("PF-F3 DW3 pass: a scanner that throws is an error too (SCAN_PENDING), and the last try queues no retry", e2.state === "SCAN_PENDING" && e2.retryQueued === false && state(throwing) === "SCAN_PENDING|false|", e2);
 
   // ------------------------------------------------------------------------------------------------ DW7: onClean throws
+  // Through the job runner (review round 1, I-1): the sweep queues the scan, the door's onClean throws, the file is
+  // SCAN_PENDING with a retry queued (never left SCANNING behind a used key), and the retry makes it CLEAN once.
   const rolled = await stored(A, PDF);
   cleanThrowsFor = rolled;
-  let threw = false; try { await job.scanOne(A, rolled, 1); } catch { threw = true; }
+  await job.sweep();
+  await jobs.runDue();
+  const firstRun = jobs.jobs.find((j) => j.key === scanJobKey(rolled, 1));
+  ok("PF-F3 DW7 pass: an onClean that throws rolls the CLEAN back; the file is SCAN_PENDING, the job did not die, and a retry is queued",
+    state(rolled) === "SCAN_PENDING|false|" && firstRun?.status === "done" && jobs.jobs.some((j) => j.key === scanJobKey(rolled, 2) && j.status === "waiting") && cleans(rolled).length === 0, { s: state(rolled), firstRun, keys: jobs.jobs.filter((j) => j.key.includes(rolled)) });
+  ok("PF-F3 DW7 fail: while the door fails the file is never CLEAN", !state(rolled).startsWith("CLEAN"));
   cleanThrowsFor = null;
-  ok("PF-F3 DW7 pass: an onClean that throws rolls the CLEAN back: the file still waits (SCANNING)", threw && state(rolled) === "SCANNING|false|", { threw, s: state(rolled) });
-  await job.scanOne(A, rolled, 1);
-  ok("PF-F3 DW7 fail: once the door works, the next scan makes it CLEAN with onClean once", state(rolled) === "CLEAN|true|" && cleans(rolled).length === 1);
+  await clock.advance({ minutes: 1 });
+  ok("PF-F3 DW7 pass: once the door works, the queued retry makes it CLEAN with onClean once", state(rolled) === "CLEAN|true|" && cleans(rolled).length === 1, { s: state(rolled) });
+
+  // ------------------------------------------------------------------------------------------------ the signature name
+  const oddName = await stored(A, PDF);
+  const odd = new ScanJob({ db: walled, scan: { scan: async () => ({ verdict: "INFECTED" as const, name: "Trojan\n<script>alert(1)</script>" }) }, doors, jobs, now: () => clock.now().getTime() });
+  await odd.scanOne(A, oddName, 1);
+  ok("PF-F3 DW1 pass: a scanner's name that is not a plain signature name is kept as \"Unnamed signature\"; the file is still QUARANTINED", state(oddName) === "QUARANTINED|true|Unnamed signature", state(oddName));
+  ok("PF-F3 DW1 fail: the odd name itself is never stored", !sql(`select coalesce(signature_name, '') from plat_file where id = '${oddName}'`).includes("script"));
 
   // ------------------------------------------------------------------------------------------------ DW5: the sweep
   const a1 = await stored(A, PDF), b1 = await stored(B, enc(EICAR)), b2 = await stored(B, PDF);
@@ -193,6 +207,23 @@ try {
   ok("PF-F3 DW5 pass: with nothing SCANNING the sweep lists no firm and writes no line", s3.firms === 0 && s3.queued === 0 && Number(sql(`select count(*) from audit_event where action = 'platform.bypass'`)) === linesQuiet, s3);
   let refused = false; try { await jobs.enqueue(SCAN_QUEUE, { fileId: a1, attempt: 1 }, { key: "pff3-no-firm", platform: true }); } catch { refused = true; }
   ok("PF-F3 DW5 fail: a scan job with no firm is refused (it never runs across the walls)", refused);
+
+  // ------------------------------------------------------------------------------------------------ DW9: nothing stuck
+  // Review round 1, I-1: a file whose first scan job died before any write (here: the job failed on a bad payload under
+  // the file's own first key) stays SCANNING behind a used key; the sweep queues it again once it is an hour old.
+  const stuck = await stored(B, PDF);
+  await jobs.enqueue(SCAN_QUEUE, { fileId: "not-a-file", attempt: 1 }, { firmId: B, key: scanJobKey(stuck, 1) });
+  await jobs.runDue();
+  const s4 = await job.sweep();
+  ok("PF-F3 DW9 fail: within its first hour a file whose job died is not queued again (its key is used): it is still SCANNING",
+    s4.queued === 0 && state(stuck) === "SCANNING|false|" && jobs.jobs.find((j) => j.key === scanJobKey(stuck, 1))?.status === "failed", { s4, s: state(stuck) });
+  await clock.set(new Date(Date.now() + SCAN_STALE_MS + 5 * 60_000));
+  ok("PF-F3 DW9 pass: an hour on, the minute's sweep queues it again under that hour's key and the scan makes it CLEAN",
+    state(stuck) === "CLEAN|true|" && jobs.jobs.some((j) => j.key.startsWith(`pff3-scan:${stuck}:h`) && /:h\d{10}$/.test(j.key) && j.status === "done"), { s: state(stuck), keys: jobs.jobs.filter((j) => j.key.includes(stuck)).map((j) => [j.key, j.status]) });
+  await clock.set(new Date());   // back to the database's own time, so the new upload is fresh by the sweep's clock
+  const fresh = await stored(B, PDF), many = jobs.jobs.length;
+  await job.sweep();
+  ok("PF-F3 DW9 pass: a fresh upload is still queued by its first key beside stale ones", jobs.jobs.slice(many).some((j) => j.key === scanJobKey(fresh, 1)));
 } finally {
   await walled.$disconnect().catch(() => undefined); await owner.$disconnect().catch(() => undefined); await pool.end().catch(() => undefined);
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* the sweep */ }

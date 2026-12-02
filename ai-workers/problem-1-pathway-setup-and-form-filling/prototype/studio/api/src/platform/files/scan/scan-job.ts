@@ -14,6 +14,11 @@
 //    part 3.
 // The state change is one conditional update (only from SCANNING or SCAN_PENDING), so two runs at once change the file,
 // call onClean and write the event once.
+// 4. Nothing is left SCANNING for good (review round 1, I-1): a state write that fails (the door's onClean throws, the
+//    database refuses) counts as an ERROR (rule 3), and a file still SCANNING an hour after it was stored (its job died
+//    before any write: a crash, the database down through pg-boss's own retries) is queued again by the sweep, once an
+//    hour, under a key of that hour. Fresh and stale files are taken in separate batches, so stuck files never crowd out
+//    new uploads.
 import type { PrismaClient } from "@prisma/client";
 import type { JobPort } from "../../../../../ports/jobs.ts";
 import type { ScanPort, ScanVerdict } from "../../../../../ports/scan.ts";
@@ -33,7 +38,12 @@ export const SCAN_SWEEP_BATCH = 500;
 const WAITING = ["SCANNING", "SCAN_PENDING"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const scanJobKey = (fileId: string, attempt: number) => `pff3-scan:${fileId.toLowerCase()}:${attempt}`;
+/** Sample (no source): a file still SCANNING this long after it was stored is queued again (rule 4). */
+export const SCAN_STALE_MS = 60 * 60_000;
+
+export const scanJobKey = (fileId: string, attempt: number | string) => `pff3-scan:${fileId.toLowerCase()}:${attempt}`;
+/** Rule 4's key: one per file and UTC hour (`h2026120203`). */
+export const staleScanKey = (fileId: string, at: number) => scanJobKey(fileId, `h${new Date(at).toISOString().slice(0, 13).replace(/[-T]/g, "")}`);
 
 export type ScanJobDeps = { db: PrismaClient; scan: ScanPort; doors: UploadDoors; jobs: Pick<JobPort, "enqueue" | "schedule">; now: () => number };
 export type ScanOutcome = { state: "CLEAN" | "QUARANTINED" | "SCAN_PENDING" | "SCANNING"; changed: boolean; retryQueued?: boolean } | { state: "GONE"; changed: false };
@@ -55,7 +65,7 @@ export class ScanJob {
   /** Rule 1: queues one scan job per SCANNING file, each as its own firm. */
   async sweep(): Promise<{ firms: number; queued: number; skipped: number }> {
     const { firms, skipped } = await asBypass(SCAN_SWEEP_USE, async () => {
-      const rows = await this.d.db.platFile.findMany({ where: { scanState: "SCANNING" }, select: { firmId: true }, distinct: ["firmId"], orderBy: { firmId: "asc" } });
+      const rows = await this.d.db.platFile.groupBy({ by: ["firmId"], where: { scanState: "SCANNING" }, orderBy: { firmId: "asc" } });
       const ids = rows.map((r) => r.firmId.toLowerCase());
       const { failed } = await touchEachFirm(this.d.db, ids);
       return { firms: ids.filter((f) => !failed.has(f)), skipped: failed.size };
@@ -63,8 +73,14 @@ export class ScanJob {
     let queued = 0;
     for (const firmId of firms) {
       try {
-        const files = await withFirm(firmId, () => this.d.db.platFile.findMany({ where: { firmId, scanState: "SCANNING" }, select: { id: true }, orderBy: { createdAt: "asc" }, take: SCAN_SWEEP_BATCH }));
-        for (const f of files) if ((await this.d.jobs.enqueue(SCAN_QUEUE, { fileId: f.id, attempt: 1 }, { firmId, key: scanJobKey(f.id, 1) })).queued) queued++;
+        const now = this.d.now(), cutoff = new Date(now - SCAN_STALE_MS);
+        const batch = (stale: boolean) => withFirm(firmId, () => this.d.db.platFile.findMany({ where: { firmId, scanState: "SCANNING", createdAt: stale ? { lt: cutoff } : { gte: cutoff } }, select: { id: true }, orderBy: { createdAt: "asc" }, take: SCAN_SWEEP_BATCH }));
+        for (const f of await batch(false)) if ((await this.d.jobs.enqueue(SCAN_QUEUE, { fileId: f.id, attempt: 1 }, { firmId, key: scanJobKey(f.id, 1) })).queued) queued++;
+        for (const f of await batch(true)) {
+          // Its first key is queued too, in case the file never had one (stored while the job runner was off).
+          if ((await this.d.jobs.enqueue(SCAN_QUEUE, { fileId: f.id, attempt: 1 }, { firmId, key: scanJobKey(f.id, 1) })).queued) queued++;
+          else if ((await this.d.jobs.enqueue(SCAN_QUEUE, { fileId: f.id, attempt: 1 }, { firmId, key: staleScanKey(f.id, now) })).queued) queued++;
+        }
       } catch (e) { logPort.error("scan_sweep_failed", e, { firmId }); }
     }
     return { firms: firms.length, queued, skipped };
@@ -82,7 +98,8 @@ export class ScanJob {
       if (verdict.verdict === "ERROR") return this.#pending(row.id, firmId, attempt, verdict.reason);
       const file: ScannedFile = { id: row.id, firmId: row.firmId, key: row.key, door: row.door as ScannedFile["door"], sha256: row.sha256, sizeBytes: row.sizeBytes, mediaType: row.mediaType };
       const at = new Date(this.d.now());
-      const changed = await this.d.db.$transaction(async (tx) => {
+      let changed: boolean;
+      try { changed = await this.d.db.$transaction(async (tx) => {
         const n = verdict.verdict === "CLEAN"
           ? await tx.platFile.updateMany({ where: { id: row.id, firmId, scanState: { in: [...WAITING] } }, data: { scanState: "CLEAN", scannedAt: at } })
           : await tx.platFile.updateMany({ where: { id: row.id, firmId, scanState: { in: [...WAITING] } }, data: { scanState: "QUARANTINED", scannedAt: at, signatureName: verdict.name } });
@@ -90,7 +107,11 @@ export class ScanJob {
         if (verdict.verdict === "CLEAN") await this.d.doors.get(file.door)?.onClean?.(tx, file);
         else await tx.moduleEvent.create({ data: { firmId, type: FILE_EVENT.FILE_QUARANTINED, subjectId: file.id, payload: FileQuarantined.parse({ fileId: file.id, firmId: file.firmId, door: file.door, key: file.key, signatureName: verdict.name }) } });
         return true;
-      });
+      }); } catch (e) {
+        // Rule 4: the write failed (the door's onClean, the database): an ERROR, so a retry is queued; never CLEAN.
+        logPort.error("scan_write_failed", e, { firmId });
+        return this.#pending(row.id, firmId, attempt, "write_failed");
+      }
       if (changed && verdict.verdict === "INFECTED") logPort.warn("file_quarantined", { firmId });
       return { state: verdict.verdict === "CLEAN" ? "CLEAN" : "QUARANTINED", changed };
     });
