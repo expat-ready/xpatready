@@ -28,3 +28,8 @@ Builder's self-check (not a review): scratch copies only (never the main copy):
 - Important (reproduced): lead-sync.sh:157 ignores `git merge-tree`'s exit status, so a conflicted merge (modify/delete, or a binary file both sides changed) can write a tree equal to S's and count as a match. A Lead deletion of F.md is then dropped silently. Fix the reviewer tested (56/56): `mt=$(g merge-tree --write-tree "$S^" "$c" 2>/dev/null) && [ "$mt" = "$(g rev-parse "$S^{tree}")" ]`, plus a modify/delete test.
 - Minor: a newest-C over-reach when main had an identical edit at S^ and later reverted it (rare); the 8 s cut-off binds on branches that have merged main (11.8 s measured on real history, 0.3 s before) and is silent: build the path set from first-parent non-merge commits and say when the cut-off is hit; the "taken by the PR" count is lo.
 - Stopped here: 3 fix tries on this step used (brief: stop after 3 and ask). Not applied yet.
+
+## Fix round 5 (2 Dec IST; the Lead allowed it in PR comment 7337135650, scope lead-sync.sh:157 plus the cut-off line)
+- lead-sync.sh:157: a match now needs a clean merge-tree (exit 0), as the reviewer tested. Test X6 (modify/delete: main edits F.md, the Lead's c2 deletes it, the PR squashes c1 only): c2 is never dropped, the copy is restored and the merge refuses naming F.md. X6 fails on the old line (57/58) and passes with the fix.
+- The 8 s cut-off prints one line when it is hit (test X7, RECUT_S=0).
+- check-lead-sync.sh 58/58. The Minors from the 61d8a7eacb review stay as follow-ups.

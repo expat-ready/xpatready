@@ -139,7 +139,7 @@ mergeup() {  # merge main in; 0 merged, 1 refused (merge aborted, CONF names the
 # search stops (no recut, the merge runs).
 onmain() { local t; t=$(g merge-tree --write-tree "$M" "$1" 2>/dev/null | head -1) && [ "$t" = "$(g rev-parse "$M^{tree}")" ]; }
 recut_merged() {
-  local list n k c C="" lo=0 rest b0 tmp S f bk tgt p t0=$SECONDS
+  local list n k c C="" lo=0 rest b0 tmp S f bk tgt p mt t0=$SECONDS
   list=$(g rev-list --first-parent --no-merges --reverse "$M..HEAD"); n=$(printf '%s\n' "$list" | grep -c .)
   [ "$n" -gt 0 ] || return 1
   b0=$(g rev-parse "$(printf '%s\n' "$list" | sed -n 1p)^")
@@ -154,8 +154,10 @@ recut_merged() {
       g diff --no-renames --name-only "$b0" "$c" | sort > "$tmp/k"
       for f in "$tmp"/S-*; do S=${f##*/S-}
         [ -z "$(comm -23 "$f" "$tmp/k")" ] || continue          # S touches only paths the branch changed up to c
-        [ "$(g merge-tree --write-tree "$S^" "$c" 2>/dev/null | head -1)" = "$(g rev-parse "$S^{tree}")" ] && { C=$c; lo=$k; break; }
+        # a conflicted merge-tree still writes a tree (exit 1) that can equal S's: only a clean merge is a match (review of 61d8a7eacb)
+        mt=$(g merge-tree --write-tree "$S^" "$c" 2>/dev/null) && [ "$mt" = "$(g rev-parse "$S^{tree}")" ] && { C=$c; lo=$k; break; }
       done; k=$((k - 1)); done
+    [ -z "$C" ] && [ "$k" -ge 1 ] && did="${did}recut search stopped after ${RECUT_S:-8} s with $k commit(s) unchecked (RECUT_S): no recut, merged instead; "
   fi
   rm -rf "$tmp"
   if [ -z "$C" ]; then

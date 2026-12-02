@@ -198,6 +198,18 @@ ok "X4: a squashed rename recuts (1 replayed, ren2.md kept, ren.md gone)" "$(at_
 (cd "$T/seed" && git checkout -q -b pr-x5 && for i in 800 801 802; do echo "record $i" > "$PRODREL/rec-x5-$i.md"; done && git add -A && git commit -qm "records PR x5 (one commit)" && git checkout -q main && main_moves "main moves before x5 merge" && git pull -q origin main && git merge -q --no-ff --no-edit pr-x5 && git push -q origin main >/dev/null 2>&1)
 records x5 1 810; ss x5
 ok "X5: a records PR merged by a merge commit (copied commits) recuts too, 1 replayed" "$(at_main x5 && [ "$(git -C "$T/x5" branch --show-current)" = "lead/$TODAY" ] && [ "$(git -C "$T/x5" rev-list --count --no-merges origin/main..HEAD)" = 1 ] && echo 1)" "$ctx"
+# (X6, review of 61d8a7eacb) a conflicted merge-tree is never a match: main edits F.md; the Lead's c1 edits A.md, c2 deletes
+# F.md; the records PR squashes c1 only. c2 must not be dropped (F.md would come back): its replay conflicts, so the copy is
+# restored and the merge refuses naming F.md
+(cd "$T/seed" && git pull -q origin main && echo f > "$PRODREL/F.md" && echo a > "$PRODREL/A.md" && git add -A && git commit -qm "F and A" && git push -q origin main >/dev/null 2>&1)
+copy x6 2026-11-28; (cd "$T/seed" && echo "main edit" >> "$PRODREL/F.md" && git commit -qam "main edits F" && git push -q origin main >/dev/null 2>&1)
+(cd "$T/x6" && echo "lead edit" >> "$PRODREL/A.md" && git commit -qam "c1 edits A" && git rm -q "$PRODREL/F.md" && git commit -qm "c2 deletes F")
+sqpr x6 "$(git -C "$T/x6" rev-parse HEAD~1)"; main_moves "main moves after x6"; old=$(git -C "$T/x6" rev-parse HEAD); ss x6
+ok "X6: a modify/delete conflict is never a match: c2 not dropped, copy restored at its old head, refused naming F.md" "$(jq -e '.continue == false and (.stopReason | test("F.md"))' <<<"$out" >/dev/null && ! grep -q '0 replayed' <<<"$out" && [ "$(git -C "$T/x6" branch --show-current)" = lead/2026-11-28 ] && [ "$(git -C "$T/x6" rev-parse HEAD)" = "$old" ] && [ ! -e "$T/x6/.git/MERGE_HEAD" ] && [ ! -e "$T/x6/.git/CHERRY_PICK_HEAD" ] && echo 1)" "$out"
+# (X7) the search cut-off (RECUT_S) says so in one line, and the merge runs
+(cd "$T/seed" && git pull -q origin main); copy x7 2026-11-28; records x7 2 820; sqpr x7 "$(git -C "$T/x7" rev-parse HEAD)"; records x7 1 830
+out=$(RECUT_S=0 bash "$TOOLS/lead-sync.sh" start "$T/x7"); r=$?
+ok "X7: when the recut search hits RECUT_S it prints one line saying so, and merges instead (0 behind)" "$([ $r = 0 ] && [ "$(grep -o 'recut search stopped after 0 s' <<<"$out" | grep -c .)" = 1 ] && at_main x7 && [ "$(git -C "$T/x7" branch --show-current)" = lead/2026-11-28 ] && echo 1)" "exit $r: $out"
 # (R2) same-day recut: the copy is on lead/<today>, already pushed: the recut takes a new name, and the next start is stable
 (cd "$T/seed" && git pull -q origin main); copy sd "$TODAY"; records sd 8 500; sqpr sd "$(git -C "$T/sd" rev-parse HEAD)"; old=$(git -C "$T/sd" rev-parse HEAD)
 records sd 2 510; old=$(git -C "$T/sd" rev-parse HEAD); ss sd; b1=$(git -C "$T/sd" branch --show-current)
