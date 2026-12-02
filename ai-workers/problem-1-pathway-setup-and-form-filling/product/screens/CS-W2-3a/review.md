@@ -113,3 +113,44 @@ Journeys: open a case through the API (W3); assign a representative and an offic
 * Important 1 (missing filing or item stop, plus its test). `1bc5b852f` appears to carry it.
 
 Verdict: Changes 9c8fe7a3be55880bb965ccb700c1de52f03ea792
+
+---
+
+# Round 2 (diff only, P-277): `9c8fe7a3b..dd42df71f`
+
+**0 Important, 0 Nit, 0 Pre-existing** (no new findings; round-1 items below by number)
+
+Reviewed head `dd42df71f924b6246cf81c5a1b7c4bc7e6e2670d`. Read only `git diff 9c8fe7a3b dd42df71f`: 2 commits
+(`1bc5b852f`, `dd42df71f`). The code is in `migration.sql` (+5 −2) and `tests/check_csw2_cases.ts` (+14 −2). The rest is
+the round-1 review and the break report, committed as records.
+
+## Run (isolated copy `rv2_csw2c` :4496, never :4400; live AI off; US$0; stopped and removed afterwards)
+* `check_csw2_cases.ts 4496 xr_studio_rv2_csw2c`: **21/21**, including the new "gone" case. Its stop text reads
+  `CS-W2 cases stopped: case_task …091 (no such fi…`.
+* I did not re-run the neighbour suites. Only this migration's check block and this suite changed, so round 1's runs still hold.
+
+## Round-1 findings
+1. **Important 1 (missing filing or item stop): fixed, root cause.** `migration.sql:82-83` adds `(no such filing)` and
+   `(no such item)` for non-null ids. Both sit inside the locked DO block, before `SET CONSTRAINTS` and before any key
+   is added. The new test at `check_csw2_cases.ts:154-164` forces both parents away in replica mode, runs the file, and
+   expects the migration's own words and no `violates foreign key`. Reading the code bears out the builder's mutation
+   (lines removed gives 20/21): without the lines, the filing key's error is what comes back, and the regex fails. The
+   stage branch was already tested by the earlier "bad" case.
+2. **Nit 2 (comment): fixed.** `migration.sql:64-66` now says `psql -f` runs a file statement by statement and
+   `prisma migrate deploy` sends it as one transaction.
+3. **Nit 3 (pin test accepts either guard): fixed.** `check_csw2_cases.ts:123-124` now needs `case_cases_firm_fixed` for
+   all four moves. Checked against the triggers: on `pack_work_pin`, `case_cases_firm_fixed` (BEFORE UPDATE OF firm_id,
+   `migration.sql:121`) and `trg_pack_work_pin_frozen` (BEFORE UPDATE, `20261023233000_runtime_r1_fix:32`) fire in name
+   order, so the firm guard answers first. The run shows it.
+4. **Nit 4 (`app.firm_id` on the migrating session): not changed, reason accepted.** It fails closed, earlier parts share
+   the pattern, and the PR records it as a follow-up. It was a Nit, so it does not block.
+5. **Pre-existing 5: deferred to a later row, as the builder says.** Not this part.
+
+Risky PR (REVIEW.md §5, migration): the only Important is fixed, and no open item needs a one-line reason.
+
+## Journey score (reviewer, round 2)
+Same journeys as round 1, with the "missing parent" error recovery checked again: Error recovery goes from ½ to 1 (the
+missing filing or item now stops in the migration's words, naming the row and saying how to migrate again). **9/10**
+(Speed stays ½, not measured).
+
+Verdict: Approve dd42df71f924b6246cf81c5a1b7c4bc7e6e2670d
