@@ -173,7 +173,7 @@ try {
   ok("PF-4pa fail: a live link of an account that is not PENDING_ACTIVATION → 404", (await activate("sample-firm", tActive, pw("twelve-chars-i"))).status === 404 && usedAt(tActive) === "");
   // 7. The password rules: each refusal 422 naming `password`; the link still live and the account still PENDING_ACTIVATION.
   const t5 = link(5);
-  const rules: [string, unknown, boolean][] = [["11 characters", "elevenchars", false], ["257 characters", "x".repeat(257), false], ["only spaces", " ".repeat(20), false], ["the account's email", emailOf(5), false], ["the email in capitals with spaces", `  ${emailOf(5).toUpperCase()} `, false], ["a number, not text", 123456789012, false], ["missing", undefined, false]];
+  const rules: [string, unknown, boolean][] = [["11 characters", "elevenchars", false], ["257 characters", "x".repeat(257), false], ["only spaces", " ".repeat(20), false], ["the account's email", emailOf(5), false], ["the email in capitals with spaces", `  ${emailOf(5).toUpperCase()} `, false], ["the email with an invisible space after it (U+200B)", `${emailOf(5)}\u200b`, false], ["twelve invisible spaces (U+200B)", "\u200b".repeat(12), false], ["twelve lone surrogates", "\ud800".repeat(12), false], ["a number, not text", 123456789012, false], ["missing", undefined, false]];
   for (const [what, value] of rules) {
     if (typeof value === "string") secrets.push(value);
     const r = await activate("sample-firm", t5, value);
@@ -186,6 +186,27 @@ try {
   const t7 = link(7);
   const both = await Promise.all([activate("sample-firm", t7, pw("twelve-chars-c1")), activate("sample-firm", t7, pw("twelve-chars-c2"))]);
   ok("PF-4pa fail: two activations of one link at once → one 200, one 404, one line, one event", both.map((r) => r.status).sort().join(",") === "200,404" && lines(7) === 1 && events(7) === 1, both.map((r) => r.status));
+  ok("PF-4pa pass (review nit): the credential's set_at is the app's clock, the same moment as the link's used_at",
+    sql(`select c.set_at = i.used_at from platform_client_credential c join platform_client_invitation i on i.account_id = c.account_id and i.used_at is not null where c.account_id = '${U[5]}'`) === "t");
+  // 8b. Races with writers that take no portal-access lock (breaker m1, m2): another connection holds an uncommitted change.
+  const { Client } = await import("pg");
+  const holder = new Client({ connectionString: urlOf(DB) }); await holder.connect();
+  try {
+    const tRv = link(11);
+    await holder.query("begin"); await holder.query(`update platform_client_account set status = 'REVOKED' where id = $1`, [U[11]]);
+    const pend = activate("sample-firm", tRv, pw("twelve-chars-revrace"));
+    await new Promise((r) => setTimeout(r, 1000)); await holder.query("commit");
+    const rv = await pend;
+    ok("PF-4pa fail (breaker m1): a revoke committed while the activation waits on the account row → 404; the account stays REVOKED, no line", rv.status === 404 && status(11) === "REVOKED" && lines(11) === 0, { s: rv.status, a: status(11) });
+    sql(`update platform_client_account set status = 'PENDING_ACTIVATION' where id = '${U[11]}'`);
+    const tMg = link(11);
+    await holder.query("begin"); await holder.query("set session_replication_role = replica"); await holder.query(`update fo_person set merged_into_id = $1, merged_at = now() where id = $2`, [PM, P[11]]);
+    const pendM = activate("sample-firm", tMg, pw("twelve-chars-mergerace"));
+    await new Promise((r) => setTimeout(r, 1000)); await holder.query("commit");
+    const mg = await pendM;
+    ok("PF-4pa fail (breaker m2): a merge committed while the activation waits on the person row → 404; the account stays PENDING_ACTIVATION", mg.status === 404 && status(11) === "PENDING_ACTIVATION" && lines(11) === 0, { s: mg.status, a: status(11) });
+    sql(`set session_replication_role = replica; update fo_person set merged_into_id = null, merged_at = null where id = '${P[11]}'`);
+  } finally { await holder.end(); }
   // 9. The credential: a hash, a salt and its settings; never the password. verify agrees.
   const cred = sql(`select hash || '|' || salt || '|' || params from platform_client_credential where account_id = '${U[0]}'`);
   ok("PF-4pa pass: the credential table holds a scrypt hash, salt and settings, not the password", /^[A-Za-z0-9+/]{86}==\|[A-Za-z0-9+/]{22}==\|scrypt:N=1024,r=8,p=1,len=64$/.test(cred) && !cred.includes("another-password-3"), cred);

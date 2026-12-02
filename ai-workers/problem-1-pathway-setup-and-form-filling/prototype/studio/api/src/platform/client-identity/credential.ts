@@ -19,7 +19,7 @@ export type CredentialOf = { firmId: string; accountId: string };
 export interface ClientCredentialPort {
   readonly via: "local" | "cognito";
   /** Sets (or replaces) the account's password (or what `prepare` made of it), in the caller's transaction and firm. */
-  setPassword(tx: Tx, who: CredentialOf, password: string | Prepared): Promise<void>;
+  setPassword(tx: Tx, who: CredentialOf, password: string | Prepared, at?: Date): Promise<void>;
   /** True when the password is the account's; false for a wrong one or an account with none. */
   verify(tx: Tx, who: CredentialOf, password: string): Promise<boolean>;
   /** Work that may be slow (a key derivation) done before the caller's transaction opens; setPassword then only writes. */
@@ -47,9 +47,9 @@ export class LocalClientCredential implements ClientCredentialPort {
     return { hash: key.toString("base64"), salt: salt.toString("base64"), params: paramsOf(this.settings) };
   }
 
-  async setPassword(tx: Tx, who: CredentialOf, password: string | Prepared): Promise<void> {
+  /** at: the caller's clock (PlatformClock), so set_at agrees with the other times of its transaction (review nit). */
+  async setPassword(tx: Tx, who: CredentialOf, password: string | Prepared, at: Date = new Date()): Promise<void> {
     const p = typeof password === "string" ? await this.prepare(password) : password;
-    const at = new Date();
     await tx.platClientCredential.upsert({ where: { accountId: who.accountId }, create: { ...firmScope(who.firmId), accountId: who.accountId, ...p, setAt: at }, update: { ...p, setAt: at }, select: { accountId: true } });
   }
 
