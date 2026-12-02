@@ -105,3 +105,10 @@ sections), erasure follow-ups, **part 3b-1 (#4565, today: platform.messages sect
 * `prototype/studio/tests/qa/qa_r175_r134_probe.ts` (new, 19 checks; run line in its header).
 * `prototype/studio/tests/qa/qa_r111_walk.ts` (existing), `prototype/studio/tests/journeys/j_111.ts` (#4575).
 * Screenshots: j_111's step shots are in the GitHub artifact above (local shots are git-ignored).
+
+## PR not opened (refused)
+
+2 Dec ~12:2x IST: opening the verdict PR (head `claude/wizardly-feynman-kc1u9n`, base main) was refused by this session's
+permission check, so there is no PR number and no `review/<PR>` branch to note it on. Not retried or routed around (brief:
+"don't route around it"). The ready title and body are in `2026-12-02-capability-R1.111-R1.75-R1.34-pr-body.md` beside this
+report; the Lead or the founder can open the PR from this branch as is.
