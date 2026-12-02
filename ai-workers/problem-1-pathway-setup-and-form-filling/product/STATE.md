@@ -1,21 +1,21 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_527a752e-7c03-44fb-8554-cc10580a0ee5 Lead 19 · 2 Dec 09:25 IST (took over from Lead 17 local_f11dff45 on a gap, P-286: no Lead check 49 min, stuck mid-turn at 338k; Opus 5.5 medium, P-788)
+current_lead: local_1fa67fc1-7e87-47a8-8ae5-dbe7e160b97e Lead 18 · 2 Dec 11:19 IST (took over from Lead 19 local_527a752e at 210k beyond the start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 11:05 IST: Lead 19 current (gap takeover 09:25 from Lead 17, P-286; Lead 17 stuck on an AskUserQuestion permission, 49 min without a check). Works 74/110.
+updated: 2026-12-02 11:19 IST: Lead 19 hands over to Lead 18 (P-446, 210k). Standby: Lead 20 local_c34997d2. Works 74/110.
 
 
 ## Earlier hand-overs
 Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-pointers.md` (Lead 5→6, 9→10, 11→12, 12→13).
 
-## Lead 19 running (from 09:25 IST 2 Dec; gap takeover, P-286)
-* Check 2129176c `17,47 * * * *`; gap check ff2f3b2a deleted. Standby: Lead 18 local_1fa67fc1 (gap check). Lead 17 local_f11dff45 told at 09:25 to stop its check and touch nothing (unread: mid-turn on an AskUserQuestion permission).
-* First hour 09:25-09:40 word for word: `history/STATE-2026-12-02-1130-lead19-first-hour.md`.
-* 09:45-11:30: Lead 17 handed over explicitly 09:4x (its check 41d3966d deleted; A568 "Extend queue-gate (Recommended)" drops A567 as worded, record in shared notes lead17-pending-records.md). #4592 round 3 allowed (0ace8b4..2583036, GRANT/REVOKE hand-over); #4556 Lead read + labelled at c35a55a42 (migration re-dated 20261202093000); #4603 opened for R1.1 (lane refused 3x) + `Lead allows round 3:`; #4497 (A540) fresh re-review: Changes on 192b20b60e (per-commit keep can resurrect an undone line), fix lane started. Founder "go" ~10:55: Lead 20 standby local_c34997d2 started; cloud lanes started in claude.ai: R1.57 session_01MXNda6dfqhsMhNUadiWDRM (#3808/#3692), R1.22 session_01MXNda4wRP2DXCDREdi2ayS (#3686/#3650/#3411), R1.91 session_01MXNda7ezEvD29TwQU4T5Qo (#3636), Enforcer A553 session_01MXNda6gq6ZnVUvGDzgjxTw, #4497 fix session_01MXNda8YwPXga1NQqzNCaAr. Weekly plan 84% at 10:58 (switch at 95%, A566). WIP: lead-watch counts 22 building against P-745's 14; A563 (24, live count) is the founder's newer cap.
-* Owed next: `brake` red on every PR, because product-brake.py re-posts the same status each run and #4381's head (2 days old) hit GitHub's status cap. Fix: post only when the state changes (pipeline lane, P-214). cycle-plan.json is still for 1 Dec (rewrite). Ladder file not refreshed since 08:19. Lanes waiting on the Lead (app view): R1.1 (open PR, `Lead allows round 3:`, A556/A565 into DECISIONS), QA-814 #4580, S1 shaping, R1.58 qa (#4576), AUD-3r rows, R1.98 Q1/Q2, resumable uploads part 2 (approvals.yml: founder OK), R1.66 part 2 rulings (breaker, local stand-in off S3, audit-line volume).
+## Hand-over Lead 19 -> Lead 18 (11:19 IST, P-446)
+* First for Lead 18: (1) #4607 (auto-labeller, A568) approved at 27dee5d70; read queue-gate.yml, check-label-guard.sh and check-queue-gate.sh, post "Lead read the diff: <full sha>", label it, merge ahead (P-214); its question is open. (2) #4497 (A540): fix lane session_01MXNda8YwPXga1NQqzNCaAr on the Changes at 192b20b60e (per-commit keep); on its fresh Approve: read, label, merge ahead (P-214), ETA ~13:00. (3) #4592: round 3 allowed 0ace8b4..2583036; on the Approve: "Lead read the diff:" + pr-gate label; it has a new question. (4) #4603 R1.1: lane told push the fix + FRESH reviewer (no round 4); then ready + label. (5) #4584: SLE R/Q over; read its question.
+* Open: cycle-plan.json for 2 Dec (records PR); nightly 1 Dec red, suites (9) run 46616452715; no item newly Works for 13.8 h, so send qa to the Built items; human sample R1.85/R1.86 due; CS-D1 (case documents onto FilesPort) needs a track (R1.66 Works waits on it); `brake` red on every PR (product-brake.py re-posts on #4381, status cap); ladder file stale since 08:19; WIP 21 vs P-745 14 (A563's 24 is the newer cap); weekly plan 84% at 10:58 (switch at 95%, A566).
+* Lanes waiting on the Lead (app view 11:07): QA-814 #4580 (body paste + 3 rulings), S1 shaping, AUD-3r rows, R1.98 Q1/Q2, resumable uploads part 2 (approvals.yml: founder OK), R1.36 idle. Founder question via the desk: a separate reviewer login (auto-labeller lane).
+* Lead 19's check 2129176c is deleted once Lead 18's CronList shows its own check.
 
 ## Earlier blocks (word for word)
-`history/STATE-2026-12-02-0945-lead19-lead17-running.md` (Lead 17 running, 07:58-09:25) · `history/STATE-2026-12-02-0818-lead17-handover-16-to-17.md` (Hand-over Lead 16 → Lead 17) · `history/STATE-2026-12-02-0035-lead16-running-notes.md` · `history/STATE-2026-12-01-2335-lead16-handover-15-to-16.md` · `history/STATE-2026-12-01-2355-lead16-overnight-push.md`.
+`history/STATE-2026-12-02-1125-lead19-running.md` (Lead 19 running, 09:25-11:2x) · `history/STATE-2026-12-02-0945-lead19-lead17-running.md` (Lead 17 running, 07:58-09:25) · `history/STATE-2026-12-02-0818-lead17-handover-16-to-17.md` (Hand-over Lead 16 → Lead 17) · `history/STATE-2026-12-02-0035-lead16-running-notes.md` · `history/STATE-2026-12-01-2335-lead16-handover-15-to-16.md` · `history/STATE-2026-12-01-2355-lead16-overnight-push.md`.
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
@@ -49,4 +49,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
+New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, from 11:2x). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
