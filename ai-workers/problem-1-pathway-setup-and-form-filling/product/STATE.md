@@ -2,7 +2,7 @@
 
 current_lead: local_1fa67fc1-7e87-47a8-8ae5-dbe7e160b97e Lead 18 · 2 Dec 11:19 IST (took over from Lead 19 local_527a752e at 210k beyond the start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 11:19 IST: Lead 19 hands over to Lead 18 (P-446, 210k). Standby: Lead 20 local_c34997d2. Works 74/110.
+updated: 2026-12-02 12:25 IST: Lead 18 running (since 11:19). A569-A571 founder rows; 9 lanes started on three gos; #4497 round 5 (ETA ~13:15); #4603 merged; #4610 #4572 #4576 labelled; #3411 full run + re-date. Standby: Lead 20 local_c34997d2. Works 74/110.
 
 
 ## Earlier hand-overs
@@ -21,6 +21,9 @@ Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-p
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A571 | 2 Dec 12:4x | Founder, standing rule: "Yes allow it always standing rules": cloud lanes may open draft PRs and push to a PR branch they took over (fast-forward only, never force). Not live yet: lanes and the Lead are still refused by their permission checks (Lead 18's fast-forward of #3808 to 8ee25e155 refused 12:4x); the allow lines go in .claude/settings.json, which only the founder edits. Parked on it: R1.57 (#3808 to 8ee25e155), R1.91 (claude/dazzling-goodall-48oxzy, supersedes #3636), R1.36, Enforcer A553 (claude/friendly-fermi-00np94) | open: settings change by the founder |
+| A570 | 2 Dec 12:0x-12:3x | Founder "go full power" x3 (3 qa lanes for today's merged rows, builders to 20+, use the plan to the 95% switch finishing rows first) and "fix the Lead order so it is neat". Started by Lead 18 in claude.ai: qa A session_01MXNda7V6g9ZMHyYsT5BVwR (R1.111 R1.75 R1.34), qa B session_01MXNda8nFKuumJHTax48Gn4 (R1.107 R1.60 R1.3), qa C session_01MXNda4gGJhzi2FUUYq2XdV (R1.105 R1.61 R1.106), R1.95 session_01MXNda4sB9H3cLtFomvjir5 (#3861), R1.58 FO-7s3b session_01MXNda53VkPn1jPYa6hesL8, R1.5 session_01MXNda5hMphmjBGW82e79vq, R1.64 session_01MXNda5eSCEmLp9SsU8bFVt, R1.113 PF-113 p1 session_01MXNda4h5BBHBpoAx5pUmHJ (replaces R1.43, wave 4), R1.62 next part session_01MXNda9McXSTsKa22UWPkb7; R1.36 woken; #4572 (R1.62) Lead read + labelled; #4576 labelled. Lead order: Lead 18 was the standby numbered before Lead 19 and took over after it; a standby keeps its start number; "Leads, in order" lists who ran when | in force |
+| A569 | 2 Dec 12:00 | Founder: "Yes, keep read-only": the Enforcer A553 checks drop self-archiving; C20 keeps the disk alarm plus a read-only list; archiving stays with the Lead. Told the Enforcer lane (session_01MXNda6gq6ZnVUvGDzgjxTw, branch claude/friendly-fermi-00np94) at 12:0x | in force |
 | A567-A568 | 2 Dec 08:0x-08:4x | A567 word for word in `history/STATE-2026-12-02-1135-lead19-ask-A567.md`; A568 (typed to Lead 17, 08:4x): "Extend queue-gate (Recommended)" drops A567 as worded; auto-labeller lane session_01MXNda8Bt7JXC9tAK2fokPV builds draft-ready plus review/<PR> Approves in queue-gate as one PR | in force |
 | A561-A566 | 2 Dec 07:4x-07:5x (desk) | word for word in `history/STATE-2026-12-02-0800-lead16-asks-A562-A566.md` (A561 pr-gate.sh #4581, founder labels then adds the allow line, queue order; A562 commit 90 Works by 4 Dec 08:00, stretch 98, ladder by row; A563 WIP cap 24 live count; A564 #3478 size exception, founder labels; A565 CloudFront row; A566 switch at 95%; plus Lead 17's ladder file and Enforcer lab lane) | in force |
 | A558-A560 | 1 Dec 23:0x-23:2x | word for word in `history/STATE-2026-12-02-0735-lead16-asks-A558-A560.md` (A558 use the weekly plan for product; A559/A560 R1.61 money rulings final) | in force |
