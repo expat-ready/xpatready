@@ -55,7 +55,7 @@ const feature = (await import("../api/src/features/platform-firm-export.ts")).de
 const fc = new FakeClock("2026-11-24T10:00:00Z"), jobs = fakeJobs(fc), files = fakeFiles();
 const clock = new (class extends PlatformClock { override now() { return fc.now().getTime(); } })();
 const local = new LocalIdentity("pf11-check-signing-key-0123456789abcdef", () => clock.now());
-type Res = { status: number; body: any; bytes?: Uint8Array };
+type Res = { status: number; body: any; bytes?: Uint8Array; headers?: Headers };
 let app: { close(): Promise<void> } | null = null;
 try {
   await seedSampleFirms(new (await import("@prisma/client")).PrismaClient({ adapter: new (await import("@prisma/adapter-pg")).PrismaPg({ connectionString: urlOf(DB) }) }));
@@ -83,7 +83,7 @@ try {
   const call = async (method: string, path: string, token?: string, body?: unknown): Promise<Res> => {
     const r = await fetch(`${base}${path}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     const buf = new Uint8Array(await r.arrayBuffer()), text = new TextDecoder().decode(buf); let parsed: any = text; try { parsed = JSON.parse(text); } catch { /* bytes */ }
-    return { status: r.status, body: parsed, bytes: buf };
+    return { status: r.status, body: parsed, bytes: buf, headers: r.headers };
   };
   const signIn = async (actorId: string, firmKey = "sample-firm") => { const r = await call("POST", "/api/platform/session/local", undefined, { firmKey, actorId, secondStep: true }); if (r.status !== 200) throw new Error(JSON.stringify(r.body)); return r.body.token as string; };
   const [tR, tO, tT, tS] = [await signIn("user-R"), await signIn("user-O"), await signIn("user-T"), await signIn("user-S", "sample-solo")];
@@ -96,8 +96,8 @@ try {
   const ready = await call("GET", "/api/platform/firm-export", tT);
   ok("PF-11 DW1 pass: the Owner asks (201 QUEUED); the job makes it READY; an Admin lists it (200) with who and when",
     first.status === 201 && first.body.state === "QUEUED" && ready.status === 200 && ready.body.items[0]?.id === first.body.id && ready.body.items[0].state === "READY" && ready.body.items[0].requestedBy === R && !!ready.body.items[0].requestedByName, [first.body, ready.body]);
-  const got = await call("GET", `/api/platform/firm-export/${first.body.id}/download`, tR);
-  ok("PF-11 DW4 pass (LR-138): the file name is the firm's own day, not the UTC day: 02:30 UTC on 1 Dec is 30 Nov in Toronto, 1 Dec in UTC", exportFileName("America/Toronto", new Date("2026-12-01T02:30:00Z")) === "firm-data-2026-11-30.zip" && exportFileName("UTC", new Date("2026-12-01T02:30:00Z")) === "firm-data-2026-12-01.zip");
+  const madeAt = new Date(ready.body.items[0].createdAt), ZONE = madeAt.getUTCHours() >= 10 ? "Pacific/Kiritimati" : "Pacific/Pago_Pago"; sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${FIRM_A}', 'platform.time_zone', '"${ZONE}"', 'seed:pf11') on conflict (firm_id, key) do update set value = excluded.value`); const got = await call("GET", `/api/platform/firm-export/${first.body.id}/download`, tR); sql(`delete from platform_firm_setting where firm_id = '${FIRM_A}' and key = 'platform.time_zone'`);
+  ok("PF-11 DW4 pass (LR-138): the file name is the firm's own day, not the UTC day: 02:30 UTC on 1 Dec is 30 Nov in Toronto, 1 Dec in UTC, and the route sends the firm's day (a zone, UTC+14 or UTC-11, whose day is not the row's UTC day)", exportFileName("America/Toronto", new Date("2026-12-01T02:30:00Z")) === "firm-data-2026-11-30.zip" && exportFileName("UTC", new Date("2026-12-01T02:30:00Z")) === "firm-data-2026-12-01.zip" && got.headers?.get("content-disposition") === `attachment; filename="${exportFileName(ZONE, madeAt)}"` && exportFileName(ZONE, madeAt) !== `firm-data-${madeAt.toISOString().slice(0, 10)}.zip`, { name: got.headers?.get("content-disposition"), zone: ZONE, madeAt });
   const zip = new PizZip(got.bytes!), names = Object.keys(zip.files), csv = (n: string) => zip.file(n)?.asText() ?? "";
   ok("PF-11 DW1 pass: the download is one zip with the README, every registered module's sections and the stored file",
     got.status === 200 && names.includes("README.txt") && names.includes("platform/staff.csv") && names.includes("platform/complaints.csv") && names.includes("test-module/notes.csv") && csv("test-module/files/one.txt").length === 5000
