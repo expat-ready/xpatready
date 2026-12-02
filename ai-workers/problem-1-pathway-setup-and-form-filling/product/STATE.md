@@ -2,7 +2,7 @@
 
 current_lead: local_02bf2441-117c-48d0-ae73-c783773d8002 Lead 3 · 2 Dec 19:36 IST (took over from Lead 2 at 240k beyond the start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 19:36 IST: Lead 2 hands over to Lead 3 (Start here 🤝). Works 74/110. #4643 (FO-1b date-bomb fix) labelled, merging; #4636 waits for the founder.
+updated: 2026-12-02 20:3x IST (Lead 3 check): #4643 (FO-1b date-bomb fix) merged 20:10 IST; #4641 R1.36 relabelled (head 2f97a2f5e); #4580 QA-814 Lead read + labelled; #4616 qa C independent Reviewer Approve 3c4f92895 posted, waits on the desk's Done-when paste then the label; qa D restarted; desk at 68% context told to hand over to Founder desk 2. Founder-pending: P-894 allow line (R1.62, R1.113, R1.91, FO-7s3b, QA-816 wait to open PRs) and the #4636 Approve on c4b47cc1d. Owed: qa B row 60 of MVP-CHECKLIST.md (line 118, replacement row in #4615 hand-over comment) in the next records PR; cycle-plan.json for 2 Dec. Works 74/110.
 
 
 ## Earlier hand-overs
