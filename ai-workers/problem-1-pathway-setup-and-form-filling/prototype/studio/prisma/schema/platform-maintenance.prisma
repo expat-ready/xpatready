@@ -1,0 +1,35 @@
+// platform-maintenance.prisma — platform-wide maintenance mode (PF-113, R1.113). Owner: Lead B (platform, P-559).
+// PF-113 part 1 (SA-12-20, SA-12-22, SA-12-25): one platform-wide state, on or off, with an English and a French message
+// and an estimated end, and an insert-only history of each change with its reason. Our own register: forced row-level
+// security, no policy, no grants for xr_data; the only ways in are the plat_maintenance_* definers of migration
+// 20261202100000_shared__pf113_maintenance (the rules Prisma cannot say: the one row, both messages while on, the lengths,
+// insert-only events, the walls).
+
+/// The one maintenance state (id 1). Changed only through plat_maintenance_set with a reason, by our staff. Never deleted.
+model PlatMaintenance {
+  id           Int       @id @default(1) @db.SmallInt
+  isOn         Boolean   @default(false) @map("is_on")
+  messageEn    String?   @map("message_en")
+  messageFr    String?   @map("message_fr")
+  estimatedEnd DateTime? @map("estimated_end") @db.Timestamptz
+  reason       String?
+  changedBy    String?   @map("changed_by")
+  changedAt    DateTime? @map("changed_at") @db.Timestamptz
+
+  @@map("plat_maintenance")
+}
+
+/// One change of the maintenance state, with its reason: insert-only.
+model PlatMaintenanceEvent {
+  id           String    @id @default(uuid()) @db.Uuid
+  seq          BigInt    @unique @default(autoincrement())
+  isOn         Boolean   @map("is_on")
+  messageEn    String?   @map("message_en")
+  messageFr    String?   @map("message_fr")
+  estimatedEnd DateTime? @map("estimated_end") @db.Timestamptz
+  reason       String
+  actor        String
+  at           DateTime  @default(now()) @db.Timestamptz
+
+  @@map("plat_maintenance_event")
+}

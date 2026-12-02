@@ -1,0 +1,264 @@
+// PF-113 part 1 (R1.113; BACKLOG PF-113; SA-12-20, SA-12-22, SA-12-25; P-842): platform-wide maintenance mode, schema and
+// runtime. Each rule a pass and a fail: MM1 off, a firm and a portal route answer as usual; on, both answer 503
+// MAINTENANCE_MODE with both messages and the end, Retry-After when an end is set. MM2 on, /api/system/me, /api/health and
+// /api/health/ready still answer. MM3 on without the French message, without a reason, or with an end in the past → 422
+// naming the field, state unchanged. MM4 a staff member without the key → 403, audited, state unchanged. MM5 each change one
+// audit line with before, after and reason, and one email to each active Platform Owner (none to an inactive one). MM6 the
+// guard sees a change within 5 seconds (fake clock on the cache); a failed read keeps the last value. MM7 after the
+// migration only the Platform Owner holds system/maintenance-mode:toggle; after the rollback no role does. MM8 the
+// migration applies and rolls back, right after itself, and the schema matches. Scratch databases, no model call (US$0).
+//   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf113_maintenance.ts
+import "reflect-metadata";
+import { Controller, Get, Module } from "@nestjs/common";
+import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { execFileSync, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fakeAlerts } from "../ports/alert.ts";
+import { fakeJobs } from "../ports/jobs.ts";
+import { FakeClock } from "../ports/clock.ts";
+
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
+const NEW = "20261202100000_shared__pf113_maintenance";
+const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
+const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const DB = `xr_studio_pf113_${process.pid}`, EMPTY = `xr_studio_pf113_empty_${process.pid}`, BACK = `xr_studio_pf113_back_${process.pid}`;
+const WORK = join(STUDIO, "var", `pf113-${process.pid}`);
+const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
+const psqlFile = (db: string, f: string) => execFileSync(join(BIN, "psql"), [urlOf(db), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", f], { stdio: ["ignore", "ignore", "pipe"] });
+const sqlOn = (db: string, q: string, user = "xr_studio") => execFileSync(join(BIN, "psql"), [urlOf(db, user), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const sql = (q: string, user = "xr_studio") => sqlOn(DB, q, user);
+const refusedBySql = (q: string, like: RegExp, user = "xr_studio") => { try { sql(q, user); return false; } catch (e) { return like.test(String((e as { stderr?: unknown }).stderr ?? e)); } };
+const refusedAsApp = (firm: string | null, q: string, like: RegExp) => refusedBySql(`begin; select set_config('app.firm_id', '${firm ?? ""}', true); ${q}; commit`, like, "xr_app");
+
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 700)}` : ""}`); };
+type Res = { status: number; body: unknown; retryAfter: string | null };
+/** A value inside an answer's JSON, by a dotted path ("fields.messageFr", "history.0.on"). */
+const at = (v: unknown, path: string): unknown => path.split(".").reduce<unknown>((o, k) => (o !== null && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), v);
+const call = async (base: string, method: string, path: string, o: { token?: string; body?: unknown } = {}): Promise<Res> => {
+  const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "pf113-check/1" };
+  if (o.token) headers.authorization = `Bearer ${o.token}`;
+  const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+  const text = await r.text(); let body: unknown = text; try { body = JSON.parse(text); } catch { /* text */ }
+  return { status: r.status, body, retryAfter: r.headers.get("retry-after") };
+};
+
+for (const d of [DB, EMPTY, BACK]) { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", d]); execFileSync(join(BIN, "createdb"), [...PG, d]); }
+const all = readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort();
+for (const d of all) psqlFile(DB, join(MIG, d, "migration.sql"));
+process.env.DATABASE_URL = urlOf(DB);
+for (const k of Object.keys(process.env)) if (/^PLATFORM_/.test(k)) delete process.env[k];
+process.env.PLATFORM_ENVIRONMENT = "local";
+const { ConfigReadGuard, Db } = await import("../api/src/core.ts");
+const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
+const { wallUnscopedQueries } = await import("../api/src/platform/firm-scope.ts");
+const { FirmWallsInterceptor } = await import("../api/src/features/platform-firm-walls.ts");
+const { PlatformClock } = await import("../api/src/platform/identity/port.ts");
+const { LocalIdentity } = await import("../api/src/platform/identity/local.ts");
+const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/identity/service.ts");
+const { PlatformGuard } = await import("../api/src/platform/identity/guard.ts");
+const { PlatformIdentityController } = await import("../api/src/platform/identity/routes.ts");
+const { ClientLocalIdentity } = await import("../api/src/platform/client-identity/local.ts");
+const { CLIENT_IDENTITY_PORT, ClientIdentity } = await import("../api/src/platform/client-identity/service.ts");
+const { ClientGuard } = await import("../api/src/platform/client-identity/guard.ts");
+const { PortalController } = await import("../api/src/platform/client-identity/routes.ts");
+const { requestMiddleware } = await import("../api/src/platform/observability/hook.ts");
+const { SystemLocalIdentity } = await import("../api/src/platform/system-identity/local.ts");
+const { SYSTEM_IDENTITY_PORT, SystemIdentity } = await import("../api/src/platform/system-identity/service.ts");
+const { SystemGuard, SystemPlaneWall } = await import("../api/src/platform/system-identity/guard.ts");
+const { SystemIdentityController } = await import("../api/src/platform/system-identity/routes.ts");
+const { HealthController, HealthService } = await import("../api/src/health.ts");
+const { LiveReadyController, Readiness } = await import("../api/src/platform/observability/health.ts");
+const { LocalFiles } = await import("../api/src/front-office/files.ts");
+const { localEmail } = await import("../api/src/platform/messages/channels/email/local.ts");
+const { ConsentStore } = await import("../api/src/platform/messages/consent/consent-store.ts");
+const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
+const { channelsOf } = await import("../api/src/platform/messages/send/channels.ts");
+const { Messages } = await import("../api/src/platform/messages/send/messages.ts");
+const { MESSAGE_PORT } = await import("../api/src/features/platform-messages.ts");
+const feature = (await import("../api/src/features/platform-maintenance.ts")).default;
+const { MaintenanceGuard, closedDuringMaintenance } = await import("../api/src/platform/maintenance/guard.ts");
+const { MaintenanceCache, REFRESH_MS, TOGGLE_KEY } = await import("../api/src/platform/maintenance/state.ts");
+const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
+wallUnscopedQueries();
+const apps: { close(): Promise<void> }[] = [];
+try {
+  // ------------------------------------------------------------------------------------------- the test app
+  // The real guards in main.ts's order (core.ts's, PF-4p's, PF-4's, then this row's, then PF-4s's), the real health routes,
+  // and a firm-side case read guarded by core.ts as before.
+  @Controller("api/runtime-probe") class ProbeController { @Get() read() { return { ok: true }; } }
+  const clock = new (class extends PlatformClock { t = Date.parse("2026-12-02T09:00:00Z"); override now() { return this.t; } })();
+  const KEY = "pf113-shared-standin-key-0123456789abcdef";
+  const firmLocal = new LocalIdentity(KEY, () => clock.now()), clientLocal = new ClientLocalIdentity(KEY, () => clock.now());
+  const systemLocal = new SystemLocalIdentity("pf113-system-standin-key-0123456789abc", () => clock.now());
+  const files = new LocalFiles(join(WORK, "files")), jobs = fakeJobs(new FakeClock(new Date()));
+  const messages = new Messages({ db: owner as never, consent: new ConsentStore(auditEvent, new FakeClock(new Date())), files, jobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", localEmail]]) });
+  @Module({ controllers: [ProbeController, HealthController, LiveReadyController, PlatformIdentityController, PortalController, SystemIdentityController, ...feature.controllers] as never[],
+    providers: [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, HealthService, Readiness,
+      { provide: CLIENT_IDENTITY_PORT, useValue: clientLocal }, ClientIdentity, ClientGuard, { provide: APP_GUARD, useExisting: ClientGuard },
+      { provide: IDENTITY_PORT, useValue: firmLocal }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
+      ...feature.providers, { provide: PlatformClock, useValue: clock }, { provide: MESSAGE_PORT, useValue: messages },
+      { provide: SYSTEM_IDENTITY_PORT, useValue: systemLocal }, SystemIdentity, SystemPlaneWall, SystemGuard, { provide: APP_GUARD, useExisting: SystemGuard },
+      { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }] as never[] }) class TestApp {}
+  const app = await NestFactory.create(TestApp, { logger: false });
+  app.use(requestMiddleware());
+  await app.listen(0, "127.0.0.1"); apps.push(app);
+  const base = `http://127.0.0.1:${(app.getHttpServer().address() as { port: number }).port}`;
+  ok("PF-113 pass: the feature registers the maintenance guard (installed on the HTTP server before every Nest guard) and the console's controller; main.ts is not needed, and it is no APP_GUARD (which would run after main.ts's and the earlier features' guards)",
+    (feature.providers as unknown[]).includes(MaintenanceGuard) && !(feature.providers as unknown[]).some((p) => (p as { provide?: unknown }).provide === APP_GUARD) && feature.controllers.length === 1);
+  await seedSampleFirms(owner);
+  const FA = sql(`select id from platform_firm where key = 'sample-firm'`), PA = randomUUID(), UA = randomUUID();
+  sql(`set session_replication_role = replica;
+    insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values ('${PA}', '${FA}', 'Client', 'A', 'client.a@example.test', 'seed:pf113', now());
+    insert into platform_client_account (id, firm_id, person_id, email, status) values ('${UA}', '${FA}', '${PA}', 'client.a@example.test', 'ACTIVE');`);
+  const staff = async (name: string, roles: string[], status: "ACTIVE" | "DEACTIVATED" = "ACTIVE") => (await owner.platSystemStaff.create({ data: { email: `${name.toLowerCase()}.pf113@expatready.example`, displayName: `Sample ${name}`, status, grants: { create: roles.map((roleCode) => ({ roleCode })) } } })).id;
+  const OWNER = await staff("Owner", ["platform-owner"]), OWNER2 = await staff("OwnerTwo", ["platform-owner", "platform-auditor"]), SUPPORT = await staff("Support", ["platform-support"]), ADMIN = await staff("Admin", ["platform-admin"]);
+  const tokenOf = async (id: string) => { const email = (await owner.platSystemStaff.findUniqueOrThrow({ where: { id } })).email; const r = await call(base, "POST", "/api/system/session/local", { body: { email, secondStep: true } }); if (r.status !== 200) throw new Error(JSON.stringify(r.body)); return at(r.body, "token") as string; };
+  const ownerT = await tokenOf(OWNER), supportT = await tokenOf(SUPPORT), adminT = await tokenOf(ADMIN);
+  const GONE = await staff("OwnerGone", ["platform-owner"]);   // an inactive Platform Owner: no email
+  sql(`update plat_system_staff set status = 'DEACTIVATED' where id = '${GONE}'`);
+  const ENDED = await staff("OwnerEnded", ["platform-owner"]);   // a Platform Owner grant that ended: no email
+  sql(`update plat_system_role_grant set ended_at = now() where staff_id = '${ENDED}'`);
+  const firmT = at(await call(base, "POST", "/api/platform/session/local", { body: { firmKey: "sample-firm", actorId: "user-R", secondStep: true } }), "body.token") as string;
+  const clientT = at(await call(base, "POST", "/api/portal/session/local", { body: { firmKey: "sample-firm", email: "client.a@example.test" } }), "body.token") as string;
+  const state = () => sql(`select is_on || '|' || coalesce(message_en, '-') || '|' || coalesce(message_fr, '-') || '|' || coalesce(estimated_end::text, '-') from plat_maintenance`);
+  const events = () => Number(sql(`select count(*) from plat_maintenance_event`));
+  const lines = (outcome: string) => Number(sql(`select count(*) from plat_system_audit where outcome = '${outcome}' and route = '/api/system/maintenance'`));
+  const mails = (id: string) => Number(sql(`select count(*) from msg_outbox o join plat_system_staff s on s.email = o.address where o.audience = 'PLATFORM_ACCOUNT' and o.firm_id is null and s.id = '${id}'`));
+  const M = "/api/system/maintenance";
+  const EN = "ExpatReady is down for planned maintenance.", FR = "ExpatReady est en maintenance planifiée.";
+  const END = new Date(clock.t + 2 * 3600_000).toISOString();
+  // ----------------------------------------------------------------------------------------------- MM1 off
+  const offFirm = await call(base, "GET", "/api/platform/me", { token: firmT }), offPortal = await call(base, "GET", "/api/portal/me", { token: clientT });
+  ok("PF-113 MM1 pass (SA-12-20): off, a firm route (GET /api/platform/me) and a portal route (GET /api/portal/me) answer as usual (200)",
+    offFirm.status === 200 && offPortal.status === 200 && state().startsWith("false|"), { offFirm, offPortal, state: state() });
+  // ----------------------------------------------------------------------------------------------- MM3 fields, MM4 who
+  const refusedBefore = lines("REFUSED");
+  const noFr = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, reason: "Sample: database upgrade" } });
+  const blankFr = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: "  ​ ", reason: "Sample: database upgrade" } });
+  const noReason = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR } });
+  const pastEnd = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, estimatedEnd: new Date(clock.t - 60_000).toISOString(), reason: "Sample: database upgrade" } });
+  const tooLong = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: "x".repeat(501), messageFr: FR, reason: "Sample" } });
+  const field = (r: Res, f: string) => r.status === 422 && typeof at(r.body, "fields")?.[f] === "string";
+  ok("PF-113 MM3 fail (SA-12-20): on without the French message (or a blank one), without a reason, with an end in the past, or with a 501-character message → 422 naming that field; the state is unchanged, no event, each refusal one REFUSED line",
+    field(noFr, "messageFr") && field(blankFr, "messageFr") && field(noReason, "reason") && field(pastEnd, "estimatedEnd") && field(tooLong, "messageEn")
+    && state().startsWith("false|") && events() === 0 && lines("REFUSED") === refusedBefore + 5,
+    { noFr: noFr.body, blankFr: at(blankFr.body, "fields"), noReason: at(noReason.body, "fields"), pastEnd: at(pastEnd.body, "fields"), tooLong: at(tooLong.body, "fields"), state: state(), refused: lines("REFUSED") - refusedBefore });
+  const who = await Promise.all([supportT, adminT, firmT, clientT].map((t) => call(base, "POST", M, { token: t, body: { on: true, messageEn: EN, messageFr: FR, reason: "Sample" } })));
+  const readWho = await call(base, "GET", M, { token: supportT });
+  ok("PF-113 MM4 fail (key system/maintenance-mode:toggle): Support and Admin (no such key) → 403 MISSING_PERMISSION, each audited (REFUSED line); a firm's and a client's token → refused; reading the state without the key → 403; the state is unchanged",
+    who[0].status === 403 && at(who[0].body, "code") === "MISSING_PERMISSION" && who[1].status === 403 && [401, 403].includes(who[2].status) && [401, 403].includes(who[3].status) && readWho.status === 403
+    && Number(sql(`select count(*) from plat_system_audit where route = '${M}' and outcome = 'REFUSED' and code = 'MISSING_PERMISSION' and staff_id in ('${SUPPORT}', '${ADMIN}')`)) >= 3 && state().startsWith("false|") && events() === 0,
+    { who: who.map((r) => [r.status, at(r.body, "code")]), readWho: readWho.status, state: state() });
+  // ----------------------------------------------------------------------------------------------- turn on: MM5, MM1, MM2
+  const on = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: ` ${EN} `, messageFr: FR, estimatedEnd: END, reason: "Sample: database upgrade" } });
+  ok("PF-113 pass: the Platform Owner turns it on with both messages, an end and a reason → 200 with the state as the call left it (messages trimmed); one event",
+    on.status === 200 && at(on.body, "on") === true && at(on.body, "messageEn") === EN && at(on.body, "messageFr") === FR && at(on.body, "estimatedEnd") === END && events() === 1, on.body);
+  const line = JSON.parse(sql(`select json_build_object('target', target, 'reason', reason, 'staff', staff_id)::text from plat_system_audit where route = '${M}' and outcome = 'ALLOWED'`) || "null");
+  ok("PF-113 MM5 pass (SA-12-25, SA-12-22): the change wrote one ALLOWED line with the before (off), the after (on, both messages, the end) and the reason; one email to each active Platform Owner (two); none to the deactivated one or to one whose grant ended",
+    lines("ALLOWED") === 1 && line?.reason === "Sample: database upgrade" && line?.staff === OWNER && line?.target?.maintenance?.before?.on === false && line?.target?.maintenance?.after?.on === true
+    && line?.target?.maintenance?.after?.messageFr === FR && line?.target?.maintenance?.after?.estimatedEnd === END
+    && mails(OWNER) === 1 && mails(OWNER2) === 1 && mails(GONE) === 0 && mails(ENDED) === 0 && mails(SUPPORT) === 0 && jobs.jobs.filter((j) => j.payload?.platform === true).length === 2,
+    { line, mails: [mails(OWNER), mails(OWNER2), mails(GONE), mails(ENDED)], jobs: jobs.jobs.length });
+  const onFirm = await call(base, "GET", "/api/platform/me", { token: firmT }), onPortal = await call(base, "GET", "/api/portal/me", { token: clientT });
+  const onCase = await call(base, "GET", "/API/PLATFORM/ME", { token: firmT }), onProbe = await call(base, "GET", "/api/runtime-probe");
+  const onNone = await call(base, "GET", "/api/no-such-route"), onSignIn = await call(base, "POST", "/api/platform/session/local", { body: { firmKey: "sample-firm", actorId: "user-R", secondStep: true } });
+  const is503 = (r: Res) => r.status === 503 && at(r.body, "code") === "MAINTENANCE_MODE" && at(r.body, "message.en") === EN && at(r.body, "message.fr") === FR && at(r.body, "estimatedEnd") === END && r.retryAfter === "7200";
+  ok("PF-113 MM1 pass (SA-12-20): on, the firm route and the portal route (and, before any other guard, the firm route in capitals, a case-side read with no person, an unknown /api path and the firm sign-in) answer 503 { code: MAINTENANCE_MODE, message: { en, fr }, estimatedEnd } with Retry-After 7200",
+    is503(onFirm) && is503(onPortal) && is503(onCase) && is503(onProbe) && is503(onNone) && is503(onSignIn), { onCase: [onCase.status, onCase.retryAfter], onProbe: [onProbe.status, onProbe.retryAfter, at(onProbe.body, "code")], onFirm: onFirm.retryAfter, onPortal: onPortal.retryAfter, onNone: onNone.status, onSignIn: onSignIn.status });
+  const sysMe = await call(base, "GET", "/api/system/me", { token: ownerT }), sysCaps = await call(base, "GET", "/API/System/me", { token: ownerT });
+  const health = await call(base, "GET", "/api/health"), live = await call(base, "GET", "/api/health/live"), ready = await call(base, "GET", "/api/health/ready");
+  ok("PF-113 MM2 pass (SA-12-20): on, our console (GET /api/system/me, in any letter case) and the health routes (/api/health, /api/health/live, /api/health/ready) still answer 200",
+    sysMe.status === 200 && sysCaps.status === 200 && health.status === 200 && live.status === 200 && ready.status === 200,
+    { sysMe: sysMe.status, sysCaps: sysCaps.status, health: [health.status, at(health.body, "status")], live: live.status, ready: [ready.status, at(ready.body, "failing")] });
+  const read = await call(base, "GET", M, { token: ownerT });
+  ok("PF-113 pass: the Platform Owner reads the whole state (who, when, why) and the history, newest first",
+    read.status === 200 && at(read.body, "state.on") === true && at(read.body, "state.changedBy") === `staff:${OWNER}` && at(read.body, "state.reason") === "Sample: database upgrade" && at(read.body, "history.length") === 1 && at(read.body, "history.0.on") === true, read.body);
+  const same = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, estimatedEnd: END, reason: "Sample: again" } });
+  ok("PF-113 fail: the same state again → 409 SAME_STATE, nothing written (no event, no email), a REFUSED line",
+    same.status === 409 && at(same.body, "code") === "SAME_STATE" && events() === 1 && mails(OWNER) === 1 && Number(sql(`select count(*) from plat_system_audit where route = '${M}' and code = 'SAME_STATE'`)) === 1, same.body);
+  // ----------------------------------------------------------------------------------------------- MM6 the cache
+  // Another process turns it off (the definer as our staff would); this process's guard sees it within REFRESH_MS, not before.
+  sql(`select result from plat_maintenance_set(false, null, null, null, 'Sample: from another process', 'staff:${OWNER}')`);
+  clock.t += REFRESH_MS - 1000;
+  const stale = await call(base, "GET", "/api/platform/me", { token: firmT });
+  clock.t += 1000;
+  const fresh = await call(base, "GET", "/api/platform/me", { token: firmT });
+  ok(`PF-113 MM6 pass: a change made elsewhere is seen by the guard within ${REFRESH_MS / 1000} seconds (fake clock): still 503 at ${(REFRESH_MS - 1000) / 1000} s, 200 at ${REFRESH_MS / 1000} s`,
+    stale.status === 503 && fresh.status === 200, { stale: stale.status, fresh: fresh.status });
+  let t = 0, fails = false, reads = 0;
+  const cache = new MaintenanceCache(async () => { reads++; if (fails) throw new Error("connection refused"); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => t);
+  const first = await cache.get(); fails = true; t += REFRESH_MS;
+  const kept = await cache.get(); t += REFRESH_MS;
+  const keptAgain = await cache.get();
+  const fresh0 = new MaintenanceCache(async () => { throw new Error("connection refused"); }, () => 0);
+  const none = await fresh0.get();
+  const many = new MaintenanceCache(async () => { reads++; await new Promise((r) => setTimeout(r, 20)); return { on: false, messageEn: null, messageFr: null, estimatedEnd: null }; }, () => 0);
+  const before = reads; await Promise.all([many.get(), many.get(), many.get()]);
+  ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers off; concurrent callers share one read",
+    first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1, { first, kept, keptAgain, none, reads });
+  // ----------------------------------------------------------------------------------------------- turn off: MM5, MM1
+  clock.t += REFRESH_MS;
+  await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, reason: "Sample: on again, no end" } });
+  const noEnd = await call(base, "GET", "/api/platform/me", { token: firmT });
+  const off = await call(base, "POST", M, { token: ownerT, body: { on: false, reason: "Sample: upgrade done" } });
+  const offAgain = await call(base, "POST", M, { token: ownerT, body: { on: false, reason: "Sample: again" } });
+  const back = await call(base, "GET", "/api/platform/me", { token: firmT }), backPortal = await call(base, "GET", "/api/portal/me", { token: clientT });
+  const offLine = JSON.parse(sql(`select target::text from plat_system_audit where route = '${M}' and outcome = 'ALLOWED' and reason = 'Sample: upgrade done'`) || "null");
+  ok("PF-113 pass: on with no end → 503 with estimatedEnd null and no Retry-After; turning off (a reason only) → 200, one ALLOWED line (before on, after off), one more email each to the two active Platform Owners; off again → 409; the firm and the portal route answer 200 at once",
+    noEnd.status === 503 && at(noEnd.body, "estimatedEnd") === null && noEnd.retryAfter === null && off.status === 200 && at(off.body, "on") === false && at(off.body, "estimatedEnd") === null
+    && offLine?.maintenance?.before?.on === true && offLine?.maintenance?.after?.on === false && mails(OWNER) === 3 && mails(OWNER2) === 3 && mails(GONE) === 0
+    && offAgain.status === 409 && back.status === 200 && backPortal.status === 200,
+    { noEnd: [noEnd.status, at(noEnd.body, "estimatedEnd"), noEnd.retryAfter], off: off.body, offLine, mails: [mails(OWNER), mails(OWNER2)], offAgain: offAgain.status, back: back.status });
+  ok("PF-113 pass/fail: the guard closes every /api path but those starting /api/system or /api/health (any case); /api/systems, /api/healthz, //api/system, a path with an escape stay closed; the web app's own files stay open",
+    !closedDuringMaintenance("/api/system/me") && !closedDuringMaintenance("/API/HEALTH/ready") && !closedDuringMaintenance("/api/health") && closedDuringMaintenance("/api/systems/x") && closedDuringMaintenance("/api/healthz")
+    && closedDuringMaintenance("/api/%73ystem/me") && closedDuringMaintenance("/api") && closedDuringMaintenance("/Api/platform/me") && !closedDuringMaintenance("//api/system/me") && closedDuringMaintenance("//api//platform/me") && !closedDuringMaintenance("/index.html") && !closedDuringMaintenance("/apix"));
+  // ----------------------------------------------------------------------------------------------- the database's rules
+  ok("PF-113 fail (database): the state is never deleted, a second row never inserted, an event never changed or deleted, nothing truncated",
+    refusedBySql(`delete from plat_maintenance`, /kept/) && refusedBySql(`insert into plat_maintenance (id) values (2)`, /kept/) && refusedBySql(`update plat_maintenance_event set reason = 'x'`, /kept/)
+    && refusedBySql(`delete from plat_maintenance_event`, /kept/) && refusedBySql(`truncate plat_maintenance_event`, /kept/));
+  ok("PF-113 fail (database): on without the French message, a blank reason, a bare actor → refused by the database",
+    refusedBySql(`select plat_maintenance_set(true, 'en', null, null, 'x', 'staff:x')`, /facts_set/) && refusedBySql(`select plat_maintenance_set(true, 'en', 'fr', null, ' ', 'staff:x')`, /facts_set/)
+    && refusedBySql(`select plat_maintenance_set(true, 'en', 'fr', null, 'x', 'test')`, /facts_set/));
+  ok("PF-113 pass/fail (walls): a firm's session reads the guard's view (plat_maintenance_current) but not who or why, the history or a change; xr_app cannot read either table directly",
+    sqlOn(DB, `begin; select set_config('app.firm_id', '${FA}', true); select is_on::text from plat_maintenance_current(); commit`, "xr_app").includes("false")
+    && refusedAsApp(FA, `select * from plat_maintenance_state()`, /only ExpatReady's own staff/) && refusedAsApp(FA, `select * from plat_maintenance_history(5)`, /only ExpatReady's own staff/)
+    && refusedAsApp(FA, `select plat_maintenance_set(false, null, null, null, 'x', 'staff:x')`, /only ExpatReady's own staff/)
+    && refusedAsApp(null, `select count(*) from plat_maintenance`, /permission denied/) && refusedAsApp(null, `set local role xr_staff_bypass; select count(*) from plat_maintenance_event`, /permission denied/));
+  // ----------------------------------------------------------------------------------------------- MM7, MM8 the migration
+  const prior = all.filter((d) => d < NEW);
+  ok(`PF-113: the migration has its own stamp, after every one before it (newest before: ${prior.at(-1)})`, all.includes(NEW) && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
+  for (const d of prior) { psqlFile(EMPTY, join(MIG, d, "migration.sql")); psqlFile(BACK, join(MIG, d, "migration.sql")); }
+  const holders = (d: string) => sqlOn(d, `select coalesce(string_agg(role_code, ',' order by role_code), '') from plat_system_role_permission where permission_key = '${TOGGLE_KEY}'`);
+  const keyBefore = holders(BACK);
+  psqlFile(EMPTY, join(MIG, NEW, "migration.sql")); psqlFile(BACK, join(MIG, NEW, "migration.sql"));
+  const shape = (d: string) => sqlOn(d, `select bool_and(c.relrowsecurity and c.relforcerowsecurity and not exists (select 1 from pg_policy p where p.polrelid = c.oid)) from pg_class c where c.relname in ('plat_maintenance', 'plat_maintenance_event')`)
+    + "|" + sqlOn(d, `select is_on from plat_maintenance`) + "|" + sqlOn(d, `select count(*) from pg_proc p where p.proname like 'plat_maintenance%' and p.prosecdef and pg_get_userbyid(p.proowner) = 'xr_wall_reader'`);
+  ok("PF-113 MM7 pass: before the migration no role holds system/maintenance-mode:toggle; right after it only the Platform Owner does; both tables forced with no policy, the one row off, the four definers xr_wall_reader's",
+    keyBefore === "" && holders(BACK) === "platform-owner" && shape(BACK) === "t|f|4", { keyBefore, after: holders(BACK), shape: shape(BACK) });
+  psqlFile(BACK, join(MIG, NEW, "rollback.sql"));
+  const gone = sqlOn(BACK, `select coalesce(to_regclass('plat_maintenance')::text, '-') || coalesce(to_regclass('plat_maintenance_event')::text, '-') || (select count(*) from pg_proc where proname like 'plat_maintenance%')`);
+  ok("PF-113 MM7/MM8 pass: after the rollback no role holds the key, both tables and every plat_maintenance function are gone",
+    holders(BACK) === "" && gone === "--0", { holders: holders(BACK), gone });
+  psqlFile(BACK, join(MIG, NEW, "migration.sql"));
+  ok("PF-113 MM8 pass: the migration applies again after its rollback (the rollback left nothing behind)", holders(BACK) === "platform-owner" && shape(BACK) === "t|f|4", { holders: holders(BACK), shape: shape(BACK) });
+  for (const d of all.filter((x) => x > NEW)) psqlFile(EMPTY, join(MIG, d, "migration.sql"));
+  mkdirSync(WORK, { recursive: true });
+  const cfg = join(WORK, "prisma.config.ts");
+  writeFileSync(cfg, `import { defineConfig } from "prisma/config";\nexport default defineConfig({ schema: ${JSON.stringify(SCHEMA)}, migrations: { path: ${JSON.stringify(MIG)} }, datasource: { url: ${JSON.stringify(urlOf(EMPTY))} } });\n`);
+  const diff = spawnSync(join(STUDIO, "node_modules", ".bin", "prisma"), ["migrate", "diff", "--config", cfg, "--from-config-datasource", "--to-schema", SCHEMA, "--exit-code"], { cwd: STUDIO, encoding: "utf8" });
+  ok("PF-113 MM8 pass: prisma migrate diff between the fully migrated database and the schema is empty", diff.status === 0, `${diff.stdout}${diff.stderr}`.slice(0, 800));
+} catch (e) {
+  fail++; console.log(`FAIL  unexpected error — ${String((e as Error)?.stack ?? e).slice(0, 1500)}`);
+} finally {
+  for (const a of apps) await a.close().catch(() => undefined);
+  await owner.$disconnect().catch(() => undefined);
+  rmSync(WORK, { recursive: true, force: true });
+  for (const d of [DB, EMPTY, BACK]) { try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", d]); } catch { /* left for the cleanup tool */ } }
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
