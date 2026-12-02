@@ -199,8 +199,10 @@ try {
   const none = await fresh0.get();
   const many = new MaintenanceCache(async () => { reads++; await new Promise((r) => setTimeout(r, 20)); return { on: false, messageEn: null, messageFr: null, estimatedEnd: null }; }, () => 0);
   const before = reads; await Promise.all([many.get(), many.get(), many.get()]);
-  ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers off; concurrent callers share one read",
-    first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1, { first, kept, keptAgain, none, reads });
+  let hangT = 0; const hung = new MaintenanceCache(async () => { if (hangT > 0) return new Promise<never>(() => undefined); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => hangT, 50);
+  await hung.get(); hangT = REFRESH_MS; const t0 = Date.now(), hungOn = await hung.get(), waited = Date.now() - t0;
+  ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers off; concurrent callers share one read; a read that hangs counts as failed after its time limit (the last value, at once)",
+    first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1 && hungOn.on && waited < 1000, { first, kept, keptAgain, none, reads, hungOn, waited });
   // ----------------------------------------------------------------------------------------------- turn off: MM5, MM1
   clock.t += REFRESH_MS;
   await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, reason: "Sample: on again, no end" } });
@@ -240,12 +242,12 @@ try {
     + "|" + sqlOn(d, `select is_on from plat_maintenance`) + "|" + sqlOn(d, `select count(*) from pg_proc p where p.proname like 'plat_maintenance%' and p.prosecdef and pg_get_userbyid(p.proowner) = 'xr_wall_reader'`);
   ok("PF-113 MM7 pass: before the migration no role holds system/maintenance-mode:toggle; right after it only the Platform Owner does; both tables forced with no policy, the one row off, the four definers xr_wall_reader's",
     keyBefore === "" && holders(BACK) === "platform-owner" && shape(BACK) === "t|f|4", { keyBefore, after: holders(BACK), shape: shape(BACK) });
-  psqlFile(BACK, join(MIG, NEW, "rollback.sql"));
+  const rolledBack = (() => { try { psqlFile(BACK, join(MIG, NEW, "rollback.sql")); return true; } catch (e) { return String((e as { stderr?: unknown }).stderr ?? e).slice(0, 300); } })();
   const gone = sqlOn(BACK, `select coalesce(to_regclass('plat_maintenance')::text, '-') || coalesce(to_regclass('plat_maintenance_event')::text, '-') || (select count(*) from pg_proc where proname like 'plat_maintenance%')`);
   ok("PF-113 MM7/MM8 pass: after the rollback no role holds the key, both tables and every plat_maintenance function are gone",
-    holders(BACK) === "" && gone === "--0", { holders: holders(BACK), gone });
-  psqlFile(BACK, join(MIG, NEW, "migration.sql"));
-  ok("PF-113 MM8 pass: the migration applies again after its rollback (the rollback left nothing behind)", holders(BACK) === "platform-owner" && shape(BACK) === "t|f|4", { holders: holders(BACK), shape: shape(BACK) });
+    rolledBack === true && holders(BACK) === "" && gone === "--0", { rolledBack, holders: holders(BACK), gone });
+  const again = (() => { try { psqlFile(BACK, join(MIG, NEW, "migration.sql")); return true; } catch (e) { return String((e as { stderr?: unknown }).stderr ?? e).slice(0, 300); } })();
+  ok("PF-113 MM8 pass: the migration applies again after its rollback (the rollback left nothing behind)", again === true && holders(BACK) === "platform-owner" && shape(BACK) === "t|f|4", { again, holders: holders(BACK), shape: shape(BACK) });
   for (const d of all.filter((x) => x > NEW)) psqlFile(EMPTY, join(MIG, d, "migration.sql"));
   mkdirSync(WORK, { recursive: true });
   const cfg = join(WORK, "prisma.config.ts");

@@ -1,5 +1,6 @@
 // PF-113 part 1 (R1.113; SA-12-20, SA-12-22, SA-12-25): platform-wide maintenance mode's state.
-// * MaintenanceCache: what the guard reads on every request. It asks the database (plat_maintenance_current(), the one
+// * MaintenanceCache: what the guard reads on every request (a read that takes over READ_TIMEOUT_MS, Sample 2 s, counts as
+//   failed). It asks the database (plat_maintenance_current(), the one
 //   definer any session may call) at most once every REFRESH_MS (Sample: 5 seconds), so a change made on another process
 //   is seen within that time; a change made here is seen at once (put). When a read fails it keeps the last value it read
 //   and logs it: a database error never opens or closes every route. Before any read has worked it answers off (the
@@ -30,6 +31,8 @@ type Tx = Prisma.TransactionClient;
 export const TOGGLE_KEY = "system/maintenance-mode:toggle";
 /** Sample: how long the guard trusts the state it read before asking again. */
 export const REFRESH_MS = 5_000;
+/** Sample: how long the guard waits for one read before it keeps the last value (a hung database never holds every request). */
+export const READ_TIMEOUT_MS = 2_000;
 /** Sample: the longest message, in characters, each language. */
 export const MESSAGE_MAX = 500;
 export const MAINTENANCE_PORT = Symbol.for("platform.MaintenanceMessages");
@@ -42,15 +45,21 @@ export class MaintenanceCache {
   private last: MaintenanceView | null = null;
   private readAt = Number.NEGATIVE_INFINITY;
   private reading: Promise<MaintenanceView> | null = null;
-  constructor(private readonly read: () => Promise<MaintenanceView>, private readonly now: () => number) {}
+  constructor(private readonly read: () => Promise<MaintenanceView>, private readonly now: () => number, private readonly timeoutMs = READ_TIMEOUT_MS) {}
   /** The state, read again when the last read is REFRESH_MS old or more; one read at a time for every caller. */
   async get(): Promise<MaintenanceView> {
     if (this.now() - this.readAt < REFRESH_MS) return this.last ?? OFF;
-    this.reading ??= this.read().then((v) => { this.last = v; return v; }, (e: unknown) => {
+    this.reading ??= this.within().then((v) => { this.last = v; return v; }, (e: unknown) => {
       logPort.warn("maintenance_read_failed", { kept: this.last ? (this.last.on ? "on" : "off") : "none (off)", error: e instanceof Error ? e.name : "error" });
       return this.last ?? OFF;
     }).finally(() => { this.readAt = this.now(); this.reading = null; });
     return this.reading;
+  }
+  /** One read, or a refusal once it takes longer than timeoutMs. */
+  private within(): Promise<MaintenanceView> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(`no answer within ${this.timeoutMs} ms`)), this.timeoutMs); });
+    return Promise.race([this.read(), late]).finally(() => clearTimeout(timer));
   }
   /** A change made by this process: seen at once here (others within REFRESH_MS). */
   put(v: MaintenanceView) { this.last = v; this.readAt = this.now(); }
