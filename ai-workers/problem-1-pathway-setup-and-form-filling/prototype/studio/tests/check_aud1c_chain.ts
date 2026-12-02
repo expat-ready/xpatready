@@ -241,7 +241,7 @@ try {
   const deadlocks0 = n(BARE, "select deadlocks from pg_stat_database where datname = current_database()");
   const A = await pgc(), B = await pgc();
   await A.query("begin"); await ins(A, FIRM_D, "A: line first");
-  const inTx = (await A.query("select count(*)::int as n from audit_event where summary = 'A: line first' and seq is null and chain_key is null and entry_hash is null")).rows[0].n;
+  const inTx = (await A.query("select count(*)::int as n from audit_event where summary = 'A: line first' and seq is null and prev_hash is null and entry_hash is null and chain_key = $1", [FIRM_D])).rows[0].n;
   await B.query("begin"); await B.query("select id from aud1c_row where id = 1 for update");
   const aRow = A.query("select id from aud1c_row where id = 1 for update").then(() => "ok", (e: Error) => e.message);   // waits on B
   await new Promise((r) => setTimeout(r, 300));
@@ -249,7 +249,7 @@ try {
   const aDone = await aRow.then(async (x) => (x === "ok" ? A.query("commit").then(() => "ok", (e: Error) => e.message) : x));
   await A.end(); await B.end();
   const sealed = sql(BARE, `select string_agg(summary || '=' || seq, ',' order by seq) from audit_event where chain_key = '${FIRM_D}'`);
-  ok("AUD-1c CH9 pass: a line is unsealed inside its own transaction (all four columns null) and sealed at its commit, in commit order (B committed first: seq 1)",
+  ok("AUD-1c CH9 pass: a line is unsealed inside its own transaction (seq and the hashes null, its chain_key set) and sealed at its commit, in commit order (B committed first: seq 1)",
     inTx === 1 && sealed === "B: row first=1,A: line first=2", { inTx, sealed });
   ok("AUD-1c CH9 fail (CI, check_pf27_lock): line-then-row against row-then-line on one firm's chain no longer deadlocks: both commit, no deadlock counted, the chain intact",
     aDone === "ok" && bDone === "ok" && n(BARE, "select deadlocks from pg_stat_database where datname = current_database()") === deadlocks0 && (await verifyChain(app, FIRM_D)).intact, { aDone, bDone });
