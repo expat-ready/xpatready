@@ -1,4 +1,4 @@
-// AUD-1c part 1 (map row 97; SA-11-4, SA-11-6, AG-13-42): the read-only check of one audit chain. Part 2's job
+// AUD-1c part 1 (map row 97; SA-11-4, SA-11-6, AG-13-42): the read-only check of one audit chain, and of lines in none. Part 2's job
 // (incremental every 30 minutes, a full pass weekly, the alert and the metric) and the integrity routes call it; it
 // writes nothing and raises nothing.
 //
@@ -9,6 +9,8 @@
 // failure gives the range: from that seq to the chain's last seq. Not seen by this check alone: lines removed from the
 // chain's end (part 2 keeps the last seq it verified per chain and reports a head that went back) and a chain rewritten
 // from some line to its end with new hashes (the daily write-once export, AUD-2, holds the hashes to compare).
+// A line is sealed into its chain at its transaction's commit (migration aud_event_seal); a committed line with no seal
+// can only come from an insert with the triggers off, and unsealedLines reports it.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { GENESIS_HASH } from "../canonical.ts";
 
@@ -31,7 +33,15 @@ export interface ChainVerdict {
 
 /** Every chain on the trail. */
 export async function chainKeys(db: Db): Promise<string[]> {
-  return (await db.$queryRaw<{ k: string }[]>`SELECT DISTINCT "chain_key" AS k FROM "audit_event" ORDER BY 1`).map((r) => r.k);
+  return (await db.$queryRaw<{ k: string }[]>`SELECT DISTINCT "chain_key" AS k FROM "audit_event" WHERE "chain_key" IS NOT NULL ORDER BY 1`).map((r) => r.k);
+}
+
+/** Committed lines in no chain (never sealed: written with the triggers off), how many and the first ids by time. Inside
+ *  an open transaction its own new lines are unsealed until it commits; this reads only what the caller can see. */
+export async function unsealedLines(db: Db, sample = 10): Promise<{ count: number; ids: string[] }> {
+  const [c] = await db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "audit_event" WHERE "seq" IS NULL`;
+  const ids = (await db.$queryRaw<{ id: string }[]>`SELECT "id"::text AS id FROM "audit_event" WHERE "seq" IS NULL ORDER BY "at", "id" LIMIT ${sample}`).map((r) => r.id);
+  return { count: Number(c?.n ?? 0), ids };
 }
 
 /** Check one chain from just after `after` (seq 0 and the zero hash: the whole chain). Reads in pages, oldest first. */

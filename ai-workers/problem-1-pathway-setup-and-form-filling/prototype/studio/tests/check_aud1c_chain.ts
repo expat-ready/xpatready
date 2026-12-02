@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { join } from "node:path";
 import { Audit } from "../api/src/core.ts";
 import { canonicalLine, canonicalNumber, entryHash, GENESIS_HASH, type ChainLine } from "../api/src/platform/audit/canonical.ts";
-import { chainKeys, verifyChain } from "../api/src/platform/audit/chain/verify.ts";
+import { chainKeys, unsealedLines, verifyChain } from "../api/src/platform/audit/chain/verify.ts";
 import { SAMPLE_FIRM_ID, SAMPLE_FIRMS_SQL } from "./runtime/sample-firms.ts";
 
 const PORT = Number(process.argv[2] ?? 4697), COPY = process.argv[3] ?? "xr_studio_runtime_aud1c";
@@ -66,9 +66,9 @@ try {
   // ------------------------------------------------------------------------------------------- CH6: the migration
   const code = readFileSync(join(MIG, NEW, "migration.sql"), "utf8").replace(/^\s*--.*$/gm, "");
   ok(`AUD-1c CH6 pass: the migration has its own stamp, later than every one before it and unique (newest before it: ${before.at(-1)}; P-348 (8))`, all.includes(NEW) && before.every((d) => d < NEW) && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
-  const named = [...code.matchAll(/CREATE (?:OR REPLACE )?(?:FUNCTION|TRIGGER) "?(\w+)"?/g)].map((m) => m[1]);
-  ok("AUD-1c CH6 pass: every function and trigger it creates or replaces is aud_event_* (four new functions, one trigger, AUD-1a's delete rule narrowed); nothing dropped, no foreign key, UPDATE only of the trail's own new columns",
-    named.length === 6 && named.includes("aud_event_no_change") && named.every((f) => f.startsWith("aud_event_")) && !/\bDROP\b|REFERENCES|FOREIGN KEY|DELETE\s+FROM/i.test(code)
+  const named = [...code.matchAll(/CREATE (?:OR REPLACE )?(?:CONSTRAINT )?(?:FUNCTION|TRIGGER) "?(\w+)"?/g)].map((m) => m[1]);
+  ok("AUD-1c CH6 pass: every function and trigger it creates or replaces is aud_event_* (five new functions, the insert trigger and the sealing trigger at commit, AUD-1a's delete rule replaced); nothing dropped, no foreign key, UPDATE only of the trail's own new columns",
+    named.length === 8 && named.includes("aud_event_no_change") && named.includes("aud_event_seal") && /CREATE CONSTRAINT TRIGGER "aud_event_seal" AFTER INSERT ON "audit_event" DEFERRABLE INITIALLY DEFERRED/.test(code) && named.every((f) => f.startsWith("aud_event_")) && !/\bDROP\b|REFERENCES|FOREIGN KEY|DELETE\s+FROM/i.test(code)
     && [...code.matchAll(/^\s*UPDATE\s+"audit_event"[^;]*?SET\s+([^;]*?)(?:FROM|WHERE|;|$)/gims)].every((m) => /^\s*"(chain_key|seq|prev_hash)"/.test(m[1])), named);
 
   for (const d of before) psql(urlOf(BARE), ["-f", join(MIG, d, "migration.sql")]);
@@ -185,7 +185,7 @@ try {
     await tx.$executeRaw`insert into audit_event (id, workspace_id, firm_id, actor, action, entity, summary) values (${randomUUID()}::uuid, ${W_PLAT}::uuid, ${FIRM_RACE}::uuid, 'system:race', 'check', 'aud1c', 'stale snapshot')`;
   }, { isolationLevel: "RepeatableRead" }));
   ok("AUD-1c CH1 fail: a REPEATABLE READ writer with a stale head is refused by the unique (chain_key, seq) and leaves nothing; the chain stays intact at 1,001",
-    /audit_event_chain_key_seq_key|Unique constraint/i.test(rrErr) && n(BARE, `select count(*) from audit_event where summary = 'stale snapshot'`) === 0 && n(BARE, `select max(seq) from audit_event where chain_key = '${FIRM_RACE}'`) === 1001 && (await verifyChain(app, FIRM_RACE)).intact, rrErr.slice(0, 300));
+    /audit_event_chain_key_seq_key|Unique constraint|UniqueConstraintViolation/i.test(rrErr) && n(BARE, `select count(*) from audit_event where summary = 'stale snapshot'`) === 0 && n(BARE, `select max(seq) from audit_event where chain_key = '${FIRM_RACE}'`) === 1001 && (await verifyChain(app, FIRM_RACE)).intact, rrErr.slice(0, 300));
   ok("AUD-1c CH1 fail: no role but the owner switches the trigger off: the app's connection cannot (session_replication_role, ALTER TABLE)",
     /permission denied|must be owner/.test(await err(() => sql(BARE, "set session_replication_role = replica", "xr_app"))) && /must be owner|permission denied/.test(await err(() => sql(BARE, "alter table audit_event disable trigger aud_event_chain", "xr_app"))));
 
@@ -229,6 +229,54 @@ try {
   const sampleLine = sql(BARE, `${line(W_DEMO, { summary: "a Sample line the reset removes" })} returning id`);
   sql(BARE, `begin; select set_config('app.audit_sample_reset', 'on', true); delete from audit_event where id = '${sampleLine}'; commit;`);
   ok("AUD-1c CH8 pass: the reset's delete of a Sample chain's line still goes (AUD-1a's rule otherwise unchanged)", n(BARE, `select count(*) from audit_event where id = '${sampleLine}'`) === 0);
+
+  // ------------------------------------------------------------------------------------------- CH9: sealed at commit, never a deadlock
+  // CI on #4592 (check_pf27_lock): a chain lock held from the insert to the commit deadlocked a transaction that writes its
+  // line and then locks a row (the firm lock: touchFirm, then the staff rows) against one that locks the row and then
+  // writes its line (a sign-in). The seal at commit takes the chain lock only while committing.
+  const { Client } = await import("pg");
+  const pgc = async () => { const c = new Client({ connectionString: urlOf(BARE) }); await c.connect(); return c; };
+  sql(BARE, "create table aud1c_row (id int primary key); insert into aud1c_row values (1), (2)");
+  const FIRM_D = randomUUID(), ins = (c: InstanceType<typeof Client>, firm: string, summary: string) => c.query(`insert into audit_event (id, workspace_id, firm_id, actor, action, entity, summary) values (gen_random_uuid(), $1, $2, 'system:check', 'check', 'aud1c', $3)`, [W_PLAT, firm, summary]);
+  const deadlocks0 = n(BARE, "select deadlocks from pg_stat_database where datname = current_database()");
+  const A = await pgc(), B = await pgc();
+  await A.query("begin"); await ins(A, FIRM_D, "A: line first");
+  const inTx = (await A.query("select count(*)::int as n from audit_event where summary = 'A: line first' and seq is null and chain_key is null and entry_hash is null")).rows[0].n;
+  await B.query("begin"); await B.query("select id from aud1c_row where id = 1 for update");
+  const aRow = A.query("select id from aud1c_row where id = 1 for update").then(() => "ok", (e: Error) => e.message);   // waits on B
+  await new Promise((r) => setTimeout(r, 300));
+  const bDone = await ins(B, FIRM_D, "B: row first").then(() => B.query("commit")).then(() => "ok", (e: Error) => e.message);
+  const aDone = await aRow.then(async (x) => (x === "ok" ? A.query("commit").then(() => "ok", (e: Error) => e.message) : x));
+  await A.end(); await B.end();
+  const sealed = sql(BARE, `select string_agg(summary || '=' || seq, ',' order by seq) from audit_event where chain_key = '${FIRM_D}'`);
+  ok("AUD-1c CH9 pass: a line is unsealed inside its own transaction (all four columns null) and sealed at its commit, in commit order (B committed first: seq 1)",
+    inTx === 1 && sealed === "B: row first=1,A: line first=2", { inTx, sealed });
+  ok("AUD-1c CH9 fail (CI, check_pf27_lock): line-then-row against row-then-line on one firm's chain no longer deadlocks: both commit, no deadlock counted, the chain intact",
+    aDone === "ok" && bDone === "ok" && n(BARE, "select deadlocks from pg_stat_database where datname = current_database()") === deadlocks0 && (await verifyChain(app, FIRM_D)).intact, { aDone, bDone });
+  // Two chains written in opposite orders by two committing transactions, 20 rounds: the seal locks them in one order.
+  const FIRM_E = randomUUID(); let crossed = 0;
+  for (let i = 0; i < 20; i++) {
+    const X = await pgc(), Y = await pgc();
+    await X.query("begin"); await Y.query("begin");
+    await ins(X, FIRM_D, `X ${i} D`); await ins(Y, FIRM_E, `Y ${i} E`); await ins(X, FIRM_E, `X ${i} E`); await ins(Y, FIRM_D, `Y ${i} D`);
+    const r = await Promise.all([X.query("commit"), Y.query("commit")].map((q) => q.then(() => "ok", (e: Error) => e.message)));
+    crossed += r.filter((x) => x !== "ok").length; await X.end(); await Y.end();
+  }
+  ok("AUD-1c CH9 pass: 20 rounds of two transactions writing two firms' chains in opposite orders all commit; both chains intact; no deadlock counted",
+    crossed === 0 && (await verifyChain(app, FIRM_D)).intact && (await verifyChain(app, FIRM_E)).intact && n(BARE, "select deadlocks from pg_stat_database where datname = current_database()") === deadlocks0, crossed);
+  const off = sql(BARE, `set session_replication_role = replica; ${line(W_PLAT, { firm_id: FIRM_E, summary: "written with the triggers off", actor_type: "SYSTEM" })} returning id`);
+  const un = await unsealedLines(app);
+  ok("AUD-1c CH9 fail: a line written with the triggers off (the owner's session) stays unsealed, in no chain, and unsealedLines names it; the firm's chain is not touched",
+    un.ids.includes(off) && un.count >= 1 && (await verifyChain(app, FIRM_E)).intact && !(await chainKeys(app)).includes(""), un);
+  const sealedId = sql(BARE, `select id from audit_event where chain_key = '${FIRM_D}' and seq = 1`);
+  const SEAL = (q: string) => `begin; select set_config('app.audit_sealing', 'on', true); ${q}; commit;`;
+  ok("AUD-1c CH9 fail: the seal's own exception changes nothing else, even for the owner with app.audit_sealing on: a sealed line's seq, an unsealed line's summary with a seal, a seal of an unsealed line by hand that also moves its time",
+    /UPDATE refused/.test(await err(() => sql(BARE, SEAL(`update audit_event set seq = 99 where id = '${sealedId}'`))))
+    && /UPDATE refused/.test(await err(() => sql(BARE, SEAL(`update audit_event set summary = 'x', seq = 1, chain_key = 'x' where id = '${off}'`))))
+    && /UPDATE refused/.test(await err(() => sql(BARE, SEAL(`update audit_event set at = at - interval '1 day', seq = 1, chain_key = 'x' where id = '${off}'`))))
+    && n(BARE, `select count(*) from audit_event where id = '${off}' and seq is null`) === 1);
+  ok("AUD-1c CH9 fail: the app's connection cannot use the seal's exception at all (no UPDATE right on the trail)", /permission denied for table audit_event/.test(await err(() => sql(BARE, SEAL(`update audit_event set seq = 1, chain_key = 'x' where id = '${off}'`), "xr_app"))));
+  sql(BARE, "drop table aud1c_row");
 
   // ------------------------------------------------------------------------------------------- CH7: writers unchanged
   const audit = new Audit(app as never);
@@ -275,7 +323,7 @@ try {
   ok("AUD-1c CH8 fail (review round 1, Important 1): the firm-less line of a workspace with no row was on its own Sample chain, never 'platform'; the sweep removed it and 'platform' stays intact",
     goneKey === `sample:${goneWs}` && n(COPY, `select count(*) from audit_event where workspace_id = '${goneWs}'`) === 0 && (await verifyChain(copy, "platform")).intact, goneKey);
 } catch (e) {
-  if (String((e as Error).message) !== "setup") ok("AUD-1c: the check ran to the end", false, String((e as Error).stack ?? e).slice(0, 800));
+  if (String((e as Error).message) !== "setup") ok("AUD-1c: the check ran to the end", false, String((e as { stderr?: string }).stderr ?? "") + String((e as Error).stack ?? e).slice(0, 300));
 } finally {
   for (const c of clients) await c.$disconnect().catch(() => undefined);
   for (const db of [BARE, EMPTY]) execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", db]);

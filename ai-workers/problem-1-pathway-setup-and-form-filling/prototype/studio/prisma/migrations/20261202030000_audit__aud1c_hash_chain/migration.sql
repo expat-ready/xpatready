@@ -1,6 +1,7 @@
 -- AUD-1c part 1 (map row 97, R1.97 tamper-evident audit chain; SA-11-4@4cfd3199, AG-13-42@a9a48286, NFR5-08; P-571 (1),
 -- (3)): every audit line is hash-chained. Four columns on the trail (chain_key, seq, prev_hash, entry_hash), one unique
--- index, four functions and one insert trigger, and AUD-1a's delete rule narrowed to Sample chains (end of file); the lines already there are chained once, oldest first. Additive:
+-- index, five functions, an insert trigger and a sealing trigger at commit, and AUD-1a's delete rule narrowed to Sample
+-- chains and widened only for the seal (end of file); the lines already there are chained once, oldest first. Additive:
 -- nothing dropped, no foreign key. Part 2 (the 30-minute checker job, its alert and metric, the integrity routes) reads
 -- these columns; part 1's read-only verifier is api/src/platform/audit/chain/verify.ts.
 --
@@ -20,8 +21,9 @@
 -- RDS too): the row named pgcrypto's digest(), which gives the same bytes; built-in needs no extension (STANDARDS §1).
 --
 -- Order: columns (nullable); the functions; chain_key, seq and the hashes of the lines already there (aud_event_no_change
--- switched off for this step only, the owner's own migration, then on again); NOT NULL and the unique index; the trigger.
--- Down (by hand): put back AUD-1a's aud_event_no_change; drop the trigger aud_event_chain, the four functions, the index and the four columns.
+-- switched off for this step only, the owner's own migration, then on again); the unique index; the two triggers.
+-- Down (by hand): put back AUD-1a's aud_event_no_change; drop the triggers aud_event_chain and aud_event_seal, the five
+-- functions, the index and the four columns.
 
 -- AlterTable
 ALTER TABLE "audit_event" ADD COLUMN "chain_key" TEXT,
@@ -113,36 +115,64 @@ BEGIN
 END $$;
 ALTER TABLE "audit_event" ENABLE TRIGGER "aud_event_no_change";
 
-ALTER TABLE "audit_event" ALTER COLUMN "chain_key" SET NOT NULL,
-ALTER COLUMN "seq" SET NOT NULL,
-ALTER COLUMN "prev_hash" SET NOT NULL,
-ALTER COLUMN "entry_hash" SET NOT NULL;
-
 -- CreateIndex
 CREATE UNIQUE INDEX "audit_event_chain_key_seq_key" ON "audit_event"("chain_key", "seq");
 
--- Insert trigger: the line's chain, its place and its hashes, whatever the writer passed. A per-chain transaction
--- advisory lock makes writers on one chain go one at a time; at READ COMMITTED (every writer on main) the head read after
--- the lock sees the last writer's committed line, so seq has no gap and no repeat. A writer at REPEATABLE READ or above
--- whose snapshot predates another writer's line on the same chain reads an old head and is refused by the unique index
--- (its change does not commit, P-607 (3)): never a forked chain. PostgreSQL runs a table's BEFORE triggers in name order,
--- so this one runs before aud_event_fill: actor_type is set here from the same mapping (aud_event_fill then refuses an
--- unknown word or a type the word does not have, as before), so the hash covers the value stored.
+-- The chain is sealed at commit, not at insert (CI on #4592, check_pf27_lock: a lock held from the insert to the commit
+-- deadlocked a transaction that writes its line first and then locks rows, such as the firm lock's touchFirm then the
+-- staff rows, against one that locks a row and then writes its line, such as a sign-in). So:
+-- * aud_event_chain (BEFORE INSERT) clears the four columns, whatever a writer passed (a line is unsealed, all four null,
+--   until its transaction commits), and notes the line's chain in the transaction-local setting app.audit_chains.
+-- * aud_event_seal (a constraint trigger, DEFERRABLE INITIALLY DEFERRED) runs at COMMIT, once per line in the order the
+--   lines were written. Its first run takes the per-chain lock of every chain the transaction wrote to, in one fixed order
+--   (by the lock's own number), so two committing transactions never wait on each other in a circle. Each run reads the
+--   line's chain head and sets chain_key, seq, prev_hash and entry_hash by one UPDATE that aud_event_no_change allows only
+--   here.
+-- Only a committing transaction takes a chain lock, and it then waits on nothing but other chain locks taken in that
+-- order, so a chain lock is never part of a deadlock with the app's row locks (a deferred check of another table that
+-- waits on a row at commit is the one exception; none on main waits on a row a sealing transaction of the same firm
+-- holds). seq has no gap and no repeat: at READ COMMITTED (every writer on main) the head read after the lock sees
+-- the last sealer's committed line. A writer at REPEATABLE READ or above whose snapshot predates another line on its
+-- chain reads an old head, and its commit is refused by the unique index (P-607 (3)): never a forked chain. The columns
+-- stay nullable: a committed line with no seal can only come from an insert with the triggers off (the owner's
+-- session_replication_role), and the verifier reports such lines (chain/verify.ts unsealedLines).
 CREATE FUNCTION aud_event_chain() RETURNS trigger
   LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp
   AS $fn$
-DECLARE head_seq bigint; head_hash bytea;
+DECLARE k text := aud_event_chain_key(NEW."workspace_id", NEW."firm_id", NEW."detail"); seen text := coalesce(current_setting('app.audit_chains', true), '');
 BEGIN
-  NEW."actor_type" := coalesce(NEW."actor_type", aud_event_actor_type(NEW."actor"));
-  NEW."chain_key" := aud_event_chain_key(NEW."workspace_id", NEW."firm_id", NEW."detail");
-  PERFORM pg_advisory_xact_lock(hashtextextended('audit_chain:' || NEW."chain_key", 0));
-  SELECT e."seq", e."entry_hash" INTO head_seq, head_hash FROM "audit_event" e WHERE e."chain_key" = NEW."chain_key" ORDER BY e."seq" DESC LIMIT 1;
-  NEW."seq" := coalesce(head_seq, 0) + 1;
-  NEW."prev_hash" := coalesce(head_hash, '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea);
-  NEW."entry_hash" := sha256(NEW."prev_hash" || convert_to(aud_event_canonical(NEW), 'UTF8'));
+  NEW."chain_key" := NULL; NEW."seq" := NULL; NEW."prev_hash" := NULL; NEW."entry_hash" := NULL;
+  IF position(chr(31) || k || chr(31) IN seen) = 0 THEN PERFORM set_config('app.audit_chains', seen || chr(31) || k || chr(31), true); END IF;
   RETURN NEW;
 END $fn$;
 CREATE TRIGGER "aud_event_chain" BEFORE INSERT ON "audit_event" FOR EACH ROW EXECUTE FUNCTION aud_event_chain();
+
+-- Runs as the table's owner (the only role with UPDATE on the trail, AUD-1a's grant step).
+CREATE FUNCTION aud_event_seal() RETURNS trigger
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
+  AS $fn$
+DECLARE r "audit_event"; head_seq bigint; head_hash bytea;
+BEGIN
+  IF coalesce(current_setting('app.audit_chains_locked', true), '') <> 'on' THEN
+    PERFORM pg_advisory_xact_lock(l) FROM (SELECT DISTINCT hashtextextended('audit_chain:' || k, 0) AS l
+      FROM unnest(string_to_array(coalesce(current_setting('app.audit_chains', true), ''), chr(31))) AS k WHERE k <> '' ORDER BY 1) x;
+    PERFORM set_config('app.audit_chains_locked', 'on', true);
+  END IF;
+  SELECT * INTO r FROM "audit_event" e WHERE e."id" = NEW."id";
+  IF NOT FOUND OR r."seq" IS NOT NULL THEN RETURN NULL; END IF;   -- deleted in its own transaction, or sealed already
+  r."chain_key" := aud_event_chain_key(r."workspace_id", r."firm_id", r."detail");
+  PERFORM pg_advisory_xact_lock(hashtextextended('audit_chain:' || r."chain_key", 0));   -- held already, unless the chain changed since the insert
+  SELECT e."seq", e."entry_hash" INTO head_seq, head_hash FROM "audit_event" e WHERE e."chain_key" = r."chain_key" ORDER BY e."seq" DESC LIMIT 1;
+  r."seq" := coalesce(head_seq, 0) + 1;
+  r."prev_hash" := coalesce(head_hash, '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea);
+  r."entry_hash" := sha256(r."prev_hash" || convert_to(aud_event_canonical(r), 'UTF8'));
+  PERFORM set_config('app.audit_sealing', 'on', true);
+  UPDATE "audit_event" SET "chain_key" = r."chain_key", "seq" = r."seq", "prev_hash" = r."prev_hash", "entry_hash" = r."entry_hash" WHERE "id" = r."id";
+  PERFORM set_config('app.audit_sealing', '', true);
+  RETURN NULL;
+END $fn$;
+REVOKE ALL ON FUNCTION aud_event_seal() FROM PUBLIC;
+CREATE CONSTRAINT TRIGGER "aud_event_seal" AFTER INSERT ON "audit_event" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION aud_event_seal();
 
 -- The demo reset's delete rule (AUD-1a's aud_event_no_change) also needs the line to be on a Sample chain (breaker round
 -- 1, M2): the line's chain is fixed when it is written, and the rule's own test reads the workspace and the Sample firm
@@ -153,12 +183,18 @@ CREATE OR REPLACE FUNCTION aud_event_no_change() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
   AS $fn$
 BEGIN
+  -- AUD-1c: the seal at commit (aud_event_seal, with app.audit_sealing on) sets the four chain columns of an unsealed line,
+  -- once, and nothing else; every other UPDATE is refused as before.
+  IF TG_OP = 'UPDATE' AND coalesce(current_setting('app.audit_sealing', true), '') = 'on' AND OLD."seq" IS NULL AND NEW."seq" IS NOT NULL
+     AND (to_jsonb(NEW) - 'chain_key' - 'seq' - 'prev_hash' - 'entry_hash') = (to_jsonb(OLD) - 'chain_key' - 'seq' - 'prev_hash' - 'entry_hash') THEN
+    RETURN NEW;
+  END IF;
   IF TG_OP = 'UPDATE' THEN
     RAISE EXCEPTION 'audit lines are never changed or deleted (UPDATE refused): a correction is a new reversing line'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
   IF coalesce(current_setting('app.audit_sample_reset', true), '') = 'on'
-     AND OLD."chain_key" LIKE 'sample:%'
+     AND (OLD."chain_key" LIKE 'sample:%' OR OLD."seq" IS NULL)   -- a Sample chain's line, or one never sealed (in no chain)
      AND (NOT EXISTS (SELECT 1 FROM "workspace" w WHERE w."id" = OLD."workspace_id")
           OR EXISTS (SELECT 1 FROM "workspace" w WHERE w."id" = OLD."workspace_id" AND w."key" = 'demo'))
      AND (coalesce(OLD."firm_id"::text, OLD."detail"->>'firmId') IS NULL
