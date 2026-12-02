@@ -1,0 +1,61 @@
+NOTICE:  database "xr_studio_r160a2_7393" does not exist, skipping
+PASS  R1.60 a2 setup: the Sample firms have their pipelines
+PASS  R1.60 a2 setup: firm A's Owner answers trust YES through the route; the trust details block is empty
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 a2 setup: Ada's paper signature prepared one request: CAD 1,000.00 + 130.00 estimated tax, PREPARED, no number
+PASS  R1.60 a2 case 8 fail (R7, B7): with the trust details empty, Send is refused 409 "Add your trust payment details"; the request stays PREPARED with no number, no email, no sent audit line
+PASS  R1.60 a2 case 8 pass (B5): with the details filled, Send answers 200 Sent with the database's DR- number, CAD 1,000.00 + 130.00 = 1,130.00, and one sent audit line
+PASS  R1.60 a2 case 8 pass (AG-6-61 §5.5): Ada's one email holds the number, CAD 1,130.00 with CAD 130.00 estimated tax, and the trust details; its purpose once (break a2 m4)
+PASS  R1.60 a2 case 8 fail (B9, P-829): neither the email nor the request read offers a card or a pay link (no "card", no link, no attachment)
+PASS  R1.60 a2 case 8 pass: the read says Sent, with its number, estimated tax and total
+PASS  R1.60 a2 case 8 fail: Send again is refused 409 ALREADY_SENT; the number stays, no second email
+PASS  R1.60 a2 case 8 pass (R1, R15): Send writes no invoice
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 a2 case 9 fail (R9, AG-6-61 §8): a Case Manager and a Case Officer (no agent/payment:record) are refused Send, Edit amount and Don't send, 403 each; Ben's request is untouched
+PASS  R1.60 a2 case 9 fail (PF-12): firm B's Owner reads, sends, edits and cancels firm A's request as not found (404 each); nothing changes
+PASS  R1.60 a2 case 9 fail (R9, C5): a caller whose money scope does not hold Ben is answered 404 for Send, Edit amount and Don't send, as the read; nothing changes
+PASS  R1.60 a2 case 9 pass (R9): the same caller with Ben in their scope edits it (the scope, not the role, decides)
+PASS  R1.60 a2 case 10 pass (R10): Edit amount while PREPARED stores CAD 1,200.00 + 156.00, still PREPARED with no number, with one before-and-after audit line
+PASS  R1.60 a2 case 10 pass: the same figures again change nothing and write no audit line
+PASS  R1.60 a2 case 10 fail (R10): a zero amount, a negative tax, a fraction of a cent, a missing tax, another currency, an unknown field and a total past the most one request holds are each refused 422; nothing changes
+PASS  R1.60 a2 case 10 fail (R10): once sent (with the edited figures, CAD 1,356.00 in the email), Edit amount is refused 409 ALREADY_SENT and the figures stay
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 a2 case 11 fail (R11): Don't send with an empty reason is refused 422 and the request stays PREPARED
+PASS  R1.60 a2 case 11 pass (R11): Don't send with a reason cancels it: Cancelled, no number, the reason kept, one audit line saying Don't send
+PASS  R1.60 a2 case 11 fail (rule 5): a request cancelled by Don't send never takes a number: Send and Edit amount are refused 409 CANCELLED
+PASS  R1.60 a2 case 11 pass (B4): a replay of the signing after Don't send writes nothing (the cancelled request keeps its version)
+PASS  R1.60 a2 case 11 pass (R11): a request sent and then cancelled by a person keeps its DR- number
+[fo-signing] no MailPort set: the signing link was not emailed
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 a2 case 16 fail (R17, correction 3): undoing the retainers cancels nothing by itself: Dee's request is still PREPARED and Eve's sent one is untouched
+PASS  R1.60 a2 case 16 fail (R17): Send of Dee's PREPARED request is refused 409 with "This retainer is no longer signed …", offering Cancel; nothing is sent
+PASS  R1.60 a2 case 16 pass (R17): Cancel with a reason works on it: Cancelled, no number
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 a2 case 16 fail (fail closed): with no signed-state reader bound, Send is refused 409 and nothing is sent
+PASS  R1.60 a2 case 16 pass (the app's wiring): through the route, the real adapter answers Fay's retainer signed (Signed on paper), so Send goes through
+PASS  R1.60 a2 B6 fail: Send and Edit amount on #3033's unsent request (not PREPARED) are refused 409 NOT_PREPARED; it stays unsent
+PASS  R1.60 a2 M1 fail: CAD 1,000.00 received on a CAD 1,000.00 + 130.00 request reads Part paid (the estimated tax is still due), never Paid
+PASS  R1.60 a2 M1 pass: with CAD 130.00 more (1,130.00 in all) it reads Paid, with no "more than requested" note
+PASS  R1.60 a2 M1 pass: CAD 5.00 more reads "CAD 5.00 more than requested" (counted over amount + estimated tax)
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 a2 fail (review a2 Nit 2): with trust answered No (money still held), Send and Edit amount are both refused 409 TRUST_OFF; Hal's request is untouched
+PASS  R1.60 a2 pass: trust answered Yes again, Edit amount on Hal's request works
+[fo-signing] no MailPort set: the signing link was not emailed
+PASS  R1.60 a2 G5 setup: Gus's retainer was signed as version 2 (version 1 replaced before sending), and its request names version 2
+PASS  PF-0c DW2 RetainerVersionSignedPort fakeRetainerVersionSigned: a signed version of the firm answers true, in any letter case
+PASS  PF-0c DW2 RetainerVersionSignedPort fakeRetainerVersionSigned: another firm's version, an unknown id, and a string that is not an id answer false, never throw
+PASS  PF-0c DW2 RetainerVersionSignedPort fakeRetainerVersionSigned: an earlier version of a signed retainer answers false (only the signed version is signed)
+PASS  PF-0c DW2 RetainerVersionSignedPort fakeRetainerVersionSigned: a version no longer signed answers false, as the caller's transaction sees it
+PASS  PF-0c DW2 RetainerVersionSignedPort fakeRetainerVersionSigned: passes its contract (4 of 4 cases)
+PASS  PF-0c DW2 RetainerVersionSignedPort pgRetainerVersionSigned: a signed version of the firm answers true, in any letter case
+PASS  PF-0c DW2 RetainerVersionSignedPort pgRetainerVersionSigned: another firm's version, an unknown id, and a string that is not an id answer false, never throw
+PASS  PF-0c DW2 RetainerVersionSignedPort pgRetainerVersionSigned: an earlier version of a signed retainer answers false (only the signed version is signed)
+PASS  PF-0c DW2 RetainerVersionSignedPort pgRetainerVersionSigned: a version no longer signed answers false, as the caller's transaction sees it
+PASS  PF-0c DW2 RetainerVersionSignedPort pgRetainerVersionSigned: passes its contract (4 of 4 cases)
+PASS  R1.60 a2 G5 fail: an adapter that always answers signed fails the contract
+PASS  R1.60 a2 G5 fail (review a2 Nit 1): an adapter that reads the retainer's status but not which version fails the contract's earlier-version case
+PASS  R1.60 a2 G5: the retainer is still Signed on paper after the contract's rolled-back change
+PASS  R1.60 a2 pass (R1): after every case, no money_invoice row beyond the ones before
+PASS  R1.60 a2 pass (R1): Send's and Edit amount's code names no invoice table or service
+
+50 passed, 0 failed
