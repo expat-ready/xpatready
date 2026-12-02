@@ -19,7 +19,8 @@ import argparse, hashlib, json, os, re, sys, time
 CHECK_PROMPTS = ("run lead-watch; read state start here", "run lead-watch gap", "run lead-heartbeat; notify the founder if stale")
 AUTO_STARTS = ("<side-sessions-event", "<ci-monitor-event", "<scheduled-task", "<<autonomous")
 SKIP_STARTS = ("Stop hook feedback", "<system-reminder>", "<task-notification", "[SYSTEM NOTIFICATION")
-REPLY_RULES = re.compile(r"^- Rule (LR-176|P-478|P-771|ENF-771)\b")
+REPLY_RULES = re.compile(r"^(- )?Rule (LR-176|P-478|P-771|ENF-771)\b")
+ENTRY_START = re.compile(r"^(- |Rule [A-Z0-9]+-?[0-9A-Za-z]*: )")  # P-771's reason has no leading "- " (review on #4619)
 
 
 def norm(t):
@@ -59,7 +60,7 @@ def founder_turn(prompt):
 def entries(text):
     out, cur = [], []
     for line in text.splitlines():
-        if line.startswith("- ") and cur:
+        if ENTRY_START.match(line) and cur:
             out.append("\n".join(cur)); cur = []
         if line.strip() or cur:
             cur.append(line)
@@ -69,7 +70,7 @@ def entries(text):
 
 
 def short(e):
-    return re.sub(r"\s+", " ", e)[2:110]
+    return re.sub(r"\s+", " ", e).removeprefix("- ")[:108]
 
 
 def main():
@@ -104,9 +105,10 @@ def main():
                 block.append(e); keep[fp] = o.now
         try:
             os.makedirs(o.state, exist_ok=True)
-            with open(seen_path + ".tmp", "w", encoding="utf-8") as f:
+            tmp = f"{seen_path}.{os.getpid()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
                 f.writelines(f"{v}\t{k}\n" for k, v in keep.items())
-            os.replace(seen_path + ".tmp", seen_path)
+            os.replace(tmp, seen_path)
         except OSError:
             pass
     notes = []
