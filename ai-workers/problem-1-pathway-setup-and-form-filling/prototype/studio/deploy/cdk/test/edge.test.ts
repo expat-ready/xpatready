@@ -119,7 +119,7 @@ test("PF-8cf fail, viewer: allow-all, PriceClass_All (cost), a custom error answ
   caught("xr-production", "custom error answers", (t) => { dist(t).CustomErrorResponses = [{ ErrorCode: 404, ResponseCode: 200, ResponsePagePath: "/index.html" }]; });
   caught("xr-staging", "alternate domains", (t) => { dist(t).Aliases = ["app.example.com"]; });
   caught("xr-staging", "not CloudFront's default", (t) => { dist(t).ViewerCertificate = { AcmCertificateArn: "arn:aws:acm:us-east-1:123456789012:certificate/x", SslSupportMethod: "sni-only" }; });
-  caught("xr-production", "a geo restriction", (t) => { dist(t).Restrictions = { GeoRestriction: { RestrictionType: "whitelist", Locations: ["CA"] } }; });
+  caught("xr-production", "no geo restriction", (t) => { dist(t).Restrictions = { GeoRestriction: { RestrictionType: "whitelist", Locations: ["CA"] } }; });
   caught("xr-production", "WebACLId is set", (t) => { dist(t).WebACLId = "arn:aws:wafv2:us-east-1:123456789012:global/webacl/x/y"; });
   caught("xr-production", `not ${DISTRIBUTION_ID}`, (t) => { t.Resources!.Renamed = t.Resources![DISTRIBUTION_ID]; delete t.Resources![DISTRIBUTION_ID]; });
 });
@@ -218,7 +218,7 @@ test("PF-8cf fail (break M3): a list written as Fn::If (inline ingress, custom e
   caught("xr-production", "a Fn::If value", (t) => { cond(t); set(t.Resources![lbSgId(t)], "Properties.SecurityGroupIngress", { "Fn::If": ["Always", [{ IpProtocol: "-1", CidrIp: "0.0.0.0/0" }], []] }); });
   caught("xr-production", "a Fn::If value", (t) => { cond(t); set(dist(t), "CustomErrorResponses", { "Fn::If": ["Always", [{ ErrorCode: 404, ResponseCode: 200, ResponsePagePath: "/index.html", ErrorCachingMinTTL: 300 }], []] }); });
   caught("xr-staging", "a Fn::If value", (t) => { cond(t); set(props(t, "AWS::ElasticLoadBalancingV2::LoadBalancer"), "LoadBalancerAttributes", { "Fn::If": ["Always", [{ Key: "idle_timeout.timeout_seconds", Value: "4000" }], []] }); });
-  caught("xr-staging", "a Conditions section", cond);
+  caught("xr-staging", "a top-level Conditions section", cond);
   caught("xr-staging", "a resource made only under a condition", (t) => { (t.Resources![DISTRIBUTION_ID] as J).Condition = "Always"; });
   caught("xr-production", "cannot be read", (t) => { set(dist(t), "CustomErrorResponses", { Ref: "AWS::NoValue" }); });
 });
@@ -261,4 +261,23 @@ test("PF-8cf fail (break m5): X-Forwarded-For kept as the viewer sent it (preser
   caught("xr-production", "not \"append\" stated", (t) => { const a = attrs(t); a.splice(a.findIndex((x) => x.Key === "routing.http.xff_header_processing.mode"), 1); });
   caught("xr-staging", "not \"false\" stated", (t) => { attrs(t).find((a) => a.Key === "routing.http.xff_client_port.enabled")!.Value = "true"; });
   assert.ok(lbId(tpl("xr-staging")));
+});
+
+test("PF-8cf fail (break R2-M1): a top-level Transform (a macro, AWS::LanguageExtensions) or an Fn::Transform include anywhere is refused; so is any intrinsic CDK does not write here", () => {
+  const include = { Name: "AWS::Include", Parameters: { Location: "s3://some-bucket/open-ingress.yaml" } };
+  caught("xr-production", "a top-level Transform section", (t) => { (t as J).Transform = ["OpenEverything"]; });
+  caught("xr-staging", "a top-level Transform section", (t) => { (t as J).Transform = "AWS::LanguageExtensions"; });
+  caught("xr-production", "a Fn::Transform value", (t) => { Object.assign(t.Resources![lbSgId(t)].Properties!, { "Fn::Transform": include }); });
+  caught("xr-production", "a Fn::Transform value", (t) => { Object.assign(dist(t), { "Fn::Transform": include }); });
+  caught("xr-production", "a Fn::Transform value", (t) => { Object.assign(props(t, "AWS::ElasticLoadBalancingV2::Listener"), { "Fn::Transform": include }); });
+  caught("xr-staging", "a Fn::Base64 value", (t) => set(dist(t), "Comment", { "Fn::Base64": "x" }));
+  caught("xr-staging", "a top-level Mappings section", (t) => { (t as J).Mappings = { M: { a: { b: "c" } } }; });
+});
+
+test("PF-8cf fail (break R2-m1, R2-m2): a load balancer attribute wrapped in Fn::Select or set twice; a geo restriction in any form", () => {
+  const attrs = (t: Template) => list(props(t, "AWS::ElasticLoadBalancingV2::LoadBalancer"), "LoadBalancerAttributes");
+  caught("xr-production", "is not a plain key and value", (t) => { attrs(t).push({ "Fn::Select": [0, [{ Key: "idle_timeout.timeout_seconds", Value: "4000" }]] }); });
+  caught("xr-production", "is set twice", (t) => { attrs(t).push({ Key: "routing.http.xff_header_processing.mode", Value: "preserve" }); });
+  caught("xr-staging", "no geo restriction", (t) => set(dist(t), "Restrictions", { "Fn::Select": [0, [{ GeoRestriction: { RestrictionType: "whitelist", Locations: ["CA"] } }]] }));
+  caught("xr-staging", "no geo restriction", (t) => set(dist(t), "Restrictions", { GeoRestriction: { RestrictionType: "none" } }));
 });
