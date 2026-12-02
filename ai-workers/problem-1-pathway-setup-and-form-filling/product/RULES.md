@@ -67,7 +67,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-609 | Release 1 = all 110 together (P-842), 12 Dec, aim 6-7 Dec (P-815); re-decide 1 Dec if under 72 proven. | prose | 24 Nov |
 | P-820 | Nearest Partials first; Not-built only where a Partial needs it. | prose | 25 Nov |
 | P-821 | Outside accounts in one sitting; the founder types every key; test mode, US$0. | prose | 25 Nov |
-| IDX-28 | 25 Nov rows P-824 to P-838, P-842 (pipeline first, OS-PM lane, plan no limit, P-822 blocks, switch at 95-96%, self-checking builders, Partial %; P-842 nine more R1 rows, 110) stand in DECISIONS. | prose | 25 Nov |
+| IDX-28 | Word for word in `rules/tech-lead.md` › IDX-28 (moved 2 Dec, size wall). | prose | 2 Dec |
 | P-615 | Word for word in `rules/goal-and-order.md` › P-615 line (moved 29 Nov, size wall). | script: check-docs.sh (part: register, 25 KB) | 15 Nov |
 | IDX-11 | (P-608: model and effort at every start) stands: word for word in `rules/goal-and-order.md`; P-725 overrides it for the new account's Lead. | hook: lane-preflight.sh | 19 Nov |
 | P-557 | Always committed, always resumable: push every step; STATE says what is true, in flight and next (AGENTS rule 10). | prose | 13 Nov |
@@ -168,7 +168,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | P-733 | Word for word in `rules/tech-lead.md` › P-733 line (moved 29 Nov, size wall). | CI: walks.yml (ENF-733), #2233; prose | 19 Nov |
 | P-734 | Daily number Proven; focus-list brief guard: `rules/tech-lead.md` › P-734. | script: check-focus-list.sh (#2254) | 19 Nov |
 | IDX-14 | Product rulings P-735, P-736, P-737, P-741 stand: row word for word in `rules/tech-lead.md` › IDX-14. | prose | 19 Nov |
-| IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | prose | 2 Dec |
+| IDX-17 | Word for word in `rules/tech-lead.md` › IDX-17 (moved 2 Dec, size wall). | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 2 Dec |
 | IDX-19 | 20 Nov rows P-739, P-740, P-745 to P-748: row word for word in `rules/tech-lead.md` › IDX-19. | script: B204 waves check | 20 Nov |
 | IDX-20 | 20 Nov rows P-749 to P-756 stand: list word for word in `rules/tech-lead.md` › IDX-20 row. | script: lead-pr.sh | 20 Nov |
 | IDX-21 | 20 Nov P-757 to P-765 stand: row word for word in `rules/tech-lead.md` › IDX-21. | script: lead-watch.sh (part), check-docs.sh lock; hook: founder-click-guard | 20 Nov |

@@ -284,3 +284,6 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 | P-891 | CloudFront row for R1.1 (A565); plain HTTP CloudFront to load balancer for staging only, production to the founder before go-live. | prose | 2 Dec |
 
 | IDX-17 | Test-run rows P-742, ~~P-743 (`FULL_RUN_FROM` to 22 Nov 20:00 IST),~~ P-744 (B203 now): word for word in … (full row: `rules/goal-and-order.md`, 1 Dec) | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 20 Nov |
+
+## IDX-28 (moved word for word from RULES.md, 2 Dec 16:0x IST, Lead 2, size wall)
+| IDX-28 | 25 Nov rows P-824 to P-838, P-842 (pipeline first, OS-PM lane, plan no limit, P-822 blocks, switch at 95-96%, self-checking builders, Partial %; P-842 nine more R1 rows, 110) stand in DECISIONS. | prose | 25 Nov |
