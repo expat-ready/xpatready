@@ -101,3 +101,58 @@ Reviewer: an independent Opus context with no earlier round on this PR. Round 1 
 Not applicable: this PR has no screen. The demo at :4400 runs `PLATFORM_IDENTITY=local`, so nothing visible changes, and the web page is PR 3. No journey score is given for this PR. The journey test belongs to PR 3's review.
 
 Reviewer: Changes 0c686bbecc0d0c8e4ac8af281232f0821b4bcdfd
+
+---
+
+# Round 2 (diff only: `git diff 0c686bbec..3a629d676`)
+
+Head `3a629d676b8c0a1ea0f8bea8efe8230597c0257a`. I read only the commits since round 1's SHA, following REVIEW.md §6.2.
+
+**1 Important, 1 Nit, 0 Pre-existing** (new in this diff; round 1's findings are listed by number below)
+
+## Round 1 findings
+* **1 (Important, timing oracle): fixed, root cause.**
+  * `cognito-sign-in.ts` now asks Cognito about an unknown person too, then refuses whatever Cognito says (`if (!person) return { ok: false }` comes after AdminInitiateAuth). A Cognito user with the right password but no staff row opens no attempt: no AssociateSoftwareToken, which the adapter check confirms.
+  * New DW8 check (`check_pf4bs_sign_in.ts`, with `fake.slow(400)`): the medians for a known and an unknown email differ by under 40 ms, and both are at least 395 ms. Bringing back the round-1 short-circuit would fail it, because the unknown email would answer in about 250 ms.
+  * I ran both suites: PASS.
+* **2 (Nit, placeholder): fixed.** The body's `run-suites.sh` line is filled in.
+* **3 (Nit, tamper check): fixed.** DW8 now asserts that `fake.seen.length` did not grow.
+* **4 (Pre-existing): accepted as answered.** It stays as part 2a's line, named in the body for PR 3/4.
+
+## Suites on this head (from studio/)
+* `check_pf4bs_cognito_sign_in.ts`: **47 passed, 0 failed**.
+* `check_pf4bc_cognito_admin.ts`: **56 passed, 0 failed**.
+* `check_pf4bs_sign_in.ts` (local PostgreSQL on :54329): **58 passed, 0 failed**.
+* The new contract case ("a wrong set-up code, then the right one on the same attempt") passes on both LocalSignIn and CognitoSignIn.
+
+## New in this diff
+
+### R2-1. Important: the challenge's USERNAME is now always the email, an alias, and the cited SDK text does not support it
+* **Bug class:** wrong API parameter (a source quoted for another field).
+* **Where:**
+  * `api/src/platform/identity/session/cognito-sign-in.ts`, `const username = email` (replacing `USER_ID_FOR_SRP || email`). It feeds `ChallengeResponses: { USERNAME: a.username, … }` in the AdminRespondToAuthChallenge call.
+  * The PR body's line 9 makes the same claim.
+* **Why it is wrong:**
+  * The justification quotes "any of their alias attributes". In the installed SDK (models_0.d.ts:457-461 and the copies after it), that sentence describes the top-level **`Username`** parameter of admin user calls (AdminAddUserToGroupRequest and the like). It does not describe `ChallengeResponses.USERNAME`.
+  * The only SDK text about the challenge's USERNAME says the opposite: "You must use the username and not an alias in the `ChallengeResponses` of your challenge response" (models_0.d.ts:1855, in AdminInitiateAuthResponse.ChallengeParameters). Its paragraph opens with "In SRP challenges", so for this non-SRP flow the text settles nothing either way.
+  * The staff pool signs in by the email **alias** (`signInAliases: { email: true }`, deploy/cdk/lib/service.ts:152), so the email is not the username.
+  * If a real pool refuses the alias here, every Cognito code step gets NotAuthorizedException, which the adapter maps to "expired". It fails closed, but no one on a Cognito server could sign in.
+  * The fake accepts either form (`find(USERNAME)`), so no test can show the difference. Round 1's form used the username Cognito itself returned and fell back to the email, which was safer.
+* **Fix:**
+  1. Send Cognito's own name in ChallengeResponses: `USER_ID_FOR_SRP` when present, otherwise the email, as in round 1.
+  2. Fix break m1's need separately. Give the door a stable per-person key for its code count. For example, the port returns the email as the count key, or the door seals the email beside the provider username.
+  3. Add a check that the challenge USERNAME is the one AdminInitiateAuth returned.
+  4. Add "alias versus username in ChallengeResponses on ADMIN_USER_PASSWORD_AUTH" to the staging proof list.
+* **Alternative for the tech lead (REVIEW.md §5, risky PR):** resolve with a one-line reason instead. For example: "the email stays, because a real pool is shown to accept the alias in ChallengeResponses" (evidence needed), or "accepted as Unconfirmed, staging proof gates the founder's yes".
+
+### R2-2. Nit: the PR body's counts are stale
+* **Bug class:** stale claim.
+* **Where:** `/tmp/claude-0/pr/body.md` line 52 still says "46/46, 57/57". This head gives 47 and 58.
+* **Fix:** update the counts.
+
+## The breaker's other points in this diff (checked, no finding)
+* `maxAttempts: 1`, with a new check that a dropped call is sent once. This is correct for single-use sessions.
+* The fake's VerifySoftwareToken now keeps the session on a wrong code, the same rule as SOFTWARE_TOKEN_MFA. The header labels it Unconfirmed. PF-4bc's calls are untouched, and its suite gives 56 of 56.
+* `review-2b.md` (round 1, my file) and `break-2b.md` were committed by the builder. They are records, so I skip them under REVIEW.md §2.
+
+Reviewer: Block 3a629d676b8c0a1ea0f8bea8efe8230597c0257a

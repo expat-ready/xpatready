@@ -48,3 +48,28 @@ Attacks were run from a throwaway `tests/zz_break_scratch.ts`, deleted afterward
 - **The role does not need the two non-admin calls.** The task role's `SIGN_IN_ACTIONS` does not need `AssociateSoftwareToken` or `VerifySoftwareToken`, because those calls are authorised by the session.
 
 Verdict: Changes 0c686bbecc0d0c8e4ac8af281232f0821b4bcdfd
+
+## Round 2 (diff only: `git diff 0c686bbec..3a629d676`)
+
+Suites on 3a629d676: `check_pf4bs_cognito_sign_in.ts` 47/0 and `check_pf4bs_sign_in.ts` 58/0. Both exit 0.
+Attacks were run from a throwaway `tests/zz_break_r2.ts`, deleted afterwards. As in round 1, it ran the real `CognitoSignIn` and `SignInDoor` on the fake, with `person`/`refusedLine` stubbed.
+
+- **M1 (timing): fixed.**
+  - Retried with the fake answering after 400 ms, a wrong password through the door, 3 each. Staff email 403-428 ms, unknown email 403-404 ms. A Cognito user with the right password but no staff row: 403-405 ms, same 401.
+  - The adapter now calls Cognito before the person check (`cognito-sign-in.ts` `password`, `if (!person)` after `AdminInitiateAuth`). A user with no staff row never reaches `AssociateSoftwareToken`.
+  - m2 is fixed with it: Cognito busy gives an unknown email 503 `SIGN_IN_PROVIDER_BUSY`, the same as a staff email.
+- **M2 (set-up "try again"): fixed in the fake and the contract.**
+  - At the door: a wrong set-up code gives 401 CODE_REFUSED, then the right code on the same attempt gives 200 with a token.
+  - The new contract case covers both adapters. The fake now uses the same rule at Verify and at `SOFTWARE_TOKEN_MFA`, and both are on the Unconfirmed / staging list.
+  - If a real pool uses the session up, the person reads "start again", which they can recover from. I accept that as the staging question.
+- **m1 (username): fixed.** The username is now the email throughout, and `emailOf` lowercases it, so the per-person code count has one key per person.
+  - Unconfirmed: `USERNAME` = email in `AdminRespondToAuthChallenge` on a pool built with `signInAliases: {email: true}` (`service.ts:152`). The SDK quote "any of their alias attributes" covers admin calls. It goes on the staging list; it is not a finding.
+- **m3 (resend): fixed.** The sign-in client now uses `maxAttempts: 1`, and the new check confirms a dropped call is sent once.
+  - Edge case: `VerifySoftwareToken` succeeds but `AdminRespondToAuthChallenge`'s answer is lost. Result: 503 UNREACHABLE, then the same attempt reads "expired". The next sign-in asks for the code (the app is already set up), so it recovers.
+- **m4 (quiet wrong password): the reasoning is accepted.** An IAM denial is `AccessDeniedException`, which is logged and gives 503, and the role's actions are pinned by part 1's CDK test.
+- **m5 (two tabs): accepted.** It is named Unconfirmed in the adapter header.
+
+No new findings in the diff.
+The only remaining timing difference is the door's audit write for a known person, which comes from part 2a and is outside this diff. DW8's 40 ms test covers it.
+
+Verdict: Approve 3a629d676b8c0a1ea0f8bea8efe8230597c0257a
