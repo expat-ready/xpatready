@@ -23,6 +23,8 @@ Started 13:52 IST on main acceebf1f (#4592, 13:47 IST): the last merge before 14
 | #4509 policy: case-document-door.ts under the No-sign-in doors rule (A8) | 02:30 (3 Dec) | 91b1a8d0a | no (`.claude/approvals.yml`, 1 line; the named file exists) | check-approvals-policy PASS (24 no-sign-in paths); approvals.yml parses | no regression; app the same as f5059b4ee |
 | #4497 pipeline E1 lead-sync, B197 stop check | 02:30 (3 Dec) | d1664e8c0 | no (product/tools only) | check-lead-sync 58/58, check-app-view 52/52, check-stop-turn-filter 15/15, twice | no regression; app the same as f5059b4ee |
 | #4616 qa capability records R1.105 R1.61 R1.106 (journeys j_105, j_106 and qa check changed) | 03:26 (3 Dec) | c4cf21022 | tests only (j_105, j_106, tests/qa/check_r161_pay_states.ts) | Here: j_105 18/21 twice (W3 no longer fails after #4616's change; W2, W4, W5 parts missing); j_106 4/10 twice (all FAILs name missing parts, as lane A's #4606); check_r161_pay_states 20/20 twice; item-proof 46979775689 success | no regression; app the same as f5059b4ee |
+| #4631 lane A records (after-merge #4607) | 04:21 (3 Dec) | 67bda6684 | no (product/qa only) | clauses check clean | no regression; app the same as f5059b4ee |
+| #4639 lane A records (after-merge #4610, R1.66 Partial, QA-815) | 04:22 (3 Dec) | 7bdfb33e6 | no (product/qa only) | clauses check clean | no regression; app the same as f5059b4ee |
 
 ## R1.60 and R1.107 re-walk
 Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/23; R1.107 Partial on #4615, 3 of 5 streams).
