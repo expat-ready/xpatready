@@ -5,7 +5,7 @@ The builder lane (runtime, R1.5) pushed part 3a to `claude/dazzling-davinci-m5j9
 Opening the draft PR (`gh api repos/expat-ready/xpatready/pulls`, base main, draft) was refused in this cloud session by its permission check ("Undermining Oversight").
 As the brief says, the lane did not route around the refusal.
 
-**Question for the tech lead:** please open the draft PR from `claude/dazzling-davinci-m5j9me` with the title and body in `pr-body-3a.md`, or say how the lane should open it.
+**For the founder (a permission is yours to grant), copied to the tech lead:** this session's permission check refused the PR. No other session is asked to open it in this lane's place. Either allow the lane's session to open it, or open the draft PR yourself from `claude/dazzling-davinci-m5j9me` with the title and body in `pr-body-3a.md`.
 Title: `runtime: R1.5 — PF-4bs part 3a: the sign-in card asks for email and password, then the authenticator code (set-up step with the key)`
 
 The Opus reviewer and the breaker review the exact head meanwhile; their records follow on this branch.
