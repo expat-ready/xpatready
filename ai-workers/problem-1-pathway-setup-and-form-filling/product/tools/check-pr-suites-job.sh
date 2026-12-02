@@ -52,7 +52,9 @@ wd = on.get("workflow_dispatch") or {}
 out.append("pr-event" if set(on) == {"pull_request", "workflow_dispatch"} and set((wd.get("inputs") or {})) == {"pr", "head"}
            and "format('pr-suites PR #{0} {1}', inputs.pr, inputs.head)" in str(d.get("run-name"))
            and (lambda st: bool(st) and st[0].get("if") == "github.event_name == 'workflow_dispatch'" and "continue-on-error" not in st[0]
-                and "] || { echo \"::error::pr-suites: that commit is not the head of this repository's PR" in str(st[0].get("run")) and "grep -qx '[1-9][0-9]*' <<< \"$ok\" || { echo \"::error::" in str(st[0].get("run")) and "reviewer:" in str(st[0].get("run")))(
+                and "] || { echo \"::error::pr-suites: that commit is not the head of this repository's PR" in str(st[0].get("run")) and ("grep -qx '[1-9][0-9]*' <<< \"$ok\" || { echo \"::error::" in str(st[0].get("run"))   # P-893: or claude-approve.sh (check-claude-approve.sh runs it)
+                     or ("grep -qx '[1-9][0-9]*' <<< \"$ok\" || REPO=\"$GITHUB_REPOSITORY\" PR=\"$PRN\" bash \"$P/tools/claude-approve.sh\" check" in str(st[0].get("run"))
+                         and "|| { echo \"::error::pr-suites: no" in str(st[0].get("run")))) and "reviewer:" in str(st[0].get("run")))(
                 [x for x in (j.get("plan", {}).get("steps") or []) if "uses" not in x][:1]) and not __import__("re").search(r"^ *cache: npm *(#.*)?$", txt, __import__("re").M) else "other-events")
 out.append("own-workflow" if "pr-suites-plan.sh" not in ci and "pr-suites" not in ci else "in-ci")
 c = d.get("concurrency") or {}
