@@ -19,7 +19,9 @@ Plan: (1) `PasswordSignIn` in its own file, the card renders it; (2) a browser s
 * a code that is not 6 digits is refused on the page and nothing is sent; a tampered attempt goes back to the password step, signed out;
 * the password, the attempt and the email's password never reach storage or the address; the doors get no bearer token;
 * keyboard only at 375 px; axe-core clean (WCAG 2.2 AA tags, serious and critical) at 1440 and 375; no sideways scroll at 375;
-* the stand-in below still signs in by firm key and email.
+* the stand-in below still signs in by firm key and email;
+* an email the server holds in Unicode (an accented name, a non-English domain) reaches the door as typed and signs in (break M1);
+* the frame's reason shows at card level, never in the stand-in's section; with a session held, the doors get no bearer token and refusals leave the session as it was (review I1, I2); an attempt the server ends (ATTEMPT_EXPIRED, 429) returns to the password step.
 Stop after 3 tries on any step.
 
 Not `Completes: R1.5`: parts 2b, 3b and 4 are not on main.
@@ -28,9 +30,12 @@ Mutation: the password not emptied after the first door answers (`setPassword(""
 Mutation: a refused or expired attempt kept on the code step (the restart condition set to false) -> check_pf4bs_signin_page_browser fails at the tampered-attempt step: its wait for the password step's refusal times out, loud (exit 1)
 Mutation: the page's 6-digit check removed -> check_pf4bs_signin_page_browser fails "a code that is not 6 digits is refused on the page in words, and nothing is sent" (18/19, exit 1)
 Mutation: the set-up key not shown -> check_pf4bs_signin_page_browser fails at the set-up step: its wait for the key times out, loud (exit 1)
+Mutation: the doors sent the tab's bearer token (review I2) -> check_pf4bs_signin_page_browser fails "(review I2) pass: with a session held, a wrong password and a wrong code are each sent with no bearer token" (24/25, exit 1)
+Mutation: the card's reason put back into the stand-in's error (review I1) -> check_pf4bs_signin_page_browser fails "(review I1) pass: … at card level" and "(review I1) fail: … never inside the local stand-in's section" (23/25, exit 1)
+Mutation: the Email field back to type="email" (break M1) -> check_pf4bs_signin_page_browser fails at the Unicode email step: the browser blocks the submit and the wait for the door's words times out, loud (exit 1)
 
-**Checks and results** (head ccf700562; isolated copy `runtime_pf4bs3` on :4571 with `PLATFORM_IDENTITY=local`, live AI off):
-* `check_pf4bs_signin_page_browser.ts` 19/19, exit 0.
+**Checks and results** (head 2165219ba; first run on ccf700562; isolated copy `runtime_pf4bs3` on :4571 with `PLATFORM_IDENTITY=local`, live AI off):
+* `check_pf4bs_signin_page_browser.ts` 29/29, exit 0, on a fresh copy `runtime_pf4bs3m` (:4573), and twice in a row on the same copy (each run is its own forwarded address to the door's per-address limit). At ccf700562 it was 19/19.
 * The card's other users on the same copy: `check_pf6f_callback_browser` 11/11, `check_pf6a_frame_browser` 52/52, `check_fo4b_embed_browser` 45/45, all exit 0.
 * `check_pf5s_invited_browser` 40/40, exit 0, on its own copy with `PLATFORM_SYSTEM_IDENTITY=local`. It uses `getByLabel("Password")`, so it is the label-collision risk.
 * `run-suites.sh --changed` selects ALL (a web-shell file), so the PR's ci runs the rest.
@@ -65,7 +70,18 @@ What a person sees: email and password, then a 6-digit code (or a set-up step wi
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (no PF-4bs row; PF-116 and PF-117 are our console's staff, not the firm's), open PRs (titles and branches for PF-4bs, R1.5, sign-in, Cognito: #3214 is the concept, the records PR; no open PR builds the card), branches `claude/runtime-pf4bs-cognito` (2b, unmerged, no PR), `-signin` (2a, merged) and `screens-pf4bs-deploy` (part 1, merged), main's `web/src` (no caller of `/session/sign-in`), qa/BUGS.md; none.
 
-Reviewer and breaker: pending on the exact head.
+**Review rounds:**
+* Round 1 on ccf700562: the reviewer said Changes (I1, I2, 3 nits), fixed in c2e614889. The breaker said Changes (M1 Unicode emails could never sign in, m1-m6), fixed in 2165219ba, each with a test.
+* Round 2 (diff only, ccf700562..2165219ba): the reviewer approves (0 Important) and the breaker approves (no Blocker or Major).
+* **Open minors from round 2, for a follow-up** (only a misbehaving server or adapter triggers them; fixing them here would need a third round):
+  * n1: an `otpauth` that is not a string throws at `password-sign-in.tsx:108`.
+  * n2: a set-up answer whose key is the empty string shows the step with no key.
+  * Nit: the server's body is spread after `at`/`who`.
+  * Nit: the card-level reason stays up during the flow.
+  * Recommend: one small fix PR (validate the whole answer: `otpauth` a string or absent, `key` non-empty, the page's fields set last).
+
+Reviewer: Approve 2165219ba44e8d5abb373e67a52ec7f0087be12e (the reviewer's and the breaker's round-2 verdicts, both Approve)
+* Records are on `review/dazzling-davinci-m5j9me`.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
