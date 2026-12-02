@@ -97,3 +97,64 @@ Important must be fixed, or resolved with a one-line reason I accept, before App
 Verdict: Changes (finding 1 has a clear fix; risky PR, so it must be fixed before Approve).
 
 Reviewer: Changes d45874fba95a76dc2782594e1d4cbb0df368c532
+
+---
+
+# Round 2 (diff only, P-277)
+
+Reviewed commit: `291b62133db538cf941ce02e9be7a56a697550fa`. Read only `git diff d45874f..291b621 -- …/prototype/studio`
+(3 files: `canonical.ts`, the AUD-1c `migration.sql`, `tests/check_aud1c_chain.ts`). Risky PR (schema and migration),
+so each earlier Important has to be fixed before Approve (LR-133).
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+## What I ran (own copy `rev_aud1c` on :4698, stopped afterwards)
+* `tsx --tsconfig api/tsconfig.json tests/check_aud1c_chain.ts 4698 xr_studio_rev_aud1c`: **32 passed, 0 failed**.
+* `tests/check_aud1a_insert_only.ts` on the same copy: **42 passed, 0 failed**.
+* Mutation A (the migration without `AND OLD."chain_key" LIKE 'sample:%'`): 31/1. The one failure is "CH8 fail
+  (breaker M2)" (the delete was allowed, so no error).
+* Mutation B (`aud_event_chain_key` put back to round 1's "demo row only" test): 31/1. The one failure is CH6's
+  back-fill check (the gone workspace's line went on `platform`). I restored the migration after each mutation, and the
+  working tree is clean.
+* On the migrated copy, `pg_proc` shows `aud_event_no_change` and `aud_event_chain_key` with `prosecdef = t`, owner
+  `xr_wall_reader`, `search_path=pg_catalog, public, pg_temp`.
+
+## Earlier findings
+1. **Important 1 (gone workspace's line on `platform`): fixed, root cause.** `migration.sql:82-85`:
+   `aud_event_chain_key` now uses the workspace test from AUD-1a's delete rule, word for word (no row, or the demo row).
+   The back-fill calls the same function, so it is covered too. The header comment (`:8-12`) is corrected. Tests: CH6
+   seeds `W_GONE` with one firm-less line (`sample:<W_GONE>`) and one real-firm line (stays on that firm's chain). CH8
+   runs on the copy: a gone workspace's line, then a `platform` line, then the real `POST /api/demo/reset`. The sweep
+   removes the line, and `verifyChain(platform)` is intact. This is my round 1 reproduction, and it now passes. Mutation
+   B shows the test fails without the fix.
+2. **Nit 2 (`canonicalAt` takes a Date): fixed.** `canonical.ts:60-62` accepts text only and names a Date in the error.
+   The `ChainLine.at` type is `string`. CH4 fail now includes a Date.
+
+## Breaker findings answered in this diff
+* **M2: fixed.** `migration.sql:148-168` replaces `aud_event_no_change`. I compared it line by line with
+  `20261117124500_aud1a_audit_insert_only/migration.sql`. It is identical except for one added line,
+  `AND OLD."chain_key" LIKE 'sample:%'`, so the rule only gets narrower. `LANGUAGE plpgsql SECURITY DEFINER` and
+  `SET search_path` are unchanged, and `ALTER FUNCTION … OWNER TO xr_wall_reader` comes after it. The trigger itself is
+  not re-created (CREATE OR REPLACE keeps it and the grants). No other migration redefines the function. The other users
+  of `app.audit_sample_reset` (`demo.ts` wipe and sweep, `check_pf4_identity.ts:480`, `check_screen01_api.ts:201`)
+  delete demo lines written after this migration. Those lines are on a Sample chain, so they still go. On a mismatch,
+  the whole reset is now refused instead of leaving a gap. That fails closed, which is the right side for P-571 (1)
+  (a demo reset never touches a firm's or the platform's record). Tests: CH8 (scratch) has a fail (refused, both
+  `LATE` lines left, the chain intact) and a pass (a Sample line still deletes). Mutation A shows the test fails without
+  the condition.
+* **m4: fixed.** `\d{4,}` years. CH4 checks a year-20000 line against `aud_event_canonical` in SQL.
+
+## Breaker m3, m5, m6 (not changed): none is Important for part 1
+* **m3** (lock held until commit): this follows from the row's per-chain serial design. It is the same point as my round
+  1 question. It belongs in the PR's known limits and a register line, not in a change here.
+* **m5** (hashing an object before it is written): nothing in part 1 hashes in TypeScript before the write; the trigger
+  hashes the stored row. Part 2 must hash only lines read back as text, the same rule as Nit 2.
+* **m6** (`verifyChain` on an unknown key reads 0 lines and says intact): part 1 has no route that calls it with
+  outside input. It becomes Important as soon as part 2's integrity route passes a request's firm id. That route must
+  refuse a key with no lines, or report `read: 0` as "nothing checked", and lower-case the id. Please carry this into
+  part 2's row.
+
+Verdict: Approve (no open Important; Important 1 and breaker M2 are fixed at the root, and each has a test that fails
+without the fix).
+
+Reviewer: Approve 291b62133db538cf941ce02e9be7a56a697550fa
