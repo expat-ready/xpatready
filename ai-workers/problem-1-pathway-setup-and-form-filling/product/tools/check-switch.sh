@@ -44,7 +44,7 @@ git init -q -b main "$T/up.git" --bare 2>/dev/null || git init -q --bare "$T/up.
 P="$T/c/$PRODREL"; mkdir -p "$P/tools" "$P/rules"; cp "$S" "$P/tools/"; cp "$RF" "$P/rules/account-switch.md"; echo s > "$P/STATE.md"; echo r > "$P/RESUME-ON-NEW-ACCOUNT.md"
 git -C "$T/c" -c user.email=t@t -c user.name=t add -A; git -C "$T/c" -c user.email=t@t -c user.name=t commit -qm init; git -C "$T/c" push -q origin HEAD 2>/dev/null; git -C "$T/c" branch -q -u origin/"$(git -C "$T/c" branch --show-current)"
 cp2() { out=$(SWITCH_RULES="$P/rules/account-switch.md" SWITCH_DIR="$T/old" bash "$P/tools/switch.sh" close-prep "$@" 2>&1); r=$?; }
-cp2 93; ok "close-prep at 93%: not yet, nothing written" "$([ $r = 0 ] && grep -q 'not yet' <<< "$out" && [ "$(grep -c '^| 20' "$P/rules/account-switch.md")" = 1 ] && echo 1)" "$out"
+cp2 93; ok "close-prep at 93%: not yet, nothing written" "$([ $r = 0 ] && grep -q 'not yet' <<< "$out" && [ "$(grep -c '^| 20' "$P/rules/account-switch.md")" = "$(grep -c '^| 20' "$RF")" ] && echo 1)" "$out"
 echo changed >> "$P/STATE.md"; cp2 94
 ok "close-prep at a fake 94%: the ledger row is written (old meter 94%), and an unpushed STATE is named, exit 1" "$([ $r = 1 ] && grep -q 'ledger row written' <<< "$out" && grep -q 'STATE.md has uncommitted changes' <<< "$out" && tail -1 "$P/rules/account-switch.md" | grep -q '(prep) | 94% (' && echo 1)" "exit $r: $out"
 git -C "$T/c" -c user.email=t@t -c user.name=t commit -qam records; git -C "$T/c" push -q 2>/dev/null; cp2 95
