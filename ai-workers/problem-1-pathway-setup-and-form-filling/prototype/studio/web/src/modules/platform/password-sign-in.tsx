@@ -1,0 +1,135 @@
+// PF-4bs part 3a (R1.5; concept r3 §2, approved by the tech lead 24 Nov on #3214): our own sign-in, password then the
+// authenticator code, on part 2a's two doors (both adapters behind SignInPort, so this page is the same on the local
+// stand-in and on Cognito):
+//   POST /api/platform/session/sign-in      {email, password} → {step: "code" | "set-up", attempt, key?, otpauth?}
+//   POST /api/platform/session/sign-in/code {attempt, code}    → {token, expiresIn}
+// * The doors take no bearer token (there is no session yet), so a refused try never ends a session held in this tab;
+//   the calls are this file's own, not `staffApi`'s (which ends the session on any 401).
+// * The sealed attempt is kept in this component's memory only: never in storage or the address. A reload starts again.
+// * First sign-in (step "set-up"): "Install an authenticator app first" is said before the password (concept §2 item 4);
+//   the key is shown as text plus an `otpauth://` link, no QR code (Lead 23's ruling 2, 24 Nov).
+// * Not here (part 3b, after part 4's API): setting the first password on /sign-in/callback and "Send a new set-password link".
+// * The password is never kept after the first door answers: the field is emptied whatever the answer.
+import * as React from "react";
+import { Button, Field, Input, Notice } from "@/components/ui/controls";
+import { problemOf } from "@/modules/front-office/sales/contract";
+import { setStaffToken } from "./session";
+
+type Start = { step: "code" | "set-up"; attempt: string; key?: string; otpauth?: string };
+type Stage = { at: "password" } | ({ at: "code" } & Start);
+/** One answer of a sign-in door: the body, or the server's plain reason and code. */
+type Answer<T> = { ok: true; body: T } | { ok: false; status: number; code: string | null; words: string };
+
+const UNREACHABLE = "Could not reach the server. Check your connection and try again.";
+async function door<T>(path: string, json: unknown): Promise<Answer<T>> {
+  let res: Response;
+  try { res = await fetch(`/api/platform/session/${path}`, { method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify(json) }); }
+  catch { return { ok: false, status: 0, code: null, words: UNREACHABLE }; }
+  const text = await res.text();
+  const data: unknown = text ? (() => { try { return JSON.parse(text); } catch { return text; } })() : null;
+  if (res.ok) return { ok: true, body: data as T };
+  const p = problemOf(data, res.status);
+  return { ok: false, status: res.status, code: p.code ?? null, words: p.detail ?? p.title ?? "Could not sign in. Please try again." };
+}
+/** The key in groups of four, as authenticator apps show it, so it is easy to type. */
+const grouped = (key: string) => key.replace(/(.{4})(?=.)/g, "$1 ");
+
+/** Email and password, then the 6-digit code (or setting up the app first). `onSignedIn` runs after the token is kept. */
+export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?: 2 | 4; onSignedIn?: () => void | Promise<void> }) {
+  const [stage, setStage] = React.useState<Stage>({ at: "password" });
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [code, setCode] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [copied, setCopied] = React.useState(false);
+  const codeField = React.useRef<HTMLInputElement>(null), passwordField = React.useRef<HTMLInputElement>(null);
+  const H = headingLevel === 4 ? "h4" : "h2";
+  // Focus follows the step, so a keyboard or screen reader user lands on the field to type next.
+  React.useEffect(() => { if (stage.at === "code") codeField.current?.focus(); }, [stage]);
+
+  const restart = (words: string | null) => { setStage({ at: "password" }); setCode(""); setCopied(false); setError(words); requestAnimationFrame(() => passwordField.current?.focus()); };
+
+  const sendPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    const a = await door<Start>("sign-in", { email: email.trim(), password });
+    setPassword("");   // never kept past the first door's answer
+    setBusy(false);
+    if (!a.ok) { setError(a.words); return; }
+    if ((a.body.step !== "code" && a.body.step !== "set-up") || typeof a.body.attempt !== "string") { setError("The server answered in a way this page does not understand. Try again."); return; }
+    setCode(""); setStage({ at: "code", ...a.body });
+  };
+
+  const sendCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (stage.at !== "code") return;
+    const typed = code.replace(/\s/g, "");
+    if (!/^\d{6}$/.test(typed)) { setError("Type the 6 digits your authenticator app shows."); return; }
+    setBusy(true); setError(null);
+    const a = await door<{ token?: unknown; expiresIn?: unknown }>("sign-in/code", { attempt: stage.attempt, code: typed });
+    setBusy(false);
+    if (a.ok && typeof a.body.token === "string") {
+      setStaffToken(a.body.token, typeof a.body.expiresIn === "number" ? a.body.expiresIn : undefined);
+      await onSignedIn?.();
+      return;
+    }
+    if (a.ok) { setError("The server answered in a way this page does not understand. Start again."); return; }
+    // The attempt is over (too old, too many wrong codes, refused): back to the password with the server's words.
+    if (a.code === "ATTEMPT_EXPIRED" || a.code === "SIGN_IN_REFUSED" || a.status === 429) { restart(a.words); return; }
+    setCode(""); setError(a.words); codeField.current?.focus();
+  };
+
+  const copyKey = async (key: string) => {
+    try { await navigator.clipboard.writeText(key); setCopied(true); } catch { setCopied(false); }
+  };
+
+  if (stage.at === "code") {
+    const setUp = stage.step === "set-up";
+    return (
+      <div data-password-sign-in data-step={stage.step}>
+        <H className="text-sm font-semibold">{setUp ? "Set up your authenticator app" : "Type your 6-digit code"}</H>
+        {setUp && stage.key ? (
+          <div className="mt-2 flex flex-col gap-2 text-sm" data-set-up>
+            <p>Your firm asks for a code from an authenticator app each time you sign in. Add ExpatReady to your app now:</p>
+            <ol className="ml-5 list-decimal space-y-1">
+              <li>In your authenticator app, choose to add an account by typing a key.</li>
+              <li>Type this key (spaces don't matter):
+                <span className="mt-1 flex flex-wrap items-center gap-2">
+                  <code className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm tracking-wider" data-set-up-key aria-label={`Key: ${stage.key.split("").join(" ")}`}>{grouped(stage.key)}</code>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => void copyKey(stage.key!)}>{copied ? "Key copied" : "Copy key"}</Button>
+                </span>
+              </li>
+              <li>Type the 6-digit code the app then shows.</li>
+            </ol>
+            {stage.otpauth ? <p>On this phone? <a className="text-text-link underline" href={stage.otpauth} data-otpauth>Open the key in your authenticator app</a>.</p> : null}
+            <p className="text-text-muted">If you started this before and didn't finish, use this key: an earlier ExpatReady entry in your app may not work.</p>
+          </div>
+        ) : <p className="mt-1 text-sm text-text-muted">Open your authenticator app and type the code it shows for ExpatReady.</p>}
+        <form className="mt-4 flex flex-col gap-3" onSubmit={sendCode} noValidate>
+          <Field label="6-digit code" hint={`For ${email.trim()}`}>
+            <Input ref={codeField} value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={9} pattern="[0-9 ]*" required data-code-field />
+          </Field>
+          {error ? <Notice tone="danger" title="Not signed in"><span data-sign-in-error>{error}</span></Notice> : null}
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" busy={busy}>{setUp ? "Finish set-up" : "Verify"}</Button>
+            <Button type="button" variant="link" onClick={() => restart(null)} disabled={busy}>Start again</Button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div data-password-sign-in data-step="password">
+      <H className="sr-only">Email and password</H>
+      <p className="text-sm text-text-muted">First time here? Install an authenticator app on your phone first: you'll add ExpatReady to it after your password.</p>
+      <form className="mt-3 flex flex-col gap-3" onSubmit={sendPassword}>
+        <Field label="Email"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required data-email-field /></Field>
+        <Field label="Password"><Input ref={passwordField} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required data-password-field /></Field>
+        {error ? <Notice tone="danger" title="Not signed in"><span data-sign-in-error>{error}</span></Notice> : null}
+        <Button type="submit" busy={busy} className="self-start">Next</Button>
+      </form>
+    </div>
+  );
+}
