@@ -96,3 +96,39 @@ form, the unknown-id answer, the Verification ping, and what Reassign does when 
 intended user's walk do not apply.
 
 Reviewer: Changes 7b0b0391d7a36a3fab128e135510b679ee78d91f
+
+## Round 2: diff only, `git diff 7b0b0391d..ac10124bc` (head ac10124bcfa4c8ca93e678417babbfa7e8ee6295)
+
+**0 Important, 1 Nit, 0 Pre-existing (new).** All three round-1 Importants are fixed. `npx tsx tests/check_fo6v_adapter.ts`:
+**54 passed, 0 failed**. eslint is clean. I reran my round-1 break script on the new head: the DOCX upload is now `document.docx`
+with `enableReassign` sent, and a list that ignores the filter is refused (`BoldSignFailed`). All the hostile webhook headers
+are still null.
+
+| Round 1 | Status | Evidence |
+|---|---|---|
+| I1 file named by type | **Fixed (root cause)** | `FILE_NAMES` + refusal before any call (`adapters/boldsign.ts`, `sendOnce`). Tests: DOCX goes up as `document.docx`; `text/html` is refused with no vendor call |
+| I2 Reassign on | **Fixed** | `enableReassign "false"` is sent; `conditionsBroken` checks it, with a failing case (the request without it is caught) |
+| I3 list fails open | **Fixed (root cause, fails closed)** | `Records` now needs a `result` array and `labels` on every row. Any row without our label throws `BoldSignFailed` and nothing is sent. Tests: filter ignored, rows without labels, null result; each sends nothing and the vendor holds one envelope |
+| Nit 4 cancel race | **Fixed** | a failed revoke reads the properties again and maps Completed or Declined to `SigningEnded`. The test forces completion between the read and the revoke |
+| Pre-existing 5, 6 | Not fixed, with reasons (PR Question 3) | accepted: they are outside this diff and need a caller or port change (later rows) |
+
+Breaker fixes in the diff, checked for new problems:
+- M1, the in-process in-flight guard: the `finally` always clears the key. Tested with two sends at once.
+- m2, the sign link must be on the vendor's https host, parsed as a URL: rejects `boldsign.com.evil.example`, `http:`, credentials and quote characters.
+- m3, a body that breaks while reading is `BoldSignFailed`, without the stream's message.
+- m4, the files must start with `%PDF-`: the SDK's download and audit calls both return PDFs.
+- m5, an actor that matches two signers names nobody.
+- m6, `created` given as seconds in a string is read.
+
+None of these adds a problem. The fail-closed list does have a cost: if the vendor's real answer for an empty list is `result: null`
+or omits `labels`, every send fails loudly. That is safe, and it is already among the sandbox run's open points (c) and (d).
+
+7. **Nit: the comment no longer matches the code (bug class: stale comment).** `adapters/boldsign.ts:203` says "an empty, repeated or other value is not the vendor's call". Since this diff
+   (`:205`, `named[1] !== undefined`), a header key with no value is treated as absent. `hooks.ts` maps a **repeated** header to
+   `undefined`, so a repeated `X-BoldSign-Event` is now ignored rather than refused (my break run: "event header undefined"
+   now gives "event signed"). This is not a security issue: the header is unsigned and the event type comes from the signed body. **Fix:** reword the comment
+   ("an empty or other value is refused; a repeated one is ignored, the signed body decides").
+
+Round 2 is the last round (REVIEW.md §6). No Important is open.
+
+Reviewer: Approve ac10124bcfa4c8ca93e678417babbfa7e8ee6295
