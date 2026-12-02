@@ -129,15 +129,15 @@ mergeup() {  # merge main in; 0 merged, 1 refused (merge aborted, CONF names the
 # refs/lead-sync-backup/<date time>; a replay that fails restores it and the merge below runs.
 onmain() { local t; t=$(g merge-tree --write-tree "$M" "$1" 2>/dev/null | head -1) && [ "$t" = "$(g rev-parse "$M^{tree}")" ]; }
 blob() { g rev-parse -q --verify "$1:$2" 2>/dev/null || echo none; }
-# own_change_on_main <commit> <path>: 0 when that commit's own change to path is already in main (empty on main).
-own_change_on_main() {
-  local c=$1 f=$2 tmp r; tmp=$(mktemp -d "${TMPDIR:-/tmp}/leadsync-own.XXXXXX") || return 1
-  [ "$(blob "$c^" "$f")" = none ] && : > "$tmp/b" || g show "$c^:$f" > "$tmp/b" 2>/dev/null
-  [ "$(blob "$c" "$f")" = none ] && : > "$tmp/c" || g show "$c:$f" > "$tmp/c" 2>/dev/null
+# in_main <base> <commit> <path>: 0 when the change base→commit to path is already in main (applying it to main changes nothing).
+in_main() {
+  local b=$1 c=$2 f=$3 tmp r; [ "$(blob "$b" "$f")" = "$(blob "$c" "$f")" ] && return 0
+  if [ "$(blob "$c" "$f")" = none ]; then [ "$(blob "$M" "$f")" = none ]; return; fi   # a deletion
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/leadsync-own.XXXXXX") || return 1
+  [ "$(blob "$b" "$f")" = none ] && : > "$tmp/b" || g show "$b:$f" > "$tmp/b" 2>/dev/null
+  g show "$c:$f" > "$tmp/c" 2>/dev/null
   [ "$(blob "$M" "$f")" = none ] && : > "$tmp/m" || g show "$M:$f" > "$tmp/m" 2>/dev/null
-  r=1
-  if [ "$(blob "$c" "$f")" = none ] && [ "$(blob "$c^" "$f")" != none ]; then [ "$(blob "$M" "$f")" = none ] && r=0   # a deletion
-  elif git merge-file -p "$tmp/m" "$tmp/b" "$tmp/c" > "$tmp/o" 2>/dev/null && cmp -s "$tmp/o" "$tmp/m"; then r=0; fi
+  r=1; git merge-file -p "$tmp/m" "$tmp/b" "$tmp/c" > "$tmp/o" 2>/dev/null && cmp -s "$tmp/o" "$tmp/m" && r=0
   rm -rf "$tmp"; return $r
 }
 recut_merged() {
@@ -145,20 +145,39 @@ recut_merged() {
   list=$(g rev-list --first-parent --no-merges --reverse "$M..HEAD"); n=$(printf '%s\n' "$list" | grep -c .)
   [ "$n" -gt 0 ] || return 1
   onmain "$(printf '%s\n' "$list" | sed -n 1p)" || return 1
-  lo=1; hi=$n
-  while [ "$lo" -lt "$hi" ]; do mid=$(( (lo + hi + 1) / 2 )); if onmain "$(printf '%s\n' "$list" | sed -n "${mid}p")"; then lo=$mid; else hi=$((mid - 1)); fi; done
+  # "on main" is not one unbroken run of the oldest commits: a pair that nets to nothing (c1 adds L, c2 removes it) or a
+  # line rewritten twice makes c1 alone look off main though c2 is on it (re-review of 192b20b60e). So the newest
+  # commits are tried first, newest down (at most 20: what waits after a merged records PR is short); only past those
+  # does a binary search over the older ones run (about 0.1 s per try). A false "on main" from a net-zero pair is
+  # caught by the per-path check below.
+  lo=0; mid=$n
+  while [ "$mid" -ge 2 ] && [ "$mid" -gt $((n - 20)) ]; do onmain "$(printf '%s\n' "$list" | sed -n "${mid}p")" && { lo=$mid; break; }; mid=$((mid - 1)); done
+  if [ "$lo" = 0 ]; then lo=1; hi=$mid
+    while [ "$lo" -lt "$hi" ]; do mid=$(( (lo + hi + 1) / 2 )); if onmain "$(printf '%s\n' "$list" | sed -n "${mid}p")"; then lo=$mid; else hi=$((mid - 1)); fi; done
+  fi
   C=$(printf '%s\n' "$list" | sed -n "${lo}p")
   rest=$(printf '%s\n' "$list" | sed -n "$((lo + 1)),\$p")
   # a merge after it of a branch that is not on main (a lane merged into the Lead branch) cannot be replayed: no recut
   for c in $(g rev-list --first-parent --merges "$C..HEAD"); do g merge-base --is-ancestor "$c^2" "$M" || return 1; done
-  # Review on #4497 (1): "content on main" can hide a commit main still lacks, e.g. a revert of a commit the squash took
-  # (the pair nets to nothing). Every path the dropped commits touched whose content at C differs from main's is checked
-  # commit by commit; a commit whose own change is not already in main is replayed too, in order, never dropped.
+  # Review on #4497 (1), and its re-review (192b20b60e): "content on main" can hide a commit main still lacks (a revert of a
+  # commit the squash took nets to nothing), and judging each commit alone can keep c1 yet drop the c2 that undoes it.
+  # So, per path the dropped commits touched whose content at C differs from main's: the squash took that path at the
+  # EARLIEST state whose change from the branch base is already in main (none found: at the base). Every commit on the
+  # path after that state is kept, in order, never one alone; and a kept commit keeps every later dropped commit on each
+  # other path it touches too (a replayed change is never left without what came after it). Replaying a commit main
+  # already holds is a no-op or a conflict (then the recut is undone and main merged in), never a silent loss.
+  local first b0 cs j cut k grow; first=$(printf '%s\n' "$list" | sed -n 1p); b0=$(g rev-parse "$first^")
   while IFS= read -r f; do [ -n "$f" ] || continue
     [ "$(blob "$C" "$f")" = "$(blob "$M" "$f")" ] && continue
-    for c in $(g rev-list --reverse "$(printf '%s\n' "$list" | sed -n 1p)^..$C" -- "$f"); do
-      own_change_on_main "$c" "$f" || keep="$keep $c"; done
-  done < <(g log --format= --name-only "$(printf '%s\n' "$list" | sed -n 1p)^..$C" | sort -u)
+    cs=$(g rev-list --first-parent --no-merges --reverse "$b0..$C" -- "$f"); cut=0; j=0
+    for c in $cs; do j=$((j + 1)); in_main "$b0" "$c" "$f" && { cut=$j; break; }; done
+    keep="$keep $(printf '%s\n' $cs | sed -n "$((cut + 1)),\$p")"
+  done < <(g log --format= --name-only "$b0..$C" | sort -u)
+  grow=1; while [ "$grow" = 1 ]; do grow=0
+    for c in $keep; do for f in $(g diff-tree --no-commit-id --name-only -r "$c"); do
+      for k in $(g rev-list --first-parent --no-merges "$c..$C" -- "$f"); do case " $keep " in *" $k "*) ;; *) keep="$keep $k"; grow=1;; esac; done
+    done; done
+  done
   keep=$(printf '%s\n' $keep | awk 'NF && !s[$0]++')
   keep=$(for c in $(printf '%s\n' "$list" | sed -n "1,${lo}p"); do grep -qx "$c" <<<"$keep" && echo "$c"; done)
   # Review on #4497 (2): never recut onto the branch it is on, nor one already pushed (origin/lead/<today> would diverge

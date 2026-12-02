@@ -154,6 +154,21 @@ sqpr() {  # $1 copy, $2 commit: that commit squash-merged into main as its "reco
 (cd "$T/rv" && echo x > x.txt && git add x.txt && git commit -qm "add x"); sqpr rv "$(git -C "$T/rv" rev-parse HEAD)"
 git -C "$T/rv" revert --no-edit HEAD >/dev/null; records rv 1 410; ss rv
 ok "REVIEW (1): a revert hidden by a squash-merged records PR is replayed, so x.txt stays removed (never dropped)" "$(at_main rv && [ ! -e "$T/rv/x.txt" ] && grep -q 'not really on main' <<<"$ctx" && git -C "$T/rv" log --format=%s origin/main..HEAD | grep -q '^Revert "add x"' && echo 1)" "$ctx"
+# (R1b, re-review of 192b20b60e) c1 adds line L to STATE, c2 removes it, the records PR squashes both, then main edits
+# ANOTHER part of STATE: c1 must not be replayed alone (L would come back); both are already on main, so a clean recut
+st_edit() { (cd "$1" && awk -v a="$2" -v b="$3" '{print} $0==a{print b}' "$PRODREL/STATE.md" > s.n && mv s.n "$PRODREL/STATE.md"); }
+(cd "$T/seed" && git pull -q origin main && printf '# State\nhead line\n\n\n\n\n\nmid line\n\n\n\n\n\ntail line\n' > "$PRODREL/STATE.md" && git commit -qam "STATE layout" && git push -q origin main >/dev/null 2>&1)
+copy lr 2026-11-28; records lr 3 700; st_edit "$T/lr" "tail line" "LINE L"; git -C "$T/lr" commit -qam "c1 adds L"
+(cd "$T/lr" && grep -v '^LINE L$' "$PRODREL/STATE.md" > s.n && mv s.n "$PRODREL/STATE.md" && git commit -qam "c2 removes L"); sqpr lr "$(git -C "$T/lr" rev-parse HEAD)"
+(cd "$T/seed" && st_edit "$T/seed" "head line" "main's new line" && git commit -qam "main edits STATE elsewhere" && git push -q origin main >/dev/null 2>&1)
+records lr 1 710; ss lr
+ok "RE-REVIEW (1b): an add-then-remove pair squashed, main edited STATE after: recut, L never comes back, main's line kept, 1 replayed" "$(at_main lr && [ "$(git -C "$T/lr" branch --show-current)" = "lead/$TODAY" ] && ! grep -q '^LINE L$' "$T/lr/$PRODREL/STATE.md" && grep -q "^main's new line$" "$T/lr/$PRODREL/STATE.md" && [ "$(git -C "$T/lr" rev-list --count --no-merges origin/main..HEAD)" = 1 ] && echo 1)" "$ctx"
+# (R1c) a line rewritten twice (mid → A → B), both squashed, main edits STATE after: no false keep, so no fallback to merge
+(cd "$T/seed" && git pull -q origin main); copy tw 2026-11-28; records tw 2 720
+(cd "$T/tw" && sed -i.b 's/^mid line$/mid A/' "$PRODREL/STATE.md" && rm -f "$PRODREL/STATE.md.b" && git commit -qam "mid to A" && sed -i.b 's/^mid A$/mid B/' "$PRODREL/STATE.md" && rm -f "$PRODREL/STATE.md.b" && git commit -qam "mid to B"); sqpr tw "$(git -C "$T/tw" rev-parse HEAD)"
+(cd "$T/seed" && st_edit "$T/seed" "tail line" "main's tail note" && git commit -qam "main edits STATE tail" && git push -q origin main >/dev/null 2>&1)
+records tw 1 730; ss tw
+ok "RE-REVIEW (1c): a line rewritten twice, squashed, main edited STATE after: recut (no merge), STATE holds B and main's note" "$(at_main tw && [ "$(git -C "$T/tw" branch --show-current)" = "lead/$TODAY" ] && grep -q '^mid B$' "$T/tw/$PRODREL/STATE.md" && ! grep -q '^mid A$' "$T/tw/$PRODREL/STATE.md" && grep -q "^main's tail note$" "$T/tw/$PRODREL/STATE.md" && [ "$(git -C "$T/tw" rev-list --count --no-merges origin/main..HEAD)" = 1 ] && echo 1)" "$ctx"
 # (R2) same-day recut: the copy is on lead/<today>, already pushed: the recut takes a new name, and the next start is stable
 (cd "$T/seed" && git pull -q origin main); copy sd "$TODAY"; records sd 8 500; sqpr sd "$(git -C "$T/sd" rev-parse HEAD)"; old=$(git -C "$T/sd" rev-parse HEAD)
 records sd 2 510; old=$(git -C "$T/sd" rev-parse HEAD); ss sd; b1=$(git -C "$T/sd" branch --show-current)
