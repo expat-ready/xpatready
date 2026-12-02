@@ -6,7 +6,7 @@ MUT="$MUT"'
 E12 recut|product/tools/lead-sync.sh|s/    g switch -q -C "\$new" "\$M" 2>\/dev\/null/    true/|check-lead-sync.sh
 E12 stash|product/tools/lead-sync.sh|s/  g stash push -q -m "\$name" >\/dev\/null 2>\&1 /  true /|check-lead-sync.sh
 E12 merge|product/tools/lead-sync.sh|s/^  g merge -q --no-edit "\$M" >\/dev\/null 2>\&1 /  true /|check-lead-sync.sh
-E12 abort|product/tools/lead-sync.sh|s/^  g merge --abort >\/dev\/null 2>\&1 || g reset -q --merge >\/dev\/null 2>\&1$/  true/|check-lead-sync.sh
+E12 abort|product/tools/lead-sync.sh|s/^  g merge --abort >\/dev\/null 2>\&1 /  true /|check-lead-sync.sh
 E12 proof|product/tools/lead-sync.sh|s/^\[ "\$left" = 0 \] /true /|check-lead-sync.sh
 E12 tmppack|product/tools/lead-sync.sh|s/-name .tmp_pack_\*. -delete/-name nothing -delete/|check-lead-sync.sh
 E12 behind|product/tools/lead-sync.sh|s/    \[ "\$n" = 0 \] \&\& { echo "copy   in sync/    true \&\& { echo "copy   in sync/|check-lead-sync.sh
