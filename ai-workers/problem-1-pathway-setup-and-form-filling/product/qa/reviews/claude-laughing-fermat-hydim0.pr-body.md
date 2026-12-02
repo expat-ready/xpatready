@@ -1,6 +1,6 @@
 **What and why.** R1.58 (trust or operating on every payment, a ledger per client, the "to move" list) is Partial. qa's capability run (expat-ready/xpatready#4576) found that a person can put money into trust on screen but can't take it out: no screen reaches `POST …/trust/applications`, `POST …/trust/refunds` or `/trust/to-move`. This PR builds **FO-7s3b part 1b, Pay from trust on an issued invoice** (concept `screens/fo-7s-money/concept-trust.md` (e), "Pay from trust…"; AG-6-68 r1-r3, r5, r7, r10, §8; P-603). It's the first of the two ways money leaves trust.
 
-First line: no migration. `front-office/sales/contract.ts` (shared, `Problem`) gains one optional field, `duplicateOf` (additive).
+First line: no migration. `front-office/sales/contract.ts` (shared, `Problem`) gains two optional fields, `duplicateOf` and `availableMinor` (additive).
 
 **What a person can now do.** On an owing invoice whose Bill-to holds trust money for it, "Pay from trust…" opens a right panel. The panel says "Available from Client B before a case: CAD 1,130.00 · Balance due: CAD 2,000.00" and prefills the lower amount, which the person may lower. On success it says "Paid from trust: CAD 1,000.00 · Balance due: CAD 1,000.00". If someone else got there first, the panel says "Only CAD 130.00 is available." and updates the available figure. If the money is a cheque not yet cleared, the panel shows the server's question with "Pay anyway". If the same amount was paid in the last 2 minutes, it shows "… a moment ago. Pay it again?" with "Pay again".
 
@@ -91,4 +91,4 @@ On the demo (after merge): sign in as a Billing person, answer the trust questio
 
 Cost: US$0 (no model call, live AI off). Context share: about 45% of this lane's session.
 
-Reviewer and breaker: both, on the exact head (money, P-303).
+Reviewer and breaker: breaker Approve on 1b178b0bf (2 Minor, fixed); reviewer round 2 Approve on a973549bb552401b5907ea223ef3e45009f546bc (0 Important, 1 Nit fixed in this body; `screens/fo-7s-money/review-fo7s3b-p1b.md`). Code head a973549bb; later commits are records only.

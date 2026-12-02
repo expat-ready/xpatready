@@ -114,3 +114,53 @@ Notes on the copy I used:
 * An intended user's unaided walk (D17 and D20 stay with the founder).
 
 Reviewer: Changes 40784b0fed1a8300ceb2829296bf5405a5d2d006
+
+## Round 2 (on a973549bb552401b5907ea223ef3e45009f546bc)
+
+Same reviewer (Opus 5.5), 2 Dec 2026. **Diff only (REVIEW.md §6.2, P-277):** the PR's own commits since `40784b0fe` on the first-parent line: `1b178b0bf` (round-1 fixes), `ffc93e1e5` and `c3453b776` (breaker m1, m2; P12, P13), `a973549bb` (focus moved into effects). The rest are record commits. **The merge of main** (`a736d3259`) touches none of the PR's files: `git diff --name-only c3453b776 a736d3259` matches no `client-money`, `sales/contract.ts`, `money-out`, `check_fo7s3b*` or shared Panel / Notice / staff-api path. Risky PR (money): §5 applies.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.**
+
+### Runs on my own copy (rv7s3b :4763, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400 or :4754; stopped after)
+* `check_fo7s3b_pay_browser.ts 4763 xr_studio_rv7s3b`: **35/35, exit 0, three runs in a row**. P5's focus line, the flaky one, passed every time.
+* A scratch Playwright probe (in my scratchpad, not committed) on the same copy: **14/14**. `page.route` answered the POST with set refusals, and the probe checked focus and request bodies (the A to G below).
+
+### Round-1 findings
+* **I1 (lost acknowledgement / dead-end loop): fixed, root cause.** `pay-from-trust.tsx:40,65-68`: every answer given for this amount is kept in `acks` and sent again, and the comment no longer claims the wrong order. P10 is a repeat of uncleared money: "Pay again", then the cheque question with nothing written (1 withdrawal), then "Pay anyway" pays once (2 withdrawals, CAD 200.00). The mutation line in the PR body (keep only the newest answer) turns P10 red. Passed on my copy.
+* **I2 (false failure claim on an unknown outcome): fixed, root cause.** `:81-85`: only a `StaffApiError` below 500 gives "Not paid from trust". No answer, or a 5xx, gives the warn notice "No answer yet / We could not confirm whether this was paid from trust…" (`:99`), and the invoice is read again (`:87`). P11 lets the request reach the server and then drops the answer. The test checks the "could not confirm" words, no "not paid / nothing was paid", and the withdrawal in the database (pass and fail lines). The breaker also saw a 503 HTML body give the same words.
+* **I3 (test proves nothing for a claimed rule): fixed.** In P9, Client M holds CAD 300.00 on a real case and CAD 500.00 before a case. The case invoice must read exactly "…for case <label>: CAD 300.00", and the invoice with no case "…before a case: CAD 500.00". Neither may show CAD 800.00. The "another payer" side is held by P1 fail: Client N holds nothing while other clients hold money, so N must read CAD 0.00 and get no button. The PR body's mutation line (before-a-case money for every invoice) turns P9 red.
+* **N1 (parsing words for data): fixed.** `sales/contract.ts` `problemOf` keeps `availableMinor` only as an integer. The panel reads it at `:82`, and the regular expression is gone.
+* **N2 (focus not managed): fixed.** `:111`: "Change the amount" clears the answers and focuses the amount box. Probe D: `activeElement` is the `INPUT[data-pay-trust-amount]`. No suite line covers it, which is fine for a Nit.
+
+### Breaker's m1 and m2
+* **m1 (stale acknowledgement across an amount change): fixed, root cause.** `:103`: the amount box's `onChange` clears `acks`, so an answer for CAD 10.00 never goes with CAD 50.00. P12 is the breaker's case: "Pay anyway" for 10.00 is cut before the server, the test checks that nothing was written, then sets 50.00 and expects the question again with 0 withdrawals. **Fails first:** at `1b178b0bf`, `acks.uncleared` survived the change, so 50.00 went with `unclearedAcknowledged` and was paid. That is the PR's "33/35 … P12 red: paid without asking" line. I did not re-run this mutation, because it means rebuilding the shared web while another copy may run. The logic is direct, and probe G shows the bodies: `{2000}`, `{2000, unclearedAcknowledged}`, then `{3000}` with no acknowledgement. A refusal that keeps the amount (NOT_AVAILABLE, OVER_DUE) keeps the answers. That is safe: the cap `most` refuses the same amount at the field, and the server still checks every flag.
+* **m2 (unbroken text overflow): fixed.** `:95,100`: the payer name is wrapped in `[overflow-wrap:anywhere]`. P13 opens a 100-letter name with no space at 375 px and checks that the dialog's scrollWidth ≤ clientWidth + 1 and that the whole name is in the facts line. The mutation line (the code as at `1b178b0bf`) reports 746 px in 374, red.
+
+### The focus change (`a973549bb`, `:51-54`)
+Two effects replace the `requestAnimationFrame` focus calls after the awaited request. One focuses the ask box when `ask` changes; the other focuses the problem box when `problem` or `unsure` changes. The cause is right: the frame could run before React committed the box after the `await`, so focus went nowhere about 1 run in 3. The P5 change waits up to 2 s for focus and checks the same thing, so it is not a weaker check. No regression found:
+* **A second identical refusal** (probe A3): `setProblem(null)` at `:62` runs inside the submit event, before the `await`. It commits on its own render, so the same words set again are a real change, and focus returns to the refusal.
+* **Two unknown outcomes in a row** (B2): same reason, through `setUnsure(false)`. The repeat is reached only once `busy` clears, which is the existing double-submit guard (`:58`).
+* **The same ask twice** (C2): `setAsk` gets a new object each time, so focus returns to the question.
+* **Typing while a refusal shows** (A2): the effects do not fire, so focus stays in the amount box.
+* **"Change the amount"** (D): focus goes to the amount box (`setAsk(null)` does not trigger the effect).
+* **Escape with a question open** (E): the panel closes, and focus returns to "Pay from trust…".
+* **Reopen after closing on a question** (F): nothing stale shows, and focus is inside the dialog on the amount box. The old `ask` does not re-fire the effect.
+* **Shared ref:** `problemBox` is used by both boxes (`:98-99`), and only one of them can render (`:62` clears both, and each branch sets one).
+
+### New findings (in the diff)
+**N3. Nit: the PR body's first line is now out of date** (`qa/reviews/claude-laughing-fermat-hydim0.pr-body.md:3`). It says `sales/contract.ts` gains "one optional field, `duplicateOf`", but `1b178b0bf` also added `availableMinor` (N1). Bug class: **stale claim**. Fix: "two optional fields, `duplicateOf` and `availableMinor` (additive)".
+
+### New money risk
+None found:
+* The client still sends only `invoiceId`, `amountMinor` and the two acknowledgements. Every limit and every ask stays on the server.
+* Clearing the answers on an amount change errs toward asking again, never toward paying.
+* The unknown-outcome path never claims a result.
+
+### Journey score (reviewer role, round 2): **9.5/10, pass.** Report: `journey-test-reviewer-fo7s3b-p1b-r2-2026-12-02.md`.
+
+### Questions for the tech lead (P-582)
+Unchanged from round 1 (OVER_DUE has no line of its own; the later parts of FO-7s3b). Nothing new is left out by this diff.
+
+**Verdict:** Approve. Every round-1 Important (I1-I3) is fixed with a test that fails without the fix, the Nits are fixed, the breaker's m1 and m2 are fixed with P12 and P13, and the merge of main leaves the PR's files alone.
+
+Reviewer: Approve a973549bb552401b5907ea223ef3e45009f546bc

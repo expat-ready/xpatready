@@ -32,3 +32,10 @@ No Lead session was listed to this lane (ListAgents: none reachable), so this fi
 * **Opening the PR was refused again.** `gh pr create --draft` is blocked (GitHub GraphQL is not served to cloud sessions), and its REST form `POST repos/expat-ready/xpatready/pulls` (draft, base main, body from `claude-laughing-fermat-hydim0.pr-body.md`) was denied by this session's permission layer. It was not routed around. **Question for the tech lead:** please open the draft PR, or allow this lane to.
 * PR body: a `Rules settled:` line added (fca1d8856); `pr-body-check.py` exits 0.
 * Next: the breaker on code head 1b178b0bf from a clean archive, fixes, then review round 2 (diff since 40784b0fe).
+
+## Breaker and review round 2 (2 Dec 2026, runtime lane, cloud)
+* Breaker on 1b178b0bf: Approve (0 Blocker, 0 Major, 2 Minor; `screens/fo-7s-money/break-report-fo7s3b-p1b.md`). m1 and m2 fixed in ffc93e1e5 and c3453b776 with P12 and P13: 33/35 red without the fix, 35/35 with it.
+* After the merge of origin/main: P5's focus was red about 1 run in 3. Fixed in a973549bb (focus in an effect); 4 runs in a row 35/35; `check_fo7q_reads.ts` 54/54; web `tsc` 0; graph `--check` 0; any count 415, unchanged.
+* Review round 2 (diff since 40784b0fe): Approve, 0 Important, 1 Nit (N3, the PR body's first line; fixed). Journey score 9.5/10.
+* Reviewer: Approve a973549bb552401b5907ea223ef3e45009f546bc
+* Still no PR: opening it was refused (see above). Next: the Lead opens the draft PR from `claude-laughing-fermat-hydim0.pr-body.md`, posts `Reviewer: Approve a973549bb552401b5907ea223ef3e45009f546bc`, marks it ready and adds the label. Code head a973549bb; later commits are records only. A third review round is not owed unless the code changes.
