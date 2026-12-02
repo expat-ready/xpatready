@@ -2,14 +2,14 @@
 
 current_lead: local_d2fa1621-db09-4910-b47d-8e0f56aa63f6 Lead 16 · 1 Dec 23:08 IST (took over from Lead 15 local_27a96680 at high context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 07:40 IST: Lead 16 hand-over block written (Lead 17 at founder's first typed line). Works 74/110.
+updated: 2026-12-02 07:53 IST: Lead 16 hand-over block written (Lead 17 at founder's first typed line). Works 74/110.
 
 
 ## Earlier hand-overs
 Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-pointers.md` (Lead 5→6, 9→10, 11→12, 12→13).
 
 ## Hand-over Lead 16 → Lead 17 (written 00:14 IST 2 Dec; P-446, Lead 16 ~305k)
-**First:** at the founder's first typed line, start Lead 17 (local, use_worktree false, Opus 5.5 medium); it creates `17,47 * * * *` `run lead-watch; read STATE Start here`, sends Lead 16 (local_d2fa1621) its CronList, renames, tells the desk local_ac61087b (new 2 Dec 07:17), invokes /lead; Lead 16 then CronDeletes 0003df6c. Then start two standbys.
+**First:** founder decisions A561-A566 (rows above; history file has Lead 17's ladder file + Enforcer lab lane). Start Lead 17 (local, use_worktree false, Opus 5.5 medium); it creates `17,47 * * * *` `run lead-watch; read STATE Start here`, sends Lead 16 (local_d2fa1621) its CronList, renames, tells the desk local_ac61087b (new 2 Dec 07:17), invokes /lead; Lead 16 then CronDeletes 0003df6c. Then start two standbys.
 **Founder decisions waiting (desk has them word for word):** (1) permission: DECIDED A561 (#4581 pr-gate.sh; founder labels it, then adds the allow line); was: Lead session's ready/label/title calls refused by the auto-mode classifier [Undermining Oversight]. Narrow option: a fixed tools/pr-gate.sh + one allow line in .claude/settings.local.json; NOT opened (desk: only on his go). (2) R1.62: the requirement's key table (resend expired link = :invite) vs its transition table (= :manage); followed key table. (3) R1.1 production: CloudFront row (recommended) vs leave production; option 3 applied tonight. (4) WIP cap 14 vs A557 ~18.
 **Approved, waiting on (1):** #4568 R1.107, #4556 R1.61 (migration+money: Lead diff read owed; review files review/4556), #3478, qa A #4564/#4566/#4569 (+#4571/#4574), #4565 R1.34 (pr-suites first).
 **Held:** #4509 (approvals.yml no-sign-in door, founder A555): no Reviewer line on the PR at all; pr-rules red; needs its lane (cse_01MXNda7BABUD5gLqVYt264g) to run a real reviewer, then Lead read. #4548 R1.75: lane re-dating its migration past 20261201155900.
@@ -25,6 +25,7 @@ Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-p
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A562-A566 | 2 Dec 07:4x (desk) | word for word in `history/STATE-2026-12-02-0800-lead16-asks-A562-A566.md` (A562 commit 90 Works by 4 Dec 08:00, stretch 98, ladder by row; A563 WIP cap 24 live count; A564 #3478 size exception, founder labels; A565 CloudFront row; A566 switch at 95%; plus Lead 17's ladder file and Enforcer lab lane) | in force |
 | A561 | 2 Dec 07:5x (desk) | Founder: "Approve pr-gate.sh (Recommended)" (P-387). PR https://github.com/expat-ready/xpatready/pull/4581 (cbbb03ffb, self-test 7/7): founder labels it himself; after merge he adds the one allow line to .claude/settings.local.json; then queue order #4548, #4484 (after #4509 reviewer), #4568, #4556, #4575/#4573, #4565, #4572, #4559, #3478, R1.36, qa verdicts | in force |
 | A558-A560 | 1 Dec 23:0x-23:2x | word for word in `history/STATE-2026-12-02-0735-lead16-asks-A558-A560.md` (A558 use the weekly plan for product; A559/A560 R1.61 money rulings final) | in force |
 | A553-A557 | 1 Dec 22:0x-23:0x | word for word in `history/STATE-2026-12-01-2312-lead15-asks-A555-A557.md` (A553 five Enforcer checks: lane at a free lab slot; A554 overnight push; A555 #4509; A556 skip DNS, AWS address; A557 ~18 lanes) | in force |
