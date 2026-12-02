@@ -56,7 +56,8 @@ export function PayFromTrustPanel({ open, onOpenChange, invoiceId, number, curre
     if ("error" in p) { setError(p.error); setProblem(null); setAsk(null); requestAnimationFrame(() => document.querySelector<HTMLElement>("#pay-trust-form [data-pay-trust-amount]")?.focus()); return; }
     if (p.cents > most) { setError(`Enter an amount up to ${money(most, currency)}.`); setProblem(null); setAsk(null); requestAnimationFrame(() => document.querySelector<HTMLElement>("#pay-trust-form [data-pay-trust-amount]")?.focus()); return; }
     sending.current = true; setBusy(true); setError(undefined); setProblem(null); setUnsure(false);
-    // every answer given since the panel opened goes again: the server may ask the repeat, then the cheque (review I1)
+    // every answer given for this amount goes again: the server may ask the repeat, then the cheque (review I1); a new
+    // amount drops them (the amount box clears acks), so a confirm for CAD 10.00 never pays CAD 50.00 (breaker m1)
     if (answer?.code === "UNCLEARED") acks.current.uncleared = true;
     if (answer?.code === "DUPLICATE" && answer.duplicateOf) acks.current.duplicateOf = answer.duplicateOf;
     const json: Record<string, unknown> = { invoiceId, amountMinor: p.cents,
@@ -89,15 +90,15 @@ export function PayFromTrustPanel({ open, onOpenChange, invoiceId, number, curre
   const reads = (() => { const p = centsOf(amount); return amount && "cents" in p ? p.cents : null; })();
   return (
     <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} title="Pay from trust"
-      description={<span data-pay-trust-facts>Available from {payer} {where}: <strong className="tabular-nums" data-pay-trust-available>{money(available, currency)}</strong> · Balance due: <strong className="tabular-nums" data-pay-trust-due>{money(dueMinor, currency)}</strong></span>}
+      description={<span data-pay-trust-facts>Available from <span className="[overflow-wrap:anywhere]">{payer}</span> {where}: <strong className="tabular-nums" data-pay-trust-available>{money(available, currency)}</strong> · Balance due: <strong className="tabular-nums" data-pay-trust-due>{money(dueMinor, currency)}</strong></span>}
       footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button>{ask ? null : <Button type="submit" form="pay-trust-form" busy={busy} disabled={most <= 0} data-pay-trust-save>Pay from trust</Button>}</>}>
       <form id="pay-trust-form" className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void pay(); }} noValidate>
         {problem ? <div ref={problemBox} tabIndex={-1} className="outline-none"><Notice tone="danger" title="Not paid from trust"><span data-pay-trust-problem>{problem}</span></Notice></div> : null}
         {unsure ? <div ref={problemBox} tabIndex={-1} className="outline-none"><Notice tone="warn" title="No answer yet"><span data-pay-trust-unsure>We could not confirm whether this was paid from trust. Check "Paid from trust" on this invoice before you try again.</span></Notice></div> : null}
-        <p className="text-sm text-text-muted">Only {payer}'s own money {where} pays this invoice. Unconfirmed: no counsel.</p>
+        <p className="text-sm text-text-muted">Only <span className="[overflow-wrap:anywhere]">{payer}</span>'s own money {where} pays this invoice. Unconfirmed: no counsel.</p>
         <Field label={`Amount (${currency})`} error={error}
           hint={reads !== null ? <>This payment: <strong data-pay-trust-reads>{money(reads, currency)}</strong>. Up to {money(most, currency)}.</> : `Up to ${money(most, currency)}, the lower of what is available and the balance due.`}>
-          <Input inputMode="decimal" value={amount} disabled={!!ask} onChange={(e) => { setAmount(e.target.value); setError(undefined); }} data-pay-trust-amount />
+          <Input inputMode="decimal" value={amount} disabled={!!ask} onChange={(e) => { setAmount(e.target.value); setError(undefined); acks.current = {}; }} data-pay-trust-amount />
         </Field>
         {ask ? (
           <div ref={askBox} tabIndex={-1} className="outline-none" data-pay-trust-ask={ask.code}>

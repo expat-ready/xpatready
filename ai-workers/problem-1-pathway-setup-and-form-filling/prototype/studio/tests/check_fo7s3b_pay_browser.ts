@@ -22,6 +22,9 @@
 //       both confirmed, it pays once; fail: nothing is written before the second confirm;
 //   P11 (an unknown outcome; review I2) the request reaches the server and its answer is lost: the panel says "No answer
 //       yet … could not confirm", never "Not paid", and the withdrawal is in the database;
+//   P12 (r5; breaker m1) "Pay anyway" for CAD 10.00 is lost, then the amount becomes CAD 50.00: the cheque is asked again;
+//       fail: the lost confirm wrote nothing;
+//   P13 (breaker m2) a 100-letter payer name with no space wraps inside the panel at 375 px;
 //   P8 (P-603) every button on the invoice, Money › Trust and the client's Money view: none moves money out of trust but
 //       "Pay from trust…" (no Transfer, Withdraw, Move out, Adjust, Edit balance); fail: a planted one is caught;
 //   K keyboard (Tab to the button, Enter opens, Escape closes and focus returns), axe-core 0 serious with the panel open,
@@ -107,6 +110,11 @@ const INVB = await issued(PB, 200000), INVU = await issued(PU, 30000), INVN = aw
 const dw = await dep(PW, 40000, "CHEQUE", "w1"), INVW = await issued(PW, 30000);
 const dk = await dep(PM, 30000, "E_TRANSFER", "m1", CASEM), dm = await dep(PM, 50000, "E_TRANSFER", "m2");
 const INVK = await issued(PM, 100000, CASEM), INVM = await issued(PM, 100000);
+// the breaker's two Minors (break-report-fo7s3b-p1b.md m1, m2): Client X holds a CAD 400.00 cheque; Client L has a 100-letter name with no space
+const PX = person("X"), LONG = `Verylongname${"Ä".repeat(4)}`.repeat(6) + run;
+const PL = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', '${LONG}', 'Sample', 'fo7s3bp.${run}.l@example.org', 'seed:FO-7s3b-p', now()) returning id`);
+const dx = await dep(PX, 40000, "CHEQUE", "x1"), dl = await dep(PL, 10000, "E_TRANSFER", "l1"), INVX = await issued(PX, 30000), INVL = await issued(PL, 10000);
+ok("R1.58 FO-7s3b-1b setup (breaker m1, m2): Client X's CAD 400.00 cheque and invoice; Client L's long name, money and invoice", dx.status === 201 && dl.status === 201 && !!INVX && !!INVL, { dx: dx.status, dl: dl.status, INVX, INVL });
 const CASELABEL: string = (await api(TBILL, "GET", `${M}/invoices/${INVK}/detail`)).body?.caseLabel ?? "";   // the read's own case number
 const withdrawals = (inv: string) => sql(`select count(*) || ' ' || coalesce(sum(-amount_minor), 0) from money_trust_entry where invoice_id = '${inv}' and kind = 'WITHDRAWAL_TO_INVOICE'`);
 ok("R1.58 FO-7s3b-1b setup: trust Yes; the Billing person holds agent/invoice:issue; Client B holds CAD 1,130.00, Client U a CAD 400.00 cheque; four Sample invoices",
@@ -257,6 +265,26 @@ try {
     unsure === 1 && /could not confirm/.test(said11) && before11 === "3 110000" && withdrawals(INVB) === "4 111000", { said11: said11.slice(0, 300), before11, after: withdrawals(INVB) });
   ok("R1.58 FO-7s3b-1b P11 fail: it never says \"Not paid\" or \"Nothing was paid\" when it may have been", !/not paid|nothing was paid/i.test(said11), said11.slice(0, 300));
   await pl.unroute("**/api/front-office/money/trust/applications"); await pl.context().close();
+
+  // ---------------------------------------------------------------------------------------------- P12: an answer is for its amount (breaker m1)
+  const px = await tab(TBILL); await invoice(px, INVX); await openPanel(px); await setAmount(px, "10.00"); await px.locator("[data-pay-trust-save]").click();
+  await px.locator('[data-pay-trust-ask="UNCLEARED"]').waitFor({ timeout: 30_000 });
+  await px.route("**/api/front-office/money/trust/applications", (route) => route.abort("connectionreset"));   // "Pay anyway" never reaches the server
+  await px.locator("[data-pay-trust-confirm]").click(); await px.locator("[data-pay-trust-unsure]").waitFor({ timeout: 30_000 });
+  await px.unroute("**/api/front-office/money/trust/applications");
+  ok("R1.58 FO-7s3b-1b P12 fail: the lost \"Pay anyway\" wrote nothing", withdrawals(INVX) === "0 0", withdrawals(INVX));
+  await setAmount(px, "50.00"); await px.locator("[data-pay-trust-save]").click();
+  const end12 = await Promise.race([px.locator('[data-pay-trust-ask="UNCLEARED"]').waitFor({ timeout: 30_000 }).then(() => "asked"),
+    toast(px, /Paid from trust/).then(() => "paid without asking")]);
+  ok("R1.58 FO-7s3b-1b P12 pass (r5): a new amount is asked about again: \"Pay anyway\" for CAD 10.00 never pays CAD 50.00 of an uncleared cheque", end12 === "asked" && withdrawals(INVX) === "0 0", { end12, w: withdrawals(INVX) });
+  await px.context().close();
+
+  // ---------------------------------------------------------------------------------------------- P13: a long payer name wraps (breaker m2)
+  const plg = await tab(TBILL, 375); await invoice(plg, INVL); await openPanel(plg);
+  const over13 = await plg.locator("[role=dialog]").evaluate((d) => [d.scrollWidth, d.clientWidth]);
+  const facts13 = await plg.locator("[data-pay-trust-facts]").innerText();
+  ok("R1.58 FO-7s3b-1b P13 pass: at 375 px a 100-letter payer name wraps inside the panel (no part of it past the right edge)", over13[0] <= over13[1] + 1 && facts13.includes(LONG), { over13 });
+  await plg.context().close();
 
   // ---------------------------------------------------------------------------------------------- P8: no third way out (P-603)
   const buttons: string[] = [];
