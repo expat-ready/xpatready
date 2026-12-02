@@ -5,6 +5,7 @@
 // PF-23c's; deploy, rollback and smoke test PF-8c's. Sizes, timings, DMARC and password policy are Sample.
 import { CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack, aws_certificatemanager as acm, aws_cognito as cognito, aws_ec2 as ec2, aws_ecr as ecr, aws_ecs as ecs, aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_kms as kms, aws_logs as logs, aws_rds as rds, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_secretsmanager as sm, aws_ses as ses } from "aws-cdk-lib";
 import { Construct } from "constructs";
+import { EDGE, Edge, LB_IDLE_SECONDS, ORIGIN_HEADER, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK, originSecret } from "./edge.ts";
 
 export type Stage = "staging" | "production";
 /** P-607 (2): firms at `<firm>.expatready.com` on Route 53 in the founder's account, with a `staging.` sub-zone. */
@@ -59,8 +60,13 @@ export interface AppServiceProps {
   database: rds.DatabaseInstance;
   /** Overrides the domain (default `expatready.com`; staging uses `staging.<domain>`); `none` (staging only): no domain. */
   domain?: string;
-  /** No-domain mode: the imported certificate's ARN (xr:certArn), required there and refused otherwise. */
+  /** No-domain mode: the imported certificate's ARN (xr:certArn), required there and refused otherwise (and in edge mode). */
   certArn?: string;
+  /** PF-8cf edge mode (xr:edge=cloudfront, with xr:domain=none only): CloudFront in front of the load balancer, the app at
+   *  the distribution's own address; the only way production runs without a domain. */
+  edge?: string;
+  /** Edge mode: the CloudFront origin-facing managed prefix list's id (xr:cfPrefixList), required there, refused otherwise. */
+  cfPrefixList?: string;
   /** The service's task count (xr:serviceTasks): 0 or 2, default 2. */
   serviceTasks?: string | number;
   /** PF-23c's app log group (`/xr/<stage>/app`): both containers send stdout and stderr here (PF-8b F1). Required, so a
@@ -82,8 +88,15 @@ export class AppService extends Construct {
     const region = Stack.of(this).region;
     const noDomain = props.domain === NO_DOMAIN;
     if (props.domain !== undefined && !noDomain && !(typeof props.domain === "string" && DOMAIN_PATTERN.test(props.domain))) throw new Error(`xr:domain must be a lower-case domain such as example.com, or ${NO_DOMAIN}`);
-    if (noDomain && stage === "production") throw new Error("xr:domain=none is for staging only: production needs its domain (a self-signed certificate never serves real clients)");
-    if (noDomain ? !(typeof props.certArn === "string" && CERT_ARN_PATTERN.test(props.certArn)) : props.certArn !== undefined)
+    // PF-8cf: edge mode only with no domain; it takes the prefix list and no imported certificate
+    if (props.edge !== undefined && props.edge !== EDGE) throw new Error(`xr:edge must be ${EDGE}`);
+    const edge = props.edge === EDGE;
+    if (edge && !noDomain) throw new Error("xr:edge=cloudfront is for xr:domain=none only (a domain stack serves its own certificate)");
+    if (edge && props.certArn !== undefined) throw new Error("xr:certArn is not used with xr:edge=cloudfront (CloudFront serves its own certificate)");
+    if (edge ? !(typeof props.cfPrefixList === "string" && PREFIX_LIST_PATTERN.test(props.cfPrefixList)) : props.cfPrefixList !== undefined)
+      throw new Error(edge ? "xr:edge=cloudfront needs -c xr:cfPrefixList=<the id of com.amazonaws.global.cloudfront.origin-facing in ca-central-1> (pl- and 8 to 17 hex)" : "xr:cfPrefixList is for xr:edge=cloudfront only");
+    if (noDomain && !edge && stage === "production") throw new Error("xr:domain=none is for staging only: production needs its domain (a self-signed certificate never serves real clients)");
+    if (noDomain && !edge ? !(typeof props.certArn === "string" && CERT_ARN_PATTERN.test(props.certArn)) : !edge && props.certArn !== undefined)
       throw new Error(noDomain ? "xr:domain=none needs -c xr:certArn=<the imported certificate's ACM ARN in ca-central-1> (bin/self-signed-cert.sh prints it)" : "xr:certArn is for xr:domain=none only (a domain stack issues its own certificate)");
     const rawTasks = props.serviceTasks ?? MIN_TASKS, tasks = Number(rawTasks);
     if (!(typeof rawTasks === "number" || (typeof rawTasks === "string" && /^[0-9]$/.test(rawTasks))) || !(SERVICE_TASK_CHOICES as readonly number[]).includes(tasks)) throw new Error(`xr:serviceTasks must be ${SERVICE_TASK_CHOICES.join(" or ")} (default ${MIN_TASKS})`);
@@ -225,9 +238,12 @@ export class AppService extends Construct {
     }
 
     // --- network: load balancer in the public subnets, tasks in the app subnets, the database reachable from both tasks
-    const albSg = new ec2.SecurityGroup(this, "LbSg", { vpc, allowAllOutbound: false, description: "load balancer: 443 and 80 (redirect) in" });
-    albSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(443), "HTTPS");
-    albSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(80), "HTTP, answered with a redirect only");
+    const albSg = new ec2.SecurityGroup(this, "LbSg", { vpc, allowAllOutbound: false, description: edge ? "load balancer: CloudFront origin-facing addresses on 80 only (PF-8cf)" : "load balancer: 443 and 80 (redirect) in" });
+    if (edge) albSg.addIngressRule(ec2.Peer.prefixList(props.cfPrefixList!), ec2.Port.tcp(80), "CloudFront origin-facing only");
+    else {
+      albSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(443), "HTTPS");
+      albSg.addIngressRule(ec2.Peer.anyIpv4(), ec2.Port.tcp(80), "HTTP, answered with a redirect only");
+    }
     const svcSg = new ec2.SecurityGroup(this, "ServiceSg", { vpc, description: "studio tasks: the load balancer only" });
     svcSg.addIngressRule(albSg, ec2.Port.tcp(CONTAINER_PORT), "from the load balancer");
     albSg.addEgressRule(svcSg, ec2.Port.tcp(CONTAINER_PORT), "to the tasks");
@@ -249,21 +265,42 @@ export class AppService extends Construct {
       circuitBreaker: { enable: true, rollback: true }, // PF-8c proves the rollback in the account
     });
 
-    // PF-8b F3: no domain → the self-signed certificate the deploy imported (xr:certArn, checked above)
-    const certificate = zone
+    // PF-8b F3: no domain → the self-signed certificate the deploy imported (xr:certArn, checked above); edge mode: none
+    // (CloudFront serves its own). Made before the load balancer, so a domain template stays byte for byte as before.
+    const certificate = edge ? undefined : zone
       ? new acm.Certificate(this, "Wildcard", { domainName: `*.${domain}`, validation: acm.CertificateValidation.fromDns(zone) })
       : acm.Certificate.fromCertificateArn(this, "Imported", props.certArn!);
     const loadBalancer = new elbv2.ApplicationLoadBalancer(this, "Lb", {
       vpc, internetFacing: true, securityGroup: albSg, vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC }, dropInvalidHeaderFields: true,
       // F3: a fixed lower-case name, so the AWS host name is lower case, as PLATFORM_ADDRESS_SUFFIX requires (the loader refuses capitals)
       ...(noDomain ? { loadBalancerName: `xr-${stage}-app` } : {}),
+      // PF-8cf: stated, as the origin's keep-alive is held below it; X-Forwarded-For appended (the edge's address after the
+      // viewer's), never preserved as the viewer sent it, with no client port: part 2 reads the second-to-last hop
+      ...(edge ? { idleTimeout: Duration.seconds(LB_IDLE_SECONDS), xffHeaderProcessingMode: elbv2.XffHeaderProcessingMode.APPEND } : {}),
     });
-    const https = loadBalancer.addListener("Https", { port: 443, protocol: elbv2.ApplicationProtocol.HTTPS, certificates: [certificate], sslPolicy: elbv2.SslPolicy.RECOMMENDED_TLS, open: false });
-    https.addTargets("Studio", {
+    const targetProps = {
       port: CONTAINER_PORT, protocol: elbv2.ApplicationProtocol.HTTP, targets: [this.service],
       healthCheck: { path: "/api/health/live", healthyHttpCodes: "200", interval: Duration.seconds(15) }, // Sample timings
       deregistrationDelay: Duration.seconds(30),
-    });
+    };
+    if (edge) {
+      loadBalancer.setAttribute("routing.http.xff_client_port.enabled", "false"); // written out: CDK leaves preserveXffClientPort=false unwritten
+      // PF-8cf: port 80 only, reached only from CloudFront (the security group above); a request forwards to the tasks
+      // only with this distribution's origin header and a viewer on TLS 1.2 or newer; an older viewer gets 426; anything
+      // else (another account's distribution) the fixed 403
+      const http = loadBalancer.addListener("Http", { port: 80, open: false, defaultAction: elbv2.ListenerAction.fixedResponse(403, { contentType: "text/plain", messageBody: "Not through ExpatReady's address" }) });
+      const fromUs = elbv2.ListenerCondition.httpHeader(ORIGIN_HEADER, [originSecret()]);
+      http.addTargets("Studio", { ...targetProps, priority: 1, conditions: [fromUs, elbv2.ListenerCondition.httpHeader(VIEWER_TLS_HEADER, VIEWER_TLS_OK)] });
+      http.addAction("OldTls", { priority: 2, conditions: [fromUs], action: elbv2.ListenerAction.fixedResponse(426, { contentType: "text/plain", messageBody: "Your browser's connection is too old; update it" }) });
+      const { distribution } = new Edge(this, "Edge", { stage, loadBalancer });
+      // the app's host is the distribution's AWS name (lower case, as the loader requires); firm addresses wait for the domain (R1.24)
+      this.task.defaultContainer!.addEnvironment("PLATFORM_ADDRESS_SUFFIX", distribution.distributionDomainName);
+      this.task.defaultContainer!.addEnvironment("PLATFORM_EDGE", EDGE);
+      new CfnOutput(this, "EdgeAddress", { value: distribution.distributionDomainName, description: "Edge mode: the app at https://<this> (CloudFront's certificate)" });
+      return;
+    }
+    const https = loadBalancer.addListener("Https", { port: 443, protocol: elbv2.ApplicationProtocol.HTTPS, certificates: [certificate!], sslPolicy: elbv2.SslPolicy.RECOMMENDED_TLS, open: false });
+    https.addTargets("Studio", targetProps);
     loadBalancer.addListener("Http", { port: 80, open: false, defaultAction: elbv2.ListenerAction.redirect({ protocol: "HTTPS", port: "443", permanent: true }) });
 
     if (!zone) {
