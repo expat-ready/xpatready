@@ -138,7 +138,7 @@ ok "... and it says the branch carries too many commits of its own (A540 (1), ov
 records f3r 5 191; setwave "$T/f3r" R1.3 4; git -C "$T/f3r" commit -qam "lead: R1.3 to wave 4, waves.py gen"; git -C "$T/f3r" push -q origin "$c190:refs/heads/f3r-pr" >/dev/null 2>&1
 (cd "$T/seed" && git fetch -q origin f3r-pr && git merge -q --squash FETCH_HEAD >/dev/null && git commit -qm "records PR (squash of 190)" && setwave "$T/seed" R1.5 4 && git commit -qam "main: R1.5 to wave 4" && git push -q origin main >/dev/null 2>&1)
 ss f3r; gate f3r
-ok "FREEZE 3 + merged records PR: the branch is recut as lead/$TODAY from origin/main, 6 commits replayed, 0 behind" "$(at_main f3r && [ "$(git -C "$T/f3r" branch --show-current)" = "lead/$TODAY" ] && [ "$(git -C "$T/f3r" rev-list --count --no-merges origin/main..HEAD)" = 6 ] && grep -q '190 commit(s) already on origin/main' <<<"$ctx" && echo 1)" "$ctx"
+ok "FREEZE 3 + merged records PR: the branch is recut as lead/$TODAY from origin/main, 6 commits replayed, 0 behind" "$(at_main f3r && [ "$(git -C "$T/f3r" branch --show-current)" = "lead/$TODAY" ] && [ "$(git -C "$T/f3r" rev-list --count --no-merges origin/main..HEAD)" = 6 ] && grep -q '190 commit(s) taken by the merged records PR on origin/main' <<<"$ctx" && echo 1)" "$ctx"
 ok "... waves.md rebuilt in the replay (check passes, both moves), old head kept under refs/lead-sync-backup, no block" "$(wavesok f3r && grep -qx "$(git -C "$T/f3r" rev-parse lead/2026-11-28)" <(git -C "$T/f3r" for-each-ref --format='%(objectname)' refs/lead-sync-backup) && [ -z "$out" ] && echo 1)" "$ctx"
 # (A540 (6)) the founder push: a refusal is one trip; the standby's 10-min `lead-watch gap` prints one PUSH line for it
 (cd "$T/seed" && git pull -q origin main); copy lm 2026-11-28; records lm 10 300; c10=$(git -C "$T/lm" rev-parse HEAD); git -C "$T/lm" push -q origin "$c10:refs/heads/lm-pr" >/dev/null 2>&1
@@ -153,7 +153,7 @@ sqpr() {  # $1 copy, $2 commit: that commit squash-merged into main as its "reco
 (cd "$T/seed" && git pull -q origin main); copy rv 2026-11-28; records rv 5 400
 (cd "$T/rv" && echo x > x.txt && git add x.txt && git commit -qm "add x"); sqpr rv "$(git -C "$T/rv" rev-parse HEAD)"
 git -C "$T/rv" revert --no-edit HEAD >/dev/null; records rv 1 410; ss rv
-ok "REVIEW (1): a revert hidden by a squash-merged records PR is replayed, so x.txt stays removed (never dropped)" "$(at_main rv && [ ! -e "$T/rv/x.txt" ] && grep -q 'not really on main' <<<"$ctx" && git -C "$T/rv" log --format=%s origin/main..HEAD | grep -q '^Revert "add x"' && echo 1)" "$ctx"
+ok "REVIEW (1): a revert hidden by a squash-merged records PR is replayed, so x.txt stays removed (never dropped)" "$(at_main rv && [ ! -e "$T/rv/x.txt" ] && grep -q '2 replayed' <<<"$ctx" && git -C "$T/rv" log --format=%s origin/main..HEAD | grep -q '^Revert "add x"' && echo 1)" "$ctx"
 # (R1b, re-review of 192b20b60e) c1 adds line L to STATE, c2 removes it, the records PR squashes both, then main edits
 # ANOTHER part of STATE: c1 must not be replayed alone (L would come back); both are already on main, so a clean recut
 st_edit() { (cd "$1" && awk -v a="$2" -v b="$3" '{print} $0==a{print b}' "$PRODREL/STATE.md" > s.n && mv s.n "$PRODREL/STATE.md"); }
@@ -169,6 +169,19 @@ ok "RE-REVIEW (1b): an add-then-remove pair squashed, main edited STATE after: r
 (cd "$T/seed" && st_edit "$T/seed" "tail line" "main's tail note" && git commit -qam "main edits STATE tail" && git push -q origin main >/dev/null 2>&1)
 records tw 1 730; ss tw
 ok "RE-REVIEW (1c): a line rewritten twice, squashed, main edited STATE after: recut (no merge), STATE holds B and main's note" "$(at_main tw && [ "$(git -C "$T/tw" branch --show-current)" = "lead/$TODAY" ] && grep -q '^mid B$' "$T/tw/$PRODREL/STATE.md" && ! grep -q '^mid A$' "$T/tw/$PRODREL/STATE.md" && grep -q "^main's tail note$" "$T/tw/$PRODREL/STATE.md" && [ "$(git -C "$T/tw" rev-list --count --no-merges origin/main..HEAD)" = 1 ] && echo 1)" "$ctx"
+# (X1, review of a32677ed1f) c1 removes "R line", c2 reverts it, both squashed; main then removes "R line" itself: the
+# recut must keep main's removal (the PR took the pair, not c1 alone), so R never comes back
+(cd "$T/seed" && git pull -q origin main && printf 'R line\n' >> "$PRODREL/STATE.md" && git commit -qam "STATE gets R" && git push -q origin main >/dev/null 2>&1)
+copy x1 2026-11-28; records x1 2 740; (cd "$T/x1" && grep -v '^R line$' "$PRODREL/STATE.md" > s.n && mv s.n "$PRODREL/STATE.md" && git commit -qam "c1 removes R" && git revert --no-edit HEAD >/dev/null)
+sqpr x1 "$(git -C "$T/x1" rev-parse HEAD)"; (cd "$T/seed" && grep -v '^R line$' "$PRODREL/STATE.md" > s.n && mv s.n "$PRODREL/STATE.md" && git commit -qam "main removes R" && git push -q origin main >/dev/null 2>&1)
+records x1 1 750; ss x1
+ok "X1: a remove+revert pair squashed, main then removes the line itself: recut, the line stays removed (main's change kept), 1 replayed" "$(at_main x1 && [ "$(git -C "$T/x1" branch --show-current)" = "lead/$TODAY" ] && ! grep -q '^R line$' "$T/x1/$PRODREL/STATE.md" && [ "$(git -C "$T/x1" rev-list --count --no-merges origin/main..HEAD)" = 1 ] && echo 1)" "$ctx"
+# (X2) c1 adds notes.md, c2 deletes it, both squashed; main later adds the same notes.md: the recut never deletes main's file
+(cd "$T/seed" && git pull -q origin main); copy x2 2026-11-28; records x2 2 760
+(cd "$T/x2" && echo n > notes.md && git add notes.md && git commit -qm "c1 adds notes" && git rm -q notes.md && git commit -qm "c2 deletes notes"); sqpr x2 "$(git -C "$T/x2" rev-parse HEAD)"
+(cd "$T/seed" && echo n > notes.md && git add notes.md && git commit -qm "main adds notes" && git push -q origin main >/dev/null 2>&1)
+records x2 1 770; ss x2
+ok "X2: an add+delete pair squashed, main then adds the same file: recut, main's notes.md kept, 1 replayed" "$(at_main x2 && [ "$(git -C "$T/x2" branch --show-current)" = "lead/$TODAY" ] && [ -f "$T/x2/notes.md" ] && [ "$(git -C "$T/x2" rev-list --count --no-merges origin/main..HEAD)" = 1 ] && echo 1)" "$ctx"
 # (R2) same-day recut: the copy is on lead/<today>, already pushed: the recut takes a new name, and the next start is stable
 (cd "$T/seed" && git pull -q origin main); copy sd "$TODAY"; records sd 8 500; sqpr sd "$(git -C "$T/sd" rev-parse HEAD)"; old=$(git -C "$T/sd" rev-parse HEAD)
 records sd 2 510; old=$(git -C "$T/sd" rev-parse HEAD); ss sd; b1=$(git -C "$T/sd" branch --show-current)
