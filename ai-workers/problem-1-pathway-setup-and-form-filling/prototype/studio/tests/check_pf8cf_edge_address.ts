@@ -9,6 +9,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ConfigRefused, loadPlatformConfig } from "../api/src/platform/config/settings.ts";
 import { signInAddressOf } from "../api/src/platform/identity/session/routes.ts";
+import { limitKeyOf } from "../api/src/platform/identity/session/sign-in.ts";
 
 const PORT = Number(process.argv[2] ?? 4561), BASE = `http://127.0.0.1:${PORT}`;
 const STUDIO = join(import.meta.dirname, "..");
@@ -26,6 +27,12 @@ ok("PF-8cf none fail: a forged first hop is not taken", signInAddressOf(rq(`6.6.
 ok("PF-8cf edge: a single hop (no CloudFront hop) falls back to the socket's address, never the forged value", signInAddressOf(rq("6.6.6.6"), "cloudfront") === "10.0.1.5");
 ok("PF-8cf edge: the header as a list of values reads the same", signInAddressOf({ headers: { "x-forwarded-for": [`6.6.6.6, ${viewer}`, edgeHop] }, ip: "10.0.1.5" }, "cloudfront") === viewer);
 ok("PF-8cf: no header at all gives the socket's address", signInAddressOf(rq(undefined), "cloudfront") === "10.0.1.5" && signInAddressOf(rq(undefined), "none") === "10.0.1.5");
+
+// ---- (1b) break M1: the per-address limits count an IPv6 /64 as one address (CloudFront brings IPv6 to the app)
+ok("PF-8cf limit key: two addresses in one IPv6 /64 share one counter", limitKeyOf("2001:db8::1") === limitKeyOf("2001:db8::2") && limitKeyOf("2001:db8::1") === "2001:db8:0:0::/64");
+ok("PF-8cf limit key: a long form and its short form share one counter", limitKeyOf("2001:0db8:0000:0000:abcd:0:0:1") === limitKeyOf("2001:db8::ffff"));
+ok("PF-8cf limit key fail: different /64s stay apart", limitKeyOf("2001:db8:0:1::1") !== limitKeyOf("2001:db8:0:2::1"));
+ok("PF-8cf limit key: IPv4 and IPv4-mapped addresses count as given", limitKeyOf("203.0.113.9") === "203.0.113.9" && limitKeyOf("::ffff:203.0.113.9") === "::ffff:203.0.113.9" && limitKeyOf("unknown") === "unknown");
 
 // ---- (2) the loader
 const local = { PLATFORM_ENVIRONMENT: "local" } as NodeJS.ProcessEnv;
@@ -54,7 +61,10 @@ ok("PF-8cf page: / answers the page with no-cache", page.status === 200 && page.
 const deep = await get("/firms/settings");
 ok("PF-8cf page: a deep link answers the page with no-cache, never immutable", deep.status === 200 && deep.body.includes('<div id="root">') && deep.cache === "no-cache", { status: deep.status, cache: deep.cache });
 const sign = await get("/sign/abc");
-ok("PF-8cf page: /sign/<token> keeps its no-referrer page and is no-cache", sign.status === 200 && sign.cache === "no-cache", { status: sign.status, cache: sign.cache });
+const signRef = (await fetch(`${BASE}/sign/abc`)).headers.get("referrer-policy");
+ok("PF-8cf page: /sign/<token> keeps its no-referrer page and is no-cache (break m3: the header is read)", sign.status === 200 && sign.cache === "no-cache" && signRef === "no-referrer", { status: sign.status, cache: sign.cache, signRef });
+const indexFile = await get("/index.html");
+ok("PF-8cf page: /index.html itself is no-cache too (break m2), never immutable", indexFile.status === 200 && indexFile.cache === "no-cache", { status: indexFile.status, cache: indexFile.cache });
 const api = await get("/api/health/live");
 ok("PF-8cf: /api answers keep their own headers (not given the page's no-cache or the assets' immutable)", api.status === 200 && !api.cache.includes("immutable"), { status: api.status, cache: api.cache });
 

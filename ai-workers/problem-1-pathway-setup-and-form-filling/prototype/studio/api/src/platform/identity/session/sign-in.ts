@@ -17,11 +17,14 @@
 //     - per address: 25 refused tries (target 50), then 429: wrong passwords, and codes once their attempt opened and
 //       is still live (a made-up, used or expired attempt is refused before any count);
 //     - per person: 10 wrong codes (target 20), then 429; per attempt: 5 wrong codes, then the attempt ends (M2, review M2).
-//   The address is the last X-Forwarded-For hop (the load balancer's, concept §2: the one trusted hop), else the socket's.
+//   The address is the last X-Forwarded-For hop (the load balancer's, concept §2: the one trusted hop), else the socket's;
+//   behind CloudFront the second-to-last (PF-8cf part 2, routes.ts signInAddressOf). The limits count an IPv6 /64 as one
+//   address (limitKeyOf, break M1).
 // * Every refusal of the password door answers no sooner than MIN_REFUSAL_MS after it arrived, so a known email and an
 //   unknown one take the same time (review M1, break M1); a refusal line is written only below the limits (m2).
 // * The password is never logged, stored or echoed (the test scans everything the process prints).
 // * Unconfirmed: no counsel. The Sample numbers above are not from the team's requirements (none name them).
+import { isIPv6 } from "node:net";
 import { Inject, Injectable } from "@nestjs/common";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -128,6 +131,17 @@ export class Tries {
 
 export const ATTEMPT_MS = 15 * 60_000, WINDOW_MS = 15 * 60_000;
 export const LIMITS = { emailAddress: 5, email: 25, address: 25, codesPerPerson: 10, codesPerAttempt: 5 } as const;
+/** PF-8cf part 2 (break M1): the key the per-address limits count by. An IPv6 address counts by its /64, the block one
+ *  home or server is usually given (Unconfirmed: allocation sizes vary), so a person cannot get fresh counters by changing
+ *  address inside it; CloudFront brings IPv6 to the app (deploy/cdk edge mode). IPv4, IPv4-mapped IPv6 and anything else
+ *  count by the address as given. The address itself, as recorded, is unchanged. */
+export const limitKeyOf = (address: string): string => {
+  const a = address.trim().toLowerCase().replace(/%.*$/, "");
+  if (!isIPv6(a) || /^::ffff:\d+\.\d+\.\d+\.\d+$/.test(a)) return address;
+  const [head, tail = ""] = a.split("::"), h = head ? head.split(":") : [], t = tail ? tail.split(":") : [];
+  const full = a.includes("::") ? [...h, ...Array(8 - h.length - t.length).fill("0"), ...t] : h;
+  return `${full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+};
 /** The least time a refused password answer takes (Sample), measured on the real clock, not the test clock. */
 export const MIN_REFUSAL_MS = 250;
 const settle = async (since: number) => { const left = MIN_REFUSAL_MS - (performance.now() - since); if (left > 0) await new Promise((r) => setTimeout(r, left)); };
@@ -182,7 +196,8 @@ export class SignInDoor {
 
   async password(input: unknown, address: string) {
     const since = performance.now(), box = this.sealer(), body = parseInput(SignInInput, input), now = this.clock.now();
-    const email = emailOf(body.email), password = body.password, pair = `${email}\u0000${address}`;
+    const email = emailOf(body.email), password = body.password, pair = `${email}\u0000${limitKeyOf(address)}`;
+    address = limitKeyOf(address); // the per-address counters count an IPv6 /64 as one (break M1)
     // Counted now, before any await (break M2): a success gives its tries back below.
     if (!this.byAddress.take(address, now)) { await settle(since); return slow(SIGN_IN_WORDS.slow); }
     const limited = !this.byEmailAddress.take(pair, now) || !this.byEmail.take(email, now);
@@ -205,6 +220,7 @@ export class SignInDoor {
   }
 
   async code(input: unknown, address = "unknown") {
+    address = limitKeyOf(address); // the per-address counters count an IPv6 /64 as one (break M1)
     const box = this.sealer(), body = parseInput(CodeInput, input), now = this.clock.now();
     let a: { s: string; u: string; st: "code" | "set-up"; x: number; n: string };
     try { a = JSON.parse(box.open(OWNER, body.attempt)); } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return refused(); throw e; }

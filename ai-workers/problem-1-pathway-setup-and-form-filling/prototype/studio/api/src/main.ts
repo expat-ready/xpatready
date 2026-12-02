@@ -258,7 +258,7 @@ async function main() {
     // PF-8cf part 2: a hashed build file under /assets/ never changes, so CloudFront and browsers keep it a year; a missing
     // one is a plain 404 that nobody caches (never the page, which CloudFront could keep under that name during a rolling
     // deploy); the page itself is revalidated every time (no-cache), so a new build is seen at once.
-    app.useStaticAssets(web, { index: false, dotfiles: "allow", setHeaders: (res: { setHeader(name: string, value: string): unknown }, path: string) => { if (/^[\\/]assets[\\/]/.test(path.slice(web.length))) res.setHeader("Cache-Control", "public, max-age=31536000, immutable"); } });
+    app.useStaticAssets(web, { index: false, dotfiles: "allow", setHeaders: (res: { setHeader(name: string, value: string): unknown }, path: string) => { const rel = path.slice(web.length); if (/^[\\/]assets[\\/]/.test(rel)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable"); else if (/^[\\/]index\.html$/.test(rel)) res.setHeader("Cache-Control", "no-cache"); } });
     const index = join(web, "index.html");
     app.getHttpAdapter().getInstance().get(/^\/assets\//, (_req: unknown, res: { status(code: number): unknown; setHeader(name: string, value: string): unknown; type(t: string): { send(body: string): unknown } }) => { res.status(404); res.setHeader("Cache-Control", "no-store"); res.type("text/plain").send("Not found"); });
     // C6.16 (challenge m1): the adult's link page sends no referrer (its token lives in the fragment, never sent anyway).
