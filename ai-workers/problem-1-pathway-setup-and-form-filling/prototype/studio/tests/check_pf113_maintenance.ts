@@ -200,7 +200,7 @@ try {
   const many = new MaintenanceCache(async () => { reads++; await new Promise((r) => setTimeout(r, 20)); return { on: false, messageEn: null, messageFr: null, estimatedEnd: null }; }, () => 0);
   const before = reads; await Promise.all([many.get(), many.get(), many.get()]);
   let hangT = 0; const hung = new MaintenanceCache(async () => { if (hangT > 0) return new Promise<never>(() => undefined); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => hangT, 50);
-  await hung.get(); hangT = REFRESH_MS; const t0 = Date.now(), hungOn = await hung.get(), waited = Date.now() - t0;
+  await hung.get(); hangT = REFRESH_MS; const t0 = Date.now(), hungOn = await Promise.race([hung.get(), new Promise<{ on: false }>((r) => setTimeout(() => r({ on: false }), 1000))]), waited = Date.now() - t0;   // a read with no time limit would wait here for ever: it fails after 1 s
   ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers off; concurrent callers share one read; a read that hangs counts as failed after its time limit (the last value, at once)",
     first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1 && hungOn.on && waited < 1000, { first, kept, keptAgain, none, reads, hungOn, waited });
   // ----------------------------------------------------------------------------------------------- turn off: MM5, MM1
