@@ -2,7 +2,7 @@
 
 current_lead: local_1fa67fc1-7e87-47a8-8ae5-dbe7e160b97e Lead 18 · 2 Dec 11:19 IST (took over from Lead 19 local_527a752e at 210k beyond the start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 13:02 IST: Lead 18 running (since 11:19). A569-A576 founder rows; 12 waiting lanes answered; #4497 #3411 #4592 #4610 labelled; switch block in RESUME. Standby: Lead 20 local_c34997d2. Works 74/110.
+updated: 2026-12-02 13:10 IST: ACCOUNT SWITCH cut. Lead 18 ended (check deleted, private-sync 3f3c933). Every planned start is in RESUME-ON-NEW-ACCOUNT.md, block 'Switch of 2 Dec midday', in order; #4497 first (guards red, E12). Works 74/110.
 
 
 ## Earlier hand-overs
@@ -46,4 +46,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, from 11:2x). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
+New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
