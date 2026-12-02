@@ -66,6 +66,10 @@ reg "$T/three.md" "${HEALTHY[@]}" \
 run "$T/three.md"
 ok "exit code = number of ACT lines" "$([ $rc = 4 ] && [ "$(grep -c '^ACT' <<<"$out")" = 4 ] && echo 1)" "exit $rc: $out"
 
+reg "$T/bold.md" '| 1 | Eta · partner | x | M4 | now | founder | **done**: sandbox key stored | 18 Nov · Google only |'
+out=$(python3 "$W" --file "$T/bold.md" --now "2026-12-02 09:00" 2>&1); rc=$?
+ok "a Status written **done** counts as done (A553: no daily alarm for a finished row)" "$([ $rc = 0 ] && echo 1)" "exit $rc: $out"
+
 echo 'no table here' > "$T/bad.md"; run "$T/bad.md"
 ok "a register with no table ACTs and exits 99" "$([ $rc = 99 ] && grep -q '^ACT outside: register' <<<"$out" && echo 1)" "exit $rc: $out"
 run "$T/missing.md"

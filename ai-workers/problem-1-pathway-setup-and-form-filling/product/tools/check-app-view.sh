@@ -124,8 +124,8 @@ r=$(stop lead $((NOW + 10 * 60)) "$C"); ok "the hook passes a check turn with a 
 r=$(stop lead $((NOW + 60 * 60)) "where are we?"); ok "another turn of the Lead stops freely" "$([ "$r" = pass ] && echo 1)" "got $r"
 r=$(stop screens $((NOW + 60 * 60)) "$C"); ok "a builder's copy is never blocked" "$([ "$r" = pass ] && echo 1)" "got $r"
 r=$(stop lead $((NOW + 60 * 60)) "Lead check (run lead-watch; read STATE Start here)"); ok "a check prompt wrapped in other words is still a check turn" "$([ "$r" = block ] && echo 1)" "got $r"
-rm -f "$T/lw"/lr167-blocks.*; seq4=""; for i in 1 2 3 4; do seq4="$seq4 $(stop lead $((NOW + 60 * 60)) "$C")"; done
-ok "B197 never loops: 3 blocks in one check turn, then the stop goes on (1 Dec: the Lead got stuck)" "$([ "$seq4" = " block block block pass" ] && echo 1)" "got$seq4"
+rm -f "$T/lw"/lr167-blocks.* "$T/lw"/b197-blocks.*; seq4=""; for i in 1 2 3 4; do seq4="$seq4 $(stop lead $((NOW + 60 * 60)) "$C")"; done
+ok "B197 never loops: 2 blocks in one check turn, then the stop goes on and stays on (1 Dec: the Lead got stuck; A572 cap 2)" "$([ "$seq4" = " block block pass pass" ] && echo 1)" "got$seq4"
 grep -q 'app-view-check.sh' "$TOOLS/lead-watch.sh"; ok "lead-watch.sh runs app-view-check.sh and counts its ACT lines" "$([ $? = 0 ] && echo 1)"
 git -C "$TOOLS" check-ignore -q "$PRODREL/state/app-view-latest.txt" 2>/dev/null || git -C "$(cd "$TOOLS/../../../.." && pwd)" check-ignore -q "$PRODREL/state/app-view-latest.txt"
 ok "state/app-view-latest.txt is gitignored" "$([ $? = 0 ] && echo 1)"

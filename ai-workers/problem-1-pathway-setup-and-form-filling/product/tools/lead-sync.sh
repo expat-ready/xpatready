@@ -38,8 +38,23 @@ case "$mode" in
     [ "$n" = 0 ] && { echo "copy   in sync with $M (E2)"; exit 0; }
     echo "ACT   Mac copy $n behind $M (E2): bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start, or start a new session (it syncs at start)"
     exit 1;;
+  auto)
+    # A572 (founder, 2 Dec: "why can't my lead always by default keep syncing to the main?"): lead-watch.sh, after its
+    # fetch: a lead/* branch behind origin/main with no changed tracked files gets origin/main merged in (never a rebase,
+    # reset, stash or recut mid-session); a conflict is aborted. Anything it will not do is the same ACT as behind, and
+    # never writes the refusal mark (a mid-session refusal must not lock the founder's prompts).
+    g rev-parse -q --verify "$M^{commit}" >/dev/null || { echo "ACT   Mac copy: $M is not readable here (E2): git fetch origin main"; exit 1; }
+    n=$(g rev-list --count "HEAD..$M")
+    [ "$n" = 0 ] && { echo "copy   in sync with $M (E2)"; exit 0; }
+    br=$(g branch --show-current 2>/dev/null)
+    case "$br" in lead/*) ;; *) echo "ACT   Mac copy $n behind $M on ${br:-a detached HEAD}, not a lead/* branch: not merged automatically (A572); bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start"; exit 1;; esac
+    g rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && { echo "ACT   Mac copy $n behind $M with a merge in progress: finish or abort it; the next check merges main in (A572)"; exit 1; }
+    [ -n "$(g status --porcelain --untracked-files=no 2>/dev/null)" ] && { echo "ACT   Mac copy $n behind $M with changed tracked files: commit them; the next check merges main in (A572)"; exit 1; }
+    if g merge -q --no-edit "$M" >/dev/null 2>&1; then echo "copy   merged $M ($n commit(s)) into $br automatically (A572); push it with the next records commit"; exit 0; fi
+    g merge --abort >/dev/null 2>&1
+    echo "ACT   Mac copy $n behind $M: merging it into $br conflicts (aborted, nothing changed; A572): merge by hand"; exit 1;;
   start) ;;
-  *) echo "usage: lead-sync.sh start|behind [dir]" >&2; exit 2;;
+  *) echo "usage: lead-sync.sh start|behind|auto [dir]" >&2; exit 2;;
 esac
 gd=$(g rev-parse --absolute-git-dir 2>/dev/null) || refuse "$D is not a git copy"
 MARK="$gd/lead-sync-refused"

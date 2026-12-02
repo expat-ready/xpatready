@@ -15,4 +15,4 @@ E12 gate|product/tools/lead-sync-gate.sh|s/^\[ -s "\$gd\/lead-sync-refused" \]/f
 E12 lift|product/tools/lead-sync.sh|s/^rm -f "\$MARK"/true/|check-lead-sync.sh
 E12 upstream|product/tools/session-start.sh|s/git fetch -q origin main 2>\/dev\/null; then/git fetch -q origin main ${up:+"$up"} 2>\/dev\/null; then/|check-lead-sync.sh
 E12 timeout|product/tools/lead-sync.sh|s/\${TO:+"\$TO" "\${SYNC_FETCH_S:-60}"}/timeout "${SYNC_FETCH_S:-60}"/|check-lead-sync.sh
-E12 watch|product/tools/lead-watch.sh|s/^lsb=\$(bash "\$TOOLS\/lead-sync.sh" behind/lsb=$(true "$TOOLS\/lead-sync.sh" behind/|check-lead-sync.sh'
+E12 watch|product/tools/lead-watch.sh|s/^lsb=\$(bash "\$TOOLS\/lead-sync.sh" "\${LEAD_SYNC_MODE:-auto}"/lsb=$(true "$TOOLS\/lead-sync.sh" "${LEAD_SYNC_MODE:-auto}"/|check-lead-sync.sh'

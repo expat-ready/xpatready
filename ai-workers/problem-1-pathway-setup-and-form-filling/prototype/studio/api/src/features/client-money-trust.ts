@@ -5,6 +5,9 @@
 // FO-7t part 3: the To move routes (TrustToMoveController) and the 25-day item on PF-14's job runner, armed when the app
 // starts only once a NotificationPort is bound (PF-18n's NOTIFICATION_PORT); without one it says so once in its log.
 // FO-7tm: the move of a client's money before a case to one of their cases (TrustMoveToCaseController).
+// R1.60 a2: Send asks the retainers module whether the version is still signed (gap G5, pgRetainerVersionSigned).
+// R1.60 b: the Owner's Yes prepares the deposit requests owed by retainers signed before it (R13), from the retainers
+// module's read (gap G3, pgSignedRetainers), with the Needs you item through PF-18n's NotificationPort when one is bound.
 import { Inject, Injectable, Optional, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
@@ -25,6 +28,8 @@ import { logPort } from "../platform/observability/log.ts";
 import { PgMoneyVisibility } from "../client-money/visibility-adapter.ts";
 import { DEPOSIT_LISTENER, prepareDepositOnSigning } from "../client-money/trust/on-signed.ts";
 import { onRetainerSigned } from "../front-office/retainers/signed-hooks.ts";
+import { pgRetainerVersionSigned, pgSignedRetainers } from "../front-office/retainers/signed-read.ts";
+import { TrustDocuments } from "../client-money/trust/documents.ts";
 import type { MailPort } from "../../../ports/mail.ts";
 import { auditEvent } from "../platform/audit/audit-event.ts";
 import { PlatformClock } from "../platform/identity/port.ts";
@@ -61,7 +66,9 @@ export class DepositOnSigning implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() { this.undo?.(); this.undo = null; }
 }
 export default { controllers: [TrustController, TrustToMoveController, TrustMoveToCaseController], providers: [
-  { provide: TrustMoney, useFactory: (db: Db, c: PlatformClock, mail?: MailPort) => new TrustMoney(db, auditEvent, { now: () => new Date(c.now()) }, mail ?? null, scopeOf(db)), inject: [Db, PlatformClock, { token: MAIL_PORT, optional: true }] },
+  { provide: TrustMoney, useFactory: (db: Db, c: PlatformClock, mail?: MailPort, notifications?: NotificationPort) => new TrustMoney(db, auditEvent, { now: () => new Date(c.now()) }, mail ?? null, scopeOf(db), new TrustDocuments(), pgRetainerVersionSigned,
+      { audit: auditEvent, notifications: (notifications ?? null) as never, signed: pgSignedRetainers }),
+    inject: [Db, PlatformClock, { token: MAIL_PORT, optional: true }, { token: NOTIFICATION_PORT, optional: true }] },
   { provide: TrustReads, useFactory: (db: Db) => new TrustReads(db, scopeOf(db)), inject: [Db] },
   { provide: TrustToMove, useFactory: (db: Db, c: PlatformClock) => new TrustToMove(db, auditEvent, { now: () => new Date(c.now()) }, scopeOf(db)), inject: [Db, PlatformClock] },
   { provide: TrustMoveToCase, useFactory: (db: Db) => new TrustMoveToCase(db, auditEvent, scopeOf(db)), inject: [Db] },

@@ -87,7 +87,7 @@ R1.28	1	Each purpose recorded with time, wording and source	confirmed	qa/reports
 R1.28	2	withdrawing one keeps the others	confirmed	qa/reports/2026-11-19-after-merge-r128.md	95fbf96bf	2026-11-19
 R1.28	3	a record is never edited, only superseded	confirmed	qa/reports/2026-11-19-after-merge-r128.md	95fbf96bf	2026-11-19
 R1.29	1	Adding a lead that matches name, email or phone warns before saving	confirmed	qa/reports/2026-11-26-qa1b.md	a1fd1b69	2026-11-26
-R1.29	2	merge keeps both histories, never automatic when either has a case or money	confirmed	qa/reports/2026-11-26-qa1b.md	a1fd1b69	2026-11-26
+R1.29	2	merge keeps both histories, never automatic when either has a case or money	confirmed	qa/reports/2026-12-01-capability-R1.48-R1.29-works.md	964b14c2	2026-12-01
 R1.29	3	a merge can be undone from the review list	confirmed	qa/reports/2026-11-26-qa1b.md	a1fd1b69	2026-11-26
 R1.30	1	Filter by stage, owner, source and date	confirmed	qa/reports/2026-11-20-r130-qa12.md	ce8e05b1	2026-11-20
 R1.30	2	the board moves a lead by drag and by keyboard	confirmed	qa/reports/2026-11-20-r130-qa12.md	ce8e05b1	2026-11-20
@@ -103,8 +103,8 @@ R1.33	3	two spellings of one number match as duplicates	confirmed	qa/reports/202
 R1.34	1	A holder of the key exports one person's data from every module in one file	not			
 R1.34	2	logged with who and why	not			
 R1.34	3	others refused	not			
-R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-11-30-capability-R1.35-R1.79.md	368c3320	2026-11-30
-R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-11-30-capability-R1.35-R1.79.md	368c3320	2026-11-30
+R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
+R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.36	1	A recipe sends at its time only to people with the purpose's consent	not			
 R1.36	2	message-many skips and counts those without	not			
 R1.36	3	switching a recipe off stops queued sends	not			
@@ -134,7 +134,7 @@ R1.46	1	The box saves	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc60
 R1.46	2	a field goes in from the picker	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc6017	2026-11-24
 R1.46	3	over the length limit refused with the limit	confirmed	qa/reports/2026-11-24-capability-R1.46.md	f0bc6017	2026-11-24
 R1.47	1	Every email on both sides uses the one layout with the firm's branding, checked on every send path	confirmed	qa/reports/2026-11-21-capability-R1.47-q4.md	bfd1b2de	2026-11-21
-R1.48	1	Each message shows Sent, Delivered, Bounced or Failed from the provider's test events	confirmed	qa/reports/2026-11-20-capability-R1.48-main.md	f0b4fb03	2026-11-20
+R1.48	1	Each message shows Sent, Delivered, Bounced or Failed from the provider's test events	confirmed	qa/reports/2026-12-01-capability-R1.48-R1.29-works.md	964b14c2	2026-12-01
 R1.48	2	a hard bounce stops sends to that address	confirmed	qa/reports/2026-11-20-capability-R1.48-main.md	f0b4fb03	2026-11-20
 R1.48	3	the from-name is the firm's	confirmed	qa/reports/2026-11-20-capability-R1.48-main.md	f0b4fb03	2026-11-20
 R1.49	1	A send without the purpose's consent refused before it leaves, on every path (fail case each)	confirmed	qa/reports/2026-11-21-capability-r149.md	56275477	2026-11-21
@@ -161,9 +161,9 @@ R1.56	3	totals in integer cents	confirmed	qa/reports/2026-11-30-capability-R1.56
 R1.57	1	A client pays by card through the firm's own account in test mode	not			
 R1.57	2	the money is booked to operating, never trust (P-567)	not			
 R1.57	3	a failed card leaves the invoice unpaid with the reason	not			
-R1.58	1	Every payment is trust or operating (the database refuses neither)	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
-R1.58	2	a client's trust balance never goes below zero through a payment out, a transfer or a move (fail case)	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
-R1.58	3	a reversal of a payment recorded by hand is always accepted and may take it below zero, and the party then shows red on the shortfall list (P-634, P-653 (2))	confirmed	qa/reports/2026-11-30-capability-R1.55-R1.58.md	7d129dff	2026-11-30
+R1.58	1	Every payment is trust or operating (the database refuses neither)	confirmed	qa/reports/2026-12-01-capability-R1.58.md	b470b7d37	2026-12-01
+R1.58	2	a client's trust balance never goes below zero through a payment out, a transfer or a move (fail case)	confirmed	qa/reports/2026-12-01-capability-R1.58.md	b470b7d37	2026-12-01
+R1.58	3	a reversal of a payment recorded by hand is always accepted and may take it below zero, and the party then shows red on the shortfall list (P-634, P-653 (2))	confirmed	qa/reports/2026-12-01-capability-R1.58.md	b470b7d37	2026-12-01
 R1.58	4	earned trust money is on "to move" until moved. Unconfirmed: no counsel	not			
 R1.59	1	Integer cents with currency	confirmed	qa/reports/2026-11-20-capability-R1.59.md	ff699741	2026-11-20
 R1.59	2	tax rounded per line by one stated rule	confirmed	qa/reports/2026-11-20-capability-R1.59.md	ff699741	2026-11-20
@@ -203,7 +203,7 @@ R1.76	3	another firm's lines never appear	confirmed	qa/reports/2026-11-30-capabi
 R1.76	4	judged on the checklist row's words (no BACKLOG row)	confirmed	qa/reports/after-merge-20261129-1609.md	fb0e6f508	2026-11-29
 R1.77	1	Submission number and UCI recorded (C8.2)	confirmed	qa/reports/2026-11-18-rescore-g-l.md	c66a41c96	2026-11-20
 R1.77	2	a case decided, withdrawn, closed and reopened with audit lines (CS-C1)	confirmed	qa/reports/2026-11-18-rescore-g-l.md	c66a41c96	2026-11-20
-R1.79	1	Dashboards for the front office, cases and the firm read from the records, within the person's rights	confirmed	qa/reports/2026-11-30-capability-R1.35-R1.79.md	0cd78157	2026-11-30
+R1.79	1	Dashboards for the front office, cases and the firm read from the records, within the person's rights	confirmed	qa/reports/2026-12-01-capability-R1.79.md	ed969dc37	2026-12-01
 R1.80	1	Each applicant's IRCC forms fill from one set of answers (C7.1, C7.8), pass IRCC's own Validate with barcodes matching (C7.2), BK-10, BK-16, BK-22 to BK-24 merged	confirmed	qa/reports/2026-11-19-qa6-after-merge/r180-reader-3.md	4a4b6bc0	2026-11-19
 R1.80	2	judged on the checklist row's words	confirmed	qa/reports/2026-11-19-qa6-after-merge/r180-reader-3.md	4a4b6bc0	2026-11-19
 R1.82	1	As C7.6, C7.10, C8.3	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
@@ -212,9 +212,9 @@ R1.84	1	As M2's rows (60/60 Works)	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11
 R1.85	1	A privacy request is logged and worked to an outcome within its time	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.85	2	a legal hold stops deletion	confirmed	qa/reports/2026-11-26-capability-R1.85-works-qa2.md	0c47ce72	2026-11-26
 R1.86	1	A breach is recorded with its assessment and the firms notified, each with time and words	confirmed	qa/reports/2026-11-25-capability-R1.86-works-qa9.md	a9269080	2026-11-25
-R1.87	1	Every read of a firm's data by our staff writes who, when and why	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
-R1.87	2	the firm sees those lines	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
-R1.87	3	nobody can remove one	confirmed	qa/reports/2026-12-01-capability-R1.87.md	1cecb10c	2026-12-01
+R1.87	1	Every read of a firm's data by our staff writes who, when and why	confirmed	qa/reports/2026-12-01-capability-R1.87-works.md	fac7ed0f	2026-12-01
+R1.87	2	the firm sees those lines	confirmed	qa/reports/2026-12-01-capability-R1.87-works.md	fac7ed0f	2026-12-01
+R1.87	3	nobody can remove one	confirmed	qa/reports/2026-12-01-capability-R1.87-works.md	fac7ed0f	2026-12-01
 R1.88	1	An Owner or Admin filters by person, record and date and exports	confirmed	qa/reports/2026-11-22-capability-R1.88.md	f198c943	2026-11-22
 R1.88	2	other roles refused	confirmed	qa/reports/2026-11-22-capability-R1.88.md	f198c943	2026-11-22
 R1.89	1	Plans, prices and trial read from the plan table (no number typed into the page)	confirmed	qa/reports/2026-11-22-capability-R1.89-works.md	71984ae8	2026-11-22
@@ -272,8 +272,8 @@ R1.109	3	the list filters by state	confirmed	qa/reports/2026-11-19-gate-a-night.
 R1.110	1	Method, document type, issuing country and expiry recorded with who and when	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
 R1.110	2	an expired document refused as the basis	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
 R1.110	3	shown on the client	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
-R1.111	1	The statement's running balance equals the ledger	not			
-R1.111	2	a period export sums to the same totals	not			
+R1.111	1	The statement's running balance equals the ledger	confirmed	qa/reports/2026-12-01-capability-R1.111.md	8341072f	2026-12-01
+R1.111	2	a period export sums to the same totals	confirmed	qa/reports/2026-12-01-capability-R1.111.md	8341072f	2026-12-01
 R1.112	1	A video booking carries the host's provider link in the confirmation and invite	not			
 R1.112	2	a change keeps or replaces it	not			
 R1.112	3	none for in-person types	not			

@@ -71,19 +71,17 @@ print(n)' "$tp" 2>/dev/null)
       exit 0; fi
   fi
   out=$(bash "$(dirname "$0")/app-view-check.sh" --stale-only 2>&1)
-  # B197 escape (1 Dec, founder: "it gets stuck"): like LR-167 above, after 3 blocks in one turn the stop goes on with a
-  # message, so a page that cannot be read (signed out, browser not reached) never loops the Lead forever.
-  bc="$cnt.b197"
-  if [ -n "$out" ]; then
-    b=$(( $(cat "$bc" 2>/dev/null || echo 0) + 1 )); mkdir -p "${bc%/*}" 2>/dev/null; echo "$b" > "$bc" 2>/dev/null
-    if [ "$b" -le 3 ]; then
-      jq -n --arg r "$out" '{decision:"block",reason:("Rule B197: this is a 30-minute check and the app view is stale (founder A110). Fix: read every lane before you stop.\n" + $r + "\nIf the page cannot be read, save its UNREADABLE line and ask the founder to sign in.")}'
-      exit 0; fi
-    rm -f "$bc" 2>/dev/null
-    gave="${gave:+$gave }B197: this check turn ends with a stale app view after 3 blocks. Tell the founder now: the app view could not be read (P-388)."
-    jq -n --arg m "$gave" '{systemMessage:$m}'; exit 0
+  # A572 (founder, 2 Dec: blocks too often): B197 blocks at most twice in one check turn (its own counter, keyed like
+  # LR-167's), then the stop goes on with a message to tell the founder the lanes were not read (never a loop).
+  bc="${fc%/*}/b197-blocks.$(printf '%s' "$tp" | cksum | cut -d' ' -f1).${pos:-0}"
+  if [ -z "$out" ]; then rm -f "$bc" 2>/dev/null
+  else bn=$(( $(cat "$bc" 2>/dev/null || echo 0) + 1 )); mkdir -p "${fc%/*}" 2>/dev/null; echo "$bn" > "$bc" 2>/dev/null
+    if [ "$bn" -gt "${B197_MAX:-2}" ]; then out="";   # the counter stays: later stops in this turn pass too (review on #4619)
+      gave="${gave:+$gave; }B197: this check ends with the app view still stale after ${B197_MAX:-2} blocks. Tell the founder: lanes were not read this check (A572)."; fi
   fi
-  rm -f "$bc" 2>/dev/null
+  if [ -n "$out" ]; then
+    jq -n --arg r "$out" '{decision:"block",reason:("Rule B197: this is a 30-minute check and the app view is stale (founder A110). Fix: read every lane before you stop.\n" + $r + "\nIf the page cannot be read, save its UNREADABLE line and ask the founder to sign in.")}'
+    exit 0; fi
   # LR-154 (founder A430, 27 Nov: "You should be reminding me if you're not able to manage these"): a saved app view that
   # says UNREADABLE (signed out, the call refused, the browser not reached) needs a PushNotification to the founder in this
   # same turn, with the sign-in URL. The turn's tool calls are read from the transcript after the turn's prompt.

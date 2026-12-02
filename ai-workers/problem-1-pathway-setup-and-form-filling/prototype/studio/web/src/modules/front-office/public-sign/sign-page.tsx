@@ -4,13 +4,16 @@
 // frame (the door's session link: the fake's stand-in page on a copy, FO-6v's vendor later, held P-561), and Decline with
 // an optional reason (FO-5d (1)). An ended link shows the door's sentence and nothing to press (BR-6); an unknown or
 // tampered one the one "This link does not work." with no firm (BR-7). Every refusal sentence is the door's.
+// FO-6j (R1.61, j_61 W4-W7): once signed, the same link shows the client's invoice (number, amount due) and Pay, which asks
+// the door for FO-7c part 2a's pay link and opens its hosted payment page (or shows the firm's offline details when the
+// card is not offered); once paid, the door's "used" sentence and nothing to press.
 // Sample words; legal points (consent, decline): Unconfirmed: no counsel.
 import * as React from "react";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Textarea } from "@/components/ui/controls";
 import { Loading } from "../sales/loading";
-import { CodeSent, Consented, Declined, door, isProblem, LOST, NO_ANSWER, untilServer, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Problem, type Waiting } from "./contract";
+import { CodeSent, Consented, Declined, door, Hosted, isProblem, LOST, NO_ANSWER, payDoor, PayLink, untilServer, NOT_WORK, REASON_MAX, reasonCount, Session, State, Verified, type Offline, type Problem, type ToPay, type Waiting } from "./contract";
 import { SignFrame } from "./frame";
 
 type Step = "resume" | "code-ask" | "code-enter" | "consent" | "frame";
@@ -19,6 +22,7 @@ type View =
   | { kind: "not-found" }
   | { kind: "error"; message: string }
   | { kind: "ended"; state: string; message: string; firm: string }
+  | { kind: "pay"; p: ToPay }
   | { kind: "waiting"; w: Waiting; step: Step; url?: string; expiresAt?: string };
 const RENEW_MIN_MS = 60_000, RENEW_MAX_MS = 570_000;
 const POLL_MS = 10_000, POLL_MAX_MS = 60_000;   // 6 reads a minute while the frame is shown, under the door's 30 per link; a failure doubles the wait (challenge M3)
@@ -34,7 +38,7 @@ function endedBy(p: Problem, firm: string): View | null {
 async function resolve(token: string): Promise<View> {
   try {
     const s = await door(token, "", State);
-    return s.state === "WAITING" ? { kind: "waiting", w: s, step: "resume" } : { kind: "ended", state: s.state, message: s.message, firm: s.firm };
+    return s.state === "WAITING" ? { kind: "waiting", w: s, step: "resume" } : s.state === "TO_PAY" ? { kind: "pay", p: s } : { kind: "ended", state: s.state, message: s.message, firm: s.firm };
   } catch (e) {
     const p = isProblem(e) ? e : null;
     return p?.status === 404 ? { kind: "not-found" } : { kind: "error", message: p?.detail ?? NO_ANSWER };
@@ -63,7 +67,7 @@ export function SignPage() {
   const waiting = first.data?.kind === "waiting" ? first.data.w : null;
   const probe = useQuery({ queryKey: ["sign-door", token, "resume"], queryFn: () => resume(token, waiting!), enabled: !!waiting && !own, ...once });
   const view: View = own ?? (waiting && probe.data ? probe.data : first.data) ?? { kind: "loading" };
-  const firm = view.kind === "waiting" ? view.w.firm : view.kind === "ended" ? view.firm : undefined;
+  const firm = view.kind === "waiting" ? view.w.firm : view.kind === "ended" ? view.firm : view.kind === "pay" ? view.p.firm : undefined;
   const load = React.useCallback(async () => {
     setView({ kind: "loading" });
     const v = await resolve(token);
@@ -73,6 +77,7 @@ export function SignPage() {
   if (view.kind === "loading") return <SignFrame title="Your agreement"><Loading label="Loading your agreement" rows={3} /></SignFrame>;
   if (view.kind === "not-found") return <SignFrame title={NOT_WORK}><Plain state="not-found" text={NOT_WORK} /></SignFrame>;
   if (view.kind === "error") return <SignFrame title="Your agreement"><Plain state="error" text={view.message} /></SignFrame>;
+  if (view.kind === "pay") return <SignFrame firm={firm} title="Pay your invoice"><PayView token={token} p={view.p} setView={setView} reload={load} /></SignFrame>;
   if (view.kind === "ended") return <SignFrame firm={firm} title={view.message}><Plain state={view.state.toLowerCase()} text={view.message} firm={firm} /></SignFrame>;
   return (
     <SignFrame firm={firm} title={`Sign your ${view.w.document}`}>
@@ -245,6 +250,7 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: {
         try {
           const s = await door(token, "", State);
           wait = POLL_MS;
+          if (!stop && s.state === "TO_PAY") { stop = true; setView({ kind: "pay", p: s }); return; }   // FO-6j: signed, the invoice to pay next
           if (!stop && s.state !== "WAITING") { stop = true; setView({ kind: "ended", state: s.state, message: s.state === "SIGNED" ? `${s.message} You can close this page.` : s.message, firm: s.firm }); return; }
         } catch (e) {
           if (!stop && isProblem(e) && e.status === 404) { stop = true; setView({ kind: "not-found" }); return; }
@@ -263,6 +269,75 @@ function FrameStep({ token, url, expiresAt, firm, setView, onRenew, onEnded }: {
       <iframe src={url} title="Signing page" referrerPolicy="no-referrer" className="h-[70vh] min-h-96 w-full rounded-lg border border-border bg-white" data-signing-frame />
       <p className="text-sm"><a href={url} target="_blank" rel="noopener noreferrer" className="text-text-link underline">Open the signing page in a new tab</a> if it does not show above.</p>
     </>
+  );
+}
+
+/** FO-6j: the Pay step. The door's sentence (signed; the invoice and the amount), the invoice in a line, and one Pay
+ *  button: it asks the door for the pay link, then the pay door for its hosted page, and goes there. A refusal that ends
+ *  the link (used, expired) changes the page; the card not offered shows the firm's offline details or contact line. */
+function PayView({ token, p, setView, reload }: { token: string; p: ToPay; setView: (v: View) => void; reload: () => Promise<void> }) {
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [offline, setOffline] = React.useState<Offline | null>(null);
+  const h = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => { h.current?.focus(); }, []);
+  // Break m8: Back from the hosted payment page may restore this page from the browser's cache with Pay still busy.
+  React.useEffect(() => { const back = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false); }; window.addEventListener("pageshow", back); return () => window.removeEventListener("pageshow", back); }, []);
+  const amount = `${p.invoice.currency} ${p.invoice.amountDue}`;
+  const pay = async () => {
+    // Break m5: no card here (the firm's account, or none on this server): Pay shows the firm's own way to pay at once,
+    // with no call, so nothing is bound and no card page is promised.
+    if (!p.card.offered) { setOffline(p.offline ?? { message: "Online payment is not available right now.", details: null, contact: `Please contact ${p.firm} to arrange payment.`, reference: p.invoice.number }); return; }
+    setBusy(true); setError(null);
+    let link: { payDoor: string } | null = null;
+    try {
+      link = await door(token, "/pay", PayLink, { invoice: p.invoice.number });   // break M4: only the invoice shown
+      const hosted = await payDoor(`${link.payDoor}/session`, Hosted);
+      window.location.assign(hosted.url);
+    } catch (e) {
+      const q: Problem = isProblem(e) ? e : { status: 0, fields: {} };
+      setBusy(false);
+      if (q.offline) { setOffline(q.offline); return; }
+      if (q.status === 0) { setError(LOST); return; }
+      // The signing door's own refusal that ends the link (used, replaced, expired) changes the page; any other refusal,
+      // and every refusal from the pay door (a 404 there is the pay link's, not this link's: break m7), re-reads this
+      // link's state, so the page shows what is true now (break m2: the invoice changed under the click).
+      const v = link ? null : endedBy(q, p.firm);
+      if (v) { setView(v); return; }
+      // Break m10: only a 404 or 409 means the link or its invoice changed; a 429 or a server error keeps the page and says why.
+      if (q.status === 404 || q.status === 409) { await reload(); return; }
+      setError(q.detail ?? LOST);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-6" data-sign-state="to_pay">
+      <h1 ref={h} tabIndex={-1} className="text-xl font-semibold outline-none [overflow-wrap:anywhere]"><Said text={p.message} firm={p.firm} /></h1>
+      <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm" aria-label="Steps">
+        <li className="text-text-muted line-through decoration-1">1. Sign<span className="sr-only"> (done)</span></li>
+        <li aria-current="step" className="font-semibold text-text">2. Pay</li>
+      </ol>
+      <section aria-labelledby="pay-step" className="flex flex-col gap-4 rounded-lg border border-border bg-surface-raised p-4" data-pay-step>
+        <h2 id="pay-step" className="text-base font-semibold">Pay</h2>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dt className="text-text-muted">Invoice</dt><dd data-invoice-number>{p.invoice.number}</dd>
+          <dt className="text-text-muted">Amount due</dt><dd className="font-semibold" data-amount-due>{amount}</dd>
+        </dl>
+        {offline ? (
+          <div role="status" className="flex flex-col gap-2 text-sm" data-pay-offline>
+            <p className="font-medium">{offline.message}</p>
+            {offline.details ? <p className="whitespace-pre-line [overflow-wrap:anywhere]">{offline.details}</p> : null}
+            {offline.contact ? <p className="[overflow-wrap:anywhere]">{offline.contact}</p> : null}
+            <p>Reference: {offline.reference}</p>
+          </div>
+        ) : (
+          <>
+            <p className="text-sm">{p.card.offered ? "You pay by card on a secure payment page. This page does not see your card." : `Pay shows how ${p.firm} takes payment.`}</p>
+            {error ? <p role="alert" className="text-sm text-text-danger">{error}</p> : null}
+            <div><Button size="lg" onClick={() => void pay()} busy={busy}>Pay {amount}</Button></div>
+          </>
+        )}
+      </section>
+    </div>
   );
 }
 
