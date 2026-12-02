@@ -50,6 +50,16 @@ export type UploadDoorRegistration = {
   onClean?(tx: Prisma.TransactionClient, file: ScannedFile): Promise<void>;
 };
 
+/** PF-F3 part 2a (break B1 on #4610): the top folders upload doors keep their files in, process-wide. The rail stores a
+ *  file's bytes before it writes its plat_file row (and keeps them for a retry when the door's onComplete fails with a
+ *  5xx), so for a moment, or until the retry, an upload has bytes and no row. The scan gate treats a file with no row in
+ *  one of these folders as still being checked, never as a file the platform wrote. A folder is recorded when a door
+ *  registers (its keyOf, asked once with an empty target) and again each time the rail works out a key (keyFor). */
+const UPLOAD_ROOTS = new Set<string>();
+const rootOf = (key: string) => key.split("/")[0]!;
+/** True when `key` lies in a folder an upload door keeps its files in. */
+export function isUploadKey(key: string): boolean { return UPLOAD_ROOTS.has(rootOf(key)); }
+
 export class UploadDoorTaken extends Error {
   constructor(door: string) { super(`upload door ${door} is already registered (one registration per door)`); this.name = "UploadDoorTaken"; }
 }
@@ -63,6 +73,7 @@ export class UploadDoors {
     if (this.#doors.has(door)) throw new UploadDoorTaken(door);
     if (!reg.allowedKinds.length) throw new Error(`upload door ${door}: allow at least one kind`);
     this.#doors.set(door, Object.freeze({ ...reg, allowedKinds: Object.freeze([...reg.allowedKinds]) }));
+    try { UPLOAD_ROOTS.add(rootOf(FileKey.parse(reg.keyOf({}, "0".repeat(32))))); } catch { /* a keyOf that needs a target: recorded at its first keyFor */ }
   }
 
   get(door: string | null | undefined): Readonly<UploadDoorRegistration> | undefined {
@@ -71,7 +82,9 @@ export class UploadDoors {
 
   /** The door's key, checked as a FilesPort key (a door cannot reach outside its firm's folder). */
   keyFor(door: UploadDoor, target: UploadTarget, uploadId: string): string {
-    return FileKey.parse(this.#doors.get(door)!.keyOf(target, uploadId));
+    const key = FileKey.parse(this.#doors.get(door)!.keyOf(target, uploadId));
+    UPLOAD_ROOTS.add(rootOf(key));   // before the rail stores a byte under it (break B1)
+    return key;
   }
 }
 
