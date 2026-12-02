@@ -56,3 +56,28 @@ export function fakeRetainerVersionSigned(): FakeRetainerVersionSigned {
     unsign(firmId, v) { signed.delete(key(firmId, v)); },
   };
 }
+
+/** R1.60 part b, gap G3 (rules.md R13; AG-6-61 §5.13): the signed retainers of a firm, for the deposit requests owed when
+ *  the Owner answers trust Yes after they were signed. One row per retainer whose current version is signed (every
+ *  signer and the firm e-signed it, or it was signed on paper), a retainer (never a consultation agreement), whose first
+ *  fee row is "On signing" with an amount: its facts as the signing told them (`RetainerSigned` less the actor, which is
+ *  the Owner who answered), and the deposit row's own id. The front office cannot see client money: which of them already
+ *  has a request, or a deposit row already billed, is client money's to drop (client-money/trust/on-signed.ts). Read in
+ *  the caller's transaction. Fake and adapter pass one contract test (check_r160_deposit_catch_up). */
+export const SignedOpen = z.strictObject({ signed: RetainerSigned.omit({ actor: true }), depositRowId: Uuid });
+export type SignedOpen = z.infer<typeof SignedOpen>;
+export interface SignedRetainersPort<Tx = unknown> {
+  signedUnrequested(tx: Tx, firmId: string): Promise<SignedOpen[]>;
+}
+export type FakeSignedRetainers = SignedRetainersPort<unknown> & { add(firmId: string, open: SignedOpen): void };
+/** In memory: the signed retainers a test names, per firm, in the order added; the same rules as the adapter's read. */
+export function fakeSignedRetainers(): FakeSignedRetainers {
+  const rows: { firmId: string; open: SignedOpen }[] = [];
+  return {
+    async signedUnrequested(_tx, firmId) {
+      return rows.filter((r) => r.firmId.toLowerCase() === firmId.toLowerCase() && r.open.signed.kind === "RETAINER" && r.open.signed.fees[0]?.when === "ON_SIGNING" && r.open.signed.fees[0].amountMinor !== null && BigInt(r.open.signed.fees[0].amountMinor) > 0n)
+        .map((r) => SignedOpen.parse(r.open));
+    },
+    add(firmId, open) { rows.push({ firmId, open: SignedOpen.parse(open) }); },
+  };
+}
