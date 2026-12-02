@@ -48,6 +48,10 @@ export function PayFromTrustPanel({ open, onOpenChange, invoiceId, number, curre
     else if (open) setAvailable(availableMinor);
     was.current = open;
   }, [open, availableMinor, dueMinor]);
+  // Focus moves to the question or the refusal once it is on screen. A frame request raced React's commit after the awaited
+  // request (the box was not there yet, so focus stayed nowhere: about 1 run in 3 of P5).
+  React.useEffect(() => { if (ask) askBox.current?.focus(); }, [ask]);
+  React.useEffect(() => { if (problem || unsure) problemBox.current?.focus(); }, [problem, unsure]);
   const where = caseLabel ? `for case ${caseLabel}` : "before a case";
 
   const pay = async (answer?: Ask) => {
@@ -71,8 +75,7 @@ export function PayFromTrustPanel({ open, onOpenChange, invoiceId, number, curre
       onOpenChange(false);
     } catch (x) {
       if (x instanceof StaffApiError && (x.problem.code === "UNCLEARED" || x.problem.code === "DUPLICATE")) {
-        setAsk({ code: x.problem.code, words: x.message, duplicateOf: x.problem.duplicateOf });
-        requestAnimationFrame(() => askBox.current?.focus());
+        setAsk({ code: x.problem.code, words: x.message, duplicateOf: x.problem.duplicateOf });   // focus: the effect below
       } else {
         setAsk(null);
         if (x instanceof StaffApiError && x.status < 500) {
@@ -80,7 +83,6 @@ export function PayFromTrustPanel({ open, onOpenChange, invoiceId, number, curre
           setError(x.field("amountMinor") ? `Enter an amount in ${currency} up to ${money(most, currency)}.` : undefined);
           setProblem(x.message);
         } else setUnsure(true);   // no answer or a 5xx: it may have been paid (review I2)
-        requestAnimationFrame(() => problemBox.current?.focus());
         // a refusal may mean the money or the invoice changed (another tab, another person): read it again
         await qc.invalidateQueries({ queryKey: ["fo", "money"] });
       }

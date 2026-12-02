@@ -70,6 +70,7 @@ Mutation: the payer name with no wrap (pay-from-trust.tsx as at 1b178b0bf) -> te
 **Breaker** (Opus, on 1b178b0bf: Approve, 0 Blocker, 0 Major, 2 Minor; `product/screens/fo-7s-money/break-report-fo7s3b-p1b.md`), both fixed with a test that failed first:
 * m1: a "Pay anyway" for CAD 10.00 that never reached the server still counted when the amount became CAD 50.00. Changing the amount now drops every answer, so the server asks again (P12).
 * m2: a 100-letter payer name with no space ran past the panel's edge. It now wraps (P13).
+* Found while re-running after the merge of main: focus did not reach the question in about 1 run in 3 (P5 red). A frame request raced React's commit after the awaited request. Focus now moves in an effect once the question or the refusal is on screen. P5 now waits up to 2 s for focus and doesn't read it at once. 4 runs in a row: 35/35.
 
 **Questions for the tech lead**
 1. **Question for the tech lead: an API line in a screens row.** The row's Touch list names only web files. Pay from trust needs the "available" figure and `allowedActions` (gaps G6 and G22, named in part 1a's PR #3805 as FO-7q additions). I added both here (3 small API changes, about 20 lines, no schema, read-only) rather than open a separate FO-7q row first. My recommendation: accept them in this PR. Pay from trust's limit rule then lives in one place (`money-out.ts`), and a split would leave a screen with nothing to read.

@@ -215,8 +215,10 @@ try {
   await setAmount(loserPage, "50.00"); await loserPage.locator("[data-pay-trust-save]").click();
   await loserPage.locator("[data-pay-trust-ask]").waitFor({ timeout: 30_000 });
   const ask5 = await loserPage.locator("[data-pay-trust-ask-words]").innerText(), before5 = withdrawals(INVB);
+  // the panel moves focus on the next frame: wait for it (up to 2 s) rather than read it at once
+  const focus5 = await loserPage.waitForFunction(() => document.activeElement?.matches("[data-pay-trust-ask]"), undefined, { timeout: 2_000 }).then(() => true, () => false);
   ok("R1.58 FO-7s3b-1b P5 pass: CAD 50.00 again within 2 minutes asks \"… a moment ago. Pay it again?\" and focus moves to the question",
-    /CAD 50\.00 was paid from trust on INV-\S+ a moment ago\. Pay it again\?/.test(ask5) && (await loserPage.locator("[data-pay-trust-ask]").evaluate((el) => el === document.activeElement)), ask5);
+    /CAD 50\.00 was paid from trust on INV-\S+ a moment ago\. Pay it again\?/.test(ask5) && focus5, { ask5, focus5 });
   ok("R1.58 FO-7s3b-1b P5 fail: nothing is written before \"Pay again\" (two withdrawals: 1,000.00 and 50.00)", before5 === "2 105000", before5);
   await loserPage.locator("[data-pay-trust-confirm]").click();
   await toast(loserPage, /Paid from trust: CAD 50\.00 · Balance due: CAD 900\.00/);
