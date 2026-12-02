@@ -1,0 +1,3 @@
+Entry points: AUD-1c part 1: `audit/canonical.ts` `canonicalLine`, `canonicalJson`, `canonicalNumber`, `entryHash`, `GENESIS_HASH` (the canonical form 'xr-audit-chain/1', also as SQL `aud_event_canonical`); `audit/chain/verify.ts` `verifyChain(db, chainKey, after?)` (read-only; gap, link or hash, the failing range) and `chainKeys(db)`. The insert trigger `aud_event_chain` chains every line per firm, 'platform' and 'sample:<demo workspace>' (seq with no gap under a per-chain lock; SHA-256 over the line before's hash).
+Tables: auditEvent (AUD-1c: chain_key, seq, prev_hash, entry_hash, @ignore in the client; unique (chain_key, seq))
+Tests: tests/check_aud1c_chain.ts
