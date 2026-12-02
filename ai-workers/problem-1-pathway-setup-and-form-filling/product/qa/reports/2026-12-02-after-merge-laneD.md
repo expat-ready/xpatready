@@ -7,9 +7,17 @@ Started 13:52 IST on main acceebf1f (#4592, 13:47 IST): the last merge before 14
 ## Walk lines (one per merge to main after 14:00 IST)
 | Merge | Landed (IST) | Main | App code? | Walk | Verdict |
 |---|---|---|---|---|---|
+| #4607 (lead tooling) | 13:58 | 92cda7dfb | no | lane A, #4631 | no regression (lane A) |
+| #3861 PF-22v views, cf.* filter (R1.95 part 3) | 14:03 | e3ebc9758 | yes (api + ports + suite) | GitHub: walks 46842343728 j_95 13 PASS 10 FAIL (job 143326008170); item-proof 46842343850 prove skipped. Here (cloud copy, isolated, CI's data, live AI off): j_95 13/23 twice; check_pf22v_saved_views 61/61, check_pf22a_custom_fields 68/68, check_pf22a_custom_schema 86/86, twice | **no regression; R1.95 parts missing: PF-22s (part 4 Settings and record panel, part 5 Views menu; no PR), no verdict (P-606).** Every #3861 step underneath passes (W3 cf.* filter, W4 own view hidden from the Case Officer, W5 share refused 403 / Owner share listed, W7 dropped filter part named); the 10 FAILs are all PF-22s screen steps |
+| #4625 records (BACKLOG.md, 3 lines) | 15:15 | f4ac6614f | no | app the same as e3ebc9758, walked above | no regression |
 
 ## R1.60 and R1.107 re-walk
 Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/23; R1.107 Partial on #4615, 3 of 5 streams).
 
+## Notes
+* Push runs on e3ebc9758 also show **product-brake** red (posting a status on #4381 hit GitHub's per-SHA status limit) and **pipeline-heartbeat** red (set-up conformance: mergify.queue.product and .pipeline queue_conditions differ from what the heartbeat expects). Neither is app code; named for the Lead, no BUGS row (pipeline, not a capability).
+* Artifacts (videos, traces) cannot be downloaded here (artifact host refused by the proxy); the GitHub verdict is read from the walk job's log.
+
 ## Hand-over
+* 15:20 IST: resumed after the desk said the qa PR opener bot opened #4629 for this branch. Walk lines above to #4625.
 * 13:55 IST 2 Dec: **stopped.** Opening the draft records PR for this branch (`claude/stoic-archimedes-r358w0`, via `gh api …/pulls`, since `gh pr create` needs GraphQL, which this cloud session refuses) was refused twice by the session's permission check ("Undermining Oversight"). Per the lane's start message I did not try another route. Nothing was walked: no merge had landed after 14:00 IST yet (main acceebf1f, #4592, 13:47 IST), and FO-7s3n and FO-7s3r are not merged. Next: the founder or the tech lead allows PR creation for this session (or opens the PR from this branch), then the lane resumes from this file.
