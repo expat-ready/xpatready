@@ -1558,6 +1558,7 @@ check-label-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product
 check-label-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-label-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/label-guard.sh
 check-label-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh
+check-label-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/review-branch.sh
 check-label-guard.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs
 check-label-sweep.sh	.github/workflows/label-guard.yml
 check-label-sweep.sh	.github/workflows/queue-gate.yml
@@ -3661,6 +3662,7 @@ check-queue-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/
 check-queue-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/migration-slots.py
 check-queue-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/queue-gate.sh
 check-queue-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh
+check-queue-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/review-branch.sh
 check-queue-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs
 check-queue-red.sh	.mergify.yml
 check-queue-red.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
