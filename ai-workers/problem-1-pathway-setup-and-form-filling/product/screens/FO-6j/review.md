@@ -210,3 +210,21 @@ Asked for by the tech lead (Lead 19). Read only `git diff 2d73899f979223ae947d09
 **Verdict: Approve.** Both CI fixes are correct and change nothing a client can see. No new Important. Round 3's carried Nits and the earlier rulings (A559, A560, the shown invoice, the expiry, j_61 at 17/20) are not re-raised. The Lead still reads the diff before the label (P-423, P-228).
 
 Reviewer: Approve 1f087906081d7a6184b6775bff25581ea390f659
+
+## Round 5 (migration re-date), head `c35a55a42a1ecb1adb382b4f1cd557643656700f`
+
+Diff only (P-277, P-293): `git diff 1f087906081d7a6184b6775bff25581ea390f659..HEAD`, one commit (`c35a55a42`). It fixes the CI 'fast' failure on `1f0879060` ("FAIL migration slots" against main's newest `20261201233500`). 2 Dec 2026.
+
+**0 Important, 0 Nit, 0 Pre-existing.** No journey re-run: the diff changes no code a journey reaches. The journey score stays as last recorded.
+
+### What I checked
+* **SQL unchanged:** `git diff -M --stat` shows `migration.sql` renamed `20261201170000_…` → `20261202093000_client-money__fo6j_signing_link` at similarity 100%, with 0 lines changed.
+* **rollback.sql:** only its two references to the folder name changed (the comment and the `_prisma_migrations` DELETE). Both now name `20261202093000_client-money__fo6j_signing_link`. The DROP INDEX and DROP COLUMN are untouched.
+* **No stale name:** `git grep 20261201170000` returns nothing.
+* **Order against main:** `migration-slots.py check origin/main..HEAD` gives `PASS … 1 new migration(s) against main's newest 20261201233500 (20261202093000_client-money__fo6j_signing_link)` (origin/main `d8427562a`).
+* **Still applies after every main migration:** `studio/tests/check_fo6j_sign_then_pay.ts` builds its scratch database from every migration in date order, and gave **41 passed, 0 failed** (the same as the builder).
+* **Risky PR (schema, LR-133):** the rename does not change the schema. It only moves the slot. No Important is open.
+
+**Verdict: Approve.** The re-date is a root-cause fix for the slot failure, with the SQL byte-identical. Earlier Nits stand as recorded. The Lead still reads the migration before the label (P-423, P-228).
+
+Reviewer: Approve c35a55a42a1ecb1adb382b4f1cd557643656700f
