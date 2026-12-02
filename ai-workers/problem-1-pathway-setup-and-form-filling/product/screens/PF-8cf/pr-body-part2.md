@@ -21,6 +21,18 @@ What changed: behind CloudFront, the app now reads a person's address from the r
 Why: through CloudFront the last address in the header is CloudFront's own, so without this every person signing in through the same CloudFront location would share one limit and one audit address; and a page cached under a build file's name during a deploy would break the app for visitors.
 What could break: if `PLATFORM_EDGE=cloudfront` were set on a stack that is not behind CloudFront, the address read would be one hop too early (part 1 sets it only in edge mode, and the loader refuses any other value); a link to an old build file that no longer exists now gets "not found" instead of the page.
 
+## Review round 1 (head 3299501)
+| Reviewer (Opus) | Breaker (Opus) |
+|---|---|
+| **Approve**: 0 Important, N1 (comment placement), P1 = the breaker's M1 (limiter key by IPv6 /64) | **1 Major** (M1: over IPv6 one person gets fresh per-address sign-in counters; CloudFront brings IPv6), 3 Minor |
+
+Fixed in 7c623b7bd and the next commit, each with a failing test:
+- **M1:** `sign-in.ts` `limitKeyOf`: the per-address and per-email-and-address limits count an IPv6 /64 as one; IPv4 and IPv4-mapped count as given; the recorded address is unchanged. **Decision (A574):** the limiter key, not `signInAddressOf`, because that also feeds the audit address (the reviewer's advice).
+- **m2:** `/index.html` itself answers `no-cache`.
+- **m3:** the `/sign/<token>` line reads `Referrer-Policy`.
+- **N1:** the setting moved below `PLATFORM_ADDRESS_SUFFIX`.
+- **m1** (`PLATFORM_EDGE=cloudfront` set without CloudFront): a configuration mistake only edge mode makes today. Left for a deploy-side row: the reviewer's question 2.
+
 ## Plan
 1. Loader, address rule, static block. Done.
 2. `tests/check_pf8cf_edge_address.ts`: the pure lines and the HTTP lines on an isolated copy. Done.
@@ -39,7 +51,7 @@ Mutation: the loader taking any string for `PLATFORM_EDGE` (z.string() in place 
 Mutation: `main.ts` without the `/assets/` 404 route (a missing asset gets the page, 200 no-cache, as on main): check_pf8cf_edge_address.ts fails (exit 1), 23 passed and 2 failed on a restarted isolated copy
 
 ## Checks
-- `check_pf8cf_edge_address.ts`: **25 passed, 0 failed** on isolated copy pf8cf :4561 (live AI off).
+- `check_pf8cf_edge_address.ts`: **30 passed, 0 failed** on isolated copy pf8cf :4561 (live AI off), on the round-1 fixes.
 - Existing suites that read the changed files, by their usage lines: `check_pf4bs_sign_in.ts` 49 passed, 0 failed; `check_pf8b_host_suffix.ts` 17 of 17; `check_pf24_secrets.ts` 84 passed, 0 failed.
 - eslint on the four files: exit 0. `count-any.mjs --against origin/main`: 415 at base, 415 now.
 - `tsc -p api --noEmit` ran out of memory in this cloud container (8 GB heap); the PR's types job runs it.

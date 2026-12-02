@@ -69,10 +69,10 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   opt("files", "PLATFORM_FILES_LINK_KEY", true, z.string().min(32).refine((v) => new Set(v).size >= 10), "at least 32 characters with 10 or more different ones, e.g. openssl rand -base64 32 (unset: no S3 download links; PLATFORM_FILES=s3 then refuses to start, PF-F1b)"),
   // PF-8b F2b: the domain firm addresses live under (`<firm>.<this>`); the deploy sets the stack's domain. `localhost` is
   // always kept as well (web-address/rules.ts).
+  opt("web-address", "PLATFORM_ADDRESS_SUFFIX", false, z.string().regex(ADDRESS_SUFFIX_PATTERN), `a lower-case domain of two or more labels such as staging.example.com (unset: ${DEFAULT_ADDRESS_SUFFIX})`),
   // PF-8cf part 2: the app behind CloudFront (deploy/cdk edge mode sets it): the person's address is the second-to-last
   // X-Forwarded-For hop (identity/session/routes.ts signInAddressOf). Anything but none or cloudfront refuses to start.
   opt("web-address", "PLATFORM_EDGE", false, z.enum(["none", "cloudfront"]), "none or cloudfront (unset: none)"),
-  opt("web-address", "PLATFORM_ADDRESS_SUFFIX", false, z.string().regex(ADDRESS_SUFFIX_PATTERN), `a lower-case domain of two or more labels such as staging.example.com (unset: ${DEFAULT_ADDRESS_SUFFIX})`),
   // R1.21 follow-up (Lead 4, 22 Nov): our own GST/HST registration number, printed on our invoices to firms. Unset: the
   // invoice shows a Sample number, labelled so. Only a plain shape is checked here (digits, capital letters, spaces): the
   // CRA's own description of the number's format is not yet read and cited (canada.ca is not reachable from a cloud lane;
