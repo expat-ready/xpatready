@@ -1,6 +1,7 @@
 // PF-4bs part 2a (R1.5; concept r3 §2, approved 24 Nov on #3214): the sign-in page's two doors on the local stand-in,
 // every "Done when" line with a pass and a fail. A scratch database and a Nest app of PF-4's and PF-4b's classes with the
-// local stand-ins, a test clock and a random sealing key. No network, no model call, US$0.
+// local stand-ins, a test clock and a random sealing key; DW8 (part 2b) the same doors on the Cognito adapter over the
+// recorded fake Cognito. No network, no model call, US$0.
 //   tsx studio/tests/check_pf4bs_sign_in.ts
 import "reflect-metadata";
 import { Module } from "@nestjs/common";
@@ -77,6 +78,7 @@ const appOf = async (signIn: unknown, sealer: unknown) => {
 };
 
 const apps: { close(): Promise<void> }[] = [];
+const cogPasswords: string[] = [];   // DW8's Cognito passwords, scanned by DW7
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 let n = 0; const addr = () => `203.0.113.${(n++ % 250) + 1}`;   // a fresh address per try, where a check is not about addresses
 try {
@@ -286,14 +288,54 @@ try {
   const off2 = await appOf(port, null); apps.push(off2.nest);
   const n1 = await callAt(off1.base, "POST", "/api/platform/session/sign-in", { body: { email: O.email, password: SAMPLE_PW } });
   const n2 = await callAt(off2.base, "POST", "/api/platform/session/sign-in", { body: { email: O.email, password: SAMPLE_PW } });
-  ok("PF-4bs DW6 fail: on a server not on the stand-in (until part 2b), or with no sealing key, sign-in → 503 SIGN_IN_NOT_SET_UP", n1.status === 503 && n1.body.code === "SIGN_IN_NOT_SET_UP" && n2.status === 503 && n2.body.code === "SIGN_IN_NOT_SET_UP", [n1.body, n2.body]);
+  ok("PF-4bs DW6 fail: on a server with no identity provider, or with no sealing key, sign-in → 503 SIGN_IN_NOT_SET_UP", n1.status === 503 && n1.body.code === "SIGN_IN_NOT_SET_UP" && n2.status === 503 && n2.body.code === "SIGN_IN_NOT_SET_UP", [n1.body, n2.body]);
   const e1 = await callAt(off1.base, "POST", "/api/platform/session/sign-in", { body: {} }), e2 = await callAt(off1.base, "POST", "/api/platform/session/sign-in/code", { body: {} });
-  ok("PF-4bs DW6 fail: not on the stand-in, the gate answers first, whatever the body: an empty body on either door → 503 SIGN_IN_NOT_SET_UP (never 422)", e1.status === 503 && e1.body.code === "SIGN_IN_NOT_SET_UP" && e2.status === 503 && e2.body.code === "SIGN_IN_NOT_SET_UP", [e1.status, e2.status]);
+  ok("PF-4bs DW6 fail: with no identity provider, the gate answers first, whatever the body: an empty body on either door → 503 SIGN_IN_NOT_SET_UP (never 422)", e1.status === 503 && e1.body.code === "SIGN_IN_NOT_SET_UP" && e2.status === 503 && e2.body.code === "SIGN_IN_NOT_SET_UP", [e1.status, e2.status]);
   ok("PF-4bs DW6 pass: RFC 6238's test vector (SHA-1, T = 59 s) gives 287082", SI.totp(Buffer.from("12345678901234567890"), Math.floor(59 / 30)) === "287082");
 
+  // ------------------------------------------------------- DW8 (part 2b): the same doors on the Cognito adapter
+  // The real doors, Nest's answers and the sealed attempt, with CognitoSignIn on the recorded fake Cognito (no network).
+  {
+  const { CognitoSignIn } = await import("../api/src/platform/identity/session/cognito-sign-in.ts");
+  const { fakeCognito, hotp, unb32 } = await import("./fixtures/pf4bc-cognito/fake-cognito.ts");
+  const fake = fakeCognito("ca-central-1_Pf4bsDoor", { clientId: "pf4bs-door-client", now: () => clock.now() });
+  const cognito = new CognitoSignIn({ userPoolId: "ca-central-1_Pf4bsDoor", clientId: "pf4bs-door-client", mfaRequired: true }, { requestHandler: fake.requestHandler as never, credentials: { accessKeyId: "AKIDPF4BSDOORTEST", secretAccessKey: randomBytes(24).toString("base64url") } });
+  const cog = await appOf(cognito, box); apps.push(cog.nest);
+  const COG_PW = `Pf4bs-door-${randomBytes(9).toString("base64url")}`; cogPasswords.push(COG_PW);
+  fake.person(O.email, COG_PW);
+  const cSignIn = (email: string, password = COG_PW) => callAt(cog.base, "POST", "/api/platform/session/sign-in", { body: { email, password }, from: addr() });
+  const cCode = (attempt: string, c: string) => callAt(cog.base, "POST", "/api/platform/session/sign-in/code", { body: { attempt, code: c }, from: addr() });
+  nextWindow();
+  const s1 = await cSignIn(O.email);
+  ok("PF-4bs DW8 pass (Cognito): a first sign-in → 200 step set-up with Cognito's key as text and its otpauth:// link; the attempt is sealed (Cognito's session is not in it as text)",
+    s1.status === 200 && s1.body.step === "set-up" && /^[A-Z2-7]{32}$/.test(s1.body.key) && s1.body.otpauth?.includes(`secret=${s1.body.key}`) && ![...fake.sessions.keys()].some((k) => s1.body.attempt.includes(k.slice(0, 40))), s1.body);
+  const t1 = await cCode(s1.body.attempt, hotp(unb32(s1.body.key), Math.floor(clock.now() / 30_000)));
+  ok("PF-4bs DW8 pass (Cognito): the code from that key → 200 with Cognito's access token, Bearer, 3600 s", t1.status === 200 && String(t1.body.token).startsWith("pf4bs-fake-access.") && t1.body.tokenType === "Bearer" && t1.body.expiresIn === 3600, t1.body);
+  const w1 = await cSignIn(O.email, `${COG_PW}x`), u1 = await cSignIn("nobody.cognito@example.com");
+  ok("PF-4bs DW8 fail (Cognito): a wrong password and an unknown email → the same 401 SIGN_IN_REFUSED body", w1.status === 401 && w1.body.code === "SIGN_IN_REFUSED" && JSON.stringify(w1.body) === JSON.stringify(u1.body), [w1.body, u1.body]);
+  clock.t += 30_000;
+  const s2 = await cSignIn(O.email);
+  const right = fake.codeOf(O.email), wrongC = String((Number(right) + 500_000) % 1_000_000).padStart(6, "0");
+  const c2 = await cCode(s2.body.attempt, wrongC);
+  ok("PF-4bs DW8 fail (Cognito): after set-up the sign-in asks for the code (no key); a wrong code → 401 CODE_REFUSED", s2.status === 200 && s2.body.step === "code" && !s2.body.key && c2.status === 401 && c2.body.code === "CODE_REFUSED", [s2.body, c2.body]);
+  const tampered = s2.body.attempt.slice(0, -2) + (s2.body.attempt.endsWith("AA") ? "BB" : "AA"), c3 = await cCode(tampered, right);
+  ok("PF-4bs DW8 fail (Cognito): a tampered attempt → 401 SIGN_IN_REFUSED, Cognito not asked", c3.status === 401 && c3.body.code === "SIGN_IN_REFUSED", c3.body);
+  const c4 = await cCode(s2.body.attempt, right), c5 = await cCode(s2.body.attempt, fake.codeOf(O.email, 30_000));
+  ok("PF-4bs DW8 pass (Cognito): the right code on the same attempt → 200 token; the attempt again → 401 ATTEMPT_EXPIRED, no second token", c4.status === 200 && !!c4.body.token && c5.status === 401 && c5.body.code === "ATTEMPT_EXPIRED" && !c5.body.token, [c4.status, c5.body]);
+  clock.t += 30_000;
+  const s3 = await cSignIn(O.email); clock.t += SI.ATTEMPT_MS + 1;
+  const c6 = await cCode(s3.body.attempt, fake.codeOf(O.email));
+  ok("PF-4bs DW8 fail (Cognito): a code after 15 minutes → 401 ATTEMPT_EXPIRED \"That took too long. Start again.\"", c6.status === 401 && c6.body.code === "ATTEMPT_EXPIRED" && c6.body.detail === SI.SIGN_IN_WORDS.expired, c6.body);
+  fake.failNext({ status: 400, type: "TooManyRequestsException", message: "raw-aws-text-door" }); fake.failNext({ status: 400, type: "TooManyRequestsException", message: "raw-aws-text-door" });
+  nextWindow();
+  const busy = await cSignIn(O.email);
+  ok("PF-4bs DW8 fail (Cognito): Cognito busy → 503 SIGN_IN_PROVIDER_BUSY in our words through Nest's answer (never the provider's message)", busy.status === 503 && busy.body.code === "SIGN_IN_PROVIDER_BUSY" && !JSON.stringify(busy.body).includes("raw-aws-text"), busy.body);
+  nextWindow();
+  }
+
   // ---------------------------------------------------------------------------- DW7: the password in no output
-  ok("PF-4bs DW7 pass: the password appears in nothing this process printed, and in no audit line",
-    !printed.includes(SAMPLE_PW) && sql(`select count(*) from audit_event where detail::text like '%${SAMPLE_PW}%' or summary like '%${SAMPLE_PW}%'`) === "0");
+  ok("PF-4bs DW7 pass: the passwords (the stand-in's and DW8's Cognito one) appear in nothing this process printed, and in no audit line",
+    cogPasswords.length === 1 && !cogPasswords.some((p) => printed.includes(p) || sql(`select count(*) from audit_event where detail::text like '%${p}%' or summary like '%${p}%'`) !== "0") && !printed.includes(SAMPLE_PW) && sql(`select count(*) from audit_event where detail::text like '%${SAMPLE_PW}%' or summary like '%${SAMPLE_PW}%'`) === "0");
 } catch (e) {
   ok("the check ran to the end", false, String((e as Error)?.stack ?? e));
 } finally {
