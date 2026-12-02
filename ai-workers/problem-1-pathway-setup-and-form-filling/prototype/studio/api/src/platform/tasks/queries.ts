@@ -40,7 +40,10 @@ export const UnassignedQuery = z.strictObject({ priority: Filters.priority, wind
 type Common = { status?: string[]; priority?: string[]; window?: Window[]; hostType?: string; hostId?: string };
 
 export type QueueItem = TaskView & { window: Window; windowWord: string };
-export type Page = { items: QueueItem[]; total: number; totalCapped?: boolean; next: string | null; zone: string };
+/** P-806 (1): an after-filing case item in its officer's My Tasks: read-only, no due date, done on the filing page. */
+export type CaseItemView = { id: string; source: "case_filing"; readOnly: true; title: string; status: "OPEN"; window: "NONE"; windowWord: string;
+  host: { label: string; url: string; typeLabel: null }; action: { label: "Open the filing"; url: string }; createdAt: string };
+export type Page = { items: (QueueItem | CaseItemView)[]; total: number; totalCapped?: boolean; next: string | null; zone: string };
 
 const ORDER: Prisma.PlatTaskOrderByWithRelationInput[] = [{ dueAt: { sort: "asc", nulls: "last" } }, { id: "asc" }];
 const cursorOf = (r: TaskRow) => Buffer.from(JSON.stringify({ d: r.dueAt?.toISOString() ?? null, i: r.id })).toString("base64url");
@@ -87,7 +90,15 @@ export class TaskQueries {
     const page = rows.slice(0, take);
     // Every row here is the reader's own (assignee or maker): views() keeps them all, Restricted when the host is hidden.
     const items = (await this.tasks.views(s, page)).map((v) => this.item(v, e));
-    return { items, total, next: rows.length > take ? cursorOf(page[page.length - 1]!) : null, zone };
+    const next = rows.length > take ? cursorOf(page[page.length - 1]!) : null;
+    // P-806 (1): the case officer's after-filing items close My Tasks (assigned to me) under "No due date", on its last page,
+    // when no filter leaves them out (they are open, have no due date, priority or record filter).
+    const listed = q.who !== "by" && !q.priority && !q.hostType && !q.hostId && (!q.window || q.window.includes("NONE")) && (!q.status || q.status.includes("OPEN")) ? await this.deps.hosts.caseItemsOf(s, this.deps.db) : [];
+    const caseItems = listed.slice(0, 200).map((c): CaseItemView => ({ id: c.id, source: "case_filing", readOnly: true, title: c.title, status: "OPEN", window: "NONE", windowWord: WINDOW_WORDS.NONE,
+        host: { label: c.caseLabel, url: c.url, typeLabel: null }, action: { label: "Open the filing", url: c.url }, createdAt: c.createdAt.toISOString() }));
+    // Break p2c r1 m3: at most 200 after-filing items; past that the total says "at least" (totalCapped).
+    const capped = listed.length > 200;
+    return { items: next ? items : [...items, ...caseItems], total: total + caseItems.length, ...(capped ? { totalCapped: true } : {}), next, zone };
   }
 
   private gateUnassigned(s: StaffContext) {
