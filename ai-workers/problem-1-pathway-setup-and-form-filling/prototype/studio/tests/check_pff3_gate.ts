@@ -12,6 +12,9 @@
 //   G9 with the scan job: the local stand-in scans through the gate (getForScan) and a CLEAN file is then served; an EICAR
 //      file ends 410; the stand-in is bound only on the local store
 //   G10 FilesPort's contract holds for ScanGatedFiles
+//   G11 an upload's bytes with no row yet (the rail stores before it writes the row) count as still being checked (break B1, B2, B5 on #4610)
+//   G12 a message attachment is read through the gate before anything is queued (break B3)
+//   G13 only the scan code calls getForScan (break B4)
 // A scratch database (every migration), PF-12's walls as xr_app (the API's role), files in memory. No network, US$0.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pff3_gate.ts
 import "reflect-metadata";
@@ -180,6 +183,41 @@ try {
   delete process.env.PLATFORM_FILES;
   ok("PF-F3 G9 pass: the stand-in scan job is bound on the local store", onLocal instanceof ScanJob);
   ok("PF-F3 G9 fail: on S3 nothing is bound (the stand-in never runs on a deployment)", onS3 === null);
+
+  // ---------------------------------------------------------------------------------------------- G11: bytes, no row yet
+  // Break B1/B2/B5 on #4610: the rail stores bytes before it writes the row, and keeps them for a retry when the door
+  // fails with a 5xx. A file in an upload door's folder with bytes and no row is still being checked.
+  const railDoors = new UploadDoors();
+  railDoors.register("STAFF", { allowedKinds: ["pdf"], authorize: async () => null, keyOf: (t, id) => `rail-check/${t.personId}/${id}` });
+  const orphan = railDoors.keyFor("STAFF", { personId: randomUUID() }, randomUUID().replace(/-/g, ""));
+  await store.put(A, orphan, PDF, "application/pdf");   // the rail's put; the row's transaction then failed (a 5xx kept the bytes)
+  const r11 = await refusedWith(() => gate.get(A, orphan));
+  ok("PF-F3 G11 pass: an upload's bytes with no row yet (the door failed, or the finish is still running) are refused with 409, not served", r11.status === 409, r11);
+  ok("PF-F3 G11 pass: its scan state reads SCANNING, so an S3 link opens no URL for it either", (await gate.scanState(A, orphan)) === "SCANNING" && (await gatedLinks.open(gatedLinks.sign(A, staff, orphan).token, A, staff)).status === 409);
+  ok("PF-F3 G11 pass: another firm still reads that key as absent (null), and an absent upload key reads as absent", (await gate.get(B, orphan)) === null && (await gate.get(A, `rail-check/${randomUUID()}/x`)) === null);
+  ok("PF-F3 G11 fail: a file the platform wrote, outside every upload door's folder, is still served with no row", (await gate.get(A, "retainers/r-1/v1.pdf")) !== null);
+  const probed = new UploadDoors();
+  probed.register("CLIENT_LINK", { allowedKinds: ["pdf"], authorize: async () => null, keyOf: (_t, id) => `probe-root/${id}` });
+  await store.put(A, "probe-root/before-any-upload.pdf", PDF, "application/pdf");
+  ok("PF-F3 G11 pass: a door's folder is known from its registration, before any upload works out a key", (await refusedWith(() => gate.get(A, "probe-root/before-any-upload.pdf"))).status === 409);
+
+  // ---------------------------------------------------------------------------------------------- G12: attachments
+  // Break B3 on #4610: a message attachment is read through the gate before anything is queued.
+  const { checkAttachments } = await import("../api/src/platform/messages/send/messages.ts");
+  const { MessageRefused } = await import("../ports/messages.ts");
+  const refusedMsg = async (keys: string[]) => { try { await checkAttachments(gate, A, keys); return null; } catch (e) { return e; } };
+  const e12a = await refusedMsg([u6.key]), e12b = await refusedMsg([u2.key]), e12c = await refusedMsg([orphan]);
+  ok("PF-F3 G12 pass: an attachment still being checked is refused before the message is queued", e12a instanceof MessageRefused && /still being checked/.test((e12a as Error).message), String(e12a));
+  ok("PF-F3 G12 pass: a quarantined attachment is refused", e12b instanceof MessageRefused && /removed as unsafe/.test((e12b as Error).message), String(e12b));
+  ok("PF-F3 G12 pass: an upload's bytes with no row yet are refused as an attachment too", e12c instanceof MessageRefused, String(e12c));
+  ok("PF-F3 G12 fail: a CLEAN upload and a file the platform wrote are accepted as attachments", (await refusedMsg([u1.key, "retainers/r-1/v1.pdf"])) === null);
+  ok("PF-F3 G12 fail: through the store without the gate, the quarantined attachment would pass (the gate is what refuses it)", (await (async () => { try { await checkAttachments(store, A, [u2.key]); return null; } catch (e) { return e; } })()) === null);
+
+  // ---------------------------------------------------------------------------------------------- G13: the scanner's read
+  // Break B4 on #4610: getForScan reads past the gate, so only the scan code (files/scan/) calls it.
+  const callers = walk(API).filter((p) => !p.includes("/platform/files/scan/") && /\.getForScan\(/.test(readFileSync(p, "utf8"))).map((p) => p.slice(API.length + 1));
+  ok("PF-F3 G13 pass: nothing outside files/scan/ calls getForScan", callers.length === 0, callers);
+  ok("PF-F3 G13 fail: the scan finds a caller written outside (the pattern matches a call)", /\.getForScan\(/.test("const f = await this.files.getForScan(firm, key);"));
 
   // ---------------------------------------------------------------------------------------------- G10: the contract
   const c = await runContract(filesPortContract, "ScanGatedFiles", () => new ScanGatedFiles(walled, fakeFiles()), ok);

@@ -13,6 +13,10 @@
 // 3. `getForScan` reads the bytes without the gate: the scan job's stand-in scanner only (ScanPort reads the file to scan
 //    it). `scanState` answers the row's state for the firm's key, or null for a file with no row (another firm's key reads
 //    as no row: PF-12's wall).
+// 2b. Break B1/B2/B5 on #4610: the rail stores the bytes before it writes the row (and keeps them for a retry when the
+//    door fails with a 5xx), so a file in an upload door's folder with bytes and no row is an upload whose row is not
+//    written yet: it counts as SCANNING (409), never as a file the platform wrote. Another firm's key has no bytes for
+//    that firm, so it still reads as absent.
 // 4. The state is read on every `get`, in the firm's own scope (withFirm: PF-12's wall), from the database; a read that
 //    fails throws, so a file is never served on a guess (fail closed).
 // Writes, existence, deletion and usage pass straight through: the gate judges reads only.
@@ -21,12 +25,12 @@ import type { PrismaClient } from "@prisma/client";
 import { FileKey, type FilesPort, type StoredFile } from "../../../../../ports/files.ts";
 import { FirmId } from "../../../../../ports/audit.ts";
 import { withFirm } from "../../firm-scope.ts";
+import { isUploadKey } from "../uploads/doors.ts";
 
 export type ScanState = "SCANNING" | "SCAN_PENDING" | "CLEAN" | "QUARANTINED";
 
-/** The words of the two refusals (the row: 409 "Still being checked", 410 "Removed: unsafe file"). */
-export const STILL_CHECKING = { title: "Still being checked", detail: "This file is still being checked for viruses. Try again in a minute." } as const;
-export const REMOVED_UNSAFE = { title: "Removed: unsafe file", detail: "The virus check found this file unsafe, so it cannot be opened. It is kept for the record." } as const;
+import { REMOVED_UNSAFE, STILL_CHECKING } from "./words.ts";
+export { REMOVED_UNSAFE, STILL_CHECKING };
 
 /** 409: the file is SCANNING or SCAN_PENDING. */
 export class FileStillChecking extends HttpException {
@@ -57,7 +61,9 @@ export class ScanGatedFiles implements FilesPort, ScanGate {
   async scanState(firmId: string, key: string): Promise<ScanState | null> {
     const firm = FirmId.parse(firmId).toLowerCase(), k = FileKey.parse(key);
     const row = await withFirm(firm, () => this.db.platFile.findUnique({ where: { firmId_key: { firmId: firm, key: k } }, select: { scanState: true } }));
-    return (row?.scanState as ScanState | undefined) ?? null;
+    if (row) return row.scanState as ScanState;
+    // 2b: bytes in an upload door's folder with no row yet: an upload still being finished, so still being checked.
+    return isUploadKey(k) && await this.store.exists(firm, k) ? "SCANNING" : null;
   }
 
   async get(firmId: string, key: string): Promise<StoredFile | null> {

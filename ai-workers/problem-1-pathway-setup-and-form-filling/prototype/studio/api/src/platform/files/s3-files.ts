@@ -24,6 +24,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { FirmId } from "../../../../ports/audit.ts";
 import { FILE_MAX_BYTES, FileKey, FileKeyTaken, FileTooLarge, parseFilePut, sha256Hex, type FilesPort, type StoredFile } from "../../../../ports/files.ts";
 import type { Secret } from "../config/secret.ts";
+import { REMOVED_UNSAFE, STILL_CHECKING } from "./scan/words.ts";
 
 /** AG-9-19: where the bucket is unless the configuration names another region. */
 export const DEFAULT_FILES_REGION = "ca-central-1";
@@ -244,8 +245,8 @@ export class S3FileLinks {
     if (!await this.files.exists(p.f, p.k)) return { status: 404 };
     // PF-F3 part 2a: the gate's words, never a URL, for an upload still being checked (409) or removed as unsafe (410).
     const state = this.scan ? await this.scan.scanState(p.f, p.k) : null;
-    if (state === "QUARANTINED") return { status: 410, title: "Removed: unsafe file", detail: "The virus check found this file unsafe, so it cannot be opened. It is kept for the record." };
-    if (state === "SCANNING" || state === "SCAN_PENDING") return { status: 409, title: "Still being checked", detail: "This file is still being checked for viruses. Try again in a minute." };
+    if (state === "QUARANTINED") return { status: 410, ...REMOVED_UNSAFE };
+    if (state === "SCANNING" || state === "SCAN_PENDING") return { status: 409, ...STILL_CHECKING };
     return { status: 200, url: await this.files.signedGetUrl(p.f, p.k, nowMs, left), expiresAt: new Date(p.e * 1000).toISOString() };
   }
 

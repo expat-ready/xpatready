@@ -25,7 +25,8 @@ import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 export const MESSAGE_PORT = Symbol.for("platform.MessagePort");
 export const MESSAGES_MAIL = Symbol.for("platform.MessagesMail");
 // PF-F3 part 2a: the providers below hand the store out behind the scan gate. The email adapter's own copy reads only the
-// attachments a message wrote itself (never an upload, so never a plat_file row): nothing for the gate to judge.
+// attachments Messages.send let through, and send reads each attachment through the gate first (break B3 on #4610), so
+// an upload not yet CLEAN is refused before it is queued.
 const files = boundFiles();
 const config = platformConfig(), tokens = new UnsubscribeTokens(config.secretBox);
 /** Where the unsubscribe link points (the same address PF-5's sign-up links use). */
