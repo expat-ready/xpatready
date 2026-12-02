@@ -22,7 +22,7 @@ type Req = { method: string; url: URL; headers: Record<string, string>; form: Fo
 type Doc = { id: string; status: string; title: string; labels: string[]; metaData: Record<string, string>; signers: { id: string; signerEmail: string; signerName: string; status: string; isViewed: boolean }[]; events: number };
 
 /** A stand-in for BoldSign's API (the SDK's paths and shapes), in memory, for one account. */
-function vendor(opts: { now?: () => Date; loseNextSendAnswer?: boolean; failWith?: { status: number; body: string } } = {}) {
+function vendor(opts: { now?: () => Date; loseNextSendAnswer?: boolean; failWith?: { status: number; body: string }; sendDelayMs?: number; list?: (rows: { documentId: string; labels: string[]; status: string }[]) => unknown; signLink?: string; file?: () => Response } = {}) {
   const now = opts.now ?? (() => new Date());
   const docs = new Map<string, Doc>(), requests: Req[] = [];
   let lose = opts.loseNextSendAnswer ?? false;
@@ -44,13 +44,14 @@ function vendor(opts: { now?: () => Date; loseNextSendAnswer?: boolean; failWith
     if (opts.failWith) return new Response(opts.failWith.body, { status: opts.failWith.status });
     const q = url.searchParams, find = (id: string | null) => (id && docs.get(id)) || null;
     switch (`${init.method} ${url.pathname}`) {
-      case "GET /v1/document/list": { const label = q.get("Labels"); return json(200, { pageDetails: { page: 1 }, result: [...docs.values()].filter((d) => !label || d.labels.includes(label)).map((d) => ({ documentId: d.id, labels: d.labels, status: d.status })) }); }
+      case "GET /v1/document/list": { const label = q.get("Labels"), all = [...docs.values()].map((d) => ({ documentId: d.id, labels: d.labels, status: d.status })); return json(200, opts.list ? opts.list(all) : { pageDetails: { page: 1 }, result: all.filter((d) => !label || d.labels.includes(label)) }); }
       case "POST /v1/document/send": {
         if (!form) return json(400, { error: "files required" });
         const id = randomUUID(), meta: Record<string, string> = {};
         for (const [k, v] of form.entries()) { const m = /^metaData\[(\w+)\]$/.exec(k); if (m) meta[m[1]] = String(v); }
         const signers = form.getAll("signers").map((s) => JSON.parse(String(s))).map((s: { name: string; emailAddress: string }) => ({ id: randomUUID(), signerEmail: s.emailAddress, signerName: s.name, status: "NotCompleted", isViewed: false }));
         docs.set(id, { id, status: "InProgress", title: String(form.get("title")), labels: form.getAll("labels").map(String), metaData: meta, signers, events: 0 });
+        if (opts.sendDelayMs) await new Promise((res) => setTimeout(res, opts.sendDelayMs));
         if (lose) { lose = false; throw new TypeError("connection reset after the vendor made the envelope"); }
         return json(201, { documentId: id });
       }
@@ -58,11 +59,12 @@ function vendor(opts: { now?: () => Date; loseNextSendAnswer?: boolean; failWith
       case "GET /v1/document/getEmbeddedSignLink": {
         const d = find(q.get("DocumentId")), s = d?.signers.find((x) => x.signerEmail === q.get("SignerEmail"));
         if (!d || !s) return json(400, { error: "Invalid signer" });
-        return json(200, { signLink: `https://app-ca.boldsign.com/document/sign/?documentId=${d.id}s_${s.id}` });
+        return json(200, { signLink: opts.signLink ?? `https://app-ca.boldsign.com/document/sign/?documentId=${d.id}s_${s.id}` });
       }
       case "POST /v1/document/revoke": { const d = find(q.get("documentId")); if (!d) return json(404, { error: "Invalid Document ID" }); if (d.status !== "InProgress") return json(400, { error: "Document cannot be revoked" }); d.status = "Revoked"; return new Response(null, { status: 204 }); }
       case "GET /v1/document/download": case "GET /v1/document/downloadAuditLog": {
         const d = find(q.get("documentId")); if (!d || d.status !== "Completed") return json(400, { error: "Document is not completed" });
+        if (opts.file) return opts.file();
         const audit = url.pathname.endsWith("AuditLog");
         return new Response(new TextEncoder().encode(`%PDF-1.7 SAMPLE ${audit ? "AUDIT TRAIL" : "SEALED"} ${d.id}`), { status: 200, headers: { "content-type": "application/pdf" } });
       }
@@ -111,6 +113,7 @@ function conditionsBroken(r: Req): string[] {
   if (!f) return [...out, "no form"];
   if (f.get("disableEmails") !== "true") out.push("(2) vendor emails not off");
   if (f.get("disableSMS") !== "true") out.push("(2) vendor SMS not off");
+  if (f.get("enableReassign") !== "false") out.push("(2) a signer may reassign to an address");
   for (const raw of f.getAll("signers")) {
     const s = JSON.parse(String(raw));
     if (!/@signers\.invalid$/.test(s.emailAddress ?? "")) out.push("(2) a routable signer address");
@@ -127,6 +130,8 @@ function conditionsBroken(r: Req): string[] {
   ok("FO-6v pass: the send keeps P-561's four conditions (Canada host, emails and SMS off, made-up addresses, no vendor ID check, no vendor fetch)", conditionsBroken(sent).length === 0, conditionsBroken(sent));
   const bad = new FormData(); for (const [k, val] of sent.form!.entries()) bad.append(k, val); bad.set("disableEmails", "false");
   ok("FO-6v fail (the check works): the same request with vendor emails on is caught", conditionsBroken({ ...sent, form: bad }).includes("(2) vendor emails not off"));
+  const noReassign = new FormData(); for (const [k, val] of sent.form!.entries()) if (k !== "enableReassign") noReassign.append(k, val);
+  ok("FO-6v fail (review I2): the same request without enableReassign false is caught (the vendor's default lets a signer reassign)", conditionsBroken({ ...sent, form: noReassign }).includes("(2) a signer may reassign to an address"));
   ok("FO-6v pass: every call goes to the Canada region only", v.requests.length > 0 && v.requests.every((r) => r.url.origin === "https://api-ca.boldsign.com"), v.requests.map((r) => r.url.origin));
   ok("FO-6v pass: the key travels only in the X-API-KEY header, never in a URL or a body", v.requests.every((r) => r.headers["x-api-key"] === KEY && !r.url.href.includes(KEY)) && !JSON.stringify([...sent.form!.entries()].filter(([, x]) => typeof x === "string")).includes(KEY));
   const meta = Object.fromEntries([...sent.form!.entries()].filter(([k]) => k.startsWith("metaData[")));
@@ -187,6 +192,56 @@ function conditionsBroken(r: Req): string[] {
   const { providerDocumentId: d } = await port.send({ firmId: FIRM_A, requestId: id(7), title: "Sample", document: doc, signers });
   const l = await port.embeddedLink(FIRM_A, d, id(11)), r = v.requests.find((x) => x.url.pathname === "/v1/document/getEmbeddedSignLink")!;
   ok("FO-6v pass: the link is asked till now + 10 minutes for the made-up address, and the vendor's https link is returned", r.url.searchParams.get("SignLinkValidTill") === "2026-12-02T03:10:00.000Z" && r.url.searchParams.get("SignerEmail") === signerAddress(id(11)) && l.url.startsWith("https://app-ca.boldsign.com/") && l.expiresAt.toISOString() === "2026-12-02T03:10:00.000Z", { q: r.url.search, l });
+}
+
+{ // breaker round 1 (#4584): M1, M2 and m2-m6, each a failing case
+  const send = (port: ReturnType<typeof make>["port"], requestId: string) => port.send({ firmId: FIRM_A, requestId, title: "Sample", document: doc, signers });
+  { const { v, port } = make({ sendDelayMs: 20 }), r = await Promise.allSettled([send(port, id(30)), send(port, id(30))]);
+    ok("FO-6v fail (break M1): two sends of one request at once make one envelope; the second is refused", v.docs.size === 1 && r.filter((x) => x.status === "rejected" && x.reason instanceof SigningRefused).length === 1, { docs: v.docs.size, r: r.map((x) => x.status) }); }
+  { const { v, port } = make(), id1 = id(31); await send(port, id(32));
+    const v2 = make({ list: (rows) => ({ result: rows }) });   // the vendor ignores the label filter
+    await send(v2.port, id(33));
+    await expectRejects(() => send(v2.port, id(34)), "FO-6v fail (break M2): a list that ignores the label filter sends nothing (BoldSignFailed)", (e) => e instanceof BoldSignFailed);
+    ok("FO-6v pass (break M2): ...and the vendor still holds one envelope", v2.v.docs.size === 1, v2.v.docs.size);
+    for (const [what, list] of [["rows without labels", () => ({ result: [{ documentId: "another-envelope" }] })], ["a null result", () => ({ result: null })]] as const) {
+      const w = make({ list: list as never });
+      await expectRejects(() => send(w.port, id1), `FO-6v fail (break M2): a list answer with ${what} sends nothing`, (e) => e instanceof BoldSignFailed && w.v.docs.size === 0);
+    }
+    ok("FO-6v pass: the stand-in kept its own envelope", v.docs.size === 1); }
+  for (const bad of ["https://evil.example/phish", "http://app-ca.boldsign.com/x", "https://app-ca.boldsign.com/x\"onload=", "https://boldsign.com.evil.example/x"]) {
+    const { port } = make({ signLink: bad }), { providerDocumentId: d } = await send(port, id(35));
+    await expectRejects(() => port.embeddedLink(FIRM_A, d, id(11)), `FO-6v fail (break m2): a sign link off the vendor's https host is refused (${bad.slice(0, 40)})`, (e) => e instanceof BoldSignFailed);
+  }
+  { const { v, port } = make({ file: () => new Response("<html>not a pdf</html>", { status: 200, headers: { "content-type": "text/html" } }) }), { providerDocumentId: d } = await send(port, id(36));
+    v.act(FIRM_A, d, id(11), "signed"); v.act(FIRM_A, d, id(21), "signed");
+    await expectRejects(() => port.fetchFiles(FIRM_A, d), "FO-6v fail (break m4): a sealed file that is not a PDF is refused", (e) => e instanceof BoldSignFailed);
+    const w = make({ file: () => new Response(new ReadableStream({ start(c) { c.error(new Error(`stream broke ${KEY}`)); } }), { status: 200 }) }), { providerDocumentId: d2 } = await send(w.port, id(37));
+    w.v.act(FIRM_A, d2, id(11), "signed"); w.v.act(FIRM_A, d2, id(21), "signed");
+    await expectRejects(() => w.port.fetchFiles(FIRM_A, d2), "FO-6v fail (break m3): a download body that breaks is BoldSignFailed, without its message", (e) => e instanceof BoldSignFailed && !String(e.message).includes(KEY)); }
+  { const clock = new Date("2026-12-02T03:00:00Z"), { v, port } = make({}, () => clock), { providerDocumentId: d } = await send(port, id(38)), dd = v.docs.get(d)!;
+    dd.signers[1].id = dd.signers[0].id;   // two entries match the actor
+    const twin = v.hook(dd, "Signed", { userType: "Signer", id: dd.signers[0].id });
+    ok("FO-6v fail (break m5): an actor matching two signers names nobody", (await port.verifyWebhook(twin))?.signerId === null);
+    const [viewed] = v.act(FIRM_A, d, id(11), "viewed");
+    ok("FO-6v pass (break m6): an X-BoldSign-Event key with no value is treated as absent", (await port.verifyWebhook({ ...viewed, headers: { ...viewed.headers, "x-boldsign-event": undefined } }))?.type === "viewed");
+    const t = String(Math.floor(clock.getTime() / 1000)), body = new TextEncoder().encode(JSON.stringify({ event: { id: "e1", created: t, eventType: "Sent" }, data: { object: "document", documentId: d } }));
+    const e = await port.verifyWebhook({ headers: { "x-boldsign-signature": `t=${t},s0=${createHmac("sha256", HOOK_KEY).update(`${t}.`).update(body).digest("hex")}` }, body });
+    ok("FO-6v pass (break m6): created as seconds in a string is read", e?.at.toISOString() === clock.toISOString(), e); }
+}
+
+{ // review I1: the file goes up named by its type; other types are refused before a call
+  const { v, port } = make(), docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  await port.send({ firmId: FIRM_A, requestId: id(40), title: "Sample", document: { bytes: new Uint8Array([80, 75, 3, 4]), contentType: docx }, signers });
+  const f = v.requests.find((r) => r.url.pathname === "/v1/document/send")!.form!.get("files") as File;
+  ok("FO-6v pass (review I1): a Word file goes up as document.docx with its own type", f.name === "document.docx" && f.type === docx, { name: f.name, type: f.type });
+  const before = v.requests.length;
+  await expectRejects(() => port.send({ firmId: FIRM_A, requestId: id(41), title: "Sample", document: { bytes: new Uint8Array([1]), contentType: "text/html" }, signers }), "FO-6v fail (review I1): an HTML file is refused before any vendor call", (e) => e instanceof SigningRefused && v.requests.length === before);
+}
+{ // review nit 4: completed between the read and the revoke
+  const { v, port } = make(), { providerDocumentId: d } = await port.send({ firmId: FIRM_A, requestId: id(42), title: "Sample", document: doc, signers });
+  const inner = v.fetch; let raced = false;
+  const p2 = boldSignSigning({ apiKey: new Secret("K", KEY), webhookSecret: new Secret("W", HOOK_KEY), fetch: async (u, i) => { if (!raced && u.includes("/revoke")) { raced = true; v.act(FIRM_A, d, id(11), "signed"); v.act(FIRM_A, d, id(21), "signed"); } return inner(u, i); } });
+  await expectRejects(() => p2.cancel(FIRM_A, d), "FO-6v fail (review nit 4): a cancel racing the last signature is SigningEnded (completed), not a vendor failure", (e) => e instanceof SigningEnded && (e as InstanceType<typeof SigningEnded>).state === "completed");
 }
 
 async function expectRejects(f: () => Promise<unknown>, name: string, test: (e: unknown) => boolean) {
