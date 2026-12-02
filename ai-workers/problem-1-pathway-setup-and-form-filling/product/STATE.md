@@ -2,11 +2,18 @@
 
 current_lead: local_f11dff45-12d1-42a8-af11-737bce6b2ba6 Lead 17 · 2 Dec 07:57 IST (took over from Lead 16 local_d2fa1621 at 55% context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 07:53 IST: Lead 16 hand-over block written (Lead 17 at founder's first typed line). Works 74/110.
+updated: 2026-12-02 08:16 IST: Lead 17 current (07:58); founder "go" 08:00: standby Lead 19 running (Lead 18 start refused by classifier), six lanes started, ladder file live. Works 74/110.
 
 
 ## Earlier hand-overs
 Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-pointers.md` (Lead 5→6, 9→10, 11→12, 12→13).
+
+## Lead 17 running (from 07:58 IST 2 Dec)
+* Check 41d3966d `17,47 * * * *`. Standby: Lead 19 local_527a752e (the takeover standby; Lead 18's start refused 08:02 [Destructive or Unwanted Actions], not retried, P-504).
+* A562 ladder: `design/ladder-a562-2026-12-02.md` (desk reads at :07). Gate assumption: #4581 labelled + allow line by 09:00 IST.
+* Lanes started 08:09-08:14 in claude.ai on the founder's "go": R1.105 session_01MXNda7JFpEnawUdXaeDNET · R1.5 session_01MXNda6AYSdwRGVtVC2B9sy · R1.15 session_01MXNda9465GKe3JAStsay3g · R1.97 session_01MXNda63MLgg2j5GgVxaqAr · R1.66 session_01MXNda9FZtVtz7vhaw7A9U6 · R1.3 session_01MXNda4gYRi6RJVz2qQ5qmW; CloudFront row (A565) sent to R1.1 lane session_01MXNda6RiziKTpc7k4mqDPk.
+* R1.54: waves.py refuses (wave 4); needs a DECISIONS row to move it. lab-cap.py fails closed in the Lead's sandbox (gh TLS x509 -26276); WIP counted by hand: 29 open product PRs, most old drafts with no live lane, well under 24 live.
+* Owed: R1.98 qa lane cse_01MXNda6uY5KyjFYTG7E2zuh waits on Lead Q1/Q2; queue in A561 order once the gate works.
 
 ## Hand-over Lead 16 → Lead 17 (written 00:14 IST 2 Dec; P-446, Lead 16 ~305k)
 **First:** founder decisions A561-A566 (rows above; history file has Lead 17's ladder file + Enforcer lab lane). Start Lead 17 (local, use_worktree false, Opus 5.5 medium); it creates `17,47 * * * *` `run lead-watch; read STATE Start here`, sends Lead 16 (local_d2fa1621) its CronList, renames, tells the desk local_ac61087b (new 2 Dec 07:17), invokes /lead; Lead 16 then CronDeletes 0003df6c. Then start two standbys.
