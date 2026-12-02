@@ -36,6 +36,7 @@ case "$m $p" in
   "GET commits/"*/check-runs?check_name=pr-suites*) s=${p#commits/}; serve "suites-${s%%/*}.json";;   # P-822
   "GET commits/"*/check-runs*) s=${p#commits/}; serve "checks-${s%%/*}.json";;
   "GET actions/runs/"*) serve "run-${p#actions/runs/}.json";;
+  "GET compare/"*) c=${p#compare/}; serve "compare-${c%%...*}.json";;   # A552: is a merge commit main's own?
   "GET git/matching-refs/heads/review"*) [ -f "$FX/reviewrefs.json" ] && cat "$FX/reviewrefs.json" || echo '[]';;   # A552; GitHub ignores page= here, as this does
   "GET git/ref/heads/review/"*) serve "rref-${p#git/ref/heads/review/}.json";;
   "GET commits/"*) serve "commit-${p#commits/}.json";;
@@ -893,6 +894,7 @@ rb() {  # rb <n> <tip> <pusher> <push time> <patch> → review/<n> at <tip>, its
   jq -n --arg t "$2" '{object: {type: "commit", sha: $t}}' > "$T/fx/rref-$1.json"
   jq -n --arg p "$5" --argjson np "${RB_PARENTS:-1}" '{parents: [range($np) | {sha: "4444444444444444444444444444444444444444"}], files: [{filename: "ai-workers/x/product/screens/X/review.md", patch: $p}]}' > "$T/fx/commit-$2.json"
   jq -n '{parents: [{sha: "5555555555555555555555555555555555555555"}, {sha: "6666666666666666666666666666666666666666"}], files: []}' > "$T/fx/commit-4444444444444444444444444444444444444444.json"   # main's merge commit: the walk stops
+  echo '{"status": "ahead"}' > "$T/fx/compare-4444444444444444444444444444444444444444.json"
   jq -n --arg t "$2" --arg l "$3" --arg w "$4" '[{after: $t, actor: {login: $l}, timestamp: $w, activity_type: "push"}]' > "$T/fx/activity-$1.json"; }
 rbon() {  # rbon <n> <new tip> <pusher> <push time> <patch> → one more commit on review/<n>, on top of its tip
   local old; old=$(jq -r .object.sha "$T/fx/rref-$1.json")
@@ -1006,6 +1008,42 @@ ok "breaker R2: a walk stopped by the commit cap (not by a merge commit or the h
 jq --arg t $TIP '[.[] | select(.after != $t)]' "$T/fx/activity-7.json" > "$T/fx/a.json" && mv "$T/fx/a.json" "$T/fx/activity-7.json"
 jq --arg t $TIP2 '[.[] | select(.after != $t)]' "$T/fx/activity-7.json" > "$T/fx/a.json" && cp "$T/fx/activity-7.json" "$T/fx/a.keep"; REV=helper run label 7
 ok "breaker R1: ... dated by the push that brought it in (pushed together with the record on top): labelled" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+# A568 fix round (breaker R4/R5, R7, 300 files; reviewer r3 nits 1-2)
+MRG=9999999999999999999999999999999999999999
+jq -n --arg h $HEAD1 '[{user: {login: "o"}, author_association: "OWNER", created_at: "2026-11-15T12:00:00Z", body: ("Reviewer: Approve " + $h)}]' > "$T/fx/comments-7.json"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Changes requested $HEAD1"
+jq -n --arg t $TIP '{parents: [{sha: $t}, {sha: "6666666666666666666666666666666666666666"}], files: []}' > "$T/fx/commit-$MRG.json"; echo '{"status": "diverged"}' > "$T/fx/compare-$MRG.json"
+jq -n --arg m $MRG '{object: {type: "commit", sha: $m}}' > "$T/fx/rref-7.json"
+jq --arg m $MRG '[{after: $m, actor: {login: "helper"}, timestamp: "2026-11-15T15:00:00Z", activity_type: "push"}] + .' "$T/fx/activity-7.json" > "$T/fx/a.json" && mv "$T/fx/a.json" "$T/fx/activity-7.json"; REV=helper run label 7
+ok "breaker R4: main merged into review/<PR> (its tip a merge that is not main's) blocks; the earlier Approve comment does not label" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rbon 7 $TIP2 helper 2026-11-15T16:00:00Z "@@ -0,0 +1 @@
++Breaker: notes"; REV=helper run label 7
+ok "breaker R5: ... and a record pushed on top of that merge does not hide the Changes requested behind it" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+echo '{"status": "ahead"}' > "$T/fx/compare-$MRG.json"; echo '[]' > "$T/fx/comments-7.json"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; jq --arg m $MRG '.parents = [{sha: $m}]' "$T/fx/commit-$TIP.json" > "$T/fx/c.json" && mv "$T/fx/c.json" "$T/fx/commit-$TIP.json"
+jq -n '{parents: [{sha: "5555555555555555555555555555555555555555"}, {sha: "6666666666666666666666666666666666666666"}], files: []}' > "$T/fx/commit-$MRG.json"; REV=helper run label 7
+ok "A568: a branch cut from main (its base a merge that is main's own) still counts its Approve: labelled" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP stranger 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Changes requested $HEAD1"; jq -n --arg h $HEAD1 '[{user: {login: "o"}, author_association: "OWNER", created_at: "2026-11-15T12:00:00Z", body: ("Reviewer: Approve " + $h)}]' > "$T/fx/comments-7.json"
+jq -n --arg t $TIP '{parents: [{sha: $t}, {sha: "6666666666666666666666666666666666666666"}], files: []}' > "$T/fx/commit-$MRG.json"; echo '{"status": "diverged"}' > "$T/fx/compare-$MRG.json"
+jq -n --arg m $MRG '{object: {type: "commit", sha: $m}}' > "$T/fx/rref-7.json"
+jq --arg m $MRG '[{after: $m, actor: {login: "stranger"}, timestamp: "2026-11-15T15:00:00Z", activity_type: "push"}] + .' "$T/fx/activity-7.json" > "$T/fx/a.json" && mv "$T/fx/a.json" "$T/fx/activity-7.json"; REV=helper run label 7
+ok "review r3 nit 1: a blocking line counts whoever pushed the tip (credited to the owner's account)" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+echo '[]' > "$T/fx/comments-7.json"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; jq '.files += [{filename: "x/verdict.pdf", changes: 40}]' "$T/fx/commit-$TIP.json" > "$T/fx/c.json" && mv "$T/fx/c.json" "$T/fx/commit-$TIP.json"; REV=helper run label 7
+ok "breaker R7: a file with changes and no patch blocks whatever its name (.pdf)" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; jq '.files += [range(299) | {filename: ("x/f" + tostring + ".txt"), changes: 0}]' "$T/fx/commit-$TIP.json" > "$T/fx/c.json" && mv "$T/fx/c.json" "$T/fx/commit-$TIP.json"; REV=helper run label 7
+ok "breaker r3: a commit listing 300 files (GitHub's most) blocks" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; jq '. + [range(99) | {after: "0000000000000000000000000000000000000000", actor: {login: "helper"}, timestamp: "2026-11-15T13:00:00Z"}]' "$T/fx/activity-7.json" > "$T/fx/a.json" && mv "$T/fx/a.json" "$T/fx/activity-7.json"; REV=helper run label 7
+ok "review r3 nit 2: a full page of 100 pushes blocks (a commit's first push may be off it)" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; REV=helper run label 7
+ok "A568: ... and the same branch with a short push list labels (the cases above are refused for their reason)" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
 # review r2 (Important): a branch cut from an older PR head stops at the PR's commits: their binary files and lines never count
 OLDH=8888888888888888888888888888888888888888; echo '[]' > "$T/fx/comments-7.json"
 rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
@@ -1017,7 +1055,7 @@ ok "review r2: review/<PR> cut from an older PR head: the walk stops at the PR's
 rm -f "$T/fx/prcommits-7.json"; REV=helper run label 7
 ok "review r2: ... (the same branch without the PR's commit list would walk into them and block)" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
 rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
-+Reviewer: Approve $HEAD1"; jq '.files += [{filename: "x/screens/shot.png"}, {filename: "x/empty.txt", changes: 0}]' "$T/fx/commit-$TIP.json" > "$T/fx/c.json" && mv "$T/fx/c.json" "$T/fx/commit-$TIP.json"; REV=helper run label 7
++Reviewer: Approve $HEAD1"; jq '.files += [{filename: "x/screens/shot.png", changes: 0}, {filename: "x/empty.txt", changes: 0}]' "$T/fx/commit-$TIP.json" > "$T/fx/c.json" && mv "$T/fx/c.json" "$T/fx/commit-$TIP.json"; REV=helper run label 7
 ok "review r2: a screenshot or an empty file on the branch does not block its Approve" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
 rb 7 $HEAD1 helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
 +Reviewer: Approve $HEAD1"; echo '[]' > "$T/fx/comments-7.json"; REV=helper run label 7

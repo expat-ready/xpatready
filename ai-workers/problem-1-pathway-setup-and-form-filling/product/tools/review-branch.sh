@@ -13,7 +13,8 @@
 # cap stops blocks (breaker R2). So a later
 # record on the branch (a breaker's) never hides an earlier "Changes requested" on it (breaker I1 of A567). A commit of
 # the PR's own history that is walked can never name the PR's current head (a commit cannot name a descendant).
-# Fails closed: when a walked text file with changes has no patch (GitHub omits large diffs; binary images and empty files have none and do not block), or with HEAD_SHA a line names the head (7+ hex)
+# Fails closed: when a walked file with changes has no patch (GitHub omits large diffs; binary and empty files show 0 changes and do not block),
+# a merge on the branch that is not main's, a commit listing 300 files, a full page of 100 pushes, or with HEAD_SHA a line names the head (7+ hex)
 # without being "Reviewer: Approve <the full head>", or a commit with lines has no push to date it, the answer is ONE line "Reviewer: no Approve from review/<PR> (...)": no
 # SHA, so queue-gate.sh reads it as a verdict about the head that is not an Approve, and label-guard.sh finds no Approve
 # (breaker M1; the line holds no SHA, or queue-gate.sh would read it as about another commit). No branch, a tip that is a merge commit or the head, no "Reviewer:" line, or the push not found → [].
@@ -40,13 +41,21 @@ while :; do
   # breaker R2 of A567: a walk stopped by the cap, not by a merge commit or the head, may have missed a verdict: blocks
   [ "$n" -lt "$MAXC" ] || { block="its commits go back further than $MAXC"; break; }
   c=$(api "$API/repos/$REPO/commits/$sha") || { echo "review-branch: cannot read review/$PR's commit ${sha:0:9}" >&2; exit 1; }
-  [ "$(jq '.parents | length' <<< "$c" 2>/dev/null)" = 1 ] || break   # a merge commit: main's history begins
-  jq -e '[.files[]? | select(.patch == null and ((.changes // 1) > 0) and ((.filename // "") | test("\\.(png|jpe?g|gif|webp|pdf|zip)$"; "i") | not))] | length == 0' <<< "$c" >/dev/null 2>&1 || block="a commit on it has a file whose patch GitHub does not give"
+  if [ "$(jq '.parents | length' <<< "$c" 2>/dev/null)" != 1 ]; then
+    # A merge commit stops the walk only when it is main's own (main's history begins). A merge made on the branch
+    # (git merge origin/main on review/<PR>) would hide the verdicts behind it: it blocks (breaker R4/R5 of A567).
+    cmp=$(api "$API/repos/$REPO/compare/$sha...main?per_page=1") || { echo "review-branch: cannot compare ${sha:0:9} with main" >&2; exit 1; }
+    case "$(jq -r '.status // ""' <<< "$cmp")" in identical|ahead) ;; *) block="a merge on it is not main's";; esac
+    break
+  fi
+  # GitHub lists at most 300 files of a commit: one with 300 may hide more (breaker of A567, round 3)
+  [ "$(jq '.files | length' <<< "$c" 2>/dev/null)" -lt 300 ] 2>/dev/null || block="a commit on it lists 300 files or more"
+  jq -e '[.files[]? | select(.patch == null and ((.changes // 1) > 0))] | length == 0' <<< "$c" >/dev/null 2>&1 || block="a commit on it has a file whose patch GitHub does not give"
   jq -r '.files[]? | .patch // empty' <<< "$c" | grep '^+' | grep -v '^+++' | cut -c2- | tr -d '*_`' | grep -iE '^[[:space:]]*reviewer:' > "$H.$n"
   chain+=("$sha")
   sha=$(jq -r '.parents[0].sha // empty' <<< "$c"); [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || break; n=$((n + 1))
 done
-[ "${#chain[@]}" -gt 0 ] || { echo '[]'; exit 0; }
+[ "${#chain[@]}" -gt 0 ] || [ -n "$block" ] || { echo '[]'; exit 0; }   # a merge tip not main's still blocks (R4)
 all=$(cat "$H".[0-9]* 2>/dev/null)
 if [ -n "$HEAD_SHA" ] && [ -n "$all" ] && [ -z "$block" ]; then   # a line naming the head that is not its full Approve
   while IFS= read -r l; do
@@ -56,6 +65,8 @@ if [ -n "$HEAD_SHA" ] && [ -n "$all" ] && [ -z "$block" ]; then   # a line namin
 fi
 [ -n "$all" ] || [ -n "$block" ] || { echo '[]'; exit 0; }
 act=$(api "$API/repos/$REPO/activity?ref=refs/heads/review/$PR&per_page=100") || { echo "review-branch: cannot read who pushed review/$PR" >&2; exit 1; }
+# A full page (100 pushes) may have left a commit's first push off it, dating it later than it is: blocks (review r3 nit 2)
+[ "$(jq 'length' <<< "$act" 2>/dev/null)" -lt 100 ] 2>/dev/null || block="${block:-its pushes fill a page of 100}"
 who=$(printf '%s\n' "${REPO%%/*}" ${REVIEWERS:-} | jq -Rn '[inputs | select(length > 0)]')
 # breaker R1 of A567: each commit's lines are one comment, dated when that commit first reached the branch: the oldest push
 # whose "after" is it or a newer commit of the chain (walked newest first, so a running minimum), by that push's account.
@@ -71,10 +82,12 @@ for c in "${chain[@]}"; do
          author_association: (if (($p.actor.login // "") as $l | $who | index($l)) then "COLLABORATOR" else "NONE" end)}] + .' <<< "$out")
   fi; i=$((i + 1))
 done
-if [ -n "$block" ]; then   # one blocking line, by the tip's pusher, at the tip's oldest push (no SHA in it: see above)
+if [ -n "$block" ]; then   # one blocking line, at the tip's oldest push (no SHA in it: see above), credited to the
+  # repository owner's account so queue-gate.sh always counts it, whoever pushed the tip (review r3 nit 1): a block never
+  # disappears because an account outside REVIEWERS pushed. It holds no Approve, so it can only ever refuse.
   p=$(jq -c --arg t "$tip" '[.[]? | select(.after == $t)] | sort_by(.timestamp // "") | first // empty' <<< "$act" 2>/dev/null)
   [ -n "$p" ] || p='{}'
-  out=$(jq -cn --argjson p "$p" --arg b "Reviewer: no Approve from review/$PR ($block)" --arg t "$tip" --arg pr "$PR" \
-    '[{user: {login: ($p.actor.login // "")}, created_at: ($p.timestamp // "9999"), body: $b, source: ("review/" + $pr + " at " + $t), author_association: "COLLABORATOR"}]')
+  out=$(jq -cn --argjson p "$p" --arg o "${REPO%%/*}" --arg b "Reviewer: no Approve from review/$PR ($block)" --arg t "$tip" --arg pr "$PR" \
+    '[{user: {login: $o}, created_at: ($p.timestamp // "9999"), body: $b, source: ("review/" + $pr + " at " + $t), author_association: "COLLABORATOR"}]')
 fi
 echo "$out"
