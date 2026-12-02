@@ -255,11 +255,15 @@ async function main() {
   const web = join(STUDIO, "web", "dist");
   if (existsSync(web)) {
     // dotfiles "allow": lane copies live under .claude/worktrees/, and a hidden folder in the path made every page a 404.
-    app.useStaticAssets(web, { index: false, dotfiles: "allow" });
+    // PF-8cf part 2: a hashed build file under /assets/ never changes, so CloudFront and browsers keep it a year; a missing
+    // one is a plain 404 that nobody caches (never the page, which CloudFront could keep under that name during a rolling
+    // deploy); the page itself is revalidated every time (no-cache), so a new build is seen at once.
+    app.useStaticAssets(web, { index: false, dotfiles: "allow", setHeaders: (res: { setHeader(name: string, value: string): unknown }, path: string) => { if (/^[\\/]assets[\\/]/.test(path.slice(web.length))) res.setHeader("Cache-Control", "public, max-age=31536000, immutable"); } });
     const index = join(web, "index.html");
+    app.getHttpAdapter().getInstance().get(/^\/assets\//, (_req: unknown, res: { status(code: number): unknown; setHeader(name: string, value: string): unknown; type(t: string): { send(body: string): unknown } }) => { res.status(404); res.setHeader("Cache-Control", "no-store"); res.type("text/plain").send("Not found"); });
     // C6.16 (challenge m1): the adult's link page sends no referrer (its token lives in the fragment, never sent anyway).
     // FO-6cs (challenge M1; FO-6 note rule 10): the client's signing page /sign/<token> sends none either (its token is in the path).
-    app.getHttpAdapter().getInstance().get(/^\/(?!api\/).*/, (req: any, res: any) => { if (req.path === "/link" || /^\/+sign\//i.test((() => { try { return decodeURIComponent(req.path); } catch { return req.path; } })())) res.setHeader("Referrer-Policy", "no-referrer"); res.sendFile(index, { dotfiles: "allow" }); });
+    app.getHttpAdapter().getInstance().get(/^\/(?!api\/).*/, (req: any, res: any) => { if (req.path === "/link" || /^\/+sign\//i.test((() => { try { return decodeURIComponent(req.path); } catch { return req.path; } })())) res.setHeader("Referrer-Policy", "no-referrer"); res.setHeader("Cache-Control", "no-cache"); res.sendFile(index, { dotfiles: "allow" }); });
   }
   (await import("./platform/http/keep-alive.ts")).keepAlive(app.getHttpServer());   // LR-110: an idle connection is closed by the client first, never mid-request by this server (ECONNRESET, nightly 28 Nov)
   await app.listen(port, "127.0.0.1");

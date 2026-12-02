@@ -3,6 +3,7 @@
 import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Req } from "@nestjs/common";
 import { z } from "zod";
 import { OpenRead } from "../../../core.ts";
+import { platformConfig } from "../../config/settings.ts";
 import { parseInput, strict } from "../../http/input.ts";
 import { AnyStaff, PermissionKeys, StaffSignIn, staffOf, type StaffContext } from "../keys.ts";
 import { PlatformSession } from "./service.ts";
@@ -12,9 +13,14 @@ type R = { platform?: StaffContext };
 type Rq = { ip?: string; socket?: { remoteAddress?: string }; headers?: Record<string, string | string[] | undefined> };
 /** PF-4bs part 2a (concept §2; review M3, break M2): the sign-in doors' address is the last X-Forwarded-For hop, the one
  *  the load balancer (the one trusted hop) appended; with no header, the socket's. Exported for the check. */
-export const signInAddressOf = (r: Rq) => {
-  const h = r.headers?.["x-forwarded-for"], last = (Array.isArray(h) ? h.join(",") : h ?? "").split(",").map((x) => x.trim()).filter(Boolean).pop();
-  return String(last ?? r.ip ?? r.socket?.remoteAddress ?? "unknown").slice(0, 64);
+export const signInAddressOf = (r: Rq, edge: "none" | "cloudfront" = platformConfig().edge) => {
+  const h = r.headers?.["x-forwarded-for"], hops = (Array.isArray(h) ? h.join(",") : h ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  // PF-8cf part 2: behind CloudFront the load balancer appends the edge's address last and CloudFront appends the person's
+  // just before it, so the person is the second-to-last hop; anything earlier is what the person sent and is never read.
+  // Trusted only because part 1 lets nothing but this distribution reach the load balancer (deploy/cdk edgeFindings),
+  // and the load balancer appends (never preserves) the header. Fewer than two hops there: the socket's address.
+  const who = edge === "cloudfront" ? hops[hops.length - 2] : hops[hops.length - 1];
+  return String(who ?? r.ip ?? r.socket?.remoteAddress ?? "unknown").slice(0, 64);
 };
 /** PF-28 part 2a (R1.10): the sign-in code, through the one input rule (an unknown field or a wrong type: 422; no code: 401). */
 export const CallbackInput = strict({ code: z.string().optional() });   // no code is the door's own 401 SIGN_IN_CODE_REFUSED (check_forms_qa53 DOORS: a sign-in door answers its exact status), never a 422   // its length is the service's check: an over-long code is "used or expired" (review m4); the body limit bounds it
