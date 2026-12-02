@@ -2,7 +2,7 @@
 
 current_lead: local_d2fa1621-db09-4910-b47d-8e0f56aa63f6 Lead 16 · 1 Dec 23:08 IST (took over from Lead 15 local_27a96680 at high context, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 06:49 IST: Lead 16 hand-over block written (Lead 17 at founder's first typed line). Works 74/110.
+updated: 2026-12-02 07:28 IST: Lead 16 hand-over block written (Lead 17 at founder's first typed line). Works 74/110.
 
 
 ## Earlier hand-overs
@@ -15,6 +15,7 @@ Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-p
 **Held:** #4509 (approvals.yml no-sign-in door, founder A555): no Reviewer line on the PR at all; pr-rules red; needs its lane (cse_01MXNda7BABUD5gLqVYt264g) to run a real reviewer, then Lead read. #4548 R1.75: lane re-dating its migration past 20261201155900.
 **Running lanes:** R1.58 qa session_01MXNda7eXDpv7yYRUuHmfPG · #3861 takeover (R1.95 Works needs it) session_01MXNda6BBPdmPiZNvZYEt4Z · j_111 (R1.111's last piece, #4573) in session_01MXNda8RdMTZxZ2sfCxCbjD · S1 batch 5 (all owed rows) session_01MXNda57e2wdXk4aUUykdoe · R1.62 PF-4pw session_01MXNda7QqCbHv5xUKK9CeHJ · R1.36 session_01MXNda5pGJTNjiRf9yAm4hg · qa A/B. Next at free slots: R1.5, R1.15, R1.105, R1.66, R1.97 (briefs in side-session-notes/local_345e6fe3…/briefs-go2/, refresh the Duplicate check line), R1.113-R1.121 builds.
 **Major:** QA-814 fix #4580 (Approve 73be7b6d3; label waits on (1)). Owed rows: firm.created seeds FO-1a + concurrent-first-Add check; founder Q: may an ABANDONED firm's Owner sign in (identity/service.ts:142)?
+**Corrections (desk 07:2x):** A553's five Enforcer checks are NOT built anywhere (#4502-#4506 predate A553), so they're owed as one tooling PR. main's STATE still names Lead 3, because the records PR #4520 from lead/2026-12-01 is unmerged (label-gated). Reviewer citations posted 07:3x: #4575 (9d9351a), #3861 (6bdb367).
 **Owed:** money after-reads (Enforcer C13: #4537, #4498, #4482 …), lab note: lab-cap.py counts records-only rows and absent lanes as WIP; board refresh (SLE B); Enforcer ids stale (Lead a34c06c1, desk 2b157946): lab fix.
 
 ## Earlier blocks (word for word)
@@ -24,9 +25,7 @@ Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-p
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
-| A559 | 1 Dec 23:2x (desk) | R1.61 money rule 1, final: a firm with no card account shows its offline words on Pay, binds nothing, and after an offline payment the link moves to the client's next open invoice. Founder: "Keep it (Recommended)". Recorded on https://github.com/expat-ready/xpatready/pull/4556 | in force |
-| A560 | 1 Dec 23:2x (desk) | R1.61 money rule 2, final: a bound Pay link still opens FO-7c's pay door after the agreement is withdrawn (the invoice may still be owed). Founder: "Yes, link still works (Recommended)". Still his for the morning: #3478 label, #4556 title/body (or a permission rule) | in force |
-| A558 | 1 Dec 23:0x (desk) | Founder: "Don't worry about the token... use it. Don't waste any token... There should be some outcome of the token." Weekly plan (66%) may be used tonight for product; account switch 2 Dec; 85% stays a notice, not a brake; every lane ends in a PR toward a Works verdict; no records/lab work beyond the A553 checks. | in force |
+| A558-A560 | 1 Dec 23:0x-23:2x | word for word in `history/STATE-2026-12-02-0735-lead16-asks-A558-A560.md` (A558 use the weekly plan for product; A559/A560 R1.61 money rulings final) | in force |
 | A553-A557 | 1 Dec 22:0x-23:0x | word for word in `history/STATE-2026-12-01-2312-lead15-asks-A555-A557.md` (A553 five Enforcer checks: lane at a free lab slot; A554 overnight push; A555 #4509; A556 skip DNS, AWS address; A557 ~18 lanes) | in force |
 | A550-A552 | 1 Dec 20:5x-21:5x | word for word in `history/STATE-2026-12-01-2241-lead14-asks-A550-A552.md` (A550 start lanes: done 21:5x; A551 AWS staging fallback: zone exists, Cloudflare NS step with the desk; A552 reviewer commits file on review/<PR>, Lead cites) | in force |
 | A532-A549 | 1 Dec 08:4x-20:5x | pointer rows word for word in `history/STATE-2026-12-01-2205-lead14-asks-A532-A549-pointers.md` (A548 AI walks the daily sample; A549 amended by A552; A534 statement send whole) | in force |
