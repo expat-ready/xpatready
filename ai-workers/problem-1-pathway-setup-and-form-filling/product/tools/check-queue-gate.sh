@@ -38,7 +38,7 @@ case "$m $p" in
   "GET actions/runs/"*) serve "run-${p#actions/runs/}.json";;
   "GET compare/"*) c=${p#compare/}; serve "compare-${c%%...*}.json";;   # A552: is a merge commit main's own?
   "GET git/matching-refs/heads/review"*) [ -f "$FX/reviewrefs.json" ] && cat "$FX/reviewrefs.json" || echo '[]';;   # A552; GitHub ignores page= here, as this does
-  "GET git/ref/heads/review/"*) serve "rref-${p#git/ref/heads/review/}.json";;
+  "GET git/ref/heads/review/"*) [ -n "${FAIL_RREF:-}" ] && { echo '{"message":"Server Error"}'; exit 22; }; serve "rref-${p#git/ref/heads/review/}.json";;
   "GET commits/"*) serve "commit-${p#commits/}.json";;
   "GET activity?"*) r=$(printf '%s' "$p" | sed -n 's#.*ref=refs/heads/review/\([0-9]*\).*#\1#p'); serve "activity-$r.json";;
   "POST https://api.test/graphql") [ -n "${FAIL_READY:-}" ] && { echo '{"errors":[{"message":"no"}]}'; exit 0; }; echo "READY $(echo "$d" | jq -r .variables.id)" >> "$FX/log"; echo '{"data":{"markPullRequestReadyForReview":{"pullRequest":{"isDraft":false}}}}';;
@@ -963,7 +963,7 @@ ok "A552: a review/<PR> Approve keeps every other rule: a schema change still wa
 files 7 "$S/api/src/form.ts"; cirun $HEAD1 completed failure 2026-11-15T13:00:00Z; REV=helper run label 7
 ok "A552: ... and a red ci on the head" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
 cirun $HEAD1 completed success 2026-11-15T13:00:00Z; REV=helper REVIEW_BRANCH=/nonexistent run label 7
-ok "A552: review-branch.sh failing counts as no branch Approve" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+ok "A552: review-branch.sh failing counts no branch Approve (and refuses: fresh review I1)" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
 # breaker of A567: I1 (a later commit on review/<PR> must not hide an earlier verdict on it), M1 (one stream disagreeing
 # with itself, or a patch GitHub does not give, fails closed), M2 (the tip's oldest push is its time)
 TIP2=7777777777777777777777777777777777777777
@@ -1044,6 +1044,15 @@ ok "review r3 nit 2: a full page of 100 pushes blocks (a commit's first push may
 rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
 +Reviewer: Approve $HEAD1"; REV=helper run label 7
 ok "A568: ... and the same branch with a short push list labels (the cases above are refused for their reason)" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+# fresh review of A568: I1 (an error reading review/<PR> never hides its verdict) and I2 (bash 3.2's empty array)
+norb 7; jq -n --arg h $HEAD1 '[{user: {login: "o"}, author_association: "OWNER", created_at: "2026-11-15T12:00:00Z", body: ("Reviewer: Approve " + $h)}]' > "$T/fx/comments-7.json"; prj 7 $HEAD1; files 7 "$S/api/src/form.ts"; cirun $HEAD1 completed success 2026-11-15T13:00:00Z
+run label 7
+ok "fresh I1: no review/<PR> branch (GitHub's 404): the comment's Approve labels as before" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+FAIL_RREF=1 run label 7
+ok "fresh I1: review/<PR> unreadable (a 5xx, the rate limit): refused, \"cannot be read\", even with the comment's Approve" "$(! grep -q '^LABEL' <<< "$log" && grep -q 'review/7 cannot be read' <<< "$out" && echo 1)" "exit $r: $out / $log"
+FAIL_RREF=1 run eligible 7
+ok "fresh I1: ... and eligible exits 3, so label-sweep keeps a label and tries again (an error never empties the queue)" "$([ $r = 3 ] && echo 1)" "exit $r: $out"
+ok "fresh I2: review-branch.sh never expands a possibly empty array bare under set -u (bash 3.2 on the Mac runner)" "$(! grep -nE '"\$\{[a-z_]+\[@\]\}"' "$TOOLS/review-branch.sh" | grep -v '\[@\]+' | grep -q . && echo 1)" "$(grep -nE '\[@\]' "$TOOLS/review-branch.sh")"
 # review r2 (Important): a branch cut from an older PR head stops at the PR's commits: their binary files and lines never count
 OLDH=8888888888888888888888888888888888888888; echo '[]' > "$T/fx/comments-7.json"
 rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@

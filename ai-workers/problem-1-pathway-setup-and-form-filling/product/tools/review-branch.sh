@@ -18,6 +18,8 @@
 # without being "Reviewer: Approve <the full head>", or a commit with lines has no push to date it, the answer is ONE line "Reviewer: no Approve from review/<PR> (...)": no
 # SHA, so queue-gate.sh reads it as a verdict about the head that is not an Approve, and label-guard.sh finds no Approve
 # (breaker M1; the line holds no SHA, or queue-gate.sh would read it as about another commit). No branch, a tip that is a merge commit or the head, no "Reviewer:" line, or the push not found → [].
+# A block stays while its cause is on the branch (more than 10 commits, 100 pushes, a merge that is not main's): the way
+# out is to delete review/<PR> and cut it again from the PR's head or main with the verdict (a new branch, not a force-push).
 # Env: GH_TOKEN, REPO (owner/name), PR; HEAD_SHA (the PR's current head); REVIEWERS (space-separated); API.
 # Exit 0 with the array; 1 when GitHub could not be read (the callers then count no branch Approve). Test: check-queue-gate.sh.
 set -uo pipefail
@@ -28,7 +30,11 @@ HEAD_SHA=$(tr A-F a-f <<< "${HEAD_SHA:-}")
 H=$(mktemp); trap 'rm -f "$H" "$H".*' EXIT; chmod 600 "$H"   # the token in a file, not on curl's command line (seen by ps)
 printf 'Authorization: Bearer %s\nAccept: application/vnd.github+json\n' "$GH_TOKEN" > "$H"
 api() { curl -sS --fail-with-body -H @"$H" "$@"; }
-ref=$(api "$API/repos/$REPO/git/ref/heads/review/$PR" 2>/dev/null) || { echo '[]'; exit 0; }   # 404: no such branch
+# Only GitHub's 404 means "no such branch" ([]); any other failed read (rate limit, 5xx, network) exits 1, so a branch's
+# "Changes requested" is never hidden by an error (fresh review of A568, I1): queue-gate.sh then refuses and retries.
+if ! ref=$(api "$API/repos/$REPO/git/ref/heads/review/$PR" 2>/dev/null); then
+  [ "$(jq -r '.message? // empty' <<< "$ref" 2>/dev/null)" = "Not Found" ] && { echo '[]'; exit 0; }
+  echo "review-branch: cannot read review/$PR" >&2; exit 1; fi
 tip=$(jq -r 'if type == "object" and .object.type == "commit" then .object.sha else empty end' <<< "$ref" 2>/dev/null)
 [[ "$tip" =~ ^[0-9a-f]{40}$ ]] || { echo '[]'; exit 0; }
 # Review r2 of A567 (Important): the walk stops at any commit of the PR (its commit list, at most 250), not only at its
@@ -72,13 +78,13 @@ who=$(printf '%s\n' "${REPO%%/*}" ${REVIEWERS:-} | jq -Rn '[inputs | select(leng
 # whose "after" is it or a newer commit of the chain (walked newest first, so a running minimum), by that push's account.
 # A later record pushed on top never makes an older verdict newer. A commit with lines and no such push: blocks.
 out='[]'; best=""; i=0
-for c in "${chain[@]}"; do
+for c in ${chain[@]+"${chain[@]}"}; do   # bash 3.2 (the gate's Mac runner) aborts on an empty "${chain[@]}" under set -u (fresh review I2)
   p=$(jq -c --arg t "$c" '[.[]? | select(.after == $t)] | sort_by(.timestamp // "") | first // empty' <<< "$act" 2>/dev/null)
   if [ -n "$p" ] && { [ -z "$best" ] || [[ "$(jq -r '.timestamp // ""' <<< "$p")" < "$(jq -r '.timestamp // ""' <<< "$best")" ]]; }; then best=$p; fi
   if [ -s "$H.$i" ] && [ -z "$block" ]; then
     [ -n "$best" ] || { block="who pushed one of its commits cannot be read"; break; }
-    out=$(jq -c --argjson p "$best" --argjson who "$who" --rawfile b "$H.$i" --arg t "$c" --arg pr "$PR" \
-      '[{user: {login: ($p.actor.login // "")}, created_at: ($p.timestamp // ""), body: ($b | rtrimstr("\n")), source: ("review/" + $pr + " at " + $t),
+    out=$(jq -c --argjson p "$best" --argjson who "$who" --arg b "$(cat "$H.$i")" --arg t "$c" --arg pr "$PR" \
+      '[{user: {login: ($p.actor.login // "")}, created_at: ($p.timestamp // ""), body: $b, source: ("review/" + $pr + " at " + $t),
          author_association: (if (($p.actor.login // "") as $l | $who | index($l)) then "COLLABORATOR" else "NONE" end)}] + .' <<< "$out")
   fi; i=$((i + 1))
 done

@@ -371,7 +371,10 @@ approved() {  # the last "Reviewer:" verdict about $head by the owner's account 
   # A552 (Lead 19, 2 Dec): the verdict a reviewer committed on review/<PR> (review-branch.sh: the tip's added "Reviewer:"
   # lines, as a comment by the account that pushed it, at the push's time) counts as one more comment; comments and that
   # push are put in time order (a stable sort), so the last verdict about the head still decides. Unreadable: none counted.
-  br=$(PR=$PR HEAD_SHA=$head bash "${REVIEW_BRANCH:-$HERE/review-branch.sh}" 2>/dev/null) && jq -e 'type == "array"' <<< "$br" >/dev/null 2>&1 || br='[]'
+  # A branch that cannot be read refuses (and `eligible` exits 3: the sweep keeps a label and tries again), as unreadable
+  # comments do: an error never hides a "Changes requested" committed there (fresh review of A568, I1).
+  rb_unread=""; if ! { br=$(PR=$PR HEAD_SHA=$head bash "${REVIEW_BRANCH:-$HERE/review-branch.sh}" 2>/dev/null) && jq -e 'type == "array"' <<< "$br" >/dev/null 2>&1; }; then
+    rb_unread=1; why="its branch review/$PR cannot be read"; return 1; fi
   all=$(jq -s '(.[0] + .[1]) | sort_by(.created_at // "")' <(echo "$cs") <(echo "$br")) || { why="its comments cannot be read"; return 1; }
   echo "$all" | jq -r --argjson who "$who" '.[] | select((.user.login as $l | $who | index($l)) and (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")) | .body' \
     | tr -d '*_`' | grep -iE '^[[:space:]]*reviewer:' > "$H.v"; true
@@ -595,7 +598,7 @@ ready() {  # A567: the job "ready" (an App token in READY_TOKEN; GH_TOKEN reads 
   local id rh q; id=$(echo "$pr" | jq -r '.node_id // empty'); [ -n "$id" ] || { echo "#$PR: no node id"; return 2; }
   rh=$(mktemp); chmod 600 "$rh"; printf 'Authorization: Bearer %s\n' "$READY_TOKEN" > "$rh"
   q=$(jq -n --arg id "$id" '{query: "mutation($id: ID!) { markPullRequestReadyForReview(input: {pullRequestId: $id}) { pullRequest { isDraft } } }", variables: {id: $id}}')
-  if ! curl -sS --fail-with-body -H @"$rh" -X POST "${GRAPHQL:-${API%/}/graphql}" -d "$q" | jq -e '.errors == null and .data.markPullRequestReadyForReview.pullRequest.isDraft == false' >/dev/null 2>&1; then
+  if ! curl -sS --max-time 60 --fail-with-body -H @"$rh" -X POST "${GRAPHQL:-${API%/}/graphql}" -d "$q" | jq -e '.errors == null and .data.markPullRequestReadyForReview.pullRequest.isDraft == false' >/dev/null 2>&1; then
     rm -f "$rh"; echo "#$PR: GitHub did not mark it ready"; return 2; fi
   rm -f "$rh"; echo "#$PR: marked ready (the reviewer's Approve names ${head:0:9})"
   # A push between the check above and the mark: the PR is ready with an unreviewed head (the label still needs an Approve
@@ -678,7 +681,7 @@ case "${1:-}" in
   # then keeps the label and tries again. covered()'s own unreadable batches (records PRs) stay 1.
   # With LABELED_AT (label-sweep.sh: a label a workflow's token put on, which starts no label-guard run), the batch rule
   # is asked too, for a batch that failed before that label (breaker R2-M2: a side branch's workflow can label any PR).
-  eligible) load || exit 2; judge && { [ -z "${LABELED_AT:-}" ] || covered; } && { echo "#$PR: eligible"; exit 0; }; echo "#$PR: not eligible: $why"; { [ "${full_state:-}" = unread ] || [ "${suites_retry:-}" = 1 ]; } && exit 3; exit 1;;
+  eligible) load || exit 2; judge && { [ -z "${LABELED_AT:-}" ] || covered; } && { echo "#$PR: eligible"; exit 0; }; echo "#$PR: not eligible: $why"; { [ "${full_state:-}" = unread ] || [ "${suites_retry:-}" = 1 ] || [ "${rb_unread:-}" = 1 ]; } && exit 3; exit 1;;
   event) event; exit $?;;
   *) echo "usage: queue-gate.sh label|fresh|ready|eligible|proof|start|event"; exit 2;;
 esac
