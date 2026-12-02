@@ -9,17 +9,15 @@
 import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { firmScope } from "../platform/firm-scope.ts";
 import type { StaffContext } from "../platform/identity/keys.ts";
-import { refKey, TaskHosts, type HostDb, type HostRef, type HostView } from "../platform/tasks/hosts.ts";
+import { cutText, refKey, TaskHosts, type HostDb, type HostRef, type HostView } from "../platform/tasks/hosts.ts";
 import { sees, visibilityOf } from "./sales/common.ts";
 
 const VIEW_KEYS = ["agent/prospect:view.own", "agent/prospect:view.all"], READ_KEY = "agent/prospect:show";
 const TYPE_WORDS = { INDIVIDUAL: "Individual", CORPORATE: "Corporate" } as const;
 const NAME_MAX = 150;
-const nameOf = (p: { givenNames: string | null; familyName: string | null } | undefined) => {
-  const n = p ? [p.givenNames, p.familyName].filter(Boolean).join(" ") : "";
-  const c = [...(n || "(no name)")];
-  return c.length > NAME_MAX ? `${c.slice(0, NAME_MAX - 1).join("")}…` : c.join("");
-};
+/** #4421 carried item: the merge review's depth (a chain of up to 64 merges), was 5. */
+const MERGE_MAX = 64;
+const nameOf = (p: { givenNames: string | null; familyName: string | null } | undefined) => cutText(p ? [p.givenNames, p.familyName].filter(Boolean).join(" ") || "(no name)" : "(no name)", NAME_MAX);
 
 @Injectable()
 export class FrontOfficeTaskHost implements OnModuleInit {
@@ -40,16 +38,16 @@ export class FrontOfficeTaskHost implements OnModuleInit {
     const owners = [...new Set(leads.map((l) => l.ownerStaffId).filter((o): o is string => !!o))];
     const active = new Set(owners.length ? (await db.platformStaff.findMany({ where: firmScope(reader.firmId, { id: { in: owners }, status: "ACTIVE" as const }), select: { id: true } })).map((s) => s.id) : []);
     // Break r1 M2: a task's person may since have been merged into another (duplicates merge, FO-9): the lead or prospect
-    // then names the survivor, so each person's merge chain is followed (at most 5 steps) and the survivor's name shown.
+    // then names the survivor, so each person's merge chain is followed (at most MERGE_MAX steps, one query) and the
+    // survivor's name shown.
     type P = { id: string; givenNames: string | null; familyName: string | null; mergedIntoId: string | null };
-    const people = new Map<string, P>();
-    let want = [...new Set(refs.map((r) => r.id))];
-    for (let step = 0; step < 5 && want.length; step++) {
-      const got = await db.foPerson.findMany({ where: firmScope(reader.firmId, { id: { in: want } }), select: { id: true, givenNames: true, familyName: true, mergedIntoId: true } });
-      for (const p of got) people.set(p.id, p);
-      want = [...new Set(got.map((p) => p.mergedIntoId).filter((m): m is string => !!m && !people.has(m)))];
-    }
-    const chain = (id: string) => { const out: P[] = []; for (let p = people.get(id); p && out.length < 6; p = p.mergedIntoId ? people.get(p.mergedIntoId) : undefined) out.push(p); return out; };
+    const firmId = firmScope(reader.firmId).firmId, ids0 = [...new Set(refs.map((r) => r.id))];
+    const rows = await db.$queryRaw<P[]>`with recursive c(id, d) as (select unnest(${ids0}::uuid[]), 0
+      union select p.merged_into_id, c.d + 1 from fo_person p join c on p.id = c.id where p.firm_id = ${firmId}::uuid and p.merged_into_id is not null and c.d < ${MERGE_MAX})
+      select p.id::text as id, p.given_names as "givenNames", p.family_name as "familyName", p.merged_into_id::text as "mergedIntoId"
+      from fo_person p where p.firm_id = ${firmId}::uuid and p.id in (select id from c)`;
+    const people = new Map(rows.map((p) => [p.id, p]));
+    const chain = (id: string) => { const out: P[] = []; for (let p = people.get(id); p && out.length <= MERGE_MAX; p = p.mergedIntoId ? people.get(p.mergedIntoId) : undefined) out.push(p); return out; };
     const leadOf = new Map(leads.map((l) => [l.id, l])), prospectOf = new Map(prospects.map((p) => [p.id, p]));
     for (const r of refs) {
       const ch = chain(r.id), ids = new Set(ch.map((p) => p.id)), person = ch[ch.length - 1];
@@ -57,11 +55,11 @@ export class FrontOfficeTaskHost implements OnModuleInit {
       if (r.contextType === "LEAD") {
         const l = leadOf.get(r.contextId ?? "");
         if (!l || !ids.has(l.personId) || !sees(vis, reader, l.ownerStaffId && active.has(l.ownerStaffId) ? l.ownerStaffId : null)) continue;
-        out.set(refKey(r), { label: `${nameOf(person)} · Lead ${l.number}`, url: `/front-office/leads/${l.id}`, typeLabel: null, zone: null });
+        out.set(refKey(r), { label: `${nameOf(person)} · Lead ${l.number}`, url: `/front-office/leads/${l.id}`, typeLabel: null, zone: null, ...(ch.length > 1 ? { retired: true } : {}) });
       } else if (r.contextType === "PROSPECT") {
         const p = prospectOf.get(r.contextId ?? "");
         if (!p || (!ids.has(p.subjectPersonId ?? "") && !ids.has(p.primaryContactPersonId)) || !(vis.seesAll || p.ownerStaffId === reader.staffId)) continue;
-        out.set(refKey(r), { label: `${nameOf(person)} · ${[...p.stage.label].slice(0, 30).join("")} ${p.number}`, url: `/front-office/prospects/${p.id}`, typeLabel: TYPE_WORDS[p.type], zone: null });
+        out.set(refKey(r), { label: `${nameOf(person)} · ${cutText(p.stage.label, 30)} ${p.number}`, url: `/front-office/prospects/${p.id}`, typeLabel: TYPE_WORDS[p.type], zone: null, ...(ch.length > 1 ? { retired: true } : {}) });
       }
     }
     return out;

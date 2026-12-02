@@ -96,6 +96,7 @@ model Filing {
   recordsFirm FilingRecord[] @relation("FilingRecordFilingFirm")
   personRecordsFirm FilingPersonRecord[] @relation("FilingPersonRecordFilingFirm")
   correctionsFirm FilingRecordCorrection[] @relation("FilingRecordCorrectionFilingFirm")
+  tasksFirm CaseTask[] @relation("CaseTaskFilingFirm")
 
   @@unique([caseId, stageId, subjectId])
   @@index([stageId])
@@ -166,6 +167,7 @@ model FilingItem {
 
   signStepsFirm SignStep[] @relation("SignStepItemFirm")
   signedScansFirm SignedScan[] @relation("SignedScanItemFirm")
+  tasksFirm CaseTask[] @relation("CaseTaskItemFirm")
 
   @@unique([filingId, kind, itemKey, subjectId])
   @@index([caseId])
