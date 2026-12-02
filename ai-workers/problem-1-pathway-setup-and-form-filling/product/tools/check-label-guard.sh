@@ -238,4 +238,16 @@ for wf in label-guard.yml guards.yml; do W2="${W%/*}/$wf"
 y=$(python3 -c 'import sys, yaml; d = yaml.safe_load(open(sys.argv[1])); print("ok" if isinstance(d, dict) and (True in d or "on" in d) and "jobs" in d else "bad")' "$W2" 2>&1 || ruby -ryaml -e 'd = YAML.load_file(ARGV[0]); puts(d.is_a?(Hash) ? "ok" : "bad")' "$W2" 2>&1)
 ok "$wf is valid YAML (GitHub cannot run a workflow it cannot parse)" "$([ "$y" = ok ] && echo 1)" "$y"
 done
+# A552 (Lead 19, 2 Dec): an Approve committed on review/<PR> counts as a comment (review-branch.sh's comment-shaped answer;
+# its own cases are in check-queue-gate.sh): here a stand-in prints $FX/branch.json.
+printf '#!/usr/bin/env bash\ncat "$FX/branch.json"\n' > "$T/bin/rb"; chmod +x "$T/bin/rb"
+jq -n --arg b "Reviewer: Approve $c2" '[{user: {login: "o"}, author_association: "COLLABORATOR", body: $b}]' > "$T/fx/branch.json"
+REVIEW_BRANCH="$T/bin/rb" guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c1")"
+ok "A552: review/<PR>'s Approve on the new head keeps the label" "$(kept)" "$out / $log"
+jq -n --arg b "Reviewer: Approve $c2" '[{user: {login: "x"}, author_association: "NONE", body: $b}]' > "$T/fx/branch.json"
+REVIEW_BRANCH="$T/bin/rb" guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c1")"
+ok "A552: ... pushed by an account whose comment would not count (NONE): the label comes off" "$(removed)" "$out / $log"
+jq -n --arg b "Reviewer: Approve $c1" '[{user: {login: "o"}, author_association: "COLLABORATOR", body: $b}]' > "$T/fx/branch.json"
+REVIEW_BRANCH="$T/bin/rb" guard "$c1" "$c2" "$label" "$(cm "Reviewer: Approve $c1")"
+ok "A552: ... naming the old head only: the label comes off" "$(removed)" "$out / $log"
 finish
