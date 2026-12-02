@@ -17,8 +17,8 @@ Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-p
 **Major:** QA-814 fix #4580 (Approve 73be7b6d3; label waits on (1)). Owed rows: firm.created seeds FO-1a + concurrent-first-Add check; founder Q: may an ABANDONED firm's Owner sign in (identity/service.ts:142)?
 **Owed:** money after-reads (Enforcer C13: #4537, #4498, #4482 …), lab note: lab-cap.py counts records-only rows and absent lanes as WIP; board refresh (SLE B); Enforcer ids stale (Lead a34c06c1, desk 2b157946): lab fix.
 
-## Earlier blocks (word for word in history/)
-`STATE-2026-12-02-0035-lead16-running-notes.md` · `STATE-2026-12-01-2335-lead16-handover-15-to-16.md` · `STATE-2026-12-01-2355-lead16-overnight-push.md`.
+## Earlier blocks (word for word)
+`history/STATE-2026-12-02-0035-lead16-running-notes.md` · `history/STATE-2026-12-01-2335-lead16-handover-15-to-16.md` · `history/STATE-2026-12-01-2355-lead16-overnight-push.md`.
 
 ## Founder asks (P-450 (4): stays until ticked)
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
