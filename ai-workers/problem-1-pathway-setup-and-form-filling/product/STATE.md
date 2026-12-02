@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_60db5933-c204-4176-8722-24412bfc5ad4 Lead 2 · 2 Dec 15:22 IST (took over from Lead 1 at ~200k beyond the start read, P-446; Opus 5.5 medium, P-788)
+current_lead: local_02bf2441-117c-48d0-ae73-c783773d8002 Lead 3 · 2 Dec 19:36 IST (took over from Lead 2 at 240k beyond the start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 15:22 IST: Lead 1 on the new account (Start here). 13:10: ACCOUNT SWITCH cut. Lead 18 ended (check deleted, private-sync 3f3c933). Every planned start is in RESUME-ON-NEW-ACCOUNT.md, block 'Switch of 2 Dec midday', in order; #4497 first (guards red, E12). Works 74/110.
+updated: 2026-12-02 19:36 IST: Lead 2 hands over to Lead 3 (Start here 🤝). Works 74/110. #4643 (FO-1b date-bomb fix) labelled, merging; #4636 waits for the founder.
 
 
 ## Earlier hand-overs
@@ -28,7 +28,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Start here (next Lead)
 🟢 **A577 (founder, 15:2x via desk, typed "Yes, clarify rule 1" to Lead 1): AGENTS.md rule 1 PR ban covers the partner team's repos only; records PR #4635 (P-892), labelled. When on main, the parked lanes retry their own PR open once; still refused → founder. WIP cap 24 (founder, 2 Dec). Rulings sent: R1.22 trim, R1.5 round 3. #4613 waits for the founder's own Approve line.**
-🤝 **Hand-over Lead 1 → Lead 2 (Lead 1's lines: `history/STATE-2026-12-02-1545-lead1-lines.md`) (15:4x IST 2 Dec):** founder out 4-5 h, asked a full engineering sweep (Lead: lead-watch full at :03/:33 + qa explore or cto-review as judged; desk: lane sweep every 15 min), WIP cap 24. Watch #4635 (rule 1, P-892) to main, then tell the desk (lanes retry PR opens once). Founder's own clicks: A571 settings lines; Approve lines on #4613, #4627. Untracked .claude/skills/desk/SKILL.md is the founder's: never git add it; it fails check-docs links until #4627 lands.
+🤝 **Hand-over Lead 2 → Lead 3 (19:36 IST 2 Dec): everything in `history/STATE-2026-12-02-1940-lead2-handover.md`.** First: watch #4643 merge, then relabel #4641; #4636 and the P-894 settings PR wait for the founder. Lead 1 → Lead 2: `history/STATE-2026-12-02-1545-lead1-lines.md`.
 ⚠️ **Lead branch trap (Lead 18, 12:5x 2 Dec):** lead/2026-12-01 carries a revert of bb3b7902 (A572 hooks, landed here by a shared-copy branch switch). After #4619 merges to main, recut the lead branch from origin/main or revert that revert BEFORE the next records PR, or the records PR deletes stop-turn-filter.py and its test from main.
 🔁🔴 **A520 manual sweep (every check, still in force): word for word in `history/STATE-2026-12-02-1515-lead1-A520-sweep-line.md`.**
 🎯 **Target (founder P-874 / A500, 30 Nov 11:1x IST, from first principles): Release 1 Works 78 by 1 Dec 20:00 IST and 93 by 3 Dec 20:00 IST must-achieve, ideal 97 by 3 Dec 08:00 (P-873's 76/90 superseded (floors A494: 72 by 1 Dec 08:00, 82 by 3 Dec 08:00; from 67 on 30 Nov 08:00). Every check reports Works now vs the hour ladder in `design/lane-plan-48h-2026-11-30.md` and the gap.**
@@ -48,4 +48,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
+New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). New account 2 Dec: Lead 1 (local_9be194b6, 13:27-15:23), Lead 2 (local_60db5933, 15:23-19:36), Lead 3 (local_02bf2441, from 19:36). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
