@@ -18,7 +18,7 @@ The founder asked for "Works or Partial with the gap". All three rows are Partia
 |---|---|---|
 | j_61 on main's head, GitHub's runners | walks [46823240917](https://github.com/expat-ready/xpatready/actions/runs/46823240917), job 143261994713 | **17/20** (was 14/20 on 1 Dec) |
 | j_61 locally, qa_c61 :4473 | twice | 17/20 both runs, the same 3 FAIL (W5, W6 page, W7 page) |
-| R1.61 every payment state, real door, no stubs | new `prototype/studio/tests/qa/check_r161_pay_states.ts`, qa_c61p :4474 | **20/20 twice**; screenshots in `qa/reports/2026-12-02-capability-R1.105-R1.61-R1.106/` |
+| R1.61 every payment state, real door, no stubs | new `prototype/studio/tests/qa/check_r161_pay_states.ts`, qa_c61p :4474 | **20/20 twice**; screenshots are not committed (`.gitignore` keeps `qa/**/*.png` out): the script writes them again when given a folder as its 4th argument. j_61's own step screenshots, video and trace are in the walk artifact `walk-j_61-e298580f5…` of run 46823240917 |
 | FO-6j / FO-7c suites | `check_fo6j_sign_then_pay` 41/41 · `check_fo7c_pay_link` 52/52 · `check_fo7c_card_payments` 43/43 | each twice, exit 0 |
 | j_105 at AUD-2 part 2's merge, GitHub | walks [46811081262](https://github.com/expat-ready/xpatready/actions/runs/46811081262), job 143221270187 | 17/21 |
 | j_105 locally on e298580f5, qa_c105 :4472 | twice | 17/21 both runs, the same 4 FAIL (W2, W3, W4, W5) |
@@ -27,7 +27,7 @@ The founder asked for "Works or Partial with the gap". All three rows are Partia
 | j_106 locally, qa_c106 :4471 | twice, after fixing the journey (see QA-815 below) | 4/10 both runs, the same 6 FAIL. No push walk ran j_106 for #3478. |
 
 ## R1.61: every payment state, walked
-Done on the real door (`GET/POST /api/public/sign/:token[/pay]`) and the page `/sign/:token`, 1024 px (one at 400 px). Underneath, it reads `money_invoice`, `money_payment` and the `audit_event` count.
+Done on the real door. The shot names below are those the script writes; I looked at each one while walking (`GET/POST /api/public/sign/:token[/pay]`) and the page `/sign/:token`, 1024 px (one at 400 px). Underneath, it reads `money_invoice`, `money_payment` and the `audit_event` count.
 
 | State | Page (screenshot) | API underneath | Result |
 |---|---|---|---|
