@@ -9,8 +9,9 @@
 // (tests/check_pf113_maintenance.ts MM1: a case-side read without a person was a 401, the firm path in capitals a 403).
 // Matching: Express routes ignore letter case and never resolve "." or ".." segments or percent-escapes, so a path is
 // closed unless its own text (repeated slashes read as one) starts /api/system or /api/health (any case); every other /api path, matched by a route or
-// not, is closed. Paths outside /api (the web app's own files) and CORS preflights (OPTIONS) go on: the web app must load
-// to show the maintenance page (part 2).
+// not, is closed. Paths outside /api (the web app's own files) go on: the web app must load to show the maintenance page
+// (part 2). Every method is closed, OPTIONS too (breaker m1: a preflight reached a session check and a form lookup); the
+// web app calls its own origin, so no preflight is needed to read the 503.
 import { Inject, Injectable } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import { PlatformClock } from "../identity/port.ts";
@@ -21,8 +22,9 @@ import { MAINTENANCE_CACHE, type MaintenanceCache, type MaintenanceView } from "
 /** The paths the guard closes while maintenance is on, and those it leaves open: our console and the health checks. */
 export const API_PATH = /^\/api(\/|$)/i;
 export const OPEN_DURING_MAINTENANCE = /^\/api\/(system|health)(\/|$)/i;
-/** Sample: the shortest Retry-After, in seconds, when the estimated end has already passed. */
-export const RETRY_FLOOR_S = 30;
+/** Sample: the shortest Retry-After, in seconds (when the estimated end has passed or is near), and the longest, so a
+ *  client asks again at least hourly however far the end (maintenance is often turned off early). */
+export const RETRY_FLOOR_S = 30, RETRY_CEIL_S = 3600;
 /** Repeated slashes count as one before the test, so "//api/platform/me" is closed as well (fail closed). */
 export const closedDuringMaintenance = (path: string) => { const p = path.replace(/\/{2,}/g, "/"); return API_PATH.test(p) && !OPEN_DURING_MAINTENANCE.test(p); };
 
@@ -30,7 +32,7 @@ export const closedDuringMaintenance = (path: string) => { const p = path.replac
 export function maintenanceAnswer(v: MaintenanceView, now: number) {
   const end = v.estimatedEnd;
   return {
-    retryAfter: end ? String(Math.max(RETRY_FLOOR_S, Math.ceil((end.getTime() - now) / 1000))) : null,
+    retryAfter: end ? String(Math.min(RETRY_CEIL_S, Math.max(RETRY_FLOOR_S, Math.ceil((end.getTime() - now) / 1000)))) : null,
     body: { type: "https://expatready.local/problems/maintenance-mode", title: "Down for maintenance", status: 503, detail: `${v.messageEn ?? ""} / ${v.messageFr ?? ""}`,
       code: "MAINTENANCE_MODE", message: { en: v.messageEn, fr: v.messageFr }, estimatedEnd: end?.toISOString() ?? null },
   };
@@ -43,7 +45,7 @@ type GuardRes = { setHeader(k: string, v: string): unknown; status(code: number)
 export function maintenanceGuard(cache: Pick<MaintenanceCache, "get">, now: () => number) {
   return (req: GuardReq, res: GuardRes, next: (e?: unknown) => void) => {
     const path = req.path ?? String(req.url ?? "").split("?")[0], t0 = performance.now();
-    if (String(req.method ?? "GET").toUpperCase() === "OPTIONS" || !closedDuringMaintenance(path)) return next();
+    if (!closedDuringMaintenance(path)) return next();
     cache.get().then((v) => {
       if (!v.on) return next();
       const a = maintenanceAnswer(v, now()), correlationId = correlationOf(req.headers["x-request-id"]);

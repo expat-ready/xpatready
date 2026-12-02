@@ -1,7 +1,14 @@
 -- Rollback of 20261202100000_shared__pf113_maintenance (PF-113 part 1, R1.113): the key system/maintenance-mode:toggle off
 -- every role (F7's shape: the walled table's FORCE lifted inside the one statement for a runner without BYPASSRLS), the five
 -- plat_maintenance_* functions, the trigger function and both tables; then this folder's row in _prisma_migrations, when the table exists.
--- Nothing else was changed.
+-- Nothing else was changed. Refused while maintenance mode is on (breaker m7: the running app would keep every firm and
+-- client route closed with no console route left to open them): turn it off first.
+DO $$ BEGIN
+  -- Read through the definer: under FORCE ROW LEVEL SECURITY a runner without BYPASSRLS would see no row and pass.
+  IF to_regprocedure('public.plat_maintenance_current()') IS NOT NULL AND EXISTS (SELECT 1 FROM plat_maintenance_current() c WHERE c.is_on) THEN
+    RAISE EXCEPTION 'PF-113 rollback: maintenance mode is on; turn it off (POST /api/system/maintenance) before rolling back';
+  END IF;
+END $$;
 DO $$
 DECLARE t text; lifted text[] := '{}'; walls text[] := ARRAY['plat_system_role_permission'];
 BEGIN

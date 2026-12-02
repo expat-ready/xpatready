@@ -7,7 +7,9 @@
 -- One platform-wide state (SA-12-20: per-firm maintenance is parked; the bypass token, SA-12-21, is parked too): on or
 -- off, the English and the French message, an estimated end; who, when, the reason. Turning it on needs both messages
 -- (Sample: at most 500 characters each); each change is one insert-only event with its reason. Our own tables: forced, no
--- policy, no grants for xr_data; reached only through the definers. plat_maintenance_current() is the one any session may
+-- policy, no grants for xr_data; reached only through the definers. As every system definer (plat_switch_*), the changing
+-- ones refuse a firm's session; a session with no firm is the system plane, whose app code writes the audit line and the
+-- notices (a direct call outside the app leaves neither: breaker m6, the shared shape of plat_*_system_only). plat_maintenance_current() is the one any session may
 -- call (the guard reads it on every firm's and client's request; it answers the state and the two messages only, never
 -- who or why); the other three refuse a firm's session (plat_maintenance_system_only). Legal reading Unconfirmed: no counsel.
 -- Rollback: rollback.sql beside this file.
@@ -75,9 +77,11 @@ BEGIN
     RAISE EXCEPTION 'plat_maintenance: only ExpatReady''s own staff read the whole maintenance state or change it' USING ERRCODE = 'insufficient_privilege';
   END IF;
 END $fn$;
--- What the guard needs, from any session: on or off, the two messages, the estimated end. Never who or why.
+-- What the guard needs, from any session: on or off, the two messages, the estimated end. Never who or why. A lock wait
+-- longer than 900 ms is given up (an error, so the app keeps the last value read and the connection goes back to its pool:
+-- breaker M1, round 1: a held lock had pooled connections pile up until the console stopped answering).
 CREATE FUNCTION plat_maintenance_current() RETURNS TABLE (is_on boolean, message_en text, message_fr text, estimated_end timestamptz)
-  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $fn$
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp SET lock_timeout = '900ms' AS $fn$
   SELECT m.is_on, m.message_en, m.message_fr, m.estimated_end FROM plat_maintenance m WHERE m.id = 1;
 $fn$;
 CREATE FUNCTION plat_maintenance_state() RETURNS TABLE (is_on boolean, message_en text, message_fr text, estimated_end timestamptz, reason text, changed_by text, changed_at timestamptz)

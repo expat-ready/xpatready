@@ -13,7 +13,7 @@ import { Controller, Get, Module } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -82,7 +82,7 @@ const { Messages } = await import("../api/src/platform/messages/send/messages.ts
 const { MESSAGE_PORT } = await import("../api/src/features/platform-messages.ts");
 const feature = (await import("../api/src/features/platform-maintenance.ts")).default;
 const { MaintenanceGuard, closedDuringMaintenance } = await import("../api/src/platform/maintenance/guard.ts");
-const { MaintenanceCache, REFRESH_MS, TOGGLE_KEY } = await import("../api/src/platform/maintenance/state.ts");
+const { MaintenanceCache, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY } = await import("../api/src/platform/maintenance/state.ts");
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
 wallUnscopedQueries();
 const apps: { close(): Promise<void> }[] = [];
@@ -131,7 +131,7 @@ try {
   const mails = (id: string) => Number(sql(`select count(*) from msg_outbox o join plat_system_staff s on s.email = o.address where o.audience = 'PLATFORM_ACCOUNT' and o.firm_id is null and s.id = '${id}'`));
   const M = "/api/system/maintenance";
   const EN = "ExpatReady is down for planned maintenance.", FR = "ExpatReady est en maintenance planifiée.";
-  const END = new Date(clock.t + 2 * 3600_000).toISOString();
+  const END = new Date(clock.t + 45 * 60_000).toISOString(), END2 = new Date(clock.t + 10 * 86_400_000).toISOString();
   // ----------------------------------------------------------------------------------------------- MM1 off
   const offFirm = await call(base, "GET", "/api/platform/me", { token: firmT }), offPortal = await call(base, "GET", "/api/portal/me", { token: clientT });
   ok("PF-113 MM1 pass (SA-12-20): off, a firm route (GET /api/platform/me) and a portal route (GET /api/portal/me) answer as usual (200)",
@@ -143,11 +143,15 @@ try {
   const noReason = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR } });
   const pastEnd = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, estimatedEnd: new Date(clock.t - 60_000).toISOString(), reason: "Sample: database upgrade" } });
   const tooLong = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: "x".repeat(501), messageFr: FR, reason: "Sample" } });
+  const both = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN } });
+  const farEnd = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, estimatedEnd: new Date(clock.t + 31 * 86_400_000).toISOString(), reason: "Sample" } });
+  const frWords = String(at(noFr.body, "fields.messageFr"));
   const field = (r: Res, f: string) => r.status === 422 && typeof at(r.body, "fields")?.[f] === "string";
-  ok("PF-113 MM3 fail (SA-12-20): on without the French message (or a blank one), without a reason, with an end in the past, or with a 501-character message → 422 naming that field; the state is unchanged, no event, each refusal one REFUSED line",
-    field(noFr, "messageFr") && field(blankFr, "messageFr") && field(noReason, "reason") && field(pastEnd, "estimatedEnd") && field(tooLong, "messageEn")
-    && state().startsWith("false|") && events() === 0 && lines("REFUSED") === refusedBefore + 5,
-    { noFr: noFr.body, blankFr: at(blankFr.body, "fields"), noReason: at(noReason.body, "fields"), pastEnd: at(pastEnd.body, "fields"), tooLong: at(tooLong.body, "fields"), state: state(), refused: lines("REFUSED") - refusedBefore });
+  ok("PF-113 MM3 fail (SA-12-20): on without the French message (or a blank one), without a reason, with an end in the past or over 30 days ahead, or with a 501-character message → 422 naming that field (no French message and no reason: one 422 naming both; the French message's own words); the state is unchanged, no event, each refusal one REFUSED line",
+    field(noFr, "messageFr") && frWords === "Write the French message." && field(blankFr, "messageFr") && field(noReason, "reason") && field(pastEnd, "estimatedEnd") && field(tooLong, "messageEn")
+    && field(both, "messageFr") && field(both, "reason") && field(farEnd, "estimatedEnd")
+    && state().startsWith("false|") && events() === 0 && lines("REFUSED") === refusedBefore + 7,
+    { frWords, both: at(both.body, "fields"), farEnd: at(farEnd.body, "fields"), noFr: noFr.body, blankFr: at(blankFr.body, "fields"), noReason: at(noReason.body, "fields"), pastEnd: at(pastEnd.body, "fields"), tooLong: at(tooLong.body, "fields"), state: state(), refused: lines("REFUSED") - refusedBefore });
   const who = await Promise.all([supportT, adminT, firmT, clientT].map((t) => call(base, "POST", M, { token: t, body: { on: true, messageEn: EN, messageFr: FR, reason: "Sample" } })));
   const readWho = await call(base, "GET", M, { token: supportT });
   ok("PF-113 MM4 fail (key system/maintenance-mode:toggle): Support and Admin (no such key) → 403 MISSING_PERMISSION, each audited (REFUSED line); a firm's and a client's token → refused; reading the state without the key → 403; the state is unchanged",
@@ -166,10 +170,10 @@ try {
     { line, mails: [mails(OWNER), mails(OWNER2), mails(GONE), mails(ENDED)], jobs: jobs.jobs.length });
   const onFirm = await call(base, "GET", "/api/platform/me", { token: firmT }), onPortal = await call(base, "GET", "/api/portal/me", { token: clientT });
   const onCase = await call(base, "GET", "/API/PLATFORM/ME", { token: firmT }), onProbe = await call(base, "GET", "/api/runtime-probe");
-  const onNone = await call(base, "GET", "/api/no-such-route"), onSignIn = await call(base, "POST", "/api/platform/session/local", { body: { firmKey: "sample-firm", actorId: "user-R", secondStep: true } });
-  const is503 = (r: Res) => r.status === 503 && at(r.body, "code") === "MAINTENANCE_MODE" && at(r.body, "message.en") === EN && at(r.body, "message.fr") === FR && at(r.body, "estimatedEnd") === END && r.retryAfter === "7200";
-  ok("PF-113 MM1 pass (SA-12-20): on, the firm route and the portal route (and, before any other guard, the firm route in capitals, a case-side read with no person, an unknown /api path and the firm sign-in) answer 503 { code: MAINTENANCE_MODE, message: { en, fr }, estimatedEnd } with Retry-After 7200",
-    is503(onFirm) && is503(onPortal) && is503(onCase) && is503(onProbe) && is503(onNone) && is503(onSignIn), { onCase: [onCase.status, onCase.retryAfter], onProbe: [onProbe.status, onProbe.retryAfter, at(onProbe.body, "code")], onFirm: onFirm.retryAfter, onPortal: onPortal.retryAfter, onNone: onNone.status, onSignIn: onSignIn.status });
+  const onOptions = await call(base, "OPTIONS", "/api/platform/me"), onNone = await call(base, "GET", "/api/no-such-route"), onSignIn = await call(base, "POST", "/api/platform/session/local", { body: { firmKey: "sample-firm", actorId: "user-R", secondStep: true } });
+  const is503 = (r: Res) => r.status === 503 && at(r.body, "code") === "MAINTENANCE_MODE" && at(r.body, "message.en") === EN && at(r.body, "message.fr") === FR && at(r.body, "estimatedEnd") === END && r.retryAfter === "2700";
+  ok("PF-113 MM1 pass (SA-12-20): on, the firm route and the portal route (and, before any other guard, the firm route in capitals, a case-side read with no person, an unknown /api path, the firm sign-in and a preflight OPTIONS) answer 503 { code: MAINTENANCE_MODE, message: { en, fr }, estimatedEnd } with Retry-After 2700 (45 minutes)",
+    is503(onFirm) && is503(onPortal) && is503(onCase) && is503(onProbe) && is503(onNone) && is503(onSignIn) && is503(onOptions), { onCase: [onCase.status, onCase.retryAfter], onProbe: [onProbe.status, onProbe.retryAfter, at(onProbe.body, "code")], onFirm: onFirm.retryAfter, onPortal: onPortal.retryAfter, onNone: onNone.status, onSignIn: onSignIn.status, onOptions: onOptions.status });
   const sysMe = await call(base, "GET", "/api/system/me", { token: ownerT }), sysCaps = await call(base, "GET", "/API/System/me", { token: ownerT });
   const health = await call(base, "GET", "/api/health"), live = await call(base, "GET", "/api/health/live"), ready = await call(base, "GET", "/api/health/ready");
   ok("PF-113 MM2 pass (SA-12-20): on, our console (GET /api/system/me, in any letter case) and the health routes (/api/health, /api/health/live, /api/health/ready) still answer 200",
@@ -199,24 +203,34 @@ try {
   const none = await fresh0.get();
   const many = new MaintenanceCache(async () => { reads++; await new Promise((r) => setTimeout(r, 20)); return { on: false, messageEn: null, messageFr: null, estimatedEnd: null }; }, () => 0);
   const before = reads; await Promise.all([many.get(), many.get(), many.get()]);
-  let hangT = 0; const hung = new MaintenanceCache(async () => { if (hangT > 0) return new Promise<never>(() => undefined); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => hangT, 50);
+  let resolveSlow: (v: { on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: Date | null }) => void = () => undefined;
+  const slowT = 0;
+  const slow = new MaintenanceCache(() => new Promise((r) => { resolveSlow = r; }), () => slowT, 1000);
+  const slowGet = slow.get(); slow.put({ on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }); resolveSlow({ on: false, messageEn: null, messageFr: null, estimatedEnd: null });
+  await slowGet; const afterRace = await slow.get();
+  let hangReads = 0;
+  let hangT = 0; const hung = new MaintenanceCache(async () => { hangReads++; if (hangT > 0) return new Promise<never>(() => undefined); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => hangT, 50);
   await hung.get(); hangT = REFRESH_MS; const t0 = Date.now(), hungOn = await Promise.race([hung.get(), new Promise<{ on: false }>((r) => setTimeout(() => r({ on: false }), 1000))]), waited = Date.now() - t0;   // a read with no time limit would wait here for ever: it fails after 1 s
-  ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers off; concurrent callers share one read; a read that hangs counts as failed after its time limit (the last value, at once)",
-    first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1 && hungOn.on && waited < 1000, { first, kept, keptAgain, none, reads, hungOn, waited });
+  hangT += REFRESH_MS; const hungAgain = await hung.get(); hangT += REFRESH_MS; await hung.get();
+  ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers off; concurrent callers share one read; a read that hangs counts as failed after its time limit (the last value, at once) and no second read starts while it is still out (breaker M1); a read that started before a change made here cannot undo it (review Nit 1)",
+    first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1 && hungOn.on && waited < 1000 && hungAgain.on && hangReads === 2 && afterRace.on, { first, kept, keptAgain, none, reads, hungOn, waited, hungAgain, hangReads, afterRace });
   // ----------------------------------------------------------------------------------------------- turn off: MM5, MM1
   clock.t += REFRESH_MS;
   await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, reason: "Sample: on again, no end" } });
   const noEnd = await call(base, "GET", "/api/platform/me", { token: firmT });
+  const edit = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, estimatedEnd: END2, reason: "Sample: longer than planned" } });
+  const capped = await call(base, "GET", "/api/platform/me", { token: firmT });
   const off = await call(base, "POST", M, { token: ownerT, body: { on: false, reason: "Sample: upgrade done" } });
   const offAgain = await call(base, "POST", M, { token: ownerT, body: { on: false, reason: "Sample: again" } });
   const back = await call(base, "GET", "/api/platform/me", { token: firmT }), backPortal = await call(base, "GET", "/api/portal/me", { token: clientT });
   const offLine = JSON.parse(sql(`select target::text from plat_system_audit where route = '${M}' and outcome = 'ALLOWED' and reason = 'Sample: upgrade done'`) || "null");
-  ok("PF-113 pass: on with no end → 503 with estimatedEnd null and no Retry-After; turning off (a reason only) → 200, one ALLOWED line (before on, after off), one more email each to the two active Platform Owners; off again → 409; the firm and the portal route answer 200 at once",
+  ok("PF-113 pass: on with no end → 503 with estimatedEnd null and no Retry-After; an edit while on (end 10 days ahead) → Retry-After capped at 3600; turning off (a reason only) → 200, one ALLOWED line (before on with its end spelled as the after's, …Z; after off), one more email each per change to the two active Platform Owners; off again → 409; the firm and the portal route answer 200 at once",
     noEnd.status === 503 && at(noEnd.body, "estimatedEnd") === null && noEnd.retryAfter === null && off.status === 200 && at(off.body, "on") === false && at(off.body, "estimatedEnd") === null
-    && offLine?.maintenance?.before?.on === true && offLine?.maintenance?.after?.on === false && mails(OWNER) === 3 && mails(OWNER2) === 3 && mails(GONE) === 0
+    && edit.status === 200 && capped.retryAfter === "3600" && at(capped.body, "estimatedEnd") === END2
+    && offLine?.maintenance?.before?.on === true && offLine?.maintenance?.before?.estimatedEnd === END2 && offLine?.maintenance?.after?.on === false && mails(OWNER) === 4 && mails(OWNER2) === 4 && mails(GONE) === 0
     && offAgain.status === 409 && back.status === 200 && backPortal.status === 200,
-    { noEnd: [noEnd.status, at(noEnd.body, "estimatedEnd"), noEnd.retryAfter], off: off.body, offLine, mails: [mails(OWNER), mails(OWNER2)], offAgain: offAgain.status, back: back.status });
-  ok("PF-113 pass/fail: the guard closes every /api path but those starting /api/system or /api/health (any case); /api/systems, /api/healthz, //api/system, a path with an escape stay closed; the web app's own files stay open",
+    { noEnd: [noEnd.status, at(noEnd.body, "estimatedEnd"), noEnd.retryAfter], off: off.body, offLine, edit: edit.status, capped: [capped.retryAfter, at(capped.body, "estimatedEnd")], mails: [mails(OWNER), mails(OWNER2)], offAgain: offAgain.status, back: back.status });
+  ok("PF-113 pass/fail: the guard closes every /api path but those starting /api/system or /api/health (any case); /api/systems, /api/healthz, //api//platform and a path with an escape stay closed; //api/system (read as /api/system) and the web app's own files stay open",
     !closedDuringMaintenance("/api/system/me") && !closedDuringMaintenance("/API/HEALTH/ready") && !closedDuringMaintenance("/api/health") && closedDuringMaintenance("/api/systems/x") && closedDuringMaintenance("/api/healthz")
     && closedDuringMaintenance("/api/%73ystem/me") && closedDuringMaintenance("/api") && closedDuringMaintenance("/Api/platform/me") && !closedDuringMaintenance("//api/system/me") && closedDuringMaintenance("//api//platform/me") && !closedDuringMaintenance("/index.html") && !closedDuringMaintenance("/apix"));
   // ----------------------------------------------------------------------------------------------- the database's rules
@@ -231,6 +245,15 @@ try {
     && refusedAsApp(FA, `select * from plat_maintenance_state()`, /only ExpatReady's own staff/) && refusedAsApp(FA, `select * from plat_maintenance_history(5)`, /only ExpatReady's own staff/)
     && refusedAsApp(FA, `select plat_maintenance_set(false, null, null, null, 'x', 'staff:x')`, /only ExpatReady's own staff/)
     && refusedAsApp(null, `select count(*) from plat_maintenance`, /permission denied/) && refusedAsApp(null, `set local role xr_staff_bypass; select count(*) from plat_maintenance_event`, /permission denied/));
+  // Breaker M1: a lock held on the state makes the guard's read give up within its lock_timeout (900 ms), so the read's
+  // pooled connection is returned, never held for the length of the lock.
+  const holder = spawn(join(BIN, "psql"), [urlOf(DB), "-X", "-q", "-c", "begin; lock table plat_maintenance in access exclusive mode; select pg_sleep(6); commit;"], { stdio: "ignore" });
+  await new Promise((r) => setTimeout(r, 700));
+  const t1 = Date.now();
+  const gaveUp = refusedBySql(`begin; select set_config('app.firm_id', '${FA}', true); select is_on from plat_maintenance_current(); commit`, /lock timeout/, "xr_app"), took = Date.now() - t1;
+  holder.kill(); await new Promise((r) => holder.once("exit", r));
+  ok(`PF-113 MM6 fail (breaker M1): with the state's table locked, the guard's read gives up on its lock wait in under 2 s (${took} ms), so its connection goes back to the pool; the refresh and the read's limit together stay within 5 seconds (${REFRESH_MS} + ${READ_TIMEOUT_MS} ms)`,
+    gaveUp && took < 2000 && REFRESH_MS + READ_TIMEOUT_MS <= 5000, { gaveUp, took });
   // ----------------------------------------------------------------------------------------------- MM7, MM8 the migration
   const prior = all.filter((d) => d < NEW);
   ok(`PF-113: the migration has its own stamp, after every one before it (newest before: ${prior.at(-1)})`, all.includes(NEW) && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
@@ -242,6 +265,11 @@ try {
     + "|" + sqlOn(d, `select is_on from plat_maintenance`) + "|" + sqlOn(d, `select count(*) from pg_proc p where p.proname like 'plat_maintenance%' and p.prosecdef and pg_get_userbyid(p.proowner) = 'xr_wall_reader'`);
   ok("PF-113 MM7 pass: before the migration no role holds system/maintenance-mode:toggle; right after it only the Platform Owner does; both tables forced with no policy, the one row off, the four definers xr_wall_reader's",
     keyBefore === "" && holders(BACK) === "platform-owner" && shape(BACK) === "t|f|4", { keyBefore, after: holders(BACK), shape: shape(BACK) });
+  sqlOn(BACK, `select result from plat_maintenance_set(true, 'en', 'fr', null, 'Sample: on before the rollback', 'staff:pf113')`);
+  const refusedWhileOn = (() => { try { psqlFile(BACK, join(MIG, NEW, "rollback.sql")); return false; } catch (e) { return /maintenance mode is on/.test(String((e as { stderr?: unknown }).stderr ?? e)); } })();
+  const keptWhileOn = holders(BACK) === "platform-owner" && sqlOn(BACK, `select is_on from plat_maintenance_current()`) === "t";
+  ok("PF-113 MM8 fail (breaker m7): the rollback is refused while maintenance mode is on, and changes nothing", refusedWhileOn && keptWhileOn, { refusedWhileOn, keptWhileOn });
+  sqlOn(BACK, `select result from plat_maintenance_set(false, null, null, null, 'Sample: off for the rollback', 'staff:pf113')`);
   const rolledBack = (() => { try { psqlFile(BACK, join(MIG, NEW, "rollback.sql")); return true; } catch (e) { return String((e as { stderr?: unknown }).stderr ?? e).slice(0, 300); } })();
   const gone = sqlOn(BACK, `select coalesce(to_regclass('plat_maintenance')::text, '-') || coalesce(to_regclass('plat_maintenance_event')::text, '-') || (select count(*) from pg_proc where proname like 'plat_maintenance%')`);
   ok("PF-113 MM7/MM8 pass: after the rollback no role holds the key, both tables and every plat_maintenance function are gone",

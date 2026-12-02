@@ -1,10 +1,12 @@
 // PF-113 part 1 (R1.113; SA-12-20, SA-12-22, SA-12-25): platform-wide maintenance mode's state.
-// * MaintenanceCache: what the guard reads on every request (a read that takes over READ_TIMEOUT_MS, Sample 2 s, counts as
-//   failed). It asks the database (plat_maintenance_current(), the one
-//   definer any session may call) at most once every REFRESH_MS (Sample: 5 seconds), so a change made on another process
-//   is seen within that time; a change made here is seen at once (put). When a read fails it keeps the last value it read
-//   and logs it: a database error never opens or closes every route. Before any read has worked it answers off (the
-//   platform's usual state), logged the same way.
+// * MaintenanceCache: what the guard reads on every request. It asks the database (plat_maintenance_current(), the one
+//   definer any session may call) once the last read is REFRESH_MS old (Sample 4 s), and a read counts as failed after
+//   READ_TIMEOUT_MS (Sample 1 s; the definer itself gives up a lock wait sooner, lock_timeout 900 ms, so its connection
+//   goes back to the pool): a change made on another process is seen within 5 seconds, the row's figure. A new read never
+//   starts while an earlier one is still out (breaker M1: a hung read must not take a second connection, then a tenth).
+//   A change made here is seen at once (put), and a read that started before it can never undo it (a version count;
+//   review Nit 1). When a read fails it keeps the last value it read and logs it: a database error never opens or closes
+//   every route. Before any read has worked it answers off (the platform's usual state), logged the same way.
 // * PlatMaintenance: our staff turn it on or off (POST /api/system/maintenance, key system/maintenance-mode:toggle, the
 //   Platform Owner only, Sample). Turning on needs the English and the French message (Sample: at most 500 characters each)
 //   and the guard's reason; an estimated end is optional and, when given, in the future. Each change, in one transaction on
@@ -29,10 +31,12 @@ import { MAINTENANCE_CHANGE } from "./maintenance.bypass.ts";
 
 type Tx = Prisma.TransactionClient;
 export const TOGGLE_KEY = "system/maintenance-mode:toggle";
-/** Sample: how long the guard trusts the state it read before asking again. */
-export const REFRESH_MS = 5_000;
+/** Sample: how long the guard trusts the state it read before asking again (with READ_TIMEOUT_MS: within 5 seconds). */
+export const REFRESH_MS = 4_000;
 /** Sample: how long the guard waits for one read before it keeps the last value (a hung database never holds every request). */
-export const READ_TIMEOUT_MS = 2_000;
+export const READ_TIMEOUT_MS = 1_000;
+/** Sample: the latest estimated end, in days from now (breaker m4: a year 9999 end promised nothing). */
+export const END_MAX_DAYS = 30;
 /** Sample: the longest message, in characters, each language. */
 export const MESSAGE_MAX = 500;
 export const MAINTENANCE_PORT = Symbol.for("platform.MaintenanceMessages");
@@ -45,24 +49,30 @@ export class MaintenanceCache {
   private last: MaintenanceView | null = null;
   private readAt = Number.NEGATIVE_INFINITY;
   private reading: Promise<MaintenanceView> | null = null;
+  private out: Promise<unknown> | null = null;
+  private version = 0;
   constructor(private readonly read: () => Promise<MaintenanceView>, private readonly now: () => number, private readonly timeoutMs = READ_TIMEOUT_MS) {}
   /** The state, read again when the last read is REFRESH_MS old or more; one read at a time for every caller. */
   async get(): Promise<MaintenanceView> {
-    if (this.now() - this.readAt < REFRESH_MS) return this.last ?? OFF;
-    this.reading ??= this.within().then((v) => { this.last = v; return v; }, (e: unknown) => {
+    if (this.now() - this.readAt < REFRESH_MS || this.out) return this.last ?? OFF;
+    const asked = this.version;
+    this.reading ??= this.within().then((v) => { if (asked === this.version) this.last = v; return this.last ?? v; }, (e: unknown) => {
       logPort.warn("maintenance_read_failed", { kept: this.last ? (this.last.on ? "on" : "off") : "none (off)", error: e instanceof Error ? e.name : "error" });
       return this.last ?? OFF;
     }).finally(() => { this.readAt = this.now(); this.reading = null; });
     return this.reading;
   }
-  /** One read, or a refusal once it takes longer than timeoutMs. */
+  /** One read, or a refusal once it takes longer than timeoutMs; the read itself stays "out" until it settles. */
   private within(): Promise<MaintenanceView> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(`no answer within ${this.timeoutMs} ms`)), this.timeoutMs); });
-    return Promise.race([this.read(), late]).finally(() => clearTimeout(timer));
+    const read = this.read();
+    const out = read.catch(() => undefined).finally(() => { if (this.out === out) this.out = null; });
+    this.out = out;
+    return Promise.race([read, late]).finally(() => clearTimeout(timer));
   }
-  /** A change made by this process: seen at once here (others within REFRESH_MS). */
-  put(v: MaintenanceView) { this.last = v; this.readAt = this.now(); }
+  /** A change made by this process: seen at once here (others within 5 seconds); a read already out cannot undo it. */
+  put(v: MaintenanceView) { this.version++; this.last = v; this.readAt = this.now(); }
 }
 
 type Row = { is_on: boolean; message_en: string | null; message_fr: string | null; estimated_end: Date | null };
@@ -74,19 +84,24 @@ export const readMaintenance = (db: Pick<PrismaClient, "$queryRaw">) => async ()
 const ODD = /[\p{Cc}\p{Cf}]/u;   // control and invisible format characters (bidi marks, zero-width, BOM)
 const message = (lang: string) => z.string({ error: `Write the ${lang} message.` }).trim().min(1, `Write the ${lang} message.`)
   .refine((s) => [...s].length <= MESSAGE_MAX, `At most ${MESSAGE_MAX} characters.`).refine((s) => !ODD.test(s), "Write it as ordinary text.");
-/** The body (the reason is the guard's: @SystemReason reads it with this schema, so one 422 names every field). */
+const MESSAGES = [["messageEn", "English"], ["messageFr", "French"]] as const;
+/** The body (the reason is the guard's: @SystemReason reads it with this schema, so one 422 names every field, the two
+ *  messages included when turning on: breaker m2). */
 export const SetBody = z.strictObject({
   on: z.boolean({ error: "On or off." }),
-  messageEn: z.string().optional(),
-  messageFr: z.string().optional(),
+  messageEn: z.string({ error: "Write the English message." }).optional(),
+  messageFr: z.string({ error: "Write the French message." }).optional(),
   estimatedEnd: z.union([z.iso.datetime({ offset: true, error: "A date and time with its zone, such as 2026-12-03T02:00:00Z." }), z.null()]).optional(),
   reason: z.string().optional(),
+}).superRefine((b, ctx) => {
+  if (b.on) for (const [k, lang] of MESSAGES) { const r = message(lang).safeParse(b[k] ?? ""); if (!r.success) ctx.addIssue({ code: "custom", path: [k], message: r.error.issues[0]?.message ?? `Write the ${lang} message.` }); }
 });
-const OnFields = z.object({ messageEn: message("English"), messageFr: message("French") });
 
 export type MaintenanceState = MaintenanceView & { reason: string | null; changedBy: string | null; changedAt: string | null };
 export type MaintenanceHistory = { seq: string; on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: string | null; reason: string; actor: string; at: string }[];
 const iso = (d: Date | null) => d?.toISOString() ?? null;
+/** One spelling for every time on an audit line (review Nit 2, breaker m3): the database's "+00:00" becomes "…Z". */
+const isoText = (v: string | null | undefined) => (v ? new Date(v).toISOString() : null);
 const plain = (v: MaintenanceView) => ({ on: v.on, messageEn: v.messageEn, messageFr: v.messageFr, estimatedEnd: iso(v.estimatedEnd) });
 const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getResponse() as { code?: unknown })?.code ?? `HTTP_${e.getStatus()}`) : "ERROR";
 type Caller = Pick<SystemStaffContext, "staffId" | "name" | "keys">;
@@ -117,16 +132,14 @@ export class PlatMaintenance {
     let queued: string[] = [];
     try {
       this.allowed(c);
-      const p = SetBody.safeParse(body ?? {});
-      if (!p.success) problem(FIELD_ERROR_STATUS, "Check the highlighted fields", "Some fields need a change. Nothing was changed.", { code: "MAINTENANCE_FIELDS", fields: fieldsOf(p.error) });
-      let after: MaintenanceView = { ...OFF };
-      if (p.data.on) {
-        const f = OnFields.safeParse(p.data), fields: Record<string, string> = f.success ? {} : fieldsOf(f.error);
-        const end = p.data.estimatedEnd ? new Date(p.data.estimatedEnd) : null;
-        if (end && end.getTime() <= this.clock.now()) fields.estimatedEnd = "The estimated end must be in the future.";
-        if (!f.success || Object.keys(fields).length) problem(FIELD_ERROR_STATUS, "Check the highlighted fields", "Some fields need a change. Nothing was changed.", { code: "MAINTENANCE_FIELDS", fields });
-        after = { on: true, messageEn: f.data.messageEn, messageFr: f.data.messageFr, estimatedEnd: end };
-      }
+      const p = SetBody.safeParse(body ?? {}), fields: Record<string, string> = p.success ? {} : fieldsOf(p.error);
+      // The end's own checks join the same 422, so one answer names every field.
+      const raw = body !== null && typeof body === "object" ? (body as { on?: unknown; estimatedEnd?: unknown }) : {};
+      const end = raw.on === true && typeof raw.estimatedEnd === "string" && !fields.estimatedEnd ? new Date(raw.estimatedEnd) : null;
+      if (end && end.getTime() <= this.clock.now()) fields.estimatedEnd = "The estimated end must be in the future.";
+      else if (end && end.getTime() > this.clock.now() + END_MAX_DAYS * 86_400_000) fields.estimatedEnd = `The estimated end is at most ${END_MAX_DAYS} days from now.`;
+      if (!p.success || Object.keys(fields).length) problem(FIELD_ERROR_STATUS, "Check the highlighted fields", "Some fields need a change. Nothing was changed.", { code: "MAINTENANCE_FIELDS", fields });
+      const after: MaintenanceView = p.data.on ? { on: true, messageEn: message("English").parse(p.data.messageEn), messageFr: message("French").parse(p.data.messageFr), estimatedEnd: end } : { ...OFF };
       const reason = line?.reason ?? (typeof p.data.reason === "string" ? p.data.reason.trim() : "");
       if (!reason) problem(FIELD_ERROR_STATUS, "Check the highlighted fields", "Give the reason. Nothing was changed.", { code: "REASON_REQUIRED", fields: { reason: "This needs a written reason." } });
       const change = randomUUID();
@@ -137,7 +150,7 @@ export class PlatMaintenance {
         if (r.result === "SAME") problem(409, "Already so", `Maintenance mode is already ${after.on ? "on with these messages and this end" : "off"}; nothing was changed.`, { code: "SAME_STATE" });
         const [now] = await tx.$queryRaw<Row[]>`SELECT is_on, message_en, message_fr, estimated_end FROM plat_maintenance_current()`;
         const left = viewOf(now);
-        if (line) await this.identity.audit({ ...line, target: { ...line.target, maintenance: { before: r.prior, after: plain(left) } }, outcome: "ALLOWED", code: null }, tx);
+        if (line) await this.identity.audit({ ...line, target: { ...line.target, maintenance: { before: { ...r.prior, estimatedEnd: isoText(r.prior.estimatedEnd) }, after: plain(left) } }, outcome: "ALLOWED", code: null }, tx);
         const ids: string[] = [];
         for (const o of await this.owners(tx)) {
           const sent = await this.messages.send(tx, { platformAccount: true, channel: "EMAIL", class: "TRANSACTIONAL", address: o.email, idempotencyKey: `maintenance:${change}:${o.id}`, content: this.words(left, c.name, reason) });
