@@ -2,7 +2,7 @@
 
 current_lead: cli-0c8e927e-84ca-4197-afd8-a170ff3c0c5e Lead 1 · 2 Dec 13:28 IST (new account after the 2 Dec midday switch; Lead 18 ended; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 15:14 IST: Lead 1 on the new account (Start here). 13:10: ACCOUNT SWITCH cut. Lead 18 ended (check deleted, private-sync 3f3c933). Every planned start is in RESUME-ON-NEW-ACCOUNT.md, block 'Switch of 2 Dec midday', in order; #4497 first (guards red, E12). Works 74/110.
+updated: 2026-12-02 15:21 IST: Lead 1 on the new account (Start here). 13:10: ACCOUNT SWITCH cut. Lead 18 ended (check deleted, private-sync 3f3c933). Every planned start is in RESUME-ON-NEW-ACCOUNT.md, block 'Switch of 2 Dec midday', in order; #4497 first (guards red, E12). Works 74/110.
 
 
 ## Earlier hand-overs
@@ -27,7 +27,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
-🔴 **Waiting on the founder (15:14 IST 2 Dec, via the desk):** 8 cloud lanes stopped on refused GitHub writes (draft PR open: qa D, FO-7s3b, R1.36, R1.62, QA-816, R1.5; push: R1.22 #3411; PR comment: #4627, #4613). A571's allow lines are not live on main. Rule: a refused step is never done from another session.
+🟢 **A577 (founder, 15:2x via desk, typed "Yes, clarify rule 1" to Lead 1): AGENTS.md rule 1 PR ban covers the partner team's repos only; records PR #4635 (P-892), labelled. When on main, the parked lanes retry their own PR open once; still refused → founder. WIP cap 24 (founder, 2 Dec). Rulings sent: R1.22 trim, R1.5 round 3. #4613 waits for the founder's own Approve line.**
 🆕 **Lead 1 (from 13:28 IST 2 Dec, check e40e8691 :03/:33):** detail in `history/STATE-2026-12-02-1350-lead1-first-pass.md`. #4497 labelled (behind the brake); #4607 Fixes main; #4627 desk skill: hold lifted on the founder's own yes in the Lead chat (14:2x); lane finishes, then Lead read + label. Rule (founder via desk 14:1x): a refused step goes to the founder via the desk, never done from another session. Lead branch recut 15:0x to lead/2026-12-02 (main + lead/2026-12-01 merged; #4520 still carries lead/2026-12-01). #4607 merged; #4625, #4610 requeued. Open: AUD-3r a2/W3b/W4 rows; j_105 W3 relabel (qa); WIP 18/14, wave 2 only QA-816 + qa D.
 ⚠️ **Lead branch trap (Lead 18, 12:5x 2 Dec):** lead/2026-12-01 carries a revert of bb3b7902 (A572 hooks, landed here by a shared-copy branch switch). After #4619 merges to main, recut the lead branch from origin/main or revert that revert BEFORE the next records PR, or the records PR deletes stop-turn-filter.py and its test from main.
 🔁🔴 **A520 manual sweep (every check, still in force): word for word in `history/STATE-2026-12-02-1515-lead1-A520-sweep-line.md`.**
