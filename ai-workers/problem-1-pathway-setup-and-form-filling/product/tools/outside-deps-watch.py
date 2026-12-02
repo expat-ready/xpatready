@@ -11,7 +11,7 @@
 # (4) A row not done whose decision date is today or past ACTs (decide, or take the fallback; review of #1849).
 # Yearless dates: the Status header's date is the latest one not after the check; every row date takes the year nearest
 # it (not the check's), so a deadline left months overdue keeps alarming (Devin on #1849).
-# Status words: only a Status starting "done" counts as done; "blocked" and "stuck" are the stopped states. The first
+# Status words: only a Status starting "done" (markdown bold or italic allowed, A553) counts as done; "blocked" and "stuck" are the stopped states. The first
 # HH:MM in a Status cell is applied to its newest date: keep one dated event per cell.
 # Read-only, no network, US$0. Lead-watch runs it each check. Test: check-outside-deps-watch.sh.
 #   python3 product/tools/outside-deps-watch.py [--file REGISTER] [--now "YYYY-MM-DD HH:MM"] (IST)
@@ -92,7 +92,7 @@ def main(argv):
             continue
         num, prov = r[0], r[c_prov].split("·")[0].strip()
         start, stat, dec = r[c_start], r[c_stat], r[c_dec]
-        sl = stat.lower()
+        sl = stat.lower().lstrip("*_ ")   # "**done**: ..." is done (A553: BoldSign and DNS rows ACTed while done)
         done = sl.startswith("done")
         why = []
         if not done and "started" not in start.lower().replace("not started", ""):
