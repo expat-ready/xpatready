@@ -2,7 +2,7 @@
 
 current_lead: local_02bf2441-117c-48d0-ae73-c783773d8002 Lead 3 · 2 Dec 19:36 IST (took over from Lead 2 at 240k beyond the start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 20:5x IST (Lead 3): #4643 merged 20:10; #4580 queued; #4616 labelled; #4641 /run full (old date-bomb shard); #4497 #4509 held by product-brake; #3411 fixing migration order. Founder: P-894 line, #4636 Approve. Row 60 done (d95282414). Works 74/110.
+updated: 2026-12-02 21:20 IST: Lead 3 hands over (P-446; Start here 🤝). Works 74/110.
 
 
 ## Earlier hand-overs
@@ -28,7 +28,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Start here (next Lead)
 🟢 **A577 (founder, 15:2x via desk, typed "Yes, clarify rule 1" to Lead 1): AGENTS.md rule 1 PR ban covers the partner team's repos only; records PR #4635 (P-892), labelled. When on main, the parked lanes retry their own PR open once; still refused → founder. WIP cap 24 (founder, 2 Dec). Rulings sent: R1.22 trim, R1.5 round 3. #4613 waits for the founder's own Approve line.**
-🤝 **Hand-over Lead 2 → Lead 3 (19:36 IST 2 Dec): everything in `history/STATE-2026-12-02-1940-lead2-handover.md`.** First: watch #4643 merge, then relabel #4641; #4636 and the P-894 settings PR wait for the founder. Lead 1 → Lead 2: `history/STATE-2026-12-02-1545-lead1-lines.md`.
+🤝 **Hand-over Lead 3 → next Lead (21:20 IST 2 Dec, P-446, no standby): everything in `history/STATE-2026-12-02-2120-lead3-handover.md`.** First: #4580 shard (6) fault to its lane; #4641 relabel when shard (19) is green; #3411 waits on the scan-gate fix. Lead 2 → Lead 3: `history/STATE-2026-12-02-1940-lead2-handover.md`.
 ⚠️ **Lead branch trap (Lead 18, 12:5x 2 Dec):** lead/2026-12-01 carries a revert of bb3b7902 (A572 hooks, landed here by a shared-copy branch switch). After #4619 merges to main, recut the lead branch from origin/main or revert that revert BEFORE the next records PR, or the records PR deletes stop-turn-filter.py and its test from main.
 🔁🔴 **A520 manual sweep (every check, still in force): word for word in `history/STATE-2026-12-02-1515-lead1-A520-sweep-line.md`.**
 🎯 **Target (founder P-874 / A500, 30 Nov 11:1x IST, from first principles): Release 1 Works 78 by 1 Dec 20:00 IST and 93 by 3 Dec 20:00 IST must-achieve, ideal 97 by 3 Dec 08:00 (P-873's 76/90 superseded (floors A494: 72 by 1 Dec 08:00, 82 by 3 Dec 08:00; from 67 on 30 Nov 08:00). Every check reports Works now vs the hour ladder in `design/lane-plan-48h-2026-11-30.md` and the gap.**
