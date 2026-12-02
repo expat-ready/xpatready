@@ -13,6 +13,8 @@ Started 13:52 IST on main acceebf1f (#4592, 13:47 IST): the last merge before 14
 | #4610 R1.66 PF-F3 scan gate (part 2a) | 15:50 | 574b11c9c | yes (api files/scan, suites) | lane A, `claude/qa-am-4610` | lane A's (even minute, A557) |
 | #4622 pipeline A572 Lead Stop hooks | 16:03 | b5b86e2d5 | no (product/tools only) | check-lead-sync 24/24, check-stop-turn-filter 15/15, twice | no regression; app the same as 574b11c9c |
 | #4613 tooling enforcer A553 C16-C20 | 16:03 | 397b8121e | no (.claude/skills/enforcer, product/tools) | check-outside-deps-watch 18/18 twice; enforcer.sh parses (bash -n) | no regression; app the same as 574b11c9c |
+| #4637 `.claude/settings.json` (+2 allowed commands: `gh pr create --draft*`, `git push origin HEAD:refs/heads/claude/*`) | 16:35 | 7772924d9 | no | settings.json parses (json.load) | no regression; app the same as 574b11c9c |
+| #4627 tooling A575 desk skill | 16:35 | d1a60e6b4 | no (.claude/skills/desk, product/tools) | check-docs "docs OK", check-records-dir 24/24, twice | no regression; app the same as 574b11c9c |
 
 ## R1.60 and R1.107 re-walk
 Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/23; R1.107 Partial on #4615, 3 of 5 streams).
