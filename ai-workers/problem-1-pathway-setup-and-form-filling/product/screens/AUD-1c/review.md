@@ -341,3 +341,32 @@ this review to this file.
 Verdict: Approve (no open Important; risky PR, schema and migration: every earlier Important is fixed with a test).
 
 Fresh reviewer: Approve 5248fed1e20bba547194ade90df8f6f4ffcb290c
+
+# Fresh reviewer round 2 (diff only: 5248fed..70f64bf)
+**0 Important, 0 Nit, 0 Pre-existing**
+
+**What I read:** only `git diff 5248fed 70f64bf`. Besides this record, it holds the migration folder rename (no content
+change) and the edits to canonical.ts, the test and MODULE.rows.
+
+**What I ran:** `check_aud1c_chain.ts` on my own copy `fresh_aud1c` (port 4698, stopped afterwards): **43/43**. That is
+one fewer than 44 because two checks became one.
+* **Migration slot:** the folder is now `20261202103000`, the newest on `origin/main` is `20261202093000`, and CH6's
+  stamp check passes.
+
+**Earlier findings:**
+* **Nit 1 (stale note): fixed.** `MODULE.rows/AUD-1c.md` now names `aud_event_seal` at commit and `unsealedLines`.
+* **Nit 2 (checks that prove nothing): fixed.** `check_aud1c_chain.ts:294-306` now runs as `xr_app` and tampers with
+  `app.audit_chains` three ways: cleared mid-transaction, padded with `platform` and a made-up key, and set to junk
+  after the inserts. It then asserts the chain is 1..6, intact, with nothing unsealed. The opposite-order lock test
+  without a forged flag (20 rounds) is still in the file, so dropping `forgedCross` loses nothing.
+* **Nit 3 (definer function open to PUBLIC): not taken; the reason is accepted, and it stays a Nit, not Important.**
+  `aud_event_chain` runs as the caller, and migrations insert lines as the owner (`xr_studio`, or `xr_admin` in CI). So
+  a grant to `xr_data` alone would break those inserts. A grant that covers every writer would also need the migration
+  role. The leak is a yes/no on workspace, demo or Sample firm, and Sample firm ids are fixed seed values. Nothing in
+  the diff makes it worse.
+
+**Journey test:** not applicable (no screen, route or user-visible text), as in round 1.
+
+Verdict: Approve (no open Important).
+
+Fresh reviewer: Approve 70f64bfd2aff968695c05fcd7ed97321f9ffe66f
