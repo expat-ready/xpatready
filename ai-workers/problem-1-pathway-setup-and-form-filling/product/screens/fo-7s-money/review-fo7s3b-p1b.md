@@ -164,3 +164,14 @@ Unchanged from round 1 (OVER_DUE has no line of its own; the later parts of FO-7
 **Verdict:** Approve. Every round-1 Important (I1-I3) is fixed with a test that fails without the fix, the Nits are fixed, the breaker's m1 and m2 are fixed with P12 and P13, and the merge of main leaves the PR's files alone.
 
 Reviewer: Approve a973549bb552401b5907ea223ef3e45009f546bc
+
+## Head check (on 8b422cc24…, then ffae557b2…)
+The diff since the approved code head `a973549bb` only (P-277). Summary: **0 Important, 0 Nit, 0 Pre-existing.**
+* **`894663e14` is records only.** It touches `qa/reviews/claude-laughing-fermat-hydim0.md` and `.pr-body.md`, the round-2 journey report and this file. It changes no code.
+* **The merges of origin/main leave this PR's files alone.** `git diff a973549bb 8b422cc24 -- web/src/modules/client-money api/src/client-money web/src/modules/front-office/sales/contract.ts web/src/components/ui tests/check_fo7s3b_pay_browser.ts tests/check_fo7q_reads.ts` is empty, and so is the diff for the whole of `web/`. The panel's imports are unchanged: `Panel`, `Notice`, `Field`, `Input` and `Button` (`components/ui/controls`), `useToast` (`lib/api`), `staffApi`/`StaffApiError` (`modules/platform/session`), and invoices' `centsOf`/`money`.
+* **What main did change.** Main brought PF-11 firm export (a new table, a migration and back-relations in `platform.prisma`), PF-22v saved views, PF-20f automation quiet checks, PF-F3 the file scan gate (now wrapped around the retainers' files), FO sales lists, and `tools/isolated.sh` (QA-814 seed). None of these is imported by `api/src/client-money/**` or by the trust and invoice routes. There are no conflict markers in the PR's folders.
+* **`ffae557b2` (added while I reviewed).** It changes one line, in `web/src/MODULE.rows/FO-7s3b-1b.md`: the `paidWords` path is now `modules/client-money/trust/contract.ts`, and that file exists. `module-cards.py tree` on `ffae557b2` gives PASS (15 cards). No code changed.
+* **Re-run on my own copy** (rvh7s3b :4764, AI_LIVE=off, the merged tree): `check_fo7s3b_pay_browser.ts` **35/35, exit 0**. The copy was stopped afterwards.
+* The round-2 journey score (9.5/10) stands. This diff has no screen change to journey-test again.
+
+Head check: Approve ffae557b243b5330c8b03c5febbb8c93477419c6
