@@ -90,7 +90,11 @@ CREATE FUNCTION aud_event_chain_key(ws uuid, firm uuid, detail jsonb) RETURNS te
     WHEN firm IS NOT NULL THEN firm::text
     ELSE 'platform'
   END $fn$;
+-- PF-8b F4 (as fo7c1): on RDS the reader may be handed a function only while it holds CREATE on the schema; granted for
+-- this hand-over only and taken back at once (CI's owner is neither superuser nor the reader's peer: check_pf8b_f7).
+GRANT CREATE ON SCHEMA public TO xr_wall_reader;
 ALTER FUNCTION aud_event_chain_key(uuid, uuid, jsonb) OWNER TO xr_wall_reader;
+REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
 
 -- Chain the lines already there, once, oldest first (at, then id) within each chain.
 ALTER TABLE "audit_event" DISABLE TRIGGER "aud_event_no_change";
@@ -165,4 +169,6 @@ BEGIN
   RAISE EXCEPTION 'audit lines are never changed or deleted (DELETE refused): only the demo reset removes the demo workspace''s Sample lines'
     USING ERRCODE = 'insufficient_privilege';
 END $fn$;
+GRANT CREATE ON SCHEMA public TO xr_wall_reader;   -- PF-8b F4, as above
 ALTER FUNCTION aud_event_no_change() OWNER TO xr_wall_reader;
+REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
