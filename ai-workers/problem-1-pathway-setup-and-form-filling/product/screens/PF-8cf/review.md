@@ -105,3 +105,58 @@ finding 1.
    stand. The label also waits on A556's DECISIONS.md row and the tech lead's gate-note approval, as the row says.
 
 Reviewer: Changes 8c6a04fd0bfaf85ddf48402317398fabbc3f77c8
+
+## Round 2 (diff only: `git diff 8c6a04fd0..edf292aba`, head `edf292aba`)
+
+**0 Important, 0 Nit, 0 Pre-existing (new)**
+
+I read only the diff. The commit between the two heads, `d871fc6f4`, holds only the round-1 review record and the break
+record. Nothing outside the diff is raised.
+
+### What I ran
+* **`npm test` in `deploy/cdk` at `edf292aba`:** 173 pass, 0 fail.
+* **Hash check:** I hashed the domain and F3 apps again with my own script. All 8 stacks are still identical to origin/main
+  `ea7fa8297`. The new load-balancer attributes in `service.ts` are written only in edge mode.
+* **Do the new tests fail without the fixes?** In a scratch worktree of `edf292aba`, I switched off each new branch of
+  `edgeFindings` and `noEdgeFindings` one at a time, then ran `test/edge.test.ts`. All 16 changes made the matching new
+  test fail:
+  * I1: exactly one load-balancer security group, defined in this stack;
+  * M2: an ingress rule whose group cannot be read;
+  * M3: the `Fn::If`/`Fn::Sub`/`Fn::ImportValue`/`Fn::FindInMap` scan, a `Conditions` section, a resource made under a
+    condition, and a distribution list that is not a list;
+  * N2: the forward rule's priority before the 426 rule's;
+  * N3: features on every behaviour, the target origin, Origin Shield and origin path, continuous deployment;
+  * m2: the `/assets/*` default TTL and the legacy cache settings there;
+  * m4: `noEdgeFindings`;
+  * m5: the `X-Forwarded-For` mode and the client port.
+  
+  I also removed the `setAttribute("routing.http.xff_client_port.enabled", "false")` line from `service.ts`. Both edge
+  pass tests and the m5 test then fail, so the attribute is held on the real template.
+* **My round-1 plants, run again at the new head:** each case I named is now caught.
+  * A literal or imported load-balancer security group: "not exactly one group of this stack", or "a Fn::ImportValue
+    value".
+  * The 426 rule placed first: "is not before the 426 rule's".
+  * Origin Shield, Lambda@Edge or a CloudFront Function on `/assets/*`, and a stray `TargetOriginId`.
+  * A standalone ingress rule given by `GroupName`: "cannot be read".
+  
+  The plants still not caught are not weaker templates: cookies in the assets cache key, a dual-stack load balancer, a
+  lower-case header name. An open task security group is still caught, by `exposureFindings`.
+
+### Round-1 findings
+* **1 (Important), fixed (root cause):** `service-checks.ts` edgeFindings (1) now needs exactly one security group, given
+  as a `Ref` or `Fn::GetAtt … GroupId` of an `AWS::EC2::SecurityGroup` in this stack. Section (0) refuses any value the
+  check cannot read. Tested with a literal id, an import and a second group.
+* **2 (Nit), fixed:** the forward rule's priority must come before the 426 rule's. Tested.
+* **3 (Nit), fixed:** edge code, real-time logs, signed URLs, field-level encryption and a stray target origin are now
+  checked on every behaviour, and Origin Shield, an origin path and access control on the origin. The gate note's wording
+  now matches the check.
+* **4 (Nit), fixed:** "Unconfirmed" is now on: the `CloudFront-Viewer-TLS` value format and the `*` match
+  (`edge.ts:20-22`, README); CloudFront refusing a self-signed origin (`edge.ts:5-6`, README); the edge metrics' region
+  (gate note, README).
+* **5 (Pre-existing):** unchanged, as it should be. `exposureFindings:149` is for a later row.
+* **The Question:** answered in docs. README "Refused in words" now says that production at the command line without
+  `xr:edge` builds domain mode. RUNBOOK §2 says that every production deploy carries the three context values once
+  production runs on CloudFront. A refusing guard is left for a later row (the tech lead's X-row). I accept this: the
+  docs are now true.
+
+Reviewer: Approve edf292aba8ae8b2946c53f3bf0d302d32c10a956

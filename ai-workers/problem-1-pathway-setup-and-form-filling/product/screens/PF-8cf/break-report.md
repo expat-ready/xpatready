@@ -73,3 +73,42 @@ Branch `claude/quirky-curie-ul4h6m`, head 8c6a04fd0. This is synth only, with no
   - CloudFormation's schema rejects lower-case keys and single objects in place of lists, so those are not attack paths.
 
 Breaker: 3 Major
+
+## Round 2 (head edf292aba, diff only)
+
+**Method:** I re-ran round 1's plants on a detached worktree at edf292aba, then added new plants aimed at the new checks. `npm test` gives 173 pass and 0 fail.
+
+**Fixed (each plant now gives a finding):**
+- M1: a literal `sg-` id, an import, or a second group in the stack.
+- M2: a group id written with `Fn::Sub` or as a `GetAtt` string.
+- M3: a `Conditions` section, `Fn::If` on ingress, `CustomErrorResponses` or attributes, and `Restrictions`.
+- m1: rule priorities in the wrong order.
+- m2: an `/assets/*` default TTL above 0, and legacy settings on `/assets/*`.
+- m3: Function, Lambda@Edge, real-time logs and field-level encryption on any behaviour; Origin Shield, `OriginPath`, `ContinuousDeploymentPolicyId`.
+- m4: `noEdgeFindings` catches a distribution planted in a domain stack.
+- m5: X-Forwarded-For set to `preserve`, and the client port turned on.
+- m6 and m7 are now written in the README and RUNBOOK.
+
+**Major**
+- **R2-M1. `Fn::Transform` and a top-level `Transform` are not refused, so CloudFormation can rewrite the template at deploy time and the check never sees the result.** The new intrinsic block (`service-checks.ts`, step (0)) lists only `Fn::If`, `Fn::Sub`, `Fn::ImportValue` and `Fn::FindInMap`. `AWS::Include` is provided by AWS and pulls properties from an S3 object while a change set is created, which is how CDK deploys.
+  - What I did: `Object.assign(t.Resources.AppLbSg4B09523E.Properties, {"Fn::Transform": {Name: "AWS::Include", Parameters: {Location: "s3://some-bucket/open-ingress.yaml"}}})`. The S3 snippet would carry `SecurityGroupIngress` 0.0.0.0/0.
+  - Expected: a finding. Actual: `edgeFindings`, `exposureFindings`, the type, bypass, resource-policy, region and bucket guards all return `[]`.
+  - The same `Fn::Transform` inside `DistributionConfig` (it could add `CustomErrorResponses` or a caching behaviour) or inside the listener's Properties: also `[]`.
+  - `t.Transform = ["OpenEverything"]` (a macro already in the account rewrites the whole template) and `t.Transform = "AWS::LanguageExtensions"`: also `[]`. One related plant was caught: an `Fn::Transform` entry directly under `Resources` has no Type, so `typeFindings` refuses it. `bypassFindings` crashes on it instead of returning a finding.
+  - The check should: refuse a top-level `Transform` key and any `Fn::Transform` anywhere in the template, in edge mode at least. Better: refuse every `Fn::` key outside a short allow-list of what CDK writes here (`Ref`, `Fn::GetAtt`, `Fn::Join`, `Fn::Select`/`Fn::Split` on the stack id, `Fn::GetAZs`), so that any other intrinsic is refused rather than read as missing.
+
+**Minor**
+- **R2-m1. A load balancer attribute written as `Fn::Select` is not read.** An element `{"Fn::Select": [0, [{Key: "idle_timeout.timeout_seconds", Value: "4000"}]]}` is missed, and the stated 60 s is assumed.
+  - `{"Fn::Select": [0, [{Key: "routing.http.xff_header_processing.mode", Value: "preserve"}]]}` placed beside the plain `append` is also missed. So is a plain duplicate `preserve` entry. Which duplicate the load balancer applies is Unconfirmed. If the last one wins, part 2 reads a forged hop.
+  - The check should: require every attribute element to be a plain `{Key, Value}` pair of strings, and refuse duplicate keys.
+- **R2-m2.** `Restrictions: {GeoRestriction: {"Fn::Select": [...whitelist CA]}}` is missed. The same allow-list fix covers it.
+- **R2-m3, older code and not reachable today.** `exposureFindings` misses `0.0.0.0/1` plus `128.0.0.0/1`, and a `Fn::Join` CIDR, on the task group's port 8080. The tasks get no public address, and that is still refused (N3), so this does not open the origin.
+
+**Held in round 2:**
+- `Fn::Select`/`Fn::Split` used on the load balancer's group list, an inline ingress element, or the listener's default action is caught. So is `Fn::Join` in an ingress rule's `CidrIp` or `SourcePrefixListId`.
+- I found no second way to the tasks without the header and the TLS condition:
+  - A second target group behind the one forward rule reaches the same tasks under the same conditions.
+  - A forward default action is caught, including when wrapped in `Fn::Select`.
+  - Other groups do not help: the tasks have no public address and sit behind their own group, which admits only the load balancer.
+
+Breaker: 1 Major
