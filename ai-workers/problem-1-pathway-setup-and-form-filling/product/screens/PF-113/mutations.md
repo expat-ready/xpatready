@@ -1,6 +1,6 @@
 # PF-113 part 1: the mutation runner (copy for the next session)
 
-Run from the repository root: `MUT_TIMEOUT=300 python3 <this script saved as run.py> [index ...]`. Each entry applies one change, runs tests/check_pf113_maintenance.ts, prints the failing checks, and restores the file. Never commit while it runs (the tree holds a mutated file). Indexes 13-21 run at 69dfb492b, each exit 1; 22-24 are the round-2 fixes' own. Last full run: indexes 0-12 on the round-2 code (see the hand-over commit); 13-21 (the round-2 fixes' own mutations) not yet run; index 3 ("the French message optional") now passes by design and is replaced by index 17 (the guard's schema).
+Run from the repository root: `MUT_TIMEOUT=300 python3 <this script saved as run.py> [index ...]`. Each entry applies one change, runs tests/check_pf113_maintenance.ts, prints the failing checks, and restores the file. Never commit while it runs (the tree holds a mutated file). Runs: indexes 0-12 at ed7774bd2 (index 3, "the French message optional", now passes by design and is replaced by index 17, the guard's schema); 13-21 at 69dfb492b, each exit 1; 22-24 (the round-2 fixes' own) at 3975794a0, each exit 1 (review round 3 re-ran 22-24 at 47d9ee7f3, each exit 1).
 
 ```python
 import subprocess, shutil, re, sys, os

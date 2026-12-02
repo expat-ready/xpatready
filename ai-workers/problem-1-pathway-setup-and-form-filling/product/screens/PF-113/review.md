@@ -169,3 +169,35 @@ Not applicable to part 1, as in round 1: there is no screen. The journey score b
 
 Reviewer: Block 311e3b71abaa33b08edd418c80f0a4e299735e73
 Verdict: Block 311e3b71a. To fix: R2-I1 (share the in-flight first read, then a test where every concurrent caller gets on). The round limit is reached, so the tech lead decides whether a round 3 (`Lead allows round 3:`) or a fresh reviewer checks the fix.
+
+## Round 3 (diff only; the tech lead's line: "Lead allows round 3: diff since 311e3b71a (Lead 2)")
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+* Head reviewed: `47d9ee7f362549c3c7e7f4698bbeab72c0fa4a88`. Only `git diff 311e3b71a..47d9ee7f3` was read. The code change is `3975794a0`: `api/src/platform/maintenance/state.ts`, `rollback.sql` of `20261202100000_shared__pf113_maintenance`, `tests/check_pf113_maintenance.ts`. The other commits are records.
+* Answers checked against the code: `pr-body.md` "Round 2 findings, each answered once".
+
+### What I ran
+| Check | Result |
+|---|---|
+| `tests/check_pf113_maintenance.ts` at head, in a scratch worktree (not the shared tree) | 24 passed, 0 failed, exit 0 |
+| Mutations 22-24 (runner from `mutations.md`, pointed at the scratch worktree) | all 3 make the suite fail, exit 1: 22 (no in-flight sharing) and 23 (`out` never forgotten) fail MM6; 24 (the AND back) fails MM7/MM8 |
+
+The demo database (127.0.0.1:54329) was down at the start, so I started it with `pg_ctl` (no app server). No isolated copy was started: every check is a unit or SQL check, so :4441 was not used, and :4400 was not touched.
+
+### Round-2 findings: each answer checked
+* **R2-I1 (fail-open race at a fresh process): fixed.** `state.ts:63` `if (this.reading) return this.reading;` now runs before the freshness and `out` check. Every caller that arrives while the first read is out gets that read's answer. `out` now only matters once the read has timed out and `reading` is cleared. After a `put()` during a read, callers still get the put value (`return this.last ?? v` with the version check). The test is now real: the `many` read answers on, and the check requires `together === "true,true,true"` (`tests/check_pf113_maintenance.ts:204-205`, `:217-218`). Mutation 22 removes the line and MM6 fails: without it the second and third callers get OFF.
+* **R2-N2 (a timed-out read could freeze the cache): fixed.** `OUT_FORGET_MS` (Sample 10 s, `state.ts:42`). `outAt` is set when the read starts (`:78`). A new read's `out` is not cleared by the old one's `finally` (`this.out === out`). So a hung database costs at most one more connection every 10 s. The test steps the clock to exactly `REFRESH_MS + OUT_FORGET_MS` and expects one more read (`readsAfterForget === 3`); mutation 23 fails it.
+* **R2-N1 (the rollback could not run twice): fixed.** The check is nested (`rollback.sql:10-15`). PL/pgSQL prepares the inner expression only when it is reached. MM7/MM8 now runs the rollback twice; mutation 24 fails it.
+* **R2-N3: left with a reason** (part 2's console sends typed fields; noted for part 2's form). Accepted: it was a Nit.
+
+### Findings (all in this diff)
+**R3-N1 (Nit; bug class: claim vs code).** `pr-body.md:86` says the suite runs the rollback "that way", meaning `-v ON_ERROR_STOP=1 -1`. `tests/check_pf113_maintenance.ts:31` (`psqlFile`) passes `ON_ERROR_STOP=1` but not `-1`. With `ON_ERROR_STOP` the refusal still stops before any drop, so the behaviour proved is the same. Fix: add `"-1"` to `psqlFile`'s arguments, or say "with ON_ERROR_STOP" in the PR body.
+
+**R3-N2 (Nit; bug class: stale record).** `mutations.md:3` says "Indexes 13-21 run at 69dfb492b, each exit 1" and, in the same paragraph, "13-21 (the round-2 fixes' own mutations) not yet run". Fix: drop the old clause and record 22-24's run at `3975794a0`.
+
+### Journey test
+Not applicable to part 1, as in rounds 1 and 2: there is no screen. The journey score belongs to part 2's review.
+
+Reviewer: Approve 47d9ee7f362549c3c7e7f4698bbeab72c0fa4a88
+Verdict: Approve 47d9ee7f3. No open Important. R3-N1 and R3-N2 are records Nits; neither blocks.
