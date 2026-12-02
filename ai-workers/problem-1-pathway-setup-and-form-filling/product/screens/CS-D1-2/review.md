@@ -204,3 +204,19 @@ journey.
 **Verdict: Approve.** No Important is open. The round 3 count is for the tech lead (see above).
 
 Reviewer: Approve e5c990ca7
+
+## Round 4 (approvals line, diff-only)
+
+Reviewed `git diff eb0dd59a4..3cc81a088` only (commit 3cc81a088): one added line in `.claude/approvals.yml`.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+- Right rule: `.claude/approvals.yml:135` adds `.../prototype/studio/api/src/features/case-document-door.ts` to the strict "No-sign-in doors" rule (Claude only comments; approves only once `claude/code_review = pass`), next to `person-link.ts`, not to the catch-all.
+- Exact path: the file exists at that path and declares `@OpenRead` + `@Controller("api/link/files/uploads")` (`case-document-door.ts:33-35`, the CLIENT_LINK upload door `LinkUploadsController`).
+- YAML still parses (`yaml.safe_load` OK). Nothing else in the diff (1 file, 1 insertion).
+- Adds protection only: a path joins a stricter rule; no path, rule or override is removed or loosened.
+- `bash .../product/tools/check-approvals-policy.sh`: last line `PASS  .claude/approvals.yml: observe mode, a catch-all rule, no seat for people, Code Review only on risky rules, 27 protected paths and 25 no-sign-in door files strict, no reuse`, exit 0. Rule A8 (every no-sign-in route file covered by a strict rule) is now satisfied.
+
+Risky PR (merge rules, LR-133): no Important to resolve.
+
+**Verdict: Approve** 3cc81a088
