@@ -23,6 +23,9 @@ ref=$(api "$API/repos/$REPO/git/ref/heads/review/$PR" 2>/dev/null) || { echo '[]
 tip=$(jq -r 'if type == "object" and .object.type == "commit" then .object.sha else empty end' <<< "$ref" 2>/dev/null)
 [[ "$tip" =~ ^[0-9a-f]{40}$ ]] || { echo '[]'; exit 0; }
 c=$(api "$API/repos/$REPO/commits/$tip") || { echo "review-branch: cannot read review/$PR's tip ${tip:0:9}" >&2; exit 1; }
+# A merge commit at the tip (main's "Merge pull request", when review/<PR> was cut from main and pushed before the verdict)
+# adds other PRs' records, which can quote "Reviewer: Approve <sha>": only a tip with one parent counts (review of A567, nit 2).
+[ "$(jq '.parents | length' <<< "$c" 2>/dev/null)" = 1 ] || { echo '[]'; exit 0; }
 body=$(jq -r '.files[]? | .patch // empty' <<< "$c" | grep '^+' | grep -v '^+++' | cut -c2- | tr -d '*_`' | grep -iE '^[[:space:]]*reviewer:'; true)
 [ -n "$body" ] || { echo '[]'; exit 0; }
 act=$(api "$API/repos/$REPO/activity?ref=refs/heads/review/$PR&per_page=100") || { echo "review-branch: cannot read who pushed review/$PR" >&2; exit 1; }

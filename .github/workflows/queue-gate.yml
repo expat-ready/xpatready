@@ -63,8 +63,9 @@ jobs:
     outputs:
       ready: ${{ steps.list.outputs.prs }}   # A567: drafts with the reviewer's Approve on the head, for the job "ready"
     concurrency:
-      # One group per PR (review m5); push and schedule share "main".
-      group: queue-gate-${{ github.event.issue.number || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || (github.event_name == 'workflow_run' && format('run-{0}', github.run_id)) || 'main' }}
+      # One group per PR (review m5); push has "main"; schedule and dispatch "sweep" (A567: the sweep of drafts and review/<PR>
+      # branches is longer, and a merge's queue-fresh pass must not wait behind it).
+      group: queue-gate-${{ github.event.issue.number || github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || (github.event_name == 'workflow_run' && format('run-{0}', github.run_id)) || ((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'sweep') || 'main' }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

@@ -890,7 +890,7 @@ unset QG_NOW; rm -f "$T/fx/suiteruns.json" "$T/fx/sdisp.json" "$T/fx/issues.json
 rlist() { RL="$T/fx/ready"; : > "$RL"; }
 rb() {  # rb <n> <tip> <pusher> <push time> <patch> → review/<n> at <tip>, its commit's patch, the push that put it there
   jq -n --arg t "$2" '{object: {type: "commit", sha: $t}}' > "$T/fx/rref-$1.json"
-  jq -n --arg p "$5" '{files: [{filename: "ai-workers/x/product/screens/X/review.md", patch: $p}]}' > "$T/fx/commit-$2.json"
+  jq -n --arg p "$5" --argjson np "${RB_PARENTS:-1}" '{parents: [range($np) | {sha: "4444444444444444444444444444444444444444"}], files: [{filename: "ai-workers/x/product/screens/X/review.md", patch: $p}]}' > "$T/fx/commit-$2.json"
   jq -n --arg t "$2" --arg l "$3" --arg w "$4" '[{after: $t, actor: {login: $l}, timestamp: $w, activity_type: "push"}]' > "$T/fx/activity-$1.json"; }
 norb() { rm -f "$T/fx/rref-$1.json" "$T/fx/activity-$1.json"; }
 TIP=3333333333333333333333333333333333333333
@@ -898,6 +898,10 @@ prj 7 $HEAD1 true; jq '.node_id = "PR_n7"' "$T/fx/pr-7.json" > "$T/fx/p.json" &&
 files 7 "$S/api/src/form.ts"; cirun $HEAD1 completed skipped 2026-11-15T13:00:00Z; norb 7
 cmt 7 o OWNER "Reviewer: Approve $HEAD1"; rlist; READY_LIST=$RL TRIG=approve run label 7
 ok "A567: a draft whose head has the owner's \"Reviewer: Approve <head>\" is handed to the job ready (no label, no refusal comment)" "$([ $r = 0 ] && grep -qx 7 "$RL" && ! grep -q '^LABEL\|^COMMENT' <<< "$log" && echo 1)" "exit $r: $out / $log / $(cat "$RL")"
+READY_TOKEN=app run ready 7
+ok "A567: ready marks it ready through GraphQL (its node id) and says so on the PR (the head did not move: no warning)" "$(! grep -q 'head moved' <<< "$out" && echo 1)" "$out"
+cp "$T/fx/pr-7.json" "$T/fx/pr7.keep"; jq --arg h $OLD '.head.sha = $h' "$T/fx/pr-7.json" > "$T/fx/pr-7.after.json"; READY_TOKEN=app run ready 7; mv "$T/fx/pr7.keep" "$T/fx/pr-7.json"; rm -f "$T/fx/pr-7.after.json"
+ok "A567: a push between the check and the mark is said in the log and the comment (the new head has no Approve)" "$([ $r = 0 ] && grep -q 'head moved' <<< "$out" && grep -q '^COMMENT 7 .*marked ready' <<< "$log" && echo 1)" "exit $r: $out / $log"
 READY_TOKEN=app run ready 7
 ok "A567: ready marks it ready through GraphQL (its node id) and says so on the PR" "$([ $r = 0 ] && grep -qx 'READY PR_n7' <<< "$log" && grep -q '^COMMENT 7 \*\*Queue gate (A567):\*\* marked ready' <<< "$log" && echo 1)" "exit $r: $out / $log"
 cmt 7 o OWNER "Reviewer: Approve $OLD"; rlist; READY_LIST=$RL TRIG=approve run label 7
@@ -940,6 +944,11 @@ ok "A552 refused: a later comment \"Changes requested\" on the head wins over th
 rb 7 $TIP helper 2026-11-15T16:00:00Z "@@ -0,0 +1 @@
 +Reviewer: Approve $HEAD1"; REV=helper run label 7
 ok "A552: ... and the branch's Approve pushed after that comment wins" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+RB_PARENTS=2 rb 7 $TIP helper 2026-11-15T16:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; echo '[]' > "$T/fx/comments-7.json"; REV=helper run label 7
+ok "A552 refused: a merge commit at review/<PR>'s tip (main's records quoting an Approve) does not count" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T16:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"
 echo '[]' > "$T/fx/comments-7.json"; files 7 "$S/api/src/form.ts" "$S/prisma/schema/cases.prisma"; REV=helper run label 7
 ok "A552: a review/<PR> Approve keeps every other rule: a schema change still waits for the Lead's read" "$(! grep -q '^LABEL' <<< "$log" && grep -q "Lead's read" <<< "$out" && echo 1)" "exit $r: $out / $log"
 files 7 "$S/api/src/form.ts"; cirun $HEAD1 completed failure 2026-11-15T13:00:00Z; REV=helper run label 7
@@ -954,6 +963,24 @@ jq -n '[{ref: "refs/heads/review/7"}, {ref: "refs/heads/review/11"}, {ref: "refs
 echo "[]" > "$T/fx/issues.json"; rlist; : > "$T/fx/log"; out=$(cd "$T/git" && PATH="$T/bin:$PATH" FX="$T/fx" QG_POLL=0 GH_TOKEN=x REPO=o/r API=https://api.test MAIN_REF=main REVIEWERS=helper READY_LIST=$RL GITHUB_EVENT_NAME=schedule GITHUB_EVENT_PATH=/dev/null bash "$G" event 2>&1); r=$?; log=$(cat "$T/fx/log")
 ok "A567/A552 sweep: the draft with the Approve on its head is handed to ready, and the PR whose review/<PR> Approves its head is labelled" "$(grep -qx 9 "$RL" && grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
 ok "A567/A552 sweep: a labelled PR, and an unlabelled ready PR with no review/<PR> branch, are not judged by it" "$(! grep -q '#11: \|#12: ' <<< "$out" && echo 1)" "exit $r: $out / $log"
+cmt 9 o OWNER "Reviewer: Approve $OLD"; rlist; : > "$T/fx/log"; out=$(cd "$T/git" && PATH="$T/bin:$PATH" FX="$T/fx" QG_POLL=0 GH_TOKEN=x REPO=o/r API=https://api.test MAIN_REF=main REVIEWERS=helper READY_LIST=$RL GITHUB_EVENT_NAME=schedule GITHUB_EVENT_PATH=/dev/null bash "$G" event 2>&1); r=$?; log=$(cat "$T/fx/log")
+ok "A567 sweep refused: a draft whose Approve names an older head is not handed over, and the sweep comments nothing on it" "$(! grep -qx 9 "$RL" && ! grep -q '^COMMENT 9' <<< "$log" && grep -q '#9: draft, not marked ready' <<< "$out" && echo 1)" "exit $r: $out / $log"
+out=$(cd "$T/git" && PATH="$T/bin:$PATH" FX="$T/fx" QG_SWEEP_MAX=1 QG_POLL=0 GH_TOKEN=x REPO=o/r API=https://api.test MAIN_REF=main REVIEWERS=helper GITHUB_EVENT_NAME=schedule GITHUB_EVENT_PATH=/dev/null bash "$G" event 2>&1)
+ok "A567 sweep: QG_SWEEP_MAX caps the PRs one sweep judges" "$(! grep -q '#9: ' <<< "$out" && echo 1)" "$out"
+ok "A567 sweep (review, Important 1): each PR is judged in a subshell, so no state (auto_line, full_rid, held_*) carries to the next" "$(grep -q '( PR=$n; TRIGGER=sweep label ) || rc=$?' "$G" && echo 1)" "no subshell in sweep()"
+W="$TOOLS/../../../../.github/workflows/queue-gate.yml"
+ok "A567 wiring: the job ready needs gate, runs only on its list, in environment qa-pr-opener, on main's tools, with the App token" "$(python3 - "$W" <<'PY' && echo 1
+import sys, yaml
+w = yaml.safe_load(open(sys.argv[1])); g = w["jobs"]["gate"]; j = w["jobs"]["ready"]
+steps = j["steps"]; co = steps[0]["with"]; app = steps[1]
+assert g["outputs"]["ready"] == "${{ steps.list.outputs.prs }}" and any(s.get("id") == "list" for s in g["steps"])
+assert j["needs"] == "gate" and "needs.gate.outputs.ready != ''" in j["if"] and j["environment"] == "qa-pr-opener"
+assert co["ref"] == "main" and co["persist-credentials"] is False and steps[0]["uses"].startswith("actions/checkout@")
+assert app["uses"].startswith("actions/create-github-app-token@") and app["with"]["permission-pull-requests"] == "write" and len([k for k in app["with"] if k.startswith("permission-")]) == 1
+assert "queue-gate.sh ready" in steps[2]["run"] and steps[2]["env"]["READY_TOKEN"] == "${{ steps.app.outputs.token }}"
+assert j["permissions"] == {"contents": "read", "issues": "write", "pull-requests": "read"}
+PY
+)" "queue-gate.yml's ready job is not wired as A567 says"
 rm -f "$T/fx/pulls.json" "$T/fx/reviewrefs.json" "$T/fx/issues.json"; norb 7
 # review-branch.sh on its own (label-guard.sh trusts its author_association, so it is proved here directly)
 rbs() { (cd "$T/git" && PATH="$T/bin:$PATH" FX="$T/fx" GH_TOKEN=x REPO=o/r API=https://api.test PR=7 REVIEWERS="${REV:-}" bash "$TOOLS/review-branch.sh" 2>&1); }
