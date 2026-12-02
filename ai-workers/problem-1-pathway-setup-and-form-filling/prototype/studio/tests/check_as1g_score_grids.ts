@@ -226,8 +226,8 @@ const pointsIn = (releaseId: string) => sql(`select snapshot->'score_grids'->0->
     // Fresh review r2 I-1: an approved import no release has carried is withdrawn by its proposer (never another person).
     let wd = await call("POST", `/library/changes/${held}/withdraw`, { note: "Test: not mine (AS-1g)." }, "user-B");
     ok("AS-1g fail (withdraw approved, fresh review r2 I-1): another person cannot withdraw the approved import (403); it stays applied", wd.status === 403 && sql(`select status from library_change where id='${held}'`) === "APPROVED" && sql(`select count(*) from score_ruleset where key='${ORPHAN}'`) === "1", [wd.status, words(wd)]);
-    wd = await call("POST", `/library/changes/${held}/withdraw`, { note: JSON.parse('"\\u200b\\u200b\\u200b\\u2060"') });
-    ok("AS-1g fail (withdraw approved, round 3 breaker m2): a reason of only invisible characters is no reason (400); it stays applied", wd.status === 400 && sql(`select status from library_change where id='${held}'`) === "APPROVED", [wd.status, words(wd)]);
+    wd = await call("POST", `/library/changes/${held}/withdraw`, { note: JSON.parse('"\\u200b\\u3164\\u3164\\uffa0\\u2060"') });
+    ok("AS-1g fail (withdraw approved, round 3 breaker m2): a reason of only invisible or filler characters (U+3164, U+FFA0) is no reason (400; round 4 review N-1); it stays applied", wd.status === 400 && sql(`select status from library_change where id='${held}'`) === "APPROVED", [wd.status, words(wd)]);
     wd = await call("POST", `/library/changes/${held}/withdraw`, { note: "Test: a wrong value found before any release (AS-1g)." });
     ok("AS-1g pass (withdraw approved, fresh review r2 I-1): its proposer withdraws it before any release; with no grid before it, the grid is removed", wd.status < 300 && sql(`select status from library_change where id='${held}'`) === "WITHDRAWN" && sql(`select count(*) from score_ruleset where key='${ORPHAN}'`) === "0", [wd.status, words(wd)]);
     x = await propose({ ...withRef(cite("Test words (fixture): the grid's own page."), ORPHAN), combinations: [other] });
@@ -277,6 +277,32 @@ const pointsIn = (releaseId: string) => sql(`select snapshot->'score_grids'->0->
       sql(`update score_ruleset set import_sha256 = '${stored}' where key='${KEY}'`);
       const again = await call("POST", `/combinations/${wp}/approve`, {}, "user-B");
       ok("AS-1g pass (release race, round 3 review I-1): with the grid as the snapshot saw it, the same release goes through and carries 6 points", again.status < 300 && pointsIn(latest(wp)[0]) === "6" && sql(`select status from library_change where id='${six}'`) === "RELEASED", [again.status, words(again)]);
+    }
+    // Round 4 review I-1: the shared-draft release builds one snapshot per combination, seconds apart; two snapshots that saw
+    // two versions of one grid are refused even when the later one matches the library (the rule itself, then the route).
+    {
+      const { gridVersions, gridIsStale } = await import("../engine/score-grids.ts");
+      const snap = (sha: string) => ({ score_grids: [{ key: "as1g.k", sha256: sha }] });
+      ok("AS-1g fail (shared release, round 4 review I-1): two snapshots carrying two versions of one grid are stale although the later one is the stored grid", gridIsStale(gridVersions([snap("sha-1"), snap("sha-2")]).get("as1g.k")!, "sha-2"));
+      ok("AS-1g pass (shared release, round 4 review I-1): two snapshots carrying the stored version are not stale", !gridIsStale(gridVersions([snap("sha-2"), snap("sha-2")]).get("as1g.k")!, "sha-2"));
+      x = await propose(grid(5)); const five = x.body?.id; await approve(five);
+      await sourceEveryNumber(PORT, wp); await call("POST", `/combinations/${wp}/submit`, {});
+      const sme = (((await call("GET", `/combinations/${wp}/review`)).body?.submission?.changeSummary ?? []) as any[]).filter((y) => y.needs_sme).map((y) => `${y.kind}|${y.key}`);
+      if (sme.length) await call("POST", `/combinations/${wp}/signoff`, { items: sme, action: "signed" }, "user-C");
+      const stored = sql(`select import_sha256 from score_ruleset where key='${KEY}'`), [relBefore] = latest(wp);
+      const changes = (await call("GET", "/draft", undefined, "user-B")).body?.changes;
+      const holder = spawn(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${DB}`, "-X", "-q"], { stdio: ["pipe", "ignore", "ignore"] });
+      holder.stdin.write(`select pg_advisory_lock(hashtext('score_grid:${KEY}'));\n`);
+      await new Promise((res) => setTimeout(res, 500));
+      const pending = call("POST", "/pack/release", { expectedChanges: changes }, "user-B");
+      await new Promise((res) => setTimeout(res, 4000));
+      sql(`update score_ruleset set import_sha256 = 'changed-under-the-shared-release' where key='${KEY}'`);
+      holder.stdin.write("select pg_advisory_unlock_all();\n\\q\n"); holder.stdin.end();
+      const raced = await pending;
+      ok("AS-1g fail (shared release race, round 4 review I-1): through POST /pack/release, a grid changed after the snapshots were built refuses the whole release (409), nothing released", raced.status === 409 && /score grid "as1g.sample_grid" changed while/.test(words(raced)) && latest(wp)[0] === relBefore, [raced.status, words(raced)]);
+      sql(`update score_ruleset set import_sha256 = '${stored}' where key='${KEY}'`);
+      const again = await call("POST", "/pack/release", { expectedChanges: (await call("GET", "/draft", undefined, "user-B")).body?.changes }, "user-B");
+      ok("AS-1g pass (shared release, round 4 review I-1): with the grid as the snapshots saw it, the shared release carries 5 points", again.status < 300 && pointsIn(latest(wp)[0]) === "5" && sql(`select status from library_change where id='${five}'`) === "RELEASED", [again.status, words(again)]);
     }
   }
 

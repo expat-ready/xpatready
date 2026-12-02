@@ -16,7 +16,7 @@ import { actorOf, Audit, Db, need, readerOf, Workspace, type Actor } from "./cor
 import { APPROVAL_HOOKS } from "./lifecycle.ts";
 import { asBypass, touchPlatform } from "./platform/firm-scope.ts";
 import { SCORE_GRIDS_APPLY } from "./library-score-grids.bypass.ts";
-import { GRID_INCLUDE, gridOf, gridWords, snapGrid, type SnapGrid } from "../../engine/score-grids.ts";
+import { GRID_INCLUDE, gridIsStale, gridOf, gridVersions, gridWords, snapGrid, type SnapGrid } from "../../engine/score-grids.ts";
 import { INVISIBLE, UNSTORABLE } from "../../contracts/documents.ts";
 
 type H = string | undefined;
@@ -33,7 +33,7 @@ const KEY = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/;
 // Breaker M5, m2: words with no control character or half an emoji; invisible characters never count as words.
 // Fresh breaker M2 (1 Dec): format, filler and blank characters and lone combining marks are not words either (U+00AD,
 // U+2800, U+3164, U+180E, a lone U+0301); the migration's score_source_ref_ok strips the same list.
-const HIDDEN = /[\p{C}\p{Mn}\p{Me}\p{Z}\s\uFFFC\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFE00-\uFE0F\uFFA0]/gu;
+export const HIDDEN = /[\p{C}\p{Mn}\p{Me}\p{Z}\s\uFFFC\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFE00-\uFE0F\uFFA0]/gu;
 const said = (what: string, max: number) => z.string().refine((x) => !UNSTORABLE.test(x), `${what} has a character that cannot be stored`).transform((x) => x.replace(INVISIBLE, "").trim()).pipe(z.string().min(1, `${what} is empty`).max(max)).refine((x) => x.replace(HIDDEN, "").length > 0, `${what} has no visible words`);
 // Fresh breaker M2: the day it was read is never after today (one day's grace for time zones east of UTC).
 const realDate = (d: string) => { const t = Date.parse(`${d}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === d && d >= "2000-01-01" && t <= Date.now() + 86_400_000; }; // utc-day: a YYYY-MM-DD citation date checked as a real calendar day by a UTC round trip; "not after today" allows a day's grace for zones east of UTC
@@ -263,11 +263,12 @@ export async function withdrawApprovedScoreGrid(db: Db, actor: Actor, c: Library
  *  the library no longer holds. Each grid the snapshots carry is locked by its key (the lock withdraw and apply take, in
  *  key order) and must still be the stored one; otherwise nothing is released. */
 export async function gridsUnchanged(tx: Tx, snapshots: { score_grids?: SnapGrid[] }[], label: string) {
-  const grids = new Map<string, string>();
-  for (const s of snapshots) for (const g of s.score_grids ?? []) grids.set(g.key, g.sha256);
+  // Round 4 review I-1: every fingerprint seen per key, so two snapshots built seconds apart (a shared-draft release)
+  // that saw two versions of one grid are refused, not judged by the last one.
+  const grids = gridVersions(snapshots);
   for (const key of [...grids.keys()].sort()) {
     await tx.$executeRawUnsafe(`select pg_advisory_xact_lock(hashtext($1))`, lockKey(key));
-    if ((await readGrid(tx, key))?.importSha256 !== grids.get(key)) throw problem(409, "Release refused", `Release refused: the score grid "${key}" changed while "${label}" was being released, so nothing was released. Review the change, submit it again, then release.`, { code: "GRID_CHANGED" });
+    if (gridIsStale(grids.get(key)!, (await readGrid(tx, key))?.importSha256)) throw problem(409, "Release refused", `Release refused: the score grid "${key}" changed while "${label}" was being released, so nothing was released. Review the change, submit it again, then release.`, { code: "GRID_CHANGED" });
   }
 }
 

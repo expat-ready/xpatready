@@ -39,3 +39,13 @@ export function gridWords(g: GridFileShape): string {
   const lang = g.language_conversion.length ? [`Language: ${g.language_conversion.map((c) => `${c.test} ${c.skill.toLowerCase()} ${c.score_min}-${c.score_max} → CLB ${c.clb} [${src(c.source_ref)}]`).join("; ")}`] : [];
   return [head, ...factors, ...lang].join(" · ");
 }
+
+/** AS-1g (round 4 review I-1): the grid versions a release's snapshots carry, by key, and whether a key's versions are
+ *  exactly the stored one. Two snapshots built seconds apart (a shared-draft release) that saw two versions of one grid
+ *  are stale even when the later one is stored. Pure: api/src/library-score-grids.ts gridsUnchanged reads the store. */
+export function gridVersions(snapshots: { score_grids?: { key: string; sha256: string }[] }[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const s of snapshots) for (const g of s.score_grids ?? []) out.set(g.key, (out.get(g.key) ?? new Set()).add(g.sha256));
+  return out;
+}
+export const gridIsStale = (seen: Set<string>, stored: string | null | undefined) => seen.size !== 1 || !stored || !seen.has(stored);
