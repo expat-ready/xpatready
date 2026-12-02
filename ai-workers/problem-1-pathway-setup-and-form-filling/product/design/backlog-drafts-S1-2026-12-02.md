@@ -26,6 +26,8 @@ Two points for the reviewer of those PRs, found while checking main (my own read
 ## 2. R1.60: part a2 is merged, so only the two gap rows remain
 **Part a2 needs no row now.** #4480 ("R1.60 part a2 — a person sends the prepared trust deposit request (Send, Edit amount, Don't send)") merged on 1 Dec through merge-queue PR #4492, after #3681 asked for the row. Its rules are on main: `client-money/trust/service.ts` (send, editAmount, Don't send on the cancel route) and `routes.ts` (`POST …/trust/requests/:id/send`, `PATCH …/trust/requests/:id`). Part b is open as #4559. The walk on #4480 still fails W3b and W4 for the two gaps below; neither gap has a row on main.
 
+**Moved:** FO-7s3n and FO-7s3r below were moved word for word into BACKLOG.md by S1 batch 5 (2 Dec); FO-7c2b waits for the Lead's move with its wording fix.
+
 (The brief calls this lane "the breach-read naming lane". #3681 is R1.60 part a1, the trust deposit request. AUD-3r, the breach-read row, is a different lane. These rows answer #3681's question as written.)
 
 | Row | Area | What | Done when | Source · waits on · decisions |

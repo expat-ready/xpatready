@@ -13,7 +13,7 @@
 //   W4: Open a case on a provincial release is refused in words: "Assessment only: no forms" (P-650 (2)).
 //   W5 (FO-15a, FO-15b, AS-2c, AS-2cs): a reviewed assessment on a prospect gives a client copy with the disclaimer.
 // Immigration values are never written here: each comes from the stream's file, cited (AGENTS rule 4, P-170).
-// Configuration by Demo › Reset to the six (the provincial streams load with it once AS-2d1 lands). US$0, live AI off. Run from prototype/:
+// Configuration by Demo › Reset to the six, then each provincial stream's file through the routes (AS-2d1's loader). US$0, live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh j107 4477 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j107 4477 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_107.ts j107 4477
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -24,7 +24,8 @@ import { join } from "node:path";
 import { ConfiguratorEligibility, prismaReleases } from "../../api/src/configurator/eligibility.door.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import type { AssessableRelease, AssessInput, RuleLine } from "../../ports/eligibility.port.ts";
-import { recorder } from "../runtime/api.ts";
+import { client, recorder } from "../runtime/api.ts";
+import { loadStream, streamFiles } from "../runtime/setup_provincial_streams.ts";
 
 const NAME = process.argv[2] ?? "j107", PORT = Number(process.argv[3] ?? 4477), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -52,6 +53,9 @@ try {
   const six = await j("POST", "/api/demo/reset-to-six", { confirm: "RESET" }, { "x-actor": "user-A" });
   await seedSampleFirms(db);
   ok("setup: Demo › Reset to the six loads the Sample programs; the Sample firms are seeded", six.status === 200 || six.status === 201, { status: six.status });
+  // AS-2d1, AS-2d2: each provincial stream's file loaded and released through the routes (tests/runtime/setup_provincial_streams.ts).
+  const { call, sql: rsql } = client(PORT, DBNAME);
+  for (const { name, file } of streamFiles()) { const r = await loadStream(call, rsql, file); ok(`setup: ${name} (${file.label}) loaded and released through the routes`, !r.problems.length, r.problems); }
   const workspace = sql(`select workspace_id from combination limit 1`);
   const door = new ConfiguratorEligibility(prismaReleases(db, workspace));
   const list: AssessableRelease[] = await door.listAssessable().catch(() => []);

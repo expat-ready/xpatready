@@ -39,6 +39,8 @@ export type DepositMode = "ASK_FIRST" | "SEND_AUTOMATICALLY" | "OFF";
  *  every firm is Ask me first (AG-6-61 §10, AG16-76's default) until that row adds the setting. */
 export const depositRequestMode = (_firmId: string): DepositMode => "ASK_FIRST";
 
+/** How long the signing listener waits for the trust answer's row (review b r2 I-2): well inside a signing's 5 s. Sample. */
+export const LISTENER_LOCK_WAIT = "2s";
 export type DepositDeps = { audit: AuditPort<Tx>; notifications: NotificationPort<Tx> | null };
 export type Prepared = { id: string; amountMinor: number; estimatedTaxMinor: number; currency: string } | null;
 
@@ -72,6 +74,18 @@ export function taxInside(priceMinor: number, ratePpm: number): number {
 /** The listener: prepares the version's deposit request when it is due. Returns it, or null when nothing was written. */
 export async function prepareDepositOnSigning(tx: Tx, deps: DepositDeps, firmId: string, signed: RetainerSigned): Promise<Prepared> {
   if (depositRequestMode(firmId) === "OFF") return null;
+  // R1.60 part b (R13): the answer is read under a share lock on the firm's settings row, the row the Owner's answer
+  // locks for update. A signing and a Yes at the same moment then run one after the other: either this reads YES, or the
+  // Yes's catch-up (deposit-request.ts prepareSignedBeforeYes) reads this signature, committed. Never neither (READ COMMITTED: the locked
+  // read takes the newest answer). No settings row: trust is not on (nothing to lock).
+  // Review b r2 I-2: the wait is bounded (LISTENER_LOCK_WAIT, inside this listener only, the setting put back after). An
+  // Owner's Yes holds the row for as long as its catch-up runs (up to its own 60 s); a signing never waits that long:
+  // past the bound this throws, the signing's savepoint rolls this listener back, the signature is saved, and one
+  // `retainer.signed_listener_held` line says the deposit request was not prepared (a person makes it).
+  const [was] = await tx.$queryRaw<{ before: string }[]>`select current_setting('lock_timeout') as before`;
+  await tx.$queryRaw`select set_config('lock_timeout', ${LISTENER_LOCK_WAIT}, true)`;
+  await tx.$queryRaw`select 1 from money_payment_settings where firm_id = ${firmId}::uuid for share`;
+  await tx.$queryRaw`select set_config('lock_timeout', ${was?.before ?? "0"}, true)`;
   const [facts] = await tx.$queryRaw<{ answer: string | null; registered: boolean | null; inclusive: boolean | null; address: unknown }[]>`
     select s.trust_answer::text as answer, s.tax_registered as registered, s.prices_include_tax as inclusive, f.business_address as address
       from platform_firm f left join money_payment_settings s on s.firm_id = f.id where f.id = ${firmId}::uuid`;
@@ -106,3 +120,4 @@ export async function prepareDepositOnSigning(tx: Tx, deps: DepositDeps, firmId:
   if (deps.notifications) await deps.notifications.notify(tx, { staffId: signed.representativeStaffId }, NOTIFICATION_KIND.DEPOSIT_REQUEST_PREPARED, { kind: "trust-request", id });
   return { id, amountMinor, estimatedTaxMinor, currency: currency.data };
 }
+
