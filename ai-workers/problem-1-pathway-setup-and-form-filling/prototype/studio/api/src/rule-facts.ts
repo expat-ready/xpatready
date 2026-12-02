@@ -120,7 +120,7 @@ export const AddRuleFact = z.object({
 
 /** AS-2d1: a gate given with the add, as a rule that reads facts, or the refusal in words. Its source is required: an
  *  official page (address, section, quote, date read) or the Sample label (AGENTS rule 4). */
-export function gateRule(g: { key: string; label: string; condition: Record<string, unknown>; source?: unknown }, today = new Date().toISOString().slice(0, 10)): { rule?: RuleRef; source?: { url: string; section: string; quote: string; date: string } | { sample: true }; problem?: string } {
+export function gateRule(g: { key: string; label: string; condition: Record<string, unknown>; source?: unknown }, today = new Date().toISOString().slice(0, 10)): { rule?: RuleRef; source?: { url: string; section: string; quote: string; date: string } | { sample: true }; problem?: string } {   // utc-day: the same UTC day the gate save checks with (engine/eligibility-gates.ts checkGates); checkSource accepts a date read one day ahead of UTC (IST just after midnight)
   const key = g.key.trim(), label = g.label.trim();
   if (!KEY_PATTERN.test(key) || key.length > 80) return { problem: `"${key}" is not a gate key: lower-case words joined by dots or underscores, at most 80 characters.` };
   if (label.length < 2 || label.length > LABEL_MAX) return { problem: `Give the gate a label of 2 to ${LABEL_MAX} characters: what a person reads beside its result.` };
