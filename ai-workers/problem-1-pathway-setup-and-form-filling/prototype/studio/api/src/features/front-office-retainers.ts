@@ -17,5 +17,6 @@ import { RetainerPreview } from "../front-office/retainers/preview/service.ts";
 import { PlatformClock } from "../platform/identity/port.ts";
 import { EntitledFiles, StorageWatch } from "../platform/entitlements/storage.ts";
 import { boundFiles, filesProviders } from "../platform/files/choose.ts";
+import { gatedFiles } from "../platform/files/scan/gate.ts";
 [Db, LocalFiles, PlatformClock].forEach((t, i) => Inject(t)(Retainers, undefined, i));
-export default { controllers: [RetainersController, RetainerPreviewController], providers: [{ provide: LocalFiles, useFactory: (db: Db, clock: PlatformClock, watch?: StorageWatch) => new EntitledFiles(db, () => clock.now(), watch ?? null, boundFiles()), inject: [Db, PlatformClock, { token: StorageWatch, optional: true }] }, filesProviders[1]!, FileLinks, Retainers, RetainerSignedFiles, RetainerPreview] } satisfies Feature;
+export default { controllers: [RetainersController, RetainerPreviewController], providers: [{ provide: LocalFiles, useFactory: (db: Db, clock: PlatformClock, watch?: StorageWatch) => gatedFiles(db, new EntitledFiles(db, () => clock.now(), watch ?? null, boundFiles())), inject: [Db, PlatformClock, { token: StorageWatch, optional: true }] }, filesProviders[1]!, FileLinks, Retainers, RetainerSignedFiles, RetainerPreview] } satisfies Feature;
