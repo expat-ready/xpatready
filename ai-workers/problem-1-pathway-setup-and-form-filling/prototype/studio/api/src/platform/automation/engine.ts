@@ -7,10 +7,15 @@
 // and withdraws its messages still waiting in the outbox, in one transaction, then cancels their jobs. A step job run
 // twice sends once (row lock, QUEUED state, outbox key auto.step:<id>). Later (PF-20 part 2): approving "Ask me first",
 // a sweep for a job lost between commit and schedule, quiet hours and rate caps beyond the gate's daily cap.
+// PF-20f (part 1's follow-ups): every path locks a run before its steps, and runs in id order (n2: no deadlock between a
+// switch-off and a run ending "unsubscribed"); ending runs cancels their steps first and only then withdraws what was
+// handed to the outbox, so a step sent meanwhile is seen (n1); a step job that comes early is queued again at its time
+// (n3); a quiet person is never enrolled and never sent a step (n6, AG-2-59); an enrolment, a skip and a run's end each
+// write one audit line (n6, AG-2-31 rule 8, AG-2-59 rule 2).
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z, ZodError } from "zod";
 import { systemClock, type ClockPort } from "../../../../ports/clock.ts";
-import type { AuditPort } from "../../../../ports/audit.ts";
+import { AuditActor, type AuditPort } from "../../../../ports/audit.ts";
 import { normaliseAddress, type Channel, type Subject } from "../../../../ports/consent.ts";
 import type { JobPort } from "../../../../ports/jobs.ts";
 import { MessageRefused, type MessagePort } from "../../../../ports/messages.ts";
@@ -20,20 +25,33 @@ import type { AutomationRegistry, Recipe } from "./registry.ts";
 type Tx = Prisma.TransactionClient;
 export const STEP_QUEUE = "automation.step";
 export const stepJobKey = (stepRunId: string) => `auto.step:${stepRunId}`;
+/** PF-20f n3: the one job queued again at the step's time when its first job came early (the outbox key stays stepJobKey). */
+export const stepDueJobKey = (stepRunId: string) => `auto.step:${stepRunId}:due`;
+/** Sample (PF-20f review I1): how far back a switch-off looks for a step whose message the outbox still holds, in any
+ *  run of the recipe (one that ended "last step done" included). The daily limit holds a message until the next day's
+ *  sweep, so 14 days covers a long outage; an older held message is left to the outbox's own rules. */
+export const HELD_WINDOW_DAYS = 14;
+/** What ended a run when a module says so (endRunsFor): one line, at most 200 characters ("replied", "lead closed"). */
+const ExitReason = z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, "one line");
+/** The engine's own actor on audit lines (a step skipped, a run ended by the Conductor). */
+const SYSTEM = "system:automation";
 /** Why a run ended (AG-2-31 rule 8, plus the engine's own two). */
 export const EXIT = { RECIPE_OFF: "recipe switched off", FINISHED: "last step done", UNSUBSCRIBED: "unsubscribed" } as const;
 /** Why a step was skipped or cancelled, in plain words (the gate's own reasons are kept as it gives them). */
-export const STEP_REASON = { RECIPE_OFF: "recipe switched off", RUN_ENDED: "run ended", NOT_REGISTERED: "recipe not registered", STEP_OFF: "step switched off", ASK: "waits for a person's approval" } as const;
+export const STEP_REASON = { RECIPE_OFF: "recipe switched off", RUN_ENDED: "run ended", NOT_REGISTERED: "recipe not registered", STEP_OFF: "step switched off", ASK: "waits for a person's approval",
+  QUIET: "QUIET: not started", QUIET_UNKNOWN: "QUIET: quiet state unknown" } as const;
 /** Gate reasons that mean the person said stop: the run ends there (AG-2-31 rule 8, AG-2-33 rule 4). */
 const STOPPED = /^(WITHDRAWN|ADDRESS_UNSUBSCRIBED|SUPPRESSED: (UNSUBSCRIBE|STOP|COMPLAINT))\b/;
 
 export type EnrolInput = { firmId: string; recipeKey: string; subject: Subject; channel: Channel; address: string; context?: { kind: string; id: string }; by: string };
-export type EnrolResult = { started: true; runId: string; stepRunIds: string[] } | { started: false; reason: "recipe off" | "already running" | "not registered" | "no steps"; runId?: string };
+export type EnrolResult = { started: true; runId: string; stepRunIds: string[] } | { started: false; reason: "recipe off" | "already running" | "not registered" | "no steps" | "quiet" | "quiet state unknown"; runId?: string };
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 /** Checked before any SQL runs, so a refused enrolment never spoils the caller's transaction (break m3): a person or a
  *  case party (never staff), uuids, a lead or prospect context, and an address the channel can use. */
 const EnrolShape = z.object({ firmId: Uuid, recipeKey: z.string().max(100), subject: z.strictObject({ kind: z.enum(["FO_PERSON", "CASE_PARTY"]), id: Uuid }), channel: z.enum(["EMAIL", "WHATSAPP"]),
-  address: z.string().min(3).max(320), context: z.strictObject({ kind: z.string().regex(/^[a-z][a-z_]{0,39}$/), id: Uuid }).optional(), by: z.string().min(1).max(200) });
+  address: z.string().min(3).max(320), context: z.strictObject({ kind: z.string().regex(/^[a-z][a-z_]{0,39}$/), id: Uuid }).optional(), by: AuditActor });
+/** Which runs #endRuns ends: one recipe's (a switch-off), one person's (a goal met) or one run (the Conductor). */
+type RunsOf = { recipeId: string } | { subject: Subject } | { runId: string };
 /** Refused: an enrolment whose person, address or context the engine cannot use (nothing was written). */
 export class EnrolRefused extends Error { constructor(message: string) { super(message); this.name = "EnrolRefused"; } }
 
@@ -48,7 +66,15 @@ export class Automation {
 
   /** The step worker on JobPort (once, at start-up). */
   async register(): Promise<void> {
-    await this.d.jobs.handle(STEP_QUEUE, async (j) => { if (j.firmId) await this.runStep(j.firmId, String(j.payload.stepRunId)); });
+    await this.d.jobs.handle(STEP_QUEUE, async (j) => {
+      if (!j.firmId) return;
+      const id = String(j.payload.stepRunId), r = await this.#runStep(j.firmId, id);
+      if (!r || r.state !== "QUEUED" || !r.dueAt) return;
+      // n3: the job came before the step's time (its clock ahead of ours). The first job queues one more at the step's
+      // time; that one, early too, throws so the runner retries it (a few seconds of skew), never leaving the step QUEUED.
+      if (j.key === stepJobKey(id)) { await this.d.jobs.schedule(STEP_QUEUE, r.dueAt, { stepRunId: id }, { key: stepDueJobKey(id), firmId: j.firmId }); return; }
+      throw new Error(`automation: step ${id} ran before its time (${r.dueAt.toISOString()}); the runner tries it again`);
+    });
   }
   async onModuleInit(): Promise<void> { await this.register(); }
 
@@ -92,8 +118,8 @@ export class Automation {
       const now = this.#clock.now();
       let ended: string[] = [], cancelled: string[] = [], withdrawn = 0;
       // Off always ends what still runs, even when already off (break M1); enrol holds this row FOR SHARE meanwhile.
-      if (!on) ({ ended, cancelled, withdrawn } = await this.#endRuns(tx, firmId, { recipeId: r.id }, EXIT.RECIPE_OFF, STEP_REASON.RECIPE_OFF));
-      if (r.on !== on || ended.length) {
+      if (!on) ({ ended, cancelled, withdrawn } = await this.#endRuns(tx, firmId, { recipeId: r.id }, EXIT.RECIPE_OFF, STEP_REASON.RECIPE_OFF, by));
+      if (r.on !== on || ended.length || withdrawn) {
         if (r.on !== on) await tx.autoRecipe.update({ where: { id: r.id }, data: { on, updatedAt: now, updatedBy: by } });
         const queued = cancelled.length + withdrawn;
         await this.d.audit.record(tx, { firmId, actor: by, action: on ? "automation.recipe.on" : "automation.recipe.off", entity: "plat_auto_recipe", entityKey: r.id,
@@ -102,7 +128,7 @@ export class Automation {
       }
       return { ended, cancelled, withdrawn };
     }));
-    for (const id of out.cancelled) await this.d.jobs.cancel(stepJobKey(id));
+    await this.cancelJobs(out.cancelled);   // review N1: both keys, the job at its time included
     return { key, on, endedRuns: out.ended.length, cancelledSteps: out.cancelled.length + out.withdrawn };
   }
 
@@ -122,6 +148,15 @@ export class Automation {
     const r = await tx.autoRecipe.findUniqueOrThrow({ where: { id: lock.id }, include: { steps: { orderBy: { position: "asc" } } } });
     if (!lock.on) return { started: false, reason: "recipe off" };
     if (!r.steps.length) return { started: false, reason: "no steps" };
+    // n6 (AG-2-31 rule 4, AG-2-59 rules 2 and 17): every step of a Release 1 recipe is a message to the person, so a
+    // quiet person is enrolled in none, marketing or service; the skip is logged, never silent.
+    const quiet = await this.#quiet(tx, e.firmId, e.subject);
+    if (quiet) {
+      await this.d.audit.record(tx, { firmId: e.firmId, actor: e.by, action: "automation.enrol.skipped", entity: "plat_auto_recipe", entityKey: r.id,
+        summary: `Not added to "${def.label}": ${quiet === STEP_REASON.QUIET ? "the person is not started (quiet)" : "the person's quiet state is unknown"}.`,
+        detail: { key: def.key, subjectKind: e.subject.kind, subjectId: e.subject.id, reason: quiet }, before: null, after: null });
+      return { started: false, reason: quiet === STEP_REASON.QUIET ? "quiet" : "quiet state unknown" };
+    }
     const now = this.#clock.now();
     const made = await tx.$queryRaw<{ id: string }[]>`INSERT INTO auto_run (id, firm_id, recipe_id, subject_kind, subject_id, channel, address, context_kind, context_id, enrolled_by, started_at)
       VALUES (gen_random_uuid(), ${e.firmId}::uuid, ${r.id}::uuid, ${e.subject.kind}, ${e.subject.id}::uuid, ${e.channel}, ${e.address}, ${e.context?.kind ?? null}, ${e.context?.id ?? null}::uuid, ${e.by}, ${now})
@@ -135,6 +170,10 @@ export class Automation {
       const sr = await tx.autoStepRun.create({ data: { firmId: e.firmId, runId, position: s.position, dueAt: new Date(now.getTime() + s.delayMinutes * 60_000) }, select: { id: true } });
       stepRunIds.push(sr.id);
     }
+    await this.d.audit.record(tx, { firmId: e.firmId, actor: e.by, action: "automation.run.enrolled", entity: "plat_auto_run", entityKey: runId,
+      summary: `Added to "${def.label}": ${r.steps.length} ${r.steps.length === 1 ? "message" : "messages"} queued.`,
+      detail: { key: def.key, subjectKind: e.subject.kind, subjectId: e.subject.id, steps: r.steps.length, ...(e.context ? { contextKind: e.context.kind, contextId: e.context.id } : {}) },
+      before: null, after: { state: "RUNNING", recipeKey: def.key } });
     return { started: true, runId, stepRunIds };
   }
 
@@ -148,9 +187,12 @@ export class Automation {
   /** Ends a person's running runs (a goal met: a reply, a booking, won, lost; AG-2-31 rule 8) in the caller's
    *  transaction; returns the step runs whose jobs to cancel after the commit (cancelJobs). */
   async endRunsFor(tx: Tx, firmId: string, subject: Subject, reason: string): Promise<string[]> {
-    return (await this.#endRuns(tx, firmId, { subjectKind: subject.kind, subjectId: subject.id }, reason, STEP_REASON.RUN_ENDED)).cancelled;
+    // Review N2: a reason that is not one short line is refused before any SQL (a programming error, named).
+    const why = ExitReason.safeParse(reason);
+    if (!why.success) throw new RangeError(`endRunsFor: the reason must be one line of 1-200 characters (${why.error.issues[0]?.message ?? "invalid"})`);
+    return (await this.#endRuns(tx, firmId, { subject }, why.data, STEP_REASON.RUN_ENDED, SYSTEM)).cancelled;
   }
-  async cancelJobs(stepRunIds: string[]): Promise<void> { for (const id of stepRunIds) await this.d.jobs.cancel(stepJobKey(id)); }
+  async cancelJobs(stepRunIds: string[]): Promise<void> { for (const id of stepRunIds) { await this.d.jobs.cancel(stepJobKey(id)); await this.d.jobs.cancel(stepDueJobKey(id)); } }
 
   /** A person's runs, newest first ("Enrolled in", AG-2-94), each with its steps' states. */
   async runsFor(firmId: string, subject: Subject) {
@@ -160,46 +202,97 @@ export class Automation {
       steps: r.steps.map((s) => ({ position: s.position, dueAt: s.dueAt.toISOString(), state: s.state, reason: s.reason, outboxId: s.outboxId, doneAt: s.doneAt?.toISOString() ?? null })) }));
   }
 
-  async #endRuns(tx: Tx, firmId: string, where: Prisma.AutoRunWhereInput, exit: string, stepReason: string): Promise<{ ended: string[]; cancelled: string[]; withdrawn: number }> {
+  /** n6: "QUIET: …" when the person is quiet or no module answers for their kind (fail closed), else null. */
+  async #quiet(tx: Tx, firmId: string, subject: Subject): Promise<string | null> {
+    const check = this.d.registry.quietCheck(subject.kind);
+    if (!check) return STEP_REASON.QUIET_UNKNOWN;
+    // Review N3: only an explicit false is "not quiet"; true is quiet, anything else (a person the module cannot find) unknown.
+    const said: unknown = await check(tx, firmId, subject.id);
+    return said === false ? null : said === true ? STEP_REASON.QUIET : STEP_REASON.QUIET_UNKNOWN;
+  }
+
+  /** Locks the running runs FOR UPDATE in id order (n2: every path locks a run before its steps, and runs in one order,
+   *  so a switch-off and the Conductor never wait on each other in a circle). */
+  async #lockRunning(tx: Tx, firmId: string, of: RunsOf): Promise<string[]> {
+    const rows = "recipeId" in of
+      ? await tx.$queryRaw<{ id: string }[]>`SELECT id FROM auto_run WHERE firm_id = ${firmId}::uuid AND recipe_id = ${of.recipeId}::uuid AND state = 'RUNNING' ORDER BY id FOR UPDATE`
+      : "subject" in of
+        ? await tx.$queryRaw<{ id: string }[]>`SELECT id FROM auto_run WHERE firm_id = ${firmId}::uuid AND subject_kind = ${of.subject.kind} AND subject_id = ${of.subject.id}::uuid AND state = 'RUNNING' ORDER BY id FOR UPDATE`
+        : await tx.$queryRaw<{ id: string }[]>`SELECT id FROM auto_run WHERE firm_id = ${firmId}::uuid AND id = ${of.runId}::uuid AND state = 'RUNNING' FOR UPDATE`;
+    return rows.map((r) => r.id);
+  }
+
+  async #endRuns(tx: Tx, firmId: string, of: RunsOf, exit: string, stepReason: string, actor: string): Promise<{ ended: string[]; cancelled: string[]; withdrawn: number }> {
     const now = this.#clock.now();
-    const runs = (await tx.autoRun.findMany({ where: firmScope(firmId, { ...where, state: "RUNNING" as const }), select: { id: true } })).map((r) => r.id);
-    if (!runs.length) return { ended: [], cancelled: [], withdrawn: 0 };
-    // A step handed to the outbox whose message still waits there (the daily limit, not yet sent) is withdrawn (break M2).
-    const handed = (await tx.autoStepRun.findMany({ where: firmScope(firmId, { runId: { in: runs }, state: "SUCCESS" as const, outboxId: { not: null } }), select: { outboxId: true } })).map((s) => s.outboxId as string);
+    const runs = await this.#lockRunning(tx, firmId, of);
+    // Review I1: a switch-off goes on with no run left running: a run that just ended "last step done" (its step sent
+    // while this waited for the run's lock) can still have its message held in the outbox.
+    if (!runs.length && !("recipeId" in of)) return { ended: [], cancelled: [], withdrawn: 0 };
+    // n1: the steps first. A step being sent holds its run, so the lock above waited for it; this UPDATE then reads it
+    // SUCCESS and leaves it, and the read below (a fresh statement) sees its outbox row. A step awaiting approval is
+    // closed too (review m5).
+    const cancelled = !runs.length ? [] : (await tx.autoStepRun.updateManyAndReturn({ where: firmScope(firmId, { runId: { in: runs }, state: { in: ["QUEUED", "AWAITING_APPROVAL"] as ("QUEUED" | "AWAITING_APPROVAL")[] } }), data: { state: "CANCELLED", reason: stepReason, doneAt: now }, select: { id: true } })).map((s) => s.id);
+    // Then a step handed to the outbox whose message still waits there (the daily limit, not yet sent) is withdrawn (break
+    // M2). A switch-off looks in every run of the recipe, whatever its state, over HELD_WINDOW_DAYS (review I1); a goal met
+    // looks in the runs it ends.
+    const since = new Date(now.getTime() - HELD_WINDOW_DAYS * 24 * 60 * 60_000);
+    const handedOf = "recipeId" in of ? { run: firmScope(firmId, { recipeId: of.recipeId }), doneAt: { gte: since } } : { runId: { in: runs } };
+    const handed = (await tx.autoStepRun.findMany({ where: firmScope(firmId, { ...handedOf, state: "SUCCESS" as const, outboxId: { not: null } }), select: { outboxId: true } })).map((s) => s.outboxId as string);
     const withdrawn = handed.length ? await this.d.messages.withdrawQueued(tx, firmId, handed, `CANCELLED: ${stepReason}`) : 0;
-    // The rows this UPDATE changed (a step being sent holds its row: the UPDATE waits, re-reads it SUCCESS and leaves it, so
-    // the count names only what was cancelled; review m1). A step awaiting approval is closed too (review m5).
-    const cancelled = (await tx.autoStepRun.updateManyAndReturn({ where: firmScope(firmId, { runId: { in: runs }, state: { in: ["QUEUED", "AWAITING_APPROVAL"] as ("QUEUED" | "AWAITING_APPROVAL")[] } }), data: { state: "CANCELLED", reason: stepReason, doneAt: now }, select: { id: true } })).map((s) => s.id);
-    await tx.autoRun.updateMany({ where: firmScope(firmId, { id: { in: runs }, state: "RUNNING" as const }), data: { state: "ENDED", exitReason: exit, endedAt: now } });
-    return { ended: runs, cancelled, withdrawn };
+    // n1: the ended runs are the ones this UPDATE changed.
+    const ended = !runs.length ? [] : await tx.autoRun.updateManyAndReturn({ where: firmScope(firmId, { id: { in: runs }, state: "RUNNING" as const }), data: { state: "ENDED", exitReason: exit, endedAt: now }, select: { id: true, recipe: { select: { key: true } } } });
+    for (const r of ended) await this.#ranEnd(tx, firmId, r.id, r.recipe.key, exit, actor);
+    return { ended: ended.map((r) => r.id), cancelled, withdrawn };
+  }
+
+  /** n6 (AG-2-31 rule 8: "each end is logged with its reason"): one audit line per run that ended. */
+  async #ranEnd(tx: Tx, firmId: string, runId: string, key: string, exit: string, actor: string): Promise<void> {
+    const label = this.d.registry.get(key)?.label ?? key;
+    await this.d.audit.record(tx, { firmId, actor, action: "automation.run.ended", entity: "plat_auto_run", entityKey: runId, summary: `"${label}" ended: ${exit}.`,
+      detail: { key }, before: { state: "RUNNING" }, after: { state: "ENDED", exitReason: exit } });
   }
 
   /** The Conductor: one step at its time (see the file's head). Returns the step run's state afterwards. */
   async runStep(firmId: string, stepRunId: string): Promise<string | null> {
+    return (await this.#runStep(firmId, stepRunId))?.state ?? null;
+  }
+
+  async #runStep(firmId: string, stepRunId: string): Promise<{ state: string; dueAt: Date | null } | null> {
     if (!Uuid.safeParse(firmId).success || !Uuid.safeParse(stepRunId).success) return null;
     const out = await withFirm(firmId, () => this.d.db.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM auto_step_run WHERE firm_id = ${firmId}::uuid AND id = ${stepRunId}::uuid FOR UPDATE`;
-      if (!locked.length) return null;
+      // n2: the run first, then the step (the order every path keeps).
+      const [hit] = await tx.$queryRaw<{ run_id: string }[]>`SELECT run_id FROM auto_step_run WHERE firm_id = ${firmId}::uuid AND id = ${stepRunId}::uuid`;
+      if (!hit) return null;
+      await tx.$queryRaw`SELECT id FROM auto_run WHERE firm_id = ${firmId}::uuid AND id = ${hit.run_id}::uuid FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM auto_step_run WHERE firm_id = ${firmId}::uuid AND id = ${stepRunId}::uuid FOR UPDATE`;
       const sr = await tx.autoStepRun.findUniqueOrThrow({ where: { id: stepRunId }, include: { run: { include: { recipe: { include: { steps: { orderBy: { position: "asc" } } } } } } } });
-      if (sr.state !== "QUEUED") return { state: sr.state, outboxId: null, cancel: [] as string[] };
+      if (sr.state !== "QUEUED") return { state: sr.state, dueAt: null, outboxId: null, cancel: [] as string[] };
       const run = sr.run, recipe = run.recipe, step = recipe.steps.find((s) => s.position === sr.position), now = this.#clock.now();
-      if (now.getTime() < sr.dueAt.getTime()) return { state: sr.state, outboxId: null, cancel: [] as string[] };   // not yet its time (break m1)
+      if (now.getTime() < sr.dueAt.getTime()) return { state: sr.state, dueAt: sr.dueAt, outboxId: null, cancel: [] as string[] };   // not yet its time (break m1; n3)
       const finish = async (state: "SUCCESS" | "SKIPPED" | "AWAITING_APPROVAL" | "FAILED" | "CANCELLED", reason: string | null, outboxId: string | null = null) => {
         await tx.autoStepRun.update({ where: { id: sr.id }, data: { state, reason, outboxId, doneAt: now } });
+        if (state === "SKIPPED") await this.d.audit.record(tx, { firmId, actor: SYSTEM, action: "automation.step.skipped", entity: "plat_auto_step_run", entityKey: sr.id,
+          summary: `"${this.d.registry.get(recipe.key)?.label ?? recipe.key}" message ${sr.position} not sent: ${reason ?? "skipped"}.`.slice(0, 600),
+          detail: { key: recipe.key, runId: run.id, position: sr.position }, before: { state: "QUEUED" }, after: { state, reason } });
         let cancel: string[] = [];
         // The run ends with the step when the person said stop, or when its recipe is off (review M1: the whole run, so
         // switching the recipe on again never sends its later steps).
         const exit = state === "SKIPPED" && reason !== null && STOPPED.test(reason) ? EXIT.UNSUBSCRIBED : reason === STEP_REASON.RECIPE_OFF && run.state === "RUNNING" ? EXIT.RECIPE_OFF : null;
-        if (exit) cancel = (await this.#endRuns(tx, firmId, { id: run.id }, exit, exit === EXIT.RECIPE_OFF ? STEP_REASON.RECIPE_OFF : STEP_REASON.RUN_ENDED)).cancelled;
-        else if (run.state === "RUNNING" && (await tx.autoStepRun.count({ where: firmScope(firmId, { runId: run.id, state: { in: ["QUEUED", "AWAITING_APPROVAL"] as ("QUEUED" | "AWAITING_APPROVAL")[] } }) })) === 0)
+        if (exit) cancel = (await this.#endRuns(tx, firmId, { runId: run.id }, exit, exit === EXIT.RECIPE_OFF ? STEP_REASON.RECIPE_OFF : STEP_REASON.RUN_ENDED, SYSTEM)).cancelled;
+        else if (run.state === "RUNNING" && (await tx.autoStepRun.count({ where: firmScope(firmId, { runId: run.id, state: { in: ["QUEUED", "AWAITING_APPROVAL"] as ("QUEUED" | "AWAITING_APPROVAL")[] } }) })) === 0) {
           await tx.autoRun.update({ where: { id: run.id }, data: { state: "ENDED", exitReason: EXIT.FINISHED, endedAt: now } });
-        return { state, outboxId, cancel };
+          await this.#ranEnd(tx, firmId, run.id, recipe.key, EXIT.FINISHED, SYSTEM);
+        }
+        return { state, dueAt: null, outboxId, cancel };
       };
       if (run.state !== "RUNNING") return finish("CANCELLED", STEP_REASON.RUN_ENDED);
       if (!recipe.on) return finish("CANCELLED", STEP_REASON.RECIPE_OFF);
       if (!this.d.registry.has(recipe.key) || !step) return finish("SKIPPED", STEP_REASON.NOT_REGISTERED);
       if (step.mode === "OFF") return finish("SKIPPED", STEP_REASON.STEP_OFF);
       if (step.mode === "ASK") return finish("AWAITING_APPROVAL", STEP_REASON.ASK);
+      // n6 (AG-2-31 rule 5, AG-2-59 rule 2): the quiet state is read again at each step (a person paused after enrolment).
+      const quiet = await this.#quiet(tx, firmId, { kind: run.subjectKind as Subject["kind"], id: run.subjectId });
+      if (quiet) return finish("SKIPPED", quiet);
       // The stricter class wins: a step the module now registers as MARKETING is marketing on older copies (break m6).
       const cls = step.class === "MARKETING" || this.d.registry.get(recipe.key)?.steps[step.position - 1]?.class === "MARKETING" ? "MARKETING" : "SERVICE";
       try {
@@ -217,6 +310,6 @@ export class Automation {
     if (!out) return null;
     if (out.outboxId) await this.d.messages.dispatch(firmId, [out.outboxId]);
     await this.cancelJobs(out.cancel);
-    return out.state;
+    return { state: out.state, dueAt: out.dueAt };
   }
 }
