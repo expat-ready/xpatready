@@ -88,6 +88,6 @@ git -C "$T/clean" merge -q --ff-only origin/main; out=$(bash "$TOOLS/lead-sync.s
 ok "E2: a copy at origin/main is in sync, no ACT" "$([ $r = 0 ] && grep -q '^copy   in sync with origin/main' <<<"$out" && echo 1)" "exit $r: $out"
 git init -q "$T/bare-copy"; out=$(bash "$TOOLS/lead-sync.sh" behind "$T/bare-copy"); r=$?
 ok "E2: origin/main unreadable is an ACT too" "$([ $r = 1 ] && grep -q '^ACT   Mac copy: origin/main is not readable' <<<"$out" && echo 1)" "exit $r: $out"
-ok "E2: lead-watch.sh runs it every check and counts its ACT (step 1c5)" "$(grep -qF 'lsb=$(bash "$TOOLS/lead-sync.sh" behind "$TOOLS" 2>&1); echo "$lsb"; act=$((act + $(grep -c '"'"'^ACT'"'"' <<<"$lsb")))' "$TOOLS/lead-watch.sh" && echo 1)" "step 1c5"
+ok "E2 + A572: lead-watch.sh runs it (auto mode) every check and counts its ACT (step 1c5)" "$(grep -qF 'lsb=$(bash "$TOOLS/lead-sync.sh" "${LEAD_SYNC_MODE:-auto}" "$TOOLS" 2>&1); echo "$lsb"; act=$((act + $(grep -c '"'"'^ACT'"'"' <<<"$lsb")))' "$TOOLS/lead-watch.sh" && echo 1)" "step 1c5"
 ok "E1: session-start fetches main and its own upstream only, never every branch" "$(grep -q 'git fetch -q origin main 2>/dev/null; then' "$TOOLS/session-start.sh" && grep -q 'git fetch -q origin "$up" 2>/dev/null; true; }' "$TOOLS/session-start.sh" && ! grep -qE 'git fetch -q origin 2>' "$TOOLS/session-start.sh" && echo 1)" "session-start.sh"
 finish
