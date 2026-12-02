@@ -129,32 +129,43 @@ mergeup() {  # merge main in; 0 merged, 1 refused (merge aborted, CONF names the
 # Which part the PR took is read from main itself, never guessed from today's content (reviews on #4497: a revert of a
 # squashed commit, or a net-zero pair whose change main later made itself, cannot be told apart from content alone).
 # (Commits a merged PR brought in by a merge are ancestors of main and never in the list.) C is the newest branch commit
-# (first parent, no merges) that is exactly what a main commit S took: S touches only paths the branch changed up to C, and merging C into S^ gives S's tree. Commits after C
-# are replayed in order; none before C is (newer commits that net to nothing on top of C are dropped with it: harmless).
-# No such C: no recut, main is merged in. Cost: one diff-tree per main commit since the branch base (at most 300) and a
-# few merge-trees, about a second.
+# (first parent, no merges) that is exactly what a main commit S took: S (a squash, or a merge commit, its first parent
+# the base) touches only paths the branch changed up to C, and merging C into S^ gives S's tree. Commits after C are
+# replayed in order; none before C is (newer commits that net to nothing on top of C are dropped with it: harmless).
+# No such C: no recut, main is merged in. Every branch with commits of its own runs this, even when its oldest commit
+# looks off main (review of 5fa440f64d: c1 squashed, then main removed c1's line itself; a merge brings the line back).
+# Cost: main's commits since the branch base (at most 300) are kept only when they touch nothing but the branch's
+# paths; then per branch commit, newest first, one comm and at most one merge-tree per kept S; past RECUT_S (8 s) the
+# search stops (no recut, the merge runs).
 onmain() { local t; t=$(g merge-tree --write-tree "$M" "$1" 2>/dev/null | head -1) && [ "$t" = "$(g rev-parse "$M^{tree}")" ]; }
 recut_merged() {
-  local list n k c C="" lo=0 rest b0 tmp S fk f bk tgt
+  local list n k c C="" lo=0 rest b0 tmp S f bk tgt p t0=$SECONDS
   list=$(g rev-list --first-parent --no-merges --reverse "$M..HEAD"); n=$(printf '%s\n' "$list" | grep -c .)
   [ "$n" -gt 0 ] || return 1
-  onmain "$(printf '%s\n' "$list" | sed -n 1p)" || return 1   # nothing of the branch is on main yet: the usual merge
   b0=$(g rev-parse "$(printf '%s\n' "$list" | sed -n 1p)^")
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/leadsync-sq.XXXXXX") || return 1
-  for S in $(g rev-list --first-parent --no-merges --max-count=300 "$b0..$M"); do   # main's own commits since the base
-    g diff-tree --no-commit-id --name-only -r "$S" | sort > "$tmp/S-$S"; done
-  k=$n
-  while [ "$k" -ge 1 ] && [ -z "$C" ]; do c=$(printf '%s\n' "$list" | sed -n "${k}p")
-    g diff --name-only "$b0" "$c" | sort > "$tmp/k"
-    for f in "$tmp"/S-*; do S=${f##*/S-}
-      [ -s "$f" ] && [ -z "$(comm -23 "$f" "$tmp/k")" ] || continue          # S touches only paths the branch changed
-      [ "$(g merge-tree --write-tree "$S^" "$c" 2>/dev/null | head -1)" = "$(g rev-parse "$S^{tree}")" ] && { C=$c; lo=$k; break; }
-    done; k=$((k - 1)); done
+  g log --no-renames --format= --name-only "$b0..HEAD" | grep . | sort -u > "$tmp/all"   # every path the branch touched
+  for S in $(g rev-list --first-parent --max-count=300 "$b0..$M"); do   # main's own commits since the base
+    g diff --no-renames --name-only "$S^" "$S" | sort > "$tmp/s"
+    [ -s "$tmp/s" ] && [ -z "$(comm -23 "$tmp/s" "$tmp/all")" ] && mv "$tmp/s" "$tmp/S-$S"; done
+  if ls "$tmp"/S-* >/dev/null 2>&1; then
+    k=$n
+    while [ "$k" -ge 1 ] && [ -z "$C" ] && [ $((SECONDS - t0)) -lt "${RECUT_S:-8}" ]; do c=$(printf '%s\n' "$list" | sed -n "${k}p")
+      g diff --no-renames --name-only "$b0" "$c" | sort > "$tmp/k"
+      for f in "$tmp"/S-*; do S=${f##*/S-}
+        [ -z "$(comm -23 "$f" "$tmp/k")" ] || continue          # S touches only paths the branch changed up to c
+        [ "$(g merge-tree --write-tree "$S^" "$c" 2>/dev/null | head -1)" = "$(g rev-parse "$S^{tree}")" ] && { C=$c; lo=$k; break; }
+      done; k=$((k - 1)); done
+  fi
   rm -rf "$tmp"
-  if [ -z "$C" ]; then did="${did}records look merged on $M but no main commit matches them exactly, so no recut (merged instead; check a revert made after the merged part is still there); "; return 1; fi
+  if [ -z "$C" ]; then
+    # said only when main has something to bring in and part of the branch looks merged (an empty first commit is no news)
+    [ "$(g rev-list --count "HEAD..$M")" != 0 ] && onmain "$(printf '%s\n' "$list" | sed -n 1p)" && did="${did}records look merged on $M but no main commit matches them exactly, so no recut (merged instead; check a revert made after the merged part is still there); "
+    return 1; fi
   rest=$(printf '%s\n' "$list" | sed -n "$((lo + 1)),\$p")
   # a merge after it of a branch that is not on main (a lane merged into the Lead branch) cannot be replayed: no recut
-  for c in $(g rev-list --first-parent --merges "$C..HEAD"); do g merge-base --is-ancestor "$c^2" "$M" || return 1; done
+  for c in $(g rev-list --first-parent --merges "$C..HEAD"); do
+    for p in $(g rev-list --parents -n1 "$c" | cut -d' ' -f3-); do g merge-base --is-ancestor "$p" "$M" || return 1; done; done
   # Review on #4497 (2): never recut onto the branch it is on, nor one already pushed (origin/lead/<today> would diverge
   # and every later push or sync would fight it): the recut gets a new name lead/<today>-r<HHMM>.
   tgt=$new

@@ -182,6 +182,22 @@ ok "X1: a remove+revert pair squashed, main then removes the line itself: recut,
 (cd "$T/seed" && echo n > notes.md && git add notes.md && git commit -qm "main adds notes" && git push -q origin main >/dev/null 2>&1)
 records x2 1 770; ss x2
 ok "X2: an add+delete pair squashed, main then adds the same file: recut, main's notes.md kept, 1 replayed" "$(at_main x2 && [ "$(git -C "$T/x2" branch --show-current)" = "lead/$TODAY" ] && [ -f "$T/x2/notes.md" ] && [ "$(git -C "$T/x2" rev-list --count --no-merges origin/main..HEAD)" = 1 ] && echo 1)" "$ctx"
+# (X3, review of 5fa440f64d) c1 adds "LINE M" to STATE, squashed; main then removes LINE M itself; c2 waits: c1 looks off
+# main, yet the recut must still run (a merge would bring LINE M back)
+(cd "$T/seed" && git pull -q origin main); copy x3 2026-11-28; (cd "$T/x3" && echo "LINE M" >> "$PRODREL/STATE.md" && echo r > r3.md && git add -A && git commit -qm "c1 adds M")
+sqpr x3 "$(git -C "$T/x3" rev-parse HEAD)"; (cd "$T/seed" && grep -v '^LINE M$' "$PRODREL/STATE.md" > s.n && mv s.n "$PRODREL/STATE.md" && git commit -qam "main removes M" && git push -q origin main >/dev/null 2>&1)
+records x3 1 780; ss x3
+ok "X3: c1 squashed, then main removes c1's line itself: recut anyway, LINE M never comes back, 1 replayed" "$(at_main x3 && [ "$(git -C "$T/x3" branch --show-current)" = "lead/$TODAY" ] && ! grep -q '^LINE M$' "$T/x3/$PRODREL/STATE.md" && [ "$(git -C "$T/x3" rev-list --count --no-merges origin/main..HEAD)" = 1 ] && echo 1)" "$ctx"
+# (X4) a records PR that renames a file still recuts (renames are two paths, never one)
+(cd "$T/seed" && git pull -q origin main && echo old > ren.md && git add ren.md && git commit -qm "ren.md" && git push -q origin main >/dev/null 2>&1)
+copy x4 2026-11-28; (cd "$T/x4" && git mv ren.md ren2.md && git commit -qm "c1 renames"); sqpr x4 "$(git -C "$T/x4" rev-parse HEAD)"; main_moves "main moves after rename"
+records x4 1 790; ss x4
+ok "X4: a squashed rename recuts (1 replayed, ren2.md kept, ren.md gone)" "$(at_main x4 && [ "$(git -C "$T/x4" branch --show-current)" = "lead/$TODAY" ] && [ -f "$T/x4/ren2.md" ] && [ ! -e "$T/x4/ren.md" ] && [ "$(git -C "$T/x4" rev-list --count --no-merges origin/main..HEAD)" = 1 ] && echo 1)" "$ctx"
+# (X5) the records PR merged by a merge commit from a copy of the Lead's commits (not the same SHAs): still recut
+(cd "$T/seed" && git pull -q origin main); copy x5 2026-11-28; records x5 3 800
+(cd "$T/seed" && git checkout -q -b pr-x5 && for i in 800 801 802; do echo "record $i" > "$PRODREL/rec-x5-$i.md"; done && git add -A && git commit -qm "records PR x5 (one commit)" && git checkout -q main && main_moves "main moves before x5 merge" && git pull -q origin main && git merge -q --no-ff --no-edit pr-x5 && git push -q origin main >/dev/null 2>&1)
+records x5 1 810; ss x5
+ok "X5: a records PR merged by a merge commit (copied commits) recuts too, 1 replayed" "$(at_main x5 && [ "$(git -C "$T/x5" branch --show-current)" = "lead/$TODAY" ] && [ "$(git -C "$T/x5" rev-list --count --no-merges origin/main..HEAD)" = 1 ] && echo 1)" "$ctx"
 # (R2) same-day recut: the copy is on lead/<today>, already pushed: the recut takes a new name, and the next start is stable
 (cd "$T/seed" && git pull -q origin main); copy sd "$TODAY"; records sd 8 500; sqpr sd "$(git -C "$T/sd" rev-parse HEAD)"; old=$(git -C "$T/sd" rev-parse HEAD)
 records sd 2 510; old=$(git -C "$T/sd" rev-parse HEAD); ss sd; b1=$(git -C "$T/sd" branch --show-current)
