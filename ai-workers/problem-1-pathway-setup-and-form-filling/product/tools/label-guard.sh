@@ -55,7 +55,7 @@ team='.author_association == "OWNER" or .author_association == "MEMBER" or .auth
 comments=$(pages "repos/$REPO/issues/$PR/comments") || { echo "label-guard: comments unreadable: no Approve counted"; comments='[]'; }
 # A552 (Lead 19, 2 Dec): the verdict committed on review/<PR> counts as one more comment (review-branch.sh: the tip's added
 # "Reviewer:" lines, COLLABORATOR only when the account that pushed it is the owner's or in REVIEWERS), as in queue-gate.sh.
-br=$(PR=$PR bash "${REVIEW_BRANCH:-$HERE/review-branch.sh}" 2>/dev/null) && jq -e 'type == "array"' <<< "$br" >/dev/null 2>&1 || br='[]'
+br=$(PR=$PR HEAD_SHA=$AFTER bash "${REVIEW_BRANCH:-$HERE/review-branch.sh}" 2>/dev/null) && jq -e 'type == "array"' <<< "$br" >/dev/null 2>&1 || br='[]'
 comments=$(jq -s '.[0] + .[1]' <(echo "$comments") <(echo "$br") 2>/dev/null) || comments='[]'
 reviews=$(pages "repos/$REPO/pulls/$PR/reviews") || { echo "label-guard: reviews unreadable: no Approve counted"; reviews='[]'; }
 named=$(echo "$comments" | jq -r ".[] | select($team) | .body // \"\"" | jq -Rr 'gsub("[*_`]"; "")

@@ -35,7 +35,7 @@ case "$m $p" in
   "GET commits/"*/check-runs?check_name=pr-suites*) s=${p#commits/}; serve "suites-${s%%/*}.json";;   # P-822
   "GET commits/"*/check-runs*) s=${p#commits/}; serve "checks-${s%%/*}.json";;
   "GET actions/runs/"*) serve "run-${p#actions/runs/}.json";;
-  "GET git/matching-refs/heads/review"*) [ "${pg:-1}" = 1 ] && [ -f "$FX/reviewrefs.json" ] && cat "$FX/reviewrefs.json" || echo '[]';;   # A552
+  "GET git/matching-refs/heads/review"*) [ -f "$FX/reviewrefs.json" ] && cat "$FX/reviewrefs.json" || echo '[]';;   # A552; GitHub ignores page= here, as this does
   "GET git/ref/heads/review/"*) serve "rref-${p#git/ref/heads/review/}.json";;
   "GET commits/"*) serve "commit-${p#commits/}.json";;
   "GET activity?"*) r=$(printf '%s' "$p" | sed -n 's#.*ref=refs/heads/review/\([0-9]*\).*#\1#p'); serve "activity-$r.json";;
@@ -891,7 +891,13 @@ rlist() { RL="$T/fx/ready"; : > "$RL"; }
 rb() {  # rb <n> <tip> <pusher> <push time> <patch> → review/<n> at <tip>, its commit's patch, the push that put it there
   jq -n --arg t "$2" '{object: {type: "commit", sha: $t}}' > "$T/fx/rref-$1.json"
   jq -n --arg p "$5" --argjson np "${RB_PARENTS:-1}" '{parents: [range($np) | {sha: "4444444444444444444444444444444444444444"}], files: [{filename: "ai-workers/x/product/screens/X/review.md", patch: $p}]}' > "$T/fx/commit-$2.json"
+  jq -n '{parents: [{sha: "5555555555555555555555555555555555555555"}, {sha: "6666666666666666666666666666666666666666"}], files: []}' > "$T/fx/commit-4444444444444444444444444444444444444444.json"   # main's merge commit: the walk stops
   jq -n --arg t "$2" --arg l "$3" --arg w "$4" '[{after: $t, actor: {login: $l}, timestamp: $w, activity_type: "push"}]' > "$T/fx/activity-$1.json"; }
+rbon() {  # rbon <n> <new tip> <pusher> <push time> <patch> → one more commit on review/<n>, on top of its tip
+  local old; old=$(jq -r .object.sha "$T/fx/rref-$1.json")
+  jq -n --arg t "$2" '{object: {type: "commit", sha: $t}}' > "$T/fx/rref-$1.json"
+  jq -n --arg p "$5" --arg o "$old" '{parents: [{sha: $o}], files: [{filename: "ai-workers/x/product/screens/X/break.md", patch: $p}]}' > "$T/fx/commit-$2.json"
+  jq --arg t "$2" --arg l "$3" --arg w "$4" '[{after: $t, actor: {login: $l}, timestamp: $w, activity_type: "push"}] + .' "$T/fx/activity-$1.json" > "$T/fx/a.json" && mv "$T/fx/a.json" "$T/fx/activity-$1.json"; }
 norb() { rm -f "$T/fx/rref-$1.json" "$T/fx/activity-$1.json"; }
 TIP=3333333333333333333333333333333333333333
 prj 7 $HEAD1 true; jq '.node_id = "PR_n7"' "$T/fx/pr-7.json" > "$T/fx/p.json" && mv "$T/fx/p.json" "$T/fx/pr-7.json"
@@ -955,7 +961,43 @@ files 7 "$S/api/src/form.ts"; cirun $HEAD1 completed failure 2026-11-15T13:00:00
 ok "A552: ... and a red ci on the head" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
 cirun $HEAD1 completed success 2026-11-15T13:00:00Z; REV=helper REVIEW_BRANCH=/nonexistent run label 7
 ok "A552: review-branch.sh failing counts as no branch Approve" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+# breaker of A567: I1 (a later commit on review/<PR> must not hide an earlier verdict on it), M1 (one stream disagreeing
+# with itself, or a patch GitHub does not give, fails closed), M2 (the tip's oldest push is its time)
+TIP2=7777777777777777777777777777777777777777
+jq -n --arg h $HEAD1 '[{user: {login: "o"}, author_association: "OWNER", created_at: "2026-11-15T12:00:00Z", body: ("Reviewer: Approve " + $h)}]' > "$T/fx/comments-7.json"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Changes requested $HEAD1"; REV=helper run label 7
+ok "breaker I1: review/<PR>'s \"Changes requested\" on the head after the comment's Approve refuses the label" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rbon 7 $TIP2 helper 2026-11-15T15:00:00Z "@@ -0,0 +1 @@
++Breaker: Approve $HEAD1"; REV=helper run label 7
+ok "breaker I1: ... and a later breaker record on top of it does not hide it (the branch's own commits are read)" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rbon 7 3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a helper 2026-11-15T16:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; REV=helper run label 7
+ok "breaker I1: ... and an Approve of the same head committed after it on the branch still counts no Approve (the branch refused that head: fails closed; a new push and review clear it)" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+echo '[]' > "$T/fx/comments-7.json"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Changes requested $OLD"; rbon 7 $TIP2 helper 2026-11-15T15:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; REV=helper run label 7
+ok "breaker I1: round 1 Changes requested on an older head, round 2 Approve on the head, two commits: labelled" "$(grep -qx 'LABEL 7' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +2 @@
++Reviewer: Changes requested $HEAD1
++Reviewer: Approve $HEAD1 (round 1, quoted)"; REV=helper run label 7
+ok "breaker M1: the branch both refuses and approves the head: no Approve counted" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; jq '.files += [{filename: "big.md"}]' "$T/fx/commit-$TIP.json" > "$T/fx/c.json" && mv "$T/fx/c.json" "$T/fx/commit-$TIP.json"; REV=helper run label 7
+ok "breaker M1: a file on the branch whose patch GitHub does not give: no Approve counted" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+jq -n --arg h $HEAD1 '[{user: {login: "o"}, author_association: "OWNER", created_at: "2026-11-15T15:00:00Z", body: ("Reviewer: Changes requested " + $h)}]' > "$T/fx/comments-7.json"
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"
+jq --arg t $TIP '[{after: $t, actor: {login: "helper"}, timestamp: "2026-11-15T16:00:00Z", activity_type: "branch_creation"}] + .' "$T/fx/activity-7.json" > "$T/fx/a.json" && mv "$T/fx/a.json" "$T/fx/activity-7.json"; REV=helper run label 7
+ok "breaker M2: review/<PR> deleted and pushed again on its old Approve after a Changes requested comment: the oldest push counts, no label" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+rb 7 $HEAD1 helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"; echo '[]' > "$T/fx/comments-7.json"; REV=helper run label 7
+ok "A552 refused: review/<PR> cut from the head with no commit of its own (its tip is the head) counts nothing" "$(! grep -q '^LABEL' <<< "$log" && echo 1)" "exit $r: $out / $log"
+norb 7
 # the sweep (schedule): open unlabelled drafts and PRs with a review/<PR> branch
+rb 7 $TIP helper 2026-11-15T14:00:00Z "@@ -0,0 +1 @@
++Reviewer: Approve $HEAD1"
 prj 9 $HEAD1 true; jq '.node_id = "PR_n9"' "$T/fx/pr-9.json" > "$T/fx/p.json" && mv "$T/fx/p.json" "$T/fx/pr-9.json"; files 9 "$S/api/src/form.ts"; cmt 9 o OWNER "Reviewer: Approve $HEAD1"
 jq -n '[{number: 7, draft: false, head: {ref: "claude/x"}, labels: []}, {number: 9, draft: true, head: {ref: "claude/y"}, labels: []},
   {number: 11, draft: false, head: {ref: "claude/z"}, labels: [{name: "review: approved"}]}, {number: 12, draft: false, head: {ref: "claude/q"}, labels: []}]' > "$T/fx/pulls.json"

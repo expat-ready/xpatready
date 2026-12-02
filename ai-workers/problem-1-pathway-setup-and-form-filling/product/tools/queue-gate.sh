@@ -371,7 +371,7 @@ approved() {  # the last "Reviewer:" verdict about $head by the owner's account 
   # A552 (Lead 19, 2 Dec): the verdict a reviewer committed on review/<PR> (review-branch.sh: the tip's added "Reviewer:"
   # lines, as a comment by the account that pushed it, at the push's time) counts as one more comment; comments and that
   # push are put in time order (a stable sort), so the last verdict about the head still decides. Unreadable: none counted.
-  br=$(PR=$PR bash "${REVIEW_BRANCH:-$HERE/review-branch.sh}" 2>/dev/null) && jq -e 'type == "array"' <<< "$br" >/dev/null 2>&1 || br='[]'
+  br=$(PR=$PR HEAD_SHA=$head bash "${REVIEW_BRANCH:-$HERE/review-branch.sh}" 2>/dev/null) && jq -e 'type == "array"' <<< "$br" >/dev/null 2>&1 || br='[]'
   all=$(jq -s '(.[0] + .[1]) | sort_by(.created_at // "")' <(echo "$cs") <(echo "$br")) || { why="its comments cannot be read"; return 1; }
   echo "$all" | jq -r --argjson who "$who" '.[] | select((.user.login as $l | $who | index($l)) and (.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")) | .body' \
     | tr -d '*_`' | grep -iE '^[[:space:]]*reviewer:' > "$H.v"; true
@@ -579,7 +579,8 @@ sweep() {  # A567/A552 (Lead 19, 2 Dec): every 30 minutes (and by hand), the ope
   # the branch's own copy of this file), and an Approve posted while the PR was a draft is not posted again.
   local op refs n rc=0
   op=$(pages "repos/$REPO/pulls?state=open&base=main") || { echo "queue-gate: cannot list the open PRs"; return 2; }
-  refs=$(pages "repos/$REPO/git/matching-refs/heads/review") || { echo "queue-gate: cannot list the review/<PR> branches"; return 2; }
+  # One call: matching-refs is not paginated (it answers every ref whatever page= says; breaker M3 of A567)
+  refs=$(api "$API/repos/$REPO/git/matching-refs/heads/review") || { echo "queue-gate: cannot list the review/<PR> branches"; return 2; }
   refs=$(jq -r '.[]? | .ref // empty' <<< "$refs" | sed -nE 's#^refs/heads/review/([1-9][0-9]{0,6})$#\1#p')
   for n in $(jq -r --arg l "$LABEL" '.[]? | select((.head.ref | startswith("mergify/")) | not) | select(any(.labels[]?; .name == $l) | not)
       | "\(.number) \(.draft)"' <<< "$op" | while read -r n d; do { [ "$d" = true ] || grep -qx "$n" <<< "$refs"; } && echo "$n"; done | head -n "${QG_SWEEP_MAX:-40}"); do
