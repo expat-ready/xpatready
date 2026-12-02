@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # enforcer.sh — founder A529/P-881, A530, A531 (1 Dec 2026): 15 read-only checks, in the founder's order, from STATE
 # "Start here" (A520 manual sweep) and plan-24h-2026-12-01-lead9.md §8; A553 (founder 1 Dec, "Yes, add all 5") adds
-# C16-C20: building lanes, the start-lanes reminder, outside-dependency dates, founder-pending items, disk 25 GB and the
-# daily archive of finished Enforcer sessions. Each check prints exactly one line:
+# C16-C20: building lanes, the start-lanes reminder, outside-dependency dates, founder-pending items, disk 25 GB with a
+# read-only list of finished Enforcer sessions (the Lead archives them; founder 2 Dec 12:0x IST, "Yes, keep read-only").
+# Each check prints exactly one line:
 #   PASS Cnn name: what was seen
 #   FAIL Cnn name: what is wrong -> who: step              (🟡 the Lead does it by hand)
 #   FAIL Cnn red name: what is wrong -> who: step          (🔴 also a push to the founder)
 # A check that cannot read its facts FAILs ("unreadable"), never a silent PASS. Then the report block for the Lead, and a
 # "PUSH:" line only when the founder gets a push (any red FAIL, the 09/13/17/21 IST report run, or the 08:00/20:00
 # start-lanes reminder); a "DESK:" line when the Founder desk must ask the founder for "start lanes" (C16 red, C17), with
-# the founder-pending list; an "ARCHIVE:" line (once a day, from 09:00 IST) naming finished Enforcer sessions. Exit = FAIL count.
+# the founder-pending list. Exit = FAIL count.
 # Changes nothing except its own stamp ref refs/heads/enforcer/stamp (A530 (4); empty tree, fast-forward, never forced)
 # and its scratch clone. GitHub: GET calls through existing tools (sle-watch.py, queue-blocked.py, queue-red.py,
 # qa-due.sh, after-read-owed.sh) and curl. Reused, not rewritten (A529 freeze).
@@ -58,7 +59,7 @@ c02() {   # $1 the Lead's copy, $2 the previous stamp's message
 # A553 (founder 1 Dec, "Yes, add all 5"): C16-C20. Each takes its facts as arguments (the self-test feeds fake ones) and
 # sets the stamp marker it carries to the next run. IST from an epoch, portable (the self-test runs on Linux too).
 istf() { python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone(d.timedelta(hours=5, minutes=30))).strftime(sys.argv[2]))' "$1" "$2"; }
-LOW=""; REMIND=""; REMTXT=""; DEPS=""; ARCH=""; ARCHIVE=""; PENDING=""; DESKTXT=""
+LOW=""; REMIND=""; REMTXT=""; DEPS=""; FINISHED=""; PENDING=""; DESKTXT=""
 # Sessions that are not building lanes: the Lead and standbys, the Founder and strategy desks, the Enforcer, qa, CTO review.
 NOTLANE='^(Lead|Founder desk|Strategy desk|Enforcer|qa\b|CTO)'
 jqt='def t: try ((. // "") | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch 0;'
@@ -155,25 +156,21 @@ PY
   else pass C19 founder-pending "$(grep -c . <<<"$out") pending on the founder, oldest: $(head -1 <<<"$out" | cut -c1-80)"; fi
 }
 
-# C20 disk 25 GB free or more (C14 stays red under 10), and the daily archive of finished Enforcer sessions: from 09:00 IST,
-# once a day ("archived <date>" in the stamp), an ARCHIVE line names every Enforcer session not running, not archived and
-# quiet over 60 min, and the Enforcer session archives exactly those. One still there after 26 h: the archive was missed.
-c20() {   # $1 free GB, $2 sessions JSON, $3 now epoch, $4 previous stamp message
-  local fin old day h
-  fin=$(jq -r --argjson now "$3" "$jqt"'[.[] | select(.isArchived != true and .isRunning != true) | select((.title // "") | test("^Enforcer"))
-        | select((.lastActivityAt | t) > 0 and (.lastActivityAt | t) < $now - 3600) | .sessionId] | join(" ")' "$2" 2>/dev/null) || fin="?"
-  old=$(jq -r --argjson now "$3" "$jqt"'[.[] | select(.isArchived != true and .isRunning != true) | select((.title // "") | test("^Enforcer"))
-        | select((.lastActivityAt | t) > 0 and (.lastActivityAt | t) < $now - 93600)] | length' "$2" 2>/dev/null) || old="?"
-  day=$(istf "$3" %Y-%m-%d); h=$(istf "$3" %H)
-  if grep -q "archived $day" <<<"$4"; then ARCH="archived $day"
-  elif [ "$fin" != "?" ] && [ -n "$fin" ] && [ "$((10#$h))" -ge 9 ]; then ARCH="archived $day"; ARCHIVE=$fin; fi
-  local a=""; [ -n "$ARCHIVE" ] && a="; archiving $(wc -w <<<"$ARCHIVE" | tr -d ' ') finished Enforcer sessions now"
-  if ! [[ "$1" =~ ^[0-9]+$ ]]; then fail C20 disk-archive "unreadable: free disk -> Lead: check disk"
-  elif [ "$1" -lt 25 ]; then fail C20 disk-archive "$1 GB free (under 25; C14 is red under 10)$a -> Lead: free space (disk.sh) now"
-  elif [ "$fin" = "?" ] || [ "$old" = "?" ]; then fail C20 disk-archive "$1 GB free; unreadable: --sessions file for the archive -> Lead: archive finished Enforcer sessions by hand"
-  elif [ "$old" -gt 0 ] && [ -z "$ARCHIVE" ]; then fail C20 disk-archive "$1 GB free; $old finished Enforcer sessions over 26 h old not archived -> Lead: archive them (archive_session)"
-  else pass C20 disk-archive "$1 GB free (25 or more)$a"; fi
+# C20 disk 25 GB free or more (C14 stays red under 10), and a read-only list of finished Enforcer sessions (not running,
+# not archived, quiet over 60 min) for the Lead to archive: the Enforcer archives nothing (founder 2 Dec 12:0x IST, "Yes,
+# keep read-only"). The list rides in C20's line and the report block; PASS or FAIL comes from the disk alone.
+c20() {   # $1 free GB, $2 sessions JSON, $3 now epoch
+  local a
+  FINISHED=$(jq -r --argjson now "$3" "$jqt"'[.[] | select(.isArchived != true and .isRunning != true) | select((.title // "") | test("^Enforcer"))
+        | select((.lastActivityAt | t) > 0 and (.lastActivityAt | t) < $now - 3600) | .sessionId] | join(" ")' "$2" 2>/dev/null) || FINISHED="?"
+  if [ "$FINISHED" = "?" ]; then a="; finished Enforcer sessions unreadable (--sessions)"
+  elif [ -n "$FINISHED" ]; then a="; $(wc -w <<<"$FINISHED" | tr -d ' ') finished Enforcer sessions for the Lead to archive"
+  else a="; no finished Enforcer session to archive"; fi
+  if ! [[ "$1" =~ ^[0-9]+$ ]]; then fail C20 disk-25 "unreadable: free disk$a -> Lead: check disk"
+  elif [ "$1" -lt 25 ]; then fail C20 disk-25 "$1 GB free (under 25; C14 is red under 10)$a -> Lead: free space (disk.sh) now"
+  else pass C20 disk-25 "$1 GB free (25 or more)$a"; fi
 }
+
 if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAILED line per case
   d=$(mktemp -d "${TMPDIR:-/tmp}/enf-selftest.XXXXXX") && mkdir -p "$d/.git" || exit 2; bad=0
   t() { local want=$1 prev=$2 got; got=$(c02 "$d" "$prev"); case "$got" in "$want"*) echo "ok      $3";; *) echo "FAILED  $3: got: $got"; bad=1;; esac; }
@@ -192,7 +189,7 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   : > "$d/.git/lead-sync-refused"; t "PASS C02 prompt-gate: off" "gate-trip $tr1" "empty marker (gate lifted): PASS"
   # C16-C20 (A553) on fake sessions, register and STATE; E = 2 Dec 2026 10:00 IST. Each case: want-prefix, name, command.
   E=1796185800; iso() { python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.123Z"))' "$1"; }
-  rs() { LOW=""; REMIND=""; REMTXT=""; DEPS=""; ARCH=""; ARCHIVE=""; PENDING=""; DESKTXT=""; }
+  rs() { LOW=""; REMIND=""; REMTXT=""; DEPS=""; FINISHED=""; PENDING=""; DESKTXT=""; }
   c() { local want=$1 name=$2 got; shift 2; rs; "$@" > "$d/o" 2>&1; got=$(cat "$d/o")
     case "$got" in "$want"*) echo "ok      $name";; *) echo "FAILED  $name: got: $got"; bad=1;; esac; }
   is() { [ "$1" = "$2" ] && echo "ok      $3" || { echo "FAILED  $3: got '$1', want '$2'"; bad=1; }; }
@@ -249,13 +246,15 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
 
   ses "e1|Enforcer 2 Dec 07:59|false|false|7200" "e2|Enforcer 2 Dec 09:59|true|false|0" "e3|Enforcer 1 Dec|false|true|90000" "e4|Enforcer 2 Dec 09:29|false|false|1500" \
       "l1|screens A|false|false|7200" > "$d/se.json"
-  c "PASS C20 disk-archive: 30 GB free (25 or more); archiving 1 finished Enforcer sessions now" "C20: 09:00 or later, first run of the day: archive the finished one" c20 30 "$d/se.json" "$E" ""
-  is "$ARCHIVE|$ARCH" "e1|archived 2026-12-02" "C20: ARCHIVE names only the finished Enforcer session (not running, archived, under 60 min or a lane)"
-  c "PASS C20 disk-archive: 30 GB free (25 or more)" "C20: later the same day: no second archive" c20 30 "$d/se.json" $((E + 900)) "archived 2026-12-02"; is "$ARCHIVE" "" "C20: no ARCHIVE line"
-  c "FAIL C20 disk-archive: 24 GB free (under 25; C14 is red under 10)" "C20: under 25 GB: FAIL" c20 24 "$d/se.json" "$E" "archived 2026-12-02"
-  ses "e1|Enforcer 1 Dec 05:59|false|false|101000" > "$d/se2.json"
-  c "FAIL C20 disk-archive: 30 GB free; 1 finished Enforcer sessions over 26 h old" "C20: before 09:00, one over 26 h: the archive was missed" c20 30 "$d/se2.json" $((E - 7200)) ""
-  c "FAIL C20 disk-archive: unreadable: free disk" "C20: no df answer: FAIL" c20 "" "$d/se.json" "$E" ""
+  c "PASS C20 disk-25: 30 GB free (25 or more); 1 finished Enforcer sessions for the Lead to archive" "C20: 30 GB: PASS, finished sessions listed" c20 30 "$d/se.json" "$E"
+  is "$FINISHED" "e1" "C20: lists only the finished Enforcer session (not running, archived, under 60 min or a lane)"
+  c "FAIL C20 disk-25: 24 GB free (under 25; C14 is red under 10); 1 finished" "C20: under 25 GB: FAIL" c20 24 "$d/se.json" "$E"
+  ses "l1|screens A|false|false|7200" > "$d/se0.json"
+  c "PASS C20 disk-25: 30 GB free (25 or more); no finished Enforcer session" "C20: nothing to archive: PASS" c20 30 "$d/se0.json" "$E"
+  c "PASS C20 disk-25: 30 GB free (25 or more); finished Enforcer sessions unreadable" "C20: unreadable sessions: the disk still decides" c20 30 "$d/bad.json" "$E"
+  c "FAIL C20 disk-25: unreadable: free disk" "C20: no df answer: FAIL" c20 "" "$d/se.json" "$E"
+  ro=$(grep -vF 'read-only guard' "$0" "$(dirname "$0")/SKILL.md" 2>/dev/null | grep -E 'archive_session|ARCHIVE[=:]')   # read-only guard (founder 2 Dec, "Yes, keep read-only")
+  [ -z "$ro" ] && echo "ok      read-only: no archive step in the script or SKILL.md" || { echo "FAILED  read-only: an archive step is back: $(head -1 <<<"$ro")"; bad=1; }   # read-only guard
   # SKILL.md beside this script (in the repository): its front matter must parse as YAML (review round 7: a bare ": "
   # in the description broke it). The downloaded copy in $TMPDIR has no SKILL.md beside it: said, never a silent pass.
   sk="$(cd "$(dirname "$0")" && pwd)/SKILL.md"
@@ -487,7 +486,7 @@ c16 "$SESS" "$NOW" "$prev_msg"
 c17 "$NOW" "$prev_msg"
 c18 "$T/outside-deps-watch.py" "" "$NOW" "$prev_msg"
 c19 "$MAIN/$P/STATE.md" "$T/cockpit-data.py" "$NOW"
-c20 "$free" "$SESS" "$NOW" "$prev_msg"
+c20 "$free" "$SESS" "$NOW"
 
 # Founder push (reviewer round 4, findings 6 and 7): one push per red finding, again only when it changes or 60 min have
 # passed; only C05's push names its finding, every other check's push is its step. Each red line's signature (its text without
@@ -524,7 +523,7 @@ if [ "$STAMP" -eq 1 ]; then
   par=$(git rev-parse -q --verify 'refs/enforcer/stamp^{commit}' 2>/dev/null)
   et=$(git hash-object -t tree -w /dev/null)
   c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
-      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${ARCH:+ $ARCH}${REDS:+ $REDS}")
+      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${REDS:+ $REDS}")
   if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
   else st="stamp push refused"; fail C00 stamp "refs/heads/enforcer/stamp push refused: the 45-min alarm will not see this run -> Lead: check the token and the ref"; fi
 fi
@@ -538,13 +537,13 @@ echo "🟢 automatic ($pn): $(grep '^PASS' <<<"$LINES" | awk '{sub(":", "", $3);
 echo "🟡 still manual, Lead by hand ($((fails - reds))):"; [ -n "$yl" ] && sed -E 's/^FAIL (C[0-9]+) ([^:]+): .* -> (.*)$/  \1 \2 -> \3/' <<<"$yl"
 echo "🔴 needs action ($reds):"; [ -n "$rl" ] && sed -E 's/^FAIL (C[0-9]+) red ([^:]+): (.*) -> (.*)$/  \1 \2: \4/' <<<"$rl"
 echo "📋 founder pending, oldest first ($(grep -c . <<<"$PENDING")):"; [ -n "$PENDING" ] && sed 's/^/  /' <<<"$PENDING"   # C19, every report
+[ -n "$FINISHED" ] && [ "$FINISHED" != "?" ] && echo "🗄 finished Enforcer sessions, the Lead archives ($(wc -w <<<"$FINISHED" | tr -d ' ')): $FINISHED"   # C20, read-only
 slot=0; case "$H" in 09|13|17|21) m=$((10#$MIN)); [ "$m" -ge 5 ] && [ "$m" -le 25 ] && slot=1;; esac   # the scheduled :14 run only
 if [ -n "$PUSHTXT" ]; then echo "PUSH: 🔴 $PUSHTXT · 🟢 $pn/$NC 🟡 $((fails - reds))${REMTXT:+ · $REMTXT}"
 elif [ "$slot" -eq 1 ]; then rs=""; [ "$reds" -gt 0 ] && rs="$reds standing, already pushed in the last hour ($(grep -oE '^FAIL C[0-9]+ red' <<<"$rl" | awk '{printf "%s ", $2}'))"
   echo "PUSH: Enforcer $IST IST: 🟢 $pn/$NC automatic · 🟡 $((fails - reds)) manual ($(grep -oE '^FAIL C[0-9]+' <<<"$yl" | awk '{printf "%s ", $2}')) · 🔴 ${rs:-0: nothing for you}${REMTXT:+ · $REMTXT}"
 elif [ -n "$REMTXT" ]; then echo "PUSH: $REMTXT"; fi
-# The Founder desk (C16 red, C17 reminder) gets one line with the founder-pending list (C19); the archive list (C20).
+# The Founder desk (C16 red, C17 reminder) gets one line with the founder-pending list (C19).
 pd=$(head -5 <<<"$PENDING" | cut -c1-110 | paste -sd ';' - | sed 's/;/; /g')
 [ -n "$DESKTXT" ] && echo "DESK: ${DESKTXT}founder pending, oldest first ($(grep -c . <<<"$PENDING")): ${pd:-nothing}"
-[ -n "$ARCHIVE" ] && echo "ARCHIVE: $ARCHIVE"
 exit "$fails"
