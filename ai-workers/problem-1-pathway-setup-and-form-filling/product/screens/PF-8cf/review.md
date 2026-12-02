@@ -160,3 +160,66 @@ record. Nothing outside the diff is raised.
   docs are now true.
 
 Reviewer: Approve edf292aba8ae8b2946c53f3bf0d302d32c10a956
+
+## Round 3 (diff only: `git diff cbd47527d..bb9d0d047`; the Lead allowed this round on PR #4603)
+
+**0 Important, 1 Nit, 0 Pre-existing (new)**
+
+The commits after `bb9d0d047` (`fa14c12d7`, `eeec3aafe`) change only `screens/PF-8cf/pr-body.md`. I read only the two
+files in the diff: `lib/service-checks.ts` and `test/edge.test.ts`.
+
+### What I ran
+* **`npm test` in `deploy/cdk` at `eeec3aafe`:** 175 pass, 0 fail.
+* **Hash check:** I hashed the domain and F3 apps again with my own script. All 8 stacks are still identical to origin/main
+  `ea7fa8297`.
+* **The allow list against what CDK really writes:** I walked every edge stack.
+  * Intrinsics in `Resources`: `Fn::Join`, `Fn::GetAtt`, `Fn::Select`, `Fn::GetAZs` and `Fn::Split` in `xr-staging` and
+    `xr-production`, and only `Fn::Join` and `Fn::GetAtt` in the two copy stacks.
+  * Top-level sections: `Resources`, `Parameters`, `Outputs`, `Rules`.
+  * Both lists are inside `EDGE_INTRINSICS` and `EDGE_SECTIONS`, and both edge pass tests still pass.
+  * Taking `Fn::Split` out of the intrinsics list, or `Rules` out of the sections list, makes both pass tests fail. So
+    neither list holds entries nobody needs, and neither misses anything CDK writes.
+* **Is the allow list blind?** I planted my own cases on the real `xr-production` template. All were caught:
+  * `Fn::If` inside a list inside a list (`AllowedMethods`), and `Fn::Sub` inside a `Tags` array.
+  * A top-level `Hooks` section.
+  * The allowed `Fn::Select` used to hide something: the inline ingress list, one ingress item, `DefaultCacheBehavior`,
+    `CacheBehaviors`, `Logging`, `ViewerCertificate`, `SecurityHeadersConfig`, the whole attributes list. Each fails
+    the positive checks.
+  * `Fn::Join` building the origin-header name.
+* **Do the new tests fail without the checks?** I switched off each new check in a scratch worktree of `bb9d0d047`, since
+  removed.
+  * These make their test fail: the sections allow list, the intrinsics allow list, the walk into objects, attributes as
+    plain string `{Key, Value}`, a key set twice, and no `Restrictions` at all.
+  * The two updated tests ("no geo restriction", "a top-level Conditions section") still fail on their plants.
+  * One change survives: finding R3-1.
+
+### Finding
+
+**R3-1. Nit: no test pins the walk into lists in the intrinsics scan.**
+* **Where:** `lib/service-checks.ts`, the `if (Array.isArray(x)) x.forEach(...)` line in `intrinsics`, inside edgeFindings
+  step (0).
+* **Bug class:** test proves less than it claims.
+* **What I saw:** I replaced that line with `{}` and all 175 tests still pass. Every R2-M1 plant sits in an object
+  (`Properties`, `DistributionConfig`, a listener), never inside an array. The code is right today: my plants of `Fn::If`
+  inside `AllowedMethods` and `Fn::Sub` inside `Tags` are caught. But a later edit could drop the array branch without
+  any test failing. That would be blind exactly where the test's title says "anywhere".
+* **Fix:** one more `caught(...)`, for example
+  `set(dist(t), "CacheBehaviors.0.AllowedMethods", ["GET", { "Fn::If": ["c", "HEAD", "PUT"] }])` expecting "a Fn::If
+  value". This can go in part 2 or any later push. It does not block, because the behaviour is correct and the claim holds
+  on the current code.
+
+### Notes (not findings)
+* An `Fn::Transform` inside `Outputs` is not refused, because the intrinsics scan reads only `Resources`. An `AWS::Include`
+  or macro snippet there replaces only that snippet (Unconfirmed: AWS's page was not readable), so it cannot add or change
+  a resource. A top-level `Transform` is refused, so this is not a finding.
+* The comment in step (0) says "the five CDK writes", but `EDGE_SECTIONS` has seven entries. This is wording only.
+
+### Round-2 findings by the breaker (R2-M1, R2-m1, R2-m2)
+Each is fixed at the root cause:
+* **R2-M1:** an allow list replaces the old list of forbidden things, and it walks the whole resource.
+* **R2-m1:** each load-balancer attribute must be a plain key and value, each key once.
+* **R2-m2:** `Restrictions` must be absent.
+
+Each is tested by a planted fail that fails without its check, except for the walk into lists (R3-1, Nit).
+
+Reviewer: Approve bb9d0d0473e790af7c04a76a46ee9b74f2fe6453
