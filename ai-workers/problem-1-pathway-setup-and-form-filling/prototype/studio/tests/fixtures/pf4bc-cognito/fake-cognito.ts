@@ -9,7 +9,8 @@
 // PF-4bs part 2b adds sign-in (opts.clientId): AdminInitiateAuth (ADMIN_USER_PASSWORD_AUTH → SOFTWARE_TOKEN_MFA, or
 // MFA_SETUP for a person with no authenticator app), AssociateSoftwareToken, VerifySoftwareToken and
 // AdminRespondToAuthChallenge, each session for one use and 15 minutes (the staff client's AuthSessionValidity), codes by
-// RFC 6238 (its own HOTP here, not the app's), a code step used once, one step either side accepted (Unconfirmed).
+// RFC 6238 (its own HOTP here, not the app's), a code step used once, one step either side accepted, and a wrong code
+// keeping the session at both VerifySoftwareToken and SOFTWARE_TOKEN_MFA (all three Unconfirmed: staging proof list).
 // Sign-in shapes, from the same models: AdminInitiateAuthResponse (ChallengeName, Session, ChallengeParameters
 // USER_ID_FOR_SRP), the MFA_SETUP text ("use the session returned in this challenge ... as an input to
 // AssociateSoftwareToken. Then, use the session returned by VerifySoftwareToken as an input to ... AdminRespondToAuthChallenge
@@ -91,8 +92,11 @@ export function fakeCognito(poolId: string, opts: { clientId?: string; now?: () 
       return json(200, { SecretCode: b32(secret), Session: newSession({ kind: "associated", email: s.email, secret }) });
     }
     if (op === "VerifySoftwareToken") {
-      const s = take(body.Session, "associated"), u = s && users.get(s.email); if (!s || !u) return ended();
+      const s = sessions.get(body.Session), u = s && users.get(s.email);
+      if (!s || s.kind !== "associated" || s.until <= now() || !u) { if (s) sessions.delete(body.Session); return ended(); }
+      // A wrong code keeps the session, as SOFTWARE_TOKEN_MFA below (break M2 on part 2b: one rule for both; Unconfirmed on a real pool).
       if (!codeOk(u, s.secret!, body.UserCode)) return error(400, "EnableSoftwareTokenMFAException", "Code mismatch and fail enable Software Token MFA");
+      sessions.delete(body.Session);
       return json(200, { Status: "SUCCESS", Session: newSession({ kind: "verified", email: s.email, secret: s.secret }) });
     }
     if (body.UserPoolId !== poolId) return error(400, "ResourceNotFoundException", `User pool ${body.UserPoolId} does not exist.`);

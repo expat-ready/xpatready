@@ -318,14 +318,23 @@ try {
   const right = fake.codeOf(O.email), wrongC = String((Number(right) + 500_000) % 1_000_000).padStart(6, "0");
   const c2 = await cCode(s2.body.attempt, wrongC);
   ok("PF-4bs DW8 fail (Cognito): after set-up the sign-in asks for the code (no key); a wrong code → 401 CODE_REFUSED", s2.status === 200 && s2.body.step === "code" && !s2.body.key && c2.status === 401 && c2.body.code === "CODE_REFUSED", [s2.body, c2.body]);
-  const tampered = s2.body.attempt.slice(0, -2) + (s2.body.attempt.endsWith("AA") ? "BB" : "AA"), c3 = await cCode(tampered, right);
-  ok("PF-4bs DW8 fail (Cognito): a tampered attempt → 401 SIGN_IN_REFUSED, Cognito not asked", c3.status === 401 && c3.body.code === "SIGN_IN_REFUSED", c3.body);
+  const seenBefore = fake.seen.length, tampered = s2.body.attempt.slice(0, -2) + (s2.body.attempt.endsWith("AA") ? "BB" : "AA"), c3 = await cCode(tampered, right);
+  ok("PF-4bs DW8 fail (Cognito): a tampered attempt → 401 SIGN_IN_REFUSED, Cognito not asked", c3.status === 401 && c3.body.code === "SIGN_IN_REFUSED" && fake.seen.length === seenBefore, [c3.body, fake.seen.length - seenBefore]);
   const c4 = await cCode(s2.body.attempt, right), c5 = await cCode(s2.body.attempt, fake.codeOf(O.email, 30_000));
   ok("PF-4bs DW8 pass (Cognito): the right code on the same attempt → 200 token; the attempt again → 401 ATTEMPT_EXPIRED, no second token", c4.status === 200 && !!c4.body.token && c5.status === 401 && c5.body.code === "ATTEMPT_EXPIRED" && !c5.body.token, [c4.status, c5.body]);
   clock.t += 30_000;
   const s3 = await cSignIn(O.email); clock.t += SI.ATTEMPT_MS + 1;
   const c6 = await cCode(s3.body.attempt, fake.codeOf(O.email));
   ok("PF-4bs DW8 fail (Cognito): a code after 15 minutes → 401 ATTEMPT_EXPIRED \"That took too long. Start again.\"", c6.status === 401 && c6.body.code === "ATTEMPT_EXPIRED" && c6.body.detail === SI.SIGN_IN_WORDS.expired, c6.body);
+  // Review I1 on part 2b: with Cognito slower than the door's 250 ms floor, a known email and an unknown one still take the same time.
+  nextWindow(); fake.slow(400);
+  const cTimeOf = async (email: string) => { const t0 = performance.now(); await cSignIn(email, "wrong-for-timing"); return performance.now() - t0; };
+  const cKnown: number[] = [], cUnknown: number[] = [];
+  for (let i = 0; i < 4; i++) { cKnown.push(await cTimeOf(O.email)); cUnknown.push(await cTimeOf(`nobody.ct${i}@example.com`)); }
+  fake.slow(0);
+  ok("PF-4bs DW8 fail (Cognito, review I1): with Cognito answering in 400 ms, the medians for a known and an unknown email's refusal differ by under 40 ms",
+    Math.abs(median(cKnown) - median(cUnknown)) < 40 && Math.min(...cKnown, ...cUnknown) >= 395, { known: median(cKnown), unknown: median(cUnknown) });
+  nextWindow();
   fake.failNext({ status: 400, type: "TooManyRequestsException", message: "raw-aws-text-door" }); fake.failNext({ status: 400, type: "TooManyRequestsException", message: "raw-aws-text-door" });
   nextWindow();
   const busy = await cSignIn(O.email);

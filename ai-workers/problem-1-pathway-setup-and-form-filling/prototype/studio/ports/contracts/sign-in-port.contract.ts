@@ -73,7 +73,7 @@ export const signInPortContract = defineContract("SignInPort", (make: () => Sign
     const r2 = await h.port.code(at, right);
     expect(r2.ok, "the right code on the same attempt", r2);
   } },
-  { name: "a wrong code at set-up is refused as \"code\", and the person is still not set up", async run() {
+  { name: "a wrong code at set-up is refused as \"code\" and the person is not set up; the same set-up attempt then takes the right code", async run() {
     const h = make(), p = h.person();
     const a = await h.port.password(p.email, p.password, p.person);
     expect(a.ok && a.step === "set-up", "set-up", a); if (!a.ok) return;
@@ -82,6 +82,12 @@ export const signInPortContract = defineContract("SignInPort", (make: () => Sign
     h.advance(STEP);
     const again = await h.port.password(p.email, p.password, p.person);
     expect(again.ok && again.step === "set-up", "the next sign-in still asks to set up", again);
+    // Break M2 on part 2b: "try again" must be true at set-up too (the door says it after a wrong code).
+    const h2 = make(), q = h2.person(), b = await h2.port.password(q.email, q.password, q.person);
+    expect(b.ok && b.step === "set-up", "set-up (2)", b); if (!b.ok) return;
+    const at = { session: b.session, username: b.username, step: "set-up" as const };
+    const w = await h2.port.code(at, wrong(codeFrom(b.key!, h2.now()))), ok2 = await h2.port.code(at, codeFrom(b.key!, h2.now()));
+    expect(!w.ok && w.why === "code" && ok2.ok, "a wrong set-up code, then the right one on the same attempt, signs in", [w, ok2]);
   } },
   { name: "a code is accepted once: the same code on a new attempt is refused", async run() {
     const h = make(), p = h.person(), { key } = await setUp(h, p);

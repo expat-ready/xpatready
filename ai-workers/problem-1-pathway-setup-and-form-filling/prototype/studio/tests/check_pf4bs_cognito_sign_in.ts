@@ -72,9 +72,11 @@ await runContract(signInPortContract, "CognitoSignIn", (): SignInHarness => { co
   const ops2 = c.fake.seen.map((s) => s.op).slice(2);
   ok("PF-4bs 2b pass: set-up is VerifySoftwareToken then AdminRespondToAuthChallenge MFA_SETUP with Verify's session; the answer carries Cognito's access token and its lifetime",
     r?.ok && typeof r.token === "string" && r.token.startsWith("pf4bs-fake-access.") && r.expiresIn === 3600 && JSON.stringify(ops2) === JSON.stringify(["VerifySoftwareToken", "AdminRespondToAuthChallenge"]) && c.fake.seen[3].body.ChallengeName === "MFA_SETUP" && c.fake.users.get(p.email)!.totp, { r, ops2 });
-  ok("PF-4bs 2b pass: the username sent with the challenge is the user's id from USER_ID_FOR_SRP (the sub), not the email", a.ok && a.username === c.fake.users.get(p.email)!.sub && c.fake.seen[3].body.ChallengeResponses.USERNAME === a.username, a);
+  ok("PF-4bs 2b pass (break m1): the username is the email, at the password and with the challenge (one key per person for the door's code count)", a.ok && a.username === p.email && c.fake.seen[0].body.AuthParameters.USERNAME === p.email && c.fake.seen[3].body.ChallengeResponses.USERNAME === p.email, a);
   const before = c.fake.seen.length, unknown = await c.port.password(`nobody@example.com`, p.password, null);
-  ok("PF-4bs 2b fail: an unknown person (no staff row) is refused without asking Cognito (no wrong try counted against a provider user)", !unknown.ok && c.fake.seen.length === before, unknown);
+  const stranger = c.person(), noRow = await c.port.password(stranger.email, stranger.password, null);
+  ok("PF-4bs 2b fail (review I1): an unknown person is asked of Cognito like anyone (equal time), and refused; a Cognito user with the right password but no staff row here is refused too, with no attempt (no AssociateSoftwareToken)",
+    !unknown.ok && !noRow.ok && c.fake.seen.length === before + 2 && c.fake.seen.slice(before).every((x) => x.op === "AdminInitiateAuth"), { unknown, noRow, ops: c.fake.seen.slice(before).map((x) => x.op) });
 }
 
 // --------------------------------------------------------------------------- an ended or used session is "expired"
@@ -96,7 +98,7 @@ await runContract(signInPortContract, "CognitoSignIn", (): SignInHarness => { co
   const late = await c.port.code({ session: d.session, username: d.username, step: "code" }, c.fake.codeOf(p.email));
   ok("PF-4bs 2b fail: a code after the provider's 15 minutes → expired", !late.ok && late.why === "expired", late);
   const e = await c.port.password(p.email, p.password, p.person); if (!e.ok) throw new Error("password");
-  const other = c.person(), wrongWho = await c.port.code({ session: e.session, username: c.fake.users.get(other.email)!.sub, step: "code" }, c.fake.codeOf(p.email, 30_000));
+  const other = c.person(), wrongWho = await c.port.code({ session: e.session, username: other.email, step: "code" }, c.fake.codeOf(p.email, 30_000));
   ok("PF-4bs 2b fail: a session sent with another person's username → expired, no token", !wrongWho.ok && wrongWho.why === "expired", wrongWho);
   c.fake.disable(p.email);
   ok("PF-4bs 2b fail: a person turned off at Cognito → refused like a wrong password", !(await c.port.password(p.email, p.password, p.person)).ok);
@@ -157,6 +159,11 @@ for (const [what, f, status, code] of [
   c.fake.failNext({ status: 400, type: "TooManyRequestsException", message: MARK }); c.fake.failNext({ status: 400, type: "TooManyRequestsException", message: MARK });
   const r = await problemOf(() => c.port.code({ session: a.session, username: a.username, step: "set-up" }, "123456"));
   ok("PF-4bs 2b fail: TooManyRequestsException at the code → 503 SIGN_IN_PROVIDER_BUSY (the door's try stays counted)", r.status === 503 && r.body.code === "SIGN_IN_PROVIDER_BUSY", r);
+}
+{
+  const c = makeCognito(), p = c.person(); c.fake.failNext("drop");
+  const r = await problemOf(() => c.port.password(p.email, p.password, p.person));
+  ok("PF-4bs 2b fail (break m3): a dropped call is sent once, never resent (a single-use session must not be replayed by the SDK) → 503 SIGN_IN_PROVIDER_UNREACHABLE", r.status === 503 && r.body.code === "SIGN_IN_PROVIDER_UNREACHABLE" && c.fake.seen.length === 1, { r, seen: c.fake.seen.length });
 }
 ok("PF-4bs 2b pass: a refused call's log line names the call and the error's name only", /sign-in: Cognito AdminInitiateAuth refused \(TooManyRequestsException 400\)/.test(printed) && !/raw-aws-text/.test(printed));
 ok("PF-4bs 2b pass: an expected refusal (a wrong password, a wrong code) writes no log line of ours", !/refused \((NotAuthorizedException|CodeMismatchException|EnableSoftwareTokenMFAException)/.test(printed));

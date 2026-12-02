@@ -10,18 +10,20 @@
 //   challenge) is refused as a provider error: never a sign-in without the second step.
 // * code: SOFTWARE_TOKEN_MFA → AdminRespondToAuthChallenge {USERNAME, SOFTWARE_TOKEN_MFA_CODE}; set-up → VerifySoftwareToken
 //   {Session, UserCode} ("This session ID satisfies an MFA_SETUP challenge"), then AdminRespondToAuthChallenge MFA_SETUP
-//   {USERNAME} with that session. The answer's AccessToken is what PF-4's guard verifies.
+//   {USERNAME} with that session (USERNAME is the email). The answer's AccessToken is what PF-4's guard verifies.
 // * Refusals by the error's name only (the SDK's message is never used, logged or passed on): at the password, wrong
 //   password, unknown, turned off, unconfirmed or reset-required → {ok:false} (the door's one 401); at the code,
 //   CodeMismatchException / EnableSoftwareTokenMFAException or VerifySoftwareToken's Status ERROR → "code";
 //   NotAuthorizedException (the session ended or was used) and ExpiredCodeException → "expired". Every other error →
 //   PF-4bc's mapProviderError (503 busy / not set up / unreachable, 502 otherwise). One call's whole time with Cognito: 3 s.
-// * An unknown person (no staff row) is refused without asking Cognito, so this door never counts a wrong password against
-//   a provider user who is not staff here.
+// * An unknown person (no staff row) is still asked of Cognito, then refused whatever Cognito says (review I1 on part 2b):
+//   skipping the call made a known email answer slower than an unknown one whenever Cognito took longer than the door's
+//   250 ms floor (a timing oracle). The staff client hides whether a user exists (deploy service.ts), so Cognito's own
+//   answer tells nothing either; a right password for a Cognito user with no staff row here never opens an attempt.
 // * No ContextData (concept §2 said "ContextData with the IP goes to Cognito"): it feeds threat protection, which the
 //   Essentials tier does not have (concept §2, Unconfirmed); named in the PR, back with the threat-protection row.
-// Unconfirmed against a real pool (on the staging proof list): whether a session survives a wrong code (if not, the next try
-// reads "expired": start again); the TOTP window Cognito accepts; the real Session's length (the door refuses one whose
+// Unconfirmed against a real pool (on the staging proof list): whether a session survives a wrong code, at the code and at
+// set-up (if not, the next try reads "expired": start again); two set-ups at once in two tabs; the TOTP window Cognito accepts; the real Session's length (the door refuses one whose
 // sealed attempt passes its 2000-character cap with 502, never a cut attempt).
 import { AdminInitiateAuthCommand, AdminRespondToAuthChallengeCommand, AssociateSoftwareTokenCommand, CognitoIdentityProviderClient,
   VerifySoftwareTokenCommand, type CognitoIdentityProviderClientConfig } from "@aws-sdk/client-cognito-identity-provider";
@@ -68,7 +70,9 @@ export class CognitoSignIn implements SignInPort {
       : !POOL_ID.test(config.userPoolId) ? "Staff sign-in is not set up on this server: the Cognito pool must be in ca-central-1." : null;
     this.deadlineMs = o.deadlineMs ?? COGNITO_DEADLINE_MS;
     this.client = this.notReady ? null : new CognitoIdentityProviderClient({
-      region: "ca-central-1", maxAttempts: 2,
+      // One try per request (break m3): a resend of a single-use session could answer "expired" after Cognito signed the
+      // person in; a dropped call is the door's 503, and the person tries again.
+      region: "ca-central-1", maxAttempts: 1,
       ...(o.credentials ? { credentials: o.credentials } : {}),
       ...(o.logger ? { logger: o.logger } : {}),
       requestHandler: o.requestHandler ?? { requestTimeout: this.deadlineMs, connectionTimeout: 1_000 },
@@ -92,14 +96,17 @@ export class CognitoSignIn implements SignInPort {
 
   async password(email: string, password: string, person: Person | null): Promise<PasswordAnswer> {
     const signal = this.signal();
-    if (!person || !password) return { ok: false };
+    if (!password) return { ok: false };
     let out;
     try {
       out = await this.call("AdminInitiateAuth", signal, (c, o) => c.send(new AdminInitiateAuthCommand({
         UserPoolId: this.poolId, ClientId: this.clientId, AuthFlow: "ADMIN_USER_PASSWORD_AUTH", AuthParameters: { USERNAME: email, PASSWORD: password },
       }), o), WRONG_PASSWORD);
     } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
-    const username = out.ChallengeParameters?.USER_ID_FOR_SRP || email, session = out.Session;
+    if (!person) return { ok: false };   // asked for equal time only: no staff row here, no attempt
+    // The email is the username throughout (break m1: USER_ID_FOR_SRP is promised only for SRP flows): admin calls take
+    // "any of their alias attributes", so the door's per-person count has one key per person.
+    const username = email, session = out.Session;
     if (typeof session !== "string" || !session) return odd();
     if (out.ChallengeName === "SOFTWARE_TOKEN_MFA") return { ok: true, step: "code", session, username };
     if (out.ChallengeName === "MFA_SETUP") {
