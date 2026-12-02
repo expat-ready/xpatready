@@ -10,11 +10,11 @@
 * **Part 3b (web, after part 4's API):** set-password on `/sign-in/callback` (`{code}` → set-password form → `{code, password}` → the set-up step of this PR's component, reused); "Send a new set-password link" on the staff page for a person in `FORCE_CHANGE_PASSWORD`. Done when (`tests/check_pf4bs_callback_browser.ts`, 1440 and 375 px): • a fresh link sets a password and lands on the set-up step; a replayed or expired link shows the door's words and the way to ask for a new link; • a password the policy refuses shows the rule and keeps the code usable; • the new-link button (an `agent/staff:manage` holder only) sends a link and says so; a 409 says the address differs; • keyboard only, axe clean. Touch: `web/src/modules/platform/callback-page.tsx`, `routes.tsx`, the staff page.
 * Names differ from the draft row: the component is `password-sign-in.tsx` (not `sign-in-card.tsx`: `SignInCard` already exists in `frame.tsx` and holds this component) and the suite is `check_pf4bs_signin_page_browser.ts`. The draft row says "part 3 after part 2b"; 3a needs only `SignInPort`'s doors, which are the same on both adapters, so it is built on the stand-in now; on Cognito it works once 2b merges (no page change).
 
-**Checks and results** (each command and its exit code, at the head named in the last `Reviewer:` comment):
-* `tsx studio/tests/check_pf4bs_signin_page_browser.ts 4571 xr_studio_runtime_pf4bs3` on a fresh isolated copy (`isolated.sh runtime_pf4bs3 4571 start PLATFORM_IDENTITY=local`): 29/29, exit 0 (2 Dec, 2165219ba).
-* `bash product/tools/run-suites.sh --changed origin/main..HEAD`: RESULT_SUITES
+**Checks and results** (each command and its exit code; on 128af6b77 unless named):
+* `tsx studio/tests/check_pf4bs_signin_page_browser.ts 4571 xr_studio_runtime_pf4bs3` on a fresh isolated copy (`isolated.sh runtime_pf4bs3 4571 start PLATFORM_IDENTITY=local`): 30/30, exit 0 (29/29 at 2165219ba).
+* `bash product/tools/run-suites.sh --changed origin/main..HEAD` picks 265 browser suites (`frame.tsx` is the shell around every page), too many for this container; stopped and, per `/next` §4, the suites of the touched files and the two that use the sign-in card ran instead, each on a fresh isolated copy: `check_pf6_staff_browser.ts` 93/93 exit 0; `check_csc1s_decision_browser.cjs` (the embedded card) 52 passed exit 0. The PR's GitHub check runs the rest.
 * `node product/tools/graph.mjs --check`: exit 0. `node studio/tools/count-any.mjs --against origin/main`: 415 at base 415, exit 0.
-* Review: round 1 reviewer Changes (I1, I2; fixed in c2e614889), round 1 breaker Changes (M1, m1, m2, m4, m5, m6; fixed in 2165219ba), round 2 reviewer Approve 2165219ba (old session). Round 2 breaker on 2165219ba: RESULT_BREAKER (`screens/PF-4bs-3a/break-report-r2.md`).
+* Review: round 1 reviewer Changes (I1, I2; fixed in c2e614889), round 1 breaker Changes (M1, m1, m2, m4, m5, m6; fixed in 2165219ba), round 2 reviewer Approve 2165219ba (old session). Round 2 breaker on 2165219ba: Approve, no Blocker or Major, the round 1 fixes hold; minors m-a (focus lost after a refusal sent with Next), m-b (a set-up answer with an empty key), m-d (Copy key said nothing) fixed in 128af6b77 (m-a with a fail test); m-c (Arabic-Indic and full-width digits refused) not changed: authenticator apps show ASCII digits, the words say what to type and nothing is sent (`screens/PF-4bs-3a/break-report-r2.md`). Round 3 reviewer, diff 2165219ba..128af6b77: RESULT_REVIEW.
 
 **Before and after:** before, the card had only the stand-in's firm key and email. After, email and password, then the code or the set-up step, with the stand-in below. Screenshots: `screens/PF-4bs/screenshots/` on the lane's copy (git-ignored; CI keeps the suite's as artifacts).
 
@@ -45,7 +45,10 @@ Stop after 3 tries on the same test, then a "Question for the tech lead" comment
 
 Docs read: none (no new library API; `fetch`, React state and refs as already used in `session.ts` and `frame.tsx`)
 
-MUTATIONS
+Mutation: the password field's emptying (`setPassword("")`) removed -> `check_pf4bs_signin_page_browser` "the password field is emptied after the door answers" fails (exit 1)
+Mutation: the 6-digit check removed -> `check_pf4bs_signin_page_browser` "a code that is not 6 digits is refused on the page in words, and nothing is sent" fails (exit 1)
+Mutation: the restart on `ATTEMPT_EXPIRED` removed -> `check_pf4bs_signin_page_browser` "an attempt the server ends (expired, 401 ATTEMPT_EXPIRED) returns to the password step" fails: its wait for the words times out (exit 1)
+Mutation: the focus back to the password field after a refusal removed -> `check_pf4bs_signin_page_browser` "(break r2 m-a) after a refused password sent with Next, focus is back on the password field" fails (exit 1)
 
 Duplicate check: searched `BACKLOG*.md` and `history/BACKLOG-done-*.md` on origin/main (no PF-4bs row; the draft row is on #4625, records only), open PRs (`4bs`, `4bc`, `sign-in`, `R1.5`: #3214 the concept, #4625 the records row, none with web code), main's code (`PasswordSignIn`, `sign-in/code` in `web/`: none) and `qa/BUGS.md` (QA-623 is the Cognito guard's MFA read, not this page), 2 Dec; none.
 
