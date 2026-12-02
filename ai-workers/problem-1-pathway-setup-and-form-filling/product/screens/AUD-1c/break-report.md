@@ -165,3 +165,79 @@ disagreement between the rules. No reset failed in normal use. No Sample line th
 `xr_app` capability. Year 20000 agrees in both forms.
 
 Verdict: Approve 291b62133db538cf941ce02e9be7a56a697550fa
+
+## Round 3 (diff only: 0ace8b4..bb97fbab96d767e73bda4a2aff98403792f0452e; the seal at commit)
+
+Setup: copy `brk_aud1c` on :4699 (`isolated.sh … start --ttl 40`, then stopped: database and files removed). All attacks
+went to the copy's database as `xr_app` (raw pg and Prisma) or the owner, and to its API. Chains were checked two ways:
+`verifyChain` + `unsealedLines` over every `chainKeys`, and SQL that recomputes every hash and checks seq 1..n and the links.
+Note: at 06:01-06:04 UTC someone else edited `migration.sql`, `check_aud1c_chain.ts` and `review.md` in this shared working
+tree (uncommitted). My copy was migrated before that, so every result below is for bb97fba. I did not test the edit.
+
+**Lead 18 condition (1): PASS.** Two or more transactions on the same firm that commit at the same time give one unbroken
+chain that `verifyChain` accepts. The script (deleted after) ran rounds of M jobs and released them through one barrier, so all
+the commits landed together. The jobs mixed five chains (firm X, firm Y, `platform`, a Sample firm, `sample:<demo>`):
+* raw pg transactions of 1-4 lines in random chain order, some of them:
+  * with `savepoint`, two inserts, `rollback to savepoint`, then one more insert
+  * with `release savepoint`, then a rolled-back savepoint on another chain
+  * inserting a demo line, deleting it again (`app.audit_sample_reset` on) and inserting one more before commit
+* Prisma interactive transactions with `auditEvent.create`
+* single inserts with no transaction, and 5-row `INSERT … SELECT`
+
+200 rounds × 12 jobs (7,380 lines) and 60 rounds × 40 jobs (7,398 lines): every line was counted. No chain broke (except
+the ones I planted below), no line stayed unsealed, and no job failed. That includes an own-deleted line: no gap.
+
+### Findings
+**R3-M1. Major: `xr_app` sets a line's seq and prev_hash itself through `app.audit_head`, a GUC (a setting any session can change).**
+`migration.sql` (bb97fba), `aud_event_seal`: `head := current_setting('app.audit_head', true)` is trusted when its chain matches.
+As `xr_app`: `begin; insert` a line on the Sample solo firm's chain (head seq 3), then `set_config('app.audit_head', '<firm>'||chr(31)||'3'||chr(31)||repeat('ab',32), true); commit`.
+The line was sealed as seq 4 with prev_hash `abab…`. Repeating that with seq `100` gave seq 101 (a gap). The next normal line
+followed at seq 102. `verifyChain` then reported `link`, from seq 4 to 130: by the end of the pass, every later line of that
+firm (demo resets and settings writes) was inside the broken range, so a real later tampering would be hidden in it.
+This is insert-only, so it cannot be repaired. `app.audit_chains_locked` = `on` (also settable) skips the ordered lock step: two
+transactions that wrote 20,000 lines on A then 1 on B, and the reverse, with commits released together, got `deadlock detected`.
+The same pair without the setting committed cleanly (the lock order held). The uncommitted edit above reads the head from the table and drops the flag.
+**R3-M2. Major: the seal finds its row by `id`, so an id used again after an own delete takes the deleted line's seal.**
+`aud_event_seal`: `UPDATE … WHERE "id" = r."id" AND "seq" IS NULL` (the uncommitted edit keeps it). As `xr_app`: `begin`, insert line id I
+in the demo workspace (`sample:<demo>`), set `app.audit_sample_reset` on, delete I, and insert I again for a new firm Z. Then `commit`.
+The deleted line's seal ran first, read the head of `sample:<demo>` (2576), and wrote seq 2577 and that chain's hash onto
+the new row on Z's chain. Z's own seal then found no unsealed row. Z's chain starts at seq 2577: `verifyChain` reports `gap`, from seq 1 to 2578,
+for good. Against an older firm (head ≥ 2577), the commit was refused with a duplicate (chain_key, seq). No path on main does a
+delete and a re-insert of one id in one transaction (`demo.ts:564-589` only deletes), so this needs raw SQL as `xr_app`. The same
+id after `rollback to savepoint` held (the queued seal is dropped). Matching on more than the id would close it.
+
+**R3-m3. Minor (documented exception, now shown): a deferred check that waits on a row at commit deadlocks with the seal.**
+I made two scratch tables, `brk_p` and `brk_c` (a DEFERRABLE INITIALLY DEFERRED foreign key to `brk_p`). T1 (`xr_app`): audit line on firm X, then `select … from brk_p
+where id=1 for update`, then hold. T2: audit line on X, then `insert into brk_c values (1,1); commit`. T2's seal took X, and its FK check waited
+on T1's row. T1's commit waited for X: `deadlock detected`, and T1 was aborted. Without the seal, both would commit. On main,
+`client_group_answer_superseded_by_id_fkey` and the deferred exclusions `case_participant_one_principal` and `fo_availability_one_zone`
+have this shape. With the exclusions, one of the two writers fails anyway, so only the error changes. I found no FOR UPDATE on
+`client_group_answer`. The comment's "none on main" claim stands as far as I could check.
+**R3-m4. Minor: the cost of the seal at commit.** One transaction of 10,000 lines on one chain: insert 0.23 s, commit 0.50 s.
+100,000 lines: insert 2.3 s, commit 5.4 s. A one-line `platform` write sent during a 100,000-line `platform` commit waited 3.3 s.
+Each line is written twice: the seal's UPDATE changes the indexed `seq`, so it is not a HOT update (an in-place update that
+skips the indexes), and every index gets a second entry. That left one dead tuple per line (`n_dead_tup` 233,164 against 231,422 live).
+The trail is insert-only, but it now depends on autovacuum.
+**R3-m5. Minor: REPEATABLE READ and SERIALIZABLE writers fail most commits under contention** (as designed, P-607 (3)). Running
+30 rounds × 12 jobs, 248 of 360 RR jobs got 23505 on `audit_event_chain_key_seq_key`, and 236 SERIALIZABLE jobs got 40001 or 23505. Every
+chain stayed intact. Every RR transaction on main that I read only reads (`firm-read` writes its export line in its own
+READ COMMITTED transaction), so this is a trap for a future writer, most of all on the shared `platform` chain.
+**R3-m6. Minor: the owner can seal its own uncommitted line with any values, with no DDL.** As the owner: `begin; insert`,
+`set_config('app.audit_sealing','on',true)`, then `update … set seq=7, prev_hash='\x00'`, then `commit`. The line keeps seq 7 (`gap` 1..7). That is no new
+power (the owner can switch the triggers off), but this route needs no `ALTER TABLE`. On a committed sealed line, the owner's
+UPDATE is refused, even with the setting on.
+
+### What held in round 3
+* `xr_app` cannot use the UPDATE exception: `permission denied for table audit_event`, even with `app.audit_sealing` on.
+  Changing `chain_key` or `summary`, or re-sealing a sealed line, is refused for the owner too.
+* `SET CONSTRAINTS aud_event_seal IMMEDIATE` in a savepoint that was then rolled back: the line was sealed again at commit and
+  no seq was lost (3211, 3212). Switching IMMEDIATE on in mid-transaction, then adding lines on a second chain, then switching back to DEFERRED: every chain intact.
+* A wrong `app.audit_chains` list cannot change a chain or a hash. It only changes the lock order (R3-M1).
+* The demo reset: after `POST /api/demo/load`, 8 resets (all 201) ran during 8 raw writers and 2 API writers. The raw writers made 6,651
+  transactions across demo, stale-demo, `platform`, firm and Sample-firm lines, with no failures. No firm, `platform` or Sample
+  chain broke. Writers that used a gone demo id left 40 small `sample:<gone id>` chains, which are intact and swept by the next reset (R2-m2).
+* A real deadlock between the seal and app row locks: none in any concurrent run (more than 900 transactions on several chains, in random order).
+* `check_pf27_lock.ts`: 28 passed, 0 failed (the CI deadlock is gone). `check_aud1c_chain.ts` part A: 36 passed. Part B
+  needs its own copy and port (`fetch failed`), so it was not counted.
+
+Verdict: Changes bb97fbab96d767e73bda4a2aff98403792f0452e

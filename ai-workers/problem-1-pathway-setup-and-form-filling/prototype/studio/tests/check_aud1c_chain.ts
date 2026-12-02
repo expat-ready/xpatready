@@ -229,6 +229,18 @@ try {
   const sampleLine = sql(BARE, `${line(W_DEMO, { summary: "a Sample line the reset removes" })} returning id`);
   sql(BARE, `begin; select set_config('app.audit_sample_reset', 'on', true); delete from audit_event where id = '${sampleLine}'; commit;`);
   ok("AUD-1c CH8 pass: the reset's delete of a Sample chain's line still goes (AUD-1a's rule otherwise unchanged)", n(BARE, `select count(*) from audit_event where id = '${sampleLine}'`) === 0);
+  // Review round 3, Important 2: the delete rule's branch for a line never sealed (in no chain). The demo reset's orphan
+  // sweep meets one when a line was written with the triggers off, and its own transaction meets one it wrote and deletes.
+  const RESET = (q: string) => `begin; select set_config('app.audit_sample_reset', 'on', true); ${q}; commit;`;
+  const offDemo = sql(BARE, `set session_replication_role = replica; ${line(W_DEMO, { summary: "a demo line written with the triggers off", actor_type: "SYSTEM" })} returning id`);
+  const offReal = sql(BARE, `set session_replication_role = replica; ${line(W_DEMO, { firm_id: FIRM_C, summary: "a real firm's demo line written with the triggers off", actor_type: "SYSTEM" })} returning id`);
+  const inTxId = randomUUID();
+  sql(BARE, RESET(`${line(W_DEMO, { id: inTxId, summary: "written and removed in one reset" })}; delete from audit_event where id = '${inTxId}'`));
+  sql(BARE, RESET(`delete from audit_event where id = '${offDemo}'`));
+  ok("AUD-1c CH8 pass (review round 3, Important 2): the reset deletes a never-sealed demo line (written with the triggers off) and a line it wrote and removes in its own transaction; nothing of either is left, sealed or not",
+    n(BARE, `select count(*) from audit_event where id in ('${offDemo}', '${inTxId}')`) === 0);
+  ok("AUD-1c CH8 fail (review round 3, Important 2): a never-sealed demo line naming a real firm is still refused (the rest of AUD-1a's rule holds), and stays",
+    /DELETE refused/.test(await err(() => sql(BARE, RESET(`delete from audit_event where id = '${offReal}'`)))) && n(BARE, `select count(*) from audit_event where id = '${offReal}' and seq is null`) === 1);
 
   // ------------------------------------------------------------------------------------------- CH9: sealed at commit, never a deadlock
   // CI on #4592 (check_pf27_lock): a chain lock held from the insert to the commit deadlocked a transaction that writes its
@@ -279,6 +291,38 @@ try {
   const sameVerdict = await verifyChain(app, FIRM_G);
   ok("AUD-1c CH9 pass (Lead 18, condition 1): two transactions on one firm committing at the same moment, 10 rounds of 5 + 5 lines, give one unbroken chain 1..100 the verifier accepts; each transaction's lines sit together in its commit order",
     sameFails === 0 && sameRuns === "100,1,100,100" && sameVerdict.intact && sameVerdict.read === 100 && /^((P1){5}(P2){5}|(P2){5}(P1){5}){10}$/.test(blocks), { sameFails, sameRuns, sameVerdict, blocks });
+  // Review round 3, Important 1: no caller-set setting decides a head or skips a lock. As the app's connection: a forged
+  // head in app.audit_head and a forged app.audit_chains_locked change nothing.
+  const FIRM_H = randomUUID();
+  const asApp = (q: string) => sql(BARE, q, "xr_app");
+  asApp(`begin; insert into audit_event (id, workspace_id, firm_id, actor, action, entity, summary) values (gen_random_uuid(), '${W_PLAT}', '${FIRM_H}', 'system:check', 'check', 'aud1c', 'H 1'); commit;`);
+  asApp(`begin; select set_config('app.audit_head', '${FIRM_H}' || chr(31) || '500' || chr(31) || repeat('ab', 32), true), set_config('app.audit_chains_locked', 'on', true);
+    insert into audit_event (id, workspace_id, firm_id, actor, action, entity, summary) values (gen_random_uuid(), '${W_PLAT}', '${FIRM_H}', 'system:check', 'check', 'aud1c', 'H 2'), (gen_random_uuid(), '${W_PLAT}', '${FIRM_H}', 'system:check', 'check', 'aud1c', 'H 3'); commit;`);
+  const vH = await verifyChain(app, FIRM_H);
+  ok("AUD-1c CH9 fail (review round 3, Important 1): a forged head in app.audit_head (seq 500, a made-up hash), set by the app's connection, is never used: the chain runs 1..3, each line on the one before, intact",
+    vH.intact && vH.read === 3 && sql(BARE, `select string_agg(seq::text, ',' order by seq) from audit_event where chain_key = '${FIRM_H}'`) === "1,2,3", vH);
+  let forgedCross = 0;
+  for (let i = 0; i < 10; i++) {
+    const X = await pgc(), Y = await pgc();
+    await X.query("begin"); await Y.query("begin");
+    await X.query("select set_config('app.audit_chains_locked', 'on', true)"); await Y.query("select set_config('app.audit_chains_locked', 'on', true)");
+    await ins(X, FIRM_D, `XF ${i} D`); await ins(Y, FIRM_E, `YF ${i} E`); await ins(X, FIRM_E, `XF ${i} E`); await ins(Y, FIRM_D, `YF ${i} D`);
+    const r = await Promise.all([X.query("commit"), Y.query("commit")].map((q) => q.then(() => "ok", (e: Error) => e.message)));
+    forgedCross += r.filter((x) => x !== "ok").length; await X.end(); await Y.end();
+  }
+  ok("AUD-1c CH9 fail (review round 3, Important 1): app.audit_chains_locked set by both transactions skips no lock: 10 rounds of opposite-order chains still all commit, both chains intact, no deadlock",
+    forgedCross === 0 && (await verifyChain(app, FIRM_D)).intact && (await verifyChain(app, FIRM_E)).intact && n(BARE, "select deadlocks from pg_stat_database where datname = current_database()") === deadlocks0, forgedCross);
+  // Breaker round 3, M2: one transaction writes a demo line, deletes it (the reset's setting on) and writes its id again
+  // for a firm. The first line's seal must not land on the second: the firm's chain starts at seq 1, intact.
+  const FIRM_J = randomUUID(), reused = randomUUID();
+  const sampleHead0 = n(BARE, `select coalesce(max(seq), 0) from audit_event where chain_key = 'sample:${W_DEMO}'`);
+  asApp(`begin; insert into audit_event (id, workspace_id, actor, action, entity, summary) values ('${reused}', '${W_DEMO}', 'system:check', 'check', 'aud1c', 'first, then removed');
+    select set_config('app.audit_sample_reset', 'on', true); delete from audit_event where id = '${reused}';
+    insert into audit_event (id, workspace_id, firm_id, actor, action, entity, summary) values ('${reused}', '${W_PLAT}', '${FIRM_J}', 'system:check', 'check', 'aud1c', 'second, same id'); commit;`);
+  const vJ = await verifyChain(app, FIRM_J);
+  ok("AUD-1c CH9 fail (breaker round 3, M2): a line deleted in its own transaction whose id another line then takes: the first line's seal never lands on the second; the firm's chain starts at seq 1, intact, and the Sample chain did not move",
+    vJ.intact && vJ.read === 1 && sql(BARE, `select chain_key || ':' || seq || ':' || summary from audit_event where id = '${reused}'`) === `${FIRM_J}:1:second, same id`
+    && n(BARE, `select coalesce(max(seq), 0) from audit_event where chain_key = 'sample:${W_DEMO}'`) === sampleHead0, vJ);
   const off = sql(BARE, `set session_replication_role = replica; ${line(W_PLAT, { firm_id: FIRM_E, summary: "written with the triggers off", actor_type: "SYSTEM" })} returning id`);
   const un = await unsealedLines(app);
   ok("AUD-1c CH9 fail: a line written with the triggers off (the owner's session) stays unsealed, in no chain, and unsealedLines names it; the firm's chain is not touched",

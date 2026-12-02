@@ -127,8 +127,8 @@ CREATE UNIQUE INDEX "audit_event_chain_key_seq_key" ON "audit_event"("chain_key"
 -- * aud_event_seal (a constraint trigger, DEFERRABLE INITIALLY DEFERRED) runs at COMMIT, once per line in the order the
 --   lines were written. Its first run takes the per-chain lock of every chain the transaction wrote to, in one fixed order
 --   (by the lock's own number), so two committing transactions never wait on each other in a circle. Each run reads the
---   line's chain head (kept in app.audit_head while the transaction seals one chain: its lock is held, so no one else moves
---   that head) and sets seq, prev_hash and entry_hash by one UPDATE that aud_event_no_change allows only here.
+--   line's chain head from the table and sets seq, prev_hash and entry_hash by one UPDATE that aud_event_no_change allows
+--   only here. No caller-set setting decides a head or skips a lock.
 -- Only a committing transaction takes a chain lock, and it then waits on nothing but other chain locks taken in that
 -- order, so a chain lock is never part of a deadlock with the app's row locks (a deferred check of another table that
 -- waits on a row at commit is the one exception; none on main waits on a row a sealing transaction of the same firm
@@ -152,26 +152,31 @@ CREATE TRIGGER "aud_event_chain" BEFORE INSERT ON "audit_event" FOR EACH ROW EXE
 CREATE FUNCTION aud_event_seal() RETURNS trigger
   LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp
   AS $fn$
-DECLARE r "audit_event" := NEW; head text := current_setting('app.audit_head', true); head_seq bigint; head_hash bytea;
+DECLARE r "audit_event"; l bigint; head_seq bigint; head_hash bytea;
 BEGIN
-  IF coalesce(current_setting('app.audit_chains_locked', true), '') <> 'on' THEN
-    PERFORM pg_advisory_xact_lock(l) FROM (SELECT DISTINCT hashtextextended('audit_chain:' || k, 0) AS l
-      FROM unnest(string_to_array(coalesce(current_setting('app.audit_chains', true), ''), chr(31))) AS k WHERE k <> '' ORDER BY 1) x;
-    PERFORM set_config('app.audit_chains_locked', 'on', true);
-  END IF;
-  IF r."chain_key" IS NULL THEN RETURN NULL; END IF;   -- written with aud_event_chain off: stays unsealed (reported)
-  PERFORM pg_advisory_xact_lock(hashtextextended('audit_chain:' || r."chain_key", 0));   -- held already (re-entrant)
-  IF head IS NOT NULL AND split_part(head, chr(31), 1) = r."chain_key" THEN
-    head_seq := split_part(head, chr(31), 2)::bigint; head_hash := decode(split_part(head, chr(31), 3), 'hex');
-  ELSE
-    SELECT e."seq", e."entry_hash" INTO head_seq, head_hash FROM "audit_event" e WHERE e."chain_key" = r."chain_key" AND e."seq" IS NOT NULL ORDER BY e."seq" DESC LIMIT 1;
-  END IF;
+  -- Every chain the transaction wrote to, locked in one order (by lock number), on every run: taking a held lock again
+  -- costs nothing, and no caller-set flag can skip it (review round 3, Important 1). app.audit_chains is only a list of
+  -- what to lock: a caller who edits it changes which locks it takes early, never a line's chain or hash, since the
+  -- line's own chain is locked below and its head read from the table.
+  FOR l IN SELECT DISTINCT hashtextextended('audit_chain:' || k, 0)
+             FROM unnest(string_to_array(coalesce(current_setting('app.audit_chains', true), ''), chr(31))) AS k WHERE k <> '' ORDER BY 1 LOOP
+    PERFORM pg_advisory_xact_lock(l);
+  END LOOP;
+  IF NEW."chain_key" IS NULL THEN RETURN NULL; END IF;   -- written with aud_event_chain off: stays unsealed (reported)
+  PERFORM pg_advisory_xact_lock(hashtextextended('audit_chain:' || NEW."chain_key", 0));
+  -- The line is read from the table, never taken from NEW (breaker round 3, M2: a line deleted in its own transaction and
+  -- its id written again by another line had the first line's seal, from NEW, land on the second). It must also be the
+  -- very line this run is for, so the chain lock taken above is its own chain's. Not the same line, deleted, or sealed
+  -- already: nothing to do here (another line under that id has its own run, later in the queue).
+  SELECT * INTO r FROM "audit_event" e WHERE e."id" = NEW."id" AND e."seq" IS NULL FOR UPDATE;
+  IF NOT FOUND OR r IS DISTINCT FROM NEW THEN RETURN NULL; END IF;
+  -- The head from the table, never from a setting (review round 3, Important 1: a caller-set head forged a gap).
+  SELECT e."seq", e."entry_hash" INTO head_seq, head_hash FROM "audit_event" e WHERE e."chain_key" = r."chain_key" AND e."seq" IS NOT NULL ORDER BY e."seq" DESC LIMIT 1;
   r."seq" := coalesce(head_seq, 0) + 1;
   r."prev_hash" := coalesce(head_hash, '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea);
   r."entry_hash" := sha256(r."prev_hash" || convert_to(aud_event_canonical(r), 'UTF8'));
   PERFORM set_config('app.audit_sealing', 'on', true);
   UPDATE "audit_event" SET "seq" = r."seq", "prev_hash" = r."prev_hash", "entry_hash" = r."entry_hash" WHERE "id" = r."id" AND "seq" IS NULL;
-  IF FOUND THEN PERFORM set_config('app.audit_head', r."chain_key" || chr(31) || r."seq" || chr(31) || encode(r."entry_hash", 'hex'), true); END IF;   -- not found: deleted in its own transaction
   PERFORM set_config('app.audit_sealing', '', true);
   RETURN NULL;
 END $fn$;

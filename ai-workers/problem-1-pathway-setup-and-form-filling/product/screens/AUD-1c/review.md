@@ -158,3 +158,91 @@ Verdict: Approve (no open Important; Important 1 and breaker M2 are fixed at the
 without the fix).
 
 Reviewer: Approve 291b62133db538cf941ce02e9be7a56a697550fa
+
+---
+
+# Round 3 (diff only; "Lead allows round 3: diff-only review of 0ace8b4..83bf30c", Lead 18 on #4592, plus bb97fba)
+
+Reviewed commit: `bb97fbab96d767e73bda4a2aff98403792f0452e`. Read only `git diff 0ace8b4..bb97fba -- …/prototype/studio`
+(6 files: `canonical.ts`, `chain/verify.ts`, the migration renamed to `20261202053000_audit__aud1c_hash_chain`,
+`audit.prisma`, `tests/check_aud1c_chain.ts`, `tests/check_aud4_firm_log.ts`). Risky PR (schema, migration, a
+SECURITY DEFINER function on the audit trail), so each Important must be fixed before Approve (LR-133).
+
+**2 Important, 1 Nit, 0 Pre-existing**
+
+## What I ran (own copy `rev_aud1c` on :4698, stopped afterwards; working tree clean)
+* `check_aud1c_chain.ts 4698 xr_studio_rev_aud1c`: **39 passed, 0 failed**. `check_pf27_lock.ts`: **28/0**.
+  `check_aud4_firm_log.ts`: **33/0**.
+* Subtransactions and `SET CONSTRAINTS`, as `xr_app`, one firm: (a) insert, `SET CONSTRAINTS aud_event_seal IMMEDIATE`,
+  savepoint, insert, rollback to it, insert, commit; (b) insert, savepoint, `SET CONSTRAINTS ALL IMMEDIATE`, rollback to
+  it, insert, commit; (c) savepoint, insert, immediate, rollback, insert, commit; (d) release and rollback of nested
+  savepoints. Result: seq 1..7, every link right, no unsealed line. The settings, the seal's UPDATE and the advisory
+  lock all roll back with the savepoint, and the seal fires again at commit. No finding.
+* Probes for findings 1 and 2 below (commands in each).
+
+## Findings
+1. **Important: a caller can set the seal's cached head, so a role with only INSERT forges a firm's chain**
+   (bug class: definer trusts caller-set state). `migration.sql:155`, `:166-167`, `:174` (74ee567).
+   `aud_event_seal` is SECURITY DEFINER. It takes `head_seq` and `head_hash` from `app.audit_head` without checking
+   them. `app.*` is a placeholder setting, and any session can `SET` it. Reproduced as `xr_app` (no UPDATE right): two
+   lines on a new firm, then
+   `begin; select set_config('app.audit_head', '<firm>'||chr(31)||'500'||chr(31)||repeat('ab',32), true); insert …; commit;`.
+   The stored chain is seq 1, 2, **501** (prev_hash `abab…`), 502. `verifyChain` returns
+   `intact:false, reason:"gap", fromSeq:3, toSeq:502`, and every later line is reported broken. Before this diff a non-owner
+   could not break a chain at all: the head was read from the table. Now one INSERT plus one SET gives a false tamper
+   alarm, and that broken range hides any real break inside it. `app.audit_chains_locked` (`:157`) is the same class: I
+   set it to `on` as `xr_app`. It skips the ordered locking, so the deadlock that 05440db fixed comes back for a
+   transaction that sets it. **Fix:** never trust a setting the caller can write. Check the cached head with an
+   equality probe on the unique index:
+   `SELECT entry_hash FROM audit_event WHERE chain_key = k AND seq = cached_seq` must equal the cached hash, otherwise
+   read the head. That is still O(log n), so the speed gain survives. Decide "locks taken" from `pg_locks` (own pid,
+   advisory) or by taking the ordered locks every time (they are re-entrant), not from `app.audit_chains_locked`. Test:
+   a fail where `xr_app` presets `app.audit_head` (and `app.audit_chains_locked`) and the chain stays intact with no gap.
+   This is a root-cause item for the speed fix, not a symptom.
+2. **Important: the delete rule's new "never sealed" branch is not tested** (bug class: rule widened without a test).
+   `migration.sql:202` (05440db) adds `OR OLD."seq" IS NULL` to AUD-1a's delete rule. Mutation: I removed it, and
+   `check_aud1c_chain.ts` still passed every check. The one failure was caused by finding 1's forged chain, left on my
+   copy. So the widening has no pass and no fail. My reading is that it cannot cut a firm or platform chain: a line with
+   seq null is in no chain, and the workspace and firm conditions still apply. The reset can now also erase a committed
+   triggers-off line that `unsealedLines` exists to report, though only in the demo or a gone workspace with no firm or a
+   Sample firm. **Fix:** a pass (the reset deletes a never-sealed demo line, the chains stay intact) and a fail (a
+   never-sealed line of a real workspace or firm is refused even with `app.audit_sample_reset` on). Or drop the branch if
+   no path needs it, and name the path in the comment if one does.
+3. **Nit: lock order rests on a sub-select's ORDER BY** (bug class: unspecified evaluation order). `migration.sql:158-159`.
+   `PERFORM pg_advisory_xact_lock(l) FROM (… ORDER BY 1) x` follows the inner order in PostgreSQL today, but SQL does not
+   promise it. A `FOR l IN SELECT … ORDER BY 1 LOOP PERFORM pg_advisory_xact_lock(l); END LOOP;` states the order.
+
+## Focus points with no finding
+* **NEW against the stored row:** the deferred AFTER trigger's NEW is the stored tuple, after `aud_event_fill`. So
+  dropping the `actor_type` line from `aud_event_chain` is right: the hash covers the stored value (CH7 checks it against
+  the TypeScript form). The only later write is the seal's own UPDATE.
+* **FOUND:** a line deleted in its own transaction gives no UPDATE, and the cache keeps the last real head. That is
+  correct.
+* **UPDATE exception** (`:191-196`): it needs `app.audit_sealing`, an unsealed line with its `chain_key`, and the whole
+  row equal except the three seal columns. Only the owner has UPDATE (CH9 fail, `permission denied` for `xr_app`). The
+  owner can switch triggers off anyway, so the exception gives the owner nothing new. CH9 has fails for a sealed line, a
+  changed summary and a moved time.
+* **Delete rule:** a sealed line still needs a `sample:` chain, so no firm or platform chain can be cut (finding 2 is
+  only the missing test).
+* **CH9 tests:** row-then-line against line-then-row, opposite-order chains over 20 rounds, and Lead 18's condition 1
+  (10 rounds of 5 + 5 lines committed together; one chain 1..100, blocks kept together, the verifier accepts it). The
+  builder's NOT DEFERRABLE mutation fails CH9 with a deadlock. These prove the deadlock fix.
+* **AUD-4 change:** the same SQL and the same assertions. `psqlAsync` was already in the file (`:23`) with
+  `ON_ERROR_STOP=1`, so a failed insert still fails the check. It only stops the synchronous call from blocking the
+  in-process API. It is legitimate and does not weaken the check.
+* **QA-182 messages, PF-8b F4 GRANT/REVOKE around each `OWNER TO`, the stamp rename:** correct. The nullable columns and
+  `chainKeys`' `IS NOT NULL` match. `verifyChain`'s `seq >= expected` already skips null seq.
+
+## Questions (left-out work, for the Lead's register)
+* The comment at `:133-135` says no deferred check on main waits at commit on a row that a sealing transaction holds.
+  Main has many deferred triggers that write or check rows at commit, for example the css1 `case_party_index_*`
+  refresh and the deferred exclusion constraints `fo_availability_one_zone` and `case_participant_one_principal`. If one
+  of those fires after the seal in one transaction, and before its own seal in another, the two can still deadlock. The
+  claim is not proven by a test. It needs a register line (or a test), not a change here.
+
+**Journey test (journey-test skill, reviewer role):** not run, so no score. The diff has no screen, route or
+user-visible text: it changes database triggers, the verifier and tests only.
+
+Verdict: Changes (findings 1 and 2 have clear fixes; risky PR, so both must be fixed before Approve).
+
+Reviewer: Changes bb97fbab96d767e73bda4a2aff98403792f0452e
