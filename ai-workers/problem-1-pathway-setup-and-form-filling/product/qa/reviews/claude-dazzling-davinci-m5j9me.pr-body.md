@@ -3,7 +3,7 @@
 **Plan.**
 * `web/src/modules/platform/password-sign-in.tsx` (new): `PasswordSignIn`, two steps on `POST /api/platform/session/sign-in` and `/sign-in/code`, its own `fetch` with no bearer token (so a refused try never ends a session this tab holds; `staffApi` ends it on any 401). The sealed attempt lives only in the component's memory; the password field is emptied after the first door answers. An attempt the server ends (`ATTEMPT_EXPIRED`, `SIGN_IN_REFUSED`, 429) goes back to the password step with the server's words, the email kept. A wrong code stays on the code step.
 * `web/src/modules/platform/frame.tsx`: `SignInCard` shows `PasswordSignIn` first, the card's own reason (`failed`) once at card level, then the stand-in in its own section with a secondary button.
-* `tests/check_pf4bs_signin_page_browser.ts` (new): 29 checks in Chromium on an isolated copy, 1440 and 375 px, axe-core.
+* `tests/check_pf4bs_signin_page_browser.ts` (new): 30 checks in Chromium on an isolated copy, 1440 and 375 px, axe-core.
 * `web/src/MODULE.rows/PF-4bs.md` (new): the module card's row file.
 
 **The 3a/3b split (decided in the lane, desk ruling 2 Dec 12:52 IST; within concept §6 item 3 and the draft row on #4625).** This PR holds all three of Part 3's "Done when" bullets in the draft row (password then code signs in, a wrong code keeps the code field; set-up shows "Install an authenticator app first", the text key and the link, no QR; keyboard only, axe clean). What is left needs APIs that are not on main yet, so it goes in part 3b:
@@ -14,7 +14,7 @@
 * `tsx studio/tests/check_pf4bs_signin_page_browser.ts 4571 xr_studio_runtime_pf4bs3` on a fresh isolated copy (`isolated.sh runtime_pf4bs3 4571 start PLATFORM_IDENTITY=local`): 30/30, exit 0 (29/29 at 2165219ba).
 * `bash product/tools/run-suites.sh --changed origin/main..HEAD` picks 265 browser suites (`frame.tsx` is the shell around every page), too many for this container; stopped and, per `/next` §4, the suites of the touched files and the two that use the sign-in card ran instead, each on a fresh isolated copy: `check_pf6_staff_browser.ts` 93/93 exit 0; `check_csc1s_decision_browser.cjs` (the embedded card) 52 passed exit 0. The PR's GitHub check runs the rest.
 * `node product/tools/graph.mjs --check`: exit 0. `node studio/tools/count-any.mjs --against origin/main`: 415 at base 415, exit 0.
-* Review: round 1 reviewer Changes (I1, I2; fixed in c2e614889), round 1 breaker Changes (M1, m1, m2, m4, m5, m6; fixed in 2165219ba), round 2 reviewer Approve 2165219ba (old session). Round 2 breaker on 2165219ba: Approve, no Blocker or Major, the round 1 fixes hold; minors m-a (focus lost after a refusal sent with Next), m-b (a set-up answer with an empty key), m-d (Copy key said nothing) fixed in 128af6b77 (m-a with a fail test); m-c (Arabic-Indic and full-width digits refused) not changed: authenticator apps show ASCII digits, the words say what to type and nothing is sent (`screens/PF-4bs-3a/break-report-r2.md`). Round 3 reviewer, diff 2165219ba..128af6b77: RESULT_REVIEW.
+* Review: round 1 reviewer Changes (I1, I2; fixed in c2e614889), round 1 breaker Changes (M1, m1, m2, m4, m5, m6; fixed in 2165219ba), round 2 reviewer Approve 2165219ba (old session). Round 2 breaker on 2165219ba: Approve, no Blocker or Major, the round 1 fixes hold; minors m-a (focus lost after a refusal sent with Next), m-b (a set-up answer with an empty key), m-d (Copy key said nothing) fixed in 128af6b77 (m-a with a fail test); m-c (Arabic-Indic and full-width digits refused) not changed: authenticator apps show ASCII digits, the words say what to type and nothing is sent (`screens/PF-4bs-3a/break-report-r2.md`). Round 3 reviewer, diff 2165219ba..128af6b77: Approve, 0 Important, 3 Nits (`screens/PF-4bs-3a/review-r3.md`): the risk label and the check count fixed in this body; Nit 1 (no checks for m-b and m-d) not added: both are minors from a breaker Approve, the real server always sends a key, and a test push would need another review round; recommended for part 3b's suite. The round count is the Lead's call (Question 2).
 
 **Before and after:** before, the card had only the stand-in's firm key and email. After, email and password, then the code or the set-up step, with the stand-in below. Screenshots: `screens/PF-4bs/screenshots/` on the lane's copy (git-ignored; CI keeps the suite's as artifacts).
 
@@ -22,7 +22,7 @@
 
 **Cost:** US$0. No network, no AWS, no model call.
 
-**Risk:** low. Web only; the doors and their limits are part 2a's, unchanged. The stand-in still signs in as before (tested). What a person could hit: on Cognito the card needs part 2b first (until then part 2a's doors answer 503 there, and the card shows the server's reason).
+**Risk:** medium (a sign-in PR counts as risky, REVIEW.md §5). Web only; the doors and their limits are part 2a's, unchanged. The stand-in still signs in as before (tested). What a person could hit: on Cognito the card needs part 2b first (until then part 2a's doors answer 503 there, and the card shows the server's reason).
 
 **How to revert:** revert this PR. No migration, no data.
 
@@ -33,6 +33,7 @@ What could break: a staff member could be unable to sign in from the card if the
 
 **Questions** (each with my recommendation):
 1. The draft row (#4625) says PF-4br is in BACKLOG before part 3 merges; #4625 adds it. Recommend: this PR merges after #4625, or the Lead says 3a is not "part 3" for that rule (3b finishes part 3).
+2. Review rounds: reviewer r1 Changes, breaker r1 Changes, reviewer r2 Approve 2165219ba, breaker r2 Approve 2165219ba (minors), reviewer r3 Approve 128af6b77 (diff-only). REVIEW.md §6 needs your `Lead allows round 3:` line, or a fresh reviewer on the whole head (`Fresh reviewer: <verdict> <sha>`). Recommend: allow round 3, since r3 only answers minors from an Approve. Then `Reviewer: Approve 128af6b77896641c07ffa249159dc16c201f76a5` (the merge of main after it touches none of this PR's files).
 
 **Done when** (each in `tests/check_pf4bs_signin_page_browser.ts`, pass and fail, 1440 and 375 px, axe-core):
 * password, then code, lands signed in (My account shows the person); a wrong password and a wrong code show the doors' words; a wrong code keeps the code step and its key; a code that is not 6 digits is refused on the page and nothing is sent;
