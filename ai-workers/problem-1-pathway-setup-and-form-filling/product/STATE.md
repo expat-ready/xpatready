@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_1fa67fc1-7e87-47a8-8ae5-dbe7e160b97e Lead 18 · 2 Dec 11:19 IST (took over from Lead 19 local_527a752e at 210k beyond the start read, P-446; Opus 5.5 medium, P-788)
+current_lead: cli-0c8e927e-84ca-4197-afd8-a170ff3c0c5e Lead 1 · 2 Dec 13:28 IST (new account after the 2 Dec midday switch; Lead 18 ended; Opus 5.5 medium, P-788)
 
 updated: 2026-12-02 13:10 IST: ACCOUNT SWITCH cut. Lead 18 ended (check deleted, private-sync 3f3c933). Every planned start is in RESUME-ON-NEW-ACCOUNT.md, block 'Switch of 2 Dec midday', in order; #4497 first (guards red, E12). Works 74/110.
 
