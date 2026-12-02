@@ -50,8 +50,8 @@ ok "... the copy is left as it was: no merge in progress, its commit kept" "$([ 
 gate() { out=$(jq -n --arg c "$T/$1" '{hook_event_name:"UserPromptSubmit", cwd:$c, prompt:"hello"}' | bash "$TOOLS/lead-sync-gate.sh"); }
 gate clash; ok "the start is really stopped: every prompt in that copy is blocked (lead-sync-gate.sh), naming the conflict" "$(jq -e '.decision == "block" and (.reason | test("Rule E1") and test("conflicts"))' <<<"$out" >/dev/null && echo 1)" "$out"
 gate clean; ok "... a copy that synced is never blocked" "$([ -z "$out" ] && echo 1)" "$out"
-(cd "$T/clash" && git reset -q --hard origin/main); out=$(bash "$TOOLS/lead-sync.sh" start "$T/clash"); gate clash
-ok "... a later sync that succeeds lifts the block (the marker is removed)" "$([ -z "$out" ] || true; [ ! -e "$T/clash/.git/lead-sync-refused" ] && [ -z "$(jq -n --arg c "$T/clash" '{cwd:$c}' | bash "$TOOLS/lead-sync-gate.sh")" ] && echo 1)" "$(ls "$T/clash/.git" | grep lead-sync)"
+(cd "$T/clash" && git reset -q --hard origin/main); out=$(bash "$TOOLS/lead-sync.sh" start "$T/clash"); lifted=$([ ! -e "$T/clash/.git/lead-sync-refused" ] && echo 1); gate clash
+ok "... a later sync that succeeds lifts the block (the sync itself removes the marker, before any gate runs)" "$([ "$lifted" = 1 ] && [ ! -e "$T/clash/.git/lead-sync-refused" ] && [ -z "$(jq -n --arg c "$T/clash" '{cwd:$c}' | bash "$TOOLS/lead-sync-gate.sh")" ] && echo 1)" "$(ls "$T/clash/.git" | grep lead-sync)"
 # (5) origin unreachable: tmp_pack files deleted, the start refused
 touch "$T/nofetch/.git/objects/pack/tmp_pack_aaaa" "$T/nofetch/.git/objects/pack/tmp_pack_bbbb"
 git -C "$T/nofetch" remote set-url origin "$T/gone.git"; ss nofetch
@@ -77,7 +77,7 @@ ok "a merge that leaves the copy behind is refused by the 0-behind proof" "$([ $
 copy notime 2026-11-28; main_moves "main moves four"; mkdir -p "$T/nt"
 for b in git date find wc tr cat head rm mkdir sed; do ln -sf "$(PATH=/usr/local/bin:/usr/bin:/bin command -v $b)" "$T/nt/$b"; done
 BASHBIN=$(command -v bash); out=$(PATH="$T/nt" "$BASHBIN" "$TOOLS/lead-sync.sh" start "$T/notime"); r=$?
-ok "with neither timeout nor gtimeout on PATH the sync still moves the copy onto main (review: the Mac has gtimeout only)" "$([ $r = 0 ] && at_main notime && echo 1)" "exit $r: $out"
+ok "with neither timeout nor gtimeout on PATH the sync still moves the copy onto main (review: the Mac has gtimeout only)" "$([ $r = 0 ] && ! grep -q 'WARN (E1)' <<<"$out" && [ "$(git -C "$T/notime" rev-parse origin/main)" = "$(git -C "$T/seed" rev-parse HEAD)" ] && at_main notime && echo 1)" "exit $r: $out"
 # a builder copy whose upstream branch was deleted on GitHub: origin/main is still fetched, no false "could not be reached"
 git clone -q "$T/origin.git" "$T/orphan" 2>/dev/null; (cd "$T/orphan" && git checkout -q -b claude/gone-lane-x origin/main && git push -q -u origin claude/gone-lane-x >/dev/null 2>&1 && git push -q origin --delete claude/gone-lane-x >/dev/null 2>&1)
 main_moves "main moves five"; ss orphan
