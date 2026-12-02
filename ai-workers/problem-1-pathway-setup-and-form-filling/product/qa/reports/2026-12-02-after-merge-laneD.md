@@ -29,6 +29,12 @@ Started 13:52 IST on main acceebf1f (#4592, 13:47 IST): the last merge before 14
 ## R1.60 and R1.107 re-walk
 Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/23; R1.107 Partial on #4615, 3 of 5 streams).
 
+## R1.111 Works step (Lead 3, 05:2x IST 3 Dec)
+* Asked: a GitHub run of R1.111's pack (item-proof, j_111) on main's head, then a verdict PR to Works.
+* **Refused:** dispatching item-proof.yml (`inputs[pr]=4575`, #4575 carries "Completes: R1.111") and walks.yml (`journeys=j_111`) on main through `gh api … /dispatches` was denied by this session's permission check. Not tried another way. No item-proof or walks run exists on main's head 7bdfb33e6 (a records merge). **No verdict PR; R1.111 stays Partial until the Lead's run.**
+* Here on 7bdfb33e6 (cloud copy, isolated, CI's data, live AI off): j_111 **18/18 twice**; check_fo7r_statement 46/46, check_fo7r3_exports 49/49, check_fo7r_statement_send 43/43, check_fo7s5_statements_browser 30/30, twice. Earlier on GitHub: item-proof 46804986845 PASS on #4575's merge ca9bdb617 (lane A #4596).
+* For the Lead: Actions › item-proof › Run workflow on main, pr = 4575; and Actions › walks › Run workflow on main, journeys = j_111. Green on 7bdfb33e6 (or later head) → R1.111 Works with those run ids.
+
 ## Notes
 * Push runs on e3ebc9758 also show **product-brake** red (posting a status on #4381 hit GitHub's per-SHA status limit) and **pipeline-heartbeat** red (set-up conformance: mergify.queue.product and .pipeline queue_conditions differ from what the heartbeat expects). Neither is app code; named for the Lead, no BUGS row (pipeline, not a capability).
 * Artifacts (videos, traces) cannot be downloaded here (artifact host refused by the proxy); the GitHub verdict is read from the walk job's log.
