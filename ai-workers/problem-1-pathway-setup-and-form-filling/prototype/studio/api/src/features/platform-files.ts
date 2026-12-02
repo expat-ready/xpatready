@@ -3,6 +3,7 @@
 // `LocalFiles` token: PF-15's EntitledFiles over the bound store, so plan storage limits hold), asking PgLegalHolds before
 // the hourly cleanup removes an expired upload. Off (every request 503) where the store is S3, i.e. the deployment, which
 // runs two API tasks: disk staging and tus's in-process lock would lose resumes between them (review M1).
+// PF-F3 part 1 (R1.66): ScanJob, the scan sweep and each file's scan (platform/files/scan/scan-job.ts).
 import type { Feature } from "../features.ts";
 import { Db } from "../core.ts";
 import { LocalFiles } from "../front-office/files.ts";
@@ -12,6 +13,8 @@ import { UploadsController } from "../platform/files/uploads/routes.ts";
 import { PlatformClock } from "../platform/identity/port.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { PgLegalHolds } from "../platform/register/holds/adapter.ts";
+import { EicarOnlyScan } from "../platform/files/scan/local-scan.ts";
+import { ScanJob } from "../platform/files/scan/scan-job.ts";
 import type { FilesPort } from "../../../ports/files.ts";
 
 export default {
@@ -24,5 +27,14 @@ export default {
       await rail.register(jobs);
       return rail;
     }, inject: [Db, LocalFiles, UploadDoors, PgLegalHolds, PlatformClock, PlatformJobs] },
+    // PF-F3 part 1 (R1.66): the scan job, while the store is the local folder, on the reference app's stand-in scanner (it
+    // finds only the EICAR test file: NOT a virus scanner). On S3 (the deployment) no scanner is bound yet, so nothing is
+    // registered and every stored file stays SCANNING until the real adapter (GuardDuty, a later part) lands.
+    { provide: ScanJob, useFactory: async (db: Db, files: FilesPort, doors: UploadDoors, clock: PlatformClock, jobs: PlatformJobs) => {
+      if (process.env.PLATFORM_FILES?.trim() === "s3") return null;
+      const job = new ScanJob({ db, scan: new EicarOnlyScan(files), doors, jobs, now: () => clock.now() });
+      await job.register(jobs);
+      return job;
+    }, inject: [Db, LocalFiles, UploadDoors, PlatformClock, PlatformJobs] },
   ],
 } satisfies Feature;
