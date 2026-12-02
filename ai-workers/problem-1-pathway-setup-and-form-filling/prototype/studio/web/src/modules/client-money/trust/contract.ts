@@ -83,3 +83,6 @@ export const TrustAnswer = z.object({ answer: z.enum(["UNANSWERED", "YES", "NO"]
 export type TrustAnswer = z.infer<typeof TrustAnswer>;
 /** FO-7t's answer to `PUT …/trust/answer`: the answer, and after No with money held the amounts and the API's words (AG-6-59 r6). */
 export const TrustAnswered = z.object({ answer: z.enum(["YES", "NO"]), message: z.string().optional() }).passthrough();
+
+/** FO-7s3b part 1b: the words of Pay from trust's result (AG-6-68 r10), one formatter for both figures. */
+export const paidWords = (paidMinor: number, dueMinor: number, currency: string, money: (m: number, c: string) => string) => `Paid from trust: ${money(paidMinor, currency)} · Balance due: ${money(Math.max(0, dueMinor), currency)}`;
