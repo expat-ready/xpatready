@@ -15,7 +15,7 @@ Started 13:52 IST on main acceebf1f (#4592, 13:47 IST): the last merge before 14
 | #4613 tooling enforcer A553 C16-C20 | 16:03 | 397b8121e | no (.claude/skills/enforcer, product/tools) | check-outside-deps-watch 18/18 twice; enforcer.sh parses (bash -n) | no regression; app the same as 574b11c9c |
 | #4637 `.claude/settings.json` (+2 allowed commands: `gh pr create --draft*`, `git push origin HEAD:refs/heads/claude/*`) | 16:35 | 7772924d9 | no | settings.json parses (json.load) | no regression; app the same as 574b11c9c |
 | #4627 tooling A575 desk skill | 16:35 | d1a60e6b4 | no (.claude/skills/desk, product/tools) | check-docs "docs OK", check-records-dir 24/24, twice | no regression; app the same as 574b11c9c |
-| #4615 qa records (capability R1.107 R1.60 R1.3) | 20:04 | 40670f99e | no (product/qa only) | clauses.py check 302 clauses, 0 problems | no regression; app the same as 574b11c9c |
+| #4615 qa records (capability R1.107 R1.60 R1.3), with #4608 (lane A after-merge #4590 records, same merge commit) | 20:04 | 40670f99e | no (product/qa only) | clauses.py check 302 clauses, 0 problems | no regression; app the same as 574b11c9c |
 | #4643 FO-1b booking test dates to Dec 2037 (tests only) | 20:10 | a95c39517 | tests only (`tests/check_fo1b_booking_schema.ts`, 5 lines) | check_fo1b_booking_schema 80/80 twice here; push runs: walks 46905337219 success, item-proof 46905337174 success, pipeline-heartbeat 46905337194 red (the conformance red named above) | no regression; the suite no longer depends on today's date (B-6 meeting in Dec 2037); app the same as 574b11c9c |
 
 ## R1.60 and R1.107 re-walk
