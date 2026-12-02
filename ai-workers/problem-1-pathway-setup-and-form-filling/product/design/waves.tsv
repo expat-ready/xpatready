@@ -46,7 +46,7 @@ R1.49	2	J3
 R1.50	4	J3
 R1.52	4	J3	held: Google OAuth (only an allow: note written the day the founder unblocks opens it)
 R1.53	3	J6
-R1.54	4	J6	held: vendor sandbox + P-561 (only an allow: note written the day the founder unblocks opens it)
+R1.54	4	J6	allow: founder 2 Dec 08:2x IST typed "go: ... the lanes for ladder rows 14-19, 22 and 23" (row 14 = R1.54; P-889); build behind SigningPort on a fake signer, BoldSign sandbox (P-561) owed for the live run only
 R1.55	1	J6
 R1.56	1	J9
 R1.57	4	J9	held: Stripe test keys (only an allow: note written the day the founder unblocks opens it)
