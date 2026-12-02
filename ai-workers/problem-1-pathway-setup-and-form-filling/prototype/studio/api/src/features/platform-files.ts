@@ -13,6 +13,8 @@ import { UploadsController } from "../platform/files/uploads/routes.ts";
 import { PlatformClock } from "../platform/identity/port.ts";
 import { PlatformJobs } from "../platform/jobs/platform-jobs.ts";
 import { PgLegalHolds } from "../platform/register/holds/adapter.ts";
+import { filesAdapterOf } from "../platform/files/choose.ts";
+import { gatedFiles } from "../platform/files/scan/gate.ts";
 import { EicarOnlyScan } from "../platform/files/scan/local-scan.ts";
 import { ScanJob } from "../platform/files/scan/scan-job.ts";
 import type { FilesPort } from "../../../ports/files.ts";
@@ -30,9 +32,13 @@ export default {
     // PF-F3 part 1 (R1.66): the scan job, while the store is the local folder, on the reference app's stand-in scanner (it
     // finds only the EICAR test file: NOT a virus scanner). On S3 (the deployment) no scanner is bound yet, so nothing is
     // registered and every stored file stays SCANNING until the real adapter (GuardDuty, a later part) lands.
+    // Part 2a: bound only when the store is the local folder (filesAdapterOf, the store's own setting; review nit 2 on
+    // #4583), and the stand-in reads through the gate's getForScan.
     { provide: ScanJob, useFactory: async (db: Db, files: FilesPort, doors: UploadDoors, clock: PlatformClock, jobs: PlatformJobs) => {
-      if (process.env.PLATFORM_FILES?.trim() === "s3") return null;
-      const job = new ScanJob({ db, scan: new EicarOnlyScan(files), doors, jobs, now: () => clock.now() });
+      // Only PLATFORM_FILES is passed (PF-24w: PLATFORM_ENVIRONMENT is read once, by the loader); an unset store in
+      // production has already stopped the start-up in the store's own binding (boundFiles).
+      if (filesAdapterOf({ PLATFORM_FILES: process.env.PLATFORM_FILES }) !== "local") return null;
+      const job = new ScanJob({ db, scan: new EicarOnlyScan(gatedFiles(db, files)), doors, jobs, now: () => clock.now() });
       await job.register(jobs);
       return job;
     }, inject: [Db, LocalFiles, UploadDoors, PlatformClock, PlatformJobs] },

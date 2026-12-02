@@ -29,6 +29,19 @@ STATE_DIR="${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}"
 # number, or in the future, is an ACT too (never arithmetic on it, never a fall-through into the full run); else ok, exit 0.
 # Standby Leads run it every 10 min (prompt exactly "run lead-watch gap", lead-check-guard.sh). Test: check-lead-gap.sh.
 if [ "${1:-}" = gap ]; then
+  # A540 (6): the prompt gate (.git/lead-sync-refused in this copy, lead-sync.sh) pushes the founder within one gap check
+  # (10 min) of a trip: one "PUSH:" line per trip, the trip being the marker's mtime, recorded in .git/lead-sync-pushed.
+  # The gap exits 1, so the standby pushes the founder (skill lead, hand-over); the line says to send its own text.
+  # The Enforcer's C02 (every 15 min) is the backup.
+  ggd=${LEAD_SYNC_GITDIR:-$(git -C "$(dirname "$0")" rev-parse --absolute-git-dir 2>/dev/null)}; gx=0
+  if [ -n "$ggd" ] && [ -s "$ggd/lead-sync-refused" ]; then
+    trip=$(stat -c %Y "$ggd/lead-sync-refused" 2>/dev/null || stat -f %m "$ggd/lead-sync-refused" 2>/dev/null)
+    if [ -n "$trip" ] && [ "$(cat "$ggd/lead-sync-pushed" 2>/dev/null)" != "$trip" ]; then
+      echo "PUSH: 🔴 Prompt gate tripped: every chat in the Lead's copy is frozen. $(head -c 220 "$ggd/lead-sync-refused" | tr '\n' ' ')Fix: type unstick in the Lead chat, or in Terminal: cd ~/Desktop/Xpatready && bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh start (standby: send this line now as one PushNotification, A540 (6))"
+      echo "$trip" > "$ggd/lead-sync-pushed" 2>/dev/null
+    fi
+    echo "ACT   prompt gate on since $(TZ=Asia/Kolkata date -r "$trip" '+%H:%M IST' 2>/dev/null || TZ=Asia/Kolkata date -d "@$trip" '+%H:%M IST'): lead-sync.sh start (A540)"; gx=1
+  fi
   st="$STATE_DIR/last-check"; [ -s "$st" ] || { echo "ACT   watchdog: last Lead check never (no stamp at $st)"; exit 1; }
   v=$(tr -d '\r\n' < "$st"); now=${NOW:-$(date +%s)}
   case "$v" in ''|*[!0-9]*) echo "ACT   watchdog: Lead check stamp unreadable at $st"; exit 1;; esac
@@ -36,7 +49,7 @@ if [ "${1:-}" = gap ]; then
   [ "$n" -lt 0 ] && { echo "ACT   watchdog: Lead check stamp is $(( -n )) min in the future at $st"; exit 1; }
   md=$( { tr -cd 'a-z' < "$st-mode"; } 2>/dev/null | head -c 8); md=${md:+ ($md)}   # LR-175: the mode of the last check, when known
   [ "$n" -gt "${GAP_MAX:-15}" ] && { echo "ACT   watchdog: last Lead check $n min ago$md"; exit 1; }
-  echo "ok    watchdog: last Lead check $n min ago$md"; exit 0
+  echo "ok    watchdog: last Lead check $n min ago$md"; exit $gx
 fi
 # LR-166 (founder A455): this script's own copy over 20 commits behind origin/main, or its base over 24 h old, is refused
 # before any other step: one ACT line with the recut or clone command, exit 3, no check stamp (copy-gate.sh). The gap mode
@@ -152,8 +165,9 @@ echo "$bw"; act=$((act + $(grep -c '^ACT' <<<"$bw"))); seen "$bw"
 fresh "burn-watch.py: cockpit/usage-log.tsv, LEAD_WEEKLY and LEAD_ACCOUNT from the Lead's get_usage, its memory in \$STATE_DIR"
 # 1c5. E2 (Lead 18, 29 Nov; founder 13:04 IST): this copy (the Mac's) behind origin/main by even one commit is an ACT, with
 # the sync command (lead-sync.sh behind, on step 0b's fetch); every session start already syncs it (E1, lead-sync.sh start).
-lsb=$(bash "$TOOLS/lead-sync.sh" behind "$TOOLS" 2>&1); echo "$lsb"; act=$((act + $(grep -c '^ACT' <<<"$lsb"))); seen "$lsb"
-fresh "lead-sync.sh behind: this copy against origin/main (step 0b's fetch)"
+# A572 (founder, 2 Dec): the check merges main in itself when it safely can (lead-sync.sh auto); only what it will not do is an ACT.
+lsb=$(bash "$TOOLS/lead-sync.sh" "${LEAD_SYNC_MODE:-auto}" "$TOOLS" 2>&1); echo "$lsb"; act=$((act + $(grep -c '^ACT' <<<"$lsb"))); seen "$lsb"
+fresh "lead-sync.sh auto (A572): this copy against origin/main (step 0b's fetch)"
 
 # 1d. Proof number first (A348, founder 24 Nov): Proven today (net since 00:00 IST), last 24 h and the forecast, above merges.
 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin main 2>/dev/null || ACT "proven: origin/main not fetched, the number below may be old"
