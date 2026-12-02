@@ -23,18 +23,31 @@ export type UploadTarget = Readonly<Record<string, string>> & { personId?: strin
 /** A stored upload, as the door's hooks see it (the plat_file row). */
 export type UploadedFile = { id: string; firmId: string; key: string; door: UploadDoor; sha256: string; sizeBytes: number; mediaType: string; target: UploadTarget; name: string };
 
+/** PF-F3 part 1: a stored file as the scan job knows it (the plat_file row). The upload's target and name lived in tus's
+ *  record of the upload, which is gone by then; a door finds its own record of the file by its id or key (onComplete
+ *  wrote it). */
+export type ScannedFile = Omit<UploadedFile, "target" | "name">;
+
 export type UploadDoorRegistration = {
   /** May this person upload this file here? The target to keep, or null (the upload answers 404, nothing is staged). Runs
    *  once, when the upload is created; every later request checks the session's firm and person against what was kept. */
   authorize(ctx: UploadContext, meta: Readonly<Record<string, string | null>>): Promise<UploadTarget | null>;
   /** The kinds this door takes (PF-F4's names); at least one. */
   allowedKinds: readonly FileKind[];
+  /** CS-D1u: the door's own size limit in bytes, under PF-F4's (a case door keeps its 20 MB): checked on the declared
+   *  Upload-Length at creation (413, nothing staged) and on the bytes at the finish. */
+  maxBytes?: number;
+  /** CS-D1u (review round 1 on #3698): the door's own checks on the finished bytes (a PDF that opens, access still held),
+   *  after PF-F4's and before anything is stored, outside any transaction. A throw is the answer: a refusal (4xx) removes
+   *  the staging copy and stores nothing; a 5xx (try again) keeps the upload for a retry. */
+  check?(bytes: Uint8Array, file: { firmId: string; name: string; mediaType: string; target: UploadTarget }): Promise<void>;
   /** The FilesPort key (firm-relative) the finished file is stored under; the upload id is unique. */
   keyOf(target: UploadTarget, uploadId: string): string;
   /** In the transaction that writes plat_file: the door's own record of the file. A throw rolls the row back. */
   onComplete?(tx: Prisma.TransactionClient, file: UploadedFile): Promise<void>;
-  /** PF-F3 calls it in the scan job's transaction, only for a CLEAN file (kept here so a door registers once). */
-  onClean?(tx: Prisma.TransactionClient, file: UploadedFile): Promise<void>;
+  /** PF-F3 calls it in the scan job's transaction, once, only for a file the scan found CLEAN (never for a quarantined
+   *  one); it only makes the file ready to review (#1877 Q1). A throw rolls the CLEAN back (the file stays waiting). */
+  onClean?(tx: Prisma.TransactionClient, file: ScannedFile): Promise<void>;
 };
 
 export class UploadDoorTaken extends Error {

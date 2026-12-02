@@ -8,7 +8,6 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
@@ -16,6 +15,7 @@ import { platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4486), DBNAME = process.argv[3] ?? "xr_studio_screens_r130src";
 const BASE = `http://localhost:${PORT}`;
@@ -97,7 +97,7 @@ ok("R1.30 DW3 fail: a source only on leads the Case Officer cannot see is unknow
 await seesAll(true);
 
 // ------------------------------------------------------------------------------------------- DW4: the screens
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
 await ctx.addInitScript((x) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), tok.T);
 const p = await ctx.newPage();

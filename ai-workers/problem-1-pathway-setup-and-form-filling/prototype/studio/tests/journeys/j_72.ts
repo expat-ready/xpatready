@@ -27,7 +27,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -37,6 +37,7 @@ import { auditEvent } from "../../api/src/platform/audit/audit-event.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { catchUpProspectsWon, onProspectWon } from "../../api/src/case-clients/prospect-won.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j72", Number(process.argv[3] ?? 4472)];
@@ -99,7 +100,7 @@ const appears = async (name: string) => {
 };
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 250 : 0, ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1", slowMo: process.env.HEADED === "1" ? 250 : 0 }));
 const bctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
 await bctx.addInitScript((x) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })); localStorage.setItem("xr-actor", "user-O"); }, TA);
 const page = await bctx.newPage(); const errs: string[] = []; page.on("pageerror", (e) => errs.push(e.message));

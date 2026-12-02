@@ -1,0 +1,40 @@
+# qa PR opener, part 1 of 2 (lab rows QA-PR / LAB-QAPR-2; founder A512, A536 / P-888, A541): a push to claude/** that
+# touches qa records, state records or studio tests starts this no-op run. Its completion starts qa-pr-opener.yml, which
+# runs MAIN's copy of its file and script with the qa PR opener App's token. This file runs the pushed branch's copy, so
+# it holds no write scope and names no secret (write-token.py W0-W5). Its test job runs the opener's fixtures on a PR
+# that changes the opener.
+name: qa-pr-trigger
+on:
+  push:
+    branches: ["claude/**"]
+    paths:   # a cheap first filter; main's script checks that EVERY file of the branch is in these places
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/**"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/state/**"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/**"
+  pull_request:   # the test job only
+    paths:
+      - ".github/workflows/qa-pr-trigger.yml"
+      - ".github/workflows/qa-pr-opener.yml"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-qa-pr-opener.sh"
+permissions: {}
+jobs:
+  noted:
+    if: ${{ github.event_name == 'push' && !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Hand the push to qa-pr-opener (main's copy judges it)
+        run: echo "qa-path push on $GITHUB_REF_NAME at $GITHUB_SHA"
+  test:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - name: PyYAML for the workflow cases
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --quiet pyyaml==6.0.2
+      - name: qa-pr-opener rules on fixtures
+        run: bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-qa-pr-opener.sh

@@ -258,8 +258,10 @@ async function main() {
     app.useStaticAssets(web, { index: false, dotfiles: "allow" });
     const index = join(web, "index.html");
     // C6.16 (challenge m1): the adult's link page sends no referrer (its token lives in the fragment, never sent anyway).
-    app.getHttpAdapter().getInstance().get(/^\/(?!api\/).*/, (req: any, res: any) => { if (req.path === "/link") res.setHeader("Referrer-Policy", "no-referrer"); res.sendFile(index, { dotfiles: "allow" }); });
+    // FO-6cs (challenge M1; FO-6 note rule 10): the client's signing page /sign/<token> sends none either (its token is in the path).
+    app.getHttpAdapter().getInstance().get(/^\/(?!api\/).*/, (req: any, res: any) => { if (req.path === "/link" || /^\/+sign\//i.test((() => { try { return decodeURIComponent(req.path); } catch { return req.path; } })())) res.setHeader("Referrer-Policy", "no-referrer"); res.sendFile(index, { dotfiles: "allow" }); });
   }
+  (await import("./platform/http/keep-alive.ts")).keepAlive(app.getHttpServer());   // LR-110: an idle connection is closed by the client first, never mid-request by this server (ECONNRESET, nightly 28 Nov)
   await app.listen(port, "127.0.0.1");
   console.log(`Product Studio on http://localhost:${port}`);
 }

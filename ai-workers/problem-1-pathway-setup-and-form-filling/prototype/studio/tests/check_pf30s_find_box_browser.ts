@@ -19,7 +19,7 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -29,6 +29,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { WORDS } from "../web/src/modules/platform/find/find-words.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4563), DBNAME = process.argv[3] ?? "xr_studio_screens_find", BASE = `http://localhost:${PORT}`;
@@ -64,7 +65,7 @@ const prospect = await call(tok.O, `leads/${OMAR_LEAD}/engage`);
 const PID = String(prospect.body?.id ?? ""), PNUM = sql(`select number from fo_prospect where id = '${PID}'`);
 ok("PF-30s setup: three Sample leads and one prospect with a P-number", lena.status === 201 && omar.status === 201 && hidden.status === 201 && /^P-\d+$/.test(PNUM), { lena: lena.status, omar: omar.status, hidden: hidden.status, prospect: prospect.status, PNUM });
 
-const browser = await chromium.launch(existsSync("/opt/pw-browsers/chromium") && process.platform !== "darwin" ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {});
+const browser = await chromium.launch(launchLib.chromiumOptions());
 const errors: string[] = [], took: number[] = [];
 let stubbed = false;   // the timing leaves out the answers this check makes up itself (review m6c)
 async function pageAs(t: string, width = 1440): Promise<{ p: Page; asks: string[] }> {
