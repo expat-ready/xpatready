@@ -45,3 +45,6 @@ None.
 
 ## Suggestions
 * *Later · Scaffolding:* when AUD-1c part 2 lands, J-8 or a J-97 should walk "a changed line is detected" end to end from the checker's alert, not only CH-level.
+
+## Hand-over
+Round done on main f4ac6614f (no app merge after it at 2 Dec ~15:2x IST). Retitling records PR #4634 and posting its summary comment were refused in this session, so I stopped there and did not try another way. Next: the next R1.* app merge to main.
