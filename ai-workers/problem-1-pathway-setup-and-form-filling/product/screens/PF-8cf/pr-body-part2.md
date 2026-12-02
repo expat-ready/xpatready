@@ -33,6 +33,15 @@ Fixed in 7c623b7bd and the next commit, each with a failing test:
 - **N1:** the setting moved below `PLATFORM_ADDRESS_SUFFIX`.
 - **m1** (`PLATFORM_EDGE=cloudfront` set without CloudFront): a configuration mistake only edge mode makes today. Left for a deploy-side row: the reviewer's question 2.
 
+## Review round 2 (diff 3299501..590f11f96)
+| Reviewer (Opus) | Breaker (Opus) |
+|---|---|
+| **Block**: R2-1 (Important) — no test sent IPv6 addresses through the door, so removing the wiring left every check green | **no Major**; r2-m1 (a /48, such as 6to4, is still 65,536 keys: a known residual, allocation sizes Unconfirmed), r2-m2 (unreachable address-form splits) |
+
+R2-1 is fixed in ddb361b35. `check_pf4bs_sign_in.ts` sends 25 refused tries from 25 addresses in one IPv6 /64 through the door. A new address in that /64 then gets 429 `TOO_MANY_TRIES`, and another /64 signs in. 50 passed, 0 failed.
+Mutation: the door without `limitKeyOf` (both doors and the pair key): check_pf4bs_sign_in.ts fails (exit 1)
+Round 3 needs the Lead's `Lead allows round 3:` line or a fresh reviewer (REVIEW.md §6).
+
 ## Plan
 1. Loader, address rule, static block. Done.
 2. `tests/check_pf8cf_edge_address.ts`: the pure lines and the HTTP lines on an isolated copy. Done.
