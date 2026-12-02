@@ -1,0 +1,2 @@
+Tests: tests/check_as2d1_pnp_cited.ts (R1.107 AS-2d1: Ontario, BC and Saskatchewan streams cited word for word; the gate kind; worked profiles; the routes on an isolated copy), tests/runtime/setup_provincial_streams.ts (the streams' loader through the routes).
+Entry points: `POST /api/combinations/:id/rule-facts` takes a `gate` {key, label, condition, source} as the rule that reads the fact (AS-2d1: a gate cannot be saved before its fact exists); its proposal's source is the gate's official page and quote, or Sample.
