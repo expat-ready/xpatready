@@ -15,7 +15,11 @@
 
 ## Fixes after round 1: head 9d35ee537592362427beb98fb28463d5b16c7c37
 * Nit, m1, m2, m3, m4 fixed, each with a test; check_pf4pa_activation 52/0. Each fix's mutation fails its test. m5-m7 are left for part 2 (the password door and its limiter), as listed in the PR body.
-* Round 2 (P-277: reads the diff since 6b9db9be2): reviewer and breaker running.
+* Round 2 (P-277: the diff since 6b9db9be2): reviewer **Approve 9d35ee537592362427beb98fb28463d5b16c7c37** (0 Important, 1 Nit: the BLANK comment vs the 12-character count, moved to part 2 with its reason in the PR body; no deadlock cycle). Breaker: running at hand-over. Type check at 9d35ee537: PASS.
+
+## Hand-over: 2 Dec 12:55 IST (account switch about 13:30)
+* State: code on `claude/runtime-pf4pa-activate` at 9d35ee537 (pushed); check_pf4pa_activation 52/0; reviewer Approve 9d35ee537; breaker round 2 not yet in. **No PR:** `gh api .../pulls -X POST` was refused by this cloud session's permission check three times, the third after the founder's and Lead 18's go-ahead (12:5x IST). A permission, so escalated, not routed around.
+* Next step: whoever holds the permission opens the draft PR from `claude/runtime-pf4pa-activate` with the title "runtime: R1.62 — PF-4pa part 1: a client activates their portal account with a password (migration)" and the body below. Then: re-run the breaker on 9d35ee537 if its round-2 report is lost (harness in the old session's scratchpad is gone with the account; the round-1 attacks are listed in this file), the isolated-copy pack and 1440 px walk, post `Reviewer: Approve <head>` (the worse of reviewer and breaker), ready, label, subscribe. Then PF-4pa part 2 once #4572 merges.
 
 ## PR body (pr-body-check PASS)
 
@@ -94,6 +98,7 @@ Mutation: the closed-firm check removed -> check_pf4pa_activation fails "a close
 * Type check (`typecheck.mjs`, 12 GB heap as CI): PASS, no new errors (api 15 known, web 0) · `graph.mjs --check`: exit 0 · `count-any.mjs`: 415 = base.
 * `run-suites.sh --changed` chose all 821 suites (a migration is shared), so only the touched files' suites were run here: `check_pf12_walls.ts` 110/0 (the new table's wall) · `check_pf0p_ports.ts` 127/0 (migrate diff). The PR's own check runs the rest.
 * **Round 1 on 6b9db9be28fbddfe7a95069399dbdfb20a2fee25:** Opus reviewer Approve (0 Important, 1 Nit); breaker Approve (0 Blocker/Major, 7 Minor). Fixed in the next commit: the Nit (`set_at` on PlatformClock), m1 (status read again under the account row lock), m2 (person row `for share`, so a merge waits), m3 (invisible characters in the email comparison and the "not only spaces" rule) and m4 (lone surrogates refused). Each has a test. Left for part 2 (the password door and its limit): m5 (a `sessions_ended_at` over 60 s in the future spends the link while the token is refused: clock skew only), m6 (a burst on one link runs one scrypt each, about 128 MiB: part 2's limiter should bound concurrent derivations), m7 (timing shows whether a firm key exists, not whether a link does). Round 2 reads the diff since 6b9db9be2.
+* **Round 2 on 9d35ee537592362427beb98fb28463d5b16c7c37** (the diff since 6b9db9be2, P-277): Opus reviewer Approve (0 Important, 1 Nit; no deadlock cycle with FO-9b's merge, #4572 or PF-4p's sign-in). Breaker: running. The type check at this head: PASS (no new errors).
 
 Rules settled:
 * Activation sets a password and makes the account ACTIVE: AG-15-3@52d17b88
@@ -119,6 +124,10 @@ Why: R1.62 is a client login portal; until now invitations could be sent (#4572)
 What could break: the PF-4p rollback check now has to roll this migration back first, which this PR does. A server without `PLATFORM_IDENTITY=local` refuses activation in words, as PF-4p already refuses client sign-in there.
 
 **On the demo:** there is nothing to click yet. Staff send links only through #4572 (not merged), and the Activate screen is PF-4ps. After both, a link from the demo inbox opens the Activate page. **Cost:** US$0; live AI off.
+
+**Decisions (founder A574: decided within the written rules, with the reason)**
+* Round 2's Nit (`activation.ts:43`'s comment says spaces and invisible characters do not count, while the 12-character minimum counts them) is not pushed now: the row's rule is "12 to 256 characters", which this meets, and one more push means round 3, which needs the Lead's leave. It goes into part 2's PR, where the password rules are shared with the sign-in door: reword the comment, or count the minimum after removing those characters.
+* m5–m7 go to part 2 (the password door and its limiter): they concern sign-in pacing and clock skew, which part 2's Done when already covers (the limit and the floor). Part 2 also refuses lone surrogates (round 2's note), so a sign-in cannot match a stored U+FFFD password.
 
 **Questions**
 * **Question for the tech lead:** this is a migration while #4572 has none. Is another migration in flight that should go first (P-228)? My recommendation: this one can go in alongside, because it only adds a new table.
