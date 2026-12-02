@@ -2,13 +2,18 @@
 
 current_lead: local_527a752e-7c03-44fb-8554-cc10580a0ee5 Lead 19 · 2 Dec 09:25 IST (took over from Lead 17 local_f11dff45 on a gap, P-286: no Lead check 49 min, stuck mid-turn at 338k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 08:16 IST: Lead 17 current (07:58); founder "go" 08:00: standby Lead 19 running (Lead 18 start refused by classifier), six lanes started, ladder file live. Works 74/110.
+updated: 2026-12-02 09:40 IST: Lead 19 current (gap takeover 09:25 from Lead 17, P-286; Lead 17 stuck on an AskUserQuestion permission, 49 min without a check). Works 74/110.
 
 
 ## Earlier hand-overs
 Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-pointers.md` (Lead 5→6, 9→10, 11→12, 12→13).
 
-## Lead 17 running (from 07:58 IST 2 Dec)
+## Lead 19 running (from 09:25 IST 2 Dec; gap takeover, P-286)
+* Check 2129176c `17,47 * * * *`; gap check ff2f3b2a deleted. Standby: Lead 18 local_1fa67fc1 (gap check). Lead 17 local_f11dff45 told at 09:25 to stop its check and touch nothing (unread: mid-turn on an AskUserQuestion permission).
+* Done 09:25-09:40: current_lead pushed; full check 09:28 (stamp on lead/check-stamp); app view saved 09:32 (57 sessions, 29 flagged); #4572 (R1.62 part 2) and #4583 (R1.66) marked ready and labelled with pr-gate.sh; #4568 and #4587 queued (bot labels after Approve, questions answered on the PRs); auto-labeller lane session_01MXNda8Bt7JXC9tAK2fokPV told option (b): extend queue-gate.sh (draft -> ready on an Approve that names the head; read the Approve from review/<PR>, A552), tests in check-queue-gate.sh, the founder labels (A567); R1.61 lane session_01MXNda7Tjpy5VAfNfZR9nBK told to fix #4556 (fast job: pay.ts dayOf(clock.now()) must be localDate(zone, ...); parts (2), pr-suites red), then the Lead labels.
+* Owed next: `brake` red on every PR, because product-brake.py re-posts the same status each run and #4381's head (2 days old) hit GitHub's status cap. Fix: post only when the state changes (pipeline lane, P-214). cycle-plan.json is still for 1 Dec (rewrite). Ladder file not refreshed since 08:19. Lanes waiting on the Lead (app view): R1.1 (open PR, `Lead allows round 3:`, A556/A565 into DECISIONS), QA-814 #4580, S1 shaping, R1.58 qa (#4576), AUD-3r rows, R1.98 Q1/Q2, resumable uploads part 2 (approvals.yml: founder OK), R1.66 part 2 rulings (breaker, local stand-in off S3, audit-line volume).
+
+## Lead 17 running (ended 09:25 IST, gap takeover) (from 07:58 IST 2 Dec)
 * Check 41d3966d `17,47 * * * *`. Standbys: Lead 19 local_527a752e (takeover standby) and Lead 18 local_1fa67fc1 (notify only; started 08:16 on the founder's typed "go: start 2 standbys" after the 08:02 refusal).
 * A562 ladder: `design/ladder-a562-2026-12-02.md` (desk reads at :07). Gate assumption: #4581 labelled + allow line by 09:00 IST.
 * Lanes started 08:09-08:14 in claude.ai on the founder's "go": R1.105 session_01MXNda7JFpEnawUdXaeDNET · R1.5 session_01MXNda6AYSdwRGVtVC2B9sy · R1.15 session_01MXNda9465GKe3JAStsay3g · R1.97 session_01MXNda63MLgg2j5GgVxaqAr · R1.66 session_01MXNda9FZtVtz7vhaw7A9U6 · R1.3 session_01MXNda4gYRi6RJVz2qQ5qmW; CloudFront row (A565) sent to R1.1 lane session_01MXNda6RiziKTpc7k4mqDPk.
