@@ -59,25 +59,29 @@ c02() {   # $1 the Lead's copy, $2 the previous stamp's message
 # A553 (founder 1 Dec, "Yes, add all 5"): C16-C20. Each takes its facts as arguments (the self-test feeds fake ones) and
 # sets the stamp marker it carries to the next run. IST from an epoch, portable (the self-test runs on Linux too).
 istf() { python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone(d.timedelta(hours=5, minutes=30))).strftime(sys.argv[2]))' "$1" "$2"; }
-LOW=""; REMIND=""; REMTXT=""; DEPS=""; FINISHED=""; PENDING=""; DESKTXT=""
+LOW=""; LDESK=""; REMIND=""; REMTXT=""; DEPS=""; FINISHED=""; PENDING=""; DESKTXT=""
 # Sessions that are not building lanes: the Lead and standbys, the Founder and strategy desks, the Enforcer, qa, CTO review.
-NOTLANE='^(Lead|Founder desk|Strategy desk|Enforcer|qa\b|CTO)'
+NOTLANE='^(Lead\b|Founder desk|Strategy desk|Enforcer\b|qa\b|CTO\b)'
 jqt='def t: try ((. // "") | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601) catch 0;'
 
 # C16 at least 5 building lanes: list_sessions rows not archived, not a desk/Lead/Enforcer/qa, running or active in 20 min.
 # Under 5: a FAIL for the Lead, with "lanes-low <first epoch>" in the stamp; under 5 for 30 min: red, and the Founder desk
-# asks the founder for "start lanes" (DESK line). Never pauses a builder.
+# asks the founder for "start lanes" (DESK line), at most once an hour ("lanes-desk <epoch>" in the stamp; review of #4613).
+# The count sits after the arrow, so 3 -> 4 lanes is not a new red finding (the push signature is the text before it).
+# Never pauses a builder.
 c16() {   # $1 sessions JSON, $2 now epoch, $3 previous stamp message
   local n since m
-  n=$(jq -r --argjson now "$2" --arg nl "$NOTLANE" "$jqt"'[.[] | select(.isArchived != true) | select((.title // "") | test($nl; "i") | not)
+  n=$(jq -r --argjson now "$2" --arg nl "$NOTLANE" "$jqt"'[.[] | select(.isArchived != true) | select((.title // "") != "" and ((.title // "") | test($nl; "i") | not))
       | select(.isRunning == true or ((.lastActivityAt | t) > $now - 1200))] | length' "$1" 2>/dev/null)
   if ! [[ "$n" =~ ^[0-9]+$ ]]; then fail C16 lanes-low "unreadable: --sessions file -> Lead: count building lanes in claude.ai"; return; fi
   if [ "$n" -ge 5 ]; then pass C16 lanes-low "$n building lanes (5 or more)"; return; fi
   since=$(sed -nE 's/.*lanes-low ([0-9]{10}).*/\1/p' <<<"$3" | head -1)
   [ -n "$since" ] && [ "$since" -le "$2" ] || since=$2
   LOW="lanes-low $since"; m=$(( ($2 - since) / 60 ))
-  if [ "$m" -ge 30 ]; then red C16 lanes-low "$n building lanes for $m min (under 5) -> founder desk: ask the founder to say \"start lanes\""
-    DESKTXT="${DESKTXT}🔴 $n building lanes for $m min (under 5): ask the founder to say \"start lanes\" · "
+  if [ "$m" -ge 30 ]; then red C16 lanes-low "under 5 building lanes for $m min -> founder desk: $n building: ask the founder to say \"start lanes\""
+    local ds; ds=$(sed -nE 's/.*lanes-desk ([0-9]{10}).*/\1/p' <<<"$3" | head -1)
+    if [ -n "$ds" ] && [ "$ds" -le "$2" ] && [ $(( $2 - ds )) -lt 3600 ]; then LDESK="lanes-desk $ds"
+    else LDESK="lanes-desk $2"; DESKTXT="${DESKTXT}🔴 $n building lanes for $m min (under 5): ask the founder to say \"start lanes\" · "; fi
   else fail C16 lanes-low "$n building lanes for $m min (under 5; red at 30 min) -> Lead: start lanes"; fi
 }
 
@@ -104,8 +108,8 @@ c18() {   # $1 outside-deps-watch.py, $2 register file ("" = its default), $3 no
     fail C18 outside-deps "unreadable (outside-deps-watch.py exit $rc): $(head -1 <<<"$cur" | cut -c1-100) -> Lead: fix design/outside-dependencies.md"; return; fi
   od=$(sed -nE 's/^ACT outside: ([0-9]+ [^:]+):.*/\1/p' <<<"$cur" | sort -un | awk '{printf "%s%s", (NR > 1 ? ", " : ""), $0}')
   soon=$(python3 -I "$1" ${2:+--file "$2"} --now "$(istf $(( $3 + 172800 )) '%Y-%m-%d %H:%M')" 2>/dev/null \
-         | sed -nE 's/^ACT outside: ([0-9]+ [^:]+): (start|decision) date ([0-9]+ [A-Za-z]+) reached.*/\1\t\2 \3/p')
-  sn=$(while IFS=$'\t' read -r row what; do [ -n "$row" ] && ! grep -q "^ACT outside: $row: ${what%% *} date" <<<"$cur" && printf '%s (%s), ' "$row" "$what"; done <<<"$soon")
+         | sed -nE 's/^ACT outside: ([0-9]+ [^:|]+): (start|decision) date ([0-9]+ [A-Za-z]+) reached.*/\1|\2 \3/p')   # "|", not \t: BSD sed writes a plain t
+  sn=$(while IFS='|' read -r row what; do [ -n "$row" ] && ! grep -qF "ACT outside: $row: ${what%% *} date" <<<"$cur" && printf '%s (%s), ' "$row" "$what"; done <<<"$soon")
   sn=${sn%, }
   if [ -z "$od$sn" ]; then pass C18 outside-deps "no outside dependency overdue or due within 2 days"; return; fi
   local f="${od:+overdue: $od}${od:+${sn:+; }}${sn:+due within 2 days: $sn}"
@@ -161,7 +165,7 @@ PY
 # keep read-only"). The list rides in C20's line and the report block; PASS or FAIL comes from the disk alone.
 c20() {   # $1 free GB, $2 sessions JSON, $3 now epoch
   local a
-  FINISHED=$(jq -r --argjson now "$3" "$jqt"'[.[] | select(.isArchived != true and .isRunning != true) | select((.title // "") | test("^Enforcer"))
+  FINISHED=$(jq -r --argjson now "$3" "$jqt"'[.[] | select(.isArchived != true and .isRunning != true) | select((.title // "") | test("^Enforcer\\b"))
         | select((.lastActivityAt | t) > 0 and (.lastActivityAt | t) < $now - 3600) | .sessionId] | join(" ")' "$2" 2>/dev/null) || FINISHED="?"
   if [ "$FINISHED" = "?" ]; then a="; finished Enforcer sessions unreadable (--sessions)"
   elif [ -n "$FINISHED" ]; then a="; $(wc -w <<<"$FINISHED" | tr -d ' ') finished Enforcer sessions for the Lead to archive"
@@ -189,7 +193,7 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   : > "$d/.git/lead-sync-refused"; t "PASS C02 prompt-gate: off" "gate-trip $tr1" "empty marker (gate lifted): PASS"
   # C16-C20 (A553) on fake sessions, register and STATE; E = 2 Dec 2026 10:00 IST. Each case: want-prefix, name, command.
   E=1796185800; iso() { python3 -I -c 'import sys,datetime as d; print(d.datetime.fromtimestamp(int(sys.argv[1]), d.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.123Z"))' "$1"; }
-  rs() { LOW=""; REMIND=""; REMTXT=""; DEPS=""; FINISHED=""; PENDING=""; DESKTXT=""; }
+  rs() { LOW=""; LDESK=""; REMIND=""; REMTXT=""; DEPS=""; FINISHED=""; PENDING=""; DESKTXT=""; }
   c() { local want=$1 name=$2 got; shift 2; rs; "$@" > "$d/o" 2>&1; got=$(cat "$d/o")
     case "$got" in "$want"*) echo "ok      $name";; *) echo "FAILED  $name: got: $got"; bad=1;; esac; }
   is() { [ "$1" = "$2" ] && echo "ok      $3" || { echo "FAILED  $3: got '$1', want '$2'"; bad=1; }; }
@@ -203,9 +207,15 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "FAIL C16 lanes-low: 3 building lanes for 0 min (under 5; red at 30 min) -> Lead: start lanes" "C16: 3 lanes (one archived, one quiet 2 h): FAIL for the Lead" c16 "$d/s3.json" "$E" ""
   is "$LOW" "lanes-low $E" "C16: the stamp records lanes-low <first epoch>"
   c "FAIL C16 lanes-low: 3 building lanes for 29 min" "C16: under 5 for 29 min: still yellow" c16 "$d/s3.json" "$E" "enforcer x: 1 FAIL lanes-low $((E - 1740))"
-  c "FAIL C16 red lanes-low: 3 building lanes for 30 min (under 5) -> founder desk: ask the founder to say \"start lanes\"" "C16: under 5 for 30 min: red" c16 "$d/s3.json" "$E" "lanes-low $((E - 1800))"
+  c "FAIL C16 red lanes-low: under 5 building lanes for 30 min -> founder desk: 3 building: ask the founder to say \"start lanes\"" "C16: under 5 for 30 min: red, the count after the arrow" c16 "$d/s3.json" "$E" "lanes-low $((E - 1800))"
   case "$DESKTXT" in *'"start lanes"'*) echo "ok      C16 red: a DESK line asks for start lanes";; *) echo "FAILED  C16 DESK text: $DESKTXT"; bad=1;; esac
-  is "$LOW" "lanes-low $((E - 1800))" "C16: the first epoch is carried, not reset"
+  is "$LOW|$LDESK" "lanes-low $((E - 1800))|lanes-desk $E" "C16: the first epoch is carried, the desk time recorded"
+  c "FAIL C16 red lanes-low" "C16: 15 min later, still red" c16 "$d/s3.json" $((E + 900)) "lanes-low $((E - 1800)) lanes-desk $E"
+  is "$DESKTXT|$LDESK" "|lanes-desk $E" "C16: no second DESK line inside the hour (review of #4613)"
+  c "FAIL C16 red lanes-low" "C16: an hour later" c16 "$d/s3.json" $((E + 3600)) "lanes-low $((E - 1800)) lanes-desk $E"
+  case "$DESKTXT" in *'"start lanes"'*) echo "ok      C16: the DESK line again after 60 min";; *) echo "FAILED  C16 DESK after 60 min: $DESKTXT"; bad=1;; esac
+  ses "l1|Leaderboard lane|true|false|0" "l2|CTOR lane|true|false|0" "l3|a|true|false|0" "l4|b|true|false|0" "l5||true|false|0" "x1|Lead 4 standby|true|false|0" > "$d/sw.json"
+  c "FAIL C16 lanes-low: 4 building lanes" "C16: Leaderboard/CTOR titles are lanes, an untitled session and Lead 4 are not" c16 "$d/sw.json" "$E" ""
   c "PASS C16 lanes-low: 5 building" "C16: back to 5: PASS, the low mark dropped" c16 "$d/s5.json" "$E" "lanes-low $((E - 1800))"; is "$LOW" "" "C16: no lanes-low in the stamp once 5 build"
   echo 'not json' > "$d/bad.json"; c "FAIL C16 lanes-low: unreadable" "C16: unreadable sessions: FAIL, never a silent PASS" c16 "$d/bad.json" "$E" ""
 
@@ -231,6 +241,8 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
     c "FAIL C18 red outside-deps: overdue: 1 Alpha" "C18: next day: red again (daily)" c18 "$R/outside-deps-watch.py" "$d/deps.md" $((E + 86400)) "deps-pushed 2026-12-02"
     c "FAIL C18 outside-deps: overdue: 1 Alpha; due within 2 days: 2 Beta (decision 04 Dec) (the founder's push comes at 09:00 IST)" "C18: 08:00: FAIL, the push waits for 09:00" \
       c18 "$R/outside-deps-watch.py" "$d/deps.md" $((E - 7200)) ""
+    printf '%s\n|---|---|---|---|---|---|---|---|\n%s\n' "$h" '| 5 | Ep[s]ilon (x) · a | x | y | started 20 Nov | founder | open | 30 Nov · fb |' > "$d/deps-re.md"
+    c "FAIL C18 red outside-deps: overdue: 5 Ep[s]ilon (x) -> founder" "C18: a provider name with [ and ( is listed once (fixed-string match), not again as due within 2 days" c18 "$R/outside-deps-watch.py" "$d/deps-re.md" "$E" ""
     c "PASS C18 outside-deps: no outside dependency" "C18: a date 18 days out: PASS" c18 "$R/outside-deps-watch.py" "$d/deps-ok.md" "$E" ""
     c "FAIL C18 outside-deps: unreadable" "C18: missing register: FAIL" c18 "$R/outside-deps-watch.py" "$d/none.md" "$E" ""
 
@@ -253,6 +265,8 @@ if [ "$SELF" -eq 1 ]; then   # fake Lead copies under $TMPDIR; prints one ok/FAI
   c "PASS C20 disk-25: 30 GB free (25 or more); no finished Enforcer session" "C20: nothing to archive: PASS" c20 30 "$d/se0.json" "$E"
   c "PASS C20 disk-25: 30 GB free (25 or more); finished Enforcer sessions unreadable" "C20: unreadable sessions: the disk still decides" c20 30 "$d/bad.json" "$E"
   c "FAIL C20 disk-25: unreadable: free disk" "C20: no df answer: FAIL" c20 "" "$d/se.json" "$E"
+  pt=$(grep -vF 'portability guard' "$0" | grep -nE "sed [^|]*s/.*\\\\[tn][^a-z]*/" | head -1)   # portability guard: BSD sed writes \t and \n in a replacement as t and n
+  [ -z "$pt" ] && echo "ok      portable: no sed replacement uses \\t or \\n" || { echo "FAILED  portable: a sed replacement uses \\t or \\n (BSD sed on the Mac): $pt"; bad=1; }   # portability guard
   ro=$(grep -vF 'read-only guard' "$0" "$(dirname "$0")/SKILL.md" 2>/dev/null | grep -E 'archive_session|ARCHIVE[=:]')   # read-only guard (founder 2 Dec, "Yes, keep read-only")
   [ -z "$ro" ] && echo "ok      read-only: no archive step in the script or SKILL.md" || { echo "FAILED  read-only: an archive step is back: $(head -1 <<<"$ro")"; bad=1; }   # read-only guard
   # SKILL.md beside this script (in the repository): its front matter must parse as YAML (review round 7: a bare ": "
@@ -523,7 +537,7 @@ if [ "$STAMP" -eq 1 ]; then
   par=$(git rev-parse -q --verify 'refs/enforcer/stamp^{commit}' 2>/dev/null)
   et=$(git hash-object -t tree -w /dev/null)
   c=$(GIT_AUTHOR_NAME=enforcer GIT_AUTHOR_EMAIL=enforcer@invalid GIT_COMMITTER_NAME=enforcer GIT_COMMITTER_EMAIL=enforcer@invalid \
-      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${REDS:+ $REDS}")
+      git commit-tree "$et" ${par:+-p "$par"} -m "enforcer $(TZ=Asia/Kolkata /bin/date '+%d %b %H:%M IST') epoch $NOW: $fails FAIL ($reds red)${TOLD:+ $TOLD}${GATE:+ $GATE}${LOW:+ $LOW}${LDESK:+ $LDESK}${REMIND:+ $REMIND}${DEPS:+ $DEPS}${REDS:+ $REDS}")
   if [ -n "$c" ] && git -c "$AUTH" push -q origin "${c}:refs/heads/enforcer/stamp" 2>/dev/null; then st="stamp pushed ${c:0:9}"
   else st="stamp push refused"; fail C00 stamp "refs/heads/enforcer/stamp push refused: the 45-min alarm will not see this run -> Lead: check the token and the ref"; fi
 fi
