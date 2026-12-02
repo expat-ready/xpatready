@@ -2,7 +2,7 @@
 
 current_lead: local_1fa67fc1-7e87-47a8-8ae5-dbe7e160b97e Lead 18 · 2 Dec 11:19 IST (took over from Lead 19 local_527a752e at 210k beyond the start read, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-02 12:25 IST: Lead 18 running (since 11:19). A569-A571 founder rows; 9 lanes started on three gos; #4497 round 5 (ETA ~13:15); #4603 merged; #4610 #4572 #4576 labelled; #3411 full run + re-date. Standby: Lead 20 local_c34997d2. Works 74/110.
+updated: 2026-12-02 12:31 IST: Lead 18 running (since 11:19). A569-A571 founder rows; 9 lanes started on three gos; #4497 round 5 (ETA ~13:15); #4603 merged; #4610 #4572 #4576 #4592 #3861 labelled; #3411 full run + re-date. Standby: Lead 20 local_c34997d2. Works 74/110.
 
 
 ## Earlier hand-overs
