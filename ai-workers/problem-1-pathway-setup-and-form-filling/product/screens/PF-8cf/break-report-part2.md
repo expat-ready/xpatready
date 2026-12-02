@@ -65,3 +65,35 @@ The row's check `tests/check_pf8cf_edge_address.ts 4561` gives 25 passed, 0 fail
   - The only "passes but means something else" case is m1.
 
 Breaker: 1 Major
+
+## Round 2 (diff 3299501..590f11f; :4561 on this head, check 30 passed, 0 failed)
+
+What I attacked: `limitKeyOf` (`sign-in.ts:138-144`), called with 33 address strings, plus the m2 and m3 fixes on :4561.
+
+**M1 (IPv6 rotation): fixed.**
+- These all give `2001:db8:0:0::/64`: `2001:db8::1`, `2001:DB8::2`, `2001:db8:0:0:1::`, `2001:db8::`, `" 2001:db8::3 "` and `2001:0db8:0000:0000::1`.
+- `2001:db8::1:2:3:4:5` gives `2001:db8:0:1::/64` (correct).
+- Zone ids are stripped: `fe80::1%eth0` and `fe80::2%25en0` both give `fe80:0:0:0::/64`.
+- Embedded IPv4 tails: `2001:db8::1.2.3.4` and `1:2:3::4.5.6.7` give the right /64. The zero fill is one group too long when the tail is IPv4, but only the first four groups are kept, so the key is unaffected.
+- Callers: `password` (both the per-address and the per-email-and-address counters) and `code` both use the key. No other sign-in counter reads the raw address.
+- The real address is still what gets recorded. After the reassignment, the variable feeds only the counters; no line writes it.
+
+**r2-m1 (Minor): a /64 is not the most one person can hold.**
+- `2002:0102:0304:1::1` gives `2002:102:304:1::/64`. One IPv4 holder owns the whole 6to4 block `2002:<v4>::/48`, which is 65,536 keys. Free tunnel brokers also hand out /48s (Unconfirmed).
+- Effect: each key still gets 25 tries per 15 minutes, and the 50,000-key cap can still be flushed. The comment marks allocation sizes Unconfirmed, so this is a known residual, not a way around the fix.
+
+**r2-m2 (Minor): some forms are split or merged wrongly. None can be reached behind CloudFront.**
+- Split: `::ffff:1.2.3.4`, `::FFFF:1.2.3.4` and `1.2.3.4` are three different keys.
+- Merged: `0:0:0:0:0:ffff:1.2.3.4`, `::ffff:0102:0304`, `::ffff:0:1.2.3.4`, `::1.2.3.4`, `::5.6.7.8`, `::1` and `::` all share `0:0:0:0::/64`.
+- Malformed strings come back unchanged (`2001:db8::g`, `2001:00db8::1`, `[2001:db8::1]`, `2001:db8::1/64`).
+- Why none is reachable: behind CloudFront the counted hop is written by CloudFront in one form for each viewer, not by the person (Unconfirmed: that form was not checked on AWS). In `none` mode the socket always reports one form for a given client.
+
+**Out of scope, noted only:** the signing door counts by its own `ipOf` (`front-office/signing/door.controller.ts:91`). The spec says the other `req.ip` readers are not this row's.
+
+**m2: fixed.** These all answer `no-cache` on :4561: `/index.html`, `/assets/../index.html`, `/assets/%2e%2e/index.html`, `/INDEX.HTML` and `/index.html?x`.
+
+**m3: fixed.** The check now reads `Referrer-Policy` (`check_pf8cf_edge_address.ts:64-65`).
+
+**m1 (cross-setting check):** left for a deploy-side row, as stated. It is still Minor.
+
+Breaker: no Major

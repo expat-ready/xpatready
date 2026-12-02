@@ -39,3 +39,22 @@ The breaker's m2 (`/index.html` served by the static handler with `public, max-a
 3. The other `req.ip` readers (FO-3's B-12 note) stay on the socket address behind CloudFront, as the row says; they need their own row.
 
 Reviewer: Approve 3299501988342627fee4bf687096959813c7a622
+
+## Round 2 (diff only, P-277): `3299501988342627f..590f11f960d0401a443ab33834b3b0100cd6a12d`
+
+**1 Important, 0 Nit, 0 Pre-existing**
+
+Ran: `check_pf8cf_edge_address.ts 4561` 30 passed, 0 failed; `curl -I :4561/index.html` gives `no-cache`; `limitKeyOf` called directly on 13 forms (short, long, upper case, zone id, `::1`, IPv4-mapped, embedded IPv4): each IPv6 form groups by its first four hextets, and IPv4 or IPv4-mapped addresses come back unchanged.
+
+| Earlier item | Status | Failing case |
+|---|---|---|
+| N1 (comment placement) | Fixed: `settings.ts:72-75`, `PLATFORM_EDGE` now below `PLATFORM_ADDRESS_SUFFIX` | n/a (order only) |
+| Breaker m2 (`/index.html`) | Fixed: `main.ts:261`, the static handler sets `no-cache` on `/index.html` | `check_pf8cf_edge_address.ts:66-67` (red on the round-1 head: `public, max-age=0`) |
+| Breaker m3 (no-referrer not read) | Fixed: `check_pf8cf_edge_address.ts:64-65` reads `Referrer-Policy` | the line goes red if the header is removed |
+| P1 / breaker M1 (IPv6 /64) | The key function is right and tested (`:32-35`); the door's use of it is not tested, see R2-1 | — |
+
+Nothing else moved: the sign-in audit line records no address (`sign-in.ts:194`), so reassigning `address` to the key in `password()` and `code()` changes only the counters, as the PR says.
+
+**R2-1. Important (test proves nothing: the wiring).** `sign-in.ts:199-200` (`password()`) and `:223` (`code()`) call `limitKeyOf`. No check drives the door with IPv6 addresses: `check_pf8cf_edge_address.ts:32-35` call `limitKeyOf` alone, and `check_pf4bs_sign_in.ts` uses IPv4 only (no `2001:db8`/`limitKeyOf` in `tests/` other than the four pure lines). Failing case: delete both `address = limitKeyOf(address);` lines and the `limitKeyOf` in `pair`. All 30 + 49 checks still pass, yet M1 is back (each IPv6 address opens a fresh counter). This is a sign-in fix on a risky PR (REVIEW.md §5), so the claim "the limits count an IPv6 /64 as one" needs a test that goes red. Fix: in `check_pf4bs_sign_in.ts`, next to its per-address block (`:171-176`, it already sends `X-Forwarded-For` through `from`), send `LIMITS.address` refused tries from `2001:db8::1` … `2001:db8::25`. Then `2001:db8::99` must get 429 `TOO_MANY_TRIES`, and `2001:db8:0:1::1` must still sign in (200). Add one wrong code from inside that /64 to cover `code()`'s path too, or say why one door covers both.
+
+Reviewer: Block 590f11f960d0401a443ab33834b3b0100cd6a12d

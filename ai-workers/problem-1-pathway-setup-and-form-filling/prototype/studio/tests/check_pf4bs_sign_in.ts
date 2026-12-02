@@ -174,6 +174,12 @@ try {
   for (let i = 0; i < SI.LIMITS.address; i++) await signIn(`nobody${i}@example.com`, "x", noisy);
   const slow = await signIn(T.email, SAMPLE_PW, noisy), other = await signIn(T.email, SAMPLE_PW, "192.0.2.51");
   ok(`PF-4bs DW3 fail: ${SI.LIMITS.address} refused tries from one address → 429 TOO_MANY_TRIES there; another address (its own last X-Forwarded-For hop) signs in`, slow.status === 429 && slow.body.code === "TOO_MANY_TRIES" && slow.body.detail === SI.SIGN_IN_WORDS.slow && other.status === 200, [slow.body, other.status]);
+  // PF-8cf part 2 (break M1, review R2-1): through the door, an IPv6 /64 counts as one address (CloudFront brings IPv6)
+  nextWindow();
+  for (let i = 0; i < SI.LIMITS.address; i++) await signIn(`nobody6-${i}@example.com`, "x", `2001:db8::${(i + 1).toString(16)}`);
+  const sixSlow = await signIn(T.email, SAMPLE_PW, "2001:db8::99"), sixOther = await signIn(T.email, SAMPLE_PW, "2001:db8:0:1::1");
+  ok(`PF-8cf DW3 fail (break M1): ${SI.LIMITS.address} refused tries from ${SI.LIMITS.address} addresses in one IPv6 /64 → 429 TOO_MANY_TRIES for a new address in it; another /64 signs in`, sixSlow.status === 429 && sixSlow.body.code === "TOO_MANY_TRIES" && sixOther.status === 200, [sixSlow.status, sixSlow.body, sixOther.status]);
+  nextWindow();
   const { signInAddressOf } = await import("../api/src/platform/identity/session/routes.ts");
   ok("PF-4bs DW3 pass: the address is the last X-Forwarded-For hop, else the socket's", signInAddressOf({ headers: { "x-forwarded-for": "10.0.0.1, 192.0.2.9" }, ip: "10.1.1.1" }) === "192.0.2.9" && signInAddressOf({ headers: {}, ip: "10.1.1.1" }) === "10.1.1.1");
   nextWindow();
