@@ -23,6 +23,7 @@ const { ok, summary } = recorder();
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
 const run = Date.now().toString(36);
+const FROM = `198.18.${randomBytes(1)[0]}.${1 + (randomBytes(1)[0] % 254)}`;
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
 await seedSampleFirms(db);
 const R = sql(`select email from platform_staff where actor_id = 'user-R'`);
@@ -65,7 +66,9 @@ const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headl
 const errors: string[] = [];
 const seen: { page: Page; method: string; path: string; body: string | null; auth: boolean }[] = [];
 async function newPage(width = 1440): Promise<Page> {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
+  // Each run is its own address to the door's per-address limit (the last X-Forwarded-For hop), so a second run on the same
+  // copy within 15 minutes is not refused as "too many tries" by the first one's wrong passwords.
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": FROM } }), p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(String(e)));
   p.on("request", (r: Request) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/")) seen.push({ page: p, method: r.method(), path: u.pathname, body: r.postData(), auth: !!r.headers().authorization }); });
   return p;
@@ -106,7 +109,7 @@ try {
   // ------------------------------------------------------------------- right password → set-up step with the key as text
   await typePassword(p, who, LOCAL_SAMPLE_PASSWORD);
   await p.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 });
-  const key = (await p.locator("[data-set-up-key]").innerText()).replace(/\s/g, "");
+  const key = (await p.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, "");
   const href = await p.locator("[data-otpauth]").getAttribute("href");
   ok("PF-4bs 3a pass: the right password on a first sign-in shows the set-up step: the key as text and an otpauth:// link, no QR image",
     /^[A-Z2-7]{16,}$/.test(key) && !!href?.startsWith("otpauth://totp/") && href.includes(`secret=${key}`) && (await p.locator('[data-password-sign-in] img, [data-password-sign-in] canvas').count()) === 0, { key, href });
@@ -124,7 +127,7 @@ try {
   await p.locator("[data-code-field]").fill(bad); await p.getByRole("button", { name: "Finish set-up" }).click();
   await p.waitForFunction((w) => document.querySelector("[data-sign-in-error]")?.textContent?.trim() === w, SIGN_IN_WORDS.code, { timeout: 15_000 });
   ok("PF-4bs 3a fail: a wrong code shows the door's words and stays on the set-up step with the same key, signed out",
-    (await p.locator('[data-step="set-up"]').count()) === 1 && (await p.locator("[data-set-up-key]").innerText()).replace(/\s/g, "") === key && !(await kept(p)).includes("xr-staff-session"));
+    (await p.locator('[data-step="set-up"]').count()) === 1 && (await p.locator("[data-set-up-key] [aria-hidden]").innerText()).replace(/\s/g, "") === key && !(await kept(p)).includes("xr-staff-session"));
 
   // the right code → signed in
   const c1 = step(); await p.locator("[data-code-field]").fill(totp(secret, c1)); await p.getByRole("button", { name: "Finish set-up" }).click();
@@ -164,6 +167,39 @@ try {
   await t.locator('[data-step="password"] [data-sign-in-error]').waitFor({ timeout: 15_000 });
   ok("PF-4bs 3a fail: a tampered attempt is refused, and the page returns to the password step with the door's words, signed out",
     (await errorText(t)) === SIGN_IN_WORDS.refused && !(await kept(t)).includes("xr-staff-session"), await errorText(t));
+
+  // ------------------------------------------------------------------- a tab already holding a session (review I1, I2)
+  // The tab holds a live token, /me answers 503, so the card shows in place of the page with the frame's reason.
+  const held = await apiSignIn(R);
+  const h = await newPage();
+  await h.context().addInitScript((t) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, held);
+  await h.route("**/api/platform/me", (r) => r.fulfill({ status: 503, contentType: "application/problem+json", body: JSON.stringify({ title: "Unavailable", detail: "PF-4bs 3a test: who-is-signed-in is down." }) }));
+  await h.goto(`${BASE}/account`); await h.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+  const reasonAt = await h.locator("[data-sign-in-card-failed]").count(), inStandIn = await h.locator("[data-stand-in-sign-in]").getByText("who-is-signed-in is down").count();
+  ok("PF-4bs 3a (review I1) pass: the frame's reason shows once at card level, above both forms", reasonAt === 1 && (await h.getByText("who-is-signed-in is down").count()) === 1, { reasonAt });
+  ok("PF-4bs 3a (review I1) fail: the frame's reason is never inside the local stand-in's section", inStandIn === 0);
+  const storedBefore = await h.evaluate(() => sessionStorage.getItem("xr-staff-session"));
+  await typePassword(h, who, wrong); await h.locator("[data-sign-in-error]").waitFor({ timeout: 15_000 });
+  await typePassword(h, who, LOCAL_SAMPLE_PASSWORD); await h.locator('[data-step="code"]').waitFor({ timeout: 15_000 });
+  await h.locator("[data-code-field]").fill(bad); await h.getByRole("button", { name: "Verify" }).click();
+  await h.waitForFunction((w) => document.querySelector("[data-sign-in-error]")?.textContent?.trim() === w, SIGN_IN_WORDS.code, { timeout: 15_000 });
+  const sent = [...doors(h, "sign-in"), ...doors(h, "sign-in/code")];
+  ok("PF-4bs 3a (review I2) pass: with a session held, a wrong password and a wrong code are each sent with no bearer token",
+    doors(h, "sign-in").length === 2 && doors(h, "sign-in/code").length === 1 && sent.every((x) => !x.auth), sent.map((x) => [x.path, x.auth]));
+  ok("PF-4bs 3a (review I2) fail: those refusals never end or change the session the tab holds",
+    (await h.evaluate(() => sessionStorage.getItem("xr-staff-session"))) === storedBefore && storedBefore !== null);
+
+  // ------------------------------------------------------------------- the attempt ended by the server: back to the password
+  for (const [what, status, code, words] of [["expired", 401, "ATTEMPT_EXPIRED", "That took too long. Start again."], ["too many tries", 429, "TOO_MANY_TRIES", "Too many wrong codes. Wait 15 minutes, then sign in again."]] as const) {
+    const e = await newPage(); await e.goto(`${BASE}/account`);
+    await e.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+    await e.route("**/api/platform/session/sign-in/code", (r) => r.fulfill({ status, contentType: "application/problem+json", body: JSON.stringify({ title: "Refused", detail: words, code }) }));
+    await typePassword(e, who, LOCAL_SAMPLE_PASSWORD); await e.locator('[data-step="code"]').waitFor({ timeout: 15_000 });
+    await e.locator("[data-code-field]").fill("123456"); await e.getByRole("button", { name: "Verify" }).click();
+    await e.locator('[data-step="password"] [data-sign-in-error]').waitFor({ timeout: 15_000 });
+    ok(`PF-4bs 3a: an attempt the server ends (${what}, ${status} ${code}) returns to the password step with its words, the email kept, signed out`,
+      (await errorText(e)) === words && (await e.getByLabel("Email", { exact: true }).inputValue()) === who && !(await kept(e)).includes("xr-staff-session"), await errorText(e));
+  }
 
   // ------------------------------------------------------------------- the stand-in below still signs in (the demo's way)
   const s = await newPage(); await s.goto(`${BASE}/account`);

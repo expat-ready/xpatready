@@ -96,13 +96,13 @@ export function PasswordSignIn({ headingLevel = 2, onSignedIn }: { headingLevel?
               <li>In your authenticator app, choose to add an account by typing a key.</li>
               <li>Type this key (spaces don't matter):
                 <span className="mt-1 flex flex-wrap items-center gap-2">
-                  <code className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm tracking-wider" data-set-up-key aria-label={`Key: ${stage.key.split("").join(" ")}`}>{grouped(stage.key)}</code>
+                  <code className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm tracking-wider" data-set-up-key><span aria-hidden>{grouped(stage.key)}</span><span className="sr-only">{stage.key.split("").join(" ")}</span></code>
                   <Button type="button" variant="secondary" size="sm" onClick={() => void copyKey(stage.key!)}>{copied ? "Key copied" : "Copy key"}</Button>
                 </span>
               </li>
               <li>Type the 6-digit code the app then shows.</li>
             </ol>
-            {stage.otpauth ? <p>On this phone? <a className="text-text-link underline" href={stage.otpauth} data-otpauth>Open the key in your authenticator app</a>.</p> : null}
+            {stage.otpauth?.startsWith("otpauth://") ? <p>On this phone? <a className="text-text-link underline" href={stage.otpauth} data-otpauth>Open the key in your authenticator app</a>.</p> : null}
             <p className="text-text-muted">If you started this before and didn't finish, use this key: an earlier ExpatReady entry in your app may not work.</p>
           </div>
         ) : <p className="mt-1 text-sm text-text-muted">Open your authenticator app and type the code it shows for ExpatReady.</p>}
