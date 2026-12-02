@@ -201,3 +201,14 @@ Scope: f9adaeeb3 (the last Approve) to e37b4214e. This covers 6ded6fe12 (records
 
 Verdict: Approve e37b4214e3048048fdcf0b0ba7d493ec83b7c735
 Reviewer: Approve e37b4214e3048048fdcf0b0ba7d493ec83b7c735
+
+## Round 9 (diff-only, e8ef9a6ae)
+
+Diff read: `git diff 6a149db45 e8ef9a6ae` (the merge 6a149db45 had no conflict and was not reviewed). 0 Important, 1 Nit, 0 Pre-existing.
+
+* Behaviour unchanged. `saved-view-lists.ts:75-76`: the `pipeline` literal maps the same values as before (INDIVIDUAL or CORPORATE, anything else gives 0, so the stage part is dropped). `filter.ts:92`: the `as` cast only changes the type, not the value. `check()` gains `empty?: boolean`, which matches `ports/saved-views.ts:32` and the `return { filter, dropped, empty }` at line 98.
+* Rename `fo.leads` to `fo.sales.leads` and `fo.prospects` to `fo.sales.prospects`: no code in api, web, ports or tests uses the old names. The one exception is `tests/check_pf22a_custom_schema.ts:199`, a raw SQL value in a test that list_kind cannot be changed, which is fine. No migration or seed writes `plat_saved_view` rows, so no stored data depends on the old names.
+* **Nit 1 (stale contract words), symptom:** `screens/PF-22v/pr-3861-body.md:19`, `screens/PF-22s/concept-draft.md:71` and `screens/PF-22s/design/draft-views-menu.html:44` (and BACKLOG PF-22v row) still name `fo.leads`/`fo.prospects`. The Views menu built from the PF-22s concept would ask for `?list=fo.leads` and be refused as an unknown list. Fix: update the PR body now, and note the new kind names in PF-22s before that part is built.
+
+Verdict: Approve e8ef9a6ae93a2512fe4005370fb1fcbfa702c0cd
+Reviewer: Approve e8ef9a6ae93a2512fe4005370fb1fcbfa702c0cd
