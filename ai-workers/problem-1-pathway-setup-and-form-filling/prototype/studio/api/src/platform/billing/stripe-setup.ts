@@ -20,6 +20,7 @@
 import Stripe from "stripe";
 import { fileURLToPath } from "node:url";
 import { ensurePortalConfiguration } from "./stripe.ts";
+import { PORTAL_FEATURES } from "../../../../ports/billing.ts";
 
 export type Interval = "month" | "year";
 export type PlanRow = { code: string; name: string; monthlyPriceCents: number | null; yearlyPriceCents: number | null; currency: string };
@@ -34,7 +35,7 @@ export const lookupKey = (code: string, interval: Interval) => `xr-plan-${code}-
 /** A test key, or the reason it is refused. Checked before the library is even made. */
 export function keyProblem(key: string | undefined): string | null {
   if (!key) return "no key: set STRIPE_TEST_SECRET_KEY (or PLATFORM_STRIPE_SECRET_KEY) to a test-mode key";
-  if (/^(sk|rk)_live_/.test(key)) return "a live key is refused: the set-up script runs on test-mode keys only";
+  if (/^(sk|rk)_live_/.test(key)) return "a live key is refused: test-mode keys only";
   if (!/^(sk|rk)_test_[A-Za-z0-9]{8,255}$/.test(key)) return "not a Stripe test key (sk_test_… or rk_test_…)";
   return null;
 }
@@ -66,14 +67,30 @@ export function priceProblems(p: Stripe.Price, w: Want): string[] {
   return out;
 }
 
-/** Why the portal configuration is not PORTAL_FEATURES (empty: it is). Plan switching there would skip checkDowngrade. */
+/** What each PORTAL_FEATURES setting is, in plain words, and why it matters (a problem line names both). */
+const PORTAL_WORDS: Record<keyof typeof PORTAL_FEATURES, { name: string; why: string }> = {
+  subscription_update: { name: "plan switching", why: "a plan change there would skip checkDowngrade: PF-16, SA-3-58" },
+  payment_method_update: { name: "card update", why: "the firm updates its card in the portal" },
+  invoice_history: { name: "invoice history", why: "the firm reads its invoices in the portal" },
+  subscription_cancel: { name: "cancel", why: "cancel takes effect at period end, never at once" },
+  customer_update: { name: "customer update", why: "the billing address sets the tax Stripe Tax charges; it is changed on our screens only" },
+};
+
+/** Why the portal configuration is not PORTAL_FEATURES (empty: it is). Every setting of PORTAL_FEATURES is compared, so a
+ *  setting added there is checked here too; plus a deactivated configuration. */
 export function portalProblems(c: Stripe.BillingPortal.Configuration): string[] {
-  const f = c.features, out: string[] = [];
+  const out: string[] = [], f = c.features as unknown as Record<string, Record<string, unknown> | undefined>;
   if (!c.active) out.push("the configuration is deactivated");
-  if (f.subscription_update?.enabled) out.push("plan switching is on (it must be off: PF-16, SA-3-58)");
-  if (!f.subscription_cancel?.enabled || f.subscription_cancel.mode !== "at_period_end") out.push("cancel is not 'at period end'");
-  if (!f.payment_method_update?.enabled) out.push("card update is off");
-  if (!f.invoice_history?.enabled) out.push("invoice history is off");
+  for (const [feature, want] of Object.entries(PORTAL_FEATURES) as Array<[keyof typeof PORTAL_FEATURES, Record<string, unknown>]>) {
+    const w = PORTAL_WORDS[feature];
+    for (const [k, v] of Object.entries(want)) {
+      const got = f[feature]?.[k];
+      if (got === v) continue;
+      out.push(k === "enabled"
+        ? `${w.name} is ${got === undefined ? "not set" : got === true ? "on" : got === false ? "off" : JSON.stringify(got)}, it must be ${v ? "on" : "off"} (${w.why})`
+        : `${w.name} ${k} is ${JSON.stringify(got ?? null)}, not ${JSON.stringify(v)}${v === "at_period_end" ? " ('at period end')" : ""} (${w.why})`);
+    }
+  }
   return out;
 }
 
