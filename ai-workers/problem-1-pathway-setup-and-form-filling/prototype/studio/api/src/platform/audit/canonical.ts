@@ -1,6 +1,6 @@
 // AUD-1c part 1 (map row 97; SA-11-4, AG-13-42): one audit line's canonical form, 'xr-audit-chain/1', and its hash.
 // Written twice, here and as SQL (aud_event_canonical and aud_event_canonical_json, migration
-// 20261202030000_audit__aud1c_hash_chain); tests/check_aud1c_chain.ts pins both on one shared vector and on random lines.
+// 20261202053000_audit__aud1c_hash_chain); tests/check_aud1c_chain.ts pins both on one shared vector and on random lines.
 // entry_hash = SHA-256(prev_hash || UTF-8(canonicalLine(line))), prev_hash = the chain head's entry_hash (32 zero bytes
 // for a chain's first line).
 //
