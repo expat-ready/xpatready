@@ -21,7 +21,7 @@
 # Rule (b) is a tripwire, not a wall: a key encoded on purpose ("agent\/x", a join, a computed constant) passes it, as a
 # status can be forged (header below); the Lead's read and the reviewer remain the boundary (break round 2 m1).
 # Such a PR is read when a PR comment has a line, alone on it (a trailing full stop allowed), naming the FULL head SHA:
-#   Lead read the diff: <the head's 40 hex characters>      (the in-copy hook's form, lead-read-guard.sh, P-637)
+#   Lead read the diff: <the head's 40 hex characters>      (the form of the in-copy hook lead-read-guard.sh, retired by LR-155; P-637)
 # ("Lead read: OK <40 hex>" counts the same; a short SHA does not: a commit can be ground
 # to match a 7 or 9 character prefix, break M3). Counted only from a writer (OWNER, MEMBER, COLLABORATOR) and, when the
 # repository variable LEAD_LOGINS (logins, separated by spaces or commas, any case) is set, only from those logins and

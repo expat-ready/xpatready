@@ -7,8 +7,9 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { CSW1_PART2 } from "./runtime/sample-firms.ts";
 import { firmScope, FirmScopeError, inFirm } from "../api/src/platform/firm-scope.ts";
 import { readSampleFirms, seedSampleFirms, unmatchedCaseFirmKeys } from "../api/src/platform/seed-sample-firms.ts";
 import { readSetting, readSettings, registerSetting, SettingRefused, writeSetting } from "../api/src/platform/settings.ts";
@@ -72,14 +73,21 @@ try {
       ('${u(12)}', '${W}', '${CMB}', 'user-P', 'user-S', 'sample-solo', 'C-2026-00001');
     insert into audit_event (id, workspace_id, actor, action, entity, summary) values (gen_random_uuid(), '${W}', 'user-R', 'case.open', 'runtime_case', 'Sample');`);
   const before = sql(DEMO, `select (select count(*) from runtime_case) || ':' || (select count(*) from audit_event) || ':' || (select string_agg(firm_key || '/' || case_number, ',' order by id) from runtime_case)`);
-  for (const d of all.filter((x) => x >= NEW)) psql(DEMO, ["-f", join(MIG, d, "migration.sql")]);
+  // CS-W1 part 2 (20261126160000) makes the firm required; this suite's part-1-era checks (the seed matching the cases'
+  // firm keys, a case with no platform firm named) run on the migrations before it; part 2 has its own suite check_csw1_part2.ts.
+  for (const d of all.filter((x) => x >= NEW && x < CSW1_PART2)) psql(DEMO, ["-f", join(MIG, d, "migration.sql")]);
   ok("PF-3 pass: the migration applies to a demo-data copy and leaves its rows as they were", sql(DEMO, `select (select count(*) from runtime_case) || ':' || (select count(*) from audit_event) || ':' || (select string_agg(firm_key || '/' || case_number, ',' order by id) from runtime_case)`) === before, before);
-  ok("PF-3 pass: migrate diff after it on the demo-data copy names no PF-3 table or type", platformDiff(DEMO).length === 0, platformDiff(DEMO));
+  // The demo copy stops before CS-W1 part 2, so a later migration's own tables and types are absent here by design (PF-26
+  // part 2's platform_person_export, re-stamped after it): left out of this diff by name. The empty database above gets
+  // every migration and its diff still names them all.
+  const notOnDemo = all.filter((x) => x >= CSW1_PART2).flatMap((d) => [...readFileSync(join(MIG, d, "migration.sql"), "utf8").matchAll(/CREATE\s+(?:TABLE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?/gi)].map((m) => m[1]));
+  const demoDiff = platformDiff(DEMO).filter((l) => !notOnDemo.some((n) => new RegExp(`\\b${n}\\b`).test(l)));
+  ok("PF-3 pass: migrate diff after it on the demo-data copy names no PF-3 table or type (tables and types of migrations not applied here left out)", demoDiff.length === 0, demoDiff);
 
   // ------------------------------------------------------------------------------------------------- catalogues (data)
   // Keys later rows add to the catalogue (P-601; Lead B on #1753): Appendix C is asserted exactly for SA-06's own keys, and
   // each adding row asserts its own rows exactly. A row that adds keys extends this list (never a wider filter).
-  const ADDED_BY_LATER_ROWS = ["agent/complaint:", "agent/identity-check:", "agent/conflict:"];   // PF-21: agent/complaint:record, agent/complaint:read; FO-13i: agent/identity-check:record; FO-13c: agent/conflict:check
+  const ADDED_BY_LATER_ROWS = ["agent/complaint:", "agent/identity-check:", "agent/conflict:", "agent/custom-field:"];   // PF-21: agent/complaint:record, agent/complaint:read; FO-13i: agent/identity-check:record; FO-13c: agent/conflict:check; PF-22a: agent/custom-field:manage
   const laterKeys = ADDED_BY_LATER_ROWS.map((p) => `permission_key not like '${p}%'`).join(" and ");
   const perRole = sql(DEMO, `select string_agg(role || ':' || n, ',' order by role) from (select role::text, count(*) n from platform_role_permission where ${laterKeys} group by role) x`);
   ok("PF-3 pass: the starter roles' keys per role equal SA-06 v3.15 Appendix C (Owner 231, Admin 213, Case Manager 145, Case Officer 99, Billing / Finance 46, Read-only 40)",

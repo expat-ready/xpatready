@@ -8,6 +8,8 @@ import { PaymentListPage } from "./payments/list";
 import { GettingPaidPage } from "./settings/getting-paid";
 import { TrustHomePage } from "./trust/home";
 import { PartyMoneyPage } from "./trust/party";
+import { TrustRequestPage } from "./trust/requests/detail";
+import { ExportsPage } from "./exports/page";
 
 export const routes: ModuleRoute[] = [
   { path: "/money/invoices", element: <InvoiceListPage /> },
@@ -17,4 +19,6 @@ export const routes: ModuleRoute[] = [
   { path: "/money/settings/getting-paid", element: <GettingPaidPage /> },   // FO-7s2 part 1
   { path: "/money/trust", element: <TrustHomePage /> },   // FO-7s3b part 1
   { path: "/money/parties/:kind/:id", element: <PartyMoneyPage /> },
+  { path: "/money/trust/requests/:id", element: <TrustRequestPage /> },   // FO-7s3a part 3
+  { path: "/money/exports", element: <ExportsPage /> },   // FO-7s5
 ];

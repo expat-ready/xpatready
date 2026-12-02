@@ -18,7 +18,7 @@
 //   zsh studio/tools/isolated.sh pf18ns 4731 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf18ns_bell_browser.ts 4731 xr_studio_pf18ns
 import "reflect-metadata";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -26,6 +26,7 @@ import { PrismaClient } from "@prisma/client";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4731), process.argv[3] ?? "xr_studio_pf18ns"];
@@ -74,7 +75,7 @@ sql(`delete from msg_notification where staff_id in ('${O}', '${R}')`);
 sql(`delete from platform_notification_preference where staff_id in ('${O}', '${R}')`);   // back to the defaults (in-app on), whatever another suite switched
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const SLOW = Number(process.env.PF18NS_CPU_SLOW ?? 1);
 const tab = async (token: string, width = 1440) => {

@@ -8,7 +8,7 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@prisma/client";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { eraserCases } from "../ports/contracts/erasure-port.contract.ts";
@@ -164,12 +164,61 @@ try {
     select gen_random_uuid(), workspace_id, now(), actor_type, '${A}', 'seed:pf21d-fo', 'fo.lead.created', 'fo_lead', '${B1.lead}', 'Sample line', '{"email":"b1.pf21dfo@example.com"}'::jsonb from audit_event where firm_id = '${A}' limit 1`);
   const b1 = await erase({ requestId: uuid(), firmId: A, personId: B1.p });
   ok("PF-21d 2b fail (break B1): an activity line keyed on the person's lead (their email in its detail) keeps the answer KEPT activity_log, never ERASED", b1.outcome === "KEPT" && /activity log lines \(7 years\) 1/.test(b1.note), b1);
+  // R2-m1: an email with a quote, held in an activity line keyed on nothing of theirs (jsonb escapes it), still counts.
+  const Q1 = one(`insert into fo_person (firm_id, given_names, family_name, email, phone_readable, created_by, updated_at) values ('${A}', 'Quote', 'Sample', 'quo"te.pf21dfo@example.com', false, 'seed:pf21d-fo', now()) returning id`);
+  sql(`insert into audit_event (id, workspace_id, at, actor_type, firm_id, actor, action, entity, entity_key, summary, detail)
+    select gen_random_uuid(), workspace_id, now(), actor_type, '${A}', 'seed:pf21d-fo', 'fo.other', 'fo_other', 'elsewhere', 'Sample line', jsonb_build_object('email', 'quo"te.pf21dfo@example.com') from audit_event where firm_id = '${A}' limit 1`);
+  const q1 = await erase({ requestId: uuid(), firmId: A, personId: Q1 });
+  ok("PF-21d 2b fail (R2-m1): an email with a quote, escaped in an activity line's detail, still keeps the answer KEPT activity_log", q1.outcome === "KEPT" && /activity log lines/.test(q1.note), q1);
   // B2: a row another module's eraser answers for (the case side's client) keeps the answer KEPT until that eraser exists.
   const B2 = seed(A, "b2.pf21dfo@example.com", false);
   sql(`insert into case_client (id, workspace_id, firm_key, client_number, display_name, display_kind, created_by, firm_id, fo_person_id)
     select gen_random_uuid(), (select id from workspace limit 1), 'sample-firm', 900001, 'Sample Client', 'PERSON', 'seed', '${A}', '${B2.p}' returning id`);
   const b2 = await erase({ requestId: uuid(), firmId: A, personId: B2.p });
-  ok("PF-21d 2b fail (break B2): a case-side client row of the person keeps the answer KEPT awaiting_other_eraser, never ERASED", b2.outcome === "KEPT" && /Kept \(waiting for another module's eraser\): case or complaint rows 1/.test(b2.note), b2);
+  ok("PF-21d 2b fail (break B2): a case-side client row of the person keeps the answer KEPT awaiting_other_eraser, never ERASED", b2.outcome === "KEPT" && /Kept \(waiting for another module's eraser\): case, complaint or export rows 1/.test(b2.note), b2);
+  // B2 for PF-26 part 2 (#3733 round 6, I1): a READY one-person export still holds a full copy of the person's data in its
+  // file until the platform's eraser (part 2c) deletes it: KEPT awaiting_other_eraser, never ERASED. An EXPIRED one's file
+  // is gone: not counted.
+  const exportRow = (p: string, state: "READY" | "EXPIRED", records: string[] = [p]) => { const id = uuid(); sql(`insert into platform_person_export (id, firm_id, person_id, requested_by, reason, state, records, file_key, sha256, size_bytes, expires_at, finished_at)
+    values ('${id}', '${A}', '${p}', '${hostId}', 'Sample reason', '${state}', array[${records.map((r) => `'${r}'`).join(", ")}]::uuid[], 'person-export/${id}/${uuid()}.json', repeat('a', 64), 10, now() + interval '7 days', now())`); };
+  const EXR = seed(A, "exr.pf21dfo@example.com", false), EXE = seed(A, "exe.pf21dfo@example.com", false);
+  exportRow(EXR.p, "READY"); exportRow(EXE.p, "EXPIRED");
+  const exr = await erase({ requestId: uuid(), firmId: A, personId: EXR.p }), exe = await erase({ requestId: uuid(), firmId: A, personId: EXE.p });
+  ok("PF-21d 2b fail (break B2, PF-26): a READY person export of the person keeps the answer KEPT awaiting_other_eraser (its file holds their data), never ERASED", exr.outcome === "KEPT" && /case, complaint or export rows 1/.test(exr.note), exr);
+  ok("PF-21d 2b pass (break B2, PF-26): an EXPIRED person export (its file deleted) does not hold the answer back", !/waiting for another module's eraser/.test(exe.note), exe);
+  // #3733 round 7: an export holds every record it read (its `records`), not only its person. Breaker N1: after a merge is
+  // undone, the survivor's READY export still holds the split-off record's data, so erasing that record is KEPT. Reviewer
+  // Nit 2: a READY export of a record later merged into the person is counted when the person is erased.
+  const UNS = seed(A, "uns.pf21dfo@example.com", false), UNL = seed(A, "unl.pf21dfo@example.com", false);
+  exportRow(UNS.p, "READY", [UNS.p, UNL.p]);   // made while UNL was merged into UNS; the merge was then undone
+  const unl = await erase({ requestId: uuid(), firmId: A, personId: UNL.p });
+  ok("PF-21d 2b fail (break B2, PF-26; #3733 round 7 N1): a READY export of another record that read this one (an undone merge) keeps the answer KEPT, never ERASED", unl.outcome === "KEPT" && /case, complaint or export rows 1/.test(unl.note), unl);
+  const MGS = seed(A, "mgs.pf21dfo@example.com", false), MGL = seed(A, "mgl.pf21dfo@example.com", false);
+  exportRow(MGL.p, "READY");
+  sql(`update fo_person set merged_into_id = '${MGS.p}', merged_at = now() where id = '${MGL.p}'`);
+  const mgs = await erase({ requestId: uuid(), firmId: A, personId: MGS.p });
+  ok("PF-21d 2b pass (break B2, PF-26; #3733 round 7 Nit 2, a regression guard): a READY export of a record merged into the person keeps the person's answer KEPT", mgs.outcome === "KEPT" && /case, complaint or export rows 1/.test(mgs.note), mgs);
+  // #4534 round 1 I2: one export that read the person and a record merged into them counts once, not once per record.
+  const DS = seed(A, "ds.pf21dfo@example.com", false), DL = seed(A, "dl.pf21dfo@example.com", false);
+  exportRow(DS.p, "READY", [DS.p, DL.p]);
+  sql(`update fo_person set merged_into_id = '${DS.p}', merged_at = now() where id = '${DL.p}'`);
+  const ds = await erase({ requestId: uuid(), firmId: A, personId: DS.p });
+  ok("PF-21d 2b fail (#4534 round 1 I2): one READY export holding the person and their merged record is counted once (rows 1, never 2)", ds.outcome === "KEPT" && /case, complaint or export rows 1(?![0-9])/.test(ds.note), ds);
+  // #4534 round 1 I1: the eraser locks every record it erases before it counts, so an export of a merged record cannot turn
+  // READY between the count and the change. The race, made certain: another session holds the merged record's lock (as
+  // the export's finish step does) and records the export READY before it lets go, while the erasure starts.
+  const SK = seed(A, "sk.pf21dfo@example.com", false), LK = seed(A, "lk.pf21dfo@example.com", false);
+  sql(`update fo_person set merged_into_id = '${SK.p}', merged_at = now() where id = '${LK.p}'`);
+  const xid = uuid();
+  const finishing = spawn(join(BIN, "psql"), [URL_, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-c", `begin; select 1 from fo_person where id = '${LK.p}' for share; select pg_sleep(1.5);
+    insert into platform_person_export (id, firm_id, person_id, requested_by, reason, state, records, file_key, sha256, size_bytes, expires_at, finished_at)
+    values ('${xid}', '${A}', '${LK.p}', '${hostId}', 'Sample reason', 'READY', array['${LK.p}']::uuid[], 'person-export/${xid}/${uuid()}.json', repeat('a', 64), 10, now() + interval '7 days', now()); commit;`], { stdio: "ignore" });
+  const finishedAt = new Promise((r) => finishing.on("exit", r));
+  await new Promise((r) => setTimeout(r, 400));
+  const sk = await erase({ requestId: uuid(), firmId: A, personId: SK.p });
+  const finishedCode = await finishedAt;
+  ok("PF-21d 2b fail (#4534 round 1 I1): an export of a merged record recorded READY while the erasure runs is counted (the eraser locks every record before counting): KEPT, never ERASED",
+    finishedCode === 0 && sk.outcome === "KEPT" && /export rows 1(?![0-9])/.test(sk.note), { finishedCode, sk });
   // M1: a record merged into the person keeps its old words until the person is erased; then it is anonymised too.
   const SURV = seed(A, "surv.pf21dfo@example.com", false), LOSER = seed(A, "loser.pf21dfo@example.com", false);
   sql(`update fo_person set merged_into_id = '${SURV.p}', merged_at = now() where id = '${LOSER.p}'`);
@@ -236,6 +285,115 @@ try {
   ok("PF-21d 2b pass: through the daily job, anything kept ends the request HELD (partial) with the front office's KEPT step", run.partial.includes(rKeeps) && statusOf(rKeeps) === "HELD"
     && /front-office: KEPT/.test(sql(`select string_agg(note, ' | ') from plat_data_request_event where request_id = '${rKeeps}'`)) && words(A, KEEPS.p).startsWith("Erased person"), { run, s: statusOf(rKeeps) });
   ok("PF-21d 2b fail: nothing kept ends COMPLETED, never HELD", run.erased.includes(rClean) && statusOf(rClean) === "COMPLETED", { run, s: statusOf(rClean) });
+  // ------------------------------------------------------------------------------------------------ part 2b-2: the exception
+  const NEW = "20261126105200_shared__pf21d_fo_erasure_exception", allMig = readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort();
+  ok(`PF-21d 2b-2: its migration has its own stamp, after every one before it (newest before: ${allMig.filter((d) => d < NEW).at(-1)})`, allMig.includes(NEW) && allMig.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);   // its stamp is unique; a later row's migration may follow it (CS-W2 review, CS-W1 part 2: `.at(-1) === NEW` failed every later migration)
+  ok("PF-21d 2b-2: the definer and the three trigger functions are the wall reader's, security definer, search_path pinned; the definer is not executable by the app",
+    sql(`select count(*) from pg_proc where proname in ('fo_compliance_erasure_names', 'fo_sales_insert_only', 'fo_dup_merge_write', 'msg_write_once') and prosecdef and pg_get_userbyid(proowner) = 'xr_wall_reader' and proconfig::text like '%search_path%'`) === "4"
+      && sql(`select has_function_privilege('xr_app', 'fo_compliance_erasure_names(uuid, uuid)', 'execute')`) === "f");
+  const X = seed(A, "x.pf21dfo@example.com"), XL = seed(A, "xl.pf21dfo@example.com", false);
+  sql(`insert into fo_lead_attribution (firm_id, lead_id, utm_source, click_id, landing_page, referrer_url) values ('${A}', '${X.lead}', 'Sample-utm', 'Sample-click', 'https://example.com/landing?who=x', 'https://example.com/ref')`);
+  // Review M2: the merged-away record holds its own note, attribution and message event, which the job must clear too.
+  sql(`insert into fo_note (id, firm_id, person_id, lead_id, visibility, by_actor, text) values (gen_random_uuid(), '${A}', '${XL.p}', '${XL.lead}', 'INTERNAL', 'seed', 'Sample loser note')`);
+  sql(`insert into fo_lead_attribution (firm_id, lead_id, click_id) values ('${A}', '${XL.lead}', 'Sample-loser-click')`);
+  sql(`update fo_person set merged_into_id = '${X.p}', merged_at = now() where id = '${XL.p}'`);   // merged after its own rows exist (a merged-away record takes no new rows)
+  // R2-m2: the merged-away record's own identity-check-like kept row: a suppression of its old address counts for the survivor.
+  sql(`insert into msg_suppression (id, firm_id, channel, reason, address, created_by) values (gen_random_uuid(), '${A}', 'EMAIL', 'UNSUBSCRIBE', 'xl.pf21dfo@example.com', 'seed:pf21d-fo')`);
+  const mergeId = one(`insert into fo_dup_merge (id, firm_id, kind, survivor_id, loser_id, loser_snapshot, survivor_before, choices, automatic, at, by)
+    values (gen_random_uuid(), '${A}', 'PERSON', '${X.p}', '${XL.p}', '{"loser": {"email": "xl.pf21dfo@example.com"}}', '{"email": "x.pf21dfo@example.com"}', '{}', false, now(), 'seed:pf21d-fo') returning id`);
+  const outbox = one(`insert into msg_outbox (id, audience, firm_id, subject_kind, subject_id, channel, class, state, address, rendered_hash, created_at, updated_at)
+    values (gen_random_uuid(), 'FIRM', '${A}', 'FO_PERSON', '${X.p}', 'EMAIL', 'TRANSACTIONAL', 'SENT', 'x.pf21dfo@example.com', repeat('b', 64), now(), now()) returning id`);
+  const evKind = one(`select udt_name from information_schema.columns where table_name = 'msg_event' and column_name = 'kind'`);
+  sql(`insert into msg_event (id, firm_id, outbox_id, kind, occurred_at, detail) values (gen_random_uuid(), '${A}', '${outbox}', enum_first(null::"${evKind}"), now(), '{"to": "x.pf21dfo@example.com"}')`);
+  // FO-14 (Lead 11's ruling on #3701): a "Tell the client" message's words are the person's, cleared under the same narrow exception.
+  sql(`insert into fo_client_update (firm_id, person_id, body, sent_by, state, request_key, request_hash) values ('${A}', '${X.p}', 'Sample words to the client', 'staff:pf21dfo', 'NOT_SENT', 'pf21dfo-update', repeat('d', 64))`);
+  const outboxL = one(`insert into msg_outbox (id, audience, firm_id, subject_kind, subject_id, channel, class, state, address, rendered_hash, created_at, updated_at)
+    values (gen_random_uuid(), 'FIRM', '${A}', 'FO_PERSON', '${XL.p}', 'EMAIL', 'TRANSACTIONAL', 'SENT', 'xl.pf21dfo@example.com', repeat('c', 64), now(), now()) returning id`);
+  sql(`insert into msg_event (id, firm_id, outbox_id, kind, occurred_at, detail) values (gen_random_uuid(), '${A}', '${outboxL}', enum_first(null::"${evKind}"), now(), '{"to": "xl.pf21dfo@example.com"}')`);
+  // The exception's refusals, as the app (xr_app) in firm A: no claim, a forged claim, another person's or firm's claim, another column.
+  const asApp = (firm: string, set: string, q: string) => { try { sql(`begin; set local role xr_app; select set_config('app.firm_id', '${firm}', true); ${set} ${q}; commit`); return "changed"; } catch (e) { return String((e as { stderr?: string }).stderr ?? e).split("\n")[0]; } };
+  const noteSql = `update fo_note set text = 'Erased.' where person_id = '${X.p}'`;
+  const O2 = seed(A, "o2.pf21dfo@example.com", false), rX = request(X.p), rOther = request(O2.p);
+  const claimOf = (r: string) => one(`select to_char(erasing_since at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') from plat_data_request where id = '${r}'`);
+  sql(`update plat_data_request set erasing_since = date_trunc('milliseconds', now()) where id in ('${rX}', '${rOther}')`);   // as the job's claim does
+  const flags = (r: string, at: string) => `select set_config('pf21d.erasing', '${r}', true), set_config('pf21d.claim', '${at}', true);`;
+  const refusals = {
+    none: asApp(A, "", noteSql),
+    forged: asApp(A, flags(uuid(), claimOf(rX)), noteSql),
+    wrongClaim: asApp(A, flags(rX, "2026-01-01T00:00:00.000Z"), noteSql),
+    otherPerson: asApp(A, flags(rOther, claimOf(rOther)), noteSql),
+    otherColumn: asApp(A, flags(rX, claimOf(rX)), `update fo_note set text = 'Erased.', visibility = 'CLIENT_VISIBLE' where person_id = '${X.p}'`),
+    otherWords: asApp(A, flags(rX, claimOf(rX)), `update fo_note set text = 'Something else' where person_id = '${X.p}'`),
+    mergeOther: asApp(A, flags(rX, claimOf(rX)), `update fo_dup_merge set loser_snapshot = '{"erased": true}', survivor_before = '{"erased": true}', reason = 'x' where id = '${mergeId}'`),
+    delete: asApp(A, flags(rX, claimOf(rX)), `delete from fo_note where person_id = '${X.p}'`),
+    oneMsOff: asApp(A, flags(rX, new Date(Date.parse(claimOf(rX)) + 1).toISOString()), noteSql),   // review m6
+    duringMerge: asApp(A, `${flags(rX, claimOf(rX))} select set_config('fo_dup.merging', 'on', true);`, noteSql),   // break m3
+  };
+  // Review M2: the same refusal set on the other three insert-only tables.
+  const attrSql = `update fo_lead_attribution set click_id = null, landing_page = null, referrer_url = null, platform_lead_id = null, utm_source = null, utm_medium = null, utm_campaign = null, utm_term = null, utm_content = null where lead_id = '${X.lead}'`;
+  const mergeSql = `update fo_dup_merge set loser_snapshot = '{"erased": true}', survivor_before = '{"erased": true}' where id = '${mergeId}'`;
+  const eventSql = `update msg_event set detail = null where outbox_id = '${outbox}'`;
+  const others: Record<string, string> = {};
+  for (const [t, q] of [["attribution", attrSql], ["merge", mergeSql], ["event", eventSql]] as const) {
+    others[`${t}:none`] = asApp(A, "", q); others[`${t}:forged`] = asApp(A, flags(uuid(), claimOf(rX)), q);
+    others[`${t}:wrongClaim`] = asApp(A, flags(rX, "2026-01-01T00:00:00.000Z"), q); others[`${t}:otherPerson`] = asApp(A, flags(rOther, claimOf(rOther)), q);
+  }
+  others["attribution:otherColumn"] = asApp(A, flags(rX, claimOf(rX)), attrSql.replace("set click_id = null", "set click_id = null, ad_id = 'x'"));
+  others["event:otherColumn"] = asApp(A, flags(rX, claimOf(rX)), eventSql.replace("set detail = null", "set detail = null, provider_event_id = 'x'"));
+  const untouched = () => one(`select concat_ws('|', (select click_id from fo_lead_attribution where lead_id = '${X.lead}'), (select loser_snapshot::text from fo_dup_merge where id = '${mergeId}'), (select detail::text from msg_event where outbox_id = '${outbox}'))`);
+  ok("PF-21d 2b-2 fail (review M2): attribution, merge snapshots and message events refuse the same updates without a claim, with a forged request, a wrong claim time, another person's claim or another column; nothing changed",
+    Object.values(others).every((r) => r !== "changed") && untouched() === `Sample-click|{"loser": {"email": "xl.pf21dfo@example.com"}}|{"to": "x.pf21dfo@example.com"}`, others);
+  const updSql = `update fo_client_update set body = 'Erased.' where person_id = '${X.p}'`;
+  const upd: Record<string, string> = {
+    none: asApp(A, "", updSql), forged: asApp(A, flags(uuid(), claimOf(rX)), updSql), wrongClaim: asApp(A, flags(rX, "2026-01-01T00:00:00.000Z"), updSql),
+    otherPerson: asApp(A, flags(rOther, claimOf(rOther)), updSql), duringMerge: asApp(A, `${flags(rX, claimOf(rX))} select set_config('fo_dup.merging', 'on', true);`, updSql),
+    otherColumn: asApp(A, flags(rX, claimOf(rX)), `update fo_client_update set body = 'Erased.', reason = 'x' where person_id = '${X.p}'`),
+    otherWords: asApp(A, flags(rX, claimOf(rX)), `update fo_client_update set body = 'Something else' where person_id = '${X.p}'`),
+    delete: asApp(A, flags(rX, claimOf(rX)), `delete from fo_client_update where person_id = '${X.p}'`),
+  };
+  // The table's owner may update every column, so here only the trigger's own rule refuses another column (review of the column grant).
+  const asOwner = (q: string) => { try { sql(`begin; select set_config('app.firm_id', '${A}', true); ${flags(rX, claimOf(rX))} ${q}; commit`); return "changed"; } catch (e) { return String((e as { stderr?: string }).stderr ?? e).slice(0, 200); } };
+  for (const [k, col] of [["ownerReason", "reason = 'x'"], ["ownerState", "state = 'ACCEPTED', outbox_id = gen_random_uuid()"], ["ownerCase", "case_id = gen_random_uuid()"], ["ownerSender", "sent_by = 'staff:other'"]] as const)
+    upd[k] = asOwner(`update fo_client_update set body = 'Erased.', ${col} where person_id = '${X.p}'`);
+  const updBody = () => one(`select body from fo_client_update where person_id = '${X.p}'`);
+  ok("FO-14 fail (PF-21d's exception): a \"Tell the client\" message refuses the eraser's update without a claim, with a forged request, a wrong claim time, another person's claim, during a merge, another column (as the app, and as the table's owner past the column grant) or other words, and a delete; nothing changed",
+    Object.values(upd).every((r) => r !== "changed") && updBody() === "Sample words to the client", upd);
+  ok("FO-14 pass (PF-21d's exception): with this person's claim, the message's words alone become \"Erased.\" (rolled back here)",
+    asApp(A, flags(rX, claimOf(rX)), `${updSql}; rollback; begin`) === "changed" && updBody() === "Sample words to the client");
+  // Review M1: the other tables sharing msg_write_once keep their own refusal and error code (restrict_violation).
+  const wording = asApp(A, "", `update msg_consent_wording set id = id where false or true`);
+  ok("PF-21d 2b-2 fail (review M1): msg_consent_wording still refuses with its own words (write-once), never a missing-field error", /is write-once/.test(wording) && !/has no field/.test(wording), wording);
+  ok("PF-21d 2b-2 fail: the insert-only rows refuse the eraser's update without a claim, with a forged request, a wrong claim time or 1 ms off, another person's claim, another column or other words, during a merge, and a delete; nothing changed",
+    Object.values(refusals).every((r) => r !== "changed") && one(`select text from fo_note where person_id = '${X.p}'`) === "Sample note", refusals);
+  asApp(B, flags(rX, claimOf(rX)), noteSql);
+  ok("PF-21d 2b-2 fail: another firm's session with this claim changes nothing (the firm wall hides the rows; the definer also asks the session's firm)", one(`select text from fo_note where person_id = '${X.p}'`) === "Sample note");
+  ok("PF-21d 2b-2 pass: with this person's claim, the same update of the note's words alone goes through (rolled back here)",
+    asApp(A, flags(rX, claimOf(rX)), `${noteSql}; rollback; begin`) === "changed" && one(`select text from fo_note where person_id = '${X.p}'`) === "Sample note");
+  sql(`update plat_data_request set erasing_since = null where id in ('${rX}', '${rOther}')`);
+  // Through the job: the four insert-only tables cleared for the person and the record merged into them.
+  const run2 = await job.run();
+  const cleared = sql(`select concat_ws('|', (select string_agg(distinct text, ',') from fo_note where person_id = '${X.p}'),
+      (select num_nonnulls(utm_source, click_id, landing_page, referrer_url) from fo_lead_attribution where lead_id = '${X.lead}'),
+      (select loser_snapshot::text || survivor_before::text from fo_dup_merge where id = '${mergeId}'),
+      (select coalesce(detail::text, 'null') from msg_event where outbox_id = '${outbox}'),
+      (select coalesce(email, '-') from fo_person where id = '${XL.p}'))`);
+  const xSteps = sql(`select string_agg(note, ' | ') from plat_data_request_event where request_id = '${rX}'`);
+  ok("PF-21d 2b-2 pass: through the daily job, the person's notes read \"Erased.\", their lead's attribution words are null, the merge's snapshots are erased, their message's event detail is null, the merged-away record is anonymised",
+    run2.partial.includes(rX) && cleared === `Erased.|0|{"erased": true}{"erased": true}|null|-` && /notes 2/.test(xSteps) && /lead attribution 2/.test(xSteps) && /merge recor/.test(xSteps), { cleared, run2, xSteps: xSteps.slice(0, 400) });   // the 300-character note may cut the end of the cleared list (R2-m3); the rows above are the proof
+  ok("FO-14 pass (PF-21d's exception): through the daily job, the person's \"Tell the client\" message reads \"Erased.\" (its step comes after the 300-character note's end, so the words are read, not the note)",
+    one(`select body from fo_client_update where person_id = '${X.p}'`) === "Erased.", one(`select body from fo_client_update where person_id = '${X.p}'`));
+  ok("PF-21d 2b-2 pass: what stays kept is said (the messages' addresses, not yet erasable), and the insert-only rows are no longer counted as not yet erasable",
+    /Kept \(not yet erasable\): message addresses \(whom each was sent to\) 2/.test(xSteps) && !/notes, attribution, merge and message records/.test(xSteps), xSteps.slice(0, 400));
+  const loserRows = one(`select concat_ws('|', (select text from fo_note where person_id = '${XL.p}'), (select coalesce(click_id, 'null') from fo_lead_attribution where lead_id = '${XL.lead}'), (select coalesce(detail::text, 'null') from msg_event where outbox_id = '${outboxL}'))`);
+  ok("PF-21d 2b-2 pass (review M2): the merged-away record's own note, attribution and message event are cleared too (the definer follows the merge)", loserRows === "Erased.|null|null", loserRows);
+  ok("PF-21d 2b-2 pass (R2-m2): a kept row of the merged-away record (a suppression of its old address) is counted for the person", /do-not-contact address 2/.test(xSteps), xSteps.slice(0, 400));
+  ok("PF-21d 2b-2 fail: another family member's notes in the same firm keep their words", one(`select text from fo_note where person_id = '${FAM.p}'`) === "Sample note");
+  // The rollback, then the migration again (both apply cleanly; the definer goes and comes back).
+  execFileSync(join(BIN, "psql"), [URL_, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, NEW, "rollback.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+  const gone = sql(`select count(*) from pg_proc where proname = 'fo_compliance_erasure_names'`), refusedAgain = asApp(A, "", `update fo_note set text = 'x' where person_id = '${FAM.p}'`) !== "changed";
+  execFileSync(join(BIN, "psql"), [URL_, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, NEW, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+  ok("PF-21d 2b-2 pass: the rollback removes the definer and keeps the rows insert-only; the migration applies again after it",
+    gone === "0" && refusedAgain && sql(`select count(*) from pg_proc where proname = 'fo_compliance_erasure_names'`) === "1");
 } catch (e) {
   ok("PF-21d 2b: the check ran to the end", false, String((e as { stderr?: unknown }).stderr ?? e).slice(0, 800));
 } finally {
