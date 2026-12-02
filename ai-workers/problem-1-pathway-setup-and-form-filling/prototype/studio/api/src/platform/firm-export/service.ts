@@ -16,7 +16,12 @@ import { actorWord } from "../identity/audit.ts";
 import { firmScope, withFirm } from "../firm-scope.ts";
 import { forbidden, problem, type StaffContext } from "../identity/keys.ts";
 import { buildPackage, ExportTooLarge } from "./package.ts";
+import { localDate } from "../calendar/working-days.ts";
+import { readSetting, TIME_ZONE } from "../settings.ts";
 import type { Tx } from "./registry.ts";
+
+/** The download's file name: the firm's own day in its zone, never the UTC day (an export at 21:00 in Toronto is that day). */
+export const exportFileName = (zone: string, createdAt: Date) => `firm-data-${localDate(zone, createdAt)}.zip`;
 
 export const EXPORT_KEYS = { request: "agent/firm-data-export:request", list: "agent/firm-data-export:list" } as const;
 export const BUILD_JOB = "platform.firm_export.build";
@@ -104,7 +109,7 @@ export class FirmExports {
       const after = await tx.platformFirmExport.update({ where: { id }, data: { state: "DOWNLOADED", downloadedAt: now } });
       await this.d.audit.record(tx, { firmId: s.firmId, actor: actorWord(s.staffId), action: "platform.firm_export.downloaded", entity: "platform_firm_export", entityKey: id,
         summary: "The firm's full data download was downloaded", detail: { scope: "FIRM", sha256: r.sha256, sizeBytes: r.sizeBytes, rowCounts: counts(r.rowCounts as Record<string, number> | null) }, before: values(r), after: values(after) });
-      return { bytes: f.bytes, name: `firm-data-${r.createdAt.toISOString().slice(0, 10)}.zip`, sha256: r.sha256! };
+      return { bytes: f.bytes, name: exportFileName(await readSetting<string>(tx, s.firmId, TIME_ZONE.key), r.createdAt), sha256: r.sha256! };
     });
   }
 

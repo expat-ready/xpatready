@@ -46,7 +46,7 @@ const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { withFirm } = await import("../api/src/platform/firm-scope.ts");
 const { PgFirmExport } = await import("../api/src/platform/firm-export/registry.ts");
 const { platformSections } = await import("../api/src/platform/firm-export/platform-sections.ts");
-const { FirmExports, BUILD_JOB } = await import("../api/src/platform/firm-export/service.ts");
+const { FirmExports, BUILD_JOB, exportFileName } = await import("../api/src/platform/firm-export/service.ts");
 const { buildPackage, ExportTooLarge } = await import("../api/src/platform/firm-export/package.ts");
 const { PgLegalHolds } = await import("../api/src/platform/register/holds/adapter.ts");
 const { FirmExportController } = await import("../api/src/platform/firm-export/routes.ts");
@@ -97,6 +97,8 @@ try {
   ok("PF-11 DW1 pass: the Owner asks (201 QUEUED); the job makes it READY; an Admin lists it (200) with who and when",
     first.status === 201 && first.body.state === "QUEUED" && ready.status === 200 && ready.body.items[0]?.id === first.body.id && ready.body.items[0].state === "READY" && ready.body.items[0].requestedBy === R && !!ready.body.items[0].requestedByName, [first.body, ready.body]);
   const got = await call("GET", `/api/platform/firm-export/${first.body.id}/download`, tR);
+  ok("PF-11 DW4 pass (LR-138): the file name is the firm's own day, not the UTC day: 02:30 UTC on 1 Dec is 30 Nov in Toronto, 1 Dec in UTC",
+    exportFileName("America/Toronto", new Date("2026-12-01T02:30:00Z")) === "firm-data-2026-11-30.zip" && exportFileName("UTC", new Date("2026-12-01T02:30:00Z")) === "firm-data-2026-12-01.zip");
   const zip = new PizZip(got.bytes!), names = Object.keys(zip.files), csv = (n: string) => zip.file(n)?.asText() ?? "";
   ok("PF-11 DW1 pass: the download is one zip with the README, every registered module's sections and the stored file",
     got.status === 200 && names.includes("README.txt") && names.includes("platform/staff.csv") && names.includes("platform/complaints.csv") && names.includes("test-module/notes.csv") && csv("test-module/files/one.txt").length === 5000
@@ -158,9 +160,9 @@ try {
   ok("PF-11 DW5 fail: the cap is checked while adding: past it on the sections, the stored file is never read", await buildPackage({ title: "t", madeAt: fc.now(), modules: await (() => { const p = new PgFirmExport(nestDb()); p.register("platform", platformSections); p.register("test-module", testModule); return p.collect(FIRM_A); })(), file: async () => { read = true; return blob; }, cap: 2000 }).then(() => false, (e) => e instanceof ExportTooLarge) && !read);
   ok("PF-11 DW5 fail: the build checks the firm state itself (a locked firm's queued export fails in words)", await (async () => { const id = op(); sql(`insert into platform_firm_export (id, firm_id, operation_id, requested_by, updated_at) values ('${id}', '${FIRM_A}', '${id}', '${R}', now()); update platform_firm set status = 'SECURITY_LOCK' where id = '${FIRM_A}'`);
     await withFirm(FIRM_A, () => svc.build(id, FIRM_A)); sql(`update platform_firm set status = 'ACTIVE' where id = '${FIRM_A}'`); return sql(`select failed_reason from platform_firm_export where id = '${id}'`) === "the firm's account is not open for a data download"; })());
-  let release = () => {}; const gate = new Promise<void>((r) => { release = r; }), slow = make(undefined, async () => { await gate; }), race = op();
+  let release = () => {}, reached = () => {}; const gate = new Promise<void>((r) => { release = r; }), inside = new Promise<void>((r) => { reached = r; }), slow = make(undefined, async () => { reached(); await gate; }), race = op();
   sql(`insert into platform_firm_export (id, firm_id, operation_id, requested_by, updated_at) values ('${race}', '${FIRM_A}', '${race}', '${R}', now())`);
-  const late1 = withFirm(FIRM_A, () => slow.build(race, FIRM_A)); await new Promise((r) => setTimeout(r, 300)); await withFirm(FIRM_A, () => svc.build(race, FIRM_A)); release(); await late1;
+  const late1 = withFirm(FIRM_A, () => slow.build(race, FIRM_A)); await inside; await withFirm(FIRM_A, () => svc.build(race, FIRM_A)); release(); await late1;
   ok("PF-11 DW2 fail (break M1): a redelivered build finishing late changes nothing: READY at attempt 2, one ready line, its own zip deleted", sql(`select state || '|' || attempt || '|' || (select count(*) from audit_event where entity_key = '${race}' and action = 'platform.firm_export.ready') from platform_firm_export where id = '${race}'`) === "READY|2|1" && await files.get(FIRM_A, `firm-export/${race}/1.zip`) === null);
   ok("PF-11 DW5 fail: with a small cap the job stops FAILED \"too large for one download\" before storing anything", sql(`select state || '|' || failed_reason from platform_firm_export where id = '${op2}'`) === "FAILED|too large for one download" && await files.get(FIRM_A, `firm-export/${op2}/1.zip`) === null);
 
