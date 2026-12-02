@@ -246,3 +246,98 @@ user-visible text: it changes database triggers, the verifier and tests only.
 Verdict: Changes (findings 1 and 2 have clear fixes; risky PR, so both must be fixed before Approve).
 
 Reviewer: Changes bb97fbab96d767e73bda4a2aff98403792f0452e
+
+---
+
+# Fresh reviewer (whole head 5248fed)
+REVIEW.md §6: this reviewer had no earlier round on this PR. It read the whole diff
+`git diff $(git merge-base origin/main 5248fed) 5248fed` first and formed its own view. Only then did it read rounds 1 to 3
+above and the break report. R1.97 is the tamper-evident audit chain; this is part 1 of AUD-1c.
+
+**0 Important, 3 Nit, 0 Pre-existing**
+
+## What I ran
+I used my own copy `fresh_aud1c` on :4698 and stopped it afterwards. The working tree stayed clean.
+* `check_aud1c_chain.ts` **44/44**, `check_aud1a_insert_only.ts` **42/42**, `check_pf27_lock.ts` (firm lock) **28/28**.
+* I ran these probes by hand as `xr_app` (the app's role) on one new firm, 10 lines in 5 transactions:
+  * `app.audit_chains` cleared in the middle of a transaction, and padded with `platform` and a made-up key;
+  * `SET CONSTRAINTS aud_event_seal IMMEDIATE`, and `SET CONSTRAINTS ALL IMMEDIATE`;
+  * one savepoint released and one rolled back, around lines.
+
+  Result: seq 1..10 with no gap and none unsealed; every `entry_hash` and every link recomputed correct in SQL.
+* Grants on the copy: only `xr_studio` (the table owner) has UPDATE on `audit_event`. `xr_data` has INSERT, SELECT and
+  DELETE. `aud_event_seal` runs only for `xr_studio`. No other definer function owned by the table owner touches the trail.
+
+## The Lead 18 change (seal at COMMIT), judged on its own merits: sound
+* **No forgery through a caller-set setting.** `migration.sql:171-179`: the seal reads its own line back from the table
+  (`FOR UPDATE`, the whole row equal to NEW). It reads the chain head from the table under that chain's lock.
+  * `app.audit_chains` only chooses which locks are taken early. Changing it moves no seq and no hash (probes above).
+  * `app.audit_sealing` opens the UPDATE exception (`:198-201`) only for the three seal columns of an unsealed line that
+    has its `chain_key`, with the rest of the row unchanged. Only the owner holds UPDATE, and the owner can switch
+    triggers off anyway. CH9 tests this both ways (`check_aud1c_chain.ts:332-337`).
+  * `app.audit_sample_reset`: the rule is AUD-1a's, narrowed by the `sample:` chain test (`:207`). The `seq IS NULL`
+    branch is a line in no chain. It has a pass and a fail (`:232-243`).
+* **Concurrency.** Locks are taken only at commit, in one fixed order. The head is read after the lock, at READ COMMITTED,
+  in a fresh snapshot for each statement. PostgreSQL makes a commit visible before it releases its locks, so the next
+  sealer sees the line before it.
+  * I checked the REPEATABLE READ claim against main. The RR transactions write no audit line: person-export `finish`
+    and the statement send write at READ COMMITTED; the RR reads are read-only. A stale head is refused by the unique
+    index, and the CH1 fail tests it.
+  * CH9 proves the deadlock fix: line-then-row against row-then-line, opposite-order chains, and Lead 18's condition 1.
+* **The back-fill** (`:101-116`) runs inside the migration's table lock (ADD COLUMN), so no insert can slip in before the
+  triggers exist. It sorts oldest first (time, then id) within each chain. CH6 measures right after the migration
+  (Amendment 6, rev 16.7) and checks that ties go by id.
+* **TypeScript and SQL agree on the canonical form.** `at` is `timestamptz`, so `AT TIME ZONE 'UTC'` does not depend on the
+  session's time zone. Both escape strings the same way. Keys sort by UTF-8 bytes. Exponents are written out in full.
+  CH4 pins one shared vector, CH5 checks 100 random lines, and a hand-written `1.50` shows where only the TypeScript
+  form differs.
+* **Every rule has a pass and a fail:** CH1 to CH9 as listed in the test. Part 2's items (the checker job, the alert,
+  the metric, the routes, `chain.restarted`) are out of scope.
+
+## Earlier findings: all fixed at the root
+* Round 1 Important 1 and breaker M1/M2 (Sample chain key): fixed, CH6 and CH8.
+* Round 3 Important 1 / breaker R3-M1 (caller-set head): fixed, root cause. No setting supplies a head, and the locks are
+  taken on every run (my probes).
+* Round 3 Important 2 (untested `seq IS NULL` branch): fixed, `:232-243`.
+* Round 3 Nit 3 (lock order): fixed, a `FOR` loop with `ORDER BY` (`migration.sql:161-164`).
+* Breaker R3-M2 (a reused id): fixed, `:171-172`, and the CH9 fail at `check_aud1c_chain.ts:315-325`.
+
+## Findings
+1. **Nit: stale entry-point note** (bug class: stale doc).
+   * Where: `api/src/platform/MODULE.rows/AUD-1c.md:1`.
+   * Problem: the note still says the insert trigger `aud_event_chain` chains each line under a per-chain lock. The seal
+     at commit (`aud_event_seal`) now does that, and the note omits `unsealedLines`.
+   * Fix: name the seal at commit and add `unsealedLines(db)`.
+2. **Nit: two forged-setting checks now prove nothing** (bug class: test proves nothing).
+   * Where: `tests/check_aud1c_chain.ts:294-314`.
+   * Problem: they forge `app.audit_head` and `app.audit_chains_locked`, which no code reads any more, so they pass
+     whatever the seal does. The one setting the seal does read, `app.audit_chains`, has no tamper test.
+   * Fix: in the CH9 fail, clear `app.audit_chains` and pad it with bogus keys. Assert the chain stays intact. My hand
+     probe above passes it.
+3. **Nit: a definer function anyone can call** (bug class: definer function open to PUBLIC).
+   * Where: `migration.sql:83-99`.
+   * Problem: `aud_event_chain_key` is SECURITY DEFINER, owned by `xr_wall_reader`, and keeps the default PUBLIC
+     EXECUTE right. PF-12's pattern grants such functions to named roles only (`platform_web_address_taken`,
+     `case_party_index_firm_of`). What it leaks is small: whether a uuid is a workspace, the demo one, or a Sample firm.
+   * Fix: before `OWNER TO`, run `REVOKE ALL ON FUNCTION aud_event_chain_key(uuid, uuid, jsonb) FROM PUBLIC; GRANT EXECUTE … TO xr_data;`.
+     The insert trigger runs as the caller, so the writer's role needs EXECUTE.
+
+## Questions (left-out work, for the Lead's register)
+* **Commit-time locks of other deferred triggers** (round 3's question; I do not raise it again as a finding).
+  * The css1 `case_party_index_*` refresh also takes an advisory lock at commit, so it falls in the same class the
+    comment at `migration.sql:132-135` exempts. The comment's "none on main" covers row waits only.
+  * The case paths I read write their audit line after the answer transaction, not inside it (`runtime.ts:783-808`,
+    `:843-848`). So I found no path that writes the two in opposite orders.
+  * Needs a register line or a test.
+* **A demo reset racing a writer on the old Sample chain.** A line that commits after the reset's DELETE took its
+  snapshot outlives the reset as a lone line with no seq 1. The next sweep removes it. This is a Sample chain only
+  (Done-when names firm and `platform` chains), but part 2's checker and `chain.restarted` should expect it.
+
+**Journey test (journey-test skill, reviewer role): N/A, no score.** The diff has no screen, route or user-visible text:
+database triggers, a read-only verifier and tests. A score out of 10 would be made up. The data checks (journey-test
+§4) and the break pass (§5) are covered by the runs and probes above. No journey report was written; the brief limits
+this review to this file.
+
+Verdict: Approve (no open Important; risky PR, schema and migration: every earlier Important is fixed with a test).
+
+Fresh reviewer: Approve 5248fed1e20bba547194ade90df8f6f4ffcb290c
