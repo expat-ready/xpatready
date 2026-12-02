@@ -241,3 +241,73 @@ UPDATE is refused, even with the setting on.
   needs its own copy and port (`fetch failed`), so it was not counted.
 
 Verdict: Changes bb97fbab96d767e73bda4a2aff98403792f0452e
+
+## Round 4 (diff only: bb97fba..5248fed1e20bba547194ade90df8f6f4ffcb290c; the seal reads no setting and takes its row from the table)
+
+Setup: copy `brk_aud1c` on :4699 (`isolated.sh … start --ttl 40`, then stopped: database and files removed). The copy was migrated
+from 5248fed. All attacks ran as `xr_app` (raw pg) unless marked owner. Every run was checked two ways: `verifyChain` +
+`unsealedLines` over every `chainKeys` (tsx script in the copy's `var/`, removed with it), and SQL that recomputes every hash and
+checks seq 1..n and the links. Note: during the pass, someone else moved this shared tree to d81636e. The migration only moved
+folder (`20261202053000` → `20261202103000`, 100 % similar; line numbers below fit both). `check_aud1c_chain.ts 4699 xr_studio_brk_aud1c`
+ran on d81636e's test file: 43 passed, 0 failed. Two older `xr_studio_aud1c_{bare,empty}_{20002,27690}` databases are not mine and were left alone.
+
+**1. R3-M1 (a forged head or lock flag in `app.audit_head` / `app.audit_chains_locked`): PASS.** I repeated round 3's steps on a new
+firm and on the Sample solo firm: a head at seq 100 set after the insert, seq 3 set before it, and seq 500 with the flag on and 2 lines.
+Both chains came out 1..5 and 1..8, and no prev_hash was `abab…`/`cdcd…`. With both transactions setting the flag, 10 rounds of
+2,000 lines on A then 1 on B against the reverse all committed, with no deadlock.
+**2. R3-M2 (an id used again after an own delete): PASS.** The demo line I was deleted and I was written again for a new firm Z:
+Z is seq 1, and `sample:<demo>` did not move. For an old firm (head 2001), the new line got seq 2002 with no 23505. For a gone
+workspace id, it went to `sample:<gone>` seq 1.
+**3. Lead 18 condition (1): PASS.** 100 rounds × 12 and 30 rounds × 40 jobs, with commits released together. The jobs used one firm
+F, plus a second firm, `platform`, savepoint rollbacks, and demo delete + id reuse onto F. F got 2,734 and 2,706 lines (exactly
+what was committed, seq = count), 0 failures, and each transaction's F lines stayed together. `verifyChain`: 117 chains, 175,352 lines, 0 broken, 0 unsealed.
+
+### Findings
+**R4-m1. Minor: the commit now costs lines × chains, not lines + chains.** `migration.sql:161-163`: every seal run splits the
+whole `app.audit_chains` string and calls `pg_advisory_xact_lock` once per chain in it. At bb97fba the flag made that a one-time step;
+the comment's "taking a held lock again costs nothing" is not true at scale. Commit times for one transaction:
+100,000 lines on 1 chain: 5.8-6.1 s (round 3: 5.4 s; insert 2.6 s). 100,000 lines over 3 chains: 6.0 s. Over 100 chains: **18.3 s**.
+One line each for 2,000 firms: 5.3 s. For 10,000 firms: **133 s**, holding all 10,000 chain locks the whole time, so every
+other commit on those firms waits. Every writer on main is a one-line `Audit.log` / `auditEvent.create`
+(`audit-event.ts:65,87,119`). I found no transaction that writes to many chains, so it is Minor. Taking the sorted locks only on
+the first run that sees a given list (for example, comparing a hash of the list kept in a local variable, never trusting a flag),
+or only when the list has grown, would bring back linear cost.
+**R4-m2. Minor (in bb97fba too; first seen now): one transaction that writes to more than about 6,400 chains fails at commit.**
+One line each for 30,000 firms: `ERROR: out of shared memory`, `HINT: … max_locks_per_transaction`, raised at `aud_event_seal() line
+10` (64 × 100 connections). The lock table is shared, so while it is full, unrelated sessions can also fail to take any lock.
+No writer on main does this (see m1).
+**R4-m3. Minor: "No caller-set setting decides a head or skips a lock" (`migration.sql:131`; also ":129 never wait on each other in a
+circle") is still not true for `app.audit_chains`.** Setting it after the inserts skips the early ordered locks, so a forger's runs
+take chain locks in line order. Each round: honest X wrote 2,000 lines on A + 1 on B; Y wrote the reverse and then set the list.
+* Y set it to `''`: 2 of 10 rounds ended with **X** (the honest one) aborted for `deadlock detected`.
+* Y set it to only B plus junk: 4 of 10 X aborted.
+* Both cleared it: 10 of 10 had a deadlock.
+* Mixed run (8 jobs × 60 rounds over 3 firms in random order, half of them forging `''`, junk, one key, or a reordered list):
+  118 of 240 honest commits deadlocked.
+
+Every chain stayed intact (78,997 lines, all counted, 0 broken). This is no new power: with no forged list, Y taking the higher
+chain lock itself with `pg_advisory_xact_lock` (EXECUTE is granted to PUBLIC) aborted X in 3 of 10 rounds. The body comment (`:157-160`)
+says this correctly. Only the header claim is too broad.
+
+### Attacks on the new code that held
+* **Forged list → broken chain:** none. With an empty list, junk, another firm's key, a subset, or a padded list set before or after
+  the inserts, the head is always read from the table under the line's own chain lock (`:168`, `:174`). All counts and hashes matched.
+* **Id reuse across subtransactions:** these all came out right: delete + re-insert inside a released savepoint; the same inside a
+  rolled-back savepoint (the demo line sealed at head+1, Z empty); a re-insert rolled back, then a second delete + re-insert onto Z2;
+  a savepoint delete rolled back (line kept and sealed); a `rollback to` of the first insert and the id reused; a plpgsql
+  `EXCEPTION` block undoing the first insert.
+* **Two lines with the same id across a savepoint:** the primary key on `id` allows only one at a time (a second insert from another
+  session got 23505 after waiting). The first line's queued seal is dropped (rolled back) or does nothing (`NOT FOUND` / distinct).
+* **Row identity:** an identical line (same id, chain, summary, NULL detail, same `now()`) deleted and written again 3 times, with
+  other lines between, was sealed once: the Sample head moved by exactly the surviving lines, with no gap. `IS DISTINCT FROM` treats
+  NULLs as equal: every line here had NULL detail, entity_key and case_id, and all were sealed. Columns are uuid, text (default
+  collation), jsonb, timestamptz, enum, bigint and bytea, so every one has an equality operator. The hash is taken from the table row
+  `r`, never from `NEW`, so a jsonb that is equal but written differently (1.0 vs 1.00) cannot be sealed under the wrong text.
+  The chain lock fits, because chain_key is part of the comparison.
+* **A FOR UPDATE wait at commit (`:171`):** none. T1 deleted I and wrote it again while T2 inserted I: T1's commit took 4 ms, and T2
+  got 23505. T3 deleted the owner's never-sealed demo line O and wrote O's id for a firm, while T4 tried to delete O: T3's commit
+  took 5 ms, T4 deleted 0 rows, and O's id is the firm's seq 1. The row is the transaction's own and uncommitted, no foreign key points
+  at `audit_event`, and no other session can see the row to lock it.
+* **The new delete-branch tests** pass in the suite (CH8, review round 3, Important 2).
+
+Verdict: Approve 5248fed1e20bba547194ade90df8f6f4ffcb290c
