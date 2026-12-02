@@ -10,7 +10,7 @@
 //   challenge) is refused as a provider error: never a sign-in without the second step.
 // * code: SOFTWARE_TOKEN_MFA → AdminRespondToAuthChallenge {USERNAME, SOFTWARE_TOKEN_MFA_CODE}; set-up → VerifySoftwareToken
 //   {Session, UserCode} ("This session ID satisfies an MFA_SETUP challenge"), then AdminRespondToAuthChallenge MFA_SETUP
-//   {USERNAME} with that session (USERNAME is the email). The answer's AccessToken is what PF-4's guard verifies.
+//   {USERNAME} with that session (USERNAME: USER_ID_FOR_SRP, else the email). The answer's AccessToken is what PF-4's guard verifies.
 // * Refusals by the error's name only (the SDK's message is never used, logged or passed on): at the password, wrong
 //   password, unknown, turned off, unconfirmed or reset-required → {ok:false} (the door's one 401); at the code,
 //   CodeMismatchException / EnableSoftwareTokenMFAException or VerifySoftwareToken's Status ERROR → "code";
@@ -104,9 +104,11 @@ export class CognitoSignIn implements SignInPort {
       }), o), WRONG_PASSWORD);
     } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
     if (!person) return { ok: false };   // asked for equal time only: no staff row here, no attempt
-    // The email is the username throughout (break m1: USER_ID_FOR_SRP is promised only for SRP flows): admin calls take
-    // "any of their alias attributes", so the door's per-person count has one key per person.
-    const username = email, session = out.Session;
+    // The challenge's USERNAME is the user's username, never the email alias (review R2-1: "You must use the username and
+    // not an alias in the ChallengeResponses", models_0.d.ts, said of SRP; that USER_ID_FOR_SRP comes on this flow too is
+    // Unconfirmed, staging proof list). Without it, the email. Either way one pool gives one key per person, the key the
+    // door counts wrong codes by.
+    const username = out.ChallengeParameters?.USER_ID_FOR_SRP || email, session = out.Session;
     if (typeof session !== "string" || !session) return odd();
     if (out.ChallengeName === "SOFTWARE_TOKEN_MFA") return { ok: true, step: "code", session, username };
     if (out.ChallengeName === "MFA_SETUP") {
