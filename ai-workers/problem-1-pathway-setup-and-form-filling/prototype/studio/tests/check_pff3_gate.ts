@@ -147,7 +147,7 @@ try {
   // Every hand-built service: a boundFiles() call outside choose.ts sits inside gatedFiles(...), except the messages'
   // module-level copy that only the email adapter reads (a message's own attachments; named with its reason in the file).
   const walk = (d: string, out: string[] = []) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name); if (e.isDirectory()) walk(p, out); else if (p.endsWith(".ts")) out.push(p); } return out; };
-  const ungated = (src: string) => src.split("\n").filter((l) => /boundFiles\(\)/.test(l) && !/gatedFiles\([^)]*boundFiles\(\)/.test(l) && !/^\s*(\/\/|\*)/.test(l) && !/^const files = boundFiles\(\);$/.test(l.trim()) && !/import /.test(l));
+  const ungated = (src: string) => src.split("\n").filter((l) => /boundFiles\(\)/.test(l) && !/gatedFiles\(.*boundFiles\(\)/.test(l) && !/^\s*(\/\/|\*)/.test(l) && !/^const files = boundFiles\(\);$/.test(l.trim()) && !/import /.test(l));
   const offenders = walk(API).filter((p) => !p.endsWith("platform/files/choose.ts")).flatMap((p) => ungated(readFileSync(p, "utf8")).map((l) => `${p.slice(API.length + 1)}: ${l.trim().slice(0, 80)}`));
   ok("PF-F3 G8 pass: every feature that builds a service with boundFiles() hands it over through gatedFiles()", offenders.length === 0, offenders);
   ok("PF-F3 G8 fail: the scan finds a feature written as before (files: boundFiles(), with no gate)", ungated("    const svc = new PersonExports({ db, files: boundFiles(), jobs });").length === 1);
