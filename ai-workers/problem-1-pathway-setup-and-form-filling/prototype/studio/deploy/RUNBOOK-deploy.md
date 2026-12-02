@@ -38,6 +38,8 @@ SMOKE_FIRM_URL=https://<firm>.<domain> bash tools/deploy-smoke.sh https://<produ
 SMOKE_EXPECT_ENVIRONMENT=test SMOKE_INSECURE=1 bash tools/deploy-smoke.sh https://<staging LoadBalancerHost>
 ```
 
+**Edge mode (PF-8cf, `deploy/cdk/README.md` "Edge mode"):** the stage's URL is `https://<EdgeAddress>` (CloudFront's own certificate, so no `SMOKE_INSECURE`). Before the first edge deploy, in this order: read CloudFront's origin-facing prefix list id; deploy staging with `-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`; smoke-test staging at its `EdgeAddress`; production only after the founder's OK on A556's cost. Production on its edge address has no firm address, so the smoke test's firm check (required for production) cannot pass there until a later row decides it (PF-8cf part 2 notes).
+
 **Known gap until PF-8d (Lead 5 on #4426):** `/api/health/ready` does not name the environment today, so the smoke test's environment check is **expected to fail** on every stage, and every deploy puts the earlier digest back, until PF-8d adds `environment` to the ready answer. PF-8d merges before the first deploy.
 
 ## 3. Roll back
@@ -49,6 +51,8 @@ SMOKE_EXPECT_ENVIRONMENT=test SMOKE_INSECURE=1 bash tools/deploy-smoke.sh https:
 bash tools/rollback.sh <earlier sha256:digest>
 ```
 The digest to return to: the deploy run's log line `xr-production runs sha256:… now`, `bash tools/rollback.sh --current` (what runs now), or `aws ecr describe-images --repository-name xr-production-studio --region ca-central-1 --query 'sort_by(imageDetails,&imagePushedAt)[].[imagePushedAt,imageDigest]' --output text`. `--stage staging` for staging; `--dry-run` prints the AWS calls only. Then the smoke test (§2). Target: production back on the earlier digest in under 10 minutes (Sample, to be measured at the first drill).
+
+**Edge mode (PF-8cf):** a failed edge deploy rolls back by CloudFormation. After a green one: staging returns to F3 by deploying without `xr:edge` and `xr:cfPrefixList`, with `xr:certArn` again; production, which has no users before go-live, returns by deploying the previous commit. The distribution is then disabled and deleted (it takes minutes); its address is lost, and a new distribution gets a new one. An image rollback (`tools/rollback.sh`) is the same in edge mode: CloudFront keeps sending to the load balancer.
 
 No migration runs on a rollback. **Migrations are additive** (new tables, new nullable columns, new indexes), so the earlier image runs on the newer schema. A migration that is not additive (a drop, a rename, a NOT NULL on existing rows) must say so in its PR title and carry its own back-out step (the repository's `rollback.sql` beside the migration); roll back the image first, then run that back-out only if the earlier image cannot run on the newer schema.
 

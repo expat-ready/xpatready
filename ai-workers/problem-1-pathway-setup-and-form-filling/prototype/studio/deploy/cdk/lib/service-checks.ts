@@ -2,6 +2,8 @@
 // real stacks (must pass) and on broken copies (must fail) by test/service.test.ts, as PF-8a's checks.ts does.
 import type { Template } from "./checks.ts";
 import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SIGN_IN_ACTIONS } from "./service.ts";
+import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
+import { edgeLogBuckets } from "./checks.ts";
 export { SIGN_IN_ACTIONS };
 
 type Res = { Type: string; Properties?: Record<string, unknown> };
@@ -343,11 +345,17 @@ export function addressSuffixFindings(t: Template, domain: string): string[] {
  *  identity, and no SES grant; every HTTPS listener serves the one imported certificate (xr:certArn, an ACM ARN in
  *  ca-central-1, written into the template; no parameter); the app's PLATFORM_ADDRESS_SUFFIX is the load balancer's AWS name, and the load
  *  balancer's fixed name is lower case (the loader refuses capitals). */
-export function noDomainFindings(t: Template): string[] {
+/** No domain (F3 and PF-8cf's edge mode): no hosted zone, DNS record, ACM-issued certificate, SES identity or SES grant. */
+function domainlessFindings(t: Template): string[] {
   const out: string[] = [];
   for (const type of ["AWS::Route53::HostedZone", "AWS::Route53::RecordSet", "AWS::CertificateManager::Certificate", "AWS::SES::EmailIdentity"])
     for (const [id] of all(t, type)) out.push(`${id}: ${type} in no-domain mode`);
   for (const [id, r] of all(t, "AWS::IAM::Policy")) if (json(g(r, "Properties", "PolicyDocument")).includes('"ses:')) out.push(`${id}: an SES grant in no-domain mode`);
+  return out;
+}
+
+export function noDomainFindings(t: Template): string[] {
+  const out = domainlessFindings(t);
   const https = all(t, "AWS::ElasticLoadBalancingV2::Listener").filter(([, l]) => l.Properties?.Protocol === "HTTPS");
   if (!https.length) out.push("no HTTPS listener");
   for (const [id, l] of https) {
@@ -452,5 +460,148 @@ export function signInTaskFindings(t: Template, stage: string): string[] {
     }
   }
   if (exact !== 1) out.push(`the task role lacks the sign-in grant (exactly ${SIGN_IN_ACTIONS.length} actions on the staff pool's ARN, once): found ${exact}`);
+  return out;
+}
+
+/** The managed `CachingDisabled` cache policy's id (AWS-owned, the same in every account). */
+export const CACHING_DISABLED_ID = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad";
+const ALL_METHODS = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"];
+const sorted = (v: unknown) => json([...arr(v)].map(String).sort());
+/** The origin header's value as the template must write it: the stack id's GUID (edge.ts originSecret). */
+const ORIGIN_VALUE = { "Fn::Select": [2, { "Fn::Split": ["/", { Ref: "AWS::StackId" }] }] };
+
+/** PF-8cf edge mode (`-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`; lib/edge.ts): every rule of the
+ *  row, read off the synthesized template. (1) Origin locked: the load balancer's security groups admit exactly one rule,
+ *  tcp 80 from the given prefix list (no CIDR, no other port or list), and the load balancer has one listener, HTTP on 80:
+ *  its default answer the fixed 403, one forward rule that needs this distribution's X-Origin-Verify value (the stack id's
+ *  GUID) and a viewer on TLS 1.2 or 1.3, one rule answering an older viewer 426, nothing else. (2) The distribution, logical
+ *  id fixed: CloudFront's default certificate, no alias; redirect-to-https; PriceClass_100; HTTP/2; IPv6; no custom error
+ *  answer and no root object; one origin, the load balancer by its AWS name, http-only on 80, read 60 s, keep-alive 30 s
+ *  (below the load balancer's 60 s idle timeout), the one origin header. (3) Cache: the default behaviour CachingDisabled,
+ *  all seven methods, the origin request policy forwarding every viewer header (Host with them), CloudFront-Viewer-TLS,
+ *  every cookie and query string; one more behaviour, /assets/* (GET and HEAD, compressed, minimum TTL 0); no other.
+ *  (4) Headers: HSTS 31536000 overriding, without includeSubDomains or preload; nosniff; strict-origin-when-cross-origin not
+ *  overriding; X-Powered-By and Server removed; no X-Frame-Options, CSP or other header. (5) Logs to this stack's CloudFront
+ *  log bucket (checks.ts edgeLogBuckets, held by bucketFindings), cookies left out. (6) The app: PLATFORM_ADDRESS_SUFFIX
+ *  is the distribution's DomainName and PLATFORM_EDGE is cloudfront; and no zone, certificate, SES or HTTPS listener. */
+export function edgeFindings(t: Template, prefixList: string): string[] {
+  const out = domainlessFindings(t);
+  if (!PREFIX_LIST_PATTERN.test(prefixList)) out.push(`the expected prefix list ${json(prefixList)} is not a prefix list id`);
+  // (1) the load balancer: one, its security groups' ingress, its listeners and rules
+  const lbs = all(t, "AWS::ElasticLoadBalancingV2::LoadBalancer");
+  if (lbs.length !== 1) return [...out, `${lbs.length} load balancers, not 1`];
+  const [lbId, lb] = lbs[0];
+  const lbSgs = new Set(arr(lb.Properties?.SecurityGroups).map(refId));
+  const ingress: [string, Record<string, unknown>][] = [
+    ...all(t, "AWS::EC2::SecurityGroup").filter(([id]) => lbSgs.has(id)).flatMap(([id, sg]) => arr(sg.Properties?.SecurityGroupIngress).map((x) => [id, x as Record<string, unknown>] as [string, Record<string, unknown>])),
+    ...all(t, "AWS::EC2::SecurityGroupIngress").filter(([, x]) => lbSgs.has(refId(x.Properties?.GroupId))).map(([id, x]) => [id, x.Properties ?? {}] as [string, Record<string, unknown>]),
+  ];
+  const okIngress = (x: Record<string, unknown>) => x.IpProtocol === "tcp" && x.FromPort === 80 && x.ToPort === 80 && x.SourcePrefixListId === prefixList
+    && ["CidrIp", "CidrIpv6", "SourceSecurityGroupId", "SourceSecurityGroupName"].every((k) => x[k] === undefined);
+  for (const [id, x] of ingress) if (!okIngress(x)) out.push(`${id}: the load balancer admits ${json({ ...x, GroupId: undefined, Description: undefined })}: only tcp 80 from CloudFront's prefix list ${prefixList} may reach it`);
+  if (ingress.filter(([, x]) => okIngress(x)).length !== 1) out.push(`the load balancer has ${ingress.filter(([, x]) => okIngress(x)).length} rules from CloudFront's prefix list, not 1`);
+  const idle = arr(lb.Properties?.LoadBalancerAttributes).find((a) => g(a, "Key") === "idle_timeout.timeout_seconds");
+  const idleSeconds = Number(g(idle, "Value") ?? 60);
+  const listeners = all(t, "AWS::ElasticLoadBalancingV2::Listener");
+  for (const [id, l] of listeners) if (refId(l.Properties?.LoadBalancerArn) !== lbId || l.Properties?.Port !== 80 || l.Properties?.Protocol !== "HTTP") out.push(`${id}: a listener on ${json(l.Properties?.Protocol)} ${json(l.Properties?.Port)}: edge mode has one, HTTP on 80, reached only through CloudFront`);
+  const http = listeners.filter(([, l]) => l.Properties?.Port === 80 && l.Properties?.Protocol === "HTTP");
+  if (http.length !== 1) return [...out, `${http.length} HTTP listeners on 80, not 1`];
+  const [httpId, h] = http[0];
+  const def = arr(h.Properties?.DefaultActions);
+  if (def.length !== 1 || g(def[0], "Type") !== "fixed-response" || g(def[0], "FixedResponseConfig", "StatusCode") !== "403") out.push(`${httpId}: the default answer is ${json(def).slice(0, 120)}, not the fixed 403 (a request without the origin header must never reach the app)`);
+  const header = (r: Res, name: string) => arr(r.Properties?.Conditions).filter((c) => g(c, "Field") === "http-header" && String(g(c, "HttpHeaderConfig", "HttpHeaderName")).toLowerCase() === name.toLowerCase()).map((c) => g(c, "HttpHeaderConfig", "Values"));
+  const dist = all(t, "AWS::CloudFront::Distribution");
+  const originHeaders = dist.flatMap(([, d]) => arr(g(d.Properties, "DistributionConfig", "Origins")).flatMap((o) => arr(g(o, "OriginCustomHeaders"))));
+  const sent = originHeaders.find((x) => g(x, "HeaderName") === ORIGIN_HEADER);
+  let forwards = 0, old = 0;
+  for (const [id, r] of all(t, "AWS::ElasticLoadBalancingV2::ListenerRule")) {
+    if (refId(r.Properties?.ListenerArn) !== httpId) { out.push(`${id}: a listener rule on another listener`); continue; }
+    const acts = arr(r.Properties?.Actions), conds = arr(r.Properties?.Conditions);
+    const verify = header(r, ORIGIN_HEADER), tls = header(r, VIEWER_TLS_HEADER);
+    const verified = verify.length === 1 && json(verify[0]) === json([ORIGIN_VALUE]) && !!sent && json(g(sent, "HeaderValue")) === json(ORIGIN_VALUE);
+    if (acts.length === 1 && g(acts[0], "Type") === "forward") {
+      forwards++;
+      if (!verified) out.push(`${id}: forwards to the app without needing the distribution's ${ORIGIN_HEADER} value (${json(verify).slice(0, 100)} against ${json(g(sent, "HeaderValue")).slice(0, 100)})`);
+      if (tls.length !== 1 || sorted(tls[0]) !== sorted(VIEWER_TLS_OK)) out.push(`${id}: forwards without needing ${VIEWER_TLS_HEADER} ${VIEWER_TLS_OK.join(" or ")} (${json(tls)})`);
+      if (conds.length !== 2) out.push(`${id}: the forward rule has ${conds.length} conditions, not the two headers`);
+    } else if (acts.length === 1 && g(acts[0], "Type") === "fixed-response" && g(acts[0], "FixedResponseConfig", "StatusCode") === "426") {
+      old++;
+      if (!verified || conds.length !== 1) out.push(`${id}: the 426 rule does not need exactly the distribution's ${ORIGIN_HEADER} value`);
+    } else out.push(`${id}: a listener rule answering ${json(acts).slice(0, 100)}: only the forward and the 426 rules belong here`);
+  }
+  if (forwards !== 1) out.push(`${forwards} forward rules on the port-80 listener, not 1`);
+  if (old !== 1) out.push(`${old} rules answering an older viewer 426, not 1`);
+  // (2) the distribution
+  if (dist.length !== 1) return [...out, `${dist.length} CloudFront distributions, not 1`];
+  const [distId, d] = dist[0], c = (g(d.Properties, "DistributionConfig") ?? {}) as Record<string, unknown>;
+  if (distId !== DISTRIBUTION_ID) out.push(`the distribution's logical id is ${distId}, not ${DISTRIBUTION_ID} (a new id replaces it, and the address with it)`);
+  if (c.Enabled !== true) out.push("the distribution is not enabled");
+  if (c.Aliases !== undefined || c.CNAMEs !== undefined) out.push(`the distribution names alternate domains ${json(c.Aliases ?? c.CNAMEs)}: edge mode serves only CloudFront's own address`);
+  const vc = c.ViewerCertificate as Record<string, unknown> | undefined;
+  if (vc !== undefined && !(vc.CloudFrontDefaultCertificate === true && Object.keys(vc).length === 1)) out.push(`the distribution's certificate is ${json(vc)}, not CloudFront's default`);
+  if (c.PriceClass !== "PriceClass_100") out.push(`price class ${json(c.PriceClass)}, not PriceClass_100 (the cheapest)`);
+  if (c.HttpVersion !== "http2") out.push(`HTTP version ${json(c.HttpVersion)}, not http2`);
+  if (c.IPV6Enabled !== true) out.push("IPv6 is off");
+  if (arr(c.CustomErrorResponses).length) out.push(`custom error answers ${json(c.CustomErrorResponses).slice(0, 100)}: the app's own answers must pass through`);
+  if (c.DefaultRootObject !== undefined) out.push(`a default root object ${json(c.DefaultRootObject)}`);
+  if (g(c, "Restrictions", "GeoRestriction", "RestrictionType") !== undefined && g(c, "Restrictions", "GeoRestriction", "RestrictionType") !== "none") out.push("a geo restriction: expats apply from abroad");
+  for (const k of ["WebACLId", "DefaultCacheBehavior.FunctionAssociations", "DefaultCacheBehavior.LambdaFunctionAssociations", "DefaultCacheBehavior.RealtimeLogConfigArn"]) if (g(c, ...k.split(".")) !== undefined) out.push(`${k} is set: a paid or code-running feature this row does not add`);
+  const origins = arr(c.Origins);
+  if (origins.length !== 1) out.push(`${origins.length} origins, not 1`);
+  const o = origins[0], oc = (g(o, "CustomOriginConfig") ?? {}) as Record<string, unknown>;
+  if (json(g(o, "DomainName")) !== json({ "Fn::GetAtt": [lbId, "DNSName"] })) out.push(`the origin is ${json(g(o, "DomainName"))}, not the load balancer's AWS name`);
+  if (oc.OriginProtocolPolicy !== "http-only" || oc.HTTPPort !== 80) out.push(`the origin is reached by ${json(oc.OriginProtocolPolicy)} on ${json(oc.HTTPPort)}, not http-only on 80 (the only listener)`);
+  if (oc.OriginReadTimeout !== ORIGIN_READ_SECONDS) out.push(`origin read timeout ${json(oc.OriginReadTimeout)}, not ${ORIGIN_READ_SECONDS}`);
+  if (oc.OriginKeepaliveTimeout !== ORIGIN_KEEPALIVE_SECONDS) out.push(`origin keep-alive ${json(oc.OriginKeepaliveTimeout)}, not ${ORIGIN_KEEPALIVE_SECONDS}`);
+  if (!(Number(oc.OriginKeepaliveTimeout) < idleSeconds)) out.push(`origin keep-alive ${json(oc.OriginKeepaliveTimeout)} s is not below the load balancer's idle timeout ${idleSeconds} s (a reused closing connection is a 502)`);
+  if (idleSeconds !== LB_IDLE_SECONDS) out.push(`the load balancer's idle timeout is ${idleSeconds} s, not ${LB_IDLE_SECONDS}`);
+  if (arr(g(o, "OriginCustomHeaders")).length !== 1 || !sent || json(g(sent, "HeaderValue")) !== json(ORIGIN_VALUE)) out.push(`the origin sends ${json(g(o, "OriginCustomHeaders")).slice(0, 140)}, not only ${ORIGIN_HEADER} with the stack id's GUID`);
+  // (3) cache and forwarding
+  const policy = (v: unknown, type: string) => { const id = refId(v); const r = id ? t.Resources?.[id] : undefined; return r?.Type === type ? r : undefined; };
+  const fwdOk = (v: unknown) => {
+    const cfg = g(policy(v, "AWS::CloudFront::OriginRequestPolicy")?.Properties, "OriginRequestPolicyConfig");
+    return g(cfg, "HeadersConfig", "HeaderBehavior") === "allViewerAndWhitelistCloudFront" && sorted(g(cfg, "HeadersConfig", "Headers")) === json([VIEWER_TLS_HEADER])
+      && g(cfg, "CookiesConfig", "CookieBehavior") === "all" && g(cfg, "QueryStringsConfig", "QueryStringBehavior") === "all";
+  };
+  const db = (c.DefaultCacheBehavior ?? {}) as Record<string, unknown>;
+  if (db.CachePolicyId !== CACHING_DISABLED_ID) out.push(`the default behaviour (the API, the pages) uses cache policy ${json(db.CachePolicyId)}, not CachingDisabled`);
+  if (db.ForwardedValues !== undefined || db.MinTTL !== undefined || db.DefaultTTL !== undefined) out.push("the default behaviour uses the legacy cache settings");
+  if (sorted(db.AllowedMethods) !== json(ALL_METHODS)) out.push(`the default behaviour allows ${json(db.AllowedMethods)}, not all seven methods`);
+  if (!fwdOk(db.OriginRequestPolicyId)) out.push("the default behaviour's origin request policy does not forward every viewer header (Host with them), CloudFront-Viewer-TLS, every cookie and every query string");
+  const viewers = [db, ...arr(c.CacheBehaviors)] as Record<string, unknown>[];
+  for (const b of viewers) if (b.ViewerProtocolPolicy !== "redirect-to-https") out.push(`${json(b.PathPattern ?? "default")}: viewer protocol ${json(b.ViewerProtocolPolicy)}, not redirect-to-https`);
+  const headersPolicyIds = new Set(viewers.map((b) => json(b.ResponseHeadersPolicyId)));
+  const extra = arr(c.CacheBehaviors) as Record<string, unknown>[];
+  if (extra.length !== 1 || extra[0].PathPattern !== "/assets/*") out.push(`cache behaviours ${json(extra.map((b) => b.PathPattern))}: only /assets/* may be cached`);
+  for (const b of extra) {
+    if (b.PathPattern !== "/assets/*") continue;
+    if (sorted(b.AllowedMethods) !== json(["GET", "HEAD"])) out.push(`/assets/* allows ${json(b.AllowedMethods)}, not GET and HEAD`);
+    if (b.Compress !== true) out.push("/assets/* is not compressed");
+    const cp = g(policy(b.CachePolicyId, "AWS::CloudFront::CachePolicy")?.Properties, "CachePolicyConfig");
+    if (cp === undefined || g(cp, "MinTTL") !== 0) out.push(`/assets/*'s minimum TTL is ${json(g(cp, "MinTTL"))}, not 0 (a higher one caches the fallback page under a missing name)`);
+    if (!fwdOk(b.OriginRequestPolicyId)) out.push("/assets/*'s origin request policy is not the forward-all policy");
+  }
+  // (4) the response headers
+  if (headersPolicyIds.size !== 1) out.push("the behaviours use different response header policies");
+  const hp = g(policy(db.ResponseHeadersPolicyId, "AWS::CloudFront::ResponseHeadersPolicy")?.Properties, "ResponseHeadersPolicyConfig") as Record<string, unknown> | undefined;
+  const sh = (g(hp, "SecurityHeadersConfig") ?? {}) as Record<string, unknown>;
+  const hsts = (sh.StrictTransportSecurity ?? {}) as Record<string, unknown>;
+  if (hsts.AccessControlMaxAgeSec !== HSTS_SECONDS || hsts.Override !== true) out.push(`HSTS is ${json(hsts)}, not max-age ${HSTS_SECONDS} overriding the origin`);
+  if (hsts.IncludeSubdomains === true || hsts.Preload === true) out.push("HSTS names includeSubDomains or preload: cloudfront.net is not ours");
+  if (g(sh, "ContentTypeOptions", "Override") !== true) out.push("no X-Content-Type-Options: nosniff");
+  if (g(sh, "ReferrerPolicy", "ReferrerPolicy") !== "strict-origin-when-cross-origin" || g(sh, "ReferrerPolicy", "Override") !== false) out.push(`Referrer-Policy is ${json(sh.ReferrerPolicy)}, not strict-origin-when-cross-origin left to the app's own (no-referrer on /sign/ and /link)`);
+  for (const k of Object.keys(sh)) if (!["StrictTransportSecurity", "ContentTypeOptions", "ReferrerPolicy"].includes(k)) out.push(`the response headers add ${k}: a blanket ${k} would break FO-2's framed web form or the app's own headers`);
+  if (g(hp, "CustomHeadersConfig") !== undefined || g(hp, "CorsConfig") !== undefined) out.push("the response headers policy adds custom or CORS headers");
+  const removed = arr(g(hp, "RemoveHeadersConfig", "Items")).map((x) => String(g(x, "Header")).toLowerCase()).sort();
+  if (json(removed) !== json(["server", "x-powered-by"])) out.push(`the response headers policy removes ${json(removed)}, not X-Powered-By and Server`);
+  // (5) logs
+  const logBucket = (g(c, "Logging", "Bucket") as { "Fn::GetAtt"?: [string] } | undefined)?.["Fn::GetAtt"]?.[0];
+  if (!logBucket || !edgeLogBuckets(t).has(logBucket)) out.push(`the distribution logs to ${json(g(c, "Logging", "Bucket"))}, not this stack's CloudFront log bucket`);
+  if (g(c, "Logging", "IncludeCookies") !== false) out.push("the distribution's logs include cookies");
+  // (6) the app
+  const { service } = taskDefinitions(t);
+  const e = service ? env(containers(service[1])[0]) : new Map();
+  if (json(e.get("PLATFORM_ADDRESS_SUFFIX")) !== json({ "Fn::GetAtt": [distId, "DomainName"] })) out.push(`PLATFORM_ADDRESS_SUFFIX is ${json(e.get("PLATFORM_ADDRESS_SUFFIX"))}, not the distribution's AWS name`);
+  if (e.get("PLATFORM_EDGE") !== EDGE) out.push(`PLATFORM_EDGE is ${json(e.get("PLATFORM_EDGE"))}, not "${EDGE}"`);
   return out;
 }

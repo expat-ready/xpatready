@@ -1,0 +1,29 @@
+# Technology gate note: Amazon CloudFront in front of the load balancer (STANDARDS §1; PF-8cf, R1.1; founder A556, A565)
+
+Written by the runtime lane (row PF-8cf, part 1) for the tech lead. Builders never edit `ENVIRONMENT.md` (P-189), so this note waits here, as the other gate notes in this folder do. Once the PR is approved, the tech lead copies it into `ENVIRONMENT.md` as the next free entry (24 unless taken) or links to it from there.
+
+No new library: `aws-cdk-lib` 2.275.0 (already gated, entry 8) holds `aws_cloudfront` and `aws_cloudfront_origins`. The new thing is the AWS **service**: CloudFront is the first service in the estate that is global rather than pinned to ca-central-1.
+
+## Technology gate record: Amazon CloudFront (distribution on its own `*.cloudfront.net` address)
+Read 2 Dec 2026 from the docs `aws-cdk-lib@2.275.0` ships (`aws-cloudfront/README.md` "Logging", `aws-cloudfront-origins/README.md` "From a load balancer", and the `.d.ts` files of the two modules). AWS's own CloudFront pages could not be read from the cloud lane (the proxy refuses docs.aws.amazon.com), so every AWS-side fact below that is not in those files is marked **Unconfirmed**.
+
+* **Problem.** The founder chose no DNS for now and AWS's own address (A556, as the tech lead relays it). The load balancer's AWS name (`*.elb.amazonaws.com`) cannot get a trusted certificate, so production on it would serve a self-signed certificate that every browser warns about. `lib/service.ts` refuses that, and the tech lead kept the refusal (Lead 16, 1 Dec). Trusted HTTPS is needed on an address AWS gives us.
+* **Options weighed.**
+  1. **CloudFront's default certificate on the distribution's own address** (`https://<id>.cloudfront.net`). Trusted by browsers. No ACM certificate, so no us-east-1 stack and no region-guard exception. Chosen.
+  2. The load balancer with the self-signed certificate (F3, staging only today). Browsers refuse it; it never serves real clients.
+  3. API Gateway or App Runner default addresses. Trusted HTTPS too, but they move the service off ECS behind the load balancer: a rebuild, not a front.
+  4. A CloudFront VPC origin with an internal load balancer. The origin hop would never cross the internet, but it is a larger change to the load balancer and its subnets (the row's Question 1 keeps it as an option).
+  5. Wait for the domain. Blocks R1.1's production proof for as long as the domain is undecided.
+* **Integration (part 1, `deploy/cdk/lib/edge.ts`, `lib/service.ts`).** Context `-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`; staging proves it first. One distribution with a fixed logical id (`EdgeDistribution`: a replacement changes the address), redirect to HTTPS, HTTP/2, IPv6, `PriceClass_100`. The origin is the load balancer over HTTP port 80. The load balancer admits only CloudFront's origin-facing managed prefix list on port 80, and forwards only when the request carries this distribution's `X-Origin-Verify` value (the stack id's GUID) and a viewer on TLS 1.2 or 1.3. A request without the header gets a fixed 403, and an older viewer gets 426. Nothing is cached except `/assets/*`, which follows the app's own `Cache-Control`. Security headers: HSTS on the distribution's name, nosniff, a referrer policy the app may override; no frame header (FO-2's framed form). Every rule is held by `lib/service-checks.ts` `edgeFindings` and `test/edge.test.ts`.
+* **Data.**
+  * **TLS ends at a CloudFront edge, which may be outside Canada.** For `/api` nothing is stored there (CachingDisabled), but the request passes through it in clear inside AWS's edge before the HTTP hop to the load balancer. SA-11-32's written data-location statement must say so. Unconfirmed: no counsel.
+  * The origin hop (CloudFront to the load balancer) is plain HTTP over the internet. This is the row's Question 1 against the ADR's "TLS 1.2+ everywhere". The prefix list plus the header stops other callers; it does not encrypt the hop.
+  * CloudFront's request logs (viewer addresses are personal data, SA-8-30) go to a bucket in the stage's ca-central-1 stack, kept 90 days (NFR5-14), cookies not logged, not backed up. A `/sign/<token>` path appears in them; the token is single-use and expires.
+  * Edge metrics live in us-east-1. An edge alarm is a later row that needs a region-guard decision.
+* **Cost (Sample; AWS's pricing page was not read: Unconfirmed).** Expected US$0 at pilot volume, inside CloudFront's monthly always-free allowance (remembered as 1 TB out and 10 million requests). Origin fetch from an AWS origin is free (Unconfirmed). Log storage is cents. Nothing paid is added: no WAF, Shield Advanced, Origin Shield, real-time logs, Lambda@Edge or CloudFront Functions (`edgeFindings` refuses a web ACL, function associations and real-time logs). Any charge above US$0 needs the founder's approval.
+* **Upkeep.** No version to upgrade: CloudFront is a managed service. The prefix list's id is read once in the account (`aws ec2 describe-managed-prefix-lists --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing --region ca-central-1`) and given as context. Unconfirmed: the prefix list counts as many rules against the security group's rule quota. A distribution takes minutes to deploy or delete, and a deleted one's address is gone for good.
+* **Licence.** AWS service terms, under the founder's AWS account; nothing shipped in the app.
+* **When to reconsider.**
+  * **The domain is decided.** Add alternate domain names and a us-east-1 ACM certificate, which needs a region-guard exception, or drop CloudFront for the domain mode the stack already has.
+  * **WAF is wanted.** Doc-1 §1.6 names "CloudFront CDN + AWS WAF"; WAF is a later row with its own cost for the founder.
+  * **The HTTP origin hop is refused (Question 1).** Move to a VPC origin (option 4).
