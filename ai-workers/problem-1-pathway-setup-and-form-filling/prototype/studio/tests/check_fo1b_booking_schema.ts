@@ -119,7 +119,7 @@ try {
   // ----------------------------------------------------------------------------------- bookings: the no-overlap rule
   const book = (id: string, staff: string, from: string, to: string, t = TA, firm = firmA) =>
     `insert into fo_booking (id, firm_id, type_id, staff_id, mode, starts_at, ends_at, visitor_time_zone, updated_at) values ('${id}', '${firm}', '${t}', '${staff}', 'VIDEO', '${from}', '${to}', 'Asia/Dubai', now()) returning id`;
-  const D = "2026-12-01";
+  const D = "2037-12-01";
   const B1 = u(200);
   ok("FO-1b pass: a booking is written SCHEDULED, sequence 0, with block_range = [start − 0, end + 10 min)",
     sql(DEMO, book(B1, staffR, `${D} 14:00Z`, `${D} 14:30Z`)) === B1
@@ -164,7 +164,7 @@ try {
   ok("FO-1b fail: the same host at the same time is still refused (user-T at 14:00 again)", refused(DEMO, book(u(210), staffT, `${D} 14:00Z`, `${D} 14:30Z`), /fo_booking_no_overlap/));
 
   // Gaps (AG-4-4 rule 4): gap after 10 min, so a booking ending 09:55 blocks a 10:00 start; 10:05 is free.
-  const D2 = "2026-12-02";
+  const D2 = "2037-12-02";
   sql(DEMO, book(u(220), staffR, `${D2} 09:25Z`, `${D2} 09:55Z`));
   ok("FO-1b fail: a booking ending 09:55 blocks a 10:00 start for the same host when the gap after is 10 min", refused(DEMO, book(u(221), staffR, `${D2} 10:00Z`, `${D2} 10:30Z`), /fo_booking_no_overlap/));
   ok("FO-1b pass: 10:05 (end + 10 min) is accepted", sql(DEMO, book(u(221), staffR, `${D2} 10:05Z`, `${D2} 10:35Z`)) === u(221));
@@ -181,7 +181,7 @@ try {
   ok("FO-1b fail: a booking cannot be written with a status other than SCHEDULED", refused(DEMO, `insert into fo_booking (id, firm_id, type_id, staff_id, status, mode, starts_at, ends_at, visitor_time_zone, updated_at) values ('${u(230)}', '${firmA}', '${TA}', '${staffR}', 'COMPLETED', 'VIDEO', '${D2} 20:00Z', '${D2} 20:30Z', 'UTC', now())`, /written SCHEDULED/));
   ok("FO-1b fail: a CANCELLED booking stays cancelled (no move back to SCHEDULED or RESCHEDULED)",
     refused(DEMO, `update fo_booking set status = 'SCHEDULED' where id = '${B1}'`, /cannot move from CANCELLED/) && refused(DEMO, `update fo_booking set status = 'RESCHEDULED' where id = '${B1}'`, /cannot move from CANCELLED/));
-  ok("FO-1b fail (break B-6): attendance is not recorded before the meeting has started (a December meeting cannot be COMPLETED today)",
+  ok("FO-1b fail (break B-6): attendance is not recorded before the meeting has started (a meeting in Dec 2037 cannot be COMPLETED today)",
     refused(DEMO, `update fo_booking set status = 'COMPLETED' where id = '${u(222)}'`, /recorded once the meeting has started/) && sql(DEMO, `select status from fo_booking where id = '${u(222)}'`) === "SCHEDULED");
   const PAST = u(225);
   sql(DEMO, book(PAST, staffR, "2026-11-02 15:00Z", "2026-11-02 15:30Z"));
@@ -215,7 +215,7 @@ try {
     ["Mars/Olympus", "America/Toronto5", "Foo/Bar5", "EST5EDT"].every((z) => refused(DEMO, zoned(z), /not an IANA time zone/))
     && refused(DEMO, book(u(232), staffR, `${D2} 20:30Z`, `${D2} 20:00Z`), /ends after it starts/)
     && refused(DEMO, book(u(232), staffR, "-infinity", "infinity"), /finite times/)
-    && refused(DEMO, book(u(232), staffR, `${D2} 20:00Z`, "2026-12-04 20:00Z"), /fo_booking_range_check/));
+    && refused(DEMO, book(u(232), staffR, `${D2} 20:00Z`, "2037-12-04 20:00Z"), /fo_booking_range_check/));
   const ianaOk = (() => { try { return sql(DEMO, zoned("Etc/GMT+5").replace(u(232), u(234)) + " returning id") === u(234) && sql(DEMO, `update fo_booking set visitor_time_zone = 'America/Argentina/Buenos_Aires' where id = '${u(234)}' returning 1`) === "1"; } catch (e) { return String((e as { stderr?: string }).stderr ?? e); } })();
   ok("FO-1b pass: IANA zones with digits or several parts are accepted (Etc/GMT+5, America/Argentina/Buenos_Aires)", ianaOk === true, ianaOk);
 
@@ -258,7 +258,7 @@ try {
     return { outcome, liveOnCancelled: sql(DEMO, `select count(*) from fo_booking_token k join fo_booking b on b.id = k.booking_id where b.status = 'CANCELLED' and k.voided_at is null`) };
   };
   const BR1 = u(240), BR2 = u(241);
-  sql(DEMO, book(BR1, staffT, "2026-12-03 09:00Z", "2026-12-03 09:30Z")); sql(DEMO, book(BR2, staffT, "2026-12-03 10:00Z", "2026-12-03 10:30Z"));
+  sql(DEMO, book(BR1, staffT, "2037-12-03 09:00Z", "2037-12-03 09:30Z")); sql(DEMO, book(BR2, staffT, "2037-12-03 10:00Z", "2037-12-03 10:30Z"));
   const t1 = await tokenRace(BR1, 41, false), t2 = await tokenRace(BR2, 42, true);
   ok("FO-1b fail (two connections, break B-1): a REPEATABLE READ cancel racing a token write fails 40001 instead of leaving a live token on a cancelled booking",
     t1.outcome === "40001" && t1.liveOnCancelled === "0" && sql(DEMO, `select status from fo_booking where id = '${BR1}'`) === "SCHEDULED", t1);

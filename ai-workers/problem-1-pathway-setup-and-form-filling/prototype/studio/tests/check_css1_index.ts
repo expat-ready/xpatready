@@ -241,13 +241,19 @@ try {
       ok("CS-S1 DW2 pass (race): a name written while the participant is removed leaves no row (the person is off the case)",
         row(FULL, G.subject) === null && sql(FULL, `select count(*) from case_participant where subject_id = '${G.subject}'`) === "0", row(FULL, G.subject));
       ok("CS-S1 DW2 fail (race): the second writer waited for the first (one refresh of a subject at a time)", wG);
+      // CS-W2 part cases (#4590): a participant can no longer move to another firm's case (the composite key refuses it), so
+      // the race moves it to a second case of the same firm, and the move across firms is proved refused.
       const M = person(FULL, w, A, "child", "Mover (Sample)"); answer(FULL, w, M, "person.given_names", "Mover");
       const m0 = row(FULL, M.subject);
-      const wM = await race(`update case_participant set case_id = '${B}', "order" = 98 where subject_id = '${M.subject}'`, answerSql(w, M, "person.email", "mover@example.com"));
+      const across = err(() => sql(FULL, `update case_participant set case_id = '${B}', "order" = 97 where subject_id = '${M.subject}'`, "xr_app"));
+      ok("CS-S1 DW2 fail (CS-W2 cases): a participant cannot be moved to another firm's case (the case key with the firm refuses it)",
+        /case_participant_case_id_firm_id_fkey|case_cases_firm_fixed/.test(across) && row(FULL, M.subject)?.case_id === A, across.slice(0, 120));
+      const A2 = newCase(FULL, w, "sample-firm"); person(FULL, w, A2, "principal", "Second Case Client (Sample)");
+      const wM = await race(`update case_participant set case_id = '${A2}', "order" = 98 where subject_id = '${M.subject}'`, answerSql(w, M, "person.email", "mover@example.com"));
       const m1 = row(FULL, M.subject);
-      ok("CS-S1 DW2 pass (race): a participant moved to another firm's case while its email is written is indexed on the new case, firm and email, same id",
-        m1?.case_id === B && m1.firm_id === w.firm["sample-solo"] && m1.email_norm === "mover@example.com" && m1.id === m0?.id, { m0, m1 });
-      ok("CS-S1 DW2 fail (race): no row is left on the old firm", wM && sql(FULL, `select count(*) from case_party_index where subject_id = '${M.subject}' and firm_id = '${w.firm["sample-firm"]}'`) === "0");
+      ok("CS-S1 DW2 pass (race): a participant moved to another case of its firm while its email is written is indexed on the new case and email, same firm, same id",
+        m1?.case_id === A2 && m1.firm_id === w.firm["sample-firm"] && m1.email_norm === "mover@example.com" && m1.id === m0?.id, { m0, m1 });
+      ok("CS-S1 DW2 fail (race): no row is left on the old case", wM && sql(FULL, `select count(*) from case_party_index where subject_id = '${M.subject}' and case_id = '${A}'`) === "0");
       // Two keys in one transaction against one key in another (breaker M5: a deadlock before the refresh was deferred).
       const D = person(FULL, w, A, "child", "Two Keys (Sample)");
       await c1.query("begin"); await c1.query(answerSql(w, D, "person.family_name", "Fone"));
@@ -287,9 +293,11 @@ try {
   sql(FULL, `update party_profile set display_name = 'Jean-Paul Dupont (Sample)' where party_id = '${N.party}'`);
   ok("CS-S1 DW4 pass: a profile name change reaches a person with no name answers (party_profile trigger)", row(FULL, N.subject)?.display_name === "Jean-Paul Dupont (Sample)");
   const C = person(FULL, w, A, "child", "Lea Dupont (Sample)"), c1 = row(FULL, C.subject);
-  sql(FULL, `update case_participant set case_id = '${B}', "order" = 99 where subject_id = '${C.subject}'`);
+  // CS-W2 part cases (#4590): a participant moves only within its firm (the case key with the firm), so to a second case of sample-firm.
+  const A3 = newCase(FULL, w, "sample-firm"); person(FULL, w, A3, "principal", "Third Case Client (Sample)");
+  sql(FULL, `update case_participant set case_id = '${A3}', "order" = 99 where subject_id = '${C.subject}'`);
   const c2 = row(FULL, C.subject);
-  ok("CS-S1 DW4 pass: a participant moved to another case moves its row (new case and firm, same id)", c2?.case_id === B && c2.firm_id === w.firm["sample-solo"] && c2.id === c1?.id, { c1, c2 });
+  ok("CS-S1 DW4 pass: a participant moved to another case moves its row (new case, its firm, same id)", c2?.case_id === A3 && c2.firm_id === w.firm["sample-firm"] && c2.id === c1?.id, { c1, c2 });
   sql(FULL, `delete from case_participant where subject_id = '${C.subject}'`);
   ok("CS-S1 DW4 fail: a removed participant's row goes with it", row(FULL, C.subject) === null);
   const pa = row(FULL, P.subject);

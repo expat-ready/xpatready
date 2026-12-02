@@ -11,11 +11,13 @@
 // features that build their services by hand. The S3 links need PLATFORM_FILES_LINK_KEY (PF-24 secret, optional: a
 // server on the local adapter starts without it; PLATFORM_FILES=s3 without it stops the start-up). Test:
 // tests/check_pff1b_bind.ts.
+import { Db } from "../../core.ts";
 import { LocalFiles } from "../../front-office/files.ts";
 import type { FilesPort } from "../../../../ports/files.ts";
 import { ConfigRefused, platformConfig } from "../config/settings.ts";
 import { PlatformClock } from "../identity/port.ts";
-import { BUCKET_NAME, CANADA_REGIONS, DEFAULT_FILES_REGION, KMS_KEY, S3FileLinks, S3Files, type S3FilesOptions } from "./s3-files.ts";
+import { gatedFiles } from "./scan/gate.ts";
+import { BUCKET_NAME, CANADA_REGIONS, DEFAULT_FILES_REGION, KMS_KEY, S3FileLinks, S3Files, type S3FilesOptions, type S3LinkScan } from "./s3-files.ts";
 
 export const FILES_ADAPTERS = ["local", "s3"] as const;
 export type FilesAdapter = (typeof FILES_ADAPTERS)[number];
@@ -88,17 +90,19 @@ export function boundFiles(env: FilesEnv = appEnv()): FilesPort {
 
 /** S3 download links for the bound store: null on the local adapter (the routes' FileLinks serve it); on S3 they need
  *  PLATFORM_FILES_LINK_KEY. */
-export function boundLinks(files: FilesPort, now: () => number): S3FileLinks | null {
+export function boundLinks(files: FilesPort, now: () => number, scan?: S3LinkScan): S3FileLinks | null {
   if (!(files instanceof S3Files)) return null;
   const key = platformConfig().files.linkKey ?? refuse("PLATFORM_FILES_LINK_KEY is not set (PLATFORM_FILES=s3 signs its download links with it)");
-  return new S3FileLinks(files, key, now);
+  return new S3FileLinks(files, key, now, scan);
 }
 
 /** The providers a feature lists to get the bound store (the same objects in every feature, so the app adds them once).
  *  The links take the bound store itself, not whatever wins the `LocalFiles` name: in the app that is the retainers'
  *  EntitledFiles wrapper (review M1, break B1), and on S3 the links must still be made, and a missing key still stop the
  *  start-up. */
+/** PF-F3 part 2a: both go through the scan gate (scan/gate.ts): the store is handed out behind it, and an S3 link is not
+ *  opened for a file still being checked or removed as unsafe. */
 export const filesProviders = Object.freeze([
-  { provide: LocalFiles, useFactory: () => boundFiles() },
-  { provide: S3FileLinks, useFactory: (clock: PlatformClock) => boundLinks(boundFiles(), () => clock.now()), inject: [PlatformClock] },
+  { provide: LocalFiles, useFactory: (db: Db) => gatedFiles(db, boundFiles()), inject: [Db] },
+  { provide: S3FileLinks, useFactory: (clock: PlatformClock, db: Db) => boundLinks(boundFiles(), () => clock.now(), gatedFiles(db, boundFiles())), inject: [PlatformClock, Db] },
 ]);

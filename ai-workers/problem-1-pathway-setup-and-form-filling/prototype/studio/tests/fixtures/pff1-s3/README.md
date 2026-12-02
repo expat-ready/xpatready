@@ -21,3 +21,10 @@
 * the CRC32 checksum the SDK sends on every put is not checked; signatures are not checked; a signed address that dies early because the task role's temporary credentials end is not modelled; a body that never ends is not modelled. PF-F1c runs the same contract (`ports/contracts/files-port.contract.ts`) against the real bucket and replaces any answer here that differs.
 
 The fake does not check request signatures. Ids, keys and the bucket name in tests are made up (`pff1-recorded-…`), never real.
+
+## AUD-2 part 2: `objectLock: true` (the write-once archive's bucket)
+
+Off by default, so PF-F1's bucket answers exactly as before. On, it is a versioned bucket with Object Lock, written from the SDK's own documentation in the installed `@aws-sdk/client-s3` 3.1161.0 (`models_0.d.ts`: `PutObjectRequest.ObjectLockMode`, `ObjectLockRetainUntilDate`, `ChecksumSHA256`; `HeadObjectOutput` and `GetObjectOutput.ObjectLockMode`, `ObjectLockRetainUntilDate`, `VersionId`, returned "only if the requester has the `s3:GetObjectRetention` permission"; `DeleteObjectRequest.VersionId`), read 2 Dec 2026: each put gets a version id; a put with lock headers on a bucket without Object Lock, or a locked put without `Content-MD5` or an `x-amz-checksum-*` header, answers 400 `InvalidRequest`; GET and HEAD return the lock mode, keep-until date and version; a DELETE of a version under a COMPLIANCE lock before its date answers 403 `AccessDenied`; a DELETE without a version (a delete marker) is not answered.
+
+**Not verified against a real bucket** (the staging account's keys were refused from the cloud lane on 2 Dec, `InvalidAccessKeyId`): the exact status and code of a locked delete (403 here), of a lock header on a bucket without Object Lock and of a locked put without a checksum (400 here); that If-None-Match: * on a versioned bucket answers 412 while a current version exists. AUD-2c runs `auditArchivePortContract` against the real 1-day test bucket and replaces any answer here that differs.
+

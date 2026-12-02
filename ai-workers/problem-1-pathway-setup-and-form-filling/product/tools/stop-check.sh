@@ -140,6 +140,16 @@ br=$(git branch --show-current 2>/dev/null); fix="git push -u origin $br"; [ -n 
 if git rev-parse -q --verify '@{upstream}' >/dev/null 2>&1; then ahead=$(git rev-list --count '@{upstream}..HEAD' 2>/dev/null); how="ahead of its upstream"
 else ahead=$(git rev-list --count HEAD --not --remotes 2>/dev/null); how="no upstream, on no remote branch"; fi
 [ "${ahead:-0}" -gt 0 ] 2>/dev/null && notes="${notes:+$notes; }Rule P-557: $ahead unpushed commit(s) on $br ($how). Fix: $fix"
+# A572 (founder, 2 Dec): in the Lead's copy, a founder-typed turn is held up only for its reply's own wording, and any
+# other turn blocks on each issue once per check (stop-turn-filter.py). A filter that fails leaves the reasons as they are.
+if [ "$LANE" = lead ] && [ -n "$reasons" ]; then
+  tp=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
+  if sf=$(printf '%s' "$reasons" | python3 -I "$PH/tools/stop-turn-filter.py" --transcript "$tp" --state "${LEAD_WATCH_STATE_DIR:-/private/tmp/claude-$(id -u)/lead-watch}" 2>/dev/null) \
+     && jq -e 'has("block") and has("notes")' >/dev/null 2>&1 <<< "$sf"; then
+    reasons=$(jq -r .block <<< "$sf"); [ -n "$reasons" ] && reasons="$reasons"$'\n'
+    sn=$(jq -r .notes <<< "$sf"); [ -n "$sn" ] && notes="${notes:+$notes; }$sn"
+  fi
+fi
 [ -z "$reasons" ] && { [ -n "$notes" ] && jq -n --arg m "note: $notes" '{systemMessage:$m}'; exit 0; }
 [ -n "$notes" ] && reasons="$reasons- note: $notes (not blocking)
 "

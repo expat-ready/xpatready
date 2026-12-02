@@ -23,6 +23,11 @@ export type UploadTarget = Readonly<Record<string, string>> & { personId?: strin
 /** A stored upload, as the door's hooks see it (the plat_file row). */
 export type UploadedFile = { id: string; firmId: string; key: string; door: UploadDoor; sha256: string; sizeBytes: number; mediaType: string; target: UploadTarget; name: string };
 
+/** PF-F3 part 1: a stored file as the scan job knows it (the plat_file row). The upload's target and name lived in tus's
+ *  record of the upload, which is gone by then; a door finds its own record of the file by its id or key (onComplete
+ *  wrote it). */
+export type ScannedFile = Omit<UploadedFile, "target" | "name">;
+
 export type UploadDoorRegistration = {
   /** May this person upload this file here? The target to keep, or null (the upload answers 404, nothing is staged). Runs
    *  once, when the upload is created; every later request checks the session's firm and person against what was kept. */
@@ -40,9 +45,20 @@ export type UploadDoorRegistration = {
   keyOf(target: UploadTarget, uploadId: string): string;
   /** In the transaction that writes plat_file: the door's own record of the file. A throw rolls the row back. */
   onComplete?(tx: Prisma.TransactionClient, file: UploadedFile): Promise<void>;
-  /** PF-F3 calls it in the scan job's transaction, only for a CLEAN file (kept here so a door registers once). */
-  onClean?(tx: Prisma.TransactionClient, file: UploadedFile): Promise<void>;
+  /** PF-F3 calls it in the scan job's transaction, once, only for a file the scan found CLEAN (never for a quarantined
+   *  one); it only makes the file ready to review (#1877 Q1). A throw rolls the CLEAN back (the file stays waiting). */
+  onClean?(tx: Prisma.TransactionClient, file: ScannedFile): Promise<void>;
 };
+
+/** PF-F3 part 2a (break B1 on #4610): the top folders upload doors keep their files in, process-wide. The rail stores a
+ *  file's bytes before it writes its plat_file row (and keeps them for a retry when the door's onComplete fails with a
+ *  5xx), so for a moment, or until the retry, an upload has bytes and no row. The scan gate treats a file with no row in
+ *  one of these folders as still being checked, never as a file the platform wrote. A folder is recorded when a door
+ *  registers (its keyOf, asked once with an empty target) and again each time the rail works out a key (keyFor). */
+const UPLOAD_ROOTS = new Set<string>();
+const rootOf = (key: string) => key.split("/")[0]!;
+/** True when `key` lies in a folder an upload door keeps its files in. */
+export function isUploadKey(key: string): boolean { return UPLOAD_ROOTS.has(rootOf(key)); }
 
 export class UploadDoorTaken extends Error {
   constructor(door: string) { super(`upload door ${door} is already registered (one registration per door)`); this.name = "UploadDoorTaken"; }
@@ -57,6 +73,7 @@ export class UploadDoors {
     if (this.#doors.has(door)) throw new UploadDoorTaken(door);
     if (!reg.allowedKinds.length) throw new Error(`upload door ${door}: allow at least one kind`);
     this.#doors.set(door, Object.freeze({ ...reg, allowedKinds: Object.freeze([...reg.allowedKinds]) }));
+    try { UPLOAD_ROOTS.add(rootOf(FileKey.parse(reg.keyOf({}, "0".repeat(32))))); } catch { /* a keyOf that needs a target: recorded at its first keyFor */ }
   }
 
   get(door: string | null | undefined): Readonly<UploadDoorRegistration> | undefined {
@@ -65,7 +82,9 @@ export class UploadDoors {
 
   /** The door's key, checked as a FilesPort key (a door cannot reach outside its firm's folder). */
   keyFor(door: UploadDoor, target: UploadTarget, uploadId: string): string {
-    return FileKey.parse(this.#doors.get(door)!.keyOf(target, uploadId));
+    const key = FileKey.parse(this.#doors.get(door)!.keyOf(target, uploadId));
+    UPLOAD_ROOTS.add(rootOf(key));   // before the rail stores a byte under it (break B1)
+    return key;
   }
 }
 
