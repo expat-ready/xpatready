@@ -151,6 +151,18 @@ try {
   ok("CS-W2 DW3.1 pass: the stop is one transaction with the backfill: no row of the four tables was filled", half === "0,0,0,0", half);
 } finally { B.drop(); }
 
+// Break m1: a task naming a filing that is gone (a forced restore) stops the migration in its own words, before any key.
+const D = scratch("gone");
+try {
+  const a = ids(1);
+  D.sql(seedBase + caseRows(1, "sample-firm", F1) + `
+    set session_replication_role = replica; delete from filing_item where filing_id = '${a.FL}'; delete from filing where id = '${a.FL}';`);
+  let stop = "";
+  try { D.file(join(MIG, NEW, "migration.sql")); } catch (e) { stop = String((e as { stderr?: string }).stderr ?? e); }
+  ok("CS-W2 DW3.1 fail (break m1): a task whose filing and item are gone stops the migration, naming the row, not with a key's words",
+    new RegExp(`CS-W2 cases stopped: .*case_task ${a.TK} \\(no such (filing|item)\\)`).test(stop) && !/violates foreign key/.test(stop), stop.slice(0, 300));
+} finally { D.drop(); }
+
 // ------------------------------------------------------------------------------------------ 2. W3 on the copy (API)
 if (!copySql(`select 1 from combination c join config_release r on r.combination_id = c.id where c.combination_key = 'vv.single' limit 1`)) {
   const tsx = join(STUDIO, "node_modules", ".bin", "tsx"), ts = ["--tsconfig", join(STUDIO, "api", "tsconfig.json")], args = [process.argv[2] ?? "4440", process.argv[3] ?? "xr_studio_accept"];

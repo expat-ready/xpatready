@@ -61,8 +61,9 @@ BEGIN
   RAISE EXCEPTION 'runtime_pin_frozen: a case''s pin to its release never changes';
 END $fn$;
 
--- The backfill, the stop and the required check in one statement, so one transaction (psql and Prisma run a migration
--- file statement by statement): the four tables are locked first, so no write slips in between (as CS-W1 part 2).
+-- The backfill, the stop and the required check in one statement, so one transaction also under psql -f (which runs a
+-- file statement by statement; prisma migrate deploy sends the whole file in one transaction): the four tables are locked
+-- first, so no write slips in between (as CS-W1 part 2).
 DO $p3$
 DECLARE bad text;
 BEGIN
@@ -78,6 +79,8 @@ BEGIN
     UNION ALL SELECT 'case_task ' || c.id || ' (item_id names a row of another firm)' FROM case_task c JOIN filing_item p ON p.id = c.item_id WHERE c.firm_id IS DISTINCT FROM p.firm_id
     UNION ALL SELECT 'case_task ' || c.id || ' (stage_id names a row of another firm)' FROM case_task c JOIN case_stage p ON p.id = c.stage_id WHERE c.firm_id IS DISTINCT FROM p.firm_id
     UNION ALL SELECT 'case_task ' || c.id || ' (no such stage)' FROM case_task c WHERE NOT EXISTS (SELECT 1 FROM case_stage p WHERE p.id = c.stage_id)
+    UNION ALL SELECT 'case_task ' || c.id || ' (no such filing)' FROM case_task c WHERE c.filing_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM filing p WHERE p.id = c.filing_id)
+    UNION ALL SELECT 'case_task ' || c.id || ' (no such item)' FROM case_task c WHERE c.item_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM filing_item p WHERE p.id = c.item_id)
     UNION ALL SELECT t || ' ' || id || ' (no firm on its case)' FROM (
       SELECT 'case_team_member' t, id FROM case_team_member WHERE firm_id IS NULL
       UNION ALL SELECT 'pack_work_pin', id FROM pack_work_pin WHERE firm_id IS NULL
