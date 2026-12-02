@@ -15,6 +15,13 @@
 //   P6 (r5) Client U's money is a cheque not yet cleared: the panel asks "… a cheque not yet cleared. Apply anyway?";
 //       nothing is written until "Pay anyway";
 //   P7 (settled) paying the rest makes the invoice Paid and the button goes;
+//   P9 (r1, r2: the invoice's own case; review I3) Client M holds CAD 300.00 on a case and CAD 500.00 before a case: the
+//       case's invoice offers CAD 300.00 "for case …", the invoice with no case CAD 500.00 "before a case"; fail: neither
+//       offers the CAD 800.00 a read that ignored the case would;
+//   P10 (two asks in a row; review I1) a repeat of money from a cheque not yet cleared asks "Pay it again?", then the cheque;
+//       both confirmed, it pays once; fail: nothing is written before the second confirm;
+//   P11 (an unknown outcome; review I2) the request reaches the server and its answer is lost: the panel says "No answer
+//       yet … could not confirm", never "Not paid", and the withdrawal is in the database;
 //   P8 (P-603) every button on the invoice, Money › Trust and the client's Money view: none moves money out of trust but
 //       "Pay from trust…" (no Transfer, Withdraw, Move out, Adjust, Edit balance); fail: a planted one is caught;
 //   K keyboard (Tab to the button, Enter opens, Escape closes and focus returns), axe-core 0 serious with the panel open,
@@ -40,7 +47,7 @@ if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "fo-7s-money", "build"); mkdirSync(SHOTS, { recursive: true });
 const { ok, summary } = recorder();
-const { sql: rawSql } = client(PORT, DBNAME);
+const { sql: rawSql, call } = client(PORT, DBNAME);
 const sql = (q: string) => (rawSql(q) ?? "").split("\n")[0].trim();
 type Ans = { status: number; body: any; text: string };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
 const api = async (t: string | null, method: string, path: string, body?: unknown): Promise<Ans> => {
@@ -68,27 +75,44 @@ const role = await api(TOWNER, "PATCH", `/platform/staff/${staffOf("user-T")}/ro
 const TBILL = await signIn("sample-firm", "user-T");
 const meT = await api(TBILL, "GET", "/platform/me");
 const person = (n: string) => sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client${n}${run}', 'Sample', 'fo7s3bp.${run}.${n.toLowerCase()}@example.org', 'seed:FO-7s3b-p', now()) returning id`);
-const PB = person("B"), PU = person("U"), PN = person("N");
+const PB = person("B"), PU = person("U"), PN = person("N"), PW = person("W");
+// Client M is the client of a real case (P9 needs money on a case): Demo › Load the configured checkpoint when not yet
+// loaded, then firm A's case officer opens a case, whose case client is born linked to its own person (as the ledger check).
+const released = () => sql(`select count(*) from config_release r join combination c on c.id = r.combination_id where c.combination_key = 'vv.single' and r.status = 'RELEASED'`) !== "0";
+if (!released()) await call("POST", "/demo/load", { sample: "configured" }, "user-A");
+const opened = await call("POST", "/runtime/cases", { combinationId: sql(`select id from combination where combination_key = 'vv.single'`), reference: `S3BP-${run}-M`, clientActor: "user-P", principal: { displayName: `ClientM${run} Sample` }, representative: "user-R", caseOfficers: ["user-O"] }, "user-O");
+const CASEM = (opened.body as { id?: string } | null)?.id ?? "";
+const PM = CASEM ? sql(`select coalesce((select c.fo_person_id::text from runtime_case k join case_client c on c.id = k.client_id and c.firm_id = k.firm_id where k.id = '${CASEM}'), '')`) : "";
 let pn = 0;
 // C5 (CS-MV1): a party is visible when it is the subject of a prospect the person may see: the Billing person's and the Owner's
 const prospect = (who: string, owner: string) => sql(`set session_replication_role = replica; insert into fo_prospect (id, firm_id, number, lead_id, type, stage_id, subject_person_id, subject_company_id, primary_contact_person_id, owner_staff_id, created_by, updated_at)
     values (gen_random_uuid(), '${A}', 'P-${String(10000 + ((Date.now() + 7919 * ++pn) % 89999))}', gen_random_uuid(), 'INDIVIDUAL', gen_random_uuid(), '${who}', null, '${who}', '${staffOf(owner)}', 'seed:FO-7s3b-p', now())`);
-for (const who of [PB, PU, PN]) { prospect(who, "user-T"); prospect(who, "user-R"); }
+for (const who of [PB, PU, PN, PW, PM]) { prospect(who, "user-T"); prospect(who, "user-R"); }
 const yes = await api(TOWNER, "PUT", `${M}/trust/answer`, { answer: "YES" });
-const dep = (who: string, amountMinor: number, method: string, n: string) =>
-  api(TOWNER, "POST", `${M}/trust/deposits`, { personId: who, amountMinor, currency: "CAD", method, reference: `S3BP-${run}-${n}`, idempotencyKey: `s3bp-${run}-${n}` });
+const dep = (who: string, amountMinor: number, method: string, n: string, caseId?: string) =>
+  api(TOWNER, "POST", `${M}/trust/deposits`, { personId: who, ...(caseId ? { caseId } : {}), amountMinor, currency: "CAD", method, reference: `S3BP-${run}-${n}`, idempotencyKey: `s3bp-${run}-${n}` });
 const draft = async (who: string, unitMinor: number) => {
   const d = await api(TOWNER, "POST", `${M}/invoices`, { personId: who, currency: "CAD" });
   await api(TOWNER, "POST", `${M}/invoices/${d.body?.id}/lines`, { kind: "FEE", description: "Professional fee (Sample)", unitMinor, ratePpm: 0 });
   return d.body?.id as string;
 };
-const issued = async (who: string, unitMinor: number) => { const id = await draft(who, unitMinor); const r = await api(TOWNER, "POST", `${M}/invoices/${id}/issue`); return r.status === 200 ? id : ""; };
+const issued = async (who: string, unitMinor: number, caseId?: string) => {
+  const id = await draft(who, unitMinor);
+  // the case as "Bill this" sets it (FO-7t's own check does the same; the draft route takes no case)
+  if (caseId) sql(`set session_replication_role = replica; update money_invoice set case_id = '${caseId}' where id = '${id}'`);
+  const r = await api(TOWNER, "POST", `${M}/invoices/${id}/issue`); return r.status === 200 ? id : "";
+};
 const d1 = await dep(PB, 113000, "E_TRANSFER", "b1"), du = await dep(PU, 40000, "CHEQUE", "u1");
 const INVB = await issued(PB, 200000), INVU = await issued(PU, 30000), INVN = await issued(PN, 10000), DRAFTB = await draft(PB, 5000);
+const dw = await dep(PW, 40000, "CHEQUE", "w1"), INVW = await issued(PW, 30000);
+const dk = await dep(PM, 30000, "E_TRANSFER", "m1", CASEM), dm = await dep(PM, 50000, "E_TRANSFER", "m2");
+const INVK = await issued(PM, 100000, CASEM), INVM = await issued(PM, 100000);
+const CASELABEL: string = (await api(TBILL, "GET", `${M}/invoices/${INVK}/detail`)).body?.caseLabel ?? "";   // the read's own case number
 const withdrawals = (inv: string) => sql(`select count(*) || ' ' || coalesce(sum(-amount_minor), 0) from money_trust_entry where invoice_id = '${inv}' and kind = 'WITHDRAWAL_TO_INVOICE'`);
 ok("R1.58 FO-7s3b-1b setup: trust Yes; the Billing person holds agent/invoice:issue; Client B holds CAD 1,130.00, Client U a CAD 400.00 cheque; four Sample invoices",
-  role.status === 200 && yes.status === 200 && (meT.body?.keys ?? []).includes("agent/invoice:issue") && d1.status === 201 && du.status === 201 && !!INVB && !!INVU && !!INVN && !!DRAFTB,
-  { role: role.status, yes: yes.status, keys: meT.body?.keys, d1: [d1.status, d1.body?.detail], du: du.status, INVB, INVU, INVN, DRAFTB });
+  role.status === 200 && yes.status === 200 && (meT.body?.keys ?? []).includes("agent/invoice:issue") && d1.status === 201 && du.status === 201 && !!INVB && !!INVU && !!INVN && !!DRAFTB
+    && dw.status === 201 && !!INVW && !!CASEM && !!PM && dk.status === 201 && dm.status === 201 && !!INVK && !!INVM && !!CASELABEL,
+  { role: role.status, yes: yes.status, keys: meT.body?.keys, d1: [d1.status, d1.body?.detail], du: du.status, INVB, INVU, INVN, DRAFTB, dw: dw.status, opened: opened.status, PM, dk: [dk.status, dk.body?.detail], dm: dm.status, INVK, INVM });
 
 // ------------------------------------------------------------------------------------------------ the browser
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -128,6 +152,12 @@ try {
   const detN = await api(TBILL, "GET", `${M}/invoices/${INVN}/detail`);
   ok("R1.58 FO-7s3b-1b P1 fail: Client N (no trust money) gets no button and the read says CAD 0.00 available; a draft gets no button",
     nNone === 0 && dNone === 0 && detN.body?.trustAvailableMinor === 0 && !(detN.body?.allowedActions ?? []).includes("PAY_FROM_TRUST"), { nNone, dNone, avail: detN.body?.trustAvailableMinor });
+  // ------------------------------------------------------------------------------------------- P9: only the invoice's own case
+  const factsOf = async (p: Page, id: string) => { await invoice(p, id); await openPanel(p); const t = (await p.locator("[data-pay-trust-facts]").innerText()).replace(/\s+/g, " ").trim(); await p.keyboard.press("Escape"); return t; };
+  const fk = await factsOf(pn, INVK), fm = await factsOf(pn, INVM);
+  ok("R1.58 FO-7s3b-1b P9 pass (r1, r2): Client M's case invoice offers the CAD 300.00 held on that case; the invoice with no case offers the CAD 500.00 held before a case",
+    fk === `Available from ClientM${run} Sample for case ${CASELABEL}: CAD 300.00 · Balance due: CAD 1,000.00` && fm === `Available from ClientM${run} Sample before a case: CAD 500.00 · Balance due: CAD 1,000.00`, { fk, fm, CASELABEL });
+  ok("R1.58 FO-7s3b-1b P9 fail: neither offers CAD 800.00 (all of Client M's money, as a read that ignored the case would)", !fk.includes("CAD 800.00") && !fm.includes("CAD 800.00"));
   await pn.context().close();
 
   // ---------------------------------------------------------------------------------------------- P2: two browsers at once
@@ -199,6 +229,34 @@ try {
   ok("R1.58 FO-7s3b-1b P7 pass: \"Pay anyway\" pays CAD 300.00; the invoice is Paid", withdrawals(INVU) === "1 30000" && (await pu.locator("[data-invoice-status]").innerText()).trim() === "Paid", withdrawals(INVU));
   ok("R1.58 FO-7s3b-1b P7 fail: a Paid invoice offers no \"Pay from trust…\"", (await payBtn(pu).count()) === 0);
   await pu.context().close();
+
+  // ---------------------------------------------------------------------------------------------- P10: two asks in a row
+  const pw2 = await tab(TBILL); await invoice(pw2, INVW); await openPanel(pw2);
+  await setAmount(pw2, "100.00"); await pw2.locator("[data-pay-trust-save]").click();
+  await pw2.locator('[data-pay-trust-ask="UNCLEARED"]').waitFor({ timeout: 30_000 }); await pw2.locator("[data-pay-trust-confirm]").click();
+  await toast(pw2, /Paid from trust: CAD 100\.00 · Balance due: CAD 200\.00/);
+  await invoice(pw2, INVW); await openPanel(pw2); await setAmount(pw2, "100.00"); await pw2.locator("[data-pay-trust-save]").click();
+  await pw2.locator('[data-pay-trust-ask="DUPLICATE"]').waitFor({ timeout: 30_000 }); await pw2.locator("[data-pay-trust-confirm]").click();
+  await pw2.locator('[data-pay-trust-ask="UNCLEARED"]').waitFor({ timeout: 30_000 });
+  const before10 = withdrawals(INVW);
+  ok("R1.58 FO-7s3b-1b P10 fail: after \"Pay again\" the cheque is asked next and nothing is written yet (one withdrawal)", before10 === "1 10000", before10);
+  await pw2.locator("[data-pay-trust-confirm]").click();
+  const end10 = await Promise.race([toast(pw2, /Paid from trust: CAD 100\.00 · Balance due: CAD 100\.00/).then(() => "paid"),
+    pw2.locator('[data-pay-trust-ask="DUPLICATE"]').waitFor({ timeout: 30_000 }).then(() => "asked the repeat again")]);
+  ok("R1.58 FO-7s3b-1b P10 pass (review I1): \"Pay again\" then \"Pay anyway\" pays it once (two withdrawals, CAD 200.00)", end10 === "paid" && withdrawals(INVW) === "2 20000", { end10, w: withdrawals(INVW) });
+  await pw2.context().close();
+
+  // ---------------------------------------------------------------------------------------------- P11: the answer is lost
+  const pl = await tab(TBILL); await invoice(pl, INVB); await openPanel(pl); await setAmount(pl, "10.00");
+  await pl.route("**/api/front-office/money/trust/applications", async (route) => { await route.fetch(); await route.abort("connectionreset"); });
+  const before11 = withdrawals(INVB);
+  await pl.locator("[data-pay-trust-save]").click();
+  await pl.locator("[data-pay-trust-unsure], [data-pay-trust-problem]").first().waitFor({ timeout: 30_000 });
+  const unsure = await pl.locator("[data-pay-trust-unsure]").count(), said11 = await pl.locator("#pay-trust-form").innerText();
+  ok("R1.58 FO-7s3b-1b P11 pass (review I2): the request reached the server and its answer was lost: the panel says it could not confirm, and the withdrawal is in the database",
+    unsure === 1 && /could not confirm/.test(said11) && before11 === "3 110000" && withdrawals(INVB) === "4 111000", { said11: said11.slice(0, 300), before11, after: withdrawals(INVB) });
+  ok("R1.58 FO-7s3b-1b P11 fail: it never says \"Not paid\" or \"Nothing was paid\" when it may have been", !/not paid|nothing was paid/i.test(said11), said11.slice(0, 300));
+  await pl.unroute("**/api/front-office/money/trust/applications"); await pl.context().close();
 
   // ---------------------------------------------------------------------------------------------- P8: no third way out (P-603)
   const buttons: string[] = [];
