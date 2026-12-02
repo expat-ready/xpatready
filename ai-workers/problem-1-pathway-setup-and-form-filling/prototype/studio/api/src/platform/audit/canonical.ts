@@ -32,7 +32,7 @@ const byUtf8 = (a: string, b: string) => Buffer.compare(Buffer.from(a, "utf8"), 
 
 /** A JavaScript number in the spelling jsonb prints for it (no exponent). */
 export function canonicalNumber(n: number): string {
-  if (!Number.isFinite(n)) throw new Error(`audit canonical form: ${n} is not a JSON number`);
+  if (!Number.isFinite(n)) throw new Error(`audit chain form: ${n} is not a JSON number`);
   const s = JSON.stringify(n);   // -0 → "0"
   const m = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(s);
   if (!m) return s;
@@ -53,12 +53,12 @@ export function canonicalJson(v: unknown): string {
     const o = v as Record<string, unknown>;
     return `{${Object.keys(o).filter((k) => o[k] !== undefined).sort(byUtf8).map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`).join(",")}}`;
   }
-  throw new Error(`audit canonical form: a ${typeof v} is not a JSON value`);
+  throw new Error(`audit chain form: a ${typeof v} is not a JSON value`);
 }
 
 /** The canonical time form: UTC to the microsecond. */
 export function canonicalAt(at: unknown): string {
-  if (typeof at !== "string" || !/^\d{4,}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(at)) throw new Error(`audit canonical form: time ${at instanceof Date ? "a Date (no microseconds)" : JSON.stringify(at)} is not UTC to the microsecond as text`);
+  if (typeof at !== "string" || !/^\d{4,}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(at)) throw new Error(`audit chain form: time ${at instanceof Date ? "a Date (no microseconds)" : JSON.stringify(at)} is not UTC to the microsecond as text`);
   return at;
 }
 
