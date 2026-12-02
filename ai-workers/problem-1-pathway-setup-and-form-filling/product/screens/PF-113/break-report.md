@@ -97,3 +97,77 @@ first.
   the key and the `_prisma_migrations` row. migration.sql then reapplied cleanly, with the key on `platform-owner` only.
 
 Verdict: Changes ed7774bd2
+
+## Round 2
+
+Diff only: `git diff ed7774bd2..311e3b71a` (guard.ts, state.ts, migration.sql, rollback.sql, the test; 311e3b71a only
+edits the PR body). Breaker, 2 Dec 2026. Copy `br2_pf113` on :4442 (PLATFORM_IDENTITY=local, PLATFORM_SYSTEM_IDENTITY=local),
+restarted 3 times and started fresh once, then stopped (database dropped). Attacks went through the API, psql and signals sent
+to the app's own Postgres backend. Paths are relative to `prototype/studio/`.
+
+### New findings (each in the diff)
+**n1. Minor (a fail-open window the fix adds). A new process lets firm and client requests through while its first read is
+out.** `state.ts:57` returns `this.last ?? OFF` to every caller while a read is out; before any read has finished `last` is
+null, so the answer is "off". In round 1 those callers waited for the read in flight.
+* Steps: maintenance on; 16 loops of `GET /api/public/embed/form.js` (200 when open) across `isolated.sh restart`.
+* Expected: 503 for every answer once the server listens. Actual: 1 × 200 at 10:02:19.513Z (26 ms) next to the first read
+  (the 503 at 19.490Z, 12 ms), 1,811 × 503. The window is as long as the first read: a slow database widens it. New tasks
+  start during a deploy, the very time maintenance is on (health checks do not warm the cache).
+**n2. Minor (an unbounded wait the fix adds). A read that hangs without a lock wait freezes the state for as long as it
+hangs.** `out` (state.ts:57, :70) blocks every new read until the hung one settles, and `lock_timeout` only ends lock waits.
+* Steps: maintenance on; `kill -STOP` the app's one xr_app backend; one firm request (its read hangs, 1.003 s, kept "on");
+  Prisma opens a new connection, which works. From psql, `plat_maintenance_set(false, …)` at 10:03:50.
+* Expected: the change seen within 5 s, the row's figure. Actual: 503 for 90 s, until `kill -CONT` at 10:05:20, then 200 at
+  once. Turning on the same way would leave that process serving every route. Trigger: one connection that hangs without
+  an error (a dropped network path, a stuck backend). It is rarer than round 1's leak, but nothing bounds it.
+**n3. Minor (a refusal that does not stop the script). With plain `psql -f`, rollback.sql prints its refusal and still rolls
+back.** rollback.sql:6-11 raises inside a DO block. The file does not say to run with `-v ON_ERROR_STOP=1 -1`, as
+fo7lk's rollback says on its line 4.
+* Steps: maintenance on; `psql $URL -f rollback.sql`.
+* Actual: ERROR "PF-113 rollback: maintenance mode is on…", then tables, functions, key and `_prisma_migrations` row gone.
+  The running app keeps 503 and the console answers 403 MISSING_PERMISSION: m7 again. With `ON_ERROR_STOP=1 -1` (as the
+  superuser or as xr_app) it was refused and nothing changed.
+**n4. Minor (an unguarded date parse the m3 fix adds; needs database credentials). A stored end of `infinity` makes
+turning off fail.** `isoText` (state.ts:104, used at :153) calls `new Date("infinity").toISOString()`.
+* Steps: from psql, `plat_maintenance_set(true,'x','y','infinity',…)` (the 30-day limit is the app's only, the m6 path);
+  then the Platform Owner's `POST /api/system/maintenance {"on":false,…}`.
+* Actual: 500 RangeError at isoText, so the way back fails (before the fix the prior end was written as it came).
+  GET of the state also 500s (`iso`, not in the diff).
+**n5. Minor (m2 fixed only in part). One 422 still misses fields in two cases.** (a) A message of the wrong type skips the
+`superRefine` (state.ts:96): `{"on":true,"messageEn":5,"reason":"r"}` names messageEn ("This must be text.") but not
+messageFr. (b) With no reason, the guard's REASON_REQUIRED answer runs before the end checks (state.ts:137-144):
+`{"on":true,"messageFr":"y","estimatedEnd":"2020-01-01T00:00:00Z"}` names messageEn and reason, not the past end.
+
+### Round 1 items retested
+* **M1 fixed.** Maintenance on and `LOCK TABLE plat_maintenance IN ACCESS EXCLUSIVE MODE` held for 90 s; polled 40 times.
+  Firm 503 throughout (one request about every 11 s took 0.90 s, the lock_timeout). `/api/system/me` and
+  `/api/health/ready` were 200 in about 10 ms every time, with 1-2 xr_app connections and 0 lasting lock waiters. Locks are
+  covered; a hang that is not a lock wait is n2.
+* **m1 fixed.** OPTIONS, GET and PUT `/api/platform/files/uploads` with a firm token gave 503. The FO-4b preflight `OPTIONS
+  /api/public/forms/<token>/submissions` with an Origin header also gave 503. `OPTIONS /api/system/maintenance`, `/` and
+  `*` gave 404 (not closed).
+* **m2 mostly fixed.** `{on,messageEn}` names messageFr and reason; `{on}` names all three in the message's own words; an
+  unknown key, a bad end or a non-boolean `on` joins the same 422. The gaps are n5.
+* **m3 fixed.** An end sent as `….123456+05:30`, then a change of message only: before and after are both
+  `2026-12-02T12:36:43.123Z`. On → off: before `….000Z`.
+* **m4 fixed.** 30 days − 5 s accepted; 30 days + 5 s, `9999-12-31…+14:00` → 422 "at most 30 days from now"; `2026-13-40` → 422
+  format. Retry-After by distance to the end: 17 s → 30, 864 s → 864, 3,586 s → 3586, 3,629 s → 3600, 10 d → 3600, 29.99 d → 3600.
+* **m5 fixed.** Six changes made from psql were seen in 0.02, 1.97, 4.02, 2.97, 4.02 and 1.99 s (no read slower than 1 s).
+* **m6 not changed**, with a reason (round-1-answers.md); n4 shows the same path. Not raised again.
+* **m7 fixed when run as fo7lk's rollback says.** With ON_ERROR_STOP and -1, refused as the superuser and as xr_app
+  (through the definer, not FORCE RLS); nothing changed. Without ON_ERROR_STOP it is n3.
+
+### What held
+* **The version count (review Nit 1).** Maintenance on; the xr_app backend stopped; a firm request started a read; the
+  Platform Owner turned off (200, 40 ms, on a new connection); the backend resumed and the stale "on" came back. The guard
+  answered 200 at once and for the next 6 s, and the database said off.
+* **lock_timeout in the change path.** On, edit and off still work: the set and the read of the current state in the same
+  transaction never wait on themselves.
+* **The ceilings.** No end over 30 days gets in through the API, and Retry-After never goes above 3600 s or below 30 s.
+
+### Pre-existing (not in the diff; for a later row)
+* An `infinity` end written from psql crashes the whole API process on the next request to a closed route. `guard.ts:37`
+  `toISOString()` throws inside the `.then` at `guard.ts:49`, whose second argument does not catch it. Restarting crashes
+  it again: isolated.sh's own readiness probe `/api/session` is a closed route. It needs database credentials (m6).
+
+Verdict: Approve 311e3b71abaa33b08edd418c80f0a4e299735e73 (0 Important; Minor n1-n5; 1 Pre-existing)
