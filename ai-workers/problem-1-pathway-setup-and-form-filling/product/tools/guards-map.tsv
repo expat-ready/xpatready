@@ -2150,6 +2150,8 @@ check-lead-read-gate.sh	.github/workflows/lead-read.yml
 check-lead-read-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/guard-test-lib.sh
 check-lead-read-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-read-gate.sh
 check-lead-read-gate.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-read-paths.txt
+check-lead-sync.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/design/waves.md
+check-lead-sync.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/design/waves.tsv
 check-lead-sync.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/
 check-lead-sync.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/act-age.py
 check-lead-sync.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/add-automode-rules.py
@@ -4778,3 +4780,6 @@ test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/run-suites.sh
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/suite-times.tsv
+check-stop-turn-filter.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-stop-turn-filter.sh
+check-stop-turn-filter.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/stop-turn-filter.py
+check-stop-turn-filter.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh

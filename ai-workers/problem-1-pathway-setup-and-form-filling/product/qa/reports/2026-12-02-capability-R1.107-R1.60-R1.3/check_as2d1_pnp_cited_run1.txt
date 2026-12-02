@@ -1,0 +1,58 @@
+PASS  AS-2d1: setup: the part's three stream files are there (on, bc, sk)
+PASS  AS-2d1: Q pass (bc): all 9 gates quote their own row of the sources file word for word (page, section, each part, read 25 Nov 2026); each named bound's words are on it
+PASS  AS-2d1: Q pass (on): all 7 gates quote their own row of the sources file word for word (page, section, each part, read 25 Nov 2026); each named bound's words are on it
+PASS  AS-2d1: Q pass (sk): all 8 gates quote their own row of the sources file word for word (page, section, each part, read 25 Nov 2026); each named bound's words are on it
+PASS  AS-2d1: Q fail: a quote changed by one word is caught
+PASS  AS-2d1: Q fail: a page not on the sources file is caught
+PASS  AS-2d1: Q fail: another province's page on a gate is caught (the row ties the page)
+PASS  AS-2d1: Q fail: a section from another row is caught
+PASS  AS-2d1: V pass (bc): every number a gate compares is stated by its own quote or a named bound's words; every listed code is quoted, exactly the row's
+PASS  AS-2d1: V pass (on): every number a gate compares is stated by its own quote or a named bound's words; every listed code is quoted, exactly the row's
+PASS  AS-2d1: V pass (sk): every number a gate compares is stated by its own quote or a named bound's words; every listed code is quoted, exactly the row's
+PASS  AS-2d1: V fail (review I2): BC's experience at 3 years is caught, though the page says 3 elsewhere (TEER 0, 1, 2, or 3)
+PASS  AS-2d1: V fail: 7 years is caught
+PASS  AS-2d1: V fail: a TEER bound with its named words removed is caught
+PASS  AS-2d1: V fail (review I1): a code dropped from the list is caught
+PASS  AS-2d1: V fail (review I1): a code added to the list is caught
+PASS  AS-2d1: S pass: Saskatchewan's points total is an answered fact labelled Sample (name and meaning), its gate quoting the 60 of 110
+PASS  AS-2d1: S fail: the same fact without its Sample label is caught
+PASS  AS-2d1: F pass (bc): every fact a gate reads is listed, and every listed fact is read
+PASS  AS-2d1: F pass (on): every fact a gate reads is listed, and every listed fact is read
+PASS  AS-2d1: F pass (sk): every fact a gate reads is listed, and every listed fact is read
+PASS  AS-2d1: F pass: a fact shared by streams (TEER category, lowest CLB) has the same words in every file
+PASS  AS-2d1: F fail: a gate fact left off the list is caught
+PASS  AS-2d1: K pass: a cited gate is the rule: kind gate, its key, its tree, a sentence with the page and the quote
+PASS  AS-2d1: K pass: a Sample gate is the rule, said Sample
+PASS  AS-2d1: K fail: a gate with no source is refused in words
+PASS  AS-2d1: K fail: a gate with an http page is refused
+PASS  AS-2d1: K fail: a bad gate key is refused
+PASS  AS-2d1: K fail (review nit 3): a quote longer than the proposal keeps (1000) is refused in words
+PASS  AS-2d1: P (bc): the worked lines name the page's sections for both profiles
+PASS  AS-2d1: P pass (bc): the eligible profile is Likely eligible, every rule met, each with its page and quote
+PASS  AS-2d1: P fail (bc): the "not" profile is Not eligible on bc.ineligible_occupations alone, with its quote
+PASS  AS-2d1: P fail (bc): person.noc_code left out → Possibly eligible naming it, never Not eligible
+PASS  AS-2d1: P (on): the worked lines name the page's sections for both profiles
+PASS  AS-2d1: P pass (on): the eligible profile is Likely eligible, every rule met, each with its page and quote
+PASS  AS-2d1: P fail (on): the "not" profile is Not eligible on on.language_teer_0_3 alone, with its quote
+PASS  AS-2d1: P fail (on): person.pnp_teer_category left out → Possibly eligible naming it, never Not eligible
+PASS  AS-2d1: P (sk): the worked lines name the page's sections for both profiles
+PASS  AS-2d1: P pass (sk): the eligible profile is Likely eligible, every rule met, each with its page and quote
+PASS  AS-2d1: P fail (sk): the "not" profile is Not eligible on sk.points alone, with its quote
+PASS  AS-2d1: P fail (sk): person.sinp_points_total left out → Possibly eligible naming it, never Not eligible
+PASS  AS-2d1: setup: Demo › Reset to the six (the Provincial nominees program)
+PASS  AS-2d1: A fail: the gate kind with no source → 400 in words, no proposal
+PASS  AS-2d1: A fail: a gate that does not read the fact → 400 naming the gate
+PASS  AS-2d1: A fail: a rule key that is not the gate's → 400
+PASS  AS-2d1: A fail: a person without the author duty → refused
+PASS  AS-2d1: A pass: a cited gate's fact → one proposal, its source the gate's page and the words quoted there, its rule the gate
+PASS  AS-2d1: A fail: the same add again → 409 (one waiting proposal per fact)
+PASS  AS-2d1: A pass (bc): loaded and released through the routes
+PASS  AS-2d1: A pass (on): loaded and released through the routes
+PASS  AS-2d1: A pass (sk): loaded and released through the routes
+PASS  AS-2d1: A pass: listAssessable() lists the three streams, each assessment only
+PASS  AS-2d1: A pass (bc): the release is assessment only and every gate carries its page, section, quote and date
+PASS  AS-2d1: A pass (on): the release is assessment only and every gate carries its page, section, quote and date
+PASS  AS-2d1: A pass (sk): the release is assessment only and every gate carries its page, section, quote and date
+PASS  AS-2d1: A fail: Open a case on the Ontario stream → 409 "Assessment only: no forms"
+
+56/56 passed
