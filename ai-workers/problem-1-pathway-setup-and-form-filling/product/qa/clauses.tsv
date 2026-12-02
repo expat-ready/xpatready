@@ -272,8 +272,8 @@ R1.109	3	the list filters by state	confirmed	qa/reports/2026-11-19-gate-a-night.
 R1.110	1	Method, document type, issuing country and expiry recorded with who and when	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
 R1.110	2	an expired document refused as the basis	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
 R1.110	3	shown on the client	confirmed	qa/reports/2026-11-21-r138-r110-qa12.md	d3d01485	2026-11-21
-R1.111	1	The statement's running balance equals the ledger	confirmed	qa/reports/2026-12-02-after-merge-4575.md	ca9bdb61	2026-12-02
-R1.111	2	a period export sums to the same totals	confirmed	qa/reports/2026-12-02-after-merge-4575.md	ca9bdb61	2026-12-02
+R1.111	1	The statement's running balance equals the ledger	confirmed	qa/reports/2026-12-02-after-merge-4575.md	d8427562	2026-12-02
+R1.111	2	a period export sums to the same totals	confirmed	qa/reports/2026-12-02-after-merge-4575.md	d8427562	2026-12-02
 R1.112	1	A video booking carries the host's provider link in the confirmation and invite	not			
 R1.112	2	a change keeps or replaces it	not			
 R1.112	3	none for in-person types	not			
