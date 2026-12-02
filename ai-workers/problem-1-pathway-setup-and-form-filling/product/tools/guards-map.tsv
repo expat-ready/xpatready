@@ -4766,3 +4766,6 @@ test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/run-suites.sh
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs
 test-spd-2.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/suite-times.tsv
+check-stop-turn-filter.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-stop-turn-filter.sh
+check-stop-turn-filter.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/stop-turn-filter.py
+check-stop-turn-filter.sh	ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lead-sync.sh

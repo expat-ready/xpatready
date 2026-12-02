@@ -71,6 +71,13 @@ print(n)' "$tp" 2>/dev/null)
       exit 0; fi
   fi
   out=$(bash "$(dirname "$0")/app-view-check.sh" --stale-only 2>&1)
+  # A572 (founder, 2 Dec: blocks too often): B197 blocks at most twice in one check turn (its own counter, keyed like
+  # LR-167's), then the stop goes on with a message to tell the founder the lanes were not read (never a loop).
+  bc="${fc%/*}/b197-blocks.$(printf '%s' "$tp" | cksum | cut -d' ' -f1).${pos:-0}"
+  if [ -z "$out" ]; then rm -f "$bc" 2>/dev/null
+  else bn=$(( $(cat "$bc" 2>/dev/null || echo 0) + 1 )); mkdir -p "${fc%/*}" 2>/dev/null; echo "$bn" > "$bc" 2>/dev/null
+    if [ "$bn" -gt "${B197_MAX:-2}" ]; then rm -f "$bc" 2>/dev/null; out=""; gave="${gave:+$gave; }B197: this check ends with the app view still stale after ${B197_MAX:-2} blocks. Tell the founder: lanes were not read this check (A572)."; fi
+  fi
   if [ -n "$out" ]; then
     jq -n --arg r "$out" '{decision:"block",reason:("Rule B197: this is a 30-minute check and the app view is stale (founder A110). Fix: read every lane before you stop.\n" + $r + "\nIf the page cannot be read, save its UNREADABLE line and ask the founder to sign in.")}'
     exit 0; fi
