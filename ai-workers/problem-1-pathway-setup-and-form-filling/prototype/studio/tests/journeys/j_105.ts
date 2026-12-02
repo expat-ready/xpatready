@@ -14,9 +14,12 @@
 //       (the 7-year floor holds); and the deleters AUD-5 names (PF-21d's erasure, PF-11c's purge) ask AUD-5's check
 //       before deleting. FAILS today: no deleter calls KeepPeriodPort.check (AUD-5 part 2 has no caller; PF-21d,
 //       PF-11c not merged).
-//   W3 (a leaving firm is read-only): a firm whose subscription ended (the hold written to the copy as Stripe's webhook
-//       would: no Stripe key, US$0) signs in on screen; Plan and billing says its data is kept until the day 90 days
-//       after the hold; a write is refused (402, in words) and nothing is stored.
+//   W3 (a leaving firm is on payment hold): a firm whose subscription ended (the hold written to the copy as Stripe's webhook
+//       would: no Stripe key, US$0) signs in on screen; Plan and billing answers 200 and says its data is kept until the
+//       day 90 days after the hold; a write is refused (402, in words) and nothing is stored; a read outside the payment
+//       screens (the Leads list) is refused too (402, "on hold"). Lead 1's ruling on #4616 and #2992 (2 Dec), from SA-02
+//       v2.24 SA-2-6: "staff can log in but only the payment screens and the data download work; all other staff
+//       requests are refused" ("read-only" in SA-02 is about support sessions and the client portal).
 //   W4 (exported): the held firm's Owner can download the firm's data (PF-11's route, open on hold) and the page offers
 //       it (PF-11s). FAILS today: PF-11, PF-11s not merged.
 //   W5 (closed at 90 days, never deleted early): a daily job closes a firm whose 90 days ran out (archived first: PF-11c
@@ -104,7 +107,7 @@ try {
   ok("R1.105 W2 (missing: AUD-5's callers, PF-21d's erasure and PF-11c's purge): deleting a record inside its keep period through the app is refused in words (409, kept until <date>) and the row stays",
     refusedInPeriod && sql(`select count(*) from fo_person where id = '${kept}'`) === "1", { delete: del.status, erasure: erase.status });
 
-  // ------------------------------------------------------------------------------------------ W3: a leaving firm is read-only
+  // ------------------------------------------------------------------------------------------ W3: a leaving firm is on payment hold (SA-2-6)
   // The subscription ended (Stripe's "canceled" → the firm on hold, PF-5 part 2's webhook): written as the webhook writes it.
   sql(`update platform_firm set status = 'PAYMENT_HOLD' where id = '${firmL}'`);
   sql(`insert into module_event (id, firm_id, type, subject_id, payload, occurred_at) values (gen_random_uuid(), '${firmL}', 'firm.payment_hold', '${firmL}', jsonb_build_object('firmId', '${firmL}'::text, 'reason', 'payment needed'), now() - interval '30 days')`);
@@ -121,15 +124,15 @@ try {
   const holdWords = (await p.locator("[data-billing-hold]").innerText().catch(() => "")).replace(/\s+/g, " ");
   const longDay = (d: Date) => [d.toLocaleDateString("en-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }), d.toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }), d.toISOString().slice(0, 10)];
   const bill = await j("GET", "/api/platform/billing", undefined, tL);
-  ok("R1.105 W3: the leaving firm's Owner signs in on screen and Plan and billing says the firm is on hold and its data is kept until day 90",
-    /kept until/i.test(holdWords) && bill.body?.hold?.deletionDate?.slice(0, 10) === day90.toISOString().slice(0, 10), { holdWords, deletionDate: bill.body?.hold?.deletionDate, day90: longDay(day90) });
+  ok("R1.105 W3: the leaving firm's Owner signs in on screen and Plan and billing (200) says the firm is on hold and its data is kept until day 90",
+    bill.status === 200 && /kept until/i.test(holdWords) && bill.body?.hold?.deletionDate?.slice(0, 10) === day90.toISOString().slice(0, 10), { holdWords, deletionDate: bill.body?.hold?.deletionDate, day90: longDay(day90) });
   await shot(p, "w3-billing-on-hold-1440");
   const leadsBefore = sql(`select count(*) from fo_lead where firm_id = '${firmL}'`);
   const write = await j("POST", "/api/front-office/leads", { requestId: globalThis.crypto.randomUUID(), givenNames: "Client", familyName: "A", email: `client.a.${Date.now()}@example.com`, source: "Phone call (Sample)" }, tL);
   ok("R1.105 W3 fail: a write by the leaving firm is refused (402) in plain words; nothing is stored", write.status === 402 && /on hold/.test(write.body?.detail ?? "") && sql(`select count(*) from fo_lead where firm_id = '${firmL}'`) === leadsBefore, { status: write.status, detail: write.body?.detail });
 
   const read = await j("GET", "/api/front-office/leads", undefined, tL);
-  ok("R1.105 W3 (Conflict: \"read-only\" vs 402 on reads, for Lead B to settle from SA-02; tech lead on #2992): the leaving firm can still read its own records (the Leads list answers 200)", read.status === 200, { status: read.status, detail: read.body?.detail });
+  ok("R1.105 W3 fail: a read outside the payment screens (the Leads list) is refused (402) with the on-hold words (SA-02 SA-2-6; Lead 1 ruling on #4616 and #2992, 2 Dec)", read.status === 402 && /on hold/.test(read.body?.detail ?? ""), { status: read.status, detail: read.body?.detail });
 
   // ------------------------------------------------------------------------------------------ W4: exported
   const exportRead = await j("GET", "/api/platform/firm-export", undefined, tL);
