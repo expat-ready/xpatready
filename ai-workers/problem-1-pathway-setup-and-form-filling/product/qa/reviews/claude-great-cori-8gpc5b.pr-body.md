@@ -88,6 +88,8 @@ Mutation: checker.ts as reviewed in round 1 (ec46ca444) -> K5 cut before the wee
 * Part 2b, its own next PR, before AUD-4s-i: `GET /api/platform/audit/integrity` (`agent/audit:read`) and the system-wide service for PF-4s's route (part 1's breaker m6: refuse an unknown chain key or answer "nothing checked", lower-case the firm id), and the `chain.restarted` line.
 * PF-23c, a small CDK row next to AUD-2c: the alarm on a missing `audit.chain_verify_ok` heartbeat (and on a 0).
 
+Card unchanged: api-features gains one ordinary `features/audit-chain.ts` registration file (its card lists no per-feature items); the platform card's items are in `MODULE.rows/AUD-1c.md`.
+
 On the demo: nothing to click; the checker runs in the API every 30 minutes (its runs show as `job` log lines on queue `platform.audit.chain_check`).
 Cost: US$0 (no model call). Context share: about half of this session.
 Docs read: none (no new library API; pg-boss `recurring` through PF-14's PlatformJobs, as other features do).
