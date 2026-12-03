@@ -17,20 +17,23 @@ In plain words:
 **Plan (done).**
 1. `GET /platform/tasks/on` (queries.ts, routes.ts) and the prospect's `contactPersonId`.
 2. `tasks-panel.tsx`, `add-task-dialog.tsx`, Edit… in the task panel and on /tasks; the four page lines.
-3. `tests/check_tk7_record_tasks_browser.ts`; module rows `web/src/MODULE.rows/PF-29f.md`, `api/src/platform/MODULE.rows/PF-29f.md`.
+3. Round 2 (5cac4324a), review r1: a person merged into another keeps its tasks on the lead (the panel reads every id merged into the person, as messages do); a calendar beside the typed due date; Edit sends only what changed; two more date spellings; the 200 cap counts only readable tasks.
+4. Round 3 (01c834035), break r1: Edit… over someone else's change offers **Reload** (reads the task again, the next Save sends its version); focus goes to the panel's heading when a done task folds away; a Restricted row says Restricted; "9:30" accepted and only month names read as months; Enter while saving sends nothing more.
+5. `tests/check_tk7_record_tasks_browser.ts`; module rows `web/src/MODULE.rows/PF-29f.md`, `api/src/platform/MODULE.rows/PF-29f.md`.
 
 **Done when** `tests/check_tk7_record_tasks_browser.ts` passes with a pass and a fail for BR-9 on each record page, Edit… and the route's refusals, plus keyboard, axe-core 0 serious and 375/1440 px, on an isolated copy; `check_tk6` still passes; ci is green; stop after 3 tries on any one failing check.
 
 **Checks and results**
-* `tests/check_tk7_record_tasks_browser.ts` on an isolated copy (`isolated.sh tk7 4805`) of f7d3cbf3b: 8 passed, 0 failed, exit 0 (TK7-P1 typed dates and refusals; TK7-1 BR-9 lead: Add with typed date, time, High, given to the Case Officer → panel, database (person, lead context, zone), the officer's My Tasks; a 201-character title and a server-refused "①" stopped on the field, nothing saved; TK7-2 prospect lists its lead-time task naming the lead, not another person's; TK7-3 client and case pages, Add by Enter, no staff sign-in → inline sign-in, nothing listed; TK7-4 Edit… opens as stored and saves with the version, Read-only has no Add or Edit…; TK7-5 the route: 404 hidden lead, 404 other firm, 422 bad id and the firm type; TK7-6 keyboard Add with focus on the new task, axe 0 serious on panel and dialog and on /tasks and its cases tab at 375 and 1440 px, every row action on screen).
+* `tests/check_tk7_record_tasks_browser.ts` on an isolated copy (`isolated.sh tk7 4805`) of 01c834035: 9 passed, 0 failed, exit 0 (TK7-P1 typed dates and times, and refusals ("22 Mayonnaise", "24:00"); TK7-1 BR-9 lead: Add with typed date, time, High, given to the Case Officer → panel, database (person, lead context, zone), the officer's My Tasks; a 201-character title and a server-refused "①" stopped on the field, nothing saved; TK7-2 prospect lists its lead-time task naming the lead, not another person's; a lead whose person was merged still lists its task; TK7-3 client and case pages, Add by Enter, no staff sign-in → inline sign-in, nothing listed; TK7-4 Edit… opens as stored and saves with the version, the calendar fills the typed date, Save with nothing changed sends nothing, Read-only has no Add or Edit…; TK7-7 Edit… over someone else's change → "This task changed" with Reload → Save keeps both changes, and focus on the heading after Done (failed on 5cac4324a); TK7-5 the route: 404 hidden lead, 404 other firm, 422 bad id and the firm type; TK7-6 keyboard Add with focus on the new task, axe 0 serious on panel and dialog and on /tasks and its cases tab at 375 and 1440 px, every row action on screen).
 * `tests/check_tk6_tasks_browser.ts` on the same copy after tk7: 19 passed, 0 failed (TK6-11's On = Cases now counts only its own task, so another suite's case tasks on a shared copy do not fail it).
 * **Mutation:** with `on()`'s visibility check removed (queries.ts), TK7-5 fails (a hidden lead and another firm's client answer 500, not 404) and TK7-1 fails: 6/8.
 * `typecheck.mjs`: no new type errors (15 known, web 0) · eslint on the changed files: 0 new (the lead and prospect pages' two `set-state-in-effect` errors are on lines this PR does not touch).
 
-**Review rounds.** Round 1 on f7d3cbf3b: reviewer and breaker (`screens/tk-tasks/review-p5a-r1.md`, `break-report-p5a-r1.md`), verdicts below.
+**Review rounds.** Round 1 on f7d3cbf3b: reviewer Changes (I1 a merged person's lead lost its tasks, I2 no date picker; nits 1-3), breaker Changes (M1 the same merge, M2 Edit… after a 409 could not be saved without reloading the page, M3 focus lost after Done; m1-m6) (`screens/tk-tasks/review-p5a-r1.md`, `break-report-p5a-r1.md`). Fixed in 5cac4324a and 01c834035. Round 2 on 01c834035: verdicts below.
 
 **Said, not cut silently (deviations from the concept, for the reviewer and the tech lead):**
-* The due date is a typed field (with the day read back), not a picker: the app has no shared date picker yet, and the browser's own date field refuses "22 Nov" (UXL-13 asks for both; typed is what people use most).
+* The due date is typed (with the day read back) or picked from the browser's calendar beside it (UXL-13).
+* No record type gives its office zone yet (every task host answers `zone: null`), so Add a task uses my office's zone, and names it on the form (review r1 pre-existing 1, break m2).
 * A prospect's panel lists every task on its person; for a company, its primary contact's. A lead's panel lists only that lead's tasks.
 * Edit… does not change who has the task: Reassign… in the side panel does (one control per job).
 * The panel shows at most 200 tasks with "Showing the first 200 tasks."; past that /tasks lists them.
@@ -42,7 +45,8 @@ Duplicate check: searched BACKLOG*.md, open PRs, `main`: no record task panel, n
 Card unchanged: web/src/MODULE.md and api/src/platform/MODULE.md themselves (row files updated instead, P-712).
 
 **Questions for the tech lead**
-1. p5b (the Deactivate dialog with the hand-over, j_75, `Completes: R1.75`) as the next PR after this one: agreed?
+1. BR-9 says a prospect lists its lead-time tasks; BR-3 says a task whose record I cannot see is not mine to see. With "everyone sees all" off and the lead owned by someone else, the prospect's owner does not see the lead-time tasks (break r1 m6). The code follows BR-3 (no leak). Recommend keeping that; the alternative is a rule that a prospect's owner sees its lead's tasks.
+2. p5b (the Deactivate dialog with the hand-over, j_75, `Completes: R1.75`) as the next PR after this one: agreed?
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
