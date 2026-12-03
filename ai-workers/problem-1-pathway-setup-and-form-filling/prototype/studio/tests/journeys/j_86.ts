@@ -22,10 +22,10 @@
 //      firm B's Owner's activity log holds its own notice line only, never firm A's.
 //   W8 wrong role: a firm's own Owner gets 403 on our register (list, read, record, notify), and nothing is recorded.
 //   W9 our console's Breaches page at 400, 1024 and 1440 px: rendered, no sideways scroll, axe 0 serious; no page error.
-//   W10: the walk ends at R1.87's first step: our staff's read of a firm's data (this breach, naming firm A) writes one
-//      OUR_STAFF line on firm A's own chain (AUD-3).
+//   (W10, our staff's read of this breach landing on firm A's own chain, moved to R1.87 by Lead 2's ruling on #3538 (#3579's
+//      body: "W10 moves to R1.87, which makes it 27/27"); R1.87's lane owns that step. Removed here by qa 9, 25 Nov.)
 // Fails on main today only where a part is not merged (P-606); each failing step names its part: PF-21c (#3185: the
-// tables, routes, notices), PF-21rs (the console pages), and W10 names R1.87's part AUD-3. Route names under
+// tables, routes, notices), PF-21rs (the console pages). Route names under
 // /api/system/register/breaches and the notice words come from #3185's diff (23 Nov); the console page paths
 // (/system/privacy/breaches, …/:id, as J-85's) and its sign-in card ("Work email", "Sign in") are this journey's
 // assumption until PF-21rs's concept: when it merges, qa aligns the paths and labels only.
@@ -36,7 +36,7 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -45,6 +45,7 @@ import { LocalFiles } from "../../api/src/front-office/files.ts";
 import { fileKeyOf } from "../../api/src/platform/messages/send/messages.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j86", Number(process.argv[3] ?? 4486)];
@@ -99,7 +100,7 @@ const ourEmail = `platform.owner.${run}@expatready.example`;
 let ourStaffId = "";
 try { ourStaffId = (await (db as unknown as { platSystemStaff: { create(a: unknown): Promise<{ id: string }> } }).platSystemStaff.create({ data: { email: ourEmail, displayName: "Sample Platform Owner", grants: { create: [{ roleCode: "platform-owner" }] } } })).id; } catch (e) { console.log(`note: no plat_system_staff (${String(e).slice(0, 120)})`); }
 const ourTok: string | undefined = ourStaffId ? (await j("POST", "/api/system/session/local", { email: ourEmail, secondStep: true })).body?.token : undefined;
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
 const p: Page = await ctx.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
@@ -262,12 +263,6 @@ try {
   }
   ok("J-86: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 
-  // ---------------------------------------------------------------------------------------------- W10 R1.87's first step
-  const ours0 = sql(`select count(*) from audit_event where firm_id = '${A.id}' and actor_type::text = 'OUR_STAFF'`);
-  const read10 = id ? await j("GET", `${ROUTE}/${id}`, undefined, ourTok) : { status: 0, body: null };
-  const ours1 = sql(`select count(*) from audit_event where firm_id = '${A.id}' and actor_type::text = 'OUR_STAFF'`);
-  ok("J-86 W10 (parts missing: AUD-3, R1.87's first step; and PF-21c): the walk ends at R1.87's first step: our staff's read of this breach, which names firm A, writes one OUR_STAFF line on firm A's own chain",
-    read10.status === 200 && Number(ours1) === Number(ours0) + 1, { read: read10.status, before: ours0, after: ours1 });
 } catch (e) {
   ok("J-86: the walk ran to its end", false, String(e).slice(0, 500));
 } finally {

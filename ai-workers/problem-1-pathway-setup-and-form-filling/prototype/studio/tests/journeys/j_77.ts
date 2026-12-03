@@ -31,12 +31,12 @@
 // Run from prototype/ (HEADED=1 opens a visible browser, slowed; on Linux under xvfb-run):
 //   zsh studio/tools/isolated.sh j77 4477 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SAMPLE_SEED=on && trap 'zsh studio/tools/isolated.sh j77 4477 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_77.ts j77 4477
 import "reflect-metadata";
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Page } from "playwright";
 import { PgCaseCount } from "../../api/src/case-count.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 // <name> <port>, as tests/journeys/walk.mjs and j_6.ts call a journey; the shared helpers read <port> <db>, so they get those.
 const [NAME, PORT_ARG] = [process.argv[2] ?? "j77", process.argv[3] ?? "4477"];
@@ -83,7 +83,7 @@ try {
   ok("J-77 setup: firm B (Sample solo firm) has its own case", bCase.status === 201 && !!bCase.body?.id, bCase.status);
 
   // ---------------------------------------------------------------------------------------------------- the browser
-  const b = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const b = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
   const p = await ctx.newPage(); const errs: string[] = [];
   p.on("pageerror", (e) => errs.push(e.message));

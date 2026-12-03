@@ -1,0 +1,6 @@
+PASS  QA-818 setup: a Sample case with an open checklist line; the officer signed in — {"caseId":"a35e36da-2395-41a7-a398-93bddb1326d1","lines":3}
+FAIL  QA-818 A: a case document whose file is still SCANNING is not served (409 Still being checked) — {"upload":{"create":201,"patch":204,"fileId":"683b360a-ba3f-4937-aac7-7efca111f982","docId":"41f7d64a-c9f4-4d7e-b4ba-34196be482b4"},"stateWhenRead":"SCANNING","get":{"status":200,"said":"624 chars, starts \"%PDF-1.4\""}}
+PASS  QA-818 B: the scan quarantines the EICAR test file (plat_file QUARANTINED) — {"upload":{"create":201,"patch":204,"fileId":"e2835c3f-b442-4ec5-b14a-16f46a2de4f2","docId":"d49ba701-3e96-4672-aeb6-7652ceb903ea"},"state":"QUARANTINED"}
+FAIL  QA-818 B: a case document whose file is QUARANTINED is not served (410 Removed: unsafe file) — {"get":{"status":200,"said":"708 chars, starts \"%PDF-1.4\""}}
+
+2/4 passed

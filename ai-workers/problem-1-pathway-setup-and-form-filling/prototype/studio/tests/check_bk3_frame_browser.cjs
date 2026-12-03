@@ -17,7 +17,7 @@ let fail = 0, pass = 0;
 const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail !== undefined && !ok ? ` — ${String(typeof detail === "string" ? detail : JSON.stringify(detail)).slice(0, 300)}` : ""}`); };
 
 (async () => {
-  const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : fs.existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const b = await chromium.launch(require("../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true }));
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" });
   const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", (e) => errs.push(e.message));
@@ -68,8 +68,16 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
     const seen = (x) => !!x && x.getClientRects().length > 0 && x.getBoundingClientRect().width > 0;
     const r = el?.getBoundingClientRect();
     return { lines: w.length, paths: paths.length, inLine: el ? el.querySelectorAll('nav[aria-label="Path"]').length : 0, crumbs, top: r ? Math.round(r.top) : null,
-      back: seen(back) ? back.getAttribute("href") : null, backName, other: seen(other) ? other.textContent.trim() : null, here: location.pathname, sideways: document.documentElement.scrollWidth > window.innerWidth + 1,
+      back: seen(back) ? back.getAttribute("href") : null, backName, other: seen(other) ? other.textContent.trim() : null, here: location.pathname, sideways: document.documentElement.scrollWidth > window.innerWidth + 1, scrollWidth: document.documentElement.scrollWidth,
       lineFits: !!r && r.right <= window.innerWidth + 1 && el.scrollWidth <= el.clientWidth + 1,
+      // LR-188: what runs past the right edge (the three deepest elements by right edge, none inside a parent that clips
+      // or scrolls sideways, which cannot widen the page), so a 375 px failure names it
+      wide: [...document.querySelectorAll("body *")].filter((n) => { const past = (e) => e.getBoundingClientRect().right > window.innerWidth + 1;
+        if (!past(n) || [...n.children].some(past)) return false;
+        for (let a = n.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).overflowX !== "visible") return false;
+        return true; })
+        .sort((m, n) => n.getBoundingClientRect().right - m.getBoundingClientRect().right).slice(0, 3)
+        .map((n) => `${n.tagName.toLowerCase()}${[...n.attributes].filter((t) => t.name.startsWith("data-")).map((t) => `[${t.name}]`).join("")}${typeof n.className === "string" && n.className ? "." + n.className.trim().split(/\s+/).slice(0, 3).join(".") : ""} →${Math.round(n.getBoundingClientRect().right)}px "${(n.textContent ?? "").trim().slice(0, 30)}"`),
       notFound: /Page not found|No such page/.test(document.querySelector("main")?.innerText ?? ""), notFoundTimes: (document.body.innerText.match(/Page not found/g) ?? []).length };
   });
 
@@ -98,7 +106,12 @@ const step = (name, ok, detail) => { ok ? pass++ : fail++; console.log(`${ok ? "
       if (staff) step(`${name}: the other area is on the line (${x.other})`, x.other === (actor === S ? "Cases (as Case officer)" : "Product Studio (as Configuration author)"), x.other); // BK-4a: the link names who it acts as
       else step(`${name}: no other area for a client or an outside page`, x.other === null, x.other);
       if (width === 375 && onMain(url)) step(`${name}: the line itself fits at 375 px (the page's own sideways scroll is on main too: ${onMain(url)})`, x.lineFits, x);
-      else if (width === 375) step(`${name}: no sideways scroll at 375 px`, !x.sideways && x.lineFits, x);
+      else if (width === 375) {
+        const ok = !x.sideways && x.lineFits;
+        // LR-188: a failure says what runs past the edge (short fields first: the detail is cut at 300 characters) and keeps a screenshot per user
+        if (!ok) await p.screenshot({ path: path.join(SHOTS, `fail-375-${actor ?? "anon"}-${url.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.png`), fullPage: true }).catch(() => {});
+        step(`${name}: no sideways scroll at 375 px`, ok, { scrollWidth: x.scrollWidth, sideways: x.sideways, lineFits: x.lineFits, wide: x.wide });
+      }
       // axe on the band at both widths (target size bites only when the trail wraps at phone width).
       if (url === "/" || url === `/c/${vv}/forms` || url === `/cases/${caseId}` || url === `/cases/${caseId}/review`) {
         const r = await new AxeBuilder({ page: p }).include("[data-where]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

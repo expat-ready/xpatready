@@ -13,11 +13,12 @@
 // and 1024 px, no sideways scroll. Screenshots: product/screens/C8.1/screenshots/B3-*. Sample files only; no model call (US$0).
 //   zsh studio/tools/isolated.sh scr_b3 4441 start && tsx studio/tests/check_c81_sign_browser.ts 4441 xr_studio_scr_b3
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium, type Locator, type Page } from "playwright";
 import { CLIENT, FAMILY, PORT, agent, answer, call, confirmAll, fillEverything, filingOf, firms, generateCopy, itemsOf, needVisitorVisa, openCase, prepare, readinessOf, signedScan, sql, yearsAgo } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "C8.1", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -58,7 +59,7 @@ ok("setup (QA-228 closed on the checkpoint): IMM 5476 is signed by hand and scan
 const steps = () => (sql(`select key || '|' || coalesce(copy_id::text, '') from sign_step where item_id = '${it?.id}' and superseded_at is null order by done_at`) ?? "").split("\n").filter(Boolean);
 const scans = () => Number(sql(`select count(*) from signed_scan where item_id = '${it?.id}'`) ?? -1);
 
-const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "light", reducedMotion: "reduce" });
 const p = await ctx.newPage(); const errs: string[] = [];
 const watch = (pg: Page) => { pg.on("pageerror", (e) => errs.push(e.message)); pg.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); }); };

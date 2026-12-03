@@ -24,7 +24,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync } from "node:child_process";
 import { createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -48,6 +48,7 @@ import { fakeJobs } from "../../ports/jobs.ts";
 import { fakeMail } from "../../ports/mail.ts";
 import { HELD_DAILY_LIMIT } from "../../ports/messages.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j48", Number(process.argv[3] ?? 4436)];
@@ -97,7 +98,7 @@ const stateIs = (address: string, state: string, ms = 150_000) => until(async ()
 const oneLayout = (m: Mail | undefined, f: { name: string }) => !!m && m.html.includes(`Sent by ${f.name}`);
 const fromFirm = (m: Mail | undefined, f: { name: string; contact: string }) => !!m && m.from.startsWith(`${f.name} <`) && m.reply_to === f.contact;
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 const errors: string[] = [];
 async function pageAs(t: string | null): Promise<Page> {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light", reducedMotion: "reduce" }), p = await ctx.newPage();
@@ -117,7 +118,7 @@ try {
   const visitor = `j48.visitor.${run}@example.com`, v = await pageAs(null), hostHad = outboxTo(O.email).length;   // a kept copy holds earlier runs' host emails
   await v.goto(`${BASE}/book/sample-firm`); await v.locator("[data-type-card]").first().waitFor({ timeout: 30_000 });
   await axeOf(v, "W1 the firm's booking page"); await noSideways(v, "W1 the firm's booking page");
-  await v.getByRole("link", { name: "Choose Free consultation" }).click(); await v.getByRole("heading", { name: "Choose a time" }).waitFor();
+  await v.getByRole("link", { name: "Choose Free consultation", exact: true }).click(); await v.getByRole("heading", { name: "Choose a time" }).waitFor();
   const days = v.locator('[role="group"] button:not([disabled])');
   for (let i = 0; i < 3 && (await days.count()) === 0; i++) { await v.getByRole("button", { name: "Next month" }).click(); await v.waitForTimeout(800); }
   await days.first().click(); await v.locator("[data-day-times] li button").first().click();

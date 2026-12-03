@@ -1,0 +1,219 @@
+# .claude/approvals.yml: the Claude Approvals policy (lab register LR-144; founder decision P-849, 27 Nov).
+# Schema: code.claude.com/docs/en/approvals-policy, approvals-setup, approvals-github-rules (read 28 Nov 2026).
+# Read from main only: a change here counts once merged, and this file is on the tech lead's read-first paths.
+#
+# P-849: no GitHub bot account; Claude Approvals is the approver GitHub records (it counts toward the "1 approval"
+# rule). On money, schema, migration, permission and pipeline paths Claude Code Review must pass first; the Lead's
+# after-merge read stays (P-823). When a second person joins, they take the human seat: then raise `seats`.
+#   * No seat for people (`seats: 0`) and no "!pr/authors" set: every PR is opened by the founder's account, which
+#     GitHub never counts as its own approver, so such a seat could never be filled (gap research finding 1).
+#   * Approvals takes the strictest verdict of the rules that apply ("blocks outranks comments, which outranks
+#     approves"), so a PR touching one risky path gets the risky rule's verdict.
+#   * claude/code_review is named ONLY in the risky rules' override (gap research finding 2: a policy naming it
+#     "can start a billed Code Review when a pull request opens and at each push"); routine PRs start none.
+#   * Enforcing since the founder's Go of 3 Dec 2026 (lab audit step 3; the mode line is deleted, the documented
+#     way to enforce). Review is risk-tiered (founder 3 Dec): routine changes get Claude's approval on the catch-all;
+#     the risky rules below need Claude Code Review to pass first. To go back: put `mode: observe` back.
+#   * The switch (founder, 3 Dec 2026): the check "Claude Approvals" is the merge gate. Every risky rule's base
+#     verdict is `claude: blocks` (with no `seats` beside it: no number of approvals lifts a block, and Approvals
+#     refuses the key there), so the check itself FAILS on a risky-path PR until Claude Code Review passes (the
+#     override then approves), and PASSES on a routine PR (the catch-all approves). .mergify.yml queues a PR on
+#     `check-success = Claude Approvals` together with a green `ci`, `pr-suites` and `pr-rules`, for a head in this repository
+#     only; no label queues a PR (the emergency route is the founder merging by hand). Before the switch the base
+#     verdict was `claude: comments`: the check passed on a risky PR whose Code Review failed and only Claude's
+#     approving review was withheld, so a condition on the check alone would not have held it;
+#     check-approvals-policy.sh (A5, A8) now refuses `comments` on a risky rule.
+#   * The gate itself is never approved by Claude (founder, 3 Dec 2026; Code Review of the switch): the rules for
+#     .github/**, .mergify.yml, .githooks/**, CLAUDE.md, AGENTS.md, REVIEW.md and **/.claude/** are `claude: blocks`
+#     with NO override, so the check never passes on such a PR, it joins no queue, and the founder merges it by hand
+#     (the ruleset on main asks for a pull request and a green ci). The scripts under product/tools, studio/tools,
+#     ai-workers/tools, deploy and Dockerfiles keep blocks with the Code Review override.
+#   * Risky globs name folders too (`**/*word*/**`): `*` stays in one folder, so `**/*word*` matches file names only.
+#   * reuse (LR-148): none, on purpose. `reuse` keeps only people's approvals (seats) and the answers of classifiers a
+#     rule reads (approvals-policy, `reuse`). The catch-all has seats 0 and reads none, so it has nothing to keep, and
+#     Claude re-approves once the check passes again. The risky rules read claude/code_review, but gap research row 8
+#     keeps reuse off them ("a steered answer could keep an approval after a sneaky push"). A push that leaves the
+#     diff's text identical (most merges of main) keeps approvals with no reuse ("Earlier approvals after a new push").
+#     A7 in the check refuses reuse anywhere until the tech lead writes otherwise.
+# product/tools/check-approvals-policy.sh (ci) checks these points.
+version: 1
+rules:
+  - purpose: "Every change: Claude approves with no review (P-849); ci, pr-suites and the reviewer agent stay the gate."
+    paths: ["**"]
+    verdict: { claude: approves, seats: 0 }
+
+  - purpose: "Client money, fees, payments, trust, invoices, billing, plans and entitlements: Claude approves only after Code Review passes."
+    paths:
+      - "**/client-money/**"
+      - "**/client-money-*"
+      - "**/client-money.prisma"
+      - "**/*fees*"
+      - "**/*-fee.*"
+      - "**/*-fee-*"
+      - "**/fee-*"
+      - "**/*payment*"
+      - "**/*trust*"
+      - "**/*invoice*"
+      - "**/*refund*"
+      - "**/*billing*"
+      - "**/*ledger*"
+      - "**/*pric*"
+      - "**/*stripe*"
+      - "**/*stripe*/**"
+      - "**/*money*"
+      - "**/*money*/**"
+      - "**/billing/**"
+      - "**/*billing*/**"
+      - "**/*payment*/**"
+      - "**/*invoice*/**"
+      - "**/*trust*/**"
+      - "**/*ledger*/**"
+      - "**/*refund*/**"
+      - "**/*fees*/**"
+      - "**/entitlements/**"
+      - "**/*entitlement*"
+      - "**/*plan-change*"
+      - "**/*plan-change*/**"
+      - "**/*cost-check*"
+      - "**/cost-gate.ts"
+      - "**/currencies.ts"
+      # Founder, 3 Dec 2026 (review cost): records, notes, tests and Markdown are not the risk; a name pattern above
+      # matched them and billed a review (a records PR, 3 Dec). A "!" item takes a file out of this rule only.
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/**"
+      - "!**/*.md"
+    verdict: { claude: blocks }
+    override:
+      - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
+
+  - purpose: "The database schema and migrations: Claude approves only after Code Review passes."
+    paths:
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/**"
+      - "**/prisma.config.*"
+    verdict: { claude: blocks }
+    override:
+      - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
+
+  - purpose: "Permissions, roles, identity (staff and system), firm scope and its bypasses, secrets and access checks: Claude approves only after Code Review passes."
+    paths:
+      - "**/*permission*"
+      - "**/*role*"
+      - "**/platform/identity/**"
+      - "**/*identity*"
+      - "**/*case-access*"
+      - "**/audit/access/**"
+      - "**/platform/firm-scope.ts"
+      - "**/platform/terms/gate.ts"
+      - "**/features/platform-terms.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/core.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/**/*public*"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/**/*-public/**"
+      - "**/system-identity/**"
+      - "**/*identity*/**"
+      - "**/*permission*/**"
+      - "**/*.bypass.ts"
+      - "**/*audit-access*"
+      - "**/firm-lock/**"
+      - "**/*firm-wall*"
+      - "**/secret-box/**"
+      - "**/*secret-box*"
+      - "**/config/secret.ts"
+      - "**/*-scope.ts"
+      - "**/staff-read/**"
+      - "**/ports/staff.ts"
+      - "**/contracts/session.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/system/**"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/staff/**"
+      # Founder, 3 Dec 2026 (review cost): records, notes, tests and Markdown are not the risk; a name pattern above
+      # matched them and billed a review (a records PR, 3 Dec). A "!" item takes a file out of this rule only.
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/**"
+      - "!**/*.md"
+    verdict: { claude: blocks }
+    override:
+      - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
+
+  - purpose: "No-sign-in doors (a route a person reaches signed out: public pages, sign-in, links, sign-up, health) and the logic behind them: Claude approves only after Code Review passes. check-approvals-policy.sh A8 finds every file that declares such a route and fails until a strict rule covers it."
+    paths:
+      - "**/front-office/booking/consultation-agreement/**"
+      - "**/front-office/booking/tokens.ts"
+      - "**/front-office/sales/embed.ts"
+      - "**/front-office/signing/door*"
+      - "**/front-office/signing/fake-page.ts"
+      - "**/platform/branding/routes.ts"
+      - "**/platform/firms/routes.ts"
+      - "**/platform/firms/signup*"
+      - "**/platform/messages/demo-inbox.ts"
+      - "**/*unsubscribe*.ts"
+      - "**/front-office/signing/hooks.ts"
+      - "**/platform/web-address/**"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/health.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/main.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/person-link.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-document-door.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/screen02.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-document-door.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-branding.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-firms.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-messages.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-signup-links.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-web-address.ts"
+    verdict: { claude: blocks }
+    override:
+      - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
+
+  - purpose: "The gate itself and the agents' own rules: a person merges these; Claude never approves them."
+    paths:
+      - ".github/**"
+      - ".mergify.yml"
+      - ".githooks/**"
+      - "CLAUDE.md"
+      - "AGENTS.md"
+      - "REVIEW.md"
+    verdict: { claude: blocks }
+
+  - purpose: "The gate itself and the agents' own rules, the agent settings and this file included, at any depth: a person merges these; Claude never approves them."
+    paths: ["**/.claude/**"]
+    nested: inherit
+    verdict: { claude: blocks }
+
+  - purpose: "The guard scripts the pipeline and hooks rely on, and deploy: Claude approves only after Code Review passes; no PR loosens its own judge."
+    paths:
+      # Founder, 3 Dec 2026 (review cost): paid review stays on the scripts that protect us (the push, bulk-delete,
+      # outside-write and other guards, this policy's own check, migration slots, queue routing, the paid-AI switch, the
+      # workflow-token and workflow-security checks, the records rules, the test-merge base) and on deploy. Every other
+      # tool script is routine: it merges on green tests with Claude's approval and no review.
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/*guard*"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-approvals-policy.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/migration-slots.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-mergify-scopes.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/live-ai-off.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-live-ai-off.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/write-token.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-workflow-security.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-docs.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/decision-impact.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-base.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-rules-read.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/names-check.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/deps-line-check.sh"
+      # The scripts that decide which checks and suites run on a change (Copilot review of this PR, 3 Dec 2026: a
+      # change to one could let app code pass with no app validation).
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-kind.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-route.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-suites-plan.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/run-suites.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/module-suites.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/suite-exit.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/flaky.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/typecheck.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/gate-b.mjs"
+      - "ai-workers/tools/prompt-log.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/**"
+      - "**/Dockerfile*"
+    verdict: { claude: blocks }
+    override:
+      - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
