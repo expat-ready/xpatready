@@ -29,3 +29,9 @@
 🧪 **Lab owed after 1 Dec 20:00 (A517): Lead stop hooks (stop hook 5 LR-167/B197 has no stop_hook_active skip; A468, P-778) must skip standby Leads that are not current_lead. Lab order from 30 Nov (A493, P-870), still in force: word for word in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`.**
 
 🎯 **Target (founder P-874 / A500, 30 Nov 11:1x IST, from first principles): Release 1 Works 78 by 1 Dec 20:00 IST and 93 by 3 Dec 20:00 IST must-achieve, ideal 97 by 3 Dec 08:00 (P-873's 76/90 superseded (floors A494: 72 by 1 Dec 08:00, 82 by 3 Dec 08:00; from 67 on 30 Nov 08:00). Every check reports Works now vs the hour ladder in `design/lane-plan-48h-2026-11-30.md` and the gap.**
+
+## Moved 3 Dec 11:5x IST by Lead 6 (size wall)
+
+| A585 | 3 Dec 09:4x (founder, typed to Lead 5; relayed by Lead 5 to Lead 6) | AS-4 "was this account used this week?": "Yes, used this week". So the 29% weekly-plan baseline at 09:31 IST is this account's own earlier use, not a fresh account. Burn since 07:00 about 3.6%/h (20% at 07:0x, 29% at 09:3x); watch the 96% line | answered; recorded by Lead 6 |
+
+🧭 **Lead 6 (10:5x IST):** #4657 R1.113 part 1 and #4711 R1.58 FO-7s3b 1c in the merge queue. Copilot (comments only) found 3 High items on #4657 (hung read holds pool connections; infinity end crashes the read path); Lead ruled: merge, then **R1.113 part 1b** before part 2, brief = Lead comment https://github.com/expat-ready/xpatready/pull/4657#issuecomment-7368584140; needs a FRESH lane (old lane 52%, stood down) at the founder's next typed turn. Code Review cost ask with the founder (narrow to money/schema/permission paths, once when ready; $200 brake); desk holds its credits card. #4636 conflict resolved (bb5609c5e). FO-7c2b part 1 PR not open: compare link to the founder.
