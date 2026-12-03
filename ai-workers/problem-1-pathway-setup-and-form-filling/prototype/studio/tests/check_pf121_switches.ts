@@ -73,7 +73,7 @@ try {
 
   // ---------------------------------------------------------------- S2: Owner and Admin toggle, one audit line each; Case Officer 403
   const put = Reflect.getMetadata(PLATFORM_ACCESS, FirmSwitchesController.prototype.change), get = Reflect.getMetadata(PLATFORM_ACCESS, FirmSwitchesController.prototype.read);
-  ok("PF-121 S2 routes: PUT /api/platform/firm-switches/:name needs agent/firm-capability:manage; GET is any staff; the at-risk list needs agent/case:show",
+  ok("PF-121 S2 routes: PUT /api/platform/firm-switches/:switchName needs agent/firm-capability:manage; GET is any staff; the at-risk list needs agent/case:show",
     Reflect.getMetadata(PATH_METADATA, FirmSwitchesController) === "api/platform/firm-switches" && Reflect.getMetadata(METHOD_METADATA, FirmSwitchesController.prototype.change) === RequestMethod.PUT
       && put?.kind === "keys" && put.keys.join() === "agent/firm-capability:manage" && get?.kind === "any-staff"
       && Reflect.getMetadata(PLATFORM_ACCESS, CaseAtRiskController.prototype.list)?.keys?.join() === "agent/case:show");

@@ -38,8 +38,9 @@ export class FirmSwitches {
     return { switches: out };
   }
 
-  /** PUT /api/platform/firm-switches/:name { on }: Owner or Admin (the key, checked here too); one audit line per change
-   *  through PF-3's writeSetting (actor, before and after); the same value again writes nothing. */
+  /** PUT /api/platform/firm-switches/:switchName { on }: Owner or Admin (the key, checked here too); one audit line per
+   *  change through PF-3's writeSetting (actor, before and after); the same value again writes nothing. The name is
+   *  looked up before the body is read (PF-28: an unknown name is the one 404, then a bad body is 422). */
   async change(s: StaffContext, name: string, body: unknown) {
     if (!s.keys.includes(FIRM_CAPABILITY_KEY)) forbidden("Only an Owner or Admin can change this switch.");
     if (!isFirmSwitch(name)) problem(404, "Not found", "There is no such switch.", { code: "NOT_FOUND" });
@@ -77,8 +78,8 @@ export class FirmSwitchesController {
   constructor(@Inject(FirmSwitches) private readonly sw: FirmSwitches) {}
   @Get() @AnyStaff("the firm's Escalation and At-risk marks switches (read-only for most staff)")
   read(@Req() r: R) { return this.sw.read(staffOf(r)); }
-  @Put(":name") @PermissionKeys(FIRM_CAPABILITY_KEY)
-  change(@Req() r: R, @Param("name") name: string, @Body() b: unknown) { return this.sw.change(staffOf(r), name, b); }
+  @Put(":switchName") @PermissionKeys(FIRM_CAPABILITY_KEY)
+  change(@Req() r: R, @Param("switchName") name: string, @Body() b: unknown) { return this.sw.change(staffOf(r), name, b); }
 }
 
 @CaseRead()
