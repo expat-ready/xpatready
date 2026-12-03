@@ -1,6 +1,6 @@
 // AUD-1c part 2 (map row 97, R1.97; SA-11-4, SA-11-6, SA-11 BR-2, NFR5-08): the audit-chain checker, two platform cron
 // jobs on PF-14's runner (features/audit-chain.ts).
-//  * Every 30 minutes, incremental: each chain from the last seq it verified (audit_chain_check), reading only the
+//  * Every 30 minutes, incremental: each chain from the last seq it verified (aud_chain_check), reading only the
 //    lines written since. Before it reads on, it reads the line it stopped at once more (the anchor): a line that is
 //    gone, whose stored hash changed or whose content no longer gives its hash is a break from there. A chain whose head went back below the anchor is a break too.
 //  * Weekly, a full pass: every chain from seq 1, so a change to a line an earlier run already verified is found.
@@ -58,7 +58,7 @@ export class AuditChainChecker {
     await this.db.$transaction(async (tx) => { await touchPlatform(tx); });   // the run's one firm-less line (it reads every firm's lines)
     const states = new Map((await this.db.$queryRaw<State[]>`
       SELECT "chain_key" AS "chainKey", "last_seq" AS "lastSeq", "last_hash" AS "lastHash", "intact", "from_seq" AS "fromSeq", "to_seq" AS "toSeq", "reason"
-        FROM "audit_chain_check"`).map((s) => [s.chainKey, s]));
+        FROM "aud_chain_check"`).map((s) => [s.chainKey, s]));
     const keys = await chainKeys(this.db);
     const out: ChainCheckResult = { mode, chains: keys.length, read: 0, broken: [], alerted: [] };
     for (const key of keys) {
@@ -106,21 +106,21 @@ export class AuditChainChecker {
   private async save(key: string, o: Outcome, mode: ChainCheckMode) {
     const at = this.now(), full = mode === "full" ? at : null;
     if (o.intact) await this.db.$executeRaw`
-      INSERT INTO "audit_chain_check" ("chain_key", "last_seq", "last_hash", "intact", "checked_at", "full_at")
+      INSERT INTO "aud_chain_check" ("chain_key", "last_seq", "last_hash", "intact", "checked_at", "full_at")
       VALUES (${key}, ${o.lastSeq}, ${o.lastHash}, true, ${at}, ${full})
       ON CONFLICT ("chain_key") DO UPDATE SET "last_seq" = EXCLUDED."last_seq", "last_hash" = EXCLUDED."last_hash", "intact" = true,
         "from_seq" = NULL, "to_seq" = NULL, "reason" = NULL, "alerted_from" = NULL, "checked_at" = EXCLUDED."checked_at",
-        "full_at" = coalesce(EXCLUDED."full_at", "audit_chain_check"."full_at")`;
+        "full_at" = coalesce(EXCLUDED."full_at", "aud_chain_check"."full_at")`;
     else await this.db.$executeRaw`
-      INSERT INTO "audit_chain_check" ("chain_key", "last_seq", "last_hash", "intact", "from_seq", "to_seq", "reason", "checked_at", "full_at")
+      INSERT INTO "aud_chain_check" ("chain_key", "last_seq", "last_hash", "intact", "from_seq", "to_seq", "reason", "checked_at", "full_at")
       VALUES (${key}, ${o.lastSeq < 0n ? 0n : o.lastSeq}, ${o.lastHash}, false, ${o.fromSeq}, ${o.toSeq}, ${o.reason}, ${at}, ${full})
       ON CONFLICT ("chain_key") DO UPDATE SET "intact" = false, "from_seq" = EXCLUDED."from_seq", "to_seq" = EXCLUDED."to_seq",
-        "reason" = EXCLUDED."reason", "checked_at" = EXCLUDED."checked_at", "full_at" = coalesce(EXCLUDED."full_at", "audit_chain_check"."full_at")`;
+        "reason" = EXCLUDED."reason", "checked_at" = EXCLUDED."checked_at", "full_at" = coalesce(EXCLUDED."full_at", "aud_chain_check"."full_at")`;
   }
 
   /** One alert per break: the run whose UPDATE claims this break's first seq raises it; any other finds it claimed. */
   private async alertOnce(key: string, o: Extract<Outcome, { intact: false }>): Promise<boolean> {
-    const won = await this.db.$executeRaw`UPDATE "audit_chain_check" SET "alerted_from" = ${o.fromSeq}
+    const won = await this.db.$executeRaw`UPDATE "aud_chain_check" SET "alerted_from" = ${o.fromSeq}
       WHERE "chain_key" = ${key} AND "alerted_from" IS DISTINCT FROM ${o.fromSeq}`;
     if (won !== 1) return false;
     try {
@@ -128,7 +128,7 @@ export class AuditChainChecker {
         ? { rule: "BR-2", entity: "audit_event", entityKey: UNSEALED, count: Number(o.toSeq) }
         : { rule: "BR-2", ...(UUID.test(key) ? { firmId: key } : {}), entity: "audit_chain", entityKey: key, fromSeq: Number(o.fromSeq), toSeq: Number(o.toSeq) });
     } catch (e) {
-      await this.db.$executeRaw`UPDATE "audit_chain_check" SET "alerted_from" = NULL WHERE "chain_key" = ${key} AND "alerted_from" = ${o.fromSeq}`;
+      await this.db.$executeRaw`UPDATE "aud_chain_check" SET "alerted_from" = NULL WHERE "chain_key" = ${key} AND "alerted_from" = ${o.fromSeq}`;
       throw e;
     }
     return true;

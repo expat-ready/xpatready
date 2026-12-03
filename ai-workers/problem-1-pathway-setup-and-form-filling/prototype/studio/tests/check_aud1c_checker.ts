@@ -36,7 +36,7 @@ let WS = "";
 /** n lines on a chain, each its own transaction (sealed at its commit). firm null: 'platform'. */
 const write = (firm: string | null, n = 1) => { for (let i = 0; i < n; i++) sql(`insert into audit_event (id, workspace_id, actor, action, entity, summary${firm ? ", firm_id" : ""}) values ('${randomUUID()}', '${WS}', 'system:check', 'check', 'aud1c', '${SUMMARY}'${firm ? `, '${firm}'` : ""})`); };
 const asOwnerNoTriggers = (q: string) => sql(`set session_replication_role = replica; ${q}`);
-const state = (key: string) => JSON.parse(sql(`select coalesce(json_agg(json_build_object('lastSeq', last_seq, 'intact', intact, 'fromSeq', from_seq, 'toSeq', to_seq, 'reason', reason, 'alertedFrom', alerted_from, 'full', full_at is not null)), '[]') from audit_chain_check where chain_key = '${key}'`))[0];
+const state = (key: string) => JSON.parse(sql(`select coalesce(json_agg(json_build_object('lastSeq', last_seq, 'intact', intact, 'fromSeq', from_seq, 'toSeq', to_seq, 'reason', reason, 'alertedFrom', alerted_from, 'full', full_at is not null)), '[]') from aud_chain_check where chain_key = '${key}'`))[0];
 
 execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
 const lines: string[] = [];
@@ -47,7 +47,7 @@ try {
   const all = readdirSync(MIG).filter((d) => /^\d{14}_/.test(d)).sort();
   const code = readFileSync(join(MIG, NEW, "migration.sql"), "utf8").replace(/^\s*--.*$/gm, "");
   ok(`AUD-1c K0 pass: the migration has its own stamp, unique, after part 1's (newest before it: ${all.filter((d) => d < NEW).at(-1)}), and is additive (one CREATE TABLE, no DROP, no change to another table)`,
-    all.includes(NEW) && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1 && NEW > "20261202103000" && (code.match(/CREATE TABLE/g) ?? []).length === 1 && !/\bDROP\b|ALTER TABLE "(?!audit_chain_check")/i.test(code));
+    all.includes(NEW) && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1 && NEW > "20261202103000" && (code.match(/CREATE TABLE/g) ?? []).length === 1 && !/\bDROP\b|ALTER TABLE "(?!aud_chain_check")/i.test(code));
   for (const d of all) psql(["-f", join(MIG, d, "migration.sql")]);
   WS = randomUUID();
   sql(`insert into workspace (id, key, label) values ('${WS}', 'firm', 'Checker workspace')`);
@@ -136,8 +136,10 @@ try {
   write(D, 1);
   const broke: AlertPort = { raise: async () => { throw new Error("alert channel down"); } };
   const failing = new AuditChainChecker(db, () => broke);
+  const metricsBefore = metric().length;
   const thrown = await failing.run("incremental").then(() => "", (e: Error) => e.message);
-  ok("AUD-1c K8 fail: when the alert cannot be raised the run throws (so the job is retried) and the claim is undone", thrown === "alert channel down" && state(D)?.intact === false && state(D)?.alertedFrom === null, { thrown, s: state(D) });
+  ok("AUD-1c K8 fail: when the alert cannot be raised the run throws (so the job is retried), the claim is undone and the failed run writes no audit.chain_verify_ok line",
+    thrown === "alert channel down" && state(D)?.intact === false && state(D)?.alertedFrom === null && metric().length === metricsBefore, { thrown, s: state(D) });
   await checker.run("full");
   ok("AUD-1c K8 pass: the retry raises it, once", alerts.raised.filter((x) => x.detail.entityKey === D).length === 1);
 
@@ -150,13 +152,13 @@ try {
   ok("AUD-1c K9 pass: three full passes at once find E's break and raise exactly one alert between them (one conditional claim)", twin.raised.filter((x) => x.detail.entityKey === E).length === 1, twin.raised.map((x) => x.detail.entityKey));
 
   // ------------------------------------------------------------------------------- K10: the state table's walls
-  const appRead = err(() => sql("select count(*) from audit_chain_check", "xr_app"));
-  ok("AUD-1c K10 fail: the app's role (xr_app, a firm's or any request's) cannot read or write the checker's state", /permission denied/.test(appRead) && /permission denied/.test(err(() => sql(`update audit_chain_check set intact = true`, "xr_app"))), appRead);
+  const appRead = err(() => sql("select count(*) from aud_chain_check", "xr_app"));
+  ok("AUD-1c K10 fail: the app's role (xr_app, a firm's or any request's) cannot read or write the checker's state", /permission denied/.test(appRead) && /permission denied/.test(err(() => sql(`update aud_chain_check set intact = true`, "xr_app"))), appRead);
   ok("AUD-1c K10 pass: the bypass role the job runs as reads it (set role from xr_app) and may not delete a row",
-    Number(sql("set role xr_staff_bypass; select count(*) from audit_chain_check", "xr_app")) > 5 && /permission denied/.test(err(() => sql("set role xr_staff_bypass; delete from audit_chain_check", "xr_app"))));
+    Number(sql("set role xr_staff_bypass; select count(*) from aud_chain_check", "xr_app")) > 5 && /permission denied/.test(err(() => sql("set role xr_staff_bypass; delete from aud_chain_check", "xr_app"))));
   ok("AUD-1c K10 fail: the table refuses a state that is not one (a broken chain with no range; a key that is no chain)",
-    /audit_chain_check_facts_set/.test(err(() => sql(`insert into audit_chain_check (chain_key, last_hash, intact, checked_at) values ('${randomUUID()}', '\\x${"00".repeat(32)}', false, now())`)))
-    && /audit_chain_check_facts_set/.test(err(() => sql(`insert into audit_chain_check (chain_key, last_hash, checked_at) values ('Client A', '\\x${"00".repeat(32)}', now())`))));
+    /aud_chain_check_facts_set/.test(err(() => sql(`insert into aud_chain_check (chain_key, last_hash, intact, checked_at) values ('${randomUUID()}', '\\x${"00".repeat(32)}', false, now())`)))
+    && /aud_chain_check_facts_set/.test(err(() => sql(`insert into aud_chain_check (chain_key, last_hash, checked_at) values ('Client A', '\\x${"00".repeat(32)}', now())`))));
 
   // ------------------------------------------------------------------------------- K11: on PF-14's runner, on its bypass uses
   const reg: { handle: string[]; recurring: [string, string, string][] } = { handle: [], recurring: [] };

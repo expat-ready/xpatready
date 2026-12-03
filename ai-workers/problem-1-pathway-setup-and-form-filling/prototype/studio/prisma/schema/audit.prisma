@@ -75,5 +75,5 @@ model AuditChainCheck {
   checkedAt   DateTime  @map("checked_at") @db.Timestamptz(6)
   fullAt      DateTime? @map("full_at") @db.Timestamptz(6)
 
-  @@map("audit_chain_check")
+  @@map("aud_chain_check")
 }
