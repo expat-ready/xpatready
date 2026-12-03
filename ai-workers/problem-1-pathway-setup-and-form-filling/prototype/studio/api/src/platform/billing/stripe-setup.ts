@@ -190,8 +190,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     if (r.conflicts.length || r.portal.problems.length) { console.log("stripe set-up: stopped — platform_plan not written (fix the conflicts above, or a new lookup key version: the tech lead's call)"); code = 1; }
     else console.log(`stripe set-up: ${dryRun ? "dry run, nothing written" : `done, ${r.prices.filter((l) => l.created).length} price(s) made, platform_plan updated`}`);
   } catch (e) {
-    const why = String((e as Error).message ?? e).split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "unknown error";   // one line: the cause (a Prisma or Stripe message's last line)
-    console.log(`stripe set-up: failed — ${why}. platform_plan not written; Stripe objects already made are found again by the next run.`);
+    // PF-23m: the error's class and its code (Stripe's `code`, Prisma's `P1001`), never its own text.
+    const code_ = (e as { code?: unknown })?.code, cause = `${e instanceof Error ? e.constructor.name : "unknown error"}${typeof code_ === "string" && /^[A-Za-z0-9_]{1,64}$/.test(code_) ? ` ${code_}` : ""}`;
+    console.log(`stripe set-up: failed — ${cause}. platform_plan not written; Stripe objects already made are found again by the next run.`);
     code = 1;
   } finally { await db.$disconnect(); }
   process.exit(code);
