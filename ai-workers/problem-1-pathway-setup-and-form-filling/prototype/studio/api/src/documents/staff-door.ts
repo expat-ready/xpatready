@@ -13,14 +13,21 @@
 //    again (a role ended meanwhile), then CS-D1t's "the PDF opens". onComplete then only writes the document version in
 //    the rail's transaction (CaseDocuments.storeVersion, the multipart route's own code). The rail runs it once per
 //    upload, so a repeated finish writes no second version.
+// 5. CS-D1 part 2 (R1.64): the same door takes a file for a checklist line (tus metadata `lineId`, with `version` and
+//    `member` as the multipart route's body): the line is reached for the case user (CaseChecklists.lineUploadTarget: the
+//    case reached, the line on its list now, its stage current, the version seen, the set member), it must take a file
+//    (Not requested, Requested or Rejected), and the case's platform firm must be the session's; checked again with the
+//    bytes, and onComplete stores the file on the line in the rail's transaction (CaseChecklists.storeOnLine, the
+//    multipart route's own code: the line moves by the set rule, recount, the audit lines).
 import { HttpException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { MAX_DOCUMENT_BYTES } from "../../../contracts/documents.ts";
 import { CASE_FILE_KINDS, checkedCaseFile } from "../case-checklist.ts";
+import type { CaseChecklists, LineTarget } from "../case-checklist.ts";
 import type { CaseDocuments } from "../case-documents.ts";
 import { actorOf, type Actor, type Db } from "../core.ts";
 import { holdsKey } from "../platform/identity/catalogue.ts";
-import type { UploadContext, UploadDoorRegistration } from "../platform/files/uploads/doors.ts";
+import type { UploadContext, UploadDoorRegistration, UploadTarget } from "../platform/files/uploads/doors.ts";
 
 /** PF-3's key for adding a document to a case (platform_role_permission: Owner, Admin, Case manager, Case officer). */
 export const CASE_UPLOAD_KEY = "agent/document:create";
@@ -55,9 +62,29 @@ async function worded<T>(f: () => Promise<T>): Promise<T> {
 }
 
 type Target = Awaited<ReturnType<CaseDocuments["caseUploadTarget"]>>;
-type Ready = { actor: Actor; t: Target; checked: Awaited<ReturnType<typeof checkedCaseFile>>; bytes: Uint8Array };
+type Ready = { actor: Actor; t: Target; checked: Awaited<ReturnType<typeof checkedCaseFile>>; bytes: Uint8Array } | { actor: Actor; line: LineTarget; checked: Awaited<ReturnType<typeof checkedCaseFile>>; bytes: Uint8Array };
 
-export function caseStaffDoor(d: { db: Db; documents: CaseDocuments }): UploadDoorRegistration {
+/** The tus metadata's version and member, as the multipart route's body (strings; SeenVersion reads digits). */
+const lineBody = (m: Readonly<Record<string, string | null | undefined>>) => ({ version: m.version ?? undefined, member: m.member ?? undefined });
+
+/** CS-D1 part 2 (rule 5): the line, for a case user, when the case's platform firm is the session's; else null. */
+export async function lineFor(db: Db, checklists: CaseChecklists, firmId: string, who: Parameters<CaseChecklists["lineUploadTarget"]>[0], lineId: unknown, body: ReturnType<typeof lineBody>): Promise<LineTarget | null> {
+  if (typeof lineId !== "string" || !UUID.test(lineId)) return null;
+  const t = await worded(() => checklists.lineUploadTarget(who, lineId, body));
+  const firm = await db.platformFirm.findUnique({ where: { key: t.c.firmKey }, select: { id: true } });
+  if (firm?.id !== firmId) return null;
+  await worded(async () => checklists.uploadable(t));
+  return t;
+}
+/** The kept target of a checklist-line upload (tus metadata strings): the version only when one was seen. */
+export function lineTarget(l: LineTarget, meta: Readonly<Record<string, string | null>>, who: Record<string, string>): UploadTarget {
+  const t: Record<string, string> = { caseId: l.c.id, subjectId: l.row.subjectId, personId: l.row.subjectId, lineId: l.id, member: l.member.key, ...who };
+  if (meta.version != null) t.version = String(meta.version);
+  return t;
+}
+export { lineBody, worded };
+
+export function caseStaffDoor(d: { db: Db; documents: CaseDocuments; checklists: CaseChecklists }): UploadDoorRegistration {
   /** Rule 2, for the uploader: the case, person and type, and the case's platform firm is the session's (else 404). */
   const target = async (ctx: UploadContext, actor: Actor, caseId: string, subjectId: unknown, documentType: unknown) => {
     const t = await worded(() => d.documents.caseUploadTarget(actor, caseId, { subjectId, documentType }));
@@ -72,6 +99,10 @@ export function caseStaffDoor(d: { db: Db; documents: CaseDocuments }): UploadDo
     keyOf: (t, uploadId) => `case-documents/${t.subjectId}/${uploadId}`,
     async authorize(ctx, meta) {
       const actor = await uploaderOf(d.db, ctx.firmId, ctx.actorId);
+      if (meta.lineId != null) {   // rule 5: a file for a checklist line
+        const l = await lineFor(d.db, d.checklists, ctx.firmId, actor, meta.lineId, lineBody(meta));
+        return l ? lineTarget(l, meta, { staffId: ctx.actorId.toLowerCase() }) : null;
+      }
       if (typeof meta.caseId !== "string" || !UUID.test(meta.caseId)) return null;
       const t = await target(ctx, actor, meta.caseId.toLowerCase(), meta.subjectId ?? undefined, meta.documentType ?? undefined);
       return t ? { caseId: t.c.id, subjectId: t.who.subjectId, personId: t.who.subjectId, documentType: t.documentType, staffId: ctx.actorId.toLowerCase() } : null;
@@ -79,8 +110,15 @@ export function caseStaffDoor(d: { db: Db; documents: CaseDocuments }): UploadDo
     // Before anything is stored, outside the rail's transaction (review round 1 on #3698): access is checked again (a
     // role ended meanwhile), then CS-D1t's "the PDF opens" (pypdf, up to 20 s).
     async check(bytes, file) {
-      const { caseId, subjectId, documentType, staffId } = file.target;
+      const { caseId, subjectId, documentType, staffId, lineId } = file.target;
       const actor = await uploaderOf(d.db, file.firmId, staffId ?? "");
+      if (lineId) {   // rule 5, again with the bytes: the line as it is now (a version seen at creation still holds)
+        const line = await lineFor(d.db, d.checklists, file.firmId, actor, lineId, lineBody(file.target));
+        if (!line) refuse(404, "You can no longer add documents to this case. Nothing was stored.");
+        const checked = { ...(await worded(() => checkedCaseFile({ buffer: Buffer.from(bytes), originalname: file.name, mimetype: file.mediaType }))), name: file.name };
+        ready.set(file.target, { actor, line: line!, checked, bytes });
+        return;
+      }
       const t = await target({ firmId: file.firmId, door: "STAFF", actorId: staffId! }, actor, caseId!, subjectId, documentType);
       if (!t) refuse(404, "You can no longer add documents to this case. Nothing was stored.");
       // B5: the rail's name is already PF-F4's corrected one; multer's latin1 repair (utf8Name) is the multipart route's.
@@ -90,6 +128,7 @@ export function caseStaffDoor(d: { db: Db; documents: CaseDocuments }): UploadDo
     async onComplete(tx, file) {
       const r = ready.get(file.target);
       if (!r) throw new Error(`upload ${file.id}: the door's check did not run before its finish`);
+      if ("line" in r) { await worded(() => d.checklists.storeOnLine(tx, r.line, r.bytes, r.checked, { id: r.actor.id, name: r.actor.name, audit: `staff:${file.target.staffId}` })); return; }
       await worded(() => d.documents.storeVersion(tx, r.t, r.bytes, r.checked, r.actor, `staff:${file.target.staffId}`));
     },
   };
