@@ -19,7 +19,7 @@ import type { ClockPort } from "../../../ports/clock.ts";
 import { CaseAtRiskPayload, EVENT } from "../../../ports/events.ts";
 import type { JobPort } from "../../../ports/jobs.ts";
 import { deadlineDay } from "../case-stages.ts";
-import { calendarDate, nextDate, zonedInstant } from "../platform/calendar/working-days.ts";
+import { calendarDate, localDate, nextDate, zonedInstant } from "../platform/calendar/working-days.ts";
 import { firmScope, withFirm } from "../platform/firm-scope.ts";
 import { problem } from "../platform/identity/keys.ts";
 import { logPort } from "../platform/observability/log.ts";
@@ -69,7 +69,8 @@ export async function requireOn(db: DbOrTx, firmId: string, name: FirmSwitch): P
 export const AT_RISK_SWEEP_JOB = "case_deadlines.at_risk_sweep";
 /** Sample: how often the sweep looks for passed deadlines (UTC, every 10 minutes, as CS-DL1's sweep). */
 export const AT_RISK_SWEEP_CRON = "*/10 * * * *";
-const DAY_MS = 86_400_000;
+/** The zone whose day starts first (UTC+14): its today is the latest any firm can have. */
+const LATEST_ZONE = "Pacific/Kiritimati";
 
 export type AtRiskPorts = { db: PrismaClient; jobs: JobPort; clock: ClockPort };
 type Candidate = { id: string; case_id: string; firm_id: string; firm_key: string; due: string };
@@ -86,8 +87,8 @@ export class AtRiskMarks {
   /** One pass over every firm (a platform-wide run): the open cases' open steps whose due date may have passed and that
    *  have no mark yet, each firm's in that firm's scope. Returns the marks made. */
   async sweep(): Promise<number> {
-    // A day ahead of UTC's: no firm's today is later (UTC+14 at most); each firm's own today decides below.
-    const limit = new Date(this.p.clock.now().getTime() + DAY_MS).toISOString().slice(0, 10);
+    // The latest today of any zone (UTC+14): no firm's today is later; each firm's own today decides below.
+    const limit = localDate(LATEST_ZONE, this.p.clock.now());
     const rows = await this.p.db.$queryRaw<Candidate[]>`select m.id::text, m.case_id::text, m.firm_id::text, c.firm_key, m.due_on::text as due
       from case_milestone m join runtime_case c on c.id = m.case_id
       where c.status = 'OPEN' and m.cancelled_at is null and m.due_on is not null and m.due_on < ${limit}::date

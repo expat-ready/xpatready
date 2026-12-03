@@ -9,6 +9,7 @@ import { z } from "zod";
 import { systemClock } from "../../../ports/clock.ts";
 import type { JobPort } from "../../../ports/jobs.ts";
 import { caseScope, caseScopeWhere } from "../case-access.ts";
+import { isoDay } from "../case-deadlines/milestones.ts";
 import { AtRiskMarks, FIRM_CAPABILITY_KEY, FIRM_SWITCHES, isFirmSwitch, on, requireOn, type FirmSwitch } from "../case-deadlines/at-risk.ts";
 import { CaseRead, Db } from "../core.ts";
 import type { Feature } from "../features.ts";
@@ -61,7 +62,7 @@ export class FirmSwitches {
     const cases = new Map<string, { caseId: string; caseNumber: string | null; marks: { milestoneId: string; dueOn: string; markedAt: string }[] }>();
     for (const m of marks) {
       const c = cases.get(m.caseId) ?? { caseId: m.caseId, caseNumber: numbers.get(m.caseId) ?? null, marks: [] };
-      c.marks.push({ milestoneId: m.milestoneId, dueOn: m.dueOn.toISOString().slice(0, 10), markedAt: m.markedAt.toISOString() });
+      c.marks.push({ milestoneId: m.milestoneId, dueOn: isoDay(m.dueOn), markedAt: m.markedAt.toISOString() });
       cases.set(m.caseId, c);
     }
     return { cases: [...cases.values()] };
