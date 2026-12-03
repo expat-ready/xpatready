@@ -55,7 +55,7 @@ export function caseClientLinkDoor(d: { db: Db; checklists: CaseChecklists }): U
       const r = ready.get(file.target);
       if (!r) throw new Error(`upload ${file.id}: the door's check did not run before its finish`);
       // The person, as their own link's answers name them (person-link.ts: `person:<subject>`, "The … (own link)").
-      await worded(() => d.checklists.storeOnLine(tx, r.line, r.bytes, r.checked, { id: `person:${r.line.row.subjectId}`, name: `The ${r.role} (own link)` }));
+      await worded(() => d.checklists.storeOnLine(tx, r.line, r.bytes, r.checked, { id: `person:${r.line.row.subjectId}`, name: `The ${r.role} (own link)` }, { key: file.key }));   // CS-D1 part 1: the rail's gated key
     },
   };
 }
