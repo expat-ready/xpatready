@@ -66,7 +66,7 @@ export class UploadRail {
   /** Finishes running in this process, by upload id (rule 4: a second finish waits for the first and gets its file). */
   readonly #finishing = new Map<string, Promise<UploadedFile>>();
   /** One request: the session and the upload id the rail checked (the only id tus may act on, break F1). */
-  readonly #ctx = new AsyncLocalStorage<{ ctx: UploadContext; id: string | null; headRes?: ServerResponse }>();
+  readonly #ctx = new AsyncLocalStorage<{ ctx: UploadContext; id: string | null; headRes?: ServerResponse; base: string }>();
 
   constructor(private readonly d: UploadRailDeps) {
     this.dir = d.dir ?? process.env.PLATFORM_UPLOADS_DIR ?? join(process.env.STUDIO_VAR ?? join(import.meta.dirname, "..", "..", "..", "..", "..", "var"), "upload-staging");
@@ -87,6 +87,8 @@ export class UploadRail {
     };
     this.tus = new Server({
       path: UPLOADS_PATH, datastore: this.store, relativeLocation: true,   // no maxSize: PF-F4 judges the declared size, in its words; tus refuses bytes past Upload-Length
+      // CS-D1 part 2: an upload's Location is under the path its route serves (a client door's route is not the staff one).
+      generateUrl: (_req, { id }) => `${this.#ctx.getStore()?.base ?? UPLOADS_PATH}/${id}`,
       allowedOrigins: () => false,   // same origin only: no Access-Control-Allow-Origin
       exposedHeaders: ["Upload-File-Id"],
       namingFunction: () => randomBytes(16).toString("hex"),
@@ -99,10 +101,11 @@ export class UploadRail {
     });
   }
 
-  /** The route's one call: the session's context, then rule 1 and rule 3, then tus. */
-  async handle(ctx: UploadContext, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  /** The route's one call: the session's context, then rule 1 and rule 3, then tus. `base` is the path the route serves
+   *  (CS-D1 part 2: the CLIENT_LINK door's route, /api/link/files/uploads); the staff route's by default. */
+  async handle(ctx: UploadContext, req: IncomingMessage, res: ServerResponse, base: string = UPLOADS_PATH): Promise<void> {
     const method = (req.method ?? "").toUpperCase(), path = (req.url ?? "").split("?")[0].replace(/\/+$/, "");
-    const id = path === UPLOADS_PATH ? null : path.startsWith(`${UPLOADS_PATH}/`) ? path.slice(UPLOADS_PATH.length + 1) : undefined;
+    const id = path === base ? null : path.startsWith(`${base}/`) ? path.slice(base.length + 1) : undefined;
     const answer = (status: number, words: string) => { res.statusCode = status; res.setHeader("Tus-Resumable", "1.0.0"); res.setHeader("Content-Type", "text/plain; charset=utf-8"); res.end(`${words}\n`); };
     // Break F1: no rail URL carries a query string (tus would take an id from it).
     if (this.d.off) return answer(503, RAIL_OFF_WORDS);
@@ -115,7 +118,7 @@ export class UploadRail {
     }
     // A HEAD without Tus-Resumable is tus's 412 and finishes nothing (review n1 of #3640).
     const headRes = method === "HEAD" && id && req.headers["tus-resumable"] ? res : undefined;
-    await this.#ctx.run({ ctx, id: id && method !== "OPTIONS" ? id : null, headRes }, () => this.tus.handle(req, res));
+    await this.#ctx.run({ ctx, id: id && method !== "OPTIONS" ? id : null, headRes, base }, () => this.tus.handle(req, res));
   }
 
   /** Break F3: an answer in plain words, never an internal message. The rail's refusals and tus's own answers (each with a
