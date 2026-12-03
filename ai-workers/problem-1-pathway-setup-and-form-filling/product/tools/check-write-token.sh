@@ -2,9 +2,8 @@
 # P-214 fix (7 Nov; #1145 round 1 Major 1, #1202): no PR-controlled code runs with pull-requests: write or issues: write.
 #   1. write-token.py on this tree's workflows passes;
 #   2. it fails on each made-up workflow that lets the PR's code meet a write token (main's job "kind" before this fix
-#      among them) and passes on the safe shapes (retry-comment's base checkout, records-label.yml's data-only fetch);
-#   3. records-label.sh (run by records-label.yml) labels a records-only change and unlabels a code change, on real
-#      merged PRs of main, with GitHub answered by a stand-in gh (calls written to a log). US$0, no network.
+#      among them) and passes on the safe shapes (retry-comment's base checkout, the qa PR opener). US$0, no network.
+#   (Part 3, the records label script on real merged PRs, went with that script and its workflow: the switch, 3 Dec 2026.)
 #   bash product/tools/check-write-token.sh
 set -u
 . "$(dirname "$0")/guard-test-lib.sh"
@@ -202,7 +201,6 @@ on: { workflow_run: { workflows: [ci], types: [completed] } }
 jobs:
   j: { runs-on: x, permissions: { pull-requests: write }, steps: [ { run: "git worktree add w pr/head && bash w/x.sh; node pr/x.mjs" } ] }
 EOF
-case_ pass - "records-label.yml's shape (main's commit, PR fetched as data, names only)" < "$ROOT/.github/workflows/records-label.yml"
 # LAB-QAPR-2 (breaker M1, m1): a key in a branch-run workflow, and App-token jobs judged as write jobs.
 case_ fail W6 "a branch-pushed workflow naming a repository secret (its own copy could print it)" <<'EOF'
 on: { push: { branches: ["claude/**"] } }
@@ -272,30 +270,4 @@ EOF
 case_ pass - "qa-pr-opener.yml's shape (workflow_run, main's checkout, App token, branch through env:)" < "$ROOT/.github/workflows/qa-pr-opener.yml"
 case_ pass - "qa-pr-trigger.yml's shape (branch-run, no scope, no secret)" < "$ROOT/.github/workflows/qa-pr-trigger.yml"
 
-# 3. records-label.sh with a stand-in gh, on real merged PRs of main (merge commits: ^1 the base, ^2 the PR's head).
-mkdir -p "$W/bin"
-cat > "$W/bin/gh" <<'EOF'
-#!/usr/bin/env bash
-echo "$*" >> "$GH_LOG"
-case "$*" in *"-X DELETE"*) [ "${GH_DELETE:-200}" = 404 ] && { echo "gh: Label does not exist (HTTP 404)" >&2; exit 1; }
-  [ "${GH_DELETE:-200}" = 500 ] && { echo "gh: Server Error (HTTP 500)" >&2; exit 1; };; esac
-case "$*" in *"-X POST"*) [ "${GH_POST:-200}" = 403 ] && { echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1; };; esac
-exit 0
-EOF
-chmod +x "$W/bin/gh"
-# #1216 (qa records: BUGS.md, CAPABILITIES.md, history) and #1198 (A3, app code): merge commits on main.
-REC=$(git rev-parse -q --verify "2f375b7a^{commit}" 2>/dev/null)
-CODE=$(git rev-parse -q --verify "9dc77d1a^{commit}" 2>/dev/null)
-if [ -z "$REC" ] || [ -z "$CODE" ]; then ok "the two merged PRs are in this clone's history" 0 "fetch main with full history"; finish; fi
-lab() { : > "$W/log"; PATH="$W/bin:$PATH" GH_LOG="$W/log" REPO=o/r PR=7 BASE="$1^1" HEAD_SHA="$(git rev-parse "$1^2")" GH_DELETE="${2:-200}" GH_POST="${3:-200}" \
-  bash "$TOOLS/records-label.sh" > "$W/out" 2>&1; echo $?; }
-r=$(lab "$REC"); ok "a records-only PR (#1216) gets the records label" "$([ "$r" = 0 ] && grep -qx 'api -X POST repos/o/r/issues/7/labels -f labels\[\]=records' "$W/log" && echo 1 || echo 0)" "rc $r: $(cat "$W/out" "$W/log")"
-r=$(lab "$CODE"); ok "a code PR (#1198) has the records label taken off" "$([ "$r" = 0 ] && grep -qx 'api -X DELETE repos/o/r/issues/7/labels/records' "$W/log" && ! grep -q POST "$W/log" && echo 1 || echo 0)" "rc $r: $(cat "$W/out" "$W/log")"
-r=$(lab "$CODE" 404); ok "a code PR without the label: 404 is fine, exit 0" "$([ "$r" = 0 ] && grep -q 'no records label' "$W/out" && echo 1 || echo 0)" "rc $r: $(cat "$W/out")"
-r=$(lab "$CODE" 500); ok "GitHub refuses the removal: the step goes red" "$([ "$r" = 1 ] && echo 1 || echo 0)" "rc $r: $(cat "$W/out")"
-r=$(lab "$REC" 200 403); ok "GitHub refuses the label: the step goes red" "$([ "$r" = 1 ] && echo 1 || echo 0)" "rc $r: $(cat "$W/out")"
-: > "$W/log"; PATH="$W/bin:$PATH" GH_LOG="$W/log" REPO=o/r PR=7 BASE="$REC^1" HEAD_SHA=0123456789abcdef0123456789abcdef01234567 bash "$TOOLS/records-label.sh" > "$W/out" 2>&1; r=$?
-ok "a head not fetched: no label judged, the step goes red" "$([ "$r" = 1 ] && [ ! -s "$W/log" ] && echo 1 || echo 0)" "rc $r: $(cat "$W/out")"
-: > "$W/log"; PATH="$W/bin:$PATH" GH_LOG="$W/log" REPO=o/r PR=7 BASE=1111111111111111111111111111111111111111 HEAD_SHA="$(git rev-parse "$REC^2")" bash "$TOOLS/records-label.sh" > "$W/out" 2>&1; r=$?
-ok "a base not in history: no label judged, the step goes red (breaker minor 6)" "$([ "$r" = 1 ] && [ ! -s "$W/log" ] && echo 1 || echo 0)" "rc $r: $(cat "$W/out" "$W/log")"
 finish
