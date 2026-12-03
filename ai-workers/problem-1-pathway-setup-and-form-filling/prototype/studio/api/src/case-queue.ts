@@ -3,11 +3,10 @@
 // (case-access.ts) with no current OFFICER (a case with an officer but no reviewer is not in it), for `agent/case:edit`
 // or `agent/case:assign`; nearest government deadline first (the earliest due date of the case's open government steps,
 // CS-DL3's case_milestone), then the oldest case. Take it (`agent/case:edit`): the caller becomes the case officer, for
-// themself only; the case row is locked, so the first wins and the second reads "<name> already has this case"; one audit
+// themself only (no body: no one else can be named); the case row is locked, so the first wins and the second reads "<name> already has this case"; one audit
 // line in the same transaction. The count on the Tasks badge (case-tasks-host.ts) is the same set.
-import { Body, Controller, Get, HttpCode, HttpException, Inject, Injectable, Param, Post, Req } from "@nestjs/common";
+import { Controller, Get, HttpCode, HttpException, Inject, Injectable, Param, Post, Req } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
-import { z } from "zod";
 import { caseScope, caseVisibleSql } from "./case-access.ts";
 import { Audit, Db } from "./core.ts";
 import { cannotBeOfficer } from "../../engine/runtime/team.ts";
@@ -21,8 +20,6 @@ const CAP = 200;
 const conflict = (detail: string, extra: Record<string, unknown> = {}): never => {
   throw new HttpException({ type: "https://expatready.local/problems/case-conflict", title: "Case not changed", status: 409, detail, ...extra }, 409);
 };
-/** Take it names no one but the caller; a body naming someone else is refused (403), never read as an assignment. */
-const TakeBody = z.strictObject({ staffId: z.string().optional() }).nullish();
 
 export type QueueItem = { id: string; caseNumber: string; client: string; deadline: string | null; openedAt: string };
 
@@ -54,10 +51,8 @@ export class CaseQueue {
   }
 
   /** POST take: I become this open case's officer; the first wins (409 naming them); taking my own case again is no conflict. */
-  async take(s: StaffContext, caseId: string, body: unknown): Promise<{ caseId: string; officer: { id: string; name: string } }> {
+  async take(s: StaffContext, caseId: string): Promise<{ caseId: string; officer: { id: string; name: string } }> {
     if (!UUID.test(caseId)) return notInFirm("case");
-    const b = TakeBody.safeParse(body ?? null);
-    if (!b.success || (b.data?.staffId !== undefined && b.data.staffId.toLowerCase() !== s.staffId)) forbidden("You can take a case only for yourself. To give it to someone else, change its team.");
     const id = caseId.toLowerCase(), scope = await caseScope(this.db, s);
     return this.db.$transaction(async (tx) => {
       const [c] = await tx.$queryRaw<{ workspace_id: string; firm_key: string; status: string; seen: boolean }[]>`
@@ -94,6 +89,8 @@ export class CaseQueueController {
   // either also holds agent/case:show (PF-3's seed; tests/check_cst1_queue.ts CST1-2 checks it), so `show` turns no one away.
   @Get("unassigned") @PermissionKeys("agent/case:show")
   unassigned(@Req() r: { platform?: StaffContext }) { return this.q.unassigned(staffOf(r)); }
+  // Take it reads no body (#4745, PF-28): the signed-in caller is the only person it can name, so taking a case for
+  // someone else cannot be asked; giving a case to someone else is a team change (team.ts).
   @Post(":id/take") @HttpCode(200) @PermissionKeys(EDIT)
-  take(@Req() r: { platform?: StaffContext }, @Param("id") id: string, @Body() b: unknown) { return this.q.take(staffOf(r), id, b); }
+  take(@Req() r: { platform?: StaffContext }, @Param("id") id: string) { return this.q.take(staffOf(r), id); }
 }

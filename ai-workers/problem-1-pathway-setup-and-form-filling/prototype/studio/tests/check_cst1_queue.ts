@@ -124,10 +124,12 @@ try {
   const [noId, unknownId] = [await call("POST", `/api/platform/cases/${noDate}/take`, invited), await call("POST", `/api/platform/cases/${noDate}/take`, OFF2)];
   ok("CST1-4 fail (#4745 review): Take it by a staff member the case team cannot hold as an officer → 403 NOT_AN_OFFICER, no officer row",
     noId.status === 403 && unknownId.status === 403 && noId.body.code === "NOT_AN_OFFICER" && (await officers(noDate)).length === 0, { noId: noId.body, unknownId: unknownId.body });
-  const forOther = await call("POST", `/api/platform/cases/${later}/take`, OWNER, { staffId: OFF }), forSelf = await call("POST", `/api/platform/cases/${later}/take`, OWNER, { staffId: OWNER });
-  ok("CST1-4 pass: Take it naming myself makes me the officer", forSelf.status === 200 && (await officers(later)).length === 1, forSelf.body);
-  ok("CST1-4 fail: Take it naming someone else → 403, a closed case → 409, another case id → 404", forOther.status === 403 && (await call("POST", `/api/platform/cases/${closed}/take`, OWNER)).status === 409
-    && (await call("POST", `/api/platform/cases/${randomUUID()}/take`, OWNER)).status === 404, forOther.status);
+  // Take it reads no body (PF-28): a body naming someone else names no one; the caller alone becomes the officer.
+  const forOther = await call("POST", `/api/platform/cases/${later}/take`, OWNER, { staffId: OFF });
+  ok("CST1-4 pass: Take it makes the caller the officer", forOther.status === 200 && forOther.body.officer?.id === OWNER && (await officers(later)).length === 1, forOther.body);
+  ok("CST1-4 fail: Take it cannot be for someone else (a body naming another person makes them nothing), a closed case → 409, another case id → 404",
+    !(await officers(later)).includes("user-O") && (await call("POST", `/api/platform/cases/${closed}/take`, OWNER)).status === 409
+    && (await call("POST", `/api/platform/cases/${randomUUID()}/take`, OWNER)).status === 404, await officers(later));
 
   // ---------------------------------------------------------------- CST1-5 the hand-over moves only open cases (AG-7-43)
   const openA = await kase({ officer: "user-O" }), openB = await kase({ officer: "user-O", reviewer: "user-R" }), shut = await kase({ officer: "user-O", status: "CLOSED" });
