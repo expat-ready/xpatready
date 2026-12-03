@@ -3,8 +3,8 @@
 // assign and reassign a case's team, with history. One representative of record per case (the database refuses a
 // second, migration 20261101130000_c611_case_team); a new representative asks for a new IMM 5476 (BR-12). Staff of
 // one firm reach none of another firm's cases. Audit lines name people by their Sample user id, never by a typed value.
-import { Body, Controller, Get, Headers, HttpException, HttpStatus, Inject, Injectable, Param, Post, Put } from "@nestjs/common";
-import type { z } from "zod";
+import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post, Put } from "@nestjs/common";
+import { z } from "zod";
 import { AddCaseOfficer, ChangeRepresentative, EndCaseOfficer } from "../../contracts/runtime.ts";
 import { problemFromZod } from "../../contracts/programs.ts";
 import { cannotAssign, cannotBeOfficer, cannotRepresent, current, imm5476, representativeFacts, representativeOf, userIn, type Firm, type Member, type TeamRole } from "../../engine/runtime/team.ts";
@@ -21,6 +21,9 @@ function parse<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {
 }
 const refused = (detail: string, status = HttpStatus.CONFLICT): never => { throw new HttpException({ type: "https://expatready.local/problems/not-possible", title: "Not possible now", status, detail }, status); };
 const fieldError = (field: string, message: string): never => { throw new HttpException({ type: "https://expatready.local/problems/validation", title: "Some details need fixing", status: 422, detail: message, errors: [{ field, message }] }, HttpStatus.UNPROCESSABLE_ENTITY); };
+/** CS-T1 part p3 (AG-7-43; shape p3): a case officer's open cases to a colleague. `preview: true` counts and changes
+ *  nothing; the move may carry the count the preview showed (`expected`), and a different count now moves none. */
+const HandOver = z.strictObject({ from: z.string().min(1).max(200), to: z.string().min(1).max(200), reason: z.string().trim().min(1, "Give a reason for the hand-over").max(500), preview: z.boolean().optional(), expected: z.number().int().min(0).optional() });
 const unique = (e: unknown) => (e as { code?: string }).code === "P2002";
 const person = (firm: Firm, id: string) => { const u = userIn(firm, id); return { id, name: u?.name ?? id, licence: u?.licence ?? null }; };
 
@@ -103,6 +106,40 @@ export class Team {
     await this.audit.log(c.workspaceId, actor.id, "officer_ended", "case", caseId, `${actor.name} took ${person(firm, userId).name} off case ${short(caseId)} as case officer`);
     return this.team(actor, caseId);
   }
+  /** POST team/hand-over (CS-T1 part p3): the firm admin moves every OPEN case where `from` is a current case officer
+   *  to `to`, in one transaction (closed cases keep their team; the representative of record is never moved: a new one
+   *  needs a new IMM 5476). Each moved case ends `from`'s row with the reason, adds `to`'s (unless already an officer)
+   *  and writes one audit line. The cases are locked first, so a Take it or a team change waits. */
+  async handOver(actor: Actor, body: unknown) {
+    const f = firmOfActor(actor);
+    if (!f) return fail(`${actor.name} (simulated) is not staff of a firm.`, HttpStatus.FORBIDDEN);
+    const no = cannotAssign(f, actor.id); if (no) fail(no, HttpStatus.FORBIDDEN);
+    const b = parse(HandOver, body);
+    if (!userIn(f, b.from)) fieldError("from", "Choose a member of your firm.");
+    if (b.from === b.to) fieldError("to", "Choose someone other than the person handing over.");
+    const why = cannotBeOfficer(f, b.to); if (why) fieldError("to", why);
+    const where = { firmKey: f.key, team: { some: { role: "OFFICER", endedAt: null, userId: b.from } } };
+    if (b.preview) {
+      const [open, closed] = await Promise.all([this.db.case.count({ where: { ...where, status: "OPEN" } }), this.db.case.count({ where: { ...where, status: { not: "OPEN" } } })]);
+      return { preview: true, open, kept: closed, from: person(f, b.from), to: person(f, b.to) };
+    }
+    const moved = await this.db.$transaction(async (tx) => {
+      const ids = (await tx.$queryRaw<{ id: string; workspace_id: string }[]>`
+        select c.id::text, c.workspace_id::text from runtime_case c where c.firm_key = ${f.key} and c.status = 'OPEN'
+           and exists (select 1 from case_team_member t where t.case_id = c.id and t.role = 'OFFICER' and t.ended_at is null and t.user_id = ${b.from})
+         order by c.id for update`);
+      if (b.expected !== undefined && b.expected !== ids.length) refused(`The number of open cases changed (now ${ids.length}); nothing moved. Look at the preview again.`);
+      const at = new Date();
+      for (const c of ids) {
+        await tx.caseTeamMember.updateMany({ where: { caseId: c.id, userId: b.from, role: "OFFICER", endedAt: null }, data: { endedAt: at, endedBy: actor.id, endReason: b.reason } });
+        if (!(await tx.caseTeamMember.findFirst({ where: { caseId: c.id, userId: b.to, role: "OFFICER", endedAt: null } })))
+          await tx.caseTeamMember.create({ data: { workspaceId: c.workspace_id, caseId: c.id, userId: b.to, role: "OFFICER", assignedBy: actor.id, assignedAt: at } });
+        await new Audit(tx as never).log(c.workspace_id, actor.id, "officer_handed_over", "case", c.id, `${actor.name} handed case ${short(c.id)} from ${person(f, b.from).name} to ${person(f, b.to).name} as case officer`);
+      }
+      return ids.map((c) => c.id);
+    });
+    return { moved: moved.length, cases: moved, from: person(f, b.from), to: person(f, b.to) };
+  }
 }
 
 @CaseRead()
@@ -113,5 +150,6 @@ export class TeamController {
   @Get("cases/:id/team") team(@Headers("x-actor") a: H, @Param("id") id: string) { return this.t.team(actorOf(a), id); }
   @Put("cases/:id/team/representative") rep(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.t.changeRepresentative(actorOf(a), id, b); }
   @Post("cases/:id/team/officers") add(@Headers("x-actor") a: H, @Param("id") id: string, @Body() b: unknown) { return this.t.addOfficer(actorOf(a), id, b); }
+  @Post("team/hand-over") @HttpCode(200) handOver(@Headers("x-actor") a: H, @Body() b: unknown) { return this.t.handOver(actorOf(a), b); }
   @Post("cases/:id/team/officers/:user/end") end(@Headers("x-actor") a: H, @Param("id") id: string, @Param("user") u: string, @Body() b: unknown) { return this.t.endOfficer(actorOf(a), id, u, b); }
 }

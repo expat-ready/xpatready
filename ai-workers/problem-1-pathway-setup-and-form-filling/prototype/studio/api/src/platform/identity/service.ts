@@ -28,6 +28,7 @@ import { requireStepUp } from "./session/step-up.ts";
 import { heldOf } from "../messages/send/mail.ts";
 import { HELD_DAILY_LIMIT } from "../../../../ports/messages.ts";
 import { logPort } from "../observability/log.ts";
+import { handOverOnDeactivate } from "../tasks/handover.ts";
 
 type Tx = Prisma.TransactionClient;
 export const IDENTITY_PORT = Symbol("IdentityPort");
@@ -341,7 +342,7 @@ export class PlatformIdentity implements OnModuleInit {
     return out!;
   }
 
-  async deactivate(actor: StaffContext, id: string, body: { reason?: unknown }) {
+  async deactivate(actor: StaffContext, id: string, body: { reason?: unknown; tasks?: unknown }) {
     const reason = reasonOf(body.reason, true, "deactivation reason")!;
     let refuse = false;
     const out = await this.inFirm(actor, async (tx) => {
@@ -360,9 +361,11 @@ export class PlatformIdentity implements OnModuleInit {
       const last = (await tx.platformStaff.findFirst({ where: firmScope(actor.firmId, { id: t.id }), select: { lastSignInAt: true } }))?.lastSignInAt?.getTime() ?? 0;
       const now = new Date(Math.max(this.clock.now(), last));
       await tx.platformSessionRevocation.create({ data: { firmId: actor.firmId, staffId: t.id, revokedAt: now, reason: "deactivated" } });
+      // PF-29e: the request's `tasks` choice moves their open tasks in this transaction (a refusal rolls it all back).
+      const tasks = await handOverOnDeactivate(tx, { firmId: actor.firmId, actor: actorWord(actor.staffId), leaverId: t.id }, body.tasks);
       await auditStaff(tx, { firmId: actor.firmId, firmKey: actor.firmKey, actor: actorWord(actor.staffId), action: "platform.staff.deactivated", entityKey: t.id, summary: "a staff member was deactivated; their sessions ended at once", detail: { staffId: t.id, from: t.status, reason }, before: { status: t.status, deactivationReason: t.deactivationReason }, after: { status: "DEACTIVATED", deactivationReason: reason } });
       await tx.moduleEvent.create({ data: { firmId: actor.firmId, type: EVENT.STAFF_DEACTIVATED, subjectId: t.id, payload: StaffEventPayload.parse({ staffId: t.id }) } });   // last (m8)
-      return { staffId: t.id, status: "DEACTIVATED" as const };
+      return { staffId: t.id, status: "DEACTIVATED" as const, tasksMoved: tasks?.moved ?? 0 };
     });
     if (refuse) return this.refuseOnlyOwner(actor, id.toLowerCase(), "deactivating");
     return out!;

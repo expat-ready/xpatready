@@ -25,6 +25,7 @@ export const IdentityInput = {
   resend: strict({ reason }),
   roles: strict({ roles, reason }),
   reason: strict({ reason: str(2000) }),
+  deactivate: strict({ reason: str(2000), tasks: z.unknown().optional() }),   // PF-29e: tasks checked by tasks/handover.ts
   credential: strict({ representativeType: str(400), licensingBody: str(400), licenceNumber: str(400) }),
 };
 /** A staff or invitation id in the path: a uuid, or the one not-found, before the body is read (PF-28: a bad id is 404,
@@ -65,7 +66,7 @@ export class PlatformIdentityController {
   roles(@Req() r: R, @Param("id") id: string, @Body() b: B) { return this.id.changeRoles(staffOf(r), staffId(id), parseInput(IdentityInput.roles, b)); }
 
   @Post("staff/:id/deactivate") @HttpCode(200) @PermissionKeys("agent/staff:manage")
-  deactivate(@Req() r: R, @Param("id") id: string, @Body() b: B) { return this.id.deactivate(staffOf(r), staffId(id), parseInput(IdentityInput.reason, b)); }
+  deactivate(@Req() r: R, @Param("id") id: string, @Body() b: B) { return this.id.deactivate(staffOf(r), staffId(id), parseInput(IdentityInput.deactivate, b)); }
 
   @Post("staff/:id/reactivate") @HttpCode(200) @PermissionKeys("agent/staff:manage")
   reactivate(@Req() r: R, @Param("id") id: string, @Body() b: B) { return this.id.reactivate(staffOf(r), staffId(id), parseInput(IdentityInput.reason, b)); }
