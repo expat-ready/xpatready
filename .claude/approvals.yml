@@ -13,12 +13,21 @@
 #     "can start a billed Code Review when a pull request opens and at each push"); routine PRs start none.
 #   * Enforcing since the founder's Go of 3 Dec 2026 (lab audit step 3; the mode line is deleted, the documented
 #     way to enforce). Review is risk-tiered (founder 3 Dec): routine changes get Claude's approval on the catch-all;
-#     the risky rules below need Claude Code Review to pass first. Nothing on main requires this approval or this
-#     check yet: that is the ruleset step (lab clean-up checklist A6). To go back: put `mode: observe` back.
-#   * The gate is Claude's approving review, not the check: with `claude: comments` and no seat the "Claude Approvals"
-#     check itself passes on a risky PR whose Code Review failed; only Claude's approval is withheld, so P-849 holds
-#     through GitHub's "1 approval" rule (LR-072). A Mergify condition on the check alone would not hold it; switching
-#     the risky rules to `claude: blocks` (the check fails until Code Review passes) is the tech lead's call at the switch.
+#     the risky rules below need Claude Code Review to pass first. To go back: put `mode: observe` back.
+#   * The switch (founder, 3 Dec 2026): the check "Claude Approvals" is the merge gate. Every risky rule's base
+#     verdict is `claude: blocks` (with no `seats` beside it: no number of approvals lifts a block, and Approvals
+#     refuses the key there), so the check itself FAILS on a risky-path PR until Claude Code Review passes (the
+#     override then approves), and PASSES on a routine PR (the catch-all approves). .mergify.yml queues a PR on
+#     `check-success = Claude Approvals` together with a green `ci` and `pr-rules`, for a head in this repository
+#     only; no label queues a PR (the emergency route is the founder merging by hand). Before the switch the base
+#     verdict was `claude: comments`: the check passed on a risky PR whose Code Review failed and only Claude's
+#     approving review was withheld, so a condition on the check alone would not have held it;
+#     check-approvals-policy.sh (A5, A8) now refuses `comments` on a risky rule.
+#   * The gate itself is never approved by Claude (founder, 3 Dec 2026; Code Review of the switch): the rules for
+#     .github/**, .mergify.yml, .githooks/**, CLAUDE.md, AGENTS.md, REVIEW.md and **/.claude/** are `claude: blocks`
+#     with NO override, so the check never passes on such a PR, it joins no queue, and the founder merges it by hand
+#     (the ruleset on main asks for a pull request and a green ci). The scripts under product/tools, studio/tools,
+#     ai-workers/tools, deploy and Dockerfiles keep blocks with the Code Review override.
 #   * Risky globs name folders too (`**/*word*/**`): `*` stays in one folder, so `**/*word*` matches file names only.
 #   * reuse (LR-148): none, on purpose. `reuse` keeps only people's approvals (seats) and the answers of classifiers a
 #     rule reads (approvals-policy, `reuse`). The catch-all has seats 0 and reads none, so it has nothing to keep, and
@@ -68,7 +77,7 @@ rules:
       - "**/*cost-check*"
       - "**/cost-gate.ts"
       - "**/currencies.ts"
-    verdict: { claude: comments, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
@@ -76,7 +85,7 @@ rules:
     paths:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/**"
       - "**/prisma.config.*"
-    verdict: { claude: comments, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
@@ -110,7 +119,7 @@ rules:
       - "**/contracts/session.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/system/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/staff/**"
-    verdict: { claude: comments, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
@@ -139,11 +148,11 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-messages.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-signup-links.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-web-address.ts"
-    verdict: { claude: comments, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
-  - purpose: "The pipeline, deploy and the rules agents follow (workflows, merge queue, hooks and the scripts they run, guards, review rules): Claude approves only after Code Review passes; no PR loosens its own judge."
+  - purpose: "The gate itself and the agents' own rules: a person merges these; Claude never approves them."
     paths:
       - ".github/**"
       - ".mergify.yml"
@@ -151,18 +160,20 @@ rules:
       - "CLAUDE.md"
       - "AGENTS.md"
       - "REVIEW.md"
+    verdict: { claude: blocks }
+
+  - purpose: "The gate itself and the agents' own rules, the agent settings and this file included, at any depth: a person merges these; Claude never approves them."
+    paths: ["**/.claude/**"]
+    nested: inherit
+    verdict: { claude: blocks }
+
+  - purpose: "The scripts the pipeline and hooks run, and deploy: Claude approves only after Code Review passes; no PR loosens its own judge."
+    paths:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/**"
       - "ai-workers/tools/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/**"
       - "**/Dockerfile*"
-    verdict: { claude: comments, seats: 0 }
-    override:
-      - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
-
-  - purpose: "The review rules and agent settings, this file included, at any depth: Claude approves only after Code Review passes."
-    paths: ["**/.claude/**"]
-    nested: inherit
-    verdict: { claude: comments, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
