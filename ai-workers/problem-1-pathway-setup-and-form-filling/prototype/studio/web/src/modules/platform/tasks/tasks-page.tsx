@@ -5,7 +5,7 @@
 // the loser reads the winner's name, BR-5); one task opens in a side panel (BR-10). The tab and filters live in the address,
 // so Home's "see all" opens the same set (BR-11). Times in my office zone, named once below the table (BR-2).
 import * as React from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Select, Table } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
@@ -82,16 +82,16 @@ const byColumn = (tab: Tab, sp: URLSearchParams) => !(tab === "mine" && sp.get("
 function CaseItemRow({ c, pickCol }: { c: CaseItem; pickCol: boolean }) {
   return (
     <tr data-task-case-item={c.id}>{pickCol ? <td /> : null}
-      <td className="font-medium [overflow-wrap:anywhere]">{c.title}</td><td className={WIDE}><a href={c.host.url} className="text-text-link underline-offset-2 hover:underline">{c.host.label}</a></td>
+      <td className="font-medium [overflow-wrap:anywhere]">{c.title}</td><td className={WIDE}><Link to={c.host.url} className="text-text-link underline-offset-2 hover:underline">{c.host.label}</Link></td>
       <td className={WIDE}>{c.windowWord}</td><td className={WIDE} /><td className={WIDE}>The case filing</td>
-      <td className="text-right"><a href={c.action.url} className="text-sm text-text-link underline">{c.action.label}</a></td>
+      <td className="text-right"><Link to={c.action.url} className="text-sm text-text-link underline">{c.action.label}</Link></td>
     </tr>
   );
 }
 
-function BulkBar({ ids, check, onDone }: { ids: string[]; /** Break r1 M1: the ticked tasks that changed since they were ticked (read fresh), else none. */ check: () => Promise<string[]>;
+function BulkBar({ ids, canAssign, check, onDone }: { ids: string[]; /** Review r5 nit 3: Assign to only with agent/task:assign (BR-8). */ canAssign: boolean; /** Break r1 M1: the ticked tasks that changed since they were ticked (read fresh), else none. */ check: () => Promise<string[]>;
   onDone: (said: string | null, error?: string) => void }) {
-  const people = useQuery(peopleQuery(true));
+  const people = useQuery(peopleQuery(canAssign));
   const [to, setTo] = React.useState(""), [prio, setPrio] = React.useState(""), [date, setDate] = React.useState(""), [busy, setBusy] = React.useState<string | null>(null);
   const go = async (name: string, json: Record<string, unknown>, said: string) => {
     setBusy(name);
@@ -106,8 +106,8 @@ function BulkBar({ ids, check, onDone }: { ids: string[]; /** Break r1 M1: the t
     <div role="group" aria-label="Change the selected tasks" className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-surface px-3 py-2" data-task-bulk>
       <p className="self-center text-sm font-medium" data-task-bulk-count>{ids.length} selected</p>
       {/* Fresh review I1: each control is the Field's own child, so its label names it. */}
-      <span className="flex items-end gap-1"><Field label="Assign to"><Select value={to} onChange={(e) => setTo(e.target.value)} data-task-bulk-to><option value="">Choose…</option>{(people.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
-        <Button size="sm" variant="outline" disabled={!to} busy={busy === "to"} onClick={() => void go("to", { action: "reassign", assigneeStaffId: to }, "Assigned")} data-task-bulk-assign>Assign</Button></span>
+      {canAssign ? <span className="flex items-end gap-1"><Field label="Assign to"><Select value={to} onChange={(e) => setTo(e.target.value)} data-task-bulk-to><option value="">Choose…</option>{(people.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+        <Button size="sm" variant="outline" disabled={!to} busy={busy === "to"} onClick={() => void go("to", { action: "reassign", assigneeStaffId: to }, "Assigned")} data-task-bulk-assign>Assign</Button></span> : null}
       <span className="flex items-end gap-1"><Field label="Priority"><Select value={prio} onChange={(e) => setPrio(e.target.value)} data-task-bulk-priority><option value="">Choose…</option>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_WORDS[p]}</option>)}</Select></Field>
         <Button size="sm" variant="outline" disabled={!prio} busy={busy === "prio"} onClick={() => void go("prio", { action: "reprioritise", priority: prio }, "Priority changed")} aria-label="Set the priority">Set</Button></span>
       <span className="flex items-end gap-1"><Field label="Due date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" data-task-bulk-date /></Field>
@@ -200,8 +200,18 @@ function TasksBody() {
     const opens = [...document.querySelectorAll<HTMLElement>("[data-task-row] [data-task-open]")];
     (document.querySelector<HTMLElement>(`[data-task-row="${CSS.escape(f.id)}"] [data-task-open]`) ?? opens[Math.min(f.index, opens.length - 1)] ?? h1.current)?.focus();
   }, [list.isFetching, list.data]);
-  /** Show more: focus moves to the first row it added (the button may go away). */
-  const more = async () => { const n = tasks.length; await list.fetchNextPage(); requestAnimationFrame(() => document.querySelectorAll<HTMLElement>("[data-task-row] [data-task-open]")[n]?.focus()); };
+  /** Show more: focus moves to the first row it added (the button may go away). Review r5 I1: focused by an effect once
+   *  that row is drawn, not in one animation frame after the fetch (the rows may not be committed yet). */
+  const moreFrom = React.useRef<number | null>(null);
+  React.useEffect(() => {
+    const n = moreFrom.current;
+    if (n === null || list.isFetchingNextPage) return;
+    const opens = document.querySelectorAll<HTMLElement>("[data-task-row] [data-task-open]");
+    if (opens.length <= n && list.hasNextPage) return;
+    moreFrom.current = null;
+    (opens[n] ?? opens[opens.length - 1] ?? h1.current)?.focus();
+  }, [tasks.length, list.isFetchingNextPage, list.hasNextPage]);
+  const more = async () => { moreFrom.current = tasks.length; await list.fetchNextPage(); };
   const check = async () => {
     const r = await list.refetch(), now = new Map((flat(r.data)?.items ?? []).filter((i): i is Task => !isCaseItem(i)).map((t) => [t.id, t.version]));
     const moved = shown.filter((id) => now.get(id) !== picked.get(id));
@@ -231,7 +241,7 @@ function TasksBody() {
             {tab === "mine" ? <Field label="Status"><Select value={sp.get("status") ?? ""} onChange={(e) => filter("status", e.target.value || null)} data-tasks-status><option value="">Open</option>{STATUS_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</Select></Field> : null}
           </div>
           {said ? <Notice tone={said.tone} title={said.tone === "ok" ? "Done" : COPY.nothingChanged}><span data-tasks-said>{said.words}</span></Notice> : null}
-          {bulk && shown.length ? <BulkBar ids={shown} check={check} onDone={(w, err) => {
+          {bulk && shown.length ? <BulkBar ids={shown} canAssign={keys.includes(KEYS.assign)} check={check} onDone={(w, err) => {
               // Break r2 M2: the bar goes away after a bulk action; focus goes to the first ticked row, or the row now in its place.
               focusAfter.current = { id: shown[0]!, index: Math.max(0, tasks.findIndex((x) => x.id === shown[0])) }; setSaid(w ? { tone: "ok", words: w } : { tone: "warn", words: err ?? "" }); if (w) setPicked(new Map()); refresh(); }} /> : null}
           {list.isPending ? <Loading label="Loading tasks…" /> : list.isError ? <Notice tone="danger" title={COPY.loadFailed} action={<Button variant="link" size="sm" onClick={() => void list.refetch()}>Try again</Button>}>{list.error instanceof StaffApiError ? list.error.message : null}</Notice>
