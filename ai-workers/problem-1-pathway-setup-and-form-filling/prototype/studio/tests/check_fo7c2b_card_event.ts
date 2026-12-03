@@ -171,6 +171,10 @@ try {
     cross.status === 200 && cross2.status === 200 && payments_(IB) === "0:" && count(`money_payment where stripe_payment_intent_id in ('${pix}', '${piy}')`) === 0
     && count(`audit_event where action = 'payment.card_not_recorded' and firm_id = '${A}'`) === 2 && count(`audit_event where firm_id = '${B}' and action like 'payment.%'`) === 0
     && count(`audit_event where action = 'payment.card_not_recorded' and detail::text like '%${IB}%' and detail->>'intentId' = '${pix}'`) === 0, [cross.body, payments_(IB)]);
+  const IA = await invoice(A, PA), sz = await page(acctA, B, IA), piz = await intentOf(acctA, sz.id); rail.succeed(acctA, sz.id, new Date());
+  const cross3 = await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_dw4_d", piz);
+  ok("FO-7c2b DW4 fail: firm A's account event whose metadata names firm B, even with firm A's own invoice id, pays nothing (the metadata's firm must be the account's)",
+    cross3.status === 200 && payments_(IA) === "0:" && (await dueOf(A, IA)) === 100000 && count(`audit_event where action = 'payment.card_not_recorded' and detail->>'intentId' = '${piz}'`) === 1, [cross3.body, payments_(IA)]);
   const sb = await page(acctB, B, IB), pib = await intentOf(acctB, sb.id); rail.succeed(acctB, sb.id, new Date());
   const own = await hook("payment_intent.succeeded", acctB, "evt_fo7c2b_dw4_c", pib);
   ok("FO-7c2b DW4 pass: firm B's own account event for firm B's invoice records it, on firm B", own.status === 200 && payments_(IB) === `1:CARD/OPERATING/100000/${pib}` && count(`money_payment where id in (select id from money_payment where invoice_id = '${IB}') and firm_id = '${B}'`) === 1, payments_(IB));
