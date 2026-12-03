@@ -306,11 +306,6 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-import.prisma"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-import__*/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
-      mig-platform-maintenance:
-        include:
-          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-maintenance.prisma"
-          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-maintenance__*/**"
-          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
       mig-platform-messages:
         include:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-messages.prisma"
@@ -438,7 +433,6 @@ scopes:
     mig-platform-files: 1
     mig-platform-firm-export: 1
     mig-platform-import: 1
-    mig-platform-maintenance: 1
     mig-platform-messages: 1
     mig-platform-offices: 1
     mig-platform-permissions: 1
