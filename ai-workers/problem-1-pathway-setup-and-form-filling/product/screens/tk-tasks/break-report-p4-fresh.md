@@ -64,3 +64,36 @@ The PR body declares these deviations, so they are **not counted as findings**: 
 * **Speed:** 106 tasks render their first rows in 543 ms.
 
 Verdict: Changes b7fe96fdd
+
+## Re-check at bd1d2c3d0 (round 4 is 8c834c7bc; the merge of origin/main does not touch tasks/)
+Own copy: `isolated.sh tk6b 4803` (stopped afterwards; its database is removed). People: user-R, plus by SQL `p4f-cm` (Case Manager) and `p4f-bf` (Billing). Data: 230 unassigned firm tasks.
+
+**Fixed:**
+* **M1 (lists stop at 100): fixed.**
+  * Unassigned now reads "Unassigned tasks (230)", 100 rows, "Showing 100 of 230.".
+  * Show more → 200 rows, then 230 (230 unique titles), and the button goes away.
+  * A Take it race on row 216 (third page) still names the winner. Both lists drop to 229 rows, and focus moves to the row now in its place.
+* **M2 (unnamed bulk controls): fixed.** axe-core finds 0 serious with the bulk bar open. The labels are "Assign to", "Priority" and "Due date". The Set buttons are named "Set the priority" and "Set the due date".
+* **m2 (no Overdue in the panel): fixed.** The panel's Due row reads "Overdue · 30 Nov, 23:59".
+* **m3 (wrong words on first assign): fixed.** It now says "Task assigned." when the task had no owner.
+* **m4 (focus after a refusal): fixed.**
+  * An assignee suspended after the list loaded: the field error shows and focus goes to the "Assign to" select. The suspended person is no longer offered.
+  * A blank cancel reason, and one that is only a zero-width space: focus goes to the reason input.
+* **m7 (no By column): fixed.** "Assigned to me" shows a **By** column (the maker: "P4F case manager (Sample)" on a task p4f-cm made for me). "Assigned by me" shows "Assigned to".
+
+**Declared, not fixed (questions or deviations in the PR body; not counted against this PR):**
+* m1: bulk takes no versions, a server gap, with a PF-29c follow-up recommended.
+* m5: the Restricted explanation is a `title` tooltip only.
+* m6: two people with the same name look the same in the pickers.
+* m8: the bulk due date is the native date input.
+
+**New: one Minor.**
+* **r1. After Show more, focus sometimes falls to `<body>`.**
+  * Code: `more()` (`tasks-page.tsx:204`) records the row count, waits for `fetchNextPage()`, then focuses row n in a `requestAnimationFrame`.
+  * Steps: on Unassigned, Tab to Show more and press Enter, then Enter again on the next Show more. 3 runs of 2 presses each.
+  * Expected: focus on the first added row ("P4F un 018", then "P4F un 090").
+  * Actual: on 2 of the 6 presses (one whole run), `document.activeElement` was BODY. On the other 4 it was the right row.
+  * Clicking with a mouse worked 6 of 6 times, so keyboard users lose their place intermittently.
+* **Not a finding:** "Select all shown" after loading all 230 rows, then Set priority, is refused in words: "Choose up to 200 tasks at a time.", nothing changed (BR-6).
+
+Verdict: Approve bd1d2c3d0cf6d229153e96e53926e50073b858db
