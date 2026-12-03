@@ -139,8 +139,11 @@ try {
   await w1.ctx.close();
   const tOfficer = await tokenOf(OFFICER);   // the browser's sign-in ended the earlier session (one session per person)
   const f1 = sql(`select id from plat_file where key = 'case-documents/${person}/${upload1}'`);
-  ok("R1.64 W2: one plat_file row (SCANNING, the original's sha256) and one new document version",
-    fileRows() === files0 + 1 && sql(`select scan_state || '|' || sha256 from plat_file where id = '${f1}'`) === `SCANNING|${sha(doc1)}` && docRows() === docs0 + 1, { files: [files0, fileRows()], docs: [docs0, docRows()] });
+  // qa 3 Dec (QA-817): since PF-F3's scan job (R1.66) merged, the file may already be judged CLEAN when this reads it
+  // (a race: red on main in walks 47008894519, green on the next run); SCANNING or CLEAN are both right here.
+  const f1State = sql(`select scan_state || '|' || sha256 from plat_file where id = '${f1}'`);
+  ok("R1.64 W2: one plat_file row (SCANNING or already CLEAN, the original's sha256) and one new document version",
+    fileRows() === files0 + 1 && [`SCANNING|${sha(doc1)}`, `CLEAN|${sha(doc1)}`].includes(f1State) && docRows() === docs0 + 1, { files: [files0, fileRows()], docs: [docs0, docRows()], state: f1State.split("|")[0] });
   const again = await tus(tOfficer, "PATCH", `${UPLOADS}/${upload1}`, { "upload-offset": String(doc1.length), "content-type": "application/offset+octet-stream" }, new Uint8Array(0));
   const againHead = await tus(tOfficer, "HEAD", `${UPLOADS}/${upload1}`);
   ok("R1.64 W2: a repeated finish (an empty PATCH at the end, then HEAD) answers the same file id; no second row, no second version",
