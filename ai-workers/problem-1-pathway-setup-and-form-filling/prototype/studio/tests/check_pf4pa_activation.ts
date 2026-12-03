@@ -245,7 +245,7 @@ try {
 
   // ------------------------------------------------------------------ PF-4pa part 2: sign-in with a password (BACKLOG PF-4pa, "Part 2")
   /** The password port, counting its asks (the limit is proved by the port not being asked). */
-  class Counting extends LocalClientCredential { asked = 0; override async verify(...a: Parameters<LocalClientCredential["verify"]>) { this.asked++; return super.verify(...a); } }
+  class Counting extends LocalClientCredential { asked = 0; override async verify(...a: Parameters<InstanceType<typeof LocalClientCredential>["verify"]>) { this.asked++; return super.verify(...a); } }
   const counting = new Counting(FAST);
   const S = await makeApp({ credential: counting }); apps.push(S.app);
   const signIn = (firmKey: string, email: string, password: string, from?: string) => { const t = performance.now(); return call(S.base, "POST", "/api/portal/session/sign-in", { body: { firmKey, email, password }, from }).then((r) => ({ ...r, ms: performance.now() - t })); };
