@@ -2,7 +2,7 @@
 
 current_lead: local_0ffc7378-2985-49e9-a542-015617167fff Lead 5 · 3 Dec 07:00 IST (took over from Lead 4 local_4765edac, P-446, A581; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 06:52 IST: Lead 4 (took over 05:13; Start here 🧭). Works 74/110.
+updated: 2026-12-03 07:48 IST: Lead 5 (took over 07:00; 🔴 founder wait on top: Approve lines for #4614 and #4656). Works 74/110.
 
 
 ## Earlier hand-overs
