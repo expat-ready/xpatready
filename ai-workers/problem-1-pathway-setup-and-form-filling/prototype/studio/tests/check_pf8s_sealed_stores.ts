@@ -1,7 +1,7 @@
 // PF-8s part 1 (R1.15; SA-8-1, SA-8-3, SA-8-4, AG-16-18): the sealed-store registry, its report, the secret-source list
 // and the environ tripwire (api/src/platform/secret-box/stores.ts, tools/sealed-store-report.ts). Every line of the row's
-// part 1 "Done when", each with a passing and a failing case: main's schema and migrations, then planted columns and
-// migrations; one scratch database with every migration, the Sample firms and two sealed values (made by this run);
+// part 1 "Done when", each with a passing and a failing case: main's schema, then planted columns; the CHECK proven
+// on the migrated database, then on planted migrations each rolled back; one scratch database with every migration, the Sample firms and two sealed values (made by this run);
 // main's Dockerfile, then planted installs. No server, no network, no AWS, no model call (US$0). The database is dropped
 // at the end.
 //   tsx studio/tests/check_pf8s_sealed_stores.ts
@@ -14,7 +14,7 @@ import { join } from "node:path";
 import pg from "pg";
 import { SETTINGS } from "../api/src/platform/config/settings.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
-import { credentialShaped, environTripwire, registryFindings, sealedStoreReport, sealedStoreVerdict, secretSources, STORES } from "../api/src/platform/secret-box/stores.ts";
+import { credentialShaped, environTripwire, registryFindings, sealedCheckFindings, sealedStoreReport, sealedStoreVerdict, secretSources, STORES } from "../api/src/platform/secret-box/stores.ts";
 import { apiCode } from "../tools/sealed-store-report.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
@@ -28,25 +28,20 @@ const sql = (q: string) => psql(["-Atc", q]).trim();
 
 const schemas = readdirSync(SCHEMA).filter((f) => f.endsWith(".prisma")).map((f) => readFileSync(join(SCHEMA, f), "utf8"));
 const migrationDirs = readdirSync(MIG).filter((d) => /^\d{14}_/.test(d)).sort();
-const migrations = migrationDirs.map((d) => ({ name: d, sql: readFileSync(join(MIG, d, "migration.sql"), "utf8") }));
 const model = (body: string) => `model PlantedThing {\n  id String @id\n${body}\n  @@map("planted_thing")\n}\n`;
 
 console.log("== 1. the registry: every credential-shaped String column is a registered sealed store with its CHECK");
 {
-  ok("PF-8s pass: main's schema and migrations hold (msg_mailbox.credential registered, its CHECK in force)", registryFindings({ schemas, migrations }).length === 0 && STORES.some((s) => s.table === "msg_mailbox" && s.column === "credential"), registryFindings({ schemas, migrations }));
-  const a = registryFindings({ schemas: [...schemas, model("  accessToken String @map(\"access_token\")")], migrations });
+  ok("PF-8s pass: main's schema holds (msg_mailbox.credential registered, a String column)", registryFindings({ schemas }).length === 0 && STORES.some((s) => s.table === "msg_mailbox" && s.column === "credential"), registryFindings({ schemas }));
+  const a = registryFindings({ schemas: [...schemas, model("  accessToken String @map(\"access_token\")")] });
   ok("PF-8s fail: a planted `accessToken String` column fails, naming the table and column", a.length === 1 && a[0]!.startsWith("planted_thing.access_token "), a);
-  const k = registryFindings({ schemas: [...schemas, model("  apiKey String?")], migrations });
+  const k = registryFindings({ schemas: [...schemas, model("  apiKey String?")] });
   ok("PF-8s fail: a planted `apiKey String?` column fails, naming the table and column", k.length === 1 && k[0]!.startsWith("planted_thing.apiKey "), k);
-  const dropped = registryFindings({ schemas, migrations: [...migrations, { name: "29991231000000_planted", sql: `ALTER TABLE "msg_mailbox" DROP CONSTRAINT "msg_mailbox_credential_check";\n` }] });
-  ok("PF-8s fail: a registered column whose CHECK a planted migration drops fails, naming it", dropped.length === 1 && dropped[0]!.startsWith("msg_mailbox.credential has no migration CHECK"), dropped);
-  const loose = registryFindings({ schemas, migrations: [...migrations, { name: "29991231000000_planted", sql: `ALTER TABLE "msg_mailbox" DROP CONSTRAINT "msg_mailbox_credential_check",\n  ADD CONSTRAINT "msg_mailbox_credential_check" CHECK ("credential" IS NULL OR "credential" ~ '^sb1\\.v[0-9]+\\.' OR "credential" ~ '^.+$');\n` }] });
-  ok("PF-8s fail: a CHECK re-added with a pattern that admits any value fails", loose.length === 1, loose);
-  const unregistered = registryFindings({ schemas, migrations, stores: [] });
+  const unregistered = registryFindings({ schemas, stores: [] });
   ok("PF-8s fail: with msg_mailbox.credential taken out of the registry, the guard names it", unregistered.length === 1 && unregistered[0]!.startsWith("msg_mailbox.credential "), unregistered);
-  const ghost = registryFindings({ schemas, migrations, stores: [...STORES, { table: "msg_mailbox", column: "nothing_here", id: "id", row: "planted" }] });
+  const ghost = registryFindings({ schemas, stores: [...STORES, { table: "msg_mailbox", column: "nothing_here", id: "id", row: "planted" }] });
   ok("PF-8s fail: a registered column that is not in the schema fails", ghost.some((f) => f.startsWith("msg_mailbox.nothing_here is in STORES but no such")), ghost);
-  const hashes = registryFindings({ schemas: [...schemas, model("  tokenHash String\n  linkTokenSha256 String\n  publicToken String\n  secretHash String?")], migrations });
+  const hashes = registryFindings({ schemas: [...schemas, model("  tokenHash String\n  linkTokenSha256 String\n  publicToken String\n  secretHash String?")] });
   ok("PF-8s pass: tokenHash, linkTokenSha256, publicToken and secretHash do not trip it", hashes.length === 0, hashes);
   ok("PF-8s pass/fail: credentialShaped says yes to credential, clientSecret, password, apiKey, accessToken, refreshToken, no to name and tokenHash",
     ["credential", "clientSecret", "password", "apiKey", "access_token", "refreshToken"].every(credentialShaped) && !["name", "tokenHash", "publicToken", "address"].some(credentialShaped));
@@ -61,6 +56,8 @@ console.log("== 2. the environ tripwire (deploy/RUNBOOK-secrets.md §1, known li
   ok("PF-8s fail: a planted `apt-get install -y poppler-utils` fails, naming the runbook's known limit and its two ways out", pop.length === 1 && /poppler-utils/.test(pop[0]!) && /RUNBOOK-secrets\.md §1, known limit/.test(pop[0]!) && /Secrets Manager at start/.test(pop[0]!) && /another user or in their own task/.test(pop[0]!), pop);
   const py = environTripwire(plant("RUN apt-get update \\\n && apt-get install -y \\\n    python3 qpdf"), service);
   ok("PF-8s fail: a planted python3 (with qpdf, over continued lines) fails, naming each", py.length === 2 && /python3/.test(py[0]!) && /qpdf/.test(py[1]!), py);
+  ok("PF-8s fail: python3.11 and a fully named python base image fail too (review nit 5)", environTripwire(plant("RUN apt-get install -y python3.11"), service).length === 1
+    && environTripwire(dockerfile.replace(/^FROM node:\S+ AS run$/m, "FROM docker.io/library/python:3.13-slim AS run"), service).length === 1);
   ok("PF-8s fail: a python base image fails too", environTripwire(dockerfile.replace(/^FROM node:\S+ AS run$/m, "FROM python:3.13-slim AS run"), service).length === 1);
   ok("PF-8s pass: a comment naming poppler-utils does not trip it", environTripwire(plant("# later: RUN apt-get install -y poppler-utils"), service).length === 0);
   ok("PF-8s pass: once secrets no longer arrive as environment values (no fromSecretsManager in service.ts), poppler-utils is allowed",
@@ -81,6 +78,8 @@ console.log("== 3. every secret setting the code reads, with its source");
     sources.find((s) => s.name === "DATABASE_URL")?.source.includes("xr/<stage>/DATABASE_OWNER_URL") && sources.find((s) => s.name === "PLATFORM_SECRET_BOX_KEYS")?.source.includes("xr/<stage>/PLATFORM_SECRET_BOX_KEYS"));
   const planted = secretSources({ settings: SETTINGS, serviceTs: service, code: [...code, "const k = process.env.PLATFORM_NEW_PARTNER_API_KEY;"] });
   ok("PF-8s fail: a planted read of process.env.PLATFORM_NEW_PARTNER_API_KEY with no source fails, naming it", planted.findings.length === 1 && planted.findings[0]!.startsWith("PLATFORM_NEW_PARTNER_API_KEY "), planted.findings);
+  const destructured = secretSources({ settings: SETTINGS, serviceTs: service, code: [...code, "const { PARTNER_DB_PASS, STUDIO_PORT } = process.env;"] });
+  ok("PF-8s fail: a secret read by destructuring process.env (a name ending _PASS) fails, naming it (review nit 4)", destructured.findings.length === 1 && destructured.findings[0]!.startsWith("PARTNER_DB_PASS "), destructured.findings);
   const unwired = secretSources({ settings: SETTINGS, serviceTs: service.replace(/"PLATFORM_BOLDSIGN_API_KEY",\s*/, ""), code });
   ok("PF-8s fail: a required loader secret no longer injected by service.ts has no source, named", unwired.findings.length === 1 && unwired.findings[0]!.startsWith("PLATFORM_BOLDSIGN_API_KEY "), unwired.findings);
 }
@@ -94,6 +93,24 @@ try {
   const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB) }) });
   await seedSampleFirms(prisma);
   await prisma.$disconnect();
+
+  // the CHECK, proven on the migrated database: each planted migration runs in a transaction that is rolled back
+  const checkAfter = async (planted: string) => { const x = await reader(); try { await x.query("begin"); if (planted) await x.query(planted); return await sealedCheckFindings(x, STORES, { inTransaction: true }); } finally { await x.query("rollback"); await x.end(); } };
+  const main = await checkAfter("");
+  ok("PF-8s pass: after every migration msg_mailbox.credential's CHECK refuses unsealed values and admits sb1.v<n> and fake1.v<n>", main.length === 0, main);
+  const planted: [string, string][] = [
+    ["its CHECK dropped", `ALTER TABLE "msg_mailbox" DROP CONSTRAINT "msg_mailbox_credential_check"`],
+    ["its CHECK dropped by a schema-qualified ALTER", `ALTER TABLE IF EXISTS "public"."msg_mailbox" DROP CONSTRAINT "msg_mailbox_credential_check"`],
+    ["the column dropped and re-added as plain text", `ALTER TABLE "msg_mailbox" DROP COLUMN "credential" CASCADE; ALTER TABLE "msg_mailbox" ADD COLUMN "credential" TEXT`],
+    ["a CHECK re-added with a pattern ending |.*", `ALTER TABLE "msg_mailbox" DROP CONSTRAINT "msg_mailbox_credential_check", ADD CONSTRAINT "msg_mailbox_credential_check" CHECK ("credential" IS NULL OR "credential" ~ '^sb1\\.v[0-9]+\\.|.*')`],
+    ["a CHECK re-added with OR true", `ALTER TABLE "msg_mailbox" DROP CONSTRAINT "msg_mailbox_credential_check", ADD CONSTRAINT "msg_mailbox_credential_check" CHECK ("credential" ~ '^sb1\\.v' OR "credential" ~ '^fake1\\.v' OR true)`],
+    ["a CHECK re-added with OR LIKE '%'", `ALTER TABLE "msg_mailbox" DROP CONSTRAINT "msg_mailbox_credential_check", ADD CONSTRAINT "msg_mailbox_credential_check" CHECK ("credential" ~ '^sb1\\.v' OR "credential" LIKE '%')`],
+    ["a CHECK re-added that refuses the real box's values too", `ALTER TABLE "msg_mailbox" DROP CONSTRAINT "msg_mailbox_credential_check", ADD CONSTRAINT "msg_mailbox_credential_check" CHECK ("credential" IS NULL)`],
+  ];
+  for (const [what, q] of planted) {
+    const f = await checkAfter(q);
+    ok(`PF-8s fail: ${what} fails, naming msg_mailbox.credential`, f.length === 1 && f[0]!.startsWith("msg_mailbox.credential has no CHECK in force"), f);
+  }
 
   let c = await reader();
   const empty = await sealedStoreReport(c); await c.end();

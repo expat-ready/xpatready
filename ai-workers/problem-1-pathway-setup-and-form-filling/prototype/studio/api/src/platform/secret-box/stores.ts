@@ -2,7 +2,7 @@
 // that list true. Pure functions over text and one read-only database reader; no network, no AWS, never a value.
 //  * STORES: every (table, column) holding a SecretBoxPort sealed value. A new store (FO-3s1's calendar tokens,
 //    PF-19mc's mailbox tokens, FO-3v's Zoom tokens) adds one line here and a migration CHECK admitting only
-//    `sb1.v<n>.` or `fake1.v<n>.` values; registryFindings fails otherwise (tests/check_pf8s_sealed_stores.ts).
+//    `sb1.v<n>.` or `fake1.v<n>.` values; registryFindings and sealedCheckFindings fail otherwise (tests/check_pf8s_sealed_stores.ts).
 //  * sealedStoreReport: per store, counts by format only (sb1 by key version, fake1, other, empty); a row id only for an
 //    "other" row. Run on AWS by tools/sealed-store-report.ts (PF-8s part 2's S7); sealedStoreVerdict judges it.
 //  * secretSources: every secret-shaped setting the app's code reads, with where it comes from in the cloud.
@@ -51,41 +51,52 @@ export function schemaColumns(prismaTexts: string[]): SchemaColumn[] {
   return out;
 }
 
-/** The CHECK bodies in force per `table.column` after every migration in order (a later DROP CONSTRAINT removes one). */
-function sealedChecks(migrations: { name: string; sql: string }[]): Map<string, Map<string, string>> {
-  const live = new Map<string, Map<string, string>>(); // table -> constraint name -> body
-  for (const { sql } of [...migrations].sort((a, b) => a.name.localeCompare(b.name))) {
-    const text = sql.replace(/^\s*--.*$/gm, "");
-    for (const stmt of text.matchAll(/ALTER\s+TABLE\s+(?:ONLY\s+)?"?(\w+)"?([\s\S]*?);\s*(?=\n|$)/gi)) {
-      const [, table, body] = stmt as unknown as [string, string, string];
-      const t = live.get(table) ?? new Map<string, string>();
-      for (const d of body.matchAll(/DROP\s+CONSTRAINT\s+(?:IF\s+EXISTS\s+)?"?(\w+)"?/gi)) t.delete(d[1]!);
-      const parts = body.split(/,\s*(?=ADD\s+CONSTRAINT|DROP\s+CONSTRAINT)/i);
-      for (const p of parts) { const a = /ADD\s+CONSTRAINT\s+"?(\w+)"?\s+CHECK\s*([\s\S]*)$/i.exec(p); if (a) t.set(a[1]!, a[2]!); }
-      live.set(table, t);
-    }
-  }
-  return live;
-}
-/** A CHECK on the column whose every pattern on it admits only `sb1.v<n>.` or `fake1.v<n>.` values. */
-const sealedOnly = (body: string, column: string) => {
-  const q = `"${column}"`, pats = [...body.matchAll(new RegExp(`${q}\\s*~\\s*'([^']*)'`, "g"))].map((m) => m[1]!);
-  return body.includes(q) && pats.length > 0 && pats.every((p) => /^\^(sb1|fake1)\\\.v/.test(p)) && pats.some((p) => p.startsWith("^sb1"));
-};
-
-/** The registry guard: each finding names the table and column, never a value. Empty means it holds. */
-export function registryFindings(input: { schemas: string[]; migrations: { name: string; sql: string }[]; stores?: readonly SealedStore[] }): string[] {
-  const stores = input.stores ?? STORES, cols = schemaColumns(input.schemas), checks = sealedChecks(input.migrations), out: string[] = [];
+/** The registry guard over the schema text: every credential-shaped String column is registered, and every registered
+ *  store is a String column. Each finding names the table and column, never a value. Empty means it holds. Whether each
+ *  store's CHECK really admits only sealed values is proven on a migrated database (sealedCheckFindings), not by
+ *  reading SQL text: a dropped and re-added column, a schema-qualified ALTER or a loosened pattern all show there. */
+export function registryFindings(input: { schemas: string[]; stores?: readonly SealedStore[] }): string[] {
+  const stores = input.stores ?? STORES, cols = schemaColumns(input.schemas), out: string[] = [];
   const key = (t: string, c: string) => `${t}.${c}`, registered = new Set(stores.map((s) => key(s.table, s.column)));
   for (const c of cols) if (c.type === "String" && credentialShaped(c.field) && !registered.has(key(c.table, c.column)))
     out.push(`${key(c.table, c.column)} (${c.model}.${c.field}) looks like a credential but is not in STORES (api/src/platform/secret-box/stores.ts): seal it with SecretBoxPort and register it`);
   for (const s of stores) {
     const col = cols.find((c) => c.table === s.table && c.column === s.column);
-    if (!col) { out.push(`${key(s.table, s.column)} is in STORES but no such String column is in the schema`); continue; }
-    if (col.type !== "String") out.push(`${key(s.table, s.column)} is in STORES but is ${col.type}, not String`);
-    if (![...(checks.get(s.table)?.values() ?? [])].some((b) => sealedOnly(b, s.column)))
-      out.push(`${key(s.table, s.column)} has no migration CHECK in force that admits only sb1.v<n>. or fake1.v<n>. values`);
+    if (!col) out.push(`${key(s.table, s.column)} is in STORES but no such String column is in the schema`);
+    else if (col.type !== "String") out.push(`${key(s.table, s.column)} is in STORES but is ${col.type}, not String`);
   }
+  return out;
+}
+
+/** Values every sealed-only CHECK refuses, and the two shapes it admits (made per call; none is a real credential). */
+const PLAIN = ["plain-access-token", "sk_test_0123456789abcdef", "xsb1.v1.AAAAAAAAAAAAAAAAAAAAAAAA", "SB1.v1.AAAAAAAAAAAAAAAAAAAAAAAA", "FAKE1.v1.AAAA", "%", "sb1.v1", "fake1.v0.AAAA", " sb1.v1.AAAAAAAAAAAAAAAAAAAAAAAA"];
+/** Proven on a migrated database: each store's column has at least one CHECK over that column alone which refuses every
+ *  PLAIN value (SQLSTATE 23514) and admits a sb1.v<n> and a fake1.v<n> value of the real box's exact shape. Each CHECK
+ *  is copied onto a one-column temporary table, so no other column's rule can refuse a value for it. Runs in the
+ *  caller's transaction when inTransaction, else in its own, rolled back; writes nothing that stays. */
+export async function sealedCheckFindings(db: Reader, stores: readonly SealedStore[] = STORES, opts: { inTransaction?: boolean } = {}): Promise<string[]> {
+  const b = (n: number) => Buffer.from(Array.from({ length: n }, (_, i) => (i * 37 + 11) % 256)).toString("base64url");
+  const SEALED = [`sb1.v2.${b(12)}.${b(16)}.${b(40)}`, `fake1.v1.${b(30)}`], out: string[] = [];
+  if (!opts.inTransaction) await db.query("begin");
+  try {
+    for (const s of stores) {
+      ident(s.table); const c = ident(s.column), name = `${s.table}.${s.column}`;
+      const defs = (await db.query(`select pg_get_constraintdef(k.oid) as def from pg_constraint k join pg_attribute a on a.attrelid = k.conrelid and a.attname = '${s.column}'
+        where k.conrelid = to_regclass('public.${s.table}') and k.contype = 'c' and k.conkey = array[a.attnum]`)).rows.map((r) => String(r.def));
+      let proven = false;
+      for (const [i, def] of defs.entries()) {
+        const probe = ident(`pf8s_probe_${i}`);
+        await db.query(`savepoint pf8s_probe; create temp table ${probe} (${c} text) on commit drop; alter table ${probe} add constraint pf8s_probe_check ${def}`);
+        const admits = async (v: string) => { await db.query("savepoint pf8s_value"); try { await db.query(`insert into ${probe} values ('${v.replace(/'/g, "''")}')`); await db.query("release savepoint pf8s_value"); return true; } catch (e) { await db.query("rollback to savepoint pf8s_value"); if ((e as { code?: string }).code !== "23514") throw e; return false; } };
+        let ok = true;
+        for (const v of PLAIN) if (await admits(v)) { ok = false; break; }
+        for (const v of SEALED) if (ok && !(await admits(v))) ok = false;
+        await db.query("rollback to savepoint pf8s_probe");
+        if (ok) { proven = true; break; }
+      }
+      if (!proven) out.push(`${name} has no CHECK in force (after every migration) that refuses unsealed values and admits only sb1.v<n>. or fake1.v<n>. values (${defs.length} check(s) on the column alone read)`);
+    }
+  } finally { if (!opts.inTransaction) await db.query("rollback"); }
   return out;
 }
 
@@ -98,11 +109,11 @@ export function environTripwire(dockerfile: string, serviceTs: string): string[]
   const runs = dockerfile.replace(/^\s*#.*$/gm, "").replace(/\\\r?\n/g, " ").split("\n").filter((l) => /^\s*RUN\b/i.test(l)).join("\n");
   const installs = [...runs.matchAll(/\b(?:apt-get|apt|apk)\s+(?:-\S+\s+)*(?:install|add)\b([^&;|\n]*)/g)].flatMap((m) => m[1]!.split(/\s+/));
   const base = [...dockerfile.matchAll(/^\s*FROM\s+(\S+)/gim)].map((m) => m[1]!);
-  const hit = CHILD_READERS.filter((p) => installs.some((w) => w === p || w.startsWith(`${p}=`) || w.startsWith(`${p}-`)) || base.some((b) => b.startsWith(p.replace(/3$/, ""))));
+  const hit = CHILD_READERS.filter((p) => installs.some((w) => w === p || /^[=.:-]/.test(w.slice(p.length)) && w.startsWith(p)) || base.some((b) => (b.split("/").pop() ?? b).startsWith(p.replace(/3$/, ""))));
   return hit.map((p) => `Dockerfile installs ${p} while secrets still arrive as environment values: a child process could read /proc/<parent pid>/environ (deploy/RUNBOOK-secrets.md §1, known limit). Take one of its two ways out first: the app fetches its secrets from Secrets Manager at start with the task's role, or untrusted-file readers run as another user or in their own task`);
 }
 
-const SECRET_NAME = /(KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL)S?(_[A-Z0-9]+)?$|DATABASE_URL$/;
+const SECRET_NAME = /(KEY|SECRET|TOKEN|PASSWORD|PASSWD|PASS|PWD|CREDENTIAL)S?(_[A-Z0-9]+)?$|DATABASE_URL$/;
 /** Names injected into the service container from Secrets Manager, read from service.ts: setting -> secret name. */
 export function serviceSecretNames(serviceTs: string): Map<string, string> {
   const vars = new Map<string, string>();
@@ -121,7 +132,10 @@ export type SecretSource = { name: string; source: string };
 export function secretSources(input: { settings: readonly { name: string; secret?: boolean; optional?: boolean }[]; serviceTs: string; code: string[]; direct?: Readonly<Record<string, string>> }): { sources: SecretSource[]; findings: string[] } {
   const direct = input.direct ?? DIRECT_READS, injected = serviceSecretNames(input.serviceTs), findings: string[] = [];
   const read = new Set<string>();
-  for (const t of input.code) for (const m of t.matchAll(/\b(?:process\.)?env(?:\.|\[["'])([A-Z][A-Z0-9_]+)/g)) if (SECRET_NAME.test(m[1]!)) read.add(m[1]!);
+  for (const t of input.code) {
+    for (const m of t.matchAll(/\b(?:process\.)?env(?:\.|\[["'])([A-Z][A-Z0-9_]+)/g)) if (SECRET_NAME.test(m[1]!)) read.add(m[1]!);
+    for (const m of t.matchAll(/\{([^{}]*)\}\s*=\s*process\.env\b/g)) for (const n of m[1]!.matchAll(/\b([A-Z][A-Z0-9_]+)\b/g)) if (SECRET_NAME.test(n[1]!)) read.add(n[1]!);
+  }
   const loader = input.settings.filter((s) => s.secret);
   const names = [...new Set([...loader.map((s) => s.name), ...read])].sort();
   const sources = names.map((name) => {

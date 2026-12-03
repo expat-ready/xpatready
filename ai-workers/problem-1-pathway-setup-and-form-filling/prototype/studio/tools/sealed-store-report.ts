@@ -30,8 +30,8 @@ if (process.argv[1] === import.meta.filename) {
   const url = process.env.DATABASE_URL;
   if (!url) { console.log(JSON.stringify({ report: "sealed-store", error: "DATABASE_URL is not set" })); process.exit(2); }
   delete process.env.DATABASE_URL;
-  const db = new pg.Client({ connectionString: url });
   try {
+    const db = new pg.Client({ connectionString: url });
     await db.connect();
     console.log(JSON.stringify(await sealedStoreReport(db)));
     await db.end();
