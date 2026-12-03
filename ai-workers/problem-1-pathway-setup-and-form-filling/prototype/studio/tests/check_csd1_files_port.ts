@@ -2,7 +2,8 @@
 // documents stored through FilesPort under their case's firm, read through it and PF-F3's scan gate, the backfill of
 // firm_id, and the move tool. Each case has a pass and a fail. No model call (US$0). Values Sample.
 // Run (an isolated copy, never :4400):
-//   zsh studio/tools/isolated.sh csd1 4481 start --ttl 30 && trap 'zsh studio/tools/isolated.sh csd1 4481 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_csd1_files_port.ts csd1 4481
+//   zsh studio/tools/isolated.sh csd1 4481 start && tsx studio/tests/check_csd1_files_port.ts 4481 xr_studio_csd1
+//   (then zsh studio/tools/isolated.sh csd1 4481 stop; the form run-suites.sh parses, LR-110)
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
@@ -10,9 +11,9 @@ import { join } from "node:path";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
 import { client, recorder } from "./runtime/api.ts";
 
-const [NAME, PORT] = [process.argv[2] ?? "csd1", Number(process.argv[3] ?? 4481)];
+const [PORT, DBNAME] = [Number(process.argv[2] ?? 4481), process.argv[3] ?? "xr_studio_csd1"], NAME = DBNAME.replace(/^xr_studio_/, "");
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
-const STUDIO = join(import.meta.dirname, ".."), DBNAME = `xr_studio_${NAME}`, VARDIR = join(STUDIO, "var", `isolated-${NAME}`);
+const STUDIO = join(import.meta.dirname, ".."), VARDIR = join(STUDIO, "var", `isolated-${NAME}`);
 const FILES = join(VARDIR, "front-office-files"), WS = join(VARDIR, "workspaces", "demo");
 const { ok, summary } = recorder();
 const { call, sql: rawSql } = client(PORT, DBNAME);
