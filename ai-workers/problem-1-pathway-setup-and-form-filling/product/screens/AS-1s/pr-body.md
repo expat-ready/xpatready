@@ -9,7 +9,7 @@
 Done when: tests/check_as1s_scores.ts passes with a pass and a fail for each AS-1s line (full profile gives the exact total and lines; one missing language score gives that line missing and outcome POSSIBLY; a failed gate with a high score gives NOT; a spouse's language counts only with spouse; the same inputs twice give byte-equal JSON; the FSW gap is never negative; release 2's grid change leaves release 1 unchanged), and ci is green. Stop after 3 tries on any one failing check, then a "Question for the tech lead" comment.
 
 **Checks and results (this copy, Linux cloud lane).**
-* `tsx studio/tests/check_as1s_scores.ts` → 29 passed, 0 failed, exit 0.
+* `tsx studio/tests/check_as1s_scores.ts` → 31 passed, 0 failed, exit 0.
 * `tsx studio/tests/check_as1m_eligibility_move.ts` → 52/52 passed (the import walk: `engine/eligibility/` still never reaches `engine/runtime/`; the adapter's outcomes equal `assess()`'s).
 * `check-engine-hardcode.sh` → 24 passed. eslint on the three files → clean. `tsc --noEmit` → no error in the touched files.
 * `graph.mjs --check` → G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main` → 415 at base, 415 now.
@@ -25,9 +25,19 @@ On the demo: nothing visible yet: no screen reads `scores` until the port adapte
 
 Explainer: a release that carries score grids now gets per-factor points and totals in its eligibility result; a missing answer shows its line as "—" and the result as Possibly eligible, a failed rule still gives Not eligible.
 
+**Review round 1 (independent Opus reviewer on 4a341e457: Changes).** Answered once each:
+* Important 1, a married principal with no spouse given read as "no spouse" (a silent 57 instead of "cannot tell"): fixed in the next commit with fail tests first (2 checks failed, then pass): no spouse given and the principal partnered gives cannot tell with `spouse` named; marital status unanswered names it.
+* Important 2, the port adapter (`eligibility.door.ts`) still takes its outcome from the gates alone and answers `scores: []`, so once a release carries a grid the adapter and `assess()` can differ (a missing score fact: Possibly vs Likely): outside this row's Touch list; Question 3 below.
+* Nit 3, a raw score below every conversion row reads as missing, not 0: kept (a value the release cannot convert is not decided; no floor is invented); AS-1c's cited tables set the floor.
+* Nit 4, spouse facts in `missingInputs` carry `spouse:`: kept, so a reader knows whose fact it is; the adapter follow-up maps them to `{role: "spouse", key}`.
+* Nit 5, `inputsOf` records only gate facts, so a changed score fact does not mark a stored run out of date: for the same follow-up (`api/src/assessments.ts` is outside the Touch list).
+* Pre-existing 6, `factsOf` map order when the filing and the person both hold a fact: not changed here.
+
 **Questions for the tech lead.**
 1. Below the pass mark (FSW-like grid, gates met) the outcome stays the gates' (Likely eligible) and the gap is shown, because P-236 dropped the fourth outcome and the port has no `ELIGIBLE_BELOW_CUTOFF`. AG-3-14 asks for `ELIGIBLE_BELOW_CUTOFF`. Recommendation: keep it so until the founder decides; for FSW the pass mark is itself a requirement, so the other choice is Not eligible with the gap as its reason.
 2. "With spouse" keys: `person.marital_status` is the library's; the codes (`married`, `common_law`, `citizen`, `permanent_resident`) and the two spouse keys (`person.accompanying`, `person.canadian_status`) are Sample, in one exported constant (`WITH_SPOUSE`). Recommendation: AS-1c names the cited keys and codes when it loads the Express Entry grids.
+
+3. The port adapter and the score outcome (review Important 2). Recommendation: one small next row (runtime, ~60 lines): `eligibility.door.ts` calls `withScores` and maps `GridScore` to the port's `{grid, total, lines}`, with `spouse:` facts as `{role: "spouse", key}`; `assessments.ts` and `answer-keys.ts` pass the case's spouse and add score facts to `inputsOf`. Until then no release carries a grid (AS-1c loads the first), so nothing differs on main today.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

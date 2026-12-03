@@ -114,7 +114,13 @@ const lineOf = (r: ReturnType<typeof run>, grid: string, factor: string) => r.sc
   ok("with spouse fail: not partnered → false, the spouse's line is not counted (points null) and the total is 57, gap 3",
     single.scores![0].withSpouse === false && lineOf(single, "as1s.fixed", "spouse_language").state === "not_counted" && single.scores![0].total === 57 && single.scores![0].gapToPass === 3 && single.outcome === "LIKELY_ELIGIBLE", single.scores![0]);
   ok("with spouse fail: a spouse already a citizen, a spouse not accompanying, or no spouse given → not counted",
-    [run(FULL_P, { ...FULL_S, [WITH_SPOUSE.spouseStatus]: "citizen" }), run(FULL_P, { ...FULL_S, [WITH_SPOUSE.accompanying]: false }), run(FULL_P, null)].every((x) => lineOf(x, "as1s.fixed", "spouse_language").state === "not_counted" && x.scores![0].total === 57));
+    [run(FULL_P, { ...FULL_S, [WITH_SPOUSE.spouseStatus]: "citizen" }), run(FULL_P, { ...FULL_S, [WITH_SPOUSE.accompanying]: false }), run({ ...FULL_P, [WITH_SPOUSE.maritalStatus]: "single" }, null)].every((x) => lineOf(x, "as1s.fixed", "spouse_language").state === "not_counted" && x.scores![0].total === 57));
+  // Review round 1, Important 1 on 4a341e457: a partnered principal with no spouse given is "cannot tell", never "no spouse".
+  const noSpouse = run(FULL_P, null), noMarital = run(without(FULL_P, WITH_SPOUSE.maritalStatus), null);
+  ok("with spouse fail: married with no spouse given → cannot tell, the spouse's line missing and the spouse named, Possibly eligible (never a silent 57)",
+    noSpouse.scores![0].withSpouse === "cannot_tell" && lineOf(noSpouse, "as1s.fixed", "spouse_language").state === "missing" && noSpouse.missingInputs.includes("spouse") && noSpouse.outcome === "POSSIBLY_ELIGIBLE" && noSpouse.scores![0].gapToPass === null, noSpouse.scores![0]);
+  ok("with spouse fail: marital status unanswered and no spouse given → cannot tell, the marital status named",
+    noMarital.scores![0].withSpouse === "cannot_tell" && noMarital.missingInputs.includes(WITH_SPOUSE.maritalStatus), noMarital.scores![0]);
   const unsure = run(FULL_P, without(FULL_S, WITH_SPOUSE.accompanying));
   ok("with spouse cannot tell: the spouse's accompanying not answered → the line is missing, the fact named as the spouse's, Possibly eligible",
     unsure.scores![0].withSpouse === "cannot_tell" && lineOf(unsure, "as1s.fixed", "spouse_language").state === "missing" && unsure.missingInputs.includes(`spouse:${WITH_SPOUSE.accompanying}`) && unsure.outcome === "POSSIBLY_ELIGIBLE", unsure.scores![0]);

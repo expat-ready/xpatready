@@ -61,12 +61,17 @@ export const sourceWords = (r?: SourceRef): string => (!r || r === "Sample" ? "S
 
 const valueOf = (known: Known, fact: string, person: string) => known.get(kkey(valueHolder(known, fact, person), fact))?.value;
 
-/** AG-3-4: "with spouse" for the principal: false without a spouse, or when the principal is not partnered, the spouse is
- *  not accompanying, or the spouse is already a citizen or permanent resident; cannot_tell when an input is missing and
- *  none of the answered ones says false; true otherwise. */
+/** AG-3-4: "with spouse" for the principal: false when the principal is not partnered, the spouse is not accompanying,
+ *  or the spouse is already a citizen or permanent resident; cannot_tell when an input is missing and none of the
+ *  answered ones says false; true otherwise. Review round 1 (Important 1): a partnered principal, or one whose marital
+ *  status is unanswered, with no spouse given is cannot_tell (the spouse named "spouse"), never a silent "no spouse". */
 export function withSpouse(known: Known, principal: string, spouse?: string | null): { value: boolean | "cannot_tell"; missing: string[] } {
-  if (!spouse) return { value: false, missing: [] };
   const W = WITH_SPOUSE, missing: string[] = [];
+  if (!spouse) {
+    const m = valueOf(known, W.maritalStatus, principal);
+    if (!present(m)) return { value: "cannot_tell", missing: [W.maritalStatus] };
+    return (W.partnered as readonly unknown[]).includes(m) ? { value: "cannot_tell", missing: ["spouse"] } : { value: false, missing: [] };
+  }
   const read = (fact: string, who: string, label: string) => { const v = valueOf(known, fact, who); if (!present(v)) missing.push(label); return v; };
   const marital = read(W.maritalStatus, principal, W.maritalStatus);
   const accompanying = read(W.accompanying, spouse, `spouse:${W.accompanying}`);
