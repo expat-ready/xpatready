@@ -258,7 +258,7 @@ export class AppService extends Construct {
       cluster: new ecs.Cluster(this, "Cluster", { vpc, containerInsightsV2: ecs.ContainerInsights.ENABLED }),
       taskDefinition: this.task,
       desiredCount: tasks, // F3: 0 for a first deploy before the secrets hold values; staging may run 1; else 2
-      minHealthyPercent: 100, // Sample: never below two serving tasks during a deploy
+      minHealthyPercent: 100, // Sample: never below the desired count during a deploy (2; staging may run 1)
       maxHealthyPercent: 200,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
       securityGroups: [svcSg],
