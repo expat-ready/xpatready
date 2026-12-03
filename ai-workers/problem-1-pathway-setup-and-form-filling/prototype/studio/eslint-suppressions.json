@@ -550,7 +550,7 @@
   },
   "api/src/main.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 41
+      "count": 39
     }
   },
   "api/src/official-pages.ts": {

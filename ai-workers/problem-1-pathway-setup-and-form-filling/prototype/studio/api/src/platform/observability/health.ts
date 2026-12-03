@@ -9,12 +9,19 @@
 import { Controller, Get, Inject, Injectable, Optional, Res } from "@nestjs/common";
 import { Db, OpenRead } from "../../core.ts";
 import { HEALTH_LIMITS, within } from "../../health-verdict.ts";
+import { platformConfig, type PlatformEnvironment } from "../config/settings.ts";
 import { log } from "./log.ts";
+
+/** A server that cannot load its configuration never starts; "not set" is for a check that builds Readiness without one,
+ *  and the smoke fails on it (it is not the stage it expects). */
+const environmentName = (): PlatformEnvironment | "not set" => { try { return platformConfig().environment; } catch { return "not set"; } };
 
 export const JOB_QUEUE_PROBE = "PF23_JOB_QUEUE_PROBE";
 export type JobQueueProbe = { ready(): Promise<{ ok: boolean; words: string }> };
 export type Part = { ok: boolean | null; words: string; ms?: number };
-export type Ready = { status: "ok" | "bad"; failing: string[]; checks: { database: Part; job_queue: Part } };
+/** PF-8d (R1.1): `environment` names this server's PLATFORM_ENVIRONMENT (local, test or production), so the deploy's smoke
+ *  (tools/deploy-smoke.sh) can show a stage is not a local stand-in. Only the name: no other setting. */
+export type Ready = { status: "ok" | "bad"; environment: PlatformEnvironment | "not set"; failing: string[]; checks: { database: Part; job_queue: Part } };
 
 /** The words an open route gives: what is wrong and what to do, never the driver's detail (it names the database's
  *  address: review m12). The detail goes to the server's log, redacted. */
@@ -37,7 +44,7 @@ export class Readiness {
       catch (e) { job_queue = { ok: false, words: notAnswering("job queue", e) }; }
     }
     const failing = (["database", "job_queue"] as const).filter((k) => ({ database, job_queue })[k].ok === false);
-    return { status: failing.length ? "bad" : "ok", failing, checks: { database, job_queue } };
+    return { status: failing.length ? "bad" : "ok", environment: environmentName(), failing, checks: { database, job_queue } };
   }
 }
 
