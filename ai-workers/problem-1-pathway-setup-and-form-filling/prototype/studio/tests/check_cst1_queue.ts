@@ -46,7 +46,7 @@ type Body = { items?: { id: string; deadline: string | null }[]; total?: number;
 
 try {
   await seedSampleFirms(db);
-  const FA = (await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } })).id;
+  const FA = (await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } })).id, FB = (await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-solo" } })).id;
   const staffOf = async (actorId: string) => (await db.platformStaff.findUniqueOrThrow({ where: { actorId } })).id;
   const [OWNER, OFF] = [await staffOf("user-R"), await staffOf("user-O")];
   const person = async (key: string, role: string) => {
@@ -59,11 +59,11 @@ try {
   const W = randomUUID();
   await q("insert into workspace (id, key, label) values ($1, $2, 'CST1 (Sample)')", [W, `cst1-${W.slice(0, 8)}`]);
   let n = 0;
-  const kase = async (c: { status?: string; officer?: string; reviewer?: string; due?: string; createdAt?: string } = {}) => {
+  const kase = async (c: { status?: string; officer?: string; reviewer?: string; due?: string; createdAt?: string; solo?: boolean } = {}) => {
     const id: string = randomUUID(), client: string = randomUUID(); n++;
-    await rep("insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ($1, $2, 'sample-firm', $3, $4, $5, 'PERSON', gen_random_uuid(), 'seed:cst1')", [client, W, FA, 900 + n, `Client ${n} (Sample)`]);
-    await rep("insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key, firm_id, client_id, status, created_at) values ($1, $2, gen_random_uuid(), 'user-P', 'user-O', $3, 'sample-firm', $4, $5, $6, $7)",
-      [id, W, `C-2026-${String(900 + n).padStart(5, "0")}`, FA, client, "OPEN", c.createdAt ?? new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString()]);
+    await rep("insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ($1, $2, $6, $3, $4, $5, 'PERSON', gen_random_uuid(), 'seed:cst1')", [client, W, c.solo ? FB : FA, 900 + n, `Client ${n} (Sample)`, c.solo ? "sample-solo" : "sample-firm"]);
+    await rep("insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key, firm_id, client_id, status, created_at) values ($1, $2, gen_random_uuid(), 'user-P', 'user-O', $3, $8, $4, $5, $6, $7)",
+      [id, W, `C-2026-${String(900 + n).padStart(5, "0")}`, c.solo ? FB : FA, client, "OPEN", c.createdAt ?? new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString(), c.solo ? "sample-solo" : "sample-firm"]);
     if (c.status === "CLOSED") await rep("update runtime_case set status = 'CLOSED', closed_at = now(), close_outcome = 'CLOSED_BY_STAFF', closed_reason = 'Closed (Sample)' where id = $1", [id]);
     if (c.officer) await rep("insert into case_team_member (id, firm_id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), $1, $2, $3, $4, 'OFFICER', 'user-R')", [FA, W, id, c.officer]);
     if (c.reviewer) await rep("insert into case_team_member (id, firm_id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), $1, $2, $3, $4, 'LEAD_REPRESENTATIVE', 'user-R')", [FA, W, id, c.reviewer]);
@@ -95,6 +95,13 @@ try {
   ok("CST1-1 pass: open cases with no officer are listed, nearest government deadline first (20 Dec, 10 Jan, then none; a representative alone is no officer)",
     list.status === 200 && JSON.stringify(got.filter((i) => [later, sooner, noDate, repOnly].includes(i))) === JSON.stringify([sooner, later, noDate, repOnly]) && list.body.items?.[0]?.deadline === "2026-12-20" && list.body.total === got.length, list.body);
   ok("CST1-1 fail: a case with an officer (with or without a reviewer) and a closed case are not listed", ![staffed, noReviewer, closed].some((i) => got.includes(i)), got);
+
+  // Review p3-r1 I2: another firm's open case with no officer is never named, counted or taken (the queue's and Take it's
+  // own firm filter; the walls alone are not what this checks: the suite's connection reads every firm).
+  const other = await kase({ solo: true });
+  const again = await call("GET", "/api/platform/cases/unassigned", OWNER), otherTake = await call("POST", `/api/platform/cases/${other}/take`, OWNER);
+  ok("CST1-1 fail (another firm): the Sample solo firm's unassigned case is not in the queue nor its total, and Take it on it → 404 with no officer row",
+    !(again.body.items ?? []).some((i) => i.id === other) && again.body.total === list.body.total && otherTake.status === 404 && (await officers(other)).length === 0, { total: [again.body.total, list.body.total], take: otherTake.status });
 
   // ---------------------------------------------------------------- CST1-2 the gate (agent/case:edit or :assign)
   const roList = await call("GET", "/api/platform/cases/unassigned", RO), offList = await call("GET", "/api/platform/cases/unassigned", OFF);
@@ -147,6 +154,15 @@ try {
   ok("CST1-5 pass: the preview counts their open cases (1 closed kept); the move with that count moves them all to user-T in one transaction, a line each",
     preview.open === mine.length && preview.kept === 1 && moved.moved === mine.length && nowO.every((o) => JSON.stringify(o) === JSON.stringify(["user-T"]))
     && (await q("select 1 from audit_event where action = 'officer_handed_over' and entity_key = any($1::text[])", [mine])).length === mine.length, { preview, moved, nowO });
+  // Review p3-r1 I1: two hand-overs of the same person at once: one moves the case, the other waits on the lock, finds the
+  // officer row ended and moves nothing (409); the case has one officer and one hand-over line.
+  const race = await kase({ officer: "user-O" });
+  const both = await Promise.all(["user-T", "user-R"].map((to) => team.handOver(admin, { from: "user-O", to, reason: "Leaving (Sample)", expected: 1 }).then((r) => (r as { moved: number }).moved, (e: { status?: number }) => e.status)));
+  const raceOfficers = await officers(race), raceLines = (await q("select 1 from audit_event where action = 'officer_handed_over' and entity_key = $1", [race])).length;
+  ok("CST1-5 pass (review p3-r1 I1): two hand-overs of the same person at once → one moves the case (1), the other 409; one officer, one line",
+    JSON.stringify([...both].sort()) === JSON.stringify([1, 409]) && raceOfficers.length === 1 && raceOfficers[0] !== "user-O" && raceLines === 1, { both, raceOfficers, raceLines });
+  const noCount = await team.handOver(admin, { from: "user-T", to: "user-O", reason: "Back (Sample)" }).then(() => null, (e: { status?: number }) => e.status);
+  ok("CST1-5 fail: a move without the preview's count → 422, nothing moved", noCount === 422 && (await officers(race)).length === 1, noCount);
   const officerOnly = await team.handOver(actorOf("user-O"), { from: "user-T", to: "user-O", reason: "x" }).then(() => null, (e: { status?: number }) => e.status);
   ok("CST1-5 fail: the closed case keeps user-O; a stale preview count (409) and a non-admin (403) move nothing",
     JSON.stringify(await officers(shut)) === JSON.stringify(["user-O"]) && stale === 409 && officerOnly === 403, { shut: await officers(shut), stale, officerOnly });

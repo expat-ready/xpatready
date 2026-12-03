@@ -296,7 +296,7 @@ async function api() {
 // And case-queue (CS-T1 part p3, R1.75, #4745): the Unassigned-cases queue reads runtime_case, case_client, case_milestone
 // and case_team_member only where runtime_case.firm_id = the reader's caseScope firm and caseVisibleSql (the caseScope
 // rule); Take it reads the case by id with the same firm and visibility under its row lock (404 otherwise; another
-// firm's or a hidden case is never named: check_cst1_queue.ts CST1-4).
+// firm's or a hidden case is never named: check_cst1_queue.ts CST1-1 "another firm", CST1-4).
 const ALLOW = `case-queue documents/client-link-door features/case-document-door case-access case-tasks-host case-notes/person-timeline case-reports client-money/reports/metrics client-money/reports/exports case-document-flags case-document-reads documents/keep-period case-notes/service case-notes/timeline search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service case-clients/prospect-won case-clients/client-link case-clients/live case-deadlines/reminders features/case-milestones assessments case-changes case-checklist case-close case-count case-documents case-filings case-prepare case-stages case-work clients
   core demo document-review-counts earlier-facts employer-link filing-changes filing-record fill-case findings finished-story form-additions
   form-library health person-link readiness-inputs readiness release-update review-rounds review-runs review-stamp routes-data runtime

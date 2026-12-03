@@ -36,10 +36,10 @@ In plain words:
 
 **Checks and results**
 * `tests/check_tk5_task_handover.ts`: 12 passed, 0 failed, exit 0 (TK5-1 read and who may receive; TK5-2 5 open + 2 done to B; TK5-3 unassign / no choice; TK5-4 suspended, other-firm, self, malformed → 422, nothing moved; TK5-5 a suspended person's tasks stay; TK5-6 a trigger failing on the 3rd task → none moved, person still active, then the retry moves 5).
-* `tests/check_cst1_queue.ts`: 10 passed, 0 failed, exit 0 (CST1-1 queue contents and deadline order; CST1-2 gate; CST1-3 two Take it at once; CST1-4 self only, closed 409, unknown 404; CST1-5 preview 3 open / 1 closed kept, move 3, stale count 409, non-admin 403).
+* `tests/check_cst1_queue.ts`: 17 passed, 0 failed, exit 0 (after review rounds: 10 at first) (CST1-1 queue contents and deadline order; CST1-2 gate; CST1-3 two Take it at once; CST1-4 self only, closed 409, unknown 404; CST1-5 preview 3 open / 1 closed kept, move 3, stale count 409, non-admin 403).
 * run-suites `--changed` selected ALL (a shared file); per `/next` §4 the suites of the touched files ran here: `check_tk1_tasks` 42/0 exit 0, `check_tk3_task_queues` 32/0 exit 0, `check_tk3c_task_part2c` 27/0 exit 0, `check_pf6m2_invite_recheck` 19/0 exit 0, `check_pf12_walls` 110/0 exit 0; `check_pf4_identity` 111/112 (the one failure is its part B, which needs an isolated copy on :4541, not started here; CI runs it); `check_tk4_task_hosts` 23/1, the same TK7 "localtime zone" line fails on plain origin/main c2ed00c1e in this container (pre-existing, not this PR). The PR's GitHub check runs the rest.
 * `node graph.mjs --check` exit 0; `count-any --against origin/main` exit 0 (415 = base).
-* Size: 11 files, +539 / −10.
+* Size (after the review rounds): see the PR's Files tab; about 15 files, +700 lines.
 
 **Mutation:** TK5-6 fails if the hand-over runs outside the deactivation's transaction; TK5-2's fail half fails if the open-status filter is dropped; CST1-3 fails if the case row lock is removed (two officer rows).
 

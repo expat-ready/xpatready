@@ -22,8 +22,8 @@ function parse<S extends z.ZodType>(schema: S, input: unknown): z.infer<S> {
 const refused = (detail: string, status = HttpStatus.CONFLICT): never => { throw new HttpException({ type: "https://expatready.local/problems/not-possible", title: "Not possible now", status, detail }, status); };
 const fieldError = (field: string, message: string): never => { throw new HttpException({ type: "https://expatready.local/problems/validation", title: "Some details need fixing", status: 422, detail: message, errors: [{ field, message }] }, HttpStatus.UNPROCESSABLE_ENTITY); };
 /** CS-T1 part p3 (AG-7-43; shape p3): a case officer's open cases to a colleague. `preview: true` counts and changes
- *  nothing; the move may carry the count the preview showed (`expected`), and a different count now moves none. */
-const HandOver = z.strictObject({ from: z.string().min(1).max(200), to: z.string().min(1).max(200), reason: z.string().trim().min(1, "Give a reason for the hand-over").max(500), preview: z.boolean().optional(), expected: z.number().int().min(0).optional() });
+ *  nothing; the move must carry the count the preview showed (`expected`), and a different count now moves none. */
+const HandOver = z.strictObject({ from: z.string().min(1).max(200), to: z.string().min(1).max(200), reason: z.string().trim().min(1, "Give a reason for the hand-over").max(500), preview: z.boolean().optional(), expected: z.number().int().min(0).optional() });   // required to move (the preview's count), checked in handOver
 const unique = (e: unknown) => (e as { code?: string }).code === "P2002";
 const person = (firm: Firm, id: string) => { const u = userIn(firm, id); return { id, name: u?.name ?? id, licence: u?.licence ?? null }; };
 
@@ -125,17 +125,24 @@ export class Team {
       const [open, closed] = await Promise.all([this.db.case.count({ where: { ...where, status: "OPEN" } }), this.db.case.count({ where: { ...where, status: { not: "OPEN" } } })]);
       return { preview: true, open, kept: closed, from: person(f, b.from), to: person(f, b.to) };
     }
+    if (b.expected === undefined) fieldError("expected", "Preview first, then send the number of open cases the preview showed.");
     const moved = await this.db.$transaction(async (tx) => {
-      const ids = (await tx.$queryRaw<{ id: string; workspace_id: string }[]>`
-        select c.id::text, c.workspace_id::text from runtime_case c where c.firm_key = ${f.key} and c.status = 'OPEN'
+      // The cases are locked first (Take it, addOfficer and team changes wait), but the moved set is the officer rows this
+      // update actually ends (#4745 review p3-r1 I1): a second hand-over that waited on the locks finds them ended and moves
+      // nothing, so no case gets a second officer and no audit line is written for a case it did not move.
+      await tx.$queryRaw`select c.id from runtime_case c where c.firm_key = ${f.key} and c.status = 'OPEN'
            and exists (select 1 from case_team_member t where t.case_id = c.id and t.role = 'OFFICER' and t.ended_at is null and t.user_id = ${b.from})
-         order by c.id for update`);
-      if (b.expected !== undefined && b.expected !== ids.length) refused(`The number of open cases changed (now ${ids.length}); nothing moved. Look at the preview again.`);
-      // #4745 review (no N+1): the officer rows ended in one update, the new ones added in one insert; one audit line per case.
-      const at = new Date(), caseIds = ids.map((c) => c.id);
-      if (caseIds.length) {
-        await tx.caseTeamMember.updateMany({ where: { caseId: { in: caseIds }, userId: b.from, role: "OFFICER", endedAt: null }, data: { endedAt: at, endedBy: actor.id, endReason: b.reason } });
-        const already = new Set((await tx.caseTeamMember.findMany({ where: { caseId: { in: caseIds }, userId: b.to, role: "OFFICER", endedAt: null }, select: { caseId: true } })).map((m) => m.caseId));
+         order by c.id for update`;
+      const at = new Date();
+      const ids = await tx.$queryRaw<{ id: string; workspace_id: string }[]>`
+        update case_team_member t set ended_at = ${at}, ended_by = ${actor.id}, end_reason = ${b.reason}
+          from runtime_case c where c.id = t.case_id and c.firm_key = ${f.key} and c.status = 'OPEN'
+           and t.role = 'OFFICER' and t.ended_at is null and t.user_id = ${b.from}
+        returning t.case_id::text as id, t.workspace_id::text as workspace_id`;
+      if (b.expected !== ids.length) refused(`The number of open cases changed (now ${ids.length}); nothing moved. Look at the preview again.`);
+      // #4745 review (no N+1): the new officer rows added in one insert; one audit line per case.
+      if (ids.length) {
+        const already = new Set((await tx.caseTeamMember.findMany({ where: { caseId: { in: ids.map((c) => c.id) }, userId: b.to, role: "OFFICER", endedAt: null }, select: { caseId: true } })).map((m) => m.caseId));
         await tx.caseTeamMember.createMany({ data: ids.filter((c) => !already.has(c.id)).map((c) => ({ workspaceId: c.workspace_id, caseId: c.id, userId: b.to, role: "OFFICER", assignedBy: actor.id, assignedAt: at })) });
       }
       for (const c of ids) await new Audit(tx as never).log(c.workspace_id, actor.id, "officer_handed_over", "case", c.id, `${actor.name} handed case ${short(c.id)} from ${person(f, b.from).name} to ${person(f, b.to).name} as case officer`);

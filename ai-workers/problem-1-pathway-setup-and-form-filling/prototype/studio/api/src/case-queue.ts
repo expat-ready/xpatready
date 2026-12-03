@@ -59,7 +59,9 @@ export class CaseQueue {
         select c.workspace_id::text, c.firm_key, c.status, ${caseVisibleSql(scope)} as seen from runtime_case c where c.id = ${id}::uuid and c.firm_id = ${scope.firmId}::uuid for update`;
       if (!c || !c.seen) return notInFirm("case");
       if (c.status !== "OPEN") conflict("Only an open case can be taken.", { code: "CLOSED" });
-      const me = await tx.platformStaff.findFirst({ where: firmScope(s.firmId, { id: s.staffId, status: "ACTIVE" as const }), select: { actorId: true, displayName: true } });
+      // Review p3-r1 nit: my own row held (for share) to the end, as Tasks' Take it, so I cannot be deactivated meanwhile.
+      const [me] = await tx.$queryRaw<{ actorId: string | null; displayName: string }[]>`
+        select actor_id as "actorId", display_name as "displayName" from platform_staff where firm_id = ${firmScope(s.firmId).firmId}::uuid and id = ${s.staffId}::uuid and status = 'ACTIVE' for share`;
       if (!me) return forbidden("Only an active member of the firm can take a case.");
       const mine = [s.staffId, ...(me.actorId ? [me.actorId] : [])];
       const now = await tx.caseTeamMember.findFirst({ where: { caseId: id, role: "OFFICER", endedAt: null }, orderBy: { assignedAt: "asc" } });
