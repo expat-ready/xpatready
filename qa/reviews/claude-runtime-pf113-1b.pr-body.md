@@ -26,6 +26,10 @@ Mutation: migration.sql the isfinite checks always true -> MM10 fail "the databa
 ## Checks
 * `tsx studio/tests/check_pf113_maintenance.ts`: 34 passed, 0 failed, twice (exit 0).
 * `migration-slots.py check origin/main..HEAD`: PASS (1 new migration, 20261203060000_shared__pf113_finite_times).
+* Each mutation above: run and caught (exit 1 each), then reverted.
+* `typecheck.mjs` (CI's own step, 12 GB heap): PASS, no new type errors (api 15 known, web 0).
+* `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 415, the same as the base.
+* Not run here: `run-suites.sh --changed` beyond the PF-113 suite (the PR's checks run the rest); no walk at 1440 px (no screen in this part).
 
 ## Deviations (said, not silent)
 * Item 2 says "keeps its last value (or treats the end as null)": I took the second; the state (on, both messages) is still right, only the end is unknown, so closing with no Retry-After is the honest answer.
