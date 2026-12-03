@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { fakeAlerts, type AlertPort } from "../ports/alert.ts";
 import { AuditChainChecker, CHAIN_CHECK_CRON, CHAIN_CHECK_QUEUE, CHAIN_FULL_CRON, CHAIN_FULL_QUEUE, UNSEALED } from "../api/src/platform/audit/chain/checker.ts";
 import { CHAIN_CHECK_USE, CHAIN_FULL_USE } from "../api/src/platform/audit/chain/checker.bypass.ts";
-import { asJob, bypassUses } from "../api/src/platform/firm-scope.ts";
+import { asJob, bypassUses, oneQueryPerCaller, walledPool, wallUnscopedQueries } from "../api/src/platform/firm-scope.ts";
 import { JsonLog, useLog } from "../api/src/platform/observability/log.ts";
 import { emfProblems } from "../api/src/platform/observability/metrics.ts";
 import auditChainFeature from "../api/src/features/audit-chain.ts";
@@ -106,6 +106,16 @@ try {
     state("platform")?.intact === false && state("platform")?.fromSeq === 3 && state("platform")?.toSeq === 3 && state("platform")?.reason === "head"
     && alerts.raised.filter((x) => x.detail.entityKey === "platform").length === 1 && alerts.raised.find((x) => x.detail.entityKey === "platform")?.detail.firmId === undefined, state("platform"));
 
+  const F = "00000000-0000-4000-8000-0000000c1cf6";
+  write(F, 5); await checker.run("incremental");
+  asOwnerNoTriggers(`delete from audit_event where chain_key = '${F}' and seq = 5`);
+  const rf = await checker.run("full");
+  ok("AUD-1c K5 fail (review Important 2): lines cut from a firm chain's end just before the weekly pass are found by it (head, seq 5 to 5), one alert",
+    rf.broken.includes(F) && state(F)?.reason === "head" && state(F)?.fromSeq === 5 && alerts.raised.filter((x) => x.detail.entityKey === F).length === 1, state(F));
+  write(F, 1); await checker.run("full"); await checker.run("incremental");
+  ok("AUD-1c K5 pass: a cut end never heals: a new line under the old number, then a full and a 30-minute run, keep F broken from seq 5, no second alert",
+    state(F)?.intact === false && state(F)?.fromSeq === 5 && alerts.raised.filter((x) => x.detail.entityKey === F).length === 1, state(F));
+
   // ------------------------------------------------------------------------------- K6: a Sample demo chain restarts, never a break
   const DEMO = randomUUID(), SAMPLE = `sample:${DEMO}`;
   sql(`insert into workspace (id, key, label) values ('${DEMO}', 'demo', 'Demo')`);
@@ -121,6 +131,13 @@ try {
   asOwnerNoTriggers(`update audit_event set summary = 'x' where chain_key = '${SAMPLE}' and seq = 5`);
   await checker.run("full");
   ok("AUD-1c K6 fail: a changed Sample line is still a break (the full pass): one alert on that chain", state(SAMPLE)?.intact === false && alerts.raised.filter((x) => x.detail.entityKey === SAMPLE).length === 1);
+  // A writer racing the reset (part 1's breaker R2-m2): a line on the old demo workspace, whose row is gone, with no seq 1.
+  const GONE = randomUUID(), LEFT = `sample:${GONE}`;
+  for (let i = 0; i < 2; i++) sql(`insert into audit_event (id, workspace_id, actor, action, entity, summary) values ('${randomUUID()}', '${GONE}', 'system:check', 'check', 'aud1c', 'Sample')`);
+  sql(`set app.audit_sample_reset = 'on'; delete from audit_event where chain_key = '${LEFT}' and seq = 1`);
+  const rg = await checker.run("full"); await checker.run("incremental");
+  ok("AUD-1c K6 pass (review Important 3): a gone demo workspace's leftover line (no seq 1) is left out: no break, no alert, no state row",
+    sql(`select count(*) from audit_event where chain_key = '${LEFT}'`) === "1" && !rg.broken.includes(LEFT) && state(LEFT) === undefined && !alerts.raised.some((x) => x.detail.entityKey === LEFT));
 
   // ------------------------------------------------------------------------------- K7: lines in no chain
   ok("AUD-1c K7 pass: no unsealed line, no 'unsealed' row and no alert for it", state(UNSEALED) === undefined && !alerts.raised.some((x) => x.detail.entityKey === UNSEALED));
@@ -128,6 +145,10 @@ try {
   await checker.run("incremental"); await checker.run("incremental");
   const u = alerts.raised.filter((x) => x.detail.entityKey === UNSEALED);
   ok("AUD-1c K7 fail: a line written with the triggers off (no seq) is reported as 'unsealed' with its count, one alert over two runs", u.length === 1 && u[0]!.detail.count === 1 && state(UNSEALED)?.reason === "unsealed", { u, s: state(UNSEALED) });
+  asOwnerNoTriggers(`insert into audit_event (id, workspace_id, actor, actor_type, action, entity, summary, firm_id) values ('${randomUUID()}', '${WS}', 'system:check', 'SYSTEM', 'check', 'aud1c', 'No chain', '${FIRM_B}')`);
+  await checker.run("incremental"); await checker.run("incremental");
+  const u2 = alerts.raised.filter((x) => x.detail.entityKey === UNSEALED);
+  ok("AUD-1c K7 fail (review Nit 6): a second unsealed line while the first remains alerts again, once, with count 2", u2.length === 2 && u2[1]!.detail.count === 2, u2.map((x) => x.detail.count));
 
   // ------------------------------------------------------------------------------- K8: an alert that could not be raised is raised by the retry
   const D = "00000000-0000-4000-8000-0000000c1cd4";
@@ -140,8 +161,8 @@ try {
   const thrown = await failing.run("incremental").then(() => "", (e: Error) => e.message);
   ok("AUD-1c K8 fail: when the alert cannot be raised the run throws (so the job is retried), the claim is undone and the failed run writes no audit.chain_verify_ok line",
     thrown === "alert channel down" && state(D)?.intact === false && state(D)?.alertedFrom === null && metric().length === metricsBefore, { thrown, s: state(D) });
-  await checker.run("full");
-  ok("AUD-1c K8 pass: the retry raises it, once", alerts.raised.filter((x) => x.detail.entityKey === D).length === 1);
+  await checker.run("incremental"); await checker.run("incremental");
+  ok("AUD-1c K8 pass (review Important 1): the retry, a 30-minute run like the one that failed, raises it, once over two runs", alerts.raised.filter((x) => x.detail.entityKey === D).length === 1 && state(D)?.alertedFrom === 3, state(D));
 
   // ------------------------------------------------------------------------------- K9: two runs at once raise one alert between them
   const E = "00000000-0000-4000-8000-0000000c1ce5";
@@ -150,6 +171,48 @@ try {
   const twin = fakeAlerts(), c1 = new AuditChainChecker(db, () => twin), c2 = new AuditChainChecker(db, () => twin);
   await Promise.all([c1.run("full"), c2.run("full"), c1.run("full")]);
   ok("AUD-1c K9 pass: three full passes at once find E's break and raise exactly one alert between them (one conditional claim)", twin.raised.filter((x) => x.detail.entityKey === E).length === 1, twin.raised.map((x) => x.detail.entityKey));
+
+  // ------------------------------------------------------------------------------- K12: the breaker's round 1
+  const G = "00000000-0000-4000-8000-0000000c1c07";
+  write(G, 4); await checker.run("incremental");
+  asOwnerNoTriggers(`delete from audit_event where chain_key = '${G}'`);
+  await checker.run("incremental");
+  ok("AUD-1c K12 fail (breaker B1): every line of a firm's chain deleted: the next run still checks it from its state (head, seq 1 to 4), one alert",
+    state(G)?.intact === false && state(G)?.reason === "head" && state(G)?.fromSeq === 1 && state(G)?.toSeq === 4 && alerts.raised.filter((x) => x.detail.entityKey === G).length === 1, state(G));
+  const H = "00000000-0000-4000-8000-0000000c1c08";
+  write(H, 3); await checker.run("incremental");
+  asOwnerNoTriggers(`update audit_event set summary = 'h' where chain_key = '${H}' and seq = 2`);
+  // A weekly pass that finishes while a 30-minute run is under way: its break is written after the 30-minute run read
+  // the states (here: at that run's first save), and the 30-minute run, which reads only new lines, sees H intact.
+  let between = true;
+  const racing = new AuditChainChecker(db, () => alerts, () => {
+    if (between) { between = false; sql(`update aud_chain_check set intact = false, from_seq = 2, to_seq = 3, reason = 'hash', alerted_from = 2 where chain_key = '${H}'`); }
+    return new Date();
+  });
+  await racing.run("incremental");
+  for (let i = 0; i < 4; i++) await Promise.all([checker.run("full"), checker.run("incremental")]);
+  ok("AUD-1c K12 fail (breaker B4): a 30-minute run that started before a weekly pass wrote H's break never writes H back to intact (nor do four more runs at once); no second alert",
+    !between && state(H)?.intact === false && state(H)?.fromSeq === 2 && alerts.raised.filter((x) => x.detail.entityKey === H).length === 0, state(H));
+  const I = "00000000-0000-4000-8000-0000000c1c09";
+  write(I, 2); await checker.run("incremental");
+  asOwnerNoTriggers(`insert into audit_event (id, workspace_id, actor, actor_type, action, entity, summary, chain_key, seq, prev_hash, entry_hash) values ('${randomUUID()}', '${WS}', 'system:check', 'SYSTEM', 'check', 'aud1c', 'Poison', '0-poison', 1, '\\x${"00".repeat(32)}', '\\x${"00".repeat(32)}')`);
+  asOwnerNoTriggers(`update audit_event set summary = 'i' where chain_key = '${I}' and seq = 2`);
+  const before12 = metric().length;
+  const rp = await checker.run("incremental").then((r) => r, (e: Error) => e.message);
+  ok("AUD-1c K12 pass (breaker B5): a chain key the state table refuses ('0-poison') does not stop the run: firm I's break after it is still found and alerted, and the metric is written (0)",
+    typeof rp === "object" && rp.broken.includes("0-poison") && rp.broken.includes(I) && alerts.raised.filter((x) => x.detail.entityKey === I).length === 1 && metric().length === before12 + 1 && metric().at(-1)?.["audit.chain_verify_ok"] === 0, rp);
+  asOwnerNoTriggers(`delete from audit_event where chain_key = '0-poison'`);
+  const J = "00000000-0000-4000-8000-0000000c1c10";
+  write(J, 2); await checker.run("incremental");
+  asOwnerNoTriggers(`update audit_event set summary = 'j' where chain_key = '${J}' and seq = 2`);
+  let calls = 0;
+  const repeat = fakeAlerts();
+  const windowed: AlertPort = { raise: async (k, d) => (++calls === 1 ? { raised: false } : repeat.raise(k, d)) };
+  const cw = new AuditChainChecker(db, () => windowed);
+  await cw.run("incremental");
+  ok("AUD-1c K12 fail (breaker B8): an alert the adapter did not raise (its repeat window) is not counted: the claim is undone", state(J)?.alertedFrom === null && repeat.raised.length === 0, state(J));
+  await cw.run("incremental");
+  ok("AUD-1c K12 pass (breaker B8): the next run raises it", repeat.raised.filter((x) => x.detail.entityKey === J).length === 1 && state(J)?.alertedFrom === 2);
 
   // ------------------------------------------------------------------------------- K10: the state table's walls
   const appRead = err(() => sql("select count(*) from aud_chain_check", "xr_app"));
@@ -175,12 +238,22 @@ try {
   await asJob(CHAIN_CHECK_QUEUE, () => checker.run("incremental"));
   const linesAfter = Number(sql(`select count(*) from audit_event where action = 'platform.bypass' and entity_key = '${CHAIN_CHECK_USE.name}' and firm_id is null`));
   ok("AUD-1c K11 pass: a run as the job writes its one firm-less platform.bypass line (it reads every firm's lines)", linesBefore === 0 && linesAfter === 1, { linesBefore, linesAfter });
+  // The app's own pool (review Nit 5): xr_app, each query walled, an unscoped query as in the API server.
+  const walled = new PrismaClient({ adapter: new PrismaPg(walledPool(urlOf()), { disposeExternalPool: true }) }); oneQueryPerCaller(walled);
+  wallUnscopedQueries();
+  try {
+    const app = new AuditChainChecker(walled, () => alerts);
+    const outside = await app.run("incremental").then(() => "", (e: Error) => e.message);
+    const inside = await asJob(CHAIN_FULL_QUEUE, () => app.run("full"));
+    ok("AUD-1c K11 fail: on the app's walled pool a run outside its job's use is refused (no grant on aud_chain_check)", /permission denied/.test(outside), outside);
+    ok("AUD-1c K11 pass: on the app's walled pool the full job, on its declared use, reads every chain as the bypass role", inside.chains >= 8 && inside.read > 30, { chains: inside.chains, read: inside.read });
+  } finally { await walled.$disconnect(); }
 } catch (e) {
   fail++; console.log(`FAIL  the check stopped: ${(e as Error).stack ?? e}`);
 } finally {
   useLog(wasLog);
   await db.$disconnect();
-  execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]);
+  execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);
 }
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
