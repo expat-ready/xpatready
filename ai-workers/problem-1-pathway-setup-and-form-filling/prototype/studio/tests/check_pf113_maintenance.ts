@@ -82,7 +82,7 @@ const { Messages } = await import("../api/src/platform/messages/send/messages.ts
 const { MESSAGE_PORT } = await import("../api/src/features/platform-messages.ts");
 const feature = (await import("../api/src/features/platform-maintenance.ts")).default;
 const { MaintenanceGuard, closedDuringMaintenance } = await import("../api/src/platform/maintenance/guard.ts");
-const { MaintenanceCache, OUT_FORGET_MS, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY } = await import("../api/src/platform/maintenance/state.ts");
+const { MaintenanceCache, OFF, OUT_FORGET_MS, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY } = await import("../api/src/platform/maintenance/state.ts");
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
 wallUnscopedQueries();
 const apps: { close(): Promise<void> }[] = [];
@@ -220,11 +220,19 @@ try {
     first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1 && together.join() === "true,true,true" && readsWhileOut === 2 && readsAfterForget === 3 && hungOn.on && waited < 1000 && hungAgain.on && afterRace.on, { first, kept, keptAgain, none, reads, together, readsWhileOut, readsAfterForget, hungOn, waited, hungAgain, hangReads, afterRace });
   // Review f-22eafd59: a fresh process's first read that answers late, or fails, never serves "off" for REFRESH_MS.
   let lateReads = 0; const late = new MaintenanceCache(async () => { lateReads++; await new Promise((r) => setTimeout(r, 150)); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => 0, 50);
-  const lateFirst = await late.get(); await new Promise((r) => setTimeout(r, 250)); const lateThen = await late.get();
+  const lateFirst = await late.get();
+  // In steady state a read over its time limit keeps the last value, and its late answer is kept when it comes.
+  let st = 0, stReads = 0; const steady = new MaintenanceCache(async () => { stReads++; if (stReads === 1) return { ...OFF }; await new Promise((r) => setTimeout(r, 150)); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => st, 50);
+  await steady.get(); st = REFRESH_MS; const steadyKept = await steady.get(); await new Promise((r) => setTimeout(r, 250)); const steadyLate = await steady.get();
   let failOnce = true, retryReads = 0; const retry = new MaintenanceCache(async () => { retryReads++; if (failOnce) { failOnce = false; throw new Error("connection refused"); } return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => 0);
   const retryFirst = await retry.get(), retryNext = await retry.get();
-  ok("PF-113 MM6 fail (review f-22eafd59): before any read has answered, a read that answers after its time limit is kept (on at once, no second read), and a failed one is asked again on the next request (on), never off for REFRESH_MS",
-    !lateFirst.on && lateThen.on && lateReads === 1 && !retryFirst.on && retryNext.on && retryReads === 2, { lateFirst: lateFirst.on, lateThen: lateThen.on, lateReads, retryFirst: retryFirst.on, retryNext: retryNext.on, retryReads });
+  // Review round 5 Nit 2: a read hung past OUT_FORGET_MS answers after a later read did; its older answer is dropped.
+  let ot = 0, oReads = 0, freeOld: (v: { on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: Date | null }) => void = () => undefined;
+  const order = new MaintenanceCache(async () => { oReads++; if (oReads === 2) return new Promise((r) => { freeOld = r; }); return oReads === 1 ? { ...OFF } : { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => ot, 50);
+  await order.get(); ot = REFRESH_MS; await order.get(); ot = REFRESH_MS + OUT_FORGET_MS; const orderNew = await order.get();
+  freeOld({ ...OFF }); await new Promise((r) => setTimeout(r, 20)); const orderAfter = await order.get();
+  ok("PF-113 MM6 fail (review f-22eafd59): before any read has answered, every request waits for that one read however slow (on, one read), and a failed one is asked again on the next request (on), never off for REFRESH_MS; in steady state a read over its time limit keeps the last value and its late answer is kept when it comes (on, two reads), but never over a later read's answer (review round 5 Nit 2)",
+    lateFirst.on && lateReads === 1 && !retryFirst.on && retryNext.on && retryReads === 2 && !steadyKept.on && steadyLate.on && stReads === 2 && orderNew.on && orderAfter.on && oReads === 3, { orderNew: orderNew.on, orderAfter: orderAfter.on, oReads, lateFirst: lateFirst.on, lateReads, steadyKept: steadyKept.on, steadyLate: steadyLate.on, stReads, retryFirst: retryFirst.on, retryNext: retryNext.on, retryReads });
   // ----------------------------------------------------------------------------------------------- turn off: MM5, MM1
   clock.t += REFRESH_MS;
   await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, reason: "Sample: on again, no end" } });

@@ -22,7 +22,7 @@ muts=[
  ("MM8","rollback.sql: the tables not dropped",RB,'DROP TABLE IF EXISTS "plat_maintenance_event", "plat_maintenance";',''),
  ("MM6","state.ts: no time limit on a read",ST,'return Promise.race([this.read(), late])','void late.catch(() => undefined); return this.read()'),
  ("MM6","state.ts: a new read starts while a hung one is still out",ST,'if (this.now() - this.readAt < REFRESH_MS || this.out) return','if (this.now() - this.readAt < REFRESH_MS) return'),
- ("MM6","state.ts: a read that started before a change may undo it",ST,'if (asked === this.version) this.last = v;','this.last = v;'),
+ ("MM6","state.ts: a read that started before a change may undo it",ST,'if (asked === this.version && n > this.answered)','if (n > this.answered)'),
  ("MM6","migration: plat_maintenance_current without lock_timeout",MG," SET lock_timeout = '900ms' AS $fn$"," AS $fn$"),
  ("MM1","guard.ts: OPTIONS passes",G,'    if (!closedDuringMaintenance(path)) return next();','    if (String(req.method ?? "GET").toUpperCase() === "OPTIONS" || !closedDuringMaintenance(path)) return next();'),
  ("MM3","state.ts: the guard's schema does not name the messages",ST,'  if (b.on) for (const [k, lang] of MESSAGES)','  if (b.on && false) for (const [k, lang] of MESSAGES)'),
@@ -34,8 +34,10 @@ muts=[
  ("MM6","state.ts: a timed-out read stays out for ever (R2-N2)",ST,'(this.out && this.now() - this.outAt < OUT_FORGET_MS)','this.out'),
  ("MM8","rollback.sql: the refusal's check in one AND again (R2-N1)",RB,"IS NOT NULL THEN\n    IF EXISTS (SELECT 1 FROM plat_maintenance_current() c WHERE c.is_on) THEN","IS NOT NULL AND EXISTS (SELECT 1 FROM plat_maintenance_current() c WHERE c.is_on) THEN\n    IF true THEN"),
  ("MM5","state.ts: a notice that cannot be written fails the change's call (f-ba551dab)",ST,'if (tries === 2) logPort.warn("maintenance_notice_failed"','if (tries === 2) throw e; if (tries === 2) logPort.warn("maintenance_notice_failed"'),
- ("MM6","state.ts: a read's late answer is thrown away (f-22eafd59)",ST,'read.then((v) => { if (asked === this.version) { this.last = v; this.readAt = this.now(); } }, () => undefined)','read.then(() => undefined, () => undefined)'),
+ ("MM6","state.ts: a read's late answer is thrown away (f-22eafd59)",ST,'{ this.answered = n; this.last = v; this.readAt = this.now(); }','{ this.answered = n; }'),
  ("MM6","state.ts: a failed first read serves off for REFRESH_MS (f-22eafd59)",ST,'      if (this.last) this.readAt = this.now();','      this.readAt = this.now();'),
+ ("MM6","state.ts: the first read has a time limit again (f-22eafd59, round 2)",ST,'if (this.last === null) { clearTimeout(timer);','if (false) { clearTimeout(timer);'),
+ ("MM6","state.ts: an older late answer overwrites a newer one (round 5 Nit 2)",ST,'&& n > this.answered)','&& true)'),
 ]
 only=sys.argv[1:]
 for i,(rule,name,f,a,b) in enumerate(muts):

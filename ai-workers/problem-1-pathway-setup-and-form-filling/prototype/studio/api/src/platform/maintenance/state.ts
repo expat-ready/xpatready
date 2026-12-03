@@ -9,13 +9,16 @@
 //   fresh process starting during maintenance must not answer off before its first read).
 //   A change made here is seen at once (put), and a read that started before it can never undo it (a version count;
 //   review Nit 1). When a read fails it keeps the last value it read and logs it: a database error never opens or closes
-//   every route. Before any read has worked it answers off (the platform's usual state), logged the same way.
+//   every route. Before any value has been read, every request waits for the first read (no time limit, review f-22eafd59);
+//   a first read that fails answers off (the platform's usual state), logged the same way, and is asked again at once.
+//   A late answer is kept only if no later read has answered (review round 5 Nit 2).
 // * PlatMaintenance: our staff turn it on or off (POST /api/system/maintenance, key system/maintenance-mode:toggle, the
 //   Platform Owner only, Sample). Turning on needs the English and the French message (Sample: at most 500 characters each)
 //   and the guard's reason; an estimated end is optional and, when given, in the future. Each change, in one transaction on
 //   its declared bypass use (maintenance.bypass.ts): the definer's update and insert-only event, our staff's ALLOWED line
-//   with the before, the after and the reason (SA-12-25), and one platform account email to each active Platform Owner
-//   (PF-19p; SA-12-22), queued after the commit. Anything refused writes one REFUSED line instead and changes nothing.
+//   with the before, the after and the reason (SA-12-25). After the commit, one platform account email to each active
+//   Platform Owner (PF-19p; SA-12-22), each in its own transaction, tried twice, logged if it still fails, never undoing the
+//   change (review f-ba551dab). Anything refused writes one REFUSED line instead and changes nothing.
 import { HttpException, Inject, Injectable } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -57,13 +60,15 @@ export class MaintenanceCache {
   private out: Promise<unknown> | null = null;
   private outAt = Number.NEGATIVE_INFINITY;
   private version = 0;
+  private seq = 0;
+  private answered = 0;
   constructor(private readonly read: () => Promise<MaintenanceView>, private readonly now: () => number, private readonly timeoutMs = READ_TIMEOUT_MS) {}
   /** The state, read again when the last read is REFRESH_MS old or more; one read at a time for every caller. */
   async get(): Promise<MaintenanceView> {
     if (this.reading) return this.reading;
     if (this.now() - this.readAt < REFRESH_MS || (this.out && this.now() - this.outAt < OUT_FORGET_MS)) return this.last ?? OFF;
     const asked = this.version;
-    this.reading ??= this.within(asked).then((v) => { if (asked === this.version) this.last = v; this.readAt = this.now(); return this.last ?? v; }, (e: unknown) => {
+    this.reading ??= this.within(asked).then((v) => this.last ?? v, (e: unknown) => {
       logPort.warn("maintenance_read_failed", { kept: this.last ? (this.last.on ? "on" : "off") : "none (off)", error: e instanceof Error ? e.name : "error" });
       // With a value read before, keep it for REFRESH_MS; with none yet, ask again on the next request (review f-22eafd59:
       // a fresh process started during maintenance must not serve "off" for REFRESH_MS after a slow first read).
@@ -76,10 +81,15 @@ export class MaintenanceCache {
   private within(asked: number): Promise<MaintenanceView> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(`no answer within ${this.timeoutMs} ms`)), this.timeoutMs); });
-    const read = this.read();
-    // A read that answers after its time limit still counts (review f-22eafd59), unless a change made here came since.
-    const out = read.then((v) => { if (asked === this.version) { this.last = v; this.readAt = this.now(); } }, () => undefined).finally(() => { if (this.out === out) this.out = null; });
+    const read = this.read(), n = ++this.seq;
+    // Every answer is kept here, on time or late (review f-22eafd59), unless a change made here came since or a later
+    // read has already answered (review round 5 Nit 2: an older answer never overwrites a newer one).
+    const out = read.then((v) => { if (asked === this.version && n > this.answered) { this.answered = n; this.last = v; this.readAt = this.now(); } }, () => undefined).finally(() => { if (this.out === out) this.out = null; });
     this.out = out; this.outAt = this.now();
+    // Before any value has been read, no time limit (review f-22eafd59, round 2): every request waits for this one shared
+    // read, so a fresh process started during maintenance never answers "off" on a slow first read. A read that fails
+    // still answers off (a database error never closes every route) and is asked again on the next request.
+    if (this.last === null) { clearTimeout(timer); void late.catch(() => undefined); return read; }
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
   }
   /** A change made by this process: seen at once here (others within 5 seconds); a read already out cannot undo it. */
