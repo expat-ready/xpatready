@@ -133,7 +133,11 @@ try {
   clock.t += 30_000;
   const oIn = await signIn(O.email);
   ok("PF-4bs DW2 pass: once set up, the next sign-in asks for the code only (no key)", oIn.status === 200 && oIn.body.step === "code" && !("key" in oIn.body), oIn.body);
-  const bad = await code(oIn.body.attempt, wrongOf(O.id));
+  const whyLines = (staffId: string, why: string) => Number(sql(`select count(*) from audit_event where action = 'platform.staff.sign_in_refused' and detail->>'staffId' = '${staffId}' and detail->>'why' = '${why}'`));
+  const wrongBefore = whyLines(O.id, "wrong_code"), wrongTyped = wrongOf(O.id);
+  const bad = await code(oIn.body.attempt, wrongTyped);
+  ok("QA-833 fail→line (Lead 6 on #4738): a wrong code writes one sign_in_refused line with reason wrong_code, and the code is in no audit line",
+    whyLines(O.id, "wrong_code") === wrongBefore + 1 && Number(sql(`select count(*) from audit_event where detail::text like '%${wrongTyped}%' or summary like '%${wrongTyped}%'`)) === 0, whyLines(O.id, "wrong_code") - wrongBefore);
   ok("PF-4bs DW2 fail: a wrong code → 401 CODE_REFUSED \"Code not accepted\", try again", bad.status === 401 && bad.body.code === "CODE_REFUSED" && bad.body.title === "Code not accepted" && bad.body.detail === SI.SIGN_IN_WORDS.code, bad.body);
   const far = await code(oIn.body.attempt, codeOf(O.id, 60_000));
   ok("PF-4bs DW2 fail (review m3): a code two steps (60 s) ahead is refused (the window is one step either way)", far.status === 401 && far.body.code === "CODE_REFUSED", far.body);
@@ -144,8 +148,11 @@ try {
     good.status === 200 && good.body.tokenType === "Bearer" && me.status === 200 && me.body.staffId === O.id && audits("platform.staff.sign_in", O.id) === linesBefore + 1 && prev.status === 401, [good.body, me.body, prev.status]);
   const again = await code(oIn.body.attempt, codeOf(O.id, 30_000));
   ok("PF-4bs DW2 fail (review m4): the same attempt after it signed in → 401 ATTEMPT_EXPIRED \"Start again\" (never the password's words)", again.status === 401 && again.body.code === "ATTEMPT_EXPIRED", again.body);
+  const oldBefore = whyLines(O.id, "old_code"), wrongAt = whyLines(O.id, "wrong_code");
   const o2 = await signIn(O.email), replay = await code(o2.body.attempt, codeOf(O.id));
   ok("PF-4bs DW2 fail: a code already used, on a new attempt → 401 CODE_REFUSED (a code works once)", replay.status === 401 && replay.body.code === "CODE_REFUSED", replay.body);
+  ok("QA-833 fail→line (Lead 6 on #4738): a code already used writes one sign_in_refused line with reason old_code (not wrong_code); the answer is the same CODE_REFUSED",
+    whyLines(O.id, "old_code") === oldBefore + 1 && whyLines(O.id, "wrong_code") === wrongAt && replay.body.detail === SI.SIGN_IN_WORDS.code, [whyLines(O.id, "old_code") - oldBefore, whyLines(O.id, "wrong_code") - wrongAt]);
   const tampered = o2.body.attempt.slice(0, -2) + (o2.body.attempt.endsWith("AA") ? "BB" : "AA");
   const ta = await code(tampered, codeOf(O.id, 30_000)), tb = await code("not-an-attempt", "123456");
   ok("PF-4bs DW2 fail: a changed or made-up attempt → 401 SIGN_IN_REFUSED", ta.status === 401 && ta.body.code === "SIGN_IN_REFUSED" && tb.status === 401 && tb.body.code === "SIGN_IN_REFUSED", [ta.body, tb.body]);
@@ -166,6 +173,12 @@ try {
   for (let i = 0; i < SI.LIMITS.emailAddress; i++) await signIn(T.email, `wrong-${i}`, home);
   const askedAfterWrong = asked, blocked = await signIn(T.email, SAMPLE_PW, home);
   ok(`PF-4bs DW3 fail: after ${SI.LIMITS.emailAddress} wrong passwords from one address even the right one gets the same 401 there, and the provider is not asked`, blocked.status === 401 && blocked.body.code === "SIGN_IN_REFUSED" && asked === askedAfterWrong, [blocked.body, asked - askedAfterWrong]);
+  // QA-831 (Lead 6 on #4738): one neutral answer, never words that call a right password wrong (OWASP: generic responses).
+  const NEUTRAL = "That didn't work. If you're sure of your password, wait 15 minutes and try again.";
+  const wrongOne = await signIn(T.email, "wrong-qa831", "198.51.100.15"), unknownOne = await signIn("nobody-qa831@example.com", "wrong-qa831", "198.51.100.15");
+  ok("QA-831 pass: after the 5-tries limit the right password gets the neutral words, the same body as a wrong password and an unknown email",
+    blocked.body.detail === NEUTRAL && wrongOne.body.detail === NEUTRAL && JSON.stringify(unknownOne.body) === JSON.stringify(wrongOne.body) && JSON.stringify(blocked.body) === JSON.stringify(wrongOne.body), [blocked.body, wrongOne.body, unknownOne.body]);
+  ok("QA-831 fail: no refusal ever says the email and password don't match", ![blocked, wrongOne, unknownOne].some((r) => /don't match/.test(String(r.body.detail))), blocked.body.detail);
   const elsewhere = await signIn(T.email, SAMPLE_PW, "198.51.100.11");
   ok("PF-4bs DW3 pass (break M4): the person signs in from another address meanwhile (a stranger at one address cannot keep them out)", elsewhere.status === 200, elsewhere.body);
   for (let i = 0; i < SI.LIMITS.email; i++) await signIn(T.email, `wrong-many-${i}`);
@@ -356,8 +369,10 @@ try {
   clock.t += 31_000;
   const cAgain = keep(await cSignIn(C.email, C_PW));
   ok("PF-4bs DW8 pass: once set up, the next Cognito sign-in asks for the code only (SOFTWARE_TOKEN_MFA, no key)", cAgain.status === 200 && cAgain.body.step === "code" && !("key" in cAgain.body), cAgain.body);
+  const cWrongLines = whyLines(C.id, "wrong_code");
   const cWrong = keep(await cCode(cAgain.body.attempt, String((Number(fake.code(C.email)) + 500_000) % 1_000_000).padStart(6, "0")));
   ok("PF-4bs DW8 fail: a wrong code (CodeMismatchException) → 401 CODE_REFUSED", cWrong.status === 401 && cWrong.body.code === "CODE_REFUSED", cWrong.body);
+  ok("QA-833 fail→line on Cognito: a wrong code writes one sign_in_refused line with reason wrong_code", whyLines(C.id, "wrong_code") === cWrongLines + 1, whyLines(C.id, "wrong_code") - cWrongLines);
   const cOk = keep(await cCode(cAgain.body.attempt, fake.code(C.email))), firstOff = await cCall("GET", "/api/platform/me", { token: cTok });
   ok("PF-4bs DW8 pass (AG-1-55): the right code on the same attempt signs in, and the earlier Cognito session ends (its token → 401)", cOk.status === 200 && firstOff.status === 401, [cOk.status, firstOff.body]);
   const cW = keep(await cSignIn(C.email, `${C_PW}x`)), cU = keep(await cSignIn("nobody.cognito@example.com", C_PW));

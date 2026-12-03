@@ -42,7 +42,7 @@ export const SIGN_IN_BOX = Symbol("SIGN_IN_BOX");
 export type Person = { staffId: string; firmId: string; firmKey: string; active: boolean; locked: boolean };
 export type Step = "code" | "set-up";
 export type PasswordAnswer = { ok: true; step: Step; session: string; username: string; key?: string } | { ok: false; why?: "challenge" };
-export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn?: number } | { ok: false; why: "code" | "expired" };
+export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn?: number } | { ok: false; why: "code" | "old-code" | "expired" };   // old-code: a code already used, or from an earlier window (QA-833)
 
 /** The provider's side of sign-in. Cognito (part 2b): AdminInitiateAuth (ADMIN_USER_PASSWORD_AUTH), then
  *  AdminRespondToAuthChallenge (SOFTWARE_TOKEN_MFA, or MFA_SETUP after AssociateSoftwareToken). */
@@ -97,7 +97,11 @@ export class LocalSignIn implements SignInPort {
   async code(a: { username: string; step: Step }, code: string): Promise<CodeAnswer> {
     const s = this.secretOf(a.username), at = Math.floor(this.now() / 30_000), last = this.used.get(a.username) ?? -1;
     const hit = [at - 1, at, at + 1].find((t) => t > last && sameText(totp(s, t), code));
-    if (hit === undefined) return { ok: false, why: "code" };
+    if (hit === undefined) {
+      // QA-833: a code the app showed in the last 5 minutes, or one already used, is "old", not wrong (only the reason differs).
+      const old = Array.from({ length: 12 }, (_, i) => at + 1 - i).some((t) => sameText(totp(s, t), code));
+      return { ok: false, why: old ? "old-code" : "code" };
+    }
     this.used.set(a.username, hit);
     if (a.step === "set-up") this.enrolled.add(a.username);
     return { ok: true, username: a.username };
@@ -128,6 +132,7 @@ export class Tries {
 }
 
 export const ATTEMPT_MS = 15 * 60_000, WINDOW_MS = 15 * 60_000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const LIMITS = { emailAddress: 5, email: 25, address: 25, codesPerPerson: 10, codesPerAttempt: 5 } as const;
 /** The least time a refused password answer takes (Sample), measured on the real clock, not the test clock. */
 export const MIN_REFUSAL_MS = 250;
@@ -141,7 +146,9 @@ const ATTEMPT_MAX = 3400;
 export const SignInInput = strict({ email: z.string().max(320), password: z.string().max(1000) });
 export const CodeInput = strict({ attempt: z.string().max(ATTEMPT_MAX), code: z.string().max(20) });
 export const SIGN_IN_WORDS = {
-  refused: "That email and password don't match.",
+  // QA-831 (Lead 6 on #4738, OWASP Authentication Cheat Sheet: generic responses): one answer for an unknown email, a wrong
+  // password and a try over the limit, so a guesser learns nothing and a person is never told their right password is wrong.
+  refused: "That didn't work. If you're sure of your password, wait 15 minutes and try again.",
   code: "That code didn't work. Check the code in your authenticator app and try again.",
   expired: "That took too long. Start again.",
   slow: "Too many sign-in tries from here. Wait 15 minutes and try again.",
@@ -180,6 +187,14 @@ export class SignInDoor {
     const s = await withFirm(firmId, () => this.db.platformStaff.findFirst({ where: { id: staffId, firmId }, select: { status: true, firm: { select: { key: true, status: true } } } }));
     if (!s || s.firm.status === "DELETED") return null;
     return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" };
+  }
+  /** The person an attempt was opened for (its staff id), read as their firm, or null (QA-833's line on a wrong code). */
+  private async personOf(staffId: string | null | undefined): Promise<Person | null> {
+    if (!staffId || !UUID_RE.test(staffId)) return null;
+    const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
+    if (!firmId) return null;
+    const s = await withFirm(firmId, () => this.db.platformStaff.findFirst({ where: { id: staffId, firmId }, select: { status: true, firm: { select: { key: true, status: true } } } }));
+    return s ? { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" } : null;
   }
   private async refusedLine(p: Person, why: string) {
     await withFirm(p.firmId, () => this.db.$transaction((tx) => auditStaff(tx, { firmId: p.firmId, firmKey: p.firmKey, actor: actorWord(p.staffId), action: "platform.staff.sign_in_refused", entityKey: p.staffId, summary: `a sign-in was refused (${why})`, detail: { staffId: p.staffId, why }, before: null, after: null })));
@@ -250,6 +265,9 @@ export class SignInDoor {
     catch (e) { if (notChecked(e)) { tries.n--; this.codesByPerson.give(a.u); } throw e; }
     if (!r.ok) {
       if (r.why === "expired") return expired();
+      // QA-833 (Lead 6 on #4738): a wrong or old code writes one refusal line, as a wrong password does; never the code itself.
+      const who = await this.personOf(a.p);
+      if (who) await this.refusedLine(who, r.why === "old-code" ? "old_code" : "wrong_code");
       if (tries.n >= LIMITS.codesPerAttempt) { this.usedNonces.set(a.n, a.x); return expired(); }
       return problem(401, "Code not accepted", SIGN_IN_WORDS.code, { code: "CODE_REFUSED" });
     }
