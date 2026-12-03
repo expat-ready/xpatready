@@ -44,7 +44,7 @@ export const AT_RISK_MARKS = registerSetting({
 
 /** The two switches by their API names, each with its setting and its plain line (Settings › Advanced, part 2). */
 export const FIRM_SWITCHES = {
-  escalation: { setting: ESCALATION, label: "Escalation", words: "Escalation: alerts about deadlines and waiting work also reach the people above the one assigned. Who is alerted is set by the firm's alert rules." },
+  escalation: { setting: ESCALATION, label: "Escalation", words: "Escalation: on or off for your firm. Who is alerted about deadlines and waiting work, with it on or off, follows the firm's alert rules (Sample wording)." },
   "at-risk-marks": { setting: AT_RISK_MARKS, label: "At-risk marks", words: "At-risk marks: a case whose government deadline passes is marked at risk, with an entry in its history." },
 } as const;
 export type FirmSwitch = keyof typeof FIRM_SWITCHES;
