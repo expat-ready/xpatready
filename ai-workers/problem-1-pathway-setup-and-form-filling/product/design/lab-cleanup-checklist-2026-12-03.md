@@ -16,16 +16,26 @@ One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pi
 | GitHub rule on main | "PR + ci required" active, no approval required, bypass list empty; "no force push or delete" active |
 | Claude Approvals | Connected, `mode: observe` since 28 Nov; catch-all rule approves with no review |
 
+## Operating rules for this clean-up (founder 3 Dec: stable, simple, proven; no hit-and-trial; as autonomous as possible)
+
+1. **Only three kinds of change are allowed:** (a) switch on or configure a documented built-in of GitHub, Claude Code or Mergify, with the official page cited in the PR; (b) remove custom code; (c) move a real protection into the single `ci` job. **No new script, hook, workflow or check.** If something seems to need one, it goes to the founder as a question first.
+2. **Every change names its evidence before it is made:** the measured problem (from the baseline or run history) and the number expected to move.
+3. **One change at a time, each revertible alone,** each verified on real pull requests before the next.
+4. **Stop rule:** if a change does not move its number, or breaks merging, it is reverted the same day; no patch on a patch.
+5. **A human approves what agents may not:** merging a change that loosens a check, the approvals policy, repository rules. These are the founder's clicks by design, and they are few.
+6. **Done means re-measured:** the baseline table is measured again at the end; the claim "stable" needs 7 days with no founder click on a routine product PR and no merge stall over 2 hours.
+
 ## A. Unblock merging today (the switch)
 
 | ID | Item | Before → After | Benefit | Status |
 |---|---|---|---|---|
-| A1 | PR-wording and size rules warn | 4 steps fail the check → they warn | No wording retry loops, no size label from the founder | Doing: PR #4666, checks running |
+| A1 | PR-wording and size rules warn | 4 steps fail the check → they warn | No wording retry loops, no size label from the founder | Founder: PR #4666 green (26 checks), the agent's merge was refused by the safety check; his Merge click |
 | A2 | Know the Approvals state | Unknown → read | Basis for the switch | Done 3 Dec (see audit Part 5) |
 | A3 | Decide the reviewer for routine app code | Decided 3 Dec 05:5x IST: risk-tiered (routine app code on green tests plus Claude's approval; six risky groups need Code Review to pass; qa after every merge), and one week of measuring Quick-level Code Review on all app code before deciding to widen | Approval depth follows risk | Done (founder) |
 | A3b | Measure Quick-level Code Review cost on app code for one week, report with a recommendation | — → cost and catch rate known | Evidence for widening review | Open |
 | A4 | Trial on one tooling and one app PR | — → `claude[bot]` approval recorded by GitHub | Proof before the switch | Open |
-| A5 | Policy file to enforcing (delete the `mode` line) | observe → enforce | Claude's approval is live | Open (founder Go) |
+| A5 | Policy file to enforcing (delete the `mode` line) | observe → enforce | Claude's approval is live | Doing: PR #4669 open; his Merge click when green |
+| A5b | Code Review has given no result on #4666 (a pipeline-path PR): find whether reviews are set to manual (`@claude review`) and what starts them; each review is paid | unknown → known | Risky-path PRs can get Claude's approval | Open |
 | A6 | Ruleset on main: 1 approval, of the most recent push, stale approvals dismissed | 0 approvals → 1 | Server-side gate, no script | Open (founder Go) |
 | A7 | Mergify accepts the approval beside the label; scopes kept | label only → approval or label | Old route still works during the change | Open |
 | A8 | 10 PRs merge with no Approve line and no label; then remove the label route | — | The old gate can go | Open |
