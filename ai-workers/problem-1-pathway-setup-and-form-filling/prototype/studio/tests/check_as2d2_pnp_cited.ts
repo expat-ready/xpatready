@@ -13,7 +13,8 @@
 //   R  Manitoba, connection beats points: no connection with a points total far above 60 → Not eligible on the connection
 //      gate, the points met; a connection with 59 points → Not eligible on points;
 //   P  two worked profiles per stream: Likely eligible with every rule met and cited; the "not" one Not eligible on its
-//      gate alone; one answer left out gives Possibly eligible naming that fact, never Not eligible;
+//      gate alone; one answer left out gives Possibly eligible naming that fact, never Not eligible; the worked lines name
+//      every gate's section (eligible) and the failed gate's key and section ("not"); a section removed is caught;
 //   A  through the routes, on an isolated copy: both streams loaded (tests/runtime/setup_provincial_streams.ts) and
 //      released with every gate's page, section, quote and date; listAssessable() lists both as assessment only; Open a
 //      case on one → 409.
@@ -149,8 +150,18 @@ for (const { f, key, pass: p, fail: q } of GATES) {
 }
 
 // ------------------------------------------------------------------ P: two worked profiles per stream, through the door
+/** Copilot on #4746: the worked lines name the page's sections: the eligible line every gate's, the "not" line its failed
+ *  gate's key and section. */
+const workedProblems = (f: StreamFile) => [
+  ...[...new Set(f.gates.map((g) => String(g.source.section)))].filter((x) => !f.worked.eligible.includes(x)).map((x) => `eligible: ${x}`),
+  ...(f.worked.not.includes(f.profiles.not_fails) ? [] : [`not: ${f.profiles.not_fails}`]),
+  ...(f.worked.not.includes(String(gateOf(f, f.profiles.not_fails).source.section)) ? [] : [`not: ${gateOf(f, f.profiles.not_fails).source.section}`]),
+];
 for (const [i, { name, file }] of files.entries()) {
-  ok(`P (${name}): the worked lines name the page's sections for both profiles`, file.worked.eligible.length > 80 && file.worked.not.includes(file.profiles.not_fails));
+  ok(`P (${name}): the eligible worked line names every gate's section; the "not" line names the failed gate and its section`, !workedProblems(file).length, workedProblems(file));
+  const sec = String(file.gates[0].source.section);
+  ok(`P fail (${name}): the eligible worked line with "${sec}" removed is caught`, workedProblems({ ...file, worked: { ...file.worked, eligible: file.worked.eligible.split(sec).join("") } }).includes(`eligible: ${sec}`));
+  ok(`P fail (${name}): the "not" line without its failed gate's section is caught`, workedProblems({ ...file, worked: { ...file.worked, not: file.worked.not.split(String(gateOf(file, file.profiles.not_fails).source.section)).join("") } }).some((x) => x.startsWith("not:")));
   const yes = await door.assess({ release_id: rows[i].id, persons: file.profiles.eligible as never });
   ok(`P pass (${name}): the eligible profile is Likely eligible, every rule met, each with its page and quote`, EligibilityResult.safeParse(yes).success && yes.outcome === "LIKELY_ELIGIBLE" && yes.rules.length === file.gates.length && yes.rules.every((r) => r.state === "met" && !!r.source && "quote" in r.source), { outcome: yes.outcome, rules: yes.rules.filter((r) => r.state !== "met") });
   const no = await door.assess({ release_id: rows[i].id, persons: file.profiles.not as never });
