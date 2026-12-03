@@ -27,3 +27,5 @@
 ⚠️ **Lead branch trap (Lead 18, 12:5x 2 Dec):** lead/2026-12-01 carries a revert of bb3b7902 (A572 hooks, landed here by a shared-copy branch switch). After #4619 merges to main, recut the lead branch from origin/main or revert that revert BEFORE the next records PR, or the records PR deletes stop-turn-filter.py and its test from main.
 
 🧪 **Lab owed after 1 Dec 20:00 (A517): Lead stop hooks (stop hook 5 LR-167/B197 has no stop_hook_active skip; A468, P-778) must skip standby Leads that are not current_lead. Lab order from 30 Nov (A493, P-870), still in force: word for word in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`.**
+
+🎯 **Target (founder P-874 / A500, 30 Nov 11:1x IST, from first principles): Release 1 Works 78 by 1 Dec 20:00 IST and 93 by 3 Dec 20:00 IST must-achieve, ideal 97 by 3 Dec 08:00 (P-873's 76/90 superseded (floors A494: 72 by 1 Dec 08:00, 82 by 3 Dec 08:00; from 67 on 30 Nov 08:00). Every check reports Works now vs the hour ladder in `design/lane-plan-48h-2026-11-30.md` and the gap.**
