@@ -213,9 +213,18 @@ try {
     const det = await api(TBILL, "GET", `${M}/invoices/${inv}/detail`), one = await api(TBILL, "GET", `${M}/invoices/${inv}`), list = await api(TBILL, "GET", `${M}/invoices?overdue=true&partyKind=PERSON&partyId=${PN}&pageSize=50`);
     return { detail: det.body?.invoice?.statusWord as string | undefined, staff: one.body?.statusWord as string | undefined, inOverdueList: ((list.body?.items ?? []) as { id: string }[]).some((r) => r.id === inv), status: [det.status, one.status, list.status] };
   };
+  // review round 2 (I1): the client's money summary ("Oldest overdue") counts the same day
+  const oldest = async (who: string) => { const r = await api(TBILL, "GET", `${M}/parties/person/${who}/summary`); return { status: r.status, today: r.body?.today as string | undefined, days: (r.body?.totals as { currency: string; oldestOverdueDays: number | null }[] | undefined)?.find((t) => t.currency === "CAD")?.oldestOverdueDays };
+  };
   const r7 = await reads(D7);
   ok("R1.58 FO-7s3b-1d I7 pass (Lead 7, review I1): read back on the firm's day, the \"Due on receipt\" invoice is not Overdue (detail, staff read, the overdue list)",
     r7.status.every((x) => x === 200) && !!r7.detail && r7.detail !== "Overdue" && r7.staff !== "Overdue" && !r7.inOverdueList, { r7, firmToday, utc: today });
+  const PS = person("S"); prospect(PS, "user-T"); prospect(PS, "user-R"); prospect(PS, "user-O");
+  const D7s = await draft(PS, 10000), rec7 = await api(TBILL, "POST", `${M}/invoices/${D7s}/issue?dueOnReceipt=true`), o7 = await oldest(PS);
+  ok("R1.58 FO-7s3b-1d I7 pass (review round 2, I1): the client's money summary counts the firm's day: \"Due on receipt\" just issued is not overdue there either",
+    rec7.status === 200 && o7.status === 200 && o7.today === firmToday && !o7.days, { rec: rec7.status, o7, firmToday, utc: today });
+  const D7sl = await draft(PS, 10000), lateS = await api(TBILL, "POST", `${M}/invoices/${D7sl}/issue?dueDate=${yday}`), o7l = await oldest(PS);
+  ok("R1.58 FO-7s3b-1d I7 fail (review round 2, I1): one due the firm's yesterday is 1 day overdue in the summary", lateS.status === 200 && o7l.days === 1, { late: lateS.status, o7l });
   const D7c = await draft(PN, 10000), late7 = await api(TBILL, "POST", `${M}/invoices/${D7c}/issue?dueDate=${yday}`), rc = await reads(D7c);
   ok("R1.58 FO-7s3b-1d I7 fail (Lead 7, review I1): one due the firm's yesterday reads Overdue in each of those reads", late7.status === 200 && rc.detail === "Overdue" && rc.staff === "Overdue" && rc.inOverdueList, { late: late7.status, rc });
   if (zoneBefore) sql(`set session_replication_role = replica; update platform_firm_setting set value = '${zoneBefore.replace(/'/g, "''")}'::jsonb where firm_id = '${A}' and key = 'platform.time_zone'`);

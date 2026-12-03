@@ -459,10 +459,11 @@ try {
   const wrong = table.filter(([want, f]) => invoiceStatus({ ...F, ...f }) !== want);
   ok("FO-7b S pass: status follows payments, credits, refunds, the write-off and the due date (14 rows of facts → Draft, Open, Part paid, Paid, Overdue, Credited, Refunded, Written off)", wrong.length === 0, wrong);
   ok("FO-7b S fail (stand-in): on the due date itself an unpaid invoice is Open, not Overdue; a part credit alone is never Credited", invoiceStatus(F) !== "Overdue" && invoiceStatus({ ...F, creditedMinor: 999 }) !== "Credited");
-  // Lead 7 on #4739: the reads count the firm's day (its zone; the Sample default America/Toronto), so the clock is put at
-  // noon UTC of INV-0001's own due date (the due day in any zone from UTC-11 to UTC+11) and moved a whole day on.
-  const moved = new FakeClock(`${inv1.dueDate}T12:00:00Z`), reader = new InvoiceDrafts(nest.get(Db), auditEvent, undefined, moved, async () => "ALL" as const), at = async () => (await withFirm(A, () => reader.read(ctxA, both2[0].body.invoice.id))).statusWord;
-  const onDue = await withFirm(A, () => reader.read(ctxA, inv1.id)); await moved.advance({ hours: 24 }); const dayAfter = await withFirm(A, () => reader.read(ctxA, inv1.id));
+  // Lead 7 on #4739: the reads count the firm's day (this check sets no zone: America/Toronto). The clock is put at 23:30 in
+  // Toronto on INV-0001's due date (04:30 UTC the next day: already the day after in UTC) and moved one hour on, so the
+  // line fails on the UTC day (review round 2 Nit).
+  const moved = new FakeClock(`${plus(inv1.dueDate, 1)}T04:30:00Z`), reader = new InvoiceDrafts(nest.get(Db), auditEvent, undefined, moved, async () => "ALL" as const), at = async () => (await withFirm(A, () => reader.read(ctxA, both2[0].body.invoice.id))).statusWord;
+  const onDue = await withFirm(A, () => reader.read(ctxA, inv1.id)); await moved.advance({ hours: 1 }); const dayAfter = await withFirm(A, () => reader.read(ctxA, inv1.id));
   ok("FO-7b S pass (the clock moved): INV-0001, due in 14 days, is Open on its due date and Overdue the day after; FO-7b S fail (stand-in): the invoice due in 30 days is still Open that day",
     onDue.statusWord === "Open" && dayAfter.statusWord === "Overdue" && (await at()) === "Open", [onDue.statusWord, dayAfter.statusWord]);
 
