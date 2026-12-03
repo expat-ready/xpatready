@@ -12,7 +12,7 @@ import type { InvoiceView } from "../../../../ports/client-money.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
 import { parseInput } from "../../platform/http/input.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
-import { dayOf, invoiceFacts } from "../invoices/facts.ts";
+import { dayOf, firmDay, invoiceFacts } from "../invoices/facts.ts";
 import { UUID, notFound } from "../invoices/drafts.ts";
 import { allowedActions, type Action } from "./actions.ts";
 import { trustAvailable } from "../trust/money-out.ts";
@@ -153,7 +153,7 @@ export class InvoiceReads {
         ? await trustAvailable(tx, ctx.firmId, { personId: f.view.personId, companyId: f.view.companyId, currency: f.view.currency, caseId: f.caseId }) : 0;
       return {
         invoice: f.view, caseId: f.caseId, ...(await labelsOf(tx, ctx.firmId, [seen]))[0]!, issuedOn: f.issuedOn, creditableMinor,
-        today: dayOf(this.clock.now()),   // FO-7s3b part 1d (Copilot c): the route's own day (UTC), for "Due on receipt" and the past-date hint
+        today: await firmDay(tx, ctx.firmId, this.clock.now()),   // FO-7s3b part 1d (Copilot c, Lead 6): the firm's day, for the issue dialog's past-date hint
         allowedActions: allowedActions({ status: f.view.statusWord, keys: ctx.keys, startedByCaller: seen.by === `staff:${ctx.staffId}`, creditableMinor, trustAvailableMinor }),
         payments: await withPaymentActions(tx, this.refunds, ctx.firmId, ctx.keys, (await paymentRows(tx, ctx.firmId, { invoiceId: id }, showTrust)).map(({ t: _t, ...p }) => p)),
         creditNotes: credits.map((c) => ({ ...c, currency: c.currency as string, createdAt: c.createdAt.toISOString() })),

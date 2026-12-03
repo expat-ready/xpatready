@@ -3,7 +3,8 @@
 // FO-7b's `POST …/invoices/:id/issue[?dueDate=&payFromTrustMinor=&unclearedAcknowledged=]` (agent/invoice:issue). Opened from
 // the invoice detail while allowedActions has ISSUE (BR-10); FO-7s1's builder opens this same dialog (one dialog, never a copy).
 // * Due date: empty = the firm's own "Due in N days" (the server's default); "Due on receipt" sets today; a past date says it
-//   shows overdue (AG-6-46 edge). The invoice date is today (the server's).
+//   shows overdue (AG-6-46 edge), against the firm's day from the read (`today`), never the browser's. "Due on receipt" sends
+//   `dueOnReceipt=true` and the route sets the firm's day (Lead 6). The invoice date is today (the server's).
 // * Trust shows and the Bill-to holds money for it (`trustAvailableMinor` on a draft, FO-7q): the tick "Pay CAD X from trust
 //   now", X the lower of available and the total (AG-6-68 r3). **Unticked by default** (Lead 5, 3 Dec: moving client trust
 //   money needs a deliberate act, never a default; this replaces concept-trust.md (e)'s "ticked by default"). Ticked, the
@@ -25,8 +26,8 @@ import { centsOf, day, money } from "./contract";
 
 /** FO-7b's answer (IssuedView): the issued invoice and what became of its email. */
 const Issued = z.object({ invoice: z.object({ number: z.string().nullable(), dueDate: z.string().nullable(), dueMinor: z.number().int() }), email: z.enum(["SENT", "HELD", "NO_ADDRESS", "NOT_SENT"]) });
-/** The UTC day, YYYY-MM-DD, as the route counts days: only if the read did not say its today (Copilot c, never the browser's own day). */
-const utcDay = () => new Date().toISOString().slice(0, 10);
+/** "Due on receipt": the route sets the firm's own day itself (`dueOnReceipt=true`, Lead 6); never the browser's date. */
+const RECEIPT = "RECEIPT";
 const EMAIL_WORDS: Record<z.infer<typeof Issued>["email"], string | null> = {
   SENT: "Emailed to the client.", HELD: "Email waits: add your payment details in Getting paid, and it goes then.", NO_ADDRESS: "Not emailed: the client has no email address on file.", NOT_SENT: null,
 };
@@ -71,7 +72,7 @@ export function IssueDialog({ open, onOpenChange, invoiceId, currency, totalMino
   const issue = async (answer?: "UNCLEARED") => {
     if (sending.current || unsure || checking) return;   // Copilot (a): never a second issue while the first is unknown
     const e: { due?: string; amount?: string } = {};
-    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) e.due = "Choose a date, or leave it empty for your usual terms.";
+    if (due && due !== RECEIPT && !/^\d{4}-\d{2}-\d{2}$/.test(due)) e.due = "Choose a date, or leave it empty for your usual terms.";
     const p = tick && offered ? centsOf(amount) : null;   // a tick no longer offered (the money went elsewhere) moves nothing
     if (p && "error" in p) e.amount = p.error;
     else if (p && p.cents > most) e.amount = `Enter an amount up to ${money(most, currency)}.`;
@@ -79,7 +80,7 @@ export function IssueDialog({ open, onOpenChange, invoiceId, currency, totalMino
     if (answer === "UNCLEARED") uncleared.current = true;
     sending.current = true; setBusy(true); setErrors({}); setProblem(null); setUnsure(false);
     const q = new URLSearchParams();
-    if (due) q.set("dueDate", due);
+    if (due === RECEIPT) q.set("dueOnReceipt", "true"); else if (due) q.set("dueDate", due);
     if (p && "cents" in p) { q.set("payFromTrustMinor", String(p.cents)); if (uncleared.current) q.set("unclearedAcknowledged", "true"); }
     try {
       const r = Issued.safeParse(await staffApi(`/front-office/money/invoices/${encodeURIComponent(invoiceId)}/issue${q.size ? `?${q}` : ""}`, { method: "POST" }));
@@ -106,7 +107,7 @@ export function IssueDialog({ open, onOpenChange, invoiceId, currency, totalMino
     } finally { sending.current = false; setBusy(false); }
   };
 
-  const today = serverToday ?? utcDay(), where = caseLabel ? `for case ${caseLabel}` : "before a case";
+  const today = serverToday, dated = due && due !== RECEIPT ? due : "", where = caseLabel ? `for case ${caseLabel}` : "before a case";
   return (
     <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} title="Issue invoice"
       description={<span data-issue-facts>Total: <strong className="tabular-nums" data-issue-total>{money(totalMinor, currency)}</strong> · The number is taken when you issue it.</span>}
@@ -116,10 +117,10 @@ export function IssueDialog({ open, onOpenChange, invoiceId, currency, totalMino
         {unsure ? <div ref={problemBox} tabIndex={-1} className="outline-none"><Notice tone="warn" title="No answer yet"><span data-issue-unsure>We could not confirm whether this invoice was issued. Issue stays off until it is checked.</span><Button type="button" variant="outline" className="mt-2" busy={checking} onClick={() => void check(true)} data-issue-check>Check again</Button></Notice></div> : null}
         <p className="text-sm">Invoice date: <strong>today</strong></p>
         <Field label="Due date" error={errors.due}
-          hint={due && due < today ? <span data-issue-past>This date has passed; the invoice shows overdue.</span> : due ? `Due ${day(due)}.` : "Empty: your usual terms (Getting paid › Due in)."}>
+          hint={due === RECEIPT ? <span data-issue-receipt>Due on receipt: today{today ? ` (${day(today)})` : ""}, the firm's day.</span> : dated && today && dated < today ? <span data-issue-past>This date has passed; the invoice shows overdue.</span> : dated ? `Due ${day(dated)}.` : "Empty: your usual terms (Getting paid › Due in)."}>
           <span className="flex flex-wrap items-center gap-2">
-            <Input type="date" className="w-44" aria-label="Due date" aria-invalid={errors.due ? true : undefined} value={due} disabled={!!ask} onChange={(e) => edit(setDue)(e.target.value)} data-issue-due />
-            <Button type="button" variant="outline" disabled={!!ask} onClick={() => edit(setDue)(today)} data-issue-on-receipt>Due on receipt</Button>
+            <Input type="date" className="w-44" aria-label="Due date" aria-invalid={errors.due ? true : undefined} value={dated} disabled={!!ask} onChange={(e) => edit(setDue)(e.target.value)} data-issue-due />
+            <Button type="button" variant="outline" disabled={!!ask} onClick={() => edit(setDue)(RECEIPT)} data-issue-on-receipt>Due on receipt</Button>
             {due ? <Button type="button" variant="ghost" disabled={!!ask} onClick={() => edit(setDue)("")} data-issue-usual>Usual terms</Button> : null}
           </span>
         </Field>

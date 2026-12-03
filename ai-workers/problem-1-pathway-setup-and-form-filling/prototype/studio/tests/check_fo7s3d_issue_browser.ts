@@ -188,14 +188,27 @@ try {
 
   // ---------------------------------------------------------------------------------------------- I7: Due on receipt; a past date
   const D7 = await draft(PN, 10000);
-  // Copilot (c) and Claude Code Review: the browser's day is not the route's. A zone whose calendar day differs from UTC's
-  // now (UTC-11 before 11:00 UTC, else UTC+14): "Due on receipt" must still be the route's (UTC) today.
-  const zone = new Date().getUTCHours() < 11 ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
-  const p7 = await tab(TBILL, 1440, zone); await invoice(p7, D7); await open(p7);
+  // Copilot (c), Claude Code Review, Lead 6: the day is the FIRM's (its zone, the clock port), never UTC's or the browser's.
+  // The firm's zone is set to one whose calendar day differs from UTC's now (UTC-11 before 11:00 UTC, else UTC+14: near
+  // midnight there), and the browser runs in the other one, so all three days disagree with at least one other.
+  const firmZone = new Date().getUTCHours() < 11 ? "Pacific/Pago_Pago" : "Pacific/Kiritimati", browserZone = firmZone === "Pacific/Pago_Pago" ? "Pacific/Kiritimati" : "Pacific/Pago_Pago";
+  const zoneBefore = sql(`select coalesce((select value::text from platform_firm_setting where firm_id = '${A}' and key = 'platform.time_zone'), '')`);
+  sql(`set session_replication_role = replica; insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${A}', 'platform.time_zone', '"${firmZone}"', 'seed:FO-7s3b-d') on conflict (firm_id, key) do update set value = excluded.value`);
+  const firmToday = new Intl.DateTimeFormat("en-CA", { timeZone: firmZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const p7 = await tab(TBILL, 1440, browserZone); await invoice(p7, D7); await open(p7);
   await p7.locator("[data-issue-due]").fill("2020-01-15"); const past = await p7.locator("[data-issue-past]").count();
   ok("R1.58 FO-7s3b-1d I7 fail: a past date says \"This date has passed; the invoice shows overdue.\"", past === 1 && /This date has passed; the invoice shows overdue\./.test(await dialog(p7)), { past });
   await p7.locator("[data-issue-on-receipt]").click(); await save(p7); await closed(p7);
-  ok("R1.58 FO-7s3b-1d I7 pass: \"Due on receipt\" issues it due the route's today (UTC), also from a browser whose own day differs", dueOf(D7) === today, { due: dueOf(D7), today, zone });
+  ok("R1.58 FO-7s3b-1d I7 pass: \"Due on receipt\" issues it due the FIRM's today (its zone), not UTC's and not the browser's", dueOf(D7) === firmToday && firmToday !== today, { due: dueOf(D7), firmToday, utc: today, firmZone, browserZone });
+  const both = await api(TBILL, "POST", `${M}/invoices/${await draft(PN, 10000)}/issue?dueOnReceipt=true&dueDate=${firmToday}`);
+  ok("R1.58 FO-7s3b-1d I7 fail: \"Due on receipt\" and a date together are refused 422 on dueDate, nothing issued", both.status === 422 && JSON.stringify(both.body?.errors ?? []).includes("dueDate"), { status: both.status });
+  // the past-date hint is the firm's day too: the firm's yesterday reads "passed", the firm's today does not
+  const D7b = await draft(PN, 10000), yday = new Date(Date.parse(`${firmToday}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  await invoice(p7, D7b); await open(p7); await p7.locator("[data-issue-due]").fill(yday); const pastY = await p7.locator("[data-issue-past]").count();
+  await p7.locator("[data-issue-due]").fill(firmToday); const pastT = await p7.locator("[data-issue-past]").count();
+  ok("R1.58 FO-7s3b-1d I7 pass: the past-date hint counts the firm's day (its yesterday has passed, its today has not)", pastY === 1 && pastT === 0, { pastY, pastT, yday, firmToday });
+  if (zoneBefore) sql(`set session_replication_role = replica; update platform_firm_setting set value = '${zoneBefore.replace(/'/g, "''")}'::jsonb where firm_id = '${A}' and key = 'platform.time_zone'`);
+  else sql(`set session_replication_role = replica; delete from platform_firm_setting where firm_id = '${A}' and key = 'platform.time_zone'`);
   await p7.context().close();
 
   // ---------------------------------------------------------------------------------------------- I9: no answer
