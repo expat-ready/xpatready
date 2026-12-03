@@ -293,14 +293,18 @@ async function api() {
 // firm is read from that case (runtime_case.firm_key, firmIdByKey) to set the rail's firm; case-firm-door.ts has
 // already scoped /api/link/* to the session's firm. Every line read then goes through CaseChecklists.line, which takes
 // only the link's own case and person (404 otherwise; check_csd1_doors.ts CL4, CL5).
-const ALLOW = `documents/client-link-door features/case-document-door case-access case-tasks-host case-notes/person-timeline case-reports client-money/reports/metrics client-money/reports/exports case-document-flags case-document-reads documents/keep-period case-notes/service case-notes/timeline search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service case-clients/prospect-won case-clients/client-link case-clients/live case-deadlines/reminders features/case-milestones assessments case-changes case-checklist case-close case-count case-documents case-filings case-prepare case-stages case-work clients
+// And case-queue (CS-T1 part p3, R1.75, #4745): the Unassigned-cases queue reads runtime_case, case_client, case_milestone
+// and case_team_member only where runtime_case.firm_id = the reader's caseScope firm and caseVisibleSql (the caseScope
+// rule); Take it reads the case by id with the same firm and visibility under its row lock (404 otherwise; another
+// firm's or a hidden case is never named: check_cst1_queue.ts CST1-4).
+const ALLOW = `case-queue documents/client-link-door features/case-document-door case-access case-tasks-host case-notes/person-timeline case-reports client-money/reports/metrics client-money/reports/exports case-document-flags case-document-reads documents/keep-period case-notes/service case-notes/timeline search/party-search client-money/visibility-adapter client-money/reads/parties client-money/trust/service case-clients/prospect-won case-clients/client-link case-clients/live case-deadlines/reminders features/case-milestones assessments case-changes case-checklist case-close case-count case-documents case-filings case-prepare case-stages case-work clients
   core demo document-review-counts earlier-facts employer-link filing-changes filing-record fill-case findings finished-story form-additions
   form-library health person-link readiness-inputs readiness release-update review-rounds review-runs review-stamp routes-data runtime
   sample-case sample-validated sign-steps stage-scope studio submission-record submission team where-used`.split(/\s+/).map((f) => `api/src/${f}.ts`);
 function census() {
   const listed = () => execFileSync("bash", [join(STUDIO, "tests", "fixtures", "csw3", "csw3-spike.sh"), "census"], { encoding: "utf8" }).split("\n").slice(2).filter(Boolean).map((l) => l.split("\t")[0]);
   const now = listed(), extra = now.filter((f) => !ALLOW.includes(f));
-  ok("CS-W3 census pass: every case-side file that queries a case table is on the allow-list (47 at part 1, 48 with CS-S1 part 2, 49 with CS-NT1 part 1, 50 with CS-MV1, 51 with CS-D7, 52 with FO-7q part 3, 53 with CS-D6 part 1, 54 with FO-7t part 1, 55 with CS-D6 part 2, 56 with CS-R1 part 1, 57 with PF-R2cm, 58 with CS-NT1 part 3, 59 with CS-NT1 part 4, 60 with FO-7r part 3, 61 with CS-NT1t, 62 with CS-T1's task hosts, 64 with CS-D1 part 2's link door and route)", ALLOW.length === 64 && extra.length === 0, extra);
+  ok("CS-W3 census pass: every case-side file that queries a case table is on the allow-list (47 at part 1, 48 with CS-S1 part 2, 49 with CS-NT1 part 1, 50 with CS-MV1, 51 with CS-D7, 52 with FO-7q part 3, 53 with CS-D6 part 1, 54 with FO-7t part 1, 55 with CS-D6 part 2, 56 with CS-R1 part 1, 57 with PF-R2cm, 58 with CS-NT1 part 3, 59 with CS-NT1 part 4, 60 with FO-7r part 3, 61 with CS-NT1t, 62 with CS-T1's task hosts, 64 with CS-D1 part 2's link door and route, 65 with CS-T1 part p3's queue)", ALLOW.length === 65 && extra.length === 0, extra);
   const planted = join(STUDIO, "api", "src", `zz-csw3-planted-${process.pid}.ts`);
   writeFileSync(planted, "// a throwaway file the census must catch\nexport const x = (db: any) => db.case.findMany({});\n");
   try {
