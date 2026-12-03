@@ -24,7 +24,7 @@ R1.61 (Sign and pay by single-use link) and R1.57 (card payments) wait on one th
 * **New bypass use** `job:client-money.card-poll`: a permissions change; the Lead reads it (P-423).
 
 ## Checks and results
-* Done when: `tests/check_fo7c2b_card_event.ts` passes every bullet of the row's Part 1 tests (DW3, DW4, DW6, DW7, DW10, decline, extra), each with a pass and a fail: **43 passed, 0 failed, twice** (exit 0, exit 0) at c4e021efc.
+* Done when: `tests/check_fo7c2b_card_event.ts` passes every bullet of the row's Part 1 tests (DW3, DW4, DW6, DW7, DW10, decline, extra), each with a pass and a fail: **43 passed, 0 failed, twice** (exit 0, exit 0) at c4e021efc; 45/0 twice after the firm-day test (below).
 * Stop after 3 tries on any step (brief rule).
 * Neighbours: `check_fo7c_card_payments` 43/0, `check_fo7c_pay_link` 52/0, `check_bypass_uses` 52/0 (at c4e021efc); `check_fo7b_invoices` 108/0, `check_fo6j_sign_then_pay` 58/0 (at ad4e9da77); `check_fo7b_refunds` 29/0, `check_fo7b_c5_scope` 37/0, `check_fo7lk_lock_order` 16/0, `check_fo7t_trust` 66/0, `check_fo7t_money_out` 51/0, `check_pf12_walls` 110/0 (all exit 0).
 * `check_pf12_walls` caught a real fault at the first head: the poll's queue `client-money.card-poll` broke PF-14's job-name rule and **the API did not start**; renamed `client_money.card_poll`, tested, and the real `main.ts` starts ("Product Studio on http://localhost:4471").
@@ -39,6 +39,7 @@ R1.61 (Sign and pay by single-use link) and R1.57 (card payments) wait on one th
 
 ## CI fix (Lead 6, 3 Dec)
 * CI on 14964aa31 failed two sweeps, both in `card/payments.ts`: `check_pf23m_log_calls` DW1 (the log line held the reason's words) and `check_case_feed` (the audit entity was a ternary). Now `recordCard` answers a fixed `code` with each refusal (`NOT_RECORDED_CODES` in `invoices/money.ts`) and the log line holds that code only; the audit write is two calls with literal entities. No behaviour change otherwise. `check_pf23m_log_calls` 15/0, `check_case_feed` 42/0 (both failed before), `check_fo7c2b_card_event` 43/0 twice, `check_fo7c_card_payments` 43/0, `check_fo7c_pay_link` 52/0; tsc no new errors.
+* Then the fast check's UTC-day rule (LR-138) flagged `recordCard`'s `today = dayOf(now)` and `sendCardReceipt`'s `dayOf(this.clock.now())`: both now take `localDate(<firm's zone>, clock.now())` (`readFirmCalendar`, as `card/pay.ts` does). New test: a card paid at 03:30 UTC on 4 Dec (22:30 on 3 Dec in Toronto) is received on 3 Dec, pass and fail; the old `dayOf` put back fails both (mutation). `utc-day-check` ok; `check_fo7c2b_card_event` 45/0 twice; `check_fo7b_invoices` 108/0, `check_fo6j_sign_then_pay` 58/0, `check_fo7c_card_payments` 43/0, `check_fo7c_pay_link` 52/0, `check_pf23m_log_calls` 15/0, `check_case_feed` 42/0; tsc no new errors.
 
 ## Review and break
 * Round 1 at cdaf9b448: reviewer **Changes** (2 Important: own sales told to refund; another currency → 500 forever), breaker **2 Major, 4 Minor** (the same two, plus a removed account → 500, card-shaped numbers through the words filter, a staff key blocking the card, an unreadable account's paid event lost silently, a missing intent → 500). All fixed in ad4e9da77, each with a pass and a fail test.
