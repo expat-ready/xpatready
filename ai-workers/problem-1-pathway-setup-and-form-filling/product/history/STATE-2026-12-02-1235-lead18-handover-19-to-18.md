@@ -1,0 +1,8 @@
+# Moved from STATE.md word for word, 2 Dec 12:35 IST (Lead 18; STATE over 12 KB)
+
+## Hand-over Lead 19 -> Lead 18 (11:19 IST, P-446)
+* First for Lead 18: (1) #4607 (auto-labeller, A568) approved at 27dee5d70; read queue-gate.yml, check-label-guard.sh and check-queue-gate.sh, post "Lead read the diff: <full sha>", label it, merge ahead (P-214); its question is open. (2) #4497 (A540): fix lane session_01MXNda8YwPXga1NQqzNCaAr on the Changes at 192b20b60e (per-commit keep); on its fresh Approve: read, label, merge ahead (P-214), ETA ~13:00. (3) #4592: round 3 allowed 0ace8b4..2583036; on the Approve: "Lead read the diff:" + pr-gate label; it has a new question. (4) #4603 R1.1: lane told push the fix + FRESH reviewer (no round 4); then ready + label. (5) #4584: SLE R/Q over; read its question.
+* Open: cycle-plan.json for 2 Dec (records PR); nightly 1 Dec red, suites (9) run 46616452715; no item newly Works for 13.8 h, so send qa to the Built items; human sample R1.85/R1.86 due; CS-D1 (case documents onto FilesPort) needs a track (R1.66 Works waits on it); `brake` red on every PR (product-brake.py re-posts on #4381, status cap); ladder file stale since 08:19; WIP 21 vs P-745 14 (A563's 24 is the newer cap); weekly plan 84% at 10:58 (switch at 95%, A566).
+* Lanes waiting on the Lead (app view 11:07): QA-814 #4580 (body paste + 3 rulings), S1 shaping, AUD-3r rows, R1.98 Q1/Q2, resumable uploads part 2 (approvals.yml: founder OK), R1.36 idle. Founder question via the desk: a separate reviewer login (auto-labeller lane).
+* Lead 19's check 2129176c is deleted once Lead 18's CronList shows its own check.
+
