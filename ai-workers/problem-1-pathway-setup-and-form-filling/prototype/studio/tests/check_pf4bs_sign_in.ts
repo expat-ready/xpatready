@@ -1,5 +1,7 @@
 // PF-4bs part 2a (R1.5; concept r3 §2, approved 24 Nov on #3214): the sign-in page's two doors on the local stand-in,
-// every "Done when" line with a pass and a fail. A scratch database and a Nest app of PF-4's and PF-4b's classes with the
+// every "Done when" line with a pass and a fail. Part 2b: SignInPort's contract on both adapters, and the doors on the
+// Cognito adapter (cognito-sign-in.ts) over the recorded fake Cognito (tests/fixtures/pf4bs-cognito), with our guard
+// verifying the fake's access tokens (DW8). A scratch database and a Nest app of PF-4's and PF-4b's classes with the
 // local stand-ins, a test clock and a random sealing key. No network, no model call, US$0.
 //   tsx studio/tests/check_pf4bs_sign_in.ts
 import "reflect-metadata";
@@ -12,6 +14,9 @@ import { randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fakeMail } from "../ports/mail.ts";
+import { runContract } from "../ports/contracts/contract.ts";
+import { signInPortContract, type SignInHarness } from "../ports/contracts/sign-in-port.contract.ts";
+import { fakeSignIn, fromBase32, totpAt } from "./fixtures/pf4bs-cognito/fake-sign-in.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
 const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
@@ -54,6 +59,8 @@ const { PlatformSessionController, PlatformSignInController, PublicInvitationCon
 const SI = await import("../api/src/platform/identity/session/sign-in.ts");
 const { Secret } = await import("../api/src/platform/config/secret.ts");
 const { aesGcmSecretBox } = await import("../api/src/platform/secret-box/aes-gcm.ts");
+const { CognitoSignIn } = await import("../api/src/platform/identity/session/cognito-sign-in.ts");
+const { CognitoIdentity } = await import("../api/src/platform/identity/cognito.ts");
 const feature = (await import("../api/src/features/platform-staff-read.ts")).default;
 
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
@@ -67,8 +74,8 @@ const box = aesGcmSecretBox({ current: 1, keys: new Map([[1, new Secret("test ri
 const codeOf = (staffId: string, dt = 0) => SI.totp(port.secretOf(staffId), Math.floor((clock.now() + dt) / 30_000));
 const SAMPLE_PW = SI.LOCAL_SAMPLE_PASSWORD;
 
-const appOf = async (signIn: unknown, sealer: unknown) => {
-  const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
+const appOf = async (signIn: unknown, sealer: unknown, identity: unknown = local) => {
+  const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: identity }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
     { provide: IDENTITY_ADMIN_PORT, useValue: new LocalIdentityAdmin(() => clock.now()) }, { provide: MAIL_PORT, useValue: fakeMail() }, PlatformSession,
     { provide: SI.SIGN_IN_PORT, useValue: signIn }, { provide: SI.SIGN_IN_BOX, useValue: sealer }, SI.SignInDoor];
   @Module({ controllers: [PlatformIdentityController, PlatformSessionController, PlatformSignInController, PublicInvitationController] as never[], providers: providers as never[] }) class TestApp {}
@@ -290,6 +297,101 @@ try {
   const e1 = await callAt(off1.base, "POST", "/api/platform/session/sign-in", { body: {} }), e2 = await callAt(off1.base, "POST", "/api/platform/session/sign-in/code", { body: {} });
   ok("PF-4bs DW6 fail: not on the stand-in, the gate answers first, whatever the body: an empty body on either door → 503 SIGN_IN_NOT_SET_UP (never 422)", e1.status === 503 && e1.body.code === "SIGN_IN_NOT_SET_UP" && e2.status === 503 && e2.body.code === "SIGN_IN_NOT_SET_UP", [e1.status, e2.status]);
   ok("PF-4bs DW6 pass: RFC 6238's test vector (SHA-1, T = 59 s) gives 287082", SI.totp(Buffer.from("12345678901234567890"), Math.floor(59 / 30)) === "287082");
+
+  // ------------------------------------------- DW8: SignInPort's contract on both adapters (part 2b, P-606 (8))
+  const POOL = "ca-central-1_PF4bsTest", CLIENT = "pf4bsclient0123456789", KEYS = { accessKeyId: "AKIDPF4BSTESTONLY", secretAccessKey: "pf4bs-made-up-secret-not-a-key" };
+  const personOf = (staffId: string) => ({ staffId, firmId: "00000000-0000-4000-8000-000000000001", firmKey: "contract-firm", active: true, locked: false });
+  let who = 0;
+  const localHarness = (): SignInHarness => {
+    const p = new SI.LocalSignIn(randomBytes(32), () => clock.now());
+    return { port: p, advance: (ms) => { clock.t += ms; },
+      fresh: async () => ({ email: `contract.local${++who}@example.com`, password: SAMPLE_PW, person: personOf(`00000000-0000-4000-8000-${String(++who).padStart(12, "0")}`) }),
+      code: (w) => SI.totp(p.secretOf(w.person.staffId), Math.floor(clock.now() / 30_000)) };
+  };
+  const cognitoHarness = (): SignInHarness => {
+    const f = fakeSignIn(POOL, CLIENT, () => clock.now()), p = new CognitoSignIn({ userPoolId: POOL, clientId: CLIENT, mfaRequired: true }, { requestHandler: f.requestHandler as never, credentials: KEYS });
+    return { port: p, advance: (ms) => { clock.t += ms; },
+      fresh: async () => { const email = `contract.cognito${++who}@example.com`, password = `Contract-${randomBytes(6).toString("hex")}`; f.add(email, password); return { email, password, person: personOf(`00000000-0000-4000-8000-${String(who).padStart(12, "0")}`) }; },
+      code: (w, key) => key ? totpAt(fromBase32(key), Math.floor(clock.now() / 30_000)) : f.code(w.email) };
+  };
+  await runContract(signInPortContract, "LocalSignIn", localHarness, ok);
+  await runContract(signInPortContract, "CognitoSignIn", cognitoHarness, ok);
+  nextWindow();
+
+  // ------------------------------------- DW8: the doors on the Cognito adapter (recorded fake Cognito, our guard)
+  const fake = fakeSignIn(POOL, CLIENT, () => clock.now());
+  const cogId = new CognitoIdentity({ userPoolId: POOL, clientId: CLIENT, mfaRequired: true }); cogId.cacheJwks(fake.jwks as never);
+  const cogPort = new CognitoSignIn({ userPoolId: POOL, clientId: CLIENT, mfaRequired: true }, { requestHandler: fake.requestHandler as never, credentials: KEYS, serverName: "studio.example.test" });
+  const cog = await appOf(cogPort, box, cogId); apps.push(cog.nest);
+  const cCall = (method: string, path: string, o: { token?: string; body?: unknown; from?: string } = {}) => callAt(cog.base, method, path, o);
+  const cSignIn = (email: string, password: string, from: string = addr()) => cCall("POST", "/api/platform/session/sign-in", { body: { email, password }, from });
+  const cCode = (attempt: string, c: string, from: string = addr()) => cCall("POST", "/api/platform/session/sign-in/code", { body: { attempt, code: c }, from });
+  const C = { id: O.id, email: O.email }, C_PW = `Cognito-${randomBytes(9).toString("base64url")}`;
+  const cUser = fake.add(C.email, C_PW);
+  sql(`update platform_staff set identity_subject = '${cUser.sub}' where id = '${C.id}'`);
+  const answers: string[] = [];   // every door answer body, scanned for Cognito's Session and the password
+  const keep = (r: Res) => { answers.push(JSON.stringify(r.body)); return r; };
+  clock.t += 2_000;
+  const cLines = audits("platform.staff.sign_in", C.id), from1 = "203.0.113.201";
+  const cFirst = keep(await cSignIn(C.email, C_PW, from1));
+  const init = fake.seen.find((x) => x.op === "AdminInitiateAuth");
+  ok("PF-4bs DW8 pass (part 2b): AdminInitiateAuth is asked with ADMIN_USER_PASSWORD_AUTH, the email as USERNAME and ContextData naming the caller's address (the load balancer's hop)",
+    init?.body.AuthFlow === "ADMIN_USER_PASSWORD_AUTH" && init.body.AuthParameters?.USERNAME === C.email && init.body.ContextData?.IpAddress === from1 && /Credential=AKIDPF4BSTESTONLY\//.test(String(init.headers.authorization)), init?.body.ContextData);
+  ok("PF-4bs DW8 pass: a first Cognito sign-in → 200 step set-up, Cognito's key (AssociateSoftwareToken) as text and the otpauth:// link",
+    cFirst.status === 200 && cFirst.body.step === "set-up" && /^[A-Z2-7]{32}$/.test(cFirst.body.key) && cFirst.body.otpauth?.includes(`secret=${cFirst.body.key}`) && fake.seen.some((x) => x.op === "AssociateSoftwareToken"), cFirst.body);
+  ok("PF-4bs DW8 pass: the sealed attempt, holding Cognito's 1,000-character Session, is under the doors' 2000-character cap", typeof cFirst.body.attempt === "string" && cFirst.body.attempt.length < 2000, cFirst.body.attempt?.length);
+  const keyCode = (steps = 0) => totpAt(fromBase32(cFirst.body.key), Math.floor(clock.now() / 30_000) + steps);
+  const cBad = keep(await cCode(cFirst.body.attempt, String((Number(keyCode()) + 500_000) % 1_000_000).padStart(6, "0")));
+  ok("PF-4bs DW8 fail: a wrong code on set-up → 401 CODE_REFUSED, and the attempt still works", cBad.status === 401 && cBad.body.code === "CODE_REFUSED", cBad.body);
+  const cDone = keep(await cCode(cFirst.body.attempt, keyCode()));
+  const cTok = String(cDone.body.token), cMe = await cCall("GET", "/api/platform/me", { token: cTok });
+  ok("PF-4bs DW8 pass: the right code finishes set-up (VerifySoftwareToken, then MFA_SETUP) → Cognito's access token, which our guard accepts (/api/platform/me 200 as that person), and the sign-in is recorded with one audit line",
+    cDone.status === 200 && typeof cDone.body.token === "string" && cDone.body.expiresIn === 3600 && cMe.status === 200 && cMe.body.staffId === C.id && audits("platform.staff.sign_in", C.id) === cLines + 1
+      && ["VerifySoftwareToken", "AdminRespondToAuthChallenge"].every((op) => fake.seen.some((x) => x.op === op)), [cDone.status, cMe.status, cMe.body?.staffId, audits("platform.staff.sign_in", C.id) - cLines]);
+  ok("PF-4bs DW8 pass: neither the refresh token nor the ID token leaves the door", !("refreshToken" in cDone.body) && !JSON.stringify(cDone.body).includes("refresh.") && !JSON.stringify(cDone.body).includes("id."), Object.keys(cDone.body));
+  clock.t += 31_000;
+  const cAgain = keep(await cSignIn(C.email, C_PW));
+  ok("PF-4bs DW8 pass: once set up, the next Cognito sign-in asks for the code only (SOFTWARE_TOKEN_MFA, no key)", cAgain.status === 200 && cAgain.body.step === "code" && !("key" in cAgain.body), cAgain.body);
+  const cWrong = keep(await cCode(cAgain.body.attempt, String((Number(fake.code(C.email)) + 500_000) % 1_000_000).padStart(6, "0")));
+  ok("PF-4bs DW8 fail: a wrong code (CodeMismatchException) → 401 CODE_REFUSED", cWrong.status === 401 && cWrong.body.code === "CODE_REFUSED", cWrong.body);
+  const cOk = keep(await cCode(cAgain.body.attempt, fake.code(C.email))), firstOff = await cCall("GET", "/api/platform/me", { token: cTok });
+  ok("PF-4bs DW8 pass (AG-1-55): the right code on the same attempt signs in, and the earlier Cognito session ends (its token → 401)", cOk.status === 200 && firstOff.status === 401, [cOk.status, firstOff.body]);
+  const cW = keep(await cSignIn(C.email, `${C_PW}x`)), cU = keep(await cSignIn("nobody.cognito@example.com", C_PW));
+  ok("PF-4bs DW8 fail: a wrong password (NotAuthorizedException) and an unknown email get the same 401 SIGN_IN_REFUSED body",
+    cW.status === 401 && cU.status === 401 && cW.body.code === "SIGN_IN_REFUSED" && JSON.stringify(cW.body) === JSON.stringify(cU.body), [cW.body, cU.body]);
+  const stranger = `stranger.${process.pid}@example.com`; fake.add(stranger, C_PW);
+  const seenBefore = fake.seen.length, cS = keep(await cSignIn(stranger, C_PW));
+  ok("PF-4bs DW8 fail: a person Cognito knows who is not a staff member here → the same 401, after Cognito was asked (an unknown email costs the same round trip)",
+    cS.status === 401 && cS.body.code === "SIGN_IN_REFUSED" && fake.seen.length === seenBefore + 1, [cS.body, fake.seen.length - seenBefore]);
+  clock.t += 31_000;
+  const cLate = keep(await cSignIn(C.email, C_PW)); clock.t += SI.ATTEMPT_MS + 1;
+  const cLateCode = keep(await cCode(cLate.body.attempt, fake.code(C.email)));
+  ok("PF-4bs DW8 fail: an attempt older than the client's AuthSessionValidity (15 minutes) → 401 ATTEMPT_EXPIRED", cLateCode.status === 401 && cLateCode.body.code === "ATTEMPT_EXPIRED", cLateCode.body);
+  const cT = keep(await cSignIn(C.email, C_PW)), seenT = fake.seen.length;
+  const cTampered = keep(await cCode(`${cT.body.attempt.slice(0, -4)}AAAA`, fake.code(C.email)));
+  ok("PF-4bs DW8 fail: a tampered sealed attempt → 401 SIGN_IN_REFUSED, Cognito not asked", cTampered.status === 401 && cTampered.body.code === "SIGN_IN_REFUSED" && fake.seen.length === seenT, [cTampered.body, fake.seen.length - seenT]);
+  fake.failNext({ status: 400, type: "NotAuthorizedException", message: "Invalid session for the user, session is expired." });
+  const cEnded = keep(await cCode(cT.body.attempt, fake.code(C.email)));
+  ok("PF-4bs DW8 fail: a Session Cognito has ended (NotAuthorizedException on the code) → 401 ATTEMPT_EXPIRED \"Start again\"", cEnded.status === 401 && cEnded.body.code === "ATTEMPT_EXPIRED", cEnded.body);
+  nextWindow();
+  fake.withoutMfa();
+  const noMfa = keep(await cSignIn(C.email, C_PW)); fake.withoutMfa(false);
+  ok("PF-4bs DW8 fail (P-567): a pool that gives tokens on the password alone → 503 TWO_STEP_REQUIRED, and no token leaves", noMfa.status === 503 && noMfa.body.code === "TWO_STEP_REQUIRED" && !("token" in noMfa.body), noMfa.body);
+  fake.challengeNext("NEW_PASSWORD_REQUIRED");
+  const temp = keep(await cSignIn(C.email, C_PW));
+  ok("PF-4bs DW8 fail: any other challenge (a temporary password, NEW_PASSWORD_REQUIRED) → 401 SIGN_IN_REFUSED", temp.status === 401 && temp.body.code === "SIGN_IN_REFUSED", temp.body);
+  // The SDK tries a throttled call once more (maxAttempts 2), so Cognito stays busy for both tries.
+  for (let i = 0; i < 2; i++) fake.failNext({ status: 400, type: "TooManyRequestsException", message: `Rate exceeded for ${C.email}` });
+  const busy = keep(await cSignIn(C.email, C_PW));
+  ok("PF-4bs DW8 fail: Cognito busy (TooManyRequestsException) → 503 SIGN_IN_PROVIDER_BUSY in our words, never Cognito's message", busy.status === 503 && busy.body.code === "SIGN_IN_PROVIDER_BUSY" && !JSON.stringify(busy.body).includes("Rate exceeded"), busy.body);
+  const notReady = new CognitoSignIn({ userPoolId: null, clientId: null, mfaRequired: true });
+  let nr: unknown = null; try { await notReady.password(C.email, C_PW, null); } catch (e) { nr = (e as { getResponse?: () => { code?: string } }).getResponse?.().code; }
+  ok("PF-4bs DW8 fail: with no pool or app client the adapter answers 503 SIGN_IN_NOT_SET_UP before any call", nr === "SIGN_IN_NOT_SET_UP" && notReady.ready === false, nr);
+  const sessionsSeen = [...new Set(fake.seen.flatMap((x) => [x.body.Session]).filter((v): v is string => typeof v === "string"))];
+  const inAudit = (v: string) => sql(`select count(*) from audit_event where detail::text like '%${v.slice(0, 64)}%' or summary like '%${v.slice(0, 64)}%'`) !== "0";
+  ok("PF-4bs DW8 pass: the password and Cognito's Sessions appear in no answer, nothing this process printed, and no audit line",
+    sessionsSeen.length > 3 && ![C_PW, ...sessionsSeen].some((v) => answers.some((a) => a.includes(v)) || printed.includes(v) || inAudit(v)), sessionsSeen.length);
+  nextWindow();
 
   // ---------------------------------------------------------------------------- DW7: the password in no output
   ok("PF-4bs DW7 pass: the password appears in nothing this process printed, and in no audit line",

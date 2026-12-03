@@ -134,7 +134,7 @@ export class CognitoSignIn implements SignInPort {
       }
       const access = result?.AccessToken;
       if (typeof access !== "string" || !access) return odd();
-      return { ok: true, username: a.username, token: access, expiresIn: typeof result.ExpiresIn === "number" && result.ExpiresIn > 0 ? result.ExpiresIn : 3600 };
+      return { ok: true, username: a.username, token: access, expiresIn: typeof result?.ExpiresIn === "number" && result.ExpiresIn > 0 ? result.ExpiresIn : 3600 };
     } catch (e) {
       if (!(e instanceof Said)) throw e;
       return { ok: false, why: e.said === "NotAuthorizedException" ? "expired" : "code" };
