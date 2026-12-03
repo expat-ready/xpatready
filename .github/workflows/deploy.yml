@@ -113,7 +113,7 @@ jobs:
           tags=(-t "$reg/xr-staging-studio:$tag")
           [ -z "$PRODUCTION_ROLE" ] || tags+=(-t "$reg/xr-production-studio:$tag")
           docker buildx build --pull --provenance=false --platform linux/amd64 -f "$STUDIO/Dockerfile" \
-            "${tags[@]}" --push "$STUDIO"
+            "${tags[@]}" --push .   # the context is the repository root, as the Dockerfile's header says (run 47111325904 failed on "$STUDIO": its COPY paths start at the root)
           s=$(aws ecr describe-images --repository-name xr-staging-studio --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text)
           printf '%s' "$s" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::no digest for $tag in xr-staging-studio"; exit 1; }
           p="$s"
