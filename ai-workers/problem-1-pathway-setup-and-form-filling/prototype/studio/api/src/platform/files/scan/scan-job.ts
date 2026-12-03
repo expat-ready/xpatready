@@ -14,17 +14,24 @@
 //    part 3.
 // The state change is one conditional update (only from SCANNING or SCAN_PENDING), so two runs at once change the file,
 // call onClean and write the event once.
+// 5. PF-F3 part 4 (AG-9-21, SA-8-36): in that same quarantine transaction, after the event, the uploader's door hears it
+//    (its onQuarantined, with the event's payload) and each active Owner of the firm gets one notice (NotificationPort,
+//    kind file-quarantined, item the file: ids only), unless that Owner switched off in-app notices for NEEDS_YOU (the
+//    port's own rule, AG-16 §3.3: every sender respects the switch; the quarantine still commits and the others are told). The conditional update makes it once per file; another firm's
+//    Owners are never asked (the firm's own scope and its firm id). A notice that cannot be written rolls the quarantine
+//    back like a failed onClean (rule 4): the file stays waiting and is retried, never served.
 // 4. Nothing is left SCANNING for good (review round 1, I-1): a state write that fails (the door's onClean throws, the
 //    database refuses) counts as an ERROR (rule 3), and a file still SCANNING an hour after it was stored (its job died
 //    before any write: a crash, the database down through pg-boss's own retries) is queued again by the sweep, once an
 //    hour, under a key of that hour. Fresh and stale files are taken in separate batches, so stuck files never crowd out
 //    new uploads.
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import type { JobPort } from "../../../../../ports/jobs.ts";
+import { NOTIFICATION_KIND, type NotificationPort } from "../../../../../ports/notifications.ts";
 import type { ScanPort, ScanVerdict } from "../../../../../ports/scan.ts";
 import { SignatureName } from "../../../../../ports/scan.ts";
 import { FILE_EVENT, FileQuarantined } from "../../../../../ports/events/files.ts";
-import { asBypass, touchEachFirm, withFirm } from "../../firm-scope.ts";
+import { asBypass, firmScope, touchEachFirm, withFirm } from "../../firm-scope.ts";
 import { logPort } from "../../observability/log.ts";
 import type { ScannedFile, UploadDoors } from "../uploads/doors.ts";
 import { SCAN_SWEEP_USE } from "./scan.bypass.ts";
@@ -45,7 +52,8 @@ export const scanJobKey = (fileId: string, attempt: number | string) => `pff3-sc
 /** Rule 4's key: one per file and UTC hour (`h2026120203`). */
 export const staleScanKey = (fileId: string, at: number) => scanJobKey(fileId, `h${new Date(at).toISOString().slice(0, 13).replace(/[-T]/g, "")}`);
 
-export type ScanJobDeps = { db: PrismaClient; scan: ScanPort; doors: UploadDoors; jobs: Pick<JobPort, "enqueue" | "schedule">; now: () => number };
+/** `notifications`: NotificationPort's real adapter (NOTIFICATION_PORT); none bound, no Owner notice (rule 5). */
+export type ScanJobDeps = { db: PrismaClient; scan: ScanPort; doors: UploadDoors; jobs: Pick<JobPort, "enqueue" | "schedule">; now: () => number; notifications?: NotificationPort<Prisma.TransactionClient> | null };
 export type ScanOutcome = { state: "CLEAN" | "QUARANTINED" | "SCAN_PENDING" | "SCANNING"; changed: boolean; retryQueued?: boolean } | { state: "GONE"; changed: false };
 
 export class ScanJob {
@@ -105,7 +113,12 @@ export class ScanJob {
           : await tx.platFile.updateMany({ where: { id: row.id, firmId, scanState: { in: [...WAITING] } }, data: { scanState: "QUARANTINED", scannedAt: at, signatureName: verdict.name } });
         if (n.count !== 1) return false;
         if (verdict.verdict === "CLEAN") await this.d.doors.get(file.door)?.onClean?.(tx, file);
-        else await tx.moduleEvent.create({ data: { firmId, type: FILE_EVENT.FILE_QUARANTINED, subjectId: file.id, payload: FileQuarantined.parse({ fileId: file.id, firmId: file.firmId, door: file.door, key: file.key, signatureName: verdict.name }) } });
+        else {
+          const event = FileQuarantined.parse({ fileId: file.id, firmId: file.firmId, door: file.door, key: file.key, signatureName: verdict.name });
+          await tx.moduleEvent.create({ data: { firmId, type: FILE_EVENT.FILE_QUARANTINED, subjectId: file.id, payload: event } });
+          await this.d.doors.get(file.door)?.onQuarantined?.(tx, event);   // rule 5
+          await this.#tellOwners(tx, firmId, file.id);
+        }
         return true;
       }); } catch (e) {
         // Rule 4: the write failed (the door's onClean, the database): an ERROR, so a retry is queued; never CLEAN.
@@ -115,6 +128,13 @@ export class ScanJob {
       if (changed && verdict.verdict === "INFECTED") logPort.warn("file_quarantined", { firmId });
       return { state: verdict.verdict === "CLEAN" ? "CLEAN" : "QUARANTINED", changed };
     });
+  }
+
+  /** Rule 5: one notice to each active Owner of the file's firm (SA-8-36), in the quarantine's transaction. */
+  async #tellOwners(tx: Prisma.TransactionClient, firmId: string, fileId: string) {
+    if (!this.d.notifications) return;
+    const owners = await tx.platformStaff.findMany({ where: firmScope(firmId, { status: "ACTIVE" as const, grants: { some: { firmId, role: "OWNER" as const, endedAt: null } } }), select: { id: true }, orderBy: { id: "asc" } });
+    for (const o of owners) await this.d.notifications.notify(tx, { staffId: o.id }, NOTIFICATION_KIND.FILE_QUARANTINED, { kind: "file", id: fileId });
   }
 
   /** Rule 3: the next try first (while one is left), then SCAN_PENDING. */

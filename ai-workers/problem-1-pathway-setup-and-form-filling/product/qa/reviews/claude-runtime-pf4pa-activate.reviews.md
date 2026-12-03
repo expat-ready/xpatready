@@ -10,4 +10,4 @@ Checks on 0ebca4929 (the product code is unchanged since): `check_pf4pa_activati
 
 This file and the PR body file are records only: the product-code verdict is round 2's; this commit adds no product code.
 
-Hand-over: the draft PR is not open (refused on 2 Dec: auto mode classifier, [Undermining Oversight]); once AGENTS.md rule 1's clarification is on main, the lane retries opening it from `claude-runtime-pf4pa-activate.pr-body.md`, then posts `Reviewer: Approve <head sha>` and marks it ready on green checks.
+Hand-over (updated 3 Dec by PF-4pa part 2's lane): the PR was opened as #4656 and merged on 3 Dec (head 36de31fd3); part 2, sign-in with a password, follows on its own PR.
