@@ -43,6 +43,7 @@ Checks on d4f854a1f (isolated copy, live AI off):
 * `check_fo7c_pay_link.ts` 52/0, `check_fo7r_statement.ts` 46/0, `check_pfr1_reports.ts` 72/0, `check_r196_plans.ts` 40/0, `check_fo7t_trust.ts` 66/0;
 * tsc: no new errors;
 * `utc-day-check.py`: ok.
+* Fresh review round 3 (I1): the invoice date (`issuedOn`) and the list's issued-from/to filters now count the firm's day too (02de3bff2). For a "Due on receipt" invoice, the invoice date and the due date are the same day. Two I7 lines check this; both failed on the old code, which gave issued 2026-12-03, due 2026-12-02. Reviewer round 4: **Approve 02de3bff253bd00091fffd6c615d13f3de215ee6**, with nothing open (`review-fo7s3b-p1d-4.md`).
 
 Left out, on the UTC day still (writes, not status reads): record payment, credit notes, refunds, payment plans, write-offs, trust Pay from trust and refunds, To move dates. They need an X-row from the Lead.
 ---
