@@ -128,7 +128,7 @@ export class AtRiskMarks {
     // A boolean's from and to are kept as themselves on the line (settings.ts asDetail), never as JSON pieces.
     const lines = await this.p.db.$queryRaw<{ at: Date; to: unknown }[]>`select e.at, e.detail -> 'to' as to from audit_event e
       where e.firm_id = ${firmId}::uuid and e.action = 'platform.setting.change' and e.entity = 'platform_firm_setting'
-        and e.entity_key = ${`${firmId}:${AT_RISK_MARKS.key}`} order by e.at, e.id`;
+        and e.entity_key = ${`${firmId}:${AT_RISK_MARKS.key}`} order by e.seq nulls last, e.at, e.id`;   // commit order: the firm's audit chain (AUD-1c), review round 2 R2-1
     const changes = lines.filter((c): c is { at: Date; to: boolean } => typeof c.to === "boolean");
     return (at) => { let v = AT_RISK_MARKS.default; for (const c of changes) { if (c.at > at) break; v = c.to; } return v; };
   }

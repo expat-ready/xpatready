@@ -187,6 +187,15 @@ try {
   ok("PF-121 S5b pass: a deadline missed while on is marked even when the switch went off and on again before the sweep ran", markCount(mR) === 1 && eventCount(mR) === 1);
   ok("PF-121 S5b fail: a deadline missed in the minutes the switch was off is not marked, though it is on again at the sweep", markCount(mW) === 0 && eventCount(mW) === 0);
   ok("PF-121 S5b pass: a deadline is missed at midnight in the firm's zone, not UTC's: on at 03:00Z, missed at 05:00Z, marked (review round 1 N4)", markCount(mZ) === 1 && eventCount(mZ) === 1);
+  // Code Review f-0868852b: the list leaves out a cancelled step's mark and a closed case; the marks themselves stay.
+  const before = await asA(() => sw.atRisk(OWNER_A));
+  sql(`update case_milestone set cancelled_at = now(), cancelled_by = 'staff:${REP}', cancel_reason = 'wrong due date' where id = '${m1}'`);
+  sql(`set session_replication_role = replica; update runtime_case set status = 'CLOSED', closed_at = now(), close_outcome = 'CLOSED_BY_STAFF', closed_reason = 'test' where id = '${cR}'`);
+  const after = await asA(() => sw.atRisk(OWNER_A)), c1After = after.cases.find((c) => c.caseId === c1);
+  ok("PF-121 S5c pass: before a cancel and a close, the list holds the case's two marks and the case with the two newest marks",
+    before.cases.find((c) => c.caseId === c1)?.marks.length === 2 && before.cases.some((c) => c.caseId === cR), before);
+  ok("PF-121 S5c fail: a step cancelled as a wrong due date no longer lists its mark, and a closed case is not listed; both marks stay in the table",
+    c1After?.marks.map((m) => m.milestoneId).join() === mToday && !after.cases.some((c) => c.caseId === cR) && markCount(m1) === 1 && markCount(mR) === 1, after);
 
   // ---------------------------------------------------------------- S6: marks do not depend on Escalation; firm B's own switch
   await asA(() => sw.change(OWNER_A, "escalation", { on: false }));

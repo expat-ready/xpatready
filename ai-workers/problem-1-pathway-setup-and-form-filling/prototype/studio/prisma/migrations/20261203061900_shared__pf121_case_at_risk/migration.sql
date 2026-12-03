@@ -29,7 +29,7 @@ CREATE UNIQUE INDEX "case_at_risk_milestone_id_key" ON "case_at_risk"("milestone
 -- CreateIndex
 CREATE INDEX "case_at_risk_firm_id_case_id_idx" ON "case_at_risk"("firm_id", "case_id");
 
--- AddForeignKey (no Prisma relation: case-at-risk.prisma stays its own file)
+-- AddForeignKey
 ALTER TABLE "case_at_risk" ADD CONSTRAINT "case_at_risk_case_id_fkey" FOREIGN KEY ("case_id") REFERENCES "runtime_case"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE "case_at_risk" ADD CONSTRAINT "case_at_risk_milestone_id_fkey" FOREIGN KEY ("milestone_id") REFERENCES "case_milestone"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 

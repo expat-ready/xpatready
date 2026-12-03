@@ -79,6 +79,7 @@ model Case {
   reviewChecks      ReviewCheck[]       // C8.3
   decisions         CaseDecision[]      // CS-C1a
   milestones        CaseMilestone[]     // CS-DL3 part 1
+  atRisk            CaseAtRisk[]        // PF-121 part 1
   closedFromStage   CaseStage?          @relation("CaseClosedFromStage", fields: [closedFromStageId], references: [id], onDelete: NoAction)
   /// CS-K1: firm-matched by the key (always) and by the platform firm id (once both are filled: CS-W1 part 1 leaves it null).
   client            CaseClient          @relation("CaseClient", fields: [clientId, workspaceId, firmKey], references: [id, workspaceId, firmKey], onDelete: Restrict, onUpdate: Restrict)
@@ -511,6 +512,8 @@ model CaseMilestone {
   idempotencyFingerprint String? @map("idempotency_fingerprint") @db.VarChar(64)
 
   case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  /// PF-121 part 1: its at-risk mark, once its due date passed while the firm's At-risk marks switch was on.
+  atRisk CaseAtRisk?
 
   @@unique([caseId, idempotencyKey])
   @@index([firmId, caseId])

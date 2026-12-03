@@ -51,14 +51,16 @@ export class FirmSwitches {
     return { name, label: d.label, on: b.data.on, changed: before !== b.data.on, words: d.words, canChange: true };
   }
 
-  /** GET /api/runtime/at-risk: the cases the person may see that carry an at-risk mark, newest mark first; refused while
-   *  At-risk marks is off (409 FEATURE_OFF: the case list's filter is not offered). */
+  /** GET /api/runtime/at-risk: the open cases the person may see that carry an at-risk mark on a step still standing,
+   *  newest mark first; refused while At-risk marks is off (409 FEATURE_OFF: the case list's filter is not offered). A
+   *  mark is never deleted (the case's history keeps it), but a step cancelled as a wrong due date (CS-DL3) no longer puts
+   *  its case on this list, and neither does a closed case (Code Review f-0868852b). */
   async atRisk(s: StaffContext) {
     await requireOn(this.db, s.firmId, "at-risk-marks");
     const scope = await caseScope(this.db, { firmId: s.firmId, staffId: s.staffId, keys: s.keys });
-    const visible = await this.db.case.findMany({ where: caseScopeWhere(scope), select: { id: true, caseNumber: true } });
+    const visible = await this.db.case.findMany({ where: { AND: [caseScopeWhere(scope), { status: "OPEN" }] }, select: { id: true, caseNumber: true } });
     const numbers = new Map(visible.map((c) => [c.id, c.caseNumber]));
-    const marks = numbers.size ? await this.db.caseAtRisk.findMany({ where: { firmId: s.firmId, caseId: { in: [...numbers.keys()] } }, orderBy: [{ markedAt: "desc" }, { id: "asc" }] }) : [];
+    const marks = numbers.size ? await this.db.caseAtRisk.findMany({ where: { firmId: s.firmId, caseId: { in: [...numbers.keys()] }, milestone: { cancelledAt: null } }, orderBy: [{ markedAt: "desc" }, { id: "asc" }] }) : [];
     const cases = new Map<string, { caseId: string; caseNumber: string | null; marks: { milestoneId: string; dueOn: string; markedAt: string }[] }>();
     for (const m of marks) {
       const c = cases.get(m.caseId) ?? { caseId: m.caseId, caseNumber: numbers.get(m.caseId) ?? null, marks: [] };

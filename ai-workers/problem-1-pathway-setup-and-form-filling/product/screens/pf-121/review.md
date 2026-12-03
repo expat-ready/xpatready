@@ -61,3 +61,38 @@
 * Escalation stays inert until AG-11, per the Lead's ruling; part 2 (screens) is the second PR.
 
 Reviewer: Changes 463ffd5e2dda8935af4575907767674222df57b4
+
+---
+
+# Round 2 (diff only: `git diff 463ffd5e2..affb3da89`)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+* Read only the diff since round 1's head, which includes f51942190 (sweep limit from `localDate("Pacific/Kiritimati", clock.now())`, `isoDay`; read in round 1, nothing raised).
+* `tests/check_pf121_switches.ts` at affb3da89: **35/35 passed**.
+
+## Round 1 findings
+* **1 (Important, missed while on lost on a change before the sweep): fixed, root cause.**
+  * `AtRiskMarks.switchAt` (`api/src/case-deadlines/at-risk.ts:127-134`) replays the switch's `platform.setting.change` lines: default on, then each line's `to` from its `at`. `markFirm` (`:112-123`) marks a step only if the value at its missed instant (next-day midnight in the firm's zone) was on, whatever the switch is now.
+  * S5b proves both sides. `mR`: missed while on, then off and on before the sweep → marked. `mW`: missed in the minutes it was off, on again at the sweep → not marked. Either fails on the round-1 code.
+* **2 (Nit, Owner/Admin pairs): fixed.** The new S2 test runs the other two pairs (Admin × At-risk marks, Owner × Escalation) and checks the actor and the line count.
+* **3 (Nit, visibility untested): fixed.** An own-cases-only officer gets none, then exactly c1 once on its team. The `Array.isArray` assertion is gone.
+* **4 (Nit, zone boundary): fixed.** `mZ`: switched on at 03:00Z on 27 Feb, missed at 05:00Z (Toronto midnight) → marked. A UTC-midnight version would read it as missed while off (00:00Z) and fail.
+* **5 (Pre-existing, `changed_at` on an unchanged save):** no longer matters here; the sweep no longer reads `changed_at`. Stays logged for a later row.
+
+## Checked in the new code
+* **Firm scoping under the PF-12 walls:** `audit_event` has no row wall by design (`tests/check_pf12_walls.ts:41`). The query filters `e.firm_id = firmId` and `entity_key = firmId:case.at_risk_marks`, so one firm's lines never decide another's. The app role already reads `audit_event` the same way (AUD-4, `platform/audit/firm-read/service.ts:136,162`).
+* **A line whose `to` is not a boolean:** filtered out (`:132`), so it never counts as on. PF-3 keeps a boolean's `to` as itself (`settings.ts` `asDetail`), never as JSON pieces, so real lines are always booleans.
+* **The demo reset's lines** (`by: system`, with a reason) carry a boolean `to` and are replayed like any change, which is right: they change the stored value.
+
+## Round 2 finding
+### R2-1. Nit: change order is the transaction's start time, not its commit order (ordering race)
+* `api/src/case-deadlines/at-risk.ts:131` (`order by e.at, e.id`). `audit_event.at` defaults to `now()` (the transaction's start, `prisma/schema/audit.prisma:24`).
+* **Scenario:** two staff save opposite values within milliseconds. The later-started transaction takes the setting row's lock first. The earlier-started one commits last, so its value is the one stored. The replay orders by `at` and ends on the other value, so the replay and the stored switch disagree until the next change.
+* Equal `at` (one transaction) falls back to a random uuid `id`; the route never writes twice in one transaction.
+* Not Important: it needs two opposite saves in the same instant, and it only shifts which deadlines in that instant are marked.
+* **Fix:** order by AUD-1c's commit-order `seq` (`order by e.seq nulls last, e.at, e.id`; the lines share one chain key per firm), or take a `select … for update` on the setting row before `writeSetting` so start order equals commit order.
+
+Nothing else new in the diff.
+
+Reviewer: Approve affb3da89a75156714edfd66884c8c847b104973
