@@ -32,25 +32,25 @@ table{width:100%;border-collapse:collapse;background:var(--raised)}th,td{text-al
 <div class="cap">Frame 1 — Console, Maintenance page, ON (Platform Owner)</div>
 <div class="frame">
  <div class="top"><b>ExpatReady console</b><span class="muted">Platform Owner (sample) &nbsp; <button class="btn">Sign out</button></span></div>
- <div class="band" role="status"><span>▲ <b>Maintenance is ON</b> · firms and clients see the maintenance page · estimated end Thu 3 Dec, 02:00 IST</span><a href="#" style="color:var(--link)">Open Maintenance</a></div>
+ <div class="band" role="status"><span>▲ <b>Maintenance is ON</b> · firms and clients see the maintenance page · estimated end 2 Dec, 20:30 UTC</span><a href="#" style="color:var(--link)">Open Maintenance</a></div>
  <div class="cols"><nav class="menu"><a href="#">Firms</a><a href="#">Support</a><p>Privacy</p><a href="#">Breaches</a><a href="#">Requests</a><a href="#">Holds</a><p>Platform</p><a class="on" href="#">Maintenance</a></nav>
  <main><div class="path">ExpatReady console › Maintenance</div>
   <div class="head"><h1 style="font-size:20px">Maintenance mode <span class="pill on">▲ ON</span></h1><span><button class="btn">Change message or end</button> <button class="btn primary">Turn off maintenance</button></span></div>
   <div class="card"><h2 style="font-size:16px">In force now</h2><dl>
    <dt>English</dt><dd>We are upgrading ExpatReady. Your work is saved. We expect to be back by 2:00 a.m. IST.</dd>
    <dt>French (Sample)</dt><dd lang="fr">Nous mettons ExpatReady à niveau. Votre travail est enregistré. Retour prévu vers 2 h 00 (IST).</dd>
-   <dt>Estimated end</dt><dd>Thu 3 Dec, 02:00 IST</dd><dt>Since</dt><dd>Thu 3 Dec, 00:30 IST, by Platform Owner (sample)</dd><dt>Reason</dt><dd>Database upgrade (sample)</dd></dl></div>
+   <dt>Estimated end</dt><dd>2 Dec, 20:30 UTC</dd><dt>Since</dt><dd>2 Dec, 19:00 UTC, by Platform Owner (sample)</dd><dt>Reason</dt><dd>Database upgrade (sample)</dd></dl></div>
   <h2 style="font-size:16px;margin:4px 0 8px">History</h2>
   <table><tr><th>When</th><th>Change</th><th>By</th><th>Reason</th><th>English message</th><th>End</th></tr>
-   <tr><td>3 Dec 00:30</td><td>▲ ON</td><td>Platform Owner (sample)</td><td>Database upgrade (sample)</td><td>We are upgrading ExpatReady…</td><td>02:00</td></tr>
-   <tr><td>28 Nov 23:10</td><td>○ OFF</td><td>Platform Owner (sample)</td><td>Done (sample)</td><td>—</td><td>—</td></tr></table>
+   <tr><td>2 Dec 19:00 UTC</td><td>▲ ON</td><td>Platform Owner (sample)</td><td>Database upgrade (sample)</td><td>We are upgrading ExpatReady…</td><td>20:30 UTC</td></tr>
+   <tr><td>28 Nov 17:40 UTC</td><td>○ OFF</td><td>Platform Owner (sample)</td><td>Done (sample)</td><td>—</td><td>—</td></tr></table>
  </main></div></div>
 
 <div class="cap">Frame 2 — Console, Turn on dialog with preview (BR-3), one field error from the 422</div>
 <div class="frame"><main><h2 style="font-size:18px;margin-bottom:12px">Turn on maintenance</h2><div class="dialog"><div class="f">
  <div class="field"><label>English message</label><div class="input">We are upgrading ExpatReady. Your work is saved.</div><span class="hint">Firms and clients see these words, English first, then French. 49 / 500</span></div>
  <div class="field"><label>French message</label><div class="input" style="border-color:var(--danger)"></div><span class="err">Write the French message.</span></div>
- <div class="field"><label>Estimated end (optional)</label><div class="input">03/12/2026 02:00 · IST (UTC+05:30)</div><span class="hint">Shown to firms and clients, and tells their pages when to check again.</span></div>
+ <div class="field"><label>Estimated end (optional)</label><div class="input">03/12/2026 02:00 · IST (UTC+05:30) = 2 Dec, 20:30 UTC</div><span class="hint">Shown to firms and clients, and tells their pages when to check again.</span></div>
  <div class="field"><label>Reason</label><div class="input">Database upgrade (sample)</div><span class="hint">Kept on the audit line and in the Platform Owners' email.</span></div>
  <div style="text-align:right"><button class="btn">Cancel</button> <button class="btn primary">Turn on maintenance</button></div></div>
  <div class="preview"><b>What firms and clients will see</b><div class="mcard" style="width:auto;margin-top:8px"><h3>ExpatReady is down for maintenance</h3><p>We are upgrading ExpatReady. Your work is saved.</p><p class="muted">Estimated end: Thu 3 Dec, 02:00 (IST)</p></div></div></div></main></div>
@@ -61,7 +61,7 @@ table{width:100%;border-collapse:collapse;background:var(--raised)}th,td{text-al
  <div class="msg">We are upgrading ExpatReady. Your work is saved. We expect to be back by 2:00 a.m. IST.</div>
  <div class="msg" lang="fr">Nous mettons ExpatReady à niveau. Votre travail est enregistré. Retour prévu vers 2 h 00 (IST).</div>
  <p><b>Estimated end:</b> Thu 3 Dec, 02:00 (IST) · <span lang="fr">Fin prévue : jeu. 3 déc., 02 h 00 (IST)</span></p>
- <p class="muted">This page checks again by itself (next check at 01:12). Anything you typed is kept; after we are back, press Save again if a save did not go through.</p>
+ <p class="muted">This page checks again by itself (next check at 01:12; at most every 30 s). Anything you typed is kept; after we are back, press Save again if a save did not go through.</p>
  <p class="muted" lang="fr">Cette page vérifie de nouveau d'elle-même (prochaine vérification à 01 h 12). Ce que vous avez saisi est conservé.</p>
  <button class="btn primary">Check now · Vérifier maintenant</button></div></div></div>
 </body></html>

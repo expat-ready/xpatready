@@ -4,7 +4,7 @@ Title: records: R1.113 — PF-113 part 2 concept (maintenance mode screens) and 
 
 * `concept-part2.md`: job, layers, BR-1 to BR-11, layout (EXPERIENCE §3 Workspace), best in class, scorecard, copy in English and French (the French is labelled **Sample** until checked), contract use, tests per business rule, three questions.
 * `design/part2-board.html`: three frames (console page while ON with the band, the Turn on dialog with its preview, the firm and client page), Sample data.
-* `challenge.md`: a fresh challenger's review (a separate context), with the answers below. (Added in a later commit, with the answers.)
+* `challenge.md`: a fresh challenger's review (a separate Opus context, screen-concept part B). Verdict **Build after these changes**: 1 Blocker, 3 Major, 6 Minor, all *Needed for the proof*. Every finding is answered (accepted) in its "Lead response" section and written into the concept: B1 Turn off would take up to an hour to reach a firm page (Retry-After runs to 3600 s) → pages check at most every 30 s; M1 the history would show `staff:<id>` → names from part 1's read; M2 a restart's 502 would lift the page early → only 2xx/4xx opens; M3 the indicator would show ON at start-up → `known`; minors: no toast on the 503, focus with `inert`, UTC in the console, start-up page, re-read before saving, a Node-importable `lib/maintenance.ts`.
 
 **Plan.** None to build here. On approval the builder builds part 2 against the concept plus the Lead's answers: `tests/check_pf113_maintenance_browser.ts` (the row's Done when), `tests/check_pf113_maintenance_web.ts`, one case added to `tests/check_pf113_maintenance.ts`.
 
@@ -21,8 +21,8 @@ Title: records: R1.113 — PF-113 part 2 concept (maintenance mode screens) and 
 **Explainer:** not needed (records only).
 
 **Questions**
-1. **Question for the tech lead: approve the concept** (P-223 (4)) with the challenge answers in `challenge.md` → "Lead response" (the builder's proposed answers, for the Lead to accept or change).
-2. Concept questions 1-3 (recommendation first): (1) add `GET /api/system/maintenance/indicator` for every signed-in console staff member so the band is not the Platform Owner's only (recommend: add in this part); (2) never re-send a save that hit the 503; the person presses Save again, typed values kept (recommend); (3) French words ship labelled Sample (recommend).
+1. **Question for the tech lead: please approve the concept** (P-223 (4)) with the challenge answers in `challenge.md` → "Lead response" (the builder's answers, for the Lead to accept or change), then fill "Agreement".
+2. Concept questions 1-3 (recommendation first): (1) firm pages check at most every 30 s, so Turn off reaches them in about 30 s (recommend yes); (2) two small API additions in this part: names in part 1's read, and `GET /api/system/maintenance/indicator` for every console staff member (recommend both); (3) French words ship labelled Sample (recommend yes).
 
 **Done when:** the concept and challenge PR is open, the challenger's findings are answered, and the Lead approves the concept here (P-223 (4)). Stop after 3 tries on any step.
 
