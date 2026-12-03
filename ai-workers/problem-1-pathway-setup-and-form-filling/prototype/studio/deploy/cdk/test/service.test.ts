@@ -398,7 +398,13 @@ test("R1.1 staging may run one app copy: xr:serviceTasks=1 is accepted for stagi
     assert.equal(desired(domainApp.find((x) => x.name === "xr-production")!.template), 2, String(one)); // production ignores staging's context
     assert.equal(desired(ndApp({ "xr:serviceTasks": one }).find((x) => x.name === "xr-staging")!.template), 1, String(one));
   }
-  assert.ok(spreadFindings(allStacks(buildApp({ context: { "xr:serviceTasks": "1" } }).app).find((x) => x.name === "xr-staging")!.template).length > 0); // the two-task rule still names it: one copy is a deliberate staging setting
+  assert.ok(spreadFindings(allStacks(buildApp({ context: { "xr:serviceTasks": "1" } }).app).find((x) => x.name === "xr-staging")!.template).length > 0);
+  // Copilot on #4774: a one-task rollout never drops to zero: the new copy starts beside the old one, and a failed one rolls back
+  for (const t of [allStacks(buildApp({ context: { "xr:serviceTasks": "1" } }).app).find((x) => x.name === "xr-staging")!.template, ndApp({ "xr:serviceTasks": "1" }).find((x) => x.name === "xr-staging")!.template]) {
+    const dc = of(t, "AWS::ECS::Service")[0][1].Properties!.DeploymentConfiguration as Record<string, unknown>;
+    assert.equal(dc?.MinimumHealthyPercent, 100); assert.equal(dc?.MaximumPercent, 200);
+    assert.deepEqual(dc?.DeploymentCircuitBreaker, { Enable: true, Rollback: true });
+  } // the two-task rule still names it: one copy is a deliberate staging setting
   for (const one of [1, "1"]) assert.throws(() => new AppService(new Stack(), "X", { stage: "production", serviceTasks: one } as never), /xr:serviceTasks=1 is for staging only: production always runs 2 tasks/, String(one));
 });
 

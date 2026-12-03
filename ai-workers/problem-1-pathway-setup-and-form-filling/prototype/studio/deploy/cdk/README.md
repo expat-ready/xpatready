@@ -89,12 +89,12 @@ For the R1.13 and R1.15 proofs while no staging domain can be registered. R1.24 
   * **App host:** the app's `PLATFORM_ADDRESS_SUFFIX` is the load balancer's AWS name. Its fixed lower-case name is `xr-staging-app`, so the AWS name is lower case, as the loader requires.
   * **Output:** `LoadBalancerHost`.
   * **Production keeps its domain:** `none` never applies to it, and the service refuses it for production.
-* **Task count (staging):** `-c xr:serviceTasks=0|1|2`, default 2; production always runs 2 (0 or 1 is refused there). 1 runs staging on one app copy (the founder's choice, 3 Dec): cheaper, no second copy during a task restart. Use 0 for the first deploy, before the secrets hold values: tasks started on the placeholder secrets crash, trip the circuit breaker, and the rollback leaves retained names. Fill the secrets, then redeploy with 2 (staging: 1 or 2).
+* **Task count (staging):** `-c xr:serviceTasks=0|1|2`, default 2; production always runs 2 (0 or 1 is refused there). 1 runs staging on one app copy (the founder's choice, 3 Dec): cheaper. A deploy still starts the new copy beside the old one (minimum 100 %, maximum 200 %) and stops the old one once the new one is healthy; between deploys there is no second copy, so a crashed task leaves staging unanswered until ECS replaces it. Use 0 for the first deploy, before the secrets hold values: tasks started on the placeholder secrets crash, trip the circuit breaker, and the rollback leaves retained names. Fill the secrets, then redeploy with the chosen count (staging: 1, the founder's choice, or 2; production: 2).
 * **Order (the AWS session, in the founder's account):**
   1. `bash bin/self-signed-cert.sh` (openssl plus the AWS CLI; `--dry-run` imports nothing) prints the ARN. The key is made in a temporary folder that is then deleted, so it lives only in ACM.
   2. `cdk deploy xr-staging -c xr:domain=none -c xr:certArn=<arn> -c xr:serviceTasks=0`.
   3. Supply the secrets (`../RUNBOOK-secrets.md`).
-  4. The same deploy with `-c xr:serviceTasks=2`.
+  4. The same deploy with `-c xr:serviceTasks=1` (the chosen staging count; 2 for two copies).
   5. `curl -k https://<LoadBalancerHost>/api/health/live`.
 * **Checks:** `noDomainFindings`; every estate guard runs on the no-domain app too (`test/service.test.ts`, "PF-8b F3").
 
