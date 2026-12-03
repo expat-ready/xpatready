@@ -29,7 +29,7 @@ One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pi
 
 | ID | Item | Before → After | Benefit | Status |
 |---|---|---|---|---|
-| A1 | PR-wording and size rules warn | 4 steps fail the check → they warn | No wording retry loops, no size label from the founder | Founder: PR #4666 green (26 checks), the agent's merge was refused by the safety check; his Merge click |
+| A1 | PR-wording and size rules warn | 4 steps fail the check → they warn | No wording retry loops, no size label from the founder | Done: PR #4666 merged by the founder 3 Dec 05:53 IST (the agent's own merge was refused by the safety check) |
 | A2 | Know the Approvals state | Unknown → read | Basis for the switch | Done 3 Dec (see audit Part 5) |
 | A3 | Decide the reviewer for routine app code | Decided 3 Dec 05:5x IST: risk-tiered (routine app code on green tests plus Claude's approval; six risky groups need Code Review to pass; qa after every merge), and one week of measuring Quick-level Code Review on all app code before deciding to widen | Approval depth follows risk | Done (founder) |
 | A3b | Measure Quick-level Code Review cost on app code for one week, report with a recommendation | — → cost and catch rate known | Evidence for widening review | Open |
@@ -68,6 +68,7 @@ One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pi
 | C6 | Hooks: keep the data-loss and secrets hooks; drop the process hooks | Open |
 | C7 | Six "unsure" guards: founder call each (queued-push guard, lane-preflight gates, records-keep-facts, new-package line, lead-sync gate, stop-check process half) | Founder |
 | C8 | Stop check tells every session to answer the Lead's lanes (fired on the pipeline line 3 Dec) | Open |
+| C9 | Two rules conflict: the Stop check (LR-176) says try a refused step in the browser; AGENTS.md rule 1 (P-892) says a safety refusal goes to the founder and nothing goes around it. Keep one | Founder |
 
 ## D. Watching and reporting
 
