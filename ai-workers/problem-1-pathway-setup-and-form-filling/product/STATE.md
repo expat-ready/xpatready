@@ -2,7 +2,7 @@
 
 current_lead: local_713f0474-8e0b-4f99-bc70-9a4af9d99d27 Lead 7 · 3 Dec 12:5x IST (took over from Lead 6 local_8b0dc3fd, P-446: context 528k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 16:44 IST: Lead 7 check: #4758 (R1.1 PF-8cf p2) merged 16:25; desk asked to run the first CI deploy to staging (1 task) = R1.1 gap 1. Building toward Works: PF-29f (R1.75), FO-7c2b p2 (R1.61), #4739 fixes (R1.58). #4746 back with its lane. Start owed at the founder's next typed turn: standby Lead 8 (push sent), then hand-over. Works 75/110.
+updated: 2026-12-03 17:14 IST: Lead 7 check: merged #4739 (R1.58 FO-7s3b 1d, with I1/I2/issuedOn fixed, round 4 Approve) and #4744 (R1.115 PF-115 p1). Trust labeller lane started FO-7s3r p1 (R1.60); R1.61 lane takes R1.58's next part. No CI deploy run yet (desk asked 16:4x). Building toward Works: PF-29f (R1.75), FO-7c2b p2 (R1.61). Start owed at the founder's next typed turn: standby Lead 8 (push sent 16:4x). Works 75/110.
 
 
 ## Earlier hand-overs
