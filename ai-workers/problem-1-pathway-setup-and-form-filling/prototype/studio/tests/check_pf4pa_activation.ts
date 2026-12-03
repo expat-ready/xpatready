@@ -3,6 +3,9 @@
 // event; a used, expired, resent-away, voided, merged-away, other-firm or malformed link → the one 404 in the words; the password rules
 // (12 to 256, not only spaces, not the email) → 422 naming `password`, the link still live; two at once → one 200; no password, email or
 // token on any line, log or answer; the credential is a hash; with sign-in not local the link stays live; the migration and its rollback.
+// PF-4pa part 2 (sign-in with a password): the right password → a session, last sign-in moved, one line, one SIGN_IN event; a wrong
+// password, an unknown email, an unknown firm and another firm's key → one 401 body, never sooner than the floor; a refused line on a
+// known account only; paused, revoked and merged-away words after the right password; the 6th wrong try → 401 without the port.
 // One process: a scratch database (every migration, PF-3's Sample seed) and a small Nest app. Invitations are written here as PF-4pw
 // (#4572) writes them (SHA-256 of a 43-character base64url token, 7 days). US$0.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf4pa_activation.ts
@@ -31,8 +34,9 @@ for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s
 
 type Body = { token?: string; tokenType?: string; firmKey?: string; accountId?: string; detail?: string; code?: string; fields?: Record<string, string> };
 type Res = { status: number; body: Body; text: string };
-const call = async (base: string, method: string, path: string, o: { token?: string; body?: unknown } = {}): Promise<Res> => {
+const call = async (base: string, method: string, path: string, o: { token?: string; body?: unknown; from?: string } = {}): Promise<Res> => {
   const headers: Record<string, string> = { "content-type": "application/json" };
+  if (o.from) headers["x-forwarded-for"] = o.from;
   if (o.token) headers.authorization = `Bearer ${o.token}`;
   const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
   const text = await r.text();
@@ -58,6 +62,8 @@ const { CLIENT_IDENTITY_PORT, ClientIdentity } = await import("../api/src/platfo
 const { ClientGuard } = await import("../api/src/platform/client-identity/guard.ts");
 const { PortalActivationController, PortalController } = await import("../api/src/platform/client-identity/routes.ts");
 const { ClientActivation, LINK_DEAD } = await import("../api/src/platform/client-identity/activation.ts");
+const { CLIENT_SIGN_IN_LIMIT, ClientPasswordSignIn, MERGED } = await import("../api/src/platform/client-identity/sign-in.ts");
+const { MIN_REFUSAL_MS, SIGN_IN_WORDS } = await import("../api/src/platform/identity/session/sign-in.ts");
 const { CLIENT_CREDENTIAL_PORT, CognitoClientCredentialNotSetUp, LocalClientCredential, SCRYPT, clientCredentialPortFromConfig } = await import("../api/src/platform/client-identity/credential.ts");
 const feature = (await import("../api/src/features/platform-client-identity.ts")).default;
 
@@ -70,7 +76,7 @@ const FAST = { N: 2 ** 10, r: 8, p: 1, keyLen: 64, saltLen: 16 };
 
 async function makeApp(o: { credential?: unknown; clientPort?: unknown } = {}) {
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: firmLocal }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
-    { provide: CLIENT_IDENTITY_PORT, useValue: o.clientPort ?? clientLocal }, ClientIdentity, { provide: CLIENT_CREDENTIAL_PORT, useValue: o.credential ?? new LocalClientCredential(FAST) }, ClientActivation,
+    { provide: CLIENT_IDENTITY_PORT, useValue: o.clientPort ?? clientLocal }, ClientIdentity, { provide: CLIENT_CREDENTIAL_PORT, useValue: o.credential ?? new LocalClientCredential(FAST) }, ClientActivation, ClientPasswordSignIn,
     ClientGuard, { provide: APP_GUARD, useExisting: ClientGuard }, { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }];
   @Module({ controllers: [PortalController, PortalActivationController] as never[], providers: providers as never[] }) class TestApp {}
   const app = await NestFactory.create(TestApp, { logger: false });
@@ -191,20 +197,23 @@ try {
   // 8b. Races with writers that take no portal-access lock (breaker m1, m2): another connection holds an uncommitted change.
   const { Client } = await import("pg");
   const holder = new Client({ connectionString: urlOf(DB) }); await holder.connect();
+  /** Until the activation waits on a lock the holder keeps (review nit: polled in pg_locks, not a fixed sleep). */
+  const waiting = async () => { for (let i = 0; i < 200; i++) { if (Number(sql(`select count(*) from pg_locks where not granted and pid <> ${holderPid}`)) > 0) return true; await new Promise((r) => setTimeout(r, 25)); } return false; };
+  const holderPid = Number((await holder.query("select pg_backend_pid() as p")).rows[0].p);
   try {
     const tRv = link(11);
     await holder.query("begin"); await holder.query(`update platform_client_account set status = 'REVOKED' where id = $1`, [U[11]]);
     const pend = activate("sample-firm", tRv, pw("twelve-chars-revrace"));
-    await new Promise((r) => setTimeout(r, 1000)); await holder.query("commit");
+    const rvWaited = await waiting(); await holder.query("commit");
     const rv = await pend;
-    ok("PF-4pa fail (breaker m1): a revoke committed while the activation waits on the account row → 404; the account stays REVOKED, no line", rv.status === 404 && status(11) === "REVOKED" && lines(11) === 0, { s: rv.status, a: status(11) });
+    ok("PF-4pa fail (breaker m1): a revoke committed while the activation waits on the account row → 404; the account stays REVOKED, no line", rvWaited && rv.status === 404 && status(11) === "REVOKED" && lines(11) === 0, { rvWaited, s: rv.status, a: status(11) });
     sql(`update platform_client_account set status = 'PENDING_ACTIVATION' where id = '${U[11]}'`);
     const tMg = link(11);
     await holder.query("begin"); await holder.query("set session_replication_role = replica"); await holder.query(`update fo_person set merged_into_id = $1, merged_at = now() where id = $2`, [PM, P[11]]);
     const pendM = activate("sample-firm", tMg, pw("twelve-chars-mergerace"));
-    await new Promise((r) => setTimeout(r, 1000)); await holder.query("commit");
+    const mgWaited = await waiting(); await holder.query("commit");
     const mg = await pendM;
-    ok("PF-4pa fail (breaker m2): a merge committed while the activation waits on the person row → 404; the account stays PENDING_ACTIVATION", mg.status === 404 && status(11) === "PENDING_ACTIVATION" && lines(11) === 0, { s: mg.status, a: status(11) });
+    ok("PF-4pa fail (breaker m2): a merge committed while the activation waits on the person row → 404; the account stays PENDING_ACTIVATION", mgWaited && mg.status === 404 && status(11) === "PENDING_ACTIVATION" && lines(11) === 0, { mgWaited, s: mg.status, a: status(11) });
     sql(`set session_replication_role = replica; update fo_person set merged_into_id = null, merged_at = null where id = '${P[11]}'`);
   } finally { await holder.end(); }
   // 9. The credential: a hash, a salt and its settings; never the password. verify agrees.
@@ -233,6 +242,71 @@ try {
   const closed = await activate("sample-firm", t11, pw("twelve-chars-d"));
   sql(`update platform_firm set status = 'ACTIVE' where id = '${FA}'`);
   ok("PF-4pa fail: a closed firm's link → 401 FIRM_CLOSED, the link still live", closed.status === 401 && closed.body.code === "FIRM_CLOSED" && usedAt(t11) === "", closed.body);
+
+  // ------------------------------------------------------------------ PF-4pa part 2: sign-in with a password (BACKLOG PF-4pa, "Part 2")
+  /** The password port, counting its asks (the limit is proved by the port not being asked). */
+  class Counting extends LocalClientCredential { asked = 0; override async verify(...a: Parameters<LocalClientCredential["verify"]>) { this.asked++; return super.verify(...a); } }
+  const counting = new Counting(FAST);
+  const S = await makeApp({ credential: counting }); apps.push(S.app);
+  const signIn = (firmKey: string, email: string, password: string, from?: string) => { const t = performance.now(); return call(S.base, "POST", "/api/portal/session/sign-in", { body: { firmKey, email, password }, from }).then((r) => ({ ...r, ms: performance.now() - t })); };
+  const refusedLines = (i: number) => lines(i, "platform.client.sign_in_refused");
+  const allRefused = () => Number(sql(`select count(*) from audit_event where action = 'platform.client.sign_in_refused'`));
+  const shape = (r: Res) => JSON.stringify({ s: r.status, c: r.body.code, d: r.body.detail });
+  const REFUSED = JSON.stringify({ s: 401, c: "SIGN_IN_REFUSED", d: SIGN_IN_WORDS.refused });
+  ok("PF-4pa part 2 pass: the feature registers ClientPasswordSignIn", (feature.providers as unknown[]).includes(ClientPasswordSignIn));
+  // 14. The right email and password → a session; last_sign_in_at moves; one sign_in line and one SIGN_IN event.
+  const last1 = sql(`select last_sign_in_at::text from platform_client_account where id = '${U[1]}'`), ev1 = events(1), in1 = lines(1, "platform.client.sign_in");
+  clock.t += 60_000;
+  const good = await signIn("sample-firm", `  ${emailOf(1).toUpperCase()} `, "twelve-chars-y");
+  ok("PF-4pa part 2 pass: the right email (any case, spaces at the ends) and password → 200 with a session", good.status === 200 && typeof good.body.token === "string" && good.body.tokenType === "Bearer" && good.body.firmKey === "sample-firm", good.body);
+  const me1 = await call(S.base, "GET", "/api/portal/me", { token: good.body.token });
+  ok("PF-4pa part 2 pass: the session reads /api/portal/me as that client", me1.status === 200 && me1.body.accountId === U[1], me1.body);
+  ok("PF-4pa part 2 pass: a sign-in moves last_sign_in_at and writes one platform.client.sign_in line (as the client) and one SIGN_IN event",
+    sql(`select last_sign_in_at::text from platform_client_account where id = '${U[1]}'`) !== last1 && events(1) === ev1 + 1 && lines(1, "platform.client.sign_in") === in1 + 1
+    && sql(`select actor_type::text || ' ' || actor from audit_event where entity_key = '${U[1]}' and action = 'platform.client.sign_in' order by at desc limit 1`) === `CLIENT person:${P[1]}`);
+  // 15. A wrong password, an unknown email, an unknown firm, another firm's key: one 401 body, each no sooner than the floor.
+  const refBefore = refusedLines(2), allBefore = allRefused(), evBefore = events(2);
+  const wrong = await signIn("sample-firm", emailOf(2), pw("not-the-password-2"));
+  const unknown = await signIn("sample-firm", "nobody.here@example.test", pw("not-the-password-u"));
+  const noFirm = await signIn("no-such-firm", emailOf(1), "twelve-chars-y");
+  const otherFirm = await signIn("sample-solo", emailOf(1), "twelve-chars-y");
+  for (const [what, r] of [["a wrong password", wrong], ["an unknown email", unknown], ["an unknown firm", noFirm], ["another firm's key with this email and its right password", otherFirm]] as const)
+    ok(`PF-4pa part 2 fail: ${what} → 401 SIGN_IN_REFUSED in the one set of words, no sooner than the floor (${MIN_REFUSAL_MS} ms)`, shape(r) === REFUSED && r.ms >= MIN_REFUSAL_MS - 2 && !r.body.token, { shape: shape(r), ms: Math.round(r.ms) });
+  ok("PF-4pa part 2 fail: a wrong password writes one sign_in_refused line on the known account (no SIGN_IN event); the unknown email, firm and key write none",
+    refusedLines(2) === refBefore + 1 && allRefused() === allBefore + 1 && events(2) === evBefore);
+  ok("PF-4pa part 2 pass: the refused line names no email and no password", !sql(`select summary || detail::text from audit_event where entity_key = '${U[2]}' and action = 'platform.client.sign_in_refused' order by at desc limit 1`).includes("@"));
+  ok("PF-4pa part 2 pass: firm B's own key with its client's email and password signs in", (await signIn("sample-solo", emailOf(9), "twelve-chars-f")).status === 200);
+  // 16. The right password on a suspended, revoked, not-yet-active or merged-away account: its own words; a wrong one stays the 401.
+  sql(`update platform_client_account set status = 'SUSPENDED' where id = '${U[3]}'; update platform_client_account set status = 'REVOKED' where id = '${U[5]}'`);
+  const paused = await signIn("sample-firm", emailOf(3), "twelve-chars-a"), pausedWrong = await signIn("sample-firm", emailOf(3), pw("twelve-chars-wrong3"));
+  ok("PF-4pa part 2 fail: a suspended account with the right password → 401 CLIENT_PAUSED, one refused line, no session", paused.status === 401 && paused.body.code === "CLIENT_PAUSED" && !paused.body.token && refusedLines(3) === 2, { b: paused.body, n: refusedLines(3) });
+  ok("PF-4pa part 2 pass: a suspended account with a wrong password → the one 401 SIGN_IN_REFUSED (its state is said only after the right password)", shape(pausedWrong) === REFUSED);
+  const revoked = await signIn("sample-firm", emailOf(5), "y".repeat(256));
+  ok("PF-4pa part 2 fail: a revoked account with the right password → 401 CLIENT_REVOKED, no session", revoked.status === 401 && revoked.body.code === "CLIENT_REVOKED" && !revoked.body.token, revoked.body);
+  sql(`update platform_client_account set status = 'ACTIVE' where id = '${U[3]}'`);
+  ok("PF-4pa part 2 pass: the same account active again signs in with that password", (await signIn("sample-firm", emailOf(3), "twelve-chars-a")).status === 200);
+  sql(`set session_replication_role = replica; update fo_person set merged_into_id = '${PM}', merged_at = now() where id = '${P[10]}'`);
+  const mergedAway = await signIn("sample-firm", emailOf(10), "twelve-chars-o");
+  sql(`set session_replication_role = replica; update fo_person set merged_into_id = null, merged_at = null where id = '${P[10]}'`);
+  ok("PF-4pa part 2 fail: a merged-away record's account with the right password → 401 CLIENT_MERGED in #4572's words, no session", mergedAway.status === 401 && mergedAway.body.code === "CLIENT_MERGED" && mergedAway.body.detail === MERGED && !mergedAway.body.token, mergedAway.body);
+  ok("PF-4pa part 2 pass: the record unmerged, the same account signs in", (await signIn("sample-firm", emailOf(10), "twelve-chars-o")).status === 200);
+  // 17. The limit: 5 wrong passwords per email and address in 15 minutes; the 6th try → the 401 without asking the port.
+  const X = "203.0.113.7", Y = "198.51.100.9";
+  const five = []; for (let i = 0; i < CLIENT_SIGN_IN_LIMIT; i++) five.push(await signIn("sample-firm", emailOf(2), pw(`wrong-password-${i}x`), X));
+  ok("PF-4pa part 2 pass: 5 wrong passwords from one address are each the one 401 and each asks the port", five.every((r) => shape(r) === REFUSED));
+  const askedBefore = counting.asked, linesBefore = refusedLines(2);
+  const sixth = await signIn("sample-firm", emailOf(2), "twelve-chars-z", X);
+  ok("PF-4pa part 2 fail: the 6th try in 15 minutes from that address, with the right password → the same 401, the port not asked, no line, no sooner than the floor",
+    shape(sixth) === REFUSED && counting.asked === askedBefore && refusedLines(2) === linesBefore && sixth.ms >= MIN_REFUSAL_MS - 2, { shape: shape(sixth), asked: counting.asked - askedBefore, ms: Math.round(sixth.ms) });
+  ok("PF-4pa part 2 pass: the same email from another address still signs in", (await signIn("sample-firm", emailOf(2), "twelve-chars-z", Y)).status === 200);
+  clock.t += 15 * 60_000 + 1000;
+  ok("PF-4pa part 2 pass: after 15 minutes the right password from the first address signs in", (await signIn("sample-firm", emailOf(2), "twelve-chars-z", X)).status === 200);
+  // 18. A missing field is 422 naming it (PF-28); with sign-in not local the door answers the not-set-up 401 and writes nothing.
+  const noPw = await call(S.base, "POST", "/api/portal/session/sign-in", { body: { firmKey: "sample-firm", email: emailOf(1) } });
+  ok("PF-4pa part 2 fail: no password field → 422 naming password", noPw.status === 422 && !!noPw.body.fields && Object.keys(noPw.body.fields).includes("password"), noPw.body);
+  const offIn = await call(off.base, "POST", "/api/portal/session/sign-in", { body: { firmKey: "sample-firm", email: emailOf(1), password: "twelve-chars-y" } });
+  ok("PF-4pa part 2 fail: with PLATFORM_IDENTITY not local → 401 SIGN_IN_NOT_SET_UP, no session", offIn.status === 401 && offIn.body.code === "SIGN_IN_NOT_SET_UP" && !offIn.body.token, offIn.body);
+  ok("PF-4pa part 2 pass: no sign-in answer echoes the password", ![good, wrong, unknown, paused, sixth].some((r) => r.text.includes("twelve-chars") || r.text.includes("not-the-password")));
   // 12. No password, email or token on any audit line, log line or answer.
   const trail = sql(`select coalesce(string_agg(summary || ' ' || coalesce(detail::text, ''), ' | '), '') from audit_event where entity = 'platform_client_account'`);
   const leakedTrail = secrets.filter((s) => s.trim().length >= 11 && trail.includes(s));

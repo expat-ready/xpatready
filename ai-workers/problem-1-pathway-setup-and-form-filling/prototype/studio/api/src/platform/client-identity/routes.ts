@@ -1,16 +1,23 @@
 // PF-4p part 1 routes (R1.62, map row 62). Each declares its access (keys.ts); the client guard does the rest. Activation
-// by invitation is PF-4pa part 1's (activation.ts); sign-in by password is PF-4pa part 2's; the stand-in's door below
-// exists only on a local copy.
+// by invitation is PF-4pa part 1's (activation.ts); sign-in by password is PF-4pa part 2's (sign-in.ts); the stand-in's
+// door below exists only on a local copy.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from "@nestjs/common";
+import { signInAddressOf } from "../identity/session/routes.ts";
 import { ClientActivation } from "./activation.ts";
 import { PortalClient, PortalSignIn, clientOf, type ClientContext } from "./keys.ts";
 import { ClientIdentity } from "./service.ts";
+import { ClientPasswordSignIn } from "./sign-in.ts";
 
 type R = { portalClient?: ClientContext };
+type Rq = Parameters<typeof signInAddressOf>[0];
 
 @Controller("api/portal")
 export class PortalController {
-  constructor(@Inject(ClientIdentity) private readonly id: ClientIdentity) {}
+  constructor(@Inject(ClientIdentity) private readonly id: ClientIdentity, @Inject(ClientPasswordSignIn) private readonly signInDoor: ClientPasswordSignIn) {}
+
+  /** PF-4pa part 2: email and password → a client session; every wrong try is the one 401 SIGN_IN_REFUSED. */
+  @Post("session/sign-in") @HttpCode(200) @PortalSignIn("the password sign-in door: there is no session yet")
+  signIn(@Body() b: unknown, @Req() r: Rq) { return this.signInDoor.signIn(b, signInAddressOf(r)); }
 
   /** The local stand-in's sign-in: refused unless PLATFORM_IDENTITY=local (which is refused in test and production). */
   @Post("session/local") @HttpCode(200) @PortalSignIn("the sign-in door: there is no session yet")
