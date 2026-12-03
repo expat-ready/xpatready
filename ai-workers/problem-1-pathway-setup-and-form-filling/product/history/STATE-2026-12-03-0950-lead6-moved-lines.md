@@ -3,3 +3,11 @@
 🧭 **Lead 5 (09:1x IST):** #4656 R1.62 requeued after Claude Code Review passed (no issues) and Claude Approvals approved on 36de31fd3. #4657 R1.113: founder A584 (09:1x, typed) "Yes, merging it… You can do everything on my behalf on this screen": the lane's new head 4e19fefa3 got Claude Code Review f-dd78193d (a hung first maintenance read holds every request); Lead 5 ruled option C (until a process has read once, 503 MAINTENANCE_MODE + Retry-After: 5; first read 1 s limit); lane implementing, then hand-over (context 91%). The Lead merges by hand on the founder's instruction once ci, pr-suites, pr-rules and Code Review pass. #4572 R1.62 PF-4pw: Code Review found 1 important issue and ci red; no lane on it (owed: a lane). Merged since 09:00: #4690 qa R1.64/66/3 (Partial), #4552 tests only, #4704 qa D hand-over. Six obsolete lab PRs: founder said close (via desk 3); closing refused to Lead 5 by the classifier, desk 3 asked to close them.
 
 🧭 **Lead 5 (08:4x IST): switch #4684 merged:** a PR merges on ci, pr-suites, pr-rules, Claude Approvals; never requeue a PR judged before the switch; detail word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md`.
+
+## Moved 3 Dec 10:5x IST by Lead 6 (12 KB wall)
+
+🧭 **Lead 5 lane sweep (09:1x IST):** FO-7c2b lane started (session_018BSQJqY7D3RkSefgS6QTx2); qa D, qa F, FO-7s3b answered; detail word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md`.
+
+🧭 **Lead 6 (09:3x IST):** took over 09:32 (check c0cc1810 at :03/:33). First check 09:35: FO-7s3b 1c PR #4711 (R1.58) open, body filled; Lead 6 pressed Ready for review 09:4x (P-752). #4656 in batch draft #4710. App view saved 09:37 (14 flags: mostly ended sessions over 45% context; founder desk waits on his GitHub code). Missed-check gap 08:54-09:35 told to the founder.
+
+🔴 **Lead 6 (10:1x IST): Claude Code Review budget used up.** #4657 head 9f5c1048e: Claude Code Review "did not run: this organization's remaining Code Review budget cannot cover another review"; Claude Approvals blocked (schema, permissions, gate rules need Code Review). Every risky-path PR (money, schema, permissions) waits until an org admin (the founder) raises the Code Review spend limit at https://claude.ai/admin-settings/usage; then comment `@claude review` on each. Asked the founder. #4657 also has pr-suites cancelled.

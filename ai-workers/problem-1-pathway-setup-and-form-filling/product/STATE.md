@@ -2,7 +2,7 @@
 
 current_lead: local_8b0dc3fd-0030-4c74-9881-5ebf7748609e Lead 6 · 3 Dec 09:32 IST (took over from Lead 5 local_0ffc7378, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 10:08 IST: Lead 6 is current Lead; Code Review budget used up (🔴 line). Works 75/110.
+updated: 2026-12-03 10:48 IST: Lead 6 is current Lead; #4657/#4711 queued; Code Review cost ask open. Works 75/110.
 
 
 ## Earlier hand-overs
@@ -26,10 +26,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 
 ## Start here (next Lead)
 🟢 **A577 (founder, 15:2x via desk, typed "Yes, clarify rule 1" to Lead 1): AGENTS.md rule 1 PR ban covers the partner team's repos only; records PR #4635 (P-892), labelled. When on main, the parked lanes retry their own PR open once; still refused → founder. WIP cap 24 (founder, 2 Dec). Rulings sent: R1.22 trim, R1.5 round 3. #4613 waits for the founder's own Approve line.**
-🧭 **Lead 5 lane sweep (09:1x IST):** FO-7c2b lane started (session_018BSQJqY7D3RkSefgS6QTx2); qa D, qa F, FO-7s3b answered; detail word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md`.
-🧭 **Lead 6 (09:3x IST):** took over 09:32 (check c0cc1810 at :03/:33). First check 09:35: FO-7s3b 1c PR #4711 (R1.58) open, body filled; Lead 6 pressed Ready for review 09:4x (P-752). #4656 in batch draft #4710. App view saved 09:37 (14 flags: mostly ended sessions over 45% context; founder desk waits on his GitHub code). Missed-check gap 08:54-09:35 told to the founder.
-🧭 Lead 5 lines of 08:4x and 09:1x (switch #4684; #4656/#4657 detail) word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`.
-🔴 **Lead 6 (10:1x IST): Claude Code Review budget used up.** #4657 head 9f5c1048e: Claude Code Review "did not run: this organization's remaining Code Review budget cannot cover another review"; Claude Approvals blocked (schema, permissions, gate rules need Code Review). Every risky-path PR (money, schema, permissions) waits until an org admin (the founder) raises the Code Review spend limit at https://claude.ai/admin-settings/usage; then comment `@claude review` on each. Asked the founder. #4657 also has pr-suites cancelled.
+🧭 Lead 5 lines of 08:4x, 09:1x and lane sweep; Lead 6 lines of 09:3x and 10:1x (Code Review budget) (switch #4684; #4656/#4657 detail) word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`.
+🧭 **Lead 6 (10:5x IST):** #4657 R1.113 part 1 and #4711 R1.58 FO-7s3b 1c in the merge queue. Copilot (comments only) found 3 High items on #4657 (hung read holds pool connections; infinity end crashes the read path); Lead ruled: merge, then **R1.113 part 1b** before part 2, brief = Lead comment https://github.com/expat-ready/xpatready/pull/4657#issuecomment-7368584140; needs a FRESH lane (old lane 52%, stood down) at the founder's next typed turn. Code Review cost ask with the founder (narrow to money/schema/permission paths, once when ready; $200 brake); desk holds its credits card. #4636 conflict resolved (bb5609c5e). FO-7c2b part 1 PR not open: compare link to the founder.
 🤝 **Hand-over Lead 5 → Lead 6 (09:4x IST 3 Dec): everything in `history/STATE-2026-12-03-0945-lead5-handover.md`.**
 🤝 **Lead 4 → Lead 5 (06:59 IST 3 Dec):** `history/STATE-2026-12-03-0659-lead4-handover.md`; Lead 4's 06:5x line word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md`. Lead 5 proof order (A582): `history/STATE-2026-12-03-0750-lead5-proof-order.md`.
 🤝 **Hand-over Lead 3 → next Lead (21:20 IST 2 Dec, P-446, no standby): everything in `history/STATE-2026-12-02-2120-lead3-handover.md`.** First: #4580 shard (6) fault to its lane; #4641 relabel when shard (19) is green; #3411 waits on the scan-gate fix. Lead 2 → Lead 3: `history/STATE-2026-12-02-1940-lead2-handover.md`.
