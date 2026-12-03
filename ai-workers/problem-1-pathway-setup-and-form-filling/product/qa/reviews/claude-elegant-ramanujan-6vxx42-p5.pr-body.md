@@ -29,7 +29,7 @@ In plain words:
 * **Mutation:** with `on()`'s visibility check removed (queries.ts), TK7-5 fails (a hidden lead and another firm's client answer 500, not 404) and TK7-1 fails: 6/8.
 * `typecheck.mjs`: no new type errors (15 known, web 0) · eslint on the changed files: 0 new (the lead and prospect pages' two `set-state-in-effect` errors are on lines this PR does not touch).
 
-**Review rounds.** Round 1 on f7d3cbf3b: reviewer Changes (I1 a merged person's lead lost its tasks, I2 no date picker; nits 1-3), breaker Changes (M1 the same merge, M2 Edit… after a 409 could not be saved without reloading the page, M3 focus lost after Done; m1-m6) (`screens/tk-tasks/review-p5a-r1.md`, `break-report-p5a-r1.md`). Fixed in 5cac4324a and 01c834035. Round 2 on 01c834035: verdicts below.
+**Review rounds.** Round 1 on f7d3cbf3b: reviewer Changes (I1 a merged person's lead lost its tasks, I2 no date picker; nits 1-3), breaker Changes (M1 the same merge, M2 Edit… after a 409 could not be saved without reloading the page, M3 focus lost after Done; m1-m6) (`screens/tk-tasks/review-p5a-r1.md`, `break-report-p5a-r1.md`). Fixed in 5cac4324a and 01c834035. Round 2 on 01c834035: **Reviewer: Approve 01c834035** (`review-p5a-r2.md`; its own copy ran tk7 9/9 and tk6 19/19; one Nit left: past 200 open tasks on one record the server reads 201 before leaving out the unreadable ones, so a reader could see part of their tasks with nothing saying so: a batched read as Unassigned does, recommended as a follow-up). Breaker re-check: pending at the time of opening.
 
 **Said, not cut silently (deviations from the concept, for the reviewer and the tech lead):**
 * The due date is typed (with the day read back) or picked from the browser's calendar beside it (UXL-13).
