@@ -1,0 +1,5 @@
+# STATE block moved by Lead 16, 2 Dec 00:35 IST (size wall), word for word
+
+## Lead 16 (local_d2fa1621, current since 23:09 IST 1 Dec)
+Checks 23:17 and 23:47, word for word in `history/STATE-2026-12-01-2352-lead16-checks-2317-2347.md`. Live: label/ready calls refused in the Lead session by the auto-mode classifier [Undermining Oversight]; founder permission ask (P-387) via desk for #4568, #4556 (Lead diff read owed), #3478, qa A #4564/#4566/#4569. Lanes started 23:2x-23:3x: R1.36, R1.62 p2, qa R1.111. Next at a free slot: R1.58 qa, then R1.5, R1.15, R1.105, R1.66, R1.97 (briefs in side-session-notes/local_345e6fe3…/briefs-go2/). Owed: AUD-3r rows, CloudFront row, PF-4pw client-activation row, eraser bug row, #4544, Lead 17 standby at founder's next typed line.
+00:11 IST: started R1.58 qa session_01MXNda7eXDpv7yYRUuHmfPG and #3861 takeover (R1.95 needs it) session_01MXNda6BBPdmPiZNvZYEt4Z; S1 batch 5 = all owed rows; R1.75 told to re-date #4548; #4509 held by pr-rules (no reviewer line) + Lead read: security policy, needs a real reviewer from its lane. Lead 16 context ~300k: past P-446, hand over at the founder's next typed line (Lead 17).
