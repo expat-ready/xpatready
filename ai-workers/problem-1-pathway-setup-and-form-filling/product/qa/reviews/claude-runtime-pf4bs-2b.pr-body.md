@@ -51,8 +51,13 @@ Rules settled: two-step sign-in for every staff member (AG-1-40 as changed by co
 * the access token's claims beyond those our guard checks.
 
 **Questions** (each with my recommendation):
-* Breaker m6: two sign-ins finished in the same second both keep working tokens, because `authenticateIn` records a sign-in only when `lastSignInAt < auth_time` and `auth_time` is in whole seconds. This is the earlier rule (AG-1-55, `platform/identity/service.ts`), not this PR's code. Recommendation: a small runtime row to compare at millisecond precision or end sessions with `auth_time <=` the newest, outside 2b.
-* The concept's 2,000-character attempt cap (`challenge.md`). Recommendation: 3,400.
+* Answered by Lead 4, 3 Dec 06:2x IST: the 3,400-character attempt cap is accepted (`challenge.md`); breaker m6 becomes a separate runtime row (below).
+
+**Follow-up row** (Lead 4 adds it to BACKLOG):
+* **One session at a time for sign-ins in the same second (runtime, R1.5, AG-1-55).**
+  * **Problem:** two sign-ins finished in the same second both keep a working session. `PlatformIdentity.authenticateIn` (`api/src/platform/identity/service.ts`) records a sign-in, and ends the older session, only when `lastSignInAt < auth_time`. `auth_time` is in whole seconds, so a second sign-in in the same second is not recorded and the first token stays valid. Breaker r1 m6 (`screens/PF-4bs-2b/break-report.md`) reached it on the Cognito door by finishing two attempts with the current and the next 30-second step's code. Whether real Cognito accepts the next step's code is not verified.
+  * **Done when:** a test signs in twice in the same second, from two attempts or from the local stand-in, and the earlier token gets 401 while the newer works, with two sign-in audit lines. For example, end sessions whose `auth_time` is less than or equal to the newest instead of strictly less, keyed on the token id (`origin_jti` or `jti`) so the newest one survives. A test also shows that one token used twice is never refused by its own sign-in.
+  * **Size:** small; API only; no migration expected.
 
 **Done when** (each in `tests/check_pf4bs_sign_in.ts`, a pass and a fail; both adapters through the contract, the Cognito one on recorded answers):
 * the right password, then the right code, gives a token our guard accepts (`/api/platform/me` 200), and the sign-in is recorded with one audit line; the earlier session ends;
