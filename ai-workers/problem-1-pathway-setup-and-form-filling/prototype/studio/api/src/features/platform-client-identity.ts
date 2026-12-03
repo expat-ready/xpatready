@@ -7,11 +7,11 @@ import type { Feature } from "../features.ts";
 import { ClientActivation } from "../platform/client-identity/activation.ts";
 import { CLIENT_CREDENTIAL_PORT, clientCredentialPortFromConfig } from "../platform/client-identity/credential.ts";
 import { ClientGuard } from "../platform/client-identity/guard.ts";
-import { PortalActivationController, PortalController } from "../platform/client-identity/routes.ts";
+import { PortalActivationController, PortalController, PortalSignInController } from "../platform/client-identity/routes.ts";
 import { CLIENT_IDENTITY_PORT, ClientIdentity, clientIdentityPortFromConfig } from "../platform/client-identity/service.ts";
 import { ClientPasswordSignIn } from "../platform/client-identity/sign-in.ts";
 import { PlatformClock } from "../platform/identity/port.ts";
 export default {
-  controllers: [PortalController, PortalActivationController],
+  controllers: [PortalController, PortalActivationController, PortalSignInController],
   providers: [PlatformClock, { provide: CLIENT_IDENTITY_PORT, useFactory: clientIdentityPortFromConfig, inject: [PlatformClock] }, ClientIdentity, { provide: CLIENT_CREDENTIAL_PORT, useFactory: clientCredentialPortFromConfig }, ClientActivation, ClientPasswordSignIn, ClientGuard, { provide: APP_GUARD, useExisting: ClientGuard }],
 } satisfies Feature;

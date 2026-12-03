@@ -13,11 +13,7 @@ type Rq = Parameters<typeof signInAddressOf>[0];
 
 @Controller("api/portal")
 export class PortalController {
-  constructor(@Inject(ClientIdentity) private readonly id: ClientIdentity, @Inject(ClientPasswordSignIn) private readonly signInDoor: ClientPasswordSignIn) {}
-
-  /** PF-4pa part 2: email and password → a client session; every wrong try is the one 401 SIGN_IN_REFUSED. */
-  @Post("session/sign-in") @HttpCode(200) @PortalSignIn("the password sign-in door: there is no session yet")
-  signIn(@Body() b: unknown, @Req() r: Rq) { return this.signInDoor.signIn(b, signInAddressOf(r)); }
+  constructor(@Inject(ClientIdentity) private readonly id: ClientIdentity) {}
 
   /** The local stand-in's sign-in: refused unless PLATFORM_IDENTITY=local (which is refused in test and production). */
   @Post("session/local") @HttpCode(200) @PortalSignIn("the sign-in door: there is no session yet")
@@ -43,4 +39,14 @@ export class PortalActivationController {
 
   @Post(":firmKey/:token/activate") @HttpCode(200) @PortalSignIn("an invitation link: there is no session yet")
   activate(@Param("firmKey") firmKey: string, @Param("token") token: string, @Body() b: unknown) { return this.activation.activate(firmKey, token, b); }
+}
+
+/** PF-4pa part 2: email and password → a client session; every wrong try is the one 401 SIGN_IN_REFUSED. Its own controller,
+ *  as activation's, so a module that mounts only PortalController needs no password port. */
+@Controller("api/portal/session")
+export class PortalSignInController {
+  constructor(@Inject(ClientPasswordSignIn) private readonly signInDoor: ClientPasswordSignIn) {}
+
+  @Post("sign-in") @HttpCode(200) @PortalSignIn("the password sign-in door: there is no session yet")
+  signIn(@Body() b: unknown, @Req() r: Rq) { return this.signInDoor.signIn(b, signInAddressOf(r)); }
 }

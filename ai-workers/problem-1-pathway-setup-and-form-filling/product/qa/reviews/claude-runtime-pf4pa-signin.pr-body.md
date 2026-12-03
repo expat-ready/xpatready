@@ -1,7 +1,7 @@
 **What and why.** Item R1.62 ("Client portal"), backlog row PF-4pa, part 2 of 2: a client whose account is active signs in again with email and password. Before this PR a client could only get a session by activating an invitation (part 1, #4656) or through the local stand-in, which takes no password.
 
 **What changes**
-* New `POST /api/portal/session/sign-in` with `{firmKey, email, password}` (`@PortalSignIn`), in its own file `client-identity/sign-in.ts` (`ClientPasswordSignIn`). It's a separate file so it doesn't collide with #4572's edits to `service.ts`.
+* New `POST /api/portal/session/sign-in` with `{firmKey, email, password}` (`@PortalSignIn`), in its own file `client-identity/sign-in.ts` (`ClientPasswordSignIn`) and its own controller (`PortalSignInController`, as activation's), so it doesn't collide with #4572's edits to `service.ts` and no suite that mounts only `PortalController` needs the password port.
 * A wrong password, an unknown email, an unknown firm and another firm's key all get the same answer: 401 `SIGN_IN_REFUSED`, "That email and password don't match.". It never comes sooner than the staff door's `MIN_REFUSAL_MS` (250 ms, Sample, reused from `identity/session/sign-in.ts`). An unknown email or firm also derives one key, so it costs the same as a known account.
 * PF-4p's words are said only after the right password: `SUSPENDED` → 401 `CLIENT_PAUSED`, `REVOKED` → 401 `CLIENT_REVOKED`, not yet active → `CLIENT_NOT_ACTIVE`, and a closed firm → `FIRM_CLOSED`. A merged-away record (FO-9b) gets 401 `CLIENT_MERGED` in #4572's words. Until #4572 merges, a copy of those words is in `sign-in.ts` (`MERGED`), and it becomes one copy once #4572 lands.
 * A sign-in takes the account row lock and the person row share lock, then moves `last_sign_in_at`, writes one audit line `platform.client.sign_in` as the client (`person:<id>`, CLIENT) and records one `SIGN_IN` event through FO-14's `recordPortalActivity`, all in one transaction. A refused try on a known account writes `platform.client.sign_in_refused` with no email and no password. An unknown email, an unknown firm and a try over the limit write no line.
@@ -13,7 +13,7 @@
   2. the two race tests poll `pg_locks` for the waiting lock instead of sleeping 1000 ms;
   3. `claude-runtime-pf4pa-activate.reviews.md` now says #4656 merged.
 
-**Plan** (as built): `sign-in.ts` → route in `routes.ts` → wiring in `features/platform-client-identity.ts` → Part 2 cases in `tests/check_pf4pa_activation.ts` → `PORTAL_DOORS` in `check_forms_qa53.ts` → `MODULE.rows/PF-4pa.md`.
+**Plan** (as built): `sign-in.ts` → `PortalSignInController` in `routes.ts` → wiring in `features/platform-client-identity.ts` → Part 2 cases in `tests/check_pf4pa_activation.ts` → `PORTAL_DOORS` in `check_forms_qa53.ts` → `MODULE.rows/PF-4pa.md`.
 
 **Done when** (every Part 2 line of BACKLOG PF-4pa has a pass and a fail case in `tests/check_pf4pa_activation.ts`, on a fake clock; `check_forms_qa53` lists the new door; ci is green):
 * the right email and password → a session (pass); a wrong password and an unknown email → the same 401 body, each no sooner than the floor (fail);
@@ -29,7 +29,7 @@ Stop after 3 tries on any one failing check, then ask the tech lead.
 Mutation: the limit check removed (`if (limited || !body.password` → `if (!body.password`) -> check_pf4pa_activation fails "PF-4pa part 2 fail: the 6th try in 15 minutes from that address, with the right password → the same 401, the port not asked" (75/1, exit 1)
 Mutation: the floor removed from the unknown email/firm path (`settle` dropped in `dummy`) -> check_pf4pa_activation fails "an unknown email → 401 … no sooner than the floor" and 2 more (73/3, exit 1)
 
-**Checks:** see the comment with exit codes (filled in after the run).
+**Checks** (each exit 0; `run-suites.sh --changed` picked every suite that names any `service.ts` or `routes.ts`, so only the touched files' suites ran here and the PR's check runs the rest): `check_pf4pa_activation.ts` 76/0 · `check_pf4p_client_identity.ts` 67/0 · `check_forms_qa53.ts` 52/0 on an isolated copy (`isolated.sh runtime_signin 4471`) · `graph.mjs --check` exit 0 · `count-any.mjs` 415 = base. Full-project `tsc --noEmit` runs out of memory in this cloud container (8 GB heap, exit 134), so ci's typecheck is the one that counts.
 
 **On the demo:** there's no screen yet (the sign-in page is PF-4ps, #3771). At :4400 it's an API call only: `POST /api/portal/session/sign-in` with `{"firmKey":"<firm key>","email":"<client email>","password":"<their password>"}` after an activation.
 

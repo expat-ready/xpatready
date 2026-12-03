@@ -60,7 +60,7 @@ const { FirmWallsInterceptor } = await import("../api/src/features/platform-firm
 const { ClientLocalIdentity } = await import("../api/src/platform/client-identity/local.ts");
 const { CLIENT_IDENTITY_PORT, ClientIdentity } = await import("../api/src/platform/client-identity/service.ts");
 const { ClientGuard } = await import("../api/src/platform/client-identity/guard.ts");
-const { PortalActivationController, PortalController } = await import("../api/src/platform/client-identity/routes.ts");
+const { PortalActivationController, PortalController, PortalSignInController } = await import("../api/src/platform/client-identity/routes.ts");
 const { ClientActivation, LINK_DEAD } = await import("../api/src/platform/client-identity/activation.ts");
 const { CLIENT_SIGN_IN_LIMIT, ClientPasswordSignIn, MERGED } = await import("../api/src/platform/client-identity/sign-in.ts");
 const { MIN_REFUSAL_MS, SIGN_IN_WORDS } = await import("../api/src/platform/identity/session/sign-in.ts");
@@ -78,7 +78,7 @@ async function makeApp(o: { credential?: unknown; clientPort?: unknown } = {}) {
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: firmLocal }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
     { provide: CLIENT_IDENTITY_PORT, useValue: o.clientPort ?? clientLocal }, ClientIdentity, { provide: CLIENT_CREDENTIAL_PORT, useValue: o.credential ?? new LocalClientCredential(FAST) }, ClientActivation, ClientPasswordSignIn,
     ClientGuard, { provide: APP_GUARD, useExisting: ClientGuard }, { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }];
-  @Module({ controllers: [PortalController, PortalActivationController] as never[], providers: providers as never[] }) class TestApp {}
+  @Module({ controllers: [PortalController, PortalActivationController, PortalSignInController] as never[], providers: providers as never[] }) class TestApp {}
   const app = await NestFactory.create(TestApp, { logger: false });
   await app.listen(0, "127.0.0.1");
   return { app, base: `http://127.0.0.1:${(app.getHttpServer().address() as { port: number }).port}` };
@@ -253,7 +253,7 @@ try {
   const allRefused = () => Number(sql(`select count(*) from audit_event where action = 'platform.client.sign_in_refused'`));
   const shape = (r: Res) => JSON.stringify({ s: r.status, c: r.body.code, d: r.body.detail });
   const REFUSED = JSON.stringify({ s: 401, c: "SIGN_IN_REFUSED", d: SIGN_IN_WORDS.refused });
-  ok("PF-4pa part 2 pass: the feature registers ClientPasswordSignIn", (feature.providers as unknown[]).includes(ClientPasswordSignIn));
+  ok("PF-4pa part 2 pass: the feature registers the sign-in controller and ClientPasswordSignIn", feature.controllers.includes(PortalSignInController) && (feature.providers as unknown[]).includes(ClientPasswordSignIn));
   // 14. The right email and password → a session; last_sign_in_at moves; one sign_in line and one SIGN_IN event.
   const last1 = sql(`select last_sign_in_at::text from platform_client_account where id = '${U[1]}'`), ev1 = events(1), in1 = lines(1, "platform.client.sign_in");
   clock.t += 60_000;
