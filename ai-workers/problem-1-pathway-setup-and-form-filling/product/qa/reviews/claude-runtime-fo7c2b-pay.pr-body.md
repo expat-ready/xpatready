@@ -63,6 +63,7 @@ Reviewer (`product/screens/FO-7c2b/review.md`), verdict Changes on 9bd4c870a; fi
 * P1 (pre-existing): j_61's refused-words regex now includes "has been used" (W6/W7 wording).
 * CI on #4798 (8759d89d4): `fast` failed PF-23m's log scan (a bare `why` shorthand in `account.ts`'s log call): renamed to `{ why: reason }`, `check_pf23m_log_calls.ts` 15/15. `walk j_61` failed W7's "no new mail" (19/20): W6/W7 counted every email, and W5's card receipt arrives through the outbox at its own time (reviewer round 2's note); they now count only signing-code emails.
 * Copilot on #4798 (comment 4784527842): the fake page's event id is now restart-safe (a random part); answered in `product/qa/reviews/claude-runtime-fo7c2b-pay.copilot-answers.md`.
+* Reviewer round 4 (diff-only e4ab93519..f06d2af98, `review.md`): Approve, no findings.
 * Question (guessable ids): answered by M1/m2 above.
 
 Breaker round 2 (`break-report.md`, "Round 2"): Approve on ed22f8ae2 with two Minors, both fixed in the next commit:

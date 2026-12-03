@@ -52,3 +52,19 @@ Read only `git diff ed22f8ae2..e4ab93519 -- '*.ts'` and the PR body's changes.
 * `npx tsx --tsconfig api/tsconfig.json tests/check_fo7c2b_fake_pay_page.ts`: 24 passed, 0 failed.
 
 **Verdict: Approve** on e4ab935190882729237725620cf784587195c601.
+
+## Round 4 (diff only, P-293): e4ab93519..f06d2af98
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Read only `git diff e4ab93519..f06d2af98`.
+
+* **CI fix, PF-23m (log-call scan) (fixed, root cause):** `card/account.ts:66-68` the parameter is renamed to `reason` and the log call is `{ why: reason }`; same behaviour (once per process, then the 503), no value beyond the fixed reason reaches the log. `check_pf23m_log_calls.ts` 15 passed, 0 failed.
+* **j_61 W6/W7 (fixed, root cause of the flaky count):** `tests/journeys/j_61.ts:232` counts only mails whose subject says "code" and whose body has six digits. The signing code mail (`signing/link-mail.ts:53-54`, `Your code to sign with <firm>` / `Your one-time code is <6 digits>`, `door-code.ts:53`) always matches, so a new code sent at W6 or W7 still raises the count and fails the check; the card receipt (`invoices/money.ts:362`, `Receipt <n> for invoice <n>`) never matches, so its outbox timing no longer matters. W6/W7 still prove "no new signing code", together with the code door's own status (`code6`/`code7` >= 400).
+* **Copilot, event id (fixed, root cause):** `card/rail.ts:179` the fake page's event id gains 96 random bits (`randomBytes` already imported, `rail.ts:7`); it still fits `EventEnvelope`'s `^evt_[A-Za-z0-9_]{1,250}$` (`rail.ts:73`). The new test in `check_fo7c2b_fake_pay_page.ts:163-165` fails without the random part. The Copilot answers file matches the change.
+* `npx tsx --tsconfig api/tsconfig.json tests/check_fo7c2b_fake_pay_page.ts`: 25 passed, 0 failed.
+* Journey score: 8.5/10, unchanged from round 2 (no screen change in this diff; the j_61 change is test-only).
+
+Reviewer: Approve f06d2af989b75b43837df140302953b88061c356
+
+**Verdict: Approve** on f06d2af989b75b43837df140302953b88061c356.
