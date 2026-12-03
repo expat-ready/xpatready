@@ -9,10 +9,11 @@
 //   * At-risk marks: while the switch is on, an open case whose government deadline passes (a case_milestone's due date
 //     before the firm's today: CS-DL3's `missed`) gets one mark (case_at_risk) and one event (`case.at_risk_marked` in
 //     the outbox), in one transaction, once per deadline (the unique step id). AG-16-37: a change applies only to
-//     deadlines missed after it. Switching off stops new marks and keeps the old ones; switching on never marks a
-//     deadline missed while it was off: a deadline is missed at the start of the day after its due date in the firm's
-//     zone, and one missed before the switch's last change (which, with the switch on now, turned it on) is not marked.
-// Times only from the clock port (P-607), except the switch's changed_at, the settings home's own time. US$0, no model call.
+//     deadlines missed after it: a deadline is missed at the start of the day after its due date in the firm's zone, and
+//     it is marked only if the switch was on at that instant (read from the switch's audit trail, review round 1 I1).
+//     Switching off stops new marks and keeps the old ones; switching on never marks a deadline missed while it was off;
+//     a deadline missed while on is still marked when the switch went off before the sweep ran.
+// Times only from the clock port (P-607), except the switch's change times, the audit trail's own. US$0, no model call.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { ClockPort } from "../../../ports/clock.ts";
@@ -104,21 +105,32 @@ export class AtRiskMarks {
     return made;
   }
 
-  /** One firm's candidates: nothing while the switch is off; else each step whose due date is before the firm's today
-   *  and was missed after the switch's last change (AG-16-37). */
+  /** One firm's candidates: each step whose due date is before the firm's today and that was missed while the switch was
+   *  on (AG-16-37: a change applies only to deadlines missed after it). The switch's value at the missed instant is read
+   *  from its own audit trail (PF-3 writes one line per change, with the new value), so a deadline missed while on is
+   *  still marked when the switch went off (and on again) before the sweep ran, and one missed while off never is. */
   private async markFirm(firmId: string, list: Candidate[]): Promise<number> {
-    if (!(await on(this.p.db, firmId, "at-risk-marks"))) return 0;
-    const set = await this.p.db.platformFirmSetting.findFirst({ where: firmScope(firmId, { key: AT_RISK_MARKS.key }), select: { changedAt: true } });
+    const onAt = await this.switchAt(firmId);
     const { cal, today } = await deadlineDay(this.p.db as never, this.p.clock, list[0].firm_key);
     let made = 0;
     for (const s of list) {
       try { calendarDate(s.due); } catch { continue; }
       if (!(s.due < today)) continue;
-      const missedAt = zonedInstant(nextDate(s.due), "00:00", cal.zone);
-      if (set && set.changedAt > missedAt) continue;   // missed while off: switching on never marks it
+      if (!onAt(zonedInstant(nextDate(s.due), "00:00", cal.zone))) continue;   // missed at the start of the next day, in the firm's zone
       made += await this.mark(firmId, s);
     }
     return made;
+  }
+
+  /** The firm's At-risk marks value at any instant: its default (on) before the first change, then each change's new
+   *  value from its time on. A line that does not carry a true or false is skipped (never read as on). */
+  private async switchAt(firmId: string): Promise<(at: Date) => boolean> {
+    // A boolean's from and to are kept as themselves on the line (settings.ts asDetail), never as JSON pieces.
+    const lines = await this.p.db.$queryRaw<{ at: Date; to: unknown }[]>`select e.at, e.detail -> 'to' as to from audit_event e
+      where e.firm_id = ${firmId}::uuid and e.action = 'platform.setting.change' and e.entity = 'platform_firm_setting'
+        and e.entity_key = ${`${firmId}:${AT_RISK_MARKS.key}`} order by e.at, e.id`;
+    const changes = lines.filter((c): c is { at: Date; to: boolean } => typeof c.to === "boolean");
+    return (at) => { let v = AT_RISK_MARKS.default; for (const c of changes) { if (c.at > at) break; v = c.to; } return v; };
   }
 
   /** The mark and its event in one transaction; a step already marked (another sweep) adds neither. */
