@@ -12,6 +12,7 @@ import { forbidden, type StaffContext } from "../identity/keys.ts";
 import { KEY, maker, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
 import { CONTEXT_TYPES, HOST_TYPES, refKey, type HostView } from "./hosts.ts";
 import { receivers } from "./handover.ts";
+import { mergedLineage } from "../messages/staff-routes.ts";
 import { edgesAt, rangeOf, windowOf, WINDOW_WORDS, WINDOWS, type Edges, type Window } from "./windows.ts";
 
 export const STATUSES = ["OPEN", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
@@ -178,14 +179,18 @@ export class TaskQueries {
     const host = (await this.deps.hosts.see(s, [{ type: q.type, ...ref }], this.deps.db)).get(`${q.type}|${refKey(ref)}`);
     if (!host) return notInFirm("record");
     const zone = await this.tasks.readerZone(s), e = edgesAt(this.now(), zone);
-    const base: Prisma.PlatTaskWhereInput[] = [{ hostType: q.type, hostId: q.id, archivedAt: null }, ...(q.contextType === "LEAD" ? [{ contextType: "LEAD", contextId: q.contextId }] : [])];
+    // p5a review r1 I1: a person merged into this one keeps its tasks on its own id (host_id), so a person's tasks are read
+    // on every id merged into it (messages' QA-808 lineage); a lead's are its own (its context), whoever its person is now.
+    const ids = q.type === "fo_person" ? await mergedLineage(this.deps.db, s.firmId, q.id) : [q.id];
+    const base: Prisma.PlatTaskWhereInput[] = [{ hostType: q.type, hostId: { in: ids }, archivedAt: null }, ...(q.contextType === "LEAD" ? [{ contextType: "LEAD", contextId: q.contextId }] : [])];
     const read = (open: boolean, take: number) => this.deps.db.platTask.findMany({
       where: firmScope(s.firmId, { AND: [...base, { status: open ? { in: [...OPEN_STATUSES] } : { notIn: [...OPEN_STATUSES] } }] }) as Prisma.PlatTaskWhereInput,
       orderBy: open ? ORDER : [{ updatedAt: "desc" }, { id: "asc" }], take });
-    const open = await read(true, ON_CAP + 1), closed = open.length > ON_CAP ? [] : await read(false, ON_CAP + 1 - open.length);
-    const rows = [...open, ...closed], more = rows.length > ON_CAP;
-    const items = (await this.tasks.views(s, rows.slice(0, ON_CAP))).map((v) => this.item(v, e));
-    return { record: { label: host.label, zone: host.zone }, items, more, zone };
+    // p5a review r1 nit 3: the cap and `more` count only the rows this reader may read (views() leaves the others out).
+    const open = await this.tasks.views(s, await read(true, ON_CAP + 1));
+    const closed = open.length > ON_CAP ? [] : await this.tasks.views(s, await read(false, ON_CAP + 1 - open.length));
+    const all = [...open, ...closed], more = all.length > ON_CAP;
+    return { record: { label: host.label, zone: host.zone }, items: all.slice(0, ON_CAP).map((v) => this.item(v, e)), more, zone };
   }
 
   /** GET people (PF-29f p4, BR-8): whom a task may be given to, for the Assign… and Reassign… pickers: active staff of

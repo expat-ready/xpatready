@@ -107,9 +107,9 @@ export function parseDay(text: string, today: string): string | null {
   const t = text.trim().toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ");
   if (!t) return null;
   let y: number | null = null, m: number | null = null, d: number | null = null;
-  let r = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  let r = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);
   if (r) { y = +r[1]!; m = +r[2]!; d = +r[3]!; }
-  else if ((r = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/.exec(t))) { d = +r[1]!; m = +r[2]!; y = +r[3]!; }
+  else if ((r = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t))) { d = +r[1]!; m = +r[2]!; y = +r[3]!; }
   else if ((r = /^(\d{1,2}) ([a-z]{3})[a-z]*\.?(?: (\d{4}))?$/.exec(t))) { d = +r[1]!; m = MONTHS.indexOf(r[2]!) + 1; y = r[3] ? +r[3] : null; }
   else if ((r = /^([a-z]{3})[a-z]*\.? (\d{1,2})(?: (\d{4}))?$/.exec(t))) { m = MONTHS.indexOf(r[1]!) + 1; d = +r[2]!; y = r[3] ? +r[3] : null; }
   if (!m || !d) return null;

@@ -50,10 +50,17 @@ export function AddTaskDialog({ open, record, task, zone, me, keys, onClose, onS
     const first = (Object.keys(e) as (keyof Form)[])[0];
     if (first) { focusOn(first); return; }
     const due = day ? { date: day, time: f.time.trim() || null, zone } : null;
+    // p5a review r1 nit 1: Edit sends only what changed; nothing changed → no request, no new version.
+    const was = editing ? startOf(task!, me, zone) : null;
+    const changed = was ? {
+      ...(f.title !== was.title ? { title: f.title } : {}), ...(f.details !== was.details ? { description: f.details || null } : {}),
+      ...(f.category !== was.category ? { category: f.category || null } : {}), ...(f.priority !== was.priority ? { priority: f.priority } : {}),
+      ...(day !== parseDay(was.day, today) || f.time.trim() !== was.time ? { due } : {}) } : null;
+    if (changed && !Object.keys(changed).length) { onClose(); return; }
     setBusy(true);
     try {
       const out = editing
-        ? await staffApi<Task>(`/platform/tasks/${encodeURIComponent(task!.id)}`, { method: "PATCH", json: { version: task!.version, title: f.title, description: f.details || null, category: f.category || null, due, priority: f.priority } })
+        ? await staffApi<Task>(`/platform/tasks/${encodeURIComponent(task!.id)}`, { method: "PATCH", json: { version: task!.version, ...changed } })
         : await staffApi<Task>("/platform/tasks", { method: "POST", headers: { "Idempotency-Key": key.current },
             json: { host: record, title: f.title, description: f.details || null, category: f.category || null, due, priority: f.priority, assigneeStaffId: f.to || null } });
       onSaved(out, editing ? "Task changed." : "Task added.");
@@ -74,7 +81,12 @@ export function AddTaskDialog({ open, record, task, zone, me, keys, onClose, onS
         {said ? <Notice tone="warn" title="Nothing changed"><span data-add-task-error>{said}</span></Notice> : null}
         <Field label="What needs doing" error={errors.title}><Input value={f.title} onChange={set("title")} autoComplete="off" data-add-task-title /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Due date (optional)" hint={day ? dayWords(day) : "Such as 22 Nov or 2026-11-22"} error={errors.day}><Input value={f.day} onChange={set("day")} inputMode="text" autoComplete="off" data-add-task-day /></Field>
+          <div className="flex items-start gap-2">
+            <Field label="Due date (optional)" className="min-w-0 flex-1" hint={day ? dayWords(day) : "Such as 22 Nov or 2026-11-22"} error={errors.day}><Input value={f.day} onChange={set("day")} inputMode="text" autoComplete="off" data-add-task-day /></Field>
+            {/* p5a review r1 I2 (UXL-13): typed, or picked from the browser's calendar; the pick fills the typed field. */}
+            <input type="date" aria-label="Pick the due date from a calendar" className="mt-6 h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-border-strong bg-surface-raised px-1 text-transparent outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+              value={day ?? ""} min="2000-01-01" max="2100-12-31" onChange={(e) => { const v = e.target.value; setF((x) => ({ ...x, day: v })); setErrors((x) => ({ ...x, day: undefined })); }} data-add-task-pick />
+          </div>
           <Field label="Time (optional)" hint={`${zoneName(zone)}; none: end of the day`} error={errors.time}><Input value={f.time} onChange={set("time")} inputMode="numeric" placeholder="17:30" autoComplete="off" data-add-task-time /></Field>
         </div>
         {editing ? null : (

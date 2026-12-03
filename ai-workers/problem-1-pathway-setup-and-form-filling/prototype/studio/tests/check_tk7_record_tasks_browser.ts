@@ -49,10 +49,10 @@ const signIn = async (who: { actorId?: string; email?: string }, firmKey = "samp
 // ------------------------------------------------------------------------------------------------ pure (Node)
 {
   const t = "2026-12-03";
-  const got = ["22 Nov", "2026-11-22", "22/11/2026", "Nov 22 2026", "5 Dec", "22 November 2026"].map((s) => parseDay(s, t));
+  const got = ["22 Nov", "2026-11-22", "22/11/2026", "Nov 22 2026", "5 Dec", "22 November 2026", "22-11-2026", "2026/11/22"].map((s) => parseDay(s, t));
   const bad = ["31 Feb 2026", "13/13/2026", "tomorrowish", "2026-02-30", "1 Jan 1999"].map((s) => parseDay(s, t));
   ok("TK7-P1 UXL-13: \"22 Nov\" (no year: the next one), \"2026-11-22\", \"22/11/2026\", \"Nov 22 2026\" read as days; fail: \"31 Feb\", \"13/13/2026\", words and years outside 2000-2100 are refused",
-    got.join() === "2027-11-22,2026-11-22,2026-11-22,2026-11-22,2026-12-05,2026-11-22" && bad.every((b) => b === null), { got, bad });
+    got.join() === "2027-11-22,2026-11-22,2026-11-22,2026-11-22,2026-12-05,2026-11-22,2026-11-22,2026-11-22" && bad.every((b) => b === null), { got, bad });
 }
 
 // ------------------------------------------------------------------------------------------------ the copy: Sample records
@@ -113,12 +113,12 @@ try {
   const dayHint = await pl.locator("[data-add-task]").getByText(/Fri,? 22 Nov 2030/).count();
   await pl.locator("[data-add-task-save]").click();
   const added = await said(pl), row = sql(`select host_type || '|' || host_id || '|' || context_type || '|' || context_id || '|' || priority || '|' || assignee_staff_id || '|' || (due_zone is not null) from plat_task where title = '${title}'`);
-  const inPanel = await pl.locator("[data-record-task]", { hasText: title }).count(), focusOnNew = await pl.evaluate((t) => document.activeElement?.textContent === t, title);
+  const inPanel = await pl.locator("[data-record-task]", { hasText: title }).count(), focusOnNew = await pl.waitForFunction((t) => document.activeElement?.textContent === t, title, { timeout: 5_000 }).then(() => true, () => false);
   const po = await tab(tO); await po.goto(`${BASE}/tasks`); await po.locator("[data-tasks-page] table").waitFor({ timeout: 60_000 });
-  const inMine = await po.locator("[data-task-row]", { hasText: title }).count();
+  const inMine = await po.locator("[data-task-row]", { hasText: title }).waitFor({ timeout: 15_000 }).then(() => 1, () => 0);
   ok("TK7-1 BR-9: Add a task on a lead (typed \"22 Nov 2030\", 17:30, High, given to the Case Officer) → in the panel with focus on it, on the person with the lead as context and a zone, and in the officer's My Tasks; fail: a 201-character title and a refused \"①\" are stopped on the field, nothing saved",
     longErr >= 1 && longFocus === true && postsAfterServer === 1 && !!serverErr && dayHint === 1 && added === "Task added." && row === `fo_person|${P1}|LEAD|${L1}|HIGH|${O}|true` && inPanel === 1 && focusOnNew && inMine === 1
-      && sql(`select count(*) from plat_task where title in ('${"x".repeat(201)}', '①')`) === "0", { longErr, longFocus, postsAfterServer, serverErr, dayHint, added, row, inPanel, focusOnNew, inMine });
+      && sql(`select count(*) from plat_task where title in ('${"x".repeat(201)}', '①')`) === "0", { inPanel, focusOnNew, inMine, longErr, longFocus, postsAfterServer, dayHint, added, row });
 
   // TK7-2 BR-9 on a prospect: every task on its person
   const leadTime = await task(tR, { type: "fo_person", id: P2, contextType: "LEAD", contextId: L2 }, `Lead-time call ${tag}`);
@@ -127,8 +127,13 @@ try {
   const pp = await tab(tR); await panelAt(pp, `/front-office/prospects/${PR}`);
   const prRows = await pp.locator("[data-record-task]").evaluateAll((els) => els.map((e) => e.getAttribute("data-record-task")));
   const leadCtx = await pp.locator(`[data-record-task="${leadTime.id}"] [data-record-task-context]`).textContent().catch(() => null);
-  ok("TK7-2 BR-9: the prospect's panel lists every task on its person, the lead-time one naming its lead; fail: another person's task is not listed",
-    prRows.includes(leadTime.id) && prRows.includes(prTime.id) && !prRows.includes(other.id) && /Lead L-\d+/.test(leadCtx ?? ""), { prRows, leadCtx });
+  // p5a review r1 I1: a duplicate merge moves the lead to the surviving person; the task stays on the merged person's id.
+  const P3 = person(`Cy${tag}`), L3 = lead(P3), P4 = person(`Cyrus${tag}`), merged = await task(tR, { type: "fo_person", id: P3, contextType: "LEAD", contextId: L3 }, `Before the merge ${tag}`);
+  sql(`update fo_person set merged_into_id = '${P4}', merged_at = now() where id = '${P3}'; update fo_lead set person_id = '${P4}' where id = '${L3}' returning id`);
+  await panelAt(pp, `/front-office/leads/${L3}`);
+  const afterMerge = await pp.locator(`[data-record-task="${merged.id}"]`).count();
+  ok("TK7-2 BR-9: the prospect's panel lists every task on its person, the lead-time one naming its lead; a lead whose person was merged into another still lists its task; fail: another person's task is not listed",
+    prRows.includes(leadTime.id) && prRows.includes(prTime.id) && !prRows.includes(other.id) && /Lead L-\d+/.test(leadCtx ?? "") && afterMerge === 1, { prRows, leadCtx, afterMerge });
 
   // TK7-3 BR-9 on the client and case pages
   const onCase = await task(tR, { type: "case", id: KASE }, `File the forms ${tag}`), onClient = await task(tR, { type: "case_client", id: CL }, `Ask for the passport ${tag}`);
@@ -156,8 +161,17 @@ try {
   const roAdd = await pro.locator("[data-record-task-add]").count();
   const roOpen = await pro.locator("[data-record-task-open]").first().click().then(() => pro.locator("[data-task-panel]").waitFor({ timeout: 10_000 })).then(() => true, () => false);
   const roEdit = await pro.locator("[data-task-panel-edit]").count();
-  ok("TK7-4 BR-8: Edit… opens the task as it is (22 Nov 2030, 17:30) and saves title, due and priority with its version; fail: Read-only has no Add a task and no Edit…",
-    kept === "2030-11-22" && keptTime === "17:30" && edited === "Task changed." && after === `${title} (moved)|URGENT|2|2030-11-25 17:30` && roAdd === 0 && roEdit === 0, { kept, keptTime, edited, after, roAdd, roOpen, roEdit });
+  // p5a review r1 nit 1 and I2: Save with nothing changed sends nothing (no new version); the calendar fills the typed field.
+  await pl.locator(`[data-record-task="${mine}"] [data-record-task-open]`).click(); await pl.locator("[data-task-panel-edit]").click(); await pl.locator("[data-add-task]").waitFor();
+  await pl.locator("[data-add-task-pick]").fill("2030-12-01");
+  const picked = await pl.locator("[data-add-task-day]").inputValue(), pickedHint = await pl.locator("[data-add-task]").getByText(/Sun,? 1 Dec 2030/).count();
+  await pl.locator("[data-add-task-day]").fill("2030-11-25");
+  let patches = 0; pl.on("request", (r) => { if (r.method() === "PATCH") patches++; });
+  await pl.locator("[data-add-task-save]").click(); await pl.locator("[data-add-task]").waitFor({ state: "detached" }); await pl.waitForTimeout(500);
+  const versionAfterNoop = sql(`select version from plat_task where id = '${mine}'`);
+  ok("TK7-4 BR-8: Edit… opens the task as it is (22 Nov 2030, 17:30) and saves title, due and priority with its version; the calendar fills the typed date; Save with nothing changed sends nothing; fail: Read-only has no Add a task and no Edit…",
+    kept === "2030-11-22" && keptTime === "17:30" && edited === "Task changed." && after === `${title} (moved)|URGENT|2|2030-11-25 17:30` && roAdd === 0 && roEdit === 0
+      && picked === "2030-12-01" && pickedHint === 1 && patches === 0 && versionAfterNoop === "2", { kept, keptTime, edited, after, roAdd, roOpen, roEdit, picked, pickedHint, patches, versionAfterNoop });
 
   // TK7-5 the route's refusals
   const hidden = await api(tO, "GET", `/platform/tasks/on?type=fo_person&id=${P1}&contextType=LEAD&contextId=${randomUUID()}`);
