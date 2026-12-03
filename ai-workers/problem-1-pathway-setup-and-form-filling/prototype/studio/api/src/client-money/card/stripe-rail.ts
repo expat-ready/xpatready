@@ -4,10 +4,13 @@
 // NOT PROVEN ON STRIPE YET: step 0's docs read was blocked on the cloud network, so only the event check below runs in
 // the suite (it needs no network); the calls are written to the library's types and wait on the founder's test account.
 import Stripe from "stripe";
-import { AccountId, AccountLinkInput, CreateAccountInput, EventEnvelope, HostedPaymentInput, RailAccountGone, RailRefused, RailSignatureError, RefundInput, type CardRail, type RailAccount, type RailIntent } from "./rail.ts";
+import { AccountId, AccountLinkInput, CreateAccountInput, HostedPaymentInput, envelopeOf, RailAccountGone, RailRefused, RailSignatureError, RefundInput, type CardRail, type RailAccount, type RailIntent } from "./rail.ts";
 
 const currencyOf = (c: string): "CAD" | "USD" => { const u = c.toUpperCase(); if (u !== "CAD" && u !== "USD") throw new Error(`a payment in ${u} is not ours`); return u; };
-const intentOf = (p: Stripe.PaymentIntent): RailIntent => ({ id: p.id, status: p.status, amountMinor: p.amount, currency: currencyOf(p.currency), metadata: { ...p.metadata } });
+/** FO-7c part 2b: the last failed attempt's words (Stripe: "For card errors, these messages can be shown to your users",
+ *  PaymentIntents.d.ts LastPaymentError.message, stripe 23.1.0) and its decline code, else its error code; nothing else. */
+const failureOf = (e: Stripe.PaymentIntent.LastPaymentError | null | undefined) => (e && (e.message || e.decline_code || e.code) ? { message: e.message ?? "The card was declined.", code: e.decline_code ?? e.code ?? null } : null);
+const intentOf = (p: Stripe.PaymentIntent): RailIntent => ({ id: p.id, status: p.status, amountMinor: p.amount, currency: currencyOf(p.currency), metadata: { ...p.metadata }, failure: failureOf(p.last_payment_error) });
 
 export class StripeCardRail implements CardRail {
   constructor(private readonly stripe: Stripe, private readonly connectWebhookSecret: string | null = null) {}
@@ -92,7 +95,6 @@ export class StripeCardRail implements CardRail {
     if (!this.connectWebhookSecret) throw new Error("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET is not set");
     // The signature over the exact bytes first (Stripe's own check, 300 seconds' tolerance); the body is read after it.
     try { this.stripe.webhooks.signature!.verifyHeader(rawBody, signature ?? "", this.connectWebhookSecret); } catch { throw new RailSignatureError(); }
-    const env = EventEnvelope.parse(JSON.parse(rawBody));
-    return { id: env.id, type: env.type, account: env.account ?? null };
+    return envelopeOf(rawBody);
   }
 }

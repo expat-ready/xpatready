@@ -1,0 +1,242 @@
+// FO-7c2b part 1 (R1.57, R1.61; row FO-7c2b in product/design/backlog-drafts-S1-2026-12-02.md; shape screens/FO-7c/
+// shape-r1.57.md row 2, Q2 and Q3, Lead 4 on #3633; P-567 (3); Lead 5 on #3633): a card payment recorded from the
+// processor's event through FO-7b's recorder, never from the client's return; a declined card; the hourly poll. Every
+// bullet of the row's Part 1 tests, each with a pass and a fail: DW6, DW3, DW4, the decline, DW7, the extra, DW10.
+// A scratch database (every migration), a Nest app of PF-4's guard, PF-12's walls, the connected-accounts hook and the
+// client's pay door; the fake rail and events built from Stripe's published types (tests/fixtures/fo7c2b-stripe/, each
+// file says it is not recorded). No network, no key, live AI off, US$0.
+//   tsx studio/tests/check_fo7c2b_card_event.ts
+import "reflect-metadata";
+import { Module } from "@nestjs/common";
+import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import Stripe from "stripe";
+import { PaymentAccounts } from "../api/src/client-money/card/account.ts";
+import { CardPay } from "../api/src/client-money/card/pay.ts";
+import { CardPayments, declineWords } from "../api/src/client-money/card/payments.ts";
+import { CardPoll } from "../api/src/client-money/card/poll.ts";
+import { fakeCardRail } from "../api/src/client-money/card/rail.ts";
+import { StripeCardRail } from "../api/src/client-money/card/stripe-rail.ts";
+
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), FIX = join(import.meta.dirname, "fixtures", "fo7c2b-stripe");
+const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const DB = `xr_studio_fo7c2b_scratch_${process.pid}`, urlOf = (user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${DB}`;
+const sql = (q: string, user = "xr_studio") => execFileSync(join(BIN, "psql"), [urlOf(user), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
+/** Everything the run says (DW10 scans it). */
+const said: string[] = [];
+for (const out of [process.stdout, process.stderr]) { const was = out.write.bind(out); out.write = ((chunk: unknown, ...a: unknown[]) => { said.push(String(chunk)); return (was as (...x: unknown[]) => boolean)(chunk, ...a); }) as typeof out.write; }
+const SECRET = /\b(sk|rk)_(test|live)_[A-Za-z0-9]{8,}|whsec_[A-Za-z0-9+/=]{8,}/;
+type Fixture = { source: string; event: { id: string; account: string; type: string; data: { object: Record<string, unknown> } } };
+const fixture = (name: string) => JSON.parse(readFileSync(join(FIX, `${name}.json`), "utf8")) as Fixture;
+
+// ------------------------------------------------------------- the envelope: the fake and the Stripe adapter alike
+const hookSecret = ["whsec", randomBytes(24).toString("hex")].join("_");
+const stripeLib = new Stripe(["sk", "test", randomBytes(24).toString("hex")].join("_"));
+const rail = fakeCardRail({ webhookSecret: hookSecret }), real = new StripeCardRail(stripeLib, hookSecret);
+ok("FO-7c2b fixtures: each file says it is not recorded from Stripe and names the stripe package version and the date",
+  readdirSync(FIX).length === 3 && readdirSync(FIX).every((f) => /NOT recorded from Stripe.*stripe` package 23\.1\.0.*3 Dec 2026/.test((JSON.parse(readFileSync(join(FIX, f), "utf8")) as Fixture).source)));
+{ const env = (name: string, patch: Record<string, unknown> = {}) => { const f = fixture(name).event, b = JSON.stringify({ ...f, data: { object: { ...f.data.object, ...patch } } }); return [rail.verifyEvent(b, rail.sign(b)), real.verifyEvent(b, rail.sign(b))]; };
+  const [sf, sr] = env("checkout.session.completed"), [pf, pr] = env("payment_intent.succeeded"), [ff] = env("payment_intent.payment_failed");
+  ok("FO-7c2b envelope pass (fake and Stripe adapter alike): a session's event names its payment intent; an intent's event names itself",
+    JSON.stringify(sf) === JSON.stringify(sr) && sf.intent === "pi_SampleFo7c2b" && JSON.stringify(pf) === JSON.stringify(pr) && pf.intent === "pi_SampleFo7c2b" && ff.intent === "pi_SampleFo7c2b", [sf, pf]);
+  const [nf, nr] = env("checkout.session.completed", { payment_intent: null }), [xf] = env("checkout.session.completed", { payment_intent: "not-an-intent" });
+  ok("FO-7c2b envelope fail: a session with no payment intent, or one not shaped as an intent id, names none (null), on both", nf.intent === null && nr.intent === null && xf.intent === null, [nf, xf]); }
+
+// --------------------------------------------------------------------------------------------- the scratch database
+execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
+for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [urlOf(), "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+process.env.DATABASE_URL = urlOf();
+for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET", "APP_DATABASE_URL", "PLATFORM_STRIPE_SECRET_KEY", "PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET"]) delete process.env[k];
+
+const { ConfigReadGuard, Db } = await import("../api/src/core.ts");
+const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
+const { seedSampleFirmsFrontOffice } = await import("../api/src/front-office/firm-seed.ts");
+const { PlatformClock } = await import("../api/src/platform/identity/port.ts");
+const { LocalIdentity } = await import("../api/src/platform/identity/local.ts");
+const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/identity/service.ts");
+const { PlatformGuard } = await import("../api/src/platform/identity/guard.ts");
+const { PlatformIdentityController } = await import("../api/src/platform/identity/routes.ts");
+const { FirmWallsInterceptor } = await import("../api/src/features/platform-firm-walls.ts");
+const { StripeConnectHookController, PublicPayController, connectRawBody } = await import("../api/src/client-money/card/routes.ts");
+const { firmOfAccount } = await import("../api/src/features/client-money-card.ts");
+const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
+const { InvoiceMoney } = await import("../api/src/client-money/invoices/money.ts");
+const { InvoiceDrafts } = await import("../api/src/client-money/invoices/drafts.ts");
+const { withFirm } = await import("../api/src/platform/firm-scope.ts");
+
+const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(), options: "-c TimeZone=UTC" }) });
+const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
+const local = new LocalIdentity("fo7c2b-check-signing-key-0123456789abcdef", () => clock.now());
+type Res = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
+let app: { close(): Promise<void> } | null = null;
+try {
+  const moneyOf = (db: InstanceType<typeof Db>) => new InvoiceMoney(db, auditEvent, { now: () => new Date() }, null, undefined, async () => "ALL");
+  const accounts = { provide: PaymentAccounts, useFactory: (db: InstanceType<typeof Db>) => new PaymentAccounts(db, { rail, audit: auditEvent, clock: { now: () => new Date() }, appUrl: "https://app.example.test", firmOfAccount: firmOfAccount(db),
+    payments: new CardPayments({ rail, audit: auditEvent, money: moneyOf(db) }) }), inject: [Db] };
+  const pay = { provide: CardPay, useFactory: (db: InstanceType<typeof Db>) => new CardPay(db, { rail, audit: auditEvent, clock: { now: () => new Date() }, appUrl: "https://app.example.test", scopeOf: async () => "ALL" }), inject: [Db] };
+  const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard,
+    { provide: APP_GUARD, useExisting: PlatformGuard }, { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }, accounts, pay];
+  @Module({ controllers: [PlatformIdentityController, StripeConnectHookController, PublicPayController] as never[], providers: providers as never[] }) class TestApp {}
+  const nest = await NestFactory.create(TestApp, { logger: false }); connectRawBody(nest as never); await nest.listen(0, "127.0.0.1"); app = nest;
+  const base = `http://127.0.0.1:${(nest.getHttpServer().address() as { port: number }).port}`, db = nest.get(Db);
+  const read = async (r: Response): Promise<Res> => { const t = await r.text(); said.push(t); let b: unknown = t; try { b = JSON.parse(t); } catch { /* text */ } return { status: r.status, body: b }; };
+  const money = moneyOf(db), drafts = new InvoiceDrafts(db, auditEvent, undefined, undefined, async () => "ALL");
+  const payments = new CardPayments({ rail, audit: auditEvent, money });
+  const poll = new CardPoll({ db, rail, clock: { now: () => new Date() }, payments });
+
+  await seedSampleFirms(owner); await seedSampleFirmsFrontOffice(owner);
+  const A = sql(`select id from platform_firm where key = 'sample-firm'`), B = sql(`select id from platform_firm where key = 'sample-solo'`);
+  const staff = (actor: string, firm: string) => sql(`select id from platform_staff where actor_id = '${actor}' and firm_id = '${firm}'`);
+  const ctxOf = (firm: string, actor: string) => ({ firmId: firm, staffId: staff(actor, firm), keys: [], authTime: Date.now() / 1000 }) as never;
+  const ACT = { [A]: "user-R", [B]: "user-S" };
+  for (const f of [A, B]) sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${f}', 'seed:FO-7c2b', now())`);
+  const person = (firm: string) => sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${firm}', 'Client', 'Sample', 'fo7c2b.${Math.random().toString(36).slice(2)}@example.org', 'seed:FO-7c2b', now()) returning id`);
+  const PA = person(A), PB = person(B);
+  /** An issued invoice of one 1,000.00 fee line (Sample), through FO-7b's own issue. */
+  const invoice = async (firm: string, party: string, deposit = false) => {
+    const id = sql(`insert into money_invoice (firm_id, person_id, currency, deposit, created_by, updated_at) values ('${firm}', '${party}', 'CAD', ${deposit}, 'seed:FO-7c2b', now()) returning id`);
+    sql(`insert into money_invoice_line (firm_id, invoice_id, position, kind, description, quantity, unit_amount_minor, amount_minor, tax_rate_ppm, tax_minor, currency) values ('${firm}', '${id}', 1, 'FEE', 'Professional fee (Sample)', 1, 100000, 100000, 0, 0, 'CAD')`);
+    await withFirm(firm, () => money.issue(ctxOf(firm, ACT[firm]), id, {}));
+    return id;
+  };
+  /** The firm's connected account, ACTIVE with charges on (as the walk's stand-in writes it by SQL). */
+  const connect = async (firm: string) => {
+    const { id } = await rail.createAccount({ firmId: firm, idempotencyKey: `fo7c2b-${firm}` });
+    rail.set(id, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false });
+    sql(`insert into money_payment_account (firm_id, stripe_account_id, status, charges_enabled, payouts_enabled, updated_at) values ('${firm}', '${id}', 'ACTIVE', true, true, now())`);
+    return id;
+  };
+  const acctA = await connect(A), acctB = await connect(B);
+  /** A hosted payment on `account` for an invoice (the pay page's own metadata), as card/pay.ts asks for it. */
+  let n = 0;
+  const page = (account: string, firm: string, invoiceId: string, amountMinor = 100000) => rail.createHostedPayment({ account, amountMinor, currency: "CAD", description: "Invoice (Sample)",
+    metadata: { firm_id: firm, invoice_id: invoiceId }, successUrl: "https://app.example.test/money/pay/x/done", cancelUrl: "https://app.example.test/money/pay/x", idempotencyKey: `fo7c2b-page-${++n}` });
+  const intentOf = async (account: string, sessionId: string) => (await rail.readPaymentIntent(account, `pi_Fake${sessionId.split("_").pop()}`)).id;
+  /** A fixture event for `account`, its object pointing at `intent`, under `id`; signed (or not), posted as raw bytes. */
+  const hook = async (name: string, account: string, id: string, intent: string, sign: (b: string) => string | undefined = (b) => rail.sign(b)) => {
+    const f = fixture(name).event, object = name === "checkout.session.completed" ? { ...f.data.object, id: `cs_fake_for_${intent}`, payment_intent: intent } : { ...f.data.object, id: intent };
+    const body = JSON.stringify({ ...f, id, account, data: { object } }), s = sign(body);
+    return read(await fetch(`${base}/api/hooks/stripe-connect`, { method: "POST", headers: { "content-type": "application/json", ...(s ? { "stripe-signature": s } : {}) }, body }));
+  };
+  const payments_ = (inv: string) => sql(`select count(*) || ':' || coalesce(string_agg(method || '/' || received_into || '/' || amount_minor || '/' || coalesce(stripe_payment_intent_id, ''), ','), '') from money_payment where invoice_id = '${inv}'`);
+  const count = (q: string) => Number(sql(`select count(*) from ${q}`));
+  const dueOf = async (firm: string, inv: string) => (await withFirm(firm, () => drafts.read(ctxOf(firm, ACT[firm]), inv))).dueMinor;
+  const succeeded = (intent: string) => count(`module_event where type = 'payment.succeeded' and payload->>'externalId' = '${intent}'`);
+  const receipts = (inv: string) => count(`money_receipt r join money_payment p on p.id = r.payment_id where p.invoice_id = '${inv}'`);
+
+  // ------------------------------------------------------------------------- DW6: by the event, never by the redirect
+  const I1 = await invoice(A, PA), s1 = await page(acctA, A, I1), pi1 = await intentOf(acctA, s1.id);
+  const link = await withFirm(A, () => new CardPay(db, { rail, audit: auditEvent, clock: { now: () => new Date() }, appUrl: "https://app.example.test", scopeOf: async () => "ALL" }).makeLink(ctxOf(A, "user-R"), I1));
+  const T1 = link.url.split("/money/pay/")[1];
+  rail.succeed(acctA, s1.id, new Date());
+  const back = await read(await fetch(`${base}/api/public/pay/${T1}`));   // the client returns to the site: the door is read, no event yet
+  ok("FO-7c2b DW6 fail: the card paid and the client returned (the redirect) with no event → the invoice stays unpaid: no payment, no receipt, 1,000.00 still due",
+    back.status === 200 && back.body.invoice.dueMinor === 100000 && payments_(I1) === "0:" && receipts(I1) === 0 && (await dueOf(A, I1)) === 100000, [back.body?.invoice, payments_(I1)]);
+  const e1 = await hook("checkout.session.completed", acctA, "evt_fo7c2b_dw6_a", pi1);
+  ok("FO-7c2b DW6 pass: the session's event records one payment: CARD, received_into OPERATING, the intent's id; one receipt; payment.succeeded once; nothing due; actor system:stripe-connect",
+    e1.status === 200 && payments_(I1) === `1:CARD/OPERATING/100000/${pi1}` && receipts(I1) === 1 && succeeded(pi1) === 1 && (await dueOf(A, I1)) === 0
+    && sql(`select actor from audit_event where action = 'payment.recorded' and detail->>'invoiceId' = '${I1}'`) === "system:stripe-connect", [e1, payments_(I1)]);
+  const e1b = await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_dw6_b", pi1);
+  ok("FO-7c2b DW6 fail: the same intent in a second event (payment_intent.succeeded after the session's) → still one payment, one receipt, payment.succeeded once",
+    e1b.status === 200 && payments_(I1) === `1:CARD/OPERATING/100000/${pi1}` && receipts(I1) === 1 && succeeded(pi1) === 1, [e1b, payments_(I1)]);
+  const gone = await read(await fetch(`${base}/api/public/pay/${T1}`));
+  ok("FO-7c2b DW6 pass: once paid, the client's link is the one not-found (settled)", gone.status === 404 && gone.body.code === "LINK_NOT_WORKING", gone.body);
+
+  // ------------------------------------------------------------------------------------------- DW3: the door
+  const I2 = await invoice(A, PA), s2 = await page(acctA, A, I2), pi2 = await intentOf(acctA, s2.id); rail.succeed(acctA, s2.id, new Date());
+  const r0 = count(`webhook_receipt`), unsigned = await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_dw3_x", pi2, () => undefined);
+  const wrong = await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_dw3_y", pi2, (b) => stripeLib.webhooks.generateTestHeaderString({ payload: b, secret: ["whsec", randomBytes(24).toString("hex")].join("_") }));
+  ok("FO-7c2b DW3 fail: an unsigned payment event and one signed with another secret → 400 each, nothing stored (no receipt, no payment)",
+    unsigned.status === 400 && wrong.status === 400 && count(`webhook_receipt`) === r0 && payments_(I2) === "0:", [unsigned.body, wrong.body]);
+  const d1 = await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_dw3_z", pi2), d2 = await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_dw3_z", pi2);
+  ok("FO-7c2b DW3 pass: the same event id twice → stored once (one receipt, handled once with its outcome), one payment",
+    d1.status === 200 && d2.status === 200 && count(`webhook_receipt where event_id = 'evt_fo7c2b_dw3_z'`) === 1 && sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_dw3_z'`).startsWith("payment_intent.succeeded: recorded") && payments_(I2).startsWith("1:"), [d2.body, payments_(I2)]);
+  const unknown = await hook("payment_intent.succeeded", "acct_1UnknownFo7c2b", "evt_fo7c2b_dw3_u", pi2);
+  ok("FO-7c2b DW3 fail: an event of an unknown account → 200 with nothing written (no receipt, no payment, no audit line)",
+    unknown.status === 200 && count(`webhook_receipt where event_id = 'evt_fo7c2b_dw3_u'`) === 0 && payments_(I2).startsWith("1:") && count(`audit_event where detail::text like '%evt_fo7c2b_dw3_u%'`) === 0, unknown.body);
+
+  // -------------------------------------------------------------------------- DW4: the metadata's firm = the account's
+  const IB = await invoice(B, PB), sx = await page(acctA, B, IB), pix = await intentOf(acctA, sx.id); rail.succeed(acctA, sx.id, new Date());
+  const cross = await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_dw4_a", pix);
+  const sy = await page(acctA, A, IB), piy = await intentOf(acctA, sy.id); rail.succeed(acctA, sy.id, new Date());
+  const cross2 = await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_dw4_b", piy);
+  ok("FO-7c2b DW4 fail: firm A's account event naming firm B (firm B's invoice) pays nothing; naming firm A with firm B's invoice id pays nothing either; each written down once on firm A for a refund, firm B's invoice not named",
+    cross.status === 200 && cross2.status === 200 && payments_(IB) === "0:" && count(`money_payment where stripe_payment_intent_id in ('${pix}', '${piy}')`) === 0
+    && count(`audit_event where action = 'payment.card_not_recorded' and firm_id = '${A}'`) === 2 && count(`audit_event where firm_id = '${B}' and action like 'payment.%'`) === 0
+    && count(`audit_event where action = 'payment.card_not_recorded' and detail::text like '%${IB}%' and detail->>'intentId' = '${pix}'`) === 0, [cross.body, payments_(IB)]);
+  const sb = await page(acctB, B, IB), pib = await intentOf(acctB, sb.id); rail.succeed(acctB, sb.id, new Date());
+  const own = await hook("payment_intent.succeeded", acctB, "evt_fo7c2b_dw4_c", pib);
+  ok("FO-7c2b DW4 pass: firm B's own account event for firm B's invoice records it, on firm B", own.status === 200 && payments_(IB) === `1:CARD/OPERATING/100000/${pib}` && count(`money_payment where id in (select id from money_payment where invoice_id = '${IB}') and firm_id = '${B}'`) === 1, payments_(IB));
+
+  // ------------------------------------------------------------------------------------------------ a declined card
+  const I3 = await invoice(A, PA), s3 = await page(acctA, A, I3), pi3 = await intentOf(acctA, s3.id);
+  const T3 = (await withFirm(A, () => new CardPay(db, { rail, audit: auditEvent, clock: { now: () => new Date() }, appUrl: "https://app.example.test", scopeOf: async () => "ALL" }).makeLink(ctxOf(A, "user-R"), I3))).url.split("/money/pay/")[1];
+  rail.decline(acctA, s3.id, "Your card was declined.", "generic_decline");
+  const f1 = await hook("payment_intent.payment_failed", acctA, "evt_fo7c2b_dec_a", pi3), ans = await read(await fetch(`${base}/api/public/pay/${T3}`)), staffView = await withFirm(A, () => drafts.read(ctxOf(A, "user-R"), I3));
+  ok("FO-7c2b decline pass: a declined card leaves the balance unchanged (no payment, 1,000.00 due); the pay answer and the invoice show the processor's words; one payment.failed and one audit line with the decline code",
+    f1.status === 200 && payments_(I3) === "0:" && staffView.dueMinor === 100000 && ans.body.declined === "Your card was declined." && staffView.cardFailure?.words === "Your card was declined." && staffView.cardFailure?.code === "generic_decline"
+    && count(`module_event where type = 'payment.failed' and payload->>'externalId' = '${pi3}'`) === 1 && count(`audit_event where action = 'payment.card_failed' and entity_key = '${I3}'`) === 1, [ans.body, staffView.cardFailure]);
+  rail.decline(acctA, s3.id, "Card 4000 0000 0000 0002 exp 12/34 was declined.", "Generic Decline; drop table");
+  const f2 = await hook("payment_intent.payment_failed", acctA, "evt_fo7c2b_dec_b", pi3);
+  const stored = sql(`select coalesce(string_agg(t, ' '), '') from (select row_to_json(e)::text t from audit_event e union all select row_to_json(m)::text from module_event m union all select row_to_json(w)::text from webhook_receipt w) x`);
+  const ans2 = await read(await fetch(`${base}/api/public/pay/${T3}`));
+  ok("FO-7c2b decline fail: words carrying a card number and an expiry → both are cut out before anything is stored or shown, and a malformed code is dropped (null); no card number or expiry is stored",
+    f2.status === 200 && !/4000\s?0000\s?0000\s?0002|4000000000000002|12\/34/.test(stored + JSON.stringify(ans2.body)) && ans2.body.declined.includes("[number removed]") && (await withFirm(A, () => drafts.read(ctxOf(A, "user-R"), I3))).cardFailure?.code === null
+    && declineWords("4242-4242-4242-4242") === "[number removed]" && payments_(I3) === "0:", ans2.body);
+  rail.succeed(acctA, s3.id, new Date()); await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_dec_c", pi3);
+  ok("FO-7c2b decline pass: a later paid attempt on the same intent records it and the decline words no longer show on the invoice",
+    payments_(I3) === `1:CARD/OPERATING/100000/${pi3}` && (await withFirm(A, () => drafts.read(ctxOf(A, "user-R"), I3))).cardFailure === undefined);
+
+  // ------------------------------------------------------------------------------------------- DW7: the hourly poll
+  const I4 = await invoice(A, PA), s4 = await page(acctA, A, I4), pi4 = await intentOf(acctA, s4.id); rail.succeed(acctA, s4.id, new Date());
+  const I5 = await invoice(A, PA), s5 = await page(acctA, A, I5), pi5 = await intentOf(acctA, s5.id);   // not paid: the poll leaves it
+  const notOurs = await rail.createHostedPayment({ account: acctA, amountMinor: 5000, currency: "CAD", description: "The firm's own sale (Sample)", metadata: {}, successUrl: "https://x.example/ok", cancelUrl: "https://x.example/no", idempotencyKey: "fo7c2b-not-ours" });
+  rail.succeed(acctA, notOurs.id, new Date());
+  const before = count(`money_payment`), run1 = await poll.run();
+  ok("FO-7c2b DW7 pass: a succeeded intent whose event was missed is recorded once by the poll (CARD, OPERATING, one receipt)",
+    payments_(I4) === `1:CARD/OPERATING/100000/${pi4}` && receipts(I4) === 1 && succeeded(pi4) === 1 && run1.recorded === 1 && count(`money_payment`) === before + 1, [run1, payments_(I4)]);
+  ok("FO-7c2b DW7 fail: the poll leaves an unpaid intent and a charge our pay page did not make (no firm or invoice named): nothing recorded, nothing written down",
+    payments_(I5) === "0:" && count(`money_payment where stripe_payment_intent_id = '${pi5}'`) === 0 && count(`audit_event where action = 'payment.card_not_recorded' and detail->>'intentId' = 'pi_Fake${notOurs.id.split("_").pop()}'`) === 0);
+  const run2 = await poll.run(), late = await hook("checkout.session.completed", acctA, "evt_fo7c2b_dw7_late", pi4);
+  ok("FO-7c2b DW7 fail: the poll twice is still one payment, and the event arriving after the poll makes no second payment (handled: already recorded)",
+    run2.recorded === 0 && late.status === 200 && payments_(I4) === `1:CARD/OPERATING/100000/${pi4}` && succeeded(pi4) === 1 && sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_dw7_late'`).includes("already recorded"), [run2, late.body]);
+  const DEP = await invoice(A, PA, true), sd = await page(acctA, A, DEP), pid = await intentOf(acctA, sd.id); rail.succeed(acctA, sd.id, new Date());
+  await poll.run(); await poll.run();
+  ok("FO-7c2b DW7 fail (P-567 (3)): a paid page on a deposit invoice is never booked (nor into trust): written down once for a refund across two polls",
+    payments_(DEP) === "0:" && count(`audit_event where action = 'payment.card_not_recorded' and detail->>'intentId' = '${pid}'`) === 1, payments_(DEP));
+
+  // ------------------------------------------------------------------------------- the extra (Lead 5 on #3633)
+  const I6 = await invoice(A, PA), s6 = await page(acctA, A, I6), pi6 = await intentOf(acctA, s6.id);
+  await withFirm(A, () => money.record(ctxOf(A, "user-R"), I6, { method: "E_TRANSFER", amountMinor: 40000, idempotencyKey: "fo7c2b-offline-part" }));   // an offline part lands while the page is open
+  rail.succeed(acctA, s6.id, new Date()); await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_extra", pi6);
+  const line = JSON.parse(sql(`select detail::text from audit_event where action = 'payment.recorded' and detail->>'paymentId' = (select id::text from money_payment where stripe_payment_intent_id = '${pi6}')`)) as Record<string, unknown>;
+  const v6 = await withFirm(A, () => drafts.read(ctxOf(A, "user-R"), I6));
+  ok("FO-7c2b extra pass: a card paying 1,000.00 after 400.00 landed offline → the whole 1,000.00 is recorded; 600.00 applied, 400.00 is the invoice's extra (FO-7b's, waiting for Refund · Keep as credit), never fees",
+    line.appliedMinor === 60000 && line.extraMinor === 40000 && line.method === "CARD" && line.receivedInto === "OPERATING" && v6.dueMinor === 0 && v6.extraMinor === 40000, [line, v6.extraMinor]);
+  ok("FO-7c2b extra fail: a card paying exactly what is due has no extra (DW6's invoice: 1,000.00 applied, 0 extra)",
+    sql(`select detail->>'extraMinor' || ':' || (detail->>'appliedMinor') from audit_event where action = 'payment.recorded' and detail->>'invoiceId' = '${I1}'`) === "0:100000");
+
+  // ------------------------------------------------------------------------------------------------- DW10: secrets
+  const columns = sql(`select coalesce(string_agg(t, ' '), '') from (select row_to_json(a)::text t from money_payment_account a union all select row_to_json(w)::text from webhook_receipt w union all select row_to_json(e)::text from audit_event e union all select row_to_json(p)::text from money_payment p union all select row_to_json(m)::text from module_event m) x`);
+  const spoken = [...said, columns, JSON.stringify(rail.calls())].join("\n");
+  ok("FO-7c2b DW10 pass: no sk_, rk_ or whsec_ value in any answer, log line or column of the run (the signing values were in use throughout)", !SECRET.test(spoken) && !spoken.includes(hookSecret) && spoken.length > 1000);
+  ok("FO-7c2b DW10 fail: the scan does catch a planted signing value and a planted key", SECRET.test(`x ${hookSecret} y`) && SECRET.test(["sk", "test", "0123456789abcdef"].join("_")));
+  ok("FO-7c2b DW10 pass (P-567 (3)): no card payment went into trust and no trust entry was written: every CARD payment is OPERATING",
+    count(`money_trust_entry`) === 0 && count(`money_payment where method = 'CARD' and received_into = 'TRUST'`) === 0 && count(`money_payment where method = 'CARD'`) >= 5);
+  { const src = ["payments.ts", "poll.ts"].map((f) => readFileSync(join(STUDIO, "api", "src", "client-money", "card", f), "utf8")).join("\n"), m = readFileSync(join(STUDIO, "api", "src", "client-money", "invoices", "money.ts"), "utf8");
+    const card = m.slice(m.indexOf("async recordCard("), m.indexOf("async sendCardReceipt("));
+    ok("FO-7c2b DW10 fail: no card path names trust: the recorder's card method books into OPERATING only and the card files never write money_trust_entry or TRUST",
+      card.includes('into: "OPERATING"') && !/TRUST|moneyTrustEntry|money_trust_entry/.test(card) && !/TRUST|moneyTrustEntry|money_trust_entry/.test(src)); }
+} finally {
+  await app?.close(); await owner.$disconnect();
+  execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

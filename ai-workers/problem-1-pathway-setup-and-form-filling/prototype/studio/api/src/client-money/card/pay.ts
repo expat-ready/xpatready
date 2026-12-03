@@ -29,6 +29,7 @@ import { localDate, readFirmCalendar } from "../../platform/calendar/working-day
 import { MONEY, UUID, notFound } from "../invoices/drafts.ts";
 import { dayOf, invoiceFacts } from "../invoices/facts.ts";
 import { invoiceInScope, type ScopeOf } from "../reads/visibility.ts";
+import { lastCardFailure } from "./failures.ts";
 import { RailAccountGone, RailRefused, type CardRail } from "./rail.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -79,6 +80,8 @@ export type PayAnswer = {
   firm: { name: string };
   invoice: { number: string; currency: "CAD" | "USD"; dueDate: string | null; statusWord: string; lines: { description: string; amountMinor: number; taxMinor: number }[]; totalMinor: number; paidMinor: number; dueMinor: number };
   card: { offered: boolean };
+  /** FO-7c part 2b: the processor's words for the last declined card on this invoice since its last payment (absent: none). */
+  declined?: string;
   /** When the card is not offered: the firm's offline details (AG-6-49 r1(a)), else its contact line (r1(b)). */
   offline: { message: string; details: string | null; contact: string | null; reference: string } | null;
 };
@@ -151,7 +154,8 @@ export class CardPay {
   read(token: unknown): Promise<PayAnswer> {
     return this.open(token, async (db, firmId, v, firm) => {
       const account = await this.cardAccount(db, firmId);
-      return this.answer(v, firm, account !== null, account ? null : await this.offline(db, firmId, v, firm));
+      const failed = await lastCardFailure(db, firmId, v.id);
+      return { ...this.answer(v, firm, account !== null, account ? null : await this.offline(db, firmId, v, firm)), ...(failed ? { declined: failed.words } : {}) };
     });
   }
 

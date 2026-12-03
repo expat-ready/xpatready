@@ -17,6 +17,7 @@ import { FIELD_ERROR_STATUS, fieldsOf } from "../../platform/http/input.ts";
 import { holdsKey } from "../../platform/identity/catalogue.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { dayOf, invoiceFacts } from "./facts.ts";
+import { lastCardFailure } from "../card/failures.ts";
 import { lineRatePpm, provinceCode, taxDefault } from "../tax/defaults.ts";
 import { billToProvince, type BillToParty } from "./bill-to.ts";
 import { failClosed, invoiceInScope, partyInScope, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
@@ -199,7 +200,11 @@ export class InvoiceDrafts {
     // One snapshot: the lines and the total are read as of the same moment (a line added between them never shows).
     const id = invoiceId.toLowerCase();
     const scope = await this.scopeOf(ctx);   // C5 scope read before the transaction: a write never holds two connections (Lead 14, #3321 (4))
-    return this.db.$transaction(async (tx) => { await this.seen(tx, ctx, id, scope); return this.view(tx, ctx.firmId, id); }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    return this.db.$transaction(async (tx) => {
+      await this.seen(tx, ctx, id, scope);
+      const v = await this.view(tx, ctx.firmId, id), failed = v.status === "ISSUED" ? await lastCardFailure(tx, ctx.firmId, id) : null;   // FO-7c part 2b: the last declined card
+      return failed ? { ...v, cardFailure: failed } : v;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
 
   // ------------------------------------------------------------------------------- FO-7w1: from a signed retainer

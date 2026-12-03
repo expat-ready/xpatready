@@ -1,0 +1,93 @@
+// FO-7c part 2b, part 1 (R1.57, R1.61; row FO-7c2b; shape screens/FO-7c/shape-r1.57.md row 2, Q2 and Q3, Lead 4 on #3633;
+// AG-6-14, AG-6-16, AG-6-17, AG-16-17; P-567 (3), P-829): a card payment recorded from the processor's word, never from
+// the client's return to the site.
+//   * The hook (card/account.ts) hands each payment event here inside its own transaction, after the signature and with
+//     the event's receipt stored once. The intent is read again from the rail on the account the event came from (the
+//     event's body is never trusted for an amount), and its `firm_id` metadata must be the account's own firm, else
+//     nothing is paid (DW4).
+//   * Succeeded: one payment through FO-7b's recorder (`InvoiceMoney.recordCard`: CARD, OPERATING only, a receipt,
+//     `payment.succeeded` once; the intent's id is the key, so a retried event, a second event of the same intent and the
+//     poll make one payment). The receipt's email goes after the commit.
+//   * Declined: one audit line `payment.card_failed` on the invoice with the processor's words and its decline code and one
+//     `payment.failed` event (shape Q3: no migration); nothing else changes. Never card data: the words are Stripe's
+//     message for the client (no number or expiry), and any long run of digits in them is cut out anyway.
+//   * What cannot be booked (another firm's invoice, a draft, a deposit, another currency) is one audit line
+//     `payment.card_not_recorded` for a person to refund; the event is still handled once.
+// Legal reading of card money into operating: Unconfirmed: no counsel.
+import type { Prisma } from "@prisma/client";
+import type { AuditPort } from "../../../../ports/audit.ts";
+import { MONEY_EVENT, PaymentFailedPayload } from "../../../../ports/client-money.ts";
+import { firmScope } from "../../platform/firm-scope.ts";
+import { logPort } from "../../platform/observability/log.ts";
+import { MONEY, UUID } from "../invoices/drafts.ts";
+import { DECLINED } from "./failures.ts";
+import { CARD_ACTOR, NO_SUCH_INVOICE, type InvoiceMoney } from "../invoices/money.ts";
+import { RailAccountGone, type CardRail, type RailEvent, type RailIntent } from "./rail.ts";
+
+type Tx = Prisma.TransactionClient;
+export type CardPaymentPorts = { rail: CardRail; audit: AuditPort<Tx>; money: Pick<InvoiceMoney, "recordCard" | "sendCardReceipt"> };
+
+/** The processor's words as shown: one line, at most 200 characters, no run of 8 or more digits (never a card number) and
+ *  no month/year (never an expiry). */
+export function declineWords(message: string): string {
+  // eslint-disable-next-line no-control-regex -- control characters are what this strips
+  const one = String(message).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\d(?:[\s-]?\d){7,}/g, "[number removed]").replace(/\b\d{1,2}\s*\/\s*\d{2,4}\b/g, "[date removed]").replace(/\s+/g, " ").trim();
+  return [...(one || DECLINED)].slice(0, 200).join("");
+}
+const codeOf = (c: string | null) => (c && /^[a-z0-9_]{1,60}$/.test(c) ? c : null);
+
+export class CardPayments {
+  constructor(private readonly p: CardPaymentPorts) {}
+
+  /** One verified payment event of `firmId`'s connected account, in the hook's transaction. Answers the receipt's outcome. */
+  async onEvent(tx: Tx, firmId: string, ev: RailEvent & { account: string }, after: (() => Promise<void>)[]): Promise<string> {
+    const row = await tx.moneyPaymentAccount.findFirst({ where: firmScope(firmId, { stripeAccountId: ev.account }), select: { id: true } });
+    if (!row) return "not this firm's account now: ignored";
+    if (!ev.intent) return "no payment intent named: nothing to record";
+    let intent: RailIntent;
+    try { intent = await this.p.rail.readPaymentIntent(ev.account, ev.intent); } catch (e) { if (e instanceof RailAccountGone) return "the account cannot be read: nothing recorded"; throw e; }
+    if (intent.id !== ev.intent) return "the rail answered another intent: nothing recorded";
+    if (intent.status === "succeeded") return this.paid(tx, firmId, intent, `event ${ev.id}`, after);
+    if (ev.type === "payment_intent.payment_failed" && intent.failure) return this.declined(tx, firmId, intent, ev.id);
+    return `intent ${intent.status.slice(0, 40)}: nothing to record`;
+  }
+
+  /** A succeeded intent of `firmId`'s account (the hook's or the poll's), recorded once. */
+  async paid(tx: Tx, firmId: string, intent: RailIntent, from: string, after: (() => Promise<void>)[]): Promise<string> {
+    if (intent.status !== "succeeded") return "not succeeded: nothing recorded";
+    const named = String(intent.metadata.firm_id ?? "").toLowerCase();
+    if (named !== firmScope(firmId).firmId) return this.notRecorded(tx, firmId, intent, null, "the payment names another firm (or none); nothing was paid");   // DW4
+    const invoiceId = String(intent.metadata.invoice_id ?? "");
+    const r = await this.p.money.recordCard(tx, firmId, invoiceId, { intentId: intent.id, amountMinor: intent.amountMinor, currency: intent.currency });
+    // The invoice is named on the line only when it is this firm's (never another firm's id on this firm's trail).
+    if ("notRecorded" in r) return this.notRecorded(tx, firmId, intent, r.notRecorded !== NO_SUCH_INVOICE && UUID.test(invoiceId) ? invoiceId.toLowerCase() : null, r.notRecorded);
+    if (r.replayed) return "already recorded: no second payment";
+    after.push(async () => { await this.p.money.sendCardReceipt(firmId, r.paymentId); });
+    return `recorded ${intent.currency} ${MONEY(intent.amountMinor)} from ${from}${r.extraMinor ? ` (${MONEY(r.extraMinor)} extra)` : ""}`;
+  }
+
+  /** A declined attempt: one audit line with the processor's words and one `payment.failed`; the invoice is unchanged. */
+  private async declined(tx: Tx, firmId: string, intent: RailIntent, eventId: string): Promise<string> {
+    const named = String(intent.metadata.firm_id ?? "").toLowerCase(), invoiceId = String(intent.metadata.invoice_id ?? "").toLowerCase();
+    if (named !== firmScope(firmId).firmId || !UUID.test(invoiceId)) return "a declined card naming no invoice of this firm: nothing recorded";
+    const inv = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: invoiceId }), select: { number: true, currency: true } });
+    if (!inv) return "a declined card naming no invoice of this firm: nothing recorded";
+    const words = declineWords(intent.failure?.message ?? DECLINED), code = codeOf(intent.failure?.code ?? null);
+    await this.p.audit.record(tx, { firmId, actor: CARD_ACTOR, action: "payment.card_failed", entity: "money_invoice", entityKey: invoiceId,
+      summary: `A card payment of ${intent.currency} ${MONEY(intent.amountMinor)} on ${inv.number ?? "an invoice"} was declined: ${words}`,
+      detail: { invoiceId, intentId: intent.id, eventId, words, code, amountMinor: intent.amountMinor, currency: intent.currency }, before: null, after: null });
+    await tx.moduleEvent.create({ data: { firmId: firmScope(firmId).firmId, type: MONEY_EVENT.PAYMENT_FAILED, subjectId: invoiceId,
+      payload: PaymentFailedPayload.parse({ invoiceId, externalId: intent.id, amountMinor: intent.amountMinor, currency: intent.currency, code }) } });
+    return `declined${code ? ` (${code})` : ""}: invoice unchanged`;
+  }
+
+  private async notRecorded(tx: Tx, firmId: string, intent: RailIntent, invoiceId: string | null, why: string): Promise<string> {
+    // Once per intent: the poll looks at the same intent every hour for three days.
+    if (await tx.auditEvent.findFirst({ where: firmScope(firmId, { action: "payment.card_not_recorded", detail: { path: ["intentId"], equals: intent.id } }), select: { id: true } })) return `not recorded (already written down): ${why}`;
+    logPort.warn("card_payment_not_recorded", { firmId, intentId: intent.id, why });
+    await this.p.audit.record(tx, { firmId, actor: CARD_ACTOR, action: "payment.card_not_recorded", entity: invoiceId ? "money_invoice" : "money_payment_account", entityKey: invoiceId ?? firmScope(firmId).firmId,
+      summary: `A card payment of ${intent.currency} ${MONEY(intent.amountMinor)} was taken on this firm's account but not recorded: ${why}. Refund it from the payment account.`,
+      detail: { intentId: intent.id, why, amountMinor: intent.amountMinor, currency: intent.currency, ...(invoiceId ? { invoiceId } : {}) }, before: null, after: null });
+    return `not recorded: ${why}`;
+  }
+}
