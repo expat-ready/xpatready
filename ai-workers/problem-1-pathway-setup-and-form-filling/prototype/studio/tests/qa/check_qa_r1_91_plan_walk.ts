@@ -36,7 +36,7 @@ const browser = await chromium.launch(launchLib.chromiumOptions({ headless: true
 try {
   // ---- on screen as the Owner
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const p = await ctx.newPage(); await standIn(p, owner); await p.goto(`${BASE}/settings/billing`); await p.waitForTimeout(3000);
+  const p = await ctx.newPage(); await standIn(p, owner); await p.goto(`${BASE}/settings/billing`); await p.waitForLoadState("networkidle");
   await p.screenshot({ path: join(SHOTS, "r1.91-owner-billing-1440.png"), fullPage: true });
   const text = await p.locator("body").innerText();
   ok(`${W} W1: the Owner's Plan and billing page shows the plan`, /plan/i.test(text), text.slice(0, 300));
@@ -46,7 +46,7 @@ try {
   ok(`${W} W1 gap: our own Cancel and Update card steps are on our screen (not only Stripe's portal)`, /cancel/i.test([...buttons, ...links].join(" ")) && /update card|change card/i.test([...buttons, ...links].join(" ")));
   // ---- on screen as a non-Owner
   const c2 = await browser.newContext({ viewport: { width: 1024, height: 900 } });
-  const q = await c2.newPage(); await standIn(q, officer); await q.goto(`${BASE}/settings/billing`); await q.waitForTimeout(3000);
+  const q = await c2.newPage(); await standIn(q, officer); await q.goto(`${BASE}/settings/billing`); await q.waitForLoadState("networkidle");
   await q.screenshot({ path: join(SHOTS, "r1.91-officer-billing-1024.png"), fullPage: true });
   const qt = await q.locator("body").innerText();
   ok(`${W} W2 fail: a Case Officer opening Plan and billing by URL is refused in words, sees no plan button`,

@@ -55,13 +55,21 @@ async function newPage(width = WIDTH, from = FROM()): Promise<Page> {
   p.on("request", (r: Request) => { const u = new URL(r.url()); if (r.method() === "POST" && u.pathname.startsWith("/api/platform/session/sign-in")) seen.push({ page: p, path: u.pathname, body: r.postData() }); });
   return p;
 }
+/** Does `act` and waits for the sign-in door's answer, then for the page to paint it (two frames). */
+async function answered(p: Page, act: () => Promise<unknown>) {
+  await Promise.all([p.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith("/api/platform/session/sign-in")), act()]);
+  await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+/** The words a person sees: the card's error, or the browser's own message on the first invalid field. */
+const shown = (p: Page) => p.waitForFunction(() => document.querySelector("[data-sign-in-error]")?.textContent?.trim() || (document.querySelector("input:invalid") as HTMLInputElement | null)?.validationMessage || "", undefined, { timeout: 15_000 }).then((h) => h.jsonValue() as Promise<string>);
 const errorText = async (p: Page) => ((await p.locator("[data-sign-in-error]").count()) ? (await p.locator("[data-sign-in-error]").innerText()).trim() : "");
 const waitError = (p: Page, w?: string) => p.waitForFunction((x) => { const t = document.querySelector("[data-sign-in-error]")?.textContent?.trim(); return x ? t === x : !!t; }, w, { timeout: 15_000 });
 const axe = async (p: Page) => (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 const sideways = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
 const signedIn = (p: Page, email: string) => p.locator("[data-account]", { hasText: email }).waitFor({ timeout: 20_000 }).then(() => true, () => false);
 const held = (p: Page) => p.evaluate(() => JSON.stringify({ ...sessionStorage }).includes("xr-staff-session")).catch(() => false);
-const nextWindow = async () => { const s0 = step(); while (step() === s0) await new Promise((r) => setTimeout(r, 500)); };
+// Flaky-reason: an authenticator code is good once per 30-second window (RFC 6238); the next sign-in needs the next window.
+const nextWindow = async () => { const s0 = step(); while (step() === s0) await new Promise((r) => setTimeout(r, 500)); };   // Flaky-reason: waits for the next RFC 6238 window, not for the app
 async function password(p: Page, email: string, pw: string) {
   await p.getByLabel("Email", { exact: true }).fill(email); await p.getByLabel("Password", { exact: true }).fill(pw);
   await p.getByRole("button", { name: "Next", exact: true }).click();
@@ -101,8 +109,8 @@ try {
   const said: string[] = [];
   for (let i = 0; i < 5; i++) {
     if (!(await q.locator('[data-step="code"]').count())) break;
-    await q.locator("[data-code-field]").fill(nextBad()); await q.getByRole("button", { name: /^(Verify|Finish set-up)$/ }).first().click();
-    await q.waitForTimeout(400); await waitError(q); said.push(await errorText(q));
+    await q.locator("[data-code-field]").fill(nextBad());
+    await answered(q, () => q.getByRole("button", { name: /^(Verify|Finish set-up)$/ }).first().click()); await waitError(q); said.push(await errorText(q));
   }
   await q.screenshot({ path: join(SHOTS, `r1.5-five-wrong-codes-${WIDTH}.png`), fullPage: true });
   ok(`${W} W2 fail: each of the first wrong codes says the door's words on the code step`, said.slice(0, 4).every((s) => s === WORDS.code), said);
@@ -134,22 +142,22 @@ try {
 
   // ---- W5 wrong input on the password step: empty, very long, non-English, then repeated wrong passwords slowed in words
   const s = await newPage(WIDTH, FROM()); await open(s);
-  await s.getByRole("button", { name: "Next", exact: true }).click(); await s.waitForTimeout(500);
-  const emptySaid = (await errorText(s)) || (await s.evaluate(() => (document.querySelector("input:invalid") as HTMLInputElement | null)?.validationMessage ?? ""));
+  await s.getByRole("button", { name: "Next", exact: true }).click();
+  const emptySaid = await shown(s);
   ok(`${W} W5 fail: empty email and password are refused before anything is sent, in words`, emptySaid.length > 0 && seen.filter((x) => x.page === s).length === 0, emptySaid);
-  await password(s, `${"a".repeat(300)}@example.com`, "x"); await s.waitForTimeout(800);
-  const longSaid = (await errorText(s)) || (await s.evaluate(() => (document.querySelector("input:invalid") as HTMLInputElement | null)?.validationMessage ?? ""));
+  await password(s, `${"a".repeat(300)}@example.com`, "x");
+  const longSaid = await shown(s);
   ok(`${W} W5 fail: a 312-character email is refused in words, signed out`, longSaid.length > 0 && !(await held(s)), longSaid.slice(0, 160));
-  await password(s, "владелец@пример.рф", "Пароль-01"); await s.waitForTimeout(800);
-  const intlSaid = (await errorText(s)) || (await s.evaluate(() => (document.querySelector("input:invalid") as HTMLInputElement | null)?.validationMessage ?? ""));
+  await answered(s, () => password(s, "владелец@пример.рф", "Пароль-01"));
+  const intlSaid = await shown(s);
   ok(`${W} W5 fail: a non-English email and password are refused in words, no page error`, intlSaid.length > 0 && !(await held(s)), intlSaid.slice(0, 160));
   const tries: string[] = [];
-  for (let i = 0; i < 6; i++) { await password(s, who, `Wrong-${run}-${i}`); await waitError(s); tries.push(await errorText(s)); await s.waitForTimeout(150); }
+  for (let i = 0; i < 6; i++) { await answered(s, () => password(s, who, `Wrong-${run}-${i}`)); await waitError(s); tries.push(await errorText(s)); }
   await s.screenshot({ path: join(SHOTS, `r1.5-repeated-wrong-passwords-${WIDTH}.png`), fullPage: true });
   ok(`${W} W5 fail: repeated wrong passwords: first the door's words, then "too many tries" words, never a session`,
     tries[0] === WORDS.refused && tries.slice(-1)[0] !== WORDS.refused && /tr(y|ies)|wait|minutes/i.test(tries.slice(-1)[0]) && !(await held(s)), tries);
   // the right password from the same address is also refused while slowed (the limit is per email and address)
-  await password(s, who, PASS); await waitError(s).catch(() => {});
+  await answered(s, () => password(s, who, PASS)); await waitError(s).catch(() => {});
   ok(`${W} W5 fail: while slowed, even the right password from the same address is refused in words`, (await s.locator('[data-step="code"]').count()) === 0 && (await errorText(s)).length > 0, await errorText(s));
   // another address is not affected
   const t = await newPage(WIDTH, FROM()); await open(t); await password(t, who, PASS);
@@ -160,7 +168,7 @@ try {
   await password(u1, who, PASS); await u1.locator('[data-step="code"]').waitFor(); await u1.locator("[data-code-field]").fill(totp(secret, step()));
   await u1.getByRole("button", { name: /^(Verify|Finish set-up)$/ }).first().click();
   ok(`${W} W6: two tabs: tab 1 signs in`, await signedIn(u1, who));
-  await u2.reload(); await u2.waitForTimeout(1500);
+  await u2.reload(); await u2.waitForLoadState("networkidle");
   ok(`${W} W6: two tabs: tab 2 shows a sign-in card or the account, with no page error`, errors.length === 0);
 
   // ---- 200% zoom (a 640 px viewport at the same content) on the code step
