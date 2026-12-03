@@ -18,7 +18,7 @@
 #     verdict is `claude: blocks` (with no `seats` beside it: no number of approvals lifts a block, and Approvals
 #     refuses the key there), so the check itself FAILS on a risky-path PR until Claude Code Review passes (the
 #     override then approves), and PASSES on a routine PR (the catch-all approves). .mergify.yml queues a PR on
-#     `check-success = Claude Approvals` together with a green `ci` and `pr-rules`, for a head in this repository
+#     `check-success = Claude Approvals` together with a green `ci`, `pr-suites` and `pr-rules`, for a head in this repository
 #     only; no label queues a PR (the emergency route is the founder merging by hand). Before the switch the base
 #     verdict was `claude: comments`: the check passed on a risky PR whose Code Review failed and only Claude's
 #     approving review was withheld, so a condition on the check alone would not have held it;
@@ -77,6 +77,11 @@ rules:
       - "**/*cost-check*"
       - "**/cost-gate.ts"
       - "**/currencies.ts"
+      # Founder, 3 Dec 2026 (review cost): records, notes, tests and Markdown are not the risk; a name pattern above
+      # matched them and billed a review (a records PR, 3 Dec). A "!" item takes a file out of this rule only.
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/**"
+      - "!**/*.md"
     verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
@@ -119,6 +124,11 @@ rules:
       - "**/contracts/session.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/system/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/staff/**"
+      # Founder, 3 Dec 2026 (review cost): records, notes, tests and Markdown are not the risk; a name pattern above
+      # matched them and billed a review (a records PR, 3 Dec). A "!" item takes a file out of this rule only.
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/product/**"
+      - "!ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/**"
+      - "!**/*.md"
     verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
@@ -167,11 +177,41 @@ rules:
     nested: inherit
     verdict: { claude: blocks }
 
-  - purpose: "The scripts the pipeline and hooks run, and deploy: Claude approves only after Code Review passes; no PR loosens its own judge."
+  - purpose: "The guard scripts the pipeline and hooks rely on, and deploy: Claude approves only after Code Review passes; no PR loosens its own judge."
     paths:
-      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/**"
-      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/**"
-      - "ai-workers/tools/**"
+      # Founder, 3 Dec 2026 (review cost): paid review stays on the scripts that protect us (the push, bulk-delete,
+      # outside-write and other guards, this policy's own check, migration slots, queue routing, the paid-AI switch, the
+      # workflow-token and workflow-security checks, the records rules, the test-merge base) and on deploy. Every other
+      # tool script is routine: it merges on green tests with Claude's approval and no review.
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/*guard*"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-approvals-policy.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/migration-slots.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-mergify-scopes.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/live-ai-off.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-live-ai-off.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/write-token.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-workflow-security.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-docs.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/decision-impact.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-base.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-rules-read.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/names-check.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/deps-line-check.sh"
+      # The scripts that decide which checks and suites run on a change (Copilot review of this PR, 3 Dec 2026: a
+      # change to one could let app code pass with no app validation).
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-kind.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-route.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-suites-plan.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/run-suites.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/module-suites.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/suite-exit.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/flaky.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/typecheck.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/gate-b.mjs"
+      - "ai-workers/tools/prompt-log.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/**"
       - "**/Dockerfile*"
     verdict: { claude: blocks }
