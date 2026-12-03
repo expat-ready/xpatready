@@ -135,13 +135,15 @@ function CasesTab({ keys }: { keys: readonly string[] }) {
     <div className="flex flex-col gap-3">
       {said ? <Notice tone={said.tone} title={said.tone === "ok" ? "Done" : COPY.nothingChanged}><span data-case-said>{said.words}</span></Notice> : null}
       {!q.data.items.length ? <p className="text-sm text-text-muted" data-cases-empty>{COPY.emptyCases}</p> : (
-        <Table head={["Case", "Client", "Next deadline", "Opened", ""]} label="Unassigned cases">
+        <Table head={["Case", "Client", "Next deadline", "Opened", ""]} label="Unassigned cases" headClass={[undefined, WIDE, WIDE, WIDE, undefined]}>
           {q.data.items.map((c) => (
             <tr key={c.id} data-case-row={c.id}>
-              <td><a href={`/cases/${c.id}`} className="whitespace-nowrap font-medium tabular-nums text-text-link underline-offset-2 hover:underline">{c.caseNumber}</a></td>
-              <td className="[overflow-wrap:anywhere]">{c.client || "—"}</td>
-              <td className="whitespace-nowrap">{c.deadline ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(c.deadline)) : "None set"}</td>
-              <td className="whitespace-nowrap">{new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(c.openedAt))}</td>
+              {/* p5 (tk7 data): below 1024 px the client and dates fold under the case number, so Take it stays on screen. */}
+              <td><a href={`/cases/${c.id}`} className="inline-flex min-h-6 items-center whitespace-nowrap font-medium tabular-nums text-text-link underline-offset-2 hover:underline">{c.caseNumber}</a>
+                <span className="mt-0.5 block text-xs text-text-muted [overflow-wrap:anywhere] lg:hidden">{c.client || "—"} · {c.deadline ? `Deadline ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(c.deadline))}` : "No deadline set"}</span></td>
+              <td className={cn(WIDE, "[overflow-wrap:anywhere]")}>{c.client || "—"}</td>
+              <td className={cn(WIDE, "whitespace-nowrap")}>{c.deadline ? new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(c.deadline)) : "None set"}</td>
+              <td className={cn(WIDE, "whitespace-nowrap")}>{new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(c.openedAt))}</td>
               <td className="text-right">{canTake ? <Button size="sm" variant="outline" className={BIG} busy={busy === c.id} onClick={() => void take(c.id, c.caseNumber)} aria-label={`${COPY.take}: case ${c.caseNumber}`} data-case-take>{COPY.take}</Button> : null}</td>
             </tr>))}
         </Table>)}

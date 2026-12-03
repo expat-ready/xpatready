@@ -19,7 +19,7 @@ export function OnCell({ task }: { task: Task }) {
   if (task.host === "RESTRICTED") return <span className="text-text-muted" title={COPY.restrictedTip} data-task-restricted>{COPY.restricted}</span>;
   // Break r1 m5: an in-app link (no full reload); the firm itself is no page to open.
   return <span className="inline-flex flex-wrap items-center gap-1">{task.hostType === "firm" || task.host.url === "/tasks" ? <span>{task.host.label}</span>
-    : <Link to={task.host.url} className="text-text-link underline-offset-2 hover:underline">{task.host.label}</Link>}
+    : <Link to={task.host.url} className="inline-flex min-h-6 items-center text-text-link underline-offset-2 hover:underline">{task.host.label}</Link>}
     {task.host.typeLabel ? <span className="text-xs text-text-muted">{task.host.typeLabel}</span> : null}</span>;
 }
 
