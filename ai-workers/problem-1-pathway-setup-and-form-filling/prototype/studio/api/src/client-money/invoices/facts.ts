@@ -5,7 +5,7 @@
 // counts only through its application, so nothing is counted twice. Amounts in two currencies never meet here: every
 // row of an invoice is in its currency (FO-7a's checks). Credit applied to the invoice counts as paid and credit kept from
 // its payments is no longer waiting extra (FO-7ts part 2's money_invoice_due and money_invoice_credit: review M5 on d6948072e).
-import type { Prisma } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { InvoiceView, invoiceStatus } from "../../../../ports/client-money.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
 import { localDate } from "../../platform/calendar/working-days.ts";
@@ -15,8 +15,10 @@ type Tx = Prisma.TransactionClient;
 /** The day (YYYY-MM-DD, UTC) of a clock reading. Sample: the firm's own time zone is not read yet (no source read). */
 export const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 /** FO-7s3b part 1d (Lead 6): the firm's own day, in its zone, from the clock port (P-607; as deadlineDay and exportFileName):
- *  "Due on receipt" and the issue dialog's past-date hint, never the UTC day or the browser's. */
-export const firmDay = async (db: Prisma.TransactionClient, firmId: string, now: Date) => localDate(await readSetting<string>(db, firmId, TIME_ZONE.key), now);
+ *  "Due on receipt" and the issue dialog's past-date hint, never the UTC day or the browser's. Lead 7 on #4739 (review I1):
+ *  every invoice status read counts this day too (the detail and list reads, the staff invoice read, the client's pay door),
+ *  so an invoice due "on receipt" never reads Overdue the evening it is issued. */
+export const firmDay = async (db: Prisma.TransactionClient | PrismaClient, firmId: string, now: Date) => localDate(await readSetting<string>(db, firmId, TIME_ZONE.key), now);
 export type Facts = { view: InvoiceView; caseId: string | null; issuedOn: string | null; trustPaidMinor: number; openMinor: number };
 
 export async function invoiceFacts(tx: Tx, firmId: string, id: string, today: string): Promise<Facts | null> {

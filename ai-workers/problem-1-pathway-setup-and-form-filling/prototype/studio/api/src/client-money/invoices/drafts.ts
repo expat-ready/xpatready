@@ -16,7 +16,7 @@ import { firmScope } from "../../platform/firm-scope.ts";
 import { FIELD_ERROR_STATUS, fieldsOf } from "../../platform/http/input.ts";
 import { holdsKey } from "../../platform/identity/catalogue.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
-import { dayOf, invoiceFacts } from "./facts.ts";
+import { firmDay, invoiceFacts } from "./facts.ts";
 import { lineRatePpm, provinceCode, taxDefault } from "../tax/defaults.ts";
 import { billToProvince, type BillToParty } from "./bill-to.ts";
 import { failClosed, invoiceInScope, partyInScope, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
@@ -274,6 +274,6 @@ export class InvoiceDrafts {
 
   /** The invoice with its stored lines; the sums are of the stored figures, the total money_invoice_total's (facts.ts). */
   private async view(tx: Tx, firmId: string, id: string): Promise<InvoiceView> {
-    return (await invoiceFacts(tx, firmId, id, dayOf(this.clock.now())))?.view ?? notFound("invoice");
+    return (await invoiceFacts(tx, firmId, id, await firmDay(tx, firmId, this.clock.now())))?.view ?? notFound("invoice");   // Lead 7 (review I1): the firm's day
   }
 }

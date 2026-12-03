@@ -207,6 +207,17 @@ try {
   await invoice(p7, D7b); await open(p7); await p7.locator("[data-issue-due]").fill(yday); const pastY = await p7.locator("[data-issue-past]").count();
   await p7.locator("[data-issue-due]").fill(firmToday); const pastT = await p7.locator("[data-issue-past]").count();
   ok("R1.58 FO-7s3b-1d I7 pass: the past-date hint counts the firm's day (its yesterday has passed, its today has not)", pastY === 1 && pastT === 0, { pastY, pastT, yday, firmToday });
+  // Lead 7 on #4739 (review I1): read back on the firm's day, the "Due on receipt" invoice is not Overdue anywhere staff look;
+  // one issued due the firm's yesterday is (the fail half: the reads still say Overdue when it is so).
+  const reads = async (inv: string) => {
+    const det = await api(TBILL, "GET", `${M}/invoices/${inv}/detail`), one = await api(TBILL, "GET", `${M}/invoices/${inv}`), list = await api(TBILL, "GET", `${M}/invoices?overdue=true&partyKind=PERSON&partyId=${PN}&pageSize=50`);
+    return { detail: det.body?.invoice?.statusWord as string | undefined, staff: one.body?.statusWord as string | undefined, inOverdueList: ((list.body?.items ?? []) as { id: string }[]).some((r) => r.id === inv), status: [det.status, one.status, list.status] };
+  };
+  const r7 = await reads(D7);
+  ok("R1.58 FO-7s3b-1d I7 pass (Lead 7, review I1): read back on the firm's day, the \"Due on receipt\" invoice is not Overdue (detail, staff read, the overdue list)",
+    r7.status.every((x) => x === 200) && !!r7.detail && r7.detail !== "Overdue" && r7.staff !== "Overdue" && !r7.inOverdueList, { r7, firmToday, utc: today });
+  const D7c = await draft(PN, 10000), late7 = await api(TBILL, "POST", `${M}/invoices/${D7c}/issue?dueDate=${yday}`), rc = await reads(D7c);
+  ok("R1.58 FO-7s3b-1d I7 fail (Lead 7, review I1): one due the firm's yesterday reads Overdue in each of those reads", late7.status === 200 && rc.detail === "Overdue" && rc.staff === "Overdue" && rc.inOverdueList, { late: late7.status, rc });
   if (zoneBefore) sql(`set session_replication_role = replica; update platform_firm_setting set value = '${zoneBefore.replace(/'/g, "''")}'::jsonb where firm_id = '${A}' and key = 'platform.time_zone'`);
   else sql(`set session_replication_role = replica; delete from platform_firm_setting where firm_id = '${A}' and key = 'platform.time_zone'`);
   await p7.context().close();
@@ -225,6 +236,12 @@ try {
   await p9.locator("[data-issue-due]").press("Enter"); await p9.waitForTimeout(800);
   ok("R1.58 FO-7s3b-1d I9 fail (Copilot a, b): while \"could not confirm\" shows, Issue is off, Enter issues nothing, and the warning stays on screen after the invoice is read again",
     off9 && still9 === 1 && numberOf(D9) === "", { off9, still9, n: numberOf(D9) });
+  // Lead 7 on #4739 (review I2, J9): Cancel and open again: the warning and the guard stay, and nothing is issued
+  await p9.getByRole("button", { name: "Cancel" }).click(); await closed(p9); await open(p9); await p9.waitForTimeout(1500);
+  const off9r = await p9.locator("[data-issue-save]").isDisabled().catch(() => true), still9r = await p9.locator("[data-issue-unsure]").count();
+  await p9.locator("[data-issue-due]").press("Enter"); await p9.waitForTimeout(800);
+  ok("R1.58 FO-7s3b-1d I9 fail (Lead 7, review I2, J9): no answer, Cancel, open again: \"could not confirm\" still shows, Issue is off and Enter issues nothing",
+    off9r && still9r === 1 && numberOf(D9) === "", { off9r, still9r, n: numberOf(D9) });
   await p9.locator("[data-issue-check]").click(); await p9.locator("[data-issue-save]:not([disabled])").waitFor({ timeout: 30_000 });
   ok("R1.58 FO-7s3b-1d I9 pass: \"Check again\" reads it still a draft, and Issue is on again", (await p9.locator("[data-issue-unsure]").count()) === 0 && numberOf(D9) === "", numberOf(D9));
   await p9.context().close();
@@ -238,6 +255,18 @@ try {
     /^INV-/.test(n9b) && t9b.includes(`${n9b} was already issued`) && (await p9b.locator("[data-issue-facts]").count()) === 0
       && sql(`select count(*) from audit_event where entity_key = '${D9b}' and action = 'invoice.issued'`) === "1", { n9b, t9b: t9b.slice(0, 200) });
   await p9b.context().close();
+
+  // Lead 7 on #4739 (review I2, J10): issued in another tab while this dialog is open: "INV-… was already issued", never "Not issued"
+  const D10 = await draft(PN, 10000);
+  const p10 = await tab(TBILL); await invoice(p10, D10); await open(p10);
+  const other = await api(TBILL, "POST", `${M}/invoices/${D10}/issue`), n10 = numberOf(D10);
+  let saidNot = false;
+  const watch = setInterval(() => { void p10.locator("[role=dialog]").filter({ hasText: "Not issued" }).count().then((c) => { if (c) saidNot = true; }).catch(() => undefined); }, 50);
+  await save(p10); const t10 = await toast(p10, /already issued/).catch(() => ""); await closed(p10).catch(() => undefined); clearInterval(watch);
+  ok("R1.58 FO-7s3b-1d I9 pass (Lead 7, review I2, J10): issued in another tab first: \"INV-… was already issued. Nothing more was done.\" and the dialog closes, never \"Not issued\"",
+    other.status === 200 && /^INV-/.test(n10) && t10.includes(`${n10} was already issued`) && !saidNot && (await p10.locator("[data-issue-facts]").count()) === 0
+      && sql(`select count(*) from audit_event where entity_key = '${D10}' and action = 'invoice.issued'`) === "1", { other: other.status, n10, t10: t10.slice(0, 200), saidNot });
+  await p10.context().close();
 
   // ---------------------------------------------------------------------------------------------- K: keyboard, widths, axe
   const DK = await draft(PB, 10000);

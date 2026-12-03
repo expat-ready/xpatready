@@ -44,7 +44,7 @@ export const Detail = z.object({
   trustPaidMinor: z.number().int().optional(),
   /** FO-7s3b part 1b: while trust shows, what Pay from trust could take now from the Bill-to's own money. */
   trustAvailableMinor: z.number().int().optional(),
-  /** FO-7s3b part 1d: the route's today (UTC day, YYYY-MM-DD): the issue dialog's "Due on receipt" and past-date hint. */
+  /** FO-7s3b part 1d: the route's today (the firm's day in its zone, YYYY-MM-DD; Lead 6): the issue dialog's "Due on receipt" and past-date hint. */
   today: z.string().optional(),
 });
 export type Detail = z.infer<typeof Detail>;

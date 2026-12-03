@@ -12,7 +12,7 @@ import type { InvoiceView } from "../../../../ports/client-money.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
 import { parseInput } from "../../platform/http/input.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
-import { dayOf, firmDay, invoiceFacts } from "../invoices/facts.ts";
+import { firmDay, invoiceFacts } from "../invoices/facts.ts";
 import { UUID, notFound } from "../invoices/drafts.ts";
 import { allowedActions, type Action } from "./actions.ts";
 import { trustAvailable } from "../trust/money-out.ts";
@@ -121,7 +121,7 @@ export class InvoiceReads {
     let want: string[] | null = codes.length ? codes.map((c) => STATUS_CODES[c as StatusCode] as string) : null;
     if (q.overdue === "true") want = want ? want.filter((w) => w === "Overdue") : ["Overdue"];
     if (want && !want.length) return null;
-    const today = dayOf(this.clock.now()), firmId = firmScope(ctx.firmId).firmId, scope = await this.scopeOf(ctx);
+    const firmId = firmScope(ctx.firmId).firmId, today = await firmDay(this.db, firmId, this.clock.now()), scope = await this.scopeOf(ctx);   // Lead 7 (review I1): the firm's day
     const conds: Prisma.Sql[] = [Prisma.sql`i.firm_id = ${firmId}::uuid`, scopeSql(scope)];
     if (q.partyKind === "PERSON") conds.push(Prisma.sql`i.person_id = ${q.partyId!.toLowerCase()}::uuid`);
     if (q.partyKind === "COMPANY") conds.push(Prisma.sql`i.company_id = ${q.partyId!.toLowerCase()}::uuid`);
@@ -141,7 +141,8 @@ export class InvoiceReads {
     return this.db.$transaction(async (tx) => {
       const [seen] = await tx.$queryRaw<{ by: string; personId: string | null; companyId: string | null; caseId: string | null }[]>`select i.created_by as by, i.person_id::text as "personId", i.company_id::text as "companyId", i.case_id::text as "caseId" from money_invoice i where i.firm_id = ${firmId}::uuid and i.id = ${id}::uuid and ${scopeSql(scope)}`;
       if (!seen) return notFound("invoice");
-      const f = (await invoiceFacts(tx, ctx.firmId, id, dayOf(this.clock.now()))) ?? notFound("invoice");
+      const today = await firmDay(tx, ctx.firmId, this.clock.now());   // Lead 7 (review I1): the status word counts the firm's day, as the due date
+      const f = (await invoiceFacts(tx, ctx.firmId, id, today)) ?? notFound("invoice");
       const showTrust = await trustShows(tx, ctx.firmId);
       const credits = await tx.moneyCreditNote.findMany({ where: firmScope(ctx.firmId, { invoiceId: id }), orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, number: true, full: true, amountMinor: true, currency: true, reason: true, createdAt: true } });
       const w = await tx.moneyWriteOff.findFirst({ where: firmScope(ctx.firmId, { invoiceId: id }), select: { amountMinor: true, currency: true, reason: true, createdAt: true } });
@@ -153,7 +154,7 @@ export class InvoiceReads {
         ? await trustAvailable(tx, ctx.firmId, { personId: f.view.personId, companyId: f.view.companyId, currency: f.view.currency, caseId: f.caseId }) : 0;
       return {
         invoice: f.view, caseId: f.caseId, ...(await labelsOf(tx, ctx.firmId, [seen]))[0]!, issuedOn: f.issuedOn, creditableMinor,
-        today: await firmDay(tx, ctx.firmId, this.clock.now()),   // FO-7s3b part 1d (Copilot c, Lead 6): the firm's day, for the issue dialog's past-date hint
+        today,   // FO-7s3b part 1d (Copilot c, Lead 6): the firm's day, for the issue dialog's past-date hint
         allowedActions: allowedActions({ status: f.view.statusWord, keys: ctx.keys, startedByCaller: seen.by === `staff:${ctx.staffId}`, creditableMinor, trustAvailableMinor }),
         payments: await withPaymentActions(tx, this.refunds, ctx.firmId, ctx.keys, (await paymentRows(tx, ctx.firmId, { invoiceId: id }, showTrust)).map(({ t: _t, ...p }) => p)),
         creditNotes: credits.map((c) => ({ ...c, currency: c.currency as string, createdAt: c.createdAt.toISOString() })),
