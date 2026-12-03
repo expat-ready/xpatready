@@ -4,7 +4,9 @@
 // session: the older one ends), AG-1-10 (first sign-in sets up the app).
 //   POST /api/platform/session/sign-in      {email, password} → {step: "code" | "set-up", attempt, key?, otpauth?}
 //   POST /api/platform/session/sign-in/code {attempt, code}    → {token, tokenType, expiresIn}
-// * Wrong password and unknown person: one answer, 401 SIGN_IN_REFUSED "That email and password don't match."
+// * Wrong password, unknown person and a try over the limit: one answer, 401 SIGN_IN_REFUSED "That didn't work. If you're
+//   sure of your password, wait 15 minutes and try again." (QA-831). A wrong or old code writes sign_in_refused with
+//   reason wrong_code or old_code, never the code (QA-833).
 // * `attempt` is sealed by the secret box (AES-GCM, the owner {platform, "sign-in-attempt"} is the additional data), so the
 //   browser never holds the provider's challenge session and no table is needed (works on either task). It carries the
 //   provider's session, the username, the step, an expiry (15 minutes, the staff client's AuthSessionValidity) and a nonce.
@@ -98,8 +100,9 @@ export class LocalSignIn implements SignInPort {
     const s = this.secretOf(a.username), at = Math.floor(this.now() / 30_000), last = this.used.get(a.username) ?? -1;
     const hit = [at - 1, at, at + 1].find((t) => t > last && sameText(totp(s, t), code));
     if (hit === undefined) {
-      // QA-833: a code from the next step back through the last 11 (about 5.5 minutes), or one already used, is "old", not wrong (only the reason differs).
-      const old = Array.from({ length: 12 }, (_, i) => at + 1 - i).some((t) => sameText(totp(s, t), code));
+      // QA-833: a code from the next step back through an attempt's whole life (15 minutes, 30 steps), an accepted code
+      // replayed included, is "old", not wrong (only the reason differs; PR #4754 Copilot: a replay after 10 steps).
+      const old = Array.from({ length: ATTEMPT_MS / 30_000 + 2 }, (_, i) => at + 1 - i).some((t) => sameText(totp(s, t), code));
       return { ok: false, why: old ? "old-code" : "code" };
     }
     this.used.set(a.username, hit);

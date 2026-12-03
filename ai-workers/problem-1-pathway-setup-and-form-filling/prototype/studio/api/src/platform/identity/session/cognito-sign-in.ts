@@ -16,7 +16,8 @@
 //   code, step "code": AdminRespondToAuthChallenge SOFTWARE_TOKEN_MFA {USERNAME, SOFTWARE_TOKEN_MFA_CODE}.
 //   code, step "set-up": VerifySoftwareToken {Session, UserCode, FriendlyDeviceName} → Status SUCCESS and a Session ("This
 //     session ID satisfies an MFA_SETUP challenge"), then AdminRespondToAuthChallenge MFA_SETUP {USERNAME} with that Session.
-//   A wrong code (CodeMismatchException, EnableSoftwareTokenMFAException, ExpiredCodeException: a code already used, "old-code" since QA-833) → "code";
+//   A wrong code (CodeMismatchException, EnableSoftwareTokenMFAException) → "code"; a code already used (ExpiredCodeException)
+//   → "old-code" (QA-833: the same answer, only the refusal line's reason differs; to confirm on staging which one a pool sends);
 //   an ended session (NotAuthorizedException) → "expired". The answer's AccessToken and ExpiresIn go to the door, which
 //   runs our authenticate before answering; the refresh and ID tokens are dropped here (PF-4br keeps the refresh token).
 // Every other provider error becomes the port's own problem through provider.ts's mapProviderError (busy 503, not set up

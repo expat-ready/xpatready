@@ -149,7 +149,8 @@ try {
   const again = await code(oIn.body.attempt, codeOf(O.id, 30_000));
   ok("PF-4bs DW2 fail (review m4): the same attempt after it signed in → 401 ATTEMPT_EXPIRED \"Start again\" (never the password's words)", again.status === 401 && again.body.code === "ATTEMPT_EXPIRED", again.body);
   const oldBefore = whyLines(O.id, "old_code"), wrongAt = whyLines(O.id, "wrong_code");
-  const o2 = await signIn(O.email), replay = await code(o2.body.attempt, codeOf(O.id));
+  const usedCode = codeOf(O.id);
+  const o2 = await signIn(O.email), replay = await code(o2.body.attempt, usedCode);
   ok("PF-4bs DW2 fail: a code already used, on a new attempt → 401 CODE_REFUSED (a code works once)", replay.status === 401 && replay.body.code === "CODE_REFUSED", replay.body);
   ok("QA-833 fail→line (Lead 6 on #4738): a code already used writes one sign_in_refused line with reason old_code (not wrong_code); the answer is the same CODE_REFUSED",
     whyLines(O.id, "old_code") === oldBefore + 1 && whyLines(O.id, "wrong_code") === wrongAt && replay.body.detail === SI.SIGN_IN_WORDS.code, [whyLines(O.id, "old_code") - oldBefore, whyLines(O.id, "wrong_code") - wrongAt]);
@@ -161,6 +162,11 @@ try {
   ok("PF-4bs DW2 fail (N2): a value sealed for another purpose (set-password-code) does not open as an attempt → 401", op.status === 401 && op.body.code === "SIGN_IN_REFUSED", op.body);
   const shapeless = await code(box.seal({ firmId: NIL, purpose: "sign-in-attempt" }, JSON.stringify({ u: O.id, st: "code", x: clock.now() + 60_000 })), codeOf(O.id, 30_000));
   ok("PF-4bs DW2 fail (review m3): a properly sealed attempt with the wrong shape → 401 SIGN_IN_REFUSED, the provider not asked", shapeless.status === 401 && shapeless.body.code === "SIGN_IN_REFUSED", shapeless.body);
+  // PR #4754 Copilot: the accepted code replayed 12 steps (6 minutes) later, on a new attempt, is still old_code, not wrong_code.
+  clock.t += 12 * 30_000;
+  const oldLate = whyLines(O.id, "old_code"), wrongLate = whyLines(O.id, "wrong_code"), o3 = await signIn(O.email), replayLate = await code(o3.body.attempt, usedCode);
+  ok("QA-833 fail→line (PR #4754 Copilot): the accepted code replayed 6 minutes later writes old_code, not wrong_code",
+    replayLate.status === 401 && replayLate.body.code === "CODE_REFUSED" && whyLines(O.id, "old_code") === oldLate + 1 && whyLines(O.id, "wrong_code") === wrongLate, [replayLate.body, whyLines(O.id, "old_code") - oldLate, whyLines(O.id, "wrong_code") - wrongLate]);
   clock.t += SI.ATTEMPT_MS + 1;
   const late = await code(o2.body.attempt, codeOf(O.id));
   ok("PF-4bs DW2 fail: an attempt older than 15 minutes → 401 ATTEMPT_EXPIRED \"That took too long. Start again.\"", late.status === 401 && late.body.code === "ATTEMPT_EXPIRED" && late.body.detail === SI.SIGN_IN_WORDS.expired, late.body);
