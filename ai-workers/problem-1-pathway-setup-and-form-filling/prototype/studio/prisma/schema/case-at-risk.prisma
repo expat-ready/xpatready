@@ -1,0 +1,22 @@
+// case-at-risk.prisma — the at-risk mark of a case (PF-121 part 1, R1.121; AG-16-32, AG-16-37). Owner: the runtime lane.
+// One row per government deadline (case_milestone) that passed while the firm's "At-risk marks" switch was on: the mark
+// and its event (an outbox line `case.at_risk_marked` is written in the same transaction). Insert-only; the firm is
+// checked by the insert trigger of migration 20261203061900_shared__pf121_case_at_risk (the rules Prisma cannot say).
+// No row-level security: like every case_* table, walled with the case side (CS-W4; tests/check_pf12_walls.ts names it).
+
+/// A case marked at-risk because one of its government deadlines passed (the sweep in api/src/case-deadlines/at-risk.ts).
+model CaseAtRisk {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// The case's platform firm; checked by the insert trigger.
+  firmId      String   @map("firm_id") @db.Uuid
+  caseId      String   @map("case_id") @db.Uuid
+  /// The government step whose due date passed: one mark per deadline, ever.
+  milestoneId String   @unique @map("milestone_id") @db.Uuid
+  /// The step's due date when it was marked (equal to case_milestone.due_on: a recorded due date never moves).
+  dueOn       DateTime @map("due_on") @db.Date
+  /// The database's time.
+  markedAt    DateTime @default(now()) @map("marked_at") @db.Timestamptz
+
+  @@index([firmId, caseId])
+  @@map("case_at_risk")
+}
