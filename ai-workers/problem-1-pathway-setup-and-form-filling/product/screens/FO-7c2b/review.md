@@ -39,3 +39,16 @@ Report: `product/screens/FO-7c2b/journey-test-reviewer-2026-12-03-round2.md`. Pl
 Reviewer: Approve ed22f8ae28420a91d68af49b6252fdcfeca1c947
 
 **Verdict: Approve** at ed22f8ae28420a91d68af49b6252fdcfeca1c947. There is no open Important, and every round 1 Important is fixed. N4 is optional.
+
+## Round 3 (diff only, P-293): ed22f8ae2..e4ab93519
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+Read only `git diff ed22f8ae2..e4ab93519 -- '*.ts'` and the PR body's changes.
+
+* **r2-m1 and N4 (fixed, root cause of the untrue words):** `fake-pay-page.ts:97` the 502 now says "This copy did not confirm the test payment. Open the invoice's pay link to see whether it was paid ..."; it claims nothing, so it is true whether the hook failed before or after recording, or timed out. The new test ("a hook that records and then fails") proves one payment, a settled door (404) and a second Pay that does not record twice; the old test now also refuses the old words.
+* **r2-m2 (fixed, root cause):** `rail.ts:185` the undo runs only while status, failure and paid are as this event set them (`set`, declared at `rail.ts:196` before `undo` can be called, so no temporal-dead-zone risk). Identity compare on `failure` and `paid` errs safe: any later event (a Pay, or another Decline with its own failure object) makes the undo a no-op. Test "a late Decline's undo after a Pay keeps the payment" covers it.
+* Nothing new outside these fixes. Note, not a finding: a hook that records and then fails still runs its own undo, so the fake intent goes back to unpaid while the ledger has the payment; the door is settled and a second Pay is a replay (the new test accepts 303 or 404), so no double charge and no money risk on the local copy only.
+* `npx tsx --tsconfig api/tsconfig.json tests/check_fo7c2b_fake_pay_page.ts`: 24 passed, 0 failed.
+
+**Verdict: Approve** on e4ab935190882729237725620cf784587195c601.

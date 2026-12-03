@@ -65,6 +65,7 @@ Reviewer (`product/screens/FO-7c2b/review.md`), verdict Changes on 9bd4c870a; fi
 Breaker round 2 (`break-report.md`, "Round 2"): Approve on ed22f8ae2 with two Minors, both fixed in the next commit:
 * r2-m1: a hook that recorded and then failed (or answered after 10 s) got the 502 "nothing was recorded" although the payment was. Fix: the 502 claims nothing ("This copy did not confirm the test payment. Open the invoice's pay link to see whether it was paid ..."); a second Pay is a replay, so one payment. Test "a hook that records and then fails".
 * Reviewer round 2 (`review.md`): Approve on ed22f8ae2; its Nit N4 (after a 10 s timeout the 502 could say "nothing was recorded" untruly) is the same case as r2-m1 and fixed by the same words.
+* Reviewer round 3 (diff-only, `review.md`): Approve on e4ab93519, no findings.
 * r2-m2: a failed Decline's undo could reopen a page a Pay had paid meanwhile. Fix: the undo runs only while the intent is as its own event left it. Test "a late Decline's undo after a Pay keeps the payment".
 
 ## Questions
