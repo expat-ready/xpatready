@@ -147,8 +147,9 @@ export class InvoiceReads {
       const w = await tx.moneyWriteOff.findFirst({ where: firmScope(ctx.firmId, { invoiceId: id }), select: { amountMinor: true, currency: true, reason: true, createdAt: true } });
       // what FO-7b's credit route would take: not credited or written off, less what was paid from trust (TRUST_PAID)
       const creditableMinor = f.view.status === "ISSUED" && f.view.statusWord !== "Written off" ? Math.max(0, f.openMinor - f.trustPaidMinor) : 0;
-      // FO-7s3b part 1b: what Pay from trust could take now (AG-6-68 r1-r3), only while trust shows and the invoice is owing
-      const trustAvailableMinor = showTrust && f.view.status === "ISSUED" && f.view.dueMinor > 0
+      // FO-7s3b part 1b: what Pay from trust could take now (AG-6-68 r1-r3), only while trust shows and the invoice is owing;
+      // part 1d: on a draft with a total, what the issue dialog's "Pay CAD X from trust now" tick could take at issue
+      const trustAvailableMinor = showTrust && (f.view.status === "ISSUED" ? f.view.dueMinor > 0 : f.view.totalMinor > 0)
         ? await trustAvailable(tx, ctx.firmId, { personId: f.view.personId, companyId: f.view.companyId, currency: f.view.currency, caseId: f.caseId }) : 0;
       return {
         invoice: f.view, caseId: f.caseId, ...(await labelsOf(tx, ctx.firmId, [seen]))[0]!, issuedOn: f.issuedOn, creditableMinor,

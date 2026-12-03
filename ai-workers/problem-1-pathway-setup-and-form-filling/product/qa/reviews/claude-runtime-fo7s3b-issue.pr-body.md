@@ -34,7 +34,7 @@ Its props are the invoice's id, currency, total, `trustAvailableMinor`, Bill-to 
 * The tick is offered at the lower of available and the total, **unticked**; left alone, nothing moves; ticked, one withdrawal at issue and "Paid from trust: … · Balance due: …". I3.
 * A lowered amount withdraws that amount; over the limit is refused on the dialog, focus on the amount, nothing issued. I4.
 * Money gone first: the server's "Only CAD 0.00 is available. The invoice was not issued.", still a draft, no number; the tick goes and Issue then issues it with no trust money. I5.
-* An uncleared cheque asks "… Issue anyway?" and nothing is issued until it; a changed amount is asked about again. I6.
+* An uncleared cheque asks "… Issue anyway?" and nothing is issued until it; a changed amount is asked about again, also after an answer that was then refused for another reason. I6.
 * "Due on receipt" issues it due today; a past date says it shows overdue. I7.
 * A client with no trust money gets no tick. I8.
 * No answer says "could not confirm", never "Not issued". I9.
@@ -44,10 +44,18 @@ Its props are the invoice's id, currency, total, `trustAvailableMinor`, Bill-to 
 
 Rules settled: same payer only, at most the lower of available and the total (AG-6-68 r2, r3; the server's `applyTrust`, unchanged); the withdrawal runs in the issue's transaction after the number and a refusal rolls the issue back (FO-7t part 2, unchanged); an uncleared cheque asks first (AG-6-68 r5); the email waits while the operating details are empty (AG-6-71 r3, FO-7b); unticked by default (Lead 5); only two ways out of trust, and this tick is Pay from trust at issue (P-603). Not a Completes line: R1.58 still needs parts 2, 3 and FO-7m.
 
-MUTATIONS
+Mutation: the tick on by default (`setTick(true)` when the dialog opens) -> tests/check_fo7s3d_issue_browser.ts fails (exit 1; I3 pass and I3 fail red: CAD 500.00 moved from trust with the tick left alone)
+Mutation: a tick no longer offered still sends its amount (`tick ? centsOf` instead of `tick && offered ? centsOf`) -> tests/check_fo7s3d_issue_browser.ts fails (exit 1; the walk stops red at I5 pass: Issue refused on a hidden amount; also the first full run before the fix)
+Mutation: an answer outlives a changed entry (`edit` no longer clears `uncleared`) -> tests/check_fo7s3d_issue_browser.ts fails (exit 1; the second I6 fail red: CAD 20.00 moved on the answer given for CAD 50.00)
+Mutation: no answer says "Not issued." (`setUnsure(true)` replaced) -> tests/check_fo7s3d_issue_browser.ts fails (exit 1; the walk stops red at I9's wait for "could not confirm")
+Mutation: the chosen due date not sent (the `dueDate` line removed) -> tests/check_fo7s3d_issue_browser.ts fails (exit 1; I7 pass red: due 14 days out, not today)
+Mutation: the read gives no `trustAvailableMinor` on a draft (reads/invoices.ts as on main) -> tests/check_fo7s3d_issue_browser.ts fails (exit 1; the walk stops red at I3: no tick offered)
+Mutation: "Issue anyway" sends no `unclearedAcknowledged` (the line removed) -> tests/check_fo7s3d_issue_browser.ts fails (exit 1; the walk stops red at I6: asked again after "Issue anyway")
 
 **Checks and results** (isolated copy `fo7s3d` on :4758, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
-* `tsx studio/tests/check_fo7s3d_issue_browser.ts 4758 xr_studio_fo7s3d`: 23/23, exit 0, twice.
+* `tsx studio/tests/check_fo7s3d_issue_browser.ts 4758 xr_studio_fo7s3d`: 24/24, exit 0, twice (23/23 twice before the second I6 fail line, added when its mutation survived).
+* Mutations: each of the seven above applied alone on the same isolated copy (the web rebuilt by `isolated.sh`), the check run, the file put back; all seven exit 1.
+* Neighbours: `tsx studio/tests/check_fo7s3b_pay_browser.ts` (part 1b, a draft still gets no Pay from trust…) 35/35; `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo7q_reads.ts` 54 passed, 0 failed; `check_b164_no_engine_keys.ts` 67 passed, 0 failed.
 * The first full run found a real fault, fixed before the push: after "Only CAD 0.00 is available" the tick went away but stayed ticked underneath, so Issue was refused on a hidden amount. The tick now counts only while it is offered (I5).
 * `tsc --noEmit` web and api: exit 0; eslint on the changed files: exit 0.
 

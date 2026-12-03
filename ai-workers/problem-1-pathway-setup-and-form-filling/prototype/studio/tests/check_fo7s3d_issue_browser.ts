@@ -63,11 +63,11 @@ const staffOf = (actor: string) => sql(`select id from platform_staff where acto
 const role = await api(TOWNER, "PATCH", `/platform/staff/${staffOf("user-T")}/roles`, { roles: ["BILLING_FINANCE"], reason: "FO-7s3b part 1d check: a Billing person" });
 const TBILL = await signIn("sample-firm", "user-T"), TCO = await signIn("sample-firm", "user-O");
 const person = (n: string) => sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client${n}${run}', 'Sample', 'fo7s3bd.${run}.${n.toLowerCase()}@example.org', 'seed:FO-7s3b-d', now()) returning id`);
-const PB = person("B"), PN = person("N"), PE = person("E"), PU = person("U");
+const PB = person("B"), PN = person("N"), PE = person("E"), PU = person("U"), PV = person("V");
 let pn = 0;
 const prospect = (who: string, owner: string) => sql(`set session_replication_role = replica; insert into fo_prospect (id, firm_id, number, lead_id, type, stage_id, subject_person_id, subject_company_id, primary_contact_person_id, owner_staff_id, created_by, updated_at)
     values (gen_random_uuid(), '${A}', 'P-${String(10000 + ((Date.now() + 7919 * ++pn) % 89999))}', gen_random_uuid(), 'INDIVIDUAL', gen_random_uuid(), '${who}', null, '${who}', '${staffOf(owner)}', 'seed:FO-7s3b-d', now())`);
-for (const who of [PB, PN, PE, PU]) { prospect(who, "user-T"); prospect(who, "user-R"); prospect(who, "user-O"); }
+for (const who of [PB, PN, PE, PU, PV]) { prospect(who, "user-T"); prospect(who, "user-R"); prospect(who, "user-O"); }
 const yes = await api(TOWNER, "PUT", `${M}/trust/answer`, { answer: "YES" });
 const dep = (who: string, amountMinor: number, method: string, n: string) =>
   api(TOWNER, "POST", `${M}/trust/deposits`, { personId: who, amountMinor, currency: "CAD", method, reference: `S3BD-${run}-${n}`, idempotencyKey: `s3bd-${run}-${n}` });
@@ -76,13 +76,13 @@ const draft = async (who: string, unitMinor: number) => {
   await api(TOWNER, "POST", `${M}/invoices/${d.body?.id}/lines`, { kind: "FEE", description: "Professional fee (Sample)", unitMinor, ratePpm: 0 });
   return d.body?.id as string;
 };
-const d1 = await dep(PB, 113000, "E_TRANSFER", "b1"), de = await dep(PE, 30000, "E_TRANSFER", "e1"), du = await dep(PU, 40000, "CHEQUE", "u1");
+const d1 = await dep(PB, 113000, "E_TRANSFER", "b1"), de = await dep(PE, 30000, "E_TRANSFER", "e1"), du = await dep(PU, 40000, "CHEQUE", "u1"), dv = await dep(PV, 40000, "CHEQUE", "v1");
 const numberOf = (inv: string) => sql(`select coalesce(number, '') from money_invoice where id = '${inv}'`);
 const dueOf = (inv: string) => sql(`select coalesce(to_char(due_date, 'YYYY-MM-DD'), '') from money_invoice where id = '${inv}'`);
 const withdrawals = (inv: string) => sql(`select count(*) || ' ' || coalesce(sum(-amount_minor), 0) from money_trust_entry where invoice_id = '${inv}' and kind = 'WITHDRAWAL_TO_INVOICE'`);
 const today = sql(`select to_char(now() at time zone 'UTC', 'YYYY-MM-DD')`);
-ok("R1.58 FO-7s3b-1d setup: trust Yes; a Billing person; Client B holds CAD 1,130.00, Client E CAD 300.00, Client U a CAD 400.00 cheque",
-  role.status === 200 && yes.status === 200 && [d1, de, du].every((d) => d.status === 201), { role: role.status, yes: yes.status, d: [d1, de, du].map((d) => d.status) });
+ok("R1.58 FO-7s3b-1d setup: trust Yes; a Billing person; Client B holds CAD 1,130.00, Client E CAD 300.00, Clients U and V a CAD 400.00 cheque each",
+  role.status === 200 && yes.status === 200 && [d1, de, du, dv].every((d) => d.status === 201), { role: role.status, yes: yes.status, d: [d1, de, du, dv].map((d) => d.status) });
 
 // ------------------------------------------------------------------------------------------------ the browser
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -174,6 +174,17 @@ try {
   await p6.locator("[data-issue-confirm]").click(); await closed(p6); await toast(p6, /Paid from trust/);
   ok("R1.58 FO-7s3b-1d I6 pass: \"Issue anyway\" issues it and moves CAD 50.00 once", /^INV-/.test(numberOf(D6)) && withdrawals(D6) === "1 5000", withdrawals(D6));
   await p6.context().close();
+  // an answer given, then refused for another reason, never carries to a new amount (review of #4659 breaker m1's rule here)
+  const D6b = await draft(PV, 30000);
+  const p6b = await tab(TBILL); await invoice(p6b, D6b); await open(p6b); await p6b.locator("[data-issue-tick]").check();
+  await p6b.locator("[data-issue-amount]").fill("50.00"); await save(p6b); await p6b.locator("[data-issue-ask]").waitFor({ timeout: 30_000 });
+  const drain = await api(TOWNER, "POST", `${M}/trust/refunds`, { personId: PV, currency: "CAD", amountMinor: 38000, method: "CASH", reference: `S3BD-${run}-vgone`, reason: "Another session refunds most of it (Sample)", unclearedAcknowledged: true });
+  await p6b.locator("[data-issue-confirm]").click(); await p6b.locator("[data-issue-problem]").waitFor({ timeout: 30_000 });
+  await p6b.locator("[data-issue-amount]").fill("20.00"); await save(p6b); await p6b.waitForTimeout(1500);
+  const asked6b = await p6b.locator("[data-issue-ask]").count();
+  ok("R1.58 FO-7s3b-1d I6 fail: \"Issue anyway\" for CAD 50.00 refused (the money went elsewhere), a new CAD 20.00 is asked about again, never moved on the old answer",
+    drain.status === 201 && asked6b === 1 && numberOf(D6b) === "" && withdrawals(D6b) === "0 0", { drain: drain.status, asked6b, n: numberOf(D6b), w: withdrawals(D6b) });
+  await p6b.context().close();
 
   // ---------------------------------------------------------------------------------------------- I7: Due on receipt; a past date
   const D7 = await draft(PN, 10000);
