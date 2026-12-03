@@ -288,7 +288,7 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 ## IDX-28 (moved word for word from RULES.md, 2 Dec 16:0x IST, Lead 2, size wall)
 | IDX-28 | 25 Nov rows P-824 to P-838, P-842 (pipeline first, OS-PM lane, plan no limit, P-822 blocks, switch at 95-96%, self-checking builders, Partial %; P-842 nine more R1 rows, 110) stand in DECISIONS. | prose | 25 Nov |
 
-## IDX-33 (moved from RULES.md 3 Dec by Lead 6, size wall): P-892 to P-895
+## IDX-33 (moved from RULES.md 3 Dec by Lead 6, size wall): P-892 to P-896
 
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
@@ -296,3 +296,4 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 | P-893 | Claude Approvals is the PR gate's approver (APPROVED review by claude[bot] on the exact head). | GitHub ruleset | 2 Dec |
 | P-894 | Cloud lanes may open PRs in expat-ready/xpatready through the REST API only (POST .../pulls, draft into main); every other gh api write stays denied. | settings | 2 Dec |
 | P-895 | Founder A589 (3 Dec): build everything in 2-3 days; all waves open for lane starts (allow notes in design/waves.tsv); building cap of 14 lifted for the push (WIP line a warning); every other gate stays. | waves.py allow | 3 Dec |
+| P-896 | Lead rulings from sources (P-797) for R1.62 PF-4pm (merged-away client's portal login moves to the surviving record), R1.98 (option C stands, R1.98f to the founder), R1.119 viewers (Platform Owner, Admin, Support), R1.120 key grants (SA-07 v2.17 Appendix A), R1.95 field types; full text in DECISIONS. | prose | 3 Dec |
