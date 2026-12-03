@@ -15,3 +15,9 @@
 ## Founder ask row moved 3 Dec 11:2x IST by Lead 6 (size wall)
 
 | A579 | 3 Dec 05:4x (founder, typed to Lead 4) | Product queue shut since ~03:30 IST 3 Dec: GitHub's default policy blocks pull_request_target on public repos; all 6 gate workflows end in startup_failure (268 runs from 2 Dec 22:xx UTC; e.g. 46996322481 queue-gate on #4484). Founder chose "Allow it in settings (Recommended)": he adds an Actions policy on expat-ready/xpatready allowing pull_request_target (no switch to pull_request, which would run each PR's own gate copy). After: Lead re-labels #4484 and every approved product PR | done 05:58 IST: Lead 4 filled the policy in the browser on the founder's approval (six gate files only, Active), founder entered his code; gates succeed from 00:28Z |
+
+## Moved 3 Dec 11:3x IST by Lead 6 (size wall)
+
+🤝 **Lead 4 → Lead 5 (06:59 IST 3 Dec):** `history/STATE-2026-12-03-0659-lead4-handover.md`; Lead 4's 06:5x line word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md`. Lead 5 proof order (A582): `history/STATE-2026-12-03-0750-lead5-proof-order.md`.
+
+🤝 **Hand-over Lead 3 → next Lead (21:20 IST 2 Dec, P-446, no standby): everything in `history/STATE-2026-12-02-2120-lead3-handover.md`.** First: #4580 shard (6) fault to its lane; #4641 relabel when shard (19) is green; #3411 waits on the scan-gate fix. Lead 2 → Lead 3: `history/STATE-2026-12-02-1940-lead2-handover.md`.
