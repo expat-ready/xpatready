@@ -15,6 +15,7 @@ import type { StaffContext } from "../../platform/identity/keys.ts";
 import { dayOf, invoiceFacts } from "../invoices/facts.ts";
 import { UUID, notFound } from "../invoices/drafts.ts";
 import { allowedActions, type Action } from "./actions.ts";
+import { trustAvailable } from "../trust/money-out.ts";
 import { DUE_SQL, FACTS_LATERAL, PAID_SQL, STATUS_CODES, type StatusCode, statusSql } from "./status-sql.ts";
 import { failClosed, scopeSql, type ScopeOf } from "./visibility.ts";
 import { labelsOf, type BillTo } from "./parties.ts";
@@ -37,7 +38,9 @@ export type InvoiceRow = { id: string; number: string | null; statusWord: string
 export type InvoicePage = { items: InvoiceRow[]; pageSize: number; next: string | null };
 export type InvoiceDetail = { invoice: InvoiceView; caseId: string | null; billTo: BillTo; caseLabel: string | null; issuedOn: string | null; creditableMinor: number; allowedActions: Action[];
   payments: PaymentRow[]; creditNotes: { id: string; number: string | null; full: boolean; amountMinor: number; currency: string; reason: string; createdAt: string }[];
-  writeOff: { amountMinor: number; currency: string; reason: string; createdAt: string } | null; trustPaidMinor?: number };
+  writeOff: { amountMinor: number; currency: string; reason: string; createdAt: string } | null; trustPaidMinor?: number;
+  /** FO-7s3b part 1b: while trust shows, what Pay from trust could take now from the Bill-to's own money (0 when not owing). */
+  trustAvailableMinor?: number };
 
 type Plan = { pageSize: number; after: { d: 0 | 1; t: string; id: string } | null; want: string[] | null; today: string; firmId: string; where: Prisma.Sql };
 type Row = Omit<InvoiceRow, "totalMinor" | "paidMinor" | "dueMinor" | "billTo" | "caseLabel"> & { total: bigint; paid: bigint; due: bigint; d: number; t: string; n: bigint };
@@ -144,13 +147,16 @@ export class InvoiceReads {
       const w = await tx.moneyWriteOff.findFirst({ where: firmScope(ctx.firmId, { invoiceId: id }), select: { amountMinor: true, currency: true, reason: true, createdAt: true } });
       // what FO-7b's credit route would take: not credited or written off, less what was paid from trust (TRUST_PAID)
       const creditableMinor = f.view.status === "ISSUED" && f.view.statusWord !== "Written off" ? Math.max(0, f.openMinor - f.trustPaidMinor) : 0;
+      // FO-7s3b part 1b: what Pay from trust could take now (AG-6-68 r1-r3), only while trust shows and the invoice is owing
+      const trustAvailableMinor = showTrust && f.view.status === "ISSUED" && f.view.dueMinor > 0
+        ? await trustAvailable(tx, ctx.firmId, { personId: f.view.personId, companyId: f.view.companyId, currency: f.view.currency, caseId: f.caseId }) : 0;
       return {
         invoice: f.view, caseId: f.caseId, ...(await labelsOf(tx, ctx.firmId, [seen]))[0]!, issuedOn: f.issuedOn, creditableMinor,
-        allowedActions: allowedActions({ status: f.view.statusWord, keys: ctx.keys, startedByCaller: seen.by === `staff:${ctx.staffId}`, creditableMinor }),
+        allowedActions: allowedActions({ status: f.view.statusWord, keys: ctx.keys, startedByCaller: seen.by === `staff:${ctx.staffId}`, creditableMinor, trustAvailableMinor }),
         payments: await withPaymentActions(tx, this.refunds, ctx.firmId, ctx.keys, (await paymentRows(tx, ctx.firmId, { invoiceId: id }, showTrust)).map(({ t: _t, ...p }) => p)),
         creditNotes: credits.map((c) => ({ ...c, currency: c.currency as string, createdAt: c.createdAt.toISOString() })),
         writeOff: w ? { ...w, currency: w.currency as string, createdAt: w.createdAt.toISOString() } : null,
-        ...(showTrust ? { trustPaidMinor: f.trustPaidMinor } : {}),
+        ...(showTrust ? { trustPaidMinor: f.trustPaidMinor, trustAvailableMinor } : {}),
       };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }
