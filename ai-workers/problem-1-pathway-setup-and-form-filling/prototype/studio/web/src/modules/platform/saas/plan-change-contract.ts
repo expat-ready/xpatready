@@ -3,7 +3,7 @@
 // "@/" imports, so the browser check reads the same words in Node. Plan names, prices and wording Sample; tax and refund
 // readings Unconfirmed: no counsel.
 import { z } from "zod";
-import { day, money, type Billing } from "./billing-contract";
+import { day, money, type Billing } from "./billing-contract.ts";
 
 export type Period = "month" | "year";
 const Price = z.object({ amountCents: z.number(), currency: z.string(), interval: z.enum(["month", "year"]) }).nullable();
@@ -46,7 +46,7 @@ export const priceWords = (p: { amountCents: number; currency: string; interval:
 /** A price as a year's cost (12 months), to compare plans across periods. */
 export const yearly = (cents: number, period: Period) => (period === "year" ? cents : cents * 12);
 
-export function whatHappens(p: Preview, from: { code: string; name: string }, fromPeriod: Period | null, fromYearlyCents: number | null = null): string[] {
+export function whatHappens(p: Preview, from: { code: string; name: string }, fromPeriod: Period | null, fromYearlyCents: number | null = null, seats: { from: number | null; to: number | null } | null = null): string[] {
   const name = plainName(p.plan.name), price = `${money(p.nextPriceCents, p.currency)} / ${per(p.period)}`;
   if (p.kind === "trial") return [`Changes now. Nothing is charged; your trial still ends ${date(p.renewsAt)}.`, `Then ${price}.`];
   if (p.kind === "repair") return [`Your billing already shows ${name}; this brings our record in line. Nothing is charged.`];
@@ -54,7 +54,9 @@ export function whatHappens(p: Preview, from: { code: string; name: string }, fr
   if (p.kind === "now") return [`Changes today. You pay ${money(p.amountDueNowCents, p.currency)} now for the rest of this period (Stripe works out the difference), then ${price} from ${date(p.renewsAt)}.`];
   // Break m1: the limits line only for a lower plan (a year's cost below the current one); a higher plan booked at the
   // renewal (yearly → monthly) is refused at confirm (PLAN_RAISE_NOT_BOOKED) and gets no such line.
-  const lower = p.plan.code !== from.code && (fromYearlyCents === null || yearly(p.nextPriceCents, p.period) < fromYearlyCents);
+  // P-897 (founder, 3 Dec): at the same year's cost, fewer seats is lower too.
+  const toYear = yearly(p.nextPriceCents, p.period), fewer = !!seats && seats.to !== null && (seats.from === null || seats.to < seats.from);
+  const lower = p.plan.code !== from.code && (fromYearlyCents === null || toYear < fromYearlyCents || (toYear === fromYearlyCents && fewer));
   return [`Changes on ${date(p.effectiveAt)}, at your renewal. Nothing is charged now and nothing is refunded.`, `Then ${price}.`,
     ...(lower ? [`${name}'s limits apply from today; its features change on ${date(p.effectiveAt)}.`] : [])];
 }

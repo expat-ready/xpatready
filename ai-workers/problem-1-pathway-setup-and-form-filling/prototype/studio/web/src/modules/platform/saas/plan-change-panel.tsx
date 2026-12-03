@@ -112,7 +112,7 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
           : !p || preview.isFetching ? <p role="status" className="text-text-muted">{CHANGE_WORDS.working}</p>
           : <>
             {stale ? <Notice tone="warn" className="mb-2"><span data-stale>{CHANGE_WORDS.stale}</span></Notice> : null}
-            {whatHappens(p, current, startPeriod, fromYearly).map((t, i) => <p key={i} className={i ? "mt-1" : ""} data-what-line>{t}</p>)}
+            {whatHappens(p, current, startPeriod, fromYearly, { from: cp?.seatsLimit ?? null, to: list.find((x) => x.code === p.plan.code)?.seatsLimit ?? null }).map((t, i) => <p key={i} className={i ? "mt-1" : ""} data-what-line>{t}</p>)}
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
               <dt className="text-text-muted">Due now</dt><dd data-due-now>{money(p.amountDueNowCents, p.currency)}</dd>
               <dt className="text-text-muted">Then</dt><dd data-then>{money(p.nextPriceCents, p.currency)} / {p.period}</dd>

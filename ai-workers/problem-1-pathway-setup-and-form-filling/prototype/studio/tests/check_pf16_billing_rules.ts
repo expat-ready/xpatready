@@ -36,6 +36,7 @@ const PRICES = [
   { id: "price_teamMonth", unitAmount: 10_000, interval: "month" as const, currency: "cad" }, { id: "price_teamYear", unitAmount: 100_000, interval: "year" as const, currency: "cad" },
   { id: "price_liteMonth", unitAmount: 5_000, interval: "month" as const, currency: "cad" }, { id: "price_firmMonth", unitAmount: 20_000, interval: "month" as const, currency: "cad" },
   { id: "price_liteYear", unitAmount: 50_000, interval: "year" as const, currency: "cad" }, { id: "price_firmYear", unitAmount: 200_000, interval: "year" as const, currency: "cad" },
+  { id: "price_yearEven", unitAmount: 120_000, interval: "year" as const, currency: "cad" },   // P-897: 12 × Team's month
 ];
 
 /** Recorded Stripe answers for the plan-change calls (the shapes Stripe returns, cut to what the adapter reads); an
@@ -323,6 +324,13 @@ try {
   const c4 = chargesF1(), fromMonthOnly = await preview("pf16-ysmall", "year");
   sql(`update platform_subscription set plan_id = '${TEAM}' where firm_id = '${FIRM}' and status <> 'ENDED'`);
   ok("R1.91-2 fail (break M1): a monthly-only plan to a cheaper yearly-only plan is not charged now: kind renewal, nothing due", fromMonthOnly.kind === "renewal" && fromMonthOnly.amountDueNowCents === 0 && chargesF1() === c4, fromMonthOnly);
+  // P-897 (founder, 3 Dec): a same-price plan with FEWER seats is a downgrade, at the period's end, with monthly → yearly
+  // too (a year's cost equal: 12 × 10,000 = 120,000); the same price with as many seats or more stays a move now.
+  sql(`insert into platform_plan (id, code, name, seats_limit, stripe_yearly_price_id) values (gen_random_uuid(), 'pf16-yfew', 'Year few (Sample)', 1, 'price_yearEven'), (gen_random_uuid(), 'pf16-ymany', 'Year many (Sample)', 500, 'price_yearEven')`);
+  stripe.subs.set("sub_f1", { ...stripe.subs.get("sub_f1")!, priceId: "price_teamMonth", unitAmount: 10_000, interval: "month" });
+  const sameFew = await preview("pf16-yfew", "year"), sameMany = await preview("pf16-ymany", "year");
+  ok("R1.91-2 pass/fail (P-897): same year's cost, fewer seats, monthly → yearly → at the renewal, nothing due; same cost, more seats → now", sameFew.kind === "renewal" && sameFew.amountDueNowCents === 0 && sameMany.kind === "now", { few: sameFew.kind, many: sameMany.kind });
+  sql(`update platform_plan set active = false where code in ('pf16-yfew', 'pf16-ymany')`);
   await setSub("ACTIVE", 15);
   stripe.subs.set("sub_f1", { ...stripe.subs.get("sub_f1")!, status: "past_due" });
   const pastDue = await problemOf(() => preview("firm"));

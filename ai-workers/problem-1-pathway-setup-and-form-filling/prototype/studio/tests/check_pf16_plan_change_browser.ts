@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page, type Route } from "playwright";
 import { fakeBilling } from "../ports/billing.ts";
 import { fakeCaseCount } from "../ports/case-count.ts";
+import { whatHappens } from "../web/src/modules/platform/saas/plan-change-contract.ts";
 import { systemClock } from "../ports/clock.ts";
 import { fakePlanChange } from "../ports/plan-change.ts";
 import { auditEvent } from "../api/src/platform/audit/audit-event.ts";
@@ -188,6 +189,10 @@ try {
   await visit(p); await openPanel(p); await pick(p, "firm", "month");
   const upLater = await lines(p);
   ok("R1.91-2 BR-3 fail (break m1): a higher plan at the renewal (Team yearly → Firm monthly) does not claim its limits apply from today", /at your renewal/.test(upLater) && !/limits apply from today/.test(upLater), { upLater });
+  // P-897 (founder, 3 Dec): a same-price plan with fewer seats is lower (its limits line); as many seats or more is not.
+  const even = { kind: "renewal" as const, plan: { code: "solo", name: "Solo (Sample)" }, period: "month" as const, prorationDate: "2026-12-03T00:00:00.000Z", effectiveAt: "2026-12-18T00:00:00.000Z", renewsAt: "2026-12-18T00:00:00.000Z", amountDueNowCents: 0, nextPriceCents: 10_000, currency: "cad", refund: false, taxNote: "", conflicts: [] };
+  const few = whatHappens(even, { code: "team", name: "Team" }, "month", 120_000, { from: 5, to: 1 }).join(" "), many = whatHappens(even, { code: "team", name: "Team" }, "month", 120_000, { from: 5, to: 9 }).join(" ");
+  ok("R1.91-2 BR-3 pass/fail (P-897): same price, fewer seats → Solo's limits line; same price, more seats → none", /Solo's limits apply from today/.test(few) && !/limits apply/.test(many), { few, many });
   await p.keyboard.press("Escape");
   await setSub({ status: "TRIAL", trialDays: 9 });
   await visit(p); await openPanel(p); await pick(p, "firm");
