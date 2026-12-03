@@ -14,23 +14,26 @@ Stop after 3 tries on any one failing check: then a "Question for the tech lead"
 Duplicate check: searched BACKLOG*.md (R1.91, PF-16, PF-5s), the open PRs (none on R1.91-2; read origin/main c2ed00c1e and fb3168220), main's code (`change-plan`, `PlanChanges`, `plan-change-panel`, `Change plan` in `web/src`) and qa/BUGS.md; none.
 
 ## Checks and results
-* `tests/check_pf16_billing_rules.ts`: **49 passed, 0 failed** (41 before; 8 new R1.91-2 lines, each pass and fail: overdue and cancel refused, renewsAt for raise / yearly / renewal / trial, lower + yearly booked at the renewal, the GET state for a booking, a Stripe-only booking, nothing booked, Admin 403). The new lines failed first (38 passed, 2 failed before the service change).
-* `tests/check_pf16_plan_change_browser.ts` on an isolated copy (:4437, `PLATFORM_IDENTITY=local`): **24/24 passed**. BR-1..BR-9 a pass and a fail each, plus keyboard (Enter opens, Escape closes, focus back) and axe WCAG 2.2 A/AA with no sideways scroll at 400, 1024 and 1440 px, no page error, no stripe.com request. Harness (challenge B1, Lead Q2): the copy serves the built app, sign-in, the guard, our record and the public plans; the Owner's plan-change routes are answered in the check's process by PF-16's own `PlanChanges` over the copy's database with `fakePlanChange` (Sample prices); an Admin's calls reach the copy (403).
+* `tests/check_pf16_billing_rules.ts`: **55 passed, 0 failed** (41 before; 14 new R1.91-2 lines, each pass and fail: overdue and cancel refused, renewsAt for raise / yearly / renewal / trial, lower + yearly booked at the renewal, the GET state for a booking, a Stripe-only booking, nothing booked, Admin 403). The new lines failed first (38 passed, 2 failed before the service change).
+* `tests/check_pf16_plan_change_browser.ts` on an isolated copy (:4437, `PLATFORM_IDENTITY=local`): **29/29 passed** (three runs on fresh copies). BR-1..BR-9 a pass and a fail each, plus keyboard (Enter opens, Escape closes, focus back) and axe WCAG 2.2 A/AA with no sideways scroll at 400, 1024 and 1440 px, no page error, no stripe.com request. Harness (challenge B1, Lead Q2): the copy serves the built app, sign-in, the guard, our record and the public plans; the Owner's plan-change routes are answered in the check's process by PF-16's own `PlanChanges` over the copy's database with `fakePlanChange` (Sample prices); an Admin's calls reach the copy (403).
 * Type check (`typecheck.mjs`): no new type errors (15 known, 0 fixed). `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 415 = 415. `run-suites.sh --changed` selects every suite (a shared contract), so only the touched files' suites ran here (`/next` §4); GitHub's check runs the rest: the billing page's own `tests/check_pf5s2_billing_browser.ts` on an isolated copy (:4700): **55/55 passed, exit 0**.
-* Size: 13 files, about 815 changed lines: about 630 code (tests about 330, app about 300) and about 185 records (concept, challenge, board, this body). Over the 800 line: said to the Lead (A588).
+* Size: 17 files, about 1,070 changed lines: about 750 code (tests about 420, app about 330) and about 320 records (concept, challenge, board, review and break reports, this body). Over the 800 line: said to the Lead before marking ready (A588); the Lead decides whether it stays one PR.
 
 Mutation: the new rules' fail lines were run against the code before the change (2 failed, as above); each BR in the browser check has its own fail line.
 Explainer: none (no explainer page for the billing screens).
 Docs read: none (no new library API: zod, React Query, Radix Panel and Playwright calls as already used on this page and in check_pf16_banner_browser.ts; the Stripe fields `cancel_at_period_end` and a schedule phase's `duration.interval` are as the adapter already reads them, stripe 23.1.0's types).
-Card: `api/src/platform/MODULE.rows/R1-91-2.md` (the new GET, the refusals, the test).
+Card: `api/src/platform/MODULE.rows/R1-91-2.md` (the new GET, the refusals, the test). `features/platform-billing-rules.ts`: the no-key words (`NO_KEY`).
+
+## Review and break, round 1 (both at 1b2efb718: Changes) → fixed in 7b10ef507 and b79e53fbc
+Reports: `screens/PF-5s/review-change-plan.md` (4 Important, 2 Nit), `screens/PF-5s/break-report-change-plan.md` (2 Major, 10 Minor). Each fixed with a fail test first, or answered, in `challenge-change-plan.md` "Build discoveries": the higher-plan half of monthly → yearly tested (a mutation forcing `lower()` now fails the check); the adapter's cancel flag and renewal interval tested on recorded Stripe answers; a booked change naming no plan shown with Withdraw; **break M1 (money): a monthly-only plan to a yearly-only cheaper plan now compares a year's cost and books at the renewal instead of charging now**; Stripe's past_due and a cancel set by date (`cancel_at`) refuse; a server with no Stripe key: Change plan off with "Plan changes need our billing provider, which is not set up on this server." (`features/platform-billing-rules.ts`); arrow keys and one Tab stop in the radio groups; focus to the result; the panel locked while paying; "Nothing is booked any more" when withdrawn elsewhere; the renewal date clamps to the month's last day. Left open, said: tax inside Stripe's "Due now" (Unverified, for j_91 on test mode); a same-price plan with fewer seats counts as lower (founder question, recommendation yes). Round 2: see the last comment line.
 
 ## On the demo
 http://localhost:4400 → sign in as the Sample firm's Owner → Plan and billing: the Change plan button opens the panel and lists the plans; a preview answers "Billing is not set up here" on a copy with no Stripe key (Lead Q2). The full flow runs in the browser check and, on Stripe test mode, in j_91 (R1.91-4).
 
 ## Questions for the tech lead
-None open. Size over 800 changed lines with records (code about 630): said to the Lead before marking ready (A588).
+None open. Size over 800 changed lines (about 750 code, 320 records): said to the Lead before marking ready (A588).
 
-Cost: US$0 (live AI off; no priced button pressed). Context share: about 45 %.
+Cost: US$0 (live AI off; no priced button pressed). Context share: about 55 %.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
