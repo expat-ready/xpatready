@@ -22,6 +22,7 @@
 * the 6th wrong password in 15 minutes from one address → 401 without asking the port, even with the right password (fail). Another address, and the same address after 15 minutes, pass;
 * a sign-in moves `last_sign_in_at` and writes one `SIGN_IN` event (pass);
 * another firm's key with this email → the same 401 (fail). Firm B's own key signs its client in (pass);
+* Copilot on #4759: a firm closed during the sign-in → `FIRM_CLOSED`, nothing written (fail), and open again it signs in (pass); every sign-in and activation answer is `Cache-Control: no-store`;
 * QA-831: every refusal, the limited try included, answers the one neutral message (pass), and none says "don't match" (fail);
 * `check_forms_qa53`: `PORTAL_DOORS` has `POST /api/portal/session/sign-in` with its exact 401.
 
@@ -29,9 +30,11 @@ Stop after 3 tries on any one failing check, then ask the tech lead.
 
 Mutation: the limit check removed (`if (limited || !body.password` → `if (!body.password`) -> check_pf4pa_activation fails "PF-4pa part 2 fail: the 6th try in 15 minutes from that address, with the right password → the same 401, the port not asked" (75/1, exit 1)
 Mutation: the old refusal words put back (`"That email and password don't match."`) -> check_pf4pa_activation fails "PF-4pa part 2 fail (QA-831): no refusal says the email and password don't match" and 8 more (69/9, exit 1)
+Mutation: the firm's DELETED check inside the transaction removed (Copilot #4759) -> check_pf4pa_activation fails "a firm closed while the sign-in waits on the firm row → 401 FIRM_CLOSED" (81/1, exit 1)
+Mutation: no-store removed from the sign-in route (Copilot #4759) -> check_pf4pa_activation fails "a sign-in's answer with a session is Cache-Control: no-store" and 1 more (80/2, exit 1)
 Mutation: the floor removed from the unknown email/firm path (`settle` dropped in `dummy`) -> check_pf4pa_activation fails "an unknown email → 401 … no sooner than the floor" and 2 more (73/3, exit 1)
 
-**Checks** (each exit 0; `run-suites.sh --changed` picked every suite that names any `service.ts` or `routes.ts`, so only the touched files' suites ran here and the PR's check runs the rest): `check_pf4pa_activation.ts` 78/0 · `check_pf4p_client_identity.ts` 67/0 · `check_forms_qa53.ts` 52/0 on an isolated copy (`isolated.sh runtime_signin 4471`) · `graph.mjs --check` exit 0 · `count-any.mjs` 415 = base. Full-project `tsc --noEmit` runs out of memory in this cloud container (8 GB heap, exit 134), so ci's typecheck is the one that counts.
+**Checks** (each exit 0; `run-suites.sh --changed` picked every suite that names any `service.ts` or `routes.ts`, so only the touched files' suites ran here and the PR's check runs the rest): `check_pf4pa_activation.ts` 82/0 · `check_pf4p_client_identity.ts` 67/0 · `check_forms_qa53.ts` 52/0 on an isolated copy (`isolated.sh runtime_signin 4471`) · `graph.mjs --check` exit 0 · `count-any.mjs` 415 = base. Full-project `tsc --noEmit` runs out of memory in this cloud container (8 GB heap, exit 134), so ci's typecheck is the one that counts.
 
 **On the demo:** there's no screen yet (the sign-in page is PF-4ps, #3771). At :4400 it's an API call only: `POST /api/portal/session/sign-in` with `{"firmKey":"<firm key>","email":"<client email>","password":"<their password>"}` after an activation.
 

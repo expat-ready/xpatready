@@ -82,6 +82,10 @@ export class ClientPasswordSignIn {
     // The right password: the account's own state is said (its try stays counted unless it signs in).
     if (firm.status === "DELETED") return problem(401, "Portal closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
     const out = await this.db.$transaction(async (tx): Promise<{ refused: string } | { at: number }> => {
+      // The firm read again under a share lock (Copilot on #4759): a closure waits, or has committed and is seen here, so no
+      // token is issued and nothing is written for a firm closed while the password was checked.
+      const [f] = await tx.$queryRaw<{ status: string }[]>`select status::text as status from platform_firm where id = ${firmId}::uuid for share`;
+      if (!f || f.status === "DELETED") return { refused: "FIRM_CLOSED" };
       const [row] = await tx.$queryRaw<{ last: Date | null; ended: Date | null; status: string }[]>`select last_sign_in_at as last, sessions_ended_at as ended, status::text as status from platform_client_account where id = ${a.id}::uuid and firm_id = ${firmId}::uuid for update`;
       const [person] = await tx.$queryRaw<{ live: boolean }[]>`select merged_into_id is null as live from fo_person where id = ${a.personId}::uuid and firm_id = ${firmId}::uuid for share`;
       const why = !row ? "REVOKED" : row.status !== "ACTIVE" ? row.status : !person?.live ? "MERGED" : null;
@@ -95,6 +99,7 @@ export class ClientPasswordSignIn {
       await recordPortalActivity(tx, { firmId, personId: a.personId, kind: "SIGN_IN", source: "portal", sourceRef: a.id });
       return { at };
     });
+    if ("refused" in out && out.refused === "FIRM_CLOSED") return problem(401, "Portal closed", FIRM_CLOSED, { code: "FIRM_CLOSED" });
     if ("refused" in out) return out.refused === "MERGED" ? problem(401, "Account moved", MERGED, { code: "CLIENT_MERGED" }) : refuseClientStatus(out.refused);
     this.tries.give(pair);
     return { token: issuer.issue(a.id, { authTimeMs: out.at }), tokenType: "Bearer", expiresIn: CLIENT_LOCAL_TTL_SECONDS, firmKey: firm.key };

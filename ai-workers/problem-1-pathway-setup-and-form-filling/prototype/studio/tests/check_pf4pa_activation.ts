@@ -33,7 +33,7 @@ const logged: string[] = [];
 for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s.write = ((c: unknown, ...a: unknown[]) => { logged.push(String(c)); return (w as (...x: unknown[]) => boolean)(c, ...a); }) as typeof s.write; }
 
 type Body = { token?: string; tokenType?: string; firmKey?: string; accountId?: string; detail?: string; code?: string; fields?: Record<string, string> };
-type Res = { status: number; body: Body; text: string };
+type Res = { status: number; body: Body; text: string; cache: string | null };
 const call = async (base: string, method: string, path: string, o: { token?: string; body?: unknown; from?: string } = {}): Promise<Res> => {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (o.from) headers["x-forwarded-for"] = o.from;
@@ -41,7 +41,7 @@ const call = async (base: string, method: string, path: string, o: { token?: str
   const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
   const text = await r.text();
   let body: Body = {}; try { body = JSON.parse(text) as Body; } catch { /* not JSON: text only */ }
-  return { status: r.status, body, text };
+  return { status: r.status, body, text, cache: r.headers.get("cache-control") };
 };
 
 execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
@@ -307,6 +307,28 @@ try {
   ok("PF-4pa part 2 pass: the same email from another address still signs in", (await signIn("sample-firm", emailOf(2), "twelve-chars-z", Y)).status === 200);
   clock.t += 15 * 60_000 + 1000;
   ok("PF-4pa part 2 pass: after 15 minutes the right password from the first address signs in", (await signIn("sample-firm", emailOf(2), "twelve-chars-z", X)).status === 200);
+  // 17b. Copilot on #4759: a session is never cached (no-store, as the staff sign-in doors), on sign-in and on activation.
+  ok("PF-4pa part 2 pass (Copilot #4759): a sign-in's answer with a session is Cache-Control: no-store, and so is activation's", good.cache === "no-store" && r0.cache === "no-store", { signIn: good.cache, activate: r0.cache });
+  ok("PF-4pa part 2 fail (Copilot #4759): a refused sign-in is no-store too (nothing of a sign-in is kept by a cache)", wrong.cache === "no-store" && sixth.cache === "no-store", { wrong: wrong.cache, sixth: sixth.cache });
+  // 17c. Copilot on #4759: a firm closed while the password is checked → FIRM_CLOSED, no token, nothing written.
+  {
+    const { Client: C2 } = await import("pg");
+    const closer = new C2({ connectionString: urlOf(DB) }); await closer.connect();
+    try {
+      const closerPid = Number((await closer.query("select pg_backend_pid() as p")).rows[0].p);
+      const last = sql(`select last_sign_in_at::text from platform_client_account where id = '${U[1]}'`), inN = lines(1, "platform.client.sign_in"), evN = events(1);
+      await closer.query("begin"); await closer.query(`update platform_firm set status = 'DELETED' where id = $1`, [FA]);
+      const pend = signIn("sample-firm", emailOf(1), "twelve-chars-y", "192.0.2.50");
+      let waited = false;
+      for (let i = 0; i < 400 && !waited; i++) { waited = Number(sql(`select count(*) from pg_locks where not granted and pid <> ${closerPid}`)) > 0; if (!waited) await new Promise((r) => setTimeout(r, 25)); }
+      await closer.query("commit");
+      const raced = await pend;
+      ok("PF-4pa part 2 fail (Copilot #4759): a firm closed while the sign-in waits on the firm row → 401 FIRM_CLOSED, no token, last sign-in unmoved, no line, no event",
+        waited && raced.status === 401 && raced.body.code === "FIRM_CLOSED" && !raced.body.token && sql(`select last_sign_in_at::text from platform_client_account where id = '${U[1]}'`) === last && lines(1, "platform.client.sign_in") === inN && events(1) === evN,
+        { waited, s: raced.status, b: raced.body });
+    } finally { await closer.end(); sql(`update platform_firm set status = 'ACTIVE' where id = '${FA}'`); }
+    ok("PF-4pa part 2 pass (Copilot #4759): the firm open again, the same client signs in", (await signIn("sample-firm", emailOf(1), "twelve-chars-y", "192.0.2.50")).status === 200);
+  }
   // 18. A missing field is 422 naming it (PF-28); with sign-in not local the door answers the not-set-up 401 and writes nothing.
   const noPw = await call(S.base, "POST", "/api/portal/session/sign-in", { body: { firmKey: "sample-firm", email: emailOf(1) } });
   ok("PF-4pa part 2 fail: no password field → 422 naming password", noPw.status === 422 && !!noPw.body.fields && Object.keys(noPw.body.fields).includes("password"), noPw.body);
