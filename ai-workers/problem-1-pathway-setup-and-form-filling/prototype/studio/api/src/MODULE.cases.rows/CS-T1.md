@@ -1,3 +1,2 @@
-Entry points: CS-T1's hosts (R1.75 part 2): `case-tasks-host.ts` `CaseTaskHosts` registers the task hosts `case` and `case_client` on TaskHosts (caseScope with agent/case:show; a client by its file owner or a case in scope), labelled "<case number> · <client>" and "<client> (CL-00012)".
-Tables: case, caseClient (reads only)
-Tests: tests/check_tk4_task_hosts.ts
+Entry points: CS-T1 (R1.75 part p3): behind PF-4's guard, `GET /api/platform/cases/unassigned` (agent/case:edit or :assign; open cases in caseScope with no current OFFICER, nearest government deadline first, at most 200 with `total`) and `POST /api/platform/cases/:id/take` (agent/case:edit; self only; the case row locked, the second gets 409 "<name> already has this case") in `case-queue.ts`; `POST /api/runtime/team/hand-over` (`team.ts`, x-actor firm admin: `preview: true` counts, the move with `expected` moves every OPEN case's officer row in one transaction, closed cases kept).
+Tests: tests/check_cst1_queue.ts
