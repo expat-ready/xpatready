@@ -80,6 +80,9 @@ const idOf = (v: string, what: string) => (UUID.test(v) ? v.toLowerCase() : notF
 const METHOD: Record<string, string> = { BANK_TRANSFER: "bank transfer", WIRE: "wire", CHEQUE: "cheque", CASH: "cash", E_TRANSFER: "Interac e-Transfer", OTHER: "another method" };
 
 /** The person or company of the firm a trust record is on (404 when it is not the firm's). */
+/** Two names as a person reads them: NFKC, one space for any run of white space, no outer spaces, any letter case. */
+export const sameName = (a: string, b: string) => { const k = (x: string) => x.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase(); return k(a) === k(b); };
+
 export async function partyOf(tx: Tx | PrismaClient, firm: string, p: { personId?: string; companyId?: string }): Promise<Party> {
   if (p.personId) {
     const x = await tx.foPerson.findFirst({ where: firmScope(firm, { id: p.personId.toLowerCase() }), select: { id: true, givenNames: true, familyName: true, email: true } });
@@ -332,6 +335,9 @@ export class TrustMoney {
       if (r.payee) {
         const other = r.payee.name ? null : await partyOf(tx, f, r.payee);
         if (other?.id === who.id && r.payee.reason) badField("payee", "This is the payer: leave the payee out, or name someone else. Nothing was saved.");   // break m1: never a reason dropped silently
+        // Lead 5 (3 Dec, on part 1c's breaker m2): the client's own name typed as "someone else" is the payer too; the same
+        // reading as the panel (NFKC, any run of spaces, no outer spaces, any letter case). The panel alone is no guard.
+        if (r.payee.name && sameName(r.payee.name, who.name)) badField("payee.name", `This is the client: leave the payee out to refund ${who.name}, or name someone else. Nothing was saved.`);
         if (!other || other.id !== who.id) {
           if (!r.payee.reason) badField("payee", "Refunding to someone other than the payer needs a reason. Nothing was saved.");
           payee = other ? { ...(other.personId ? { personId: other.personId } : { companyId: other.companyId! }), reason: r.payee.reason } : { name: r.payee.name, reason: r.payee.reason };

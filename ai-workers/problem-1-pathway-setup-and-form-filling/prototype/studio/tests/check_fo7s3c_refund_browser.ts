@@ -265,6 +265,15 @@ try {
   ok("R1.58 FO-7s3b-1c R13 pass (breaker m2): the client's own name under \"Someone else\" (any case or spacing) is refused on the panel, and nothing is written",
     /This is the client/.test(await p13.locator("#refund-CAD").innerText()) && refunds(PB) === r13, { r13, after: refunds(PB) });
   await p13.context().close();
+  // R14 (Lead 5, 3 Dec): the route itself refuses the client's own name as "someone else" (the panel alone is no guard);
+  // the same reading as the panel: NFKC, any run of spaces, outer spaces, any letter case.
+  const body14 = (name: string, ref: string) => ({ personId: PB, currency: "CAD", amountMinor: 500, method: "E_TRANSFER", reference: `S3BC-${run}-${ref}`, reason: "Case withdrawn (Sample)", payee: { name, reason: "Same person (Sample)" } });
+  const own14 = await api(TBILL, "POST", `${M}/trust/refunds`, body14(`  \uff23lientB${run}\u00a0  SAMPLE `, "b14a"));
+  ok("R1.58 FO-7s3b-1c R14 fail: POST …/trust/refunds with the client's own name as the payee (any case, spacing or width; NFKC) is refused 422 on payee.name, and nothing is written",
+    own14.status === 422 && JSON.stringify(own14.body?.errors ?? []).includes("payee") && /This is the client/.test(own14.text) && refunds(PB) === r13, { status: own14.status, text: own14.text.slice(0, 300), r: refunds(PB) });
+  const other14 = await api(TBILL, "POST", `${M}/trust/refunds`, body14(`ClientB${run} Sample's employer`, "b14b"));
+  ok("R1.58 FO-7s3b-1c R14 pass: another name close to the client's is recorded as the payee", other14.status === 201 && sql(`select payee_name from money_trust_entry where refund_reference = 'S3BC-${run}-b14b'`) === `ClientB${run} Sample's employer`,
+    { status: other14.status, text: other14.text.slice(0, 200) });
 
   // ---------------------------------------------------------------------------------------------- R9: the answer is lost
   const p9 = await tab(TBILL); await moneyPage(p9, PL); await panel(p9); await full(p9, "10.00", `S3BC-${run}-l1r`);
