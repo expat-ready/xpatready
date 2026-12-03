@@ -68,12 +68,12 @@ try {
   /** What the page reads at each request (switched below to other environments and rails). */
   let source: { environment: string | undefined; fake: typeof made.fakePay } = { environment: "local", fake: made.fakePay };
   /** The hook's handler, stubbed on demand: receives the event, records nothing (the page must not record it either). */
-  const stub = { on: false };
+  const stub = { on: false, fail: false };
   const payPorts = { rail, notReady: made.notReady as string | null, audit: auditEvent, clock: { now: () => new Date() }, appUrl: base, scopeOf: async () => "ALL" as const };
   const moneyOf = (db: InstanceType<typeof Db>) => new InvoiceMoney(db, auditEvent, { now: () => new Date() }, null, undefined, async () => "ALL");
   const accounts = { provide: PaymentAccounts, useFactory: (db: InstanceType<typeof Db>) => {
     const real = new PaymentAccounts(db, { rail, audit: auditEvent, clock: { now: () => new Date() }, appUrl: base, firmOfAccount: firmOfAccount(db), payments: new CardPayments({ rail, audit: auditEvent, money: moneyOf(db) }) });
-    return new Proxy(real, { get: (t, k) => k === "receive" && stub.on ? async () => ({ received: true }) : ((v) => typeof v === "function" ? v.bind(t) : v)(Reflect.get(t, k)) });
+    return new Proxy(real, { get: (t, k) => k === "receive" && stub.fail ? async () => { throw new Error("stubbed hook failure"); } : k === "receive" && stub.on ? async () => ({ received: true }) : ((v) => typeof v === "function" ? v.bind(t) : v)(Reflect.get(t, k)) });
   }, inject: [Db] };
   const pay = { provide: CardPay, useFactory: (db: InstanceType<typeof Db>) => new CardPay(db, payPorts as never), inject: [Db] };
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard,
@@ -105,10 +105,17 @@ try {
   // --------------------------------------------------------------------------- Pay: the copy's own page, by the hook
   const I1 = await invoice(), T1 = await tokenOf(I1), d1 = await door(T1), s1 = await session(T1), url1 = String(s1.body?.url ?? "");
   ok("FO-7c2b part 2 pass: with the fake rail on local, the door offers the card and the session's address is on the copy's own origin (/api/public/fake-rail/pay/<session id>), not the .example host",
-    d1.status === 200 && d1.body.card?.offered === true && s1.status === 200 && new RegExp(`^${base}/api/public/fake-rail/pay/cs_fake_[0-9]+$`).test(url1), { d1: d1.body?.card, s1: s1.body });
+    d1.status === 200 && d1.body.card?.offered === true && s1.status === 200 && new RegExp(`^${base}/api/public/fake-rail/pay/cs_fake_[0-9]+r[0-9a-f]{24}$`).test(url1), { d1: d1.body?.card, s1: s1.body });
   const v1 = await view(url1);
   ok("FO-7c2b part 2 pass: the page shows the amount and the two buttons, as HTML with no script, no-store and a CSP; nothing is paid by opening it",
     v1.status === 200 && v1.text.includes("CAD 1,000.00") && v1.text.includes("Pay (test card)") && v1.text.includes("Decline (test card)") && !/<script/i.test(v1.text) && payments(I1) === "0:", { status: v1.status, text: v1.text.slice(0, 300) });
+  const id1 = url1.split("/").pop()!;
+  ok("FO-7c2b part 2 pass (break n1): the buttons post to absolute addresses, so the page opened with a trailing slash still pays the right session",
+    v1.text.includes(`action="/api/public/fake-rail/pay/${id1}/pay"`) && v1.text.includes(`action="/api/public/fake-rail/pay/${id1}/decline"`) && (await view(`${url1}/`)).status === 200, { text: v1.text.slice(-500) });
+  // Break m2: the id cannot be guessed: the same counter with another random part, or the counter alone, is the one 404.
+  const guess = await view(url1.replace(/r[0-9a-f]{24}$/, `r${"0".repeat(24)}`)), bare = await view(url1.replace(/r[0-9a-f]{24}$/, ""));
+  ok("FO-7c2b part 2 fail (break m2): a guessed session id (right counter, wrong random part; or the counter alone) is the one 404",
+    guess.status === 404 && bare.status === 404 && guess.body?.code === "LINK_NOT_WORKING", { guess: guess.status, bare: bare.status });
   const p1 = await press(url1, "pay");
   ok("FO-7c2b part 2 pass: \"Pay (test card)\" records one CARD payment into OPERATING through the hook and returns to the success address (303); nothing is due and the link is settled",
     p1.status === 303 && p1.location === `${base}/money/pay/${T1}/done` && payments(I1) === "1:CARD/OPERATING/100000" && (await door(T1)).status === 404, { status: p1.status, location: p1.location, payments: payments(I1) });
@@ -121,6 +128,25 @@ try {
   ok("FO-7c2b part 2 fail: with the hook's handler stubbed, \"Pay (test card)\" pays nothing (the page records nothing; the event does)",
     p2.status === 303 && payments(I2) === "0:" && (await door(T2)).body?.invoice?.dueMinor === 100000, { status: p2.status, payments: payments(I2) });
 
+  // ------------------------------------------- the hook does not take the event (break m1): 502, the card taken back
+  const I6 = await invoice(), T6 = await tokenOf(I6), url6 = String((await session(T6)).body?.url ?? ""), id6 = url6.split("/").pop()!;
+  const succeeded = async () => (await rail.listSucceededIntents("acct_1SampleFo7c2bP2", new Date(0))).filter((i) => i.metadata?.invoice_id === I6).length;
+  stub.fail = true; const f6 = await press(url6, "pay"); stub.fail = false;
+  const v6 = await view(url6), succeededAfterFail = await succeeded();
+  ok("FO-7c2b part 2 fail (break m1): a hook that does not take the event is a 502 saying no test card was charged; the intent is not succeeded, nothing is recorded and the page is still open",
+    f6.status === 502 && f6.text.includes("No test card was charged") && succeededAfterFail === 0 && payments(I6) === "0:" && v6.status === 200, { f6: f6.status, succeeded: succeededAfterFail, v6: v6.status });
+  const g6 = await press(url6, "pay");
+  ok("FO-7c2b part 2 pass (break m1): trying again after the 502 records exactly one payment, and one succeeded intent",
+    g6.status === 303 && payments(I6) === "1:CARD/OPERATING/100000" && (await succeeded()) === 1, { g6: g6.status, payments: payments(I6) });
+
+  // -------------------------------------- a restarted copy never reuses an intent id (break M1): fresh rails, new ids
+  const freshA = makeCardRail({ environment: "local", secretKey: null, connectWebhookSecret: null, appUrl: base }).rail, freshB = makeCardRail({ environment: "local", secretKey: null, connectWebhookSecret: null, appUrl: base }).rail;
+  const input = { account: "acct_1SampleFo7c2bP2", amountMinor: 100000, currency: "CAD" as const, description: "Sample", metadata: {} as Record<string, string>, successUrl: `${base}/ok`, cancelUrl: `${base}/no`, idempotencyKey: "fo7c2b-p2-restart" };
+  const [hA, hB] = [await freshA.createHostedPayment(input), await freshB.createHostedPayment(input)];
+  const [iA, iB] = [(freshA as typeof made.fakePay)!.hostedPage(hA.id), (freshB as typeof made.fakePay)!.hostedPage(hB.id)];
+  ok("FO-7c2b part 2 fail (break M1): two fresh local rails (a restart) never hand out the same session or intent id, so a payment after a restart is never read as a replay",
+    hA.id !== hB.id && /^cs_fake_1r[0-9a-f]{24}$/.test(hA.id) && /^cs_fake_1r[0-9a-f]{24}$/.test(hB.id) && !!iA && !!iB, { hA: hA.id, hB: hB.id });
+
   // ------------------------------------------------------------------------------------------------------- Decline
   const I3 = await invoice(), T3 = await tokenOf(I3), url3 = String((await session(T3)).body?.url ?? ""), x3 = await press(url3, "decline"), d3 = await door(T3);
   ok("FO-7c2b part 2 fail: \"Decline (test card)\" leaves the invoice unpaid (no payment, 1,000.00 due), returns to the cancel address, and the door shows the decline words",
@@ -129,7 +155,7 @@ try {
   ok("FO-7c2b part 2 pass: after a decline the same page still takes a card: Pay records one payment and clears the decline", p3.status === 303 && payments(I3) === "1:CARD/OPERATING/100000", { status: p3.status, payments: payments(I3) });
 
   // ------------------------------------------------------------------------------------------ unknown or malformed
-  const unknown = await view(`${base}/api/public/fake-rail/pay/cs_fake_999999`), odd = await view(`${base}/api/public/fake-rail/pay/x'><script>`), unknownPay = await press(`${base}/api/public/fake-rail/pay/cs_fake_999999`, "pay");
+  const unknown = await view(`${base}/api/public/fake-rail/pay/cs_fake_999999r${"a".repeat(24)}`), odd = await view(`${base}/api/public/fake-rail/pay/x'><script>`), unknownPay = await press(`${base}/api/public/fake-rail/pay/cs_fake_999999r${"a".repeat(24)}`, "pay");
   ok("FO-7c2b part 2 fail: an unknown or malformed session id is the one 404, on the page and on its buttons", unknown.status === 404 && odd.status === 404 && unknownPay.status === 404 && unknown.body?.code === "LINK_NOT_WORKING");
 
   // ------------------------------------------------------------------------------------------ test and production

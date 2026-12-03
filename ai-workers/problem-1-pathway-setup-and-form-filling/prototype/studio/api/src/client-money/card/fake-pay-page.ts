@@ -5,8 +5,9 @@
 //   * It exists only when PLATFORM_ENVIRONMENT is `local` and the fake rail is bound (cardRail(): no Stripe key or no
 //     connected-accounts webhook secret). The feature registers it on `local` only; the start fails if it is registered
 //     anywhere else (`assertFakePayPageAllowed`); every request checks again (`local` and the fake bound), else the one 404.
-//   * The fake's hosted address names it: `/api/public/fake-rail/pay/<session id>`. The session id (in the fake's memory)
-//     is the only key, as the processor's page address is. Unknown, paid, expired or no longer open: the one 404.
+//   * The fake's hosted address names it: `/api/public/fake-rail/pay/<session id>`. The session id (in the fake's memory,
+//     a counter plus 96 random bits) is the only key, as the processor's page address is. Unknown, paid, expired or no
+//     longer open: the one 404. A hook that does not take the event takes the test card back (undo), so it can be paid again.
 //   * "Pay (test card)" and "Decline (test card)" make the fake emit the signed event the processor would send
 //     (checkout.session.completed or payment_intent.payment_failed) and POST its exact bytes over loopback to this copy's
 //     own `POST /api/hooks/stripe-connect`, the real processor's route; then 303 to the success or cancel address. The
@@ -35,7 +36,8 @@ type Rs = { setHeader(name: string, value: string): unknown; status(code: number
 type Rq = { socket?: { localPort?: number } };
 const notWork = (): never => problem(404, "Not found", NOT_WORK, { code: "LINK_NOT_WORKING" });
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-const SESSION = /^cs_fake_[0-9]{1,12}$/;
+const SESSION = /^cs_fake_[0-9]{1,12}r[0-9a-f]{24}$/;   // the copy's ids carry a random part (break M1, m2)
+const HOOK_MS = 10_000;   // Sample: how long the page waits for the hook (break n2)
 const money = (minor: number, currency: string) => `${currency} ${(minor / 100).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 function headers(res: Rs) {
@@ -52,8 +54,8 @@ function page(body: string): string {
     + `<body><main><h1>Test payment page (no real card)</h1><p class="note">This page stands in for the card processor's payment page on a test copy. No card is charged.</p>${body}</main></body></html>`;
 }
 const show = (p: FakeHostedPage) => page(`<h2>${esc(p.description)}</h2><p>Amount: <strong>${esc(money(p.amountMinor, p.currency))}</strong></p>`
-  + `<form method="post" action="${esc(p.id)}/pay"><button type="submit">Pay (test card)</button></form>`
-  + `<form method="post" action="${esc(p.id)}/decline"><button type="submit" class="second">Decline (test card)</button></form>`);
+  + `<form method="post" action="/${FAKE_PAY_ROUTE}/${esc(p.id)}/pay"><button type="submit">Pay (test card)</button></form>`   // absolute: a trailing slash cannot move it (break n1)
+  + `<form method="post" action="/${FAKE_PAY_ROUTE}/${esc(p.id)}/decline"><button type="submit" class="second">Decline (test card)</button></form>`);
 
 @Controller("api/public/fake-rail/pay")   // FAKE_PAY_ROUTE, written out: QA-53 reads the path from the decorator
 export class FakePayPageController {
@@ -88,11 +90,11 @@ export class FakePayPageController {
     const port = r.socket?.localPort;
     let delivered = false;
     try {
-      const h = await fetch(`http://127.0.0.1:${port}${CONNECT_HOOK_PATH}`, { method: "POST", headers: { "content-type": "application/json", "stripe-signature": ev.signature }, body: ev.body, redirect: "manual" });
+      const h = await fetch(`http://127.0.0.1:${port}${CONNECT_HOOK_PATH}`, { method: "POST", headers: { "content-type": "application/json", "stripe-signature": ev.signature }, body: ev.body, redirect: "manual", signal: AbortSignal.timeout(HOOK_MS) });
       delivered = h.ok;
     } catch { delivered = false; }
     headers(res);
-    if (!delivered) { res.status(502); return page(`<p role="alert">The test payment was not delivered to this copy. Nothing was recorded. Open the invoice's pay link again.</p>`); }
+    if (!delivered) { ev.undo(); res.status(502); return page(`<p role="alert">The test payment was not delivered to this copy. No test card was charged and nothing was recorded. Go back and try again.</p>`); }
     res.setHeader("Location", ev.back);
     return page(`<p role="status">Done. <a href="${esc(ev.back)}">Continue</a>.</p>`);
   }
