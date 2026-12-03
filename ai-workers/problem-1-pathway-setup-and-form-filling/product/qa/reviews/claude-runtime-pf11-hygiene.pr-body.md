@@ -12,7 +12,7 @@ Shared contract changed: `checkModuleExport` in `ports/firm-export.ts` now refus
 
 **Merge with main (3 Dec):** main's #3411 follow-ups name the download by the firm's own day (`exportFileName(readSetting(TIME_ZONE))`, inside the transaction). Resolved by keeping this part's read-before-transaction and taking the name from the compare-and-set transaction, so both changes hold; the test imports `SWEEP_JOB` and `exportFileName`.
 
-**Review round 1** (`screens/PF-11/review-part1b-round1.md`, Changes at c9f84e0): Major 1 fixed in b9a14b4 (bypass line per firm, tested through the walled pool, mutation M13 now caught); Minor 3 fixed (each firm's failure logged); Minor 4 fixed (size_bytes CHECK tested, M12 caught); Minor 2 wording fixed (the line says the file "is being deleted", which stays true if the delete fails and is retried; a retry writes a second such line, accepted: each line is one attempt). Minor 1 (the sweep re-reads every EXPIRED row daily) accepted for Release 1 volume (Owner-only, rare exports); reconsider point: a nullable `file_deleted_at` when any firm passes 50 exports, carried to part 2's list.
+**Review round 1** (`screens/PF-11/review-part1b-round1.md`, Changes at c9f84e0): Major 1 fixed in b9a14b4 (bypass line per firm, tested by counting each firm's bypass line (as the table owner, not through the walled pool), mutation M13 now caught); Minor 3 fixed (each firm's failure logged); Minor 4 fixed (size_bytes CHECK tested, M12 caught); Minor 2 wording fixed (the line says the file "is being deleted", which stays true if the delete fails and is retried; a retry writes a second such line, accepted: each line is one attempt). Minor 1 (the sweep re-reads every EXPIRED row daily) accepted for Release 1 volume (Owner-only, rare exports); reconsider point: a nullable `file_deleted_at` when any firm passes 50 exports, carried to part 2's list.
 
 **Checks and results** (head after the merge with main):
 * `tests/check_pf11_firm_export.ts`: **59 passed, 0 failed** at e62a0ed (DW1-DW7 plus DW8's lines, main's firm-day name line included). `check_bypass_uses` 52/0, `check_pf12_walls` 110/0, `check_pf12b_bypass_audit` 70/0, `check_pf0p_ports` 127/0, each exit 0.
@@ -27,6 +27,8 @@ Shared contract changed: `checkModuleExport` in `ports/firm-export.ts` now refus
 **Cost:** US$0.
 
 **Left for part 2 (#3686):** the release after a locked account is closed (Platform Owner with `system/firm:investigate`, reason, Owner's verified email, audited), the front office's sections registered on `FirmExportPort`, the case side's sections (asked of the release holder), and Minor 1's reconsider point above.
+
+**Review round 2** (`screens/PF-11/review-part1b-round2.md`): Approve at ffc7bad, 0 Important; Nit 1 (a firm whose bypass line failed being dropped is untested, M14 survives) left for part 2.
 
 **Questions**
 * Question for the tech lead: please retarget #3650's base to `main` (lane REST denied), then mark it ready after the suites pass. Recommendation: yes.
