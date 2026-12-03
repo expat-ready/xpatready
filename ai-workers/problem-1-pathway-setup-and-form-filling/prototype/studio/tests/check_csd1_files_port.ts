@@ -38,7 +38,7 @@ ok("setup: a Sample case in each Sample firm (two firms)", !!caseA && !!caseB &&
 
 /** The multipart case-level upload (no checklist line). */
 const up = async (caseId: string, subjectId: string, name: string, bytes: Uint8Array, actor = OFFICER) => {
-  const fd = new FormData(); fd.append("subjectId", subjectId); fd.append("documentType", TYPE); fd.append("file", new Blob([bytes]), name);
+  const fd = new FormData(); fd.append("subjectId", subjectId); fd.append("documentType", TYPE); fd.append("file", new Blob([new Uint8Array(bytes)]), name);
   const res = await fetch(`http://127.0.0.1:${PORT}/api/runtime/cases/${caseId}/documents`, { method: "POST", headers: { "x-actor": actor }, body: fd });
   return { status: res.status, body: await res.json().catch(() => null) };
 };
