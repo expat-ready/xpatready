@@ -86,6 +86,27 @@ One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pi
 | D5 | About 30 stale draft PRs and 9 Dependabot PRs closed or merged | Open |
 | D6 | 17 Dependabot security alerts on main (1 critical, 5 high) | Open |
 
+## E. Instruction, rule and records files (founder 3 Dec 06:4x IST: every corner cleaned, a clear map of what exists and how it works, nothing fragile)
+
+| ID | Item | Status |
+|---|---|---|
+| E1 | Inventory of every instruction, rule, state, hand-over and account file: size, who reads it, churn, duplicates, what a Lead, a builder and a qa lane load at start | Doing: reader started 06:45 IST |
+| E2 | Target structure: one short CLAUDE.md / AGENTS.md, path-scoped rules, short skills, one STATE, product truth files kept apart from process | Open (from E1) |
+| E3 | Rewrite rules and skills to the new gate (no Approve lines, labels, body-line rules, Enforcer); remove every reference to a deleted mechanism | Open (same change as C6, D4) |
+| E4 | Process IDs (P-, A-, LR-, OS-, B-, ENF-…) frozen in history; product IDs (R1., PF-, FO-, CS-…) kept | Open |
+| E5 | Account, switch and hand-over files reduced to one page | Open |
+| E6 | Screens, qa and design folders: keep what a product row needs, archive the rest (the tag holds it) | Open |
+
+## F. Cost: not saving for its own sake, not wasting (founder 3 Dec)
+
+| ID | Item | Baseline | Status |
+|---|---|---|---|
+| F1 | Claude Team organisation (Code Review, Approvals, Steward): pay for review only on risky paths; measure cost per review, reviews per day, real findings caught | Dec spend US$0; balance US$46.31; caps: Review US$100, Steward US$50, Approvals unlimited | Doing: first reviews running |
+| F2 | Approvals cap: "unlimited" today | — | Open: set a cap once a day's cost is known |
+| F3 | Building account (Ultra): weekly use and what burns it (start reads, long Lead contexts, watcher sessions, parallel lanes) | 3 Dec 06:45 IST: weekly all models 18% used, 5 days 3 h to reset | Open (from E1: start-read sizes) |
+| F4 | CI machine time | about 44,000 job-min/day, 760 per merge | Open (B2, B3, B6) |
+| F5 | One monthly cost line the founder sees: Claude Team services, Ultra, GitHub, AWS | — | Open |
+
 ## Closing check (before lab work is declared done)
 
 Each row above is Done with its PR or dropped with the founder's word; the baseline table is re-measured and shown before/after; a fresh builder lane takes one row from push to merged with no founder click; the audit's adversary review is repeated on the result.
