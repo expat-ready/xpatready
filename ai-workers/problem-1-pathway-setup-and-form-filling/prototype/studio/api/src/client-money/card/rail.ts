@@ -95,17 +95,37 @@ export type FakeCardRail = CardRail & {
   /** A signature header for a body, as the processor signs it (`t=<seconds>,v1=<hmac>`), with this or another secret. */
   sign(rawBody: string, secret?: string, at?: Date): string;
   calls(): { name: string; key?: string }[];
+  /** FO-7c2b part 2 (the copy's own pay page): an open hosted payment's amount and its two return addresses; null when
+   *  unknown, paid, expired or no longer open (the page's one 404). */
+  hostedPage(paymentId: string): FakeHostedPage | null;
+  /** FO-7c2b part 2: the page's button. "pay" succeeds the intent, "decline" declines it with the processor's words
+   *  (Sample: Stripe's test-card generic decline), and either returns the signed event the processor would send to the
+   *  connected-accounts hook and the address to go back to. Null as hostedPage. Records nothing: the hook does. */
+  pageEvent(paymentId: string, outcome: "pay" | "decline"): { body: string; signature: string; back: string } | null;
 };
+export type FakeHostedPage = { id: string; amountMinor: number; currency: "CAD" | "USD"; description: string; successUrl: string; cancelUrl: string };
+/** Sample: the words and code the fake page's "Decline (test card)" gives (Stripe's generic decline on its test cards). */
+export const FAKE_DECLINE = { message: "Your card was declined.", code: "generic_decline" } as const;
 
 /** In memory, no network. Signs and checks events with Stripe's own library and its own test secret, so the door's
  *  signature-first path is the real one. */
-export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date } = {}): FakeCardRail {
+/** FO-7c2b part 2: `payBase` (a copy on PLATFORM_ENVIRONMENT=local with this fake bound) makes each hosted payment's
+ *  address the copy's own page, `<payBase>/<session id>`, instead of the unreachable `.example` host; `anyAccount` takes a
+ *  connected account it never made as active with charges on (the walk writes its ACTIVE account by SQL, j_61). */
+export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date; payBase?: string; anyAccount?: boolean } = {}): FakeCardRail {
   const signing = opts.webhookSecret ?? "fake-rail-signing-value", now = opts.now ?? (() => new Date());
   const accounts = new Map<string, RailAccount>(), byKey = new Map<string, unknown>(), gone = new Set<string>(), log: { name: string; key?: string }[] = [];
-  const payments = new Map<string, { account: string; intent: RailIntent; created: Date; paid: Date | null; expiresAt: number | null; open: boolean }>(), sent = new Map<string, string>();
+  const payments = new Map<string, { account: string; intent: RailIntent; created: Date; paid: Date | null; expiresAt: number | null; open: boolean; description: string; successUrl: string; cancelUrl: string }>(), sent = new Map<string, string>();
   let n = 0, refusing = false;
   const once = <T>(name: string, key: string, make: () => T): T => { log.push({ name, key }); if (!byKey.has(`${name}:${key}`)) byKey.set(`${name}:${key}`, make()); return byKey.get(`${name}:${key}`) as T; };
-  const have = (account: string) => { const a = gone.has(account) ? undefined : accounts.get(AccountId.parse(account)); if (!a) throw new RailAccountGone(); return a; };
+  const have = (account: string) => {
+    const id = AccountId.parse(account);
+    if (opts.anyAccount && !gone.has(id) && !accounts.has(id)) accounts.set(id, { id, chargesEnabled: true, payoutsEnabled: true, detailsSubmitted: true, requirementsDue: false });
+    const a = gone.has(id) ? undefined : accounts.get(id); if (!a) throw new RailAccountGone(); return a;
+  };
+  let events = 0;
+  const live = (paymentId: string) => { const p = typeof paymentId === "string" ? payments.get(paymentId) : undefined;
+    return p && p.open && !p.paid && p.intent.status !== "succeeded" && (p.expiresAt === null || now().getTime() < p.expiresAt) ? p : null; };
   return {
     async createAccount(input) {
       const i = CreateAccountInput.parse(input);
@@ -119,7 +139,8 @@ export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date } 
       const { idempotencyKey: _k, ...asked } = i, said = JSON.stringify(asked), was = sent.get(i.idempotencyKey);
       if (was !== undefined && was !== said) { log.push({ name: "createHostedPayment", key: i.idempotencyKey }); throw new RailRefused("this idempotency key was used with other parameters"); }
       sent.set(i.idempotencyKey, said);
-      return once("createHostedPayment", i.idempotencyKey, () => { const id = `cs_fake_${++n}`, intent: RailIntent = { id: `pi_Fake${n}`, status: "requires_payment_method", amountMinor: i.amountMinor, currency: i.currency, metadata: { ...i.metadata }, failure: null }; payments.set(id, { account: i.account, intent, created: now(), paid: null, expiresAt: i.expiresAtSec ? i.expiresAtSec * 1000 : null, open: true }); return { id, url: `https://pay.fake-rail.example/${id}` }; });
+      return once("createHostedPayment", i.idempotencyKey, () => { const id = `cs_fake_${++n}`, intent: RailIntent = { id: `pi_Fake${n}`, status: "requires_payment_method", amountMinor: i.amountMinor, currency: i.currency, metadata: { ...i.metadata }, failure: null }; payments.set(id, { account: i.account, intent, created: now(), paid: null, expiresAt: i.expiresAtSec ? i.expiresAtSec * 1000 : null, open: true, description: i.description, successUrl: i.successUrl, cancelUrl: i.cancelUrl });
+        return { id, url: opts.payBase ? `${opts.payBase}/${id}` : `https://pay.fake-rail.example/${id}` }; });
     },
     async expireOtherHostedPayments(account, invoiceId, keepId) {
       have(account); log.push({ name: "expireOtherHostedPayments" }); let n = 0;
@@ -149,5 +170,23 @@ export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date } 
     refuseRefunds(on) { refusing = on; },
     sign(rawBody, withSecret = signing, at = now()) { return Stripe.webhooks.generateTestHeaderString({ payload: rawBody, secret: withSecret, timestamp: Math.floor(at.getTime() / 1000) }); },
     calls: () => log.map((c) => ({ ...c })),
+    hostedPage(paymentId) { const p = live(paymentId); return p ? { id: paymentId, amountMinor: p.intent.amountMinor, currency: p.intent.currency, description: p.description, successUrl: p.successUrl, cancelUrl: p.cancelUrl } : null; },
+    pageEvent(paymentId, outcome) {
+      const p = live(paymentId); if (!p) return null;
+      const at = now(), created = Math.floor(at.getTime() / 1000), id = `evt_FakePage${++events}${Date.now().toString(36)}`;
+      let object: Record<string, unknown>, type: string;
+      if (outcome === "pay") {
+        p.intent.status = "succeeded"; p.intent.failure = null; p.paid = at;
+        type = "checkout.session.completed";
+        object = { id: paymentId, object: "checkout.session", payment_intent: p.intent.id, payment_status: "paid", status: "complete", amount_total: p.intent.amountMinor, currency: p.intent.currency.toLowerCase(), metadata: { ...p.intent.metadata } };
+      } else {
+        p.intent.status = "requires_payment_method"; p.intent.failure = { message: FAKE_DECLINE.message, code: FAKE_DECLINE.code };
+        type = "payment_intent.payment_failed";
+        object = { id: p.intent.id, object: "payment_intent", status: "requires_payment_method", amount: p.intent.amountMinor, currency: p.intent.currency.toLowerCase(), metadata: { ...p.intent.metadata },
+          last_payment_error: { type: "card_error", code: "card_declined", decline_code: FAKE_DECLINE.code, message: FAKE_DECLINE.message } };
+      }
+      const body = JSON.stringify({ id, object: "event", api_version: null, created, livemode: false, type, account: p.account, data: { object } });
+      return { body, signature: Stripe.webhooks.generateTestHeaderString({ payload: body, secret: signing, timestamp: created }), back: outcome === "pay" ? p.successUrl : p.cancelUrl };
+    },
   };
 }

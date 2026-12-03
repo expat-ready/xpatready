@@ -1,0 +1,176 @@
+// FO-7c2b part 2 (R1.57, R1.61 j_61 W5; row FO-7c2b in product/design/backlog-drafts-S1-2026-12-02.md, "Part 2"; the
+// signing stand-in's rule, Lead 29 on #3490): the copy's own fake pay page. Every bullet of the row's Part 2 tests, each
+// with a pass and a fail: on local with the fake rail the session's address is the copy's own and "Pay (test card)"
+// records one CARD payment through the hook (the page writes nothing itself: with the hook's handler stubbed, nothing is
+// paid); "Decline (test card)" leaves the invoice unpaid with the decline words; test and production refuse the page at
+// start and a request to it is 404; test with the key but no webhook secret: 404 and the card still not offered; local
+// with both settings (Stripe bound): 404; an unknown or used session id: 404.
+// A scratch database (every migration), a Nest app of PF-4's guard, PF-12's walls, the connected-accounts hook, the
+// client's pay door and the page. No network (loopback only), no key, live AI off, US$0.
+//   tsx studio/tests/check_fo7c2b_fake_pay_page.ts
+import "reflect-metadata";
+import { Module } from "@nestjs/common";
+import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
+const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => { try { execFileSync(join(b, "psql"), ["--version"]); return true; } catch { return false; } }) ?? "";
+const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const DB = `xr_studio_fo7c2bp2_${process.pid}`, urlOf = (user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${DB}`;
+const sql = (q: string) => execFileSync(join(BIN, "psql"), [urlOf(), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
+
+execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
+for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [urlOf(), "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+process.env.DATABASE_URL = urlOf();
+for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_SEED", "PLATFORM_LOCAL_SECRET", "APP_DATABASE_URL", "PLATFORM_STRIPE_SECRET_KEY", "PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET"]) delete process.env[k];
+
+const { ConfigReadGuard, Db } = await import("../api/src/core.ts");
+const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
+const { seedSampleFirmsFrontOffice } = await import("../api/src/front-office/firm-seed.ts");
+const { PlatformClock } = await import("../api/src/platform/identity/port.ts");
+const { LocalIdentity } = await import("../api/src/platform/identity/local.ts");
+const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/identity/service.ts");
+const { PlatformGuard } = await import("../api/src/platform/identity/guard.ts");
+const { FirmWallsInterceptor } = await import("../api/src/features/platform-firm-walls.ts");
+const { StripeConnectHookController, PublicPayController, connectRawBody } = await import("../api/src/client-money/card/routes.ts");
+const { PaymentAccounts } = await import("../api/src/client-money/card/account.ts");
+const { CardPay } = await import("../api/src/client-money/card/pay.ts");
+const { CardPayments } = await import("../api/src/client-money/card/payments.ts");
+const { StripeCardRail } = await import("../api/src/client-money/card/stripe-rail.ts");
+const { FAKE_DECLINE } = await import("../api/src/client-money/card/rail.ts");
+const { FAKE_PAY_SOURCE, FakePayPageController, assertFakePayPageAllowed } = await import("../api/src/client-money/card/fake-pay-page.ts");
+const { cardFeatureFor, firmOfAccount, makeCardRail } = await import("../api/src/features/client-money-card.ts");
+const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
+const { InvoiceMoney } = await import("../api/src/client-money/invoices/money.ts");
+const { withFirm } = await import("../api/src/platform/firm-scope.ts");
+
+const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(), options: "-c TimeZone=UTC" }) });
+const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
+const local = new LocalIdentity("fo7c2b-part2-check-key-0123456789abcdef", () => clock.now());
+type Res = { status: number; body: any; text: string; location: string | null };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
+const read = async (r: Response): Promise<Res> => { const t = await r.text(); let b: unknown = t; try { b = JSON.parse(t); } catch { /* html */ } return { status: r.status, body: b, text: t, location: r.headers.get("location") }; };
+let app: { close(): Promise<void> } | null = null;
+try {
+  // The copy's own origin: the port is chosen first, so the rail's page address is this server's (as appUrl() on a copy).
+  const port = await new Promise<number>((done) => { const s = createServer(); s.listen(0, "127.0.0.1", () => { const p = (s.address() as { port: number }).port; s.close(() => done(p)); }); });
+  const base = `http://127.0.0.1:${port}`;
+  const made = makeCardRail({ environment: "local", secretKey: null, connectWebhookSecret: null, appUrl: base });
+  const rail = made.rail;
+  ok("FO-7c2b part 2 pass: on local with neither Stripe setting, the fake is bound, the card is offered (notReady cleared) and the page's fake is set",
+    made.notReady === null && made.fakePay === rail && typeof made.fakePay?.pageEvent === "function");
+  /** What the page reads at each request (switched below to other environments and rails). */
+  let source: { environment: string | undefined; fake: typeof made.fakePay } = { environment: "local", fake: made.fakePay };
+  /** The hook's handler, stubbed on demand: receives the event, records nothing (the page must not record it either). */
+  const stub = { on: false };
+  const payPorts = { rail, notReady: made.notReady as string | null, audit: auditEvent, clock: { now: () => new Date() }, appUrl: base, scopeOf: async () => "ALL" as const };
+  const moneyOf = (db: InstanceType<typeof Db>) => new InvoiceMoney(db, auditEvent, { now: () => new Date() }, null, undefined, async () => "ALL");
+  const accounts = { provide: PaymentAccounts, useFactory: (db: InstanceType<typeof Db>) => {
+    const real = new PaymentAccounts(db, { rail, audit: auditEvent, clock: { now: () => new Date() }, appUrl: base, firmOfAccount: firmOfAccount(db), payments: new CardPayments({ rail, audit: auditEvent, money: moneyOf(db) }) });
+    return new Proxy(real, { get: (t, k) => k === "receive" && stub.on ? async () => ({ received: true }) : ((v) => typeof v === "function" ? v.bind(t) : v)(Reflect.get(t, k)) });
+  }, inject: [Db] };
+  const pay = { provide: CardPay, useFactory: (db: InstanceType<typeof Db>) => new CardPay(db, payPorts as never), inject: [Db] };
+  const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard,
+    { provide: APP_GUARD, useExisting: PlatformGuard }, { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }, accounts, pay, { provide: FAKE_PAY_SOURCE, useValue: () => source }];
+  @Module({ controllers: [StripeConnectHookController, PublicPayController, FakePayPageController] as never[], providers: providers as never[] }) class TestApp {}
+  const nest = await NestFactory.create(TestApp, { logger: false }); connectRawBody(nest as never); await nest.listen(port, "127.0.0.1"); app = nest;
+  const db = nest.get(Db), money = moneyOf(db);
+
+  await seedSampleFirms(owner); await seedSampleFirmsFrontOffice(owner);
+  const A = sql(`select id from platform_firm where key = 'sample-firm'`);
+  const ctx = { firmId: A, staffId: sql(`select id from platform_staff where actor_id = 'user-R' and firm_id = '${A}'`), keys: [], authTime: Date.now() / 1000 } as never;
+  sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${A}', 'seed:FO-7c2b-2', now())`);
+  const PA = sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client', 'Sample', 'fo7c2b.p2@example.org', 'seed:FO-7c2b-2', now()) returning id`);
+  // The walk's stand-in (j_61): the firm's ACTIVE connected account written by SQL; the local fake takes it as charges on.
+  sql(`insert into money_payment_account (firm_id, stripe_account_id, status, charges_enabled, payouts_enabled, updated_at) values ('${A}', 'acct_1SampleFo7c2bP2', 'ACTIVE', true, true, now())`);
+  const invoice = async () => {
+    const id = sql(`insert into money_invoice (firm_id, person_id, currency, deposit, created_by, updated_at) values ('${A}', '${PA}', 'CAD', false, 'seed:FO-7c2b-2', now()) returning id`);
+    sql(`insert into money_invoice_line (firm_id, invoice_id, position, kind, description, quantity, unit_amount_minor, amount_minor, tax_rate_ppm, tax_minor, currency) values ('${A}', '${id}', 1, 'FEE', 'Professional fee (Sample)', 1, 100000, 100000, 0, 0, 'CAD')`);
+    await withFirm(A, () => money.issue(ctx, id, {}));
+    return id;
+  };
+  const tokenOf = async (inv: string) => (await withFirm(A, () => nest.get(CardPay).makeLink(ctx, inv))).url.split("/money/pay/")[1];
+  const payments = (inv: string) => sql(`select count(*) || ':' || coalesce(string_agg(method || '/' || received_into || '/' || amount_minor, ','), '') from money_payment where invoice_id = '${inv}'`);
+  const door = async (token: string) => read(await fetch(`${base}/api/public/pay/${token}`));
+  const session = async (token: string) => read(await fetch(`${base}/api/public/pay/${token}/session`, { method: "POST" }));
+  const view = async (url: string) => read(await fetch(url));
+  const press = async (url: string, button: "pay" | "decline") => read(await fetch(`${url}/${button}`, { method: "POST", redirect: "manual" }));
+
+  // --------------------------------------------------------------------------- Pay: the copy's own page, by the hook
+  const I1 = await invoice(), T1 = await tokenOf(I1), d1 = await door(T1), s1 = await session(T1), url1 = String(s1.body?.url ?? "");
+  ok("FO-7c2b part 2 pass: with the fake rail on local, the door offers the card and the session's address is on the copy's own origin (/api/public/fake-rail/pay/<session id>), not the .example host",
+    d1.status === 200 && d1.body.card?.offered === true && s1.status === 200 && new RegExp(`^${base}/api/public/fake-rail/pay/cs_fake_[0-9]+$`).test(url1), { d1: d1.body?.card, s1: s1.body });
+  const v1 = await view(url1);
+  ok("FO-7c2b part 2 pass: the page shows the amount and the two buttons, as HTML with no script, no-store and a CSP; nothing is paid by opening it",
+    v1.status === 200 && v1.text.includes("CAD 1,000.00") && v1.text.includes("Pay (test card)") && v1.text.includes("Decline (test card)") && !/<script/i.test(v1.text) && payments(I1) === "0:", { status: v1.status, text: v1.text.slice(0, 300) });
+  const p1 = await press(url1, "pay");
+  ok("FO-7c2b part 2 pass: \"Pay (test card)\" records one CARD payment into OPERATING through the hook and returns to the success address (303); nothing is due and the link is settled",
+    p1.status === 303 && p1.location === `${base}/money/pay/${T1}/done` && payments(I1) === "1:CARD/OPERATING/100000" && (await door(T1)).status === 404, { status: p1.status, location: p1.location, payments: payments(I1) });
+  const again = await press(url1, "pay"), againView = await view(url1);
+  ok("FO-7c2b part 2 fail: a used session id is the one 404 (Pay again and the page), and still one payment",
+    again.status === 404 && againView.status === 404 && again.body?.code === "LINK_NOT_WORKING" && payments(I1) === "1:CARD/OPERATING/100000", { again: again.status, view: againView.status, payments: payments(I1) });
+  // The page writes nothing itself: with the hook's handler stubbed, a Pay records no payment.
+  const I2 = await invoice(), T2 = await tokenOf(I2), url2 = String((await session(T2)).body?.url ?? "");
+  stub.on = true; const p2 = await press(url2, "pay"); stub.on = false;
+  ok("FO-7c2b part 2 fail: with the hook's handler stubbed, \"Pay (test card)\" pays nothing (the page records nothing; the event does)",
+    p2.status === 303 && payments(I2) === "0:" && (await door(T2)).body?.invoice?.dueMinor === 100000, { status: p2.status, payments: payments(I2) });
+
+  // ------------------------------------------------------------------------------------------------------- Decline
+  const I3 = await invoice(), T3 = await tokenOf(I3), url3 = String((await session(T3)).body?.url ?? ""), x3 = await press(url3, "decline"), d3 = await door(T3);
+  ok("FO-7c2b part 2 fail: \"Decline (test card)\" leaves the invoice unpaid (no payment, 1,000.00 due), returns to the cancel address, and the door shows the decline words",
+    x3.status === 303 && x3.location === `${base}/money/pay/${T3}` && payments(I3) === "0:" && d3.body?.invoice?.dueMinor === 100000 && d3.body?.declined === FAKE_DECLINE.message, { x3: [x3.status, x3.location], d3: d3.body?.declined, payments: payments(I3) });
+  const p3 = await press(url3, "pay");
+  ok("FO-7c2b part 2 pass: after a decline the same page still takes a card: Pay records one payment and clears the decline", p3.status === 303 && payments(I3) === "1:CARD/OPERATING/100000", { status: p3.status, payments: payments(I3) });
+
+  // ------------------------------------------------------------------------------------------ unknown or malformed
+  const unknown = await view(`${base}/api/public/fake-rail/pay/cs_fake_999999`), odd = await view(`${base}/api/public/fake-rail/pay/x'><script>`), unknownPay = await press(`${base}/api/public/fake-rail/pay/cs_fake_999999`, "pay");
+  ok("FO-7c2b part 2 fail: an unknown or malformed session id is the one 404, on the page and on its buttons", unknown.status === 404 && odd.status === 404 && unknownPay.status === 404 && unknown.body?.code === "LINK_NOT_WORKING");
+
+  // ------------------------------------------------------------------------------------------ test and production
+  for (const env of ["test", "production"]) {
+    let refused = false; try { assertFakePayPageAllowed([FakePayPageController], env); } catch (e) { refused = /exists only in local/.test(String(e)); }
+    let ctorRefused = false; try { new FakePayPageController(() => ({ environment: env, fake: made.fakePay })); } catch (e) { ctorRefused = /exists only in local/.test(String(e)); }
+    const feature = cardFeatureFor(env);
+    ok(`FO-7c2b part 2 fail: with PLATFORM_ENVIRONMENT=${env} the feature does not register the page, and the server refuses to start with it registered (the guard and the page's own constructor)`,
+      refused && ctorRefused && !(feature.controllers as unknown[]).includes(FakePayPageController));
+    const I = await invoice(), T = await tokenOf(I), url = String((await session(T)).body?.url ?? "");
+    source = { environment: env, fake: made.fakePay };
+    const r = await view(url), b = await press(url, "pay");
+    source = { environment: "local", fake: made.fakePay };
+    ok(`FO-7c2b part 2 fail: a request to the page on ${env} (checked again at each request) is the one 404, and nothing is paid`, r.status === 404 && b.status === 404 && payments(I) === "0:", { r: r.status, b: b.status });
+  }
+  ok("FO-7c2b part 2 pass: with PLATFORM_ENVIRONMENT=local the feature registers the page (and the guard lets it start)",
+    (cardFeatureFor("local").controllers as unknown[]).includes(FakePayPageController) && (() => { try { assertFakePayPageAllowed([FakePayPageController], "local"); return true; } catch { return false; } })());
+
+  // ------------------------------------------------------- test with the key but no webhook secret: the fake, not ready
+  const testFake = makeCardRail({ environment: "test", secretKey: ["sk", "test", "fo7c2bP2Sample0123456789"].join("_"), connectWebhookSecret: null, appUrl: base });
+  const I4 = await invoice(), T4 = await tokenOf(I4), url4 = String((await session(T4)).body?.url ?? "");
+  source = { environment: "test", fake: testFake.fakePay }; payPorts.notReady = testFake.notReady;
+  const r4 = await view(url4), d4 = await door(T4), s4 = await session(T4);
+  source = { environment: "local", fake: made.fakePay }; payPorts.notReady = made.notReady;
+  ok("FO-7c2b part 2 fail: on test with the key but no webhook secret (the fake bound), notReady is kept, the page's fake is not set, the page is 404 and the card is not offered",
+    testFake.notReady !== null && testFake.fakePay === null && !(testFake.rail instanceof StripeCardRail) && r4.status === 404 && d4.body?.card?.offered === false && s4.status === 409 && payments(I4) === "0:", { notReady: testFake.notReady, r4: r4.status, d4: d4.body?.card, s4: s4.status });
+
+  // ------------------------------------------------------------- local with both settings: the Stripe rail, no page
+  const both = makeCardRail({ environment: "local", secretKey: ["sk", "test", "fo7c2bP2Sample0123456789"].join("_"), connectWebhookSecret: ["whsec", "fo7c2bP2Sample0123456789"].join("_"), appUrl: base });
+  const I5 = await invoice(), T5 = await tokenOf(I5), url5 = String((await session(T5)).body?.url ?? "");
+  source = { environment: "local", fake: both.fakePay };
+  const r5 = await view(url5), b5 = await press(url5, "pay");
+  source = { environment: "local", fake: made.fakePay };
+  ok("FO-7c2b part 2 fail: on local with both settings the Stripe rail is bound (no page fake), and the page is the one 404; nothing is paid",
+    both.rail instanceof StripeCardRail && both.fakePay === null && both.notReady === null && r5.status === 404 && b5.status === 404 && payments(I5) === "0:", { r5: r5.status, b5: b5.status });
+  ok("FO-7c2b part 2 fail: no card payment went into trust (P-567 (3))", Number(sql(`select count(*) from money_payment where method = 'CARD' and received_into = 'TRUST'`)) === 0 && Number(sql(`select count(*) from money_trust_entry`)) === 0);
+} catch (e) {
+  fail++; console.log(`FAIL  unexpected error — ${String((e as Error)?.stack ?? e).slice(0, 1500)}`);
+} finally {
+  await app?.close(); await owner.$disconnect();
+  execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
