@@ -288,10 +288,10 @@ try {
   await setSub("ACTIVE", 15);
   const end15 = stripe.subs.get("sub_f1")!.periodEnd!.getTime(), rUp = await preview("firm"), rYear = await preview("team", "year"), rLow = await preview("pf16-lite");
   const yearOn = new Date(rYear.prorationDate); yearOn.setUTCFullYear(yearOn.getUTCFullYear() + 1);
-  ok("R1.91-2 pass (SA4-D24, challenge M2): the preview gives the renewal date after the change: a raise keeps this period's end; monthly → yearly renews a year from today; a renewal move renews on the period's end", new Date(rUp.renewsAt).getTime() === end15 && new Date(rYear.renewsAt).getTime() === yearOn.getTime() && new Date(rLow.renewsAt).getTime() === end15, { rUp: rUp.renewsAt, rYear: rYear.renewsAt, rLow: rLow.renewsAt, end15 });
+  ok("R1.91-2 pass (SA4-D24, challenge M2): the preview gives the renewal date after the change: a raise keeps this period's end; monthly → yearly renews a year from today; a renewal move renews on the period's end", new Date(rUp.renewsAt!).getTime() === end15 && new Date(rYear.renewsAt!).getTime() === yearOn.getTime() && new Date(rLow.renewsAt!).getTime() === end15, { rUp: rUp.renewsAt, rYear: rYear.renewsAt, rLow: rLow.renewsAt, end15 });
   await setSub("TRIAL", 9, new Date(clock.now() + 9 * DAY).toISOString());
   const rTrial = await preview("firm"), trialEnd = sql(`select to_char(trial_ends_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') from platform_subscription where firm_id = '${FIRM}' and status <> 'ENDED'`);
-  ok("R1.91-2 fail (challenge M2): a trial switch does not claim a renewal today: it renews when the trial ends", rTrial.kind === "trial" && new Date(rTrial.renewsAt).getTime() === new Date(trialEnd).getTime(), { renewsAt: rTrial.renewsAt, trialEnd });
+  ok("R1.91-2 fail (challenge M2): a trial switch does not claim a renewal today: it renews when the trial ends", rTrial.kind === "trial" && new Date(rTrial.renewsAt!).getTime() === new Date(trialEnd).getTime(), { renewsAt: rTrial.renewsAt, trialEnd });
 
   await setSub("ACTIVE", 15);
   const c3 = chargesF1(), lowYear = await preview("pf16-lite", "year");
