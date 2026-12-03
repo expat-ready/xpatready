@@ -84,3 +84,44 @@ The break pass found Important 3 (by code reading) and Important 1 (by mutation)
 * Not checked: a real screen reader; Stripe test mode (R1.91-4's j_91); whether Stripe's `amount_due` includes tax (challenge m3); an intended user's unaided walk (D17 and D20 stay with the founder).
 
 Reviewer: Changes 1b2efb71842b164948915beece467250af919535
+
+## Round 2 (b79e53fbc)
+Diff only (P-277, REVIEW.md round 2): `git diff 1b2efb718..b79e53fbc1d9be0b060d670c90afed96e6086e64`, 3 Dec. Nothing raised outside that diff.
+
+**0 Important, 3 Nit, 0 Pre-existing.** Risky PR (money, REVIEW.md §5, LR-133 (each Important fixed or resolved first)): all four round-1 Importants are fixed, and each fix has a test that fails when the fix is reverted.
+
+### What I ran
+* API check `check_pf16_billing_rules.ts`: **55 passed, 0 failed**. Browser check `check_pf16_plan_change_browser.ts` on an isolated copy at :4438: **29/29 passed**, axe 0 violations at 400/1024/1440, no page error, no stripe.com request.
+* **Mutations** (each reverted one at a time, the file restored, `git status` clean afterwards):
+
+| Reverted | Check result | Caught |
+|---|---|---|
+| `lower()` returns `true` (service.ts:84) | API 54/55 | yes (I1) |
+| adapter `cancelAtPeriodEnd: false` (stripe-plan-change.ts:26) | API 54/55 | yes (I2) |
+| adapter phase 2 `interval: cur.interval` (stripe-plan-change.ts:65) | API 54/55 | yes (I2) |
+| `booked` needs a plan again (service.ts:106) | API 54/55 | yes (I3) |
+| year's-cost fallback in `lower()` → `false` (service.ts:91) | API 53/55 | yes (break M1) |
+| past_due/unpaid refusal removed (service.ts:61) | API 54/55 | yes (break m7) |
+| no-key `notReady` removed (platform-billing-rules.ts:22) | browser 28/29 | yes (I4) |
+| `|| !!s.cancel_at` removed (stripe-plan-change.ts:26) | API 55/55 | **no** (Nit 2) |
+| month-end clamp removed (service.ts:37) | API 55/55 | **no** (Nit 3) |
+
+### Round-1 findings
+1. **I1 (higher-plan half of monthly → yearly untested): fixed in b79e53fbc.** `check_pf16_billing_rules.ts:311-316` adds Firm yearly, and the two yearly-only Sample plans. Higher → `now` with an amount due; the yearly-only dearer plan → `now`; the cheaper one → `renewal`. The `return true` mutation now fails.
+2. **I2 (adapter's cancel flag and renewal interval untested): fixed in b79e53fbc.** `check_pf16_billing_rules.ts:124-132`: the recorded subscription carries `cancel_at_period_end` (false → false, true → true), and `phases[1][duration][interval]` is `year` for a yearly target (`month` with no interval given). Both mutations fail it. The `RenewalChange` port schema (`ports/plan-change.ts:30`) is strict and has `interval`, so the value is not stripped.
+3. **I3 = break M2 (a booked change naming no plan hidden): fixed in b79e53fbc.** `service.ts:105-106` returns `booked` with `plan: null`; the contract accepts it (`plan-change-contract.ts:15`); `bookedLine` reads "A change is booked for <date>." (`:70`) and `offReason` turns Change plan off. Fail and pass tests: `check_pf16_billing_rules.ts:345-350` (shown, then withdraw releases the schedule). The page half has no browser test (Nit 1).
+4. **I4 (no-key copy shows false words): fixed in b79e53fbc.** `platform-billing-rules.ts:16, 22`: no key → `notReady` = "Plan changes need our billing provider, which is not set up on this server. Nothing was changed." The state GET answers 503 BILLING_NOT_SET_UP, and `offReason(…, stateError)` (`plan-change-contract.ts:81`) shows it under a disabled Change plan. That also settles round-1 Nit 6 (break m6): with the period unknown the panel no longer opens. Browser check `check_pf16_plan_change_browser.ts:147-152`, caught by mutation.
+5. **Nit (renewal date 29 Feb): fixed in b79e53fbc, untested.** `service.ts:34-39` clamps to the month's last day (29 Feb 2028 + 1 year → 28 Feb 2029; 31 Jan + 1 month → 28/29 Feb), which matches Stripe's anchor. See Nit 3.
+6. **Break M1 (monthly-only plan → yearly-only cheaper plan charged now, SA4-D28 (c) (a lower plan with monthly → yearly waits for the renewal)): fixed in b79e53fbc.** `lower()` (`service.ts:84-92`) compares the target's other-period price with the current one as a year's cost. Test `check_pf16_billing_rules.ts:318-322`: kind `renewal`, nothing due, no charge. Caught by mutation.
+7. **Break minors m1-m9** (the builder's answers are in `challenge-change-plan.md` "Build discoveries"): m1 (no limits line for a higher plan booked at the renewal, `plan-change-contract.ts:55-57`, browser `:186-190`), m2 (focus to the result, `billing-page.tsx:84`, browser `:236-237`), m3 (arrow keys and one Tab stop, `plan-change-panel.tsx:13-21`, browser `:166-169`), m4 (choices, Cancel and close off while paying, `plan-change-panel.tsx:75-76, 82, 98`), m5 ("Nothing is booked any more", `billing-page.tsx:121`, browser `:243-248`), m6/m8 (= I4), m7 (Stripe's past_due/unpaid refuse, `service.ts:60-61`, API `:327-329`) are fixed. m9 (a cancel set by date, `cancel_at`) is fixed in code (`stripe-plan-change.ts:26`) but untested (Nit 2). m4 has no test; it is a disabled state only (the server lock already stops a second charge, BR-8), so I do not raise it. Break m10 (the same price with fewer seats) is a question for the founder, correctly not built; the Stripe-tax question is left for j_91 (R1.91-4).
+
+### New in the diff
+* **Nit 1: the page half of I3 is untested. Bug class: test gap (UI state).** `plan-change-contract.ts:15, 70` and `billing-page.tsx:137`. A booking with `plan: null` is proven only at the API. If the contract's `.nullable()` were dropped, `ChangeState.parse` would fail. The page would then show a refusal with no Withdraw, which is round-1's dead end again, and no check would fail. TypeScript protects `bookedLine` but not the schema. **Fix:** in the browser check, set an unmapped pending price, then expect "A change is booked for <date>.", a Withdraw button and Change plan off.
+* **Nit 2: break m9's `cancel_at` is untested. Bug class: test gap (adapter).** `stripe-plan-change.ts:26`. Removing `|| !!s.cancel_at` passes 55/55. **Fix:** in `recordedStripe`, a subscription with `cancel_at` set and `cancel_at_period_end: false` gives `cancelAtPeriodEnd: true`.
+* **Nit 3: the month-end clamp is untested. Bug class: test gap (date arithmetic).** `service.ts:37`. Removing it passes 55/55. **Fix:** with a fixed clock, a monthly → yearly preview on 29 Feb 2028 gives `renewsAt` 28 Feb 2029.
+* Checked and sound: `lower()` drops the `from` plan argument, and an unknown price is still "not lower" (a raise, so it is charged now, which is safe under SA4-D24 (more collected now → now)). `fromYearly` in the panel (`plan-change-panel.tsx:72-73`) comes from the public plan list. It affects only whether the limits line shows, never an amount. The arrow keys pick a plan as they move focus (WAI-ARIA radio group), so each press asks for one preview; Confirm stays off while it loads.
+
+### Journey test (reviewer role, diff only)
+Journey 10 (the demo with no Stripe key) now holds: Change plan is off, with the words above. Journey 3 holds with the orphan booking at the API (I3). The other journeys are unchanged, and both checks pass. Scores that change: Error recovery ½ → 1 (I3) and Trust and sources ½ → 1 (I4). Speed stays ½ (no LCP measured). **9.5 / 10, pass.**
+
+Verdict round 2: Approve at b79e53fbc1d9be0b060d670c90afed96e6086e64
