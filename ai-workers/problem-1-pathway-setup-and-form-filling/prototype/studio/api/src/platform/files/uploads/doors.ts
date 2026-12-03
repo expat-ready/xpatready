@@ -5,6 +5,7 @@
 import type { Prisma } from "@prisma/client";
 import { FileKey } from "../../../../../ports/files.ts";
 import type { HoldSubject } from "../../../../../ports/legal-hold.ts";
+import type { FileQuarantined } from "../../../../../ports/events/files.ts";
 import type { FileKind } from "../file-type.ts";
 
 /** The four doors (batch 2, amendment 4); plat_file_door_check lists the same four. */
@@ -48,6 +49,10 @@ export type UploadDoorRegistration = {
   /** PF-F3 calls it in the scan job's transaction, once, only for a file the scan found CLEAN (never for a quarantined
    *  one); it only makes the file ready to review (#1877 Q1). A throw rolls the CLEAN back (the file stays waiting). */
   onClean?(tx: Prisma.TransactionClient, file: ScannedFile): Promise<void>;
+  /** PF-F3 part 4 (AG-9-21): the uploader's door is told, with the file.quarantined event's own payload, in the scan job's
+   *  transaction that quarantines the file and writes that event, once, only for a QUARANTINED file (never a clean one), so
+   *  the door can ask for the file again. A throw rolls the quarantine back (the file stays waiting; the job retries). */
+  onQuarantined?(tx: Prisma.TransactionClient, event: FileQuarantined): Promise<void>;
 };
 
 /** PF-F3 part 2a (break B1 on #4610): the top folders upload doors keep their files in, process-wide. The rail stores a
