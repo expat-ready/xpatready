@@ -63,18 +63,22 @@ export class MaintenanceCache {
     if (this.reading) return this.reading;
     if (this.now() - this.readAt < REFRESH_MS || (this.out && this.now() - this.outAt < OUT_FORGET_MS)) return this.last ?? OFF;
     const asked = this.version;
-    this.reading ??= this.within().then((v) => { if (asked === this.version) this.last = v; return this.last ?? v; }, (e: unknown) => {
+    this.reading ??= this.within(asked).then((v) => { if (asked === this.version) this.last = v; this.readAt = this.now(); return this.last ?? v; }, (e: unknown) => {
       logPort.warn("maintenance_read_failed", { kept: this.last ? (this.last.on ? "on" : "off") : "none (off)", error: e instanceof Error ? e.name : "error" });
+      // With a value read before, keep it for REFRESH_MS; with none yet, ask again on the next request (review f-22eafd59:
+      // a fresh process started during maintenance must not serve "off" for REFRESH_MS after a slow first read).
+      if (this.last) this.readAt = this.now();
       return this.last ?? OFF;
-    }).finally(() => { this.readAt = this.now(); this.reading = null; });
+    }).finally(() => { this.reading = null; });
     return this.reading;
   }
   /** One read, or a refusal once it takes longer than timeoutMs; the read itself stays "out" until it settles. */
-  private within(): Promise<MaintenanceView> {
+  private within(asked: number): Promise<MaintenanceView> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error(`no answer within ${this.timeoutMs} ms`)), this.timeoutMs); });
     const read = this.read();
-    const out = read.catch(() => undefined).finally(() => { if (this.out === out) this.out = null; });
+    // A read that answers after its time limit still counts (review f-22eafd59), unless a change made here came since.
+    const out = read.then((v) => { if (asked === this.version) { this.last = v; this.readAt = this.now(); } }, () => undefined).finally(() => { if (this.out === out) this.out = null; });
     this.out = out; this.outAt = this.now();
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
   }
@@ -158,15 +162,10 @@ export class PlatMaintenance {
         const [now] = await tx.$queryRaw<Row[]>`SELECT is_on, message_en, message_fr, estimated_end FROM plat_maintenance_current()`;
         const left = viewOf(now);
         if (line) await this.identity.audit({ ...line, target: { ...line.target, maintenance: { before: { ...r.prior, estimatedEnd: isoText(r.prior.estimatedEnd) }, after: plain(left) } }, outcome: "ALLOWED", code: null }, tx);
-        const ids: string[] = [];
-        for (const o of await this.owners(tx)) {
-          const sent = await this.messages.send(tx, { platformAccount: true, channel: "EMAIL", class: "TRANSACTIONAL", address: o.email, idempotencyKey: `maintenance:${change}:${o.id}`, content: this.words(left, c.name, reason) });
-          if (sent.state === "QUEUED") ids.push(sent.outboxId);
-        }
-        return { left, ids };
+        return { left, owners: await this.owners(tx) };
       }));
-      queued = done.ids;
       this.cache.put(done.left);
+      queued = await this.notify(done.owners, change, done.left, c.name, reason);
       return done.left;
     } catch (e) {
       if (line) await this.identity.audit({ ...line, outcome: "REFUSED", code: codeOf(e) });
@@ -175,6 +174,27 @@ export class PlatMaintenance {
       // After the commit: the worker sends; a dispatch that fails is left to the outbox sweep (never sent twice).
       if (queued.length) await this.messages.dispatch(null, queued).catch(() => logPort.warn("maintenance_mail_dispatch_failed", { count: queued.length }));
     }
+  }
+
+  /** The Platform Owners' notices (SA-12-22), after the change has committed (review f-ba551dab): each in its own
+   *  transaction, tried twice; one that still fails (a refused address, the file store down) is logged, never undoes the
+   *  change, its event or its ALLOWED line, so the switch works during the very incident it is for. */
+  private async notify(owners: { id: string; email: string }[], change: string, left: MaintenanceView, by: string, reason: string): Promise<string[]> {
+    const ids: string[] = [];
+    await asBypass(MAINTENANCE_CHANGE, async () => {
+      for (const o of owners) {
+        for (let tries = 1; tries <= 2; tries++) {
+          try {
+            const sent = await this.db.$transaction(async (tx) => { await touchPlatform(tx); return this.messages.send(tx, { platformAccount: true, channel: "EMAIL", class: "TRANSACTIONAL", address: o.email, idempotencyKey: `maintenance:${change}:${o.id}`, content: this.words(left, by, reason) }); });
+            if (sent.state === "QUEUED") ids.push(sent.outboxId);
+            break;
+          } catch (e) {
+            if (tries === 2) logPort.warn("maintenance_notice_failed", { staffId: o.id, change, error: e instanceof Error ? e.name : "error" });
+          }
+        }
+      }
+    });
+    return ids;
   }
 
   /** Every active Platform Owner: an ACTIVE staff member with an open platform-owner grant. */

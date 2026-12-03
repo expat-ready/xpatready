@@ -96,7 +96,10 @@ try {
   const firmLocal = new LocalIdentity(KEY, () => clock.now()), clientLocal = new ClientLocalIdentity(KEY, () => clock.now());
   const systemLocal = new SystemLocalIdentity("pf113-system-standin-key-0123456789abc", () => clock.now());
   const files = new LocalFiles(join(WORK, "files")), jobs = fakeJobs(new FakeClock(new Date()));
-  const messages = new Messages({ db: owner as never, consent: new ConsentStore(auditEvent, new FakeClock(new Date())), files, jobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", localEmail]]) });
+  const realMessages = new Messages({ db: owner as never, consent: new ConsentStore(auditEvent, new FakeClock(new Date())), files, jobs, alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", localEmail]]) });
+  // Review f-ba551dab: a switch to make every notice's write fail (the file store down, an address refused), the rest real.
+  const noticeFails = { on: false };
+  const messages = new Proxy(realMessages, { get: (t, k) => k === "send" && noticeFails.on ? () => Promise.reject(new Error("file store down")) : ((v) => typeof v === "function" ? v.bind(t) : v)(Reflect.get(t, k)) });
   @Module({ controllers: [ProbeController, HealthController, LiveReadyController, PlatformIdentityController, PortalController, SystemIdentityController, ...feature.controllers] as never[],
     providers: [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, HealthService, Readiness,
       { provide: CLIENT_IDENTITY_PORT, useValue: clientLocal }, ClientIdentity, ClientGuard, { provide: APP_GUARD, useExisting: ClientGuard },
@@ -215,6 +218,13 @@ try {
   const readsWhileOut = hangReads; hangT = REFRESH_MS + OUT_FORGET_MS; await Promise.race([hung.get(), new Promise((r) => setTimeout(r, 200))]); const readsAfterForget = hangReads;
   ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers off; concurrent callers share one read and all get its answer, on (review R2-I1: a fresh process never answers off before its first read); a read that hangs counts as failed after its time limit (the last value, at once) and no second read starts while it is still out (breaker M1), for at most OUT_FORGET_MS (review R2-N2, breaker n2); a read that started before a change made here cannot undo it (review Nit 1)",
     first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1 && together.join() === "true,true,true" && readsWhileOut === 2 && readsAfterForget === 3 && hungOn.on && waited < 1000 && hungAgain.on && afterRace.on, { first, kept, keptAgain, none, reads, together, readsWhileOut, readsAfterForget, hungOn, waited, hungAgain, hangReads, afterRace });
+  // Review f-22eafd59: a fresh process's first read that answers late, or fails, never serves "off" for REFRESH_MS.
+  let lateReads = 0; const late = new MaintenanceCache(async () => { lateReads++; await new Promise((r) => setTimeout(r, 150)); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => 0, 50);
+  const lateFirst = await late.get(); await new Promise((r) => setTimeout(r, 250)); const lateThen = await late.get();
+  let failOnce = true, retryReads = 0; const retry = new MaintenanceCache(async () => { retryReads++; if (failOnce) { failOnce = false; throw new Error("connection refused"); } return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => 0);
+  const retryFirst = await retry.get(), retryNext = await retry.get();
+  ok("PF-113 MM6 fail (review f-22eafd59): before any read has answered, a read that answers after its time limit is kept (on at once, no second read), and a failed one is asked again on the next request (on), never off for REFRESH_MS",
+    !lateFirst.on && lateThen.on && lateReads === 1 && !retryFirst.on && retryNext.on && retryReads === 2, { lateFirst: lateFirst.on, lateThen: lateThen.on, lateReads, retryFirst: retryFirst.on, retryNext: retryNext.on, retryReads });
   // ----------------------------------------------------------------------------------------------- turn off: MM5, MM1
   clock.t += REFRESH_MS;
   await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, reason: "Sample: on again, no end" } });
@@ -234,6 +244,19 @@ try {
   ok("PF-113 pass/fail: the guard closes every /api path but those starting /api/system or /api/health (any case); /api/systems, /api/healthz, //api//platform and a path with an escape stay closed; //api/system (read as /api/system) and the web app's own files stay open",
     !closedDuringMaintenance("/api/system/me") && !closedDuringMaintenance("/API/HEALTH/ready") && !closedDuringMaintenance("/api/health") && closedDuringMaintenance("/api/systems/x") && closedDuringMaintenance("/api/healthz")
     && closedDuringMaintenance("/api/%73ystem/me") && closedDuringMaintenance("/api") && closedDuringMaintenance("/Api/platform/me") && !closedDuringMaintenance("//api/system/me") && closedDuringMaintenance("//api//platform/me") && !closedDuringMaintenance("/index.html") && !closedDuringMaintenance("/apix"));
+  // Review f-ba551dab: the owners' notices cannot be written (every send fails): the switch still works both ways.
+  clock.t += REFRESH_MS;
+  const evBefore = events(), mailsBefore = mails(OWNER) + mails(OWNER2);
+  noticeFails.on = true;
+  const onNoMail = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, reason: "Sample: notices down, on" } });
+  const closedNoMail = await call(base, "GET", "/api/platform/me", { token: firmT });
+  const offNoMail = await call(base, "POST", M, { token: ownerT, body: { on: false, reason: "Sample: notices down, off" } });
+  noticeFails.on = false;
+  const openNoMail = await call(base, "GET", "/api/platform/me", { token: firmT });
+  const linesNoMail = Number(sql(`select count(*) from plat_system_audit where route = '${M}' and outcome = 'ALLOWED' and reason like 'Sample: notices down, %'`));
+  ok("PF-113 MM5 fail (review f-ba551dab): when no owner's notice can be written, turning on and off still answer 200, change the state (503, then 200), write each event and its ALLOWED line, and queue no email",
+    onNoMail.status === 200 && closedNoMail.status === 503 && offNoMail.status === 200 && openNoMail.status === 200 && events() === evBefore + 2 && linesNoMail === 2 && mails(OWNER) + mails(OWNER2) === mailsBefore,
+    { on: onNoMail.status, closed: closedNoMail.status, off: offNoMail.status, open: openNoMail.status, events: events() - evBefore, linesNoMail, mails: mails(OWNER) + mails(OWNER2) - mailsBefore });
   // ----------------------------------------------------------------------------------------------- the database's rules
   ok("PF-113 fail (database): the state is never deleted, a second row never inserted, an event never changed or deleted, nothing truncated",
     refusedBySql(`delete from plat_maintenance`, /kept/) && refusedBySql(`insert into plat_maintenance (id) values (2)`, /kept/) && refusedBySql(`update plat_maintenance_event set reason = 'x'`, /kept/)

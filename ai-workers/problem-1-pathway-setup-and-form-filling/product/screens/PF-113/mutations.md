@@ -33,6 +33,9 @@ muts=[
  ("MM6","state.ts: callers do not wait for the read in flight (R2-I1)",ST,'    if (this.reading) return this.reading;\n',''),
  ("MM6","state.ts: a timed-out read stays out for ever (R2-N2)",ST,'(this.out && this.now() - this.outAt < OUT_FORGET_MS)','this.out'),
  ("MM8","rollback.sql: the refusal's check in one AND again (R2-N1)",RB,"IS NOT NULL THEN\n    IF EXISTS (SELECT 1 FROM plat_maintenance_current() c WHERE c.is_on) THEN","IS NOT NULL AND EXISTS (SELECT 1 FROM plat_maintenance_current() c WHERE c.is_on) THEN\n    IF true THEN"),
+ ("MM5","state.ts: a notice that cannot be written fails the change's call (f-ba551dab)",ST,'if (tries === 2) logPort.warn("maintenance_notice_failed"','if (tries === 2) throw e; if (tries === 2) logPort.warn("maintenance_notice_failed"'),
+ ("MM6","state.ts: a read's late answer is thrown away (f-22eafd59)",ST,'read.then((v) => { if (asked === this.version) { this.last = v; this.readAt = this.now(); } }, () => undefined)','read.then(() => undefined, () => undefined)'),
+ ("MM6","state.ts: a failed first read serves off for REFRESH_MS (f-22eafd59)",ST,'      if (this.last) this.readAt = this.now();','      this.readAt = this.now();'),
 ]
 only=sys.argv[1:]
 for i,(rule,name,f,a,b) in enumerate(muts):
