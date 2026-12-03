@@ -75,3 +75,8 @@ On the demo (after merge): sign in as a Billing person, answer the trust questio
 Cost: US$0 (no model call, live AI off).
 
 Reviewer: Claude Code Review once, when this PR is marked ready (A586).
+
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJodcJFf12HHtttWUUg
