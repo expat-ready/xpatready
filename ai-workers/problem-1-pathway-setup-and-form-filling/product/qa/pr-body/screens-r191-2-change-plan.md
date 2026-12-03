@@ -1,13 +1,12 @@
 ## What and why
 R1.91 (Plans, change, cancel, invoices, card update, yearly plans, refunds, billing emails), part 2 of `screens/R1.91/shape.md`: an Owner changes plan or period on our own page, sees the price and timing first (Stripe's proration), confirms, and sees a booked lower move with Withdraw. The API exists (PF-16 part 1a); the screen does not.
 
-**Stage: concept.** First commit is the concept addendum `screens/PF-5s/concept-change-plan.md` and its board `screens/PF-5s/design/change-plan-board.html`; the independent challenge is `screens/PF-5s/challenge-change-plan.md`. **Waiting for the Lead's approval in this PR (P-223 (4)) before any build commit.**
+**Concept:** `screens/PF-5s/concept-change-plan.md` (r2), board `screens/PF-5s/design/change-plan-board.html`, independent challenge `screens/PF-5s/challenge-change-plan.md`. **Approved by Lead 6, 3 Dec 12:5x IST** (P-223 (4)); its words are in the challenge's "Lead response": Q1 the plan-change API changes in this PR, Q2 no plan change on a local copy without a Stripe key, Q3 the switch starts on the firm's period.
 
-## Plan (after approval)
-1. `GET /api/platform/billing/change-plan` (Owner only, read; concept Q1) with its pass/fail lines in `tests/check_pf16_billing_rules.ts`.
-2. `web/src/modules/platform/saas/plan-change-contract.ts` (shapes and words, Node-readable) and `plan-change-panel.tsx` (side panel), mounted in `billing-page.tsx`.
-3. `tests/check_pf16_plan_change_browser.ts`: BR-1..BR-9, a pass and a fail each, on the fake ports and the Sample plans; keyboard and axe at 400/1024/1440 px.
-4. Walk at 1440 px, screen-reviewer + screen-breaker (money, new screen part).
+## What changed
+* **Server (money; Lead Q1, each with a failing test first):** `plan-change/service.ts`: OVERDUE refused (409 `BILLING_NOT_ACTIVE`) and a cancel set at period end refused (409 `CANCEL_PENDING`) (SA4-D24, challenge M1); the preview gives `renewsAt` (SA4-D24's renewal date before confirming, M2); a lower plan with monthly → yearly is booked for the renewal, not applied now (SA4-D28 (c), M3); new Owner-only `GET /api/platform/billing/change-plan` (the period, a cancel set, the booked move, also a same-plan yearly → monthly change that is only a Stripe schedule, M4). `ports/plan-change.ts`: `cancelAtPeriodEnd` on the subscription read; `RenewalChange.interval` so the renewal phase runs for the target price's interval (a yearly price no longer scheduled for a month). The Stripe adapter reads `cancel_at_period_end` and uses that interval. No migration.
+* **Screen:** `plan-change-panel.tsx` (side panel: period switch, plan cards with Current and Not offered, What happens with Due now / Then, conflicts with Open Team, Confirm naming the move), `plan-change-contract.ts` (shapes and words, Node-readable), `billing-page.tsx` (Change plan button, the booked line with Withdraw and its question, the reason Change plan is off: hold or overdue, cancel set, booked).
+* **Found by the browser check:** `GET /api/public/plans` answers 403 when a staff token is sent, so the panel asks it with no token, as the pricing page does.
 
 Done when: the concept is approved by the Lead in this PR, then every R1.91-2 line in `screens/R1.91/shape.md` has a passing and a failing check on the Sample data (`tests/check_pf16_plan_change_browser.ts`), and ci is green.
 Stop after 3 tries on any one failing check: then a "Question for the tech lead" and stop.
@@ -15,22 +14,23 @@ Stop after 3 tries on any one failing check: then a "Question for the tech lead"
 Duplicate check: searched BACKLOG*.md (R1.91, PF-16, PF-5s), the open PRs (none on R1.91-2; read origin/main c2ed00c1e and fb3168220), main's code (`change-plan`, `PlanChanges`, `plan-change-panel`, `Change plan` in `web/src`) and qa/BUGS.md; none.
 
 ## Checks and results
-Concept stage: no app code changed; no suites run.
+* `tests/check_pf16_billing_rules.ts`: **49 passed, 0 failed** (41 before; 8 new R1.91-2 lines, each pass and fail: overdue and cancel refused, renewsAt for raise / yearly / renewal / trial, lower + yearly booked at the renewal, the GET state for a booking, a Stripe-only booking, nothing booked, Admin 403). The new lines failed first (38 passed, 2 failed before the service change).
+* `tests/check_pf16_plan_change_browser.ts` on an isolated copy (:4437, `PLATFORM_IDENTITY=local`): **24/24 passed**. BR-1..BR-9 a pass and a fail each, plus keyboard (Enter opens, Escape closes, focus back) and axe WCAG 2.2 A/AA with no sideways scroll at 400, 1024 and 1440 px, no page error, no stripe.com request. Harness (challenge B1, Lead Q2): the copy serves the built app, sign-in, the guard, our record and the public plans; the Owner's plan-change routes are answered in the check's process by PF-16's own `PlanChanges` over the copy's database with `fakePlanChange` (Sample prices); an Admin's calls reach the copy (403).
+* Type check (`typecheck.mjs`): no new type errors (15 known, 0 fixed). `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 415 = 415. `run-suites.sh --changed`: see below.
+* Size: 13 files, about 815 changed lines: about 630 code (tests about 330, app about 300) and about 185 records (concept, challenge, board, this body). Over the 800 line: said to the Lead (A588).
 
-Mutation: none yet (concept only).
-Explainer: none yet (concept only).
-Docs read: none (no new library API).
+Mutation: the new rules' fail lines were run against the code before the change (2 failed, as above); each BR in the browser check has its own fail line.
+Explainer: none (no explainer page for the billing screens).
+Docs read: none (no new library API: zod, React Query, Radix Panel and Playwright calls as already used on this page and in check_pf16_banner_browser.ts; the Stripe fields `cancel_at_period_end` and a schedule phase's `duration.interval` are as the adapter already reads them, stripe 23.1.0's types).
+Card: `api/src/platform/MODULE.rows/R1-91-2.md` (the new GET, the refusals, the test).
 
 ## On the demo
-Nothing yet (concept only). After the build: http://localhost:4400 → sign in as the Sample firm's Owner → Plan and billing → Change plan.
+http://localhost:4400 → sign in as the Sample firm's Owner → Plan and billing: the Change plan button opens the panel and lists the plans; a preview answers "Billing is not set up here" on a copy with no Stripe key (Lead Q2). The full flow runs in the browser check and, on Stripe test mode, in j_91 (R1.91-4).
 
-## Questions for the tech lead (recommendation first; concept §7)
-Concept r2 answers the challenge (`challenge-change-plan.md`: Build after these changes; B1 the test harness and the Sample plans Solo/Team/Firm, M1 refuse overdue and a pending cancel (SA4-D24), M2 the new renewal date before confirming, M3 a lower plan + monthly → yearly waits for the renewal (SA4-D28 (c)), M4 a same-plan yearly → monthly booking shown and Change plan off while booked, M5 a lower plan's limits apply from booking): each fixed in the concept; the Lead response section is left for the Lead.
-1. Server changes in this screens PR (the new GET, `renewsAt`, the two refusals, SA4-D28 (c); about 80 lines in `plan-change/`, a fail test each): in this PR (recommended; money files, Claude Code Review runs) vs a runtime part first.
-2. The demo at :4400: no plan change on a local copy without a Stripe key in this part (recommended; the browser check and j_91 prove it) vs the billing stand-in learning plan changes (its own row).
-3. The period switch starts on the firm's current period (recommended) vs on Yearly.
+## Questions for the tech lead
+None open. Size over 800 changed lines with records (code about 630): said to the Lead before marking ready (A588).
 
-Cost: US$0 (live AI off; no priced button pressed). Context share: about 25 %.
+Cost: US$0 (live AI off; no priced button pressed). Context share: about 45 %.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
