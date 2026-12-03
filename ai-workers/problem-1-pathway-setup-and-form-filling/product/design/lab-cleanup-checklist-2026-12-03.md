@@ -105,6 +105,7 @@ One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pi
 | F2 | Approvals cap: "unlimited" today | — | Open: set a cap once a day's cost is known |
 | F3 | Building account (Ultra): weekly use and what burns it (start reads, long Lead contexts, watcher sessions, parallel lanes) | 3 Dec 06:45 IST: weekly all models 18% used, 5 days 3 h to reset | Open (from E1: start-read sizes) |
 | F4 | CI machine time | about 44,000 job-min/day, 760 per merge | Open (B2, B3, B6) |
+| F0 | **Cost event, 3 Dec:** the whole US$46.31 credit balance was spent on Claude Code Review in one morning: 7 runs on 5 pull requests. Small changes US$3.29 a run (re-review US$1.99); the 388-file switch pull request about US$17 a run, and it was reviewed twice (a second review started on a new push although the trigger was "once per PR"). 13 findings: 9 Important, 4 minor. Balance now zero; further reviews are skipped. Trigger set back to **Manual** at 07:2x IST so nothing is spent without a request. Lesson: review cost grows with the size of the change; very large pipeline changes should not be auto-reviewed | — | Done (recorded) |
 | F6 | Review tool: founder 3 Dec: **Claude now; GitHub Copilot review on trial alongside for one week, comments only (gates nothing), on the same risky changes; compare what each catches**. Decision rule: if Copilot Balanced catches the same Important faults, the gate moves to Copilot approvals (generally available since 28 Oct 2026). Needs a Copilot licence on the owner's GitHub account (payment: founder) | Claude Quick US$3.29 a review measured (re-review US$1.99); Copilot Lite about US$0.25, Balanced about US$1.50, Max about US$10 (GitHub's estimates). 12 risky changes a day: Claude about US$1,180 a month, Copilot Balanced about US$540. No independent quality comparison found. Copilot reads its instructions from the change itself; Claude reads REVIEW.md from main | Open: starts the day after the switch |
 | F7 | CI machines: stay on GitHub-hosted standard runners (free for a public repository; 3-4 s wait measured). No self-hosted AWS machine: GitHub's page says self-hosted runners "should almost never be used for public repositories"; one 64 GB EC2 machine is about US$386 a month plus upkeep and is a single point of failure. Revisit only if the repository goes private | US$0 today | Done (decision) |
 | F5 | One monthly cost line the founder sees: Claude Team services, Ultra, GitHub, AWS | — | Open |
@@ -127,6 +128,33 @@ Part 1, before the switch, on throwaway pull requests #4679-#4682 and #4686 (nev
 Measured cost: 4 reviews US$11.86 (US$3.29 each for three first reviews, US$1.99 for the re-review); credit balance US$34.44 at 07:02 IST.
 
 Part 2, after the switch merges: a small real backlog row end to end (shape, build, tests, approval, queue, merge, qa); two changes queued together, one with a migration; red tests then fix; the emergency label; a revert drill.
+
+## H. GitHub-side settings made for the old pipeline (founder 3 Dec: find them all, revert what the new design does not need)
+
+Read 3 Dec from GitHub (REST and the settings pages). Variables, secrets and the Actions policy are still to be read in the browser.
+
+| ID | Item on GitHub | Used by | After the switch | Status |
+|---|---|---|---|---|
+| H1 | App `expat-ready-lead` (ours; write: issues, pull requests) | queue-gate: adds the approval label, marks drafts ready | Remove the app and its key | Open (after the switch merges) |
+| H2 | App `expat-ready-qa-pr-opener` (ours; write: pull requests) and environment `qa-pr-opener` (holds its key) | Opens pull requests for cloud lanes | Keep: lanes still need it (or replace with Claude's own "create PR") | Keep; review at D |
+| H3 | App `namespace-managed-runners` (write: actions, **administration**, organisation runners) | An earlier CI capacity trial | Remove: CI runs on GitHub's own machines; administration write is a wide permission to leave installed | Open (founder Go) |
+| H4 | Self-hosted runners `xr-mac`, `xr-mac-light` (the founder's Mac) | queue-gate default, demo-update | Remove `xr-mac` with the gate; `xr-mac-light` when the demo moves to AWS staging. GitHub advises against self-hosted runners on a public repository | Open |
+| H5 | Labels: `review: approved`, `queued`, `dequeued`, `records`, `size: exception`, `outside-wave`, `after-read: money` | The old gate and Mergify | Delete those the new queue rules no longer read | Open |
+| H6 | Ruleset `main: 1 approval of latest push …` (id 28618629, Evaluate) | Step 4 test | Decide: the gate is the Claude Approvals check, so delete this test rule or make the check required in the main ruleset | Open |
+| H7 | Actions event policy allowing `pull_request_target` for six gate workflows (filled in by Lead 4, 3 Dec) | The old gate | Remove once those six workflows are gone | Open |
+| H8 | Repository variables (`GATE_RUNNER`, `REVIEWERS`, …) and secrets (app keys) | The old gate | Remove the ones nothing reads | Open (read in the browser first) |
+| H9 | Apps `claude` and `mergify` | The new design | Keep | Keep |
+| H10 | Webhooks: none. Deploy keys: none | — | Nothing to do | Done |
+| H11 | `.claude/settings.json` permission lines added for the old gate (83 deny lines, allow lines for gate scripts) | Agents' guard rails | Reviewed with the hooks change (C6); the founder merges | Open |
+
+## I. A shareable copy on AWS (founder 3 Dec: a clean copy everyone can see, in place of the demo on the Mac)
+
+| ID | Item | State (read 3 Dec) | Status |
+|---|---|---|---|
+| I1 | `deploy.yml`: builds one image, deploys to **staging** then production in the founder's AWS account (ca-central-1), by OpenID Connect with no stored key, with migration, smoke test and automatic roll-back; started by hand from main | Built and merged; **has never run** (0 runs) | Open |
+| I2 | AWS estate from `deploy/cdk` (two stages, backup copy); runbooks for deploy, restore and secrets exist | Whether the stacks are deployed and the role and URL variables are set: not read yet | Open |
+| I3 | First staging deploy, then staging deploys on every merge to main (a standard `push` trigger on the existing workflow, no new script) | — | Open |
+| I4 | `demo-update` on the Mac retired once staging is the shared copy | Runs 58 times a day on the Mac runner | Open (after I3) |
 
 ## Closing check (before lab work is declared done)
 
