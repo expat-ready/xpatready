@@ -24,7 +24,7 @@ import { EVENT } from "../ports/events.ts";
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
-const MIG = join(import.meta.dirname, "..", "prisma", "migrations"), NEW = "20261203061900_shared__pf121_case_at_risk";
+const MIG = join(import.meta.dirname, "..", "prisma", "migrations"), NEW = "20261203115100_shared__pf121_case_at_risk";
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PGA = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"], SDB = `xr_studio_pf121_${process.pid}`, URL_ = `postgresql://xr_studio@127.0.0.1:54329/${SDB}`;
 const sql = (q: string) => execFileSync(join(BIN, "psql"), [URL_, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();

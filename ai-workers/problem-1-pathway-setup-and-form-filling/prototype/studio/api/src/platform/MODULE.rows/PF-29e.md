@@ -1,0 +1,2 @@
+Entry points: PF-29e (R1.75 part p3): `GET /api/platform/staff/:id/open-tasks` (agent/staff:manage; count, the first 10 the reader may read, `hidden`, and who may receive them: active staff with agent/task:view.own, never the leaver); `POST staff/:id/deactivate` takes `tasks: {to} | "unassign"` (`tasks/handover.ts` `handOverOnDeactivate`, in the deactivation's transaction: open tasks only, one `plat.task.handover` line each; a bad target 422 rolls the deactivation back; no choice moves nothing; answer `tasksMoved`).
+Tests: tests/check_tk5_task_handover.ts

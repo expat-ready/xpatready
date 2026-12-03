@@ -16,9 +16,16 @@ const Minor = z.number().int().positive().max(99_999_999_99);
 
 /** What the processor says about a connected account now: the two switches and whether it asks for more information. */
 export type RailAccount = { id: string; chargesEnabled: boolean; payoutsEnabled: boolean; detailsSubmitted: boolean; requirementsDue: boolean };
-/** A verified event's envelope: its id, its type and the connected account it is about (null: not an account's event). */
-export type RailEvent = { id: string; type: string; account: string | null };
-export type RailIntent = { id: string; status: string; amountMinor: number; currency: "CAD" | "USD"; metadata: Record<string, string> };
+/** A verified event's envelope: its id, its type and the connected account it is about (null: not an account's event).
+ *  FO-7c part 2b: a payment event (PAYMENT_EVENT_TYPES) also names its payment intent (`intent`; null when the event's
+ *  object names none, e.g. a session paid later by a bank debit). The intent's figures are always read from the rail, never
+ *  taken from the event's body. */
+export type RailEvent = { id: string; type: string; account: string | null; intent?: string | null };
+/** FO-7c part 2b: the payment events the connected-accounts hook records (checkout.session.completed and
+ *  payment_intent.succeeded pay; payment_intent.payment_failed is a declined card). */
+export const PAYMENT_EVENT_TYPES = new Set(["checkout.session.completed", "payment_intent.succeeded", "payment_intent.payment_failed"]);
+/** `failure`: the processor's words for the last failed attempt and its decline code (else its error code), never card data. */
+export type RailIntent = { id: string; status: string; amountMinor: number; currency: "CAD" | "USD"; metadata: Record<string, string>; failure: { message: string; code: string | null } | null };
 
 export const CreateAccountInput = z.strictObject({ firmId: Firm, idempotencyKey: Key });
 export const AccountLinkInput = z.strictObject({ account: AccountId, refreshUrl: Url, returnUrl: Url });
@@ -33,6 +40,8 @@ export type RefundInput = z.input<typeof RefundInput>;
 export class RailSignatureError extends Error { constructor() { super("the event's signature does not match"); } }
 /** The account can no longer be read with our platform's access (the firm removed it, or it never was ours). */
 export class RailAccountGone extends Error { constructor() { super("the connected account cannot be read"); } }
+/** FO-7c2b (review round 1, I2): an intent that is not one a firm's invoice can take (another currency): never a 500. */
+export class RailNotOurs extends Error { constructor(why: string) { super(why); } }
 /** The processor refused a refund (part 3: "Record an offline refund instead"). */
 /** `kind` is a fixed word for the log (Stripe's error type, code and status, or "fake"), never the processor's text (PF-23m). */
 export class RailRefused extends Error { constructor(message: string, readonly kind = "refused") { super(message); } }
@@ -60,7 +69,18 @@ export interface CardRail {
 }
 
 /** The envelope of a signed event. Not strict: the processor adds fields over time, and the signature proves the sender. */
-export const EventEnvelope = z.object({ id: z.string().regex(/^evt_[A-Za-z0-9_]{1,250}$/), object: z.literal("event"), type: z.string().min(1).max(100), account: AccountId.nullish() });
+export const EventEnvelope = z.object({ id: z.string().regex(/^evt_[A-Za-z0-9_]{1,250}$/), object: z.literal("event"), type: z.string().min(1).max(100), account: AccountId.nullish(),
+  data: z.object({ object: z.object({ id: z.string().max(255).optional(), payment_intent: z.union([z.string().max(255), z.object({ id: z.string().max(255) })]).nullish() }) }).optional() });
+/** As money_payment_intent_check (FO-7a): the shape the database stores. */
+const IntentId = /^pi_[A-Za-z0-9]{1,64}$/;
+/** The envelope read after the signature (one rule for the fake and the adapter): a payment event adds its intent's id,
+ *  from the session's `payment_intent` or the intent event's own object; anything not shaped as an intent id is null. */
+export function envelopeOf(rawBody: string): RailEvent {
+  const e = EventEnvelope.parse(JSON.parse(rawBody)), base: RailEvent = { id: e.id, type: e.type, account: e.account ?? null };
+  if (!PAYMENT_EVENT_TYPES.has(e.type)) return base;
+  const o = e.data?.object, pi = e.type === "checkout.session.completed" ? (typeof o?.payment_intent === "string" ? o.payment_intent : o?.payment_intent?.id) : o?.id;
+  return { ...base, intent: typeof pi === "string" && IntentId.test(pi) ? pi : null };
+}
 
 export type FakeCardRail = CardRail & {
   /** Sets what the processor says about an account (as the hosted sign-up, or the processor's own review, would). */
@@ -69,6 +89,8 @@ export type FakeCardRail = CardRail & {
   deauthorize(account: string): void;
   /** A paid hosted payment (part 2's tests). */
   succeed(account: string, paymentId: string, at: Date): RailIntent;
+  /** Part 2b: a declined attempt on a hosted payment: the intent waits for another card, with the processor's words. */
+  decline(account: string, paymentId: string, message: string, code: string | null): RailIntent;
   refuseRefunds(on: boolean): void;
   /** A signature header for a body, as the processor signs it (`t=<seconds>,v1=<hmac>`), with this or another secret. */
   sign(rawBody: string, secret?: string, at?: Date): string;
@@ -97,16 +119,16 @@ export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date } 
       const { idempotencyKey: _k, ...asked } = i, said = JSON.stringify(asked), was = sent.get(i.idempotencyKey);
       if (was !== undefined && was !== said) { log.push({ name: "createHostedPayment", key: i.idempotencyKey }); throw new RailRefused("this idempotency key was used with other parameters"); }
       sent.set(i.idempotencyKey, said);
-      return once("createHostedPayment", i.idempotencyKey, () => { const id = `cs_fake_${++n}`, intent: RailIntent = { id: `pi_fake_${n}`, status: "requires_payment_method", amountMinor: i.amountMinor, currency: i.currency, metadata: { ...i.metadata } }; payments.set(id, { account: i.account, intent, created: now(), paid: null, expiresAt: i.expiresAtSec ? i.expiresAtSec * 1000 : null, open: true }); return { id, url: `https://pay.fake-rail.example/${id}` }; });
+      return once("createHostedPayment", i.idempotencyKey, () => { const id = `cs_fake_${++n}`, intent: RailIntent = { id: `pi_Fake${n}`, status: "requires_payment_method", amountMinor: i.amountMinor, currency: i.currency, metadata: { ...i.metadata }, failure: null }; payments.set(id, { account: i.account, intent, created: now(), paid: null, expiresAt: i.expiresAtSec ? i.expiresAtSec * 1000 : null, open: true }); return { id, url: `https://pay.fake-rail.example/${id}` }; });
     },
     async expireOtherHostedPayments(account, invoiceId, keepId) {
       have(account); log.push({ name: "expireOtherHostedPayments" }); let n = 0;
       for (const [id, p] of payments) if (p.account === account && id !== keepId && p.open && !p.paid && p.intent.metadata.invoice_id === invoiceId) { p.open = false; n++; }
       return n;
     },
-    async readPaymentIntent(account, intentId) { have(account); const p = [...payments.values()].find((x) => x.account === account && x.intent.id === intentId); if (!p) throw new Error("no such payment intent on this account"); return { ...p.intent }; },
+    async readPaymentIntent(account, intentId) { have(account); const p = [...payments.values()].find((x) => x.account === account && x.intent.id === intentId); if (!p) throw new RailNotOurs("no such payment intent on this account"); return { ...p.intent, metadata: { ...p.intent.metadata } }; },
     async listSucceededIntents(account, since) { have(account); return [...payments.values()].filter((p) => p.account === account && p.intent.status === "succeeded" && p.created >= since)   // by creation time, as Stripe lists them (review m6)
-      .map((p) => ({ ...p.intent })); },
+      .map((p) => ({ ...p.intent, metadata: { ...p.intent.metadata } })); },
     async refund(input) {
       const i = RefundInput.parse(input); have(i.account); if (refusing) throw new RailRefused("the processor refused this refund");
       return once("refund", i.idempotencyKey, () => ({ id: `re_fake_${++n}`, status: "pending" }));
@@ -115,14 +137,15 @@ export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date } 
       // Checked by Stripe's own library (its signature rule and 300 seconds' tolerance), so the fake and the adapter cannot
       // read a header differently (round 2 n2).
       try { Stripe.webhooks.signature!.verifyHeader(rawBody, signature ?? "", signing); } catch { throw new RailSignatureError(); }
-      const e = EventEnvelope.parse(JSON.parse(rawBody));
-      return { id: e.id, type: e.type, account: e.account ?? null };
+      return envelopeOf(rawBody);
     },
     set(account, state) { Object.assign(have(account), state); },
     deauthorize(account) { gone.add(account); },
     succeed(account, paymentId, at) { const p = payments.get(paymentId); if (!p || p.account !== account) throw new Error("no such hosted payment on this account");
       // As Stripe (break n4): an expired page, or one past its expires_at, takes no card.
-      if (!p.open || (p.expiresAt !== null && at.getTime() >= p.expiresAt)) throw new Error("this hosted payment has expired"); p.intent.status = "succeeded"; p.paid = at; return { ...p.intent }; },
+      if (!p.open || (p.expiresAt !== null && at.getTime() >= p.expiresAt)) throw new Error("this hosted payment has expired"); p.intent.status = "succeeded"; p.intent.failure = null; p.paid = at; return { ...p.intent }; },
+    decline(account, paymentId, message, code) { const p = payments.get(paymentId); if (!p || p.account !== account) throw new Error("no such hosted payment on this account");
+      p.intent.status = "requires_payment_method"; p.intent.failure = { message, code }; return { ...p.intent }; },
     refuseRefunds(on) { refusing = on; },
     sign(rawBody, withSecret = signing, at = now()) { return Stripe.webhooks.generateTestHeaderString({ payload: rawBody, secret: withSecret, timestamp: Math.floor(at.getTime() / 1000) }); },
     calls: () => log.map((c) => ({ ...c })),

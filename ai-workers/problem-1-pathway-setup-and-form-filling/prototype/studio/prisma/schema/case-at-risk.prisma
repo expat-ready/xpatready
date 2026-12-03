@@ -1,7 +1,7 @@
 // case-at-risk.prisma — the at-risk mark of a case (PF-121 part 1, R1.121; AG-16-32, AG-16-37). Owner: the runtime lane.
 // One row per government deadline (case_milestone) that passed while the firm's "At-risk marks" switch was on: the mark
 // and its event (an outbox line `case.at_risk_marked` is written in the same transaction). Insert-only; the firm is
-// checked by the insert trigger of migration 20261203061900_shared__pf121_case_at_risk (the rules Prisma cannot say).
+// checked by the insert trigger of migration 20261203115100_shared__pf121_case_at_risk (the rules Prisma cannot say).
 // Relation: its case (cases.prisma holds the back-relation), deleted with it. No foreign key to its step: the insert
 // trigger checks it (a key into case_milestone would change CS-DL3's own TRUNCATE refusal).
 // No row-level security: like every case_* table, walled with the case side (CS-W4; tests/check_pf12_walls.ts names it).

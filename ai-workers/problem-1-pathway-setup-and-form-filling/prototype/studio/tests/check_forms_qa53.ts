@@ -111,7 +111,8 @@ const PORTAL_SOURCE = "^\\/api\\/portal(\\/|$)", PORTAL_FLAGS = "i";
 const exactPortalPath = (re: RegExp) => re.source === PORTAL_SOURCE && re.flags === PORTAL_FLAGS;
 const isPortal = (path: string) => PORTAL_PATH.test(path);
 const PORTAL_DOORS: Record<string, number> = { "POST /api/portal/session/local": 403,
-  "POST /api/portal/invitations/:firmKey/:token/activate": 404 };   // PF-4pa part 1: the token is read first, so a filled-in path with no live link answers the one 404 (R1.10 ruling on #3804)
+  "POST /api/portal/invitations/:firmKey/:token/activate": 404,
+  "POST /api/portal/session/sign-in": 401 };   // PF-4pa part 2: this copy is not local, so the password door answers 401 SIGN_IN_NOT_SET_UP before it reads a body   // PF-4pa part 1: the token is read first, so a filled-in path with no live link answers the one 404 (R1.10 ruling on #3804)
 /** PF-4f m2: the sign-in doors (@StaffSignIn: no session yet) are a reviewed list, each with the exact status it answers
  *  here (m1). This copy starts without PLATFORM_IDENTITY (the usage line), so the local stand-in's door refuses every
  *  caller with 403 LOCAL_SIGN_IN_OFF (service.ts localSignIn). A new door fails the list check until reviewed. */

@@ -189,7 +189,11 @@ try {
     asApp(null, "select count(*) from money_payment_account") === "0" && asApp(B, `select count(*) from money_payment_account where stripe_account_id = '${acctA2}'`) === "0" && asApp(A, "select count(*) from money_payment_account") === "1"
     && asApp(null, `select money_firm_of_stripe_account('${acctA2}')`) === A && asApp(null, `select coalesce(money_firm_of_stripe_account('acct_1NobodysAccount')::text, 'null')`) === "null"
     && sql(`select prosecdef || ':' || pg_get_userbyid(proowner) || ':' || has_function_privilege('public', oid, 'execute') || ':' || has_function_privilege('xr_app', oid, 'execute') from pg_proc where proname = 'money_firm_of_stripe_account'`) === "true:xr_wall_reader:false:true");
-  ok("FO-7c walls fail: the door is on no bypass use (it runs as the firm it found)", ![...readdirSync(join(STUDIO, "api/src/client-money/card")).map((f) => join(STUDIO, "api/src/client-money/card", f)), join(STUDIO, "api/src/features/client-money-card.ts")].some((f) => /asBypass|BYPASS_ROLE/.test(readFileSync(f, "utf8"))));
+  // FO-7c2b: the hourly poll (card/poll.ts) is a job, not the door: it uses its own declared use (card/poll.bypass.ts), and only it.
+  const cardFiles = readdirSync(join(STUDIO, "api/src/client-money/card")), byPass = (f: string) => /asBypass|BYPASS_ROLE/.test(readFileSync(join(STUDIO, "api/src/client-money/card", f), "utf8"));
+  ok("FO-7c walls fail: the door is on no bypass use (it runs as the firm it found); in card/ only the poll's job uses one",
+    ![...cardFiles.filter((f) => !/^poll(\.bypass)?\.ts$/.test(f)).map((f) => join(STUDIO, "api/src/client-money/card", f)), join(STUDIO, "api/src/features/client-money-card.ts")].some((f) => /asBypass|BYPASS_ROLE/.test(readFileSync(f, "utf8")))
+    && cardFiles.filter(byPass).join(",") === "poll.ts", cardFiles.filter(byPass));
 
   // A break whose email cannot be sent: firm B, on the service with a failing sender (its own account, made here).
   const mute = new PaymentAccounts(nest.get(Db), { rail, audit: auditEvent, clock: { now: () => new Date() }, mail: fakeMail({ failOn: () => true }), notifications: notes, appUrl: "https://app.example.test", firmOfAccount: firmOfAccount(nest.get(Db)) });
@@ -206,7 +210,7 @@ try {
 
   // ------------------------------------------------------------------- with no Stripe key: nothing connects (the feature)
   process.env.PLATFORM_ENVIRONMENT = "local";
-  const bare = await (feature.providers[0] as { useFactory: (db: unknown) => PaymentAccounts }).useFactory(nest.get(Db));
+  const bare = await (feature.providers[0] as unknown as { useFactory: (db: unknown) => PaymentAccounts }).useFactory(nest.get(Db));
   const refusal = async (f: () => Promise<unknown>) => { try { await f(); return null; } catch (e) { const x = e as { getStatus?: () => number; getResponse?: () => unknown }; return { status: x.getStatus?.() ?? 0, body: JSON.stringify(x.getResponse?.() ?? null) }; } };
   const r1 = await refusal(() => bare.onboard({ firmId: A, staffId: staff("user-R", A), authTime: Date.now() / 1000 } as never)), r2 = await refusal(() => bare.receive(Buffer.from(eventBody), header(hookSecret)));
   ok("FO-7c pass: a server with no Stripe key and connect secret makes no account and takes no event (503 on both)", r1?.status === 503 && r2?.status === 503 && made() === 4, [r1, r2]);

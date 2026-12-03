@@ -32,16 +32,35 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 | #4734 pipeline: approvals policy, narrower risky list (founder merge) | 12:3x | fb3168220 | no (`.claude/approvals.yml` only) | approvals.yml parses; check-approvals-policy PASS twice (enforcing, catch-all rule, 27 protected paths, 25 no-sign-in door files strict) | no regression; app the same as 5a4a58600 |
 | #4748 qa G records (#4734 line) | 12:4x | 37a23d70c | no (product/qa only) | — | no regression |
 | #4750 pipeline: deploy, staging alone; production optional until its role variable is set (founder merge) | 13:0x | 5f996c714 | no (`.github/workflows/deploy.yml`, deploy RUNBOOK) | deploy.yml parses (yaml); no deploy check in the repository to run; not dispatched (a deploy is outside qa) | no regression; app the same as 5a4a58600 |
+| #4751 tooling: PR opener, a builder lane's branch with a body file gets a draft PR | 13:1x | 8893dfc40 | no (product/tools qa-pr-opener.sh, its check) | check-qa-pr-opener 62/62 twice | no regression; app the same as 5a4a58600 |
+| #4766 qa G records (#4750 line) | 13:3x | 6f1366fa0 | no (product/qa only) | — | no regression |
+| #4738 qa I records R1.5 R1.36 R1.91 (Partial; QA-831-833) and two qa checks (tests/qa) | 13:3x | 32f838c9d | tests/qa only | clauses check 302, 0 problems; no duplicate QA ids in BUGS.md | no regression; app the same as 5a4a58600 |
+| #4757 pipeline: approvals policy, paid Code Review on request only; gate files still founder-merged (founder merge) | 13:4x | 40ef0bb19 | no (`.claude/approvals.yml`, CONTRIBUTING.md, its check) | approvals.yml parses; check-approvals-policy PASS twice on main 40ef0bb19 ("enforcing, a catch-all rule, no seat for people, Code Review named in no rule, 17 gate paths blocked with no override"). Noted: the check no longer lists the 25 no-sign-in door files as strict (it did at #4734); a founder policy change, not a test finding | no regression; app the same as 5a4a58600 |
+| #4771 qa G records (#4751, #4766, #4738, #4757 lines) | 14:0x | 9f549a526 | no (product/qa only) | — | no regression |
+| #4742 R1.60 FO-7s3n part 1: the bell's words and link for a prepared deposit request (trust-request labeller) | 14:2x | 9269df9e9 | yes (client-money trust/notification-labels.ts, feature wiring, web notifications contract; suite) | GitHub: walks 47068517020 job 144121788670 **j_60 22 PASS 1 FAIL** (was 21/23: W3b now passes; W4 fails, needing FO-7s3a part 2, the trust request list, which no R1.60 part lists). Here (three fresh copies, web rebuilt, AI_LIVE=off): check_fo7s3n_trust_request_label 17/17 twice; j_60 21/2 three times (W4 as on GitHub; W3b fails here: the step reads the bell before its list loads, **new QA-834**, test only); j_105 19/3 twice (parts missing) | **no regression; R1.60 re-walked: parts missing FO-7s3r and the trust request list (FO-7s3a part 2, no R1.60 part names it: question for the Lead), no verdict (P-606)** |
+| #4712 qa F records R1.58 R1.61 R1.105 R1.106 (QA-816 closed; j_105 changed) | 14:3x | 5cb69174c | tests only (j_105) | GitHub: walks 47069055501: j_58 24/0, j_61 17/3, j_105 19/3, j_106 4/6 (every FAIL names a missing part, as before); here j_105 19/3 twice | no regression |
+| #4782 qa G records (#4742, #4712 lines; QA-834) | 14:2x | ac879a01e | no (product/qa only) | — | no regression |
+| #3650 R1.22 PF-11 part 1b: firm export hygiene (shared contract `ports/firm-export.ts`, stricter) | 14:5x | b5a68301f | yes (api platform/firm-export service.ts, bypass; ports contract; suite) | GitHub: walks 47070223670 no journey planned, item-proof 47070223718 prove skipped. Here (two fresh copies, AI_LIVE=off): check_pf11_firm_export 59/59 twice; j_21 17/17 twice (ends at R1.22's first step); j_105 19/3 twice (parts missing, as before) | **no regression; R1.22 parts missing (PF-11 later parts and panel, PF-5 part 2, per its row), no verdict (P-606)** |
+| #4784 qa G records (#3650 line, hand-over) | 14:5x | d20da898e | no (product/qa only) | — | no regression |
+| #4754 R1.5 PF-4bs part 3b: one neutral answer for every refused password (QA-831), a bad code audited (QA-833) | 14:5x | acc5e8ac4 | yes (identity/session sign-in.ts, cognito-sign-in.ts, port contract; suites) | GitHub: walks 47071930033 job 144133461201 **j_5 28 PASS 0 FAIL**; item-proof prove skipped. Here (cloud-setup rerun after the container restart): check_pf4bs_sign_in 96/96 twice; two fresh copies: check_pf4bs_signin_page_browser 32/32, j_5 28/28 on each | **no regression; R1.5 parts missing (passkeys, lock-out on leaving), no verdict (P-606).** QA-831 and QA-833 retest is qa I's (who filed them) |
+| #4745 R1.75 PF-29e and CS-T1: task hand-over (TK-5), the case queue (CST-1) | 15:0x | fd6df055d | yes (api platform/tasks/handover.ts, case-queue.ts, team.ts, identity routes and service; suites) | GitHub: walks 47072358903 no journey planned, item-proof prove skipped. Here: check_cst1_queue 17/17 twice, check_tk5_task_handover 12/12 twice; check_csw3_firm_scope 48/48 twice on fresh copies (its usage line says plain `tsx`; it needs `--tsconfig studio/api/tsconfig.json` since R1.75's change, a scaffolding note) | **no regression; R1.75 stays Partial (not every part named on its row has merged), no verdict (P-606)** |
 
 ## Smoke near the change (identity) and R1.111
 * **R1.111 (Works):** j_111 18/18 twice on :4473 on main 52d3f0203 (the app is the same on d2ff37d43). No merge since its GitHub Works runs (item-proof 47014252507, walks 47014261849, on c4f09d6d2) touched client money's statement or exports except #4659 and #4662 (pay from trust, signing link), both walked by lane D with j_111's neighbours green. Stays Works. For the Lead: a walks run of j_111 on main's head would refresh its run id.
 * **R1.6 (Works), j_6:** run 1 on the copy shared with j_111: 46/2 (P1-A3 money-keys line count; copy reuse, not counted); run 2 same copy 47/1 (seats limit reached: the first run's people). On two fresh copies (:4474, :4475): **48 PASS, 0 FAIL, then exit 1**: `j_6.ts:238` waits 30 s for `[data-account]` with the new Billing and finance person's email after Accept. A probe copy of the journey (scratch, deleted) caught the page: `/home`, the header names the person, Sign out shown, so the person is signed in; Home has no `[data-account]` (only My account's details list has it). The callback page sends every hand-off to Home (PF-18h, `callback-page.tsx:61-62`). **New QA-820.** No GitHub j_6 run exists in the last 60 walks runs, so the row is not demoted here (P-339).
 
+
+## Lead 7's walks run (3 Dec ~14:4x IST): QA-820 confirmed, R1.111 refreshed
+* Walks 47074353282 on main fd6df055d, journeys j_6 j_111 (started by Lead 7).
+* **j_6 (job 144141752727): 48 PASS, 0 FAIL, then the journey crashed at `j_6.ts:238`** (`locator.waitFor` 30 s for `[data-account]` with the new Billing and finance email): the same stop as on the cloud copies. QA-820 holds on GitHub's runners. Lead 7 ruled the landing right (an accepted invitation lands on Home), so the fix is j_6's wait (screens lane). R1.6 is **held** in `qa/REGRESSION-HELD.md` (red on main on its own data), status kept Works with the hold named; lift it when a walks run of j_6 on main is green.
+* **j_111 (job 144141752742): 18 PASS, 0 FAIL.** R1.111 stays Works; its row now cites this run on main fd6df055d.
+* Lead 7 on #4782: FO-7s3a part 2 (the trust request list) joins R1.60's parts (the Lead adds the row); QA-834 accepted, Minor, runtime lane.
+
 ## Rows the merges name
 * R1.5 (#4678): parts missing, no verdict.
 * R1.64 (#4690, #4713): qa E and qa H already scored it Partial in those PRs; j_64 green on GitHub and here.
 * R1.62 (#4656, merged 10:2x IST): part 1 walked above, parts missing, no verdict. R1.113 (#4657, merged 11:4x IST): part 1 walked above, part 2 missing, no verdict.
-* R1.60 and R1.107: FO-7s3n, FO-7s3r not merged; re-walk when they land.
+* R1.60: re-walked on #4742 (FO-7s3n part 1), j_60 22/1 on GitHub; parts missing FO-7s3r and the trust request list; no verdict. R1.107: FO-7s3r not merged; re-walk when it lands.
 
 ## Could not test
 * Dispatching walks or item-proof on main from this session (lane D was refused; not tried again): the Lead runs j_6 and j_111 on main's head.
@@ -50,12 +69,21 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 
 ## Questions for the tech lead
 1. Please start Actions › walks on main with journeys "j_6 j_111": j_6 decides QA-820 (red on GitHub → R1.6 held and re-scored; green → a local-only failure, closed), j_111 refreshes R1.111's run id on main's head.
+3. R1.60 W4 needs FO-7s3a part 2 (the trust request list), which no R1.60 part lists: should it be added to R1.60's parts (a BACKLOG row)?
 2. QA-820: should an accepted invitation land on Home (PF-18h, the code today) or My account (what j_6 W1 step 2 waits for)? If Home, the fix is j_6's wait (screens lane).
 
 ## Suggestions
 * *Later · Scaffolding:* j_6 shares state across runs on one copy (seats, audit lines); a note in its usage line that each run needs a fresh copy would save the next qa a false red.
 
 ## Hand-over
+* 15:2x IST 3 Dec: resumed for Lead 7 (container restarted: cloud-setup rerun). Walk lines complete to fd6df055d (#4745); Lead 7's walks run recorded (QA-820 confirmed, R1.6 held; R1.111 refreshed). Next: keep walking merges after fd6df055d.
+* **15:0x IST 3 Dec: hand-over (context near 70%), lane G stops; the main watch is stopped.** Walk lines complete to b5a68301f (#3650); every merge from #4629 to #3650 has a line here and a merged or open qa PR (#4716, #4718, #4721, #4732, #4735, #4748, #4766, #4771, #4782 merged; this push holds #4782's merge and #3650).
+* **Next qa lane:** `/qa after-merge`, from this file: (1) walk every merge after b5a68301f (`git log --first-parent b5a68301f..origin/main`); (2) re-walk R1.107 when FO-7s3r lands, and R1.60 when FO-7s3r and the trust request list land; (3) R1.111 stays Works, refresh its run id with a GitHub walk of j_111 on main.
+* **Open, waiting on the Lead (PR comments):** #4716: walks `j_6 j_111` on main to decide QA-820 (R1.6 j_6 stops at W1 step 2; R1.6 not demoted until a GitHub run shows it) and Home vs My account after Accept; #4782: add FO-7s3a part 2 to R1.60's parts? and QA-834 (j_60 W3b race, test only, runtime lane).
+* Local-copy notes for the next lane: run `npx prisma generate` in studio after a merge with a new table (else suites 500 on an undefined model); start a fresh copy per j_6 run (it lends seats and writes audit lines); restore `product/screens/*` screenshots the journeys rewrite before committing (`git checkout -- product/screens/`); a push while our records PR is labelled `queued` is refused by B193: wait for its merge.
+* 14:4x IST: walk lines complete to 5cb69174c (#4712); new QA-834.
+* 13:5x IST: walk lines complete to 40ef0bb19 (#4757).
+* 13:3x IST: walk lines complete to 32f838c9d (#4738).
 * 13:0x IST: walk lines complete to 5f996c714 (#4750).
 * 12:3x IST: walk lines complete to fb3168220 (#4734).
 * 11:5x IST: walk lines complete to 5a4a58600 (#4657). Both named merges walked; next: R1.60/R1.107 when FO-7s3n/FO-7s3r land, and any later merge.
