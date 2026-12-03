@@ -56,7 +56,16 @@ Mutation: rollback.sql no refusal while maintenance is on -> MM8 (breaker m7) "t
 Mutation: state.ts callers do not wait for the read in flight (R2-I1) -> MM6 "concurrent callers share one read and all get its answer, on" fails (exit 1)
 Mutation: state.ts a timed-out read stays out for ever (R2-N2) -> MM6 "for at most OUT_FORGET_MS" fails (exit 1)
 Mutation: rollback.sql the refusal's check in one AND again (R2-N1) -> MM7/MM8 "a second run of the rollback is harmless" fails (exit 1)
-(Each run on this copy with tests/check_pf113_maintenance.ts, then reverted; the rules: MM1-MM8 above.)
+Mutation: state.ts a failed read keeps the last value broken (answers off; at 9f5c1048e) -> both MM6 fail checks fail (exit 1)
+Mutation: state.ts the first read has no time limit (option C undone, Lead 5) -> MM6 "(review f-22eafd59, f-dd78193d; Lead 5 option C)" fails (exit 1)
+Mutation: state.ts an unread state answers off after a failed first read (option C) -> both MM6 fail checks fail (exit 1)
+Mutation: state.ts an unread state answers off while the first read is out (option C) -> MM6 option C check fails (exit 1)
+Mutation: guard.ts an unknown state gets the end's Retry-After, not 5 (option C) -> MM6 option C check fails (exit 1)
+Mutation: state.ts a failed first read is not asked again on the next request (option C) -> both MM6 fail checks fail (exit 1)
+Mutation: state.ts a failed first read serves off for REFRESH_MS (f-22eafd59) -> both MM6 fail checks fail (exit 1)
+Mutation: state.ts an older late answer overwrites a newer one (round 5 Nit 2) -> MM6 option C check fails (exit 1)
+Mutation: state.ts no time limit on any read -> hangs the suite (killed at 300 s), never passes; the unread-state and hung-read checks are capped at 1 s, the `order` and `steady` cases are not
+(Each run on this copy with tests/check_pf113_maintenance.ts, then reverted; the rules: MM1-MM8 above. Re-run at 9f5c1048e for every MM6 mutation: 8, 9, 13, 14, 22, 23, 27-33 exit 1; 12 hangs as above.)
 
 ## Checks
 * `tests/check_pf113_maintenance.ts`: 24 passed, 0 failed, exit 0 at 3975794a0 (scratch databases on this copy); eslint on the changed files clean. The neighbour suites below ran at ed7774bd2; the round-2 changes touch only the maintenance folder, its rollback and its own test.
