@@ -33,6 +33,9 @@ export type AccountPorts = {
   /** Why card payments cannot be set up on this server (no Stripe key), for the server log only: onboarding and the door
    *  answer a plain 503 that names no setting (Lead B on #2938). */
   notReady?: string | null;
+  /** Why connecting an account is refused although the rest is ready (FO-7c2b part 2, review I1: the copy's local fake
+   *  takes payments, but onboarding would send the Owner to an unreachable fake host): onboarding answers the same 503. */
+  onboardNotReady?: string | null;
   /** The firm that holds a connected account, or null: the one read made before the firm is known (a narrow lookup). */
   firmOfAccount: (account: string) => Promise<string | null>;
   /** FO-7c part 2b: records the payment events (card/payments.ts); without it a payment event is received and ignored. */
@@ -60,16 +63,16 @@ export class PaymentAccounts {
   private saidNotReady = false;
   constructor(private readonly db: PrismaClient, private readonly ports: AccountPorts) {}
 
-  private ready() {
-    if (!this.ports.notReady) return;
-    if (!this.saidNotReady) { this.saidNotReady = true; logPort.warn("payment_account_not_set_up", { why: this.ports.notReady }); }   // once per process (round 2 n3)
+  private ready(reason = this.ports.notReady) {
+    if (!reason) return;
+    if (!this.saidNotReady) { this.saidNotReady = true; logPort.warn("payment_account_not_set_up", { why: reason }); }   // once per process (round 2 n3)
     throw problem(503, "PAYMENT_ACCOUNT_NOT_SET_UP", "Card payments are not set up here", "Card payments are not set up on this server yet. Nothing was changed.");
   }
   private lock(tx: Tx, firmId: string) { return tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`money_payment_account:${firmId}`}))`; }
 
   /** POST /payment-account/onboarding. */
   async onboard(actor: StaffContext): Promise<{ status: MoneyAccountStatus; url: string }> {
-    this.ready();
+    this.ready(this.ports.notReady ?? this.ports.onboardNotReady);
     requireStepUp(actor, this.ports.clock.now().getTime(), "connecting the payment account");
     const firmId = actor.firmId.toLowerCase();
     const out = await this.db.$transaction(async (tx) => {
