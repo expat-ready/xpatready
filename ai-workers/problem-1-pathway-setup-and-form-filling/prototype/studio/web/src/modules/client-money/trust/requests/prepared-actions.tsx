@@ -41,8 +41,9 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
 
   const send = () => once(async () => {
     try {
-      const a = await staffApi<{ number: string; email: string }>(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}/send`, { method: "POST", json: {} });
-      tell(`Sent as ${a.number}: ${total}. ${emailWords(a.email, name)}.`);
+      // Fresh review, Important 1: the figure said is the one sent (the server's), never the page's earlier read.
+      const a = await staffApi<{ number: string; email: string; totalMinor: number; currency: string }>(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}/send`, { method: "POST", json: {} });
+      tell(`Sent as ${a.number}: ${money(a.totalMinor, a.currency)}. ${emailWords(a.email, name)}.`);
     } catch (x) {
       setRefused(x instanceof StaffApiError ? { words: x.message, code: x.problem.code } : { words: "Not sent. Please try again." });
       requestAnimationFrame(() => box.current?.focus());

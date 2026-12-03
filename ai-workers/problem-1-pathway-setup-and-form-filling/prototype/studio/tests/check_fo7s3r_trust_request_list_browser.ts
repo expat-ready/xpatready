@@ -247,11 +247,16 @@ try {
   const wide = await sideways(pk) || await sideways(po);
   // The request page's own Send (Cy, now CAD 1,100.00 + 130.00): its answer stays there too (review round 1, Important 1).
   await requestPage(po, cy.q);
+  // Fresh review of part 2, Important 1: a colleague changes the amount after this page was read (CAD 1,230.00 shown);
+  // the answer says what was sent, the server's figure, never the page's old one.
+  sql(`update money_trust_request set amount_minor = 120000, estimated_tax_minor = 15600 where id = '${cy.q}'`);
   await acts(po, cy.q).filter({ hasText: /^Send$/ }).click();
   await until(() => /^DR-\d+:true/.test(state(cy.q)), 15_000);
-  const pageKept = await kept(po, cy.q, /^Sent as DR-\d+: CAD 1,230\.00\./);
+  const pageKept = await kept(po, cy.q, /^Sent as DR-\d+: CAD 1,356\.00\./);
   ok("FO-7s3r p2 A pass (request page): after Send there, the answer stays once the page has read Sent, and focus is on it",
     pageKept.ok && /Sent/.test(await po.locator("[data-request-status]").innerText()), pageKept);
+  ok("FO-7s3r p2 S fail (fresh review, Important 1): with the amount changed by a colleague after the page was read (CAD 1,230.00 shown), the Sent answer names the total sent, CAD 1,356.00, never the old one",
+    /CAD 1,356\.00/.test(pageKept.line) && !/CAD 1,230\.00/.test(pageKept.line) && state(cy.q).endsWith(":120000:15600"), [pageKept.line, state(cy.q)]);
   ok("FO-7s3r p2 K (axe and widths): axe-core finds no serious or critical issue on the page, the refusal, both dialogs and the request page (1024 and 1440), and nothing scrolls sideways",
     axeAll.length === 0 && !wide, { axeAll, wide });
   ok("FO-7s3r p2 K: no script error on any page", errs.length === 0, errs.slice(0, 3));
