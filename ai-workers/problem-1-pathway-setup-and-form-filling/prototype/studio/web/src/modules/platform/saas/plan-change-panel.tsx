@@ -8,7 +8,17 @@ import { useQuery } from "@tanstack/react-query";
 import { Button, Notice, Panel } from "@/components/ui/controls";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { money } from "./billing-contract";
-import { Changed, CHANGE_WORDS, choice, confirmLabel, plainName, Plans, Preview, priceWords, whatHappens, type Period } from "./plan-change-contract";
+import { Changed, CHANGE_WORDS, choice, confirmLabel, plainName, Plans, Preview, priceWords, whatHappens, yearly, type Period } from "./plan-change-contract";
+
+/** Break m3: a radio group takes one Tab stop and moves with the arrow keys (WAI-ARIA radio group), skipping disabled choices. */
+function arrows(e: React.KeyboardEvent<HTMLElement>) {
+  if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(e.key)) return;
+  const all = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>("[role=radio]:not([disabled])"));
+  const at = all.indexOf(document.activeElement as HTMLButtonElement), step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : -1;
+  const next = all[(at + step + all.length) % all.length];
+  if (!next) return;
+  e.preventDefault(); next.focus(); next.click();
+}
 
 const refusal = (e: unknown, fallback: string) => (e instanceof StaffApiError ? e.message : fallback);
 
@@ -59,15 +69,17 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
   };
 
   const list = plans.data?.plans ?? [];
+  const cp = list.find((x) => x.code === current.code), cpPrice = startPeriod === "year" ? cp?.yearly : cp?.monthly;
+  const fromYearly = cpPrice && startPeriod ? yearly(cpPrice.amountCents, startPeriod) : null;
   return (
-    <Panel open={open} onOpenChange={onOpenChange} title="Change plan" description={CHANGE_WORDS.hint} returnFocus={returnFocus}
-      footer={<><Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+    <Panel open={open} onOpenChange={onOpenChange} confirmClose={() => !busy} title="Change plan" description={CHANGE_WORDS.hint} returnFocus={returnFocus}
+      footer={<><Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
         <Button onClick={confirm} busy={busy} disabled={!p || blocked || busy || preview.isFetching} data-change-confirm>{p ? confirmLabel(p) : "Confirm change"}</Button></>}>
       <fieldset className="mb-5">
         <legend className="mb-2 text-sm font-semibold">Period</legend>
-        <div role="radiogroup" aria-label="Billing period" className="inline-flex overflow-hidden rounded-lg border border-border">
+        <div role="radiogroup" aria-label="Billing period" onKeyDown={arrows} className="inline-flex overflow-hidden rounded-lg border border-border">
           {(["month", "year"] as const).map((x) => (
-            <button key={x} type="button" role="radio" aria-checked={period === x} onClick={() => switchPeriod(x)} data-period={x}
+            <button key={x} type="button" role="radio" aria-checked={period === x} tabIndex={period === x ? 0 : -1} disabled={busy} onClick={() => switchPeriod(x)} data-period={x}
               className={`px-4 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${period === x ? "bg-primary text-primary-foreground" : "bg-surface hover:bg-text/5"}`}>{x === "month" ? "Monthly" : "Yearly"}</button>
           ))}
         </div>
@@ -80,9 +92,10 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
           : <>
             {!plans.data.pricesAvailable ? <Notice tone="warn" className="mb-2"><span data-prices-down>{CHANGE_WORDS.pricesDown}</span></Notice> : null}
             {list.length <= 1 ? <p className="text-sm text-text-muted" data-no-plans>{CHANGE_WORDS.noPlans}</p> : null}
-            <div role="radiogroup" aria-label="Plan" className="space-y-2">
-              {list.map((x) => { const c = choice(x, period, { code: current.code, period: startPeriod }, plans.data.pricesAvailable), on = plan === x.code; return (
-                <button key={x.code} type="button" role="radio" aria-checked={on} aria-disabled={!c.pick} disabled={!c.pick} onClick={() => pick(x.code)} data-plan={x.code}
+            <div role="radiogroup" aria-label="Plan" onKeyDown={arrows} className="space-y-2">
+              {list.map((x) => { const c = choice(x, period, { code: current.code, period: startPeriod }, plans.data.pricesAvailable), on = plan === x.code;
+                const first = list.find((y) => choice(y, period, { code: current.code, period: startPeriod }, plans.data.pricesAvailable).pick)?.code; return (
+                <button key={x.code} type="button" role="radio" aria-checked={on} aria-disabled={!c.pick} disabled={!c.pick || busy} tabIndex={on || (!plan && x.code === first) ? 0 : -1} onClick={() => pick(x.code)} data-plan={x.code}
                   className={`flex w-full items-start justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${on ? "border-2 border-primary" : "border-border"} ${c.pick ? "hover:bg-text/5" : "cursor-not-allowed bg-text/5 text-text-muted"}`}>
                   <span className="min-w-0 [overflow-wrap:anywhere]"><span className="font-medium">{x.name}</span>{c.note ? <span className="ml-2 text-xs" data-plan-note>{c.note}</span> : null}
                     <span className="block text-xs text-text-muted">{x.seatsLimit === null ? "Seats not limited" : `${x.seatsLimit} ${x.seatsLimit === 1 ? "seat" : "seats"}`}</span></span>
@@ -99,7 +112,7 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
           : !p || preview.isFetching ? <p role="status" className="text-text-muted">{CHANGE_WORDS.working}</p>
           : <>
             {stale ? <Notice tone="warn" className="mb-2"><span data-stale>{CHANGE_WORDS.stale}</span></Notice> : null}
-            {whatHappens(p, current, startPeriod).map((t, i) => <p key={i} className={i ? "mt-1" : ""} data-what-line>{t}</p>)}
+            {whatHappens(p, current, startPeriod, fromYearly).map((t, i) => <p key={i} className={i ? "mt-1" : ""} data-what-line>{t}</p>)}
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
               <dt className="text-text-muted">Due now</dt><dd data-due-now>{money(p.amountDueNowCents, p.currency)}</dd>
               <dt className="text-text-muted">Then</dt><dd data-then>{money(p.nextPriceCents, p.currency)} / {p.period}</dd>

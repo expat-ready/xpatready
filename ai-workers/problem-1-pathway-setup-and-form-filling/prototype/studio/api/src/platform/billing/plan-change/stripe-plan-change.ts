@@ -23,7 +23,8 @@ export class StripePlanChange implements PlanChangePort {
     const ahead = schedId ? (await this.stripe.subscriptionSchedules.retrieve(schedId)).phases.find((p) => p.start_date > Math.floor(Date.now() / 1000)) : undefined;
     return PlanSubscription.parse({ pendingPriceId: ahead?.items[0] ? idOf(ahead.items[0].price as string | { id: string }) : null,
       id: s.id, itemId: item?.id, priceId: idOf(price), interval: price?.recurring?.interval, unitAmount: price?.unit_amount, status: s.status,
-      periodEnd: at(item?.current_period_end), trialEnd: at(s.trial_end), cancelAtPeriodEnd: s.cancel_at_period_end, scheduleId: idOf(s.schedule as string | { id: string } | null),
+      periodEnd: at(item?.current_period_end), trialEnd: at(s.trial_end), cancelAtPeriodEnd: s.cancel_at_period_end || !!s.cancel_at,   // break m9: a cancel set by date (cancel_at) blocks too
+      scheduleId: idOf(s.schedule as string | { id: string } | null),
     });
   }
 
@@ -50,7 +51,7 @@ export class StripePlanChange implements PlanChangePort {
     }
   }
 
-  async scheduleAtRenewal(change: { subscriptionId: string; priceId: string }, idempotencyKey: string) {
+  async scheduleAtRenewal(change: { subscriptionId: string; priceId: string; interval?: "month" | "year" }, idempotencyKey: string) {
     const c = RenewalChange.parse(change), key = IdempotencyKey.parse(idempotencyKey), cur = await this.current(c.subscriptionId);
     const id = cur.scheduleId ?? (await this.stripe.subscriptionSchedules.create({ from_subscription: c.subscriptionId }, { idempotencyKey: `${key}-from` })).id;
     const sched = await this.stripe.subscriptionSchedules.retrieve(id);

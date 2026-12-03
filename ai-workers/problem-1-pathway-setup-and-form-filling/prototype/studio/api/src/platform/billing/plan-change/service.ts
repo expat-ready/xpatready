@@ -57,6 +57,8 @@ export class PlanChanges {
     const priceId = target.period === "month" ? to.stripeMonthlyPrice : to.stripeYearlyPrice;
     if (!priceId) throw problem(409, "PLAN_NOT_PURCHASABLE", "This plan cannot be bought here", `${to.name} has no ${words(target.period)} price.`);
     const cur = await this.d.plans.current(sub.stripeSubscriptionId).catch(() => { throw unavailable(); });
+    // Break m7: Stripe's own overdue states refuse too (our record may not have moved yet).
+    if (cur.status === "past_due" || cur.status === "unpaid") throw problem(409, "BILLING_NOT_ACTIVE", "Pay first", "Your firm's last payment didn't go through: pay the open invoice before changing the plan.");
     if (cur.cancelAtPeriodEnd) throw problem(409, "CANCEL_PENDING", "Undo the cancel first", "Your subscription is set to cancel at the end of this period. Undo the cancel in Manage plan and billing before changing the plan.");
     const open = await this.d.bookings.open(s.firmId, c);
     // Review B1: a change while a renewal change is booked (in Stripe or ours) would leave the two disagreeing at the renewal.
@@ -72,19 +74,21 @@ export class PlanChanges {
     if (!price || !price.active || price.interval !== target.period) throw problem(409, "PLAN_NOT_PURCHASABLE", "This plan cannot be bought here", `${to.name}'s ${words(target.period)} price is not available.`);
     const trial = sub.status === "TRIAL" && (!sub.trialEndsAt || sub.trialEndsAt > now);   // the server's clock (review M4), as PF-15b's trigger
     // SA4-D24: more collected now → now; else at the renewal. SA4-D28 (c): a lower plan with monthly → yearly waits too.
-    const kind: Kind = trial ? "trial" : cur.interval === "month" && target.period === "year" ? (!samePlan && await this.lower(sub.plan, to, cur) ? "renewal" : "now") : cur.interval === target.period && price.unitAmount > cur.unitAmount ? "now" : "renewal";
+    const kind: Kind = trial ? "trial" : cur.interval === "month" && target.period === "year" ? (!samePlan && await this.lower(to, cur) ? "renewal" : "now") : cur.interval === target.period && price.unitAmount > cur.unitAmount ? "now" : "renewal";
     return { firm, sub, to, priceId, price, cur, kind, samePlan };
   }
 
   /** SA4-D28 (a): plans form a ladder, so the target is lower when its price at the current period is below the current
-   *  one (else, with no such price, when its yearly price is below the current plan's). Neither known: not lower. */
-  private async lower(from: { stripeYearlyPrice: string | null }, to: { stripeMonthlyPrice: string | null; stripeYearlyPrice: string | null }, cur: { interval: string; unitAmount: number }) {
-    const same = cur.interval === "month" ? to.stripeMonthlyPrice : to.stripeYearlyPrice;
-    const ids = same ? [same] : [to.stripeYearlyPrice, from.stripeYearlyPrice].filter((x): x is string => !!x);
-    if (!same && ids.length < 2) return false;
-    const got = await this.d.billing.prices(ids).catch(() => { throw unavailable(); }), cents = (id: string | null) => got.find((x) => x.id === id)?.unitAmount;
-    const a = cents(ids[0]), b = same ? cur.unitAmount : cents(ids[1]);
-    return a !== undefined && b !== undefined && a < b;
+   *  one; with no such price, its other price and the current one are compared as a year's cost (12 months; break M1: a
+   *  firm on a monthly-only plan moving to a yearly-only lower plan). No price known: not lower. */
+  private async lower(to: { stripeMonthlyPrice: string | null; stripeYearlyPrice: string | null }, cur: { interval: string; unitAmount: number }) {
+    const same = cur.interval === "month" ? to.stripeMonthlyPrice : to.stripeYearlyPrice, other = cur.interval === "month" ? to.stripeYearlyPrice : to.stripeMonthlyPrice;
+    const id = same ?? other;
+    if (!id) return false;
+    const p = (await this.d.billing.prices([id]).catch(() => { throw unavailable(); }))[0];
+    if (!p) return false;
+    const year = (cents: number, interval: string) => (interval === "year" ? cents : cents * 12);
+    return same ? p.unitAmount < cur.unitAmount : year(p.unitAmount, p.interval) < year(cur.unitAmount, cur.interval);
   }
 
   /** R1.91-2 (challenge M4): the firm's period and the move booked for the renewal (ours, or a period change that is only a

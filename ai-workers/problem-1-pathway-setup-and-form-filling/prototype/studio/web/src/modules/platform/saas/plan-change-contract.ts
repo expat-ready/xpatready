@@ -43,13 +43,18 @@ export function choice(plan: Plans["plans"][number], period: Period, current: { 
 export const priceWords = (p: { amountCents: number; currency: string; interval: Period } | null) => (p ? `${money(p.amountCents, p.currency)} / ${per(p.interval)}` : null);
 
 /** BR-3 (and challenge M2, M5, m6): what the change does, in one or two sentences, by kind. */
-export function whatHappens(p: Preview, from: { code: string; name: string }, fromPeriod: Period | null): string[] {
+/** A price as a year's cost (12 months), to compare plans across periods. */
+export const yearly = (cents: number, period: Period) => (period === "year" ? cents : cents * 12);
+
+export function whatHappens(p: Preview, from: { code: string; name: string }, fromPeriod: Period | null, fromYearlyCents: number | null = null): string[] {
   const name = plainName(p.plan.name), price = `${money(p.nextPriceCents, p.currency)} / ${per(p.period)}`;
   if (p.kind === "trial") return [`Changes now. Nothing is charged; your trial still ends ${date(p.renewsAt)}.`, `Then ${price}.`];
   if (p.kind === "repair") return [`Your billing already shows ${name}; this brings our record in line. Nothing is charged.`];
   if (p.kind === "now" && fromPeriod === "month" && p.period === "year") return [`Changes today and your year starts today. You pay ${money(p.amountDueNowCents, p.currency)} now (a year, less the unused part of this month), and renew on ${date(p.renewsAt)}.`];
   if (p.kind === "now") return [`Changes today. You pay ${money(p.amountDueNowCents, p.currency)} now for the rest of this period (Stripe works out the difference), then ${price} from ${date(p.renewsAt)}.`];
-  const lower = p.plan.code !== from.code;   // a plan move at the renewal is a lower plan (a raise applies now, SA4-D24)
+  // Break m1: the limits line only for a lower plan (a year's cost below the current one); a higher plan booked at the
+  // renewal (yearly → monthly) is refused at confirm (PLAN_RAISE_NOT_BOOKED) and gets no such line.
+  const lower = p.plan.code !== from.code && (fromYearlyCents === null || yearly(p.nextPriceCents, p.period) < fromYearlyCents);
   return [`Changes on ${date(p.effectiveAt)}, at your renewal. Nothing is charged now and nothing is refunded.`, `Then ${price}.`,
     ...(lower ? [`${name}'s limits apply from today; its features change on ${date(p.effectiveAt)}.`] : [])];
 }
@@ -67,12 +72,13 @@ export function bookedLine(s: ChangeState, currentCode: string) {
   return `Moves to ${name}, ${periodWord(s.booked.period)} on ${date(s.booked.effectiveAt)}.${lower ? ` ${name}'s limits already apply.` : ""}`;
 }
 /** BR-6, BR-7, BR-9: why Change plan is off, or null when it is on. */
-export function offReason(b: Billing, s: ChangeState | null): string | null {
+export function offReason(b: Billing, s: ChangeState | null, stateError: string | null = null): string | null {
   if (b.status === "PAYMENT_HOLD" || b.firmStatus === "PAYMENT_HOLD" || b.status === "OVERDUE") return "Pay the open invoice first: Update card or pay.";
   if (b.status === "ENDED") return "This subscription has ended.";
   const end = b.status === "TRIAL" ? b.trialEndsAt ?? b.currentPeriodEnd : b.currentPeriodEnd;
   if (b.cancelAtPeriodEnd || s?.cancelAtPeriodEnd) return `Your subscription is set to cancel on ${date(end)}. Undo the cancel in Manage plan and billing to change plan.`;
   if (s?.booked) return "Withdraw the booked change first.";
+  if (stateError) return stateError;   // break m6: the period and bookings unknown: no guessing (a server with no Stripe key says so)
   return null;
 }
 

@@ -79,7 +79,9 @@ function Summary() {
   const [changing, setChanging] = React.useState(false);
   const [withdrawing, setWithdrawing] = React.useState<"ask" | "busy" | null>(null);
   const [changeNote, setChangeNote] = React.useState<{ tone: "ok" | "danger"; text: string } | null>(null);
-  const changeButton = React.useRef<HTMLButtonElement>(null), withdrawButton = React.useRef<HTMLButtonElement>(null);
+  const changeButton = React.useRef<HTMLButtonElement>(null), withdrawButton = React.useRef<HTMLButtonElement>(null), noteBox = React.useRef<HTMLDivElement>(null);
+  // Break m2: after a change or a withdrawal focus goes to its result (the button it came from may now be off).
+  React.useEffect(() => { if (changeNote) noteBox.current?.focus(); }, [changeNote]);
   const reread = () => { void qc.invalidateQueries({ queryKey: ["pf", "billing", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "change-state", token] }); void qc.invalidateQueries({ queryKey: ["pf", "billing", "invoices", token] }); };
 
   if (q.isError && !b) return <Notice tone="danger" title="Not available"><span data-billing-refused>{refusal(q.error, "Could not load your plan. Please try again.")}</span></Notice>;
@@ -114,8 +116,9 @@ function Summary() {
     const booked = st.data?.booked;
     setWithdrawing("busy");
     try {
-      Withdrawn.parse(await staffApi("/platform/billing/change-plan/withdraw", { method: "POST", json: {} }));
-      setChangeNote({ tone: "ok", text: `Withdrawn. You stay on ${plainName(b.plan.name)}${booked?.effectiveAt ? ` after ${day(booked.effectiveAt)}` : ""}.` });
+      const w = Withdrawn.parse(await staffApi("/platform/billing/change-plan/withdraw", { method: "POST", json: {} }));
+      // Break m5: nothing was booked any more (withdrawn elsewhere): said so, never "Withdrawn".
+      setChangeNote(w.withdrawn ? { tone: "ok", text: `Withdrawn. You stay on ${plainName(b.plan.name)}${booked?.effectiveAt ? ` after ${day(booked.effectiveAt)}` : ""}.` } : { tone: "ok", text: "Nothing is booked any more: it was already withdrawn." });
     } catch (e) { setChangeNote({ tone: "danger", text: refusal(e, "We couldn't withdraw the change. Nothing was changed. Try again.") }); }
     setWithdrawing(null); reread();
   };
@@ -131,7 +134,7 @@ function Summary() {
   };
   // One primary per role (BR-8, BIC-11): the Owner's is the portal; an Admin's is the card.
   const portalButton = canPortal ? <Button onClick={start("portal")} busy={leaving === "portal"} disabled={!!leaving} data-stripe="portal">Manage plan and billing</Button> : null;
-  const off = canChange ? offReason(b, st.data ?? null) : null, booked = canChange && st.data ? bookedLine(st.data, b.plan.code) : null;
+  const off = canChange ? offReason(b, st.data ?? null, st.isError ? refusal(st.error, "We couldn't read your plan's billing. Try again.") : null) : null, booked = canChange && st.data ? bookedLine(st.data, b.plan.code) : null;
   const changeOpen = canChange && b.status !== "ENDED" ? <Button ref={changeButton} variant="outline" onClick={() => { setChangeNote(null); setChanging(true); }} disabled={!!off || !!leaving} data-change-plan>Change plan</Button> : null;
   const cardButton = canCard ? <Button variant={canPortal ? "outline" : "default"} onClick={start("card")} busy={leaving === "card"} disabled={!!leaving} data-stripe="card">{cardLabel(b)}</Button> : null;
 
@@ -152,7 +155,7 @@ function Summary() {
           <dt className="text-text-muted">Seats</dt><dd><Tooltip><TooltipTrigger asChild><span tabIndex={0} className="rounded-md underline decoration-dotted underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring" data-billing-seats>{seatsLine(b)}</span></TooltipTrigger><TooltipContent>Active and suspended staff plus open invitations</TooltipContent></Tooltip></dd>
         </dl>
         {booked ? <p className="mt-3 rounded-lg bg-warn/15 px-3 py-2 text-sm" data-change-booked>{booked} <Button ref={withdrawButton} size="sm" variant="outline" className="ml-1" onClick={() => setWithdrawing("ask")} disabled={!!withdrawing} data-change-withdraw>Withdraw</Button></p> : null}
-        {changeNote ? <Notice tone={changeNote.tone} className="mt-3"><span data-change-note>{changeNote.text}</span></Notice> : null}
+        {changeNote ? <div ref={noteBox} tabIndex={-1} className="mt-3 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Notice tone={changeNote.tone}><span data-change-note>{changeNote.text}</span></Notice></div> : null}
         {portalButton || cardButton || changeOpen ? (
           <div className="mt-4 flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">{portalButton}{changeOpen}{cardButton}</div>
@@ -173,7 +176,7 @@ function Summary() {
           : <p className="mt-1 text-sm text-text-muted" data-address-missing>Not added yet. {WORDS.addressNeeded}</p>}
         {savedNote ? <Notice tone={savedNote.tone} className="mt-2"><span data-address-saved>{savedNote.text}</span></Notice> : null}
       </section>
-      {canChange ? <PlanChangePanel open={changing} onOpenChange={setChanging} current={b.plan} period={st.data?.period ?? null} returnFocus={() => changeButton.current}
+      {canChange ? <PlanChangePanel open={changing} onOpenChange={setChanging} current={b.plan} period={st.data?.period ?? null} returnFocus={() => (changeNote ? noteBox.current : changeButton.current)}
         onDone={(words) => { setChanging(false); setChangeNote({ tone: "ok", text: words }); reread(); }} onCard={() => { setChanging(false); goCard(); }} /> : null}
       <Dialog open={!!withdrawing} onOpenChange={(o) => { if (!o && withdrawing !== "busy") setWithdrawing(null); }} title="Withdraw the booked change?" returnFocus={() => withdrawButton.current ?? changeButton.current}
         footer={<><Button variant="outline" onClick={() => setWithdrawing(null)} disabled={withdrawing === "busy"}>Keep it booked</Button><Button onClick={withdraw} busy={withdrawing === "busy"} data-withdraw-confirm>Withdraw</Button></>}>

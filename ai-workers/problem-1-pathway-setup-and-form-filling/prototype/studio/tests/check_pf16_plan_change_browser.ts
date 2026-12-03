@@ -145,9 +145,10 @@ try {
   ok("R1.91-2 BR-1 fail: an Admin sees the plan but no Change plan; the copy refuses the Admin's preview 403", await pa.locator("[data-change-plan]").count() === 0 && await pa.locator("[data-billing-summary] h2").count() === 1 && admPrev.status === 403, { status: admPrev.status });
   await pa.context().close();
   // Review Important 4 (the Lead's Q2): on the copy itself (no Stripe key) the Owner's panel says billing is not set up here.
-  const pn = await newPage(tO, { owner: false }); await visit(pn); await openPanel(pn); await pick(pn, "firm");
-  const noKey = await text(pn, "[data-preview-error]");
-  ok("R1.91-2 BR-7 fail (no Stripe key, review Important 4): a copy with no key says plan changes need our billing provider, not set up on this server; nothing changed; Confirm off", /not set up on this server\. Nothing was changed\./.test(noKey ?? "") && !(await pn.locator("[data-change-confirm]").isEnabled()) && planOf() === "team", { noKey });
+  const pn = await newPage(tO, { owner: false }); await visit(pn);
+  await pn.locator("[data-change-off]").waitFor({ timeout: 20_000 });
+  const noKey = await text(pn, "[data-change-off]");
+  ok("R1.91-2 BR-7 fail (no Stripe key, review Important 4, break m6/m8): on a copy with no key Change plan is off and says plan changes need our billing provider, not set up on this server (no panel guessing the period)", /not set up on this server\. Nothing was changed\./.test(noKey ?? "") && await pn.locator("[data-change-plan]").isDisabled() && planOf() === "team", { noKey });
   await pn.context().close();
   const p = await newPage(tO); await visit(p);
   ok("R1.91-2 BR-1 pass: the Owner sees Change plan, on (an active firm, nothing booked)", await p.locator("[data-change-plan]").isEnabled());
@@ -162,6 +163,10 @@ try {
   const firmYear = await text(p, "[data-plan=firm] [data-plan-note]");
   ok("R1.91-2 BR-2 fail: the current plan-and-period is marked Current and cannot be picked; Firm yearly (no price) says Not offered and cannot be picked; Confirm off before any pick", teamNote === "Current" && firmYear === "Not offered" && await p.locator("[data-plan=firm]").isDisabled() && !(await p.locator("[data-change-confirm]").isEnabled()), { teamNote, firmYear });
   await p.locator("[data-period=month]").click();
+  await p.locator("[data-period=month]").focus(); await p.keyboard.press("ArrowRight");
+  const yearByKey = await p.locator("[data-period=year]").getAttribute("aria-checked"), tabStops = await p.locator("[role=radiogroup][aria-label=Plan] [role=radio][tabindex='0']").count();
+  await p.keyboard.press("ArrowLeft");
+  ok("R1.91-2 keyboard (break m3): the arrow keys move the period choice; the plan group is one Tab stop", yearByKey === "true" && tabStops === 1 && await p.locator("[data-period=month]").getAttribute("aria-checked") === "true", { yearByKey, tabStops });
   await shot(p, "1440-panel-open");
 
   // ------------------------------------------------------------------------------------------ BR-3 preview first
@@ -178,6 +183,11 @@ try {
   await p.locator("[data-period=year]").click(); await p.locator("[data-period=month]").click(); await pick(p, "solo");
   const lowLines = await lines(p);
   ok("R1.91-2 BR-3 pass (a lower plan, challenge M5): at the renewal, nothing charged or refunded, and Solo's limits apply from today", /at your renewal\. Nothing is charged now and nothing is refunded\./.test(lowLines) && /Solo's limits apply from today/.test(lowLines) && /^Book for /.test((await text(p, "[data-change-confirm]")) ?? ""), { lowLines });
+  await p.keyboard.press("Escape");
+  await setSub({ period: "year", days: 200 });
+  await visit(p); await openPanel(p); await pick(p, "firm", "month");
+  const upLater = await lines(p);
+  ok("R1.91-2 BR-3 fail (break m1): a higher plan at the renewal (Team yearly → Firm monthly) does not claim its limits apply from today", /at your renewal/.test(upLater) && !/limits apply from today/.test(upLater), { upLater });
   await p.keyboard.press("Escape");
   await setSub({ status: "TRIAL", trialDays: 9 });
   await visit(p); await openPanel(p); await pick(p, "firm");
@@ -223,11 +233,21 @@ try {
   // ------------------------------------------------------------------------------------------ BR-6 booked, then withdrawn
   const bookedTxt = await text(p, "[data-change-booked]"), offTxt = await text(p, "[data-change-off]");
   ok("R1.91-2 BR-6 pass (booked): the line under the plan says Moves to Solo, monthly on <date>, Solo's limits already apply; Change plan is off with \"Withdraw the booked change first.\"", /^Moves to Solo, monthly on .+\. Solo's limits already apply\./.test(bookedTxt ?? "") && offTxt === "Withdraw the booked change first." && await p.locator("[data-change-plan]").isDisabled(), { bookedTxt, offTxt });
+  const focusNote = await p.evaluate(() => !!document.activeElement?.querySelector("[data-change-note]"));
+  ok("R1.91-2 keyboard (break m2): after booking, focus is on the result, not lost to the page", focusNote);
   await shot(p, "1440-booked");
   await p.locator("[data-change-withdraw]").click();
   const ask = await text(p, "[data-withdraw-ask]");
   await p.getByRole("button", { name: "Keep it booked" }).click();
   const kept = openBookings();
+  await p.locator("[data-change-withdraw]").click();
+  await withFirm(A, () => changes.withdraw(owner));   // break m5: withdrawn elsewhere (another tab) while the question is open
+  await p.locator("[data-withdraw-confirm]").click();
+  await p.locator("[data-change-booked]").waitFor({ state: "detached", timeout: 20_000 });
+  const already = await text(p, "[data-change-note]");
+  ok("R1.91-2 BR-6 fail (break m5): withdrawn elsewhere first: the page says nothing is booked any more, never \"Withdrawn\"", /^Nothing is booked any more/.test(already ?? ""), { already });
+  await visit(p); await openPanel(p); await pick(p, "solo");
+  await p.locator("[data-change-confirm]").click(); await p.locator("[data-change-booked]").waitFor({ timeout: 20_000 });
   await p.locator("[data-change-withdraw]").click(); await p.locator("[data-withdraw-confirm]").click();
   await p.locator("[data-change-booked]").waitFor({ state: "detached", timeout: 20_000 });
   ok("R1.91-2 BR-6 fail (withdraw): asked once (\"Keep your current plan after …?\"); Keep it booked changes nothing; Withdraw removes the line, the booking and Stripe's schedule, Change plan on again", /^Keep your current plan after .+\?$/.test(ask ?? "") && kept === "1" && openBookings() === "0" && stripe.renewals.size === 0 && /^Withdrawn\. You stay on Team/.test((await text(p, "[data-change-note]")) ?? "") && await p.locator("[data-change-plan]").isEnabled(), { ask, kept });
@@ -282,9 +302,10 @@ try {
   const axeOut: Record<number, unknown> = {};
   for (const w of [400, 1024, 1440]) {
     const q = await newPage(tO, { width: w }); await visit(q); await openPanel(q); await pick(q, "firm");
+    await q.locator("[data-change-confirm]:enabled").waitFor({ timeout: 20_000 }); await q.waitForLoadState("networkidle");   // axe on the settled panel, not mid-render
     const v = (await new AxeBuilder({ page: q }).withTags(TAGS).analyze()).violations;
     const wide = await q.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    axeOut[w] = { v: v.map((x) => x.id), wide };
+    axeOut[w] = { v: v.map((x) => `${x.id}: ${x.nodes.map((n) => `${n.target.join(" ")} ${n.any[0]?.message ?? ""}`).join(" | ").slice(0, 400)}`), wide };
     await shot(q, `${w}-preview`);
     await q.context().close();
   }

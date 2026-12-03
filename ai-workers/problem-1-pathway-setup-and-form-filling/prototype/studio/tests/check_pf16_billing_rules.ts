@@ -316,6 +316,17 @@ try {
   await setSub("ACTIVE", 15);
   const upYear = await preview("firm", "year"), bigYear = await preview("pf16-ybig", "year"), smallYear = await preview("pf16-ysmall", "year");
   ok("R1.91-2 pass/fail (SA4-D24 + SA4-D28 (c), review Important 1): a higher plan with monthly → yearly applies now with an amount due; a yearly-only plan dearer than the current plan's year → now; cheaper → at the renewal", upYear.kind === "now" && upYear.amountDueNowCents > 0 && bigYear.kind === "now" && smallYear.kind === "renewal", { up: upYear.kind, big: bigYear.kind, small: smallYear.kind });
+  // Break M1: from a monthly-only plan (Firm here) to a yearly-only cheaper plan: compared as a year's cost → at the renewal.
+  sql(`update platform_plan set stripe_yearly_price_id = null where code = 'firm'`);
+  sql(`update platform_subscription set plan_id = (select id from platform_plan where code = 'firm') where firm_id = '${FIRM}' and status <> 'ENDED'`);
+  stripe.subs.set("sub_f1", { ...stripe.subs.get("sub_f1")!, priceId: "price_firmMonth", unitAmount: 20_000 });
+  const c4 = chargesF1(), fromMonthOnly = await preview("pf16-ysmall", "year");
+  sql(`update platform_subscription set plan_id = '${TEAM}' where firm_id = '${FIRM}' and status <> 'ENDED'`);
+  ok("R1.91-2 fail (break M1): a monthly-only plan to a cheaper yearly-only plan is not charged now: kind renewal, nothing due", fromMonthOnly.kind === "renewal" && fromMonthOnly.amountDueNowCents === 0 && chargesF1() === c4, fromMonthOnly);
+  await setSub("ACTIVE", 15);
+  stripe.subs.set("sub_f1", { ...stripe.subs.get("sub_f1")!, status: "past_due" });
+  const pastDue = await problemOf(() => preview("firm"));
+  ok("R1.91-2 fail (break m7): Stripe's past_due refuses (409 BILLING_NOT_ACTIVE) even while our record says Active", pastDue?.body.code === "BILLING_NOT_ACTIVE", pastDue);
   sql(`update platform_plan set active = false where code in ('pf16-ybig', 'pf16-ysmall')`);
   sql(`update platform_plan set stripe_yearly_price_id = null where code = 'firm'`);
   await setSub("ACTIVE", 15);
