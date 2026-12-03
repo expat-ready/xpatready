@@ -2,7 +2,7 @@
 
 current_lead: local_8b0dc3fd-0030-4c74-9881-5ebf7748609e Lead 6 · 3 Dec 09:32 IST (took over from Lead 5 local_0ffc7378, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 10:48 IST: Lead 6 is current Lead; #4657/#4711 queued; Code Review cost ask open. Works 75/110.
+updated: 2026-12-03 11:21 IST: Lead 6; A586 Code Review once per PR; #4711 merged; #4657 queued. Works 75/110.
 
 
 ## Earlier hand-overs
@@ -16,8 +16,9 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | # | Ask (IST) | Status |
 |---|---|---|
 | A580-A582 | 3 Dec 06:4x-07:2x | word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md` (A580, A581 in force; A582 answered: `history/STATE-2026-12-03-0750-lead5-proof-order.md`) | see file |
+| A586 | 3 Dec 11:2x (founder, yes on a Founder desk question card; relayed by the desk) | Claude Code Review for xpatready set to "Once per PR · Quick" (was every push). Every builder: (1) keep a risky-path PR in draft until finished (the one automatic review runs when opened or marked ready); (2) after fixing a finding and pushing, a comment with only `@claude review` (about US$2), since no review runs on a push and Claude Approvals stays failed until one passes; (3) never more than once per fix. Next: the desk prepares the narrower risky list (money, database, permissions; tooling and records out) in .claude/approvals.yml for the founder to merge | in force; every new brief carries it (Lead 6); FO-7s3b lane told 11:2x |
 | A585 | 3 Dec 09:4x (founder, typed to Lead 5; relayed by Lead 5 to Lead 6) | AS-4 "was this account used this week?": "Yes, used this week". So the 29% weekly-plan baseline at 09:31 IST is this account's own earlier use, not a fresh account. Burn since 07:00 about 3.6%/h (20% at 07:0x, 29% at 09:3x); watch the 96% line | answered; recorded by Lead 6 |
-| A579 | 3 Dec 05:4x (founder, typed to Lead 4) | Product queue shut since ~03:30 IST 3 Dec: GitHub's default policy blocks pull_request_target on public repos; all 6 gate workflows end in startup_failure (268 runs from 2 Dec 22:xx UTC; e.g. 46996322481 queue-gate on #4484). Founder chose "Allow it in settings (Recommended)": he adds an Actions policy on expat-ready/xpatready allowing pull_request_target (no switch to pull_request, which would run each PR's own gate copy). After: Lead re-labels #4484 and every approved product PR | done 05:58 IST: Lead 4 filled the policy in the browser on the founder's approval (six gate files only, Active), founder entered his code; gates succeed from 00:28Z |
+| A579 | 3 Dec 05:4x | pull_request_target policy (done 05:58 IST): word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md` | done |
 | A570-A576 | 2 Dec 12:0x-15:2x | word for word in `history/STATE-2026-12-03-0525-lead4-asks-A570-A576.md` (A571, A572, A573, A574-A575 open; A570, A576 in force) | see file |
 | A567-A569 | 2 Dec 08:0x-12:00 | A567/A568 queue-gate extension; A569 Enforcer stays read-only: word for word in `history/STATE-2026-12-02-1325-lead18-asks-A567-A569.md` | in force |
 | A561-A566 | 1-2 Dec | word for word in `history/STATE-2026-12-02-1255-lead18-asks-rows.md` (all in force) | in force |
