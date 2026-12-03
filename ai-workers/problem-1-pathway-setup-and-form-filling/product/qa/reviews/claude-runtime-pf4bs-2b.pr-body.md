@@ -1,0 +1,74 @@
+**What and why.** R1.5 (staff sign-in with two-step) has our own sign-in page's doors (PF-4bs part 2a, #3815) and the page (part 3a, #4660), but only on the local stand-in: on a Cognito server every sign-in answers 503 SIGN_IN_NOT_SET_UP. This is PF-4bs part 2b (row PF-4bs, concept r3 §2 on #3214, approved 24 Nov): `SignInPort`'s Cognito adapter, API only, run on recorded Cognito answers (no network in CI). With it, a Cognito server signs staff in through the same two doors and the same page: email and password, then the authenticator code, with a first-time set-up.
+
+**Plan.**
+* `api/src/platform/identity/session/cognito-sign-in.ts` (new): `CognitoSignIn`.
+  * Password step: `AdminInitiateAuth` (`ADMIN_USER_PASSWORD_AUTH`, the email as `USERNAME`, `ContextData` with the caller's address). `SOFTWARE_TOKEN_MFA` is the code step; `MFA_SETUP` calls `AssociateSoftwareToken` and is the set-up step, with Cognito's key.
+  * Code step: `AdminRespondToAuthChallenge` (`SOFTWARE_TOKEN_MFA`); for set-up, `VerifySoftwareToken` and then `MFA_SETUP`.
+  * Wrong code: `CodeMismatchException`, `EnableSoftwareTokenMFAException` or `ExpiredCodeException`. Ended session: `NotAuthorizedException`, read as "expired".
+  * Tokens with no challenge: 503 `TWO_STEP_REQUIRED` (P-567), so nobody signs in on the password alone. Any other challenge is refused.
+  * An email that is not a staff member here is refused after asking Cognito, so a known email and an unknown one cost the same round trip.
+  * Other errors go through PF-4bc's `mapProviderError` (busy, not set up, unreachable, 502). A log line names the call and a known error's name only.
+  * One 3-second deadline per port call. The refresh and ID tokens are dropped here; PF-4br keeps the refresh token.
+* `session/sign-in.ts`: `SignInPort.password` takes the caller's address. On a Cognito token the door runs `PlatformIdentity.authenticate` before answering (concept §2 door 2): the guard's checks, the sign-in recorded, the older session ended, one audit line. The not-set-up words no longer point at part 2b.
+* `features/platform-staff-read.ts`: `SIGN_IN_PORT` is `CognitoSignIn` when `PLATFORM_IDENTITY=cognito` with a pool and an app client, else 503 as before.
+* `ports/contracts/sign-in-port.contract.ts` (new): the port's contract, 5 cases, run by `LocalSignIn` and `CognitoSignIn` (P-606 (8)).
+* `tests/fixtures/pf4bs-cognito/fake-sign-in.ts` (new): the recorded fake, the SDK's own `requestHandler`, as PF-4bc's. The real client builds and signs each request. The answers' shapes come from the SDK's models (3.1161.0). The access tokens are signed with a key made in the test, which our guard verifies as Cognito's.
+* `tests/check_pf4bs_sign_in.ts`: the contract on both adapters, and DW8 on the doors over Cognito.
+* No migration. No new package (`@aws-sdk/client-cognito-identity-provider` 3.1161.0 is already gated, PF-Lc #1820). No IAM change: the two admin calls are among part 1's seven, and `AssociateSoftwareToken` and `VerifySoftwareToken` take the challenge Session, not the task role.
+
+**Checks and results** (each command and its exit code; at 0412c4a7c, 3 Dec):
+* `npx tsx --tsconfig api/tsconfig.json tests/check_pf4bs_sign_in.ts` (scratch database): 80 passed, 0 failed, exit 0. That is 2a's checks, plus the contract on both adapters (5/5 each), plus DW8 (19 checks).
+* `check_pf4bc_cognito_admin.ts` 56/56, `check_bypass_uses.ts` 52/52, `check_b164_no_engine_keys.ts` 67/67, `check_contract_seams.ts` 125/125: each exit 0. `tools/check-port-contracts.mjs` exit 0. `typecheck.mjs`: no new errors. eslint on the new files: clean.
+* `run-suites.sh --changed` selects every suite that reads `api/src` (over 100). The suites above are the ones the files touch; the PR's GitHub check runs the rest.
+* Review: REVIEW_RESULT
+
+**Before and after:** nothing visible. The page is part 3a's. On a Cognito server, sign-in answered 503 before and now signs in.
+
+**On the demo:** nothing changes at :4400 (the demo runs the local stand-in).
+
+**Cost:** US$0. No network, no AWS, no model call.
+
+**Risk:** high: a sign-in door on the real identity provider. Mitigations: the door's limits, the sealed attempt and its 15 minutes are part 2a's, unchanged. Every refusal is the door's one 401 or a 503 in our words. No token leaves before our guard accepts it. A no-MFA pool signs nobody in.
+
+**How to revert:** revert this PR. No migration and no data; a Cognito server answers 503 again.
+
+**Explainer**
+What changed: on a server that uses Amazon Cognito, staff can now sign in on our page with email and password, then the authenticator code, and set the app up the first time.
+Why: R1.5 needs staff sign-in to work on AWS (concept r3, approved 24 Nov); until now only the local stand-in could sign in this way.
+What could break: a staff member could be refused if Cognito answers in a way the recorded shapes did not show (the list below); a no-MFA pool refuses everyone on purpose.
+
+Rules settled: two-step sign-in for every staff member (AG-1-40 as changed by contracts §7 §1.2; P-567): a pool that gives tokens on the password alone signs nobody in; one session at a time (AG-1-55): the door records the sign-in and ends the older session before answering; one refusal for a wrong password and an unknown email (concept r3 §2 door 1, approved 24 Nov on #3214).
+
+**Not verified against a real pool** (the staging proof is the founder's, not a merge gate):
+* whether a Session stays usable after a wrong code (if Cognito ends it, the next try is "expired" and the page starts again);
+* the exact error for a wrong code at `VerifySoftwareToken` (both names are taken as a wrong code);
+* the real length of a Session (the fake's is 1,000 characters and the sealed attempt is then under 2,000);
+* the access token's claims beyond those our guard checks.
+
+**Questions** (each with my recommendation): none.
+
+**Done when** (each in `tests/check_pf4bs_sign_in.ts`, a pass and a fail; both adapters through the contract, the Cognito one on recorded answers):
+* the right password, then the right code, gives a token our guard accepts (`/api/platform/me` 200), and the sign-in is recorded with one audit line; the earlier session ends;
+* a wrong password and an unknown email give the same 401 `SIGN_IN_REFUSED` body; a person Cognito knows who is not our staff is refused the same way;
+* a wrong code is 401 `CODE_REFUSED` and the attempt still works; an attempt past `AuthSessionValidity` is 401 `ATTEMPT_EXPIRED`; a tampered sealed attempt is 401 `SIGN_IN_REFUSED` with Cognito not asked; a Session Cognito ended is `ATTEMPT_EXPIRED`;
+* the first sign-in answers `step: "set-up"` with the key and the `otpauth://` link, and a verified code finishes it; the next asks only for the code;
+* the password and Cognito's Session appear in no log line, no answer and no stored row;
+* a pool that gives tokens with no second step → 503 `TWO_STEP_REQUIRED`; Cognito busy → 503 in our words; no pool or client → 503 `SIGN_IN_NOT_SET_UP`.
+
+Stop after 3 tries on the same test, then a "Question for the tech lead" comment. The suite exits 0 on a fresh scratch database; reviewer and breaker (identity, a public door) approve; `Reviewer: Approve <sha>`.
+
+Docs read: @aws-sdk/client-cognito-identity-provider@3.1161.0 AdminInitiateAuth, ContextDataType, AdminRespondToAuthChallenge (MFA_SETUP, SOFTWARE_TOKEN_MFA), AssociateSoftwareToken, VerifySoftwareToken, AuthenticationResultType, errors (the installed package's `dist-types/models/models_0.d.ts`, `models_1.d.ts`, `errors.d.ts`; Context7 not reachable from this cloud lane)
+
+Mutation: the door's `authenticate` before answering removed -> `check_pf4bs_sign_in` DW8 "the earlier Cognito session ends (its token → 401)" fails (exit 1)
+Mutation: the no-MFA-pool refusal removed -> `check_pf4bs_sign_in` DW8 "a pool that gives tokens on the password alone → 503 TWO_STEP_REQUIRED" fails (exit 1)
+Mutation: the not-staff refusal removed -> `check_pf4bs_sign_in` contract "a person who is not a staff member here" and DW8 "a person Cognito knows who is not a staff member here" fail (exit 1)
+Mutation: an ended Session read as a wrong code instead of "expired" -> `check_pf4bs_sign_in` DW8 "a Session Cognito has ended … ATTEMPT_EXPIRED" fails (exit 1)
+Mutation: the provider's error names ignored -> `check_pf4bs_sign_in` contract "a wrong password is refused" and "a wrong code is refused" fail (exit 1)
+
+Duplicate check: searched `BACKLOG*.md` (row PF-4bs, part 2b; no other row builds a Cognito sign-in adapter) and `history/BACKLOG-done-*.md` (none), open PRs (`4bs`, `cognito`, `SignInPort`: #4660 is part 3a, web only; #3214 the concept), main's code (`AdminInitiateAuth`, `AssociateSoftwareToken`, `CognitoSignIn`: none) and `qa/BUGS.md` (QA-623, the guard's MFA read from a setting; this PR refuses a no-MFA pool at sign-in but does not change the guard), 3 Dec; none.
+
+Hand-over: built in the runtime lane's cloud session on 3 Dec after part 3a (#4660). This lane cannot open a PR or edit a PR body (refused here), so the body is this file. Branch `claude/runtime-pf4bs-2b`.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJotiQGJKhpLFSXi7J2
