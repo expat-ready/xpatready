@@ -16,7 +16,8 @@
 // call onClean and write the event once.
 // 5. PF-F3 part 4 (AG-9-21, SA-8-36): in that same quarantine transaction, after the event, the uploader's door hears it
 //    (its onQuarantined, with the event's payload) and each active Owner of the firm gets one notice (NotificationPort,
-//    kind file-quarantined, item the file: ids only). The conditional update makes it once per file; another firm's
+//    kind file-quarantined, item the file: ids only), unless that Owner switched off in-app notices for NEEDS_YOU (the
+//    port's own rule, AG-16 §3.3: every sender respects the switch; the quarantine still commits and the others are told). The conditional update makes it once per file; another firm's
 //    Owners are never asked (the firm's own scope and its firm id). A notice that cannot be written rolls the quarantine
 //    back like a failed onClean (rule 4): the file stays waiting and is retried, never served.
 // 4. Nothing is left SCANNING for good (review round 1, I-1): a state write that fails (the door's onClean throws, the

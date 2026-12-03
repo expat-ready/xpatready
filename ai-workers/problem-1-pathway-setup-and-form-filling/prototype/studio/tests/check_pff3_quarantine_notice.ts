@@ -13,6 +13,8 @@
 //   DQ7 the bell's words: "A file was removed as unsafe", a file has no page (no "can no longer be opened" line); an
 //       unknown kind still reads "Something needs you"
 //   DQ8 the feature hands NotificationPort to the scan job (the optional NOTIFICATION_PORT token)
+//   DQ9 an Owner who switched off in-app NEEDS_YOU notices gets none; the quarantine still commits and the other Owner is
+//       told (review nit 1)
 // A scratch database (every migration), PF-12's walls as xr_app (the API's role), NotificationPort's real adapter, the fake
 // jobs on a fake clock, files in memory. No network, US$0.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pff3_quarantine_notice.ts
@@ -149,7 +151,7 @@ try {
   await job.scanOne(A, roles, 1);
   const who = notices(roles).map((n) => n.split("|")[0]);
   ok("PF-F3 part 4 DQ5 pass: the active Owners are told", ownersA.every((s) => who.includes(s)) && who.includes(firstOwner), who);
-  ok("PF-F3 part 4 DQ5 fail: a Case Officer, an Owner whose grant ended and a deactivated Owner are not told",
+  ok("PF-F3 part 4 DQ5 fail: a Case Officer and an Owner whose grant ended are not told (the scan job's own filter); a deactivated Owner is not told (the job's filter and, behind it, the port's)",
     !who.includes(officer) && !who.includes(ended) && !who.includes(gone) && who.length === ownersA.length, { who, officer, ended, gone });
 
   // ------------------------------------------------------------------------------------------------ DQ6
@@ -182,6 +184,17 @@ try {
   const fromFeature = await stored(A, enc(`f${EICAR}`));
   const oF = await wired.scanOne(A, fromFeature, 1);
   ok("PF-F3 part 4 DQ8 fail: a scan job the feature built with the port tells the Owners (no port lost on the way)", oF.state === "QUARANTINED" && notices(fromFeature).length === ownersA.length, { oF, n: notices(fromFeature) });
+
+  // ------------------------------------------------------------------------------------------------ DQ9
+  const second = sql(`insert into platform_staff (id, firm_id, email, display_name, status, updated_at) values (gen_random_uuid(), '${A}', 'second-owner-pff3q@example.test', 'Second Owner', 'ACTIVE', now()) returning id`).split("\n")[0]!;
+  sql(`insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), '${A}', '${second}', 'OWNER', 'pff3q-test')`);
+  sql(`insert into platform_notification_preference (staff_id, firm_id, "group", in_app, email, updated_at) values ('${firstOwner}', '${A}', 'NEEDS_YOU', false, true, now())`);
+  const muted = await stored(A, enc(`m${EICAR}`));
+  const oM = await job.scanOne(A, muted, 1);
+  const mutedWho = notices(muted).map((n) => n.split("|")[0]);
+  ok("PF-F3 part 4 DQ9 pass: with one Owner's NEEDS_YOU in-app switch off, the quarantine commits (one event) and the other Owner is told",
+    oM.state === "QUARANTINED" && events(muted) === 1 && mutedWho.includes(second), { oM, mutedWho });
+  ok("PF-F3 part 4 DQ9 fail: the Owner who switched NEEDS_YOU off gets no notice", !mutedWho.includes(firstOwner), { mutedWho, firstOwner });
 } finally {
   await walled.$disconnect().catch(() => undefined); await owner.$disconnect().catch(() => undefined); await pool.end().catch(() => undefined);
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* the sweep */ }

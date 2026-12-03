@@ -5,6 +5,7 @@
 // runs two API tasks: disk staging and tus's in-process lock would lose resumes between them (review M1).
 // PF-F3 part 1 (R1.66): ScanJob, the scan sweep and each file's scan (platform/files/scan/scan-job.ts).
 import type { Feature } from "../features.ts";
+import { logPort } from "../platform/observability/log.ts";
 import { Db } from "../core.ts";
 import { LocalFiles } from "../front-office/files.ts";
 import { UploadDoors } from "../platform/files/uploads/doors.ts";
@@ -42,6 +43,8 @@ export default {
       // Only PLATFORM_FILES is passed (PF-24w: PLATFORM_ENVIRONMENT is read once, by the loader); an unset store in
       // production has already stopped the start-up in the store's own binding (boundFiles).
       if (filesAdapterOf({ PLATFORM_FILES: process.env.PLATFORM_FILES }) !== "local") return null;
+      // Review nit 2: a job without the port tells no Owner; say so once at start rather than drop notices silently.
+      if (!notifications) logPort.warn("scan_job_no_notifications", { why: "no NotificationPort bound (PF-18n): a quarantined file's Owner notice is not sent" });
       const job = new ScanJob({ db, scan: new EicarOnlyScan(gatedFiles(db, files)), doors, jobs, now: () => clock.now(), notifications: notifications ?? null });
       await job.register(jobs);
       return job;
