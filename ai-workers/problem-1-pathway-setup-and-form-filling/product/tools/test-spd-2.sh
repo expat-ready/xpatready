@@ -167,6 +167,8 @@ mchk() { (cd "$G" && ROOT="$G" python3 -I "$MS" mergify --check "$1" >/dev/null 
 grep -v '_base__' "$G/.mergify.yml" > "$T/m-bar.yml"
 ok "3. mergify --check refuses a missing barrier line" "$([ "$(mchk "$T/m-bar.yml")" = 1 ] && echo 1)"
 sed 's/^      pipeline:$/      mig-nosuch:\n        include:\n          - "x"\n      pipeline:/' "$G/.mergify.yml" > "$T/m-stray.yml"
+awk '/^      mig-cases:$/{skip=5} skip>0{skip--; next} /^    mig-cases: 1$/{next} {print}' "$G/.mergify.yml" > "$T/m-lost.yml"
+ok "3. mergify --check refuses a file that lost the slot of an area main has (not read as a new area)" "$([ "$(mchk "$T/m-lost.yml")" = 1 ] && ! grep -q 'mig-cases' "$T/m-lost.yml" && echo 1)"
 ok "3. mergify --check refuses a mig- scope with no schema file" "$([ "$(mchk "$T/m-stray.yml")" = 1 ] && echo 1)"
 sed "s#^      pipeline:\$#      migrations:\n        include:\n          - \"$M/**\"\n      pipeline:#" "$G/.mergify.yml" > "$T/m-old.yml"
 ok "3. mergify --check refuses the old one shared migrations scope" "$([ "$(mchk "$T/m-old.yml")" = 1 ] && echo 1)"

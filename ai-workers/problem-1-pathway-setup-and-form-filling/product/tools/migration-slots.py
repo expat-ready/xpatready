@@ -391,10 +391,22 @@ def mergify(check_file=None):
     caps = sc.get("capacities") or {}
     bar = set((sc.get("barrier_files") or {}).get("include") or [])
     bad = []
+    # A schema file with no slot is allowed only while main's .mergify.yml has no slot for it either (a new area: its
+    # migrations are named `shared`, `check` refuses any other name). A slot main holds must stay: losing one (a hand
+    # edit, a merge) still fails here. Main is origin/main, else the local main (a copy with neither: nothing to lose).
+    on_main = set()
+    for ref in ("origin/main", "main"):
+        txt = git("show", f"{ref}:.mergify.yml", ok=True)
+        if txt:
+            try:
+                on_main = set((((yaml.safe_load(txt) or {}).get("scopes") or {}).get("source") or {}).get("files") or {})
+            except yaml.YAMLError:
+                on_main = set()
+            break
     unslotted = []
     for k, v in scopes.items():
-        if k not in files and k not in caps:
-            unslotted.append(k)   # a new schema file with no slot yet: its migrations are named `shared` (check refuses any other name)
+        if k not in files and k not in caps and k not in on_main:
+            unslotted.append(k)
             continue
         if ((files.get(k) or {}).get("include") or []) != v:
             bad.append(f"scope {k}: not {v}")
