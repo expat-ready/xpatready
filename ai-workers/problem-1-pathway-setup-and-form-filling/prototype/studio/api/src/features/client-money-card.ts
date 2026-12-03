@@ -40,13 +40,15 @@ const NOT_SET = "Stripe's key and its connected-accounts webhook secret are not 
 /** The rail for one server's settings (testable without a start): Stripe with both settings; else the fake, with
  *  `notReady` (the card off) unless the environment is `local`, where the fake is the copy's whole card path (FO-7c2b
  *  part 2): its hosted page is `<appUrl>/api/public/fake-rail/pay/<id>` and `fakePay` is set for that page. */
-export function makeCardRail(s: { environment: string | undefined; secretKey: string | null; connectWebhookSecret: string | null; appUrl: string }): { rail: CardRail; notReady: string | null; fakePay: FakeCardRail | null } {
-  if (s.secretKey && s.connectWebhookSecret) return { rail: StripeCardRail.fromKey(s.secretKey, s.connectWebhookSecret), notReady: null, fakePay: null };
+export function makeCardRail(s: { environment: string | undefined; secretKey: string | null; connectWebhookSecret: string | null; appUrl: string }): { rail: CardRail; notReady: string | null; onboardNotReady: string | null; fakePay: FakeCardRail | null } {
+  if (s.secretKey && s.connectWebhookSecret) return { rail: StripeCardRail.fromKey(s.secretKey, s.connectWebhookSecret), notReady: null, onboardNotReady: null, fakePay: null };
   if (s.environment === "local") {
     const fake = fakeCardRail({ webhookSecret: randomBytes(32).toString("hex"), payBase: `${s.appUrl}/${FAKE_PAY_ROUTE}`, anyAccount: true });
-    return { rail: fake, notReady: null, fakePay: fake };
+    // Review I1: connecting an account stays refused (the fake's onboarding host cannot be reached); the walk's account is
+    // written by SQL. The pay side, the hook and the poll work.
+    return { rail: fake, notReady: null, onboardNotReady: NOT_SET, fakePay: fake };
   }
-  return { rail: fakeCardRail({ webhookSecret: randomBytes(32).toString("hex") }), notReady: NOT_SET, fakePay: null };
+  return { rail: fakeCardRail({ webhookSecret: randomBytes(32).toString("hex") }), notReady: NOT_SET, onboardNotReady: NOT_SET, fakePay: null };
 }
 /** The server's one card rail (made once). */
 let made: ReturnType<typeof makeCardRail> | null = null;
@@ -85,8 +87,8 @@ export function cardFeatureFor(env: string | undefined) {
   const feature = {
   controllers: [PaymentAccountController, StripeConnectHookController, PayLinkController, PublicPayController, ...(local ? [FakePayPageController] : [])],
   providers: [{ provide: PaymentAccounts, useFactory: (db: Db, money?: InvoiceMoney, mail?: MailPort, notifications?: NotificationPort<never>) => {
-    const { rail, notReady } = cardRail();
-    return new PaymentAccounts(db, { rail, notReady, audit: auditEvent, clock: systemClock, mail: mail ?? null, notifications: notifications ?? null, appUrl: appUrl(), firmOfAccount: firmOfAccount(db), payments: money ? paymentsOf(money) : null });
+    const { rail, notReady, onboardNotReady } = cardRail();
+    return new PaymentAccounts(db, { rail, notReady, onboardNotReady, audit: auditEvent, clock: systemClock, mail: mail ?? null, notifications: notifications ?? null, appUrl: appUrl(), firmOfAccount: firmOfAccount(db), payments: money ? paymentsOf(money) : null });
   }, inject: [Db, { token: InvoiceMoney, optional: true }, { token: MAIL_PORT, optional: true }, { token: NOTES, optional: true }] }, CardPollJobs,
   { provide: CardPay, useFactory: (db: Db) => {
     const { rail, notReady } = cardRail(), v = new PgMoneyVisibility(db);

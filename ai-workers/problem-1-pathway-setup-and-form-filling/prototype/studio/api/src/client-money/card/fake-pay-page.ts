@@ -16,7 +16,6 @@
 // Every value is Sample. Legal points (what a click on a test page proves): Unconfirmed: no counsel.
 import { Controller, Get, HttpCode, Inject, Param, Post, Req, Res } from "@nestjs/common";
 import { OpenRead } from "../../core.ts";
-import { problem } from "../../platform/identity/keys.ts";
 import type { FakeCardRail, FakeHostedPage } from "./rail.ts";
 import { CONNECT_HOOK_PATH } from "./routes.ts";
 
@@ -34,7 +33,6 @@ export function assertFakePayPageAllowed(controllers: readonly unknown[], env: s
 
 type Rs = { setHeader(name: string, value: string): unknown; status(code: number): unknown; redirect?(status: number, url: string): unknown };
 type Rq = { socket?: { localPort?: number } };
-const notWork = (): never => problem(404, "Not found", NOT_WORK, { code: "LINK_NOT_WORKING" });
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const SESSION = /^cs_fake_[0-9]{1,12}r[0-9a-f]{24}$/;   // the copy's ids carry a random part (break M1, m2)
 const HOOK_MS = 10_000;   // Sample: how long the page waits for the hook (break n2)
@@ -53,6 +51,9 @@ function page(body: string): string {
     + `button{font:inherit;padding:.5rem 1.5rem;border-radius:4px;border:1px solid #0b4f8a;background:#0b5fa5;color:#fff;cursor:pointer}button.second{background:#fff;color:#0b4f8a}</style></head>`
     + `<body><main><h1>Test payment page (no real card)</h1><p class="note">This page stands in for the card processor's payment page on a test copy. No card is charged.</p>${body}</main></body></html>`;
 }
+/** The one 404, as a short page (review N2: Back or a reload after a payment is a person, not a client; as the signing
+ *  stand-in's `gone()`). */
+const gone = (res: Rs) => { headers(res); res.status(404); return page(`<p role="alert">${NOT_WORK} It may already be paid, declined or expired. Go back to the invoice's pay link.</p>`); };
 const show = (p: FakeHostedPage) => page(`<h2>${esc(p.description)}</h2><p>Amount: <strong>${esc(money(p.amountMinor, p.currency))}</strong></p>`
   + `<form method="post" action="/${FAKE_PAY_ROUTE}/${esc(p.id)}/pay"><button type="submit">Pay (test card)</button></form>`   // absolute: a trailing slash cannot move it (break n1)
   + `<form method="post" action="/${FAKE_PAY_ROUTE}/${esc(p.id)}/decline"><button type="submit" class="second">Decline (test card)</button></form>`);
@@ -63,16 +64,15 @@ export class FakePayPageController {
   constructor(@Inject(FAKE_PAY_SOURCE) private readonly source: FakePaySource) { assertFakePayPageAllowed([FakePayPageController], source().environment); }
 
   /** The fake, only on `local` with the fake rail bound; else the one 404 (checked again at every request). */
-  private fake(): FakeCardRail {
+  private fake(): FakeCardRail | null {
     const s = this.source();
-    if (s.environment !== "local" || !s.fake || typeof s.fake.pageEvent !== "function") return notWork();
-    return s.fake;
+    return s.environment !== "local" || !s.fake || typeof s.fake.pageEvent !== "function" ? null : s.fake;
   }
 
   @OpenRead("the copy's stand-in for the card processor's hosted payment page on the fake rail, local only, its session id the key; writes nothing, FO-7c2b part 2") @Get(":id")   // QA-53 REVIEWED
   view(@Param("id") id: string, @Res({ passthrough: true }) res: Rs) {
-    const f = this.fake(), p = typeof id === "string" && SESSION.test(id) ? f.hostedPage(id) : null;
-    if (!p) return notWork();
+    const f = this.fake(), p = f && typeof id === "string" && SESSION.test(id) ? f.hostedPage(id) : null;
+    if (!p) return gone(res);
     headers(res);
     return show(p);
   }
@@ -84,8 +84,8 @@ export class FakePayPageController {
   decline(@Param("id") id: string, @Req() r: Rq, @Res({ passthrough: true }) res: Rs) { return this.act(id, "decline", r, res); }
 
   private async act(id: string, outcome: "pay" | "decline", r: Rq, res: Rs) {
-    const f = this.fake(), ev = typeof id === "string" && SESSION.test(id) ? f.pageEvent(id, outcome) : null;
-    if (!ev) return notWork();
+    const f = this.fake(), ev = f && typeof id === "string" && SESSION.test(id) ? f.pageEvent(id, outcome) : null;
+    if (!ev) return gone(res);
     // The hook is this server's own route: the port the request came in on, over loopback (never a configured host).
     const port = r.socket?.localPort;
     let delivered = false;

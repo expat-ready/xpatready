@@ -62,7 +62,7 @@ const linksIn = (mails: Mail[], re: RegExp) => [...new Set(mails.flatMap((m) => 
 const SIGN_LINK = /https?:\/\/[^\s)>"]+\/sign\/[^\s)>"]+/g, PAY_LINK = /https?:\/\/[^\s)>"]+\/pay\/[^\s)>"]+/g;
 const tokenOf = (link: string) => link.match(/\/sign\/([^/?#\s]+)/)?.[1] ?? "";
 const words = async (pg: Page) => (await pg.locator("body").innerText().catch(() => "")).replace(/\s+/g, " ");
-const REFUSED = /(already (been )?used|no longer works|no longer valid|does not work|has been signed|was signed|already signed|already paid|expired|ended)/i;
+const REFUSED = /(already (been )?used|has been used|no longer works|no longer valid|does not work|has been signed|was signed|already signed|already paid|expired|ended)/i;
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 await seedSampleFirms(db);

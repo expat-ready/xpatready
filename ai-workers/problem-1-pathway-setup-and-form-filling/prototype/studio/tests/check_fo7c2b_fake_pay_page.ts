@@ -54,8 +54,8 @@ const { withFirm } = await import("../api/src/platform/firm-scope.ts");
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(), options: "-c TimeZone=UTC" }) });
 const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
 const local = new LocalIdentity("fo7c2b-part2-check-key-0123456789abcdef", () => clock.now());
-type Res = { status: number; body: any; text: string; location: string | null };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
-const read = async (r: Response): Promise<Res> => { const t = await r.text(); let b: unknown = t; try { b = JSON.parse(t); } catch { /* html */ } return { status: r.status, body: b, text: t, location: r.headers.get("location") }; };
+type Res = { status: number; body: any; text: string; location: string | null; type?: string | null; cache?: string | null; csp?: string | null };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
+const read = async (r: Response): Promise<Res> => { const t = await r.text(); let b: unknown = t; try { b = JSON.parse(t); } catch { /* html */ } return { status: r.status, body: b, text: t, location: r.headers.get("location"), type: r.headers.get("content-type"), cache: r.headers.get("cache-control"), csp: r.headers.get("content-security-policy") }; };
 let app: { close(): Promise<void> } | null = null;
 try {
   // The copy's own origin: the port is chosen first, so the rail's page address is this server's (as appUrl() on a copy).
@@ -108,20 +108,21 @@ try {
     d1.status === 200 && d1.body.card?.offered === true && s1.status === 200 && new RegExp(`^${base}/api/public/fake-rail/pay/cs_fake_[0-9]+r[0-9a-f]{24}$`).test(url1), { d1: d1.body?.card, s1: s1.body });
   const v1 = await view(url1);
   ok("FO-7c2b part 2 pass: the page shows the amount and the two buttons, as HTML with no script, no-store and a CSP; nothing is paid by opening it",
-    v1.status === 200 && v1.text.includes("CAD 1,000.00") && v1.text.includes("Pay (test card)") && v1.text.includes("Decline (test card)") && !/<script/i.test(v1.text) && payments(I1) === "0:", { status: v1.status, text: v1.text.slice(0, 300) });
+    v1.status === 200 && v1.text.includes("CAD 1,000.00") && v1.text.includes("Pay (test card)") && v1.text.includes("Decline (test card)") && !/<script/i.test(v1.text) && payments(I1) === "0:"
+    && /^text\/html/.test(v1.type ?? "") && v1.cache === "no-store" && /default-src 'none'/.test(v1.csp ?? "") && /frame-ancestors 'none'/.test(v1.csp ?? ""), { type: v1.type, cache: v1.cache, csp: v1.csp, status: v1.status, text: v1.text.slice(0, 300) });
   const id1 = url1.split("/").pop()!;
   ok("FO-7c2b part 2 pass (break n1): the buttons post to absolute addresses, so the page opened with a trailing slash still pays the right session",
     v1.text.includes(`action="/api/public/fake-rail/pay/${id1}/pay"`) && v1.text.includes(`action="/api/public/fake-rail/pay/${id1}/decline"`) && (await view(`${url1}/`)).status === 200, { text: v1.text.slice(-500) });
   // Break m2: the id cannot be guessed: the same counter with another random part, or the counter alone, is the one 404.
   const guess = await view(url1.replace(/r[0-9a-f]{24}$/, `r${"0".repeat(24)}`)), bare = await view(url1.replace(/r[0-9a-f]{24}$/, ""));
   ok("FO-7c2b part 2 fail (break m2): a guessed session id (right counter, wrong random part; or the counter alone) is the one 404",
-    guess.status === 404 && bare.status === 404 && guess.body?.code === "LINK_NOT_WORKING", { guess: guess.status, bare: bare.status });
+    guess.status === 404 && bare.status === 404 && guess.text.includes("This test payment page does not work."), { guess: guess.status, bare: bare.status });
   const p1 = await press(url1, "pay");
   ok("FO-7c2b part 2 pass: \"Pay (test card)\" records one CARD payment into OPERATING through the hook and returns to the success address (303); nothing is due and the link is settled",
-    p1.status === 303 && p1.location === `${base}/money/pay/${T1}/done` && payments(I1) === "1:CARD/OPERATING/100000" && (await door(T1)).status === 404, { status: p1.status, location: p1.location, payments: payments(I1) });
+    p1.status === 303 && p1.location === `${base}/money/pay/${T1}/done` && p1.cache === "no-store" && /default-src 'none'/.test(p1.csp ?? "") && payments(I1) === "1:CARD/OPERATING/100000" && (await door(T1)).status === 404, { status: p1.status, location: p1.location, payments: payments(I1) });
   const again = await press(url1, "pay"), againView = await view(url1);
   ok("FO-7c2b part 2 fail: a used session id is the one 404 (Pay again and the page), and still one payment",
-    again.status === 404 && againView.status === 404 && again.body?.code === "LINK_NOT_WORKING" && payments(I1) === "1:CARD/OPERATING/100000", { again: again.status, view: againView.status, payments: payments(I1) });
+    again.status === 404 && againView.status === 404 && again.text.includes("This test payment page does not work.") && /^text\/html/.test(again.type ?? "") && !/^\s*\{/.test(again.text) && payments(I1) === "1:CARD/OPERATING/100000", { again: again.status, view: againView.status, payments: payments(I1) });
   // The page writes nothing itself: with the hook's handler stubbed, a Pay records no payment.
   const I2 = await invoice(), T2 = await tokenOf(I2), url2 = String((await session(T2)).body?.url ?? "");
   stub.on = true; const p2 = await press(url2, "pay"); stub.on = false;
@@ -156,7 +157,7 @@ try {
 
   // ------------------------------------------------------------------------------------------ unknown or malformed
   const unknown = await view(`${base}/api/public/fake-rail/pay/cs_fake_999999r${"a".repeat(24)}`), odd = await view(`${base}/api/public/fake-rail/pay/x'><script>`), unknownPay = await press(`${base}/api/public/fake-rail/pay/cs_fake_999999r${"a".repeat(24)}`, "pay");
-  ok("FO-7c2b part 2 fail: an unknown or malformed session id is the one 404, on the page and on its buttons", unknown.status === 404 && odd.status === 404 && unknownPay.status === 404 && unknown.body?.code === "LINK_NOT_WORKING");
+  ok("FO-7c2b part 2 fail: an unknown or malformed session id is the one 404, on the page and on its buttons", unknown.status === 404 && odd.status === 404 && unknownPay.status === 404 && unknown.text.includes("This test payment page does not work.") && /^text\/html/.test(unknown.type ?? "") && unknown.cache === "no-store");
 
   // ------------------------------------------------------------------------------------------ test and production
   for (const env of ["test", "production"]) {
