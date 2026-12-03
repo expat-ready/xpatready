@@ -38,11 +38,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const short = (id: string) => id.slice(0, 8);
 /** CS-D1 part 2: a person's own link (C6.16), reaching only its case and its person's lines (the CLIENT_LINK door). */
 export type LinkHolder = { link: { caseId: string; subjectId: string } };
+/** CS-D1 part 3 (AG-9-20, AG-9-21, AG-9-55): a rail file's scan state and the words staff read for it; the client's
+ *  own words are CLIENT_SCAN_WORDS ("Uploaded ✓" until the scan finds something). */
+export type ScanState = "SCANNING" | "SCAN_PENDING" | "CLEAN" | "QUARANTINED";
+export const SCAN_WORDS: Record<ScanState, string> = { SCANNING: "Checking for viruses…", SCAN_PENDING: "Checking for viruses…", CLEAN: "Checked", QUARANTINED: "Removed — infected file" };
+export const CLIENT_SCAN_WORDS: Record<ScanState, string> = { SCANNING: "Uploaded ✓", SCAN_PENDING: "Uploaded ✓", CLEAN: "Uploaded ✓", QUARANTINED: "Removed: this file could not be kept. Please upload it again." };
 /** CS-D1 part 2: a checklist line a file may be stored on (CaseChecklists.lineUploadTarget). */
 export type LineTarget = Awaited<ReturnType<CaseChecklists["lineUploadTarget"]>>;
 /** A checklist line as the API answers it: the derived line with its stored id, state and documents (M3-CONTRACT C6.4). */
 export type StoredLine = Omit<PersonLine, "state" | "documents"> & { state: LineState; state_words: string; state_reason: string | null; state_by: string | null; state_at: string | null;
-  version: number; documents: (StoredDocument & { flags?: DocFlags })[]; kept: boolean; derived_id: string;
+  version: number; documents: (StoredDocument & { flags?: DocFlags; scan?: ScanState; scan_words?: string })[]; kept: boolean; derived_id: string;
   /** CS-D7 (map row 70): the warnings its current files' flags give (expired, too old): never a block. */
   flag_warnings: string[];
   /** C6.15: on a line with a substitute set, whether the person's current files meet it, by member, in words. */
@@ -149,6 +154,26 @@ export class CaseChecklists {
     return this.stored(await this.r.reach(actor, caseId, "officer"));
   }
 
+  /** CS-D1 part 3: a document type's name in the case's pinned release (else the no-line kinds' name), for the re-upload
+   *  email (documents/reupload-ask.ts): words, never the key. */
+  async typeName(subjectId: string, type: string): Promise<string> {
+    const p = await this.db.caseParticipant.findFirst({ where: { subjectId }, select: { caseId: true } });
+    const types = p ? ((this.r.snapshotOf(await this.r.reachByLink(p.caseId)).document_types ?? []) as { key: string; name: string }[]) : [];
+    return types.find((t) => t.key === type)?.name ?? CASE_KINDS[type]?.name ?? "a document";
+  }
+
+  /** CS-D1 part 3: a person's own documents through their own link (GET /api/link/documents): only their own lines, each
+   *  with whether it takes a file now, its set's members and its current files in the client's words; nothing about
+   *  anyone else on the case. */
+  async forLink(link: { caseId: string; subjectId: string }) {
+    const d = await this.stored(await this.r.reachByLink(link.caseId));
+    const p = d.people.find((x) => x.subject === link.subjectId);
+    if (!p) fail("That person is not on this case.", HttpStatus.NOT_FOUND);
+    return { lines: p!.lines.map((l) => ({ id: l.id, label: l.label, state_words: l.state_words, version: l.version, takes_file: UPLOAD_FROM.includes(l.state) && UUID.test(l.id),
+      members: l.set ? l.set.members.map((m) => ({ key: m.key, name: m.name })) : [],
+      files: l.documents.filter((x) => x.current).map((x) => ({ file_name: x.file_name, words: x.scan ? CLIENT_SCAN_WORDS[x.scan] : "Uploaded ✓", removed: x.scan === "QUARANTINED" })) })) };
+  }
+
   /** The derived checklist (nothing stored), as #325, and everyone on the case with their age (C6.14's provider rules). */
   private async derive(c: Reached) {
     const s = this.r.snapshotOf(c), pin = c.pins[0];
@@ -172,6 +197,10 @@ export class CaseChecklists {
     const rows = await this.db.checklistLine.findMany({ where: { caseId: c.id, stageId: c.stage.id } });
     const subjects = d.people.map((p) => p.subject);
     const docs = await this.db.caseDocument.findMany({ where: { subjectId: { in: subjects } }, orderBy: [{ uploadedAt: "asc" }, { id: "asc" }] });
+    // CS-D1 part 3 (AG-9-55): each rail file's scan state, said in words (staff: "Checking for viruses…", "Removed —
+    // infected file"); a file with no plat_file row (written before the rail) says nothing.
+    const keys = docs.map((x) => x.storageKey).filter((k): k is string => !!k);
+    const scans = new Map(keys.length ? (await this.db.platFile.findMany({ where: { firmId: c.firmId, key: { in: keys } }, select: { key: true, scanState: true } })).map((x) => [x.key, x.scanState as string]) : []);
     const types = ((this.r.snapshotOf(c).document_types ?? []) as { key: string; name: string; defaults?: SnapTypeDefaults }[]);
     // C6.15: a set's members are named in the release with the set (they need not be lines of their own).
     const memberNames = new Map(d.people.flatMap((p) => [...p.lines, ...p.waiting, ...p.not_needed]).flatMap((l) => l.set?.members ?? []).map((m) => [m.key, m.name]));
@@ -182,6 +211,7 @@ export class CaseChecklists {
       flags: flagsOf(x, defaultsOf(x.documentType), d.today), // CS-D7: what staff set, else the type's default
       id: x.id, current: x.current, file_name: x.fileName, media_type: x.mediaType, size_bytes: x.sizeBytes, sha256: x.sha256, uploaded_by: x.uploadedBy,
       uploaded_at: x.uploadedAt.toISOString(), superseded_at: x.supersededAt?.toISOString() ?? null,
+      ...(x.storageKey && scans.has(x.storageKey) ? { scan: scans.get(x.storageKey) as ScanState, scan_words: SCAN_WORDS[scans.get(x.storageKey) as ScanState] } : {}),
       // C6.15: on a line with a set, which member the file is.
       ...(Array.isArray(type) && type.length > 1 ? { member: { key: x.documentType, name: typeName(x.documentType) } } : {}) }));
     const filesOf = (subject: string, l: PersonLine) => (l.set ? docsOf(subject, lineKeys(l)) : docsOf(subject, l.document.key));
