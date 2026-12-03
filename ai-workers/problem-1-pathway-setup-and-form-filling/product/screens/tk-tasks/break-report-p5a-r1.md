@@ -95,3 +95,44 @@ Screenshots are in the session scratchpad (`…/scratchpad/br/shots/`). They are
   * A hidden lead's page says "Lead not found" and draws no panel.
 
 Verdict: Changes f7d3cbf3b
+
+## Re-check at 01c834035 (fixes: `git diff f7d3cbf3b 01c834035`)
+
+Breaker, 3 Dec 2026. I tested on a clean `git worktree` at 01c834035 with a fresh copy (`isolated.sh tk7b 4807`), the same seed and people as round 1, and "everyone sees all" switched off and on by SQL. The copy is stopped and the worktree removed.
+
+### Round 1 findings
+| Finding | Status | Evidence |
+|---|---|---|
+| M1 merge | **Fixed** | After merging "Merged" into Ana, lead L-00005's panel lists "BR merged-person task", and Ana's own lead L-00001 does not. A merged duplicate's lead task shows on Ben's prospect. user-S still gets 404. |
+| M2 stale Edit | **Fixed in data, new problem in the screen (R1)** | After a 409, Reload re-reads the task: the form shows T's title and Urgent. The next Save sends `{"version":2,"description":"mine again"}` and lands (v3, "Task changed."). The list refreshes after the 409. |
+| M3 focus after Done | **Fixed** | Done with the folded list closed → focus on H2 "Tasks · 1 open". With the list open → focus on the finished task's title. |
+| m1 cap | **Not fixed (R2)** | See R2 below. |
+| m3 Restricted row | **Fixed** | O's row reads "… Case officer (Sample) · On Restricted · Done", with no link. axe 0 serious. |
+| m4 typing | **Fixed** | "9:30", "0930", "17.30" and "17h30" read as times. "22 Mayonnaise", "1 Decimal" and "22 ma" are refused. "22 novem", "Sept" and "2026/11/22" read as dates. |
+| m5 Enter | **Fixed** | Enter ×3 with the POST held for 1.5 s sends 1 POST. |
+| Edit sends only changes | **Held** | The PATCH bodies hold only the changed field. Save with no change sends no request and closes the dialog. |
+| m2, m6 | **Not fixed, as declared** | Not counted again. |
+
+### New in this round
+**R1 (Major). Clicking Reload also sends the old Save again, so the dialog keeps saying the task changed.** The Reload button sits inside the `<form>` (`add-task-dialog.tsx:94`). `Button` sets no `type` (`components/ui/controls.tsx:37`), so it is a submit button.
+* Network log of one click on Reload: `GET /tasks/:id 200`, then `PATCH /tasks/:id 409` with the old version (`{"version":1,"description":"mine"}`).
+* The second 409 replaces "Reloaded: this is the task as it is now…" with "This task changed. Reload to see it." and Reload again. Each further Reload does the same.
+* The form does show the fresh task, and a Save after it does work. But on screen this is the same endless "Reload" message M2 reported, so the user is never told the reload worked.
+* The same happens on the cancel race: after T cancels the task, the dialog only closes on a later Save.
+
+**R2 (Minor). m1 is still there, and now it is silent.** `on()` reads at most 201 rows (`read(true, ON_CAP + 1)`) *before* `views()` filters them, so the fix only changed what `more` counts.
+* Steps:
+  1. With sees-all off, O owns prospect PR. Before the bulk tasks, PR's panel lists "BR lead-time given to O" (Restricted, assigned to O).
+  2. Add 205 lead-time tasks O cannot see, due sooner.
+* Result: `items:[]`, `more:false`. The panel says "No open task on this record." with no "Showing the first 200" line, and O's own assigned task is gone.
+
+**R3 (Minor). The new calendar picker is a trap for keyboard users.**
+* The `<input type="date">` has transparent text (`text-transparent`), yet it adds 4 tab stops (month, day, year, calendar button). They are invisible, between the date field and the time field.
+* Typing "12252030" into it puts "0002-12-25" in the typed date field. The first year digit fires `onChange`, `parseDay` refuses year 2, and `value={day ?? ""}` then clears the picker, so the rest of the year is lost.
+* Mouse picking and the typed field work. axe: 0 serious at 375, 1440 and 200 % zoom (720×450), with no sideways scroll.
+
+### Still held
+* `GET /platform/tasks/on`: 404 for another firm's client and lead, a person paired with someone else's prospect, and a random case id.
+* Read-only: reads the case's tasks (200), and gets 403 on POST.
+
+Verdict: Changes 01c834035

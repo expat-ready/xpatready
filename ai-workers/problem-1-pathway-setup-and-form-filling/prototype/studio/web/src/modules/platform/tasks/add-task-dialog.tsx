@@ -91,14 +91,16 @@ export function AddTaskDialog({ open, record, task, zone, me, keys, onClose, onS
       description={editing ? undefined : "On this record. You can change it later."}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button busy={busy} onClick={() => void save()} data-add-task-save>{editing ? "Save changes" : "Add task"}</Button></>}>
       <form className="flex flex-col gap-3" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }} data-add-task>
-        {said ? <Notice tone="warn" title="Nothing changed" action={stale && editing ? <Button variant="link" size="sm" onClick={() => void reload()} data-add-task-reload>Reload</Button> : undefined}><span data-add-task-error>{said}</span></Notice> : null}
+        {said ? <Notice tone="warn" title="Nothing changed" action={stale && editing ? <Button type="button" variant="link" size="sm" onClick={() => void reload()} data-add-task-reload>Reload</Button> : undefined}><span data-add-task-error>{said}</span></Notice> : null}
         <Field label="What needs doing" error={errors.title}><Input value={f.title} onChange={set("title")} autoComplete="off" data-add-task-title /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex items-start gap-2">
             <Field label="Due date (optional)" className="min-w-0 flex-1" hint={day ? dayWords(day) : "Such as 22 Nov or 2026-11-22"} error={errors.day}><Input value={f.day} onChange={set("day")} inputMode="text" autoComplete="off" data-add-task-day /></Field>
             {/* p5a review r1 I2 (UXL-13): typed, or picked from the browser's calendar; the pick fills the typed field. */}
-            <input type="date" aria-label="Pick the due date from a calendar" className="mt-6 h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-border-strong bg-surface-raised px-1 text-transparent outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-              value={day ?? ""} min="2000-01-01" max="2100-12-31" onChange={(e) => { const v = e.target.value; setF((x) => ({ ...x, day: v })); setErrors((x) => ({ ...x, day: undefined })); }} data-add-task-pick />
+            {/* Break p5a r1 re-check R3: the typed field is the keyboard's way (UXL-13); the calendar is for the pointer only, out of
+                the tab order and hidden from assistive technology, so its part-typed years never reach the typed date. */}
+            <input type="date" tabIndex={-1} aria-hidden="true" className="mt-6 h-9 w-11 shrink-0 cursor-pointer rounded-lg border border-border-strong bg-surface-raised px-1 text-transparent outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+              value={day ?? ""} min="2000-01-01" max="2100-12-31" onChange={(e) => { const v = e.target.value; if (!/^(20\d\d|2100)-\d\d-\d\d$/.test(v)) return; setF((x) => ({ ...x, day: v })); setErrors((x) => ({ ...x, day: undefined })); }} data-add-task-pick />
           </div>
           <Field label="Time (optional)" hint={`${zoneName(zone)}; none: end of the day`} error={errors.time}><Input value={f.time} onChange={set("time")} inputMode="numeric" placeholder="17:30" autoComplete="off" data-add-task-time /></Field>
         </div>

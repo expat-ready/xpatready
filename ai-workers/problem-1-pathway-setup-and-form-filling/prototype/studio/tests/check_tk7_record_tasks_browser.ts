@@ -216,7 +216,10 @@ try {
   await api(tR, "PATCH", `/platform/tasks/${racing.id}`, { version: racing.version, priority: "LOW" });
   await px.locator("[data-add-task-title]").fill(`Raced edit ${tag} (mine)`); await px.locator("[data-add-task-save]").click();
   const conflict = await px.locator("[data-add-task-error]").textContent({ timeout: 15_000 }).catch(() => null), reloadOffered = await px.locator("[data-add-task-reload]").count();
-  if (reloadOffered) { await px.locator("[data-add-task-reload]").click(); await px.locator("[data-add-task-error]", { hasText: "Reloaded" }).waitFor({ timeout: 15_000 }).catch(() => undefined); }
+  // Break p5a r1 re-check R1: Reload only reads (no PATCH re-sent) and says so.
+  let reloadPatches = 0; px.on("request", (r) => { if (r.method() === "PATCH") reloadPatches++; });
+  if (reloadOffered) { await px.locator("[data-add-task-reload]").click(); await px.locator("[data-add-task-error]", { hasText: "Reloaded" }).waitFor({ timeout: 15_000 }).catch(() => undefined); await px.waitForTimeout(800); }
+  const reloadSaid = await px.locator("[data-add-task-error]").textContent().catch(() => null), patchesOnReload = reloadPatches;
   const reloadedPriority = await px.locator("[data-add-task-priority]").inputValue();
   await px.locator("[data-add-task-title]").fill(`Raced edit ${tag} (mine)`); await px.locator("[data-add-task-save]").click();
   const savedAfter = await px.locator("[data-record-tasks-said]", { hasText: "Task changed." }).count().then(async (n) => n || await px.locator("[data-record-tasks-said]", { hasText: "Task changed." }).waitFor({ timeout: 15_000 }).then(() => 1, () => 0));
@@ -225,9 +228,34 @@ try {
   await px.locator(`[data-record-task="${racing.id}"] [data-record-task-done]`).click({ timeout: 15_000 }).catch(() => undefined);
   await px.locator("[data-record-tasks-said]", { hasText: "Task done." }).waitFor({ timeout: 15_000 }).catch(() => undefined); await px.waitForTimeout(800);
   const focusAfterDone = await px.evaluate(() => document.activeElement?.id ?? document.activeElement?.tagName ?? "none");
-  ok("TK7-7 break p5a r1 M2, M3: Edit… over someone else's change says \"This task changed\" with Reload; Reload reads it (Low) and the next Save keeps both changes; after Done the task folds away and focus is on the panel's heading; fail: no second 409, focus never on the page body",
-    /changed/i.test(conflict ?? "") && reloadOffered === 1 && reloadedPriority === "LOW" && savedAfter === 1 && raced === `Raced edit ${tag} (mine)|LOW|3` && focusAfterDone === "record-tasks-h",
-    { conflict, reloadOffered, reloadedPriority, savedAfter, raced, focusAfterDone });
+  ok("TK7-7 break p5a r1 M2, M3, re-check R1: Edit… over someone else's change says \"This task changed\" with Reload; Reload reads it (Low), sends no change and says \"Reloaded\"; the next Save keeps both changes; after Done the task folds away and focus is on the panel's heading; fail: no second 409, focus never on the page body",
+    /changed/i.test(conflict ?? "") && reloadOffered === 1 && reloadedPriority === "LOW" && patchesOnReload === 0 && /^Reloaded/.test(reloadSaid ?? "") && savedAfter === 1 && raced === `Raced edit ${tag} (mine)|LOW|3` && focusAfterDone === "record-tasks-h",
+    { conflict, reloadOffered, reloadedPriority, patchesOnReload, reloadSaid, savedAfter, raced, focusAfterDone });
+
+  // TK7-8 break p5a r1 re-check R2, R3: tasks a reader may not read never push out the ones they may (the cap counts
+  // readable rows, read in batches); the calendar beside the typed date is not a keyboard stop.
+  const oRoles = rawSql(`select string_agg(quote_literal(role), ',') from platform_role_grant where staff_id = '${O}'`)?.split("\n").map((l) => l.trim()).find((l) => l.startsWith("'")) ?? "''";
+  const held = (rawSql(`select role || '|' || permission_key from platform_role_permission where role in (${oRoles}) and permission_key in ('agent/task:view.all', 'agent/task:assign')`) ?? "").split("\n").map((l) => l.trim()).filter((l) => /\|agent\//.test(l));
+  let crowd: { mine: boolean; more: unknown; n: number } = { mine: false, more: null, n: -1 };
+  try {
+    rawSql(`delete from platform_role_permission where role in (${oRoles}) and permission_key in ('agent/task:view.all', 'agent/task:assign')`);
+    rawSql(`insert into plat_task (id, firm_id, host_type, host_id, title, status, priority, assignee_staff_id, assigned_by, created_by, due_at, due_zone, version, created_at, updated_at)
+      select gen_random_uuid(), '${FA}', 'case', '${KASE}', 'Crowd ${tag} ' || g, 'OPEN', 'MEDIUM', '${R}', 'staff:${R}', 'staff:${R}', timestamp '2029-01-01' + g * interval '1 minute', 'UTC', 1, now(), now() from generate_series(1, 205) g`);
+    const oMine = await task(tR, { type: "case", id: KASE }, `O's own ${tag}`, { assigneeStaffId: O, due: { date: "2031-01-01", time: null, zone: "UTC" } });
+    const r = await api(tO, "GET", `/platform/tasks/on?type=case&id=${KASE}`);
+    const items = (r.body?.items ?? []) as { id: string }[];
+    crowd = { mine: items.some((x) => x.id === oMine.id), more: r.body?.more, n: items.length };
+  } finally {
+    for (const h of held) { const [role, key] = h.split("|"); rawSql(`insert into platform_role_permission (role, permission_key) values ('${role}', '${key}') on conflict do nothing`); }
+    rawSql(`update plat_task set status = 'CANCELLED', cancel_reason = 'tk7 crowd seed', version = version + 1 where host_type = 'case' and host_id = '${KASE}' and title like 'Crowd ${tag} %'`);
+  }
+  const pk2 = await tab(tR); await panelAt(pk2, `/front-office/leads/${L1}`);
+  await pk2.locator("[data-record-task-add]").click(); await pk2.locator("[data-add-task]").waitFor();
+  await pk2.locator("[data-add-task-day]").focus(); await pk2.keyboard.press("Tab");
+  const afterDay = await pk2.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-add-task-time") !== null ? "time" : document.activeElement?.outerHTML.slice(0, 60) ?? "none");
+  await pk2.context().close();
+  ok("TK7-8 break p5a r1 re-check R2, R3: without view.all, 205 sooner tasks the Case Officer cannot read do not push out the one assigned to them (listed); Tab from the typed date goes to the time; fail: their task missing, or the calendar a keyboard stop",
+    crowd.mine && held.length > 0 && afterDay === "time", { crowd, held, afterDay });
   ok("TK7: no page error", !errs.length, errs);
 } finally {
   await browser.close();

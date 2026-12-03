@@ -45,6 +45,8 @@ export const OnQuery = z.strictObject({ type: z.enum(HOST_TYPES).exclude(["firm"
   .refine((q) => !q.contextType === !q.contextId, "A context names its type and id together");
 /** At most this many tasks on one record; past it `more` says so. */
 const ON_CAP = 200;
+/** The most task rows one record's read looks through (its readable ones kept), then `more`. */
+const ON_SCAN = 2010;
 export type OnRecord = { record: Pick<HostView, "label" | "zone">; items: QueueItem[]; more: boolean; zone: string };
 type Common = { status?: string[]; priority?: string[]; window?: Window[]; hostType?: string; hostId?: string };
 
@@ -183,13 +185,25 @@ export class TaskQueries {
     // on every id merged into it (messages' QA-808 lineage); a lead's are its own (its context), whoever its person is now.
     const ids = q.type === "fo_person" ? await mergedLineage(this.deps.db, s.firmId, q.id) : [q.id];
     const base: Prisma.PlatTaskWhereInput[] = [{ hostType: q.type, hostId: { in: ids }, archivedAt: null }, ...(q.contextType === "LEAD" ? [{ contextType: "LEAD", contextId: q.contextId }] : [])];
-    const read = (open: boolean, take: number) => this.deps.db.platTask.findMany({
-      where: firmScope(s.firmId, { AND: [...base, { status: open ? { in: [...OPEN_STATUSES] } : { notIn: [...OPEN_STATUSES] } }] }) as Prisma.PlatTaskWhereInput,
-      orderBy: open ? ORDER : [{ updatedAt: "desc" }, { id: "asc" }], take });
-    // p5a review r1 nit 3: the cap and `more` count only the rows this reader may read (views() leaves the others out).
-    const open = await this.tasks.views(s, await read(true, ON_CAP + 1));
-    const closed = open.length > ON_CAP ? [] : await this.tasks.views(s, await read(false, ON_CAP + 1 - open.length));
-    const all = [...open, ...closed], more = all.length > ON_CAP;
+    // p5a review r2 nit, break r1 m1/r2: read in batches until `want` readable rows or the end, so tasks the reader may
+    // not read never push out the ones they may; past ON_SCAN rows read, it stops and says `more` (never silent).
+    let scanned = 0, cut = false;
+    const readable = async (open: boolean, want: number) => {
+      const kept: TaskView[] = [];
+      for (let skip = 0; kept.length < want; skip += ON_CAP + 1) {
+        if (scanned >= ON_SCAN) { cut = true; break; }
+        const rows = await this.deps.db.platTask.findMany({
+          where: firmScope(s.firmId, { AND: [...base, { status: open ? { in: [...OPEN_STATUSES] } : { notIn: [...OPEN_STATUSES] } }] }) as Prisma.PlatTaskWhereInput,
+          orderBy: open ? ORDER : [{ updatedAt: "desc" }, { id: "asc" }], skip, take: ON_CAP + 1 });
+        scanned += rows.length;
+        kept.push(...(await this.tasks.views(s, rows)));
+        if (rows.length < ON_CAP + 1) break;
+      }
+      return kept;
+    };
+    const open = await readable(true, ON_CAP + 1);
+    const closed = open.length > ON_CAP ? [] : await readable(false, ON_CAP + 1 - open.length);
+    const all = [...open, ...closed], more = cut || all.length > ON_CAP;
     return { record: { label: host.label, zone: host.zone }, items: all.slice(0, ON_CAP).map((v) => this.item(v, e)), more, zone };
   }
 
