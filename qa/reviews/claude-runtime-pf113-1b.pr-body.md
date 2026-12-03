@@ -3,7 +3,7 @@ Migration: `20261203060000_shared__pf113_finite_times` adds two CHECK constraint
 ## Explainer
 What changed: the three fixes the tech lead ruled after part 1 (#4657) merged. (1) The maintenance check's database read now has a database-side time limit, so a hung read is cancelled by the database and gives its connection back before the next try. (2) The database refuses an "infinity" date anywhere in the maintenance facts, and the app reads such a date, should one ever arrive, as "no end" instead of crashing. (3) Part 1's PR text now says what the code does: a freshly started process answers 503 until its first read, and OPTIONS requests are closed too.
 Why: R1.113 part 1b, Lead 6's ruling on Copilot's review of #4657 (https://github.com/expat-ready/xpatready/pull/4657#issuecomment-7368584140): a hung database could take one more pooled connection every 10 s, and an infinity end stopped the whole API process (the #4657 question's steps).
-What could break: (1) The read is now 4 statements (begin, the limit, the read, commit) instead of 1, once every 4 s per process: no visible cost. (2) If a database already holds an infinity date in these two tables, the migration stops, naming its check: turn maintenance mode off first (off clears the end). The app never wrote one.
+What could break: (1) The read is now 4 statements (begin, the limit, the read, commit) instead of 1, once every 4 s per process: no visible cost. (2) If the state row already holds an infinity end, the migration stops, naming its check: turn maintenance mode off first (off clears the end). The events are insert-only, so an infinity event already written can never be repaired: their check is added `NOT VALID` (every new event checked, old ones kept as written and read as no end). The app never wrote one.
 
 ## What and why
 R1.113 part 1b, before part 2 (the banner), as Lead 6 ruled. Only PF-113 part 1's files: `state.ts`, the new migration, the suite, the row's module-card lines and the two copies of part 1's PR body.
@@ -16,20 +16,24 @@ R1.113 part 1b, before part 2 (the banner), as Lead 6 ruled. Only PF-113 part 1'
 ## Done when (this part); stop after 3 tries on any one failing check
 Done when: each of the three items of Lead 6's comment has a passing and a failing test in `tests/check_pf113_maintenance.ts`, and ci is green.
 * Item 1, statement_timeout: **MM9 pass** the read, in its own transaction with its limit, answers the state through the app's walled client; **MM9 fail** with the definer made to hang (`pg_sleep(5)`, scratch database only), the read is cancelled by the database in about 0.9 s (`57014 statement timeout`), no session is left busy on it; through the cache the hung first read answers closed, frees its connection before the next try, and the next request's read answers the state.
-* Item 2, finite dates: **MM10 pass** a finite end is kept and read back; **MM10 fail** the database refuses `infinity` and `-infinity` on a change (both tables) and as an event's time; **MM10 fail** a non-finite end from the driver reads as no end (on, both messages, no Retry-After, never a throw); **MM10 pass** the #4657 question's steps end to end (checks lifted on the scratch database as a database before this migration): an infinity end stored, the guard answers 503 with `estimatedEnd: null` and no `Retry-After`, the console reads the state, turning off answers 200, the firm route answers again. **MM8 pass/fail (part 1b)** the migration applies, rolls back twice, applies again; it stops, naming its check, while the state holds infinity.
+* Item 2, finite dates: **MM10 pass** a finite end is kept and read back; **MM10 fail** the database refuses `infinity` and `-infinity` on a change (both tables) and as an event's time; **MM10 fail** a non-finite end from the driver reads as no end (on, both messages, no Retry-After, never a throw); **MM10 pass** the #4657 question's steps end to end (checks lifted on the scratch database as a database before this migration): an infinity end stored, the guard answers 503 with `estimatedEnd: null` and no `Retry-After`, the console reads the state, turning off answers 200, the firm route answers again. **MM8 pass/fail (part 1b)** the migration applies, rolls back twice, applies again; it stops, naming its check, while the state holds infinity; after turning off, it applies though the infinity event is kept, and a new infinity event is refused (Copilot on #4740).
 * Item 3, the body sentences: the corrected text is in both body files (grep shows no "treats it as off" or "CORS preflights pass" left); a documentation item, so its test is the read of the sentences against `guard.ts:14` (every method closed) and `state.ts` `UNKNOWN` (503, `Retry-After: 5`), which MM1 (an OPTIONS preflight answers 503) and MM6 (option C, `Retry-After: 5`) already prove.
 
 Mutation: state.ts the read's statement_timeout removed -> MM9 fail "a hung read is cancelled by the database" fails (exit 1)
 Mutation: state.ts viewOf without finiteDate -> MM10 fail "a non-finite end from the driver reads as no end" fails and the infinity end stops the process (exit 1)
+Mutation: migration.sql the event check without NOT VALID -> MM8 pass "after turning off, the finite-times migration applies" fails (exit 1)
 Mutation: migration.sql the isfinite checks always true -> MM10 fail "the database refuses infinity" and MM8 fail (part 1b) fail (exit 1)
 
 ## Checks
-* `tsx studio/tests/check_pf113_maintenance.ts`: 34 passed, 0 failed, twice (exit 0).
+* `tsx studio/tests/check_pf113_maintenance.ts`: 35 passed, 0 failed (exit 0) at the Copilot fix; 34 of 34 twice before it.
 * `migration-slots.py check origin/main..HEAD`: PASS (1 new migration, 20261203060000_shared__pf113_finite_times).
 * Each mutation above: run and caught (exit 1 each), then reverted.
 * `typecheck.mjs` (CI's own step, 12 GB heap): PASS, no new type errors (api 15 known, web 0).
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 415, the same as the base.
 * Not run here: `run-suites.sh --changed` beyond the PF-113 suite (the PR's checks run the rest); no walk at 1440 px (no screen in this part).
+
+## Review findings, each answered once
+* **Copilot on 35efc66c7 (migration.sql:8, Medium: turning off leaves the infinity event, so the documented way out still failed the migration): fixed.** The event table's check is `NOT VALID`: new events are checked, an insert-only old one is kept as written and read as no end. Fail test: MM8 pass (Copilot on #4740). Mutation above.
 
 ## Deviations (said, not silent)
 * Item 2 says "keeps its last value (or treats the end as null)": I took the second; the state (on, both messages) is still right, only the end is unknown, so closing with no Retry-After is the honest answer.

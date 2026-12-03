@@ -408,6 +408,14 @@ try {
   const finRefused = run(BACK, "migration.sql");
   ok("PF-113 MM8 fail (part 1b): the finite-times migration stops, naming its check, while the state holds an infinity end",
     typeof finRefused === "string" && /plat_maintenance_times_finite|plat_maintenance_event_times_finite/.test(finRefused) && checks(BACK) === "0", { finRefused });
+  // Copilot on #4740: the documented way out (turn it off) leaves the infinity event behind, insert-only; the migration
+  // then applies, the old event stays as written, a new infinity event is still refused.
+  sqlOn(BACK, `select result from plat_maintenance_set(false, null, null, null, 'Sample: off before part 1b', 'staff:pf113')`);
+  const finAfterOff = run(BACK, "migration.sql");
+  const oldKept = sqlOn(BACK, `select count(*) from plat_maintenance_event where not isfinite(estimated_end)`);
+  const newRefused = (() => { try { sqlOn(BACK, `insert into plat_maintenance_event (id, is_on, message_en, message_fr, estimated_end, reason, actor) values (gen_random_uuid(), true, 'en', 'fr', 'infinity', 'Sample', 'staff:pf113')`); return false; } catch (e) { return /plat_maintenance_event_times_finite/.test(String((e as { stderr?: unknown }).stderr ?? e)); } })();
+  ok("PF-113 MM8 pass (part 1b; Copilot on #4740): after turning off, the finite-times migration applies though an infinity event is kept (insert-only, checked NOT VALID): the old event stays as written, a new infinity event is refused",
+    finAfterOff === true && checks(BACK) === "2" && oldKept === "1" && newRefused, { finAfterOff, checks: checks(BACK), oldKept, newRefused });
   for (const d of all.filter((x) => x > NEW)) psqlFile(EMPTY, join(MIG, d, "migration.sql"));
   mkdirSync(WORK, { recursive: true });
   const cfg = join(WORK, "prisma.config.ts");

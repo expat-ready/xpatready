@@ -4,10 +4,12 @@
 -- the API (the #4657 question). Additive: two new CHECK constraints, one on each of PF-113 part 1's tables (an end and
 -- the time of the change on the state; an end and the time of the event on each event). No table, row or function
 -- changes. Area: shared (platform-maintenance's tables; the same area as 20261202233700_shared__pf113_maintenance).
--- A table already holding a non-finite date stops this migration, naming its constraint: turn maintenance mode off from
--- the console first (off clears the end); the events are insert-only and the app never wrote one (its end comes from an
--- ISO date and time). Rollback: rollback.sql beside this file.
+-- The state row holding a non-finite date stops this migration, naming its constraint: turn maintenance mode off first
+-- (off clears the end). The events are insert-only, so one already written can never be repaired: their check is added
+-- NOT VALID (Copilot on #4740): every new event is checked, an old one stays as written and the read path reads its
+-- non-finite date as none (state.ts finiteDate). The app never wrote one (its end comes from an ISO date and time).
+-- Rollback: rollback.sql beside this file.
 ALTER TABLE "plat_maintenance" ADD CONSTRAINT "plat_maintenance_times_finite"
   CHECK (("estimated_end" IS NULL OR isfinite("estimated_end")) AND ("changed_at" IS NULL OR isfinite("changed_at")));
 ALTER TABLE "plat_maintenance_event" ADD CONSTRAINT "plat_maintenance_event_times_finite"
-  CHECK (("estimated_end" IS NULL OR isfinite("estimated_end")) AND isfinite("at"));
+  CHECK (("estimated_end" IS NULL OR isfinite("estimated_end")) AND isfinite("at")) NOT VALID;
