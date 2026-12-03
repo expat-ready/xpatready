@@ -98,4 +98,4 @@ const logged = sql(`select count(*) from audit_event where firm_id = '${A}' and 
 ok("R1.34 E4 (underneath): while closed nothing is stored or logged (no export row, no audit line)", rows === "0" && logged === "0", { rows, logged });
 const dl = await api(OWNER, "GET", `${base}/00000000-0000-4000-8000-000000000001/download`);
 ok("R1.34 E5 (gate): a made-up download address gives no file", dl.status >= 400 && dl.status !== 500 && !dl.headers.get("x-export-sha256"), dl.status);
-summary();
+process.exitCode = summary() ? 1 : 0;
