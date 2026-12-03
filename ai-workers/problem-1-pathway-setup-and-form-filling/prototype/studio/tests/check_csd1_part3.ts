@@ -10,8 +10,8 @@
 //       words, the file answers 410, and exactly one re-upload email to the person's link address is in the outbox (its
 //       key the file's id, its words naming the document type, never the file name or the signature).
 //   DW9 fail: a clean file queues no re-upload email.
-//   AA1-AA4 (askAgain, unit): a key that is no case document asks nothing; a person with no link asks nothing; an
-//       accepted link's address is preferred to a newer unaccepted one; the key is the file's, so a repeated event is the
+//   AA1-AA5 (askAgain, unit): a key that is no case document asks nothing; a person with no link asks nothing; an
+//       accepted link's address is preferred to a newer unaccepted one; an address MessagePort would refuse is not sent; the key is the file's, so a repeated event is the
 //       same message (MessagePort's idempotency).
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
 //   zsh studio/tools/isolated.sh csd1p3 4437 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_csd1_part3.ts 4437 xr_studio_csd1p3
@@ -53,6 +53,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const r3 = await askAgain(tx({ subjectId: "s", documentType: "passport" }, [{ address: "new@example.com", acceptedAt: null }, { address: "kept@example.com", acceptedAt: new Date() }]), e, msg as never, name);
   ok("CS-D1 AA3 pass: asked once, to the accepted link's address (not a newer unaccepted one), naming the type in words, never the file name or signature",
     r3 === "asked" && sent.length === 1 && sent[0].address === "kept@example.com" && sent[0].subject === REUPLOAD_SUBJECT && sent[0].text.includes("Passport (Sample)") && !/EICAR|case-documents|passport\b/.test(sent[0].text), sent);
+  const r5 = await askAgain(tx({ subjectId: "s", documentType: "passport" }, [{ address: "not an address", acceptedAt: new Date() }]), e, msg as never, name);
+  ok("CS-D1 AA5 fail: an address MessagePort would refuse is not sent (no throw inside the scan job's transaction)", r5 === "no-address" && sent.length === 1, r5);
   await askAgain(tx({ subjectId: "s", documentType: "passport" }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, msg as never, name);
   ok("CS-D1 AA4 pass: a repeated event for the same file carries the same idempotency key (MessagePort keeps one message)", sent.length === 2 && sent[0].key === sent[1].key && sent[0].key === reuploadKey(e.fileId), sent.map((x) => x.key));
 }
