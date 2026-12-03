@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_453d2ee0-a84a-4c90-98c9-0f6c6a2468d1 Lead 4 · 3 Dec 05:13 IST (took over from Lead 3, P-446; Opus 5.5 medium, P-788)
+current_lead: local_0ffc7378-2985-49e9-a542-015617167fff Lead 5 · 3 Dec 07:00 IST (took over from Lead 4 local_4765edac, P-446, A581; Opus 5.5 medium, P-788)
 
 updated: 2026-12-03 06:52 IST: Lead 4 (took over 05:13; Start here 🧭). Works 74/110.
 
