@@ -2,7 +2,8 @@
 // One row per government deadline (case_milestone) that passed while the firm's "At-risk marks" switch was on: the mark
 // and its event (an outbox line `case.at_risk_marked` is written in the same transaction). Insert-only; the firm is
 // checked by the insert trigger of migration 20261203061900_shared__pf121_case_at_risk (the rules Prisma cannot say).
-// Relations: its case and its step (cases.prisma holds the back-relations), each deleted with them.
+// Relation: its case (cases.prisma holds the back-relation), deleted with it. No foreign key to its step: the insert
+// trigger checks it (a key into case_milestone would change CS-DL3's own TRUNCATE refusal).
 // No row-level security: like every case_* table, walled with the case side (CS-W4; tests/check_pf12_walls.ts names it).
 
 /// A case marked at-risk because one of its government deadlines passed (the sweep in api/src/case-deadlines/at-risk.ts).
@@ -19,7 +20,6 @@ model CaseAtRisk {
   markedAt    DateTime @default(now()) @map("marked_at") @db.Timestamptz
 
   case      Case          @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  milestone CaseMilestone @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
 
   @@index([firmId, caseId])
   @@map("case_at_risk")

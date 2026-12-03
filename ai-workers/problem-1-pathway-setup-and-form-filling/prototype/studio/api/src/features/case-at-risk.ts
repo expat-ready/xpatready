@@ -60,7 +60,8 @@ export class FirmSwitches {
     const scope = await caseScope(this.db, { firmId: s.firmId, staffId: s.staffId, keys: s.keys });
     const visible = await this.db.case.findMany({ where: { AND: [caseScopeWhere(scope), { status: "OPEN" }] }, select: { id: true, caseNumber: true } });
     const numbers = new Map(visible.map((c) => [c.id, c.caseNumber]));
-    const marks = numbers.size ? await this.db.caseAtRisk.findMany({ where: { firmId: s.firmId, caseId: { in: [...numbers.keys()] }, milestone: { cancelledAt: null } }, orderBy: [{ markedAt: "desc" }, { id: "asc" }] }) : [];
+    const standing = numbers.size ? await this.db.caseMilestone.findMany({ where: { firmId: s.firmId, caseId: { in: [...numbers.keys()] }, cancelledAt: null }, select: { id: true } }) : [];
+    const marks = standing.length ? await this.db.caseAtRisk.findMany({ where: { firmId: s.firmId, caseId: { in: [...numbers.keys()] }, milestoneId: { in: standing.map((m) => m.id) } }, orderBy: [{ markedAt: "desc" }, { id: "asc" }] }) : [];
     const cases = new Map<string, { caseId: string; caseNumber: string | null; marks: { milestoneId: string; dueOn: string; markedAt: string }[] }>();
     for (const m of marks) {
       const c = cases.get(m.caseId) ?? { caseId: m.caseId, caseNumber: numbers.get(m.caseId) ?? null, marks: [] };

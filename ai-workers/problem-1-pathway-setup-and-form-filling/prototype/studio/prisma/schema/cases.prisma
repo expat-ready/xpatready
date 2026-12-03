@@ -512,8 +512,6 @@ model CaseMilestone {
   idempotencyFingerprint String? @map("idempotency_fingerprint") @db.VarChar(64)
 
   case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  /// PF-121 part 1: its at-risk mark, once its due date passed while the firm's At-risk marks switch was on.
-  atRisk CaseAtRisk?
 
   @@unique([caseId, idempotencyKey])
   @@index([firmId, caseId])

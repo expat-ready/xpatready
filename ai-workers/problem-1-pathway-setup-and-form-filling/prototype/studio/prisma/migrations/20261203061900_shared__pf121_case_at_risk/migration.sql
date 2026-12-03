@@ -29,9 +29,10 @@ CREATE UNIQUE INDEX "case_at_risk_milestone_id_key" ON "case_at_risk"("milestone
 -- CreateIndex
 CREATE INDEX "case_at_risk_firm_id_case_id_idx" ON "case_at_risk"("firm_id", "case_id");
 
--- AddForeignKey
+-- AddForeignKey (to the case only: a foreign key into case_milestone would change CS-DL3's own refusal of a TRUNCATE
+-- of its table; the step is checked by the insert trigger, and a step is never deleted but with its case, whose
+-- delete takes its marks)
 ALTER TABLE "case_at_risk" ADD CONSTRAINT "case_at_risk_case_id_fkey" FOREIGN KEY ("case_id") REFERENCES "runtime_case"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-ALTER TABLE "case_at_risk" ADD CONSTRAINT "case_at_risk_milestone_id_fkey" FOREIGN KEY ("milestone_id") REFERENCES "case_milestone"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- ------------------------------------------------------------------------------------------- what Prisma cannot say
 CREATE FUNCTION case_at_risk_refuse_change() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
