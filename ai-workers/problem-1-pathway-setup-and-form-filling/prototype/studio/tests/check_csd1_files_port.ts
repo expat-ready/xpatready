@@ -123,6 +123,43 @@ ok("CS-D1 DW5 pass: the move tool moves an old row's file and sets storage_key (
 const o2 = oldRow(null), t3 = tool();
 ok("CS-D1 DW5 fail: an old row whose file is missing makes the tool exit 1 with the id named", t3.code === 1 && t3.out.includes(o2) && /missing 1/.test(t3.out), t3.out.slice(-300));
 sql(`delete from case_document where id = '${o2}'`);
+// PR #4741 review (Copilot, move tool): a database holding two workspaces. A row of the other workspace whose relative path
+// also exists, with other bytes, in this workspace's folder: the tool reads the ROW's workspace folder, never this one.
+const otherKey = `csd1w${run}`.slice(0, 30), otherWs = sql(`insert into workspace (id, key, label) values (gen_random_uuid(), '${otherKey}', 'CS-D1 Sample second workspace') returning id`);
+const wsBytes = pdf("DW5 other workspace"), o3 = randomUUID(), rel3 = `people/${A}/documents/${o3}.pdf`;
+mkdirSync(join(VARDIR, "workspaces", otherKey, "people", A, "documents"), { recursive: true }); writeFileSync(join(VARDIR, "workspaces", otherKey, rel3), wsBytes);
+mkdirSync(join(WS, "people", A, "documents"), { recursive: true }); writeFileSync(join(WS, rel3), pdf("DW5 same path, this workspace"));
+sql(`insert into case_document (id, workspace_id, subject_id, document_type, file_name, media_type, size_bytes, sha256, path, current, superseded_at, uploaded_by, firm_id)
+     select '${o3}', '${otherWs}', subject_id, '${TYPE}', 'old.pdf', 'application/pdf', ${wsBytes.length}, '${sha(wsBytes)}', '${rel3}', false, now(), 'user-O', firm_id from case_document where id = '${d1}'`);
+const t4 = tool(), k4 = sql(`select storage_key from case_document where id = '${o3}'`);
+ok("CS-D1 DW5 pass (review, two workspaces): a row of another workspace is moved from ITS workspace's folder (its bytes, not this workspace's file at the same path)",
+  t4.code === 0 && /moved 1, .*changed 0, failed 0/.test(t4.out) && k4 === `case-files/${A}/${o3}.pdf` && sha(readFileSync(fileOf(firmA, k4))) === sha(wsBytes), t4.out.slice(-200));
+const o4 = randomUUID(), b4 = pdf("DW5 no folder");
+sql(`insert into case_document (id, workspace_id, subject_id, document_type, file_name, media_type, size_bytes, sha256, path, current, superseded_at, uploaded_by, firm_id)
+     select '${o4}', '${otherWs}', subject_id, '${TYPE}', 'old.pdf', 'application/pdf', ${b4.length}, '${sha(b4)}', 'people/${A}/documents/${o4}.pdf', false, now(), 'user-O', firm_id from case_document where id = '${d1}'`);
+mkdirSync(join(WS, "people", A, "documents"), { recursive: true }); writeFileSync(join(WS, "people", A, "documents", `${o4}.pdf`), b4);   // the same bytes, but in THIS workspace only
+const t5 = tool();
+ok("CS-D1 DW5 fail (review, two workspaces): a row whose file is only in another workspace's folder is missing (exit 1, id named), never taken from there",
+  t5.code === 1 && t5.out.includes(o4) && /missing 1/.test(t5.out) && sql(`select storage_key is null from case_document where id = '${o4}'`) === "t", t5.out.slice(-300));
+sql(`delete from case_document where id in ('${o3}', '${o4}')`);
+
+// ---- PR #4741 review (Copilot, f-c06e9a1a): the multipart routes are under PF-15's plan storage limit, as the rail is ----
+const planA = sql(`select plan_id from platform_subscription where firm_id = '${firmA}' and status <> 'ENDED'`);
+const limitBefore = sql(`select limit_value from platform_plan_limit where plan_id = '${planA}' and metric = 'STORAGE_MB'`);
+const overBefore = sql(`select count(*) from platform_storage_over where firm_id = '${firmA}'`);
+const hard = psql(`select set_config('app.firm_id', '${firmA}', false);
+update platform_plan_limit set limit_value = 0 where plan_id = '${planA}' and metric = 'STORAGE_MB';
+insert into platform_storage_over (firm_id, first_over_at, used_bytes, limit_mb) values ('${firmA}', now() - interval '20 days', 1, 0)
+  on conflict (firm_id) do update set first_over_at = now() - interval '20 days', back_under_at = null;`);
+const lim0 = { rows: rows(A), keys: keysUnder(firmA, A) };
+const overUp = await up(caseA, A, "over.pdf", pdf("over the limit"));
+ok("CS-D1 storage fail (review): a firm 14 days over its plan storage limit is refused on the multipart route as on the rail (409 PLAN_LIMIT_REACHED storage_mb); no row, no key",
+  hard.code === 0 && overUp.status === 409 && overUp.body?.code === "PLAN_LIMIT_REACHED" && overUp.body?.metric === "storage_mb" && rows(A) === lim0.rows && keysUnder(firmA, A) === lim0.keys, { hard: hard.err, status: overUp.status, body: overUp.body });
+psql(`select set_config('app.firm_id', '${firmA}', false);
+update platform_plan_limit set limit_value = ${limitBefore || "null"} where plan_id = '${planA}' and metric = 'STORAGE_MB';
+${overBefore === "0" ? `delete from platform_storage_over where firm_id = '${firmA}';` : `update platform_storage_over set back_under_at = now() where firm_id = '${firmA}';`}`);
+const underUp = await up(caseA, A, "under.pdf", pdf("under the limit"));
+ok("CS-D1 storage pass (review): with the limit back, the same upload is stored (201)", underUp.status === 201, underUp.status);
 
 // ---- DW1: the migration's backfill (re-run inside a transaction that is rolled back) ---------------------------------------
 const mig = readFileSync(join(STUDIO, "prisma", "migrations", "20261203100000_evidence__csd1_case_document_store", "migration.sql"), "utf8");

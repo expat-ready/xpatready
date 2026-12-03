@@ -1,8 +1,10 @@
 // CS-D1 part 1 (Release 1 rows R1.64, R1.66; brief design/briefs/CS-D1.md part 1; AG-9-16@32dbcf66, AG-9-17@d5ea489d,
 // AG-9-20@461ebe6c, AG-9-31@070128cf): the case side's one way to store and read a case document's file, through the
 // platform's FilesPort under the firm of the document's case.
-// 1. The port is the app's bound store behind PF-F3's scan gate (CaseFiles, the provider below: gatedFiles(boundFiles()),
-//    as platform-messages and firm export take it); no case-side file makes its own LocalFiles (contract §1 rule 4).
+// 1. The port is the app's bound store under PF-15's plan storage limit, behind PF-F3's scan gate (CaseFiles, the provider
+//    below: gatedFiles(EntitledFiles(boundFiles())), as the retainers and the upload rail take it, so a firm refused on the
+//    rail is refused here too; PR #4741 review); no case-side file makes its own LocalFiles (contract §1 rule 4). The move
+//    tool keeps the raw bound store: a migration is never refused for the limit.
 // 2. Keys carry no firm (the port puts each firm in its own folder). A file the case side writes itself (the multipart
 //    routes kept until part 3; the move tool) goes under `case-files/<subject id>/<document id>.<ext>`. Not under the
 //    rail's `case-documents/` folder: PF-F3's gate reads bytes there with no plat_file row as an upload still being
@@ -24,13 +26,17 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FileKey, sha256Hex, type FilesPort } from "../../../ports/files.ts";
 import { Db, fail, VAR, WORKSPACE_KEY } from "../core.ts";
+import { EntitledFiles, StorageWatch } from "../platform/entitlements/storage.ts";
 import { boundFiles } from "../platform/files/choose.ts";
 import { gatedFiles } from "../platform/files/scan/gate.ts";
+import { PlatformClock } from "../platform/identity/port.ts";
 
 /** The Nest token for the case side's FilesPort. */
 export abstract class CaseFiles {}
 /** The one provider (the same object in every feature that lists it, so the app adds it once). */
-export const caseFilesProvider = Object.freeze({ provide: CaseFiles, useFactory: (db: Db) => gatedFiles(db, boundFiles()), inject: [Db] });
+export const caseFilesProvider = Object.freeze({ provide: CaseFiles,
+  useFactory: (db: Db, clock: PlatformClock, watch?: StorageWatch) => gatedFiles(db, new EntitledFiles(db, () => clock.now(), watch ?? null, boundFiles())),
+  inject: [Db, PlatformClock, { token: StorageWatch, optional: true }] });
 
 /** Rule 2: the key of a file the case side writes itself. */
 export const caseFileKey = (subjectId: string, documentId: string, extension: string): string =>
