@@ -17,6 +17,8 @@ import { Secret } from "./secret.ts";
 
 export const ENVIRONMENTS = ["local", "test", "production"] as const;
 export type PlatformEnvironment = (typeof ENVIRONMENTS)[number];
+/** PF-8cf part 2: none (the load balancer is the one trusted hop) or cloudfront (CloudFront, then the load balancer). */
+export type PlatformEdge = "none" | "cloudfront";
 
 /** The demo database on the Mac and in lane copies (as api/src/core.ts DATABASE_URL); never used in test or production. */
 export const LOCAL_DATABASE_URL = "postgresql://xr_studio@127.0.0.1:54329/xr_studio_demo";
@@ -70,6 +72,10 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   // PF-8b F2b: the domain firm addresses live under (`<firm>.<this>`); the deploy sets the stack's domain. `localhost` is
   // always kept as well (web-address/rules.ts).
   opt("web-address", "PLATFORM_ADDRESS_SUFFIX", false, z.string().regex(ADDRESS_SUFFIX_PATTERN), `a lower-case domain of two or more labels such as staging.example.com (unset: ${DEFAULT_ADDRESS_SUFFIX})`),
+  // PF-8cf part 2 (R1.1): what stands in front of the load balancer. cloudfront: the sign-in doors read the client address
+  // from the second-to-last X-Forwarded-For hop (CloudFront appends the viewer, the load balancer appends the edge); the
+  // deploy sets it only in edge mode, where part 1 locks the load balancer to CloudFront. Unset: none.
+  opt("edge", "PLATFORM_EDGE", false, z.enum(["none", "cloudfront"]), "none or cloudfront (unset: none, the load balancer is the one trusted hop)"),
   // R1.21 follow-up (Lead 4, 22 Nov): our own GST/HST registration number, printed on our invoices to firms. Unset: the
   // invoice shows a Sample number, labelled so. Only a plain shape is checked here (digits, capital letters, spaces): the
   // CRA's own description of the number's format is not yet read and cited (canada.ca is not reachable from a cloud lane;
@@ -101,6 +107,8 @@ export type PlatformConfig = Readonly<{
   addressSuffix: string;
   /** R1.21 follow-up: our own GST/HST registration number (PLATFORM_GST_HST_NUMBER); null: the invoice shows a Sample. */
   billing: Readonly<{ gstHstNumber: string | null }>;
+  /** PF-8cf part 2: what stands in front of the load balancer (PLATFORM_EDGE, unset: none). */
+  edge: PlatformEdge;
   /** PF-F1b: the key the S3 download links are signed with (PLATFORM_FILES_LINK_KEY; null: none). */ files: Readonly<{ linkKey: Secret | null }>;
 }>;
 
@@ -204,6 +212,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     addressSuffix: plain("PLATFORM_ADDRESS_SUFFIX") ?? DEFAULT_ADDRESS_SUFFIX,
     billing: Object.freeze({ gstHstNumber: plain("PLATFORM_GST_HST_NUMBER") }),
     files: Object.freeze({ linkKey: secret("PLATFORM_FILES_LINK_KEY") }),
+    edge: (plain("PLATFORM_EDGE") ?? "none") as PlatformEdge,
   });
 }
 
