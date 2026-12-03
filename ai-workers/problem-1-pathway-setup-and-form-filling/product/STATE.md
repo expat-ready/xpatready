@@ -15,6 +15,7 @@ Pointers word for word in `history/STATE-2026-12-01-2129-lead13-older-handover-p
 Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-asks-rows.md` (all answered or in force; A395 open).
 | # | Ask (IST) | Status |
 |---|---|---|
+| A579 | 3 Dec 05:4x (founder, typed to Lead 4) | Product queue shut since ~03:30 IST 3 Dec: GitHub's default policy blocks pull_request_target on public repos; all 6 gate workflows end in startup_failure (268 runs from 2 Dec 22:xx UTC; e.g. 46996322481 queue-gate on #4484). Founder chose "Allow it in settings (Recommended)": he adds an Actions policy on expat-ready/xpatready allowing pull_request_target (no switch to pull_request, which would run each PR's own gate copy). After: Lead re-labels #4484 and every approved product PR | open: founder setting |
 | A570-A576 | 2 Dec 12:0x-15:2x | word for word in `history/STATE-2026-12-03-0525-lead4-asks-A570-A576.md` (A571, A572, A573, A574-A575 open; A570, A576 in force) | see file |
 | A567-A569 | 2 Dec 08:0x-12:00 | A567/A568 queue-gate extension; A569 Enforcer stays read-only: word for word in `history/STATE-2026-12-02-1325-lead18-asks-A567-A569.md` | in force |
 | A561-A566 | 1-2 Dec | word for word in `history/STATE-2026-12-02-1255-lead18-asks-rows.md` (all in force) | in force |
