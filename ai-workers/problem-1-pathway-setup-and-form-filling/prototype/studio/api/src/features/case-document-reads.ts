@@ -6,6 +6,7 @@ import { CaseRead } from "../core.ts";
 import type { Feature } from "../features.ts";
 import { CaseDocumentReads } from "../case-document-reads.ts";
 import { PermissionKeys, staffOf, type StaffContext } from "../platform/identity/keys.ts";
+import { caseFilesProvider } from "../documents/store.ts";   // CS-D1 part 1: the case side's FilesPort
 
 type R = { platform?: StaffContext };
 
@@ -23,4 +24,4 @@ export class CaseDocumentReadsController {
   check(@Req() r: R, @Param("id") id: string) { return this.svc.checkUnchanged(staffOf(r), id); }
 }
 
-export default { controllers: [CaseDocumentReadsController], providers: [CaseDocumentReads] } satisfies Feature;
+export default { controllers: [CaseDocumentReadsController], providers: [caseFilesProvider, CaseDocumentReads] } satisfies Feature;

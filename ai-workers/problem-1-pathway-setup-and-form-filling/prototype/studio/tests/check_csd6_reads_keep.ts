@@ -57,12 +57,13 @@ const tokenOf = async (actorId: string, firmKey = "sample-firm") => {
 const download = (doc: string, actor: string) => fetch(`${BASE}/runtime/documents/${doc}/file`, { headers: { "x-actor": actor } }).then(async (r) => { await r.arrayBuffer(); return r.status; }).catch(() => 0);
 const reads = (doc: string, token: string | null, before?: string) => staff("GET", `/runtime/documents/${doc}/reads${before !== undefined ? `?before=${encodeURIComponent(before)}` : ""}`, token);
 const lineCount = (doc: string, action: string) => Number(sql(`select count(*) from audit_event where entity='case document' and entity_key='${doc}' and action='${action}'`) ?? "-1");
-/** The stored file of a document on this copy (studio/var/isolated-<name>/workspaces/<workspace key>/<path>). Named, never
+/** The stored file of a document on this copy (studio/var/isolated-<name>/front-office-files/<firm id>/<key>, CS-D1 part 1). Named, never
  *  listed: a folder listing beside the pack paths above makes the suite selector tie every acceptance pack to this suite. */
 function storedFile(doc: string): string | null {
-  const root = join(studio, "var", `isolated-${DB.replace(/^xr_studio_/, "")}`, "workspaces"), rel = sql(`select path from case_document where id='${doc}'`);
+  // CS-D1 part 1: the file is in FilesPort (LocalFiles: <copy>/front-office-files/<firm id>/<key>).
+  const root = join(studio, "var", `isolated-${DB.replace(/^xr_studio_/, "")}`, "front-office-files"), rel = sql(`select firm_id || '/' || storage_key from case_document where id='${doc}'`);
   if (!rel) return null;
-  const p = join(root, process.env.STUDIO_WORKSPACE_KEY?.trim() || "demo", rel);
+  const p = join(root, rel);
   return existsSync(p) ? p : null;
 }
 
