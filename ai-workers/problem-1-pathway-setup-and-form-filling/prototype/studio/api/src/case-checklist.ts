@@ -171,7 +171,7 @@ export class CaseChecklists {
     if (!p) fail("That person is not on this case.", HttpStatus.NOT_FOUND);
     return { lines: p!.lines.map((l) => ({ id: l.id, label: l.label, state_words: l.state_words, version: l.version, takes_file: UPLOAD_FROM.includes(l.state) && UUID.test(l.id),
       members: l.set ? l.set.members.map((m) => ({ key: m.key, name: m.name })) : [],
-      files: l.documents.filter((x) => x.current).map((x) => ({ file_name: x.file_name, words: x.scan ? CLIENT_SCAN_WORDS[x.scan] : "Uploaded ✓", removed: x.scan === "QUARANTINED" })) })) };
+      files: l.documents.filter((x) => x.current).map((x) => ({ id: x.id, file_name: x.file_name, words: x.scan ? CLIENT_SCAN_WORDS[x.scan] : "Uploaded ✓", removed: x.scan === "QUARANTINED" })) })) };
   }
 
   /** The derived checklist (nothing stored), as #325, and everyone on the case with their age (C6.14's provider rules). */

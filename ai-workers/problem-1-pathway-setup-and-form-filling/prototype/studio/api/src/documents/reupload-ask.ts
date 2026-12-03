@@ -9,6 +9,9 @@
 // 2. The document row is kept and the line keeps its state (AG-9-21); the scan gate never serves the file (410), and the
 //    checklist says "Removed — infected file" to staff (case-checklist.ts SCAN_WORDS). A line in Received still takes a
 //    new file (UPLOAD_FROM), so the person can answer the ask on their link page.
+// 2b. Only a document on a checklist line is asked for again: the link page offers uploads for lines only, so a
+//    staff upload with no line (Other documents, a letter of invitation) is never asked of the client; staff see the
+//    words on the case (fresh review I-1).
 // 3. The address is the person's own link's (an accepted one first, else the newest live one). A person with no link (the
 //    principal, who has no email address in the case's records) is not emailed: staff read the words on the line.
 // 4. One email per file: the message's idempotency key is the file's id, so a repeated event queues nothing more.
@@ -27,9 +30,10 @@ export const reuploadText = (document: string) =>
 export const reuploadKey = (fileId: string) => `case.document.reupload:${fileId}`;
 
 /** Rule 1: the door's onQuarantined. Answers what it did, for the tests (nothing for a key that is no case document). */
-export async function askAgain(tx: Prisma.TransactionClient, e: FileQuarantined, msg: MessagePort<Prisma.TransactionClient> | undefined, nameOf: (subjectId: string, documentType: string) => Promise<string>): Promise<"asked" | "no-address" | "not-a-case-document" | "no-sender" | "not-sent"> {
-  const doc = await tx.caseDocument.findFirst({ where: { firmId: e.firmId, storageKey: e.key }, select: { subjectId: true, documentType: true } });
+export async function askAgain(tx: Prisma.TransactionClient, e: FileQuarantined, msg: MessagePort<Prisma.TransactionClient> | undefined, nameOf: (subjectId: string, documentType: string) => Promise<string>): Promise<"asked" | "no-address" | "not-a-case-document" | "no-line" | "no-sender" | "not-sent"> {
+  const doc = await tx.caseDocument.findFirst({ where: { firmId: e.firmId, storageKey: e.key }, select: { subjectId: true, documentType: true, checklistLineId: true } });
   if (!doc) return "not-a-case-document";
+  if (!doc.checklistLineId) return "no-line";   // rule 2b
   const links = await tx.personLink.findMany({ where: { subjectId: doc.subjectId, voidedAt: null }, orderBy: [{ sentAt: "desc" }, { id: "desc" }], select: { address: true, acceptedAt: true } });
   const to = links.find((l) => l.acceptedAt) ?? links[0];   // rule 3
   if (!to) return "no-address";

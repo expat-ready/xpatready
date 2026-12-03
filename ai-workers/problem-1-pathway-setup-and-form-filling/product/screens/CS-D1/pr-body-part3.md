@@ -22,7 +22,7 @@ R1.64 (Upload that resumes after a dropped connection), CS-D1 part 3, the last p
 
 ## Done when
 * `tests/journeys/j_64.ts` passes on GitHub (item-proof at the merge) with W7 (the officer's checklist-line upload by screens, offline mid-file, resumed, line Received) and W8 (the partner's upload on the link page by screens on a Pixel 7, offline mid-file, resumed, line Received).
-* A test per door: W7 (STAFF with a line), W8 (CLIENT_LINK); `tests/check_csd1_part3.ts` DW9 and L1-L3 exit 0.
+* A test per door: W7 (STAFF with a line), W8 (CLIENT_LINK); `tests/check_csd1_part3.ts` DW9, L1-L2, SW1 and AA1-AA7 exit 0.
 * Stop after 3 tries on any step, said on this PR.
 
 Mutation: in `api/src/documents/reupload-ask.ts`, `links.find((l) => l.acceptedAt) ?? links[0]` changed to `links[0]` → `check_csd1_part3.ts` AA3 fails (15/16); restored.

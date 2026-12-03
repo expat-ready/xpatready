@@ -176,7 +176,7 @@ function LinkQuestionnaire({ stored, onEnded }: { stored: Stored; onEnded: (word
  *  the platform's upload rail through their own link (door CLIENT_LINK, /api/link/files/uploads, the link's session as the
  *  bearer): a dropped connection pauses and resumes in CS-D2's words, a refusal is the server's own words, a stored file
  *  reads "Uploaded ✓" (the virus check's result is the firm's to read; a removed file asks for it again). Phone first. */
-type LinkLine = { id: string; label: string; state_words: string; version: number; takes_file: boolean; members: { key: string; name: string }[]; files: { file_name: string; words: string; removed: boolean }[] };
+type LinkLine = { id: string; label: string; state_words: string; version: number; takes_file: boolean; members: { key: string; name: string }[]; files: { id: string; file_name: string; words: string; removed: boolean }[] };
 const LINK_UPLOADS = "/api/link/files/uploads";
 function LinkDocuments({ stored, onEnded }: { stored: Stored; onEnded: (words: string | null) => void }) {
   const q = useQuery({ queryKey: ["link", "documents", stored.session], queryFn: () => linkApi<{ lines: LinkLine[] }>("/documents", {}, stored.session), retry: false });
@@ -212,7 +212,7 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   return (
     <li className="px-4 py-3 text-sm" data-link-line={l.id}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3"><p className="font-medium [overflow-wrap:anywhere]">{l.label}</p><Pill><span data-link-line-state>{l.state_words}</span></Pill></div>
-      {l.files.map((f) => <p key={f.file_name} className={f.removed ? "mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-[13px] text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : "kept"}>{f.file_name} · {f.words}</p>)}
+      {l.files.map((f) => <p key={f.id} className={f.removed ? "mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-[13px] text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : "kept"}>{f.file_name} · {f.words}</p>)}
       {l.takes_file ? <>
         <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-link-upload-input
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) start(f); }} />
