@@ -44,11 +44,19 @@ On success the toast says "Refunded CAD 100.00 from trust to Client B. Still hel
 
 Rules settled: the client's own money only, per case or before a case (AG-6-60 r1, r4); the amount at most what that place holds (AG-6-23, the server's `refundTrust`, unchanged); reason, reference and method required, never card, never a later date (AG-6-23; FO-7t part 2's route); "Refunding to someone other than the payer" needs a reason (concept (e)); the same reference and an uncleared cheque ask first (FO-7t part 3, Lead 29's ruling (b)); only two ways out of trust (P-603). Not a Completes line: R1.58 still needs parts 1d, 2, 3 and FO-7m.
 
-MUTATIONS
+Mutation: an answer outlives a changed refund (refund-to-client.tsx's `edit` no longer clears the answers) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; R6 pass red: CAD 50.00 of an uncleared cheque refunded without asking)
+Mutation: the panel's limit removed (`chosen && p.cents > most` never true) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; R4 fail and R8 fail red: the server's "Only … is available." instead of the panel's "up to")
+Mutation: no answer or a 5xx says "Not refunded." (`setUnsure(true)` replaced) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; the walk stops red at R6's wait for "could not confirm" after an aborted request)
+Mutation: "Someone else" not sent (the `payee` line removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; R7 pass red: no payee name or reason in the database)
+Mutation: a case refund sent as money before a case (the `caseId` line removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; R8 pass and R8 fail red)
+Mutation: "Refund to client…" shown without agent/refund:create (party.tsx's key check removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; R1 fail red: the Case Officer gets the button)
+Mutation: "Record anyway" sends no `duplicateOf` (the line removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; after R5 fail the confirm is asked again and the walk stops red at its wait for the success words)
+Mutation: "Refund anyway" sends no `unclearedAcknowledged` (the line removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; after R6 fail the confirm is asked again and the walk stops red at its wait)
 
 **Checks and results** (isolated copy `fo7s3c` on :4756, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
 * `tsx studio/tests/check_fo7s3c_refund_browser.ts 4756 xr_studio_fo7s3c`: 27/27, exit 0.
 * `tsc --noEmit` web: exit 0.
+* Mutations: each of the eight above was applied alone, the named test run on the same isolated copy (the web rebuilt by `isolated.sh`), and the file put back. All eight exit 1.
 
 Explainer
 * What changed: a person who may record refunds can now give trust money back to the client from the client's Money page, from a case's money or from the money held before a case. It's the second and last way money leaves trust on screen.
