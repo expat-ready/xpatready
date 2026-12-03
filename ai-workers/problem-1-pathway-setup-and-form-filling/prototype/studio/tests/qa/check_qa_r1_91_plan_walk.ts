@@ -69,4 +69,4 @@ try {
   const inv = await api(ot, "GET", "/platform/billing/invoices"), invC = await api(ct, "GET", "/platform/billing/invoices");
   ok(`${W} U4: the Owner reads invoices; a Case Officer is refused`, inv.status === 200 && invC.status === 403, { o: inv.status, c: invC.status });
 } finally { await browser.close(); }
-summary();
+process.exitCode = summary() ? 1 : 0;

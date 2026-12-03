@@ -184,4 +184,4 @@ try {
   sql(`update platform_plan set seats_limit = ${plan[1]} where id = '${plan[0]}'`);
   await browser.close();
 }
-summary();
+process.exitCode = summary() ? 1 : 0;
