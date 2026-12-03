@@ -151,6 +151,15 @@ try {
   const noKey = await text(pn, "[data-change-off]");
   ok("R1.91-2 BR-7 fail (no Stripe key, review Important 4, break m6/m8): on a copy with no key Change plan is off and says plan changes need our billing provider, not set up on this server (no panel guessing the period)", /not set up on this server\. Nothing was changed\./.test(noKey ?? "") && await pn.locator("[data-change-plan]").isDisabled() && planOf() === "team", { noKey });
   await pn.context().close();
+  // Copilot (PR #4781): Change plan stays off until the change state (the period) has loaded, so the panel never opens on a guess.
+  const ph = await newPage(tO); let release: () => void = () => {}; const held = new Promise<void>((r) => { release = r; });
+  await ph.route("**/api/platform/billing/change-plan", async (r) => { if (r.request().method() === "GET") await held; await r.fallback(); });
+  await ph.goto(`${BASE}/settings/billing`); await ph.locator("[data-change-plan]").waitFor({ timeout: 30_000 });
+  const offWhileLoading = await ph.locator("[data-change-plan]").isDisabled();
+  release(); await ph.waitForLoadState("networkidle");
+  const onWhenLoaded = await ph.locator("[data-change-plan]:enabled").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  ok("R1.91-2 BR-1 pass/fail (Copilot, #4781): Change plan is off while the period is still loading, and on once it has", offWhileLoading && onWhenLoaded, { offWhileLoading, onWhenLoaded });
+  await ph.context().close();
   const p = await newPage(tO); await visit(p);
   ok("R1.91-2 BR-1 pass: the Owner sees Change plan, on (an active firm, nothing booked)", await p.locator("[data-change-plan]").isEnabled());
 
@@ -302,7 +311,8 @@ try {
   await p.getByRole("dialog", { name: "Change plan" }).waitFor();
   await p.keyboard.press("Escape");
   await p.getByRole("dialog", { name: "Change plan" }).waitFor({ state: "detached" });
-  const back = await p.evaluate(() => document.activeElement?.hasAttribute("data-change-plan") ?? false);
+  // Focus comes back a frame after the dialog leaves (Radix): wait for it (up to 3 s) rather than read it at once.
+  const back = await p.waitForFunction(() => document.activeElement?.hasAttribute("data-change-plan") ?? false, null, { timeout: 3_000 }).then(() => true, () => false);
   ok("R1.91-2 keyboard: Enter opens the panel, Escape closes it, focus returns to Change plan", back);
   const axeOut: Record<number, unknown> = {};
   for (const w of [400, 1024, 1440]) {

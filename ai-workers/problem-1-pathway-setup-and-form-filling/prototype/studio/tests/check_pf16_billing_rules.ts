@@ -330,6 +330,12 @@ try {
   stripe.subs.set("sub_f1", { ...stripe.subs.get("sub_f1")!, priceId: "price_teamMonth", unitAmount: 10_000, interval: "month" });
   const sameFew = await preview("pf16-yfew", "year"), sameMany = await preview("pf16-ymany", "year");
   ok("R1.91-2 pass/fail (P-897): same year's cost, fewer seats, monthly → yearly → at the renewal, nothing due; same cost, more seats → now", sameFew.kind === "renewal" && sameFew.amountDueNowCents === 0 && sameMany.kind === "now", { few: sameFew.kind, many: sameMany.kind });
+  // Review round 3 Nit 1: equal seats are not lower (a `<=` would book it). Unlimited seats cannot occur: seats_limit is NOT NULL.
+  const teamSeats = sql(`select seats_limit from platform_plan where id = '${TEAM}'`);
+  sql(`insert into platform_plan (id, code, name, seats_limit, stripe_yearly_price_id) values (gen_random_uuid(), 'pf16-yeq', 'Year equal (Sample)', ${teamSeats}, 'price_yearEven')`);
+  const sameEq = await preview("pf16-yeq", "year");
+  ok("R1.91-2 fail (P-897, review round 3 Nit 1): same year's cost with as many seats (" + teamSeats + ") → now, not booked", sameEq.kind === "now" && sameEq.amountDueNowCents > 0, { eq: sameEq.kind });
+  sql(`update platform_plan set active = false where code = 'pf16-yeq'`);
   sql(`update platform_plan set active = false where code in ('pf16-yfew', 'pf16-ymany')`);
   await setSub("ACTIVE", 15);
   stripe.subs.set("sub_f1", { ...stripe.subs.get("sub_f1")!, status: "past_due" });

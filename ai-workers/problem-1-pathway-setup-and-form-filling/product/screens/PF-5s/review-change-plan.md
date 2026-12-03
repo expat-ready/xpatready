@@ -125,3 +125,49 @@ Diff only (P-277, REVIEW.md round 2): `git diff 1b2efb718..b79e53fbc1d9be0b060d6
 Journey 10 (the demo with no Stripe key) now holds: Change plan is off, with the words above. Journey 3 holds with the orphan booking at the API (I3). The other journeys are unchanged, and both checks pass. Scores that change: Error recovery ½ → 1 (I3) and Trust and sources ½ → 1 (I4). Speed stays ½ (no LCP measured). **9.5 / 10, pass.**
 
 Verdict round 2: Approve at b79e53fbc1d9be0b060d670c90afed96e6086e64
+
+## Round 3 (diff only, 93831e1bd)
+Diff only (P-277 and P-293: a push after Approve gets a diff-only review and counts as a round): `git show 93831e1bd999dc52925dbbbd4fa51488264a9127`, 3 Dec, checked against P-897 (founder, 3 Dec: a same-price plan with fewer seats is a downgrade, effective at the period's end). Nothing raised outside that diff. **Process:** I found no `Lead allows round 3:` line in the repository at this SHA (the PR body asks for one, item 1). This verdict counts only once the Lead has written that line (REVIEW.md §6).
+
+**0 Important, 1 Nit, 0 Pre-existing.**
+
+### What I ran
+* API check `check_pf16_billing_rules.ts` at HEAD: **56 passed, 0 failed**. The builder ran the browser check at 30/30. My own browser runs at :4437 were mixed up by the builder's uncommitted edits to `billing-page.tsx` and the browser test, which appeared during my run. So I count from them only the pure `whatHappens` assertion, which runs in Node.
+* **Mutations** (one at a time; I restored each file with `git checkout`; the builder's uncommitted files were not touched):
+
+| Mutation | Result | Caught |
+|---|---|---|
+| seat clause dropped, `return a < b` (service.ts:93) | API 55/56 | yes |
+| any equal price counts as lower, `a === b \|\| …` (service.ts:93) | API 55/56 | yes (the "more seats → now" half) |
+| `to.seatsLimit < fromSeats` → `<=` (equal seats count as fewer) | API 56/56 | **no** (Nit 1) |
+| `to.seatsLimit !== null` guard → `true` (an unlimited target counts as fewer, because JS gives `null < 5` as true) | API 56/56 | **no** (Nit 1) |
+| panel: `\|\| (toYear === fromYearlyCents && fewer)` dropped (plan-change-contract.ts:59) | P-897 `whatHappens` assertion fails | yes |
+| panel: `seats.to < seats.from` → `<=` | that assertion passes | **no** (Nit 1) |
+
+### Correctness (checked and sound)
+* Seat comparison (`service.ts:93`, `plan-change-contract.ts:58`):
+  * Target unlimited (null): not lower. The `!== null` guard does this, and it matters, because `null < n` is true in JS.
+  * Current unlimited and target limited: lower.
+  * Equal seats: not lower.
+  * More seats: not lower.
+  * A strictly lower price is still lower whatever the seats.
+
+  This matches P-897. `fromSeats` is `sub.plan.seatsLimit`, our record's current plan, which is loaded by `include: { plan: true }` (`service.ts:49`). `to` is the whole plan row, so it has `seatsLimit`.
+* Nothing else changes behaviour. The server change reaches only the monthly → yearly branch (`service.ts:77`); the same-period branch and the trial and repair kinds are unchanged. The panel change only adds the limits line when the year's cost is equal and the target has fewer seats; amounts are not touched. If the plan list has not loaded, `fromYearly` is null and the line already showed before this change. The `.ts` import is allowed by both tsconfigs (`allowImportingTsExtensions`).
+* SA-3-59 vs P-897 (out of scope; I checked only whether this diff makes it worse): **it does not.**
+  * Before this diff, a same-price monthly → yearly move with fewer seats was `now`, so the smaller plan, and its seat limit, applied at once.
+  * Now it is booked for the renewal. The PF-15b `least(...)` (`migration.sql:179`) applies the same seat limit from booking, but the price and features wait for the renewal.
+  * For same-period same-price moves (already booked before), `least(...)` already applied the lower limit with no warning. The panel's limits line now tells the truth there.
+  * Whether P-897 should end the limits-from-booking rule is still the founder's question (PR body item 2).
+
+### Findings
+1. **Nit 1: P-897's seat edges are not tested. Bug class: test gap (boundary).** The edges are equal seats, an unlimited target (null) and an unlimited current plan. Files: `service.ts:93`, `plan-change-contract.ts:58`, tests `check_pf16_billing_rules.ts:327-333` and `check_pf16_plan_change_browser.ts:192-195`. The `<=` and dropped-null-guard mutations above pass. An unlimited target booked for the renewal would wrongly delay a same-price raise in seats and show a false limits line. **Fix:** add three cases to the API check: same cost with the same seats → `now`; with `seats_limit` null → `now`; from an unlimited current plan to a limited one → `renewal`. Add the same three as `whatHappens` assertions.
+
+### Journey test (reviewer role, diff only)
+In the journey where the Owner changes plan (monthly → yearly, same price, fewer seats), the Owner now sees "Changes on <renewal>… nothing is charged now" and the limits line. Before, they were charged at once. No other journey changes. **9.5 / 10, pass** (unchanged from round 2).
+
+Verdict round 3: Approve at 93831e1bd999dc52925dbbbd4fa51488264a9127 (it counts once the Lead's `Lead allows round 3:` line exists)
+
+### Builder's answer to round 3 (3 Dec)
+* Nit 1: added `R1.91-2 fail (P-897, review round 3 Nit 1)` (same year's cost with as many seats → now); the `<=` mutation now fails it (56/57), restored 57/57. Unlimited seats cannot occur: `platform_plan.seats_limit` is NOT NULL (the insert is refused), so there is no test for them; the null guard stays as a defence.
+* Also in the same push, outside round 3's diff: Copilot's finding (Change plan off until the change state loads, a pass/fail browser line) and the keyboard line waiting for focus to come back (it read focus a frame early in 2 of 8 runs).

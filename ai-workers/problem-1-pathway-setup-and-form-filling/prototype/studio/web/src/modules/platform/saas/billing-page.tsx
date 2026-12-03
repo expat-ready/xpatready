@@ -135,7 +135,7 @@ function Summary() {
   // One primary per role (BR-8, BIC-11): the Owner's is the portal; an Admin's is the card.
   const portalButton = canPortal ? <Button onClick={start("portal")} busy={leaving === "portal"} disabled={!!leaving} data-stripe="portal">Manage plan and billing</Button> : null;
   const off = canChange ? offReason(b, st.data ?? null, st.isError ? refusal(st.error, "We couldn't read your plan's billing. Try again.") : null) : null, booked = canChange && st.data ? bookedLine(st.data, b.plan.code) : null;
-  const changeOpen = canChange && b.status !== "ENDED" ? <Button ref={changeButton} variant="outline" onClick={() => { setChangeNote(null); setChanging(true); }} disabled={!!off || !!leaving} data-change-plan>Change plan</Button> : null;
+  const changeOpen = canChange && b.status !== "ENDED" ? <Button ref={changeButton} variant="outline" onClick={() => { setChangeNote(null); setChanging(true); }} disabled={!!off || !!leaving || !st.data} data-change-plan>Change plan</Button> : null;
   const cardButton = canCard ? <Button variant={canPortal ? "outline" : "default"} onClick={start("card")} busy={leaving === "card"} disabled={!!leaving} data-stripe="card">{cardLabel(b)}</Button> : null;
 
   return (
