@@ -2,7 +2,7 @@
 
 First line: no migration, no API change. Web only: one new panel and one line on the client's Money page.
 
-**Stacked on #4659.** This branch merges #4659's approved head (58bae98d0), because the panel reads `duplicateOf` and `availableMinor` from a refusal, and only #4659 adds them to `problemOf` (`front-office/sales/contract.ts`). Until #4659 merges, this PR's diff shows its files too. Once #4659 is on main, a merge of main leaves only part 1c's four files.
+**Built on #4659 (merged).** The panel reads `duplicateOf` and `availableMinor` from a refusal, which #4659 added to `problemOf` (`front-office/sales/contract.ts`); main is merged in, so this diff holds only part 1c's files.
 
 **What a person can now do.** On a client's Money page, under each currency's trust ledger, a person holding `agent/refund:create` sees "Refund to client…" while the client holds money in that currency. The right panel asks:
 * where the money is held: a case or "Before a case", each with its amount; one place is chosen for them;
