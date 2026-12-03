@@ -1,5 +1,5 @@
 -- PF-115 part 1 rollback (not a migration). In one transaction, after the code using this table is rolled back:
---   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261203060000_platform-settings-registry__pf115_registry/rollback.sql
+--   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261203060000_shared__pf115_registry/rollback.sql
 -- Every setting's versions are dropped with the table (PF-116 then has no auto-logout policy to read: roll it back first).
 DROP TABLE "plat_setting_version";
 DROP FUNCTION plat_setting_version_kept();
@@ -20,4 +20,4 @@ BEGIN
   FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I ENABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   FOREACH t IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t); END LOOP;
 END $$;
-DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261203060000_platform-settings-registry__pf115_registry';
+DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261203060000_shared__pf115_registry';

@@ -15,7 +15,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
-const NEW = "20261203060000_platform-settings-registry__pf115_registry";
+const NEW = "20261203060000_shared__pf115_registry";
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const DB = `xr_studio_pf115_${process.pid}`, EMPTY = `xr_studio_pf115_empty_${process.pid}`;
@@ -158,9 +158,10 @@ try {
     abs1441: await call(base, "PUT", L, { token: ownerT2, body: { value: { idleMinutes: 60, absoluteMinutes: 1441, mode: "ENFORCED" }, reason: "Sample" } }),
     notBelow: await call(base, "PUT", L, { token: ownerT2, body: { value: { idleMinutes: 120, absoluteMinutes: 120, mode: "ENFORCED" }, reason: "Sample" } }),
     mode: await call(base, "PUT", L, { token: ownerT2, body: { value: { idleMinutes: 30, absoluteMinutes: 600, mode: "OFF" }, reason: "Sample" } }),
+    extra: await call(base, "PUT", L, { token: ownerT2, body: { value: { idleMinutes: 30, absoluteMinutes: 600, mode: "ENFORCED", foo: 1 }, reason: "Sample" } }),
   };
-  ok("PF-115 fail (SA-12-28): staff.auto_logout with an idle of 0, an absolute of 1,441, an idle not below the absolute or an unknown mode → 422 naming the field; no version is written",
-    field422(lo.idle0, "value.idleMinutes") && field422(lo.abs1441, "value.absoluteMinutes") && field422(lo.notBelow, "value.idleMinutes") && field422(lo.mode, "value.mode")
+  ok("PF-115 fail (SA-12-28): staff.auto_logout with an idle of 0, an absolute of 1,441, an idle not below the absolute an unknown mode or an unknown field inside the value → 422 naming the field (value.foo, review n7); no version is written",
+    field422(lo.idle0, "value.idleMinutes") && field422(lo.abs1441, "value.absoluteMinutes") && field422(lo.notBelow, "value.idleMinutes") && field422(lo.mode, "value.mode") && lo.extra.body?.fields?.["value.foo"] === "This field is not allowed here."
     && sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`) === "1", Object.fromEntries(Object.entries(lo).map(([k, r]) => [k, [r.status, r.body?.fields]])));
   const loOk = await call(base, "PUT", L, { token: ownerT2, body: { value: { idleMinutes: 30, absoluteMinutes: 600, mode: "ENFORCED" }, reason: "Sample: shorter" } });
   ok("PF-115 pass: a valid auto-logout change (30, 600, ENFORCED) is version 2 and get returns it",

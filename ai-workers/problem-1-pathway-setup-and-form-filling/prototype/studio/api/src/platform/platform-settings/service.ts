@@ -1,7 +1,7 @@
 // PF-115 part 1 (R1.115; SA-12-17, SA-12-19, SA-12-27, SA-12-28, SA-7-10): ExpatReady's platform settings registry.
 // The security settings, typed, checked on write, versioned and global only. Each key has a zod schema; a change is a new
 // version checked by it; the newest version is the value; versions are never changed or deleted (the database refuses it:
-// migration 20261203060000_platform-settings-registry__pf115_registry). Consumers read through PlatformSettingService.get
+// migration 20261203060000_shared__pf115_registry). Consumers read through PlatformSettingService.get
 // (SA-12-19). Only system/platform-config:manage (the Platform Owner) changes or reverts a setting, after a step-up and with
 // a reason (the guard checks the key and the step-up: routes.ts); system/platform-config:view reads them. No firm route
 // or key reaches the registry.
@@ -94,7 +94,12 @@ export class PlatformSettingService {
         // Parsed under its own name, so each field is named from `value` (value, value.0, value.idleMinutes).
         // Review n1: each field in the schema's own words (plainIssue keeps a message set on the schema; others get the one rule's).
         const v = isKey(key) ? z.object({ value: PLATFORM_SETTINGS[key].schema }).safeParse({ value: b.data.value }, { error: plainIssue }) : null;
-        if (v && !v.success) for (const i of v.error.issues) { const k = i.path.map(String).join(".").slice(0, 64); if (!Object.hasOwn(fields, k) && Object.keys(fields).length < 20) fields[k] = i.message; }
+        // Review n7: an unknown field inside the value is named on its own (value.foo), as fieldsOf names one.
+        const put = (k: string, m: string) => { if (!Object.hasOwn(fields, k) && Object.keys(fields).length < 20) fields[k.slice(0, 64)] = m; };
+        if (v && !v.success) for (const i of v.error.issues) {
+          if (i.code === "unrecognized_keys") for (const u of i.keys) put([...i.path, u].map(String).join("."), "This field is not allowed here.");
+          else put(i.path.map(String).join("."), i.message);
+        }
         if (b.data.value === undefined) fields.value = "Give the new value.";
       }
       if (!line.reason && !fields.reason) fields.reason = `This needs a written reason (up to ${REASON_MAX} characters).`;

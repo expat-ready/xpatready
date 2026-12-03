@@ -306,7 +306,7 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
     // PF-113 part 1's migration (20261202233700_shared__pf113_maintenance; SA-12-20, SA-12-22): the team's key, the Platform Owner only
     // (Sample: neither SA-06 v3.15 nor SA-07 v2.17 Appendix A names a holder).
     ["system/maintenance-mode:toggle", "(Sample, no Appendix A row) Turn platform-wide maintenance mode on or off", [Own]],
-    // PF-115 part 1's migration (20261203060000_platform-settings-registry__pf115_registry; SA-12-27: "Any other staff role can
+    // PF-115 part 1's migration (20261203060000_shared__pf115_registry; SA-12-27: "Any other staff role can
     // at most view them"): manage for the Platform Owner, view for every staff role (Sample: Appendix A names no key).
     ["system/platform-config:manage", "(Sample, no Appendix A row) Change or revert a platform security setting", [Own]],
     ["system/platform-config:view", "(Sample, no Appendix A row) View the platform security settings", [Own, Adm, Sup, Bil, "platform-content-publisher", Aud]],

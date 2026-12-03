@@ -4,7 +4,7 @@
 // firm_id: a firm never reaches them). Each change is a new version; the newest version is the value; a version is never
 // changed or deleted. The key's zod schema (api/src/platform/platform-settings/service.ts) checks each value on write.
 // Rules Prisma cannot say (write-once, versions numbered 1, 2, 3 … per key, the key shape, the wall that closes the table to
-// a firm's session, the go-live seed) are in the migration 20261203060000_platform-settings-registry__pf115_registry.
+// a firm's session, the go-live seed) are in the migration 20261203060000_shared__pf115_registry.
 
 /// One version of one platform setting. Insert-only.
 model PlatSettingVersion {
