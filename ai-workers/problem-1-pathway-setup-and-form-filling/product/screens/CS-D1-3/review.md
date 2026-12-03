@@ -94,3 +94,58 @@ Report: `journey-test-reviewer-2026-12-03.md` next to this file.
 A real screen reader; an intended user's unaided walk (D17, D20); the actual email delivery (outbox QUEUED only; the demo inbox shows link emails only); 200 % zoom.
 
 Reviewer: Changes c2e607632511ec226071baaf0f88c59fb8c14bd3
+
+---
+
+# Round 2 (diff only: `git diff c2e607632..00a0ebdd1`, REVIEW.md §6.2, P-277)
+
+Reviewer (did not build it), 3 Dec 2026. Head **00a0ebdd1bd0f4b620bd2a89b0696814c8a3d012**. Only the four changed code files
+were read (`reupload-ask.ts`, `checklist.tsx`, `check_csd1_part3.ts`, `j_64.ts`); nothing outside that diff is raised.
+
+**1 Important, 0 Nit, 0 Pre-existing** (new in this round; P-1 from round 1 stays with the tech lead)
+
+## Round-1 findings
+* **I-1 fixed, root cause.** `api/src/documents/reupload-ask.ts:40-49`: the send and the type's name run inside `SAVEPOINT
+  case_reupload_ask`; any throw is `ROLLBACK TO SAVEPOINT`, logged and answered "not-sent", so the scan job's transaction goes on to
+  write QUARANTINED and the Owners' notice. Checked:
+  * `tests/check_csd1_part3.ts` on my own fresh copy (:4474, `isolated.sh csd1r2`, stopped after): **19/19**. The new DW9 real-transaction
+    check fails without the savepoint (a `select 1/0` leaves the PostgreSQL transaction aborted, so askAgain throws).
+  * My own probe in a real Prisma interactive transaction on PostgreSQL (adapter-pg, copy :4475): a write before askAgain, a write
+    and `pg_advisory_xact_lock` inside the send, then (a) a plain throw, (b) a SQL error, (c) no error, then a write after. Result:
+    (a) and (b) answer `not-sent` and commit `before` and `after` with the send's write undone; (c) answers `asked` and commits all three.
+    The savepoint really isolates the failure, Prisma's error included, and the advisory lock taken after it is released by the rollback.
+  * Same pattern already used in `front-office/booking-seed.ts:105-112`. The SAVEPOINT text is constant (no input in raw SQL).
+  * **No personal data in the log:** `logPort.error` reduces the error to its class, code and stack frames, never its message
+    (`observability/log.ts` LogPort.error, `redact.ts` safeError), and the only field is `firmId` (an id). Seen in my run:
+    `{"event":"case_reupload_ask_failed","firmId":"…","error":{"errorName":"PrismaClientKnownRequestError","code":"P2010","frames":[…]}}`.
+    No address, document name or file name.
+* **I-2 fixed on the main path; the fix adds a focus loss (I-3 below).** `web/src/runtime/checklist.tsx:179-181, 213, 222`. My keyboard walk
+  at 1440 (Enter on ⋯, Upload a file…, Enter): focus lands on the card's first field, inside `[data-line-sign-in]`. j_64 on my fresh copy
+  (:4475): **25/25**; its new W7 focus check fails without the change (focus would be on ⋯). **W6 is untouched:** it walks the
+  "Other documents" Add button and its own `[data-other-sign-in]` card, not this menu; it passed. **Other menu actions:** Escape on the
+  open menu still returns focus to ⋯ (walked); Request does not set `signingIn`, so its focus return is unchanged.
+* **N-1 fixed** (`reupload-ask.ts:24`: "A file for your application", "with the upload button next to"). **N-2 partly fixed**:
+  `j_64.ts:302-303` now asserts Received on screen; the rest left by the builder, accepted (a Nit). **N-3 left** with a reason, accepted:
+  idempotency on the key is MessagePort's own tested contract (PF-19b, "Message port").
+
+## New finding
+**I-3 Important: choosing Upload again while the sign-in is already open loses focus to the page body** (bug class: focus lost;
+WCAG 2.4.3; BIC-20). Not a fix of a root cause elsewhere: this diff adds it. `checklist.tsx:181` sets `signingIn` and `setAsked(true)`, and
+`:222` then prevents the menu's focus return. But the focus move at `:180` runs only when `asked` or `token` *changes*. When the card is
+already showing, `asked` is already true, so nothing takes focus. My walk: card open, Tab to ⋯, Enter, "Upload a file…", Enter: focus is on
+**BODY**; the next Tab goes to "Cases home" at the top of the page. Before this diff focus returned to ⋯. The card's own words invite this
+step ("Once signed in, choose Upload again"). Fix: in `choose`, when `asked` is already true, focus the card directly (or move focus from
+the menu's `onCloseAutoFocus` when `signingIn` is set, instead of only preventing it). Test: in j_64 W7, open the menu a second time with the
+card shown, choose Upload, and assert focus is inside `[data-line-sign-in]` (fails today).
+
+## Journey score (reviewer, the one score for this check): **9/10**, pass, no 0
+Round 2 section in `journey-test-reviewer-2026-12-03.md` next to this file.
+
+## Questions
+* None new. The round-1 questions (multipart routes row, Done-when file names) stay with the Lead.
+
+## Verdict
+**Block** (REVIEW.md §6.3: an Important open after round 2 is a Block; the tech lead decides). The only item to fix: **I-3** (the one-line
+focus fix and its j_64 check). I-1, I-2 (main path), N-1 are fixed; N-2, N-3 left with reasons accepted.
+
+Reviewer: Block 00a0ebdd1bd0f4b620bd2a89b0696814c8a3d012

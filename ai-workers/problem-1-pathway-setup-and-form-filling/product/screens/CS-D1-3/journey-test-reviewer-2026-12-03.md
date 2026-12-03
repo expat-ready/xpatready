@@ -57,3 +57,21 @@ the email's words to the button (N-1).
 ## Could not test
 A real screen reader; 200 % zoom; an intended user's unaided walk (D17/D20 stay with the founder); a real email delivery; the
 dropped connection on my copy (relied on the builder's W7/W8).
+
+## Round 2 (head 00a0ebdd1bd0f4b620bd2a89b0696814c8a3d012, diff since c2e607632 only)
+Own fresh copies :4474 (`csd1r2`) and :4475 (`j64r2`), both stopped after; headless Chrome via `launch-options.cjs`.
+* J1 again, keyboard only at 1440: Enter on ⋯ › Upload a file… → focus lands on the card's first field (I-2 fixed). Escape on the menu
+  → focus back on ⋯. **Card already showing, ⋯ › Upload a file… again → focus on BODY; the next Tab is "Cases home"** (review I-3).
+* J3 again by suite: 19/19; the re-upload email now says "with the upload button next to …" (N-1 fixed). A send that fails (plain
+  throw or SQL error) leaves the transaction committing without the email row (my probe; review I-1 fixed).
+* Builder journeys j_64: 25/25 on my copy, twice (W6 keyboard Add path unaffected).
+
+| Criterion | R1 | R2 | Evidence |
+|---|---|---|---|
+| Next step obvious | ½ | 1 | Focus lands in the sign-in; the email names the button the page shows |
+| Plain words | ½ | 1 | N-1 fixed |
+| Feedback and state | ½ | ½ | Stale "Checking for viruses…" and double "Uploaded ✓" left (N-2) |
+| Accessibility and screen sizes | ½ | ½ | Main path fixed; focus lost on Upload chosen again with the card open (I-3) |
+| Others (task, data, recovery, speed, visual, trust) | 6 | 6 | Unchanged from round 1 |
+
+**9/10, pass (no 0).** To raise it: fix I-3; refetch while a file is scanning (N-2).

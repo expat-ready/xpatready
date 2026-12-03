@@ -288,6 +288,10 @@ try {
   // Review I-2 (WCAG 2.4.3): focus moves into the sign-in card when it shows, so a keyboard user lands on it.
   const focusIn7 = await p7.waitForFunction((sel) => !!document.activeElement?.closest(sel), `${row7} [data-line-sign-in]`, { timeout: 5_000 }).then(() => true, () => false);
   ok("R1.64 W7: the line's sign-in takes focus when it shows (a keyboard user lands on it)", focusIn7, await p7.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+  // Review I-3 (round 2): Upload chosen again while the card shows: focus goes into the card, never to the page body.
+  await p7.locator(`${row7} [data-line-menu]`).click(); await uploadItem().click();
+  const focusAgain7 = await p7.waitForFunction((sel) => !!document.activeElement?.closest(sel), `${row7} [data-line-sign-in]`, { timeout: 5_000 }).then(() => true, () => false);
+  ok("R1.64 W7: Upload chosen again while the sign-in shows puts focus back in the card (never the page body)", focusAgain7, await p7.evaluate(() => document.activeElement?.tagName));
   await card7.getByLabel("Firm key").fill("sample-firm"); await card7.getByLabel("Work email").fill(emailOf(OFFICER));
   await card7.getByRole("button", { name: "Sign in" }).click(); await card7.waitFor({ state: "detached", timeout: 30_000 });
   const doc7 = bigPdf(6 * MB, "w7"), files7b = fileRows();

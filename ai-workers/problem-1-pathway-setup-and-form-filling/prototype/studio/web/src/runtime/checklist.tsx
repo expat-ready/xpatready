@@ -177,8 +177,10 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
   };
   // Review I-2 (WCAG 2.4.3): when the sign-in opens, the menu must not hand focus back to ⋯ (the card takes it).
   const signingIn = React.useRef(false), signInBox = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => { if (asked && !token) requestAnimationFrame(() => signInBox.current?.querySelector<HTMLElement>("input, button")?.focus()); }, [asked, token]);
-  const choose = (m: string | null) => { member.current = m; if (!staffToken()) { signingIn.current = true; setAsked(true); return; } file.current?.click(); };
+  // Review I-3 (round 2): also when the card is already showing and Upload is chosen again (no state change then).
+  const focusCard = () => requestAnimationFrame(() => setTimeout(() => signInBox.current?.querySelector<HTMLElement>("input, button")?.focus(), 0));
+  React.useEffect(() => { if (asked && !token) focusCard(); }, [asked, token]);
+  const choose = (m: string | null) => { member.current = m; if (!staffToken()) { signingIn.current = true; setAsked(true); focusCard(); return; } file.current?.click(); };
   React.useEffect(() => { if (token && asked) { setAsked(false); back(); } }, [token, asked]);   // signed in: focus back on ⋯, Upload again
   const currents = l.documents.filter((d) => d.current), current = currents[0], earlier = l.documents.length - currents.length;
   const item = "flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-surface";
