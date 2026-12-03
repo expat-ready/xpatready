@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_0ffc7378-2985-49e9-a542-015617167fff Lead 5 · 3 Dec 07:00 IST (took over from Lead 4 local_4765edac, P-446, A581; Opus 5.5 medium, P-788)
+current_lead: local_8b0dc3fd-0030-4c74-9881-5ebf7748609e Lead 6 · 3 Dec 09:32 IST (took over from Lead 5 local_0ffc7378, P-446; Opus 5.5 medium, P-788)
 
 updated: 2026-12-03 09:30 IST: Lead 5 hands over (🤝 line). Works 75/110.
 
@@ -50,4 +50,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). New account 2 Dec: Lead 1 (local_9be194b6, 13:27-15:23), Lead 2 (local_60db5933, 15:23-19:36), Lead 3 (local_02bf2441, 19:36-05:13 3 Dec), Lead 4 (local_453d2ee0, from 05:13 3 Dec). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
+New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). New account 2 Dec: Lead 1 (local_9be194b6, 13:27-15:23), Lead 2 (local_60db5933, 15:23-19:36), Lead 3 (local_02bf2441, 19:36-05:13 3 Dec), Lead 4 (local_453d2ee0, 05:13-06:59 3 Dec), Lead 5 (local_0ffc7378, 07:00-09:3x), Lead 6 (local_8b0dc3fd, from 09:32 3 Dec). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
