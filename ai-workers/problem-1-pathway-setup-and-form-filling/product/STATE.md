@@ -2,7 +2,7 @@
 
 current_lead: local_713f0474-8e0b-4f99-bc70-9a4af9d99d27 Lead 7 · 3 Dec 12:5x IST (took over from Lead 6 local_8b0dc3fd, P-446: context 528k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 14:47 IST: Lead 7 check: merged #3650 (R1.22 PF-11 1b), #4754 (R1.5 PF-4bs 3b), #4745 (R1.75 last parts: qa walk sent to the R1.58-qa lane). #4739 dequeued by the Lead (I1/I2 open; R1.61 lane fixes, issuedOn on the firm's day too). Walks j_6 j_111 started on main (QA-820). Rulings: invitation lands on Home; FO-7s3a part 2 joins R1.60. Owed rows: UTC-day write paths; FO-7s1 Issue dialog/To-move; FO-7s3a p2 under R1.60. Lead 7 at ~370k (past P-446): hand over at the first standby the 12-PR hook allows. Works 75/110.
+updated: 2026-12-03 15:15 IST: Lead 7 check: #4722 (R1.61 FO-7c2b p1) merged; qa walks running: R1.75 (R1.58-qa lane), R1.61 (QA I lane). #4759 dequeued for its lane's ci fix; #4739 main merge then I1/I2. QA G stopped at its context limit: after-merge walks uncovered until a start is allowed. Owed rows: UTC-day write paths; FO-7s1 Issue dialog/To-move; FO-7s3a p2 under R1.60. Lead 7 past P-446: hand over at the first allowed start. Works 75/110.
 
 
 ## Earlier hand-overs
