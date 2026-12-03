@@ -2,7 +2,7 @@
 
 current_lead: local_713f0474-8e0b-4f99-bc70-9a4af9d99d27 Lead 7 · 3 Dec 12:5x IST (took over from Lead 6 local_8b0dc3fd, P-446: context 528k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 15:15 IST: Lead 7 check: #4722 (R1.61 FO-7c2b p1) merged; qa walks running: R1.75 (R1.58-qa lane), R1.61 (QA I lane). #4759 dequeued for its lane's ci fix; #4739 main merge then I1/I2. QA G stopped at its context limit: after-merge walks uncovered until a start is allowed. Owed rows: UTC-day write paths; FO-7s1 Issue dialog/To-move; FO-7s3a p2 under R1.60. Lead 7 past P-446: hand over at the first allowed start. Works 75/110.
+updated: 2026-12-03 15:45 IST: Lead 7 check: qa R1.75 Partial (#4788, only PF-29f screens missing: Task handover lane building it); qa R1.61 Partial (#4794, only FO-7c2b part 2 missing: PF-113 lane building it, row to move from design/backlog-drafts-S1). #4774 (staging one copy) merged. #4759 dequeued for its fix; #4739 main merge then I1/I2. QA G stopped (context). Owed rows: FO-7c2b p2 to BACKLOG; UTC-day write paths; FO-7s1 Issue dialog/To-move; FO-7s3a p2 under R1.60. Lead 7 past P-446: hand over at the first allowed start. Works 75/110.
 
 
 ## Earlier hand-overs
