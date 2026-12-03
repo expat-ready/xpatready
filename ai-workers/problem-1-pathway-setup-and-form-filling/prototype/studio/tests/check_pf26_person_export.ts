@@ -377,6 +377,7 @@ try {
     sql(`insert into msg_mailbox (id, firm_id, provider, address, connected_by, updated_at) select gen_random_uuid(), '${firm}', 'GOOGLE', 'info@pf26-firm.example', 'seed:pf26', now() where not exists (select 1 from msg_mailbox where firm_id = '${firm}' and address = 'info@pf26-firm.example')`);
     return { wording: sql(`select id from msg_consent_wording where firm_id = '${firm}' and channel = 'EMAIL' and purpose = 'MARKETING' and locale = 'en' and version = 1`), mailbox: sql(`select id from msg_mailbox where firm_id = '${firm}' and address = 'info@pf26-firm.example'`) };
   };
+  let seededPhones = 0;
   const msgRows = (firm: string, p: string, m: string) => {
     const { wording, mailbox } = msgFirm(firm), l = lead(firm, p, null), addr = `${m}@client.example`;
     sql(`update fo_person set email = '${addr}' where id = '${p}'`);
@@ -393,7 +394,9 @@ try {
     email("fo-person", p, 1); email("fo-lead", l, 2); email("prospect", pr, 3);
     const link = (kind: string, id: string, n: number) => sql(`insert into msg_address_link (id, firm_id, address, record_kind, record_id, created_by) values (gen_random_uuid(), '${firm}', '${m}.alt${n}@client.example', '${kind}', '${id}', 'seed:pf26')`);
     link("fo-person", p, 1); link("lead", l, 2); link("fo-prospect", pr, 3);
-    const phone = `+1416555${String(Math.floor(Math.random() * 10_000)).padStart(4, "0")}`;
+    // Merge batch #4790, shard (10): a random one of 10,000 numbers met an earlier seed's in the same firm (the WhatsApp
+    // suppression's unique (firm, channel, address) refused it). One number per seeded person, never twice in a run.
+    const phone = `+1416555${String(++seededPhones).padStart(4, "0")}`;
     sql(`update fo_person set phone = '${phone}' where id = '${p}'`);
     sql(`insert into msg_suppression (id, firm_id, channel, address, reason, note, created_by) values (gen_random_uuid(), '${firm}', 'EMAIL', '${addr}', 'HARD_BOUNCE', '${m} bounce', 'seed:pf26')`);
     // Review round 2, R2-I1: an address linked to the person's record is theirs: its suppression comes in.
@@ -436,6 +439,10 @@ try {
       return { subject: { firmId: FIRM_A, personId: me, records: [me, old] }, marker: `own${k}`, deletedMarker: null, mergedMarker: `merged${k}`, familyMarker: `family${k}`, otherFirmMarker: `elsewhere${k}` };
     },
   }))) { try { await c.run(); ok(`PF-26 exporterCases platform.messages: ${c.name}`, true); } catch (e) { ok(`PF-26 exporterCases platform.messages: ${c.name}`, false, String((e as Error).message)); } }
+  {
+    const dup = sql(`select count(phone_e164) - count(distinct phone_e164) from fo_person where firm_id = '${FIRM_A}' and phone_e164 is not null`), n = sql(`select count(*) from msg_suppression where channel = 'WHATSAPP' and created_by = 'seed:pf26'`);
+    ok("PF-26 seed (merge batch #4790, shard (10)): every person the messages cases seeded has a phone of their own, so each WhatsApp suppression is made, never refused as a duplicate", dup === "0" && Number(n) === seededPhones && seededPhones >= 6, { dup, suppressions: n, seededPhones });
+  }
   ok("PF-26 pass (part 3b-1, AG-2-93 rules 3-4): each messages section holds the person's and the merged record's rows (consents, withdrawals, messages, an email and an address link filed to each of the record, its lead and its prospect, whatever the kind word; suppressions on their email and their WhatsApp number; on a shared company prospect only the mail from, to or copying their own address (a linked one included) and the link of their own address, whoever is primary contact; the suppression on a linked address), never the family member's, never a STAFF-subject row with the same id",
     msgSeen === JSON.stringify([["consents", 2], ["consent-withdrawals", 2], ["messages", 2], ["emails", 10], ["address-links", 7], ["suppressions", 6]]), msgSeen);
   ok("PF-26 pass (part 3b-1, AG-2-83 rule 3 evidence; AG-2-93 rule 5): each consent carries the words the person agreed to; each message its delivery events",
