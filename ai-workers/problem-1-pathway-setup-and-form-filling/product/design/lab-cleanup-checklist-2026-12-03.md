@@ -25,6 +25,8 @@ One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pi
 5. **A human approves what agents may not:** merging a change that loosens a check, the approvals policy, repository rules. These are the founder's clicks by design, and they are few.
 6. **Done means re-measured:** the baseline table is measured again at the end; the claim "stable" needs 7 days with no founder click on a routine product PR and no merge stall over 2 hours.
 
+**Plan compressed (founder 3 Dec 06:3x IST):** rows A6-A8, B2, B3, C1, C3, C4, C5 land as ONE switch PR today (gate = `ci` + the `Claude Approvals` check, risky rules set to block until Code Review passes, Mergify scopes kept, old gate workflows and unreferenced tools deleted by dependency closure). Not compressed: hooks and skills (C6, D4, a separate PR so sessions do not break), the test-harness migration (B6, B7), the 7-day stability measure.
+
 ## A. Unblock merging today (the switch)
 
 | ID | Item | Before → After | Benefit | Status |
@@ -35,7 +37,7 @@ One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pi
 | A3b | Measure Quick-level Code Review cost on app code for one week, report with a recommendation | — → cost and catch rate known | Evidence for widening review | Open |
 | A4 | Trial: Claude's approval recorded by GitHub | — → `claude[bot]` approval recorded by GitHub | Proof before the switch | Done 3 Dec 06:02 IST: within a minute of #4669 merging, `claude[bot]` posted APPROVED on the head commit of #4552 (tests), #4542, #4520, #4505, #4502 (routine paths); it withheld approval on #4572 and #4657 (risky paths) as the policy says. Still to prove: that GitHub counts it toward a required approval (A6, evaluate mode), and Mergify batches (A8) |
 | A5 | Policy file to enforcing (delete the `mode` line) | observe → enforce | Claude's approval is live | Done: PR #4669 merged by the founder 3 Dec 06:01 IST |
-| A5b | Code Review never runs on risky-path PRs, so Claude never approves them. **Cause found 3 Dec 06:25 IST** (Claude Team organisation, Claude Ship settings, read in the founder's Chrome): repository `xpatready` is set to Code review **Manual · Standard**, Steward Manual, Approvals On. Manual means a review starts only when a person comments `@claude review`. Spend facts on the Usage page: December spend US$0; credit balance US$46.31, auto-reload off; caps: Code Review US$100, PR Steward US$50, Claude Approvals unlimited, organisation US$200. Backlog: 16 of 45 open ready PRs are on risky paths and waiting for a review (20 already approved by Claude, 9 not judged) | never runs → runs on risky paths | Risky-path PRs can get Claude's approval | Founder: trigger mode, review level and credits (a spend decision) |
+| A5b | Code Review never ran on risky-path PRs (repository was set to Manual) | Manual · Standard → **Once per PR · Quick** (founder's choice, set 3 Dec 06:29 IST in the Claude Team organisation; caps unchanged: Code Review US$100/month). Credit balance US$46.31, auto-reload off: founder to buy credits. Measure: cost per review and reviews per day after the first 10 | Risky-path PRs can get Claude's approval | Doing: measuring |
 | A6 | Ruleset on main: 1 approval, of the most recent push, stale approvals dismissed | 0 approvals → 1 | Server-side gate, no script | Doing: ruleset 28618629 created 3 Dec 06:06 IST in **Evaluate** mode (blocks nothing; PR required, 1 approval, dismiss stale, approval of most recent push; target default branch; bypass list empty). Next: read Rule Insights on the next merges to main, then founder Go for Active. Its name mentions the Claude Approvals check, which is not in it yet: rename or add at Active |
 | A7 | Mergify accepts the approval beside the label; scopes kept | label only → approval or label | Old route still works during the change | Open |
 | A8 | 10 PRs merge with no Approve line and no label; then remove the label route | — | The old gate can go | Open |
@@ -63,9 +65,9 @@ One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pi
 
 | ID | Item | Status |
 |---|---|---|
-| C1 | Generate the keep-list from every kept workflow, hook, skill and git hook | Open |
-| C2 | Tag main `history/lab-2026-12` | Open |
-| C3 | Remove queue-gate, label-guard, lead-read, review-rounds, records-label, product-brake, queue-fresh and their Mergify conditions | Open |
+| C1 | Generate the keep-list from every kept workflow, hook, skill and git hook | Doing: inside the switch PR (branch `claude/pipeline-switch-builtins`), builder started 06:31 IST |
+| C2 | Tag main `history/lab-2026-12` | Done 3 Dec 06:30 IST (tag at 17ed3c148f, pushed) |
+| C3 | Remove queue-gate, label-guard, lead-read, review-rounds, records-label, product-brake, queue-fresh and their Mergify conditions | Doing: the switch PR. Founder 3 Dec 06:3x IST: do it today in one change, not over days; the tag is the archive and a revert is one click |
 | C4 | Move the three real pr-rules checks (personal names, new package, records keep facts) into `ci`; retire the rest of pr-rules | Open |
 | C5 | Retire the 17 low-value workflows and their tools, `ci.yml` edited in the same PR | Open (founder Go before deletion) |
 | C6 | Hooks: keep the data-loss and secrets hooks; drop the process hooks | Open |
