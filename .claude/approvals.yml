@@ -11,9 +11,10 @@
 #     approves"), so a PR touching one risky path gets the risky rule's verdict.
 #   * claude/code_review is named ONLY in the risky rules' override (gap research finding 2: a policy naming it
 #     "can start a billed Code Review when a pull request opens and at each push"); routine PRs start none.
-#   * mode: observe: the "Claude Approvals" check shows what these rules WOULD decide and blocks nothing; "observe
-#     mode is billed" (approvals-setup). Enforcing is a later, separate step (delete the mode line) after the observe
-#     week (LR-144 Done when) and the switch (LR-072).
+#   * Enforcing since the founder's Go of 3 Dec 2026 (lab audit step 3; the mode line is deleted, the documented
+#     way to enforce). Review is risk-tiered (founder 3 Dec): routine changes get Claude's approval on the catch-all;
+#     the risky rules below need Claude Code Review to pass first. Nothing on main requires this approval or this
+#     check yet: that is the ruleset step (lab clean-up checklist A6). To go back: put `mode: observe` back.
 #   * The gate is Claude's approving review, not the check: with `claude: comments` and no seat the "Claude Approvals"
 #     check itself passes on a risky PR whose Code Review failed; only Claude's approval is withheld, so P-849 holds
 #     through GitHub's "1 approval" rule (LR-072). A Mergify condition on the check alone would not hold it; switching
@@ -27,7 +28,6 @@
 #     A7 in the check refuses reuse anywhere until the tech lead writes otherwise.
 # product/tools/check-approvals-policy.sh (ci) checks these points.
 version: 1
-mode: observe
 rules:
   - purpose: "Every change: Claude approves with no review (P-849); ci, pr-suites and the reviewer agent stay the gate."
     paths: ["**"]
@@ -131,7 +131,9 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/health.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/main.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/person-link.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-document-door.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/screen02.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-document-door.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-branding.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-firms.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-messages.ts"

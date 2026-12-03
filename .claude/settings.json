@@ -91,7 +91,9 @@
       "Bash(gh pr edit * --add-label \"review: approved\")",
       "Bash(gh pr edit * --remove-label \"review: approved\")",
       "Bash(gh pr ready *)",
-      "Bash(gh run rerun * --failed)"
+      "Bash(gh run rerun * --failed)",
+      "Bash(gh pr create --draft*)",
+      "Bash(git push origin HEAD:refs/heads/claude/*)"
     ]
   },
   "hooks": {

@@ -64,6 +64,7 @@ jobs:
           echo "records=$REC" >> "$GITHUB_OUTPUT"; echo "records only: $REC"
       - name: body has a testable Done when and a Duplicate check line
         if: "${{ steps.rec.outputs.records != 'yes' }}"
+        continue-on-error: true   # founder 3 Dec (lab audit): PR-wording and size rules warn, never block; 22 of 22 failures on 2 Dec were these, 0 a protection rule
         run: printf '%s\n' "$BODY" | bash "$T/brief-check.sh"
       - name: a "Completes:" line, if any, names R1 items only (P-728 (3); item-proof.yml proves them at the merge)
         if: "${{ !cancelled() && steps.rec.outputs.records != 'yes' }}"
@@ -89,6 +90,7 @@ jobs:
         run: printf '%s\n' "$BODY" | timeout 30 python3 -I "$T/checks-changed.py" --base HEAD^1 --summary "$GITHUB_STEP_SUMMARY" || { r=$?; echo "::error title=Checks changed (A351 C2)::the check could not run or ran out of time (exit $r), so this step fails (LR-043, fail closed)"; exit 1; }
       - name: under 800 changed lines of code and tests, or a size exception (label and reason, P-857; or a recorded row)
         if: "${{ !cancelled() && steps.rec.outputs.records != 'yes' }}"
+        continue-on-error: true   # founder 3 Dec (lab audit): PR-wording and size rules warn, never block; 22 of 22 failures on 2 Dec were these, 0 a protection rule
         env:
           GH_TOKEN: "${{ github.token }}"
         # P-610 reading (Lead 58, 15 Nov, on #1824): generated review, break and journey records under product/screens/
@@ -188,6 +190,7 @@ jobs:
       # what could break. A file list that cannot be read fails (bash -e). Test: product/tools/check-pr-rules-closed.sh.
       - name: a money, schema, permission or pipeline PR carries a plain-words explainer (LR-141)
         if: "${{ !cancelled() && steps.rec.outputs.records != 'yes' }}"
+        continue-on-error: true   # founder 3 Dec (lab audit): PR-wording and size rules warn, never block; 22 of 22 failures on 2 Dec were these, 0 a protection rule
         env:
           GH_TOKEN: "${{ github.token }}"
         run: |
@@ -199,6 +202,7 @@ jobs:
       # A file list that cannot be read fails (bash -e). Test: product/tools/check-pr-rules-closed.sh (7).
       - name: an app-code PR names one mutation per rule under Done when (LR-138)
         if: "${{ !cancelled() && steps.rec.outputs.records != 'yes' }}"
+        continue-on-error: true   # founder 3 Dec (lab audit): PR-wording and size rules warn, never block; 22 of 22 failures on 2 Dec were these, 0 a protection rule
         env:
           GH_TOKEN: "${{ github.token }}"
         run: |

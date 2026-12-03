@@ -60,7 +60,7 @@ const pool = new WalledPool({ connectionString: appDatabaseUrl(urlOf(DB), {}), m
 const walled = new PrismaClient({ adapter: new PrismaPg(pool) });
 try {
   // ------------------------------------------------------------------------------------------------ DW6: the contract
-  const harness = (kind: "fake" | "stand-in") => () => { const f = fakeFiles(); return { scan: kind === "fake" ? fakeScan(async (firm, k) => (await f.get(firm, k))?.bytes ?? null) : new EicarOnlyScan(f), put: async (firm: string, k: string, b: Uint8Array) => { await f.put(firm, k, b, "application/pdf"); } }; };
+  const harness = (kind: "fake" | "stand-in") => () => { const f = fakeFiles(); return { scan: kind === "fake" ? fakeScan(async (firm, k) => (await f.get(firm, k))?.bytes ?? null) : new EicarOnlyScan({ getForScan: (firm: string, k: string) => f.get(firm, k) }), put: async (firm: string, k: string, b: Uint8Array) => { await f.put(firm, k, b, "application/pdf"); } }; };
   const r1 = await runContract(scanPortContract, "fakeScan", harness("fake"), ok);
   const r2 = await runContract(scanPortContract, "EicarOnlyScan", harness("stand-in"), ok);
   ok("PF-F3 DW6 pass: ScanPort's contract holds for the fake and the stand-in (4 cases each)", r1.failed.length === 0 && r2.failed.length === 0 && r1.passed.length === 4 && r2.passed.length === 4, { r1, r2 });

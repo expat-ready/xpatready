@@ -203,6 +203,8 @@ PY
       # Retired files (P-188, P-189) live in git history; old decision rows and records may still name them.
       case "$ref" in WORKFLOW.md|LANES.md|CHARTER.md|LEAD.md|RETRO.md|WAVE-1.md|SCREENS.md|REQUESTS.md|PLAN.md|WAY-OF-WORKING-draft.md|TEAM.md) continue;; esac
       case "$ref" in */NN*|*NN-*|*"<"*|concept.md|challenge.md|build-notes.md|review.md|break-report.md|lead-check.md|plan.md|journey-test.md|concept-draft.md) continue;; esac
+      # A575: the desk skill is the founder's text word for word; these two names are files on the Mac beside the desk.
+      case "${f#$ROOT/}:$ref" in .claude/skills/desk/SKILL.md:account-switch-2026-12-02.md|.claude/skills/desk/SKILL.md:founder-desk-inbox.md) continue;; esac
       [ -f "$PH/$ref" ] || [ -f "$ROOT/$ref" ] || [ -f "$(dirname "$f")/$ref" ] || [ -f "$PH/domain/$ref" ] || [ -f "$PH/../$ref" ] && continue
       # A moved record (PS-1b) is looked up where the records are; with none here (CI, builders) it is taken as moved.
       m=${ref#product/}

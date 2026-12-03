@@ -11,6 +11,7 @@ import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_SECTIONS, visibleSections } from "./account-sections";
 import { endSession, staffApi, StaffApiError, useLocalSignIn, useMe, useSessionEnd, useStaffToken } from "./session";
+import { PasswordSignIn } from "./password-sign-in";
 import { SignedInElsewhere } from "./signed-in-elsewhere";
 import { signOutHere } from "@/lib/sync/drafts";
 import { TermsPage, useTermsPending } from "./terms/terms-gate";
@@ -20,15 +21,17 @@ import { NotificationBell } from "./notifications/bell";   // PF-18ns: the bell 
 import { SUPPORT_CREATE_KEY } from "./settings/support-contract";
 import { TrialBanner } from "./trial-banner";
 
-/** FO-4's sign-in card (moved here from sales-frame.tsx): PF-4's local stand-in until the provider's sign-in pages. */
+/** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
+ *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
+ *  PLATFORM_IDENTITY=local. */
 export function SignInCard({ failed, focus, embedded }: { failed?: string | null; /** Moves focus to the card when it appears in place of a page (break m6). */ focus?: boolean;
   /** CS-C1s: inside a page's panel (the case page's Decision and closing): an h3 heading and no card frame, the same words. */ embedded?: boolean }) {
   const signIn = useLocalSignIn();
+  const qc = useQueryClient();
   const [firmKey, setFirmKey] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(failed ?? null);
-  React.useEffect(() => { setError(failed ?? null); }, [failed]);
+  const [error, setError] = React.useState<string | null>(null);   // the stand-in's own refusal only (review I1: the card's `failed` reason is said at card level)
   const heading = React.useRef<HTMLHeadingElement>(null), headingId = React.useId();
   React.useEffect(() => { if (focus) heading.current?.focus(); }, [focus]);
   const send = async (e: React.FormEvent) => {
@@ -40,13 +43,19 @@ export function SignInCard({ failed, focus, embedded }: { failed?: string | null
     <section aria-labelledby={embedded ? `${headingId}-h` : "fo-sign-in"} className={embedded ? "max-w-md" : "mx-auto mt-6 max-w-md rounded-xl border border-border bg-surface-raised p-6 shadow-sm"} data-sign-in-card>
       {embedded ? <h3 id={`${headingId}-h`} className="text-sm font-semibold">Sign in to your firm</h3>
         : <h1 id="fo-sign-in" ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">Sign in to your firm</h1>}
-      <p className="mt-1 text-sm text-text-muted">These pages are for your firm's staff. This is the local stand-in sign-in until the firm sign-in screens are built.</p>
-      <form className="mt-4 flex flex-col gap-3" onSubmit={send}>
+      <p className="mt-1 text-sm text-text-muted">These pages are for your firm's staff.</p>
+      {failed ? <Notice tone="danger" title="Not signed in" className="mt-3"><span data-sign-in-card-failed>{failed}</span></Notice> : null}
+      <div className="mt-4"><PasswordSignIn headingLevel={embedded ? 4 : 2} onSignedIn={() => qc.invalidateQueries({ queryKey: ["fo"] })} /></div>
+      <div className="mt-6 border-t border-border pt-4" data-stand-in-sign-in>
+      {embedded ? <h4 className="text-sm font-semibold">Local stand-in (Sample data only)</h4> : <h2 className="text-sm font-semibold">Local stand-in (Sample data only)</h2>}
+      <p className="mt-1 text-xs text-text-muted">For the local demo: signs in by firm key and email, with no password. Servers with real sign-in refuse it.</p>
+      <form className="mt-3 flex flex-col gap-3" onSubmit={send}>
         <Field label="Firm key"><Input value={firmKey} onChange={(e) => setFirmKey(e.target.value)} autoComplete="organization" required /></Field>
         <Field label="Work email"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required /></Field>
         {error ? <Notice tone="danger" title="Not signed in">{error}</Notice> : null}
-        <Button type="submit" busy={busy} className="self-start">Sign in</Button>
+        <Button type="submit" variant="secondary" busy={busy} className="self-start">Sign in</Button>
       </form>
+      </div>
     </section>
   );
 }
