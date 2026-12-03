@@ -79,10 +79,11 @@ export function TasksPanel({ record }: { /** The record; null while the page can
             : q.isError ? <Notice tone="danger" title={q.error instanceof StaffApiError && q.error.status === 404 ? "You cannot see this record's tasks" : COPY.loadFailed}
                 action={q.error instanceof StaffApiError && q.error.status === 404 ? undefined : <Button variant="link" size="sm" onClick={() => void q.refetch()}>Try again</Button>} />
               : <>
-                {said ? <Notice tone={said.tone} title={said.tone === "ok" ? "Done" : COPY.nothingChanged} className="my-2"><span data-record-tasks-said>{said.words}</span></Notice> : null}
+                {said ? <Notice tone={said.tone} title={said.tone === "ok" ? "Saved" : COPY.nothingChanged} className="my-2"><span data-record-tasks-said>{said.words}</span></Notice> : null}
                 {!openTasks.length ? <p className="py-2 text-sm text-text-muted" data-record-tasks-empty>No open task on this record.{mayAdd ? " Add one for what needs doing next." : ""}</p>
                   : <ul className="divide-y divide-border" aria-label="Open tasks">{openTasks.map((t) => <Row key={t.id} t={t} me={staffId} keys={keys} zone={zone} here={label} busy={busy === t.id}
                       onOpen={(x, from) => { opener.current = from; setOpen(x); }} onDone={(x) => void done(x)} />)}</ul>}
+                {openTasks.length && openTasks.every((t) => actionsFor(keys, staffId, t).none) && !mayAdd ? <p className="py-1 text-xs text-text-muted" data-record-tasks-view-only>{COPY.viewOnly}</p> : null}
                 {closed.length ? <details className="mt-1 border-t border-border py-2" data-record-tasks-closed>
                   <summary className="cursor-pointer text-sm text-text-muted">Done and cancelled ({closed.length})</summary>
                   <ul className="divide-y divide-border" aria-label="Done and cancelled tasks">{closed.map((t) => <Row key={t.id} t={t} me={staffId} keys={keys} zone={zone} here={label} busy={false}
@@ -94,7 +95,7 @@ export function TasksPanel({ record }: { /** The record; null while the page can
       <TaskPanel key={`${open?.id ?? "none"}:${open?.version ?? 0}`} task={open} me={staffId} keys={keys} zone={zone} onClose={() => setOpen(null)}
         returnFocus={() => (opener.current?.isConnected ? opener.current : heading.current)}
         onEdit={(t) => { setOpen(null); setEditing(t); }}
-        onReload={async () => { if (!open) return; try { setOpen(Task.parse(await staffApi(`/platform/tasks/${encodeURIComponent(open.id)}`))); } catch { setOpen(null); } void refresh(); }}
+        onReload={async () => { if (!open) return; try { setOpen(Task.parse(await staffApi(`/platform/tasks/${encodeURIComponent(open.id)}`))); } catch (e) { if (e instanceof StaffApiError && e.status === 404) setOpen(null); else throw e; } finally { void refresh(); } }}
         onChanged={(w) => { if (w) { setSaid({ tone: "ok", words: w }); if (open) focusAfter.current = open.id; } void refresh(); }} />
       {adding ? <AddTaskDialog open record={record} zone={recordZone} me={staffId} keys={keys} onClose={() => setAdding(false)} returnFocus={() => addButton.current}
         onSaved={(t, w) => { setAdding(false); setSaid({ tone: "ok", words: w }); focusAfter.current = t.id; void refresh(); }} /> : null}
