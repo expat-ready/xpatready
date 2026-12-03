@@ -6,7 +6,7 @@
 // so Home's "see all" opens the same set (BR-11). Times in my office zone, named once below the table (BR-2).
 import * as React from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Select, Table } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { Loading } from "@/modules/front-office/sales/loading";
@@ -36,14 +36,25 @@ function queryOf(tab: Tab, sp: URLSearchParams): URLSearchParams {
   if (on && ON_CHOICES.some((c) => c.value === on)) q.set("hostType", on);
   return q;
 }
+const pathOf = (tab: Tab, q: URLSearchParams) => `/platform/tasks/${tab === "mine" ? "mine" : "unassigned"}?${q}`;
+/** A tab's whole-list count: one row read, the total said by the server. */
+function useCount(tab: Tab, enabled: boolean) {
+  const path = pathOf(tab, new URLSearchParams({ limit: "1" }));
+  return useQuery({ queryKey: ["pf", "tasks", "list", path], enabled, queryFn: async () => Page.parse(await staffApi(path)) });
+}
+/** Fresh review I2: the list reads 100 at a time and "Show more" follows the server's cursor, so no task is out of reach. */
 function useQueue(tab: Tab, sp: URLSearchParams, enabled: boolean) {
   const q = queryOf(tab, sp);
   q.set("limit", "100");
-  const path = `/platform/tasks/${tab === "mine" ? "mine" : "unassigned"}?${q}`;
-  return useQuery({ queryKey: ["pf", "tasks", "list", path], enabled, queryFn: async () => Page.parse(await staffApi(path)) });
+  const base = pathOf(tab, q);
+  return useInfiniteQuery({ queryKey: ["pf", "tasks", "list", base, "pages"], enabled, initialPageParam: "",
+    queryFn: async ({ pageParam }) => Page.parse(await staffApi(pageParam ? `${base}&cursor=${encodeURIComponent(pageParam)}` : base)),
+    getNextPageParam: (last) => last.next ?? undefined });
 }
+type Pages = { pages: Page[] } | undefined;
+const flat = (d: Pages) => d ? { items: d.pages.flatMap((p) => p.items), total: d.pages[0]!.total, totalCapped: d.pages[0]!.totalCapped, zone: d.pages[0]!.zone } : undefined;
 
-function TaskRow({ t, zone, me, keys, pick, picked, onOpen, onTake, onDone, busy }: { t: Task; zone: string; me: string; keys: readonly string[]; pick?: (on: boolean) => void; picked?: boolean;
+function TaskRow({ t, zone, me, keys, pick, picked, onOpen, onTake, onDone, busy, by }: { t: Task; zone: string; me: string; keys: readonly string[]; pick?: (on: boolean) => void; picked?: boolean; by: boolean;
   onOpen: (t: Task, from: HTMLElement) => void; onTake: (t: Task) => void; onDone: (t: Task) => void; busy: boolean }) {
   const a = actionsFor(keys, me, t), overdue = t.window === "OVERDUE";
   return (
@@ -55,7 +66,7 @@ function TaskRow({ t, zone, me, keys, pick, picked, onOpen, onTake, onDone, busy
       <td className={WIDE}><OnCell task={t} /></td>
       <td className={cn(WIDE, "whitespace-nowrap", overdue && "font-medium text-text-danger")} data-task-due>{overdue ? <span>Overdue · </span> : null}{dueWords(t.dueAt, t.dueZone, zone)}</td>
       <td className={WIDE}>{PRIORITY_WORDS[t.priority] ?? t.priority}</td>
-      <td className={WIDE}>{t.assignee ? `${t.assignee.status === "ACTIVE" ? "" : "(Inactive) "}${t.assignee.name}` : "Unassigned"}</td>
+      <td className={WIDE}>{by ? personWords(t.createdByPerson ?? null, "—") : personWords(t.assignee, "Unassigned")}</td>
       <td className="whitespace-nowrap text-right">
         {a.take ? <Button size="sm" variant="outline" className={BIG} busy={busy} onClick={() => onTake(t)} aria-label={`${COPY.take}: ${t.title}`} data-task-take>{COPY.take}</Button>
           : a.done ? <Button size="sm" variant="outline" className={BIG} busy={busy} onClick={() => onDone(t)} aria-label={`${COPY.done}: ${t.title}`} data-task-done>{COPY.done}</Button> : null}
@@ -64,11 +75,15 @@ function TaskRow({ t, zone, me, keys, pick, picked, onOpen, onTake, onDone, busy
   );
 }
 
+const personWords = (p: Task["assignee"], none: string) => (p ? `${p.status === "ACTIVE" ? "" : "(Inactive) "}${p.name}` : none);
+/** Fresh review I3: the concept's "By" column (who gave the task) on Assigned to me and Unassigned; "Assigned to" on Assigned by me. */
+const byColumn = (tab: Tab, sp: URLSearchParams) => !(tab === "mine" && sp.get("who") === "by");
+
 function CaseItemRow({ c, pickCol }: { c: CaseItem; pickCol: boolean }) {
   return (
     <tr data-task-case-item={c.id}>{pickCol ? <td /> : null}
       <td className="font-medium [overflow-wrap:anywhere]">{c.title}</td><td className={WIDE}><a href={c.host.url} className="text-text-link underline-offset-2 hover:underline">{c.host.label}</a></td>
-      <td className={WIDE}>{c.windowWord}</td><td className={WIDE} /><td className={WIDE}>You (case officer)</td>
+      <td className={WIDE}>{c.windowWord}</td><td className={WIDE} /><td className={WIDE}>The case filing</td>
       <td className="text-right"><a href={c.action.url} className="text-sm text-text-link underline">{c.action.label}</a></td>
     </tr>
   );
@@ -90,12 +105,13 @@ function BulkBar({ ids, check, onDone }: { ids: string[]; /** Break r1 M1: the t
   return (
     <div role="group" aria-label="Change the selected tasks" className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-surface px-3 py-2" data-task-bulk>
       <p className="self-center text-sm font-medium" data-task-bulk-count>{ids.length} selected</p>
-      <Field label="Assign to"><span className="flex gap-1"><Select value={to} onChange={(e) => setTo(e.target.value)} data-task-bulk-to><option value="">Choose…</option>{(people.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
-        <Button size="sm" variant="outline" disabled={!to} busy={busy === "to"} onClick={() => void go("to", { action: "reassign", assigneeStaffId: to }, "Assigned")} data-task-bulk-assign>Assign</Button></span></Field>
-      <Field label="Priority"><span className="flex gap-1"><Select value={prio} onChange={(e) => setPrio(e.target.value)}><option value="">Choose…</option>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_WORDS[p]}</option>)}</Select>
-        <Button size="sm" variant="outline" disabled={!prio} busy={busy === "prio"} onClick={() => void go("prio", { action: "reprioritise", priority: prio }, "Priority changed")}>Set</Button></span></Field>
-      <Field label="Due date"><span className="flex gap-1"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
-        <Button size="sm" variant="outline" disabled={!date} busy={busy === "date"} onClick={() => void go("date", { action: "reschedule", due: { date } }, "Due date set")}>Set</Button></span></Field>
+      {/* Fresh review I1: each control is the Field's own child, so its label names it. */}
+      <span className="flex items-end gap-1"><Field label="Assign to"><Select value={to} onChange={(e) => setTo(e.target.value)} data-task-bulk-to><option value="">Choose…</option>{(people.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+        <Button size="sm" variant="outline" disabled={!to} busy={busy === "to"} onClick={() => void go("to", { action: "reassign", assigneeStaffId: to }, "Assigned")} data-task-bulk-assign>Assign</Button></span>
+      <span className="flex items-end gap-1"><Field label="Priority"><Select value={prio} onChange={(e) => setPrio(e.target.value)} data-task-bulk-priority><option value="">Choose…</option>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_WORDS[p]}</option>)}</Select></Field>
+        <Button size="sm" variant="outline" disabled={!prio} busy={busy === "prio"} onClick={() => void go("prio", { action: "reprioritise", priority: prio }, "Priority changed")} aria-label="Set the priority">Set</Button></span>
+      <span className="flex items-end gap-1"><Field label="Due date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-40" data-task-bulk-date /></Field>
+        <Button size="sm" variant="outline" disabled={!date} busy={busy === "date"} onClick={() => void go("date", { action: "reschedule", due: { date } }, "Due date set")} aria-label="Set the due date">Set</Button></span>
       <Button size="sm" variant="outline" busy={busy === "done"} onClick={() => void go("done", { action: "complete" }, "Marked done")} data-task-bulk-done>Mark done</Button>
     </div>
   );
@@ -144,7 +160,7 @@ function TasksBody() {
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
   const list = useQueue(tab, sp, tab !== "cases");
   // Review r1 nit 7: every tab counts its whole list (no filter), the active one too.
-  const counts = { mine: useQueue("mine", new URLSearchParams(), true), unassigned: useQueue("unassigned", new URLSearchParams(), tabs.includes("unassigned")) };
+  const counts = { mine: useCount("mine", true), unassigned: useCount("unassigned", tabs.includes("unassigned")) };
   const casesCount = useQuery({ queryKey: ["pf", "tasks", "cases"], enabled: tabs.includes("cases"), queryFn: async () => CaseQueue.parse(await staffApi("/platform/cases/unassigned")) });
   const [open, setOpen] = React.useState<Task | null>(null), opener = React.useRef<HTMLElement | null>(null);
   const [said, setSaid] = React.useState<{ tone: "ok" | "warn"; words: string } | null>(null), [busy, setBusy] = React.useState<string | null>(null);
@@ -168,12 +184,14 @@ function TasksBody() {
     const d = t === "cases" ? casesCount.data : counts[t].data;
     return d ? ` (${countOf(d.total, "totalCapped" in d ? d.totalCapped : undefined)})` : "";
   };
-  const items = list.data?.items ?? [], zone = list.data?.zone ?? "UTC";
+  const data = flat(list.data), items = data?.items ?? [], zone = data?.zone ?? "UTC", by = byColumn(tab, sp);
   const bulk = tab === "unassigned" && keys.includes(KEYS.bulk);
   const tasks = items.filter((i): i is Task => !isCaseItem(i));
   /** Review r1 nit 7: the tab counts the whole list; with a filter on, the line under the table says how many match. */
   // Review r2 nit: decided by the filters actually sent, so an unknown value in the address never claims a filter.
-  const filtered = tab !== "cases" && queryOf(tab, sp).size > 0;
+  // Fresh review nit: "Assigned by me" is a list, not a filter.
+  const sent = queryOf(tab, sp); sent.delete("who");
+  const filtered = tab !== "cases" && sent.size > 0;
   const shown = tasks.filter((t) => picked.has(t.id)).map((t) => t.id);
   React.useEffect(() => {
     const f = focusAfter.current;
@@ -182,8 +200,10 @@ function TasksBody() {
     const opens = [...document.querySelectorAll<HTMLElement>("[data-task-row] [data-task-open]")];
     (document.querySelector<HTMLElement>(`[data-task-row="${CSS.escape(f.id)}"] [data-task-open]`) ?? opens[Math.min(f.index, opens.length - 1)] ?? h1.current)?.focus();
   }, [list.isFetching, list.data]);
+  /** Show more: focus moves to the first row it added (the button may go away). */
+  const more = async () => { const n = tasks.length; await list.fetchNextPage(); requestAnimationFrame(() => document.querySelectorAll<HTMLElement>("[data-task-row] [data-task-open]")[n]?.focus()); };
   const check = async () => {
-    const r = await list.refetch(), now = new Map((r.data?.items ?? []).filter((i): i is Task => !isCaseItem(i)).map((t) => [t.id, t.version]));
+    const r = await list.refetch(), now = new Map((flat(r.data)?.items ?? []).filter((i): i is Task => !isCaseItem(i)).map((t) => [t.id, t.version]));
     const moved = shown.filter((id) => now.get(id) !== picked.get(id));
     if (moved.length) setPicked((p) => { const n = new Map(p); for (const id of moved) n.delete(id); return n; });
     return moved;
@@ -215,16 +235,17 @@ function TasksBody() {
               // Break r2 M2: the bar goes away after a bulk action; focus goes to the first ticked row, or the row now in its place.
               focusAfter.current = { id: shown[0]!, index: Math.max(0, tasks.findIndex((x) => x.id === shown[0])) }; setSaid(w ? { tone: "ok", words: w } : { tone: "warn", words: err ?? "" }); if (w) setPicked(new Map()); refresh(); }} /> : null}
           {list.isPending ? <Loading label="Loading tasks…" /> : list.isError ? <Notice tone="danger" title={COPY.loadFailed} action={<Button variant="link" size="sm" onClick={() => void list.refetch()}>Try again</Button>}>{list.error instanceof StaffApiError ? list.error.message : null}</Notice>
-            : !items.length ? <p className="text-sm text-text-muted" data-tasks-empty>{filtered ? "No tasks match these filters." : tab === "mine" ? COPY.emptyMine : COPY.emptyUnassigned}</p> : <>
+            : !items.length ? <p className="text-sm text-text-muted" data-tasks-empty>{filtered ? "No tasks match these filters." : tab === "unassigned" ? COPY.emptyUnassigned : by ? COPY.emptyMine : "No open task you gave someone."}</p> : <>
               {tab === "unassigned" && tasks.every((t) => actionsFor(keys, me.staffId, t).none) ? <p className="text-sm text-text-muted" data-task-view-only>{COPY.viewOnly}</p> : null}
-              <Table label={TAB_WORDS[tab]} head={[...(bulk ? [<input key="all" type="checkbox" className="size-4" aria-label="Select all shown" checked={tasks.length > 0 && shown.length === tasks.length} onChange={(e) => setPicked(e.target.checked ? new Map(tasks.map((t) => [t.id, t.version])) : new Map())} data-task-pick-all />] : []), "Task", "On", "Due", "Priority", "Assigned to", ""]}
+              <Table label={TAB_WORDS[tab]} head={[...(bulk ? [<input key="all" type="checkbox" className="size-4" aria-label="Select all shown" checked={tasks.length > 0 && shown.length === tasks.length} onChange={(e) => setPicked(e.target.checked ? new Map(tasks.map((t) => [t.id, t.version])) : new Map())} data-task-pick-all />] : []), "Task", "On", "Due", "Priority", by ? "By" : "Assigned to", ""]}
                 headClass={[...(bulk ? [undefined] : []), undefined, WIDE, WIDE, WIDE, WIDE, undefined]}>
                 {items.map((i) => isCaseItem(i) ? <CaseItemRow key={i.id} c={i} pickCol={bulk} />
-                  : <TaskRow key={i.id} t={i} zone={zone} me={me.staffId} keys={keys} busy={busy === i.id} picked={picked.has(i.id)}
+                  : <TaskRow key={i.id} by={by} t={i} zone={zone} me={me.staffId} keys={keys} busy={busy === i.id} picked={picked.has(i.id)}
                     pick={bulk ? (on) => setPicked((p) => { const n = new Map(p); if (on) n.set(i.id, i.version); else n.delete(i.id); return n; }) : undefined}
                     onOpen={(t, from) => { opener.current = from; setOpen(t); }} onTake={(t) => void act(t, "take", "You have this task now.")} onDone={(t) => void act(t, "complete", "Task done.")} />)}
               </Table>
-              <p className="text-xs text-text-muted" data-tasks-zone>{filtered ? <span data-tasks-matching={list.data!.total}>{countOf(list.data!.total, list.data!.totalCapped)} {list.data!.total === 1 ? "task matches" : "tasks match"} these filters. </span> : null}{list.data!.total > items.length ? `Showing ${items.length}. ` : ""}Times in {zoneName(zone)}.</p>
+              <p className="text-xs text-text-muted" data-tasks-zone>{filtered ? <span data-tasks-matching={data!.total}>{countOf(data!.total, data!.totalCapped)} {data!.total === 1 ? "task matches" : "tasks match"} these filters. </span> : null}{list.hasNextPage ? <span data-tasks-showing>Showing {items.length} of {countOf(data!.total, data!.totalCapped)}. </span> : ""}Times in {zoneName(zone)}.</p>
+              {list.hasNextPage ? <Button variant="outline" size="sm" className={cn(BIG, "self-start")} busy={list.isFetchingNextPage} onClick={() => void more()} data-tasks-more>Show more</Button> : null}
             </>}
         </>}
       </div>

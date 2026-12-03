@@ -23,6 +23,8 @@ export function OnCell({ task }: { task: Task }) {
     {task.host.typeLabel ? <span className="text-xs text-text-muted">{task.host.typeLabel}</span> : null}</span>;
 }
 
+const focusOn = (sel: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(sel)?.focus());
+
 export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, returnFocus }: { task: Task | null; me: string; keys: readonly string[]; zone: string; onClose: () => void;
   /** Break r2 m3: after a 409, read the task again in place. */ onReload: () => Promise<void>;
   onChanged: (said?: string) => void; returnFocus?: () => HTMLElement | null }) {
@@ -37,15 +39,16 @@ export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, 
     catch (e) {
       // Review r1 I3: a refusal that names a field is said on that field (the reason, the person), not in a top notice.
       const field = e instanceof StaffApiError ? (e.field("reason") ?? e.field("assigneeStaffId")) : null;
-      if (field && e instanceof StaffApiError && e.field("reason")) setWhyError(field);
-      else if (field) setToError(field);
+      // Fresh break m4: focus goes to the field that is wrong.
+      if (field && e instanceof StaffApiError && e.field("reason")) { setWhyError(field); focusOn("[data-task-panel-why]"); }
+      else if (field) { setToError(field); focusOn("[data-task-panel-to]"); void people.refetch(); }
       else setError({ words: refusal(e), stale: e instanceof StaffApiError && e.status === 409 });
       if (e instanceof StaffApiError && e.status === 409) onChanged();
     }
     finally { setBusy(null); }
   };
   const cancel = () => {
-    if (!why.trim()) { setWhyError("Give a reason for cancelling"); return; }
+    if (!why.trim()) { setWhyError("Give a reason for cancelling"); focusOn("[data-task-panel-why]"); return; }
     void run("cancel", () => change(task, "cancel", { reason: why }), "Task cancelled.");
   };
   const row = (label: string, value: React.ReactNode) => <div className="grid grid-cols-[8rem_1fr] gap-2 py-1"><dt className="text-text-muted">{label}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd></div>;
@@ -61,7 +64,8 @@ export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, 
           action={error.stale ? <Button variant="link" size="sm" onClick={() => void onReload()} data-task-panel-reload>Reload</Button> : undefined}><span data-task-panel-error>{error.words}</span></Notice> : null}
         <dl className="text-sm">
           {row("On", <OnCell task={task} />)}
-          {row("Due", dueWords(task.dueAt, task.dueZone, zone))}
+          {/* Fresh break m2: the panel says Overdue as the row does. */}
+          {row("Due", task.window === "OVERDUE" ? <span className="font-medium text-text-danger">Overdue · {dueWords(task.dueAt, task.dueZone, zone)}</span> : dueWords(task.dueAt, task.dueZone, zone))}
           {row("Priority", PRIORITY_WORDS[task.priority] ?? task.priority)}
           {row("Assigned to", task.assignee ? `${task.assignee.status === "ACTIVE" ? "" : "(Inactive) "}${task.assignee.name}` : "Unassigned")}
           {task.category ? row("Category", task.category) : null}
@@ -79,7 +83,7 @@ export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, 
               </Select>
             </Field>
             <Button variant="outline" disabled={!to} busy={busy === "assign"} data-task-panel-assign
-              onClick={() => void run("assign", () => change(task, "assign", { assigneeStaffId: to === "none" ? null : to }), "Task reassigned.")}>{task.assignee ? COPY.reassign.replace("…", "") : "Assign"}</Button>
+              onClick={() => void run("assign", () => change(task, "assign", { assigneeStaffId: to === "none" ? null : to }), task.assignee ? "Task reassigned." : "Task assigned.")}>{task.assignee ? COPY.reassign.replace("…", "") : "Assign"}</Button>
           </div>) : null}
         {a.cancel ? (cancelling
           ? <div className="mt-4 border-t border-border pt-3"><Field label={COPY.cancelWhy} hint="One line, up to 500 characters." error={whyError}><Input value={why} maxLength={500} onChange={(e) => { setWhy(e.target.value); setWhyError(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); cancel(); } }} data-task-panel-why /></Field>

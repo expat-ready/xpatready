@@ -20,7 +20,13 @@
 //           sent); a ticked task someone took meanwhile is caught before bulk (nothing moved); the On filter; focus after Take it;
 //           an unknown filter in the address is ignored; fail: each against the database;
 //   TK6-10  states: a failed list says so with Try again; axe-core (WCAG 2.2 A/AA) 0 serious on each tab and Home at 375,
-//           1024 and 1440 px with no sideways scroll; the tabs move with the arrow keys.
+//           1024 and 1440 px with no sideways scroll; the tabs move with the arrow keys;
+//   TK6-12  fresh review: axe 0 serious with the bulk bar and with the side panel open (every control named); the "By" column
+//           names who gave the task, "Assigned to" under Assigned by me; GET /platform/tasks/people gives a Case Manager the
+//           firm's active colleagues who see tasks (no suspended, deactivated or other-firm person); fail: a Case Officer
+//           (no :assign) is refused 403;
+//   TK6-13  fresh review I2: a list over 100 shows 100, says "Showing 100 of N", and Show more reads the rest by the cursor
+//           (focus on the first row it added); fail: before Show more, row 101 is not listed.
 // Sample firms and Sample people only. US$0, no model call; live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh tk6 4801 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_tk6_tasks_browser.ts 4801 xr_studio_tk6
 // (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh tk6 4801 stop)
@@ -265,6 +271,45 @@ try {
   const moved2 = await pr.evaluate(() => document.activeElement?.getAttribute("data-tasks-tab"));
   ok("TK6-10 states and access: a failed list says so with Try again; axe 0 serious on each tab and Home at 375, 820, 1024 and 1440 px with no sideways scroll and every row's action inside the screen (44 px tall below 1024); the arrow key moves to the next tab",
     failed === 1 && retry >= 1 && !serious.length && !wide.length && !offscreen.length && moved2 === "unassigned" && pr.url().includes("tab=unassigned"), { serious, wide, offscreen, moved2 });
+
+  // TK6-12 fresh review I1, I3, I4
+  const spare = await task(tR, `Loose end ${randomUUID().slice(0, 4)}`);
+  const pa = await tab(tR); await tasksAt(pa, "?tab=unassigned");
+  await pa.locator(`[data-task-row="${spare.id}"] [data-task-pick]`).check(); await pa.locator("[data-task-bulk]").waitFor();
+  const axeOf = async (p: Page, where: string) => (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze())
+    .violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${where}: ${v.id}`);
+  const barNames = await pa.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-task-bulk] select, [data-task-bulk] input")].map((e) => (e as HTMLSelectElement).labels?.[0]?.textContent ?? ""));
+  const withBar = await axeOf(pa, "bulk bar");
+  const byHead = await pa.locator("thead th").allTextContents(), byCell = await pa.locator(`[data-task-row="${spare.id}"] td`).nth(5).textContent();
+  await pa.locator(`[data-task-row="${spare.id}"] [data-task-open]`).click(); await pa.locator(`[data-task-panel="${spare.id}"]`).waitFor();
+  const withPanel = await axeOf(pa, "panel");
+  await pa.context().close();
+  const pb = await tab(tR); await tasksAt(pb, "?who=by"); const byMeHead = await pb.locator("thead th").allTextContents(); await pb.context().close();
+  const extra = (name: string, status: string) => sql(`with p as (insert into platform_staff (id, firm_id, email, display_name, status, updated_at) values (gen_random_uuid(), '${FA}', 'x-${randomUUID().slice(0, 6)}@tk6.example.com', '${name}', '${status}', now()) returning id)
+     insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) select gen_random_uuid(), '${FA}', id, 'CASE_OFFICER', 'seed:tk6' from p returning staff_id`);
+  const [sus, departed, other] = [extra("Sample suspended officer", "SUSPENDED"), extra("Sample departed officer", "DEACTIVATED"), staffId("user-S")];
+  const asCM = await api(tT, "GET", "/platform/tasks/people"), asCO = await api(tO, "GET", "/platform/tasks/people");
+  const ids = ((asCM.body as { people?: { id: string }[] } | null)?.people ?? []).map((x) => x.id);
+  const activeSeeing = Number(sql(`select count(*) from platform_staff s where s.firm_id = '${FA}' and s.status = 'ACTIVE' and exists (select 1 from platform_role_grant g join platform_role_permission rp on rp.role = g.role where g.staff_id = s.id and g.firm_id = s.firm_id and g.ended_at is null and rp.permission_key = 'agent/task:view.own')`));
+  ok("TK6-12 fresh review: axe 0 serious with the bulk bar and with the side panel open, each bulk control named by its label; \"By\" names who gave the task, \"Assigned to\" under Assigned by me; GET /platform/tasks/people gives a Case Manager the active colleagues who see tasks, no suspended, deactivated or other-firm person; fail: the Case Officer is refused 403",
+    !withBar.length && !withPanel.length && barNames.join("|") === "Assign to|Priority|Due date" && byHead.includes("By") && byCell === ownerName && byMeHead.includes("Assigned to") && !byMeHead.includes("By")
+      && asCM.status === 200 && ids.includes(T) && ids.includes(O) && ids.length === activeSeeing && !ids.includes(sus) && !ids.includes(departed) && !!other && !ids.includes(other) && asCO.status === 403,
+    { withBar, withPanel, barNames, byHead, byCell, byMeHead, cm: asCM.status, n: ids.length, activeSeeing, co: asCO.status });
+
+  // TK6-13 fresh review I2: more than one page
+  const manyEmail = `many-${randomUUID().slice(0, 6)}@tk6.example.com`;
+  const many = sql(`with p as (insert into platform_staff (id, firm_id, email, display_name, status, updated_at) values (gen_random_uuid(), '${FA}', '${manyEmail}', 'Sample busy officer', 'ACTIVE', now()) returning id)
+     insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) select gen_random_uuid(), '${FA}', id, 'CASE_OFFICER', 'seed:tk6' from p returning staff_id`);
+  for (let i = 0; i < 101; i += 10) await Promise.all(Array.from({ length: Math.min(10, 101 - i) }, (_, k) => task(tR, `Batch item ${String(i + k + 1).padStart(3, "0")}`, { assigneeStaffId: many, priority: "LOW" })));
+  const pm = await tab(await signIn({ email: manyEmail })); await tasksAt(pm);
+  const before = await pm.locator("[data-task-row]").count(), showing = (await pm.locator("[data-tasks-showing]").count()) ? await pm.locator("[data-tasks-showing]").textContent() : null;
+  if (await pm.locator("[data-tasks-more]").count()) { await pm.locator("[data-tasks-more]").click(); await pm.locator("[data-task-row]").nth(100).waitFor({ timeout: 15_000 }).catch(() => undefined); }
+  const after = await pm.locator("[data-task-row]").count(), still = await pm.locator("[data-tasks-more]").count();
+  await pm.waitForTimeout(300);
+  const focusRow = await pm.evaluate(() => [...document.querySelectorAll("[data-task-row] [data-task-open]")].indexOf(document.activeElement as Element));
+  await pm.context().close();
+  ok("TK6-13 fresh review I2: a list of 101 shows 100 and says \"Showing 100 of 101\"; Show more reads the rest by the cursor, the button goes and focus is on row 101; fail: before Show more row 101 is not listed",
+    before === 100 && (showing ?? "").startsWith("Showing 100 of 101") && after === 101 && still === 0 && focusRow === 100, { before, showing, after, still, focusRow });
   ok("TK6: no page error", !errs.length, errs);
 } finally {
   await browser.close();
