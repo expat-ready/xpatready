@@ -33,15 +33,19 @@ export function RefundToClient({ party, name, currency, places, today }: { party
   const [on, setOn] = React.useState(today), [reference, setReference] = React.useState(""), [reason, setReason] = React.useState("");
   const [other, setOther] = React.useState(false), [payeeName, setPayeeName] = React.useState(""), [payeeReason, setPayeeReason] = React.useState("");
   const [errors, setErrors] = React.useState<Record<string, string | null>>({}), [problem, setProblem] = React.useState<string | null>(null), [unsure, setUnsure] = React.useState(false);
-  const [ask, setAsk] = React.useState<Ask | null>(null), [busy, setBusy] = React.useState(false), [limit, setLimit] = React.useState<number | null>(null);
+  const [ask, setAsk] = React.useState<Ask | null>(null), [busy, setBusy] = React.useState(false), [limit, setLimit] = React.useState<{ key: string; minor: number } | null>(null);
   const acks = React.useRef<{ uncleared?: true; duplicateOf?: string }>({}), sending = React.useRef(false);
   const problemBox = React.useRef<HTMLDivElement>(null), askBox = React.useRef<HTMLDivElement>(null);
-  const held = places.filter((p) => p.heldMinor > 0);
-  const chosen = held.find((p) => placeKey(p) === where) ?? (held.length === 1 ? held[0] : undefined);
-  const most = chosen ? Math.min(chosen.heldMinor, limit ?? chosen.heldMinor) : 0;
+  // The place is the person's choice, kept by its key: a place emptied by someone else stays chosen and shows CAD 0.00
+  // ("no longer holds money"), never the one left (breaker M1). One place is chosen for them only when the panel opens.
+  const held = places.filter((p) => p.heldMinor > 0), chosen = places.find((p) => placeKey(p) === where);
+  const offered = places.filter((p) => p.heldMinor > 0 || placeKey(p) === where);
+  // the server's "Only CAD X is available." is for the place it was read for (breaker m1)
+  const most = chosen ? Math.max(0, Math.min(chosen.heldMinor, limit && limit.key === placeKey(chosen) ? limit.minor : chosen.heldMinor)) : 0;
+  const same = (a: string, b: string) => a.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase() === b.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
 
   const start = () => {
-    setWhere(""); setAmount(""); setMethod(""); setOn(today); setReference(""); setReason(""); setOther(false); setPayeeName(""); setPayeeReason("");
+    setWhere(held.length === 1 ? placeKey(held[0]) : ""); setAmount(""); setMethod(""); setOn(today); setReference(""); setReason(""); setOther(false); setPayeeName(""); setPayeeReason("");
     setErrors({}); setProblem(null); setUnsure(false); setAsk(null); setLimit(null); acks.current = {}; setOpen(true);
   };
   /** Any change to what is being refunded: the answers given were for the old entries (as Pay from trust, breaker m1). */
@@ -58,7 +62,7 @@ export function RefundToClient({ party, name, currency, places, today }: { party
       on: !on ? "Enter the date the refund was made." : on > today ? "A refund is recorded once it is made: the date can't be in the future." : null,
       reference: reference.trim() ? null : "Enter the bank, cheque or transfer reference.",
       reason: reason.trim() ? null : "Say why the money is refunded.",
-      payeeName: other && !payeeName.trim() ? "Name the person or company the money went to." : null,
+      payeeName: other && !payeeName.trim() ? "Name the person or company the money went to." : other && same(payeeName, name) ? `This is the client: choose "${name} (the client who paid)" instead.` : null,
       payeeReason: other && !payeeReason.trim() ? "Refunding to someone other than the payer needs a reason." : null,
     };
     if (Object.values(next).some(Boolean) || "error" in p || !chosen) { setErrors(next); setProblem(null); setUnsure(false); setAsk(null); return; }
@@ -80,7 +84,7 @@ export function RefundToClient({ party, name, currency, places, today }: { party
       } else {
         setAsk(null);
         if (x instanceof StaffApiError && x.status < 500) {
-          if (x.problem.code === "NOT_AVAILABLE" && typeof x.problem.availableMinor === "number") setLimit(x.problem.availableMinor);   // read by the server under its lock
+          if (x.problem.code === "NOT_AVAILABLE" && typeof x.problem.availableMinor === "number") setLimit({ key: placeKey(chosen), minor: x.problem.availableMinor });   // read by the server under its lock
           if (x.status === 422) setErrors({ amount: x.field("amountMinor"), method: x.field("method"), on: x.field("refundedOn"), reference: x.field("reference"), reason: x.field("reason"), payeeName: x.field("payee") ?? x.field("payeeName"), payeeReason: x.field("payeeReason") });
           setProblem(x.message);
         } else setUnsure(true);   // no answer or a 5xx: the refund may have been recorded
@@ -103,10 +107,11 @@ export function RefundToClient({ party, name, currency, places, today }: { party
           <p className="text-sm text-text-muted">Money leaves trust only to an invoice or back to the client. A refund can't be undone here. Unconfirmed: no counsel.</p>
           <Field label="Held" error={errors.where}>
             <Select value={chosen ? placeKey(chosen) : ""} disabled={!!ask} onChange={(e) => edit(setWhere)(e.target.value)} data-refund-where>
-              {held.length > 1 ? <option value="">Choose where the money is held</option> : null}
-              {held.map((p) => <option key={placeKey(p)} value={placeKey(p)}>{placeWord(p)}: {money(p.heldMinor, currency)}</option>)}
+              {offered.length > 1 || !chosen ? <option value="">Choose where the money is held</option> : null}
+              {offered.map((p) => <option key={placeKey(p)} value={placeKey(p)}>{placeWord(p)}: {money(p.heldMinor, currency)}</option>)}
             </Select>
           </Field>
+          {chosen && chosen.heldMinor <= 0 ? <Notice tone="warn" title="Nothing held here now"><span data-refund-empty>{placeWord(chosen)} no longer holds money for {name}: someone else used or refunded it. Choose where the money is held.</span></Notice> : null}
           <Field label={`Amount (${currency})`} error={errors.amount} hint={chosen ? `Up to ${money(most, currency)}.` : undefined}>
             <Input inputMode="decimal" value={amount} disabled={!!ask} onChange={(e) => edit(setAmount)(e.target.value)} data-refund-amount />
           </Field>

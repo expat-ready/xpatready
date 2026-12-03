@@ -14,6 +14,9 @@
 //   R7 "Someone else" needs a name and a reason ("Refunding to someone other than the payer"), and records them;
 //   R8 money on a case and before a case are two places: a refund from the case writes the case's entry, never the other's;
 //   R9 an unknown outcome (the answer lost after the server wrote it) says "could not confirm", never "not refunded";
+//   R11 (breaker M1) a case chosen and then emptied by another session stays chosen ("no longer holds money"); nothing is
+//      refunded from the money before a case; R12 (breaker m1) the server's limit is for its place only; R13 (breaker m2) the
+//      client's own name under "Someone else" is refused;
 //   R10 (P-603) the client's Money page has no way out of trust but "Refund to client…" (no Transfer, Withdraw, Move out,
 //      Adjust, Edit balance; "Move to a case" stays in trust);
 //   K keyboard (Tab to the button, Enter opens, Escape closes and focus returns), axe-core 0 serious with the panel open,
@@ -84,6 +87,13 @@ const dep = (who: string, amountMinor: number, method: string, n: string, caseId
 const d1 = await dep(PB, 113000, "E_TRANSFER", "b1"), du = await dep(PU, 40000, "CHEQUE", "u1"), dd = await dep(PD, 50000, "E_TRANSFER", "d1"), de = await dep(PE, 50000, "E_TRANSFER", "e1");
 const ds = await dep(PS, 50000, "E_TRANSFER", "s1"), dl = await dep(PL, 50000, "E_TRANSFER", "l1");
 const dk = await dep(PM, 30000, "E_TRANSFER", "m1", CASEM), dm = await dep(PM, 50000, "E_TRANSFER", "m2");
+// the breaker's M1 and m1 (break-report-fo7s3b-p1c.md): Client K holds CAD 300.00 on a second case and CAD 500.00 before one
+const openedK = await call("POST", "/runtime/cases", { combinationId: sql(`select id from combination where combination_key = 'vv.single'`), reference: `S3BC-${run}-K`, clientActor: "user-P", principal: { displayName: `ClientK${run} Sample` }, representative: "user-R", caseOfficers: ["user-O"] }, "user-O");
+const CASEK = (openedK.body as { id?: string } | null)?.id ?? "";
+const PK = CASEK ? sql(`select coalesce((select c.fo_person_id::text from runtime_case k join case_client c on c.id = k.client_id and c.firm_id = k.firm_id where k.id = '${CASEK}'), '')`) : "";
+if (PK) { prospect(PK, "user-T"); prospect(PK, "user-R"); }
+const dk2 = PK ? await dep(PK, 30000, "E_TRANSFER", "k1", CASEK) : { status: 0 }, dk3 = PK ? await dep(PK, 50000, "E_TRANSFER", "k2") : { status: 0 };
+ok("R1.58 FO-7s3b-1c setup (breaker M1, m1): Client K holds CAD 300.00 on a case and CAD 500.00 before one", !!CASEK && !!PK && dk2.status === 201 && dk3.status === 201, { CASEK, PK, dk2: dk2.status, dk3: dk3.status });
 const TCO = await signIn("sample-firm", "user-O"), meO = await api(TCO, "GET", "/platform/me");
 const refunds = (p: string) => sql(`select count(*) || ' ' || coalesce(sum(-amount_minor), 0) from money_trust_entry where person_id = '${p}' and kind = 'REFUND_TO_CLIENT'`);
 const balance = (p: string) => sql(`select coalesce(sum(amount_minor), 0) from money_trust_entry where person_id = '${p}' and currency = 'CAD'`);
@@ -91,6 +101,7 @@ ok("R1.58 FO-7s3b-1c setup: trust Yes; the Billing person holds agent/refund:cre
   role.status === 200 && yes.status === 200 && (meT.body?.keys ?? []).includes("agent/refund:create") && !(meO.body?.keys ?? []).includes("agent/refund:create")
     && [d1, du, dd, de, ds, dl, dk, dm].every((d) => d.status === 201) && !!CASEM && !!PM,
   { role: role.status, yes: yes.status, keysT: meT.body?.keys, keysO: meO.body?.keys, deps: [d1, du, dd, de, ds, dl, dk, dm].map((d) => [d.status, d.body?.detail]), CASEM, PM });
+const CASELABELK: string = ((await api(TBILL, "GET", `${M}/parties/person/${PK}/summary`)).body?.cases ?? []).find((c: { caseId: string | null }) => c.caseId === CASEK)?.caseLabel ?? "";
 const CASELABEL: string = ((await api(TBILL, "GET", `${M}/parties/person/${PM}/summary`)).body?.cases ?? []).find((c: { caseId: string | null }) => c.caseId === CASEM)?.caseLabel ?? "";   // the summary's own label
 
 // ------------------------------------------------------------------------------------------------ the browser
@@ -227,6 +238,32 @@ try {
   ok("R1.58 FO-7s3b-1c R8 fail: then only \"Before a case: CAD 500.00\" is offered, and CAD 500.01 is refused (the case's money is never counted twice); nothing more is written",
     opts8b.length === 1 && opts8b[0] === "Before a case: CAD 500.00" && /up to CAD 500\.00/.test(said8) && sql(`select count(*) from money_trust_entry where person_id = '${PM}' and kind = 'REFUND_TO_CLIENT'`) === "1", { opts8b, said8: said8.slice(0, 200) });
   await p8.keyboard.press("Escape"); await p8.context().close();
+
+  // ---------------------------------------------------------------------------------------------- R11: a chosen place never switches by itself (breaker M1)
+  const pkk = await tab(TBILL); await moneyPage(pkk, PK); await panel(pkk);
+  await fill(pkk, { where: CASEK }); await fill(pkk, { amount: "100.00", method: "CASH", reason: "Case withdrawn (Sample)", reference: `S3BC-${run}-k\u200e1` });
+  const gone = await api(TOWNER, "POST", `${M}/trust/refunds`, { personId: PK, caseId: CASEK, currency: "CAD", amountMinor: 30000, method: "CASH", reference: `S3BC-${run}-kapi`, reason: "Another session empties the case (Sample)" });
+  await save(pkk); await pkk.locator("[data-refund-problem]").waitFor({ timeout: 30_000 }); await pkk.waitForTimeout(1500);   // a 422 on the hidden mark; the page's figures are read again
+  await fill(pkk, { reference: `S3BC-${run}-k1` }); await save(pkk); await pkk.waitForTimeout(2500);
+  const sel11 = await pkk.locator("[data-refund-where] option:checked").innerText(), before11 = sql(`select count(*) from money_trust_entry where person_id = '${PK}' and kind = 'REFUND_TO_CLIENT' and case_id is null`);
+  ok("R1.58 FO-7s3b-1c R11 pass (breaker M1): the case chosen stays chosen after another session empties it: still the case, \"up to CAD 0.00\", and nothing is refunded from the money before a case",
+    gone.status === 201 && sel11.startsWith(CASELABELK) && before11 === "0" && /no longer holds money/i.test(await pkk.locator("#refund-CAD").innerText()), { gone: gone.status, sel11, before11, CASELABELK });
+  // ---------------------------------------------------------------------------------------------- R12: a limit is for its place (breaker m1)
+  await fill(pkk, { where: "before" }); await pkk.waitForTimeout(300);
+  const facts12 = (await pkk.locator("[data-refund-facts]").innerText()).replace(/\s+/g, " ").trim();
+  await fill(pkk, { amount: "400.00", reference: `S3BC-${run}-k2` }); await save(pkk); const t12 = await toast(pkk, /Refunded CAD 400\.00/);
+  ok("R1.58 FO-7s3b-1c R12 pass (breaker m1): switching to \"Before a case\" shows its own CAD 500.00, and CAD 400.00 from it is refunded there",
+    facts12 === `Held for ClientK${run} Sample before a case: CAD 500.00` && t12.includes("Still held before a case: CAD 100.00.") && before11 === "0"
+      && sql(`select count(*) || ' ' || coalesce(sum(-amount_minor), 0) from money_trust_entry where person_id = '${PK}' and kind = 'REFUND_TO_CLIENT' and case_id is null`) === "1 40000", { facts12, t12: t12.slice(0, 160) });
+  await pkk.context().close();
+
+  // ---------------------------------------------------------------------------------------------- R13: "Someone else" is never the client (breaker m2)
+  const p13 = await tab(TBILL); await moneyPage(p13, PB); await panel(p13); await full(p13, "5.00", `S3BC-${run}-b13`);
+  await p13.locator('[data-refund-payee="other"]').check(); await p13.locator("[data-refund-payee-name]").fill(`  clientb${run}   SAMPLE `); await p13.locator("[data-refund-payee-reason]").fill("Same person (Sample)");
+  const r13 = refunds(PB); await save(p13); await p13.waitForTimeout(800);
+  ok("R1.58 FO-7s3b-1c R13 pass (breaker m2): the client's own name under \"Someone else\" (any case or spacing) is refused on the panel, and nothing is written",
+    /This is the client/.test(await p13.locator("#refund-CAD").innerText()) && refunds(PB) === r13, { r13, after: refunds(PB) });
+  await p13.context().close();
 
   // ---------------------------------------------------------------------------------------------- R9: the answer is lost
   const p9 = await tab(TBILL); await moneyPage(p9, PL); await panel(p9); await full(p9, "10.00", `S3BC-${run}-l1r`);
