@@ -87,8 +87,8 @@ ok("R1.58 FO-7s3b-1d setup: trust Yes; a Billing person; Client B holds CAD 1,13
 // ------------------------------------------------------------------------------------------------ the browser
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
-const tab = async (token: string, width = 1440) => {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
+const tab = async (token: string, width = 1440, timezoneId?: string) => {
+  const ctx = await browser.newContext({ ...(timezoneId ? { timezoneId } : {}), viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
   return p;
@@ -188,11 +188,14 @@ try {
 
   // ---------------------------------------------------------------------------------------------- I7: Due on receipt; a past date
   const D7 = await draft(PN, 10000);
-  const p7 = await tab(TBILL); await invoice(p7, D7); await open(p7);
+  // Copilot (c) and Claude Code Review: the browser's day is not the route's. A zone whose calendar day differs from UTC's
+  // now (UTC-11 before 11:00 UTC, else UTC+14): "Due on receipt" must still be the route's (UTC) today.
+  const zone = new Date().getUTCHours() < 11 ? "Pacific/Pago_Pago" : "Pacific/Kiritimati";
+  const p7 = await tab(TBILL, 1440, zone); await invoice(p7, D7); await open(p7);
   await p7.locator("[data-issue-due]").fill("2020-01-15"); const past = await p7.locator("[data-issue-past]").count();
   ok("R1.58 FO-7s3b-1d I7 fail: a past date says \"This date has passed; the invoice shows overdue.\"", past === 1 && /This date has passed; the invoice shows overdue\./.test(await dialog(p7)), { past });
   await p7.locator("[data-issue-on-receipt]").click(); await save(p7); await closed(p7);
-  ok("R1.58 FO-7s3b-1d I7 pass: \"Due on receipt\" issues it due today", dueOf(D7) === today, { due: dueOf(D7), today });
+  ok("R1.58 FO-7s3b-1d I7 pass: \"Due on receipt\" issues it due the route's today (UTC), also from a browser whose own day differs", dueOf(D7) === today, { due: dueOf(D7), today, zone });
   await p7.context().close();
 
   // ---------------------------------------------------------------------------------------------- I9: no answer
@@ -203,7 +206,25 @@ try {
   const said9 = await dialog(p9); await p9.unroute("**/api/front-office/money/invoices/*/issue*");
   ok("R1.58 FO-7s3b-1d I9 fail: no answer says \"We could not confirm whether this invoice was issued\", never \"Not issued\"",
     /could not confirm whether this invoice was issued/.test(said9) && !/Not issued/.test(said9), { said9: said9.slice(0, 300) });
+  // Copilot (a), Lead 6: while the warning shows, Issue is off and Enter does nothing; (b): the read again keeps the dialog
+  await p9.waitForTimeout(1500);
+  const off9 = await p9.locator("[data-issue-save]").isDisabled().catch(() => true), still9 = await p9.locator("[data-issue-unsure]").count();
+  await p9.locator("[data-issue-due]").press("Enter"); await p9.waitForTimeout(800);
+  ok("R1.58 FO-7s3b-1d I9 fail (Copilot a, b): while \"could not confirm\" shows, Issue is off, Enter issues nothing, and the warning stays on screen after the invoice is read again",
+    off9 && still9 === 1 && numberOf(D9) === "", { off9, still9, n: numberOf(D9) });
+  await p9.locator("[data-issue-check]").click(); await p9.locator("[data-issue-save]:not([disabled])").waitFor({ timeout: 30_000 });
+  ok("R1.58 FO-7s3b-1d I9 pass: \"Check again\" reads it still a draft, and Issue is on again", (await p9.locator("[data-issue-unsure]").count()) === 0 && numberOf(D9) === "", numberOf(D9));
   await p9.context().close();
+  // the answer lost after the server issued it: the dialog reads the invoice, says it was issued, and closes; one number
+  const D9b = await draft(PN, 10000);
+  const p9b = await tab(TBILL); await invoice(p9b, D9b); await open(p9b);
+  await p9b.route("**/api/front-office/money/invoices/*/issue*", async (r) => { await r.fetch(); await r.abort("connectionreset"); });
+  await save(p9b); await closed(p9b).catch(() => undefined);
+  const t9b = await toast(p9b, /already issued/).catch(() => ""), n9b = numberOf(D9b);
+  ok("R1.58 FO-7s3b-1d I9 pass (Copilot a, b): the answer lost after the server issued it: \"INV-… was already issued\" and the dialog closes; one number, one audit line",
+    /^INV-/.test(n9b) && t9b.includes(`${n9b} was already issued`) && (await p9b.locator("[data-issue-facts]").count()) === 0
+      && sql(`select count(*) from audit_event where entity_key = '${D9b}' and action = 'invoice.issued'`) === "1", { n9b, t9b: t9b.slice(0, 200) });
+  await p9b.context().close();
 
   // ---------------------------------------------------------------------------------------------- K: keyboard, widths, axe
   const DK = await draft(PB, 10000);

@@ -25,22 +25,24 @@ import { centsOf, day, money } from "./contract";
 
 /** FO-7b's answer (IssuedView): the issued invoice and what became of its email. */
 const Issued = z.object({ invoice: z.object({ number: z.string().nullable(), dueDate: z.string().nullable(), dueMinor: z.number().int() }), email: z.enum(["SENT", "HELD", "NO_ADDRESS", "NOT_SENT"]) });
-/** Today on this computer, YYYY-MM-DD: only for "Due on receipt" and the past-date hint; the server dates the invoice. */
-const todayHere = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+/** The UTC day, YYYY-MM-DD, as the route counts days: only if the read did not say its today (Copilot c, never the browser's own day). */
+const utcDay = () => new Date().toISOString().slice(0, 10);
 const EMAIL_WORDS: Record<z.infer<typeof Issued>["email"], string | null> = {
   SENT: "Emailed to the client.", HELD: "Email waits: add your payment details in Getting paid, and it goes then.", NO_ADDRESS: "Not emailed: the client has no email address on file.", NOT_SENT: null,
 };
 
 type Props = { open: boolean; onOpenChange: (o: boolean) => void; invoiceId: string; currency: string; totalMinor: number;
   /** Present only while trust shows (FO-7q): what the Bill-to's own money could pay at issue. */
-  trustAvailableMinor?: number; payer: string; caseLabel: string | null; returnFocus: () => HTMLElement | null };
+  trustAvailableMinor?: number; payer: string; caseLabel: string | null; returnFocus: () => HTMLElement | null;
+  /** The route's today (the detail read's `today`, a UTC day): "Due on receipt" and the past-date hint (Copilot c). */
+  today?: string };
 
-export function IssueDialog({ open, onOpenChange, invoiceId, currency, totalMinor, trustAvailableMinor, payer, caseLabel, returnFocus }: Props) {
+export function IssueDialog({ open, onOpenChange, invoiceId, currency, totalMinor, trustAvailableMinor, payer, caseLabel, returnFocus, today: serverToday }: Props) {
   const qc = useQueryClient(), toast = useToast();
   const [due, setDue] = React.useState(""), [tick, setTick] = React.useState(false), [amount, setAmount] = React.useState("");
   const [available, setAvailable] = React.useState(trustAvailableMinor ?? 0), [errors, setErrors] = React.useState<{ due?: string; amount?: string }>({});
   const [problem, setProblem] = React.useState<string | null>(null), [unsure, setUnsure] = React.useState(false), [ask, setAsk] = React.useState<string | null>(null);
-  const [busy, setBusy] = React.useState(false), [invalid, setInvalid] = React.useState(0);
+  const [busy, setBusy] = React.useState(false), [invalid, setInvalid] = React.useState(0), [checking, setChecking] = React.useState(false);
   const sending = React.useRef(false), uncleared = React.useRef(false), problemBox = React.useRef<HTMLDivElement>(null), askBox = React.useRef<HTMLDivElement>(null);
   const most = Math.max(0, Math.min(available, totalMinor)), offered = trustAvailableMinor !== undefined && most > 0;
   const was = React.useRef(false);
@@ -54,8 +56,20 @@ export function IssueDialog({ open, onOpenChange, invoiceId, currency, totalMino
   /** Any change to the entries drops an answer given for the old ones (as Pay from trust, #4659 breaker m1). */
   const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); uncleared.current = false; setAsk(null); setErrors({}); };
 
+  /** Copilot (a), Lead 6: after no answer, read the invoice before anything else. Issued already: say so and close. Still a
+   *  draft: `clear` (the "Check again" button) turns Issue on again; the first read after the failure keeps the warning. */
+  const check = async (clear: boolean) => {
+    setChecking(true);
+    try {
+      const d = (await staffApi(`/front-office/money/invoices/${encodeURIComponent(invoiceId)}/detail`)) as { invoice?: { number?: string | null } } | null;
+      const n = d?.invoice?.number;
+      if (n) { toast.push({ tone: "ok", text: `${n} was already issued. Nothing more was done.` }); await qc.invalidateQueries({ queryKey: ["fo", "money"] }); onOpenChange(false); return; }
+      if (clear) setUnsure(false);
+    } catch { setUnsure(true); } finally { setChecking(false); }
+  };
+
   const issue = async (answer?: "UNCLEARED") => {
-    if (sending.current) return;
+    if (sending.current || unsure || checking) return;   // Copilot (a): never a second issue while the first is unknown
     const e: { due?: string; amount?: string } = {};
     if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) e.due = "Choose a date, or leave it empty for your usual terms.";
     const p = tick && offered ? centsOf(amount) : null;   // a tick no longer offered (the money went elsewhere) moves nothing
@@ -86,20 +100,20 @@ export function IssueDialog({ open, onOpenChange, invoiceId, currency, totalMino
           const f = { due: x.field("dueDate") ?? undefined, amount: x.field("payFromTrustMinor") ?? undefined };
           if (f.due || f.amount) setErrors(f);
           setProblem(x.message);
-        } else setUnsure(true);   // no answer or a 5xx: it may have been issued
-        await qc.invalidateQueries({ queryKey: ["fo", "money"] });
+          await qc.invalidateQueries({ queryKey: ["fo", "money"] });
+        } else { setUnsure(true); await check(false); }   // no answer or a 5xx: it may have been issued; read it first (Copilot a)
       }
     } finally { sending.current = false; setBusy(false); }
   };
 
-  const today = todayHere(), where = caseLabel ? `for case ${caseLabel}` : "before a case";
+  const today = serverToday ?? utcDay(), where = caseLabel ? `for case ${caseLabel}` : "before a case";
   return (
     <Panel open={open} onOpenChange={onOpenChange} returnFocus={returnFocus} title="Issue invoice"
       description={<span data-issue-facts>Total: <strong className="tabular-nums" data-issue-total>{money(totalMinor, currency)}</strong> · The number is taken when you issue it.</span>}
-      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>{ask ? null : <Button type="submit" form="issue-form" busy={busy} data-issue-save>Issue</Button>}</>}>
+      footer={<><Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>{ask ? null : <Button type="submit" form="issue-form" busy={busy || checking} disabled={unsure} data-issue-save>Issue</Button>}</>}>
       <form id="issue-form" className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void issue(); }} noValidate>
         {problem ? <div ref={problemBox} tabIndex={-1} className="outline-none"><Notice tone="danger" title="Not issued"><span data-issue-problem>{problem}</span></Notice></div> : null}
-        {unsure ? <div ref={problemBox} tabIndex={-1} className="outline-none"><Notice tone="warn" title="No answer yet"><span data-issue-unsure>We could not confirm whether this invoice was issued. Check its number on this page before you try again.</span></Notice></div> : null}
+        {unsure ? <div ref={problemBox} tabIndex={-1} className="outline-none"><Notice tone="warn" title="No answer yet"><span data-issue-unsure>We could not confirm whether this invoice was issued. Issue stays off until it is checked.</span><Button type="button" variant="outline" className="mt-2" busy={checking} onClick={() => void check(true)} data-issue-check>Check again</Button></Notice></div> : null}
         <p className="text-sm">Invoice date: <strong>today</strong></p>
         <Field label="Due date" error={errors.due}
           hint={due && due < today ? <span data-issue-past>This date has passed; the invoice shows overdue.</span> : due ? `Due ${day(due)}.` : "Empty: your usual terms (Getting paid › Due in)."}>

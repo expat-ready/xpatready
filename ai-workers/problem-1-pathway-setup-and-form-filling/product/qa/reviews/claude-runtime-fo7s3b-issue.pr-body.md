@@ -59,6 +59,11 @@ Mutation: "Issue anyway" sends no `unclearedAcknowledged` (the line removed) -> 
 * The first full run found a real fault, fixed before the push: after "Only CAD 0.00 is available" the tick went away but stayed ticked underneath, so Issue was refused on a hidden amount. The tick now counts only while it is offered (I5).
 * `tsc --noEmit` web and api: exit 0; eslint on the changed files: exit 0.
 
+**Review round (Copilot a-c, Claude Code Review; Lead 6's rulings, 3 Dec).** Each with a test that failed first (19/22 red, then 27/27 twice):
+* (c) and Claude Code Review's Important: "Due on receipt" and the past-date hint used the browser's own day; in Toronto after 19:00 that sent yesterday. The detail read now gives the route's `today` (its UTC day), and the dialog uses it. Lead 6's preferred "send no dueDate" would give the firm's usual terms (today + N days), not today, so the read carries the day instead. I7 pass runs in a browser whose own day differs from UTC's (red: due 2 Dec, today 3 Dec). Mutation (the browser's own day again) -> I7 pass red.
+* (a) After no answer, the dialog reads the invoice before anything else: issued already, it says "INV-… was already issued. Nothing more was done." and closes (one number, one audit line); still a draft, the warning stays, Issue is off (Enter too) until "Check again" reads it a draft. I9 lines (red: Issue still on, a second click issued INV-0008).
+* (b) The dialog stays mounted while open (`|| issuing` in detail.tsx). Since (a) now closes the dialog itself when the read finds it issued, no walk can tell (b) apart (its mutation stays green); it is kept as ruled. Likewise the `unsure` guard inside `issue()` is a second guard behind the disabled button (its mutation stays green; removing `disabled={unsure}` fails I9).
+
 Explainer
 * What changed: a person who may issue invoices can now issue a draft from its page, choose its due date, and, if they tick it, pay it from the client's trust money at the same moment. Nothing is taken from trust unless they tick the box.
 * Why: R1.58's last screen way to pay an invoice from trust (at issue) had no screen, and there was no Issue dialog at all.
