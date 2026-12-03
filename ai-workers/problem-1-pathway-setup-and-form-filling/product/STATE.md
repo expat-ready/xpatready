@@ -2,7 +2,7 @@
 
 current_lead: local_713f0474-8e0b-4f99-bc70-9a4af9d99d27 Lead 7 · 3 Dec 12:5x IST (took over from Lead 6 local_8b0dc3fd, P-446: context 528k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 13:29 IST: Lead 7 (A593 done; nightly fix to #4760; #4739 fixes to the R1.61 lane). Works 75/110.
+updated: 2026-12-03 13:45 IST: Lead 7 check (main merged into the Lead branch, 0 behind; queue batches #4769/#4770/#4775 running; staging live in domain mode). Works 75/110.
 
 
 ## Earlier hand-overs
