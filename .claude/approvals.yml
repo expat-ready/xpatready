@@ -15,7 +15,8 @@
 #     way to enforce). Review is risk-tiered (founder 3 Dec): routine changes get Claude's approval on the catch-all;
 #     the risky rules below need Claude Code Review to pass first. To go back: put `mode: observe` back.
 #   * The switch (founder, 3 Dec 2026): the check "Claude Approvals" is the merge gate. Every risky rule's base
-#     verdict is `claude: blocks`, so the check itself FAILS on a risky-path PR until Claude Code Review passes (the
+#     verdict is `claude: blocks` (with no `seats` beside it: no number of approvals lifts a block, and Approvals
+#     refuses the key there), so the check itself FAILS on a risky-path PR until Claude Code Review passes (the
 #     override then approves), and PASSES on a routine PR (the catch-all approves). .mergify.yml queues a PR on
 #     `check-success = Claude Approvals` (or the label "review: approved", set by a person, as the emergency
 #     alternative) together with a green `ci`. Before the switch the base verdict was `claude: comments`: the check
@@ -70,7 +71,7 @@ rules:
       - "**/*cost-check*"
       - "**/cost-gate.ts"
       - "**/currencies.ts"
-    verdict: { claude: blocks, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
@@ -78,7 +79,7 @@ rules:
     paths:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/**"
       - "**/prisma.config.*"
-    verdict: { claude: blocks, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
@@ -112,7 +113,7 @@ rules:
       - "**/contracts/session.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/system/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/staff/**"
-    verdict: { claude: blocks, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
@@ -140,7 +141,7 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-messages.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-signup-links.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-web-address.ts"
-    verdict: { claude: blocks, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
@@ -157,13 +158,13 @@ rules:
       - "ai-workers/tools/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/**"
       - "**/Dockerfile*"
-    verdict: { claude: blocks, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
   - purpose: "The review rules and agent settings, this file included, at any depth: Claude approves only after Code Review passes."
     paths: ["**/.claude/**"]
     nested: inherit
-    verdict: { claude: blocks, seats: 0 }
+    verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }

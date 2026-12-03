@@ -712,10 +712,12 @@ jobs:
       # ---- the switch (3 Dec 2026): names, new-package line, records keep facts (job "pr-checks"); every pull request,
       # a remembered verdict included; skipped on purpose only for Mergify's batch PR and a full run by hand
       - name: the PR checks' result (names, new-package line, records keep their facts)
-        env: { HEAD_REF: "${{ github.event.pull_request.head.ref }}" }
+        # A draft: this job does not run on one (its `if`), unless its head is mergify/*; DRAFT is read all the same, so
+        # the rule here is exactly pr-checks' own `if` and can never ask a skipped job for success.
+        env: { HEAD_REF: "${{ github.event.pull_request.head.ref }}", DRAFT: "${{ github.event.pull_request.draft }}" }
         run: |
-          r="${{ needs.pr-checks.result }}"; echo "pr-checks: $r · event: $GITHUB_EVENT_NAME · head: $HEAD_REF"
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [[ "$HEAD_REF" != mergify/* ]]; then [ "$r" = success ]; else [ "$r" = skipped ]; fi
+          r="${{ needs.pr-checks.result }}"; echo "pr-checks: $r · event: $GITHUB_EVENT_NAME · head: $HEAD_REF · draft: $DRAFT"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$DRAFT" != true ] && [[ "$HEAD_REF" != mergify/* ]]; then [ "$r" = success ]; else [ "$r" = skipped ]; fi
       # ---- P-371 (3): this head on this base was already judged: report that verdict, test nothing again
       - name: already judged on this head and base (the verdict of an earlier run)
         if: env.MODE == 'same'
