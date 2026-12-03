@@ -23,7 +23,8 @@ const STATUS_CHOICES = [{ value: "COMPLETED", label: "Done" }, { value: "CANCELL
 /** Review r1 I5: the concept's "On" facet (the server's hostType). */
 const ON_CHOICES = [{ value: "fo_person", label: "Leads and prospects" }, { value: "case_client", label: "Clients" }, { value: "case", label: "Cases" }, { value: "firm", label: "Firm" }] as const;
 
-function useQueue(tab: Tab, sp: URLSearchParams, enabled: boolean) {
+/** The filters sent for a tab: only values this page offers (break r1 m2). */
+function queryOf(tab: Tab, sp: URLSearchParams): URLSearchParams {
   const q = new URLSearchParams();
   if (tab === "mine" && sp.get("who") === "by") q.set("who", "by");
   if (sp.get("due") === "today") q.set("window", "OVERDUE,TODAY");
@@ -32,6 +33,10 @@ function useQueue(tab: Tab, sp: URLSearchParams, enabled: boolean) {
   if (prio && (PRIORITIES as readonly string[]).includes(prio)) q.set("priority", prio);
   if (tab === "mine" && status && STATUS_CHOICES.some((c) => c.value === status)) q.set("status", status);
   if (on && ON_CHOICES.some((c) => c.value === on)) q.set("hostType", on);
+  return q;
+}
+function useQueue(tab: Tab, sp: URLSearchParams, enabled: boolean) {
+  const q = queryOf(tab, sp);
   q.set("limit", "100");
   const path = `/platform/tasks/${tab === "mine" ? "mine" : "unassigned"}?${q}`;
   return useQuery({ queryKey: ["pf", "tasks", "list", path], enabled, queryFn: async () => Page.parse(await staffApi(path)) });
@@ -166,7 +171,8 @@ function TasksBody() {
   const bulk = tab === "unassigned" && keys.includes(KEYS.bulk);
   const tasks = items.filter((i): i is Task => !isCaseItem(i));
   /** Review r1 nit 7: the tab counts the whole list; with a filter on, the line under the table says how many match. */
-  const filtered = ["who", "due", "priority", "status", "on"].some((k) => sp.get(k));
+  // Review r2 nit: decided by the filters actually sent, so an unknown value in the address never claims a filter.
+  const filtered = tab !== "cases" && queryOf(tab, sp).size > 0;
   const shown = tasks.filter((t) => picked.has(t.id)).map((t) => t.id);
   React.useEffect(() => {
     const f = focusAfter.current;

@@ -170,7 +170,7 @@ try {
   await tasksAt(pr, "?who=by&on=firm"); const firmRows = await pr.locator(`[data-task-row="${given.id}"]`).count();
   await tasksAt(pr, "?who=by&on=case"); const caseRows = await pr.locator("[data-task-row]").count();
   await pr.goto(`${BASE}/tasks?priority=FOO&status=BAR&on=nowhere`); await pr.locator(SETTLED).first().waitFor({ timeout: 60_000 });
-  const badAddress = await pr.getByText(COPY_LOAD_FAILED).count();
+  const badAddress = await pr.getByText(COPY_LOAD_FAILED).count() + await pr.locator("[data-tasks-matching]").count();   // review r2 nit: no "match these filters" either
   ok("TK6-11 review r1 I1/I5, break r1 B1/M1/M2/m2: a tick the filter hid is dropped (no bar, \"1 selected\", only the shown task done); a task taken meanwhile is caught and stays with its taker; On = Firm lists the firm task and On = Cases none of them; focus after Take it stays in the list; an unknown filter in the address is ignored; fail: the hidden Low task stays open",
     barAfterFilter === 0 && countAfter === "1 selected" && lowStill === "OPEN" && urgentDone === "COMPLETED" && tookIt.status === 200 && /changed since you ticked/.test(caught ?? "") && racedHolder === O
       && firmRows === 1 && caseRows === 0 && badAddress === 0 && (focusAfterTake === "row" || focusAfterTake === "h1"),
