@@ -24,7 +24,7 @@ const policy = (x: Tpl, stage: "staging" | "production") => {
 const stmts = (x: Tpl, stage: "staging" | "production") => policy(x, stage).Properties.PolicyDocument.Statement as Record<string, Json>[];
 const sid = (x: Tpl, stage: "staging" | "production", name: string) => stmts(x, stage).find((s) => s.Sid === name)!;
 const SUB = "token.actions.githubusercontent.com:sub", AUD = "token.actions.githubusercontent.com:aud";
-const R = "repo:expat-ready/xpatready";
+const R = "repo:expat-ready@357687357/xpatready@1430948535"; // GitHub's immutable subject prefix for this repository
 
 test("PF-8c trust pass: staging trusts only main; production trusts only its environment", () => {
   assert.deepEqual(trustFindings(t), []);
@@ -38,6 +38,8 @@ test("PF-8c trust fail: each planted wider subject is caught, on either role", (
   const wide = [
     `${R}:*`, // any ref, pull request or environment
     "repo:expat-ready/*", // every repository of the organisation
+    "repo:expat-ready/xpatready:ref:refs/heads/main", // the name-only form: a re-created namesake would match
+    "repo:expat-ready@357687357/*", // every repository of the organisation, by id
     `${R}:ref:refs/heads/*`, // any branch
     `${R}:ref:refs/heads/main*`, // main-something
     `${R}:ref:refs/tags/*`, // any tag (a tag can point at an unmerged commit)
