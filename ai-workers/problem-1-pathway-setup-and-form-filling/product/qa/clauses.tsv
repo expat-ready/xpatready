@@ -7,8 +7,8 @@ R1.1	3	the smoke passes against the cloud address	not
 R1.2	1	PF-3's tables and rules exist by migration from empty and on top of demo data	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	2	each database rule refuses a bad row (a pass and a fail each)	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
 R1.2	3	check_pf3_platform_schema.ts green on main's head on GitHub's runners	confirmed	qa/reports/2026-11-15-capability-R1-rescore.md	d52b7274	2026-11-15
-R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
-R1.3	2	the cross-firm test is a merge-queue gate	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
+R1.3	1	With two firms, every PF/FO table (and every case-side table once it has a row) refuses a read and a write of the other firm's row at the database, even for a query with no firm filter	not	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
+R1.3	2	the cross-firm test is a merge-queue gate	not	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
 R1.4	1	A request's firm is set for its database session from the signed-in person only	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
@@ -177,12 +177,12 @@ R1.61	3	a used or forwarded-after-use link refused in words	not
 R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	not			
 R1.62	2	another client's case by URL refused	not			
 R1.63	1	As C6.4	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
-R1.64	1	A dropped upload resumes where it stopped (tus)	not			
-R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-01-capability-R1.64.md	261cbcd7	2026-12-01
+R1.64	1	A dropped upload resumes where it stopped (tus)	not	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
+R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
 R1.65	1	Files stored in ca-central-1 under the firm's prefix, versioned and encrypted	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
 R1.65	2	another firm's key refused	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
-R1.66	1	A file is not served until its scan is clean	not			
-R1.66	2	an infected test file is held and named	not			
+R1.66	1	A file is not served until its scan is clean	not	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
+R1.66	2	an infected test file is held and named	not	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
 R1.67	1	A file whose content does not match its type is refused in words	confirmed	qa/reports/2026-11-19-r167-gate-a.md	09b3893d	2026-11-23
 R1.67	2	a damaged PDF is refused	confirmed	qa/reports/2026-11-19-r167-gate-a.md	09b3893d	2026-11-23
 R1.68	1	Staff preview an uploaded document without downloading it	confirmed	qa/reports/2026-11-25-qa10-works-r168-r169.md	e397c7dc	2026-11-25
