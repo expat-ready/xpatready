@@ -12,7 +12,7 @@ Title: runtime: R1.43 part 0 — the Google OAuth test app's client in the loade
 - **Guards** (`lib/checks.ts`, `lib/service-checks.ts`): the estate's bypass, secret-source and who-reads-which-secret checks accept exactly one new form: this account's and region's ARN of a name in `STAGE_SECRETS`, as `formatArn` writes it (with Secrets Manager's `-??????` only on the IAM grant). Another name, account, region or a wildcard is still refused, and the tests prove it.
 - **Runbook** (`deploy/RUNBOOK-secrets.md`): two rows, including how to rotate the hand-made secret.
 
-**The shape: R1.43 in 7 parts, one PR each, all under 800 lines.** Parts 1 to 6 go on this same branch in order, restarted from `main` after each merge (this session may push only to `claude/gifted-dirac-ighctk`; see Q5).
+**The shape: R1.43 in 7 parts, one PR each, all under 800 lines.** Parts 1 to 6 go on this same branch in order, restarted from `main` after each merge (this branch, `claude/wonderful-lamport-btsyyq`; see Q5).
 
 | Part | Row | What a person gets | Touch list | Size | Waits on | Reviewer · breaker |
 |---|---|---|---|---|---|---|
@@ -39,7 +39,7 @@ Title: runtime: R1.43 part 0 — the Google OAuth test app's client in the loade
 **"Within minutes"** (the acceptance line): busy is read per host with a 60-second cache, so a new busy event blocks its slot within about a minute. Google push notifications (watch channels) are not in Release 1: they need a public HTTPS callback, and staging has no domain.
 
 **Checks and results** (head after the merge of main; each command and its exit code, run 3 Dec in a cloud copy):
-- `cd studio/deploy/cdk && npm test`: exit 0, 185 pass, 0 fail (4 in `google-client.test.ts`: a staging pass, a production pass, two fails; before the hash re-stamp, PF-8cf's "nothing else moves" failed on `xr-staging` only, as expected).
+- `cd studio/deploy/cdk && npm test`: exit 0, 185 pass, 0 fail (9 in `google-client.test.ts`, each rule with a pass and a fail; before the hash re-stamp, PF-8cf's "nothing else moves" failed on `xr-staging` only, as expected).
 - `tsx studio/tests/check_r143p0_google_client.ts`: exit 0, 14/14 (pass and fail for the pair rule, the two shapes, the placeholder, redaction, the leak check).
 - `tsx studio/tests/check_pf24_secrets.ts`: exit 0, 84/84 (its own isolated copy).
 - `check_pf24w_environment.ts`: exit 0, 28/28. `check_pf8b_host_suffix.ts`: exit 0, 17/17.
@@ -57,7 +57,7 @@ Title: runtime: R1.43 part 0 — the Google OAuth test app's client in the loade
 2. **Question for the tech lead: who signs in to Google for the one live proof and the recording?** The consent screen's only test user is the founder's address, and a session cannot type the founder's password or two-step code. Recommendation: the founder adds one role-named Google test account (for example "staging calendar tester") as a second test user, a session-only step, about 2 minutes. The session then signs in with it in its own browser (P-824) and records the replies, with the tokens scrubbed before they are committed. The other way: the founder signs in once, while the session drives.
 3. **Question for the tech lead: no Google in production for now?** Production has no Google client (verification is P-628's, decided 31 Dec), so this part sets nothing there and calendar connections stay off in production. Recommendation: yes. A production client gets its own row when verification is filed.
 4. **Staging's callback address:** staging has no domain (the load balancer's AWS name, self-signed). Google needs an HTTPS redirect URI that it accepts. Recommendation: Release 1's proof runs on localhost (already registered) and the recordings, and staging's URI is added in the console when staging serves the route. That is a session step, outside this item's Done when.
-5. **Branch:** this session may push only to `claude/gifted-dirac-ighctk`. Recommendation: the parts go one after another on it, the branch restarted from `main` after each merge, with one open PR at a time. Otherwise, name a branch per part and say so here.
+5. **Branch:** this session may push only to `claude/wonderful-lamport-btsyyq`. Recommendation: the parts go one after another on it, the branch restarted from `main` after each merge, with one open PR at a time. Otherwise, name a branch per part and say so here.
 6. **Microsoft/Outlook:** the port's provider enum and the contract test already cover it, so FO-3s3 becomes one adapter file plus its recordings once the Microsoft app exists (P-621). No question; this is for the record.
 
 **Done when:** (part 0) `deploy/cdk` `npm test` and `tests/check_r143p0_google_client.ts` are green on GitHub. (R1.43) Every part is merged, and `walks.yml` journey `j_43` exits 0 on `main` (W1 to W8 and DW1 to DW3 above), ready for qa's gate A.
