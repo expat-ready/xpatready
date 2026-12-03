@@ -5,7 +5,7 @@
 // Each line a pass and a fail:
 //   L  Ada's page lists her deposit request "Prepared, waiting for you", CAD 1,000.00 + 130.00 = 1,130.00, with the three
 //      actions for the Owner / a colleague without agent/payment:record (a Case Officer) reads the same row with no Send, Edit amount or Don't send;
-//   B7 Send with the trust details empty shows "Add your trust payment details" with a link to Getting paid; the request
+//   B7 Send with the trust details empty shows "Add your trust payment details" and names Getting paid in plain text, no link (Lead 10 on #4837); the request
 //      stays PREPARED with no number / (pass) the details filled, Send numbers it DR-… and the row reads Sent;
 //   E  Edit amount stores CAD 1,200.00 + 156.00 and the row shows 1,356.00 / a typed "abc" is refused on the field and
 //      nothing is stored;
@@ -32,7 +32,6 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
-import { GETTING_PAID_PATH } from "../web/src/modules/client-money/trust/requests/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -131,8 +130,9 @@ const dialog = (p: Page) => p.locator('[role="dialog"]');
 const until = async (f: () => boolean | Promise<boolean>, ms = 10_000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 250))) if (await f()) return true; return false; };
 const axeAll: string[] = [];
 /** Review part 2 round 1, Important 1: the answer stays on the page after the refresh, and focus is on it. */
-const kept = async (p: Page, re: RegExp) => {
-  await p.waitForTimeout(1200);   // the refreshed read lands and the row's actions go
+const kept = async (p: Page, q: string, re: RegExp) => {
+  // Review round 2, N2: wait for the refreshed read (the request's actions gone), never a fixed time.
+  await until(async () => await p.locator(`[data-prepared-actions="${q}"]`).count() === 0, 15_000);
   const line = (await p.locator("[data-prepared-said]").first().innerText().catch(() => "")).replace(/\s+/g, " ");
   const focus = await p.evaluate(() => { const a = document.activeElement; return a?.getAttribute("role") === "status" && !!a.querySelector("[data-prepared-said]") ? "answer" : a?.tagName ?? "none"; });
   return { ok: re.test(line) && focus === "answer", line, focus };
@@ -159,10 +159,12 @@ try {
   await acts(po, ada.q).filter({ hasText: /^Send$/ }).click();
   const refused = po.locator(`[data-prepared-actions="${ada.q}"] [data-prepared-refused]`);
   await refused.waitFor({ timeout: 15_000 }).catch(() => {});
-  const link = po.locator(`[data-prepared-actions="${ada.q}"] [data-getting-paid-link]`);
-  ok("FO-7s3r p2 B7 fail (R7): Send with the trust details empty shows \"Add your trust payment details\" with a link to Getting paid, and the request stays PREPARED with no number",
+  // Lead 10 on #4837: Getting paid in plain text, no link, until FO-7s1 part 3 builds /money/settings/getting-paid.
+  const notice = po.locator(`[data-prepared-actions="${ada.q}"] [role="status"]`).filter({ has: refused });
+  const gp = (await po.locator(`[data-prepared-actions="${ada.q}"] [data-getting-paid]`).innerText().catch(() => "")).trim(), links = await notice.locator("a").count();
+  ok("FO-7s3r p2 B7 fail (R7): Send with the trust details empty shows \"Add your trust payment details\" and names Getting paid in plain text, no link (Lead 10: no link to a page not built yet), and the request stays PREPARED with no number",
     /Add your trust payment details/.test(await refused.innerText().catch(() => "")) && await refused.getAttribute("data-prepared-refused") === "NO_TRUST_DETAILS"
-    && (await link.getAttribute("href").catch(() => null)) === GETTING_PAID_PATH && state(ada.q) === "none:false:false:100000:13000", [await refused.innerText().catch(() => ""), await link.getAttribute("href").catch(() => null), state(ada.q)]);
+    && /Getting paid/.test(gp) && links === 0 && state(ada.q) === "none:false:false:100000:13000", [await refused.innerText().catch(() => ""), gp, links, state(ada.q)]);
   axeAll.push(...(await serious(po)).map((x) => `party-refused: ${x}`));
 
   // ---------------------------------------------------------------------------------------------- E: Edit amount
@@ -185,7 +187,7 @@ try {
   const num = state(ada.q).split(":")[0];
   ok("FO-7s3r p2 B7 pass (B5): with the trust details filled, Send numbers it and the row reads Sent with its DR- number and no actions",
     sentOk && (await rowText(po, ada.q)).includes(num) && await po.locator(`[data-prepared-actions="${ada.q}"]`).count() === 0, [state(ada.q), await rowText(po, ada.q)]);
-  const sentKept = await kept(po, new RegExp(`Sent as ${num}: CAD 1,356\\.00\\. Emailed to`));
+  const sentKept = await kept(po, ada.q, new RegExp(`Sent as ${num}: CAD 1,356\\.00\\. Emailed to`));
   ok("FO-7s3r p2 A pass (review round 1, Important 1): after Send the answer \"Sent as DR-…, emailed\" stays on the page once the row has refreshed, and focus is on it (never the page's body)", sentKept.ok, sentKept);
 
   // ---------------------------------------------------------------------------------------------- D: Don't send
@@ -201,7 +203,7 @@ try {
   const dontOk = await until(async () => state(ben.q) === "none:false:true:100000:13000" && /Cancelled/.test(await rowText(po, ben.q)));
   ok("FO-7s3r p2 D pass (R11): with a reason, the row reads Cancelled with no number, and no action is left on it",
     dontOk && /Deposit request \(not sent\)/.test(await rowText(po, ben.q)) && await po.locator(`[data-prepared-actions="${ben.q}"]`).count() === 0, [state(ben.q), await rowText(po, ben.q)]);
-  const dontKept = await kept(po, /^Not sent: .*cancelled, with no number/);
+  const dontKept = await kept(po, ben.q, /^Not sent: .*cancelled, with no number/);
   ok("FO-7s3r p2 A pass (review round 1, Important 1): after Don't send the answer stays on the page and focus is on it, not on the page's body", dontKept.ok, dontKept);
 
   // ---------------------------------------------------------------------------------------------- R17: no longer signed
@@ -247,7 +249,7 @@ try {
   await requestPage(po, cy.q);
   await acts(po, cy.q).filter({ hasText: /^Send$/ }).click();
   await until(() => /^DR-\d+:true/.test(state(cy.q)), 15_000);
-  const pageKept = await kept(po, /^Sent as DR-\d+: CAD 1,230\.00\./);
+  const pageKept = await kept(po, cy.q, /^Sent as DR-\d+: CAD 1,230\.00\./);
   ok("FO-7s3r p2 A pass (request page): after Send there, the answer stays once the page has read Sent, and focus is on it",
     pageKept.ok && /Sent/.test(await po.locator("[data-request-status]").innerText()), pageKept);
   ok("FO-7s3r p2 K (axe and widths): axe-core finds no serious or critical issue on the page, the refusal, both dialogs and the request page (1024 and 1440), and nothing scrolls sideways",

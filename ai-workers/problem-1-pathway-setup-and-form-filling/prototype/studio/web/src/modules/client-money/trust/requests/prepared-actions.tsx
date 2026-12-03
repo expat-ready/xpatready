@@ -3,7 +3,7 @@
 // agent/payment:record (the routes refuse others too, 403). #4480's routes: `POST …/trust/requests/:id/send`,
 // `PATCH …/trust/requests/:id` ({ amountMinor, estimatedTaxMinor }), and Don't send = `POST …/cancel` with a reason.
 // The words are the API's: a refusal's detail is shown as it is, Send refused for empty trust details (B7, code
-// NO_TRUST_DETAILS) adds a link to Getting paid, and a retainer no longer signed (R17, RETAINER_NOT_SIGNED) offers
+// NO_TRUST_DETAILS) names Getting paid in plain text (Lead 10 on #4837: no link until FO-7s1 part 3 builds that page), and a retainer no longer signed (R17, RETAINER_NOT_SIGNED) offers
 // Don't send. An empty reason comes back from the API on the field; a typed amount that is not money is refused on the
 // field by the screen's one amount reader (centsOf, as every money dialog). Every answer refreshes the Money queries, so
 // the row and the request page read again. Review part 2 round 1, Important 1: a Send or Don't send ends the PREPARED
@@ -11,11 +11,10 @@
 // moves focus to it.
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { Button, Dialog, Field, Input, Notice } from "@/components/ui/controls";
 import { staffApi, StaffApiError } from "@/modules/platform/session";
 import { centsOf, money } from "../../invoices/contract";
-import { emailWords, GETTING_PAID_PATH, type PreparedRequest } from "./contract";
+import { emailWords, type PreparedRequest } from "./contract";
 
 const two = (minor: number) => (minor / 100).toFixed(2);
 /** The typed tax: 0 is a real estimated tax (centsOf refuses 0 for an amount). */
@@ -93,7 +92,7 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
         {refused ? (
           <Notice tone="warn" title="Not sent">
             <span data-prepared-refused={refused.code ?? "ERROR"}>{refused.words}</span>
-            {refused.code === "NO_TRUST_DETAILS" ? <> <Link to={GETTING_PAID_PATH} className="text-text-link underline underline-offset-2" data-getting-paid-link>Open Getting paid</Link></> : null}
+            {refused.code === "NO_TRUST_DETAILS" ? <span data-getting-paid> They are kept in Getting paid, in the Money settings.</span> : null}
             {refused.code === "RETAINER_NOT_SIGNED" ? <> <Button size="sm" variant="outline" onClick={openStop} data-refused-dont-send>Don't send…</Button></> : null}
           </Notice>
         ) : null}
@@ -123,10 +122,10 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
  *  after Send or Don't send, moves focus to it, once now and once more when the refreshed request has been read (the
  *  closing dialog or the row going would otherwise leave focus on the page's body). `readAt` is the read's update time. */
 export function useActionAnswer(readAt: number) {
-  const [said, setSaid] = React.useState<string | null>(null), box = React.useRef<HTMLDivElement>(null), pending = React.useRef<"said" | "read" | null>(null);
-  const onDone = React.useCallback((words: string, moveFocus: boolean) => { pending.current = moveFocus ? "said" : null; setSaid(words); }, []);
+  const [said, setSaid] = React.useState<{ words: string; n: number } | null>(null), box = React.useRef<HTMLDivElement>(null), pending = React.useRef<"said" | "read" | null>(null);
+  const onDone = React.useCallback((words: string, moveFocus: boolean) => { pending.current = moveFocus ? "said" : null; setSaid((x) => ({ words, n: (x?.n ?? 0) + 1 })); }, []);
   React.useEffect(() => { if (pending.current === "said") { box.current?.focus(); pending.current = "read"; } }, [said]);
   React.useEffect(() => { if (pending.current === "read") { box.current?.focus(); pending.current = null; } }, [readAt]);
-  const line = <div ref={box} tabIndex={-1} role="status" className="outline-none">{said ? <p className="text-sm text-text-ok" data-prepared-said>{said}</p> : null}</div>;
+  const line = <div ref={box} tabIndex={-1} role="status" className="outline-none">{said ? <p className="text-sm text-text-ok" data-prepared-said>{said.words}</p> : null}</div>;
   return { onDone, line };
 }

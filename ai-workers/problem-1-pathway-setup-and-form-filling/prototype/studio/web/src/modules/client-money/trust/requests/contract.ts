@@ -38,8 +38,6 @@ export const requestListPath = (party: { kind: "person" | "company"; id: string 
 export type PreparedRequest = { id: string; amountMinor: number; estimatedTaxMinor?: number | null; currency: string };
 /** The status as a row reads it; a Prepared deposit request waits for a person (R1.60 R6, Ask me first). */
 export const statusWords = (s: RequestListItem["status"]) => (s === "Prepared" ? "Prepared, waiting for you" : s);
-/** Getting paid, where the trust payment details are kept (concept-settings.md; FO-7s1 part 3 builds the page). */
-export const GETTING_PAID_PATH = "/money/settings/getting-paid";
 export const Deposited = z.object({ paymentId: z.string(), entryId: z.string(), receiptNumber: z.string(), cleared: z.boolean(), receiptEmail: z.enum(["SENT", "NO_ADDRESS", "NOT_SENT"]) });
 export type Deposited = z.infer<typeof Deposited>;
 
