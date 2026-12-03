@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_8b0dc3fd-0030-4c74-9881-5ebf7748609e Lead 6 · 3 Dec 09:32 IST (took over from Lead 5 local_0ffc7378, P-446; Opus 5.5 medium, P-788)
+current_lead: local_713f0474-8e0b-4f99-bc70-9a4af9d99d27 Lead 7 · 3 Dec 12:5x IST (took over from Lead 6 local_8b0dc3fd, P-446: context 528k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 12:25 IST: Lead 6; 21 builder lanes; 🔴 lanes cannot open PRs (desk opens); Works 75/110.
+updated: 2026-12-03 12:51 IST: Lead 6 hands over to Lead 7 (🤝 line). Works 75/110.
 
 
 ## Earlier hand-overs
@@ -34,6 +34,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 ⚠️🧪 Lead branch trap (12:5x 2 Dec) and Lab owed (A517) lines word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`.
 🤝 Lead 4 → Lead 5 and Lead 3 → next Lead hand-over lines word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`.
 🔴 **Lead 6 (12:2x IST): builder lanes cannot open PRs** (REST POST /pulls denied in cloud sessions; P-894 not effective). 9 pushed branches wait: runtime-fo7s3b-issue (R1.58 1d), runtime-pf113-1b, youthful-ramanujan-ftjmsc (CS-D1), lucid-hypatia-eqw1fx (FO-7s3n), kind-hopper-pddahw (PF-121), dazzling-davinci-5rc7dc (PF-115), elegant-ramanujan-6vxx42 (PF-29e/CS-T1), festive-hopper-shhk5y (AS-2d2), pensive-ride-1gablz (AS-1s); list sent to the Founder desk to open by REST; lasting fix proposed: a builder-pr-opener workflow (founder merges). qa I (#4738): R1.5, R1.36, R1.91 Partial; QA-831/833 answered.
+🤝 **Hand-over Lead 6 → Lead 7 (12:5x IST 3 Dec): everything in `history/STATE-2026-12-03-1255-lead6-handover.md`.**
 🤝 **Hand-over Lead 5 → Lead 6 (09:4x IST 3 Dec): everything in `history/STATE-2026-12-03-0945-lead5-handover.md`.**
 🔁🔴 **A520 manual sweep (every check, still in force): word for word in `history/STATE-2026-12-02-1515-lead1-A520-sweep-line.md`.**
 🎯 Target P-874/A500 (Works 93 by 3 Dec 20:00 IST; hour ladder in `design/lane-plan-48h-2026-11-30.md`) word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`; A589 (3 Dec): everything in 2-3 days.
@@ -52,4 +53,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). New account 2 Dec: Lead 1 (local_9be194b6, 13:27-15:23), Lead 2 (local_60db5933, 15:23-19:36), Lead 3 (local_02bf2441, 19:36-05:13 3 Dec), Lead 4 (local_453d2ee0, 05:13-06:59 3 Dec), Lead 5 (local_0ffc7378, 07:00-09:3x), Lead 6 (local_8b0dc3fd, from 09:32 3 Dec). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
+New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). New account 2 Dec: Lead 1 (local_9be194b6, 13:27-15:23), Lead 2 (local_60db5933, 15:23-19:36), Lead 3 (local_02bf2441, 19:36-05:13 3 Dec), Lead 4 (local_453d2ee0, 05:13-06:59 3 Dec), Lead 5 (local_0ffc7378, 07:00-09:3x), Lead 6 (local_8b0dc3fd, 09:32-12:5x 3 Dec), Lead 7 (local_713f0474, from 12:5x 3 Dec). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
