@@ -107,6 +107,25 @@ One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pi
 | F4 | CI machine time | about 44,000 job-min/day, 760 per merge | Open (B2, B3, B6) |
 | F5 | One monthly cost line the founder sees: Claude Team services, Ultra, GitHub, AWS | — | Open |
 
+## G. End-to-end test of the new gate (founder 3 Dec: happy path and alternate paths before relying on it)
+
+Part 1, before the switch, on throwaway pull requests #4679-#4682 and #4686 (never merged; closed before the switch merges):
+
+| Case | Expectation | Result (3 Dec) |
+|---|---|---|
+| 1 Routine change (#4679) | Claude approves; no paid review | **Pass**: approved; "Code review not run: no policy rule uses it" |
+| 2 Risky path, correct code (#4680) | Review runs, then Claude approves | **Pass**: no issues found, approved |
+| 3 Risky path, two planted permission mistakes (#4681) | Review finds them; approval withheld | **Pass**: both found as Important with fixes; no approval. Note: the Claude Approvals check itself stayed green ("passed; no approval"), which is why the switch sets risky rules to `claude: blocks` |
+| 3b Fix pushed | Approval returns | **Fail as designed**: with "once per PR" no new review ran, so no approval |
+| 3c Re-review on request (`@claude review once`) | Review of the fixed commit, then approval | **Pass**: reviewed in about 1 minute, approved (US$1.99) |
+| 4 New push after approval (#4680) | Old approval dropped | **Pass**: review DISMISSED on the push |
+| 5 Draft (#4682) | Nothing runs | **Pass**: no checks, no review, "doesn't evaluate drafts" |
+| 6 Risky draft marked ready (#4686) | One review at ready | **Not conclusive**: the review was declined for budget ("remaining Code Review budget cannot cover another review") while the switch PR's own review was in progress |
+
+Measured cost: 4 reviews US$11.86 (US$3.29 each for three first reviews, US$1.99 for the re-review); credit balance US$34.44 at 07:02 IST.
+
+Part 2, after the switch merges: a small real backlog row end to end (shape, build, tests, approval, queue, merge, qa); two changes queued together, one with a migration; red tests then fix; the emergency label; a revert drill.
+
 ## Closing check (before lab work is declared done)
 
 Each row above is Done with its PR or dropped with the founder's word; the baseline table is re-measured and shown before/after; a fresh builder lane takes one row from push to merged with no founder click; the audit's adversary review is repeated on the result.
