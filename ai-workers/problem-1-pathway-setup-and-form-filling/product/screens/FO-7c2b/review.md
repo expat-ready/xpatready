@@ -68,3 +68,21 @@ Read only `git diff e4ab93519..f06d2af98`.
 Reviewer: Approve f06d2af989b75b43837df140302953b88061c356
 
 **Verdict: Approve** on f06d2af989b75b43837df140302953b88061c356.
+
+## Round 5 (diff only, P-293): 89cc8e2fd..e92f33933
+
+0 Important, 1 Nit, 0 Pre-existing.
+
+Read only `git diff 89cc8e2fd..e92f33933` (merge queue shard 11: QA-53 and QA-65 did not name the fake pay page). Not re-run (the builder's isolated run: 53/53).
+
+* **REVIEWED entry (accurate):** `tests/check_forms_qa53.ts:68` `/api/public/fake-rail/pay/:id` "open" matches the controller (`api/src/client-money/card/fake-pay-page.ts:61,71`, `@OpenRead` on `@Get(":id")`). Each claim holds: registered on local only (`features/client-money-card.ts:88`), start refused elsewhere (`fake-pay-page.ts:31-33,65`), session id a counter plus 96 random bits (`card/rail.ts:145`, `randomBytes(12)`, checked by `SESSION` at `fake-pay-page.ts:38`), any other id the one 404 (`gone()`, `:72-73`), the read writes nothing.
+* **PUBLIC_WRITES (accurate, sorted):** `check_forms_qa53.ts:81` gains `/api/public/fake-rail/pay/:id/decline` and `/:id/pay` (`fake-pay-page.ts:78,81`), placed between `consultation-agreements/open` and `firms/...` ("c" < "fa" < "fi"; "decline" < "pay"), so `publicWrites.sort()` still equals the list.
+* **route-sweep ALLOW (accurate):** `tools/safety/route-sweep.ts:61-62` names both POSTs; the reason ("local copies only: its random session id is the key") is true for the same lines above.
+* **New 404 check (proves a 404):** `check_forms_qa53.ts:263-264` posts Pay and Decline with `cs_fake_1r` + 24 zeros, which passes `SESSION`, so the request reaches `pageEvent`; the isolated copy runs with `PLATFORM_ENVIRONMENT=local` (`tools/isolated.sh:90`) and no processor key, so the page is registered and the fake bound. No such session exists, so `act()` returns `gone()` before any hook call: 404, no change.
+  1. **Nit (weak assertion, test):** `check_forms_qa53.ts:264` asks only the status. A copy where the page was not registered would also answer 404 (Nest's own), so this line alone does not tell the page's 404 from a missing route. It matches the sign-fake check above it (`:261`), and `check_fo7c2b_fake_pay_page.ts:177` already asks the page's own 404 for an unknown id. Fix if wanted: also check that the body contains "This test payment page does not work". Not blocking.
+* PR body line (`qa/reviews/claude-runtime-fo7c2b-pay.pr-body.md:67`) matches the change.
+* Journey score: 8.5/10, unchanged (test and safety-list change only, no screen change).
+
+Reviewer: Approve e92f339331c22b3c1b2ae8bea962856c6b07ad18
+
+**Verdict: Approve** on e92f339331c22b3c1b2ae8bea962856c6b07ad18.

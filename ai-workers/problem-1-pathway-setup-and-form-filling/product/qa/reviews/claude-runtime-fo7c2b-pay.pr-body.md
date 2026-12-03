@@ -65,6 +65,7 @@ Reviewer (`product/screens/FO-7c2b/review.md`), verdict Changes on 9bd4c870a; fi
 * Copilot on #4798 (comment 4784527842): the fake page's event id is now restart-safe (a random part); answered in `product/qa/reviews/claude-runtime-fo7c2b-pay.copilot-answers.md`.
 * Reviewer round 4 (diff-only e4ab93519..f06d2af98, `review.md`): Approve, no findings.
 * Merge queue (shard 11 on 89cc8e2fd): QA-53's reviewed lists did not name the page. Added: the read `/api/public/fake-rail/pay/:id` as open, and the two POSTs to PUBLIC_WRITES, with a check that an unknown session id is the one 404 for both (`tests/check_forms_qa53.ts` 53/53 on an isolated copy); the two POSTs are also on `tools/safety/route-sweep.ts`'s reviewed list.
+* Reviewer round 5 (diff-only 89cc8e2fd..e92f33933): Approve; one optional Nit (the QA-53 404 check reads only the status, as the sign-fake one does; the page's own 404 words are asserted in `check_fo7c2b_fake_pay_page.ts`): left as is.
 * Question (guessable ids): answered by M1/m2 above.
 
 Breaker round 2 (`break-report.md`, "Round 2"): Approve on ed22f8ae2 with two Minors, both fixed in the next commit:
