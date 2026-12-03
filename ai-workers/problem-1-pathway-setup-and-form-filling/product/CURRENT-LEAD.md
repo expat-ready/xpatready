@@ -4,4 +4,4 @@ The one line lanes read to find the tech lead (tools/current-lead.sh; check-docs
 STATE.md moves to the private repository (private split, PS-1b, design/private-split-plan-2026-11-27.md).
 The Lead's hand-over (tools/handover.sh) rewrites this line and STATE.md's together.
 
-current_lead: local_aea06355-a311-4190-b8fa-e912d21bb261 Lead 8 · 30 Nov 22:55 IST (took over from Lead 6 local_6ca1ad59 and standby Lead 7 local_b9879926, both blocked 21:13-22:48 by the E1 prompt gate after lead-sync could not merge main; founder order 22:4x; Opus 5.5 medium, P-788)
+current_lead: local_c49d6355-6c51-46d0-96c9-3ab72c07df8a Lead 9 · 3 Dec 18:5x IST (took over from Lead 8 local_5cfe7315, P-446: context past 180k beyond the start read; Opus 5.5 medium, P-788)
