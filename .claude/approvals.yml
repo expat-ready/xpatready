@@ -23,6 +23,11 @@
 #     verdict was `claude: comments`: the check passed on a risky PR whose Code Review failed and only Claude's
 #     approving review was withheld, so a condition on the check alone would not have held it;
 #     check-approvals-policy.sh (A5, A8) now refuses `comments` on a risky rule.
+#   * The gate itself is never approved by Claude (founder, 3 Dec 2026; Code Review of the switch): the rules for
+#     .github/**, .mergify.yml, .githooks/**, CLAUDE.md, AGENTS.md, REVIEW.md and **/.claude/** are `claude: blocks`
+#     with NO override, so the check never passes on such a PR, it joins no queue, and the founder merges it by hand
+#     (the ruleset on main asks for a pull request and a green ci). The scripts under product/tools, studio/tools,
+#     ai-workers/tools, deploy and Dockerfiles keep blocks with the Code Review override.
 #   * Risky globs name folders too (`**/*word*/**`): `*` stays in one folder, so `**/*word*` matches file names only.
 #   * reuse (LR-148): none, on purpose. `reuse` keeps only people's approvals (seats) and the answers of classifiers a
 #     rule reads (approvals-policy, `reuse`). The catch-all has seats 0 and reads none, so it has nothing to keep, and
@@ -147,7 +152,7 @@ rules:
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
 
-  - purpose: "The pipeline, deploy and the rules agents follow (workflows, merge queue, hooks and the scripts they run, guards, review rules): Claude approves only after Code Review passes; no PR loosens its own judge."
+  - purpose: "The gate itself and the agents' own rules: a person merges these; Claude never approves them."
     paths:
       - ".github/**"
       - ".mergify.yml"
@@ -155,18 +160,20 @@ rules:
       - "CLAUDE.md"
       - "AGENTS.md"
       - "REVIEW.md"
+    verdict: { claude: blocks }
+
+  - purpose: "The gate itself and the agents' own rules, the agent settings and this file included, at any depth: a person merges these; Claude never approves them."
+    paths: ["**/.claude/**"]
+    nested: inherit
+    verdict: { claude: blocks }
+
+  - purpose: "The scripts the pipeline and hooks run, and deploy: Claude approves only after Code Review passes; no PR loosens its own judge."
+    paths:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/**"
       - "ai-workers/tools/**"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/**"
       - "**/Dockerfile*"
-    verdict: { claude: blocks }
-    override:
-      - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }
-
-  - purpose: "The review rules and agent settings, this file included, at any depth: Claude approves only after Code Review passes."
-    paths: ["**/.claude/**"]
-    nested: inherit
     verdict: { claude: blocks }
     override:
       - { if: "claude/code_review = pass", verdict: { claude: approves, seats: 0 } }

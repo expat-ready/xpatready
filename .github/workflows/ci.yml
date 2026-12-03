@@ -373,6 +373,7 @@ jobs:
         run: |
           # One command per line: bash -e passes over a failed command before the last && of a list (P-376 (3), ci-and-lists.mjs).
           python3 -I "$P/tools/clauses.py" check   # A389 part 1 (guard 41): Works rows have every clause confirmed with qa evidence; in batches too (seconds)
+          bash "$P/tools/check-queue-run-scope.sh"   # ENF-746c: records rules skipped in a batch, every code step still runs
           bash "$P/tools/check-skeleton-scope.sh"   # QA-449: the container proof runs on merge batches, PRs on its paths and dispatch
           node "$P/tools/graph.mjs" --check
           python3 ai-workers/problem-1-pathway-setup-and-form-filling/official-sources/fetch_official_sources.py
@@ -393,6 +394,16 @@ jobs:
           bash "$P/tools/check-approvals-policy.sh"   # LR-144 (P-849): approvals.yml observe, catch-all, no people seat, Code Review only on risky rules
           bash "$P/tools/check-write-token.sh"
           bash "$P/tools/live-ai-off.sh"   # OS-33 (P-175): no STUDIO_*_LIVE switch on by default
+          # The guards the merge gate calls keep their own tests, on every route (Code Review of the switch, 3 Dec 2026):
+          bash "$P/tools/check-live-ai-off.sh"
+          bash "$P/tools/check-names-check.sh"   # pr-rules: no personal name in the PR title or body
+          bash "$P/tools/check-deps-line.sh"   # pr-rules: a new package needs a "STANDARDS §1:" line
+          bash "$P/tools/check-records-keep-facts.sh"   # pr-rules: a removed STATE or RULES row is moved word for word
+          bash "$P/tools/check-pr-rules-closed.sh"   # pr-rules-read.sh fails closed
+          bash "$P/tools/check-push-guard-fixtures.sh"
+          bash "$P/tools/check-push-guard-images.sh"
+          bash "$P/tools/test-enf-803.sh"   # bulk-delete-guard.sh through the real hooks and push-guard.sh
+          bash "$P/tools/records-only.sh" --self-test
           bash "$P/tools/engine-hardcode.sh"   # OS-32 (P-319, P-425): no new form number or key-literal branch in engine code
           bash "$P/tools/change-route.sh" --self-test   # fast route (P-847): docs, tooling, full
           bash "$P/tools/flaky-guard.sh" --self-test   # LR-151: planted wait, retry and skip fail; a reason line passes
