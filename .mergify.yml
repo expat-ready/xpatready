@@ -454,7 +454,9 @@ scopes:
 # (P-861, 28 Nov). No allow_checks_interruption anywhere: nothing restarts a running batch.
 # The switch (founder, 3 Dec 2026; product/design/lab-audit-2026-12-03.md): the merge gate is built-ins. A PR joins a
 # queue when it is not a draft, its head is a branch of this repository (head-repo-full-name: a fork's PR never queues
-# by itself; a member takes it through review), and three checks are green: "ci", "pr-rules" (slimmed to three
+# by itself; a member takes it through review), and four checks are green: "ci", "pr-suites" (the suites the change
+# can affect, P-822: the old queue gate asked for it before the label; its job reports on every PR that is not a draft
+# and is green when no suite is picked, so records and pipeline PRs are not held), "pr-rules" (slimmed to three
 # protections: no personal name in the title or body, a "STANDARDS §1:" line for a new package, records keep their
 # facts; it re-runs when the title or body is edited) and "Claude Approvals" (posted by Claude's GitHub app from
 # .claude/approvals.yml: routine changes pass; a change on a risky path fails until Claude Code Review passes).
@@ -479,6 +481,7 @@ queue_rules:
       - check-success = Claude Approvals
       - check-success = ci
       - check-success = pr-rules
+      - check-success = pr-suites
       # every file a record (no file that is not one)
       - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
       - "title ~= ^qa:"
@@ -498,6 +501,7 @@ queue_rules:
       - check-success = Claude Approvals
       - check-success = ci
       - check-success = pr-rules
+      - check-success = pr-suites
       # P-717 (a), P-861: a PR whose every file is pipeline work or a record goes to the queues below, never a product
       # batch: this clause (at least one file outside those paths) keeps it out.
       - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
@@ -528,6 +532,7 @@ queue_rules:
       - check-success = Claude Approvals
       - check-success = ci
       - check-success = pr-rules
+      - check-success = pr-suites
       - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       # at least one file that is not a record (a records-only PR goes to the queue "records")
       - files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
@@ -548,6 +553,7 @@ queue_rules:
       - check-success = Claude Approvals
       - check-success = ci
       - check-success = pr-rules
+      - check-success = pr-suites
       # every file a record (no file that is not one)
       - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
     merge_conditions:

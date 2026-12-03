@@ -3,7 +3,7 @@
 # suites a PR's change can affect (run-suites.sh --changed, select-suites.mjs) so the owner sees a red suite on the PR.
 # P-822 (founder, 25 Nov ~08:1x IST): "`pr-suites` (the PR's affected suites) becomes required before the label". The
 # job "pr-suites" below is that one check. Until the switch (3 Dec 2026) the old queue gate read it on the PR's exact head
-# and refused the label otherwise; since the switch no gate reads it: it shows a red suite on the PR, the batch decides.
+# and refused the label otherwise; since the switch every Mergify queue asks for it (check-success = pr-suites).
 #   * its own workflow, outside ci.yml and its concurrency group, so job "ci" (the one Mergify condition) never waits on
 #     it, and a builder's next push never queues behind these suites (E2 review m4); no Mergify condition names it: the
 #     queue gate enforces it at the label;
@@ -138,7 +138,7 @@ jobs:
         continue-on-error: true
         env: { SETUP: "${{ steps.setup.outcome }}", OUTCOME: "${{ steps.s.outcome }}" }
         run: |
-          { echo "**pr-suites (P-822):** part ${{ matrix.shard }} of $N$([ "$DIRECT" = true ] && echo ', --direct (the change would pick every suite; the queue runs them)'). Set-up: $SETUP. Suites: ${OUTCOME:-not run}. Shown on the PR; no gate reads it since the switch (3 Dec 2026)."; echo
+          { echo "**pr-suites (P-822):** part ${{ matrix.shard }} of $N$([ "$DIRECT" = true ] && echo ', --direct (the change would pick every suite; the queue runs them)'). Set-up: $SETUP. Suites: ${OUTCOME:-not run}. The merge queue needs job pr-suites green on this head (.mergify.yml)."; echo
             [ -f suites.md ] && cat suites.md; } >> "$GITHUB_STEP_SUMMARY"
           [ "$SETUP" = success ] && [ "$OUTCOME" = success ] || echo "::warning title=pr-suites::part ${{ matrix.shard }} of $N: set-up $SETUP, suites ${OUTCOME:-not run}; read the summary"
       - name: logs (only when a suite failed)

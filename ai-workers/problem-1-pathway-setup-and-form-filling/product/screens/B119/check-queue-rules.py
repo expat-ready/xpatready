@@ -5,7 +5,7 @@ founder 3 Dec 2026: the merge gate is built-in checks).
 It evaluates the queue_conditions the way Mergify does (the first queue, in file order, whose conditions all hold; on a
 list such as files or check-success, "attr=x" holds when any item equals x and "-attr=x" when none does) on fixed PRs,
 and checks what every queue keeps: base main, no draft, a head in this repository (a fork's PR never queues by itself),
-and the checks ci, pr-rules and Claude Approvals green. No label queues a PR and there are no priority rules.
+and the checks ci, pr-rules, pr-suites (P-822) and Claude Approvals green. No label queues a PR and there are no priority rules.
 Order (P-861): verdicts (a qa verdict: every file a record, a "qa:" title, qa/CAPABILITIES.md changed; P-664), product
 (at least one file outside the pipeline and records paths), pipeline (every file a pipeline path or a record, at least
 one not a record; P-717 (a), P-847), records (every file a record). Records are told by their files: each fixed PR
@@ -82,7 +82,7 @@ def _is_records(files):
     return r.stdout.strip() == "yes"
 
 
-ALL = ("ci", "pr-rules", APPROVALS)
+ALL = ("ci", "pr-rules", "pr-suites", APPROVALS)
 
 
 def case(what, files, record, want, title="evidence: something", checks=ALL, draft=False, base="main",
@@ -105,16 +105,20 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("non-qa records touching CAPABILITIES.md: records", [f"{R}/qa/CAPABILITIES.md", f"{R}/STATE.md"], True, "records", "lead: records 17 Nov"),
     case("a qa: title on code touching CAPABILITIES.md: product", [f"{R}/qa/CAPABILITIES.md", f"{A}/web/src/App.tsx"], False, "product", "qa: fix and verdict"),
     case("a qa verdict draft: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: capability x", draft=True),
-    case("a qa verdict without Claude Approvals: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: capability x", checks=("ci", "pr-rules")),
-    case("a qa verdict with pr-rules missing: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: C1.1 Works", checks=("ci", APPROVALS)),
+    case("a qa verdict without Claude Approvals: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: capability x", checks=("ci", "pr-rules", "pr-suites")),
+    case("a qa verdict with pr-rules missing: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: C1.1 Works", checks=("ci", "pr-suites", APPROVALS)),
     case("records plus one app file: product", [f"{R}/STATE.md", f"{A}/api/src/core.ts"], False, "product"),
     case("app code alone: product", [f"{A}/api/src/demo.ts"], False, "product", "runtime: C4.11 — x"),
-    case("app code with pr-rules not green: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", APPROVALS), failed=("pr-rules",)),
-    case("app code with ci not green: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("pr-rules", APPROVALS)),
-    case("app code with Claude Approvals red (a risky path, Code Review not passed): no queue", [f"{A}/prisma/schema/platform.prisma"], False, None, checks=("ci", "pr-rules"), failed=(APPROVALS,)),
-    case("the label review: approved without Claude Approvals: no queue (no label queues a PR)", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules"), labels=("review: approved",)),
-    case("a pipeline PR with the label review: approved and no Claude Approvals: no queue", [".mergify.yml"], False, None, checks=("ci", "pr-rules"), labels=("review: approved",)),
-    case("a records PR with the label review: approved and no Claude Approvals: no queue", [f"{R}/STATE.md"], True, None, checks=("ci", "pr-rules"), labels=("review: approved",)),
+    case("app code with pr-rules not green: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-suites", APPROVALS), failed=("pr-rules",)),
+    case("app code with pr-suites red: no queue (P-822)", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", APPROVALS), failed=("pr-suites",)),
+    case("app code with no pr-suites run on its head: no queue (P-822)", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", APPROVALS)),
+    case("records with no pr-suites run: no queue (its job is green when no suite is picked)", [f"{R}/STATE.md"], True, None, checks=("ci", "pr-rules", APPROVALS)),
+    case("a pipeline PR with pr-suites red: no queue", [".mergify.yml"], False, None, checks=("ci", "pr-rules", APPROVALS), failed=("pr-suites",)),
+    case("app code with ci not green: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("pr-rules", "pr-suites", APPROVALS)),
+    case("app code with Claude Approvals red (a risky path, Code Review not passed): no queue", [f"{A}/prisma/schema/platform.prisma"], False, None, checks=("ci", "pr-rules", "pr-suites"), failed=(APPROVALS,)),
+    case("the label review: approved without Claude Approvals: no queue (no label queues a PR)", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites"), labels=("review: approved",)),
+    case("a pipeline PR with the label review: approved and no Claude Approvals: no queue", [".mergify.yml"], False, None, checks=("ci", "pr-rules", "pr-suites"), labels=("review: approved",)),
+    case("a records PR with the label review: approved and no Claude Approvals: no queue", [f"{R}/STATE.md"], True, None, checks=("ci", "pr-rules", "pr-suites"), labels=("review: approved",)),
     case("app code from a fork, every check green: no queue (a member takes it through review)", [f"{A}/api/src/demo.ts"], False, None, repo="someone/xpatready"),
     case("records from a fork, every check green: no queue", [f"{R}/STATE.md"], True, None, repo="someone/xpatready"),
     case("a workflow from a fork, every check green: no queue", [".github/workflows/ci.yml"], False, None, repo="someone/xpatready"),
@@ -132,10 +136,10 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("a look-alike pipeline path: tools/ outside product/: product", [f"{A}/tools/gate-b.mjs"], False, "product"),
     case("a look-alike name: STATE.md.bak: product", [f"{R}/STATE.md.bak"], False, "product"),
     case("a look-alike place: STATE.md outside product/: product", [f"{A}/STATE.md"], False, "product"),
-    case("a pipeline PR with pr-rules red: no queue", [f"{R}/tools/x.sh"], False, None, checks=("ci", APPROVALS), failed=("pr-rules",)),
-    case("a pipeline PR with Claude Approvals red: no queue", [".github/workflows/ci.yml"], False, None, checks=("ci", "pr-rules"), failed=(APPROVALS,)),
-    case("a records PR with pr-rules red: no queue", [f"{R}/STATE.md"], True, None, checks=("ci", APPROVALS), failed=("pr-rules",)),
-    case("records with ci not green: no queue", [f"{R}/STATE.md"], True, None, checks=("pr-rules", APPROVALS)),
+    case("a pipeline PR with pr-rules red: no queue", [f"{R}/tools/x.sh"], False, None, checks=("ci", "pr-suites", APPROVALS), failed=("pr-rules",)),
+    case("a pipeline PR with Claude Approvals red: no queue", [".github/workflows/ci.yml"], False, None, checks=("ci", "pr-rules", "pr-suites"), failed=(APPROVALS,)),
+    case("a records PR with pr-rules red: no queue", [f"{R}/STATE.md"], True, None, checks=("ci", "pr-suites", APPROVALS), failed=("pr-rules",)),
+    case("records with ci not green: no queue", [f"{R}/STATE.md"], True, None, checks=("pr-rules", "pr-suites", APPROVALS)),
     case("records against another base: no queue", [f"{R}/STATE.md"], True, None, base="lead/x"),
     case("a draft records PR: no queue", [f"{R}/STATE.md"], True, None, draft=True),
     case("a draft pipeline PR: no queue", [".mergify.yml"], False, None, draft=True),
@@ -146,7 +150,7 @@ CASES = [  # what, files, a record by records-only.sh's definition?, the queue i
     case("the xfa-engine workflow itself without its check: no queue", [".github/workflows/xfa-engine.yml"], False, None),
 ]
 ORDER = ["verdicts", "product", "pipeline", "records"]
-NEED = ("base=main", "-draft", f"head-repo-full-name={REPO}", "check-success=ci", "check-success=pr-rules", f"check-success={APPROVALS}".replace(" ", ""))
+NEED = ("base=main", "-draft", f"head-repo-full-name={REPO}", "check-success=ci", "check-success=pr-rules", "check-success=pr-suites", f"check-success={APPROVALS}".replace(" ", ""))
 
 
 def flat(q):
@@ -213,6 +217,7 @@ def mutations(cfg):
                 (f"{n} takes a fork's PR", drop(n, lambda x: x.startswith("head-repo-full-name"))),
                 (f"{n} skips green ci", drop(n, lambda x: x == "check-success=ci")),
                 (f"{n} skips pr-rules", drop(n, lambda x: x == "check-success=pr-rules")),
+                (f"{n} skips pr-suites (P-822)", drop(n, lambda x: x == "check-success=pr-suites")),
                 (f"{n} skips Claude Approvals", drop(n, lambda x: x == "check-success=ClaudeApprovals")),
                 (f"{n} accepts the label review: approved in place of Claude Approvals", label_alt(n)),
                 (f"{n} interrupts running checks", m(lambda qs, c, n=n: qs[n].update(allow_checks_interruption=True))),
@@ -252,7 +257,7 @@ def main():
     rest = [x for x in found if not any(x.startswith(c["what"] + ":") for c in CASES)]
     for x in rest: failed += 1; print(f"FAIL  {x}")
     if not rest:
-        passed += 1; print("PASS  order verdicts, product, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules and Claude Approvals; no label, no priority rule, no interruption")
+        passed += 1; print("PASS  order verdicts, product, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label, no priority rule, no interruption")
     for what, broken in mutations(cfg):   # caught = the break adds a problem the real configuration does not have
         if set(problems(broken)) - set(found): passed += 1; print(f"PASS  caught: {what}")
         else: failed += 1; print(f"FAIL  not caught: {what}")
