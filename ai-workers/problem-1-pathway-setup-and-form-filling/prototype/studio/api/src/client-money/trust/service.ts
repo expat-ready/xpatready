@@ -337,7 +337,7 @@ export class TrustMoney {
         if (other?.id === who.id && r.payee.reason) badField("payee", "This is the payer: leave the payee out, or name someone else. Nothing was saved.");   // break m1: never a reason dropped silently
         // Lead 5 (3 Dec, on part 1c's breaker m2): the client's own name typed as "someone else" is the payer too; the same
         // reading as the panel (NFKC, any run of spaces, no outer spaces, any letter case). The panel alone is no guard.
-        if (r.payee.name && sameName(r.payee.name, who.name)) badField("payee.name", `This is the client: leave the payee out to refund ${who.name}, or name someone else. Nothing was saved.`);
+        if (r.payee.name && sameName(r.payee.name, who.name)) badField("payee", `This is the client: leave the payee out to refund ${who.name}, or name someone else. Nothing was saved.`);
         if (!other || other.id !== who.id) {
           if (!r.payee.reason) badField("payee", "Refunding to someone other than the payer needs a reason. Nothing was saved.");
           payee = other ? { ...(other.personId ? { personId: other.personId } : { companyId: other.companyId! }), reason: r.payee.reason } : { name: r.payee.name, reason: r.payee.reason };

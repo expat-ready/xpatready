@@ -1,6 +1,6 @@
 **What and why.** R1.58 (trust or operating on every payment, a ledger per client, the "to move" list) is Partial. qa's capability run (expat-ready/xpatready#4576) found that a person can put money into trust on screen but can't take it out. Part 1b (expat-ready/xpatready#4659) builds the first way out, Pay from trust on an invoice. This PR builds **FO-7s3b part 1c, Refund to client**, the second and last way out (concept `screens/fo-7s-money/concept-trust.md` (e), "Refund to client…"; AG-6-23 trust refund; AG-6-60 r1-r4; P-603). It's the first screen caller of FO-7t part 2's `POST …/trust/refunds`, which is on main.
 
-First line: no migration. One new panel and one line on the client's Money page, and one new refusal on `POST …/trust/refunds`: a "someone else" payee named as the client is refused 422 on `payee.name` (Lead 5, 3 Dec: the panel alone is no guard).
+First line: no migration. One new panel and one line on the client's Money page, and one new refusal on `POST …/trust/refunds`: a "someone else" payee named as the client is refused 422 on `payee` (the field the panel marks) (Lead 5, 3 Dec: the panel alone is no guard).
 
 **Built on #4659 (merged).** The panel reads `duplicateOf` and `availableMinor` from a refusal, which #4659 added to `problemOf` (`front-office/sales/contract.ts`); main is merged in, so this diff holds only part 1c's files.
 
@@ -24,7 +24,7 @@ On success the toast says "Refunded CAD 100.00 from trust to Client B. Still hel
 * `web/src/modules/client-money/trust/refund-to-client.tsx` (new): the panel. Places come from the summary read's `cases` (this client's own money on each case and before a case, in the currency). It sends the client (`personId` or `companyId`), `caseId` for a case, the fields typed, the payee only for "Someone else", and the answers given. Every answer is kept for these entries and sent again, and any change to the entries drops them (as Pay from trust, #4659 breaker m1).
 * `web/src/modules/client-money/trust/party.tsx`: one line per currency under the ledger heading, shown with `agent/refund:create` from `GET /platform/me` (no `allowedActions` off the invoice detail: concept (e), gap G22) and money held in that currency.
 * Every limit is the server's (`refundTrust`, under the client's lock, unchanged). The panel checks only that each field is filled, that the amount is no more than the place holds and that the date isn't later than today; it words each refusal as the server gives it.
-* `api/src/client-money/trust/service.ts`: the refund route refuses a payee name that reads as the client's own name (`sameName`: NFKC, any run of spaces, no outer spaces, any letter case, as the panel reads it), 422 on `payee.name`, before any lock or write. The module card gains the invariant; `api/src/client-money/MODULE.rows/FO-7s3b-1c.md` carries the test.
+* `api/src/client-money/trust/service.ts`: the refund route refuses a payee name that reads as the client's own name (`sameName`: NFKC, any run of spaces, no outer spaces, any letter case, as the panel reads it), 422 on `payee` (the panel marks "Paid to"), before any lock or write. The module card gains the invariant; `api/src/client-money/MODULE.rows/FO-7s3b-1c.md` carries the test.
 * Test: `tests/check_fo7s3c_refund_browser.ts` (browsers on an isolated copy, the database read underneath).
 * `web/src/MODULE.rows/FO-7s3b-1c.md` carries the entry point and the test.
 
@@ -63,6 +63,7 @@ Mutation: "Refund anyway" sends no `unclearedAcknowledged` (the line removed) ->
 
 **Checks and results** (isolated copy `fo7s3c` on :4756, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
 * `tsx studio/tests/check_fo7s3c_refund_browser.ts 4756 xr_studio_fo7s3c`: 33/33, exit 0, twice on main with #4659 merged and the route check in (32/33 before it: R14 red); 31/31 twice after the breaker's and review round 1's fixes; 20/22, exit 1 with the panel as at bac534a8d (R11 red, then R12).
+* CI `parts (2)` on 8bf6e4abd: `check_b164_no_engine_keys.ts` read the field name `"payee.name"` (service.ts:340) as a key, 66/1. The refusal now names the field `payee`, which also lets the panel mark "Paid to" (Claude Code Review's optional finding f-0cc4909c): `tsx studio/tests/check_b164_no_engine_keys.ts` 67 passed, 0 failed; `check_fo7s3c_refund_browser.ts` 33/33.
 * `tsc --noEmit` web and api: exit 0. `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo7t_money_out.ts` (FO-7t's route suite): 51 passed, 0 failed.
 * Mutations: each of the thirteen above was applied alone, the named test run on the same isolated copy (the web rebuilt by `isolated.sh`), and the file put back. All thirteen exit 1 (the three breaker lines, the focus line and the route's own-name line by the red runs before each fix).
 
