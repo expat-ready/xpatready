@@ -309,7 +309,13 @@ try {
   const lowYearC = await change("pf16-lite", "year", lowYear);
   ok("R1.91-2 pass (SA4-D28 (c)): it books for the renewal (a schedule to the lower plan's yearly price, PF-15's booking), nothing charged", lowYearC.kind === "renewal" && stripe.renewals.get("sub_f1")?.priceId === "price_liteYear" && chargesF1() === c3 && open() === "1" && planOf() === "team", { lowYearC, open: open() });
 
+  // PF-28 (CI, #4781): with no billing provider (no Stripe key) a withdraw with nothing booked changes nothing and says so
+  // (200, withdrawn false, as with a key); with a booking open it still refuses 503 BILLING_NOT_SET_UP (Stripe cannot be asked).
+  const noKey = new PlanChanges({ db, billing, plans: stripe, bookings, audit: auditEvent, clock: fake, notReady: "Plan changes need our billing provider (Sample)." });
+  const nkBooked = await problemOf(() => walls.withFirm(FIRM, () => noKey.withdraw(owner)));
   await walls.withFirm(FIRM, () => changes.withdraw(owner));
+  const nkNone = await walls.withFirm(FIRM, () => noKey.withdraw(owner)).catch((e) => ({ error: String(e) }));
+  ok("R1.91-2 pass/fail (PF-28, no Stripe key): withdraw with nothing booked → 200 withdrawn false; with a booking open → 503 BILLING_NOT_SET_UP, the booking kept", (nkNone as { withdrawn?: boolean }).withdrawn === false && nkBooked?.status === 503 && nkBooked.body.code === "BILLING_NOT_SET_UP", { nkNone, nkBooked });
   // Review Important 1: the other half of the rule: a higher plan with monthly → yearly applies now (and the fallback when
   // the target has only a yearly price: compared with the current plan's yearly price).
   sql(`update platform_plan set stripe_yearly_price_id = 'price_firmYear' where code = 'firm'`);

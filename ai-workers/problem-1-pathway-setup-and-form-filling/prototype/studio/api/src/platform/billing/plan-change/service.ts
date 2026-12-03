@@ -216,7 +216,12 @@ export class PlanChanges {
 
   /** Withdraws a booked change: Stripe's schedule released, then our booking (its limits are the current plan's again). */
   async withdraw(s: StaffContext) {
-    if (this.d.notReady) throw problem(503, "BILLING_NOT_SET_UP", "Billing is not set up here", this.d.notReady);
+    // PF-28: with no billing provider, nothing booked → nothing to withdraw (changes nothing, as with one); a booking open
+    // still needs Stripe, so it refuses.
+    if (this.d.notReady) {
+      if (!(await this.d.bookings.open(s.firmId, this.d.db))) return { withdrawn: false, toPlan: null, scheduleReleased: false };
+      throw problem(503, "BILLING_NOT_SET_UP", "Billing is not set up here", this.d.notReady);
+    }
     return this.d.db.$transaction(async (tx) => {
       await this.lock(tx, s);
       const sub = await tx.platformSubscription.findFirst({ where: firmScope(s.firmId, { status: { not: "ENDED" as const } }) });
