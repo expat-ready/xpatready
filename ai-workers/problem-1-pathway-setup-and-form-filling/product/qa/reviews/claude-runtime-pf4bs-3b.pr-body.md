@@ -34,10 +34,10 @@ What changed: one neutral message for every refused password, and an audit line 
 Why: QA-831 found that a locked-out person was told their right password was wrong; QA-833 found wrong codes left no trace (Lead 6's rulings on #4738).
 What could break: a test or page that expects the old words; the suites that use them are updated and pass.
 
-**Questions** (each with my recommendation):
-1. Question for the tech lead: part 3b's web half (the set-password page and the "Send a new set-password link" button) needs part 4's API, which is not on main. **Recommendation:** merge this PR for QA-831 and QA-833. Then part 4 (the API) as its own PR in this lane, then 3b's web half on top, with `tests/check_pf4bs_callback_browser.ts` as the 3a split names.
-2. Review r1 asks whether a real Cognito pool sends `ExpiredCodeException` or `CodeMismatchException` for a reused code. If it is the latter, `old_code` never appears on Cognito. This is unverified until the staging proof with the founder's AWS session; both reasons give the same answer.
-3. QA-832 (Minor; the fifth wrong code says "That took too long") also names part 3b as its owner and has no ruling. Not changed here. **Recommendation:** fix it with the web half.
+**Questions** (answered by Lead 6, 3 Dec 12:5x IST):
+1. Part 3b's web half needs part 4's API. **Answer:** this PR (QA-831, QA-833 and the W5 browser test) merges first. Part 4's API is its own next PR, and the web half of 3b goes on top of it. The hand-over is in `qa/reviews/claude-runtime-pf4bs-3b.handover.md`.
+2. Cognito and a reused code. **Answer:** if a real pool answers `CodeMismatchException`, mapping it to `wrong_code` is acceptable, because the person sees the same answer. **To confirm on staging** with the founder's AWS session; it stays as it is here.
+3. QA-832 (the fifth wrong code says "That took too long"). **Answer:** it is fixed with the web half, not here.
 
 **Done when** (each a pass and a fail):
 * QA-831: after the 5-tries limit the right password, a wrong password and an unknown email give one identical neutral 401 body, and no refusal says "don't match" (`check_pf4bs_sign_in.ts` DW3 "QA-831"; `check_pf4bs_signin_page_browser.ts` "QA-831 (qa W5)"). Both fail on main and pass here.
