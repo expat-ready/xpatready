@@ -9,12 +9,12 @@
 import { Controller, Get, Inject, Injectable, Optional, Res } from "@nestjs/common";
 import { Db, OpenRead } from "../../core.ts";
 import { HEALTH_LIMITS, within } from "../../health-verdict.ts";
-import { platformConfig, type PlatformEnvironment } from "../config/settings.ts";
+import { ConfigRefused, platformConfig, type PlatformEnvironment } from "../config/settings.ts";
 import { log } from "./log.ts";
 
 /** A server that cannot load its configuration never starts; "not set" is for a check that builds Readiness without one,
  *  and the smoke fails on it (it is not the stage it expects). */
-const environmentName = (): PlatformEnvironment | "not set" => { try { return platformConfig().environment; } catch { return "not set"; } };
+const environmentName = (): PlatformEnvironment | "not set" => { try { return platformConfig().environment; } catch (e) { if (e instanceof ConfigRefused) return "not set"; throw e; } };
 
 export const JOB_QUEUE_PROBE = "PF23_JOB_QUEUE_PROBE";
 export type JobQueueProbe = { ready(): Promise<{ ok: boolean; words: string }> };

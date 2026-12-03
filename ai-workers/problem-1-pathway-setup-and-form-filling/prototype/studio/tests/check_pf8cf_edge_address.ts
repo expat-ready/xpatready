@@ -45,7 +45,9 @@ delete process.env.PLATFORM_ENVIRONMENT;
 const unset = await new Readiness(fakeDb).ready();
 ok("PF-8d fail: a server with no loadable configuration names its environment \"not set\" (the deploy smoke refuses anything but test or production)", unset.environment === "not set", unset);
 process.env.PLATFORM_ENVIRONMENT = "local";
+process.env.PLATFORM_EDGE = "cloudfront";   // read once by this process's loader below, as the server reads it at start
 const named = await new Readiness(fakeDb).ready();
+ok("PF-8cf (a) pass (review r1 I1): the doors' own call, with no edge argument, reads PLATFORM_EDGE=cloudfront from this server's loaded configuration: the forged header still gives 203.0.113.9", signInAddressOf(xff("6.6.6.6, 203.0.113.9, 198.51.100.7")) === "203.0.113.9", signInAddressOf(xff("6.6.6.6, 203.0.113.9, 198.51.100.7")));
 ok("PF-8d pass: GET /api/health/ready's answer names the environment (local here), beside status ok", named.environment === "local" && named.status === "ok", named);
 
 // (b) cache headers on the built web app

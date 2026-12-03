@@ -17,7 +17,8 @@
 //     - per address: 25 refused tries (target 50), then 429: wrong passwords, and codes once their attempt opened and
 //       is still live (a made-up, used or expired attempt is refused before any count);
 //     - per person: 10 wrong codes (target 20), then 429; per attempt: 5 wrong codes, then the attempt ends (M2, review M2).
-//   The address is the last X-Forwarded-For hop (the load balancer's, concept §2: the one trusted hop), else the socket's.
+//   The address is the last X-Forwarded-For hop (the load balancer's, concept §2: the one trusted hop), else the socket's;
+//   behind CloudFront (PLATFORM_EDGE=cloudfront, PF-8cf part 2) the second-to-last, the one CloudFront appended (routes.ts).
 // * Every refusal of the password door answers no sooner than MIN_REFUSAL_MS after it arrived, so a known email and an
 //   unknown one take the same time (review M1, break M1); a refusal line is written only below the limits (m2).
 // * The password is never logged, stored or echoed (the test scans everything the process prints).
