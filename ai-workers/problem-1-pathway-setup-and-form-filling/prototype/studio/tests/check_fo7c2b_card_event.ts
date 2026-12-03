@@ -72,6 +72,7 @@ const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { InvoiceMoney } = await import("../api/src/client-money/invoices/money.ts");
 const { InvoiceDrafts } = await import("../api/src/client-money/invoices/drafts.ts");
 const { withFirm } = await import("../api/src/platform/firm-scope.ts");
+const { localDate, readFirmCalendar } = await import("../api/src/platform/calendar/working-days.ts");
 
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(), options: "-c TimeZone=UTC" }) });
 const clock = new (class extends PlatformClock { override now() { return Date.now(); } })();
@@ -303,6 +304,17 @@ try {
       n2.status === 200 && payments_(I10) === `1:CARD/OPERATING/100000/${pi10}` && sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_n2b'`).includes("already recorded")
       && count(`audit_event where action = 'payment.card_not_recorded' and detail->>'intentId' = '${pi10}'`) === 0, n2.body);
     ok("FO-7c2b round 2 n2 fail: an intent not yet recorded on that removed account is still written down once (m3's line)", count(`audit_event where action = 'payment.card_not_recorded' and detail->>'why' = 'the account cannot be read'`) === 1); }
+
+  // ------------------------------------------------------------------------------- the firm's day (Lead 6 on #4722)
+  { // A card paid at 22:30 in the firm's zone is that day's payment, not the next UTC day's (utc-day-check).
+    const zone = (await readFirmCalendar(db, A)).zone, AT = new Date("2026-12-04T03:30:00Z"), firmDay = localDate(zone, AT);
+    const late = new InvoiceMoney(db, auditEvent, { now: () => AT }, null, undefined, async () => "ALL");
+    const I11 = await invoice(A, PA), s11 = await page(acctA, A, I11), pi11 = await intentOf(acctA, s11.id);
+    const r = await withFirm(A, () => db.$transaction((tx) => late.recordCard(tx, A, I11, { intentId: pi11, amountMinor: 100000, currency: "CAD" })));
+    const on = sql(`select detail->>'receivedOn_after' from audit_event where action = 'payment.recorded' and detail->>'invoiceId' = '${I11}'`);
+    ok("FO-7c2b firm day pass: a card paid at 03:30 UTC on 4 Dec, 22:30 on 3 Dec in the firm's zone, is received on the firm's day (3 Dec)",
+      "paymentId" in r && zone === "America/Toronto" && firmDay === "2026-12-03" && on === firmDay, [zone, firmDay, on, r]);
+    ok("FO-7c2b firm day fail: it is not the UTC day (4 Dec), which the old dayOf(now) gave", on !== AT.toISOString().slice(0, 10)); }
 
   // ------------------------------------------------------------------------------------------------- DW10: secrets
   const columns = sql(`select coalesce(string_agg(t, ' '), '') from (select row_to_json(a)::text t from money_payment_account a union all select row_to_json(w)::text from webhook_receipt w union all select row_to_json(e)::text from audit_event e union all select row_to_json(p)::text from money_payment p union all select row_to_json(m)::text from module_event m) x`);

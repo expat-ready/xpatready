@@ -24,6 +24,7 @@ import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { MoneyDocuments, creditNoteData, documentText, invoiceData, receiptData, type Letterhead, type MoneyTemplate } from "./documents.ts";
 import { MONEY, UUID, badField, notFound, parse } from "./drafts.ts";
 import { dayOf, invoiceFacts, type Facts } from "./facts.ts";
+import { localDate, readFirmCalendar } from "../../platform/calendar/working-days.ts";
 import { failClosed, invoiceInScope, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
 import { liveParty } from "../live-party.ts";
 import { IssueTick, applyTrust } from "../trust/money-out.ts";
@@ -139,7 +140,8 @@ export class InvoiceMoney {
    *  What cannot be booked on this invoice (not one of this firm's issued invoices, another currency, a deposit invoice)
    *  answers `notRecorded` with the reason, and the caller writes it down for a person; nothing is written here then. */
   async recordCard(tx: Tx, firm: string, invoiceId: string, card: { intentId: string; amountMinor: number; currency: string }): Promise<{ paymentId: string; replayed: boolean; dueAfterMinor: number | null; extraMinor: number | null } | { notRecorded: string; code: NotRecordedCode }> {
-    const firmId = firmScope(firm).firmId, now = this.clock.now(), today = dayOf(now);
+    // The firm's day in its own zone (a card paid at 22:30 in Toronto is that day's, not the next UTC day's).
+    const firmId = firmScope(firm).firmId, now = this.clock.now(), today = localDate((await readFirmCalendar(tx, firmId)).zone, now);
     if (!/^pi_[A-Za-z0-9]{1,64}$/.test(card.intentId)) return { notRecorded: "the payment intent's id is malformed", code: "bad_intent" };
     const had = async () => tx.moneyPayment.findFirst({ where: firmScope(firmId, { stripePaymentIntentId: card.intentId }), select: { id: true } });
     const was = await had();
@@ -169,7 +171,7 @@ export class InvoiceMoney {
   /** FO-7c part 2b: the card payment's receipt email, after its transaction committed (never undoes it; never throws). */
   async sendCardReceipt(firm: string, paymentId: string): Promise<"SENT" | "NO_ADDRESS" | "NOT_SENT"> {
     try {
-      const firmId = firmScope(firm).firmId, view = await this.db.$transaction((tx) => this.paymentView(tx, firmId, paymentId, false, dayOf(this.clock.now())));
+      const firmId = firmScope(firm).firmId, view = await this.db.$transaction(async (tx) => this.paymentView(tx, firmId, paymentId, false, localDate((await readFirmCalendar(tx, firmId)).zone, this.clock.now())));
       return await this.emailReceipt(firmId, view.payment, view.extraNow);
     } catch { return "NOT_SENT"; }
   }
