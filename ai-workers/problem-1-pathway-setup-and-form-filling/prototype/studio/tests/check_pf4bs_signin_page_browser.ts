@@ -31,7 +31,8 @@ const R = sql(`select email from platform_staff where actor_id = 'user-R'`);
 // Pinned from api/src/platform/identity/session/sign-in.ts (the stand-in's Sample password and the doors' words): a change
 // there fails here, on purpose (that file's Nest decorators keep it out of a plain tsx import).
 const LOCAL_SAMPLE_PASSWORD = "Sample-pass-01";
-const SIGN_IN_WORDS = { refused: "That email and password don't match.", code: "That code didn't work. Check the code in your authenticator app and try again." };
+// QA-831 (Lead 6 on #4738): one neutral answer for an unknown email, a wrong password and a try over the limit.
+const SIGN_IN_WORDS = { refused: "That didn't work. If you're sure of your password, wait 15 minutes and try again.", code: "That code didn't work. Check the code in your authenticator app and try again." };
 /** RFC 6238 (SHA-1, 30-second steps, 6 digits), written here from the RFC, not from the server's code. */
 function totp(secret: Buffer, at: number): string {
   const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(at));
@@ -65,10 +66,10 @@ async function newStaff(ownerToken: string, email: string) {
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const errors: string[] = [];
 const seen: { page: Page; method: string; path: string; body: string | null; auth: boolean }[] = [];
-async function newPage(width = 1440): Promise<Page> {
+async function newPage(width = 1440, from = FROM): Promise<Page> {
   // Each run is its own address to the door's per-address limit (the last X-Forwarded-For hop), so a second run on the same
   // copy within 15 minutes is not refused as "too many tries" by the first one's wrong passwords.
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": FROM } }), p = await ctx.newPage();
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: "light", reducedMotion: "reduce", extraHTTPHeaders: { "x-forwarded-for": from } }), p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(String(e)));
   p.on("request", (r: Request) => { const u = new URL(r.url()); if (u.pathname.startsWith("/api/")) seen.push({ page: p, method: r.method(), path: u.pathname, body: r.postData(), auth: !!r.headers().authorization }); });
   return p;
@@ -101,7 +102,7 @@ try {
   // ------------------------------------------------------------------- wrong password (fail) → the door's words, no session
   await typePassword(p, who, wrong);
   await p.locator("[data-sign-in-error]").waitFor({ timeout: 15_000 });
-  ok("PF-4bs 3a fail: a wrong password shows \"That email and password don't match.\", stays on the password step, keeps no session",
+  ok("PF-4bs 3a fail (QA-831): a wrong password shows the neutral words, stays on the password step, keeps no session",
     (await errorText(p)) === SIGN_IN_WORDS.refused && (await p.locator('[data-step="password"]').count()) === 1 && !(await kept(p)).includes("xr-staff-session"), await errorText(p));
   ok("PF-4bs 3a: the password field is emptied after the door answers, and the doors are sent no bearer token",
     (await p.getByLabel("Password", { exact: true }).inputValue()) === "" && doors(p, "sign-in").every((s) => !s.auth));
@@ -219,6 +220,30 @@ try {
     const step = await x.locator('[data-step="set-up"]').waitFor({ timeout: 15_000 }).then(() => true, () => false);
     ok(`PF-4bs 3a (break M1) pass: ${u} with the right password reaches the set-up step`, step, await errorText(x));
   }
+
+  // ------------------------------------------------------------------- QA-831: qa I's W5 (check_qa_r1_5_signin_walk.ts) as a test
+  // Six wrong passwords for one email from one address, then the right one: every answer is the same neutral words, never
+  // "don't match" for the right password, never a session; another address still reaches the next step (Lead 6 on #4738).
+  const slowFrom = `198.19.${randomInt(0, 256)}.${randomInt(1, 255)}`;
+  const w5 = await newPage(1440, slowFrom); await w5.goto(`${BASE}/account`);
+  await w5.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+  const said: string[] = [];
+  const answer = async (pw: string) => {
+    const res = w5.waitForResponse((r) => r.url().endsWith("/api/platform/session/sign-in") && r.request().method() === "POST", { timeout: 15_000 });
+    await typePassword(w5, who, pw); await res.catch(() => {});
+    await w5.locator("[data-password-field]:not([readonly])").waitFor({ timeout: 15_000 }).catch(() => {});
+    await w5.locator("[data-sign-in-error]").waitFor({ timeout: 15_000 }).catch(() => {});
+    said.push(await errorText(w5));
+  };
+  for (let i = 0; i < 6; i++) await answer(`Wrong-${run}-w5-${i}`);
+  await answer(LOCAL_SAMPLE_PASSWORD);
+  ok("QA-831 fail (qa W5): six wrong passwords, then the right one from the same address: every answer is the neutral words, none says \"don't match\", no code step, no session",
+    said.length === 7 && said.every((x) => x === SIGN_IN_WORDS.refused) && (await w5.locator('[data-step="code"], [data-step="set-up"]').count()) === 0 && !(await kept(w5)).includes("xr-staff-session"), said);
+  const w5b = await newPage(1440, `198.19.${randomInt(0, 256)}.${randomInt(1, 255)}`); await w5b.goto(`${BASE}/account`);
+  await w5b.getByRole("heading", { name: "Sign in to your firm" }).waitFor({ timeout: 20_000 });
+  await typePassword(w5b, who, LOCAL_SAMPLE_PASSWORD);
+  ok("QA-831 pass (qa W5): the same person from another address still reaches the code step",
+    await w5b.locator('[data-step="code"]').waitFor({ timeout: 15_000 }).then(() => true, () => false), await errorText(w5b));
 
   // ------------------------------------------------------------------- the stand-in below still signs in (the demo's way)
   const s = await newPage(); await s.goto(`${BASE}/account`);
