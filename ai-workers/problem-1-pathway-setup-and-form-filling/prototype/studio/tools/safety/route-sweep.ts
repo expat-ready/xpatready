@@ -58,6 +58,8 @@ export const ALLOW: Record<string, string> = {
   "POST /api/public/sign/:token/consent": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/public/sign/:token/decline": "a stranger with a one-time token in the path or body: the token is the only key",
   "POST /api/public/sign-fake/:doc/:signer/:nonce": "the fake signing provider's page (local copies only): a nonce is the key",
+  "POST /api/public/fake-rail/pay/:id/pay": "the fake card processor's page (local copies only): its random session id is the key",
+  "POST /api/public/fake-rail/pay/:id/decline": "the fake card processor's page (local copies only): its random session id is the key",
   "POST /api/link/open": "sign-in itself: no session exists yet",
   "POST /api/link/code/send": "sign-in itself: no session exists yet",
   "POST /api/link/code": "sign-in itself: no session exists yet",
