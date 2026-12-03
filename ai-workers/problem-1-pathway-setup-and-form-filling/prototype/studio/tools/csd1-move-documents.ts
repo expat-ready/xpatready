@@ -5,7 +5,8 @@
 //     migration drops it once this reports zero left).
 //   * Idempotent: a moved row is skipped and counted as already moved; a put of a key already holding the same bytes is
 //     accepted by the port (write-once), so a run stopped half way is simply run again.
-//   * Prints `moved n, already n, missing n, changed n` and exits 1 when a file is missing or changed, naming each id.
+//   * Prints `moved n, already n, missing n, changed n, failed n` and exits 1 when a file is missing or changed or its put
+//     failed, naming each id; a failed row never stops the others.
 // Run: npx tsx tools/csd1-move-documents.ts (the app's database and PLATFORM_FILES store). Test: tests/check_csd1_files_port.ts DW5.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,31 +17,33 @@ import { caseFileKey, storeCaseFile } from "../api/src/documents/store.ts";
 import { boundFiles } from "../api/src/platform/files/choose.ts";
 
 const EXT: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" };
-export type MoveReport = { moved: number; already: number; missing: string[]; changed: string[] };
+export type MoveReport = { moved: number; already: number; missing: string[]; changed: string[]; failed: string[] };
 
 export async function moveDocuments(db: Db, files: FilesPort, root: string = VAR(WORKSPACE_KEY)): Promise<MoveReport> {
-  const r: MoveReport = { moved: 0, already: 0, missing: [], changed: [] };
+  const r: MoveReport = { moved: 0, already: 0, missing: [], changed: [], failed: [] };
   r.already = await db.caseDocument.count({ where: { storageKey: { not: null } } });
   const rows = await db.caseDocument.findMany({ where: { storageKey: null }, orderBy: { id: "asc" }, select: { id: true, firmId: true, subjectId: true, mediaType: true, sha256: true, path: true } });
   for (const d of rows) {
     let bytes: Buffer;
     try { bytes = readFileSync(join(root, d.path!)); } catch { r.missing.push(d.id); continue; }
     if (await sha256Hex(bytes) !== d.sha256) { r.changed.push(d.id); continue; }
-    const { key } = await storeCaseFile(files, d.firmId, caseFileKey(d.subjectId, d.id, EXT[d.mediaType] ?? "bin"), bytes, d.mediaType);
-    const n = await db.caseDocument.updateMany({ where: { id: d.id, storageKey: null }, data: { storageKey: key } });
-    if (n.count === 1) r.moved++; else r.already++;   // another run set it meanwhile
+    try {   // one row's failure (a key already holding other bytes, the store down) is reported, never stops the rest
+      const { key } = await storeCaseFile(files, d.firmId, caseFileKey(d.subjectId, d.id, EXT[d.mediaType] ?? "bin"), bytes, d.mediaType);
+      const n = await db.caseDocument.updateMany({ where: { id: d.id, storageKey: null }, data: { storageKey: key } });
+      if (n.count === 1) r.moved++; else r.already++;   // another run set it meanwhile
+    } catch (e) { r.failed.push(`${d.id} (${e instanceof Error ? e.name : "error"})`); }
   }
   return r;
 }
 
-export const reportLine = (r: MoveReport) => `moved ${r.moved}, already ${r.already}, missing ${r.missing.length}, changed ${r.changed.length}`
-  + (r.missing.length ? `; missing: ${r.missing.join(", ")}` : "") + (r.changed.length ? `; changed: ${r.changed.join(", ")}` : "");
+export const reportLine = (r: MoveReport) => `moved ${r.moved}, already ${r.already}, missing ${r.missing.length}, changed ${r.changed.length}, failed ${r.failed.length}`
+  + (r.failed.length ? `; failed: ${r.failed.join(", ")}` : "") + (r.missing.length ? `; missing: ${r.missing.join(", ")}` : "") + (r.changed.length ? `; changed: ${r.changed.join(", ")}` : "");
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const db = new Db();
   try {
     const r = await moveDocuments(db, boundFiles());
     console.log(reportLine(r));
-    process.exitCode = r.missing.length || r.changed.length ? 1 : 0;
+    process.exitCode = r.missing.length || r.changed.length || r.failed.length ? 1 : 0;
   } finally { await db.$disconnect(); }
 }

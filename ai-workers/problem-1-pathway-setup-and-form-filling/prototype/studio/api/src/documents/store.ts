@@ -10,7 +10,7 @@
 //    came through the rail's doors keeps the rail's own key (it has its plat_file row), so the gate judges it: 409 while
 //    SCANNING or SCAN_PENDING, 410 once QUARANTINED (QA-819).
 // 3. The bytes are put BEFORE the row is written; a failed transaction leaves the key unreferenced (write-once, harmless;
-//    the move tool counts it), never a half row.
+//    a later clean-up can find it: no row names it), never a half row.
 // 4. A read gets the file by the row's firm and key (a row from before this part, with no key yet, falls back to its
 //    path under the workspace's files until tools/csd1-move-documents.ts moved it), then checks its sha256 against the
 //    row (AG-9-31): a mismatch answers 409 in today's words. No file answers 404 "No such document.".

@@ -117,7 +117,7 @@ const oldBytes = pdf("DW5 old file"), o1 = oldRow(oldBytes);
 const t1 = tool(), t2 = tool(), mk = sql(`select storage_key from case_document where id = '${o1}'`);
 const moved = await read(o1);
 ok("CS-D1 DW5 pass: the move tool moves an old row's file and sets storage_key (then it reads through FilesPort); run twice it moves nothing",
-  t1.code === 0 && /moved 1, already \d+, missing 0, changed 0/.test(t1.out) && mk === `case-files/${A}/${o1}.pdf` && sha(readFileSync(fileOf(firmA, mk))) === sha(oldBytes) && moved.status === 200
+  t1.code === 0 && /moved 1, already \d+, missing 0, changed 0, failed 0/.test(t1.out) && mk === `case-files/${A}/${o1}.pdf` && sha(readFileSync(fileOf(firmA, mk))) === sha(oldBytes) && moved.status === 200
   && t2.code === 0 && /^moved 0, /.test(t2.out.split("\n").pop() ?? ""), { t1: t1.out.slice(-200), t2: t2.out.slice(-200), moved: moved.status });
 const o2 = oldRow(null), t3 = tool();
 ok("CS-D1 DW5 fail: an old row whose file is missing makes the tool exit 1 with the id named", t3.code === 1 && t3.out.includes(o2) && /missing 1/.test(t3.out), t3.out.slice(-300));

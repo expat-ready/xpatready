@@ -1,3 +1,3 @@
-Tests: `tests/check_csd1_files_port.ts` (CS-D1 part 1, DW1-DW6 and QA-819: the case files through FilesPort and its scan gate)
+Tests: `tests/check_csd1_files_port.ts` (CS-D1 part 1, DW1-DW6 and QA-819: the case files through FilesPort and its scan gate), `tests/qa/check_qa818_case_document_scan_gate.ts` (QA-819 by the rail: the STAFF door's document keeps the rail's key, 409 while scanning, 410 quarantined)
 Tables: caseDocument gains `firm_id` (backfilled from the case) and `storage_key` (FilesPort key); `path` nullable until `tools/csd1-move-documents.ts` reports zero left
 Entry points: CS-D1 part 1: every case-document write goes through `documents/store.ts` `storeCaseFile` (key `case-files/<person>/<document>.<ext>` under the case's firm; a rail upload keeps the rail's gated key); every read through `readCaseFile` (FilesPort.get behind PF-F3's gate: 409 scanning, 410 quarantined, 409 changed, 404 none); provider `caseFilesProvider`
