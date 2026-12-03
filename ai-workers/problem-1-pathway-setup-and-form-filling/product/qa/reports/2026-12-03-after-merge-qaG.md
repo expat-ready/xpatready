@@ -1,0 +1,46 @@
+# qa after-merge, lane G: walk lines from 3 Dec 09:4x IST
+
+Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; its hand-over #4704: merges owed after 9bc22f15a, R1.60/R1.107 re-walk). Isolated copies :4471-:4476 only, CI's Sample data, live AI off, US$0. Branch `claude/vibrant-keller-gtwk9h`. Watching main every 5 min.
+
+**Verdict on main d2ff37d43 (09:50 IST):** no regression from the merges below. One new finding outside them: **QA-820 (Bug · Major), R1.6's journey j_6 stops at W1 step 2 on two fresh copies** (accept lands on Home, the journey waits for My account). R1.6 stays Works until a GitHub run of j_6 on main's head shows it (P-339). R1.111 stays Works.
+
+## Walk lines (merges to main after 9bc22f15a, #4684)
+| Merge | Landed (IST) | Main | App code? | Walk | Verdict |
+|---|---|---|---|---|---|
+| #4629 lane D hand-over records | 08:33 | 7b815f828 | no (product/qa only) | — | no regression; app the same as 9bc22f15a |
+| #4502, #4505 enforcement sprint records | 08:33-08:34 | 06e2df2dc, 92a5d8d8b | no (product/design only) | — | no regression |
+| #4404 lab L2 challenge file | 08:34 | 4e75ae6c9 | no (product/screens only) | — | no regression |
+| #4413 records P-839-P-841, BACKLOG rows | 08:35 | 9435c2ce7 | no (BACKLOG, DECISIONS, RULES) | — | no regression |
+| #4542 qa hand-over note (1 Dec) | 08:35 | 9c000a626 | no (product/qa only) | — | no regression |
+| #4671 lab audit records | 08:36 | 0166f8421 | no (product/design only) | — | no regression |
+| #4704 qa D hand-over | 09:03 | 331ca3733 | no (product/qa only) | — | no regression |
+| #4552 tests: check_csd6 DW6 same-week rule on pinned clocks | 09:12 | 9d1249bd7 | tests only (`tests/check_csd6_reads_keep.ts`) | GitHub: item-proof 47029663572 prove skipped, walks 47029663370 no journey planned. Here: check_csd6_reads_keep 51/51 twice (:4472) | no regression; the DW6 check no longer depends on today's week |
+| #4690 qa E records R1.64 R1.66 R1.3; j_64 W2 race fixed (QA-817); QA-818 check | 09:12 | ce049f8e7 | tests only (j_64 W2, tests/qa/check_qa818_case_document_scan_gate.ts) | GitHub: walks 47029682920 job 143991274535 **j_64 20 PASS 0 FAIL**. Here: j_64 20/20 twice; check_qa818_case_document_scan_gate 2/4 twice (A and B fail: SCANNING and QUARANTINED case documents are served, 200 with the PDF), as filed: the check fails until the gap is fixed (now QA-819 after #4713's renumbering) | no regression; QA-817 fixed (closed by qa H in #4713) |
+| #4678 R1.5 PF-4bs part 2b: Cognito sign-in adapter (API, recorded answers) | 09:16 | 6cee989ee | yes (identity/session sign-in.ts, cognito-sign-in.ts, platform-staff-read.ts, ports contract, suite, fixture) | GitHub: walks 47030271873 job 143993347893 **j_5 28 PASS 0 FAIL**; item-proof 47030271876 prove skipped. Here: check_pf4bs_sign_in 89/89 twice (no server: SignInPort's contract on LocalSignIn and CognitoSignIn); on :4471 j_5 28/28 twice, check_pf4bs_signin_page_browser 30/30 twice | **no regression; R1.5 parts missing (passkeys, lock-out on leaving, later PF-4bs parts), no verdict (P-606)** |
+| #4706 lab clean-up checklist | 09:23 | 52d3f0203 | no (product/design only) | GitHub: walks 47031149778 no journey planned | no regression |
+| #4713 qa H records R1.64 R1.66 R1.3 R1.75; QA-817 closed, QA-818 → QA-819 | 09:4x | d2ff37d43 | no (product/qa only) | — | no regression |
+
+## Smoke near the change (identity) and R1.111
+* **R1.111 (Works):** j_111 18/18 twice on :4473 on main 52d3f0203 (the app is the same on d2ff37d43). No merge since its GitHub Works runs (item-proof 47014252507, walks 47014261849, on c4f09d6d2) touched client money's statement or exports except #4659 and #4662 (pay from trust, signing link), both walked by lane D with j_111's neighbours green. Stays Works. For the Lead: a walks run of j_111 on main's head would refresh its run id.
+* **R1.6 (Works), j_6:** run 1 on the copy shared with j_111: 46/2 (P1-A3 money-keys line count; copy reuse, not counted); run 2 same copy 47/1 (seats limit reached: the first run's people). On two fresh copies (:4474, :4475): **48 PASS, 0 FAIL, then exit 1**: `j_6.ts:238` waits 30 s for `[data-account]` with the new Billing and finance person's email after Accept. A probe copy of the journey (scratch, deleted) caught the page: `/home`, the header names the person, Sign out shown, so the person is signed in; Home has no `[data-account]` (only My account's details list has it). The callback page sends every hand-off to Home (PF-18h, `callback-page.tsx:61-62`). **New QA-820.** No GitHub j_6 run exists in the last 60 walks runs, so the row is not demoted here (P-339).
+
+## Rows the merges name
+* R1.5 (#4678): parts missing, no verdict.
+* R1.64 (#4690, #4713): qa E and qa H already scored it Partial in those PRs; j_64 green on GitHub and here.
+* R1.62 (#4656) and R1.113 (#4657): **not merged at 09:50 IST**; walked when they land.
+* R1.60 and R1.107: FO-7s3n, FO-7s3r not merged; re-walk when they land.
+
+## Could not test
+* Dispatching walks or item-proof on main from this session (lane D was refused; not tried again): the Lead runs j_6 and j_111 on main's head.
+* Headed walk by a person: these merges are API, tests and records; j_5's screens were walked headless at the journey's widths.
+* Coverage (c8) and the graph: not rerun for a test-only and an API-adapter merge in this window.
+
+## Questions for the tech lead
+1. Please start Actions › walks on main with journeys "j_6 j_111": j_6 decides QA-820 (red on GitHub → R1.6 held and re-scored; green → a local-only failure, closed), j_111 refreshes R1.111's run id on main's head.
+2. QA-820: should an accepted invitation land on Home (PF-18h, the code today) or My account (what j_6 W1 step 2 waits for)? If Home, the fix is j_6's wait (screens lane).
+
+## Suggestions
+* *Later · Scaffolding:* j_6 shares state across runs on one copy (seats, audit lines); a note in its usage line that each run needs a fresh copy would save the next qa a false red.
+
+## Hand-over
+* 09:50 IST: walk lines complete to d2ff37d43 (#4713). Watching main; next: #4656 R1.62 and #4657 R1.113 when they merge, R1.60/R1.107 when FO-7s3n/FO-7s3r land.
