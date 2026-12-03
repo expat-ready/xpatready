@@ -1,3 +1,5 @@
+Title: runtime: R1.97 — AUD-1c part 2 (migration): the audit-chain checker every 30 minutes and weekly, one alert per break
+
 Migration: `20261203070000_audit__aud1c_chain_check` adds one new table, `aud_chain_check` (the checker's state per chain), with a CHECK constraint, forced row-level security, no grant for `xr_data`, and SELECT, INSERT, UPDATE for `xr_staff_bypass`. No existing table, row or function changes. Under P-823 it is "read first" (a CHECK with a regex, grants): the Lead reads it before the merge (P-600, P-601). Shared contract: `ports/alert.ts` gains two optional fields, `fromSeq` and `toSeq` (seq numbers only), on `AlertDetail` (P-584).
 
 ## Explainer
@@ -23,7 +25,7 @@ R1.97, tamper-evident audit chain (map row 97; SA-11-4@4cfd3199, SA-11-6@c624a88
 
 ## Plan
 * Part 2a (this PR): the checker, its state, its alert and its heartbeat.
-* Part 2b (next, its own PR; see Questions): `GET /api/platform/audit/integrity` (`agent/audit:read`, the session's firm's chain: last checked at, intact or the failing range, read through a definer on `aud_chain_check`) and the system-wide service function for PF-4s's route; the `chain.restarted` line on a restarted Sample chain. Then AUD-4s-i (the Activity log's integrity pill) and AUD-2c.
+* Part 2b (next, its own PR; Follow-ups): `GET /api/platform/audit/integrity` (`agent/audit:read`, the session's firm's chain: last checked at, intact or the failing range, read through a definer on `aud_chain_check`) and the system-wide service function for PF-4s's route; the `chain.restarted` line on a restarted Sample chain. Then AUD-4s-i (the Activity log's integrity pill) and AUD-2c.
 
 ## Done when (this part); stop after 3 tries on any one failing check
 Each line has a passing and a failing test in `tests/check_aud1c_checker.ts`, K0–K11 (scratch database with every migration; US$0):
@@ -54,11 +56,11 @@ Mutation: checker.ts as reviewed in round 1 (ec46ca444) -> K5 cut before the wee
 * `run-suites.sh --only` (the suites this change reads; `--changed` selects ALL for a migration, so CI runs the rest): check_aud1c_chain 43/43, check_aud1c_checker 28/28 (at ec46ca4; 39/39 at 9e4cfc1), check_bypass_uses 52/52, check_pf12_walls 110/110, check_pf23_observability 100/100, check_pf23w_jobs_wired 31/31; exit 0.
 * `check-port-contracts.mjs`: 44 ports, 0 problems. eslint on the new files: clean. `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 415, the same as base. `module-cards.py pr`: exit 0 (items in `MODULE.rows/AUD-1c.md`).
 * No screen, no route: no walk at 1440 px (nothing a person sees changes; the integrity pill is AUD-4s-i).
-* Review: round 1 Changes on ec46ca4 (3 Important, 3 Nit: all fixed in 9e4cfc1); round 2 Block on 9e4cfc1 (Important 2's rewritten-end half, Nit 7: fixed in fb795a4). A third round needs the Lead's line; a fresh reviewer's whole-head review of fb795a4: Changes (1 Important: a break at seq 1 found on a chain's first check kept last_seq 0 and could heal; 1 Nit: a dead condition), both fixed in the next commit with a test that fails on fb795a4 (43 passed, 1 failed). That fix is not yet reviewed: it needs the Lead's round-3 line or the @claude review. Records: `product/screens/AUD-1c/review-part2.md`, `fresh-review-part2.md`.
+* Review: round 1 Changes on ec46ca4 (3 Important, 3 Nit: all fixed in 9e4cfc1); round 2 Block on 9e4cfc1 (Important 2's rewritten-end half, Nit 7: fixed in fb795a4). A third round needs the Lead's line; a fresh reviewer's whole-head review of fb795a4: Changes (1 Important: a break at seq 1 found on a chain's first check kept last_seq 0 and could heal; 1 Nit: a dead condition), both fixed in the next commit with a test that fails on fb795a4 (43 passed, 1 failed). That fix had a diff-only re-review (Rulings). Records: `product/screens/AUD-1c/review-part2.md`, `fresh-review-part2.md`.
 * Breaker (schema, permissions): round 1 Changes on ec46ca4 (B1-B5 Major, B6-B10 Minor; B1-B5, B7, B8 fixed in 9e4cfc1); round 2 Changes on 9e4cfc1 (R2-1, R2-2 Major, R2-3, R2-5 Minor: fixed in fb795a4; R2-4 a known limit). Record: `product/screens/AUD-1c/break-report-part2.md`.
 
 ## Deviations (said, not silent)
-* **The alert kind stays `audit_chain_break`, not the brief's `audit.chain_integrity_failure` (Lead 61's ruling).** Since the ruling, the CDK alarm list (`deploy/cdk/lib/observability.ts:25,44`), the breach register (`api/src/platform/register/breaches/service.ts:54,158`, which turns this alert into a breach draft) and four suites use `audit_chain_break`. Renaming it reaches the CDK and the breach register (another area), so I ask first (Questions).
+* **The alert kind stays `audit_chain_break`, not the brief's `audit.chain_integrity_failure` (Lead 61's ruling).** Since the ruling, the CDK alarm list (`deploy/cdk/lib/observability.ts:25,44`), the breach register (`api/src/platform/register/breaches/service.ts:54,158`, which turns this alert into a breach draft) and four suites use `audit_chain_break`. Renaming it reaches the CDK and the breach register (another area), ruled by Lead 7: keep it (Rulings).
 * **The state table is `aud_chain_check` (the brief's name) with the row's fields**, plus `reason`, `alerted_from` and `full_at` (one alert per break, the weekly pass's time). The brief's `verified_seq`/`status` are `last_seq`/`intact` here.
 * **The checker hashes in SQL (part 1's `verifyChain`, the trigger's own `aud_event_canonical`), not with `canonical.ts`** (the brief's wording), so checker and writer can never disagree on a spelling (part 1's review, Nit 2 and m5: hash only what the database reads back).
 * **The alert detail also carries `rule: "BR-2"`, `entity` and the chain key as `entityKey`** (AlertDetail requires a rule; the chain key is what names a `platform` or `sample:` chain). Still ids and seq numbers only (SA-11-6: firm id and sequence range).
@@ -74,17 +76,21 @@ Mutation: checker.ts as reviewed in round 1 (ec46ca444) -> K5 cut before the wee
 * Old Sample chains' state rows stay after each reset (one per reset; reviewer question e).
 * The alert's repeat memory in `LogAlerts` is per process; the once-only rule here is in the database, so it holds across processes and restarts.
 
-## Questions
-* **Question for the tech lead:** rename the alert kind to `audit.chain_integrity_failure` (SA-11-6, Lead 61's ruling) now that the CDK alarms and the breach register use `audit_chain_break`? My recommendation: keep `audit_chain_break` (its rule `BR-2` and the breach register's words already say it is SA-11-6's chain-integrity failure); if the name must change, one small PR across `ports/alert.ts`, the CDK list, the breach register and the four suites.
-* **Question for the tech lead:** the alarm on a missing `audit.chain_verify_ok` (PF-23c; `deploy/cdk/README.md:67` names this PR for it) is not in this PR: the metric is written, the CDK alarm is not. Recommendation: one small CDK row (PF-23c) next to AUD-2c.
-* **Question for the tech lead:** the bypass use's audit is `platform` (one firm-less line per run) though the run reads every firm's lines; a per-firm line would grow the very chains it checks every 30 minutes. Recommendation: confirm, as Lead 1's ruling on #3155 for the support queue.
-* **Question for the tech lead:** part 2b (the two integrity routes, `chain.restarted`) as its own PR next, as in the Plan? Recommendation: yes, before AUD-4s-i.
+## Rulings (Lead 7, 3 Dec 13:2x IST)
+* The alert kind stays `audit_chain_break` (Lead 61's rename to `audit.chain_integrity_failure` is not carried out: the CDK alarms, the breach register and four suites use the old name).
+* The bypass use's audit is `platform`: one firm-less line per run, as Lead 1's ruling on #3155.
+* Size: 585 lines of code and tests, under A588's ~800 (records do not count): a normal PR.
+* Round 3: a diff-only re-review on 3220aac8f (the seq-1 fix): REVIEW3_RESULT.
+
+## Follow-ups
+* Part 2b, its own next PR, before AUD-4s-i: `GET /api/platform/audit/integrity` (`agent/audit:read`) and the system-wide service for PF-4s's route (part 1's breaker m6: refuse an unknown chain key or answer "nothing checked", lower-case the firm id), and the `chain.restarted` line.
+* PF-23c, a small CDK row next to AUD-2c: the alarm on a missing `audit.chain_verify_ok` heartbeat (and on a 0).
 
 On the demo: nothing to click; the checker runs in the API every 30 minutes (its runs show as `job` log lines on queue `platform.audit.chain_check`).
 Cost: US$0 (no model call). Context share: about half of this session.
 Docs read: none (no new library API; pg-boss `recurring` through PF-14's PlatformJobs, as other features do).
 Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (AUD-1c), open PRs (none on AUD-1c part 2 per the Lead, 12:23 IST), main's code (`git grep -n "chain_verify_ok\|aud_chain_check\|AuditChainChecker"`: none) and qa/BUGS.md; none.
-Size: 12 files, 959 lines: code and tests 585, records 374 (review, break report, this body). Over about 800 with the records: the PR stays a draft and the Lead decides (A588).
+Size: 12 files, 959 lines: code and tests 585, records 374 (review, break report, this body). Code and tests are under A588's ~800 (records do not count; Lead 7).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
