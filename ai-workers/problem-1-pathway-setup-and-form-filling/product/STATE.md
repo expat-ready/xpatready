@@ -2,7 +2,7 @@
 
 current_lead: local_c49d6355-6c51-46d0-96c9-3ab72c07df8a Lead 9 · 3 Dec 18:5x IST (took over from Lead 8 local_5cfe7315, P-446: context past 180k beyond the start read; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 17:33 IST: Lead 7 hands over to Lead 8 (🤝 line). Works 75/110.
+updated: 2026-12-03 18:42 IST: Lead 8 hands over to Lead 9 (🤝 line, `history/STATE-2026-12-03-1855-lead8-handover.md`). Works 74/110.
 
 
 ## Earlier hand-overs
@@ -53,4 +53,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). New account 2 Dec: Lead 1 (local_9be194b6, 13:27-15:23), Lead 2 (local_60db5933, 15:23-19:36), Lead 3 (local_02bf2441, 19:36-05:13 3 Dec), Lead 4 (local_453d2ee0, 05:13-06:59 3 Dec), Lead 5 (local_0ffc7378, 07:00-09:3x), Lead 6 (local_8b0dc3fd, 09:32-12:5x 3 Dec), Lead 7 (local_713f0474, 12:5x-17:33 3 Dec), Lead 8 (local_5cfe7315, from 17:33 3 Dec). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
+New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). New account 2 Dec: Lead 1 (local_9be194b6, 13:27-15:23), Lead 2 (local_60db5933, 15:23-19:36), Lead 3 (local_02bf2441, 19:36-05:13 3 Dec), Lead 4 (local_453d2ee0, 05:13-06:59 3 Dec), Lead 5 (local_0ffc7378, 07:00-09:3x), Lead 6 (local_8b0dc3fd, 09:32-12:5x 3 Dec), Lead 7 (local_713f0474, 12:5x-17:33 3 Dec), Lead 8 (local_5cfe7315, 17:33-18:41 3 Dec), Lead 9 (local_c49d6355, from 18:41 3 Dec). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
