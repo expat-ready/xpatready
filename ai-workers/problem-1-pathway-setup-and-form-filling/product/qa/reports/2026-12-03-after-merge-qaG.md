@@ -21,6 +21,8 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 | #4713 qa H records R1.64 R1.66 R1.3 R1.75; QA-817 closed, QA-818 → QA-819 | 09:4x | d2ff37d43 | no (product/qa only) | — | no regression |
 | #4709 tooling: migration slots, a new schema area uses the shared slot | 09:57 | 22d647b28 | no (product/tools migration-slots.py, test-spd-2.sh) | test-spd-2.sh 103/103 twice | no regression; app the same as 52d3f0203 |
 | #4716 qa G records (this report, QA-820) | 09:58 | b802cf7b0 | no (product/qa only) | clauses check clean (302, 0 problems) | no regression |
+| #4718 qa G records (#4709, #4716 lines) | 10:1x | f8bada1cb | no (product/qa only) | — | no regression |
+| #4656 R1.62 PF-4pa part 1: a client activates their portal account with a password (migration `20261202120000_platform-client-identity__pf4pa_client_credential`) | 10:2x | a5176c1dc | yes (api client-identity activation.ts, credential.ts, routes.ts; prisma schema and migration; suites) | GitHub: walks 47036747662 no journey planned, item-proof 47036747757 prove skipped (no j_62 yet). Here (after `prisma generate` for the new table; before it the suite's first run failed 500 on `prisma.platform_client_credential` undefined, a stale local client, not the app): check_pf4pa_activation 52/52 twice (live link + 12-char password → session, /api/portal/me as that client, ACTIVE, one audit line, one SIGN_IN event; used, 7-day-old, resent and re-invited links refused 404 in words), check_pf4p_client_identity 67/67 twice; check_forms_qa53 52/52 twice on fresh copies (the migration applied by isolated.sh; a third run on a reused copy failed `the demo loads 409`: copy reuse, not counted) | **no regression; R1.62 parts missing: PF-4pa part 2 (sign-in with email and password), PF-4pm (merge closes the portal account), the portal screens and the progress stream; no verdict (P-606)** |
 
 ## Smoke near the change (identity) and R1.111
 * **R1.111 (Works):** j_111 18/18 twice on :4473 on main 52d3f0203 (the app is the same on d2ff37d43). No merge since its GitHub Works runs (item-proof 47014252507, walks 47014261849, on c4f09d6d2) touched client money's statement or exports except #4659 and #4662 (pay from trust, signing link), both walked by lane D with j_111's neighbours green. Stays Works. For the Lead: a walks run of j_111 on main's head would refresh its run id.
@@ -29,7 +31,7 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 ## Rows the merges name
 * R1.5 (#4678): parts missing, no verdict.
 * R1.64 (#4690, #4713): qa E and qa H already scored it Partial in those PRs; j_64 green on GitHub and here.
-* R1.62 (#4656) and R1.113 (#4657): **not merged at 09:50 IST**; walked when they land.
+* R1.62 (#4656, merged 10:2x IST): part 1 walked above, parts missing, no verdict. R1.113 (#4657): not merged yet; walked when it lands.
 * R1.60 and R1.107: FO-7s3n, FO-7s3r not merged; re-walk when they land.
 
 ## Could not test
@@ -45,5 +47,6 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 * *Later · Scaffolding:* j_6 shares state across runs on one copy (seats, audit lines); a note in its usage line that each run needs a fresh copy would save the next qa a false red.
 
 ## Hand-over
+* 10:3x IST: walk lines complete to a5176c1dc (#4656). Next: #4657 R1.113.
 * 10:0x IST: walk lines complete to b802cf7b0 (#4716).
 * 09:50 IST: walk lines complete to d2ff37d43 (#4713). Watching main; next: #4656 R1.62 and #4657 R1.113 when they merge, R1.60/R1.107 when FO-7s3n/FO-7s3r land.
