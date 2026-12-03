@@ -79,7 +79,7 @@ try {
   // ---------------------------------------------------------------- the migration (M), the kind and the keys
   ok("CS-DL3 M1 pass: the migration has its rollback file, a stamp later than every other migration before it, and the table is insert-only apart from cancelling",
     existsSync(join(MIG, NEW, "rollback.sql")) && readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort().indexOf(NEW) >= 0
-      && sql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'case_milestone'::regclass and not tgisinternal`) === "case_milestone_insert,case_milestone_no_delete,case_milestone_no_truncate,case_milestone_no_update");
+      && sql(`select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid = 'case_milestone'::regclass and not tgisinternal and tgname like 'case_milestone%'`)   /* CS-W2 cases 3b adds case_cases_firm_fill */ === "case_milestone_insert,case_milestone_no_delete,case_milestone_no_truncate,case_milestone_no_update");
   ok("CS-DL3 M1 fail: the rollback drops the table and both functions and its _prisma_migrations row (read, not run)",
     /DROP TABLE "case_milestone"/.test(readFileSync(join(MIG, NEW, "rollback.sql"), "utf8")) && /case_milestone_refuse_change\(\), case_milestone_check_insert\(\)/.test(readFileSync(join(MIG, NEW, "rollback.sql"), "utf8")) && readFileSync(join(MIG, NEW, "rollback.sql"), "utf8").includes(NEW));
   ok("CS-DL3 kind pass: CASE_MILESTONE_DEADLINE is added after the earlier kinds (add-only), in My deadlines, with item kind case-milestone",
@@ -186,7 +186,7 @@ try {
     b404.every((x) => x?.status === 404) && sql(`select count(*) from case_milestone where case_id = '${c5}'`) === "1" && sql(`select cancelled_at is null from case_milestone where id = '${mB.id}'`) === "t", b404);
   ok("CS-DL3 DW5 pass: each firm reads its own case's steps", (await ms.list(A, c5)).milestones.map((m) => m.id).join() === m5.id && (await ms.list(B, cB)).milestones.map((m) => m.id).join() === mB.id);
   ok("CS-DL3 DW5 fail: a line naming another firm than its case's is refused by the insert trigger; a line inserted already cancelled too",
-    refusedSql(`insert into case_milestone (id, firm_id, case_id, milestone_key, occurred_on, recorded_by) values (gen_random_uuid(), '${FB}', '${c5}', 'biometrics', '2027-02-15', 'x')`, /is not the firm of case/)
+    refusedSql(`insert into case_milestone (id, firm_id, case_id, milestone_key, occurred_on, recorded_by) values (gen_random_uuid(), '${FB}', '${c5}', 'biometrics', '2027-02-15', 'x')`, /is not the firm of case|case_firm_fill: a case_milestone row's firm must be its runtime_case row's firm/)   // CS-W2 cases 3b: the fill refuses first
       && refusedSql(`insert into case_milestone (id, firm_id, case_id, milestone_key, occurred_on, recorded_by, cancelled_at, cancelled_by, cancel_reason) values (gen_random_uuid(), '${FA}', '${c5}', 'biometrics', '2027-02-15', 'x', now(), 'x', 'r')`, /never already cancelled/));
   await dl.sweep();
   const jB = mjobs(mB.id)[0], jA = mjobs(m5.id)[0];
