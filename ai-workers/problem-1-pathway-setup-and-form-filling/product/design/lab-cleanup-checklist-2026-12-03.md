@@ -1,0 +1,75 @@
+# Lab clean-up checklist (living; started 3 Dec 2026, 05:45 IST)
+
+One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pipeline line (Founder desk 3) with the founder, one step at a time, a founder Go per step. New findings are added as rows, never as side notes. Evidence and reasoning: `lab-audit-2026-12-03.md` (same folder). Status: Open / Doing / Done (with PR) / Founder (waits on him).
+
+## Baseline (3 Dec, measured; this is what "before" means when we close)
+
+| Measure | Before |
+|---|---|
+| Pipeline size | 39 workflows, 572 tool files, 23 hook commands, `.mergify.yml` 663 lines; about 75,000 lines |
+| Works on main | 74 of 110 (no new Works for about 2 days) |
+| CI cost | about 44,000 job-minutes a day, about 760 per merge; a merge batch 685 job-minutes, 32 min |
+| pr-rules failures | 22 of last 100 runs, all on wording or size rules |
+| Merge batches failing | 9% |
+| Founder clicks needed to merge | Approve line + label on app PRs; size label; records PR approve |
+| Approval | "Reviewer: Approve <sha>" comment from the owner's account → script → label → Mergify |
+| GitHub rule on main | "PR + ci required" active, no approval required, bypass list empty; "no force push or delete" active |
+| Claude Approvals | Connected, `mode: observe` since 28 Nov; catch-all rule approves with no review |
+
+## A. Unblock merging today (the switch)
+
+| ID | Item | Before → After | Benefit | Status |
+|---|---|---|---|---|
+| A1 | PR-wording and size rules warn | 4 steps fail the check → they warn | No wording retry loops, no size label from the founder | Doing: PR #4666, checks running |
+| A2 | Know the Approvals state | Unknown → read | Basis for the switch | Done 3 Dec (see audit Part 5) |
+| A3 | Decide the reviewer for routine app code | Decided 3 Dec 05:5x IST: risk-tiered (routine app code on green tests plus Claude's approval; six risky groups need Code Review to pass; qa after every merge), and one week of measuring Quick-level Code Review on all app code before deciding to widen | Approval depth follows risk | Done (founder) |
+| A3b | Measure Quick-level Code Review cost on app code for one week, report with a recommendation | — → cost and catch rate known | Evidence for widening review | Open |
+| A4 | Trial on one tooling and one app PR | — → `claude[bot]` approval recorded by GitHub | Proof before the switch | Open |
+| A5 | Policy file to enforcing (delete the `mode` line) | observe → enforce | Claude's approval is live | Open (founder Go) |
+| A6 | Ruleset on main: 1 approval, of the most recent push, stale approvals dismissed | 0 approvals → 1 | Server-side gate, no script | Open (founder Go) |
+| A7 | Mergify accepts the approval beside the label; scopes kept | label only → approval or label | Old route still works during the change | Open |
+| A8 | 10 PRs merge with no Approve line and no label; then remove the label route | — | The old gate can go | Open |
+| A9 | PRs opened from GitHub's side for every `claude/**` branch | qa branches only → all lanes | Cloud lanes only push | Open |
+
+## B. CI quality and cost
+
+| ID | Item | Before → After | Benefit | Status |
+|---|---|---|---|---|
+| B1 | Four gates that cannot fail (`safety`, `studio-lint`, `studio-audit`, `workflow-lint`) | report-only → blocking, or deleted | No fake protection | Open |
+| B2 | `guards` and process rules off product PRs and batches | on every batch → only on tools and workflow PRs | about 4,000 job-min/day; fewer non-product failures | Open |
+| B3 | Stop the full run before the label | run twice → once in the batch | about 7,000 job-min/day | Open |
+| B4 | Nightly red must block or open an issue | 10 green of 27, ignored → acted on | Skipped suites are really covered | Open |
+| B5 | Retries reported as flaky; 9 quarantined suites fixed or deleted | hidden → visible | True failure rate | Open |
+| B6 | Browser suites to Playwright Test (216), API checks to Vitest | home-made harness → standard runner with reports | Batch 685 → about 150 job-min; standard reports | Open (planned work, days) |
+| B7 | Replace `select-suites.mjs`, flaky and shard scripts with runner features | bespoke → built-in | Less to maintain | Open (after B6) |
+| B8 | Type-error and lint baselines (16 allowed errors, 143 KB suppressions) burn-down | allowed → zero | Real type and lint gate | Open |
+| B9 | `demo-update` off the Mac | Mac runner → hosted | Demo survives a sleeping Mac | Open |
+| B10 | `deploy.yml` has never run | untested → one proven run | Known-good deploy | Open |
+
+## C. Retire the custom gate (after A8)
+
+| ID | Item | Status |
+|---|---|---|
+| C1 | Generate the keep-list from every kept workflow, hook, skill and git hook | Open |
+| C2 | Tag main `history/lab-2026-12` | Open |
+| C3 | Remove queue-gate, label-guard, lead-read, review-rounds, records-label, product-brake, queue-fresh and their Mergify conditions | Open |
+| C4 | Move the three real pr-rules checks (personal names, new package, records keep facts) into `ci`; retire the rest of pr-rules | Open |
+| C5 | Retire the 17 low-value workflows and their tools, `ci.yml` edited in the same PR | Open (founder Go before deletion) |
+| C6 | Hooks: keep the data-loss and secrets hooks; drop the process hooks | Open |
+| C7 | Six "unsure" guards: founder call each (queued-push guard, lane-preflight gates, records-keep-facts, new-package line, lead-sync gate, stop-check process half) | Founder |
+| C8 | Stop check tells every session to answer the Lead's lanes (fired on the pipeline line 3 Dec) | Open |
+
+## D. Watching and reporting
+
+| ID | Item | Status |
+|---|---|---|
+| D1 | lead-watch, enforcer and desk merged into one cloud scheduled task | Open |
+| D2 | Works / Partial / Not built on a GitHub Project board; cockpit scripts retired | Open |
+| D3 | Records: no special queue; about 20 open qa records PRs cleared | Open |
+| D4 | RULES and WAY-OF-WORKING rewritten to about one page; lead, next, qa skills shrunk | Open |
+| D5 | About 30 stale draft PRs and 9 Dependabot PRs closed or merged | Open |
+| D6 | 17 Dependabot security alerts on main (1 critical, 5 high) | Open |
+
+## Closing check (before lab work is declared done)
+
+Each row above is Done with its PR or dropped with the founder's word; the baseline table is re-measured and shown before/after; a fresh builder lane takes one row from push to merged with no founder click; the audit's adversary review is repeated on the result.
