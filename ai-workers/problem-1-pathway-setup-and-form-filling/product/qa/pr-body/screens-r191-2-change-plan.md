@@ -25,10 +25,10 @@ Docs read: none (no new library API).
 Nothing yet (concept only). After the build: http://localhost:4400 → sign in as the Sample firm's Owner → Plan and billing → Change plan.
 
 ## Questions for the tech lead (recommendation first; concept §7)
-1. The page's current period and booked move: a new Owner-only `GET /api/platform/billing/change-plan` in PF-16's module (recommended) vs two fields on `GET billing`.
-2. Change plan while a cancel is set: blocked with words, undo the cancel in the portal first (recommended) vs allowed.
+Concept r2 answers the challenge (`challenge-change-plan.md`: Build after these changes; B1 the test harness and the Sample plans Solo/Team/Firm, M1 refuse overdue and a pending cancel (SA4-D24), M2 the new renewal date before confirming, M3 a lower plan + monthly → yearly waits for the renewal (SA4-D28 (c)), M4 a same-plan yearly → monthly booking shown and Change plan off while booked, M5 a lower plan's limits apply from booking): each fixed in the concept; the Lead response section is left for the Lead.
+1. Server changes in this screens PR (the new GET, `renewsAt`, the two refusals, SA4-D28 (c); about 80 lines in `plan-change/`, a fail test each): in this PR (recommended; money files, Claude Code Review runs) vs a runtime part first.
+2. The demo at :4400: no plan change on a local copy without a Stripe key in this part (recommended; the browser check and j_91 prove it) vs the billing stand-in learning plan changes (its own row).
 3. The period switch starts on the firm's current period (recommended) vs on Yearly.
-Plus the challenger's Blockers and Majors, answered in `challenge-change-plan.md` ("Lead response").
 
 Cost: US$0 (live AI off; no priced button pressed). Context share: about 25 %.
 
