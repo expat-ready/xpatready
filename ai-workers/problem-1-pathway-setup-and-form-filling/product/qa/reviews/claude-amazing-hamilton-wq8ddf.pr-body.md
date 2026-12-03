@@ -1,3 +1,5 @@
+Title: screens: R1.91-2 — Change plan on Plan and billing
+
 ## What and why
 R1.91 (Plans, change, cancel, invoices, card update, yearly plans, refunds, billing emails), part 2 of `screens/R1.91/shape.md`: an Owner changes plan or period on our own page, sees the price and timing first (Stripe's proration), confirms, and sees a booked lower move with Withdraw. The API exists (PF-16 part 1a); the screen does not.
 
@@ -17,7 +19,7 @@ Duplicate check: searched BACKLOG*.md (R1.91, PF-16, PF-5s), the open PRs (none 
 * `tests/check_pf16_billing_rules.ts`: **55 passed, 0 failed** (41 before; 14 new R1.91-2 lines, each pass and fail: overdue and cancel refused, renewsAt for raise / yearly / renewal / trial, lower + yearly booked at the renewal, the GET state for a booking, a Stripe-only booking, nothing booked, Admin 403). The new lines failed first (38 passed, 2 failed before the service change).
 * `tests/check_pf16_plan_change_browser.ts` on an isolated copy (:4437, `PLATFORM_IDENTITY=local`): **29/29 passed** (three runs on fresh copies). BR-1..BR-9 a pass and a fail each, plus keyboard (Enter opens, Escape closes, focus back) and axe WCAG 2.2 A/AA with no sideways scroll at 400, 1024 and 1440 px, no page error, no stripe.com request. Harness (challenge B1, Lead Q2): the copy serves the built app, sign-in, the guard, our record and the public plans; the Owner's plan-change routes are answered in the check's process by PF-16's own `PlanChanges` over the copy's database with `fakePlanChange` (Sample prices); an Admin's calls reach the copy (403).
 * Type check (`typecheck.mjs`): no new type errors (15 known, 0 fixed). `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 415 = 415. `run-suites.sh --changed` selects every suite (a shared contract), so only the touched files' suites ran here (`/next` §4); GitHub's check runs the rest: the billing page's own `tests/check_pf5s2_billing_browser.ts` on an isolated copy (:4700): **55/55 passed, exit 0**.
-* Size: 17 files, about 1,070 changed lines: about 750 code (tests about 420, app about 330) and about 320 records (concept, challenge, board, review and break reports, this body). Over the 800 line: said to the Lead before marking ready (A588); the Lead decides whether it stays one PR.
+* Size: 17 files, about 1,070 changed lines: about 750 code (tests about 420, app about 330) and about 320 records (concept, challenge, board, review and break reports, this body). Over the 800 line: said to the Lead (A588); the Lead decides whether it stays one PR.
 
 Mutation: the new rules' fail lines were run against the code before the change (2 failed, as above); each BR in the browser check has its own fail line.
 Explainer: none (no explainer page for the billing screens).
@@ -30,8 +32,13 @@ Reports: `screens/PF-5s/review-change-plan.md` (4 Important, 2 Nit), `screens/PF
 ## On the demo
 http://localhost:4400 → sign in as the Sample firm's Owner → Plan and billing: the Change plan button opens the panel and lists the plans; a preview answers "Billing is not set up here" on a copy with no Stripe key (Lead Q2). The full flow runs in the browser check and, on Stripe test mode, in j_91 (R1.91-4).
 
+## Working rule (Lead 7, 3 Dec 14:1x IST; founder question pending through the desk)
+**A plan at the same price with fewer seats counts as LOWER**: a downgrade, booked for the period's end like the other downgrades, after SA-3-58's usage check (no charge, no refund). As built: a move within the same period applies now only when the price is higher (`service.ts` kind rule), so a same-price move is booked for the renewal. Not covered by the rule's wording and left as built: a same-price plan with fewer seats combined with monthly → yearly compares the year's cost and applies now (rare; follow-up if the founder answers otherwise).
+
 ## Questions for the tech lead
 None open. Size over 800 changed lines (about 750 code, 320 records): said to the Lead before marking ready (A588).
+
+Gate (Lead 7, 3 Dec): paid Code Review on request only; the screen-reviewer's Approve at b79e53fbc plus Copilot's answers are the gate.
 
 Cost: US$0 (live AI off; no priced button pressed). Context share: about 55 %.
 
