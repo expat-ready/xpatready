@@ -8,11 +8,12 @@
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4541), DBNAME = process.argv[3] ?? "xr_studio_screens_fo3st1";
@@ -72,7 +73,7 @@ const soon = await book(F.id, P.person.id, new Date(Math.ceil((now + 2 * HOUR) /
 const onColleague = await book(I.id, B.person.id, wall(plus(nextMonday, 2), "16:00")), cHosts = await book(C.id, B.person.id, wall(plus(nextMonday, 3), "16:00"));
 ok("FO-3st1 setup: firm maple, six staff on the seeded roles, Mon-Fri hours, 60 bookings next week with five at Tue 10:00", tue10 === 5, { tue10 });
 
-const browser = await chromium.launch({ headless: !process.env.HEADED, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED }));
 const errors: string[] = [];
 async function as(email: string, width = 1440): Promise<Page> {
   const r = await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "maple", email, secondStep: true }) });

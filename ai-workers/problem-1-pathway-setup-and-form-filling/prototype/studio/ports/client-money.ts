@@ -187,6 +187,22 @@ export interface ClientMoneyPort {
    *  trust entry names it as payee (FO-9b asks before a merge by itself). */
   hasMoney(firmId: string, party: MoneyParty): Promise<boolean>;
 }
+/** R1.60 part b (product/screens/R1.60/rules.md R12; AG-6-61 §5.12, AG05-D4(5)): "money received on this retainer's
+ *  deposit request?", so the retainers module can allow or refuse "Marked signed by mistake" (its own row; nothing calls
+ *  this yet). True while the deposit request of that retainer version holds money received into trust: its deposits, less
+ *  any reversal of them (a returned cheque, a deposit recorded by mistake or on the wrong client, P-634), above zero.
+ *  Money later paid out of trust (to an invoice, a refund) was still received: true. A version with no request, a
+ *  request with nothing received, another firm's version, or an id that is not one: false. Its own interface beside
+ *  ClientMoneyPort, implemented by the same adapter (ClientMoney): adding a required method to ClientMoneyPort would
+ *  break every literal of it. Fake and adapter pass one contract (ports/contracts/client-money-deposit-port.contract.ts). */
+export interface ClientMoneyDepositPort {
+  depositReceived(firmId: string, retainerVersionId: string): Promise<boolean>;
+}
+/** The fake: the retainer versions a test says have a deposit received, per firm. */
+export function fakeDepositReceived(have: { firmId: string; retainerVersionId: string }[] = []): ClientMoneyDepositPort & { receive(firmId: string, retainerVersionId: string): void } {
+  const key = (f: string, v: string) => `${f.toLowerCase()}|${v.toLowerCase()}`, got = new Set(have.map((h) => key(h.firmId, h.retainerVersionId)));
+  return { async depositReceived(firmId, v) { return UUID.test(firmId) && UUID.test(v) && got.has(key(firmId, v)); }, receive(firmId, v) { got.add(key(firmId, v)); } };
+}
 /** The fake: the parties a test says have money, per firm. */
 export function fakeClientMoney(have: { firmId: string; personId?: string; companyId?: string }[] = []): ClientMoneyPort {
   return { async hasMoney(firmId, party) { const p = MoneyParty.parse(party), id = (p.personId ?? p.companyId)!.toLowerCase(); return have.some((h) => h.firmId.toLowerCase() === firmId.toLowerCase() && (p.personId ? h.personId : h.companyId)?.toLowerCase() === id); } };

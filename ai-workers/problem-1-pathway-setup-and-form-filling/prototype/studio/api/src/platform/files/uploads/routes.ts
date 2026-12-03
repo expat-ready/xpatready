@@ -1,7 +1,8 @@
 // PF-F2 part 1: the upload rail's one route, every tus method at /api/platform/files/uploads (batch 2, amendment 4).
-// Behind PF-4's guard: a staff session uses the STAFF door. The client doors (CLIENT_LINK, CLIENT_PORTAL) and SUPPORT get
-// their session here when their rows register them (CS-D1, the client link and portal rows, PF-17); until then their
-// uploads answer 404 like any unregistered door. The request body is tus's raw stream (application/offset+octet-stream),
+// Behind PF-4's guard: a staff session uses the STAFF door. CLIENT_LINK has its own route with the link's session
+// (CS-D1 part 2: /api/link/files/uploads, features/case-document-door.ts, through UploadRail.handle's base path);
+// CLIENT_PORTAL and SUPPORT get theirs when their rows register them (the portal row, PF-17); until then their uploads
+// answer 404 like any unregistered door. The request body is tus's raw stream (application/offset+octet-stream),
 // never a JSON body, so no input parse applies: tus checks every header, and the rail every id and its owner.
 import { All, Controller, Inject, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";

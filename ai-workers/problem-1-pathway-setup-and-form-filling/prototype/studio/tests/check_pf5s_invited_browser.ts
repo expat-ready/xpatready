@@ -20,11 +20,12 @@
 // Sample data only; US$0, no model call, no live mail, no Stripe call. Screenshots: product/screens/PF-5s/screenshots-invited/.
 //   zsh studio/tools/isolated.sh screens_pf5si 4611 start PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_pf5s_invited_browser.ts 4611 xr_studio_screens_pf5si
 import "reflect-metadata";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4611), DBNAME = process.argv[3] ?? "xr_studio_screens_pf5si";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -51,7 +52,7 @@ async function verifyLink(address: string) {
 }
 const firms = (email: string) => sql(`select count(*) from platform_firm where owner_email = '${email}'`);
 const pending = (email: string) => sql(`select count(*) from platform_signup_pending where email = '${email}'`);
-const browser: Browser = await chromium.launch({ headless: !process.env.HEADED, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED }));
 const errors: string[] = [], hosts = new Set<string>(), urls: string[] = [];
 let posts = 0;
 async function newPage(width = 1280): Promise<Page> {

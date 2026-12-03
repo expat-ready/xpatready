@@ -1,0 +1,79 @@
+# Runbook: deploy, roll back, a failed migration
+
+PF-8c · checklist C20 · NFR5-04; RFP "Runbooks" (line 378) and "Availability" · P-875 (the founder approves production deploys), P-583 (GitHub-owned actions only) · workflow `.github/workflows/deploy.yml` · scripts `tools/rollback.sh`, `tools/deploy-smoke.sh` · roles `deploy/cdk/lib/deploy-access.ts`
+
+For the engineer and the founder. No AWS key is stored in GitHub: the workflow gets one-hour credentials by OpenID Connect. Nothing below is a secret: the role ARNs and the URLs are plain repository variables. Two roles: staging's (trusted for `main` only) and production's (trusted only for a job in the `production` environment, which GitHub starts only after the founder approves), so the approval is enforced by AWS too.
+
+**Unconfirmed** (no AWS account in the build lane, P-821; the AWS documentation site is unreachable from it): that AWS accepts GitHub's provider without a thumbprint; that CloudFormation runs an update of a CDK-deployed stack with the stack's own execution role (the roles may pass it to CloudFormation in case AWS asks); that pushing to a KMS-encrypted ECR repository needs no KMS grant on the pusher; that ECR keeps one digest when the same build is pushed to two repositories in one `buildx --push`. The first deploy proves each one; a refusal names the missing permission.
+
+## 1. Once: the founder's AWS step (after this PR merges; the Lead runs it with the founder, P-875)
+
+Prerequisites: the estate stacks `xr-staging` and `xr-production` are deployed by `cdk deploy` from CloudShell (PF-8a, PF-8b; `deploy/cdk/README.md`), so each stack runs updates with the CDK bootstrap's execution role.
+
+1. **The roles.** In CloudShell (ca-central-1), in a clone of `main`, folder `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/cdk`:
+   ```bash
+   npm ci --ignore-scripts && npx cdk deploy --app "node bin/deploy-access.ts" xr-deploy-access
+   ```
+   If the account already has GitHub's provider (`aws iam list-open-id-connect-providers`), add `-c xr:oidcProviderArn=<its ARN>`. The stack prints `StagingRoleArn` and `ProductionRoleArn`.
+2. **The repository variables** (GitHub → Settings → Secrets and variables → Actions → **Variables**, not Secrets): `AWS_STAGING_DEPLOY_ROLE_ARN` = `StagingRoleArn`; `AWS_PRODUCTION_DEPLOY_ROLE_ARN` = `ProductionRoleArn`; `STAGING_URL`; `STAGING_SELF_SIGNED=1` while staging runs the self-signed certificate (no-domain mode); `PRODUCTION_URL`; `PRODUCTION_FIRM_URL` (a firm that exists in production); `STAGING_FIRM_URL` once staging has its domain.
+3. **The production environment** (Settings → Environments → New environment `production`): required reviewer **the founder** (P-875; the on-call person too, if the founder names one, P-551), "Prevent self-review" on, deployment branches and tags: **selected**, `main` only.
+4. **No deploy by tag (Lead 6 on #4426).** The workflow starts by hand from `main` only, and no role trusts a tag: a tag can point at an unmerged commit whose own copy of the workflow would run. Deploy by tag is a later row (a tag ruleset, plus a check run by `main`'s copy that the tag's commit is on `main`).
+5. **No keys:** check that Settings → Secrets holds no `AWS_*` secret.
+
+## 2. Deploy
+
+1. Actions → **deploy** → Run workflow, branch `main` (any other branch is refused).
+2. The workflow builds the image once, pushes it to `xr-staging-studio` and `xr-production-studio`, and names it by digest from then on (the run's summary shows the digest).
+3. **Staging:** the digest it runs now is noted; the migration task (`prisma migrate deploy`) runs from the new image (up to 45 minutes); then the service is pointed at the digest (`tools/rollback.sh <digest> --stage staging`); then the smoke test. **A failed smoke test puts the noted digest back** by itself and stops the run.
+4. **Production** waits for the founder's approval (GitHub e-mails the reviewer). Approve only after staging's smoke test is green. The job refuses a digest that staging no longer runs (a late re-run of an older deploy). Then the same steps on production, a failed smoke test again putting the noted digest back.
+
+One staging deploy and one production deploy run at a time. A newer run replaces one that is still waiting in the queue (GitHub keeps one waiting run per group), never one that is deploying.
+5. The deploy is done when the production smoke test prints `every check passed`.
+
+What the smoke test checks (`tools/deploy-smoke.sh <url>`): HTTPS only, plain HTTP redirected; `/api/health/ready` 200 naming the expected environment (`production`; staging `test`), never `local`; the local stand-in sign-in issues no token and a stand-in-shaped token answers 401; the first page loads; a firm address answers as that firm and serves its booking page. Run it by hand at any time:
+```bash
+SMOKE_FIRM_URL=https://<firm>.<domain> bash tools/deploy-smoke.sh https://<production host>
+```
+```bash
+SMOKE_EXPECT_ENVIRONMENT=test SMOKE_INSECURE=1 bash tools/deploy-smoke.sh https://<staging LoadBalancerHost>
+```
+
+**Edge mode (PF-8cf, `deploy/cdk/README.md` "Edge mode"):** the stage's URL is `https://<EdgeAddress>` (CloudFront's own certificate, so no `SMOKE_INSECURE`). Before the first edge deploy, in this order: read CloudFront's origin-facing prefix list id and check its name is `com.amazonaws.global.cloudfront.origin-facing` (synth checks only the id's shape); deploy staging with `-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`; smoke-test staging at its `EdgeAddress`; production only after the founder's OK on A556's cost. Production on its edge address has no firm address, so the smoke test's firm check (required for production) cannot pass there until a later row decides it (PF-8cf part 2 notes). **Once production runs on CloudFront, every production deploy carries the same three values** (`-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`): without `xr:edge` the command line builds production in domain mode and the distribution is replaced, its address lost for good (a refusing guard is a later row).
+
+**Known gap until PF-8d (Lead 5 on #4426):** `/api/health/ready` does not name the environment today, so the smoke test's environment check is **expected to fail** on every stage, and every deploy puts the earlier digest back, until PF-8d adds `environment` to the ready answer. PF-8d merges before the first deploy.
+
+## 3. Roll back
+
+**By itself:** a failed smoke test puts the digest noted before the deploy back (§2). A digest whose tasks fail their health check trips the ECS deployment circuit breaker; ECS returns to the earlier task definition and the stack update rolls back. The earlier digest keeps serving (the service never drops below two healthy tasks). The workflow run fails at the deploy step and production is not touched when staging fails.
+
+**By hand** (production misbehaves after a green deploy), from CloudShell or a machine with the founder's credentials, in a clone of `main`, folder `…/prototype/studio`:
+```bash
+bash tools/rollback.sh <earlier sha256:digest>
+```
+The digest to return to: the deploy run's log line `xr-production runs sha256:… now`, `bash tools/rollback.sh --current` (what runs now), or `aws ecr describe-images --repository-name xr-production-studio --region ca-central-1 --query 'sort_by(imageDetails,&imagePushedAt)[].[imagePushedAt,imageDigest]' --output text`. `--stage staging` for staging; `--dry-run` prints the AWS calls only. Then the smoke test (§2). Target: production back on the earlier digest in under 10 minutes (Sample, to be measured at the first drill).
+
+**Edge mode (PF-8cf):** a failed edge deploy rolls back by CloudFormation. After a green one: staging returns to F3 by deploying without `xr:edge` and `xr:cfPrefixList`, with `xr:certArn` again; production, which has no users before go-live, returns by deploying the previous commit. The distribution is then disabled and deleted (it takes minutes); its address is lost, and a new distribution gets a new one. An image rollback (`tools/rollback.sh`) is the same in edge mode: CloudFront keeps sending to the load balancer.
+
+No migration runs on a rollback. **Migrations are additive** (new tables, new nullable columns, new indexes), so the earlier image runs on the newer schema. A migration that is not additive (a drop, a rename, a NOT NULL on existing rows) must say so in its PR title and carry its own back-out step (the repository's `rollback.sql` beside the migration); roll back the image first, then run that back-out only if the earlier image cannot run on the newer schema.
+
+## 4. A failed migration
+
+The workflow stops at the migration step: **nothing is deployed** and the service keeps running the earlier digest (the migration runs from a copy of the task definition before the stack changes).
+
+1. Read the migration's lines in CloudWatch, log group `/xr/<stage>/app`, stream `migrate/migrate/<task id>` (the run's error names it). The public Actions log shows only the exit code and ECS's reason: Prisma's lines can name the database host.
+   If the run says the task **still runs after 45 minutes**, nothing was deployed: let it finish (ECS console, cluster `xr-<stage>-…`), then deploy again; `migrate deploy` skips what is applied.
+2. Prisma runs each migration in a transaction where PostgreSQL allows it: a failed one is rolled back and recorded as failed in `_prisma_migrations`; the next `migrate deploy` refuses to run until it is resolved.
+   A deregister refused with a warning in the run leaves a revision of `xr-<stage>-migrate-deploy` behind: deregister it by hand (`aws ecs deregister-task-definition`).
+3. Fix forward: correct the migration in a new PR (never edit a merged migration), then mark the failed one rolled back so the next deploy applies the fix. From a one-off task with the owner's address (the migration task definition, command overridden):
+   `prisma migrate resolve --rolled-back <migration name>`.
+4. If a migration half-applied outside a transaction (a `CREATE INDEX CONCURRENTLY`, for example), apply its `rollback.sql` first, then step 3.
+5. Deploy again (§2).
+
+## 5. Limits stated plainly
+* **Accepted risk, Stage 1 only: a staging token is account administrator.** Both stacks are deployed with one CDK bootstrap, so every CloudFormation update runs as the same execution role (AdministratorAccess by default). Staging's role may call `UpdateStack` on `xr-staging`, and nothing forces the previous template, so a staging token can send any template and act as the account's administrator, **production included, without the founder's approval**. Who can get a staging token: any workflow that runs on `main` (GitHub's subject names the ref, not the workflow), and a workflow change merges on the reviewer's approval. Production's own role is reached only after the founder approves. The fixes, from strongest: separate AWS accounts for staging and production; a staging deploy that does not go through CloudFormation (ECS task definition and service update only); pinning both roles to `deploy.yml` with a custom subject claim (`job_workflow_ref`, a repository setting). **The founder's decision**, as recorded by the tech lead on #4426 (comment 7275869254, 30 Nov 2026):
+  > the founder decided at 16:1x IST, 30 Nov, choosing "Accept for Stage 1". He accepts the risk that the staging deploy token can act as account administrator, for Stage 1 only, while production holds no real client data. A new row (separate AWS accounts for staging and production, AWS Organizations, US$0) must be done before any real client data.
+
+  So: no real client data in production until staging and production are in separate AWS accounts (that row's Done when).
+* A deploy that runs past an hour after its last credential fetch (a slow migration plus a slow service rollout) cannot run the smoke test's way back: run `tools/rollback.sh` by hand (§3).
+* The deploy changes the image only (the stack's previous template). A change to the estate itself (`deploy/cdk/`) is deployed by hand with `cdk deploy` (README), which keeps the running digest (CDK reuses a parameter's previous value).
+* The circuit-breaker rollback and the 10-minute hand rollback are proven only in the founder's account (PF-8c's Done when, shown once).

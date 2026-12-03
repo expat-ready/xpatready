@@ -10,7 +10,6 @@
 // P-33). US$0; no AI.
 //   zsh studio/tools/isolated.sh screens_g2f 4440 start && tsx studio/tests/check_g2_answer_key_gate_firm.ts 4440 xr_studio_screens_g2f
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { chromium } from "playwright";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +17,7 @@ import { client, recorder } from "./runtime/api.ts";
 import { sourceEveryNumber } from "./fixtures/source-every-number.cjs"; // G1 (#587): numbers without a source refuse first, so each submit answers them
 import { e1Keys, sample } from "./g4_e1_key.ts";
 import { passEveryAnswerKey } from "./lib/release-ready.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2] ?? 4440), DB = process.argv[3] ?? "xr_studio_screens_g2f", NAME = DB.replace(/^xr_studio_/, "");
 const { call, sql } = client(PORT, DB);
@@ -26,7 +26,7 @@ const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AUTHOR = "user-A", EXPERT = "user-C", APPROVER = "user-B";
 // Reviewer MJ1 on this PR: whether the Review and release page shows the "Demo release" mark (a person's view, in a browser).
 const demoMark = async (combinationId: string): Promise<boolean> => {
-  const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   try {
     const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
     await p.goto(`http://localhost:${PORT}`); await p.evaluate((a) => localStorage.setItem("xr-actor", a), APPROVER);

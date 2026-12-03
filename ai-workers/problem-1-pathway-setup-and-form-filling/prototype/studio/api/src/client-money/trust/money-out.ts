@@ -72,6 +72,15 @@ async function held(tx: Tx, firmId: string, p: PartyRef, currency: string, caseI
   return { available: Math.max(0, Math.min(Number(r.on_case), Number(r.whole))), uncleared: Number(r.uncleared) };
 }
 
+/** FO-7s3b part 1b: what Pay from trust could take now, read the way applyTrust reads it with no pick: the invoice's own
+ *  party's money on the invoice's case (no case: before a case), in the invoice's currency, never more than the party's
+ *  whole balance (AG-6-68 r1, r2). For the invoice detail read only (no lock): the withdrawal reads it again under the lock
+ *  and refuses with "Only CAD X is available." when it changed (r7). */
+export async function trustAvailable(tx: Tx, firmId: string, inv: { personId: string | null; companyId: string | null; currency: string; caseId: string | null }): Promise<number> {
+  if (!inv.personId && !inv.companyId) return 0;
+  return (await held(tx, firmId, { personId: inv.personId, companyId: inv.companyId }, inv.currency, inv.caseId)).available;
+}
+
 export type ApplyArgs = { firmId: string; by: string; today: string; invoiceId: string; amountMinor: number; unclearedAcknowledged?: boolean; duplicateOf?: string; atIssue?: boolean;
   pick?: { caseId?: string | null; personId?: string; companyId?: string; reason: string }; payer?: PartyRef; seen?: SeenParties };
 export type Applied = { entryId: string; invoiceId: string; amountMinor: number; currency: string; after: Facts };

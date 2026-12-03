@@ -47,7 +47,9 @@ type Provider = { provide?: unknown; useFactory?: (...a: never[]) => unknown } |
 
 /** The database stub: any use throws, so a put that reaches PF-15's storage-limit check is seen (and nothing else is). */
 class DbReached extends Error {}
-const stubDb = new Proxy({}, { get: (_t, p) => (typeof p !== "string" || p === "then" || /^on(Module|Application)/.test(p) || p.startsWith("before") ? undefined : () => { throw new DbReached(p); }) });   // Nest's lifecycle hooks pass through
+// PF-F3 part 2a: the scan gate asks plat_file for a key's scan state; here no key is an upload (no row), so it answers null.
+const noUploads = { findUnique: async () => null };
+const stubDb = new Proxy({}, { get: (_t, p) => p === "platFile" ? noUploads : (typeof p !== "string" || p === "then" || /^on(Module|Application)/.test(p) || p.startsWith("before") ? undefined : () => { throw new DbReached(p); }) });   // Nest's lifecycle hooks pass through
 /** A Nest context of the files bindings as the app merges them: the shared providers once, then the retainers' own. */
 /** The six features re-exported, one line each, in a folder of their own: `registerFeatures` (main.ts's own merge) reads
  *  it, so the provider order below is the app's (review M2): each object once, in file order, a later one wins a name. */
@@ -103,9 +105,11 @@ try {
   // Case 1: unset outside production gives the local adapter.
   {
     const app = await context();
-    const store = app.get(LocalFiles) as unknown as InstanceType<typeof EntitledFiles>, links = app.get(S3FileLinks, { strict: false });
-    const inner = store.store;
-    ok("R1.65 PF-F1b case 1 pass: PLATFORM_FILES unset (not production): the bound store is EntitledFiles over FO-5's LocalFiles, and no S3 links are bound", store instanceof EntitledFiles && inner instanceof LocalFiles && links === null, { store: store?.constructor?.name, inner: inner?.constructor?.name, links });
+    // PF-F3 part 2a (R1.66): the bound store is handed out behind the scan gate (ScanGatedFiles), around the same EntitledFiles.
+    const gated = app.get(LocalFiles) as unknown as { store: InstanceType<typeof EntitledFiles>; constructor: { name: string } };
+    const store = gated.store, links = app.get(S3FileLinks, { strict: false });
+    const inner = store?.store;
+    ok("R1.65 PF-F1b case 1 pass: PLATFORM_FILES unset (not production): the bound store is EntitledFiles over FO-5's LocalFiles (behind PF-F3's scan gate), and no S3 links are bound", gated.constructor.name === "ScanGatedFiles" && store instanceof EntitledFiles && inner instanceof LocalFiles && links === null, { gated: gated?.constructor?.name, store: store?.constructor?.name, inner: inner?.constructor?.name, links });
     const put = await store.put(FIRM_A, "bind/known.txt", bytesOf("local"), "text/plain").catch((e) => e);
     ok("R1.65 PF-F1b case 1 pass: a new key through the bound store reaches PF-15's storage-limit check (the database stub is asked)", put instanceof DbReached, put?.constructor?.name);
     await (inner as InstanceType<typeof LocalFiles>).put(FIRM_A, "bind/known.txt", bytesOf("local"), "text/plain");
@@ -125,7 +129,7 @@ try {
     (globalThis as Record<symbol, unknown>)[RECORDED_S3] = { credentials: RECORDED_CREDS, requestHandler: s3.handler };
     await withEnv(S3_ENV, async () => {
       const app = await context();
-      const store = app.get(LocalFiles) as unknown as InstanceType<typeof EntitledFiles>, inner = store.store;
+      const store = (app.get(LocalFiles) as unknown as { store: InstanceType<typeof EntitledFiles> }).store, inner = store.store;   // behind PF-F3's scan gate
       ok("R1.65 PF-F1b case 2 pass: PLATFORM_FILES=s3: the bound store is EntitledFiles over S3Files in ca-central-1", store instanceof EntitledFiles && inner instanceof S3Files && (inner as InstanceType<typeof S3Files>).region === "ca-central-1", inner?.constructor?.name);
       await inner.put(FIRM_A, "bind/doc.pdf", bytesOf("the client's copy"), "application/pdf");
       const retry = await store.put(FIRM_A, "bind/doc.pdf", bytesOf("the client's copy"), "application/pdf"), got = await store.get(FIRM_A, "bind/doc.pdf");
@@ -199,7 +203,7 @@ try {
     await withEnv(S3_ENV, async () => {
       class Clock { now() { return nowMs; } }
       const linked = await context(Clock);
-      const links = linked.get(S3FileLinks), store = linked.get(LocalFiles) as unknown as InstanceType<typeof EntitledFiles>;
+      const links = linked.get(S3FileLinks), store = (linked.get(LocalFiles) as unknown as { store: InstanceType<typeof EntitledFiles> }).store;   // behind PF-F3's scan gate
       await store.store.put(FIRM_A, "signed/s.pdf", bytesOf("signed"), "application/pdf");
       const l = links.sign(FIRM_A, PERSON, "signed/s.pdf");
       ok("R1.65 PF-F1b case 4 pass: the bound links open the firm's own link (200, an address on the bucket that ends with the link)", links instanceof S3FileLinks && (await links.open(l.token, FIRM_A, PERSON)).status === 200);

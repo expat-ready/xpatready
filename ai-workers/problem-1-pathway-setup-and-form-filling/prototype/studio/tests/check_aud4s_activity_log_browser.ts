@@ -22,13 +22,14 @@
 // Screenshots (deviceScaleFactor 1) in product/screens/AUD-4s/screenshots/. Run from prototype/:
 //   zsh studio/tools/isolated.sh aud4s 4442 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_aud4s_activity_log_browser.ts 4442 xr_studio_aud4s
 // (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh aud4s 4442 stop)
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Download, type Locator, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
 import { addDays, apiQuery, COPY, dayStart, dayWords, defaults, Page as AuditPage, rangeProblem, sentence, spanWords, today } from "../web/src/modules/platform/audit/contract.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4442), process.argv[3] ?? "xr_studio_aud4s"];
@@ -107,7 +108,7 @@ ok("AUD-4s setup: the Sample firms; an Admin, a Case Officer and a Case Officer 
   !!A && !!B && !!LEFT && sql(`select count(*) from audit_event where firm_id = '${A}' and (action like 'aud4s.%' or id = '${ROLE}')`) === "151" && exported() === 0);
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce", acceptDownloads: true });

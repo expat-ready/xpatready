@@ -18,8 +18,12 @@ import { logPort } from "../observability/log.ts";
 import { EXPORT_SWEEP_BYPASS } from "./export.bypass.ts";
 import { forbidden, problem, type StaffContext } from "../identity/keys.ts";
 import { buildPackage, ExportTooLarge } from "./package.ts";
+import { localDate } from "../calendar/working-days.ts";
+import { readSetting, TIME_ZONE } from "../settings.ts";
 import type { Tx } from "./registry.ts";
 
+/** The download's file name: the firm's own day in its zone, never the UTC day (an export at 21:00 in Toronto is that day). */
+export const exportFileName = (zone: string, createdAt: Date) => `firm-data-${localDate(zone, createdAt)}.zip`;
 export const EXPORT_KEYS = { request: "agent/firm-data-export:request", list: "agent/firm-data-export:list" } as const;
 export const BUILD_JOB = "platform.firm_export.build";
 export const EXPIRE_JOB = "platform.firm_export.expire";
@@ -82,7 +86,6 @@ export class FirmExports {
     return { ...view(out.row, now), repeated: out.repeated };
   }
 
-  /** GET /api/platform/firm-export: the firm's requests, newest first. */
   async list(s: StaffContext): Promise<{ items: ExportView[] }> {
     const now = this.d.now();
     return this.d.db.$transaction(async (tx) => {
@@ -109,15 +112,16 @@ export class FirmExports {
     if (r.state === "FAILED") problem(409, "This download failed", `It was not made: ${r.failedReason}. Ask for a new one.`, { code: "FAILED" });
     const f = await this.d.files.get(s.firmId, r.fileKey!);
     if (!f || f.sha256 !== r.sha256) throw new HttpException({ title: "Not available", status: 500, detail: "The stored download does not match its record. Ask for a new one.", code: "FILE_MISMATCH" }, 500);
-    await this.d.db.$transaction(async (tx) => {
+    const name = await this.d.db.$transaction(async (tx) => {
       await this.firmOpen(tx, s.firmId);
       const n = await tx.platformFirmExport.updateMany({ where: { id, firmId: s.firmId, sha256: r.sha256, state: { in: ["READY", "DOWNLOADED"] }, expiresAt: { gt: now } }, data: { state: "DOWNLOADED", downloadedAt: now } });
       if (n.count !== 1) gone();
       const after = await tx.platformFirmExport.findUniqueOrThrow({ where: { id } });
       await this.d.audit.record(tx, { firmId: s.firmId, actor: actorWord(s.staffId), action: "platform.firm_export.downloaded", entity: "platform_firm_export", entityKey: id,
         summary: "The firm's full data download was downloaded", detail: { scope: "FIRM", sha256: r.sha256, sizeBytes: r.sizeBytes, rowCounts: counts(r.rowCounts as Record<string, number> | null) }, before: values(r), after: values(after) });
+      return exportFileName(await readSetting<string>(tx, s.firmId, TIME_ZONE.key), r.createdAt);
     });
-    return { bytes: f.bytes, name: `firm-data-${r.createdAt.toISOString().slice(0, 10)}.zip`, sha256: r.sha256! };
+    return { bytes: f.bytes, name, sha256: r.sha256! };
   }
 
   /** The build job (PF-14's runner, as the export's firm): QUEUED → READY, or FAILED in plain words. */

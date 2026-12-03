@@ -3,8 +3,8 @@
 # I1, 3 Nov (P-291 (3) and (8), P-292 (2)): what runs depends on what the change is (job "kind", tools/change-kind.sh):
 #   * notes   (only *.md records and files under product/reports/): check-docs.sh and decision-impact.sh, plus the push
 #             guard (excluded paths, secrets, personal names), on one GitHub machine; nothing else, about a minute.
-#             Records-only PRs are labelled "records" for Mergify's records queue (P-371 (4), below) by
-#             records-label.yml, not here (P-214 fix, 7 Nov: no job of this workflow runs the PR's code with a write token).
+#             (The "records" label workflow went with the switch, 3 Dec 2026; no job of this workflow runs the PR's
+#             code with a write token.)
 #   * records (boards, guards, settings, other workflows): the fast checks on one machine (push guard, rules files,
 #             decision impact, graph P-86, official PDFs P-31, explicit-any count, the tools' own checks); no suites.
 #   * code    (the app, its suites or their tools; select-suites.mjs decides): the fast checks (job "fast") and, on a
@@ -26,9 +26,11 @@
 #   trigger: P-85). Gate B on the batch (GATE_B_ONCE, gate-b.mjs): every row a batch PR names runs with its steps, Works
 #   and held rows too (P-488), and job "packs" runs each member's packs by diff minus the rows its PR names. Records, PR
 #   or batch: job "fast" alone; no part.
-# ENF-746c (P-746, founder 20 Nov): the records rules (check-docs.sh, decision-impact.sh: STATE, RULES and DECISIONS
-#   locks, the rule register, decision impact) run on a pull request only; a merge-queue batch (kind's queue, or a
-#   merge_group event) skips them, and every code check still runs there. Test: product/tools/check-queue-run-scope.sh.
+# The switch (founder, 3 Dec 2026; design/lab-audit-2026-12-03.md): the merge gate is this workflow's job "ci", the
+#   check "pr-rules" (slimmed to its three protections) and the check "Claude Approvals" (.claude/approvals.yml),
+#   queued by Mergify. Gone from this file: the tooling route's own lint-and-test step and the self-tests of the removed
+#   gate tools. check-mergify-scopes.sh stays (job fast and the docs route): it also runs the queue-routing test. The records rules (check-docs.sh, decision-impact.sh) stay, on a pull request
+#   only (ENF-746c, P-746: a merge-queue batch skips them; every code check still runs there).
 # Switches (repository variables, gh variable set NAME --body VALUE):
 # Type check (P-291, the outsider audit of 29 Oct): job "types", tsc --noEmit for api and web (tools/typecheck.mjs; fails
 #   only on an error not in typecheck-known.txt), on its own machine beside the parts for records and code, so it adds
@@ -55,18 +57,24 @@
 #   (3) Results are remembered (tools/ci-memory.mjs): a head already green on this base with the same title and body
 #       (ready again, a reopen) reports that verdict; a red head is always tested again. (Suites remembered green per
 #       PR are gone with P-651 (2): a PR runs no suite; git has them.) The merge queue and the nightly never use memory.
-#   (4) Records out of the product queue: a records-only PR (tools/records-only.sh, the one definition) is labelled
-#       "records" by records-label.yml (pull_request_target, main's code only; moved out of job "kind" 7 Nov), and the
-#       label comes off when the change stops being records only. Mergify's "records" queue
-#       (B119) selects PRs by that label and the product queue skips it, so records never join a product batch (Lead 21, 6 Nov:
-#       one route, the queue; no direct merge).
+#   (4) Records: a records-only PR (tools/records-only.sh, the one definition) takes the docs route below. (The
+#       "records" label workflow went with the switch, 3 Dec 2026; Mergify's queues select records by label only when a
+#       person sets it.)
 # Full run before the label (CI-PRE, P-731, founder 19 Nov): workflow_dispatch with a PR's number and head runs, on that
 #   head merged with main's head, every suite a merge batch runs (the parts, the packs by diff as a PR ran them before
-#   P-651, the protected set, gate B's named packs). Started by the PR comment "/run full" (comment-run.yml), always
+#   P-651, the protected set, gate B's named packs). Started by hand (the comment trigger went with the switch, 3 Dec 2026), always
 #   on ref main, so the jobs are main's copy of this file, never the PR's; the PR's code runs in them with read-only
-#   tokens, as in a batch. queue-gate.sh reads the run by its name ("full-run PR #<n> <head>", built from the inputs
-#   that also choose what is tested) and accepts `review: approved` only when it is green. Only this repository's own
-#   branches (comment-run.yml refuses a fork): the run sits on main's side of the Actions cache.
+#   tokens, as in a batch. The run is named "full-run PR #<n> <head>" (built from the inputs that also choose what is
+#   tested). Only this repository's own branches: the run sits on main's side of the Actions cache.
+# Fast route (lab lane, 27 Nov; DECISIONS P-847): path-based checks. Job "kind" also prints a route
+#   (tools/change-route.sh): docs (records only: change-kind.sh notes, or records-only.sh yes) runs the doc checks in job
+#   "ci" alone (push guard, Mergify scopes, check-docs.sh, decision-impact.sh, graph.mjs --check for a graph input);
+#   tooling (every path pipeline or tooling, .github/ .githooks/ .mergify.yml .claude/ AGENTS.md CLAUDE.md
+#   product/tools/, or a record, and no suite depends on it) runs job "fast" without the app set-up
+#   (database, build) or the database check, with every read-only check of the tools' list (npm ci --ignore-scripts), and no type check (review of #3908); full
+#   is everything above, unchanged (product code, and the tools that decide how the suites run: 24 parts on a batch).
+#   The required check "ci" ends green or red on every route: each skipped job must be skipped on purpose.
+#   Test: change-route.sh --self-test (in the tools' list below).
 name: ci
 # Quoted: " #" would start a YAML comment. Empty on a pull request: GitHub then names the run as before.
 run-name: "${{ github.event_name == 'workflow_dispatch' && format('full-run PR #{0} {1}', inputs.pr, inputs.head) || '' }}"
@@ -96,7 +104,7 @@ jobs:
     env:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0, filter: "blob:none" }
       - name: push guard (excluded paths, PDFs, secrets, personal names); the full check runs when the PR is ready
         run: |
@@ -108,12 +116,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # actions: read for the PR's earlier runs (memory). Read-only (P-214 fix, 7 Nov): this job runs the PR's own scripts
-    # (change-kind.sh, flaky.mjs, ci-memory.mjs, run-suites.sh), so it never holds a write token; the "records" label is
-    # set by .github/workflows/records-label.yml, which runs only main's code (product/tools/check-write-token.sh).
+    # (change-kind.sh, flaky.mjs, ci-memory.mjs, run-suites.sh), so it never holds a write token (product/tools/check-write-token.sh).
     permissions: { contents: read, actions: read, pull-requests: read }   # pull-requests: a batch's PR bodies (gate-b.mjs, step d)
     outputs:
       autoq: ${{ steps.q.outputs.autoq }}
       kind: ${{ steps.k.outputs.kind }}
+      route: ${{ steps.k.outputs.route }}
       shards: ${{ steps.m.outputs.mode == 'same' && '[]' || steps.m.outputs.shards || steps.k.outputs.shards }}
       n: ${{ steps.m.outputs.n || steps.k.outputs.n }}
       queue: ${{ steps.k.outputs.queue }}
@@ -131,7 +139,7 @@ jobs:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0, filter: "blob:none" }
       - id: b
         name: the test merge on today's main (D6, tools/pr-base.sh; a batch keeps GitHub's merge)
@@ -143,8 +151,7 @@ jobs:
             [[ "$FULL_PR" =~ ^[1-9][0-9]{0,6}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::full run: pr and head must be a number and a 40-hex commit id"; exit 1; }
             now=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$FULL_PR" --jq '"\(.head.sha) \(.head.repo.full_name // "")"') || exit 1
             [ "$now" = "$HEAD_SHA $GITHUB_REPOSITORY" ] || { echo "::error::full run: that commit is not the head of this repository's PR #$FULL_PR now"; exit 1; }
-            # Only a reviewed head runs in a run of main, however the run was started (comment-run.yml asks the same;
-            # a dispatch by hand passes it by): "Reviewer: Approve <this head>" by the owner's account or a known reviewer.
+            # Only a reviewed head runs in a run of main, however the run was started: "Reviewer: Approve <this head>" by the owner's account or a known reviewer.
             export WHO="${GITHUB_REPOSITORY%%/*} $REVIEWERS"
             ok=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$FULL_PR/comments?per_page=100" --jq '[.[] | select(.user.login as $l | (env.WHO | split(" ")) | index($l)) | select(.author_association == "OWNER" or .author_association == "MEMBER" or .author_association == "COLLABORATOR")
               | select((.body // "") | gsub("[*_`]"; "") | test("(^|\n)\\s*reviewer:\\s*approve[sd]?\\s+" + env.HEAD_SHA + "\\b"; "i"))] | length') || exit 1
@@ -161,6 +168,11 @@ jobs:
         env: { HEAD_REF: "${{ github.event.pull_request.head.ref }}", SHARDS_VAR: "${{ vars.SHARDS }}", PR_AUTHOR: "${{ github.event.pull_request.user.login }}" }
         run: |
           kind=$(bash "$P/tools/change-kind.sh" "$RANGE") || { echo "change-kind.sh failed"; exit 1; }
+          # Fast route: docs, tooling or full (change-route.sh; fails closed to full). A full run by hand (CI-PRE) is full.
+          route=$(bash "$P/tools/change-route.sh" "$RANGE") || route=full
+          case "$route" in docs|tooling|full) ;; *) route=full;; esac
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$kind" = code ]; then route=full; fi
+          if [ "$kind" = notes ]; then route=docs; fi
           # A batch only when Mergify opened it (gate B break M2): a builder's branch named mergify/* stays a pull request.
           queue=false; [[ "$HEAD_REF" == mergify/* && "$PR_AUTHOR" == "mergify[bot]" ]] && queue=true
           n="${SHARDS_VAR:-24}"; [[ "$n" =~ ^([1-9]|1[0-9]|2[0-4])$ ]] || n=24   # 21 Nov (CI-SPEED-2, A253): 18 parts ran 28-32 min (10 batches, 0-4 s machine wait): the floor is the work (~22600 s of suites + ~250 s set-up a part), not one suite (check_b78 is quarantined in batches; the longest that runs, check_bk5, ~617 s); 24 parts with suite-times.tsv refreshed: ~21 min
@@ -168,11 +180,15 @@ jobs:
           shards="[]"
           suites=$queue; if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then suites=true; fi   # CI-PRE: a full run runs what a batch runs
           if [ "$kind" = code ] && [ "$suites" = true ]; then shards="[$(seq -s, 1 "$n")]"; fi
-          { echo "kind=$kind"; echo "shards=$shards"; echo "n=$n"; echo "queue=$queue"; echo "suites=$suites"; } >> "$GITHUB_OUTPUT"
+          { echo "kind=$kind"; echo "route=$route"; echo "shards=$shards"; echo "n=$n"; echo "queue=$queue"; echo "suites=$suites"; } >> "$GITHUB_OUTPUT"
           case "$kind" in
             notes) why="Notes only: check-docs.sh and decision-impact.sh (and the push guard); no suites, no app build.";;
             records) why="Records, no code: the fast checks on one machine; no suites.";;
             *) [ "$suites" = true ] && why="Code, $([ "$queue" = true ] && echo "merge-queue batch" || echo "full run before the label (CI-PRE)"): every suite but the quarantined ones on $n parts, the packs by diff and the protected set." || why="Code, pull request: the fast checks and the type check only (P-651 (2): the suites and packs run once, in the merge queue).";;
+          esac
+          case "$route" in
+            docs) why="$why Route docs (records only): the doc checks in job ci; no type check, no app set-up.";;
+            tooling) why="$why Route tooling: the push guard, the records rules and the read-only checks of the tools' list; no type check, no app set-up, no suite.";;
           esac
           echo "**$kind** · $why" | tee -a "$GITHUB_STEP_SUMMARY"
       - id: q
@@ -189,7 +205,7 @@ jobs:
           else q=""; cat flaky.err; echo "::warning::flaky.mjs could not read the retry records: no automatic quarantine this run"; fi
           echo "autoq=$q" >> "$GITHUB_OUTPUT"
           [ -z "$q" ] || { echo "**Quarantined automatically (B122):**"; sed 's/^/- /' flaky.err; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.k.outputs.kind == 'code' && steps.k.outputs.suites == 'true'
         with: { node-version-file: .nvmrc }
       - id: d
@@ -250,7 +266,7 @@ jobs:
     # job "types" are the whole check; on a merge-queue batch they run beside the parts, and gate B there also runs the
     # rows the batch's PRs name (GATE_B_ONCE). One GitHub machine.
     needs: kind
-    if: ${{ needs.kind.outputs.kind != 'notes' && needs.kind.outputs.mode != 'same' }}
+    if: ${{ needs.kind.outputs.kind != 'notes' && needs.kind.outputs.route != 'docs' && needs.kind.outputs.mode != 'same' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ needs.kind.outputs.suites == 'true' && 90 || 45 }} # a batch's gate B runs packs (as job "packs"); a PR's runs none; cloud-setup.sh's apt wait can take ~7 min (types: 30)
     permissions: { contents: read, pull-requests: read }
@@ -258,10 +274,11 @@ jobs:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
       KIND: ${{ needs.kind.outputs.kind }}
+      ROUTE: ${{ needs.kind.outputs.route }}
       QUEUE: ${{ needs.kind.outputs.queue }}
       SUITES: ${{ needs.kind.outputs.suites }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
       - name: the test merge on main (D6, tools/pr-base.sh; kind's main in its own attempt, today's main on a re-run)
         env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || inputs.head }}", KBASE: "${{ needs.kind.outputs.base }}", KATTEMPT: "${{ needs.kind.outputs.battempt }}" }
@@ -274,7 +291,7 @@ jobs:
           chmod +x "$P/tools/push-guard.sh"
           "$P/tools/push-guard.sh" "$RANGE"
       - name: Mergify scopes match the module cards and the files (check-mergify-scopes.sh; every PR and batch, seconds)
-        # P-756 (2) (founder 20 Nov): guards.yml ran it only when tools paths changed, so the PR adding a module folder
+        # P-756 (2) (founder 20 Nov): the guards workflow (removed at the switch) ran it only when tools paths changed, so the PR adding a module folder
         # passed and main went red after it (#2207, #2317). Reads files only. Notes PRs: job "ci". Test: the script itself.
         run: bash "$P/tools/check-mergify-scopes.sh"
       - name: migration slots (SPD-2, P-802; migration-slots.py check; every PR and batch, seconds)
@@ -287,21 +304,41 @@ jobs:
         # only screens. A mutating route acceptance/lib/ calls needs a caller in web/src or a reasoned line in
         # tools/route-has-screen-allow.txt. The self-test first proves a new route with neither fails.
         run: node "$P/tools/route-has-screen.mjs" --self-test && node "$P/tools/route-has-screen.mjs"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: ${{ github.event_name != 'workflow_dispatch' && 'npm' || '' }}   # CI-PRE: a full run (a run of main) saves nothing to main's cache
           cache-dependency-path: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/package-lock.json
       - name: set up like a cloud session (cloud-setup.sh; the database check-test-dbs.sh and a batch's gate B packs need)
+        if: env.ROUTE == 'full'
         run: bash "$P/tools/cloud-setup.sh"
       - name: test databases are cleaned up (check-test-dbs.sh; needs the database cloud-setup.sh started)
+        if: env.ROUTE == 'full'
         run: bash "$P/tools/check-test-dbs.sh"
+      - name: tooling route, the packages the tools' checks read (npm ci --ignore-scripts; no database, no app build)
+        # Review of #3908 (blocking): the repository-wide checks below read tool and workflow files (check-skeleton-scope,
+        # ci-and-lists, graph.mjs --check, test-spd-2, check-queue-rules through check-mergify-scopes.sh), so the tooling route keeps every one of them;
+        # it skips only what the app needs (cloud-setup.sh's database and build, check-test-dbs.sh) and the type check.
+        if: env.ROUTE == 'tooling'
+        run: npm ci --prefix "$S" --ignore-scripts --no-audit --no-fund
+      - name: tooling route, zsh (isolated.sh and the tools' checks that call it need it)
+        # The tooling route runs without cloud-setup.sh, so the runner has no zsh (P-214: Homebrew when apt cannot reach Ubuntu).
+        if: env.ROUTE == 'tooling'
+        run: |
+          if ! command -v zsh; then
+            sudo apt-get update -qq || true
+            if ! sudo apt-get install -y -qq zsh; then
+              HOMEBREW_NO_AUTO_UPDATE=1 /home/linuxbrew/.linuxbrew/bin/brew install --quiet zsh
+              sudo ln -sf "$(/home/linuxbrew/.linuxbrew/bin/brew --prefix)/bin/zsh" /usr/bin/zsh
+            fi
+          fi
+          zsh --version
       - name: static sweeps on the PR merged onto main, before the label (static-sweeps.mjs; ENF-782a part 2, P-782 (2))
         # Measured 20-21 Nov (merge-queue-causes.py): check_aud_values.ts, a sweep of every audit write that starts nothing,
         # broke 4 merge batches by a member's own code (#1959's was the 10:55 IST wave) and 7 more by cascade, because a
         # builder's PR runs no suite (P-651 (2)). Every studio suite that starts nothing and reads the source tree (the rule
         # in static-sweeps.mjs, about 16 suites, ~20 s) runs here on the test merge; one failing on main too (HEAD^1) is a
-        # warning. In a batch it repeats what the parts run (~20 s; check-queue-run-scope.sh: every code step runs there too).
+        # warning. In a batch it repeats what the parts run (~20 s).
         # Test: static-sweeps.mjs --self-test (in the tools' checks below).
         if: env.KIND == 'code'
         run: node "$P/tools/static-sweeps.mjs" --base "$(git rev-parse HEAD^1)"
@@ -309,10 +346,21 @@ jobs:
         # A migration-reading suite never compares a catalogue snapshot taken before its own migration with a read after
         # the later ones: with one migration slot per area (SPD-2), another area's migration would land in that read on
         # main (adcf9c105, 2cd4d9cd1, 7109eb3ae). Seconds, no database. Report-only for its first 24 h or 10 PR runs:
-        # a later PR drops continue-on-error. Test: check-own-migration-guard.sh (guard 38).
+        # a later PR drops continue-on-error.
         if: env.KIND == 'code'
         continue-on-error: true
         run: python3 -I "$P/tools/own-migration-guard.py"
+      - name: flaky-test guard, report-only (flaky-guard.sh; LR-151)
+        # A wait, retry or skip added to a test needs a "Flaky-reason:" line in the PR body (or on the line). Report-only
+        # (P-717 (2)): measured 27 Nov, it would have stopped 11 of the last 60 merged PRs, several of them deliberate
+        # (race tests, a mocked slow route), so the tech lead decides when it blocks; then drop continue-on-error.
+        # A batch runs it too with no one PR body, so a batch
+        # reports every addition; report-only, it holds nothing. Test: flaky-guard.sh --self-test (the tools' list).
+        continue-on-error: true
+        env: { PR_BODY: "${{ github.event.pull_request.body }}" }
+        run: |
+          set -o pipefail
+          bash "$P/tools/flaky-guard.sh" "$RANGE" | tee flaky-guard.txt || { { echo "**Flaky guard (LR-151, report-only):**"; echo '```'; cat flaky-guard.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
       - name: records rules, pull requests only (check-docs.sh, decision-impact.sh; ENF-746c, skipped in a merge-queue batch)
         # ENF-746c (P-746, founder 20 Nov): these judge the records (STATE, RULES, DECISIONS: the P-734 lock note, the rule
         # register, decision impact, skill sizes, links), not the code. Each PR passes them before it is queued; in a batch
@@ -321,19 +369,21 @@ jobs:
         run: |
           bash "$P/tools/check-docs.sh"
           bash "$P/tools/decision-impact.sh"
-      - name: graph, official PDFs, explicit-any count, the tools' own checks, && lists, queue-run scope
+      - name: graph, official PDFs, explicit-any count, the tools' own checks, && lists
         run: |
           # One command per line: bash -e passes over a failed command before the last && of a list (P-376 (3), ci-and-lists.mjs).
+          python3 -I "$P/tools/clauses.py" check   # A389 part 1 (guard 41): Works rows have every clause confirmed with qa evidence; in batches too (seconds)
           bash "$P/tools/check-queue-run-scope.sh"   # ENF-746c: records rules skipped in a batch, every code step still runs
           bash "$P/tools/check-skeleton-scope.sh"   # QA-449: the container proof runs on merge batches, PRs on its paths and dispatch
           node "$P/tools/graph.mjs" --check
           python3 ai-workers/problem-1-pathway-setup-and-form-filling/official-sources/fetch_official_sources.py
           node "$S/tools/count-any.mjs" --against "${RANGE%%..*}"
+          python3 -I "$P/tools/utc-day-check.py" --self-test   # LR-138 second instance: "today" is not the UTC day
+          python3 -I "$P/tools/utc-day-check.py" "${RANGE%%..*}"   # added app-code lines that cut a timestamp to a day need "utc-day: <why>"
           bash "$P/tools/check-select-suites.sh"
           bash "$P/tools/check-select-graph.sh"   # E3: the coverage graph narrows a covered app file, never anything it cannot speak for
           bash "$P/tools/test-spd-2.sh"   # SPD-2 (P-802): per-area migration slots, the re-stamp check, suites by module
-          bash "$P/tools/check-merge-guard.sh"
-          bash "$P/tools/check-lane-bind.sh"
+          bash "$P/tools/check-workflow-security.sh"   # A9 (LR-059, LR-057): actions SHA-pinned; Mac runners only in demo-update
           bash "$P/tools/check-new-machine.sh"   # B168: the any-Mac setup script's own logic
           node "$P/tools/ci-and-lists.mjs"
           node "$P/tools/ci-and-lists.mjs" --self-test
@@ -341,7 +391,22 @@ jobs:
           node "$P/tools/suite-exit.mjs"
           node "$P/tools/static-sweeps.mjs" --self-test   # ENF-782a part 2: the sweep rule and the base comparison
           bash "$P/tools/check-flaky.sh"
+          bash "$P/tools/check-approvals-policy.sh"   # LR-144 (P-849): approvals.yml observe, catch-all, no people seat, Code Review only on risky rules
           bash "$P/tools/check-write-token.sh"
+          bash "$P/tools/live-ai-off.sh"   # OS-33 (P-175): no STUDIO_*_LIVE switch on by default
+          # The guards the merge gate calls keep their own tests, on every route (Code Review of the switch, 3 Dec 2026):
+          bash "$P/tools/check-live-ai-off.sh"
+          bash "$P/tools/check-names-check.sh"   # pr-rules: no personal name in the PR title or body
+          bash "$P/tools/check-deps-line.sh"   # pr-rules: a new package needs a "STANDARDS §1:" line
+          bash "$P/tools/check-records-keep-facts.sh"   # pr-rules: a removed STATE or RULES row is moved word for word
+          bash "$P/tools/check-pr-rules-closed.sh"   # pr-rules-read.sh fails closed
+          bash "$P/tools/check-push-guard-fixtures.sh"
+          bash "$P/tools/check-push-guard-images.sh"
+          bash "$P/tools/test-enf-803.sh"   # bulk-delete-guard.sh through the real hooks and push-guard.sh
+          bash "$P/tools/records-only.sh" --self-test
+          bash "$P/tools/engine-hardcode.sh"   # OS-32 (P-319, P-425): no new form number or key-literal branch in engine code
+          bash "$P/tools/change-route.sh" --self-test   # fast route (P-847): docs, tooling, full
+          bash "$P/tools/flaky-guard.sh" --self-test   # LR-151: planted wait, retry and skip fail; a reason line passes
           bash "$P/tools/pr-base.sh" --self-test
           node "$S/tools/check-gate-b.mjs"
           node "$S/tools/check-works-set.mjs"
@@ -404,7 +469,7 @@ jobs:
       N: ${{ needs.kind.outputs.n }}
       SUITES_QUARANTINE_AUTO: ${{ needs.kind.outputs.autoq }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
       - name: the batch's base at run time (D6, tools/pr-base.sh queue; a batch keeps GitHub's merge); a full run rebuilds the test merge (CI-PRE)
         env: { HEAD_SHA: "${{ inputs.head }}", KBASE: "${{ needs.kind.outputs.base }}", KATTEMPT: "${{ needs.kind.outputs.battempt }}" }
@@ -412,7 +477,7 @@ jobs:
           if [ "$QUEUE" = true ]; then range=$(bash "$P/tools/pr-base.sh" queue)
           else pin=""; [ "$KATTEMPT" = "$GITHUB_RUN_ATTEMPT" ] && pin="$KBASE"; range=$(bash "$P/tools/pr-base.sh" merge "$HEAD_SHA" $pin); fi || exit 1
           echo "RANGE=$range" >> "$GITHUB_ENV"; echo "tested: $range"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: ${{ github.event_name != 'workflow_dispatch' && 'npm' || '' }}   # CI-PRE: a full run (a run of main) saves nothing to main's cache
@@ -442,14 +507,30 @@ jobs:
         run: '[ -f suites.md ] && cat suites.md >> "$GITHUB_STEP_SUMMARY" || true'
       - name: logs (only when something failed)
         if: failure() && env.KIND == 'code'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: suite-logs-shard-${{ matrix.shard }}-a${{ github.run_attempt }}
           path: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites/
           retention-days: 14
+      - name: collect the images this run wrote (git-ignored, untracked only; never the tracked design boards)
+        if: failure() && env.KIND == 'code'
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          git ls-files -z --others --ignored --exclude-standard -- ai-workers/problem-1-pathway-setup-and-form-filling/product/screens ai-workers/problem-1-pathway-setup-and-form-filling/product/qa ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/evidence \
+            | grep -zEi '\.(png|jpe?g|gif|webp|webm|mp4)$' | xargs -0 -r cp --parents -t "$RUNNER_TEMP/shots" || true
+      - name: test output (the images collected above; only when a suite failed)
+        if: failure() && env.KIND == 'code'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: suite-shots-shard-${{ matrix.shard }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/shots/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: retry records (B122; only when a suite was retried; tools/flaky.mjs reads them)
         if: always() && env.KIND == 'code'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: suite-retries-${{ matrix.shard }}
           # The records, each retried suite's first-try log and api.log (the evidence its owner needs), and F5's bug
@@ -478,7 +559,7 @@ jobs:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
       - name: the batch's base (D6, tools/pr-base.sh queue; a batch keeps GitHub's merge); a PR's test merge stays pinned to kind's main
         # Devin on #1337: "Re-run failed jobs" keeps kind's plan, so this job keeps kind's base too; "Re-run all jobs"
@@ -487,7 +568,7 @@ jobs:
         run: |
           if [ "$QUEUE" = true ]; then range=$(bash "$P/tools/pr-base.sh" queue); else range=$(bash "$P/tools/pr-base.sh" merge "$HEAD_SHA" "$KBASE"); fi || exit 1
           echo "RANGE=$range" >> "$GITHUB_ENV"; echo "tested: $range"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: ${{ github.event_name != 'workflow_dispatch' && 'npm' || '' }}   # CI-PRE: a full run (a run of main) saves nothing to main's cache
@@ -504,16 +585,17 @@ jobs:
           echo "red (exit $r): once more (a flaky pack is retried once; red twice is red)"
           GATE_B_NAME=gatebr GATE_B_PORT=4600 node "$S/tools/gate-b.mjs" --title "$CAPS" --kind code
   types:
-    # P-291: tsc --noEmit for api and web, beside the parts (no added wall time); records and code, never notes.
+    # P-291: tsc --noEmit for api and web, beside the parts (no added wall time); route full only (records and code;
+    # the docs and tooling routes change no TypeScript the type check reads).
     needs: kind
-    if: ${{ needs.kind.outputs.kind != 'notes' && needs.kind.outputs.mode != 'same' }}
+    if: ${{ needs.kind.outputs.kind != 'notes' && needs.kind.outputs.route == 'full' && needs.kind.outputs.mode != 'same' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30 # 11 Nov (P-214): 15 until GitHub's runners could not reach Ubuntu's servers; cloud-setup.sh's apt wait (~7 min) plus the Homebrew zsh fallback outlasted it (run 43052598478). Back to 15 when apt resolves again.
     permissions: { contents: read }
     env:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
       - name: the test merge on main (D6, tools/pr-base.sh; as the parts)
         env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || inputs.head }}", QUEUE: "${{ needs.kind.outputs.queue }}", KBASE: "${{ needs.kind.outputs.base }}", KATTEMPT: "${{ needs.kind.outputs.battempt }}" }
@@ -521,7 +603,7 @@ jobs:
           if [ "$QUEUE" = true ]; then range=$(bash "$P/tools/pr-base.sh" queue)
           else pin=""; [ "$KATTEMPT" = "$GITHUB_RUN_ATTEMPT" ] && pin="$KBASE"; range=$(bash "$P/tools/pr-base.sh" merge "$HEAD_SHA" $pin); fi || exit 1
           echo "tested: $range"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: ${{ github.event_name != 'workflow_dispatch' && 'npm' || '' }}   # CI-PRE: a full run (a run of main) saves nothing to main's cache
@@ -551,14 +633,14 @@ jobs:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0, filter: "blob:none" }
       - name: the batch's base at run time (D6, tools/pr-base.sh queue; git merge-base origin/main HEAD); a full run rebuilds the test merge (CI-PRE)
         env: { HEAD_SHA: "${{ inputs.head }}", KBASE: "${{ needs.kind.outputs.base }}", QUEUE: "${{ needs.kind.outputs.queue }}" }
         run: |
           if [ "$QUEUE" = true ]; then range=$(bash "$P/tools/pr-base.sh" queue); else range=$(bash "$P/tools/pr-base.sh" merge "$HEAD_SHA" "$KBASE"); fi || exit 1
           echo "RANGE=$range" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version-file: .nvmrc }
       - id: p
         name: the protected set (every Works row with a pack, all milestones, read at the base), in at most 5 groups
@@ -580,14 +662,14 @@ jobs:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
       - name: the batch's base at run time (D6, tools/pr-base.sh queue; git merge-base origin/main HEAD); a full run rebuilds the test merge (CI-PRE)
         env: { HEAD_SHA: "${{ inputs.head }}", KBASE: "${{ needs.kind.outputs.base }}", QUEUE: "${{ needs.kind.outputs.queue }}" }
         run: |
           if [ "$QUEUE" = true ]; then range=$(bash "$P/tools/pr-base.sh" queue); else range=$(bash "$P/tools/pr-base.sh" merge "$HEAD_SHA" "$KBASE"); fi || exit 1
           echo "RANGE=$range" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: ${{ github.event_name != 'workflow_dispatch' && 'npm' || '' }}   # CI-PRE: a full run (a run of main) saves nothing to main's cache
@@ -612,11 +694,12 @@ jobs:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
       KIND: ${{ needs.kind.outputs.kind }}
+      ROUTE: ${{ needs.kind.outputs.route }}
       MODE: ${{ needs.kind.outputs.mode }}
     steps:
       - name: the change's kind was found
         run: |
-          echo "kind: ${{ needs.kind.result }} (${KIND:-none})"; [ "${{ needs.kind.result }}" = success ] && [ -n "$KIND" ]
+          echo "kind: ${{ needs.kind.result }} (${KIND:-none}, route ${ROUTE:-none})"; [ "${{ needs.kind.result }}" = success ] && [ -n "$KIND" ] && [ -n "$ROUTE" ]
       # ---- P-371 (3): this head on this base was already judged: report that verdict, test nothing again
       - name: already judged on this head and base (the verdict of an earlier run)
         if: env.MODE == 'same'
@@ -624,40 +707,57 @@ jobs:
         run: |
           echo "verdict: ${VERDICT% *} in $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/${VERDICT#* }"; [ "${VERDICT% *}" = success ]
       # ---- notes only (P-292 (2)): the two notes checks, and the push guard
-      - uses: actions/checkout@v4
-        if: env.MODE != 'same' && (env.KIND == 'notes')
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        if: env.MODE != 'same' && (env.ROUTE == 'docs')
         with: { fetch-depth: 0, filter: "blob:none" }
       - name: the test merge on main, then the push guard (D6; the notes checks below read the rebuilt tree)
-        if: env.MODE != 'same' && (env.KIND == 'notes')
+        if: env.MODE != 'same' && (env.ROUTE == 'docs')
         env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || inputs.head }}", QUEUE: "${{ needs.kind.outputs.queue }}", KBASE: "${{ needs.kind.outputs.base }}", KATTEMPT: "${{ needs.kind.outputs.battempt }}" }
         run: |
           if [ "$QUEUE" = true ]; then range=$(bash "$P/tools/pr-base.sh" queue)
           else pin=""; [ "$KATTEMPT" = "$GITHUB_RUN_ATTEMPT" ] && pin="$KBASE"; range=$(bash "$P/tools/pr-base.sh" merge "$HEAD_SHA" $pin); fi || exit 1
           echo "tested: $range"
           bash "$P/tools/push-guard.sh" "$range"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: env.MODE != 'same' && env.ROUTE == 'docs' && env.KIND == 'records'
+        with:
+          node-version-file: .nvmrc
+          cache: ${{ github.event_name != 'workflow_dispatch' && 'npm' || '' }}
+          cache-dependency-path: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/package-lock.json
+      - name: records with a graph input or a non-.md record (route docs, kind records), the decision graph (graph.mjs --check)
+        # Fast route (P-847): a records-only change change-kind.sh calls records (DECISIONS.md, decisions/,
+        # qa/CAPABILITIES.md, an image, .txt or .html) ran job "fast" for graph.mjs --check; here it runs alone, with only
+        # the packages graph.mjs reads (TypeScript), no install scripts, no database.
+        if: env.MODE != 'same' && env.ROUTE == 'docs' && env.KIND == 'records'
+        run: |
+          npm ci --prefix "$S" --ignore-scripts --no-audit --no-fund
+          node "$P/tools/graph.mjs" --check
       - name: Mergify scopes match the module cards and the files (check-mergify-scopes.sh; P-756 (2), as job "fast")
-        if: env.MODE != 'same' && (env.KIND == 'notes')
+        if: env.MODE != 'same' && (env.ROUTE == 'docs')
         run: bash "$P/tools/check-mergify-scopes.sh"
       # ENF-746c: the two notes checks judge records, so a merge-queue batch skips them (each PR passed them); the push guard stays.
+      # ENF-746c: the two notes checks judge records, so a merge-queue batch skips them (each PR passed them); the push guard stays.
       - name: notes check 1 of 2, rules files (check-docs.sh; pull requests only, ENF-746c)
-        if: env.MODE != 'same' && (env.KIND == 'notes') && needs.kind.outputs.queue != 'true' && github.event_name != 'merge_group'
+        if: env.MODE != 'same' && (env.ROUTE == 'docs') && needs.kind.outputs.queue != 'true' && github.event_name != 'merge_group'
         run: bash "$P/tools/check-docs.sh"
       - name: notes check 2 of 2, decision impact (decision-impact.sh; pull requests only, ENF-746c)
-        if: env.MODE != 'same' && (env.KIND == 'notes') && needs.kind.outputs.queue != 'true' && github.event_name != 'merge_group'
+        if: env.MODE != 'same' && (env.ROUTE == 'docs') && needs.kind.outputs.queue != 'true' && github.event_name != 'merge_group'
         run: bash "$P/tools/decision-impact.sh"
-      # ---- records and code: the type check's result (P-291)
+      # ---- route full: the type check's result (P-291); docs and tooling: skipped on purpose (fast route, P-847)
       - name: the type check's result
-        if: env.MODE != 'same' && (env.KIND != 'notes')
+        if: env.MODE != 'same'
         run: |
-          echo "types: ${{ needs.types.result }}"; [ "${{ needs.types.result }}" = success ]
-      # ---- records and code: the fast checks' result (P-651 (2), job "fast")
+          echo "types: ${{ needs.types.result }} · route: $ROUTE"
+          if [ "$ROUTE" = full ]; then [ "${{ needs.types.result }}" = success ]; else [ "${{ needs.types.result }}" = skipped ]; fi
+      # ---- routes full and tooling: the fast checks' result (P-651 (2), job "fast"); docs: skipped on purpose
       - name: the fast checks' result
-        if: env.MODE != 'same' && (env.KIND != 'notes')
+        if: env.MODE != 'same'
         run: |
-          echo "fast: ${{ needs.fast.result }}"; [ "${{ needs.fast.result }}" = success ]
+          echo "fast: ${{ needs.fast.result }} · route: $ROUTE"
+          if [ "$ROUTE" = docs ]; then [ "${{ needs.fast.result }}" = skipped ]; else [ "${{ needs.fast.result }}" = success ]; fi
       # ---- the parts' result: a batch of code needs them green; elsewhere none was planned, so the job is skipped
       - name: the parts' result
-        if: env.MODE != 'same' && (env.KIND != 'notes')
+        if: env.MODE != 'same'
         run: |
           r="${{ needs.shard.result }}"; planned='${{ needs.kind.outputs.shards }}'
           echo "parts: $r · planned: $planned"
@@ -668,7 +768,7 @@ jobs:
             [ "$planned" = '[]' ]
           fi
       - name: the packs this change touches (D2, job "packs"; merge-queue batches of code, P-651 (2))
-        if: env.MODE != 'same' && (env.KIND != 'notes')
+        if: env.MODE != 'same'
         run: |
           r="${{ needs.packs.result }}"; groups='${{ needs.kind.outputs.dpacks }}'
           echo "packs by diff: $r · groups: $groups"
@@ -699,7 +799,7 @@ jobs:
           echo "green verdict remembered for ${MHEAD:0:12} on ${MBASE:0:12}"
       - name: upload the verdict
         if: success() && env.MODE != 'same' && needs.kind.outputs.queue != 'true' && needs.kind.outputs.mbase != '' && needs.kind.outputs.battempt == format('{0}', github.run_attempt)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: memory-verdict-a${{ github.run_attempt }}
           path: memory/
@@ -718,7 +818,7 @@ jobs:
     continue-on-error: true
     permissions: { contents: read, pull-requests: write }
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
         with: { pattern: "suite-retries-*", path: retries }
       - id: b
@@ -728,7 +828,7 @@ jobs:
           if [ ${#f[@]} -eq 0 ]; then echo "no pass on retry in this run"; echo "post=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           for x in "${f[@]}"; do d=$(basename "$(dirname "$x")"); echo "**Part ${d#suite-retries-}**"; echo; cat "$x"; echo; done > retry-bugs.md
           echo "post=true" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.b.outputs.post == 'true'
         with:
           ref: ${{ github.event.pull_request.base.sha }}

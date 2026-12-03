@@ -24,7 +24,7 @@
 # names, else the six; studio/tools/works-set.mjs), held packs skipped (qa/REGRESSION-HELD.md), pooled onto at most 5
 # machines that each run gate B's 3 job slots (works-set.mjs --groups 5, then --pool), a red row retried once.
 name: nightly
-# D3 (P-506): a re-test started by a PR comment (comment-run.yml) passes `request`, shown in the run's name, so the reply
+# D3 (P-506): a re-test started for a PR comment passes `request`, shown in the run's name, so the reply
 # links exactly that run (#1658 review m1); the schedule and a hand-started run keep the name "nightly". Display only.
 run-name: "${{ inputs.request && format('nightly · {0}', inputs.request) || 'nightly' }}"
 on:
@@ -44,7 +44,7 @@ on:
         type: choice
         options: [six, checkpoint]
       request:
-        description: "Set by comment-run.yml (D3): the PR and comment that asked, shown in the run's name; empty by hand"
+        description: "Set by the caller (D3): the PR and comment that asked, shown in the run's name; empty by hand"
         required: false
         default: ""
 jobs:
@@ -78,9 +78,9 @@ jobs:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -109,7 +109,7 @@ jobs:
     # one retry). The nightly adds the 5 quarantined suites and never retries; 8-part work of ~400 min / 18 = ~22 min a
     # part, floor the longest suite (check_b78, ~20 min), so the limit stays 59 (about 1.5x the longest measured part).
     # 22 Nov (merge of main, P-270): ci.yml's default is now 24 parts, so the nightly follows it at 24 (about 17 min a part).
-    # check-nightly-watch.sh keeps N and the matrix equal to ci.yml's default.
+    # Keep N and the matrix equal to ci.yml's default.
     timeout-minutes: 59
     permissions: { contents: read }
     concurrency: { group: "nightly-${{ matrix.shard }}", cancel-in-progress: false }
@@ -122,9 +122,9 @@ jobs:
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
       N: 24
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -142,11 +142,27 @@ jobs:
         run: '[ -f suites.md ] && { echo "Nightly full set, part ${{ matrix.shard }} of $N, on $(git rev-parse --short HEAD)"; echo; cat suites.md; } >> "$GITHUB_STEP_SUMMARY" || true'
       - name: logs (only when something failed)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: nightly-suite-logs-part-${{ matrix.shard }}
           path: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites/
           retention-days: 14
+      - name: collect the images this run wrote (git-ignored, untracked only; never the tracked design boards)
+        if: failure()
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots"
+          git ls-files -z --others --ignored --exclude-standard -- ai-workers/problem-1-pathway-setup-and-form-filling/product/screens ai-workers/problem-1-pathway-setup-and-form-filling/product/qa ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/evidence \
+            | grep -zEi '\.(png|jpe?g|gif|webp|webm|mp4)$' | xargs -0 -r cp --parents -t "$RUNNER_TEMP/shots" || true
+      - name: test output (the images collected above; only when a suite failed)
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-suite-shots-part-${{ matrix.shard }}-a${{ github.run_attempt }}
+          path: ${{ runner.temp }}/shots/
+          if-no-files-found: ignore
+          retention-days: 7
   restore-drill:
     # PF-8r (NFR5-04 "quarterly restore drill … with recorded evidence"; P-586, map row 14): every night, the restore drill
     # on compose.test.yml's pinned PostgreSQL: dump, restore into a fresh database, check, time (tools/restore-drill.sh),
@@ -162,9 +178,9 @@ jobs:
     env:
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -184,7 +200,7 @@ jobs:
           exit "$st"
       - name: evidence (the drill's evidence files and logs; no row data)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: restore-drill-evidence
           path: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/restore-drill/
@@ -201,8 +217,8 @@ jobs:
     env:
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: { node-version-file: .nvmrc }
       - id: g
         name: every Works row's pack, each on its scoring data, in at most 5 groups (works-set.mjs --groups 5)
@@ -224,9 +240,9 @@ jobs:
       P: ai-workers/problem-1-pathway-setup-and-form-filling/product
       S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: npm

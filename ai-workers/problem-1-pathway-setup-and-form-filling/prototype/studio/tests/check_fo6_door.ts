@@ -31,7 +31,6 @@
 // (stop it after with: zsh studio/tools/isolated.sh fo6door 4434 stop)
 import "reflect-metadata";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium } from "playwright";
@@ -39,6 +38,7 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { buildDocx } from "../api/src/front-office/retainers/docx.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2] ?? 4434), DBNAME = process.argv[3] ?? "xr_studio_fo6door";   // run-suites renames both for its own copy
 if (PORT === 4400 || !/^xr_studio_\w+$/.test(DBNAME) || DBNAME === "xr_studio_demo") { console.log("refused: never the demo (port 4400 or its database)"); process.exit(2); }
@@ -253,7 +253,7 @@ try {
   // ---------------------------------------------------------------------------------------------- E the stand-in signing page and the firm signer
   const url = String(session.body?.url ?? ""), onCopy = !!url && new URL(url, BASE).origin === new URL(BASE).origin;
   ok("FO-6 door E (part 4c): the fake adapter's session link is a page on the copy's own origin (never signing.fake.invalid)", onCopy, { url: url.slice(0, 120) });
-  const browser = await chromium.launch(existsSync("/opt/pw-browsers/chromium") && process.platform !== "darwin" ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {});
+  const browser = await chromium.launch(launchLib.chromiumOptions());
   try {
     const ctx = await browser.newContext(); await ctx.route(/boldsign\.com|signing\.fake\.invalid/, (r) => r.abort());
     const pg = await ctx.newPage();

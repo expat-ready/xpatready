@@ -1,0 +1,4 @@
+# actionlint config (workflow-lint.yml, A9): the Mac's self-hosted runner labels (check-workflow-security.sh S2 keeps
+# them to demo-update.yml (the queue gate's workflow went with the switch, 3 Dec 2026)).
+self-hosted-runner:
+  labels: [xr-mac, xr-mac-light]
