@@ -2,7 +2,7 @@
 
 current_lead: local_453d2ee0-a84a-4c90-98c9-0f6c6a2468d1 Lead 4 · 3 Dec 05:13 IST (took over from Lead 3, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 06:05 IST: Lead 4 (took over 05:13; Start here 🧭). Works 74/110.
+updated: 2026-12-03 06:23 IST: Lead 4 (took over 05:13; Start here 🧭). Works 74/110.
 
 
 ## Earlier hand-overs
@@ -23,7 +23,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
-🧭 **Lead 4 (06:1x IST 3 Dec):** merge gates reopened 05:58 IST (A579, Actions policy). Labelled review: approved: #4656 R1.62, #4660 R1.5 (Approve b4f4cbd80 after a test-only fix). #4657 R1.113: Approve a8564581f, ready, size: exception (founder); label when its suites are green. #4659 R1.58: Approve 58bae98d0 but pr-suites part 1 red (check_fo7s1_invoices_browser DW6 names no PAY_FROM_TRUST, run 46999131025): lane puts the fix on its branch, then re-Approve and label. #4662 QA-816: lane commits its body file; Minor becomes a follow-up row. #4658 R1.91 reviewer still running. #4661 P-893 to the founder (bot can approve tooling PRs that change the gates). #4484 in a batch. Lead branch merged with main 06:0x.
+🧭 **Lead 4 (06:2x IST 3 Dec):** gates reopened 05:58 IST (A579; 50 gate runs green since, no startup failure). In batches: #4484, #4656 R1.62, #4660 R1.5. #4657 R1.113: Approve a8564581f but full CI red (types, fast sweep, parts 8 and 10): lane fixing, then diff-only verdict, re-Approve, label. #4658 R1.91: money read, Approve 9467225f5, ready; label when CI green; no part 2 (wave 4, WIP 20/14). #4659 R1.58: DW6 fix pushed (a3e49a3bb), suites running; re-Approve after the lane's verdict. #4662 QA-816: body pasted 06:2x; needs the lane's reviewed sha, money read, Approve. R1.5 part 2b (branch claude/runtime-pf4bs-2b, reviewed c767a8bc0): needs the founder to open its PR; 3,400-char cap accepted; breaker m6 becomes a row. #4661 P-893 with the founder.
 🟢 **A577 (founder, 15:2x via desk, typed "Yes, clarify rule 1" to Lead 1): AGENTS.md rule 1 PR ban covers the partner team's repos only; records PR #4635 (P-892), labelled. When on main, the parked lanes retry their own PR open once; still refused → founder. WIP cap 24 (founder, 2 Dec). Rulings sent: R1.22 trim, R1.5 round 3. #4613 waits for the founder's own Approve line.**
 🤝 **Hand-over Lead 3 → next Lead (21:20 IST 2 Dec, P-446, no standby): everything in `history/STATE-2026-12-02-2120-lead3-handover.md`.** First: #4580 shard (6) fault to its lane; #4641 relabel when shard (19) is green; #3411 waits on the scan-gate fix. Lead 2 → Lead 3: `history/STATE-2026-12-02-1940-lead2-handover.md`.
 ⚠️ **Lead branch trap (Lead 18, 12:5x 2 Dec):** lead/2026-12-01 carries a revert of bb3b7902 (A572 hooks, landed here by a shared-copy branch switch). After #4619 merges to main, recut the lead branch from origin/main or revert that revert BEFORE the next records PR, or the records PR deletes stop-turn-filter.py and its test from main.
