@@ -28,6 +28,8 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 | #4730 records: lab clean-up progress, CI quick wins, AWS staging needs | 11:0x | 884a4cf41 | no (product/design only) | — | no regression; app the same as e04d2d8dd |
 | #4732 qa G records (#4711, #4730 lines) | 11:3x | 624bbf1c0 | no (product/qa only) | — | no regression |
 | #4657 R1.113 PF-113 part 1: platform-wide maintenance mode, schema + runtime (migration `20261202233700_shared__pf113_maintenance`; a guard on every `/api` path except `/api/system/*`, `/api/health*`) | 11:4x | 5a4a58600 | yes (api platform/maintenance guard, state, routes, bypass; feature; prisma; suites) | GitHub: walks 47045090352 no journey planned, item-proof 47045090469 prove skipped. Here (after `prisma generate`): check_pf113_maintenance 26/26 twice, check_pf4s_system_signin 104/104 twice, check_pf19r_every_sender 21/21 twice. Guard installed and off, two fresh copies (migration applied, AI_LIVE=off): j_5 28/28, j_58 24/24, j_64 20/20, j_111 18/18 on each; /api/health 200 | **no regression (every walked route answers as before with maintenance off); R1.113 parts missing: PF-113 part 2 (console page, indicator, the firm and client app's maintenance page), no verdict (P-606)** |
+| #4735 qa G records (#4657 line) | 12:0x | c2ed00c1e | no (product/qa only) | — | no regression |
+| #4734 pipeline: approvals policy, narrower risky list (founder merge) | 12:3x | fb3168220 | no (`.claude/approvals.yml` only) | approvals.yml parses; check-approvals-policy PASS twice (enforcing, catch-all rule, 27 protected paths, 25 no-sign-in door files strict) | no regression; app the same as 5a4a58600 |
 
 ## Smoke near the change (identity) and R1.111
 * **R1.111 (Works):** j_111 18/18 twice on :4473 on main 52d3f0203 (the app is the same on d2ff37d43). No merge since its GitHub Works runs (item-proof 47014252507, walks 47014261849, on c4f09d6d2) touched client money's statement or exports except #4659 and #4662 (pay from trust, signing link), both walked by lane D with j_111's neighbours green. Stays Works. For the Lead: a walks run of j_111 on main's head would refresh its run id.
@@ -52,6 +54,7 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 * *Later · Scaffolding:* j_6 shares state across runs on one copy (seats, audit lines); a note in its usage line that each run needs a fresh copy would save the next qa a false red.
 
 ## Hand-over
+* 12:3x IST: walk lines complete to fb3168220 (#4734).
 * 11:5x IST: walk lines complete to 5a4a58600 (#4657). Both named merges walked; next: R1.60/R1.107 when FO-7s3n/FO-7s3r land, and any later merge.
 * 11:1x IST: walk lines complete to 884a4cf41 (#4730). Next: #4657 R1.113.
 * 10:3x IST: walk lines complete to a5176c1dc (#4656). Next: #4657 R1.113.
