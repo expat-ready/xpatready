@@ -2,7 +2,7 @@
 // like a person, on an isolated copy of the running app (its own database and port, never :4400). Parts: PF-F2 part 1
 // (the tus rail, #3277), part 1b (#3640), part 2 (the browser client, #3303) and CS-D1u (the staff case-document door
 // on the rail and the Documents panel's upload; this journey's own row), CS-D1 part 2 (the STAFF door with a checklist line
-// and the CLIENT_LINK door; W7, W8 by API until part 3's screens).
+// and the CLIENT_LINK door), CS-D1 part 3 (W7, W8 by screens: the checklist line and the link page on the rail).
 // Persona: the Sample firm's case officer, signed in to the firm, adding a letter of invitation (Sample) for a client.
 //   W1 the officer opens a Sample case's Documents at 1440 px, signs in to the firm inline, uploads a ~6 MB Sample PDF;
 //      the browser goes offline mid-upload (context.setOffline) → "Upload paused: reconnecting"; back online →
@@ -237,33 +237,68 @@ try {
     roWords === "Your role cannot add documents to cases. Nothing was stored.", roWords);
   rawSql(`update platform_role_grant set ended_at = now(), ended_by = 'J-64 (Sample)', end_reason = 'Sample: roles back' where staff_id = '${rep2}' and role = 'READ_ONLY' and ended_at is null; update platform_role_grant set ended_at = null, ended_by = null, end_reason = null where staff_id = '${rep2}' and role <> 'READ_ONLY'`);
   await ctx6.close();
-  // -------------------------------------------- W7, W8 (CS-D1 part 2, by API until part 3's screens): the other two doors
-  // W7 the STAFF door with a checklist line; W8 the CLIENT_LINK door (the partner's own link). Each: a fail at creation
-  // (nothing staged), a cut after the first half resumed from the server's offset, the file stored once (a repeated finish
-  // answers the same file id), the line Received.
+  // ------------------------------------------- W7, W8 (CS-D1 part 3): the other two doors, by screens like a person
+  // W7 the officer's upload on a checklist line (door STAFF) at 1440 px; W8 the partner's upload on their own link page
+  // (door CLIENT_LINK) on a Pixel 7. Each: a fail at creation by API (nothing staged), then by screens the file chosen,
+  // the network cut mid-file ("Upload paused: reconnecting", nothing stored yet), back ("Resumed, N%", N > 0), the line
+  // Received with the original's sha256, stored once (a repeated finish answers the same file id).
   const b64 = (v: string) => Buffer.from(v).toString("base64");
   const meta = (m: Record<string, string>) => Object.entries(m).map(([k, v]) => `${k} ${b64(v)}`).join(",");
-  const pdf7 = (tag: string) => new Uint8Array(bigPdf(40_000, tag));
-  /** One door's upload for a line, cut after the first half and resumed; then a repeated finish. */
-  const cutResume = async (base: string, token: string, door: string, lineId: string, bytes: Uint8Array) => {
-    const c = await tus(token, "POST", base, { "upload-length": String(bytes.length), "upload-metadata": meta({ door, lineId, filename: "document.pdf", filetype: "application/pdf" }) });
-    const id = (c.headers.get("location") ?? "").split("/").pop() ?? "", half = Math.floor(bytes.length / 2);
-    const first = await tus(token, "PATCH", `${base}/${id}`, { "upload-offset": "0", "content-type": "application/offset+octet-stream" }, bytes.subarray(0, half));
-    const offset = Number((await tus(token, "HEAD", `${base}/${id}`)).headers.get("upload-offset") ?? -1);
-    const rest = await tus(token, "PATCH", `${base}/${id}`, { "upload-offset": String(offset), "content-type": "application/offset+octet-stream" }, bytes.subarray(offset));
-    const again = await tus(token, "PATCH", `${base}/${id}`, { "upload-offset": String(bytes.length), "content-type": "application/offset+octet-stream" }, new Uint8Array(0));
-    return { create: c.status, location: c.headers.get("location") ?? "", first: first.status, offset, half, rest: rest.status, fileId: rest.headers.get("upload-file-id") ?? "", againId: again.headers.get("upload-file-id") ?? "" };
-  };
   const openLines = async (subject: string) => (((await call("GET", `/runtime/cases/${caseId}/checklist`, undefined, OFFICER)).body?.people ?? []).find((p: { subject: string }) => p.subject === subject)?.lines ?? [])
     .filter((l: { set?: unknown; state: string }) => !l.set && ["not_requested", "requested", "rejected"].includes(l.state)) as { id: string }[];
   const onLine = (lineId: string) => sql(`select count(*) || '|' || coalesce(max(sha256), '') || '|' || coalesce(max(uploaded_by), '') from case_document where checklist_line_id = '${lineId}'`);
   const lineState = (lineId: string) => sql(`select state from checklist_line where id = '${lineId}'`);
+  /** By screens: choose the file, cut the network once the words show 20% or more, bring it back, wait for the end. The
+   *  words are read under `scope` (the line's own status line). */
+  async function cutOnScreen(label: string, ctx: BrowserContext, page: Page, scope: string, base: string, choose: () => Promise<void>, file: { name: string; bytes: Buffer }) {
+    const words = `${scope} [data-upload-words]`;
+    await page.evaluate((sel) => { const w = window as unknown as { __w: string[] }; w.__w = []; new MutationObserver(() => { const t = document.querySelector(sel)?.textContent ?? ""; if (t && w.__w.at(-1) !== t) w.__w.push(t); }).observe(document, { subtree: true, childList: true, characterData: true }); }, words);
+    const ids: string[] = []; page.on("response", (r) => { if (r.request().method() === "POST" && r.url().endsWith(base) && r.status() === 201) ids.push((r.headers()["location"] ?? "").split("/").pop() ?? ""); });
+    await page.route(`**${base}/*`, async (r) => { if (r.request().method() === "PATCH") await new Promise((res) => setTimeout(res, 600)); await r.continue().catch(() => undefined); });
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 30_000 }), choose()]);
+    const files0 = fileRows();
+    await chooser.setFiles({ name: file.name, mimeType: "application/pdf", buffer: file.bytes });
+    await page.waitForFunction((sel) => Number(/(\d+)%/.exec(document.querySelector(sel)?.textContent ?? "")?.[1] ?? -1) >= 20, words, { timeout: 60_000 });
+    await ctx.setOffline(true);
+    const paused = await page.waitForFunction((sel) => (document.querySelector(sel)?.textContent ?? "").endsWith("Upload paused: reconnecting"), words, { timeout: 30_000 })
+      .then(() => true, async () => { console.log(`FAIL  ${label}: no "Upload paused: reconnecting" within 30 s; words: ${JSON.stringify(await page.evaluate(() => (window as unknown as { __w: string[] }).__w))}`); return false; });
+    const whileCut = fileRows() - files0;
+    await page.screenshot({ path: join(SHOTS, `${label}-paused.png`) });
+    await page.waitForTimeout(1500);
+    await ctx.setOffline(false);
+    await page.locator(`${scope} [data-upload-words='done'], ${scope} [data-upload-refused], ${scope} [data-line-error]`).first().waitFor({ timeout: 120_000 });
+    const seen = await page.evaluate(() => (window as unknown as { __w: string[] }).__w);
+    const resumed = seen.map((x) => /Resumed, (\d+)%$/.exec(x)?.[1]).filter((x): x is string => !!x).map(Number);
+    const refused = await page.locator(`${scope} [data-upload-refused], ${scope} [data-line-error]`).first().textContent({ timeout: 500 }).catch(() => null);
+    await page.unroute(`**${base}/*`);
+    return { paused, whileCut, resumed, refused, seen, uploadId: ids.at(-1) ?? "" };
+  }
   const [line7] = await openLines(person);
   const files7 = fileRows(), solo7 = await tus(tOther, "POST", UPLOADS, { "upload-length": "1000", "upload-metadata": meta({ door: "STAFF", lineId: line7?.id ?? "", filename: "document.pdf", filetype: "application/pdf" }) });
   ok("R1.64 W7 fail: another firm's staff member asking to upload to this case's checklist line → 404, nothing staged", !!line7 && solo7.status === 404 && fileRows() === files7, { status: solo7.status });
-  const doc7 = pdf7("w7"), w7 = await cutResume(UPLOADS, await tokenOf(OFFICER), "STAFF", line7.id, doc7);
-  ok("R1.64 W7: the officer's upload for a checklist line, cut after the first half, resumes from the server's offset and finishes; stored once (the repeated finish answers the same file id); the line is Received",
-    w7.create === 201 && w7.first === 204 && w7.offset === w7.half && w7.rest === 204 && !!w7.fileId && w7.againId === w7.fileId && fileRows() === files7 + 1 && onLine(line7.id) === `1|${sha(doc7)}|${OFFICER}` && lineState(line7.id) === "received", { w7, line: onLine(line7.id), state: lineState(line7.id) });
+  // W7 by screens: the case's Documents at 1440 px, the line's ⋯ › Upload a file…, the firm sign-in on the line first.
+  const ctx7 = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: BASE, colorScheme: "light", reducedMotion: "reduce", deviceScaleFactor: 2 });
+  await ctx7.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, OFFICER);
+  const p7 = await ctx7.newPage(); p7.on("pageerror", (e) => errors.push(`W7: ${e.message}`));
+  await p7.goto(`/cases/${caseId}`);
+  const row7 = `[data-line="${line7.id}"]`, uploadItem = () => p7.locator("[role=menuitem][data-action=upload]");
+  await p7.locator(`${row7} [data-line-menu]`).waitFor({ timeout: 60_000 });
+  await p7.locator(`${row7} [data-line-menu]`).click(); await uploadItem().click();   // signed out: the sign-in shows on the line
+  const card7 = p7.locator(`${row7} [data-line-sign-in]`); await card7.waitFor({ timeout: 15_000 });
+  await card7.getByLabel("Firm key").fill("sample-firm"); await card7.getByLabel("Work email").fill(emailOf(OFFICER));
+  await card7.getByRole("button", { name: "Sign in" }).click(); await card7.waitFor({ state: "detached", timeout: 30_000 });
+  const doc7 = bigPdf(6 * MB, "w7"), files7b = fileRows();
+  const w7 = await cutOnScreen("w7-1440-checklist", ctx7, p7, row7, UPLOADS, async () => { await p7.locator(`${row7} [data-line-menu]`).click(); await uploadItem().click(); }, { name: "receipt.pdf", bytes: doc7 });
+  ok("R1.64 W7: at 1440 px, on a checklist line, offline mid-upload the line says \"Upload paused: reconnecting\" and nothing is stored yet; back online \"Resumed, N%\" (N > 0), no refusal",
+    w7.paused && w7.whileCut === 0 && w7.resumed.length > 0 && w7.resumed[0] > 0 && !w7.refused, { paused: w7.paused, whileCut: w7.whileCut, seen: w7.seen.slice(-5), refused: w7.refused });
+  const tOfficer7 = await tokenOf(OFFICER);
+  const again7 = await tus(tOfficer7, "PATCH", `${UPLOADS}/${w7.uploadId}`, { "upload-offset": String(doc7.length), "content-type": "application/offset+octet-stream" }, new Uint8Array(0));
+  const f7 = sql(`select id from plat_file where key = 'case-documents/${person}/${w7.uploadId}'`);
+  ok("R1.64 W7: the file is on the line once with the original's sha256, uploaded by the officer, the line Received; a repeated finish answers the same file id",
+    onLine(line7.id) === `1|${sha(doc7)}|${OFFICER}` && lineState(line7.id) === "received" && fileRows() === files7b + 1 && !!f7 && again7.headers.get("upload-file-id") === f7, { line: onLine(line7.id), state: lineState(line7.id), again: again7.status });
+  await p7.locator(`${row7} [data-state="received"], ${row7}[data-state="received"]`).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await p7.locator(row7).screenshot({ path: join(SHOTS, "w7-1440-received.png") });
+  await ctx7.close();
   // W8: the partner's own link (C6.16): sent by the client, opened with its code, who-sees-what read.
   const partner = (await call("POST", `/runtime/cases/${caseId}/people`, { role: "spouse_or_partner", displayName: `Sample Partner J64 ${run}` }, OFFICER)).body?.subject_id as string;
   const dob = (y: number) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - y); return d.toISOString().slice(0, 10); };
@@ -271,7 +306,6 @@ try {
   const A8 = `partner.j64.${run}@example.com`;
   await call("POST", `/runtime/cases/${caseId}/people/${partner}/link`, { address: A8 }, CLIENT);
   const inbox8 = async () => ((await call("GET", `/demo/inbox?address=${encodeURIComponent(A8)}`, undefined, null)).body?.messages ?? []) as { kind: string; link?: string; body?: string }[];
-  // The demo inbox's copy is written in the send's own transaction (person-link.ts), so it is there when the call answers.
   const tok8 = /#t=([A-Za-z0-9_-]{43})/.exec((await inbox8()).find((x) => x.kind === "link")?.link ?? "")?.[1] ?? "";
   await call("POST", "/link/code/send", { token: tok8 }, null);
   const code8 = (/code is (\d{3}) (\d{3})/.exec((await inbox8()).find((x) => x.kind === "code")?.body ?? "") ?? []).slice(1).join("");
@@ -280,9 +314,27 @@ try {
   const LINK = "/api/link/files/uploads", [line8] = await openLines(partner), [principalLine] = await openLines(person);
   const files8 = fileRows(), notOwn = await tus(session8, "POST", LINK, { "upload-length": "1000", "upload-metadata": meta({ door: "CLIENT_LINK", lineId: principalLine?.id ?? "", filename: "document.pdf", filetype: "application/pdf" }) });
   ok("R1.64 W8 fail: the partner's own link asking for the principal's checklist line → 404, nothing staged", !!session8 && !!principalLine && notOwn.status === 404 && fileRows() === files8, { session: !!session8, status: notOwn.status, text: notOwn.text });
-  const doc8 = pdf7("w8"), w8 = await cutResume(LINK, session8, "CLIENT_LINK", line8?.id ?? "", doc8);
-  ok("R1.64 W8: the partner's upload through their own link for their own line, cut after the first half, resumes and finishes under the link's route; stored once; the line is Received, uploaded by the person",
-    !!line8 && w8.create === 201 && w8.location.startsWith(`${LINK}/`) && w8.offset === w8.half && w8.rest === 204 && !!w8.fileId && w8.againId === w8.fileId && fileRows() === files8 + 1 && onLine(line8.id) === `1|${sha(doc8)}|person:${partner}` && lineState(line8.id) === "received", { w8, line: line8 && onLine(line8.id) });
+  // W8 by screens on a Pixel 7: the link page with the session the code step gave (kept for this tab, as the page keeps it).
+  const ctx8 = await browser.newContext({ ...devices["Pixel 7"], baseURL: BASE, colorScheme: "light", reducedMotion: "reduce" });
+  await ctx8.addInitScript((v) => { try { sessionStorage.setItem("xr-link-session", v); } catch { /* private window */ } }, JSON.stringify({ session: session8, case_id: caseId, subject_id: partner }));
+  const p8 = await ctx8.newPage(); p8.on("pageerror", (e) => errors.push(`W8: ${e.message}`));
+  await p8.goto("/link");
+  const row8 = `[data-link-line="${line8?.id}"]`;
+  await p8.locator(`${row8} [data-link-upload]`).first().waitFor({ timeout: 60_000 });
+  await p8.locator(row8).scrollIntoViewIfNeeded();
+  const doc8 = bigPdf(6 * MB, "w8");
+  const w8 = await cutOnScreen("w8-pixel7-link", ctx8, p8, row8, LINK, () => p8.locator(`${row8} [data-link-upload]`).first().click(), { name: "partner-document.pdf", bytes: doc8 });
+  ok("R1.64 W8: on a Pixel 7, on the partner's own link page, offline mid-upload \"Upload paused: reconnecting\" and nothing stored yet; back online \"Resumed, N%\" (N > 0), no refusal",
+    w8.paused && w8.whileCut === 0 && w8.resumed.length > 0 && w8.resumed[0] > 0 && !w8.refused, { paused: w8.paused, whileCut: w8.whileCut, seen: w8.seen.slice(-5), refused: w8.refused });
+  const again8 = await tus(session8, "PATCH", `${LINK}/${w8.uploadId}`, { "upload-offset": String(doc8.length), "content-type": "application/offset+octet-stream" }, new Uint8Array(0));
+  const f8 = sql(`select id from plat_file where key = 'case-documents/${partner}/${w8.uploadId}'`);
+  const stateOnPage = await p8.locator(`${row8} [data-link-line-state]`).textContent({ timeout: 10_000 }).catch(() => null);
+  ok("R1.64 W8: the file is on the partner's line once with the original's sha256, uploaded by the person, the line Received (the page says so); a repeated finish answers the same file id",
+    !!line8 && onLine(line8.id) === `1|${sha(doc8)}|person:${partner}` && lineState(line8.id) === "received" && !!f8 && again8.headers.get("upload-file-id") === f8 && /Received/.test(stateOnPage ?? ""), { line: line8 && onLine(line8.id), state: line8 && lineState(line8.id), stateOnPage });
+  const fit8 = await p8.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  ok("R1.64 W8: the link page fits the phone (no sideways scroll)", fit8 <= 0, fit8);
+  await p8.locator("[data-link-documents]").screenshot({ path: join(SHOTS, "w8-pixel7-received.png") });
+  await ctx8.close();
   ok("J-64: no page error in any walk", errors.length === 0, errors.slice(0, 3));
 } finally {
   await browser.close();

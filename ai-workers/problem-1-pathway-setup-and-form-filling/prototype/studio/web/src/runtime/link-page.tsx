@@ -211,7 +211,7 @@ function LinkDocumentLine({ l, session }: { l: LinkLine; session: string }) {
   const choices = l.members.length ? l.members.map((m) => ({ key: m.key, words: `Upload ${m.name}…` })) : [{ key: "", words: l.files.length ? "Upload a new file…" : "Upload a file…" }];
   return (
     <li className="px-4 py-3 text-sm" data-link-line={l.id}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3"><p className="font-medium [overflow-wrap:anywhere]">{l.label}</p><Pill data-link-line-state>{l.state_words}</Pill></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3"><p className="font-medium [overflow-wrap:anywhere]">{l.label}</p><Pill><span data-link-line-state>{l.state_words}</span></Pill></div>
       {l.files.map((f) => <p key={f.file_name} className={f.removed ? "mt-1 text-[13px] font-medium text-text-danger [overflow-wrap:anywhere]" : "mt-1 text-[13px] text-text-muted [overflow-wrap:anywhere]"} data-link-file={f.removed ? "removed" : "kept"}>{f.file_name} · {f.words}</p>)}
       {l.takes_file ? <>
         <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-link-upload-input
