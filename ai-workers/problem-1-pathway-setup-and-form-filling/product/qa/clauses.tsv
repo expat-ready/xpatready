@@ -13,11 +13,11 @@ R1.4	1	A request's firm is set for its database session from the signed-in perso
 R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
-R1.5	1	Sign-in only with the second step	not			
-R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	not			
-R1.5	3	a passkey signs in on the real pool	not			
-R1.5	4	a removed or deactivated member is signed out of every device at the next request	not			
-R1.5	5	walked by screens once a sign-in screen exists	not			
+R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
 R1.6	1	A route with no permission key is refused (403)	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	2	"own" keys return only the person's own records, "all" the firm's	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
 R1.6	3	money and licence keys never come with another key	confirmed	qa/reports/2026-11-19-gate-a-night.md	c600f215	2026-11-19
@@ -105,9 +105,9 @@ R1.34	2	logged with who and why	not	qa/reports/2026-12-02-capability-R1.111-R1.7
 R1.34	3	others refused	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
 R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
-R1.36	1	A recipe sends at its time only to people with the purpose's consent	not			
-R1.36	2	message-many skips and counts those without	not			
-R1.36	3	switching a recipe off stops queued sends	not			
+R1.36	1	A recipe sends at its time only to people with the purpose's consent	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.36	2	message-many skips and counts those without	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.36	3	switching a recipe off stops queued sends	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
 R1.37	1	A client books a type and a free time on the firm's page	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
 R1.37	2	two bookings of one host and time at once give one booking and one refusal in words (database rule, two connections)	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
 R1.37	3	confirmation in the client's zone	confirmed	qa/reports/2026-11-18-capability-R1-rescore-A-F.md	c66a41c96	2026-11-20
@@ -172,8 +172,8 @@ R1.59	4	a pass and a fail test per rule	confirmed	qa/reports/2026-11-20-capabili
 R1.60	1	A signed retainer with a deposit row and trust Yes prepares one trust deposit request (Ask me first, no invoice)	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
 R1.60	2	the same signature event again makes none	confirmed	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
 R1.61	1	One link opens the document to sign, then the invoice to pay	confirmed	qa/reports/2026-12-02-capability-R1.105-R1.61-R1.106.md	e298580f5	2026-12-02
-R1.61	2	it works once and expires	not			
-R1.61	3	a used or forwarded-after-use link refused in words	not			
+R1.61	2	it works once and expires	confirmed	qa/reports/2026-12-03-capability-R1.58-R1.61-R1.105-R1.106-qaF.md	2ceaf53b5	2026-12-03
+R1.61	3	a used or forwarded-after-use link refused in words	confirmed	qa/reports/2026-12-03-capability-R1.58-R1.61-R1.105-R1.106-qaF.md	2ceaf53b5	2026-12-03
 R1.62	1	A client signs in and sees only their own cases and the progress stream with "last update"	not			
 R1.62	2	another client's case by URL refused	not			
 R1.63	1	As C6.4	confirmed	qa/CAPABILITIES.md	fe388b64	2026-11-16
@@ -224,9 +224,9 @@ R1.90	1	Sign-up with no card	confirmed	qa/reports/2026-11-24-capability-R1.90.md
 R1.90	2	email confirmed by link (expired or used link refused in words)	confirmed	qa/reports/2026-11-24-capability-R1.90.md	a79e246c	2026-11-24
 R1.90	3	trial banner counts days	confirmed	qa/reports/2026-11-24-capability-R1.90.md	a79e246c	2026-11-24
 R1.90	4	a private plan link works once	confirmed	qa/reports/2026-11-24-capability-R1.90.md	a79e246c	2026-11-24
-R1.91	1	On our own screens an Owner changes plan (proration shown first), goes yearly, updates the card (test mode), cancels, sees invoices	not			
-R1.91	2	each change sends its email	not			
-R1.91	3	a non-Owner refused	not			
+R1.91	1	On our own screens an Owner changes plan (proration shown first), goes yearly, updates the card (test mode), cancels, sees invoices	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.91	2	each change sends its email	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.91	3	a non-Owner refused	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
 R1.92	1	Profile and offices save with a valid IANA zone	confirmed	qa/reports/2026-11-24-after-merge-trackA5.md	d9954de6	2026-11-24
 R1.92	2	a licence number in the wrong shape warned on the field, never refused (AG-1-34; BACKLOG PF-4c; was "refused", corrected by qa 24 Nov)	confirmed	qa/reports/2026-11-24-after-merge-trackA5.md	d9954de6	2026-11-24
 R1.92	3	office times shown in each office's zone	confirmed	qa/reports/2026-11-24-after-merge-trackA5.md	d9954de6	2026-11-24

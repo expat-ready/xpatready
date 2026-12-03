@@ -1,9 +1,9 @@
 # R1 id	wave (0 = Proven before the waves; 1-4 = P-745 waves)	journey	note (optional; "allow: <reason>" lets a lane start outside the two open waves)
-R1.1	4	J0	held: AWS (only an allow: note written the day the founder unblocks opens it)
+R1.1	4	J0	allow: founder A502/A503 Stage 1 real product path, AWS unblocked (P-875), go typed 30 Nov 15:0x IST (A511, P-879)
 R1.2	0	J0
 R1.3	2	J0
 R1.4	1	J0
-R1.5	4	J0	held: AWS (only an allow: note written the day the founder unblocks opens it)
+R1.5	4	J0	allow: founder A502/A503 Stage 1 real product path, AWS unblocked (P-875), go typed 30 Nov 15:0x IST (A511, P-879)
 R1.6	0	J0
 R1.8	1	J0
 R1.9	0	J0
@@ -12,7 +12,7 @@ R1.11	0	J0
 R1.12	0	J0
 R1.13	3	J0
 R1.14	3	J0
-R1.15	4	J0	held: AWS (only an allow: note written the day the founder unblocks opens it)
+R1.15	4	J0	allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST
 R1.16	2	J0
 R1.19	2	J2
 R1.20	3	J2
@@ -46,7 +46,7 @@ R1.49	2	J3
 R1.50	4	J3
 R1.52	4	J3	held: Google OAuth (only an allow: note written the day the founder unblocks opens it)
 R1.53	3	J6
-R1.54	4	J6	held: vendor sandbox + P-561 (only an allow: note written the day the founder unblocks opens it)
+R1.54	4	J6	allow: founder 2 Dec 08:2x IST typed "go: ... the lanes for ladder rows 14-19, 22 and 23" (row 14 = R1.54; P-889); build behind SigningPort on a fake signer, BoldSign sandbox (P-561) owed for the live run only
 R1.55	1	J6
 R1.56	1	J9
 R1.57	4	J9	held: Stripe test keys (only an allow: note written the day the founder unblocks opens it)
@@ -58,7 +58,7 @@ R1.62	2	J7
 R1.63	0	J8
 R1.64	2	J8
 R1.65	4	J8
-R1.66	4	J8	held: AWS (only an allow: note written the day the founder unblocks opens it)
+R1.66	4	J8	allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST
 R1.67	1	J8
 R1.68	4	J8
 R1.69	4	J8
@@ -85,14 +85,14 @@ R1.92	3	J2
 R1.93	3	J2
 R1.95	3	J4	allow: founder A532 / P-884 (1 Dec) wave 3 open for the push, review 3 Dec; allow: running P-872 lane; waiting on question 8, back to wave 2 when answered (waves review 30 Nov)
 R1.96	4	J9
-R1.97	4	J10	held: AWS (only an allow: note written the day the founder unblocks opens it)
+R1.97	4	J10	allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST
 R1.98	3	J4	allow: founder A532 / P-884 (1 Dec) wave 3 open for the push, review 3 Dec; waiting on Question 1 and QA-604
 R1.99	0	J1
 R1.100	1	J2
 R1.101	0	J7
 R1.102	3	J7
 R1.104	4	J6
-R1.105	4	J10	held: AWS (only an allow: note written the day the founder unblocks opens it)
+R1.105	4	J10	allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST
 R1.106	2	J4
 R1.107	2	J4
 R1.108	2	J4

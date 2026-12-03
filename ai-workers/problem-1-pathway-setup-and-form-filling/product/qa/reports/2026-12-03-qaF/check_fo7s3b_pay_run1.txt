@@ -1,0 +1,37 @@
+PASS  R1.58 FO-7s3b-1b setup (breaker m1, m2): Client X's CAD 400.00 cheque and invoice; Client L's long name, money and invoice — {"dx":201,"dl":201,"INVX":"4cfc9774-3073-4aa5-8566-7a0105809044","INVL":"92d4fc4d-a206-4d5e-a907-8d7083f0476a"}
+PASS  R1.58 FO-7s3b-1b setup: trust Yes; the Billing person holds agent/invoice:issue; Client B holds CAD 1,130.00, Client U a CAD 400.00 cheque; four Sample invoices — {"role":200,"yes":200,"keys":["agent/billing-report:view","agent/billing:export","agent/case:show","agent/case:view.all","agent/case:view.own","agent/client:show","agent/client:view.all","agent/client:view.own","agent/expense:create","agent/expense:edit","agen
+PASS  R1.58 FO-7s3b-1b P1 pass: an owing invoice whose Bill-to holds trust money offers "Pay from trust…"
+PASS  R1.58 FO-7s3b-1b P1 pass (r3): "Available from Client B before a case: CAD 1,130.00 · Balance due: CAD 2,000.00", the amount prefilled at the lower — {"facts":"Available from ClientBy8r8p Sample before a case: CAD 1,130.00 · Balance due: CAD 2,000.00","v":"1130.00"}
+PASS  R1.58 FO-7s3b-1b P1 fail: Client N (no trust money) gets no button and the read says CAD 0.00 available; a draft gets no button — {"nNone":0,"dNone":0,"avail":0}
+PASS  R1.58 FO-7s3b-1b P9 pass (r1, r2): Client M's case invoice offers the CAD 300.00 held on that case; the invoice with no case offers the CAD 500.00 held before a case — {"fk":"Available from ClientMy8r8p Sample for case C-2026-00002: CAD 300.00 · Balance due: CAD 1,000.00","fm":"Available from ClientMy8r8p Sample before a case: CAD 500.00 · Balance due: CAD 1,000.00","CASELABEL":"C-2026-00002"}
+PASS  R1.58 FO-7s3b-1b P9 fail: neither offers CAD 800.00 (all of Client M's money, as a read that ignored the case would)
+PASS  R1.58 FO-7s3b-1b P2 pass (AG-6-68 r7): of two people paying CAD 1,000.00 at once, one succeeds and the other reads "Only CAD 130.00 is available.", its available figure now CAD 130.00 — {"o1":{"won":true,"words":"Paid from trust: CAD 1,000.00 · Balance due: CAD 1,000.00 on INV-0001.","avail":""},"o2":{"won":false,"words":"Only CAD 130.00 is available.","avail":"CAD 130.00"}}
+PASS  R1.58 FO-7s3b-1b P2 fail: the database holds one withdrawal of CAD 1,000.00 on the invoice, never two — "1 100000"
+PASS  R1.58 FO-7s3b-1b P3 pass (r10): "Paid from trust: CAD 1,000.00 · Balance due: CAD 1,000.00", and the invoice shows Paid from trust CAD 1,000.00 and Balance due CAD 1,000.00 — {"said":"Paid from trust: CAD 1,000.00 · Balance due: CAD 1,000.00 on INV-0001.","tp":"CAD 1,000.00","bal":"CAD 1,000.00"}
+PASS  R1.58 FO-7s3b-1b P3 pass: Client B's ledger entries sum to the balance shown (CAD 130.00) — {"sum":"13000","last":"13000"}
+PASS  R1.58 FO-7s3b-1b P3 fail: a wrong figure is caught by the same words check
+PASS  R1.58 FO-7s3b-1b P4 pass: 130.01 is refused on the panel with "Enter an amount up to CAD 130.00." — "Only ClientBy8r8p Sample's own money before a case pays this invoice. Unconfirmed: no counsel.\n\nAmount (CAD)\n\nEnter an amount up to CAD 130.00."
+PASS  R1.58 FO-7s3b-1b P4 fail: nothing was written (still one withdrawal) — "1 100000"
+PASS  R1.58 FO-7s3b-1b P5 pass: CAD 50.00 again within 2 minutes asks "… a moment ago. Pay it again?" and focus moves to the question — {"ask5":"CAD 50.00 was paid from trust on INV-0001 a moment ago. Pay it again?","focus5":true}
+PASS  R1.58 FO-7s3b-1b P5 fail: nothing is written before "Pay again" (two withdrawals: 1,000.00 and 50.00) — "2 105000"
+PASS  R1.58 FO-7s3b-1b P5 pass: "Pay again" pays it once more (three withdrawals, CAD 1,100.00) — "3 110000"
+PASS  R1.58 FO-7s3b-1b P6 setup: Client U's panel prefills CAD 300.00 (the lower of CAD 400.00 held and CAD 300.00 due)
+PASS  R1.58 FO-7s3b-1b P6 pass (r5): "CAD 300.00 of this is a cheque not yet cleared. Apply anyway?" — "CAD 300.00 of this is a cheque not yet cleared. Apply anyway?"
+PASS  R1.58 FO-7s3b-1b P6 fail: nothing is written before "Pay anyway" — "0 0"
+PASS  R1.58 FO-7s3b-1b P7 pass: "Pay anyway" pays CAD 300.00; the invoice is Paid — "1 30000"
+PASS  R1.58 FO-7s3b-1b P7 fail: a Paid invoice offers no "Pay from trust…"
+PASS  R1.58 FO-7s3b-1b P10 fail: after "Pay again" the cheque is asked next and nothing is written yet (one withdrawal) — "1 10000"
+PASS  R1.58 FO-7s3b-1b P10 pass (review I1): "Pay again" then "Pay anyway" pays it once (two withdrawals, CAD 200.00) — {"end10":"paid","w":"2 20000"}
+PASS  R1.58 FO-7s3b-1b P11 pass (review I2): the request reached the server and its answer was lost: the panel says it could not confirm, and the withdrawal is in the database — {"said11":"No answer yet\n\nWe could not confirm whether this was paid from trust. Check \"Paid from trust\" on this invoice before you try again.\n\nOnly ClientBy8r8p Sample's own money before a case pays this invoice. Unconfirmed: no counsel.\n\nAmount (CAD)
+PASS  R1.58 FO-7s3b-1b P11 fail: it never says "Not paid" or "Nothing was paid" when it may have been — "No answer yet\n\nWe could not confirm whether this was paid from trust. Check \"Paid from trust\" on this invoice before you try again.\n\nOnly ClientBy8r8p Sample's own money before a case pays this invoice. Unconfirmed: no counsel.\n\nAmount (CAD)\n\nThis p
+PASS  R1.58 FO-7s3b-1b P12 fail: the lost "Pay anyway" wrote nothing — "0 0"
+PASS  R1.58 FO-7s3b-1b P12 pass (r5): a new amount is asked about again: "Pay anyway" for CAD 10.00 never pays CAD 50.00 of an uncleared cheque — {"end12":"asked","w":"0 0"}
+PASS  R1.58 FO-7s3b-1b P13 pass: at 375 px a 100-letter payer name wraps inside the panel (no part of it past the right edge) — {"over13":[374,374]}
+PASS  R1.58 FO-7s3b-1b P8 pass (P-603): no button on the invoice, Money › Trust or the client's Money view moves money out of trust but "Pay from trust…" — {"outs":[],"trustOut":["/money/invoices/5876ff5c-08ed-45bf-9ae0-8708fde3f584: Pay from trust…"],"n":8}
+PASS  R1.58 FO-7s3b-1b P8 fail: a planted "Transfer to operating" button is caught by the same scan
+PASS  R1.58 FO-7s3b-1b K pass: Tab reaches "Pay from trust…", Enter opens the panel with focus inside, Escape closes it and focus returns — {"reached":true,"inside":true,"back":true,"focused":""}
+PASS  R1.58 FO-7s3b-1b K: no sideways scroll at 375, 1024 and 1440 px with the panel open — []
+PASS  R1.58 FO-7s3b-1b K: axe-core finds 0 serious or critical issues (WCAG 2.2 A/AA) on the invoice with the panel open — []
+PASS  R1.58 FO-7s3b-1b K: no page error in the browser — []
+
+35/35 passed
