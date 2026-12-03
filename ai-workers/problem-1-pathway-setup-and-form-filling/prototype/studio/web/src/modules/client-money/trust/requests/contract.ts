@@ -19,6 +19,7 @@ export type Created = z.infer<typeof Created>;
 export const RequestView = z.object({
   id: z.string(), number: z.string().nullable(), status: z.enum(["Waiting", "Prepared", "Sent", "Part paid", "Paid", "Cancelled"]), amountMinor: z.number().int(), currency: z.string(),
   paidMinor: z.number().int(), purpose: z.string(), personId: z.string().nullable(), companyId: z.string().nullable(), caseId: z.string().nullable(), extraNote: z.string().optional(),
+  estimatedTaxMinor: z.number().int().nullable().optional(), totalMinor: z.number().int().optional(),   // FO-7s3r part 2: a prepared deposit request's (#3681)
 }).passthrough();
 export type RequestView = z.infer<typeof RequestView>;
 /** FO-7s3r part 1: `GET …/trust/requests?party=person:<id>|company:<id>&case=&status=&pageSize=&after=`, newest first, at
@@ -33,6 +34,12 @@ export const RequestList = z.object({ items: z.array(RequestListItem), pageSize:
 export type RequestList = z.infer<typeof RequestList>;
 export const requestListPath = (party: { kind: "person" | "company"; id: string }, after?: string | null) =>
   `/front-office/money/trust/requests?party=${party.kind}:${encodeURIComponent(party.id)}${after ? `&after=${encodeURIComponent(after)}` : ""}`;
+/** FO-7s3r part 2: what Send, Edit amount and Don't send need of a PREPARED request (list item or request read). */
+export type PreparedRequest = { id: string; amountMinor: number; estimatedTaxMinor?: number | null; currency: string };
+/** The status as a row reads it; a Prepared deposit request waits for a person (R1.60 R6, Ask me first). */
+export const statusWords = (s: RequestListItem["status"]) => (s === "Prepared" ? "Prepared, waiting for you" : s);
+/** Getting paid, where the trust payment details are kept (concept-settings.md; FO-7s1 part 3 builds the page). */
+export const GETTING_PAID_PATH = "/money/settings/getting-paid";
 export const Deposited = z.object({ paymentId: z.string(), entryId: z.string(), receiptNumber: z.string(), cleared: z.boolean(), receiptEmail: z.enum(["SENT", "NO_ADDRESS", "NOT_SENT"]) });
 export type Deposited = z.infer<typeof Deposited>;
 
