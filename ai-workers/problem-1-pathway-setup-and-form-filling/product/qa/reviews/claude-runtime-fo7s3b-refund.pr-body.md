@@ -38,6 +38,7 @@ On success the toast says "Refunded CAD 100.00 from trust to Client B. Still hel
 * Money on a case and money before a case are separate places, and a case refund writes that case's entry. R8.
 * An unknown outcome says "could not confirm", never "not refunded". R9.
 * P-603: on the client's Money page the only way out of trust is "Refund to client…". R10.
+* A place the person chose stays chosen when someone else empties it ("no longer holds money"), and nothing is refunded from the other place; the server's limit holds only for the place it was read for; the client's own name under "Someone else" is refused. R11, R12, R13 (the breaker's M1, m1, m2).
 * Keyboard only; axe-core 0 serious with the panel open; 375, 1024 and 1440 px with no sideways scroll, page and panel. K.
 * Green `ci` and `pr-suites`, an Opus reviewer's Approve on the exact head and the breaker's verdict (money, P-303).
 * Stop after 3 tries on any step.
@@ -51,12 +52,20 @@ Mutation: "Someone else" not sent (the `payee` line removed) -> tests/check_fo7s
 Mutation: a case refund sent as money before a case (the `caseId` line removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; R8 pass and R8 fail red)
 Mutation: "Refund to client…" shown without agent/refund:create (party.tsx's key check removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; R1 fail red: the Case Officer gets the button)
 Mutation: "Record anyway" sends no `duplicateOf` (the line removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; after R5 fail the confirm is asked again and the walk stops red at its wait for the success words)
+Mutation: an emptied place falls back to the one left (`chosen` as at bac534a8d: `held.find(…) ?? (held.length === 1 ? held[0] : undefined)`) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; R11 pass red: the select reads "Before a case: CAD 500.00")
+Mutation: the server's limit applied to every place (as at bac534a8d) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; the walk stops red at R12: "before a case: CAD 0.00", the CAD 400.00 refund never made)
+Mutation: the client's own name allowed under "Someone else" (the `same(payeeName, name)` check removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; the walk stops red at R13: the refund is recorded and the panel closes)
 Mutation: "Refund anyway" sends no `unclearedAcknowledged` (the line removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; after R6 fail the confirm is asked again and the walk stops red at its wait)
 
 **Checks and results** (isolated copy `fo7s3c` on :4756, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
-* `tsx studio/tests/check_fo7s3c_refund_browser.ts 4756 xr_studio_fo7s3c`: 27/27, exit 0.
+* `tsx studio/tests/check_fo7s3c_refund_browser.ts 4756 xr_studio_fo7s3c`: 31/31, exit 0 (after the breaker's fixes); 20/22, exit 1 with the panel as at bac534a8d (R11 red, then R12).
 * `tsc --noEmit` web: exit 0.
 * Mutations: each of the eight above was applied alone, the named test run on the same isolated copy (the web rebuilt by `isolated.sh`), and the file put back. All eight exit 1.
+
+**Breaker** (Opus, on bac534a8d: Changes, 0 Blocker, 1 Major, 2 Minor; `product/screens/fo-7s-money/break-report-fo7s3b-p1c.md`), all fixed in this PR with a test that failed first:
+* M1: a place the person chose could switch by itself to the only one left when the page read its figures again (another session emptied the case), and the next click refunded the other place's money. The place is now kept by its key; an emptied one stays chosen with "no longer holds money", and one place is picked for the person only when the panel opens (R11).
+* m1: the server's "Only CAD X is available." was applied to every place. It's now kept for the place it was read for (R12).
+* m2: the client's own name under "Someone else" was recorded as another payee. The panel refuses it (any case or spacing) and points to "<client> (the client who paid)" (R13). The server still compares ids only; a server-side name check is left to FO-7t (not this web-only part).
 
 Explainer
 * What changed: a person who may record refunds can now give trust money back to the client from the client's Money page, from a case's money or from the money held before a case. It's the second and last way money leaves trust on screen.
