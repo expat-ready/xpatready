@@ -2,7 +2,10 @@
 // either case door (STAFF, CLIENT_LINK), the person the document is for is asked once to upload it again, through the
 // platform's one send path (MessagePort: a system email, no Cc). The rules:
 // 1. Runs as the door's onQuarantined, in the scan job's transaction that quarantines the file and writes file.quarantined
-//    (PF-F3 part 4: once per file). A throw rolls the quarantine back and the job retries, so this only reads and queues.
+//    (PF-F3 part 4: once per file). A throw here would roll the quarantine back (and, after the job's retries, leave the
+//    file SCAN_PENDING for good: never quarantined, its Owners never told), so the ask runs inside a savepoint: any
+//    failure (the type's name, the message's store, the consent read, a refused firm) rolls back the ask alone, is logged,
+//    and answers "not-sent"; the quarantine and the Owners' notice commit (review I-1, round 1).
 // 2. The document row is kept and the line keeps its state (AG-9-21); the scan gate never serves the file (410), and the
 //    checklist says "Removed — infected file" to staff (case-checklist.ts SCAN_WORDS). A line in Received still takes a
 //    new file (UPLOAD_FROM), so the person can answer the ask on their link page.
@@ -15,15 +18,16 @@ import type { Prisma } from "@prisma/client";
 import type { FileQuarantined } from "../../../ports/events/files.ts";
 import type { MessagePort } from "../../../ports/messages.ts";
 import { normaliseAddress } from "../../../ports/consent.ts";
+import { logPort } from "../platform/observability/log.ts";
 
 export const REUPLOAD_SUBJECT = "Please upload a document again (Sample)";
 export const reuploadText = (document: string) =>
-  `A file you sent for your application (${document}) could not be kept: our virus check removed it.\nPlease upload it again through your link, using "Upload a file" next to ${document}.\nIf you no longer have your link, ask the firm to send it again.`;
+  `A file for your application (${document}) could not be kept: our virus check removed it.\nPlease upload it again through your link, with the upload button next to ${document}.\nIf you no longer have your link, ask the firm to send it again.`;
 /** Rule 4: the same file never asks twice. */
 export const reuploadKey = (fileId: string) => `case.document.reupload:${fileId}`;
 
 /** Rule 1: the door's onQuarantined. Answers what it did, for the tests (nothing for a key that is no case document). */
-export async function askAgain(tx: Prisma.TransactionClient, e: FileQuarantined, msg: MessagePort<Prisma.TransactionClient> | undefined, nameOf: (subjectId: string, documentType: string) => Promise<string>): Promise<"asked" | "no-address" | "not-a-case-document" | "no-sender"> {
+export async function askAgain(tx: Prisma.TransactionClient, e: FileQuarantined, msg: MessagePort<Prisma.TransactionClient> | undefined, nameOf: (subjectId: string, documentType: string) => Promise<string>): Promise<"asked" | "no-address" | "not-a-case-document" | "no-sender" | "not-sent"> {
   const doc = await tx.caseDocument.findFirst({ where: { firmId: e.firmId, storageKey: e.key }, select: { subjectId: true, documentType: true } });
   if (!doc) return "not-a-case-document";
   const links = await tx.personLink.findMany({ where: { subjectId: doc.subjectId, voidedAt: null }, orderBy: [{ sentAt: "desc" }, { id: "desc" }], select: { address: true, acceptedAt: true } });
@@ -33,7 +37,15 @@ export async function askAgain(tx: Prisma.TransactionClient, e: FileQuarantined,
   // quarantine back and the job would retry it for ever.
   try { normaliseAddress("EMAIL", to.address); } catch { return "no-address"; }
   if (!msg) return "no-sender";
-  await msg.send(tx, { firmId: e.firmId, person: { kind: "CASE_PARTY", id: doc.subjectId }, channel: "EMAIL", class: "TRANSACTIONAL", address: to.address,
-    content: { subject: REUPLOAD_SUBJECT, text: reuploadText(await nameOf(doc.subjectId, doc.documentType)) }, idempotencyKey: reuploadKey(e.fileId) });
+  await tx.$executeRawUnsafe("SAVEPOINT case_reupload_ask");
+  try {
+    await msg.send(tx, { firmId: e.firmId, person: { kind: "CASE_PARTY", id: doc.subjectId }, channel: "EMAIL", class: "TRANSACTIONAL", address: to.address,
+      content: { subject: REUPLOAD_SUBJECT, text: reuploadText(await nameOf(doc.subjectId, doc.documentType)) }, idempotencyKey: reuploadKey(e.fileId) });
+  } catch (x) {
+    await tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT case_reupload_ask");
+    logPort.error("case_reupload_ask_failed", x, { firmId: e.firmId });
+    return "not-sent";
+  }
+  await tx.$executeRawUnsafe("RELEASE SAVEPOINT case_reupload_ask");
   return "asked";
 }

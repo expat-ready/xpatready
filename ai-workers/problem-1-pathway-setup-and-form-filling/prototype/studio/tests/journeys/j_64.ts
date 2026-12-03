@@ -285,6 +285,9 @@ try {
   await p7.locator(`${row7} [data-line-menu]`).waitFor({ timeout: 60_000 });
   await p7.locator(`${row7} [data-line-menu]`).click(); await uploadItem().click();   // signed out: the sign-in shows on the line
   const card7 = p7.locator(`${row7} [data-line-sign-in]`); await card7.waitFor({ timeout: 15_000 });
+  // Review I-2 (WCAG 2.4.3): focus moves into the sign-in card when it shows, so a keyboard user lands on it.
+  const focusIn7 = await p7.waitForFunction((sel) => !!document.activeElement?.closest(sel), `${row7} [data-line-sign-in]`, { timeout: 5_000 }).then(() => true, () => false);
+  ok("R1.64 W7: the line's sign-in takes focus when it shows (a keyboard user lands on it)", focusIn7, await p7.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
   await card7.getByLabel("Firm key").fill("sample-firm"); await card7.getByLabel("Work email").fill(emailOf(OFFICER));
   await card7.getByRole("button", { name: "Sign in" }).click(); await card7.waitFor({ state: "detached", timeout: 30_000 });
   const doc7 = bigPdf(6 * MB, "w7"), files7b = fileRows();
@@ -296,7 +299,8 @@ try {
   const f7 = sql(`select id from plat_file where key = 'case-documents/${person}/${w7.uploadId}'`);
   ok("R1.64 W7: the file is on the line once with the original's sha256, uploaded by the officer, the line Received; a repeated finish answers the same file id",
     onLine(line7.id) === `1|${sha(doc7)}|${OFFICER}` && lineState(line7.id) === "received" && fileRows() === files7b + 1 && !!f7 && again7.headers.get("upload-file-id") === f7, { line: onLine(line7.id), state: lineState(line7.id), again: again7.status });
-  await p7.locator(`${row7} [data-state="received"], ${row7}[data-state="received"]`).first().waitFor({ timeout: 30_000 }).catch(() => undefined);
+  const shown7 = await p7.locator(`${row7}[data-state="received"]`).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  ok("R1.64 W7: the line on screen reads Received after the upload", shown7 && /Received/.test(await p7.locator(`${row7} [data-state-words]`).textContent() ?? ""));
   await p7.locator(row7).screenshot({ path: join(SHOTS, "w7-1440-received.png") });
   await ctx7.close();
   // W8: the partner's own link (C6.16): sent by the client, opened with its code, who-sees-what read.

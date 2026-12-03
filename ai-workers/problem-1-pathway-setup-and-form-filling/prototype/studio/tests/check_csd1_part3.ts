@@ -10,7 +10,7 @@
 //       words, the file answers 410, and exactly one re-upload email to the person's link address is in the outbox (its
 //       key the file's id, its words naming the document type, never the file name or the signature).
 //   DW9 fail: a clean file queues no re-upload email.
-//   AA1-AA5 (askAgain, unit): a key that is no case document asks nothing; a person with no link asks nothing; an
+//   AA1-AA6 (askAgain, unit; AA6 a send that throws answers not-sent at its savepoint): a key that is no case document asks nothing; a person with no link asks nothing; an
 //       accepted link's address is preferred to a newer unaccepted one; an address MessagePort would refuse is not sent; the key is the file's, so a repeated event is the
 //       same message (MessagePort's idempotency).
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
@@ -43,7 +43,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 {
   const sent: { address: string; key: string; text: string; subject: string }[] = [];
   const msg = { send: async (_tx: unknown, m: { address: string; idempotencyKey: string; content: { text: string; subject: string } }) => { sent.push({ address: m.address, key: m.idempotencyKey, text: m.content.text, subject: m.content.subject }); return { outboxId: "x", state: "QUEUED", reason: null, repeated: false }; } };
-  const tx = (doc: unknown, links: unknown[]) => ({ caseDocument: { findFirst: async () => doc }, personLink: { findMany: async () => links } }) as never;
+  const stmts: string[] = [];
+  const tx = (doc: unknown, links: unknown[]) => ({ caseDocument: { findFirst: async () => doc }, personLink: { findMany: async () => links }, $executeRawUnsafe: async (q: string) => { stmts.push(q); return 0; } }) as never;
   const e = { fileId: "11111111-1111-4111-8111-111111111111", firmId: "22222222-2222-4222-8222-222222222222", door: "CLIENT_LINK" as const, key: "case-documents/x/y", signatureName: "EICAR-Test-File" };
   const name = async () => "Passport (Sample)";
   const r1 = await askAgain(tx(null, []), e, msg as never, name);
@@ -56,6 +57,10 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const r5 = await askAgain(tx({ subjectId: "s", documentType: "passport" }, [{ address: "not an address", acceptedAt: new Date() }]), e, msg as never, name);
   ok("CS-D1 AA5 fail: an address MessagePort would refuse is not sent (no throw inside the scan job's transaction)", r5 === "no-address" && sent.length === 1, r5);
   await askAgain(tx({ subjectId: "s", documentType: "passport" }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, msg as never, name);
+  const n0 = sent.length;
+  const r6 = await askAgain(tx({ subjectId: "s", documentType: "passport" }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, { send: async () => { throw new Error("Sample: the message store refused"); } } as never, name);
+  ok("CS-D1 AA6 fail (review I-1): a send that throws answers not-sent, rolled back to its own savepoint, and never throws into the scan job",
+    r6 === "not-sent" && sent.length === n0 && stmts.at(-1) === "ROLLBACK TO SAVEPOINT case_reupload_ask", { r6, last: stmts.at(-1) });
   ok("CS-D1 AA4 pass: a repeated event for the same file carries the same idempotency key (MessagePort keeps one message)", sent.length === 2 && sent[0].key === sent[1].key && sent[0].key === reuploadKey(e.fileId), sent.map((x) => x.key));
 }
 
@@ -144,6 +149,16 @@ try {
   ok("CS-D1 DW9 fail: the quarantined file is never served (410)", served.status === 410, served.status);
   const ob = outbox(up2.fileId), text = sql(`select coalesce(subject_id::text, '') from msg_outbox where idempotency_key = '${reuploadKey(up2.fileId)}'`);
   ok("CS-D1 DW9 pass: exactly one re-upload email to the partner's link address, for the partner, keyed by the file", ob === `1|${A}` && text === S, { ob, text });
+  // Review I-1: a send that fails after a SQL error, inside a real transaction, leaves that transaction usable (the
+  // quarantine and the Owners' notice would commit): the savepoint takes the failure alone.
+  const rk = sql(`select storage_key from case_document where checklist_line_id = '${Lq.id}' and current`);
+  const real = await db.$transaction(async (t) => {
+    const r = await askAgain(t, { fileId: up2.fileId, firmId: sql(`select firm_id from plat_file where id = '${up2.fileId}'`), door: "CLIENT_LINK", key: rk, signatureName: "EICAR-Test-File" },
+      { send: async (x: typeof t) => { await x.$executeRawUnsafe("select 1/0"); } } as never, async () => "Fee payment receipt");
+    const after = await t.$queryRawUnsafe<{ n: number }[]>("select 1 as n");
+    return { r, after: after[0]?.n };
+  }).catch((x: Error) => ({ r: `threw: ${x.message.slice(0, 120)}`, after: 0 }));
+  ok("CS-D1 DW9 fail (review I-1): in a real transaction, a send failing on a SQL error answers not-sent and the transaction still commits", real.r === "not-sent" && real.after === 1, real);
   ok("CS-D1 DW9 pass: one file.quarantined event for the file (PF-F3), so the door was told once", sql(`select count(*) from module_event where type = 'file.quarantined' and subject_id = '${up2.fileId}'`) === "1");
 } finally {
   await db.$disconnect();

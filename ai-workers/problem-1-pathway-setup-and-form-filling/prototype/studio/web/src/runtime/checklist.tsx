@@ -207,7 +207,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
         {(l.flag_warnings ?? []).map((w) => <p key={w} className="mt-0.5 text-xs font-medium text-text-warn" data-flag-warning>{w}</p>)}
         {up && up.phase !== "failed" ? <p role="status" className="mt-1 text-xs text-text-muted" data-upload-words={up.phase}>{up.phase === "done" ? "Uploaded" : up.phase === "uploading" ? `Uploading, ${up.words}` : up.words}</p> : null}
         {error ? <p role="alert" className="mt-1 text-xs text-text-danger" data-line-error>{error}</p> : null}
-        {asked && !token ? <div className="mt-2 rounded-lg border border-border p-3" data-line-sign-in><p className="mb-2 text-xs text-text-muted">Uploads take your firm staff sign-in. Once signed in, choose Upload again.</p><SignInCard embedded /></div> : null}</div>
+        {asked && !token ? <div className="mt-2 rounded-lg border border-border p-3" data-line-sign-in><p className="mb-2 text-xs text-text-muted">Uploads take your firm staff sign-in. Once signed in, choose Upload again.</p><SignInCard embedded focus /></div> : null}</div>
       <div className="flex items-start justify-end">
         <input ref={file} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-upload-input
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
