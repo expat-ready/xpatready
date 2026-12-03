@@ -63,6 +63,9 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   case_task: "case side (CS-W2 cases; CS-W4)",
   // CS-W2 part cases 3b: the firm column on the party trio (the party's set in code, the others filled from it); CS-W4
   party: "case side (CS-W2 cases 3b; CS-W4)", party_profile: "case side (CS-W2 cases 3b; CS-W4)", party_relationship: "case side (CS-W2 cases 3b; CS-W4)",
+  // CS-D1 part 1 (R1.64): the firm column on case_document, backfilled from the person's case and required; its files are
+  // read through FilesPort under that firm (documents/store.ts); walled with the case side (CS-W4)
+  case_document: "case side (CS-D1 part 1; CS-W4)",
   case_at_risk: "case side: a case's at-risk marks (PF-121 part 1); the firm is checked on insert by its trigger; walled with the case side (CS-W4)",
 };
 const elsewhere = (t: string) => Object.hasOwn(FIRM_ID_ELSEWHERE, t);   // never a prototype name (break m1)

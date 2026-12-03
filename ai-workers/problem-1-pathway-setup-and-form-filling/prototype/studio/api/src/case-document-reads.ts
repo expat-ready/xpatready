@@ -14,11 +14,11 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { join } from "node:path";
 import { z } from "zod";
 import { caseScope, caseScopeWhere } from "./case-access.ts";
-import { Audit, Db, VAR, WORKSPACE_KEY } from "./core.ts";
+import { Audit, Db } from "./core.ts";
+import { CaseFiles, caseFileBytes, CaseFileUnreadable } from "./documents/store.ts";
+import type { FilesPort } from "../../ports/files.ts";
 import { problem, type StaffContext } from "./platform/identity/keys.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -26,7 +26,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const READ_ACTIONS = ["viewed", "previewed", "read by AI", "read by rules", "checked unchanged", "found changed"] as const;
 /** Lines per page of the "Read by" list. */
 export const READS_PAGE = 50;
-const DOCS = () => VAR(WORKSPACE_KEY);   // where case files are stored today (case-documents.ts, case-checklist.ts)
 
 /** The download's 404 words, for an unknown id, another firm's document or a case the person cannot see (leaks nothing). */
 const gone = (): never => problem(404, "Not found", "No such document.", { code: "NOT_FOUND" });
@@ -39,16 +38,10 @@ export type ReadsPage = { document: { id: string; file_name: string; sha256: str
 /** The `before` query (CS-V1, STANDARDS §6: every query read through a zod schema): absent, empty, or a line id. */
 export const ReadsCursor = z.union([z.undefined(), z.literal(""), z.string().max(36).regex(UUID)]);
 const badCursor = (): never => problem(400, "Check the details", "The page cursor is not one this list gave.", { code: "INVALID", fields: { before: "The page cursor is not one this list gave." } });
-/** SHA-256 of a stored file, streamed (a large file never holds the server); null when it cannot be read (missing, a
- *  directory, damaged storage): the check then says the file changed (breaker m2). */
-const hashOf = (abs: string) => new Promise<string | null>((done) => {
-  const h = createHash("sha256");
-  createReadStream(abs).on("error", () => done(null)).on("data", (b) => h.update(b)).on("end", () => done(h.digest("hex")));
-});
 
 @Injectable()
 export class CaseDocumentReads {
-  constructor(@Inject(Db) private readonly db: Db) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(CaseFiles) private readonly files: FilesPort) {}
 
   /** The document, reached through its case in the session's firm (AG-9-53); 404 in the download's words otherwise. */
   private async reach(ctx: StaffContext, documentId: unknown) {
@@ -91,7 +84,8 @@ export class CaseDocumentReads {
    *  upload (AG-9-31); one line, "checked unchanged" or "found changed". A missing file is a change. */
   async checkUnchanged(ctx: StaffContext, documentId: unknown) {
     const { d, c } = await this.reach(ctx, documentId);
-    const now = await hashOf(join(DOCS(), d.path));
+    // CS-D1 part 1: the file through FilesPort and its scan gate (documents/store.ts); none is a change.
+    const bytes = await caseFileBytes(this.files, d).catch((e: unknown) => { if (e instanceof CaseFileUnreadable) return null; throw e; }), now = bytes ? createHash("sha256").update(bytes).digest("hex") : null;
     const unchanged = now === d.sha256;
     const who = await this.namesOf(ctx, [`staff:${ctx.staffId}`]);
     await new Audit(this.db).log(c.workspaceId, `staff:${ctx.staffId}`, unchanged ? "checked unchanged" : "found changed", "case document", d.id,
