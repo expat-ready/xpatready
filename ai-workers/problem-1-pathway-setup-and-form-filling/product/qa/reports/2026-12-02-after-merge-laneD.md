@@ -30,6 +30,7 @@ Started 13:52 IST on main acceebf1f (#4592, 13:47 IST): the last merge before 14
 | #4617, #4594, #4579, #4571, #4569, #4566: lane A's earlier after-merge records (#4603, #4565, #4577, #4500, #4499, #4560) | 05:50-05:51 (3 Dec) | 9248ba073 … 0018b5afe | no (product/qa reports and pr-body only, 2 files each) | clauses check clean | no regression; app the same as 7bdfb33e6 |
 | #4666 pipeline: PR-wording and size rules warn, never block (`.github/workflows/pr-rules.yml`, 4 × continue-on-error) | 05:53 (3 Dec) | 9e68304ab | no (workflow only) | pr-rules.yml parses; check-pr-rules-closed 61/61, check-pr-concurrency 109 checks, twice | no regression; app the same as 7bdfb33e6 |
 | #4564 lane A records (after-merge #4547) | 05:54 (3 Dec) | 7f6ffdff6 | no (product/qa only) | clauses check clean | no regression |
+| #4669 pipeline: Claude Approvals enforcing (mode line deleted) | 06:01 (3 Dec) | 17ed3c148 | no (`.claude/approvals.yml`, its check) | approvals.yml parses; check-approvals-policy PASS "enforcing", twice | no regression; app the same as 7bdfb33e6 |
 
 ## R1.60 and R1.107 re-walk
 Waiting for FO-7s3n and FO-7s3r to merge (R1.60 parts missing on #4599, j_60 21/23; R1.107 Partial on #4615, 3 of 5 streams).
