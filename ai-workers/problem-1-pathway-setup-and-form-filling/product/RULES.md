@@ -1,4 +1,4 @@
-# Rule register (as of **P-891**, 2 Dec 09:5x IST; earlier: `history/RULES-2026-12-02-0950-lead19.md`)
+# Rule register (as of **P-895**, 3 Dec 11:31 IST; earlier: `history/RULES-2026-12-03-1131-lead6.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -114,6 +114,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
 | IDX-32 | P-887 to P-891 (desk inbox, standby hand-over, R1.54 fake signer, AWS-address staging, R1.1 CloudFront): `rules/tech-lead.md`. | prose | 2 Dec |
+| IDX-33 | P-892 to P-895 (own-repo PRs, Claude Approvals approver, REST-only PR opening, A589 all waves open and cap lifted for the 3-day push): `rules/tech-lead.md` › IDX-33. | prose | 3 Dec |
 | P-478 | Every report opens with "Needs you" then "Decide when you can"; every founder action is also a card; any spend is red with US$. | prose | P-612 |
 | P-591 | One cockpit from script data, refreshed each check; full row `rules/tech-lead.md`. | script: cockpit-data.py; CI: cockpit-tests.yml (part: data) | 14 Nov |
 | P-486 | Word for word in `rules/tech-lead.md` › P-486 line (moved 29 Nov, size wall). | prose | 11 Nov |

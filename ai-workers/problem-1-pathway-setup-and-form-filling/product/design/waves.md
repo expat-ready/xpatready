@@ -48,7 +48,7 @@ In-flight work outside Waves 1-2 finishes its current PR and stops: R1.76 (#2320
 <!-- waves.py gen: start (generated from design/waves.tsv and qa/CAPABILITIES.md; edit waves.tsv, then run tools/waves.py gen) -->
 ## Waves as code (B204)
 
-Now: 74 Works, 25 Not built, 11 Partial; active wave 1; lane starts open for waves 0, 1, 2; R1.1 by note; R1.5 by note; R1.15 by note; R1.54 by note; R1.66 by note; R1.95 by note; R1.97 by note; R1.98 by note; R1.105 by note.
+Now: 75 Works, 19 Not built, 16 Partial; active wave 2; lane starts open for waves 0, 1, 2, 3; R1.1 by note; R1.5 by note; R1.15 by note; R1.21 by note; R1.22 by note; R1.23 by note; R1.39 by note; R1.43 by note; R1.46 by note; R1.50 by note; R1.52 by note; R1.54 by note; R1.57 by note; R1.65 by note; R1.66 by note; R1.68 by note; R1.69 by note; R1.70 by note; R1.86 by note; R1.88 by note; R1.89 by note; R1.91 by note; R1.96 by note; R1.97 by note; R1.104 by note; R1.105 by note; R1.112 by note.
 
 ### Wave 0: Proven before the waves (fixes only) (12)
 
@@ -72,7 +72,7 @@ Now: 74 Works, 25 Not built, 11 Partial; active wave 1; lane starts open for wav
 | J6 | R1.55 (Works), R1.61 (Partial) |
 | J7 | R1.72 (Works), R1.74 (Works), R1.76 (Works), R1.77 (Works), R1.79 (Works) |
 | J8 | R1.67 (Works) |
-| J9 | R1.56 (Works), R1.58 (Partial), R1.60 (Not built), R1.111 (Not built) |
+| J9 | R1.56 (Works), R1.58 (Partial), R1.60 (Partial), R1.111 (Works) |
 | J10 | R1.87 (Works), R1.109 (Works) |
 
 ### Wave 2: Next (29)
@@ -82,39 +82,39 @@ Now: 74 Works, 25 Not built, 11 Partial; active wave 1; lane starts open for wav
 | J0 | R1.3 (Partial), R1.10 (Works), R1.16 (Works), R1.113 (Not built) *, R1.114 (Not built) *, R1.115 (Not built) *, R1.116 (Not built) *, R1.117 (Not built) *, R1.118 (Not built) *, R1.119 (Not built) *, R1.120 (Not built) *, R1.121 (Not built) * |
 | J2 | R1.19 (Works) |
 | J3 | R1.48 (Works), R1.49 (Works) |
-| J4 | R1.27 (Works), R1.31 (Works), R1.32 (Works), R1.36 (Not built), R1.106 (Partial), R1.107 (Not built), R1.108 (Works), R1.110 (Works) |
+| J4 | R1.27 (Works), R1.31 (Works), R1.32 (Works), R1.36 (Not built), R1.106 (Partial), R1.107 (Partial), R1.108 (Works), R1.110 (Works) |
 | J5 | R1.42 (Works) |
-| J7 | R1.62 (Not built), R1.75 (Not built) |
+| J7 | R1.62 (Not built), R1.75 (Partial) |
 | J8 | R1.64 (Partial) |
 | J9 | R1.59 (Works) |
-| J10 | R1.34 (Not built) |
+| J10 | R1.34 (Partial) |
 
 ### Wave 3: Rest of Partial (14)
 
 | Journey | Items |
 |---|---|
-| J0 | R1.13 (Works), R1.14 (Works) |
-| J2 | R1.20 (Works), R1.24 (Works), R1.90 (Works), R1.92 (Works), R1.93 (Works) |
-| J4 | R1.29 (Works), R1.95 (Not built) *, R1.98 (Partial) * |
-| J5 | R1.38 (Works) |
-| J6 | R1.53 (Works) |
-| J7 | R1.102 (Works) |
-| J10 | R1.85 (Works) |
+| J0 | R1.13 (Works) *, R1.14 (Works) * |
+| J2 | R1.20 (Works) *, R1.24 (Works) *, R1.90 (Works) *, R1.92 (Works) *, R1.93 (Works) * |
+| J4 | R1.29 (Works) *, R1.95 (Not built) *, R1.98 (Partial) * |
+| J5 | R1.38 (Works) * |
+| J6 | R1.53 (Works) * |
+| J7 | R1.102 (Works) * |
+| J10 | R1.85 (Works) * |
 
 ### Wave 4: Not built (27)
 
 | Journey | Items |
 |---|---|
 | J0 | R1.1 (Partial) *, R1.5 (Partial) *, R1.15 (Partial) * |
-| J2 | R1.21 (Works), R1.22 (Not built) *, R1.23 (Works), R1.89 (Works), R1.91 (Not built) * |
-| J3 | R1.46 (Works), R1.50 (Works), R1.52 (Not built) * |
-| J5 | R1.39 (Works), R1.43 (Not built) *, R1.112 (Not built) * |
-| J6 | R1.54 (Partial) *, R1.104 (Works) |
-| J8 | R1.65 (Works), R1.66 (Not built) *, R1.68 (Works), R1.69 (Works), R1.70 (Works) |
-| J9 | R1.57 (Not built) *, R1.96 (Works) |
-| J10 | R1.86 (Works), R1.88 (Works), R1.97 (Not built) *, R1.105 (Partial) * |
+| J2 | R1.21 (Works) *, R1.22 (Not built) *, R1.23 (Works) *, R1.89 (Works) *, R1.91 (Not built) * |
+| J3 | R1.46 (Works) *, R1.50 (Works) *, R1.52 (Not built) * |
+| J5 | R1.39 (Works) *, R1.43 (Not built) *, R1.112 (Not built) * |
+| J6 | R1.54 (Partial) *, R1.104 (Works) * |
+| J8 | R1.65 (Works) *, R1.66 (Partial) *, R1.68 (Works) *, R1.69 (Works) *, R1.70 (Works) * |
+| J9 | R1.57 (Not built) *, R1.96 (Works) * |
+| J10 | R1.86 (Works) *, R1.88 (Works) *, R1.97 (Not built) *, R1.105 (Partial) * |
 
-\* R1.1: allow: founder A502/A503 Stage 1 real product path, AWS unblocked (P-875), go typed 30 Nov 15:0x IST (A511, P-879); R1.5: allow: founder A502/A503 Stage 1 real product path, AWS unblocked (P-875), go typed 30 Nov 15:0x IST (A511, P-879); R1.15: allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST; R1.22: held: AWS (only an allow: note written the day the founder unblocks opens it); R1.43: held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.52: held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.54: allow: founder 2 Dec 08:2x IST typed "go: ... the lanes for ladder rows 14-19, 22 and 23" (row 14 = R1.54; P-889); build behind SigningPort on a fake signer, BoldSign sandbox (P-561) owed for the live run only; R1.57: held: Stripe test keys (only an allow: note written the day the founder unblocks opens it); R1.66: allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST; R1.91: held: Stripe test keys (only an allow: note written the day the founder unblocks opens it); R1.95: allow: founder A532 / P-884 (1 Dec) wave 3 open for the push, review 3 Dec; allow: running P-872 lane; waiting on question 8, back to wave 2 when answered (waves review 30 Nov); R1.97: allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST; R1.98: allow: founder A532 / P-884 (1 Dec) wave 3 open for the push, review 3 Dec; waiting on Question 1 and QA-604; R1.105: allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST; R1.112: held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.113: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.114: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.115: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.116: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.117: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.118: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.119: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.120: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.121: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1)
+\* R1.1: allow: founder A502/A503 Stage 1 real product path, AWS unblocked (P-875), go typed 30 Nov 15:0x IST (A511, P-879); R1.5: allow: founder A502/A503 Stage 1 real product path, AWS unblocked (P-875), go typed 30 Nov 15:0x IST (A511, P-879); R1.13: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.14: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.15: allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST; R1.20: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.21: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.22: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895) · held: AWS (only an allow: note written the day the founder unblocks opens it); R1.23: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.24: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.29: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.38: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.39: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.43: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895) · held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.46: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.50: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.52: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895) · held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.53: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.54: allow: founder 2 Dec 08:2x IST typed "go: ... the lanes for ladder rows 14-19, 22 and 23" (row 14 = R1.54; P-889); build behind SigningPort on a fake signer, BoldSign sandbox (P-561) owed for the live run only; R1.57: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895) · held: Stripe test keys (only an allow: note written the day the founder unblocks opens it); R1.65: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.66: allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST; R1.68: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.69: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.70: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.85: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.86: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.88: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.89: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.90: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.91: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895) · held: Stripe test keys (only an allow: note written the day the founder unblocks opens it); R1.92: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.93: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.95: allow: founder A532 / P-884 (1 Dec) wave 3 open for the push, review 3 Dec; allow: running P-872 lane; waiting on question 8, back to wave 2 when answered (waves review 30 Nov); R1.96: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.97: allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST; R1.98: allow: founder A532 / P-884 (1 Dec) wave 3 open for the push, review 3 Dec; waiting on Question 1 and QA-604; R1.102: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.104: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895); R1.105: allow: founder A556 (AWS's own address, no DNS) and A557 (fast-track ~18 lanes), go typed 1 Dec 23:0x IST; R1.112: allow: founder A589 (3 Dec 11:4x IST typed to Lead 6: build everything in 2-3 days, all approvals; P-895) · held: Google OAuth (only an allow: note written the day the founder unblocks opens it); R1.113: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.114: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.115: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.116: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.117: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.118: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.119: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.120: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1); R1.121: starts once S1's BACKLOG row for it has merged (waves review 30 Nov, change 1)
 
 <!-- waves.py gen: end -->
 
