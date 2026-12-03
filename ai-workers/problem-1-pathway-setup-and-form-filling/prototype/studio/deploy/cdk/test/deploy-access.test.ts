@@ -39,6 +39,7 @@ test("PF-8c trust fail: each planted wider subject is caught, on either role", (
     `${R}:*`, // any ref, pull request or environment
     "repo:expat-ready/*", // every repository of the organisation
     "repo:expat-ready/xpatready:ref:refs/heads/main", // the name-only form: a re-created namesake would match
+    "repo:expat-ready/xpatready:*", // the name-only form with any ref, pull request or environment
     "repo:expat-ready@357687357/*", // every repository of the organisation, by id
     `${R}:ref:refs/heads/*`, // any branch
     `${R}:ref:refs/heads/main*`, // main-something
