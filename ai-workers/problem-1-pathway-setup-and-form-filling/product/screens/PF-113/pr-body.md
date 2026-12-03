@@ -64,7 +64,7 @@ Mutation: guard.ts an unknown state gets the end's Retry-After, not 5 (option C)
 Mutation: state.ts a failed first read is not asked again on the next request (option C) -> both MM6 fail checks fail (exit 1)
 Mutation: state.ts a failed first read serves off for REFRESH_MS (f-22eafd59) -> both MM6 fail checks fail (exit 1)
 Mutation: state.ts an older late answer overwrites a newer one (round 5 Nit 2) -> MM6 option C check fails (exit 1)
-Mutation: state.ts no time limit on any read -> hangs the suite (killed at 300 s), never passes; the unread-state and hung-read checks are capped at 1 s, the `order` and `steady` cases are not
+Mutation: state.ts no time limit on any read -> the suite fails (exit 124: it hangs and is killed at 300 s; never passes); the unread-state and hung-read checks are capped at 1 s, the `order` and `steady` cases are not
 (Each run on this copy with tests/check_pf113_maintenance.ts, then reverted; the rules: MM1-MM8 above. Re-run at 9f5c1048e for every MM6 mutation: 8, 9, 13, 14, 22, 23, 27-33 exit 1; 12 hangs as above.)
 
 ## Checks
@@ -117,7 +117,7 @@ Mutation: state.ts no time limit on any read -> hangs the suite (killed at 300 s
 * Answered by Lead 2 (2 Dec): `/api/hooks/*` (payment webhooks) answer 503 while maintenance is on: kept (the senders retry; nothing is lost).
 * Otherwise none blocking. One for part 2: the console indicator "on every page" needs every staff member, not only key holders, to read whether maintenance is on; I recommend part 2 add `GET /api/system/maintenance/status` (`@AnySystemStaff`, on and end only) rather than widen the key.
 
-Size exception: 800 changed lines at 7ba8eb93e, by pr-body-check's count against today's main (the row's part 1 was 778 at round 1; the round-1 fixes for breaker M1, m1-m5, m7 and the reviewer's Nits, each with its fail test, add 54; the round-2 fixes add 14). The schema, its rollback and the guard that reads it are one testable unit (MM7/MM8 need the migration, MM1/MM6 the guard); splitting them leaves a half no test proves.
+Size exception: 1050 changed lines at 1adc10349 (800 at 7ba8eb93e), by pr-body-check's count against today's main; the rest is the Claude code review fixes f-ba551dab, f-22eafd59 (two rounds) and f-dd78193d (option C, Lead 5), each with its fail tests (the row's part 1 was 778 at round 1; the round-1 fixes for breaker M1, m1-m5, m7 and the reviewer's Nits, each with its fail test, add 54; the round-2 fixes add 14). The schema, its rollback and the guard that reads it are one testable unit (MM7/MM8 need the migration, MM1/MM6 the guard); splitting them leaves a half no test proves.
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (only the PF-113 row itself), open PRs (none on maintenance or R1.113), main's code at e298580f5 (`api/src` and `prisma`: "maintenance" only in comments of the job runner, the identity check and FO-14's migration), qa/BUGS.md (none); none
 Docs read: none (no new library API: `server.use` through `HttpAdapterHost` as `SystemPlaneWall`, `defineBypassUse` as `firm-lock.bypass.ts`, zod 4.6.7's `z.iso.datetime` as `register/holds/service.ts`)
