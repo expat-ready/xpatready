@@ -9,10 +9,13 @@ What could break: (1) Each 30-minute run writes one firm-less `platform.bypass` 
 R1.97, tamper-evident audit chain (map row 97; SA-11-4@4cfd3199, SA-11-6@c624a887, AG-13-42@a9a48286, SA-11 BR-2, NFR5-08; P-570 (1), P-571 (1)). This PR is **AUD-1c part 2: the checker**, on PF-14's job runner.
 * **`api/src/platform/audit/chain/checker.ts`**, `AuditChainChecker.run(mode)`:
   * **incremental** (queue `platform.audit.chain_check`, cron `*/30 * * * *` UTC): each chain from its last verified seq and hash (`aud_chain_check`). First it reads the line it stopped at again (the anchor: still there, same stored hash, its content still gives that hash); then only the newer lines, through part 1's `verifyChain`. A chain already known broken is left as it is until the weekly pass.
-  * **full** (queue `platform.audit.chain_full`, cron `17 3 * * 0` UTC, Sunday 03:17: Sample, the requirement says weekly but not when): every chain from seq 1.
+  * **full** (queue `platform.audit.chain_full`, cron `17 3 * * 0` UTC, Sunday 03:17: Sample, the requirement says weekly but not when): the same anchor read, then every chain from seq 1.
+  * **Which chains:** every chain with lines, plus every chain checked before whose lines are now all gone (a cut end from seq 1). A Sample chain whose demo workspace row is gone is left out (the reset's leftovers; never a page).
+  * **A cut end never heals** on a firm's chain or `platform`: a `head` break stays until someone looks, even if new lines take the old numbers.
+  * **Races:** a 30-minute run writes "intact" only over the row it started from (still intact, the same last seq), so a weekly pass's break written meanwhile is never overwritten. One chain that cannot be checked or saved is logged and counted broken; the run goes on and its metric is 0.
   * **Sample demo chains** (`sample:<workspace>`): an anchor gone or changed means the demo reset removed the chain (P-571 (1)), so the chain is read again from seq 1, never an alarm. A firm's chain and `platform` never restart: there, the anchor gone with the head below it is a break `head` (lines cut from the end), and the anchor changed is a break `hash` from that seq.
   * **Lines in no chain** (committed with the triggers off, part 1's `unsealedLines`) are the pseudo chain `unsealed`, with their count.
-  * **One alert per break:** `AlertPort.raise("audit_chain_break", { rule: "BR-2", firmId (a firm's chain only), entity: "audit_chain", entityKey: <chain key>, fromSeq, toSeq })`, no summary, detail or actor. The run that claims the break's first seq (`UPDATE … SET alerted_from = <from> WHERE alerted_from IS DISTINCT FROM <from>`) raises it; any other run at the same time finds it claimed. If the raise throws, the claim is undone and the run throws, so pg-boss retries it.
+  * **One alert per break:** `AlertPort.raise("audit_chain_break", { rule: "BR-2", firmId (a firm's chain only), entity: "audit_chain", entityKey: <chain key>, fromSeq, toSeq })`, no summary, detail or actor. The run that claims the break's first seq (`UPDATE … SET alerted_from = <from> WHERE alerted_from IS DISTINCT FROM <from>`) raises it; any other run at the same time finds it claimed. If the raise throws, the claim is undone and the run throws, so pg-boss retries it; the retry (a 30-minute run) raises a stored break no run has alerted yet. If the adapter does not raise it (its 5-minute repeat window), the claim is undone too and a later run raises it. Seq numbers past 2^53 are capped in the alert. Unsealed lines are claimed by their count, so more of them alert again.
   * **The heartbeat:** each completed run writes one embedded-metric line, metric `audit.chain_verify_ok` (1 or 0), dimension `ChainCheck` = the mode, with counts only (chains, lines read, broken). A failed run writes none. PF-23c alarms on its absence.
 * **Firm walls:** the two jobs run on their own declared bypass uses (`checker.bypass.ts`: `job:platform.audit.chain_check`, `job:platform.audit.chain_full`, audit `platform`, no route), which `asJob` finds; each run writes its one firm-less `platform.bypass` line, as the support queue does for a read that spans firms.
 * **`api/src/features/audit-chain.ts`** registers both handlers and both schedules on `PlatformJobs`.
@@ -35,14 +38,17 @@ Each line has a passing and a failing test in `tests/check_aud1c_checker.ts`, K0
 * **K8 (alert failure):** a throwing AlertPort makes the run throw, undo the claim and write no metric line; the retry raises it once.
 * **K9 (at once):** three full passes at the same moment raise exactly one alert for a new break.
 * **K10 (walls):** `xr_app` cannot read or update `aud_chain_check`; `xr_staff_bypass` (set from `xr_app`) reads it and cannot delete; the CHECK refuses a broken row with no range and a key that is no chain.
-* **K11 (the runner):** the feature registers both handlers and the two schedules (every 30 minutes, weekly, UTC); each job crosses the walls only on its own declared use (`job:<queue>`, audit platform, no route); a run as the job writes its one firm-less `platform.bypass` line.
+* **K12 (the breaker's round 1):** a firm chain whose lines are all deleted is still checked from its state (head, 1 to 4), one alert; a weekly pass's break written while a 30-minute run is under way is never overwritten with intact; a chain key the state table refuses does not stop the run (a later firm's break still alerted, metric 0); an alert the repeat window swallowed is not counted and the next run raises it.
+* **K11 (the runner):** the feature registers both handlers and the two schedules (every 30 minutes, weekly, UTC); each job crosses the walls only on its own declared use (`job:<queue>`, audit platform, no route); a run as the job writes its one firm-less `platform.bypass` line; on the app's own walled pool (`xr_app`, unscoped queries walled as in the API server) a run outside its use is refused and the full job on its use reads every chain.
+* Also from review round 1: K5 lines cut from a firm chain's end just before the weekly pass are found by it, and stay a break; K6 a gone demo workspace's leftover line is left out; K7 a second unsealed line alerts again; K8 the retry is a 30-minute run.
 
 Mutation: checker.ts's claim without `AND "alerted_from" IS DISTINCT FROM ${o.fromSeq}` -> K3 "raise nothing more", K4 "the next full pass raises nothing more", K7 "one alert over two runs" and K9 "exactly one alert between them" fail (24 passed, 4 failed; exit 1)
 Mutation: the anchor read compares only the stored hash (no recompute; the first draft) -> K5 "firm C's last verified line (its anchor) changed" fails (exit 1)
+Mutation: checker.ts as reviewed in round 1 (ec46ca444) -> K5 cut before the weekly pass and never heals, K6 leftover, K7 second batch, K8 retry, K12 B1, B4, B5 and both B8 fail (29 passed, 10 failed; exit 1)
 
 ## Checks
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_aud1c_checker.ts`: 28 passed, 0 failed, exit 0.
-* `run-suites.sh --only` (the suites this change reads; `--changed` selects ALL for a migration, so CI runs the rest): check_aud1c_chain 43/43, check_aud1c_checker 28/28, check_bypass_uses 52/52, check_pf12_walls 110/110, check_pf23_observability 100/100, check_pf23w_jobs_wired 31/31; exit 0.
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_aud1c_checker.ts`: 39 passed, 0 failed, exit 0 (head 9e4cfc1).
+* `run-suites.sh --only` (the suites this change reads; `--changed` selects ALL for a migration, so CI runs the rest): check_aud1c_chain 43/43, check_aud1c_checker 28/28 (at ec46ca4; 39/39 at 9e4cfc1), check_bypass_uses 52/52, check_pf12_walls 110/110, check_pf23_observability 100/100, check_pf23w_jobs_wired 31/31; exit 0.
 * `check-port-contracts.mjs`: 44 ports, 0 problems. eslint on the new files: clean. `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 415, the same as base. `module-cards.py pr`: exit 0 (items in `MODULE.rows/AUD-1c.md`).
 * No screen, no route: no walk at 1440 px (nothing a person sees changes; the integrity pill is AUD-4s-i).
 * Review: REVIEW_RESULT
@@ -58,11 +64,16 @@ Mutation: the anchor read compares only the stored hash (no recompute; the first
 ## Known limits
 * A line changed after a 30-minute run verified it, and not the one the run stopped at, waits for the weekly pass (by design of the row: incremental reads only new lines).
 * A chain rewritten from some line to its end with new hashes, before any run read it, is not seen by the chain alone (part 1's limit); AUD-2's daily write-once export holds hashes to compare.
-* A writer racing the demo reset can leave a lone line on the old Sample chain (part 1's breaker R2-m2): the next run reports that Sample chain broken and alerts once. Sample only; no firm or `platform` chain.
+* A demo reset that deletes and refills a Sample chain between one run's two reads of it can give one false `link` alert on that Sample chain (breaker B6). Sample only; no firm or `platform` chain.
+* Any bypass use (the shared `xr_staff_bypass` role) could rewrite `aud_chain_check` (breaker B9); delete and truncate are refused. A table only the checker can write needs its own role or a definer (a question for the Lead).
+* A Sample chain rewritten whole with recomputed hashes looks like a reset restart (breaker B10); that is P-571 (1)'s rule for Sample data.
+* Old Sample chains' state rows stay after each reset (one per reset; reviewer question e).
 * The alert's repeat memory in `LogAlerts` is per process; the once-only rule here is in the database, so it holds across processes and restarts.
 
 ## Questions
 * **Question for the tech lead:** rename the alert kind to `audit.chain_integrity_failure` (SA-11-6, Lead 61's ruling) now that the CDK alarms and the breach register use `audit_chain_break`? My recommendation: keep `audit_chain_break` (its rule `BR-2` and the breach register's words already say it is SA-11-6's chain-integrity failure); if the name must change, one small PR across `ports/alert.ts`, the CDK list, the breach register and the four suites.
+* **Question for the tech lead:** the alarm on a missing `audit.chain_verify_ok` (PF-23c; `deploy/cdk/README.md:67` names this PR for it) is not in this PR: the metric is written, the CDK alarm is not. Recommendation: one small CDK row (PF-23c) next to AUD-2c.
+* **Question for the tech lead:** the bypass use's audit is `platform` (one firm-less line per run) though the run reads every firm's lines; a per-firm line would grow the very chains it checks every 30 minutes. Recommendation: confirm, as Lead 1's ruling on #3155 for the support queue.
 * **Question for the tech lead:** part 2b (the two integrity routes, `chain.restarted`) as its own PR next, as in the Plan? Recommendation: yes, before AUD-4s-i.
 
 On the demo: nothing to click; the checker runs in the API every 30 minutes (its runs show as `job` log lines on queue `platform.audit.chain_check`).
