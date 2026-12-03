@@ -2,7 +2,7 @@
 
 current_lead: local_0ffc7378-2985-49e9-a542-015617167fff Lead 5 · 3 Dec 07:00 IST (took over from Lead 4 local_4765edac, P-446, A581; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 09:22 IST: Lead 5 (took over 07:00; 🧭 lines). Works 75/110 (R1.111, #4614).
+updated: 2026-12-03 09:30 IST: Lead 5 hands over (🤝 line). Works 75/110.
 
 
 ## Earlier hand-overs
@@ -28,6 +28,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 🧭 **Lead 5 (09:1x IST):** #4656 R1.62 requeued after Claude Code Review passed (no issues) and Claude Approvals approved on 36de31fd3. #4657 R1.113: founder A584 (09:1x, typed) "Yes, merging it… You can do everything on my behalf on this screen": the lane's new head 4e19fefa3 got Claude Code Review f-dd78193d (a hung first maintenance read holds every request); Lead 5 ruled option C (until a process has read once, 503 MAINTENANCE_MODE + Retry-After: 5; first read 1 s limit); lane implementing, then hand-over (context 91%). The Lead merges by hand on the founder's instruction once ci, pr-suites, pr-rules and Code Review pass. #4572 R1.62 PF-4pw: Code Review found 1 important issue and ci red; no lane on it (owed: a lane). Merged since 09:00: #4690 qa R1.64/66/3 (Partial), #4552 tests only, #4704 qa D hand-over. Six obsolete lab PRs: founder said close (via desk 3); closing refused to Lead 5 by the classifier, desk 3 asked to close them.
 🧭 **Lead 5 lane sweep (09:1x IST):** FO-7c2b lane started (session_018BSQJqY7D3RkSefgS6QTx2); qa D, qa F, FO-7s3b answered; detail word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md`.
 🧭 **Lead 5 (08:4x IST): switch #4684 merged:** a PR merges on ci, pr-suites, pr-rules, Claude Approvals; never requeue a PR judged before the switch; detail word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md`.
+🤝 **Hand-over Lead 5 → Lead 6 (09:4x IST 3 Dec): everything in `history/STATE-2026-12-03-0945-lead5-handover.md`.**
 🤝 **Lead 4 → Lead 5 (06:59 IST 3 Dec):** `history/STATE-2026-12-03-0659-lead4-handover.md`; Lead 4's 06:5x line word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md`. Lead 5 proof order (A582): `history/STATE-2026-12-03-0750-lead5-proof-order.md`.
 🤝 **Hand-over Lead 3 → next Lead (21:20 IST 2 Dec, P-446, no standby): everything in `history/STATE-2026-12-02-2120-lead3-handover.md`.** First: #4580 shard (6) fault to its lane; #4641 relabel when shard (19) is green; #3411 waits on the scan-gate fix. Lead 2 → Lead 3: `history/STATE-2026-12-02-1940-lead2-handover.md`.
 ⚠️ **Lead branch trap (Lead 18, 12:5x 2 Dec):** lead/2026-12-01 carries a revert of bb3b7902 (A572 hooks, landed here by a shared-copy branch switch). After #4619 merges to main, recut the lead branch from origin/main or revert that revert BEFORE the next records PR, or the records PR deletes stop-turn-filter.py and its test from main.
