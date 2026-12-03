@@ -37,6 +37,9 @@ R1.61 (Sign and pay by single-use link) and R1.57 (card payments) wait on one th
 * Events: `tests/fixtures/fo7c2b-stripe/` — **not recorded from Stripe** (docs.stripe.com blocked on the cloud network, 3 Dec); built from the `stripe` 23.1.0 types, each file says so. To be replaced by test-mode recordings in R1.57 part 5.
 * Live AI off; no network; **cost US$0**.
 
+## CI fix (Lead 6, 3 Dec)
+* CI on 14964aa31 failed two sweeps, both in `card/payments.ts`: `check_pf23m_log_calls` DW1 (the log line held the reason's words) and `check_case_feed` (the audit entity was a ternary). Now `recordCard` answers a fixed `code` with each refusal (`NOT_RECORDED_CODES` in `invoices/money.ts`) and the log line holds that code only; the audit write is two calls with literal entities. No behaviour change otherwise. `check_pf23m_log_calls` 15/0, `check_case_feed` 42/0 (both failed before), `check_fo7c2b_card_event` 43/0 twice, `check_fo7c_card_payments` 43/0, `check_fo7c_pay_link` 52/0; tsc no new errors.
+
 ## Review and break
 * Round 1 at cdaf9b448: reviewer **Changes** (2 Important: own sales told to refund; another currency → 500 forever), breaker **2 Major, 4 Minor** (the same two, plus a removed account → 500, card-shaped numbers through the words filter, a staff key blocking the card, an unreadable account's paid event lost silently, a missing intent → 500). All fixed in ad4e9da77, each with a pass and a fail test.
 * Round 2 at ad4e9da77: reviewer **Approve** (2 Nits), breaker **Approve** (3 Minor). All five fixed in c4e021efc with tests.

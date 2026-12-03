@@ -42,6 +42,9 @@ const lettered = (h: Letterhead) => ({ firmName: h.firmName, firmAddress: h.firm
 /** FO-7c part 2b: who records a card payment (the processor's confirmation; no staff). */
 export const CARD_ACTOR = "system:stripe-connect";
 export const NO_SUCH_INVOICE = "the payment names no invoice of this firm";
+/** Why a card payment was not booked, as a fixed code (logged; never the words). */
+export const NOT_RECORDED_CODES = ["bad_intent", "no_invoice", "bad_amount", "client_blocked", "draft", "currency", "deposit", "other_firm", "not_from_page"] as const;
+export type NotRecordedCode = (typeof NOT_RECORDED_CODES)[number];
 const idOf = (invoiceId: string) => (UUID.test(invoiceId) ? invoiceId.toLowerCase() : notFound("invoice"));
 
 export class InvoiceMoney {
@@ -135,25 +138,25 @@ export class InvoiceMoney {
    *  as an offline payment landed, or on a credited invoice) it is FO-7b's "extra", never fees earned (Lead 5 on #3633).
    *  What cannot be booked on this invoice (not one of this firm's issued invoices, another currency, a deposit invoice)
    *  answers `notRecorded` with the reason, and the caller writes it down for a person; nothing is written here then. */
-  async recordCard(tx: Tx, firm: string, invoiceId: string, card: { intentId: string; amountMinor: number; currency: string }): Promise<{ paymentId: string; replayed: boolean; dueAfterMinor: number | null; extraMinor: number | null } | { notRecorded: string }> {
+  async recordCard(tx: Tx, firm: string, invoiceId: string, card: { intentId: string; amountMinor: number; currency: string }): Promise<{ paymentId: string; replayed: boolean; dueAfterMinor: number | null; extraMinor: number | null } | { notRecorded: string; code: NotRecordedCode }> {
     const firmId = firmScope(firm).firmId, now = this.clock.now(), today = dayOf(now);
-    if (!/^pi_[A-Za-z0-9]{1,64}$/.test(card.intentId)) return { notRecorded: "the payment intent's id is malformed" };
+    if (!/^pi_[A-Za-z0-9]{1,64}$/.test(card.intentId)) return { notRecorded: "the payment intent's id is malformed", code: "bad_intent" };
     const had = async () => tx.moneyPayment.findFirst({ where: firmScope(firmId, { stripePaymentIntentId: card.intentId }), select: { id: true } });
     const was = await had();
     if (was) return { paymentId: was.id, replayed: true, dueAfterMinor: null, extraMinor: null };
-    if (typeof invoiceId !== "string" || !UUID.test(invoiceId)) return { notRecorded: NO_SUCH_INVOICE };
-    if (!Number.isSafeInteger(card.amountMinor) || card.amountMinor < 1 || card.amountMinor > MINOR_MAX) return { notRecorded: "the amount is not one an invoice payment can hold" };
+    if (typeof invoiceId !== "string" || !UUID.test(invoiceId)) return { notRecorded: NO_SUCH_INVOICE, code: "no_invoice" };
+    if (!Number.isSafeInteger(card.amountMinor) || card.amountMinor < 1 || card.amountMinor > MINOR_MAX) return { notRecorded: "the amount is not one an invoice payment can hold", code: "bad_amount" };
     const id = invoiceId.toLowerCase();
     const [found] = await tx.$queryRaw<{ ok: number }[]>`select 1 as ok from money_invoice where firm_id = ${firmId}::uuid and id = ${id}::uuid`;
-    if (!found) return { notRecorded: NO_SUCH_INVOICE };
+    if (!found) return { notRecorded: NO_SUCH_INVOICE, code: "no_invoice" };
     let inv: Locked;
-    try { inv = await this.lock(tx, firmId, id, "ALL"); } catch (e) { if (e instanceof HttpException) return { notRecorded: `the invoice's client cannot take a payment now (${(e.getResponse() as { code?: string })?.code ?? e.getStatus()})` }; throw e; }
+    try { inv = await this.lock(tx, firmId, id, "ALL"); } catch (e) { if (e instanceof HttpException) return { notRecorded: `the invoice's client cannot take a payment now (${(e.getResponse() as { code?: string })?.code ?? e.getStatus()})`, code: "client_blocked" }; throw e; }
     const again = await had();   // under the invoice's lock: the event and the poll at the same moment make one payment
     if (again) return { paymentId: again.id, replayed: true, dueAfterMinor: null, extraMinor: null };
-    if (!inv.issued) return { notRecorded: "the invoice is a draft" };
-    if (card.currency !== inv.currency) return { notRecorded: `the payment is in ${String(card.currency).slice(0, 3)}, the invoice in ${inv.currency}` };
+    if (!inv.issued) return { notRecorded: "the invoice is a draft", code: "draft" };
+    if (card.currency !== inv.currency) return { notRecorded: `the payment is in ${String(card.currency).slice(0, 3)}, the invoice in ${inv.currency}`, code: "currency" };
     const before = await this.facts(tx, firmId, id, today);
-    if (before.view.deposit) return { notRecorded: "the invoice is a deposit, which takes no card payment (card money goes into operating only)" };
+    if (before.view.deposit) return { notRecorded: "the invoice is a deposit, which takes no card payment (card money goes into operating only)", code: "deposit" };
     // Break round 1 (m2): a key a person already used (staff keys share the same characters) never blocks the card: the
     // next free `card:<intent>:<n>` is taken instead, under the invoice's lock.
     let key = `card:${card.intentId}`;

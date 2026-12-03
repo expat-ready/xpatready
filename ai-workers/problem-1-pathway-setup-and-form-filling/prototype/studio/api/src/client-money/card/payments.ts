@@ -21,7 +21,7 @@ import { firmScope } from "../../platform/firm-scope.ts";
 import { logPort } from "../../platform/observability/log.ts";
 import { MONEY, UUID } from "../invoices/drafts.ts";
 import { DECLINED } from "./failures.ts";
-import { CARD_ACTOR, NO_SUCH_INVOICE, type InvoiceMoney } from "../invoices/money.ts";
+import { CARD_ACTOR, NO_SUCH_INVOICE, type InvoiceMoney, type NotRecordedCode } from "../invoices/money.ts";
 import { RailAccountGone, RailNotOurs, type CardRail, type RailEvent, type RailIntent } from "./rail.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -70,11 +70,11 @@ export class CardPayments {
     // Review round 1 (I1): the firm's own sales on its own account (full dashboard) name neither: not ours, nothing written.
     if (!fromOurPage(intent)) return "not one of our pay pages: ignored";
     const named = String(intent.metadata.firm_id ?? "").toLowerCase();
-    if (named !== firmScope(firmId).firmId) return this.notRecorded(tx, firmId, intent, null, "the payment names another firm (or none); nothing was paid");   // DW4
+    if (named !== firmScope(firmId).firmId) return this.notRecorded(tx, firmId, intent, null, "the payment names another firm (or none); nothing was paid", "other_firm");   // DW4
     const invoiceId = String(intent.metadata.invoice_id ?? "");
     const r = await this.p.money.recordCard(tx, firmId, invoiceId, { intentId: intent.id, amountMinor: intent.amountMinor, currency: intent.currency });
     // The invoice is named on the line only when it is this firm's (never another firm's id on this firm's trail).
-    if ("notRecorded" in r) return this.notRecorded(tx, firmId, intent, r.notRecorded !== NO_SUCH_INVOICE && UUID.test(invoiceId) ? invoiceId.toLowerCase() : null, r.notRecorded);
+    if ("notRecorded" in r) return this.notRecorded(tx, firmId, intent, r.notRecorded !== NO_SUCH_INVOICE && UUID.test(invoiceId) ? invoiceId.toLowerCase() : null, r.notRecorded, r.code);
     if (r.replayed) return "already recorded: no second payment";
     after.push(async () => { await this.p.money.sendCardReceipt(firmId, r.paymentId); });
     return `recorded ${intent.currency} ${MONEY(intent.amountMinor)} from ${from}${r.extraMinor ? ` (${MONEY(r.extraMinor)} extra)` : ""}`;
@@ -108,13 +108,16 @@ export class CardPayments {
     return "the account cannot be read: written down";
   }
 
-  private async notRecorded(tx: Tx, firmId: string, intent: RailIntent, invoiceId: string | null, why: string): Promise<string> {
+  private async notRecorded(tx: Tx, firmId: string, intent: RailIntent, invoiceId: string | null, why: string, code: NotRecordedCode): Promise<string> {
     // Once per intent: the poll looks at the same intent every hour for three days.
     if (await tx.auditEvent.findFirst({ where: firmScope(firmId, { action: "payment.card_not_recorded", detail: { path: ["intentId"], equals: intent.id } }), select: { id: true } })) return `not recorded (already written down): ${why}`;
-    logPort.warn("card_payment_not_recorded", { firmId, intentId: intent.id, why });
-    await this.p.audit.record(tx, { firmId, actor: CARD_ACTOR, action: "payment.card_not_recorded", entity: invoiceId ? "money_invoice" : "money_payment_account", entityKey: invoiceId ?? firmScope(firmId).firmId,
-      summary: `A card payment of ${intent.currency} ${MONEY(intent.amountMinor)} was taken on this firm's account but not recorded: ${why}. Refund it from the payment account.`,
-      detail: { intentId: intent.id, why, amountMinor: intent.amountMinor, currency: intent.currency, ...(invoiceId ? { invoiceId } : {}) }, before: null, after: null });
+    // PF-23m DW1: the log line holds the fixed code, never the reason's words (those go on the audit line only).
+    logPort.warn("card_payment_not_recorded", { firmId, intentId: intent.id, code });
+    const summary = `A card payment of ${intent.currency} ${MONEY(intent.amountMinor)} was taken on this firm's account but not recorded: ${why}. Refund it from the payment account.`;
+    const detail = { intentId: intent.id, why, code, amountMinor: intent.amountMinor, currency: intent.currency };
+    // Two literal entities (check_case_feed reads each AuditPort write's entity as a literal).
+    if (invoiceId) await this.p.audit.record(tx, { firmId, actor: CARD_ACTOR, action: "payment.card_not_recorded", entity: "money_invoice", entityKey: invoiceId, summary, detail: { ...detail, invoiceId }, before: null, after: null });
+    else await this.p.audit.record(tx, { firmId, actor: CARD_ACTOR, action: "payment.card_not_recorded", entity: "money_payment_account", entityKey: firmScope(firmId).firmId, summary, detail, before: null, after: null });
     return `not recorded: ${why}`;
   }
 }
