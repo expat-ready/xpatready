@@ -19,7 +19,7 @@ export type Created = z.infer<typeof Created>;
 export const RequestView = z.object({
   id: z.string(), number: z.string().nullable(), status: z.enum(["Waiting", "Prepared", "Sent", "Part paid", "Paid", "Cancelled"]), amountMinor: z.number().int(), currency: z.string(),
   paidMinor: z.number().int(), purpose: z.string(), personId: z.string().nullable(), companyId: z.string().nullable(), caseId: z.string().nullable(), extraNote: z.string().optional(),
-  estimatedTaxMinor: z.number().int().nullable().optional(), totalMinor: z.number().int().optional(),   // FO-7s3r part 2: a prepared deposit request's (#3681)
+  estimatedTaxMinor: z.number().int().nullable().optional(), totalMinor: z.number().int().optional(), retainerVersionId: z.string().nullable().optional(),   // FO-7s3r part 2: a prepared deposit request's (#3681)
 }).passthrough();
 export type RequestView = z.infer<typeof RequestView>;
 /** FO-7s3r part 1: `GET …/trust/requests?party=person:<id>|company:<id>&case=&status=&pageSize=&after=`, newest first, at

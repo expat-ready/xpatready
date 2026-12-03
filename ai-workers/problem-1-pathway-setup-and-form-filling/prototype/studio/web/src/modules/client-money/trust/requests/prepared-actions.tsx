@@ -4,8 +4,11 @@
 // `PATCH …/trust/requests/:id` ({ amountMinor, estimatedTaxMinor }), and Don't send = `POST …/cancel` with a reason.
 // The words are the API's: a refusal's detail is shown as it is, Send refused for empty trust details (B7, code
 // NO_TRUST_DETAILS) adds a link to Getting paid, and a retainer no longer signed (R17, RETAINER_NOT_SIGNED) offers
-// Don't send. No rule lives here: an empty reason or a bad amount is sent and the API's words come back on the field.
-// Every answer refreshes the Money queries, so the row and the request page read again.
+// Don't send. An empty reason comes back from the API on the field; a typed amount that is not money is refused on the
+// field by the screen's one amount reader (centsOf, as every money dialog). Every answer refreshes the Money queries, so
+// the row and the request page read again. Review part 2 round 1, Important 1: a Send or Don't send ends the PREPARED
+// state, so this component goes with the row's actions; its answer is handed to the page (onDone), which keeps it and
+// moves focus to it.
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -18,9 +21,9 @@ const two = (minor: number) => (minor / 100).toFixed(2);
 /** The typed tax: 0 is a real estimated tax (centsOf refuses 0 for an amount). */
 const taxOf = (typed: string) => (/^\s*0+(\.0{1,2})?\s*$/.test(typed) ? { cents: 0 } : centsOf(typed));
 
-export function PreparedActions({ r, name, compact }: { r: PreparedRequest; name: string; compact?: boolean }) {
+export function PreparedActions({ r, name, compact, onDone }: { r: PreparedRequest; name: string; compact?: boolean; /** The page keeps and announces the answer. */ onDone: (words: string, moveFocus: boolean) => void }) {
   const qc = useQueryClient();
-  const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
   const [refused, setRefused] = React.useState<{ words: string; code?: string } | null>(null);
   const [editing, setEditing] = React.useState(false), [amount, setAmount] = React.useState(""), [tax, setTax] = React.useState("");
   const [amountErr, setAmountErr] = React.useState<string | null>(null), [taxErr, setTaxErr] = React.useState<string | null>(null), [editFailed, setEditFailed] = React.useState<string | null>(null);
@@ -28,7 +31,8 @@ export function PreparedActions({ r, name, compact }: { r: PreparedRequest; name
   const sending = React.useRef(false), editOpener = React.useRef<HTMLButtonElement>(null), stopOpener = React.useRef<HTMLButtonElement>(null), box = React.useRef<HTMLDivElement>(null);
   const what = `${name}'s deposit request`, total = money(r.amountMinor + (r.estimatedTaxMinor ?? 0), r.currency);
   const refresh = () => qc.invalidateQueries({ queryKey: ["fo", "money"] });
-  const tell = (s: string) => { setSaid(s); setRefused(null); requestAnimationFrame(() => box.current?.focus()); };
+  /** Send and Don't send end the PREPARED state (this goes): the page moves focus to the answer. Edit amount stays. */
+  const tell = (s: string, moveFocus = true) => { setRefused(null); onDone(s, moveFocus); };
   /** One call at a time per request (a double click sends once; the route refuses a second Send anyway). */
   const once = async (fn: () => Promise<void>) => {
     if (sending.current) return;
@@ -41,7 +45,6 @@ export function PreparedActions({ r, name, compact }: { r: PreparedRequest; name
       const a = await staffApi<{ number: string; email: string }>(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}/send`, { method: "POST", json: {} });
       tell(`Sent as ${a.number}: ${total}. ${emailWords(a.email, name)}.`);
     } catch (x) {
-      setSaid(null);
       setRefused(x instanceof StaffApiError ? { words: x.message, code: x.problem.code } : { words: "Not sent. Please try again." });
       requestAnimationFrame(() => box.current?.focus());
     }
@@ -53,9 +56,10 @@ export function PreparedActions({ r, name, compact }: { r: PreparedRequest; name
     if ("error" in a || "error" in t) { setAmountErr("error" in a ? a.error : null); setTaxErr("error" in t ? t.error : null); return; }
     void once(async () => {
       try {
-        await staffApi(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}`, { method: "PATCH", json: { amountMinor: a.cents, estimatedTaxMinor: t.cents } });
+        const v = await staffApi<{ changed?: boolean; totalMinor: number }>(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}`, { method: "PATCH", json: { amountMinor: a.cents, estimatedTaxMinor: t.cents } });
         setEditing(false);
-        tell(`Saved: ${money(a.cents, r.currency)} + ${money(t.cents, r.currency)} estimated tax = ${money(a.cents + t.cents, r.currency)}. Not sent yet.`);
+        if (v.changed === false) tell(`Nothing changed: ${what} stays ${money(a.cents, r.currency)} + ${money(t.cents, r.currency)} estimated tax. Not sent yet.`, false);
+        else tell(`Saved: ${money(a.cents, r.currency)} + ${money(t.cents, r.currency)} estimated tax = ${money(v.totalMinor ?? a.cents + t.cents, r.currency)}. Not sent yet.`, false);
       } catch (x) {
         const s = x instanceof StaffApiError ? x : null;
         setAmountErr(s?.field("amountMinor") ?? null); setTaxErr(s?.field("estimatedTaxMinor") ?? null);
@@ -86,7 +90,6 @@ export function PreparedActions({ r, name, compact }: { r: PreparedRequest; name
         <Button ref={stopOpener} size={compact ? "sm" : undefined} variant="outline" className="max-sm:h-11" disabled={busy} onClick={openStop} aria-label={`Don't send ${what}`} data-action="DONT_SEND">Don't send…</Button>
       </div>
       <div ref={box} tabIndex={-1} className="outline-none" aria-live="polite">
-        {said ? <p className="text-sm text-text-ok" data-prepared-said>{said}</p> : null}
         {refused ? (
           <Notice tone="warn" title="Not sent">
             <span data-prepared-refused={refused.code ?? "ERROR"}>{refused.words}</span>
@@ -114,4 +117,16 @@ export function PreparedActions({ r, name, compact }: { r: PreparedRequest; name
       </Dialog>
     </div>
   );
+}
+
+/** Review part 2 round 1, Important 1: the page keeps the last answer of PreparedActions in a polite status line and,
+ *  after Send or Don't send, moves focus to it, once now and once more when the refreshed request has been read (the
+ *  closing dialog or the row going would otherwise leave focus on the page's body). `readAt` is the read's update time. */
+export function useActionAnswer(readAt: number) {
+  const [said, setSaid] = React.useState<string | null>(null), box = React.useRef<HTMLDivElement>(null), pending = React.useRef<"said" | "read" | null>(null);
+  const onDone = React.useCallback((words: string, moveFocus: boolean) => { pending.current = moveFocus ? "said" : null; setSaid(words); }, []);
+  React.useEffect(() => { if (pending.current === "said") { box.current?.focus(); pending.current = "read"; } }, [said]);
+  React.useEffect(() => { if (pending.current === "read") { box.current?.focus(); pending.current = null; } }, [readAt]);
+  const line = <div ref={box} tabIndex={-1} role="status" className="outline-none">{said ? <p className="text-sm text-text-ok" data-prepared-said>{said}</p> : null}</div>;
+  return { onDone, line };
 }

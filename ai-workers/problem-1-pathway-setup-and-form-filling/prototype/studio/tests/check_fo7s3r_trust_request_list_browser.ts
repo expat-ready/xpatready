@@ -11,8 +11,12 @@
 //      nothing is stored;
 //   D  Don't send with no reason is refused in the API's words and it stays PREPARED / with a reason, Cancelled, no number;
 //   P  the request page offers the same three while PREPARED (and no "Cancel request…") / not to the Case Officer;
-//   K  keyboard only (Tab to Edit amount, Enter, type, Enter), axe-core 0 serious on the page, the dialogs and the request
-//      page at 1024 and 1440, no sideways scroll.
+//   R17 Send on a retainer no longer signed shows the API's words and offers Don't send, stays PREPARED / that Don't send
+//      with a reason cancels it, no number;
+//   A  (review part 2 round 1, Important 1) after Send or Don't send, on the list and on the request page, the answer
+//      stays once the row has refreshed and focus is on it (fails on dc5f87a63: the answer went with the row, focus on BODY);
+//   K  keyboard only (Tab to Edit amount, Enter, type, Enter); then one line (not a pass/fail pair): axe-core 0 serious
+//      on the page, the refusal, the dialogs and the request page at 1024 and 1440, no sideways scroll.
 // Requests are prepared by the app itself: a retainer sent and signed on paper through FO-5's routes (as j_60 does).
 // Stand-ins, said and not hidden: the firm's tax registration, province and trust details are written by SQL (Getting paid,
 // FO-7s1 part 3, is not a screen on main), as j_60 does. Sample firm and figures only (Ontario 13 %: Sample; Unconfirmed: no
@@ -98,10 +102,10 @@ const prepared = async (given: string) => {
   const q = sql(`select coalesce((select q.id::text from money_trust_request q join fo_retainer_version v on v.id = q.retainer_version_id where v.retainer_id = '${d.body?.id ?? randomUUID()}'), '')`);
   return { ...p, q };
 };
-const ada = await prepared("Ada"), ben = await prepared("Ben"), cy = await prepared("Cy");
+const ada = await prepared("Ada"), ben = await prepared("Ben"), cy = await prepared("Cy"), dee = await prepared("Dee");
 const state = (q: string) => sql(`select coalesce(number, 'none') || ':' || (sent_at is not null)::text || ':' || (cancelled_at is not null)::text || ':' || amount_minor || ':' || coalesce(estimated_tax_minor::text, '-') from money_trust_request where id = '${q}'`);
-ok("FO-7s3r p2 setup: trust Yes, tax registered (Ontario, Sample), trust details empty; a Case Officer holds agent/invoice:show and not agent/payment:record; Ada, Ben and Cy each have one PREPARED deposit request, CAD 1,000.00 + 130.00, no number",
-  coKeys === "agent/invoice:show" && ans.status === 200 && fo.failed.length === 0 && !!TPL && [ada, ben, cy].every((x) => !!x.q && state(x.q) === "none:false:false:100000:13000"), [coKeys, ans.status, TPL, state(ada.q), state(ben.q), state(cy.q)]);
+ok("FO-7s3r p2 setup: trust Yes, tax registered (Ontario, Sample), trust details empty; a Case Officer holds agent/invoice:show and not agent/payment:record; Ada, Ben, Cy and Dee each have one PREPARED deposit request, CAD 1,000.00 + 130.00, no number",
+  coKeys === "agent/invoice:show" && ans.status === 200 && fo.failed.length === 0 && !!TPL && [ada, ben, cy, dee].every((x) => !!x.q && state(x.q) === "none:false:false:100000:13000"), [coKeys, ans.status, TPL, state(ada.q), state(ben.q), state(cy.q)]);
 
 // ------------------------------------------------------------------------------------------------ the browser
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
@@ -126,6 +130,13 @@ const reach = async (p: Page, target: Locator, max = 120) => {
 const dialog = (p: Page) => p.locator('[role="dialog"]');
 const until = async (f: () => boolean | Promise<boolean>, ms = 10_000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 250))) if (await f()) return true; return false; };
 const axeAll: string[] = [];
+/** Review part 2 round 1, Important 1: the answer stays on the page after the refresh, and focus is on it. */
+const kept = async (p: Page, re: RegExp) => {
+  await p.waitForTimeout(1200);   // the refreshed read lands and the row's actions go
+  const line = (await p.locator("[data-prepared-said]").first().innerText().catch(() => "")).replace(/\s+/g, " ");
+  const focus = await p.evaluate(() => { const a = document.activeElement; return a?.getAttribute("role") === "status" && !!a.querySelector("[data-prepared-said]") ? "answer" : a?.tagName ?? "none"; });
+  return { ok: re.test(line) && focus === "answer", line, focus };
+};
 
 let failed = 0;
 try {
@@ -174,6 +185,8 @@ try {
   const num = state(ada.q).split(":")[0];
   ok("FO-7s3r p2 B7 pass (B5): with the trust details filled, Send numbers it and the row reads Sent with its DR- number and no actions",
     sentOk && (await rowText(po, ada.q)).includes(num) && await po.locator(`[data-prepared-actions="${ada.q}"]`).count() === 0, [state(ada.q), await rowText(po, ada.q)]);
+  const sentKept = await kept(po, new RegExp(`Sent as ${num}: CAD 1,356\\.00\\. Emailed to`));
+  ok("FO-7s3r p2 A pass (review round 1, Important 1): after Send the answer \"Sent as DR-…, emailed\" stays on the page once the row has refreshed, and focus is on it (never the page's body)", sentKept.ok, sentKept);
 
   // ---------------------------------------------------------------------------------------------- D: Don't send
   await partyPage(po, ben.pid);
@@ -188,6 +201,24 @@ try {
   const dontOk = await until(async () => state(ben.q) === "none:false:true:100000:13000" && /Cancelled/.test(await rowText(po, ben.q)));
   ok("FO-7s3r p2 D pass (R11): with a reason, the row reads Cancelled with no number, and no action is left on it",
     dontOk && /Deposit request \(not sent\)/.test(await rowText(po, ben.q)) && await po.locator(`[data-prepared-actions="${ben.q}"]`).count() === 0, [state(ben.q), await rowText(po, ben.q)]);
+  const dontKept = await kept(po, /^Not sent: .*cancelled, with no number/);
+  ok("FO-7s3r p2 A pass (review round 1, Important 1): after Don't send the answer stays on the page and focus is on it, not on the page's body", dontKept.ok, dontKept);
+
+  // ---------------------------------------------------------------------------------------------- R17: no longer signed
+  // Stand-in (as check_r160_deposit_send's contract case): Dee's retainer is withdrawn by SQL, the state R17 reads
+  // (AG-05's "Marked signed by mistake" has no route on main, gap G5).
+  sql(`set session_replication_role = replica; update fo_retainer set status = 'WITHDRAWN', withdrawn_reason = 'Sample: R17 check', withdrawn_at = now(), withdrawn_by = 'seed:FO-7s3r', offline_at = null, offline_reason = null, offline_by = null, offline_file_key = null, offline_file_sha256 = null where id = (select v.retainer_id from fo_retainer_version v join money_trust_request q on q.retainer_version_id = v.id where q.id = '${dee.q}')`);
+  await partyPage(po, dee.pid);
+  await acts(po, dee.q).filter({ hasText: /^Send$/ }).click();
+  const r17 = po.locator(`[data-prepared-actions="${dee.q}"] [data-prepared-refused]`);
+  await r17.waitFor({ timeout: 15_000 }).catch(() => {});
+  ok("FO-7s3r p2 R17 fail: Send on a retainer no longer signed shows the API's words and offers Don't send; the request stays PREPARED with no number",
+    /This retainer is no longer signed/.test(await r17.innerText().catch(() => "")) && await r17.getAttribute("data-prepared-refused").catch(() => null) === "RETAINER_NOT_SIGNED"
+    && await po.locator(`[data-prepared-actions="${dee.q}"] [data-refused-dont-send]`).count() === 1 && state(dee.q) === "none:false:false:100000:13000", [await r17.innerText().catch(() => ""), state(dee.q)]);
+  await po.locator(`[data-prepared-actions="${dee.q}"] [data-refused-dont-send]`).click();
+  await po.locator("[data-dont-send-reason]").fill("The retainer was withdrawn (Sample)"); await po.locator("[data-dont-send-submit]").click();
+  const r17Done = await until(async () => state(dee.q) === "none:false:true:100000:13000" && /Cancelled/.test(await rowText(po, dee.q)));
+  ok("FO-7s3r p2 R17 pass: the refusal's Don't send opens the reason dialog, and with a reason the request reads Cancelled with no number", r17Done, [state(dee.q), await rowText(po, dee.q)]);
 
   // ---------------------------------------------------------------------------------------------- P: the request page
   await requestPage(po, cy.q);
@@ -212,7 +243,14 @@ try {
   ok("FO-7s3r p2 K pass: keyboard only, Tab reaches Edit amount, Enter opens the dialog with focus in it, typing and Enter save CAD 1,100.00", reached && focusIn && kSaved, { reached, focusIn, state: state(cy.q) });
   axeAll.push(...(await serious(pk)).map((x) => `party-1024: ${x}`));
   const wide = await sideways(pk) || await sideways(po);
-  ok("FO-7s3r p2 K fail: axe-core finds no serious or critical issue on the page, the refusal, both dialogs and the request page (1024 and 1440), and nothing scrolls sideways",
+  // The request page's own Send (Cy, now CAD 1,100.00 + 130.00): its answer stays there too (review round 1, Important 1).
+  await requestPage(po, cy.q);
+  await acts(po, cy.q).filter({ hasText: /^Send$/ }).click();
+  await until(() => /^DR-\d+:true/.test(state(cy.q)), 15_000);
+  const pageKept = await kept(po, /^Sent as DR-\d+: CAD 1,230\.00\./);
+  ok("FO-7s3r p2 A pass (request page): after Send there, the answer stays once the page has read Sent, and focus is on it",
+    pageKept.ok && /Sent/.test(await po.locator("[data-request-status]").innerText()), pageKept);
+  ok("FO-7s3r p2 K (axe and widths): axe-core finds no serious or critical issue on the page, the refusal, both dialogs and the request page (1024 and 1440), and nothing scrolls sideways",
     axeAll.length === 0 && !wide, { axeAll, wide });
   ok("FO-7s3r p2 K: no script error on any page", errs.length === 0, errs.slice(0, 3));
 } catch (e) {

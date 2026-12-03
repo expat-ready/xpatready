@@ -23,7 +23,7 @@ import { MOVE_KEY, MoveToCase } from "./move-to-case";
 import { REFUND_KEY, RefundToClient } from "./refund-to-client";   // FO-7s3b part 1c
 import { TrustMoneyIn } from "./requests/actions";
 import { REQUEST_KEY, requestListPath, requestPath, RequestList, statusWords } from "./requests/contract";   // FO-7s3r part 2
-import { PreparedActions } from "./requests/prepared-actions";
+import { PreparedActions, useActionAnswer } from "./requests/prepared-actions";
 
 const NOT_TRACKED = "Not tracked yet";
 /** A negative trust figure is never bare (BR-3, DW7): red, with its label. */
@@ -85,10 +85,11 @@ function TrustRequests({ party, name }: { party: { kind: "person" | "company"; i
     queryFn: async ({ pageParam }) => RequestList.parse(await staffApi(requestListPath(party, pageParam))), getNextPageParam: (last) => last.next,
   });
   const failed = q.isError ? <Notice tone="danger" title={q.data ? "Could not load more requests" : "Could not load the trust requests"}><span data-requests-error>{q.error instanceof StaffApiError ? q.error.message : "Please try again."}</span></Notice> : null;
-  const rows = q.data?.pages.flatMap((p) => p.items) ?? [];
+  const rows = q.data?.pages.flatMap((p) => p.items) ?? [], answer = useActionAnswer(q.dataUpdatedAt);
   return (
     <div className="flex flex-col gap-3" data-trust-requests>
       <h3 className="text-base font-semibold">Trust requests</h3>
+      {answer.line}
       {!q.data ? failed ?? <Loading label="Loading the trust requests" rows={2} /> : !rows.length ? <p data-requests-empty className="text-sm text-text-muted">No trust requests for this client yet.</p> : (
         <Table label="Trust requests" head={["Request", "Status", "Amount", "Estimated tax", "Total due", "Paid", ...(acts ? ["Actions"] : [])]} headClass={[undefined, undefined, "hidden md:table-cell", "hidden md:table-cell", undefined, "hidden lg:table-cell", undefined]}>
           {rows.map((r) => {
@@ -102,7 +103,7 @@ function TrustRequests({ party, name }: { party: { kind: "person" | "company"; i
                 <td className="hidden whitespace-nowrap tabular-nums md:table-cell">{r.estimatedTaxMinor === null ? "—" : money(r.estimatedTaxMinor, r.currency)}</td>
                 <td className="whitespace-nowrap font-medium tabular-nums" data-request-total>{money(r.totalMinor, r.currency)}{r.estimatedTaxMinor ? <span className="block text-xs font-normal text-text-muted">incl. estimated tax</span> : null}</td>
                 <td className="hidden whitespace-nowrap tabular-nums lg:table-cell">{money(r.paidMinor, r.currency)}</td>
-                {acts ? <td>{r.status === "Prepared" ? <PreparedActions r={r} name={name} compact /> : null}</td> : null}
+                {acts ? <td>{r.status === "Prepared" ? <PreparedActions r={r} name={name} compact onDone={answer.onDone} /> : null}</td> : null}
               </tr>
             );
           })}
