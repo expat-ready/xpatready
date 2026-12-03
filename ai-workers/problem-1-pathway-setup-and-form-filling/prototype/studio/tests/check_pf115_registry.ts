@@ -26,6 +26,11 @@ const sqlOn = (db: string, q: string, user = "xr_studio") => execFileSync(join(B
 const sql = (q: string, user = "xr_studio") => sqlOn(DB, q, user);
 const refusedBySql = (q: string, like: RegExp, user = "xr_studio") => { try { sql(q, user); return false; } catch (e) { return like.test(String((e as { stderr?: unknown }).stderr ?? e)); } };
 
+// What the routes answer, as far as this check reads it (no explicit any: review n2).
+type SettingRow = { key: string; version: number; valid: boolean; canChange: boolean; value: unknown; versions: { version: number }[] };
+type Body = { code?: string; detail?: string; message?: string; token?: string; version?: number; revertOf?: number; on?: boolean;
+  fields?: Record<string, string | undefined>; settings?: SettingRow[]; current?: { version: number; value: unknown } };
+type Res = { status: number; body: Body };
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 800)}` : ""}`); };
 const call = async (base: string, method: string, path: string, o: { token?: string; body?: unknown } = {}) => {
@@ -39,7 +44,7 @@ const call = async (base: string, method: string, path: string, o: { token?: str
     o = { ...o, body: { ...(o.body as object), expectedVersion: Number(seen) } };
   }
   const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
-  const text = await r.text(); let body: any = text; try { body = JSON.parse(text); } catch { /* text */ }
+  const text = await r.text(); let body: Body = { detail: text }; try { body = JSON.parse(text) as Body; } catch { /* text */ }
   return { status: r.status, body };
 };
 
@@ -90,7 +95,7 @@ try {
   const D = "/api/system/platform-settings/staff.approved_email_domains", L = "/api/system/platform-settings/staff.auto_logout";
   const versions = (key: string) => sql(`select string_agg(version || '=' || value::text, ' | ' order by version) from plat_setting_version where key = '${key}'`);
   const lines = (outcome: string, route: string, staffId?: string) => Number(sql(`select count(*) from plat_system_audit where outcome = '${outcome}' and route = '${route}'${staffId ? ` and staff_id = '${staffId}'` : ""}`));
-  const field422 = (r: { status: number; body: any }, field: string) => r.status === 422 && typeof r.body?.fields?.[field] === "string";
+  const field422 = (r: Res, field: string) => r.status === 422 && typeof r.body?.fields?.[field] === "string";
 
   // ----------------------------------------------------------------- the seed: values and keys (after the migration)
   const v1Domains = versions("staff.approved_email_domains"), v1Logout = await settings.get("staff.auto_logout");
@@ -138,7 +143,7 @@ try {
   const viewed = await Promise.all([supportT, adminT].map((t) => call(base, "GET", "/api/system/platform-settings", { token: t })));
   const firmView = await call(base, "GET", "/api/system/platform-settings", { token: firmT });
   ok("PF-115 pass/fail (SA-12-27): Support and Admin (system/platform-config:view) read every setting with its versions newest first, read-only (canChange false); a firm's token cannot read them (403)",
-    viewed.every((r) => r.status === 200 && r.body.settings.length === 2 && r.body.settings[0].key === "staff.approved_email_domains" && r.body.settings[0].version === 2 && r.body.settings[0].versions.map((v: any) => v.version).join() === "2,1" && r.body.settings.every((s: any) => s.canChange === false))
+    viewed.every((r) => r.status === 200 && r.body.settings?.length === 2 && r.body.settings?.[0]?.key === "staff.approved_email_domains" && r.body.settings?.[0]?.version === 2 && r.body.settings?.[0]?.versions.map((v) => v.version).join() === "2,1" && r.body.settings?.every((s) => s.canChange === false))
     && firmView.status === 403, { viewed: viewed.map((r) => r.body), firm: firmView.status });
 
   // -------------------------------------------------------------------------------- the key's schema (422s)
@@ -198,7 +203,7 @@ try {
     && sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`) === "3", Object.fromEntries(Object.entries({ ...rv, rvStale }).map(([k, r]) => [k, [r.status, r.body?.code, r.body?.fields]])));
 
   // --------------------------------- one line per call, from the service's own refusals too (review I3; breaker M1, m1-m3, m5)
-  const audited = async (f: () => Promise<{ status: number; body: any }>) => {
+  const audited = async (f: () => Promise<Res>) => {
     const n0 = Number(sql(`select count(*) from plat_system_audit`)), r = await f(), n = Number(sql(`select count(*) from plat_system_audit`)) - n0;
     const got = n > 0 ? sql(`select string_agg(o, ',') from (select outcome || ':' || coalesce(code, '') as o from plat_system_audit order by at desc, id limit ${n}) x`) : "";
     return { status: r.status, code: r.body?.code, lines: got, fields: r.body?.fields };
@@ -234,17 +239,17 @@ try {
   const fixBack = await audited(() => call(base, "POST", `${L}/revert`, { token: ownerT3, body: { version: 1, reason: "Sample: back to go-live" } }));
   const toBad = await audited(() => call(base, "POST", `${L}/revert`, { token: ownerT3, body: { version: nBad, reason: "Sample" } }));
   ok("PF-115 fail (breaker m3, m4): the list flags a current value that fails its schema (valid false); reverting away from it works; reverting to it → 409 VERSION_NOT_VALID in words, one REFUSED line, nothing written",
-    flagged.body?.settings?.find((s: any) => s.key === "staff.auto_logout")?.valid === false && flagged.body?.settings?.find((s: any) => s.key === "staff.approved_email_domains")?.valid === true
+    flagged.body?.settings?.find((s) => s.key === "staff.auto_logout")?.valid === false && flagged.body?.settings?.find((s) => s.key === "staff.approved_email_domains")?.valid === true
     && fixBack.status === 200 && one(fixBack, "ALLOWED:") && toBad.status === 409 && toBad.code === "VERSION_NOT_VALID" && one(toBad, "REFUSED:VERSION_NOT_VALID")
-    && sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`) === String(nBad + 1), { flagged: flagged.body?.settings?.map((s: any) => [s.key, s.valid]), fixBack, toBad });
+    && sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`) === String(nBad + 1), { flagged: flagged.body?.settings?.map((s) => [s.key, s.valid]), fixBack, toBad });
   // Breaker m5: the actor is checked again inside the change's transaction (a role ended, or the person deactivated, since the guard).
   const OWNER2 = await staff("Owner2", ["platform-owner"]);
   const ctx = { staffId: OWNER2, name: "Sample Owner2", email: "owner2.pf115@expatready.example", roles: ["platform-owner"], keys: ["system/platform-config:manage", "system/platform-config:view"], authTime: Math.floor(clock.now() / 1000), via: "local" as const };
   const lineFor = { staff: { staffId: OWNER2, name: "Sample Owner2" }, method: "PUT", route: "/api/system/platform-settings/:key", target: { key: "staff.approved_email_domains" }, reason: "Sample: after the role ended", device: null };
   sql(`update plat_system_role_grant set ended_at = now() where staff_id = '${OWNER2}'`);
-  const roleGone = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], expectedVersion: Number(sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`)), reason: "x" }).then(() => "written", (e) => String((e as any)?.response?.code));
+  const roleGone = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], expectedVersion: Number(sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`)), reason: "x" }).then(() => "written", (e) => String((e as { response?: { code?: string } })?.response?.code));
   sql(`insert into plat_system_role_grant (id, staff_id, role_code) values (gen_random_uuid(), '${OWNER2}', 'platform-owner'); update plat_system_staff set status = 'DEACTIVATED' where id = '${OWNER2}'`);
-  const deactivated = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], expectedVersion: Number(sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`)), reason: "x" }).then(() => "written", (e) => String((e as any)?.response?.code));
+  const deactivated = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], expectedVersion: Number(sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`)), reason: "x" }).then(() => "written", (e) => String((e as { response?: { code?: string } })?.response?.code));
   ok("PF-115 fail (breaker m5): an Owner whose role ended, or who was deactivated, after the guard let the call in is refused inside the transaction (MISSING_PERMISSION, SESSION_REVOKED); nothing written",
     roleGone === "MISSING_PERMISSION" && deactivated === "SESSION_REVOKED" && sql(`select count(*) from plat_setting_version where key = 'staff.approved_email_domains' and value ? 'expatready.net'`) === "0", { roleGone, deactivated });
 
