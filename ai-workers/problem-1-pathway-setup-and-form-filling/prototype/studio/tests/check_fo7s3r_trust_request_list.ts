@@ -192,6 +192,38 @@ try {
     noParty.status === 422 && JSON.stringify(noParty.body).includes("party") && badParty.status === 422 && JSON.stringify(badParty.body).includes("party") && badCase.status === 422 && JSON.stringify(badCase.body).includes("case"), { noParty: noParty.body, badParty: badParty.body, badCase: badCase.body });
   const caseless = await list(tR, `party=person:${ada.person.id}&case=${randomUUID()}`);
   ok("FO-7s3r 5 pass: case=<id> keeps the requests on that case only (Ada's have none: an empty page)", caseless.status === 200 && (caseless.body?.items as Item[]).length === 0, caseless.body);
+
+  // ------------------------------------------------------------- 5b: the guards (review part 1 round 1, Nit 2)
+  const twice = await list(tR, `party=person:${ada.person.id}&party=person:${ben.person.id}`);
+  ok("FO-7s3r 5 fail: party given twice is a 422 naming party (never the first or the last silently)", twice.status === 422 && JSON.stringify(twice.body).includes("party"), twice.body);
+  const off = await call(tR, "PUT", "/answer", { answer: "NO" });
+  const whileOff = await list(tR, `party=person:${ada.person.id}`);
+  const on = await call(tR, "PUT", "/answer", { answer: "YES" });
+  const whileOn = await list(tR, `party=person:${ada.person.id}`);
+  ok("FO-7s3r 2 fail (AG-6-59 r4): while trust does not show (No, nothing held) the list is a 404, as every trust read / Yes again: 200",
+    off.status === 200 && whileOff.status === 404 && on.status === 200 && whileOn.status === 200, { off: off.status, whileOff, on: on.status, whileOn: whileOn.status });
+
+  // ------------------------------------------------------------- 6: every status word as the one-request read says it (review part 1 round 1, Important 1)
+  const deposit = async (rid: string, amountMinor: number, key: string) => call(tR, "POST", "/deposits", { personId: ada.person.id, trustRequestId: rid, method: "E_TRANSFER", amountMinor, currency: "CAD", reference: `FO-7s3r ${key}`, idempotencyKey: `fo7s3r-${key}-${process.pid}` });
+  const sendPrep = await call(tR, "POST", `/requests/${prepId}/send`, {});
+  const d1 = await deposit(sentReq.body?.id, 20000, "part"), d2 = await deposit(prepId, 100000, "amount-only");
+  sql(`update money_payment_settings set trust_details = null where firm_id = '${A}'`);
+  const waitReq = await call(tR, "POST", "/requests", { personId: ada.person.id, amountMinor: 40000, currency: "CAD", purpose: "Saved unsent (Sample)" });
+  sql(`update money_payment_settings set trust_details = 'Trust account (Sample FO-7s3r): transit 00011, institution 001, account 1234567' where firm_id = '${A}'`);
+  ok("FO-7s3r 6 setup: the prepared request sent; 200.00 paid on the 500.00 request; exactly 1,000.00 (the amount, not the tax) paid on the 1,130.00 one; one request saved unsent",
+    sendPrep.status === 200 && [d1, d2].every((d) => d.status === 201) && waitReq.status === 201 && waitReq.body?.number === null, { sendPrep: sendPrep.status, d1: d1.body, d2: d2.body, waitReq: waitReq.body });
+  const statusOf = async () => { const l = ((await list(tR, `party=person:${ada.person.id}`)).body?.items ?? []) as Item[]; return Promise.all(l.map(async (i) => ({ id: i.id, list: i.status, read: (await call(tR, "GET", `/requests/${i.id}`)).body?.status, paid: i.paidMinor, total: i.totalMinor }))); };
+  const s1 = await statusOf(), of1 = (id: string) => s1.find((x) => x.id === id);
+  ok("FO-7s3r 6 pass: Waiting, Sent-then-Part paid, tax-inclusive Part paid and Cancelled: each listed status is the one-request read's",
+    s1.length === 4 && s1.every((x) => x.list === x.read) && of1(waitReq.body?.id)?.list === "Waiting" && of1(sentReq.body?.id)?.list === "Part paid" && of1(prepId)?.list === "Part paid" && of1(cancelReq.body?.id)?.list === "Cancelled", s1);
+  ok("FO-7s3r 6 fail: paying exactly the amount of a request with estimated tax is not Paid (total due is 1,130.00, paid 1,000.00)", of1(prepId)?.list === "Part paid" && of1(prepId)?.paid === 100000 && of1(prepId)?.total === 113000, of1(prepId));
+  const d3 = await deposit(prepId, 13000, "tax"), d4 = await deposit(sentReq.body?.id, 30000, "rest");
+  const s2 = await statusOf(), of2 = (id: string) => s2.find((x) => x.id === id);
+  ok("FO-7s3r 6 pass: with the estimated tax paid too, and the rest of the 500.00, both read Paid, as the read says",
+    d3.status === 201 && d4.status === 201 && s2.every((x) => x.list === x.read) && of2(prepId)?.list === "Paid" && of2(sentReq.body?.id)?.list === "Paid", s2);
+  const pp = await list(tR, `party=person:${ada.person.id}&status=Part%20paid`), paidF = await list(tR, `party=person:${ada.person.id}&status=Paid`), waitF = await list(tR, `party=person:${ada.person.id}&status=Waiting`);
+  ok("FO-7s3r 6 pass: the Paid filter lists exactly the two paid requests, Waiting the unsent one, and Part paid none now",
+    (paidF.body?.items as Item[]).map((i) => i.id).sort().join(",") === [prepId, sentReq.body?.id].sort().join(",") && (waitF.body?.items as Item[]).map((i) => i.id).join(",") === waitReq.body?.id && (pp.body?.items as Item[]).length === 0, { paid: paidF.body, wait: waitF.body, pp: pp.body });
 } catch (e) {
   fail++;
   console.log(`FAIL  FO-7s3r: the check stopped — ${String((e as Error)?.stack ?? e).slice(0, 1500)}`);
