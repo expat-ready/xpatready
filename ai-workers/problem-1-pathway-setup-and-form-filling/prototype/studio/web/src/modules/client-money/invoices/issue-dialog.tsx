@@ -78,7 +78,7 @@ export function IssueDialog({ open, onOpenChange, invoiceId, currency, totalMino
       if (clear) mark(false);
     } catch { mark(true); } finally { setChecking(false); }
   };
-  reopened.current = () => check(false);
+  React.useEffect(() => { reopened.current = () => check(false); });   // the open effect reads the invoice through this (review I2)
 
   const issue = async (answer?: "UNCLEARED") => {
     if (sending.current || unsure || checking) return;   // Copilot (a): never a second issue while the first is unknown
