@@ -16,6 +16,14 @@
 # minus "claude/", "/" -> "-") if present, text and under 60 KB; else the branch's commit messages (in a text block) plus
 # the "Done when:" and "Duplicate check:" lines of their bodies (their text in inline code), so no @-mention notifies
 # anyone and no "closes #n" closes anything. The body file is the lane's own words, used as written.
+# Builder lanes (3 Dec 2026: a cloud builder's PR call is refused too; a desk opened ten by hand). When rule 1 or 2
+# does not hold (any other subject, app code, tools), the same run opens a DRAFT PR, when and only when the commit holds
+# the branch's own body file, product/qa/reviews/<branch, "/" -> "-">.pr-body.md (claude/runtime-x ->
+# claude-runtime-x.pr-body.md): a regular text file, not empty, under 60 KB. No such file: no PR, said why (nothing is
+# built from commit messages here). Rules 3 and 4 hold as for qa. Title = the file's first line when it reads
+# "Title: <words>" (that line and the blank line after it leave the body), else the newest commit's subject (cut to 256).
+# Body = the rest of the file, the lane's own words, as written. A draft: no full check and no paid review starts until
+# someone marks it ready. Nothing of the branch is run: its file is read as data, through git at $SHA.
 # It never labels and never approves (P-277: reviewer line, then label). An App token's PR starts the PR's checks.
 #   REPO=owner/name BRANCH=claude/x SHA=<sha> [BASE=main] GH_TOKEN=<token> bash product/tools/qa-pr-opener.sh
 # Needs git (a checkout with origin/<BASE> and $SHA fetched), gh, jq. It never prints the token. Tested by
@@ -32,7 +40,8 @@ case "$BRANCH" in claude/*) ;; *) skip "branch $BRANCH is not claude/**";; esac
 # force-pushed or deleted before this run fetched: the newer push has its own run, and a deleted branch needs no PR
 git cat-file -e "$SHA^{commit}" 2>/dev/null || skip "commit $SHA is no longer on the branch (force-pushed or deleted)"
 subject=$(git log -1 --format=%s "$SHA") || { echo "qa-pr-opener: commit $SHA not readable"; exit 1; }
-case "$subject" in qa:*[![:space:]]*) ;; *) skip "newest commit subject does not start with 'qa:' and a summary ($subject)";; esac
+notqa=""   # why this is not a qa PR; then only the builder rule (a draft from the branch's body file) can open one
+case "$subject" in qa:*[![:space:]]*) ;; *) notqa="newest commit subject does not start with 'qa:' and a summary ($subject)";; esac
 
 git rev-parse -q --verify "origin/$BASE^{commit}" >/dev/null || { echo "qa-pr-opener: origin/$BASE not fetched"; exit 1; }
 git diff --raw --no-renames -z "origin/$BASE...$SHA" > "$TMP/qa-pr-diff" || { echo "qa-pr-opener: diff against origin/$BASE failed"; exit 1; }
@@ -40,12 +49,33 @@ git diff --raw --no-renames -z "origin/$BASE...$SHA" > "$TMP/qa-pr-diff" || { ec
 # --raw -z: ":<old mode> <new mode> <old sha> <new sha> <status>" NUL "<path>" NUL, per file
 while IFS= read -r -d '' meta && IFS= read -r -d '' f; do
   read -r om nm _ <<< "${meta#:}"
-  case "$om $nm" in *120000*|*160000*) skip "a symlink or submodule: $f";; esac
+  [ -z "$notqa" ] || break
+  case "$om $nm" in *120000*|*160000*) notqa="a symlink or submodule: $f";; esac
   case "$f" in
     "$P/product/qa/"*|"$P/product/state/"*|"$P/prototype/studio/tests/"*) ;;
-    *) skip "touches a path outside qa records and tests: $f";;
+    *) [ -n "$notqa" ] || notqa="touches a path outside qa records and tests: $f";;
   esac
 done < "$TMP/qa-pr-diff"
+
+draft=false; title=$subject
+if [ -n "$notqa" ]; then   # the builder rule
+  bfile="$P/product/qa/reviews/${BRANCH//\//-}.pr-body.md"
+  case "$(git ls-tree "$SHA" -- "$bfile" 2>/dev/null)" in
+    "100644 blob "*|"100755 blob "*) ;;
+    *) skip "$notqa; and not a builder draft: no body file $bfile at the commit";;
+  esac
+  git show "$SHA:$bfile" > "$TMP/qa-pr-bfile" || { echo "qa-pr-opener: $bfile could not be read (blob fetch)"; exit 1; }
+  tr -d '\000' < "$TMP/qa-pr-bfile" | cmp -s - "$TMP/qa-pr-bfile" || skip "$notqa; and not a builder draft: $bfile is not text"
+  [ "$(wc -c < "$TMP/qa-pr-bfile")" -le 60000 ] || skip "$notqa; and not a builder draft: $bfile is over 60 KB"
+  IFS= read -r first < "$TMP/qa-pr-bfile" || true
+  if [[ "$first" =~ ^Title:[[:space:]]*([^[:space:]].*)$ ]]; then
+    title=${BASH_REMATCH[1]}; title=${title%$'\r'}
+    awk 'NR == 1 {next} NR == 2 && $0 ~ /^[[:space:]]*$/ {next} {print}' "$TMP/qa-pr-bfile" > "$TMP/qa-pr-bfile.rest" && mv "$TMP/qa-pr-bfile.rest" "$TMP/qa-pr-bfile"
+  fi
+  grep -q '[^[:space:]]' "$TMP/qa-pr-bfile" || skip "$notqa; and not a builder draft: $bfile is empty"
+  [ -n "$title" ] || skip "not a builder draft: no title (no 'Title:' line in $bfile and an empty commit subject)"
+  draft=true
+fi
 
 owner=${REPO%%/*}
 prs=$(gh api -X GET "repos/$REPO/pulls" -f state=all -f head="$owner:$BRANCH" -f per_page=100 \
@@ -56,7 +86,8 @@ prs=$(gh api -X GET "repos/$REPO/pulls" -f state=all -f head="$owner:$BRANCH" -f
 slug=${BRANCH#claude/}; slug=${slug//\//-}
 bodyfile="$P/product/qa/pr-body/$slug.md"
 : > "$TMP/qa-pr-body"
-if git cat-file -e "$SHA:$bodyfile" 2>/dev/null; then
+if [ "$draft" = true ]; then bodyfile=$bfile; cp "$TMP/qa-pr-bfile" "$TMP/qa-pr-body" || { echo "qa-pr-opener: could not copy the body"; exit 1; }
+elif git cat-file -e "$SHA:$bodyfile" 2>/dev/null; then
   git show "$SHA:$bodyfile" > "$TMP/qa-pr-body" || { echo "qa-pr-opener: $bodyfile could not be read (blob fetch); using the commit messages"; : > "$TMP/qa-pr-body"; }
   if ! tr -d '\000' < "$TMP/qa-pr-body" | cmp -s - "$TMP/qa-pr-body"; then echo "qa-pr-opener: $bodyfile is not text; using the commit messages"; : > "$TMP/qa-pr-body"
   elif [ "$(wc -c < "$TMP/qa-pr-body")" -gt 60000 ]; then echo "qa-pr-opener: $bodyfile is over 60 KB; using the commit messages"; : > "$TMP/qa-pr-body"
@@ -79,7 +110,8 @@ else
     done
   } > "$TMP/qa-pr-body"
 fi
-printf '\n<!-- Opened by qa-pr-opener.yml from %s (body: %s). No label, no approval (P-277). -->\n' "$SHA" "$src" >> "$TMP/qa-pr-body"
+note=""; [ "$draft" = true ] && note=" A draft, for a builder lane's branch."
+printf '\n<!-- Opened by qa-pr-opener.yml from %s (body: %s). No label, no approval (P-277).%s -->\n' "$SHA" "$src" "$note" >> "$TMP/qa-pr-body"
 
 ref=$(jq -rn --arg b "$BRANCH" '$b | split("/") | map(@uri) | join("/")')
 if ! tip=$(gh api "repos/$REPO/git/ref/heads/$ref" --jq .object.sha 2>"$TMP/qa-pr-tip.err"); then
@@ -88,8 +120,8 @@ if ! tip=$(gh api "repos/$REPO/git/ref/heads/$ref" --jq .object.sha 2>"$TMP/qa-p
 fi
 [ "$tip" = "$SHA" ] || skip "the branch has moved on from $SHA (now $tip); the newer push has its own run"
 
-jq -n --arg t "${subject:0:256}" --arg h "$BRANCH" --arg b "$BASE" --rawfile body "$TMP/qa-pr-body" \
-  '{title: $t, head: $h, base: $b, body: $body}' > "$TMP/qa-pr.json" || { echo "qa-pr-opener: could not build the request"; exit 1; }
+jq -n --arg t "${title:0:256}" --arg h "$BRANCH" --arg b "$BASE" --rawfile body "$TMP/qa-pr-body" --argjson draft "$draft" \
+  '{title: $t, head: $h, base: $b, body: $body} + (if $draft then {draft: true} else {} end)' > "$TMP/qa-pr.json" || { echo "qa-pr-opener: could not build the request"; exit 1; }
 if out=$(gh api -X POST "repos/$REPO/pulls" --input "$TMP/qa-pr.json" --jq '"#\(.number) \(.html_url)"' 2>&1); then
   echo "qa-pr-opener: opened $out"
 else

@@ -3,6 +3,9 @@
 # runs MAIN's copy of its file and script with the qa PR opener App's token. This file runs the pushed branch's copy, so
 # it holds no write scope and names no secret (write-token.py W0-W5). Its test job runs the opener's fixtures on a PR
 # that changes the opener.
+# Builder lanes too (3 Dec 2026; no new workflow): a builder branch gets a DRAFT PR when it carries its body file,
+# product/qa/reviews/<branch, "/" -> "-">.pr-body.md. That file sits under product/qa/, so the push that adds or changes
+# it passes the paths filter below; a push that touches none of these paths starts nothing.
 name: qa-pr-trigger
 on:
   push:

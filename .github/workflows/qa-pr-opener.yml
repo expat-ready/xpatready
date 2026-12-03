@@ -3,6 +3,11 @@
 # finishes for a push to claude/**, this opens the PR if the newest commit subject starts with "qa:", the branch touches
 # only qa records, state records or studio tests, and it has no PR yet. Rules: product/tools/qa-pr-opener.sh (tested by
 # check-qa-pr-opener.sh). It never labels and never approves (P-277).
+# Builder lanes (3 Dec 2026: a cloud builder's own PR call is refused as well): any other claude/** push that reaches
+# this run opens a DRAFT PR into main when, and only when, the pushed commit holds the branch's body file
+# product/qa/reviews/<branch, "/" -> "-">.pr-body.md (claude/runtime-x -> claude-runtime-x.pr-body.md). Title: the
+# file's first line if it reads "Title: <words>", else the newest commit's subject. No file, or a PR already there: no
+# PR. Other prefixes (mergify/, dependabot/, lead/) never reach this job: the filter below is claude/** only.
 # Why workflow_run: GitHub runs the DEFAULT BRANCH's copy of this file, so no branch can change this job or its script
 # (write-token.py: a push workflow runs the branch's own copy). The branch is read only as data, through git at the
 # pushed commit. The KEY is only as safe as where it is stored: a repository secret reaches every workflow a writer
