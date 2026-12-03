@@ -81,8 +81,8 @@ const { channelsOf } = await import("../api/src/platform/messages/send/channels.
 const { Messages } = await import("../api/src/platform/messages/send/messages.ts");
 const { MESSAGE_PORT } = await import("../api/src/features/platform-messages.ts");
 const feature = (await import("../api/src/features/platform-maintenance.ts")).default;
-const { MaintenanceGuard, closedDuringMaintenance } = await import("../api/src/platform/maintenance/guard.ts");
-const { MaintenanceCache, OFF, OUT_FORGET_MS, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY } = await import("../api/src/platform/maintenance/state.ts");
+const { MaintenanceGuard, closedDuringMaintenance, maintenanceGuard, UNKNOWN_RETRY_S } = await import("../api/src/platform/maintenance/guard.ts");
+const { MaintenanceCache, OFF, UNKNOWN, OUT_FORGET_MS, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY } = await import("../api/src/platform/maintenance/state.ts");
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
 wallUnscopedQueries();
 const apps: { close(): Promise<void> }[] = [];
@@ -202,10 +202,10 @@ try {
   const first = await cache.get(); fails = true; t += REFRESH_MS;
   const kept = await cache.get(); t += REFRESH_MS;
   const keptAgain = await cache.get();
-  const fresh0 = new MaintenanceCache(async () => { throw new Error("connection refused"); }, () => 0);
-  const none = await fresh0.get();
+  let f0Reads = 0; const fresh0 = new MaintenanceCache(async () => { f0Reads++; throw new Error("connection refused"); }, () => 0);
+  const none = await fresh0.get(), noneAgain = await fresh0.get();
   const many = new MaintenanceCache(async () => { reads++; await new Promise((r) => setTimeout(r, 20)); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => 0);
-  const before = reads; const together = (await Promise.all([many.get(), many.get(), many.get()])).map((v) => v.on);
+  const before = reads; const together = (await Promise.all([many.get(), many.get(), many.get()])).map((v) => v.on && !v.unknown);
   let resolveSlow: (v: { on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: Date | null }) => void = () => undefined;
   const slowT = 0;
   const slow = new MaintenanceCache(() => new Promise((r) => { resolveSlow = r; }), () => slowT, 1000);
@@ -216,11 +216,20 @@ try {
   await hung.get(); hangT = REFRESH_MS; const t0 = Date.now(), hungOn = await Promise.race([hung.get(), new Promise<{ on: false }>((r) => setTimeout(() => r({ on: false }), 1000))]), waited = Date.now() - t0;   // a read with no time limit would wait here for ever: it fails after 1 s
   hangT += REFRESH_MS; const hungAgain = await hung.get(); hangT += REFRESH_MS; await hung.get();
   const readsWhileOut = hangReads; hangT = REFRESH_MS + OUT_FORGET_MS; await Promise.race([hung.get(), new Promise((r) => setTimeout(r, 200))]); const readsAfterForget = hangReads;
-  ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers off; concurrent callers share one read and all get its answer, on (review R2-I1: a fresh process never answers off before its first read); a read that hangs counts as failed after its time limit (the last value, at once) and no second read starts while it is still out (breaker M1), for at most OUT_FORGET_MS (review R2-N2, breaker n2); a read that started before a change made here cannot undo it (review Nit 1)",
-    first.on && kept.on && keptAgain.on && kept.messageFr === FR && !none.on && reads - before === 1 && together.join() === "true,true,true" && readsWhileOut === 2 && readsAfterForget === 3 && hungOn.on && waited < 1000 && hungAgain.on && afterRace.on, { first, kept, keptAgain, none, reads, together, readsWhileOut, readsAfterForget, hungOn, waited, hungAgain, hangReads, afterRace });
+  ok("PF-113 MM6 fail: a failed read keeps the last value read (on stays on, twice), never opens or closes every route; before any read worked it answers closed (UNKNOWN) and asks again on the next request (two reads, Lead 5 option C); concurrent callers share one read and all get its answer, on (review R2-I1: a fresh process never answers off before its first read); a read that hangs counts as failed after its time limit (the last value, at once) and no second read starts while it is still out (breaker M1), for at most OUT_FORGET_MS (review R2-N2, breaker n2); a read that started before a change made here cannot undo it (review Nit 1)",
+    first.on && kept.on && keptAgain.on && kept.messageFr === FR && reads - before === 1 && together.join() === "true,true,true" && readsWhileOut === 2 && readsAfterForget === 3 && hungOn.on && waited < 1000 && hungAgain.on && afterRace.on && none.on && none.unknown === true && noneAgain.unknown === true && f0Reads === 2, { f0Reads, noneUnknown: none.unknown, noneAgain: noneAgain.unknown, reads, together, readsWhileOut, readsAfterForget, hungOn: hungOn.on, waited, hungAgain: hungAgain.on, hangReads, afterRace: afterRace.on, first: first.on, kept: kept.on, keptAgain: keptAgain.on });
   // Review f-22eafd59: a fresh process's first read that answers late, or fails, never serves "off" for REFRESH_MS.
   let lateReads = 0; const late = new MaintenanceCache(async () => { lateReads++; await new Promise((r) => setTimeout(r, 150)); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => 0, 50);
-  const lateFirst = await late.get();
+  const lt0 = Date.now(), lateFirst = await Promise.race([late.get(), new Promise<{ on: false; unknown?: true }>((r) => setTimeout(() => r({ on: false }), 1000))]), lateWaited = Date.now() - lt0, lateWhileOut = await late.get();
+  await new Promise((r) => setTimeout(r, 200)); const lateAfter = await late.get();
+  // A first read that hangs: closed within its time limit, no second read while it is out, a new one after OUT_FORGET_MS.
+  let ht = 0, hReads = 0; const hang0 = new MaintenanceCache(async () => { hReads++; return new Promise<never>(() => undefined); }, () => ht, 50);
+  const h0 = Date.now(), hangFirst = await Promise.race([hang0.get(), new Promise<{ on: false }>((r) => setTimeout(() => r({ on: false }), 1000))]), hangWaited = Date.now() - h0;
+  ht = REFRESH_MS; const hangNext = await Promise.race([hang0.get(), new Promise<{ on: false; unknown?: true }>((r) => setTimeout(() => r({ on: false }), 1000))]); const hReadsOut = hReads; ht = OUT_FORGET_MS; await Promise.race([hang0.get(), new Promise((r) => setTimeout(r, 200))]); const hReadsAfter = hReads;
+  // The guard on an unknown state: 503 MAINTENANCE_MODE with Retry-After 5 (a fake response, the guard alone).
+  const seen: Record<string, string> = {}; let gStatus = 0, gBody: unknown = null, passed = false;
+  const fakeRes = { setHeader: (k: string, v: string) => { seen[k] = v; }, status(s: number) { gStatus = s; return this; }, type() { return this; }, json(b: unknown) { gBody = b; return this; } };
+  await new Promise<void>((done) => { maintenanceGuard({ get: async () => UNKNOWN }, () => 0)({ path: "/api/platform/me", method: "GET", headers: {} } as never, new Proxy(fakeRes, { get: (o, k) => { const v = (o as Record<string | symbol, unknown>)[k]; if (k === "json") return (b: unknown) => { (v as (b: unknown) => unknown).call(o, b); done(); }; return v; } }) as never, () => { passed = true; done(); }); });
   // In steady state a read over its time limit keeps the last value, and its late answer is kept when it comes.
   let st = 0, stReads = 0; const steady = new MaintenanceCache(async () => { stReads++; if (stReads === 1) return { ...OFF }; await new Promise((r) => setTimeout(r, 150)); return { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => st, 50);
   await steady.get(); st = REFRESH_MS; const steadyKept = await steady.get(); await new Promise((r) => setTimeout(r, 250)); const steadyLate = await steady.get();
@@ -231,8 +240,11 @@ try {
   const order = new MaintenanceCache(async () => { oReads++; if (oReads === 2) return new Promise((r) => { freeOld = r; }); return oReads === 1 ? { ...OFF } : { on: true, messageEn: EN, messageFr: FR, estimatedEnd: null }; }, () => ot, 50);
   await order.get(); ot = REFRESH_MS; await order.get(); ot = REFRESH_MS + OUT_FORGET_MS; const orderNew = await order.get();
   freeOld({ ...OFF }); await new Promise((r) => setTimeout(r, 20)); const orderAfter = await order.get();
-  ok("PF-113 MM6 fail (review f-22eafd59): before any read has answered, every request waits for that one read however slow (on, one read), and a failed one is asked again on the next request (on), never off for REFRESH_MS; in steady state a read over its time limit keeps the last value and its late answer is kept when it comes (on, two reads), but never over a later read's answer (review round 5 Nit 2)",
-    lateFirst.on && lateReads === 1 && !retryFirst.on && retryNext.on && retryReads === 2 && !steadyKept.on && steadyLate.on && stReads === 2 && orderNew.on && orderAfter.on && oReads === 3, { orderNew: orderNew.on, orderAfter: orderAfter.on, oReads, lateFirst: lateFirst.on, lateReads, steadyKept: steadyKept.on, steadyLate: steadyLate.on, stReads, retryFirst: retryFirst.on, retryNext: retryNext.on, retryReads });
+  ok("PF-113 MM6 fail (review f-22eafd59, f-dd78193d; Lead 5 option C): until this process has read the state once it answers closed (UNKNOWN), never off: a slow first read answers closed within its time limit, a second request while it is out starts no read, and its late answer is kept when it comes (on, one read); a hung first read answers closed within its time limit and is asked again only after OUT_FORGET_MS; a failed one is asked again on the next request (on); the guard answers an unknown state 503 MAINTENANCE_MODE with Retry-After 5; in steady state a read over its time limit keeps the last value and its late answer is kept when it comes (on, two reads), but never over a later read's answer (review round 5 Nit 2)",
+    lateFirst.unknown === true && lateWaited < 150 && lateWhileOut.unknown === true && lateAfter.on && !lateAfter.unknown && lateReads === 1
+    && hangFirst.on && (hangFirst as { unknown?: true }).unknown === true && hangWaited < 1000 && hangNext.unknown === true && hReadsOut === 1 && hReadsAfter === 2
+    && !passed && gStatus === 503 && seen["Retry-After"] === String(UNKNOWN_RETRY_S) && UNKNOWN_RETRY_S === 5 && at(gBody, "code") === "MAINTENANCE_MODE"
+    && retryFirst.unknown === true && retryNext.on && !retryNext.unknown && retryReads === 2 && !steadyKept.on && steadyLate.on && stReads === 2 && orderNew.on && orderAfter.on && oReads === 3, { orderNew: orderNew.on, orderAfter: orderAfter.on, oReads, lateFirst, lateWaited, lateWhileOut: lateWhileOut.unknown, lateAfter, lateReads, hangFirst, hangWaited, hangNext: hangNext.unknown, hReadsOut, hReadsAfter, passed, gStatus, retryAfter: seen["Retry-After"], gBody, steadyKept: steadyKept.on, steadyLate: steadyLate.on, stReads, retryFirst: retryFirst.unknown, retryNext: retryNext.on, retryReads });
   // ----------------------------------------------------------------------------------------------- turn off: MM5, MM1
   clock.t += REFRESH_MS;
   await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, reason: "Sample: on again, no end" } });

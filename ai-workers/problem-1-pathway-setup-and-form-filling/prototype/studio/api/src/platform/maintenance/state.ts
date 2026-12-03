@@ -9,8 +9,9 @@
 //   fresh process starting during maintenance must not answer off before its first read).
 //   A change made here is seen at once (put), and a read that started before it can never undo it (a version count;
 //   review Nit 1). When a read fails it keeps the last value it read and logs it: a database error never opens or closes
-//   every route. Before any value has been read, every request waits for the first read (no time limit, review f-22eafd59);
-//   a first read that fails answers off (the platform's usual state), logged the same way, and is asked again at once.
+//   every route. Until this process has read the state once, it cannot know whether maintenance is on, so it answers
+//   closed (UNKNOWN: 503, Retry-After 5) and the next request asks again (review f-22eafd59 and f-dd78193d; Lead 5, 3 Dec,
+//   option C: the row's "never opens or closes every route on a database error" is for a process that has read once).
 //   A late answer is kept only if no later read has answered (review round 5 Nit 2).
 // * PlatMaintenance: our staff turn it on or off (POST /api/system/maintenance, key system/maintenance-mode:toggle, the
 //   Platform Owner only, Sample). Turning on needs the English and the French message (Sample: at most 500 characters each)
@@ -50,8 +51,11 @@ export const MESSAGE_MAX = 500;
 export const MAINTENANCE_PORT = Symbol.for("platform.MaintenanceMessages");
 export const MAINTENANCE_CACHE = Symbol.for("platform.MaintenanceCache");
 
-export type MaintenanceView = { on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: Date | null };
+export type MaintenanceView = { on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: Date | null; unknown?: true };
 export const OFF: MaintenanceView = Object.freeze({ on: false, messageEn: null, messageFr: null, estimatedEnd: null });
+/** Before this process has read the state once (Lead 5, option C): closed, with its own short words (Sample). */
+export const UNKNOWN: MaintenanceView = Object.freeze({ on: true, unknown: true, estimatedEnd: null,
+  messageEn: "ExpatReady is starting up. Please try again in a few seconds.", messageFr: "ExpatReady démarre. Veuillez réessayer dans quelques secondes." });
 
 export class MaintenanceCache {
   private last: MaintenanceView | null = null;
@@ -66,14 +70,14 @@ export class MaintenanceCache {
   /** The state, read again when the last read is REFRESH_MS old or more; one read at a time for every caller. */
   async get(): Promise<MaintenanceView> {
     if (this.reading) return this.reading;
-    if (this.now() - this.readAt < REFRESH_MS || (this.out && this.now() - this.outAt < OUT_FORGET_MS)) return this.last ?? OFF;
+    if (this.now() - this.readAt < REFRESH_MS || (this.out && this.now() - this.outAt < OUT_FORGET_MS)) return this.last ?? UNKNOWN;
     const asked = this.version;
     this.reading ??= this.within(asked).then((v) => this.last ?? v, (e: unknown) => {
-      logPort.warn("maintenance_read_failed", { kept: this.last ? (this.last.on ? "on" : "off") : "none (off)", error: e instanceof Error ? e.name : "error" });
-      // With a value read before, keep it for REFRESH_MS; with none yet, ask again on the next request (review f-22eafd59:
-      // a fresh process started during maintenance must not serve "off" for REFRESH_MS after a slow first read).
+      logPort.warn("maintenance_read_failed", { kept: this.last ? (this.last.on ? "on" : "off") : "none (closed until read)", error: e instanceof Error ? e.name : "error" });
+      // With a value read before, keep it for REFRESH_MS; with none yet, answer closed and ask again on the next request
+      // (a hung read stays "out": no second read until it settles or OUT_FORGET_MS, breaker M1).
       if (this.last) this.readAt = this.now();
-      return this.last ?? OFF;
+      return this.last ?? UNKNOWN;
     }).finally(() => { this.reading = null; });
     return this.reading;
   }
@@ -86,10 +90,6 @@ export class MaintenanceCache {
     // read has already answered (review round 5 Nit 2: an older answer never overwrites a newer one).
     const out = read.then((v) => { if (asked === this.version && n > this.answered) { this.answered = n; this.last = v; this.readAt = this.now(); } }, () => undefined).finally(() => { if (this.out === out) this.out = null; });
     this.out = out; this.outAt = this.now();
-    // Before any value has been read, no time limit (review f-22eafd59, round 2): every request waits for this one shared
-    // read, so a fresh process started during maintenance never answers "off" on a slow first read. A read that fails
-    // still answers off (a database error never closes every route) and is asked again on the next request.
-    if (this.last === null) { clearTimeout(timer); void late.catch(() => undefined); return read; }
     return Promise.race([read, late]).finally(() => clearTimeout(timer));
   }
   /** A change made by this process: seen at once here (others within 5 seconds); a read already out cannot undo it. */
