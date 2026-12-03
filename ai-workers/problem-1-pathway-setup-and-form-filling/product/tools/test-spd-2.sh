@@ -148,7 +148,15 @@ ok "3. a stamp that is no date is refused with a fix, no crash" "$([ $r = 1 ] &&
 git checkout -q -B newarea main; printf 'model Note {\n  id String @id\n  @@map("case_note")\n}\n' > "$SC/case-notes.prisma"
 mkdir -p "$M/20261122040000_case-notes__n"; echo 'CREATE TABLE case_note (id TEXT);' > "$M/20261122040000_case-notes__n/migration.sql"; git add -A; git commit -qm newarea
 out=$(chk main..newarea); r=$?
-ok "3. M3: a new schema area without its slot is refused with the mergify --write command" "$([ $r = 1 ] && grep -q "has no slot mig-case-notes" <<< "$out" && grep -q "mergify --write .mergify.yml" <<< "$out" && echo 1)" "exit $r: $out"
+ok "3. M3: a migration named for a new schema area without its slot is refused with the git mv to shared" "$([ $r = 1 ] && grep -q "has no slot mig-case-notes" <<< "$out" && grep -qF "Fix: git mv $M/20261122040000_case-notes__n $M/20261122040000_shared__n" <<< "$out" && echo 1)" "exit $r: $out"
+# founder, 3 Dec 2026: a product PR never edits .mergify.yml; the new area's migration is named shared and passes with no slot
+git checkout -q -B newshared main; printf 'model Note {\n  id String @id\n  @@map("case_note")\n}\n' > "$SC/case-notes.prisma"
+mkdir -p "$M/20261122040000_shared__n"; echo 'CREATE TABLE case_note (id TEXT);' > "$M/20261122040000_shared__n/migration.sql"; git add -A; git commit -qm newshared
+out=$(chk main..newshared); r=$?
+ok "3. M3: a new schema area's migration named shared passes with no slot and no .mergify.yml edit" "$([ $r = 0 ] && ! grep -q "mig-case-notes:" .mergify.yml && echo 1)" "exit $r: $out"
+out=$(ROOT="$G" python3 -I "$MS" mergify --check .mergify.yml); r=$?
+ok "3. M3: mergify --check passes with a note while the new area has no slot" "$([ $r = 0 ] && grep -q "^NOTE  mig-case-notes: no slot yet" <<< "$out" && echo 1)" "exit $r: $out"
+git checkout -q newarea
 (ROOT="$G" python3 -I "$MS" mergify --write .mergify.yml >/dev/null); git add -A; git commit -qm slot
 out=$(chk main..newarea); r=$?
 ok "3. M3: ... and passes once mergify --write added mig-case-notes" "$([ $r = 0 ] && grep -q "mig-case-notes:" .mergify.yml && echo 1)" "exit $r: $out"

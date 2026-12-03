@@ -12,7 +12,9 @@ tables it changes (prisma/schema/<area>.prisma), in its folder name, and the que
     named for it, plus the `shared` ones; barrier areas (base, links, extension, audit) add their migration folders to
     barrier_files. Two migrations of different areas queue together; two of one area wait in order; `shared` waits for
     every area. `mergify` prints that block, `mergify --check <.mergify.yml>` fails when the file differs from it, and
-    `mergify --write <.mergify.yml>` rewrites it in place (a new schema file needs its scope; .mergify.yml is Lead-read).
+    `mergify --write <.mergify.yml>` rewrites it in place. A new schema file needs no slot at once (founder, 3 Dec 2026:
+    .mergify.yml is a gate file only the founder merges): until `--write` adds it, that area's migrations are named
+    `shared`, the strictest slot, and `--check` only notes the missing slot.
   * `check [--batch] <base>..<head>` (ci.yml job "fast", every PR and merge batch): each migration folder the range adds
       - carries a valid stamp, not more than two days ahead, after main's newest migration (a merge batch, --batch:
         after main's newest of its own area, of a shared or barrier one, or of one named before SPD-2, since a batch of
@@ -26,7 +28,7 @@ tables it changes (prisma/schema/<area>.prisma), in its folder name, and the que
         policy's USING, a function's SELECT, a foreign key) do not count, so a wall policy reading platform_firm stays
         in its own area. A schema file the change edits (a Prisma back-relation) does not count either: that file
         already puts the PR in that area's scope; it only suggests an area when the SQL writes no known table;
-      - has its area's scope in .mergify.yml (a new schema file: refused with the `mergify --write` command);
+      - has its area's scope in .mergify.yml (an area with no slot yet: refused with the `git mv` to `shared`);
       - and a migration folder already on main does not change, unless a new migration of the change re-records its
         checksum: UPDATE _prisma_migrations SET checksum ... WHERE migration_name = '<that folder>'.
     Exit 0 clean, 1 refused (each refusal names its fix), 2 could not run.
@@ -279,8 +281,12 @@ def check(rng, batch=False):
             bad.append(f"{d}: {'; '.join(why)}. Fix: git mv {MIGS}{d} {MIGS}{st}_{want}__{rest}{note}")
             continue
         if area not in ("shared", *BARRIER) and f"mig-{area}" not in scopes:
+            # Founder, 3 Dec 2026: .mergify.yml is a gate file only the founder merges, so a product PR never edits it.
+            # An area with no slot yet takes the strictest slot there is: `shared` waits for every area.
+            mm = NAME.match(d)
             bad.append(f"{d}: .mergify.yml has no slot mig-{area} for the schema file {area}.prisma (a new area). "
-                       f"Fix: python3 {TOOL} mergify --write .mergify.yml (the PR then keeps the Lead's read, P-423)")
+                       f"Fix: git mv {MIGS}{d} {MIGS}{mm.group(1)}_shared__{mm.group(3)} (a shared migration waits for every area; "
+                       f"do not edit .mergify.yml in a product PR: the founder adds the slot later with `python3 {TOOL} mergify --write .mergify.yml`)")
     for x in bad:
         print(f"REFUSED  {x}")
     print(f"{'PASS' if not bad else 'FAIL'}  migration slots: {len(new)} new migration(s) against main's newest {newest}"
@@ -385,7 +391,11 @@ def mergify(check_file=None):
     caps = sc.get("capacities") or {}
     bar = set((sc.get("barrier_files") or {}).get("include") or [])
     bad = []
+    unslotted = []
     for k, v in scopes.items():
+        if k not in files and k not in caps:
+            unslotted.append(k)   # a new schema file with no slot yet: its migrations are named `shared` (check refuses any other name)
+            continue
         if ((files.get(k) or {}).get("include") or []) != v:
             bad.append(f"scope {k}: not {v}")
         if caps.get(k) != 1:
@@ -406,7 +416,9 @@ def mergify(check_file=None):
         bad.append(f"fix: python3 {TOOL} mergify --write .mergify.yml")
     for b in bad:
         print(f"FAIL  {b}")
-    print(f"{'PASS' if not bad else 'FAIL'}  mergify migration slots: {len(scopes)} area scopes, {len(barrier)} barrier areas")
+    for k in unslotted:
+        print(f"NOTE  {k}: no slot yet; migrations of {k[4:]}.prisma use the shared slot until the founder merges `mergify --write`")
+    print(f"{'PASS' if not bad else 'FAIL'}  mergify migration slots: {len(scopes) - len(unslotted)} area scopes, {len(barrier)} barrier areas")
     return 1 if bad else 0
 
 
