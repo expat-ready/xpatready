@@ -33,7 +33,8 @@ const { PlatformClock } = await import("../api/src/platform/identity/port.ts");
 const { LocalIdentity } = await import("../api/src/platform/identity/local.ts");
 const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/identity/service.ts");
 const { PlatformGuard } = await import("../api/src/platform/identity/guard.ts");
-const { Team } = await import("../api/src/team.ts");
+const { Team, TeamController } = await import("../api/src/team.ts");
+const { Runtime } = await import("../api/src/runtime.ts");
 type Feat = { controllers?: unknown[]; providers?: unknown[] };
 const feature = async (f: string) => (await import(`../api/src/features/${f}.ts`)).default as Feat;
 
@@ -59,7 +60,7 @@ try {
   await q("insert into workspace (id, key, label) values ($1, $2, 'CST1 (Sample)')", [W, `cst1-${W.slice(0, 8)}`]);
   let n = 0;
   const kase = async (c: { status?: string; officer?: string; reviewer?: string; due?: string; createdAt?: string } = {}) => {
-    const id = randomUUID(), client = randomUUID(); n++;
+    const id: string = randomUUID(), client: string = randomUUID(); n++;
     await rep("insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ($1, $2, 'sample-firm', $3, $4, $5, 'PERSON', gen_random_uuid(), 'seed:cst1')", [client, W, FA, 900 + n, `Client ${n} (Sample)`]);
     await rep("insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key, firm_id, client_id, status, created_at) values ($1, $2, gen_random_uuid(), 'user-P', 'user-O', $3, 'sample-firm', $4, $5, $6, $7)",
       [id, W, `C-2026-${String(900 + n).padStart(5, "0")}`, FA, client, "OPEN", c.createdAt ?? new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString()]);
@@ -75,7 +76,8 @@ try {
   const local = new LocalIdentity("cst1-check-signing-key-0123456789abcd", () => Date.now());
   const feats = await Promise.all(["platform-firm-walls", "platform-settings-personal", "platform-tasks", "case-tasks"].map(feature));
   class AppModule {}
-  Module({ controllers: feats.flatMap((f) => f.controllers ?? []) as never[], providers: [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, PlatformClock, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard,
+  // The team routes as main.ts registers them (TeamController over Team; the hand-over reads no Runtime method).
+  Module({ controllers: [TeamController, ...feats.flatMap((f) => f.controllers ?? [])] as never[], providers: [Team, Audit, { provide: Runtime, useValue: {} }, Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, PlatformClock, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard,
     { provide: APP_GUARD, useExisting: PlatformGuard }, ...feats.flatMap((f) => f.providers ?? [])] as never[] })(AppModule);
   const nest = await NestFactory.create(AppModule, { logger: false });
   await nest.listen(0, "127.0.0.1"); app = nest as never;
@@ -97,6 +99,9 @@ try {
   // ---------------------------------------------------------------- CST1-2 the gate (agent/case:edit or :assign)
   const roList = await call("GET", "/api/platform/cases/unassigned", RO), offList = await call("GET", "/api/platform/cases/unassigned", OFF);
   ok("CST1-2 pass: a Case Officer (agent/case:edit) reads the queue", offList.status === 200 && (offList.body.items ?? []).some((i) => i.id === sooner), offList.status);
+  const lacking = await q<{ role: string }>(`select distinct p.role::text as role from platform_role_permission p where p.permission_key in ('agent/case:edit', 'agent/case:assign')
+      and not exists (select 1 from platform_role_permission s where s.role = p.role and s.permission_key = 'agent/case:show')`);
+  ok("CST1-2 pass (#4745 review): every role holding agent/case:edit or :assign also holds agent/case:show, so the route's key turns none of them away", lacking.length === 0, lacking);
   ok("CST1-2 fail: Read-only (neither key) → 403 on the queue and on Take it", roList.status === 403 && (await call("POST", `/api/platform/cases/${noDate}/take`, RO)).status === 403, roList.status);
 
   // ---------------------------------------------------------------- CST1-3 Take it: the first wins, the second names them
@@ -118,14 +123,19 @@ try {
   // ---------------------------------------------------------------- CST1-5 the hand-over moves only open cases (AG-7-43)
   const openA = await kase({ officer: "user-O" }), openB = await kase({ officer: "user-O", reviewer: "user-R" }), shut = await kase({ officer: "user-O", status: "CLOSED" });
   const team = new Team(db as never, null as never, new Audit(db as never)), admin = actorOf("user-R");
-  const mine = [staffed, openA, openB];   // every open case where user-O is the officer
+  // Every open case where user-O is the officer: CST1-3's race may have made them the officer of `sooner` too.
+  const mine = [staffed, openA, openB, ...((await officers(sooner)).includes("user-O") ? [sooner] : [])];
+  const post = async (who: string, body: unknown) => { const r = await fetch(`${base}/api/runtime/team/hand-over`, { method: "POST", headers: { "x-actor": who, "content-type": "application/json" }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() as Record<string, unknown> }; };
+  const viaRoute = await post("user-R", { from: "user-O", to: "user-T", reason: "Leaving (Sample)", preview: true }), notAdmin = await post("user-O", { from: "user-O", to: "user-T", reason: "x", preview: true });
+  ok("CST1-5 pass (#4745 review): POST /api/runtime/team/hand-over answers the preview through the route (200, every open case of theirs counted, 1 closed kept)", viaRoute.status === 200 && viaRoute.body.open === mine.length && viaRoute.body.kept === 1, viaRoute);
+  ok("CST1-5 fail: through the route, a case officer who is not firm admin → 403; a body with an unknown field → 400", notAdmin.status === 403 && (await post("user-R", { from: "user-O", to: "user-T", reason: "x", extra: 1 })).status === 400, notAdmin);
   const preview = await team.handOver(admin, { from: "user-O", to: "user-T", reason: "Leaving (Sample)", preview: true }) as { open: number; kept: number };
   const stale = await team.handOver(admin, { from: "user-O", to: "user-T", reason: "Leaving (Sample)", expected: preview.open + 1 }).then(() => null, (e: { status?: number }) => e.status);
   const moved = await team.handOver(admin, { from: "user-O", to: "user-T", reason: "Leaving (Sample)", expected: preview.open }) as { moved: number };
   const nowO = await Promise.all(mine.map(officers));
-  ok("CST1-5 pass: the preview counts 3 open (1 closed kept); the move with that count moves the 3 to user-T in one transaction, a line each",
-    preview.open === 3 && preview.kept === 1 && moved.moved === 3 && nowO.every((o) => JSON.stringify(o) === JSON.stringify(["user-T"]))
-    && (await q("select 1 from audit_event where action = 'officer_handed_over' and entity_key = any($1::text[])", [mine])).length === 3, { preview, moved, nowO });
+  ok("CST1-5 pass: the preview counts their open cases (1 closed kept); the move with that count moves them all to user-T in one transaction, a line each",
+    preview.open === mine.length && preview.kept === 1 && moved.moved === mine.length && nowO.every((o) => JSON.stringify(o) === JSON.stringify(["user-T"]))
+    && (await q("select 1 from audit_event where action = 'officer_handed_over' and entity_key = any($1::text[])", [mine])).length === mine.length, { preview, moved, nowO });
   const officerOnly = await team.handOver(actorOf("user-O"), { from: "user-T", to: "user-O", reason: "x" }).then(() => null, (e: { status?: number }) => e.status);
   ok("CST1-5 fail: the closed case keeps user-O; a stale preview count (409) and a non-admin (403) move nothing",
     JSON.stringify(await officers(shut)) === JSON.stringify(["user-O"]) && stale === 409 && officerOnly === 403, { shut: await officers(shut), stale, officerOnly });

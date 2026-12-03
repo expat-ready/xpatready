@@ -90,7 +90,9 @@ export class Team {
     const no = cannotAssign(firm, actor.id); if (no) fail(no, HttpStatus.FORBIDDEN);
     const b = parse(AddCaseOfficer, body);
     const why = cannotBeOfficer(firm, b.userId); if (why) fieldError("userId", why);
-    try { await this.db.caseTeamMember.create({ data: { workspaceId: c.workspaceId, caseId, userId: b.userId, role: "OFFICER", assignedBy: actor.id } }); }
+    // CS-T1 part p3 (#4745 review): the case row is locked first, as Take it and the hand-over lock it, so an officer added
+    // while a hand-over runs waits for it instead of slipping past its set of cases.
+    try { await this.db.$transaction(async (tx) => { await tx.$queryRaw`SELECT id FROM runtime_case WHERE id = ${caseId}::uuid FOR UPDATE`; await tx.caseTeamMember.create({ data: { workspaceId: c.workspaceId, caseId, userId: b.userId, role: "OFFICER", assignedBy: actor.id } }); }); }
     catch (e) { if (unique(e)) refused(`${person(firm, b.userId).name} is already a case officer on this case; nothing changed.`); throw e; }
     await this.audit.log(c.workspaceId, actor.id, "officer_assigned", "case", caseId, `${actor.name} assigned ${person(firm, b.userId).name} as case officer on case ${short(caseId)}`);
     return this.team(actor, caseId);

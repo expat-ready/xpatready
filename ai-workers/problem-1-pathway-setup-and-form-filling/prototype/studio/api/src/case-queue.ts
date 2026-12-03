@@ -41,7 +41,8 @@ export class CaseQueue {
          and not exists (select 1 from case_team_member t where t.case_id = c.id and t.ended_at is null and t.role = 'OFFICER')
        order by d.due asc nulls last, c.created_at asc, c.id
        limit ${CAP}`;
-    return { items: rows.map((r) => ({ id: r.id, caseNumber: r.case_number, client: r.client ?? "", deadline: r.due ? r.due.toISOString().slice(0, 10) : null, openedAt: r.created_at.toISOString() })), total: rows[0]?.total ?? 0 };
+    return { items: rows.map((r) => ({ id: r.id, caseNumber: r.case_number, client: r.client ?? "", deadline: r.due ? r.due.toISOString().slice(0, 10) : null,   // utc-day: due_on is a date column (no time), read back as UTC midnight of that date
+      openedAt: r.created_at.toISOString() })), total: rows[0]?.total ?? 0 };
   }
 
   /** The name a team row's user id stands for (a staff id or a staff member's actor id), else the id. */
@@ -61,7 +62,7 @@ export class CaseQueue {
         select c.workspace_id::text, c.status, ${caseVisibleSql(scope)} as seen from runtime_case c where c.id = ${id}::uuid and c.firm_id = ${scope.firmId}::uuid for update`;
       if (!c || !c.seen) return notInFirm("case");
       if (c.status !== "OPEN") conflict("Only an open case can be taken.", { code: "CLOSED" });
-      const me = await tx.platformStaff.findFirst({ where: firmScope(s.firmId, { id: s.staffId, status: "ACTIVE" }), select: { actorId: true, displayName: true } });
+      const me = await tx.platformStaff.findFirst({ where: firmScope(s.firmId, { id: s.staffId, status: "ACTIVE" as const }), select: { actorId: true, displayName: true } });
       if (!me) return forbidden("Only an active member of the firm can take a case.");
       const mine = [s.staffId, ...(me.actorId ? [me.actorId] : [])];
       const now = await tx.caseTeamMember.findFirst({ where: { caseId: id, role: "OFFICER", endedAt: null }, orderBy: { assignedAt: "asc" } });
@@ -82,6 +83,8 @@ export class CaseQueue {
 @Controller("api/platform/cases")
 export class CaseQueueController {
   constructor(@Inject(CaseQueue) private readonly q: CaseQueue) {}
+  // The guard's keys are all-of; the queue's gate is any-of (edit or assign), checked in the service. Every role that holds
+  // either also holds agent/case:show (PF-3's seed; tests/check_cst1_queue.ts CST1-2 checks it), so `show` turns no one away.
   @Get("unassigned") @PermissionKeys("agent/case:show")
   unassigned(@Req() r: { platform?: StaffContext }) { return this.q.unassigned(staffOf(r)); }
   @Post(":id/take") @HttpCode(200) @PermissionKeys(EDIT)
