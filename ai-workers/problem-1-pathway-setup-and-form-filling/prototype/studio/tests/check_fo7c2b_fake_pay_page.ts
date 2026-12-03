@@ -160,6 +160,9 @@ try {
   const input = { account: "acct_1SampleFo7c2bP2", amountMinor: 100000, currency: "CAD" as const, description: "Sample", metadata: {} as Record<string, string>, successUrl: `${base}/ok`, cancelUrl: `${base}/no`, idempotencyKey: "fo7c2b-p2-restart" };
   const [hA, hB] = [await freshA.createHostedPayment(input), await freshB.createHostedPayment(input)];
   const [iA, iB] = [(freshA as typeof made.fakePay)!.hostedPage(hA.id), (freshB as typeof made.fakePay)!.hostedPage(hB.id)];
+  const evA = JSON.parse((freshA as typeof made.fakePay)!.pageEvent(hA.id, "pay")!.body).id as string, evB = JSON.parse((freshB as typeof made.fakePay)!.pageEvent(hB.id, "pay")!.body).id as string;
+  ok("FO-7c2b part 2 fail (Copilot on #4798): two fresh rails' first page events never share an event id (the hook's receipt dedupes by it), each with a random part",
+    evA !== evB && /r[0-9a-f]{24}$/.test(evA) && /r[0-9a-f]{24}$/.test(evB), { evA, evB });
   ok("FO-7c2b part 2 fail (break M1): two fresh local rails (a restart) never hand out the same session or intent id, so a payment after a restart is never read as a replay",
     hA.id !== hB.id && /^cs_fake_1r[0-9a-f]{24}$/.test(hA.id) && /^cs_fake_1r[0-9a-f]{24}$/.test(hB.id) && !!iA && !!iB, { hA: hA.id, hB: hB.id });
 

@@ -176,7 +176,7 @@ export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date; p
     hostedPage(paymentId) { const p = live(paymentId); return p ? { id: paymentId, amountMinor: p.intent.amountMinor, currency: p.intent.currency, description: p.description, successUrl: p.successUrl, cancelUrl: p.cancelUrl } : null; },
     pageEvent(paymentId, outcome) {
       const p = live(paymentId); if (!p) return null;
-      const at = now(), created = Math.floor(at.getTime() / 1000), id = `evt_FakePage${++events}${Date.now().toString(36)}`;
+      const at = now(), created = Math.floor(at.getTime() / 1000), id = `evt_FakePage${++events}${Date.now().toString(36)}r${randomBytes(12).toString("hex")}`;   // restart-safe (Copilot on #4798: WebhookReceipt dedupes by event id)
       let object: Record<string, unknown>, type: string;
       const was = { status: p.intent.status, failure: p.intent.failure, paid: p.paid };
       // Break m1: a hook that did not take the event takes the card back, as a processor whose charge failed: the page can

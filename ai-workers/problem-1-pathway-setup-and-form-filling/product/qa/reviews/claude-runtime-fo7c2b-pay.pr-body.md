@@ -33,12 +33,13 @@ Mutation: fake-pay-page.ts no undo on a failed hook -> "a hook that does not tak
 Mutation: fake-pay-page.ts relative form actions -> "the buttons post to absolute addresses" fails (exit 1)
 Mutation: client-money-card.ts onboardNotReady null on local -> check_fo7c_card_payments.ts "makes no account (503) ..." and "that 503 answer names no setting" fail (exit 1)
 Mutation: fake-pay-page.ts the 404 as JSON -> "a used session id is the one 404", "a guessed session id" and "an unknown or malformed session id" fail (exit 1)
+Mutation: rail.ts event id without the random part -> "two fresh rails' first page events never share an event id" fails (exit 1)
 Mutation: rail.ts undo without the state compare -> "a late Decline's undo after a Pay keeps the payment" fails (exit 1)
 Mutation: fake-pay-page.ts the 502's old words ("nothing was recorded") -> "a hook that records and then fails" and "a hook that does not take the event" fail (exit 1)
 Mutation: fake-pay-page.ts no Content-Security-Policy -> "the page shows the amount ... no-store and a CSP" and "Pay (test card) records one CARD payment" fail (exit 1)
 
 ## Checks
-* `tsx studio/tests/check_fo7c2b_fake_pay_page.ts`: 24 passed, 0 failed (exit 0).
+* `tsx studio/tests/check_fo7c2b_fake_pay_page.ts`: 25 passed, 0 failed (exit 0).
 * `tsx studio/tests/check_fo7c2b_card_event.ts` (part 1, rail.ts changed): 53 passed, 0 failed (exit 0).
 * `check_fo7c_card_payments.ts` 43/43 (41/43 at 9bd4c870a, review I1), `check_fo7c_pay_link.ts` 52/52, `check_fo6j_sign_then_pay.ts` 58/58.
 * `typecheck.mjs` (CI's own step): PASS, no new type errors.
@@ -61,6 +62,7 @@ Reviewer (`product/screens/FO-7c2b/review.md`), verdict Changes on 9bd4c870a; fi
 * N3: the checks now assert content-type, no-store and the CSP on the page and the 303.
 * P1 (pre-existing): j_61's refused-words regex now includes "has been used" (W6/W7 wording).
 * CI on #4798 (8759d89d4): `fast` failed PF-23m's log scan (a bare `why` shorthand in `account.ts`'s log call): renamed to `{ why: reason }`, `check_pf23m_log_calls.ts` 15/15. `walk j_61` failed W7's "no new mail" (19/20): W6/W7 counted every email, and W5's card receipt arrives through the outbox at its own time (reviewer round 2's note); they now count only signing-code emails.
+* Copilot on #4798 (comment 4784527842): the fake page's event id is now restart-safe (a random part); answered in `product/qa/reviews/claude-runtime-fo7c2b-pay.copilot-answers.md`.
 * Question (guessable ids): answered by M1/m2 above.
 
 Breaker round 2 (`break-report.md`, "Round 2"): Approve on ed22f8ae2 with two Minors, both fixed in the next commit:
