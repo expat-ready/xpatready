@@ -136,6 +136,7 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/person-link.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-document-door.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/screen02.ts"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-document-door.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-branding.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-firms.ts"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/platform-messages.ts"
