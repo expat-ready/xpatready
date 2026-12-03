@@ -14,7 +14,7 @@ R1.4	2	a query with no firm set returns nothing (fail case)	confirmed	qa/reports
 R1.4	3	the bypass role is used only by named platform jobs and every use writes an audit line Pack: check_pf12_walls.ts, check_pf12b_bypass_audit.ts, check_pf12b_doors.ts, check_pf4_identity.ts	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.4	4	journey j_4	confirmed	qa/reports/2026-11-21-r14-main-f747.md	fc77752e	2026-11-22
 R1.5	1	Sign-in only with the second step	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
-R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
+R1.5	2	a wrong code, an expired code and repeated wrong tries refused in words	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	df6bc0902	2026-12-03
 R1.5	3	a passkey signs in on the real pool	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
 R1.5	4	a removed or deactivated member is signed out of every device at the next request	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
 R1.5	5	walked by screens once a sign-in screen exists	confirmed	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
@@ -181,7 +181,7 @@ R1.64	1	A dropped upload resumes where it stopped (tus)	not	qa/reports/2026-12-0
 R1.64	2	a finished file is stored once	confirmed	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
 R1.65	1	Files stored in ca-central-1 under the firm's prefix, versioned and encrypted	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
 R1.65	2	another firm's key refused	confirmed	qa/reports/2026-11-24-qa11-r165/reader-verdict.md	9b5a93fc	2026-11-25
-R1.66	1	A file is not served until its scan is clean	not	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
+R1.66	1	A file is not served until its scan is clean	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	df6bc0902	2026-12-03
 R1.66	2	an infected test file is held and named	not	qa/reports/2026-12-03-capability-R1.64-R1.66-R1.3.md	c4f09d6d2	2026-12-03
 R1.67	1	A file whose content does not match its type is refused in words	confirmed	qa/reports/2026-11-19-r167-gate-a.md	09b3893d	2026-11-23
 R1.67	2	a damaged PDF is refused	confirmed	qa/reports/2026-11-19-r167-gate-a.md	09b3893d	2026-11-23
@@ -262,7 +262,7 @@ R1.105	2	deleting inside it refused	not
 R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not			
 R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not			
 R1.106	2	a missing answer says what is needed	not			
-R1.107	1	Each stream says eligible or not with its cited rule	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
+R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	df6bc0902	2026-12-03
 R1.107	2	a client copy can be sent	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
 R1.108	2	no client without a recorded check (fail case). Unconfirmed: no counsel	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
