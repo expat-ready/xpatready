@@ -148,7 +148,15 @@ ok "3. a stamp that is no date is refused with a fix, no crash" "$([ $r = 1 ] &&
 git checkout -q -B newarea main; printf 'model Note {\n  id String @id\n  @@map("case_note")\n}\n' > "$SC/case-notes.prisma"
 mkdir -p "$M/20261122040000_case-notes__n"; echo 'CREATE TABLE case_note (id TEXT);' > "$M/20261122040000_case-notes__n/migration.sql"; git add -A; git commit -qm newarea
 out=$(chk main..newarea); r=$?
-ok "3. M3: a new schema area without its slot is refused with the mergify --write command" "$([ $r = 1 ] && grep -q "has no slot mig-case-notes" <<< "$out" && grep -q "mergify --write .mergify.yml" <<< "$out" && echo 1)" "exit $r: $out"
+ok "3. M3: a migration named for a new schema area without its slot is refused with the git mv to shared" "$([ $r = 1 ] && grep -q "has no slot mig-case-notes" <<< "$out" && grep -qF "Fix: git mv $M/20261122040000_case-notes__n $M/20261122040000_shared__n" <<< "$out" && echo 1)" "exit $r: $out"
+# founder, 3 Dec 2026: a product PR never edits .mergify.yml; the new area's migration is named shared and passes with no slot
+git checkout -q -B newshared main; printf 'model Note {\n  id String @id\n  @@map("case_note")\n}\n' > "$SC/case-notes.prisma"
+mkdir -p "$M/20261122040000_shared__n"; echo 'CREATE TABLE case_note (id TEXT);' > "$M/20261122040000_shared__n/migration.sql"; git add -A; git commit -qm newshared
+out=$(chk main..newshared); r=$?
+ok "3. M3: a new schema area's migration named shared passes with no slot and no .mergify.yml edit" "$([ $r = 0 ] && ! grep -q "mig-case-notes:" .mergify.yml && echo 1)" "exit $r: $out"
+out=$(ROOT="$G" python3 -I "$MS" mergify --check .mergify.yml); r=$?
+ok "3. M3: mergify --check passes with a note while the new area has no slot" "$([ $r = 0 ] && grep -q "^NOTE  mig-case-notes: no slot yet" <<< "$out" && echo 1)" "exit $r: $out"
+git checkout -q newarea
 (ROOT="$G" python3 -I "$MS" mergify --write .mergify.yml >/dev/null); git add -A; git commit -qm slot
 out=$(chk main..newarea); r=$?
 ok "3. M3: ... and passes once mergify --write added mig-case-notes" "$([ $r = 0 ] && grep -q "mig-case-notes:" .mergify.yml && echo 1)" "exit $r: $out"
@@ -159,6 +167,8 @@ mchk() { (cd "$G" && ROOT="$G" python3 -I "$MS" mergify --check "$1" >/dev/null 
 grep -v '_base__' "$G/.mergify.yml" > "$T/m-bar.yml"
 ok "3. mergify --check refuses a missing barrier line" "$([ "$(mchk "$T/m-bar.yml")" = 1 ] && echo 1)"
 sed 's/^      pipeline:$/      mig-nosuch:\n        include:\n          - "x"\n      pipeline:/' "$G/.mergify.yml" > "$T/m-stray.yml"
+awk '/^      mig-cases:$/{skip=5} skip>0{skip--; next} /^    mig-cases: 1$/{next} {print}' "$G/.mergify.yml" > "$T/m-lost.yml"
+ok "3. mergify --check refuses a file that lost the slot of an area main has (not read as a new area)" "$([ "$(mchk "$T/m-lost.yml")" = 1 ] && ! grep -q 'mig-cases' "$T/m-lost.yml" && echo 1)"
 ok "3. mergify --check refuses a mig- scope with no schema file" "$([ "$(mchk "$T/m-stray.yml")" = 1 ] && echo 1)"
 sed "s#^      pipeline:\$#      migrations:\n        include:\n          - \"$M/**\"\n      pipeline:#" "$G/.mergify.yml" > "$T/m-old.yml"
 ok "3. mergify --check refuses the old one shared migrations scope" "$([ "$(mchk "$T/m-old.yml")" = 1 ] && echo 1)"
