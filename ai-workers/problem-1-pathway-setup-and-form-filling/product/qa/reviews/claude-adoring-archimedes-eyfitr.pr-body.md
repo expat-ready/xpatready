@@ -8,7 +8,7 @@ R1.60 (deposit request on signing) j_60 W4: a person must see a client's prepare
 * **Contract** (`requests/contract.ts`): `statusWords`, `PreparedRequest`, `GETTING_PAID_PATH`; the request read's `estimatedTaxMinor` and `totalMinor`.
 * No new rule on the screen, no API change, no migration, no new key.
 
-**Stacked on #4804** (part 1, the list route): this PR's base is #4804's branch, so its diff is part 2 only. Once #4804 merges, this PR is retargeted to `main` (the merge of #4804's head here is a pure merge).
+**Stacked on #4804** (part 1, the list route, merged into this branch at 3e848fb3a): until #4804 merges, this PR's diff also shows part 1's files; part 2's own diff is `3e848fb3a..HEAD`. This PR is labelled only after #4804 merges (then a merge of main here leaves part 2 alone).
 
 ## Plan (as built)
 1. `prepared-actions.tsx`: the three actions with the API's refusals. 2. The table on the party page. 3. The actions and figures on the request page. 4. `tests/check_fo7s3r_trust_request_list_browser.ts` on an isolated copy, requests prepared by the app itself (retainer sent and signed on paper).
