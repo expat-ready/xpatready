@@ -32,11 +32,20 @@ Reports: `screens/PF-5s/review-change-plan.md` (4 Important, 2 Nit), `screens/PF
 ## On the demo
 http://localhost:4400 → sign in as the Sample firm's Owner → Plan and billing: the Change plan button opens the panel and lists the plans; a preview answers "Billing is not set up here" on a copy with no Stripe key (Lead Q2). The full flow runs in the browser check and, on Stripe test mode, in j_91 (R1.91-4).
 
-## Working rule (Lead 7, 3 Dec 14:1x IST; founder question pending through the desk)
-**A plan at the same price with fewer seats counts as LOWER**: a downgrade, booked for the period's end like the other downgrades, after SA-3-58's usage check (no charge, no refund). As built: a move within the same period applies now only when the price is higher (`service.ts` kind rule), so a same-price move is booked for the renewal. Not covered by the rule's wording and left as built: a same-price plan with fewer seats combined with monthly → yearly compares the year's cost and applies now (rare; follow-up if the founder answers otherwise).
+## P-897 (founder, 3 Dec; relayed by Lead 7, 17:2x IST)
+"A SAME-PRICE plan with FEWER seats is a downgrade: it takes effect at the END of the paid period, like every other reduction; the firm keeps its paid seats until renewal and nobody is locked out mid-period." (Replaces Lead 7's 14:1x working rule, which said the same.)
+* **Same period (the common case): met.** A move applies now only when the price is higher (`plan-change/service.ts`, the kind rule, SA4-D24); a same-price move is booked for the renewal: a Stripe subscription schedule whose second phase starts at the current phase's end, `proration_behavior: "none"`, `end_behavior: "release"` (`stripe-plan-change.ts` `scheduleAtRenewal`), after SA-3-58's usage check, so nobody seated is locked out (a booking needs usage to fit already).
+* **Not met, one edge: same price, fewer seats, together with monthly → yearly** compares the year's cost and, equal, applies now. Fix proposed (Question 1), not pushed: the code is approved at b79e53fbc.
+* **Provider documentation (P-897 asks for it):** docs.stripe.com is not reachable from this cloud session (proxy 403; DNS ENOTFOUND through the fetch tool, 3 Dec 17:3x IST), so the source is Stripe's own SDK documentation, `stripe` 23.1.0 (the lockfile's; API `2026-10-28.endive`), `node_modules/stripe/cjs/resources/`, read 3 Dec:
+  * `SubscriptionSchedules.d.ts` (`phases`): "If there are multiple phases, the `end_date` of one phase will always equal the `start_date` of the next phase."; (`end_behavior`): "`release` will end the subscription schedule and keep the underlying subscription running."
+  * `Subscriptions.d.ts` (`proration_behavior`): "Determines how to handle prorations when the billing cycle changes (e.g., when switching plans, …)"; we send `none` for a renewal move.
+  * `Subscriptions.d.ts` (`cancel_at_period_end`): "Whether this subscription will (if `status=active`) or did (if `status=canceled`) cancel at the end of the current billing period."; (`cancel_at`): "A date in the future at which the subscription will automatically get canceled".
+  * To be confirmed on Stripe test mode by j_91 (R1.91-4) and on docs.stripe.com once a lane can reach it.
 
 ## Questions for the tech lead
-None open. Size over 800 changed lines (about 750 code, 320 records): said to the Lead before marking ready (A588).
+1. **P-897's edge (same price, fewer seats, with monthly → yearly):** recommendation: book it for the renewal (in `lower()`: an equal year's cost with fewer seats is lower), with a pass and a fail test, then a diff-only review round 3 (needs the Lead's allowance). About 10 lines.
+2. **P-897 vs SA-3-59 / SA4-D28 (b) ("from booking, the lower plan's limits apply"):** the build follows SA-3-59 (PF-15b, on main): once a lower plan is booked, new invites past its seat limit are refused at once, and the panel says "Solo's limits apply from today". P-897 says "the firm keeps its paid seats until renewal". Nobody already seated is locked out either way (a booking needs usage to fit). Recommendation: the founder confirms which holds; if P-897 wins, the limits rule is PF-15b's (runtime lane), and this screen's line changes to "Solo's limits apply from <date>" in the same change. Not settled here (AGENTS rule 2).
+Size: over 800 changed lines (about 750 code, 320 records), said to the Lead (A588).
 
 Gate (Lead 7, 3 Dec): paid Code Review on request only; the screen-reviewer's Approve at b79e53fbc plus Copilot's answers are the gate.
 
