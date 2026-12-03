@@ -59,7 +59,7 @@ export function registryFindings(input: { schemas: string[]; stores?: readonly S
   const stores = input.stores ?? STORES, cols = schemaColumns(input.schemas), out: string[] = [];
   const key = (t: string, c: string) => `${t}.${c}`, registered = new Set(stores.map((s) => key(s.table, s.column)));
   for (const c of cols) if (c.type === "String" && credentialShaped(c.field) && !registered.has(key(c.table, c.column)))
-    out.push(`${key(c.table, c.column)} (${c.model}.${c.field}) looks like a credential but is not in STORES (api/src/platform/secret-box/stores.ts): seal it with SecretBoxPort and register it`);
+    out.push(`${key(c.table, c.column)} (${c.model}.${c.field}) looks like a credential but is not in the sealed-store registry (STORES): seal its values and register it`);
   for (const s of stores) {
     const col = cols.find((c) => c.table === s.table && c.column === s.column);
     if (!col) out.push(`${key(s.table, s.column)} is in STORES but no such String column is in the schema`);
@@ -197,7 +197,7 @@ export function sealedStoreVerdict(report: { stores: StoreCount[] }, opts: { pro
     total += s.rows;
     const bad = Object.keys(s.sb1).filter((v) => !opts.ring.includes(Number(v)));
     if (bad.length) lines.push(`FAIL: ${s.store} holds values sealed with key version ${bad.join(", ")}, not in the key ring`);
-    if (opts.production && s.fake1) lines.push(`FAIL: ${s.store} holds ${s.fake1} fake1 value(s): the test box's, never in production`);
+    if (opts.production && s.fake1) lines.push(`FAIL: ${s.store} holds ${s.fake1} fake1 value(s): the test sealer's, never in production`);
     if (s.other) lines.push(`FAIL: ${s.store} holds ${s.other} value(s) that are not sealed (rows ${s.otherRows.join(", ")})`);
   }
   if (lines.length) return lines;

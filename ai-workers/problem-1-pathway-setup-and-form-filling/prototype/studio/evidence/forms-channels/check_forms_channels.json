@@ -1,10 +1,10 @@
 {
- "at": "2026-11-02T20:25:50.587Z",
- "port": 4452,
- "database": "xr_studio_fb2forms_f1",
+ "at": "2026-12-03T07:19:31.147Z",
+ "port": 18450,
+ "database": "xr_studio_runtime_forms_f1",
  "paid_calls": 0,
  "fixtures": "Sample (tests/fixtures/intake/README.md)",
- "pass": 105,
+ "pass": 107,
  "fail": 0,
  "log": [
   {
@@ -230,6 +230,34 @@
    }
   },
   {
+   "name": "C3.8: option map pass: a form label the value's own label ends with is matched (\"Separated\" for \"Legally Separated\")",
+   "ok": true,
+   "detail": {
+    "map": {
+     "married": "01",
+     "single": "02",
+     "legally_separated": "05"
+    },
+    "unused": [],
+    "codes": [
+     "01",
+     "05",
+     "02"
+    ]
+   }
+  },
+  {
+   "name": "C3.8: option map fail: an exact match keeps its code, an ending two options share and an option two values end with are left for a person",
+   "ok": true,
+   "detail": {
+    "exactFirst": {
+     "separated": "05"
+    },
+    "twoTails": {},
+    "twoValues": {}
+   }
+  },
+  {
    "name": "C3.8: option map fail: a value without a code is a problem (filling would refuse it)",
    "ok": true
   },
@@ -312,8 +340,8 @@
    "name": "C1.6: a configuration without channels keeps its fingerprint (draft equals its release)",
    "ok": true,
    "detail": {
-    "wpRelease": "40d553cc02f1ed97c736cbea83abb740e1504db0cb6ae23f745e0f05aef9ce06",
-    "wpDraft": "40d553cc02f1ed97c736cbea83abb740e1504db0cb6ae23f745e0f05aef9ce06"
+    "wpRelease": "ada531612efae2865dfc9a3587cab664dd418f882997470af5747443f855ee57",
+    "wpDraft": "ada531612efae2865dfc9a3587cab664dd418f882997470af5747443f855ee57"
    }
   },
   {
@@ -703,6 +731,12 @@
     "document": false,
     "edition": "IMM 5707 (01-2023)",
     "libraryEdition": "IMM 5707 (01-2023)",
+    "choiceEditions": [
+     {
+      "id": "557f6d60-c3ae-4c2d-9f07-8c6362f4f6bc",
+      "label": "IMM 5707 (01-2023)"
+     }
+    ],
     "boxes": 40,
     "who": "each_applicant",
     "minAge": null,
@@ -760,7 +794,7 @@
     "origin": "HUMAN",
     "quote": null,
     "added": "Added from the library by a person",
-    "revision": "2026-11-02T20:25:42.104Z",
+    "revision": "2026-12-03T07:19:25.316Z",
     "status": "DRAFT",
     "version": 1
    }
@@ -768,7 +802,7 @@
   {
    "name": "C3.8: the review's validator runs the channel rules: the Online line is a warning there too, never an error",
    "ok": true,
-   "detail": 149
+   "detail": 114
   },
   {
    "name": "C1.6: the combination summary carries no portal and no online forms; IMM 5257 shows its PDF edition while filed Online",
@@ -984,13 +1018,13 @@
    "ok": true,
    "detail": [
     {
-     "combination": "6a46ece5-bfbb-427e-9b10-67c67e4c59e5",
+     "combination": "217cf18f-613d-46e4-a4e0-f7075b970811",
      "label": "Visitor visa",
      "channel": "PDF_UPLOAD",
      "words": "IMM 5707 is filed as PDF upload, but the Form library records that IRCC accepts it only as Online. Choose a way IRCC accepts."
     },
     {
-     "combination": "8adb4deb-7c67-42fd-b945-8c003adc3067",
+     "combination": "dc0fef0a-fad3-4159-99a3-97686b63ee79",
      "label": "With an LMIA",
      "channel": "PDF_UPLOAD",
      "words": "IMM 5707 is filed as PDF upload, but the Form library records that IRCC accepts it only as Online. Choose a way IRCC accepts."
@@ -1230,36 +1264,36 @@
    "ok": true,
    "detail": [
     "The field \"Town of birth\" is retired: it takes no new use or change. Restore it in Shared library › Fields first, or choose another.",
-    "person.town_of_birth was merged into person.place_of_birth_city: add the label there."
+    "This field was merged into \"Place of birth city\": add the name there."
    ]
   },
   {
    "name": "C3.5: merge fail: a field already waiting in a merge cannot enter a second one (no chain, cycle or fork)",
    "ok": true,
    "detail": [
-    "case.test_merge_y is already in a merge waiting for a second person (case.test_merge_x into case.test_merge_y): decide that one first.",
-    "case.test_merge_x is already in a merge waiting for a second person (case.test_merge_x into case.test_merge_y): decide that one first."
+    "\"Test merge y\" is already in a merge waiting for a second person (\"Test merge x\" into \"Test merge y\"): that one is decided first.",
+    "\"Test merge x\" is already in a merge waiting for a second person (\"Test merge x\" into \"Test merge y\"): that one is decided first."
    ]
   },
   {
    "name": "C3.5: merge fail: checked again when approved; a field retired since the proposal stops it and nothing moves",
    "ok": true,
-   "detail": "case.test_merge_y was retired after this merge was proposed: nothing was changed; reject this merge."
+   "detail": "\"Test merge y\" was retired after this merge was proposed: nothing was changed; reject this merge."
   },
   {
    "name": "C3.5: merge fail: the same merge proposed twice at the same moment is stored once",
    "ok": true,
    "detail": [
-    201,
-    409
+    409,
+    201
    ]
   },
   {
    "name": "C3.5: alias fail: a curly-apostrophe twin of another field's label, and a label of punctuation only, are refused",
    "ok": true,
    "detail": [
-    "\"Mother’s maiden name\" already names person.family_name: one label points to one shared field (a reviewed merge joins two fields).",
-    "An alias needs letters or digits."
+    "\"Mother’s maiden name\" already names the field \"Family name\": one name points to one shared field. If the two mean the same, merge them instead.",
+    "A name needs letters or digits."
    ]
   },
   {
@@ -1293,7 +1327,7 @@
      "code": "IMM 1295",
      "outcome": "ready",
      "why": null,
-     "change_id": "526f5c88-9d1e-499b-9698-67bfe90d0c02"
+     "change_id": "753f9642-5519-4fe9-be48-7b177601ad5c"
     },
     {
      "code": "IMM 1295",
