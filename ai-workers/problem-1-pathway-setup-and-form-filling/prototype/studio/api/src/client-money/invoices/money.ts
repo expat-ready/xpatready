@@ -154,8 +154,12 @@ export class InvoiceMoney {
     if (card.currency !== inv.currency) return { notRecorded: `the payment is in ${String(card.currency).slice(0, 3)}, the invoice in ${inv.currency}` };
     const before = await this.facts(tx, firmId, id, today);
     if (before.view.deposit) return { notRecorded: "the invoice is a deposit, which takes no card payment (card money goes into operating only)" };
+    // Break round 1 (m2): a key a person already used (staff keys share the same characters) never blocks the card: the
+    // next free `card:<intent>:<n>` is taken instead, under the invoice's lock.
+    let key = `card:${card.intentId}`;
+    for (let n = 2; await tx.moneyPayment.findFirst({ where: firmScope(firmId, { idempotencyKey: key }), select: { id: true } }); n++) key = `card:${card.intentId}:${n}`;
     const out = await this.book(tx, firmId, id, inv, before, { method: "CARD", amountMinor: card.amountMinor, into: "OPERATING", receivedOn: today, at: now, today,
-      reference: null, idempotencyKey: `card:${card.intentId}`, by: CARD_ACTOR, intentId: card.intentId });
+      reference: null, idempotencyKey: key, by: CARD_ACTOR, intentId: card.intentId });
     return { ...out, replayed: false };
   }
 

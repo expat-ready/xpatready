@@ -40,6 +40,8 @@ export type RefundInput = z.input<typeof RefundInput>;
 export class RailSignatureError extends Error { constructor() { super("the event's signature does not match"); } }
 /** The account can no longer be read with our platform's access (the firm removed it, or it never was ours). */
 export class RailAccountGone extends Error { constructor() { super("the connected account cannot be read"); } }
+/** FO-7c2b (review round 1, I2): an intent that is not one a firm's invoice can take (another currency): never a 500. */
+export class RailNotOurs extends Error { constructor(why: string) { super(why); } }
 /** The processor refused a refund (part 3: "Record an offline refund instead"). */
 /** `kind` is a fixed word for the log (Stripe's error type, code and status, or "fake"), never the processor's text (PF-23m). */
 export class RailRefused extends Error { constructor(message: string, readonly kind = "refused") { super(message); } }
@@ -124,9 +126,9 @@ export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date } 
       for (const [id, p] of payments) if (p.account === account && id !== keepId && p.open && !p.paid && p.intent.metadata.invoice_id === invoiceId) { p.open = false; n++; }
       return n;
     },
-    async readPaymentIntent(account, intentId) { have(account); const p = [...payments.values()].find((x) => x.account === account && x.intent.id === intentId); if (!p) throw new Error("no such payment intent on this account"); return { ...p.intent, metadata: { ...p.intent.metadata } }; },
+    async readPaymentIntent(account, intentId) { have(account); const p = [...payments.values()].find((x) => x.account === account && x.intent.id === intentId); if (!p) throw new RailNotOurs("no such payment intent on this account"); return { ...p.intent, metadata: { ...p.intent.metadata } }; },
     async listSucceededIntents(account, since) { have(account); return [...payments.values()].filter((p) => p.account === account && p.intent.status === "succeeded" && p.created >= since)   // by creation time, as Stripe lists them (review m6)
-      .map((p) => ({ ...p.intent })); },
+      .map((p) => ({ ...p.intent, metadata: { ...p.intent.metadata } })); },
     async refund(input) {
       const i = RefundInput.parse(input); have(i.account); if (refusing) throw new RailRefused("the processor refused this refund");
       return once("refund", i.idempotencyKey, () => ({ id: `re_fake_${++n}`, status: "pending" }));

@@ -4,13 +4,21 @@
 // NOT PROVEN ON STRIPE YET: step 0's docs read was blocked on the cloud network, so only the event check below runs in
 // the suite (it needs no network); the calls are written to the library's types and wait on the founder's test account.
 import Stripe from "stripe";
-import { AccountId, AccountLinkInput, CreateAccountInput, HostedPaymentInput, envelopeOf, RailAccountGone, RailRefused, RailSignatureError, RefundInput, type CardRail, type RailAccount, type RailIntent } from "./rail.ts";
+import { AccountId, AccountLinkInput, CreateAccountInput, HostedPaymentInput, envelopeOf, RailAccountGone, RailNotOurs, RailRefused, RailSignatureError, RefundInput, type CardRail, type RailAccount, type RailIntent } from "./rail.ts";
 
-const currencyOf = (c: string): "CAD" | "USD" => { const u = c.toUpperCase(); if (u !== "CAD" && u !== "USD") throw new Error(`a payment in ${u} is not ours`); return u; };
+/** Review round 1 (I2): another currency is RailNotOurs (the hook ignores it, the poll's list skips it), never a 500. */
+const currencyOf = (c: string): "CAD" | "USD" => { const u = c.toUpperCase(); if (u !== "CAD" && u !== "USD") throw new RailNotOurs(`a payment in ${u.replace(/[^A-Z]/g, "").slice(0, 3)} is not ours`); return u; };
 /** FO-7c part 2b: the last failed attempt's words (Stripe: "For card errors, these messages can be shown to your users",
  *  PaymentIntents.d.ts LastPaymentError.message, stripe 23.1.0) and its decline code, else its error code; nothing else. */
 const failureOf = (e: Stripe.PaymentIntent.LastPaymentError | null | undefined) => (e && (e.message || e.decline_code || e.code) ? { message: e.message ?? "The card was declined.", code: e.decline_code ?? e.code ?? null } : null);
 const intentOf = (p: Stripe.PaymentIntent): RailIntent => ({ id: p.id, status: p.status, amountMinor: p.amount, currency: currencyOf(p.currency), metadata: { ...p.metadata }, failure: failureOf(p.last_payment_error) });
+
+/** The processor's refusals the card paths answer in words: a removed account, an intent not on it; anything else as is. */
+function gone(e: unknown): unknown {
+  if (e instanceof Stripe.errors.StripePermissionError || (e as { code?: string }).code === "account_invalid") return new RailAccountGone();
+  if (e instanceof Stripe.errors.StripeInvalidRequestError && (e as { code?: string }).code === "resource_missing") return new RailNotOurs("no such payment intent on this account");
+  return e;
+}
 
 export class StripeCardRail implements CardRail {
   constructor(private readonly stripe: Stripe, private readonly connectWebhookSecret: string | null = null) {}
@@ -75,11 +83,19 @@ export class StripeCardRail implements CardRail {
     return n;
   }
 
-  async readPaymentIntent(account: string, intentId: string) { return intentOf(await this.stripe.paymentIntents.retrieve(intentId, {}, { stripeAccount: AccountId.parse(account) })); }
+  /** Break round 1 (M2, m4): a removed account is RailAccountGone and an intent the account does not hold is RailNotOurs, as
+   *  on the fake, so the hook never answers 500 for them (the processor would retry for days). */
+  async readPaymentIntent(account: string, intentId: string) {
+    let p: Stripe.PaymentIntent;
+    try { p = await this.stripe.paymentIntents.retrieve(intentId, {}, { stripeAccount: AccountId.parse(account) }); } catch (e) { throw gone(e); }
+    return intentOf(p);
+  }
 
   async listSucceededIntents(account: string, since: Date) {
     const out: RailIntent[] = [];
-    for await (const p of this.stripe.paymentIntents.list({ created: { gte: Math.floor(since.getTime() / 1000) }, limit: 100 }, { stripeAccount: AccountId.parse(account) })) if (p.status === "succeeded") out.push(intentOf(p));
+    try {
+      for await (const p of this.stripe.paymentIntents.list({ created: { gte: Math.floor(since.getTime() / 1000) }, limit: 100 }, { stripeAccount: AccountId.parse(account) })) if (p.status === "succeeded" && ["cad", "usd"].includes(String(p.currency).toLowerCase())) out.push(intentOf(p));
+    } catch (e) { throw gone(e); }
     return out;
   }
 

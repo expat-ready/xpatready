@@ -15,7 +15,7 @@ import { CARD_POLL_BYPASS } from "./poll.bypass.ts";
 import type { CardPayments } from "./payments.ts";
 import { RailAccountGone, type CardRail } from "./rail.ts";
 
-export const CARD_POLL_QUEUE = "client-money.card-poll", CARD_POLL_CRON = "23 * * * *";
+export const CARD_POLL_QUEUE = "client_money.card_poll", CARD_POLL_CRON = "23 * * * *";
 /** How far back each run looks (Sample): the processor retries an event for up to three days, so three days and an hour. */
 export const CARD_POLL_LOOKBACK_MS = 73 * 3600_000;
 
@@ -56,10 +56,13 @@ export class CardPoll {
     for (const intent of intents) {
       if (String(intent.metadata.firm_id ?? "").toLowerCase() !== firmId || !UUID.test(String(intent.metadata.invoice_id ?? ""))) continue;   // not one of our pay pages for this firm
       if (await this.d.db.moneyPayment.findFirst({ where: firmScope(firmId, { stripePaymentIntentId: intent.id }), select: { id: true } })) continue;
-      const after: (() => Promise<void>)[] = [];
-      const said = await this.d.db.$transaction((tx) => this.d.payments.paid(tx, firmId, intent, "the hourly poll", after), { timeout: 30_000 });
-      for (const f of after) await f();
-      if (said.startsWith("recorded")) { n++; logPort.info("card_poll_recorded", { firmId, intentId: intent.id }); }
+      // Break round 1 (M2, m2): one intent's failure is logged and the account's other intents still run.
+      try {
+        const after: (() => Promise<void>)[] = [];
+        const said = await this.d.db.$transaction((tx) => this.d.payments.paid(tx, firmId, intent, "the hourly poll", after), { timeout: 30_000 });
+        for (const f of after) await f();
+        if (said.startsWith("recorded")) { n++; logPort.info("card_poll_recorded", { firmId, intentId: intent.id }); }
+      } catch (e) { logPort.error("card_poll_intent_failed", e, { firmId, intentId: intent.id }); }
     }
     return n;
   }

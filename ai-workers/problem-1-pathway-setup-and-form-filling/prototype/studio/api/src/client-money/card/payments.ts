@@ -22,7 +22,7 @@ import { logPort } from "../../platform/observability/log.ts";
 import { MONEY, UUID } from "../invoices/drafts.ts";
 import { DECLINED } from "./failures.ts";
 import { CARD_ACTOR, NO_SUCH_INVOICE, type InvoiceMoney } from "../invoices/money.ts";
-import { RailAccountGone, type CardRail, type RailEvent, type RailIntent } from "./rail.ts";
+import { RailAccountGone, RailNotOurs, type CardRail, type RailEvent, type RailIntent } from "./rail.ts";
 
 type Tx = Prisma.TransactionClient;
 export type CardPaymentPorts = { rail: CardRail; audit: AuditPort<Tx>; money: Pick<InvoiceMoney, "recordCard" | "sendCardReceipt"> };
@@ -30,10 +30,15 @@ export type CardPaymentPorts = { rail: CardRail; audit: AuditPort<Tx>; money: Pi
 /** The processor's words as shown: one line, at most 200 characters, no run of 8 or more digits (never a card number) and
  *  no month/year (never an expiry). */
 export function declineWords(message: string): string {
+  // Break round 1 (m1): full-width digits folded (NFKC), invisible and direction-changing characters dropped, spaces
+  // collapsed first; then any run of 8+ digits with any separators between them, and any month/year, is cut.
   // eslint-disable-next-line no-control-regex -- control characters are what this strips
-  const one = String(message).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/\d(?:[\s-]?\d){7,}/g, "[number removed]").replace(/\b\d{1,2}\s*\/\s*\d{2,4}\b/g, "[date removed]").replace(/\s+/g, " ").trim();
+  const one = String(message).normalize("NFKC").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "").replace(/\s+/g, " ")
+    .replace(/\d(?:[\s.\-/_]*\d){7,}/g, "[number removed]").replace(/\b\d{1,2}\s*[/.-]\s*\d{2,4}\b/g, "[date removed]").trim();
   return [...(one || DECLINED)].slice(0, 200).join("");
 }
+/** An intent our pay page made: it names a firm or an invoice (card/pay.ts sets both). */
+const fromOurPage = (i: RailIntent) => typeof i.metadata.firm_id === "string" || typeof i.metadata.invoice_id === "string";
 const codeOf = (c: string | null) => (c && /^[a-z0-9_]{1,60}$/.test(c) ? c : null);
 
 export class CardPayments {
@@ -45,7 +50,11 @@ export class CardPayments {
     if (!row) return "not this firm's account now: ignored";
     if (!ev.intent) return "no payment intent named: nothing to record";
     let intent: RailIntent;
-    try { intent = await this.p.rail.readPaymentIntent(ev.account, ev.intent); } catch (e) { if (e instanceof RailAccountGone) return "the account cannot be read: nothing recorded"; throw e; }
+    try { intent = await this.p.rail.readPaymentIntent(ev.account, ev.intent); } catch (e) {
+      if (e instanceof RailAccountGone) return this.unread(tx, firmId, ev);   // break round 1 (m3): written down for a person
+      if (e instanceof RailNotOurs) return `not ours (${e.message}): ignored`;   // review round 1 I2: never a 500 the processor retries for days
+      throw e;
+    }
     if (intent.id !== ev.intent) return "the rail answered another intent: nothing recorded";
     if (intent.status === "succeeded") return this.paid(tx, firmId, intent, `event ${ev.id}`, after);
     if (ev.type === "payment_intent.payment_failed" && intent.failure) return this.declined(tx, firmId, intent, ev.id);
@@ -55,6 +64,8 @@ export class CardPayments {
   /** A succeeded intent of `firmId`'s account (the hook's or the poll's), recorded once. */
   async paid(tx: Tx, firmId: string, intent: RailIntent, from: string, after: (() => Promise<void>)[]): Promise<string> {
     if (intent.status !== "succeeded") return "not succeeded: nothing recorded";
+    // Review round 1 (I1): the firm's own sales on its own account (full dashboard) name neither: not ours, nothing written.
+    if (!fromOurPage(intent)) return "not one of our pay pages: ignored";
     const named = String(intent.metadata.firm_id ?? "").toLowerCase();
     if (named !== firmScope(firmId).firmId) return this.notRecorded(tx, firmId, intent, null, "the payment names another firm (or none); nothing was paid");   // DW4
     const invoiceId = String(intent.metadata.invoice_id ?? "");
@@ -69,7 +80,7 @@ export class CardPayments {
   /** A declined attempt: one audit line with the processor's words and one `payment.failed`; the invoice is unchanged. */
   private async declined(tx: Tx, firmId: string, intent: RailIntent, eventId: string): Promise<string> {
     const named = String(intent.metadata.firm_id ?? "").toLowerCase(), invoiceId = String(intent.metadata.invoice_id ?? "").toLowerCase();
-    if (named !== firmScope(firmId).firmId || !UUID.test(invoiceId)) return "a declined card naming no invoice of this firm: nothing recorded";
+    if (!fromOurPage(intent) || named !== firmScope(firmId).firmId || !UUID.test(invoiceId)) return "a declined card naming no invoice of this firm: nothing recorded";
     const inv = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: invoiceId }), select: { number: true, currency: true } });
     if (!inv) return "a declined card naming no invoice of this firm: nothing recorded";
     const words = declineWords(intent.failure?.message ?? DECLINED), code = codeOf(intent.failure?.code ?? null);
@@ -79,6 +90,17 @@ export class CardPayments {
     await tx.moduleEvent.create({ data: { firmId: firmScope(firmId).firmId, type: MONEY_EVENT.PAYMENT_FAILED, subjectId: invoiceId,
       payload: PaymentFailedPayload.parse({ invoiceId, externalId: intent.id, amountMinor: intent.amountMinor, currency: intent.currency, code }) } });
     return `declined${code ? ` (${code})` : ""}: invoice unchanged`;
+  }
+
+  /** A payment event of an account we can no longer read (the firm removed us): the intent's figures are unknown here, so
+   *  a person checks it in the firm's own dashboard. Once per intent. */
+  private async unread(tx: Tx, firmId: string, ev: RailEvent & { account: string }): Promise<string> {
+    if (ev.type === "payment_intent.payment_failed") return "the account cannot be read: a declined card, nothing recorded";
+    if (await tx.auditEvent.findFirst({ where: firmScope(firmId, { action: "payment.card_not_recorded", detail: { path: ["intentId"], equals: ev.intent } }), select: { id: true } })) return "the account cannot be read: already written down";
+    await this.p.audit.record(tx, { firmId, actor: CARD_ACTOR, action: "payment.card_not_recorded", entity: "money_payment_account", entityKey: firmScope(firmId).firmId,
+      summary: "A card payment event came after the payment account was disconnected, so it could not be read or recorded. Check it in the firm's own payment dashboard and record or refund it.",
+      detail: { intentId: ev.intent, eventId: ev.id, why: "the account cannot be read" }, before: null, after: null });
+    return "the account cannot be read: written down";
   }
 
   private async notRecorded(tx: Tx, firmId: string, intent: RailIntent, invoiceId: string | null, why: string): Promise<string> {
