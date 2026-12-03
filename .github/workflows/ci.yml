@@ -291,7 +291,7 @@ jobs:
           chmod +x "$P/tools/push-guard.sh"
           "$P/tools/push-guard.sh" "$RANGE"
       - name: Mergify scopes match the module cards and the files (check-mergify-scopes.sh; every PR and batch, seconds)
-        # P-756 (2) (founder 20 Nov): guards.yml ran it only when tools paths changed, so the PR adding a module folder
+        # P-756 (2) (founder 20 Nov): the guards workflow (removed at the switch) ran it only when tools paths changed, so the PR adding a module folder
         # passed and main went red after it (#2207, #2317). Reads files only. Notes PRs: job "ci". Test: the script itself.
         run: bash "$P/tools/check-mergify-scopes.sh"
       - name: migration slots (SPD-2, P-802; migration-slots.py check; every PR and batch, seconds)
