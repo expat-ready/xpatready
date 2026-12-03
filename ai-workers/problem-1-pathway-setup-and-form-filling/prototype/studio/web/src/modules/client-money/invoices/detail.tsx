@@ -2,7 +2,7 @@
 // `GET …/money/invoices/:id/detail`): one page with sections Overview · Lines · Payments and credits · History, no tabs. The
 // header: number, Bill to, status chip, Balance due. Actions only from `allowedActions` (BR-10; a missing route is a missing
 // button, never a disabled one; FO-7s3b part 1b adds Pay from trust… (PAY_FROM_TRUST, trust/pay-from-trust.tsx)): part 1 shows "Use a credit note" (CREDIT_NOTE) and "Download PDF" (DOWNLOAD_PDF); the builder
-// and issue (EDIT, ISSUE) are part 2's, Send FO-7s2's; Record payment… (RECORD_PAYMENT) opens FO-7s3a's panel. Every figure is the API's, in its currency.
+// is part 2's; Issue invoice… (ISSUE) opens FO-7s3b part 1d's IssueDialog (issue-dialog.tsx, the one dialog FO-7s1 extends) (EDIT is part 2's); Send FO-7s2's; Record payment… (RECORD_PAYMENT) opens FO-7s3a's panel. Every figure is the API's, in its currency.
 // A trust figure shows only when the read answers it (trust shows); otherwise no trust word at all (BR-1).
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import { endSession, setStaffToken, staffApi, StaffApiError, staffToken, useStaf
 import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { billToWord, day, Detail, INVOICES_HOME, KIND_WORD, money, rateWord, STATUS_HINT, STATUS_TONE } from "./contract";
 import { CreditNotePanel } from "./credit-note-panel";
+import { IssueDialog } from "./issue-dialog";
 import { RecordPaymentPanel } from "../payments/record-payment";
 import { PayFromTrustPanel } from "../trust/pay-from-trust";
 
@@ -47,6 +48,7 @@ function DetailBody() {
   const q = useQuery({ queryKey: ["fo", "money", "invoice", token, id], enabled: !!token, retry: false, queryFn: async () => Detail.parse(await staffApi(`/front-office/money/invoices/${encodeURIComponent(id)}/detail`)) });
   const [paying, setPaying] = React.useState(false), payOpener = React.useRef<HTMLButtonElement>(null);
   const [trustPaying, setTrustPaying] = React.useState(false), trustOpener = React.useRef<HTMLButtonElement>(null);
+  const [issuing, setIssuing] = React.useState(false), issueOpener = React.useRef<HTMLButtonElement>(null);
   const [crediting, setCrediting] = React.useState(false), [pdfProblem, setPdfProblem] = React.useState<string | null>(null), [pdfBusy, setPdfBusy] = React.useState(false);
   const opener = React.useRef<HTMLButtonElement>(null), heading = React.useRef<HTMLHeadingElement>(null), pdfBox = React.useRef<HTMLDivElement>(null);
   if (q.isError) {
@@ -73,6 +75,7 @@ function DetailBody() {
           <p className="mt-1 text-base">Balance due: <strong className="tabular-nums" data-figure data-balance>{money(inv.dueMinor, c)}</strong></p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {acts.has("ISSUE") && !inv.number ? <Button ref={issueOpener} className="max-sm:h-11" onClick={() => setIssuing(true)} data-action="ISSUE">Issue invoice…</Button> : null}
           {acts.has("RECORD_PAYMENT") && inv.number ? <Button ref={payOpener} className="max-sm:h-11" onClick={() => setPaying(true)} data-action="RECORD_PAYMENT">Record payment…</Button> : null}
           {acts.has("PAY_FROM_TRUST") && inv.number ? <Button ref={trustOpener} variant={acts.has("RECORD_PAYMENT") ? "outline" : undefined} className="max-sm:h-11" onClick={() => setTrustPaying(true)} data-action="PAY_FROM_TRUST">Pay from trust…</Button> : null}
           {acts.has("CREDIT_NOTE") ? <Button ref={opener} variant={acts.has("RECORD_PAYMENT") || acts.has("PAY_FROM_TRUST") ? "outline" : undefined} className="max-sm:h-11" onClick={() => setCrediting(true)} data-action="CREDIT_NOTE">Use a credit note</Button> : null}
@@ -127,6 +130,7 @@ function DetailBody() {
       {(acts.has("RECORD_PAYMENT") || paying) && inv.number ? <RecordPaymentPanel open={paying} onOpenChange={setPaying} invoiceId={inv.id} number={inv.number} currency={c} dueMinor={inv.dueMinor} party={billToWord(d.billTo)} returnFocus={() => (payOpener.current?.isConnected ? payOpener.current : heading.current)} /> : null}
       {/* kept while open, as Record payment: a payment that settles the invoice drops PAY_FROM_TRUST */}
       {(acts.has("PAY_FROM_TRUST") || trustPaying) && inv.number ? <PayFromTrustPanel open={trustPaying} onOpenChange={setTrustPaying} invoiceId={inv.id} number={inv.number} currency={c} dueMinor={inv.dueMinor} availableMinor={d.trustAvailableMinor ?? 0} payer={billToWord(d.billTo)} caseLabel={d.caseLabel} returnFocus={() => (trustOpener.current?.isConnected ? trustOpener.current : heading.current)} /> : null}
+      {acts.has("ISSUE") && !inv.number ? <IssueDialog open={issuing} onOpenChange={setIssuing} invoiceId={inv.id} currency={c} totalMinor={inv.totalMinor} trustAvailableMinor={d.trustAvailableMinor} payer={billToWord(d.billTo)} caseLabel={d.caseLabel} returnFocus={() => (issueOpener.current?.isConnected ? issueOpener.current : heading.current)} /> : null}
       {acts.has("CREDIT_NOTE") && inv.number ? <CreditNotePanel open={crediting} onOpenChange={setCrediting} invoiceId={inv.id} number={inv.number} currency={c} creditableMinor={d.creditableMinor} returnFocus={() => (opener.current?.isConnected ? opener.current : heading.current)} /> : null}
     </div>
   );
