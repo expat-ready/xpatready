@@ -202,7 +202,7 @@ export class InvoiceDrafts {
     const scope = await this.scopeOf(ctx);   // C5 scope read before the transaction: a write never holds two connections (Lead 14, #3321 (4))
     return this.db.$transaction(async (tx) => {
       await this.seen(tx, ctx, id, scope);
-      const v = await this.view(tx, ctx.firmId, id), failed = v.status === "ISSUED" ? await lastCardFailure(tx, ctx.firmId, id) : null;   // FO-7c part 2b: the last declined card
+      const v = await this.view(tx, ctx.firmId, id), failed = v.status === "ISSUED" ? await lastCardFailure(tx, ctx.firmId, id, v.dueMinor) : null;   // FO-7c part 2b: the last declined card
       return failed ? { ...v, cardFailure: failed } : v;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   }

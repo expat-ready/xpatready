@@ -154,7 +154,7 @@ export class CardPay {
   read(token: unknown): Promise<PayAnswer> {
     return this.open(token, async (db, firmId, v, firm) => {
       const account = await this.cardAccount(db, firmId);
-      const failed = await lastCardFailure(db, firmId, v.id);
+      const failed = await lastCardFailure(db, firmId, v.id, v.dueMinor);
       return { ...this.answer(v, firm, account !== null, account ? null : await this.offline(db, firmId, v, firm)), ...(failed ? { declined: failed.words } : {}) };
     });
   }

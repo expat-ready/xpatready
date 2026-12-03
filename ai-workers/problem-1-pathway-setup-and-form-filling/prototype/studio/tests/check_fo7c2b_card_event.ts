@@ -71,6 +71,7 @@ const { firmOfAccount } = await import("../api/src/features/client-money-card.ts
 const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
 const { InvoiceMoney } = await import("../api/src/client-money/invoices/money.ts");
 const { InvoiceDrafts } = await import("../api/src/client-money/invoices/drafts.ts");
+const { receiptData } = await import("../api/src/client-money/invoices/documents.ts");
 const { withFirm } = await import("../api/src/platform/firm-scope.ts");
 const { localDate, readFirmCalendar } = await import("../api/src/platform/calendar/working-days.ts");
 
@@ -233,6 +234,42 @@ try {
     line.appliedMinor === 60000 && line.extraMinor === 40000 && line.method === "CARD" && line.receivedInto === "OPERATING" && v6.dueMinor === 0 && v6.extraMinor === 40000, [line, v6.extraMinor]);
   ok("FO-7c2b extra fail: a card paying exactly what is due has no extra (DW6's invoice: 1,000.00 applied, 0 extra)",
     sql(`select detail->>'extraMinor' || ':' || (detail->>'appliedMinor') from audit_event where action = 'payment.recorded' and detail->>'invoiceId' = '${I1}'`) === "0:100000");
+
+  // ------------------------------------------------------------------------------- Copilot's findings on #4722
+  { // (1) a firm id but no invoice id is not one of our pay pages: ignored, nothing written down for a refund.
+    const n0 = count(`audit_event where action = 'payment.card_not_recorded'`);
+    const o = await rail.createHostedPayment({ account: acctA, amountMinor: 7800, currency: "CAD", description: "A sale naming the firm only (Sample)", metadata: { firm_id: A }, successUrl: "https://x.example/ok", cancelUrl: "https://x.example/no", idempotencyKey: "fo7c2b-cp-firm-only" });
+    rail.succeed(acctA, o.id, new Date()); await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_cp_firm_only", await intentOf(acctA, o.id));
+    ok("FO-7c2b Copilot 1 pass: a paid intent naming this firm but no invoice id → ignored (not one of our pay pages), nothing written down",
+      count(`audit_event where action = 'payment.card_not_recorded'`) === n0 && count(`money_payment where amount_minor = 7800`) === 0 && sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_cp_firm_only'`).includes("not one of our pay pages"), [count(`audit_event where action = 'payment.card_not_recorded'`) - n0, sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_cp_firm_only'`)]);
+    const ghost = "00000000-0000-4000-8000-0000000c0b11", g = await page(acctA, A, ghost, 7900); rail.succeed(acctA, g.id, new Date());
+    const pg = await intentOf(acctA, g.id); await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_cp_ghost", pg);
+    ok("FO-7c2b Copilot 1 fail: a page naming this firm and an invoice id that is not this firm's is still written down once for a refund",
+      count(`audit_event where action = 'payment.card_not_recorded' and detail->>'intentId' = '${pg}'`) === 1 && count(`money_payment where amount_minor = 7900`) === 0, sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_cp_ghost'`));
+
+    // (2) a decline in another currency than the invoice's writes nothing; the same decline in its currency does.
+    const I12 = await invoice(A, PA), lines = () => count(`audit_event where action = 'payment.card_failed' and entity_key = '${I12}'`);
+    const eur = await rail.createHostedPayment({ account: acctA, amountMinor: 100000, currency: "USD", description: "Invoice (Sample)", metadata: { firm_id: A, invoice_id: I12 }, successUrl: "https://x.example/ok", cancelUrl: "https://x.example/no", idempotencyKey: "fo7c2b-cp-eur" });
+    rail.decline(acctA, eur.id, "Your card was declined.", "generic_decline"); const pe = await intentOf(acctA, eur.id);
+    await hook("payment_intent.payment_failed", acctA, "evt_fo7c2b_cp_eur", pe);
+    ok("FO-7c2b Copilot 2 pass: a declined USD intent naming a CAD invoice → no audit line, no payment.failed, nothing on the invoice",
+      lines() === 0 && count(`module_event where type = 'payment.failed' and payload->>'externalId' = '${pe}'`) === 0 && (await withFirm(A, () => drafts.read(ctxOf(A, "user-R"), I12))).cardFailure === undefined);
+    const cad = await page(acctA, A, I12); rail.decline(acctA, cad.id, "Your card was declined.", "generic_decline");
+    await hook("payment_intent.payment_failed", acctA, "evt_fo7c2b_cp_cad", await intentOf(acctA, cad.id));
+    ok("FO-7c2b Copilot 2 fail: the same decline in the invoice's currency is written down and shown", lines() === 1 && (await withFirm(A, () => drafts.read(ctxOf(A, "user-R"), I12))).cardFailure?.code === "generic_decline");
+
+    // (3) an older page's decline arriving after a newer page paid the invoice is not shown (nothing is due).
+    const I13 = await invoice(A, PA), older = await page(acctA, A, I13), newer = await page(acctA, A, I13);
+    rail.succeed(acctA, newer.id, new Date()); await hook("payment_intent.succeeded", acctA, "evt_fo7c2b_cp_new", await intentOf(acctA, newer.id));
+    rail.decline(acctA, older.id, "Your card was declined.", "generic_decline"); await hook("payment_intent.payment_failed", acctA, "evt_fo7c2b_cp_old", await intentOf(acctA, older.id));
+    const v13 = await withFirm(A, () => drafts.read(ctxOf(A, "user-R"), I13));
+    ok("FO-7c2b Copilot 3 pass: a late decline of an older page on an invoice already paid → no cardFailure on the invoice (nothing due)", v13.dueMinor === 0 && v13.cardFailure === undefined, v13.cardFailure);
+    ok("FO-7c2b Copilot 3 fail: the late decline is still on the trail (one audit line), only not shown", count(`audit_event where action = 'payment.card_failed' and entity_key = '${I13}'`) === 1);
+
+    // (4) a card receipt says "by card", not the raw enum.
+    const rec = (method: string) => receiptData({ number: "INV-1", currency: "CAD", totalMinor: 100000, taxMinor: 0 } as never, { receiptNumber: "R-1", issuedOn: "2026-12-03", amountMinor: 100000, method, receivedOn: "2026-12-03", reference: null, cleared: true, balanceMinor: 0, extraMinor: 0, keptInTrust: false }, { firmName: "Firm (Sample)", taxNumber: null, billTo: "Client" }).method;
+    ok("FO-7c2b Copilot 4 pass: a card receipt's method reads \"card\"", rec("CARD") === "card", rec("CARD"));
+    ok("FO-7c2b Copilot 4 fail: never the raw enum CARD, and the card terminal keeps its own word", rec("CARD") !== "CARD" && rec("CARD_TERMINAL") === "card terminal"); }
 
   // ------------------------------------------------------------------------------- review and break round 1 (#FO-7c2b)
   { // I1 / M1: the firm's own sale on its own account (full dashboard), through the hook

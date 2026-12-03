@@ -38,9 +38,10 @@ export function declineWords(message: string): string {
     .replace(/\p{Nd}(?:[^\p{L}\p{Nd}]{0,3}\p{Nd}){7,}/gu, "[number removed]").replace(/\b\d{1,2}\s*[/-]\s*\d{2,4}\b/g, "[date removed]").trim();
   return [...(one || DECLINED)].slice(0, 200).join("");
 }
-/** An intent our pay page made: its `firm_id` is a firm id (card/pay.ts sets it and `invoice_id`); the poll asks the same.
- *  A uuid naming another firm is still ours to write down (DW4); a sale of the firm's own tools is not (round 2 n1, nit 1). */
-const fromOurPage = (i: RailIntent) => UUID.test(String(i.metadata.firm_id ?? ""));
+/** An intent our pay page made: its `firm_id` and `invoice_id` are both uuids (card/pay.ts sets both); the poll asks the
+ *  same. A uuid naming another firm is still ours to write down (DW4); a sale of the firm's own tools is not (round 2 n1,
+ *  nit 1), nor one carrying a firm id but no invoice id (Copilot on #4722). */
+const fromOurPage = (i: RailIntent) => UUID.test(String(i.metadata.firm_id ?? "")) && UUID.test(String(i.metadata.invoice_id ?? ""));
 const codeOf = (c: string | null) => (c && /^[a-z0-9_]{1,60}$/.test(c) ? c : null);
 
 export class CardPayments {
@@ -86,6 +87,9 @@ export class CardPayments {
     if (!fromOurPage(intent) || named !== firmScope(firmId).firmId || !UUID.test(invoiceId)) return "a declined card naming no invoice of this firm: nothing recorded";
     const inv = await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id: invoiceId }), select: { number: true, currency: true } });
     if (!inv) return "a declined card naming no invoice of this firm: nothing recorded";
+    // Copilot on #4722: a decline in another currency than the invoice's is not one of its pay page's attempts. No money
+    // was taken, so there is nothing to refund and nothing is written down.
+    if (intent.currency !== inv.currency) return "a declined card in another currency than the invoice's: nothing recorded";
     const words = declineWords(intent.failure?.message ?? DECLINED), code = codeOf(intent.failure?.code ?? null);
     await this.p.audit.record(tx, { firmId, actor: CARD_ACTOR, action: "payment.card_failed", entity: "money_invoice", entityKey: invoiceId,
       summary: `A card payment of ${intent.currency} ${MONEY(intent.amountMinor)} on ${inv.number ?? "an invoice"} was declined: ${words}`,
