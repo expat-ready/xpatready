@@ -203,6 +203,10 @@ try {
   ok("FO-7s3r 2 fail (AG-6-59 r4): while trust does not show (No, nothing held) the list is a 404, as every trust read / Yes again: 200",
     off.status === 200 && whileOff.status === 404 && on.status === 200 && whileOn.status === 200, { off: off.status, whileOff, on: on.status, whileOn: whileOn.status });
 
+  const longName = `x${"y".repeat(500)}`, unknown = await list(tR, `party=person:${ada.person.id}&${longName}=1`);
+  ok("FO-7s3r 5 fail (break part 1 Minor 2): an unknown parameter is a 422 naming it, cut to 40 characters, never echoed in full",
+    unknown.status === 422 && JSON.stringify(unknown.body).includes("xyyy") && !JSON.stringify(unknown.body).includes(longName.slice(0, 60)), unknown.body);
+
   // ------------------------------------------------------------- 6: every status word as the one-request read says it (review part 1 round 1, Important 1)
   const deposit = async (rid: string, amountMinor: number, key: string) => call(tR, "POST", "/deposits", { personId: ada.person.id, trustRequestId: rid, method: "E_TRANSFER", amountMinor, currency: "CAD", reference: `FO-7s3r ${key}`, idempotencyKey: `fo7s3r-${key}-${process.pid}` });
   const sendPrep = await call(tR, "POST", `/requests/${prepId}/send`, {});

@@ -40,7 +40,8 @@ export class TrustRequestList {
 
   async list(ctx: StaffContext, query: ListQuery) {
     const known = new Set(["party", "case", "status", "pageSize", "after"]);
-    for (const k of Object.keys(query ?? {})) if (!known.has(k)) bad(k, `${k} is not a filter of this list.`);
+    // An unknown name is echoed cut to 40 characters (break part 1 Minor 2: never a caller's long text in full).
+    for (const k of Object.keys(query ?? {})) if (!known.has(k)) { const shown = [...k].length > 40 ? `${[...k].slice(0, 39).join("")}…` : k; bad(shown, `${shown} is not a filter of this list.`); }
     const partyText = one(query.party, "party"), caseText = one(query.case, "case"), status = one(query.status, "status");
     const m = partyText ? PARTY.exec(partyText) : null;
     if (!m || !UUID.test(m[2])) return bad("party", "Name one client as party=person:<id> or party=company:<id>.");
@@ -51,7 +52,9 @@ export class TrustRequestList {
     return this.db.$transaction(async (tx: Tx) => {
       if (!(await trustShows(tx, f))) notFound("trust record");
       const who = await partyOf(tx, f, m[1] === "person" ? { personId: m[2] } : { companyId: m[2] });
-      const where = [Prisma.sql`q.firm_id = ${f}::uuid`, Prisma.sql`coalesce(q.person_id, q.company_id) = ${who.id}::uuid`, seen(scope, "q")];
+      // The party's own column, so the (firm_id, person_id) / (firm_id, company_id) indexes serve it (break part 1 Minor 1).
+      const own = who.personId ? Prisma.sql`q.person_id = ${who.id}::uuid` : Prisma.sql`q.company_id = ${who.id}::uuid`;
+      const where = [Prisma.sql`q.firm_id = ${f}::uuid`, own, seen(scope, "q")];
       if (caseText) where.push(Prisma.sql`q.case_id = ${caseText.toLowerCase()}::uuid`);
       const rows = await tx.$queryRaw<{ id: string; t: string; number: string | null; status: string; amount: number; tax: number | null; paid: string; currency: string; purpose: string; version: string | null; caseId: string | null }[]>`
         with r as (
