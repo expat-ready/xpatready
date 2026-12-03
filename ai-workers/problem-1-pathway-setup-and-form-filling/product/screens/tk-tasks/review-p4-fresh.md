@@ -41,3 +41,27 @@ D1 requirement fit 3/4 (By column, cap) · D2 data integrity 4 (race, version on
 * Not checked: a real screen reader, Read-only and Owner walks (people off limits), and a rerun of TK6 (it signs in as user-R).
 
 Fresh reviewer: Changes b7fe96fddeb65140bf89251352f8196eebf7c5b5
+
+## Re-check on bd1d2c3d0 (round 2 of this count, diff only: `git diff b7fe96fdd 8c834c7bc`, plus a merge of origin/main)
+0 Important, 0 Nit, 0 Pre-existing (new). The merge brings `web/src/modules/platform/notifications/contract.ts` from main. This PR does not touch that file, so the merge changes none of the PR's own files.
+Evidence: my own isolated copy (tk6r :4802, from bd1d2c3d0, stopped after). `tsx tests/check_tk6_tasks_browser.ts 4802 xr_studio_tk6r`: **19/19 passed**, TK6-12 and TK6-13 included, no page error.
+
+| Earlier finding | Status | Where it is fixed, and what proves it |
+|---|---|---|
+| I1 bulk controls unlabelled | **Fixed** (root cause) | `tasks-page.tsx` BulkBar: each Select and Input is `Field`'s direct child, and the Set buttons are named ("Set the priority", "Set the due date"). TK6-12 reads the labels "Assign to\|Priority\|Due date" and runs axe with the bar open and with the panel open: 0 serious. |
+| I2 list capped at 100 | **Fixed** (root cause) | `useQueue` is now `useInfiniteQuery`, following `next` with `cursor`; "Showing N of total" and **Show more**, with focus on the first added row. The tab counts read `limit=1` under their own query key. TK6-13: 101 rows → 100, then "Show more" → 101, the button goes, focus on row 101. |
+| I3 "By" column | **Fixed** | `byColumn`: "By" (`createdByPerson`, "—" when none) on Assigned to me and Unassigned; "Assigned to" under Assigned by me. TK6-12 checks the heading and that the cell names the maker. |
+| I4 people route untested | **Fixed** | TK6-12: a Case Manager gets 200; the list equals the count of active people with `view.own`, and the suspended, deactivated and other-firm people are excluded. A Case Officer gets 403, so removing the gate fails the check. |
+| Nit 1 by-me counted as a filter | Fixed | `who` is dropped before `filtered` is decided; an empty by-me list reads "No open task you gave someone." |
+| Nit 2 Filter menu, Nit 3 title tooltips | Open, declared in the PR body | These are Nits, so they do not block. |
+
+Also in the diff, checked and correct:
+* The panel says "Overdue" in words and red, as the row does.
+* A field error moves focus to the field.
+* "Task assigned." when the task had no assignee before.
+* A case item's By cell reads "The case filing".
+
+Noted, not a finding: with three pages shown, "Select all shown" can tick more than 200 tasks. The server then refuses the bulk with a 400 in words and changes nothing (BR-6, `bulk.ts:15`), so no tasks are lost.
+Every Important is fixed, so the risky-PR rule (LR-133: on a risky PR each Important is fixed or resolved) is met.
+
+Fresh reviewer: Approve bd1d2c3d0cf6d229153e96e53926e50073b858db
