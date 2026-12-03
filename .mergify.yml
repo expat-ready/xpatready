@@ -9,7 +9,7 @@
 # Founder 1 Nov night (reverses P-210's limit of one): the repository is public, so batches run free on GitHub's
 # machines, not the one Mac; up to 6 batches are checked at once, each assuming the ones ahead of it pass.
 merge_queue:
-  max_parallel_checks: 12   # Lead 13, 28 Nov 16:4x IST (pipeline fix, P-214; queue-depth.py: 0 of 20 batches failed, under 10%: 12; GitHub
+  max_parallel_checks: 12   # Lead 13, 28 Nov 16:4x IST (pipeline fix, P-214: 0 of 20 batches failed, under 10%: 12; GitHub
   # Enterprise Cloud runners since 18 Nov). Before: 4, by Lead 4, 22 Nov 15:47 IST (pipeline fix, P-214): 12 to 4. At 15:44 IST 10 batches ran at once, each with
   # 17-27 jobs waiting for a machine: 113 jobs running, 163 workflow runs queued, nothing merged since 14:35 IST. Fewer
   # batches at a time let the front batches finish instead of all starving. 12 was CI-SPEED-1 (founder A253, 21 Nov),
@@ -24,9 +24,9 @@ merge_queue:
 # of the time, design/merge-queue-causes-2026-11-16.md); pipeline work (checks, workflows, Mergify, tools, agent rules)
 # its own lane, never batched with product (P-717 (a)). Path owners (P-785 (2) step 2, founder 22 Nov): each area's own
 # screens (web/src/modules/<area>/**), its tests (tests/check_<area id>*) and its feature files (api/src/features/
-# <area>-*.ts) sit in the area's scope, so two areas' PRs never share a batch; check-mergify-scopes.sh fails a new web
-# module folder, area test or area feature file that its own scope does not own (on every PR once #2445 lands; until
-# then only guards.yml runs it, on tools and .mergify.yml changes). A PR still in no scope (the rest of web, the
+# <area>-*.ts) sit in the area's scope, so two areas' PRs never share a batch (the script that checked a new web module
+# folder, area test or area feature file against its scope went with the switch, 3 Dec 2026: a new module folder is
+# added to its scope here by hand). A PR still in no scope (the rest of web, the
 # unfenced configuration, library, demo and AI api files, the other tests, engine, unscoped schema files) is batched
 # only with other scope-less PRs, untested on top of the module lanes: the design's largest cross-scope risk.
 # barrier_files are the seams every module builds on: a PR touching one conflicts with every scope, so the queue
@@ -42,7 +42,7 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform.prisma"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-*.prisma"
-          # P-785 (2) step 2: the area's own screens, tests and feature files (check-mergify-scopes.sh, path owners)
+          # P-785 (2) step 2: the area's own screens, tests and feature files (path owners)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/platform/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/system/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_pf*"
@@ -53,7 +53,7 @@ scopes:
         include:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/front-office/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/front-office-*.prisma"
-          # P-785 (2) step 2: the area's own screens, tests and feature files (check-mergify-scopes.sh, path owners)
+          # P-785 (2) step 2: the area's own screens, tests and feature files (path owners)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/front-office/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo1*"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo2*"
@@ -68,7 +68,7 @@ scopes:
         include:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/client-money/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/client-money.prisma"
-          # P-785 (2) step 2: the area's own screens, tests and feature files (check-mergify-scopes.sh, path owners)
+          # P-785 (2) step 2: the area's own screens, tests and feature files (path owners)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo7*"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/client-money-*.ts"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/web/src/modules/client-money/**"   # FO-7s1: the Money area's screens
@@ -111,7 +111,7 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/evidence.prisma"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/submission.prisma"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/review.prisma"
-          # P-785 (2) step 2: the area's own screens, tests and feature files (check-mergify-scopes.sh, path owners)
+          # P-785 (2) step 2: the area's own screens, tests and feature files (path owners)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_cs*"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_case_*"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/case-*.ts"
@@ -148,7 +148,7 @@ scopes:
           - ".github/workflows/xfa-engine.yml"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/forms.prisma"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/answers.prisma"
-          # P-785 (2) step 2: the area's own screens, tests and feature files (check-mergify-scopes.sh, path owners)
+          # P-785 (2) step 2: the area's own screens, tests and feature files (path owners)
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_forms*"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/form-*.ts"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/features/field-drafts.ts"
@@ -159,8 +159,8 @@ scopes:
       # mig-<area> holds that schema file, the folders named for it and the shared ones (capacity 1 each, below): two
       # migrations of different areas queue together, two of one area wait in order, a shared one waits for every area.
       # ci.yml's job "fast" refuses a migration that names no area, the wrong one, or a stamp not after main's newest
-      # (product/tools/migration-slots.py check, with the exact git mv). Generated: migration-slots.py mergify; checked
-      # by check-mergify-scopes.sh (migration-slots.py mergify --check). Undo: one scope "migrations" over migrations/**.
+      # (product/tools/migration-slots.py check, with the exact git mv). Generated: migration-slots.py mergify (compare with
+      # migration-slots.py mergify --check). Undo: one scope "migrations" over migrations/**.
       mig-answers:
         include:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/answers.prisma"
@@ -296,6 +296,11 @@ scopes:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-files.prisma"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-files__*/**"
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
+      mig-platform-firm-export:
+        include:
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-firm-export.prisma"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_platform-firm-export__*/**"
+          - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/migrations/*_shared__*/**"
       mig-platform-import:
         include:
           - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform-import.prisma"
@@ -426,6 +431,7 @@ scopes:
     mig-platform-custom: 1
     mig-platform-entitlements: 1
     mig-platform-files: 1
+    mig-platform-firm-export: 1
     mig-platform-import: 1
     mig-platform-messages: 1
     mig-platform-offices: 1
@@ -442,64 +448,27 @@ scopes:
     mig-testing: 1
 
 
-# One product queue (D1, P-416, founder 8 Nov ~09:05 IST "Approve all stands"): M2 is 60/60 (P-415), so the two queues
-# of 4 Nov (M2 first, M3 picked by a hand-kept title regex, which went stale whenever an M3 row was added) are one
-# queue "product"; every condition the two shared stays. git history has the m2/m3 split.
-# Records never block code (B119, P-376 (1), founder 6 Nov; one route, Lead 21's ruling on #1147, 6 Nov): a second queue
-# "records", listed last (lowest priority), takes a PR labelled "records". CI applies that label to a records-only PR
-# (tools/records-only.sh, P-371 (4), #1139: every file is a record under product/, not product/tools/, and not code),
-# so there is one definition of a record. product skips the label. A records PR is checked only when no product
-# PR waits ahead of it, and a product PR that arrives goes ahead of it, so a records merge never restarts a product batch;
-# records also never share a batch with code. Records merge only through this queue, never outside it.
-# Exception, P-664 (founder 17 Nov, "Yes, verdicts first (Recommended)"; reverses B119 / P-376 (1) for verdict records
-# only): a queue "verdicts", listed FIRST, takes a qa verdict records PR: labelled "records", title starting "qa:" (the
-# qa skill's commit and PR title form) and changing qa/CAPABILITIES.md (a verdict moves a capability row). Every other
-# records PR still goes to "records", last. The title, not the branch, selects qa: of the 7 records PRs touching
-# CAPABILITIES.md among the last 300 closed PRs (17 Nov), all 7 had a "qa:" title and none a claude/qa- branch (cloud
-# sessions name their own branches). No allow_checks_interruption: Mergify's default inserts a higher-priority PR just
-# after the batches whose checks already run, so a verdict never restarts a running product batch.
-# P-861 (founder, records PR #4073; LR-172, 28 Nov): the order is verdicts, product, pipeline, records again; P-827's
-# one-time "pipeline first" (25 Nov) has ended (the pipeline queue's comment below).
-# product/screens/B119/check-queue-rules.py reads this file and fails when the queues stop routing that way. The daily
-# records PR (P-336) stays.
-# OS-50 (P-733, P-820; full-power #129; OS-PM 4, 26 Nov): a PR that completes a Release 1 item goes first among the PRs
-# waiting in its queue, so the next proof lands sooner. Its body has a "Completes: R1.<n>" line, read as CI's item-proof.mjs
-# and proof-read-watch.py read it (optionally a list item, quote or bold); a records PR never. Top level, as Mergify reads
-# priority rules (inside a queue rule it refused the file: "Extra inputs are not permitted", #3825). No
-# allow_checks_interruption: it goes ahead of waiting PRs only, never restarting a running batch. Checked by
-# product/screens/B119/check-queue-rules.py.
-# F2 (P-853, founder A446, 27 Nov; P-214): a PR that fixes main (a red main, or a red `fast` or `guards` check) goes first
-# among the PRs waiting in its queue, so the PRs blocked behind the fix wait less. queue-gate.sh and lead-watch.sh name no
-# main fix (no label, no body line), so the PR body says so on a line of its own, "Fixes main: <the red run or check>"
-# (optionally a list item, numbered item, quote or bold; "Fixes main: none", "no" or "n/a", bold or not, does not count);
-# a records PR never. The
-# queue's conditions are unchanged: the label, green ci, guards (F4) and the rest still hold. Top level, as Mergify reads
-# priority rules (inside a queue rule it refused the file, #3825). No allow_checks_interruption: it goes ahead of waiting
-# PRs only, never restarting a running batch. Checked by product/screens/B119/check-queue-rules.py.
-# Both rules share one top-level list; near-proven stays first (check-queue-rules.py's OS-50 rows edit priority_rules[0]).
-priority_rules:
-  - name: near-proven
-    conditions:
-      - body ~= (?m)^[\s>*-]*(\*\*|__)?Completes(\*\*|__)?\s*:(\*\*|__)?\s*R1\.\d+
-      - -label = records
-    priority: high
-    allow_checks_interruption: false
-  - name: fixes-main
-    conditions:
-      - body ~= (?im)^[\s>*-]*(\d+[.)][ \t]+)?(\*\*|__)?Fixes main(\*\*|__)?[ \t]*:[ \t*_`]*(?!(none|no|n/a)(?![a-z0-9/-]))[^\s*_`]
-      - -label = records
-    priority: high
-    allow_checks_interruption: false
-  # P-863 (fresh review): a lab PR that joined the product queue (one file outside the pipeline paths) waits behind every
-  # product PR there, so product merges first in that queue too. Listed last: a lab fix to main (fixes-main, above) keeps
-  # its high priority. No allow_checks_interruption: it never restarts a running batch.
-  - name: lab-last
-    conditions:
-      - title ~= (?i)(\blab\b|\bLR-\d+|^(tooling|pipeline|ship-security|cleanup)\b)
-      - -label = records
-    priority: low
-    allow_checks_interruption: false
-
+# History of the queues (git has the full notes; tag history/lab-2026-12): one product queue since 8 Nov (D1, P-416);
+# records never block code and merge only through their own queue, listed last (B119, P-376 (1), 6 Nov); a qa verdict
+# on qa/CAPABILITIES.md with a "qa:" title goes first (P-664, 17 Nov); the order verdicts, product, pipeline, records
+# (P-861, 28 Nov). No allow_checks_interruption anywhere: nothing restarts a running batch.
+# The switch (founder, 3 Dec 2026; product/design/lab-audit-2026-12-03.md): the merge gate is built-ins. A PR joins a
+# queue when it is not a draft, its head is a branch of this repository (head-repo-full-name: a fork's PR never queues
+# by itself; a member takes it through review), and four checks are green: "ci", "pr-suites" (the suites the change
+# can affect, P-822: the old queue gate asked for it before the label; its job reports on every PR that is not a draft
+# and is green when no suite is picked, so records and pipeline PRs are not held), "pr-rules" (slimmed to three
+# protections: no personal name in the title or body, a "STANDARDS §1:" line for a new package, records keep their
+# facts; it re-runs when the title or body is edited) and "Claude Approvals" (posted by Claude's GitHub app from
+# .claude/approvals.yml: routine changes pass; a change on a risky path fails until Claude Code Review passes).
+# No label queues a PR any more: a label outlasts later pushes, and the script that took it off is gone. The emergency
+# route is the founder merging by hand on GitHub (the ruleset on main asks for a PR and a green ci). The rest of the
+# custom gate (the product brake, queue-fresh, guards, completes-ready, the label scripts) and the priority rules that
+# served it are removed; all of it is at tag history/lab-2026-12.
+# Mergify takes the first queue whose conditions hold: verdicts (a qa verdict on CAPABILITIES.md), product (at least one
+# file outside the pipeline and records paths), pipeline (every file a pipeline path or a record, at least one not a
+# record), records (every file a record). Records are told by their files (the definition product/tools/records-only.sh
+# uses: under product/, never product/tools/, a .md, image, .txt or .html), no longer by the label "records": the
+# workflow that set that label went with the switch.
 queue_rules:
   - name: verdicts
     batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
@@ -508,11 +477,13 @@ queue_rules:
     queue_conditions:
       - base = main
       - -draft
-      - "label = review: approved"
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
       - check-success = ci
-      # LR-181: as records (a verdict PR is a records PR): pr-rules skips its body and size rules; the always-on steps hold it when red.
       - check-success = pr-rules
-      - label = records
+      - check-success = pr-suites
+      # every file a record (no file that is not one)
+      - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
       - "title ~= ^qa:"
       - files ~= qa/CAPABILITIES\.md$
     merge_conditions:
@@ -521,111 +492,53 @@ queue_rules:
   - name: product
     batch_size: 2   # P-715: was 6; a failed batch bounces at most one other PR
     batch_max_failure_resolution_attempts: 2
-    # F6 (founder 6 Nov, "Yes, apply all seven"): a 24-hour trial of 5 min (was 2 min), so batches fill; review 7 Nov
-    # ~21:00 IST: kept if PRs per batch rises (baseline 1.6) and approved-to-merged median does not get worse.
+    # F6 (founder 6 Nov): 5 min (was 2 min), so batches fill.
     batch_max_wait_time: 5 min
     queue_conditions:
       - base = main
       - -draft
-      - "label = review: approved"
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
       - check-success = ci
-      # E6 (P-772, enforcement plan 21 Nov; P-606, P-526, P-610): the PR-body and size rules (pr-rules.yml: a testable
-      # "Done when", a "Duplicate check:" line, a readable "Completes:" line, under 800 changed lines or a recorded
-      # exception, reviewer agents on Opus) hold a product PR out of the queue when red. pr-rules has run on every PR
-      # since 15 Nov (P-717 (b)'s 24 h report-only start long passed). pr-rules passes a records-only PR with its rule
-      # steps skipped and skips Mergify's own batch PRs; neither enters this queue. Undo: delete this line and the six
-      # comment lines above it.
       - check-success = pr-rules
-      - -label=records
-      # P-863 (fresh review): a lab PR with one file outside the pipeline paths (a .gitignore, a studio test, a B119 script;
-      # 7 of 17 recent lab PRs) joins this queue, so the brake holds it here too: a lab title (the lanes' title forms, the
-      # same words product-brake.py and lab-cap.py read) needs product-brake green, as in the pipeline queue.
-      - or:
-          - check-success = product-brake
-          - -title ~= (?i)(\blab\b|\bLR-\d+|^(tooling|pipeline|ship-security|cleanup)\b)
-      # P-717 (a), P-861: a PR whose every file is pipeline work goes to the queue "pipeline" (listed after product), never
-      # a product batch: this clause keeps it out. Fast route (P-847): pipeline work plus records counts as pipeline work.
+      - check-success = pr-suites
+      # P-717 (a), P-861: a PR whose every file is pipeline work or a record goes to the queues below, never a product
+      # batch: this clause (at least one file outside those paths) keeps it out.
       - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
-      # B170a (#1545, reviewer minor 5; Lead 18, P-214): a PR that changes the XFA engine (the paths that start
-      # .github/workflows/xfa-engine.yml) also needs that workflow's own check green; ci does not run the engine's tests.
+      # B170a (#1545): a PR that changes the XFA engine (the paths that start .github/workflows/xfa-engine.yml) also
+      # needs that workflow's own check green; ci does not run the engine's tests.
       - or:
           - check-success = xfa-engine
           - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)
-      # B194 (founder 16 Nov, measured in product/design/merge-queue-causes-2026-11-16.md): a PR touching the app also
-      # needs the status queue-fresh (queue-gate.yml, product/tools/queue-gate.sh). It is "failure" while main has merged
-      # a PR touching one of the same app files, or a second migration, since the PR's green ci started (35% of such
-      # PRs failed in the queue, 60% for two migrations, against 17%); the PR's ci is re-run on today's main first.
-      # A queued PR keeps success. To switch it off, delete these four lines.
-      - or:
-          - check-success = queue-fresh
-          - -files ~= /prototype/
-      # ENF-782a (P-782 (2), founder 21 Nov; the one exception to P-717 (b)'s 24 h: the founder ruled 2 h): a "Completes:"
-      # PR with a part missing stays out. The check itself is report-only (passes) for 2 h after it reached main, then
-      # fails on a missing part (ready-gate.py), so this line needs no second PR; a PR with no run is never held.
-      - -check-failure = completes-ready
     merge_conditions:
       - check-success = ci
-      # QA-449 part 2 (R1.16; P-717 (b), Lead 4 series 3, 20 Nov): skeleton ran clean on 10 merge batches since #2517,
-      # so a red container proof now blocks a product batch. Guarded: a batch that touches none of skeleton.yml's
-      # `paths` gets no skeleton run and is not held. Keep this regex in step with skeleton.yml's `paths` block.
+      # QA-449 part 2 (R1.16): a red container proof blocks a product batch. Guarded: a batch that touches none of
+      # skeleton.yml's `paths` gets no skeleton run and is not held. Keep this regex in step with skeleton.yml's `paths`.
       - or:
           - check-success = skeleton
           - -files ~= ^ai-workers/problem-1-pathway-setup-and-form-filling/prototype/(studio/(api|web|engine|contracts|prisma|samples|deploy)/|studio/(package\.json|package-lock\.json|prisma\.config\.ts|Dockerfile|Dockerfile\.dockerignore|tools/skeleton-smoke\.sh)$|contracts/|p2/[^/]+\.ts$|p5/.*\.ts$|env/node/)
     merge_method: merge
-  # P-717 (a), founder 19 Nov ~07:3x IST: pipeline work (checks, workflows, Mergify, tools, agent rules) has its own
-  # lane. Every file of the PR is a pipeline path; with the scope "pipeline" (capacity 1) it never shares a batch with
-  # product code. The XFA engine rule applies here too.
-  # P-861 (founder, records PR #4073; LR-172, 28 Nov): product ahead of pipeline again, ending P-827's one-time
-  # "pipeline first" (25 Nov). Mergify takes the first queue whose conditions hold, so product keeps a pipeline-only PR
-  # out by its own clause (files ~= ^(?!(<pipeline paths>)): at least one file outside them), the same pattern this
-  # queue selects with (check-queue-rules.py compares the two); a pipeline-only PR falls through to this queue. verdicts
-  # stays first and the top-level priority rules (near-proven, fixes-main) are unchanged.
-  # Fast route (lab lane, 27 Nov; DECISIONS P-847): this is the tooling queue; a pipeline PR may also carry records
-  # (product/ .md, images, .txt, .html, the records-only.sh definition), so a tool fix with its STATE or design note
-  # never falls into the product queue and its batches. Still: the review label, green ci, the XFA rule, capacity 1
-  # (scope "pipeline"), never with app code.
+  # P-717 (a): pipeline work (checks, workflows, Mergify, tools, agent rules) has its own lane. Every file of the PR is a
+  # pipeline path or a record (a tool fix may carry its STATE or design note, P-847), and at least one is not a record;
+  # with the scope "pipeline" (capacity 1) it never shares a batch with product code. The XFA engine rule applies here too.
   - name: pipeline
-    batch_size: 4   # Lead 13, 28 Nov (P-214): was 2 (P-715, set at 40% failed batches); 0 of the last 20 batches failed and 13 lab PRs
-    # waited in this one-at-a-time queue (capacity 1), so a batch of 4 halves the wait; undo: 2.
+    batch_size: 4   # Lead 13, 28 Nov (P-214): was 2; undo: 2.
     batch_max_failure_resolution_attempts: 2
     batch_max_wait_time: 2 min
     queue_conditions:
       - base = main
       - -draft
-      - "label = review: approved"
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
       - check-success = ci
-      # LR-181 (enforcement audit, top gap; P-214 merge-flow fix): pr-rules gates this queue too, so a pipeline PR with a
-      # red Done when, explainer, model rule, stale base or register line (LR-178) is not queued. pr-rules runs on every PR
-      # (no paths filter; only Mergify's own mergify/* batch branches skip it, and they never meet queue_conditions).
       - check-success = pr-rules
-      - -label=records
-      # P-863 (founder A461, 29 Nov: "some enforced rule ... not a hypothesis"): the product brake. While the median
-      # approve-to-merge of the last 6 product merges is over 45 min and a product PR waits, product-brake.py
-      # (product-brake.yml: each merge, label and push, and every 30 min) posts the status product-brake as failure on the
-      # labelled PRs that are not product, so a pipeline (lab) PR waits out of this queue until it drops; product PRs never
-      # need it. The one exception (P-214, fixes to the checks themselves): a "Fixes main:" line (the fixes-main rule's own
-      # pattern) AND a change to the brake or queue files themselves, so a lab PR cannot pass by writing the line alone
-      # (review round 1). Not proven true by any check: the Lead reads it (P-214). A broken check outside these files while
-      # the brake is on: take the label off the waiting product PRs (the unlabeled run frees the brake at once) or merge
-      # the fix by hand (lead-merge.sh). Test: check-queue-rules.py, check-product-brake.sh.
-      - or:
-          - check-success = product-brake
-          - and:
-              - body ~= (?im)^[\s>*-]*(\d+[.)][ \t]+)?(\*\*|__)?Fixes main(\*\*|__)?[ \t]*:[ \t*_`]*(?!(none|no|n/a)(?![a-z0-9/-]))[^\s*_`]
-              - files ~= ^(\.mergify\.yml|\.github/workflows/(product-brake|queue-gate)\.yml|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/(product-brake\.py|queue-gate\.sh))$
+      - check-success = pr-suites
       - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
+      # at least one file that is not a record (a records-only PR goes to the queue "records")
+      - files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
       - or:
           - check-success = xfa-engine
           - -files ~= ^(packages/xfa-engine/|tsconfig\.base\.json$|\.nvmrc$|\.github/workflows/xfa-engine\.yml$)
-      # F4 (P-853, founder A446, 27 Nov): a pipeline PR whose guards are red never merges (one did while guards was
-      # optional). guards.yml runs only on its `paths`, so the aggregate job `guards` is required when the PR touches one
-      # of them; a PR touching none gets no run and is not held. Keep this regex in step with guards.yml's `paths` block:
-      # check-queue-rules.py compares them on every tracked file.
-      # Lab A2 (LR-044, 28 Nov): every workflow is on guards.yml's paths (\.github/workflows/), so no workflow is named here;
-      # the two report-only workflows stay unnamed here (their own two tests check that).
-      - or:
-          - check-success = guards
-          - -files ~= ^(\.claude/(settings\.json$|skills/|agents/)|\.github/workflows/|\.github/pull_request_template\.md$|\.githooks/|\.mergify\.yml$|(CONTRIBUTING|CLAUDE|AGENTS|REVIEW)\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/(tools/|WAY-OF-WORKING\.md$|focus-list\.md$|rules/account-switch\.md$|state/items\.schema\.json$|screens/B119/|design/(waves\.(tsv|md)|night-checklist\.json|full-power-plan-2026-11-17\.md|engineering-approved-setup\.json)$)|ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/|packages/xfa-engine/(fixtures/synthetic|src/__tests__/fixtures)/[^/]+\.pdf$)
     merge_conditions:
       - check-success = ci
     merge_method: merge
@@ -636,21 +549,18 @@ queue_rules:
     queue_conditions:
       - base = main
       - -draft
-      - "label = review: approved"
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
       - check-success = ci
-      # LR-181: pr-rules gates records too. A records-only PR skips its body and size rules (pr-rules.yml, records-only.sh
-      # on the file list); the always-on steps (LR-156 stale base, the model rule, clean-up, comment filter, waves, deps line)
-      # still run, so a stale or otherwise red records PR is held.
       - check-success = pr-rules
-      - label = records
+      - check-success = pr-suites
+      # every file a record (no file that is not one)
+      - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
     merge_conditions:
       - check-success = ci
     merge_method: merge
 
-# -draft (P-371 (1), founder 6 Nov): a draft never joins a batch; a draft runs only the push guard. Records PRs carry the
-# label "records", set by records-label.yml (main's tools/records-only.sh; before 7 Nov ci.yml's job "kind"); the
-# "records" queue that selects it, and the "-label=records"
-# that keeps it out of product, are B119's (#1147, Lead 21's ruling, 6 Nov; see above).
+# -draft (P-371 (1), founder 6 Nov): a draft never joins a batch; a draft runs only the push guard.
 
 # Approved PRs join the queue by themselves (the queue_conditions above decide which); no "@mergifyio queue" needed.
 merge_protections_settings:

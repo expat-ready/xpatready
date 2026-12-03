@@ -1,0 +1,1 @@
+Entry points: PF-20f (R1.36): `automationRegistry.registerQuiet(kind, check)` (the module owning FO_PERSON or CASE_PARTY answers "is this person quiet?", AG-2-59; a kind with none is never enrolled or sent to); the early-job key `auto.step:<step run id>:due`; audit actions `automation.run.enrolled`, `automation.enrol.skipped`, `automation.step.skipped`, `automation.run.ended`.

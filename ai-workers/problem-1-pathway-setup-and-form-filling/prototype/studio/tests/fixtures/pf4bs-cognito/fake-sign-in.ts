@@ -1,0 +1,157 @@
+// PF-4bs part 2b: the recorded fake Cognito for the staff pool's sign-in calls (cognito-sign-in.ts). As PF-4bc's fake
+// (tests/fixtures/pf4bc-cognito/fake-cognito.ts) it is the AWS SDK's own `requestHandler`: the real
+// CognitoIdentityProviderClient builds and signs each request (AWS JSON 1.1, the operation in X-Amz-Target, made-up keys),
+// this handler keeps it in `seen` and answers from memory in Cognito's shapes. Nothing reaches the network; no AWS account
+// is used (US$0). It keeps, for one pool and one app client whose username is the email: AdminInitiateAuth
+// (ADMIN_USER_PASSWORD_AUTH → SOFTWARE_TOKEN_MFA once the person has an authenticator app, else MFA_SETUP; a wrong password or
+// an unknown person → NotAuthorizedException, as a pool that prevents user-existence errors answers), AssociateSoftwareToken
+// (a new key, base32), VerifySoftwareToken (RFC 6238 over the key, one step either way; a wrong code →
+// EnableSoftwareTokenMFAException), AdminRespondToAuthChallenge (MFA_SETUP after a verified key; SOFTWARE_TOKEN_MFA with a
+// code used once; a wrong code → CodeMismatchException), sessions that end after 15 minutes (the client's
+// AuthSessionValidity) → NotAuthorizedException, and access tokens signed with a key made here, whose public half
+// (`jwks`) the test gives CognitoIdentity.cacheJwks, so our guard verifies them as Cognito's.
+//
+// ---- Where each shape was read, and what is not verified ----
+// **The answers were not captured from a live pool** (no AWS access in this row; the staging proof is the founder's, not a
+// merge gate). Their shapes come from the SDK's own published models, read in the installed package
+// (`@aws-sdk/client-cognito-identity-provider` 3.1161.0, `dist-types/models/models_0.d.ts` and `models_1.d.ts`), 3 Dec 2026:
+//
+// | Shape | Source quote |
+// |---|---|
+// | `AdminInitiateAuth` `AuthFlow` `ADMIN_USER_PASSWORD_AUTH`, `AuthParameters` `USERNAME`, `PASSWORD`; `ContextData` `IpAddress`, `ServerName`, `ServerPath`, `HttpHeaders` | `AdminInitiateAuthRequest`, `ContextDataType` |
+// | the answer's `ChallengeName`, `Session`, `ChallengeParameters`, `AuthenticationResult` | `AdminInitiateAuthResponse`: "The session that must be passed to challenge-response requests" |
+// | `MFA_SETUP` → `AssociateSoftwareToken` | "To set up time-based one-time password (TOTP) MFA, use the session returned ... as an input to AssociateSoftwareToken. Then, use the session returned ... with challenge name MFA_SETUP to complete sign-in." |
+// | `AssociateSoftwareToken` → `SecretCode`, `Session` | `AssociateSoftwareTokenResponse` |
+// | `VerifySoftwareToken` `Session`, `UserCode`, `FriendlyDeviceName` → `Status`, `Session` | `VerifySoftwareTokenRequest`: "The session ID from an AssociateSoftwareToken request"; `VerifySoftwareTokenResponse`: "This session ID satisfies an MFA_SETUP challenge" |
+// | `MFA_SETUP` answer | `{"USERNAME": "[username]"}, "SESSION": "[Session ID from VerifySoftwareToken]"` |
+// | `SOFTWARE_TOKEN_MFA` answer | `{"USERNAME": "[username]", "SOFTWARE_TOKEN_MFA_CODE": "[code]"}` |
+// | `AuthenticationResult` `AccessToken`, `ExpiresIn`, `TokenType`, `RefreshToken`, `IdToken` | `AuthenticationResultType` |
+// | errors `NotAuthorizedException`, `CodeMismatchException`, `EnableSoftwareTokenMFAException`, `ExpiredCodeException`, `TooManyRequestsException` | `dist-types/models/errors.d.ts` |
+//
+// **Not verified against a real pool:** the error each wrong code really gets (VerifySoftwareToken may answer
+// CodeMismatchException; the adapter takes both as a wrong code); whether a Session stays usable after a wrong code (here it
+// does); the real length of a Session (here 2,048 characters, the API reference's maximum); that the challenge answers take the
+// pool's username (USER_ID_FOR_SRP) and refuse the email alias (here they do, as the SDK's model text says); the access token's exact claims beyond those our guard checks
+// (`iss`, `client_id`, `token_use`, `sub`, `auth_time`, `exp`).
+import { createHmac, createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+
+type Body = { [k: string]: unknown; AuthFlow?: string; AuthParameters?: Record<string, string>; ChallengeName?: string; ChallengeResponses?: Record<string, string>; Session?: string; UserCode?: string; UserPoolId?: string; ClientId?: string; ContextData?: { IpAddress?: string } };
+export type SeenCall = { op: string; body: Body; headers: Record<string, string>; raw: string };
+type User = { sub: string; email: string; password: string; secret: Buffer | null; lastStep: number };
+type Session = { email: string; kind: "mfa" | "setup" | "associated" | "verified"; until: number; secret?: Buffer };
+type HttpRequest = { method: string; hostname: string; path: string; headers: Record<string, string>; body?: unknown };
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  ({ response: { statusCode: status, headers: { "content-type": "application/x-amz-json-1.1", "x-amzn-requestid": "pf4bs-recorded-0001", ...headers }, body: Readable.from([Buffer.from(JSON.stringify(body))]) } });
+const error = (status: number, type: string, message: string) => json(status, { __type: type, message }, { "x-amzn-errortype": `${type}:` });
+const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const base32 = (b: Buffer) => { let bits = 0, v = 0, out = ""; for (const x of b) { v = (v << 8) | x; bits += 8; while (bits >= 5) { out += B32[(v >>> (bits - 5)) & 31]; bits -= 5; } } return bits ? out + B32[(v << (5 - bits)) & 31] : out; };
+export const fromBase32 = (s: string) => { let bits = 0, v = 0; const out: number[] = []; for (const ch of s.replace(/=+$/, "")) { v = (v << 5) | B32.indexOf(ch); bits += 5; if (bits >= 8) { out.push((v >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(out); };
+/** RFC 6238 (SHA-1, 30-second steps, 6 digits), written here from the RFC. */
+export function totpAt(secret: Buffer, step: number) {
+  const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(step));
+  const h = createHmac("sha1", secret).update(c).digest(), o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+const SESSION_MS = 15 * 60_000;
+
+export function fakeSignIn(poolId: string, clientId: string, now: () => number) {
+  const users = new Map<string, User>(), sessions = new Map<string, Session>(), seen: SeenCall[] = [];
+  const forced: { status: number; type: string; message: string }[] = [];
+  let tokensWithoutMfa = false, nextChallenge: string | null = null, hang = 0;
+  const forcedAt: { op: string; status: number; type: string; message: string }[] = [];
+  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const kid = `pf4bs-${randomBytes(4).toString("hex")}`;
+  const jwks = { keys: [{ ...(publicKey.export({ format: "jwk" }) as Record<string, string>), kid, alg: "RS256", use: "sig" }] };
+  const issuer = `https://cognito-idp.ca-central-1.amazonaws.com/${poolId}`;
+  const b64 = (x: unknown) => Buffer.from(JSON.stringify(x)).toString("base64url");
+  /** An access token as Cognito signs one (RS256). Its times are the test clock's (never behind the real clock), so a
+   *  sign-in is dated as the door's own sign-ins and revocations are; the verifier checks only that it has not expired. */
+  const accessToken = (u: User) => {
+    const t = Math.floor(now() / 1000), head = b64({ kid, alg: "RS256" });
+    const body = b64({ sub: u.sub, iss: issuer, client_id: clientId, origin_jti: randomUUID(), event_id: randomUUID(), token_use: "access", scope: "aws.cognito.signin.user.admin", auth_time: t, exp: t + 3600, iat: t, jti: randomUUID(), username: u.sub });
+    return `${head}.${body}.${createSign("RSA-SHA256").update(`${head}.${body}`).sign(privateKey).toString("base64url")}`;
+  };
+  /** A session id as long as a real one may be (2,048 characters, the API reference's maximum for Session). */
+  const open = (s: Omit<Session, "until">) => { const id = randomBytes(1536).toString("base64url"); sessions.set(id, { ...s, until: now() + SESSION_MS }); return id; };
+  const live = (id: unknown, kind: Session["kind"]) => { const s = typeof id === "string" ? sessions.get(id) : undefined; return s && s.kind === kind && s.until > now() ? s : null; };
+  const ended = () => error(400, "NotAuthorizedException", "Invalid session for the user, session is expired.");
+  const tokens = (u: User) => json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(u), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: `refresh.${randomBytes(48).toString("base64url")}`, IdToken: `id.${randomBytes(48).toString("base64url")}` } });
+  const codeOk = (u: User, secret: Buffer, code: unknown) => {
+    const at = Math.floor(now() / 30_000), hit = [at - 1, at, at + 1].find((t) => t > u.lastStep && totpAt(secret, t) === code);
+    if (hit === undefined) return false;
+    u.lastStep = hit; return true;
+  };
+
+  async function answer(req: HttpRequest) {
+    const raw = typeof req.body === "string" ? req.body : req.body ? new TextDecoder().decode(req.body as Uint8Array) : "";
+    const target = req.headers["x-amz-target"] ?? req.headers["X-Amz-Target"] ?? "", op = target.split(".")[1] ?? "";
+    const body: Body = raw ? JSON.parse(raw) : {};
+    seen.push({ op, body, headers: { ...req.headers }, raw });
+    const at = forcedAt.findIndex((x) => x.op === op), f = at >= 0 ? forcedAt.splice(at, 1)[0] : forced.shift();
+    if (f) return error(f.status, f.type, f.message);
+    if ((op === "AdminInitiateAuth" || op === "AdminRespondToAuthChallenge") && (body.UserPoolId !== poolId || body.ClientId !== clientId)) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
+    switch (op) {
+      case "AdminInitiateAuth": {
+        if (body.AuthFlow !== "ADMIN_USER_PASSWORD_AUTH") return error(400, "InvalidParameterException", "Auth flow not enabled for this client");
+        const u = users.get(String(body.AuthParameters?.USERNAME ?? "").toLowerCase());
+        if (!u || u.password !== body.AuthParameters?.PASSWORD) return error(400, "NotAuthorizedException", "Incorrect username or password.");
+        if (tokensWithoutMfa) return tokens(u);
+        if (nextChallenge) { const c = nextChallenge; nextChallenge = null; return json(200, { ChallengeName: c, Session: open({ email: u.email, kind: "mfa" }), ChallengeParameters: { USER_ID_FOR_SRP: u.sub } }); }
+        return json(200, { ChallengeName: u.secret ? "SOFTWARE_TOKEN_MFA" : "MFA_SETUP", Session: open({ email: u.email, kind: u.secret ? "mfa" : "setup" }), ChallengeParameters: u.secret ? { USER_ID_FOR_SRP: u.sub } : { MFAS_CAN_SETUP: "[\"SOFTWARE_TOKEN_MFA\"]", USER_ID_FOR_SRP: u.sub } });
+      }
+      case "AssociateSoftwareToken": {
+        const s = live(body.Session, "setup"); if (!s) return ended();
+        const secret = randomBytes(20);
+        return json(200, { SecretCode: base32(secret), Session: open({ email: s.email, kind: "associated", secret }) });
+      }
+      case "VerifySoftwareToken": {
+        const s = live(body.Session, "associated"); if (!s) return ended();
+        const u = users.get(s.email)!;
+        if (!codeOk(u, s.secret!, body.UserCode)) return error(400, "EnableSoftwareTokenMFAException", "Code mismatch");
+        return json(200, { Status: "SUCCESS", Session: open({ email: s.email, kind: "verified", secret: s.secret }) });
+      }
+      case "AdminRespondToAuthChallenge": {
+        if (body.ChallengeName === "MFA_SETUP") {
+          const s = live(body.Session, "verified"); if (!s || body.ChallengeResponses?.USERNAME !== users.get(s.email)?.sub) return ended();
+          const u = users.get(s.email)!; u.secret = s.secret!; sessions.delete(String(body.Session));
+          return tokens(u);
+        }
+        if (body.ChallengeName === "SOFTWARE_TOKEN_MFA") {
+          const s = live(body.Session, "mfa"); if (!s || body.ChallengeResponses?.USERNAME !== users.get(s.email)?.sub) return ended();
+          const u = users.get(s.email)!;
+          if (!u.secret || !codeOk(u, u.secret, body.ChallengeResponses?.SOFTWARE_TOKEN_MFA_CODE)) return error(400, "CodeMismatchException", "Invalid code received for user");
+          sessions.delete(String(body.Session));
+          return tokens(u);
+        }
+        return error(400, "InvalidParameterException", "Unknown challenge");
+      }
+      default: return error(400, "InvalidParameterException", `Unknown operation ${op}`);
+    }
+  }
+  return {
+    seen, users, sessions, jwks,
+    requestHandler: { async handle(req: HttpRequest, o?: { abortSignal?: AbortSignal }) {
+      if (hang > 0) { hang--; const signal = o?.abortSignal; seen.push({ op: "(hung)", body: {}, headers: {}, raw: "" });
+        await new Promise<never>((_, no) => { const stop = () => no(Object.assign(new Error("Request aborted"), { name: "AbortError" })); if (signal?.aborted) stop(); else signal?.addEventListener("abort", stop); setTimeout(stop, 30_000); }); }
+      return answer(req);
+    }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
+    /** A person in the pool with a password (the set-password step done), no authenticator app yet. */
+    add(email: string, password: string, sub: string = randomUUID()) { const u: User = { sub, email: email.toLowerCase(), password, secret: null, lastStep: -1 }; users.set(u.email, u); return u; },
+    /** The person's current code (once their app is set up), `steps` 30-second steps from now. */
+    code(email: string, steps = 0) { const u = users.get(email.toLowerCase())!; return totpAt(u.secret!, Math.floor(now() / 30_000) + steps); },
+    /** The next call answers this error. */
+    failNext(f: { status: number; type: string; message: string }) { forced.push(f); },
+    /** The next call to `op` answers this error. */
+    failAt(op: string, f: { status: number; type: string; message: string }) { forcedAt.push({ op, ...f }); },
+    /** The next `n` calls never answer (until the caller's abortSignal ends them, as the SDK's handler does). */
+    hangNext(n = 1) { hang += n; },
+    /** Drops every error and hang still waiting (for calls a door never made). */
+    clearForced() { forced.length = 0; forcedAt.length = 0; hang = 0; },
+    /** A misconfigured pool: the password alone gives tokens, with no second step. */
+    withoutMfa(on = true) { tokensWithoutMfa = on; },
+    /** The next AdminInitiateAuth answers this challenge (e.g. NEW_PASSWORD_REQUIRED). */
+    challengeNext(c: string) { nextChallenge = c; },
+  };
+}

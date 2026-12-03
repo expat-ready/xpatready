@@ -1,7 +1,8 @@
 // J-64 (map row 64, R1.64: "Upload that resumes after a dropped connection"): the join-and-walk for the row, by screens
 // like a person, on an isolated copy of the running app (its own database and port, never :4400). Parts: PF-F2 part 1
 // (the tus rail, #3277), part 1b (#3640), part 2 (the browser client, #3303) and CS-D1u (the staff case-document door
-// on the rail and the Documents panel's upload; this journey's own row).
+// on the rail and the Documents panel's upload; this journey's own row), CS-D1 part 2 (the STAFF door with a checklist line
+// and the CLIENT_LINK door; W7, W8 by API until part 3's screens).
 // Persona: the Sample firm's case officer, signed in to the firm, adding a letter of invitation (Sample) for a client.
 //   W1 the officer opens a Sample case's Documents at 1440 px, signs in to the firm inline, uploads a ~6 MB Sample PDF;
 //      the browser goes offline mid-upload (context.setOffline) → "Upload paused: reconnecting"; back online →
@@ -138,8 +139,11 @@ try {
   await w1.ctx.close();
   const tOfficer = await tokenOf(OFFICER);   // the browser's sign-in ended the earlier session (one session per person)
   const f1 = sql(`select id from plat_file where key = 'case-documents/${person}/${upload1}'`);
-  ok("R1.64 W2: one plat_file row (SCANNING, the original's sha256) and one new document version",
-    fileRows() === files0 + 1 && sql(`select scan_state || '|' || sha256 from plat_file where id = '${f1}'`) === `SCANNING|${sha(doc1)}` && docRows() === docs0 + 1, { files: [files0, fileRows()], docs: [docs0, docRows()] });
+  // qa 3 Dec (QA-817): since PF-F3's scan job (R1.66) merged, the file may already be judged CLEAN when this reads it
+  // (a race: red on main in walks 47008894519, green on the next run); SCANNING or CLEAN are both right here.
+  const f1State = sql(`select scan_state || '|' || sha256 from plat_file where id = '${f1}'`);
+  ok("R1.64 W2: one plat_file row (SCANNING or already CLEAN, the original's sha256) and one new document version",
+    fileRows() === files0 + 1 && [`SCANNING|${sha(doc1)}`, `CLEAN|${sha(doc1)}`].includes(f1State) && docRows() === docs0 + 1, { files: [files0, fileRows()], docs: [docs0, docRows()], state: f1State.split("|")[0] });
   const again = await tus(tOfficer, "PATCH", `${UPLOADS}/${upload1}`, { "upload-offset": String(doc1.length), "content-type": "application/offset+octet-stream" }, new Uint8Array(0));
   const againHead = await tus(tOfficer, "HEAD", `${UPLOADS}/${upload1}`);
   ok("R1.64 W2: a repeated finish (an empty PATCH at the end, then HEAD) answers the same file id; no second row, no second version",
@@ -233,6 +237,52 @@ try {
     roWords === "Your role cannot add documents to cases. Nothing was stored.", roWords);
   rawSql(`update platform_role_grant set ended_at = now(), ended_by = 'J-64 (Sample)', end_reason = 'Sample: roles back' where staff_id = '${rep2}' and role = 'READ_ONLY' and ended_at is null; update platform_role_grant set ended_at = null, ended_by = null, end_reason = null where staff_id = '${rep2}' and role <> 'READ_ONLY'`);
   await ctx6.close();
+  // -------------------------------------------- W7, W8 (CS-D1 part 2, by API until part 3's screens): the other two doors
+  // W7 the STAFF door with a checklist line; W8 the CLIENT_LINK door (the partner's own link). Each: a fail at creation
+  // (nothing staged), a cut after the first half resumed from the server's offset, the file stored once (a repeated finish
+  // answers the same file id), the line Received.
+  const b64 = (v: string) => Buffer.from(v).toString("base64");
+  const meta = (m: Record<string, string>) => Object.entries(m).map(([k, v]) => `${k} ${b64(v)}`).join(",");
+  const pdf7 = (tag: string) => new Uint8Array(bigPdf(40_000, tag));
+  /** One door's upload for a line, cut after the first half and resumed; then a repeated finish. */
+  const cutResume = async (base: string, token: string, door: string, lineId: string, bytes: Uint8Array) => {
+    const c = await tus(token, "POST", base, { "upload-length": String(bytes.length), "upload-metadata": meta({ door, lineId, filename: "document.pdf", filetype: "application/pdf" }) });
+    const id = (c.headers.get("location") ?? "").split("/").pop() ?? "", half = Math.floor(bytes.length / 2);
+    const first = await tus(token, "PATCH", `${base}/${id}`, { "upload-offset": "0", "content-type": "application/offset+octet-stream" }, bytes.subarray(0, half));
+    const offset = Number((await tus(token, "HEAD", `${base}/${id}`)).headers.get("upload-offset") ?? -1);
+    const rest = await tus(token, "PATCH", `${base}/${id}`, { "upload-offset": String(offset), "content-type": "application/offset+octet-stream" }, bytes.subarray(offset));
+    const again = await tus(token, "PATCH", `${base}/${id}`, { "upload-offset": String(bytes.length), "content-type": "application/offset+octet-stream" }, new Uint8Array(0));
+    return { create: c.status, location: c.headers.get("location") ?? "", first: first.status, offset, half, rest: rest.status, fileId: rest.headers.get("upload-file-id") ?? "", againId: again.headers.get("upload-file-id") ?? "" };
+  };
+  const openLines = async (subject: string) => (((await call("GET", `/runtime/cases/${caseId}/checklist`, undefined, OFFICER)).body?.people ?? []).find((p: { subject: string }) => p.subject === subject)?.lines ?? [])
+    .filter((l: { set?: unknown; state: string }) => !l.set && ["not_requested", "requested", "rejected"].includes(l.state)) as { id: string }[];
+  const onLine = (lineId: string) => sql(`select count(*) || '|' || coalesce(max(sha256), '') || '|' || coalesce(max(uploaded_by), '') from case_document where checklist_line_id = '${lineId}'`);
+  const lineState = (lineId: string) => sql(`select state from checklist_line where id = '${lineId}'`);
+  const [line7] = await openLines(person);
+  const files7 = fileRows(), solo7 = await tus(tOther, "POST", UPLOADS, { "upload-length": "1000", "upload-metadata": meta({ door: "STAFF", lineId: line7?.id ?? "", filename: "document.pdf", filetype: "application/pdf" }) });
+  ok("R1.64 W7 fail: another firm's staff member asking to upload to this case's checklist line → 404, nothing staged", !!line7 && solo7.status === 404 && fileRows() === files7, { status: solo7.status });
+  const doc7 = pdf7("w7"), w7 = await cutResume(UPLOADS, await tokenOf(OFFICER), "STAFF", line7.id, doc7);
+  ok("R1.64 W7: the officer's upload for a checklist line, cut after the first half, resumes from the server's offset and finishes; stored once (the repeated finish answers the same file id); the line is Received",
+    w7.create === 201 && w7.first === 204 && w7.offset === w7.half && w7.rest === 204 && !!w7.fileId && w7.againId === w7.fileId && fileRows() === files7 + 1 && onLine(line7.id) === `1|${sha(doc7)}|${OFFICER}` && lineState(line7.id) === "received", { w7, line: onLine(line7.id), state: lineState(line7.id) });
+  // W8: the partner's own link (C6.16): sent by the client, opened with its code, who-sees-what read.
+  const partner = (await call("POST", `/runtime/cases/${caseId}/people`, { role: "spouse_or_partner", displayName: `Sample Partner J64 ${run}` }, OFFICER)).body?.subject_id as string;
+  const dob = (y: number) => { const d = new Date(); d.setUTCFullYear(d.getUTCFullYear() - y); return d.toISOString().slice(0, 10); };
+  for (const [s, y] of [[person, 40], [partner, 38]] as const) await call("PUT", `/runtime/cases/${caseId}/answers/${s}/person.date_of_birth`, { value: dob(y), expectedId: null }, OFFICER);
+  const A8 = `partner.j64.${run}@example.com`;
+  await call("POST", `/runtime/cases/${caseId}/people/${partner}/link`, { address: A8 }, CLIENT);
+  const inbox8 = async () => ((await call("GET", `/demo/inbox?address=${encodeURIComponent(A8)}`, undefined, null)).body?.messages ?? []) as { kind: string; link?: string; body?: string }[];
+  // The demo inbox's copy is written in the send's own transaction (person-link.ts), so it is there when the call answers.
+  const tok8 = /#t=([A-Za-z0-9_-]{43})/.exec((await inbox8()).find((x) => x.kind === "link")?.link ?? "")?.[1] ?? "";
+  await call("POST", "/link/code/send", { token: tok8 }, null);
+  const code8 = (/code is (\d{3}) (\d{3})/.exec((await inbox8()).find((x) => x.kind === "code")?.body ?? "") ?? []).slice(1).join("");
+  const session8 = ((await call("POST", "/link/code", { token: tok8, code: code8 }, null)).body?.session as string) ?? "";
+  await tus(session8, "POST", "/api/link/consent");
+  const LINK = "/api/link/files/uploads", [line8] = await openLines(partner), [principalLine] = await openLines(person);
+  const files8 = fileRows(), notOwn = await tus(session8, "POST", LINK, { "upload-length": "1000", "upload-metadata": meta({ door: "CLIENT_LINK", lineId: principalLine?.id ?? "", filename: "document.pdf", filetype: "application/pdf" }) });
+  ok("R1.64 W8 fail: the partner's own link asking for the principal's checklist line → 404, nothing staged", !!session8 && !!principalLine && notOwn.status === 404 && fileRows() === files8, { session: !!session8, status: notOwn.status, text: notOwn.text });
+  const doc8 = pdf7("w8"), w8 = await cutResume(LINK, session8, "CLIENT_LINK", line8?.id ?? "", doc8);
+  ok("R1.64 W8: the partner's upload through their own link for their own line, cut after the first half, resumes and finishes under the link's route; stored once; the line is Received, uploaded by the person",
+    !!line8 && w8.create === 201 && w8.location.startsWith(`${LINK}/`) && w8.offset === w8.half && w8.rest === 204 && !!w8.fileId && w8.againId === w8.fileId && fileRows() === files8 + 1 && onLine(line8.id) === `1|${sha(doc8)}|person:${partner}` && lineState(line8.id) === "received", { w8, line: line8 && onLine(line8.id) });
   ok("J-64: no page error in any walk", errors.length === 0, errors.slice(0, 3));
 } finally {
   await browser.close();

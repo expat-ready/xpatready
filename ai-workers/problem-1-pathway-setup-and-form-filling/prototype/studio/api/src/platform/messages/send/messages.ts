@@ -67,6 +67,22 @@ const triesOf = (reason: string | null) => Number(/^send failed: try (\d+) of \d
 
 /** A channel's sending adapter: it gets the stored message and answers the provider's id (or throws: not sent). */
 export type ChannelAdapter = { provider: string; deliver(tx: Tx, r: Rendered): Promise<{ providerId: string }> };
+/** PF-F3 part 2a (break B3 on #4610): every attachment read through the store the module is handed (the scan gate): a
+ *  message's own file (msg/), an absent key, an upload still being checked (409) or one removed as unsafe (410) is
+ *  refused (MessageRefused) before anything is queued. Any other error is passed on. */
+export async function checkAttachments(files: Pick<FilesPort, "get">, firmId: string, keys: readonly string[]): Promise<void> {
+  for (const k of keys) {
+    if (k.startsWith("msg/")) throw new MessageRefused(`attachment ${k} is not a file of this firm`);
+    let f: Awaited<ReturnType<FilesPort["get"]>>;
+    try { f = await files.get(firmId, k); } catch (e) {
+      const s = (e as { getStatus?: () => number })?.getStatus?.();
+      if (s === 409 || s === 410) throw new MessageRefused(`attachment ${k} ${s === 409 ? "is still being checked for viruses" : "was removed as unsafe"}`);
+      throw e;
+    }
+    if (!f) throw new MessageRefused(`attachment ${k} is not a file of this firm`);
+  }
+}
+
 export type MessagesDeps = { db: PrismaClient; consent: ConsentPort<Tx>; files: FilesPort; jobs: JobPort; alerts: () => AlertPort; channels: Map<Channel, ChannelAdapter>; clock?: ClockPort; log?: (line: string) => void; /** PF-13: the base of the logo's public link (default: the app's public address). */ publicBase?: string };
 
 export const fileKeyOf = (firmId: string | null, outboxId: string) => `msg/${firmId ?? "platform"}/outbox/${outboxId}.json`;
@@ -110,7 +126,10 @@ export class Messages implements MessagePort<Tx>, MessageWordsPort {
       if (!words.subject.trim() || words.subject.length > 200 || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(words.subject)) throw new MessageRefused(`template ${m.content.templateKey} gives no subject, one over 200 characters, or one with a line break`);
       templateVersionId = v.id;
     } else words = m.content;
-    for (const k of m.attachments) if (k.startsWith("msg/") || !(await this.d.files.exists(firmId, k))) throw new MessageRefused(`attachment ${k} is not a file of this firm`);
+    // PF-F3 part 2a (break B3 on #4610): an attachment is read through the store the module is handed (the scan gate), so
+    // an upload still being checked (409) or removed as unsafe (410) is refused here, before anything is queued; the
+    // email adapter reads only attachments that passed this.
+    await checkAttachments(this.d.files, firmId, m.attachments);
     const decision = await this.d.consent.allows(tx, { firmId, subject: m.person, channel: m.channel, address, class: m.class });
     // PF-13: the firm's branding (sender name, colour, footer; the logo from part 1b) drawn by the one react-email layout.
     const brand = await emailBrandOf(tx, firmId, firm.operatingName, { base: this.d.publicBase ?? publicBaseUrl(), firmKey: firm.key }), id = randomUUID();
