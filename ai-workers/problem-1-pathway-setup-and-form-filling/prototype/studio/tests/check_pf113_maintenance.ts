@@ -146,7 +146,7 @@ try {
   const both = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN } });
   const farEnd = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, estimatedEnd: new Date(clock.t + 31 * 86_400_000).toISOString(), reason: "Sample" } });
   const frWords = String(at(noFr.body, "fields.messageFr"));
-  const field = (r: Res, f: string) => r.status === 422 && typeof at(r.body, "fields")?.[f] === "string";
+  const field = (r: Res, f: string) => r.status === 422 && typeof at(r.body, `fields.${f}`) === "string";
   ok("PF-113 MM3 fail (SA-12-20): on without the French message (or a blank one), without a reason, with an end in the past or over 30 days ahead, or with a 501-character message → 422 naming that field (no French message and no reason: one 422 naming both; the French message's own words); the state is unchanged, no event, each refusal one REFUSED line",
     field(noFr, "messageFr") && frWords === "Write the French message." && field(blankFr, "messageFr") && field(noReason, "reason") && field(pastEnd, "estimatedEnd") && field(tooLong, "messageEn")
     && field(both, "messageFr") && field(both, "reason") && field(farEnd, "estimatedEnd")
