@@ -8,8 +8,9 @@
 # (rows W7 and Q7): an item's last PR says "Completes: R1.77" on a line of its own (several: "Completes: R1.77, R1.78");
 # at its merge item-proof.yml runs the item's pack and journey and posts the verdict (P-728 (3)); an unreadable line
 # fails here. A runtime/screens PR whose title names an R1 row and whose body has no such line gets a MISSING warning (A274).
-# Re-runs when the title or body is edited, so an edit after a green ci is checked again. Merge-queue PRs (mergify/*)
-# carry a generated body and are skipped. No "labeled": a label must never re-run the check the queue waits on.
+# Re-runs when the title or body is edited, so an edit after a green ci is checked again. Mergify's own batch PRs
+# (head mergify/* AND opened by mergify[bot], the test ci.yml's job kind uses) carry a generated body and are skipped;
+# a person's branch named mergify/* is checked like any other. No "labeled": a label must never re-run the check the queue waits on.
 # Every queue (verdicts, product, pipeline, records) waits for this check (.mergify.yml). Reads only, US$0.
 # LR-043 (fail closed): a rule that cannot read its input, errors or times out fails the check, never passes it. The body
 # and title are read from GitHub at the run (pr-rules-read.sh), so a re-run sees the body as it is now.
@@ -28,7 +29,7 @@ jobs:
     # Every queue waits for this check, so the job always runs on a PR and never reads the "records" label from the
     # event. The step "records only?" asks records-only.sh about the PR's own file list; a records-only PR skips the
     # "Completes:" line check, and the three protections run on every PR.
-    if: "${{ !startsWith(github.event.pull_request.head.ref, 'mergify/') }}"
+    if: "${{ !(startsWith(github.event.pull_request.head.ref, 'mergify/') && github.event.pull_request.user.login == 'mergify[bot]') }}"
     runs-on: ubuntu-latest
     timeout-minutes: 3
     env:

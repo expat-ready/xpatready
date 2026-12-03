@@ -28,8 +28,8 @@
 #   or batch: job "fast" alone; no part.
 # The switch (founder, 3 Dec 2026; design/lab-audit-2026-12-03.md): the merge gate is this workflow's job "ci", the
 #   check "pr-rules" (slimmed to its three protections) and the check "Claude Approvals" (.claude/approvals.yml),
-#   queued by Mergify. Gone from this file: the Mergify scope check, the tooling route's own lint-and-test step and the
-#   self-tests of the removed gate tools. The records rules (check-docs.sh, decision-impact.sh) stay, on a pull request
+#   queued by Mergify. Gone from this file: the tooling route's own lint-and-test step and the self-tests of the removed
+#   gate tools. check-mergify-scopes.sh stays (job fast and the docs route): it also runs the queue-routing test. The records rules (check-docs.sh, decision-impact.sh) stay, on a pull request
 #   only (ENF-746c, P-746: a merge-queue batch skips them; every code check still runs there).
 # Switches (repository variables, gh variable set NAME --body VALUE):
 # Type check (P-291, the outsider audit of 29 Oct): job "types", tsc --noEmit for api and web (tools/typecheck.mjs; fails
@@ -68,7 +68,7 @@
 #   tested). Only this repository's own branches: the run sits on main's side of the Actions cache.
 # Fast route (lab lane, 27 Nov; DECISIONS P-847): path-based checks. Job "kind" also prints a route
 #   (tools/change-route.sh): docs (records only: change-kind.sh notes, or records-only.sh yes) runs the doc checks in job
-#   "ci" alone (push guard, check-docs.sh, decision-impact.sh, graph.mjs --check for a graph input);
+#   "ci" alone (push guard, Mergify scopes, check-docs.sh, decision-impact.sh, graph.mjs --check for a graph input);
 #   tooling (every path pipeline or tooling, .github/ .githooks/ .mergify.yml .claude/ AGENTS.md CLAUDE.md
 #   product/tools/, or a record, and no suite depends on it) runs job "fast" without the app set-up
 #   (database, build) or the database check, with every read-only check of the tools' list (npm ci --ignore-scripts), and no type check (review of #3908); full
@@ -290,6 +290,10 @@ jobs:
         run: |
           chmod +x "$P/tools/push-guard.sh"
           "$P/tools/push-guard.sh" "$RANGE"
+      - name: Mergify scopes match the module cards and the files (check-mergify-scopes.sh; every PR and batch, seconds)
+        # P-756 (2) (founder 20 Nov): guards.yml ran it only when tools paths changed, so the PR adding a module folder
+        # passed and main went red after it (#2207, #2317). Reads files only. Notes PRs: job "ci". Test: the script itself.
+        run: bash "$P/tools/check-mergify-scopes.sh"
       - name: migration slots (SPD-2, P-802; migration-slots.py check; every PR and batch, seconds)
         # One migration slot per area (.mergify.yml mig-<area>): a migration folder the change adds names its area
         # (<stamp>_<area>__<name>), the area covers what it changes, and its stamp is after main's newest (a batch: of
@@ -313,7 +317,7 @@ jobs:
         run: bash "$P/tools/check-test-dbs.sh"
       - name: tooling route, the packages the tools' checks read (npm ci --ignore-scripts; no database, no app build)
         # Review of #3908 (blocking): the repository-wide checks below read tool and workflow files (check-skeleton-scope,
-        # ci-and-lists, graph.mjs --check, test-spd-2, check-queue-rules), so the tooling route keeps every one of them;
+        # ci-and-lists, graph.mjs --check, test-spd-2, check-queue-rules through check-mergify-scopes.sh), so the tooling route keeps every one of them;
         # it skips only what the app needs (cloud-setup.sh's database and build, check-test-dbs.sh) and the type check.
         if: env.ROUTE == 'tooling'
         run: npm ci --prefix "$S" --ignore-scripts --no-audit --no-fund
@@ -717,6 +721,10 @@ jobs:
         run: |
           npm ci --prefix "$S" --ignore-scripts --no-audit --no-fund
           node "$P/tools/graph.mjs" --check
+      - name: Mergify scopes match the module cards and the files (check-mergify-scopes.sh; P-756 (2), as job "fast")
+        if: env.MODE != 'same' && (env.ROUTE == 'docs')
+        run: bash "$P/tools/check-mergify-scopes.sh"
+      # ENF-746c: the two notes checks judge records, so a merge-queue batch skips them (each PR passed them); the push guard stays.
       # ENF-746c: the two notes checks judge records, so a merge-queue batch skips them (each PR passed them); the push guard stays.
       - name: notes check 1 of 2, rules files (check-docs.sh; pull requests only, ENF-746c)
         if: env.MODE != 'same' && (env.ROUTE == 'docs') && needs.kind.outputs.queue != 'true' && github.event_name != 'merge_group'
