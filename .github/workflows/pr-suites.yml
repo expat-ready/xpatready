@@ -2,8 +2,8 @@
 # verdict: a broken suite surfaced only in a merge-queue batch, which bounced the batch's other PRs. This workflow runs the
 # suites a PR's change can affect (run-suites.sh --changed, select-suites.mjs) so the owner sees a red suite on the PR.
 # P-822 (founder, 25 Nov ~08:1x IST): "`pr-suites` (the PR's affected suites) becomes required before the label". The
-# job "pr-suites" below is that one check: queue-gate.sh reads its conclusion on the PR's exact head (only "success"
-# counts) and refuses the label otherwise (warn-only for its first 24 h, P-717 (2): SUITES_GATE in queue-gate.sh).
+# job "pr-suites" below is that one check. Until the switch (3 Dec 2026) the old queue gate read it on the PR's exact head
+# and refused the label otherwise; since the switch no gate reads it: it shows a red suite on the PR, the batch decides.
 #   * its own workflow, outside ci.yml and its concurrency group, so job "ci" (the one Mergify condition) never waits on
 #     it, and a builder's next push never queues behind these suites (E2 review m4); no Mergify condition names it: the
 #     queue gate enforces it at the label;
@@ -18,15 +18,15 @@
 # (the importers and namers of the changed files plus the smoke set: the whole set is the queue's job, P-651); split
 # over ceil(units / 25) parts, at most 12, each a fresh copy (as ci.yml's job "shard"). product/tools/pr-suites-plan.sh.
 # Drafts and Mergify's batch PRs run nothing. A newer push cancels the PR's older run (SPD-2 item 5; was: waited, P-371).
-# Read-only token: it runs the PR's code. US$0 (GitHub's machines), no model call. Test: check-pr-suites-job.sh.
+# Read-only token: it runs the PR's code. US$0 (GitHub's machines), no model call.
 name: pr-suites
 # OS-87 (Lead 2, 26 Nov): a PR head with no pr-suites run, or only a skipped one (pushed while a draft: a re-run replays the
-# draft's payload and skips again), gets one by workflow_dispatch from queue-gate.sh (on main, the PR's number and head;
-# its name "pr-suites PR #<n> <head>" is how queue-gate.sh finds it). The PR's code runs with the same read-only tokens;
+# draft's payload and skips again), could get one by workflow_dispatch (the old queue gate did this; on main, the PR's number and head;
+# its name "pr-suites PR #<n> <head>" names it). The PR's code runs with the same read-only tokens;
 # such a run (a run of main) saves nothing to main's npm cache. Before any of the PR's code is fetched, the plan checks, as
 # ci.yml's full run does, that the head is PR #n's head now in this repository and has a "Reviewer: Approve <head>" line by
-# the owner's account or a known reviewer (a dispatch by hand passes queue-gate.sh by; review round 1 of #3843). Such a
-# run's own check runs sit on main's commit, not the PR's head; queue-gate.sh reads the run by its name.
+# the owner's account or a known reviewer (review round 1 of #3843). Such a
+# run's own check runs sit on main's commit, not the PR's head.
 run-name: "${{ github.event_name == 'workflow_dispatch' && format('pr-suites PR #{0} {1}', inputs.pr, inputs.head) || '' }}"
 on:
   pull_request:
@@ -138,7 +138,7 @@ jobs:
         continue-on-error: true
         env: { SETUP: "${{ steps.setup.outcome }}", OUTCOME: "${{ steps.s.outcome }}" }
         run: |
-          { echo "**pr-suites (P-822):** part ${{ matrix.shard }} of $N$([ "$DIRECT" = true ] && echo ', --direct (the change would pick every suite; the queue runs them)'). Set-up: $SETUP. Suites: ${OUTCOME:-not run}. The label needs job pr-suites green on this head (queue-gate.sh)."; echo
+          { echo "**pr-suites (P-822):** part ${{ matrix.shard }} of $N$([ "$DIRECT" = true ] && echo ', --direct (the change would pick every suite; the queue runs them)'). Set-up: $SETUP. Suites: ${OUTCOME:-not run}. Shown on the PR; no gate reads it since the switch (3 Dec 2026)."; echo
             [ -f suites.md ] && cat suites.md; } >> "$GITHUB_STEP_SUMMARY"
           [ "$SETUP" = success ] && [ "$OUTCOME" = success ] || echo "::warning title=pr-suites::part ${{ matrix.shard }} of $N: set-up $SETUP, suites ${OUTCOME:-not run}; read the summary"
       - name: logs (only when a suite failed)
@@ -173,7 +173,7 @@ jobs:
           echo "::error title=pr-suites::part ${{ matrix.shard }} of $N: set-up $SETUP, suites ${OUTCOME:-not run}"; exit 1
   pr-suites:
     # The one check the queue gate reads (P-822). !cancelled(): it runs, and is green, when the plan picked no suite, so a
-    # PR with nothing to test never shows "skipped" (queue-gate.sh counts only "success"); a run cancelled by a newer push
+    # PR with nothing to test never shows "skipped" (only "success" counted for the old queue gate); a run cancelled by a newer push
     # leaves no check on its old head (review m4). Never on a draft or a batch.
     needs: [plan, parts]
     if: ${{ !cancelled() && !github.event.pull_request.draft && !startsWith(github.event.pull_request.head.ref, 'mergify/') }}

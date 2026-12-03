@@ -40,7 +40,7 @@ PROTECTED = [f"{S}/api/src/client-money/ledger-check.ts", f"{S}/ports/client-mon
              f"{S}/api/src/features/audit-access.ts", f"{S}/api/src/field-scope.ts", f"{S}/api/src/core.ts",
              ".github/workflows/ci.yml", ".mergify.yml", ".githooks/pre-push", "CLAUDE.md", "AGENTS.md", "REVIEW.md",
              ".claude/approvals.yml", ".claude/settings.json", "ai-workers/tools/prompt-log.sh", f"{S}/Dockerfile",
-             "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/queue-gate.sh", f"{S}/tools/gate-b.mjs"]
+             "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/push-guard.sh", f"{S}/tools/gate-b.mjs"]
 SAMPLE = {f"{S}/prisma/migrations/20990101000000_x/migration.sql"}
 VERDICT = {"claude", "seats", "max_age"}
 OVERRIDE = {"if", "verdict", "reuse", "findings", "purpose", "use"}

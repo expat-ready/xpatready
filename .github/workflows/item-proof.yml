@@ -1,6 +1,6 @@
 # Automatic proof at an item's last merge (P-728 (3), P-729 (1), founder 19 Nov). Measured bottleneck: after an item's
 # last part merged, proof waited 3-5 h for a separate J-test PR and a qa session. Now a PR whose body has a line
-# "Completes: R1.77" (several: "Completes: R1.77, R1.78"; pr-rules.yml checks the line can be read) starts this run when
+# "Completes: R1.77" (several: "Completes: R1.77, R1.78") starts this run when
 # its merge commit is pushed to main, on GitHub's runners (public repository: US$0; live AI off, no model call, no secret):
 #   * detect: the items, from the merged PR's body (studio/tools/item-proof.mjs detect); none → nothing runs.
 #   * prove (one machine an item, fail-fast off), on the merge commit (by hand: main's head when started): the item's pack, read from its row in
