@@ -56,17 +56,23 @@ export async function handOverOnDeactivate(tx: Tx, c: { firmId: string; actor: s
     if (r!.status !== "ACTIVE") refused("Choose an active member of your firm.", "This person is not active: choose someone else.");
     if (!(await holdsKey(tx as never, c.firmId, to, KEY.own))) refused("Choose someone who can see tasks.", "This person's roles give them no tasks: choose someone else.");
   }
-  const ids = (await tx.$queryRaw<{ id: string }[]>`select id::text from plat_task where firm_id = ${firmScope(c.firmId).firmId}::uuid and assignee_staff_id = ${c.leaverId}::uuid
-      and archived_at is null and status::text in ('OPEN', 'IN_PROGRESS') order by created_at, id for update`).map((r) => r.id);
-  for (const id of ids) {
-    const row = await tx.platTask.findFirstOrThrow({ where: firmScope(c.firmId, { id }) });
-    const after = await tx.platTask.update({ where: { id }, data: { ...healed(row), assigneeStaffId: to, assignedBy: to ? c.actor : null, version: { increment: 1 } } });
-    await auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: "plat.task.handover", entity: "plat_task", entityKey: id,
+  // #4745 review (no N+1): the leaver's open tasks read and locked in one query, moved in one update; only a row part 1
+  // saved with blank-looking padding is written on its own (healed, so the table's padding checks pass). The audit lines
+  // stay one per task, each through AuditPort (AG-13-63; the port writes one line per call).
+  const rows = await tx.$queryRaw<{ id: string; title: string; category: string | null; status: string; version: number }[]>`
+    select id::text, title, category, status::text, version from plat_task where firm_id = ${firmScope(c.firmId).firmId}::uuid and assignee_staff_id = ${c.leaverId}::uuid
+       and archived_at is null and status::text in ('OPEN', 'IN_PROGRESS') order by created_at, id for update`;
+  const data = { assigneeStaffId: to, assignedBy: to ? c.actor : null, version: { increment: 1 } };
+  const padded = rows.filter((r) => Object.keys(healed(r)).length > 0), plain = rows.filter((r) => !padded.includes(r));
+  if (plain.length) await tx.platTask.updateMany({ where: firmScope(c.firmId, { id: { in: plain.map((r) => r.id) } }), data });
+  for (const r of padded) await tx.platTask.update({ where: { id: r.id }, data: { ...healed(r), ...data } });
+  for (const r of rows) {
+    await auditEvent.record(tx, { firmId: c.firmId, actor: c.actor, action: "plat.task.handover", entity: "plat_task", entityKey: r.id,
       summary: to ? "Task handed over (its owner was deactivated)" : "Task unassigned (its owner was deactivated)",
-      detail: { taskId: id, from: c.leaverId, to, version: after.version, status: after.status },
-      before: { assignee: row.assigneeStaffId, version: row.version }, after: { assignee: after.assigneeStaffId, version: after.version } });
+      detail: { taskId: r.id, from: c.leaverId, to, version: r.version + 1, status: r.status },
+      before: { assignee: c.leaverId, version: r.version }, after: { assignee: to, version: r.version + 1 } });
   }
-  return { moved: ids.length, to };
+  return { moved: rows.length, to };
 }
 
 @Injectable()

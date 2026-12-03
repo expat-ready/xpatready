@@ -105,16 +105,25 @@ try {
   ok("CST1-2 fail: Read-only (neither key) → 403 on the queue and on Take it", roList.status === 403 && (await call("POST", `/api/platform/cases/${noDate}/take`, RO)).status === 403, roList.status);
 
   // ---------------------------------------------------------------- CST1-3 Take it: the first wins, the second names them
-  const [t1, t2] = await Promise.all([call("POST", `/api/platform/cases/${sooner}/take`, OFF), call("POST", `/api/platform/cases/${sooner}/take`, OFF2)]);
-  const winner = t1.status === 200 ? t1 : t2, loser = t1.status === 200 ? t2 : t1, winnerName = winner === t1 ? "Case officer (Sample)" : "Sample officer2";
+  // Two people the Sample firm can hold as officers (user-O, user-R; samples/firms.json).
+  const [t1, t2] = await Promise.all([call("POST", `/api/platform/cases/${sooner}/take`, OFF), call("POST", `/api/platform/cases/${sooner}/take`, OWNER)]);
+  const nameOf = async (id: string) => (await q<{ n: string }>("select display_name as n from platform_staff where id = $1", [id]))[0]!.n;
+  const winner = t1.status === 200 ? t1 : t2, loser = t1.status === 200 ? t2 : t1, winnerName = await nameOf(winner === t1 ? OFF : OWNER);
   const after = await call("GET", "/api/platform/cases/unassigned", OWNER);
   ok("CST1-3 pass: two Take it at once → one 200, one officer row, the case leaves the queue, one audit line",
     winner.status === 200 && (await officers(sooner)).length === 1 && !(after.body.items ?? []).some((i) => i.id === sooner)
     && (await q("select 1 from audit_event where action = 'officer_taken' and entity_key = $1", [sooner])).length === 1, { t1: t1.body, t2: t2.body });
   ok("CST1-3 fail: the second reads \"<name> already has this case\" (409 TAKEN), nothing changed; the winner taking again is no conflict",
-    loser.status === 409 && loser.body.code === "TAKEN" && loser.body.detail === `${winnerName} already has this case` && (await call("POST", `/api/platform/cases/${sooner}/take`, winner === t1 ? OFF : OFF2)).status === 200, { loser: loser.body, winnerName });
+    loser.status === 409 && loser.body.code === "TAKEN" && loser.body.detail === `${winnerName} already has this case` && (await call("POST", `/api/platform/cases/${sooner}/take`, winner === t1 ? OFF : OWNER)).status === 200, { loser: loser.body, winnerName });
 
   // ---------------------------------------------------------------- CST1-4 Take it is for oneself only
+  // #4745 review: one identity for officers. A Case Officer the case team cannot hold (no case-side user id in the firm,
+  // as an invited person; or an id samples/firms.json does not list) is refused, and nothing is written.
+  const invited = await person("invited", "CASE_OFFICER");
+  await q("update platform_staff set actor_id = null where id = $1", [invited]);
+  const [noId, unknownId] = [await call("POST", `/api/platform/cases/${noDate}/take`, invited), await call("POST", `/api/platform/cases/${noDate}/take`, OFF2)];
+  ok("CST1-4 fail (#4745 review): Take it by a staff member the case team cannot hold as an officer → 403 NOT_AN_OFFICER, no officer row",
+    noId.status === 403 && unknownId.status === 403 && noId.body.code === "NOT_AN_OFFICER" && (await officers(noDate)).length === 0, { noId: noId.body, unknownId: unknownId.body });
   const forOther = await call("POST", `/api/platform/cases/${later}/take`, OWNER, { staffId: OFF }), forSelf = await call("POST", `/api/platform/cases/${later}/take`, OWNER, { staffId: OWNER });
   ok("CST1-4 pass: Take it naming myself makes me the officer", forSelf.status === 200 && (await officers(later)).length === 1, forSelf.body);
   ok("CST1-4 fail: Take it naming someone else → 403, a closed case → 409, another case id → 404", forOther.status === 403 && (await call("POST", `/api/platform/cases/${closed}/take`, OWNER)).status === 409

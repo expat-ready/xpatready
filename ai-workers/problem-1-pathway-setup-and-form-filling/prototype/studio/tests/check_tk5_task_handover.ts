@@ -132,13 +132,14 @@ try {
 
   // ---------------------------------------------------------------- TK5-6 a failure midway moves none (one transaction)
   const L5 = await leaver("leaver5", ["One", "Two", "Boom", "Four", "Five"]);
-  await q(`create function tk5_boom() returns trigger language plpgsql as $$ begin if new.title = 'Boom' then raise exception 'tk5: refused midway'; end if; return new; end $$`);
-  await q("create trigger tk5_boom before update on plat_task for each row execute function tk5_boom()");
+  // The moves are one statement (#4745 review), so the failure is put on the third task's audit line, after every task moved.
+  await q(`create function tk5_boom() returns trigger language plpgsql as $$ begin if new.entity_key = '${L5.open[2]}' and new.action = 'plat.task.handover' then raise exception 'tk5: refused midway'; end if; return new; end $$`);
+  await q("create trigger tk5_boom before insert on audit_event for each row execute function tk5_boom()");
   const midway = await deactivate(L5.id, { to: OFF });
   const none = (await owners(L5.open)).every((a) => a === L5.id) && (await statusOf(L5.id)) === "ACTIVE"
     && (await q("select 1 from audit_event where action = 'plat.task.handover' and entity_key = any($1::text[])", [L5.open])).length === 0;
-  ok("TK5-6 pass (one transaction): the third task's update fails → an error, no task moved, no hand-over line, the person still active", midway.status >= 500 && none, { status: midway.status, owners: await owners(L5.open) });
-  await q("drop trigger tk5_boom on plat_task");
+  ok("TK5-6 pass (one transaction): the third task's audit line fails (all 5 already moved in the transaction) → an error, no task moved, no hand-over line, the person still active", midway.status >= 500 && none, { status: midway.status, owners: await owners(L5.open) });
+  await q("drop trigger tk5_boom on audit_event");
   const retry = await deactivate(L5.id, { to: OFF });
   ok("TK5-6 fail: without the failure the same request moves all 5", retry.status === 200 && retry.body.tasksMoved === 5 && (await owners(L5.open)).every((a) => a === OFF), retry.body);
   void FB;

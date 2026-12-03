@@ -131,13 +131,14 @@ export class Team {
            and exists (select 1 from case_team_member t where t.case_id = c.id and t.role = 'OFFICER' and t.ended_at is null and t.user_id = ${b.from})
          order by c.id for update`);
       if (b.expected !== undefined && b.expected !== ids.length) refused(`The number of open cases changed (now ${ids.length}); nothing moved. Look at the preview again.`);
-      const at = new Date();
-      for (const c of ids) {
-        await tx.caseTeamMember.updateMany({ where: { caseId: c.id, userId: b.from, role: "OFFICER", endedAt: null }, data: { endedAt: at, endedBy: actor.id, endReason: b.reason } });
-        if (!(await tx.caseTeamMember.findFirst({ where: { caseId: c.id, userId: b.to, role: "OFFICER", endedAt: null } })))
-          await tx.caseTeamMember.create({ data: { workspaceId: c.workspace_id, caseId: c.id, userId: b.to, role: "OFFICER", assignedBy: actor.id, assignedAt: at } });
-        await new Audit(tx as never).log(c.workspace_id, actor.id, "officer_handed_over", "case", c.id, `${actor.name} handed case ${short(c.id)} from ${person(f, b.from).name} to ${person(f, b.to).name} as case officer`);
+      // #4745 review (no N+1): the officer rows ended in one update, the new ones added in one insert; one audit line per case.
+      const at = new Date(), caseIds = ids.map((c) => c.id);
+      if (caseIds.length) {
+        await tx.caseTeamMember.updateMany({ where: { caseId: { in: caseIds }, userId: b.from, role: "OFFICER", endedAt: null }, data: { endedAt: at, endedBy: actor.id, endReason: b.reason } });
+        const already = new Set((await tx.caseTeamMember.findMany({ where: { caseId: { in: caseIds }, userId: b.to, role: "OFFICER", endedAt: null }, select: { caseId: true } })).map((m) => m.caseId));
+        await tx.caseTeamMember.createMany({ data: ids.filter((c) => !already.has(c.id)).map((c) => ({ workspaceId: c.workspace_id, caseId: c.id, userId: b.to, role: "OFFICER", assignedBy: actor.id, assignedAt: at })) });
       }
+      for (const c of ids) await new Audit(tx as never).log(c.workspace_id, actor.id, "officer_handed_over", "case", c.id, `${actor.name} handed case ${short(c.id)} from ${person(f, b.from).name} to ${person(f, b.to).name} as case officer`);
       return ids.map((c) => c.id);
     });
     return { moved: moved.length, cases: moved, from: person(f, b.from), to: person(f, b.to) };

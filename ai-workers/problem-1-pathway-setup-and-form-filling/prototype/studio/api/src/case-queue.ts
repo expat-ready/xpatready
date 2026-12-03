@@ -10,6 +10,8 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { caseScope, caseVisibleSql } from "./case-access.ts";
 import { Audit, Db } from "./core.ts";
+import { cannotBeOfficer } from "../../engine/runtime/team.ts";
+import { FIRMS } from "./firms.ts";
 import { firmScope, notInFirm } from "./platform/firm-scope.ts";
 import { forbidden, PermissionKeys, staffOf, type StaffContext } from "./platform/identity/keys.ts";
 
@@ -58,8 +60,8 @@ export class CaseQueue {
     if (!b.success || (b.data?.staffId !== undefined && b.data.staffId.toLowerCase() !== s.staffId)) forbidden("You can take a case only for yourself. To give it to someone else, change its team.");
     const id = caseId.toLowerCase(), scope = await caseScope(this.db, s);
     return this.db.$transaction(async (tx) => {
-      const [c] = await tx.$queryRaw<{ workspace_id: string; status: string; seen: boolean }[]>`
-        select c.workspace_id::text, c.status, ${caseVisibleSql(scope)} as seen from runtime_case c where c.id = ${id}::uuid and c.firm_id = ${scope.firmId}::uuid for update`;
+      const [c] = await tx.$queryRaw<{ workspace_id: string; firm_key: string; status: string; seen: boolean }[]>`
+        select c.workspace_id::text, c.firm_key, c.status, ${caseVisibleSql(scope)} as seen from runtime_case c where c.id = ${id}::uuid and c.firm_id = ${scope.firmId}::uuid for update`;
       if (!c || !c.seen) return notInFirm("case");
       if (c.status !== "OPEN") conflict("Only an open case can be taken.", { code: "CLOSED" });
       const me = await tx.platformStaff.findFirst({ where: firmScope(s.firmId, { id: s.staffId, status: "ACTIVE" as const }), select: { actorId: true, displayName: true } });
@@ -71,8 +73,13 @@ export class CaseQueue {
         const name = await this.nameOf(tx, s.firmId, now.userId);
         conflict(`${name} already has this case`, { code: "TAKEN", officer: { name } });
       }
-      // Team rows name a person by their actor id where they have one (team.ts, case-access.ts read both).
-      const userId = me.actorId ?? s.staffId;
+      // #4745 review: one identity for officers. The case team (team.ts: its view, hand-over and changes) knows a firm's
+      // people by their case-side user id (samples/firms.json, stand-ins SI-9, SI-15), so Take it is refused, as
+      // addOfficer refuses, to anyone the case's firm cannot hold as an officer (a staff member with no such id included).
+      const firm = FIRMS.find((f) => f.key === c.firm_key);
+      const why = !me.actorId || !firm ? "Your account is not set up as a case officer of this firm yet. Ask your firm's admin." : cannotBeOfficer(firm, me.actorId);
+      if (why) return forbidden(why, "NOT_AN_OFFICER");
+      const userId = me.actorId!;
       await tx.caseTeamMember.create({ data: { workspaceId: c.workspace_id, caseId: id, userId, role: "OFFICER", assignedBy: userId } });
       await new Audit(tx as never).log(c.workspace_id, `staff:${s.staffId}`, "officer_taken", "case", id, `${me.displayName} took case ${id.slice(0, 8)} as its case officer (Unassigned cases)`);
       return { caseId: id, officer: { id: s.staffId, name: me.displayName } };
