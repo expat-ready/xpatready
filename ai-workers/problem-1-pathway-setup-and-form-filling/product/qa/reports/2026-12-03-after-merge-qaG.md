@@ -19,6 +19,8 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 | #4678 R1.5 PF-4bs part 2b: Cognito sign-in adapter (API, recorded answers) | 09:16 | 6cee989ee | yes (identity/session sign-in.ts, cognito-sign-in.ts, platform-staff-read.ts, ports contract, suite, fixture) | GitHub: walks 47030271873 job 143993347893 **j_5 28 PASS 0 FAIL**; item-proof 47030271876 prove skipped. Here: check_pf4bs_sign_in 89/89 twice (no server: SignInPort's contract on LocalSignIn and CognitoSignIn); on :4471 j_5 28/28 twice, check_pf4bs_signin_page_browser 30/30 twice | **no regression; R1.5 parts missing (passkeys, lock-out on leaving, later PF-4bs parts), no verdict (P-606)** |
 | #4706 lab clean-up checklist | 09:23 | 52d3f0203 | no (product/design only) | GitHub: walks 47031149778 no journey planned | no regression |
 | #4713 qa H records R1.64 R1.66 R1.3 R1.75; QA-817 closed, QA-818 → QA-819 | 09:4x | d2ff37d43 | no (product/qa only) | — | no regression |
+| #4709 tooling: migration slots, a new schema area uses the shared slot | 09:57 | 22d647b28 | no (product/tools migration-slots.py, test-spd-2.sh) | test-spd-2.sh 103/103 twice | no regression; app the same as 52d3f0203 |
+| #4716 qa G records (this report, QA-820) | 09:58 | b802cf7b0 | no (product/qa only) | clauses check clean (302, 0 problems) | no regression |
 
 ## Smoke near the change (identity) and R1.111
 * **R1.111 (Works):** j_111 18/18 twice on :4473 on main 52d3f0203 (the app is the same on d2ff37d43). No merge since its GitHub Works runs (item-proof 47014252507, walks 47014261849, on c4f09d6d2) touched client money's statement or exports except #4659 and #4662 (pay from trust, signing link), both walked by lane D with j_111's neighbours green. Stays Works. For the Lead: a walks run of j_111 on main's head would refresh its run id.
@@ -43,4 +45,5 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 * *Later · Scaffolding:* j_6 shares state across runs on one copy (seats, audit lines); a note in its usage line that each run needs a fresh copy would save the next qa a false red.
 
 ## Hand-over
+* 10:0x IST: walk lines complete to b802cf7b0 (#4716).
 * 09:50 IST: walk lines complete to d2ff37d43 (#4713). Watching main; next: #4656 R1.62 and #4657 R1.113 when they merge, R1.60/R1.107 when FO-7s3n/FO-7s3r land.
