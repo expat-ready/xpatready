@@ -49,8 +49,8 @@ try {
   const { FirmWallsInterceptor } = await import("../api/src/features/platform-firm-walls.ts");
   const { MAIL_PORT } = await import("../api/src/platform/identity/session/mail.ts");
   const trust = (await import("../api/src/features/client-money-trust.ts")).default;
-  const { TrustRequestList } = await import("../api/src/client-money/trust/list.ts");
-  const { RequestList } = await import("../web/src/modules/client-money/trust/requests/contract.ts");
+  const { TrustRequestList, REQUEST_STATUSES: API_STATUSES } = await import("../api/src/client-money/trust/list.ts");
+  const { RequestList, REQUEST_STATUSES: WEB_STATUSES } = await import("../web/src/modules/client-money/trust/requests/contract.ts");
   const { auditEvent, platformAuditWorkspaceId } = await import("../api/src/platform/audit/audit-event.ts");
   const { dutiesOf } = await import("../api/src/platform/identity/keys.ts");
   const { LocalFiles } = await import("../api/src/front-office/files.ts");
@@ -142,6 +142,9 @@ try {
   const partPaid = await list(tR, `party=person:${ada.person.id}&status=Part%20paid`);
   ok("FO-7s3r 1 pass: status=\"Part paid\" is one of the six words (none here: an empty page)", partPaid.status === 200 && (partPaid.body?.items as Item[]).length === 0, partPaid);
 
+  ok("FO-7s3r 1 pass (review part 1 round 3, Nit 2): the API's six status words and the web contract's are the same list, in the same order",
+    JSON.stringify(API_STATUSES) === JSON.stringify(WEB_STATUSES), { api: API_STATUSES, web: WEB_STATUSES });
+
   // ------------------------------------------------------------- 2: C5 and firm walls
   const unseen = new TrustRequestList(db, async () => ({ cases: [], parties: [ben.person.id] }));
   const outside = await withFirm(A, () => unseen.list(R, { party: `person:${ada.person.id}` }));
@@ -152,6 +155,13 @@ try {
   ok("FO-7s3r 2 fail (PF-12): firm B's Owner naming firm A's client is a 404, and no item leaks", firmB.status === 404 && !JSON.stringify(firmB.body).includes(prepId), firmB);
 
   // ------------------------------------------------------------- 3: the key
+  // Review part 1 round 3 (fresh reviewer, Important 1): the route's key is the read key, not the write key. A Case
+  // Officer holds agent/invoice:show and never agent/payment:record, so their 200 fails if the route asks the write key.
+  const coKeys = sql(`select string_agg(permission_key, ',' order by permission_key) from platform_role_permission where role::text = 'CASE_OFFICER' and permission_key in ('agent/invoice:show', 'agent/payment:record')`);
+  const tO1 = await signIn("user-O", "sample-firm");
+  const withKey = await list(tO1, `party=person:${ada.person.id}`);
+  ok("FO-7s3r 3 pass: a Case Officer, who holds agent/invoice:show and not agent/payment:record, is answered 200 (the read key, never the write key)",
+    coKeys === "agent/invoice:show" && withKey.status === 200 && Array.isArray(withKey.body?.items), { coKeys, status: withKey.status });
   sql(`delete from platform_role_permission where role::text = 'CASE_OFFICER' and permission_key = 'agent/invoice:show'`);
   const tO = await signIn("user-O", "sample-firm");
   const noKey = await list(tO, `party=person:${ada.person.id}`);
