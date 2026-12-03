@@ -95,3 +95,10 @@ export function auditFailureLine(ids: { firmId?: string; entity?: string; entity
 export function alertLine(kind: string, detail: Fields) {
   line("error", "alert", emf({ AlertKind: kind }, { Alerts: { value: 1, unit: "Count" } }, { alert: kind, ...detail }));
 }
+
+/** AUD-1c part 2: one completed audit-chain check (audit/chain/checker.ts), its mode as the one dimension. The metric
+ *  audit.chain_verify_ok is 1 when every chain read was intact, 0 when one was not; PF-23c alarms on its absence (the
+ *  checker stopped) as on a 0. Counts only, never a chain's content. */
+export function chainVerifyLine(r: { mode: "incremental" | "full"; ok: boolean; chains: number; read: number; broken: number }) {
+  line(r.ok ? "info" : "error", "audit_chain_verify", emf({ ChainCheck: r.mode }, { "audit.chain_verify_ok": { value: r.ok ? 1 : 0, unit: "Count" } }, { mode: r.mode, chains: r.chains, read: r.read, broken: r.broken }));
+}

@@ -58,3 +58,22 @@ model AuditEvent {
   @@unique([chainKey, seq])
   @@map("audit_event")
 }
+
+/// AUD-1c part 2 (map row 97; SA-11-4, SA-11 BR-2): the audit-chain checker's state, one row per chain it has checked.
+/// Written only by the checker (audit/chain/checker.ts) on its bypass use as xr_staff_bypass; no firm column (it names
+/// a chain, never its content); xr_data has no grant. `lastSeq` and `lastHash` are where the next 30-minute check starts;
+/// a break keeps its range and `alertedFrom` (the first failing seq already alerted), so one break alerts once.
+model AuditChainCheck {
+  chainKey    String    @id @map("chain_key")
+  lastSeq     BigInt    @default(0) @map("last_seq")
+  lastHash    Bytes     @map("last_hash")
+  intact      Boolean   @default(true)
+  fromSeq     BigInt?   @map("from_seq")
+  toSeq       BigInt?   @map("to_seq")
+  reason      String?
+  alertedFrom BigInt?   @map("alerted_from")
+  checkedAt   DateTime  @map("checked_at") @db.Timestamptz(6)
+  fullAt      DateTime? @map("full_at") @db.Timestamptz(6)
+
+  @@map("audit_chain_check")
+}

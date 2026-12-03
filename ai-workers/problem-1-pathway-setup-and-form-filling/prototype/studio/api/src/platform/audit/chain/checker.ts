@@ -1,0 +1,141 @@
+// AUD-1c part 2 (map row 97, R1.97; SA-11-4, SA-11-6, SA-11 BR-2, NFR5-08): the audit-chain checker, two platform cron
+// jobs on PF-14's runner (features/audit-chain.ts).
+//  * Every 30 minutes, incremental: each chain from the last seq it verified (audit_chain_check), reading only the
+//    lines written since. Before it reads on, it reads the line it stopped at once more (the anchor): a line that is
+//    gone, whose stored hash changed or whose content no longer gives its hash is a break from there. A chain whose head went back below the anchor is a break too.
+//  * Weekly, a full pass: every chain from seq 1, so a change to a line an earlier run already verified is found.
+//  * A Sample demo chain (sample:<workspace>) restarts when the demo reset removes its lines (P-571 (1)): its anchor gone
+//    or changed starts it again from seq 1, never a break. A firm's chain and 'platform' never restart.
+//  * Committed lines in no chain (written with the triggers off) are the pseudo chain 'unsealed'.
+//  * A break raises AlertPort's audit_chain_break once: the chain, its firm when it is one, the failing range (seq
+//    numbers only, never a line's summary or detail). Its state row keeps the range and the first seq alerted
+//    (alerted_from); a later run that finds the same break raises nothing, and two runs at once raise one between them
+//    (the claim is one conditional UPDATE). An incremental run leaves a broken chain as it is; the full pass reads it
+//    again (a Sample chain the reset restarted becomes intact, and a new break further back alerts once more).
+//  * Each completed run writes the metric audit.chain_verify_ok (1: every chain intact; 0: one is not); PF-23c alarms
+//    on its absence and on a 0.
+// Reading every firm's audit lines crosses the firm walls: the two jobs run on their declared bypass uses
+// (checker.bypass.ts, audit "platform") and each run writes its one firm-less platform.bypass line first.
+import type { PrismaClient } from "@prisma/client";
+import type { AlertPort } from "../../../../../ports/alert.ts";
+import { GENESIS_HASH } from "../canonical.ts";
+import { touchPlatform } from "../../firm-scope.ts";
+import { currentAlerts } from "../../observability/alerts.ts";
+import { chainVerifyLine } from "../../observability/metrics.ts";
+import { chainKeys, unsealedLines, verifyChain, type ChainVerdict } from "./verify.ts";
+
+/** Every 30 minutes, in UTC (the row's interval). */
+export const CHAIN_CHECK_QUEUE = "platform.audit.chain_check", CHAIN_CHECK_CRON = "*/30 * * * *";
+/** Weekly, Sunday 03:17 UTC (Sample: the row says weekly, not when; a quiet hour off the half hour). */
+export const CHAIN_FULL_QUEUE = "platform.audit.chain_full", CHAIN_FULL_CRON = "17 3 * * 0";
+export const CHAIN_ZONE = "UTC";
+/** The pseudo chain of committed lines in no chain. */
+export const UNSEALED = "unsealed";
+
+export type ChainCheckMode = "incremental" | "full";
+type Reason = "gap" | "link" | "hash" | "head" | "unsealed";
+type State = { chainKey: string; lastSeq: bigint; lastHash: Uint8Array; intact: boolean; fromSeq: bigint | null; toSeq: bigint | null; reason: string | null };
+type Outcome = { intact: true; lastSeq: bigint; lastHash: Buffer; read: number } | { intact: false; lastSeq: bigint; lastHash: Buffer; read: number; fromSeq: bigint; toSeq: bigint; reason: Reason };
+
+export type ChainCheckResult = {
+  mode: ChainCheckMode;
+  /** Chains looked at (the 'unsealed' pseudo chain not counted). */
+  chains: number;
+  /** Lines read by the chain checks (an incremental run's new lines; the anchors not counted). */
+  read: number;
+  /** Chains not intact after this run, and those alerted by this run. */
+  broken: string[];
+  alerted: string[];
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export class AuditChainChecker {
+  constructor(private readonly db: PrismaClient, private readonly alerts: () => AlertPort = currentAlerts, private readonly now: () => Date = () => new Date()) {}
+
+  /** One run. A failure to raise an alert throws after its claim is undone, so the job's retry raises it. */
+  async run(mode: ChainCheckMode): Promise<ChainCheckResult> {
+    await this.db.$transaction(async (tx) => { await touchPlatform(tx); });   // the run's one firm-less line (it reads every firm's lines)
+    const states = new Map((await this.db.$queryRaw<State[]>`
+      SELECT "chain_key" AS "chainKey", "last_seq" AS "lastSeq", "last_hash" AS "lastHash", "intact", "from_seq" AS "fromSeq", "to_seq" AS "toSeq", "reason"
+        FROM "audit_chain_check"`).map((s) => [s.chainKey, s]));
+    const keys = await chainKeys(this.db);
+    const out: ChainCheckResult = { mode, chains: keys.length, read: 0, broken: [], alerted: [] };
+    for (const key of keys) {
+      const st = states.get(key);
+      if (mode === "incremental" && st && !st.intact) { out.broken.push(key); continue; }   // known; the full pass reads it again
+      const o = await this.check(key, mode, st);
+      out.read += o.read;
+      await this.save(key, o, mode);
+      if (!o.intact) { out.broken.push(key); if (await this.alertOnce(key, o)) out.alerted.push(key); }
+    }
+    const u = await unsealedLines(this.db, 1);
+    const uo: Outcome = u.count === 0 ? { intact: true, lastSeq: 0n, lastHash: Buffer.from(GENESIS_HASH), read: 0 }
+      : { intact: false, lastSeq: 0n, lastHash: Buffer.from(GENESIS_HASH), read: 0, fromSeq: 0n, toSeq: BigInt(u.count), reason: "unsealed" };
+    if (u.count > 0 || states.has(UNSEALED)) await this.save(UNSEALED, uo, mode);
+    if (!uo.intact) { out.broken.push(UNSEALED); if (await this.alertOnce(UNSEALED, uo)) out.alerted.push(UNSEALED); }
+    chainVerifyLine({ mode, ok: out.broken.length === 0, chains: out.chains, read: out.read, broken: out.broken.length });
+    return out;
+  }
+
+  private async check(key: string, mode: ChainCheckMode, st: State | undefined): Promise<Outcome> {
+    if (mode === "full" || !st || st.lastSeq === 0n) return outcome(await verifyChain(this.db, key));
+    // The anchor: the line this chain's last run stopped at, its stored hash and its hash recomputed from the line.
+    const [anchor] = await this.db.$queryRaw<{ entry_hash: Uint8Array; ok: boolean }[]>`
+      SELECT e."entry_hash", e."entry_hash" = sha256(e."prev_hash" || convert_to(aud_event_canonical(e), 'UTF8')) AS ok
+        FROM "audit_event" e WHERE e."chain_key" = ${key} AND e."seq" = ${st.lastSeq}`;
+    const last = Buffer.from(st.lastHash);
+    if (!anchor || !anchor.ok || !Buffer.from(anchor.entry_hash).equals(last)) {
+      if (key.startsWith("sample:")) return outcome(await verifyChain(this.db, key));   // the demo reset restarted it (P-571 (1))
+      const head = await this.head(key);
+      // The anchor gone with the head below it: lines removed from the chain's end; otherwise the anchor itself changed.
+      return !anchor && head < st.lastSeq
+        ? { intact: false, read: 0, lastSeq: head, lastHash: last, fromSeq: head + 1n, toSeq: st.lastSeq, reason: "head" }
+        : { intact: false, read: 0, lastSeq: st.lastSeq - 1n, lastHash: last, fromSeq: st.lastSeq, toSeq: head > st.lastSeq ? head : st.lastSeq, reason: anchor ? "hash" : "gap" };
+    }
+    return outcome(await verifyChain(this.db, key, { seq: st.lastSeq, hash: last }));
+  }
+
+  private async head(key: string): Promise<bigint> {
+    const [r] = await this.db.$queryRaw<{ s: bigint | null }[]>`SELECT max("seq") AS s FROM "audit_event" WHERE "chain_key" = ${key}`;
+    return BigInt(r?.s ?? 0n);
+  }
+
+  /** Writes the chain's state. Intact: where the next run starts, and the break and its alert cleared. Broken: the range
+   *  and reason; the last good seq is kept as it was, and alerted_from is left for alertOnce. */
+  private async save(key: string, o: Outcome, mode: ChainCheckMode) {
+    const at = this.now(), full = mode === "full" ? at : null;
+    if (o.intact) await this.db.$executeRaw`
+      INSERT INTO "audit_chain_check" ("chain_key", "last_seq", "last_hash", "intact", "checked_at", "full_at")
+      VALUES (${key}, ${o.lastSeq}, ${o.lastHash}, true, ${at}, ${full})
+      ON CONFLICT ("chain_key") DO UPDATE SET "last_seq" = EXCLUDED."last_seq", "last_hash" = EXCLUDED."last_hash", "intact" = true,
+        "from_seq" = NULL, "to_seq" = NULL, "reason" = NULL, "alerted_from" = NULL, "checked_at" = EXCLUDED."checked_at",
+        "full_at" = coalesce(EXCLUDED."full_at", "audit_chain_check"."full_at")`;
+    else await this.db.$executeRaw`
+      INSERT INTO "audit_chain_check" ("chain_key", "last_seq", "last_hash", "intact", "from_seq", "to_seq", "reason", "checked_at", "full_at")
+      VALUES (${key}, ${o.lastSeq < 0n ? 0n : o.lastSeq}, ${o.lastHash}, false, ${o.fromSeq}, ${o.toSeq}, ${o.reason}, ${at}, ${full})
+      ON CONFLICT ("chain_key") DO UPDATE SET "intact" = false, "from_seq" = EXCLUDED."from_seq", "to_seq" = EXCLUDED."to_seq",
+        "reason" = EXCLUDED."reason", "checked_at" = EXCLUDED."checked_at", "full_at" = coalesce(EXCLUDED."full_at", "audit_chain_check"."full_at")`;
+  }
+
+  /** One alert per break: the run whose UPDATE claims this break's first seq raises it; any other finds it claimed. */
+  private async alertOnce(key: string, o: Extract<Outcome, { intact: false }>): Promise<boolean> {
+    const won = await this.db.$executeRaw`UPDATE "audit_chain_check" SET "alerted_from" = ${o.fromSeq}
+      WHERE "chain_key" = ${key} AND "alerted_from" IS DISTINCT FROM ${o.fromSeq}`;
+    if (won !== 1) return false;
+    try {
+      await this.alerts().raise("audit_chain_break", key === UNSEALED
+        ? { rule: "BR-2", entity: "audit_event", entityKey: UNSEALED, count: Number(o.toSeq) }
+        : { rule: "BR-2", ...(UUID.test(key) ? { firmId: key } : {}), entity: "audit_chain", entityKey: key, fromSeq: Number(o.fromSeq), toSeq: Number(o.toSeq) });
+    } catch (e) {
+      await this.db.$executeRaw`UPDATE "audit_chain_check" SET "alerted_from" = NULL WHERE "chain_key" = ${key} AND "alerted_from" = ${o.fromSeq}`;
+      throw e;
+    }
+    return true;
+  }
+}
+
+function outcome(v: ChainVerdict): Outcome {
+  return v.intact ? { intact: true, lastSeq: v.lastSeq, lastHash: v.lastHash, read: v.read }
+    : { intact: false, lastSeq: v.lastSeq, lastHash: v.lastHash, read: v.read, fromSeq: v.fromSeq!, toSeq: v.toSeq!, reason: v.reason! };
+}
