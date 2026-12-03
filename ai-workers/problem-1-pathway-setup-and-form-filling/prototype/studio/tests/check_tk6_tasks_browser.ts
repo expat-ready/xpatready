@@ -166,6 +166,8 @@ try {
   await pr.locator(`[data-task-row="${raced.id}"] [data-task-pick]`).check();
   const tookIt = await api(tO, "POST", `/platform/tasks/${raced.id}/take`);
   await pr.locator("[data-task-bulk-to]").selectOption(T); await pr.locator("[data-task-bulk-assign]").click(); const caught = await said(pr);
+  await pr.waitForTimeout(800);
+  const focusAfterBulk = await pr.evaluate(() => { const a = document.activeElement; return a?.hasAttribute("data-task-open") ? "row" : a?.tagName === "H1" ? "h1" : a?.tagName ?? "none"; });   // break r2 M2
   const racedHolder = sql(`select assignee_staff_id from plat_task where id = '${raced.id}'`);
   await tasksAt(pr, "?who=by&on=firm"); const firmRows = await pr.locator(`[data-task-row="${given.id}"]`).count();
   await tasksAt(pr, "?who=by&on=case"); const caseRows = await pr.locator("[data-task-row]").count();
@@ -173,8 +175,8 @@ try {
   const badAddress = await pr.getByText(COPY_LOAD_FAILED).count() + await pr.locator("[data-tasks-matching]").count();   // review r2 nit: no "match these filters" either
   ok("TK6-11 review r1 I1/I5, break r1 B1/M1/M2/m2: a tick the filter hid is dropped (no bar, \"1 selected\", only the shown task done); a task taken meanwhile is caught and stays with its taker; On = Firm lists the firm task and On = Cases none of them; focus after Take it stays in the list; an unknown filter in the address is ignored; fail: the hidden Low task stays open",
     barAfterFilter === 0 && countAfter === "1 selected" && lowStill === "OPEN" && urgentDone === "COMPLETED" && tookIt.status === 200 && /changed since you ticked/.test(caught ?? "") && racedHolder === O
-      && firmRows === 1 && caseRows === 0 && badAddress === 0 && (focusAfterTake === "row" || focusAfterTake === "h1"),
-    { barAfterFilter, countAfter, lowStill, urgentDone, caught, racedHolder, firmRows, caseRows, badAddress, focusAfterTake });
+      && firmRows === 1 && caseRows === 0 && badAddress === 0 && (focusAfterTake === "row" || focusAfterTake === "h1") && (focusAfterBulk === "row" || focusAfterBulk === "h1"),
+    { barAfterFilter, countAfter, lowStill, urgentDone, caught, racedHolder, firmRows, caseRows, badAddress, focusAfterTake, focusAfterBulk });
 
   // TK6-5 BR-7
   const W = randomUUID(), cl = randomUUID(), kase = randomUUID(), num = `C-2026-${String(80000 + Math.floor(Math.random() * 9999)).padStart(5, "0")}`;
@@ -229,7 +231,7 @@ try {
     assignee: { id: O, name: nameO, status: "ACTIVE" }, createdBy: "staff:x", createdAt: new Date().toISOString(), hostType: "case", host: "RESTRICTED", context: null, window: "NONE", windowWord: "No due date" };
   await po.route("**/api/platform/tasks/mine**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [restricted], total: 1, next: null, zone: "America/Toronto" }) }));
   await tasksAt(po);
-  const cell = po.locator(`[data-task-row="${rid}"] td.sm\\:table-cell [data-task-restricted]`);
+  const cell = po.locator(`[data-task-row="${rid}"] td.lg\\:table-cell [data-task-restricted]`);
   const rowText = await po.locator(`[data-task-row="${rid}"]`).textContent(), links = await po.locator(`[data-task-row="${rid}"] a`).count();
   await po.locator(`[data-task-row="${rid}"] [data-task-open]`).click(); await po.locator(`[data-task-panel="${rid}"]`).waitFor();
   const panelDone = await po.locator("[data-task-panel-done]").count(), panelCancel = await po.locator("[data-task-panel-cancel]").count();
@@ -242,7 +244,7 @@ try {
   await tasksAt(po); const failed = await po.getByText("Could not load the tasks.").count(), retry = await po.getByRole("button", { name: "Try again" }).count();
   await po.unroute("**/api/platform/tasks/mine**");
   const serious: string[] = [], wide: string[] = [], offscreen: string[] = [];
-  for (const w of [375, 1024, 1440]) {
+  for (const w of [375, 820, 1024, 1440]) {   // 820: break r2 M1 (200 % zoom on a laptop, the menu beside the table)
     const p = await tab(tR, w);
     for (const q of ["", "?tab=unassigned", "?tab=cases"]) {
       await tasksAt(p, q);
@@ -250,7 +252,7 @@ try {
       serious.push(...r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${w}${q}: ${v.id}`));
       if (await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) wide.push(`${w}${q}`);
       // Review r1 I2, break r1 M4 (S7): every row's Done or Take it is inside the screen, no sideways scroll of the table.
-      const out = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-task-done], [data-task-take], [data-case-take]")].filter((b) => { const r = b.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.height < (window.innerWidth < 640 ? 43 : 0); }).length);
+      const out = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-task-done], [data-task-take], [data-case-take]")].filter((b) => { const r = b.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.height < (window.innerWidth < 1024 ? 43 : 0); }).length);
       if (out) offscreen.push(`${w}${q}: ${out}`);
     }
     await p.goto(`${BASE}/home`); await p.locator("[data-needs-you]").waitFor({ timeout: 60_000 }); await p.waitForTimeout(500);
@@ -261,7 +263,7 @@ try {
   }
   await tasksAt(pr); await pr.locator('[data-tasks-tab="mine"]').focus(); await pr.keyboard.press("ArrowRight");
   const moved2 = await pr.evaluate(() => document.activeElement?.getAttribute("data-tasks-tab"));
-  ok("TK6-10 states and access: a failed list says so with Try again; axe 0 serious on each tab and Home at 375, 1024 and 1440 px with no sideways scroll and every row's action inside the screen (44 px tall at 375); the arrow key moves to the next tab",
+  ok("TK6-10 states and access: a failed list says so with Try again; axe 0 serious on each tab and Home at 375, 820, 1024 and 1440 px with no sideways scroll and every row's action inside the screen (44 px tall below 1024); the arrow key moves to the next tab",
     failed === 1 && retry >= 1 && !serious.length && !wide.length && !offscreen.length && moved2 === "unassigned" && pr.url().includes("tab=unassigned"), { serious, wide, offscreen, moved2 });
   ok("TK6: no page error", !errs.length, errs);
 } finally {

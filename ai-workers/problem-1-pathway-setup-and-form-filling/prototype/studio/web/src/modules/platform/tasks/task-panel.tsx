@@ -23,7 +23,8 @@ export function OnCell({ task }: { task: Task }) {
     {task.host.typeLabel ? <span className="text-xs text-text-muted">{task.host.typeLabel}</span> : null}</span>;
 }
 
-export function TaskPanel({ task, me, keys, zone, onClose, onChanged, returnFocus }: { task: Task | null; me: string; keys: readonly string[]; zone: string; onClose: () => void;
+export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, returnFocus }: { task: Task | null; me: string; keys: readonly string[]; zone: string; onClose: () => void;
+  /** Break r2 m3: after a 409, read the task again in place. */ onReload: () => Promise<void>;
   onChanged: (said?: string) => void; returnFocus?: () => HTMLElement | null }) {
   const a = task ? actionsFor(keys, me, task) : null;
   const people = useQuery(peopleQuery(!!a?.reassign));
@@ -57,7 +58,7 @@ export function TaskPanel({ task, me, keys, zone, onClose, onChanged, returnFocu
       </span></>}>
       <div data-task-panel={task.id}>
         {error ? <Notice tone="warn" title={COPY.nothingChanged} className="mb-3"
-          action={error.stale ? <Button variant="link" size="sm" onClick={onClose} data-task-panel-reload>Reload</Button> : undefined}><span data-task-panel-error>{error.words}</span></Notice> : null}
+          action={error.stale ? <Button variant="link" size="sm" onClick={() => void onReload()} data-task-panel-reload>Reload</Button> : undefined}><span data-task-panel-error>{error.words}</span></Notice> : null}
         <dl className="text-sm">
           {row("On", <OnCell task={task} />)}
           {row("Due", dueWords(task.dueAt, task.dueZone, zone))}

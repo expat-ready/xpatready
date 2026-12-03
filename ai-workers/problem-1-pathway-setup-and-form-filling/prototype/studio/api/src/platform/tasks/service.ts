@@ -220,7 +220,9 @@ export class Tasks {
 
   async get(s: StaffContext, id: string): Promise<TaskView> {
     const { row, host } = await this.readable(s, id);
-    return this.view(row, host ?? "RESTRICTED", row.assigneeStaffId ? (await this.people(this.deps.db, s.firmId, [row.assigneeStaffId])).get(row.assigneeStaffId) ?? null : null);
+    // Break p4 r2 m5: the maker by name here too, read with the assignee (one read).
+    const m = maker(row), people = await this.people(this.deps.db, s.firmId, [row.assigneeStaffId, m]);
+    return { ...this.view(row, host ?? "RESTRICTED", row.assigneeStaffId ? people.get(row.assigneeStaffId) ?? null : null), createdByPerson: m ? people.get(m) ?? null : null };
   }
 
   /** POST: a new task on a host the maker can see now (agent/task:create; the route checks the key). 201. With an

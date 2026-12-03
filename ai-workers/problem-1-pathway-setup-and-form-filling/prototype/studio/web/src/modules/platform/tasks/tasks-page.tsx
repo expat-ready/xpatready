@@ -12,13 +12,14 @@ import { cn } from "@/lib/utils";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError } from "../session";
-import { actionsFor, CaseQueue, COPY, countOf, dueWords, isCaseItem, KEYS, Page, PRIORITIES, PRIORITY_WORDS, STATUS_WORDS, tabsFor, zoneName, type CaseItem, type Tab, type Task } from "./contract";
+import { actionsFor, CaseQueue, Task, COPY, countOf, dueWords, isCaseItem, KEYS, Page, PRIORITIES, PRIORITY_WORDS, STATUS_WORDS, tabsFor, zoneName, type CaseItem, type Tab } from "./contract";
 import { change, OnCell, peopleQuery, refusal, TaskPanel } from "./task-panel";
 
 const TAB_WORDS: Record<Tab, string> = { mine: COPY.mine, unassigned: COPY.unassigned, cases: COPY.cases };
-const BIG = "min-h-11 sm:min-h-8";   // S7, UXL-09: 44 px targets at phone width
-/** Review r1 I2 (S7): below 640 px On, Due and Priority fold under the title (Assigned to is left out), so the row's action stays in view. */
-const WIDE = "hidden sm:table-cell";
+const BIG = "min-h-11 lg:min-h-8";   // S7, UXL-09: 44 px targets at phone width
+/** Review r1 I2 (S7): below 1024 px On, Due and Priority fold under the title (Assigned to is left out), so the row's action stays in view. */
+// Break r2 M1: folded below 1024 px, not 640: between them (200 % zoom on most laptops) the full table did not fit beside the menu.
+const WIDE = "hidden lg:table-cell";
 const STATUS_CHOICES = [{ value: "COMPLETED", label: "Done" }, { value: "CANCELLED", label: "Cancelled" }, { value: "OPEN,IN_PROGRESS,COMPLETED,CANCELLED", label: "All" }] as const;
 /** Review r1 I5: the concept's "On" facet (the server's hostType). */
 const ON_CHOICES = [{ value: "fo_person", label: "Leads and prospects" }, { value: "case_client", label: "Clients" }, { value: "case", label: "Cases" }, { value: "firm", label: "Firm" }] as const;
@@ -48,9 +49,9 @@ function TaskRow({ t, zone, me, keys, pick, picked, onOpen, onTake, onDone, busy
   return (
     <tr data-task-row={t.id} data-task-window={t.window}>
       {pick ? <td><input type="checkbox" className="size-4" checked={!!picked} onChange={(e) => pick(e.target.checked)} aria-label={`Select ${t.title}`} data-task-pick /></td> : null}
-      <td className="sm:min-w-48"><button type="button" className="text-left font-medium text-text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={(e) => onOpen(t, e.currentTarget)} data-task-open>{t.title}</button>
+      <td className="lg:min-w-48"><button type="button" className="text-left font-medium text-text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={(e) => onOpen(t, e.currentTarget)} data-task-open>{t.title}</button>
         {t.status !== "OPEN" && t.status !== "IN_PROGRESS" ? <span className="ml-2 text-xs text-text-muted">{STATUS_WORDS[t.status]}</span> : null}
-        <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-text-muted sm:hidden"><OnCell task={t} /><span className={cn(overdue && "font-medium text-text-danger")}>{overdue ? "Overdue · " : ""}{dueWords(t.dueAt, t.dueZone, zone)}</span><span>{PRIORITY_WORDS[t.priority] ?? t.priority}</span></span></td>
+        <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-text-muted lg:hidden"><OnCell task={t} /><span className={cn(overdue && "font-medium text-text-danger")}>{overdue ? "Overdue · " : ""}{dueWords(t.dueAt, t.dueZone, zone)}</span><span>{PRIORITY_WORDS[t.priority] ?? t.priority}</span></span></td>
       <td className={WIDE}><OnCell task={t} /></td>
       <td className={cn(WIDE, "whitespace-nowrap", overdue && "font-medium text-text-danger")} data-task-due>{overdue ? <span>Overdue · </span> : null}{dueWords(t.dueAt, t.dueZone, zone)}</td>
       <td className={WIDE}>{PRIORITY_WORDS[t.priority] ?? t.priority}</td>
@@ -210,9 +211,11 @@ function TasksBody() {
             {tab === "mine" ? <Field label="Status"><Select value={sp.get("status") ?? ""} onChange={(e) => filter("status", e.target.value || null)} data-tasks-status><option value="">Open</option>{STATUS_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</Select></Field> : null}
           </div>
           {said ? <Notice tone={said.tone} title={said.tone === "ok" ? "Done" : COPY.nothingChanged}><span data-tasks-said>{said.words}</span></Notice> : null}
-          {bulk && shown.length ? <BulkBar ids={shown} check={check} onDone={(w, err) => { setSaid(w ? { tone: "ok", words: w } : { tone: "warn", words: err ?? "" }); if (w) setPicked(new Map()); refresh(); }} /> : null}
+          {bulk && shown.length ? <BulkBar ids={shown} check={check} onDone={(w, err) => {
+              // Break r2 M2: the bar goes away after a bulk action; focus goes to the first ticked row, or the row now in its place.
+              focusAfter.current = { id: shown[0]!, index: Math.max(0, tasks.findIndex((x) => x.id === shown[0])) }; setSaid(w ? { tone: "ok", words: w } : { tone: "warn", words: err ?? "" }); if (w) setPicked(new Map()); refresh(); }} /> : null}
           {list.isPending ? <Loading label="Loading tasks…" /> : list.isError ? <Notice tone="danger" title={COPY.loadFailed} action={<Button variant="link" size="sm" onClick={() => void list.refetch()}>Try again</Button>}>{list.error instanceof StaffApiError ? list.error.message : null}</Notice>
-            : !items.length ? <p className="text-sm text-text-muted" data-tasks-empty>{tab === "mine" ? COPY.emptyMine : COPY.emptyUnassigned}</p> : <>
+            : !items.length ? <p className="text-sm text-text-muted" data-tasks-empty>{filtered ? "No tasks match these filters." : tab === "mine" ? COPY.emptyMine : COPY.emptyUnassigned}</p> : <>
               {tab === "unassigned" && tasks.every((t) => actionsFor(keys, me.staffId, t).none) ? <p className="text-sm text-text-muted" data-task-view-only>{COPY.viewOnly}</p> : null}
               <Table label={TAB_WORDS[tab]} head={[...(bulk ? [<input key="all" type="checkbox" className="size-4" aria-label="Select all shown" checked={tasks.length > 0 && shown.length === tasks.length} onChange={(e) => setPicked(e.target.checked ? new Map(tasks.map((t) => [t.id, t.version])) : new Map())} data-task-pick-all />] : []), "Task", "On", "Due", "Priority", "Assigned to", ""]}
                 headClass={[...(bulk ? [undefined] : []), undefined, WIDE, WIDE, WIDE, WIDE, undefined]}>
@@ -225,7 +228,8 @@ function TasksBody() {
             </>}
         </>}
       </div>
-      <TaskPanel key={open?.id ?? "none"} task={open} me={me.staffId} keys={keys} zone={zone} onClose={() => setOpen(null)} returnFocus={() => opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-tasks-page] h1")}
+      <TaskPanel key={`${open?.id ?? "none"}:${open?.version ?? 0}`} task={open}
+        onReload={async () => { if (!open) return; try { setOpen(Task.parse(await staffApi(`/platform/tasks/${encodeURIComponent(open.id)}`))); } catch { setOpen(null); } refresh(); }} me={me.staffId} keys={keys} zone={zone} onClose={() => setOpen(null)} returnFocus={() => opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-tasks-page] h1")}
         onChanged={(w) => { if (w) { setSaid({ tone: "ok", words: w }); if (open) focusAfter.current = { id: open.id, index: tasks.findIndex((x) => x.id === open.id) }; } refresh(); }} />
     </div>
   );
