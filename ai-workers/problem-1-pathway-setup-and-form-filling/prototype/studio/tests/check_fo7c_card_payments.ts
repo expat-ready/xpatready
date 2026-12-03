@@ -213,8 +213,15 @@ try {
   const bare = await (feature.providers[0] as unknown as { useFactory: (db: unknown) => PaymentAccounts }).useFactory(nest.get(Db));
   const refusal = async (f: () => Promise<unknown>) => { try { await f(); return null; } catch (e) { const x = e as { getStatus?: () => number; getResponse?: () => unknown }; return { status: x.getStatus?.() ?? 0, body: JSON.stringify(x.getResponse?.() ?? null) }; } };
   const r1 = await refusal(() => bare.onboard({ firmId: A, staffId: staff("user-R", A), authTime: Date.now() / 1000 } as never)), r2 = await refusal(() => bare.receive(Buffer.from(eventBody), header(hookSecret)));
-  ok("FO-7c pass: a server with no Stripe key and connect secret makes no account and takes no event (503 on both)", r1?.status === 503 && r2?.status === 503 && made() === 4, [r1, r2]);
-  ok("FO-7c fail: that 503 answer names no setting (plain words; the setting names go to the server log only, once per process however many calls)", ![r1, r2].some((r) => /PLATFORM_|STRIPE_|secret|key/i.test(r?.body ?? "")) && said.filter((l) => l.includes("payment_account_not_set_up") && l.includes("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET")).length === 1, [r1, r2]);
+  // FO-7c2b part 2 (review I1): on `local` the fake is the copy's card path: the hook verifies events (a wrong secret is
+  // 400 SIGNATURE), but connecting an account is still the 503. Elsewhere both are 503 (makeCardRail, the same settings).
+  const { makeCardRail } = await import("../api/src/features/client-money-card.ts");
+  const onTest = makeCardRail({ environment: "test", secretKey: null, connectWebhookSecret: null, appUrl: "http://127.0.0.1:1" });
+  const testAccounts = new PaymentAccounts(nest.get(Db) as never, { rail: onTest.rail, notReady: onTest.notReady, onboardNotReady: onTest.onboardNotReady, audit: auditEvent, clock: { now: () => new Date() }, appUrl: "http://127.0.0.1:1", firmOfAccount: async () => null } as never);
+  const t1 = await refusal(() => testAccounts.onboard({ firmId: A, staffId: staff("user-R", A), authTime: Date.now() / 1000 } as never)), t2 = await refusal(() => testAccounts.receive(Buffer.from(eventBody), header(hookSecret)));
+  ok("FO-7c pass: a server with no Stripe key and connect secret makes no account (503); off local it takes no event either (503), on local the hook verifies it (400 SIGNATURE for another secret)",
+    r1?.status === 503 && r2?.status === 400 && t1?.status === 503 && t2?.status === 503 && made() === 4, [r1, r2, t1, t2]);
+  ok("FO-7c fail: that 503 answer names no setting (plain words; the setting names go to the server log only, once per process however many calls)", ![r1, t1, t2].some((r) => /PLATFORM_|STRIPE_|secret|key/i.test(r?.body ?? "")) && said.filter((l) => l.includes("payment_account_not_set_up") && l.includes("PLATFORM_STRIPE_CONNECT_WEBHOOK_SECRET")).length === 2, [r1, t1, t2]);   // once per service (two here)
 
   // Breaker m1: a break whose change rolls back sends no email. Through the real outbox sender (MessagesMail, PF-19r):
   // the email is written in the change's transaction and dispatched only after it commits. Two Owners; the home item of
