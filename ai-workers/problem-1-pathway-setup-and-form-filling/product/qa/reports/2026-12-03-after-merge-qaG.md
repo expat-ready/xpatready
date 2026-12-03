@@ -36,6 +36,9 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 | #4766 qa G records (#4750 line) | 13:3x | 6f1366fa0 | no (product/qa only) | — | no regression |
 | #4738 qa I records R1.5 R1.36 R1.91 (Partial; QA-831-833) and two qa checks (tests/qa) | 13:3x | 32f838c9d | tests/qa only | clauses check 302, 0 problems; no duplicate QA ids in BUGS.md | no regression; app the same as 5a4a58600 |
 | #4757 pipeline: approvals policy, paid Code Review on request only; gate files still founder-merged (founder merge) | 13:4x | 40ef0bb19 | no (`.claude/approvals.yml`, CONTRIBUTING.md, its check) | approvals.yml parses; check-approvals-policy PASS twice on main 40ef0bb19 ("enforcing, a catch-all rule, no seat for people, Code Review named in no rule, 17 gate paths blocked with no override"). Noted: the check no longer lists the 25 no-sign-in door files as strict (it did at #4734); a founder policy change, not a test finding | no regression; app the same as 5a4a58600 |
+| #4771 qa G records (#4751, #4766, #4738, #4757 lines) | 14:0x | 9f549a526 | no (product/qa only) | — | no regression |
+| #4742 R1.60 FO-7s3n part 1: the bell's words and link for a prepared deposit request (trust-request labeller) | 14:2x | 9269df9e9 | yes (client-money trust/notification-labels.ts, feature wiring, web notifications contract; suite) | GitHub: walks 47068517020 job 144121788670 **j_60 22 PASS 1 FAIL** (was 21/23: W3b now passes; W4 fails, needing FO-7s3a part 2, the trust request list, which no R1.60 part lists). Here (three fresh copies, web rebuilt, AI_LIVE=off): check_fo7s3n_trust_request_label 17/17 twice; j_60 21/2 three times (W4 as on GitHub; W3b fails here: the step reads the bell before its list loads, **new QA-834**, test only); j_105 19/3 twice (parts missing) | **no regression; R1.60 re-walked: parts missing FO-7s3r and the trust request list (FO-7s3a part 2, no R1.60 part names it: question for the Lead), no verdict (P-606)** |
+| #4712 qa F records R1.58 R1.61 R1.105 R1.106 (QA-816 closed; j_105 changed) | 14:3x | 5cb69174c | tests only (j_105) | GitHub: walks 47069055501: j_58 24/0, j_61 17/3, j_105 19/3, j_106 4/6 (every FAIL names a missing part, as before); here j_105 19/3 twice | no regression |
 
 ## Smoke near the change (identity) and R1.111
 * **R1.111 (Works):** j_111 18/18 twice on :4473 on main 52d3f0203 (the app is the same on d2ff37d43). No merge since its GitHub Works runs (item-proof 47014252507, walks 47014261849, on c4f09d6d2) touched client money's statement or exports except #4659 and #4662 (pay from trust, signing link), both walked by lane D with j_111's neighbours green. Stays Works. For the Lead: a walks run of j_111 on main's head would refresh its run id.
@@ -45,7 +48,7 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 * R1.5 (#4678): parts missing, no verdict.
 * R1.64 (#4690, #4713): qa E and qa H already scored it Partial in those PRs; j_64 green on GitHub and here.
 * R1.62 (#4656, merged 10:2x IST): part 1 walked above, parts missing, no verdict. R1.113 (#4657, merged 11:4x IST): part 1 walked above, part 2 missing, no verdict.
-* R1.60 and R1.107: FO-7s3n, FO-7s3r not merged; re-walk when they land.
+* R1.60: re-walked on #4742 (FO-7s3n part 1), j_60 22/1 on GitHub; parts missing FO-7s3r and the trust request list; no verdict. R1.107: FO-7s3r not merged; re-walk when it lands.
 
 ## Could not test
 * Dispatching walks or item-proof on main from this session (lane D was refused; not tried again): the Lead runs j_6 and j_111 on main's head.
@@ -54,12 +57,14 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 
 ## Questions for the tech lead
 1. Please start Actions › walks on main with journeys "j_6 j_111": j_6 decides QA-820 (red on GitHub → R1.6 held and re-scored; green → a local-only failure, closed), j_111 refreshes R1.111's run id on main's head.
+3. R1.60 W4 needs FO-7s3a part 2 (the trust request list), which no R1.60 part lists: should it be added to R1.60's parts (a BACKLOG row)?
 2. QA-820: should an accepted invitation land on Home (PF-18h, the code today) or My account (what j_6 W1 step 2 waits for)? If Home, the fix is j_6's wait (screens lane).
 
 ## Suggestions
 * *Later · Scaffolding:* j_6 shares state across runs on one copy (seats, audit lines); a note in its usage line that each run needs a fresh copy would save the next qa a false red.
 
 ## Hand-over
+* 14:4x IST: walk lines complete to 5cb69174c (#4712); new QA-834.
 * 13:5x IST: walk lines complete to 40ef0bb19 (#4757).
 * 13:3x IST: walk lines complete to 32f838c9d (#4738).
 * 13:0x IST: walk lines complete to 5f996c714 (#4750).
