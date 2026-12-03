@@ -63,7 +63,7 @@ export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, 
       </span></>}>
       <div data-task-panel={task.id}>
         {error ? <Notice tone="warn" title={COPY.nothingChanged} className="mb-3"
-          action={error.stale ? <Button variant="link" size="sm" onClick={() => void onReload()} data-task-panel-reload>Reload</Button> : undefined}><span data-task-panel-error>{error.words}</span></Notice> : null}
+          action={error.stale ? <Button variant="link" size="sm" onClick={() => void onReload().catch((e) => setError({ words: refusal(e), stale: false }))} data-task-panel-reload>Reload</Button> : undefined}><span data-task-panel-error>{error.words}</span></Notice> : null}
         <dl className="text-sm">
           {row("On", <OnCell task={task} />)}
           {/* Fresh break m2: the panel says Overdue as the row does. */}

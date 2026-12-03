@@ -256,6 +256,34 @@ try {
   await pk2.context().close();
   ok("TK7-8 break p5a r1 re-check R2, R3: without view.all, 205 sooner tasks the Case Officer cannot read do not push out the one assigned to them (listed); Tab from the typed date goes to the time; fail: their task missing, or the calendar a keyboard stop",
     crowd.mine && held.length > 0 && afterDay === "time", { crowd, held, afterDay });
+  // TK7-9 Copilot on #4799 and review p5a r3 nits: after Take it on a case the cursor is on the next case's Take it (or the
+  // notice), never lost; a Reload that fails keeps the task panel open and says so; Read-only reads "You can view these tasks".
+  const officerless = () => {
+    const W = randomUUID(), cl = randomUUID(), k = randomUUID();
+    sql(`insert into workspace (id, key, label) values ('${W}', 'tk7-${W.slice(0, 8)}', 'TK7 (Sample)') returning id`);
+    sql(`set session_replication_role = replica; insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ('${cl}', '${W}', 'sample-firm', '${FA}', ${60000 + Math.floor(Math.random() * 9999)}, 'Client TK7 (Sample)', 'PERSON', gen_random_uuid(), 'seed:tk7');
+       insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key, firm_id, client_id, status, created_at) values ('${k}', '${W}', gen_random_uuid(), 'user-P', 'user-O', 'C-2026-${String(60000 + Math.floor(Math.random() * 9999))}', 'sample-firm', '${FA}', '${cl}', 'OPEN', '2019-01-01T00:00:00Z') returning id`);
+    return k;
+  };
+  const K1 = officerless(); officerless();
+  const pq = await tab(tR); await pq.goto(`${BASE}/tasks?tab=cases`); await pq.locator(`[data-case-row="${K1}"] [data-case-take]`).click({ timeout: 60_000 });
+  await pq.locator("[data-case-said]").waitFor({ timeout: 15_000 });
+  const caseFocus = await pq.waitForFunction(() => { const a = document.activeElement; return !!a && (a.hasAttribute("data-case-take") || !!a.querySelector("[data-case-said]")); }, null, { timeout: 5_000 }).then(() => true, () => false);
+  const mineT = await task(tR, { type: "case", id: KASE }, `Reload ${tag}`, { assigneeStaffId: R });
+  await pq.goto(`${BASE}/tasks`); await pq.locator(`[data-task-row="${mineT.id}"] [data-task-open]`).click({ timeout: 60_000 }); await pq.locator(`[data-task-panel="${mineT.id}"]`).waitFor();
+  await pq.route(`**/api/platform/tasks/${mineT.id}/complete`, (r) => r.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ status: 409, title: "Changed", detail: "Someone changed this task since you opened it.", code: "STALE" }) }), { times: 1 });
+  await pq.locator("[data-task-panel-done]").click(); await pq.locator("[data-task-panel-reload]").waitFor({ timeout: 10_000 });
+  await pq.route(`**/api/platform/tasks/${mineT.id}`, (r) => r.request().method() === "GET" ? r.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ status: 500, title: "Server error", detail: "Could not read the task." }) }) : r.fallback(), { times: 1 });
+  await pq.locator("[data-task-panel-reload]").click(); await pq.waitForTimeout(800);
+  const reloadFail = { panel: await pq.locator(`[data-task-panel="${mineT.id}"]`).count(), words: await pq.locator("[data-task-panel-error]").textContent().catch(() => null) };
+  await pq.context().close();
+  const pro9 = await tab(tRO); await panelAt(pro9, `/front-office/leads/${L1}`);
+  const viewOnly = await pro9.locator("[data-record-tasks-view-only]").count();
+  const pown9 = await tab(tR); await panelAt(pown9, `/front-office/leads/${L1}`);
+  const viewOnlyR = await pown9.locator("[data-record-tasks-view-only]").count();
+  await pro9.context().close(); await pown9.context().close();
+  ok("TK7-9 Copilot #4799, review p5a r3: after Take it on a case the cursor is on the next Take it or the notice; a Reload that fails keeps the panel open with the server's words; Read-only reads \"You can view these tasks\" on the record; fail: the Owner, who can act, does not",
+    caseFocus && reloadFail.panel === 1 && (reloadFail.words ?? "").includes("Could not read the task.") && viewOnly === 1 && viewOnlyR === 0, { caseFocus, reloadFail, viewOnly, viewOnlyR });
   ok("TK7: no page error", !errs.length, errs);
 } finally {
   await browser.close();
