@@ -23,7 +23,8 @@
 * Round 2 (at d37959c68): reviewer Changes (1 Important: tries given back on every provider error, the address's too; 2 Nit), breaker Approve (1 Minor, n1: a timeout after Cognito checked gave the try back). All fixed in the next commit; records `review-r2.md`, `break-report-r2.md`.
 * `check_pf4bc_cognito_admin.ts` 56/56, `check_bypass_uses.ts` 52/52, `check_b164_no_engine_keys.ts` 67/67, `check_contract_seams.ts` 125/125: each exit 0. `tools/check-port-contracts.mjs` exit 0. `typecheck.mjs`: no new errors. eslint on the new files: clean.
 * `run-suites.sh --changed` selects every suite that reads `api/src` (over 100). The suites above are the ones the files touch; the PR's GitHub check runs the rest.
-* Review: REVIEW_RESULT (round 2 pending)
+* Review: a fresh reviewer, diff-only from d37959c68, approves c767a8bc0380dae8e6205bd6755d3a0e073608f7 (0 Important, 2 Nit, 1 Pre-existing; `product/screens/PF-4bs-2b/review-r3-fresh.md`; suite 89/89, and the old `sign-in.ts` fails exactly the 3 new lines). Its nits are left to keep the approved head: the two new tests could assert the exact answers (25 × 503 BUSY, 5 × 429; 5 × UNREACHABLE), and two comments are stale (`sign-in.ts` "before Cognito checked", `cognito-sign-in.ts` header's 1,000/2,000). Journey score 8.75/10 at the API doors. Commits after c767a8bc0 are records only.
+* Lead: the label line, if you agree, is `Reviewer: Approve c767a8bc0380dae8e6205bd6755d3a0e073608f7`. The PR has had three reviewer rounds; the third was a fresh reviewer (review-rounds gate).
 
 **Before and after:** nothing visible. The page is part 3a's. On a Cognito server, sign-in answered 503 before and now signs in.
 
