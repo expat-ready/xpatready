@@ -50,7 +50,8 @@ export class InvoiceMoney {
   private async seen(tx: Reader, ctx: StaffContext, id: string, scope: MoneyScope) { await invoiceInScope(tx, firmScope(ctx.firmId).firmId, id, scope); }
 
   /** POST …/invoices/:id/issue[?dueDate=YYYY-MM-DD]: the next INV- number, the lines frozen, a due date (the firm's "Due in
-   *  N days" when none is sent). The query is parsed before anything is read. */
+   *  N days" when none is sent). The query is parsed before anything is read, except "Due on receipt" with a date, refused
+   *  after the scope read and the lock (fresh review Nit). */
   async issue(ctx: StaffContext, invoiceId: string, query: unknown): Promise<IssuedView> {
     const b = parse(IssueIn.extend(IssueTick.shape).extend({ dueOnReceipt: z.literal("true", { message: "true, or leave it out." }).optional() }), query ?? {}), id = idOf(invoiceId);   // FO-7t part 2: the "Pay from trust now" tick
     const scope = await this.scopeOf(ctx);   // C5 scope read before the transaction: a write never holds two connections (Lead 14, #3321 (4))

@@ -217,6 +217,13 @@ try {
   const oldest = async (who: string) => { const r = await api(TBILL, "GET", `${M}/parties/person/${who}/summary`); return { status: r.status, today: r.body?.today as string | undefined, days: (r.body?.totals as { currency: string; oldestOverdueDays: number | null }[] | undefined)?.find((t) => t.currency === "CAD")?.oldestOverdueDays };
   };
   const r7 = await reads(D7);
+  // Lead 7, fresh review round 3 (I1): the invoice date is the firm's day too, so "Due on receipt" reads issued and due the same day
+  const det7 = await api(TBILL, "GET", `${M}/invoices/${D7}/detail`), row7 = ((await api(TBILL, "GET", `${M}/invoices?partyKind=PERSON&partyId=${PN}&pageSize=50`)).body?.items ?? []).find((r: { id: string }) => r.id === D7) as { issuedOn?: string; dueDate?: string } | undefined;
+  const from7 = ((await api(TBILL, "GET", `${M}/invoices?partyKind=PERSON&partyId=${PN}&issuedFrom=${firmToday}&issuedTo=${firmToday}&pageSize=50`)).body?.items ?? []).some((r: { id: string }) => r.id === D7);
+  ok("R1.58 FO-7s3b-1d I7 pass (fresh review, round 3 I1): \"Due on receipt\" is issued and due on the firm's day: the detail and the list say the same date, and the issued-on filter finds it on that day",
+    det7.body?.issuedOn === firmToday && det7.body?.invoice?.dueDate === firmToday && row7?.issuedOn === firmToday && row7?.dueDate === firmToday && from7, { detail: [det7.body?.issuedOn, det7.body?.invoice?.dueDate], row: row7, from7, firmToday, utc: today });
+  const notUtc7 = ((await api(TBILL, "GET", `${M}/invoices?partyKind=PERSON&partyId=${PN}&issuedFrom=${today}&issuedTo=${today}&pageSize=50`)).body?.items ?? []).some((r: { id: string }) => r.id === D7);
+  ok("R1.58 FO-7s3b-1d I7 fail (fresh review, round 3 I1): the issued-on filter on the UTC day (not the firm's) does not find it", !notUtc7 && firmToday !== today, { notUtc7 });
   ok("R1.58 FO-7s3b-1d I7 pass (Lead 7, review I1): read back on the firm's day, the \"Due on receipt\" invoice is not Overdue (detail, staff read, the overdue list)",
     r7.status.every((x) => x === 200) && !!r7.detail && r7.detail !== "Overdue" && r7.staff !== "Overdue" && !r7.inOverdueList, { r7, firmToday, utc: today });
   const PS = person("S"); prospect(PS, "user-T"); prospect(PS, "user-R"); prospect(PS, "user-O");

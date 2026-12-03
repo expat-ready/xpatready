@@ -12,7 +12,8 @@ import type { InvoiceView } from "../../../../ports/client-money.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
 import { parseInput } from "../../platform/http/input.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
-import { firmDay, invoiceFacts } from "../invoices/facts.ts";
+import { firmDay, firmZone, invoiceFacts } from "../invoices/facts.ts";
+import { localDate } from "../../platform/calendar/working-days.ts";
 import { UUID, notFound } from "../invoices/drafts.ts";
 import { allowedActions, type Action } from "./actions.ts";
 import { trustAvailable } from "../trust/money-out.ts";
@@ -42,7 +43,7 @@ export type InvoiceDetail = { invoice: InvoiceView; caseId: string | null; billT
   /** FO-7s3b part 1b: while trust shows, what Pay from trust could take now from the Bill-to's own money (0 when not owing). */
   trustAvailableMinor?: number };
 
-type Plan = { pageSize: number; after: { d: 0 | 1; t: string; id: string } | null; want: string[] | null; today: string; firmId: string; where: Prisma.Sql };
+type Plan = { pageSize: number; after: { d: 0 | 1; t: string; id: string } | null; want: string[] | null; today: string; zone: string; firmId: string; where: Prisma.Sql };
 type Row = Omit<InvoiceRow, "totalMinor" | "paidMinor" | "dueMinor" | "billTo" | "caseLabel"> & { total: bigint; paid: bigint; due: bigint; d: number; t: string; n: bigint };
 /** A status filter reads candidates 200 at a time, doubling up to 2,000 (Sample sizes, measured on 10,000 invoices). */
 const CHUNK_FIRST = 200, CHUNK_MAX = 2000;
@@ -63,7 +64,7 @@ function candidates(p: Plan, h: Half, from: { t: string; id: string } | null, li
 function statuses(p: Plan, ids: string[]): Prisma.Sql {
   const status = statusSql(p.today);
   return Prisma.sql`select * from (select i.id::text as id, i.number, i.person_id::text as "personId", i.company_id::text as "companyId", i.case_id::text as "caseId", i.currency::text as currency,
-        to_char(i.issued_at at time zone 'UTC', 'YYYY-MM-DD') as "issuedOn", to_char(i.due_date, 'YYYY-MM-DD') as "dueDate",
+        to_char(i.issued_at at time zone ${p.zone}, 'YYYY-MM-DD') as "issuedOn", to_char(i.due_date, 'YYYY-MM-DD') as "dueDate",
         f.total, ${PAID_SQL} as paid, ${DUE_SQL} as due, ${status} as "statusWord", (i.issued_at is null)::int as d,
         to_char(coalesce(i.issued_at, i.created_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as t, u.n
       from unnest(${ids}::uuid[]) with ordinality u(id, n) join money_invoice i on i.firm_id = ${p.firmId}::uuid and i.id = u.id cross join ${FACTS_LATERAL}) x
@@ -121,17 +122,17 @@ export class InvoiceReads {
     let want: string[] | null = codes.length ? codes.map((c) => STATUS_CODES[c as StatusCode] as string) : null;
     if (q.overdue === "true") want = want ? want.filter((w) => w === "Overdue") : ["Overdue"];
     if (want && !want.length) return null;
-    const firmId = firmScope(ctx.firmId).firmId, today = await firmDay(this.db, firmId, this.clock.now()), scope = await this.scopeOf(ctx);   // Lead 7 (review I1): the firm's day
+    const firmId = firmScope(ctx.firmId).firmId, zone = await firmZone(this.db, firmId), today = localDate(zone, this.clock.now()), scope = await this.scopeOf(ctx);   // Lead 7 (review I1): the firm's day
     const conds: Prisma.Sql[] = [Prisma.sql`i.firm_id = ${firmId}::uuid`, scopeSql(scope)];
     if (q.partyKind === "PERSON") conds.push(Prisma.sql`i.person_id = ${q.partyId!.toLowerCase()}::uuid`);
     if (q.partyKind === "COMPANY") conds.push(Prisma.sql`i.company_id = ${q.partyId!.toLowerCase()}::uuid`);
     if (q.caseId) conds.push(Prisma.sql`i.case_id = ${q.caseId.toLowerCase()}::uuid`);
-    if (q.issuedFrom) conds.push(Prisma.sql`i.issued_at >= (${q.issuedFrom}::date::timestamp at time zone 'UTC')`);
-    if (q.issuedTo) conds.push(Prisma.sql`i.issued_at < ((${q.issuedTo}::date + 1)::timestamp at time zone 'UTC')`);
+    if (q.issuedFrom) conds.push(Prisma.sql`i.issued_at >= (${q.issuedFrom}::date::timestamp at time zone ${zone})`);   // the firm's days (Lead 7)
+    if (q.issuedTo) conds.push(Prisma.sql`i.issued_at < ((${q.issuedTo}::date + 1)::timestamp at time zone ${zone})`);
     // What each word needs before any facts are read (statusSql's own order): a draft is not issued; overdue is issued
     // with a due date before today; every other word is issued. Only narrows; the word itself is still statusSql's.
     if (want) conds.push(Prisma.sql`(${Prisma.join(want.map((w) => w === "Draft" ? Prisma.sql`i.issued_at is null` : w === "Overdue" ? Prisma.sql`(i.issued_at is not null and i.due_date < ${today}::date)` : Prisma.sql`i.issued_at is not null`), " or ")})`);
-    return { pageSize, after, want, today, firmId, where: Prisma.join(conds, " and ") };
+    return { pageSize, after, want, today, zone, firmId, where: Prisma.join(conds, " and ") };
   }
 
   /** GET /api/front-office/money/invoices/:id/detail. Another firm's, an unknown, and one outside the caller's scope: the same 404. */

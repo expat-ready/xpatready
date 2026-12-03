@@ -133,7 +133,7 @@ export function IssueDialog({ open, onOpenChange, invoiceId, currency, totalMino
           hint={due === RECEIPT ? <span data-issue-receipt>Due on receipt: today{today ? ` (${day(today)})` : ""}, the firm's day.</span> : dated && today && dated < today ? <span data-issue-past>This date has passed; the invoice shows overdue.</span> : dated ? `Due ${day(dated)}.` : "Empty: your usual terms (Getting paid › Due in)."}>
           <span className="flex flex-wrap items-center gap-2">
             <Input type="date" className="w-44" aria-label="Due date" aria-invalid={errors.due ? true : undefined} value={dated} disabled={!!ask} onChange={(e) => edit(setDue)(e.target.value)} data-issue-due />
-            <Button type="button" variant="outline" disabled={!!ask} onClick={() => edit(setDue)(RECEIPT)} data-issue-on-receipt>Due on receipt</Button>
+            <Button type="button" variant={due === RECEIPT ? "secondary" : "outline"} aria-pressed={due === RECEIPT} disabled={!!ask} onClick={() => edit(setDue)(RECEIPT)} data-issue-on-receipt>Due on receipt</Button>
             {due ? <Button type="button" variant="ghost" disabled={!!ask} onClick={() => edit(setDue)("")} data-issue-usual>Usual terms</Button> : null}
           </span>
         </Field>
