@@ -211,22 +211,62 @@ await main("CS-D6 reads", "Read by list, the fingerprint and the file check; sta
     const shortPass = sql(`select to_char(((closed_at at time zone '${zone}')::date + interval '6 years')::date, 'YYYY-MM-DD') from runtime_case where id = '${kShort.id}'`)!;
     const early = told.filter((t) => t.id === kShort.id && new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(t.at) < shortPass);
     ok("CS-D6 DW6 fail: the case a day short of its period is never told about before the day it passes", early.length === 0 && told.some((t) => t.id === kShort.id), { shortPass, early: early.length, later: told.filter((t) => t.id === kShort.id).length });
-    // Lead 3 (30 Nov): run this week's weekly job once first, whatever the hour, so the call below is truly the second of
-    // its ISO week (on a Monday before 09:17 UTC the 14 days end before that week's scheduled run, and the hand call was the
-    // first: CI red on every PR and merge batch that ran this suite that morning, runs 46350316351, 46350895510).
-    const kpr = new KeepPeriodReminders({ db, jobs: watched as never, notifications: notifications as never, clock, keepPeriods: new KeepPeriods(db) });
-    await kpr.weekly(); await clock.advance({ minutes: 1 });
-    const n0 = told.length, q = await kpr.weekly();
-    await clock.advance({ minutes: 1 });
-    ok("CS-D6 DW6 fail: a second weekly run in the same week queues nothing and tells nobody", q === 0 && told.length === n0, [q, told.length - n0]);
+    // The same-week rule on pinned clocks (founder desk, 1 Dec; nightly 46338366188 of 30 Nov). Root cause of that red: the
+    // check called weekly() by hand at the end of the 14 days on the real clock and assumed that week's scheduled run
+    // (Mondays 09:17 UTC) had already happened. On a Monday before 09:17 UTC (the nightly starts about 02:00 UTC) it had
+    // not, so the hand call was the first of its ISO week and queued one job per firm ([1,3]). The product was right; the
+    // test read the wall clock. Each pair below runs weekly() twice on one fake clock and job queue set to fixed instants:
+    // the second call queues nothing inside one ISO week (UTC) and queues again once the week has turned, at the week's
+    // edges in UTC and in Toronto (EST and EDT), on every day of the week. No handler is registered, so nothing is told.
+    const { isoWeek } = await import("../api/src/documents/keep-period.ts");
+    const pair = async (first: string, second: string) => {
+      const pc = new FakeClock(first), pj = fakeJobs(pc), pn = fakeNotifications({ now: () => pc.now() });
+      const r = new KeepPeriodReminders({ db, jobs: pj as never, notifications: pn as never, clock: pc, keepPeriods: new KeepPeriods(db) });
+      const a = await r.weekly(); await pc.set(second); const b = await r.weekly();
+      return { a, b, weeks: [isoWeek(new Date(first)), isoWeek(new Date(second))] };
+    };
+    const same: [string, string, string][] = [
+      ["a Monday before the 09:17 UTC run (the nightly's hour)", "2026-11-30T02:02:00Z", "2026-11-30T09:16:00Z"],
+      ["the Monday run's minute and after it", "2026-11-30T09:17:00Z", "2026-11-30T09:18:00Z"],
+      ["Toronto's Sunday 23:59 and Monday 00:00 (EST: one UTC week)", "2026-11-30T04:59:00Z", "2026-11-30T05:00:00Z"],
+      ["the last minute of the UTC week (Sunday 23:58 and 23:59)", "2026-12-06T23:58:00Z", "2026-12-06T23:59:00Z"],
+      ["the first and the last minute of one UTC week (Monday 00:00, Sunday 23:59)", "2026-11-30T00:00:00Z", "2026-12-06T23:59:00Z"],
+      ["Toronto's Monday 00:00 and Sunday 18:59 of the same UTC week (EST)", "2026-11-30T00:00:00-05:00", "2026-12-06T18:59:00-05:00"],
+      ...["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"].map((d, i) =>
+        [`${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][i]} noon and a minute later (UTC)`, `${d}T12:00:00Z`, `${d}T12:01:00Z`] as [string, string, string]),
+    ];
+    const turned: [string, string, string][] = [
+      ["Sunday 23:59 UTC to Monday 00:00 UTC", "2026-11-29T23:59:00Z", "2026-11-30T00:00:00Z"],
+      ["Toronto's Sunday 18:59 to 19:00 (EST, the UTC Monday)", "2026-11-29T18:59:00-05:00", "2026-11-29T19:00:00-05:00"],
+      ["Toronto's Sunday 19:59 to 20:00 (EDT, the UTC Monday)", "2027-06-27T19:59:00-04:00", "2027-06-27T20:00:00-04:00"],
+      ["a whole week later, same minute", "2026-12-01T12:00:00Z", "2026-12-08T12:00:00Z"],
+      ["across the ISO year (Sunday 3 Jan 2027 is 2026-W53; Monday 4 Jan is 2027-W01)", "2027-01-03T23:59:00Z", "2027-01-04T00:00:00Z"],
+    ];
+    const runAll = async (list: [string, string, string][]) => { const out = []; for (const [why, x, y] of list) out.push({ why, ...(await pair(x, y)) }); return out; };
+    const sameRes = await runAll(same);
+    const badSame = sameRes.filter((r) => !(r.a >= 1 && r.b === 0 && r.weeks[0] === r.weeks[1]));
+    ok("CS-D6 DW6 fail: a second weekly run in the same week queues nothing and tells nobody (pinned clocks: every day of the week, the Monday run's hour, Toronto's midnight; with nothing queued nobody is told)", sameRes.length === 13 && badSame.length === 0, badSame);
+    const turnRes = await runAll(turned);
+    const badTurn = turnRes.filter((r) => !(r.a >= 1 && r.b === r.a && r.weeks[0] !== r.weeks[1]));
+    ok("CS-D6 DW6 pass: once the ISO week (UTC) has turned the weekly run queues again (Sunday/Monday in UTC, in Toronto EST and EDT, across the year)", badTurn.length === 0, badTurn);
+    ok("CS-D6 DW6 pass: the ISO week of the year's edges (2026-W53 on 31 Dec 2026 and 3 Jan 2027, 2027-W01 on 4 Jan 2027, 2026-W01 on 29 Dec 2025)",
+      isoWeek(new Date("2026-12-31T12:00:00Z")) === "2026-W53" && isoWeek(new Date("2027-01-03T23:59:00Z")) === "2026-W53" && isoWeek(new Date("2027-01-04T00:00:00Z")) === "2027-W01" && isoWeek(new Date("2025-12-29T00:00:00Z")) === "2026-W01",
+      [isoWeek(new Date("2026-12-31T12:00:00Z")), isoWeek(new Date("2027-01-03T23:59:00Z")), isoWeek(new Date("2027-01-04T00:00:00Z")), isoWeek(new Date("2025-12-29T00:00:00Z"))]);
+    // Each done job is redelivered inside its own week, on a clock pinned to its run time (review of 1 Dec, Important 1): on
+    // the 14-day clock, a run that starts on a Monday before 09:17 UTC ends in a week no done job belongs to, so remind()
+    // stopped at its stale-week guard and this check never reached the port. `asked` > 0 proves it did reach it.
     const sent0 = inner.sent().length, done = jobs.jobs.filter((x) => x.status === "done" && x.name === KEEP_REMIND_JOB);
-    for (const x of done) await handlers.get(KEEP_REMIND_JOB)!({ name: x.name, payload: x.payload, key: x.key, firmId: x.firmId, runAt: x.runAt, attempt: x.attempt + 1 } as JobRun).catch(() => undefined);
-    ok("CS-D6 DW6 fail: a redelivered firm job adds no notification (one per person, case and kind)", done.length > 0 && inner.sent().length === sent0, [done.length, inner.sent().length, sent0]);
+    let asked = 0;
+    for (const x of done) {
+      const atRun = new FakeClock(x.runAt);
+      asked += await new KeepPeriodReminders({ db, jobs: fakeJobs(atRun) as never, notifications: notifications as never, clock: atRun, keepPeriods: new KeepPeriods(db) })
+        .remind({ payload: x.payload, firmId: x.firmId } as JobRun).catch(() => 0);
+    }
+    ok("CS-D6 DW6 fail: a redelivered firm job, in its own week, asks again and adds no notification (one per person, case and kind)", done.length > 0 && asked > 0 && inner.sent().length === sent0, { done: done.length, asked, sent: inner.sent().length, sent0 });
     ok("CS-D6 DW6 fail: the reminder removes no file and no row", counts() === c0 && !!storedFile(keepDoc!), [c0, counts()]);
     ok("CS-D6 DW6 pass: the weekly job is scheduled on its own queue", handlers.has(KEEP_WEEKLY_JOB));
     // Break M1: each notification is its own short transaction, so one that fails never rolls back the others; the job
     // then fails, so the runner retries it.
-    const { isoWeek } = await import("../api/src/documents/keep-period.ts");
     const firmA = sql("select id from platform_firm where key = 'sample-firm'")!, inner2 = fakeNotifications({ now: () => clock.now() });
     const flaky = { async notify(tx: unknown, rcp: { staffId: string }, kind: Parameters<typeof inner2.notify>[2], item: Parameters<typeof inner2.notify>[3]) { if (item.id === kExact.id) throw new Error("Sample: this notification fails"); return inner2.notify(tx, rcp, kind, item); } };
     const outcome = await new KeepPeriodReminders({ db, jobs: fakeJobs(clock) as never, notifications: flaky as never, clock, keepPeriods: new KeepPeriods(db) })
