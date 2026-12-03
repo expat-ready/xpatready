@@ -7,10 +7,13 @@
 //   R3 after payment (nothing left due) the link answers "used" and Pay is refused in words.
 //   R4 a second use, the link forwarded after use (a fresh caller, no cookie) and an expired link are refused in words.
 //   R5 another firm's token (a forged firm-first token) → the one generic not-found.
-//   R6 (#4556 review I1, I2; break M1-M3, m1, m3-m5) the link pays one invoice once: bound on the first Pay for good
-//      (money_invoice.signing_signer_id), never rebound after staff replace its pay link (REPLACED), never moved to the
-//      next invoice once paid (USED, neutral words when credited); a withdrawn, updated or declined request asks for no
-//      money; a firm that takes no payment offers no Pay; a firm with no card shows its offline details and binds nothing.
+//   R6 (#4556 review I1, I2; break M1-M3, m1, m3-m5) the link pays one invoice once: bound for good on its first TO_PAY
+//      answer (money_invoice.signing_signer_id; QA-816), never rebound after staff replace its pay link (REPLACED), never
+//      moved to the next invoice once paid (USED, neutral words when credited); a withdrawn, updated or declined request
+//      asks for no money; a firm that takes no payment offers no Pay; a firm with no card shows its offline details.
+//   R7 QA-816 (Major, money; Lead 18 on #4616; qa's check_r161_pay_states S10): with no card (offline words), the link is
+//      bound on its first TO_PAY answer, so the invoice paid by hand leaves it USED, never TO_PAY for the next invoice;
+//      reading it again writes nothing more; an expired link binds nothing.
 // A scratch database (every migration), a Nest app of the door's, the pay door's and PF-12's walls' classes; the signing
 // requests and signers are written by SQL (the signing itself is FO-6's own suite). The payment is FO-7b's recorded
 // payment (an e-transfer): FO-7c's card-event recording is a later part, not on main. Sample values; no network, US$0.
@@ -115,8 +118,9 @@ try {
   ok("FO-6j R1 pass: after the signature the same link answers TO_PAY with the client's oldest open invoice: its number and amount due (CAD 250.00), in words, no personal data",
     s1.status === 200 && s1.body.state === "TO_PAY" && s1.body.invoice.number === numberOf(I1) && s1.body.invoice.amountDueMinor === 25000 && s1.body.invoice.amountDue === "250.00"
     && s1.body.message.includes(numberOf(I1)) && s1.body.message.includes("CAD 250.00") && !s1.text.includes("Clienta") && !s1.text.includes("@example.org"), s1.body);
-  ok("FO-6j R1 pass: reading the link twice writes nothing (no pay link stored, no audit line)", (await st(T)).body.state === "TO_PAY" && hashOf(I1) === "none"
-    && sql(`select count(*) from audit_event where action = 'invoice.pay_link_made'`) === "0");
+  ok("QA-816 R1 pass: the first TO_PAY answer binds that invoice to the link (its own pay token), with one audit line by the signing door; reading it again writes nothing more",
+    (await st(T)).body.state === "TO_PAY" && boundOf(I1) === signerOf(T) && hashOf(I1) === createHash("sha256").update(payTokenOf(A.replace(/-/g, ""), T)).digest("hex")
+    && sql(`select count(*) || ':' || min(actor) from audit_event where action = 'invoice.pay_link_made'`) === "1:system:signing-door");
   const Tw = link(A, P1), w = await st(Tw), wPay = await payIt(Tw);
   ok("FO-6j R1 fail: before signing the link answers WAITING (to sign), never the invoice; Pay is refused in words (409 NOT_SIGNED)",
     w.status === 200 && w.body.state === "WAITING" && !w.text.includes(numberOf(I1)) && wPay.status === 409 && wPay.body.code === "NOT_SIGNED" && /sign the agreement first/i.test(wPay.body.detail), [w.body.state, wPay.body]);
@@ -190,11 +194,52 @@ try {
   const shown11 = (await st(T11)).body.invoice.number;
   await withFirm(A, () => money.record(ctxOf(A), I11a, { method: "E_TRANSFER", amountMinor: 5000, idempotencyKey: "fo6j-m4-paid" }));   // paid while the page was open
   const p11 = await payIt(T11, shown11), noBody = await call("POST", `/public/sign/${T11}/pay`, {});
-  ok("FO-6j R6 fail (round 2 break M4): the shown invoice paid meanwhile, Pay naming it → 409 CHANGED in words; the other invoice (CAD 900.00) is neither bound nor linked",
-    shown11 === numberOf(I11a) && p11.status === 409 && p11.body.code === "CHANGED" && /open the link again/i.test(p11.body.detail) && boundOf(I11b) === "none" && hashOf(I11b) === "none", p11.body);
+  ok("FO-6j R6 fail (round 2 break M4, QA-816): the shown invoice paid meanwhile, Pay naming it → 409 LINK_USED in words (it was bound when shown); the other invoice (CAD 900.00) is neither bound nor linked",
+    shown11 === numberOf(I11a) && boundOf(I11a) === signerOf(T11) && p11.status === 409 && p11.body.code === "LINK_USED" && /has been used/.test(p11.body.detail) && boundOf(I11b) === "none" && hashOf(I11b) === "none", p11.body);
   ok("FO-6j R6 fail (round 2 break M4): Pay without the shown invoice → 422, nothing bound", noBody.status === 422 && boundOf(I11b) === "none", noBody.body);
-  const p11b = await payIt(T11);
-  ok("FO-6j R6 pass (round 2 break M4): re-read, the link shows I11b and Pay naming it binds it", p11b.status === 200 && p11b.body.number === numberOf(I11b) && boundOf(I11b) === signerOf(T11), p11b.body);
+  const P12 = person(A, "q"), I12 = await invoice(A, P12, 6000), T12 = link(A, P12, { signed: true }), s12 = await st(T12), p12 = await payIt(T12, "INV-9999");
+  ok("FO-6j R6 fail (round 2 break M4): Pay naming another invoice than the page showed → 409 CHANGED in words; no pay link handed out, no second audit line",
+    s12.body.invoice?.number === numberOf(I12) && p12.status === 409 && p12.body.code === "CHANGED" && /open the link again/i.test(p12.body.detail) && !p12.text.includes("/money/pay/")
+    && sql(`select count(*) from audit_event where action = 'invoice.pay_link_made' and entity_key = '${I12}'`) === "1", p12.body);
+  const p12b = await payIt(T12);
+  ok("FO-6j R6 pass (round 2 break M4): Pay naming the shown invoice gives its pay link", p12b.status === 200 && p12b.body.number === numberOf(I12) && boundOf(I12) === signerOf(T12), p12b.body);
+  const P13 = person(A, "v"), I13 = await invoice(A, P13, 6500), T13 = link(A, P13, { signed: true }), p13 = await payIt(T13, "INV-9999");
+  ok("#4662 break m1 fail: on a link never read, Pay naming an invoice it was not shown → 409 CHANGED, and nothing is bound or written",
+    p13.status === 409 && p13.body.code === "CHANGED" && boundOf(I13) === "none" && hashOf(I13) === "none" && sql(`select count(*) from audit_event where entity_key = '${I13}' and action like 'invoice.%link%'`) === "0", p13.body);
+
+  // ------------------------------------------------------------------------------------------ #4662 break M1, review I2: a staff pay link made before
+  const cp = payOf(owner as never), linkOf = (url: string) => url.split("/money/pay/")[1];
+  const P14 = person(A, "f"), I14 = await invoice(A, P14, 8800), T14 = link(A, P14, { signed: true });
+  const sl = await withFirm(A, () => cp.makeLink(ctxOf(A), I14)), SL = linkOf(sl.url), staffHash14 = hashOf(I14);
+  const before14 = await call("GET", `/public/pay/${SL}`), s14 = await st(T14), after14 = await call("GET", `/public/pay/${SL}`), s14b = await st(T14);
+  ok("#4662 break M1 pass: the client's first read binds the invoice to the signing link and the staff pay link sent before keeps working (one 'bound' audit line saying so)",
+    before14.status === 200 && s14.body.state === "TO_PAY" && s14.body.invoice.number === numberOf(I14) && boundOf(I14) === signerOf(T14) && after14.status === 200 && hashOf(I14) === staffHash14
+    && sql(`select count(*) || ':' || min(summary) from audit_event where entity_key = '${I14}' and action = 'invoice.signing_link_bound'`).includes("keeps working"), [before14.status, s14.body, after14.status]);
+  ok("#4662 break M1 fail: reading the signing link again is still TO_PAY (never REPLACED for a staff link older than the binding) and writes nothing more",
+    s14b.body.state === "TO_PAY" && sql(`select count(*) from audit_event where entity_key = '${I14}' and action in ('invoice.signing_link_bound', 'invoice.pay_link_made')`) === "2", s14b.body);
+  const p14 = await payIt(T14), gone14 = await call("GET", `/public/pay/${SL}`);
+  ok("#4662 review I2 pass: the client's own card Pay takes the invoice's pay link over: the signing link's pay link answers, the staff link stops (audited: \"the earlier link stops working\")",
+    p14.status === 200 && p14.body.number === numberOf(I14) && hashOf(I14) === createHash("sha256").update(linkOf(p14.body.payLink)).digest("hex") && gone14.status === 404
+    && sql(`select count(*) from audit_event where entity_key = '${I14}' and action = 'invoice.pay_link_made' and actor = 'system:signing-door' and summary like '%the earlier link stops working%'`) === "1", [p14.body, gone14.status]);
+  await withFirm(A, () => cp.makeLink(ctxOf(A), I14)); const r14 = await st(T14);
+  ok("#4662 review I2 fail: a staff pay link made after that answers the signing link REPLACED", r14.body.state === "REPLACED", r14.body);
+  const PB14 = person(B, "f"), IB14 = await invoice(B, PB14, 4400), TB14 = link(B, PB14, { signed: true });
+  const slB = await withFirm(B, () => cp.makeLink(ctxOf(B), IB14)), SLB = linkOf(slB.url);
+  const sB14 = await st(TB14), pB14 = await payIt(TB14), stillB = await call("GET", `/public/pay/${SLB}`);
+  ok("#4662 break M1 fail (no card, firm B): the read binds, the Pay is refused CARD_NOT_OFFERED, and the staff pay link still works",
+    sB14.body.state === "TO_PAY" && boundOf(IB14) === signerOf(TB14) && pB14.body.code === "CARD_NOT_OFFERED" && stillB.status === 200, [sB14.body, pB14.body, stillB.status]);
+
+  // ------------------------------------------------------------------------------------------ #4662 review I1: a binding of an ended link is free again
+  const P15 = person(A, "g"), I15 = await invoice(A, P15, 7700), T15a = link(A, P15, { signed: true }), s15a = await st(T15a);
+  sql(`update fo_signature_request set status = 'CANCELLED', cancel_reason = 'UPDATED', ended_at = now() where id = '${requestOf(T15a)}'`);
+  const T15b = link(A, P15, { signed: true }), s15b = await st(T15b), s15old = await st(T15a);
+  ok("#4662 review I1 pass: the agreement updated and re-signed, the new link offers and binds the invoice the ended link held (audited as taken)",
+    s15a.body.invoice?.number === numberOf(I15) && s15b.body.state === "TO_PAY" && s15b.body.invoice.number === numberOf(I15) && boundOf(I15) === signerOf(T15b)
+    && sql(`select count(*) from audit_event where entity_key = '${I15}' and summary like '%taken from a signing link whose request ended%'`) === "1", [s15a.body, s15b.body]);
+  ok("#4662 review I1 fail: the ended link asks for no money", s15old.body.state !== "TO_PAY" && !s15old.text.includes("INV-"), s15old.body);
+  const P16 = person(A, "h"), I16 = await invoice(A, P16, 6600), T16a = link(A, P16, { signed: true }); await st(T16a);
+  const T16b = link(A, P16, { signed: true }), s16b = await st(T16b);
+  ok("#4662 review I1 fail: while the first link is live, a second signed link never takes its invoice (SIGNED, nothing to pay)", s16b.body.state === "SIGNED" && boundOf(I16) === signerOf(T16a), s16b.body);
   // break m3: a bound invoice credited in full → USED, in words that do not claim a payment.
   const P7 = person(A, "k"), I7 = await invoice(A, P7, 15000), T7 = link(A, P7, { signed: true }); await payIt(T7);
   await withFirm(A, () => money.credit(ctxOf(A), I7, { full: true, reason: "Issued by mistake (Sample)" }));
@@ -217,8 +262,8 @@ try {
   sql(`update platform_firm set status = 'SECURITY_LOCK' where id = '${A}'`);
   const l9 = await st(T8ok), l9Pay = await payIt(T8ok);
   sql(`update platform_firm set status = 'ACTIVE' where id = '${A}'`);
-  ok("FO-6j R6 fail (break m4): a locked firm's signed link offers no Pay (SIGNED) and Pay is refused (409); nothing bound",
-    l9.body.state === "SIGNED" && l9Pay.status === 409 && sql(`select count(*) from money_invoice where person_id = '${P8}' and signing_signer_id is not null`) === "0", [l9.body, l9Pay.body]);
+  ok("FO-6j R6 fail (break m4): a locked firm's signed link offers no Pay (SIGNED) and Pay is refused (409); nothing more bound (only the invoice T8ok's first answer bound)",
+    l9.body.state === "SIGNED" && l9Pay.status === 409 && sql(`select count(*) || ':' || min(signing_signer_id::text) from money_invoice where person_id = '${P8}' and signing_signer_id is not null`) === `1:${signerOf(T8ok)}`, [l9.body, l9Pay.body]);
   ok("FO-6j R6 pass (break m4): unlocked again, the same link offers the invoice", (await st(T8ok)).body.state === "TO_PAY");
 
   // ------------------------------------------------------------------------------------------ R5 another firm's token
@@ -228,10 +273,41 @@ try {
   ok("FO-6j R5 pass: firm B's own signed link offers firm B's invoice", sB.body.state === "TO_PAY");
   ok("FO-6j R6 pass (break m5, AG-6-49): firm B has no card account: TO_PAY says the card is not offered and carries the firm's offline words, before any click",
     sB.body.card?.offered === false && typeof sB.body.offline?.message === "string" && sB.body.offline.reference === sB.body.invoice.number, sB.body);
-  ok("FO-6j R6 fail (break m5): Pay with no card account → 409 CARD_NOT_OFFERED with the offline details; nothing bound, no pay link stored",
-    pB.status === 409 && pB.body.code === "CARD_NOT_OFFERED" && !!pB.body.offline && boundOf(IBid) === "none" && hashOf(IBid) === "none", pB.body);
-  ok("FO-6j R5 fail: firm B's token under firm A's id → the one generic 404 \"This link does not work.\" on the state and on Pay; nothing stored",
-    f1.status === 404 && f1.body.code === "LINK_NOT_WORKING" && f2.status === 404 && f2.body.code === "LINK_NOT_WORKING" && sql(`select count(*) from money_invoice where firm_id = '${B}' and pay_link_token_hash is not null`) === "0", [f1.body, f2.body]);
+  const hB = createHash("sha256").update(payTokenOf(B.replace(/-/g, ""), TB)).digest("hex");
+  ok("FO-6j R6 fail (break m5): Pay with no card account → 409 CARD_NOT_OFFERED with the offline details; the Pay writes nothing (the invoice is bound since the link's first answer, QA-816: one audit line)",
+    pB.status === 409 && pB.body.code === "CARD_NOT_OFFERED" && !!pB.body.offline && !pB.text.includes("/money/pay/") && boundOf(IBid) === signerOf(TB) && hashOf(IBid) === hB
+    && sql(`select count(*) from audit_event where action = 'invoice.pay_link_made' and entity_key = '${IBid}'`) === "1", pB.body);
+  ok("FO-6j R5 fail: firm B's token under firm A's id → the one generic 404 \"This link does not work.\" on the state and on Pay; nothing stored for it",
+    f1.status === 404 && f1.body.code === "LINK_NOT_WORKING" && f2.status === 404 && f2.body.code === "LINK_NOT_WORKING" && hashOf(IBid) === hB
+    && sql(`select count(*) from money_invoice where pay_link_token_hash = '${createHash("sha256").update(payTokenOf(A.replace(/-/g, ""), forged)).digest("hex")}'`) === "0", [f1.body, f2.body]);
+
+  // ------------------------------------------------------------------------------------------ R7 QA-816: bound on the first TO_PAY answer
+  // qa's check_r161_pay_states S10 on this suite's door: firm B takes no card here (the offline words), as every lane copy.
+  const PQ = person(B, "s"), IQa = await invoice(B, PQ, 7000), IQb = await invoice(B, PQ, 9000), TQ = link(B, PQ, { signed: true });
+  const q1 = await st(TQ), q1b = await st(TQ);
+  ok("QA-816 R7 pass: with no card, the link's first answer offers the oldest invoice due (CAD 70.00, offline words) and binds it to this link; reading again writes nothing more",
+    q1.body.state === "TO_PAY" && q1.body.invoice.number === numberOf(IQa) && q1.body.card?.offered === false && q1b.body.invoice?.number === numberOf(IQa) && boundOf(IQa) === signerOf(TQ)
+    && boundOf(IQb) === "none" && sql(`select count(*) from audit_event where action = 'invoice.pay_link_made' and entity_key = '${IQa}'`) === "1", [q1.body, boundOf(IQa)]);
+  await withFirm(B, () => money.record(ctxOf(B), IQa, { method: "E_TRANSFER", amountMinor: 7000, idempotencyKey: "qa816-paid-by-hand" }));
+  const q2 = await st(TQ), q2Pay = await payIt(TQ, numberOf(IQb));
+  ok("QA-816 R7 pass: the invoice paid by hand (the way the offline words ask) → the link answers USED in words, with no invoice number",
+    q2.status === 200 && q2.body.state === "USED" && q2.body.message === USED_WORDS && !q2.text.includes("INV-"), q2.body);
+  ok("QA-816 R7 fail: the used link never moves to the client's next invoice: no TO_PAY for it, Pay naming it refused (409 LINK_USED), the next invoice neither bound nor linked",
+    !q2.text.includes(numberOf(IQb)) && q2Pay.status === 409 && q2Pay.body.code === "LINK_USED" && boundOf(IQb) === "none" && hashOf(IQb) === "none", q2Pay.body);
+  const PQ1 = person(B, "o"), IQ1 = await invoice(B, PQ1, 5000), TQ1 = link(B, PQ1, { signed: true }); await st(TQ1);
+  await withFirm(B, () => money.record(ctxOf(B), IQ1, { method: "E_TRANSFER", amountMinor: 5000, idempotencyKey: "qa816-one-invoice" }));
+  const q3 = await st(TQ1);
+  ok("QA-816 R7 pass: one invoice, paid by hand after the link showed it → USED (\"has been used\"), never plain SIGNED", q3.body.state === "USED", q3.body);
+  const PQ2 = person(B, "x2"), IQ2 = await invoice(B, PQ2, 4000), TQ2 = link(B, PQ2, { signed: true, expired: true }), q4 = await st(TQ2);
+  ok("QA-816 R7 fail: a signed link past its expiry answers EXPIRED and binds nothing (no binding, no pay link, no audit line)",
+    q4.body.state === "EXPIRED" && boundOf(IQ2) === "none" && hashOf(IQ2) === "none" && sql(`select count(*) from audit_event where action = 'invoice.pay_link_made' and entity_key = '${IQ2}'`) === "0", q4.body);
+  const PQ3 = person(B, "u"), IQ3 = await invoice(B, PQ3, 3000), TQ3 = link(B, PQ3), q5 = await st(TQ3);
+  ok("QA-816 R7 fail: a link not signed yet answers WAITING and binds nothing", q5.body.state === "WAITING" && boundOf(IQ3) === "none" && hashOf(IQ3) === "none", q5.body);
+  const PQ4 = person(B, "z"), IQ4 = await invoice(B, PQ4, 2000), TQ4 = link(B, PQ4, { signed: true });
+  const both = await Promise.all([st(TQ4), st(TQ4), st(TQ4)]);
+  ok("QA-816 R7 fail: three first reads at once bind the invoice once (one audit line, all three TO_PAY for it)",
+    both.every((r) => r.body.state === "TO_PAY" && r.body.invoice.number === numberOf(IQ4)) && boundOf(IQ4) === signerOf(TQ4)
+    && sql(`select count(*) from audit_event where action = 'invoice.pay_link_made' and entity_key = '${IQ4}'`) === "1", both.map((r) => r.body));
   const junk = await payIt("not-a-token");
   ok("FO-6j R5 fail: a malformed token on Pay → the same 404", junk.status === 404 && junk.body.code === "LINK_NOT_WORKING", junk.body);
 } catch (e) {

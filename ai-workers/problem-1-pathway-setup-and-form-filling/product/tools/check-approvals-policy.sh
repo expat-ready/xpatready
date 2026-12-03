@@ -4,14 +4,17 @@
 # Review only on risky PRs" (the observe week is read on GitHub; this checks the file):
 #   A0  .claude/approvals.yml parses; version 1; only the documented keys (an unknown key makes Approvals refuse the
 #       file); each rule has purpose, paths and a verdict, advisory, findings or reuse.
-#   A1  mode: observe (enforcing is a later, separate step).
+#   A1  enforcing (founder 3 Dec, lab audit step 3): no mode line, or mode: enforce; observe fails.
 #   A2  a "**" rule with a verdict: no changed file is left uncovered (an uncovered file "counts as passing").
 #   A3  no "!pr/authors" set and no seat for people: P-849 (every PR is the founder's; such a seat never fills).
 #   A4  claude/code_review is named only in rules that do not cover "**" (naming it bills a review at each push).
 #   A5  each protected path (money, billing, schema, migrations, permissions, system identity, firm-scope bypasses,
 #       secrets, pipeline, deploy, the agents' own files and hooks) is covered by a rule that applies (no rule `if`, no
-#       rule `mode`; a "!" item takes the path out) and is strict: claude comments or blocks, and approves only through
-#       an override whose `if` is exactly "claude/code_review = pass". Each protected path must exist in the checkout.
+#       rule `mode`; a "!" item takes the path out) and is strict: its base verdict is claude: blocks (since the switch,
+#       3 Dec 2026, the check "Claude Approvals" is the merge gate, and with claude: comments that check passes on a
+#       risky PR whose Code Review failed), and it approves, if at all, only through an override whose `if` is exactly
+#       "claude/code_review = pass"; a rule with blocks and no override is strict too (Claude never approves: a person
+#       merges, as for the gate's own files). Each protected path must exist in the checkout.
 #   A6  verdict and override keys and values are the documented ones (claude: approves|comments|blocks).
 #   A7  no reuse (LR-148): no rule, override or local carries `reuse` (the catch-all has nothing to keep; on the risky
 #       rules gap research row 8 forbids it: a steered answer must not keep an approval after a sneaky push), and no
@@ -40,7 +43,7 @@ PROTECTED = [f"{S}/api/src/client-money/ledger-check.ts", f"{S}/ports/client-mon
              f"{S}/api/src/features/audit-access.ts", f"{S}/api/src/field-scope.ts", f"{S}/api/src/core.ts",
              ".github/workflows/ci.yml", ".mergify.yml", ".githooks/pre-push", "CLAUDE.md", "AGENTS.md", "REVIEW.md",
              ".claude/approvals.yml", ".claude/settings.json", "ai-workers/tools/prompt-log.sh", f"{S}/Dockerfile",
-             "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/queue-gate.sh", f"{S}/tools/gate-b.mjs"]
+             "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/push-guard.sh", f"{S}/tools/gate-b.mjs"]
 SAMPLE = {f"{S}/prisma/migrations/20990101000000_x/migration.sql"}
 VERDICT = {"claude", "seats", "max_age"}
 OVERRIDE = {"if", "verdict", "reuse", "findings", "purpose", "use"}
@@ -79,7 +82,7 @@ def covers(rule, path):
     return any(rx(g).match(path) for g in pats if not g.startswith("!")) and not any(rx(g[1:]).match(path) for g in pats if g.startswith("!"))
 def strict(rule):
     v = rule.get("verdict") or {}
-    if v.get("claude") not in ("comments", "blocks"): return False
+    if v.get("claude") != "blocks": return False
     for o in rule.get("override") or []:
         if (o.get("verdict") or {}).get("claude") == "approves" and str(o.get("if", "")).strip() != GATE: return False
     return True
@@ -104,7 +107,7 @@ def check(p):
             if v.get("claude") not in (None, "approves", "comments", "blocks"): errs.append(f"A6 rule {i}: claude: {v.get('claude')} is not approves, comments or blocks")
         for o in r.get("override") or []:
             for k in set(o if isinstance(o, dict) else {}) - OVERRIDE: errs.append(f"A6 rule {i}: unknown override key `{k}`")
-    if p.get("mode") != "observe": errs.append("A1 mode is not observe")
+    if p.get("mode", "enforce") != "enforce": errs.append("A1 mode is not enforce (delete the mode line)")
     if not any("**" in (r.get("paths") or []) and "verdict" in r for r in rules if isinstance(r, dict)):
         errs.append('A2 no "**" rule with a verdict: a file no rule covers counts as passing')
     text = yaml.safe_dump(p)
@@ -124,7 +127,7 @@ def check(p):
         if path not in SAMPLE and not os.path.isfile(os.path.join(ROOT, path)):
             errs.append(f"A5 {path} is not in this checkout: the protected list (check-approvals-policy.sh) is stale"); continue
         if not any(covers(r, path) and strict(r) for r in rules if isinstance(r, dict)):
-            errs.append(f"A5 {path}: no rule gives it a strict verdict (comments, approves only after claude/code_review)")
+            errs.append(f"A5 {path}: no rule gives it a strict verdict (claude: blocks, approves only after claude/code_review)")
     found = doors(ROOT)
     if found is None: errs.append(f"A8 {S}/api/src is missing: no-sign-in doors could not be read")
     elif not found: errs.append("A8 no file declares a no-sign-in route: the door pattern no longer matches the code")
@@ -146,11 +149,14 @@ def m(fn):
 def risky(p): return [r for r in p["rules"] if "**" not in r["paths"]]
 fixtures = [
     ("an unknown key", m(lambda p: p.update(extra=1)), "A0"),
-    ("enforce mode", m(lambda p: p.update(mode="enforce")), "A1"),
+    ("observe mode", m(lambda p: p.update(mode="observe")), "A1"),
     ('no "**" rule', m(lambda p: p.update(rules=risky(p))), "A2"),
     ("a !pr/authors seat", m(lambda p: risky(p)[0]["verdict"].update(seats=[{"count": 1, "from": ["humans", "!pr/authors"]}])), "A3"),
     ("Code Review on the catch-all", m(lambda p: p["rules"][0].update(advisory=["claude/code_review"])), "A4"),
     ("migrations approved with no review", m(lambda p: [r["verdict"].update(claude="approves") for r in risky(p) if any("prisma" in g for g in r["paths"])]), "A5"),
+    ("a risky rule set back to comments (the check would pass with no review)", m(lambda p: risky(p)[-2]["verdict"].update(claude="comments")), "A5"),
+    ("the pipeline-scripts rule with its override removed (blocks, no override: still strict)", m(lambda p: [r.pop("override") for r in risky(p) if any("product/tools" in g for g in r["paths"])]), None),
+    ("a gate rule (no override) given an override that approves with no review", m(lambda p: [r.update(override=[{"if": "true", "verdict": {"claude": "approves", "seats": 0}}]) for r in risky(p) if ".mergify.yml" in r["paths"]]), "A5"),
     ("an override that approves with no review", m(lambda p: risky(p)[-1]["override"][0].update({"if": "true"})), "A5"),
     ('a "!" item takes client money out', m(lambda p: risky(p)[0]["paths"].append("!**/client-money/**")), "A5"),
     ("a risky rule switched off by its own if", m(lambda p: risky(p)[0].update({"if": "false"})), "A5"),
@@ -169,8 +175,8 @@ fixtures = [
 bad = 0
 for name, p, want in fixtures:
     got = sorted({e[:2] for e in check(p)})
-    ok = want in got
+    ok = (got == []) if want is None else (want in got)
     print(("ok    " if ok else "FAIL  ") + f"fixture: {name} -> {got or 'clean'}"); bad += not ok
 if bad: print(f"FAIL  {bad} self-test fixture(s): the check cannot be trusted"); sys.exit(1)
-print(f"PASS  {F}: observe mode, a catch-all rule, no seat for people, Code Review only on risky rules, {len(PROTECTED)} protected paths and {len(doors(ROOT))} no-sign-in door files strict, no reuse")
+print(f"PASS  {F}: enforcing, a catch-all rule, no seat for people, Code Review only on risky rules, {len(PROTECTED)} protected paths and {len(doors(ROOT))} no-sign-in door files strict, no reuse")
 PY

@@ -1,0 +1,22 @@
+PASS  J-64 setup: the Visitor visa is released; a Sample case of sample-firm with its client — {"VV":"f363b594-0d35-491f-b5e1-d5477e0bb600","caseId":"44687797-c613-4f97-a928-1d0ba3f9cba6"}
+PASS  R1.64 W1: at 1440 px, offline mid-upload the panel says "Upload paused: reconnecting" and nothing is stored yet — {"paused":true,"whileCut":{"files":0,"docs":0}}
+PASS  R1.64 W1: back online it says "Resumed, N%" with N > 0, then finishes (no refusal) — {"seen":["Letter of invitation (Sample): Resumed, 45%","Letter of invitation (Sample): Resumed, 60%","Letter of invitation (Sample): Resumed, 75%","Letter of invitation (Sample): Resumed, 90%","Letter of invitation (Sample): Resumed, 100%","Letter of invitatio
+PASS  R1.64 W1: the document is listed on the panel; the stored sha256 is the original's (database and the file kept) — {"isListed":true,"stored":["5250475f-581e-4381-b7ca-ccc20e43df02","4ab18623b08822cd96742c4da1cd5d3142ba1ae4f5026cb3d61d6d1cd8429190"]}
+PASS  R1.64 W2: one plat_file row (SCANNING, the original's sha256) and one new document version — {"files":[0,1],"docs":[0,1]}
+PASS  R1.64 W2: a repeated finish (an empty PATCH at the end, then HEAD) answers the same file id; no second row, no second version — {"patch":204,"head":200}
+PASS  R1.64 W3: sample-solo's Owner gets 404 on HEAD and PATCH of W1's upload id — {"head":404,"patch":404}
+PASS  R1.64 W4: a .pdf-named file whose bytes are not an allowed kind shows PF-F4's words on screen; no plat_file row, no document, no stored file — {"refused":"This type of file is not accepted. Allowed here: PDF, JPEG and PNG. Nothing was stored.","files":[1,1],"docs":[1,1],"keptFile":false}
+PASS  R1.64 W4: the refusal is said once (the alert; the status line is empty) — ""
+PASS  R1.64 W5: on a Pixel 7 the same cut says "Upload paused: reconnecting", then "Resumed, N%" (N > 0), and the file is stored once with the original's sha256 — {"paused":true,"seen":["Letter of invitation (Sample): Resumed, 60%","Letter of invitation (Sample): Resumed, 75%","Letter of invitation (Sample): Resumed, 90%","Letter of invitation (Sample): Resumed, 100%","Letter of invitation (Sample): uploaded"],"refused"
+PASS  R1.64 W5: the Other documents block fits the phone: nothing of it past the right edge — {"over":[],"page":0,"wide":["People and filings"]}
+PASS  R1.64 W5: the current file is marked "current"; the earlier one is folded behind "1 earlier version" with when it was replaced — "Other documents (no checklist line)\n\nLetter of invitation (Sample) · invitation-letter-phone.pdf · 6817 KB · 3 Dec, 01:39 by Case officer (Sample) · current\n1 earlier version\nAdd Letter of invitation (Sample) for Sample Client J64 mx6vw75a…\nLetter of inv
+PASS  R1.64 W6: at 1024 px, keyboard only: Enter on Add, the sign-in typed and sent with Enter, focus back on Add; Enter uploads; focus back on Add after it — {"focusAfterSignIn":true,"focusAfterUpload":true}
+PASS  R1.64 W6: axe finds no WCAG A/AA violation on the Documents panel at 1024 px — []
+PASS  R1.64 W6 fail: a Read-only staff member is told in words ("Your role cannot add documents to cases. Nothing was stored."), never "no longer on the server" — "Your role cannot add documents to cases. Nothing was stored."
+PASS  R1.64 W7 fail: another firm's staff member asking to upload to this case's checklist line → 404, nothing staged — {"status":404}
+PASS  R1.64 W7: the officer's upload for a checklist line, cut after the first half, resumes from the server's offset and finishes; stored once (the repeated finish answers the same file id); the line is Received — {"w7":{"create":201,"location":"/api/platform/files/uploads/f3564088647ee46346669a5a18032285","first":204,"offset":22532,"half":22532,"rest":204,"fileId":"320c5554-205e-4633-b2c3-679eff88b61f","againId":"320c5554-205e-4633-b2c3-679eff88b61f"},"line":"1|4377cc5
+PASS  R1.64 W8 fail: the partner's own link asking for the principal's checklist line → 404, nothing staged — {"session":true,"status":404,"text":"No such checklist line."}
+PASS  R1.64 W8: the partner's upload through their own link for their own line, cut after the first half, resumes and finishes under the link's route; stored once; the line is Received, uploaded by the person — {"w8":{"create":201,"location":"/api/link/files/uploads/fc449442389ca93a3b31a7cc10c65e3a","first":204,"offset":22532,"half":22532,"rest":204,"fileId":"aa30f5a0-1acd-4a3d-90d9-5c26e1940440","againId":"aa30f5a0-1acd-4a3d-90d9-5c26e1940440"},"line":"1|804d840b957
+PASS  J-64: no page error in any walk — []
+
+20/20 passed

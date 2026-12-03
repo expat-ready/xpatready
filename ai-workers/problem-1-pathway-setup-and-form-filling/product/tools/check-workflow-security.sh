@@ -3,8 +3,8 @@
 #   S1  every `uses:` of an action outside this repository (a step's or a job's reusable workflow) names a full
 #       40-character commit SHA, with the version kept as a comment on its line (`uses: owner/repo@<sha> # vX.Y.Z`);
 #       a tag or branch can be moved under us, a SHA cannot. `docker://` needs an @sha256 digest.
-#   S2  the Mac's self-hosted runners serve only their own workflow: label `xr-mac` only queue-gate.yml (it checks out
-#       main only and reads a PR's files as names), label `xr-mac-light` only demo-update.yml (push to main only). Any
+#   S2  the Mac's self-hosted runners serve only their own workflow: label `xr-mac-light` only demo-update.yml (push to
+#       main only); label `xr-mac` no workflow (the queue gate it served went with the switch, 3 Dec 2026). Any
 #       other workflow naming `self-hosted` or either label fails. Labels are matched without regard to case, as GitHub
 #       does. Every value of the file is read except the steps (runs-on, matrix, inputs' defaults, env, group/labels).
 #       The repository settings that enforce the same thing on GitHub's side (outside-contributor approval, a runner
@@ -22,7 +22,7 @@ python3 -I - "$DIR" <<'PY'
 import os, re, sys, tempfile, yaml
 PIN = re.compile(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$')
 DIGEST = re.compile(r'^docker://[^@\s]+@sha256:[0-9a-f]{64}$')
-RUNNERS = {"xr-mac": "queue-gate.yml", "xr-mac-light": "demo-update.yml"}
+RUNNERS = {"xr-mac": "(none: its workflow went with the switch, 3 Dec 2026)", "xr-mac-light": "demo-update.yml"}
 LABEL = {k: re.compile(r'(?<![\w-])' + re.escape(k) + r'(?![\w-])') for k in RUNNERS}
 
 def strings(x):
@@ -121,7 +121,7 @@ expect("xr-mac in a group's labels fails S2", {"ci.yml": "jobs:\n  a:\n    runs-
 expect("xr-mac as an input's default fails S2", {"ci.yml": "on:\n  workflow_dispatch:\n    inputs: { r: { default: xr-mac } }\njobs:\n  a:\n    runs-on: ${{ inputs.r }}\n"}, "S2")
 expect("words in a step's run or name are not a runner (breaker N3)", {"ci.yml": J + "      - name: not for xr-mac\n        run: echo not self-hosted\n"}, False)
 expect("a file that does not parse fails S0", {"a.yml": "jobs: [\n"}, "S0")
-expect("xr-mac in queue-gate passes", {"queue-gate.yml": "jobs:\n  a:\n    runs-on: ${{ fromJSON(vars.GATE_RUNNER || '[\"self-hosted\", \"macOS\", \"xr-mac\"]') }}\n"}, False)
+expect("xr-mac in any workflow fails S2 (its own workflow is gone)", {"queue-gate.yml": "jobs:\n  a:\n    runs-on: ${{ fromJSON(vars.GATE_RUNNER || '[\"self-hosted\", \"macOS\", \"xr-mac\"]') }}\n"}, "S2")
 
 errs = check(sys.argv[1])
 for e in errs:
