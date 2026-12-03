@@ -146,4 +146,29 @@ rollback;`);
 ok("CS-D1 DW1 fail: a row whose person is on no case stops the migration with its id listed", orphan.code !== 0 && orphan.err.includes("CS-D1 part 1 stopped") && orphan.err.includes(d1) && /on no case/.test(orphan.err), orphan.err.slice(0, 300));
 ok("CS-D1 DW1 (data): after the rollback nothing changed (no empty firm)", sql("select count(*) from case_document where firm_id is null") === "0" && sql(`select subject_id from case_document where id = '${d1}'`) === A);
 
+// ---- PR #4741 review: the store's own failures (no server: the port's fake) ------------------------------------------------
+{
+  const { fakeFiles } = await import("../ports/files.ts");
+  const { readCaseFile, caseFileBytes, CaseFileUnreadable, withStoredCaseFile, CHANGED_WORDS } = await import("../api/src/documents/store.ts");
+  const { FileStillChecking } = await import("../api/src/platform/files/scan/gate.ts");
+  const firm = randomUUID(), subject = randomUUID(), body = pdf("unit");
+  const status = (e: unknown) => (e as { getStatus?: () => number }).getStatus?.();
+  const said = (e: unknown) => JSON.stringify((e as { getResponse?: () => unknown }).getResponse?.() ?? String(e));
+  const breaking = (err: Error) => ({ ...fakeFiles(), get: async () => { throw err; } });
+  const row = { firmId: firm, storageKey: `case-files/${subject}/x.pdf`, path: null, sha256: sha(body) };
+  const integrity = await readCaseFile(breaking(Object.assign(new Error("IntegrityMismatch"), { name: "S3FilesError" })), row).then(() => null, (e: unknown) => e);
+  const checking = await readCaseFile(breaking(new FileStillChecking()), row).then(() => null, (e: unknown) => e);
+  const forCheck = await caseFileBytes(breaking(new Error("damaged")), row).then(() => "read", (e: unknown) => e instanceof CaseFileUnreadable ? "unreadable" : "other");
+  ok("review f-d7ef7489 fail: a store read that throws (S3's IntegrityMismatch) answers 409 in the changed words, never a 500; \"check unchanged\" sees it as unreadable (found changed)",
+    status(integrity) === 409 && said(integrity).includes(CHANGED_WORDS.slice(0, 30)) && forCheck === "unreadable", { status: status(integrity), forCheck });
+  ok("review f-d7ef7489 pass: the scan gate's own refusal passes through as it is (409 Still being checked)", status(checking) === 409 && /Still being checked/.test(said(checking)), said(checking).slice(0, 120));
+  const store = fakeFiles();
+  const refused = await withStoredCaseFile(store, firm, subject, "pdf", body, "application/pdf", async () => { throw new Error("the line changed"); }).then(() => null, (e: unknown) => e);
+  let kept = "";
+  const done = await withStoredCaseFile(store, firm, subject, "pdf", body, "application/pdf", async (st) => { kept = st.key; return st.docId; });
+  ok("review f-80afba2b / f-ff5030db fail: a write that throws after the put deletes the key it put (no bytes left in the firm's storage), the error goes on",
+    refused instanceof Error && (refused as Error).message === "the line changed" && store.count === 1 && await store.usedBytes(firm) === body.length, { count: store.count });
+  ok("review f-80afba2b pass: a write that succeeds keeps its key, named by the document id the write got", !!done && kept === `case-files/${subject}/${done}.pdf` && await store.exists(firm, kept));
+}
+
 process.exit(summary() ? 1 : 0);

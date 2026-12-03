@@ -26,7 +26,7 @@ import { actorOf, Audit, CaseRead, Db, fail, PY, STUDIO, type Actor } from "./co
 import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { caseName, releaseLabel } from "../../contracts/runtime.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
-import { CaseFiles, caseFileKey, readCaseFile, storeCaseFile } from "./documents/store.ts";
+import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
 import type { FilesPort } from "../../ports/files.ts";
 import { checkFile, KINDS, NOTHING_STORED, SCRIPTS_FLAG, type Checked, type FileKind, type RefusalReason } from "./platform/files/file-type.ts";
 import { flagsOf, translationLines, type DocFlags, type TranslationLine } from "./case-document-flags.ts"; // CS-D7
@@ -353,8 +353,9 @@ export class CaseChecklists {
     if (f.length !== 1 || f[0].fieldname !== "file") fail(`Send one file, in the field "file". Nothing was stored.`);
     const bytes = f[0].buffer!, checked = await checkedCaseFile(f[0]);
     this.uploadable(t);
-    // CS-D1 part 1: the bytes go to FilesPort before the row; a refused upload leaves only an unreferenced key (write-once).
-    const docId = await this.db.$transaction((tx) => this.storeOnLine(tx, t, bytes, checked, actor));
+    // CS-D1 part 1: the bytes go to FilesPort before the row's transaction; a refused write deletes them (documents/store.ts).
+    const docId = await withStoredCaseFile(this.files, t.c.firmId, t.row.subjectId, checked.extension, bytes, checked.mediaType,
+      (stored) => this.db.$transaction((tx) => this.storeOnLine(tx, t, bytes, checked, actor, stored)));
     const line = await this.moved(t.c, t.id);
     return { ...line, document: line?.documents.find((x) => x.id === docId) ?? null };
   }
@@ -381,13 +382,12 @@ export class CaseChecklists {
    *  line moves (the set rule), the person's earlier file of the type is kept as history, every other line the file also
    *  meets is worked out again (recount), and the audit lines, all or nothing. `by` is who did it: `id` is kept as the
    *  uploader, `audit` (a signed-in staff member's `staff:<id>`) on the audit lines, else `id`. CS-D1 part 1: `stored` is
-   *  the rail's own key when the file came through an upload door (PF-F3's gate judges its reads); else the bytes are put
-   *  under the case's firm first (documents/store.ts). */
-  async storeOnLine(tx: Prisma.TransactionClient, t: LineTarget, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, by: { id: string; name: string; audit?: string }, stored?: { key: string }) {
+   *  the file's key, already in FilesPort: the rail's own for an upload door (PF-F3's gate judges its reads), else the one
+   *  withStoredCaseFile put (with its id). */
+  async storeOnLine(tx: Prisma.TransactionClient, t: LineTarget, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, by: { id: string; name: string; audit?: string }, stored: { key: string; docId?: string }) {
     const { c, row, shown, person, id, member } = t;
-    const docId = randomUUID(), sha256 = createHash("sha256").update(bytes).digest("hex");
+    const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");
     const audit = new Audit(tx as unknown as Db), auditBy = by.audit ?? by.id;
-    const key = stored?.key ?? (await storeCaseFile(this.files, c.firmId, caseFileKey(row.subjectId, docId, checked.extension), bytes, checked.mediaType)).key;
     // One upload at a time per line: the row's version is the lock (a second upload in the same moment is refused).
     // C6.15: a line with a set is Received once its files meet the set (any one of: this file; all of: every member's
     // current file); until then it is Requested, with what is still to come in its words.

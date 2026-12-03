@@ -47,7 +47,7 @@ import { aiLive } from "./sources.ts";
 import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { sameValue } from "./document-values.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
-import { CaseFiles, caseFileKey, readCaseFile, storeCaseFile } from "./documents/store.ts";
+import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
 import type { FilesPort } from "../../ports/files.ts";
 export { sameValue };
 
@@ -283,8 +283,9 @@ export class CaseDocuments {
     const f = (files ?? []).filter((x) => x.buffer);
     if (f.length !== 1 || f[0].fieldname !== "file") fail(`Send one file, in the field "file". Nothing was stored.`);
     const checked = await checkedCaseFile(f[0]);   // CS-D1t (R1.67): PF-F4's one check, before anything is written
-    // CS-D1 part 1: the bytes go to FilesPort before the row; a failed commit leaves the key unreferenced (write-once).
-    return this.db.$transaction((tx) => this.storeVersion(tx, t, f[0].buffer!, checked, actor, actor.id));
+    // CS-D1 part 1: the bytes go to FilesPort before the row's transaction; a failed write deletes them (documents/store.ts).
+    return withStoredCaseFile(this.files, t.c.firmId, t.who.subjectId, checked.extension, f[0].buffer!, checked.mediaType,
+      (stored) => this.db.$transaction((tx) => this.storeVersion(tx, t, f[0].buffer!, checked, actor, actor.id, stored)));
   }
 
   /** CS-D1u: who may store a document with no checklist line, for whom and of which type, checked before any byte is
@@ -304,14 +305,12 @@ export class CaseDocuments {
   /** CS-D1u: one version of a document with no checklist line, in the caller's transaction (the multipart route's own, or
    *  the rail's finish, with the stored file's bytes): one current per person and type, the earlier kept as history, and
    *  the audit line. `by` is the audit actor (a signed-in staff member's `staff:<id>`, J-72), else the simulated person.
-   *  CS-D1 part 1: `stored` is the rail's own key when the file came through an upload door (already in FilesPort, with
-   *  its plat_file row, so PF-F3's gate judges every read); else the bytes are put under the case's firm first
-   *  (documents/store.ts). */
-  async storeVersion(tx: Prisma.TransactionClient, t: Awaited<ReturnType<CaseDocuments["caseUploadTarget"]>>, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, actor: Actor, by: string = actor.id, stored?: { key: string }) {
+   *  CS-D1 part 1: `stored` is the file's key, already in FilesPort: the rail's own when it came through an upload door
+   *  (with its plat_file row, so PF-F3's gate judges every read), else the one withStoredCaseFile put (with its id). */
+  async storeVersion(tx: Prisma.TransactionClient, t: Awaited<ReturnType<CaseDocuments["caseUploadTarget"]>>, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, actor: Actor, by: string = actor.id, stored: { key: string; docId?: string }) {
     const { c, who, documentType } = t;
-    const docId = randomUUID(), sha256 = createHash("sha256").update(bytes).digest("hex");
+    const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");
     const now = new Date();
-    const key = stored?.key ?? (await storeCaseFile(this.files, c.firmId, caseFileKey(who.subjectId, docId, checked.extension), bytes, checked.mediaType)).key;
     // One current file per person and type (case_document_one_current): the earlier one is kept as history.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`case-document|${who.subjectId}|${documentType}`}))`;
     await tx.caseDocument.updateMany({ where: { subjectId: who.subjectId, documentType, current: true }, data: { current: false, supersededAt: now } });

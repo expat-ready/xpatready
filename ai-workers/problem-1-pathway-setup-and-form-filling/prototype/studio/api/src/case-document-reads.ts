@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { caseScope, caseScopeWhere } from "./case-access.ts";
 import { Audit, Db } from "./core.ts";
-import { CaseFiles, caseFileBytes } from "./documents/store.ts";
+import { CaseFiles, caseFileBytes, CaseFileUnreadable } from "./documents/store.ts";
 import type { FilesPort } from "../../ports/files.ts";
 import { problem, type StaffContext } from "./platform/identity/keys.ts";
 
@@ -85,7 +85,7 @@ export class CaseDocumentReads {
   async checkUnchanged(ctx: StaffContext, documentId: unknown) {
     const { d, c } = await this.reach(ctx, documentId);
     // CS-D1 part 1: the file through FilesPort and its scan gate (documents/store.ts); none is a change.
-    const bytes = await caseFileBytes(this.files, d), now = bytes ? createHash("sha256").update(bytes).digest("hex") : null;
+    const bytes = await caseFileBytes(this.files, d).catch((e: unknown) => { if (e instanceof CaseFileUnreadable) return null; throw e; }), now = bytes ? createHash("sha256").update(bytes).digest("hex") : null;
     const unchanged = now === d.sha256;
     const who = await this.namesOf(ctx, [`staff:${ctx.staffId}`]);
     await new Audit(this.db).log(c.workspaceId, `staff:${ctx.staffId}`, unchanged ? "checked unchanged" : "found changed", "case document", d.id,

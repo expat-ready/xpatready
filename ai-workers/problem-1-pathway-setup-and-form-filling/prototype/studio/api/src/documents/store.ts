@@ -9,12 +9,17 @@
 //    finished (409 for ever), and these writes have no row until part 2 registers every write for the scan. A file that
 //    came through the rail's doors keeps the rail's own key (it has its plat_file row), so the gate judges it: 409 while
 //    SCANNING or SCAN_PENDING, 410 once QUARANTINED (QA-819).
-// 3. The bytes are put BEFORE the row is written; a failed transaction leaves the key unreferenced (write-once, harmless;
-//    a later clean-up can find it: no row names it), never a half row.
+// 3. The bytes are put BEFORE the row is written and OUTSIDE its transaction (withStoredCaseFile): a slow store (S3, a
+//    large file) never outlasts the transaction's time limit. A write that then fails (a refusal, a conflict, the commit)
+//    deletes the key it put, so no unreferenced bytes stay in the firm's storage (PR #4741 review); never a half row.
+//    A rail upload's key is the rail's and is never deleted here.
 // 4. A read gets the file by the row's firm and key (a row from before this part, with no key yet, falls back to its
 //    path under the workspace's files until tools/csd1-move-documents.ts moved it), then checks its sha256 against the
-//    row (AG-9-31): a mismatch answers 409 in today's words. No file answers 404 "No such document.".
-import { HttpStatus } from "@nestjs/common";
+//    row (AG-9-31): a mismatch answers 409 in today's words. No file answers 404 "No such document.". The gate's own
+//    refusals (409, 410) pass through as they are; any other failure of the store's read (S3's IntegrityMismatch, a
+//    damaged object) is a changed file (CaseFileUnreadable: 409 on a read, "found changed" for the check), never a 500.
+import { HttpException, HttpStatus } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FileKey, sha256Hex, type FilesPort } from "../../../ports/files.ts";
@@ -36,19 +41,38 @@ export async function storeCaseFile(files: FilesPort, firmId: string, key: strin
   return files.put(firmId, key, bytes, mediaType);
 }
 
+/** Rule 3 for a request: a new document id, its bytes put under the case's firm first, then `write` (the row's
+ *  transaction) with the key; when `write` throws, the key it put is deleted and the error goes on. */
+export async function withStoredCaseFile<T>(files: FilesPort, firmId: string, subjectId: string, extension: string, bytes: Uint8Array, mediaType: string,
+  write: (stored: { key: string; docId: string }) => Promise<T>): Promise<T> {
+  const docId = randomUUID(), { key } = await storeCaseFile(files, firmId, caseFileKey(subjectId, docId, extension), bytes, mediaType);
+  try { return await write({ key, docId }); }
+  catch (e) { await files.delete(firmId, key).catch(() => undefined); throw e; }   // a failed delete leaves what the old code left
+}
+
+/** Rule 4: the store could not give the file's bytes for a reason other than the scan gate (a changed or damaged object). */
+export class CaseFileUnreadable extends Error {
+  constructor(readonly reason: unknown) { super("the stored file could not be read"); this.name = "CaseFileUnreadable"; }
+}
+
 export const CHANGED_WORDS = "This document's file changed on disk since it was uploaded; upload it again.";
 export type StoredCaseFile = { firmId: string; storageKey: string | null; path: string | null; workspaceId?: string; sha256: string };
 
 /** Rule 4 without the hash check: the stored bytes, or null when there are none (the gate's 409 and 410 are thrown). */
 export async function caseFileBytes(files: FilesPort, d: StoredCaseFile): Promise<Buffer | null> {
-  if (d.storageKey) { const f = await files.get(d.firmId, d.storageKey); return f ? Buffer.from(f.bytes) : null; }
+  if (d.storageKey) {
+    let f: Awaited<ReturnType<FilesPort["get"]>>;
+    try { f = await files.get(d.firmId, d.storageKey); }
+    catch (e) { if (e instanceof HttpException) throw e; throw new CaseFileUnreadable(e); }   // the gate's 409 and 410 as they are
+    return f ? Buffer.from(f.bytes) : null;
+  }
   if (!d.path) return null;
   try { return readFileSync(join(VAR(WORKSPACE_KEY), d.path)); } catch { return null; }
 }
 
 /** Rule 4: the checked bytes (404 with no file, 409 on a changed file, the gate's 409 and 410 as they are). */
 export async function readCaseFile(files: FilesPort, d: StoredCaseFile): Promise<Buffer> {
-  const b = await caseFileBytes(files, d);
+  const b = await caseFileBytes(files, d).catch((e: unknown) => { if (e instanceof CaseFileUnreadable) fail(CHANGED_WORDS, HttpStatus.CONFLICT); throw e; });
   if (!b) return fail("No such document.", HttpStatus.NOT_FOUND);
   if (await sha256Hex(b) !== d.sha256) fail(CHANGED_WORDS, HttpStatus.CONFLICT);
   return b;
