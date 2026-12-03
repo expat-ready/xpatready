@@ -181,7 +181,8 @@ export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date; p
       const was = { status: p.intent.status, failure: p.intent.failure, paid: p.paid };
       // Break m1: a hook that did not take the event takes the card back, as a processor whose charge failed: the page can
       // be paid again and no later poll finds a second succeeded intent.
-      const undo = () => { p.intent.status = was.status; p.intent.failure = was.failure; p.paid = was.paid; };
+      // Break round 2 r2-m2: only while the intent is still as this event left it (a Pay that landed since is kept).
+      const undo = () => { if (p.intent.status === set.status && p.intent.failure === set.failure && p.paid === set.paid) { p.intent.status = was.status; p.intent.failure = was.failure; p.paid = was.paid; } };
       if (outcome === "pay") {
         p.intent.status = "succeeded"; p.intent.failure = null; p.paid = at;
         type = "checkout.session.completed";
@@ -192,6 +193,7 @@ export function fakeCardRail(opts: { webhookSecret?: string; now?: () => Date; p
         object = { id: p.intent.id, object: "payment_intent", status: "requires_payment_method", amount: p.intent.amountMinor, currency: p.intent.currency.toLowerCase(), metadata: { ...p.intent.metadata },
           last_payment_error: { type: "card_error", code: "card_declined", decline_code: FAKE_DECLINE.code, message: FAKE_DECLINE.message } };
       }
+      const set = { status: p.intent.status, failure: p.intent.failure, paid: p.paid };
       const body = JSON.stringify({ id, object: "event", api_version: null, created, livemode: false, type, account: p.account, data: { object } });
       return { body, signature: Stripe.webhooks.generateTestHeaderString({ payload: body, secret: signing, timestamp: created }), back: outcome === "pay" ? p.successUrl : p.cancelUrl, undo };
     },

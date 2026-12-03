@@ -22,7 +22,7 @@ Done when: every bullet of the row's Part 2 tests has a passing and a failing te
 * test with the key but no webhook secret: `notReady` kept, no page fake, page 404, card not offered, session 409 (fail).
 * local with both settings: the Stripe rail, page 404, nothing paid (fail).
 * Unknown, malformed or used session id: 404 on the page and its buttons (fail).
-* Review findings (breaker, below): a guessed id is 404 (fail); a restart never reuses an id (fail); a failed hook is a 502, the card taken back and nothing recorded (fail), then a retry records exactly one (pass); absolute form actions with a trailing slash (pass).
+* Review findings (breaker, below): a guessed id is 404 (fail); a restart never reuses an id (fail); a failed hook is a 502 that claims nothing, the card taken back (fail); a hook that records then fails keeps one payment (fail); a late Decline's undo keeps a Pay (fail), then a retry records exactly one (pass); absolute form actions with a trailing slash (pass).
 
 Mutation: fake-pay-page.ts no request-time environment check -> "a request to the page on test/production is the one 404" fails (exit 1)
 Mutation: client-money-card.ts notReady cleared on every environment -> "on test with the key but no webhook secret ... not offered" fails (exit 1)
@@ -33,10 +33,12 @@ Mutation: fake-pay-page.ts no undo on a failed hook -> "a hook that does not tak
 Mutation: fake-pay-page.ts relative form actions -> "the buttons post to absolute addresses" fails (exit 1)
 Mutation: client-money-card.ts onboardNotReady null on local -> check_fo7c_card_payments.ts "makes no account (503) ..." and "that 503 answer names no setting" fail (exit 1)
 Mutation: fake-pay-page.ts the 404 as JSON -> "a used session id is the one 404", "a guessed session id" and "an unknown or malformed session id" fail (exit 1)
+Mutation: rail.ts undo without the state compare -> "a late Decline's undo after a Pay keeps the payment" fails (exit 1)
+Mutation: fake-pay-page.ts the 502's old words ("nothing was recorded") -> "a hook that records and then fails" and "a hook that does not take the event" fail (exit 1)
 Mutation: fake-pay-page.ts no Content-Security-Policy -> "the page shows the amount ... no-store and a CSP" and "Pay (test card) records one CARD payment" fail (exit 1)
 
 ## Checks
-* `tsx studio/tests/check_fo7c2b_fake_pay_page.ts`: 22 passed, 0 failed (exit 0).
+* `tsx studio/tests/check_fo7c2b_fake_pay_page.ts`: 24 passed, 0 failed (exit 0).
 * `tsx studio/tests/check_fo7c2b_card_event.ts` (part 1, rail.ts changed): 53 passed, 0 failed (exit 0).
 * `check_fo7c_card_payments.ts` 43/43 (41/43 at 9bd4c870a, review I1), `check_fo7c_pay_link.ts` 52/52, `check_fo6j_sign_then_pay.ts` 58/58.
 * `typecheck.mjs` (CI's own step): PASS, no new type errors.
@@ -59,6 +61,11 @@ Reviewer (`product/screens/FO-7c2b/review.md`), verdict Changes on 9bd4c870a; fi
 * N3: the checks now assert content-type, no-store and the CSP on the page and the 303.
 * P1 (pre-existing): j_61's refused-words regex now includes "has been used" (W6/W7 wording).
 * Question (guessable ids): answered by M1/m2 above.
+
+Breaker round 2 (`break-report.md`, "Round 2"): Approve on ed22f8ae2 with two Minors, both fixed in the next commit:
+* r2-m1: a hook that recorded and then failed (or answered after 10 s) got the 502 "nothing was recorded" although the payment was. Fix: the 502 claims nothing ("This copy did not confirm the test payment. Open the invoice's pay link to see whether it was paid ..."); a second Pay is a replay, so one payment. Test "a hook that records and then fails".
+* Reviewer round 2 (`review.md`): Approve on ed22f8ae2; its Nit N4 (after a 10 s timeout the 502 could say "nothing was recorded" untruly) is the same case as r2-m1 and fixed by the same words.
+* r2-m2: a failed Decline's undo could reopen a page a Pay had paid meanwhile. Fix: the undo runs only while the intent is as its own event left it. Test "a late Decline's undo after a Pay keeps the payment".
 
 ## Questions
 None.

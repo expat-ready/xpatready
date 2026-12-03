@@ -68,12 +68,12 @@ try {
   /** What the page reads at each request (switched below to other environments and rails). */
   let source: { environment: string | undefined; fake: typeof made.fakePay } = { environment: "local", fake: made.fakePay };
   /** The hook's handler, stubbed on demand: receives the event, records nothing (the page must not record it either). */
-  const stub = { on: false, fail: false };
+  const stub = { on: false, fail: false, after: false };
   const payPorts = { rail, notReady: made.notReady as string | null, audit: auditEvent, clock: { now: () => new Date() }, appUrl: base, scopeOf: async () => "ALL" as const };
   const moneyOf = (db: InstanceType<typeof Db>) => new InvoiceMoney(db, auditEvent, { now: () => new Date() }, null, undefined, async () => "ALL");
   const accounts = { provide: PaymentAccounts, useFactory: (db: InstanceType<typeof Db>) => {
     const real = new PaymentAccounts(db, { rail, audit: auditEvent, clock: { now: () => new Date() }, appUrl: base, firmOfAccount: firmOfAccount(db), payments: new CardPayments({ rail, audit: auditEvent, money: moneyOf(db) }) });
-    return new Proxy(real, { get: (t, k) => k === "receive" && stub.fail ? async () => { throw new Error("stubbed hook failure"); } : k === "receive" && stub.on ? async () => ({ received: true }) : ((v) => typeof v === "function" ? v.bind(t) : v)(Reflect.get(t, k)) });
+    return new Proxy(real, { get: (t, k) => k === "receive" && stub.fail ? async () => { throw new Error("stubbed hook failure"); } : k === "receive" && stub.after ? async (...a: unknown[]) => { await (t.receive as (...x: unknown[]) => Promise<unknown>)(...a); throw new Error("stubbed failure after recording"); } : k === "receive" && stub.on ? async () => ({ received: true }) : ((v) => typeof v === "function" ? v.bind(t) : v)(Reflect.get(t, k)) });
   }, inject: [Db] };
   const pay = { provide: CardPay, useFactory: (db: InstanceType<typeof Db>) => new CardPay(db, payPorts as never), inject: [Db] };
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard,
@@ -134,11 +134,26 @@ try {
   const succeeded = async () => (await rail.listSucceededIntents("acct_1SampleFo7c2bP2", new Date(0))).filter((i) => i.metadata?.invoice_id === I6).length;
   stub.fail = true; const f6 = await press(url6, "pay"); stub.fail = false;
   const v6 = await view(url6), succeededAfterFail = await succeeded();
-  ok("FO-7c2b part 2 fail (break m1): a hook that does not take the event is a 502 saying no test card was charged; the intent is not succeeded, nothing is recorded and the page is still open",
-    f6.status === 502 && f6.text.includes("No test card was charged") && succeededAfterFail === 0 && payments(I6) === "0:" && v6.status === 200, { f6: f6.status, succeeded: succeededAfterFail, v6: v6.status });
+  ok("FO-7c2b part 2 fail (break m1): a hook that does not take the event is a 502 that claims nothing (it did not confirm the payment); the intent is not succeeded, nothing is recorded and the page is still open",
+    f6.status === 502 && f6.text.includes("did not confirm the test payment") && !/nothing was recorded|no test card was charged/i.test(f6.text) && succeededAfterFail === 0 && payments(I6) === "0:" && v6.status === 200, { f6: f6.status, succeeded: succeededAfterFail, v6: v6.status });
   const g6 = await press(url6, "pay");
   ok("FO-7c2b part 2 pass (break m1): trying again after the 502 records exactly one payment, and one succeeded intent",
     g6.status === 303 && payments(I6) === "1:CARD/OPERATING/100000" && (await succeeded()) === 1, { g6: g6.status, payments: payments(I6) });
+
+  // Break round 2 r2-m1: the hook records, then fails: the 502's words claim nothing, the door shows it paid, and a
+  // second Pay never records twice.
+  const I7 = await invoice(), T7 = await tokenOf(I7), url7 = String((await session(T7)).body?.url ?? "");
+  stub.after = true; const f7 = await press(url7, "pay"); stub.after = false;
+  const g7 = await press(url7, "pay");
+  ok("FO-7c2b part 2 fail (break r2-m1): a hook that records and then fails is a 502 whose words claim nothing; the door is settled (404) and a second Pay still leaves one payment",
+    f7.status === 502 && !/nothing was recorded|no test card was charged/i.test(f7.text) && payments(I7) === "1:CARD/OPERATING/100000" && (await door(T7)).status === 404 && [303, 404].includes(g7.status) && payments(I7) === "1:CARD/OPERATING/100000", { f7: f7.status, g7: g7.status, payments: payments(I7) });
+  // Break round 2 r2-m2: a Decline whose hook failed late never undoes a Pay that succeeded in the meantime.
+  const I8 = await invoice(), T8 = await tokenOf(I8), url8 = String((await session(T8)).body?.url ?? ""), id8 = url8.split("/").pop()!;
+  const lateDecline = made.fakePay!.pageEvent(id8, "decline");
+  const p8 = await press(url8, "pay"); lateDecline?.undo();
+  ok("FO-7c2b part 2 fail (break r2-m2): a late Decline's undo after a Pay keeps the payment: the page stays the one 404 and one succeeded intent",
+    !!lateDecline && p8.status === 303 && (await view(url8)).status === 404 && payments(I8) === "1:CARD/OPERATING/100000"
+    && (await rail.listSucceededIntents("acct_1SampleFo7c2bP2", new Date(0))).filter((i) => i.metadata?.invoice_id === I8).length === 1, { p8: p8.status });
 
   // -------------------------------------- a restarted copy never reuses an intent id (break M1): fresh rails, new ids
   const freshA = makeCardRail({ environment: "local", secretKey: null, connectWebhookSecret: null, appUrl: base }).rail, freshB = makeCardRail({ environment: "local", secretKey: null, connectWebhookSecret: null, appUrl: base }).rail;

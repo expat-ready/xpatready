@@ -52,3 +52,34 @@ Expected: an absolute action (`/api/public/fake-rail/pay/<id>/pay`).
 
 ## Verdict: Changes
 M1 makes the copy's card path record nothing after any restart while the page tells the client "Done". Fix M1 (and preferably m1-m3) before merge.
+
+## Round 2 (ed22f8ae2, `git diff 9bd4c870a..ed22f8ae2`)
+
+Breaker, 3 Dec 2026. The PR's checks were re-run: `check_fo7c2b_fake_pay_page.ts` 22 passed, 0 failed, and `check_fo7c_card_payments.ts` 43 passed, 0 failed.
+Probes: a scratch copy of the check's app, with the hook's `receive` wrapped to be slow or to fail before or after the real recorder runs (not committed, then deleted).
+
+**r2-m1 (Minor): the undo also runs when the hook did record the payment, so the page says "nothing was recorded" for a paid invoice, and the fake's books no longer match.**
+`act` calls `ev.undo()` whenever the hook's answer is not 2xx or takes more than 10 s (`fake-pay-page.ts:93,97`). Neither case proves that nothing was recorded.
+Steps A: the hook records the payment, then answers 500. Steps B: the hook records it but takes 11 s to answer (the page aborts at 10 s and the handler keeps running).
+Observed (A and B): 502 "No test card was charged and nothing was recorded. Go back and try again.", but `money_payment` has `1:CARD/OPERATING/100000`, the door is 404 (paid), and the fake's intent is back to `requires_payment_method` (`listSucceededIntents` 0). The page is open again (200) and offers Pay for a paid invoice. Pressing it gives 303 "done" and still one payment, because the intent id is the same and is read as a replay. No money is doubled.
+Expected: the page does not claim a fact it did not check. Either (a) after a failed delivery, read the invoice's payment by intent id before undoing (undo only if there is none, and otherwise answer like the success), or (b) keep the undo but change the words to "This copy did not confirm the test payment. Open the invoice's pay link to see whether it was paid." Add a check: the hook records, then fails, and the page's words and the fake's intent agree with `money_payment`.
+Case C held: the hook is slow before it reads the intent (12 s). The undo at 10 s wins, the hook then reads `requires_payment_method` and records nothing. The 0 payments, page 200 and door 200 agree with the words.
+
+**r2-m2 (Minor): a failed Decline's undo overwrites a Pay that succeeded in the meantime.**
+`undo` puts back the snapshot taken when its own event was made (`rail.ts:181,184`), whatever happened after that. A Decline leaves the page live (`paid` is still null), so Pay can run while the Decline's hook is in flight.
+Steps E: press Decline while the decline hook is slow and then fails. 200 ms later, press Pay (its hook records). Then the Decline's 502 arrives.
+Observed: Pay 303 and 1 payment, then the Decline's undo puts the intent back to `requires_payment_method` with `paid` null. The page reopens (200) for the paid invoice. `listSucceededIntents` is 0 for an intent the books hold as paid. Pay again gives 303 and still 1 payment (replay).
+Expected: undo only if the intent is still in the state this event set (a per-intent version, or compare `status`, `failure` and `paid` with what `pageEvent` wrote), otherwise do nothing. Add the interleaving as a check.
+
+## Round 2: what held
+* Random ids (M1, m2 fixed): two fresh local rails give different `cs_fake_1r<24 hex>` ids, and the intent id carries the same tag (`pi_Fake1r…`), so a payment after a restart is not read as a replay. Guessed ids all give the one 404: the right counter with the wrong random part, the counter alone, upper-case `R`/hex, a 13-digit counter. pay.ts keeps no session id in the database (the key hashes the request), so a restarted copy makes a fresh page and never returns an address the new rail does not know. Event ids (`evt_FakePage<n><time>`) cannot repeat across restarts.
+* Double press while the hook is slow (2 s): the first Pay gives 303. A second Pay and a Decline during the wait are 404 (`live` refuses a paid intent). 1 payment, 1 succeeded intent.
+* Undo after a hook that throws before recording (the PR's case): 502, intent not succeeded, page open. Retry records exactly one payment. The round 1 m1 path (pay in the next slot) cannot now make a second succeeded intent.
+* A 502 whose payment was recorded (A) cannot lead to a second session: the door is 404 because the invoice is paid, so `POST /session` is 404.
+* HTML 404: GET and POST give `text/html`, `no-store`, the same CSP (`default-src 'none'`, `frame-ancestors 'none'`, `form-action 'self'`), no Location, and the same words for unknown, used, expired and not-local. Nothing about the session leaks.
+* Absolute form actions (n1) and the 10 s hook timeout (n2) are in place. The trailing-slash page posts to the right session.
+* Onboarding on local: `onboard` checks `notReady ?? onboardNotReady` first (`account.ts:75`), before step-up and before any rail call. It is the only path to `createAccount` or `accountLink`. The 503 names no setting. The hook still verifies on local (400 SIGNATURE for another secret) and stays 503 off local (`client-money-card.ts:49,51`).
+* PR body (m3): "What could break" and "On the demo" now name the :4400 demo as `local`.
+
+## Round 2 verdict: Approve (ed22f8ae2)
+M1 and m1-m3, n1 and n2 are fixed. r2-m1 and r2-m2 are Minor: they happen only on the local copy, need a hook that fails after it records or a Decline racing a Pay, and never double a payment. They should be fixed in a follow-up (or before merge if cheap). Both are wrong words and a fake intent out of step with the books, not money.

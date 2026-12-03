@@ -1,57 +1,41 @@
-# FO-7c2b part 2 (the copy's own fake card pay page): review, round 1
+# FO-7c2b part 2 (the copy's own fake card pay page): review
 
-Reviewed: `claude/runtime-fo7c2b-pay` at **9bd4c870adf76ee914c7daf31c12af02ea3c91fc**, `git diff origin/main...9bd4c870a` (6 files). Risky PR (money, a public route): REVIEW.md §5 applies.
-Note: during the review the branch moved to 59d3ef102 ("breaker fixes"). This verdict is for 9bd4c870a. The Status lines below say what 59d3ef102 appears to change (read, not reviewed). Round 2 reads `git diff 9bd4c870a..HEAD` only.
+## Round 2
 
-**2 Important, 3 Nit, 1 Pre-existing**
+Reviewed: `claude/runtime-fo7c2b-pay` at **ed22f8ae28420a91d68af49b6252fdcfeca1c947**. Diff only: `git diff 9bd4c870a..ed22f8ae2` (P-277, P-293), 12 files. Round 1's full report (Changes on 9bd4c870a) is this file as committed at ed22f8ae2 (git history). Risky PR (money, a public route): REVIEW.md §5 applies. Every round 1 Important is fixed (LR-133).
 
-## Important
+**0 Important, 1 Nit, 0 Pre-existing** (new in this round). Round 1's I1, I2, N1, N2, N3 and P1 are all fixed (status below).
 
-**I1. On `local`, clearing `notReady` also opens the Owner's account onboarding on the fake. That breaks part 1's suite `check_fo7c_card_payments.ts` (41/43; main 43/43).** Bug class: unintended change in shared state, test broken.
-`studio/api/src/features/client-money-card.ts:292-295` (`makeCardRail`, local branch: `notReady: null`) feeds both providers: `CardPay` (`:331-333`) and `PaymentAccounts` (`:327-329`). Only the first was meant: the row says "Today a bound fake also sets `notReady`, so `card/pay.ts` never offers the card". With `PaymentAccounts.ready()` now passing on every local copy, including the :4400 demo (`start.sh:19`), the Owner's "connect the payment account" (`card/account.ts:70-95`) now does two things. It writes a PENDING `money_payment_account` row with a fake id and an audit line `payment_account.onboarding_started`. It then sends the Owner to `https://connect.fake-rail.example/setup/...` (`card/rail.ts:135`), a host that cannot be reached. Before, it answered 503 "not set up". The fake keeps its accounts in memory, so after a restart that row's id is unknown, and `anyAccount` reads it as active with charges on.
-Evidence: `npx tsx … studio/tests/check_fo7c_card_payments.ts` at this head gives `41 passed, 2 failed`. The failing checks are "FO-7c pass: a server with no Stripe key and connect secret makes no account and takes no event (503 on both)" and "that 503 answer names no setting". They now get 409 PAYMENTS_NOT_SET_UP and 400 SIGNATURE (`tests/check_fo7c_card_payments.ts:212-215`, which sets `PLATFORM_ENVIRONMENT=local`). On a scratch worktree of origin/main the same suite gives `43 passed, 0 failed`. The merge queue runs every suite, so the batch would fail. The PR body's checks list only part 1's `check_fo7c2b_card_event.ts` (53/53, still green), and its "What could break" does not name onboarding.
-Fix: keep onboarding refused on the local fake while the hook still takes events. For example, `PaymentAccounts` gets the not-ready reason for `onboard` only, or a separate `onboardNotReady`. Then update `check_fo7c_card_payments.ts:212-215` so it proves both: on `test`, no key gives 503 on both; on `local` with the fake, onboarding is refused and the hook verifies. Or, if the Lead wants onboarding on the fake, say so in the PR and give the account link a local page too. Either way the old suite must pass. Status at 59d3ef102: not touched (neither file changed).
+### Round 1 findings: status
+* **I1 (Important): fixed (root cause).** `card/account.ts:38` adds `AccountPorts.onboardNotReady`, and `onboard` calls `ready(notReady ?? onboardNotReady)` (`:75`). `receive` still calls `ready()` on `notReady` alone (`:119`), so on `local` the hook verifies and onboarding is the plain 503. `features/client-money-card.ts:49` sets `onboardNotReady: NOT_SET` on local, `:51` on test and production, and `:44` sets null with Stripe; `:90-91` passes it to `PaymentAccounts`. `CardPay` is unchanged. Part 1's check (`tests/check_fo7c_card_payments.ts:216-224`) now proves both sides. On local, onboarding is 503 and the hook gives 400 SIGNATURE for another secret. On test, both give 503. The 503 names no setting, and the log line appears once per service (2). Run here: **43/43** (41/43 at 9bd4c870a). The PR body lists the mutation "onboardNotReady null on local", which fails both checks. I read it, but did not rerun it (no code changes in review).
+* **I2 (Important): fixed.** `qa/reviews/claude-runtime-fo7c2b-pay.pr-body.md:10` names the :4400 demo (`start.sh` sets local), the card offered for an ACTIVE account, and onboarding still 503. `:68` gives a true "On the demo:" line.
+* **N1 (Nit) / breaker m1: fixed.** `card/rail.ts` `pageEvent` captures the intent's status, failure and paid time, and returns `undo()`. `card/fake-pay-page.ts:97` calls it on a non-2xx or thrown hook call, and the 502 now says "No test card was charged and nothing was recorded. Go back and try again." Tests `tests/check_fo7c2b_fake_pay_page.ts:137` and `:140` pass. After the 502 the intent is not succeeded, so the poll finds nothing, and the page is still open; a retry records exactly one payment. One edge is left: Nit N4 below.
+* **N2 (Nit): fixed.** `card/fake-pay-page.ts:56` `gone(res)` gives an HTML 404 with the page headers and the words "This test payment page does not work. It may already be paid, declined or expired." All four 404 paths use it (`:75`, `:88`, and through `fake()` returning null on any environment other than local). `problem` is no longer imported. The tests read the words, `text/html` and no-store.
+* **N3 (Nit): fixed.** `read()` now keeps the content-type, cache-control and CSP headers. `:110` asserts `text/html`, `no-store`, `default-src 'none'` and `frame-ancestors 'none'` on the GET. The 303 check asserts no-store and the CSP.
+* **P1 (Pre-existing): fixed as written.** `tests/journeys/j_61.ts:65` `REFUSED` now includes `has been used`, and the W6/W7 page checks pass. The two W6/W7 API checks still fail, for another reason: a timing problem in the journey script, outside this diff (see the journey report). Not raised as a finding.
+* **Breaker M1 / m2: fixed.** `card/rail.ts:145`: when `payBase` is set (local copies only), the ids are `cs_fake_<n>r<24 hex>` and `pi_Fake<n>r<24 hex>`, with 96 random bits from `randomBytes(12)`. Tests and other rails without `payBase` keep `cs_fake_<n>` (`check_fo7c_pay_link.ts`, `check_fo7c2b_card_event.ts:125` still green). `SESSION` (`fake-pay-page.ts:37`) requires the random part. Tests `:118` (a guessed id or the bare counter gives the 404) and `:148` (two fresh rails never share an id) pass.
+* **Breaker n1: fixed.** The form actions are absolute (`fake-pay-page.ts:58-59`, `/${FAKE_PAY_ROUTE}/<id>/pay|decline`), and `id` is escaped. Test `:114` opens the page with a trailing slash.
+* **Breaker n2: fixed.** `AbortSignal.timeout(HOOK_MS)` with 10 s (Sample, `fake-pay-page.ts:38,93`). A timeout counts as not delivered, so the 502 and undo apply.
+* **Question (guessable ids, round 1): answered** by M1/m2. No register row is needed.
 
-**I2. The PR body's "On the demo: none (the demo is not `local`)" and "What could break: nothing outside `local`" hide a change on the founder's :4400 demo.** Bug class: wrong claim in founder-facing text.
-`product/qa/reviews/claude-runtime-fo7c2b-pay.pr-body.md:12,49` at 9bd4c870a. The :4400 demo runs `start.sh`, which exports `PLATFORM_ENVIRONMENT=local` (`studio/start.sh:19`, and "The demo is :4400", `WAY-OF-WORKING.md:18`). After merge, a pay link on the demo for a firm with an ACTIVE account offers "Pay by card" and opens this test page. With I1, the Owner's onboarding on the demo also changes. WAY-OF-WORKING.md:33 requires a true "On the demo:" line.
-Fix: name the demo effect, including onboarding if I1 keeps it, and say what to try. Status at 59d3ef102: the body's "On the demo" line now names the :4400 demo and the card (breaker m3). It does not name onboarding (I1).
+### New in this round
 
-## Nit
+**N4 (Nit). After a hook timeout, the page undoes the card although the hook may still record the payment.** Bug class: the message can be untrue in a rare timeout.
+`card/fake-pay-page.ts:93,97`: `AbortSignal.timeout` stops only the page's wait. The hook request on the same server keeps running and may commit the payment after 10 s. The page then calls `undo()` and says "nothing was recorded". The money stays safe: a retry sends the same intent id, and `recordCard` reads it as a replay (`card/payments.ts:79`), so there is no second payment. The poll also finds nothing to add. Only the words can be wrong, and only on a loopback call slower than 10 s.
+Fix (optional): on a timeout (`AbortError`/`TimeoutError`) do not undo, and say "The test payment may still be recorded; open the invoice's pay link to see." Or keep `undo` for a non-2xx answer only.
 
-**N1. A failed hook delivery leaves the fake intent succeeded, and the page's words are untrue.** Bug class: misleading error state.
-`card/rail.ts:234` marks the intent `succeeded` and `paid` before the hook is called. When the hook fails, `card/fake-pay-page.ts:164` answers 502 "Nothing was recorded. Open the invoice's pay link again." But reopening the link gives the same session (same idempotency key), which is now the 404. The hourly poll (`card/poll.ts:54`, `listSucceededIntents`) later records the payment the page said was not recorded. No test covers this path.
-Fix: undo the fake's change when the hook does not answer 2xx, or keep the event for a "Try again", as the signing stand-in's `pending` does, and add a check. Status at 59d3ef102: `ev.undo()` and new words ("No test card was charged … Go back and try again") appear to fix it. Round 2 checks the test.
+### Checks run here (ed22f8ae2)
+* `check_fo7c2b_fake_pay_page.ts` **22 passed, 0 failed**.
+* `check_fo7c_card_payments.ts` **43 passed, 0 failed** (I1).
+* `check_fo7c2b_card_event.ts` **53 passed, 0 failed**.
+* j_61 on an isolated copy (:4432) gave **18/20** (round 1: 16/20). W5 passes. The two W6/W7 API checks fail on the journey script's inbox-count timing.
+* Mutations: read in the PR body (`:28-33`), not rerun.
 
-**N2. Every 404 is the JSON problem, not a page a person can read.** Bug class: raw JSON shown to a person.
-`card/fake-pay-page.ts:105,142,155` (`notWork()`). A client who presses Back after paying, or reloads the page, sees `{"type":…,"code":"LINK_NOT_WORKING"}`. The model page switched to an HTML `gone(res)` for exactly this reason ("the walk showed raw JSON", `front-office/signing/fake-page.ts:41-45`).
-Fix: answer 404 with `headers(res)` and a short HTML page ("This test payment page does not work. It may have been paid already. Open the invoice's pay link again."), keeping `code` for the tests, for example in a `data-code` attribute or by reading the status only.
+Note: at 10:47 UTC, after the runs above, the shared working tree had uncommitted edits by another session. They change `card/rail.ts` (`undo` only while the intent is as the event left it) and `check_fo7c2b_fake_pay_page.ts` (breaker round 2 r2-m1/r2-m2, new 502 words). They overlap N4. The suite counts above (22) are for ed22f8ae2's content. Those edits are not reviewed here; once pushed, they are a diff-only review of that push (P-293).
 
-**N3. A check's name claims more than it tests.** Bug class: test proves less than its name.
-`tests/check_fo7c2b_fake_pay_page.ts:459-460` is named "…as HTML with no script, no-store and a CSP", but it asserts no header at all (`read()` keeps only `location`).
-Fix: assert `cache-control: no-store`, the `content-security-policy` value and `content-type: text/html` on the GET and the 303.
+### Journey score (reviewer): 8.5/10
+Report: `product/screens/FO-7c2b/journey-test-reviewer-2026-12-03-round2.md`. Plain words, feedback and recovery are now full marks (N1, N2). Half marks remain for accessibility and sizes (axe and widths not run), speed (not timed) and visual quality (no screenshots).
 
-## Pre-existing
+Reviewer: Approve ed22f8ae28420a91d68af49b6252fdcfeca1c947
 
-**P1. j_61 W6/W7 fail on wording, not behaviour.** Bug class: journey regex drift.
-`studio/tests/journeys/j_61.ts:65`: `REFUSED` does not match the door's "This link has been used: the agreement is signed and nothing is left to pay on its invoice." So W6 and W7 fail (4 checks) although no Sign, Pay or card form shows. This is not caused by this diff; the row leaves W6/W7's page lines to qa. Fix (qa or j_61 owner): add `has been used` to `REFUSED`.
-
-## Checked and held
-* **Local only.** `cardFeatureFor` registers the controller on `local` only (`client-money-card.ts:326`). `assertFakePayPageAllowed` runs on the feature (`:339`) and in the controller's constructor (`fake-pay-page.ts:130`). Each request reads the source again (`fake()`, `:133-137`): an environment other than `local`, or no fake, gives the one 404. The environment in `FAKE_PAY_SOURCE` is the loader's value captured at start (`:337`). That is the same as PF-24w's read-once rule, so it matches the signing stand-in in effect.
-* **test and production.** A missing setting keeps `notReady` and no page fake (`makeCardRail`, `:296`). Both settings give Stripe and no page (`:291`). Both are proved, with failing checks, by the suite.
-* **The page records nothing.** The only writes are the fake's in-memory intent (as a processor's own state) and the hook's. The stub check replaces `PaymentAccounts.receive` and sees no payment. It is a real test: without the hook nothing is paid.
-* **Inputs and headers.** Session id regex, unknown, malformed, used and expired ids all give the one 404 (`live()` checks open, unpaid, not succeeded, unexpired). Output is escaped: description, amount, id, back address. Headers: no-store, CSP `default-src 'none'; form-action 'self'; frame-ancestors 'none'`, no-referrer, no script. `Location` is the server-made success or cancel address, not an open redirect. Two Pay presses at once give one payment, because `pageEvent` is synchronous and marks paid before the await.
-* **Loopback.** `req.socket.localPort` is the API's own port, even behind the web proxy. The API listens on 127.0.0.1 (`main.ts:265`), so the hook URL is reachable.
-* **`anyAccount`.** Local-only, through `makeCardRail`. It makes any parseable account id the fake has not seen "active, charges on". On local that covers j_61's SQL-written account, and also stale ids (see I1).
-* **Suites run here:** `check_fo7c2b_fake_pay_page.ts` 17/17. `check_fo7c2b_card_event.ts` 53/53. `check_fo7c_pay_link.ts` 52/52. `check_fo6j_sign_then_pay.ts` 58/58. `check_pf19r_every_sender.ts` 21/21. `check_fo7c_card_payments.ts` **41/43** (I1); 43/43 on main.
-* Mutations in the body: not rerun. The four named mutations match the code paths they claim.
-
-## Journey score (reviewer): 7/10
-Report: `product/screens/FO-7c2b/journey-test-reviewer-2026-12-03.md`. j_61 on an isolated copy (:4431, `PLATFORM_IDENTITY=local`) gave 16/20. **W5 passes**: Pay by card opens the copy's own page, and Pay records one CARD payment from the event. W6/W7 fail on P1. Below 8: plain words and feedback (N2, N1) and accessibility and sizes (not measured).
-
-## Questions
-* Left out (P-582): a guessable session id `cs_fake_<n>` together with an unauthenticated POST. On the :4400 demo, any site the founder visits could POST to `localhost:4400/…/cs_fake_1/pay` and pay a Sample invoice with the test card. The breaker raised the same point (M1/m2), and 59d3ef102 adds a 96-bit random part. Round 2 confirms. Otherwise this needs a register row.
-* I1's choice (onboarding refused on the local fake, or given its own local page) is the Lead's. My recommendation: refuse it. That is the smaller change, and the row asks only for the pay path.
-
-Reviewer: Changes 9bd4c870adf76ee914c7daf31c12af02ea3c91fc
-
-**Verdict: Block** (REVIEW.md: Changes). To fix: I1 (keep onboarding refused on the local fake, or decide otherwise, and make `check_fo7c_card_payments.ts` pass) and I2 (the demo line, including onboarding). Nits N1–N3 are optional; N1 appears fixed at 59d3ef102.
+**Verdict: Approve** at ed22f8ae28420a91d68af49b6252fdcfeca1c947. There is no open Important, and every round 1 Important is fixed. N4 is optional.

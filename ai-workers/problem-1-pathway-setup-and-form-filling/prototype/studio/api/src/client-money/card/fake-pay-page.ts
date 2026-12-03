@@ -94,7 +94,7 @@ export class FakePayPageController {
       delivered = h.ok;
     } catch { delivered = false; }
     headers(res);
-    if (!delivered) { ev.undo(); res.status(502); return page(`<p role="alert">The test payment was not delivered to this copy. No test card was charged and nothing was recorded. Go back and try again.</p>`); }
+    if (!delivered) { ev.undo(); res.status(502); return page(`<p role="alert">This copy did not confirm the test payment. Open the invoice's pay link to see whether it was paid, and try again if it was not.</p>`); }
     res.setHeader("Location", ev.back);
     return page(`<p role="status">Done. <a href="${esc(ev.back)}">Continue</a>.</p>`);
   }
