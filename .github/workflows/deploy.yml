@@ -5,18 +5,21 @@
 # (deploy/cdk/lib/deploy-access.ts). Deploy by tag is a later row (Lead 6 on #4426): a tag can point at an unmerged
 # commit, whose own copy of this file would run (product/tools/write-token.py).
 #   gate        the run is this repository, started by hand from main
-#   build       builds the image once (studio/Dockerfile) and pushes it to both stages' ECR repositories; every later
-#               step names it by digest, never by tag
+#   build       builds the image once (studio/Dockerfile) and pushes it to both stages' ECR repositories (staging's only
+#               while production is off); every later step names it by digest, never by tag
 #   staging     the migration task (prisma migrate deploy) from the new image, then the service (tools/rollback.sh: the
 #               stack's image digest parameter, ECS circuit breaker with rollback), then tools/deploy-smoke.sh; a failed
 #               smoke test puts the earlier digest back
 #   production  waits for the founder's approval (P-875), refuses a digest staging does not run now, then the same steps
+# Staging can deploy alone (3 Dec 2026, founder: staging alone first): while the variable AWS_PRODUCTION_DEPLOY_ROLE_ARN
+# is empty, the build pushes to staging's repository only and the production job is skipped, not failed. Production is
+# switched on by setting that variable (RUNBOOK-deploy.md §1).
 # AWS by OpenID Connect, by hand (P-583: GitHub-owned actions only, so no third-party credentials action): the job asks
 # GitHub for a token with audience sts.amazonaws.com and exchanges it for one-hour credentials. No AWS key is stored in
 # the repository or its settings.
 # Repository variables (Settings → Secrets and variables → Actions → Variables; none is a secret):
 #   AWS_STAGING_DEPLOY_ROLE_ARN     the StagingRoleArn output of xr-deploy-access (build and staging)
-#   AWS_PRODUCTION_DEPLOY_ROLE_ARN  the ProductionRoleArn output (production)
+#   AWS_PRODUCTION_DEPLOY_ROLE_ARN  the ProductionRoleArn output (production); empty = production is off
 #   STAGING_URL, STAGING_SELF_SIGNED (1 while staging serves the self-signed certificate, PF-8b F3), STAGING_FIRM_URL
 #   (optional), PRODUCTION_URL, PRODUCTION_FIRM_URL (a firm that exists in production; the smoke test requires it)
 # Runbook: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/RUNBOOK-deploy.md.
@@ -53,7 +56,8 @@ jobs:
           [ "$REPO" = expat-ready/xpatready ] || { echo "::error::refused: deploys run only in expat-ready/xpatready, not $REPO"; exit 1; }
           [ "$EVENT:$REF" = workflow_dispatch:refs/heads/main ] || { echo "::error::refused: a deploy starts by hand from main, not $EVENT on $REF"; exit 1; }
           printf '%s' "$STAGING_ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy-staging$' || { echo "::error::the repository variable AWS_STAGING_DEPLOY_ROLE_ARN is not the staging deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
-          printf '%s' "$PRODUCTION_ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy-production$' || { echo "::error::the repository variable AWS_PRODUCTION_DEPLOY_ROLE_ARN is not the production deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
+          # 3 Dec 2026, founder: staging alone first. Empty = production is off; a value must be the right role
+          [ -z "$PRODUCTION_ROLE" ] || printf '%s' "$PRODUCTION_ROLE" | grep -qE '^arn:aws:iam::[0-9]{12}:role/xr-github-deploy-production$' || { echo "::error::the repository variable AWS_PRODUCTION_DEPLOY_ROLE_ARN is not the production deploy role's ARN (RUNBOOK-deploy.md)"; exit 1; }
           # The shared steps are written out in each job (actionlint reads no YAML anchors): they must be identical, so
           # production runs exactly what staging proved
           python3 -I -c 'import yaml' 2>/dev/null || python3 -m pip install -q --target "$RUNNER_TEMP/py" pyyaml==6.0.3
@@ -78,6 +82,7 @@ jobs:
     permissions: { contents: read, id-token: write }
     env:
       ROLE_ARN: ${{ vars.AWS_STAGING_DEPLOY_ROLE_ARN }}
+      PRODUCTION_ROLE: ${{ vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN }}
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
@@ -96,7 +101,7 @@ jobs:
           for v in "$key" "$secret" "$session"; do echo "::add-mask::$v"; done
           { echo "AWS_ACCESS_KEY_ID=$key"; echo "AWS_SECRET_ACCESS_KEY=$secret"; echo "AWS_SESSION_TOKEN=$session"; } >> "$GITHUB_ENV"
           echo "ACCOUNT=$(printf '%s' "$ROLE_ARN" | cut -d: -f5)" >> "$GITHUB_ENV"
-      - name: build once, push to both stages' repositories, read the digest
+      - name: build once, push to both stages' repositories (staging's only while production is off), read the digest
         id: push
         run: |
           set -euo pipefail
@@ -104,11 +109,15 @@ jobs:
           aws ecr get-login-password | docker login --username AWS --password-stdin "$reg"
           # Tags are immutable in ECR: one per run and attempt, so a re-run never collides; nothing deploys by tag
           tag="git-${GITHUB_SHA::12}-r$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          # 3 Dec 2026, founder: staging alone first. Production's repository only when production's role variable is set
+          tags=(-t "$reg/xr-staging-studio:$tag")
+          [ -z "$PRODUCTION_ROLE" ] || tags+=(-t "$reg/xr-production-studio:$tag")
           docker buildx build --pull --provenance=false --platform linux/amd64 -f "$STUDIO/Dockerfile" \
-            -t "$reg/xr-staging-studio:$tag" -t "$reg/xr-production-studio:$tag" --push "$STUDIO"
+            "${tags[@]}" --push "$STUDIO"
           s=$(aws ecr describe-images --repository-name xr-staging-studio --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text)
-          p=$(aws ecr describe-images --repository-name xr-production-studio --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text)
           printf '%s' "$s" | grep -qE '^sha256:[a-f0-9]{64}$' || { echo "::error::no digest for $tag in xr-staging-studio"; exit 1; }
+          p="$s"
+          [ -z "$PRODUCTION_ROLE" ] || p=$(aws ecr describe-images --repository-name xr-production-studio --image-ids "imageTag=$tag" --query 'imageDetails[0].imageDigest' --output text)
           [ "$s" = "$p" ] || { echo "::error::the two repositories hold different digests ($s, $p): production would not run what staging tested"; exit 1; }
           docker logout "$reg"
           echo "digest=$s" >> "$GITHUB_OUTPUT"
@@ -220,6 +229,8 @@ jobs:
 
   production:
     needs: [gate, build, staging]
+    # 3 Dec 2026, founder: staging alone first. No production role variable = this job is skipped (no approval asked)
+    if: vars.AWS_PRODUCTION_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-latest
     timeout-minutes: 120
     # P-875: the environment's required reviewer (the founder) approves before this job starts; its token's subject is
