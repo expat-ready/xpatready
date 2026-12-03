@@ -293,13 +293,12 @@ export class CardPay {
       const n = await tx.moneyInvoice.updateMany({ where: firmScope(firmId, { id: invoiceId, signingSignerId: ours ? signerId : row.signingSignerId }), data: keep ? { signingSignerId: signerId } : { payLinkTokenHash: hash, signingSignerId: signerId } });
       if (n.count !== 1) return changed();
       const taken = !ours && row.signingSignerId !== null ? "; taken from a signing link whose request ended" : "";
-      await this.p.audit.record(tx, keep
-        ? { firmId, actor, action: "invoice.signing_link_bound", entity: "money_invoice", entityKey: f.view.id,
-            summary: `${f.view.number} bound to the client's signed signing link: ${f.view.currency} ${MONEY(f.view.dueMinor)} due; the firm's pay link for it keeps working${taken}.`,
-            detail: { invoiceId: f.view.id, number: f.view.number, dueMinor: f.view.dueMinor, keptPayLink: true, from: "signing-link", taken: taken !== "" } }
-        : { firmId, actor, action: "invoice.pay_link_made", entity: "money_invoice", entityKey: f.view.id,
-            summary: `Pay link made for ${f.view.number} from the client's signed signing link: ${f.view.currency} ${MONEY(f.view.dueMinor)} due${had ? "; the earlier link stops working" : ""}${taken}.`,
-            detail: { invoiceId: f.view.id, number: f.view.number, dueMinor: f.view.dueMinor, replaced: had !== null, from: "signing-link", taken: taken !== "" }, before: { payLink: had ? "set" : "none" }, after: { payLink: "set" } });
+      if (keep) await this.p.audit.record(tx, { firmId, actor, action: "invoice.signing_link_bound", entity: "money_invoice", entityKey: f.view.id,
+        summary: `${f.view.number} bound to the client's signed signing link: ${f.view.currency} ${MONEY(f.view.dueMinor)} due; the firm's pay link for it keeps working${taken}.`,
+        detail: { invoiceId: f.view.id, number: f.view.number, dueMinor: f.view.dueMinor, keptPayLink: true, from: "signing-link", taken: taken !== "" }, before: { signingLink: taken ? "ended link" : "none", payLink: "set" }, after: { signingLink: "bound", payLink: "set" } });
+      else await this.p.audit.record(tx, { firmId, actor, action: "invoice.pay_link_made", entity: "money_invoice", entityKey: f.view.id,
+        summary: `Pay link made for ${f.view.number} from the client's signed signing link: ${f.view.currency} ${MONEY(f.view.dueMinor)} due${had ? "; the earlier link stops working" : ""}${taken}.`,
+        detail: { invoiceId: f.view.id, number: f.view.number, dueMinor: f.view.dueMinor, replaced: had !== null, from: "signing-link", taken: taken !== "" }, before: { payLink: had ? "set" : "none" }, after: { payLink: "set" } });
       return f.view;
     }, { timeout: 30_000 }).catch((e) => {
       // Two clicks at once that picked two invoices: the one-invoice-per-link index answers; the loser is asked to reopen.
