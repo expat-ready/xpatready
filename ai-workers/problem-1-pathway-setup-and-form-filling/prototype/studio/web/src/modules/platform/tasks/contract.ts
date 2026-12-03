@@ -99,7 +99,16 @@ export type Record0 = { type: "fo_person" | "case" | "case_client"; id: string; 
 export const OnRecord = z.object({ record: z.object({ label: z.string(), zone: z.string().nullable() }), items: z.array(Task), more: z.boolean(), zone: Zone });
 export type OnRecord = z.infer<typeof OnRecord>;
 export const CATEGORY_SUGGESTIONS = ["Client request", "Call"] as const;
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+/** A month typed as its name or a start of it of 3 letters or more ("nov", "novem", "november"; "sept" too), else 0. Break p5a r1 m4: "Mayonnaise" is no month. */
+const monthOf = (w: string) => (w.length >= 3 ? MONTH_NAMES.findIndex((m) => m.startsWith(w)) + 1 : 0);
+/** A time typed "17:30", "9:30" or "0930" → "HH:MM", else null (break p5a r1 m4). */
+export function parseTime(text: string): string | null {
+  const r = /^(\d{1,2})[:.h]?(\d{2})$/.exec(text.trim().toLowerCase());
+  if (!r) return null;
+  const h = +r[1]!, m = +r[2]!;
+  return h <= 23 && m <= 59 ? `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}` : null;
+}
 /** UXL-13: a due date typed as "2026-11-22", "22 Nov", "22 Nov 2026", "Nov 22" or "22/11/2026" → "2026-11-22"; a day and
  *  month without a year is the next one on or after `today` (a date in `today`'s calendar, "YYYY-MM-DD"). Null when it is no
  *  real date between 2000 and 2100. */
@@ -110,8 +119,8 @@ export function parseDay(text: string, today: string): string | null {
   let r = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);
   if (r) { y = +r[1]!; m = +r[2]!; d = +r[3]!; }
   else if ((r = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t))) { d = +r[1]!; m = +r[2]!; y = +r[3]!; }
-  else if ((r = /^(\d{1,2}) ([a-z]{3})[a-z]*\.?(?: (\d{4}))?$/.exec(t))) { d = +r[1]!; m = MONTHS.indexOf(r[2]!) + 1; y = r[3] ? +r[3] : null; }
-  else if ((r = /^([a-z]{3})[a-z]*\.? (\d{1,2})(?: (\d{4}))?$/.exec(t))) { m = MONTHS.indexOf(r[1]!) + 1; d = +r[2]!; y = r[3] ? +r[3] : null; }
+  else if ((r = /^(\d{1,2}) ([a-z]{3,})\.?(?: (\d{4}))?$/.exec(t))) { d = +r[1]!; m = monthOf(r[2]!); y = r[3] ? +r[3] : null; }
+  else if ((r = /^([a-z]{3,})\.? (\d{1,2})(?: (\d{4}))?$/.exec(t))) { m = monthOf(r[1]!); d = +r[2]!; y = r[3] ? +r[3] : null; }
   if (!m || !d) return null;
   const iso = (yy: number) => `${yy}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
   const real = (yy: number) => { const x = new Date(Date.UTC(yy, m! - 1, d!)); return x.getUTCFullYear() === yy && x.getUTCMonth() === m! - 1 && x.getUTCDate() === d && yy >= 2000 && yy <= 2100; };

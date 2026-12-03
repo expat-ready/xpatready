@@ -30,7 +30,7 @@ function Row({ t, me, keys, zone, here, busy, onOpen, onDone }: { t: Task; me: s
           {open ? <span className={cn(overdue && "font-medium text-text-danger")} data-record-task-due>{overdue ? "Overdue · " : ""}{dueWords(t.dueAt, t.dueZone, zone)}</span> : <span>{STATUS_WORDS[t.status] ?? t.status}</span>}
           {open ? <span>{PRIORITY_WORDS[t.priority] ?? t.priority}</span> : null}
           <span>{t.assignee ? `${t.assignee.status === "ACTIVE" ? "" : "(Inactive) "}${t.assignee.name}` : "Unassigned"}</span>
-          {elsewhere ? <span data-record-task-context>On <OnCell task={t} /></span> : null}
+          {elsewhere || t.host === "RESTRICTED" ? <span data-record-task-context>On <OnCell task={t} /></span> : null}
         </p>
       </div>
       {open && a.done ? <Button size="sm" variant="outline" className="min-h-11 lg:min-h-8" busy={busy} onClick={() => onDone(t)} aria-label={`${COPY.done}: ${t.title}`} data-record-task-done>{COPY.done}</Button> : null}
@@ -52,7 +52,9 @@ export function TasksPanel({ record }: { /** The record; null while the page can
     const id = focusAfter.current;
     if (!id || q.isFetching) return;
     focusAfter.current = null;
-    (document.querySelector<HTMLElement>(`[data-record-task="${CSS.escape(id)}"] [data-record-task-open]`) ?? heading.current)?.focus();
+    // Break p5a r1 M3: a task that moved into the folded "Done and cancelled" list cannot take focus: the heading does.
+    const el = document.querySelector<HTMLElement>(`[data-record-task="${CSS.escape(id)}"] [data-record-task-open]`);
+    (el && el.checkVisibility() ? el : heading.current)?.focus();
   }, [q.isFetching, q.data]);
   const refresh = () => qc.invalidateQueries({ queryKey: ["pf", "tasks"] });
   const done = async (t: Task) => {

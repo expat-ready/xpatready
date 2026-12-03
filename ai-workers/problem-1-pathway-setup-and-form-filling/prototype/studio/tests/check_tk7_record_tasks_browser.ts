@@ -24,7 +24,7 @@ import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { call, openCase, yearsAgo } from "../acceptance/lib/m3.ts";
-import { parseDay } from "../web/src/modules/platform/tasks/contract.ts";
+import { parseDay, parseTime } from "../web/src/modules/platform/tasks/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -50,9 +50,11 @@ const signIn = async (who: { actorId?: string; email?: string }, firmKey = "samp
 {
   const t = "2026-12-03";
   const got = ["22 Nov", "2026-11-22", "22/11/2026", "Nov 22 2026", "5 Dec", "22 November 2026", "22-11-2026", "2026/11/22"].map((s) => parseDay(s, t));
-  const bad = ["31 Feb 2026", "13/13/2026", "tomorrowish", "2026-02-30", "1 Jan 1999"].map((s) => parseDay(s, t));
+  const bad = ["31 Feb 2026", "13/13/2026", "tomorrowish", "2026-02-30", "1 Jan 1999", "22 Mayonnaise"].map((s) => parseDay(s, t));
+  const times = ["9:30", "09:30", "17:30", "0930"].map(parseTime), badTimes = ["24:00", "9:60", "noon"].map(parseTime);
   ok("TK7-P1 UXL-13: \"22 Nov\" (no year: the next one), \"2026-11-22\", \"22/11/2026\", \"Nov 22 2026\" read as days; fail: \"31 Feb\", \"13/13/2026\", words and years outside 2000-2100 are refused",
-    got.join() === "2027-11-22,2026-11-22,2026-11-22,2026-11-22,2026-12-05,2026-11-22,2026-11-22,2026-11-22" && bad.every((b) => b === null), { got, bad });
+    got.join() === "2027-11-22,2026-11-22,2026-11-22,2026-11-22,2026-12-05,2026-11-22,2026-11-22,2026-11-22" && bad.every((b) => b === null)
+      && times.join() === "09:30,09:30,17:30,09:30" && badTimes.every((b) => b === null), { got, bad, times, badTimes });
 }
 
 // ------------------------------------------------------------------------------------------------ the copy: Sample records
@@ -206,6 +208,26 @@ try {
   }
   ok("TK7-6 keyboard and access: Add a task opened and sent by keyboard (focus starts on the title, ends on the new task); axe 0 serious on the panel and the dialog at 375 and 1440 px, no sideways scroll",
     !serious.length && !wide.length, { serious, wide });
+  // TK7-7 break p5a r1 M2, M3: Edit… after someone else's change says so and Reload reads it again, then Save works; after
+  // Done the task folds away and focus goes to the panel's heading.
+  const racing = await task(tR, { type: "fo_person", id: P1, contextType: "LEAD", contextId: L1 }, `Raced edit ${tag}`);
+  const px = await tab(tR); await panelAt(px, `/front-office/leads/${L1}`);
+  await px.locator(`[data-record-task="${racing.id}"] [data-record-task-open]`).click(); await px.locator("[data-task-panel-edit]").click(); await px.locator("[data-add-task]").waitFor();
+  await api(tR, "PATCH", `/platform/tasks/${racing.id}`, { version: racing.version, priority: "LOW" });
+  await px.locator("[data-add-task-title]").fill(`Raced edit ${tag} (mine)`); await px.locator("[data-add-task-save]").click();
+  const conflict = await px.locator("[data-add-task-error]").textContent({ timeout: 15_000 }).catch(() => null), reloadOffered = await px.locator("[data-add-task-reload]").count();
+  if (reloadOffered) { await px.locator("[data-add-task-reload]").click(); await px.locator("[data-add-task-error]", { hasText: "Reloaded" }).waitFor({ timeout: 15_000 }).catch(() => undefined); }
+  const reloadedPriority = await px.locator("[data-add-task-priority]").inputValue();
+  await px.locator("[data-add-task-title]").fill(`Raced edit ${tag} (mine)`); await px.locator("[data-add-task-save]").click();
+  const savedAfter = await px.locator("[data-record-tasks-said]", { hasText: "Task changed." }).count().then(async (n) => n || await px.locator("[data-record-tasks-said]", { hasText: "Task changed." }).waitFor({ timeout: 15_000 }).then(() => 1, () => 0));
+  const raced = sql(`select title || '|' || priority || '|' || version from plat_task where id = '${racing.id}'`);
+  await px.waitForTimeout(800);
+  await px.locator(`[data-record-task="${racing.id}"] [data-record-task-done]`).click({ timeout: 15_000 }).catch(() => undefined);
+  await px.locator("[data-record-tasks-said]", { hasText: "Task done." }).waitFor({ timeout: 15_000 }).catch(() => undefined); await px.waitForTimeout(800);
+  const focusAfterDone = await px.evaluate(() => document.activeElement?.id ?? document.activeElement?.tagName ?? "none");
+  ok("TK7-7 break p5a r1 M2, M3: Edit… over someone else's change says \"This task changed\" with Reload; Reload reads it (Low) and the next Save keeps both changes; after Done the task folds away and focus is on the panel's heading; fail: no second 409, focus never on the page body",
+    /changed/i.test(conflict ?? "") && reloadOffered === 1 && reloadedPriority === "LOW" && savedAfter === 1 && raced === `Raced edit ${tag} (mine)|LOW|3` && focusAfterDone === "record-tasks-h",
+    { conflict, reloadOffered, reloadedPriority, savedAfter, raced, focusAfterDone });
   ok("TK7: no page error", !errs.length, errs);
 } finally {
   await browser.close();

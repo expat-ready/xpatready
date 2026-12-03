@@ -4,10 +4,10 @@
 // others: themselves or Unassigned, PF-29b's rule); priority (Medium by default); an optional category with suggestions;
 // optional details (up to 5,000). The server's refusal of a field is said on that field, focus on it.
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, Input, Notice, Select, Textarea } from "@/components/ui/controls";
 import { staffApi, StaffApiError } from "../session";
-import { CATEGORY_SUGGESTIONS, dayWords, KEYS, parseDay, PRIORITIES, PRIORITY_WORDS, todayIn, zoneName, type Record0, type Task } from "./contract";
+import { CATEGORY_SUGGESTIONS, dayWords, KEYS, parseDay, parseTime, PRIORITIES, PRIORITY_WORDS, Task, todayIn, zoneName, type Record0 } from "./contract";
 import { peopleQuery, refusal } from "./task-panel";
 
 const TITLE_WORDS = "Write what needs doing (up to 200 characters)";
@@ -26,6 +26,9 @@ export function AddTaskDialog({ open, record, task, zone, me, keys, onClose, onS
   open: boolean; /** Add: the record the task goes on. */ record?: Record0; /** Edit: the task as read. */ task?: Task | null;
   /** The record's office zone (Add) or the task's (Edit), else mine. */ zone: string; me: string; keys: readonly string[];
   onClose: () => void; onSaved: (t: Task, said: string) => void; returnFocus?: () => HTMLElement | null }) {
+  // Break p5a r1 M2: the task as last read; Reload after a 409 reads it again here, so the next Save sends its new version.
+  const [base, setBase] = React.useState<Task | null>(task ?? null), [stale, setStale] = React.useState(false), qc = useQueryClient();
+  const sending = React.useRef(false);   // break p5a r1 m5: Enter while a save is on its way sends nothing more
   const editing = !!task, mayAssign = keys.includes(KEYS.assign);
   const people = useQuery(peopleQuery(open && !editing && mayAssign));
   const [f, setF] = React.useState<Form>(() => startOf(task ?? null, me, zone));
@@ -38,29 +41,30 @@ export function AddTaskDialog({ open, record, task, zone, me, keys, onClose, onS
     const e: Errors = {}, t = f.title.trim();
     if (!t || [...t].length > 200) e.title = TITLE_WORDS;
     if (f.day.trim() && !day) e.day = "A date such as 22 Nov or 2026-11-22";
-    if (f.time.trim() && !/^([01]\d|2[0-3]):[0-5]\d$/.test(f.time.trim())) e.time = "A time such as 17:30";
+    if (f.time.trim() && !parseTime(f.time)) e.time = "A time such as 17:30";
     if (f.time.trim() && !f.day.trim()) e.day = "Give the day this time is on";
     if ([...f.details].length > 5000) e.details = "Details: up to 5,000 characters";
     if ([...f.category.trim()].length > 40) e.category = "A category: up to 40 characters";
     return e;
   };
   const save = async () => {
+    if (sending.current) return;
     const e = check();
     setErrors(e); setSaid(null);
     const first = (Object.keys(e) as (keyof Form)[])[0];
     if (first) { focusOn(first); return; }
-    const due = day ? { date: day, time: f.time.trim() || null, zone } : null;
+    const due = day ? { date: day, time: parseTime(f.time), zone } : null;
     // p5a review r1 nit 1: Edit sends only what changed; nothing changed → no request, no new version.
-    const was = editing ? startOf(task!, me, zone) : null;
+    const was = editing ? startOf(base!, me, zone) : null;
     const changed = was ? {
       ...(f.title !== was.title ? { title: f.title } : {}), ...(f.details !== was.details ? { description: f.details || null } : {}),
       ...(f.category !== was.category ? { category: f.category || null } : {}), ...(f.priority !== was.priority ? { priority: f.priority } : {}),
-      ...(day !== parseDay(was.day, today) || f.time.trim() !== was.time ? { due } : {}) } : null;
+      ...(day !== parseDay(was.day, today) || parseTime(f.time) !== parseTime(was.time) ? { due } : {}) } : null;
     if (changed && !Object.keys(changed).length) { onClose(); return; }
-    setBusy(true);
+    setBusy(true); sending.current = true; setStale(false);
     try {
       const out = editing
-        ? await staffApi<Task>(`/platform/tasks/${encodeURIComponent(task!.id)}`, { method: "PATCH", json: { version: task!.version, ...changed } })
+        ? await staffApi<Task>(`/platform/tasks/${encodeURIComponent(base!.id)}`, { method: "PATCH", json: { version: base!.version, ...changed } })
         : await staffApi<Task>("/platform/tasks", { method: "POST", headers: { "Idempotency-Key": key.current },
             json: { host: record, title: f.title, description: f.details || null, category: f.category || null, due, priority: f.priority, assigneeStaffId: f.to || null } });
       onSaved(out, editing ? "Task changed." : "Task added.");
@@ -70,7 +74,16 @@ export function AddTaskDialog({ open, record, task, zone, me, keys, onClose, onS
       setErrors(mine);
       const at = (Object.keys(mine) as (keyof Form)[])[0];
       if (at) focusOn(at); else setSaid(refusal(err));
-    } finally { setBusy(false); }
+      if (err instanceof StaffApiError && err.status === 409) { setStale(true); void qc.invalidateQueries({ queryKey: ["pf", "tasks"] }); }
+    } finally { setBusy(false); sending.current = false; }
+  };
+  /** Reads the task as it is now; the form shows it, and the next Save sends its version. */
+  const reload = async () => {
+    try {
+      const fresh = Task.parse(await staffApi(`/platform/tasks/${encodeURIComponent(base!.id)}`));
+      setBase(fresh); setF(startOf(fresh, me, zone)); setErrors({}); setStale(false);
+      setSaid("Reloaded: this is the task as it is now. Make your change again."); focusOn("title");
+    } catch (err) { setSaid(refusal(err)); }
   };
   const who = editing ? [] : mayAssign ? (people.data ?? []).filter((p) => p.id !== me) : [];
   return (
@@ -78,7 +91,7 @@ export function AddTaskDialog({ open, record, task, zone, me, keys, onClose, onS
       description={editing ? undefined : "On this record. You can change it later."}
       footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button busy={busy} onClick={() => void save()} data-add-task-save>{editing ? "Save changes" : "Add task"}</Button></>}>
       <form className="flex flex-col gap-3" noValidate onSubmit={(e) => { e.preventDefault(); void save(); }} data-add-task>
-        {said ? <Notice tone="warn" title="Nothing changed"><span data-add-task-error>{said}</span></Notice> : null}
+        {said ? <Notice tone="warn" title="Nothing changed" action={stale && editing ? <Button variant="link" size="sm" onClick={() => void reload()} data-add-task-reload>Reload</Button> : undefined}><span data-add-task-error>{said}</span></Notice> : null}
         <Field label="What needs doing" error={errors.title}><Input value={f.title} onChange={set("title")} autoComplete="off" data-add-task-title /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex items-start gap-2">
