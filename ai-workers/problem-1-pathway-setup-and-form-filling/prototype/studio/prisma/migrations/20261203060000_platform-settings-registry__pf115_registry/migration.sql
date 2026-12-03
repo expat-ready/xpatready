@@ -35,6 +35,11 @@ ALTER TABLE "plat_setting_version" ADD CONSTRAINT "plat_setting_version_facts_se
   AND btrim("reason") <> '' AND char_length("reason") <= 500
   AND btrim("changed_by_name") <> '' AND char_length("changed_by_name") <= 200
   AND "changed_by" ~ '^(staff|seed):[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$');
+-- The registry's keys and each one's value shape (breaker m4: the service's zod schema checks the whole value; the database
+-- refuses an unknown key or a value of the wrong kind, so a write that skips the service cannot break every reader).
+ALTER TABLE "plat_setting_version" ADD CONSTRAINT "plat_setting_version_known_key" CHECK (
+  ("key" = 'staff.approved_email_domains' AND jsonb_typeof("value") = 'array' AND jsonb_array_length("value") >= 1)
+  OR ("key" = 'staff.auto_logout' AND jsonb_typeof("value") = 'object' AND "value" ?& ARRAY['idleMinutes', 'absoluteMinutes', 'mode']));
 
 -- Write-once: a version is never changed, deleted or truncated, by anyone (SA-12-17).
 CREATE FUNCTION plat_setting_version_kept() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $fn$
@@ -52,6 +57,11 @@ BEGIN
   SELECT max(v.version) INTO newest FROM plat_setting_version v WHERE v.key = NEW.key;
   IF NEW.version <> coalesce(newest, 0) + 1 THEN
     RAISE EXCEPTION 'plat_setting_version_next: version % of % is not the next one (newest is %)', NEW.version, NEW.key, coalesce(newest, 0) USING ERRCODE = 'check_violation';
+  END IF;
+  -- The database's own time, and only the go-live version is a seed's (breaker m4).
+  NEW.at := clock_timestamp();
+  IF NEW.changed_by LIKE 'seed:%' AND NEW.version <> 1 THEN
+    RAISE EXCEPTION 'plat_setting_version_next: only a go-live version (1) is written by a seed' USING ERRCODE = 'check_violation';
   END IF;
   IF NEW.revert_of IS NOT NULL AND NOT EXISTS (SELECT 1 FROM plat_setting_version v WHERE v.key = NEW.key AND v.version = NEW.revert_of) THEN
     RAISE EXCEPTION 'plat_setting_version_next: % has no version % to revert to', NEW.key, NEW.revert_of USING ERRCODE = 'check_violation';

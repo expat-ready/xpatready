@@ -11,8 +11,9 @@ import { HttpException, Inject, Injectable } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { Db } from "../../core.ts";
-import { FIELD_ERROR_STATUS, fieldsOf } from "../http/input.ts";
-import { forbidden, problem } from "../identity/keys.ts";
+import { FIELD_ERROR_STATUS, fieldsOf, plainIssue } from "../http/input.ts";
+import { forbidden, problem, unauthorized } from "../identity/keys.ts";
+import { lineText } from "../system-identity/guard.ts";
 import { REASON_MAX, type SystemStaffContext } from "../system-identity/keys.ts";
 import { SystemIdentity } from "../system-identity/service.ts";
 import type { CallLine } from "../system-identity/staff.ts";
@@ -42,7 +43,7 @@ export type PlatformSettingValue<K extends PlatformSettingKey> = z.output<(typeo
 
 const REASON = z.string({ error: "A reason is text." }).max(REASON_MAX * 4).optional();
 const ChangeBody = z.strictObject({ value: z.unknown(), reason: REASON });
-const RevertBody = z.strictObject({ version: z.number({ error: "A version number." }).int("A version number.").min(1, "A version number."), reason: REASON });
+const RevertBody = z.strictObject({ version: z.number({ error: "A version number." }).int("A version number.").min(1, "A version number.").max(2_147_483_647, "No such version."), reason: REASON });   // breaker m2: a database integer
 
 export type SettingVersionView = { version: number; value: unknown; changedBy: string; changedByName: string; at: string; reason: string; revertOf: number | null };
 type Tx = Prisma.TransactionClient;
@@ -50,7 +51,9 @@ type Row = { version: number; value: Prisma.JsonValue; changedBy: string; change
 const view = (r: Row): SettingVersionView => ({ version: r.version, value: r.value, changedBy: r.changedBy, changedByName: r.changedByName, at: r.at.toISOString(), reason: r.reason, revertOf: r.revertOf });
 const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getResponse() as { code?: unknown })?.code ?? `HTTP_${e.getStatus()}`) : "ERROR";
 const isKey = (k: string): k is PlatformSettingKey => Object.hasOwn(PLATFORM_SETTINGS, k);
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+/** The same value, whatever order the database gives an object's keys in (breaker m1). */
+const stable = (v: unknown): unknown => Array.isArray(v) ? v.map(stable) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stable((v as Record<string, unknown>)[k])])) : v;
+const same = (a: unknown, b: unknown) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
 
 /** One 422 naming every field that needs a change (the value's own, the reason), nothing written. */
 function refuseFields(fields: Record<string, string>): never {
@@ -77,7 +80,9 @@ export class PlatformSettingService {
     const rows = await this.db.platSettingVersion.findMany({ orderBy: [{ key: "asc" }, { version: "desc" }] });
     return { settings: (Object.keys(PLATFORM_SETTINGS) as PlatformSettingKey[]).map((key) => {
       const versions = rows.filter((r) => r.key === key).map(view);
-      return { key, name: PLATFORM_SETTINGS[key].name, version: versions[0]?.version ?? null, value: versions[0]?.value ?? null, versions, canChange: c.keys.includes(PLATFORM_CONFIG_MANAGE) };
+      // Breaker m4: a current value that fails its schema is shown flagged, never passed off as good.
+      const valid = versions.length ? PLATFORM_SETTINGS[key].schema.safeParse(versions[0].value).success : false;
+      return { key, name: PLATFORM_SETTINGS[key].name, version: versions[0]?.version ?? null, value: versions[0]?.value ?? null, valid, versions, canChange: c.keys.includes(PLATFORM_CONFIG_MANAGE) };
     }) };
   }
 
@@ -87,8 +92,9 @@ export class PlatformSettingService {
       const b = ChangeBody.safeParse(input), fields: Record<string, string> = b.success ? {} : fieldsOf(b.error);
       if (b.success) {
         // Parsed under its own name, so each field is named from `value` (value, value.0, value.idleMinutes).
-        const v = isKey(key) ? z.object({ value: PLATFORM_SETTINGS[key].schema }).safeParse({ value: b.data.value }) : null;
-        if (v && !v.success) Object.assign(fields, fieldsOf(v.error));
+        // Review n1: each field in the schema's own words (plainIssue keeps a message set on the schema; others get the one rule's).
+        const v = isKey(key) ? z.object({ value: PLATFORM_SETTINGS[key].schema }).safeParse({ value: b.data.value }, { error: plainIssue }) : null;
+        if (v && !v.success) for (const i of v.error.issues) { const k = i.path.map(String).join(".").slice(0, 64); if (!Object.hasOwn(fields, k) && Object.keys(fields).length < 20) fields[k] = i.message; }
         if (b.data.value === undefined) fields.value = "Give the new value.";
       }
       if (!line.reason && !fields.reason) fields.reason = `This needs a written reason (up to ${REASON_MAX} characters).`;
@@ -110,8 +116,10 @@ export class PlatformSettingService {
       const to = await tx.platSettingVersion.findUnique({ where: { key_version: { key, version: n } }, select: { value: true } });
       if (!to) problem(404, "Not found", `This setting has no version ${n}.`, { code: "VERSION_NOT_FOUND" });
       if (n === current.version) problem(409, "Nothing to change", `Version ${n} is already the setting's value. Nothing was saved.`, { code: "SAME_VALUE" });
-      // A value written under an older schema is checked again before it becomes the value.
-      const value = PLATFORM_SETTINGS[key as PlatformSettingKey].schema.parse(to!.value);
+      // A value written under an older schema is checked again before it becomes the value (breaker m3: in words, not a 500).
+      const checked = PLATFORM_SETTINGS[key as PlatformSettingKey].schema.safeParse(to!.value);
+      if (!checked.success) problem(409, "Cannot revert to this version", `Version ${n} no longer passes this setting's rules. Nothing was saved.`, { code: "VERSION_NOT_VALID" });
+      const value = checked.data;
       if (same(value, current.value)) problem(409, "Nothing to change", `Version ${n}'s value is already the setting's value. Nothing was saved.`, { code: "SAME_VALUE" });
       return { value, revertOf: n };
     });
@@ -123,15 +131,21 @@ export class PlatformSettingService {
       return await this.db.$transaction(async (tx) => {
         if (!isKey(key)) problem(404, "Not found", "No such platform setting.", { code: "SETTING_NOT_FOUND" });
         await tx.$executeRaw`select pg_advisory_xact_lock(hashtext('plat_setting_version'), hashtext(${key}))`;   // one change of a key at a time
+        // Breaker m5 (as PF-4s's staff.ts): the actor checked again under the lock: active, sessions not ended, still an Owner.
+        const me = await tx.platSystemStaff.findUnique({ where: { id: actor.staffId }, select: { status: true, sessionsEndedAt: true, grants: { where: { endedAt: null }, select: { roleCode: true } } } });
+        if (me?.status !== "ACTIVE" || (me.sessionsEndedAt && actor.authTime * 1000 <= me.sessionsEndedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
+        const roles = me.grants.map((g) => g.roleCode);
+        const held = roles.length ? await tx.platSystemRolePermission.count({ where: { roleCode: { in: roles }, permissionKey: PLATFORM_CONFIG_MANAGE } }) : 0;
+        if (!held) forbidden(`Your roles do not include the permission this needs (${PLATFORM_CONFIG_MANAGE}).`, "MISSING_PERMISSION");
         const cur = await tx.platSettingVersion.findFirst({ where: { key }, orderBy: { version: "desc" }, select: { version: true, value: true } });
         if (!cur) throw new Error(`PF-115: ${key} has no version`);
         const next = await decide(tx, cur);
         const row = await tx.platSettingVersion.create({ data: { key, version: cur.version + 1, value: next.value as Prisma.InputJsonValue, changedBy: `staff:${actor.staffId}`, changedByName: actor.name, reason: line.reason!, revertOf: next.revertOf } });
-        await this.identity.audit({ ...line, target: { ...line.target, setting: key, version: row.version, ...(next.revertOf ? { revertOf: next.revertOf } : {}), before: { version: cur.version, value: cur.value }, after: { version: row.version, value: next.value } }, outcome: "ALLOWED", code: null }, tx);
+        await this.identity.audit({ ...line, target: { ...line.target, setting: lineText(key, 200), version: row.version, ...(next.revertOf ? { revertOf: next.revertOf } : {}), before: { version: cur.version, value: cur.value }, after: { version: row.version, value: next.value } }, outcome: "ALLOWED", code: null }, tx);
         return { key, name: PLATFORM_SETTINGS[key].name, ...view(row) };
       });
     } catch (e) {
-      await this.identity.audit({ ...line, target: { ...line.target, setting: key }, outcome: "REFUSED", code: codeOf(e) });   // fail-closed: if it cannot be written, that error is the answer
+      await this.identity.audit({ ...line, target: { ...line.target, setting: lineText(key, 200) }, outcome: "REFUSED", code: codeOf(e) });   // fail-closed: if it cannot be written, that error is the answer
       throw e;
     }
   }

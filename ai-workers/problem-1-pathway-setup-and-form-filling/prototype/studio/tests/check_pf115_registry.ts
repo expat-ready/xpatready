@@ -189,21 +189,82 @@ try {
     rv.none.status === 404 && rv.current.status === 409 && field422(rv.noReason, "reason") && field422(rv.badVersion, "version") && rvStale.status === 401 && rvStale.body?.code === "STEP_UP_REQUIRED"
     && sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`) === "3", Object.fromEntries(Object.entries({ ...rv, rvStale }).map(([k, r]) => [k, [r.status, r.body?.code, r.body?.fields]])));
 
+  // --------------------------------- one line per call, from the service's own refusals too (review I3; breaker M1, m1-m3, m5)
+  const audited = async (f: () => Promise<{ status: number; body: any }>) => {
+    const n0 = Number(sql(`select count(*) from plat_system_audit`)), r = await f(), n = Number(sql(`select count(*) from plat_system_audit`)) - n0;
+    const got = n > 0 ? sql(`select string_agg(o, ',') from (select outcome || ':' || coalesce(code, '') as o from plat_system_audit order by at desc, id limit ${n}) x`) : "";
+    return { status: r.status, code: r.body?.code, lines: got, fields: r.body?.fields };
+  };
+  const ownerT3 = await tokenOf(OWNER);
+  const one = (r: { lines: string }, line: string) => r.lines === line;
+  const svc = {
+    field: await audited(() => call(base, "PUT", D, { token: ownerT3, body: { value: [], reason: "Sample" } })),
+    reason: await audited(() => call(base, "PUT", D, { token: ownerT3, body: { value: ["expatready.ca"] } })),
+    same: await audited(() => call(base, "PUT", D, { token: ownerT3, body: { value: ["expatready.com"], reason: "Sample" } })),
+    sameLogout: await audited(() => call(base, "PUT", L, { token: ownerT3, body: { value: { mode: "ENFORCED", absoluteMinutes: 600, idleMinutes: 30 }, reason: "Sample: the same, keys in another order" } })),
+    unknown: await audited(() => call(base, "PUT", "/api/system/platform-settings/staff.nothing", { token: ownerT3, body: { value: 1, reason: "Sample" } })),
+    nul: await audited(() => call(base, "PUT", "/api/system/platform-settings/staff.auto_logout%00", { token: ownerT3, body: { value: ["x.com"], reason: "Sample" } })),
+    nulRevert: await audited(() => call(base, "POST", "/api/system/platform-settings/%00/revert", { token: ownerT3, body: { version: 1, reason: "Sample" } })),
+    bigVersion: await audited(() => call(base, "POST", `${D}/revert`, { token: ownerT3, body: { version: 2147483648, reason: "Sample" } })),
+    noVersion: await audited(() => call(base, "POST", `${D}/revert`, { token: ownerT3, body: { version: 99, reason: "Sample" } })),
+    allowed: await audited(() => call(base, "PUT", D, { token: ownerT3, body: { value: ["expatready.com", "expatready.org"], reason: "Sample: one more" } })),
+  };
+  ok("PF-115 pass/fail (SA-12-27, review I3): each refusal of the service's own writes exactly one REFUSED line with its code (422 INVALID / REASON_REQUIRED, 409 SAME_VALUE also for auto-logout with its keys in another order, 404 for an unknown key or one with a NUL, 422 naming a version over the integer range, 404 a missing version); a change writes exactly one ALLOWED line and no REFUSED one",
+    svc.field.status === 422 && one(svc.field, "REFUSED:INVALID") && svc.reason.status === 422 && one(svc.reason, "REFUSED:REASON_REQUIRED")
+    && svc.same.status === 409 && one(svc.same, "REFUSED:SAME_VALUE") && svc.sameLogout.status === 409 && one(svc.sameLogout, "REFUSED:SAME_VALUE")
+    && svc.unknown.status === 404 && one(svc.unknown, "REFUSED:SETTING_NOT_FOUND") && svc.nul.status === 404 && one(svc.nul, "REFUSED:SETTING_NOT_FOUND") && svc.nulRevert.status === 404 && one(svc.nulRevert, "REFUSED:SETTING_NOT_FOUND")
+    && svc.bigVersion.status === 422 && typeof svc.bigVersion.fields?.version === "string" && one(svc.bigVersion, "REFUSED:INVALID") && svc.noVersion.status === 404 && one(svc.noVersion, "REFUSED:VERSION_NOT_FOUND")
+    && svc.allowed.status === 200 && one(svc.allowed, "ALLOWED:"), svc);
+  ok("PF-115 pass (review n1): a refused value is named in the schema's own words",
+    bad.empty.body?.fields?.value === "Keep at least one approved domain." && bad.dup.body?.fields?.value === "Each domain once." && /lower-case domain name/.test(bad.upper.body?.fields?.["value.0"] ?? "")
+    && lo.notBelow.body?.fields?.["value.idleMinutes"] === "The idle minutes are fewer than the absolute minutes.", { empty: bad.empty.body?.fields, upper: bad.upper.body?.fields, notBelow: lo.notBelow.body?.fields });
+  // Breaker m3: a stored version that no longer passes the schema (written past the service) is refused in words, never a 500;
+  // the list flags a current value that fails its schema.
+  const nBad = Number(sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`)) + 1;
+  sql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.auto_logout', ${nBad}, '{"idleMinutes": 0, "absoluteMinutes": 1, "mode": "OFF"}', 'staff:x', 'x', 'Sample: written past the service')`);
+  const flagged = await call(base, "GET", "/api/system/platform-settings", { token: ownerT3 });
+  const fixBack = await audited(() => call(base, "POST", `${L}/revert`, { token: ownerT3, body: { version: 1, reason: "Sample: back to go-live" } }));
+  const toBad = await audited(() => call(base, "POST", `${L}/revert`, { token: ownerT3, body: { version: nBad, reason: "Sample" } }));
+  ok("PF-115 fail (breaker m3, m4): the list flags a current value that fails its schema (valid false); reverting away from it works; reverting to it → 409 VERSION_NOT_VALID in words, one REFUSED line, nothing written",
+    flagged.body?.settings?.find((s: any) => s.key === "staff.auto_logout")?.valid === false && flagged.body?.settings?.find((s: any) => s.key === "staff.approved_email_domains")?.valid === true
+    && fixBack.status === 200 && one(fixBack, "ALLOWED:") && toBad.status === 409 && toBad.code === "VERSION_NOT_VALID" && one(toBad, "REFUSED:VERSION_NOT_VALID")
+    && sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`) === String(nBad + 1), { flagged: flagged.body?.settings?.map((s: any) => [s.key, s.valid]), fixBack, toBad });
+  // Breaker m5: the actor is checked again inside the change's transaction (a role ended, or the person deactivated, since the guard).
+  const OWNER2 = await staff("Owner2", ["platform-owner"]);
+  const ctx = { staffId: OWNER2, name: "Sample Owner2", email: "owner2.pf115@expatready.example", roles: ["platform-owner"], keys: ["system/platform-config:manage", "system/platform-config:view"], authTime: Math.floor(clock.now() / 1000), via: "local" as const };
+  const lineFor = { staff: { staffId: OWNER2, name: "Sample Owner2" }, method: "PUT", route: "/api/system/platform-settings/:key", target: { key: "staff.approved_email_domains" }, reason: "Sample: after the role ended", device: null };
+  sql(`update plat_system_role_grant set ended_at = now() where staff_id = '${OWNER2}'`);
+  const roleGone = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], reason: "x" }).then(() => "written", (e) => String((e as any)?.response?.code));
+  sql(`insert into plat_system_role_grant (id, staff_id, role_code) values (gen_random_uuid(), '${OWNER2}', 'platform-owner'); update plat_system_staff set status = 'DEACTIVATED' where id = '${OWNER2}'`);
+  const deactivated = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], reason: "x" }).then(() => "written", (e) => String((e as any)?.response?.code));
+  ok("PF-115 fail (breaker m5): an Owner whose role ended, or who was deactivated, after the guard let the call in is refused inside the transaction (MISSING_PERMISSION, SESSION_REVOKED); nothing written",
+    roleGone === "MISSING_PERMISSION" && deactivated === "SESSION_REVOKED" && !versions("staff.approved_email_domains").includes("expatready.net"), { roleGone, deactivated });
+
   // ------------------------------------------------------------------------------------- the database's rules
+  const keptBefore = versions("staff.approved_email_domains");
   ok("PF-115 fail (database, SA-12-17): a version is never updated, deleted or truncated (refused for the owner and for the app's role); the app's role cannot even ask",
     refusedBySql(`update plat_setting_version set value = '["evil.example"]' where version = 1`, /never changed or deleted/) && refusedBySql(`delete from plat_setting_version where version = 1`, /never changed or deleted/)
     && refusedBySql(`truncate plat_setting_version`, /never changed or deleted/) && refusedBySql(`update plat_setting_version set reason = 'x'`, /permission denied/, "xr_app") && refusedBySql(`delete from plat_setting_version`, /permission denied/, "xr_app")
-    && versions("staff.approved_email_domains").split(" | ").length === 3);
+    && versions("staff.approved_email_domains") === keptBefore);
+  const ins = (key: string, version: number, value: string, o: { by?: string; reason?: string; revertOf?: number } = {}) => `insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason${o.revertOf ? ", revert_of" : ""}) values (gen_random_uuid(), '${key}', ${version}, '${value}', '${o.by ?? "staff:x"}', 'x', '${o.reason ?? "x"}'${o.revertOf ? `, ${o.revertOf}` : ""})`;
+  const nextLogout = Number(sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`)) + 1;
+  const nextD = Number(sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`)) + 1;
+  const goodLogout = `{"idleMinutes": 60, "absoluteMinutes": 720, "mode": "ENFORCED"}`;
   ok("PF-115 fail (database): a version that skips or repeats a number, a revert_of with no such version, a blank reason or a bad key → refused",
-    refusedBySql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.auto_logout', 9, '{}', 'staff:x', 'x', 'x')`, /not the next one/)
-    && refusedBySql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.auto_logout', 2, '{}', 'staff:x', 'x', 'x')`, /not the next one|duplicate key/)
-    && refusedBySql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason, revert_of) values (gen_random_uuid(), 'staff.auto_logout', 3, '{}', 'staff:x', 'x', 'x', 2) ; insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason, revert_of) values (gen_random_uuid(), 'staff.new_one', 1, '{}', 'staff:x', 'x', 'x', 1)`, /facts_set|no version/)
-    && refusedBySql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.new_one', 1, '{}', 'staff:x', 'x', ' ')`, /facts_set/)
-    && refusedBySql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'Not A Key', 1, '{}', 'staff:x', 'x', 'x')`, /facts_set/));
+    refusedBySql(ins("staff.auto_logout", nextLogout + 5, goodLogout), /not the next one/) && refusedBySql(ins("staff.auto_logout", nextLogout - 1, goodLogout), /not the next one|duplicate key/)
+    && refusedBySql(ins("staff.auto_logout", nextLogout, goodLogout, { revertOf: 99 }), /facts_set|no version/)
+    && refusedBySql(ins("staff.auto_logout", nextLogout, goodLogout, { reason: " " }), /facts_set/) && refusedBySql(ins("Not A Key", 1, "[]"), /facts_set|known_key/));
+  ok("PF-115 fail (database, breaker m4): an unknown key, a value of the wrong kind (an object for the domains, an empty list, an auto-logout missing a field), or a seed's author above version 1 → refused",
+    refusedBySql(ins("staff.mfa_off", 1, "true"), /known_key/) && refusedBySql(ins("staff.approved_email_domains", nextD, `{"evil": true}`), /known_key/) && refusedBySql(ins("staff.approved_email_domains", nextD, "[]"), /known_key/)
+    && refusedBySql(ins("staff.auto_logout", nextLogout, `{"evil": true}`), /known_key/) && refusedBySql(ins("staff.auto_logout", nextLogout, goodLogout, { by: "seed:pf115" }), /only a go-live version/));
+  sql(`begin; ${ins("staff.auto_logout", nextLogout, goodLogout)}; commit`, "xr_app");
+  ok("PF-115 pass (database, breaker m4): the app's role with no firm set reads both settings and adds the next version; its time is the database's, whatever the insert says",
+    sql(`select count(distinct key) from plat_setting_version`, "xr_app") === "2" && sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`) === String(nextLogout)
+    && sql(`select (now() - at) < interval '1 minute' from plat_setting_version where key = 'staff.auto_logout' and version = ${nextLogout}`) === "t");
   const A = sql(`select id from platform_firm where key = 'sample-firm'`);
   ok("PF-115 fail (walls, SA-12-17 global only): inside a firm's session the registry reads nothing and refuses a write",
     sql(`begin; select set_config('app.firm_id', '${A}', true); select count(*) from plat_setting_version; commit`, "xr_app").split("\n").includes("0")
-    && refusedBySql(`begin; select set_config('app.firm_id', '${A}', true); insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.new_one', 1, '{}', 'staff:x', 'x', 'x'); commit`, /row-level security|plat_setting_no_firm/, "xr_app"));
+    && refusedBySql(`begin; select set_config('app.firm_id', '${A}', true); ${ins("staff.auto_logout", 1, goodLogout)}; commit`, /row-level security|plat_setting_no_firm/, "xr_app"));   // version 1: the firm sees no row, so only the wall refuses it
 
   // ------------------------------------------------------------------------------ the migration and its rollback
   const prior = all.filter((d) => d < NEW);

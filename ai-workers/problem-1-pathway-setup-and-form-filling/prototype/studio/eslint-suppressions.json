@@ -3313,7 +3313,7 @@
   },
   "tests/check_pf115_registry.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 4
+      "count": 10
     }
   },
   "tests/check_pf11c_close.ts": {
