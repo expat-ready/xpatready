@@ -35,11 +35,12 @@ const WHAT: Record<string, string> = {
   "retainer-declined": "A client declined a retainer",   // FO-5d (AG-5-68 r4)
   "note-mention": "You were mentioned in a note",   // CS-NT1 part 4 (AG-13-22); the case is the row's label
   "import-finished": "Your import finished",   // PF-10b part 2 (AG-18-22); the import is the row's label, its page says how it ended
+  "file-quarantined": "A file was removed as unsafe",   // PF-F3 part 4 (SA-8-36): the virus check quarantined a stored file; kept for the record, never served
 };
 /** What happened, from the kind; a kind this screen does not know yet reads "Something needs you" (never a blank row). */
 export const whatOf = (kind: string) => WHAT[kind] ?? "Something needs you";
 /** Item kinds that never have a page (a firm-wide notice): no "can no longer be opened" line for them (challenge m4). */
-const PAGELESS = new Set(["firm", "staff"]);
+const PAGELESS = new Set(["firm", "staff", "file"]);   // file: PF-F3 part 4 (a quarantined file is never opened)
 export const pageless = (i: NotificationItem) => PAGELESS.has(i.item.kind);
 
 /** "21 Nov, 09:00" in the person's zone; the zone itself is named once, in the heading line (BR-7). */
