@@ -92,6 +92,8 @@ export const InvoiceView = z.strictObject({
   writtenOffMinor: z.number().int(), dueMinor: z.number().int(), extraMinor: z.number().int(),
   /** FO-7w1: the invoice bills a retainer's "On signing" row (a deposit, AG-6-61): never a card pay link (P-567 (3)). */
   deposit: z.boolean(),
+  /** FO-7c part 2b: the processor's words for the last declined card on this invoice since its last payment (the staff read only). */
+  cardFailure: z.strictObject({ words: z.string(), code: z.string().nullable(), at: z.string() }).optional(),
 });
 export type InvoiceView = z.infer<typeof InvoiceView>;
 
@@ -166,6 +168,8 @@ export const MONEY_EVENT = {
   PAYMENT_SUCCEEDED: "payment.succeeded",
   /** A payment was refunded (AG-6-23 rule 9; FO-7b part 1c: offline refunds only, card refunds are FO-7c). */
   PAYMENT_REFUNDED: "payment.refunded",
+  /** A card was declined on an invoice's pay page (FO-7c part 2b; R1.57): the invoice stays unpaid. */
+  PAYMENT_FAILED: "payment.failed",
   /** What was still due on an issued invoice was written off (R1.96 part 1; AG-6-76 rule 9). */
   INVOICE_WRITTEN_OFF: "invoice.written_off",
 } as const;
@@ -174,8 +178,10 @@ const uuid = z.string().regex(UUID);
 export const InvoiceEventPayload = z.strictObject({ invoiceId: uuid, number: z.string(), personId: uuid.nullable(), companyId: uuid.nullable(), caseId: uuid.nullable(),
   currency: MoneyCurrency, subtotalMinor: z.number().int(), taxMinor: z.number().int(), totalMinor: z.number().int(), dueDate: z.string(), creditNoteId: uuid.optional() });
 export type InvoiceEventPayload = z.infer<typeof InvoiceEventPayload>;
-export const PaymentEventPayload = z.strictObject({ paymentId: uuid, externalId: z.string(), invoiceId: uuid, method: HandMethod, amountMinor: z.number().int(), currency: MoneyCurrency, receivedInto: ReceivedInto, receiptNumber: z.string() });
+export const PaymentEventPayload = z.strictObject({ paymentId: uuid, externalId: z.string(), invoiceId: uuid, method: HandMethod.or(z.literal("CARD")), amountMinor: z.number().int(), currency: MoneyCurrency, receivedInto: ReceivedInto, receiptNumber: z.string() });
 export type PaymentEventPayload = z.infer<typeof PaymentEventPayload>;
+/** payment.failed (FO-7c part 2b): ids, the figures and the processor's decline code only (no words, no card data). */
+export const PaymentFailedPayload = z.strictObject({ invoiceId: uuid, externalId: z.string(), amountMinor: z.number().int(), currency: MoneyCurrency, code: z.string().nullable() });
 
 // -------------------------------------------------------------------------------------------------------------- port
 /** The bill-to party another module asks about: a person or a company of the firm (exactly one). */

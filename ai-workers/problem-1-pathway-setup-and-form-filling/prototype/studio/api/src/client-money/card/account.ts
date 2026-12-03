@@ -23,7 +23,8 @@ import { SYSTEM_REPLY_TO } from "../../platform/identity/session/mail.ts";
 import { requireStepUp } from "../../platform/identity/session/step-up.ts";
 import { mailIn, mailReady } from "../../platform/messages/send/mail.ts";
 import { logPort } from "../../platform/observability/log.ts";
-import { RailAccountGone, RailSignatureError, type CardRail, type RailAccount, type RailEvent } from "./rail.ts";
+import type { CardPayments } from "./payments.ts";
+import { PAYMENT_EVENT_TYPES, RailAccountGone, RailSignatureError, type CardRail, type RailAccount, type RailEvent } from "./rail.ts";
 
 type Tx = Prisma.TransactionClient;
 export type AccountPorts = {
@@ -34,6 +35,8 @@ export type AccountPorts = {
   notReady?: string | null;
   /** The firm that holds a connected account, or null: the one read made before the firm is known (a narrow lookup). */
   firmOfAccount: (account: string) => Promise<string | null>;
+  /** FO-7c part 2b: records the payment events (card/payments.ts); without it a payment event is received and ignored. */
+  payments?: CardPayments | null;
 };
 export const RECEIPT_SERVICE = "stripe-connect";
 const ACTOR = "system:stripe-connect";
@@ -119,7 +122,8 @@ export class PaymentAccounts {
       if (e instanceof SyntaxError || (e as { name?: string }).name === "ZodError") throw problem(400, "NOT_AN_EVENT", "Not an event", "The body is not an account event.");
       throw e;
     }
-    if (!HANDLED.has(ev.type) || !ev.account) return { received: true };
+    const payment = PAYMENT_EVENT_TYPES.has(ev.type) && !!this.ports.payments;
+    if ((!HANDLED.has(ev.type) && !payment) || !ev.account) return { received: true };
     const firmId = await this.ports.firmOfAccount(ev.account);
     if (!firmId) { logPort.info("payment_account_event_unmatched", { eventId: ev.id }); return { received: true }; }
     return withFirm(firmId, () => this.handle(firmId, ev as RailEvent & { account: string }));
@@ -132,7 +136,9 @@ export class PaymentAccounts {
       await this.lock(tx, firmId);
       const stored = await tx.webhookReceipt.createMany({ data: [{ service: RECEIPT_SERVICE, eventId: ev.id, firmId }], skipDuplicates: true });
       if (stored.count === 0) return { received: true, duplicate: true };
-      const outcome = await this.apply(tx, firmId, ev, after);
+      // FO-7c part 2b: a payment event (checkout.session.completed, payment_intent.succeeded / .payment_failed) is recorded
+      // by card/payments.ts in this same transaction, with this receipt: a failure rolls both back, so the retry handles it.
+      const outcome = PAYMENT_EVENT_TYPES.has(ev.type) && this.ports.payments ? await this.ports.payments.onEvent(tx, firmId, ev, after) : await this.apply(tx, firmId, ev, after);
       await tx.webhookReceipt.updateMany({ where: firmScope(firmId, { service: RECEIPT_SERVICE, eventId: ev.id }), data: { handledAt: this.ports.clock.now(), outcome: `${ev.type}: ${outcome}`.slice(0, 200) } });
       return { received: true };
     }, { timeout: 30_000 });
