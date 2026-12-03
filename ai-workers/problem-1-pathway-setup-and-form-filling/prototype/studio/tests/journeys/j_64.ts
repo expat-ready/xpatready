@@ -128,8 +128,8 @@ try {
   ok("R1.64 W1: back online it says \"Resumed, N%\" with N > 0, then finishes (no refusal)", resumed.length > 0 && resumed[0] > 0 && !w1.refused && w1.seen.indexOf(w1.seen.find((s) => s.endsWith("Upload paused: reconnecting"))!) < w1.seen.findIndex((s) => /Resumed/.test(s)), { seen: w1.seen.slice(-6), refused: w1.refused });
   const listed = w1.page.locator(`[data-other-documents="${person}"] [data-other-document][data-current]`).filter({ hasText: "invitation-letter.pdf" });
   const isListed = await listed.waitFor({ timeout: 30_000 }).then(() => true, () => false);
-  const stored = rawSql(`select id || '|' || sha256 || '|' || path from case_document where subject_id = '${person}' and document_type = 'letter_of_invitation' and current`).split("|");
-  const onDisk = stored[2] ? join(VAR, "workspaces", "demo", stored[2]) : "";
+  const stored = rawSql(`select id || '|' || sha256 || '|' || firm_id || '/' || storage_key from case_document where subject_id = '${person}' and document_type = 'letter_of_invitation' and current`).split("|");
+  const onDisk = stored[2] ? join(VAR, "front-office-files", stored[2]) : "";   // CS-D1 part 1: the rail's own key in FilesPort
   ok("R1.64 W1: the document is listed on the panel; the stored sha256 is the original's (database and the file kept)",
     isListed && stored[1] === sha(doc1) && !!onDisk && existsSync(onDisk) && sha(readFileSync(onDisk)) === sha(doc1), { isListed, stored: stored.slice(0, 2) });
   await w1.page.locator(`[data-other-documents="${person}"]`).screenshot({ path: join(SHOTS, "w1-1440-listed.png") });
