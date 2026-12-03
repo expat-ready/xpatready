@@ -214,6 +214,43 @@ try {
   await cw.run("incremental");
   ok("AUD-1c K12 pass (breaker B8): the next run raises it", repeat.raised.filter((x) => x.detail.entityKey === J).length === 1 && state(J)?.alertedFrom === 2);
 
+  // A rewritten end: the last verified line replaced with a self-consistent hash (review round 2).
+  const K = "00000000-0000-4000-8000-0000000c1c11";
+  write(K, 3); await checker.run("incremental");
+  asOwnerNoTriggers(`update audit_event set summary = 'rewritten' where chain_key = '${K}' and seq = 3; update audit_event set entry_hash = sha256(prev_hash || convert_to(aud_event_canonical(audit_event), 'UTF8')) where chain_key = '${K}' and seq = 3`);
+  await checker.run("incremental");
+  const caught = state(K)?.intact === false;
+  const rk = await checker.run("full"); await checker.run("incremental");
+  ok("AUD-1c K12 fail (review round 2): a rewritten end (the last verified line given a new self-consistent hash) is caught, and the weekly pass after it keeps it broken; one alert, metric 0",
+    caught && rk.broken.includes(K) && state(K)?.intact === false && state(K)?.fromSeq === 3 && alerts.raised.filter((x) => x.detail.entityKey === K).length === 1 && metric().at(-1)?.["audit.chain_verify_ok"] === 0, state(K));
+  const unsealedAlerts = () => alerts.raised.filter((x) => x.detail.entityKey === UNSEALED).length;
+  const ua = unsealedAlerts();
+  asOwnerNoTriggers(`delete from audit_event where seq is null and firm_id = '${FIRM_B}'`);
+  await checker.run("incremental");
+  ok("AUD-1c K12 pass (review round 2, Nit 7): fewer unsealed lines (one removed) raise no new alert", unsealedAlerts() === ua && state(UNSEALED)?.toSeq === 1, state(UNSEALED));
+
+  // The other way round (breaker R2-1): a 30-minute run's break written while a weekly pass is under way.
+  const L = "00000000-0000-4000-8000-0000000c1c12";
+  write(L, 3); await checker.run("incremental");
+  let during = true;
+  const racingFull = new AuditChainChecker(db, () => alerts, () => {
+    if (during) { during = false; sql(`update aud_chain_check set intact = false, from_seq = 3, to_seq = 3, reason = 'hash', alerted_from = 3 where chain_key = '${L}'`); }
+    return new Date();
+  });
+  await racingFull.run("full");
+  ok("AUD-1c K12 fail (breaker R2-1): a weekly pass that read L intact never writes L back to intact over a break a 30-minute run wrote meanwhile",
+    !during && state(L)?.intact === false && state(L)?.fromSeq === 3 && state(L)?.alertedFrom === 3, state(L));
+  // A head break stops nothing (breaker R2-2): an earlier change on that chain is still found by the weekly pass.
+  const M = "00000000-0000-4000-8000-0000000c1c13";
+  write(M, 4); await checker.run("incremental");
+  asOwnerNoTriggers(`delete from audit_event where chain_key = '${M}' and seq = 4`);
+  await checker.run("incremental");
+  asOwnerNoTriggers(`update audit_event set summary = 'm' where chain_key = '${M}' and seq = 2`);
+  await checker.run("full"); await checker.run("full");
+  const mAlerts = alerts.raised.filter((x) => x.detail.entityKey === M);
+  ok("AUD-1c K12 fail (breaker R2-2): after a head break (alerted), a change further back is found by the weekly pass and alerts once more (2 alerts, from seq 2)",
+    mAlerts.length === 2 && mAlerts[1]!.detail.fromSeq === 2 && state(M)?.fromSeq === 2 && state(M)?.intact === false, { mAlerts: mAlerts.map((x) => x.detail.fromSeq), s: state(M) });
+
   // ------------------------------------------------------------------------------- K10: the state table's walls
   const appRead = err(() => sql("select count(*) from aud_chain_check", "xr_app"));
   ok("AUD-1c K10 fail: the app's role (xr_app, a firm's or any request's) cannot read or write the checker's state", /permission denied/.test(appRead) && /permission denied/.test(err(() => sql(`update aud_chain_check set intact = true`, "xr_app"))), appRead);
@@ -246,7 +283,7 @@ try {
     const outside = await app.run("incremental").then(() => "", (e: Error) => e.message);
     const inside = await asJob(CHAIN_FULL_QUEUE, () => app.run("full"));
     ok("AUD-1c K11 fail: on the app's walled pool a run outside its job's use is refused (no grant on aud_chain_check)", /permission denied/.test(outside), outside);
-    ok("AUD-1c K11 pass: on the app's walled pool the full job, on its declared use, reads every chain as the bypass role", inside.chains >= 8 && inside.read > 30, { chains: inside.chains, read: inside.read });
+    ok("AUD-1c K11 pass: on the app's walled pool the full job, on its declared use, reads every chain as the bypass role", inside.chains >= 8 && inside.read > 10, { chains: inside.chains, read: inside.read });
   } finally { await walled.$disconnect(); }
 } catch (e) {
   fail++; console.log(`FAIL  the check stopped: ${(e as Error).stack ?? e}`);

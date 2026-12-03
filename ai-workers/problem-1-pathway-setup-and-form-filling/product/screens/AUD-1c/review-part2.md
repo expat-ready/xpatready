@@ -149,3 +149,62 @@
   removes them. Harmless today. Prune them, or name them in the register.
 
 Reviewer: Changes ec46ca44424151766e8b1134a7da7931db221612
+
+## Round 2 (diff only: `git diff ec46ca444..9e4cfc1de`)
+
+**1 Important (Important 2, still open in part), 1 Nit, 0 Pre-existing**
+
+* What I ran:
+  * `tsx studio/tests/check_aud1c_checker.ts` on a worktree of `9e4cfc1de`: 39 passed, 0 failed.
+  * My probe script again (session scratchpad, not committed; scratch database dropped).
+* I read only this diff. The breaker's B1, B4, B5, B7 and B8 changes are inside it, and I found nothing wrong in them.
+  * B4: an incremental intact save is guarded on the row it started from.
+  * B5: a chain that throws is caught one chain at a time, and the metric reads 0.
+  * B8: an alert the adapter did not raise undoes its claim.
+
+### Round 1 findings
+* **Important 1: fixed (root cause).**
+  * `checker.ts` now reads `alerted_from`. An incremental run raises a stored break that has not been alerted yet,
+    through the same conditional claim.
+  * K8 retries with `run("incremental")` and fails on `ec46ca444`.
+* **Important 2: fixed for a cut end; still open for a rewritten tail.**
+  * The anchor read now runs in both modes, and a `head` break never heals. K5 has the "cut just before the weekly pass"
+    case and the "never heals" case.
+  * The anchor read at `checker.ts:115` still runs only when `st.intact`. A rewritten tail is caught by the anchor (a
+    self-consistent new hash at `last_seq`), but the next full pass verifies the rewritten chain from seq 1. It finds the
+    chain self-consistent, saves it intact and clears the range and `alerted_from`.
+  * The round-1 text named this half: "whose hash at `st.lastSeq` differs from `st.lastHash` is a break".
+  * Probe at `9e4cfc1de`. Firm A's seq 3 was changed and its `entry_hash` recomputed as the owner with the triggers off:
+    ```
+    R1 incremental after rewrite: broken [A] state false 3 3 hash 3 alerts 1
+    R2 next weekly pass: broken [] state true 3 - - - metric ok true
+    R3 rewrite just before weekly: state false 3 3 hash 3
+    R4 the weekly after: state true 3 - - - alerts B 1
+    ```
+  * So the alert is raised once, as before. One week later the checker's state and the metric say the forged chain is
+    intact. That state is what the integrity read and the AUD-4s-i pill will show.
+  * Bug class: the state forgets its anchor (the same cause as round 1's Important 2).
+  * **Fix:** for a chain that is not a Sample chain, compare the anchor whether or not `st.intact`. A broken save never
+    moves `last_seq` or `last_hash`, so they stay the last verified line.
+    * In a full pass, keep the chain broken when the anchor still differs, instead of letting the pass from seq 1 heal it.
+    * Add K5's "rewritten tail never heals" pass case. It fails on this head.
+* **Important 3: fixed (root cause).**
+  * A `sample:` chain whose workspace row is gone is left out.
+  * K6's leftover case covers it: a gone workspace, no seq 1, no break, no state row.
+  * A changed line on a live Sample chain still alerts (K6 fail).
+* **Nit 4: fixed.** The comments now say the alarm is not on main yet.
+* **Nit 5: fixed.** K11 runs on the walled pool: refused outside the job's use, works under `asJob`.
+* **Nit 6: fixed.** 'unsealed' is claimed by its count, and K7's second batch alerts again.
+
+### New in this diff
+7. **Nit:** `checker.ts:98`. Claiming 'unsealed' by its count also re-alerts when the count goes down. A demo reset may
+   delete unsealed Sample lines while others remain, and that raises a second `audit_chain_break` for nothing new.
+   * Bug class: deduplication on a value that is not monotonic.
+   * Fix: re-alert only when the count rises, e.g. `WHERE alerted_from IS NULL OR alerted_from < count`.
+
+### Verdict
+* After round 2 one Important stays open: the second half of Important 2. Under REVIEW.md §6 that is a Block, and the tech
+  lead decides.
+* The fix is one condition plus one test. A third round on that diff needs the tech lead's `Lead allows round 3:` line.
+
+Reviewer: Block 9e4cfc1de480b095aa542f9f42e9723a1b465cf6

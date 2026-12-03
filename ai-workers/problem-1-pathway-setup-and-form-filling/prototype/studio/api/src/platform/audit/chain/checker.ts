@@ -4,7 +4,8 @@
 //    lines written since. Before it reads on, it reads the line it stopped at once more (the anchor): a line that is
 //    gone, whose stored hash changed or whose content no longer gives its hash is a break from there. A chain whose head went back below the anchor is a break too.
 //  * Weekly, a full pass: the same anchor read first, then every chain from seq 1, so a change to a line an earlier run
-//    already verified is found. A firm's chain and 'platform' never restart: lines cut from the end ('head') stay a break.
+//    already verified is found. A firm's chain and 'platform' never restart and a break there never heals; the weekly
+//    pass moves it only to an earlier seq, which alerts again.
 //  * A Sample demo chain (sample:<workspace>) restarts when the demo reset removes its lines (P-571 (1)): its anchor gone
 //    or changed starts it again from seq 1, never a break. A Sample chain whose demo workspace row is gone is left out
 //    (the reset's leftovers: a writer racing the reset can leave one line there with no seq 1; the next sweep removes it).
@@ -38,7 +39,7 @@ export const UNSEALED = "unsealed";
 
 export type ChainCheckMode = "incremental" | "full";
 type Reason = "gap" | "link" | "hash" | "head" | "unsealed";
-type State = { chainKey: string; lastSeq: bigint; lastHash: Uint8Array; intact: boolean; fromSeq: bigint | null; toSeq: bigint | null; reason: string | null; alertedFrom: bigint | null };
+type State = { chainKey: string; lastSeq: bigint; lastHash: Uint8Array; intact: boolean; fromSeq: bigint | null; toSeq: bigint | null; reason: string | null; alertedFrom: bigint | null; version: string };
 type Outcome = { intact: true; lastSeq: bigint; lastHash: Buffer; read: number } | { intact: false; lastSeq: bigint; lastHash: Buffer; read: number; fromSeq: bigint; toSeq: bigint; reason: Reason };
 
 export type ChainCheckResult = {
@@ -61,7 +62,7 @@ export class AuditChainChecker {
   async run(mode: ChainCheckMode): Promise<ChainCheckResult> {
     await this.db.$transaction(async (tx) => { await touchPlatform(tx); });   // the run's one firm-less line (it reads every firm's lines)
     const states = new Map((await this.db.$queryRaw<State[]>`
-      SELECT "chain_key" AS "chainKey", "last_seq" AS "lastSeq", "last_hash" AS "lastHash", "intact", "from_seq" AS "fromSeq", "to_seq" AS "toSeq", "reason", "alerted_from" AS "alertedFrom"
+      SELECT "chain_key" AS "chainKey", "last_seq" AS "lastSeq", "last_hash" AS "lastHash", "intact", "from_seq" AS "fromSeq", "to_seq" AS "toSeq", "reason", "alerted_from" AS "alertedFrom", "xmin"::text AS "version"
         FROM "aud_chain_check"`).map((s) => [s.chainKey, s]));
     const gone = new Set((await this.db.$queryRaw<{ k: string }[]>`
       SELECT DISTINCT e."chain_key" AS k FROM "audit_event" e
@@ -105,8 +106,15 @@ export class AuditChainChecker {
   private async check(key: string, mode: ChainCheckMode, st: State | undefined): Promise<Outcome> {
     if (!st || st.lastSeq === 0n) return outcome(await verifyChain(this.db, key));
     const sample = key.startsWith("sample:");
-    // A cut end never heals on a firm's chain or 'platform' (lines are never re-inserted under old numbers by the app).
-    if (!st.intact && st.reason === "head" && !sample) return { intact: false, read: 0, lastSeq: st.lastSeq, lastHash: Buffer.from(st.lastHash), fromSeq: st.fromSeq!, toSeq: st.toSeq!, reason: "head" };
+    // A break never heals on a firm's chain or 'platform': the trail is insert-only, so a break is tampering, and a
+    // chain made to look whole again (a cut end refilled, a rewritten end) stays broken (review round 2, breaker R2-3).
+    // The weekly pass still reads it whole for a break further back, which alerts in its own right (breaker R2-2).
+    if (!st.intact && !sample) {
+      const kept: Outcome = { intact: false, read: 0, lastSeq: st.lastSeq, lastHash: Buffer.from(st.lastHash), fromSeq: st.fromSeq!, toSeq: st.toSeq!, reason: st.reason as Reason };
+      if (mode !== "full") return kept;
+      const v = await verifyChain(this.db, key);
+      return !v.intact && v.fromSeq! < st.fromSeq! ? outcome(v) : { ...kept, read: v.read };
+    }
     // The anchor: the line this chain's last run stopped at, its stored hash and its hash recomputed from the line.
     const [anchor] = await this.db.$queryRaw<{ entry_hash: Uint8Array; ok: boolean }[]>`
       SELECT e."entry_hash", e."entry_hash" = sha256(e."prev_hash" || convert_to(aud_event_canonical(e), 'UTF8')) AS ok
@@ -129,22 +137,18 @@ export class AuditChainChecker {
   }
 
   /** Writes the chain's state. Intact: where the next run starts, and the break and its alert cleared. Broken: the range
-   *  and reason; the last good seq is kept as it was, and alerted_from is left for alertOnce. A 30-minute run writes
-   *  "intact" only over the row it started from (intact, the same last seq): a full pass or another run that wrote a
-   *  break meanwhile is never overwritten (breaker B4). */
+   *  and reason; the last good seq is kept as it was, and alerted_from is left for alertOnce. */
   private async save(key: string, o: Outcome, mode: ChainCheckMode, st: State | undefined) {
     const at = this.now(), full = mode === "full" ? at : null;
-    if (o.intact && mode === "incremental") await this.db.$executeRaw`
-      INSERT INTO "aud_chain_check" ("chain_key", "last_seq", "last_hash", "intact", "checked_at")
-      VALUES (${key}, ${o.lastSeq}, ${o.lastHash}, true, ${at})
-      ON CONFLICT ("chain_key") DO UPDATE SET "last_seq" = EXCLUDED."last_seq", "last_hash" = EXCLUDED."last_hash", "checked_at" = EXCLUDED."checked_at"
-       WHERE "aud_chain_check"."intact" AND ${st !== undefined && st.intact} AND "aud_chain_check"."last_seq" = ${st?.lastSeq ?? -1n}`;
-    else if (o.intact) await this.db.$executeRaw`
+    // Intact is written only over the row as this run read it (its row version, xmin): a break another run wrote
+    // meanwhile, either way round, is never cleared (breaker B4, R2-1). A row new since the read is left too.
+    if (o.intact) await this.db.$executeRaw`
       INSERT INTO "aud_chain_check" ("chain_key", "last_seq", "last_hash", "intact", "checked_at", "full_at")
       VALUES (${key}, ${o.lastSeq}, ${o.lastHash}, true, ${at}, ${full})
       ON CONFLICT ("chain_key") DO UPDATE SET "last_seq" = EXCLUDED."last_seq", "last_hash" = EXCLUDED."last_hash", "intact" = true,
         "from_seq" = NULL, "to_seq" = NULL, "reason" = NULL, "alerted_from" = NULL, "checked_at" = EXCLUDED."checked_at",
-        "full_at" = coalesce(EXCLUDED."full_at", "aud_chain_check"."full_at")`;
+        "full_at" = coalesce(EXCLUDED."full_at", "aud_chain_check"."full_at")
+       WHERE "aud_chain_check"."xmin"::text = ${st?.version ?? ""}`;
     else await this.db.$executeRaw`
       INSERT INTO "aud_chain_check" ("chain_key", "last_seq", "last_hash", "intact", "from_seq", "to_seq", "reason", "checked_at", "full_at")
       VALUES (${key}, ${o.lastSeq < 0n ? 0n : o.lastSeq}, ${o.lastHash}, false, ${o.fromSeq}, ${o.toSeq}, ${o.reason}, ${at}, ${full})
@@ -154,7 +158,10 @@ export class AuditChainChecker {
 
   /** One alert per break: the run whose UPDATE claims this break's first seq raises it; any other finds it claimed. */
   private async alertOnce(key: string, o: Extract<Outcome, { intact: false }>): Promise<boolean> {
-    const won = await this.db.$executeRaw`UPDATE "aud_chain_check" SET "alerted_from" = ${o.fromSeq}
+    // Unsealed lines are claimed by their count, and alert again only when it rises (review round 2, Nit 7).
+    const won = key === UNSEALED
+      ? await this.db.$executeRaw`UPDATE "aud_chain_check" SET "alerted_from" = ${o.fromSeq} WHERE "chain_key" = ${key} AND ("alerted_from" IS NULL OR "alerted_from" < ${o.fromSeq})`
+      : await this.db.$executeRaw`UPDATE "aud_chain_check" SET "alerted_from" = ${o.fromSeq}
       WHERE "chain_key" = ${key} AND "alerted_from" IS DISTINCT FROM ${o.fromSeq}`;
     if (won !== 1) return false;
     let raised: boolean;

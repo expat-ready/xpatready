@@ -38,3 +38,40 @@ Breaker, 3 Dec 2026, against `ec46ca44424151766e8b1134a7da7931db221612` (studio 
 - A plain demo reset between runs (the new chain shorter or longer) restarts the Sample chain with no alert. Unsealed lines alert once over several runs.
 
 Breaker: Changes ec46ca44424151766e8b1134a7da7931db221612
+
+## Round 2: `9e4cfc1de480b095aa542f9f42e9723a1b465cf6`
+
+I ran the same scripts again, plus `/tmp/claude-0/breaker/f.mts`, on a new scratch database (`xr_breaker_aud1c2r2_*`, dropped at the end).
+
+**Fixed and held**
+- **B1:** a firm chain with every line deleted is now a `head` break from seq 1, with one alert. Moving a firm's lines under a gone `sample:<uuid>` key gives the same result, so the gone-workspace filter hides no firm chain.
+- **B2, truncation:** a truncation reached first by the full pass is a `head` break with one alert, and it stays broken.
+- **B2, rewrite:** a recomputed rewrite reached first by the full pass is a `hash` break at the anchor.
+- **B3:** after a failed alert, the next incremental run raises it, once.
+- **B4:** 20 out of 20 `full || incremental` races kept the break, with one alert.
+- **B5:** a bad key is caught per chain, the run goes on, and the metric is 0.
+- **B7:** a seq above 2^53 alerts once, capped.
+- **B8:** with `LogAlerts` on a fake clock, the earlier break is paged after the 5-minute repeat window (pages for seq 8, then seq 2).
+
+**R2-1 (Major). B4 is fixed in one direction only. A full pass still writes intact over an incremental run's newer break.** Only the incremental run's intact upsert is conditional; the full pass's intact upsert (`checker.ts:142-147`) is not.
+- Repro: I hooked the full pass right after it read firm f whole. At that point I changed seq 5 (the anchor) and ran an incremental run. That run saved `hash` at 5 and alerted.
+- The full pass then saved what it had read before: intact, with `from_seq` and `alerted_from` cleared. The metric went back to 1.
+- The next incremental run found the anchor changed and alerted again. Result: 2 alerts for one break, and the break was hidden in between.
+- This needs a tamper while the full pass is reading that chain, with an incremental run in that same window (the 03:17 full pass overlapping the 03:30 run).
+
+**R2-2 (Major). A `head` break that never heals stops the rest of the chain being checked again.** Repro: delete the last line of a 6-line firm chain. The incremental run alerts `head` 6. Then:
+- change seq 2,
+- append 2 lines and change the new seq 7,
+- run full, incremental, full.
+
+Actual: still only `head` 6, with 1 alert. The incremental run skips a known break, and the full pass returns early at `checker.ts:109` without reading anything. So nothing written to, or changed in, that firm's chain after its first truncation is ever checked again. For the other reasons (`hash`, `gap`, `link`), the full pass still rereads from seq 1 and alerts a new break further back.
+
+**R2-3 (Minor, rest of B2). An alerted `hash` break at the anchor still heals.** The full pass reads the anchor only when the row is intact (`checker.ts:115`). Repro: change seq 3, recompute the hashes through the head, and run incremental. It reports `hash` 5 with one alert. The next full pass then verifies the rewritten chain from seq 1 as intact, clears the break, and the metric goes back to 1. The later incremental runs accept the forged hash as their anchor. The page was sent once, but the stored record of it is gone.
+
+**R2-4 (Minor). A chain that cannot be checked is never alerted.** A line re-keyed to `Poison` is counted broken and logs `audit_chain_check_failed`, but raises no `audit_chain_break`. The only signal is the metric at 0, and its alarm (PF-23c, the cloud log alarms) is not built.
+
+**R2-5 (Minor). The unsealed alert is now claimed by its count, so a lower count pages again.** Unsealed counts of 2, then 1, then 2 raised 3 alerts (`checker.ts:98`). For example, the demo reset deleting one unsealed demo line pages again.
+
+B6, B9 and B10 are unchanged; the Lead accepted them as known limits.
+
+Breaker: Changes 9e4cfc1de480b095aa542f9f42e9723a1b465cf6
