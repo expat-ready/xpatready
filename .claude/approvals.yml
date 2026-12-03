@@ -18,10 +18,11 @@
 #     verdict is `claude: blocks` (with no `seats` beside it: no number of approvals lifts a block, and Approvals
 #     refuses the key there), so the check itself FAILS on a risky-path PR until Claude Code Review passes (the
 #     override then approves), and PASSES on a routine PR (the catch-all approves). .mergify.yml queues a PR on
-#     `check-success = Claude Approvals` (or the label "review: approved", set by a person, as the emergency
-#     alternative) together with a green `ci`. Before the switch the base verdict was `claude: comments`: the check
-#     passed on a risky PR whose Code Review failed and only Claude's approving review was withheld, so a condition
-#     on the check alone would not have held it.
+#     `check-success = Claude Approvals` together with a green `ci` and `pr-rules`, for a head in this repository
+#     only; no label queues a PR (the emergency route is the founder merging by hand). Before the switch the base
+#     verdict was `claude: comments`: the check passed on a risky PR whose Code Review failed and only Claude's
+#     approving review was withheld, so a condition on the check alone would not have held it;
+#     check-approvals-policy.sh (A5, A8) now refuses `comments` on a risky rule.
 #   * Risky globs name folders too (`**/*word*/**`): `*` stays in one folder, so `**/*word*` matches file names only.
 #   * reuse (LR-148): none, on purpose. `reuse` keeps only people's approvals (seats) and the answers of classifiers a
 #     rule reads (approvals-policy, `reuse`). The catch-all has seats 0 and reads none, so it has nothing to keep, and

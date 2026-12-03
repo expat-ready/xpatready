@@ -6,6 +6,7 @@
 .github/workflows/deploy-synth.yml
 .github/workflows/item-proof.yml
 .github/workflows/nightly.yml
+.github/workflows/pr-rules.yml
 .github/workflows/pr-suites.yml
 .github/workflows/safety.yml
 .github/workflows/skeleton.yml

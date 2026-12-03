@@ -17,12 +17,12 @@ This page is for anyone, person or agent, who wants to change this repository. I
 - Builders never edit `STATE.md`, `DECISIONS.md` or `qa/CAPABILITIES.md`: status goes in the PR body.
 
 ## 3. The checks on your PR
-GitHub requires one check, `ci`. Since the switch (3 Dec 2026) the merge queue needs `ci` and the check `Claude Approvals` (posted by Claude's GitHub app from [`.claude/approvals.yml`](.claude/approvals.yml): routine changes pass, a change on a risky path fails until Claude Code Review passes), plus `xfa-engine` and `skeleton` where their files change. The earlier custom gate (PR-rules, queue-fresh, the label scripts) is removed; git tag `history/lab-2026-12` has it.
+GitHub requires one check, `ci`. Since the switch (3 Dec 2026) the merge queue takes a PR whose head is a branch of this repository when three checks are green: `ci`, `pr-rules` and `Claude Approvals` (posted by Claude's GitHub app from [`.claude/approvals.yml`](.claude/approvals.yml): routine changes pass, a change on a risky path fails until Claude Code Review passes), plus `xfa-engine` and `skeleton` where their files change. The rest of the earlier custom gate (queue-fresh, the product brake, the label scripts) is removed; git tag `history/lab-2026-12` has it.
 
 | Check | What it asks | Where it is defined |
 |---|---|---|
 | `ci` | every suite your change can affect, and the push guard: no `sources/`, `code/`, `archive/`, PDFs, databases, logs, secrets or personal names | [`ci.yml`](.github/workflows/ci.yml), [`push-guard.sh`](ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/push-guard.sh), [`.githooks/pre-push`](.githooks/pre-push) |
-| `ci`, job `pr-checks` | a `STANDARDS §1:` line for a new package; no personal name in the title or body (AGENTS rule 5); a STATE or RULES row it removes is word for word in another record (P-188) | [`ci.yml`](.github/workflows/ci.yml) |
+| `pr-rules` | a `STANDARDS §1:` line for a new package; no personal name in the title or body (AGENTS rule 5); a STATE or RULES row it removes is word for word in another record (P-188); a readable `Completes: R1.n` line if it has one. It runs again when the title or body is edited | [`pr-rules.yml`](.github/workflows/pr-rules.yml) |
 | `Claude Approvals` | Claude's approval by the policy file; on money, schema, permission, no-sign-in and pipeline paths only after Claude Code Review passes | [`.claude/approvals.yml`](.claude/approvals.yml) |
 
 Use the [PR template](.github/pull_request_template.md): it carries every body line these checks read.
@@ -34,7 +34,7 @@ Use the [PR template](.github/pull_request_template.md): it carries every body l
 ## 5. Review and merge
 - An independent reviewer, never the builder, reviews the exact head commit of your branch. Money, permissions, schema and new screens also get an adversarial breaker. A PR comment line `Reviewer: Approve <full head SHA>` records the verdict.
 - Open the PR (not a draft) on that commit and post the Approve line on it. The full `ci` runs only on a ready PR, and a draft never joins the queue.
-- A PR that is not a draft, with a green `ci` and a green `Claude Approvals` check, joins the Mergify merge queue ([`.mergify.yml`](.mergify.yml)) by itself; the queue tests it on the latest `main` with the PRs ahead of it and merges it. The label `review: approved`, set by a person, is the emergency alternative to the `Claude Approvals` check.
+- A PR that is not a draft, from a branch of this repository, with `ci`, `pr-rules` and `Claude Approvals` green, joins the Mergify merge queue ([`.mergify.yml`](.mergify.yml)) by itself; the queue tests it on the latest `main` with the PRs ahead of it and merges it. Routine changes need green tests and Claude's approval; changes to money, the schema and migrations, permissions, no-sign-in routes and the pipeline also need Claude Code Review to pass (founder decision, 3 Dec 2026); qa tests after every merge. No label queues a PR. A change to the pipeline, the approvals policy or the agents' settings is merged by the founder, and the founder merging by hand on GitHub is also the emergency route.
 - PRs merge through the queue, not by hand.
 - From a fork: you are welcome. Your PR is judged by the same checks, but it never joins the queue by itself: a member takes it through review.
 

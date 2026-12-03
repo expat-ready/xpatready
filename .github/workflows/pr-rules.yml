@@ -1,0 +1,78 @@
+# PR rules, slimmed at the switch (founder, 3 Dec 2026; design/lab-audit-2026-12-03.md): the three real protections of
+# this check stay, and every wording, size, model, explainer, mutation and register rule is gone (tag history/lab-2026-12
+# has them):
+#   * no personal name in the PR title or body (AGENTS rule 5; the push guard's NAMES_RE runs on them too);
+#   * a package added to any package.json needs a "STANDARDS §1:" line (the technology gate);
+#   * a STATE.md or RULES.md row a PR removes is word for word in another record on the PR (AGENTS rule 8, P-188).
+# Two "Completes:" steps stay as they were, because the product suite studio/tests/check_item_proof.ts reads them here
+# (rows W7 and Q7): an item's last PR says "Completes: R1.77" on a line of its own (several: "Completes: R1.77, R1.78");
+# at its merge item-proof.yml runs the item's pack and journey and posts the verdict (P-728 (3)); an unreadable line
+# fails here. A runtime/screens PR whose title names an R1 row and whose body has no such line gets a MISSING warning (A274).
+# Re-runs when the title or body is edited, so an edit after a green ci is checked again. Merge-queue PRs (mergify/*)
+# carry a generated body and are skipped. No "labeled": a label must never re-run the check the queue waits on.
+# Every queue (verdicts, product, pipeline, records) waits for this check (.mergify.yml). Reads only, US$0.
+# LR-043 (fail closed): a rule that cannot read its input, errors or times out fails the check, never passes it. The body
+# and title are read from GitHub at the run (pr-rules-read.sh), so a re-run sees the body as it is now.
+name: pr-rules
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: read   # the PR's title, body and file list
+concurrency:
+  group: pr-rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  pr-rules:
+    # Every queue waits for this check, so the job always runs on a PR and never reads the "records" label from the
+    # event. The step "records only?" asks records-only.sh about the PR's own file list; a records-only PR skips the
+    # "Completes:" line check, and the three protections run on every PR.
+    if: "${{ !startsWith(github.event.pull_request.head.ref, 'mergify/') }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      T: ai-workers/problem-1-pathway-setup-and-form-filling/product/tools
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2   # the merge commit and its first parent (main)
+      # LR-043: BODY and TITLE for every later step, read now (a re-run replays the old event's body: #2282's false
+      # failure); a failed read fails here and sets nothing.
+      - name: read the PR's body and title as they are now (fails closed)
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          N: "${{ github.event.pull_request.number }}"
+        run: bash "$T/pr-rules-read.sh"
+      - name: records only? (records-only.sh on the PR's file list; then the "Completes:" line check is skipped)
+        id: rec
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          set -o pipefail   # an unreadable file list is "not records": the rules run, never a silent pass
+          REC=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)' | bash "$T/records-only.sh" is-records --files) || REC=no
+          echo "records=$REC" >> "$GITHUB_OUTPUT"; echo "records only: $REC"
+      - name: a "Completes:" line, if any, names R1 items only (P-728 (3); item-proof.yml proves them at the merge)
+        if: "${{ !cancelled() && steps.rec.outputs.records != 'yes' }}"
+        run: printf '%s\n' "$BODY" | node ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs detect
+      - name: a runtime/screens PR whose title names an R1 row has a "Completes:" line (A274; a warning until the Lead adds --strict on)
+        if: "${{ !cancelled() }}"
+        env:
+          TITLE: "${{ github.event.pull_request.title }}"
+        run: printf '%s\n' "$BODY" | node ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/item-proof.mjs claim --title "$TITLE"
+      # AGENTS rule 5, P-504: the title and body are public like the commits, so the push guard's NAMES_RE runs on them
+      # too. Every PR, records-only included.
+      - name: no personal name in the PR title or body (AGENTS rule 5)
+        if: "${{ !cancelled() }}"
+        run: printf '%s\n%s\n' "$TITLE" "$BODY" | bash "$T/names-check.sh"
+      # AGENTS rule 8, P-188: a STATE.md or RULES.md row a PR removes is word for word in another record on the PR
+      # (history/, rules/); a size trim moves, never cuts. Every PR, records-only included. HEAD^1..HEAD of the merge
+      # commit (fetch-depth 2).
+      - name: records keep their facts, a removed STATE or RULES row is moved word for word (P-188)
+        if: "${{ !cancelled() }}"
+        run: python3 -I "$T/records-keep-facts.py" --base HEAD^1 --head HEAD
+      # E16 (STANDARDS §1, P-553, P-587): a package added to any package.json needs a "STANDARDS §1:" line (the technology gate).
+      - name: a new package in any package.json carries a "STANDARDS §1:" line (E16)
+        if: "${{ !cancelled() }}"
+        run: printf '%s\n' "$BODY" | bash "$T/deps-line-check.sh" --base HEAD^1

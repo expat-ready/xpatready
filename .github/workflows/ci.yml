@@ -1,9 +1,10 @@
 # CI (P-81, P-82, P-85 as amended 28 Oct): one run per pull request, nothing on a plain push. Mergify's merge queue
 # needs the job "ci" green (check-success = ci), for a builder's PR and for each batch PR (branch mergify/merge-queue/...).
 # I1, 3 Nov (P-291 (3) and (8), P-292 (2)): what runs depends on what the change is (job "kind", tools/change-kind.sh):
-#   * notes   (only *.md records and files under product/reports/): the push guard (excluded paths, secrets, personal
-#             names) on one GitHub machine; nothing else, about a minute. (The records rules and the "records" label
-#             workflow went with the switch, 3 Dec 2026; no job of this workflow runs the PR's code with a write token.)
+#   * notes   (only *.md records and files under product/reports/): check-docs.sh and decision-impact.sh, plus the push
+#             guard (excluded paths, secrets, personal names), on one GitHub machine; nothing else, about a minute.
+#             (The "records" label workflow went with the switch, 3 Dec 2026; no job of this workflow runs the PR's
+#             code with a write token.)
 #   * records (boards, guards, settings, other workflows): the fast checks on one machine (push guard, rules files,
 #             decision impact, graph P-86, official PDFs P-31, explicit-any count, the tools' own checks); no suites.
 #   * code    (the app, its suites or their tools; select-suites.mjs decides): the fast checks (job "fast") and, on a
@@ -25,11 +26,11 @@
 #   trigger: P-85). Gate B on the batch (GATE_B_ONCE, gate-b.mjs): every row a batch PR names runs with its steps, Works
 #   and held rows too (P-488), and job "packs" runs each member's packs by diff minus the rows its PR names. Records, PR
 #   or batch: job "fast" alone; no part.
-# The switch (founder, 3 Dec 2026; design/lab-audit-2026-12-03.md): the merge gate is built-ins only: this workflow's job
-#   "ci" and the check "Claude Approvals" (.claude/approvals.yml), queued by Mergify. The records rules, the Mergify
-#   scope check, the tooling route's own lint-and-test step and the self-tests of the removed gate tools are gone from
-#   this file; job "pr-checks" carries the three protections kept from the old PR-rules workflow (no personal name in the
-#   PR title or body; a new package needs a "STANDARDS §1:" line; records keep their facts).
+# The switch (founder, 3 Dec 2026; design/lab-audit-2026-12-03.md): the merge gate is this workflow's job "ci", the
+#   check "pr-rules" (slimmed to its three protections) and the check "Claude Approvals" (.claude/approvals.yml),
+#   queued by Mergify. Gone from this file: the Mergify scope check, the tooling route's own lint-and-test step and the
+#   self-tests of the removed gate tools. The records rules (check-docs.sh, decision-impact.sh) stay, on a pull request
+#   only (ENF-746c, P-746: a merge-queue batch skips them; every code check still runs there).
 # Switches (repository variables, gh variable set NAME --body VALUE):
 # Type check (P-291, the outsider audit of 29 Oct): job "types", tsc --noEmit for api and web (tools/typecheck.mjs; fails
 #   only on an error not in typecheck-known.txt), on its own machine beside the parts for records and code, so it adds
@@ -67,7 +68,7 @@
 #   tested). Only this repository's own branches: the run sits on main's side of the Actions cache.
 # Fast route (lab lane, 27 Nov; DECISIONS P-847): path-based checks. Job "kind" also prints a route
 #   (tools/change-route.sh): docs (records only: change-kind.sh notes, or records-only.sh yes) runs the doc checks in job
-#   "ci" alone (push guard, graph.mjs --check for a graph input);
+#   "ci" alone (push guard, check-docs.sh, decision-impact.sh, graph.mjs --check for a graph input);
 #   tooling (every path pipeline or tooling, .github/ .githooks/ .mergify.yml .claude/ AGENTS.md CLAUDE.md
 #   product/tools/, or a record, and no suite depends on it) runs job "fast" without the app set-up
 #   (database, build) or the database check, with every read-only check of the tools' list (npm ci --ignore-scripts), and no type check (review of #3908); full
@@ -181,13 +182,13 @@ jobs:
           if [ "$kind" = code ] && [ "$suites" = true ]; then shards="[$(seq -s, 1 "$n")]"; fi
           { echo "kind=$kind"; echo "route=$route"; echo "shards=$shards"; echo "n=$n"; echo "queue=$queue"; echo "suites=$suites"; } >> "$GITHUB_OUTPUT"
           case "$kind" in
-            notes) why="Notes only: the push guard; no suites, no app build.";;
+            notes) why="Notes only: check-docs.sh and decision-impact.sh (and the push guard); no suites, no app build.";;
             records) why="Records, no code: the fast checks on one machine; no suites.";;
             *) [ "$suites" = true ] && why="Code, $([ "$queue" = true ] && echo "merge-queue batch" || echo "full run before the label (CI-PRE)"): every suite but the quarantined ones on $n parts, the packs by diff and the protected set." || why="Code, pull request: the fast checks and the type check only (P-651 (2): the suites and packs run once, in the merge queue).";;
           esac
           case "$route" in
             docs) why="$why Route docs (records only): the doc checks in job ci; no type check, no app set-up.";;
-            tooling) why="$why Route tooling: the push guard and the read-only checks of the tools' list; no type check, no app set-up, no suite.";;
+            tooling) why="$why Route tooling: the push guard, the records rules and the read-only checks of the tools' list; no type check, no app set-up, no suite.";;
           esac
           echo "**$kind** · $why" | tee -a "$GITHUB_STEP_SUMMARY"
       - id: q
@@ -356,6 +357,14 @@ jobs:
         run: |
           set -o pipefail
           bash "$P/tools/flaky-guard.sh" "$RANGE" | tee flaky-guard.txt || { { echo "**Flaky guard (LR-151, report-only):**"; echo '```'; cat flaky-guard.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+      - name: records rules, pull requests only (check-docs.sh, decision-impact.sh; ENF-746c, skipped in a merge-queue batch)
+        # ENF-746c (P-746, founder 20 Nov): these judge the records (STATE, RULES, DECISIONS: the P-734 lock note, the rule
+        # register, decision impact, skill sizes, links), not the code. Each PR passes them before it is queued; in a batch
+        # they stopped merges (8 of 13 failed batches, 20 Nov). The code checks stay in the batch. Test: check-queue-run-scope.sh.
+        if: env.QUEUE != 'true' && github.event_name != 'merge_group'
+        run: |
+          bash "$P/tools/check-docs.sh"
+          bash "$P/tools/decision-impact.sh"
       - name: graph, official PDFs, explicit-any count, the tools' own checks, && lists
         run: |
           # One command per line: bash -e passes over a failed command before the last && of a list (P-376 (3), ci-and-lists.mjs).
@@ -657,44 +666,11 @@ jobs:
       - name: Works packs ${{ matrix.group.caps }} (${{ matrix.group.packs }} packs pooled on gate B's 3 slots, a red row retried once; works-set.mjs --pool; US$0)
         env: { CAPS: "${{ matrix.group.caps }}", GATE_B_JOBS: "3" }
         run: node "$S/tools/works-set.mjs" --pool "$CAPS"
-  pr-checks:
-    # The switch (founder, 3 Dec 2026): the three real protections of the removed PR-rules workflow, with its own
-    # invocations, on a pull request only (never a full run by hand, never Mergify's batch PR: its title and body are
-    # Mergify's, and each member passed here). Job "ci" needs it green.
-    #   * no personal name in the PR title or body (AGENTS rule 5; the push guard's NAMES_RE);
-    #   * a package added to any package.json needs a "STANDARDS §1:" line (the technology gate);
-    #   * a STATE.md or RULES.md row a PR removes is word for word in another record on the PR (AGENTS rule 8, P-188).
-    # The body and title are read from GitHub now (pr-rules-read.sh: a re-run replays the old event's body; a failed read
-    # fails here). HEAD^1..HEAD of GitHub's merge commit (fetch-depth 2). Read-only token.
-    if: "${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && !startsWith(github.event.pull_request.head.ref, 'mergify/') }}"
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    permissions: { contents: read, pull-requests: read }
-    env:
-      T: ai-workers/problem-1-pathway-setup-and-form-filling/product/tools
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          fetch-depth: 2   # the merge commit and its first parent (main)
-      - name: read the PR's body and title as they are now (fails closed)
-        env:
-          GH_TOKEN: "${{ github.token }}"
-          N: "${{ github.event.pull_request.number }}"
-        run: bash "$T/pr-rules-read.sh"
-      - name: no personal name in the PR title or body (AGENTS rule 5)
-        if: "${{ !cancelled() }}"
-        run: printf '%s\n%s\n' "$TITLE" "$BODY" | bash "$T/names-check.sh"
-      - name: records keep their facts, a removed STATE or RULES row is moved word for word (P-188)
-        if: "${{ !cancelled() }}"
-        run: python3 -I "$T/records-keep-facts.py" --base HEAD^1 --head HEAD
-      - name: a new package in any package.json carries a "STANDARDS §1:" line (E16)
-        if: "${{ !cancelled() }}"
-        run: printf '%s\n' "$BODY" | bash "$T/deps-line-check.sh" --base HEAD^1
   ci:
     # The one check Mergify reads. Notes: the two notes checks here, on a GitHub machine. Records and code: only reports
     # the jobs' results (the Mac path is gone, D1). P-651 (2): a PR's head is green on fast + types with the parts and
     # packs skipped on purpose; a batch of code needs the parts, its packs by diff and the protected set as well.
-    needs: [kind, fast, shard, packs, types, regression-plan, regression, pr-checks]
+    needs: [kind, fast, shard, packs, types, regression-plan, regression]
     if: "${{ !cancelled() && (!github.event.pull_request.draft || startsWith(github.event.pull_request.head.ref, 'mergify/')) }}"
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -709,15 +685,6 @@ jobs:
       - name: the change's kind was found
         run: |
           echo "kind: ${{ needs.kind.result }} (${KIND:-none}, route ${ROUTE:-none})"; [ "${{ needs.kind.result }}" = success ] && [ -n "$KIND" ] && [ -n "$ROUTE" ]
-      # ---- the switch (3 Dec 2026): names, new-package line, records keep facts (job "pr-checks"); every pull request,
-      # a remembered verdict included; skipped on purpose only for Mergify's batch PR and a full run by hand
-      - name: the PR checks' result (names, new-package line, records keep their facts)
-        # A draft: this job does not run on one (its `if`), unless its head is mergify/*; DRAFT is read all the same, so
-        # the rule here is exactly pr-checks' own `if` and can never ask a skipped job for success.
-        env: { HEAD_REF: "${{ github.event.pull_request.head.ref }}", DRAFT: "${{ github.event.pull_request.draft }}" }
-        run: |
-          r="${{ needs.pr-checks.result }}"; echo "pr-checks: $r · event: $GITHUB_EVENT_NAME · head: $HEAD_REF · draft: $DRAFT"
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$DRAFT" != true ] && [[ "$HEAD_REF" != mergify/* ]]; then [ "$r" = success ]; else [ "$r" = skipped ]; fi
       # ---- P-371 (3): this head on this base was already judged: report that verdict, test nothing again
       - name: already judged on this head and base (the verdict of an earlier run)
         if: env.MODE == 'same'
@@ -750,6 +717,13 @@ jobs:
         run: |
           npm ci --prefix "$S" --ignore-scripts --no-audit --no-fund
           node "$P/tools/graph.mjs" --check
+      # ENF-746c: the two notes checks judge records, so a merge-queue batch skips them (each PR passed them); the push guard stays.
+      - name: notes check 1 of 2, rules files (check-docs.sh; pull requests only, ENF-746c)
+        if: env.MODE != 'same' && (env.ROUTE == 'docs') && needs.kind.outputs.queue != 'true' && github.event_name != 'merge_group'
+        run: bash "$P/tools/check-docs.sh"
+      - name: notes check 2 of 2, decision impact (decision-impact.sh; pull requests only, ENF-746c)
+        if: env.MODE != 'same' && (env.ROUTE == 'docs') && needs.kind.outputs.queue != 'true' && github.event_name != 'merge_group'
+        run: bash "$P/tools/decision-impact.sh"
       # ---- route full: the type check's result (P-291); docs and tooling: skipped on purpose (fast route, P-847)
       - name: the type check's result
         if: env.MODE != 'same'

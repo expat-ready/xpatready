@@ -10,8 +10,10 @@
 #   A4  claude/code_review is named only in rules that do not cover "**" (naming it bills a review at each push).
 #   A5  each protected path (money, billing, schema, migrations, permissions, system identity, firm-scope bypasses,
 #       secrets, pipeline, deploy, the agents' own files and hooks) is covered by a rule that applies (no rule `if`, no
-#       rule `mode`; a "!" item takes the path out) and is strict: claude comments or blocks, and approves only through
-#       an override whose `if` is exactly "claude/code_review = pass". Each protected path must exist in the checkout.
+#       rule `mode`; a "!" item takes the path out) and is strict: its base verdict is claude: blocks (since the switch,
+#       3 Dec 2026, the check "Claude Approvals" is the merge gate, and with claude: comments that check passes on a
+#       risky PR whose Code Review failed), and it approves only through an override whose `if` is exactly
+#       "claude/code_review = pass". Each protected path must exist in the checkout.
 #   A6  verdict and override keys and values are the documented ones (claude: approves|comments|blocks).
 #   A7  no reuse (LR-148): no rule, override or local carries `reuse` (the catch-all has nothing to keep; on the risky
 #       rules gap research row 8 forbids it: a steered answer must not keep an approval after a sneaky push), and no
@@ -79,7 +81,7 @@ def covers(rule, path):
     return any(rx(g).match(path) for g in pats if not g.startswith("!")) and not any(rx(g[1:]).match(path) for g in pats if g.startswith("!"))
 def strict(rule):
     v = rule.get("verdict") or {}
-    if v.get("claude") not in ("comments", "blocks"): return False
+    if v.get("claude") != "blocks": return False
     for o in rule.get("override") or []:
         if (o.get("verdict") or {}).get("claude") == "approves" and str(o.get("if", "")).strip() != GATE: return False
     return True
@@ -124,7 +126,7 @@ def check(p):
         if path not in SAMPLE and not os.path.isfile(os.path.join(ROOT, path)):
             errs.append(f"A5 {path} is not in this checkout: the protected list (check-approvals-policy.sh) is stale"); continue
         if not any(covers(r, path) and strict(r) for r in rules if isinstance(r, dict)):
-            errs.append(f"A5 {path}: no rule gives it a strict verdict (comments, approves only after claude/code_review)")
+            errs.append(f"A5 {path}: no rule gives it a strict verdict (claude: blocks, approves only after claude/code_review)")
     found = doors(ROOT)
     if found is None: errs.append(f"A8 {S}/api/src is missing: no-sign-in doors could not be read")
     elif not found: errs.append("A8 no file declares a no-sign-in route: the door pattern no longer matches the code")
@@ -151,6 +153,7 @@ fixtures = [
     ("a !pr/authors seat", m(lambda p: risky(p)[0]["verdict"].update(seats=[{"count": 1, "from": ["humans", "!pr/authors"]}])), "A3"),
     ("Code Review on the catch-all", m(lambda p: p["rules"][0].update(advisory=["claude/code_review"])), "A4"),
     ("migrations approved with no review", m(lambda p: [r["verdict"].update(claude="approves") for r in risky(p) if any("prisma" in g for g in r["paths"])]), "A5"),
+    ("a risky rule set back to comments (the check would pass with no review)", m(lambda p: risky(p)[-2]["verdict"].update(claude="comments")), "A5"),
     ("an override that approves with no review", m(lambda p: risky(p)[-1]["override"][0].update({"if": "true"})), "A5"),
     ('a "!" item takes client money out', m(lambda p: risky(p)[0]["paths"].append("!**/client-money/**")), "A5"),
     ("a risky rule switched off by its own if", m(lambda p: risky(p)[0].update({"if": "false"})), "A5"),

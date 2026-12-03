@@ -452,12 +452,16 @@ scopes:
 # records never block code and merge only through their own queue, listed last (B119, P-376 (1), 6 Nov); a qa verdict
 # on qa/CAPABILITIES.md with a "qa:" title goes first (P-664, 17 Nov); the order verdicts, product, pipeline, records
 # (P-861, 28 Nov). No allow_checks_interruption anywhere: nothing restarts a running batch.
-# The switch (founder, 3 Dec 2026; product/design/lab-audit-2026-12-03.md): the merge gate is built-ins only. A PR joins a
-# queue when it is not a draft, the check "ci" is green, and the check "Claude Approvals" is green (posted by Claude's
-# GitHub app from .claude/approvals.yml: routine changes pass; a change on a risky path fails until Claude Code Review
-# passes). The label "review: approved", set by a person, is the emergency alternative to that check. The custom gate
-# (the PR-rules check, the product brake, queue-fresh, guards, completes-ready, the label scripts) and the priority rules
-# that served it are removed; all of it is at tag history/lab-2026-12.
+# The switch (founder, 3 Dec 2026; product/design/lab-audit-2026-12-03.md): the merge gate is built-ins. A PR joins a
+# queue when it is not a draft, its head is a branch of this repository (head-repo-full-name: a fork's PR never queues
+# by itself; a member takes it through review), and three checks are green: "ci", "pr-rules" (slimmed to three
+# protections: no personal name in the title or body, a "STANDARDS §1:" line for a new package, records keep their
+# facts; it re-runs when the title or body is edited) and "Claude Approvals" (posted by Claude's GitHub app from
+# .claude/approvals.yml: routine changes pass; a change on a risky path fails until Claude Code Review passes).
+# No label queues a PR any more: a label outlasts later pushes, and the script that took it off is gone. The emergency
+# route is the founder merging by hand on GitHub (the ruleset on main asks for a PR and a green ci). The rest of the
+# custom gate (the product brake, queue-fresh, guards, completes-ready, the label scripts) and the priority rules that
+# served it are removed; all of it is at tag history/lab-2026-12.
 # Mergify takes the first queue whose conditions hold: verdicts (a qa verdict on CAPABILITIES.md), product (at least one
 # file outside the pipeline and records paths), pipeline (every file a pipeline path or a record, at least one not a
 # record), records (every file a record). Records are told by their files (the definition product/tools/records-only.sh
@@ -471,10 +475,10 @@ queue_rules:
     queue_conditions:
       - base = main
       - -draft
-      - or:
-          - check-success = Claude Approvals
-          - "label = review: approved"
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
       - check-success = ci
+      - check-success = pr-rules
       # every file a record (no file that is not one)
       - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
       - "title ~= ^qa:"
@@ -490,10 +494,10 @@ queue_rules:
     queue_conditions:
       - base = main
       - -draft
-      - or:
-          - check-success = Claude Approvals
-          - "label = review: approved"
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
       - check-success = ci
+      - check-success = pr-rules
       # P-717 (a), P-861: a PR whose every file is pipeline work or a record goes to the queues below, never a product
       # batch: this clause (at least one file outside those paths) keeps it out.
       - files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
@@ -520,10 +524,10 @@ queue_rules:
     queue_conditions:
       - base = main
       - -draft
-      - or:
-          - check-success = Claude Approvals
-          - "label = review: approved"
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
       - check-success = ci
+      - check-success = pr-rules
       - -files ~= ^(?!(\.github/|\.githooks/|\.mergify\.yml$|\.claude/|AGENTS\.md$|CLAUDE\.md$|ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/|ai-workers/problem-1-pathway-setup-and-form-filling/product/([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$))
       # at least one file that is not a record (a records-only PR goes to the queue "records")
       - files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
@@ -540,10 +544,10 @@ queue_rules:
     queue_conditions:
       - base = main
       - -draft
-      - or:
-          - check-success = Claude Approvals
-          - "label = review: approved"
+      - head-repo-full-name = expat-ready/xpatready
+      - check-success = Claude Approvals
       - check-success = ci
+      - check-success = pr-rules
       # every file a record (no file that is not one)
       - -files ~= ^(?!ai-workers/problem-1-pathway-setup-and-form-filling/product/(?!tools/)([^/]+/)*[^/]+\.(md|png|jpe?g|gif|webp|svg|txt|html)$)
     merge_conditions:
