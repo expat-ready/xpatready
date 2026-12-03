@@ -20,12 +20,13 @@ Done when: each of the three items of Lead 6's comment has a passing and a faili
 * Item 3, the body sentences: the corrected text is in both body files (grep shows no "treats it as off" or "CORS preflights pass" left); a documentation item, so its test is the read of the sentences against `guard.ts:14` (every method closed) and `state.ts` `UNKNOWN` (503, `Retry-After: 5`), which MM1 (an OPTIONS preflight answers 503) and MM6 (option C, `Retry-After: 5`) already prove.
 
 Mutation: state.ts the read's statement_timeout removed -> MM9 fail "a hung read is cancelled by the database" fails (exit 1)
+Mutation: state.ts maxWait back to READ_TIMEOUT_MS -> MM9 fail "(Code Review f-18186f1b) on a full pool the read ... stays out" fails (exit 1)
 Mutation: state.ts viewOf without finiteDate -> MM10 fail "a non-finite end from the driver reads as no end" fails and the infinity end stops the process (exit 1)
 Mutation: migration.sql the event check without NOT VALID -> MM8 pass "after turning off, the finite-times migration applies" fails (exit 1)
 Mutation: migration.sql the isfinite checks always true -> MM10 fail "the database refuses infinity" and MM8 fail (part 1b) fail (exit 1)
 
 ## Checks
-* `tsx studio/tests/check_pf113_maintenance.ts`: 35 passed, 0 failed (exit 0) at the Copilot fix; 34 of 34 twice before it.
+* `tsx studio/tests/check_pf113_maintenance.ts`: 36 passed, 0 failed (exit 0) at the f-18186f1b fix; 35 of 35 at the Copilot fix; 34 of 34 twice before it.
 * `migration-slots.py check origin/main..HEAD`: PASS (1 new migration, 20261203060000_shared__pf113_finite_times).
 * Each mutation above: run and caught (exit 1 each), then reverted.
 * `typecheck.mjs` (CI's own step, 12 GB heap): PASS, no new type errors (api 15 known, web 0).
@@ -33,6 +34,8 @@ Mutation: migration.sql the isfinite checks always true -> MM10 fail "the databa
 * Not run here: `run-suites.sh --changed` beyond the PF-113 suite (the PR's checks run the rest); no walk at 1440 px (no screen in this part).
 
 ## Review findings, each answered once
+* **Code Review f-a6595809 on 35efc66c7 (migration.sql:13, the same as Copilot's below): fixed in 870ca5f01.**
+* **Code Review f-18186f1b on 35efc66c7 (state.ts:122: `maxWait: READ_TIMEOUT_MS` settled the read on a full pool while pg-pool's checkout stayed queued, so the cache queued another checkout every 4 s and each late connection was destroyed): fixed.** The read waits for a connection up to `OUT_FORGET_MS` (10 s), so it stays "out" while queued, one queued checkout at most every 10 s as before part 1b; statement_timeout still limits it once it runs. Fail test: MM9 fail (Code Review f-18186f1b), a stand-in client that honours maxWait with a 1.5 s checkout. Mutation above.
 * **Copilot on 35efc66c7 (migration.sql:8, Medium: turning off leaves the infinity event, so the documented way out still failed the migration): fixed.** The event table's check is `NOT VALID`: new events are checked, an insert-only old one is kept as written and read as no end. Fail test: MM8 pass (Copilot on #4740). Mutation above.
 
 ## Deviations (said, not silent)

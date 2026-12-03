@@ -337,6 +337,25 @@ try {
   ok(`PF-113 MM9 fail (part 1b; Copilot on #4657, Lead 6 item 1): a hung read is cancelled by the database within its statement_timeout (${hungTook} ms, limit ${READ_STATEMENT_MS} ms) and holds no connection after it; through the cache the hung first read answers closed, frees its connection before the next try, and the next request's read answers the state`,
     /statement timeout/i.test(String(hungAnswer)) && hungTook < READ_TIMEOUT_MS + 500 && hungAfter === 0 && cacheFirst === UNKNOWN && cacheHungAfter === 0 && cacheReads === 2
       && (cacheNext as { on?: unknown; unknown?: unknown }).unknown === undefined, { hungAnswer, hungTook, hungAfter, cacheFirst, cacheHungAfter, cacheReads, cacheNext });
+  // Code Review f-18186f1b on #4740: on a full pool the read waits for its connection and stays "out" (no second checkout
+  // queued every few seconds); a stand-in client that honours maxWait as Prisma does, with a checkout that takes 1.5 s.
+  const poolOpts: { maxWait?: number }[] = []; let checkouts = 0;
+  const fullPool = { $transaction: async <T>(fn: (tx: never) => Promise<T>, opts?: { maxWait?: number }) => {
+    poolOpts.push(opts ?? {}); checkouts++;
+    const wait = opts?.maxWait ?? 2_000;   // Prisma's default maxWait
+    await new Promise<void>((ok2, no) => { const t1 = setTimeout(ok2, 1_500); if (wait < 1_500) setTimeout(() => { clearTimeout(t1); no(new Error("Unable to start a transaction in the given time")); }, wait); });
+    return fn({ $executeRaw: async () => 0, $queryRaw: async () => [{ is_on: false, message_en: null, message_fr: null, estimated_end: null }] } as never);
+  } };
+  let pt = 0; const poolCache = new MaintenanceCache(readMaintenance(fullPool as never), () => pt);
+  const poolFirst = await poolCache.get();            // closed after READ_TIMEOUT_MS: the checkout is still queued
+  await new Promise((r) => setTimeout(r, 200));
+  const poolSecond = await poolCache.get();           // 1.2 s: the read is still out, so no second checkout
+  const checkoutsWhileOut = checkouts;
+  await new Promise((r) => setTimeout(r, 600));       // the checkout came at 1.5 s and the read answered
+  pt += REFRESH_MS; const poolLater = await poolCache.get();
+  ok("PF-113 MM9 fail (part 1b; Code Review f-18186f1b on #4740): on a full pool the read waits for its connection up to OUT_FORGET_MS and stays out: closed at once, no second checkout queued while it waits, its answer kept when the connection comes",
+    poolOpts[0]?.maxWait === OUT_FORGET_MS && poolFirst === UNKNOWN && poolSecond === UNKNOWN && checkoutsWhileOut === 1 && poolLater.on === false && poolLater.unknown === undefined,
+    { poolOpts, poolFirst, poolSecond, checkoutsWhileOut, poolLater });
   // ----------------------------------------------------------------------------------------------- MM10 finite dates (part 1b)
   const finiteEnd = new Date(clock.t + 3_600_000).toISOString();
   const finiteSet = sql(`select result from plat_maintenance_set(true, 'en', 'fr', '${finiteEnd}', 'Sample: a finite end', 'staff:pf113')`);

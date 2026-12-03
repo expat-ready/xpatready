@@ -114,12 +114,15 @@ export const finiteDate = (v: unknown): Date | null => {
 const viewOf = (r: Row | undefined): MaintenanceView => r ? { on: r.is_on, messageEn: r.message_en, messageFr: r.message_fr, estimatedEnd: finiteDate(r.estimated_end) } : OFF;
 type ReadTx = { $executeRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<number>; $queryRaw: <T>(q: TemplateStringsArray, ...v: unknown[]) => Promise<T> };
 /** The guard's read: the one definer any session may call (a firm's request runs in that firm's session), in a transaction
- *  of its own whose statement_timeout (READ_STATEMENT_MS) has the database cancel a hung read and free its connection. */
+ *  of its own whose statement_timeout (READ_STATEMENT_MS) has the database cancel a hung read and free its connection.
+ *  It waits for a pooled connection up to OUT_FORGET_MS (Code Review f-18186f1b on #4740): a shorter wait settled the read
+ *  while pg-pool's checkout stayed queued, so the cache asked again every REFRESH_MS on a full pool and each late
+ *  connection was destroyed; now a read waiting for a connection stays "out", one queued checkout at most every 10 s. */
 export const readMaintenance = (db: { $transaction<T>(fn: (tx: ReadTx) => Promise<T>, opts?: { maxWait?: number; timeout?: number }): Promise<T> }) => async (): Promise<MaintenanceView> =>
   viewOf(await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT set_config('statement_timeout', ${`${READ_STATEMENT_MS}ms`}, true)`;
     return (await tx.$queryRaw<Row[]>`SELECT is_on, message_en, message_fr, estimated_end FROM plat_maintenance_current()`)[0];
-  }, { maxWait: READ_TIMEOUT_MS, timeout: READ_TIMEOUT_MS + 1_000 }));
+  }, { maxWait: OUT_FORGET_MS, timeout: READ_TIMEOUT_MS + 1_000 }));
 
 const ODD = /[\p{Cc}\p{Cf}]/u;   // control and invisible format characters (bidi marks, zero-width, BOM)
 const message = (lang: string) => z.string({ error: `Write the ${lang} message.` }).trim().min(1, `Write the ${lang} message.`)
