@@ -88,9 +88,11 @@ BEGIN
       WHERE pf8b_g.tgname = '0_pf12_firm_first' AND pf8b_g.tgenabled = 'O' AND pf8b_g.tgrelid::regclass::text = ANY (walls);
     FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I DISABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   END IF;
-  INSERT INTO "plat_system_role_permission" ("role_code", "permission_key")
-    SELECT r.code, 'system/platform-config:view' FROM "plat_system_role" r
-    UNION ALL SELECT 'platform-owner', 'system/platform-config:manage';
+  INSERT INTO "plat_system_role_permission" ("role_code", "permission_key") VALUES
+    ('platform-owner', 'system/platform-config:manage'),
+    ('platform-owner', 'system/platform-config:view'), ('platform-admin', 'system/platform-config:view'),
+    ('platform-support', 'system/platform-config:view'), ('platform-billing-ops', 'system/platform-config:view'),
+    ('platform-content-publisher', 'system/platform-config:view'), ('platform-auditor', 'system/platform-config:view');
   FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I ENABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   FOREACH t IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t); END LOOP;
 END $$;
