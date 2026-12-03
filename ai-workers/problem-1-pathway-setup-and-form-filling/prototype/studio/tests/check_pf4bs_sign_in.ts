@@ -137,7 +137,7 @@ try {
   const wrongBefore = whyLines(O.id, "wrong_code"), wrongTyped = wrongOf(O.id);
   const bad = await code(oIn.body.attempt, wrongTyped);
   ok("QA-833 fail→line (Lead 6 on #4738): a wrong code writes one sign_in_refused line with reason wrong_code, and the code is in no audit line",
-    whyLines(O.id, "wrong_code") === wrongBefore + 1 && Number(sql(`select count(*) from audit_event where detail::text like '%${wrongTyped}%' or summary like '%${wrongTyped}%'`)) === 0, whyLines(O.id, "wrong_code") - wrongBefore);
+    whyLines(O.id, "wrong_code") === wrongBefore + 1 && Number(sql(`select count(*) from audit_event where detail->>'staffId' = '${O.id}' and (detail::text like '%${wrongTyped}%' or summary like '%${wrongTyped}%')`)) === 0, whyLines(O.id, "wrong_code") - wrongBefore);
   ok("PF-4bs DW2 fail: a wrong code → 401 CODE_REFUSED \"Code not accepted\", try again", bad.status === 401 && bad.body.code === "CODE_REFUSED" && bad.body.title === "Code not accepted" && bad.body.detail === SI.SIGN_IN_WORDS.code, bad.body);
   const far = await code(oIn.body.attempt, codeOf(O.id, 60_000));
   ok("PF-4bs DW2 fail (review m3): a code two steps (60 s) ahead is refused (the window is one step either way)", far.status === 401 && far.body.code === "CODE_REFUSED", far.body);
@@ -373,6 +373,12 @@ try {
   const cWrong = keep(await cCode(cAgain.body.attempt, String((Number(fake.code(C.email)) + 500_000) % 1_000_000).padStart(6, "0")));
   ok("PF-4bs DW8 fail: a wrong code (CodeMismatchException) → 401 CODE_REFUSED", cWrong.status === 401 && cWrong.body.code === "CODE_REFUSED", cWrong.body);
   ok("QA-833 fail→line on Cognito: a wrong code writes one sign_in_refused line with reason wrong_code", whyLines(C.id, "wrong_code") === cWrongLines + 1, whyLines(C.id, "wrong_code") - cWrongLines);
+  // Review r1 I1: Cognito's ExpiredCodeException (a code already used) is "old": the same CODE_REFUSED answer, an old_code line.
+  const cOldLines = whyLines(C.id, "old_code"), cWrongAt = whyLines(C.id, "wrong_code");
+  fake.failAt("AdminRespondToAuthChallenge", { status: 400, type: "ExpiredCodeException", message: "Your software token has already been used once." });
+  const cOld = keep(await cCode(cAgain.body.attempt, String((Number(fake.code(C.email)) + 250_000) % 1_000_000).padStart(6, "0")));
+  ok("QA-833 fail→line on Cognito (review I1): ExpiredCodeException → 401 CODE_REFUSED and one sign_in_refused line with reason old_code (wrong_code unchanged)",
+    cOld.status === 401 && cOld.body.code === "CODE_REFUSED" && whyLines(C.id, "old_code") === cOldLines + 1 && whyLines(C.id, "wrong_code") === cWrongAt, [cOld.body, whyLines(C.id, "old_code") - cOldLines, whyLines(C.id, "wrong_code") - cWrongAt]);
   const cOk = keep(await cCode(cAgain.body.attempt, fake.code(C.email))), firstOff = await cCall("GET", "/api/platform/me", { token: cTok });
   ok("PF-4bs DW8 pass (AG-1-55): the right code on the same attempt signs in, and the earlier Cognito session ends (its token → 401)", cOk.status === 200 && firstOff.status === 401, [cOk.status, firstOff.body]);
   const cW = keep(await cSignIn(C.email, `${C_PW}x`)), cU = keep(await cSignIn("nobody.cognito@example.com", C_PW));

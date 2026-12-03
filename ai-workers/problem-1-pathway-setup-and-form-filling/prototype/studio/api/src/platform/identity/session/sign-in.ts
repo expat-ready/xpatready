@@ -98,7 +98,7 @@ export class LocalSignIn implements SignInPort {
     const s = this.secretOf(a.username), at = Math.floor(this.now() / 30_000), last = this.used.get(a.username) ?? -1;
     const hit = [at - 1, at, at + 1].find((t) => t > last && sameText(totp(s, t), code));
     if (hit === undefined) {
-      // QA-833: a code the app showed in the last 5 minutes, or one already used, is "old", not wrong (only the reason differs).
+      // QA-833: a code from the next step back through the last 11 (about 5.5 minutes), or one already used, is "old", not wrong (only the reason differs).
       const old = Array.from({ length: 12 }, (_, i) => at + 1 - i).some((t) => sameText(totp(s, t), code));
       return { ok: false, why: old ? "old-code" : "code" };
     }
