@@ -251,6 +251,17 @@ try {
   ok("AUD-1c K12 fail (breaker R2-2): after a head break (alerted), a change further back is found by the weekly pass and alerts once more (2 alerts, from seq 2)",
     mAlerts.length === 2 && mAlerts[1]!.detail.fromSeq === 2 && state(M)?.fromSeq === 2 && state(M)?.intact === false, { mAlerts: mAlerts.map((x) => x.detail.fromSeq), s: state(M) });
 
+  // A break at seq 1, found on the chain's first check (the fresh review): it stays broken when the chain is emptied.
+  const N = "00000000-0000-4000-8000-0000000c1c14";
+  write(N, 2);
+  asOwnerNoTriggers(`update audit_event set summary = 'n' where chain_key = '${N}' and seq = 1`);
+  await checker.run("incremental");
+  const nFirst = state(N);
+  asOwnerNoTriggers(`delete from audit_event where chain_key = '${N}'`);
+  await checker.run("full"); await checker.run("incremental"); await checker.run("full");
+  ok("AUD-1c K12 fail (fresh review): a break at seq 1 found on the first check stays broken after the chain is emptied, through full and 30-minute runs; one alert",
+    nFirst?.intact === false && nFirst?.fromSeq === 1 && state(N)?.intact === false && state(N)?.fromSeq === 1 && alerts.raised.filter((x) => x.detail.entityKey === N).length === 1, { nFirst, now: state(N) });
+
   // ------------------------------------------------------------------------------- K10: the state table's walls
   const appRead = err(() => sql("select count(*) from aud_chain_check", "xr_app"));
   ok("AUD-1c K10 fail: the app's role (xr_app, a firm's or any request's) cannot read or write the checker's state", /permission denied/.test(appRead) && /permission denied/.test(err(() => sql(`update aud_chain_check set intact = true`, "xr_app"))), appRead);

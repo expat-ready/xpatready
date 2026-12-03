@@ -45,15 +45,16 @@ Each line has a passing and a failing test in `tests/check_aud1c_checker.ts`, K0
 
 Mutation: checker.ts's claim without `AND "alerted_from" IS DISTINCT FROM ${o.fromSeq}` -> K3 "raise nothing more", K4 "the next full pass raises nothing more", K7 "one alert over two runs" and K9 "exactly one alert between them" fail (24 passed, 4 failed; exit 1)
 Mutation: the anchor read compares only the stored hash (no recompute; the first draft) -> K5 "firm C's last verified line (its anchor) changed" fails (exit 1)
+Mutation: checker.ts as fresh-reviewed (fb795a4) -> K12 "a break at seq 1 found on the first check stays broken after the chain is emptied" fails (43 passed, 1 failed; exit 1)
 Mutation: checker.ts as reviewed in round 2 (9e4cfc1) -> K12 rewritten end, unsealed count drop, R2-1 and R2-2 fail (39 passed, 4 failed; exit 1)
 Mutation: checker.ts as reviewed in round 1 (ec46ca444) -> K5 cut before the weekly pass and never heals, K6 leftover, K7 second batch, K8 retry, K12 B1, B4, B5 and both B8 fail (29 passed, 10 failed; exit 1)
 
 ## Checks
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_aud1c_checker.ts`: 43 passed, 0 failed, exit 0 (head fb795a4).
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_aud1c_checker.ts`: 44 passed, 0 failed, exit 0 (after the fresh review's fix).
 * `run-suites.sh --only` (the suites this change reads; `--changed` selects ALL for a migration, so CI runs the rest): check_aud1c_chain 43/43, check_aud1c_checker 28/28 (at ec46ca4; 39/39 at 9e4cfc1), check_bypass_uses 52/52, check_pf12_walls 110/110, check_pf23_observability 100/100, check_pf23w_jobs_wired 31/31; exit 0.
 * `check-port-contracts.mjs`: 44 ports, 0 problems. eslint on the new files: clean. `graph.mjs --check`: G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main`: 415, the same as base. `module-cards.py pr`: exit 0 (items in `MODULE.rows/AUD-1c.md`).
 * No screen, no route: no walk at 1440 px (nothing a person sees changes; the integrity pill is AUD-4s-i).
-* Review: round 1 Changes on ec46ca4 (3 Important, 3 Nit: all fixed in 9e4cfc1); round 2 Block on 9e4cfc1 (Important 2's rewritten-end half, Nit 7: fixed in fb795a4). A third round needs the Lead's line; a fresh reviewer's whole-head review of fb795a4: FRESH_RESULT. Records: `product/screens/AUD-1c/review-part2.md`, `fresh-review-part2.md`.
+* Review: round 1 Changes on ec46ca4 (3 Important, 3 Nit: all fixed in 9e4cfc1); round 2 Block on 9e4cfc1 (Important 2's rewritten-end half, Nit 7: fixed in fb795a4). A third round needs the Lead's line; a fresh reviewer's whole-head review of fb795a4: Changes (1 Important: a break at seq 1 found on a chain's first check kept last_seq 0 and could heal; 1 Nit: a dead condition), both fixed in the next commit with a test that fails on fb795a4 (43 passed, 1 failed). That fix is not yet reviewed: it needs the Lead's round-3 line or the @claude review. Records: `product/screens/AUD-1c/review-part2.md`, `fresh-review-part2.md`.
 * Breaker (schema, permissions): round 1 Changes on ec46ca4 (B1-B5 Major, B6-B10 Minor; B1-B5, B7, B8 fixed in 9e4cfc1); round 2 Changes on 9e4cfc1 (R2-1, R2-2 Major, R2-3, R2-5 Minor: fixed in fb795a4; R2-4 a known limit). Record: `product/screens/AUD-1c/break-report-part2.md`.
 
 ## Deviations (said, not silent)

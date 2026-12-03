@@ -77,7 +77,7 @@ export class AuditChainChecker {
       const st = states.get(key);
       if (mode === "incremental" && st && !st.intact) {   // known; the full pass reads it again. Its alert, if none was raised yet, now.
         out.broken.push(key);
-        if (st.alertedFrom === null || st.alertedFrom !== st.fromSeq) {
+        if (st.alertedFrom !== st.fromSeq) {
           const known: Outcome = { intact: false, read: 0, lastSeq: st.lastSeq, lastHash: Buffer.from(st.lastHash), fromSeq: st.fromSeq!, toSeq: st.toSeq!, reason: st.reason as Reason };
           if (await this.alertOnce(key, known)) out.alerted.push(key);
         }
@@ -104,7 +104,7 @@ export class AuditChainChecker {
   }
 
   private async check(key: string, mode: ChainCheckMode, st: State | undefined): Promise<Outcome> {
-    if (!st || st.lastSeq === 0n) return outcome(await verifyChain(this.db, key));
+    if (!st || (st.intact && st.lastSeq === 0n)) return outcome(await verifyChain(this.db, key));   // a break at seq 1 keeps last_seq 0 and still never heals (fresh review)
     const sample = key.startsWith("sample:");
     // A break never heals on a firm's chain or 'platform': the trail is insert-only, so a break is tampering, and a
     // chain made to look whole again (a cut end refilled, a rewritten end) stays broken (review round 2, breaker R2-3).
