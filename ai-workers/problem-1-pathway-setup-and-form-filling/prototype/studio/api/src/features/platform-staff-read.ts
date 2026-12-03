@@ -22,8 +22,10 @@ const adminFrom = (clock: PlatformClock) => { const c = identityConfig(); return
 // PF-4bs part 2a/2b: the sign-in page's provider side (the stand-in; Cognito when a pool and app client are configured, part
 // 2b; else 503) and the box that seals its
 // attempts: the server's key ring, or on a local server without one a random key for this run (an attempt is 15 minutes).
+/** ContextData's ServerName (break m5): the host the sign-in page is served from. */
+const publicHost = () => { try { return new URL(process.env.STUDIO_PUBLIC_URL ?? "").host || undefined; } catch { return undefined; } };
 const signInFrom = (clock: PlatformClock) => { const c = identityConfig(); return c.identity === "local" ? new LocalSignIn(c.localSecret ? createHash("sha256").update(`pf4bs sign-in ${c.localSecret}`).digest() : randomBytes(32), () => clock.now())
-  : c.identity === "cognito" && c.cognito.userPoolId && c.cognito.clientId ? new CognitoSignIn(c.cognito) : new NotSetUpSignIn(); };
+  : c.identity === "cognito" && c.cognito.userPoolId && c.cognito.clientId ? new CognitoSignIn(c.cognito, { serverName: publicHost() }) : new NotSetUpSignIn(); };
 const boxFrom = () => { const c = platformConfig(); return c.secretBox ? aesGcmSecretBox(c.secretBox) : c.environment === "local" ? aesGcmSecretBox({ current: 1, keys: new Map([[1, new Secret("sign-in attempt key (this run)", randomBytes(32).toString("base64"))]]) }) : null; };
 export default {
   controllers: [PlatformSessionController, PlatformSignInController, PublicInvitationController, StaffReadController],

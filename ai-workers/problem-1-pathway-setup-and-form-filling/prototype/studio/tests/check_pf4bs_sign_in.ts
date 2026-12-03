@@ -10,7 +10,7 @@ import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { execFileSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fakeMail } from "../ports/mail.ts";
@@ -339,11 +339,15 @@ try {
     init?.body.AuthFlow === "ADMIN_USER_PASSWORD_AUTH" && init.body.AuthParameters?.USERNAME === C.email && init.body.ContextData?.IpAddress === from1 && /Credential=AKIDPF4BSTESTONLY\//.test(String(init.headers.authorization)), init?.body.ContextData);
   ok("PF-4bs DW8 pass: a first Cognito sign-in → 200 step set-up, Cognito's key (AssociateSoftwareToken) as text and the otpauth:// link",
     cFirst.status === 200 && cFirst.body.step === "set-up" && /^[A-Z2-7]{32}$/.test(cFirst.body.key) && cFirst.body.otpauth?.includes(`secret=${cFirst.body.key}`) && fake.seen.some((x) => x.op === "AssociateSoftwareToken"), cFirst.body);
-  ok("PF-4bs DW8 pass: the sealed attempt, holding Cognito's 1,000-character Session, is under the doors' 2000-character cap", typeof cFirst.body.attempt === "string" && cFirst.body.attempt.length < 2000, cFirst.body.attempt?.length);
+  ok("PF-4bs DW8 pass (review r1 #2): the sealed attempt, holding Cognito's 2,048-character Session (the documented maximum), is under the doors' 3,400-character cap",
+    typeof cFirst.body.attempt === "string" && cFirst.body.attempt.length < 3400 && fake.seen.some((x) => typeof x.body.Session === "string" && x.body.Session.length === 2048), cFirst.body.attempt?.length);
   const keyCode = (steps = 0) => totpAt(fromBase32(cFirst.body.key), Math.floor(clock.now() / 30_000) + steps);
   const cBad = keep(await cCode(cFirst.body.attempt, String((Number(keyCode()) + 500_000) % 1_000_000).padStart(6, "0")));
   ok("PF-4bs DW8 fail: a wrong code on set-up → 401 CODE_REFUSED, and the attempt still works", cBad.status === 401 && cBad.body.code === "CODE_REFUSED", cBad.body);
   const cDone = keep(await cCode(cFirst.body.attempt, keyCode()));
+  const answered = fake.seen.filter((x) => x.op === "AdminRespondToAuthChallenge");
+  ok("PF-4bs DW8 pass (review r1 #1): the challenge answers name the pool's username (USER_ID_FOR_SRP), never the email alias",
+    answered.length > 0 && answered.every((x) => x.body.ChallengeResponses?.USERNAME === cUser.sub), answered.map((x) => x.body.ChallengeResponses?.USERNAME));
   const cTok = String(cDone.body.token), cMe = await cCall("GET", "/api/platform/me", { token: cTok });
   ok("PF-4bs DW8 pass: the right code finishes set-up (VerifySoftwareToken, then MFA_SETUP) → Cognito's access token, which our guard accepts (/api/platform/me 200 as that person), and the sign-in is recorded with one audit line",
     cDone.status === 200 && typeof cDone.body.token === "string" && cDone.body.expiresIn === 3600 && cMe.status === 200 && cMe.body.staffId === C.id && audits("platform.staff.sign_in", C.id) === cLines + 1
@@ -379,11 +383,56 @@ try {
   ok("PF-4bs DW8 fail (P-567): a pool that gives tokens on the password alone → 503 TWO_STEP_REQUIRED, and no token leaves", noMfa.status === 503 && noMfa.body.code === "TWO_STEP_REQUIRED" && !("token" in noMfa.body), noMfa.body);
   fake.challengeNext("NEW_PASSWORD_REQUIRED");
   const temp = keep(await cSignIn(C.email, C_PW));
-  ok("PF-4bs DW8 fail: any other challenge (a temporary password, NEW_PASSWORD_REQUIRED) → 401 SIGN_IN_REFUSED", temp.status === 401 && temp.body.code === "SIGN_IN_REFUSED", temp.body);
+  const challengeLines = Number(sql(`select count(*) from audit_event where action = 'platform.staff.sign_in_refused' and detail->>'staffId' = '${C.id}' and detail->>'why' = 'challenge not supported'`));
+  ok("PF-4bs DW8 fail: any other challenge (a temporary password, NEW_PASSWORD_REQUIRED) → 401 SIGN_IN_REFUSED, its line saying \"challenge not supported\", not a wrong password (break m4)",
+    temp.status === 401 && temp.body.code === "SIGN_IN_REFUSED" && challengeLines === 1, [temp.body, challengeLines]);
+  nextWindow();
+  // break M1: Cognito failing is not a wrong password: 6 failures from one address, then the right password still signs in there.
+  const outFrom = "203.0.113.251", outs: Res[] = [];
+  for (let i = 0; i < 6; i++) { fake.failNext({ status: 400, type: "AccessDeniedException", message: "User is not authorized" }); outs.push(keep(await cSignIn(C.email, C_PW, outFrom))); }
+  clock.t += 31_000;
+  const afterOut = keep(await cSignIn(C.email, C_PW, outFrom));
+  ok("PF-4bs DW8 fail (break M1, m3): six Cognito refusals of this server's access → each 503 SIGN_IN_NOT_SET_UP in sign-in words (never \"don't match\", never the admin API's), and the right password then still signs in from that address",
+    outs.every((r) => r.status === 503 && r.body.code === "SIGN_IN_NOT_SET_UP" && !/manage sign-in accounts/.test(JSON.stringify(r.body))) && afterOut.status === 200 && afterOut.body.step === "code", [outs.map((r) => r.status), afterOut.status, outs[0]?.body]);
+  const cSeen = fake.seen.length;
+  for (let i = 0; i < 6; i++) { fake.failAt("AdminRespondToAuthChallenge", { status: 400, type: "InvalidParameterException", message: "x" }); keep(await cCode(afterOut.body.attempt, fake.code(C.email), outFrom)); }
+  const afterCodeOut = keep(await cCode(afterOut.body.attempt, fake.code(C.email), outFrom));
+  ok("PF-4bs DW8 fail (break M1): Cognito failing on the code gives the tries back: after six failures the same attempt's right code signs in",
+    afterCodeOut.status === 200 && typeof afterCodeOut.body.token === "string" && fake.seen.length > cSeen + 6, [afterCodeOut.status, afterCodeOut.body.code]);
+  nextWindow();
+  // break m3: an ended Session at AssociateSoftwareToken (set-up) is "start again", never "not set up".
+  const savedSecret = cUser.secret; cUser.secret = null; clock.t += 31_000;
+  fake.failAt("AssociateSoftwareToken", { status: 400, type: "NotAuthorizedException", message: "Invalid session for the user, session is expired." });
+  const assocEnded = keep(await cSignIn(C.email, C_PW));
+  ok("PF-4bs DW8 fail (break m3): an ended Session at set-up (AssociateSoftwareToken NotAuthorizedException) → 401 ATTEMPT_EXPIRED \"Start again\"", assocEnded.status === 401 && assocEnded.body.code === "ATTEMPT_EXPIRED", assocEnded.body);
+  cUser.secret = savedSecret;
+  // break m2: the token's person must be the one the email named. Another firm's staff member S holds Cognito's subject; O does not.
+  const sPrev = sql(`select coalesce(identity_subject, '') from platform_staff where actor_id = 'user-S'`);
+  sql(`update platform_staff set identity_subject = '${randomUUID()}' where id = '${C.id}'`);
+  sql(`update platform_staff set identity_subject = '${cUser.sub}' where actor_id = 'user-S'`);
+  clock.t += 31_000;
+  const swapPw = keep(await cSignIn(C.email, C_PW)), swapLines = audits("platform.staff.sign_in");
+  const swap = keep(await cCode(swapPw.body.attempt, fake.code(C.email)));
+  ok("PF-4bs DW8 fail (break m2): when Cognito's subject belongs to someone other than the person the email named → 401 SIGN_IN_REFUSED, no token, no sign-in recorded for anyone",
+    swapPw.status === 200 && swap.status === 401 && swap.body.code === "SIGN_IN_REFUSED" && !("token" in swap.body) && audits("platform.staff.sign_in") === swapLines, [swapPw.status, swap.body]);
+  sql(`update platform_staff set identity_subject = ${sPrev ? `'${sPrev}'` : "null"} where actor_id = 'user-S'`);
+  sql(`update platform_staff set identity_subject = '${cUser.sub}' where id = '${C.id}'`);
+  nextWindow();
   // The SDK tries a throttled call once more (maxAttempts 2), so Cognito stays busy for both tries.
   for (let i = 0; i < 2; i++) fake.failNext({ status: 400, type: "TooManyRequestsException", message: `Rate exceeded for ${C.email}` });
   const busy = keep(await cSignIn(C.email, C_PW));
   ok("PF-4bs DW8 fail: Cognito busy (TooManyRequestsException) → 503 SIGN_IN_PROVIDER_BUSY in our words, never Cognito's message", busy.status === 503 && busy.body.code === "SIGN_IN_PROVIDER_BUSY" && !JSON.stringify(busy.body).includes("Rate exceeded"), busy.body);
+  const hung = new CognitoSignIn({ userPoolId: POOL, clientId: CLIENT, mfaRequired: true }, { requestHandler: fake.requestHandler as never, credentials: KEYS, deadlineMs: 300 });
+  fake.hangNext(3); const hungFrom = performance.now();
+  let hungAns: { status?: number; code?: string } = {};
+  try { await hung.password(C.email, C_PW, null); } catch (e) { hungAns = { status: (e as { getStatus?: () => number }).getStatus?.(), code: (e as { getResponse?: () => { code?: string } }).getResponse?.().code }; }
+  const hungMs = performance.now() - hungFrom;
+  ok("PF-4bs DW8 fail (review r1 nit 5): a Cognito that never answers is cut off at the deadline → a 5xx in our words, not a hang", hungMs < 1_500 && (hungAns.status ?? 0) >= 500 && typeof hungAns.code === "string", [Math.round(hungMs), hungAns]);
+  const offRegion = await appOf(new CognitoSignIn({ userPoolId: "us-east-1_Abc", clientId: CLIENT, mfaRequired: true }), box, cogId); apps.push(offRegion.nest);
+  const offRegionAns = await Promise.all([["/api/platform/session/sign-in", {}], ["/api/platform/session/sign-in", { email: C.email, password: C_PW }], ["/api/platform/session/sign-in/code", {}]]
+    .map(([p, b]) => callAt(offRegion.base, "POST", p as string, { body: b, from: addr() })));
+  ok("PF-4bs DW8 fail (break m1): a pool outside ca-central-1 → the doors' gate answers 503 SIGN_IN_NOT_SET_UP first, whatever the body (never 422)",
+    offRegionAns.every((r) => r.status === 503 && r.body.code === "SIGN_IN_NOT_SET_UP"), offRegionAns.map((r) => [r.status, r.body.code]));
   const notReady = new CognitoSignIn({ userPoolId: null, clientId: null, mfaRequired: true });
   let nr: unknown = null; try { await notReady.password(C.email, C_PW, null); } catch (e) { nr = (e as { getResponse?: () => { code?: string } }).getResponse?.().code; }
   ok("PF-4bs DW8 fail: with no pool or app client the adapter answers 503 SIGN_IN_NOT_SET_UP before any call", nr === "SIGN_IN_NOT_SET_UP" && notReady.ready === false, nr);

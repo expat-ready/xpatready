@@ -3,7 +3,7 @@
 // task's role. CI and lanes answer it from recorded shapes through the SDK's `requestHandler`, never the network
 // (tests/fixtures/pf4bs-cognito). The calls, as the SDK's own models describe them (dist-types/models, read 3 Dec 2026):
 //   The password step calls AdminInitiateAuth, AuthFlow ADMIN_USER_PASSWORD_AUTH ("Server-side username-password authentication with the
-//     password sent directly in the request"), USERNAME = the email (the pool's sign-in alias), with ContextData carrying the
+//     password sent directly in the request"), USERNAME = the email (the pool's sign-in alias; the challenge answers below use the pool's username, USER_ID_FOR_SRP), with ContextData carrying the
 //     caller's address (concept §2 door 1). The answer:
 //       ChallengeName SOFTWARE_TOKEN_MFA → step "code";
 //       ChallengeName MFA_SETUP → AssociateSoftwareToken {Session} ("To set up time-based one-time password (TOTP) MFA, use
@@ -54,6 +54,8 @@ const KNOWN = new Set([...REFUSED, ...WRONG_CODE, "TooManyRequestsException", "L
 /** A provider answer this file handles itself (never leaves it). */
 class Said extends Error { constructor(readonly said: string) { super(said); } }
 const noSecondStep = (): never => problem(503, "Sign-in not set up", "Sign-in is refused: this server's sign-in pool did not ask for the second step, and every staff member must use two-step sign-in.", { code: "TWO_STEP_REQUIRED" });
+const startAgain = (): never => problem(401, "Start again", "That took too long. Start again.", { code: "ATTEMPT_EXPIRED" });
+const ENDED = new Set(["NotAuthorizedException"]);
 const odd = (): never => problem(502, "Sign-in provider error", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
 
 export class CognitoSignIn implements SignInPort {
@@ -88,6 +90,8 @@ export class CognitoSignIn implements SignInPort {
       const name = KNOWN.has(raw) ? raw : signal.aborted ? "AbortError" : "OtherError", status = err?.$metadata?.httpStatusCode;
       if (handled.has(name)) throw new Said(name);
       console.warn(`sign-in: Cognito ${op} refused (${name}${status ? ` ${status}` : ""})`);
+      // break m3: this server's access to Cognito refused → sign-in words, not the admin API's.
+      if (name === "AccessDeniedException" || name === "UnrecognizedClientException" || name === "CredentialsProviderError") return problem(503, "Sign-in not set up", "Staff sign-in is not set up on this server (its access to the sign-in service is refused).", { code: NOT_SET_UP });
       return mapProviderError(name, status);
     }
   }
@@ -107,11 +111,19 @@ export class CognitoSignIn implements SignInPort {
     if (!person) return { ok: false };
     if (!out.ChallengeName && out.AuthenticationResult) return noSecondStep();
     if (typeof out.Session !== "string" || !out.Session) return odd();
-    if (out.ChallengeName === "SOFTWARE_TOKEN_MFA") return { ok: true, step: "code", session: out.Session, username: email };
-    if (out.ChallengeName !== "MFA_SETUP") return { ok: false };
-    const set = await this.call("AssociateSoftwareToken", signal, (c, o) => c.send(new AssociateSoftwareTokenCommand({ Session: out.Session }), o), new Set());
+    // Any other challenge (a temporary password, SMS): refused, and said so in the audit line (break m4).
+    if (out.ChallengeName !== "SOFTWARE_TOKEN_MFA" && out.ChallengeName !== "MFA_SETUP") return { ok: false, why: "challenge" };
+    // The challenge answers take the pool's username, not the email, which is an alias in a pool with signInAliases email
+    // (review r1 #1): "You must use the username and not an alias in the ChallengeResponses" (SDK 3.1161.0 models_0.d.ts,
+    // AdminRespondToAuthChallengeRequest). Cognito names it in ChallengeParameters.USER_ID_FOR_SRP.
+    const username = out.ChallengeParameters?.USER_ID_FOR_SRP;
+    if (typeof username !== "string" || !username) return odd();
+    if (out.ChallengeName === "SOFTWARE_TOKEN_MFA") return { ok: true, step: "code", session: out.Session, username };
+    let set;
+    try { set = await this.call("AssociateSoftwareToken", signal, (c, o) => c.send(new AssociateSoftwareTokenCommand({ Session: out.Session }), o), ENDED); }
+    catch (e) { if (e instanceof Said) return startAgain(); throw e; }   // break m3: an ended Session is "start again", never "not set up"
     if (typeof set.SecretCode !== "string" || !/^[A-Z2-7]{16,}=*$/.test(set.SecretCode) || typeof set.Session !== "string" || !set.Session) return odd();
-    return { ok: true, step: "set-up", session: set.Session, username: email, key: set.SecretCode };
+    return { ok: true, step: "set-up", session: set.Session, username, key: set.SecretCode };
   }
 
   async code(a: { session: string; username: string; step: Step }, code: string): Promise<CodeAnswer> {

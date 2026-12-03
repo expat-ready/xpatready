@@ -2,25 +2,27 @@
 
 **Plan.**
 * `api/src/platform/identity/session/cognito-sign-in.ts` (new): `CognitoSignIn`.
-  * Password step: `AdminInitiateAuth` (`ADMIN_USER_PASSWORD_AUTH`, the email as `USERNAME`, `ContextData` with the caller's address). `SOFTWARE_TOKEN_MFA` is the code step; `MFA_SETUP` calls `AssociateSoftwareToken` and is the set-up step, with Cognito's key.
+  * Password step: `AdminInitiateAuth` (`ADMIN_USER_PASSWORD_AUTH`, the email as `USERNAME`, `ContextData` with the caller's address). `SOFTWARE_TOKEN_MFA` is the code step; `MFA_SETUP` calls `AssociateSoftwareToken` and is the set-up step, with Cognito's key. The challenge answers name the pool's username (`ChallengeParameters.USER_ID_FOR_SRP`), never the email alias (review r1 #1).
   * Code step: `AdminRespondToAuthChallenge` (`SOFTWARE_TOKEN_MFA`); for set-up, `VerifySoftwareToken` and then `MFA_SETUP`.
   * Wrong code: `CodeMismatchException`, `EnableSoftwareTokenMFAException` or `ExpiredCodeException`. Ended session: `NotAuthorizedException`, read as "expired".
-  * Tokens with no challenge: 503 `TWO_STEP_REQUIRED` (P-567), so nobody signs in on the password alone. Any other challenge is refused.
+  * Tokens with no challenge: 503 `TWO_STEP_REQUIRED` (P-567), so nobody signs in on the password alone. Any other challenge is refused, its audit line saying "challenge not supported" (break m4).
+  * An ended Session at `AssociateSoftwareToken` is 401 `ATTEMPT_EXPIRED`; this server's access refused (`AccessDeniedException`) is 503 `SIGN_IN_NOT_SET_UP` in sign-in words (break m3).
   * An email that is not a staff member here is refused after asking Cognito, so a known email and an unknown one cost the same round trip.
   * Other errors go through PF-4bc's `mapProviderError` (busy, not set up, unreachable, 502). A log line names the call and a known error's name only.
   * One 3-second deadline per port call. The refresh and ID tokens are dropped here; PF-4br keeps the refresh token.
-* `session/sign-in.ts`: `SignInPort.password` takes the caller's address. On a Cognito token the door runs `PlatformIdentity.authenticate` before answering (concept §2 door 2): the guard's checks, the sign-in recorded, the older session ended, one audit line. The not-set-up words no longer point at part 2b.
-* `features/platform-staff-read.ts`: `SIGN_IN_PORT` is `CognitoSignIn` when `PLATFORM_IDENTITY=cognito` with a pool and an app client, else 503 as before.
+* `session/sign-in.ts`: `SignInPort.password` takes the caller's address. On a Cognito token the door runs `PlatformIdentity.authenticate` before answering (concept §2 door 2): the guard's checks, the sign-in recorded, the older session ended, one audit line. The not-set-up words no longer point at part 2b. After round 1: a provider failure gives its tries back on both doors, so an outage never turns into "don't match" or a lockout (break M1); the sealed attempt keeps the staff id, and the code door refuses a token whose subject is not that person's, before `authenticate` records anything (break m2); the gate also answers 503 for an adapter that is not ready, e.g. a pool outside ca-central-1 (break m1); `ATTEMPT_MAX` is 3,400, so Cognito's 2,048-character Session fits (review r1 #2; `product/screens/PF-4bs-2b/challenge.md` asks the Lead to change the concept's 2,000).
+* `features/platform-staff-read.ts`: `SIGN_IN_PORT` is `CognitoSignIn` when `PLATFORM_IDENTITY=cognito` with a pool and an app client, else 503 as before. `ContextData.ServerName` is `STUDIO_PUBLIC_URL`'s host (break m5).
 * `ports/contracts/sign-in-port.contract.ts` (new): the port's contract, 5 cases, run by `LocalSignIn` and `CognitoSignIn` (P-606 (8)).
 * `tests/fixtures/pf4bs-cognito/fake-sign-in.ts` (new): the recorded fake, the SDK's own `requestHandler`, as PF-4bc's. The real client builds and signs each request. The answers' shapes come from the SDK's models (3.1161.0). The access tokens are signed with a key made in the test, which our guard verifies as Cognito's.
 * `tests/check_pf4bs_sign_in.ts`: the contract on both adapters, and DW8 on the doors over Cognito.
 * No migration. No new package (`@aws-sdk/client-cognito-identity-provider` 3.1161.0 is already gated, PF-Lc #1820). No IAM change: the two admin calls are among part 1's seven, and `AssociateSoftwareToken` and `VerifySoftwareToken` take the challenge Session, not the task role.
 
-**Checks and results** (each command and its exit code; at 0412c4a7c, 3 Dec):
-* `npx tsx --tsconfig api/tsconfig.json tests/check_pf4bs_sign_in.ts` (scratch database): 80 passed, 0 failed, exit 0. That is 2a's checks, plus the contract on both adapters (5/5 each), plus DW8 (19 checks).
+**Checks and results** (each command and its exit code; round 1 fixes, 3 Dec):
+* `npx tsx --tsconfig api/tsconfig.json tests/check_pf4bs_sign_in.ts` (scratch database): 87 passed, 0 failed, exit 0. That is 2a's checks, plus the contract on both adapters (5/5 each), plus DW8 (26 checks, 7 added for round 1's findings).
+* Round 1 (at 0412c4a7c): reviewer Changes (2 Important, 3 Nit), breaker Changes (2 Major, 6 Minor); records in `product/screens/PF-4bs-2b/`. All fixed except breaker m6, which is the earlier rule's (see Questions).
 * `check_pf4bc_cognito_admin.ts` 56/56, `check_bypass_uses.ts` 52/52, `check_b164_no_engine_keys.ts` 67/67, `check_contract_seams.ts` 125/125: each exit 0. `tools/check-port-contracts.mjs` exit 0. `typecheck.mjs`: no new errors. eslint on the new files: clean.
 * `run-suites.sh --changed` selects every suite that reads `api/src` (over 100). The suites above are the ones the files touch; the PR's GitHub check runs the rest.
-* Review: REVIEW_RESULT
+* Review: REVIEW_RESULT (round 2 pending)
 
 **Before and after:** nothing visible. The page is part 3a's. On a Cognito server, sign-in answered 503 before and now signs in.
 
@@ -42,10 +44,13 @@ Rules settled: two-step sign-in for every staff member (AG-1-40 as changed by co
 **Not verified against a real pool** (the staging proof is the founder's, not a merge gate):
 * whether a Session stays usable after a wrong code (if Cognito ends it, the next try is "expired" and the page starts again);
 * the exact error for a wrong code at `VerifySoftwareToken` (both names are taken as a wrong code);
-* the real length of a Session (the fake's is 1,000 characters and the sealed attempt is then under 2,000);
+* the real length of a Session (the fake's is the documented maximum, 2,048, and the sealed attempt is then under 3,400);
+* that the challenge answers refuse the email alias and take `USER_ID_FOR_SRP` (the SDK's model text says so; the fake enforces it);
 * the access token's claims beyond those our guard checks.
 
-**Questions** (each with my recommendation): none.
+**Questions** (each with my recommendation):
+* Breaker m6: two sign-ins finished in the same second both keep working tokens, because `authenticateIn` records a sign-in only when `lastSignInAt < auth_time` and `auth_time` is in whole seconds. This is the earlier rule (AG-1-55, `platform/identity/service.ts`), not this PR's code. Recommendation: a small runtime row to compare at millisecond precision or end sessions with `auth_time <=` the newest, outside 2b.
+* The concept's 2,000-character attempt cap (`challenge.md`). Recommendation: 3,400.
 
 **Done when** (each in `tests/check_pf4bs_sign_in.ts`, a pass and a fail; both adapters through the contract, the Cognito one on recorded answers):
 * the right password, then the right code, gives a token our guard accepts (`/api/platform/me` 200), and the sign-in is recorded with one audit line; the earlier session ends;

@@ -30,7 +30,8 @@
 //
 // **Not verified against a real pool:** the error each wrong code really gets (VerifySoftwareToken may answer
 // CodeMismatchException; the adapter takes both as a wrong code); whether a Session stays usable after a wrong code (here it
-// does); the real length of a Session (here 1,000 characters); the access token's exact claims beyond those our guard checks
+// does); the real length of a Session (here 2,048 characters, the API reference's maximum); that the challenge answers take the
+// pool's username (USER_ID_FOR_SRP) and refuse the email alias (here they do, as the SDK's model text says); the access token's exact claims beyond those our guard checks
 // (`iss`, `client_id`, `token_use`, `sub`, `auth_time`, `exp`).
 import { createHmac, createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
@@ -58,7 +59,8 @@ const SESSION_MS = 15 * 60_000;
 export function fakeSignIn(poolId: string, clientId: string, now: () => number) {
   const users = new Map<string, User>(), sessions = new Map<string, Session>(), seen: SeenCall[] = [];
   const forced: { status: number; type: string; message: string }[] = [];
-  let tokensWithoutMfa = false, nextChallenge: string | null = null;
+  let tokensWithoutMfa = false, nextChallenge: string | null = null, hang = 0;
+  const forcedAt: { op: string; status: number; type: string; message: string }[] = [];
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const kid = `pf4bs-${randomBytes(4).toString("hex")}`;
   const jwks = { keys: [{ ...(publicKey.export({ format: "jwk" }) as Record<string, string>), kid, alg: "RS256", use: "sig" }] };
@@ -71,8 +73,8 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     const body = b64({ sub: u.sub, iss: issuer, client_id: clientId, origin_jti: randomUUID(), event_id: randomUUID(), token_use: "access", scope: "aws.cognito.signin.user.admin", auth_time: t, exp: t + 3600, iat: t, jti: randomUUID(), username: u.sub });
     return `${head}.${body}.${createSign("RSA-SHA256").update(`${head}.${body}`).sign(privateKey).toString("base64url")}`;
   };
-  /** A session id as long as a real one may be (Unconfirmed: 1,000 characters here). */
-  const open = (s: Omit<Session, "until">) => { const id = randomBytes(750).toString("base64url"); sessions.set(id, { ...s, until: now() + SESSION_MS }); return id; };
+  /** A session id as long as a real one may be (2,048 characters, the API reference's maximum for Session). */
+  const open = (s: Omit<Session, "until">) => { const id = randomBytes(1536).toString("base64url"); sessions.set(id, { ...s, until: now() + SESSION_MS }); return id; };
   const live = (id: unknown, kind: Session["kind"]) => { const s = typeof id === "string" ? sessions.get(id) : undefined; return s && s.kind === kind && s.until > now() ? s : null; };
   const ended = () => error(400, "NotAuthorizedException", "Invalid session for the user, session is expired.");
   const tokens = (u: User) => json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(u), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: `refresh.${randomBytes(48).toString("base64url")}`, IdToken: `id.${randomBytes(48).toString("base64url")}` } });
@@ -87,7 +89,7 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     const target = req.headers["x-amz-target"] ?? req.headers["X-Amz-Target"] ?? "", op = target.split(".")[1] ?? "";
     const body: Body = raw ? JSON.parse(raw) : {};
     seen.push({ op, body, headers: { ...req.headers }, raw });
-    const f = forced.shift();
+    const at = forcedAt.findIndex((x) => x.op === op), f = at >= 0 ? forcedAt.splice(at, 1)[0] : forced.shift();
     if (f) return error(f.status, f.type, f.message);
     if ((op === "AdminInitiateAuth" || op === "AdminRespondToAuthChallenge") && (body.UserPoolId !== poolId || body.ClientId !== clientId)) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
     switch (op) {
@@ -112,12 +114,12 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
       }
       case "AdminRespondToAuthChallenge": {
         if (body.ChallengeName === "MFA_SETUP") {
-          const s = live(body.Session, "verified"); if (!s || body.ChallengeResponses?.USERNAME !== s.email) return ended();
+          const s = live(body.Session, "verified"); if (!s || body.ChallengeResponses?.USERNAME !== users.get(s.email)?.sub) return ended();
           const u = users.get(s.email)!; u.secret = s.secret!; sessions.delete(String(body.Session));
           return tokens(u);
         }
         if (body.ChallengeName === "SOFTWARE_TOKEN_MFA") {
-          const s = live(body.Session, "mfa"); if (!s || body.ChallengeResponses?.USERNAME !== s.email) return ended();
+          const s = live(body.Session, "mfa"); if (!s || body.ChallengeResponses?.USERNAME !== users.get(s.email)?.sub) return ended();
           const u = users.get(s.email)!;
           if (!u.secret || !codeOk(u, u.secret, body.ChallengeResponses?.SOFTWARE_TOKEN_MFA_CODE)) return error(400, "CodeMismatchException", "Invalid code received for user");
           sessions.delete(String(body.Session));
@@ -130,13 +132,21 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
   }
   return {
     seen, users, sessions, jwks,
-    requestHandler: { async handle(req: HttpRequest) { return answer(req); }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
+    requestHandler: { async handle(req: HttpRequest, o?: { abortSignal?: AbortSignal }) {
+      if (hang > 0) { hang--; const signal = o?.abortSignal; seen.push({ op: "(hung)", body: {}, headers: {}, raw: "" });
+        await new Promise<never>((_, no) => { const stop = () => no(Object.assign(new Error("Request aborted"), { name: "AbortError" })); if (signal?.aborted) stop(); else signal?.addEventListener("abort", stop); setTimeout(stop, 30_000); }); }
+      return answer(req);
+    }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
     /** A person in the pool with a password (the set-password step done), no authenticator app yet. */
     add(email: string, password: string, sub: string = randomUUID()) { const u: User = { sub, email: email.toLowerCase(), password, secret: null, lastStep: -1 }; users.set(u.email, u); return u; },
     /** The person's current code (once their app is set up), `steps` 30-second steps from now. */
     code(email: string, steps = 0) { const u = users.get(email.toLowerCase())!; return totpAt(u.secret!, Math.floor(now() / 30_000) + steps); },
     /** The next call answers this error. */
     failNext(f: { status: number; type: string; message: string }) { forced.push(f); },
+    /** The next call to `op` answers this error. */
+    failAt(op: string, f: { status: number; type: string; message: string }) { forcedAt.push({ op, ...f }); },
+    /** The next `n` calls never answer (until the caller's abortSignal ends them, as the SDK's handler does). */
+    hangNext(n = 1) { hang += n; },
     /** A misconfigured pool: the password alone gives tokens, with no second step. */
     withoutMfa(on = true) { tokensWithoutMfa = on; },
     /** The next AdminInitiateAuth answers this challenge (e.g. NEW_PASSWORD_REQUIRED). */
