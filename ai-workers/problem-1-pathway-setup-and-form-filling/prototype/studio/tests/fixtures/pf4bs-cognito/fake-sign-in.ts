@@ -147,6 +147,8 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     failAt(op: string, f: { status: number; type: string; message: string }) { forcedAt.push({ op, ...f }); },
     /** The next `n` calls never answer (until the caller's abortSignal ends them, as the SDK's handler does). */
     hangNext(n = 1) { hang += n; },
+    /** Drops every error and hang still waiting (for calls a door never made). */
+    clearForced() { forced.length = 0; forcedAt.length = 0; hang = 0; },
     /** A misconfigured pool: the password alone gives tokens, with no second step. */
     withoutMfa(on = true) { tokensWithoutMfa = on; },
     /** The next AdminInitiateAuth answers this challenge (e.g. NEW_PASSWORD_REQUIRED). */

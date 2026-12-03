@@ -134,8 +134,8 @@ export const MIN_REFUSAL_MS = 250;
 const settle = async (since: number) => { const left = MIN_REFUSAL_MS - (performance.now() - since); if (left > 0) await new Promise((r) => setTimeout(r, left)); };
 /** The attempt's owner in the secret box: the platform itself (the nil uuid stands for "no firm"), its own purpose. */
 const OWNER = { firmId: "00000000-0000-0000-0000-000000000000", purpose: "sign-in-attempt" } as const;
-/** Cognito's Session may be 2,048 characters (API reference, Session maximum length); sealed with the username, step, staff
- *  id, expiry and nonce it stays under 3,000 (review r1 #2). */
+/** Cognito's Session may be 2,048 characters (API reference, Session maximum length); sealed with the username (up to 128),
+ *  step, staff id, expiry and nonce it stays under about 3,110 (review r1 #2, measured in review r2). */
 const ATTEMPT_MAX = 3400;
 /** A missing field or a wrong type is 422 naming it (PF-28, the one input rule); an empty password is the door's own 401. */
 export const SignInInput = strict({ email: z.string().max(320), password: z.string().max(1000) });
@@ -150,6 +150,8 @@ export const SIGN_IN_WORDS = {
 } as const;
 const refused = () => unauthorized(SIGN_IN_WORDS.refused, "SIGN_IN_REFUSED");
 const slow = (detail: string) => problem(429, "Too many tries", detail, { code: "TOO_MANY_TRIES" });
+/** A provider error thrown before Cognito checked the password or code: busy (a throttle), or this server's access refused. */
+const notChecked = (e: unknown) => { const c = (e as { getResponse?: () => { code?: unknown } })?.getResponse?.()?.code; return c === "SIGN_IN_PROVIDER_BUSY" || c === "SIGN_IN_NOT_SET_UP"; };
 const expired = () => unauthorized(SIGN_IN_WORDS.expired, "ATTEMPT_EXPIRED");
 
 @Injectable()
@@ -183,15 +185,18 @@ export class SignInDoor {
     await withFirm(p.firmId, () => this.db.$transaction((tx) => auditStaff(tx, { firmId: p.firmId, firmKey: p.firmKey, actor: actorWord(p.staffId), action: "platform.staff.sign_in_refused", entityKey: p.staffId, summary: `a sign-in was refused (${why})`, detail: { staffId: p.staffId, why }, before: null, after: null })));
   }
 
-  /** Whether the provider token's subject is the staff member the password door looked up (break m2). */
-  private async samePerson(staffId: string | null | undefined, token: string) {
+  /** Whether the provider token's subject is the staff member the password door looked up (break m2): true, or the person
+   *  looked up (for the refusal line, review r2 nit), or null when there is none. */
+  private async samePerson(staffId: string | null | undefined, token: string): Promise<true | Person | null> {
     let sub: unknown;
-    try { sub = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"))?.sub; } catch { return false; }
-    if (typeof sub !== "string" || !staffId) return false;
+    try { sub = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"))?.sub; } catch { sub = null; }
+    if (!staffId) return null;
     const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
-    if (!firmId) return false;
-    const s = await withFirm(firmId, () => this.db.platformStaff.findFirst({ where: { id: staffId, firmId }, select: { identitySubject: true } }));
-    return !!s?.identitySubject && s.identitySubject.toLowerCase() === sub.toLowerCase();
+    if (!firmId) return null;
+    const s = await withFirm(firmId, () => this.db.platformStaff.findFirst({ where: { id: staffId, firmId }, select: { identitySubject: true, status: true, firm: { select: { key: true, status: true } } } }));
+    if (!s) return null;
+    if (typeof sub === "string" && !!s.identitySubject && s.identitySubject.toLowerCase() === sub.toLowerCase()) return true;
+    return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" };
   }
 
   async password(input: unknown, address: string) {
@@ -205,9 +210,12 @@ export class SignInDoor {
     const p = await this.person(email);
     if (limited) return refuse(null, null);   // over a limit: the provider is not asked, and no line (m2)
     let a: PasswordAnswer;
-    // break M1: a provider failure is not a wrong password: its tries are given back, so an outage never locks anyone out.
+    // break M1: Cognito refusing before it checked anything (busy, or this server's access refused) is not a wrong password:
+    // the person's tries are given back, so an outage never locks them out. The address's try stays counted (review r2:
+    // one caller cannot keep a throttle going), and so does every try after a timeout or an odd answer, which Cognito may
+    // already have checked (break r2 n1).
     try { a = await this.port.password(email, password, p, address); }
-    catch (e) { this.byAddress.give(address); this.byEmailAddress.give(pair); this.byEmail.give(email); throw e; }
+    catch (e) { if (notChecked(e)) { this.byEmailAddress.give(pair); this.byEmail.give(email); } throw e; }
     if (!a.ok) return refuse(p, a.why === "challenge" ? "challenge not supported" : "wrong password");
     // Not active is a refusal (break r4 m1): its tries stay counted, so over a limit it is the same 401 with no line.
     if (p && !p.active) { await this.refusedLine(p, "not active"); return unauthorized(SIGN_IN_WORDS.inactive, "STAFF_NOT_ACTIVE"); }
@@ -236,9 +244,10 @@ export class SignInDoor {
     tries.n++; this.wrongCodes.set(a.n, tries);
     const code = body.code;
     let r: CodeAnswer;
-    // break M1: a provider failure gives this try back (per attempt, person and address).
+    // break M1, review r2, break r2 n1: as on the password door, only a try Cognito refused before checking is given back,
+    // per attempt and per person; the address's stays counted.
     try { r = /^\d{6}$/.test(code) ? await this.port.code({ session: a.s, username: a.u, step: a.st }, code) : { ok: false as const, why: "code" as const }; }
-    catch (e) { tries.n--; this.byAddress.give(address); this.codesByPerson.give(a.u); throw e; }
+    catch (e) { if (notChecked(e)) { tries.n--; this.codesByPerson.give(a.u); } throw e; }
     if (!r.ok) {
       if (r.why === "expired") return expired();
       if (tries.n >= LIMITS.codesPerAttempt) { this.usedNonces.set(a.n, a.x); return expired(); }
@@ -250,7 +259,7 @@ export class SignInDoor {
     // sign-in recorded, the older session ended, one audit line. A refusal there (not a staff member, not active, firm locked)
     // is the answer, and no token leaves.
     // break m2: the token's person must be the one the email named at the password door, checked before authenticate records anything.
-    if (r.token && !(await this.samePerson(a.p, r.token))) return refused();
+    if (r.token) { const same = await this.samePerson(a.p, r.token); if (same !== true) { if (same) await this.refusedLine(same, "not the person the email named"); return refused(); } }
     if (r.token) { await this.id.authenticate(r.token); return { token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }; }
     return this.id.localSessionAfterCode(r.username);
   }

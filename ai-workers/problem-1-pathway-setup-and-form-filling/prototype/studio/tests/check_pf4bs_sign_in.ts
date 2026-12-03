@@ -395,10 +395,27 @@ try {
   ok("PF-4bs DW8 fail (break M1, m3): six Cognito refusals of this server's access → each 503 SIGN_IN_NOT_SET_UP in sign-in words (never \"don't match\", never the admin API's), and the right password then still signs in from that address",
     outs.every((r) => r.status === 503 && r.body.code === "SIGN_IN_NOT_SET_UP" && !/manage sign-in accounts/.test(JSON.stringify(r.body))) && afterOut.status === 200 && afterOut.body.step === "code", [outs.map((r) => r.status), afterOut.status, outs[0]?.body]);
   const cSeen = fake.seen.length;
-  for (let i = 0; i < 6; i++) { fake.failAt("AdminRespondToAuthChallenge", { status: 400, type: "InvalidParameterException", message: "x" }); keep(await cCode(afterOut.body.attempt, fake.code(C.email), outFrom)); }
+  // A throttle on the code (the SDK tries twice): Cognito checked nothing, so the try comes back (6 > the attempt's 5).
+  for (let i = 0; i < 6; i++) { for (let j = 0; j < 2; j++) fake.failAt("AdminRespondToAuthChallenge", { status: 400, type: "TooManyRequestsException", message: "x" }); keep(await cCode(afterOut.body.attempt, fake.code(C.email), outFrom)); }
   const afterCodeOut = keep(await cCode(afterOut.body.attempt, fake.code(C.email), outFrom));
   ok("PF-4bs DW8 fail (break M1): Cognito failing on the code gives the tries back: after six failures the same attempt's right code signs in",
     afterCodeOut.status === 200 && typeof afterCodeOut.body.token === "string" && fake.seen.length > cSeen + 6, [afterCodeOut.status, afterCodeOut.body.code]);
+  nextWindow();
+  // review r2: the address's tries stay counted while Cognito is busy: 30 busy posts from one address reach Cognito at most 25 times.
+  const busyFrom = "203.0.113.252", busySeen = fake.seen.filter((x) => x.op === "AdminInitiateAuth").length, busyAns: number[] = [];
+  for (let i = 0; i < 30; i++) { for (let j = 0; j < 2; j++) fake.failAt("AdminInitiateAuth", { status: 400, type: "TooManyRequestsException", message: "x" }); busyAns.push((await cSignIn(`busy${i}.${process.pid}@example.com`, C_PW, busyFrom)).status); }
+  const busyCalls = fake.seen.filter((x) => x.op === "AdminInitiateAuth").length - busySeen;
+  fake.clearForced();
+  ok("PF-4bs DW8 fail (review r2): 30 posts from one address while Cognito is busy reach Cognito at most 25 times (the address limit holds), the rest 429",
+    busyCalls <= 50 && busyAns.filter((s) => s === 503).length <= 25 && busyAns.slice(-5).every((s) => s === 429), [busyCalls, busyAns.join(",")]);
+  // break r2 n1: a code lost to a timeout stays counted: 5 hung code posts end the attempt.
+  clock.t += 31_000;
+  const hungPw = keep(await cSignIn(C.email, C_PW)), hungAns2: unknown[] = [];
+  for (let i = 0; i < 5; i++) { fake.hangNext(1); hungAns2.push((await cCode(hungPw.body.attempt, fake.code(C.email))).body.code); }
+  fake.clearForced();
+  const afterHung = keep(await cCode(hungPw.body.attempt, fake.code(C.email)));
+  ok("PF-4bs DW8 fail (break r2 n1): code posts cut off by the deadline stay counted, so after 5 the attempt is ended (ATTEMPT_EXPIRED), even with the right code",
+    hungPw.status === 200 && afterHung.status === 401 && afterHung.body.code === "ATTEMPT_EXPIRED", [hungAns2, afterHung.body]);
   nextWindow();
   // break m3: an ended Session at AssociateSoftwareToken (set-up) is "start again", never "not set up".
   const savedSecret = cUser.secret; cUser.secret = null; clock.t += 31_000;
@@ -413,8 +430,9 @@ try {
   clock.t += 31_000;
   const swapPw = keep(await cSignIn(C.email, C_PW)), swapLines = audits("platform.staff.sign_in");
   const swap = keep(await cCode(swapPw.body.attempt, fake.code(C.email)));
-  ok("PF-4bs DW8 fail (break m2): when Cognito's subject belongs to someone other than the person the email named → 401 SIGN_IN_REFUSED, no token, no sign-in recorded for anyone",
-    swapPw.status === 200 && swap.status === 401 && swap.body.code === "SIGN_IN_REFUSED" && !("token" in swap.body) && audits("platform.staff.sign_in") === swapLines, [swapPw.status, swap.body]);
+  const swapRefusals = Number(sql(`select count(*) from audit_event where action = 'platform.staff.sign_in_refused' and detail->>'staffId' = '${C.id}' and detail->>'why' = 'not the person the email named'`));
+  ok("PF-4bs DW8 fail (break m2): when Cognito's subject belongs to someone other than the person the email named → 401 SIGN_IN_REFUSED, no token, no sign-in recorded for anyone, one refusal line (review r2 nit)",
+    swapPw.status === 200 && swap.status === 401 && swap.body.code === "SIGN_IN_REFUSED" && !("token" in swap.body) && audits("platform.staff.sign_in") === swapLines && swapRefusals === 1, [swapPw.status, swap.body, swapRefusals]);
   sql(`update platform_staff set identity_subject = ${sPrev ? `'${sPrev}'` : "null"} where actor_id = 'user-S'`);
   sql(`update platform_staff set identity_subject = '${cUser.sub}' where id = '${C.id}'`);
   nextWindow();
