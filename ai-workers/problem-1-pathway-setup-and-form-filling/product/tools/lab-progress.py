@@ -9,7 +9,7 @@ The rate is measured from the previous run's snapshot (kept in $TMPDIR/lab-progr
 P-868 (30 Nov): "Proven" counts only rows whose last nightly re-proof passed (lab-proofs.py run, pushed by
 .github/workflows/lab-proofs.yml to the branch lab/proof-results); Proven rows that are manual, failed or not re-run are
 shown apart. --results F reads a results file instead (tests); with --file and no --results there are none.
-Line 1 (unchanged start, the Lead's check reads it): 🟢/🔴 lab: Built b/L, Proven by machine p/L, then the split.
+Line 0 (A498, 30 Nov): product-progress.py's 🟢/🔴 product line, first. Line 1 (unchanged start, the Lead's check reads it): 🟢/🔴 lab: Built b/L, Proven by machine p/L, then the split.
 Line 2: the rule register's "Enforced by" column of RULES.md (or --rules-file F) as machine / partial / script by hand /
 prose only. --rules prints line 2 alone. Exit 0 always (a report, not a gate).
 """
@@ -26,6 +26,9 @@ rel = os.path.relpath(os.path.join(here, '..', 'design', 'lab-register-2026-11-2
 text = (open(sys.argv[sys.argv.index('--file') + 1], encoding='utf-8').read() if '--file' in sys.argv
         else subprocess.run(['git', 'show', f'{ref}:{rel}'], cwd=here, capture_output=True, text=True).stdout)   # --file: tests
 RES_REF, RES_FILE = 'origin/lab/proof-results', 'lab-proof-results.tsv'
+if '--file' not in sys.argv and '--rules' not in sys.argv:   # A498: the product line comes first in every Lead report
+    subprocess.run([sys.executable, '-I', os.path.join(here, 'product-progress.py'), '--ref', ref])
+    sys.stdout.flush()
 
 
 def rules_line():
