@@ -2,7 +2,7 @@
 
 current_lead: local_713f0474-8e0b-4f99-bc70-9a4af9d99d27 Lead 7 · 3 Dec 12:5x IST (took over from Lead 6 local_8b0dc3fd, P-446: context 528k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 15:45 IST: Lead 7 check: qa R1.75 Partial (#4788, only PF-29f screens missing: Task handover lane building it); qa R1.61 Partial (#4794, only FO-7c2b part 2 missing: PF-113 lane building it, row to move from design/backlog-drafts-S1). #4774 (staging one copy) merged. #4759 dequeued for its fix; #4739 main merge then I1/I2. QA G stopped (context). Owed rows: FO-7c2b p2 to BACKLOG; UTC-day write paths; FO-7s1 Issue dialog/To-move; FO-7s3a p2 under R1.60. Lead 7 past P-446: hand over at the first allowed start. Works 75/110.
+updated: 2026-12-03 16:14 IST: Lead 7 check: merged #4759 (R1.62 PF-4pa p2), #4764 (R1.66 PF-F3 p4), #4737 (R1.3 CS-W2 3b); none completes a capability (R1.66 still PF-F3 5-6, scanner, CS-D1 p1; R1.3 CS-W2/W3/W4; R1.64 CS-D1 p1+p3). #4746 dequeued (shard 10 fails alone): back to its lane. Building toward Works: PF-29f (R1.75), FO-7c2b p2 (R1.61), #4739 fixes (R1.58). Lead 7 past P-446: hand over at the founder's next typed turn (cron turns cannot start a standby). Works 75/110.
 
 
 ## Earlier hand-overs
