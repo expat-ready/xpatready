@@ -2,7 +2,7 @@
 
 current_lead: local_713f0474-8e0b-4f99-bc70-9a4af9d99d27 Lead 7 · 3 Dec 12:5x IST (took over from Lead 6 local_8b0dc3fd, P-446: context 528k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 14:15 IST: Lead 7 check: merged #4740 (R1.113 1b), #4742 (R1.60 FO-7s3n 1), #4712; queue ETAs 14:30-14:40. Owed Lead rows: UTC-day write paths; FO-7s1 Issue dialog/To-move (R1.61 lane). R1.91-2 seat question to the founder (working rule: fewer seats = lower). Works 75/110.
+updated: 2026-12-03 14:47 IST: Lead 7 check: merged #3650 (R1.22 PF-11 1b), #4754 (R1.5 PF-4bs 3b), #4745 (R1.75 last parts: qa walk sent to the R1.58-qa lane). #4739 dequeued by the Lead (I1/I2 open; R1.61 lane fixes, issuedOn on the firm's day too). Walks j_6 j_111 started on main (QA-820). Rulings: invitation lands on Home; FO-7s3a part 2 joins R1.60. Owed rows: UTC-day write paths; FO-7s1 Issue dialog/To-move; FO-7s3a p2 under R1.60. Lead 7 at ~370k (past P-446): hand over at the first standby the 12-PR hook allows. Works 75/110.
 
 
 ## Earlier hand-overs
