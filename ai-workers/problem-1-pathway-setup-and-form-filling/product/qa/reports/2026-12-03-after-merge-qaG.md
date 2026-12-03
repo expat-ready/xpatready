@@ -35,6 +35,7 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 | #4751 tooling: PR opener, a builder lane's branch with a body file gets a draft PR | 13:1x | 8893dfc40 | no (product/tools qa-pr-opener.sh, its check) | check-qa-pr-opener 62/62 twice | no regression; app the same as 5a4a58600 |
 | #4766 qa G records (#4750 line) | 13:3x | 6f1366fa0 | no (product/qa only) | — | no regression |
 | #4738 qa I records R1.5 R1.36 R1.91 (Partial; QA-831-833) and two qa checks (tests/qa) | 13:3x | 32f838c9d | tests/qa only | clauses check 302, 0 problems; no duplicate QA ids in BUGS.md | no regression; app the same as 5a4a58600 |
+| #4757 pipeline: approvals policy, paid Code Review on request only; gate files still founder-merged (founder merge) | 13:4x | 40ef0bb19 | no (`.claude/approvals.yml`, CONTRIBUTING.md, its check) | approvals.yml parses; check-approvals-policy PASS twice on main 40ef0bb19 ("enforcing, a catch-all rule, no seat for people, Code Review named in no rule, 17 gate paths blocked with no override"). Noted: the check no longer lists the 25 no-sign-in door files as strict (it did at #4734); a founder policy change, not a test finding | no regression; app the same as 5a4a58600 |
 
 ## Smoke near the change (identity) and R1.111
 * **R1.111 (Works):** j_111 18/18 twice on :4473 on main 52d3f0203 (the app is the same on d2ff37d43). No merge since its GitHub Works runs (item-proof 47014252507, walks 47014261849, on c4f09d6d2) touched client money's statement or exports except #4659 and #4662 (pay from trust, signing link), both walked by lane D with j_111's neighbours green. Stays Works. For the Lead: a walks run of j_111 on main's head would refresh its run id.
@@ -59,6 +60,7 @@ Cloud qa lane G for Lead 5 (Opus 5.5 medium, P-788), replacing qa D (stopped; it
 * *Later · Scaffolding:* j_6 shares state across runs on one copy (seats, audit lines); a note in its usage line that each run needs a fresh copy would save the next qa a false red.
 
 ## Hand-over
+* 13:5x IST: walk lines complete to 40ef0bb19 (#4757).
 * 13:3x IST: walk lines complete to 32f838c9d (#4738).
 * 13:0x IST: walk lines complete to 5f996c714 (#4750).
 * 12:3x IST: walk lines complete to fb3168220 (#4734).
