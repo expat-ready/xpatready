@@ -125,7 +125,7 @@ ok("CS-D1 DW5 fail: an old row whose file is missing makes the tool exit 1 with 
 sql(`delete from case_document where id = '${o2}'`);
 
 // ---- DW1: the migration's backfill (re-run inside a transaction that is rolled back) ---------------------------------------
-const mig = readFileSync(join(STUDIO, "prisma", "migrations", "20261203060000_evidence__csd1_case_document_store", "migration.sql"), "utf8");
+const mig = readFileSync(join(STUDIO, "prisma", "migrations", "20261203100000_evidence__csd1_case_document_store", "migration.sql"), "utf8");
 const block = /DO \$csd1\$[\s\S]*?END \$csd1\$;/.exec(mig)![0];
 const total = Number(sql("select count(*) from case_document")), firms = sql("select count(distinct firm_id) from case_document");
 const back = psql(`begin;

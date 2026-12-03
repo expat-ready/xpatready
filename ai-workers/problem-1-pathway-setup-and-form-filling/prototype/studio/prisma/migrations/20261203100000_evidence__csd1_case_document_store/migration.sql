@@ -28,7 +28,7 @@ BEGIN
       THEN ' (its person is on cases of two firms)' ELSE ' (its person is on no case)' END x
     FROM case_document d WHERE d.firm_id IS NULL ORDER BY d.id LIMIT 20) q;
   IF bad IS NOT NULL THEN
-    RAISE EXCEPTION 'CS-D1 part 1 stopped: % (fix the rows, then: npx prisma migrate resolve --rolled-back 20261203060000_evidence__csd1_case_document_store, and migrate again)', bad
+    RAISE EXCEPTION 'CS-D1 part 1 stopped: % (fix the rows, then: npx prisma migrate resolve --rolled-back 20261203100000_evidence__csd1_case_document_store, and migrate again)', bad
       USING ERRCODE = '23514';
   END IF;
   ALTER TABLE "case_document" ALTER COLUMN "firm_id" SET NOT NULL;

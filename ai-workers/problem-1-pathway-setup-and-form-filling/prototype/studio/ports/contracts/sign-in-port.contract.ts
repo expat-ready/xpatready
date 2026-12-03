@@ -13,7 +13,7 @@ type Step = "code" | "set-up";
 export type SignInPortShape = {
   readonly via: "local" | "cognito";
   password(email: string, password: string, person: Person | null, from?: string): Promise<{ ok: true; step: Step; session: string; username: string; key?: string } | { ok: false }>;
-  code(a: { session: string; username: string; step: Step }, code: string): Promise<{ ok: true; username: string; token?: string; expiresIn?: number } | { ok: false; why: "code" | "expired" }>;
+  code(a: { session: string; username: string; step: Step }, code: string): Promise<{ ok: true; username: string; token?: string; expiresIn?: number } | { ok: false; why: "code" | "old-code" | "expired" }>;
 };
 export type SignInWho = { email: string; password: string; person: Person };
 /** What an adapter's test hands the contract. */
@@ -80,6 +80,6 @@ export const signInPortContract = defineContract("SignInPort", (make: () => Sign
     const c = await h.port.password(w.email, w.password, w.person);
     if (!c.ok) throw new Error("setup: the third password step refused");
     const r = await h.port.code(c, used);
-    expect(!r.ok && r.why === "code", "the used code is refused", r);
+    expect(!r.ok && (r.why === "code" || r.why === "old-code"), "the used code is refused (QA-833: the stand-in says old-code; Cognito answers CodeMismatchException for a reused code in the recorded answers, so wrong and old are one reason there)", r);
   } },
 ]);

@@ -1,0 +1,36 @@
+{
+ "source": "NOT recorded from Stripe and NOT copied from Stripe's API reference: docs.stripe.com was blocked on the cloud network on 3 Dec 2026. Built field by field from Stripe's own published types in the `stripe` package 23.1.0 (esm/resources/Events.d.ts CheckoutSessionCompletedEvent, PaymentIntentSucceededEvent, PaymentIntentPaymentFailedEvent; Checkout/Sessions.d.ts Session.payment_intent; PaymentIntents.d.ts PaymentIntent, LastPaymentError), read 3 Dec 2026. The test replaces the event id, the account and the object ids. To be replaced by events recorded in Stripe test mode (R1.57 part 5). The ids are Sample.",
+ "event": {
+  "id": "evt_1SampleFo7c2bFailed",
+  "account": "acct_1SampleFo7c000001",
+  "type": "payment_intent.payment_failed",
+  "data": {
+   "object": {
+    "id": "pi_SampleFo7c2b",
+    "object": "payment_intent",
+    "status": "requires_payment_method",
+    "amount": 100000,
+    "currency": "cad",
+    "last_payment_error": {
+     "type": "card_error",
+     "code": "card_declined",
+     "decline_code": "generic_decline",
+     "message": "Your card was declined."
+    },
+    "metadata": {
+     "firm_id": "00000000-0000-0000-0000-000000000000",
+     "invoice_id": "00000000-0000-0000-0000-000000000000"
+    }
+   }
+  },
+  "object": "event",
+  "api_version": "2026-10-28.endive",
+  "created": 1796342400,
+  "livemode": false,
+  "pending_webhooks": 1,
+  "request": {
+   "id": null,
+   "idempotency_key": null
+  }
+ }
+}

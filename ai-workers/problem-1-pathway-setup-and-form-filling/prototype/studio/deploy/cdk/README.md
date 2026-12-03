@@ -69,7 +69,7 @@ Never run `npx cdk synth`: the CLI looks up the account through STS when it find
 
 ## The service (PF-8b, `lib/service.ts`, checks `lib/service-checks.ts`, tests `test/service.test.ts`)
 * **Image:** an ECR repository per stage (immutable tags, scan on push, the stage's KMS key). The service runs PF-7's image **by digest only**: the template parameter `ImageDigest` (`sha256:` + 64 hex) that PF-8c's deploy fills.
-* **Service:** ECS Fargate, **2 tasks** (Sample size 1 vCPU, 2 GB) in the app subnets of two zones, no public address, the deployment circuit breaker with rollback (PF-8c proves it). Health check `/api/health/live`.
+* **Service:** ECS Fargate, **2 tasks** (staging may run 1, `xr:serviceTasks=1`) (Sample size 1 vCPU, 2 GB) in the app subnets of two zones, no public address, the deployment circuit breaker with rollback (PF-8c proves it). Health check `/api/health/live`.
 * **Load balancer:** internet-facing, public subnets, **HTTPS only** with `ELBSecurityPolicy-TLS13-1-2-2021-06` (TLS 1.2 and 1.3). Port 80 answers with a 301 redirect to HTTPS and nothing else. The tasks accept traffic only from the load balancer.
 * **Settings:** `PLATFORM_ENVIRONMENT` is set explicitly: `production` in production, `test` in staging, so staging refuses a live Stripe key (Lead 13 ruling 3). `PLATFORM_IDENTITY=cognito`; `PLATFORM_SAMPLE_SEED` is never set. The Cognito pool and client ids and `PLATFORM_SES_REGION` are plain settings. Every other value PF-24's loader requires is a Secrets Manager secret `xr/<stage>/<NAME>`, created with a random placeholder that the app refuses, and **supplied at deploy** (SA-8-1, `../RUNBOOK-secrets.md`). The test reads the loader's own list (`api/src/platform/config/settings.ts`), so a new required or secret setting fails here until the task supplies it (on the next change to this folder: the CI job does not watch `settings.ts`; proposed to the tech lead in #2748).
 * **Who reads a secret:** only each task definition's execution role, and only the secrets its own task uses. The task role reads none (it may only send mail through SES).
@@ -89,12 +89,12 @@ For the R1.13 and R1.15 proofs while no staging domain can be registered. R1.24 
   * **App host:** the app's `PLATFORM_ADDRESS_SUFFIX` is the load balancer's AWS name. Its fixed lower-case name is `xr-staging-app`, so the AWS name is lower case, as the loader requires.
   * **Output:** `LoadBalancerHost`.
   * **Production keeps its domain:** `none` never applies to it, and the service refuses it for production.
-* **Task count (staging):** `-c xr:serviceTasks=0|2`, default 2; production always runs 2. Use 0 for the first deploy, before the secrets hold values: tasks started on the placeholder secrets crash, trip the circuit breaker, and the rollback leaves retained names. Fill the secrets, then redeploy with 2.
+* **Task count (staging):** `-c xr:serviceTasks=0|1|2`, default 2; production always runs 2 (0 or 1 is refused there). 1 runs staging on one app copy (the founder's choice, 3 Dec): cheaper. A deploy still starts the new copy beside the old one (minimum 100 %, maximum 200 %) and stops the old one once the new one is healthy; between deploys there is no second copy, so a crashed task leaves staging unanswered until ECS replaces it. Use 0 for the first deploy, before the secrets hold values: tasks started on the placeholder secrets crash, trip the circuit breaker, and the rollback leaves retained names. Fill the secrets, then redeploy with the chosen count (staging: 1, the founder's choice, or 2; production: 2).
 * **Order (the AWS session, in the founder's account):**
   1. `bash bin/self-signed-cert.sh` (openssl plus the AWS CLI; `--dry-run` imports nothing) prints the ARN. The key is made in a temporary folder that is then deleted, so it lives only in ACM.
   2. `cdk deploy xr-staging -c xr:domain=none -c xr:certArn=<arn> -c xr:serviceTasks=0`.
   3. Supply the secrets (`../RUNBOOK-secrets.md`).
-  4. The same deploy with `-c xr:serviceTasks=2`.
+  4. The same deploy with `-c xr:serviceTasks=1` (the chosen staging count; 2 for two copies).
   5. `curl -k https://<LoadBalancerHost>/api/health/live`.
 * **Checks:** `noDomainFindings`; every estate guard runs on the no-domain app too (`test/service.test.ts`, "PF-8b F3").
 
