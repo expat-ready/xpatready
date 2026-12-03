@@ -103,3 +103,73 @@ party (refused by the key, but in Postgres's words); a firm change from empty (r
 **Verdict: Block** (REVIEW.md: Changes), to fix: Important 1.
 
 Reviewer: Changes 872483abdc7b0650681e1a11b2376aeafc1b4aaa
+
+---
+
+# Round 2 (13f2a4eba)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+Diff only: `git diff 872483abd 13f2a4eba` (code: the migration, `cases.prisma`, `tests/check_csw2_cases_3b.ts`; plus this review
+and the break report). Head `13f2a4ebaff14b1945efa9bc43cac35b6fc5ea0b`. Risky PR (schema and migration, REVIEW.md §5).
+
+## Runs (never :4400; live AI off; US$0)
+* `check_csw2_cases_3b.ts` on the isolated copy :4494 (`xr_studio_rt_csw2c3b`): 26/26, as the builder reported. I did not re-run it
+  (the suite runner is busy). I read the five new checks against the old code: each one fails there (see below).
+* Scratch database `xr_studio_rv3b_r2` (I made it and dropped it): all 204 migrations at this head applied with psql. Then
+  `prisma migrate diff --from-config-datasource --to-schema prisma/schema --script` printed `-- This is an empty migration.`
+  The columns are now added bare, and the default is set later (`migration.sql:43-49`, `:96-98`). The end state matches the schema's `@default(dbgenerated(…))`.
+* Probes on that scratch database, run as the owner in normal mode unless named:
+  T1/T2: a self-edge, from a party with a firm or one without, is still refused by `ck_party_relationship_not_self`. The fill
+  passes it because pf = tf, so `check_runtime_r1a.ts:60`'s regex still matches.
+  T3: empty → firm A is refused (23514, our words). T4: A1→A2 is filled with A, and empty→empty stays empty.
+  T5: re-pointing within firm A passes. T6: firm A row → B1 is refused. T7: empty row → A1,A2 is refused ("row's firm must be its party's firm").
+  T8: replica mode, owner, A row → B1 is refused (ALWAYS). This also closes the re-point half of the breaker's m3.
+  T9: an update of `relationship_type` alone does not fire the trigger. T10: a change to a party's id cascades to the relationship, with the firm kept.
+  T12: a missing to-party under a firm from-party is refused by the fill before the key.
+
+## Round-1 findings
+* **I1 (review), cross-firm link through an empty firm: fixed in 13f2a4eba, at the root cause.**
+  `migration.sql:109-112` reads the to-party's firm and refuses `pf IS DISTINCT FROM tf`, on insert and on re-pointing.
+  The fail case is `check_csw2_cases_3b.ts:122-124`. It covers three writes: from empty to A (session B, firm B named), from empty to A (no firm named), and from A to empty.
+  The test needs our message, so it fails on 872483abd: the first two went in, and the third was refused only by the key, in Postgres's words.
+  The pass case, empty → empty, is at `:125-126`. The CS-W4 point from round 1 also holds: a party that row-level security
+  hides now reads as NULL and is refused, not cleared.
+* **M1 (break), the migrating session's firm written on every existing row: fixed, at the root cause.**
+  The trio's columns are added with no default (`:43-49`), and the default is set after the backfill (`:95-98`).
+  Test `:185-196` sets `app.firm_id` on the scratch database, so every psql session carries it, then runs the migration.
+  It expects `AAB--`. On 872483abd it would read `BBBBB`. It also checks that a new party then takes the session's firm.
+* **M2 (break), an empty-firm relationship re-pointed across firms by UPDATE: fixed, at the root cause.**
+  The trigger is now `BEFORE INSERT OR UPDATE OF from_party_id, to_party_id` (`:129`). On UPDATE it also requires `NEW.firm_id`
+  to equal the from-party's firm (`:114-118`). An empty row can no longer be moved onto parties that have a firm, which the keys would not catch.
+  Test `:152-159` runs as `xr_app`. It checks empty → (A, B), empty → (A, A), and firm A → B. The first two went in on 872483abd.
+* **m1 (break), an explicit firm cleared under an empty party:** this is kept on purpose for profiles (one parent; header `:14-15`).
+  For a relationship it now applies only when both ends are empty (probe T13: a firm B named on empty→empty is stored empty).
+  Nothing crosses firms there. Accepted, not a finding.
+* **n2: fixed** (`cases.prisma:357`, `:375` now name `case_cases_party_firm_fill`). **n3: fixed** (`migration.sql:23-25`).
+
+## Checked for what the fix could break
+* **Add a person (`api/src/runtime.ts:530-531`).** The new party takes the case's firm, and the relationship runs from the principal's party.
+  If that party had no firm, the insert would now be refused with 23514, which the API turns into a 500 with no words for the user (`unique(e)` does not catch it).
+  This cannot happen in practice. Every principal party is created at `:377` with the opener's firm. A party with no firm comes only from the backfill (a party on two firms' cases, or on none) or from raw-SQL seeds.
+  None of the seven raw-seed suites calls `/people` (searched at 13f2a4eba). `runtime.ts:531` is the only code that writes `party_relationship`.
+  Refusing is the right wall here. Clearing the firm was the I1 bug.
+* **Old relationships with one empty end** (left by the backfill, for example from a party on both firms' cases). They stay where they are.
+  An update that names an end column refuses them even when the value is unchanged (probe T11). An update of other columns passes (T9).
+  No code writes such an update. See the question below.
+* `migrate diff` is still empty, and the self-edge check is unchanged (both above).
+
+## Questions (for the Lead's rows; not findings)
+* The DW3.1 stop (outside this diff) still refuses only a relationship whose two ends both have a firm.
+  Old rows from an empty party to a party with a firm stay after the migration, and the new fill would refuse to create them.
+  The CS-W4 X-row (the CHECK and the sweep) should also say how to handle these rows.
+
+## Journey score (reviewer; no screen in the diff)
+This round has no new API journey: W3 on :4494 is part of the builder's 26/26, which I did not re-run. The break pass is probes T1-T13 above.
+Compared with round 1, "Correct data" goes from ½ to 1: the cross-firm link is closed on insert, on re-pointing and in replica mode.
+"Speed" stays at ½ (not measured). The other criteria are unchanged.
+**9.5/10** (pass; no criterion at 0).
+
+**Verdict: Approve.** No Important finding is open, and each round-1 Important and breaker Major is fixed with a test that fails without the fix.
+
+Reviewer: Approve 13f2a4ebaff14b1945efa9bc43cac35b6fc5ea0b
