@@ -11,3 +11,8 @@
 **Next step.** Founder/Lead: credits + `@claude review`, then merge by hand. Part 2 (console page, indicator, firm maintenance page): concept only after #4657 merges; the Lead reads it.
 
 Local note: Postgres 127.0.0.1:54329 often stops after a container restart: `bash ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/lane.sh setup`.
+
+## Update, Lead 6 (3 Dec, 10:2x IST)
+
+* `.mergify.yml` edit reverted (#4709: a shared migration needs no slot); main merged clean; `migration-slots.py check` PASS; suite 26/26 at 6361d0191; pr-body-check PASS. After this: Claude Code Review (org budget; the Lead comments `@claude review`), then the queue; no founder merge.
+* The hand-over comment on #4657 was refused for this session (permission denied on the comment call); this section stands in for it. Next: part 2 (banner/indicator) concept after merge.
