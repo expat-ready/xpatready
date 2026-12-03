@@ -33,13 +33,16 @@ One list for the whole pipeline clean-up, so nothing is forgotten. Owner: the pi
 | A2 | Know the Approvals state | Unknown → read | Basis for the switch | Done 3 Dec (see audit Part 5) |
 | A3 | Decide the reviewer for routine app code | Decided 3 Dec 05:5x IST: risk-tiered (routine app code on green tests plus Claude's approval; six risky groups need Code Review to pass; qa after every merge), and one week of measuring Quick-level Code Review on all app code before deciding to widen | Approval depth follows risk | Done (founder) |
 | A3b | Measure Quick-level Code Review cost on app code for one week, report with a recommendation | — → cost and catch rate known | Evidence for widening review | Open |
-| A4 | Trial on one tooling and one app PR | — → `claude[bot]` approval recorded by GitHub | Proof before the switch | Open |
-| A5 | Policy file to enforcing (delete the `mode` line) | observe → enforce | Claude's approval is live | Doing: PR #4669 open; his Merge click when green |
-| A5b | Code Review has given no result on #4666 (a pipeline-path PR): find whether reviews are set to manual (`@claude review`) and what starts them; each review is paid | unknown → known | Risky-path PRs can get Claude's approval | Open |
+| A4 | Trial: Claude's approval recorded by GitHub | — → `claude[bot]` approval recorded by GitHub | Proof before the switch | Done 3 Dec 06:02 IST: within a minute of #4669 merging, `claude[bot]` posted APPROVED on the head commit of #4552 (tests), #4542, #4520, #4505, #4502 (routine paths); it withheld approval on #4572 and #4657 (risky paths) as the policy says. Still to prove: that GitHub counts it toward a required approval (A6, evaluate mode), and Mergify batches (A8) |
+| A5 | Policy file to enforcing (delete the `mode` line) | observe → enforce | Claude's approval is live | Done: PR #4669 merged by the founder 3 Dec 06:01 IST |
+| A5b | Code Review gives no result on risky-path PRs (#4572, #4657, #4666: "no result yet; its run has not ended", and no Code Review check exists on those commits), so Claude never approves them. Read the trigger setting in the Claude Team organisation's admin settings; the built-in browser is signed in to an account without organisation access | never runs → runs on risky paths | Risky-path PRs can get Claude's approval | Founder: needs the Team organisation open in the browser |
 | A6 | Ruleset on main: 1 approval, of the most recent push, stale approvals dismissed | 0 approvals → 1 | Server-side gate, no script | Open (founder Go) |
 | A7 | Mergify accepts the approval beside the label; scopes kept | label only → approval or label | Old route still works during the change | Open |
 | A8 | 10 PRs merge with no Approve line and no label; then remove the label route | — | The old gate can go | Open |
 | A9 | PRs opened from GitHub's side for every `claude/**` branch | qa branches only → all lanes | Cloud lanes only push | Open |
+
+| A10 | Root cause of the 2 Dec stall: since 2 Dec 2026 GitHub blocks `pull_request_target` workflows in public repositories unless an Actions event policy allows them (docs.github.com, securely-using-pull_request_target); our six gate workflows use it. Lead 4 has the allowing policy filled in, waiting for the founder's GitHub confirmation code. After the switch these six workflows are retired (C3), so the policy can be removed again | gates fail to start → run (interim) → gone | Old gate works until the switch | Founder: confirmation code in Lead 4's browser |
+| A11 | Built-in repository switches that are off: "Allow auto-merge", "Automatically delete head branches", "Always suggest updating pull request branches" | off → on | Less custom merge and clean-up handling | Open (founder Go) |
 
 ## B. CI quality and cost
 
