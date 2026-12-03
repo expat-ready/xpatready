@@ -6,3 +6,4 @@ export function canReadCase(user: { firmId: string; role: Role } | null, caseFir
   if (user === null) return false;
   return user.firmId === caseFirmId;
 }
+// case 4: a new push after Claude's approval
