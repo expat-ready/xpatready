@@ -1,0 +1,27 @@
+// platform-settings-registry.prisma — ExpatReady's platform settings registry (PF-115 part 1, R1.115). Owner: runtime lane.
+//
+// SA-12-17, SA-12-19, SA-12-27, SA-12-28: the security settings, typed, checked on write, versioned and global only (no
+// firm_id: a firm never reaches them). Each change is a new version; the newest version is the value; a version is never
+// changed or deleted. The key's zod schema (api/src/platform/platform-settings/service.ts) checks each value on write.
+// Rules Prisma cannot say (write-once, versions numbered 1, 2, 3 … per key, the key shape, the wall that closes the table to
+// a firm's session, the go-live seed) are in the migration 20261203060000_platform-settings-registry__pf115_registry.
+
+/// One version of one platform setting. Insert-only.
+model PlatSettingVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  key           String
+  /// 1 for the go-live value; each change or revert is the next number for its key.
+  version       Int
+  value         Json
+  /// `staff:<id>` for a change by our own staff, `seed:<migration>` for a go-live value.
+  changedBy     String   @map("changed_by")
+  /// The person's display name at the time (kept with the version, as the audit line does).
+  changedByName String   @map("changed_by_name")
+  reason        String
+  /// The version whose value a revert copied ("Revert to version N"); null for an ordinary change.
+  revertOf      Int?     @map("revert_of")
+  at            DateTime @default(now()) @db.Timestamptz
+
+  @@unique([key, version])
+  @@map("plat_setting_version")
+}

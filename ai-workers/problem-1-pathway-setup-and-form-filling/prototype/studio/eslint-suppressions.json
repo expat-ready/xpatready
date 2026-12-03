@@ -3311,6 +3311,11 @@
       "count": 1
     }
   },
+  "tests/check_pf115_registry.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    }
+  },
   "tests/check_pf11c_close.ts": {
     "@typescript-eslint/no-unused-expressions": {
       "count": 1

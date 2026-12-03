@@ -1,0 +1,240 @@
+// PF-115 part 1 (R1.115; BACKLOG row PF-115; SA-12-17, SA-12-19, SA-12-27, SA-12-28, SA-7-10): ExpatReady's platform
+// settings registry. Each "Done when" line of part 1 with a pass and a fail: the Owner, signed in under 5 minutes ago,
+// changes the approved domains with a reason (version 2, get, one audit line with old and new values) and 5:01 is refused;
+// Admin, Support and a firm Owner's token are refused (each staff refusal audited); a bad value is a 422 naming the field
+// and writes no version; revert to version 1 writes version 3; the database refuses an update or delete of a version;
+// staff.auto_logout's go-live value and its 422s; the keys' seed; the migration applies and rolls back.
+// One process: scratch databases, a small Nest app of PF-4's and PF-4s's own classes and this feature. No model call (US$0).
+//   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf115_registry.ts
+import "reflect-metadata";
+import { Module } from "@nestjs/common";
+import { APP_GUARD, APP_INTERCEPTOR, NestFactory } from "@nestjs/core";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "@prisma/client";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
+const NEW = "20261203060000_platform-settings-registry__pf115_registry";
+const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
+const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const DB = `xr_studio_pf115_${process.pid}`, EMPTY = `xr_studio_pf115_empty_${process.pid}`;
+const WORK = join(STUDIO, "var", `pf115-${process.pid}`);
+const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.1:54329/${db}`;
+const psqlFile = (db: string, f: string, single = false) => execFileSync(join(BIN, "psql"), [urlOf(db), "-X", "-v", "ON_ERROR_STOP=1", "-q", ...(single ? ["-1"] : []), "-f", f], { stdio: ["ignore", "ignore", "pipe"] });
+const sqlOn = (db: string, q: string, user = "xr_studio") => execFileSync(join(BIN, "psql"), [urlOf(db, user), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const sql = (q: string, user = "xr_studio") => sqlOn(DB, q, user);
+const refusedBySql = (q: string, like: RegExp, user = "xr_studio") => { try { sql(q, user); return false; } catch (e) { return like.test(String((e as { stderr?: unknown }).stderr ?? e)); } };
+
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 800)}` : ""}`); };
+const call = async (base: string, method: string, path: string, o: { token?: string; body?: unknown } = {}) => {
+  const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "pf115-check/1" };
+  if (o.token) headers.authorization = `Bearer ${o.token}`;
+  const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+  const text = await r.text(); let body: any = text; try { body = JSON.parse(text); } catch { /* text */ }
+  return { status: r.status, body };
+};
+
+for (const d of [DB, EMPTY]) { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", d]); execFileSync(join(BIN, "createdb"), [...PG, d]); }
+const all = readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort();
+for (const d of all) psqlFile(DB, join(MIG, d, "migration.sql"));
+process.env.DATABASE_URL = urlOf(DB);
+for (const k of Object.keys(process.env)) if (/^PLATFORM_/.test(k)) delete process.env[k];
+process.env.PLATFORM_ENVIRONMENT = "local";
+const { ConfigReadGuard, Db } = await import("../api/src/core.ts");
+const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
+const { wallUnscopedQueries } = await import("../api/src/platform/firm-scope.ts");
+const { FirmWallsInterceptor } = await import("../api/src/features/platform-firm-walls.ts");
+const { PlatformClock } = await import("../api/src/platform/identity/port.ts");
+const { LocalIdentity } = await import("../api/src/platform/identity/local.ts");
+const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/identity/service.ts");
+const { PlatformGuard } = await import("../api/src/platform/identity/guard.ts");
+const { PlatformIdentityController } = await import("../api/src/platform/identity/routes.ts");
+const { requestMiddleware } = await import("../api/src/platform/observability/hook.ts");
+const { SystemLocalIdentity } = await import("../api/src/platform/system-identity/local.ts");
+const { SYSTEM_IDENTITY_PORT, SystemIdentity } = await import("../api/src/platform/system-identity/service.ts");
+const { SystemGuard, SystemPlaneWall } = await import("../api/src/platform/system-identity/guard.ts");
+const { SystemIdentityController } = await import("../api/src/platform/system-identity/routes.ts");
+const feature = (await import("../api/src/features/platform-settings-registry.ts")).default;
+const { PlatformSettingService } = await import("../api/src/platform/platform-settings/service.ts");
+const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
+wallUnscopedQueries();
+const apps: { close(): Promise<void> }[] = [];
+try {
+  // ------------------------------------------------------------------------------------------- the test app
+  const clock = new (class extends PlatformClock { t = Date.parse("2026-12-03T06:00:00Z"); override now() { return this.t; } })();
+  const firmLocal = new LocalIdentity("pf115-firm-standin-key-0123456789abcdef", () => clock.now());
+  const systemLocal = new SystemLocalIdentity("pf115-system-standin-key-0123456789ab", () => clock.now());
+  @Module({ controllers: [PlatformIdentityController, SystemIdentityController, ...feature.controllers] as never[],
+    providers: [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: firmLocal }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
+      { provide: SYSTEM_IDENTITY_PORT, useValue: systemLocal }, SystemIdentity, SystemPlaneWall, SystemGuard, { provide: APP_GUARD, useExisting: SystemGuard },
+      { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }, ...feature.providers] as never[] }) class TestApp {}
+  const app = await NestFactory.create(TestApp, { logger: false });
+  app.use(requestMiddleware());
+  await app.listen(0, "127.0.0.1"); apps.push(app);
+  const base = `http://127.0.0.1:${(app.getHttpServer().address() as { port: number }).port}`;
+  const settings = app.get(PlatformSettingService);
+  await seedSampleFirms(owner);
+  const staff = async (name: string, roles: string[]) => (await owner.platSystemStaff.create({ data: { email: `${name.toLowerCase()}.pf115@expatready.example`, displayName: `Sample ${name}`, grants: { create: roles.map((roleCode) => ({ roleCode })) } } })).id;
+  const OWNER = await staff("Owner", ["platform-owner"]), ADMIN = await staff("Admin", ["platform-admin"]), SUPPORT = await staff("Support", ["platform-support"]);
+  const tokenOf = async (id: string) => { const email = (await owner.platSystemStaff.findUniqueOrThrow({ where: { id } })).email; const r = await call(base, "POST", "/api/system/session/local", { body: { email, secondStep: true } }); if (r.status !== 200) throw new Error(JSON.stringify(r.body)); return r.body.token as string; };
+  const firmT = (await call(base, "POST", "/api/platform/session/local", { body: { firmKey: "sample-firm", actorId: "user-R", secondStep: true } })).body.token as string;
+  const D = "/api/system/platform-settings/staff.approved_email_domains", L = "/api/system/platform-settings/staff.auto_logout";
+  const versions = (key: string) => sql(`select string_agg(version || '=' || value::text, ' | ' order by version) from plat_setting_version where key = '${key}'`);
+  const lines = (outcome: string, route: string, staffId?: string) => Number(sql(`select count(*) from plat_system_audit where outcome = '${outcome}' and route = '${route}'${staffId ? ` and staff_id = '${staffId}'` : ""}`));
+  const field422 = (r: { status: number; body: any }, field: string) => r.status === 422 && typeof r.body?.fields?.[field] === "string";
+
+  // ----------------------------------------------------------------- the seed: values and keys (after the migration)
+  const v1Domains = versions("staff.approved_email_domains"), v1Logout = await settings.get("staff.auto_logout");
+  ok("PF-115 pass (SA-12-28): the go-live versions: staff.approved_email_domains v1 [\"expatready.com\"]; staff.auto_logout v1 through get is 60, 720, ENFORCED",
+    v1Domains === `1=["expatready.com"]` && JSON.stringify(v1Logout) === JSON.stringify({ idleMinutes: 60, absoluteMinutes: 720, mode: "ENFORCED" }) && versions("staff.auto_logout").startsWith("1="), { v1Domains, v1Logout });
+  const holders = (k: string) => sql(`select string_agg(role_code, ',' order by role_code) from plat_system_role_permission where permission_key = '${k}'`);
+  ok("PF-115 pass/fail (SA-12-27): after the migration only the Platform Owner holds system/platform-config:manage; every one of the six staff roles holds :view",
+    holders("system/platform-config:manage") === "platform-owner" && holders("system/platform-config:view") === sql(`select string_agg(code, ',' order by code) from plat_system_role`) && sql(`select count(*) from plat_system_role`) === "6",
+    { manage: holders("system/platform-config:manage"), view: holders("system/platform-config:view") });
+  const unknownGet = await settings.get("staff.nothing" as never).then(() => false, (e) => /no platform setting staff\.nothing/.test(String(e)));
+  ok("PF-115 fail: get of an unknown key is an error, never a silent default", unknownGet);
+
+  // ------------------------------------------------------------- the Owner's change, step-up (SA-7-10, under 5 minutes)
+  const ownerT = await tokenOf(OWNER);
+  clock.t += 299_000;   // 4:59 after the sign-in
+  const changed = await call(base, "PUT", D, { token: ownerT, body: { value: ["expatready.com", "expatready.ca"], reason: "Sample: the Canadian domain joins" } });
+  const got = await settings.get("staff.approved_email_domains");
+  const line = sql(`select target::text from plat_system_audit where outcome = 'ALLOWED' and route = '/api/system/platform-settings/:key' and staff_id = '${OWNER}'`);
+  const tl = line ? JSON.parse(line) : null;
+  ok("PF-115 pass (SA-12-17, SA-12-27): the Owner signed in 4:59 ago changes the approved domains with a reason → version 2 holds the new value, get returns it, one ALLOWED audit line with the old and new values and the reason",
+    changed.status === 200 && changed.body.version === 2 && JSON.stringify(got) === JSON.stringify(["expatready.com", "expatready.ca"])
+    && versions("staff.approved_email_domains") === `1=["expatready.com"] | 2=["expatready.com", "expatready.ca"]`
+    && lines("ALLOWED", "/api/system/platform-settings/:key", OWNER) === 1 && JSON.stringify(tl?.before?.value) === `["expatready.com"]` && JSON.stringify(tl?.after?.value) === `["expatready.com","expatready.ca"]` && tl?.version === 2
+    && sql(`select reason from plat_system_audit where outcome = 'ALLOWED' and route = '/api/system/platform-settings/:key'`) === "Sample: the Canadian domain joins"
+    && sql(`select changed_by || '|' || changed_by_name || '|' || reason from plat_setting_version where key = 'staff.approved_email_domains' and version = 2`) === `staff:${OWNER}|Sample Owner|Sample: the Canadian domain joins`,
+    { changed, got, tl, versions: versions("staff.approved_email_domains") });
+  const ownerStaleT = await tokenOf(OWNER);
+  clock.t += 301_000;   // 5:01 after that sign-in
+  const refusedBefore = lines("REFUSED", "/api/system/platform-settings/:key", OWNER);
+  const stale = await call(base, "PUT", D, { token: ownerStaleT, body: { value: ["expatready.com"], reason: "Sample: too late" } });
+  ok("PF-115 fail (SA-7-10): with a sign-in 5:01 old the change is refused (401 STEP_UP_REQUIRED, in words), audited, and no version is written",
+    stale.status === 401 && stale.body?.code === "STEP_UP_REQUIRED" && /sign-in in the last 5 minutes/.test(stale.body?.detail ?? stale.body?.message ?? "")
+    && lines("REFUSED", "/api/system/platform-settings/:key", OWNER) === refusedBefore + 1 && sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`) === "2", stale);
+
+  // ------------------------------------------------------------------------------------- who may (SA-12-27)
+  const adminT = await tokenOf(ADMIN), supportT = await tokenOf(SUPPORT);
+  const who = await Promise.all([adminT, supportT, firmT].map((t) => call(base, "PUT", D, { token: t, body: { value: ["evil.example"], reason: "Sample" } })));
+  const whoRevert = await Promise.all([adminT, supportT].map((t) => call(base, "POST", `${D}/revert`, { token: t, body: { version: 1, reason: "Sample" } })));
+  ok("PF-115 fail (SA-12-27): an Admin and a Support member are refused (403 MISSING_PERMISSION, in words) on change and revert, each refusal one REFUSED audit line; a firm Owner's token is refused (403 FIRM_SESSION_REFUSED); no version is written",
+    who[0].status === 403 && who[1].status === 403 && who[0].body?.code === "MISSING_PERMISSION" && /permission this needs \(system\/platform-config:manage\)/.test(who[0].body?.detail ?? "")
+    && who[2].status === 403 && who[2].body?.code === "FIRM_SESSION_REFUSED" && whoRevert.every((r) => r.status === 403)
+    && lines("REFUSED", "/api/system/platform-settings/:key", ADMIN) === 1 && lines("REFUSED", "/api/system/platform-settings/:key", SUPPORT) === 1
+    && lines("REFUSED", "/api/system/platform-settings/:key/revert", ADMIN) === 1 && lines("REFUSED", "/api/system/platform-settings/:key/revert", SUPPORT) === 1
+    && sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`) === "2", { who: who.map((r) => [r.status, r.body?.code]), whoRevert: whoRevert.map((r) => r.status) });
+  const viewed = await Promise.all([supportT, adminT].map((t) => call(base, "GET", "/api/system/platform-settings", { token: t })));
+  const firmView = await call(base, "GET", "/api/system/platform-settings", { token: firmT });
+  ok("PF-115 pass/fail (SA-12-27): Support and Admin (system/platform-config:view) read every setting with its versions newest first, read-only (canChange false); a firm's token cannot read them (403)",
+    viewed.every((r) => r.status === 200 && r.body.settings.length === 2 && r.body.settings[0].key === "staff.approved_email_domains" && r.body.settings[0].version === 2 && r.body.settings[0].versions.map((v: any) => v.version).join() === "2,1" && r.body.settings.every((s: any) => s.canChange === false))
+    && firmView.status === 403, { viewed: viewed.map((r) => r.body), firm: firmView.status });
+
+  // -------------------------------------------------------------------------------- the key's schema (422s)
+  const ownerT2 = await tokenOf(OWNER);
+  const bad = {
+    empty: await call(base, "PUT", D, { token: ownerT2, body: { value: [], reason: "Sample" } }),
+    notDomain: await call(base, "PUT", D, { token: ownerT2, body: { value: ["not a domain"], reason: "Sample" } }),
+    upper: await call(base, "PUT", D, { token: ownerT2, body: { value: ["ExpatReady.com"], reason: "Sample" } }),
+    dup: await call(base, "PUT", D, { token: ownerT2, body: { value: ["expatready.com", "expatready.com"], reason: "Sample" } }),
+    noReason: await call(base, "PUT", D, { token: ownerT2, body: { value: ["expatready.com"] } }),
+    both: await call(base, "PUT", D, { token: ownerT2, body: { value: [], reason: "​" } }),
+    extra: await call(base, "PUT", D, { token: ownerT2, body: { value: ["expatready.com"], reason: "Sample", firmId: "x" } }),
+  };
+  ok("PF-115 fail (SA-12-17): an empty list, `not a domain`, an upper-case or a duplicate domain → 422 naming value (or value.0); a missing reason → 422 naming reason; both at once → one 422 naming both; an unknown field → 422 naming it; no version is written",
+    field422(bad.empty, "value") && field422(bad.notDomain, "value.0") && field422(bad.upper, "value.0") && field422(bad.dup, "value") && field422(bad.noReason, "reason") && bad.noReason.body.code === "REASON_REQUIRED"
+    && field422(bad.both, "value") && field422(bad.both, "reason") && field422(bad.extra, "firmId")
+    && sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`) === "2", Object.fromEntries(Object.entries(bad).map(([k, r]) => [k, [r.status, r.body?.fields]])));
+  const goodDomains = await call(base, "PUT", D, { token: ownerT2, body: { value: ["expatready.com", "expatready.ca"], reason: "Sample: the same again" } });
+  const unknownKey = await call(base, "PUT", "/api/system/platform-settings/staff.nothing", { token: ownerT2, body: { value: 1, reason: "Sample" } });
+  ok("PF-115 fail: the same value again → 409 SAME_VALUE (nothing written); an unknown setting → 404",
+    goodDomains.status === 409 && goodDomains.body?.code === "SAME_VALUE" && unknownKey.status === 404 && sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`) === "2", { goodDomains, unknownKey });
+  const lo = {
+    idle0: await call(base, "PUT", L, { token: ownerT2, body: { value: { idleMinutes: 0, absoluteMinutes: 720, mode: "ENFORCED" }, reason: "Sample" } }),
+    abs1441: await call(base, "PUT", L, { token: ownerT2, body: { value: { idleMinutes: 60, absoluteMinutes: 1441, mode: "ENFORCED" }, reason: "Sample" } }),
+    notBelow: await call(base, "PUT", L, { token: ownerT2, body: { value: { idleMinutes: 120, absoluteMinutes: 120, mode: "ENFORCED" }, reason: "Sample" } }),
+    mode: await call(base, "PUT", L, { token: ownerT2, body: { value: { idleMinutes: 30, absoluteMinutes: 600, mode: "OFF" }, reason: "Sample" } }),
+  };
+  ok("PF-115 fail (SA-12-28): staff.auto_logout with an idle of 0, an absolute of 1,441, an idle not below the absolute or an unknown mode → 422 naming the field; no version is written",
+    field422(lo.idle0, "value.idleMinutes") && field422(lo.abs1441, "value.absoluteMinutes") && field422(lo.notBelow, "value.idleMinutes") && field422(lo.mode, "value.mode")
+    && sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`) === "1", Object.fromEntries(Object.entries(lo).map(([k, r]) => [k, [r.status, r.body?.fields]])));
+  const loOk = await call(base, "PUT", L, { token: ownerT2, body: { value: { idleMinutes: 30, absoluteMinutes: 600, mode: "ENFORCED" }, reason: "Sample: shorter" } });
+  ok("PF-115 pass: a valid auto-logout change (30, 600, ENFORCED) is version 2 and get returns it",
+    loOk.status === 200 && loOk.body.version === 2 && JSON.stringify(await settings.get("staff.auto_logout")) === JSON.stringify({ idleMinutes: 30, absoluteMinutes: 600, mode: "ENFORCED" }), loOk);
+
+  // ---------------------------------------------------------------------------------------------- revert
+  const v12 = sql(`select string_agg(id || value::text || reason || at::text, '|' order by version) from plat_setting_version where key = 'staff.approved_email_domains' and version <= 2`);
+  const reverted = await call(base, "POST", `${D}/revert`, { token: ownerT2, body: { version: 1, reason: "Sample: back to the go-live value" } });
+  const revertLine = JSON.parse(sql(`select target::text from plat_system_audit where outcome = 'ALLOWED' and route = '/api/system/platform-settings/:key/revert'`) || "null");
+  ok("PF-115 pass (SA-12-17): revert to version 1 writes version 3 holding version 1's value and the reason; versions 1 and 2 stay unchanged; get returns it; one ALLOWED line with the old and new values",
+    reverted.status === 200 && reverted.body.version === 3 && reverted.body.revertOf === 1
+    && versions("staff.approved_email_domains") === `1=["expatready.com"] | 2=["expatready.com", "expatready.ca"] | 3=["expatready.com"]`
+    && sql(`select reason || '|' || revert_of from plat_setting_version where key = 'staff.approved_email_domains' and version = 3`) === "Sample: back to the go-live value|1"
+    && sql(`select string_agg(id || value::text || reason || at::text, '|' order by version) from plat_setting_version where key = 'staff.approved_email_domains' and version <= 2`) === v12
+    && JSON.stringify(await settings.get("staff.approved_email_domains")) === `["expatready.com"]` && revertLine?.revertOf === 1 && revertLine?.before?.version === 2 && revertLine?.after?.version === 3,
+    { reverted, revertLine });
+  const rv = {
+    none: await call(base, "POST", `${D}/revert`, { token: ownerT2, body: { version: 9, reason: "Sample" } }),
+    current: await call(base, "POST", `${D}/revert`, { token: ownerT2, body: { version: 3, reason: "Sample" } }),
+    noReason: await call(base, "POST", `${D}/revert`, { token: ownerT2, body: { version: 2 } }),
+    badVersion: await call(base, "POST", `${D}/revert`, { token: ownerT2, body: { version: "two", reason: "Sample" } }),
+  };
+  clock.t += 301_000;
+  const rvStale = await call(base, "POST", `${D}/revert`, { token: ownerT2, body: { version: 2, reason: "Sample" } });
+  ok("PF-115 fail: revert to a version that does not exist → 404; to the current version → 409; without a reason → 422 naming reason; a version that is not a number → 422 naming version; 5:01 after the sign-in → 401 STEP_UP_REQUIRED; nothing written",
+    rv.none.status === 404 && rv.current.status === 409 && field422(rv.noReason, "reason") && field422(rv.badVersion, "version") && rvStale.status === 401 && rvStale.body?.code === "STEP_UP_REQUIRED"
+    && sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`) === "3", Object.fromEntries(Object.entries({ ...rv, rvStale }).map(([k, r]) => [k, [r.status, r.body?.code, r.body?.fields]])));
+
+  // ------------------------------------------------------------------------------------- the database's rules
+  ok("PF-115 fail (database, SA-12-17): a version is never updated, deleted or truncated (refused for the owner and for the app's role); the app's role cannot even ask",
+    refusedBySql(`update plat_setting_version set value = '["evil.example"]' where version = 1`, /never changed or deleted/) && refusedBySql(`delete from plat_setting_version where version = 1`, /never changed or deleted/)
+    && refusedBySql(`truncate plat_setting_version`, /never changed or deleted/) && refusedBySql(`update plat_setting_version set reason = 'x'`, /permission denied/, "xr_app") && refusedBySql(`delete from plat_setting_version`, /permission denied/, "xr_app")
+    && versions("staff.approved_email_domains").split(" | ").length === 3);
+  ok("PF-115 fail (database): a version that skips or repeats a number, a revert_of with no such version, a blank reason or a bad key → refused",
+    refusedBySql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.auto_logout', 9, '{}', 'staff:x', 'x', 'x')`, /not the next one/)
+    && refusedBySql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.auto_logout', 2, '{}', 'staff:x', 'x', 'x')`, /not the next one|duplicate key/)
+    && refusedBySql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason, revert_of) values (gen_random_uuid(), 'staff.auto_logout', 3, '{}', 'staff:x', 'x', 'x', 2) ; insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason, revert_of) values (gen_random_uuid(), 'staff.new_one', 1, '{}', 'staff:x', 'x', 'x', 1)`, /facts_set|no version/)
+    && refusedBySql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.new_one', 1, '{}', 'staff:x', 'x', ' ')`, /facts_set/)
+    && refusedBySql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'Not A Key', 1, '{}', 'staff:x', 'x', 'x')`, /facts_set/));
+  const A = sql(`select id from platform_firm where key = 'sample-firm'`);
+  ok("PF-115 fail (walls, SA-12-17 global only): inside a firm's session the registry reads nothing and refuses a write",
+    sql(`begin; select set_config('app.firm_id', '${A}', true); select count(*) from plat_setting_version; commit`, "xr_app").split("\n").includes("0")
+    && refusedBySql(`begin; select set_config('app.firm_id', '${A}', true); insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.new_one', 1, '{}', 'staff:x', 'x', 'x'); commit`, /row-level security|plat_setting_no_firm/, "xr_app"));
+
+  // ------------------------------------------------------------------------------ the migration and its rollback
+  const prior = all.filter((d) => d < NEW);
+  ok(`PF-115: the migration has its own stamp, after every one before it (newest before: ${prior.at(-1)})`, all.includes(NEW) && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
+  for (const d of prior) psqlFile(EMPTY, join(MIG, d, "migration.sql"));
+  sqlOn(EMPTY, `create table if not exists "_prisma_migrations" ("migration_name" text)`);
+  const shape = () => sqlOn(EMPTY, `select count(*) from pg_class c where c.relname = 'plat_setting_version' and c.relrowsecurity and c.relforcerowsecurity`)
+    + "/" + sqlOn(EMPTY, `select count(*) from pg_proc where proname like 'plat_setting_version%'`) + "/" + sqlOn(EMPTY, `select count(*) from plat_system_role_permission where permission_key like 'system/platform-config:%'`);
+  const before = shape();
+  psqlFile(EMPTY, join(MIG, NEW, "migration.sql"));
+  const applied = shape(), seeded = sqlOn(EMPTY, `select string_agg(key || '@' || version, ',' order by key) from plat_setting_version`);
+  psqlFile(EMPTY, join(MIG, NEW, "rollback.sql"), true);
+  const rolled = shape();
+  psqlFile(EMPTY, join(MIG, NEW, "migration.sql"));
+  const again = shape();
+  ok("PF-115 pass/fail: the migration applies (the table forced, two functions, seven key grants, both go-live versions), its rollback removes all of it in one transaction, and it applies again",
+    before === "0/0/0" && applied === "1/2/7" && seeded === "staff.approved_email_domains@1,staff.auto_logout@1" && rolled === "0/0/0" && again === "1/2/7", { before, applied, seeded, rolled, again });
+  for (const d of all.filter((x) => x > NEW)) psqlFile(EMPTY, join(MIG, d, "migration.sql"));
+  sqlOn(EMPTY, `drop table "_prisma_migrations"`);
+  mkdirSync(WORK, { recursive: true });
+  const cfg = join(WORK, "prisma.config.ts");
+  writeFileSync(cfg, `import { defineConfig } from "prisma/config";\nexport default defineConfig({ schema: ${JSON.stringify(SCHEMA)}, migrations: { path: ${JSON.stringify(MIG)} }, datasource: { url: ${JSON.stringify(urlOf(EMPTY))} } });\n`);
+  const diff = spawnSync(join(STUDIO, "node_modules", ".bin", "prisma"), ["migrate", "diff", "--config", cfg, "--from-config-datasource", "--to-schema", SCHEMA, "--exit-code"], { cwd: STUDIO, encoding: "utf8" });
+  ok("PF-115 pass: prisma migrate diff between the fully migrated database and the schema is empty", diff.status === 0, `${diff.stdout}${diff.stderr}`.slice(0, 800));
+} catch (e) {
+  fail++; console.log(`FAIL  unexpected error — ${String((e as Error)?.stack ?? e).slice(0, 1500)}`);
+} finally {
+  for (const a of apps) await a.close().catch(() => undefined);
+  await owner.$disconnect().catch(() => undefined);
+  rmSync(WORK, { recursive: true, force: true });
+  for (const d of [DB, EMPTY]) { try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", d]); } catch { /* left for the cleanup tool */ } }
+}
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
