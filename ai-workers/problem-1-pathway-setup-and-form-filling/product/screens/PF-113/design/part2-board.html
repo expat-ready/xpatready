@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>PF-113 part 2 board: maintenance mode (concept frames, Sample data)</title>
+<style>
+:root{--bg:#f4f6f8;--raised:#fff;--border:#dde3ea;--text:#1b2430;--muted:#5b6776;--link:#0b5cad;--warn:#b25e00;--danger:#b42318;--primary:#0b5cad}
+body{margin:0;font:14px/1.45 Inter,system-ui,sans-serif;background:#e9edf2;color:var(--text)}
+h1,h2,h3{font-family:"Proxima Nova",Inter,sans-serif;margin:0}
+.frame{width:1100px;margin:24px auto;background:var(--bg);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.cap{width:1100px;margin:24px auto 0;font-weight:600}
+.top{display:flex;justify-content:space-between;align-items:center;background:var(--raised);border-bottom:1px solid var(--border);padding:10px 16px}
+.band{background:#fff6e6;border-bottom:1px solid #f0c98a;border-left:4px solid var(--warn);padding:8px 16px;display:flex;justify-content:space-between}
+.cols{display:flex}.menu{width:180px;background:var(--raised);border-right:1px solid var(--border);padding:12px;min-height:420px}
+.menu a{display:block;padding:7px 10px;border-radius:8px;color:var(--text);text-decoration:none}.menu a.on{background:#e7f0fa;color:var(--link);font-weight:600}
+.menu p{font-size:12px;color:var(--muted);margin:12px 10px 4px}
+main{flex:1;padding:16px 24px}.path{font-size:12px;color:var(--muted);margin-bottom:8px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.pill{border:1px solid;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:600;margin-left:8px}
+.pill.on{color:var(--warn);border-color:#f0c98a;background:#fff6e6}
+.btn{border:1px solid var(--border);border-radius:8px;padding:7px 12px;background:var(--raised);font:inherit}
+.btn.primary{background:var(--primary);color:#fff;border-color:var(--primary)}.btn.danger{background:var(--danger);color:#fff;border-color:var(--danger)}
+.card{background:var(--raised);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+dl{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;margin:8px 0 0}dt{color:var(--muted)}
+table{width:100%;border-collapse:collapse;background:var(--raised)}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--border);font-size:13px}th{color:var(--muted);font-weight:500}
+.dialog{display:flex;gap:16px}.dialog .f{flex:1}.field{margin-bottom:10px}.field label{display:block;font-weight:500}.field .hint{font-size:12px;color:var(--muted)}
+.input{border:1px solid var(--border);border-radius:8px;padding:7px 9px;background:#fff;min-height:18px}.err{color:var(--danger);font-size:12px}
+.preview{flex:1;background:var(--bg);border:1px dashed var(--border);border-radius:10px;padding:12px}
+.maint{min-height:460px;display:flex;align-items:center;justify-content:center}
+.mcard{width:560px;background:var(--raised);border:1px solid var(--border);border-radius:12px;padding:24px}
+.mcard .msg{border-left:3px solid var(--border);padding-left:10px;margin:10px 0}.muted{color:var(--muted)}
+</style></head><body>
+<p style="width:1100px;margin:16px auto">Concept frames for PF-113 part 2 (screens/PF-113/concept-part2.md). Sample data. French words are Sample until checked.</p>
+
+<div class="cap">Frame 1 — Console, Maintenance page, ON (Platform Owner)</div>
+<div class="frame">
+ <div class="top"><b>ExpatReady console</b><span class="muted">Platform Owner (sample) &nbsp; <button class="btn">Sign out</button></span></div>
+ <div class="band" role="status"><span>▲ <b>Maintenance is ON</b> · firms and clients see the maintenance page · estimated end Thu 3 Dec, 02:00 IST</span><a href="#" style="color:var(--link)">Open Maintenance</a></div>
+ <div class="cols"><nav class="menu"><a href="#">Firms</a><a href="#">Support</a><p>Privacy</p><a href="#">Breaches</a><a href="#">Requests</a><a href="#">Holds</a><p>Platform</p><a class="on" href="#">Maintenance</a></nav>
+ <main><div class="path">ExpatReady console › Maintenance</div>
+  <div class="head"><h1 style="font-size:20px">Maintenance mode <span class="pill on">▲ ON</span></h1><span><button class="btn">Change message or end</button> <button class="btn primary">Turn off maintenance</button></span></div>
+  <div class="card"><h2 style="font-size:16px">In force now</h2><dl>
+   <dt>English</dt><dd>We are upgrading ExpatReady. Your work is saved. We expect to be back by 2:00 a.m. IST.</dd>
+   <dt>French (Sample)</dt><dd lang="fr">Nous mettons ExpatReady à niveau. Votre travail est enregistré. Retour prévu vers 2 h 00 (IST).</dd>
+   <dt>Estimated end</dt><dd>Thu 3 Dec, 02:00 IST</dd><dt>Since</dt><dd>Thu 3 Dec, 00:30 IST, by Platform Owner (sample)</dd><dt>Reason</dt><dd>Database upgrade (sample)</dd></dl></div>
+  <h2 style="font-size:16px;margin:4px 0 8px">History</h2>
+  <table><tr><th>When</th><th>Change</th><th>By</th><th>Reason</th><th>English message</th><th>End</th></tr>
+   <tr><td>3 Dec 00:30</td><td>▲ ON</td><td>Platform Owner (sample)</td><td>Database upgrade (sample)</td><td>We are upgrading ExpatReady…</td><td>02:00</td></tr>
+   <tr><td>28 Nov 23:10</td><td>○ OFF</td><td>Platform Owner (sample)</td><td>Done (sample)</td><td>—</td><td>—</td></tr></table>
+ </main></div></div>
+
+<div class="cap">Frame 2 — Console, Turn on dialog with preview (BR-3), one field error from the 422</div>
+<div class="frame"><main><h2 style="font-size:18px;margin-bottom:12px">Turn on maintenance</h2><div class="dialog"><div class="f">
+ <div class="field"><label>English message</label><div class="input">We are upgrading ExpatReady. Your work is saved.</div><span class="hint">Firms and clients see these words, English first, then French. 49 / 500</span></div>
+ <div class="field"><label>French message</label><div class="input" style="border-color:var(--danger)"></div><span class="err">Write the French message.</span></div>
+ <div class="field"><label>Estimated end (optional)</label><div class="input">03/12/2026 02:00 · IST (UTC+05:30)</div><span class="hint">Shown to firms and clients, and tells their pages when to check again.</span></div>
+ <div class="field"><label>Reason</label><div class="input">Database upgrade (sample)</div><span class="hint">Kept on the audit line and in the Platform Owners' email.</span></div>
+ <div style="text-align:right"><button class="btn">Cancel</button> <button class="btn primary">Turn on maintenance</button></div></div>
+ <div class="preview"><b>What firms and clients will see</b><div class="mcard" style="width:auto;margin-top:8px"><h3>ExpatReady is down for maintenance</h3><p>We are upgrading ExpatReady. Your work is saved.</p><p class="muted">Estimated end: Thu 3 Dec, 02:00 (IST)</p></div></div></div></main></div>
+
+<div class="cap">Frame 3 — Firm or client page while ON (BR-8 to BR-10)</div>
+<div class="frame"><div class="maint"><div class="mcard" role="main">
+ <h1 style="font-size:20px" tabindex="-1">ExpatReady is down for maintenance</h1><p lang="fr" class="muted" style="margin:2px 0 12px">ExpatReady est en maintenance</p>
+ <div class="msg">We are upgrading ExpatReady. Your work is saved. We expect to be back by 2:00 a.m. IST.</div>
+ <div class="msg" lang="fr">Nous mettons ExpatReady à niveau. Votre travail est enregistré. Retour prévu vers 2 h 00 (IST).</div>
+ <p><b>Estimated end:</b> Thu 3 Dec, 02:00 (IST) · <span lang="fr">Fin prévue : jeu. 3 déc., 02 h 00 (IST)</span></p>
+ <p class="muted">This page checks again by itself (next check at 01:12). Anything you typed is kept; after we are back, press Save again if a save did not go through.</p>
+ <p class="muted" lang="fr">Cette page vérifie de nouveau d'elle-même (prochaine vérification à 01 h 12). Ce que vous avez saisi est conservé.</p>
+ <button class="btn primary">Check now · Vérifier maintenant</button></div></div></div>
+</body></html>
