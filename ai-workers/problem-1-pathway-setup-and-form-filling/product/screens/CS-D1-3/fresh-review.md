@@ -102,3 +102,26 @@ Note: my j_64 run overwrote six tracked PNG files in `product/screens/CS-D1u/` (
 `git checkout` was refused by the permission system, so the caller should restore them: they are not part of this review.
 
 Fresh reviewer: Changes 8930b76e361903cd22dff2161c3991cc151ac168
+
+## Round 2 (diff only: `git diff 8930b76e3..96ba31fab`, P-277)
+0 Important, 0 Nit, 0 Pre-existing (new findings in this diff)
+
+* **I-1 fixed (root cause).** `api/src/documents/reupload-ask.ts:34` now reads `checklistLineId`, and `:36` returns
+  `"no-line"` before any address read or send. The unit test AA7 (`tests/check_csd1_part3.ts`) covers it.
+* **End to end, on a fresh copy `fr4841b` on :4436:**
+  * The officer uploaded an EICAR PDF as `letter_of_invitation` for the partner, with no line, through the STAFF door.
+  * Result: QUARANTINED, one `file.quarantined` event, **0** `case.document.reupload:` outbox rows. In round 1 the
+    same probe gave 1.
+  * The line-document ask still sends exactly one email (DW9).
+  * `check_csd1_part3.ts`: **20/20**.
+* **N-1 fixed.** `forLink` returns each document's `id` (`case-checklist.ts:174`); `link-page.tsx:215` keys file rows
+  by it.
+* **N-2 part fixed.** The PR body says L1-L2. The unscripted keyboard-only upload stays a Nit for the tech lead; my
+  round 1 keyboard walk passed.
+* **P-1** stays pre-existing. I did not run j_64 this round (the diff does not touch its paths); the builder reports
+  26/26. No tracked file was changed this round.
+* The journey score is now 9½/10: correct data back to 1. The "Received" chip beside a removed file stays ½.
+
+Verdict round 2: **Approve**. No Important is open.
+
+Fresh reviewer: Approve 96ba31fab10c5268bfe6c15ceddd05c5d0ba7622
