@@ -63,7 +63,7 @@ const { ClientGuard } = await import("../api/src/platform/client-identity/guard.
 const { PortalActivationController, PortalController, PortalSignInController } = await import("../api/src/platform/client-identity/routes.ts");
 const { ClientActivation, LINK_DEAD } = await import("../api/src/platform/client-identity/activation.ts");
 const { CLIENT_SIGN_IN_LIMIT, CLIENT_SIGN_IN_REFUSED, ClientPasswordSignIn, MERGED } = await import("../api/src/platform/client-identity/sign-in.ts");
-const { MIN_REFUSAL_MS, SIGN_IN_WORDS } = await import("../api/src/platform/identity/session/sign-in.ts");
+const { MIN_REFUSAL_MS } = await import("../api/src/platform/identity/session/sign-in.ts");
 const { CLIENT_CREDENTIAL_PORT, CognitoClientCredentialNotSetUp, LocalClientCredential, SCRYPT, clientCredentialPortFromConfig } = await import("../api/src/platform/client-identity/credential.ts");
 const feature = (await import("../api/src/features/platform-client-identity.ts")).default;
 
@@ -303,7 +303,7 @@ try {
   ok("PF-4pa part 2 pass (QA-831): a wrong password, an unknown email, an unknown firm, another firm's key and a limited try all answer the one neutral message",
     CLIENT_SIGN_IN_REFUSED === "That didn't work. If you're sure of your password, wait 15 minutes and try again." && neutral.every((r) => r.status === 401 && r.body.code === "SIGN_IN_REFUSED" && r.body.detail === CLIENT_SIGN_IN_REFUSED), neutral.map((r) => r.body.detail));
   ok("PF-4pa part 2 fail (QA-831): no refusal says the email and password don't match (the limited try had the right password)",
-    neutral.every((r) => r.body.detail !== SIGN_IN_WORDS.refused && !/match/i.test(r.text)), neutral.map((r) => r.body.detail));
+    neutral.every((r) => !/don.t match/i.test(r.text)), neutral.map((r) => r.body.detail));   // the old words themselves, not the staff door's constant: main's #4754 gave the staff door these same neutral words
   ok("PF-4pa part 2 pass: the same email from another address still signs in", (await signIn("sample-firm", emailOf(2), "twelve-chars-z", Y)).status === 200);
   clock.t += 15 * 60_000 + 1000;
   ok("PF-4pa part 2 pass: after 15 minutes the right password from the first address signs in", (await signIn("sample-firm", emailOf(2), "twelve-chars-z", X)).status === 200);
