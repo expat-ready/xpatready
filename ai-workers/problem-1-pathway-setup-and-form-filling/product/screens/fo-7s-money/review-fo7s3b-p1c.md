@@ -90,3 +90,55 @@ A real screen reader. A narrow-scope role holding `agent/refund:create` (no Samp
 Fix I1 with a test that fails first (money PR, LR-133). The Nits are optional.
 
 Reviewer: Changes 45be997a1953502446906944cf7b005ae027eeb0
+
+## Round 2 (on 1500057eb…)
+
+Reviewer: Opus 5.5, the same context as round 1. 3 Dec 2026. Head `1500057ebeb6deb2178fa3278013006e40763686`. **Scope (REVIEW.md §6, diff only):** `git diff 45be997a1 1500057eb`. Code changed: `refund-to-client.tsx` (+3 lines, ~1), `check_fo7s3c_refund_browser.ts` (R3 and R7 focus checks, header). Records changed: the PR body, the round-1 review and the journey report. Risky PR (money, LR-133): the one round-1 Important must be fixed before Approve.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing (new in this diff).** **Verdict: Approve.**
+
+**Journey score (reviewer role, the one score for this check): 9 / 10, no 0, pass.** Error recovery goes from ½ to 1 (I1 fixed). Accessibility stays at ½ because of N1, which was left as it is. Speed stays at ½ (no `JOURNEY_STRICT` run). The re-score is added to `journey-test-reviewer-fo7s3b-p1c-2026-12-03.md`.
+
+### What I ran (isolated copy `rv7s3c` on :4766, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400; built from 1500057eb)
+* `check_fo7s3c_refund_browser.ts 4766 xr_studio_rv7s3c`: **31/31, exit 0.** R3 reports `focus3: true` and R7 reports `focus7: true`.
+* **A scratch Playwright probe** (`probe-r2.ts`, in my scratchpad, not committed). It ran on the same copy against Client M after the suite, with CAD 200.00 deposited again on the case so that two places were offered. Server answers were set with `page.route`, so no refund was written (the database still holds the suite's one refund for Client M). Results:
+  * **"Where" first in error** (two places, none chosen; empty submit): focus is on `SELECT[data-refund-where]`.
+  * **A second identical refusal refocuses:** I moved focus to the amount box and submitted the same empty panel again. Focus went back to `SELECT[data-refund-where]`, because the counter changes on every refusal.
+  * **Date first in error** (place, amount and method filled; a date after today; no reference or reason): focus is on `INPUT[data-refund-on]`.
+  * **No focus stolen while typing:** after that refusal I clicked Reference and typed "RVP-typing" key by key. Focus stayed there and the value is whole. The effect depends only on `[invalid, currency]`, and only a refusal changes `invalid`.
+  * **Enter inside a field** submits. The refusal moves focus to the date again.
+  * **A server 403** puts focus on the "Not refunded" box, as before.
+  * **A server 422** with `fields.reference` puts focus on the "Not refunded" box, as before, and Reference gets `aria-invalid="true"`.
+  * **A server 409 DUPLICATE_REFERENCE** puts focus on the question (`data-refund-ask`). "Change the refund" then puts it back in the amount box, as before.
+  * **A 500** puts focus on the "No answer yet" box, as before.
+  * **Escape** returns focus to "Refund to client…". Reopening clears the errors (`start()`), and the effect does not run again (its inputs are unchanged), so no stale counter moves focus.
+
+### Round-1 findings
+* **I1: fixed at its root.**
+  * **The change:** `refund-to-client.tsx:71`. Every refusal by the panel's own check calls `setInvalid((n) => n + 1)` alongside `setErrors(next)`.
+  * **Every path that reaches this return marks a field:**
+    * a bad amount sets `next.amount`;
+    * no place chosen sets `next.where`;
+    * every other case is a non-null entry of `next`.
+  * **So focus always has a target.** `:55` is an effect that runs after the same commit that sets `aria-invalid` (through `Field`, `controls.tsx:60`), so the field is already marked when focus moves. It looks only inside `#refund-<currency>`, so a second currency's panel on the page is never touched.
+  * **The ask fields:** when a refusal follows a question, `setAsk(null)` in the same batch enables the fields again before the effect runs.
+  * **House pattern:** this is the same as `record-payment.tsx:63` and `record-deposit.tsx:30`.
+  * **The server paths are left as they were:**
+    * the `problem` and `unsure` effect (`:57`) and the `ask` effect (`:56`) are unchanged;
+    * the server branch never calls `setInvalid`, so the two effects never compete for focus.
+  * **The 422 part of round 1's suggested fix:** round 1 also asked for the first marked field to be focused after a 422. The builder kept focus on the "Not refunded" box, which says the server's words, and the field stays marked. I accept that: it is the panel's own pattern for every server refusal, and the field is one Tab away. It is not a finding.
+  * **Tests:** R3 (`[data-refund-amount]`) and R7 (`[data-refund-payee-name]`) now wait up to 2 s for focus. Without the `setInvalid` call focus stays on the footer button, so both lines go red, as the PR body's mutation line says. The probe above covers the date and "where" cases that the suite does not.
+* **N1: left as it is, with a reason** (the toast is announced). That is fine for a Nit; it is still the reason accessibility scores ½.
+* **N2: fixed.**
+  * **The mutation count:** the PR body now counts twelve mutation lines, including the new focus line, and says which red runs back the three breaker lines and the focus line.
+  * **The test header:** `check_fo7s3c_refund_browser.ts:10-11` now says CAD 400.00 from CAD 500.00, matching the test and the Done-when line.
+* **N3: left as it is, with a reason** (round 1's probe showed both work). That is fine for a Nit.
+* **P1: pre-existing, for the tech lead.** It is unchanged and not this PR's.
+
+### Questions from round 1
+Still open for the tech lead, and not blocking: who owns the server-side name check (FO-7t), and parts 1d, 2 and 3 and FO-7m.
+
+### Verdict
+The one Important (I1) is fixed, with tests that fail first, and it was checked on my own copy. No new finding in the diff. Approve.
+
+Reviewer: Approve 1500057ebeb6deb2178fa3278013006e40763686

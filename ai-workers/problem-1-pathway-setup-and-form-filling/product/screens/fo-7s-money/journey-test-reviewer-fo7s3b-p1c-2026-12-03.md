@@ -53,3 +53,6 @@ I tried the two questions in a row, 403 and 500 answers sent through `page.route
 
 ## Not tested
 A real screen reader. An intended user walking it alone (D17, D20 stay with the founder). A narrow-scope role holding the refund key (no Sample role has one).
+
+## Round 2 re-score (on 1500057eb, review round 2)
+**Error recovery: ½ → 1.** A refusal by the panel now moves focus to the first field in error. I checked this for "where", amount, date and "Paid to" (the suite's R3 and R7, plus the reviewer's probe on :4766). A second identical refusal focuses the field again, and focus never moves while typing. **Accessibility stays at ½** (N1 left as it is). **Speed stays at ½.** **9 / 10, no 0. Pass.**
