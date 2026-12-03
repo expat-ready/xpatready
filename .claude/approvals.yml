@@ -199,6 +199,17 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/names-check.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/deps-line-check.sh"
+      # The scripts that decide which checks and suites run on a change (Copilot review of this PR, 3 Dec 2026: a
+      # change to one could let app code pass with no app validation).
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-kind.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-route.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-suites-plan.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/run-suites.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/module-suites.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/suite-exit.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/flaky.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/typecheck.mjs"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/gate-b.mjs"
       - "ai-workers/tools/prompt-log.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/**"
