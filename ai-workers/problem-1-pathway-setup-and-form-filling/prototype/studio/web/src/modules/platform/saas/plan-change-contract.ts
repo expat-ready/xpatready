@@ -12,7 +12,7 @@ export const Plans = z.object({ plans: z.array(z.object({ code: z.string(), name
 export type Plans = z.infer<typeof Plans>;
 /** GET /api/platform/billing/change-plan (Owner): the period now and the move booked for the renewal. */
 export const ChangeState = z.object({ period: z.enum(["month", "year"]).nullable(), cancelAtPeriodEnd: z.boolean().nullable(),
-  booked: z.object({ plan: z.object({ code: z.string(), name: z.string() }), period: z.enum(["month", "year"]), effectiveAt: z.string().nullable() }).nullable() });
+  booked: z.object({ plan: z.object({ code: z.string(), name: z.string() }).nullable(), period: z.enum(["month", "year"]), effectiveAt: z.string().nullable() }).nullable() });
 export type ChangeState = z.infer<typeof ChangeState>;
 export const Conflict = z.object({ metric: z.string(), used: z.number(), limit: z.number(), reduce: z.number(), words: z.string() });
 /** POST change-plan/preview. */
@@ -62,6 +62,7 @@ export function confirmLabel(p: Preview) {
 /** BR-6: the booked line under the plan. */
 export function bookedLine(s: ChangeState, currentCode: string) {
   if (!s.booked) return null;
+  if (!s.booked.plan) return `A change is booked for ${date(s.booked.effectiveAt)}.`;   // review Important 3: its price names no plan
   const name = plainName(s.booked.plan.name), lower = s.booked.plan.code !== currentCode;
   return `Moves to ${name}, ${periodWord(s.booked.period)} on ${date(s.booked.effectiveAt)}.${lower ? ` ${name}'s limits already apply.` : ""}`;
 }

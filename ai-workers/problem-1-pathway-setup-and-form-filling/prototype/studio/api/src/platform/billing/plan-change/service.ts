@@ -31,7 +31,12 @@ const unavailable = () => problem(503, "BILLING_UNAVAILABLE", "Billing is unavai
 const stale = (why: string) => problem(409, "PREVIEW_STALE", "Preview again", `${why} Nothing was changed: look at the change again before confirming it.`);
 const words = (period: string) => (period === "month" ? "monthly" : "yearly");
 /** A fresh period from `at` (Stripe's billing_cycle_anchor now: a calendar month or year later, UTC). */
-const addPeriod = (at: Date, period: "month" | "year") => { const d = new Date(at); if (period === "year") d.setUTCFullYear(d.getUTCFullYear() + 1); else d.setUTCMonth(d.getUTCMonth() + 1); return d; };
+const addPeriod = (at: Date, period: "month" | "year") => {
+  const d = new Date(at), dayOf = d.getUTCDate();
+  if (period === "year") d.setUTCFullYear(d.getUTCFullYear() + 1); else d.setUTCMonth(d.getUTCMonth() + 1);
+  if (d.getUTCDate() !== dayOf) d.setUTCDate(0);   // review nit: 29 Feb → 28 Feb, 31 Jan → 28 Feb (the month's last day, as Stripe)
+  return d;
+};
 
 export class PlanChanges {
   constructor(private readonly d: PlanChangeDeps) {}
@@ -93,7 +98,8 @@ export class PlanChanges {
     const byPrice = cur.pendingPriceId ? await this.d.db.platformPlan.findFirst({ where: { OR: [{ stripeMonthlyPrice: cur.pendingPriceId }, { stripeYearlyPrice: cur.pendingPriceId }] } }) : null;
     const plan = open ? await this.d.db.platformPlan.findFirst({ where: { code: open.toPlan } }) : byPrice;
     const period = byPrice ? (byPrice.stripeYearlyPrice === cur.pendingPriceId ? "year" : "month") : cur.interval;
-    const booked = (open || cur.pendingPriceId) && plan ? { plan: { code: plan.code, name: plan.name }, period, effectiveAt: open?.effectiveAt ?? cur.periodEnd?.toISOString() ?? null } : null;
+    // Review Important 3: a booked change whose price names no plan is still shown (plan null), so it can be withdrawn.
+    const booked = open || cur.pendingPriceId ? { plan: plan ? { code: plan.code, name: plan.name } : null, period, effectiveAt: open?.effectiveAt ?? cur.periodEnd?.toISOString() ?? null } : null;
     return { period: cur.interval, cancelAtPeriodEnd: cur.cancelAtPeriodEnd ?? false, booked };
   }
 

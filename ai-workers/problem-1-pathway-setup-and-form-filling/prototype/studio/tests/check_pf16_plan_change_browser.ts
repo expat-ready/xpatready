@@ -144,6 +144,11 @@ try {
   const admPrev = await fetch(`${BASE}/api/platform/billing/change-plan/preview`, { method: "POST", headers: { authorization: `Bearer ${tA}`, "content-type": "application/json" }, body: JSON.stringify({ plan: "firm", period: "month" }) });
   ok("R1.91-2 BR-1 fail: an Admin sees the plan but no Change plan; the copy refuses the Admin's preview 403", await pa.locator("[data-change-plan]").count() === 0 && await pa.locator("[data-billing-summary] h2").count() === 1 && admPrev.status === 403, { status: admPrev.status });
   await pa.context().close();
+  // Review Important 4 (the Lead's Q2): on the copy itself (no Stripe key) the Owner's panel says billing is not set up here.
+  const pn = await newPage(tO, { owner: false }); await visit(pn); await openPanel(pn); await pick(pn, "firm");
+  const noKey = await text(pn, "[data-preview-error]");
+  ok("R1.91-2 BR-7 fail (no Stripe key, review Important 4): a copy with no key says plan changes need our billing provider, not set up on this server; nothing changed; Confirm off", /not set up on this server\. Nothing was changed\./.test(noKey ?? "") && !(await pn.locator("[data-change-confirm]").isEnabled()) && planOf() === "team", { noKey });
+  await pn.context().close();
   const p = await newPage(tO); await visit(p);
   ok("R1.91-2 BR-1 pass: the Owner sees Change plan, on (an active firm, nothing booked)", await p.locator("[data-change-plan]").isEnabled());
 

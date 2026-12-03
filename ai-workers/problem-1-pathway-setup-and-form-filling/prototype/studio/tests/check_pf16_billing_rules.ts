@@ -35,16 +35,16 @@ const DAY = 86_400_000;
 const PRICES = [
   { id: "price_teamMonth", unitAmount: 10_000, interval: "month" as const, currency: "cad" }, { id: "price_teamYear", unitAmount: 100_000, interval: "year" as const, currency: "cad" },
   { id: "price_liteMonth", unitAmount: 5_000, interval: "month" as const, currency: "cad" }, { id: "price_firmMonth", unitAmount: 20_000, interval: "month" as const, currency: "cad" },
-  { id: "price_liteYear", unitAmount: 50_000, interval: "year" as const, currency: "cad" },
+  { id: "price_liteYear", unitAmount: 50_000, interval: "year" as const, currency: "cad" }, { id: "price_firmYear", unitAmount: 200_000, interval: "year" as const, currency: "cad" },
 ];
 
 /** Recorded Stripe answers for the plan-change calls (the shapes Stripe returns, cut to what the adapter reads); an
  *  idempotency key gives the same answer, as Stripe does. */
 function recordedStripe(StripePlanChange: typeof import("../api/src/platform/billing/plan-change/stripe-plan-change.ts").StripePlanChange) {
   const end = Math.floor(Date.now() / 1000) + 15 * 86_400;
-  let price = PRICES[0], schedule: string | null = null, scheduled: string | null = null, charges = 0, lastForm = new URLSearchParams();
+  let price = PRICES[0], schedule: string | null = null, scheduled: string | null = null, charges = 0, lastForm = new URLSearchParams(), cancelAtEnd = false;
   const byKey = new Map<string, unknown>();
-  const sub = () => ({ id: "sub_r1", object: "subscription", status: "active", trial_end: null, schedule, items: { data: [{ id: "si_r1", current_period_end: end, price: { id: price.id, unit_amount: price.unitAmount, recurring: { interval: price.interval } } }] } });
+  const sub = () => ({ id: "sub_r1", object: "subscription", status: "active", trial_end: null, cancel_at_period_end: cancelAtEnd, schedule, items: { data: [{ id: "si_r1", current_period_end: end, price: { id: price.id, unit_amount: price.unitAmount, recurring: { interval: price.interval } } }] } });
   const fetchFn = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new globalThis.URL(String(input)), method = init?.method ?? "GET", key = new Headers(init?.headers).get("idempotency-key"), form = new URLSearchParams(typeof init?.body === "string" ? init.body : "");
     if (method === "POST") lastForm = form;
@@ -69,7 +69,7 @@ function recordedStripe(StripePlanChange: typeof import("../api/src/platform/bil
     if (key) byKey.set(`${url.pathname}:${key}`, out);
     return answer(out);
   }) as typeof fetch;
-  return { port: StripePlanChange.fromKey("sk_test_recordedOnly000000", fetchFn), subscriptionId: "sub_r1", fromPrice: PRICES[0].id, raisePrice: "price_firmMonth", charges: () => charges, scheduled: () => scheduled, lastForm: () => lastForm };
+  return { port: StripePlanChange.fromKey("sk_test_recordedOnly000000", fetchFn), subscriptionId: "sub_r1", fromPrice: PRICES[0].id, raisePrice: "price_firmMonth", charges: () => charges, scheduled: () => scheduled, lastForm: () => lastForm, cancelAtEnd: (v: boolean) => { cancelAtEnd = v; } };
 }
 
 execFileSync(bin("dropdb"), [...PG, "--if-exists", DB]); execFileSync(bin("createdb"), [...PG, DB]);
@@ -121,6 +121,15 @@ try {
     await r.port.changeNow({ subscriptionId: "sub_r1", priceId: "price_teamYear", prorate: true, anchorNow: true, prorationDate: at }, "pf16-params-year");
     const y = r.lastForm();
     ok("PF-16 adapter pass: a trial switch sends proration_behavior none and no proration_date (Stripe refuses the two together); monthly → yearly sends always_invoice, the preview's proration_date, billing_cycle_anchor[type]=now and error_if_incomplete", t.get("proration_behavior") === "none" && !t.has("proration_date") && y.get("proration_behavior") === "always_invoice" && y.get("proration_date") === String(Math.floor(at.getTime() / 1000)) && y.get("billing_cycle_anchor[type]") === "now" && y.get("payment_behavior") === "error_if_incomplete", { t: t.toString(), y: y.toString() });
+    // R1.91-2 (review Important 2): the adapter reads Stripe's cancel_at_period_end, and a renewal phase lasts the target's interval.
+    const r2 = recordedStripe(StripePlanChange);
+    const noCancel = (await r2.port.current("sub_r1")).cancelAtPeriodEnd; r2.cancelAtEnd(true);
+    const withCancel = (await r2.port.current("sub_r1")).cancelAtPeriodEnd;
+    await r2.port.scheduleAtRenewal({ subscriptionId: "sub_r1", priceId: "price_liteYear", interval: "year" }, "r191-2-sched-year");
+    const yearPhase = r2.lastForm().get("phases[1][duration][interval]");
+    const r3 = recordedStripe(StripePlanChange);
+    await r3.port.scheduleAtRenewal({ subscriptionId: "sub_r1", priceId: "price_liteMonth" }, "r191-2-sched-month");
+    ok("R1.91-2 adapter pass/fail (review Important 2): cancel_at_period_end false → false, true → true; a renewal to a yearly price runs a year (not the current month), with no interval given the current one", noCancel === false && withCancel === true && yearPhase === "year" && r3.lastForm().get("phases[1][duration][interval]") === "month", { noCancel, withCancel, yearPhase, monthPhase: r3.lastForm().get("phases[1][duration][interval]") });
   }
 
   // ------------------------------------------------------------------------------------- the app and the Sample firms
@@ -299,6 +308,18 @@ try {
   const lowYearC = await change("pf16-lite", "year", lowYear);
   ok("R1.91-2 pass (SA4-D28 (c)): it books for the renewal (a schedule to the lower plan's yearly price, PF-15's booking), nothing charged", lowYearC.kind === "renewal" && stripe.renewals.get("sub_f1")?.priceId === "price_liteYear" && chargesF1() === c3 && open() === "1" && planOf() === "team", { lowYearC, open: open() });
 
+  await walls.withFirm(FIRM, () => changes.withdraw(owner));
+  // Review Important 1: the other half of the rule: a higher plan with monthly → yearly applies now (and the fallback when
+  // the target has only a yearly price: compared with the current plan's yearly price).
+  sql(`update platform_plan set stripe_yearly_price_id = 'price_firmYear' where code = 'firm'`);
+  sql(`insert into platform_plan (id, code, name, seats_limit, stripe_yearly_price_id) values (gen_random_uuid(), 'pf16-ybig', 'Year big (Sample)', 500, 'price_firmYear'), (gen_random_uuid(), 'pf16-ysmall', 'Year small (Sample)', 500, 'price_liteYear')`);
+  await setSub("ACTIVE", 15);
+  const upYear = await preview("firm", "year"), bigYear = await preview("pf16-ybig", "year"), smallYear = await preview("pf16-ysmall", "year");
+  ok("R1.91-2 pass/fail (SA4-D24 + SA4-D28 (c), review Important 1): a higher plan with monthly → yearly applies now with an amount due; a yearly-only plan dearer than the current plan's year → now; cheaper → at the renewal", upYear.kind === "now" && upYear.amountDueNowCents > 0 && bigYear.kind === "now" && smallYear.kind === "renewal", { up: upYear.kind, big: bigYear.kind, small: smallYear.kind });
+  sql(`update platform_plan set active = false where code in ('pf16-ybig', 'pf16-ysmall')`);
+  sql(`update platform_plan set stripe_yearly_price_id = null where code = 'firm'`);
+  await setSub("ACTIVE", 15);
+  await confirm("pf16-lite", "year");
   const tO2 = await signIn(OWNER_ACTOR), tA2 = await signIn(ADMIN_ACTOR);
   const stLow = await call(base, "GET", "/api/platform/billing/change-plan", { token: tO2 }), stAdm = await call(base, "GET", "/api/platform/billing/change-plan", { token: tA2 });
   ok("R1.91-2 pass (challenge M4): the Owner reads the period and the booked move (plan, period, date); an Admin → 403", stLow.status === 200 && stLow.body.period === "month" && stLow.body.booked?.plan?.code === "pf16-lite" && stLow.body.booked?.period === "year" && new Date(stLow.body.booked?.effectiveAt).getTime() === new Date(sql(`select to_char(effective_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') from platform_subscription_change where withdrawn_at is null and applied_at is null`)).getTime() && stAdm.status === 403, { stLow, stAdm: stAdm.status });
@@ -310,6 +331,12 @@ try {
   const stPeriod = await call(base, "GET", "/api/platform/billing/change-plan", { token: tO2 });
   ok("R1.91-2 fail (challenge M4): nothing booked reads booked null; a same-plan yearly → monthly booking (only a Stripe schedule, no booking row) still shows as booked", stNone.body.period === "year" && stNone.body.booked === null && stPeriod.body.booked?.plan?.code === "team" && stPeriod.body.booked?.period === "month" && open() === "0", { stNone: stNone.body, stPeriod: stPeriod.body });
   await walls.withFirm(FIRM, () => changes.withdraw(owner));
+  stripe.subs.set("sub_f1", { ...stripe.subs.get("sub_f1")!, scheduleId: "sub_sched_orphan" });   // a schedule to a price no plan carries
+  stripe.renewals.set("sub_f1", { priceId: "price_noPlanX", at: stripe.subs.get("sub_f1")!.periodEnd });
+  const stOrphan = await call(base, "GET", "/api/platform/billing/change-plan", { token: tO2 });
+  ok("R1.91-2 fail (review Important 3): a booked change whose price names no plan is still shown (plan null, its date) so the Owner can withdraw it", stOrphan.body.booked !== null && stOrphan.body.booked?.plan === null && !!stOrphan.body.booked?.effectiveAt, stOrphan.body);
+  const wOrphan = await walls.withFirm(FIRM, () => changes.withdraw(owner));
+  ok("R1.91-2 pass (review Important 3): withdrawing it releases the schedule", wOrphan.withdrawn && !stripe.subs.get("sub_f1")!.scheduleId, wOrphan);
 
   // --------------------------------------------------------------- PF-15 part 1b's review Minors r1 and r2 (#2763)
   await setSub("ACTIVE", 5);
