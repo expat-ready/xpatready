@@ -19,7 +19,7 @@
 //      released with every gate's page, section, quote and date; listAssessable() lists both as assessment only; Open a
 //      case on one → 409.
 // No browser, no model call (US$0).
-//   zsh studio/tools/isolated.sh runtime_as2d2 4439 start && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_as2d2_pnp_cited.ts 4439 xr_studio_runtime_as2d2
+//   zsh studio/tools/isolated.sh runtime_as2d2 4439 start && tsx studio/tests/check_as2d2_pnp_cited.ts 4439 xr_studio_runtime_as2d2
 import "reflect-metadata";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
