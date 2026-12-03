@@ -15,7 +15,8 @@
 //   * Every write takes the request's row lock and writes one audit line (actor system:signing-door), never a code or token.
 //   * FO-6j (R1.61, j_61 W4-W8): once the client signed, the same link answers the client's invoice to pay (TO_PAY: its
 //     number and amount due) and `pay` gives FO-7c part 2a's pay link for it; once that invoice takes no more payment the
-//     link answers USED; REPLACED when the firm made a newer pay link for that invoice; past its expiry a link with
+//     link answers USED (QA-816: the invoice is bound to the link on its first TO_PAY answer, so a payment by hand ends the
+//     link too, never moving it to the client's next invoice); REPLACED when the firm made a newer pay link for that invoice; past its expiry a link with
 //     something to pay answers EXPIRED. Only a request still CLIENT_SIGNED or SIGNED offers it: a withdrawn, updated or
 //     declined one never asks for money (#4556 review I1). The money side is client money's (`PayStep`, CardPay's
 //     signedStep and signedLink, wired by the feature): the door never reads money_*. The pay link's token is derived from
@@ -48,9 +49,14 @@ const notWork = (): never => problem(404, "Not found", NOT_WORK, { code: "LINK_N
 
 /** FO-6j: client money's pay step for a signed link (CardPay.signedStep / signedLink). */
 type Offline = { message: string; details: string | null; contact: string | null; reference: string } | null;
+type Step = { state: "TO_PAY"; number: string; currency: "CAD" | "USD"; amountDueMinor: number; amountDue: string; card: { offered: boolean }; offline: Offline } | { state: "USED" } | { state: "REPLACED" } | null;
+/** #4662 review I1: of these signers, the ones whose link has ended (answered by the door, which owns fo_signer). */
+type FreeOf = (firmId: string, signerIds: string[]) => Promise<string[]>;
 export type PayStep = {
-  signedStep(firmId: string, personId: string, signerId: string, payToken: string): Promise<{ state: "TO_PAY"; number: string; currency: "CAD" | "USD"; amountDueMinor: number; amountDue: string; card: { offered: boolean }; offline: Offline } | { state: "USED" } | { state: "REPLACED" } | null>;
-  signedLink(firmId: string, personId: string, signerId: string, payToken: string, actor: string, shown: string): Promise<{ url: string; payDoor: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number }>;
+  signedStep(firmId: string, personId: string, signerId: string, payToken: string, freeOf?: FreeOf): Promise<Step>;
+  /** QA-816: binds the invoice `shown` to this link on its first TO_PAY answer and answers the step again. */
+  bindSigned(firmId: string, personId: string, signerId: string, payToken: string, actor: string, shown: string, freeOf?: FreeOf): Promise<Step>;
+  signedLink(firmId: string, personId: string, signerId: string, payToken: string, actor: string, shown: string, freeOf?: FreeOf): Promise<{ url: string; payDoor: string; number: string; currency: "CAD" | "USD"; amountDueMinor: number }>;
 };
 /** FO-6j: the pay link's token for a signing link: firm-first like every door token, its secret part the SHA-256 of the
  *  signing token (one way: the pay link never reveals the signing link). */
@@ -156,11 +162,16 @@ export class SigningDoor {
   }
 
   /** FO-6j: what a link the client signed offers next, or null (plain SIGNED): the invoice to pay, USED once it is paid,
-   *  EXPIRED when it is past the link's expiry with something still to pay. Writes nothing. */
-  private async payStep(f: Found) {
+   *  EXPIRED when it is past the link's expiry with something still to pay. QA-816: the first TO_PAY answer binds its
+   *  invoice to this link (client money's bindSigned: one write and one audit line, once); an expired link binds nothing,
+   *  and a Pay binds only the invoice the page showed (`shown`; #4662 break m1). An invoice held by an ended link of the
+   *  same client is free for this one (`freeOf`; #4662 review I1). */
+  private async payStep(f: Found, shown?: string) {
     // Review I1: only a request the client signed and nobody ended since (a decline, a withdrawal, an update) asks for money.
     if (!this.o.pay || !f.signer.signedAt || !f.signer.personId || !(f.request.status === "CLIENT_SIGNED" || f.request.status === "SIGNED")) return null;
-    const p = await this.o.pay.signedStep(f.firmId, f.signer.personId, f.signer.id, f.payToken);
+    let p = await this.o.pay.signedStep(f.firmId, f.signer.personId, f.signer.id, f.payToken, this.freeOf);
+    if (p?.state === "TO_PAY" && f.request.expiresAt.getTime() > this.now().getTime() && (shown === undefined || p.number === shown))
+      p = await this.o.pay.bindSigned(f.firmId, f.signer.personId, f.signer.id, f.payToken, ACTOR, p.number, this.freeOf);
     if (!p) return null;
     if (p.state === "USED") return { state: "USED" as const, message: USED_WORDS, firm: f.firm };
     if (p.state === "REPLACED") return { state: "REPLACED" as const, message: `This payment link was replaced by a newer one. Please use the latest email from ${f.firm}.`, firm: f.firm };
@@ -176,17 +187,26 @@ export class SigningDoor {
       const e = this.ended(f);
       if (!e) problem(409, "Sign first", "Sign the agreement first.", { code: "NOT_SIGNED" });
       if (e!.state !== "SIGNED") this.refuseIfEnded(f);
-      const step = await this.payStep(f);
+      const step = await this.payStep(f, shown);
       if (!step) problem(409, "Nothing to pay", `${e!.message} There is nothing to pay on this link.`, { code: "NOTHING_TO_PAY", state: "SIGNED", firm: f.firm });
       // Break M4: the page names the invoice it showed; another one now (a payment landed, another link took it) is CHANGED.
       if (step!.state === "TO_PAY" && step!.invoice.number !== shown) problem(409, "Try again", "This invoice changed at the same time. Open the link again.", { code: "CHANGED" });
       if (step!.state !== "TO_PAY") problem(409, "This link has ended", step!.message, { code: `LINK_${step!.state}`, state: step!.state, firm: f.firm });
-      const l = await this.o.pay!.signedLink(f.firmId, f.signer.personId!, f.signer.id, f.payToken, ACTOR, shown);
+      const l = await this.o.pay!.signedLink(f.firmId, f.signer.personId!, f.signer.id, f.payToken, ACTOR, shown, this.freeOf);
       return { payLink: l.url, payDoor: l.payDoor, number: l.number, currency: l.currency, amountDueMinor: l.amountDueMinor };
     });
   }
 
-  /** GET: the link's state. Live: the firm, the document, whether a code is asked, the consent text. Writes nothing. */
+  /** #4662 review I1: of these client signers, the ones whose link asks for no more money: its request updated, withdrawn,
+   *  declined or signed offline (no longer CLIENT_SIGNED or SIGNED), or past its expiry. Read as the caller's firm. */
+  private readonly freeOf = async (firmId: string, signerIds: string[]): Promise<string[]> => {
+    const rows = await this.db.foSigner.findMany({ where: { firmId, id: { in: signerIds }, role: "CLIENT" }, select: { id: true, request: { select: { status: true, expiresAt: true } } } });
+    const now = this.now().getTime();
+    return rows.filter((r) => !(r.request.status === "CLIENT_SIGNED" || r.request.status === "SIGNED") || r.request.expiresAt.getTime() <= now).map((r) => r.id);
+  };
+
+  /** GET: the link's state. Live: the firm, the document, whether a code is asked, the consent text. Writes nothing, but
+   *  for QA-816's one binding of a signed link's invoice on its first TO_PAY answer (payStep). */
   state(token: unknown) {
     return this.open(token, async (f) => {
       const e = this.ended(f);

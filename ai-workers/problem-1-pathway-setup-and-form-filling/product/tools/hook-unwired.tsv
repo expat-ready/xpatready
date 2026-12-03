@@ -1,2 +1,0 @@
-# LR-155 (audit 27 Nov, top 15 no. 2): tools whose header declares a hook that nothing runs yet. hook-wiring.py fails
-# a declared hook missing here, and a line here that is wired, gone or has no rule ID. tool<TAB>reason with its rule ID.
