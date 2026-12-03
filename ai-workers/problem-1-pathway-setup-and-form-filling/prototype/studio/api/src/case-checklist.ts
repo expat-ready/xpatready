@@ -12,8 +12,7 @@ import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Inject, Injectabl
 import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { HttpException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { problemFromZod } from "../../contracts/programs.ts";
@@ -23,10 +22,12 @@ import { fmtDate, onFileFrom } from "../../engine/runtime/stages.ts";
 import { readSpec } from "./routes-data.ts";
 import { lineKeys, pickMember, setMet, setStatus, type SetStatus } from "../../engine/document-sets.ts";
 import { checkValue, knownOf } from "../../engine/runtime/case.ts";
-import { actorOf, Audit, CaseRead, Db, fail, PY, STUDIO, VAR, WORKSPACE_KEY, type Actor } from "./core.ts";
+import { actorOf, Audit, CaseRead, Db, fail, PY, STUDIO, type Actor } from "./core.ts";
 import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { caseName, releaseLabel } from "../../contracts/runtime.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
+import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
+import type { FilesPort } from "../../ports/files.ts";
 import { checkFile, KINDS, NOTHING_STORED, SCRIPTS_FLAG, type Checked, type FileKind, type RefusalReason } from "./platform/files/file-type.ts";
 import { flagsOf, translationLines, type DocFlags, type TranslationLine } from "./case-document-flags.ts"; // CS-D7
 import type { SnapTypeDefaults } from "../../engine/snapshot.ts";
@@ -135,14 +136,14 @@ export function memberOf(line: Parameters<typeof pickMember>[0], raw: unknown): 
 }
 
 /** The working files' folder for documents (the person's own, by the row id). */
-const DOCS = () => VAR(WORKSPACE_KEY);
 
 /** M3-S4 (P-172): why a never waivable line is refused a waiver or Not applicable, in words. */
 const neverWords = (doc: string, who: string, act: string) => `${doc} for ${who} cannot be ${act}: its line in the release is never waivable, so Ready to file waits until it is received. Nothing was changed.`;
 
 @Injectable()
 export class CaseChecklists {
-  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit) {}
+  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit,
+    @Inject(CaseFiles) private readonly files: FilesPort) {}
 
   async list(actor: Actor, caseId: string) {
     return this.stored(await this.r.reach(actor, caseId, "officer"));
@@ -352,11 +353,11 @@ export class CaseChecklists {
     if (f.length !== 1 || f[0].fieldname !== "file") fail(`Send one file, in the field "file". Nothing was stored.`);
     const bytes = f[0].buffer!, checked = await checkedCaseFile(f[0]);
     this.uploadable(t);
-    const plan = this.linePlan(t, checked);
-    try { await this.db.$transaction((tx) => this.storeOnLine(tx, t, bytes, checked, actor, plan)); }
-    catch (e) { rmSync(plan.abs, { force: true }); throw e; } // a refused upload leaves no file behind
+    // CS-D1 part 1: the bytes go to FilesPort before the row's transaction; a refused write deletes them (documents/store.ts).
+    const docId = await withStoredCaseFile(this.files, t.c.firmId, t.row.subjectId, checked.extension, bytes, checked.mediaType,
+      (stored) => this.db.$transaction((tx) => this.storeOnLine(tx, t, bytes, checked, actor, stored)));
     const line = await this.moved(t.c, t.id);
-    return { ...line, document: line?.documents.find((x) => x.id === plan.docId) ?? null };
+    return { ...line, document: line?.documents.find((x) => x.id === docId) ?? null };
   }
 
   /** CS-D1 part 2: who may store a file on this line (a case user, or a person's own link), the version they saw and the
@@ -377,40 +378,32 @@ export class CaseChecklists {
     if (!UPLOAD_FROM.includes(row.state as LineState)) fail(`${shown.label} for ${person.label} is ${STATE_WORDS[row.state as LineState]}: request it again before uploading. Nothing was stored.`, HttpStatus.CONFLICT);
   }
 
-  /** Where the new document's file goes, chosen before the transaction so the caller can remove it. */
-  linePlan(t: LineTarget, checked: { extension: string }) {
-    const docId = randomUUID(), rel = join("people", t.row.subjectId, "documents", `${docId}.${checked.extension}`);
-    return { docId, rel, abs: join(DOCS(), rel) };
-  }
-
   /** CS-D1 part 2: the file on the line in the caller's transaction (the multipart route's own, or the rail's finish): the
    *  line moves (the set rule), the person's earlier file of the type is kept as history, every other line the file also
    *  meets is worked out again (recount), and the audit lines, all or nothing. `by` is who did it: `id` is kept as the
-   *  uploader, `audit` (a signed-in staff member's `staff:<id>`) on the audit lines, else `id`. */
-  async storeOnLine(tx: Prisma.TransactionClient, t: LineTarget, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, by: { id: string; name: string; audit?: string }, plan = this.linePlan(t, checked)) {
+   *  uploader, `audit` (a signed-in staff member's `staff:<id>`) on the audit lines, else `id`. CS-D1 part 1: `stored` is
+   *  the file's key, already in FilesPort: the rail's own for an upload door (PF-F3's gate judges its reads), else the one
+   *  withStoredCaseFile put (with its id). */
+  async storeOnLine(tx: Prisma.TransactionClient, t: LineTarget, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, by: { id: string; name: string; audit?: string }, stored: { key: string; docId?: string }) {
     const { c, row, shown, person, id, member } = t;
-    const { docId, rel, abs } = plan, sha256 = createHash("sha256").update(bytes).digest("hex");
+    const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");
     const audit = new Audit(tx as unknown as Db), auditBy = by.audit ?? by.id;
-    try {
-      // Inside the clean-up (Devin review): a write that fails half way (a full disk) leaves no partial file.
-      mkdirSync(dirname(abs), { recursive: true }); writeFileSync(abs, bytes);
-      // One upload at a time per line: the row's version is the lock (a second upload in the same moment is refused).
-      // C6.15: a line with a set is Received once its files meet the set (any one of: this file; all of: every member's
-      // current file); until then it is Requested, with what is still to come in its words.
-      const have = new Set((await tx.caseDocument.findMany({ where: { subjectId: row.subjectId, current: true, documentType: { in: lineKeys(shown) } }, select: { documentType: true } })).map((x) => x.documentType));
-      have.add(member.key);
-      const met = shown.set ? setMet(shown.set, shown.document.key, have).met : true;
-      const n = await tx.checklistLine.updateMany({ where: { id, version: row.version }, data: { state: met ? "received" : "requested", stateReason: null, stateBy: by.id, stateAt: new Date(), version: { increment: 1 } } });
-      if (n.count !== 1) fail("Someone changed this line after you opened it: read the checklist again to see its state now, then try again. Nothing was stored.", HttpStatus.CONFLICT);
-      const now = new Date();
-      // CS-D7 (review m2): a new file of the same document keeps the language staff picked for the one it replaces.
-      const was = await tx.caseDocument.findFirst({ where: { subjectId: row.subjectId, documentType: member.key, current: true }, orderBy: { uploadedAt: "desc" }, select: { language: true } });
-      await tx.caseDocument.updateMany({ where: { subjectId: row.subjectId, documentType: member.key, current: true }, data: { current: false, supersededAt: now } });
-      await tx.caseDocument.create({ data: { id: docId, workspaceId: c.workspaceId, subjectId: row.subjectId, documentType: member.key, checklistLineId: id, fileName: checked.name,
-        mediaType: checked.mediaType, sizeBytes: bytes.length, sha256, path: rel, uploadedBy: by.id, uploadedAt: now, language: was?.language ?? null } });
-      await this.recount(tx, audit, by, auditBy, c, t, member.key);
-      await audit.log(c.workspaceId, auditBy, "uploaded", "case document", docId, `${by.name} uploaded ${shown.set && member.key !== shown.document.key ? `${member.name} (in the set for ${shown.label})` : shown.label} for the ${person.role} on case ${short(c.id)} (${checked.extension.toUpperCase()}, ${bytes.length} bytes${checked.flagWords})`);
-    } catch (e) { rmSync(abs, { force: true }); throw e; }
+    // One upload at a time per line: the row's version is the lock (a second upload in the same moment is refused).
+    // C6.15: a line with a set is Received once its files meet the set (any one of: this file; all of: every member's
+    // current file); until then it is Requested, with what is still to come in its words.
+    const have = new Set((await tx.caseDocument.findMany({ where: { subjectId: row.subjectId, current: true, documentType: { in: lineKeys(shown) } }, select: { documentType: true } })).map((x) => x.documentType));
+    have.add(member.key);
+    const met = shown.set ? setMet(shown.set, shown.document.key, have).met : true;
+    const n = await tx.checklistLine.updateMany({ where: { id, version: row.version }, data: { state: met ? "received" : "requested", stateReason: null, stateBy: by.id, stateAt: new Date(), version: { increment: 1 } } });
+    if (n.count !== 1) fail("Someone changed this line after you opened it: read the checklist again to see its state now, then try again. Nothing was stored.", HttpStatus.CONFLICT);
+    const now = new Date();
+    // CS-D7 (review m2): a new file of the same document keeps the language staff picked for the one it replaces.
+    const was = await tx.caseDocument.findFirst({ where: { subjectId: row.subjectId, documentType: member.key, current: true }, orderBy: { uploadedAt: "desc" }, select: { language: true } });
+    await tx.caseDocument.updateMany({ where: { subjectId: row.subjectId, documentType: member.key, current: true }, data: { current: false, supersededAt: now } });
+    await tx.caseDocument.create({ data: { id: docId, workspaceId: c.workspaceId, subjectId: row.subjectId, documentType: member.key, checklistLineId: id, fileName: checked.name,
+      mediaType: checked.mediaType, sizeBytes: bytes.length, sha256, firmId: c.firmId, storageKey: key, uploadedBy: by.id, uploadedAt: now, language: was?.language ?? null } });
+    await this.recount(tx, audit, by, auditBy, c, t, member.key);
+    await audit.log(c.workspaceId, auditBy, "uploaded", "case document", docId, `${by.name} uploaded ${shown.set && member.key !== shown.document.key ? `${member.name} (in the set for ${shown.label})` : shown.label} for the ${person.role} on case ${short(c.id)} (${checked.extension.toUpperCase()}, ${bytes.length} bytes${checked.flagWords})`);
     return docId;
   }
 
@@ -432,13 +425,11 @@ export class CaseChecklists {
     }
   }
 
-  /** A stored document's bytes, checked against its sha256 (for C6.5's reading; no route). */
+  /** A stored document's bytes through FilesPort and its scan gate, checked against its sha256 (documents/store.ts). */
   async bytesOf(documentId: string): Promise<Buffer> {
     const d = await this.db.caseDocument.findUnique({ where: { id: documentId } });
     if (!d) fail("No such document.", HttpStatus.NOT_FOUND);
-    const b = readFileSync(join(DOCS(), d!.path));
-    if (createHash("sha256").update(b).digest("hex") !== d!.sha256) fail("This document's file changed on disk since it was uploaded; upload it again.", HttpStatus.CONFLICT);
-    return b;
+    return readCaseFile(this.files, d!);
   }
 }
 

@@ -30,8 +30,8 @@ import type { Response } from "express";
 import type { Prisma } from "@prisma/client";
 import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 import { LETTER_READ_CARD, runCardUsd } from "../../../p2/ledger.ts";
 import { problemFromZod } from "../../contracts/programs.ts";
@@ -42,11 +42,13 @@ import { isFilingFact } from "../../engine/resolver.ts";
 import { checkValue, shapeOf } from "../../engine/runtime/case.ts";
 import type { Snapshot } from "../../engine/snapshot.ts";
 import { CaseActorGuard, checkedCaseFile } from "./case-checklist.ts";
-import { actorOf, Audit, CaseRead, Db, fail, PROTOTYPE, VAR, WORKSPACE_KEY, type Actor } from "./core.ts";
+import { actorOf, Audit, CaseRead, Db, fail, PROTOTYPE, type Actor } from "./core.ts";
 import { aiLive } from "./sources.ts";
 import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { sameValue } from "./document-values.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
+import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
+import type { FilesPort } from "../../ports/files.ts";
 export { sameValue };
 
 type H = string | undefined;
@@ -54,7 +56,6 @@ type Upload = { fieldname?: string; originalname?: string; mimetype?: string; bu
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FACT = /^[a-z][a-z0-9_]*\.[a-z0-9_.]+$/;
 const short = (id: string) => id.slice(0, 8);
-const DOCS = () => VAR(WORKSPACE_KEY);
 
 export const READERS = ["mrz", "ai_vision"] as const;
 export type Reader = (typeof READERS)[number];
@@ -252,7 +253,8 @@ export const typedOf = (s: Snapshot, fact: string, value: unknown) => { const t 
 
 @Injectable()
 export class CaseDocuments {
-  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit) {}
+  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit,
+    @Inject(CaseFiles) private readonly files: FilesPort) {}
 
   private person(c: Reached, subjectId: string) {
     const p = c.participants.find((x) => x.subjectId === subjectId.toLowerCase());
@@ -281,10 +283,9 @@ export class CaseDocuments {
     const f = (files ?? []).filter((x) => x.buffer);
     if (f.length !== 1 || f[0].fieldname !== "file") fail(`Send one file, in the field "file". Nothing was stored.`);
     const checked = await checkedCaseFile(f[0]);   // CS-D1t (R1.67): PF-F4's one check, before anything is written
-    // Review m8 on #3698: the file's cleanup covers a commit that fails after the callback returned.
-    const plan = this.versionPlan(t, checked);
-    try { return await this.db.$transaction((tx) => this.storeVersion(tx, t, f[0].buffer!, checked, actor, actor.id, plan)); }
-    catch (e) { rmSync(plan.abs, { force: true }); throw e; }
+    // CS-D1 part 1: the bytes go to FilesPort before the row's transaction; a failed write deletes them (documents/store.ts).
+    return withStoredCaseFile(this.files, t.c.firmId, t.who.subjectId, checked.extension, f[0].buffer!, checked.mediaType,
+      (stored) => this.db.$transaction((tx) => this.storeVersion(tx, t, f[0].buffer!, checked, actor, actor.id, stored)));
   }
 
   /** CS-D1u: who may store a document with no checklist line, for whom and of which type, checked before any byte is
@@ -303,26 +304,19 @@ export class CaseDocuments {
 
   /** CS-D1u: one version of a document with no checklist line, in the caller's transaction (the multipart route's own, or
    *  the rail's finish, with the stored file's bytes): one current per person and type, the earlier kept as history, and
-   *  the audit line. `by` is the audit actor (a signed-in staff member's `staff:<id>`, J-72), else the simulated person. */
-  /** Where a new version's file goes (its id and paths), chosen before the transaction so a caller can remove it. */
-  versionPlan(t: { who: { subjectId: string } }, checked: { extension: string }) {
-    const docId = randomUUID(), rel = join("people", t.who.subjectId, "documents", `${docId}.${checked.extension}`);
-    return { docId, rel, abs: join(DOCS(), rel) };
-  }
-
-  async storeVersion(tx: Prisma.TransactionClient, t: Awaited<ReturnType<CaseDocuments["caseUploadTarget"]>>, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, actor: Actor, by: string = actor.id, plan = this.versionPlan(t, checked)) {
+   *  the audit line. `by` is the audit actor (a signed-in staff member's `staff:<id>`, J-72), else the simulated person.
+   *  CS-D1 part 1: `stored` is the file's key, already in FilesPort: the rail's own when it came through an upload door
+   *  (with its plat_file row, so PF-F3's gate judges every read), else the one withStoredCaseFile put (with its id). */
+  async storeVersion(tx: Prisma.TransactionClient, t: Awaited<ReturnType<CaseDocuments["caseUploadTarget"]>>, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, actor: Actor, by: string = actor.id, stored: { key: string; docId?: string }) {
     const { c, who, documentType } = t;
-    const { docId, rel, abs } = plan, sha256 = createHash("sha256").update(bytes).digest("hex");
+    const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");
     const now = new Date();
-    try {
-      mkdirSync(dirname(abs), { recursive: true }); writeFileSync(abs, bytes);
-      // One current file per person and type (case_document_one_current): the earlier one is kept as history.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`case-document|${who.subjectId}|${documentType}`}))`;
-      await tx.caseDocument.updateMany({ where: { subjectId: who.subjectId, documentType, current: true }, data: { current: false, supersededAt: now } });
-      await tx.caseDocument.create({ data: { id: docId, workspaceId: c.workspaceId, subjectId: who.subjectId, documentType, checklistLineId: null, fileName: checked.name,
-        mediaType: checked.mediaType, sizeBytes: bytes.length, sha256, path: rel, uploadedBy: actor.id, uploadedAt: now } });
-      await new Audit(tx as unknown as Db).log(c.workspaceId, by, "uploaded", "case document", docId, `${actor.name} uploaded ${this.typeName(c, documentType)} for the ${who.role.replace(/_/g, " ")} on case ${short(c.id)} (${checked.extension.toUpperCase()}, ${bytes.length} bytes; no checklist line${checked.flagWords})`);
-    } catch (e) { rmSync(abs, { force: true }); throw e; }
+    // One current file per person and type (case_document_one_current): the earlier one is kept as history.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`case-document|${who.subjectId}|${documentType}`}))`;
+    await tx.caseDocument.updateMany({ where: { subjectId: who.subjectId, documentType, current: true }, data: { current: false, supersededAt: now } });
+    await tx.caseDocument.create({ data: { id: docId, workspaceId: c.workspaceId, subjectId: who.subjectId, documentType, checklistLineId: null, fileName: checked.name,
+      mediaType: checked.mediaType, sizeBytes: bytes.length, sha256, firmId: c.firmId, storageKey: key, uploadedBy: actor.id, uploadedAt: now } });
+    await new Audit(tx as unknown as Db).log(c.workspaceId, by, "uploaded", "case document", docId, `${actor.name} uploaded ${this.typeName(c, documentType)} for the ${who.role.replace(/_/g, " ")} on case ${short(c.id)} (${checked.extension.toUpperCase()}, ${bytes.length} bytes; no checklist line${checked.flagWords})`);
     return { document: { id: docId, subject: who.subjectId, document_type: documentType, document_name: this.typeName(c, documentType), current: true, file_name: checked.name,
       media_type: checked.mediaType, size_bytes: bytes.length, sha256, uploaded_by: actor.id, uploaded_at: now.toISOString() } };
   }
@@ -437,13 +431,12 @@ export class CaseDocuments {
     return { document, workspaceId: c.workspaceId, caseId: c.id, typeName: this.typeName(c, document.documentType), bytes: () => this.bytesOf(document.id) };
   }
 
-  /** A stored document's bytes, checked against its sha256. */
+  /** A stored document's bytes through FilesPort and its scan gate (409 while scanning, 410 once quarantined: QA-819),
+   *  checked against its sha256 (documents/store.ts). */
   private async bytesOf(documentId: string): Promise<Buffer> {
     const d = await this.db.caseDocument.findUnique({ where: { id: documentId } });
     if (!d) fail("No such document.", HttpStatus.NOT_FOUND);
-    const b = readFileSync(join(DOCS(), d!.path));
-    if (createHash("sha256").update(b).digest("hex") !== d!.sha256) fail("This document's file changed on disk since it was uploaded; upload it again.", HttpStatus.CONFLICT);
-    return b;
+    return readCaseFile(this.files, d!);
   }
 
   /** The proposals and reviews of a person's current documents (or of the given ones), as the contract shows them. */
