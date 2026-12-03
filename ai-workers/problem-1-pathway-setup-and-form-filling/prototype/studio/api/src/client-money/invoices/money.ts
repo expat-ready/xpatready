@@ -52,9 +52,12 @@ export class InvoiceMoney {
   /** POST …/invoices/:id/issue[?dueDate=YYYY-MM-DD]: the next INV- number, the lines frozen, a due date (the firm's "Due in
    *  N days" when none is sent). The query is parsed before anything is read. */
   async issue(ctx: StaffContext, invoiceId: string, query: unknown): Promise<IssuedView> {
-    const b = parse(IssueIn.extend(IssueTick.shape).extend({ dueOnReceipt: z.literal("true", { message: "true, or leave it out." }).optional() }), query ?? {}), id = idOf(invoiceId), today = dayOf(this.clock.now());   // FO-7t part 2: the "Pay from trust now" tick
+    const b = parse(IssueIn.extend(IssueTick.shape).extend({ dueOnReceipt: z.literal("true", { message: "true, or leave it out." }).optional() }), query ?? {}), id = idOf(invoiceId);   // FO-7t part 2: the "Pay from trust now" tick
     const scope = await this.scopeOf(ctx);   // C5 scope read before the transaction: a write never holds two connections (Lead 14, #3321 (4))
     const view = await this.write(async (tx) => {
+      // FO-7s3b part 1d (Lead 6): the firm's day in its zone from the clock port, for the usual terms, "Due on receipt" and the
+      // invoice's figures at issue, never the UTC day (an invoice issued at 21:00 in Toronto is that day's)
+      const today = await firmDay(tx, ctx.firmId, this.clock.now());
       await this.seen(tx, ctx, id, scope); const inv = await this.lock(tx, ctx.firmId, id, scope);   // C5 before the locks and any write (review m2)
       if (b.dueOnReceipt && b.dueDate) badField("dueDate", "Choose a due date or \"Due on receipt\", not both. Nothing was changed.");   // FO-7s3b part 1d
       if (inv.issued) refuse("ISSUED", `This invoice is already issued (${inv.number}). Nothing was changed.`);
@@ -66,7 +69,7 @@ export class InvoiceMoney {
       if (draft.totalMinor === 0) refuse("NOTHING_TO_BILL", "The total is 0.00: an invoice that asks for nothing can't be issued. Nothing was changed.");
       if (draft.totalMinor > MINOR_MAX) refuse("TOTAL_TOO_LARGE", `The total is more than one invoice can hold (${MONEY(MINOR_MAX)}). Nothing was changed.`);
       const due = new Date(`${today}T00:00:00Z`); due.setUTCDate(due.getUTCDate() + s.dueInDays);
-      await tx.moneyInvoice.update({ where: { firmId_id: { firmId: firmScope(ctx.firmId).firmId, id } }, data: { issuedAt: this.clock.now(), issuedBy: `staff:${ctx.staffId}`, dueDate: new Date(`${b.dueOnReceipt ? await firmDay(tx, ctx.firmId, this.clock.now()) : b.dueDate ?? dayOf(due)}T00:00:00Z`) } });
+      await tx.moneyInvoice.update({ where: { firmId_id: { firmId: firmScope(ctx.firmId).firmId, id } }, data: { issuedAt: this.clock.now(), issuedBy: `staff:${ctx.staffId}`, dueDate: new Date(`${b.dueOnReceipt ? today : b.dueDate ?? dayOf(due)}T00:00:00Z`) } });
       const f = await this.facts(tx, ctx.firmId, id, today), v = f.view, head = await this.letterhead(tx, ctx.firmId, v);
       await this.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: "invoice.issued", entity: "money_invoice", entityKey: id, summary: `Invoice ${v.number} issued: ${v.currency} ${MONEY(v.totalMinor)}, due ${v.dueDate}.`,
         detail: { invoiceId: id, number: v.number, totalMinor: v.totalMinor, taxMinor: v.taxMinor }, before: { status: "DRAFT", number: null, dueDate: null }, after: { status: "ISSUED", number: v.number, dueDate: v.dueDate, totalMinor: v.totalMinor, currency: v.currency, ...lettered(head) } });
