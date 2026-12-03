@@ -225,9 +225,9 @@ try {
   const pc = await tab(TOFF); await detail(pc, cad);
   ok("FO-7s1 DW6 pass: the Case Officer (no agent/invoice:void) sees the invoice with Download PDF only: no \"Use a credit note\", no Record payment",
     JSON.stringify(await pc.locator("[data-action]").evaluateAll((els) => els.map((e) => e.getAttribute("data-action")))) === JSON.stringify(["DOWNLOAD_PDF"]) && (await pc.getByRole("button", { name: /credit note|record payment/i }).count()) === 0);
-  await pc.route(`**/api${M}/${cad}/detail`, async (route) => { const r = await route.fetch(); const j = await r.json(); j.allowedActions = [...j.allowedActions, "PAY_FROM_TRUST", "WRITE_OFF"]; await route.fulfill({ response: r, json: j }); });
+  await pc.route(`**/api${M}/${cad}/detail`, async (route) => { const r = await route.fetch(); const j = await r.json(); j.allowedActions = [...j.allowedActions, "WRITE_OFF", "MERGE_INVOICES"]; await route.fulfill({ response: r, json: j }); });
   await detail(pc, cad);
-  ok("FO-7s1 DW6 fail: actions FO-7q does not name (PAY_FROM_TRUST, WRITE_OFF injected into the answer) are never shown", (await pc.locator("[data-action]").count()) === 1 && (await pc.getByRole("button", { name: /trust|write off/i }).count()) === 0);
+  ok("FO-7s1 DW6 fail: actions FO-7q does not name (WRITE_OFF, MERGE_INVOICES injected into the answer) are never shown", (await pc.locator("[data-action]").count()) === 1 && (await pc.getByRole("button", { name: /write off|merge/i }).count()) === 0);
   await pc.unroute(`**/api${M}/${cad}/detail`);
   await detail(po, "00000000-0000-4000-8000-000000000000");
   ok("FO-7s1 L1 fail: an unknown invoice is a plain not found, never CAD 0", (await po.locator("[data-invoice-missing]").count()) === 1 && !/CAD 0/.test(await po.locator("main").innerText()));
