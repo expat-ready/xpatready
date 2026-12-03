@@ -11,6 +11,7 @@ import { firmScope } from "../firm-scope.ts";
 import { forbidden, type StaffContext } from "../identity/keys.ts";
 import { KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
 import { HOST_TYPES, type HostView } from "./hosts.ts";
+import { receivers } from "./handover.ts";
 import { edgesAt, rangeOf, windowOf, WINDOW_WORDS, WINDOWS, type Edges, type Window } from "./windows.ts";
 
 export const STATUSES = ["OPEN", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
@@ -156,6 +157,12 @@ export class TaskQueries {
     const rest = first.length < HOME_CAP ? await this.deps.db.platTask.findMany({ where: { AND: [base, { priority: { not: "URGENT" } }, { dueAt: { gte: e.now } }] }, orderBy: ORDER, take: HOME_CAP - first.length }) : [];
     const total = await this.deps.db.platTask.count({ where: base });
     return { items: (await this.tasks.views(s, [...first, ...rest])).map((v) => this.item(v, e)), total, next: null, zone };
+  }
+
+  /** GET people (PF-29f p4, BR-8): whom a task may be given to, for the Assign… and Reassign… pickers: active staff of
+   *  this firm whose role holds agent/task:view.own (as the deactivation's hand-over offers, PF-29e). `:assign` only. */
+  async people(s: StaffContext): Promise<{ people: { id: string; name: string }[] }> {
+    return { people: await receivers(this.deps.db, s.firmId, null) };
   }
 
   /** GET badge (P-806 (2), BR-12): unassigned tasks for `agent/task:assign` holders, unassigned cases for
