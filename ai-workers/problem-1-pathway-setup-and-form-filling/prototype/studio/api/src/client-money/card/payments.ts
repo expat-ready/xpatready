@@ -33,12 +33,14 @@ export function declineWords(message: string): string {
   // Break round 1 (m1): full-width digits folded (NFKC), invisible and direction-changing characters dropped, spaces
   // collapsed first; then any run of 8+ digits with any separators between them, and any month/year, is cut.
   // eslint-disable-next-line no-control-regex -- control characters are what this strips
-  const one = String(message).normalize("NFKC").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "").replace(/\s+/g, " ")
-    .replace(/\d(?:[\s.\-/_]*\d){7,}/g, "[number removed]").replace(/\b\d{1,2}\s*[/.-]\s*\d{2,4}\b/g, "[date removed]").trim();
+  const one = String(message).normalize("NFKC").replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "").replace(/\s+/g, " ")
+    // Round 2 (n3): a digit of any script, then 7 more with up to 3 non-letter, non-digit characters between each.
+    .replace(/\p{Nd}(?:[^\p{L}\p{Nd}]{0,3}\p{Nd}){7,}/gu, "[number removed]").replace(/\b\d{1,2}\s*[/-]\s*\d{2,4}\b/g, "[date removed]").trim();
   return [...(one || DECLINED)].slice(0, 200).join("");
 }
-/** An intent our pay page made: it names a firm or an invoice (card/pay.ts sets both). */
-const fromOurPage = (i: RailIntent) => typeof i.metadata.firm_id === "string" || typeof i.metadata.invoice_id === "string";
+/** An intent our pay page made: its `firm_id` is a firm id (card/pay.ts sets it and `invoice_id`); the poll asks the same.
+ *  A uuid naming another firm is still ours to write down (DW4); a sale of the firm's own tools is not (round 2 n1, nit 1). */
+const fromOurPage = (i: RailIntent) => UUID.test(String(i.metadata.firm_id ?? ""));
 const codeOf = (c: string | null) => (c && /^[a-z0-9_]{1,60}$/.test(c) ? c : null);
 
 export class CardPayments {
@@ -48,14 +50,15 @@ export class CardPayments {
   async onEvent(tx: Tx, firmId: string, ev: RailEvent & { account: string }, after: (() => Promise<void>)[]): Promise<string> {
     const row = await tx.moneyPaymentAccount.findFirst({ where: firmScope(firmId, { stripeAccountId: ev.account }), select: { id: true } });
     if (!row) return "not this firm's account now: ignored";
-    if (!ev.intent) return "no payment intent named: nothing to record";
+    const intentId = ev.intent;
+    if (!intentId) return "no payment intent named: nothing to record";
     let intent: RailIntent;
-    try { intent = await this.p.rail.readPaymentIntent(ev.account, ev.intent); } catch (e) {
-      if (e instanceof RailAccountGone) return this.unread(tx, firmId, ev);   // break round 1 (m3): written down for a person
+    try { intent = await this.p.rail.readPaymentIntent(ev.account, intentId); } catch (e) {
+      if (e instanceof RailAccountGone) return this.unread(tx, firmId, ev, intentId);   // break round 1 (m3): written down for a person
       if (e instanceof RailNotOurs) return `not ours (${e.message}): ignored`;   // review round 1 I2: never a 500 the processor retries for days
       throw e;
     }
-    if (intent.id !== ev.intent) return "the rail answered another intent: nothing recorded";
+    if (intent.id !== intentId) return "the rail answered another intent: nothing recorded";
     if (intent.status === "succeeded") return this.paid(tx, firmId, intent, `event ${ev.id}`, after);
     if (ev.type === "payment_intent.payment_failed" && intent.failure) return this.declined(tx, firmId, intent, ev.id);
     return `intent ${intent.status.slice(0, 40)}: nothing to record`;
@@ -94,12 +97,14 @@ export class CardPayments {
 
   /** A payment event of an account we can no longer read (the firm removed us): the intent's figures are unknown here, so
    *  a person checks it in the firm's own dashboard. Once per intent. */
-  private async unread(tx: Tx, firmId: string, ev: RailEvent & { account: string }): Promise<string> {
+  private async unread(tx: Tx, firmId: string, ev: RailEvent & { account: string }, intentId: string): Promise<string> {
     if (ev.type === "payment_intent.payment_failed") return "the account cannot be read: a declined card, nothing recorded";
-    if (await tx.auditEvent.findFirst({ where: firmScope(firmId, { action: "payment.card_not_recorded", detail: { path: ["intentId"], equals: ev.intent } }), select: { id: true } })) return "the account cannot be read: already written down";
+    // Break round 2 (n2): a payment already booked from this intent is not written down as unrecorded.
+    if (await tx.moneyPayment.findFirst({ where: firmScope(firmId, { stripePaymentIntentId: intentId }), select: { id: true } })) return "the account cannot be read: already recorded";
+    if (await tx.auditEvent.findFirst({ where: firmScope(firmId, { action: "payment.card_not_recorded", detail: { path: ["intentId"], equals: intentId } }), select: { id: true } })) return "the account cannot be read: already written down";
     await this.p.audit.record(tx, { firmId, actor: CARD_ACTOR, action: "payment.card_not_recorded", entity: "money_payment_account", entityKey: firmScope(firmId).firmId,
       summary: "A card payment event came after the payment account was disconnected, so it could not be read or recorded. Check it in the firm's own payment dashboard and record or refund it.",
-      detail: { intentId: ev.intent, eventId: ev.id, why: "the account cannot be read" }, before: null, after: null });
+      detail: { intentId, eventId: ev.id, why: "the account cannot be read" }, before: null, after: null });
     return "the account cannot be read: written down";
   }
 

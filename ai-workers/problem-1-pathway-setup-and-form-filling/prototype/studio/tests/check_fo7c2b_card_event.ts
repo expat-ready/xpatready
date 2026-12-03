@@ -241,6 +241,11 @@ try {
     ok("FO-7c2b review I1 pass: the firm's own sale on its account (no firm or invoice named) through the hook → 200, nothing recorded and nothing written down for a refund",
       h1.status === 200 && h2.status === 200 && count(`money_payment where stripe_payment_intent_id = '${piOwn}'`) === 0 && count(`audit_event where action = 'payment.card_not_recorded'`) === n0
       && sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_own_a'`).includes("not one of our pay pages"), [h1.body, sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_own_a'`)]);
+    for (const [k, meta] of [["inv", { invoice_id: "INV-2026-0042" }], ["firm", { firm_id: "acme-shop" }], ["uuidinv", { invoice_id: I1 }]] as const) {
+      const o = await rail.createHostedPayment({ account: acctA, amountMinor: 7700, currency: "CAD", description: "The firm's own sale (Sample)", metadata: { ...meta }, successUrl: "https://x.example/ok", cancelUrl: "https://x.example/no", idempotencyKey: `fo7c2b-own-${k}` });
+      rail.succeed(acctA, o.id, new Date()); await hook("payment_intent.succeeded", acctA, `evt_fo7c2b_own_${k}`, await intentOf(acctA, o.id)); }
+    ok("FO-7c2b round 2 n1 pass: the firm's own sales whose metadata uses invoice_id or a firm_id that is not a firm id → ignored, nothing written down",
+      count(`audit_event where action = 'payment.card_not_recorded'`) === n0 && count(`money_payment where amount_minor = 7700`) === 0);
     ok("FO-7c2b review I1 fail: a page naming another firm is still written down (DW4's line), once", count(`audit_event where action = 'payment.card_not_recorded' and detail->>'intentId' = '${pix}'`) === 1); }
   { // I2 / M2 / m4: the Stripe adapter's refusals in words (canned answers, no network)
     const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "request-id": "req_fo7c2b" } });
@@ -265,10 +270,10 @@ try {
       JSON.stringify(r) === JSON.stringify({ received: true }) && sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_eur'`).includes("not ours") && m4.status === 200
       && sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_m4'`).includes("not ours") && count(`money_payment where stripe_payment_intent_id in ('pi_Eur1', 'pi_Nowhere1')`) === 0, [r, m4.body]); }
   { // m1: the decline words
-    const cases = ["Card 4242  4242  4242  4242 was declined", "4242.4242.4242.4242", "\uff14\uff12\uff14\uff12\uff14\uff12\uff14\uff12\uff14\uff12\uff14\uff12\uff14\uff12\uff14\uff12", "exp 12-34", "a\u202edeclined\u202c b"].map(declineWords);
+    const cases = ["Card 4242  4242  4242  4242 was declined", "4242.4242.4242.4242", "\uff14\uff12\uff14\uff12\uff14\uff12\uff14\uff12\uff14\uff12\uff14\uff12\uff14\uff12\uff14\uff12", "exp 12-34", "a\u202edeclined\u202c b", "4242,4242,4242,4242", "4242 | 4242 | 4242 | 4242", "4242\u00ad4242\u00ad4242\u00ad4242", "\u0664\u0662\u0664\u0662\u0664\u0662\u0664\u0662\u0664\u0662"].map(declineWords);
     ok("FO-7c2b break m1 pass: card-shaped numbers with doubled spaces, dots or full-width digits, an expiry as 12-34 and direction-changing characters are all cut",
-      !cases.some((w) => /\d{4}|12-34|[\u202a-\u202e]/.test(w)) && cases[0] === "Card [number removed] was declined" && cases[4] === "adeclined b", cases);
-    ok("FO-7c2b break m1 fail: ordinary words and a short code stay as the processor gave them", declineWords("Your card has insufficient funds.") === "Your card has insufficient funds." && declineWords("Error 402 from the bank") === "Error 402 from the bank"); }
+      !cases.some((w) => /\p{Nd}{4}|12-34|[\u202a-\u202e\u00ad]/u.test(w)) && cases[0] === "Card [number removed] was declined" && cases[4] === "adeclined b", cases);
+    ok("FO-7c2b break m1 fail: ordinary words and a short code stay as the processor gave them", declineWords("Your card has insufficient funds.") === "Your card has insufficient funds." && declineWords("Error 402 from the bank") === "Error 402 from the bank" && declineWords("A fee of 12.50 was refused.") === "A fee of 12.50 was refused."); }
   { // m2: a person's payment that took the card's key
     const I7 = await invoice(A, PA), I8 = await invoice(A, PA), s8 = await page(acctA, A, I8), pi8 = await intentOf(acctA, s8.id);
     await withFirm(A, () => money.record(ctxOf(A, "user-R"), I7, { method: "E_TRANSFER", amountMinor: 1000, idempotencyKey: `card:${pi8}` }));
@@ -288,6 +293,16 @@ try {
     ok("FO-7c2b break m3 pass: a paid event of an account that can no longer be read → 200, written down once on that firm for a person to check (not lost silently)",
       g1.status === 200 && g2.status === 200 && count(`audit_event where firm_id = '${B}' and action = 'payment.card_not_recorded' and detail->>'intentId' = '${pib2}'`) === 1, [g1.body, g2.body]);
     ok("FO-7c2b break m3 fail: nothing is recorded on the invoice from an account we cannot read", payments_(IB2) === "0:"); }
+  { // round 2 n2: a payment already booked, then the account removed, then another event of the same intent
+    const acctC = await rail.createAccount({ firmId: A, idempotencyKey: "fo7c2b-acct-c" }); rail.set(acctC.id, { chargesEnabled: true, payoutsEnabled: true, requirementsDue: false });
+    sql(`update money_payment_account set stripe_account_id = '${acctC.id}' where firm_id = '${A}'`);
+    const I10 = await invoice(A, PA), s10 = await page(acctC.id, A, I10), pi10 = await intentOf(acctC.id, s10.id); rail.succeed(acctC.id, s10.id, new Date());
+    await hook("checkout.session.completed", acctC.id, "evt_fo7c2b_n2a", pi10); rail.deauthorize(acctC.id);
+    const n2 = await hook("payment_intent.succeeded", acctC.id, "evt_fo7c2b_n2b", pi10);
+    ok("FO-7c2b round 2 n2 pass: an intent already recorded, its account then removed, a second event → 200 'already recorded', no 'could not be read' line",
+      n2.status === 200 && payments_(I10) === `1:CARD/OPERATING/100000/${pi10}` && sql(`select outcome from webhook_receipt where event_id = 'evt_fo7c2b_n2b'`).includes("already recorded")
+      && count(`audit_event where action = 'payment.card_not_recorded' and detail->>'intentId' = '${pi10}'`) === 0, n2.body);
+    ok("FO-7c2b round 2 n2 fail: an intent not yet recorded on that removed account is still written down once (m3's line)", count(`audit_event where action = 'payment.card_not_recorded' and detail->>'why' = 'the account cannot be read'`) === 1); }
 
   // ------------------------------------------------------------------------------------------------- DW10: secrets
   const columns = sql(`select coalesce(string_agg(t, ' '), '') from (select row_to_json(a)::text t from money_payment_account a union all select row_to_json(w)::text from webhook_receipt w union all select row_to_json(e)::text from audit_event e union all select row_to_json(p)::text from money_payment p union all select row_to_json(m)::text from module_event m) x`);
