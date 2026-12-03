@@ -44,3 +44,8 @@
 
 ## Suggestions
 * *Needed for the proof · Scaffolding:* the founder-report should mark a row "waits on qa" only when `qa/built/<ID>.md` exists for it (none of the five has one).
+
+## Hand back
+This cloud lane lists no Lead session and could not add labels or post PR comments (both calls were refused), so this record and the PR bodies carry the question. **The five PRs #4817 (R1.60), #4818 (R1.61), #4819 (R1.75), #4820 (R1.34) and #4821 (R1.95) need `review: approved` from the Lead.**
+
+LANE-REPORT: done qa after-merge H on main 14b3d5ec1. R1.60 Partial: j_60 22/23 twice, the bell W3b now PASS after QA-834's test fix, FO-7s3r missing (QA-835), #4817. R1.61 Partial, unchanged: j_61 17/20 twice (QA-836), #4818. R1.75 Partial, unchanged: API 19/19 twice, no screens (QA-837), #4819. R1.34 Partial, unchanged: 503 by design (QA-838), #4820. R1.95 Partial, unchanged: j_95 13/23 twice (QA-839), #4821. 0 Blocker · 0 Critical · 5 Major (Gap) · 0 Minor; QA-834 closed; live AI off, US$0.
