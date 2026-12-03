@@ -21,25 +21,26 @@ In plain words:
 3. `home-section.tsx`, `badge.tsx`; the menu entry, route and Home line.
 4. `GET /api/platform/tasks/people` for the pickers.
 5. Round 2 (073acf221): review r1 I1-I5 and break r1 B1, M1-M4, m1-m5 (below).
-6. `tests/check_tk6_tasks_browser.ts`; module rows `web/src/MODULE.rows/PF-29f.md`, `api/src/platform/MODULE.rows/PF-29f.md`.
+6. Round 3 (b7fe96fdd): break r2 M1 (the table folds below 1024 px, not 640: 640–1023 px overflowed), M2 (focus after a bulk action), m3 (Reload re-reads the task in place), m4 ("No tasks match these filters." when a filter hides all), m5 (`GET /api/platform/tasks/:id` names the maker too).
+7. `tests/check_tk6_tasks_browser.ts`; module rows `web/src/MODULE.rows/PF-29f.md`, `api/src/platform/MODULE.rows/PF-29f.md`.
 
 **Done when** `tests/check_tk6_tasks_browser.ts` passes with a pass and a fail for each p4 rule (BR-1 to BR-8, BR-10 to BR-12: concept §6) plus keyboard, axe-core 0 serious and 375/1024/1440 px, on an isolated copy, and ci is green; stop after 3 tries on any one failing check.
 
 **Checks and results**
-* `tests/check_tk6_tasks_browser.ts` on an isolated copy (`isolated.sh tk6 4801`) of 073acf221: 17 passed, 0 failed, exit 0 (TK6-11 round 2: a tick a filter hid is dropped and never sent, a task taken after it was ticked stops the bulk with nothing moved, the On filter, focus after Take it, unknown address filters ignored; TK6-10 also asserts every row action inside 375 px and 44 px tall; TK6-P1..P5 pure: tabs, actions, badge words, zones, menu; TK6-1 BR-1; TK6-2 BR-11 Home = My Tasks "Due today or overdue"; TK6-3 BR-5 the Take it race names the winner; TK6-4 BR-6 bulk 3 moved / a refusal moves none; TK6-5 BR-7 Unassigned cases and its race / no tab without case keys; TK6-6 BR-8; TK6-7 BR-10 panel and cancel reason; TK6-8 BR-12; TK6-9 BR-3 Restricted (stood in); TK6-10 error state, axe on each tab and Home at 375/1024/1440, no sideways scroll, arrow keys).
+* `tests/check_tk6_tasks_browser.ts` on an isolated copy (`isolated.sh tk6 4801`) of b7fe96fdd: 17 passed, 0 failed, exit 0 (TK6-11 round 2: a tick a filter hid is dropped and never sent, a task taken after it was ticked stops the bulk with nothing moved, the On filter, focus after Take it, unknown address filters ignored; TK6-10 also asserts every row action on screen and 44 px tall below 1024 px; TK6-11 also asserts focus returns to the list after a bulk action; TK6-P1..P5 pure: tabs, actions, badge words, zones, menu; TK6-1 BR-1; TK6-2 BR-11 Home = My Tasks "Due today or overdue"; TK6-3 BR-5 the Take it race names the winner; TK6-4 BR-6 bulk 3 moved / a refusal moves none; TK6-5 BR-7 Unassigned cases and its race / no tab without case keys; TK6-6 BR-8; TK6-7 BR-10 panel and cancel reason; TK6-8 BR-12; TK6-9 BR-3 Restricted (stood in); TK6-10 error state, axe on each tab and Home at 375/820/1024/1440, no sideways scroll, arrow keys).
 * run-suites `--changed` selected ALL (a shared file); per `/next` §4 the suites of the touched files ran here: `check_tk1_tasks` 42/0, `check_tk3_task_queues` 32/0, `check_tk3c_task_part2c` 27/0, `check_tk5_task_handover` 12/0, `check_tk4_task_hosts` all but its TK7 "localtime zone" line, which fails on plain `main` too (not this PR's), `check_cst1_queue` 17/0, `check_pf1_module_routes` 28/28, `check_pf6a_frame_browser` 52/52 exit 0, `check_pf18h_home_browser` 25/25 exit 0, `check_pf28_inputs` 51/51 exit 0 (each browser suite on its own isolated copy).
 * `typecheck.mjs`: no new type errors (15 known, web 0) · `graph.mjs --check` exit 0 · `count-any --against origin/main` exit 0 (415 = base) · `utc-day-check.py origin/main` ok · eslint on the changed files: 0.
 
-**Review rounds.** Round 1 on 26adfafcb: reviewer Changes (5 Important: stale ticks in bulk, no phone layout, the cancel reason's field error lost, "created by" missing, the On filter missing), breaker Block (the same bulk bug as a Blocker; bulk over a Take it made meanwhile, focus lost after actions). All fixed in 073acf221 (`screens/tk-tasks/review-p4-r1.md`, `break-report-p4-r1.md`).
+**Review rounds.** Round 1 on 26adfafcb: reviewer Changes (5 Important: stale ticks in bulk, no phone layout, the cancel reason's field error lost, "created by" missing, the On filter missing), breaker Block (the same bulk bug as a Blocker; bulk over a Take it made meanwhile, focus lost after actions). All fixed in 073acf221 (`screens/tk-tasks/review-p4-r1.md`, `break-report-p4-r1.md`). Round 2 on 073acf221: reviewer Approve (`review-p4-r2.md`, one nit fixed in 0d1823b44), breaker Changes (`break-report-p4-r2.md`: M1 640–1023 px overflow, M2 focus after bulk, m3-m5), all fixed in b7fe96fdd. Round 3: a fresh reviewer and a fresh breaker on the whole head (REVIEW.md §6), verdicts below.
 
 **Mutation:** with Unassigned cases drawn for everyone and Take it offered without `:assign` or `view.all`+`:edit` (contract.ts), TK6-P1 and TK6-P2 fail (14/16).
 
 **Said, not cut silently (deviations from the concept, for the reviewer and the tech lead):**
-* The table's "By" column reads **Assigned to**: the task answer carries `createdBy` as an actor id, not a name. Adding the maker's name to the answer is a small PF-29b follow-up.
+* The table's "By" column reads **Assigned to**: in "Assigned by me" every row's maker is me, so a By column says nothing there; the maker is named where it differs, in the side panel ("Created by <name>, <date>", from the new optional `createdByPerson` on the task answer).
 * **Unassigned cases** rows show Case · Client · Next deadline · Opened: CS-T1's queue answer has no stage or type. No **Assign…** on cases: `team.ts`'s routes act as the Studio's simulated person, not the signed-in staff member (the case pages' known gap).
 * **Edit…** (title, due, priority) moves to p5 with **Add a task**: one form for both.
 * No ⋯ menu on rows: Reassign… and Cancel task… are in the task's side panel, one click from the row's title.
-* At phone width On, Due and Priority fold under the title and "Assigned to" is left out (the side panel shows it).
+* Below 1024 px On, Due and Priority fold under the title and "Assigned to" is left out (the side panel shows it).
 * No toast component exists in the app: a status notice says what happened ("You have this task now.", "Assigned (3 tasks).").
 
 On the demo: Tasks in the staff menu after sign-in; Home shows My Tasks when something is due.
@@ -49,8 +50,11 @@ Duplicate check: searched BACKLOG*.md, open PRs (`claude/screens-r175-tasks` hol
 Card unchanged: web/src/MODULE.md and api/src/platform/MODULE.md themselves (row files added instead, P-712).
 
 **Questions for the tech lead**
-1. The "By" column: recommend a PF-29b follow-up that adds the maker's name to the task answer, then the column reads By as the concept draws it.
+1. The "By" column: the maker is now named in the panel and in the task answer; keep "Assigned to" in the table (recommended), or add a By column on Unassigned tasks?
 2. Stage and type on Unassigned cases: recommend a CS-T1 follow-up (the queue answer adds the current stage and the type label).
+3. Assign… on cases: `team.ts` acts as the Studio's simulated person; recommend a CS-T1 follow-up that gives it the staff token, then the case queue gets Assign….
+4. Bulk sends no version per task (PF-29c's route takes ids only): the page re-reads the ticked tasks first and stops if one changed, which narrows the race to one round trip. Recommend a PF-29c follow-up: `items: [{id, version}]`, all or nothing on a stale one.
+5. Edit… (title, due, priority) comes in p5 with Add a task (one form): agreed?
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
