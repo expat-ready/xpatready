@@ -4,7 +4,7 @@
 # Review only on risky PRs" (the observe week is read on GitHub; this checks the file):
 #   A0  .claude/approvals.yml parses; version 1; only the documented keys (an unknown key makes Approvals refuse the
 #       file); each rule has purpose, paths and a verdict, advisory, findings or reuse.
-#   A1  mode: observe (enforcing is a later, separate step).
+#   A1  enforcing (founder 3 Dec, lab audit step 3): no mode line, or mode: enforce; observe fails.
 #   A2  a "**" rule with a verdict: no changed file is left uncovered (an uncovered file "counts as passing").
 #   A3  no "!pr/authors" set and no seat for people: P-849 (every PR is the founder's; such a seat never fills).
 #   A4  claude/code_review is named only in rules that do not cover "**" (naming it bills a review at each push).
@@ -104,7 +104,7 @@ def check(p):
             if v.get("claude") not in (None, "approves", "comments", "blocks"): errs.append(f"A6 rule {i}: claude: {v.get('claude')} is not approves, comments or blocks")
         for o in r.get("override") or []:
             for k in set(o if isinstance(o, dict) else {}) - OVERRIDE: errs.append(f"A6 rule {i}: unknown override key `{k}`")
-    if p.get("mode") != "observe": errs.append("A1 mode is not observe")
+    if p.get("mode", "enforce") != "enforce": errs.append("A1 mode is not enforce (delete the mode line)")
     if not any("**" in (r.get("paths") or []) and "verdict" in r for r in rules if isinstance(r, dict)):
         errs.append('A2 no "**" rule with a verdict: a file no rule covers counts as passing')
     text = yaml.safe_dump(p)
@@ -146,7 +146,7 @@ def m(fn):
 def risky(p): return [r for r in p["rules"] if "**" not in r["paths"]]
 fixtures = [
     ("an unknown key", m(lambda p: p.update(extra=1)), "A0"),
-    ("enforce mode", m(lambda p: p.update(mode="enforce")), "A1"),
+    ("observe mode", m(lambda p: p.update(mode="observe")), "A1"),
     ('no "**" rule', m(lambda p: p.update(rules=risky(p))), "A2"),
     ("a !pr/authors seat", m(lambda p: risky(p)[0]["verdict"].update(seats=[{"count": 1, "from": ["humans", "!pr/authors"]}])), "A3"),
     ("Code Review on the catch-all", m(lambda p: p["rules"][0].update(advisory=["claude/code_review"])), "A4"),
@@ -172,5 +172,5 @@ for name, p, want in fixtures:
     ok = want in got
     print(("ok    " if ok else "FAIL  ") + f"fixture: {name} -> {got or 'clean'}"); bad += not ok
 if bad: print(f"FAIL  {bad} self-test fixture(s): the check cannot be trusted"); sys.exit(1)
-print(f"PASS  {F}: observe mode, a catch-all rule, no seat for people, Code Review only on risky rules, {len(PROTECTED)} protected paths and {len(doors(ROOT))} no-sign-in door files strict, no reuse")
+print(f"PASS  {F}: enforcing, a catch-all rule, no seat for people, Code Review only on risky rules, {len(PROTECTED)} protected paths and {len(doors(ROOT))} no-sign-in door files strict, no reuse")
 PY
