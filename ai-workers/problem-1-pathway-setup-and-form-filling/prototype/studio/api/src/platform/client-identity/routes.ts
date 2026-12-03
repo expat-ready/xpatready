@@ -1,6 +1,8 @@
 // PF-4p part 1 routes (R1.62, map row 62). Each declares its access (keys.ts); the client guard does the rest. Activation
-// by invitation and sign-in by password are part 2's; the stand-in's door below exists only on a local copy.
+// by invitation is PF-4pa part 1's (activation.ts); sign-in by password is PF-4pa part 2's; the stand-in's door below
+// exists only on a local copy.
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Req } from "@nestjs/common";
+import { ClientActivation } from "./activation.ts";
 import { PortalClient, PortalSignIn, clientOf, type ClientContext } from "./keys.ts";
 import { ClientIdentity } from "./service.ts";
 
@@ -25,4 +27,13 @@ export class PortalController {
 
   @Get("cases/:id") @PortalClient("one of a client's own cases; any other id is the one 404")
   case(@Req() r: R, @Param("id") id: string) { return this.id.case(clientOf(r), id); }
+}
+
+/** PF-4pa part 1: the invitation link → a password, the account ACTIVE and a session; every dead link is the one 404. */
+@Controller("api/portal/invitations")
+export class PortalActivationController {
+  constructor(@Inject(ClientActivation) private readonly activation: ClientActivation) {}
+
+  @Post(":firmKey/:token/activate") @HttpCode(200) @PortalSignIn("an invitation link: there is no session yet")
+  activate(@Param("firmKey") firmKey: string, @Param("token") token: string, @Body() b: unknown) { return this.activation.activate(firmKey, token, b); }
 }
