@@ -6,9 +6,9 @@
 //   R2 a refund of CAD 100.00 before a case: the toast says what is still held, the ledger says "Refunded to client", one
 //      REFUND_TO_CLIENT entry with its reason, reference, method and date, and the ledger's entries sum to the balance;
 //   R3 every field is required (where, amount, method, reference, reason; a date not later than today): refused on the
-//      panel and nothing is written;
-//   R4 over what the place holds: refused on the panel; two browsers each refund CAD 1,000.00 from CAD 1,130.00: one
-//      succeeds, the other sees "Only CAD 130.00 is available." and the database holds one refund;
+//      panel with focus on the first field in error (review I1), and nothing is written;
+//   R4 over what the place holds: refused on the panel; two browsers each refund CAD 400.00 from CAD 500.00: one
+//      succeeds, the other sees "Only CAD 100.00 is available." and the database holds one refund;
 //   R5 the same reference twice asks "… Record anyway?"; nothing is written until confirmed, then one more;
 //   R6 a cheque not yet cleared asks "… Refund anyway?"; a changed amount is asked again (the answer was for the old one);
 //   R7 "Someone else" needs a name and a reason ("Refunding to someone other than the payer"), and records them;
@@ -132,6 +132,7 @@ const sideways = (p: Page) => p.evaluate(() => document.documentElement.scrollWi
 const toast = async (p: Page, re: RegExp) => { await p.locator("[data-toaster]").filter({ hasText: re }).first().waitFor({ timeout: 30_000 }); return p.locator("[data-toaster]").innerText(); };
 const OUT = /\b(transfer|withdraw|move out|adjust|edit balance)\b/i;
 const today = new Date().toISOString().slice(0, 10), tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+const focusOn = (p: Page, sel: string) => p.waitForFunction((q) => !!document.activeElement?.matches(q), sel, { timeout: 2_000 }).then(() => true, () => false);
 const axeAll: string[] = [];
 
 try {
@@ -148,14 +149,14 @@ try {
   const facts = (await pb.locator("[data-refund-facts]").innerText()).replace(/\s+/g, " ").trim();
   ok("R1.58 FO-7s3b-1c R2 setup: the panel says \"Held for Client B before a case: CAD 1,130.00\"", facts === `Held for ClientB${run} Sample before a case: CAD 1,130.00`, facts);
   axeAll.push(...(await serious(pb, "[role=dialog]")).map((v) => `panel: ${v}`));
-  await save(pb); await pb.waitForTimeout(300);
+  await save(pb); const focus3 = await focusOn(pb, "[data-refund-amount]"); await pb.waitForTimeout(300);
   const errs3 = await pb.locator("#refund-CAD [role=alert], #refund-CAD [data-field-error], #refund-CAD .text-text-danger").allInnerTexts();
   const said3 = await pb.locator("#refund-CAD").innerText();
   await fill(pb, { amount: "10.00", method: "CASH", on: tomorrow, reference: `S3BC-${run}-b0`, reason: "x" }); await save(pb); await pb.waitForTimeout(300);
   const said3b = await pb.locator("#refund-CAD").innerText();
-  ok("R1.58 FO-7s3b-1c R3 pass: an empty panel names each field (amount, method, reference, reason) and a date after today is refused; nothing is written",
+  ok("R1.58 FO-7s3b-1c R3 pass: an empty panel names each field (amount, method, reference, reason) with focus on the first (review I1), and a date after today is refused; nothing is written",
     /Enter an amount/.test(said3) && /Choose how the money was sent back/.test(said3) && /Enter the bank, cheque or transfer reference/.test(said3) && /Say why the money is refunded/.test(said3)
-      && /can't be in the future/.test(said3b) && refunds(PB) === "0 0", { errs3: errs3.length, said3: said3.slice(0, 400), said3b: said3b.slice(0, 300), r: refunds(PB) });
+      && /can't be in the future/.test(said3b) && refunds(PB) === "0 0" && focus3, { focus3, errs3: errs3.length, said3: said3.slice(0, 400), said3b: said3b.slice(0, 300), r: refunds(PB) });
 
   // ---------------------------------------------------------------------------------------------- R4: over the limit (panel)
   await fill(pb, { on: today, amount: "1130.01" }); await save(pb); await pb.waitForTimeout(300);
@@ -215,10 +216,10 @@ try {
   const p7 = await tab(TBILL); await moneyPage(p7, PS); await panel(p7); await full(p7, "20.00", `S3BC-${run}-s1`);
   await p7.locator('[data-refund-payee="other"]').check();
   const warn7 = await p7.locator("[data-refund-other]").innerText();
-  await save(p7); await p7.waitForTimeout(300);
+  await save(p7); const focus7 = await focusOn(p7, "[data-refund-payee-name]"); await p7.waitForTimeout(300);
   const said7 = await p7.locator("#refund-CAD").innerText();
-  ok("R1.58 FO-7s3b-1c R7 fail: \"Someone else\" says \"Refunding to someone other than the payer\" and needs a name and a reason; nothing is written",
-    /Refunding to someone other than the payer/.test(warn7) && /Name the person or company/.test(said7) && /needs a reason/.test(said7) && refunds(PS) === "0 0", { said7: said7.slice(0, 300) });
+  ok("R1.58 FO-7s3b-1c R7 fail: \"Someone else\" says \"Refunding to someone other than the payer\" and needs a name and a reason, with focus on the name (review I1); nothing is written",
+    /Refunding to someone other than the payer/.test(warn7) && /Name the person or company/.test(said7) && /needs a reason/.test(said7) && refunds(PS) === "0 0" && focus7, { focus7, said7: said7.slice(0, 300) });
   await p7.locator("[data-refund-payee-name]").fill("Pine Bakery (Sample)"); await p7.locator("[data-refund-payee-reason]").fill("The employer paid the deposit (Sample)");
   await save(p7); const t7 = await toast(p7, /Refunded CAD 20\.00/);
   const pay7 = sql(`select payee_name || '|' || payee_reason from money_trust_entry where person_id = '${PS}' and kind = 'REFUND_TO_CLIENT'`);

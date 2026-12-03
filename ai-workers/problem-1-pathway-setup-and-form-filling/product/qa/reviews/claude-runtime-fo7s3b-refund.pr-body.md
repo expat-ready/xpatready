@@ -30,7 +30,7 @@ On success the toast says "Refunded CAD 100.00 from trust to Client B. Still hel
 **Done when** (this part; each line has a named test, a pass and a fail):
 * Offered per currency to a holder of `agent/refund:create` while the client holds money; a Case Officer gets no button (and the route a 403), and a client holding nothing gets none. R1.
 * A refund writes one REFUND_TO_CLIENT entry with its reason, reference, method and date; the toast says what is still held; the ledger says "Refunded to client" and its entries sum to the balance. R2.
-* Every field is required, and a date later than today is refused; nothing is written. R3.
+* Every field is required, and a date later than today is refused; nothing is written; focus moves to the first field in error. R3, R7.
 * Over what the place holds is refused on the panel; two browsers each refund CAD 400.00 from CAD 500.00: one succeeds, the other sees "Only CAD 100.00 is available.", and the database holds one refund. R4.
 * The same reference twice asks first, and nothing is written until "Record anyway". R5.
 * A cheque not yet cleared asks first, and a changed amount is asked about again. R6.
@@ -55,17 +55,24 @@ Mutation: "Record anyway" sends no `duplicateOf` (the line removed) -> tests/che
 Mutation: an emptied place falls back to the one left (`chosen` as at bac534a8d: `held.find(…) ?? (held.length === 1 ? held[0] : undefined)`) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; R11 pass red: the select reads "Before a case: CAD 500.00")
 Mutation: the server's limit applied to every place (as at bac534a8d) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; the walk stops red at R12: "before a case: CAD 0.00", the CAD 400.00 refund never made)
 Mutation: the client's own name allowed under "Someone else" (the `same(payeeName, name)` check removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; the walk stops red at R13: the refund is recorded and the panel closes)
+Mutation: no focus move on a refusal by the panel (the `setInvalid` call removed, as at 45be997a1) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; R3 pass and R7 fail red: focus stays on "Refund from trust")
 Mutation: "Refund anyway" sends no `unclearedAcknowledged` (the line removed) -> tests/check_fo7s3c_refund_browser.ts fails (exit 1; after R6 fail the confirm is asked again and the walk stops red at its wait)
 
 **Checks and results** (isolated copy `fo7s3c` on :4756, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
-* `tsx studio/tests/check_fo7s3c_refund_browser.ts 4756 xr_studio_fo7s3c`: 31/31, exit 0 (after the breaker's fixes); 20/22, exit 1 with the panel as at bac534a8d (R11 red, then R12).
+* `tsx studio/tests/check_fo7s3c_refund_browser.ts 4756 xr_studio_fo7s3c`: 31/31, exit 0, twice (after the breaker's and review round 1's fixes); 20/22, exit 1 with the panel as at bac534a8d (R11 red, then R12).
 * `tsc --noEmit` web: exit 0.
-* Mutations: each of the eight above was applied alone, the named test run on the same isolated copy (the web rebuilt by `isolated.sh`), and the file put back. All eight exit 1.
+* Mutations: each of the twelve above was applied alone, the named test run on the same isolated copy (the web rebuilt by `isolated.sh`), and the file put back. All twelve exit 1 (the three breaker lines and the focus line by the red runs before each fix).
 
 **Breaker** (Opus, on bac534a8d: Changes, 0 Blocker, 1 Major, 2 Minor; `product/screens/fo-7s-money/break-report-fo7s3b-p1c.md`), all fixed in this PR with a test that failed first:
 * M1: a place the person chose could switch by itself to the only one left when the page read its figures again (another session emptied the case), and the next click refunded the other place's money. The place is now kept by its key; an emptied one stays chosen with "no longer holds money", and one place is picked for the person only when the panel opens (R11).
 * m1: the server's "Only CAD X is available." was applied to every place. It's now kept for the place it was read for (R12).
 * m2: the client's own name under "Someone else" was recorded as another payee. The panel refuses it (any case or spacing) and points to "<client> (the client who paid)" (R13). The server still compares ids only; a server-side name check is left to FO-7t (not this web-only part).
+
+**Review round 1** (Opus reviewer on 45be997a1: Changes, 1 Important, 3 Nit, 1 Pre-existing; `product/screens/fo-7s-money/review-fo7s3b-p1c.md`):
+* I1: a refusal by the panel's own check left focus on "Refund from trust", so at 200 % zoom the button seemed to do nothing. Focus now moves to the first field in error, as Pay from trust and New trust request do (R3, R7 red first: 29/31).
+* N2: the mutation count and the test header's race figures fixed.
+* N1 (after a refund of all that was held the button goes and focus falls to the page; the toast is announced) and N3 (no suite line for trust No with money held, or for both questions in a row; the reviewer's probe shows both work): left as they are.
+* P1 (`graph.mjs` reads only `api(` calls, never `staffApi(`): pre-existing, not this PR's; for the tech lead.
 
 Explainer
 * What changed: a person who may record refunds can now give trust money back to the client from the client's Money page, from a case's money or from the money held before a case. It's the second and last way money leaves trust on screen.

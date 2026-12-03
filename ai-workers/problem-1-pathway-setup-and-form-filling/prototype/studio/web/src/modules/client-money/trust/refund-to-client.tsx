@@ -50,6 +50,9 @@ export function RefundToClient({ party, name, currency, places, today }: { party
   };
   /** Any change to what is being refunded: the answers given were for the old entries (as Pay from trust, breaker m1). */
   const edit = <T,>(set: (v: T) => void) => (v: T) => { set(v); acks.current = {}; };
+  // review I1: a refusal on the panel moves focus to the first field in error (as Pay from trust and New trust request)
+  const [invalid, setInvalid] = React.useState(0);
+  React.useEffect(() => { if (invalid) document.querySelector<HTMLElement>(`#refund-${currency} [aria-invalid="true"]`)?.focus(); }, [invalid, currency]);
   React.useEffect(() => { if (ask) askBox.current?.focus(); }, [ask]);
   React.useEffect(() => { if (problem || unsure) problemBox.current?.focus(); }, [problem, unsure]);
 
@@ -65,7 +68,7 @@ export function RefundToClient({ party, name, currency, places, today }: { party
       payeeName: other && !payeeName.trim() ? "Name the person or company the money went to." : other && same(payeeName, name) ? `This is the client: choose "${name} (the client who paid)" instead.` : null,
       payeeReason: other && !payeeReason.trim() ? "Refunding to someone other than the payer needs a reason." : null,
     };
-    if (Object.values(next).some(Boolean) || "error" in p || !chosen) { setErrors(next); setProblem(null); setUnsure(false); setAsk(null); return; }
+    if (Object.values(next).some(Boolean) || "error" in p || !chosen) { setErrors(next); setProblem(null); setUnsure(false); setAsk(null); setInvalid((n) => n + 1); return; }
     sending.current = true; setBusy(true); setErrors({}); setProblem(null); setUnsure(false);
     if (answer?.code === "UNCLEARED") acks.current.uncleared = true;
     if (answer?.code === "DUPLICATE_REFERENCE" && answer.duplicateOf) acks.current.duplicateOf = answer.duplicateOf;
