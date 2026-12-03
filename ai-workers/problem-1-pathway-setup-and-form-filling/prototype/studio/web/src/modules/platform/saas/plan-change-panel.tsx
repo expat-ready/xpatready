@@ -30,7 +30,12 @@ export function PlanChangePanel({ open, onOpenChange, current, period: startPeri
   React.useEffect(() => { if (open) { setPeriod(startPeriod ?? "month"); setPlan(null); setError(null); setStale(false); } }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps -- reset on each opening only
   React.useEffect(() => { if (error) errorBox.current?.focus(); }, [error]);
 
-  const plans = useQuery({ queryKey: ["pf", "plans", "public", token], enabled: open, retry: false, queryFn: async () => Plans.parse(await staffApi("/public/plans")) });
+  const plans = useQuery({ queryKey: ["pf", "plans", "public", token], enabled: open, retry: false, queryFn: async () => {
+    // The public pricing read refuses a staff token (403), so it is asked as the pricing page asks it: no token.
+    const r = await fetch("/api/public/plans", { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error(`plans ${r.status}`);
+    return Plans.parse(await r.json());
+  } });
   const preview = useQuery({ queryKey: ["pf", "billing", "change-preview", token, plan, period], enabled: open && !!plan, retry: false, gcTime: 0, staleTime: 0,
     queryFn: async () => Preview.parse(await staffApi("/platform/billing/change-plan/preview", { method: "POST", json: { plan, period } })) });
   const p = preview.data && preview.data.plan.code === plan && preview.data.period === period ? preview.data : null;
