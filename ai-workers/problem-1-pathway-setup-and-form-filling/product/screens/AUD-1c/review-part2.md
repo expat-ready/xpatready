@@ -208,3 +208,26 @@ Reviewer: Changes ec46ca44424151766e8b1134a7da7931db221612
 * The fix is one condition plus one test. A third round on that diff needs the tech lead's `Lead allows round 3:` line.
 
 Reviewer: Block 9e4cfc1de480b095aa542f9f42e9723a1b465cf6
+
+## Round 3 (diff only, Lead 7: `git diff fb795a4d4..3220aac8f -- '*.ts'`)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* What I ran: `tsx studio/tests/check_aud1c_checker.ts` on a worktree of `3220aac8f`: 44 passed, 0 failed.
+* **The fresh reviewer's Important: fixed (root cause).**
+  * `checker.ts:107` now verifies from scratch only a chain that is intact at `last_seq` 0.
+  * A firm or platform chain broken at seq 1 (saved with `last_seq` 0) now reaches the never-heals guard at `:112`. In a
+    30-minute run it keeps its break. In a full pass it moves only to a break further back.
+  * A Sample chain broken at seq 1 behaves as before. It is skipped by the 30-minute run (`:78`), and the full pass checks
+    it from seq 1, so a reset restart still heals it.
+  * The new K12 case (break at seq 1, chain emptied, then full, 30-minute and full runs, one alert) fails on the old
+    condition, as the builder reports (43/1 on `fb795a4d4`).
+* **The Nit: fixed.** `st.alertedFrom !== st.fromSeq` alone has the same meaning: a null `alerted_from` against the
+  non-null `from_seq` that the CHECK rule requires for a broken row is still unequal, and both are bigints compared by
+  value.
+* **Round 2's open Important** (the second half of Important 2, the rewritten end): the coordinator reports it fixed in
+  `fb795a4d4` by "a break on a firm or platform chain never heals". The guard I read at `:109-116` is that rule. I did not
+  re-review `ec46ca444..fb795a4d4` (outside this diff, Lead 7's scope).
+* No new finding in this diff.
+
+Reviewer: Approve 3220aac8f6852a00f7632ec882830e82aa920caf

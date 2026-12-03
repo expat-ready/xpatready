@@ -80,7 +80,7 @@ Mutation: checker.ts as reviewed in round 1 (ec46ca444) -> K5 cut before the wee
 * The alert kind stays `audit_chain_break` (Lead 61's rename to `audit.chain_integrity_failure` is not carried out: the CDK alarms, the breach register and four suites use the old name).
 * The bypass use's audit is `platform`: one firm-less line per run, as Lead 1's ruling on #3155.
 * Size: 585 lines of code and tests, under A588's ~800 (records do not count): a normal PR.
-* Round 3: a diff-only re-review on 3220aac8f (the seq-1 fix): REVIEW3_RESULT.
+* Round 3: a diff-only re-review on 3220aac8f (the seq-1 fix): Approve 3220aac8f, no finding (the rewritten-end fix in fb795a4 was checked by the fresh reviewer's whole-head review and its K12 test, not by this diff-only pass).
 
 ## Follow-ups
 * Part 2b, its own next PR, before AUD-4s-i: `GET /api/platform/audit/integrity` (`agent/audit:read`) and the system-wide service for PF-4s's route (part 1's breaker m6: refuse an unknown chain key or answer "nothing checked", lower-case the firm id), and the `chain.restarted` line.
