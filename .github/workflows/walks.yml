@@ -14,7 +14,7 @@
 #     body is read at the next push (no "edited": an edit would walk the same journeys again).
 #     tests/check_walk_plan.ts checks the rule and this file's shape.
 #   * By comment (throughput change 2): a member's "/run walks j_76 [j_80 …]" on any PR dispatches this workflow on main
-#     with those journeys (comment-run.yml; an unknown id or none is refused there, in words).
+#     with those journeys (the comment trigger went with the switch, 3 Dec 2026: start by hand).
 #   * On merge (ENF-733, P-733, P-728 (3)): each push to main that is a PR's merge commit walks, on that commit, the
 #     journey of each R1 item the PR's title names or its "Completes:" line names, and each journey file
 #     (tests/journeys/j_<n>.ts) the PR adds or changes (throughput change 2; no paths filter on push, so a merge that
@@ -37,7 +37,7 @@
 #     checks this file's shape).
 # Safety: read-only token; the input reaches the shell only through env and is checked against a fixed pattern.
 name: walks
-# A dispatch by comment-run.yml's "/run walks j_n" (throughput change 2) names its run by the PR and comment, so the reply
+# A dispatch for a PR comment (throughput change 2) names its run by the PR and comment, so the reply
 # links exactly that run; any other run keeps GitHub's own name.
 run-name: "${{ inputs.request && format('walks · {0}', inputs.request) || '' }}"
 on:
@@ -48,7 +48,7 @@ on:
         required: false
         default: ""
       request:
-        description: "Set by comment-run.yml (\"PR #n comment m\"); empty for a run by hand"
+        description: "Set by the caller (\"PR #n comment m\"); empty for a run by hand"
         required: false
         default: ""
   pull_request:

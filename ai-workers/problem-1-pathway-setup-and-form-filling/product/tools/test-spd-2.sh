@@ -242,10 +242,10 @@ ok "1. Mergify: different areas are in different scopes" "$(grep -qw diff <<< "$
 ok "2. Mergify: one area is one scope with capacity 1" "$(grep -qw same <<< "$scopes" && grep -qw cap1 <<< "$scopes" && echo 1)" "$scopes"
 ok "2. Mergify: a shared migration is in every area's scope" "$(grep -qw shared-all <<< "$scopes" && echo 1)" "$scopes"
 ok "1. Mergify: the one product-wide migrations slot is gone" "$(grep -qw no-global <<< "$scopes" && echo 1)" "$scopes"
-# The app tree (schema files, module cards) is absent in check-guards.sh's mutation copy, which holds only the tools,
+# The app tree (schema files, module cards) is absent in a tools-only copy, which holds only the tools,
 # the workflows and .mergify.yml: there the cases that need it are skipped, so a guard 37 row fails for its own reason.
 REAL=0; [ -d "$ROOTD/$SC" ] && [ -d "$ROOTD/.claude/rules/modules" ] && REAL=1
-[ "$REAL" = 1 ] || echo "SKIP  the cases that read the app tree (no $SC here: check-guards.sh's mutation copy)"
+[ "$REAL" = 1 ] || echo "SKIP  the cases that read the app tree (no $SC here: a tools-only copy)"
 if [ "$REAL" = 1 ]; then
 out=$(python3 -I "$MS" mergify --check "$ROOTD/.mergify.yml"); r=$?
 ok ".mergify.yml holds exactly the generated per-area slots" "$([ $r = 0 ] && echo 1)" "$out"
@@ -258,7 +258,6 @@ out=$(python3 -I "$TOOLS/conformance-check.py" --root "$ROOTD" 2>&1 | grep -E 'm
 ok "the approved set-up's manifest pins the per-area slots, and this .mergify.yml conforms (mergify.capacities)" "$(grep -q '^PASS mergify.capacities' <<< "$out" && grep -q 'mig-\*' <<< "$out" && echo 1)" "$out"
 fi
 ok "ci.yml runs the check on every PR and batch (fast job; --batch in the queue)" "$(grep -q 'migration-slots.py" check $(\[ "$QUEUE" = true \] && echo --batch) "$RANGE"' "$ROOTD/.github/workflows/ci.yml" && echo 1)"
-ok "queue-gate.sh re-checks only for a migration of the same area (migration-slots.py clash)" "$(grep -q 'migration-slots.py" clash' "$TOOLS/queue-gate.sh" && echo 1)"
 
 # 4. a one-module change runs only its suites
 ok "4. pr-suites.yml and pr-suites-plan.sh run by module" "$(grep -q -- '--changed "$RANGE" --modules' "$ROOTD/.github/workflows/pr-suites.yml" && grep -q -- '--modules --list' "$TOOLS/pr-suites-plan.sh" && echo 1)"

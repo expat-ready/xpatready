@@ -32,7 +32,7 @@ None of the four can move to Works this round: each still has a part that is not
 * **Close at 90 days:** `features/platform-firm-closure.ts` still builds FirmClosure with `fullExport: null` and no archive. PF-11c's own Done when (2) requires the firm's full export in the write-once archive, so wiring PF-11's export into the close belongs to PF-11c's next part (with the purge). AUD-2c (the real bucket) is an outside unblock.
 * j_105 changes (tests only): W4 is split into its API half and its screen half, and W5's label names AUD-2c, PF-11 part 2 and PF-11c part 2 (qa C's suggestion).
 
-## Bugs: 0 new · 0 Blocker · 0 Critical · 0 Major · 0 Minor. Closed: QA-816 (Major) → `history/qa-bugs-closed-2026-12-03-r161.md`
+## Bugs: 0 new · 0 Blocker · 0 Critical · 0 Major · 0 Minor. Closed: QA-816 (Major) → `qa/BUGS-CLOSED.md`
 The j_105 W4 probe sending `{}` was qa's own journey bug, fixed here (scaffolding, no row).
 
 ## Not tested
@@ -52,6 +52,6 @@ The j_105 W4 probe sending `{}` was qa's own journey bug, fixed here (scaffoldin
 * j_106 W1's label still names AS-1g as missing, but it merged. *Later* · *Scaffolding*.
 
 ## Done when
-Each of the four rows scored in `qa/CAPABILITIES.md` with evidence above; `python3 P/tools/clauses.py check` exits 0 with no problems; `ci` and `pr-rules` green on the head; labelled `review: approved` (records + tests only).
+Each of the four rows scored in `qa/CAPABILITIES.md` with evidence above; `python3 P/tools/clauses.py check` exits 0 with no problems; `ci` and `pr-rules` green on the head; records and tests only.
 
-Hand-over: qa lane F, branch `claude/qa-f-capability`. Done: all four scored (Partial, gaps named), QA-816 closed, j_105 W4/W5 updated. Open: the PR (a cloud lane cannot open one; the Lead opens it from `qa/reviews/claude-qa-f-capability.pr-body.md`). Next: re-walk R1.61 when FO-7c2b merges, and R1.58 when FO-7s3b part 2 merges.
+Hand-over: qa lane F, branch `claude/qa-f-capability`. Done: all four scored (Partial, gaps named), QA-816 closed, j_105 W4/W5 updated. Open: the PR (a cloud lane cannot open one; the qa-pr-opener bot opens it from `qa/reviews/claude-qa-f-capability.pr-body.md`). Next: re-walk R1.61 when FO-7c2b merges, and R1.58 when FO-7s3b part 2 merges.

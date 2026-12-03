@@ -6,9 +6,9 @@
 * **R1.106:** Partial, unchanged. Parts missing: AS-1c, AS-1s, FO-15a/b/s, CS-106c. j_106 4/10 twice.
 * Bugs: 0 new. Closed: QA-816 (Major).
 
-Changes: CAPABILITIES rows R1.58, R1.61, R1.105 and R1.106; clauses R1.61 2-3; BUGS minus QA-816 (moved to `history/qa-bugs-closed-2026-12-03-r161.md`); `tests/journeys/j_105.ts` (W4 split into API and screen halves, W5 label; tests only); the report and its run logs.
+Changes: CAPABILITIES rows R1.58, R1.61, R1.105 and R1.106; clauses R1.61 2-3; QA-816 moved from BUGS to BUGS-CLOSED; `tests/journeys/j_105.ts` (W4 split into API and screen halves, W5 label; tests only); the report and its run logs.
 
-Done when: `python3 product/tools/clauses.py check` exits 0 with no problems, and `ci` and `pr-rules` are green on the head. Labelled `review: approved` (records and tests only).
+Done when: `python3 product/tools/clauses.py check` exits 0 with no problems, and `ci` and `pr-rules` are green on the head. Records and tests only.
 
 Duplicate check: qa C's #4616 scored R1.105, R1.61 and R1.106 on e298580f5. This PR re-scores them after #3411, #4659 and #4662. The open qa PRs #4605 and #4606 are after-merge notes on older heads.
 
