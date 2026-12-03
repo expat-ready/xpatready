@@ -2,7 +2,7 @@
 
 **Run.** Cloud qa, Opus 5.5 medium (P-788), for Lead 9. Main **df6bc0902**. Live AI off, US$0 (P-175). Each journey ran through `tests/journeys/walk.mjs` on its own fresh isolated copy (`isolated.sh`, never :4400). Per-step lines are in `2026-12-03-after-merge-qaJ/`. The recorded walks on GitHub are the runs that `walks.yml` started on each PR's merge to main; their artifacts cannot be downloaded from this cloud copy (blocked by the proxy), so the tallies come from the job logs.
 
-**Verdict.** R1.61 moves to **Works** (step 1, after #4798 merged). Otherwise no row moves to Works, and no row regressed. Every row in this list except R1.6 has a part still missing, so none can be scored (P-606). R1.6 stays held on QA-820. **Four bugs closed:** QA-819, QA-831, QA-833 and QA-836. **No new bugs.**
+**Verdict.** R1.61 moves to **Works** (step 1, after #4798 merged). No other row moves to Works, and no row regressed. Every other row in this list except R1.6 still has a part missing, so none of them can be scored (P-606). R1.6 stays held on QA-820. **Four bugs closed:** QA-819, QA-831, QA-833 and QA-836. **No new bugs.**
 
 ## Rows (in the order asked)
 
@@ -29,9 +29,9 @@
 * **R1.113 and R1.115:** both work through the API only (see the ci counts above). They have no screen yet, so their clauses stay `not`.
 
 ## Bugs
-0 Blocker · 0 Critical · 0 Major new · 0 Minor new. **Closed:** QA-819 (Major), QA-831 (Major), QA-833 (Minor), moved to `history/qa-bugs-closed-2026-12-03-qaJ.md`. Still open on these rows: QA-820, QA-832, QA-835, QA-836 and QA-643.
+0 Blocker · 0 Critical · 0 Major new · 0 Minor new. **Closed:** QA-819 (Major), QA-831 (Major), QA-833 (Minor), QA-836 (Major), moved to `history/qa-bugs-closed-2026-12-03-qaJ.md`. Still open on these rows: QA-820, QA-832, QA-835 and QA-643.
 
-**qa's own check corrected:** `tests/qa/check_qa_r1_5_signin_walk.ts` W5 still expected separate "too many tries" words after the door's first refusal. Lead 6's ruling on #4738, built by #4754, is one neutral answer for every refused password, and our decision applies (P-70). The check now expects the ruled words on all six tries: 23/24 before the change, 24/24 twice after.
+**qa's own check corrected:** `tests/qa/check_qa_r1_5_signin_walk.ts` W5 still expected separate "too many tries" words after the door's first refusal. Lead 6's ruling on #4738, built by #4754, is one neutral answer for every refused password, and our decision applies (P-70). The check now expects the ruled words on all six tries: 23/24 before the change, 24/24 twice after. Copilot on #4842: the right password while slowed now must show the same neutral words too (it accepted any text).
 
 **Housekeeping:** the j_64 walk rewrites the committed screenshots in `screens/CS-D1u/` when it runs locally. They were restored here, not committed.
 
