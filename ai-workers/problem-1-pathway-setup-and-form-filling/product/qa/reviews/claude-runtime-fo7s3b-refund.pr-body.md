@@ -1,0 +1,68 @@
+**What and why.** R1.58 (trust or operating on every payment, a ledger per client, the "to move" list) is Partial. qa's capability run (expat-ready/xpatready#4576) found that a person can put money into trust on screen but can't take it out. Part 1b (expat-ready/xpatready#4659) builds the first way out, Pay from trust on an invoice. This PR builds **FO-7s3b part 1c, Refund to client**, the second and last way out (concept `screens/fo-7s-money/concept-trust.md` (e), "Refund to client…"; AG-6-23 trust refund; AG-6-60 r1-r4; P-603). It's the first screen caller of FO-7t part 2's `POST …/trust/refunds`, which is on main.
+
+First line: no migration, no API change. Web only: one new panel and one line on the client's Money page.
+
+**Stacked on #4659.** This branch merges #4659's approved head (58bae98d0), because the panel reads `duplicateOf` and `availableMinor` from a refusal, and only #4659 adds them to `problemOf` (`front-office/sales/contract.ts`). Until #4659 merges, this PR's diff shows its files too. Once #4659 is on main, a merge of main leaves only part 1c's four files.
+
+**What a person can now do.** On a client's Money page, under each currency's trust ledger, a person holding `agent/refund:create` sees "Refund to client…" while the client holds money in that currency. The right panel asks:
+* where the money is held: a case or "Before a case", each with its amount; one place is chosen for them;
+* the amount, up to what that place holds;
+* the method: bank transfer, e-Transfer, wire, cheque, cash or another method, never card;
+* the date refunded: today by default, never later;
+* the reference and the reason, both required;
+* who gets it: the client, or "Someone else", which says "Refunding to someone other than the payer" and needs a name and a reason.
+
+On success the toast says "Refunded CAD 100.00 from trust to Client B. Still held before a case: CAD 1,030.00.", and the ledger shows "Refunded to client". If someone else got there first, the panel says "Only CAD 100.00 is available." and shows the new figure. The same reference twice asks "… already recorded for this client. Record anyway?", and a cheque not yet cleared asks "… Refund anyway?". If no answer comes back, it says "We could not confirm whether this refund was recorded", never "not refunded".
+
+**What is still missing for R1.58 after this PR** (each its own small PR, in this order):
+1. **FO-7s3b part 1d:** the issue dialog's "Pay CAD X from trust now" tick on a draft (`?payFromTrustMinor=`, on main). Its default is a question for the tech lead (#4659).
+2. **FO-7s3b part 2:** To move (`/money/to-move`).
+3. **FO-7s3b part 3:** the deliberate pick of another case's money (r4).
+4. **FO-7m:** the monthly trust check.
+
+**Plan (as built).**
+* `web/src/modules/client-money/trust/refund-to-client.tsx` (new): the panel. Places come from the summary read's `cases` (this client's own money on each case and before a case, in the currency). It sends the client (`personId` or `companyId`), `caseId` for a case, the fields typed, the payee only for "Someone else", and the answers given. Every answer is kept for these entries and sent again, and any change to the entries drops them (as Pay from trust, #4659 breaker m1).
+* `web/src/modules/client-money/trust/party.tsx`: one line per currency under the ledger heading, shown with `agent/refund:create` from `GET /platform/me` (no `allowedActions` off the invoice detail: concept (e), gap G22) and money held in that currency.
+* Every limit is the server's (`refundTrust`, under the client's lock, unchanged). The panel checks only that each field is filled, that the amount is no more than the place holds and that the date isn't later than today; it words each refusal as the server gives it.
+* Test: `tests/check_fo7s3c_refund_browser.ts` (browsers on an isolated copy, the database read underneath).
+* `web/src/MODULE.rows/FO-7s3b-1c.md` carries the entry point and the test.
+
+**Done when** (this part; each line has a named test, a pass and a fail):
+* Offered per currency to a holder of `agent/refund:create` while the client holds money; a Case Officer gets no button (and the route a 403), and a client holding nothing gets none. R1.
+* A refund writes one REFUND_TO_CLIENT entry with its reason, reference, method and date; the toast says what is still held; the ledger says "Refunded to client" and its entries sum to the balance. R2.
+* Every field is required, and a date later than today is refused; nothing is written. R3.
+* Over what the place holds is refused on the panel; two browsers each refund CAD 400.00 from CAD 500.00: one succeeds, the other sees "Only CAD 100.00 is available.", and the database holds one refund. R4.
+* The same reference twice asks first, and nothing is written until "Record anyway". R5.
+* A cheque not yet cleared asks first, and a changed amount is asked about again. R6.
+* "Someone else" needs a name and a reason, and records both. R7.
+* Money on a case and money before a case are separate places, and a case refund writes that case's entry. R8.
+* An unknown outcome says "could not confirm", never "not refunded". R9.
+* P-603: on the client's Money page the only way out of trust is "Refund to client…". R10.
+* Keyboard only; axe-core 0 serious with the panel open; 375, 1024 and 1440 px with no sideways scroll, page and panel. K.
+* Green `ci` and `pr-suites`, an Opus reviewer's Approve on the exact head and the breaker's verdict (money, P-303).
+* Stop after 3 tries on any step.
+
+Rules settled: the client's own money only, per case or before a case (AG-6-60 r1, r4); the amount at most what that place holds (AG-6-23, the server's `refundTrust`, unchanged); reason, reference and method required, never card, never a later date (AG-6-23; FO-7t part 2's route); "Refunding to someone other than the payer" needs a reason (concept (e)); the same reference and an uncleared cheque ask first (FO-7t part 3, Lead 29's ruling (b)); only two ways out of trust (P-603). Not a Completes line: R1.58 still needs parts 1d, 2, 3 and FO-7m.
+
+MUTATIONS
+
+**Checks and results** (isolated copy `fo7s3c` on :4756, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
+* `tsx studio/tests/check_fo7s3c_refund_browser.ts 4756 xr_studio_fo7s3c`: 27/27, exit 0.
+* `tsc --noEmit` web: exit 0.
+
+Explainer
+* What changed: a person who may record refunds can now give trust money back to the client from the client's Money page, from a case's money or from the money held before a case. It's the second and last way money leaves trust on screen.
+* Why: qa found that people could put money into trust but could not take it out by screens (R1.58 Partial, #4576); #4659 built the first way out, this builds the second.
+* What could break: the panel only sends what the person typed. The server still decides every limit under its lock (never more than the place holds, the same reference and uncleared money ask first), and those rules are unchanged here. A risk is a wrong figure on the panel, which would only change what is shown; the server refuses an amount it doesn't hold.
+
+Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (FO-7s3b, Refund to client, trust/refunds), open PRs (`refund`, `7s3`, `trust`, `money`: only #4659 (part 1b) and #4599 (qa), neither builds it), `main`'s web code (no caller of `trust/refunds` under `web/src`) and qa/BUGS.md (no open refund row); none.
+
+Docs read: none (no new library API; the same Panel, Notice, Select, zod and Playwright/axe calls as `pay-from-trust.tsx`, `move-to-case.tsx` and `check_fo7s3b_pay_browser.ts`)
+
+Card unchanged: row file `web/src/MODULE.rows/FO-7s3b-1c.md` carries this row's entry point and test.
+
+On the demo (after merge): sign in as a Billing person, answer the trust question Yes as the Owner, record a trust deposit for a client, then open the client's Money page and use "Refund to client…".
+
+Cost: US$0 (no model call, live AI off).
+
+Reviewer and breaker: both, on the exact head (money, P-303).
