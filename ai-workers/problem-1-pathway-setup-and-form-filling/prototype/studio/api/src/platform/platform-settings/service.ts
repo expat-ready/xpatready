@@ -42,8 +42,10 @@ export type PlatformSettingKey = keyof typeof PLATFORM_SETTINGS;
 export type PlatformSettingValue<K extends PlatformSettingKey> = z.output<(typeof PLATFORM_SETTINGS)[K]["schema"]>;
 
 const REASON = z.string({ error: "A reason is text." }).max(REASON_MAX * 4).optional();
-const ChangeBody = z.strictObject({ value: z.unknown(), reason: REASON });
-const RevertBody = z.strictObject({ version: z.number({ error: "A version number." }).int("A version number.").min(1, "A version number.").max(2_147_483_647, "No such version."), reason: REASON });   // breaker m2: a database integer
+/** STANDARDS §1 [M] optimistic concurrency (Code Review f-7c620fa6): the version the caller saw; a stale one is a 409 with the current. */
+const SEEN = z.number({ error: "The version you saw (expectedVersion)." }).int("The version you saw (expectedVersion).").min(1, "The version you saw (expectedVersion).").max(2_147_483_647, "The version you saw (expectedVersion).");
+const ChangeBody = z.strictObject({ value: z.unknown(), expectedVersion: SEEN, reason: REASON });
+const RevertBody = z.strictObject({ version: z.number({ error: "A version number." }).int("A version number.").min(1, "A version number.").max(2_147_483_647, "No such version."), expectedVersion: SEEN, reason: REASON });   // breaker m2: a database integer
 
 export type SettingVersionView = { version: number; value: unknown; changedBy: string; changedByName: string; at: string; reason: string; revertOf: number | null };
 type Tx = Prisma.TransactionClient;
@@ -59,6 +61,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(stable(a)) === JSON.stri
 function refuseFields(fields: Record<string, string>): never {
   const n = Object.keys(fields).length, onlyReason = n === 1 && "reason" in fields;
   return problem(FIELD_ERROR_STATUS, "Check the details", `${n === 1 ? "One field needs" : `${n} fields need`} a change: ${Object.entries(fields).map(([k, v]) => `${k}: ${v}`).join(" ").slice(0, 600)} Nothing was saved.`, { code: onlyReason ? "REASON_REQUIRED" : "INVALID", fields });
+}
+
+/** Someone changed the setting since the caller read it: 409 with the current version and value, nothing written. */
+function stale(current: { version: number; value: unknown }, seen: number) {
+  if (seen !== current.version) problem(409, "Changed since you opened it", `This setting is now at version ${current.version} (you saw version ${seen}). Look at the current value and try again. Nothing was saved.`, { code: "STALE_VERSION", current: { version: current.version, value: current.value } });
 }
 
 @Injectable()
@@ -86,7 +93,7 @@ export class PlatformSettingService {
     }) };
   }
 
-  /** PUT /api/system/platform-settings/:key { value, reason }: a new version checked by the key's schema. */
+  /** PUT /api/system/platform-settings/:key { value, expectedVersion, reason }: a new version checked by the key's schema. */
   change(actor: SystemStaffContext, line: CallLine, key: string, input: unknown) {
     return this.write(actor, line, key, async (tx, current) => {
       const b = ChangeBody.safeParse(input), fields: Record<string, string> = b.success ? {} : fieldsOf(b.error);
@@ -104,19 +111,21 @@ export class PlatformSettingService {
       }
       if (!line.reason && !fields.reason) fields.reason = `This needs a written reason (up to ${REASON_MAX} characters).`;
       if (Object.keys(fields).length) refuseFields(fields);
+      stale(current, (b.data as { expectedVersion: number }).expectedVersion);
       const value = PLATFORM_SETTINGS[key as PlatformSettingKey].schema.parse((b.data as { value: unknown }).value);
       if (same(value, current.value)) problem(409, "Nothing to change", `This is already the setting's value (version ${current.version}). Nothing was saved.`, { code: "SAME_VALUE" });
       return { value, revertOf: null };
     });
   }
 
-  /** POST /api/system/platform-settings/:key/revert { version, reason }: "Revert to version N" writes a new version holding
+  /** POST /api/system/platform-settings/:key/revert { version, expectedVersion, reason }: "Revert to version N" writes a new version holding
    *  N's value; N and every other version stay as they were. */
   revert(actor: SystemStaffContext, line: CallLine, key: string, input: unknown) {
     return this.write(actor, line, key, async (tx, current) => {
       const b = RevertBody.safeParse(input), fields: Record<string, string> = b.success ? {} : fieldsOf(b.error);
       if (!line.reason && !fields.reason) fields.reason = `This needs a written reason (up to ${REASON_MAX} characters).`;
       if (Object.keys(fields).length) refuseFields(fields);
+      stale(current, (b.data as { expectedVersion: number }).expectedVersion);
       const n = (b.data as { version: number }).version;
       const to = await tx.platSettingVersion.findUnique({ where: { key_version: { key, version: n } }, select: { value: true } });
       if (!to) problem(404, "Not found", `This setting has no version ${n}.`, { code: "VERSION_NOT_FOUND" });

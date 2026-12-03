@@ -31,6 +31,13 @@ const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else
 const call = async (base: string, method: string, path: string, o: { token?: string; body?: unknown } = {}) => {
   const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "pf115-check/1" };
   if (o.token) headers.authorization = `Bearer ${o.token}`;
+  // The version the caller saw (expectedVersion, STANDARDS §1 optimistic concurrency): unless a case names its own (or sets it
+  // to undefined to leave it out), a change or revert sends the newest version, as a person who just opened the page would.
+  const k = /^\/api\/system\/platform-settings\/([^/]+)(?:\/revert)?$/.exec(path)?.[1];
+  if (k && o.body && typeof o.body === "object" && !Array.isArray(o.body) && !("expectedVersion" in o.body)) {
+    const seen = sql(`select coalesce(max(version), 1) from plat_setting_version where key = '${decodeURIComponent(k).replace(/[^a-z_.]/g, "")}'`);
+    o = { ...o, body: { ...(o.body as object), expectedVersion: Number(seen) } };
+  }
   const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
   const text = await r.text(); let body: any = text; try { body = JSON.parse(text); } catch { /* text */ }
   return { status: r.status, body };
@@ -235,11 +242,24 @@ try {
   const ctx = { staffId: OWNER2, name: "Sample Owner2", email: "owner2.pf115@expatready.example", roles: ["platform-owner"], keys: ["system/platform-config:manage", "system/platform-config:view"], authTime: Math.floor(clock.now() / 1000), via: "local" as const };
   const lineFor = { staff: { staffId: OWNER2, name: "Sample Owner2" }, method: "PUT", route: "/api/system/platform-settings/:key", target: { key: "staff.approved_email_domains" }, reason: "Sample: after the role ended", device: null };
   sql(`update plat_system_role_grant set ended_at = now() where staff_id = '${OWNER2}'`);
-  const roleGone = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], reason: "x" }).then(() => "written", (e) => String((e as any)?.response?.code));
+  const roleGone = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], expectedVersion: Number(sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`)), reason: "x" }).then(() => "written", (e) => String((e as any)?.response?.code));
   sql(`insert into plat_system_role_grant (id, staff_id, role_code) values (gen_random_uuid(), '${OWNER2}', 'platform-owner'); update plat_system_staff set status = 'DEACTIVATED' where id = '${OWNER2}'`);
-  const deactivated = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], reason: "x" }).then(() => "written", (e) => String((e as any)?.response?.code));
+  const deactivated = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], expectedVersion: Number(sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`)), reason: "x" }).then(() => "written", (e) => String((e as any)?.response?.code));
   ok("PF-115 fail (breaker m5): an Owner whose role ended, or who was deactivated, after the guard let the call in is refused inside the transaction (MISSING_PERMISSION, SESSION_REVOKED); nothing written",
     roleGone === "MISSING_PERMISSION" && deactivated === "SESSION_REVOKED" && !versions("staff.approved_email_domains").includes("expatready.net"), { roleGone, deactivated });
+
+  // ------------------------------------------------------- a stale save (STANDARDS §1; Code Review f-7c620fa6)
+  const ownerT4 = await tokenOf(OWNER);
+  const seenD = Number(sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`));
+  const first = await call(base, "PUT", D, { token: ownerT4, body: { value: ["expatready.com", "expatready.io"], expectedVersion: seenD, reason: "Sample: first owner" } });
+  const second = await audited(() => call(base, "PUT", D, { token: ownerT4, body: { value: ["expatready.com", "expatready.dev"], expectedVersion: seenD, reason: "Sample: second owner, from the same page" } }));
+  const staleRevert = await audited(() => call(base, "POST", `${D}/revert`, { token: ownerT4, body: { version: 1, expectedVersion: seenD, reason: "Sample" } }));
+  const noSeen = await call(base, "PUT", D, { token: ownerT4, body: { value: ["expatready.com"], expectedVersion: undefined, reason: "Sample" } });
+  const staleBody = (await call(base, "PUT", D, { token: ownerT4, body: { value: ["expatready.com", "expatready.dev"], expectedVersion: seenD, reason: "Sample" } })).body;
+  ok("PF-115 pass/fail (STANDARDS §1 optimistic concurrency): two edits from the same version: the first is written, the second (and a revert from that page) → 409 STALE_VERSION with the current version and value, one REFUSED line each, nothing written; no expectedVersion → 422 naming it",
+    first.status === 200 && first.body.version === seenD + 1 && second.status === 409 && second.code === "STALE_VERSION" && one(second, "REFUSED:STALE_VERSION")
+    && staleRevert.status === 409 && one(staleRevert, "REFUSED:STALE_VERSION") && staleBody?.current?.version === seenD + 1 && JSON.stringify(staleBody?.current?.value) === `["expatready.com","expatready.io"]`
+    && field422(noSeen, "expectedVersion") && sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`) === String(seenD + 1), { first: first.status, second, staleRevert, staleBody, noSeen: noSeen.body?.fields });
 
   // ------------------------------------------------------------------------------------- the database's rules
   const keptBefore = versions("staff.approved_email_domains");

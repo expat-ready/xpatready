@@ -35,8 +35,10 @@ ALTER TABLE "plat_setting_version" ADD CONSTRAINT "plat_setting_version_facts_se
   AND btrim("reason") <> '' AND char_length("reason") <= 500
   AND btrim("changed_by_name") <> '' AND char_length("changed_by_name") <= 200
   AND "changed_by" ~ '^(staff|seed):[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$');
--- The registry's keys and each one's value shape (breaker m4: the service's zod schema checks the whole value; the database
--- refuses an unknown key or a value of the wrong kind, so a write that skips the service cannot break every reader).
+-- The registry's keys and each one's outer shape (breaker m4): the service's zod schema checks the whole value; the database
+-- refuses only an unknown key or a value of the wrong kind (not a list, an empty list, an object missing a field). A write
+-- that skips the service can still store a value the schema refuses: get() then throws for that key (never a silent
+-- default) and the list shows it valid: false (breaker R2-m1).
 ALTER TABLE "plat_setting_version" ADD CONSTRAINT "plat_setting_version_known_key" CHECK (
   ("key" = 'staff.approved_email_domains' AND jsonb_typeof("value") = 'array' AND jsonb_array_length("value") >= 1)
   OR ("key" = 'staff.auto_logout' AND jsonb_typeof("value") = 'object' AND "value" ?& ARRAY['idleMinutes', 'absoluteMinutes', 'mode']));
