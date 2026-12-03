@@ -4,14 +4,14 @@
 
 In plain words:
 * **Tasks** is now the second entry in the staff menu, after Home. People who can reassign work (Owner, Admin, Case Manager) see a count on it: unassigned tasks plus unassigned cases, with the words in its tooltip ("3 unassigned tasks · 1 unassigned case"). Nobody else sees a count (P-806 (2)).
-* **My Tasks:** the tasks given to me (or, switched, the ones I gave someone), overdue first and said in words, then by due time; times in my office's zone, named once under the table; a task in another zone names its own. "Due today or overdue", priority and status filters. **Done** on each row. Today's after-filing case items show read-only with "Open the filing" (P-806 (1)).
+* **My Tasks:** the tasks given to me (or, switched, the ones I gave someone), overdue first and said in words, then by due time; times in my office's zone, named once under the table; a task in another zone names its own. "Due today or overdue", priority, On (leads and prospects, clients, cases, the firm) and status filters; each tab counts its whole list, and with a filter on a line under the table says how many match. **Done** on each row. Today's after-filing case items show read-only with "Open the filing" (P-806 (1)).
 * **Unassigned tasks** (for people who see everyone's tasks or assign them): **Take it**; if two people click at once, the first wins and the second reads "<name> already has this task". With the bulk key: tick up to a page of tasks, then Assign, Priority, Due date or Mark done, all or nothing. Read-only people read "You can view these tasks" and have no buttons.
 * **Unassigned cases** (for people who can change or assign cases): open cases with no case officer, nearest government deadline first; **Take it** makes me the case officer ("<name> already has this case" for the second).
-* **One task** opens in a side panel: what it is on (or "Restricted": no record name, number or link), due, priority, who has it, when it was made, and the actions my keys allow (Done, Reopen, Take it, Assign / Reassign, Cancel task with a reason).
+* **One task** opens in a side panel: what it is on (or "Restricted": no record name, number or link), due, priority, who has it, who made it and when, and the actions my keys allow (Done, Reopen, Take it, Assign / Reassign, Cancel task with a reason).
 * **Home:** a "My Tasks" section after "Needs you": my open tasks due by the end of today, urgent and overdue first, at most 20, with "N due today or overdue · see all"; "see all" opens My Tasks with that filter on, so the numbers match. Not drawn when nothing is due.
 
 **Explainer** (new screen)
-* What changed: new `web/src/modules/platform/tasks/` (`contract.ts`, `tasks-page.tsx`, `task-panel.tsx`, `home-section.tsx`, `badge.tsx`); one route line (`/tasks`), one menu line (with an optional `count` on `AccountSection`, drawn by `PlatformFrame`), one section line on Home; `GET /api/platform/tasks/people` (`agent/task:assign`: active colleagues whose role sees tasks, for the Assign and Reassign pickers; PF-29e's `receivers` with no leaver).
+* What changed: the task answer gains an optional `createdByPerson` (the maker by name, read with the assignees in the same one query); new `web/src/modules/platform/tasks/` (`contract.ts`, `tasks-page.tsx`, `task-panel.tsx`, `home-section.tsx`, `badge.tsx`); one route line (`/tasks`), one menu line (with an optional `count` on `AccountSection`, drawn by `PlatformFrame`), one section line on Home; `GET /api/platform/tasks/people` (`agent/task:assign`: active colleagues whose role sees tasks, for the Assign and Reassign pickers; PF-29e's `receivers` with no leaver).
 * Why: PF-29f (concept r2.1 BR-1 to BR-8, BR-10 to BR-12; AG-13-5, -62, -67, AG-11-115; P-806).
 * What could break: the staff menu gains one entry for everyone (all six starter roles hold `agent/task:view.own`); Home gains one section only when something is due. No route or answer changed shape.
 
@@ -20,14 +20,17 @@ In plain words:
 2. `tasks-page.tsx`, `task-panel.tsx`: the page, the tabs (address-kept, arrow keys), filters, table, bulk bar, case tab, the side panel.
 3. `home-section.tsx`, `badge.tsx`; the menu entry, route and Home line.
 4. `GET /api/platform/tasks/people` for the pickers.
-5. `tests/check_tk6_tasks_browser.ts`; module rows `web/src/MODULE.rows/PF-29f.md`, `api/src/platform/MODULE.rows/PF-29f.md`.
+5. Round 2 (073acf221): review r1 I1-I5 and break r1 B1, M1-M4, m1-m5 (below).
+6. `tests/check_tk6_tasks_browser.ts`; module rows `web/src/MODULE.rows/PF-29f.md`, `api/src/platform/MODULE.rows/PF-29f.md`.
 
 **Done when** `tests/check_tk6_tasks_browser.ts` passes with a pass and a fail for each p4 rule (BR-1 to BR-8, BR-10 to BR-12: concept §6) plus keyboard, axe-core 0 serious and 375/1024/1440 px, on an isolated copy, and ci is green; stop after 3 tries on any one failing check.
 
 **Checks and results**
-* `tests/check_tk6_tasks_browser.ts` on an isolated copy (`isolated.sh tk6 4801`): 16 passed, 0 failed, exit 0 (TK6-P1..P5 pure: tabs, actions, badge words, zones, menu; TK6-1 BR-1; TK6-2 BR-11 Home = My Tasks "Due today or overdue"; TK6-3 BR-5 the Take it race names the winner; TK6-4 BR-6 bulk 3 moved / a refusal moves none; TK6-5 BR-7 Unassigned cases and its race / no tab without case keys; TK6-6 BR-8; TK6-7 BR-10 panel and cancel reason; TK6-8 BR-12; TK6-9 BR-3 Restricted (stood in); TK6-10 error state, axe on each tab and Home at 375/1024/1440, no sideways scroll, arrow keys).
-* run-suites `--changed` selected ALL (a shared file); per `/next` §4 the suites of the touched files ran here: `check_tk1_tasks` 42/0, `check_tk3_task_queues` 32/0, `check_tk3c_task_part2c` 27/0, `check_tk5_task_handover` 12/0, `check_cst1_queue` 17/0, `check_pf1_module_routes` 28/28, `check_pf6a_frame_browser` 52/52 exit 0, `check_pf18h_home_browser` 25/25 exit 0, `check_pf28_inputs` 51/51 exit 0 (each browser suite on its own isolated copy).
+* `tests/check_tk6_tasks_browser.ts` on an isolated copy (`isolated.sh tk6 4801`) of 073acf221: 17 passed, 0 failed, exit 0 (TK6-11 round 2: a tick a filter hid is dropped and never sent, a task taken after it was ticked stops the bulk with nothing moved, the On filter, focus after Take it, unknown address filters ignored; TK6-10 also asserts every row action inside 375 px and 44 px tall; TK6-P1..P5 pure: tabs, actions, badge words, zones, menu; TK6-1 BR-1; TK6-2 BR-11 Home = My Tasks "Due today or overdue"; TK6-3 BR-5 the Take it race names the winner; TK6-4 BR-6 bulk 3 moved / a refusal moves none; TK6-5 BR-7 Unassigned cases and its race / no tab without case keys; TK6-6 BR-8; TK6-7 BR-10 panel and cancel reason; TK6-8 BR-12; TK6-9 BR-3 Restricted (stood in); TK6-10 error state, axe on each tab and Home at 375/1024/1440, no sideways scroll, arrow keys).
+* run-suites `--changed` selected ALL (a shared file); per `/next` §4 the suites of the touched files ran here: `check_tk1_tasks` 42/0, `check_tk3_task_queues` 32/0, `check_tk3c_task_part2c` 27/0, `check_tk5_task_handover` 12/0, `check_tk4_task_hosts` all but its TK7 "localtime zone" line, which fails on plain `main` too (not this PR's), `check_cst1_queue` 17/0, `check_pf1_module_routes` 28/28, `check_pf6a_frame_browser` 52/52 exit 0, `check_pf18h_home_browser` 25/25 exit 0, `check_pf28_inputs` 51/51 exit 0 (each browser suite on its own isolated copy).
 * `typecheck.mjs`: no new type errors (15 known, web 0) · `graph.mjs --check` exit 0 · `count-any --against origin/main` exit 0 (415 = base) · `utc-day-check.py origin/main` ok · eslint on the changed files: 0.
+
+**Review rounds.** Round 1 on 26adfafcb: reviewer Changes (5 Important: stale ticks in bulk, no phone layout, the cancel reason's field error lost, "created by" missing, the On filter missing), breaker Block (the same bulk bug as a Blocker; bulk over a Take it made meanwhile, focus lost after actions). All fixed in 073acf221 (`screens/tk-tasks/review-p4-r1.md`, `break-report-p4-r1.md`).
 
 **Mutation:** with Unassigned cases drawn for everyone and Take it offered without `:assign` or `view.all`+`:edit` (contract.ts), TK6-P1 and TK6-P2 fail (14/16).
 
@@ -35,6 +38,8 @@ In plain words:
 * The table's "By" column reads **Assigned to**: the task answer carries `createdBy` as an actor id, not a name. Adding the maker's name to the answer is a small PF-29b follow-up.
 * **Unassigned cases** rows show Case · Client · Next deadline · Opened: CS-T1's queue answer has no stage or type. No **Assign…** on cases: `team.ts`'s routes act as the Studio's simulated person, not the signed-in staff member (the case pages' known gap).
 * **Edit…** (title, due, priority) moves to p5 with **Add a task**: one form for both.
+* No ⋯ menu on rows: Reassign… and Cancel task… are in the task's side panel, one click from the row's title.
+* At phone width On, Due and Priority fold under the title and "Assigned to" is left out (the side panel shows it).
 * No toast component exists in the app: a status notice says what happened ("You have this task now.", "Assigned (3 tasks).").
 
 On the demo: Tasks in the staff menu after sign-in; Home shows My Tasks when something is due.
