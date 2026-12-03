@@ -7,3 +7,11 @@
 
 🟢 **A577 (founder, 15:2x via desk, typed "Yes, clarify rule 1" to Lead 1): AGENTS.md rule 1 PR ban covers the partner team's repos only; records PR #4635 (P-892), labelled. When on main, the parked lanes retry their own PR open once; still refused → founder. WIP cap 24 (founder, 2 Dec). Rulings sent: R1.22 trim, R1.5 round 3. #4613 waits for the founder's own Approve line.**
 🔧 **Lead 7 (13:0x IST): lane PR opener #4751 (desk, merges itself on green): after it merges, a claude/<name> branch gets a DRAFT PR when its last push holds `product/qa/reviews/claude-<name>.pr-body.md` (optional first line "Title: ..."); until then branches go to the desk; tell the desk which lane tries it first. #4750 (deploy.yml staging-only) waits for the founder's merge.**
+
+| A587-A588 | 3 Dec 11:30 | A587 red flag on any pipeline fault; A588 large change (over ~40 files / 800 lines) draft-first, one paid review after the founder sees the cost: word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md` | in force |
+| A586 | 3 Dec 11:2x | Code Review once per PR (Quick); drafts until done; one `@claude review` per fix: word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md` | in force |
+
+🧭 Lead 5 lines of 08:4x, 09:1x and lane sweep; Lead 6 lines of 09:3x and 10:1x (Code Review budget) (switch #4684; #4656/#4657 detail) word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`.
+⚠️🧪 Lead branch trap (12:5x 2 Dec) and Lab owed (A517) lines word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`.
+🤝 Lead 4 → Lead 5 and Lead 3 → next Lead hand-over lines word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`.
+🔴 Lead 6 12:2x line (lanes cannot open PRs; 9 branches) word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.

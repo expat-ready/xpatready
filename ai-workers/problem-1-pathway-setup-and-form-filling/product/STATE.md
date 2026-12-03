@@ -2,7 +2,7 @@
 
 current_lead: local_713f0474-8e0b-4f99-bc70-9a4af9d99d27 Lead 7 · 3 Dec 12:5x IST (took over from Lead 6 local_8b0dc3fd, P-446: context 528k; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 12:51 IST: Lead 6 hands over to Lead 7 (🤝 line). Works 75/110.
+updated: 2026-12-03 13:29 IST: Lead 7 (A593 done; nightly fix to #4760; #4739 fixes to the R1.61 lane). Works 75/110.
 
 
 ## Earlier hand-overs
@@ -16,11 +16,11 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | # | Ask (IST) | Status |
 |---|---|---|
 | A580-A582 | 3 Dec 06:4x-07:2x | word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md` (A580, A581 in force; A582 answered: `history/STATE-2026-12-03-0750-lead5-proof-order.md`) | see file |
+| A593 | 3 Dec 13:29 (founder, typed to Lead 7) | "Please go ahead and do everything yourself. You have my all approval for the above things ... Use inbuilt browser ... or talk to founder desk" | done: #3659 closed; #4757 merged by him; Founder desk 3 archive refused by the app (live work); 12-PR hook left as he ruled |
 | A592 | 3 Dec 12:59 (founder, typed to Lead 7) | "I have recharged it with $20 ... for the paid code review whenever ... you are not able to solve yourself ... For one of odd cases ... a standing instruction ... Whenever we are struggling ... you can use it. But otherwise ... what we have decided so far." Standing: US$20 for paid Code Review on odd cases only (a PR we cannot settle with our own review + Copilot); name the PR and reason to the desk when used; otherwise the 13:10 on-request policy | in force |
 | A591 | 3 Dec 12:3x (founder, typed "go" to Lead 6) | Start the code lanes for the 14 rows held on outside accounts (desk relayed). Started 12:3x: R1.1 PF-8cf p2 session_018BSQJsCMPBFCJaXnhcgowE, R1.5 PF-4bs 3b session_018BSQJo3gsBZJ4HibJtkJZX, R1.15 PF-8s p1 session_018BSQJqeJnMn3D3bNUTTuxP, R1.66 PF-F3 p4 session_018BSQJo7khZfEsfkidtnVJ7, R1.97 AUD-1c p2 session_018BSQJoQhR5z8n57DaQUbnx, R1.22/R1.105 PF-11 1b (#3650) session_018BSQJrQueWT1jQem6T9pti, R1.91-2 session_018BSQJnyrgRWJ4V5pkvwcdx, R1.43 part 0 (#3659) session_018BSQJrHtjHGeoNHE1kbXBa. Briefs on branch lead/briefs-2026-12-03 | started (Lead 6) |
 | A589-A590 | 3 Dec 11:3x-11:4x | Build everything in 2-3 days, all approvals; do the outside-account work; build in parallel. P-895; lanes and session ids word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`; plan `design/plan-3day-2026-12-03.md` | in progress |
-| A587-A588 | 3 Dec 11:30 | A587 red flag on any pipeline fault; A588 large change (over ~40 files / 800 lines) draft-first, one paid review after the founder sees the cost: word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md` | in force |
-| A586 | 3 Dec 11:2x | Code Review once per PR (Quick); drafts until done; one `@claude review` per fix: word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md` | in force |
+| A586-A588 | 3 Dec 11:2x-11:30 | in force (Code Review once per PR now superseded by A592/13:10 on-request; A587 red flags; A588 large change draft-first): word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md` | in force |
 | A579, A585 | 3 Dec | done/answered: word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md` | done |
 | A570-A576 | 2 Dec 12:0x-15:2x | word for word in `history/STATE-2026-12-03-0525-lead4-asks-A570-A576.md` (A571, A572, A573, A574-A575 open; A570, A576 in force) | see file |
 | A567-A569 | 2 Dec 08:0x-12:00 | A567/A568 queue-gate extension; A569 Enforcer stays read-only: word for word in `history/STATE-2026-12-02-1325-lead18-asks-A567-A569.md` | in force |
@@ -29,12 +29,9 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
-A577 line (13:2x) and Lead 7 PR-opener line (#4751) word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
-🧭 Lead 5 lines of 08:4x, 09:1x and lane sweep; Lead 6 lines of 09:3x and 10:1x (Code Review budget) (switch #4684; #4656/#4657 detail) word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`.
-⚠️🧪 Lead branch trap (12:5x 2 Dec) and Lab owed (A517) lines word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`.
-🤝 Lead 4 → Lead 5 and Lead 3 → next Lead hand-over lines word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`.
-🔴 Lead 6 12:2x line (lanes cannot open PRs; 9 branches) word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
+Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owed, Lead 4→5 and 3→next hand-overs, Lead 6 12:2x), the A577 line and the Lead 7 PR-opener line (#4751) word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
 🔴 **Code Review ON REQUEST ONLY (founder via desk 13:10 IST; setting "Manual · Quick"; balance US$1.46): no `@claude review`; a policy PR (approvals.yml, founder merges) drops claude/code_review from every rule; till then old risky paths stay blocked, the desk re-runs the approval check after. New gate: ci + pr-suites, the lane's own reviewer/breaker or /code-review BEFORE ready, Copilot as independent reader; every brief: read and answer Copilot's findings. Paid review only for a named PR, reason to the desk first. One week: tell the desk each qa fault an independent reader should have caught.**
+🔴 **Nightly red (2 Dec, run 46923983014, restore-drill): drill step 4d fails on purpose now AUD-1c's verifier is on main; wiring it given to the AUD-1c lane in #4760 (13:3x). #4739 I1/I2 handed to the R1.61 lane (after #4722 green); FO-7s3b lane stopped.**
 🧭 **Lead 7 check 13:2x IST:** Works 75/110; nothing merged since 12:53. #4739 ruled: I1 (status reads on the firm's day) and I2 (no-answer guard on reopen) fixed in the PR by a fresh lane (current lane 91%); Copilot answers posted. AUD-1c p2: six answers given (keep `audit_chain_break`; diff-only re-review; 585 code lines = normal PR; PF-23c alarm row next; platform bypass line; part 2b next). 21 of 23 ended sessions archived (founder yes); QA-814 (uncommitted notes) and Founder desk 3 (app refused) left. Starts wait on the 12-PR hook: founder (13:2x via desk) "leave it"; no start until open lane PRs are under 12. Owed starts: #4739 I1/I2 lane, standby Lead 8.
 🤝 **Hand-over Lead 6 → Lead 7 (12:5x IST 3 Dec): everything in `history/STATE-2026-12-03-1255-lead6-handover.md`.**
 🤝 **Hand-over Lead 5 → Lead 6 (09:4x IST 3 Dec): everything in `history/STATE-2026-12-03-0945-lead5-handover.md`.**
