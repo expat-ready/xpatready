@@ -18,16 +18,21 @@ R1.60 (deposit request on signing) j_60 W4: a client's Money page should list th
 * `api/src/client-money/MODULE.rows/FO-7s3r-1.md`: the module card's row file (P-712).
 
 ## Checks and results
-* Done when: `tests/check_fo7s3r_trust_request_list.ts` passes with a pass and a fail for each Part 1 line: **25 passed, 0 failed** (exit 0) at b50bb8468. Lines: (1) Ada's list newest first, Cancelled, Sent, Prepared; the Prepared one has no number, 1,000.00 + 130.00 = 1,130.00, its retainer version / Ben's request never in Ada's list; (2) outside C5 an empty list (an injected view, and the real adapter for a lead who is no prospect) / inside the view, the three / firm B's Owner naming firm A's client: 404; (3) without `agent/invoice:show` 403 / the Owner 200; (4) 51 requests page 50 + 1 and 20 + 20 + 11, newest first, no repeat or gap, ties on `created_at` broken by id / pageSize 51 and a made-up cursor: 422; (5) status outside the six words: 422 naming status; no party, another kind, a bad case: 422 / `status=Prepared` and `status=Part paid` filter.
+* Done when: `tests/check_fo7s3r_trust_request_list.ts` passes with a pass and a fail for each Part 1 line: **33 passed, 0 failed** (exit 0) at 95db59de5. Lines: (1) Ada's list newest first, Cancelled, Sent, Prepared; the Prepared one has no number, 1,000.00 + 130.00 = 1,130.00, its retainer version / Ben's request never in Ada's list; (2) outside C5 an empty list (an injected view, and the real adapter for a lead who is no prospect) / inside the view, the three / firm B's Owner naming firm A's client: 404; (3) without `agent/invoice:show` 403 / the Owner 200; (4) 51 requests page 50 + 1 and 20 + 20 + 11, newest first, no repeat or gap, ties on `created_at` broken by id / pageSize 51 and a made-up cursor: 422; (5) status outside the six words, party given twice, an unknown parameter (named, cut to 40 characters), no party, another kind, a bad case: 422 / `status=Prepared` filters; (6) every status word against the one-request read: deposits through the route make Part paid (including exactly the amount on a request with estimated tax: not Paid) and Paid, a saved-unsent request is Waiting, each listed status equals `GET …/requests/:id`'s, the Paid and Waiting filters are exact; and the list is a 404 while trust does not show.
 * Fail first: on the base the check stops (0 passed, 1 failed).
-* Mutation: the C5 condition removed → both "2 fail" lines fail; the cursor's id tie-break removed → both "4 pass" lines fail (a gap at the tie); the status-word check removed → "5 fail" fails. All restored.
+* Mutation: the C5 condition removed → both "2 fail" lines fail; the cursor's id tie-break removed → both "4 pass" lines fail (a gap at the tie); the status-word check removed → "5 fail" fails; Paid ignoring the estimated tax → 2 checks fail; Paid and Part paid swapped → 4 fail. All restored.
 * Neighbours (exit 0 each): `check_fo7t_trust` 66/0, `check_r160_deposit_send` 50/0, `check_fo7s3n_trust_request_label` 17/0, `check_fo7t_money_out` 51/0, `check_fo7tm_move_to_case` 17/0.
 * tsc: `typecheck.mjs` PASS, no new type errors (15 known, 0 fixed); `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 at base, 413 now.
 * Stop after 3 tries on any one failing check (brief rule).
 * Live AI off; no network; **cost US$0**.
 
 ## Review and break
-(filled after round 1)
+* Round 1 at b50bb8468: reviewer **Changes** (1 Important: the status words were re-derived in SQL with no test for Paid, Part paid or Waiting; 2 Nits), breaker **Approve** (0 Major, 2 Minor: a whole-table scan on `coalesce(person_id, company_id)`; an unknown parameter's name echoed in full).
+* Fixed: Important 1 and Nit 2 in 7ac743156 (section 6 and the guards); both Minors in 95db59de5 (the party's own indexed column; the name cut to 40, with a check).
+* Not done, with reason: reviewer Nit 3 (a request on a case listed, the C5 case half and `case=` keeping a match): it needs a runtime case and its client link set up in the check, more than this read's part; part 2's case-side use (FO-7s3b part 1b) is where it is exercised. `case=` is checked to keep nothing for another case.
+* Round 2 at 95db59de5 (diff since b50bb8468): reviewer **Approve** (0 Important, 0 Nit).
+* Reports: `product/screens/FO-7s3r/review-part1-1.md`, `review-part1-2.md`, `break-report-part1-1.md`.
+* Copilot answers: none yet (the PR is not open); they will go in `product/screens/FO-7s3r/copilot-answers-part1.md`.
 
 ## Walk
 No screen in this part; j_60 W4 needs part 2's table and actions. The journey is walked by the check through the app's own routes (sign on paper → the Prepared request in the client's list → send → Sent with its number).
@@ -41,7 +46,7 @@ Docs read: none (no new library API; Prisma `$queryRaw`/`Prisma.sql`/`Prisma.joi
 
 Card unchanged: the module card's frozen lines are not edited; the row's items are in `api/src/client-money/MODULE.rows/FO-7s3r-1.md`.
 
-Context share: about 60% of this session.
+Context share: about 45% of this session.
 
 ## Questions for the tech lead
 None yet. Part 2 (screens: the Trust requests table and the Prepared actions) follows this.
