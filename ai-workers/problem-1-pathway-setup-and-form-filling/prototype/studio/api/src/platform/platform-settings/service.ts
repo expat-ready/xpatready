@@ -1,7 +1,7 @@
 // PF-115 part 1 (R1.115; SA-12-17, SA-12-19, SA-12-27, SA-12-28, SA-7-10): ExpatReady's platform settings registry.
 // The security settings, typed, checked on write, versioned and global only. Each key has a zod schema; a change is a new
 // version checked by it; the newest version is the value; versions are never changed or deleted (the database refuses it:
-// migration 20261203060000_shared__pf115_registry). Consumers read through PlatformSettingService.get
+// migration 20261203083300_shared__pf115_registry). Consumers read through PlatformSettingService.get
 // (SA-12-19). Only system/platform-config:manage (the Platform Owner) changes or reverts a setting, after a step-up and with
 // a reason (the guard checks the key and the step-up: routes.ts); system/platform-config:view reads them. No firm route
 // or key reaches the registry.
