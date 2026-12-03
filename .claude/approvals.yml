@@ -13,7 +13,7 @@
 #     and Copilot code review as an independent reader (comments only). Money, permissions, database and no-sign-in
 #     door changes have no rule of their own any more: they fall to the catch-all, where Claude approves.
 #   * The gate itself is never approved by Claude (founder, 3 Dec 2026): the rules for .github/**, .mergify.yml,
-#     .githooks/**, CLAUDE.md, AGENTS.md, REVIEW.md and **/.claude/** are `claude: blocks` with NO override (and no
+#     .githooks/**, CLAUDE.md, AGENTS.md, REVIEW.md, **/.claude/** and the guard scripts are `claude: blocks` with NO override (and no
 #     `seats` beside it: no number of approvals lifts a block, and Approvals refuses the key there), so the check
 #     "Claude Approvals" never passes on such a PR, it joins no queue, and the founder merges it by hand (the
 #     ruleset on main asks for a pull request and a green ci).
@@ -30,6 +30,9 @@
 #     Claude re-approves once the check passes again. A push that leaves the diff's text identical (most merges of
 #     main) keeps approvals with no reuse ("Earlier approvals after a new push"). A7 in the check refuses reuse
 #     anywhere until the tech lead writes otherwise.
+#   * The guard scripts are gate files too (founder, 3 Dec 2026; Copilot's review of this change): with no paid review
+#     left, a pull request could otherwise loosen the script that decides which checks run, or this policy's own
+#     check, on Claude's approval alone. They are few and change rarely; the founder merges them by hand.
 #   * To bring automatic review back for a path, add a rule of the shape below (and change A4 in
 #     check-approvals-policy.sh in the same PR: it refuses any rule that names claude/code_review).
 #     EXAMPLE ONLY, commented out on purpose; it is not part of the policy:
@@ -58,4 +61,36 @@ rules:
   - purpose: "The gate itself and the agents' own rules, the agent settings and this file included, at any depth: a person merges these; Claude never approves them."
     paths: ["**/.claude/**"]
     nested: inherit
+    verdict: { claude: blocks }
+
+  - purpose: "The guard scripts the checks and hooks rely on (the guards, this policy's own check, migration slots, queue routing, the scripts that decide which checks and suites run, the PR opener): a person merges these; Claude never approves them."
+    paths:
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/*guard*"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-approvals-policy.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/migration-slots.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-mergify-scopes.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-only.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/live-ai-off.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-live-ai-off.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/write-token.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-workflow-security.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-docs.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/decision-impact.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-base.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-rules-read.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/names-check.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/records-keep-facts.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/deps-line-check.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-kind.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-route.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-suites-plan.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/run-suites.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/module-suites.py"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/suite-exit.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/flaky.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/typecheck.mjs"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/gate-b.mjs"
+      - "ai-workers/tools/prompt-log.sh"
     verdict: { claude: blocks }

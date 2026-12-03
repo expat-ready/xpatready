@@ -36,7 +36,10 @@ TOP = {"version", "rules", "mode", "nested", "run", "locals"}
 RULE = {"purpose", "paths", "if", "verdict", "override", "advisory", "reuse", "findings", "use", "mode", "nested", "run"}
 # The gate's own files; real ones (A5 also fails when one is gone, so the list cannot go stale).
 PROTECTED = [".github/workflows/ci.yml", ".mergify.yml", ".githooks/pre-push", "CLAUDE.md", "AGENTS.md", "REVIEW.md",
-             ".claude/approvals.yml", ".claude/settings.json"]
+             ".claude/approvals.yml", ".claude/settings.json",
+             "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-approvals-policy.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/push-guard.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-kind.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-route.sh",
+             "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-suites-plan.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/run-suites.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/migration-slots.py",
+             "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh"]
 VERDICT = {"claude", "seats", "max_age"}
 OVERRIDE = {"if", "verdict", "reuse", "findings", "purpose", "use"}
 REVIEW = "claude/code_review"
@@ -58,7 +61,7 @@ def covers(rule, path):
 def strict(rule):
     v = rule.get("verdict") or {}
     if v.get("claude") != "blocks": return False
-    return not any(isinstance(o, dict) and (o.get("verdict") or {}).get("claude") == "approves" for o in rule.get("override") or [])
+    return not (rule.get("override") or [])   # a gate rule has NO override: `claude: comments` would make the check pass too
 
 def check(p):
     errs = []
@@ -100,7 +103,7 @@ def check(p):
         if not os.path.isfile(os.path.join(ROOT, path)):
             errs.append(f"A5 {path} is not in this checkout: the gate list (check-approvals-policy.sh) is stale"); continue
         if not any(covers(r, path) and strict(r) for r in rules if isinstance(r, dict)):
-            errs.append(f"A5 {path}: no rule gives it a strict verdict (claude: blocks, no override that approves)")
+            errs.append(f"A5 {path}: no rule gives it a strict verdict (claude: blocks, no override at all)")
     return errs
 
 root = ROOT = sys.argv[1]
@@ -123,6 +126,8 @@ fixtures = [
     ("a !pr/authors seat", m(lambda p: p["rules"][0]["verdict"].update(seats=[{"count": 1, "from": ["humans", "!pr/authors"]}])), "A3"),
     ("a seat for one person on the catch-all", m(lambda p: p["rules"][0]["verdict"].update(seats=1)), "A3"),
     ("Code Review as advisory on the catch-all", m(lambda p: p["rules"][0].update(advisory=[REVIEW])), "A4"),
+    ("a gate rule given an override that only comments (the check would pass)", m(lambda p: gate(p)[0].update(override=[{"if": "true", "verdict": {"claude": "comments"}}])), "A5"),
+    ("the guard-scripts rule removed", m(lambda p: p.update(rules=[r for r in p["rules"] if not any("check-approvals-policy.sh" in str(g) for g in r["paths"])])), "A5"),
     ("a new rule whose override names Code Review", m(lambda p: p["rules"].append({"purpose": "x", "paths": ["**/client-money/**"], "verdict": {"claude": "blocks"}, "override": [{"if": REVIEW + " = pass", "verdict": dict(APPROVE)}]})), "A4"),
     ("Code Review through locals and use", m(lambda p: (p.update(locals={"rev": {"advisory": [REVIEW]}}), p["rules"][0].update(use=["@rev"]))), "A4"),
     ("a new rule that blocks with no override and names no review (allowed)", m(lambda p: p["rules"].append({"purpose": "x", "paths": ["**/client-money/**"], "verdict": {"claude": "blocks"}})), None),
@@ -150,5 +155,5 @@ for name, p, want in fixtures:
     ok = (got == []) if want is None else (want in got)
     print(("ok    " if ok else "FAIL  ") + f"fixture: {name} -> {got or 'clean'}"); bad += not ok
 if bad: print(f"FAIL  {bad} self-test fixture(s): the check cannot be trusted"); sys.exit(1)
-print(f"PASS  {F}: enforcing, a catch-all rule, no seat for people, Code Review named in no rule, {len(PROTECTED)} gate paths blocked with no approving override, no reuse")
+print(f"PASS  {F}: enforcing, a catch-all rule, no seat for people, Code Review named in no rule, {len(PROTECTED)} gate paths blocked with no override, no reuse")
 PY
