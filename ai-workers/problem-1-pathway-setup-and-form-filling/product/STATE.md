@@ -2,7 +2,7 @@
 
 current_lead: local_8b0dc3fd-0030-4c74-9881-5ebf7748609e Lead 6 · 3 Dec 09:32 IST (took over from Lead 5 local_0ffc7378, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 09:30 IST: Lead 5 hands over (🤝 line). Works 75/110.
+updated: 2026-12-03 10:08 IST: Lead 6 is current Lead; Code Review budget used up (🔴 line). Works 75/110.
 
 
 ## Earlier hand-overs
