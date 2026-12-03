@@ -1,0 +1,141 @@
+// CS-T1 (R1.75 part p3; shape screens/tk-tasks/shape-r175.md p3; AG-7-43, AG-7-88, AG-13-62): the Unassigned-cases
+// queue and Take it on a case through the routes (`GET /api/platform/cases/unassigned`, `POST …/cases/:id/take`), and the
+// case officer hand-over (`POST api/runtime/team/hand-over`, team.ts) with its preview. A pass and a fail for each p3
+// line: no officer in the queue, an officer but no reviewer not (CST1-1); the gate (CST1-2); the second Take it names the
+// first (CST1-3); Take it for someone else refused (CST1-4); hand-over moves only open cases (CST1-5). One scratch
+// database (every migration, PF-3's Sample firms), dropped at the end. Sample people only; no browser, no model call (US$0).
+//   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_cst1_queue.ts
+import "reflect-metadata";
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import type { AddressInfo } from "node:net";
+import pg from "pg";
+
+const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
+const BIN = "/opt/homebrew/opt/postgresql@18/bin", PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
+const DB = `xr_studio_cst1_${process.pid}`, URL = `postgresql://xr_studio@127.0.0.1:54329/${DB}`;
+
+let pass = 0, fail = 0;
+const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 600)}` : ""}`); };
+
+execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); execFileSync(join(BIN, "createdb"), [...PG, DB]);
+for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) execFileSync(join(BIN, "psql"), [URL, "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, d, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
+process.env.DATABASE_URL = URL;   // read by core.ts at import: every app import below comes after it
+for (const k of ["PLATFORM_IDENTITY", "PLATFORM_ENVIRONMENT", "PLATFORM_SAMPLE_SEED"]) delete process.env[k];
+
+const { NestFactory, APP_GUARD } = await import("@nestjs/core");
+const { Module } = await import("@nestjs/common");
+const { ConfigReadGuard, Db, Audit, actorOf } = await import("../api/src/core.ts");
+const { seedSampleFirms } = await import("../api/src/platform/seed-sample-firms.ts");
+const { PlatformClock } = await import("../api/src/platform/identity/port.ts");
+const { LocalIdentity } = await import("../api/src/platform/identity/local.ts");
+const { IDENTITY_PORT, PlatformIdentity } = await import("../api/src/platform/identity/service.ts");
+const { PlatformGuard } = await import("../api/src/platform/identity/guard.ts");
+const { Team } = await import("../api/src/team.ts");
+type Feat = { controllers?: unknown[]; providers?: unknown[] };
+const feature = async (f: string) => (await import(`../api/src/features/${f}.ts`)).default as Feat;
+
+const db = new Db();
+const sql = new pg.Pool({ connectionString: URL, max: 3 });   // the owner: sees every firm's rows (the checks' own reads)
+const q = async <T = Record<string, unknown>>(text: string, v: unknown[] = []) => (await sql.query(text, v)).rows as T[];
+let app: { close(): Promise<void> } | undefined;
+type Body = { items?: { id: string; deadline: string | null }[]; total?: number; detail?: string; code?: string; officer?: { name: string; id?: string } };
+
+try {
+  await seedSampleFirms(db);
+  const FA = (await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } })).id;
+  const staffOf = async (actorId: string) => (await db.platformStaff.findUniqueOrThrow({ where: { actorId } })).id;
+  const [OWNER, OFF] = [await staffOf("user-R"), await staffOf("user-O")];
+  const person = async (key: string, role: string) => {
+    const [p] = await q<{ id: string }>("insert into platform_staff (id, firm_id, email, display_name, actor_id, status, updated_at) values (gen_random_uuid(), $1, $2, $3, $4, 'ACTIVE', now()) returning id", [FA, `${key}@cst1.example.com`, `Sample ${key}`, `cst1-${key}`]);
+    await q("insert into platform_role_grant (id, firm_id, staff_id, role, granted_by) values (gen_random_uuid(), $1, $2, $3, 'seed:cst1')", [FA, p!.id, role]);
+    return p!.id;
+  };
+  const OFF2 = await person("officer2", "CASE_OFFICER"), RO = await person("reader", "READ_ONLY");
+  const rep = async (text: string, v: unknown[] = []) => { const c = await sql.connect(); try { await c.query("set session_replication_role = replica"); return (await c.query(text, v)).rows; } finally { await c.query("set session_replication_role = origin"); c.release(); } };
+  const W = randomUUID();
+  await q("insert into workspace (id, key, label) values ($1, $2, 'CST1 (Sample)')", [W, `cst1-${W.slice(0, 8)}`]);
+  let n = 0;
+  const kase = async (c: { status?: string; officer?: string; reviewer?: string; due?: string; createdAt?: string } = {}) => {
+    const id = randomUUID(), client = randomUUID(); n++;
+    await rep("insert into case_client (id, workspace_id, firm_key, firm_id, client_number, display_name, display_kind, fo_person_id, created_by) values ($1, $2, 'sample-firm', $3, $4, $5, 'PERSON', gen_random_uuid(), 'seed:cst1')", [client, W, FA, 900 + n, `Client ${n} (Sample)`]);
+    await rep("insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key, firm_id, client_id, status, created_at) values ($1, $2, gen_random_uuid(), 'user-P', 'user-O', $3, 'sample-firm', $4, $5, $6, $7)",
+      [id, W, `C-2026-${String(900 + n).padStart(5, "0")}`, FA, client, "OPEN", c.createdAt ?? new Date(Date.UTC(2026, 10, 1, 0, n)).toISOString()]);
+    if (c.status === "CLOSED") await rep("update runtime_case set status = 'CLOSED', closed_at = now(), close_outcome = 'CLOSED_BY_STAFF', closed_reason = 'Closed (Sample)' where id = $1", [id]);
+    if (c.officer) await rep("insert into case_team_member (id, firm_id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), $1, $2, $3, $4, 'OFFICER', 'user-R')", [FA, W, id, c.officer]);
+    if (c.reviewer) await rep("insert into case_team_member (id, firm_id, workspace_id, case_id, user_id, role, assigned_by) values (gen_random_uuid(), $1, $2, $3, $4, 'LEAD_REPRESENTATIVE', 'user-R')", [FA, W, id, c.reviewer]);
+    if (c.due) await rep("insert into case_milestone (id, firm_id, case_id, milestone_key, occurred_on, due_on, recorded_by) values (gen_random_uuid(), $1, $2, 'biometrics_letter', $3, $3, $4)", [FA, id, c.due, `staff:${OWNER}`]);
+    return id;
+  };
+  const officers = async (id: string) => (await q<{ u: string }>("select user_id as u from case_team_member where case_id = $1 and role = 'OFFICER' and ended_at is null order by user_id", [id])).map((r) => r.u);
+
+  // ---------------------------------------------------------------- the app, as the API server builds it
+  const local = new LocalIdentity("cst1-check-signing-key-0123456789abcd", () => Date.now());
+  const feats = await Promise.all(["platform-firm-walls", "platform-settings-personal", "platform-tasks", "case-tasks"].map(feature));
+  class AppModule {}
+  Module({ controllers: feats.flatMap((f) => f.controllers ?? []) as never[], providers: [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, PlatformClock, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard,
+    { provide: APP_GUARD, useExisting: PlatformGuard }, ...feats.flatMap((f) => f.providers ?? [])] as never[] })(AppModule);
+  const nest = await NestFactory.create(AppModule, { logger: false });
+  await nest.listen(0, "127.0.0.1"); app = nest as never;
+  const base = `http://127.0.0.1:${(nest.getHttpServer().address() as AddressInfo).port}`;
+  const call = async (method: string, path: string, who: string, body?: unknown) => {
+    const r = await fetch(`${base}${path}`, { method, headers: { authorization: `Bearer ${local.issue(who, { authTimeMs: Date.now() - 60_000, secondStep: true })}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const t = await r.text(); let b: Body; try { b = JSON.parse(t) as Body; } catch { b = { detail: t }; }
+    return { status: r.status, body: b };
+  };
+
+  // ---------------------------------------------------------------- CST1-1 what the queue holds, nearest deadline first
+  const later = await kase({ due: "2027-01-10" }), sooner = await kase({ due: "2026-12-20" }), noDate = await kase();
+  const staffed = await kase({ officer: "user-O" }), noReviewer = await kase({ officer: "user-T" }), closed = await kase({ status: "CLOSED" }), repOnly = await kase({ reviewer: "user-R" });
+  const list = await call("GET", "/api/platform/cases/unassigned", OWNER), got = (list.body.items ?? []).map((i) => i.id);
+  ok("CST1-1 pass: open cases with no officer are listed, nearest government deadline first (20 Dec, 10 Jan, then none; a representative alone is no officer)",
+    list.status === 200 && JSON.stringify(got.filter((i) => [later, sooner, noDate, repOnly].includes(i))) === JSON.stringify([sooner, later, noDate, repOnly]) && list.body.items?.[0]?.deadline === "2026-12-20" && list.body.total === got.length, list.body);
+  ok("CST1-1 fail: a case with an officer (with or without a reviewer) and a closed case are not listed", ![staffed, noReviewer, closed].some((i) => got.includes(i)), got);
+
+  // ---------------------------------------------------------------- CST1-2 the gate (agent/case:edit or :assign)
+  const roList = await call("GET", "/api/platform/cases/unassigned", RO), offList = await call("GET", "/api/platform/cases/unassigned", OFF);
+  ok("CST1-2 pass: a Case Officer (agent/case:edit) reads the queue", offList.status === 200 && (offList.body.items ?? []).some((i) => i.id === sooner), offList.status);
+  ok("CST1-2 fail: Read-only (neither key) → 403 on the queue and on Take it", roList.status === 403 && (await call("POST", `/api/platform/cases/${noDate}/take`, RO)).status === 403, roList.status);
+
+  // ---------------------------------------------------------------- CST1-3 Take it: the first wins, the second names them
+  const [t1, t2] = await Promise.all([call("POST", `/api/platform/cases/${sooner}/take`, OFF), call("POST", `/api/platform/cases/${sooner}/take`, OFF2)]);
+  const winner = t1.status === 200 ? t1 : t2, loser = t1.status === 200 ? t2 : t1, winnerName = winner === t1 ? "Case officer (Sample)" : "Sample officer2";
+  const after = await call("GET", "/api/platform/cases/unassigned", OWNER);
+  ok("CST1-3 pass: two Take it at once → one 200, one officer row, the case leaves the queue, one audit line",
+    winner.status === 200 && (await officers(sooner)).length === 1 && !(after.body.items ?? []).some((i) => i.id === sooner)
+    && (await q("select 1 from audit_event where action = 'officer_taken' and entity_key = $1", [sooner])).length === 1, { t1: t1.body, t2: t2.body });
+  ok("CST1-3 fail: the second reads \"<name> already has this case\" (409 TAKEN), nothing changed; the winner taking again is no conflict",
+    loser.status === 409 && loser.body.code === "TAKEN" && loser.body.detail === `${winnerName} already has this case` && (await call("POST", `/api/platform/cases/${sooner}/take`, winner === t1 ? OFF : OFF2)).status === 200, { loser: loser.body, winnerName });
+
+  // ---------------------------------------------------------------- CST1-4 Take it is for oneself only
+  const forOther = await call("POST", `/api/platform/cases/${later}/take`, OWNER, { staffId: OFF }), forSelf = await call("POST", `/api/platform/cases/${later}/take`, OWNER, { staffId: OWNER });
+  ok("CST1-4 pass: Take it naming myself makes me the officer", forSelf.status === 200 && (await officers(later)).length === 1, forSelf.body);
+  ok("CST1-4 fail: Take it naming someone else → 403, a closed case → 409, another case id → 404", forOther.status === 403 && (await call("POST", `/api/platform/cases/${closed}/take`, OWNER)).status === 409
+    && (await call("POST", `/api/platform/cases/${randomUUID()}/take`, OWNER)).status === 404, forOther.status);
+
+  // ---------------------------------------------------------------- CST1-5 the hand-over moves only open cases (AG-7-43)
+  const openA = await kase({ officer: "user-O" }), openB = await kase({ officer: "user-O", reviewer: "user-R" }), shut = await kase({ officer: "user-O", status: "CLOSED" });
+  const team = new Team(db as never, null as never, new Audit(db as never)), admin = actorOf("user-R");
+  const mine = [staffed, openA, openB];   // every open case where user-O is the officer
+  const preview = await team.handOver(admin, { from: "user-O", to: "user-T", reason: "Leaving (Sample)", preview: true }) as { open: number; kept: number };
+  const stale = await team.handOver(admin, { from: "user-O", to: "user-T", reason: "Leaving (Sample)", expected: preview.open + 1 }).then(() => null, (e: { status?: number }) => e.status);
+  const moved = await team.handOver(admin, { from: "user-O", to: "user-T", reason: "Leaving (Sample)", expected: preview.open }) as { moved: number };
+  const nowO = await Promise.all(mine.map(officers));
+  ok("CST1-5 pass: the preview counts 3 open (1 closed kept); the move with that count moves the 3 to user-T in one transaction, a line each",
+    preview.open === 3 && preview.kept === 1 && moved.moved === 3 && nowO.every((o) => JSON.stringify(o) === JSON.stringify(["user-T"]))
+    && (await q("select 1 from audit_event where action = 'officer_handed_over' and entity_key = any($1::text[])", [mine])).length === 3, { preview, moved, nowO });
+  const officerOnly = await team.handOver(actorOf("user-O"), { from: "user-T", to: "user-O", reason: "x" }).then(() => null, (e: { status?: number }) => e.status);
+  ok("CST1-5 fail: the closed case keeps user-O; a stale preview count (409) and a non-admin (403) move nothing",
+    JSON.stringify(await officers(shut)) === JSON.stringify(["user-O"]) && stale === 409 && officerOnly === 403, { shut: await officers(shut), stale, officerOnly });
+} catch (e) {
+  ok("CST1: the check itself ran to the end", false, String((e as Error)?.stack ?? e));
+} finally {
+  await app?.close().catch(() => undefined);
+  await sql.end().catch(() => undefined);
+  await db.$disconnect().catch(() => undefined);
+  execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]);
+}
+console.log(`${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
