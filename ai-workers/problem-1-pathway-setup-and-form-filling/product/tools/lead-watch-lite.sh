@@ -34,7 +34,9 @@ cok="$STATE_DIR/lite-comments-ok"; qfrom=$from; c0=$( { tr -cd '0-9' < "$cok"; }
 
 # Lab line and merges: git only (a fetch is not a REST request).
 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin 2>/dev/null || echo "note  origin not fetched: the lab line and merges are from the last fetch"
-lab=$(python3 -I "$TOOLS/lab-progress.py" 2>&1 | head -1); echo "${lab:-🔴 lab: lab-progress.py gave nothing}"
+lp=$(python3 -I "$TOOLS/lab-progress.py" 2>&1)   # A498: the product line first, then the lab line, each found by name
+prod=$(printf '%s\n' "$lp" | grep -m1 ' product: '); echo "${prod:-🔴 product: product-progress.py gave nothing}"
+lab=$(printf '%s\n' "$lp" | grep -m1 ' lab: '); echo "${lab:-🔴 lab: lab-progress.py gave nothing}"
 merged=$(git log origin/main --first-parent --since="@$from" --format='%s' 2>/dev/null | sed -n 's/^Merge pull request #\([0-9]*\).*/#\1/p' | paste -sd ' ' -)
 echo "merges since $(ist "$from"): $(wc -w <<<"$merged" | tr -d ' ')${merged:+ ($merged)}"
 done_prs=$(git log origin/main --first-parent --since='48 hours ago' --format='%s' 2>/dev/null | sed -n 's/^Merge pull request #\([0-9]*\).*/\1/p' | sort -u)

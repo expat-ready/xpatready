@@ -88,6 +88,16 @@ if [ "$LANE" = lead ]; then   # part (8): the Lead's copy only
   [ -n "$bare" ] && reasons="$reasons- Rule P-478: this message to the founder names $bare without its full link, and a bare number is not clickable on the founder's phone. Fix: write each as https://github.com/expat-ready/xpatready/pull/<n> (or issues/<n>), then stop.
 "
 fi
+# (8b) A498 (founder, 30 Nov 10:0x IST: "you are only reporting lab status, not product? include both and enforce it"):
+# in the Lead's copy, a message to the founder that carries the lab line ("lab: Built") also carries the product line
+# ("product: Release 1 Works", product-progress.py, which lab-progress.py prints first). Blocks once.
+if [ "$LANE" = lead ]; then
+  lm8=$(printf '%s' "$input" | jq -r '.last_assistant_message // empty' 2>/dev/null)
+  if printf '%s' "$lm8" | grep -q 'lab: Built' && ! printf '%s' "$lm8" | grep -q 'product: Release 1 Works'; then
+    reasons="$reasons- Rule A498: this report gives the lab line without the product line. Fix: put the 🟢/🔴 product line (python3 -I product/tools/product-progress.py, printed first by lab-progress.py) above the lab line, then stop.
+"
+  fi
+fi
 # (6) ENF-778a E-a (P-778): in the Lead's copy, no turn ends while a product question for the tech lead waits over 20 min,
 # or a tooling one over 60, with no Lead answer since (question-gate.py, from lead-watch's SLE dump; a missing or stale
 # dump is a note, never a block, and stop_hook_active above lets the next stop through).
