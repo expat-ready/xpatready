@@ -43,7 +43,9 @@ Preview first, and Confirm sends the preview's `prorationDate`, `kind` and `amou
 2. **A lower plan combined with monthly to yearly (SA4-D28(c) vs the code):** recommended, follow the requirement (book at the renewal). The other option is to keep "now" and record the decision.
 
 ## Lead response
+Lead 6, 3 Dec 12:5x IST (relayed to the builder in its session; recorded here word for word in substance): **concept v2 (`concept-change-plan.md`) APPROVED** (P-223 (4): independent challenger done, the Blocker and the five Majors fixed in r2). Q1 yes: the ~80 lines of plan-change API changes go in this PR, each with a failing test first (money files, one Code Review). Q2 yes: no plan change on a local copy without a Stripe key in this part; the browser check with seeded fakes and j_91 prove it. Q3 yes: the monthly/yearly switch starts on the firm's current period, no nudge. Founder question 1 is the Lead's Q2 (no local plan change); founder question 2 follows the requirement (SA4-D28 (c): book at the renewal), as concept r2 does. Keep the PR a draft until all fixes are in; tell the Lead first if it passes 800 changed lines (A588).
 
 ## Agreement
+Builder, 3 Dec: B1, M1-M5 fixed in concept r2; Minors m1-m6 taken at build (m3 checked against what Stripe returns, or recorded as a build discovery).
 
 ## Build discoveries
