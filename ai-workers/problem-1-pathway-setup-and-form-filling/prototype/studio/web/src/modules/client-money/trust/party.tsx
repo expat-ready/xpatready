@@ -4,7 +4,7 @@
 // and FO-7t's ledger, newest first with the server's running balance: Date, Entry, Reference, Payer, Amount, Balance; a
 // withdrawal names its invoice (a link waits on the invoice's id in the ledger's answer: contract gap); a balance below zero (only after a reversal) is red with "Trust shortfall after a reversal".
 // Out of the caller's view, another firm's or unknown: one plain "not found", never "CAD 0 held" (C5). Not here yet: Pay from
-// trust and Refund to client (FO-7s3b part 1b), Send statement (FO-7s5), the case's own view /money/cases/:id (part 1b).
+// trust (on the invoice, FO-7s3b part 1b); Refund to client is part 1c (refund-to-client.tsx), Send statement (FO-7s5), the case's own view /money/cases/:id (part 1b).
 // FO-7tm: "Move to a case" (move-to-case.tsx) under each currency's ledger heading while money is held before a case.
 import * as React from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -18,6 +18,7 @@ import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { money } from "../invoices/contract";
 import { entryWords, heldWords, kindWord, LedgerPage, SHORTFALL_LABEL, shortfallWords, Summary, type Figures } from "./contract";
 import { MOVE_KEY, MoveToCase } from "./move-to-case";
+import { REFUND_KEY, RefundToClient } from "./refund-to-client";   // FO-7s3b part 1c
 import { TrustMoneyIn } from "./requests/actions";
 
 const NOT_TRACKED = "Not tracked yet";
@@ -127,6 +128,9 @@ function Body() {
               <h3 className="text-base font-semibold">Trust ledger — {f.currency}</h3>
               {/* FO-7tm: money before a case can move to one of the client's cases (never more than held before a case or in all) */}
               {param === "personId" && me.keys.includes(MOVE_KEY) && movable(f) > 0 ? <MoveToCase personId={id} currency={f.currency} availableMinor={movable(f)} /> : null}
+              {/* FO-7s3b part 1c: the second way out of trust (P-603), from what this client holds on a case or before one */}
+              {me.keys.includes(REFUND_KEY) && (f.trustMinor ?? 0) > 0 ? <RefundToClient party={param === "personId" ? { personId: id } : { companyId: id }} name={s.party.name ?? "Client"} currency={f.currency} today={s.today}
+                places={s.cases.filter((c) => c.currency === f.currency).map((c) => ({ caseId: c.caseId, caseLabel: c.caseLabel, heldMinor: c.trustMinor ?? 0 }))} /> : null}
               <Ledger param={param} id={id} currency={f.currency} cases={cases} />
             </div>
           ))}
