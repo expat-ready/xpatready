@@ -2,8 +2,9 @@
 // who has it, who made it and when, and the actions BR-8 allows (Done, Reopen, Take it, Reassign…, Cancel task… with a
 // reason). Every change sends the version read; the server's refusal is said in its words (a lost race names the winner).
 import * as React from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Button, Field, Notice, Panel, Select, Textarea } from "@/components/ui/controls";
+import { Button, Field, Input, Notice, Panel, Select } from "@/components/ui/controls";
 import { staffApi, StaffApiError } from "../session";
 import { actionsFor, COPY, dueWords, People, PRIORITY_WORDS, STATUS_WORDS, type Task } from "./contract";
 
@@ -16,7 +17,9 @@ export const refusal = (e: unknown) => (e instanceof StaffApiError ? e.message :
 
 export function OnCell({ task }: { task: Task }) {
   if (task.host === "RESTRICTED") return <span className="text-text-muted" title={COPY.restrictedTip} data-task-restricted>{COPY.restricted}</span>;
-  return <span className="flex flex-wrap items-center gap-1"><a href={task.host.url} className="text-text-link underline-offset-2 hover:underline">{task.host.label}</a>
+  // Break r1 m5: an in-app link (no full reload); the firm itself is no page to open.
+  return <span className="inline-flex flex-wrap items-center gap-1">{task.hostType === "firm" || task.host.url === "/tasks" ? <span>{task.host.label}</span>
+    : <Link to={task.host.url} className="text-text-link underline-offset-2 hover:underline">{task.host.label}</Link>}
     {task.host.typeLabel ? <span className="text-xs text-text-muted">{task.host.typeLabel}</span> : null}</span>;
 }
 
@@ -24,13 +27,20 @@ export function TaskPanel({ task, me, keys, zone, onClose, onChanged, returnFocu
   onChanged: (said?: string) => void; returnFocus?: () => HTMLElement | null }) {
   const a = task ? actionsFor(keys, me, task) : null;
   const people = useQuery(peopleQuery(!!a?.reassign));
-  const [busy, setBusy] = React.useState<string | null>(null), [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState<string | null>(null), [error, setError] = React.useState<{ words: string; stale: boolean } | null>(null), [toError, setToError] = React.useState<string | null>(null);
   const [to, setTo] = React.useState(""), [why, setWhy] = React.useState(""), [cancelling, setCancelling] = React.useState(false), [whyError, setWhyError] = React.useState<string | null>(null);
   if (!task || !a) return null;
   const run = async (name: string, go: () => Promise<unknown>, said: string) => {
-    setBusy(name); setError(null);
+    setBusy(name); setError(null); setWhyError(null); setToError(null);
     try { await go(); onChanged(said); onClose(); }
-    catch (e) { setError(refusal(e)); if (e instanceof StaffApiError && e.status === 409) onChanged(); }
+    catch (e) {
+      // Review r1 I3: a refusal that names a field is said on that field (the reason, the person), not in a top notice.
+      const field = e instanceof StaffApiError ? (e.field("reason") ?? e.field("assigneeStaffId")) : null;
+      if (field && e instanceof StaffApiError && e.field("reason")) setWhyError(field);
+      else if (field) setToError(field);
+      else setError({ words: refusal(e), stale: e instanceof StaffApiError && e.status === 409 });
+      if (e instanceof StaffApiError && e.status === 409) onChanged();
+    }
     finally { setBusy(null); }
   };
   const cancel = () => {
@@ -43,24 +53,25 @@ export function TaskPanel({ task, me, keys, zone, onClose, onChanged, returnFocu
       footer={<><Button variant="ghost" onClick={onClose}>Close</Button><span className="flex flex-wrap gap-2">
         {a.take ? <Button busy={busy === "take"} onClick={() => void run("take", () => change(task, "take"), "You have this task now.")} data-task-panel-take>{COPY.take}</Button> : null}
         {a.reopen ? <Button variant="outline" busy={busy === "reopen"} onClick={() => void run("reopen", () => change(task, "reopen"), "Task reopened.")}>{COPY.reopen}</Button> : null}
-        {a.done ? <Button busy={busy === "done"} onClick={() => void run("done", () => change(task, "complete"), "Task done.")} data-task-panel-done>{COPY.done}</Button> : null}
+        {a.done ? <Button variant={a.take ? "outline" : undefined} busy={busy === "done"} onClick={() => void run("done", () => change(task, "complete"), "Task done.")} data-task-panel-done>{COPY.done}</Button> : null}
       </span></>}>
       <div data-task-panel={task.id}>
-        {error ? <Notice tone="warn" title={COPY.nothingChanged} className="mb-3"><span data-task-panel-error>{error}</span></Notice> : null}
+        {error ? <Notice tone="warn" title={COPY.nothingChanged} className="mb-3"
+          action={error.stale ? <Button variant="link" size="sm" onClick={onClose} data-task-panel-reload>Reload</Button> : undefined}><span data-task-panel-error>{error.words}</span></Notice> : null}
         <dl className="text-sm">
           {row("On", <OnCell task={task} />)}
           {row("Due", dueWords(task.dueAt, task.dueZone, zone))}
           {row("Priority", PRIORITY_WORDS[task.priority] ?? task.priority)}
           {row("Assigned to", task.assignee ? `${task.assignee.status === "ACTIVE" ? "" : "(Inactive) "}${task.assignee.name}` : "Unassigned")}
           {task.category ? row("Category", task.category) : null}
-          {row("Created", new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: zone }).format(new Date(task.createdAt)))}
+          {row("Created", `${task.createdByPerson ? `by ${task.createdByPerson.status === "ACTIVE" ? "" : "(Inactive) "}${task.createdByPerson.name}, ` : ""}${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: zone }).format(new Date(task.createdAt))}`)}
           {task.cancelReason ? row("Why cancelled", task.cancelReason) : null}
         </dl>
         {task.description ? <p className="mt-3 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{task.description}</p> : null}
         {a.reassign ? (
           <div className="mt-4 flex flex-wrap items-end gap-2 border-t border-border pt-3">
-            <Field label={task.assignee ? "Reassign to" : "Assign to"} className="min-w-48 flex-1">
-              <Select value={to} onChange={(e) => setTo(e.target.value)} data-task-panel-to>
+            <Field label={task.assignee ? "Reassign to" : "Assign to"} className="min-w-48 flex-1" error={toError}>
+              <Select value={to} onChange={(e) => { setTo(e.target.value); setToError(null); }} data-task-panel-to>
                 <option value="">Choose a colleague…</option>
                 {(people.data ?? []).filter((p) => p.id !== task.assignee?.id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 {task.assignee ? <option value="none">No one (Unassigned)</option> : null}
@@ -70,7 +81,7 @@ export function TaskPanel({ task, me, keys, zone, onClose, onChanged, returnFocu
               onClick={() => void run("assign", () => change(task, "assign", { assigneeStaffId: to === "none" ? null : to }), "Task reassigned.")}>{task.assignee ? COPY.reassign.replace("…", "") : "Assign"}</Button>
           </div>) : null}
         {a.cancel ? (cancelling
-          ? <div className="mt-4 border-t border-border pt-3"><Field label={COPY.cancelWhy} error={whyError}><Textarea value={why} maxLength={2000} onChange={(e) => { setWhy(e.target.value); setWhyError(null); }} data-task-panel-why /></Field>
+          ? <div className="mt-4 border-t border-border pt-3"><Field label={COPY.cancelWhy} hint="One line, up to 500 characters." error={whyError}><Input value={why} maxLength={500} onChange={(e) => { setWhy(e.target.value); setWhyError(null); }} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); cancel(); } }} data-task-panel-why /></Field>
             <div className="mt-2 flex gap-2"><Button variant="outline" busy={busy === "cancel"} onClick={cancel} data-task-panel-cancel-send>Cancel task</Button><Button variant="ghost" onClick={() => setCancelling(false)}>Keep it</Button></div></div>
           : <Button variant="link" className="mt-4 px-0" onClick={() => setCancelling(true)} data-task-panel-cancel>{COPY.cancel}</Button>) : null}
         {a.none ? <p className="mt-4 text-sm text-text-muted" data-task-view-only>{COPY.viewOnly}</p> : null}

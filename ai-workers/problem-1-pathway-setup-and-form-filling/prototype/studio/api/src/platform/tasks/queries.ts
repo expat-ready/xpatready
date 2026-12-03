@@ -9,7 +9,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { firmScope } from "../firm-scope.ts";
 import { forbidden, type StaffContext } from "../identity/keys.ts";
-import { KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
+import { KEY, maker, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
 import { HOST_TYPES, type HostView } from "./hosts.ts";
 import { receivers } from "./handover.ts";
 import { edgesAt, rangeOf, windowOf, WINDOW_WORDS, WINDOWS, type Edges, type Window } from "./windows.ts";
@@ -144,7 +144,9 @@ export class TaskQueries {
     const where = this.unassignedWhere(s, q, e), take = q.limit ?? 50;
     const got = await this.scan(s, where, q.cursor, take);
     const { total, capped } = await this.countVisible(s, where);
-    return { items: got.rows.map((r) => this.item(this.tasks.view(r, got.hosts.get(r.id)!, null), e)), total, ...(capped ? { totalCapped: true } : {}), next: got.next, zone };
+    // PF-29f p4 review r1 I4: the makers by name (one read), so the task panel says who made it.
+    const people = await this.tasks.people(this.deps.db, s.firmId, got.rows.map(maker));
+    return { items: got.rows.map((r) => { const m = maker(r); return this.item({ ...this.tasks.view(r, got.hosts.get(r.id)!, null), createdByPerson: m ? people.get(m) ?? null : null }, e); }), total, ...(capped ? { totalCapped: true } : {}), next: got.next, zone };
   }
 
 

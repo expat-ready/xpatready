@@ -15,7 +15,7 @@ const Host = z.object({ label: z.string(), url: z.string(), typeLabel: z.string(
 export const Task = z.object({
   id: z.string(), version: z.number().int(), title: z.string(), description: z.string().nullable(), category: z.string().nullable(),
   dueAt: z.string().nullable(), dueZone: z.string().nullable(), priority: z.string(), status: z.string(), cancelReason: z.string().nullable(),
-  assignee: Person.nullable(), createdBy: z.string(), createdAt: z.string(), host: z.union([z.literal("RESTRICTED"), Host]),
+  assignee: Person.nullable(), createdBy: z.string(), createdByPerson: Person.nullable().optional(), createdAt: z.string(), hostType: z.string().nullable().optional(), host: z.union([z.literal("RESTRICTED"), Host]),
   context: z.object({ type: z.string(), id: z.string() }).nullable(),
   window: z.enum(WINDOWS).optional(), windowWord: z.string().optional(),
 });
@@ -66,7 +66,8 @@ export function badgeWords(b: Badge | undefined): { count: number; words: string
   if (!b || (b.tasks === null && b.cases === null)) return null;
   const n = (b.tasks ?? 0) + (b.cases ?? 0);
   if (n === 0) return null;
-  const parts = [b.tasks !== null ? `${b.tasks}${b.tasksCapped ? "+" : ""} unassigned ${b.tasks === 1 ? "task" : "tasks"}` : null, b.cases !== null ? `${b.cases} unassigned ${b.cases === 1 ? "case" : "cases"}` : null];
+  // Break r1 m5: a part that counts nothing is not said ("3 unassigned tasks", not "… · 0 unassigned cases").
+  const parts = [b.tasks ? `${b.tasks}${b.tasksCapped ? "+" : ""} unassigned ${b.tasks === 1 ? "task" : "tasks"}` : null, b.cases ? `${b.cases} unassigned ${b.cases === 1 ? "case" : "cases"}` : null];
   return { count: n, words: parts.filter(Boolean).join(" · ") };
 }
 export const zoneName = (zone: string) => (zone === "UTC" ? "UTC" : `${(zone.split("/").pop() ?? zone).replace(/_/g, " ")} time`);

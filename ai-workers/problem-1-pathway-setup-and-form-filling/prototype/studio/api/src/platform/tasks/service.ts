@@ -93,12 +93,16 @@ export function dueInstant(d: { date: string; time?: string | null }, zone: stri
   return new Date(new TZDate(y!, m! - 1, day!, h!, mi!, 0, zone).getTime());
 }
 
+/** PF-29f p4 review r1 I4: the staff id of a task's maker (`staff:<id>`), else null (a system maker). */
+export const maker = (r: { createdBy: string }) => { const m = /^staff:([0-9a-f-]{36})$/i.exec(r.createdBy); return m ? m[1]!.toLowerCase() : null; };
 /** A person as a task shows them: name, and whether they are still active (AG-7-42: "(Inactive) Name"). */
 export type PersonView = { id: string; name: string; status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED" };
 export type TaskView = {
   id: string; version: number; title: string; description: string | null; category: string | null;
   dueAt: string | null; dueZone: string | null; priority: string; status: string; cancelReason: string | null;
   completedAt: string | null; completedBy: string | null; assignee: PersonView | null; createdBy: string; createdAt: string;
+  /** PF-29f p4 review r1 I4 (BR-10 "created by"): the maker by name, when a staff member made it and the read named them; null otherwise. */
+  createdByPerson?: PersonView | null;
   hostType: string | null; host: HostView | "RESTRICTED"; context: { type: string; id: string } | null;
 };
 const cut = (d: string | null) => (d === null || d.length <= 3990 ? d : `${[...d].slice(0, 1990).join("")}…`);
@@ -151,12 +155,14 @@ export class Tasks {
 
   /** Rows this reader may read, as shown; the others are left out (BR-3, AG-13-67). */
   async views(s: StaffContext, rows: Row[], db: PrismaClient | Tx = this.deps.db): Promise<TaskView[]> {
-    const [hosts, people] = await Promise.all([this.hostsOf(s, rows, db), this.people(db, s.firmId, rows.map((r) => r.assigneeStaffId))]);
+    // PF-29f p4 review r1 I4: the makers named in the same one read as the assignees.
+    const [hosts, people] = await Promise.all([this.hostsOf(s, rows, db), this.people(db, s.firmId, [...rows.map((r) => r.assigneeStaffId), ...rows.map(maker)])]);
     const out: TaskView[] = [];
     for (const r of rows) {
       const h = hosts.get(r.id);
       if (!this.canRead(s, r, h)) continue;
-      out.push(this.view(r, h ?? "RESTRICTED", r.assigneeStaffId ? people.get(r.assigneeStaffId) ?? null : null));
+      const m = maker(r);
+      out.push({ ...this.view(r, h ?? "RESTRICTED", r.assigneeStaffId ? people.get(r.assigneeStaffId) ?? null : null), createdByPerson: m ? people.get(m) ?? null : null });
     }
     return out;
   }

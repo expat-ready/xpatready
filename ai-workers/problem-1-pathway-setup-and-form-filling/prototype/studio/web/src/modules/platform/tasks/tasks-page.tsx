@@ -17,13 +17,21 @@ import { change, OnCell, peopleQuery, refusal, TaskPanel } from "./task-panel";
 
 const TAB_WORDS: Record<Tab, string> = { mine: COPY.mine, unassigned: COPY.unassigned, cases: COPY.cases };
 const BIG = "min-h-11 sm:min-h-8";   // S7, UXL-09: 44 px targets at phone width
+/** Review r1 I2 (S7): below 640 px On, Due and Priority fold under the title (Assigned to is left out), so the row's action stays in view. */
+const WIDE = "hidden sm:table-cell";
+const STATUS_CHOICES = [{ value: "COMPLETED", label: "Done" }, { value: "CANCELLED", label: "Cancelled" }, { value: "OPEN,IN_PROGRESS,COMPLETED,CANCELLED", label: "All" }] as const;
+/** Review r1 I5: the concept's "On" facet (the server's hostType). */
+const ON_CHOICES = [{ value: "fo_person", label: "Leads and prospects" }, { value: "case_client", label: "Clients" }, { value: "case", label: "Cases" }, { value: "firm", label: "Firm" }] as const;
 
 function useQueue(tab: Tab, sp: URLSearchParams, enabled: boolean) {
   const q = new URLSearchParams();
   if (tab === "mine" && sp.get("who") === "by") q.set("who", "by");
   if (sp.get("due") === "today") q.set("window", "OVERDUE,TODAY");
-  if (sp.get("priority")) q.set("priority", sp.get("priority")!);
-  if (tab === "mine" && sp.get("status")) q.set("status", sp.get("status")!);
+  // Break r1 m2: only values this page offers reach the API; anything else typed into the address is ignored.
+  const prio = sp.get("priority"), status = sp.get("status"), on = sp.get("on");
+  if (prio && (PRIORITIES as readonly string[]).includes(prio)) q.set("priority", prio);
+  if (tab === "mine" && status && STATUS_CHOICES.some((c) => c.value === status)) q.set("status", status);
+  if (on && ON_CHOICES.some((c) => c.value === on)) q.set("hostType", on);
   q.set("limit", "100");
   const path = `/platform/tasks/${tab === "mine" ? "mine" : "unassigned"}?${q}`;
   return useQuery({ queryKey: ["pf", "tasks", "list", path], enabled, queryFn: async () => Page.parse(await staffApi(path)) });
@@ -35,12 +43,13 @@ function TaskRow({ t, zone, me, keys, pick, picked, onOpen, onTake, onDone, busy
   return (
     <tr data-task-row={t.id} data-task-window={t.window}>
       {pick ? <td><input type="checkbox" className="size-4" checked={!!picked} onChange={(e) => pick(e.target.checked)} aria-label={`Select ${t.title}`} data-task-pick /></td> : null}
-      <td className="min-w-48"><button type="button" className="text-left font-medium text-text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={(e) => onOpen(t, e.currentTarget)} data-task-open>{t.title}</button>
-        {t.status !== "OPEN" && t.status !== "IN_PROGRESS" ? <span className="ml-2 text-xs text-text-muted">{STATUS_WORDS[t.status]}</span> : null}</td>
-      <td><OnCell task={t} /></td>
-      <td className={cn("whitespace-nowrap", overdue && "font-medium text-text-danger")} data-task-due>{overdue ? <span>Overdue · </span> : null}{dueWords(t.dueAt, t.dueZone, zone)}</td>
-      <td>{PRIORITY_WORDS[t.priority] ?? t.priority}</td>
-      <td>{t.assignee ? `${t.assignee.status === "ACTIVE" ? "" : "(Inactive) "}${t.assignee.name}` : "Unassigned"}</td>
+      <td className="sm:min-w-48"><button type="button" className="text-left font-medium text-text-link underline-offset-2 [overflow-wrap:anywhere] hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" onClick={(e) => onOpen(t, e.currentTarget)} data-task-open>{t.title}</button>
+        {t.status !== "OPEN" && t.status !== "IN_PROGRESS" ? <span className="ml-2 text-xs text-text-muted">{STATUS_WORDS[t.status]}</span> : null}
+        <span className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-text-muted sm:hidden"><OnCell task={t} /><span className={cn(overdue && "font-medium text-text-danger")}>{overdue ? "Overdue · " : ""}{dueWords(t.dueAt, t.dueZone, zone)}</span><span>{PRIORITY_WORDS[t.priority] ?? t.priority}</span></span></td>
+      <td className={WIDE}><OnCell task={t} /></td>
+      <td className={cn(WIDE, "whitespace-nowrap", overdue && "font-medium text-text-danger")} data-task-due>{overdue ? <span>Overdue · </span> : null}{dueWords(t.dueAt, t.dueZone, zone)}</td>
+      <td className={WIDE}>{PRIORITY_WORDS[t.priority] ?? t.priority}</td>
+      <td className={WIDE}>{t.assignee ? `${t.assignee.status === "ACTIVE" ? "" : "(Inactive) "}${t.assignee.name}` : "Unassigned"}</td>
       <td className="whitespace-nowrap text-right">
         {a.take ? <Button size="sm" variant="outline" className={BIG} busy={busy} onClick={() => onTake(t)} aria-label={`${COPY.take}: ${t.title}`} data-task-take>{COPY.take}</Button>
           : a.done ? <Button size="sm" variant="outline" className={BIG} busy={busy} onClick={() => onDone(t)} aria-label={`${COPY.done}: ${t.title}`} data-task-done>{COPY.done}</Button> : null}
@@ -52,19 +61,23 @@ function TaskRow({ t, zone, me, keys, pick, picked, onOpen, onTake, onDone, busy
 function CaseItemRow({ c, pickCol }: { c: CaseItem; pickCol: boolean }) {
   return (
     <tr data-task-case-item={c.id}>{pickCol ? <td /> : null}
-      <td className="font-medium [overflow-wrap:anywhere]">{c.title}</td><td><a href={c.host.url} className="text-text-link underline-offset-2 hover:underline">{c.host.label}</a></td>
-      <td>{c.windowWord}</td><td /><td>You (case officer)</td>
+      <td className="font-medium [overflow-wrap:anywhere]">{c.title}</td><td className={WIDE}><a href={c.host.url} className="text-text-link underline-offset-2 hover:underline">{c.host.label}</a></td>
+      <td className={WIDE}>{c.windowWord}</td><td className={WIDE} /><td className={WIDE}>You (case officer)</td>
       <td className="text-right"><a href={c.action.url} className="text-sm text-text-link underline">{c.action.label}</a></td>
     </tr>
   );
 }
 
-function BulkBar({ ids, onDone }: { ids: string[]; onDone: (said: string | null, error?: string) => void }) {
+function BulkBar({ ids, check, onDone }: { ids: string[]; /** Break r1 M1: the ticked tasks that changed since they were ticked (read fresh), else none. */ check: () => Promise<string[]>;
+  onDone: (said: string | null, error?: string) => void }) {
   const people = useQuery(peopleQuery(true));
   const [to, setTo] = React.useState(""), [prio, setPrio] = React.useState(""), [date, setDate] = React.useState(""), [busy, setBusy] = React.useState<string | null>(null);
   const go = async (name: string, json: Record<string, unknown>, said: string) => {
     setBusy(name);
-    try { const r = await staffApi<{ changed: number }>("/platform/tasks/bulk", { method: "POST", json: { ...json, ids } }); onDone(`${said} (${r.changed} ${r.changed === 1 ? "task" : "tasks"}).`); }
+    try {
+      const moved = await check();
+      if (moved.length) { onDone(null, `${moved.length === 1 ? "1 ticked task has" : `${moved.length} ticked tasks have`} changed since you ticked ${moved.length === 1 ? "it" : "them"} (taken, done or edited by someone). ${moved.length === 1 ? "It is" : "They are"} no longer ticked: check the list and try again.`); return; }
+      const r = await staffApi<{ changed: number }>("/platform/tasks/bulk", { method: "POST", json: { ...json, ids } }); onDone(`${said} (${r.changed} ${r.changed === 1 ? "task" : "tasks"}).`); }
     catch (e) { onDone(null, refusal(e)); }
     finally { setBusy(null); }
   };
@@ -124,30 +137,53 @@ function TasksBody() {
   const tabs = tabsFor(keys), asked = sp.get("tab") as Tab | null, tab: Tab = asked && tabs.includes(asked) ? asked : "mine";
   const set = (k: string, v: string | null) => { const n = new URLSearchParams(sp); if (v) n.set(k, v); else n.delete(k); setSp(n, { replace: true }); };
   const list = useQueue(tab, sp, tab !== "cases");
-  const counts = { mine: useQueue("mine", new URLSearchParams(), tab !== "mine"), unassigned: useQueue("unassigned", new URLSearchParams(), tabs.includes("unassigned") && tab !== "unassigned") };
+  // Review r1 nit 7: every tab counts its whole list (no filter), the active one too.
+  const counts = { mine: useQueue("mine", new URLSearchParams(), true), unassigned: useQueue("unassigned", new URLSearchParams(), tabs.includes("unassigned")) };
   const casesCount = useQuery({ queryKey: ["pf", "tasks", "cases"], enabled: tabs.includes("cases"), queryFn: async () => CaseQueue.parse(await staffApi("/platform/cases/unassigned")) });
   const [open, setOpen] = React.useState<Task | null>(null), opener = React.useRef<HTMLElement | null>(null);
   const [said, setSaid] = React.useState<{ tone: "ok" | "warn"; words: string } | null>(null), [busy, setBusy] = React.useState<string | null>(null);
-  const [picked, setPicked] = React.useState<Set<string>>(new Set());
+  // Ticked tasks with the version ticked (review r1 I1, break r1 B1/M1): only rows still listed count, and a changed one is caught before bulk.
+  const [picked, setPicked] = React.useState<Map<string, number>>(new Map());
+  const h1 = React.useRef<HTMLHeadingElement>(null);
+  // Break r1 M2: after an action the focus goes to the same row, else the row now in its place, else the heading.
+  const focusAfter = React.useRef<{ id: string; index: number } | null>(null);
   /** A new tab starts with nothing ticked and nothing said. */
-  const goTab = (t: Tab) => { setPicked(new Set()); setSaid(null); set("tab", t === "mine" ? null : t); };
+  const goTab = (t: Tab) => { setPicked(new Map()); setSaid(null); set("tab", t === "mine" ? null : t); };
+  /** A filter change clears the ticks: bulk never reaches a row the filter hid. */
+  const filter = (k: string, v: string | null) => { setPicked(new Map()); set(k, v); };
   const refresh = () => void qc.invalidateQueries({ queryKey: ["pf", "tasks"] });
   const act = async (t: Task, verb: "take" | "complete", words: string) => {
-    setBusy(t.id); setSaid(null);
+    setBusy(t.id); setSaid(null); focusAfter.current = { id: t.id, index: tasks.findIndex((x) => x.id === t.id) };
     try { await change(t, verb); setSaid({ tone: "ok", words }); }
     catch (e) { setSaid({ tone: "warn", words: refusal(e) }); }
     finally { setBusy(null); refresh(); }
   };
   const countFor = (t: Tab) => {
-    const d = t === tab && t !== "cases" ? list.data : t === "cases" ? casesCount.data : counts[t as "mine" | "unassigned"].data;
+    const d = t === "cases" ? casesCount.data : counts[t].data;
     return d ? ` (${countOf(d.total, "totalCapped" in d ? d.totalCapped : undefined)})` : "";
   };
   const items = list.data?.items ?? [], zone = list.data?.zone ?? "UTC";
   const bulk = tab === "unassigned" && keys.includes(KEYS.bulk);
   const tasks = items.filter((i): i is Task => !isCaseItem(i));
+  /** Review r1 nit 7: the tab counts the whole list; with a filter on, the line under the table says how many match. */
+  const filtered = ["who", "due", "priority", "status", "on"].some((k) => sp.get(k));
+  const shown = tasks.filter((t) => picked.has(t.id)).map((t) => t.id);
+  React.useEffect(() => {
+    const f = focusAfter.current;
+    if (!f || list.isFetching) return;
+    focusAfter.current = null;
+    const opens = [...document.querySelectorAll<HTMLElement>("[data-task-row] [data-task-open]")];
+    (document.querySelector<HTMLElement>(`[data-task-row="${CSS.escape(f.id)}"] [data-task-open]`) ?? opens[Math.min(f.index, opens.length - 1)] ?? h1.current)?.focus();
+  }, [list.isFetching, list.data]);
+  const check = async () => {
+    const r = await list.refetch(), now = new Map((r.data?.items ?? []).filter((i): i is Task => !isCaseItem(i)).map((t) => [t.id, t.version]));
+    const moved = shown.filter((id) => now.get(id) !== picked.get(id));
+    if (moved.length) setPicked((p) => { const n = new Map(p); for (const id of moved) n.delete(id); return n; });
+    return moved;
+  };
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-4" data-tasks-page>
-      <h1 tabIndex={-1} className="text-2xl font-semibold outline-none">{COPY.title}</h1>
+      <h1 ref={h1} tabIndex={-1} className="text-2xl font-semibold outline-none">{COPY.title}</h1>
       <div role="tablist" aria-label="Task lists" className="flex gap-1 overflow-x-auto border-b border-border [mask-image:linear-gradient(to_right,black_90%,transparent)] sm:[mask-image:none]">
         {tabs.map((t) => <button key={t} role="tab" type="button" aria-selected={t === tab} aria-controls="tasks-tab-panel" id={`tasks-tab-${t}`} data-tasks-tab={t}
           className={cn("min-h-11 whitespace-nowrap border-b-2 px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", t === tab ? "border-primary font-medium text-text" : "border-transparent text-text-muted hover:text-text")}
@@ -159,30 +195,32 @@ function TasksBody() {
         {tab === "cases" ? <CasesTab keys={keys} /> : <>
           <div className="flex flex-wrap items-end gap-3" data-tasks-filters>
             {tab === "mine" ? <div role="group" aria-label="Whose tasks" className="flex rounded-lg border border-border p-0.5">
-              {(["to", "by"] as const).map((w) => { const on = (sp.get("who") ?? "to") === w; return <button key={w} type="button" aria-pressed={on} data-tasks-who={w} onClick={() => set("who", w === "to" ? null : w)}
+              {(["to", "by"] as const).map((w) => { const on = (sp.get("who") ?? "to") === w; return <button key={w} type="button" aria-pressed={on} data-tasks-who={w} onClick={() => filter("who", w === "to" ? null : w)}
                 className={cn("min-h-9 rounded-md px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", on ? "bg-primary/10 font-medium text-text-link" : "text-text-muted")}>{w === "to" ? COPY.to : COPY.by}</button>; })}
             </div> : null}
-            <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={sp.get("due") === "today"} onChange={(e) => set("due", e.target.checked ? "today" : null)} data-tasks-due-today />{COPY.dueToday}</label>
-            <Field label="Priority"><Select value={sp.get("priority") ?? ""} onChange={(e) => set("priority", e.target.value || null)} data-tasks-priority><option value="">Any</option>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_WORDS[p]}</option>)}</Select></Field>
-            {tab === "mine" ? <Field label="Status"><Select value={sp.get("status") ?? ""} onChange={(e) => set("status", e.target.value || null)} data-tasks-status><option value="">Open</option><option value="COMPLETED">Done</option><option value="CANCELLED">Cancelled</option><option value="OPEN,IN_PROGRESS,COMPLETED,CANCELLED">All</option></Select></Field> : null}
+            <label className="flex min-h-9 items-center gap-2 text-sm"><input type="checkbox" className="size-4" checked={sp.get("due") === "today"} onChange={(e) => filter("due", e.target.checked ? "today" : null)} data-tasks-due-today />{COPY.dueToday}</label>
+            <Field label="Priority"><Select value={sp.get("priority") ?? ""} onChange={(e) => filter("priority", e.target.value || null)} data-tasks-priority><option value="">Any</option>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_WORDS[p]}</option>)}</Select></Field>
+            <Field label="On"><Select value={sp.get("on") ?? ""} onChange={(e) => filter("on", e.target.value || null)} data-tasks-on><option value="">Anything</option>{ON_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</Select></Field>
+            {tab === "mine" ? <Field label="Status"><Select value={sp.get("status") ?? ""} onChange={(e) => filter("status", e.target.value || null)} data-tasks-status><option value="">Open</option>{STATUS_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</Select></Field> : null}
           </div>
           {said ? <Notice tone={said.tone} title={said.tone === "ok" ? "Done" : COPY.nothingChanged}><span data-tasks-said>{said.words}</span></Notice> : null}
-          {bulk && picked.size ? <BulkBar ids={[...picked]} onDone={(w, err) => { setSaid(w ? { tone: "ok", words: w } : { tone: "warn", words: err ?? "" }); if (w) setPicked(new Set()); refresh(); }} /> : null}
+          {bulk && shown.length ? <BulkBar ids={shown} check={check} onDone={(w, err) => { setSaid(w ? { tone: "ok", words: w } : { tone: "warn", words: err ?? "" }); if (w) setPicked(new Map()); refresh(); }} /> : null}
           {list.isPending ? <Loading label="Loading tasks…" /> : list.isError ? <Notice tone="danger" title={COPY.loadFailed} action={<Button variant="link" size="sm" onClick={() => void list.refetch()}>Try again</Button>}>{list.error instanceof StaffApiError ? list.error.message : null}</Notice>
             : !items.length ? <p className="text-sm text-text-muted" data-tasks-empty>{tab === "mine" ? COPY.emptyMine : COPY.emptyUnassigned}</p> : <>
               {tab === "unassigned" && tasks.every((t) => actionsFor(keys, me.staffId, t).none) ? <p className="text-sm text-text-muted" data-task-view-only>{COPY.viewOnly}</p> : null}
-              <Table label={TAB_WORDS[tab]} head={[...(bulk ? [<input key="all" type="checkbox" className="size-4" aria-label="Select all shown" checked={tasks.length > 0 && picked.size === tasks.length} onChange={(e) => setPicked(e.target.checked ? new Set(tasks.map((t) => t.id)) : new Set())} data-task-pick-all />] : []), "Task", "On", "Due", "Priority", "Assigned to", ""]}>
+              <Table label={TAB_WORDS[tab]} head={[...(bulk ? [<input key="all" type="checkbox" className="size-4" aria-label="Select all shown" checked={tasks.length > 0 && shown.length === tasks.length} onChange={(e) => setPicked(e.target.checked ? new Map(tasks.map((t) => [t.id, t.version])) : new Map())} data-task-pick-all />] : []), "Task", "On", "Due", "Priority", "Assigned to", ""]}
+                headClass={[...(bulk ? [undefined] : []), undefined, WIDE, WIDE, WIDE, WIDE, undefined]}>
                 {items.map((i) => isCaseItem(i) ? <CaseItemRow key={i.id} c={i} pickCol={bulk} />
                   : <TaskRow key={i.id} t={i} zone={zone} me={me.staffId} keys={keys} busy={busy === i.id} picked={picked.has(i.id)}
-                    pick={bulk ? (on) => setPicked((p) => { const n = new Set(p); if (on) n.add(i.id); else n.delete(i.id); return n; }) : undefined}
+                    pick={bulk ? (on) => setPicked((p) => { const n = new Map(p); if (on) n.set(i.id, i.version); else n.delete(i.id); return n; }) : undefined}
                     onOpen={(t, from) => { opener.current = from; setOpen(t); }} onTake={(t) => void act(t, "take", "You have this task now.")} onDone={(t) => void act(t, "complete", "Task done.")} />)}
               </Table>
-              <p className="text-xs text-text-muted" data-tasks-zone>{list.data!.total > items.length ? `Showing ${items.length} of ${countOf(list.data!.total, list.data!.totalCapped)}. ` : ""}Times in {zoneName(zone)}.</p>
+              <p className="text-xs text-text-muted" data-tasks-zone>{filtered ? <span data-tasks-matching={list.data!.total}>{countOf(list.data!.total, list.data!.totalCapped)} {list.data!.total === 1 ? "task matches" : "tasks match"} these filters. </span> : null}{list.data!.total > items.length ? `Showing ${items.length}. ` : ""}Times in {zoneName(zone)}.</p>
             </>}
         </>}
       </div>
       <TaskPanel key={open?.id ?? "none"} task={open} me={me.staffId} keys={keys} zone={zone} onClose={() => setOpen(null)} returnFocus={() => opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-tasks-page] h1")}
-        onChanged={(w) => { if (w) setSaid({ tone: "ok", words: w }); refresh(); }} />
+        onChanged={(w) => { if (w) { setSaid({ tone: "ok", words: w }); if (open) focusAfter.current = { id: open.id, index: tasks.findIndex((x) => x.id === open.id) }; } refresh(); }} />
     </div>
   );
 }

@@ -16,6 +16,9 @@
 //                  the task is cancelled;
 //   TK6-8   BR-12  the Case Manager's Tasks entry names unassigned tasks and cases; the Case Officer's has no count;
 //   TK6-9   BR-3   a Restricted task (stood in) shows "Restricted", no link and no Cancel; its assignee still has Done;
+//   TK6-11  round 2 (review r1 I1, I5; break r1 B1, M1, M2, m2): ticks a filter hides are dropped (no bulk bar, nothing
+//           sent); a ticked task someone took meanwhile is caught before bulk (nothing moved); the On filter; focus after Take it;
+//           an unknown filter in the address is ignored; fail: each against the database;
 //   TK6-10  states: a failed list says so with Try again; axe-core (WCAG 2.2 A/AA) 0 serious on each tab and Home at 375,
 //           1024 and 1440 px with no sideways scroll; the tabs move with the arrow keys.
 // Sample firms and Sample people only. US$0, no model call; live AI off. Run from prototype/:
@@ -93,6 +96,7 @@ const tab = async (token: string, width = 1440): Promise<Page> => {
   await ctx.addInitScript((tk) => { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: tk, expiresAt: Date.now() + 3_600_000 })); }, token);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); return p;
 };
+const COPY_LOAD_FAILED = "Could not load the tasks.";
 const SETTLED = "[data-tasks-page] table, [data-tasks-empty], [data-cases-empty], [data-tasks-page] [role=alert]";
 const tasksAt = async (p: Page, query = "") => { await p.goto(`${BASE}/tasks${query}`); await p.locator(SETTLED).first().waitFor({ timeout: 60_000 }); };
 const said = (p: Page) => p.locator("[data-tasks-said], [data-case-said], [data-task-panel-error]").first().textContent({ timeout: 15_000 });
@@ -112,7 +116,7 @@ try {
   const homeN = Number((await po.locator("[data-home-tasks-count]").textContent())?.split(" ")[0]);
   const listN = (await api(tO, "GET", "/platform/tasks/mine?window=OVERDUE,TODAY")).body?.total;
   await po.locator("[data-home-tasks-all]").click(); await po.locator(SETTLED).first().waitFor();
-  const shownN = Number(((await po.locator('[data-tasks-tab="mine"] [data-tasks-tab-count]').textContent()) ?? "").replace(/\D/g, ""));
+  const shownN = Number(await po.locator("[data-tasks-matching]").getAttribute("data-tasks-matching"));
   const pro = await tab(tRO); await pro.goto(`${BASE}/home`); await pro.locator("[data-needs-you]").waitFor({ timeout: 60_000 }); await pro.waitForTimeout(800);
   ok("TK6-2 BR-11: Home's count equals My Tasks with \"Due today or overdue\" on, and \"see all\" opens that list with the same number; fail: nothing due → no section",
     homeN >= 1 && homeN === listN && shownN === homeN && po.url().endsWith("/tasks?due=today") && (await po.locator("[data-tasks-due-today]").isChecked()) && (await pro.locator("[data-home-tasks]").count()) === 0,
@@ -122,6 +126,8 @@ try {
   const loose = await task(tR, `Unassigned follow-up ${randomUUID().slice(0, 4)}`);
   const pt = await tab(tT); await tasksAt(pt, "?tab=unassigned"); await tasksAt(po, "?tab=unassigned");
   await po.locator(`[data-task-row="${loose.id}"] [data-task-take]`).click(); const first = await said(po);
+  await po.waitForTimeout(800);
+  const focusAfterTake = await po.evaluate(() => { const a = document.activeElement; return a?.hasAttribute("data-task-open") ? "row" : a?.tagName === "H1" ? "h1" : a?.tagName ?? "none"; });
   await pt.locator(`[data-task-row="${loose.id}"] [data-task-take]`).click(); const second = await said(pt);
   const gone = await pt.locator(`[data-task-row="${loose.id}"]`).waitFor({ state: "detached", timeout: 15_000 }).then(() => true, () => false);
   const holder = sql(`select assignee_staff_id from plat_task where id = '${loose.id}'`);
@@ -144,6 +150,31 @@ try {
   ok("TK6-4 BR-6: 3 ticked → \"3 selected\" → Assign → all 3 are the Case Manager's; fail: a refusal says \"Nothing changed\" in its words and none moved",
     count === "3 selected" && bulkSaid === "Assigned (3 tasks)." && moved === 3 && refused?.includes("Nothing changed") && (await pr.locator('[role="status"]:has-text("Nothing changed")').count()) >= 1
       && Number(sql(`select count(*) from plat_task where id in (${again.map((t) => `'${t.id}'`).join()}) and status = 'OPEN'`)) === 2, { count, bulkSaid, moved, refused });
+
+  // TK6-11 round 2
+  const low = await task(tR, `Low and hidden ${randomUUID().slice(0, 4)}`, { priority: "LOW" }), urgent = await task(tR, `Urgent and shown ${randomUUID().slice(0, 4)}`, { priority: "URGENT" });
+  await tasksAt(pr, "?tab=unassigned");
+  await pr.locator(`[data-task-row="${low.id}"] [data-task-pick]`).check();
+  await pr.locator("[data-tasks-priority]").selectOption("URGENT"); await pr.locator(`[data-task-row="${urgent.id}"]`).waitFor();
+  const barAfterFilter = await pr.locator("[data-task-bulk]").count();
+  await pr.locator(`[data-task-row="${urgent.id}"] [data-task-pick]`).check();
+  const countAfter = await pr.locator("[data-task-bulk-count]").textContent();
+  await pr.locator("[data-task-bulk-done]").click(); await said(pr);
+  const lowStill = sql(`select status from plat_task where id = '${low.id}'`), urgentDone = sql(`select status from plat_task where id = '${urgent.id}'`);
+  const raced = await task(tR, `Taken meanwhile ${randomUUID().slice(0, 4)}`);
+  await tasksAt(pr, "?tab=unassigned");
+  await pr.locator(`[data-task-row="${raced.id}"] [data-task-pick]`).check();
+  const tookIt = await api(tO, "POST", `/platform/tasks/${raced.id}/take`);
+  await pr.locator("[data-task-bulk-to]").selectOption(T); await pr.locator("[data-task-bulk-assign]").click(); const caught = await said(pr);
+  const racedHolder = sql(`select assignee_staff_id from plat_task where id = '${raced.id}'`);
+  await tasksAt(pr, "?who=by&on=firm"); const firmRows = await pr.locator(`[data-task-row="${given.id}"]`).count();
+  await tasksAt(pr, "?who=by&on=case"); const caseRows = await pr.locator("[data-task-row]").count();
+  await pr.goto(`${BASE}/tasks?priority=FOO&status=BAR&on=nowhere`); await pr.locator(SETTLED).first().waitFor({ timeout: 60_000 });
+  const badAddress = await pr.getByText(COPY_LOAD_FAILED).count();
+  ok("TK6-11 review r1 I1/I5, break r1 B1/M1/M2/m2: a tick the filter hid is dropped (no bar, \"1 selected\", only the shown task done); a task taken meanwhile is caught and stays with its taker; On = Firm lists the firm task and On = Cases none of them; focus after Take it stays in the list; an unknown filter in the address is ignored; fail: the hidden Low task stays open",
+    barAfterFilter === 0 && countAfter === "1 selected" && lowStill === "OPEN" && urgentDone === "COMPLETED" && tookIt.status === 200 && /changed since you ticked/.test(caught ?? "") && racedHolder === O
+      && firmRows === 1 && caseRows === 0 && badAddress === 0 && (focusAfterTake === "row" || focusAfterTake === "h1"),
+    { barAfterFilter, countAfter, lowStill, urgentDone, caught, racedHolder, firmRows, caseRows, badAddress, focusAfterTake });
 
   // TK6-5 BR-7
   const W = randomUUID(), cl = randomUUID(), kase = randomUUID(), num = `C-2026-${String(80000 + Math.floor(Math.random() * 9999)).padStart(5, "0")}`;
@@ -172,9 +203,17 @@ try {
   const details = await pr.locator(`[data-task-panel="${another.id}"]`).textContent();
   await pr.locator("[data-task-panel-cancel]").click(); await pr.locator("[data-task-panel-cancel-send]").click();
   const stopped = await pr.getByText("Give a reason for cancelling").count();
+  // Review r1 I3: the server's field refusal (stood in) is said on the reason, not in a top notice.
+  await pr.route(`**/api/platform/tasks/${another.id}/cancel`, (r) => r.fulfill({ status: 422, contentType: "application/problem+json", body: JSON.stringify({ title: "Check the details", status: 422, detail: "Please check the highlighted details.", fields: { reason: "Up to 500 characters" } }) }));
+  await pr.locator("[data-task-panel-why]").fill("x"); await pr.locator("[data-task-panel-cancel-send]").click();
+  await pr.getByText("Up to 500 characters").waitFor({ timeout: 10_000 }).catch(() => undefined);
+  const onField = await pr.getByText("Up to 500 characters").count();
+  const topNotice = await pr.locator("[data-task-panel-error]").count(), maxLen = await pr.locator("[data-task-panel-why]").getAttribute("maxlength");
+  await pr.unroute(`**/api/platform/tasks/${another.id}/cancel`);
   await pr.locator("[data-task-panel-why]").fill("Done by phone (Sample)"); await pr.locator("[data-task-panel-cancel-send]").click(); await said(pr);
-  ok("TK6-7 BR-10: the title opens its side panel with On, Due, Priority and who has it; fail: Cancel with no reason is stopped on the field; with one, the task is cancelled with it",
-    /On.*Due.*Priority.*Assigned to.*Unassigned/.test(details ?? "") && stopped === 1 && sql(`select status || '|' || cancel_reason from plat_task where id = '${another.id}'`) === "CANCELLED|Done by phone (Sample)", { details });
+  const ownerName = sql(`select display_name from platform_staff where actor_id = 'user-R'`);
+  ok("TK6-7 BR-10: the title opens its side panel with On, Due, Priority, who has it and who made it; fail: Cancel with no reason, or a reason the server refuses, is stopped on the field (500 at most); with one, the task is cancelled with it",
+    /On.*Due.*Priority.*Assigned to.*Unassigned/.test(details ?? "") && (details ?? "").includes(`Createdby ${ownerName}, `) && stopped === 1 && onField === 1 && topNotice === 0 && maxLen === "500" && sql(`select status || '|' || cancel_reason from plat_task where id = '${another.id}'`) === "CANCELLED|Done by phone (Sample)", { details, onField, topNotice, maxLen });
 
   // TK6-8 BR-12
   await task(tR, `Badge count ${randomUUID().slice(0, 4)}`);
@@ -182,7 +221,7 @@ try {
   const words = await pt.locator("[data-tasks-badge]").first().getAttribute("data-tasks-badge");
   await po.goto(`${BASE}/home`); await po.locator('[data-account-section="/tasks"]').first().waitFor(); await po.waitForTimeout(800);
   ok("TK6-8 BR-12: the Case Manager's Tasks entry names unassigned tasks and cases in words; fail: the Case Officer (no :assign) has no count",
-    /^\d+\+? unassigned tasks? · \d+ unassigned cases?$/.test(words ?? "") && (await po.locator("[data-tasks-badge]").count()) === 0, { words });
+    /^\d+\+? unassigned tasks?( · \d+ unassigned cases?)?$/.test(words ?? "") && (await po.locator("[data-tasks-badge]").count()) === 0, { words });
 
   // TK6-9 BR-3 (stood in: the server's Restricted rule is check_tk3_task_queues.ts's and check_tk4_task_hosts.ts's)
   const rid = randomUUID();
@@ -190,7 +229,7 @@ try {
     assignee: { id: O, name: nameO, status: "ACTIVE" }, createdBy: "staff:x", createdAt: new Date().toISOString(), hostType: "case", host: "RESTRICTED", context: null, window: "NONE", windowWord: "No due date" };
   await po.route("**/api/platform/tasks/mine**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [restricted], total: 1, next: null, zone: "America/Toronto" }) }));
   await tasksAt(po);
-  const cell = po.locator(`[data-task-row="${rid}"] [data-task-restricted]`);
+  const cell = po.locator(`[data-task-row="${rid}"] td.sm\\:table-cell [data-task-restricted]`);
   const rowText = await po.locator(`[data-task-row="${rid}"]`).textContent(), links = await po.locator(`[data-task-row="${rid}"] a`).count();
   await po.locator(`[data-task-row="${rid}"] [data-task-open]`).click(); await po.locator(`[data-task-panel="${rid}"]`).waitFor();
   const panelDone = await po.locator("[data-task-panel-done]").count(), panelCancel = await po.locator("[data-task-panel-cancel]").count();
@@ -202,7 +241,7 @@ try {
   await po.route("**/api/platform/tasks/mine**", (r) => r.fulfill({ status: 500, contentType: "application/problem+json", body: JSON.stringify({ title: "Server error", status: 500 }) }));
   await tasksAt(po); const failed = await po.getByText("Could not load the tasks.").count(), retry = await po.getByRole("button", { name: "Try again" }).count();
   await po.unroute("**/api/platform/tasks/mine**");
-  const serious: string[] = [], wide: string[] = [];
+  const serious: string[] = [], wide: string[] = [], offscreen: string[] = [];
   for (const w of [375, 1024, 1440]) {
     const p = await tab(tR, w);
     for (const q of ["", "?tab=unassigned", "?tab=cases"]) {
@@ -210,6 +249,9 @@ try {
       const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
       serious.push(...r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${w}${q}: ${v.id}`));
       if (await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) wide.push(`${w}${q}`);
+      // Review r1 I2, break r1 M4 (S7): every row's Done or Take it is inside the screen, no sideways scroll of the table.
+      const out = await p.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-task-done], [data-task-take], [data-case-take]")].filter((b) => { const r = b.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.height < (window.innerWidth < 640 ? 43 : 0); }).length);
+      if (out) offscreen.push(`${w}${q}: ${out}`);
     }
     await p.goto(`${BASE}/home`); await p.locator("[data-needs-you]").waitFor({ timeout: 60_000 }); await p.waitForTimeout(500);
     const r = await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
@@ -219,8 +261,8 @@ try {
   }
   await tasksAt(pr); await pr.locator('[data-tasks-tab="mine"]').focus(); await pr.keyboard.press("ArrowRight");
   const moved2 = await pr.evaluate(() => document.activeElement?.getAttribute("data-tasks-tab"));
-  ok("TK6-10 states and access: a failed list says so with Try again; axe 0 serious on each tab and Home at 375, 1024 and 1440 px with no sideways scroll; the arrow key moves to the next tab",
-    failed === 1 && retry >= 1 && !serious.length && !wide.length && moved2 === "unassigned" && pr.url().includes("tab=unassigned"), { serious, wide, moved2 });
+  ok("TK6-10 states and access: a failed list says so with Try again; axe 0 serious on each tab and Home at 375, 1024 and 1440 px with no sideways scroll and every row's action inside the screen (44 px tall at 375); the arrow key moves to the next tab",
+    failed === 1 && retry >= 1 && !serious.length && !wide.length && !offscreen.length && moved2 === "unassigned" && pr.url().includes("tab=unassigned"), { serious, wide, offscreen, moved2 });
   ok("TK6: no page error", !errs.length, errs);
 } finally {
   await browser.close();
