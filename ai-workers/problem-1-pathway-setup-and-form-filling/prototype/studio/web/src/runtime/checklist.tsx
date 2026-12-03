@@ -175,7 +175,10 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
     handle.current = resumableUpload(f, { door: "STAFF", token: staffToken, meta: { lineId: l.id, version: String(l.version), ...(member.current ? { member: member.current } : {}) }, onState: setUp });
     handle.current.done.then(() => reload(), async (e: Error) => { setUp(null); setError(e.message); if (/changed after you opened it/.test(e.message)) await reload(); }).finally(back);
   };
-  const choose = (m: string | null) => { member.current = m; if (!staffToken()) { setAsked(true); return; } file.current?.click(); };
+  // Review I-2 (WCAG 2.4.3): when the sign-in opens, the menu must not hand focus back to ⋯ (the card takes it).
+  const signingIn = React.useRef(false), signInBox = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => { if (asked && !token) requestAnimationFrame(() => signInBox.current?.querySelector<HTMLElement>("input, button")?.focus()); }, [asked, token]);
+  const choose = (m: string | null) => { member.current = m; if (!staffToken()) { signingIn.current = true; setAsked(true); return; } file.current?.click(); };
   React.useEffect(() => { if (token && asked) { setAsked(false); back(); } }, [token, asked]);   // signed in: focus back on ⋯, Upload again
   const currents = l.documents.filter((d) => d.current), current = currents[0], earlier = l.documents.length - currents.length;
   const item = "flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-surface";
@@ -207,7 +210,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
         {(l.flag_warnings ?? []).map((w) => <p key={w} className="mt-0.5 text-xs font-medium text-text-warn" data-flag-warning>{w}</p>)}
         {up && up.phase !== "failed" ? <p role="status" className="mt-1 text-xs text-text-muted" data-upload-words={up.phase}>{up.phase === "done" ? "Uploaded" : up.phase === "uploading" ? `Uploading, ${up.words}` : up.words}</p> : null}
         {error ? <p role="alert" className="mt-1 text-xs text-text-danger" data-line-error>{error}</p> : null}
-        {asked && !token ? <div className="mt-2 rounded-lg border border-border p-3" data-line-sign-in><p className="mb-2 text-xs text-text-muted">Uploads take your firm staff sign-in. Once signed in, choose Upload again.</p><SignInCard embedded focus /></div> : null}</div>
+        {asked && !token ? <div ref={signInBox} className="mt-2 rounded-lg border border-border p-3" data-line-sign-in><p className="mb-2 text-xs text-text-muted">Uploads take your firm staff sign-in. Once signed in, choose Upload again.</p><SignInCard embedded /></div> : null}</div>
       <div className="flex items-start justify-end">
         <input ref={file} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-upload-input
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
@@ -216,7 +219,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
             {/* Review r2: a spinner while the line's request runs, without disabling the button (focus stays on it). */}
             {busy || uploading ? <span className="size-3.5 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent" aria-hidden data-line-busy /> : <MoreHorizontal />}</Button></DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-[220px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
+            <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={(e) => { if (signingIn.current) { signingIn.current = false; e.preventDefault(); } }} className="z-50 min-w-[220px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
               {REQUEST_FROM.includes(l.state) ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void request()} data-action="request">{l.state === "not_requested" ? "Request" : "Request again"}</DropdownMenu.Item> : null}
               {UPLOAD_FROM.includes(l.state) && !l.set ? <DropdownMenu.Item className={item} disabled={busy || uploading} onSelect={() => choose(null)} data-action="upload">Upload a file…</DropdownMenu.Item> : null}
               {UPLOAD_FROM.includes(l.state) && l.set ? l.set.members.map((m) => <DropdownMenu.Item key={m.key} className={item} disabled={busy || uploading} onSelect={() => choose(m.key)} data-action="upload" data-member={m.key}>Upload {m.name}…</DropdownMenu.Item>) : null}
