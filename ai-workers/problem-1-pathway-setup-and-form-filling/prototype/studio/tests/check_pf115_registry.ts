@@ -246,7 +246,7 @@ try {
   sql(`insert into plat_system_role_grant (id, staff_id, role_code) values (gen_random_uuid(), '${OWNER2}', 'platform-owner'); update plat_system_staff set status = 'DEACTIVATED' where id = '${OWNER2}'`);
   const deactivated = await settings.change(ctx, lineFor, "staff.approved_email_domains", { value: ["expatready.net"], expectedVersion: Number(sql(`select max(version) from plat_setting_version where key = 'staff.approved_email_domains'`)), reason: "x" }).then(() => "written", (e) => String((e as any)?.response?.code));
   ok("PF-115 fail (breaker m5): an Owner whose role ended, or who was deactivated, after the guard let the call in is refused inside the transaction (MISSING_PERMISSION, SESSION_REVOKED); nothing written",
-    roleGone === "MISSING_PERMISSION" && deactivated === "SESSION_REVOKED" && !versions("staff.approved_email_domains").includes("expatready.net"), { roleGone, deactivated });
+    roleGone === "MISSING_PERMISSION" && deactivated === "SESSION_REVOKED" && sql(`select count(*) from plat_setting_version where key = 'staff.approved_email_domains' and value ? 'expatready.net'`) === "0", { roleGone, deactivated });
 
   // ------------------------------------------------------- a stale save (STANDARDS §1; Code Review f-7c620fa6)
   const ownerT4 = await tokenOf(OWNER);
