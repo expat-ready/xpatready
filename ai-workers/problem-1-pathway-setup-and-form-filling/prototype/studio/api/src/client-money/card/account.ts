@@ -63,9 +63,9 @@ export class PaymentAccounts {
   private saidNotReady = false;
   constructor(private readonly db: PrismaClient, private readonly ports: AccountPorts) {}
 
-  private ready(why = this.ports.notReady) {
-    if (!why) return;
-    if (!this.saidNotReady) { this.saidNotReady = true; logPort.warn("payment_account_not_set_up", { why }); }   // once per process (round 2 n3)
+  private ready(reason = this.ports.notReady) {
+    if (!reason) return;
+    if (!this.saidNotReady) { this.saidNotReady = true; logPort.warn("payment_account_not_set_up", { why: reason }); }   // once per process (round 2 n3)
     throw problem(503, "PAYMENT_ACCOUNT_NOT_SET_UP", "Card payments are not set up here", "Card payments are not set up on this server yet. Nothing was changed.");
   }
   private lock(tx: Tx, firmId: string) { return tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`money_payment_account:${firmId}`}))`; }

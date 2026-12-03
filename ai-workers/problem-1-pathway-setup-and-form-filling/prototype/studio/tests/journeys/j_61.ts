@@ -228,7 +228,9 @@ try {
 
   // ---------------------------------------------------------------------------------------------- W6 it works once: the used link, same browser
   const signedNow = requestOf(ra.id).split("|")[3] ?? "";   // the client signer's signed_at, "" when none (or no request)
-  const mailsBefore = (await inbox(A.email)).length;
+  // Only signing codes count (FO-7c2b part 2 review): W5's card receipt arrives through the outbox at its own time.
+  const codeMails = async () => (await inbox(A.email)).filter((m) => /code/i.test(m.subject) && /\b\d{6}\b/.test(m.body)).length;
+  const mailsBefore = await codeMails();
   if (LINK) { await client.page.goto(LINK); await client.page.waitForLoadState("networkidle").catch(() => undefined); }
   const w6 = await words(client.page);
   const st6 = await door("GET", `/api/public/sign/${TOKEN}`), code6 = await door("POST", `/api/public/sign/${TOKEN}/code`, {}), sess6 = await door("GET", `/api/public/sign/${TOKEN}/session`);
@@ -236,7 +238,7 @@ try {
   ok("J-61 W6 (parts missing: FO-6's door, G2's joining row, FO-7c): the used link, opened again in the same browser, is refused in words (used / signed and paid), with no Sign, no Pay and no card form",
     signedNow !== "" && paid && REFUSED.test(w6) && formsLeft === 0, { page: w6.slice(0, 200), formsLeft, signed: signedNow !== "", paid });
   ok("J-61 W6 (part missing: FO-6's door): on the API the used link gives its ended state in words, sends no new code and opens no signing session; no personal data",
-    signedNow !== "" && st6.status < 500 && REFUSED.test(st6.text) && !st6.text.includes(A.given) && !st6.text.includes(A.email) && code6.status >= 400 && sess6.status >= 400 && (await inbox(A.email)).length === mailsBefore,
+    signedNow !== "" && st6.status < 500 && REFUSED.test(st6.text) && !st6.text.includes(A.given) && !st6.text.includes(A.email) && code6.status >= 400 && sess6.status >= 400 && (await codeMails()) === mailsBefore,
     { state: brief(st6), code: code6.status, session: sess6.status });
 
   // ---------------------------------------------------------------------------------------------- W7 forwarded after use: a fresh browser
@@ -248,7 +250,7 @@ try {
     signedNow !== "" && paid && REFUSED.test(w7) && !w7.includes(A.given) && (await fwd.page.getByRole("button", { name: /^(sign|pay)/i }).count()) === 0 && (await fwd.page.locator("input[autocomplete='cc-number']").count()) === 0,
     { page: w7.slice(0, 200) });
   ok("J-61 W7 (part missing: FO-6's door): on the API the forwarded used link is refused the same way: no code is sent, consent is refused",
-    signedNow !== "" && REFUSED.test(st7.text) && code7.status >= 400 && cons7.status >= 400 && (await inbox(A.email)).length === mailsBefore, { state: brief(st7), code: code7.status, consent: cons7.status });
+    signedNow !== "" && REFUSED.test(st7.text) && code7.status >= 400 && cons7.status >= 400 && (await codeMails()) === mailsBefore, { state: brief(st7), code: code7.status, consent: cons7.status });
   await fwd.ctx.close();
 
   // ---------------------------------------------------------------------------------------------- W8 and expires
