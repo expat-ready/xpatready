@@ -527,7 +527,10 @@ export class Runtime {
       const already = now.filter((p) => p.role === b.role).length;
       if (limit!.max !== undefined && already >= limit!.max) fail(`The release allows at most ${limit!.max} ${(limit!.label ?? b.role).toLowerCase()} on a case; this case has ${already}.`, HttpStatus.UNPROCESSABLE_ENTITY);
       const principal = c.participants.find((p) => p.role === "principal")!;
-      const party = await tx.party.create({ data: { workspaceId, firmId: c.firmId, profile: { create: { workspaceId, displayName: b.displayName } } } });
+      // CS-W2 cases 3b: the principal's firm, which is the case's; a principal the backfill left with no firm (one found on
+      // two firms' cases) gives none, so the relationship's two ends stay of one firm (review f-77b72dcf).
+      const { firmId: principalFirm } = (await tx.party.findUnique({ where: { id: principal.subject.partyId }, select: { firmId: true } }))!;
+      const party = await tx.party.create({ data: { workspaceId, firmId: principalFirm, profile: { create: { workspaceId, displayName: b.displayName } } } });
       await tx.partyRelationship.create({ data: { workspaceId, fromPartyId: principal.subject.partyId, toPartyId: party.id, relationshipType: RELATIONSHIP[b.role] ?? b.role.toUpperCase() } });
       const s = await tx.answerSubject.create({ data: { workspaceId, partyId: party.id, subjectKind: b.role, label: b.displayName } });
       await tx.caseParticipant.create({ data: { workspaceId, caseId, subjectId: s.id, role: b.role, applies: b.applies, order: Math.max(...now.map((p) => p.order)) + 1, idempotencyKey: key ?? null, idempotencyFingerprint: key ? fingerprint : null } });

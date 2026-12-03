@@ -15,7 +15,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { FAMILY, needVisitorVisa, openCase, sql as copySql } from "../acceptance/lib/m3.ts";
+import { FAMILY, call, needVisitorVisa, openCase, sql as copySql } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
@@ -220,4 +220,17 @@ const off = [
   `case_milestone=${of(`select count(*) from case_milestone x join runtime_case k on k.id = x.case_id where x.firm_id is distinct from k.firm_id`)}`,
 ];
 ok("CS-W2 W3 fail: no profile, relationship, decision or milestone on the copy is of a firm other than its parent's", off.every((x) => x.endsWith("=0")), off);
+
+// Code Review f-77b72dcf: a case whose principal the backfill left with no firm (one found on two firms' cases; made here by
+// emptying it as the owner, guards set aside) still takes a new person, and the relationship's two ends stay of one firm.
+const legacy = await openCase(vv, FAMILY.filter((p) => p.role === "principal"));
+const pp = copySql(`select s.party_id from case_participant p join answer_subject s on s.id = p.subject_id where p.case_id = '${legacy.id}' and p.role = 'principal'`);
+const guards = (on: boolean) => ["party", "party_profile", "party_relationship"].map((t) => `alter table ${t} ${on ? "enable always" : "disable"} trigger case_cases_firm_fixed;`).join(" ");
+const emptyErr = ((q: string) => { try { execFileSync(join(BIN, "psql"), [`postgresql://xr_studio@${HOST}/${process.argv[3] ?? "xr_studio_accept"}`, "-X", "-v", "ON_ERROR_STOP=1", "-Atc", q], { stdio: ["ignore", "pipe", "pipe"] }); return ""; } catch (e) { return String((e as { stderr?: Buffer }).stderr ?? e); } })(`begin; ${guards(false)} update party_profile set firm_id = null where party_id = '${pp}';
+  update party_relationship set firm_id = null where '${pp}' in (from_party_id, to_party_id); update party set firm_id = null where id = '${pp}'; set constraints all immediate; ${guards(true)} commit;`);
+const emptied = emptyErr || copySql(`select coalesce(firm_id::text, '-') from party where id = '${pp}'`);
+const added = await call("POST", `/runtime/cases/${legacy.id}/people`, { role: "spouse_or_partner", displayName: "Sample Spouse Legacy" }, legacy.officer);
+const legacyRel = of(`select count(*) || ':' || count(*) filter (where x.firm_id is null and q.firm_id is null) from party_relationship x join party q on q.id = x.to_party_id where x.from_party_id = '${pp}'`);
+ok("CS-W2 W3 pass (review f-77b72dcf): adding a person to a case whose principal has no firm still works (201), and the new person and the relationship follow the principal (no firm), never two firms",
+  emptied === "-" && added.status === 201 && legacyRel === "1:1", { emptied, status: added.status, legacyRel, body: added.status === 201 ? undefined : added.body });
 process.exit(summary() ? 1 : 0);
