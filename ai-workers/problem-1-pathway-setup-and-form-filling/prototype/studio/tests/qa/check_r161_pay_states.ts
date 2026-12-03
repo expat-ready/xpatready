@@ -11,7 +11,8 @@
 //   S7 expired while due → EXPIRED page; Pay refused LINK_EXPIRED.
 //   S8 another firm's (forged) token and a malformed token → the one generic 404.
 //   S9 two Pay clicks at once → the same answer twice, nothing written twice.
-//   S10 unbound link, two invoices due, the oldest paid by hand → what the link offers next (FO-6j judgement call 4).
+//   S10 two invoices due, the oldest paid by hand → the link answers USED, never the next invoice (QA-816: bound on its
+//       first TO_PAY answer, #4662).
 // Not walkable on a copy (said): a card payment recorded from the processor's event — FO-7c part 2b (row FO-7c2b), not on
 // main; j_61 W5. Sample values; US$0, no model call, no processor or vendor call. Screenshots to argv[4] (optional).
 //   zsh studio/tools/isolated.sh qa_c61p 4474 start --ttl 30 PLATFORM_IDENTITY=local && trap '…stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/qa/check_r161_pay_states.ts 4474 xr_studio_qa_c61p <shots dir>
@@ -115,10 +116,12 @@ try {
   ok("R1.61 S3: the page shows no personal data and no card form", nobody(w3, "p") && (await g3.locator("input[autocomplete='cc-number']").count()) === 0);
   await shot(g3, "s3-to-pay");
   const a3 = audits(), p3 = await pay(T3, I3.number);
-  ok("R1.61 S3 fail: with no card on this copy the Pay API refuses in words (409 CARD_NOT_OFFERED) with the firm's offline details, and binds nothing",
-    p3.status === 409 && p3.body?.code === "CARD_NOT_OFFERED" && sql(`select count(*) from money_invoice where id = '${I3.id}' and (signing_signer_id is not null or pay_link_token_hash is not null)`) === "0" && audits() === a3, p3.text.slice(0, 400));
-  const pw = await pay(T3, "INV-9999");
-  ok("R1.61 S3 fail: Pay naming another invoice number than the page showed is refused, nothing bound", pw.status >= 400 && pw.status < 500 && sql(`select count(*) from money_invoice where id = '${I3.id}' and signing_signer_id is not null`) === "0", pw.text.slice(0, 300));
+  const bound3 = sql(`select count(*) from money_invoice where id = '${I3.id}' and signing_signer_id = (select id from fo_signer where link_token_sha256 = '${sha(T3)}')`);
+  ok("R1.61 S3 (QA-816, #4662): the link's first TO_PAY answer bound the invoice to this link", bound3 === "1", bound3);
+  ok("R1.61 S3 fail: with no card on this copy the Pay API refuses in words (409 CARD_NOT_OFFERED) with the firm's offline details, and the Pay writes nothing (no pay link handed out, no audit line)",
+    p3.status === 409 && p3.body?.code === "CARD_NOT_OFFERED" && !p3.text.includes("/money/pay/") && audits() === a3, p3.text.slice(0, 400));
+  const aw = audits(), pw = await pay(T3, "INV-9999");
+  ok("R1.61 S3 fail: Pay naming another invoice number than the page showed is refused, nothing written", pw.status >= 400 && pw.status < 500 && audits() === aw && sql(`select count(*) from money_invoice where person_id = '${P3}' and signing_signer_id is not null`) === "1", pw.text.slice(0, 300));
   await g3.getByRole("button", { name: /^pay/i }).click(); await g3.locator("[data-pay-offline]").waitFor({ timeout: 10_000 }).catch(() => undefined);
   const w3b = await words(g3);
   ok("R1.61 S3: pressing Pay shows the firm's offline words with the invoice as reference", w3b.includes(`Reference: ${I3.number}`), w3b.slice(0, 300));
@@ -165,8 +168,8 @@ try {
   // S10 unbound link, two invoices, the oldest paid by hand
   const P10 = person("t"), I10a = await invoice(P10, 7000), I10b = await invoice(P10, 9000), T10 = link(P10, true);
   const before10 = await door(T10); await payByHand(I10a.id, 7000); const after10 = await door(T10);
-  console.log(`INFO  R1.61 S10: unbound link, oldest invoice ${I10a.number} offered first (${before10.body?.number ?? before10.body?.state}); after it was paid by hand the link answers ${after10.body?.state} ${after10.body?.number ?? ""} (second invoice ${I10b.number}; FO-6j judgement call 4: the link moves to the next invoice when it was never bound)`);
-  ok("R1.61 S10: the unbound link first offers the oldest invoice due", before10.body?.state === "TO_PAY" && (before10.body?.number === I10a.number || before10.text.includes(I10a.number)), before10.text.slice(0, 300));
+  ok("R1.61 S10: the link first offers the oldest invoice due", before10.body?.state === "TO_PAY" && before10.text.includes(I10a.number), before10.text.slice(0, 300));
+  ok("R1.61 S10 fail (QA-816): once that invoice is paid by hand the link answers USED and never offers the next invoice", after10.body?.state === "USED" && !after10.text.includes(I10b.number), after10.text.slice(0, 300));
 
   ok("R1.61: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 } finally { await browser.close(); }
