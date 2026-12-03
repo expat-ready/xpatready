@@ -20,9 +20,10 @@ export const MIN_TASKS = 2;
 export const NO_DOMAIN = "none";
 /** An ACM certificate ARN in ca-central-1, nothing else (xr:certArn). */
 export const CERT_ARN_PATTERN = /^arn:aws:acm:ca-central-1:[0-9]{12}:certificate\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** PF-8b F3: the service's task count, `-c xr:serviceTasks=0|2` (default 2). 0 for a first deploy, before the secrets hold
- *  values: tasks started on placeholder secrets crash, trip the circuit breaker, and the rollback leaves retained names. */
-export const SERVICE_TASK_CHOICES = [0, MIN_TASKS] as const;
+/** PF-8b F3: the service's task count, `-c xr:serviceTasks=0|1|2` (default 2). 0 for a first deploy, before the secrets hold
+ *  values: tasks started on placeholder secrets crash, trip the circuit breaker, and the rollback leaves retained names.
+ *  1: staging with one app copy (the founder's choice, Lead 7, 3 Dec; R1.1), to halve its task cost. Production: 2 only. */
+export const SERVICE_TASK_CHOICES = [0, 1, MIN_TASKS] as const;
 /** A domain (`xr:domain`): lower-case DNS labels, two or more, a letters-only last one; or exactly NO_DOMAIN. A near miss
  *  (`None`, `none.`) is refused rather than built as a zone that can never validate (break 3). */
 export const DOMAIN_PATTERN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -67,7 +68,7 @@ export interface AppServiceProps {
   edge?: string;
   /** Edge mode: the CloudFront origin-facing managed prefix list's id (xr:cfPrefixList), required there, refused otherwise. */
   cfPrefixList?: string;
-  /** The service's task count (xr:serviceTasks): 0 or 2, default 2. */
+  /** The service's task count (xr:serviceTasks): 0, 1 (staging only) or 2, default 2. */
   serviceTasks?: string | number;
   /** PF-23c's app log group (`/xr/<stage>/app`): both containers send stdout and stderr here (PF-8b F1). Required, so a
    *  service can never be built that logs nowhere. */
@@ -100,7 +101,7 @@ export class AppService extends Construct {
       throw new Error(noDomain ? "xr:domain=none needs -c xr:certArn=<the imported certificate's ACM ARN in ca-central-1> (bin/self-signed-cert.sh prints it)" : "xr:certArn is for xr:domain=none only (a domain stack issues its own certificate)");
     const rawTasks = props.serviceTasks ?? MIN_TASKS, tasks = Number(rawTasks);
     if (!(typeof rawTasks === "number" || (typeof rawTasks === "string" && /^[0-9]$/.test(rawTasks))) || !(SERVICE_TASK_CHOICES as readonly number[]).includes(tasks)) throw new Error(`xr:serviceTasks must be ${SERVICE_TASK_CHOICES.join(" or ")} (default ${MIN_TASKS})`);
-    if (tasks === 0 && stage === "production") throw new Error("xr:serviceTasks=0 is for staging only: production always runs two tasks");
+    if (tasks < MIN_TASKS && stage === "production") throw new Error(`xr:serviceTasks=${tasks} is for staging only: production always runs ${MIN_TASKS} tasks`);
     const base = props.domain ?? DEFAULT_DOMAIN;
     const domain = stage === "production" ? base : `staging.${base}`;
     // Lead 13 ruling (3): staging runs as `test`, which PF-24's loader holds to test-mode Stripe keys (a live key refused)
@@ -256,8 +257,8 @@ export class AppService extends Construct {
     this.service = new ecs.FargateService(this, "Service", {
       cluster: new ecs.Cluster(this, "Cluster", { vpc, containerInsightsV2: ecs.ContainerInsights.ENABLED }),
       taskDefinition: this.task,
-      desiredCount: tasks, // F3: 0 for a first deploy before the secrets hold values, else 2
-      minHealthyPercent: 100, // Sample: never below two serving tasks during a deploy
+      desiredCount: tasks, // F3: 0 for a first deploy before the secrets hold values; staging may run 1; else 2
+      minHealthyPercent: 100, // Sample: never below the desired count during a deploy (2; staging may run 1)
       maxHealthyPercent: 200,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
       securityGroups: [svcSg],

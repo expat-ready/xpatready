@@ -388,7 +388,24 @@ test("PF-8b F3 xr:serviceTasks: default 2; 0 for staging's first deploy (either 
   assert.equal(desired(zeroApp.find((x) => x.name === "xr-production")!.template), 2); // break 2: never 0 on production
   assert.equal(desired(zeroApp.find((x) => x.name === "xr-staging")!.template), 0);
   assert.throws(() => new AppService(new Stack(), "X", { stage: "production", serviceTasks: 0 } as never), /xr:serviceTasks=0 is for staging only/);
-  for (const bad of ["1", "3", "-1", "two", "", " 0", "2.0", "02", [0], [2], true]) assert.throws(() => buildApp({ context: { "xr:serviceTasks": bad } }), /xr:serviceTasks must be 0 or 2/, JSON.stringify(bad));
+  for (const bad of ["3", "-1", "two", "", " 0", " 1", "1.0", "01", "2.0", "02", [0], [1], [2], true]) assert.throws(() => buildApp({ context: { "xr:serviceTasks": bad } }), /xr:serviceTasks must be 0 or 1 or 2 \(default 2\)/, JSON.stringify(bad));
+});
+
+test("R1.1 staging may run one app copy: xr:serviceTasks=1 is accepted for staging (either mode) and refused for production", () => {
+  for (const one of ["1", 1]) {
+    const domainApp = allStacks(buildApp({ context: { "xr:serviceTasks": one } }).app);
+    assert.equal(desired(domainApp.find((x) => x.name === "xr-staging")!.template), 1, String(one));
+    assert.equal(desired(domainApp.find((x) => x.name === "xr-production")!.template), 2, String(one)); // production ignores staging's context
+    assert.equal(desired(ndApp({ "xr:serviceTasks": one }).find((x) => x.name === "xr-staging")!.template), 1, String(one));
+  }
+  assert.ok(spreadFindings(allStacks(buildApp({ context: { "xr:serviceTasks": "1" } }).app).find((x) => x.name === "xr-staging")!.template).length > 0);
+  // Copilot on #4774: a one-task rollout never drops to zero: the new copy starts beside the old one, and a failed one rolls back
+  for (const t of [allStacks(buildApp({ context: { "xr:serviceTasks": "1" } }).app).find((x) => x.name === "xr-staging")!.template, ndApp({ "xr:serviceTasks": "1" }).find((x) => x.name === "xr-staging")!.template]) {
+    const dc = of(t, "AWS::ECS::Service")[0][1].Properties!.DeploymentConfiguration as Record<string, unknown>;
+    assert.equal(dc?.MinimumHealthyPercent, 100); assert.equal(dc?.MaximumPercent, 200);
+    assert.deepEqual(dc?.DeploymentCircuitBreaker, { Enable: true, Rollback: true });
+  } // the two-task rule still names it: one copy is a deliberate staging setting
+  for (const one of [1, "1"]) assert.throws(() => new AppService(new Stack(), "X", { stage: "production", serviceTasks: one } as never), /xr:serviceTasks=1 is for staging only: production always runs 2 tasks/, String(one));
 });
 
 test("PF-8b F3 xr:domain: a lower-case domain or exactly none; a near miss is refused, never built as a zone that cannot validate", () => {
