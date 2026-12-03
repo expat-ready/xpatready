@@ -25,7 +25,8 @@ export function OnCell({ task }: { task: Task }) {
 
 const focusOn = (sel: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(sel)?.focus());
 
-export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, returnFocus }: { task: Task | null; me: string; keys: readonly string[]; zone: string; onClose: () => void;
+export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, onEdit, returnFocus }: { task: Task | null; me: string; keys: readonly string[]; zone: string; onClose: () => void;
+  /** Part p5 (BR-8): Edit… (title, due, priority, category, details) in the Add a task form; drawn for `:edit` on an open task. */ onEdit?: (t: Task) => void;
   /** Break r2 m3: after a 409, read the task again in place. */ onReload: () => Promise<void>;
   onChanged: (said?: string) => void; returnFocus?: () => HTMLElement | null }) {
   const a = task ? actionsFor(keys, me, task) : null;
@@ -56,6 +57,7 @@ export function TaskPanel({ task, me, keys, zone, onClose, onChanged, onReload, 
     <Panel open onOpenChange={(o) => { if (!o) onClose(); }} title={task.title} returnFocus={returnFocus} badge={<span className="text-xs text-text-muted">{STATUS_WORDS[task.status] ?? task.status}</span>}
       footer={<><Button variant="ghost" onClick={onClose}>Close</Button><span className="flex flex-wrap gap-2">
         {a.take ? <Button busy={busy === "take"} onClick={() => void run("take", () => change(task, "take"), "You have this task now.")} data-task-panel-take>{COPY.take}</Button> : null}
+        {onEdit && a.cancel ? <Button variant="outline" onClick={() => onEdit(task)} data-task-panel-edit>Edit…</Button> : null}
         {a.reopen ? <Button variant="outline" busy={busy === "reopen"} onClick={() => void run("reopen", () => change(task, "reopen"), "Task reopened.")}>{COPY.reopen}</Button> : null}
         {a.done ? <Button variant={a.take ? "outline" : undefined} busy={busy === "done"} onClick={() => void run("done", () => change(task, "complete"), "Task done.")} data-task-panel-done>{COPY.done}</Button> : null}
       </span></>}>

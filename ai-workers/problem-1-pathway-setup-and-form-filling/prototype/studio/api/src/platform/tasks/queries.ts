@@ -7,10 +7,10 @@
 // An Unassigned task is listed only when its host is visible to the reader (AG-13-62 SA6-D6(a)).
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { firmScope } from "../firm-scope.ts";
+import { firmScope, notInFirm } from "../firm-scope.ts";
 import { forbidden, type StaffContext } from "../identity/keys.ts";
 import { KEY, maker, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
-import { HOST_TYPES, type HostView } from "./hosts.ts";
+import { CONTEXT_TYPES, HOST_TYPES, refKey, type HostView } from "./hosts.ts";
 import { receivers } from "./handover.ts";
 import { edgesAt, rangeOf, windowOf, WINDOW_WORDS, WINDOWS, type Edges, type Window } from "./windows.ts";
 
@@ -38,6 +38,13 @@ const Filters = {
 };
 export const MineQuery = z.strictObject({ who: z.enum(["to", "by"]).optional(), ...Filters });
 export const UnassignedQuery = z.strictObject({ priority: Filters.priority, window: Filters.window, hostType: Filters.hostType, hostId: Filters.hostId, limit: Filters.limit, cursor: Filters.cursor });
+/** PF-29f part p5 (BR-9): one record (a host and, for a person, the lead or prospect it is open as). */
+export const OnQuery = z.strictObject({ type: z.enum(HOST_TYPES).exclude(["firm"]), id: z.string().regex(UUID, "A record id").transform((s) => s.toLowerCase()),
+  contextType: z.enum(CONTEXT_TYPES).optional(), contextId: z.string().regex(UUID, "A record id").transform((s) => s.toLowerCase()).optional() })
+  .refine((q) => !q.contextType === !q.contextId, "A context names its type and id together");
+/** At most this many tasks on one record; past it `more` says so. */
+const ON_CAP = 200;
+export type OnRecord = { record: Pick<HostView, "label" | "zone">; items: QueueItem[]; more: boolean; zone: string };
 type Common = { status?: string[]; priority?: string[]; window?: Window[]; hostType?: string; hostId?: string };
 
 export type QueueItem = TaskView & { window: Window; windowWord: string };
@@ -159,6 +166,26 @@ export class TaskQueries {
     const rest = first.length < HOME_CAP ? await this.deps.db.platTask.findMany({ where: { AND: [base, { priority: { not: "URGENT" } }, { dueAt: { gte: e.now } }] }, orderBy: ORDER, take: HOME_CAP - first.length }) : [];
     const total = await this.deps.db.platTask.count({ where: base });
     return { items: (await this.tasks.views(s, [...first, ...rest])).map((v) => this.item(v, e)), total, next: null, zone };
+  }
+
+  /** GET on (PF-29f part p5, BR-9): the tasks on one record this reader may read, open first (due first, no date last),
+   *  then done and cancelled; at most 200 with `more`. The record must be one the reader can see now, else 404 (a hidden
+   *  record is never confirmed). A lead lists its own tasks; a prospect every task on its person (the lead-time ones
+   *  included: each names its own context); a case or a client every task on it. */
+  async on(s: StaffContext, query: unknown): Promise<OnRecord> {
+    const q = parse(OnQuery, query);
+    const ref = { id: q.id, contextType: q.contextType ?? null, contextId: q.contextId ?? null };
+    const host = (await this.deps.hosts.see(s, [{ type: q.type, ...ref }], this.deps.db)).get(`${q.type}|${refKey(ref)}`);
+    if (!host) return notInFirm("record");
+    const zone = await this.tasks.readerZone(s), e = edgesAt(this.now(), zone);
+    const base: Prisma.PlatTaskWhereInput[] = [{ hostType: q.type, hostId: q.id, archivedAt: null }, ...(q.contextType === "LEAD" ? [{ contextType: "LEAD", contextId: q.contextId }] : [])];
+    const read = (open: boolean, take: number) => this.deps.db.platTask.findMany({
+      where: firmScope(s.firmId, { AND: [...base, { status: open ? { in: [...OPEN_STATUSES] } : { notIn: [...OPEN_STATUSES] } }] }) as Prisma.PlatTaskWhereInput,
+      orderBy: open ? ORDER : [{ updatedAt: "desc" }, { id: "asc" }], take });
+    const open = await read(true, ON_CAP + 1), closed = open.length > ON_CAP ? [] : await read(false, ON_CAP + 1 - open.length);
+    const rows = [...open, ...closed], more = rows.length > ON_CAP;
+    const items = (await this.tasks.views(s, rows.slice(0, ON_CAP))).map((v) => this.item(v, e));
+    return { record: { label: host.label, zone: host.zone }, items, more, zone };
   }
 
   /** GET people (PF-29f p4, BR-8): whom a task may be given to, for the Assign… and Reassign… pickers: active staff of

@@ -92,3 +92,35 @@ export const COPY = {
   changed: "This task changed. Reload to see it.", nothingChanged: "Nothing changed",
   homeHeading: "My Tasks", seeAll: "see all",
 } as const;
+
+// ------------------------------------------------------------------ part p5 (BR-9): the Tasks panel on a record and Add a task
+/** A record a task is on: a person open as a lead or prospect, a case or a client (PF-29b's host). */
+export type Record0 = { type: "fo_person" | "case" | "case_client"; id: string; contextType?: "LEAD" | "PROSPECT" | "CASE"; contextId?: string };
+export const OnRecord = z.object({ record: z.object({ label: z.string(), zone: z.string().nullable() }), items: z.array(Task), more: z.boolean(), zone: Zone });
+export type OnRecord = z.infer<typeof OnRecord>;
+export const CATEGORY_SUGGESTIONS = ["Client request", "Call"] as const;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+/** UXL-13: a due date typed as "2026-11-22", "22 Nov", "22 Nov 2026", "Nov 22" or "22/11/2026" → "2026-11-22"; a day and
+ *  month without a year is the next one on or after `today` (a date in `today`'s calendar, "YYYY-MM-DD"). Null when it is no
+ *  real date between 2000 and 2100. */
+export function parseDay(text: string, today: string): string | null {
+  const t = text.trim().toLowerCase().replace(/,/g, " ").replace(/\s+/g, " ");
+  if (!t) return null;
+  let y: number | null = null, m: number | null = null, d: number | null = null;
+  let r = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  if (r) { y = +r[1]!; m = +r[2]!; d = +r[3]!; }
+  else if ((r = /^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/.exec(t))) { d = +r[1]!; m = +r[2]!; y = +r[3]!; }
+  else if ((r = /^(\d{1,2}) ([a-z]{3})[a-z]*\.?(?: (\d{4}))?$/.exec(t))) { d = +r[1]!; m = MONTHS.indexOf(r[2]!) + 1; y = r[3] ? +r[3] : null; }
+  else if ((r = /^([a-z]{3})[a-z]*\.? (\d{1,2})(?: (\d{4}))?$/.exec(t))) { m = MONTHS.indexOf(r[1]!) + 1; d = +r[2]!; y = r[3] ? +r[3] : null; }
+  if (!m || !d) return null;
+  const iso = (yy: number) => `${yy}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const real = (yy: number) => { const x = new Date(Date.UTC(yy, m! - 1, d!)); return x.getUTCFullYear() === yy && x.getUTCMonth() === m! - 1 && x.getUTCDate() === d && yy >= 2000 && yy <= 2100; };
+  if (y === null) { const ty = +today.slice(0, 4); y = iso(ty) >= today ? ty : ty + 1; if (!real(y) && real(y + 1)) y += 1; }
+  return real(y) ? iso(y) : null;
+}
+/** A day as people read it: "Sun 22 Nov 2026". */
+export const dayWords = (iso: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
+/** Today's date in a zone, "YYYY-MM-DD". */
+export const todayIn = (zone: string, now = new Date()) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: zone }).format(now);
+/** The record panel's order (BR-9): open first (as the server sends), then done and cancelled, folded. */
+export const splitOpen = (items: readonly Task[]) => ({ open: items.filter((t) => t.status === "OPEN" || t.status === "IN_PROGRESS"), closed: items.filter((t) => t.status !== "OPEN" && t.status !== "IN_PROGRESS") });

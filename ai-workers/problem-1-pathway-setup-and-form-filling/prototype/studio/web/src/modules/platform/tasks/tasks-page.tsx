@@ -14,6 +14,7 @@ import { PlatformFrame, usePlatformStaff } from "../frame";
 import { staffApi, StaffApiError } from "../session";
 import { actionsFor, CaseQueue, Task, COPY, countOf, dueWords, isCaseItem, KEYS, Page, PRIORITIES, PRIORITY_WORDS, STATUS_WORDS, tabsFor, zoneName, type CaseItem, type Tab } from "./contract";
 import { change, OnCell, peopleQuery, refusal, TaskPanel } from "./task-panel";
+import { AddTaskDialog } from "./add-task-dialog";
 
 const TAB_WORDS: Record<Tab, string> = { mine: COPY.mine, unassigned: COPY.unassigned, cases: COPY.cases };
 const BIG = "min-h-11 lg:min-h-8";   // S7, UXL-09: 44 px targets at phone width
@@ -162,6 +163,7 @@ function TasksBody() {
   // Review r1 nit 7: every tab counts its whole list (no filter), the active one too.
   const counts = { mine: useCount("mine", true), unassigned: useCount("unassigned", tabs.includes("unassigned")) };
   const casesCount = useQuery({ queryKey: ["pf", "tasks", "cases"], enabled: tabs.includes("cases"), queryFn: async () => CaseQueue.parse(await staffApi("/platform/cases/unassigned")) });
+  const [editing, setEditing] = React.useState<Task | null>(null);
   const [open, setOpen] = React.useState<Task | null>(null), opener = React.useRef<HTMLElement | null>(null);
   const [said, setSaid] = React.useState<{ tone: "ok" | "warn"; words: string } | null>(null), [busy, setBusy] = React.useState<string | null>(null);
   // Ticked tasks with the version ticked (review r1 I1, break r1 B1/M1): only rows still listed count, and a changed one is caught before bulk.
@@ -250,8 +252,12 @@ function TasksBody() {
         </>}
       </div>
       <TaskPanel key={`${open?.id ?? "none"}:${open?.version ?? 0}`} task={open}
+        onEdit={(t) => { setOpen(null); setEditing(t); }}
         onReload={async () => { if (!open) return; try { setOpen(Task.parse(await staffApi(`/platform/tasks/${encodeURIComponent(open.id)}`))); } catch { setOpen(null); } refresh(); }} me={me.staffId} keys={keys} zone={zone} onClose={() => setOpen(null)} returnFocus={() => opener.current?.isConnected ? opener.current : document.querySelector<HTMLElement>("[data-tasks-page] h1")}
         onChanged={(w) => { if (w) { setSaid({ tone: "ok", words: w }); if (open) focusAfter.current = { id: open.id, index: tasks.findIndex((x) => x.id === open.id) }; } refresh(); }} />
+      {editing ? <AddTaskDialog open task={editing} zone={editing.dueZone ?? zone} me={me.staffId} keys={keys} onClose={() => setEditing(null)}
+        returnFocus={() => document.querySelector<HTMLElement>(`[data-task-row="${CSS.escape(editing.id)}"] [data-task-open]`) ?? h1.current}
+        onSaved={(t, w) => { setEditing(null); setSaid({ tone: "ok", words: w }); focusAfter.current = { id: t.id, index: tasks.findIndex((x) => x.id === t.id) }; refresh(); }} /> : null}
     </div>
   );
 }
