@@ -1,6 +1,6 @@
 // PF-8r (map row 14, first half; NFR5-04 "quarterly restore drill … with recorded evidence"; P-586): runs
 // tools/restore-drill.sh four times on deploy/compose.test.yml's pinned PostgreSQL (a pass, then its three fail cases) and
-// checks its evidence file, its log and the runbook (plus DW7, Lead B's condition: a lost index and policy are caught). Needs docker and the image studio-skeleton:test, so run-suites.sh
+// checks its evidence file, its log and the runbook (plus DW7, Lead B's condition: a lost index and policy are caught; and DW8, AUD-1c: a changed audit line is caught, in DW7's run). Needs docker and the image studio-skeleton:test, so run-suites.sh
 // skips it (SKIP list) and the nightly workflow's job "restore-drill" runs it. Live AI off, no model call (US$0).
 //   docker compose -f studio/deploy/compose.test.yml build && tsx studio/tests/check_pf8r_restore.ts
 import { spawnSync } from "node:child_process";
@@ -27,10 +27,10 @@ const res = (ev: Evidence | null, check: string) => ev?.checks.find((c) => c.che
 
 // DW1, DW4: today's main.
 const p = drill("dw1-pass", []);
-const steps = ["source", "dump", "restore", "migrate status", "migrate diff", "rows", "app and smoke"];
-ok("PF-8r DW1 pass: the drill passes on today's main: every check PASS, the audit step SKIP in words, and it writes the evidence file",
-  p.status === 0 && !!p.ev && p.ev.result === "pass" && steps.every((s) => res(p.ev, s) === "PASS") && res(p.ev, "audit chain") === "SKIP"
-  && p.lines.some((l) => /^SKIP  audit chain: AUD-1c's chain verifier is not on main/.test(l)) && !p.lines.some((l) => l.startsWith("FAIL")),
+const steps = ["source", "dump", "restore", "migrate status", "migrate diff", "rows", "app and smoke", "audit chain"];
+ok("PF-8r DW1 pass: the drill passes on today's main: every check PASS (AUD-1c's verifier: every audit chain of the restored copy intact), and it writes the evidence file",
+  p.status === 0 && !!p.ev && p.ev.result === "pass" && steps.every((s) => res(p.ev, s) === "PASS")
+  && p.lines.some((l) => /^PASS {2}audit chain: AUD-1c's verifier on the restored copy: [1-9]\d* chain\(s\), [1-9]\d* line\(s\) intact, none outside a chain$/.test(l)) && !p.lines.some((l) => l.startsWith("FAIL")),
   { status: p.status, checks: p.ev?.checks.map((c) => `${c.check}=${c.result}`) });
 ok("PF-8r DW1 pass: the evidence holds main's sha and every table's counts (platform_*, fo_*, msg_*, module_event and the case tables), each the same in both copies",
   !!p.ev && /^[0-9a-f]{40}$/.test(p.ev.main_sha) && p.ev.tables.length > 20 && p.ev.tables.every((t) => t.ids_match && t.source_rows === t.restored_rows)
@@ -61,12 +61,23 @@ ok("PF-8r DW3 fail: the restored database checked against one extra, never-appli
 
 // DW7 (Lead B's condition on #2014): the drift check catches a real loss. One index and one firm-wall policy dropped in
 // the restored copy after the restore → migrate diff FAILs and names both (prisma sees the index, the catalogue both).
-const d = drill("dw7-lost-index-and-policy", ["--drop-index", "platform_staff_identity_subject_key", "--drop-policy", "msg_template.pf12_platform_read"]);
+// The same run also changes one audit line (DW8, below): one drill run more would not fit the nightly job's 30 minutes.
+const d = drill("dw7-lost-index-and-policy", ["--drop-index", "platform_staff_identity_subject_key", "--drop-policy", "msg_template.pf12_platform_read", "--tamper-audit"]);
 const dl = d.lines.find((l) => l.startsWith("FAIL  migrate diff")) ?? "";
 ok("PF-8r DW7 fail: an index and a firm-wall policy dropped in the restored copy after the restore → the drift check fails and names both",
   d.status === 1 && res(d.ev, "migrate diff") === "FAIL" && /prisma: .*CREATE UNIQUE INDEX "platform_staff_identity_subject_key"/.test(dl)
   && /catalogue: .*only in the source: .*platform_staff_identity_subject_key.*policy msg_template pf12_platform_read/.test(dl)
   && d.lines.findIndex((l) => l.startsWith("PASS  restore")) < d.lines.findIndex((l) => l.startsWith("NOTE  drop")), dl.slice(0, 300));
+
+// DW8 (AUD-1c, R1.97): one sealed audit line changed in the restored copy after the restore (DW7's run) → the audit
+// chain check fails and names that firm (or chain) and the seq; the checks DW7 does not break still pass.
+const t = d;
+const tl = t.lines.find((l) => l.startsWith("FAIL  audit chain")) ?? "";
+const tamperedAt = t.lines.find((l) => l.startsWith("NOTE  tamper"))?.match(/\(chain (\S+), seq (\d+)\)/);
+ok("PF-8r DW8 fail: one audit line's summary changed in the restored copy → the audit chain check fails, naming that firm or chain and the seq",
+  t.status === 1 && res(t.ev, "audit chain") === "FAIL" && !!tamperedAt
+  && tl.includes(`${/^[0-9a-f]{8}-/.test(tamperedAt[1]!) ? "firm" : "chain"} ${tamperedAt[1]} from seq ${tamperedAt[2]} `) && /\(hash\)/.test(tl)
+  && steps.filter((x) => x !== "audit chain" && x !== "migrate diff").every((x) => res(t.ev, x) === "PASS"), { tl: tl.slice(0, 300), tamperedAt: tamperedAt?.[0] });
 
 // DW5: no row values in the evidence files or the logs.
 const firms = JSON.parse(readFileSync(join(studio, "samples", "firms.json"), "utf8")).firms as { name: string; users: { email?: string; name?: string; given_names?: string; family_name?: string; licence?: { number?: string } | null }[] }[];
