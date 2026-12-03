@@ -11,13 +11,18 @@
 --     insert a party before any case, on a migrated copy) has no firm to give, and a party the backfill finds on cases of
 --     two firms (the suites' scratch seeds share one party across both Sample firms) has no one firm. Both stay empty, and
 --     their profiles and relationships follow them (empty). The NOT NULL sweep (CS-W4) closes it once those writers set it.
---   * party_profile and party_relationship fill from the (from-)party (case_cases_party_firm_fill, ALWAYS): an empty
---     firm is filled, a different firm refused (23514), and a row under a party with no firm stays empty (MATCH SIMPLE: the
---     keys then skip it; the session's default is cleared, since no key could hold it).
+--   * party_profile fills from its party, party_relationship from its from-party (case_cases_party_firm_fill, ALWAYS): an
+--     empty firm is filled, a different firm refused (23514). A profile under a party with no firm stays empty (the
+--     session's default is cleared: a profile has one parent, so nothing crosses firms). A relationship's two parties must
+--     be of one firm, also both empty, on insert and when either end is re-pointed (review I1, break M2): a link from a
+--     party with no firm to a party of a firm is refused, never left empty past the keys (which skip an empty firm).
+--   * the three columns are added with no default and the session's default is set after the backfill (break M1): a firm
+--     set on the migrating session would otherwise be written on every existing row, with no parent to contradict it.
 --   * composite keys, ON UPDATE RESTRICT: party_profile -> party; party_relationship's from-party and to-party -> party
 --     (so both ends are of one firm); case_decision and case_milestone -> runtime_case. party gains UNIQUE (id, firm_id).
 --   * a row's firm never changes once written (3a's case_cases_firm_fixed, ALWAYS) on party, party_profile and
---     party_relationship; case_decision and case_milestone already refuse every change.
+--     party_relationship, also from empty to a firm; CS-W4's sweep that fills today's empty parties sets the guard aside in
+--     its own migration (review n3). case_decision and case_milestone already refuse every change.
 --   * case_decision, case_milestone: firm_id NOT NULL as before; the default and case_firm_fill from the case (fires before
 --     their own case_*_insert checks, by name), so an insert may now leave the firm out.
 --   Left for part "keys": case_decision -> filing (filing_id, firm_id).
@@ -35,13 +40,13 @@ ALTER TABLE "case_decision" ALTER COLUMN "firm_id" SET DEFAULT (NULLIF(current_s
 ALTER TABLE "case_milestone" ALTER COLUMN "firm_id" SET DEFAULT (NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid;
 
 -- AlterTable
-ALTER TABLE "party" ADD COLUMN     "firm_id" UUID DEFAULT (NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid;
+ALTER TABLE "party" ADD COLUMN     "firm_id" UUID;
 
 -- AlterTable
-ALTER TABLE "party_profile" ADD COLUMN     "firm_id" UUID DEFAULT (NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid;
+ALTER TABLE "party_profile" ADD COLUMN     "firm_id" UUID;
 
 -- AlterTable
-ALTER TABLE "party_relationship" ADD COLUMN     "firm_id" UUID DEFAULT (NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid;
+ALTER TABLE "party_relationship" ADD COLUMN     "firm_id" UUID;
 
 -- CreateIndex
 CREATE INDEX "party_firm_id_idx" ON "party"("firm_id");
@@ -87,14 +92,32 @@ BEGIN
   END IF;
 END $p3b$;
 
+-- The session's firm as default, only now (break M1: not on the rows that were there before this migration).
+ALTER TABLE "party" ALTER COLUMN "firm_id" SET DEFAULT (NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid;
+ALTER TABLE "party_profile" ALTER COLUMN "firm_id" SET DEFAULT (NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid;
+ALTER TABLE "party_relationship" ALTER COLUMN "firm_id" SET DEFAULT (NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid;
+
 -- The fill from the party (profile: its party; relationship: its from-party), ALWAYS (a replica-mode seed is filled too).
--- Unlike case_firm_fill, a parent with no firm gives the row no firm (the session's default is cleared): the keys skip it
--- (MATCH SIMPLE), where a firm on the row alone would fail the key with Postgres's words.
+-- A profile under a party with no firm gets no firm (the session's default is cleared; it has one parent). A
+-- relationship's two parties must be of one firm (both empty included), on insert and when an end is re-pointed; an
+-- update keeps the row's firm equal to its parties' (the keys skip a row with no firm, so this check is the wall there).
 CREATE FUNCTION case_cases_party_firm_fill() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER
   SET search_path = pg_catalog, public, pg_temp AS $fn$
-DECLARE pf uuid;
+DECLARE pf uuid; tf uuid;
 BEGIN
   SELECT firm_id INTO pf FROM party WHERE id = (to_jsonb(NEW) ->> TG_ARGV[0])::uuid;
+  IF TG_TABLE_NAME = 'party_relationship' THEN
+    SELECT firm_id INTO tf FROM party WHERE id = NEW.to_party_id;
+    IF pf IS DISTINCT FROM tf THEN
+      RAISE EXCEPTION 'case_cases_party_firm_fill: a party_relationship joins two parties of one firm only' USING ERRCODE = '23514';
+    END IF;
+    IF TG_OP = 'UPDATE' THEN
+      IF NEW.firm_id IS DISTINCT FROM pf THEN
+        RAISE EXCEPTION 'case_cases_party_firm_fill: a party_relationship row''s firm must be its party''s firm' USING ERRCODE = '23514';
+      END IF;
+      RETURN NEW;
+    END IF;
+  END IF;
   IF pf IS NULL THEN NEW.firm_id := NULL; RETURN NEW; END IF;
   IF NEW.firm_id IS NULL THEN NEW.firm_id := pf; RETURN NEW; END IF;
   IF NEW.firm_id IS DISTINCT FROM pf THEN
@@ -103,7 +126,7 @@ BEGIN
   RETURN NEW;
 END $fn$;
 CREATE TRIGGER case_cases_party_firm_fill BEFORE INSERT ON "party_profile" FOR EACH ROW EXECUTE FUNCTION case_cases_party_firm_fill('party_id');
-CREATE TRIGGER case_cases_party_firm_fill BEFORE INSERT ON "party_relationship" FOR EACH ROW EXECUTE FUNCTION case_cases_party_firm_fill('from_party_id');
+CREATE TRIGGER case_cases_party_firm_fill BEFORE INSERT OR UPDATE OF from_party_id, to_party_id ON "party_relationship" FOR EACH ROW EXECUTE FUNCTION case_cases_party_firm_fill('from_party_id');
 ALTER TABLE "party_profile" ENABLE ALWAYS TRIGGER case_cases_party_firm_fill;
 ALTER TABLE "party_relationship" ENABLE ALWAYS TRIGGER case_cases_party_firm_fill;
 

@@ -119,6 +119,11 @@ try {
     parties.join(",") === "A,-", parties);
   const under = A.sql(`begin; set local app.firm_id = '${F1}'; delete from party_profile where party_id = '${PO}'; ${prof(PO)} returning coalesce(firm_id::text, '-'); rollback;`).split("\n").pop();
   ok("CS-W2 DW3.2 pass: a profile under a party with no firm stays empty even with a session firm (no key could hold it)", under === "-", under);
+  const empty = [A.err(`begin; set local app.firm_id = '${F2}'; ${rel(PO, P1, F2)}; rollback;`), A.err(`begin; ${rel(PO, P1)}; rollback;`), A.err(`begin; ${rel(P1, PO)}; rollback;`)];
+  ok("CS-W2 DW3.2 fail (review I1): a relationship between a party with no firm and a party of a firm is refused, from either end, named firm or not",
+    empty.every((e) => /case_cases_party_firm_fill: a party_relationship joins two parties of one firm only/.test(e)), empty.map((e) => e.slice(0, 110)));
+  const both = A.sql(`begin; set local app.firm_id = '${F1}'; ${rel(PS, PO)} returning coalesce(firm_id::text, '-'); rollback;`).split("\n").pop();
+  ok("CS-W2 DW3.2 pass: a relationship between two parties with no firm goes in, with no firm (nothing crosses firms)", both === "-", both);
 
   // ---------------------------------------------------------------- DW3.3: each composite key (fill and guards set aside), the fixed firm
   const keyCase = (t: string, fk: string, q: string) => {
@@ -144,6 +149,14 @@ try {
   ];
   ok("CS-W2 DW3.3 fail: a party's, profile's or relationship's firm never changes once written, not even from empty, as xr_app and as owner",
     moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm/.test(e)), moved.map((e) => e.slice(0, 100)));
+  A.sql(`set session_replication_role = origin; ${rel(PS, PO, "", u(850))}`);
+  const repoint = [
+    A.err(`update party_relationship set from_party_id = '${P1}', to_party_id = '${P2}' where id = '${u(850)}'`, "xr_app"),
+    A.err(`update party_relationship set from_party_id = '${P1}', to_party_id = '${P1S}' where id = '${u(850)}'`, "xr_app"),
+    A.err(`update party_relationship set to_party_id = '${P2}' where from_party_id = '${P1}' and firm_id = '${F1}'`, "xr_app"),
+  ];
+  ok("CS-W2 DW3.3 fail (break M2): a relationship cannot be re-pointed across firms, nor an empty one onto parties of a firm (the keys skip an empty firm), as xr_app",
+    repoint.every((e) => /case_cases_party_firm_fill: a party_relationship (joins two parties of one firm only|row's firm must be its party's firm)/.test(e)), repoint.map((e) => e.slice(0, 110)));
   ok("CS-W2 DW3.3 pass: an update that keeps the firm still works (a profile's name changed)", A.err(`begin; update party_profile set display_name = 'Renamed (Sample)' where party_id = '${P1}'; rollback;`, "xr_app") === "");
 
   // ---------------------------------------------------------------- DW3.4: names, rights, ALWAYS
@@ -168,6 +181,19 @@ try {
   const half = B.sql(`select count(*) filter (where firm_id is not null) from party`);
   ok("CS-W2 DW3.1 pass: the stop is one transaction with the backfill: no party was filled", half === "0", half);
 } finally { B.drop(); }
+
+// Break M1: a firm set on the migrating session (here on the database, so every psql session has it) is not written on the
+// rows that were there: the columns are added with no default, and the default is set after the backfill.
+const S = scratch("sess");
+try {
+  S.sql(seed);
+  S.sql(`alter database current_database_placeholder set app.firm_id = '${F2}'`.replace("current_database_placeholder", S.sql("select current_database()")));
+  S.file(join(MIG, NEW, "migration.sql"));
+  const got = S.sql(`select string_agg(coalesce(firm_id::text, '-'), ',' order by id) from party`).split(",").map((f) => f === F1 ? "A" : f === F2 ? "B" : f).join("");
+  ok("CS-W2 DW3.1 fail (break M1): with a firm set on the migrating session, each party still gets its own cases' firm, and the two with none stay empty (A A B - -)", got === "AAB--", got);
+  const after = S.sql(`insert into party (id, workspace_id) values ('${u(860)}', '${W}') returning firm_id`);
+  ok("CS-W2 DW3.1 pass: after the migration the session's firm is the default for a new party", after === F2, after);
+} finally { S.drop(); }
 
 // ------------------------------------------------------------------------------------------ 2. W3 on the copy (API)
 if (!copySql(`select 1 from combination c join config_release r on r.combination_id = c.id where c.combination_key = 'vv.single' limit 1`)) {
