@@ -306,6 +306,8 @@ try {
   // Copilot on #4657, Lead 6's item 1: forgetting a timed-out read never freed its connection. The read now runs in its own
   // transaction with statement_timeout, so the database cancels it. The guard's definer is made to hang (pg_sleep) on this
   // scratch database only, then put back from its own text.
+  // The lock holder above: killing psql leaves its server session asleep with the lock held; end it first.
+  sql(`select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and query ilike '%lock table plat_maintenance%'`);
   const appDb = app.get(Db) as unknown as Parameters<typeof readMaintenance>[0];
   const hungNow = () => Number(sql(`select count(*) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state <> 'idle' and query ilike '%plat_maintenance_current%'`));
   const realDef = sql(`select pg_get_functiondef('plat_maintenance_current()'::regprocedure)`);
