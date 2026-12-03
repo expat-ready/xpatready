@@ -2,13 +2,13 @@
 
 **Run.** Cloud qa, Opus 5.5 medium (P-788), for Lead 9. Main **df6bc0902**. Live AI off, US$0 (P-175). Each journey ran through `tests/journeys/walk.mjs` on its own fresh isolated copy (`isolated.sh`, never :4400). Per-step lines are in `2026-12-03-after-merge-qaJ/`. The recorded walks on GitHub are the runs that `walks.yml` started on each PR's merge to main; their artifacts cannot be downloaded from this cloud copy (blocked by the proxy), so the tallies come from the job logs.
 
-**Verdict.** No row moves to Works, and no row regressed. Every row in this list except R1.6 has a part still missing, so none can be scored (P-606). R1.6 stays held on QA-820. **Three bugs closed:** QA-819, QA-831 and QA-833. **No new bugs.**
+**Verdict.** R1.61 moves to **Works** (step 1, after #4798 merged). Otherwise no row moves to Works, and no row regressed. Every row in this list except R1.6 has a part still missing, so none can be scored (P-606). R1.6 stays held on QA-820. **Four bugs closed:** QA-819, QA-831, QA-833 and QA-836. **No new bugs.**
 
 ## Rows (in the order asked)
 
 | Row | Merged since qa's last verdict | Evidence (run) | Result | Still missing |
 |---|---|---|---|---|
-| R1.61 | #4798 still in the merge queue (#4833, CI running at ~20:3x IST) | — | waiting (step 1) | FO-7c2b part 2 (QA-836) |
+| R1.61 | #4798 FO-7c2b part 2 (merged d467ca637, after this report's first batch) | walks 47131290366 j_61 20/20 (d467ca637); local 20/20 twice on 3fb87f34e | **Works** (was Partial); QA-836 closed | — |
 | R1.64 | #4741 CS-D1 part 1 | walks 47115257481 j_64 20/20 (3ff27ea55); local 20/20 | Partial | CS-D1 part 3 (checklist and link-page screens resumable, DW9) |
 | R1.5 | #4754 PF-4bs 3b | walks 47071930033 j_5 28/28 (acc5e8ac4); local j_5 28/28; qa I walk 24/24 twice | Partial, 4/5 clauses | PF-4bs part 4 + 3b web half, PF-4br, real pool (QA-643) |
 | R1.58 | #4739 FO-7s3b 1d | walks 47096656222 j_58 24/24 (9f090ab46); local 24/24 | Partial | FO-7s3b part 2 (To move), part 3, FO-7m |
@@ -42,7 +42,7 @@
 ## What I could not test
 * Headed walks: this cloud copy has no display. Every walk ran headless once on df6bc0902 (twice for the R1.5 walk and the QA-819 check).
 * Recorded walk artifacts (video, trace): the download is blocked by the proxy, so verdicts come from the job logs.
-* R1.61 W5-W7: waiting on #4798. R1.6: waiting on QA-820's test fix. R1.60: waiting on FO-7s3r part 2.
+* R1.6: waiting on QA-820's test fix. R1.60: waiting on FO-7s3r part 2.
 
 ## Questions for the Lead
 1. QA-820 (R1.6 held, j_6 red on main): no test-fix PR is open. Who owns it, and when is it due?
