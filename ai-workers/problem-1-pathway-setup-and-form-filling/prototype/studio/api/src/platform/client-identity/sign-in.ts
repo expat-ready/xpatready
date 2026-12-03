@@ -1,7 +1,8 @@
 // PF-4pa part 2 (R1.62, map row 62; AG-15-3, -38; FO-14): a client signs in again with email and password.
 //   POST /api/portal/session/sign-in {firmKey, email, password} (@PortalSignIn) → a client session, as activation's.
-// * A wrong password, an unknown email and an unknown firm get one answer, 401 SIGN_IN_REFUSED "That email and password
-//   don't match.", never sooner than the staff door's MIN_REFUSAL_MS (identity/session/sign-in.ts), and an unknown email
+// * A wrong password, an unknown email, an unknown firm and a try over the limit get one answer, 401 SIGN_IN_REFUSED in
+//   one neutral set of words (Lead 6's ruling, QA-831 on #4738; OWASP's generic responses): never words that tell a person
+//   their right password is wrong once the limit holds it. Never sooner than the staff door's MIN_REFUSAL_MS (identity/session/sign-in.ts), and an unknown email
 //   costs one key derivation as a known one does, so a known email takes as long as an unknown one.
 // * Only after the right password: a SUSPENDED account → PF-4p's 401 CLIENT_PAUSED, REVOKED → CLIENT_REVOKED (not active
 //   yet → CLIENT_NOT_ACTIVE), a merged-away record (FO-9b) → #4572's CLIENT_MERGED words, a closed firm → FIRM_CLOSED.
@@ -24,7 +25,7 @@ import { enterFirm, firmScope, withFirm } from "../firm-scope.ts";
 import { parseInput, strict } from "../http/input.ts";
 import { problem, unauthorized } from "../identity/keys.ts";
 import { PlatformClock, type IdentityPort } from "../identity/port.ts";
-import { MIN_REFUSAL_MS, SIGN_IN_WORDS, Tries, WINDOW_MS } from "../identity/session/sign-in.ts";
+import { MIN_REFUSAL_MS, Tries, WINDOW_MS } from "../identity/session/sign-in.ts";
 import { CLIENT_CREDENTIAL_PORT, type ClientCredentialPort } from "./credential.ts";
 import { clientActorWord } from "./keys.ts";
 import { CLIENT_LOCAL_TTL_SECONDS, ClientLocalIdentity } from "./local.ts";
@@ -36,7 +37,9 @@ export const ClientSignInBody = strict({ firmKey: z.string().max(100), email: z.
 const FIRM_CLOSED = "This firm's portal is closed. Sign-in is no longer possible.";
 /** #4572's words (PF-4pw, break M2) for a merged-away record's account; one copy once #4572 merges. */
 export const MERGED = "Your firm has updated your client record, so this portal account no longer opens. Contact your firm for a new invitation.";
-const refused = () => unauthorized(SIGN_IN_WORDS.refused, "SIGN_IN_REFUSED");
+/** The one refusal (Lead 6, QA-831): the same for a wrong password, an unknown email or firm, and a try over the limit. */
+export const CLIENT_SIGN_IN_REFUSED = "That didn't work. If you're sure of your password, wait 15 minutes and try again.";
+const refused = () => unauthorized(CLIENT_SIGN_IN_REFUSED, "SIGN_IN_REFUSED");
 const settle = async (since: number) => { const left = MIN_REFUSAL_MS - (performance.now() - since); if (left > 0) await new Promise((r) => setTimeout(r, left)); };
 type Account = { id: string; firmId: string; personId: string; status: string };
 

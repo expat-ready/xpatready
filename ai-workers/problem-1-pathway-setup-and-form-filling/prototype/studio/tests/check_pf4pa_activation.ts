@@ -62,7 +62,7 @@ const { CLIENT_IDENTITY_PORT, ClientIdentity } = await import("../api/src/platfo
 const { ClientGuard } = await import("../api/src/platform/client-identity/guard.ts");
 const { PortalActivationController, PortalController, PortalSignInController } = await import("../api/src/platform/client-identity/routes.ts");
 const { ClientActivation, LINK_DEAD } = await import("../api/src/platform/client-identity/activation.ts");
-const { CLIENT_SIGN_IN_LIMIT, ClientPasswordSignIn, MERGED } = await import("../api/src/platform/client-identity/sign-in.ts");
+const { CLIENT_SIGN_IN_LIMIT, CLIENT_SIGN_IN_REFUSED, ClientPasswordSignIn, MERGED } = await import("../api/src/platform/client-identity/sign-in.ts");
 const { MIN_REFUSAL_MS, SIGN_IN_WORDS } = await import("../api/src/platform/identity/session/sign-in.ts");
 const { CLIENT_CREDENTIAL_PORT, CognitoClientCredentialNotSetUp, LocalClientCredential, SCRYPT, clientCredentialPortFromConfig } = await import("../api/src/platform/client-identity/credential.ts");
 const feature = (await import("../api/src/features/platform-client-identity.ts")).default;
@@ -252,7 +252,7 @@ try {
   const refusedLines = (i: number) => lines(i, "platform.client.sign_in_refused");
   const allRefused = () => Number(sql(`select count(*) from audit_event where action = 'platform.client.sign_in_refused'`));
   const shape = (r: Res) => JSON.stringify({ s: r.status, c: r.body.code, d: r.body.detail });
-  const REFUSED = JSON.stringify({ s: 401, c: "SIGN_IN_REFUSED", d: SIGN_IN_WORDS.refused });
+  const REFUSED = JSON.stringify({ s: 401, c: "SIGN_IN_REFUSED", d: CLIENT_SIGN_IN_REFUSED });
   ok("PF-4pa part 2 pass: the feature registers the sign-in controller and ClientPasswordSignIn", feature.controllers.includes(PortalSignInController) && (feature.providers as unknown[]).includes(ClientPasswordSignIn));
   // 14. The right email and password → a session; last_sign_in_at moves; one sign_in line and one SIGN_IN event.
   const last1 = sql(`select last_sign_in_at::text from platform_client_account where id = '${U[1]}'`), ev1 = events(1), in1 = lines(1, "platform.client.sign_in");
@@ -298,6 +298,12 @@ try {
   const sixth = await signIn("sample-firm", emailOf(2), "twelve-chars-z", X);
   ok("PF-4pa part 2 fail: the 6th try in 15 minutes from that address, with the right password → the same 401, the port not asked, no line, no sooner than the floor",
     shape(sixth) === REFUSED && counting.asked === askedBefore && refusedLines(2) === linesBefore && sixth.ms >= MIN_REFUSAL_MS - 2, { shape: shape(sixth), asked: counting.asked - askedBefore, ms: Math.round(sixth.ms) });
+  // Lead 6's ruling (QA-831 on #4738): one neutral message for every refusal, the limited try included; never "don't match".
+  const neutral = [wrong, unknown, noFirm, otherFirm, sixth];
+  ok("PF-4pa part 2 pass (QA-831): a wrong password, an unknown email, an unknown firm, another firm's key and a limited try all answer the one neutral message",
+    CLIENT_SIGN_IN_REFUSED === "That didn't work. If you're sure of your password, wait 15 minutes and try again." && neutral.every((r) => r.status === 401 && r.body.code === "SIGN_IN_REFUSED" && r.body.detail === CLIENT_SIGN_IN_REFUSED), neutral.map((r) => r.body.detail));
+  ok("PF-4pa part 2 fail (QA-831): no refusal says the email and password don't match (the limited try had the right password)",
+    neutral.every((r) => r.body.detail !== SIGN_IN_WORDS.refused && !/match/i.test(r.text)), neutral.map((r) => r.body.detail));
   ok("PF-4pa part 2 pass: the same email from another address still signs in", (await signIn("sample-firm", emailOf(2), "twelve-chars-z", Y)).status === 200);
   clock.t += 15 * 60_000 + 1000;
   ok("PF-4pa part 2 pass: after 15 minutes the right password from the first address signs in", (await signIn("sample-firm", emailOf(2), "twelve-chars-z", X)).status === 200);
