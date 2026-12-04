@@ -57,7 +57,7 @@ const api = async (t: string, method: string, path: string, body?: unknown): Pro
   return { status: r.status, body: b, text };
 };
 const CF = "/platform/custom-fields", SV = "/platform/saved-views", LIST = "fo.pipeline.individual";
-const P1 = "part 1 #3639", P2 = "part 2 #3860 (PF-22a routes)", P3 = "part 3 #3861 (PF-22v views, cf.* filter)", P4 = "part 4 (PF-22s Settings and record panel; concept #3862, no PR)", P5 = "part 5 (PF-22s Views menu; no PR; Completes: R1.95)";
+const P1 = "part 1 #3639", P2 = "part 2 #3860 (PF-22a routes)", P3 = "part 3 #3861 (PF-22v views, cf.* filter)", P4 = "part 4 #4876 (PF-22s Settings and record panel)", P5 = "part 5 #4880 (PF-22s Views menu; Completes: R1.95)";
 const note = (s: string) => console.log(`  note: stand-in: ${s}`);
 const text = async (p: Page, ms = 1500) => { await p.waitForTimeout(ms); return (await p.locator("main").innerText().catch(() => "")).replace(/\s+/g, " "); };
 const hasTable = (t: string) => sql(`select count(*) from information_schema.tables where table_schema = current_schema() and table_name = '${t}'`) === "1";

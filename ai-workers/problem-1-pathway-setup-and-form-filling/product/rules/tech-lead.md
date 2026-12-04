@@ -312,3 +312,9 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 | P-906 | Stack freeze: the next part's lane checks the ports it consumes and posts "Contract checked" on the bottom PR before the bottom's review counts; a changed bottom needs a new Lead read and Reviewer line. | prose | 4 Dec |
 | P-903 | In P-901's six, R1.58 replaces R1.97 (R1.97's #4768 still merges). | prose | 4 Dec |
 | P-902 | Pipeline changes (.mergify.yml, workflows, merge-gating tools) only 13:00-14:00 IST daily, owner the Lead; outside it only a fix for a red (P-214); the founder still merges pipeline and policy files. | owed: check with speed fixes 3 and 5 | 4 Dec |
+
+## IDX-35 (P-908 to P-911, 4 Dec; Lead 17)
+* P-908 (superseded in its schedule by P-909): target 108 Works by 7 Dec.
+* P-909: even schedule to 108: about 11 rows a day (end of 4 Dec 78-80, 5 Dec 89, 6 Dec 99, 7 Dec 108); rows, moves and lanes in `design/plan-even-108-2026-12-04.md`; the merge pipeline is the constraint; chain parts start stacked (P-905, P-906).
+* P-910: Google test user stays the founder's one test user ("test user 1" in briefs, never committed); his sign-in and Allow at the live proof.
+* P-911: cloud lanes may use the REST API only to open their own draft PR into main from `claude/*` and to comment on it (founder "Yes, allow REST", via the desk 16:5x IST); labels, ready and merge stay with the Lead; `tools/lane-rest-guard.py` refuses gate lines (Lead read, Lead allows round N, Reviewer: Approve) from lane comments. In force 4 Dec 18:10 IST (#4955, founder merge); lanes started before 18:10 keep the comments-file route. Lane briefs drop "never gh api" for these two shapes.
