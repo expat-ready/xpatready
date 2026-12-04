@@ -123,7 +123,7 @@ function Composer({ open, banner, list, onClose, onDone, onShow, returnFocus }: 
   const box = (k: "start" | "end", label: string, hint?: string) => {
     const f = k === "start" ? "startAt" : "endAt";
     return (
-      <Field label={label} hint={<>{hint ? <>{hint} </> : null}<span data-utc={k}>{utcBeside(d[k])}</span></>} error={errors[f]}>
+      <Field label={label} hint={<>{hint ? <span className="block">{hint}</span> : null}{utcBeside(d[k]) ? <span className="block" data-utc={k}><span className="sr-only">In UTC: </span>{utcBeside(d[k])}</span> : null}</>} error={errors[f]}>
         <Input type="datetime-local" value={d[k]} onChange={(e) => put(k, e.target.value)} aria-invalid={errors[f] ? true : undefined} data-field={f} />
       </Field>);
   };
