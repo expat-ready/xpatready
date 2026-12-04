@@ -48,3 +48,5 @@ Explainer: a release that carries score grids now gets per-factor points and tot
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJpjJtPavrsEKREKeXZ
+
+Hand-over: #4747 ready, all fixes in (34/34 AS-1s checks, Claude Approvals passing); pr-suites red on 4 parts not this diff (part 5 timed out at 50 min with 602 suites chosen via /demo/load; parts 6, 10, 11 front-office money suites FO-7s3c refund and FO-7r statements, date boundary 3/4 Dec); next step: "/rerun failed" once on #4747, then answer Code Review and the tech lead's Questions 1-3; branch claude/pensive-ride-1gablz, code head d4575c754981748581c2e0d7bfb5f6af48317acb (this line's commit is records-only).
