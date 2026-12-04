@@ -50,8 +50,20 @@ const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
  *  case party (never staff), uuids, a lead or prospect context, and an address the channel can use. */
 const EnrolShape = z.object({ firmId: Uuid, recipeKey: z.string().max(100), subject: z.strictObject({ kind: z.enum(["FO_PERSON", "CASE_PARTY"]), id: Uuid }), channel: z.enum(["EMAIL", "WHATSAPP"]),
   address: z.string().min(3).max(320), context: z.strictObject({ kind: z.string().regex(/^[a-z][a-z_]{0,39}$/), id: Uuid }).optional(), by: AuditActor });
-/** Which runs #endRuns ends: one recipe's (a switch-off), one person's (a goal met) or one run (the Conductor). */
-type RunsOf = { recipeId: string } | { subject: Subject } | { runId: string };
+/** Which runs #endRuns ends: one recipe's (a switch-off), one person's (a goal met), one run (the Conductor), or the
+ *  runs a module chose (FO-12b: only the closed lead's run, AG-2-31 §12). */
+type RunsOf = { recipeId: string } | { subject: Subject } | { runId: string } | { runIds: string[] };
+/** One line: no control or line-separator character (the registry's OneLine, said without a control-character regex). */
+const oneLine = (t: string) => ![...t].some((c) => { const n = c.codePointAt(0) ?? 0; return n <= 0x1f || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029; });
+/** FO-12b (AG-2-31 rule 2): what a firm may change on a library step: its wording, its wait and its mode. */
+export const StepEditShape = z.strictObject({
+  subject: z.string().trim().min(1).max(200).refine(oneLine, "a subject on one line").optional(),
+  body: z.string().trim().min(1).max(20_000).refine((t) => !t.includes("\u0000"), "no NUL character").optional(),
+  delayMinutes: z.number().int().min(0).max(365 * 24 * 60).optional(),
+  mode: z.enum(["AUTO", "ASK", "OFF"]).optional(),
+});
+export type StepEdit = z.input<typeof StepEditShape>;
+const STEP_FIELD_WORDS = { subject: "subject", body: "wording", delayMinutes: "timing", mode: "mode" } as const;
 /** Refused: an enrolment whose person, address or context the engine cannot use (nothing was written). */
 export class EnrolRefused extends Error { constructor(message: string) { super(message); this.name = "EnrolRefused"; } }
 
@@ -192,6 +204,40 @@ export class Automation {
     if (!why.success) throw new RangeError(`endRunsFor: the reason must be one line of 1-200 characters (${why.error.issues[0]?.message ?? "invalid"})`);
     return (await this.#endRuns(tx, firmId, { subject }, why.data, STEP_REASON.RUN_ENDED, SYSTEM)).cancelled;
   }
+  /** FO-12b (AG-2-31 rule 8, §12): ends the running runs a module chose (a goal met for one lead or prospect, not the
+   *  person's other runs), in the caller's transaction; returns the step runs whose jobs to cancel after the commit. */
+  async endRuns(tx: Tx, firmId: string, runIds: string[], reason: string): Promise<string[]> {
+    const why = ExitReason.safeParse(reason);
+    if (!why.success) throw new RangeError(`endRuns: the reason must be one line of 1-200 characters (${why.error.issues[0]?.message ?? "invalid"})`);
+    const ids = runIds.filter((id) => Uuid.safeParse(id).success);
+    if (!ids.length) return [];
+    return (await this.#endRuns(tx, firmId, { runIds: ids }, why.data, STEP_REASON.RUN_ENDED, SYSTEM)).cancelled;
+  }
+
+  /** FO-12b (AG-2-31 rule 2): the firm edits one library step's wording, wait and mode (Send automatically, Ask me first,
+   *  Off); no step is added or removed (Release 2). Unknown recipe or position → null. One audit line naming what changed.
+   *  The wording is read when each step runs, so a queued step sends the new words; its time was set at enrolment. */
+  async editStep(firmId: string, key: string, position: number, patch: StepEdit, by: string): Promise<{ key: string; position: number; changed: string[] } | null> {
+    const def = this.d.registry.get(key);
+    if (!def) return null;
+    const p = StepEditShape.parse(patch);
+    return withFirm(firmId, () => this.d.db.$transaction(async (tx) => {
+      await this.ensure(tx, firmId, [def]);
+      const r = await tx.autoRecipe.findFirst({ where: firmScope(firmId, { key }), select: { id: true } });
+      if (!r) return null;
+      const [row] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM auto_recipe_step WHERE firm_id = ${firmId}::uuid AND recipe_id = ${r.id}::uuid AND position = ${position} FOR UPDATE`;
+      if (!row) return null;
+      const before = await tx.autoRecipeStep.findUniqueOrThrow({ where: { id: row.id }, select: { subject: true, body: true, delayMinutes: true, mode: true } });
+      const changed = (["subject", "body", "delayMinutes", "mode"] as const).filter((f) => p[f] !== undefined && p[f] !== before[f]);
+      if (!changed.length) return { key, position, changed };
+      await tx.autoRecipeStep.update({ where: { id: row.id }, data: Object.fromEntries(changed.map((f) => [f, p[f]])) });
+      await this.d.audit.record(tx, { firmId, actor: by, action: "automation.step.edited", entity: "plat_auto_recipe", entityKey: r.id,
+        summary: `Automatic messages "${def.label}" message ${position} changed: ${changed.map((f) => STEP_FIELD_WORDS[f]).join(", ")}.`,
+        detail: { key, position, changed }, before: { delayMinutes: before.delayMinutes, mode: before.mode }, after: { delayMinutes: p.delayMinutes ?? before.delayMinutes, mode: p.mode ?? before.mode } });
+      return { key, position, changed };
+    }));
+  }
+
   async cancelJobs(stepRunIds: string[]): Promise<void> { for (const id of stepRunIds) { await this.d.jobs.cancel(stepJobKey(id)); await this.d.jobs.cancel(stepDueJobKey(id)); } }
 
   /** A person's runs, newest first ("Enrolled in", AG-2-94), each with its steps' states. */
@@ -218,7 +264,9 @@ export class Automation {
       ? await tx.$queryRaw<{ id: string }[]>`SELECT id FROM auto_run WHERE firm_id = ${firmId}::uuid AND recipe_id = ${of.recipeId}::uuid AND state = 'RUNNING' ORDER BY id FOR UPDATE`
       : "subject" in of
         ? await tx.$queryRaw<{ id: string }[]>`SELECT id FROM auto_run WHERE firm_id = ${firmId}::uuid AND subject_kind = ${of.subject.kind} AND subject_id = ${of.subject.id}::uuid AND state = 'RUNNING' ORDER BY id FOR UPDATE`
-        : await tx.$queryRaw<{ id: string }[]>`SELECT id FROM auto_run WHERE firm_id = ${firmId}::uuid AND id = ${of.runId}::uuid AND state = 'RUNNING' FOR UPDATE`;
+        : "runIds" in of
+          ? await tx.$queryRaw<{ id: string }[]>`SELECT id FROM auto_run WHERE firm_id = ${firmId}::uuid AND id = ANY(${of.runIds}::uuid[]) AND state = 'RUNNING' ORDER BY id FOR UPDATE`
+          : await tx.$queryRaw<{ id: string }[]>`SELECT id FROM auto_run WHERE firm_id = ${firmId}::uuid AND id = ${of.runId}::uuid AND state = 'RUNNING' FOR UPDATE`;
     return rows.map((r) => r.id);
   }
 

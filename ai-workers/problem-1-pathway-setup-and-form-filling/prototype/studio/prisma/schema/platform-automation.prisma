@@ -108,3 +108,90 @@ model AutoStepRun {
   @@index([firmId, state, dueAt])
   @@map("auto_step_run")
 }
+
+/// FO-12c (AG-2-90 §7): one Message many action's state: sending, then sent, or cancelled while sending.
+enum AutoBulkState {
+  SENDING
+  SENT
+  CANCELLED
+}
+
+/// FO-12c (AG-2-91 §6): a recipient's eligibility at the preview and again at send time: ELIGIBLE, or the first skip reason.
+enum AutoBulkEligibility {
+  ELIGIBLE
+  SKIPPED_NO_CONSENT
+  SKIPPED_OPTED_OUT
+  SKIPPED_QUIET
+  SKIPPED_NO_CHANNEL
+  SKIPPED_FREQUENCY_LIMIT
+}
+
+/// FO-12c (AG-2-91 §6): a recipient's send state. An open is openedAt, never a state.
+enum AutoBulkSendState {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  REPLIED
+  OPTED_OUT
+  CANCELLED
+}
+
+/// FO-12c (AG-2-90 §7, BulkSend): one Message many action, a person's one click after a preview. Channel and template, the
+/// list's filter as given, the counts at the preview and as sent. The module that owns the list (the front office) writes it.
+model AutoBulkSend {
+  id             String        @id @default(uuid()) @db.Uuid
+  firmId         String        @map("firm_id") @db.Uuid
+  module         String
+  listKind       String        @map("list_kind")
+  channel        String
+  templateKey    String        @map("template_key")
+  subject        String
+  body           String
+  filterSnapshot Json          @map("filter_snapshot")
+  state          AutoBulkState @default(SENDING)
+  createdBy      String        @map("created_by")
+  startedAt      DateTime      @default(now()) @map("started_at") @db.Timestamptz
+  finishedAt     DateTime?     @map("finished_at") @db.Timestamptz
+  cancelledAt    DateTime?     @map("cancelled_at") @db.Timestamptz
+  previewCount   Int           @map("preview_count")
+  previewSkipped Int           @map("preview_skipped")
+  recipientCount Int           @map("recipient_count")
+  skippedCount   Int           @default(0) @map("skipped_count")
+  sentCount      Int           @default(0) @map("sent_count")
+  openedCount    Int           @default(0) @map("opened_count")
+  repliedCount   Int           @default(0) @map("replied_count")
+
+  recipients AutoBulkRecipient[]
+
+  @@unique([firmId, id])
+  @@index([firmId, startedAt])
+  @@map("auto_bulk_send")
+}
+
+/// FO-12c (AG-2-91 §7, BulkSendRecipient): one person of one Message many send, the lead it came through, the channel value
+/// used, eligibility (rechecked at send time) and send state; the outbox row once handed over.
+model AutoBulkRecipient {
+  id                     String              @id @default(uuid()) @db.Uuid
+  firmId                 String              @map("firm_id") @db.Uuid
+  bulkSendId             String              @map("bulk_send_id") @db.Uuid
+  partyId                String              @map("party_id") @db.Uuid
+  contextKind            String              @map("context_kind")
+  contextId              String              @map("context_id") @db.Uuid
+  channelValueNormalised String?             @map("channel_value_normalised")
+  eligibility            AutoBulkEligibility
+  /// Null while skipped (eligibility not ELIGIBLE): a skipped person has no send.
+  sendState              AutoBulkSendState?  @map("send_state")
+  batch                  Int
+  outboxId               String?             @map("outbox_id") @db.Uuid
+  sentAt                 DateTime?           @map("sent_at") @db.Timestamptz
+  openedAt               DateTime?           @map("opened_at") @db.Timestamptz
+  repliedAt              DateTime?           @map("replied_at") @db.Timestamptz
+
+  bulkSend AutoBulkSend @relation(fields: [firmId, bulkSendId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([firmId, bulkSendId, partyId])
+  @@index([firmId, bulkSendId, batch])
+  @@index([firmId, partyId])
+  @@map("auto_bulk_recipient")
+}
