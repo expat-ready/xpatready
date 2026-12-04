@@ -3,7 +3,8 @@
 import type { Template } from "./checks.ts";
 import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
-import { edgeLogBuckets } from "./checks.ts";
+import { edgeLogBuckets, scanRolesOf } from "./checks.ts";
+import { MALWARE_SCAN_SERVICE, MANAGED_RULE, VALIDATION_OBJECT } from "./malware-scan.ts";
 export { SIGN_IN_ACTIONS };
 
 type Res = { Type: string; Properties?: Record<string, unknown> };
@@ -676,4 +677,64 @@ export function edgeFindings(t: Template, prefixList: string): string[] {
  *  (a caching distribution planted there would pass every domain guard). */
 export function noEdgeFindings(t: Template): string[] {
   return Object.entries((t.Resources ?? {}) as Record<string, Res>).filter(([, r]) => r.Type.startsWith("AWS::CloudFront::") || r.Type === "AWS::ElasticLoadBalancingV2::ListenerRule").map(([id, r]) => `${id}: ${r.Type} outside edge mode`);
+}
+
+/** PF-F3g (R1.66): GuardDuty Malware Protection for S3 on the documents bucket, and its role the only principal the
+ *  bucket's put denies let through. Exactly one plan, on this stack's documents bucket (every object: no prefixes),
+ *  tagging ENABLED, run as a role trusted by GuardDuty's malware service alone. That role carries no inline or managed
+ *  policy and one AWS::IAM::Policy holding exactly GuardDuty's template (lib/malware-scan.ts) on that bucket and the
+ *  data key: its only put is the validation object. Both put denies on the documents bucket carry exactly
+ *  `ArnNotEquals aws:PrincipalArn <that role's ARN>`, and no other bucket-policy statement names a principal condition
+ *  (no other role, account, wildcard or `*Like` exemption, on any bucket). */
+export function malwareScanFindings(t: Template, region = "ca-central-1"): string[] {
+  const out: string[] = [];
+  const plans = all(t, "AWS::GuardDuty::MalwareProtectionPlan");
+  if (plans.length !== 1) return [`${plans.length} GuardDuty malware plans, not 1 (on the documents bucket)`];
+  const [planId, plan] = plans[0], p = plan.Properties ?? {};
+  const docId = all(t, "AWS::S3::Bucket").map(([id]) => id).find((id) => /^DocumentsBucket[0-9A-F]{8}$/.test(id));
+  if (!docId) return ["no documents bucket"];
+  if (json(p.ProtectedResource) !== json({ S3Bucket: { BucketName: { Ref: docId } } })) out.push(`${planId}: protects ${json(p.ProtectedResource)}, not every object of ${docId}`);
+  if (json(p.Actions) !== json({ Tagging: { Status: "ENABLED" } })) out.push(`${planId}: tagging is ${json(p.Actions)}, not ENABLED`);
+  const roles = scanRolesOf(t, docId);
+  const role = roles.length === 1 && !roles[0].startsWith("not ") ? roles[0] : undefined;
+  if (!role) return [...out, `${planId}: its role ${json(p.Role)} is not one role of this stack trusted by ${MALWARE_SCAN_SERVICE} alone`];
+  const r = t.Resources![role].Properties ?? {};
+  for (const k of ["Policies", "ManagedPolicyArns", "PermissionsBoundary"]) if (r[k] !== undefined) out.push(`${role}: has ${k} (only GuardDuty's template, in one policy)`);
+  const keyId = refId(g(arr(g(t.Resources![docId].Properties, "BucketEncryption", "ServerSideEncryptionConfiguration"))[0], "ServerSideEncryptionByDefault", "KMSMasterKeyID"));
+  const bucketArn = { "Fn::GetAtt": [docId, "Arn"] }, objects = (tail: string) => ({ "Fn::Join": ["", [bucketArn, tail]] });
+  const rule = { "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:events:${region}:`, { Ref: "AWS::AccountId" }, `:rule/${MANAGED_RULE}`]] };
+  // keys sorted at every level and actions as a sorted set, so CDK's key order or minimizePolicies is no finding
+  const canon = (v: unknown): unknown => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])])) : v;
+  const norm = (st: Record<string, unknown>) => json(canon({ ...st, Action: [...arr(Array.isArray(st.Action) ? st.Action : [st.Action]).map(String)].sort() }));
+  const want = [
+    { Sid: "AllowManagedRuleToSendS3EventsToGuardDuty", Action: ["events:PutRule", "events:DeleteRule", "events:PutTargets", "events:RemoveTargets"], Condition: { StringLike: { "events:ManagedBy": MALWARE_SCAN_SERVICE } }, Effect: "Allow", Resource: rule },
+    { Sid: "AllowGuardDutyToMonitorEventBridgeManagedRule", Action: ["events:DescribeRule", "events:ListTargetsByRule"], Effect: "Allow", Resource: rule },
+    { Sid: "AllowPostScanTag", Action: ["s3:PutObjectTagging", "s3:GetObjectTagging", "s3:PutObjectVersionTagging", "s3:GetObjectVersionTagging"], Effect: "Allow", Resource: objects("/*") },
+    { Sid: "AllowEnableS3EventBridgeEvents", Action: ["s3:PutBucketNotification", "s3:GetBucketNotification"], Effect: "Allow", Resource: bucketArn },
+    { Sid: "AllowPutValidationObject", Action: "s3:PutObject", Effect: "Allow", Resource: objects(`/${VALIDATION_OBJECT}`) },
+    { Sid: "AllowCheckBucketOwnership", Action: "s3:ListBucket", Effect: "Allow", Resource: bucketArn },
+    { Sid: "AllowMalwareScan", Action: ["s3:GetObject", "s3:GetObjectVersion"], Effect: "Allow", Resource: objects("/*") },
+    { Sid: "AllowDecryptForMalwareScan", Action: ["kms:GenerateDataKey", "kms:Decrypt"], Condition: { StringLike: { "kms:ViaService": `s3.${region}.amazonaws.com` } }, Effect: "Allow", Resource: { "Fn::GetAtt": [keyId, "Arn"] } },
+  ].map((st) => norm(st as Record<string, unknown>));
+  const attached = [...all(t, "AWS::IAM::Policy"), ...all(t, "AWS::IAM::ManagedPolicy")].filter(([, x]) => arr(x.Properties?.Roles).some((y) => refId(y) === role));
+  if (attached.length !== 1) out.push(`${role}: ${attached.length} policies attached, not 1`);
+  const got = attached.flatMap(([, x]) => arr(g(x.Properties, "PolicyDocument", "Statement")) as Record<string, unknown>[]).map(norm);
+  for (const st of got) if (!want.includes(st)) out.push(`${role}: grant ${st.slice(0, 200)} is not in GuardDuty's template for this bucket and key`);
+  for (const w of want) if (!got.includes(w)) out.push(`${role}: lacks GuardDuty's ${JSON.parse(w).Sid}`);
+  // the bucket policies: the documents bucket's two put denies exempt that role exactly; nothing else names a principal
+  const exempt = json({ "aws:PrincipalArn": { "Fn::GetAtt": [role, "Arn"] } });
+  const principalKey = /"aws:(Principal|userid|username|SourceAccount|SourceArn|CalledVia|ViaAWSService|SourceIdentity)/i;
+  for (const [pid, bp] of all(t, "AWS::S3::BucketPolicy")) for (const st of arr(g(bp.Properties, "PolicyDocument", "Statement")) as Record<string, unknown>[]) {
+    const onDocs = json(bp.Properties?.Bucket) === json({ Ref: docId });
+    const c = (st.Condition ?? {}) as Record<string, unknown>;
+    if (onDocs && (st.Sid === "DenyPutNotKms" || st.Sid === "DenyPutNoEncryption")) {
+      const extra = Object.keys(c).filter((k) => k !== "StringNotEquals" && k !== "Null");
+      const base = st.Sid === "DenyPutNotKms" ? { StringNotEquals: { "s3:x-amz-server-side-encryption": "aws:kms" } } : { Null: { "s3:x-amz-server-side-encryption": "true" } };
+      if (json({ ...base, ArnNotEquals: c.ArnNotEquals }) !== json(c)) out.push(`${pid}/${st.Sid}: its condition ${json(c).slice(0, 200)} is not the header test plus the role's exemption`);
+      if (json(c.ArnNotEquals) !== exempt || extra.length !== 1) out.push(`${pid}/${st.Sid}: exempts ${json(extra.map((k) => ({ [k]: c[k] })))}, not exactly ArnNotEquals aws:PrincipalArn ${role}`);
+      continue;
+    }
+    if (st.Effect === "Deny" && principalKey.test(json(c))) out.push(`${pid}: ${json(st.Sid ?? st.Action)} names a principal condition ${json(c).slice(0, 160)} (only the documents bucket's two put denies may, for ${role})`);
+  }
+  return out;
 }
