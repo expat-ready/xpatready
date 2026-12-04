@@ -8,6 +8,7 @@
 import * as React from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FoldArrow } from "@/components/fold-out";
 import { Button, Dialog, Notice, Pill, Table } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { PlatformFrame, usePlatformStaff } from "../frame";
@@ -120,7 +121,7 @@ function Body() {
       )}
       {archived.length ? (
         <div className="flex flex-col gap-3">
-          <Button variant="link" size="sm" className="self-start" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)} data-cf-show-archived>{showArchived ? "Hide archived" : `Show archived (${archived.length})`}</Button>
+          <Button variant="link" size="sm" className="self-start" aria-expanded={showArchived} onClick={() => setShowArchived((s) => !s)} data-cf-show-archived><FoldArrow open={showArchived} />{showArchived ? "Hide archived" : `Show archived (${archived.length})`}</Button>
           {showArchived ? (
             <Table label={`${kind.label}: archived fields`} head={["Field", "Type", "Kept values", <span key="u" className="sr-only">Un-archive</span>]}>
               {archived.map((f) => <tr key={f.id} data-cf-archived-row={f.label}>
