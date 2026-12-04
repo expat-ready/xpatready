@@ -18,7 +18,7 @@
 | R1.113 | #4740 PF-113 part 1b | ci 47061866566 check_pf113_maintenance 36/36 | Partial (was Not built) | PF-113 part 2 (screens) |
 | R1.115 | #4744 PF-115 part 1 | ci 47090972126 check_pf115_registry 26/26 | Partial (was Not built) | PF-115 part 2 (screens) |
 | R1.1 | PF-8c, PF-8cf part 2 (#4758) | deploy 47123775939: staging green, smoke 7 PASS 1 SKIP | Partial | signed-in smoke step (R1.5 chain), cloud reads committed, production deploy |
-| R1.6 | #4840 (QA-820 test fix, merged 19059c68c) | walks 47154866084 j_6 63/63 (19059c68c); local 63/63 twice on 44ad507fb | **Works, still held** for the P-339 run on main's head; QA-820 closed | — |
+| R1.6 | #4840 (QA-820 test fix, merged 19059c68c) | walks 47154866084 j_6 63/63 (19059c68c); local 63/63 twice on 44ad507fb | **Works**, hold lifted on walks 47260652826 j_6 63/63 on main's head 0d7984712; QA-820 closed | — |
 | R1.60 | — (FO-7s3r part 1 #4804 open, part 2 no PR) | local j_60 22/23 (W4) | Partial | FO-7s3r (QA-835) |
 
 ## What works (new since qa's last verdicts)
@@ -63,3 +63,6 @@
 | R1.107 | j_107 22/23 twice (W5 fails) | Partial, unchanged | FO-15a, FO-15b, AS-2c, AS-2cs |
 
 **Question for the tech lead:** the ask said R1.58 and R1.34 "need only a proof walk". On main 44ad507fb none of their missing parts has merged, and no PR for them is open, so neither row can be scored (P-606). Is a part merged somewhere I haven't seen, or should these rows wait for their parts?
+
+## Step 5 (4 Dec ~09:xx IST, main 0d7984712; Lead 14's ask)
+* **R1.6 Works, hold lifted (P-339):** walks 47260652826 (push on #4855's merge) ran j_6 on main's head 0d7984712: 63 PASS 0 FAIL. Its line is removed from `qa/REGRESSION-HELD.md`. The same run: j_58 24/24, j_107 22/23 (W5, parts missing), as in step 4.
