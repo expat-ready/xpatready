@@ -162,3 +162,37 @@ A full `tsc --noEmit` (out of memory here; CI's type check counts), Cognito (not
 **Verdict: Approve** (Ship) for 1daf090c0e527410c7fad7f5d334ec7f8f03b9d7, on the merge diff. There is no open Important. The tech lead's round-3 line (§6) is still needed before it is posted.
 
 Reviewer: Approve 1daf090c0e527410c7fad7f5d334ec7f8f03b9d7
+
+---
+
+# Round: CI fix, diff only (1daf090c0..f2f665e3b, prototype only)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Scope: `git diff 1daf090c0 f2f665e3b -- ai-workers/problem-1-pathway-setup-and-form-filling/prototype` (3 files, +11/-6). `8a7baa0cf2` is records only. Nothing outside this diff is raised (P-277, P-293). This is a symptom fix for CI red on the merged head (5 type errors, 2 static sweeps); the root cause is that the earlier round's head was never type-checked or swept against main.
+
+## Checked
+* **`staff/service.ts:261-263`, `line()` split into two literal calls: same behaviour.** The old call used `accountId ? "platform_client_account" : "fo_person"` and `entityKey: accountId ?? personId`. The new truthy branch writes `platform_client_account` / `accountId`; the falsy branch writes `fo_person` / `personId`. The only difference would be an empty-string `accountId` (old: entity `fo_person`, key `""`; new: key `personId`), and that cannot happen: callers pass `a?.id ?? null` (a uuid or null). `detail` (`{ accountId, personId, ...detail }`), `before`, `after`, `summary`, `action`, `actor` and `firmId` are the same in both branches. `check_case_feed.ts`'s sweep (`:85-111`) reads `entity` as a literal, so this is the right shape for it.
+* **`check_pf4pw_portal_access.ts:79-82`.** `AnyStaff` and `AnySystemStaff` are imported into consts before the probe classes and applied the same way. The decorator now runs at class definition with the same function as before, so behaviour is the same and TS1497 is gone. **`:160, :176, :285`**: `.test(body.detail ?? "")`. A missing `detail` still fails the check (the regex does not match `""`), so no check got weaker.
+* **`check_pf19r_every_sender.ts:67`.** The route text holds up against the code:
+  * `features/platform-client-portal-access.ts:11` binds `{ provide: PORTAL_INVITE_MESSAGES, useExisting: MESSAGE_PORT }`;
+  * the one real mail send is `this.messages.send(tx, … class: "TRANSACTIONAL" …)` at `staff/service.ts:179`;
+  * the other three `.send(` are `this.send(ctx, personId, "invite" | "resend" | "reinvite", …)` at `:87, :96, :105`, which makes `anySend: 4`;
+  * the account and link are written only after `ACCEPTED.has(sent.state)` (`:184-197`).
+  
+  Adding a row to this shared table is how earlier rows did it: `ba159095b9` (PF-113 part 1, the maintenance notice), `1c75fd3526` (FO-5p) and `518e0d93f5` / `366ed5f883` (FO-14) each added one `SENDERS` entry in their own CI fix.
+
+## Nits
+| # | Where | Bug class | Finding | Fix |
+|---|---|---|---|---|
+| N3 | `tests/check_pf19r_every_sender.ts:67` | imprecise text | "in the account's transaction": on a first invitation there is no account yet when the send runs. The transaction is the firm's (`withFirm(firm, … $transaction)`, `staff/service.ts:157`), the same wording the neighbouring rows use ("in the firm's transaction") | Say "in the firm's transaction (one per person, under the advisory lock)". Optional |
+
+## Not repeated
+I trusted the builder's runs at f2f665e3b and did not repeat them: typecheck 15 known / 0 new, static sweeps 18 exit 0, `check_pf19r_every_sender.ts` 21/21, `check_case_feed.ts` 42/42, `check_pf4pw_portal_access.ts` 73/73.
+
+## Journey test
+The diff changes no screen, route or copy, so the journey has not changed. The score stands from `journey-test-reviewer-2026-12-04.md`: **9.5/10, pass**. No new report was written.
+
+**Verdict: Approve** for f2f665e3ba870c633000c002b10b746583c3c838 (diff-only round after Approve, P-293; no open Important).
+
+Reviewer: Approve f2f665e3ba870c633000c002b10b746583c3c838
