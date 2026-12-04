@@ -5,6 +5,7 @@
 // PF-23c's; deploy, rollback and smoke test PF-8c's. Sizes, timings, DMARC and password policy are Sample.
 import { ArnFormat, CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack, aws_certificatemanager as acm, aws_cognito as cognito, aws_ec2 as ec2, aws_ecr as ecr, aws_ecs as ecs, aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_kms as kms, aws_logs as logs, aws_rds as rds, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_secretsmanager as sm, aws_ses as ses } from "aws-cdk-lib";
 import { Construct } from "constructs";
+import type { AuditArchive } from "./audit-archive.ts"; // AUD-2c
 import { EDGE, Edge, LB_IDLE_SECONDS, ORIGIN_HEADER, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK, originSecret } from "./edge.ts";
 
 export type Stage = "staging" | "production";
@@ -107,6 +108,9 @@ export interface AppServiceProps {
   /** PF-F1c: the cloud FilesPort's bucket (the documents bucket, KMS-encrypted with `key`). Required, so a service is
    *  never built that stores firms' files on its own disk. */
   files: s3.IBucket;
+  /** AUD-2c: the locked audit archive (PLATFORM_AUDIT_ARCHIVE_BUCKET, AUD-2's adapter) and its grants; unset: no archive
+   *  is wired (PF-11c then closes no firm). */
+  archive?: AuditArchive;
 }
 
 export class AppService extends Construct {
@@ -251,6 +255,12 @@ export class AppService extends Construct {
     taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["kms:GenerateDataKey", "kms:Decrypt"], resources: [key.keyArn], conditions: { StringEquals: { "kms:ViaService": `s3.${region}.amazonaws.com` } } }));
     // PF-4bs: the staff pool only (never own-staff or clients)
     taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: [...SIGN_IN_ACTIONS], resources: [pools.staff.userPoolArn] }));
+    // AUD-2c: the bucket's name (not a secret) and region for AUD-2's adapter, and the archive's exact grants
+    if (props.archive) {
+      this.task.defaultContainer!.addEnvironment("PLATFORM_AUDIT_ARCHIVE_BUCKET", props.archive.bucket.bucketName);
+      this.task.defaultContainer!.addEnvironment("PLATFORM_AUDIT_ARCHIVE_REGION", region);
+      props.archive.grantArchiveWrite(taskRole);
+    }
 
     // --- the migration task: the owner's address only, the same image, `prisma migrate deploy`
     this.migration = new ecs.FargateTaskDefinition(this, "Migrate", { cpu: 512, memoryLimitMiB: 1024 }); // Sample sizes
