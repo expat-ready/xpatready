@@ -1,6 +1,6 @@
-// front-office-assessment.prisma — the lead's facts and frozen assessments (FO-15a; R1.106 AS-1, R1.107 AS-2). Owner:
-// the front office. One file per area (DB-SPLIT, P-600); its only lines elsewhere are FoPerson's and FoProspect's
-// back-relations (slot lines) in front-office-sales.prisma.
+// front-office-assessment.prisma — the lead's facts and frozen assessments (FO-15a; R1.106 AS-1, R1.107 AS-2). Owner: the front office.
+// One file per area (DB-SPLIT, P-600); its only lines elsewhere are FoPerson's and FoProspect's back-relations (slot
+// lines) in front-office-sales.prisma.
 //
 // AG-3-1 (an assessment is an immutable snapshot; a re-run is a new row), AG-3-2 (inputs are the person's own answers,
 // written back on edit), AG-3-25 (stamped at creation: release, content hash, disclaimer and locale, actor, time, run

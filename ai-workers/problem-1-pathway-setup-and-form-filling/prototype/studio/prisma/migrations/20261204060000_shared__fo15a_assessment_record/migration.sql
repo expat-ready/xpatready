@@ -175,7 +175,8 @@ DO $walls$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['fo_assessment_fact', 'fo_assessment', 'fo_assessment_override', 'fo_assessment_review'] LOOP
-    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);   -- two statements: PF-8b F7's reader finds the walls by this text
     EXECUTE format('CREATE POLICY "pf12_firm" ON %I USING ("firm_id" = platform_session_firm()) WITH CHECK ("firm_id" = platform_session_firm())', t);
     EXECUTE format('CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION platform_firm_first(''firm_id'')', t);
   END LOOP;
