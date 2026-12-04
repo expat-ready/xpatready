@@ -301,3 +301,18 @@ Reviewer: Approve 0d608f2563
 # PF-113 part 2, round 3 request on c53b0d7b77: not run
 
 The push after my Approve of `0d608f2563` (diff `b52ea6506f..c53b0d7b77`, break R2-I1: a 10 s timeout on the page's check) would be round 3 for this reviewer (REVIEW.md §6, P-293). PR #4873 has no `Lead allows round 3:` line (comments checked on 4 Dec), and the coordinator's request is not that line. So this reviewer gives no verdict on `c53b0d7b77`. Next: the tech lead writes `Lead allows round 3: diff since b52ea6506f` on the PR, or picks a fresh reviewer for the whole head (`Fresh reviewer: <verdict> c53b0d7b77`). My Approve stands for `0d608f2563` only.
+
+---
+
+# Review: PF-113 part 2, round 3 (diff only: `git diff b52ea6506f..f276a810cf`; Lead 15 on #4873, comment 7401744786: "Lead allows round 3: diff since b52ea6506f… only")
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* Head reviewed: `f276a810cf`. The app change is in `c53b0d7b77`; `241a0c3ed9` and `f276a810cf` change records only. Re-run on my own copy `pf113r` :4471 (live AI off, US$0, stopped afterwards; I started the stopped local PostgreSQL cluster for it, then stopped it again with no other copy running): `check_pf113_maintenance_browser.ts` **26/26**.
+* **Breaker R2-I1 (a check that never answers froze the checks): fixed, root cause.** `components/maintenance-page.tsx` `check()` passes `signal: AbortSignal.timeout(PROBE_TIMEOUT_S * 1000)` (`lib/maintenance.ts`, 10 s, Sample). The abort rejects the fetch (or the 503 body read, caught as null), so `status` is null and the existing "no answer" branch re-arms the wait from now. While a check hangs, `busy` makes a second Check now a no-op, so no two checks overlap.
+* **Test:** the new B5 case hangs the first check for good, turns maintenance off, and needs a second check and the page gone within 45 s. Worst case: 10 s timeout + 30 s wait ≈ 40 s. My run: `hung: 2`, back in 39.6 s. Without the timeout the hung fetch never settles and the page stays, so the case fails without the fix.
+* Nothing else in the diff is app code. The breaker's R3-m1 is a follow-up (Lead 15), so it is not raised here.
+
+**Verdict: Ship.** No open Important.
+
+Reviewer: Approve f276a810cf27a5472b719e33a8add47e112402f2
