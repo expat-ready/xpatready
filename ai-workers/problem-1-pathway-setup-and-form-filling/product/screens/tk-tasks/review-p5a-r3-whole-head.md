@@ -47,3 +47,14 @@ D1 requirement fit 9: BR-9 all elements; deviations said in the PR (record zone 
 A real screen reader; an intended user's unaided walk (D17, D20 stay with the founder); a visible (headed) browser: the cloud session is headless, so the walk was scripted Playwright with screenshots; LCP/CLS not measured. The working tree holds uncommitted p5b files (`deactivate-dialog.tsx`, `person-panel.tsx`, `contract.ts` additions): not reviewed, not part of this head.
 
 Reviewer: Approve f913eacecb9b21b447636325c34a8c10cb8c5b95
+
+## Round 2 (diff only, REVIEW.md §6): `git diff f913eacec..bc3820bdd -- …/prototype`
+**0 Important, 0 Nit, 0 Pre-existing** (new). App: fresh copy of bc3820bdd on :4812 (`xr_studio_p5new`); the caller's runs there: tk7 11/11, tk6 19/19; TK7-9 failed on f913eacec (10/11).
+* **Nit 1 fixed** `tasks-panel.tsx:86`: "You can view these tasks" (`COPY.viewOnly`) when there are open tasks, no Add, and no action on any row (`actionsFor().none`); TK7-9 shows it for Read-only and not for the Owner. With no open task it is not drawn (the empty line says enough). I checked the expression `openTasks.length && … ? … : null`: it is one ternary, so no stray "0"; an empty panel on :4812 has none (`r2-empty.png`).
+* **Nit 2 fixed** `tasks-panel.tsx:82`: the success notice title is now "Saved"; the Cases tab's notice is now "Case taken" (`tasks-page.tsx:146`).
+* **(a) failed Reload** (`task-panel.tsx:66`, `tasks-page.tsx:278`, `tasks-panel.tsx:98`): a 404 still closes the panel; any other failure is re-thrown and the panel shows `refusal(e)` with Reload gone (`stale: false`); `refresh()` moved to `finally`. Fixes the root cause (the catch-all `setOpen(null)`), not only the symptom. TK7-9 proves it with a mocked 500 (panel open, the server's words shown).
+* **(b) focus after Take it on a case** (`tasks-page.tsx:126-135`): the index is kept, and after the refetch focus goes to the Take it now at that index (the next case), else the last one, else the notice wrapper (`tabIndex=-1`). A refused take keeps the row, so focus lands on the same Take it, which is acceptable. TK7-9 proves it.
+* **(c)** `tasks-page.tsx:152`: the case number is a router `Link` (imported at :8), so there is no full reload.
+* No new finding in the diff. TK7-9 seeds rows with `session_replication_role = replica` (it bypasses foreign keys), which is test-only on an isolated copy and is not a finding.
+
+Reviewer: Approve bc3820bddeb654cf16d044926db0f8f148c2736f

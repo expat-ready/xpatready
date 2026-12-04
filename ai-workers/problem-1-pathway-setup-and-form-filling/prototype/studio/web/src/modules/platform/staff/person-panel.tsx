@@ -10,6 +10,8 @@ import { staffApi, StaffApiError, useStaffToken } from "../session";
 import { givable, moneyKeysAdded, moneyLine, Person, roleLabel, shownName, STATUS_WORDS, type Invitation, type Role } from "./contract";
 import { RolePicker } from "./roles";
 import { ConfirmItsYou, staffChange, takeWaiting } from "./step-up";
+import { fillMoved, hasMoved } from "../tasks/contract";
+import { type Again, DeactivateDialog } from "../tasks/deactivate-dialog";
 
 type Me = { staffId: string; roles: string[]; keys: string[] };
 type Act = { title: string; words: string; path: string; reason: boolean; done: string; button: string };
@@ -34,18 +36,24 @@ function StaffBody({ id, roles, me }: { id: string; roles: readonly Role[]; me: 
   const q = useQuery({ queryKey: ["pf", "staff", "one", id, token], enabled: !!token, retry: false, queryFn: async () => Person.parse(await staffApi(`/platform/staff/${id}`)) });
   const [chosen, setChosen] = React.useState<string[] | null>(null), [reason, setReason] = React.useState("");
   const [error, setError] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false);
-  const [act, setAct] = React.useState<Act | null>(null);
+  const [act, setAct] = React.useState<Act | null>(null), [leaving, setLeaving] = React.useState(false), [again, setAgain] = React.useState<Again | null>(null);
   const [ask, setAsk] = React.useState<React.ComponentProps<typeof ConfirmItsYou>["ask"]>(null);
   const p = q.data;
   React.useEffect(() => { setChosen(null); }, [p?.roles.join()]);
   const refresh = () => qc.invalidateQueries({ queryKey: ["pf", "staff"] });
   /** Sends a change; a step-up refusal opens "Confirm it's you" and the change is kept to send after it. */
   const send = async (path: string, json: unknown, method: string, what: string, need = "change an Owner's access") => {
-    try { const r = await staffChange<{ changed?: boolean } | null>(path, json, method); await refresh(); toast.push({ tone: "ok", text: r?.changed === false ? "Nothing to save: the roles are as they were." : what }); return true; }
+    // PF-29f p5b (BR-13): a deactivation's toast says the number of open tasks the server moved (its answer's tasksMoved).
+    try { const r = await staffChange<{ changed?: boolean; tasksMoved?: number } | null>(path, json, method); await refresh(); toast.push({ tone: "ok", text: r?.changed === false ? "Nothing to save: the roles are as they were." : hasMoved(what) ? fillMoved(what, r?.tasksMoved) : what }); return true; }
     catch (e) { if (e instanceof StaffApiError && e.problem.code === "STEP_UP_REQUIRED") { setAsk({ staffId: id, path, json, method, what, need, detail: e.message }); return false; } throw e; }
   };
   // Back from "Confirm it's you": the kept change is sent once more under the new sign-in.
-  React.useEffect(() => { const w = takeWaiting(id); if (w) void send(w.path, w.json, w.method, w.what, w.need).catch((e) => setError(failed(e))); }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
+  // A refused deactivation opens its dialog again with the reason and the refusal on its field (break p5b M2).
+  React.useEffect(() => { const w = takeWaiting(id); if (w) void send(w.path, w.json, w.method, w.what, w.need).catch((e) => {
+    if (!w.path.endsWith("/deactivate")) return setError(failed(e));
+    const tasks = e instanceof StaffApiError ? e.field("tasks") : undefined;
+    setAgain({ reason: String((w.json as { reason?: unknown })?.reason ?? ""), err: tasks ? { to: tasks } : { all: failed(e) } }); setLeaving(true);
+  }); }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- once, on opening
   if (q.isError) return <Notice tone="danger" title="Could not open this person">{failed(q.error)}</Notice>;
   if (!p) return <p role="status" className="text-sm text-text-muted">Loading…</p>;
   const canRoles = me.keys.includes("agent/role:assign"), own = p.id === me.staffId;
@@ -92,12 +100,15 @@ function StaffBody({ id, roles, me }: { id: string; roles: readonly Role[]; me: 
             <Button variant="outline" size="sm" data-reactivate onClick={() => setAct({ title: `Reactivate ${name}?`, words: `${name} can sign in again with the roles they had. This uses a seat.`, path: `/platform/staff/${p.id}/reactivate`, reason: true, done: `${name} is active again.`, button: `Reactivate ${name}` })}>Reactivate</Button>
           ) : (<>
             <Button variant="outline" size="sm" data-sign-out-everywhere onClick={() => setAct({ title: `Sign ${name} out everywhere?`, words: `Every session of ${name} ends now. They can sign in again.`, path: `/platform/staff/${p.id}/sign-out-everywhere`, reason: false, done: `${name} was signed out everywhere.`, button: "Sign out everywhere" })}>Sign out everywhere</Button>
-            <Button variant="outline" size="sm" data-deactivate onClick={() => setAct({ title: `Deactivate ${name}?`, words: `${name}'s sessions end at once and they cannot sign in. Their work stays, shown as "(Inactive) ${name}". Their seat is freed. They are not emailed.`, path: `/platform/staff/${p.id}/deactivate`, reason: true, done: `${name} was deactivated.`, button: `Deactivate ${name}` })}>Deactivate</Button>
+            {/* PF-29f p5b (BR-13): Deactivate reads the person's open tasks first and offers the hand-over. */}
+            <Button variant="outline" size="sm" data-deactivate onClick={() => setLeaving(true)}>Deactivate</Button>
           </>)}
         </div>
       </section>
       {error && (!canRoles || own) ? <Notice tone="danger" title="Not done">{error}</Notice> : null}
       <ActDialog act={act} onClose={() => setAct(null)} run={run} />
+      <DeactivateDialog leaver={leaving ? { id: p.id, name } : null} again={again} onClose={() => { setLeaving(false); setAgain(null); }}
+        send={async (json, what) => { await send(`/platform/staff/${p.id}/deactivate`, json, "POST", what); setLeaving(false); setAgain(null); }} />
       <ConfirmItsYou ask={ask} onClose={() => setAsk(null)} />
     </div>
   );
