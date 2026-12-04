@@ -78,7 +78,7 @@ Mutation: the tripwire ignores how secrets arrive (the fromSecretsManager test r
 * `DATABASE_URL='postgres://x:y@[bad' tsx tools/sealed-store-report.ts` prints `{"report":"sealed-store","error":"the read failed (ERR_INVALID_URL)"}` and exits 2.
 * `npx eslint` on the three new .ts files: exit 0. `node product/tools/graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 415 at base, 415 now.
 * `bash product/tools/run-suites.sh --changed origin/main..HEAD` selected 79 suites, because a new file in `api/src` touches every suite that reads all of `api/src`. That run reached the lane's 30-minute background limit and was stopped with no result, so it is **not** claimed here; the PR's own `pr-suites` check runs that set. Instead I ran `run-suites.sh --only` on the guards a new API file can trip, plus the secrets suites:
-  * On the first pass, `check_qa182_no_box_words.ts` **failed**: two of my messages named the secret box ("the test box's", the `secret-box/` path). Both are reworded in the last commit, which changes only those two strings.
+  * On the first pass, `check_qa182_no_box_words.ts` **failed**: two of my messages named the secret box ("the test box's", the `secret-box/` path). Both are reworded in 7d6c92750, which changes only those two strings.
   * On the final head, exit 0: check_pf8s_sealed_stores 39/39, check_pf24_secrets 84/84, check_qa182_no_box_words 8/8, check_b164_no_engine_keys 67/67, check_irm_editions 13/13, check_pfle_libraries 21/21.
 
 **On the demo:** nothing visible (no screen). Run `tsx --tsconfig api/tsconfig.json tools/sealed-store-report.ts --sources` in `prototype/studio` for the list above. With `DATABASE_URL` set to the demo database, the same command without `--sources` prints the counts (0 rows today).
@@ -96,7 +96,13 @@ Docs read: none (no new library API: `pg.Client` with `connectionString` and `op
 * N4: a name ending `_PASS`, or a destructured `process.env`, was not scanned. Fixed, with a test.
 * N5: the tripwire missed `python3.11` and `docker.io/library/python`. Fixed, with a test.
 
-**Review round 2** (Opus reviewer on 3455685cd, the diff since a989af75b): **Approve**, 0 Important, 2 Nit. `Reviewer: Approve 3455685cddc80a4bc0d2f289fc3f332ac5d27844`. Both Nits are left for a follow-up: a fix would move the head and need a third review round, which only the Lead can allow. After that Approve, one commit only rewords two messages for QA-182 (no logic changed); the reviewer has not seen it.
+**Review round 2** (Opus reviewer on 3455685cd, the diff since a989af75b): **Approve**, 0 Important, 2 Nit. `Reviewer: Approve 3455685cddc80a4bc0d2f289fc3f332ac5d27844`. Both Nits are left for a follow-up: a fix would move the head and need a third review round, which only the Lead can allow. 
+
+**Review round 3** (Opus, diff only, 3455685cd..780717456; Lead 12, 4 Dec): **Approve**, 0 Important, 1 Nit. `Reviewer: Approve 780717456f30397d4d0a7b3b550fee795b25452a`. Two commits came after round 2:
+* 7d6c92750 rewords two messages for the QA-182 guard and adds this PR body. It also committed a stray, `evidence/forms-channels/check_forms_channels.json` from a local suite run.
+* 780717456 restores that file to main's version.
+
+The branch's diff against main holds no evidence file. The Nit was this paragraph, which named only one commit; it is fixed here.
 * Nit 1: the longest unsealed probe value is 32 characters. A CHECK that also lets in `length(credential) > 40` would pass the guard. Fix: add a 64-character and a 200-character plain value to `PLAIN`.
 * Nit 2: a `NOT VALID` CHECK counts as proven. New writes are still refused, and an old row shows in the report as `other`. Fix: add `and k.convalidated` to the query.
 
