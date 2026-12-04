@@ -63,8 +63,13 @@ try {
 
   // W1: upload on the line (the step before), then the file's details as the case officer.
   await open();
+  // CS-D1 part 3: a line's upload goes on the platform's upload rail, which takes the firm staff sign-in: the officer is
+  // signed in for the upload only (the session read at upload time), then signed out again, as this suite's W1 expects.
+  const staff = ((await (await fetch(`${BASE}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", email: "user-o@sample-firm.example.com", secondStep: true }) })).json()) as { token: string }).token;
+  await page.evaluate((t) => sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })), staff);
   await row.locator("[data-upload-input]").setInputFiles({ name: "invitation-letter.pdf", mimeType: "application/pdf", buffer: PDF });
   await page.locator(`[data-line="${first!.id}"][data-state="received"]`).waitFor({ timeout: 30_000 });
+  await page.evaluate(() => sessionStorage.removeItem("xr-staff-session"));
   // The upload has finished only when its spinner is gone and focus is back on the line's ⋯ button (checklist.tsx back()):
   // a menu opened before that is closed by the focus coming back.
   await row.locator("[data-line-busy]").waitFor({ state: "detached", timeout: 30_000 });

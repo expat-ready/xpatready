@@ -20,6 +20,18 @@ export const call = async (method: string, path: string, body?: unknown, actor: 
 /** SQL that fails (a table not built yet) answers null, never throws. */
 export const sql = (q: string): string | null => { try { return base.sql(q); } catch { return null; } };
 export const rec = recorder();
+/** CS-D1 part 3: a checklist line's upload goes on the platform's upload rail, which takes the firm staff sign-in (the copy
+ *  started with PLATFORM_IDENTITY=local). Signs `actor` (a Sample firm staff member) in for every page of `ctx`, as the
+ *  sign-in card would; answers whether it could (false: the line's upload will ask for the sign-in instead). */
+export async function signInStaff(ctx: { addInitScript: (f: (t: string) => void, t: string) => Promise<unknown> }, baseUrl: string, actor: string): Promise<boolean> {
+  const email = sql(`select email from platform_staff where actor_id = '${actor.replace(/'/g, "")}' limit 1`);
+  if (!email) return false;
+  const r = await fetch(`${baseUrl}/api/platform/session/local`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ firmKey: "sample-firm", email, secondStep: true }) }).catch(() => null);
+  const token = ((await r?.json().catch(() => null)) as { token?: string } | null)?.token;
+  if (!token) return false;
+  await ctx.addInitScript((t) => { try { if (!sessionStorage.getItem("xr-staff-session")) sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); } catch { /* private window */ } }, token);
+  return true;
+}
 export const ok = rec.ok;
 
 /** Simulated people already built (api/src/core.ts). The M3 firm's users (representative, case officer, firm admin,

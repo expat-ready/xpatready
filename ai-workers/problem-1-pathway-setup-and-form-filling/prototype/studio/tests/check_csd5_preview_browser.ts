@@ -20,7 +20,7 @@
 //        answers; at 1440 px 9 pt print on an A4 page draws at least 11 px at Fit width; at 1024 px 200% only the page
 //        area scrolls
 // Synthetic Sample documents only; US$0, no model call.
-//   zsh studio/tools/isolated.sh csd5_browser 4493 start && tsx studio/tests/check_csd5_preview_browser.ts 4493 xr_studio_csd5_browser
+//   zsh studio/tools/isolated.sh csd5_browser 4493 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csd5_preview_browser.ts 4493 xr_studio_csd5_browser
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
@@ -36,7 +36,7 @@ const BASE = `http://127.0.0.1:${PORT}`, STUDIO = join(import.meta.dirname, ".."
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CS-D5", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 process.argv[2] = String(PORT); process.argv[3] = DBNAME;
-const { FAMILY, OFFICER, call, ok, openCase, rec, sql } = await import("../acceptance/lib/m3.ts");
+const { FAMILY, OFFICER, call, ok, openCase, rec, sql, signInStaff } = await import("../acceptance/lib/m3.ts");
 const { upload } = await import("../acceptance/lib/fixtures.ts");
 
 // ------------------------------------------------------------------------------------------------ Sample PDFs
@@ -111,6 +111,7 @@ const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEA
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: BASE, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, c.officer);
+  await signInStaff(ctx, BASE, c.officer);   // CS-D1 part 3: the line's upload rail takes the staff sign-in
   const page = await ctx.newPage();
   const dialogs: string[] = []; page.on("dialog", (d) => { dialogs.push(d.message()); void d.dismiss(); });
   const net: string[] = []; page.on("request", (r) => { const u = new URL(r.url()).pathname; if (/preview-link|document-previews|\/documents\/[^/]+\/file/.test(u)) net.push(`${r.method()} ${u}`); });
