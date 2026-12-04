@@ -1,0 +1,58 @@
+# PR comments for https://github.com/expat-ready/xpatready/pull/4888 (FO-7m), for the tech lead to post
+
+## Comment 1: review round lines (one per round, as REVIEW.md asks)
+Reviewer: Changes 771c64812a23825a22f9cf467fe768f10223c5cf
+
+Reviewer: Approve b06da43408de27b2f96fff42a3e52370151369b4
+
+Reviewer: Approve 0cb83db9ef7913e323ed8ed29fa9406cb2dd1bd4
+
+Note for the label guard: 0cb83db is the last code commit. The commits after it add records only (`product/screens/FO-7m/review-3.md`, this file and the PR body file under `product/qa/reviews/`). No app, test, schema or pipeline file changes after 0cb83db.
+
+Round 1's line is listed so `review-rounds` counts three rounds; its verdict was Changes.
+
+## Comment 2: round 3 summary
+Round 3 (Lead 15's allowance, diff-only from b06da43) approves 0cb83db: 0 Important, 2 Nit.
+* The firm's today now comes from the server, never the browser (LR-138). `GET …/history` gives `today = localDate(firmZone, clock)`, the same rule the server refuses a date by.
+  * Test: the API round 3 case (Toronto, then Pacific/Kiritimati). It failed before the fix.
+  * Test: browser B8 (firm at UTC+14, browser at UTC−12). A mutant that puts the browser's date back fails it.
+* Break m-a: the note is asked for only while the figures shown differ, and is sent only then.
+  * Test: browser B7. Both of its checks failed before the fix; the stored row is now `<none>|0`.
+* Runs at 0cb83db: API 35/35, browser 16/16 on a fresh isolated copy; the reviewer repeated both runs on its own copy.
+* Nits, left as follow-ups:
+  1. A refusal's note error is kept and can show early, after a date change or an edit back to a difference.
+  2. The firm's today is read once per page load. A page left open past the firm's midnight keeps the old day. It errs on the safe side: the screen never offers a date the server refuses.
+
+## Comment 3: Question for the tech lead (follow-up rows)
+The Lead's answers 1-4 are recorded in the PR body. These items are left open, written in `screens/FO-7m/break-report-2.md` and `review-2.md`/`review-3.md`. A row for each, or "accepted"?
+* m-b: the TOO_LARGE message blames each amount even when only the difference overflows.
+* m-c: the refusal shows "CAD -5.00", while the table shows "−CAD 5.00".
+* m-d: the history shows two date styles, and the saved day is the browser's.
+* m-e: "Saved by" is hidden below 1024 px.
+* m-f: the staff name is read live, so a later rename changes past checks.
+* m-g: the arrow keys switch tabs at once and drop a typed figure.
+* m6: the history shows only the first 50 checks (no "more" button).
+* Round 2 Nits N2 (the browser test only checks that "Saved by" is not empty) and N3 (one DW4 clause compares a read with itself).
+* Round 3 Nits 1 and 2 (above).
+* The zone tests (`check_fo7m_monthly_check.ts` round 3 case, browser B8) do not undo firm A's zone setting if they fail partway. The next run stops with a clear message, never a wrong result.
+
+Hand-over: code head 0cb83db9ef7913e323ed8ed29fa9406cb2dd1bd4 on branch claude/beautiful-ramanujan-ohnzcn; the branch tip is the records commit that adds this file (records only after 0cb83db).
+* Done:
+  * FO-7m, the whole row (steps 1-5);
+  * rounds 1-3: round 1 Changes, all fixed; rounds 2 and 3 Approve;
+  * the breaker: round 2 Approve, nothing Major;
+  * the Lead's two round 3 fixes, each with a failing test first, and a mutation for each;
+  * API 35/35 and browser 16/16;
+  * the PR body (`pr-body-check.py` PASS with the `size: exception` label);
+  * every record committed and pushed.
+* Left:
+  * the Lead posts comments 1-3 and the body;
+  * the Lead reads the money diff (migration `20261204070000_shared__fo7m_monthly_check`);
+  * the row's pack on a fresh isolated copy built from the tip, just before the label;
+  * mark ready, CI green, then the label `review: approved`.
+* Not re-run at 0cb83db: the neighbour suites (last green at b06da43; round 3 touches only the monthly-check files) and the API `tsc` (out of memory in this container).
+* Next step for the new lane:
+  1. Pull the branch.
+  2. Run `zsh ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh fo7m 4472 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh fo7m 4472 stop' EXIT && npx tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo7m_monthly_check_browser.ts 4472 xr_studio_fo7m`.
+  3. Run `npx tsx --tsconfig api/tsconfig.json tests/check_fo7m_monthly_check.ts` from studio/.
+  4. Put both exit codes on the PR, then answer any CI result or Lead comment on #4888.
