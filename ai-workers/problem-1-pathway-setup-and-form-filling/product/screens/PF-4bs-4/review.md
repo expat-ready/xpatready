@@ -86,3 +86,42 @@ Judged against: the BACKLOG row PF-4bs (part 4 sentences and Done-when, via `tas
 
 Reviewer: Changes 0e293dc9a3f2b635aded69a214dd8839c83f1d3b
 Verdict: Changes 0e293dc9a3
+
+## Round 2 (since 0e293dc9a3)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Scope: `git diff 0e293dc9a3..bebc457b5e -- prototype/studio` only (commits 8e52a4eac2, 47b47c01ef, bebc457b5e).
+
+**Run by the reviewer:**
+* `tests/check_pf4bs_callback.ts` at bebc457b5e: 34 passed, 0 failed.
+* Mutation: the set-password-link route's `@PermissionKeys("agent/staff:manage")` changed to `@AnyStaff` (`routes.ts:45`) makes the case-officer check FAIL (33/34). If the decorator is simply removed, the app refuses to start (default deny, `guard.ts:58`), so that path is covered too.
+* The builder's two mutations (links rule back to production-only; the `OWNER_ONLY` line) were not re-run. The new checks assert exactly those outcomes.
+
+### Round 1 findings
+* **I1 (staging links fall back to localhost): fixed, root cause.** `links.ts:14-16` now accepts http only when `environment === "local"`, and refuses with 503 `LINK_HOST_NOT_SET` everywhere else. `check_pf4bs_callback.ts:120-126` proves it: `test` with the variable unset and with http is refused, `test` with https passes, and `local` falls back. It also proves the tool on `test` without the variable is refused and writes nothing. The rule matches FO-6's earlier rule (`check_fo6_door_code.ts:116-124`). The stack line is the open question below.
+* **I2 (no test for the new-link door's refusals): fixed.** `check_pf4bs_callback.ts:238-246`:
+  * an Admin asking for an Owner's link gets 403 `OWNER_ONLY`, with no email and no audit line;
+  * a case officer gets 403, with no email and no audit line.
+* **N1 (`--resend` any status): fixed** at `first-owner.ts:75-76` (active, and holds OWNER). N2 and N3 were not in this diff; they stay as round 1 left them, Nits for the Lead.
+
+### New findings
+**N4 (Nit; bug class: refusal with no test). Two of the new tool refusals have no check.**
+* `first-owner.ts:76`: the `status !== "ACTIVE"` half. The test ends the grant, so it exercises only the `!owner` half.
+* `first-owner.ts:79`: `no_account` (breaker m4).
+* Fix: one check that deactivates the Owner and expects `not_owner`, and one with the fake holding no user that expects `no_account`, both with no mail.
+
+The other new code is sound:
+* `passwordBreaksRule`'s `p.trim() !== p` (`provider.ts:46`), with the words updated;
+* the `bad_name` control-character test (`first-owner.ts:60`, tested at `:143-145`);
+* the every-sender table's two rows (`check_pf19r_every_sender.ts:44-45`).
+
+### Open question: the stack does not set `STUDIO_PUBLIC_URL`
+Acceptable as a named follow-up for the Lead. The code now fails closed (503 before anything is written or mailed), so no wrong link can reach anyone. `deploy/cdk` is pipeline-adjacent and the staging host is not known in this lane.
+
+One consequence the Lead should know: this PR also routes the existing staff invitation email through `publicLink` (`identity/service.ts:436`, which was a relative link on main). So until the stack sets an https `STUDIO_PUBLIC_URL`, **every** staff invitation on staging answers 503 `LINK_HOST_NOT_SET`, not just the first-Owner tool. Set the variable before the staging proof is walked. It belongs in STATE.md's next step, not only in the PR.
+
+### Journey score (reviewer role): 8/10, pass, no 0
+Unchanged from round 1. "Task completed" stays at ½: on staging the flow now refuses honestly rather than mailing localhost, but it still cannot complete until the stack sets the host. The three page criteria are scored on part 3b.
+
+Reviewer: Approve bebc457b5e8c58a8355f83b5d84532aed1c6f94c
