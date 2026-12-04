@@ -51,6 +51,9 @@ export type GoogleCalendarOptions = {
 const REFRESH_EARLY_MS = 60_000;
 const enc = encodeURIComponent;
 
+/** The most calendars a list gives (break m8): 10 pages of 250, never a silent cut. */
+const MAX_CALENDARS = 2500;
+
 export class GoogleCalendarAdapter implements CalendarPort {
   private readonly client: OAuthClient;
   private readonly state;
@@ -82,6 +85,7 @@ export class GoogleCalendarAdapter implements CalendarPort {
     if (claims.provider !== "GOOGLE") throw new CalendarRefused("STATE_INVALID", "The sign-in link is not valid or has expired: start again.");
     const t = await exchangeCode(this.client, this.f, code, claims.verifier, this.timeoutMs).catch((e) => { throw this.refusal(e, "CODE_USED"); });
     if (!t.refreshToken) throw new CalendarRefused("PROVIDER_ERROR", "Google gave no lasting access: start again.");
+    if (!tokensFit(t.accessToken, t.refreshToken)) throw new CalendarRefused("PROVIDER_ERROR", "Google's token answer was not readable.");
     const missing = GOOGLE_CALENDAR_SCOPES.filter((s) => !t.scopes.includes(s));
     if (missing.length) throw new CalendarRefused("PROVIDER_ERROR", "Calendar access was not fully allowed: start again and tick every box.");
     return {
@@ -99,25 +103,34 @@ export class GoogleCalendarAdapter implements CalendarPort {
       for (const it of (Array.isArray(d.items) ? d.items : []) as Record<string, unknown>[]) {
         const id = typeof it?.id === "string" ? it.id : "";
         if (!/^[!-~]{1,1024}$/.test(id)) continue;
-        out.push(CalendarInfo.parse({ id, name: String(it.summaryOverride ?? it.summary ?? id).slice(0, 500), primary: it.primary === true, can_write: it.accessRole === "owner" || it.accessRole === "writer" }));
+        if (out.length >= MAX_CALENDARS) throw new CalendarRefused("PROVIDER_ERROR", "Google listed more calendars than can be shown.");
+        // The person's own name for it, else its name, else its id; one line of at most 500 (break m8).
+        const named = [it.summaryOverride, it.summary].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? id;
+        out.push(CalendarInfo.parse({ id, name: named.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim().slice(0, 500) || id.slice(0, 500), primary: it.primary === true, can_write: it.accessRole === "owner" || it.accessRole === "writer" }));
       }
       page = typeof d.nextPageToken === "string" ? d.nextPageToken : undefined;
-      if (!page) break;
+      if (!page) return out;
     }
-    return out;
+    throw new CalendarRefused("PROVIDER_ERROR", "Google listed more calendars than can be shown.");
   }
 
   async busy(conn: CalendarConn, calendarIds: string[], from: string, to: string): Promise<BusyBlock[]> {
     const q = BusyQuery.safeParse({ calendarIds, from, to });
     if (!q.success) throw new CalendarRefused("PROVIDER_ERROR", "The busy-time question is not valid.");
     if (!calendarIds.length) return [];
-    const d = await this.call(conn, "POST", "/calendar/v3/freeBusy", { timeMin: from, timeMax: to, items: calendarIds.map((id) => ({ id })) });
-    const cals = d.calendars && typeof d.calendars === "object" ? (d.calendars as Record<string, { busy?: unknown; errors?: unknown }>) : {};
+    // Google answers at most 50 calendars per freeBusy question (Calendar v3 FreeBusyRequest: calendarExpansionMax 50).
+    const cals: Record<string, { busy?: unknown; errors?: unknown }> = {};
+    for (let i = 0; i < calendarIds.length; i += 50) {
+      const d = await this.call(conn, "POST", "/calendar/v3/freeBusy", { timeMin: from, timeMax: to, items: calendarIds.slice(i, i + 50).map((id) => ({ id })) });
+      if (d.calendars && typeof d.calendars === "object") Object.assign(cals, d.calendars as Record<string, { busy?: unknown; errors?: unknown }>);
+    }
     const out: BusyBlock[] = [];
     for (const id of calendarIds) {
-      const c = cals[id];
-      if (!c || (Array.isArray(c.errors) && c.errors.length)) throw new CalendarRefused("PROVIDER_ERROR", "Google could not read the busy times of one ticked calendar.");
-      for (const b of Array.isArray(c.busy) ? c.busy : []) {
+      // Read strictly (break m1): an own entry per ticked calendar, no errors, a busy list; anything else fails the read.
+      const c = Object.hasOwn(cals, id) ? cals[id] : undefined;
+      if (!c || typeof c !== "object" || (c.errors !== undefined && !(Array.isArray(c.errors) && c.errors.length === 0)) || !Array.isArray(c.busy))
+        throw new CalendarRefused("PROVIDER_ERROR", "Google could not read the busy times of one ticked calendar.");
+      for (const b of c.busy) {
         const p = BusyBlock.safeParse({ start: (b as { start?: unknown })?.start, end: (b as { end?: unknown })?.end });
         if (!p.success) throw new CalendarRefused("PROVIDER_ERROR", "Google's busy times were not readable.");
         out.push(p.data);
@@ -135,13 +148,23 @@ export class GoogleCalendarAdapter implements CalendarPort {
       end: { dateTime: e.end, timeZone: e.time_zone },
       sequence: e.sequence,
       ...(e.location ? { location: e.location } : {}),
-      ...(e.meet ? { conferenceData: { createRequest: { requestId: randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } } } : {}),
     };
-    const base = `/calendar/v3/calendars/${enc(calendarId)}/events`;
-    const d = e.external_event_id
-      ? await this.call(conn, "PATCH", `${base}/${enc(e.external_event_id)}?conferenceDataVersion=1`, body)
-      : await this.call(conn, "POST", `${base}?conferenceDataVersion=1`, body);
+    const meetAsk = () => ({ createRequest: { requestId: randomUUID(), conferenceSolutionKey: { type: "hangoutsMeet" } } });
+    const base = `/calendar/v3/calendars/${pathId(calendarId)}/events`;
+    let d: Record<string, unknown>;
+    if (e.external_event_id) {
+      // A patch keeps the event's Meet as it is (a fresh request would make a new link on every change, review round 1
+      // finding 1); it asks for one only when the event has none, and removes it when Meet is no longer chosen.
+      const path = `${base}/${pathId(e.external_event_id)}?conferenceDataVersion=1`;
+      d = await this.call(conn, "PATCH", path, e.meet ? body : { ...body, conferenceData: null });
+      if (e.meet && !meetLink(d)) d = await this.call(conn, "PATCH", path, { conferenceData: meetAsk() });
+    } else {
+      d = await this.call(conn, "POST", `${base}?conferenceDataVersion=1`, e.meet ? { ...body, conferenceData: meetAsk() } : body);
+    }
     const id = typeof d.id === "string" ? d.id : "";
+    // A patch answered with the event cancelled, or with another event, did not write this booking's event (break m2).
+    if (e.external_event_id && d.status === "cancelled") throw new CalendarRefused("NOT_FOUND", "That event is no longer in the calendar.");
+    if (e.external_event_id && id !== e.external_event_id) throw new CalendarRefused("PROVIDER_ERROR", "Google's answer to the event was not readable.");
     const join = e.meet ? meetLink(d) : undefined;
     const w = CalendarEventWritten.safeParse(join ? { external_event_id: id, join_url: join } : { external_event_id: id });
     if (!w.success) throw new CalendarRefused("PROVIDER_ERROR", "Google's answer to the event was not readable.");
@@ -150,7 +173,7 @@ export class GoogleCalendarAdapter implements CalendarPort {
 
   async deleteEvent(conn: CalendarConn, calendarId: string, externalEventId: string): Promise<void> {
     try {
-      await this.call(conn, "DELETE", `/calendar/v3/calendars/${enc(calendarId)}/events/${enc(externalEventId)}`);
+      await this.call(conn, "DELETE", `/calendar/v3/calendars/${pathId(calendarId)}/events/${pathId(externalEventId)}`);
     } catch (err) {
       if (err instanceof CalendarRefused && err.code === "NOT_FOUND") return; // already gone (404 or 410)
       throw err;
@@ -176,9 +199,12 @@ export class GoogleCalendarAdapter implements CalendarPort {
 
   private async refresh(conn: CalendarConn, tokens: CalendarTokens): Promise<CalendarTokens> {
     const t = await refreshTokens(this.client, this.f, tokens.refresh_token, this.timeoutMs).catch((e) => { throw this.refusal(e, "REVOKED"); });
-    const next: CalendarTokens = { access_token: t.accessToken, refresh_token: t.refreshToken ?? tokens.refresh_token, expires_at: new Date(this.now() + t.expiresInS * 1000).toISOString() };
+    const refreshToken = t.refreshToken ?? tokens.refresh_token;
+    if (!tokensFit(t.accessToken, refreshToken)) throw new CalendarRefused("PROVIDER_ERROR", "Google's token answer was not readable.");
+    const next: CalendarTokens = { access_token: t.accessToken, refresh_token: refreshToken, expires_at: new Date(this.now() + t.expiresInS * 1000).toISOString() };
+    // The caller stores the new tokens first (break m6): a failed store is PROVIDER_ERROR and the connection keeps its old ones.
+    try { await conn.onTokens?.(next); } catch { throw new CalendarRefused("PROVIDER_ERROR", "The new calendar tokens could not be stored."); }
     conn.tokens = next;
-    await conn.onTokens?.(next);
     return next;
   }
 
@@ -192,7 +218,12 @@ export class GoogleCalendarAdapter implements CalendarPort {
     if (res.status === 404 || res.status === 410) throw new CalendarRefused("NOT_FOUND", "That calendar or event is no longer there.");
     if (res.status < 200 || res.status >= 300) throw new CalendarRefused("PROVIDER_ERROR", `Google answered ${res.status}.`);
     if (res.status === 204 || method === "DELETE") return {};
-    const d: unknown = await res.json().catch(() => null);
+    let d: unknown;
+    try { d = await res.json(); } catch (err) {
+      // An answer whose body stops coming is a time-out too (break m7); a body that is not JSON is not.
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) throw new CalendarRefused("TIMEOUT", "Google did not answer in time.");
+      d = null;
+    }
     if (!d || typeof d !== "object") throw new CalendarRefused("PROVIDER_ERROR", "Google's answer was not readable.");
     return d as Record<string, unknown>;
   }
@@ -205,8 +236,10 @@ export class GoogleCalendarAdapter implements CalendarPort {
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-    } catch {
-      throw new CalendarRefused("TIMEOUT", "Google did not answer in time.");
+    } catch (err) {
+      // Only the time limit is TIMEOUT; a refused connection, DNS or TLS failure is not (review round 1 nit 5).
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) throw new CalendarRefused("TIMEOUT", "Google did not answer in time.");
+      throw new CalendarRefused("PROVIDER_ERROR", "Google could not be reached.");
     }
   }
 }
@@ -215,5 +248,18 @@ export class GoogleCalendarAdapter implements CalendarPort {
 function meetLink(d: Record<string, unknown>): string | undefined {
   const points = (d.conferenceData as { entryPoints?: { entryPointType?: unknown; uri?: unknown }[] } | undefined)?.entryPoints;
   const uri = typeof d.hangoutLink === "string" ? d.hangoutLink : points?.find((p) => p.entryPointType === "video" && typeof p.uri === "string")?.uri;
-  return typeof uri === "string" && /^https:\/\//.test(uri) ? uri : undefined;
+  // Google's own Meet host only (break m3): any other https link in the answer is not taken as the meeting.
+  return typeof uri === "string" && /^https:\/\/meet\.google\.com\/[A-Za-z0-9/_-]{1,200}$/.test(uri) ? uri : undefined;
+}
+
+/** The tokens as the port holds them (CalendarTokens: access at most 4,000, refresh at most 3,000; break m6). */
+function tokensFit(access: string, refresh: string): boolean {
+  return access.length <= 4000 && refresh.length >= 1 && refresh.length <= 3000;
+}
+
+/** A calendar or event id for a URL path (break m5): an id as the port takes it, never "." or ".." (which fetch folds
+ *  into another path). */
+function pathId(id: string): string {
+  if (typeof id !== "string" || !/^[!-~]{1,1024}$/.test(id) || id === "." || id === "..") throw new CalendarRefused("PROVIDER_ERROR", "That calendar or event id is not valid.");
+  return encodeURIComponent(id);
 }

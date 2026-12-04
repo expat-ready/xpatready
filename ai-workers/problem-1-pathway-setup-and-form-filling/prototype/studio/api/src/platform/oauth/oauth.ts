@@ -53,7 +53,10 @@ export function memoryNonces(max = 10_000): UsedNonces {
   return {
     take(nonce, expiresAt, now) {
       for (const [n, x] of seen) if (x <= now) seen.delete(n);
-      if (seen.has(nonce) || seen.size >= max) return false;
+      if (seen.has(nonce)) return false;
+      // Full (break m4): the soonest-ending entry makes room, so sign-in never stops for everyone; a state whose entry
+      // went early is still bound to one code, which the provider takes once.
+      if (seen.size >= max) { let first: string | undefined, at = Infinity; for (const [n, x] of seen) if (x < at) { at = x; first = n; } if (first !== undefined) seen.delete(first); }
       seen.set(nonce, expiresAt);
       return true;
     },
@@ -63,9 +66,14 @@ export function memoryNonces(max = 10_000): UsedNonces {
 export type StateClaims = { provider: string; firmId: string; staffId: string; verifier: string };
 const ownerOf = (purpose: string, firmId: string, staffId: string) => ({ firmId, personId: staffId, purpose: `oauth-${purpose}` });
 
+/** The one per-process store every state uses unless a caller names its own, so an adapter built per request still
+ *  takes each state once (review round 1 nit 4). */
+let shared: UsedNonces | undefined;
+const processNonces = (): UsedNonces => (shared ??= memoryNonces());
+
 /** Seals and opens the state for one purpose ("calendar", "mailbox"). */
 export function oauthState(box: SecretBoxPort, purpose: string, opts: { now?: () => number; nonces?: UsedNonces } = {}) {
-  const now = opts.now ?? Date.now, nonces = opts.nonces ?? memoryNonces();
+  const now = opts.now ?? Date.now, nonces = opts.nonces ?? processNonces();
   const bad = () => new OAuthRefused("STATE_INVALID", "The sign-in link is not valid or has expired: start again.");
   return {
     issue(c: StateClaims): string {
@@ -103,17 +111,21 @@ async function post(f: FetchLike, url: string, form: Record<string, string>, tim
   let res;
   try {
     res = await f(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" }, body: new URLSearchParams(form).toString(), signal: AbortSignal.timeout(timeoutMs) });
-  } catch {
-    throw new OAuthRefused("TIMEOUT", "The provider did not answer in time.");
+  } catch (err) {
+    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) throw new OAuthRefused("TIMEOUT", "The provider did not answer in time.");
+    throw new OAuthRefused("PROVIDER_ERROR", "The provider could not be reached.");
   }
-  const data: unknown = await res.json().catch(() => null);
+  let data: unknown = null;
+  try { data = await res.json(); } catch (err) {
+    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) throw new OAuthRefused("TIMEOUT", "The provider did not answer in time.");
+  }
   return { status: res.status, data: data && typeof data === "object" ? (data as Record<string, unknown>) : {} };
 }
 
 function readTokens(status: number, d: Record<string, unknown>): TokenReply {
   if (status === 400 && d.error === "invalid_grant") throw new OAuthRefused("INVALID_GRANT", "The provider refused the grant.", status);
   if (status < 200 || status >= 300) throw new OAuthRefused("PROVIDER_ERROR", `The provider answered ${status}.`, status);
-  const ok = typeof d.access_token === "string" && d.access_token.length > 0 && typeof d.expires_in === "number" && d.expires_in > 0
+  const ok = typeof d.access_token === "string" && d.access_token.length > 0 && typeof d.expires_in === "number" && Number.isInteger(d.expires_in) && d.expires_in > 0 && d.expires_in <= 31_536_000
     && (d.refresh_token === undefined || (typeof d.refresh_token === "string" && d.refresh_token.length > 0)) && (d.scope === undefined || typeof d.scope === "string");
   if (!ok) throw new OAuthRefused("PROVIDER_ERROR", "The provider's token answer was not readable.", status);
   return { accessToken: d.access_token as string, refreshToken: (d.refresh_token as string | undefined) ?? null, expiresInS: d.expires_in as number, scopes: typeof d.scope === "string" ? (d.scope as string).split(" ").filter(Boolean) : [] };

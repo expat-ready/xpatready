@@ -2,7 +2,7 @@
 
 **What and why.** FO-3s2 (R1.43 two-way Google or Outlook calendar sync, part 2): the Google adapter behind `CalendarPort`, and (row Amendment A, P-526) the ONE OAuth helper that Google and Microsoft, calendar and mailbox (PF-19mc) all use. Nothing a person sees changes yet: FO-3s4 wires busy times and events into booking, FO-3s5 adds My account → Calendar.
 
-First line: no migration, no route, no shared contract change. One shared platform file gains lines: `observability/redact.ts` (PF-23's list gains the OAuth token fields and Google's token shapes, as the row asks). No new package.
+First line: no migration, no route, no shared contract change. Two shared platform files gain lines: `observability/redact.ts` (PF-23's list gains the OAuth token fields and Google's token shapes, as the row asks) and `observability/scan-logs.ts` (its scanner finds Google's token shapes on their own, break M1). No new package.
 
 **Plan (as built).**
 * `api/src/platform/oauth/oauth.ts` (Amendment A): `pkcePair` (RFC 7636 S256: an 86-character verifier, its SHA-256 challenge); `oauthState(box, purpose)`: the state is `<firm>.<person>.<SecretBoxPort seal>` of {provider, verifier, nonce, 10-minute expiry} for owner (firm, person, `oauth-<purpose>`), so a forged, edited, moved-to-another-person or other-purpose state never opens, the verifier never leaves the server unsealed, and each nonce is taken once (`UsedNonces`, in-memory per process; Google also refuses a used code); `consentUrl`; `exchangeCode`, `refreshTokens`, `revokeToken`: form POSTs through `fetch` with a time limit; Google's `invalid_grant` → `INVALID_GRANT`, no answer → `TIMEOUT`; no message ever holds a token, code, verifier or Google's reply. No new signing key: it reuses PF-24's box.
@@ -28,22 +28,33 @@ First line: no migration, no route, no shared contract change. One shared platfo
 
 Mutation: the adapter keeps Google's busy entry as it came (no start/end pick) -> tests/check_fo3s2_google_adapter.ts fails (62/63, exit 1: DW3 "a reply carrying titles" red)
 Mutation: invalid_grant mapped to PROVIDER_ERROR (neither CODE_USED nor REVOKED) -> tests/check_fo3s2_google_adapter.ts fails (56/62, exit 1: DW2, DW6 and two contract cases red)
+Mutation: a patch of a Meet event asks Google for a fresh Meet again (review finding 1) -> tests/check_fo3s2_google_adapter.ts fails (69/70, exit 1: DW7 "a reschedule keeps the same Meet link" red)
+Mutation: PF-23's scanner without the Google rule (break M1) -> tests/check_fo3s2_google_adapter.ts fails (82/83, exit 1: "the scanner finds a raw Google access token … with no seeded list" red)
 Mutation: the fake secret box instead of AES-GCM for the state -> tests/check_fo3s2_google_adapter.ts fails (60/62: an edited state opened; see question 3)
 
 **Checks and results** (this copy, live AI off, US$0):
-* `check_fo3s2_google_adapter.ts` 63/63, `check_fo3s1_calendar_schema.ts` 57/57, exit 0.
-* `check_pf23_observability.ts` with its isolated copy (`isolated.sh pf23obs 4487`, started and stopped in one command): 101/101, exit 0.
+* `check_fo3s2_google_adapter.ts` 83/83, `check_fo3s1_calendar_schema.ts` 57/57 (live database), exit 0.
+* `check_pf23_observability.ts 4487 xr_studio_pf23obs` with its isolated copy (`isolated.sh pf23obs 4487`, started and stopped in one command): 101/101, exit 0 (after the scanner change).
 * `check-port-contracts.mjs`: 0 problems (CalendarPort ×1 real adapter, both runs found). `typecheck.mjs`: PASS (15 known); `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413; eslint clean on every changed file.
 
 On the demo: nothing visible yet.
 
 Cost: US$0 (no Google call; the sandbox proof is US$0 when run). Context share: about half of this session.
 
+**Review round 1** (at 87a60d566dcc3a94f1f90b3ab4f9110ca178f5cb; `screens/FO-3s2/review.md`, `screens/FO-3s2/break-report.md`). Reviewer: Changes (2 Important, 3 Nit, 1 Pre-existing); breaker: Changes (1 Major, 9 Minor). Answers:
+* Reviewer Important 1 (a patch asked a new Meet each time; Meet unchosen left it): fixed. A patch keeps the event's Meet, asks one only when the event has none, sends `conferenceData: null` when Meet is no longer chosen; the stand-in now follows Google's requestId rule; pass and fail tests for a patch.
+* Reviewer Important 2 (DW9 not done): resolved with a reason: the client secret arrives with plan move 5, when FO-3s1 has its PR; DW9 is run and recorded on this PR before the label, so the PR stays a draft until then (question 5).
+* Reviewer nits 3-5: fixed (freeBusy in groups of 50; one used-state store per process; only the time limit is TIMEOUT, a refused connection is PROVIDER_ERROR, health still DEGRADED). Pre-existing 6: question 3.
+* Breaker M1 (scanner and redaction blind to Google shapes): fixed. `scan-logs.ts` has a rule for `ya29.…`, `1//…`, `GOCSPX-…`, `4/0…`; `redact.ts` also takes `1%2F%2F…`, `GOCSPX-…`, `4/0…` and `client_secret`, `refresh_token`, `access_token`, `id_token` assignments; tests with no seeded list; PF-23 101/101.
+* Breaker m1 (broken busy answers read as free): fixed: an own entry per ticked calendar, a busy list, no errors, else the read fails (`constructor` too). m2 (patch answered cancelled or another id): fixed (NOT_FOUND, PROVIDER_ERROR). m3: the Meet parts fixed above; the link must be on meet.google.com; a "pending" conference returns no link and no error (FO-3s4 reads it again; question 6). m4: a full store makes room (soonest-ending first) instead of refusing everyone; one store per process. m5: an id of `.`, `..`, empty or over 1,024 is refused before any call, deleteEvent too. m6: token lengths and `expires_in` (integer, at most a year) checked; a failed store of refreshed tokens is PROVIDER_ERROR and the connection keeps its old tokens. m7: a stalled body is TIMEOUT; the total of up to 4 time limits per call (refresh, retry) is kept: each step has its own limit (question 6). m8: the list stops at 2,500 with a refusal, never a silent cut; names: text only, control characters become spaces, empty → the id. m9: FO-3s5 (question 6).
+
 **Questions for the tech lead.**
 1. **Event write scope:** `calendar.events` (sensitive). Google also offers `calendar.events.owned` (read in `@googleapis/calendar` 20.2.0: events.insert/patch/delete accept it), but AG-4-40 rule 2 allows a shared calendar as "Add my bookings to", which a person may not own. Recommendation: `calendar.events` now, as `design/outside-dependencies.md` row 3 names it; revisit if the founder prefers refusing shared booking calendars.
 2. **Docs read from Google's own packages:** developers.google.com does not resolve from cloud sessions, so the endpoints, fields and scopes come from `@googleapis/calendar` 20.2.0 and `google-auth-library` 11.3.4 (packed into a scratch folder, read, not installed). Recommendation: the Mac sandbox proof (DW9) confirms them live.
 3. **Pre-existing (test box only):** `fakeSecretBox` opens a value with a character appended (its base64 decode is lenient), so with the test box an edited OAuth state opens. The real AES-GCM box refuses it, and this suite uses the real box. Recommendation: a small row to make `fakeSecretBox.open` strict.
 4. **Used nonces are per process.** With more than one API process, a state could be taken once per process inside its 10 minutes; Google refuses the code's second use anyway. Recommendation: keep; a database table only if a second process appears (P-562: one process).
+5. **DW9 timing:** the reviewer's Important 2. Recommendation: the client secret for "test user 1" (plan move 5) comes to this lane; DW9 runs on the Mac or here and is recorded in this body before the label.
+6. **For FO-3s4 and FO-3s5 rows (not built here):** FO-3s5's callback checks that the state's firm and person are the signed-in session's (AG-4-40 rule 1; break m9); FO-3s4: an insert that timed out after Google wrote it must not duplicate on retry (a client-chosen event id or a look-up first), ExpatReady's own bookings are removed from busy times by FO-3s4 (AG-4-41 rule 3), a "pending" Meet is read again, and a call's overall time (up to 4 limits) is bounded by the job; DW9 also patches an event the host edited in Google.
 
 Duplicate check: searched BACKLOG.md, history/BACKLOG-done-*.md, qa/BUGS.md, origin/main's code (`code_challenge`, `code_verifier`, `platform/oauth`, `google.adapter`: none; PF-19mc not built, so this PR builds the shared helper first, Amendment A) and remote branches; Lead 17's duplicate check (plan-even-108 lane 12): none.
 

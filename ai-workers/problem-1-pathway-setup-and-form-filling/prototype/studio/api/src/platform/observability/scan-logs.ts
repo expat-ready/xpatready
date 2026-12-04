@@ -12,6 +12,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, w
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GOOGLE_TOKEN } from "./redact.ts";
 
 const STUDIO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 
@@ -58,6 +59,8 @@ const RULES: [string, RegExp][] = [
   ["an email address", /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b/],
   ["a bearer or basic credential", /\b(?:Bearer|Basic)\s+(?!\[token\])[A-Za-z0-9._~+/=-]{8,}/i],
   ["a JWT", /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\./],
+  // FO-3s2 (break round 1 M1): Google's access and refresh tokens, client secret and authorisation code, as redact.ts names them.
+  ["a Google OAuth token, code or client secret", new RegExp(GOOGLE_TOKEN.source)],
 ];
 
 export type Finding = { file: string; line: number; rule: string };

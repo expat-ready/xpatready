@@ -45,7 +45,7 @@ useLog(new JsonLog((l) => { lines.push(l); }));
 // ------------------------------------------------------------------------------------------ Google, as recorded shapes
 const CLIENT_ID = "123456789012-sampleclientidfo3s2.apps.googleusercontent.com", CLIENT_SECRET = "sample-client-secret-fo3s2-0123456789";
 const REDIRECT = "http://localhost:4400/api/front-office/me/calendar/callback";
-type Held = { calendarId: string; id: string; sequence: number; title: string; body: Record<string, unknown> };
+type Held = { calendarId: string; id: string; sequence: number; title: string; body: Record<string, unknown>; meet?: string; meetRequest?: string };
 type Req = { method: string; url: string; headers: Record<string, string>; body?: string };
 
 function googleStandIn() {
@@ -89,6 +89,8 @@ function googleStandIn() {
     if (init.method === "POST" && u.pathname === "/calendar/v3/freeBusy") {
       const from = Date.parse(body.timeMin), to = Date.parse(body.timeMax);
       const calendars: Record<string, unknown> = {};
+      // Google: at most 50 calendars per question (FreeBusyRequest.calendarExpansionMax).
+      if ((body.items as unknown[]).length > 50) return reply(400, { error: { code: 400, message: "Too many calendars requested", errors: [{ reason: "tooManyCalendarsRequested" }] } });
       for (const { id } of body.items as { id: string }[]) {
         const held = busyBy.get(id);
         calendars[id] = held ? { busy: held.filter((b) => !b.free && Date.parse(b.end) > from && Date.parse(b.start) < to).map((b) => ({ start: b.start, end: b.end, ...(leak ? { summary: b.title, location: "Sample place" } : {}) })) } : { errors: [{ domain: "global", reason: "notFound" }], busy: [] };
@@ -104,19 +106,29 @@ function googleStandIn() {
     const ev = /^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/.exec(u.pathname);
     if (ev) {
       const cal = decodeURIComponent(ev[1]!), id = ev[2] ? decodeURIComponent(ev[2]) : undefined, key = `${cal}\u0000${id}`;
-      const meet = u.searchParams.get("conferenceDataVersion") === "1" && body.conferenceData?.createRequest?.conferenceSolutionKey?.type === "hangoutsMeet";
-      const shape = (h: Held, withMeet: boolean) => ({ kind: "calendar#event", id: h.id, status: "confirmed", summary: h.title, sequence: h.sequence, htmlLink: `https://www.google.com/calendar/event?eid=${h.id}`,
-        ...(withMeet ? { hangoutLink: `https://meet.google.com/abc-defg-${h.id.slice(-3)}`, conferenceData: { entryPoints: [{ entryPointType: "video", uri: `https://meet.google.com/abc-defg-${h.id.slice(-3)}` }] } } : {}) });
+      // Google's conference rules (Schema$CreateConferenceRequest.requestId, conferenceDataVersion): a createRequest with a
+      // NEW requestId makes a new Meet; the same requestId as before is ignored; conferenceData null removes the Meet; a
+      // patch without conferenceData keeps it.
+      const v1 = u.searchParams.get("conferenceDataVersion") === "1", cr = body.conferenceData?.createRequest;
+      const applyMeet = (h: Held) => {
+        if (!v1) return;
+        if (body.conferenceData === null) { delete h.meet; return; }
+        if (cr?.conferenceSolutionKey?.type === "hangoutsMeet" && cr.requestId !== h.meetRequest) { h.meetRequest = cr.requestId; h.meet = `https://meet.google.com/abc-${randomBytes(2).toString("hex")}-${++n}`; }
+      };
+      const shape = (h: Held) => ({ kind: "calendar#event", id: h.id, status: "confirmed", summary: h.title, sequence: h.sequence, htmlLink: `https://www.google.com/calendar/event?eid=${h.id}`,
+        ...(h.meet ? { hangoutLink: h.meet, conferenceData: { entryPoints: [{ entryPointType: "video", uri: h.meet }] } } : {}) });
       if (init.method === "POST" && !id) {
         const h: Held = { calendarId: cal, id: `sample${++n}event${randomBytes(3).toString("hex")}`, sequence: body.sequence ?? 0, title: body.summary, body };
         events.set(`${cal}\u0000${h.id}`, h);
-        return reply(200, shape(h, meet));
+        applyMeet(h);
+        return reply(200, shape(h));
       }
       if (init.method === "PATCH" && id) {
         const h = events.get(key);
         if (!h) return reply(404, { error: { code: 404, message: "Not Found" } });
         Object.assign(h, { sequence: body.sequence ?? h.sequence, title: body.summary ?? h.title, body: { ...h.body, ...body } });
-        return reply(200, shape(h, meet));
+        applyMeet(h);
+        return reply(200, shape(h));
       }
       if (init.method === "DELETE" && id) {
         if (!events.has(key)) return reply(410, { error: { code: 410, message: "Resource has been deleted" } });
@@ -235,6 +247,12 @@ try {
     ok("FO-3s2 DW4 fail: the same all-day event marked busy does block", busyAllDay.length === 1 && busyAllDay[0]!.start === "2027-01-05T00:00:00Z", busyAllDay);
     ok("FO-3s2 fail: a ticked calendar Google cannot read fails the read (never a silent free)", (await refusedAs(() => a.busy(conn, ["gone@group.calendar.google.com"], ...DAY), "PROVIDER_ERROR")) === true);
     ok("FO-3s2 fail: a reversed range or a calendar id with a space is refused before Google is asked", (await refusedAs(() => a.busy(conn, ["host@example.com"], DAY[1], DAY[0]), "PROVIDER_ERROR")) === true && (await refusedAs(() => a.busy(conn, ["a b"], ...DAY), "PROVIDER_ERROR")) === true);
+    const many = Array.from({ length: 61 }, (_, i) => `c${i}@group.calendar.google.com`);
+    for (const c of many) g.setBusy(c, []);
+    g.setBusy(many[60]!, [{ start: "2027-01-05T18:00:00Z", end: "2027-01-05T19:00:00Z", title: "Late" }]);
+    const before = g.requests.length, manyBusy = await a.busy(conn, many, ...DAY);
+    const fbs = g.requests.slice(before).filter((r) => r.url.endsWith("/calendar/v3/freeBusy")).map((r) => JSON.parse(r.body!).items.length);
+    ok("FO-3s2 pass: 61 ticked calendars are asked in groups of at most 50 (Google's limit) and the 61st's busy time is kept", JSON.stringify(fbs) === "[50,11]" && manyBusy.length === 1 && manyBusy[0]!.start === "2027-01-05T18:00:00Z", { fbs, manyBusy });
     const cals = await a.listCalendars(conn);
     ok("FO-3s2 pass: the calendar list names each calendar, the main one, and which can take bookings", cals.length === 2 && cals[0]!.primary && cals[0]!.can_write && !cals[1]!.can_write && cals[1]!.name === "Team (Sample)", cals);
   }
@@ -263,6 +281,15 @@ try {
     const mreq = JSON.parse(g.requests.at(-1)!.body!);
     ok("FO-3s2 DW7 pass: chosen, a Meet is asked for (conferenceDataVersion=1, hangoutsMeet, a fresh requestId) and its https link returned",
       typeof meet.join_url === "string" && meet.join_url.startsWith("https://meet.google.com/") && mreq.conferenceData.createRequest.conferenceSolutionKey.type === "hangoutsMeet" && /^[0-9a-f-]{36}$/.test(mreq.conferenceData.createRequest.requestId) && g.requests.at(-1)!.url.includes("conferenceDataVersion=1"), meet);
+    // Review round 1 finding 1: a reschedule keeps the same Meet; Meet no longer chosen removes it; chosen again adds one.
+    const moved = await a.upsertEvent(conn, "host@example.com", ev({ booking_id: "0c0c0c0c-0000-4000-8000-0000000f3506", external_event_id: meet.external_event_id, sequence: 1, start: "2027-01-05T17:00:00.000Z", end: "2027-01-05T17:30:00.000Z", meet: true }));
+    const movedReq = JSON.parse(g.requests.at(-1)!.body!);
+    ok("FO-3s2 DW7 pass: a patch of a Meet event (a reschedule) keeps the same Meet link, no new Meet asked for", moved.join_url === meet.join_url && movedReq.conferenceData === undefined && g.requests.at(-1)!.method === "PATCH", moved);
+    const dropped = await a.upsertEvent(conn, "host@example.com", ev({ booking_id: "0c0c0c0c-0000-4000-8000-0000000f3506", external_event_id: meet.external_event_id, sequence: 2, meet: false }));
+    ok("FO-3s2 DW7 fail: a patch with Meet no longer chosen removes the Meet from the event (conferenceData null) and returns no link",
+      dropped.join_url === undefined && JSON.parse(g.requests.at(-1)!.body!).conferenceData === null && !g.events.get(`host@example.com\u0000${meet.external_event_id}`)?.meet, dropped);
+    const again = await a.upsertEvent(conn, "host@example.com", ev({ booking_id: "0c0c0c0c-0000-4000-8000-0000000f3506", external_event_id: meet.external_event_id, sequence: 3, meet: true }));
+    ok("FO-3s2 DW7 pass: Meet chosen again on a patch adds one Meet (a fresh request, once)", typeof again.join_url === "string" && again.join_url !== meet.join_url && !!g.events.get(`host@example.com\u0000${meet.external_event_id}`)?.meet, again);
   }
 
   // ---------------------------------------------------------------------------------------- tokens and health (DW6)
@@ -289,6 +316,68 @@ try {
     ok("FO-3s2 pass: the adapter's default time limit is 5 seconds", /this\.timeoutMs = o\.timeoutMs \?\? 5000;/.test(readFileSync(join(STUDIO, "api/src/front-office/calendar/google.adapter.ts"), "utf8")));
     g.restore();
     ok("FO-3s2 DW6 pass: once Google answers again, health reads CONNECTED", (await slow.health(c5)) === "CONNECTED");
+  }
+
+  // ----------------------------------------------------------- review round 1: nits 4 and 5 (one state store; not TIMEOUT)
+  {
+    const g = googleStandIn(), a1 = adapter(g), a2 = adapter(g);
+    const { url } = await a1.authUrl("GOOGLE", { firm_id: FIRM, staff_id: STAFF });
+    const { code, state } = g.consent(url);
+    await a1.exchange(code, state);
+    ok("FO-3s2 fail: a state taken by one adapter is refused by another built in the same process (one store per process)", (await refusedAs(() => a2.exchange(code, state), "STATE_INVALID")) === true);
+    const { a, conn } = await connected(g);
+    const down = new GoogleCalendarAdapter({ clientId: CLIENT_ID, clientSecret: new Secret("PLATFORM_GOOGLE_CLIENT_SECRET", CLIENT_SECRET), redirectUri: REDIRECT, box, fetch: async () => { throw new TypeError("fetch failed"); } });
+    ok("FO-3s2 fail: a refused connection (no time limit reached) is PROVIDER_ERROR, not TIMEOUT; health still DEGRADED, never FAILED",
+      (await refusedAs(() => down.busy(conn, ["host@example.com"], ...DAY), "PROVIDER_ERROR")) === true && (await down.health(conn)) === "DEGRADED");
+    ok("FO-3s2 pass: the same connection through Google answering is CONNECTED", (await a.health(conn)) === "CONNECTED");
+  }
+
+  // ------------------------------------------- break round 1 minors: Google's answers that must never read as written
+  {
+    // An adapter whose every Calendar API call gets `answer` (the token endpoint is never reached: the token is fresh).
+    const seenPaths: string[] = [];
+    const crafted = (answer: (path: string, method: string) => unknown, onTokensFails = false) => {
+      const a = new GoogleCalendarAdapter({ clientId: CLIENT_ID, clientSecret: new Secret("PLATFORM_GOOGLE_CLIENT_SECRET", CLIENT_SECRET), redirectUri: REDIRECT, box, timeoutMs: 300,
+        fetch: async (url: string, init: { method: string }) => { const u = new URL(url); seenPaths.push(u.pathname); const d = answer(u.pathname, init.method); return { status: 200, json: async () => d, text: async () => JSON.stringify(d) }; } });
+      const conn: CalendarConn = { provider: "GOOGLE", tokens: { access_token: `ya29.${randomBytes(12).toString("hex")}`, refresh_token: `1//${randomBytes(16).toString("hex")}`, expires_at: "2099-01-01T00:00:00Z" }, ...(onTokensFails ? { onTokens: () => { throw new Error("store down"); } } : {}) };
+      return { a, conn };
+    };
+    const fb = (cal: unknown) => () => ({ kind: "calendar#freeBusy", calendars: cal });
+    const silent = [
+      fb({ "host@example.com": { busy: "lots" } }), fb({ "host@example.com": {} }), fb({ "host@example.com": { busy: [], errors: "x" } }),
+      fb({}),
+    ];
+    const r1: unknown[] = [];
+    for (const f of silent) { const { a, conn } = crafted(f); r1.push(await refusedAs(() => a.busy(conn, ["host@example.com"], ...DAY), "PROVIDER_ERROR")); }
+    { const { a, conn } = crafted(fb({})); r1.push(await refusedAs(() => a.busy(conn, ["constructor"], ...DAY), "PROVIDER_ERROR")); }
+    ok("FO-3s2 fail (break m1): a busy answer that is broken, has no busy list, odd errors, or misses a ticked calendar (constructor too) fails the read, never free", r1.every((x) => x === true), r1);
+    { const { a, conn } = crafted(fb({ "host@example.com": { busy: [] } })); ok("FO-3s2 pass (break m1): a calendar answered with an empty busy list is free", (await a.busy(conn, ["host@example.com"], ...DAY)).length === 0); }
+    const pe = (d: Record<string, unknown>) => crafted(() => d);
+    { const { a, conn } = pe({ id: "evt1", status: "cancelled" }); ok("FO-3s2 fail (break m2): a patch answered with the event cancelled is NOT_FOUND, not written", (await refusedAs(() => a.upsertEvent(conn, "host@example.com", ev({ external_event_id: "evt1" })), "NOT_FOUND")) === true); }
+    { const { a, conn } = pe({ id: "other", status: "confirmed" }); ok("FO-3s2 fail (break m2): a patch answered with another event's id is refused", (await refusedAs(() => a.upsertEvent(conn, "host@example.com", ev({ external_event_id: "evt1" })), "PROVIDER_ERROR")) === true); }
+    { const { a, conn } = pe({ id: "evt1", status: "confirmed", hangoutLink: "https://meet.example.net/abc" }); const w = await a.upsertEvent(conn, "host@example.com", ev({ external_event_id: "evt1", meet: true })).catch(() => null);
+      ok("FO-3s2 fail (break m3): a Meet link on another host is not returned as the meeting", w !== null && w.join_url === undefined, w); }
+    { const before = seenPaths.length, { a, conn } = pe({ id: "evt1", status: "confirmed" });
+      const r = [await refusedAs(() => a.deleteEvent(conn, "primary", ".."), "PROVIDER_ERROR"), await refusedAs(() => a.upsertEvent(conn, "..", ev({ external_event_id: "evt1" })), "PROVIDER_ERROR"), await refusedAs(() => a.deleteEvent(conn, "primary", "x".repeat(2000)), "PROVIDER_ERROR"), await refusedAs(() => a.deleteEvent(conn, "", "evt1"), "PROVIDER_ERROR")];
+      ok("FO-3s2 fail (break m5): an id of '..', empty or over 1,024 characters is refused before any call (never folded into another path)", r.every((x) => x === true) && seenPaths.length === before, r); }
+    { const { a, conn } = crafted(() => ({ kind: "calendar#calendarList", items: [{ id: "a@example.com", summary: { x: 1 } }, { id: "b@example.com", summary: "" }, { id: "c@example.com", summary: "Line\none" }] }));
+      const c = await a.listCalendars(conn); ok("FO-3s2 pass (break m8): a name that is not text or is empty becomes the id; control characters become spaces", c.map((x) => x.name).join("|") === "a@example.com|b@example.com|Line one", c); }
+    { const { a, conn } = crafted(() => ({ items: Array.from({ length: 300 }, (_, i) => ({ id: `c${i}@example.com` })), nextPageToken: "more" }));
+      ok("FO-3s2 fail (break m8): a list longer than 2,500 or never ending is refused, never cut silently", (await refusedAs(() => a.listCalendars(conn), "PROVIDER_ERROR")) === true); }
+  }
+  {
+    // break m6: a token answer outside the port's limits, and a failed store of refreshed tokens.
+    const g = googleStandIn(), { a, conn } = await connected(g);
+    const old = conn.tokens;
+    g.expireAccess();
+    const failing: CalendarConn = { ...conn, tokens: { ...conn.tokens, expires_at: new Date(Date.now() - 1000).toISOString() }, onTokens: () => { throw new Error("store down"); } };
+    const r = await refusedAs(() => a.listCalendars(failing), "PROVIDER_ERROR");
+    ok("FO-3s2 fail (break m6): a refreshed token that cannot be stored is PROVIDER_ERROR and the connection keeps its old tokens", r === true && failing.tokens.refresh_token === old.refresh_token && failing.tokens.expires_at !== failing.tokens.access_token && failing.tokens.access_token === old.access_token, r);
+  }
+  {
+    const nonces = memoryNonces(3), now = 1_000;
+    for (const n of ["a", "b", "c"]) nonces.take(n, now + 600_000 + n.charCodeAt(0), now);
+    ok("FO-3s2 pass (break m4): a full used-state store still takes a new state (the soonest-ending makes room) and still refuses one taken", nonces.take("d", now + 700_000, now) === true && nonces.take("c", now + 600_000, now) === false && nonces.take("d", now + 700_000, now) === false);
   }
 
   // ------------------------------------------------------------------------------------------- the contract (P-606)
@@ -322,6 +411,15 @@ try {
     ok("FO-3s2 DW8 pass (PF-23's list gains the token fields): a sealed credential, a verifier and an access token field are redacted by name", !/fake1|sb1\.v1|xxxxxxxx|ya29/.test(r), r);
     const text = redactText(`refreshed ${conn.tokens.access_token} and ${conn.tokens.refresh_token}`);
     ok("FO-3s2 DW8 fail: Google's token shapes in free text become [token]", !text.includes("ya29.sample") && !text.includes("1//sample") && (text.match(/\[token\]/g) ?? []).length === 2, text);
+    // Break round 1 M1: Google's shapes are found by the scanner on their own (not only as the test's seeded values), and
+    // redacted however they are written. The sample values are made at run time.
+    const gs = `GOCSPX-${randomBytes(15).toString("base64url")}`, rt = `1//0${randomBytes(30).toString("base64url")}`, code = `4/0${randomBytes(30).toString("base64url")}`;
+    const raw = [`refreshed with ${conn.tokens.access_token}`, `stored ${rt}`, `client ${gs}`, `callback got ${code}`];
+    ok("FO-3s2 DW8 fail (break M1): PF-23's scanner finds a raw Google access token, refresh token, client secret and code with no seeded list", raw.every((l) => scanText(l, "x.log", []).length === 1), raw.map((l) => scanText(l, "x.log", []).length));
+    ok("FO-3s2 pass (break M1): the scanner finds nothing in a line that only names the fields", scanText(`{"event":"calendar.connected","provider":"GOOGLE","scopes":3,"duration_ms":40}`, "x.log", []).length === 0);
+    const forms = [`client_secret: ${gs}`, JSON.stringify({ client_secret: gs }), `body refresh_token=${encodeURIComponent(rt)}`, `grant code=${code}`, `{"refresh_token":"${rt}"}`];
+    const cleaned = forms.map((f) => redactText(f));
+    ok("FO-3s2 DW8 fail (break M1): redactText hides a client secret, an encoded refresh token and a code however written", cleaned.every((c) => !c.includes(gs) && !c.includes(rt) && !c.includes(encodeURIComponent(rt)) && !c.includes(code) && !c.includes(rt.slice(3, 20))), cleaned);
     const msgs: string[] = [];
     for (const f of [() => a.exchange("4/0x", "forged"), () => a.busy(conn, ["host@example.com"], ...DAY)]) { try { await f(); } catch (e) { msgs.push(String((e as Error).message)); } }
     ok("FO-3s2 DW8 pass: refusals carry fixed words, never a token, a code or Google's reply", msgs.length === 2 && !msgs.some((m) => /ya29|1\/\/|4\/0|invalid_grant|expired or revoked/.test(m)), msgs);
