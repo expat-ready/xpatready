@@ -55,6 +55,7 @@ const { integrationChecks, plainError } = await import("../api/src/platform/inte
 const { notReadyOf } = await import("../api/src/features/platform-integrations.ts");
 const { STALE_AFTER_MS } = await import("../api/src/platform/integrations/checks.ts");
 const { redact } = await import("../api/src/platform/integrations/redact.ts");
+const { JOBS_SCHEMA } = await import("../api/src/platform/jobs/pgboss-jobs.ts");
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
 wallUnscopedQueries();
 const apps: { close(): Promise<void> }[] = [];
@@ -168,7 +169,7 @@ try {
   // US$0: a check's inputs (CheckInputs) hold no model caller and no mail port; the only outside questions are the probes,
   // counted here, and the AI check's only read is the last live drafting job (counted).
   let probed = 0, aiReads = 0;
-  const NR = { email: null, firmSignIn: null, staffSignIn: null, billing: null, cardRail: null, ai: null };
+  const NR: Record<"email" | "firmSignIn" | "staffSignIn" | "billing" | "cardRail" | "ai", string | null> = { email: null, firmSignIn: null, staffSignIn: null, billing: null, cardRail: null, ai: null };
   const probes = { sesAccount: async () => { probed++; return { productionAccess: true, sendingEnabled: true }; }, headBucket: async () => { probed++; }, cognitoKeys: async () => { probed++; return 2; }, stripeBalance: async () => { probed++; return { livemode: false }; } };
   const cfg = (environment: string, o: Record<string, unknown> = {}) => ({ environment, ses: { region: null }, identity: { via: "local" }, systemIdentity: { via: "local", userPoolId: null }, cognito: { userPoolId: null }, stripe: { secretKey: null }, ...o }) as never;
   const lastAi = async () => { aiReads++; return { status: "COMPLETED", message: null, finishedAt: new Date(clock.now()) }; };
@@ -202,6 +203,8 @@ try {
   ok("PF-119 fail (breaker m2): Stripe billing ready but the card rail not (no Connect webhook secret) → Payments Not working", /^NOT_WORKING:Card payments/.test(r2.payments), r2.payments);
   const content = await withNR({}, { lastAiCall: async () => ({ status: "FAILED", message: "No official document checklist was found for this program", finishedAt: new Date(clock.now()) }) });
   const limit = await withNR({}, { lastAiCall: async () => ({ status: "BLOCKED", message: "Blocked by the AI provider's account usage limit", finishedAt: new Date(clock.now()) }) });
+  const costs = await Promise.all(["3 of 5 parts did not finish (2 checked). Cost US$0.12.", "Re-checked with today's rules (no model call, US$0): still not usable."].map((m) => withNR({}, { lastAiCall: async () => ({ status: "FAILED", message: m, finishedAt: new Date(clock.now()) }) }).then((r) => r.ai)));
+  ok("PF-119 fail (review r2 I1): main's content failures that quote a cost (\"Cost US$0.12\", \"no model call, US$0\") leave the AI line Working (never \"spend cap\")", costs.every((x) => x === "WORKING"), costs);
   ok("PF-119 pass/fail (breaker m4): a run that stopped on its content leaves the AI line Working; the provider's usage limit (BLOCKED) reads Not working, in fixed words",
     content.ai === "WORKING" && /^NOT_WORKING:The last live AI run was blocked by the AI provider's account usage limit/.test(limit.ai), [content.ai, limit.ai]);
   const jobFacts = await integrationChecks({ notReady: NR, config: prodCfg, env: {}, emailProvider: "ses", aiLive: false, lastAiCall: lastAi, jobsReady: async () => ({ ok: true, words: "", waiting: 3, failed: 1 }), signingProvider: () => "FAKE", probes } as never).find((c) => c.service === "jobs")!.run();
@@ -218,11 +221,12 @@ try {
   // Review I4 / breaker m1, m5, n1.
   const pe = plainError({ name: "AccessDenied", message: "User: arn:aws:iam::123456789012:role/deploy is not authorized", $metadata: { httpStatusCode: 403 } });
   ok("PF-119 fail (review I4): a provider error is reduced to its name and HTTP status, never its message", pe.message === "AccessDenied (HTTP 403)" && plainError({ name: "<b>x</b>" }).message === "Error", pe.message);
-  const shapes = ["arn:aws:iam::123456789012:role/deploy", "10.0.3.7:5432", "Bearer abc123", "cus_ABCdef123", "acct_1Habcdefg", "/var/lib/app/x.pdf", "pass" + "word=hunter2", "Basic dXNlcjpw", "a%40b.example", "ops@10.0.0.1", "0123456789abcdef0123456789abcde", "sk_li" + "ve_ab\u200bcdefghijklmnopqrstuvwxyz0123"];
+  const shapes = ["arn:aws:iam::123456789012:role/deploy", "10.0.3.7:5432", "Bearer abc123", "cus_ABCdef123", "acct_1Habcdefg", "/var/lib/app/x.pdf", "pass" + "word=hunter2", "Basic dXNlcjpw", "a%40b.example", "ops@10.0.0.1", "0123456789abcdef0123456789abcde", "fe80::1ff:fe23:4567:890a", "fe80::1", "sk_li" + "ve_ab\u200bcdefghijklmnopqrstuvwxyz0123"];
   const leaked = shapes.filter((x) => redact(`refused: ${x} end`).includes(x.replace("\u200b", "").slice(0, 12)));
   const tStart = Date.now(); redact("x" + "a@".repeat(5_000)); const tRedact = Date.now() - tStart;
   ok("PF-119 fail (review I4, breaker m5, n1): AWS resource names, IP addresses, bearer and basic tokens, Stripe ids, paths, password= pairs, encoded emails, hex tokens and keys split by zero-width characters are hidden",
     leaked.length === 0, leaked);
+  ok("PF-119 pass (review r2 n3): a clock time is not taken for an address", redact("at 12:00:05 UTC") === "at 12:00:05 UTC", redact("at 12:00:05 UTC"));
   ok("PF-119 fail (breaker m1): 10,000 characters of a slow shape are redacted in well under a second (the patterns run on the first 600 only)", tRedact < 500, tRedact);
 } catch (e) {
   fail++; console.log(`FAIL  unexpected error — ${String((e as Error)?.stack ?? e).slice(0, 1500)}`);
@@ -241,9 +245,11 @@ try {
     for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) rsql(join(MIG, d, "migration.sql"));
     const q = (s: string) => execFileSync(join(BIN, "psql"), [urlOf(R), "-X", "-Atc", s], { encoding: "utf8" }).trim();
     q(`create table if not exists "_prisma_migrations" ("migration_name" text)`);
-    q(`create schema if not exists pgboss; create table if not exists pgboss.schedule (name text); insert into pgboss.schedule values ('platform.integrations.check'), ('platform.other')`);
+    // Our pg-boss schema (JOBS_SCHEMA), as the API creates it at start; a fresh migrated database has none yet.
+    if (JOBS_SCHEMA !== "platform_jobs") throw new Error(`rollback.sql names platform_jobs; JOBS_SCHEMA is ${JOBS_SCHEMA}`);
+    q(`create schema if not exists platform_jobs; create table if not exists platform_jobs.schedule (name text); insert into platform_jobs.schedule values ('platform.integrations.check'), ('platform.other')`);
     rsql(join(MIG, M, "rollback.sql"));
-    const gone = q(`select string_agg(name, ',') from pgboss.schedule`) === "platform.other" && q(`select count(*) from pg_class where relname = 'plat_system_integration'`) === "0" && q(`select count(*) from plat_system_role_permission where permission_key = 'system/integration:view'`) === "0";
+    const gone = q(`select string_agg(name, ',') from platform_jobs.schedule`) === "platform.other" && q(`select count(*) from pg_class where relname = 'plat_system_integration'`) === "0" && q(`select count(*) from plat_system_role_permission where permission_key = 'system/integration:view'`) === "0";
     rsql(join(MIG, M, "migration.sql"));
     const back = q(`select count(*) from pg_class where relname = 'plat_system_integration' and relforcerowsecurity`) === "1" && q(`select count(*) from plat_system_role_permission where permission_key = 'system/integration:view'`) === "3";
     ok("PF-119 pass (breaker m6): the migration rolls back in one transaction (table, key and the check job's schedule gone, other schedules kept) and applies again", gone && back, { gone, back });

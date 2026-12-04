@@ -18,9 +18,9 @@ BEGIN
   FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I ENABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   FOREACH t IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t); END LOOP;
 END $$;
--- Breaker m6: the check job's 5-minute schedule goes too (pg-boss keeps it in its own schema; absent before the API ever
--- started). Waiting jobs of that queue are left to pg-boss's retention.
+-- Breaker m6: the check job's 5-minute schedule goes too (pg-boss keeps it in our schema platform_jobs, JOBS_SCHEMA in
+-- api/src/platform/jobs/pgboss-jobs.ts; absent before the API ever started). Waiting jobs are left to pg-boss's retention.
 DO $$ BEGIN
-  IF to_regclass('pgboss.schedule') IS NOT NULL THEN DELETE FROM pgboss.schedule WHERE name = 'platform.integrations.check'; END IF;
+  IF to_regclass('platform_jobs.schedule') IS NOT NULL THEN DELETE FROM platform_jobs.schedule WHERE name = 'platform.integrations.check'; END IF;
 END $$;
 DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261204130000_shared__pf119_integrations';

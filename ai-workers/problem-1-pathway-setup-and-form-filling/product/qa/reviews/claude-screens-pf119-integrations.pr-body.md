@@ -36,9 +36,11 @@ Stop after 3 tries on any one failing check, then ask the tech lead.
 
 Mutation: the SES readiness gate removed (`if (i.notReady.email) …` deleted) -> check_pf119_integrations fails "PF-119 fail (review I1, breaker M1/m2/m3): …" (exit 1)
 Mutation: the age rule off (`if (false) {` for the stale branch) -> check_pf119_integrations fails "PF-119 fail (review I2, breaker M2): …" (exit 1)
+Mutation: the rollback's schedule delete pointed at pgboss.schedule (not our platform_jobs) -> check_pf119_integrations fails "PF-119 pass (breaker m6): …" (exit 1)
+Mutation: the spend-cap code read again on FAILED runs -> check_pf119_integrations fails "PF-119 fail (review r2 I1): …" (exit 1)
 Mutation: the address redaction switched off (`one.replace(CREDENTIAL_URL, (m) => m)`) -> check_pf119_integrations fails "PF-119 fail (redaction): …" and 1 more (18/2, exit 1)
 
-**Checks:** `check_pf119_integrations.ts` 32/0 · pf12_walls 110/0, aud3_access 67/0, pf8b_f7_data_walls 17/17, pf4s_system_signin 104/104 (its DW4 seeded-key list gains system/integration:view), pf115_registry 26/0, bypass_uses 52/0, each exit 0 · typecheck exit 0: 15 known errors on main, 0 new.
+**Checks:** `check_pf119_integrations.ts` 34/0 · pf12_walls 110/0, aud3_access 67/0, pf8b_f7_data_walls 17/17, pf4s_system_signin 104/104 (its DW4 seeded-key list gains system/integration:view), pf14_jobs 95/0, pf115_registry 26/0, bypass_uses 52/0, each exit 0 · typecheck exit 0: 15 known errors on main, 0 new.
 
 **On the demo:** no screen yet (part 2). At :4400, signed in as the Sample Platform Owner: `GET /api/system/integrations` lists every service as Stand-in on this copy (jobs Working) after the first check.
 

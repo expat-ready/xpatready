@@ -21,7 +21,6 @@ const AI_OUTAGE: Record<string, string> = {
   usage_limit: "The last live AI run was blocked by the AI provider's account usage limit.",
   busy: "The last live AI run was refused: the AI provider was busy or rate-limited.",
   timeout: "The last live AI run timed out waiting for the AI provider.",
-  spend_cap: "The last live AI run stopped at the spend cap.",
   live_off: "The last live AI run was refused: live AI is not approved on this server.",
 };
 /** The provider questions a real adapter's check asks (each free and read-only). */
@@ -87,7 +86,9 @@ export function integrationChecks(i: CheckInputs): IntegrationCheck[] {
         // Breaker m4: only the provider's side turns this red (main's own reason codes, plain-run-text.ts); a run that
         // stopped on its content (a missing checklist, a bad file) is not an outage. Never the run's words (they can quote
         // a person's values): the reason in fixed words.
-        const why = last && (last.status === "FAILED" || last.status === "BLOCKED") ? launcherReason(last.message) : null;
+        // Review r2 I1: main's content messages quote costs ("US$0.12"), so the spend-cap code is not read; a BLOCKED run is
+        // the provider's usage limit, a FAILED one counts only for the provider-side codes.
+        const why = !last ? null : last.status === "BLOCKED" ? "usage_limit" : last.status === "FAILED" ? launcherReason(last.message) : null;
         if (why && AI_OUTAGE[why]) throw new Error(AI_OUTAGE[why]);
         return { state: "WORKING", facts: { adapter: "Anthropic (live runs on)", lastRun: last?.finishedAt ? last.finishedAt.toISOString() : "none yet" } };
       } }

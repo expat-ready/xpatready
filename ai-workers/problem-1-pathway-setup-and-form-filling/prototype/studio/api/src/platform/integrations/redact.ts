@@ -6,7 +6,8 @@ const EMAIL = /[^\s<>()[\]"',;:]+@[^\s<>()[\]"',;:]+\.[a-z0-9]{1,}/gi;   // also
 const KEY_SHAPED = /\b(?:(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+|A(?:KIA|SIA)[A-Z0-9]{12,}|[A-Za-z0-9+/_=-]{32,})/g;
 /** Review I4: AWS resource names (they carry the account id), IP addresses, bearer tokens, Stripe object ids, file paths. */
 const ARN = /\barn:aws[a-z-]*:[^\s"',;]*/gi;
-const IP = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b|\b(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}\b/gi;
+// IPv6: the full eight groups, or any form with "::" (review r2 n3: never a clock time such as 12:00:05).
+const IP = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b|\b(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}\b|(?<![\w:])[0-9a-f]{0,4}(?::[0-9a-f]{1,4})*::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?(?![\w:])/gi;
 const BEARER = /\b(?:Bearer|Basic)\s+\S+|\b(?:password|passwd|pwd|secret|token|api[_-]?key)\s*[=:]\s*\S+|\beyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+){1,2}|\b[0-9a-f]{20,}\b/gi;
 const ENCODED_EMAIL = /[^\s]*%40[^\s]*/gi;
 const STRIPE_ID = /\b(?:acct|cus|sub|in|pi|ch|pm|seti|price|prod|cs|evt|re|po|tr)_[A-Za-z0-9]{6,}/g;

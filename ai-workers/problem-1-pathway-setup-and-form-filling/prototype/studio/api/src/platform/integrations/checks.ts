@@ -8,6 +8,7 @@
 // Alerting on a red service (SA-8-27) is not in this row.
 import type { Prisma } from "@prisma/client";
 import type { Db } from "../../core.ts";
+import { logPort } from "../observability/log.ts";
 import { redact } from "./redact.ts";
 
 export type IntegrationState = "WORKING" | "NOT_WORKING" | "STAND_IN" | "NOT_SET_UP";
@@ -72,7 +73,7 @@ export class Integrations {
         await this.d.db.platSystemIntegration.upsert({ where: { service: c.service }, create: { service: c.service, facts: {}, ...data }, update: data, select: { service: true } });
         out.push({ service: c.service, state: "NOT_WORKING" });
       }
-      } catch { /* this row stays as it was; the next run writes it (the age rule shows it if it never does) */ }
+      } catch (e) { logPort.error("integration_row_not_written", e, { service: c.service }); /* the row stays as it was; the next run writes it (the age rule shows it if it never does) */ }
     }
     return out;
   }

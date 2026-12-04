@@ -28,7 +28,7 @@ export function notReadyOf(config: ReturnType<typeof platformConfig>, aiLive: bo
     firmSignIn: config.identity.via === "cognito" ? pool(config.cognito, config.identity.poolMfaRequired) : null,
     // The staff pool's adapter (system-identity/service.ts) is the same CognitoIdentity; its pool's two-step rule is its own.
     staffSignIn: config.systemIdentity.via === "cognito" ? (new CognitoIdentity({ userPoolId: config.systemIdentity.userPoolId, clientId: config.systemIdentity.clientId, mfaRequired: true }).ready ? null : "no Cognito pool and app client in ca-central-1 are configured") : null,
-    billing: runtimeBillingPorts(config).notReady,
+    billing: runtimeBillingPorts(config).notReady ?? null,
     // As client-money-card.ts cardRail() reads them.
     cardRail: makeCardRail({ environment: config.environment, secretKey: key ? key.reveal() : null, connectWebhookSecret: hook ? hook.reveal() : null, appUrl: "" }).notReady,
     // The live runner reads the key file (p2/guard.ts loadKey); only whether it is there is read here, never the key.
