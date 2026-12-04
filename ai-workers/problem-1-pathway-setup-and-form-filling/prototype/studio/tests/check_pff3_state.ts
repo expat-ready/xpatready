@@ -102,7 +102,7 @@ try {
     c.QUARANTINED!.words === "This file could not be accepted" && c.QUARANTINED!.state === "NOT_ACCEPTED", client);
   ok("PF-F3 part 6 ST2 fail: the words differ for staff and client in every state, and the client is never told of checking or a removal",
     Object.keys(keys).every((s) => c[s]!.words !== staff[s]!.body?.words) && Object.values(c).every((x) => !/check|virus|infected|removed/i.test(x.words))
-    && Object.keys(STATE_WORDS.staff).every((s) => STATE_WORDS.staff[s as keyof typeof STATE_WORDS.staff] !== STATE_WORDS.client[s as keyof typeof STATE_WORDS.client]), { client, staff });
+    && Object.keys(STATE_WORDS.staff).every((s) => (STATE_WORDS.staff[s as keyof typeof STATE_WORDS.staff] as string) !== STATE_WORDS.client[s as keyof typeof STATE_WORDS.client]), { client, staff });
 
   // ------------------------------------------------------------------------------------------------ ST3
   const bAsksA = await get(tB, keys.CLEAN), bAsksNone = await get(tB, `state-check/${randomUUID()}.pdf`);
