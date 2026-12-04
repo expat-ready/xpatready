@@ -2,7 +2,7 @@
 
 current_lead: local_77bc6966-8a74-41db-bdec-556092fb6a45 Lead 17 · 4 Dec 14:0x IST (new account; took over from Lead 16 local_2727d5ad, old account, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 14:1x IST: Lead 17 on the new account, check 70269899 at :13/:43; manifest answers in desk notes lead17-manifest-answers-2026-12-04-1410.md. Target P-909: 78 → 89 → 99 → 108 by 7 Dec.
+updated: 2026-12-04 14:49 IST: Lead 17 on the new account; 12 lanes running (waves 1-2), check 70269899 at :13/:43; manifest answers in desk notes lead17-manifest-answers-2026-12-04-1410.md. Target P-909: 78 → 89 → 99 → 108 by 7 Dec.
 
 
 ## Earlier hand-overs
