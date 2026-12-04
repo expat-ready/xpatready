@@ -1,0 +1,36 @@
+PASS  R1.90 W1: Pricing lists the plans and says the trial needs no card ('team', 14 days)
+PASS  R1.90 W1: Sign up asks for no card (no card field on the page)
+PASS  R1.90 W1 fail: an empty form is refused on its fields in words, and nothing is sent
+PASS  R1.90 W1: Check your email names the address as typed
+PASS  R1.90 W1: the verification email reaches the inbox with its link
+PASS  R1.90 W1 fail (before Confirm, P-606): opening the link makes nothing: no firm, no subscription yet
+PASS  R1.90 W2 fail: a wrong code is refused on the field in words; no firm is made
+PASS  R1.90 W1: Confirm my email makes the firm and shows its key
+PASS  R1.90 W1: the firm is in a trial with no card asked: one TRIAL subscription, no Stripe page was opened on the way
+PASS  R1.90 W1: the trial end is stored: 14 days from confirmation (± 2 min)
+PASS  R1.90 W2: the used link is refused in words, with a way on (Sign in), and makes no second firm
+PASS  R1.90 W2 fail (P-606): the late sign-up is pending and unused, only its time has passed
+PASS  R1.90 W2: an expired link is refused in words, offers a new link, and makes no firm
+PASS  R1.90 W3: Plan and billing shows the trial counting days: '14 days left' with the end date, status Trial
+PASS  R1.90 W3: the page says nothing was charged and offers adding a card as a choice, not a wall
+PASS  R1.90 W3: the count follows the stored trial end: 2.5 days ahead reads '3 days left'
+PASS  R1.90 W3: the trial banner counts days on every page: Home and Team each say the trial has 3 days left
+PASS  R1.90 W3 (PF-16): the banner's read answers the days left, the card on file and amber in the last 3 days
+PASS  R1.90 W4 fail: a firm's Owner cannot make a private link (our staff's plane, PF-4s: 403); nothing stored
+PASS  R1.90 W4 (PF-5): our staff make a private single-use sign-up link (POST /api/system/signup-links → 201, the link shown once)
+PASS  R1.90 W4: the invited person opens the link: the email is fixed, the plan is the link's default, nothing is made by opening it
+PASS  R1.90 W4: a private plan link works once (made, used to sign up one firm, refused the second time)
+PASS  R1.90 W4 fail: the used link is refused by the API on a second sign-up (404 in words), and still exactly one firm for the invited email
+PASS  R1.90 W5: the walk ends at R1.91's first step: Plan and billing offers the Owner 'Manage plan and billing'
+PASS  R1.90 W6: pricing at 400 px: no sideways scroll, axe clean
+PASS  R1.90 W6: pricing at 1024 px: no sideways scroll, axe clean
+PASS  R1.90 W6: pricing at 1440 px: no sideways scroll, axe clean
+PASS  R1.90 W6: sign-up at 400 px: no sideways scroll, axe clean
+PASS  R1.90 W6: sign-up at 1024 px: no sideways scroll, axe clean
+PASS  R1.90 W6: sign-up at 1440 px: no sideways scroll, axe clean
+PASS  R1.90 W6: billing at 400 px: no sideways scroll, axe clean
+PASS  R1.90 W6: billing at 1024 px: no sideways scroll, axe clean
+PASS  R1.90 W6: billing at 1440 px: no sideways scroll, axe clean
+PASS  R1.90: no page error in the browser
+journey j_90: exit 0
+walk j_90: 34 PASS, 0 FAIL; 0 video, 2 trace, 38 step screenshots → <scratch>/walks/j_90
