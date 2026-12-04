@@ -25,16 +25,28 @@
 //    before any write: a crash, the database down through pg-boss's own retries) is queued again by the sweep, once an
 //    hour, under a key of that hour. Fresh and stale files are taken in separate batches, so stuck files never crowd out
 //    new uploads.
+// 6. PF-F3 part 5 (SA-8-36; the row's "scanner down for more than 10 minutes (Sample): one AlertPort alert to the engineer
+//    and one Owner notice"): the scanner is down from its first ERROR answer (any reason but `not_found`, a file gone, which
+//    is the file's fault, not the scanner's) until its next CLEAN or INFECTED answer. Each minute's sweep, once it has been
+//    down SCANNER_DOWN_MS and files still wait (SCANNING or SCAN_PENDING), raises one `job_stuck` alert (rule
+//    PF-F3.scanner_down, queue platform.files.scan, count = the firms waiting) and tells each active Owner of each waiting
+//    firm once (NotificationPort, kind files-scanner-down, item the firm; group FIRM_AND_CONNECTIONS). Once per outage:
+//    the next alert needs the scanner to answer again first. A firm whose notice cannot be written is tried again on the
+//    next sweep (P-607); the alert is not raised twice. Nothing waiting when the 10 minutes pass: nobody is told and the
+//    outage is forgotten. The memory is this process's, as StuckCheck's (Lead B ruling 3, 15 Nov); the scan job is bound
+//    on the local store only (one process) until the GuardDuty adapter lands.
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { JobPort } from "../../../../../ports/jobs.ts";
-import { NOTIFICATION_KIND, type NotificationPort } from "../../../../../ports/notifications.ts";
+import { NOTIFICATION_KIND, type NotificationItem, type NotificationKind, type NotificationPort } from "../../../../../ports/notifications.ts";
 import type { ScanPort, ScanVerdict } from "../../../../../ports/scan.ts";
 import { SignatureName } from "../../../../../ports/scan.ts";
 import { FILE_EVENT, FileQuarantined } from "../../../../../ports/events/files.ts";
+import type { AlertPort } from "../../../../../ports/alert.ts";
 import { asBypass, firmScope, touchEachFirm, withFirm } from "../../firm-scope.ts";
+import { currentAlerts } from "../../observability/alerts.ts";
 import { logPort } from "../../observability/log.ts";
 import type { ScannedFile, UploadDoors } from "../uploads/doors.ts";
-import { SCAN_SWEEP_USE } from "./scan.bypass.ts";
+import { SCAN_SWEEP_USE, SCANNER_DOWN_USE } from "./scan.bypass.ts";
 
 export const SCAN_QUEUE = "platform.files.scan";
 export const SCAN_SWEEP_QUEUE = "platform.files.scan_sweep", SCAN_SWEEP_CRON = "* * * * *";
@@ -45,6 +57,9 @@ export const SCAN_SWEEP_BATCH = 500;
 const WAITING = ["SCANNING", "SCAN_PENDING"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Sample (the row's "more than 10 minutes"; no source): the scanner down this long raises the alert and the notices (rule 6). */
+export const SCANNER_DOWN_MS = 10 * 60_000;
+
 /** Sample (no source): a file still SCANNING this long after it was stored is queued again (rule 4). */
 export const SCAN_STALE_MS = 60 * 60_000;
 
@@ -53,11 +68,18 @@ export const scanJobKey = (fileId: string, attempt: number | string) => `pff3-sc
 export const staleScanKey = (fileId: string, at: number) => scanJobKey(fileId, `h${new Date(at).toISOString().slice(0, 13).replace(/[-T]/g, "")}`);
 
 /** `notifications`: NotificationPort's real adapter (NOTIFICATION_PORT); none bound, no Owner notice (rule 5). */
-export type ScanJobDeps = { db: PrismaClient; scan: ScanPort; doors: UploadDoors; jobs: Pick<JobPort, "enqueue" | "schedule">; now: () => number; notifications?: NotificationPort<Prisma.TransactionClient> | null };
+export type ScanJobDeps = { db: PrismaClient; scan: ScanPort; doors: UploadDoors; jobs: Pick<JobPort, "enqueue" | "schedule">; now: () => number; notifications?: NotificationPort<Prisma.TransactionClient> | null; alerts?: () => AlertPort };
 export type ScanOutcome = { state: "CLEAN" | "QUARANTINED" | "SCAN_PENDING" | "SCANNING"; changed: boolean; retryQueued?: boolean } | { state: "GONE"; changed: false };
 
+/** Rule 6's memory: when the scanner first failed in this outage, whether the alert went, and which firms were told. */
+type Outage = { since: number; alerted: boolean; told: Set<string> };
+
 export class ScanJob {
+  #down: Outage | null = null;
   constructor(private readonly d: ScanJobDeps) {}
+
+  /** Rule 6: since when the scanner has not answered (null: it answers), for tests and the state words. */
+  get scannerDownSince(): number | null { return this.#down?.since ?? null; }
 
   /** Registers the sweep and the per-file scan on PF-14's runner (before it starts). */
   async register(jobs: Pick<JobPort, "handle" | "recurring">) {
@@ -91,7 +113,44 @@ export class ScanJob {
         }
       } catch (e) { logPort.error("scan_sweep_failed", e, { firmId }); }
     }
+    try { await this.checkScannerDown(); } catch (e) { logPort.error("scanner_down_check_failed", e, {}); }
     return { firms: firms.length, queued, skipped };
+  }
+
+  /** Rule 6: once the scanner has been down SCANNER_DOWN_MS with files waiting, one alert and one notice per Owner of
+   *  each waiting firm, once per outage. Returns what it did (tests). */
+  async checkScannerDown(): Promise<{ alerted: boolean; told: string[] }> {
+    const down = this.#down, now = this.d.now();
+    if (!down || now - down.since < SCANNER_DOWN_MS) return { alerted: false, told: [] };
+    const firms = await asBypass(SCANNER_DOWN_USE, async () => {
+      const rows = await this.d.db.platFile.groupBy({ by: ["firmId"], where: { scanState: { in: [...WAITING] } }, orderBy: { firmId: "asc" } });
+      const ids = rows.map((r) => r.firmId.toLowerCase()).filter((f) => !down.told.has(f));
+      if (!ids.length) return { ids, waiting: rows.length };
+      const { failed } = await touchEachFirm(this.d.db, ids);
+      return { ids: ids.filter((f) => !failed.has(f)), waiting: rows.length };
+    });
+    if (!firms.waiting) { if (this.#down === down) this.#down = null; return { alerted: false, told: [] }; }
+    let alerted = false;
+    if (!down.alerted) {
+      down.alerted = true;   // before the raise: an adapter that throws is not asked again every minute (it logs)
+      try { alerted = (await (this.d.alerts ?? currentAlerts)().raise("job_stuck", { rule: "PF-F3.scanner_down", queue: SCAN_QUEUE, count: firms.waiting })).raised; }
+      catch (e) { logPort.error("scanner_down_alert_failed", e, {}); }
+      logPort.warn("scanner_down", { downMs: now - down.since, firms: firms.waiting });
+    }
+    const told: string[] = [];
+    if (this.d.notifications) for (const firmId of firms.ids) {
+      try {
+        await withFirm(firmId, () => this.d.db.$transaction(async (tx) => { await this.#tellOwners(tx, firmId, NOTIFICATION_KIND.FILES_SCANNER_DOWN, { kind: "firm", id: firmId }); }));
+        down.told.add(firmId); told.push(firmId);
+      } catch (e) { logPort.error("scanner_down_notice_failed", e, { firmId }); }
+    }
+    return { alerted, told };
+  }
+
+  /** Rule 6: an answer from the scanner (CLEAN or INFECTED) ends the outage; an ERROR other than a missing file starts one. */
+  #heard(verdict: ScanVerdict) {
+    if (verdict.verdict !== "ERROR") this.#down = null;
+    else if (verdict.reason !== "not_found" && !this.#down) this.#down = { since: this.d.now(), alerted: false, told: new Set() };
   }
 
   /** Rules 2 and 3: one file's scan, as its firm. */
@@ -103,6 +162,7 @@ export class ScanJob {
       let verdict: ScanVerdict;
       try { verdict = await this.d.scan.scan(row.firmId, row.key); } catch (e) { logPort.error("scan_failed", e, { firmId }); verdict = { verdict: "ERROR", reason: "scan_threw" }; }
       if (verdict.verdict === "INFECTED" && !SignatureName.safeParse(verdict.name).success) verdict = { verdict: "INFECTED", name: "Unnamed signature" };
+      this.#heard(verdict);   // rule 6
       if (verdict.verdict === "ERROR") return this.#pending(row.id, firmId, attempt, verdict.reason);
       const file: ScannedFile = { id: row.id, firmId: row.firmId, key: row.key, door: row.door as ScannedFile["door"], sha256: row.sha256, sizeBytes: row.sizeBytes, mediaType: row.mediaType };
       const at = new Date(this.d.now());
@@ -117,7 +177,7 @@ export class ScanJob {
           const event = FileQuarantined.parse({ fileId: file.id, firmId: file.firmId, door: file.door, key: file.key, signatureName: verdict.name });
           await tx.moduleEvent.create({ data: { firmId, type: FILE_EVENT.FILE_QUARANTINED, subjectId: file.id, payload: event } });
           await this.d.doors.get(file.door)?.onQuarantined?.(tx, event);   // rule 5
-          await this.#tellOwners(tx, firmId, file.id);
+          await this.#tellOwners(tx, firmId, NOTIFICATION_KIND.FILE_QUARANTINED, { kind: "file", id: file.id });
         }
         return true;
       }); } catch (e) {
@@ -130,11 +190,11 @@ export class ScanJob {
     });
   }
 
-  /** Rule 5: one notice to each active Owner of the file's firm (SA-8-36), in the quarantine's transaction. */
-  async #tellOwners(tx: Prisma.TransactionClient, firmId: string, fileId: string) {
+  /** Rules 5 and 6: one notice to each active Owner of the firm (SA-8-36), in the caller's transaction. */
+  async #tellOwners(tx: Prisma.TransactionClient, firmId: string, kind: NotificationKind, item: NotificationItem) {
     if (!this.d.notifications) return;
     const owners = await tx.platformStaff.findMany({ where: firmScope(firmId, { status: "ACTIVE" as const, grants: { some: { firmId, role: "OWNER" as const, endedAt: null } } }), select: { id: true }, orderBy: { id: "asc" } });
-    for (const o of owners) await this.d.notifications.notify(tx, { staffId: o.id }, NOTIFICATION_KIND.FILE_QUARANTINED, { kind: "file", id: fileId });
+    for (const o of owners) await this.d.notifications.notify(tx, { staffId: o.id }, kind, item);
   }
 
   /** Rule 3: the next try first (while one is left), then SCAN_PENDING. */
