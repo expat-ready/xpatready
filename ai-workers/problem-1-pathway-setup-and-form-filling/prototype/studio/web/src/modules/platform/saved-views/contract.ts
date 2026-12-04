@@ -57,7 +57,13 @@ export function keepViewWords(from: URLSearchParams, to: URLSearchParams): URLSe
   return to;
 }
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const realDay = (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
+/** A real calendar day the database keeps: year 1 or later (studio ports/custom-fields.ts readValue; Copilot r4795955526). */
+export const realDay = (s: string) => DAY.test(s) && s >= "0001-01-01" && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
+// The blanks the database trims, as studio ports/custom-fields.ts `trimText` reads them (JS trim keeps U+0085 and U+200B),
+// so a value of only such blanks is refused here, not 422 at the list (Copilot r4795955548).
+const BLANK = "\\s\\u0085\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff";
+const EDGES = new RegExp(`^[${BLANK}]+|[${BLANK}]+$`, "g");
+export const trimText = (s: string) => s.normalize("NFC").replace(EDGES, "");
 const NUM = /^-?[0-9]+(\.[0-9]+)?$/;
 /** A range's two ends as the server splits them (filter.ts rangeOf): the first ".." splits, each end trimmed. */
 const rangeOf = (v: string) => { const i = v.indexOf(".."); return i >= 0 ? [v.slice(0, i).trim(), v.slice(i + 2).trim()] : [v.trim(), v.trim()]; };
@@ -67,7 +73,7 @@ const rangeOf = (v: string) => { const i = v.indexOf(".."); return i >= 0 ? [v.s
 export function cfProblem(field: CustomField | undefined, values: string[], key: string): string | null {
   if (!field) return `The field “${key}” is not one of your firm's fields for this list, or it was archived.`;
   if (CHOICE.has(field.type)) {
-    const picked = values.map((v) => v.trim()).filter(Boolean), off = picked.find((v) => !field.options.includes(v));
+    const picked = values.map(trimText).filter(Boolean), off = picked.find((v) => !field.options.includes(v));
     return !picked.length ? `Choose from the listed choices for “${field.label}”.` : off !== undefined ? `“${off}” is not one of the choices of “${field.label}”.` : null;
   }
   if (field.type === "CHECKBOX") return values.length === 1 && ["true", "yes", "false", "no"].includes(values[0].trim().toLowerCase()) ? null : `“${field.label}” is yes or no, once.`;
@@ -78,7 +84,7 @@ export function cfProblem(field: CustomField | undefined, values: string[], key:
     const okEnd = (e: string) => (field.type === "NUMBER" ? NUM.test(e) && Math.abs(Number(e)) < 1e15 : realDay(e));
     return ends.every(okEnd) ? null : field.type === "NUMBER" ? `“${field.label}” needs numbers (below a million billion).` : `“${field.label}” needs real dates (YYYY-MM-DD).`;
   }
-  const text = values.length === 1 ? values[0].trim() : "";
+  const text = values.length === 1 ? trimText(values[0]) : "";
   return text && [...text].length <= 200 ? null : `Type 1 to 200 characters, once, to look for in “${field.label}”.`;
 }
 /** The parts of the address a list screen could not apply as the view says (a chip this person does not have, an owner
@@ -86,7 +92,7 @@ export function cfProblem(field: CustomField | undefined, values: string[], key:
 export const PART_WORDS: Record<string, string> = { view: "which leads", owner: "the owner", stage: "the stage", source: "the source", from: "the from date", to: "the to date" };
 /** A cf value in plain words: "Maple Law or Northgate Legal", "1000 to 5000", "from 2026-12-01", "Yes". */
 export function cfWords(field: CustomField | undefined, values: string[]): string {
-  if (field?.type === "CHECKBOX") return values.map((v) => (v === "true" ? "Yes" : "No")).join(" or ");
+  if (field?.type === "CHECKBOX") return values.map((v) => (["true", "yes"].includes(v.trim().toLowerCase()) ? "Yes" : "No")).join(" or ");   // as the server reads it (Copilot r4795955585)
   if (field && RANGE.has(field.type)) return values.map((v) => { const i = v.indexOf(".."); if (i < 0) return v; const a = v.slice(0, i), b = v.slice(i + 2); return a && b ? `${a} to ${b}` : a ? `from ${a}` : `up to ${b}`; }).join(", ");
   if (field && !CHOICE.has(field.type)) return `contains “${values.join("”, “")}”`;
   return values.join(" or ");

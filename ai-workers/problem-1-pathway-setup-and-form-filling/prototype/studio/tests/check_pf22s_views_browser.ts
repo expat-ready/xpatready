@@ -29,6 +29,8 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { readValue, trimText as serverTrim } from "../ports/custom-fields.ts";
+import { cfProblem, cfWords, type CustomField } from "../web/src/modules/platform/saved-views/contract.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4531), DBNAME = process.argv[3] ?? "xr_studio_screens_pf22s";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -37,6 +39,18 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const rec = recorder(), { summary } = rec;
 /** A FAIL also prints the end of its detail (the recorder keeps the first 260 characters; a page's words end in the list). */
 const ok = (name: string, c: unknown, detail?: unknown) => { const r = rec.ok(name, c, detail); if (!r && detail !== undefined) console.log(`      … ${JSON.stringify(detail).slice(-900)}`); return r; };
+// Copilot's review of d99898215: the page's cf checks and words say what the server says (studio ports/custom-fields.ts and
+// api/src/platform/custom-fields/filter.ts), so an address value the list would refuse 422 is refused on the page (frame L).
+{
+  const day: CustomField = { key: "d", label: "Day", type: "DATE", options: [] }, text: CustomField = { key: "t", label: "Note", type: "TEXT", options: [] }, yes: CustomField = { key: "y", label: "Paid", type: "CHECKBOX", options: [] };
+  const days = ["0000-01-01", "0001-01-01", "2026-02-29", "2028-02-29", "9999-12-31"], blanks = ["\u200b", "\u0085", "\u3000 ", " a\u200b", "x"];
+  ok("Copilot r4795955526 fail: a date before year 1 is refused on the page as the server refuses it", cfProblem(day, ["0000-01-01..2026-01-01"], "d") !== null
+    && days.every((d) => (cfProblem(day, [d], "d") === null) === ("value" in readValue({ type: "DATE", options: [], label: "Day" }, d))), days.map((d) => [d, cfProblem(day, [d], "d")]));
+  ok("Copilot r4795955548 fail: a text value of only blanks the database trims (U+200B, U+0085) is refused on the page", cfProblem(text, ["\u200b"], "t") !== null
+    && blanks.every((v) => (cfProblem(text, [v], "t") === null) === (serverTrim(v) !== "")), blanks.map((v) => [v, cfProblem(text, [v], "t")]));
+  ok("Copilot r4795955585 fail: yes, YES and TRUE read Yes, no and False read No, as the server applies them", ["true", "yes", "YES", "TRUE"].every((v) => cfWords(yes, [v]) === "Yes") && ["false", "no", "False"].every((v) => cfWords(yes, [v]) === "No"),
+    ["yes", "YES", "TRUE", "no"].map((v) => cfWords(yes, [v])));
+}
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
 const run = Date.now().toString(36);
