@@ -61,3 +61,39 @@ Method: a scratch database built from the migrations, with Sample rows inserted 
 - A concurrent filer racing the count: no writer on main.
 
 Breaker: Changes 5c1831ff92b112e721bbfdf2d871e9634df2fef6
+
+# Round 2
+
+Head `d7a9852abb987617b59d91d8ced9ee9996cb18a8`. Same method; script `/tmp/claude-0/s/117210409644/scratchpad/breaker/pf21m_break2.mts` (not committed).
+
+## Re-tests
+- **M1 resolved.** S1: run 1, re-run of r1 and a new request each read `KEPT filed mail 1`; S1b (merged-away record's old address): run 1 and a new request `KEPT filed mail 1`. The export of S1 still drops from 1 to 0 after the erasure (the pre-existing P1 the challenge names; not this row).
+- **M2 resolved.** S3 (resolved, filed to own prospect): `filed mail 1`, no longer 2. S4 (resolved, filed to the family member's prospect): `ERASED`.
+- **m1 resolved.** S5 (upper-case suggestion on unfiled mail): `KEPT filed mail 1`.
+## New findings
+
+### R2-M1 (Major): staff add an email to an erased record, then a new request reads ERASED while the person's mail is held (SA-11-28)
+- **Did:** S is a contact of a CORPORATE prospect; one email from S's address is filed there. Erasure r1: `KEPT filed mail 1`. Staff then add a new address to the erased record (QA-779's `PATCH /api/front-office/people/:id {email}`, `api/src/front-office/people/edit.ts:122` has no erased-record guard; done in the script as the walled app). A new DELETION request for S.
+- **Expected:** `KEPT filed mail 1` (the email is still stored).
+- **Actual:** `ERASED "Cleared: person 1."`; the email is still in `msg_email`. With no earlier marks on the new request, the request ends COMPLETED.
+- **Why:** the "already erased" test (`eraser.ts:189`) needs `email IS NULL`. Once the record holds any email, `$5` is false, the old address is gone, and the shared-prospect clause has nothing to match. The person returning after an erasure and being given a new address is the likely way this happens. A test on the name alone, or a kept "erased once" mark, would not depend on the email column.
+- **Repro:** N4. Latent like M1: nothing writes `msg_email` on main.
+
+### R2-m1 (Minor): the conservative rule also fires on a first run, so another contact's mail holds a request that was never erased before
+- **N1:** a merged-away record that an earlier request anonymised (email null), merged into survivor S, which was never erased. Only another contact's email is on the shared company prospect. S's first run reads `KEPT filed mail 1`. Expected ERASED.
+- **N2:** a never-erased person whose family name is typed as "Erased person 12" and who has no email. The first run reads `KEPT filed mail 1` (the other contact's email). With an email on the record (N2b): `ERASED`, as expected.
+- The challenge describes the cost as "after the first run only". N1 and N2 show it also applies on a first run. This leans to HELD, so it is never a false COMPLETED: Minor.
+
+### R2-m2 (Minor, for the Lead's ruling already asked for): a person whose erasure completed becomes HELD on a re-run, by mail that was never theirs
+- **N7:** a former contact (`valid_to` set) of a company whose prospect holds 50 emails from another contact. The first run reads `ERASED` (correct). A new request reads `KEPT filed mail 50`.
+- The later mail eraser clears this person's mail only, so these 50 can never clear, and every later request stays HELD. The outcome note also tells the person that 50 of "their" emails are kept.
+- This is the trade-off sent to the Lead; recorded so the ruling weighs a request that can never complete, not one held for a while.
+
+## What held (round 2)
+- **Unfiled mail resolved later (N5):** while unfiled and suggested: 1. Resolved but not yet filed: 1. Filed to an own prospect: 1, not 2 (no double count). Refiled to another person's prospect: NOTHING. Unfiled and DISMISSED but still naming the person: 1, which leans to HELD.
+- **Double counting:** `msg_unmatched` is unique on `(firm_id, email_id)`. An email has one `filed_id`. N3 (no email, address only on a link on own lead): link 1 + own email 1 = 2, while another contact's email is not counted.
+- **Firm scope (N6):** another firm's unfiled email and its unmatched row naming P's prospect id are not counted (ERASED). The join is firm to firm, and the FK is `(firm_id, email_id)`. The `before` query names the firm.
+- **Look-alike name with an email (N2b):** not treated as erased. **Scale:** 300 leads, 33 ms.
+- **Tests at head:** `tests/check_pf21d_fo_eraser.ts` 74/0; `tests/check_pf26_person_export.ts` 43/0.
+
+Breaker: Changes d7a9852abb987617b59d91d8ced9ee9996cb18a8 (Major: R2-M1)

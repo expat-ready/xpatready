@@ -84,3 +84,80 @@ the two may share one fix). Not fixed here.
   consistent with the rule as moved; the Lead may want to confirm that it is intended.
 
 Reviewer: Changes 5c1831ff92b112e721bbfdf2d871e9634df2fef6
+
+# PF-21m review, round 2 (diff only)
+
+Reviewed commit: d7a9852abb987617b59d91d8ced9ee9996cb18a8. Read only `git diff 5c1831ff92..d7a9852abb` (studio:
+`eraser.ts`, `tests/check_pf21d_fo_eraser.ts`), the PR body's "Review round 1" answers and `challenge.md`. No screen, so
+there is still no journey to walk (journey score: not applicable). Not risky under REVIEW.md §5.
+
+**Summary: 1 Important, 0 Nit, 0 Pre-existing** (P1 from round 1 stays logged; not repeated).
+
+## What I ran
+* At head: `check_pf21d_fo_eraser.ts` 74 passed, 0 failed. `check_pf26_person_export.ts` 43 passed, 0 failed.
+* **Fail-first check.** I used a scratch copy of the studio at d7a9852abb with round 1's `eraser.ts` (5c1831ff92) put back.
+  The result was 70 passed, 4 failed. Each round-1 item is red there:
+  * I1 / M1: mr2 is `NOTHING`.
+  * M2 fail line: `KEPT filed mail 1` (the family member's mail).
+  * M2 pass line: `filed mail 2` (counted twice).
+  * m1: `ERASED`.
+  So each new test fails on round 1's code and passes on round 2's.
+* **Wrong-count probes** on head's eraser, in the scratch copy (not committed):
+  * First run on a shared CORPORATE prospect that holds 3 emails: one from the person, one from the other contact, and
+    one from the other contact to the person.
+    * The first run counts the person's 2 only (another person's mail is not counted on the first run).
+    * The re-run counts all 3 (the conservative rule), never more than 3.
+  * The other contact's own first run counts their 2 only. The person's erased state does not widen anyone else's scope.
+  * Double counting: none.
+    * Each `msg_email` row is one row under OR'd conditions.
+    * `msg_unmatched` is unique per `(firm_id, email_id)`.
+    * Only unfiled emails are counted through it now. An unfiled email is never also counted by the `filed_id` clause.
+  * Firm scope: the `before` read has `firm_id = $1`, and the new JOIN is on `e.firm_id = u.firm_id`. Both stay inside
+    this firm.
+
+## Round-1 findings
+* **I1 (re-run loses shared-prospect mail): partly fixed, still open on one path; see I1 below.** The re-run and new-request
+  path that I1 and break M1 describe is fixed and tested.
+* **Break M2 (resolved unmatched rows counted; counted twice): fixed.**
+  * `eraser.ts:114-115` counts an unmatched row only while `e.filed_id IS NULL`.
+  * Both directions are tested.
+* **Break m1 (upper-case suggestion id): fixed** with `lower(u.suggestions::text)` (`eraser.ts:115`), and tested.
+* **N1 (stale parameter comment): fixed** at `eraser.ts:70-71`.
+* **N2 (weak one-rule check): fixed.** `messages.ts` may now name no front-office table or model at all.
+
+## Is the conservative re-run rule safe? (`challenge.md`, question 1)
+Yes, in the direction it leans:
+* It only widens the count. It applies only after a record of the lineage was anonymised, so the first run stays exact.
+* The cost is over-retention. Another contact's mail on that company prospect holds this person's request, and the note
+  shows a count only, never the mail's content.
+* It never under-counts on the paths it covers. That matches SA-11-28 (never a false COMPLETED).
+* Choosing the exact rule (keep the address while mail is held) is rightly left to the Lead.
+
+The one weak point is the marker that turns the rule on (below).
+
+### I1 (Important, still open on one path): the "erased before" marker is lost when staff give the erased record a new address, so a new request reads ERASED while the person's shared-prospect mail is held
+* **Where:** `api/src/front-office/erase/eraser.ts:189`. The marker is
+  `family_name ~ '^Erased person [0-9]+$' AND email IS NULL`.
+* **Bug class:** state that marks a past erasure is keyed on a column other code can rewrite. This is the same root cause
+  as I1: the scope depends on `fo_person.email`.
+* **How it happens:**
+  * `people/edit.ts:122` (QA-779) lets staff set an email on any person they can see. Nothing guards an erased record.
+  * Once the email is set, `email IS NULL` is false, so `$5` is false.
+  * The new scope holds only the new address. Mail from the old address on the shared prospect is not counted.
+* **Reproduced** (scratch copy, head eraser):
+  * The person's address mails a shared CORPORATE prospect.
+  * First request: `KEPT filed mail 1`.
+  * The SQL equivalent of the staff edit then sets `email = 'pe.new.r2@example.com'`.
+  * The new request reads `{"outcome":"ERASED","note":"Cleared: person 1."}`.
+  * With no earlier marks on that request, this is a false COMPLETED while the email is still stored. That is the harm I1
+    and break M1 describe, and it contradicts the PR's claim "a re-run or new request never reads NOTHING while
+    shared-prospect mail is held".
+* **Fix (root cause):**
+  1. Add a failing test first: erase, then set a new email on the record, then a new request must read KEPT `filed mail 1`.
+  2. Then key the marker on the anonymised name alone: drop `AND email IS NULL`. I tried this in the scratch copy. The
+     suite plus my probes passed, 77/77. The edit path changes only email and phone, so the name marker survives it.
+  3. If the Lead wants a marker that no edit can clear, use an earlier erasure order or mark for the lineage. That is a
+     wider change, so ask the Lead in `challenge.md` rather than building it here.
+
+Reviewer: Block d7a9852abb987617b59d91d8ced9ee9996cb18a8 (round 2: an open Important is a Block; the tech lead decides.
+The fix is one clause plus one test, and could go to a diff-only check under `Lead allows round 3:`.)
