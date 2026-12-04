@@ -50,3 +50,6 @@ Reviewer: Approve d07de97b2f6778871d0fd1c5c894cd2b28f05f92
 Hand-over: head after this records-only commit = d07de97b2f + product/qa/reviews/ and screens/AUD-2c/review.md only.
 Not done by this lane (cloud GraphQL 403, not retried): posting comments 4–5, re-adding the label / re-queueing.
 Next step: Lead 18 posts comment 5's Reviewer line, then re-labels #4882.
+Note: the earlier lane's session had already pushed its own diff-only Approve on the same head d07de97b2f (4d38e54bc2,
+13:47 UTC; its comment is in product/screens/AUD-2c/pr-comments.md). Two independent reviews, the same verdict: post one
+`Reviewer: Approve d07de97b2f6778871d0fd1c5c894cd2b28f05f92` line only. review.md keeps both sections (merged, no force push).

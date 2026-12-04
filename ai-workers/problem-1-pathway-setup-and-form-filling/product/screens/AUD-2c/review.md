@@ -299,5 +299,77 @@ Any other Sid, action, bucket, role or added condition key falls through to the 
 ## Verdict
 
 **Approve.** There is no open Important finding. The merge keeps both sides' rules, the only new allowance is the exact, tested archive-deny exemption, and the PF-F3g hashes show nothing else moved.
+# Round after the merge of main (PF-F3g): diff only, d07de97b2f6778871d0fd1c5c894cd2b28f05f92
+
+**Scope (REVIEW.md §6; P-277, P-293):** the push after Approve of `c3d6a4b5a7` is a merge of `origin/main`, which now holds PF-F3g (the GuardDuty malware plan, #4883, `67a099b3bf`). Read only `git diff c3d6a4b d07de97` and `git diff 67a099b3bf d07de97` under `deploy/cdk`, plus the two text files named. Nothing outside that diff is raised. This round counts as a round under P-293. The row is risky (IAM grants, REVIEW.md §5).
+
+## Summary
+
+0 Important, 2 Nit, 0 Pre-existing. The merge is a clean combination of the two approved sides. The one new rule, the malware guard's carve-out for the archive's `OnlyTheTaskRoleWrites` deny, is narrow, and nothing harmful gets through it: each loose edge I tried is either harmless (it can only refuse more) or caught by another guard.
+
+## Commands run (at d07de97, synth only, no AWS call, no `npx cdk`)
+
+* `npm test` in `deploy/cdk`: **213 pass, 0 fail**.
+* A throwaway probe (removed afterwards, worktree clean) edited a clone of the production template and ran `malwareScanFindings`, `bucketFindings`, `archiveFindings`, `archiveTaskFindings`, `resourcePolicyFindings` and `bypassFindings`:
+
+| Edit to the archive policy | caught by |
+|---|---|
+| baseline | nothing (all 0) |
+| a copy of `OnlyTheTaskRoleWrites` with `Effect: Allow` added | `resourcePolicyFindings` |
+| that statement switched to `Allow` in place | `archiveTaskFindings`, `resourcePolicyFindings` |
+| a second statement with the same Sid, same action and condition, and a narrower `Principal` | nothing, and harmless: an extra deny only refuses more |
+| a copy with `NotResource` in place of `Resource` | `resourcePolicyFindings` |
+| an extra condition key (`Bool aws:ViaAWSService`) | `malwareScanFindings`, `archiveTaskFindings` |
+| `NotAction` added | `archiveTaskFindings`, `resourcePolicyFindings` |
+
+## Conflict resolutions: each keeps both sides
+
+* **`lib/checks.ts`, the put-deny block (`:271-279`).** F3g's `exempt` and its "at most 1 malware plan" count still run on every bucket. The `lockedBuckets` skip wraps only the two put denies, as approved before. The archive is never a plan's bucket, so `exempt` is `{}` there in any case.
+* **`lib/checks.ts`, the allow lists (`:457-460`).** `ECS_TASK_ACTIONS` keeps AUD-2c's three additions. `SERVICE_ACTIONS` keeps F3g's GuardDuty entry. The `/*` resource exemption (`:517-518`) sits beside F3g's own and still requires a locked bucket of the same stack.
+* **`lib/estate.ts`.** Both constructs are built, `AuditArchive` before `MalwareScan`. The archive is still wired to production only.
+* **`lib/service-checks.ts`, the imports.** `lockedBuckets` is added to F3g's `checks.ts` import, and `ARCHIVE_WRITE_ONLY_ROLE` comes from `audit-archive.ts`. There is no cycle at run time, and the tests load.
+* **`test/edge.test.ts`.** F3g's `withoutF3g` hashing is kept, with AUD-2c's pinned hashes. The tests pass, so the pins match a template that holds both rows.
+* **`test/backup.test.ts`.** The role count is now 6, with F3g's one GuardDuty role counted by its service. This is main's side, unchanged.
+
+## The carve-out (`lib/service-checks.ts:745-749`): narrow enough
+
+It lets a statement through only when all of these hold:
+
+* the Sid is exactly `OnlyTheTaskRoleWrites`;
+* the policy's bucket is an Object-Lock bucket of the stack (`archiveFindings` allows exactly one);
+* `Action` is exactly `["s3:PutObject","s3:PutObjectRetention"]`, in that order;
+* the whole `Condition` is exactly `ArnNotEquals aws:PrincipalArn` = the service task definition's own task role. A second condition key, another role, or a literal ARN fails.
+
+The documents bucket's two put denies are matched before the carve-out, so it cannot loosen them.
+
+Each case in the question:
+
+* **A deny with that Sid on another locked bucket:** a second locked bucket already fails `archiveFindings` ("2 archive buckets").
+* **An `Allow`:** this guard never judged an `Allow` (its last line tests `Effect === "Deny"`), and `resourcePolicyFindings` refuses one.
+* **`NotAction` / `NotResource`:** refused by `archiveTaskFindings` and `resourcePolicyFindings`.
+* **Extra conditions:** refused by the exact match on the whole `Condition`.
+
+The new tests (`test/audit-archive.test.ts:114-123`) cover a pass, and fails for: another role, another Sid, another action, and the lock removed. Each fails without the carve-out's matching clause.
+
+## Text-only fixes
+
+* **`pr-body.md`:** adds `s3:GetObjectRetention` (round 1, Important 1) and a "With PF-F3g" paragraph that describes the carve-out accurately.
+* **`deploy/cdk/README.md:132`:** now gives the clean-up steps in the script's order (empty the bucket, then `cdk destroy`, then delete the bucket and schedule the key's deletion as the root; `proof/cleanup-proof.sh:53-67`). This closes the fresh reviewer's Nit 3.
+
+## Findings
+
+### 1. Nit: the carve-out does not check `Effect` or `Principal` (bug class: implicit check)
+At `lib/service-checks.ts:748`, the carve-out relies on other guards to refuse an `Allow` or a narrower principal. The probe shows nothing harmful gets through, but the rule says less than `audit-archive.ts:200` writes.
+
+**Fix:** add `st.Effect === "Deny" && json(st.Principal) === json({ AWS: "*" })` to the condition, so the carve-out stands without the other guards.
+
+### 2. Nit: the DW4 header comment is now above the PF-F3g tests (bug class: stale doc)
+At `test/audit-archive.test.ts:112`, the `// ---- DW4:` header sits above the two "AUD-2c with PF-F3g" tests, not above the DW4 tests at `:125`.
+
+**Fix:** move the `with PF-F3g` comment and its two tests above the DW4 header.
+
+## Verdict
+
+**Approve.** There is no open Important finding. The merge keeps both approved sides, the one new rule is exact and tested both ways, and every one of the 213 synth tests passes.
 
 Reviewer: Approve d07de97b2f6778871d0fd1c5c894cd2b28f05f92
