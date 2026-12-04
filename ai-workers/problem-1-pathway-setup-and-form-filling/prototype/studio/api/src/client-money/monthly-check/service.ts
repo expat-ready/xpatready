@@ -6,7 +6,7 @@
 //   (3) Expected = balances + waiting − fees − in transit. Difference = typed − expected.
 //   (4) A non-zero difference needs a note; nothing is ever blocked (AG-6 Rule 7).
 //   (5) The history is readable and exported (a CSV of the saved checks).
-// * The parts are the database's (money_monthly_parts, migration 20261204180000_shared__fo7m_monthly_check): the read and
+// * The parts are the database's (money_monthly_parts, migration 20261204235400_shared__fo7m_monthly_check): the read and
 //   the save use the one function, and the save trigger replaces anything sent for a computed part, so the screen, the
 //   route and the history can never disagree. "At that date" (Lead 61's ruling 7): entries count when created before the
 //   end of the statement date in the firm's zone (platform.time_zone); that cut-off is stored with the check (as_of).
@@ -97,7 +97,8 @@ export class MonthlyChecks {
       await this.audit.record(tx, { firmId: f, actor: by, action: "money_monthly_check.saved", entity: "money_monthly_check", entityKey: v.id,
         summary: `Monthly trust check saved: ${v.currency} ${v.statementDate}, bank ${decimal(v.bankBalanceMinor)}, expected ${decimal(v.expectedMinor)}, difference ${decimal(v.differenceMinor)}.`,
         detail: { currency: v.currency, statementDate: v.statementDate, asOf: v.asOf, bankBalanceMinor: v.bankBalanceMinor, caseBalancesMinor: v.caseBalancesMinor, waitingToMoveMinor: v.waitingToMoveMinor,
-          feesNotCoveredMinor: v.feesNotCoveredMinor, inTransitMinor: v.inTransitMinor, expectedMinor: v.expectedMinor, differenceMinor: v.differenceMinor, noted: v.note !== null } });
+          feesNotCoveredMinor: v.feesNotCoveredMinor, inTransitMinor: v.inTransitMinor, expectedMinor: v.expectedMinor, differenceMinor: v.differenceMinor, noted: v.note !== null },
+        before: null, after: { currency: v.currency, statementDate: v.statementDate, bankBalanceMinor: v.bankBalanceMinor, inTransitMinor: v.inTransitMinor, expectedMinor: v.expectedMinor, differenceMinor: v.differenceMinor, note: v.note } });   // R1.8 (QA-594): the check as saved (insert-only: no before)
       return v;
     });
   }

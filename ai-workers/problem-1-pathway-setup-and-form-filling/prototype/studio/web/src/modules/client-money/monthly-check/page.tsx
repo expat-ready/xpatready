@@ -9,6 +9,7 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button, Field, Input, Notice, Table, Textarea } from "@/components/ui/controls";
+import { FoldOut } from "@/components/fold-out";
 import { problemOf } from "@/modules/front-office/sales/contract";
 import { Loading } from "@/modules/front-office/sales/loading";
 import { PlatformFrame, usePlatformStaff } from "@/modules/platform/frame";
@@ -76,12 +77,11 @@ function CheckForm({ currency, today, onSaved }: { currency: Currency; today: st
           <Input type="date" value={date} max={latest} onChange={(e) => setDate(e.target.value)} data-monthly-date />
         </Field>
       </div>
-      <details className="rounded-lg border border-border px-3 py-2" data-monthly-advanced>
-        <summary className="cursor-pointer text-sm font-medium">Advanced</summary>
+      <FoldOut className="rounded-lg border border-border px-3 py-2" data-monthly-advanced summaryClassName="text-sm font-medium" summary="Advanced">
         <Field label={`In transit (${currency})`} hint="Money paid into trust that has not reached the bank yet. Usually 0.00." error={tried && "error" in transitP ? transitP.error : null} className="mt-3 max-w-xs">
           <Input inputMode="decimal" autoComplete="off" value={transit} onChange={(e) => setTransit(e.target.value)} data-monthly-transit />
         </Field>
-      </details>
+      </FoldOut>
       {!dateOk ? null : parts.isError ? <Notice tone="danger" title="Could not load the figures"><span data-monthly-parts-error>{parts.error instanceof StaffApiError ? parts.error.message : "Please reload the page."}</span></Notice>
         : !parts.data ? <Loading label="Loading the figures" rows={4} /> : (
           <Table label={`What the bank should show on ${dateWords}`} head={["Part", "Amount", "Where it comes from"]} headClass={[undefined, undefined, "hidden md:table-cell"]}>
