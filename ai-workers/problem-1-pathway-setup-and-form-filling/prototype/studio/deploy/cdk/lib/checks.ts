@@ -440,7 +440,7 @@ export const ECS_EXEC_ACTIONS = ["ecr:BatchCheckLayerAvailability", "ecr:BatchGe
 // and the staff pool's ARN only, exactly
 // AUD-2c: and writes the audit archive with its own keep-until date, through the archive key (held by audit-archive.ts
 // archiveTaskFindings to the service's task role, the archive bucket and its key only, exactly)
-export const ECS_TASK_ACTIONS = ["ses:SendEmail", "ses:SendRawEmail", "s3:GetObject", "s3:PutObject", "s3:ListBucket", "kms:GenerateDataKey", "kms:Decrypt", "s3:PutObjectRetention", "kms:Encrypt", ...SIGN_IN_ACTIONS];
+export const ECS_TASK_ACTIONS = ["ses:SendEmail", "ses:SendRawEmail", "s3:GetObject", "s3:PutObject", "s3:ListBucket", "kms:GenerateDataKey", "kms:Decrypt", "s3:PutObjectRetention", "s3:GetObjectRetention", "kms:Encrypt", ...SIGN_IN_ACTIONS];
 const SERVICE_ACTIONS: Record<string, string[]> = { "backup.amazonaws.com": ROLE_ACTIONS, "ecs-tasks.amazonaws.com": [] };
 /** The only principals that may assume a role: AWS Backup, and ECS tasks (PF-8b). */
 export const TRUSTED_SERVICES = Object.keys(SERVICE_ACTIONS);

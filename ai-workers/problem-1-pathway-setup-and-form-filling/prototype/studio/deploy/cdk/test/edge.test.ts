@@ -190,8 +190,8 @@ test("PF-8cf modes: the task's PLATFORM_ADDRESS_SUFFIX is the distribution's Dom
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(t)).digest("hex");
 const BEFORE = {
   domain: { "xr-staging-copy": "a2e50d99163cc6fdc94b58606dcfcd48d0b32e0bfea2a3233229269dbea01f74", "xr-production-copy": "312760d08969b7f527e0d2a47f54e7d70a079f6b0316eb15e4428e44c204106b",
-    "xr-staging": "17e8f2015c90341c32b6a78b2cdf0cfb32ad342c203f4d99bc03febdad958d6c", "xr-production": "e60b481569f0105282c9c23207acadadfe83c7526069ea814217e25618a043a9" },
-  f3: { "xr-staging": "145165a74311a5c078684a5286505c68739f2c27e43724c14189cd3356e907ab", "xr-production": "e60b481569f0105282c9c23207acadadfe83c7526069ea814217e25618a043a9" },
+    "xr-staging": "17e8f2015c90341c32b6a78b2cdf0cfb32ad342c203f4d99bc03febdad958d6c", "xr-production": "5e00fd932319c983027df59cb61cb172e06db13c1559572a465e09a24c5f83ef" },
+  f3: { "xr-staging": "145165a74311a5c078684a5286505c68739f2c27e43724c14189cd3356e907ab", "xr-production": "5e00fd932319c983027df59cb61cb172e06db13c1559572a465e09a24c5f83ef" },
 };
 test("PF-8cf nothing else moves: the four domain-mode templates and F3's staging and production hash identical to before this row", () => {
   for (const s of allStacks(buildApp().app)) assert.equal(sha(s.template), BEFORE.domain[s.name as keyof typeof BEFORE.domain], s.name);

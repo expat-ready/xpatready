@@ -81,6 +81,8 @@ test("AUD-2c DW3 pass: in production only the service's task role reaches the ar
   assert.equal(env(staging).has("PLATFORM_AUDIT_ARCHIVE_BUCKET"), false);
   for (const s of [home("staging"), home("production")]) { assert.deepEqual(filesTaskFindings(s.template), []); assert.deepEqual(bucketFindings(s.template), []); assert.deepEqual(backupFindings(s, all), []); }
   assert.deepEqual(bypassFindings(all), []); assert.deepEqual(resourcePolicyFindings(all), []); assert.deepEqual(typeFindings(all), []);
+  // the literal list, not the constant: AUD-2's adapter reads the lock back (get/head need s3:GetObjectRetention, review round 1)
+  assert.deepEqual([...(statementsOf(taskPolicy(prod)).find((s) => JSON.stringify(s.Action).includes("s3:PutObjectRetention"))!.Action as string[])].sort(), ["s3:GetObject", "s3:GetObjectRetention", "s3:PutObject", "s3:PutObjectRetention"]);
   const deny = statementsOf(taskPolicy(prod)).find((s) => s.Effect === "Deny")!;
   assert.deepEqual([...(deny.Action as string[])].sort(), [...ARCHIVE_DENY].sort());
 });
@@ -89,6 +91,8 @@ test("AUD-2c DW3 fail: s3:DeleteObject allowed, kms:GenerateDataKey missing, the
   const edit = (f: (st: Record<string, unknown>[], t: Template) => void) => { const t = clone(prod); f(statementsOf(taskPolicy(t)), t); return archiveTaskFindings(t, role); };
   const objects = (st: Record<string, unknown>[]) => st.find((s) => (s.Action as string[]).includes?.("s3:PutObjectRetention"))!;
   has(edit((st) => { (objects(st).Action as string[]).push("s3:DeleteObject"); }), "is not one of the archive grants");
+  // review round 1, Important 1: without s3:GetObjectRetention, S3 hides the lock from get() and no firm can be closed
+  has(edit((st) => { objects(st).Action = (objects(st).Action as string[]).filter((a) => a !== "s3:GetObjectRetention"); }), "is not one of the archive grants");
   has(edit((st) => { const k = st.find((s) => (s.Action as string[]).includes?.("kms:Encrypt"))!; k.Action = (k.Action as string[]).filter((a) => a !== "kms:GenerateDataKey"); }), "kms:GenerateDataKey");
   has(edit((st) => { st.splice(st.findIndex((s) => s.Effect === "Deny"), 1); }), "lacks");
   has(edit((st) => { const d = st.find((s) => s.Effect === "Deny")!; d.Action = (d.Action as string[]).filter((a) => a !== "s3:DeleteObjectVersion"); }), "is not one of the archive grants");
@@ -101,7 +105,7 @@ test("AUD-2c DW3 fail: s3:DeleteObject allowed, kms:GenerateDataKey missing, the
     const t = clone(prod); f(t); has(archiveTaskFindings(t, role), "but the task role");
   }
   // and the estate's own allow list refuses an action outside it on the task role
-  const t = clone(prod); objects(statementsOf(taskPolicy(t))).Action = ["s3:GetObject", "s3:PutObject", "s3:PutObjectRetention", "s3:DeleteObject"];
+  const t = clone(prod); objects(statementsOf(taskPolicy(t))).Action = ["s3:GetObject", "s3:GetObjectRetention", "s3:PutObject", "s3:PutObjectRetention", "s3:DeleteObject"];
   has(bypassFindings(all.map((s) => (s.name === "xr-production" ? { ...s, template: t } : s))), "allows s3:DeleteObject");
 });
 
@@ -126,6 +130,12 @@ test("AUD-2c DW4 fail: public access open, the TLS or lock deny gone, versioning
   has(edit((t) => { const st = statementsOf(res(t)[keyIdOf(t)], "KeyPolicy"); st.splice(st.findIndex((s) => s.Sid === "NoKeyDestructionButRoot"), 1); }), "does not deny");
   has(edit((t) => { delete statementsOf(res(t)[keyIdOf(t)], "KeyPolicy").find((s) => s.Sid === "NoKeyDestructionButRoot")!.Condition; }), "does not deny");
   has(edit((t) => { bucketOf(t).Properties!.ReplicationConfiguration = { Role: "x", Rules: [] }; }), "replicated");
+  // break round 1: a second policy on the bucket (S3 keeps one), replacement not retained, tiering, a disabled key
+  has(edit((t) => { const p = clone(policyOf(t)); statementsOf(p).splice(statementsOf(p).findIndex((s) => s.Sid === "NoLockChange"), 1); res(t).SecondPolicy = p; }), "2 bucket policies");
+  has(edit((t) => { (bucketOf(t) as Record<string, unknown>).UpdateReplacePolicy = "Delete"; }), "UpdateReplacePolicy");
+  has(edit((t) => { (res(t)[keyIdOf(t)] as Record<string, unknown>).UpdateReplacePolicy = "Delete"; }), "key is not retained");
+  has(edit((t) => { bucketOf(t).Properties!.IntelligentTieringConfigurations = [{ Id: "x", Status: "Enabled", Tierings: [{ AccessTier: "DEEP_ARCHIVE_ACCESS", Days: 180 }] }]; }), "tiering");
+  has(edit((t) => { res(t)[keyIdOf(t)].Properties!.Enabled = false; }), "is disabled");
 });
 
 // ---- DW5: the lifecycle never removes a version inside its lock
@@ -142,6 +152,7 @@ test("AUD-2c DW5 fail: an expiry at 30 days, old versions after 35, 2555 days (s
   has(edit({ ExpirationInDays: 2555 }), "inside the lock");
   has(edit({ ExpirationDate: "2027-01-01" }), "a date or a transition");
   has(edit({ Transitions: [{ StorageClass: "GLACIER", TransitionInDays: 1 }] }), "a date or a transition");
+  has(edit({ NoncurrentVersionTransition: { StorageClass: "GLACIER", TransitionInDays: 1 } }), "a date or a transition"); // break F3
 });
 
 // ---- the one-off proof stack (part 2): the same construct at 1 day, and its scripts refuse to run outside the Mac
@@ -152,6 +163,10 @@ test("AUD-2c proof pass: the proof stack holds only the archive (1-day complianc
   assert.deepEqual(retentionFor("proof"), { days: 1 }); assert.equal(expiryDays(retentionFor("proof")), 2);
   assert.deepEqual(Object.values(res(t)).map((r) => r.Type).sort(), ["AWS::KMS::Alias", "AWS::KMS::Key", "AWS::S3::Bucket", "AWS::S3::BucketPolicy"]);
   assert.deepEqual(Object.keys((t as { Outputs?: object }).Outputs ?? {}).sort(), ["BucketName", "KeyId"]);
+  // cleanup-proof.sh schedules a key's deletion only when its description is exactly the proof key's (break F2)
+  const desc = /PROOF_KEY_DESCRIPTION="([^"]+)"/.exec(readFileSync(join(HERE, "..", "proof", "cleanup-proof.sh"), "utf8"))![1];
+  assert.equal(Object.values(res(t)).find((r) => r.Type === "AWS::KMS::Key")!.Properties!.Description, desc);
+  assert.notEqual(res(prod)[keyIdOf(prod)].Properties!.Description, desc); assert.notEqual(res(staging)[keyIdOf(staging)].Properties!.Description, desc);
   assert.equal((t as { Parameters?: unknown }).Parameters, undefined); assert.equal((t as { Rules?: unknown }).Rules, undefined); // no BootstrapVersion: deploys unbootstrapped
 });
 test("AUD-2c proof fail: a proof at 7 years would be caught, and both scripts refuse when CI is set without calling AWS", () => {

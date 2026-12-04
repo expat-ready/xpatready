@@ -37,19 +37,28 @@ say "retention as S3 reports it: $(printf '%s' "$RET" | tr -d '\n ')"
 MODE=$(printf '%s' "$RET" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Retention"]["Mode"])' 2>/dev/null)
 UNTIL=$(printf '%s' "$RET" | python3 -c 'import json,sys; print(json.load(sys.stdin)["Retention"]["RetainUntilDate"])' 2>/dev/null)
 [ "$MODE" = "COMPLIANCE" ] && [ -n "$UNTIL" ] || { say "FAIL: the object is not under a COMPLIANCE lock"; exit 1; }
+# the bucket's 1-day default applied: the lock ends between 23 and 25 hours from now (break F7)
+python3 -c 'import datetime as d,sys; u=d.datetime.fromisoformat(sys.argv[1].replace("Z","+00:00")); h=(u-d.datetime.now(d.timezone.utc)).total_seconds()/3600; sys.exit(0 if 23<=h<=25 else 1)' "$UNTIL" \
+  || { say "FAIL: the lock ends at $UNTIL, not about 1 day from now"; exit 1; }
 
 refused=0
-expect_denied() { # $1 = what was tried; the rest = the command
-  local what=$1; shift
+# $1 = by what: "lock" (S3's Object Lock: an IAM or policy denial, "... is not authorized to perform ...", is NOT the
+# lock and fails the proof; review round 1, nit 1) or "policy" (the bucket policy's deny); $2 = what was tried; the rest
+# = the command. Unconfirmed (no AWS documentation reachable from the lane): the exact message texts; the output shows them.
+expect_denied() {
+  local by=$1 what=$2; shift 2
   local out; out=$("$@" 2>&1); local rc=$?
-  if [ $rc -ne 0 ] && printf '%s' "$out" | grep -q "AccessDenied"; then say "REFUSED ($what): $(printf '%s' "$out" | tr '\n' ' ')"; refused=$((refused + 1))
-  else say "FAIL ($what was not refused with AccessDenied; exit $rc): $(printf '%s' "$out" | tr '\n' ' ')"; fi
+  if [ $rc -eq 0 ] || ! printf '%s' "$out" | grep -q "AccessDenied"; then say "FAIL ($what was not refused with AccessDenied; exit $rc): $(printf '%s' "$out" | tr '\n' ' ')"; return; fi
+  if [ "$by" = lock ] && printf '%s' "$out" | grep -q "is not authorized to perform"; then say "FAIL ($what was refused by a permission, not by the lock: run as a principal allowed to delete and set retention): $(printf '%s' "$out" | tr '\n' ' ')"; return; fi
+  say "REFUSED ($what, by the $by): $(printf '%s' "$out" | tr '\n' ' ')"; refused=$((refused + 1))
 }
-expect_denied "delete the locked version" aws s3api delete-object --region "$REGION" --bucket "$BUCKET" --key "$KEY" --version-id "$VERSION"
+expect_denied lock "delete the locked version" aws s3api delete-object --region "$REGION" --bucket "$BUCKET" --key "$KEY" --version-id "$VERSION"
 EARLIER=$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone.utc) + d.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
-expect_denied "shorten the retention to $EARLIER" aws s3api put-object-retention --region "$REGION" --bucket "$BUCKET" --key "$KEY" --version-id "$VERSION" --retention "Mode=COMPLIANCE,RetainUntilDate=$EARLIER"
-expect_denied "change the bucket's lock to governance" aws s3api put-object-lock-configuration --region "$REGION" --bucket "$BUCKET" --object-lock-configuration '{"ObjectLockEnabled":"Enabled","Rule":{"DefaultRetention":{"Mode":"GOVERNANCE","Days":1}}}'
+expect_denied lock "shorten the retention to $EARLIER" aws s3api put-object-retention --region "$REGION" --bucket "$BUCKET" --key "$KEY" --version-id "$VERSION" --retention "Mode=COMPLIANCE,RetainUntilDate=$EARLIER"
+expect_denied policy "change the bucket's lock to governance" aws s3api put-object-lock-configuration --region "$REGION" --bucket "$BUCKET" --object-lock-configuration '{"ObjectLockEnabled":"Enabled","Rule":{"DefaultRetention":{"Mode":"GOVERNANCE","Days":1}}}'
 
-say "the version is still there: $(aws s3api head-object --region "$REGION" --bucket "$BUCKET" --key "$KEY" --version-id "$VERSION" --query '[VersionId,ObjectLockMode,ObjectLockRetainUntilDate]' --output text 2>&1)"
+STILL=$(aws s3api head-object --region "$REGION" --bucket "$BUCKET" --key "$KEY" --version-id "$VERSION" --query '[VersionId,ObjectLockMode,ObjectLockRetainUntilDate]' --output text 2>&1)
+say "the version after the three tries: $STILL"
+printf '%s' "$STILL" | grep -q "^$VERSION[[:space:]]COMPLIANCE[[:space:]]" || { say "FAIL: the version is gone or no longer locked"; exit 1; }
 if [ "$refused" -eq 3 ]; then say "PASS: 3 of 3 refused; the lock holds until $UNTIL. Clean up after day 2: bash proof/cleanup-proof.sh"; exit 0; fi
 say "FAIL: $refused of 3 refused"; exit 1
