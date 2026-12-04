@@ -20,4 +20,6 @@ Round-2 answers (screens/PF-118/review-r2.md):
 * N3: not changed, reason: no runtime route reprices a plan (ops only); locking the plan row from the definer trigger would need a write grant on platform_plan for xr_wall_reader, more than this nit is worth.
 * Note: the trial booking refused by the trigger reaches PF-15b's refusedBy unmapped (a 500 there, not words); PF-16's plan change answers 409 DEMO_FIRM first on the console path. Left to a later item: the guarantee (no paid plan for a marked firm) holds.
 
+* Also: check_pf4s_system_signin's seeded-key list (DW4) gains system/firm:edit (Own, Adm), which this migration seeds (104/104).
+
 Question for the tech lead: round 2 was the last round; I3-r2 and I4 are fixed at d214ac02f4. Please post `Lead allows round 3:` (or have a fresh reviewer review the whole head) so the reviewer can check d214ac02f499bc0f91147138b1dbc094805da4be.

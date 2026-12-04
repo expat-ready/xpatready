@@ -310,6 +310,8 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
     // at most view them"): manage for the Platform Owner, view for every staff role (Sample: Appendix A names no key).
     ["system/platform-config:manage", "(Sample, no Appendix A row) Change or revert a platform security setting", [Own]],
     ["system/platform-config:view", "(Sample, no Appendix A row) View the platform security settings", [Own, Adm, Sup, Bil, "platform-content-publisher", Aud]],
+    // PF-118 part 1's migration (20261204124500_shared__pf118_demo_firm; SA-2-40): the Appendix A row that edits a firm record.
+    ["system/firm:edit", "Create firms · sign-up links · edit contact, address, billing email, web address (marks a firm Demo, SA-2-40)", [Own, Adm]],
   ];
   const seeded = new Map(sql(`select permission_key || '=' || string_agg(role_code, ',' order by role_code) from plat_system_role_permission group by permission_key`).split("\n").map((l) => l.split("=") as [string, string]));
   const wrong = APPENDIX_A.filter(([key, , r]) => seeded.get(key) !== [...r].sort().join(","));
