@@ -133,3 +133,22 @@ export const dayWords = (iso: string) => new Intl.DateTimeFormat("en-GB", { week
 export const todayIn = (zone: string, now = new Date()) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: zone }).format(now);
 /** The record panel's order (BR-9): open first (as the server sends), then done and cancelled, folded. */
 export const splitOpen = (items: readonly Task[]) => ({ open: items.filter((t) => t.status === "OPEN" || t.status === "IN_PROGRESS"), closed: items.filter((t) => t.status !== "OPEN" && t.status !== "IN_PROGRESS") });
+
+/** PF-29f p5b (BR-13; PF-29e's preview): a leaver's open tasks, the first 10 the reader may read (`hidden` counts the rest of
+ *  those 10) and who may receive them. */
+export const OpenTasks = z.object({ count: z.number().int().min(0), first: z.array(Task), hidden: z.number().int().min(0), receivers: z.array(z.object({ id: z.string(), name: z.string() })) });
+export type OpenTasks = z.infer<typeof OpenTasks>;
+/** The toast's number comes from the server (`tasksMoved`): the token is filled in when the answer arrives, also after
+ *  "Confirm it's you" re-sends the change. */
+export const MOVED_TOKEN = "{tasksMoved}";
+export const movedWords = (n: number) => (n === 0 ? "No open tasks" : n === 1 ? "1 open task" : `${n} open tasks`);
+export const handoverToast = (name: string, owner: string | null) => `${name} is deactivated. ${MOVED_TOKEN} moved to ${owner ?? "Unassigned tasks"}.`;
+/** No open task when the dialog read them: the request still says "unassign", so a task given to them meanwhile is not
+ *  left with an inactive person (break p5b M3); the toast names those only when there were some. */
+export const LATE_TOKEN = "{tasksLate}";
+export const noneToast = (name: string) => `${name} was deactivated.${LATE_TOKEN}`;
+export const hasMoved = (what: string) => what.includes(MOVED_TOKEN) || what.includes(LATE_TOKEN);
+export const fillMoved = (what: string, moved: unknown) => {
+  const n = typeof moved === "number" && Number.isInteger(moved) && moved >= 0 ? moved : 0;
+  return what.replace(MOVED_TOKEN, movedWords(n)).replace(LATE_TOKEN, n ? ` ${movedWords(n)} given to them meanwhile moved to Unassigned tasks.` : "");
+};
