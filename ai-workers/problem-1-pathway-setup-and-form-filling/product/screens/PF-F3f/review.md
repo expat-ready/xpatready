@@ -79,3 +79,46 @@ give 404, or rename the line.
 
 Reviewer: Changes 6c590999d8a66e151bc07db36193001edd83cbd1
 Verdict: Changes 6c590999d8a66e151bc07db36193001edd83cbd1
+
+---
+
+# Round 2 (diff only, P-277)
+
+Reviewed: `git diff 6c590999d..3bdb15db129b1f98927e8ef3dd0bda6c88155cb8` only (7 files: `state-routes.ts`, `state.ts`,
+`tests/check_pff3_state.ts`, the PR body, and the review, break-report and journey-test records). Nothing outside it is raised.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing.** Finding 1 is fixed at its root cause, and nits 2 to 4 are fixed.
+
+## What was checked
+* `tests/check_pff3_state.ts`: **17 passed, 0 failed**. `tests/check_pff2_uploads.ts`: **52 passed, 0 failed**. Each
+  check's Nest app listens on a free port it picks; no fixed port was used, and :4400 was never used.
+* **ST6 fails without the fix.** I put the 6c590999d `state-routes.ts` back in the worktree, ran the check, then restored
+  the file. The result was 16 passed, 1 failed: `ST6 fail … {"billing":"user-T","asBilling":{"status":200,…"state":"QUARANTINED","words":"Removed — infected file"}}`.
+  The worktree is clean again.
+* **The type assertions do their job.** I ran `tsc` with a scratch config that includes only `state.ts` and
+  `state-routes.ts`, on the api tsconfig with skipLibCheck. It passes. Two mutations of `words.ts`, each reverted:
+  (a) remove SCAN_PENDING from the words: 3 type errors; (b) add an EXTRA state that is not stored: TS2741 at
+  `state.ts:17`. Both directions are caught. A whole-api `tsc` ran out of memory on this machine, so I did not run it.
+
+## Earlier findings
+1. **Important (missing authorisation check): fixed, at the root cause.** `state-routes.ts:14` now declares
+   `@PermissionKeys("agent/document:show")`, the same key as the other staff routes that read a document. ST6 is a pass
+   and fail pair: a Case Officer gets 200; a Billing / Finance-only staff member gets 403, and the body has no state
+   words. As shown above, the fail line fails on the old code. The risky-PR rule (LR-133) is met: the one Important is
+   fixed.
+2. **Nit (unchecked cast): fixed.** The cast is gone (`state.ts:31`, `const state: ScanStateName = row.scanState`).
+   `state.ts:15-17` checks that the stored states and the worded states match, in both directions (see the mutations).
+3. **Nit (weak assertion): fixed.** ST3 now compares the two whole 404 bodies.
+4. **Nit (the test proved nothing new): fixed.** ST4 stores real bytes under `firm-files/branding/logo.png` through
+   `LocalFiles`, checks they are there, and still gets 404 because no `plat_file` row exists.
+
+## New in this diff
+**5. Nit — stale description.** `product/qa/reviews/claude-runtime-pff3-state-words.pr-body.md:11` still says the route
+is `@AnyStaff`. The fix changed the route but not this line, so the PR body now contradicts the code. **Fix:** say
+"`@PermissionKeys("agent/document:show")` (review I1; Billing / Finance is refused 403)".
+
+## Journey score
+Round 1's score stands: 8 / 10 (`journey-test-reviewer-2026-12-04.md`). This diff adds no screen or journey.
+
+Reviewer: Approve 3bdb15db129b1f98927e8ef3dd0bda6c88155cb8
+Verdict: Approve 3bdb15db129b1f98927e8ef3dd0bda6c88155cb8
