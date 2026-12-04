@@ -5,6 +5,7 @@
 import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { AnyStaff, PermissionKeys, staffOf, type StaffContext } from "../../platform/identity/keys.ts";
+import { TrustRequestList } from "./list.ts";
 import { TrustReads } from "./reads.ts";
 import { TrustMoney } from "./service.ts";
 
@@ -12,7 +13,8 @@ type R = { platform?: StaffContext };
 
 @Controller("api/front-office/money/trust")
 export class TrustController {
-  constructor(@Inject(TrustMoney) private readonly money: TrustMoney, @Inject(TrustReads) private readonly reads: TrustReads) {}
+  constructor(@Inject(TrustMoney) private readonly money: TrustMoney, @Inject(TrustReads) private readonly reads: TrustReads,
+    @Inject(TrustRequestList) private readonly requests: TrustRequestList) {}
 
   @Get("answer") @AnyStaff("any staff member reads the trust answer and who last changed it: AG-6-59 r8")
   answer(@Req() r: R) { return this.money.answer(staffOf(r)); }
@@ -32,6 +34,10 @@ export class TrustController {
 
   @Patch("requests/:id") @PermissionKeys("agent/payment:record")
   editAmount(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.money.editAmount(staffOf(r), id, b); }
+
+  /** FO-7s3r part 1: a client's trust requests (?party=person:<id>|company:<id>&case=&status=&pageSize=&after=), C5. */
+  @Get("requests") @PermissionKeys("agent/invoice:show")
+  listRequests(@Req() r: R, @Query() q: Record<string, unknown>) { return this.requests.list(staffOf(r), q); }
 
   @Get("requests/:id") @PermissionKeys("agent/invoice:show")
   request(@Req() r: R, @Param("id") id: string) { return this.reads.request(staffOf(r), id); }

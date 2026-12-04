@@ -1,0 +1,2 @@
+Entry points: `GET /api/front-office/money/trust/requests?party=person:<id>|company:<id>&case=&status=&pageSize=&after=` (FO-7s3r part 1, R1.60 j_60 W4; key `agent/invoice:show`; C5 by `trust/reads.ts` `seen`, the one rule): `trust/list.ts` `TrustRequestList`: newest first, one cursor, at most 50 a page; each item's status in the read's six words, amount, estimated tax, total due (amount + estimated tax), paid, purpose, retainer version.
+Tests: tests/check_fo7s3r_trust_request_list.ts

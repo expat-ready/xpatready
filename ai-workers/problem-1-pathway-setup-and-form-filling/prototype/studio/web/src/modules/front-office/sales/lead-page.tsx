@@ -15,6 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Notice, Panel, Pill } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { MessagesPanel } from "@/modules/platform/messages/messages-panel";
+import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { can, KEY, Lead, Prospect, READ_ONLY_REASON, words } from "./contract";
 import { Loading } from "./loading";
 import { AssignPanel, OwnerHistory } from "./lead-owner";
@@ -23,6 +24,7 @@ import { SalesFrame, useStaff } from "./sales-frame";
 import { staffApi, StaffApiError } from "./session";
 import { useTakeIt } from "./take-it";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
+import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 import { PersonAgreements } from "../booking/calendar/agreement";
 import { arrivedLabel, sinceLabel } from "./time";
 import { useTabDirty } from "@/components/workspace";
@@ -162,6 +164,7 @@ function LeadBody({ id }: { id: string }) {
               <Row label="Phone"><PhoneRow person={l.person} mayEdit={can(me, KEY.edit)} leadId={l.id} /></Row>
             </dl>
           </section>
+          <CustomFieldsSection records={[{ kind: "fo_person", id: l.person.id, title: "Person fields" }]} />   {/* PF-22s part 4 (R1.95) */}
           <IdentityCheckPanel personId={l.person.id} name={[l.person.givenNames, l.person.familyName].filter((x) => x && x.trim()).join(" ")} />
           <PersonAgreements personId={l.person.id} />{/* FO-3c part 2 (R1.104): the person's consultation agreements and signed copies */}
           <section aria-labelledby="fo-enquiry" className="rounded-xl border border-border bg-surface-raised p-4">
@@ -175,6 +178,7 @@ function LeadBody({ id }: { id: string }) {
           </section>
           {owners.oneUser ? null : <OwnerHistory lead={l} />}
           <MessagesPanel subject={{ kind: "LEAD", id: l.id }} />
+          <TasksPanel record={{ type: "fo_person", id: l.person.id, contextType: "LEAD", contextId: l.id }} />{/* PF-29f part p5 (BR-9) */}
         </div>
         <aside aria-label="Owner and actions" className="flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4">
           {owners.oneUser ? null : <div>

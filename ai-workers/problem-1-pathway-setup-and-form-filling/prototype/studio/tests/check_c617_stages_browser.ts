@@ -8,14 +8,14 @@
 // it the work permit's own lines show "On file from Study permit …: check it for this application". axe (WCAG 2.2 A/AA) per state, 1440 and 1024 px, no sideways scroll;
 // screenshots (deviceScaleFactor 1) in product/screens/B139/screenshots/. Review M3 and M4 (round 1) fail-first here.
 // No model call (US$0).
-//   zsh studio/tools/isolated.sh screens_c617b 4446 start && tsx studio/tests/check_c617_stages_browser.ts 4446 xr_studio_screens_c617b
+//   zsh studio/tools/isolated.sh screens_c617b 4446 start PLATFORM_IDENTITY=local && tsx studio/tests/check_c617_stages_browser.ts 4446 xr_studio_screens_c617b
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
-import { AUTHOR, OFFICER, PORT, sql } from "../acceptance/lib/m3.ts";
+import { AUTHOR, OFFICER, PORT, signInStaff, sql } from "../acceptance/lib/m3.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -36,6 +36,7 @@ if (load.status >= 300) process.exit(1);
 
 const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
+await signInStaff(ctx, BASE, OFFICER);   // CS-D1 part 3: the checklist upload asks a staff member with no session to sign in first
 const p = await ctx.newPage(); const errs: string[] = [];
 p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|status of 4\d\d/.test(m.text())) errs.push(m.text()); });
 await p.goto(BASE); await p.evaluate((a) => localStorage.setItem("xr-actor", a), OFFICER);

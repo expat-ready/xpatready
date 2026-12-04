@@ -7,10 +7,12 @@
 // An Unassigned task is listed only when its host is visible to the reader (AG-13-62 SA6-D6(a)).
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { firmScope } from "../firm-scope.ts";
+import { firmScope, notInFirm } from "../firm-scope.ts";
 import { forbidden, type StaffContext } from "../identity/keys.ts";
-import { KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
-import { HOST_TYPES, type HostView } from "./hosts.ts";
+import { KEY, maker, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
+import { CONTEXT_TYPES, HOST_TYPES, refKey, type HostView } from "./hosts.ts";
+import { receivers } from "./handover.ts";
+import { mergedLineage } from "../messages/staff-routes.ts";
 import { edgesAt, rangeOf, windowOf, WINDOW_WORDS, WINDOWS, type Edges, type Window } from "./windows.ts";
 
 export const STATUSES = ["OPEN", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
@@ -37,6 +39,15 @@ const Filters = {
 };
 export const MineQuery = z.strictObject({ who: z.enum(["to", "by"]).optional(), ...Filters });
 export const UnassignedQuery = z.strictObject({ priority: Filters.priority, window: Filters.window, hostType: Filters.hostType, hostId: Filters.hostId, limit: Filters.limit, cursor: Filters.cursor });
+/** PF-29f part p5 (BR-9): one record (a host and, for a person, the lead or prospect it is open as). */
+export const OnQuery = z.strictObject({ type: z.enum(HOST_TYPES).exclude(["firm"]), id: z.string().regex(UUID, "A record id").transform((s) => s.toLowerCase()),
+  contextType: z.enum(CONTEXT_TYPES).optional(), contextId: z.string().regex(UUID, "A record id").transform((s) => s.toLowerCase()).optional() })
+  .refine((q) => !q.contextType === !q.contextId, "A context names its type and id together");
+/** At most this many tasks on one record; past it `more` says so. */
+const ON_CAP = 200;
+/** The most task rows one record's read looks through (its readable ones kept), then `more`. */
+const ON_SCAN = 2010;
+export type OnRecord = { record: Pick<HostView, "label" | "zone">; items: QueueItem[]; more: boolean; zone: string };
 type Common = { status?: string[]; priority?: string[]; window?: Window[]; hostType?: string; hostId?: string };
 
 export type QueueItem = TaskView & { window: Window; windowWord: string };
@@ -143,7 +154,9 @@ export class TaskQueries {
     const where = this.unassignedWhere(s, q, e), take = q.limit ?? 50;
     const got = await this.scan(s, where, q.cursor, take);
     const { total, capped } = await this.countVisible(s, where);
-    return { items: got.rows.map((r) => this.item(this.tasks.view(r, got.hosts.get(r.id)!, null), e)), total, ...(capped ? { totalCapped: true } : {}), next: got.next, zone };
+    // PF-29f p4 review r1 I4: the makers by name (one read), so the task panel says who made it.
+    const people = await this.tasks.people(this.deps.db, s.firmId, got.rows.map(maker));
+    return { items: got.rows.map((r) => { const m = maker(r); return this.item({ ...this.tasks.view(r, got.hosts.get(r.id)!, null), createdByPerson: m ? people.get(m) ?? null : null }, e); }), total, ...(capped ? { totalCapped: true } : {}), next: got.next, zone };
   }
 
 
@@ -156,6 +169,48 @@ export class TaskQueries {
     const rest = first.length < HOME_CAP ? await this.deps.db.platTask.findMany({ where: { AND: [base, { priority: { not: "URGENT" } }, { dueAt: { gte: e.now } }] }, orderBy: ORDER, take: HOME_CAP - first.length }) : [];
     const total = await this.deps.db.platTask.count({ where: base });
     return { items: (await this.tasks.views(s, [...first, ...rest])).map((v) => this.item(v, e)), total, next: null, zone };
+  }
+
+  /** GET on (PF-29f part p5, BR-9): the tasks on one record this reader may read, open first (due first, no date last),
+   *  then done and cancelled; at most 200 with `more`. The record must be one the reader can see now, else 404 (a hidden
+   *  record is never confirmed). A lead lists its own tasks; a prospect every task on its person (the lead-time ones
+   *  included: each names its own context); a case or a client every task on it. */
+  async on(s: StaffContext, query: unknown): Promise<OnRecord> {
+    const q = parse(OnQuery, query);
+    const ref = { id: q.id, contextType: q.contextType ?? null, contextId: q.contextId ?? null };
+    const host = (await this.deps.hosts.see(s, [{ type: q.type, ...ref }], this.deps.db)).get(`${q.type}|${refKey(ref)}`);
+    if (!host) return notInFirm("record");
+    const zone = await this.tasks.readerZone(s), e = edgesAt(this.now(), zone);
+    // p5a review r1 I1: a person merged into this one keeps its tasks on its own id (host_id), so a person's tasks are read
+    // on every id merged into it (messages' QA-808 lineage); a lead's are its own (its context), whoever its person is now.
+    const ids = q.type === "fo_person" ? await mergedLineage(this.deps.db, s.firmId, q.id) : [q.id];
+    const base: Prisma.PlatTaskWhereInput[] = [{ hostType: q.type, hostId: { in: ids }, archivedAt: null }, ...(q.contextType === "LEAD" ? [{ contextType: "LEAD", contextId: q.contextId }] : [])];
+    // p5a review r2 nit, break r1 m1/r2: read in batches until `want` readable rows or the end, so tasks the reader may
+    // not read never push out the ones they may; past ON_SCAN rows read, it stops and says `more` (never silent).
+    let scanned = 0, cut = false;
+    const readable = async (open: boolean, want: number) => {
+      const kept: TaskView[] = [];
+      for (let skip = 0; kept.length < want; skip += ON_CAP + 1) {
+        if (scanned >= ON_SCAN) { cut = true; break; }
+        const rows = await this.deps.db.platTask.findMany({
+          where: firmScope(s.firmId, { AND: [...base, { status: open ? { in: [...OPEN_STATUSES] } : { notIn: [...OPEN_STATUSES] } }] }) as Prisma.PlatTaskWhereInput,
+          orderBy: open ? ORDER : [{ updatedAt: "desc" }, { id: "asc" }], skip, take: ON_CAP + 1 });
+        scanned += rows.length;
+        kept.push(...(await this.tasks.views(s, rows)));
+        if (rows.length < ON_CAP + 1) break;
+      }
+      return kept;
+    };
+    const open = await readable(true, ON_CAP + 1);
+    const closed = open.length > ON_CAP ? [] : await readable(false, ON_CAP + 1 - open.length);
+    const all = [...open, ...closed], more = cut || all.length > ON_CAP;
+    return { record: { label: host.label, zone: host.zone }, items: all.slice(0, ON_CAP).map((v) => this.item(v, e)), more, zone };
+  }
+
+  /** GET people (PF-29f p4, BR-8): whom a task may be given to, for the Assign… and Reassign… pickers: active staff of
+   *  this firm whose role holds agent/task:view.own (as the deactivation's hand-over offers, PF-29e). `:assign` only. */
+  async people(s: StaffContext): Promise<{ people: { id: string; name: string }[] }> {
+    return { people: await receivers(this.deps.db, s.firmId, null) };
   }
 
   /** GET badge (P-806 (2), BR-12): unassigned tasks for `agent/task:assign` holders, unassigned cases for

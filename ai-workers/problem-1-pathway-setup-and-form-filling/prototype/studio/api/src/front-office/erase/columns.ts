@@ -36,6 +36,8 @@ export const ERASE_COLUMNS: Readonly<Record<string, readonly [EraseTreatment, st
   "fo_retainer.signer_person_id": ["KEEP", "retainer: the agreement names who signed it (Sample, P-819)"],
   "fo_retainer.company_id": ["NOT-PERSON", "names a company"],
   "fo_signer.person_id": ["KEEP", "signing: signing evidence names who signed (Sample, P-819)"],
+  "fo_assessment.person_id": ["KEEP", "assessment_not_yet_erasable: the person's frozen assessments (FO-15a, insert-only); nothing writes them yet and their clearing is a later row, so they are counted as kept"],
+  "fo_assessment_fact.person_id": ["KEEP", "assessment_not_yet_erasable: the person's answers for an assessment (FO-15a); nothing writes them yet and their clearing is a later row, so they are counted as kept"],
   "msg_outbox.subject_id": ["KEEP", "message_addresses: a message's address must stay a valid address (msg_address_ok); it says whom the message was sent to; named as not yet erasable; its events' detail is cleared"],
   "plat_complaint.subject_id": ["ELSEWHERE", "the platform's eraser (part 2c); until it is registered the front office counts these rows as KEPT (awaiting_other_eraser)"],
   "platform_client_account.person_id": ["ELSEWHERE", "a client's portal account (PF-4p): the platform's side answers for it; part 1 writes no account, and PF-4p part 2 (invite, the first writer) adds its erase treatment and its count in the eraser's KEPT note"],

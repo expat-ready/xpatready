@@ -18,11 +18,13 @@ import { SalesFrame, useStaff } from "./sales-frame";
 import { staffApi, StaffApiError } from "./session";
 import { arrivedLabel } from "./time";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
+import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { ConflictCheckPanel, ConvertConflictNote, useConflictList } from "../compliance/conflict/conflict-panel";
 import { FIXED_BY_A_CHECK } from "../compliance/conflict/contract";
 import { RetainerCard } from "../retainers/retainer-card";
 import { SignatureRequestsSection } from "../sign/signature-requests";
 import { ProspectActivity } from "./prospect-activity";
+import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 /** AG-2-47 rule 16's words, shown before Convert while no retainer is signed (the same text the server answers with). */
 const NOT_SIGNED = "Retainer not signed. Work can start. Invoices will warn you, and the case will show a warning.";
 type Act = "lost" | "convert" | "undo" | "value";
@@ -144,10 +146,12 @@ function ProspectBody({ id }: { id: string }) {
           {!mayMove && !mayConvert && !mayLose && !mayUndo ? <p data-no-actions className="text-xs text-text-muted">{p.stage.kind === "LOST" ? "A lost prospect does not move. To work with this person again, engage the lead again." : p.stage.kind === "WON" ? (p.wonVia === "CONVERTED" && !p.retainerSigned ? "Undoing a Convert needs a role that may convert prospects." : "This prospect is a client. A signed retainer cannot be undone here.") : "You can read this prospect. Changing it needs a role that works prospects: ask your firm's Owner or Admin."}</p> : null}
         </aside>
       </div>
+      <CustomFieldsSection records={[{ kind: "fo_prospect", id: p.id, title: "Prospect fields" }, ...(p.person ? [{ kind: "fo_person", id: p.person.id, title: "Person fields" }] : p.company ? [{ kind: "fo_company", id: p.company.id, title: "Company fields" }] : [])]} />   {/* PF-22s part 4 (R1.95) */}
       <ProspectActivity prospectId={p.id} name={name} me={me} />   {/* FO-4 part 2b (R1.76) */}
       <RetainerCard prospectId={p.id} name={name} working={working} />   {/* FO-5s part 1 (S2) */}
       <SignatureRequestsSection prospectId={p.id} name={name} lost={p.stage.kind === "LOST"} />   {/* FO-6ds */}
       <ConflictCheckPanel prospectId={p.id} corporate={p.type === "CORPORATE"} />
+      <TasksPanel record={p.contactPersonId ? { type: "fo_person", id: p.contactPersonId, contextType: "PROSPECT", contextId: p.id } : null} />{/* PF-29f part p5 (BR-9) */}
       {p.person ? <IdentityCheckPanel personId={p.person.id} name={p.person.name === "(no name)" ? "" : p.person.name} /> : null}
       <Panel open={open === "lost"} onOpenChange={(o) => start(o ? "lost" : null)} title="Mark lost" description={`${name}, ${p.number}. It leaves the board and is found in the List under Stage: Lost.`}
         footer={<><Button variant="ghost" onClick={() => start(null)}>Cancel</Button><Button busy={act.isPending} onClick={submit("lost")}>Mark lost</Button></>}>

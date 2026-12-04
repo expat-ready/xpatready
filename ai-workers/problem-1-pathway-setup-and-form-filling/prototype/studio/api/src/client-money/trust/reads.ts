@@ -23,8 +23,8 @@ const PartyQuery = { personId: uuid.optional(), companyId: uuid.optional() };
 const LedgerQuery = z.strictObject({ ...PartyQuery, caseId: uuid.optional(), currency: MoneyCurrency.optional(), pageSize: z.string().optional(), after: z.string().optional() });
 const BalanceQuery = z.strictObject(PartyQuery);
 const Cursor = z.strictObject({ seq: z.number().int().min(1).max(2_147_483_647), currency: MoneyCurrency });
-/** The C5 condition on a row `x` with case_id, person_id and company_id. */
-const seen = (s: MoneyVisibility, x: string) => Prisma.sql`(${Prisma.raw(x)}.case_id = any(${s.cases}::uuid[]) or (${Prisma.raw(x)}.case_id is null and coalesce(${Prisma.raw(x)}.person_id, ${Prisma.raw(x)}.company_id) = any(${s.parties}::uuid[])))`;
+/** The C5 condition on a row `x` with case_id, person_id and company_id (also the request list's, list.ts: one rule). */
+export const seen = (s: MoneyVisibility, x: string) => Prisma.sql`(${Prisma.raw(x)}.case_id = any(${s.cases}::uuid[]) or (${Prisma.raw(x)}.case_id is null and coalesce(${Prisma.raw(x)}.person_id, ${Prisma.raw(x)}.company_id) = any(${s.parties}::uuid[])))`;
 
 export class TrustReads {
   constructor(private readonly db: PrismaClient, private readonly scopeOf: ScopeOf) {}

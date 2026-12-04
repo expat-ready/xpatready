@@ -9,7 +9,8 @@
 //                                   required "Choose one" field "Referral partner" (Maple Law, Northgate Legal) to prospects;
 //                                   an Agent is refused (screen words and 403).
 //   "shown on the record"           W2: the Agent fills it on a prospect's page (the record panel, Edit fields); left
-//                                   blank, the save is refused on the field ("your firm requires it").
+//                                   blank, the save is not blocked: "Saved. 1 required field is still empty." and the field
+//                                   marked "Required, not filled in" (warn, Lead 14 on #3862); a wrong value is still refused.
 //   "and in filters"                W3: the Agent filters the Pipeline List by it (More filters › Referral partner is
 //                                   Maple Law): only that prospect; underneath GET …/prospects?cf.referral_partner=…
 //   "a saved view keeps its filters per person"  W4: the Agent saves the filter as a view; it reopens with its filter
@@ -56,7 +57,7 @@ const api = async (t: string, method: string, path: string, body?: unknown): Pro
   return { status: r.status, body: b, text };
 };
 const CF = "/platform/custom-fields", SV = "/platform/saved-views", LIST = "fo.pipeline.individual";
-const P1 = "part 1 #3639", P2 = "part 2 #3860 (PF-22a routes)", P3 = "part 3 #3861 (PF-22v views, cf.* filter)", P4 = "part 4 (PF-22s Settings and record panel; concept #3862, no PR)", P5 = "part 5 (PF-22s Views menu; no PR; Completes: R1.95)";
+const P1 = "part 1 #3639", P2 = "part 2 #3860 (PF-22a routes)", P3 = "part 3 #3861 (PF-22v views, cf.* filter)", P4 = "part 4 #4876 (PF-22s Settings and record panel)", P5 = "part 5 #4880 (PF-22s Views menu; Completes: R1.95)";
 const note = (s: string) => console.log(`  note: stand-in: ${s}`);
 const text = async (p: Page, ms = 1500) => { await p.waitForTimeout(ms); return (await p.locator("main").innerText().catch(() => "")).replace(/\s+/g, " "); };
 const hasTable = (t: string) => sql(`select count(*) from information_schema.tables where table_schema = current_schema() and table_name = '${t}'`) === "1";
@@ -136,30 +137,41 @@ try {
     /Only an Owner or Admin/i.test(agentSees) && (await agent.getByRole("button", { name: /^Add( a)? (custom )?field/i }).count()) === 0, agentSees.slice(0, 160));
 
   // ------------------------------------------------------------------------- W2: the Agent fills it on the record
+  // Warn, don't block (Lead 14 on #3862, 4 Dec; Lead 15 on #4876: W2 changes with the behaviour, in PF-22s part 4's PR): a
+  // required field left blank is saved as blank and marked; a wrong value is still refused with its words.
   await agent.goto(`${BASE}/front-office/prospects/${ana.id}`);
   await text(agent);
   const editF = agent.getByRole("button", { name: /Edit (custom )?fields/i }).first();
-  let blankRefused = false, filled = false;
+  let blankWarned = false, filled = false;
   if (await editF.count()) {
     await editF.click();
     const panel = agent.getByRole("dialog").last();
     await panel.getByRole("button", { name: /^Save/ }).last().click().catch(() => undefined);
-    blankRefused = /your firm requires it/i.test(await panel.innerText().catch(() => ""));
-    const f = panel.getByLabel(new RegExp(LABEL)).first();
-    await f.selectOption({ label: "Maple Law" }).catch(() => panel.getByRole("radio", { name: "Maple Law" }).check().catch(() => undefined));
-    await panel.getByRole("button", { name: /^Save/ }).last().click().catch(() => undefined);
+    await agent.waitForTimeout(1500);
+    const t = await text(agent, 300);
+    blankWarned = t.includes("Saved. 1 required field is still empty.") && t.includes("Required, not filled in") && (await agent.getByRole("dialog").count()) === 0;
+    await editF.click().catch(() => undefined);
+    const again = agent.getByRole("dialog").last();
+    const f = again.getByLabel(new RegExp(LABEL)).first();
+    await f.selectOption({ label: "Maple Law" }).catch(() => again.getByRole("radio", { name: "Maple Law" }).check().catch(() => undefined));
+    await again.getByRole("button", { name: /^Save/ }).last().click().catch(() => undefined);
     await agent.waitForTimeout(1500);
     filled = (await text(agent, 300)).includes("Maple Law");
   }
   const stored = () => FID && tables ? sql(`select coalesce((select value #>> '{}' from plat_custom_value where firm_id = '${A}' and field_id = '${FID}' and entity_id = '${ana.id}'), '')`) : "";
-  ok(`J-95 W2 fail (screen, ${P4}): on Ana's prospect page, Edit fields saved with ${LABEL} blank is refused on the field ("Fill in ${LABEL}: your firm requires it.")`, blankRefused);
+  ok(`J-95 W2 pass (screen, ${P4}): on Ana's prospect page, Edit fields saved with ${LABEL} blank is not blocked: the panel closes, the line says "Saved. 1 required field is still empty." and the field is marked "Required, not filled in"`, blankWarned);
   ok(`J-95 W2 pass (screen, ${P4}): the Case Manager picks Maple Law and saves; the prospect's Custom fields section shows it`, filled && stored() === "Maple Law", stored());
+  if (KEY) {
+    const v = await api(tok.T, "GET", `${CF}/values/fo_prospect/${bo.id}`);
+    const blank = await api(tok.T, "PUT", `${CF}/values/fo_prospect/${bo.id}`, { version: v.body?.version, values: { [KEY]: null } });
+    const wrong = await api(tok.T, "PUT", `${CF}/values/fo_prospect/${bo.id}`, { version: blank.body?.version ?? v.body?.version, values: { [KEY]: "Someone else" } });
+    ok(`J-95 W2 pass (${P2}, underneath): a save leaving the required field blank on Bo is 200, with \`missing\` naming the field`, blank.status === 200 && Array.isArray(blank.body?.missing) && blank.body.missing.includes(KEY), [blank.status, blank.text.slice(0, 160)]);
+    ok(`J-95 W2 fail (${P2}, underneath): a wrong value (a choice not listed) is still refused, 422 naming the field with its words`, wrong.status === 422 && /listed choices/.test(wrong.body?.fields?.[KEY] ?? ""), [wrong.status, wrong.text.slice(0, 160)]);
+  }
   if (stored() !== "Maple Law" && KEY) {
     const v = await api(tok.T, "GET", `${CF}/values/fo_prospect/${ana.id}`);
-    const blank = await api(tok.T, "PUT", `${CF}/values/fo_prospect/${ana.id}`, { version: v.body?.version, values: { [KEY]: null } });
     const put = await api(tok.T, "PUT", `${CF}/values/fo_prospect/${ana.id}`, { version: v.body?.version, values: { [KEY]: "Maple Law" } });
-    note(`the value written through ${P2}'s route (PUT …/values/fo_prospect/:id answered ${put.status}; blank answered ${blank.status})`);
-    ok(`J-95 W2 fail (${P2}, underneath): a save leaving the required field blank is refused (422 naming the field)`, blank.status === 422 && blank.text.includes(KEY), [blank.status, blank.text.slice(0, 160)]);
+    note(`the value written through ${P2}'s route (PUT …/values/fo_prospect/:id answered ${put.status})`);
   }
   ok(`J-95 W2 pass (${P2}, underneath): Ana's value is stored as Maple Law`, stored() === "Maple Law", stored() || "no value");
 

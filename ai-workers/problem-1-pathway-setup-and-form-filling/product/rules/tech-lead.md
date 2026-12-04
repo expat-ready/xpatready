@@ -299,3 +299,22 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 | P-896 | Lead rulings from sources (P-797) for R1.62 PF-4pm (merged-away client's portal login moves to the surviving record), R1.98 (option C stands, R1.98f to the founder), R1.119 viewers (Platform Owner, Admin, Support), R1.120 key grants (SA-07 v2.17 Appendix A), R1.95 field types; full text in DECISIONS. | prose | 3 Dec |
 | P-897 | A same-price plan with fewer seats is a downgrade at the end of the paid period (R1.91-2). | prose | 3 Dec |
 | P-898 | Flow method, finish before starting: closest to Works first; start on finish (PR over 3 days counts against the cap); 2-3 merged capabilities buffered for qa; no waiting on a click, a concept decided within a day; four numbers in every Lead and desk report; review after 7 days. | prose (`rules/goal-and-order.md`) | 3 Dec |
+
+## IDX-34 (Lead 14, 4 Dec): P-899 to P-907
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| P-899 | R1.91-2: fewer seats take effect at renewal (founder "At renewal", 3 Dec). | prose | 3 Dec |
+| P-900 | Parallel parts inside a row: a part needing only a port on main (or its fake) is briefed with the row's other parts; a part needing another part's migration or schema waits; a runtime part pushes its API contract first as a small PR so its screen part builds against it; never more lanes than the weekly meter allows. | prose (per-row list in STATE) | 4 Dec |
+| P-901 | At most 6 Release 1 rows in progress, each staffed to its last part and qa walk; no new row until one reaches Works; other rows pause with a "Hand-over:" line; queued PRs still merge. Supersedes P-895's lifted cap. | owed: rows-in-progress count in lead-watch | 4 Dec |
+| P-904 | Founder "Yes, go" (4 Dec): his dependencies cleared today; account switch about midday; a second wave beyond P-901's six (cap lifted for the push; cut rule stays); target 90 on 7 Dec. | prose | 4 Dec |
+| P-905 | Stacked parts: all parts of a chain start now on their base's branch, contract first; draft PRs "Stacked on #A"; diff-only review; merges serial (rebase, re-stamp migrations, CI, then label). | prose | 4 Dec |
+| P-907 | Test-mode proof (Google Testing status, WhatsApp test number) counts as Works by P-821's precedent, production approvals raised the same day; stacked PRs may carry Depends-On: #A and be labelled early; the post-merge walk on main is the proof, qa gives the verdict and walks only uncovered clauses. | prose | 4 Dec |
+| P-906 | Stack freeze: the next part's lane checks the ports it consumes and posts "Contract checked" on the bottom PR before the bottom's review counts; a changed bottom needs a new Lead read and Reviewer line. | prose | 4 Dec |
+| P-903 | In P-901's six, R1.58 replaces R1.97 (R1.97's #4768 still merges). | prose | 4 Dec |
+| P-902 | Pipeline changes (.mergify.yml, workflows, merge-gating tools) only 13:00-14:00 IST daily, owner the Lead; outside it only a fix for a red (P-214); the founder still merges pipeline and policy files. | owed: check with speed fixes 3 and 5 | 4 Dec |
+
+## IDX-35 (P-908 to P-911, 4 Dec; Lead 17)
+* P-908 (superseded in its schedule by P-909): target 108 Works by 7 Dec.
+* P-909: even schedule to 108: about 11 rows a day (end of 4 Dec 78-80, 5 Dec 89, 6 Dec 99, 7 Dec 108); rows, moves and lanes in `design/plan-even-108-2026-12-04.md`; the merge pipeline is the constraint; chain parts start stacked (P-905, P-906).
+* P-910: Google test user stays the founder's one test user ("test user 1" in briefs, never committed); his sign-in and Allow at the live proof.
+* P-911: cloud lanes may use the REST API only to open their own draft PR into main from `claude/*` and to comment on it (founder "Yes, allow REST", via the desk 16:5x IST); labels, ready and merge stay with the Lead; `tools/lane-rest-guard.py` refuses gate lines (Lead read, Lead allows round N, Reviewer: Approve) from lane comments. In force 4 Dec 18:10 IST (#4955, founder merge); lanes started before 18:10 keep the comments-file route. Lane briefs drop "never gh api" for these two shapes.

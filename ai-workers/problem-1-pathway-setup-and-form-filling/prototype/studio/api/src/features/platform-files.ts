@@ -4,6 +4,7 @@
 // the hourly cleanup removes an expired upload. Off (every request 503) where the store is S3, i.e. the deployment, which
 // runs two API tasks: disk staging and tus's in-process lock would lose resumes between them (review M1).
 // PF-F3 part 1 (R1.66): ScanJob, the scan sweep and each file's scan (platform/files/scan/scan-job.ts).
+// PF-F3 part 6 (R1.66): FileStates and GET /api/platform/files/state?key= (platform/files/scan/state.ts, state-routes.ts).
 import type { Feature } from "../features.ts";
 import { logPort } from "../platform/observability/log.ts";
 import { Db } from "../core.ts";
@@ -18,14 +19,17 @@ import { filesAdapterOf } from "../platform/files/choose.ts";
 import { gatedFiles } from "../platform/files/scan/gate.ts";
 import { EicarOnlyScan } from "../platform/files/scan/local-scan.ts";
 import { ScanJob } from "../platform/files/scan/scan-job.ts";
+import { FileStates } from "../platform/files/scan/state.ts";
+import { FileStateController } from "../platform/files/scan/state-routes.ts";
 import type { FilesPort } from "../../../ports/files.ts";
 import type { NotificationPort } from "../../../ports/notifications.ts";
 import { NOTIFICATION_PORT } from "../platform/notifications/store.ts";
 import type { Prisma } from "@prisma/client";
 
 export default {
-  controllers: [UploadsController],
+  controllers: [UploadsController, FileStateController],
   providers: [
+    FileStates,
     { provide: UploadDoors, useValue: new UploadDoors() },
     { provide: UploadRail, useFactory: async (db: Db, files: FilesPort, doors: UploadDoors, holds: PgLegalHolds, clock: PlatformClock, jobs: PlatformJobs) => {
       // Off on S3 (the deployment's two tasks), read from the same setting PF-F1b binds the store by.

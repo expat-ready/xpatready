@@ -3,8 +3,8 @@
 //   C1 the port: a kind registers once, needs canView and canEdit; the real registry and the fake give the same answers;
 //   C2 definitions: an Owner adds a SELECT "Referral partner" to prospects (key made from the label); an Agent without
 //      agent/custom-field:manage → 403; an unregistered kind → 400; no choices on a SELECT → 422; the 51st → 422 LIMIT_REACHED;
-//   C3 values: a DATE refuses "tomorrow", a SELECT refuses a choice not listed; a required field left empty → 422 on
-//      this save; an Agent who cannot see the prospect → 404 on its values; a Read-only person sees them, PUT → 403;
+//   C3 values: a DATE refuses "tomorrow", a SELECT refuses a choice not listed; a required field left empty saves the rest
+//      and is named in `missing` (PF-22s part 4: warn, don't block); an Agent who cannot see the prospect → 404 on its values; a Read-only person sees them, PUT → 403;
 //      a stale version → 409 STALE_VERSION; one audit line per save with the values in before/after, not the summary;
 //   C4 archive: with values, without confirm → 409 FIELD_IN_USE naming the count; with confirm the field leaves the
 //      record and its value is kept; un-archive shows it again;
@@ -151,12 +151,17 @@ try {
   const offList = await call("PUT", path, agent.token, { version: v0.body.version, values: { referral_partner: "Someone else" } });
   ok("PF-22a C3 fail: a DATE refuses \"tomorrow\" and a SELECT refuses a choice not listed (422, the field named), nothing saved",
     tomorrow.status === 422 && /real date/.test(tomorrow.body.fields?.follow_up_date) && offList.status === 422 && /listed choices/.test(offList.body.fields?.referral_partner) && sql(`select count(*) from plat_custom_value`) === "0", [tomorrow.body, offList.body]);
+  // PF-22s part 4 (Lead 14 on #3862, EXPERIENCE §2.9 "warn, don't block"): a required field left blank warns; the valid values save.
   const blank = await call("PUT", path, agent.token, { version: v0.body.version, values: { follow_up_date: "2026-12-15" } });
-  ok("PF-22a C3 fail: the required field left empty → 422 \"Fill in Referral partner: your firm requires it.\"", blank.status === 422 && blank.body.fields?.referral_partner === "Fill in Referral partner: your firm requires it.", blank);
-  const saved = await call("PUT", path, agent.token, { version: v0.body.version, values: { referral_partner: "Maple Law", follow_up_date: "2026-12-15" } });
-  ok("PF-22a C3 pass: valid values save; the version moves on; one audit line with the values in before/after and none in the summary",
-    saved.status === 200 && saved.body.values.referral_partner === "Maple Law" && saved.body.values.follow_up_date === "2026-12-15" && saved.body.version !== "0" && saved.body.missing.length === 0
-      && sql(`select count(*) from audit_event where action = 'custom_field.values_set' and entity_key = 'fo_prospect:${prospect.id}'`) === "1"
+  ok("PF-22a C3 pass (PF-22s part 4 warn): the required field left empty does not block the save: 200, the date saved, `missing` names referral_partner",
+    blank.status === 200 && blank.body.values.follow_up_date === "2026-12-15" && blank.body.missing.join() === "referral_partner" && !blank.body.values.referral_partner, blank);
+  const badWithBlank = await call("PUT", path, agent.token, { version: blank.body.version, values: { follow_up_date: "tomorrow" } });
+  ok("PF-22a C3 fail (PF-22s part 4 warn): a wrong value is still refused (422 on that field), the required warning is no error",
+    badWithBlank.status === 422 && !!badWithBlank.body.fields?.follow_up_date && !badWithBlank.body.fields?.referral_partner && sql(`select count(*) from plat_custom_value where value = '"2026-12-15"'`) === "1", badWithBlank);
+  const saved = await call("PUT", path, agent.token, { version: blank.body.version, values: { referral_partner: "Maple Law" } });
+  ok("PF-22a C3 pass: valid values save; the version moves on; one audit line per save with the values in before/after and none in the summary",
+    saved.status === 200 && saved.body.values.referral_partner === "Maple Law" && saved.body.values.follow_up_date === "2026-12-15" && saved.body.version !== blank.body.version && saved.body.missing.length === 0
+      && sql(`select count(*) from audit_event where action = 'custom_field.values_set' and entity_key = 'fo_prospect:${prospect.id}'`) === "2"
       && sql(`select count(*) from audit_event where action = 'custom_field.values_set' and summary like '%Maple%'`) === "0" && sql(`select count(*) from audit_event where action = 'custom_field.values_set' and detail::text like '%Maple Law%'`) === "1", saved);
   const stale = await call("PUT", path, agent.token, { version: v0.body.version, values: { follow_up_date: "2026-12-16" } });
   ok("PF-22a C3 fail: a save on the version read before → 409 STALE_VERSION, nothing changed", stale.status === 409 && stale.body.code === "STALE_VERSION" && sql(`select count(*) from plat_custom_value where value = '"2026-12-15"'`) === "1", stale);

@@ -132,9 +132,9 @@ try {
   if (delivered) {
     const id = got.id.replace(/[^A-Za-z0-9_]/g, "");
     let receipt = "";
-    for (let i = 0; i < 40; i++) { receipt = sql(`SELECT count(*) || '|' || coalesce(max(outcome),'') || '|' || (count(handled_at) > 0) FROM webhook_receipt WHERE service = 'stripe' AND event_id = '${id}'`); if (receipt.endsWith("|t")) break; await wait(500); }
+    for (let i = 0; i < 40; i++) { receipt = sql(`SELECT count(*) || '|' || coalesce(max(outcome),'') || '|' || (count(handled_at) > 0)::int FROM webhook_receipt WHERE service = 'stripe' AND event_id = '${id}'`); if (receipt.endsWith("|1")) break; await wait(500); }
     const [n, outcome, handled] = receipt.split("|");
-    ok("R1.91 W4: the copy stored the event once by Stripe's id and handled it (no firm matched: the customer is no firm's yet)", n === "1" && handled === "t" && outcome === "customer.subscription.created: no firm matched", { n, outcome, handled });
+    ok("R1.91 W4: the copy stored the event once by Stripe's id and handled it (no firm matched: the customer is no firm's yet)", n === "1" && handled === "1" && outcome === "customer.subscription.created: no firm matched", { n, outcome, handled });
 
     // W5: the same event again, then a wrong signature.
     const ev = await stripe.events.retrieve(got.id), payload = JSON.stringify(ev);

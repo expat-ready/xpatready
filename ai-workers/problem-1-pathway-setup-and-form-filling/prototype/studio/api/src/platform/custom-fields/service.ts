@@ -9,8 +9,8 @@
 // Values: the registering module's canView decides whether the record exists for this person (404 otherwise, the same
 // answer as another firm's record), canEdit whether they may change it (403). A PUT names the version it read (computed
 // from the record's value rows, read under a lock on the record; 409 STALE_VERSION otherwise, challenge M5); every value
-// is checked by its type (422 with the field named); a required field left empty is refused on this save only (challenge
-// M6: no other action of the record waits on it). Every change is one transaction with one audit line (fail-closed);
+// is checked by its type (422 with the field named); a required field left empty warns, never blocks (PF-22s part 4, Lead 14
+// on #3862: EXPERIENCE §2.9 "warn, don't block"; P-896 (5)): the valid values save and the answer's `missing` names it. Every change is one transaction with one audit line (fail-closed);
 // a value may be personal, so it goes in the line's before/after, never in its summary or detail (PF-23).
 import { HttpException } from "@nestjs/common";
 import { createHash, randomUUID } from "node:crypto";
@@ -248,7 +248,7 @@ export class CustomFieldsService {
     };
   }
 
-  /** Saves a record's values: only the keys sent change (null or empty clears one); every required field must end filled. */
+  /** Saves a record's values: only the keys sent change (null or empty clears one); a required field left blank is in `missing`. */
   async put(ctx: StaffContext, kindRaw: unknown, idRaw: string, body: unknown) {
     // PF-28's order: a malformed address (kind or id) is 404, then the body's field errors (422), then the lookup.
     if (!EntityKind.safeParse(kindRaw).success || !UUID.test(idRaw)) return notFound("record");
@@ -280,8 +280,7 @@ export class CustomFieldsService {
           const r = readValue({ type: f.type, options: optionsOf(f), label: f.label }, raw);
           if ("issue" in r) errors[key] = r.issue; else next.set(f.id, r.value);
         }
-        const has = (f: PlatCustomField) => (next.has(f.id) ? next.get(f.id) !== null : rows.some((r) => r.fieldId === f.id));
-        for (const f of fields) if (f.required && !has(f) && !errors[f.key]) errors[f.key] = `Fill in ${f.label}: your firm requires it.`;
+        // A required field left blank is not an error here: the answer's `missing` lists it, and the screen marks it.
         if (Object.keys(errors).length) fieldsError(errors);
         const before: AuditValues = {}, after: AuditValues = {};
         for (const [fieldId, value] of next) {
