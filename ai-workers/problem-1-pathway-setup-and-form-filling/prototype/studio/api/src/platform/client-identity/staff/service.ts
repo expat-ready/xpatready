@@ -258,7 +258,9 @@ export class ClientPortalAccess {
   /** One line about a client's portal access, as the staff member: on the account, or on the person when no account exists
    *  (a first invitation the gate refused). */
   private line(tx: Tx, firmId: string, actor: string, accountId: string | null, personId: string, action: string, summary: string, detail: Record<string, string | boolean | null>, before: Record<string, string | null> | null, after: Record<string, string | null> | null) {
-    return auditEvent.record(tx, { firmId, actor, action, entity: accountId ? "platform_client_account" : "fo_person", entityKey: accountId ?? personId, summary, detail: { accountId, personId, ...detail }, before, after });
+    // Two literal entities (not one conditional), so check_case_feed.ts's sweep can read each line's entity.
+    if (accountId) return auditEvent.record(tx, { firmId, actor, action, entity: "platform_client_account", entityKey: accountId, summary, detail: { accountId, personId, ...detail }, before, after });
+    return auditEvent.record(tx, { firmId, actor, action, entity: "fo_person", entityKey: personId, summary, detail: { accountId, personId, ...detail }, before, after });
   }
 }
 

@@ -76,8 +76,10 @@ const { FakeClock } = await import("../ports/clock.ts");
 const { fakeJobs } = await import("../ports/jobs.ts");
 
 // Two probes on the other planes a client token must never pass (DW13; part 1's Nit carried here).
-@Controller("api/front-office") class FrontOfficeProbe { @Get("pf4pw-probe") @(await import("../api/src/platform/identity/keys.ts")).AnyStaff("a front-office read") read() { return { ok: true }; } }
-@Controller("api/system") class SystemProbe { @Get("pf4pw-probe") @(await import("../api/src/platform/system-identity/keys.ts")).AnySystemStaff("a system read") read() { return { ok: true }; } }
+const { AnyStaff } = await import("../api/src/platform/identity/keys.ts");
+const { AnySystemStaff } = await import("../api/src/platform/system-identity/keys.ts");
+@Controller("api/front-office") class FrontOfficeProbe { @Get("pf4pw-probe") @AnyStaff("a front-office read") read() { return { ok: true }; } }
+@Controller("api/system") class SystemProbe { @Get("pf4pw-probe") @AnySystemStaff("a system read") read() { return { ok: true }; } }
 
 const clock = new (class extends PlatformClock { t = Date.now(); override now() { return this.t; } })();
 const SIGNING = "pf4pw-shared-local-secret-0123456789abcdef";
@@ -155,7 +157,7 @@ try {
 
   // DW2: principal applicant only
   const family = await act(tOwner, PM, "invite");
-  ok("PF-4pw DW2 fail: inviting a family member who is not the principal → 409 with the reason, nothing sent", family.status === 409 && family.body.code === "NOT_PRINCIPAL" && /principal applicant/.test(family.body.detail) && outbox(PM) === "", family.body);
+  ok("PF-4pw DW2 fail: inviting a family member who is not the principal → 409 with the reason, nothing sent", family.status === 409 && family.body.code === "NOT_PRINCIPAL" && /principal applicant/.test(family.body.detail ?? "") && outbox(PM) === "", family.body);
   const noEmail = await act(tOwner, PN, "invite");
   ok("PF-4pw DW2 fail: a principal with no email → 409 \"Add this client's email address first\"", noEmail.status === 409 && noEmail.body.code === "NO_EMAIL", noEmail.body);
 
@@ -171,7 +173,7 @@ try {
   const wrongFirm = await linkCheck(t1, "sample-solo"), garbage = await linkCheck("x".repeat(43)), malformed = await linkCheck("short");
   ok("PF-4pw DW3 fail: the link under another firm's key, an unknown token and a malformed one are the same 404", [wrongFirm, garbage, malformed].every((r) => r.status === 404 && r.text === wrongFirm.text), [wrongFirm.text, garbage.text, malformed.text]);
   const again = await act(tOwner, PA, "invite");
-  ok("PF-4pw DW3 fail: inviting an invited client again → 409 naming Resend; still one invitation", again.status === 409 && /Resend/.test(again.body.detail) && sql(`select count(*) from platform_client_invitation where account_id = (select id from platform_client_account where person_id = '${PA}')`) === "1", again.body);
+  ok("PF-4pw DW3 fail: inviting an invited client again → 409 naming Resend; still one invitation", again.status === 409 && /Resend/.test(again.body.detail ?? "") && sql(`select count(*) from platform_client_invitation where account_id = (select id from platform_client_account where person_id = '${PA}')`) === "1", again.body);
   const fr = await act(tOwner, PF, "invite"), mf = await mailOf(PF);
   ok("PF-4pw DW3 pass: a client whose language is French gets the French invitation (AG-15-36)", fr.body.sent === true && /^Votre portail client chez /.test(mf?.subject ?? "") && /valable 7 jours/.test(mf?.text ?? ""), mf);
   ok("PF-4pw DW3 fail: an invited client who has not activated cannot sign in (not active yet)", (await clientSignIn("client.a@example.test")).body.code === "CLIENT_NOT_ACTIVE");
@@ -280,7 +282,7 @@ try {
   ok("PF-4pw DW7 fail: revoke ends every session at once (the live token → 401) and a revoked client can no longer sign in", revReq.status === 401 && revIn.status === 401 && revIn.body.code === "CLIENT_REVOKED", [revReq.body, revIn.body]);
   const revF = await act(tOwner, PF, "revoke", {}), tf = tokenIn(mf?.text ?? "");
   ok("PF-4pw DW7 pass: revoking an invited client voids the live link", revF.body.status === "REVOKED" && (await linkCheck(tf)).status === 404, revF.body);
-  ok("PF-4pw DW7 fail: Resend on a revoked client → 409 naming Re-invite", await act(tOwner, PA, "resend").then((r) => r.status === 409 && /Re-invite/.test(r.body.detail)));
+  ok("PF-4pw DW7 fail: Resend on a revoked client → 409 naming Re-invite", await act(tOwner, PA, "resend").then((r) => r.status === 409 && /Re-invite/.test(r.body.detail ?? "")));
   ok("PF-4pw DW1 fail: a Case Officer re-inviting a revoked client → 403 (agent/portal:manage)", (await act(tOfficer, PA, "reinvite")).status === 403);
   const rin = await act(tOwner, PA, "reinvite"), t3 = tokenIn((await mailOf(PA))?.text ?? "");
   ok("PF-4pw DW7 pass: re-invite a revoked client → a fresh link, PENDING_ACTIVATION (AG-15-8)", rin.body.status === "PENDING_ACTIVATION" && !!t3 && (await linkCheck(t3)).status === 200, rin.body);
