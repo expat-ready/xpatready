@@ -69,6 +69,9 @@ export class PlatformSignInController {
   /** PF-4br part 1 (session/refresh.ts): the HttpOnly cookie and the X-Requested-With header are the proof; no bearer. */
   @Post("session/refresh") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the HttpOnly refresh cookie is the proof: the access token has ended")
   refresh(@Req() r: CookieReq, @Res({ passthrough: true }) res: CookieRes) { return this.keep ? this.keep.refresh(r, res) : problem(503, "Sign-in not set up", "Staying signed in is not set up on this server.", { code: "SIGN_IN_NOT_SET_UP" }); }
+  /** PF-4br part 1 (break M1): sign-out with the refresh cookie alone, for a page whose access token has run out. */
+  @Post("session/end") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the HttpOnly refresh cookie is the proof: signing out after the access token has ended")
+  end(@Req() r: CookieReq, @Res({ passthrough: true }) res: CookieRes) { return this.keep ? this.keep.end(r, res) : problem(503, "Sign-in not set up", "Staying signed in is not set up on this server.", { code: "SIGN_IN_NOT_SET_UP" }); }
 }
 
 @OpenRead("the invitation link itself: the token is the only key (PF-4b, BR-4)")

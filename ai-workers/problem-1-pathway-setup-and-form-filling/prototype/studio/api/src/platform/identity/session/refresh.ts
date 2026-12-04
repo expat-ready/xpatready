@@ -16,6 +16,9 @@
 //   * A refresh keeps the session's sign-in time (the stand-in issues it again; Cognito keeps auth_time on a refreshed token,
 //     checked here: a token with another subject or sign-in time is refused), so it never moves last_sign_in_at, never
 //     counts as a sign-in for the one-session rule, and writes no sign-in line.
+//   * POST /api/platform/session/end (break M1): the same sign-out with the cookie alone, for a page whose access token has
+//     run out; the cookie is cleared whatever happens. Two cookies by the name are refused and neither is cleared (break m2);
+//     Cognito's signing keys out of reach is 503 with the cookie kept (break m1).
 //   * Sign-out (routes.ts) clears the cookie and, on Cognito, calls AdminUserGlobalSignOut once (IdentityAdminPort
 //     signOutEverywhere), so the refresh token dies at Cognito too.
 // The refresh token is never in an answer body, a log line or a stored row (the cookie is the only place it lives).
@@ -29,10 +32,11 @@ import { firmScope, withFirm } from "../../firm-scope.ts";
 import { CognitoIdentity } from "../cognito.ts";
 import { problem, type StaffContext } from "../keys.ts";
 import { LocalIdentity } from "../local.ts";
-import { PlatformClock } from "../port.ts";
+import { IdentityRefused, KEYS_UNAVAILABLE, PlatformClock } from "../port.ts";
 import { PlatformIdentity } from "../service.ts";
 import { CognitoSignIn } from "./cognito-sign-in.ts";
 import { IDENTITY_ADMIN_PORT, type IdentityAdminPort } from "./provider.ts";
+import { PlatformSession } from "./service.ts";
 import { KEPT, SIGN_IN_BOX, SIGN_IN_PORT, type SignInPort } from "./sign-in.ts";
 
 export const STAFF_REFRESH_COOKIE = "xr_staff_refresh";
@@ -54,20 +58,23 @@ const attrs = `Path=${STAFF_REFRESH_PATH}; HttpOnly; Secure; SameSite=Strict`;
 const setCookie = (res: CookieRes | undefined, value: string) => res?.append("Set-Cookie", `${STAFF_REFRESH_COOKIE}=${value}; ${attrs}; Max-Age=${Math.floor(IDLE_MS / 1000)}`);
 export const clearCookie = (res: CookieRes | undefined) => res?.append("Set-Cookie", `${STAFF_REFRESH_COOKIE}=; ${attrs}; Max-Age=0`);
 const header = (r: CookieReq, name: string) => { const h = r.headers?.[name]; return Array.isArray(h) ? h[0] : h; };
-/** The cookie's value from the Cookie header (the first one by that name), or null. */
-export function cookieOf(r: CookieReq): string | null {
+/** The cookie's value from the Cookie header and how many cookies carry its name (break m2: more than one is refused). */
+export function cookieOf(r: CookieReq): { value: string | null; count: number } {
+  let value: string | null = null, count = 0;
   for (const part of (header(r, "cookie") ?? "").split(";")) {
     const i = part.indexOf("="), name = part.slice(0, i).trim();
-    if (i > 0 && name === STAFF_REFRESH_COOKIE) return part.slice(i + 1).trim() || null;
+    if (i > 0 && name === STAFF_REFRESH_COOKIE) { count++; value ??= part.slice(i + 1).trim() || null; }
   }
-  return null;
+  return { value, count };
 }
+const missingHeader = (): never => problem(401, "Header missing", "This request needs the X-Requested-With header. Nothing was issued.", { code: "REFRESH_HEADER_MISSING" });
+const busy = (): never => problem(503, "Try again", "Signing in could not be checked just now. Try again in a minute.", { code: "SIGN_IN_PROVIDER_BUSY" });
 
 @Injectable()
 export class StaffRefresh {
   constructor(@Inject(Db) private readonly db: Db, @Inject(PlatformClock) private readonly clock: PlatformClock, @Inject(PlatformIdentity) private readonly id: PlatformIdentity,
     @Inject(SIGN_IN_PORT) private readonly port: SignInPort, @Inject(SIGN_IN_BOX) private readonly box: SecretBoxPort | null,
-    @Optional() @Inject(IDENTITY_ADMIN_PORT) private readonly admin?: IdentityAdminPort) {}
+    @Optional() @Inject(IDENTITY_ADMIN_PORT) private readonly admin?: IdentityAdminPort, @Optional() @Inject(PlatformSession) private readonly session?: PlatformSession) {}
 
   private get via(): "local" | "cognito" | null { return this.id.port instanceof LocalIdentity ? "local" : this.id.port instanceof CognitoIdentity ? "cognito" : null; }
   private seal(k: Kept) { return this.box!.seal(OWNER, JSON.stringify(k)); }
@@ -89,10 +96,35 @@ export class StaffRefresh {
 
   /** POST /api/platform/session/refresh. */
   async refresh(req: CookieReq, res: CookieRes | undefined) {
+    const r = await this.renew(req, res);
+    setCookie(res, this.seal({ ...r.k, r: r.rotated, l: this.clock.now() }));
+    return { token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn };
+  }
+
+  /** POST /api/platform/session/end (break M1): sign-out with the cookie alone, for a page whose access token has run out
+   *  (the bearer sign-out's guard refuses it, and page script cannot remove an HttpOnly cookie). A live session ends as at
+   *  the bearer sign-out (its revocation row and audit line, PlatformSession.signOut), then Cognito's global sign-out; the
+   *  cookie is cleared whatever happens, even when there was nothing left to end. */
+  async end(req: CookieReq, res: CookieRes | undefined) {
+    if (!header(req, "x-requested-with")) return missingHeader();
+    let actor: StaffContext | null = null;
+    try { const r = await this.renew(req, res); actor = await this.id.authenticate(r.token); }
+    catch (e) { if (!(e instanceof HttpException)) throw e; }   // nothing live to end (or the provider is down): the cookie still goes
+    // As the person's firm (PF-12): no guard ran on this door, so the request has no firm of its own.
+    if (actor && this.session) { const a = actor, sess = this.session; await withFirm(a.firmId, () => sess.signOut(a)); }
+    if (actor) await this.signedOut(actor, res); else clearCookie(res);
+    return { signedOut: true };
+  }
+
+  /** The cookie's session, still live, and a fresh access token for it; else 401 SIGN_IN_AGAIN with the cookie cleared,
+   *  or (the cookie kept) 401 for a missing header or two cookies by the name, 503 while the provider cannot answer. */
+  private async renew(req: CookieReq, res: CookieRes | undefined): Promise<{ token: string; expiresIn: number; k: Kept; rotated: string | null }> {
     // The cookie is kept, and the code is its own (review nit): a page that forgets the header is not told the person signed out.
-    if (!header(req, "x-requested-with")) return problem(401, "Header missing", "This request needs the X-Requested-With header. Nothing was issued.", { code: "REFRESH_HEADER_MISSING" });
+    if (!header(req, "x-requested-with")) return missingHeader();
     const again = (): never => { clearCookie(res); return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "SIGN_IN_AGAIN" }); };
-    const raw = cookieOf(req), via = this.via, now = this.clock.now();
+    const { value: raw, count } = cookieOf(req), via = this.via, now = this.clock.now();
+    // Break m2: two cookies by this name (one planted from a sibling host): neither is trusted, and neither is cleared.
+    if (count > 1) return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "REFRESH_COOKIE_DUPLICATE" });
     if (!raw || !this.box || !via) return again();
     let k: Kept;
     try { k = JSON.parse(this.box.open(OWNER, raw)) as Kept; } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return again(); throw e; }
@@ -112,13 +144,17 @@ export class StaffRefresh {
       if (!out.ok) return again();
       token = out.token; expiresIn = out.expiresIn; rotated = out.refreshToken ?? k.r;
       // The refreshed token must be this session's: the same person and the same sign-in time (so it records no sign-in).
-      const who = await this.id.port.verify(token).catch(() => null);
-      if (!who || !("identitySubject" in who.lookup) || !staff.subject || who.lookup.identitySubject.toLowerCase() !== staff.subject.toLowerCase() || Math.round(who.authTime * 1000) !== k.a) return again();
+      // Break m1: Cognito's signing keys out of reach is an outage (503, the cookie kept), not a refused session.
+      let who;
+      try { who = await this.id.port.verify(token); } catch (e) { if (e instanceof IdentityRefused && e.code === KEYS_UNAVAILABLE) return busy(); return again(); }
+      if (!("identitySubject" in who.lookup) || !staff.subject || who.lookup.identitySubject.toLowerCase() !== staff.subject.toLowerCase() || Math.round(who.authTime * 1000) !== k.a) return again();
     }
     // The guard's own checks on the new token, as every request gets them (a change between the read above and now).
-    try { await this.id.authenticate(token); } catch (e) { if (e instanceof HttpException && e.getStatus() === 401) return again(); throw e; }
-    setCookie(res, this.seal({ ...k, r: rotated, l: now }));
-    return { token, tokenType: "Bearer", expiresIn };
+    try { await this.id.authenticate(token); } catch (e) {
+      if (e instanceof HttpException && e.getStatus() === 401) return (e.getResponse() as { code?: unknown })?.code === KEYS_UNAVAILABLE ? busy() : again();
+      throw e;
+    }
+    return { token, expiresIn, k, rotated };
   }
 
   /** After POST /api/platform/session/sign-out ended the session in our tables: the cookie cleared, and on Cognito the

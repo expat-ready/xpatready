@@ -15,6 +15,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { fakeMail } from "../ports/mail.ts";
+import { FetchError } from "aws-jwt-verify/error";
 import { fakeSignIn, fromBase32, totpAt } from "./fixtures/pf4bs-cognito/fake-sign-in.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
@@ -30,12 +31,13 @@ for (const s of [process.stdout, process.stderr]) { const w = s.write.bind(s); s
 
 type Body = { [k: string]: unknown; token?: string; tokenType?: string; expiresIn?: number; key?: string; attempt?: string; step?: string; code?: string; detail?: string; staffId?: string };
 type Res = { status: number; body: Body; cookies: string[] };
-type Opts = { token?: string; body?: unknown; cookie?: string | null; xrw?: boolean };
+type Opts = { token?: string; body?: unknown; cookie?: string | null; rawCookie?: string; xrw?: boolean };
 const answers: string[] = [];   // every answer body, scanned for refresh tokens
 const callAt = async (base: string, method: string, path: string, o: Opts = {}): Promise<Res> => {
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (o.token) headers.authorization = `Bearer ${o.token}`;
   if (o.cookie) headers.cookie = `other=1; xr_staff_refresh=${o.cookie}`;
+  if (o.rawCookie) headers.cookie = o.rawCookie;
   if (o.xrw) headers["x-requested-with"] = "XMLHttpRequest";
   headers["x-forwarded-for"] = `203.0.113.${(answers.length % 250) + 1}`;
   const r = await fetch(`${base}${path}`, { method, headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
@@ -247,11 +249,51 @@ try {
     ok(`PF-4br DW6 pass (${tag}): sign-out → 200 and clears the cookie (empty, Max-Age=0, the same path)`, out.status === 200 && cookieIn(out)?.value === "" && !!cookieIn(out)?.attrs.includes("max-age=0") && !!cookieIn(out)?.attrs.includes("path=/api/platform/session"), [out.status, out.cookies]);
     clock.t += 1000;
     const afterOut = await refresh(cz);
+    const globalsAfterOut = A.fake?.seen.filter((x) => x.op === "AdminUserGlobalSignOut").length ?? 0;
+    const zTokensLeft = A.fake ? [...A.fake.refreshTokens.values()].some((k) => k.email === Z.email) : false;
     ok(`PF-4br DW6 fail (${tag}): a later refresh with the old value → 401 SIGN_IN_AGAIN`, afterOut.status === 401 && afterOut.body.code === "SIGN_IN_AGAIN", afterOut.body);
+    // Break M1: the access token has run out, so the bearer sign-out's guard refuses it; the cookie alone signs out.
+    const E = person(`end-${tag}`), se = await A.signIn(E), ce = cookieIn(se)!.value;
+    const end = (cookie: string | null, xrw = true) => call("POST", "/api/platform/session/end", { cookie, xrw });
+    const endNoHeader = await end(ce, false), stillWorks = await refresh(ce);
+    ok(`PF-4br DW6 fail (${tag}, break M1): /session/end without X-Requested-With → 401 REFRESH_HEADER_MISSING, no Set-Cookie, and the session goes on`,
+      endNoHeader.status === 401 && endNoHeader.body.code === "REFRESH_HEADER_MISSING" && endNoHeader.cookies.length === 0 && stillWorks.status === 200, [endNoHeader.status, endNoHeader.cookies, stillWorks.status]);
+    if (A === localA) {
+      clock.t += 2 * HOUR;
+      const expiredOut = await call("POST", "/api/platform/session/sign-out", { token: se.body.token, cookie: ce });
+      ok("PF-4br DW6 (local, break M1): with the access token run out, the bearer sign-out is refused (401) and sets no cookie: why /session/end exists", expiredOut.status === 401 && expiredOut.cookies.length === 0, [expiredOut.status, expiredOut.cookies]);
+    }
+    const outLines = Number(sql(`select count(*) from audit_event where action = 'platform.staff.signed_out' and detail->>'staffId' = '${E.id}'`));
+    const globalsAtEnd = A.fake?.seen.filter((x) => x.op === "AdminUserGlobalSignOut").length ?? 0;
+    const ended = await end(ce);
+    clock.t += 1000;
+    const afterEnd = await refresh(ce);
+    ok(`PF-4br DW6 pass (${tag}, break M1): /session/end with the cookie alone (no bearer) → 200, the cookie cleared, one signed_out line; a later refresh → 401`,
+      ended.status === 200 && cookieIn(ended)?.value === "" && Number(sql(`select count(*) from audit_event where action = 'platform.staff.signed_out' and detail->>'staffId' = '${E.id}'`)) === outLines + 1 && afterEnd.status === 401 && afterEnd.body.code === "SIGN_IN_AGAIN", [ended.status, ended.body, ended.cookies, afterEnd.status]);
+    if (A.fake) ok("PF-4br DW6 pass (Cognito, break M1): /session/end calls AdminUserGlobalSignOut exactly once", A.fake.seen.filter((x) => x.op === "AdminUserGlobalSignOut").length === globalsAtEnd + 1);
+    const endJunk = await end("sb1.v1.junk");
+    ok(`PF-4br DW6 fail (${tag}, break M1): /session/end with a cookie that opens as nothing → 200 and the cookie cleared, no sign-out line written`, endJunk.status === 200 && cookieIn(endJunk)?.value === "", [endJunk.status, endJunk.cookies]);
+
+    // Break m2: two cookies by the name (one planted from a sibling host) → refused, and neither is cleared.
+    const D = person(`dup-${tag}`), cd = cookieIn(await A.signIn(D))!.value;
+    const dup = await call("POST", "/api/platform/session/refresh", { rawCookie: `xr_staff_refresh=sb1.v1.planted; xr_staff_refresh=${cd}`, xrw: true });
+    const single = await refresh(cd);
+    ok(`PF-4br DW5 fail (${tag}, break m2): two cookies by the name → 401 REFRESH_COOKIE_DUPLICATE, no token and no Set-Cookie`, dup.status === 401 && dup.body.code === "REFRESH_COOKIE_DUPLICATE" && !dup.body.token && dup.cookies.length === 0, [dup.status, dup.body, dup.cookies]);
+    ok(`PF-4br DW5 pass (${tag}, break m2): the same cookie alone → 200`, single.status === 200, single.body);
+
     if (A.fake) {
-      const globals = A.fake.seen.filter((x) => x.op === "AdminUserGlobalSignOut");
+      // Break m1: Cognito's signing keys out of reach while the refreshed token is checked → 503, the cookie kept.
+      const K = person("keys"), ck = cookieIn(await A.signIn(K))!.value;
+      const inner = (cogId as unknown as { verifier: { verify: (t: string) => Promise<unknown> } }).verifier, real = inner.verify.bind(inner);
+      inner.verify = async () => { throw new FetchError("https://cognito-idp.ca-central-1.amazonaws.com/keys", "network down"); };
+      const keysDown = await refresh(ck);
+      inner.verify = real;
+      const keysBack = await refresh(ck);
+      ok("PF-4br DW4 fail (Cognito, break m1): the pool's keys out of reach on a refresh → 503 SIGN_IN_PROVIDER_BUSY with no Set-Cookie (the cookie kept, never a sign-out)",
+        keysDown.status === 503 && keysDown.body.code === "SIGN_IN_PROVIDER_BUSY" && keysDown.cookies.length === 0 && !keysDown.body.token, [keysDown.status, keysDown.body, keysDown.cookies]);
+      ok("PF-4br DW4 pass (Cognito, break m1): the keys back, the same cookie refreshes (200)", keysBack.status === 200, keysBack.body);
       ok("PF-4br DW6 pass (Cognito): sign-out calls AdminUserGlobalSignOut exactly once, and Cognito holds none of the person's refresh tokens after it",
-        globals.length === globalBefore + 1 && ![...A.fake.refreshTokens.values()].some((k) => k.email === Z.email), globals.length - globalBefore);
+        globalsAfterOut === globalBefore + 1 && !zTokensLeft, globalsAfterOut - globalBefore);
       const refreshCalls = A.fake.seen.filter((x) => x.op === "AdminInitiateAuth" && x.body.AuthFlow === "REFRESH_TOKEN_AUTH");
       ok("PF-4br DW2 pass (Cognito): each refresh asks AdminInitiateAuth with REFRESH_TOKEN_AUTH and the REFRESH_TOKEN only", refreshCalls.length > 60 && refreshCalls.every((x) => Object.keys(x.body.AuthParameters ?? {}).join() === "REFRESH_TOKEN"), refreshCalls.length);
       // Rotation on: the answer's new refresh token replaces the old in the cookie, and the session goes on.
@@ -259,7 +301,9 @@ try {
       const RT = person("rotate"), cr = cookieIn(await A.signIn(RT))!.value;
       const rr1 = await refresh(cr), rr2 = await refresh(cookieIn(rr1)?.value ?? null), rrOld = await refresh(cr);
       A.fake.rotate(false);
-      ok("PF-4br DW2 pass (Cognito, rotation): with refresh token rotation the cookie carries the new refresh token: the next refresh works, the first cookie's (rotated out) → 401",
+      // Break m3: Unconfirmed whether a pool with rotation on answers REFRESH_TOKEN_AUTH at all (AWS documents rotation with
+      // GetTokensFromRefreshToken); part 2 keeps rotation off. This only checks the adapter takes a new RefreshToken if one comes.
+      ok("PF-4br DW2 pass (Cognito, an answer carrying a new RefreshToken; rotation stays off, Unconfirmed): the cookie carries the new one: the next refresh works, the first cookie's → 401",
         rr1.status === 200 && rr2.status === 200 && rrOld.status === 401, [rr1.status, rr2.status, rrOld.status]);
       // Cognito refusing the refresh token (revoked there, or past its validity) → sign in again.
       const RV = person("cog-revoked"), crv = cookieIn(await A.signIn(RV))!.value;

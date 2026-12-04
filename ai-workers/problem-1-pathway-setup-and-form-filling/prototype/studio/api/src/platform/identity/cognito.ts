@@ -5,9 +5,9 @@
 // PLATFORM_POOL_MFA_REQUIRED, default true); set to false, every Cognito sign-in is refused and says why. PF-4b verifies
 // the pool's real settings at AWS's own documentation; nothing more is assumed here.
 import { CognitoJwtVerifier } from "aws-jwt-verify";
-import { CognitoJwtInvalidClientIdError, CognitoJwtInvalidTokenUseError, JwtExpiredError, JwtInvalidIssuerError, JwtInvalidSignatureError, KidNotFoundInJwksError, ParameterValidationError } from "aws-jwt-verify/error";
+import { CognitoJwtInvalidClientIdError, CognitoJwtInvalidTokenUseError, FetchError, JwksNotAvailableInCacheError, JwtExpiredError, JwtInvalidIssuerError, JwtInvalidSignatureError, KidNotFoundInJwksError, ParameterValidationError } from "aws-jwt-verify/error";
 import type { Jwks } from "aws-jwt-verify/jwk";
-import { IdentityRefused, type IdentityConfig, type IdentityPort, type VerifiedIdentity } from "./port.ts";
+import { IdentityRefused, KEYS_UNAVAILABLE, type IdentityConfig, type IdentityPort, type VerifiedIdentity } from "./port.ts";
 
 /** The pool must live in the Canadian region (contracts §0.3). */
 export const POOL_REGION = "ca-central-1";
@@ -43,7 +43,12 @@ export class CognitoIdentity implements IdentityPort {
     if (!this.config.mfaRequired) throw new IdentityRefused("Sign-in is refused: this server's Cognito pool is not set to require two-step sign-in for every staff member (PLATFORM_POOL_MFA_REQUIRED=false), and every staff member must use two-step sign-in.", "TWO_STEP_REQUIRED");
     let p: Record<string, unknown>;
     try { p = (await this.verifier.verify(token)) as unknown as Record<string, unknown>; }
-    catch (e) { throw new IdentityRefused(reasonOf(e), e instanceof JwtExpiredError ? "TOKEN_EXPIRED" : "TOKEN_REFUSED"); }
+    catch (e) {
+      // PF-4br (break m1): the pool's keys out of reach (aws-jwt-verify 5.2.1 FetchError, JwksNotAvailableInCacheError) is
+      // still a 401 here, under its own code, so the refresh door keeps the cookie and answers 503.
+      if (e instanceof FetchError || e instanceof JwksNotAvailableInCacheError) throw new IdentityRefused("Signing in could not be checked just now. Try again in a minute.", KEYS_UNAVAILABLE);
+      throw new IdentityRefused(reasonOf(e), e instanceof JwtExpiredError ? "TOKEN_EXPIRED" : "TOKEN_REFUSED");
+    }
     if (typeof p.sub !== "string" || !p.sub) throw new IdentityRefused("This sign-in token names nobody. Sign in again.");
     if (typeof p.auth_time !== "number") throw new IdentityRefused("This sign-in token does not say when you signed in. Sign in again.");
     return { via: "cognito", lookup: { identitySubject: p.sub }, authTime: p.auth_time, secondStep: true };

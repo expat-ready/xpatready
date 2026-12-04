@@ -22,6 +22,8 @@ export type VerifiedIdentity = {
   secondStep: boolean;
 };
 
+/** PF-4br (break m1): the provider's signing keys could not be fetched: the token was not checked, not refused. */
+export const KEYS_UNAVAILABLE = "KEYS_UNAVAILABLE";
 /** A token the port refuses: always 401, with a reason a person can act on. */
 export class IdentityRefused extends Error {
   constructor(readonly detail: string, readonly code = "TOKEN_REFUSED") { super(detail); }

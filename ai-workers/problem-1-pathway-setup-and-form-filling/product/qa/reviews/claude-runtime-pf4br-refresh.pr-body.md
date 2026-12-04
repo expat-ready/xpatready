@@ -18,6 +18,9 @@ AG-1-56, as AG1-D20 (2) rules it: "no short idle timeout and no maximum session 
   * Cognito refuses the refresh token.
 * On Cognito the refresh is `AdminInitiateAuth` with `REFRESH_TOKEN_AUTH` and `{REFRESH_TOKEN}`. With rotation on, the new refresh token replaces the old one in the cookie. The refreshed token must name the same person and keep the same `auth_time`. Because of that, **a refresh never moves `last_sign_in_at`**, never counts as a sign-in for the one-session rule, and writes no sign-in line. The guard's own `authenticate` also runs on every new token.
 * Sign-out clears the cookie and, on Cognito, calls `AdminUserGlobalSignOut` once (IdentityAdminPort `signOutEverywhere`). If Cognito fails there, the sign-out is still done: our revocation row already refuses the refresh.
+* **`POST /api/platform/session/end`** (from the breaker's M1) signs out with the cookie alone, for a page whose access token has run out. The bearer sign-out's guard refuses that page, and page script cannot remove an HttpOnly cookie. It needs `X-Requested-With`. A live session ends exactly as at the bearer sign-out (revocation row, `platform.staff.signed_out` line, run as the person's firm), then Cognito's global sign-out runs. The cookie is cleared whatever happens. Part 2's web calls it when signing out.
+* Two cookies by the name (one planted from a sibling host) → 401 `REFRESH_COOKIE_DUPLICATE`; neither is trusted and neither is cleared (breaker m2).
+* Cognito's signing keys out of reach while the refreshed token is checked → 503 `SIGN_IN_PROVIDER_BUSY` with the cookie kept, never a sign-out (breaker m1). `cognito.ts` now gives aws-jwt-verify's `FetchError` and `JwksNotAvailableInCacheError` their own code, `KEYS_UNAVAILABLE` (still 401 at the guard).
 
 ## Plan
 1. `cognito-sign-in.ts`: keep `RefreshToken`; add `refresh()`. 2. `sign-in.ts`: `CodeAnswer.refreshToken`, `KEPT` beside the success answers. 3. New `session/refresh.ts` (`StaffRefresh`: issue, refresh, signedOut). 4. `routes.ts`: the code step sets the cookie, a new refresh route, sign-out clears the cookie. 5. `features/platform-staff-read.ts` registers `StaffRefresh`. 6. Recorded fake: REFRESH_TOKEN_AUTH (keeps auth_time), AdminUserGlobalSignOut, rotation. 7. `tests/check_pf4br_refresh.ts` on both adapters, fake clock.
@@ -30,14 +33,16 @@ AG-1-56, as AG1-D20 (2) rules it: "no short idle timeout and no maximum session 
 - [x] The cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and scoped to `/api/platform/session`. The refresh token appears in no answer body, nothing the process printed, and no stored row (every row of every table, checked).
 - [x] A refresh does not move `last_sign_in_at` and writes no sign-in line.
 - [x] Sign-out clears the cookie, and a later refresh with the old value is 401. On Cognito, sign-out calls `AdminUserGlobalSignOut` exactly once, and the person has no refresh token left at Cognito.
+- [x] Sign-out still works once the access token has run out (breaker M1): `/session/end` with the cookie alone → 200, the cookie cleared, one signed_out line, and a later refresh is 401. On Cognito it calls the global sign-out once. Without the header → 401 and the session goes on. With a cookie that opens as nothing → 200 and the cookie cleared.
+- [x] Two cookies by the name → 401 and no Set-Cookie; the one alone → 200 (breaker m2). Cognito's keys out of reach → 503 with the cookie kept; the keys back → 200 (breaker m1).
 - [ ] ci green (after #4895 merges).
 
 Stop after 3 tries on one failing test, then ask the tech lead (LR-121). Tries used: 2 on the test's own set-up (an Owner token that expired on the fake clock; the reset's admin calls on Cognito), 0 on product code.
 
-Mutation (run here): with the idle check removed (`now - k.l > IDLE_MS`), 6 lines go red: DW2's two fail lines and DW3's fail line, on each adapter (48 passed, 6 failed). With the table pre-check of revocations removed, all 54 stay green, because the guard's `authenticate` on the new token refuses the same sessions. The pre-check is defence in depth: it refuses before Cognito is asked.
+Mutation (run here): with the idle check removed (`now - k.l > IDLE_MS`), 6 lines go red: DW2's two fail lines and DW3's fail line, on each adapter (48 passed, 6 failed). With the keys-unavailable branch removed (breaker m1), its line goes red (71/72). With the table pre-check of revocations removed, all 54 stay green, because the guard's `authenticate` on the new token refuses the same sessions. The pre-check is defence in depth: it refuses before Cognito is asked.
 
 ## Checks
-- `tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts`: **58 passed, 0 failed** (54 at round 1).
+- `tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts`: **72 passed, 0 failed** (54 at round 1).
 - `run-suites.sh --changed origin/main..HEAD`: see the comment lines file (results added when the run ends).
 - `typecheck.mjs`: no new error after the fix (the one new error, TS18048 in the new test, was fixed).
 - eslint on the eight files: clean.
@@ -46,6 +51,7 @@ Mutation (run here): with the idle check removed (`now - k.l > IDLE_MS`), 6 line
 | Round | Head | Reviewer | Breaker |
 |---|---|---|---|
 | 1 | 4c8cf3ce04 | **Changes**: 1 Important (the refreshed token's auth_time and subject check untested), 2 Nits; all fixed in d7352c0d6b: the fake answers a later auth_time or another sub, and two Cognito fail lines check it (with the check deleted, the auth_time line goes red, 57/58); one trailing comment in sign-in.ts; a missing header answers `REFRESH_HEADER_MISSING` | (running) |
+| 1 (breaker) | 4c8cf3ce04 | **Changes**: M1 (sign-out needs a live access token, so the cookie outlives a run-out token), m1 (a key-fetch failure cleared the cookie), m2 (duplicate cookie names: the first won), m3 (rotation with two tabs; Unconfirmed whether REFRESH_TOKEN_AUTH works with rotation on); M1, m1 and m2 fixed with tests, m3: rotation stays off (Questions 4) | |
 | 2 | (pending) | | |
 
 Docs read: @aws-sdk/client-cognito-identity-provider@3.1161.0 AdminInitiateAuth REFRESH_TOKEN_AUTH, AdminUserGlobalSignOutRequest, RefreshTokenRotationType (the installed package's `dist-types/models/models_0.d.ts`, read 4 Dec 2026). @nestjs/common@11 `@Res({ passthrough: true })`: no new API beyond Nest's documented passthrough response (the installed package's `decorators/http/route-params.decorator.d.ts`).
@@ -62,6 +68,7 @@ Only the founder's walk on the real pool (7 Dec 12:00–14:00 IST, the founder's
 ## Questions
 1. Part 2 must keep the refresh cookie's path in mind: the web calls `/api/platform/session/refresh` with `credentials: "same-origin"` and `X-Requested-With`. Recommendation: no change here.
 2. No password-change door exists for staff yet, so AG-1-67's "password change ends the other sessions" is tested through the revocation row that the door will write. Recommendation: the row that builds the door writes one `platform_session_revocation` (reason `password-changed`); this PR's check then covers it unchanged.
+4. Refresh token rotation (breaker m3, review question 1): keep it **off** in part 2's CDK. It is Unconfirmed whether a pool with rotation on still answers `REFRESH_TOKEN_AUTH` (AWS describes rotation with `GetTokensFromRefreshToken`). With rotation on, two tabs refreshing at once could sign the person out. The adapter only takes a new RefreshToken if an answer carries one. Recommendation: rotation off, and part 2's browser check opens two tabs at once.
 3. Is a per-address limit on `/session/refresh` wanted? Each try needs a sealed cookie, so guessing is not possible. Recommendation: none now.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
