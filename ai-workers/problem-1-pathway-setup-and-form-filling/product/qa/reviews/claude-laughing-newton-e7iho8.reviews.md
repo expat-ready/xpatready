@@ -2,7 +2,7 @@
 
 | Round | Reviewed | Scope | Verdict | Findings |
 |---|---|---|---|---|
-| 1 | 0e293dc9a3f2b635aded69a214dd8839c83f1d3b | whole change (reviewer; screen-breaker on the same commit) | Changes (reviewer); Approve with 7 Minors (breaker) | I1 staging links fell back to localhost, I2 no test for the new-link door's Owner-only and permission refusals: both fixed in bebc457b5, each with a fail test and a mutation. Breaker m2, m3, m4, m7 fixed in 47b47c01e with fail tests; m1, m5, m6 known, left for part 3b (PR body, "Review") |
+| 1 | 0e293dc9a3f2b635aded69a214dd8839c83f1d3b | whole change (reviewer; screen-breaker on the same commit) | Changes (reviewer); Approve with 7 Minors (breaker) | I1 staging links fell back to localhost, I2 no test for the new-link door's Owner-only and permission refusals: both fixed in bebc457b5, each with a fail test and a mutation. Breaker m2, m3, m7 fixed in 47b47c01e with fail tests; m4 (a) the "no account" words fixed there without a check (N4), m4 (b) a disabled account read as "password already set" left for part 3b; m1, m5, m6 known, left for part 3b (PR body, "Review") |
 | 2 | bebc457b5e8c58a8355f83b5d84532aed1c6f94c | diff 0e293dc9a..bebc457b5 | **Approve** | 0 Important; Nit N4 (`--resend`'s inactive-person half and `no_account` have no check), deferred to part 3b: a push would reopen review |
 
 Product code is unchanged after bebc457b5; the commit that adds this file and `claude-laughing-newton-e7iho8.pr-body.md` is records only.
