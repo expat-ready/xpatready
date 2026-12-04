@@ -90,9 +90,9 @@ test("PF-8rc vaults fail: compliance mode, a shorter lock, no lock, a narrowed d
 test("PF-8rc no role can bypass, pass: the only role is AWS Backup's, with its own managed policies and kms:Decrypt on the data key", () => {
   assert.deepEqual(bypassFindings(all), []);
   assert.deepEqual(resourcePolicyFindings(all), []); // key and vault policies allow only this account's root
-  for (const h of homes) { // one role for AWS Backup; PF-8b's four (two tasks, each an execution and a task role) for ECS tasks only
+  for (const h of homes) { // one role for AWS Backup; PF-8b's four (two tasks, each an execution and a task role) for ECS tasks only; PF-F3g's one for GuardDuty's malware plan
     const by = (svc: string) => of(h.template, "AWS::IAM::Role").filter((r) => JSON.stringify(r.Properties!.AssumeRolePolicyDocument).includes(`"Service":"${svc}"`)).length;
-    assert.deepEqual([by("backup.amazonaws.com"), by("ecs-tasks.amazonaws.com"), of(h.template, "AWS::IAM::Role").length], [1, 4, 5]);
+    assert.deepEqual([by("backup.amazonaws.com"), by("ecs-tasks.amazonaws.com"), by("malware-protection-plan.guardduty.amazonaws.com"), of(h.template, "AWS::IAM::Role").length], [1, 4, 1, 6]);
   }
 });
 
