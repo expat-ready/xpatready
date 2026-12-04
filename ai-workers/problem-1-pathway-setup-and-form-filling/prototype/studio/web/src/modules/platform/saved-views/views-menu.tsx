@@ -51,6 +51,9 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
   const current: Filter = Object.fromEntries(Object.entries(filterOf(params, board ? ["source"] : keys)).filter(([k]) => !refused.has(k)));
   const active = activeView(views.data, params);
   const changed = !!active && !sameFilter(current, active.applies);
+  // A Board address naming a view with any part but sources (typed or bookmarked) opens the List, as Views does (fresh review Nit).
+  const listOnly = board && !!active && Object.keys(active.applies).some((k) => k !== "source");
+  React.useEffect(() => { if (listOnly && active) setParams(addressOf(active.applies, { view: "list", [OPENED]: "board" }, active.id), { replace: true }); }, [listOnly, active, setParams]);
   const [open, setOpen] = React.useState(false), [find, setFind] = React.useState(""), [rowMenu, setRowMenu] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false), [renaming, setRenaming] = React.useState<SavedView | null>(null), [sharing, setSharing] = React.useState<SavedView | null>(null), [deleting, setDeleting] = React.useState<SavedView | null>(null);
   const [opened, setOpened] = React.useState(0);   // a fresh Save panel and Rename field each time (keys)
@@ -124,7 +127,7 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
   return (
     <>
       <div className="relative" data-views-menu={list}>
-        <Button ref={button} variant="outline" size="sm" aria-expanded={open} aria-controls={`views-${list}`} data-views-open onClick={() => (open ? close() : setOpen(true))}
+        <Button ref={button} variant="outline" size="sm" className="h-auto min-h-8 max-w-full whitespace-normal py-1 text-left" aria-expanded={open} aria-controls={`views-${list}`} data-views-open onClick={() => (open ? close() : setOpen(true))}
           onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); setTimeout(() => pop.current?.querySelector<HTMLElement>("button:not([disabled]), input")?.focus(), 0); } }}>
           <span className="[overflow-wrap:anywhere]">{active ? `▾ Views: ${active.name}` : "▾ Views"}</span>
         </Button>

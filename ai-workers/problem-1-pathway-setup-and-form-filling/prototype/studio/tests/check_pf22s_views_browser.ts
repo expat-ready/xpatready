@@ -288,6 +288,9 @@ await api(tok.R, "POST", SV, { requestId: randomUUID(), list: PIPE, name: STAGEV
 await owner.goto(`${BASE}/front-office/pipeline`); await owner.locator("[data-views-open]").waitFor({ timeout: 30_000 }); await words(owner);
 t = await applyView(owner, STAGEV);
 ok("PF-22s frame M fail: on the Board a view with a stage opens the List and says so (\"Opened in the List\", the stage named)", new URL(owner.url()).searchParams.get("view") === "list" && t.includes("Opened in the List") && /filters by stage, which the Board does not show/.test(t), t);
+const stageViewId = (await viewsOf(tok.R)).personal.find((v) => v.name === STAGEV)?.id;
+await owner.goto(`${BASE}/front-office/pipeline?saved=${stageViewId}`); await owner.locator("[data-opened-in-list]").waitFor({ timeout: 20_000 });
+ok("PF-22s frame M fail (fresh review Nit): a Board address naming the stage view opens the List too, never the whole Board marked Changed", new URL(owner.url()).searchParams.get("view") === "list" && (await owner.locator("[data-view-changed]").count()) === 0, owner.url());
 await owner.locator("[data-back-to-board]").click(); await words(owner);
 ok("PF-22s frame M: Back to the Board returns to the Board", !new URL(owner.url()).searchParams.has("view"));
 
@@ -297,6 +300,17 @@ await officer.locator("[data-views-open]").focus(); await officer.keyboard.press
 const opened = await officer.locator("[data-views-pop]").count() === 1;
 await officer.keyboard.press("Tab"); await officer.keyboard.press("Escape");
 ok("PF-22s keyboard: ↓ on Views opens the menu; Escape closes it and focus returns to Views", opened && (await officer.locator("[data-views-pop]").count()) === 0 && await officer.locator("[data-views-open]").evaluate((e) => e === document.activeElement));
+// Fresh review Important: an 80-character view name, applied, wraps on Views at 375 px (no sideways scroll).
+const LONG = `Long ${run} ${"referral partners and open consults ".repeat(3)}`.slice(0, 80).trim();
+const longView = await api(tok.O, "POST", SV, { requestId: randomUUID(), list: PIPE, name: LONG, filter: { source: "Phone call" } });
+{
+  const p = await pageAs(tok.O, 375);
+  await p.goto(`${BASE}/front-office/pipeline?view=list&source=${encodeURIComponent("Phone call")}&saved=${longView.body.id}`); await p.locator("[data-views-open]", { hasText: LONG }).waitFor({ timeout: 30_000 }); await words(p);
+  await noSideways("PF-22s an 80-character view applied on the List (375 px)", p); await shot(p, "pf22s-long-name-375");
+  await p.goto(`${BASE}/front-office/pipeline?source=${encodeURIComponent("Phone call")}&saved=${longView.body.id}`); await p.locator("[data-views-open]", { hasText: LONG }).waitFor({ timeout: 30_000 }); await words(p);
+  await noSideways("PF-22s an 80-character view applied on the Board (375 px)", p);
+  await p.context().close();
+}
 for (const w of [375, 1024]) {
   const p = await pageAs(tok.O, w);
   await openList(p); await openMenu(p);
