@@ -9,3 +9,5 @@
 
 ## Moved from Start here at the switch (word for word)
 🔁🔴 **Switch 4 Dec ~11:30 IST (Lead 15): read `history/STATE-2026-12-04-1015-lead15-switch-handover.md` and `design/plan-even-108-2026-12-04.md` first (P-909: 18 chain lanes on the new account, desk starts them; pipeline tools PR in the 13:00-14:00 window).**
+🧭 Lead 7 check 13:2x line word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
+Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-lead14-before-handover.md`.
