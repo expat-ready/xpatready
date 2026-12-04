@@ -22,3 +22,5 @@ Hand-over (branch claude/focused-dijkstra-fva7lh; opening the PR was refused: "P
 Watch tick 4 Dec 06:55Z (main 655046fb1): FO-7s3b part 2 #4857 merged 05:30Z. Still open: R1.58 FO-7m #4888 and FO-7s3b part 3 (no PR); R1.113 #4873, #4886; R1.121 PF-121 part 2 (no PR). No row complete, no walk (P-606). Next tick ~09:55Z.
 
 Watch tick 4 Dec 09:56Z (main ba584b0d2): #4886 (console routes) merged 07:17Z; #4910 (last tick) merged. Still open: R1.113 #4873; R1.121 #4928 (PF-121 part 2, new); R1.58 #4888 (FO-7m) and FO-7s3b part 3 (records #4935, review Approve round 1). No row complete, no walk (P-606). Next tick ~12:57Z.
+
+Watch tick 4 Dec 12:57Z (main 8259758f6): FO-7s3b part 3 code (0dbd77986, money-out.ts, check_fo7s3b_ledger_browser.ts) merged inside #4935 at 12:25Z. Still open: R1.58 only FO-7m #4888; R1.113 #4873; R1.121 #4928. No row complete, no walk (P-606). Next tick ~15:58Z.
