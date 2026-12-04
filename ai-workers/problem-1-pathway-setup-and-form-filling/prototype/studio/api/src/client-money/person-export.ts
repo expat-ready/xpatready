@@ -41,7 +41,10 @@ export const clientMoneyExporter: PersonExporter<Tx> = {
     const payments = await tx.moneyPayment.findMany({ where: firmScope(s.firmId, { OR: [{ invoiceId: { in: invoices.map((i) => i.id) } }, { trustRequestId: { in: requests.map((r) => r.id) } }] }),
       orderBy: [{ receivedAt: "asc" }, { id: "asc" }], include: { refunds: { orderBy: byTime }, receipt: true } });
     const entries = await tx.moneyTrustEntry.findMany({ where: firmScope(s.firmId, mine), orderBy: [{ currency: "asc" }, { seq: "asc" }, { id: "asc" }] });
-    const paidTo = await tx.moneyTrustEntry.findMany({ where: firmScope(s.firmId, { payeePersonId: { in: s.records }, OR: [{ personId: null }, { personId: { notIn: s.records } }] }), orderBy: byTime });
+    // Paid to the person out of another ledger: only the payout's own fields. That ledger's owner, running balance, place in
+    // it, case and linked rows are the other person's (rule 3; break R1.34 finding 2), so the fields are chosen, not dropped.
+    const paidTo = await tx.moneyTrustEntry.findMany({ where: firmScope(s.firmId, { payeePersonId: { in: s.records }, OR: [{ personId: null }, { personId: { notIn: s.records } }] }), orderBy: byTime,
+      select: { id: true, kind: true, amountMinor: true, currency: true, payeePersonId: true, payeeName: true, payeeReason: true, refundMethod: true, refundedOn: true, refundReference: true, reason: true, createdAt: true } });
     const credits = await tx.moneyCreditEntry.findMany({ where: firmScope(s.firmId, mine), orderBy: byTime });
     const moves = await tx.moneyMoveLine.findMany({ where: firmScope(s.firmId, mine), orderBy: byTime });
     const tax = await tx.moneyPartyTaxTreatment.findMany({ where: firmScope(s.firmId, mine), orderBy: [{ updatedAt: "asc" }, { id: "asc" }] });
@@ -50,7 +53,7 @@ export const clientMoneyExporter: PersonExporter<Tx> = {
       { name: "payments", title: "Payments, refunds and receipts", items: payments.map(plainRow) },
       { name: "trust-requests", title: "Requests for money in trust", items: requests.map((r) => plainRow(drop(r, "payLinkTokenHash"))) },
       { name: "trust-entries", title: "Trust ledger", items: entries.map(plainRow) },
-      { name: "trust-paid-to-person", title: "Trust money paid to the person", items: paidTo.map((e) => plainRow(drop(e, "personId", "companyId"))) },
+      { name: "trust-paid-to-person", title: "Trust money paid to the person", items: paidTo.map(plainRow) },
       { name: "credit-entries", title: "Credit held for the person", items: credits.map(plainRow) },
       { name: "moves", title: "Moves between trust and operating", items: moves.map(plainRow) },
       { name: "tax-treatment", title: "Tax treatment", items: tax.map(plainRow) },

@@ -129,6 +129,17 @@ try {
   const decisions = sec("cases").flatMap((c) => (c.decisions as Item[] | undefined) ?? []);
   ok("CS-X1 fail (review R1.34 round 1): a decision or task on the spouse's own filing is never in it; the decision on the person's own filing is",
     decisions.length === 3 && decisions.every((d) => d.outcome === "APPROVED") && sec("tasks").every((t) => t.filingId === null), { decisions, tasks: sec("tasks").map((t) => t.filingId) });
+  // Break R1.34 (finding 1, the Blocker): Make principal (C6.13) swaps the roles in place; the client stays the same person
+  // (engine/runtime/filing-changes.ts clientPersonOf), so their package keeps their own answers, documents and filing.
+  const sk = uuid().slice(0, 8), swapper = person(FIRM_A, `G${sk}`), swapClient = caseRows(FIRM_A, swapper, `Swap${sk}`, `Mate${sk}`, 1);
+  const [mine, mate, swapCase, swapW] = sql(`select string_agg(cp.subject_id::text, ',' order by cp."order") || ',' || min(c.id::text) || ',' || min(c.workspace_id::text) from case_participant cp join runtime_case c on c.id = cp.case_id where c.client_id = '${swapClient}'`).split(",");
+  seed("make principal", `update case_participant set role = 'spouse_or_partner' where subject_id = '${mine}'; update case_participant set role = 'principal' where subject_id = '${mate}';
+    insert into filing_change (id, workspace_id, case_id, kind, subject_id, other_subject_id, roles_before, roles_after, reason, changed_by, firm_id) values (gen_random_uuid(), '${swapW}', '${swapCase}', 'make_principal', '${mate}', '${mine}', '{}', '{}', 'Sample swap', 'staff:seed', '${FIRM_A}')`);
+  const swapped = checkAnswer(caseSideExporter, await run(FIRM_A, (tx) => caseSideExporter.sections(tx, { firmId: FIRM_A, personId: swapper, records: [swapper] })));
+  const swapText = JSON.stringify(swapped), part = (n: string) => (swapped.find((x) => x.name === n)?.items ?? []) as Item[];
+  ok("CS-X1 fail (break R1.34 finding 1): after Make principal swapped the roles, the client's package still holds their own answers, documents, filing and decision, and none of the new principal's",
+    !swapText.includes(`Mate${sk}`) && swapText.includes(`Swap${sk} answer`) && part("documents").length === 2 && part("filings").length === 1
+      && part("cases").flatMap((c) => (c.decisions as Item[]) ?? []).length === 1, swapped.map((x) => [x.name, x.items.length]));
   const nobody = person(FIRM_A, "NoCase");
   const empty = checkAnswer(caseSideExporter, await run(FIRM_A, (tx) => caseSideExporter.sections(tx, { firmId: FIRM_A, personId: nobody, records: [nobody] })));
   ok("CS-X1 pass: a party with no case-side client gets every case section, empty, not an error",

@@ -95,8 +95,10 @@ try {
   let hour = 0;
   const serviceRows = (firm: string, p: string, m: string, other: string) => {
     const at = `timestamptz '2026-12-01 00:00Z' + interval '${++hour} hours'`;
-    seed("booking", `insert into fo_booking (id, firm_id, type_id, staff_id, person_id, mode, status, starts_at, ends_at, visitor_time_zone, cancel_reason, block_range, updated_at)
-      values (gen_random_uuid(), '${firm}', '${bookingType(firm)}', gen_random_uuid(), '${p}', 'VIDEO', 'CANCELLED', ${at}, ${at} + interval '30 minutes', 'UTC', '${m} cancel', tstzrange(${at}, ${at} + interval '30 minutes'), now())`);
+    const booking = seed("booking", `insert into fo_booking (id, firm_id, type_id, staff_id, person_id, mode, status, starts_at, ends_at, visitor_time_zone, cancel_reason, block_range, updated_at)
+      values (gen_random_uuid(), '${firm}', '${bookingType(firm)}', gen_random_uuid(), '${p}', 'VIDEO', 'CANCELLED', ${at}, ${at} + interval '30 minutes', 'UTC', '${m} cancel', tstzrange(${at}, ${at} + interval '30 minutes'), now()) returning id`);
+    // Break R1.34 (finding 6): a booking's meeting join link is a working credential for an upcoming meeting, not data about the person.
+    seed("video", `insert into fo_booking_video (firm_id, booking_id, meeting_link, provider) values ('${firm}', '${booking}', 'https://meet.example/${secret()}', 'MANUAL')`);
     seed("assessment", `insert into fo_assessment (firm_id, person_id, release_id, content_hash, result, disclaimer_text, disclaimer_locale, run_type, created_by) values ('${firm}', '${p}', 'rel-1', 'h', '{}', '${m} disclaimer', 'en', 'MANUAL', 'seed:pf26sm')`);
     seed("assessment fact", `insert into fo_assessment_fact (firm_id, person_id, role, key, value, set_by) values ('${firm}', '${p}', 'PRINCIPAL', 'age', '"${m} age"', 'seed:pf26sm')`);
     // QA review (R1.34 round 1): the schema keeps the spouse's answers under the same person, role SPOUSE; they are not the person's.
@@ -134,6 +136,9 @@ try {
     conflict.length === 2 && conflict.every((i) => i.matchCount === 1 && !("matches" in i)), conflict);
   const credential = /(token|code|session|link).*(hash|sha256)|secret|password/i;
   const keysOf = (v: unknown, out: string[] = []): string[] => { if (Array.isArray(v)) v.forEach((x) => keysOf(x, out)); else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) { out.push(k); keysOf(x, out); } return out; };
+  ok("PF-26 fail (break R1.34 finding 6): a booking's video comes with its provider, never its join link",
+    (svcSeen.find((x) => x.name === "bookings")?.items ?? []).every((b) => (b as Item).video?.provider === "MANUAL" && !("meetingLink" in ((b as Item).video ?? {})))
+      && !JSON.stringify(svcSeen).includes("meet.example"), svcSeen.find((x) => x.name === "bookings")?.items);
   ok("PF-26 fail (credentials are not data about the person): no services item carries a signer's link, code or session hash or a booking token",
     !keysOf(svcSeen).some((k) => credential.test(k)) && leaks(svcSeen).length === 0 && secrets.length > 0, keysOf(svcSeen).filter((k) => credential.test(k)));
 
@@ -159,7 +164,7 @@ try {
       const k = uuid().slice(0, 8), me = person(FIRM_A, `S${k}`), old = person(FIRM_A, `T${k}`), fam = person(FIRM_A, `U${k}`), there = person(FIRM_B, `V${k}`);
       moneyRows(FIRM_A, me, `Own${k}`); moneyRows(FIRM_A, old, `Merged${k}`); moneyRows(FIRM_A, fam, `Family${k}`); moneyRows(FIRM_B, there, `Elsewhere${k}`);
       // Trust money paid out of the family member's ledger to the person: theirs to see, without the ledger's owner.
-      seed("paid to", `insert into money_trust_entry (id, firm_id, person_id, kind, amount_minor, currency, payee_person_id, payee_reason, refund_method, refunded_on, reason, seq, balance_after_minor, created_by) values (gen_random_uuid(), '${FIRM_A}', '${fam}', 'REFUND_TO_CLIENT', -100, 'CAD', '${me}', 'Own${k} paid', 'E_TRANSFER', current_date, 'Own${k} refund', ${++seq}, 0, 'seed:pf26sm')`);
+      seed("paid to", `insert into money_trust_entry (id, firm_id, person_id, kind, amount_minor, currency, payee_person_id, payee_reason, refund_method, refunded_on, reason, seq, balance_after_minor, created_by) values (gen_random_uuid(), '${FIRM_A}', '${fam}', 'REFUND_TO_CLIENT', -100, 'CAD', '${me}', 'Own${k} paid', 'E_TRANSFER', current_date, 'Own${k} refund', ${++seq}, 987554, 'seed:pf26sm')`);
       merge(old, me);
       moneySeen = checkAnswer(clientMoneyExporter, await run(FIRM_A, (tx) => clientMoneyExporter.sections(tx, { firmId: FIRM_A, personId: me, records: [me, old] })));
       familyOfMoney = fam;
@@ -172,6 +177,10 @@ try {
   const paidTo = moneySeen.find((x) => x.name === "trust-paid-to-person")?.items ?? [];
   ok("PF-26 pass/fail (AG-2-93 rule 3): trust money paid to the person from another person's ledger comes in, without that ledger's owner",
     paidTo.length === 1 && !("personId" in paidTo[0]) && !JSON.stringify(paidTo).includes(familyOfMoney), paidTo);
+  // Break R1.34 (finding 2): the other ledger's running balance and place in it are that person's, not this one's.
+  ok("PF-26 fail (break R1.34 finding 2): a payout from another person's ledger never carries that ledger's balance, position, case or linked rows",
+    paidTo.length === 1 && !JSON.stringify(paidTo).includes("987554")
+      && Object.keys(paidTo[0]).every((k) => ["id", "kind", "amountMinor", "currency", "payeePersonId", "payeeName", "payeeReason", "refundMethod", "refundedOn", "refundReference", "reason", "createdAt"].includes(k)), paidTo);
   ok("PF-26 fail (credentials are not data about the person): no money item carries a pay-link token hash",
     !keysOf(moneySeen).some((k) => credential.test(k)) && leaks(moneySeen).length === 0, keysOf(moneySeen).filter((k) => credential.test(k)));
   const none = person(FIRM_A, "NoMoney");

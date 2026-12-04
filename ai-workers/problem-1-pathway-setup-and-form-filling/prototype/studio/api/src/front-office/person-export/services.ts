@@ -49,7 +49,8 @@ export const servicesExporter: PersonExporter<Tx> = {
     const portal = await tx.foPortalActivityEvent.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: [{ at: "asc" }, { id: "asc" }] });
     const arrivals = await tx.foArrivalReceipt.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: [{ receivedAt: "asc" }, { id: "asc" }] });
     return [
-      { name: "bookings", title: "Consultation bookings", items: bookings.map(plainRow) },
+      // A meeting's join link is a working credential for an upcoming meeting, not data about the person (break R1.34 finding 6).
+      { name: "bookings", title: "Consultation bookings", items: bookings.map((b) => plainRow({ ...b, video: b.video ? drop(b.video, "meetingLink") : null })) },
       { name: "assessments", title: "Assessments", items: assessments.map(plainRow) },
       { name: "assessment-answers", title: "Assessment answers", items: facts.map(plainRow) },
       { name: "retainers", title: "Retainer agreements", items: retainers.map(plainRow) },
