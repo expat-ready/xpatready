@@ -35,15 +35,26 @@ export function lineWords(l: Pick<MoveLine, "kind" | "direction" | "openMinor" |
   return l.direction === "TRUST_TO_OPERATING" ? `Move ${amount} from trust to operating` : `Move ${amount} back to trust`;
 }
 
-/** The ticked lines as batches: one per currency and direction (the server refuses two currencies in one batch). */
-export function batchesOf(lines: MoveLine[]): { currency: string; direction: Direction; lines: { sourceEntryId: string; amountMinor: number }[] }[] {
-  const by = new Map<string, { currency: string; direction: Direction; lines: { sourceEntryId: string; amountMinor: number }[] }>();
+/** One line's key: an entry may be listed in both directions (money_to_move), so the entry id alone is not enough. */
+export const lineKey = (l: Pick<MoveLine, "sourceEntryId" | "direction">) => `${l.sourceEntryId}:${l.direction}`;
+/** The server's limit of lines in one batch (to-move.ts BatchIn). */
+export const BATCH_MAX = 100;
+type BatchLine = { sourceEntryId: string; amountMinor: number; key: string };
+/** The ticked lines as batches: one per currency and direction (the server refuses two currencies in one batch), at most
+ *  BATCH_MAX lines each ("All in CAD" over more lines makes several batches). */
+export function batchesOf(lines: MoveLine[]): { currency: string; direction: Direction; lines: BatchLine[] }[] {
+  const by = new Map<string, { currency: string; direction: Direction; lines: BatchLine[] }[]>();
   for (const l of lines) {
-    const k = `${l.currency} ${l.direction}`, b = by.get(k) ?? { currency: l.currency, direction: l.direction, lines: [] };
-    b.lines.push({ sourceEntryId: l.sourceEntryId, amountMinor: l.openMinor }); by.set(k, b);
+    const k = `${l.currency} ${l.direction}`, group = by.get(k) ?? [];
+    let b = group[group.length - 1];
+    if (!b || b.lines.length >= BATCH_MAX) { b = { currency: l.currency, direction: l.direction, lines: [] }; group.push(b); }
+    b.lines.push({ sourceEntryId: l.sourceEntryId, amountMinor: l.openMinor, key: lineKey(l) }); by.set(k, group);
   }
-  return [...by.values()];
+  return [...by.values()].flat();
 }
+
+/** The question's heading from the server's own words (UNCLEARED covers a cheque not yet cleared and a reversal's shortfall). */
+export const askHeading = (words: string) => (/cheque/i.test(words) ? "A cheque has not cleared yet" : "Check before you record");
 
 /** The page's empty words (concept-trust "To move"). */
 export const EMPTY_WORDS = "Nothing to move. Lines appear when trust pays an invoice or money reaches the wrong account.";

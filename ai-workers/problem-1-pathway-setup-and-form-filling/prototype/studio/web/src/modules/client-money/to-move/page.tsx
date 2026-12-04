@@ -4,11 +4,13 @@
 // "All in CAD"), type the bank transfer date, "I moved these" records one batch per currency and direction. The page records
 // a bank transfer already made: it moves no money and is not a way out of trust (P-603: those stay Pay from trust and Refund
 // to client). A refusal is the database's (409 MOVE_REFUSED), shown in its words; a line from a cheque not yet cleared asks
-// "… Move anyway?" first (409 UNCLEARED). Each batch recorded here offers "Undo this batch…" (reason required) until the
+// "… Move anyway?" first (409 UNCLEARED, headed from its words: a cheque, or a reversal's shortfall). Each line links its
+// invoice and the client's money; the list read gives ids only, so no number or name is shown (one request per view,
+// STANDARDS [M]; the names wait for a list-read addition, a question on the PR). Each batch recorded here offers "Undo this batch…" (reason required) until the
 // page is left: there is no read of past batches yet (concept.md gap G9). While trust does not show, the read answers 404
 // and the page says only "not available", no trust word (BR-1). Every figure is the server's.
 import * as React from "react";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Button, Field, Input, Notice, Panel } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
@@ -18,31 +20,22 @@ import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/sessi
 import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { day, money } from "../invoices/contract";
 import { partyPath } from "../trust/contract";
-import { batchesOf, directionWord, EMPTY_WORDS, lineWords, Recorded, TO_MOVE_API, TO_MOVE_KEY, ToMoveList, type Direction, type MoveLine } from "./contract";
+import { askHeading, batchesOf, directionWord, EMPTY_WORDS, lineKey, lineWords, Recorded, TO_MOVE_API, TO_MOVE_KEY, ToMoveList, type Direction, type MoveLine } from "./contract";
 
-/** The server's own day for this check (FO-7t part 3 compares with the UTC day; the firm's-day change is the Lead's
- *  UTC-day write-paths row): the date field never offers a day the server would call the future. */
-const todayOfServer = () => new Date().toISOString().slice(0, 10);
+/** FO-7t part 3 refuses a day after its own (UTC) today, so the latest day offered is that one (the firm's-day change is the
+ *  Lead's UTC-day write-paths row); the default is the person's own day when it is not later (review I1, as record-payment's
+ *  break M2: west of UTC in the evening, the UTC day is already tomorrow). */
+const latestDay = () => new Date().toISOString().slice(0, 10);
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const defaultDay = () => (ymd(new Date()) < latestDay() ? ymd(new Date()) : latestDay());
 type Batch = ReturnType<typeof batchesOf>[number];
 type Done = Recorded & { lines: number; undone?: true };
-type About = { number: string | null; name: string | null } | null;
-
-/** The invoice number and client of each line, from the invoice read (agent/invoice:show); null when it can't be read. */
-function useAbout(lines: MoveLine[]) {
-  const token = useStaffToken(), ids = [...new Set(lines.map((l) => l.invoiceId).filter((v): v is string => !!v))];
-  const qs = useQueries({ queries: ids.map((id) => ({ queryKey: ["fo", "money", "to-move", "invoice", token, id], enabled: !!token, retry: false, staleTime: 60_000,
-    queryFn: async (): Promise<About> => {
-      const d = (await staffApi(`/front-office/money/invoices/${encodeURIComponent(id)}/detail`)) as { invoice?: { number?: string | null }; billTo?: { name?: string | null } | null } | null;
-      return { number: d?.invoice?.number ?? null, name: d?.billTo?.name ?? null };
-    } })) });
-  return new Map(ids.map((id, i) => [id, qs[i]?.data ?? null]));
-}
 
 function UndoBatch({ batch, onUndone }: { batch: Done; onUndone: () => void }) {
   const qc = useQueryClient(), toast = useToast(), opener = React.useRef<HTMLButtonElement>(null), field = React.useRef<HTMLInputElement>(null);
   const [open, setOpen] = React.useState(false), [reason, setReason] = React.useState(""), [back, setBack] = React.useState(""), [busy, setBusy] = React.useState(false);
   const [errors, setErrors] = React.useState<{ reason?: string | null; back?: string | null }>({}), [problem, setProblem] = React.useState<string | null>(null);
-  const today = todayOfServer(), id = `undo-${batch.batchId}`;
+  const today = latestDay(), id = `undo-${batch.batchId}`;
   const start = () => { setReason(""); setBack(""); setErrors({}); setProblem(null); setOpen(true); };
   const undo = async () => {
     const next = { reason: reason.trim() ? null : "Say why this batch is undone.", back: back && back > today ? "The date the bank sent the money back can't be in the future." : null };
@@ -79,22 +72,22 @@ function UndoBatch({ batch, onUndone }: { batch: Done; onUndone: () => void }) {
   );
 }
 
-function Lines({ lines, about, ticked, toggle }: { lines: MoveLine[]; about: Map<string, About>; ticked: Set<string>; toggle: (id: string, on: boolean) => void }) {
+function Lines({ lines, ticked, toggle }: { lines: MoveLine[]; ticked: Set<string>; toggle: (key: string, on: boolean) => void }) {
   return (
     <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-surface-raised">
       {lines.map((l) => {
-        const a = l.invoiceId ? about.get(l.invoiceId) ?? null : null, to = partyPath(l), box = `move-${l.sourceEntryId}`;
+        const k = lineKey(l), to = partyPath(l), box = `move-${l.sourceEntryId}-${l.direction}`;
         return (
-          <li key={l.sourceEntryId} className="flex items-start gap-3 px-4 py-3" data-move-line={l.sourceEntryId}>
-            <input id={box} type="checkbox" className="mt-1 size-4 shrink-0" checked={ticked.has(l.sourceEntryId)} onChange={(e) => toggle(l.sourceEntryId, e.target.checked)} />
+          <li key={k} className="flex items-start gap-3 px-4 py-3" data-move-line={l.sourceEntryId} data-move-direction={l.direction}>
+            <input id={box} type="checkbox" className="mt-1 size-4 shrink-0" checked={ticked.has(k)} onChange={(e) => toggle(k, e.target.checked)} />
             <div className="flex min-w-0 flex-col gap-1 text-sm">
               <label htmlFor={box} className="font-medium [overflow-wrap:anywhere]">
-                {lineWords(l, money)}{a?.number || a?.name ? <> — {[a.number, a.name].filter(Boolean).join(", ")}</> : null}
+                {lineWords(l, money)}
               </label>
               <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-muted">
-                <span>Since {day(l.sourceDate.slice(0, 10))}</span>
-                {l.invoiceId ? <Link to={`/money/invoices/${l.invoiceId}`} className="inline-flex min-h-6 items-center text-text-link underline underline-offset-2">{a?.number ? `Open ${a.number}` : "Open the invoice"}</Link> : null}
-                {to ? <Link to={to} className="inline-flex min-h-6 items-center text-text-link underline underline-offset-2">{a?.name ? `${a.name}'s money` : "The client's money"}</Link> : null}
+                <span>Since {day(ymd(new Date(l.sourceDate)))}</span>
+                {l.invoiceId ? <Link to={`/money/invoices/${l.invoiceId}`} className="inline-flex min-h-6 items-center text-text-link underline underline-offset-2">Open the invoice</Link> : null}
+                {to ? <Link to={to} className="inline-flex min-h-6 items-center text-text-link underline underline-offset-2">The client's money</Link> : null}
               </span>
               {l.over25Days ? <span className="text-text-danger" data-move-late>Waiting more than 25 days: move it soon.</span> : null}
             </div>
@@ -108,8 +101,7 @@ function Lines({ lines, about, ticked, toggle }: { lines: MoveLine[]; about: Map
 function Body() {
   const me = usePlatformStaff(), allowed = me.keys.includes(TO_MOVE_KEY), token = useStaffToken(), qc = useQueryClient();
   const q = useQuery({ queryKey: ["fo", "money", "to-move", token], enabled: !!token && allowed, retry: false, queryFn: async () => ToMoveList.parse(await staffApi(TO_MOVE_API)) });
-  const about = useAbout(q.data?.lines ?? []);
-  const [ticked, setTicked] = React.useState<Set<string>>(new Set()), [date, setDate] = React.useState(todayOfServer());
+  const [ticked, setTicked] = React.useState<Set<string>>(new Set()), [date, setDate] = React.useState(defaultDay);
   const [dateError, setDateError] = React.useState<string | null>(null), [tickError, setTickError] = React.useState<string | null>(null);
   const [problem, setProblem] = React.useState<string | null>(null), [ask, setAsk] = React.useState<{ words: string; queue: Batch[] } | null>(null);
   const [done, setDone] = React.useState<Done[]>([]), [busy, setBusy] = React.useState(false), sending = React.useRef(false);
@@ -127,10 +119,10 @@ function Body() {
   }
   if (!q.data) return <div className="flex flex-col gap-4">{header}<Loading label="Loading the list" rows={3} /></div>;
 
-  const lines = q.data.lines, present = new Set(lines.map((l) => l.sourceEntryId)), mine = [...ticked].filter((t) => present.has(t));
+  const lines = q.data.lines, present = new Set(lines.map(lineKey)), mine = [...ticked].filter((t) => present.has(t));
   const currencies = [...new Set(lines.map((l) => l.currency))];
-  const toggle = (id: string, on: boolean) => { setTicked((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; }); setTickError(null); setAsk(null); };
-  const allIn = (cur: string, on: boolean) => { setTicked((s) => { const n = new Set(s); for (const l of lines) if (l.currency === cur) { if (on) n.add(l.sourceEntryId); else n.delete(l.sourceEntryId); } return n; }); setTickError(null); setAsk(null); };
+  const toggle = (k: string, on: boolean) => { setTicked((s) => { const n = new Set(s); if (on) n.add(k); else n.delete(k); return n; }); setTickError(null); setAsk(null); };
+  const allIn = (cur: string, on: boolean) => { setTicked((s) => { const n = new Set(s); for (const l of lines) if (l.currency === cur) { if (on) n.add(lineKey(l)); else n.delete(lineKey(l)); } return n; }); setTickError(null); setAsk(null); };
 
   /** Sends the batches in turn; the first one acknowledged when the person answered "Move anyway". */
   const send = async (queue: Batch[], acknowledged = false) => {
@@ -141,9 +133,9 @@ function Body() {
       for (let i = 0; i < queue.length; i++) {
         const b = queue[i];
         try {
-          const r = Recorded.parse(await staffApi(`${TO_MOVE_API}/batches`, { method: "POST", json: { currency: b.currency, direction: b.direction, transferDate: date, lines: b.lines, ...(acknowledged && i === 0 ? { unclearedAcknowledged: true } : {}) } }));
+          const r = Recorded.parse(await staffApi(`${TO_MOVE_API}/batches`, { method: "POST", json: { currency: b.currency, direction: b.direction, transferDate: date, lines: b.lines.map(({ sourceEntryId, amountMinor }) => ({ sourceEntryId, amountMinor })), ...(acknowledged && i === 0 ? { unclearedAcknowledged: true } : {}) } }));
           recorded.push({ ...r, lines: b.lines.length });
-          setTicked((s) => { const n = new Set(s); for (const l of b.lines) n.delete(l.sourceEntryId); return n; });
+          setTicked((s) => { const n = new Set(s); for (const l of b.lines) n.delete(l.key); return n; });
         } catch (x) {
           const what = `${money(b.lines.reduce((s, l) => s + l.amountMinor, 0), b.currency)}, ${directionWord(b.direction).toLowerCase()}`;
           if (x instanceof StaffApiError && x.problem.code === "UNCLEARED") { setAsk({ words: x.message, queue: queue.slice(i) }); break; }
@@ -160,9 +152,15 @@ function Body() {
       await qc.invalidateQueries({ queryKey: ["fo", "money"] });
     }
   };
+  /** "Move anyway": only the lines still listed and still ticked (review N1: the list may have changed while it asked). */
+  const confirm = (queue: Batch[]) => {
+    const left = queue.map((b) => ({ ...b, lines: b.lines.filter((l) => present.has(l.key) && ticked.has(l.key)) }));
+    if (!left[0]?.lines.length) { setAsk(null); setProblem("The lines asked about are no longer on the list or no longer ticked. Nothing was saved."); return; }
+    void send(left.filter((b) => b.lines.length), true);
+  };
   const submit = () => {
-    const chosen = lines.filter((l) => ticked.has(l.sourceEntryId));
-    const dErr = !date ? "Enter the date the bank transfer was made." : date > todayOfServer() ? "A move is recorded once the bank transfer is made: the date can't be in the future." : null;
+    const chosen = lines.filter((l) => ticked.has(lineKey(l)));
+    const dErr = !date ? "Enter the date the bank transfer was made." : date > latestDay() ? "A move is recorded once the bank transfer is made: the date can't be in the future." : null;
     const tErr = chosen.length ? null : "Tick at least one line you moved.";
     setDateError(dErr); setTickError(tErr); setProblem(null); setAsk(null);
     if (dErr || tErr) { requestAnimationFrame(() => document.querySelector<HTMLElement>(dErr ? "[data-tomove-date]" : "[data-move-line] input")?.focus()); return; }
@@ -185,10 +183,10 @@ function Body() {
       {problem ? <div ref={problemBox} tabIndex={-1} className="outline-none"><Notice tone="danger" title="Not recorded"><span data-tomove-problem>{problem}</span></Notice></div> : null}
       {ask ? (
         <div ref={askBox} tabIndex={-1} className="outline-none" data-tomove-ask>
-          <Notice tone="warn" title="A cheque has not cleared yet">
+          <Notice tone="warn" title={askHeading(ask.words)}>
             <span className="flex flex-col gap-3"><span>{ask.words}</span>
               <span className="flex flex-wrap gap-2">
-                <Button type="button" busy={busy} onClick={() => void send(ask.queue, true)} data-tomove-confirm>Move anyway</Button>
+                <Button type="button" busy={busy} onClick={() => void confirm(ask.queue)} data-tomove-confirm>Move anyway</Button>
                 <Button type="button" variant="ghost" onClick={() => setAsk(null)} data-tomove-back>Change the ticks</Button>
               </span>
             </span>
@@ -208,7 +206,7 @@ function Body() {
                 <p className="text-sm" data-tomove-totals>{totalsOf(cur).map((t, i) => <React.Fragment key={t.direction}>{i ? " · " : null}<span data-tomove-total={t.direction}>{directionWord(t.direction)}: <strong className="tabular-nums">{money(t.openMinor, t.currency)}</strong></span></React.Fragment>)}</p>
                 {(["TRUST_TO_OPERATING", "OPERATING_TO_TRUST"] as Direction[]).map((d) => {
                   const these = curLines.filter((l) => l.direction === d);
-                  return these.length ? <div key={d} className="flex flex-col gap-2"><h3 className="text-sm font-medium text-text-muted">{directionWord(d)}</h3><Lines lines={these} about={about} ticked={ticked} toggle={toggle} /></div> : null;
+                  return these.length ? <div key={d} className="flex flex-col gap-2"><h3 className="text-sm font-medium text-text-muted">{directionWord(d)}</h3><Lines lines={these} ticked={ticked} toggle={toggle} /></div> : null;
                 })}
               </section>
             );
@@ -216,7 +214,7 @@ function Body() {
           {tickError ? <p className="text-sm text-text-danger" role="alert" data-tomove-tick-error>{tickError}</p> : null}
           <div className="flex flex-wrap items-end gap-3">
             <Field label="Bank transfer date" error={dateError} className="max-w-xs">
-              <Input type="date" value={date} max={todayOfServer()} onChange={(e) => { setDate(e.target.value); setDateError(null); setAsk(null); }} data-tomove-date />
+              <Input type="date" value={date} max={latestDay()} onChange={(e) => { setDate(e.target.value); setDateError(null); setAsk(null); }} data-tomove-date />
             </Field>
             <Button type="submit" busy={busy} disabled={!!ask} data-tomove-save>I moved these</Button>
             <span className="pb-2 text-sm text-text-muted">{mine.length} line{mine.length === 1 ? "" : "s"} ticked</span>
