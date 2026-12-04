@@ -97,3 +97,13 @@ Reviewer: Approve 5bc6171c7e4d0fa514d0350b14c87d75aaafaf91
 (diff-only review since 29243293b0 in `screens/AUD-1c/review-head-5bc6171c7.md`: 0 Important, 0 Nit; commits after it are records only.)
 
 Hand-over: branch claude/great-cori-8gpc5b, migration re-stamped to 20261204190000 after main's newest, suites green, Reviewer: Approve 5bc6171c7e, next step: Lead 18 posts these lines on #4768, marks ready and labels; if main gains a newer migration before the merge, re-stamp again; must merge by 13:00 IST 6 Dec. Head: the commit that adds this line.
+
+## 8. Merge of main for the 24-part plan (5 Dec, Lead 21's comment)
+
+As Lead 21 asked (P-270 exception: #5005 moved pr-suites to 24 parts; the re-run of run 47350345783 kept the old 12-part plan and parts 1 and 11 timed out): `git merge --no-edit origin/main` → 2a5f3be38d8b84c74a9dce9909b64488d2de17ab, clean (`git show --cc` no hunks), pushed. Nothing else changed: `git diff 5bc6171c7e 2a5f3be38` on this PR's files is empty; our migration `20261204190000_audit__aud1c_chain_check` is still after main's newest (`20261204090000_shared__pf114_banner`); `migration-check.py --base origin/main` 0 reported.
+
+Reviewer: Approve 2a5f3be38d8b84c74a9dce9909b64488d2de17ab
+
+(diff-only re-read since 5bc6171c7e in `screens/AUD-1c/review-head-2a5f3be38.md`: merge and records only, 0 Important, 0 Nit; the commit that adds this section is records only.)
+
+Hand-over: branch claude/great-cori-8gpc5b, main merged so a fresh run plans 24 parts, Reviewer: Approve 2a5f3be38 (merge of main only), next step: Lead 21 posts this line on #4768 and lets the fresh pr-suites run on the new head (a new run, not a re-run of 47350345783); must merge by 13:00 IST 6 Dec. New head: the commit that adds this section (records only after 2a5f3be38).
