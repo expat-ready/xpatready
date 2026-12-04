@@ -1,6 +1,6 @@
 Title: FO-7m: the monthly trust check (R1.58, AG-6-74)
 
-Migration: one new table, `money_monthly_check`, in its own area file `prisma/schema/client-money-checks.prisma` (P-600), folder `20261204070000_shared__fo7m_monthly_check` (named `shared` until `.mergify.yml` gives the new file a slot). Add-only; rollback note in the migration's header.
+Migration: one new table, `money_monthly_check`, in its own area file `prisma/schema/client-money-checks.prisma` (P-600), folder `20261204180000_shared__fo7m_monthly_check` (named `shared` until `.mergify.yml` gives the new file a slot). Add-only; rollback note in the migration's header.
 
 ## What and why
 R1.58 (trust) needs **FO-7m, the monthly trust check (AG-6-74)**: the whole row, as Lead 14's brief asks (steps (1)-(5)).

@@ -6,7 +6,7 @@
 //   (3) Expected = balances + waiting − fees − in transit. Difference = typed − expected.
 //   (4) A non-zero difference needs a note; nothing is ever blocked (AG-6 Rule 7).
 //   (5) The history is readable and exported (a CSV of the saved checks).
-// * The parts are the database's (money_monthly_parts, migration 20261204070000_shared__fo7m_monthly_check): the read and
+// * The parts are the database's (money_monthly_parts, migration 20261204180000_shared__fo7m_monthly_check): the read and
 //   the save use the one function, and the save trigger replaces anything sent for a computed part, so the screen, the
 //   route and the history can never disagree. "At that date" (Lead 61's ruling 7): entries count when created before the
 //   end of the statement date in the firm's zone (platform.time_zone); that cut-off is stored with the check (as_of).

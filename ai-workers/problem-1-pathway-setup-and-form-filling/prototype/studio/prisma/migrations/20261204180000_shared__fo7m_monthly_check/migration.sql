@@ -19,7 +19,7 @@
 -- Rollback: DROP TABLE "money_monthly_check"; DROP FUNCTION money_monthly_check_write(), money_monthly_parts(uuid,
 --   "MoneyCurrency", date, timestamptz), money_monthly_fees(uuid, "MoneyCurrency", timestamptz), money_monthly_moved(uuid,
 --   uuid, "MoneyMoveDirection", date, timestamptz), money_monthly_owed(uuid, uuid, date, timestamptz),
---   money_monthly_as_of(date, text); DELETE FROM _prisma_migrations WHERE migration_name = '20261204070000_shared__fo7m_monthly_check'.
+--   money_monthly_as_of(date, text); DELETE FROM _prisma_migrations WHERE migration_name = '20261204180000_shared__fo7m_monthly_check'.
 
 -- CreateTable
 CREATE TABLE "money_monthly_check" (
