@@ -73,3 +73,5 @@ Card unchanged: web/src/MODULE.md itself (row file `MODULE.rows/PF-29f.md` updat
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJqVk5cMVS4rpmUJLka
+
+Hand-over (branch claude/bold-lovelace-cdm5l8): p5b built, reviewer Approve at 05456fa82 (round 2), check_tk8 9/9, j_75 12/12, body passes pr-body-check; the branch also holds p4 (#4799) and p5a (#4815) by merges and main up to 44ad507fb; next step: after #4799 and #4815 merge, merge origin/main into this branch, re-run check_tk8 and walk.mjs j_75, open the draft PR with this body (title "screens: R1.75 p5b (PF-29f) — Deactivate hands over the leaver's open tasks (BR-13), journey j_75"; drop this line), post the Reviewer line (a pure-merge/delta review since 05456fa82), mark ready, j_75 must pass in pr-suites; head 988e47d96c2fe7013be1eab1343d00eb8d88468c
