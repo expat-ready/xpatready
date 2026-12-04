@@ -11,7 +11,9 @@ export type Action = "EDIT" | "ISSUE" | "SEND" | "RECORD_PAYMENT" | "PAY_FROM_TR
 export type ActionFacts = { status: StatusWord; keys: readonly string[]; startedByCaller: boolean; creditableMinor: number;
   /** FO-7s3b part 1b: what Pay from trust could take now from the Bill-to's own money on the invoice's case (money-out.ts's
    *  `trustAvailable`); 0 or absent while trust does not show. */
-  trustAvailableMinor?: number };
+  trustAvailableMinor?: number;
+  /** FO-7s3b part 3 (AG-6-68 r4): the most another payer holds for it on the invoice's case (a deliberate pick); 0 or absent otherwise. */
+  trustOtherMinor?: number };
 
 const OWING: readonly StatusWord[] = ["Open", "Overdue", "Part paid"];
 type Row = { action: Action; when: (f: ActionFacts) => boolean };
@@ -23,8 +25,9 @@ export const ACTIONS: readonly Row[] = [
   { action: "EDIT", when: (f) => f.status === "Draft" && has(f, "agent/invoice:create") && (f.startedByCaller || has(f, "agent/invoice:edit")) },
   { action: "ISSUE", when: (f) => f.status === "Draft" && has(f, "agent/invoice:issue") },
   { action: "RECORD_PAYMENT", when: (f) => OWING.includes(f.status) && has(f, "agent/payment:record") },
-  // FO-7s3b part 1b (AG-6-68 r1, r3; P-603): an owing invoice, the route's key, and the Bill-to holding money for it now
-  { action: "PAY_FROM_TRUST", when: (f) => OWING.includes(f.status) && has(f, "agent/invoice:issue") && (f.trustAvailableMinor ?? 0) > 0 },
+  // FO-7s3b part 1b (AG-6-68 r1, r3; P-603): an owing invoice, the route's key, and the Bill-to holding money for it now;
+  // part 3 (r4): or another payer holding money on its case, offered only as a deliberate pick inside the panel
+  { action: "PAY_FROM_TRUST", when: (f) => OWING.includes(f.status) && has(f, "agent/invoice:issue") && ((f.trustAvailableMinor ?? 0) > 0 || (f.trustOtherMinor ?? 0) > 0) },
   { action: "SEND", when: (f) => OWING.includes(f.status) && has(f, "agent/invoice:issue") },
   // FO-7b's credit route: any issued invoice but a written-off one, while something is creditable (creditableMinor: not yet
   // credited or written off, less what was paid from trust, which FO-7b refuses as TRUST_PAID). Paid and Refunded included.
