@@ -62,3 +62,9 @@ Each runner's `.env` and `.path` are copies of the first one's. Stop or start on
 
 ## Merge queue (P-201, 31 Oct 2026)
 Mergify (GitHub app, free plan) on this repository only, configured by `.mergify.yml` at the repository root: approved PRs (label `review: approved`) are batched up to 4, checked once on a batch PR from `mergify/merge-queue/...`, and merged together. `automerge.yml` runs only by hand as a fallback. To pause the queue, remove the app from the repository (GitHub › Settings › GitHub Apps).
+
+## Mac secrets: where pasted keys go (Lead 12, 4 Dec 2026; settles "Lead to confirm" in `design/founder-unblocks-2026-11-30.md`)
+macOS Keychain, with no file anywhere (option (a)). The founder pastes a key into a hidden Terminal prompt: `security add-generic-password -s <NAME> -a "$USER" -w`. The prompt asks for the value, and it never shows on screen or in history. The shell that starts a copy reads it into the environment: `export <NAME>="$(security find-generic-password -s <NAME> -w)"`. It never goes into the repository or an env file (`deploy/RUNBOOK-secrets.md` §6).
+
+Names used, the same as the cloud secret's last segment:
+- `PLATFORM_BOLDSIGN_API_KEY`: the BoldSign sandbox key "expatready-staging", for FO-6v's Mac check.
