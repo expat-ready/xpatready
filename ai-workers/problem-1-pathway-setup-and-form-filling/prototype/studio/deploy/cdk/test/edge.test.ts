@@ -184,11 +184,14 @@ test("PF-8cf modes: the task's PLATFORM_ADDRESS_SUFFIX is the distribution's Dom
 // --- nothing else moves: the domain-mode and F3 templates hash exactly as on main 1bf66ab66 / ea7fa8297 (before this row)
 // R1.43 part 0 re-stamped xr-staging (both modes): its diff against main fb3168220 is only the Google pair (the client id,
 // the secret read by name from xr/staging/PLATFORM_GOOGLE_CLIENT_SECRET, and its read grant); production and the copies are unchanged.
+// AUD-2c re-stamped both home stacks (both modes): against main 44ad507fb only the archive's key, alias, bucket and bucket
+// policy are added, the access-log policy gains its log-delivery line, and production's task role and task definition
+// gain the archive grants and its two settings; the copies are unchanged.
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(t)).digest("hex");
 const BEFORE = {
   domain: { "xr-staging-copy": "a2e50d99163cc6fdc94b58606dcfcd48d0b32e0bfea2a3233229269dbea01f74", "xr-production-copy": "312760d08969b7f527e0d2a47f54e7d70a079f6b0316eb15e4428e44c204106b",
-    "xr-staging": "ad8b1eadfbc3828ca11197b097c929b6e1ce89f9514a093ec45fba2c2dce8f33", "xr-production": "97b529c84b404de5ca51b291fdceae2b6ea683290fac6ee3ff868f0f50eb45f5" },
-  f3: { "xr-staging": "da26a4c492162e212118e87ab0239e7bdf586dfff3a6c603c9fd4a9f5824f496", "xr-production": "97b529c84b404de5ca51b291fdceae2b6ea683290fac6ee3ff868f0f50eb45f5" },
+    "xr-staging": "17e8f2015c90341c32b6a78b2cdf0cfb32ad342c203f4d99bc03febdad958d6c", "xr-production": "1135223798e3277dd27e9e412746d90355f8dc352aca4b0ce1617fea2a08f65a" },
+  f3: { "xr-staging": "145165a74311a5c078684a5286505c68739f2c27e43724c14189cd3356e907ab", "xr-production": "1135223798e3277dd27e9e412746d90355f8dc352aca4b0ce1617fea2a08f65a" },
 };
 test("PF-8cf nothing else moves: the four domain-mode templates and F3's staging and production hash identical to before this row", () => {
   for (const s of allStacks(buildApp().app)) assert.equal(sha(s.template), BEFORE.domain[s.name as keyof typeof BEFORE.domain], s.name);

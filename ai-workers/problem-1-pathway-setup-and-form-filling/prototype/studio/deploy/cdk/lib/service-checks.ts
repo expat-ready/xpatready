@@ -3,7 +3,7 @@
 import type { Template } from "./checks.ts";
 import { CERT_ARN_PATTERN, CHALLENGE_MINUTES, NO_DOMAIN, SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
 import { DISTRIBUTION_ID, EDGE, HSTS_SECONDS, LB_IDLE_SECONDS, ORIGIN_HEADER, ORIGIN_KEEPALIVE_SECONDS, ORIGIN_READ_SECONDS, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK } from "./edge.ts";
-import { edgeLogBuckets } from "./checks.ts";
+import { edgeLogBuckets, lockedBuckets } from "./checks.ts";
 export { SIGN_IN_ACTIONS };
 
 type Res = { Type: string; Properties?: Record<string, unknown> };
@@ -410,10 +410,15 @@ export function filesTaskFindings(t: Template, region = "ca-central-1"): string[
   const reaching: [string, string, unknown][] = [];   // [where, role, document]
   for (const [id, p] of [...all(t, "AWS::IAM::Policy"), ...all(t, "AWS::IAM::ManagedPolicy")]) for (const r of arr(p.Properties?.Roles)) { const rid = refId(r); if (rid && taskRoles.has(rid)) reaching.push([id, rid, g(p.Properties, "PolicyDocument")]); }
   for (const rid of taskRoles) for (const ip of arr(g(t.Resources?.[rid], "Properties", "Policies"))) reaching.push([`${rid} inline`, rid, g(ip, "PolicyDocument")]);
+  const archive = new Set([...lockedBuckets(t)].flatMap((b) => [b, refId(g(arr(g(t.Resources?.[b]?.Properties, "BucketEncryption", "ServerSideEncryptionConfiguration"))[0], "ServerSideEncryptionByDefault", "KMSMasterKeyID")) ?? ""]).filter(Boolean));
+  const named = (v: unknown): string[] => Array.isArray(v) ? v.flatMap(named) : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => (k === "Fn::GetAtt" || k === "Ref") ? [String(arr(x)[0])] : named(x)) : [];
+  const archiveOnly = (st: Record<string, unknown>) => { const n = named(st.Resource); return n.length > 0 && n.every((x) => archive.has(x)) && !arr(st.Resource).includes("*"); };
   const got: string[] = [];
   for (const [where, rid, doc] of reaching) for (const st of arr(g(doc, "Statement")) as Record<string, unknown>[]) {
     const acts = arr(Array.isArray(st.Action) ? st.Action : [st.Action]).map(String);
     if (!acts.some((a) => /^(s3|kms|\*)/i.test(a))) continue;
+    // AUD-2c: a statement naming only the locked archive bucket or its key is judged by audit-archive.ts archiveTaskFindings
+    if (archiveOnly(st)) continue;
     if (rid !== role) { out.push(`${where}: task role ${rid} is granted ${json(st.Action)}: only the service's task role may use the files bucket or the data key`); continue; }
     got.push(norm(st));
     if (!want.includes(norm(st))) out.push(`${where}: the task role's grant ${json(st).slice(0, 160)} is not one of the files grants`);

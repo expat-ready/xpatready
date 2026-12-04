@@ -10,6 +10,7 @@ import type { Construct } from "constructs";
 import { backupPlan } from "./backup.ts";
 import { ABORT_UPLOAD_DAYS, ACCESS_LOG_DAYS } from "./checks.ts";
 import { Observability } from "./observability.ts";
+import { AuditArchive } from "./audit-archive.ts"; // AUD-2c
 
 import { AppService, NO_DOMAIN } from "./service.ts"; // PF-8b
 export const HOME_REGION = "ca-central-1";
@@ -25,7 +26,8 @@ export class EstateStack extends Stack {
   readonly database: rds.DatabaseInstance;
   readonly service: AppService;
   readonly buckets: Record<(typeof BUCKETS)[number], s3.Bucket>;
-  readonly observability: Observability; // PF-23c: the app's log group (PF-8b's task logs here), filters and alarms
+  readonly observability: Observability;
+  readonly archive: AuditArchive; // AUD-2c: the audit archive, Object Lock in compliance mode // PF-23c: the app's log group (PF-8b's task logs here), filters and alarms
 
   constructor(scope: Construct, id: string, props: EstateProps) {
     // The region is fixed here, never taken from the caller's environment: a stray AWS_REGION cannot move the estate.
@@ -116,6 +118,10 @@ export class EstateStack extends Stack {
       return b;
     };
     this.buckets = { documents: bucket("documents"), exports: bucket("exports"), imports: bucket("imports") };
+    // AUD-2c: the audit archive (lib/audit-archive.ts): production locks 7 years, staging 1 day (Lead 61). Wired into the
+    // service in production only: PF-11c's close puts with a 7-year keep-until date of its own, which a staging bucket
+    // would honour; staging is wired once AUD-2 caps that date outside production (question for the tech lead in the PR).
+    this.archive = new AuditArchive(this, "AuditArchive", { stage: props.stage, accessLogs });
 
     // PF-8b: the app service, its secrets, mail, firm addresses and sign-in pools (lib/service.ts). PF-8b F3: `-c
     // xr:domain=none` means staging has no domain while production keeps its default (the app synthesizes both stacks).
@@ -132,6 +138,7 @@ export class EstateStack extends Stack {
       edge, cfPrefixList: this.node.tryGetContext("xr:cfPrefixList"),
       serviceTasks: props.stage === "production" ? undefined : this.node.tryGetContext("xr:serviceTasks"),
       files: this.buckets.documents, // PF-F1c: the cloud FilesPort's bucket (PLATFORM_FILES=s3)
+      archive: production ? this.archive : undefined, // AUD-2c
     });
 
     // PF-8rc: the daily AWS Backup plan over the database and every bucket, copied to ca-west-1 (lib/backup.ts)
