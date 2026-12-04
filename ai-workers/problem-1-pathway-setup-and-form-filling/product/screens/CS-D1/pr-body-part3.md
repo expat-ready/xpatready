@@ -49,3 +49,5 @@ Cards: frozen lines untouched; this row's items in `api/src/MODULE.cases.rows/CS
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJpo2NGzaG9LQEWvHEB
+
+Hand-over: CS-D1 part 3 fixed for the merge queue's C6.4 red (gate-b.mjs passes a pack's start settings; C6.4-screen signs the officer in; check-gate-b 236/236, gate B on the checkpoint C6.4-screen 17/17 and C6.4 30/30; diff review Approve 35cae1916c1142b1bbc6615b4c25f5d3140572b5, 0 Important, 1 Nit: key denylist, not allowlist; this commit adds only this line), Claude Approvals blocks on rule 4 (gate-b.mjs is person-merged); next step: the tech lead picks A (founder merges #4841 by hand after a Reviewer: Approve line on the head below and green ci and pr-suites) or B (split gate-b.mjs into its own founder-merged PR first), head 35cae1916c1142b1bbc6615b4c25f5d3140572b5
