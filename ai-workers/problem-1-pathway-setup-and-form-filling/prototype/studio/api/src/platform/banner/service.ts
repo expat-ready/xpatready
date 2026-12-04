@@ -13,7 +13,7 @@ import { HttpException, Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { Db } from "../../core.ts";
 import { firmScope } from "../firm-scope.ts";
-import { FIELD_ERROR_STATUS, fieldsOf, idParam } from "../http/input.ts";
+import { FIELD_ERROR_STATUS, fieldsOf } from "../http/input.ts";
 import { forbidden, problem, unauthorized, type StaffContext } from "../identity/keys.ts";
 import { PlatformClock } from "../identity/port.ts";
 import { lineText } from "../system-identity/guard.ts";
@@ -21,7 +21,7 @@ import type { SystemStaffContext } from "../system-identity/keys.ts";
 import { SystemIdentity } from "../system-identity/service.ts";
 import type { CallLine } from "../system-identity/staff.ts";
 import {
-  EditBody, END_MAX_DAYS, EndBody, OVERLAP_WORDS, PLATFORM_CONFIG_MANAGE, PLATFORM_CONFIG_VIEW, PublishBody,
+  EditBody, END_MAX_DAYS, EndBody, OVERLAP_WORDS, TIME_WORDS, PLATFORM_CONFIG_MANAGE, PLATFORM_CONFIG_VIEW, PublishBody,
   type BannerList, type BannerStatus, type FirmBannerAnswer, type Severity, type StaffBannerView,
 } from "./contract.ts";
 
@@ -29,6 +29,9 @@ type Tx = Prisma.TransactionClient;
 type Row = { id: string; version: number; messageEn: string; messageFr: string; severity: string; dismissible: boolean; startAt: Date; endAt: Date;
   createdBy: string; createdByName: string; createdAt: Date; endedAt: Date | null; endedByName: string | null };
 const DAY = 86_400_000;
+/** Sample: how many scheduled and how many earlier banners the console's list answers. */
+const LIST_MAX = 200;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const statusOf = (r: Pick<Row, "startAt" | "endAt" | "endedAt">, now: number): BannerStatus => r.endedAt || r.endAt.getTime() <= now ? "ended" : r.startAt.getTime() > now ? "scheduled" : "current";
 const view = (r: Row, now: number): StaffBannerView => ({ id: r.id, version: r.version, messageEn: r.messageEn, messageFr: r.messageFr, severity: r.severity as Severity, dismissible: r.dismissible,
   startAt: r.startAt.toISOString(), endAt: r.endAt.toISOString(), status: statusOf(r, now), createdBy: r.createdBy, createdByName: r.createdByName, createdAt: r.createdAt.toISOString(),
@@ -39,13 +42,22 @@ const facts = (r: Row) => ({ id: r.id, version: r.version, messageEn: r.messageE
 const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getResponse() as { code?: unknown })?.code ?? `HTTP_${e.getStatus()}`) : "ERROR";
 const isOverlapError = (e: unknown) => e instanceof Error && /plat_banner_one_at_a_time|23P01|exclusion constraint/.test(`${(e as { code?: unknown }).code ?? ""} ${e.message}`);
 
-/** A message left out (or not text) is named in the words a person needs, not the type's (zod's own "must be text"). */
-const MESSAGE_WORDS = { messageEn: "Write the English message.", messageFr: "Write the French message." } as const;
+/** The contract's own words for a field fieldsOf names in its generic ones (breaker n1): a message left out, not text or
+ *  blank; a time not in the agreed form; a version that is not one. A message's other rules (its length, ordinary text)
+ *  keep their own words. */
+const FIELD_WORDS: Record<string, string> = { messageEn: "Write the English message.", messageFr: "Write the French message.",
+  startAt: `The start: ${TIME_WORDS}`, endAt: `The end: ${TIME_WORDS}`, expectedVersion: "The version you saw (expectedVersion)." };
 function fieldsIn(error: Parameters<typeof fieldsOf>[0], input: unknown): Record<string, string> {
   const fields = fieldsOf(error), given = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  for (const k of Object.keys(MESSAGE_WORDS) as (keyof typeof MESSAGE_WORDS)[]) if (fields[k] && typeof given[k] !== "string") fields[k] = MESSAGE_WORDS[k];
+  for (const k of Object.keys(FIELD_WORDS)) {
+    if (!fields[k]) continue;
+    const v = given[k], isMessage = k.startsWith("message");
+    if (!isMessage || typeof v !== "string" || v.trim() === "") fields[k] = FIELD_WORDS[k];
+  }
   return fields;
 }
+/** The name kept with a banner and its audit line: at most 200 characters, the database's limit (breaker m1). */
+const nameOf = (name: string) => [...name].slice(0, 200).join("").trim() || "ExpatReady staff";
 
 /** One 422 naming every field that needs a change, nothing written. */
 function refuseFields(fields: Record<string, string>): never {
@@ -67,10 +79,15 @@ export class BannerConsole {
   /** GET /api/system/banners: the current banner, the scheduled ones (soonest first), the earlier ones (newest first). */
   async list(c: Pick<SystemStaffContext, "keys">): Promise<BannerList> {
     if (!c.keys.includes(PLATFORM_CONFIG_VIEW) && !c.keys.includes(PLATFORM_CONFIG_MANAGE)) forbidden(`Your roles do not include the permission this needs (${PLATFORM_CONFIG_VIEW}).`, "MISSING_PERMISSION");
-    const now = this.clock.now();
-    const rows = (await this.db.platBanner.findMany({ orderBy: { startAt: "desc" }, take: 200 })).map((r) => view(r, now));   // 200: Sample, the page's history
-    return { current: rows.find((r) => r.status === "current") ?? null, scheduled: rows.filter((r) => r.status === "scheduled").reverse(),
-      history: rows.filter((r) => r.status === "ended"), canChange: c.keys.includes(PLATFORM_CONFIG_MANAGE) };
+    const now = this.clock.now(), at = new Date(now);
+    // Three reads, so a long list of one kind never hides another (breaker m2): the current one, the scheduled ones
+    // (soonest first) and the earlier ones (newest first), LIST_MAX each (Sample).
+    const [current, scheduled, history] = await Promise.all([
+      this.db.platBanner.findFirst({ where: { endedAt: null, startAt: { lte: at }, endAt: { gt: at } } }),
+      this.db.platBanner.findMany({ where: { endedAt: null, startAt: { gt: at } }, orderBy: { startAt: "asc" }, take: LIST_MAX }),
+      this.db.platBanner.findMany({ where: { OR: [{ endedAt: { not: null } }, { endAt: { lte: at } }] }, orderBy: [{ startAt: "desc" }, { createdAt: "desc" }], take: LIST_MAX }),
+    ]);
+    return { current: current ? view(current, now) : null, scheduled: scheduled.map((r) => view(r, now)), history: history.map((r) => view(r, now)), canChange: c.keys.includes(PLATFORM_CONFIG_MANAGE) };
   }
 
   /** POST /api/system/banners: a new banner. A start in the past means "starts now". */
@@ -84,7 +101,7 @@ export class BannerConsole {
       if (Object.keys(fields).length) refuseFields(fields);
       await this.noOverlap(tx, null, start, end);
       const row = await tx.platBanner.create({ data: { messageEn: d.messageEn, messageFr: d.messageFr, severity: d.severity, dismissible: d.dismissible,
-        startAt: new Date(start), endAt: new Date(end), createdBy: `staff:${actor.staffId}`, createdByName: actor.name } });
+        startAt: new Date(start), endAt: new Date(end), createdBy: `staff:${actor.staffId}`, createdByName: nameOf(actor.name) } });
       return { before: null, row };
     });
   }
@@ -119,7 +136,7 @@ export class BannerConsole {
       if (!b.success) refuseFields(fieldsIn(b.error, input));
       this.changeable(cur!, now, b.data!.expectedVersion);
       const at = new Date(Math.max(now, cur!.startAt.getTime()));
-      const row = await tx.platBanner.update({ where: { id: cur!.id }, data: { endAt: at, endedAt: new Date(now), endedByName: actor.name, version: cur!.version + 1 } });
+      const row = await tx.platBanner.update({ where: { id: cur!.id }, data: { endAt: at, endedAt: new Date(now), endedByName: nameOf(actor.name), version: cur!.version + 1 } });
       return { before: cur!, row };
     });
   }
@@ -130,17 +147,20 @@ export class BannerConsole {
     if (seen !== cur.version) problem(409, "Changed since you opened it", `This banner is now at version ${cur.version} (you saw version ${seen}). Look at it again and try again. Nothing was saved.`, { code: "STALE_VERSION", current: view(cur, now) });
   }
 
-  /** One banner at a time (SA-12 §3.8, Q17 closed): a window overlapping another banner's is refused until that one ends. */
+  /** One banner at a time (SA-12 §3.8, Q17 closed): a window overlapping another banner's is refused until that one ends.
+   *  The database's own range test (the exclusion's), so an ended banner's empty window overlaps nothing (breaker M1). */
   private async noOverlap(tx: Tx, self: string | null, start: number, end: number) {
-    const other = await tx.platBanner.findFirst({ where: { startAt: { lt: new Date(end) }, endAt: { gt: new Date(start) }, ...(self ? { id: { not: self } } : {}) }, orderBy: { startAt: "asc" } });
-    if (other) overlap(other);
+    const [other] = await tx.$queryRaw<{ id: string; start_at: Date; end_at: Date }[]>`select id::text, start_at, end_at from plat_banner
+      where tstzrange(start_at, end_at) && tstzrange(${new Date(start)}::timestamptz, ${new Date(end)}::timestamptz) and id::text is distinct from ${self} order by start_at limit 1`;
+    if (other) overlap({ id: other.id, startAt: other.start_at, endAt: other.end_at });
   }
 
   /** One change: the lock, the actor again, the change and its ALLOWED line; or one REFUSED line. */
   private async write(actor: SystemStaffContext, line: CallLine, id: string | null, decide: (tx: Tx, now: number, current: Row | null) => Promise<{ before: Row | null; row: Row }>) {
     try {
       return await this.db.$transaction(async (tx) => {
-        const bannerId = id === null ? null : idParam(id, "banner");
+        // One code and our own words for a malformed id and a missing one (breaker n4).
+        const bannerId = id === null ? null : UUID.test(id) ? id.toLowerCase() : problem(404, "Not found", "No such banner.", { code: "BANNER_NOT_FOUND" });
         await tx.$executeRaw`select pg_advisory_xact_lock(hashtext('plat_banner'))`;   // one change of the banners at a time
         const me = await tx.platSystemStaff.findUnique({ where: { id: actor.staffId }, select: { status: true, sessionsEndedAt: true, grants: { where: { endedAt: null }, select: { roleCode: true } } } });
         if (me?.status !== "ACTIVE" || (me.sessionsEndedAt && actor.authTime * 1000 <= me.sessionsEndedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
@@ -163,7 +183,7 @@ export class BannerConsole {
 }
 
 const OVERLAP = (extra: Record<string, unknown>) => [409, "Another banner is active then", `${OVERLAP_WORDS}. End it first (End now), or choose a window that does not overlap it. Nothing was saved.`, { code: "BANNER_OVERLAP", ...extra }] as const;
-function overlap(other: Row): never { const [s, t, d, x] = OVERLAP({ other: { id: other.id, startAt: other.startAt.toISOString(), endAt: other.endAt.toISOString() } }); return problem(s, t, d, x); }
+function overlap(other: Pick<Row, "id" | "startAt" | "endAt">): never { const [s, t, d, x] = OVERLAP({ other: { id: other.id, startAt: other.startAt.toISOString(), endAt: other.endAt.toISOString() } }); return problem(s, t, d, x); }
 /** The database's exclusion caught an overlap the check did not see (a second process): the same 409, in words. */
 function overlapError(): HttpException { try { const [s, t, d, x] = OVERLAP({}); problem(s, t, d, x); } catch (e) { return e as HttpException; } return new HttpException("overlap", 409); }
 
@@ -188,7 +208,8 @@ export class FirmBanner {
 
   /** POST /api/platform/banner/:id/dismiss: this person no longer sees it, on any device. Twice is still dismissed. */
   async dismiss(s: StaffContext, id: unknown) {
-    const bannerId = idParam(id, "banner");
+    if (typeof id !== "string" || !UUID.test(id)) problem(404, "Not found", "This banner is not showing now.", { code: "BANNER_NOT_FOUND" });
+    const bannerId = (id as string).toLowerCase();
     const b = await this.showing();
     if (!b || b.id !== bannerId) problem(404, "Not found", "This banner is not showing now.", { code: "BANNER_NOT_FOUND" });
     if (!b!.dismissible) problem(409, "This banner stays", "This banner cannot be dismissed: it stays until its end.", { code: "BANNER_NOT_DISMISSIBLE" });

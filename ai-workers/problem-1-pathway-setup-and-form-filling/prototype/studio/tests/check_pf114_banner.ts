@@ -201,7 +201,7 @@ try {
     sql(`begin; select set_config('app.firm_id', '${FB}', true); select count(*) from plat_banner_dismissal; commit`, "xr_app").split("\n").includes("0")
     && sql(`begin; select set_config('app.firm_id', '${FA}', true); select count(*) from plat_banner; commit`, "xr_app").split("\n").includes("2")
     && refusedBySql(`begin; select set_config('app.firm_id', '${FA}', true); insert into plat_banner (id, message_en, message_fr, start_at, end_at, created_by, created_by_name) values (gen_random_uuid(), 'x', 'y', '${at(5000)}', '${at(5001)}', 'staff:x', 'X'); commit`, /row-level security/, "xr_app")
-    && sql(`begin; select set_config('app.firm_id', '${FA}', true); update plat_banner set message_en = 'hacked', version = version + 1; commit`, "xr_app").includes("UPDATE 0") !== true
+    && sql(`begin; select set_config('app.firm_id', '${FA}', true); with u as (update plat_banner set message_en = 'hacked', version = version + 1 returning id) select 'changed=' || count(*) from u; commit`, "xr_app").includes("changed=0")
     && sql(`select count(*) from plat_banner where message_en = 'hacked'`) === "0");
   ok("PF-114 fail (history kept): the database refuses deleting a banner or changing who published it",
     refusedBySql(`delete from plat_banner where id = '${B1}'`, /never deleted/) && refusedBySql(`update plat_banner set created_by_name = 'Someone', version = version + 1 where id = '${B1}'`, /never change/));
@@ -243,6 +243,43 @@ try {
     lines("ALLOWED", S) === 4 && lines("ALLOWED", `${S}/:id`) === 1 && lines("ALLOWED", `${S}/:id/end`) === 2
     && Number(sql(`select count(*) from plat_system_audit where outcome = 'ALLOWED' and method <> 'GET' and route like '${S}%' and target ? 'before' and target ? 'after'`)) === 7,
     { all: sql(`select string_agg(route || ' ' || coalesce(target->>'banner', '-'), ' | ') from plat_system_audit where outcome = 'ALLOWED' and route like '${S}%'`), publish: lines("ALLOWED", S), edit: lines("ALLOWED", `${S}/:id`), end: lines("ALLOWED", `${S}/:id/end`) });
+
+  // -------------------------------------------------------------------------------------- round 1 (breaker) regressions
+  const overEmpty = await call(base, "POST", S, { token: ownerT, body: { messageEn: "Covers an ended one.", messageFr: "Couvre un avis terminé.", startAt: at(990), endAt: at(1010) } });
+  ok("PF-114 pass (breaker M1): a window covering the start of a scheduled banner that was ended (its empty window) is accepted → 201, never blocked by it",
+    overEmpty.status === 201, overEmpty.body);
+  const LONG = await staff(`Owner${"n".repeat(240)}`, ["platform-owner"]), longT = await tokenOf(LONG);
+  const longName = await call(base, "POST", S, { token: longT, body: { messageEn: "Long name.", messageFr: "Nom long.", startAt: at(2000), endAt: at(2010) } });
+  ok("PF-114 pass (breaker m1): a Platform Owner whose display name is over 200 characters publishes → 201, the name kept at 200 characters (no 500)",
+    longName.status === 201 && sql(`select char_length(created_by_name) from plat_banner where id = '${longName.body.id}'`) === "200", longName.body);
+  const surrogate = await call(base, "POST", S, { token: ownerT, body: { messageEn: "Hi \ud800 there", messageFr: "Salut.", startAt: at(2100), endAt: at(2110) } });
+  const joined = await call(base, "POST", S, { token: ownerT, body: { messageEn: "Family \u{1F468}\u200D\u{1F469}\u200D\u{1F467} and co\u00ADoperation.", messageFr: "Famille.", startAt: at(2200), endAt: at(2210) } });
+  ok("PF-114 fail/pass (breaker m3, n2): a lone surrogate in a message → 422 naming messageEn (never saved as U+FFFD); an emoji sequence with joiners and a soft hyphen are ordinary text → 201",
+    field422(surrogate, "messageEn") && joined.status === 201, { surrogate: surrogate.body, joined: joined.body });
+  const badTime = await call(base, "POST", S, { token: ownerT, body: { ...good, startAt: "tomorrow", messageEn: "\u00A0\u00A0" } });
+  const badId = await call(base, "PATCH", `${S}/not-a-uuid`, { token: ownerT, body: { messageEn: "x", expectedVersion: 1 } });
+  ok("PF-114 fail (breaker n1, n4): a time not in the agreed form and a message of only no-break spaces are named in the contract's words; a malformed id → 404 BANNER_NOT_FOUND (the same code as a missing one)",
+    badTime.body.fields?.startAt === "The start: a date and time with its zone, such as 2026-12-10T14:00:00Z." && badTime.body.fields?.messageEn === "Write the English message."
+    && badId.status === 404 && badId.body.code === "BANNER_NOT_FOUND", { badTime: badTime.body.fields, badId: badId.body });
+  sql(`insert into plat_banner (id, message_en, message_fr, start_at, end_at, created_by, created_by_name) select gen_random_uuid(), 'Many ' || i, 'Beaucoup ' || i, '${at(3000)}'::timestamptz + i * interval '2 minutes', '${at(3001)}'::timestamptz + i * interval '2 minutes', 'staff:seed', 'Seed' from generate_series(1, 250) i`);
+  const many = await call(base, "GET", S, { token: supportT });
+  ok("PF-114 pass (breaker m2): with 250+ scheduled banners the list still answers the current one and the history (200 scheduled at most, Sample)",
+    many.body.current?.id === warn.body.id && (many.body.scheduled?.length ?? 0) === 200 && (many.body.history?.length ?? 0) >= 3, { current: many.body.current?.id, s: many.body.scheduled?.length, h: many.body.history?.length });
+
+  // Review N3: the database's exclusion, not the service's check, refuses an overlap another writer has not yet committed:
+  // the answer is still the 409 in words, with one REFUSED line.
+  const held = { release: () => {} }, holding = new Promise<void>((r) => { held.release = r; });
+  const inFlight = owner.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(`insert into plat_banner (id, message_en, message_fr, start_at, end_at, created_by, created_by_name) values (gen_random_uuid(), 'Held', 'Retenu', '${at(4000)}', '${at(4010)}', 'staff:held', 'Held')`);
+    await holding;
+  }, { timeout: 20_000 });
+  const refusedHeld = lines("REFUSED", S, OWNER);
+  const blocked = call(base, "POST", S, { token: ownerT, body: { messageEn: "Behind a held one.", messageFr: "Derrière un avis retenu.", startAt: at(4005), endAt: at(4020) } });
+  await new Promise((r) => setTimeout(r, 700));
+  held.release(); await inFlight;
+  const heldAnswer = await blocked;
+  ok("PF-114 fail (review N3): an overlap committed by another writer while this publish waited on it → 409 BANNER_OVERLAP in words from the database's exclusion, one REFUSED line",
+    heldAnswer.status === 409 && heldAnswer.body.code === "BANNER_OVERLAP" && (heldAnswer.body.detail ?? "").includes(OVERLAP_WORDS) && lines("REFUSED", S, OWNER) === refusedHeld + 1, heldAnswer.body);
 
   // ------------------------------------------------------------------------------ the migration and its rollback
   const prior = all.filter((d) => d < NEW);

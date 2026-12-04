@@ -41,10 +41,13 @@ export const BANNER_ROUTES = Object.freeze({
   dismiss: "POST /api/platform/banner/:id/dismiss",
 });
 
-const ODD = /[\p{Cc}\p{Cf}]/u;   // control and invisible format characters (bidi marks, zero-width, BOM)
+// Control and invisible format characters (bidi marks, zero-width, BOM) and lone surrogates (saved as U+FFFD otherwise:
+// breaker m3); the zero-width joiner (emoji sequences) and the soft hyphen are ordinary text (breaker n2).
+const ODD = /(?![\u200D\u00AD])[\p{Cc}\p{Cf}\p{Cs}]/u;
 const message = (lang: string) => z.string({ error: `Write the ${lang} message.` }).trim().min(1, `Write the ${lang} message.`)
   .refine((s) => [...s].length <= MESSAGE_MAX, `At most ${MESSAGE_MAX} characters.`).refine((s) => !ODD.test(s), "Write it as ordinary text.");
-const when = (what: string) => z.iso.datetime({ offset: true, error: `The ${what}: a date and time with its zone, such as 2026-12-10T14:00:00Z.` });
+export const TIME_WORDS = "a date and time with its zone, such as 2026-12-10T14:00:00Z.";
+const when = (what: string) => z.iso.datetime({ offset: true, error: `The ${what}: ${TIME_WORDS}` });
 const REASON = z.string({ error: "A reason is text." }).max(2000).optional();
 /** STANDARDS §1 [M] optimistic concurrency: the version the caller saw; a stale one is 409 STALE_VERSION with the current. */
 const SEEN = z.number({ error: "The version you saw (expectedVersion)." }).int("The version you saw (expectedVersion).").min(1, "The version you saw (expectedVersion).").max(2_147_483_647, "The version you saw (expectedVersion).");

@@ -111,3 +111,13 @@ CREATE POLICY "plat_banner_change_no_firm" ON "plat_banner" FOR UPDATE USING (pl
 ALTER TABLE "plat_banner_dismissal" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "plat_banner_dismissal" FORCE ROW LEVEL SECURITY;
 CREATE POLICY "pf12_firm" ON "plat_banner_dismissal" USING ("firm_id" = platform_session_firm()) WITH CHECK ("firm_id" = platform_session_firm());
+CREATE TRIGGER "0_pf12_firm_first" BEFORE INSERT OR UPDATE ON "plat_banner_dismissal" FOR EACH ROW EXECUTE FUNCTION platform_firm_first('firm_id');
+
+-- PF-12's rule for a firm table's trigger functions: they run as xr_wall_reader (BYPASSRLS, owns no table), search_path
+-- pinned with pg_temp last, so the staff member's firm is read whatever the session's firm. The migration role holds
+-- CREATE on public only for the hand-over (a no-op pair on a superuser cluster).
+GRANT CREATE ON SCHEMA public TO xr_wall_reader;
+ALTER FUNCTION plat_banner_dismissal_check() SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+ALTER FUNCTION plat_banner_dismissal_check() OWNER TO xr_wall_reader;
+REVOKE ALL ON FUNCTION plat_banner_dismissal_check() FROM PUBLIC;
+REVOKE CREATE ON SCHEMA public FROM xr_wall_reader;
