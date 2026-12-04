@@ -256,8 +256,10 @@ try {
   const cpub = await ctx(); await cpub.addInitScript(([k, x]) => sessionStorage.setItem(k, JSON.stringify({ token: x, expiresAt: Date.now() + 3_600_000 })), [SESSION_KEY, tPub] as const);
   const ppub = await pageIn(cpub); await ppub.goto(`${BASE}/system/firms`);
   const noKey = await ppub.locator("[data-firms-error]").innerText({ timeout: 15_000 }).catch(() => "");
-  ok("PF-17 B9 fail (round 2, breaker 5; BR-1): a staff member without system/firm:read reads the API's words, with no search, chips, Retry or empty menu",
-    /system\/firm:read|firm read key/i.test(noKey) && (await ppub.getByRole("searchbox").count()) === 0 && (await ppub.locator("[data-chip]").count()) === 0 && (await ppub.getByRole("button", { name: "Retry" }).count()) === 0 && (await ppub.getByRole("navigation", { name: "Console" }).count()) === 0, noKey);
+  ok("PF-17 B9 fail (round 2, breaker 5; BR-1): a staff member without system/firm:read reads the API's words, with no search, chips, Retry, or Firms in the menu",
+    /system\/firm:read|firm read key/i.test(noKey) && (await ppub.getByRole("searchbox").count()) === 0 && (await ppub.locator("[data-chip]").count()) === 0 && (await ppub.getByRole("button", { name: "Retry" }).count()) === 0
+      // Console routes (Lead 14, 4 Dec): every staff role may now open Security settings (PF-115: `:view` on every role), so the menu is not empty; it never offers Firms.
+      && (await ppub.getByRole("navigation", { name: "Console" }).getByRole("link", { name: "Firms", exact: true }).count()) === 0, noKey);
   await cpub.close();
   const cardAxe = (await (async () => { const c = await ctx(); const p = await pageIn(c); await p.goto(`${BASE}/system/firms`); await seen(p, "[data-system-sign-in]"); await p.screenshot({ path: join(SHOTS, "00-sign-in-1440.png") }); const v = await axe(p); await c.close(); return v; })()).length;
   ok("PF-17 B9 pass: axe-core WCAG 2.2 A/AA finds nothing on Firms at 1440, 1024 and 375 px or on the sign-in card; no sideways page scroll at 375 or 1024",

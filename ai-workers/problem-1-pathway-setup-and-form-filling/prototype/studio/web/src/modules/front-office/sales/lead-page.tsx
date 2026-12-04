@@ -23,6 +23,7 @@ import { SalesFrame, useStaff } from "./sales-frame";
 import { staffApi, StaffApiError } from "./session";
 import { useTakeIt } from "./take-it";
 import { IdentityCheckPanel } from "../compliance/identity/identity-panel";
+import { CustomFieldsSection } from "../../platform/custom-fields/record-panel";
 import { PersonAgreements } from "../booking/calendar/agreement";
 import { arrivedLabel, sinceLabel } from "./time";
 import { useTabDirty } from "@/components/workspace";
@@ -162,6 +163,7 @@ function LeadBody({ id }: { id: string }) {
               <Row label="Phone"><PhoneRow person={l.person} mayEdit={can(me, KEY.edit)} leadId={l.id} /></Row>
             </dl>
           </section>
+          <CustomFieldsSection records={[{ kind: "fo_person", id: l.person.id, title: "Person fields" }]} />   {/* PF-22s part 4 (R1.95) */}
           <IdentityCheckPanel personId={l.person.id} name={[l.person.givenNames, l.person.familyName].filter((x) => x && x.trim()).join(" ")} />
           <PersonAgreements personId={l.person.id} />{/* FO-3c part 2 (R1.104): the person's consultation agreements and signed copies */}
           <section aria-labelledby="fo-enquiry" className="rounded-xl border border-border bg-surface-raised p-4">
