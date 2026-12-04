@@ -155,3 +155,25 @@ Node 24.21.0, PostgreSQL 127.0.0.1:54329, from `prototype/studio`:
 
 Verdict: Block 72df90cd50ff8ce073bebfceaea73c53ba38fade
 Important: 1 (eraser's firm-mailbox exclusion lost when a new request matches on msg_outbox addresses, `eraser.ts:199-201`).
+## Round 3 (head b627aec494)
+
+Round 3 is allowed by the Lead's line ("Lead allows round 3 for PF-21m (#4934) and PF-26u (#4937)", 4 Dec). This round reads only `git diff 72df90cd50 b627aec494`: 96b12f3514, the merge 9e0f40a2d5 of PF-21m's 275fce24e1, and b627aec494 (P-913). The change to `eraser.ts:195` (the "erased before" marker) is PF-21m's fix. It is reviewed in #4934, and here only its merge is checked. I read the code and did not run the suites, as the brief asked. The builder reports: export 64/64 (61/64 on round 2's exporter), eraser 84/84, port 23/23. Not a risky PR (REVIEW.md §5). Journey test: not applicable, because there is no screen.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### Earlier findings
+* **I1 (round 2), root cause: closed.** `person-mail.ts:49` now reads `firmEmails` on its own: `msg_mailbox` rows with `owner_staff_id IS NULL`, firm-scoped. It no longer comes from the record's current address. So `eraser.ts:202` filters the `msg_outbox` addresses (`sentTo`) even after the first run nulls `fo_person.email`. The test is `check_pf21d_fo_eraser.ts:559-565`: a record at `info.pf21m@`, with a kept outbox row, erased twice, and neither run may count filed mail. On 72df90cd50 it fails, because run 2 read "filed mail 8" (round 2 repro).
+* **N1 (breaker round 2): closed.** A staff member's own mailbox is no longer in `firmEmails`, so the eraser still matches its address. The test is `check_pf21d_fo_eraser.ts:566-571`: KEPT "filed mail N". It read ERASED on 72df90cd50.
+* **N4 (breaker round 2): closed.** `messages.ts:52-55` keeps a suggestion only when its own `id`, or a bare string, is one of the person's ids. A nested array has no `id`, so it is dropped. That covers both of the breaker's shapes. The test is `check_pf26_person_export.ts:509-515`: a family member's suggestion whose `reason` holds the person's id. It fails on the old substring filter.
+
+### P-913, checked against the row on origin/main
+* **Any mailbox is in.** `messages.ts:80` drops the `ownerStaffId === null` filter. The include no longer selects `ownerStaffId`. The pass test is `check_pf26_person_export.ts:503-505`: the email in a staff member's own mailbox is in, with that mailbox's address, and the note is empty. It fails on round 2's exporter, which leaves the email out and counts it.
+* **Limit (a) is kept, with its reason.** One item per reason: `{ reason: "shared-address", count, note }` (`messages.ts:93-95`). The note names categories ("another person, a staff member or the firm") and no address or record. These lines still prove it: `:520`, `:534` (no `@`, no ids) and `:525` (the reason field and the wording). SA-11-40 holds.
+* **Limit (c) is dropped everywhere.** That covers the code comment (`messages.ts:67-74`), the PR body's limits, the Done-when lines, the mutation line and the Source line ("overruled for the export by P-913"). The eraser already counted personal-mailbox mail, so it does not change.
+* **The "marked private" gap is honest and acceptable.** I confirmed that main has no message-level private marking. No prisma model has one: the only `keep_private` is C6.16's adult flag in `cases.prisma:412`, which is unrelated. The builder says so in the code (`messages.ts:72-74`) and in PR question 1, and recommends a new row. Until that row exists, the code over-includes rather than hides, which is the access duty P-913 rests on. Every email that comes in carries the person's own sole address, so the person is a party to it. This is not a hidden deviation. The Lead should add the row named in question 1.
+
+### Findings
+1. **Nit** (weak test), `tests/check_pf26_person_export.ts:506`. The P-913 "fail" line (a family member's email in the staff mailbox is not in) passes on round 2's code too, so it proves nothing about P-913's boundary. Fix: also seed an email in the staff mailbox that carries only a shared address (for example `home.pf26u@`), and assert that it is out and counted under `reason: "shared-address"`. This shows that limit (a) still applies inside a staff mailbox.
+
+Verdict: Approve b627aec4941b92a5444a876fee8b871d2a967003
+Important: none.
