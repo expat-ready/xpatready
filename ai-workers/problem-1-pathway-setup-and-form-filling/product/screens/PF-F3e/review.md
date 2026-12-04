@@ -87,3 +87,59 @@ CloudWatch path.
 
 Reviewer: Changes 99122a1757dd4aea90beca115e8763c7c2edf1dd
 Verdict: Changes 99122a1757dd4aea90beca115e8763c7c2edf1dd
+
+## Round 2 (diff only, P-277: `git diff 99122a175..f76eba47abfc350a4768720a8e7a947c387384f9`)
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### Checks run (Postgres :54329; :4400 not used)
+* `tests/check_pff3_scanner_down.ts`: 27 passed, 0 failed. `tests/check_pff3_scan.ts`: 51/51.
+  `tests/check_pff3_quarantine_notice.ts`: 23/23.
+* The builder says DS10 to DS12 fail on 99122a175. I did not re-run that. Reading them, DS10 needs the quiet end,
+  DS11 needs a new outage to start after it, and DS12 needs the `down.firms` filter.
+
+### Earlier findings
+* **Finding 1 (Important, stale outage): fixed, root cause.** The outage now ends when it goes quiet (`#live()`,
+  `scan-job.ts:92`; `SCANNER_QUIET_MS` = 17 min, `:67`). It also keeps the firms whose files got an ERROR in it, and
+  only those firms are counted and told (`:139`, `:171`).
+  * An outage cannot end quietly before it alerts. At `since + SCANNER_DOWN_MS`, the time since the last ERROR is at
+    most 10 min, which is under 17. So the quiet end never swallows an alert.
+  * DS10 is the scenario from finding 1 and passes. DS12 covers the second symptom (old SCAN_PENDING files from an
+    earlier outage).
+* **Finding 2 (Nit, race): fixed.** `scan-job.ts:145` re-checks `this.#down !== down` after the query.
+* **Break M1 (second outage never alerts): fixed by the same change.** The quiet end lets `#heard` start a new outage
+  with `alerted: false` (`:171`). DS11 passes.
+* **Break m5 (double notices): fixed.** The firm is marked told before its write (`:157`) and unmarked if the write
+  fails. The bypass filter at `:140` then skips a firm that a concurrent check is already telling. A failed write is
+  still retried next sweep, which DS7 checks.
+
+### New in the diff
+**3. Nit (timing edge, duplicate alert): a final retry that runs more than one minute late splits one outage into
+two.** `scan-job.ts:67`.
+* The quiet window is only one minute longer than the 16-minute retry wait. If the runner starts the fourth try more
+  than 1 minute late, the outage has already gone quiet and that try's ERROR starts a new one. Ten minutes later the
+  engineer gets a second alert and the firm a second notice for the same real outage.
+* pg-boss polls every few seconds, so this is unlikely. It is noise, not a missed alert.
+* **Fix (optional):** a wider margin, e.g. `Math.max(...SCAN_RETRY_DELAYS_MS) + SCANNER_DOWN_MS`.
+
+### Left as questions for the tech lead: may they stay questions?
+None of these can make a file CLEAN, leak across firms, or put firm data in an alert. Each one is a spec question or
+an existing ruling, not a defect in what part 5 promises. All four may stay questions.
+* **m2 (an AlertPort that throws loses that outage's alert): may stay.** The engineer is not left blind: the failure
+  is logged (`scanner_down_alert_failed`) and the `scanner_down` warn line still goes out. Owners are still told.
+  Retrying needs a retry policy for AlertPort, which other jobs (StuckCheck) do not have either. Decide it once, for
+  every alert.
+* **m3 (one unreadable file counts as the scanner down): may stay.** This is round 1 question 2. Which reasons are
+  the file's fault depends on the GuardDuty adapter's reasons, which are not known yet. The cost now is a false alert,
+  not a missed one.
+* **m4 (a scanner that fails 3 times in 4 never alerts): may stay.** The row says "down", and a scanner that answers
+  sometimes is not down. Whether "mostly failing" should alert is a spec question.
+* **m6 (the memory is lost on restart): may stay.** This is round 1 question 1 and Lead B ruling 3 (process memory).
+  This diff makes it smaller: a later ERROR now always starts a fresh outage. The gap that is left: files that used
+  their last retry before a restart are never alerted on. That belongs with the GuardDuty adapter's tasks.
+
+### Journey test (reviewer role)
+Not scored, as in round 1: the diff changes no screen and no path a user can reach.
+
+Reviewer: Approve f76eba47abfc350a4768720a8e7a947c387384f9
+Verdict: Approve f76eba47abfc350a4768720a8e7a947c387384f9

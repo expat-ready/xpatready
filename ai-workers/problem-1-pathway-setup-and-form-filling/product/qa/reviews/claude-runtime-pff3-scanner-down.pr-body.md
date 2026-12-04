@@ -23,10 +23,13 @@ R1.66 (a file is not served until its scan is clean), BACKLOG PF-F3 item (5) (ma
 * DS7 a firm whose notice fails is told on the next sweep; no second alert; the alert counts both firms.
 * DS8 the bell's words; a firm item has no page; an unknown kind still reads "Something needs you".
 * DS9 no NotificationPort bound: the alert is still raised, nobody is told.
+* DS10 an outage is over once no ERROR has come for longer than the last retry's wait (SCANNER_QUIET_MS, 17 min): a new upload hours after the scanner came back unseen tells nobody (review I1).
+* DS11 a second outage with no scan answered in between raises its own alert (break M1).
+* DS12 a firm whose files did not fail in this outage (left SCAN_PENDING by an earlier one) is not counted or told.
 Stop rule: stop after 3 tries on any one failing check, then a "Question for the tech lead".
 
 ## Checks and results
-* `check_pff3_scanner_down.ts` 22/22 at 99122a175 (exit 0).
+* `check_pff3_scanner_down.ts` 27/27 at f76eba47a (exit 0); DS10-DS12 fail on 99122a175 (checked: 23 passed, 4 failed).
 * Unchanged and green: check_pff3_scan 51/51, check_pff3_quarantine_notice 23/23, check_pff3_gate 57/57, check_pf18np_port 11/11, check_pf18n_notifications 34/34, check_pf18a_notifications 72/72, check_pff2_uploads 52/52, check_bypass_uses 52/52, check_pf12b_doors 33/33.
 * `tests/qa/check_qa1_release_bypass.ts` fails its "control" line on this branch and on the base alike (a combination's release refuses for 17 numbers without a source entry): pre-existing, not touched here.
 * Mutation: the sweep not calling `checkScannerDown` fails 9 of 22 (DS1, DS2, DS4, DS6, DS7, DS9).
@@ -41,9 +44,18 @@ Card unchanged: the module's items for this part are in its row file `api/src/pl
 On the demo: nothing to click: the stand-in scanner on the local store never goes down. The test drives it on the fake clock.
 Cost: US$0 (no live AI, no paid service, no AWS call).
 
+## Review
+* Round 1 on 99122a1757dd4aea90beca115e8763c7c2edf1dd: reviewer **Changes** (I1: an outage ended only on a successful scan, so a firm could be told hours after recovery; nit: re-check the outage after the query); breaker **Changes** (M1: a second outage with no scan in between never alerted; m1-m6). Fixed in f76eba47a: an outage also ends after SCANNER_QUIET_MS with no ERROR and counts and tells only the firms whose files failed in it; the check re-reads the outage after its query (nit, m1) and marks each firm before telling it (m5); DS10-DS12 written to fail first.
+* Round 2 on f76eba47abfc350a4768720a8e7a947c387384f9: reviewer **Approve** (0 Important; nit: a final retry more than a minute late splits one outage into two, noise only); breaker **Approve** (no Blocker or Major; r2-m1 the same late-retry split, r2-m2 a long outage with uploads more than 17 min apart alerts once per upload, r2-m3 a CLEAN arriving mid-notice does not stop the loop). Files: product/screens/PF-F3e/review.md and break-report.md. None can make a file CLEAN, cross firms or put firm data in an alert; left as questions 3-6 below, not changed after the Approve.
+
 ## Questions for the tech lead (my recommendation in each)
 1. Group FIRM_AND_CONNECTIONS (part 4's question 5): the scanner is a firm-wide service, like a disconnected payment account; recommend keeping it, a one-line change if the Lead rules NEEDS_YOU.
 2. A file SCAN_PENDING after its last retry because a hook or notice failed (part 4's question 3) is not the scanner down and raises nothing here; recommend a separate row if the Lead wants it alerted.
+
+3. Noise from the 17-minute quiet rule (reviewer nit, r2-m1, r2-m2): nothing probes the scanner, so sparse uploads or a late last retry can give one alert and notice per burst. Recommend a follow-up that widens the quiet margin to the last retry wait plus 10 minutes and adds a scanner probe once the GuardDuty adapter lands.
+4. m2: a throwing AlertPort loses that outage's alert (logged; Owners still told). Recommend the alert-wide retry policy decide it (PF-23), not this part.
+5. m3 / m4: one unreadable file (`read_failed`, `scan_threw`) counts as down, and a scanner failing 3 in 4 never alerts. Recommend the GuardDuty adapter's PR name its per-file reasons (excluded like `not_found`) and the Lead rule whether "down" includes "mostly failing".
+6. m6: the outage memory is the process's (Lead B ruling 3); after a restart, files past their retries never start an outage. Recommend a row for rescanning files left SCAN_PENDING after an outage (also the reviewer's question 3).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

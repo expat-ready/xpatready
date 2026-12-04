@@ -71,3 +71,29 @@ alerts. This is the documented process-memory choice (Lead B ruling 3). It is li
   (DS2).
 
 Verdict: Changes 99122a1757dd4aea90beca115e8763c7c2edf1dd
+
+## Round 2 (head `f76eba47`, diff from `99122a175` only)
+Same set-up (scratch DBs on :54329, dropped; :4400 unused). Shipped check: 27 passed, 0 failed. **0 Blocker, 0 Major, 3 Minor.**
+
+**Re-runs:** **M1 fixed:** A's last try fails, 1 alert, 24 h up, then down with a B upload: 2 alerts, B's Owner told. **m1 fixed:**
+CLEAN while the firm query is held: `{alerted:false}`, no alert, no notice (`scan-job.ts:145`). **m5 fixed:** 200 firms, two
+checks at once: 200 `notify` calls and 200 rows (told 100+100), 1 alert, count 200 (`:156-157`). m2/m3/m4/m6 unchanged.
+
+**r2-m1 (Minor): a last retry over 60 s late starts a second outage.** `SCANNER_QUIET_MS` is 17 min from the last ERROR (`:67`).
+*Repro:* tries 1-3 fail at 0/1/5 min, one-minute sweeps, try 4 runs at 22 min (61 s late, a busy queue). *Result:* **2 alerts**,
+and A's read notice is unread again. On time (fake runner, 40 steps): 1 alert, outage over by 39 min (held).
+
+**r2-m2 (Minor): a long outage with sparse uploads alerts and re-tells once per upload.** Scanner down 3 h, firm A uploads and
+every try fails. Every 30 min: 1 alert, told once (held). Every 45 min: **4 alerts, A told 4 times**. Every 60 min: **3 and 3**.
+Tries end at 21 min, the outage is "over" 17 min later, and the upsert marks the notice unread. A consequence of the documented
+heuristic (no probe): noise, not a wrong file state.
+
+**r2-m3 (Minor, what is left of m1): a CLEAN during the notice loop (`:155`) does not stop it.** *Repro:* firm A's notice held, a
+CLEAN in firm B, released. *Result:* `scannerDownSince` null, yet B is still told "the virus check is not answering".
+
+**Held:** firm B failing 2 min after the alert: told once, no second alert. An upper-case firm id in `scanOne`: counted and told
+once (lower-cased at `:172`; `firm_id` is UUID), next check tells nobody. A's notice failing during two overlapping checks:
+never twice, told on the next sweep, then nobody, 1 alert (`:161`). Every ERROR left SCAN_PENDING; no CLEAN without a CLEAN
+answer; files left from an earlier outage not counted (DS12).
+
+Verdict: Approve f76eba47abfc350a4768720a8e7a947c387384f9
