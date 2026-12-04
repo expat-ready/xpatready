@@ -16,3 +16,13 @@ Round-1 answers (screens/PF-119/review.md; break-report.md, the breaker's Change
 * Pre-existing (SES sender, BoldSign never bound): named in the PR body, not changed here.
 
 Question for the tech lead: (1) HeadBucket is a billed S3 request (under US$0.01 a month): accepted as US$0? (2) The deploy role needs ses:GetAccount and s3:ListBucket or those lines read Not working. (3) The audit archive and SA-08 §3.2's mailbox, WhatsApp and invoice-copy lines are not listed (no adapter on main).
+
+Reviewer: Block 210cbd1fd89f4519b3f091bb593c4bcfc616f95a
+Round-2 answers (screens/PF-119/review-r2.md), fixed in adfdc6b3f5, check_pf119_integrations 34/0, typecheck 15 known, 0 new:
+* I1 (false red from "US$" in content messages): a BLOCKED run reads as the usage limit; a FAILED run turns the line red only for busy, timeout or live off; the spend-cap code is no longer read. Fail case with both of main's messages (sources.ts:467, :610). Mutation: spend cap read again → fails.
+* I2 (rollback in the wrong schema): rollback.sql deletes from platform_jobs.schedule (JOBS_SCHEMA); the test builds that schema and asserts JOBS_SCHEMA is platform_jobs. Mutation: pgboss.schedule again → fails.
+* n1: a row not written is logged (integration_row_not_written, the service only).
+* n2 (skip-if-newer not atomic): not changed, reason: two runs need a manual run besides the 5-minute tick, and the worst case is one row a run behind until the next run.
+* n3: IPv6 needs eight groups or "::"; "12:00:05" stays, "fe80::1" is hidden (fail and pass cases).
+
+Question for the tech lead: round 2 was the last round; both Important findings are fixed at adfdc6b3f5. Please post `Lead allows round 3:` (or a fresh reviewer's whole-head review) for adfdc6b3f548538fe3c58f082c19fcff2fde9fe5.
