@@ -4,7 +4,7 @@
 // `POST …/trust/deposits`. No imports from the app, so a test reads it in Node. The server decides every status and figure;
 // a request is never a card or a pay link (BR-5), and a deposit never offers Card or Card terminal.
 import { z } from "zod";
-import { METHODS } from "../../payments/contract";
+import { METHODS } from "../../payments/contract.ts";   // with its extension, so a check reads this file in Node (FO-7s3r)
 
 export const REQUEST_KEY = "agent/payment:record";   // creating, cancelling and depositing (AG-6-62 §8)
 export const REQUEST_READ_KEY = "agent/invoice:show";
@@ -21,6 +21,18 @@ export const RequestView = z.object({
   paidMinor: z.number().int(), purpose: z.string(), personId: z.string().nullable(), companyId: z.string().nullable(), caseId: z.string().nullable(), extraNote: z.string().optional(),
 }).passthrough();
 export type RequestView = z.infer<typeof RequestView>;
+/** FO-7s3r part 1: `GET …/trust/requests?party=person:<id>|company:<id>&case=&status=&pageSize=&after=`, newest first, at
+ *  most 50 a page; total due is the amount plus the estimated tax (Lead 3 on #3681), the server's figure. */
+export const REQUEST_STATUSES = ["Waiting", "Prepared", "Sent", "Part paid", "Paid", "Cancelled"] as const;
+export const RequestListItem = z.object({
+  id: z.string(), number: z.string().nullable(), status: z.enum(REQUEST_STATUSES), amountMinor: z.number().int(), currency: z.string(), estimatedTaxMinor: z.number().int().nullable(),
+  totalMinor: z.number().int(), paidMinor: z.number().int(), purpose: z.string(), retainerVersionId: z.string().nullable(), caseId: z.string().nullable(), createdAt: z.string(),
+});
+export type RequestListItem = z.infer<typeof RequestListItem>;
+export const RequestList = z.object({ items: z.array(RequestListItem), pageSize: z.number().int(), next: z.string().nullable() });
+export type RequestList = z.infer<typeof RequestList>;
+export const requestListPath = (party: { kind: "person" | "company"; id: string }, after?: string | null) =>
+  `/front-office/money/trust/requests?party=${party.kind}:${encodeURIComponent(party.id)}${after ? `&after=${encodeURIComponent(after)}` : ""}`;
 export const Deposited = z.object({ paymentId: z.string(), entryId: z.string(), receiptNumber: z.string(), cleared: z.boolean(), receiptEmail: z.enum(["SENT", "NO_ADDRESS", "NOT_SENT"]) });
 export type Deposited = z.infer<typeof Deposited>;
 
