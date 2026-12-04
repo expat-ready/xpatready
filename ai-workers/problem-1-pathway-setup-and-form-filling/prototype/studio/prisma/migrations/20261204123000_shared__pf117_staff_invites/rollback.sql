@@ -5,4 +5,5 @@ DROP TABLE "plat_system_staff_invite";
 DROP TABLE "plat_system_staff_credential";
 DROP TABLE "plat_system_staff_country";
 DROP FUNCTION plat_system_staff_named();
+DROP FUNCTION plat_system_staff_invite_kept();
 DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261204123000_shared__pf117_staff_invites';

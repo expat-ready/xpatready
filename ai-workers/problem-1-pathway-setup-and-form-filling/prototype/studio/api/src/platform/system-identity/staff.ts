@@ -21,6 +21,8 @@ import { REASON_MAX, SYSTEM_ROLES, type SystemStaffContext } from "./keys.ts";
 import { lineText } from "./guard.ts";
 import { SystemIdentity, type SystemAuditLine } from "./service.ts";
 import { StaffInvites } from "./invites.ts";
+import { asBypass, touchPlatform } from "../firm-scope.ts";
+import { STAFF_INVITE_MAIL_USE } from "./staff-invite-mail.bypass.ts";
 
 type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,7 +43,8 @@ export const ResetMfaBody = strict({ reason: REASON, verified: z.boolean().optio
 
 /** The guard's line, ready for this call (set on the request for change routes). */
 export type CallLine = Omit<SystemAuditLine, "outcome" | "code">;
-type Done<T> = { result: T; target: Record<string, unknown> };
+/** `after`: run once the change has committed (the invite email's dispatch: review I2). */
+type Done<T> = { result: T; target: Record<string, unknown>; after?: () => Promise<void> };
 const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getResponse() as { code?: unknown })?.code ?? `HTTP_${e.getStatus()}`) : "ERROR";
 
 @Injectable()
@@ -52,17 +55,24 @@ export class SystemStaffAccess {
   private linkOrRefuse(): StaffInvites { return this.invites ?? problem(503, "Not set up", "Staff invites are not set up on this server.", { code: "INVITES_NOT_SET_UP" }); }
 
   /** One change: the lock, the actor again, the change, its ALLOWED line; or, when anything refuses it, one REFUSED line. */
-  private async change<T>(actor: SystemStaffContext, line: CallLine, fn: (tx: Tx, now: Date) => Promise<Done<T>>): Promise<T> {
+  /** `mail`: the change writes a platform account email in its transaction (PF-117: invite, Resend, reactivation), so it
+   *  runs on the bypass use platform.system.staff-invite-mail with its one firm-less line (review I1, I2). */
+  private async change<T>(actor: SystemStaffContext, line: CallLine, fn: (tx: Tx, now: Date) => Promise<Done<T>>, opts: { mail?: true } = {}): Promise<T> {
+    const inTx = (body: (tx: Tx) => Promise<Done<T>>) => opts.mail
+      ? asBypass(STAFF_INVITE_MAIL_USE, () => this.db.$transaction(async (tx) => { await touchPlatform(tx); return body(tx); }))
+      : this.db.$transaction(body);
     try {
-      return await this.db.$transaction(async (tx) => {
+      const done = await inTx(async (tx) => {
         await tx.$executeRaw`select pg_advisory_xact_lock(hashtext('plat_system_staff_access'))`;   // SA-7-25: one change at a time
         const me = await tx.platSystemStaff.findUnique({ where: { id: actor.staffId }, select: { status: true, sessionsEndedAt: true, grants: { where: { endedAt: null }, select: { roleCode: true } } } });
         if (me?.status !== "ACTIVE" || (me.sessionsEndedAt && actor.authTime * 1000 <= me.sessionsEndedAt.getTime())) unauthorized("Your session ended before this change was made. Sign in again.", "SESSION_REVOKED");
         if (me.grants.map((g) => g.roleCode).sort().join() !== [...actor.roles].sort().join()) problem(409, "Your roles changed", "Your roles changed while this was being sent. Nothing was saved; try again.", { code: "ROLES_CHANGED" });
         const done = await fn(tx, new Date(this.clock.now()));
         await this.identity.audit({ ...line, target: { ...line.target, ...done.target }, outcome: "ALLOWED", code: null }, tx);
-        return done.result;
+        return done;
       });
+      await done.after?.();   // committed: the email goes now (a dispatch failure is left to the outbox sweep)
+      return done.result;
     } catch (e) {
       await this.identity.audit({ ...line, outcome: "REFUSED", code: codeOf(e) });   // fail-closed: if this cannot be written, that error is the answer
       throw e;
@@ -113,8 +123,8 @@ export class SystemStaffAccess {
       const s = await tx.platSystemStaff.create({ data: { email: b.email, displayName: b.displayName, grants: { create: b.roles.map((roleCode) => ({ roleCode })) } } });
       if (countries.length) await tx.platSystemStaffCountry.createMany({ data: countries.map((countryCode) => ({ staffId: s.id, countryCode })) });
       const sent = await links.issue(tx, s, actor.staffId, "INVITE", now);
-      return { result: { staffId: s.id, status: "Invited" as const, roles: b.roles, countries, inviteExpiresAt: sent.expiresAt }, target: { staffId: s.id, before: null, after: { email: b.email, roles: b.roles, countries, inviteId: sent.inviteId } } };
-    });
+      return { result: { staffId: s.id, status: "Invited" as const, roles: b.roles, countries, inviteExpiresAt: sent.expiresAt }, target: { staffId: s.id, before: null, after: { email: b.email, roles: b.roles, countries, inviteId: sent.inviteId } }, after: sent.dispatch };
+    }, { mail: true });
   }
 
   /** SA-7-6: Resend issues a fresh link and voids the earlier one (an invited person, not yet set up, not deactivated). */
@@ -128,8 +138,8 @@ export class SystemStaffAccess {
       if (!newest || newest.usedAt) problem(409, "Already set up", "This person has already set up their sign-in: there is no invite to send again.", { code: "ALREADY_SET_UP" });
       await links.mustBeApproved(t.email);
       const sent = await links.issue(tx, t, actor.staffId, "RESEND", now);
-      return { result: { staffId: t.id, status: "Invited" as const, inviteExpiresAt: sent.expiresAt }, target: { staffId: t.id, before: null, after: { inviteId: sent.inviteId, voided: sent.voided } } };
-    });
+      return { result: { staffId: t.id, status: "Invited" as const, inviteExpiresAt: sent.expiresAt }, target: { staffId: t.id, before: null, after: { inviteId: sent.inviteId, voided: sent.voided } }, after: sent.dispatch };
+    }, { mail: true });
   }
 
   /** SA-7-6: a pending invite is cancelled; its link is refused from now on. */
@@ -188,8 +198,8 @@ export class SystemStaffAccess {
       await tx.platSystemStaff.update({ where: { id: t.id }, data: { status: "ACTIVE" } });
       const cleared = await tx.platSystemStaffCredential.deleteMany({ where: { staffId: t.id } });
       const sent = await links.issue(tx, t, actor.staffId, "REACTIVATE", now);
-      return { result: { staffId: t.id, status: "Invited" as const, inviteExpiresAt: sent.expiresAt }, target: { staffId: t.id, before: { status: t.status }, after: { status: "ACTIVE", inviteId: sent.inviteId, oldMethodsCleared: cleared.count > 0 } } };
-    });
+      return { result: { staffId: t.id, status: "Invited" as const, inviteExpiresAt: sent.expiresAt }, target: { staffId: t.id, before: { status: t.status }, after: { status: "ACTIVE", inviteId: sent.inviteId, oldMethodsCleared: cleared.count > 0 } }, after: sent.dispatch };
+    }, { mail: true });
   }
 
   /** SA7-D5: end every session the person has (an Admin may, except on a privileged target). */

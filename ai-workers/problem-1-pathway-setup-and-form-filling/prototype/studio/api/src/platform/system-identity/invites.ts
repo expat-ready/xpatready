@@ -10,6 +10,9 @@
 //   A used, replaced, cancelled or expired link is refused in words, and that refusal is a REFUSED line naming the person.
 // * The staff list (SA-7-15): name, email, roles, status in words, last sign-in and countries; filters by status, role and
 //   country; Deactivated hidden unless asked for.
+// * The link's door (look, accept) opens only where the local stand-in is on (404 STAND_IN_OFF otherwise, as its sign-in).
+// * Last sign-in reads the stand-in's sign-in lines only (/api/system/session/local); with Cognito it stays empty until
+//   R1.5's callback writes its own line (review N3, breaker m6).
 // Not here (part 2): the sign-in reading the stand-in's password, the domain check at sign-in, destroying the methods on
 // deactivation. With Cognito the pool sends its own invite; that adapter's admin calls are R1.5's (held: AWS), so an
 // invite on a Cognito server still records the link here and the person sets up through the pool (named, not built).
@@ -26,7 +29,8 @@ import { problem } from "../identity/keys.ts";
 import { PlatformClock } from "../identity/port.ts";
 import { PlatformSettingService } from "../platform-settings/service.ts";
 import { SYSTEM_ROLES } from "./keys.ts";
-import { SystemIdentity } from "./service.ts";
+import { SYSTEM_IDENTITY_PORT, SystemIdentity } from "./service.ts";
+import { SystemLocalIdentity } from "./local.ts";
 
 type Tx = Prisma.TransactionClient;
 /** The messages feature's MESSAGES_MAIL (features/platform-messages.ts: the same Symbol.for key, PF-19p's platform account
@@ -83,6 +87,8 @@ const ListQuery = z.strictObject({
   showDeactivated: z.enum(["true", "false"]).optional(),
 });
 
+/** As PF-4pa's activation: spaces and format marks ignored, case folded (a password that is the email, loosely). */
+const loose = (v: string) => v.normalize("NFC").replace(/[\s\p{Cf}]/gu, "").toLowerCase();
 const NOT_KNOWN = "This invite link is not one we know. Ask a Platform Owner to send you a new invite.";
 const REFUSED_WORDS: Record<string, string> = {
   INVITE_USED: "This invite link has already been used. Sign in instead, or ask a Platform Owner for help.",
@@ -99,7 +105,9 @@ export class StaffInvites {
   constructor(@Inject(Db) private readonly db: Db, @Inject(SystemIdentity) private readonly identity: SystemIdentity, @Inject(PlatformClock) private readonly clock: PlatformClock,
     @Optional() @Inject(PlatformSettingService) private readonly settings?: PlatformSettingService,
     @Optional() @Inject(STAFF_INVITE_MAIL) private readonly mail?: MailPort,
-    @Optional() @Inject(STAFF_INVITE_CONFIG) config?: StaffInviteConfig) {
+    @Optional() @Inject(STAFF_INVITE_CONFIG) config?: StaffInviteConfig,
+    /** Review I3: the link's door sets the local stand-in's password, so it opens only where the stand-in is on. */
+    @Optional() @Inject(SYSTEM_IDENTITY_PORT) private readonly port?: unknown) {
     this.config = config ?? staffInviteConfigFromEnv();
     this.credential = new LocalClientCredential(this.config.scrypt ?? SCRYPT);
   }
@@ -127,13 +135,18 @@ export class StaffInvites {
       kind === "REACTIVATE" ? "Your ExpatReady staff account has been reactivated. Set a new password and a new second step to sign in again." : "You have been invited to ExpatReady's staff console. Set your password and your second step to finish.",
       "", link, "", `This link works once and expires at ${expiresAt.toISOString().replace("T", " ").slice(0, 16)} UTC (${this.config.ttlHours} hours).`,
       "If you did not expect this email, ignore it."].join("\n");
-    await this.mail.send({ platformAccount: true, to: who.email, replyTo: "no-reply@expatready.com", subject: "Your ExpatReady staff invite", text, class: "TRANSACTIONAL", templateKey: "platform.staff.invite", idempotencyKey: `staff-invite:${row.id}` });
-    return { inviteId: row.id, expiresAt: expiresAt.toISOString(), voided: voided.count };
+    const message = { platformAccount: true, to: who.email, replyTo: "no-reply@expatready.com", subject: "Your ExpatReady staff invite", text, class: "TRANSACTIONAL", templateKey: "platform.staff.invite", idempotencyKey: `staff-invite:${row.id}` } as const;
+    // Review I2: the outbox row in this transaction (PF-19r's MessagesMail.sendIn; the caller dispatches after its commit),
+    // so a change that rolls back sends nothing. A MailPort without sendIn (a check's fake) sends at once.
+    const inTx = (this.mail as MailPort & { sendIn?: (tx: Tx, m: typeof message) => Promise<{ dispatch: () => Promise<void> }> }).sendIn;
+    const dispatch = inTx ? (await inTx.call(this.mail, tx, message)).dispatch : (await this.mail.send(message), async () => {});
+    return { inviteId: row.id, expiresAt: expiresAt.toISOString(), voided: voided.count, dispatch };
   }
 
   /** The link's state, read without a session: who it is for and what is left to do. */
   async look(input: unknown) {
     const b = parseInput(LookBody, input);
+    this.standInOn();
     const found = await this.open(b.token, new Date(this.clock.now()));
     if (!found.ok) return this.refuse(found, "POST", "/api/system/invites/look", null);
     return { name: found.staff.displayName, email: found.staff.email, next: found.invite.passwordSetAt ? "second-step" : "password", expiresAt: found.invite.expiresAt.toISOString() };
@@ -142,9 +155,19 @@ export class StaffInvites {
   /** Sets the password (when given) and, with secondStep: true, the second step; with both done the link is used. */
   async accept(input: unknown, call: { device: string | null }) {
     const b = parseInput(AcceptBody, input);
-    const prepared = b.password ? await this.credential.prepare(b.password) : null;   // the slow part, before the transaction
+    this.standInOn();
     const route = "/api/system/invites/accept";
+    if (!b.password && b.secondStep !== true) problem(FIELD_ERROR_STATUS, "Nothing to set", "Send a password, the second step (secondStep: true), or both.", { code: "NOTHING_TO_SET", fields: { password: "Set a password, or the second step." } });
+    // Breaker M1: the link is checked before the slow hash, so a junk token costs a lookup, not scrypt's 128 MiB.
+    const first = await this.open(b.token, new Date(this.clock.now()));
+    if (!first.ok) return this.refuse(first, "POST", route, call.device);
+    // Breaker m1 (as PF-4pa's activation): the password is not the person's email.
+    if (b.password && loose(b.password) === loose(first.staff.email)) problem(FIELD_ERROR_STATUS, "Check the details", "Choose a password that is not your email address. Nothing was saved.", { code: "INVALID", fields: { password: "Choose a password that is not your email address." } });
+    const prepared = b.password ? await this.credential.prepare(b.password) : null;   // the slow part, before the transaction
     const out = await this.db.$transaction(async (tx) => {
+      // Breaker M3, review N1: the staff changes' own lock (staff.ts), so a Resend, Cancel or deactivation and this accept
+      // happen one after the other; the link is then read again under it.
+      await tx.$executeRaw`select pg_advisory_xact_lock(hashtext('plat_system_staff_access'))`;
       const now = new Date(this.clock.now());
       const found = await this.open(b.token, now, tx);
       if (!found.ok) return found;
@@ -164,6 +187,10 @@ export class StaffInvites {
     });
     if (!out.ok) return this.refuse(out, "POST", route, call.device);
     return { next: out.next, staffId: out.staffId };
+  }
+
+  private standInOn(): void {
+    if (!(this.port instanceof SystemLocalIdentity)) problem(404, "Not available", "The local sign-in stand-in for ExpatReady staff is not switched on here (PLATFORM_SYSTEM_IDENTITY=local, local environment only).", { code: "STAND_IN_OFF" });
   }
 
   /** The open invite a token names, under a row lock when in a transaction; or why it is refused. */

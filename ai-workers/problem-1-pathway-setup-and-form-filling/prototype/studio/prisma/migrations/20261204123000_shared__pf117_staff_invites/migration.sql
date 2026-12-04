@@ -75,6 +75,21 @@ CREATE TRIGGER "plat_system_staff_country_named" BEFORE INSERT OR UPDATE OF "sta
 
 -- An invite row is kept (what was sent, and when, stays readable): the app's roles never delete one.
 REVOKE DELETE, TRUNCATE ON "plat_system_staff_invite" FROM xr_data;
+-- Breaker m5: an invite's facts never change, and a moment once set (password set, used, voided, cancelled) is never
+-- cleared or moved, so no session (the app's role included) brings a used or expired link back.
+CREATE FUNCTION plat_system_staff_invite_kept() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $fn$
+BEGIN
+  IF NEW.id <> OLD.id OR NEW.staff_id <> OLD.staff_id OR NEW.token_hash <> OLD.token_hash OR NEW.sent_by <> OLD.sent_by OR NEW.kind <> OLD.kind
+     OR NEW.sent_at <> OLD.sent_at OR NEW.expires_at <> OLD.expires_at
+     OR (OLD.password_set_at IS NOT NULL AND NEW.password_set_at IS DISTINCT FROM OLD.password_set_at)
+     OR (OLD.used_at IS NOT NULL AND NEW.used_at IS DISTINCT FROM OLD.used_at)
+     OR (OLD.voided_at IS NOT NULL AND NEW.voided_at IS DISTINCT FROM OLD.voided_at)
+     OR (OLD.cancelled_at IS NOT NULL AND NEW.cancelled_at IS DISTINCT FROM OLD.cancelled_at) THEN
+    RAISE EXCEPTION 'plat_system_staff_invite_kept: an invite''s facts and its set moments never change' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $fn$;
+CREATE TRIGGER "plat_system_staff_invite_kept" BEFORE UPDATE ON "plat_system_staff_invite" FOR EACH ROW EXECUTE FUNCTION plat_system_staff_invite_kept();
 
 -- Closed to every session that acts for a firm (SA-7-1).
 ALTER TABLE "plat_system_staff_invite" ENABLE ROW LEVEL SECURITY;

@@ -1,0 +1,18 @@
+Reviewer: Block 8889dbdf40f1854e57c6b69495e82293e737d6f2
+
+Round 1 answers (review `screens/PF-117/review.md`: Changes; breaker `screens/PF-117/break-report.md`: Block). Fixed in the next commit unless a reason is given:
+* I1 / B1 (invite, Resend, reactivation 500 in the app: platform.account.mail refused on /api/system routes): fixed. A declared use `platform.system.staff-invite-mail` (audit `platform`) runs those three changes; the check now also invites and resends through the app's real `MessagesMail` and reads the PLATFORM_ACCOUNT outbox row.
+* I2 / M2 (email sent before the commit): fixed. The outbox row is written in the change's transaction (`sendIn`), dispatched after the commit; fail case: the ALLOWED line after the email fails, the Resend is refused, no email row or invite stays.
+* I3 (the link's door not limited to the stand-in): fixed. 404 `STAND_IN_OFF`, with a fail case.
+* I4 / m4 (Sample staff on `expatready.example.com`): not changed in code, reason: renaming the Sample emails adds two more Sample staff to the demo database and touches five browser suites; an Owner adds the Sample domain on PF-115's route. Question 3 for the tech lead in the PR body.
+* M1 (scrypt before the token lookup): fixed, with a fail case (an unknown token is 404 and the hash never runs).
+* M3, N1 (accept racing Resend, Cancel or deactivation): fixed. The accept takes the staff changes' lock and reads the link again; fail case with the lock held. Mutation proves the check.
+* m1 (password equal to the email): fixed, 422 INVALID.
+* m5 (the app's role can clear `used_at` or move `expires_at`): fixed. Trigger `plat_system_staff_invite_kept`; fail cases as the owner and as `xr_app`.
+* n1 (an accept that changes nothing): fixed, 422 NOTHING_TO_SET, no line.
+* N3 / m6 (last sign-in only from the stand-in's route): named in the file header (Cognito's line is R1.5's).
+* N2 (placeholders in the Checks line): filled.
+* m2 (refused lines on a door with no limit): not changed, reason: the same as PF-4s's sign-in door, which writes one REFUSED line per refusal with no limit; a door rate limit is not this row's.
+* m3 (country codes checked for shape only): not changed, reason: no country list exists on main; SA-7-5 names Canada only. Part 3's screen offers a list.
+* n2 (the password can be replaced before the second step): not changed, reason: until the second step is set the link holder is the person setting up; the link expires and is single use once done.
+* P1 (the last-Owner floor counts an Owner never set up): pre-existing, for a later row.

@@ -250,13 +250,93 @@ try {
     ["plat_system_staff_invite", "plat_system_staff_credential", "plat_system_staff_country"].every((t) => sql(`begin; select set_config('app.firm_id', '${A}', true); select count(*) from ${t}; commit`, "xr_app").split("\n").includes("0"))
     && refusedBySql(`begin; select set_config('app.firm_id', '', true); delete from plat_system_staff_invite; commit`, /permission denied/, "xr_app"));
 
+  // ------------------------------------------------------------------------------ review round 1 (I1-I3, M1, M3, m1, m5, n1)
+  // I1, I2: the app's real MessagesMail (PF-19p's platform account mail), not the fake: the invite's row is in the outbox, and
+  // a change that fails after the email was queued sends nothing.
+  {
+    const { Messages } = await import("../api/src/platform/messages/send/messages.ts");
+    const { MessagesMail } = await import("../api/src/platform/messages/send/mail.ts");
+    const { ConsentStore } = await import("../api/src/platform/messages/consent/consent-store.ts");
+    const { localEmail } = await import("../api/src/platform/messages/channels/email/local.ts");
+    const { channelsOf } = await import("../api/src/platform/messages/send/channels.ts");
+    const { LocalFiles } = await import("../api/src/front-office/files.ts");
+    const { auditEvent } = await import("../api/src/platform/audit/audit-event.ts");
+    const { fakeAlerts } = await import("../ports/alert.ts");
+    const { FakeClock } = await import("../ports/clock.ts");
+    const { fakeJobs } = await import("../ports/jobs.ts");
+    const mclock = new FakeClock(new Date(clock.now())), files = new LocalFiles(join(WORK, "files"));
+    const messages = new Messages({ db: owner as never, consent: new ConsentStore(auditEvent, mclock), files, jobs: fakeJobs(mclock), alerts: () => fakeAlerts(), channels: channelsOf([["EMAIL", localEmail]]), clock: mclock });
+    await messages.register();
+    const real = new MessagesMail({ db: owner as never, messages, files });
+    @Module({ controllers: [SystemIdentityController, SystemStaffController, SystemInviteController] as never[],
+      providers: [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: SYSTEM_IDENTITY_PORT, useValue: systemLocal }, SystemIdentity, SystemStaffAccess, StaffInvites,
+        { provide: STAFF_INVITE_MAIL, useValue: real }, { provide: STAFF_INVITE_CONFIG, useValue: config }, ...settingsFeature.providers,
+        SystemPlaneWall, SystemGuard, { provide: APP_GUARD, useExisting: SystemGuard }, { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }] as never[] }) class RealMailApp {}
+    const app2 = await NestFactory.create(RealMailApp, { logger: false });
+    app2.use(requestMiddleware());
+    await app2.listen(0, "127.0.0.1"); apps.push(app2);
+    const base2 = `http://127.0.0.1:${(app2.getHttpServer().address() as { port: number }).port}`;
+    const outbox = (to: string) => Number(sql(`select count(*) from msg_outbox where address = '${to}' and audience = 'PLATFORM_ACCOUNT' and firm_id is null`));
+    const o2 = await (async () => { clock.t = Math.ceil(clock.t / 1000) * 1000 + 1000; const r = await call(base2, "POST", "/api/system/session/local", { body: { email: sql(`select email from plat_system_staff where id = '${OWNER}'`), secondStep: true } }); return r.body.token as string; })();
+    const realInv = await call(base2, "POST", S, { token: o2, body: { email: "real.mail@expatready.com", displayName: "Sample Real Mail", roles: ["platform-support"] } });
+    ok("PF-117 pass (review I1): through the app's real platform account mail an invite is 201 and its email is one PLATFORM_ACCOUNT outbox row (no firm), with one firm-less platform.bypass line for platform.system.staff-invite-mail",
+      realInv.status === 201 && outbox("real.mail@expatready.com") === 1 && Number(sql(`select count(*) from audit_event where firm_id is null and action = 'platform.bypass' and detail->>'use' = 'platform.system.staff-invite-mail'`)) >= 1, realInv.body);
+    // I2: the step after the email (the ALLOWED line) fails: the change rolls back and no email row stays behind.
+    const RID = realInv.body.staffId as string, invitesBefore = Number(sql(`select count(*) from plat_system_staff_invite where staff_id = '${RID}'`));
+    sql(`create function pf117_fail_allowed() returns trigger language plpgsql as $f$ begin if new.outcome = 'ALLOWED' and new.route like '%resend-invite' then raise exception 'pf117: the step after the email fails'; end if; return new; end $f$; create trigger pf117_fail_allowed before insert on plat_system_audit for each row execute function pf117_fail_allowed()`);
+    const failed = await call(base2, "POST", `${S}/${RID}/resend-invite`, { token: o2, body: { reason: "Sample: resend" } });
+    sql(`drop trigger pf117_fail_allowed on plat_system_audit; drop function pf117_fail_allowed()`);
+    ok("PF-117 fail (review I2, breaker M2): when the step after the email fails, the Resend is refused, no second email row and no new invite stay (the email is in the change's transaction)",
+      failed.status >= 500 && outbox("real.mail@expatready.com") === 1 && Number(sql(`select count(*) from plat_system_staff_invite where staff_id = '${RID}'`)) === invitesBefore, failed.body);
+    const resent = await call(base2, "POST", `${S}/${RID}/resend-invite`, { token: o2, body: { reason: "Sample: resend" } });
+    ok("PF-117 pass (review I1): a Resend through the real mail is 200 and queues its second email", resent.status === 200 && outbox("real.mail@expatready.com") === 2, resent.body);
+  }
+  // I3: the link's door is the stand-in's: with Cognito (or nothing) configured it is 404 STAND_IN_OFF and writes nothing.
+  {
+    const off = new StaffInvites(app.get(Db), app.get(SystemIdentity), clock, undefined, mail as never, config as never, {} as never);
+    const errOf = (f: () => Promise<unknown>) => f().then(() => null, (e) => ({ status: (e as { getStatus?: () => number }).getStatus?.(), code: ((e as { getResponse?: () => { code?: string } }).getResponse?.() ?? {}).code }));
+    const [l1, a1] = [await errOf(() => off.look({ token: "x".repeat(43) })), await errOf(() => off.accept({ token: "x".repeat(43), password: PW, secondStep: true }, { device: null }))];
+    ok("PF-117 fail (review I3): where the stand-in is off, look and accept are 404 STAND_IN_OFF (no password written)", l1?.status === 404 && l1.code === "STAND_IN_OFF" && a1?.status === 404 && a1.code === "STAND_IN_OFF", [l1, a1]);
+    // Breaker M1: an unknown token is answered before the slow hash.
+    const on = new StaffInvites(app.get(Db), app.get(SystemIdentity), clock, undefined, mail as never, config as never, systemLocal as never);
+    let hashed = 0; const cred = (on as unknown as { credential: { prepare: (p: string) => Promise<unknown> } }).credential, prep = cred.prepare.bind(cred);
+    cred.prepare = async (pw: string) => { hashed++; return prep(pw); };
+    const junk = await errOf(() => on.accept({ token: "z".repeat(43), password: PW }, { device: null }));
+    ok("PF-117 fail (breaker M1): an unknown token is 404 without running the password hash", junk?.status === 404 && hashed === 0, { junk, hashed });
+  }
+  {
+    o = await tokenOf(OWNER);
+    const m1 = await call(base, "POST", S, { token: o, body: { email: "same.as.pw@expatready.com", displayName: "Sample Same", roles: ["platform-support"] } });
+    const tokM = linkOf("same.as.pw@expatready.com"), M1ID = m1.body.staffId as string;
+    const asEmail = await call(base, "POST", ACCEPT, { body: { token: tokM, password: "Same.As.PW@ExpatReady.com" } });
+    ok("PF-117 fail (breaker m1): a password that is the person's email is 422 INVALID naming the password; nothing saved", asEmail.status === 422 && asEmail.body.code === "INVALID" && sql(`select count(*) from plat_system_staff_credential where staff_id = '${M1ID}'`) === "0", asEmail.body);
+    const nothing = await call(base, "POST", ACCEPT, { body: { token: tokM } });
+    ok("PF-117 fail (breaker n1): an accept with neither a password nor the second step is 422 NOTHING_TO_SET and writes no line", nothing.status === 422 && nothing.body.code === "NOTHING_TO_SET", nothing.body);
+    // Breaker M3, review N1: an accept waits for the staff changes' lock, then reads the link again: a Resend that commits
+    // first leaves the accept refused (410 INVITE_REPLACED), never set up with a live second link.
+    const { Client } = await import("pg"); const held = new Client({ connectionString: urlOf(DB) }); await held.connect();
+    await held.query("begin"); await held.query("select pg_advisory_xact_lock(hashtext('plat_system_staff_access'))");
+    const racing = call(base, "POST", ACCEPT, { body: { token: tokM, password: PW, secondStep: true } });
+    await new Promise((r) => setTimeout(r, 500));
+    const waited = sql(`select count(*) from plat_system_staff_credential where staff_id = '${M1ID}'`) === "0";
+    await held.query(`update plat_system_staff_invite set voided_at = now() where staff_id = '${M1ID}' and voided_at is null`); await held.query("commit"); await held.end();
+    const raced = await racing;
+    ok("PF-117 fail (breaker M3): an accept racing a Resend waits for its lock and is then refused 410 INVITE_REPLACED; no password is set",
+      waited && raced.status === 410 && raced.body.code === "INVITE_REPLACED" && sql(`select count(*) from plat_system_staff_credential where staff_id = '${M1ID}'`) === "0", { waited, raced: raced.body });
+    // Breaker m5: a used or replaced link never comes back, whoever writes.
+    ok("PF-117 fail (breaker m5): clearing a replaced invite's moment or moving its expiry is refused by the database (the app's role and the owner alike)",
+      refusedBySql(`update plat_system_staff_invite set voided_at = null where staff_id = '${M1ID}'`, /invite_kept/)
+      && refusedBySql(`update plat_system_staff_invite set expires_at = expires_at + interval '100 years' where staff_id = '${M1ID}'`, /invite_kept/)
+      && refusedBySql(`begin; select set_config('app.firm_id', '', true); update plat_system_staff_invite set used_at = null where used_at is not null; commit`, /invite_kept/, "xr_app"));
+  }
+
   // ------------------------------------------------------------------------------ the migration and its rollback
   const prior = all.filter((d) => d < NEW);
   ok(`PF-117: the migration has its own stamp, after every one before it (newest before: ${prior.at(-1)})`, all.includes(NEW) && all.at(-1) === NEW || all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
   for (const d of prior) psqlFile(EMPTY, join(MIG, d, "migration.sql"));
   sqlOn(EMPTY, `create table if not exists "_prisma_migrations" ("migration_name" text)`);
   const shape = () => sqlOn(EMPTY, `select count(*) from pg_class c where c.relname like 'plat_system_staff_%' and c.relrowsecurity and c.relforcerowsecurity`)
-    + "/" + sqlOn(EMPTY, `select count(*) from pg_proc where proname = 'plat_system_staff_named'`);
+    + "/" + sqlOn(EMPTY, `select count(*) from pg_proc where proname in ('plat_system_staff_named', 'plat_system_staff_invite_kept')`);
   const before = shape();
   psqlFile(EMPTY, join(MIG, NEW, "migration.sql"));
   const applied = shape();
@@ -264,8 +344,8 @@ try {
   const rolled = shape();
   psqlFile(EMPTY, join(MIG, NEW, "migration.sql"));
   const again2 = shape();
-  ok("PF-117 pass/fail: the migration applies (three forced tables, one function), its rollback removes all of it in one transaction, and it applies again",
-    before === "0/0" && applied === "3/1" && rolled === "0/0" && again2 === "3/1", { before, applied, rolled, again2 });
+  ok("PF-117 pass/fail: the migration applies (three forced tables, two functions), its rollback removes all of it in one transaction, and it applies again",
+    before === "0/0" && applied === "3/2" && rolled === "0/0" && again2 === "3/2", { before, applied, rolled, again2 });
   for (const d of all.filter((x) => x > NEW)) psqlFile(EMPTY, join(MIG, d, "migration.sql"));
   sqlOn(EMPTY, `drop table "_prisma_migrations"`);
   mkdirSync(WORK, { recursive: true });
