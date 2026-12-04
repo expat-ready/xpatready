@@ -9,6 +9,7 @@
 import { canonical } from "../../../contracts/rules.ts";
 import { gateFacts, type Gate, type SnapshotEligibility, type WhenNotMet } from "./gates.ts";
 import { evalCondition } from "./condition.ts";
+import { withScores, type GridScore } from "./scores.ts";
 import type { Snapshot } from "../snapshot.ts";
 import { kkey, type Known } from "../resolver.ts";
 import { present, valueHolder } from "../resolver.ts";
@@ -35,6 +36,8 @@ export type ProgramResult = {
   /** Ours (P-230 (1)): gates not met whose "when not met" is needs_review; the representative reviews them. */
   reviewGates: string[];
   gates: GateResult[]; judgement: string[];
+  /** AS-1s: one entry per grid the release carries (engine/eligibility/scores.ts); absent when it carries none. */
+  scores?: GridScore[];
 };
 /** One fact a run read: whose (`case` or the person's subject id), its value (null when unanswered) and the answer id
  *  (kept for tracing only; out of date compares values, BR-13). */
@@ -83,12 +86,12 @@ export function outcomeOf(gates: GateResult[], failBeatsMissing = FAIL_BEATS_MIS
 
 /** BR-9…BR-12, BR-18: the one result for the case's own combination. Never a score (SI-1, BR-11); the officer's
  *  judgement lines are copied, never judged (BR-12). Null when the release has no gate (BR-10: zero gates is no result). */
-export function assess(s: Snapshot, known: Known, person: string, failBeatsMissing = FAIL_BEATS_MISSING): ProgramResult | null {
+export function assess(s: Snapshot, known: Known, person: string, failBeatsMissing = FAIL_BEATS_MISSING, spouse?: string | null): ProgramResult | null {
   const e = s.eligibility as SnapshotEligibility | undefined;
   if (!e?.gates?.length) return null;
   const gates = e.gates.map((g) => gateResult(s, known, g, person));
   return {
-    programKey: s.combination.key, programLabel: s.combination.label, ...outcomeOf(gates, failBeatsMissing),
+    programKey: s.combination.key, programLabel: s.combination.label, ...withScores(outcomeOf(gates, failBeatsMissing), s, known, person, spouse),
     score: null, maxScore: null, passMark: null, selectionModel: null, competitivenessBand: null, gapToPass: null,
     breakdown: {}, recommendations: [], gates, judgement: [...(e.judgement ?? [])],
   } as ProgramResult;
