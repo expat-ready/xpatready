@@ -11,6 +11,7 @@ import { backupPlan } from "./backup.ts";
 import { ABORT_UPLOAD_DAYS, ACCESS_LOG_DAYS } from "./checks.ts";
 import { Observability } from "./observability.ts";
 import { AuditArchive } from "./audit-archive.ts"; // AUD-2c
+import { MalwareScan, malwareScanRole } from "./malware-scan.ts"; // PF-F3g
 
 import { AppService, NO_DOMAIN } from "./service.ts"; // PF-8b
 export const HOME_REGION = "ca-central-1";
@@ -28,6 +29,7 @@ export class EstateStack extends Stack {
   readonly buckets: Record<(typeof BUCKETS)[number], s3.Bucket>;
   readonly observability: Observability; // PF-23c: the app's log group (PF-8b's task logs here), filters and alarms
   readonly archive: AuditArchive; // AUD-2c: the audit archive, Object Lock in compliance mode
+  readonly malwareScan: MalwareScan; // PF-F3g: GuardDuty Malware Protection on the documents bucket
 
   constructor(scope: Construct, id: string, props: EstateProps) {
     // The region is fixed here, never taken from the caller's environment: a stray AWS_REGION cannot move the estate.
@@ -94,6 +96,8 @@ export class EstateStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
       lifecycleRules: [{ id: "access-logs", expiration: Duration.days(ACCESS_LOG_DAYS), abortIncompleteMultipartUploadAfter: Duration.days(ABORT_UPLOAD_DAYS) }],
     });
+    // PF-F3g: GuardDuty's role for the documents bucket's malware plan, made first: that bucket's put denies name it
+    const scanRole = malwareScanRole(this);
     const bucket = (name: (typeof BUCKETS)[number]) => {
       const b = new s3.Bucket(this, `${name[0].toUpperCase()}${name.slice(1)}Bucket`, {
         blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
@@ -113,8 +117,11 @@ export class EstateStack extends Stack {
       });
       // PF-F1c: the bucket itself refuses a put encrypted other than with aws:kms (AES256 was accepted, AWS proof 22 Nov)
       // or naming no encryption; the app always names aws:kms and the data key (api/src/platform/files/s3-files.ts).
+      // PF-F3g: on the documents bucket only, both denies exempt GuardDuty's plan role and no one else (its own policy
+      // lets it put the validation object alone; default KMS encryption still applies to it)
+      const exempt = name === "documents" ? { ArnNotEquals: { "aws:PrincipalArn": scanRole.roleArn } } : {};
       for (const [sid, condition] of [["DenyPutNotKms", { StringNotEquals: { "s3:x-amz-server-side-encryption": "aws:kms" } }], ["DenyPutNoEncryption", { Null: { "s3:x-amz-server-side-encryption": "true" } }]] as const)
-        b.addToResourcePolicy(new iam.PolicyStatement({ sid, effect: iam.Effect.DENY, principals: [new iam.AnyPrincipal()], actions: ["s3:PutObject"], resources: [b.arnForObjects("*")], conditions: condition }));
+        b.addToResourcePolicy(new iam.PolicyStatement({ sid, effect: iam.Effect.DENY, principals: [new iam.AnyPrincipal()], actions: ["s3:PutObject"], resources: [b.arnForObjects("*")], conditions: { ...condition, ...exempt } }));
       return b;
     };
     this.buckets = { documents: bucket("documents"), exports: bucket("exports"), imports: bucket("imports") };
@@ -122,6 +129,8 @@ export class EstateStack extends Stack {
     // service in production only: PF-11c's close puts with a 7-year keep-until date of its own, which a staging bucket
     // would honour; staging is wired once AUD-2 caps that date outside production (question for the tech lead in the PR).
     this.archive = new AuditArchive(this, "AuditArchive", { stage: props.stage, accessLogs });
+    // PF-F3g: the plan, tagging on, with GuardDuty's template scoped to the documents bucket and the data key (lib/malware-scan.ts)
+    this.malwareScan = new MalwareScan(this, "DocumentsMalwareScan", { role: scanRole, bucket: this.buckets.documents, key: this.key });
 
     // PF-8b: the app service, its secrets, mail, firm addresses and sign-in pools (lib/service.ts). PF-8b F3: `-c
     // xr:domain=none` means staging has no domain while production keeps its default (the app synthesizes both stacks).

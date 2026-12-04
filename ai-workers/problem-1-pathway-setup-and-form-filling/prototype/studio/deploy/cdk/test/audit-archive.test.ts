@@ -12,7 +12,7 @@ import { App, Stack } from "aws-cdk-lib";
 import { allStacks, buildApp } from "../lib/app.ts";
 import { ARCHIVE_CONFIG, ARCHIVE_DENY, AuditArchive, archiveFindings, archiveIds, archiveTaskFindings, expiryDays, retentionFor } from "../lib/audit-archive.ts";
 import { backupFindings, bucketFindings, bypassFindings, regionFindings, REGION_ALLOW, resourcePolicyFindings, typeFindings, type SynthStack, type Template } from "../lib/checks.ts";
-import { filesTaskFindings, taskDefinitions } from "../lib/service-checks.ts";
+import { filesTaskFindings, malwareScanFindings, taskDefinitions } from "../lib/service-checks.ts";
 import { buildProofApp, PROOF_STACK } from "../proof/audit-archive-proof.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -110,6 +110,18 @@ test("AUD-2c DW3 fail: s3:DeleteObject allowed, kms:GenerateDataKey missing, the
 });
 
 // ---- DW4: public access blocked, plain HTTP refused, versioning on, bucket and key retained, the key's destruction denied
+// ---- with PF-F3g: the malware guard lets the archive's one exempt deny through only exactly as audit-archive.ts writes it
+test("AUD-2c with PF-F3g pass: the malware guard accepts production's archive deny that exempts the service's task role alone", () => {
+  assert.deepEqual(malwareScanFindings(prod), []);
+});
+test("AUD-2c with PF-F3g fail: that deny exempting another role, under another Sid, on another action, or on a bucket without the lock, is caught by the malware guard", () => {
+  const edit = (f: (st: Record<string, unknown>, t: Template) => void) => { const t = clone(prod); f(statementsOf(policyOf(t)).find((s) => s.Sid === "OnlyTheTaskRoleWrites")!, t); return malwareScanFindings(t); };
+  has(edit((st) => { st.Condition = { ArnNotEquals: { "aws:PrincipalArn": { "Fn::GetAtt": ["SomeOtherRole12345678", "Arn"] } } }; }), "names a principal condition");
+  has(edit((st) => { st.Sid = "OnlyTheTaskRoleWritesToo"; }), "names a principal condition");
+  has(edit((st) => { st.Action = ["s3:PutObject", "s3:DeleteObject"]; }), "names a principal condition");
+  has(edit((_st, t) => { delete (bucketOf(t).Properties as Record<string, unknown>).ObjectLockConfiguration; delete (bucketOf(t).Properties as Record<string, unknown>).ObjectLockEnabled; }), "names a principal condition");
+});
+
 test("AUD-2c DW4 pass: blocked, TLS only, versioned, retained, the lock-configuration deny, and a retained rotating key whose deletion and disabling only the root may ask", () => {
   for (const t of [prod, staging]) {
     assert.deepEqual(archiveFindings(t, t === prod ? PROD : STAGING), []);

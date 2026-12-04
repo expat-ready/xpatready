@@ -187,7 +187,19 @@ test("PF-8cf modes: the task's PLATFORM_ADDRESS_SUFFIX is the distribution's Dom
 // AUD-2c re-stamped both home stacks (both modes): against main 44ad507fb only the archive's key, alias, bucket and bucket
 // policy are added, the access-log policy gains its log-delivery line, and production's task role and task definition
 // gain the archive grants and its two settings (and the archive policy its deny on other writers); the copies are unchanged.
-const sha = (t: Template) => createHash("sha256").update(JSON.stringify(t)).digest("hex");
+// PF-F3g: hashed with that row's additions taken out (its role, policy and plan, and the documents bucket denies'
+// ArnNotEquals), so these hashes still prove nothing else moved; the additions themselves are held by malware-scan.test.ts.
+const withoutF3g = (t0: Template) => {
+  const t = JSON.parse(JSON.stringify(t0)) as Template;
+  for (const id of Object.keys(t.Resources ?? {})) if (/^(MalwareScanRole|DocumentsMalwareScanPlan)[0-9A-F]{8}$|^MalwareScanRoleDefaultPolicy[0-9A-F]{8}$/.test(id)) delete t.Resources![id];
+  // (review n2) only the documents bucket's exemption for that role, so any other exemption still changes the hash
+  const role = Object.keys(t0.Resources ?? {}).find((id) => /^MalwareScanRole[0-9A-F]{8}$/.test(id)), docs = Object.keys(t0.Resources ?? {}).find((id) => /^DocumentsBucket[0-9A-F]{8}$/.test(id));
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::S3::BucketPolicy" && JSON.stringify(r.Properties!.Bucket) === JSON.stringify({ Ref: docs }))
+    for (const st of (r.Properties!.PolicyDocument as { Statement: { Sid?: string; Condition?: Record<string, unknown> }[] }).Statement)
+      if (st.Sid?.startsWith("DenyPut") && JSON.stringify(st.Condition?.ArnNotEquals) === JSON.stringify({ "aws:PrincipalArn": { "Fn::GetAtt": [role, "Arn"] } })) delete st.Condition!.ArnNotEquals;
+  return t;
+};
+const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
 const BEFORE = {
   domain: { "xr-staging-copy": "a2e50d99163cc6fdc94b58606dcfcd48d0b32e0bfea2a3233229269dbea01f74", "xr-production-copy": "312760d08969b7f527e0d2a47f54e7d70a079f6b0316eb15e4428e44c204106b",
     "xr-staging": "17e8f2015c90341c32b6a78b2cdf0cfb32ad342c203f4d99bc03febdad958d6c", "xr-production": "5e00fd932319c983027df59cb61cb172e06db13c1559572a465e09a24c5f83ef" },

@@ -4,10 +4,10 @@
 // the API's own answer for the same case, read in the same step, and names no document (challenge B1): so it holds on
 // the configured checkpoint, on the fixture, and after the release's lines change. Each check has a pass and a fail.
 // All values Sample; synthetic files only (P-133). No model call (US$0).
-//   zsh studio/tools/isolated.sh accept 4440 start
+//   zsh studio/tools/isolated.sh accept 4440 start PLATFORM_IDENTITY=local
 //   tsx studio/acceptance/C6.4-screen.test.ts 4440 xr_studio_accept
 import type { Page } from "playwright";
-import { FAMILY, call, main, needVisitorVisa, ok, openCase, yearsAgo } from "./lib/m3.ts";
+import { FAMILY, call, main, needVisitorVisa, ok, openCase, signInStaff, yearsAgo } from "./lib/m3.ts";
 import { textPdf } from "./lib/fixtures.ts";
 import { walker } from "./lib/browser.ts";
 
@@ -25,6 +25,8 @@ await main("C6.4", "Documents panel on the case page (screen, 1440 px)", async (
   const w = await walker(BASE);
   try {
     const page = await w.open(officer, 1440);
+    // CS-D1 part 3: the line's upload goes through the staff door, which needs the officer's staff session.
+    if (!(await signInStaff(page.context(), BASE, officer))) throw new Error("the officer could not sign in (start the copy with PLATFORM_IDENTITY=local)");
     const open = async (id = c.id) => { await page.goto(`/cases/${id}`); await w.settle(page, "the case page"); await page.locator("[data-documents-panel]").waitFor({ timeout: 20_000 }); };
     /** What the panel shows, per person: line labels and state words, the received count, the waiting lines. */
     const shown = (p: Page) => p.evaluate(() => [...document.querySelectorAll("[data-documents-person]")].map((s) => ({
