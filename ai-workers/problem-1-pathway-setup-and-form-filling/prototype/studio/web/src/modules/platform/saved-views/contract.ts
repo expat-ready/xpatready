@@ -64,14 +64,20 @@ export const realDay = (s: string) => DAY.test(s) && s >= "0001-01-01" && !Numbe
 const BLANK = "\\s\\u0085\\u00a0\\u1680\\u2000-\\u200b\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff";
 const EDGES = new RegExp(`^[${BLANK}]+|[${BLANK}]+$`, "g");
 export const trimText = (s: string) => s.normalize("NFC").replace(EDGES, "");
+/** Text the database can store: no NUL and no lone surrogate (ports/custom-fields.ts `storable`). */
+export const storable = (s: string) => !s.includes("\u0000") && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s);
 const NUM = /^-?[0-9]+(\.[0-9]+)?$/;
 /** A range's two ends as the server splits them (filter.ts rangeOf): the first ".." splits, each end trimmed. */
 const rangeOf = (v: string) => { const i = v.indexOf(".."); return i >= 0 ? [v.slice(0, i).trim(), v.slice(i + 2).trim()] : [v.trim(), v.trim()]; };
 /** Why a cf value cannot be used with this field, or null: the server's own rules (api/src/platform/custom-fields/
- *  filter.ts `condition`, ports/custom-fields.ts `readValue`), said before the list is asked, so the list never 422s
+ *  filter.ts `condition`, ports/custom-fields.ts `readValue`), said before the list is asked, so the list does not 422 on them
  *  (break r1 M2). */
 export function cfProblem(field: CustomField | undefined, values: string[], key: string): string | null {
   if (!field) return `The field “${key}” is not one of your firm's fields for this list, or it was archived.`;
+  // The list's request check first (filter.ts cfText, cfValue; fresh review 2, Nit 1), one reason at a time (review r1 Nit).
+  if (values.length > 100) return `At most 100 values for “${field.label}”.`;
+  if (values.some((v) => v.length > 500)) return `A value for “${field.label}” is too long: at most 500 characters.`;
+  if (values.some((v) => !storable(v))) return `A value for “${field.label}” holds characters that cannot be used: use letters, digits and punctuation only.`;
   if (CHOICE.has(field.type)) {
     const picked = values.map(trimText).filter(Boolean), off = picked.find((v) => !field.options.includes(v));
     return !picked.length ? `Choose from the listed choices for “${field.label}”.` : off !== undefined ? `“${off}” is not one of the choices of “${field.label}”.` : null;
