@@ -45,3 +45,29 @@ Fixes that raise the low criteria, most valuable first: keep focus on the moved 
 
 ## Could not test
 A real screen reader; an intended user's unaided walk (D17, D20 stay with the founder); 375 px for the board's dropped-column layout beyond 400 px; JOURNEY_STRICT LCP/CLS via `acceptance/lib/browser.ts` (measured LCP by hand instead).
+
+## Round 2 (4 Dec 2026, head `701935a036d3ba54f623aa7f0ecd80b12bc33f18`)
+Copy `pf22srev2` on :4488 (AI off, US$0, web rebuilt from the head, stopped after). The builder's check ran **36/36**. Journeys 2 and 6 were walked again, plus the diff's new paths; the database was read underneath.
+* **J2, keyboard reorder: held.** Enter three times on "Move down: Referral…": each press moved one step (list and database). Focus stayed on the moved field's arrow and moved to "Move up" at the end. A double click on Move up moved one step.
+* **J6, archive an unused field: held.** It archived at once, focus went to the heading, and the notice showed "“Zed probe” archived" with Undo (5 Tabs away). Undo put the field back in its place with focus on its Edit. Un-archive by keyboard put focus on the field's Edit.
+* **Sizes: held.** 375 px: the prospect record shows the whole "Required, not filled in" mark, and Settings with the Undo notice has no sideways scroll.
+* **Break it:**
+  * 0.0000001 now round-trips.
+  * A value under 1e-20 reads "0" and an untouched Save stores 0 (Nit, review round 2 #2).
+  * After an archive, switching the chip to Companies keeps the Undo notice, worded for companies; Undo there drops focus to BODY (Nit, review round 2 #1).
+  * A field archived by the Owner while the Case Manager edits: the panel drops it with words, and the other change saves (check).
+* No page or console error.
+
+| Criterion | R1 | R2 | Evidence |
+|---|---|---|---|
+| Task completed | 1 | 1 | Every journey finishes |
+| Next step obvious | 1 | 1 | Undo on the page; arrows keep focus |
+| Plain words | 1 | ½ | The Undo notice on another record type names the wrong type (Nit 1) |
+| Feedback and state | ½ | 1 | Undo notice in a status region; words when a field is archived mid-edit |
+| Correct data | 1 | 1 | Order, archive, Undo and values checked in the database; the 1e-20 edge is a Nit |
+| Error recovery | 1 | 1 | Undo; stale and mid-edit archive recover |
+| Accessibility and sizes | ½ | 1 | Keyboard reorder and archive keep focus; axe clean; 375, 1024 and 1440 px |
+| Speed | 1 | 1 | Each move settles in under 1 s |
+| Visual quality | 1 | 1 | Team notice and controls |
+| Trust and sources | 1 | 1 | Counts from the server; Sample only |
+| **Score** | **9** | **9.5 / 10** | **Pass** |

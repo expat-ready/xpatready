@@ -60,3 +60,48 @@ Every new element serves a capability of this screen; no demo step depends on a 
 A real screen reader; an intended user's unaided walk (D17, D20); 375 px exactly (400 px checked).
 
 Reviewer: Changes bf4ab7231c559dc4a5aae872f35694ffd2032124
+
+---
+# Round 2 (diff only)
+PR #4876 · head `701935a036d3ba54f623aa7f0ecd80b12bc33f18` · read only `git diff bf4ab7231..701935a03` (the custom-fields web files, `routes.tsx`, `MODULE.rows/PF-22a.md`, the browser check) and the builder's answers (PR comment 7401208077). My own copy `pf22srev2` on :4488 (AI off, PLATFORM_IDENTITY=local, web rebuilt from the head, served bundle checked; US$0), stopped after. Journey test: round 2 section of `journey-test-reviewer-2026-12-04.md`.
+
+**0 Important, 2 Nit, 0 Pre-existing.** Journey score **9.5 / 10** (pass). Not a risky PR.
+
+## What was checked
+* `check_pf22s_custom_fields_browser.ts` on my copy: **36/36** (32 before plus focus after move, Undo, M1, the field archived mid-edit, 375 px).
+* My keyboard and mouse walk on the copy (scratch Playwright, people's keys and clicks only; database read underneath).
+* Would the new cases fail without the fixes? By reading: `[data-cf-undo]` did not exist at bf4ab72; `String(1e-7)` is "1e-7", not the "0.0000001" the M1 case asserts; at bf4ab72 the focus was on BODY (round 1, live). I did not re-run the old web files; the builder reports they fail.
+
+## Round-1 Important and breaker Major
+| Finding | Fixed? | Evidence (live on :4488) | Root cause or symptom |
+|---|---|---|---|
+| Round 1 #1 / break M2: focus lost after Move up / down, archive, un-archive | **Fixed** | Enter on "Move down: Referral…" three times: each press moves one step; focus stays on the moved field's arrow and moves to the other arrow at the end ("Move up: Referral…"), so the next Enter moves it back. After archive: H1. Un-archive by keyboard: focus on "Edit Zed probe". A double click on Move up moved one step, no error. Test: "order: Move up by keyboard … focus stays". | Root cause: `aria-disabled` keeps the pressed button focusable (`settings-page.tsx:106-107`), and focus is placed after the list reloads (`:39-47`). |
+| Round 1 #2 / break m4: no Undo after archiving an unused field | **Fixed** | The page notice "“Zed probe” archived" with **Undo** (`settings-page.tsx:100`), in a `role="status"` region; 5 Tabs from the heading. Undo put the field back in its place (order the same before and after), focus on its Edit, notice gone. Test: "BR-5 pass (Undo…)". | Root cause. |
+| Break M1: 0.0000001 read back as `1e-7` blocked later saves | **Fixed** for every number a person types in practice | 0.0000001 reads back as 0.0000001 and a later save of another field goes through (check). Nit 2 below for values under 1e-20. | Partly root cause: the box now gets plain digits (`contract.ts:57`), but only down to 20 decimal places. |
+| Break M3: 375 px clipped mark, sideways scroll | **Fixed** | Prospect "Bo" at 375 px: no sideways scroll, the whole "Required, not filled in" mark shows; label and value stack below `sm` (`record-panel.tsx:54,57`). Settings at 375 px with the Undo notice: no sideways scroll. Test: "sizes (break M3)". | Root cause. |
+
+The other answers hold too. Round 1 #3 (the routes comment) and break m8 (the PF-22a module fragment now says "warns") are fixed. Round 1 #4 / break m2 (the choice lock) now goes by label, `field-panel.tsx:94`. Round 1 #5: `title` was added. Break m1 is fixed: on that 422 the panel reads the record again, drops the field with words and keeps the person's changes. Test: "break m1".
+
+## New findings (in this diff)
+1. **Nit: the Undo notice outlives a change of record type** (bug class: state not scoped to its view). `settings-page.tsx:88,100`. The chip's `onClick` clears `problem` but not `undo`. To reproduce: archive the prospect field "Zed probe", then click Companies. The Companies page says "It is hidden from companies and filters." Undo there un-archives the prospect field, the toast reads "… is back on companies.", and focus falls to BODY because "Edit Zed probe" is not on that list. Fix: `setUndo(null)` in the chip's `onClick`, or build the words from the field's own kind.
+2. **Nit: a number under 1e-20 reads back as "0" and is silently saved as 0** (bug class: lossy round trip, value changed without an edit). `contract.ts:57`: `maximumFractionDigits: 20`. The port accepts "0.000000000000000000001" (`ports/custom-fields.ts:78`). The box then shows "0", the untouched panel counts as changed ("Discard your changes?" on Close), and Save stores 0. I ran it live: stored `0.000000000000000000001`, then `0` after a Save that changed nothing. Nobody types 21 decimal places into a budget field, so this is a Nit. Fix: `maximumFractionDigits: 100` (Node 22 and current browsers accept it), or keep the stored text when `Number(draft) === v`. The read view's `contract.ts:85` (en-CA, 20) is older code and shows "0" too.
+
+## The builder's reasons for what is left as built
+* **m3 (an archived field whose label is now taken cannot be un-archived): accepted.** The screen shows the server's words "already a field here", and there is a way out on the screen: rename or archive the active field of that name, then Un-archive. Renaming an archived row is not in the concept's "What gets built" (§4).
+* **m5 (no loading skeleton on the record section): accepted as a stated deviation, not a finding in this round.** The concept §4 line "States drawn on the boards" lists "loading (skeletons)". The builder's reason is that a record with no fields must not flash an empty section. That is sound, but it departs from the approved concept. It was answered in the PR, not in `challenge.md`. The Lead decides whether to record it there (Questions).
+* **m6, m7 (a zero-width space inside a label; lenient Phone and Web address checks) and round 1 #6 ("1,000" refused): Pre-existing, accepted.** They come from `ports/custom-fields.ts` (PF-22a part 2, last changed in 63f37280e). This PR does not touch that file (`git diff` from main: only `service.ts` in the API). They are logged for a later row, as round 1 #6 already was.
+
+## D-score changes since round 1
+D1 4→5 (Undo present). D5 4→5 (focus holds; two-person archive mid-edit handled). D11 4→5 (Undo, mid-edit words; the missing skeleton is the stated m5). D13 3→5 (keyboard reorder and archive keep focus; axe clean at 1024 px; 375 px clean). D16 4→5 (a case for each round-1 fix). The rest are unchanged.
+
+## Questions (left-out work, P-582)
+* Round 1's question still stands: `tests/journeys/j_95.ts:155` (qa's file) expects the old 422.
+* m5: the Lead decides whether the dropped skeleton goes in `challenge.md`.
+* m3: the Lead decides whether renaming an archived field is wanted in a later row.
+
+## Could not check
+A real screen reader announcing the Undo status; an intended user's walk (D17, D20).
+
+**Verdict: Approve.** No Important is open. Nits 1 and 2 may be fixed in a later push or left as they are.
+
+Reviewer: Approve 701935a036d3ba54f623aa7f0ecd80b12bc33f18
