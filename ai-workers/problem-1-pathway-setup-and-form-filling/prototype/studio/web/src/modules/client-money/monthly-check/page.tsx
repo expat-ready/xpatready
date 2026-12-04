@@ -17,7 +17,7 @@ import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { day, money } from "../invoices/contract";
 import { partyPath, SHORTFALL_LABEL } from "../trust/contract";
 import { useShortfall } from "../trust/state";
-import { API, Check, CURRENCIES, figures, History, lastMonthEnd, MONTHLY_CHECK_KEY, NOTE_NEEDED, PART_ROWS, Parts, signedCentsOf, type Currency } from "./contract";
+import { API, Check, CURRENCIES, dayBefore, figures, History, lastMonthEnd, MONTHLY_CHECK_KEY, NOTE_NEEDED, PART_ROWS, Parts, signedCentsOf, type Currency } from "./contract";
 
 const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
@@ -37,22 +37,25 @@ async function downloadCsv(currency: Currency) {
 }
 
 function CheckForm({ currency, onSaved }: { currency: Currency; onSaved: (c: Check) => void }) {
-  const token = useStaffToken(), today = todayLocal();
+  const token = useStaffToken(), today = todayLocal(), latest = dayBefore(today);
   const [date, setDate] = React.useState(() => lastMonthEnd(today)), [bank, setBank] = React.useState(""), [transit, setTransit] = React.useState("0.00"), [note, setNote] = React.useState("");
   const [tried, setTried] = React.useState(false), [problem, setProblem] = React.useState<string | null>(null), [noteError, setNoteError] = React.useState<string | null>(null);
-  const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today;
+  const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= latest;
   const parts = useQuery({ queryKey: ["fo", "money", "monthly-check", "parts", token, currency, date], enabled: !!token && dateOk, retry: false,
     queryFn: async () => Parts.parse(await staffApi(`${API}/parts?${new URLSearchParams({ currency, statementDate: date })}`)) });
   const bankP = signedCentsOf(bank), transitP = signedCentsOf(transit, false);
   const bankMinor = "cents" in bankP ? bankP.cents : null, transitMinor = "cents" in transitP ? transitP.cents : null;
   const f = parts.data && bankMinor !== null && transitMinor !== null ? figures(parts.data, bankMinor, transitMinor) : null;
-  const needsNote = !!f && f.differenceMinor !== 0;
+  const needsNote = (!!f && f.differenceMinor !== 0) || !!noteError;
   const save = useMutation({
     mutationFn: async () => Check.parse(await staffApi(API, { method: "POST", json: { currency, statementDate: date, bankBalanceMinor: bankMinor, inTransitMinor: transitMinor, ...(note.trim() ? { note: note.trim() } : {}) } })),
     onSuccess: (c) => { setProblem(null); setNoteError(null); setTried(false); setBank(""); setNote(""); onSaved(c); },
     onError: (e) => {
       const err = e instanceof StaffApiError ? e : null;
-      if (err?.field("note")) setNoteError(err.field("note")); else setProblem(err?.message ?? "Could not save the check. Please try again.");
+      // The figures may have changed since they were shown (a move or deposit recorded meanwhile; break M2): reload them, and
+      // say why in the notice too, so a refusal is never silent.
+      if (err?.problem.code === "NOTE_NEEDED") { setNoteError(err.field("note")); void parts.refetch(); }
+      setProblem(err?.message ?? "Could not save the check. Please try again.");
     },
   });
   const submit = (ev: React.FormEvent) => {
@@ -68,8 +71,8 @@ function CheckForm({ currency, onSaved }: { currency: Currency; onSaved: (c: Che
         <Field label={`Bank's trust balance (${currency})`} hint="As the bank statement shows it, for example 1,250.00. Below zero: start with a minus sign." error={tried && "error" in bankP ? bankP.error : null}>
           <Input inputMode="decimal" autoComplete="off" value={bank} onChange={(e) => setBank(e.target.value)} data-monthly-bank />
         </Field>
-        <Field label="Statement date" hint="The last day the bank statement covers." error={!dateOk ? "Choose a date that is not after today." : null}>
-          <Input type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} data-monthly-date />
+        <Field label="Statement date" hint="The last day the bank statement covers." error={!dateOk ? "Choose a day before today: the check counts a day that has ended." : null}>
+          <Input type="date" value={date} max={latest} onChange={(e) => setDate(e.target.value)} data-monthly-date />
         </Field>
       </div>
       <details className="rounded-lg border border-border px-3 py-2" data-monthly-advanced>
@@ -130,7 +133,7 @@ function HistoryTable({ currency }: { currency: Currency }) {
       {q.isError ? <p className="text-sm text-text-danger">{q.error instanceof StaffApiError ? q.error.message : "Could not load the saved checks."}</p>
         : !q.data ? <Loading label="Loading saved checks" rows={2} />
           : !q.data.items.length ? <p data-monthly-history-empty className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-text-muted">No check saved in {currency} yet.</p> : (
-            <Table label={`Saved checks (${currency})`} head={["Statement date", "Bank", "Expected", "Difference", "Note", "Saved"]} headClass={[undefined, undefined, "hidden sm:table-cell", undefined, "hidden md:table-cell", "hidden lg:table-cell"]}>
+            <Table label={`Saved checks (${currency})`} head={["Statement date", "Bank", "Expected", "Difference", "Note", "Saved by"]} headClass={[undefined, undefined, "hidden sm:table-cell", undefined, "hidden md:table-cell", "hidden lg:table-cell"]}>
               {q.data.items.map((c) => (
                 <tr key={c.id} data-monthly-history-row={c.statementDate}>
                   <td className="whitespace-nowrap">{day(c.statementDate)}</td>
@@ -138,7 +141,7 @@ function HistoryTable({ currency }: { currency: Currency }) {
                   <td className="hidden whitespace-nowrap tabular-nums sm:table-cell">{money(c.expectedMinor, c.currency)}</td>
                   <td className={`whitespace-nowrap tabular-nums ${c.differenceMinor ? "font-semibold text-text-danger" : ""}`} data-monthly-history-difference>{money(c.differenceMinor, c.currency)}</td>
                   <td className="hidden text-sm [overflow-wrap:anywhere] md:table-cell">{c.note ?? "—"}</td>
-                  <td className="hidden whitespace-nowrap text-sm text-text-muted lg:table-cell">{day(c.savedAt.slice(0, 10))}</td>
+                  <td className="hidden text-sm text-text-muted lg:table-cell" data-monthly-saved-by>{c.savedByName ?? "A staff member"}<span className="block whitespace-nowrap">{new Date(c.savedAt).toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric" })}</span></td>
                 </tr>
               ))}
             </Table>
@@ -182,13 +185,17 @@ function Body() {
     <div className="flex flex-col gap-8" data-monthly-check>
       {header}
       <p className="-mt-6 text-sm text-text-muted">Once a month, type the bank's trust balance. ExpatReady shows what it should be, part by part, and saves the result. Each currency is checked on its own.</p>
-      <div role="tablist" aria-label="Currency" className="flex gap-1">
+      <div role="tablist" aria-label="Currency" className="flex gap-1" onKeyDown={(e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        const next = CURRENCIES[(CURRENCIES.indexOf(cur) + (e.key === "ArrowRight" ? 1 : CURRENCIES.length - 1)) % CURRENCIES.length];
+        setCur(next); setSaved(null); document.getElementById(`monthly-tab-${next}`)?.focus();
+      }}>
         {CURRENCIES.map((c) => (
-          <button key={c} type="button" role="tab" aria-selected={cur === c} onClick={() => { setCur(c); setSaved(null); }} data-monthly-tab={c}
+          <button key={c} id={`monthly-tab-${c}`} type="button" role="tab" aria-selected={cur === c} aria-controls="monthly-panel" tabIndex={cur === c ? 0 : -1} onClick={() => { setCur(c); setSaved(null); }} data-monthly-tab={c}
             className={`min-h-9 rounded-lg px-4 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${cur === c ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5"}`}>{c}</button>
         ))}
       </div>
-      <div role="tabpanel" aria-label={`${cur} check`} className="flex flex-col gap-8">
+      <div role="tabpanel" id="monthly-panel" aria-labelledby={`monthly-tab-${cur}`} className="flex flex-col gap-8">
         {saved ? <Notice tone="ok" title="Check saved"><span data-monthly-saved>{day(saved.statementDate)}: bank {money(saved.bankBalanceMinor, saved.currency)}, expected {money(saved.expectedMinor, saved.currency)}, difference {money(saved.differenceMinor, saved.currency)}.</span></Notice> : null}
         <CheckForm key={cur} currency={cur} onSaved={onSaved} />
         <Shortfalls />

@@ -34,10 +34,13 @@ type Tx = Prisma.TransactionClient;
 /** Sample words (FO-7m brief): what Save answers when a difference has no note. */
 export const NOTE_NEEDED = "Add a short note about the difference.";
 const BOM = String.fromCharCode(0xfeff);   // a spreadsheet reads accented names right (as FO-7r's exports)
-const MAX_MINOR = 99_999_999_99;   // Sample: CAD 99,999,999.99, inside the database's integer
+/** Sample: CAD 20,000,000.00. Every money_* amount is a 32-bit integer (FO-7a); a typed figure stays inside it, and a sum the
+ *  database cannot hold (above 21,474,836.47) is a 422 in words (break M1), never a 500. */
+export const MAX_MINOR = 2_000_000_000;
+const TOO_LARGE = "These figures are too large to check here: each amount and the expected balance must be below 21,474,836.47. Nothing was saved.";
 const Minor = z.number().int().min(-MAX_MINOR).max(MAX_MINOR);
 const PartsQuery = z.strictObject({ currency: MoneyCurrency, statementDate: Day });
-const SaveIn = z.strictObject({ currency: MoneyCurrency, statementDate: Day, bankBalanceMinor: Minor, inTransitMinor: Minor.min(0).optional(), note: z.string().max(500).optional() });
+const SaveIn = z.strictObject({ currency: MoneyCurrency, statementDate: Day, bankBalanceMinor: Minor, inTransitMinor: Minor.min(0).optional(), note: z.string().max(500).refine((t) => !t.includes(String.fromCharCode(0)), "The note cannot hold a hidden (null) character.").optional() });
 const HistoryQuery = z.strictObject({ currency: MoneyCurrency.optional(), pageSize: z.string().optional(), after: z.string().optional() });
 const Cursor = z.strictObject({ d: Day, t: Stamp, id: z.string().uuid() });
 
@@ -45,18 +48,20 @@ export const MonthlyParts = z.strictObject({ currency: MoneyCurrency, statementD
   waitingToMoveMinor: z.number().int(), feesNotCoveredMinor: z.number().int() });
 export const MonthlyCheckView = z.strictObject({ id: z.string(), currency: MoneyCurrency, statementDate: z.string(), asOf: z.string(), bankBalanceMinor: z.number().int(),
   caseBalancesMinor: z.number().int(), waitingToMoveMinor: z.number().int(), feesNotCoveredMinor: z.number().int(), inTransitMinor: z.number().int(),
-  expectedMinor: z.number().int(), differenceMinor: z.number().int(), note: z.string().nullable(), savedBy: z.string(), savedAt: z.string() });
+  expectedMinor: z.number().int(), differenceMinor: z.number().int(), note: z.string().nullable(), savedBy: z.string(), savedByName: z.string().nullable(), savedAt: z.string() });
 export type MonthlyCheckView = z.infer<typeof MonthlyCheckView>;
-type Row = { id: string; currency: "CAD" | "USD"; statementDate: string; asOf: Date; bank: number; cases: number; waiting: number; fees: number; transit: number; expected: number; difference: number; note: string | null; savedBy: string; savedAt: Date; k: string };
+type Row = { id: string; currency: "CAD" | "USD"; statementDate: string; asOf: Date; bank: number; cases: number; waiting: number; fees: number; transit: number; expected: number; difference: number; note: string | null; savedBy: string; savedByName: string | null; savedAt: Date; k: string };
 const COLS = Prisma.sql`c.id::text as id, c.currency::text as currency, to_char(c.statement_date, 'YYYY-MM-DD') as "statementDate", c.as_of as "asOf",
   c.bank_balance_minor as bank, c.case_balances_minor as cases, c.waiting_to_move_minor as waiting, c.fees_not_covered_minor as fees, c.in_transit_minor as transit,
-  c.expected_minor as expected, c.difference_minor as difference, c.note, c.saved_by as "savedBy", c.saved_at as "savedAt", to_char(c.saved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as k`;
+  c.expected_minor as expected, c.difference_minor as difference, c.note, c.saved_by as "savedBy", c.saved_at as "savedAt",
+  (select coalesce(nullif(trim(s.display_name), ''), nullif(trim(concat_ws(' ', s.given_names, s.family_name)), '')) from platform_staff s
+    where s.firm_id = c.firm_id and 'staff:' || s.id::text = c.saved_by) as "savedByName", to_char(c.saved_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') as k`;
 const view = (r: Row): MonthlyCheckView => MonthlyCheckView.parse({ id: r.id, currency: r.currency, statementDate: r.statementDate, asOf: r.asOf.toISOString(), bankBalanceMinor: r.bank,
   caseBalancesMinor: r.cases, waitingToMoveMinor: r.waiting, feesNotCoveredMinor: r.fees, inTransitMinor: r.transit, expectedMinor: r.expected, differenceMinor: r.difference,
-  note: r.note, savedBy: r.savedBy, savedAt: r.savedAt.toISOString() });
+  note: r.note, savedBy: r.savedBy, savedByName: r.savedByName, savedAt: r.savedAt.toISOString() });
 /** Minor units as a plain signed decimal (−1234.50), never a float. */
 export const decimal = (n: number) => `${n < 0 ? "-" : ""}${Math.floor(Math.abs(n) / 100)}.${String(Math.abs(n) % 100).padStart(2, "0")}`;
-export const CSV_HEADER = ["statement_date", "currency", "bank_balance", "case_balances", "waiting_to_move", "fees_not_covered", "in_transit", "expected", "difference", "note", "saved_by", "saved_at", "counted_before"] as const;
+export const CSV_HEADER = ["statement_date", "currency", "bank_balance", "case_balances", "waiting_to_move", "fees_not_covered", "in_transit", "expected", "difference", "note", "saved_by", "saved_by_name", "saved_at", "counted_before"] as const;
 
 export class MonthlyChecks {
   constructor(private readonly db: PrismaClient, private readonly audit: AuditPort<Tx>, private readonly clock: ClockPort) {}
@@ -117,15 +122,16 @@ export class MonthlyChecks {
       const rows = await tx.$queryRaw<Row[]>`select ${COLS} from money_monthly_check c where c.firm_id = ${f}::uuid
         ${q.currency ? Prisma.sql`and c.currency = ${q.currency}::"MoneyCurrency"` : Prisma.empty} order by c.currency, c.statement_date, c.saved_at, c.id`;
       const lines = [CSV_HEADER.join(","), ...rows.map(view).map((v) => [v.statementDate, v.currency, decimal(v.bankBalanceMinor), decimal(v.caseBalancesMinor), decimal(v.waitingToMoveMinor),
-        decimal(v.feesNotCoveredMinor), decimal(v.inTransitMinor), decimal(v.expectedMinor), decimal(v.differenceMinor), cell(v.note), cell(v.savedBy), v.savedAt, v.asOf].join(","))];
+        decimal(v.feesNotCoveredMinor), decimal(v.inTransitMinor), decimal(v.expectedMinor), decimal(v.differenceMinor), cell(v.note), cell(v.savedBy), cell(v.savedByName), v.savedAt, v.asOf].join(","))];
       return { name: `monthly-trust-checks${q.currency ? `-${q.currency.toLowerCase()}` : ""}.csv`, text: `${BOM}${lines.join("\r\n")}\r\n` };
     });
   }
 
-  /** The end of the statement date in the firm's zone; a date after the firm's today is refused (the bank cannot have it yet). */
+  /** The end of the statement date in the firm's zone; the date must have ended in that zone (before the firm's today), so the
+   *  stored cut-off is true and no entry of that day is still to come (break m5). */
   private async cutOff(tx: Tx, f: string, day: string): Promise<Date> {
     const zone = await firmZone(tx, f);
-    if (day > localDate(zone, this.clock.now())) bad("statementDate", "The statement date cannot be after today.");
+    if (day >= localDate(zone, this.clock.now())) bad("statementDate", "Choose a statement date before today: the day must have ended, so every entry of it is counted.");
     const [r] = await tx.$queryRaw<{ a: Date }[]>`select money_monthly_as_of(${day}::date, ${zone}) as a`;
     return r.a;
   }
@@ -139,6 +145,7 @@ export class MonthlyChecks {
       });
     } catch (e) {
       if (e instanceof HttpException) throw e;
+      if (/out of range for type integer|integer out of range/.test(e instanceof Error ? e.message : "")) problem(422, "Check the details", TOO_LARGE, { code: "TOO_LARGE" });
       const said = /money_monthly_check: ([^\n]{1,300})/.exec(e instanceof Error ? e.message : "");
       return said ? problem(409, "Not possible now", `The money rules refused this: ${said[1].replace(/\s*\(.*$/, "")}. Nothing was saved.`, { code: "MONEY_RULE" }) : Promise.reject(e);
     }

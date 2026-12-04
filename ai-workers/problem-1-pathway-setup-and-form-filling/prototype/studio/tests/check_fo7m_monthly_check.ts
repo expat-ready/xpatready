@@ -143,9 +143,9 @@ try {
     update money_invoice set issued_at = now(), issued_by = 'user-R' where id = '${inv}'`);
   const w = sql(`insert into money_trust_entry (firm_id, person_id, kind, amount_minor, currency, invoice_id, created_by) values ('${A}', '${P1}', 'WITHDRAWAL_TO_INVOICE', -5000, 'CAD', '${inv}', 'user-R') returning id`);
   sql(`set session_replication_role = replica; update money_trust_entry set created_at = '${EARLY}' where id = '${w}'`);
-  const batch = (amount: number, day: string) => { const b = randomUUID();
+  const batch = (amount: number, day: string, src = w, kind = "TRUST_APPLIED") => { const b = randomUUID();
     sql(`begin; insert into money_move_batch (id, firm_id, currency, direction, transfer_date, recorded_by) values ('${b}', '${A}', 'CAD', 'TRUST_TO_OPERATING', '${day}', 'user-R');
-      insert into money_move_line (firm_id, batch_id, kind, direction, currency, amount_minor, source_entry_id) values ('${A}', '${b}', 'TRUST_APPLIED', 'TRUST_TO_OPERATING', 'CAD', ${amount}, '${w}'); commit`);
+      insert into money_move_line (firm_id, batch_id, kind, direction, currency, amount_minor, source_entry_id) values ('${A}', '${b}', '${kind}', 'TRUST_TO_OPERATING', 'CAD', ${amount}, '${src}'); commit`);
     return b; };
   const b30 = batch(3000, "2026-11-30"); batch(2000, "2026-12-01");
   const m30 = await parts(tR, "CAD", "2026-11-30"), m01 = await parts(tR, "CAD", "2026-12-01");
@@ -157,11 +157,16 @@ try {
   const u30 = await parts(tR, "CAD", "2026-11-30"), u01 = await parts(tR, "CAD", "2026-12-01");
   ok("FO-7m DW3 pass/fail: a batch undone the day after still counts as moved on 30 Nov (20.00 waiting), and as undone on 1 Dec (30.00 waiting)",
     u30.body.waitingToMoveMinor === 2000 && u01.body.waitingToMoveMinor === 3000, [u30.body, u01.body]);
-  const today = sql(`select to_char(now() at time zone 'America/Toronto', 'YYYY-MM-DD')`), tNow = await parts(tR, "CAD", today);
+  const today = sql(`select to_char(now() at time zone 'America/Toronto', 'YYYY-MM-DD')`), yesterday = sql(`select to_char((now() at time zone 'America/Toronto')::date - 1, 'YYYY-MM-DD')`);
+  const tNow = await parts(tR, "CAD", yesterday);   // nothing in this check happened after yesterday, so yesterday's parts are today's
   const view = Number(sql(`select coalesce(sum(case when direction = 'TRUST_TO_OPERATING' then open_minor else -open_minor end), 0) from money_to_move where firm_id = '${A}' and currency = 'CAD'`));
-  ok("FO-7m DW3 pass: today, the waiting part agrees with the To move list (money_to_move), the one rule read twice", tNow.body.waitingToMoveMinor === view && view === 3000, [tNow.body, view]);
-  const future = await parts(tR, "CAD", "2999-01-01");
-  ok("FO-7m DW3 fail: a statement date after today is refused (422 naming statementDate)", future.status === 422 && JSON.stringify(future.body).includes("statementDate"), future.body);
+  ok("FO-7m DW3 pass: at the last ended day, the waiting part agrees with the To move list now (money_to_move), the one rule read twice", tNow.body.waitingToMoveMinor === view && view === 3000, [tNow.body, view]);
+  const future = await parts(tR, "CAD", "2999-01-01"), notEnded = await save(tR, { statementDate: today, bankBalanceMinor: 0, note: "Sample" });
+  ok("FO-7m DW3 fail: a statement date after today, or today (the day has not ended: break m5), is refused (422 naming statementDate), nothing saved",
+    future.status === 422 && JSON.stringify(future.body).includes("statementDate") && notEnded.status === 422 && JSON.stringify(notEnded.body.fields ?? {}).includes("statementDate")
+    && sql(`select count(*) from money_monthly_check where statement_date >= '${today}'`) === "0", [future.body, notEnded.body]);
+  ok("FO-7m DW3 fail: the database refuses a cut-off still to come (the statement date has not ended)",
+    refused(`insert into money_monthly_check (firm_id, currency, statement_date, as_of, bank_balance_minor, note, saved_by) values ('${A}', 'CAD', '${today}', money_monthly_as_of('${today}'::date, 'America/Toronto'), 0, 'x', 'staff:x')`, /has not ended/));
 
   // ------------------------------------------------------------------------------------------ DW5: currencies
   deposit(A, P3, 4200, EARLY, "USD");
@@ -174,6 +179,13 @@ try {
   const noCur = await parts(tR, undefined, "2026-11-30");
   ok("FO-7m DW5 fail: a request with no currency is refused (422 naming currency): a check is always of one currency",
     noCur.status === 422 && JSON.stringify(noCur.body.fields ?? {}).includes("currency"), noCur.body);
+
+  // ------------------------------------------------------------- break M1, m1: figures out of range, a null character
+  const nBig = checksOf(A), big1 = await save(tR, { bankBalanceMinor: 3_000_000_000, note: "big" }), big2 = await save(tR, { bankBalanceMinor: 2_000_000_000, inTransitMinor: 2_000_000_000, note: "big" });
+  ok("FO-7m break M1 fail: a typed figure above CAD 20,000,000.00 is refused (422 naming bankBalanceMinor); a difference the database cannot hold (above 21,474,836.47) is a 422 TOO_LARGE in words, never a 500; nothing saved",
+    big1.status === 422 && JSON.stringify(big1.body.fields ?? {}).includes("bankBalanceMinor") && big2.status === 422 && big2.body.code === "TOO_LARGE" && checksOf(A) === nBig, [big1.status, big1.body?.code, big2.status, big2.body]);
+  const nul = await save(tR, { bankBalanceMinor: 18428, note: `Bank fee${String.fromCharCode(0)}` });
+  ok("FO-7m break m1 fail: a note holding a null character is refused on the note field (422), never a 404", nul.status === 422 && JSON.stringify(nul.body.fields ?? {}).includes("note") && checksOf(A) === nBig, [nul.status, nul.body]);
 
   // --------------------------------------------------------------------- DW6: insert-only, the database's parts
   const fixed = sql(`insert into money_monthly_check (firm_id, currency, statement_date, as_of, bank_balance_minor, case_balances_minor, waiting_to_move_minor, note, saved_by)
@@ -209,6 +221,40 @@ try {
     && lines[1]!.startsWith("2026-10-31,CAD,1.00,0.00,") && lines.some((l) => l.startsWith("2026-11-30,CAD,164.28,169.50,0.00,5.22,0.00,164.28,0.00,")), lines.slice(0, 4));
   ok("FO-7m step (5) fail: a note that starts like a formula is made inert in the CSV, and firm B's check is not in firm A's file",
     lines[1]!.includes(`"'=HYPERLINK(""x"")"`) && !lines.some((l) => l.includes("600.00")), lines[1]);
+
+  // --------------------------------------------------- DW4: the other two To move sources, each at a date (review I2)
+  const P4 = randomUUID(), P5 = randomUUID(), before25 = (await parts(tR, "CAD", "2026-11-25")).body, before20 = (await parts(tR, "CAD", "2026-11-20")).body;
+  deposit(A, P4, 20000, EARLY);
+  const inv4 = randomUUID();
+  sql(`insert into money_invoice (id, firm_id, person_id, currency, due_date, created_by, updated_at) values ('${inv4}', '${A}', '${P4}', 'CAD', '2026-12-15', 'user-R', now());
+    insert into money_invoice_line (firm_id, invoice_id, position, kind, description, quantity, unit_amount_minor, amount_minor, currency) values ('${A}', '${inv4}', 1, 'FEE', 'Consultation', 1, 10000, 10000, 'CAD');
+    update money_invoice set issued_at = now(), issued_by = 'user-R' where id = '${inv4}'`);
+  const w4 = sql(`insert into money_trust_entry (firm_id, person_id, kind, amount_minor, currency, invoice_id, created_by) values ('${A}', '${P4}', 'WITHDRAWAL_TO_INVOICE', -10000, 'CAD', '${inv4}', 'user-R') returning id`);
+  sql(`set session_replication_role = replica; update money_trust_entry set created_at = '${EARLY}' where id = '${w4}'`);
+  batch(10000, "2026-11-21", w4);
+  // A credit note of 40.00 on that trust-paid, moved invoice, "Move back to trust" (FO-7a2 rule 2c), on 22 Nov: the client's
+  // trust balance is 40.00 higher at once and 40.00 must move operating → trust.
+  sql(`insert into money_credit_note (firm_id, invoice_id, amount_minor, currency, "full", reason, created_by, overpaid_choice, overpaid_minor, overpaid_entry_id) values ('${A}', '${inv4}', 4000, 'CAD', false, 'Service cancelled', 'user-R', 'OVERPAID_TO_TRUST', 4000, '${w4}')`);
+  sql(`set session_replication_role = replica; update money_credit_note set created_at = '2026-11-22T12:00:00Z' where invoice_id = '${inv4}';
+    update money_trust_entry set created_at = '2026-11-22T12:00:00Z' where person_id = '${P4}' and created_at > now() - interval '10 minutes'`);
+  // Money received into trust that belonged in operating (WRONG_ACCOUNT, AG-6-69 rule 2) on 21 Nov, moved on 27 Nov.
+  const d5 = deposit(A, P5, 3000, EARLY);
+  const wa = sql(`insert into money_trust_entry (firm_id, person_id, kind, amount_minor, currency, corrects_entry_id, correction_kind, reason, created_by) values ('${A}', '${P5}', 'CORRECTION', -3000, 'CAD', '${d5}', 'WRONG_ACCOUNT', 'Paid into the wrong account', 'user-R') returning id`);
+  sql(`set session_replication_role = replica; update money_trust_entry set created_at = '2026-11-21T12:00:00Z' where id = '${wa}'`);
+  const a25 = (await parts(tR, "CAD", "2026-11-25")).body, a28pre = (await parts(tR, "CAD", "2026-11-28")).body;
+  batch(3000, "2026-11-27", wa, "WRONG_ACCOUNT");
+  const a28 = (await parts(tR, "CAD", "2026-11-28")).body, a26 = (await parts(tR, "CAD", "2026-11-26")).body, a21 = (await parts(tR, "CAD", "2026-11-21")).body;
+  ok("FO-7m DW4 pass: on 25 Nov the credit note's 40.00 owed back to trust is taken away (operating → trust) and the wrong-account 30.00 is added (trust → operating): waiting −10.00, case balances +140.00 (200.00 − 100.00 + 40.00, and 30.00 − 30.00)",
+    a25.waitingToMoveMinor - before25.waitingToMoveMinor === -1000 && a25.caseBalancesMinor - before25.caseBalancesMinor === 14000, [before25, a25]);
+  ok("FO-7m DW4 fail: the wrong-account move dated 27 Nov leaves its 30.00 waiting on 26 Nov and clears it from 28 Nov; on 21 Nov, before the credit note, nothing is owed back",
+    a26.waitingToMoveMinor === a25.waitingToMoveMinor && a28.waitingToMoveMinor === a28pre.waitingToMoveMinor - 3000 && a21.waitingToMoveMinor - (await parts(tR, "CAD", "2026-11-21")).body.waitingToMoveMinor === 0
+    && a21.caseBalancesMinor === before25.caseBalancesMinor + 10000, [a26, a28pre, a28, a21]);
+  const a20 = (await parts(tR, "CAD", "2026-11-20")).body;
+  ok("FO-7m DW4 fail: on 20 Nov, before the wrong-account correction (21 Nov) and the move (21 Nov), only the invoice's 100.00 waits; the 30.00 is not yet waiting",
+    a20.waitingToMoveMinor - before20.waitingToMoveMinor === 10000 && a20.caseBalancesMinor - before20.caseBalancesMinor === 13000, [before20, a20]);
+  const y2 = await parts(tR, "CAD", yesterday), view2 = Number(sql(`select coalesce(sum(case when direction = 'TRUST_TO_OPERATING' then open_minor else -open_minor end), 0) from money_to_move where firm_id = '${A}' and currency = 'CAD'`));
+  ok("FO-7m DW4 pass: with all three sources open or moved, the last ended day's waiting still equals the To move list now, item kinds and directions together",
+    y2.body.waitingToMoveMinor === view2 && Number(sql(`select count(*) from money_to_move where firm_id = '${A}' and direction = 'OPERATING_TO_TRUST'`)) === 1, [y2.body, view2]);
 } catch (e) {
   ok("FO-7m: the check ran to the end", false, `${e instanceof Error ? e.stack : String(e)} ${(e as { stderr?: string }).stderr ?? ""}`.slice(-600));
 } finally {

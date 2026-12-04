@@ -108,7 +108,7 @@ CREATE OR REPLACE FUNCTION money_monthly_parts(f uuid, cur "MoneyCurrency", d da
 $$;
 
 -- A new check: the firm has money settings; as_of is the end of the statement date in some zone (UTC−12 to UTC+14) and
--- the date has begun; the parts, expected, difference and saved_at are the database's; a difference needs a note.
+-- has passed (the day has ended, so its stored cut-off is true); the parts, expected, difference and saved_at are the database's; a difference needs a note.
 CREATE OR REPLACE FUNCTION money_monthly_check_write() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE p record; utc_end timestamptz;
 BEGIN
@@ -119,8 +119,8 @@ BEGIN
   IF NEW.as_of IS NULL OR NEW.as_of < utc_end - interval '14 hours' OR NEW.as_of > utc_end + interval '12 hours' THEN
     RAISE EXCEPTION 'money_monthly_check: the cut-off % is not the end of %', NEW.as_of, NEW.statement_date USING ERRCODE = 'check_violation';
   END IF;
-  IF NEW.as_of - interval '1 day' > now() THEN
-    RAISE EXCEPTION 'money_monthly_check: the statement date % has not begun', NEW.statement_date USING ERRCODE = 'check_violation';
+  IF NEW.as_of > now() THEN
+    RAISE EXCEPTION 'money_monthly_check: the statement date % has not ended', NEW.statement_date USING ERRCODE = 'check_violation';
   END IF;
   SELECT * INTO p FROM money_monthly_parts(NEW.firm_id, NEW.currency, NEW.statement_date, NEW.as_of);
   NEW.case_balances_minor := p.case_balances_minor;
