@@ -216,6 +216,9 @@ try {
   const longName = `x${"y".repeat(500)}`, unknown = await list(tR, `party=person:${ada.person.id}&${longName}=1`);
   ok("FO-7s3r 5 fail (break part 1 Minor 2): an unknown parameter is a 422 naming it, cut to 40 characters, never echoed in full",
     unknown.status === 422 && JSON.stringify(unknown.body).includes("xyyy") && !JSON.stringify(unknown.body).includes(longName.slice(0, 60)), unknown.body);
+  // #4804 (PF-28 (a)): the query reaches the strict zod schema, so a key given twice is a 422 naming it.
+  const given2 = await list(tR, `party=person:${ada.person.id}&status=Sent&status=Paid`);
+  ok("FO-7s3r 5 fail (PF-28): a filter given twice is a 422 naming it (the strict query schema)", given2.status === 422 && Object.hasOwn(given2.body?.fields ?? {}, "status"), given2.body);
 
   // ------------------------------------------------------------- 6: every status word as the one-request read says it (review part 1 round 1, Important 1)
   const deposit = async (rid: string, amountMinor: number, key: string) => call(tR, "POST", "/deposits", { personId: ada.person.id, trustRequestId: rid, method: "E_TRANSFER", amountMinor, currency: "CAD", reference: `FO-7s3r ${key}`, idempotencyKey: `fo7s3r-${key}-${process.pid}` });
