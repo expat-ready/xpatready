@@ -35,6 +35,8 @@ model ScoreRuleset {
   importSha256    String              @map("import_sha256")
   importedBy      String              @map("imported_by")
   importedAt      DateTime            @default(now()) @map("imported_at") @db.Timestamptz
+  /// AS-1x: [{key, maximum, with_spouse_maximum?, source_ref}] (null: none); the import's own checks keep it cited.
+  capGroups       Json?               @map("cap_groups")
 
   factors     ScoreFactor[]
   conversions LanguageConversion[]
@@ -53,6 +55,9 @@ model ScoreFactor {
   sourceRef Json?     @map("source_ref")
   sample    Boolean   @default(false)
   position  Int
+  /// AS-1x: ONE_OF (one band) or SUM (every matching band adds, capped at maximum); cap group key or null.
+  combine   String    @default("ONE_OF")
+  capGroup  String?   @map("cap_group")
 
   ruleset ScoreRuleset @relation(fields: [rulesetId], references: [id], onDelete: Cascade)
   bands   ScoreBand[]

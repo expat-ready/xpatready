@@ -41,13 +41,18 @@ const SourceRef = z.union([z.literal("Sample"), z.strictObject({ url: z.string()
 const INT = z.number().int().min(0).max(100_000);   // breaker M1: never past the INTEGER column, refused here, not at approval
 const SCORE = z.number({ message: "a score is a finite number" }).min(-1000).max(1000);
 const Band = z.strictObject({ when: z.record(z.string(), z.unknown()), points: INT, source_ref: SourceRef });
-const Factor = z.strictObject({ key: z.string().regex(KEY).max(120), role: z.enum(["PRINCIPAL", "SPOUSE"]), facts: z.array(z.string().regex(/^[a-z][a-z0-9_.]{0,119}$/)).min(1).max(4), maximum: INT, source_ref: SourceRef, bands: z.array(Band).min(1).max(200) }).refine((f) => f.bands.reduce((n, b) => n + JSON.stringify(b.when).length, 0) <= 20_000, "a factor's band conditions are at most 20 000 characters (review r2 M3: the overlap check stays quick)");
+const Factor = z.strictObject({ key: z.string().regex(KEY).max(120), role: z.enum(["PRINCIPAL", "SPOUSE"]), facts: z.array(z.string().regex(/^[a-z][a-z0-9_.]{0,119}$/)).min(1).max(4), maximum: INT, source_ref: SourceRef, bands: z.array(Band).min(1).max(200),
+  combine: z.enum(["ONE_OF", "SUM"]).optional(), cap_group: z.string().regex(KEY).max(120).optional() }).refine((f) => f.bands.reduce((n, b) => n + JSON.stringify(b.when).length, 0) <= 20_000, "a factor's band conditions are at most 20 000 characters (review r2 M3: the overlap check stays quick)");
+/** AS-1x: a cap group (its factors' lines together give at most `maximum`; `with_spouse_maximum` when "with spouse"). */
+const CapGroup = z.strictObject({ key: z.string().regex(KEY).max(120), maximum: INT, with_spouse_maximum: INT.optional(), source_ref: SourceRef });
 const Conversion = z.strictObject({ test: z.string().regex(/^[A-Z][A-Z0-9_]{1,39}$/), skill: z.enum(["READING", "WRITING", "LISTENING", "SPEAKING"]), score_min: SCORE, score_max: SCORE, clb: z.number().int().min(1).max(12), source_ref: SourceRef });
 export const GridFile = z.strictObject({
   key: z.string().regex(KEY).max(120), label: said("label", 200), selection_model: z.enum(["FIXED_PASS_MARK", "DRAW_RANKING"]),
   pass_mark: INT.nullable(), maximum: INT.min(1), combinations: z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/, "a combination key")).min(1).max(50).refine((x) => new Set(x).size === x.length, "a combination is named twice"),
   source_ref: SourceRef, factors: z.array(Factor).min(1).max(100), language_conversion: z.array(Conversion).max(500).default([]),
-}).transform((g) => ({ ...g, // breaker m4: language rows in one order, so the file's hash is the snapshot's whatever order they came in
+  cap_groups: z.array(CapGroup).min(1).max(20).optional(),
+}).transform((g) => ({ ...g, factors: g.factors.map(({ combine, ...f }) => (combine === "SUM" ? { ...f, combine } : f)), // AS-1x: ONE_OF is the default, never stored in the hash
+  // breaker m4: language rows in one order, so the file's hash is the snapshot's whatever order they came in
   language_conversion: [...g.language_conversion].sort((a, b) => a.test.localeCompare(b.test) || a.skill.localeCompare(b.skill) || a.score_min - b.score_min || a.score_max - b.score_max) }));
 export type Grid = z.infer<typeof GridFile>;
 const Body_ = z.strictObject({ grid: z.unknown(), reason: said("the reason (say why, 3 to 300 characters)", 300).pipe(z.string().min(3, "Say why (3 to 300 characters).")) });
@@ -96,10 +101,22 @@ function meets(a: Span, b: Span): boolean {
 /** Two bands overlap when every fact both name can take one value both allow (a fact only one names is free in the other). */
 const overlap = (a: Map<string, Span>, b: Map<string, Span>) => [...a].every(([f, s]) => !b.has(f) || meets(s, b.get(f)!));
 
+/** AS-1x (Lead 18, Q1 on #4946): the inputs the engine works out for a grid, read by bands as facts: "with spouse"
+ *  (yes or no, AG-3-4) and the lowest CLB of the four abilities under a fact prefix (engine/eligibility/scores.ts). */
+export const GRID_INPUT = /^grid\.(with_spouse|lowest_clb\.[a-z][a-z0-9_]*(\.[a-z0-9_]+)+)$/;
+
 /** Every reason the file cannot be imported, in plain words (empty: it can be). */
 export function gridProblems(g: Grid): string[] {
   const out: string[] = [];
   const cited = (where: string, ref: unknown) => { if (ref === undefined) out.push(`${where} has neither a source_ref (url, section, quote, date) nor the label Sample`); };
+  // AS-1x: cap groups named once, cited, used; a factor names only a group the file has.
+  const groups = g.cap_groups ?? [], groupKeys = new Set<string>();
+  for (const c of groups) {
+    if (groupKeys.has(c.key)) out.push(`Cap group "${c.key}" is listed twice`); groupKeys.add(c.key);
+    cited(`Cap group "${c.key}"`, c.source_ref);
+    if (c.maximum > g.maximum || (c.with_spouse_maximum ?? 0) > g.maximum) out.push(`Cap group "${c.key}"'s maximum is above the grid's`);
+    if (!g.factors.some((f) => f.cap_group === c.key)) out.push(`Cap group "${c.key}" has no factor`);
+  }
   cited(`The grid "${g.key}"`, g.source_ref);
   if ((g.selection_model === "FIXED_PASS_MARK") !== (g.pass_mark !== null)) out.push(g.selection_model === "FIXED_PASS_MARK" ? "A FIXED_PASS_MARK grid needs its pass mark" : "A DRAW_RANKING grid has no pass mark (it gives a total only, P-236)");
   if (g.pass_mark !== null && g.pass_mark > g.maximum) out.push("The pass mark is above the grid's maximum");
@@ -109,6 +126,8 @@ export function gridProblems(g: Grid): string[] {
     if (seen.has(`${f.key}|${f.role}`)) out.push(`${name} is listed twice`); seen.add(`${f.key}|${f.role}`);
     cited(name, f.source_ref);
     if (f.maximum > g.maximum) out.push(`${name}'s maximum is above the grid's`);
+    if (f.cap_group && !groupKeys.has(f.cap_group)) out.push(`${name} names the cap group "${f.cap_group}", which the file does not list`);
+    for (const x of f.facts.filter((x) => x.startsWith("grid.") && !GRID_INPUT.test(x))) out.push(`${name} reads "${x}", which is not a grid input (grid.with_spouse, or grid.lowest_clb.<fact prefix>)`);
     const spans: Map<string, Span>[] = [], kinds = new Map<string, Set<string>>();
     f.bands.forEach((b, i) => {
       cited(`${name}, band ${i + 1}`, b.source_ref);
@@ -117,7 +136,8 @@ export function gridProblems(g: Grid): string[] {
       if (typeof s === "string") { out.push(`${name}, band ${i + 1}: ${s}`); return; }
       // Breaker M3: the condition language compares as text when types differ, so one fact's bands use one kind of value.
       for (const [fact, x] of s) { const k = kinds.get(fact) ?? new Set<string>(); for (const t of x.kind === "range" ? ["number"] : x.values.map((v) => typeof v)) k.add(t); kinds.set(fact, k); }
-      const j = spans.findIndex((x) => x && overlap(x, s));
+      // AS-1x: a SUM factor's bands are items that add up, so two may match one answer; a ONE_OF factor's never.
+      const j = f.combine === "SUM" ? -1 : spans.findIndex((x) => x && overlap(x, s));
       if (j >= 0) out.push(`${name}: bands ${j + 1} and ${i + 1} overlap (one answer would get two point values)`);
       spans[i] = s;
     });
@@ -142,7 +162,7 @@ const lockKey = (key: string) => `${GRID_KIND}:${key}`;
 const plural = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
 const words = (g: Grid) => `${g.label}: ${plural(g.factors.length, "factor")}, ${plural(g.factors.reduce((n, f) => n + f.bands.length, 0), "band")}, ${plural(g.language_conversion.length, "language row")}; ${g.selection_model === "FIXED_PASS_MARK" ? "a pass mark" : "a ranking total"}; for ${g.combinations.join(", ")}`;
 /** Every row of the file, and how many are Sample (the audit line and To review say both, review m7). */
-const sampleRows = (g: Grid) => { const rows = [g, ...g.factors, ...g.factors.flatMap((f) => f.bands), ...g.language_conversion]; return { rows: rows.length, sample: rows.filter((r) => r.source_ref === "Sample").length }; };
+const sampleRows = (g: Grid) => { const rows = [g, ...g.factors, ...g.factors.flatMap((f) => f.bands), ...g.language_conversion, ...(g.cap_groups ?? [])]; return { rows: rows.length, sample: rows.filter((r) => r.source_ref === "Sample").length }; };
 /** What the second person reads on To review (review M6): every factor, band and point value with its source. */
 export function gridView(c: Pick<LibraryChange, "matches" | "reason">) {
   const m = (c.matches ?? {}) as { grid?: Grid; sha256?: string; before_sha256?: string | null };
@@ -153,8 +173,8 @@ export const gridChangeWords = (v: ReturnType<typeof gridView>) => `Import the s
 /** Writes one grid in place of the stored one with its key (inside the caller's transaction, on the bypass use). */
 async function writeGrid(tx: Tx, g: Grid, sha: string, by: string) {
   await tx.scoreRuleset.deleteMany({ where: { key: g.key } });
-  await tx.scoreRuleset.create({ data: { key: g.key, label: g.label, selectionModel: g.selection_model, passMark: g.pass_mark, maximum: g.maximum, combinationKeys: g.combinations, ...ref(g.source_ref), importSha256: sha, importedBy: by,
-    factors: { create: g.factors.map((f, i) => ({ factorKey: f.key, role: f.role, factKeys: f.facts, maximum: f.maximum, position: i, ...ref(f.source_ref), bands: { create: f.bands.map((b, j) => ({ condition: b.when as Prisma.InputJsonValue, points: b.points, position: j, ...ref(b.source_ref) })) } })) },
+  await tx.scoreRuleset.create({ data: { key: g.key, label: g.label, selectionModel: g.selection_model, passMark: g.pass_mark, maximum: g.maximum, combinationKeys: g.combinations, ...ref(g.source_ref), importSha256: sha, importedBy: by, ...(g.cap_groups ? { capGroups: g.cap_groups as unknown as Prisma.InputJsonValue } : {}),
+    factors: { create: g.factors.map((f, i) => ({ factorKey: f.key, role: f.role, factKeys: f.facts, maximum: f.maximum, position: i, ...ref(f.source_ref), combine: f.combine ?? "ONE_OF", capGroup: f.cap_group ?? null, bands: { create: f.bands.map((b, j) => ({ condition: b.when as Prisma.InputJsonValue, points: b.points, position: j, ...ref(b.source_ref) })) } })) },
     conversions: { create: g.language_conversion.map((c) => ({ test: c.test, skill: c.skill, scoreMin: c.score_min, scoreMax: c.score_max, clb: c.clb, ...ref(c.source_ref) })) } } });
 }
 

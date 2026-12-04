@@ -21,7 +21,9 @@ export type FactorRole = "PRINCIPAL" | "SPOUSE";
 /** earned: every fact read and a band matched (or none did: 0 earned); missing: a fact it needs is not answered (or a
  *  raw language score has no conversion row); not_counted: a spouse's factor while "with spouse" is false. */
 export type LineState = "earned" | "missing" | "not_counted";
-export type ScoreLine = { factor: string; role: FactorRole; points: number | null; max: number; source_ref: string; state: LineState; missing: string[] };
+export type ScoreLine = { factor: string; role: FactorRole; points: number | null; max: number; source_ref: string; state: LineState; missing: string[];
+  /** AS-1x: the cap group the line shares (its points are after the group's cap), when the factor names one. */
+  capGroup?: string };
 export type GridScore = {
   grid: string; label: string; selectionModel: SnapGrid["selection_model"];
   /** The points earned so far (missing lines add nothing), capped at the grid's maximum. */
@@ -82,9 +84,29 @@ export function withSpouse(known: Known, principal: string, spouse?: string | nu
   return missing.length ? { value: "cannot_tell", missing } : { value: true, missing: [] };
 }
 
-/** One factor for one person: the band its facts match. Raw language results are converted first (AG-3-18). */
-function factorLine(s: Snapshot, known: Known, grid: SnapGrid, f: SnapGrid["factors"][number], person: string, label: (fact: string) => string): ScoreLine {
-  const base = { factor: f.key, role: f.role, max: f.maximum, source_ref: sourceWords(f.source_ref) };
+/** AS-1x (Lead 18, Q1 on #4946): the grid inputs a band may read as facts (api/src/library-score-grids.ts GRID_INPUT).
+ *  `grid.with_spouse`: "with spouse" as derived (AG-3-4). `grid.lowest_clb.<prefix>`: the lowest CLB of the four
+ *  abilities `<prefix>.reading`, `.writing`, `.listening`, `.speaking` of the person read, each a raw result converted
+ *  through the grid's rows or a CLB number ("CLB 9 or more on all four abilities"). Each comes with the facts it waits for. */
+export const SKILLS = ["reading", "writing", "listening", "speaking"] as const;
+type Input = { value?: boolean | number; missing: string[] };
+function gridInput(grid: SnapGrid, known: Known, fact: string, person: string, ws: WithSpouse): Input {
+  if (fact === "grid.with_spouse") return ws.value === "cannot_tell" ? { missing: ws.missing } : { value: ws.value, missing: [] };
+  const prefix = fact.slice("grid.lowest_clb.".length), clbs: number[] = [], missing: string[] = [];
+  for (const skill of SKILLS) {
+    const key = `${prefix}.${skill}`, v = valueOf(known, key, person);
+    const clb = typeof v === "number" ? v : isRaw(v) ? clbOf(grid, v) : undefined;
+    if (clb === undefined) missing.push(key); else clbs.push(clb);
+  }
+  return missing.length ? { missing } : { value: Math.min(...clbs), missing: [] };
+}
+const isInput = (fact: string) => fact.startsWith("grid.");
+type WithSpouse = { value: boolean | "cannot_tell"; missing: string[] };
+
+/** One factor for one person: the band its facts match (ONE_OF), or the sum of the bands they match (SUM, AS-1x), capped
+ *  at the factor's maximum. Raw language results are converted first (AG-3-18); grid inputs are worked out (AS-1x). */
+function factorLine(s: Snapshot, known: Known, grid: SnapGrid, f: SnapGrid["factors"][number], person: string, label: (fact: string) => string, ws: WithSpouse): ScoreLine {
+  const base = { factor: f.key, role: f.role, max: f.maximum, source_ref: sourceWords(f.source_ref), ...(f.cap_group ? { capGroup: f.cap_group } : {}) };
   const k: Known = new Map(known), unconverted: string[] = [];
   // Copilot review (comment 4793562607): the condition reader merges the case's and the person's facts in map order, so
   // a fact both hold is read as the resolver reads it (the person's own answer first, R6b): the case's copy is set aside.
@@ -92,7 +114,15 @@ function factorLine(s: Snapshot, known: Known, grid: SnapGrid, f: SnapGrid["fact
   const read = new Set([...f.facts, ...f.bands.flatMap((b) => [...JSON.stringify(b.when).matchAll(/"field":"([^"]+)"/g)].map((m) => m[1]))]);
   for (const x of [...read]) for (const i of derived.has(x) ? [...derived.get(x)!.inputs, derived.get(x)!.reference] : []) read.add(i);
   for (const x of read) if (person !== FILING && present(known.get(kkey(person, x))?.value)) k.delete(kkey(FILING, x));
+  // AS-1x: each grid input set on the person read, or named by the facts it waits for.
+  const inputWaits = new Map<string, string[]>();
+  for (const x of f.facts.filter(isInput)) {
+    const v = gridInput(grid, known, x, person, ws);
+    k.delete(kkey(FILING, x));
+    if (v.value === undefined) { k.delete(kkey(person, x)); inputWaits.set(x, v.missing); } else k.set(kkey(person, x), { value: v.value, status: "answered", source: "grid-input" });
+  }
   for (const fact of f.facts) {
+    if (isInput(fact)) continue;
     const v = valueOf(k, fact, person);
     if (!isRaw(v)) continue;
     const clb = clbOf(grid, v), at = kkey(valueHolder(k, fact, person), fact);
@@ -101,30 +131,62 @@ function factorLine(s: Snapshot, known: Known, grid: SnapGrid, f: SnapGrid["fact
   // Copilot review (comment 4793562637): every fact the factor declares is read before a line is earned; a derived one
   // (age) counts as answered when its inputs are. An unanswered one makes the line missing, never earned.
   const has = (x: string) => present(valueOf(k, x, person));
-  const unanswered = f.facts.flatMap((x) => (has(x) ? [] : derived.has(x) ? [...derived.get(x)!.inputs, derived.get(x)!.reference].filter((i) => !has(i)) : [x]));
+  const unanswered = f.facts.flatMap((x) => (has(x) ? [] : inputWaits.has(x) ? inputWaits.get(x)! : derived.has(x) ? [...derived.get(x)!.inputs, derived.get(x)!.reference].filter((i) => !has(i)) : [x]));
   let cannot = false; const waits = new Set<string>([...unconverted, ...unanswered]);
+  const sum = f.combine === "SUM";
+  let points = 0;
   for (const b of f.bands) {
     const e = evalCondition(s, k, b.when, person);
-    if (e.applies === true && !unconverted.length && !unanswered.length) return { ...base, points: Math.min(b.points, f.maximum), source_ref: sourceWords(b.source_ref ?? f.source_ref), state: "earned", missing: [] };
-    if (e.applies === "cannot_tell") { cannot = true; for (const m of e.missing) waits.add(m); }
+    if (e.applies === true && !waits.size) {
+      if (!sum) return { ...base, points: Math.min(b.points, f.maximum), source_ref: sourceWords(b.source_ref ?? f.source_ref), state: "earned", missing: [] };
+      points += b.points;
+    }
+    if (e.applies === "cannot_tell") { cannot = true; for (const m of e.missing) for (const x of inputWaits.get(m) ?? [m]) waits.add(x); }
   }
   if (cannot || waits.size) {
     const named = waits.size ? [...waits] : f.facts.filter((x) => !has(x));
     return { ...base, points: null, state: "missing", missing: named.map(label) };
   }
-  return { ...base, points: 0, state: "earned", missing: [] };   // every fact answered, no band matches: 0 earned
+  // ONE_OF with no band matched: 0 earned. SUM: the items met, capped at the factor's maximum; several items, so the
+  // line carries the factor's source (each item's source is in the release's grid).
+  return { ...base, points: Math.min(points, f.maximum), state: "earned", missing: [] };
+}
+
+/** AS-1x: a cap group's lines give at most its maximum (with_spouse_maximum when "with spouse" is true). The excess is
+ *  taken from the group's last lines first, so each line still shows the points it gives and the lines add up to the
+ *  total. A group that caps on "with spouse" while it cannot be told waits for its facts (its lines are missing). */
+function capGroups(grid: SnapGrid, lines: ScoreLine[], ws: WithSpouse): ScoreLine[] {
+  let out = lines;
+  for (const c of grid.cap_groups ?? []) {
+    const mine = out.map((l, i) => [l, i] as const).filter(([l]) => l.capGroup === c.key);
+    if (c.with_spouse_maximum !== undefined && ws.value === "cannot_tell") {
+      out = out.map((l) => (l.capGroup === c.key && l.state === "earned" ? { ...l, points: null, state: "missing" as const, missing: ws.missing } : l));
+      continue;
+    }
+    const cap = ws.value === true && c.with_spouse_maximum !== undefined ? c.with_spouse_maximum : c.maximum;
+    let excess = mine.reduce((n, [l]) => n + (l.state === "earned" ? l.points! : 0), 0) - cap;
+    if (excess <= 0) continue;
+    out = [...out];
+    for (const [l, i] of [...mine].reverse()) {
+      if (excess <= 0 || l.state !== "earned" || !l.points) continue;
+      const cut = Math.min(excess, l.points); excess -= cut;
+      out[i] = { ...l, points: l.points - cut, source_ref: `${l.source_ref}; capped by ${c.key} (${sourceWords(c.source_ref)})` };
+    }
+  }
+  return out;
 }
 
 /** AS-1s: one grid's lines and total for the principal (and the spouse, when "with spouse" is true). */
 export function gridScore(s: Snapshot, known: Known, grid: SnapGrid, principal: string, spouse?: string | null): GridScore {
-  const ws = grid.factors.some((f) => f.role === "SPOUSE") ? withSpouse(known, principal, spouse) : { value: false as const, missing: [] };
-  const lines = grid.factors.map((f): ScoreLine => {
-    if (f.role === "PRINCIPAL") return factorLine(s, known, grid, f, principal, (x) => x);
-    const base = { factor: f.key, role: f.role, max: f.maximum, source_ref: sourceWords(f.source_ref) };
+  const needsSpouse = grid.factors.some((f) => f.role === "SPOUSE" || f.facts.includes("grid.with_spouse")) || (grid.cap_groups ?? []).some((c) => c.with_spouse_maximum !== undefined);
+  const ws: WithSpouse = needsSpouse ? withSpouse(known, principal, spouse) : { value: false, missing: [] };
+  const lines = capGroups(grid, grid.factors.map((f): ScoreLine => {
+    if (f.role === "PRINCIPAL") return factorLine(s, known, grid, f, principal, (x) => x, ws);
+    const base = { factor: f.key, role: f.role, max: f.maximum, source_ref: sourceWords(f.source_ref), ...(f.cap_group ? { capGroup: f.cap_group } : {}) };
     if (ws.value === false) return { ...base, points: null, state: "not_counted", missing: [] };
     if (ws.value === "cannot_tell") return { ...base, points: null, state: "missing", missing: ws.missing };
-    return factorLine(s, known, grid, f, spouse!, (x) => `spouse:${x}`);
-  });
+    return factorLine(s, known, grid, f, spouse!, (x) => `spouse:${x}`, ws);
+  }), ws);
   const total = Math.min(grid.maximum, lines.reduce((n, l) => n + (l.state === "earned" ? l.points! : 0), 0));
   const missing = [...new Set(lines.flatMap((l) => l.missing))];
   const complete = !missing.length;

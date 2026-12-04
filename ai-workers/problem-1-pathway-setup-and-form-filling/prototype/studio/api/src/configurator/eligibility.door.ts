@@ -3,14 +3,19 @@
 // no model call, no spend (US$0), no write. Imports its module, engine/eligibility/ and ports/ only (§2.6).
 // Roles: a gate is about the principal unless its rule's root is about the spouse (subjectKind SPOUSE); a spouse's gate
 // with no spouse on the application does not apply. Gates saved today are all per person (checkGates), so the spouse's
-// list stays empty until a release carries a spouse's rule (AS-1g, AS-1s). `scores` is empty until AS-1s.
+// list stays empty until a release carries a spouse's rule (AS-1g, AS-1s).
+// AS-1x (Lead 18's answer Q4 on #4946): a release's score grids are read here too, through withScores, as assess() reads
+// them: `scores` per grid, the scores' facts in requiredFacts (a spouse's factor's as the spouse's, "with spouse"'s own
+// inputs, the four abilities behind a lowest CLB, a derived age's date of birth), a missing score fact as a missing fact
+// ({role: "spouse", key} for the spouse's), and a pass-mark grid below its pass mark as a rule not met (Lead 17, 4 Dec).
 import type { Snapshot } from "../../../engine/snapshot.ts";
 import { assessmentOnlyRelease, gateFacts, type Gate, type SnapshotEligibility } from "../../../engine/eligibility/gates.ts";
 import { gateResult, outcomeOf, type GateResult } from "../../../engine/eligibility/assess.ts";
+import { SKILLS, withScores, WITH_SPOUSE, type GridScore as EngineGrid } from "../../../engine/eligibility/scores.ts";
 import { kkey, type Known } from "../../../engine/resolver.ts";
 import {
   AssessInput, EligibilityRefused, EligibilityResult, type AssessableRelease, type EligibilityPort, type EligibilityReason,
-  type EligibilityRole, type RequiredFact, type RequiredFacts, type RuleLine,
+  type EligibilityRole, type GridScore, type MissingFact, type RequiredFact, type RequiredFacts, type RuleLine,
 } from "../../../ports/eligibility.port.ts";
 
 /** One release row as the adapter reads it (config_release). */
@@ -35,6 +40,35 @@ const PERSON: Record<EligibilityRole, string> = { principal: "principal", spouse
 const roleOf = (g: Gate): EligibilityRole => ((g.condition as { subjectKind?: unknown })?.subjectKind === "SPOUSE" ? "spouse" : "principal");
 const rulesOf = (s: Snapshot) => s.eligibility as SnapshotEligibility | undefined;
 const fieldOf = (s: Snapshot, key: string) => (s.canonical_fields ?? []).find((f: { id?: string }) => f.id === key) as { meaning?: string; value_type?: string; answer_list?: { values?: { key: string }[] } } | undefined;
+
+/** AS-1x: the facts a release's grids read, per role, as a person answers them: a grid input becomes the facts it is
+ *  worked out from, a derived fact (age) its inputs. "With spouse" reads the principal's marital status and the spouse's
+ *  accompanying and status. */
+export function gridFacts(s: Snapshot): { role: EligibilityRole; key: string }[] {
+  const grids = (s.score_grids ?? []).filter((g) => !g.combinations?.length || g.combinations.includes(s.combination.key));
+  const derived = new Map<string, { inputs: string[]; reference: string }>((s.derived_fields ?? []).map((d: { id: string; inputs: string[]; reference: string }) => [d.id, d]));
+  const out: { role: EligibilityRole; key: string }[] = [];
+  const add = (role: EligibilityRole, key: string) => { if (!out.some((x) => x.role === role && x.key === key)) out.push({ role, key }); };
+  const spouseInputs = () => { add("principal", WITH_SPOUSE.maritalStatus); add("spouse", WITH_SPOUSE.accompanying); add("spouse", WITH_SPOUSE.spouseStatus); };
+  for (const g of grids) {
+    if (g.factors.some((f) => f.role === "SPOUSE") || (g.cap_groups ?? []).some((c) => c.with_spouse_maximum !== undefined)) spouseInputs();
+    for (const f of g.factors) {
+      const role: EligibilityRole = f.role === "SPOUSE" ? "spouse" : "principal";
+      for (const x of f.facts) {
+        if (x === "grid.with_spouse") spouseInputs();
+        else if (x.startsWith("grid.lowest_clb.")) for (const k of SKILLS) add(role, `${x.slice("grid.lowest_clb.".length)}.${k}`);
+        else if (derived.has(x)) for (const i of [...derived.get(x)!.inputs, derived.get(x)!.reference]) add(role, i);
+        else add(role, x);
+      }
+    }
+  }
+  return out;
+}
+/** AS-1x: an engine missing-fact name as the port's ({role: "spouse", key} for "spouse:<key>"; "spouse" alone: the
+ *  principal is partnered and no spouse was given, named by the spouse's first "with spouse" fact). */
+const missingOf = (m: string): MissingFact => (m === "spouse" ? { role: "spouse", key: WITH_SPOUSE.accompanying } : m.startsWith("spouse:") ? { role: "spouse", key: m.slice(7) } : { role: "principal", key: m });
+/** AS-1x: the engine's grid as the port's (a spouse's line keyed "spouse.<factor>", so it never reads as the principal's). */
+const portGrid = (g: EngineGrid): GridScore => ({ grid: g.grid, total: g.total, lines: g.lines.map((l) => ({ factor: l.role === "SPOUSE" ? `spouse.${l.factor}` : l.factor, points: l.points, max: l.max, source_ref: l.source_ref.slice(0, 2000) })) });
 
 export class ConfiguratorEligibility implements EligibilityPort {
   constructor(private readonly releases: ReleaseReader) {}
@@ -68,6 +102,12 @@ export class ConfiguratorEligibility implements EligibilityPort {
       const f = fieldOf(s, key), list = f?.answer_list?.values?.map((v) => v.key);
       facts.push({ role, key, wording: f?.meaning || key, value_type: f?.value_type ?? null, allowed_values: list?.length ? list : null });
     }
+    for (const { role, key } of gridFacts(s)) {
+      if (seen.has(`${role}|${key}`)) continue;
+      seen.add(`${role}|${key}`);
+      const f = fieldOf(s, key), list = f?.answer_list?.values?.map((v) => v.key);
+      facts.push({ role, key, wording: f?.meaning || key, value_type: f?.value_type ?? null, allowed_values: list?.length ? list : null });
+    }
     return { release_id: row.id, facts };
   }
 
@@ -80,16 +120,22 @@ export class ConfiguratorEligibility implements EligibilityPort {
     const read: { role: EligibilityRole; r: GateResult }[] = gates.filter((g) => has(roleOf(g))).map((g) => ({ role: roleOf(g), r: gateResult(s, known, g, PERSON[roleOf(g)]) }));
     // Review m2: a release whose every gate is the spouse's, with no spouse given, reads no gate: no result (BR-10).
     if (!read.length) throw new EligibilityRefused("NO_RULES", row.id);
-    const { outcome } = outcomeOf(read.map((x) => x.r));
-    const reasons: EligibilityReason[] = [], missing: { role: EligibilityRole; key: string }[] = [], seen = new Set<string>();
+    const gated = outcomeOf(read.map((x) => x.r));
+    // AS-1x: the grids, read as assess() reads them (the below-pass-mark rule, missing score facts, the scores).
+    const scored = withScores({ ...gated, missingInputs: [] }, s, known, PERSON.principal, has("spouse") ? PERSON.spouse : null) as typeof gated & { scores?: EngineGrid[]; belowPassMark?: string[] };
+    const outcome = scored.outcome;   // withScores keeps Not eligible, adds below the pass mark, turns Likely into Possibly on a missing line
+    const reasons: EligibilityReason[] = [], missing: MissingFact[] = [], seen = new Set<string>();
+    const miss = (m: MissingFact) => { if (!seen.has(`${m.role}|${m.key}`)) { seen.add(`${m.role}|${m.key}`); missing.push(m); } };
     for (const { role, r } of read) {
       if (r.state === "not_met") reasons.push({ kind: r.whenNotMet === "needs_review" ? "GATE_NEEDS_REVIEW" : "GATE_NOT_MET", role, ref: r.key, words: r.label });
-      for (const key of r.missing) if (!seen.has(`${role}|${key}`)) { seen.add(`${role}|${key}`); missing.push({ role, key }); }
+      for (const key of r.missing) miss({ role, key });
     }
+    for (const k of scored.belowPassMark ?? []) reasons.push({ kind: "GATE_NOT_MET", role: "principal", ref: k, words: scored.scores!.find((g) => g.grid === k)!.words });
+    for (const m of scored.missingInputs) miss(missingOf(m));
     for (const m of missing) reasons.push({ kind: "FACT_MISSING", role: m.role, ref: m.key, words: fieldOf(s, m.key)?.meaning || m.key });
     // AS-2a: every rule read, with its state and its source (null for a rule saved without one).
     const source = new Map(gates.map((g) => [g.key, g.source ?? null]));
     const rules: RuleLine[] = read.map(({ role, r }) => ({ role, ref: r.key, words: r.label, state: r.state, source: source.get(r.key) ?? null }));
-    return EligibilityResult.parse({ outcome, reasons, missing_facts: missing, rules, scores: [], rules_version: { release_id: row.id, content_hash: row.sha256 }, disclaimer: rulesOf(s)!.disclaimer });
+    return EligibilityResult.parse({ outcome, reasons, missing_facts: missing, rules, scores: (scored.scores ?? []).map(portGrid), rules_version: { release_id: row.id, content_hash: row.sha256 }, disclaimer: rulesOf(s)!.disclaimer });
   }
 }

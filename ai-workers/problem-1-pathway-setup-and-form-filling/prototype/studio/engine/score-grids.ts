@@ -3,10 +3,17 @@
 import type { Prisma } from "@prisma/client";
 
 export type SourceRef = "Sample" | { url: string; section: string; quote: string; date: string };
+/** AS-1x (R1.106; Lead 18's answer Q1 on #4946): a factor combines its bands one way. ONE_OF (the default, left out of the
+ *  file): the one band the facts match. SUM: every matching band (an item) adds its points, capped at the factor's
+ *  maximum. A factor may share a cap group: the group's lines together give at most the group's maximum (its
+ *  with_spouse_maximum when "with spouse" is true), across roles (FSW adaptability: the principal's and the spouse's). */
+export type Combine = "ONE_OF" | "SUM";
+export type CapGroup = { key: string; maximum: number; with_spouse_maximum?: number; source_ref?: SourceRef };
 export type GridFileShape = {
   key: string; label: string; selection_model: "FIXED_PASS_MARK" | "DRAW_RANKING"; pass_mark: number | null; maximum: number; combinations: string[]; source_ref?: SourceRef;
-  factors: { key: string; role: "PRINCIPAL" | "SPOUSE"; facts: string[]; maximum: number; source_ref?: SourceRef; bands: { when: Record<string, unknown>; points: number; source_ref?: SourceRef }[] }[];
+  factors: { key: string; role: "PRINCIPAL" | "SPOUSE"; facts: string[]; maximum: number; source_ref?: SourceRef; combine?: Combine; cap_group?: string; bands: { when: Record<string, unknown>; points: number; source_ref?: SourceRef }[] }[];
   language_conversion: { test: string; skill: "READING" | "WRITING" | "LISTENING" | "SPEAKING"; score_min: number; score_max: number; clb: number; source_ref?: SourceRef }[];
+  cap_groups?: CapGroup[];
 };
 /** A grid as a release carries it: the file's content and its import hash. */
 export type SnapGrid = GridFileShape & { sha256: string };
@@ -16,9 +23,13 @@ export type StoredGrid = Prisma.ScoreRulesetGetPayload<{ include: typeof GRID_IN
 const refOut = (r: { sourceRef: unknown; sample: boolean }) => (r.sample ? "Sample" : r.sourceRef) as SourceRef;
 
 export function gridOf(r: StoredGrid): GridFileShape {
+  // AS-1x: the new keys only when set, so a grid made before AS-1x reads back byte for byte (its hash and releases unchanged).
+  const caps = (r.capGroups ?? null) as CapGroup[] | null;
   return { key: r.key, label: r.label, selection_model: r.selectionModel, pass_mark: r.passMark, maximum: r.maximum, combinations: r.combinationKeys, source_ref: refOut(r),
-    factors: r.factors.map((f) => ({ key: f.factorKey, role: f.role, facts: f.factKeys, maximum: f.maximum, source_ref: refOut(f), bands: f.bands.map((b) => ({ when: b.condition as Record<string, unknown>, points: b.points, source_ref: refOut(b) })) })),
-    language_conversion: r.conversions.map((c) => ({ test: c.test, skill: c.skill as GridFileShape["language_conversion"][number]["skill"], score_min: c.scoreMin, score_max: c.scoreMax, clb: c.clb, source_ref: refOut(c) })) };
+    factors: r.factors.map((f) => ({ key: f.factorKey, role: f.role, facts: f.factKeys, maximum: f.maximum, source_ref: refOut(f), ...(f.combine === "SUM" ? { combine: "SUM" as const } : {}), ...(f.capGroup ? { cap_group: f.capGroup } : {}),
+      bands: f.bands.map((b) => ({ when: b.condition as Record<string, unknown>, points: b.points, source_ref: refOut(b) })) })),
+    language_conversion: r.conversions.map((c) => ({ test: c.test, skill: c.skill as GridFileShape["language_conversion"][number]["skill"], score_min: c.scoreMin, score_max: c.scoreMax, clb: c.clb, source_ref: refOut(c) })),
+    ...(caps?.length ? { cap_groups: caps } : {}) };
 }
 export const snapGrid = (r: StoredGrid): SnapGrid => ({ ...gridOf(r), sha256: r.importSha256 });
 
@@ -35,9 +46,10 @@ export function gridWords(g: GridFileShape): string {
   const rows = [g, ...g.factors, ...g.factors.flatMap((f) => f.bands), ...g.language_conversion];
   const sample = rows.filter((r) => r.source_ref === "Sample").length;
   const head = `${g.label} (${g.selection_model === "FIXED_PASS_MARK" ? `pass mark ${g.pass_mark}` : "ranking total, no pass mark"}, maximum ${g.maximum}; for ${g.combinations.join(", ")}; ${n(rows.length - sample, "row")} cited, ${sample} Sample; the grid's source: ${src(g.source_ref)}).`; // fresh breaker M1
-  const factors = g.factors.map((f) => `${f.key} (${f.role.toLowerCase()}, maximum ${f.maximum}; ${src(f.source_ref)}): ${f.bands.map((b) => `${conditionWords(b.when)} → ${n(b.points, "point")} [${src(b.source_ref)}]`).join("; ")}`);
+  const factors = g.factors.map((f) => `${f.key} (${f.role.toLowerCase()}, maximum ${f.maximum}${f.combine === "SUM" ? ", the sum of the items met" : ""}${f.cap_group ? `, cap group ${f.cap_group}` : ""}; ${src(f.source_ref)}): ${f.bands.map((b) => `${conditionWords(b.when)} → ${n(b.points, "point")} [${src(b.source_ref)}]`).join("; ")}`);
   const lang = g.language_conversion.length ? [`Language: ${g.language_conversion.map((c) => `${c.test} ${c.skill.toLowerCase()} ${c.score_min}-${c.score_max} → CLB ${c.clb} [${src(c.source_ref)}]`).join("; ")}`] : [];
-  return [head, ...factors, ...lang].join(" · ");
+  const caps = (g.cap_groups ?? []).map((c) => `Cap group ${c.key}: at most ${c.maximum}${c.with_spouse_maximum !== undefined ? ` (${c.with_spouse_maximum} with spouse)` : ""} [${src(c.source_ref)}]`);
+  return [head, ...factors, ...lang, ...caps].join(" · ");
 }
 
 /** AS-1g (round 4 review I-1): the grid versions a release's snapshots carry, by key, and whether a key's versions are
