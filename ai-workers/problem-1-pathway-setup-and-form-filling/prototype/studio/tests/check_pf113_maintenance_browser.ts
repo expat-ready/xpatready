@@ -10,7 +10,7 @@
 //       text; turning off with an end 2 h ahead (Retry-After 3600) brings the firm page back within 35 s with no reload,
 //       no toast, the text kept and the focus back where it was;
 //   B4  keyboard only; axe-core WCAG 2.2 A/AA 0 at 1440, 1024 and 375 on both pages and the open dialog; 200 % zoom
-//       (640 px) on the console page with the dialog open and on the firm page, with no sideways scroll.
+//       (720 × 450) on the console page with the dialog open and on the firm page, with no sideways scroll.
 // Sample staff and words only; US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1) in
 // product/screens/PF-113/screenshots/. Run from prototype/:
 //   zsh studio/tools/isolated.sh pf113b 4467 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_pf113_maintenance_browser.ts 4467 xr_studio_pf113b
@@ -250,20 +250,24 @@ try {
   }
   ok("PF-113 B4 pass: axe-core WCAG 2.2 A/AA finds nothing on the firm's maintenance page (1440, 1024, 375); no sideways page scroll",
     Object.values(firmAxe).every((x) => x.axe.length === 0 && !x.sideways), firmAxe);
-  // 200 % zoom: a 1280 px window at 200 % is 640 CSS px wide
-  const zc = await ctxAs(SESSION_KEY, tOwner, 640, 400), zp = await pageIn(zc);
+  // 200 % zoom (concept §6): a 1440 × 900 window at 200 % is 720 × 450 CSS px
+  const zc = await ctxAs(SESSION_KEY, tOwner, 720, 450), zp = await pageIn(zc);
   await zp.goto(`${BASE}/system/maintenance`); await title(zp).waitFor({ timeout: 30_000 });
   await zp.locator("[data-mm-change]").click(); await field(zp, "messageEn").waitFor({ timeout: 10_000 });
   const zConsole = await sideways(zp), zDialogFits = await dialog(zp).evaluate((d) => d.getBoundingClientRect().right <= window.innerWidth + 1);
+  // keyboard only inside the dialog: Tab reaches its submit, which scrolls into view
+  let toSubmit = false;
+  for (let i = 0; i < 20 && !toSubmit; i++) { await zp.keyboard.press("Tab"); toSubmit = (await where(zp)).includes("data-mm-submit"); }
+  const submitSeen = toSubmit && await zp.locator("[data-mm-submit]").evaluate((b) => { const r = b.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight && r.right <= window.innerWidth; });
   await zp.screenshot({ path: join(SHOTS, "part2-08-dialog-200pct.png") });
   await zc.close();
-  const zf = await ctxAs("xr-staff-session", tFirm, 640, 400), zfp = await pageIn(zf);
+  const zf = await ctxAs("xr-staff-session", tFirm, 720, 450), zfp = await pageIn(zf);
   await zfp.goto(`${BASE}/home`); await zfp.locator("[data-maintenance-page]").waitFor({ timeout: 30_000 });
   const zFirm = await sideways(zfp), checkVisible = await zfp.locator("[data-mm-check]").scrollIntoViewIfNeeded().then(() => zfp.locator("[data-mm-check]").isVisible());
   await zfp.screenshot({ path: join(SHOTS, "part2-09-firm-200pct.png") });
   await zf.close();
-  ok("PF-113 B4 pass (concept §6): at 200 % zoom (640 px) the console page with the dialog open and the firm page have no sideways scroll; the dialog fits; Check now can be reached",
-    !zConsole && zDialogFits && !zFirm && checkVisible, { zConsole, zDialogFits, zFirm, checkVisible });
+  ok("PF-113 B4 pass (concept §6): at 200 % zoom (720 × 450) the console page with the dialog open and the firm page have no sideways scroll; the dialog fits; Tab reaches the dialog's submit, on screen; Check now can be reached",
+    !zConsole && zDialogFits && submitSeen && !zFirm && checkVisible, { zConsole, zDialogFits, submitSeen, zFirm, checkVisible });
   ok("PF-113: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 } finally {
   await api(tOwner, M, "POST", { on: false, reason: "Sample: end of the walk" }).catch(() => undefined);
