@@ -6,7 +6,7 @@
 // returns where it was and "ExpatReady is back." is said once. Never on our console (/system): its calls are never closed.
 import * as React from "react";
 import { queryClient } from "@/lib/api";
-import { localClock, localMoment, MAINTENANCE_COPY as C, maintenanceOf, maintenanceState, onMaintenance, PROBE_PATH, probeOutcome, setMaintenance, STARTING_UP_MAX_S, takeFocusBefore, waitSeconds, type MaintenanceAnswer } from "@/lib/maintenance";
+import { localClock, localMoment, MAINTENANCE_COPY as C, maintenanceOf, maintenanceState, onMaintenance, PROBE_PATH, PROBE_TIMEOUT_S, probeOutcome, setMaintenance, STARTING_UP_MAX_S, takeFocusBefore, waitSeconds, type MaintenanceAnswer } from "@/lib/maintenance";
 import { Button } from "@/components/ui/controls";
 
 const useMaintenance = () => React.useSyncExternalStore(onMaintenance, maintenanceState, maintenanceState);
@@ -54,7 +54,7 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
     setBusy(true);
     let status: number | null, fresh: MaintenanceAnswer | null = null;
     try {
-      const res = await fetch(PROBE_PATH, { cache: "no-store", headers: { accept: "application/json" } });
+      const res = await fetch(PROBE_PATH, { cache: "no-store", headers: { accept: "application/json" }, signal: AbortSignal.timeout(PROBE_TIMEOUT_S * 1000) });
       status = res.status;
       // Read the 503 here too (the observer reads its own copy): a newer maintenance answer, or none.
       if (status === 503) fresh = maintenanceOf(PROBE_PATH, 503, await res.json().catch(() => null), res.headers.get("retry-after"), Date.now());
@@ -77,7 +77,7 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
     } else if (fresh) {
       setMaintenance(fresh);   // the latest words and wait; the next check counts from it
     } else {
-      // No answer, another 5xx, or a 503 that is not ours (a proxy during a restart): the page keeps its words and asks
+      // No answer (a timeout included), another 5xx, or a 503 that is not ours (a proxy during a restart): the page keeps its words and asks
       // again after the same wait, counted from now (M2; review and break I2: a plain 503 once stopped the checks).
       const cur = maintenanceState(); if (cur) setMaintenance({ ...cur, receivedAt: Date.now() });
     }

@@ -258,3 +258,52 @@ effect at `:66-70` never runs again, and no timer is left.
   with the guard's Retry-After of 3600, the page came back in 29.6 s. The Node suite `tests/check_pf113_maintenance_web.ts`
   passed 13 of 13 (other origin, `/api/system`, 502, a 503 without the code, Retry-After forms, a second install).
 * Fast changes: off-on-off-on gave 200 each time, and history shows each line with the right name.
+
+## Part 2, round 2
+
+Head 0d608f2563 (fixes in 0d169485d1). Same breaker, 4 Dec 2026 (~04:15-04:35 UTC), isolated copy `pf113x` on :4473,
+started fresh and stopped and dropped afterwards. The served build was the new one (the brand mark `[data-mm-brand]`
+was present).
+
+### New finding (Important)
+
+**R2-I1. A check that never gets an answer freezes the maintenance page for good. "Check now" stays on "Checking…"
+and ignores every press, and the page never leaves after Turn off.** This is in the code the I2 fix touched
+(`components/maintenance-page.tsx`, `check`). The re-arm happens only after the probe settles. The probe's `fetch` has no
+timeout, the timer effect re-arms only when the answer `a` changes, and the "Check now" handler drops presses while `busy`.
+* Steps: maintenance on, no end. Open firm `/home` and wait for the page. With `page.route`, leave the second
+  `GET /api/session` (the automatic check at +60 s) unanswered, and let every other call through. At +75 s press
+  "Check now" with Enter. Turn maintenance off and wait 50 s.
+* Expected: a check that hangs counts as "no answer" (M2): the page gives up on it after a while, asks again, and
+  "Check now" still works.
+* Actual: probes at +30 s and +60 s, then nothing. The button reads "Checking… · Vérification…" with
+  `aria-disabled=true`, and Enter does nothing. 50 s after Turn off the page is still there and only a reload helps,
+  which loses what was typed. Real causes include a wedged server process (part 1's M1 was one) and a half-open
+  connection after a laptop sleeps or changes network. Before round 2 the same hang also froze the page, but I2's
+  "the checks keep going" promise does not cover it yet.
+
+### Round 1 items retested
+* **I1: fixed.** Same steps (help panel open, typed text, Send meets maintenance). The focus lands on `H1#mm-heading`.
+  The other `<body>` children, including the panel's portal `radix-…` and the focus guards, are `inert` and
+  `aria-hidden`, and `#root` is not. The toaster is inside the inert app. Tab moves only between "Check now" and the
+  browser. Typing goes nowhere and the panel keeps "typed text". A mouse click on "Check now" sends one probe. The page
+  came back in 28.1 s. The focus returned to the panel's textarea with its text. Every attribute was restored and
+  `html` overflow cleared. Escape on a panel with text in it keeps the panel open both after the return and without
+  maintenance, so that is the panel's own guard, not a regression.
+* **I2: fixed** for an ordinary 503 (HTML body). Probes came at +30 s (real) and +60 s (fake), checks went on, and the
+  page returned 15.4 s after Turn off. A hang is not covered: see R2-I1.
+* **m1: fixed.** With a 500-character message that has no spaces, at 375 px, the mouse wheel, ArrowRight and End leave
+  `scrollX` at 0 (`html` has `overflow: hidden`). At 720×450 (200 %) the cover scrolls vertically (579/450) and
+  "Check now" can be reached. A script can still scroll the page sideways, but no person can.
+* **m2: fixed.** After the end has passed, Change opens with the end field empty, and a message-only change saved with
+  no end (`estimatedEnd: null`). Not fixed by design: an end that is still ahead is filled in (`04:23`), and if it
+  passes while the dialog is open, saving gets the field's 422 words. Rare.
+* **m4: fixed.** A long history message is clipped (37 px high) until it has focus. With focus it wraps (257 px,
+  `white-space: normal`) and nothing is clipped.
+* **m6: fixed.** The firm page messages and the console's "In force now" have `dir="auto"`. An Arabic French message is
+  laid out right to left.
+* **m3 and m5:** left to the tech lead, as the coordinator said. Not retested.
+
+### What else held
+* Nothing in the new code shows the reason or who to firms. The probe's own 503 reading (`maintenanceOf`) is the same
+  rule the observer uses.

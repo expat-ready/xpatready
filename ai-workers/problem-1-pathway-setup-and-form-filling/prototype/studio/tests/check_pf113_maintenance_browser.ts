@@ -9,7 +9,7 @@
 //   B3  the firm app: a firm user's next page shows both messages and the estimated end; a half-typed message keeps its
 //       text; turning off with an end 2 h ahead (Retry-After 3600) brings the firm page back within 35 s with no reload,
 //       no toast, the text kept and the focus back where it was;
-//   B5  a check that meets a plain 503 (a proxy during a restart) keeps checking (review and break I2);
+//   B5  a check that meets a plain 503 (a proxy during a restart) or never answers keeps checking (review and break I2, R2-I1);
 //   B4  keyboard only; axe-core WCAG 2.2 A/AA 0 at 1440, 1024 and 375 on both pages and the open dialog; 200 % zoom
 //       (720 × 450) on the console page with the dialog open and on the firm page, with no sideways scroll.
 // Sample staff and words only; US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1) in
@@ -279,6 +279,21 @@ try {
     ok("PF-113 B5 fail (BR-9; M2; review and break I2): an automatic check that meets a plain 503 keeps checking: turned off after it, the page leaves by itself within 35 s",
       gotPlain && back5 > 0 && back5 <= 35_000, { gotPlain, checks, back5 });
     await c5.close();
+    // break round 2 (R2-I1): a check that never answers counts as no answer after 10 s (Sample), and the checks go on
+    await api(tOwner, M, "POST", { on: true, messageEn: EN, messageFr: FR, reason: "Sample: on again for the hung check" });
+    await new Promise((r) => setTimeout(r, 6_000));
+    const c6 = await ctxAs("xr-staff-session", tFirm), p6 = await pageIn(c6);
+    await p6.goto(`${BASE}/home`); await p6.locator("[data-maintenance-page]").waitFor({ timeout: 30_000 });
+    let hung = 0;
+    await p6.route(/\/api\/session$/, (r) => (hung++ === 0 ? new Promise<void>(() => undefined) : r.continue()));   // the first check never answers
+    await p6.locator("[data-mm-check]").click();
+    await p6.waitForTimeout(500);
+    const offAt6 = Date.now();
+    await api(tOwner, M, "POST", { on: false, reason: "Sample: off while a check hangs" });
+    const back6 = await p6.locator("[data-maintenance-page]").waitFor({ state: "detached", timeout: 60_000 }).then(() => Date.now() - offAt6, () => -1);
+    ok("PF-113 B5 fail (BR-9; break round 2 R2-I1): a check that never answers gives up after 10 s and the checks go on: turned off meanwhile, the page leaves by itself within 45 s",
+      hung >= 2 && back6 > 0 && back6 <= 45_000, { hung, back6 });
+    await c6.close();
     // break m1: one 480-character word (no spaces) in the English message; no sideways scroll at 200 % (checked below)
     await api(tOwner, M, "POST", { on: true, messageEn: `Sample${"x".repeat(474)}`, messageFr: FR, estimatedEnd: new Date(Date.now() + 2 * 3_600_000).toISOString(), reason: "Sample: on again for the zoom walk" });
     await new Promise((r) => setTimeout(r, 6_000));

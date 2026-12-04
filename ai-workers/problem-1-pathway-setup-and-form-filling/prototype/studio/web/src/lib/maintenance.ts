@@ -16,6 +16,9 @@ export const WAIT_CAP_S = 30, WAIT_FLOOR_S = 5, WAIT_DEFAULT_S = 60;
 export const STARTING_UP_MAX_S = 10;
 /** The open read the page asks with (`@OpenRead`, no person needed; closed by the guard while maintenance is on). */
 export const PROBE_PATH = "/api/session";
+/** Sample: a check with no answer after this long counts as no answer (a hung server, a half-open connection after a
+ *  laptop sleeps), so the checks go on (break round 2, R2-I1). */
+export const PROBE_TIMEOUT_S = 10;
 
 /** One maintenance answer, with when this page received it (the next check and "late" are counted from it). */
 export type MaintenanceAnswer = { en: string; fr: string; estimatedEnd: string | null; retryAfterS: number | null; receivedAt: number };
