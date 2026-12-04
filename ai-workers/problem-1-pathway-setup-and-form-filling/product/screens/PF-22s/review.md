@@ -153,3 +153,17 @@ No new Important.
 **Verdict: Approve.** No Important is open. The Nit may be left as it is.
 
 Reviewer: Approve 2102f0cd9483146c6cfdb4cd216e986993a491c7
+
+---
+# Round 4 (diff only: a push after Approve)
+PR #4876 · head `75fe7c1102a96bc40e1b53e3d0fcba1a8c8fe529` · read only `git diff a2f96aa3d..75fe7c110`: one file, `settings-page.tsx`, +2/−1. The `a2f96aa3d` commit holds only the round-3 records. CI's `fast` job had failed the BK-2 fold-out check (`tests/check_bk2_fold_outs.ts`): the "Show archived" button had `aria-expanded` but no arrow. This round counts past REVIEW.md §6's limit, so it stands only once the tech lead allows it.
+
+**0 Important, 0 Nit, 0 Pre-existing.** No journey re-run, because the diff adds only one icon.
+
+* **The BK-2 check passes on my run: 16/16** (FoldOut 45, FoldArrow 23, 13 listed exceptions). Root cause fixed: the button now shows the shared `<FoldArrow open={showArchived} />` (`settings-page.tsx:124`, import `:11`). It follows the same pattern as `activity-log-page.tsx:211` and `invoices/list.tsx:46`.
+* **The accessible name is unchanged.** `FoldArrow` is a `ChevronRight` with `aria-hidden` and no title (`components/fold-out.tsx:13`). The name stays "Show archived (N)" or "Hide archived", so it still matches what j_95 and the browser check look for. `aria-expanded` is unchanged.
+* The builder reports check_pf22s 37/37, check_aud4s 63/63 and gate B PASS. I re-ran only BK-2.
+
+**Verdict: Approve.**
+
+Reviewer: Approve 75fe7c1102a96bc40e1b53e3d0fcba1a8c8fe529

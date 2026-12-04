@@ -232,6 +232,13 @@ try {
   const leadEmpty = await agent.locator("[data-cf-section]").count();
   const pf = await api(tok.R, "POST", CF, { kind: "fo_person", label: `Passport country ${run}`, type: "TEXT" });
   await agent.reload(); await agent.locator("[data-cf-section]").waitFor({ timeout: 10_000 });
+  // Copilot on #4876 (EXPERIENCE §4): while a record's fields load, the section says so, then shows the fields.
+  await agent.route("**/api/platform/custom-fields/values/**", async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  await agent.goto(`${BASE}/front-office/prospects/${ana.id}`);
+  const loadingShown = await agent.locator("[data-cf-section-loading]").waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  const loadingText = loadingShown ? await agent.locator("[data-cf-section-loading]").innerText() : "";
+  await agent.locator("[data-cf-section]").waitFor({ timeout: 15_000 }); await agent.unrouteAll({ behavior: "wait" });
+  ok("PF-22s record panel: a slow read shows \"Loading the custom fields…\" in the section, then the fields", loadingShown && loadingText.includes("Loading the custom fields") && await agent.locator("[data-cf-section-loading]").count() === 0, { loadingShown, loadingText });
   ok("PF-22s record panel: the lead page draws no section while people have no fields, and the person's field once one exists", leadEmpty === 0 && pf.status === 201 && (await agent.locator("[data-cf-section]").innerText()).includes(`Passport country ${run}`));
 
   // ------------------------------------------------------------------------------- BR-3, BR-4: frozen type, choice in use
@@ -273,6 +280,13 @@ try {
   const noteArchived = !!sql(`select archived_at from plat_custom_field where firm_id = '${A}' and label = '${NOTE}'`) && await owner.getByRole("dialog").count() === 0;
   const undoShown = await owner.locator("[data-cf-undo]").isVisible(), focusAfterArchive = await owner.evaluate(() => document.activeElement?.tagName ?? "");
   ok("PF-22s BR-5 pass: a field with no value (Note) archives at once, without a confirm, says so with Undo, and focus goes to the heading", noteArchived && undoShown && focusAfterArchive === "H1", { undoShown, focusAfterArchive });
+  // Copilot on #4876: an Undo that fails keeps Undo on the page, so it can be tried again.
+  await owner.route("**/api/platform/custom-fields/*", (r) => r.request().method() === "PATCH"
+    ? r.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ code: "STALE_VERSION", title: "Someone changed this field after you opened it.", detail: "Someone changed this field after you opened it." }) })
+    : r.continue(), { times: 1 });
+  await owner.locator("[data-cf-undo]").click(); await settle(owner, 1200);
+  const undoKept = await owner.locator("[data-cf-undo]").isVisible(), stillArchived = !!sql(`select archived_at from plat_custom_field where firm_id = '${A}' and label = '${NOTE}'`);
+  ok("PF-22s BR-5 fail (Undo refused): the field stays archived, Undo stays on the page and the problem shows", undoKept && stillArchived && (await owner.locator("[data-cf-page-problem]").innerText()).includes("Someone changed"), { undoKept, stillArchived });
   await owner.locator("[data-cf-undo]").click(); await settle(owner, 1200);
   ok("PF-22s BR-5 pass (Undo, review round 1 Important 2): Undo brings Note back in its place", !sql(`select archived_at from plat_custom_field where firm_id = '${A}' and label = '${NOTE}'`) && orderOf() === `${REF} > ${NOTE} > ${BUD}` && await owner.locator("[data-cf-undo]").count() === 0, orderOf());
   await owner.getByRole("button", { name: `Edit ${REF}` }).click();

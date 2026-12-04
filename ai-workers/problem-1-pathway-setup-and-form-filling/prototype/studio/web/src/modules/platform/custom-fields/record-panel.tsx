@@ -24,7 +24,13 @@ export function CustomFieldsSection({ records }: { records: CustomFieldRecord[] 
   const token = useStaffToken();
   const reads = useQueries({ queries: records.map((r) => ({ queryKey: queryKey(r, token), enabled: !!token, retry: false, queryFn: async () => RecordValues.parse(await staffApi(path(r))) })) });
   const shown = records.map((r, i) => ({ r, q: reads[i] })).filter(({ q }) => q.isError || (q.data?.fields.length ?? 0) > 0);
-  if (!shown.length) return null;
+  // While a record is still loading the section says so (EXPERIENCE §4; Copilot on #4876); once all have loaded, no fields means no section.
+  if (!shown.length) return token && reads.some((q) => q.isPending) ? (
+    <section aria-labelledby="cf-section-h" className="rounded-xl border border-border bg-surface-raised p-4" data-cf-section-loading>
+      <h2 id="cf-section-h" className="text-sm font-semibold">Custom fields</h2>
+      <p role="status" className="mt-2 text-sm text-text-muted">Loading the custom fields…</p>
+    </section>
+  ) : null;
   return (
     <section aria-labelledby="cf-section-h" className="rounded-xl border border-border bg-surface-raised p-4" data-cf-section>
       <h2 id="cf-section-h" className="text-sm font-semibold">Custom fields</h2>

@@ -59,9 +59,10 @@ function Body() {
   /** One PATCH from the list (order, archive, un-archive); a stale version reads the list again and says so. */
   const patch = async (f: FieldDef, body: Record<string, unknown>, done: string, focus: string[] | null = null): Promise<FieldDef | null> => {
     if (busy) return null;
-    setBusy(f.id); setProblem(null); setUndo(null);
+    setBusy(f.id); setProblem(null);   // Undo stays until a change succeeds, so a failed Undo can be tried again (Copilot on #4876)
     try {
       const after = FieldDef.parse(await staffApi(`/platform/custom-fields/${f.id}`, { method: "PATCH", json: { ...body, version: f.version } }));
+      setUndo(null);
       if (done) toast.push({ tone: "ok", text: done });
       focusNext.current = focus;
       await refresh();
@@ -100,7 +101,7 @@ function Body() {
       {chips}
       {atLimit ? <Notice tone="warn" title="Limit reached"><span data-cf-limit>{limitLine(kind, l.limit)}</span></Notice> : null}
       {problem ? <Notice tone="danger" title="Not saved"><span role="alert" data-cf-page-problem>{problem}</span></Notice> : null}
-      <div role="status">{undo ? <Notice tone="ok" title={`“${undo.label}” archived`} action={<Button variant="outline" size="sm" aria-busy={!!busy || undefined} onClick={async () => { const u = undo; if (await patch(u, { archived: false }, `${u.label} is back on ${kind.many}.`, [`Edit ${u.label}`])) setUndo(null); }} data-cf-undo>Undo</Button>}>
+      <div role="status">{undo ? <Notice tone="ok" title={`“${undo.label}” archived`} action={<Button variant="outline" size="sm" aria-busy={!!busy || undefined} onClick={async () => { const u = list.data?.fields.find((g) => g.id === undo.id) ?? undo; if (await patch(u, { archived: false }, `${u.label} is back on ${kind.many}.`, [`Edit ${u.label}`])) setUndo(null); }} data-cf-undo>Undo</Button>}>
         <span data-cf-archived-line>It is hidden from {kind.many} and filters. Find it under Show archived.</span></Notice> : null}</div>
       {!active.length ? <p data-cf-empty className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-text-muted">{emptyLine(kind)}</p> : (
         <Table label={`${kind.label}: custom fields`} head={["Order", "Field", "Type", "Required", "Used on", <span key="e" className="sr-only">Edit</span>]} headClass={[undefined, undefined, "hidden sm:table-cell", "hidden sm:table-cell", "hidden md:table-cell"]}>
