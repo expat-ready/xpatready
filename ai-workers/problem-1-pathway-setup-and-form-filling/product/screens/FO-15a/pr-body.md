@@ -104,6 +104,13 @@ What could break: nothing existing. The change is additive and the tables are em
     * Nit 2: the "has words" pass cases are all ASCII.
     * Both Nits are left for a small follow-up, so the approved head does not move again.
   * The commit after e29c268 adds only the review files (`product/screens/FO-15a/`).
+  * Its line on the records-only head: `Fresh reviewer: Approve 4fa6c55819d139d1031f259d511e71ace0e25e0f`.
+  * **CI on 4fa6c55819, and the fix (bd6c1e487a):**
+    * parts (6), `check_prisma_schema` F: the area file's first line needs its Owner (it was on line 2). Fixed: the Owner moves to line 1.
+    * parts (9), `check_pf8b_f7_data_walls`: its text reader finds a loop's walls only by `'ALTER TABLE %I FORCE ROW LEVEL SECURITY'`; the migration said `ENABLE …, FORCE …` in one statement, so the four tables were walls the text did not see. Fixed: two statements, same order, same effect.
+    * Both red locally before the fix and green after (8/8, 17/17); FO-15a's own suite stays 45/45. pr-suites is the parts' roll-up.
+    * `walk j_85` (4 FAIL: W2's In progress move answers 409, W5's DELETION log answers 422, and two "part missing" steps) is **not this PR's**: the same walk on `origin/main` (a4bd17b2c) gives the same 17 PASS, 4 FAIL. It runs here only because the PR changes the eraser's column list; no other PR has walked j_85 in the last 157 walk runs. It needs its own row (the data-request register, PF-21b part 3 / PF-21d part 1b).
+  * Diff-only review of 4fa6c55819..bd6c1e487a: **`Reviewer: Approve bd6c1e487a91f809fbb5133828ade38d01bdc638`**. The commit after it adds only records (`product/screens/FO-15a/`).
 
 **Deviations, said plainly (never silently):**
 1. **Insert-only also on overrides and reviews.** The row asks for it only on `fo_assessment`. Overrides and reviews are attributed records (AG-3-33 "version-stamped and attributed"), so changing one would rewrite history. A wrong one is answered by a new one.

@@ -231,3 +231,17 @@ There is no screen or route, so none of the ten criteria applies. The data journ
 **Verdict: Approve.** No Important finding is open. Every Done-when line has a pass and a fail test. Drift is empty, the wall, the insert-only triggers and the rollback hold, and the knock-on files are complete. The 2 Nits are optional.
 
 Fresh reviewer: Approve e29c26802cc43ad5d13fd42ad59b2523e7671ed9
+
+## Diff-only review of bd6c1e4
+
+Scope (REVIEW.md §6, diff only): `git diff 4fa6c558..bd6c1e48`, 2 files, 5 lines. CI fix, symptom (the two text checks read literal text; behaviour was already right).
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+* `prisma/migrations/20261204060000_shared__fo15a_assessment_record/migration.sql:178-179`: the combined `ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY` is now two `EXECUTE`s, ENABLE then FORCE, still inside the same loop over the same four tables (`fo_assessment_fact`, `fo_assessment`, `fo_assessment_override`, `fo_assessment_review`) and still before the `pf12_firm` policy and the `0_pf12_firm_first` trigger. Same end state, same order; behaviour unchanged.
+* `prisma/schema/front-office-assessment.prisma:1-3`: comment re-wrap only, `Owner: the front office.` now on line 1. No model line changed.
+* Nothing else in the diff.
+
+Re-run at bd6c1e4 (studio, local DB 127.0.0.1:54329): `tests/check_prisma_schema.ts` 8 passed, 0 failed; `tests/check_pf8b_f7_data_walls.ts` 17/17 passed; `tests/check_fo15a_assessment_schema.ts` 45 passed, 0 failed.
+
+**Verdict: Approve** bd6c1e487a91f809fbb5133828ade38d01bdc638
