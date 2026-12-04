@@ -1,0 +1,6 @@
+# QA bugs closed 4 Dec (qa capability R1.60, main bb33cb192)
+
+QA-835 closed: FO-7s3r part 1 (#4804) and part 2 (#4837) merged; j_60 W4 PASS, 23/23 twice on fresh isolated copies on main bb33cb192 and 23/23 on GitHub's runners (walks 47345886532, item-proof 47345886544 on a93ec9728).
+Report: `qa/reports/2026-12-04-capability-R1.60-R1.115.md`.
+
+| QA-835 | Gap · Major (qa after-merge H, 3 Dec; number self-assigned) | R1.60 (j_60 W4; FO-7s3r) | main 14b3d5ec1, isolated copy :4471 | **A prepared deposit request cannot be seen or sent by a person: the client's Money page lists no trust requests.** Steps: `zsh studio/tools/isolated.sh qah60 4471 start --ttl 30 PLATFORM_IDENTITY=local AI_LIVE=off && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_60.ts qah60 4471`. Expected: `/money/parties/person/<id>` shows the request Prepared, CAD 1,130.00 with estimated tax, with Send, Edit amount and Don't send. Actual: "No issued invoices or trust money for this client yet"; no request, no actions (j_60 W4 FAIL twice). Underneath the request and its actions exist (W5-W12 PASS). Missing part: FO-7s3r part 1 (PR #4804 open), part 2 (no PR). Evidence: `qa/reports/2026-12-03-after-merge-qaH.md`. Owning lane: runtime (money). |

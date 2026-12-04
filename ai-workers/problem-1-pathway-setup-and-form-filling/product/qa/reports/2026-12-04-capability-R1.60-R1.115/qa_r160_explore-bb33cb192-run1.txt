@@ -1,0 +1,14 @@
+PASS  qa R1.60 setup: five PREPARED deposit requests, CAD 1,000.00 + 130.00, no number; the Case Officer has no agent/payment:record — ["agent/invoice:show","none:false:false:100000:13000"]
+PASS  qa R1.60 V fail: Edit amount refuses empty, -5, 0.00, three decimals, too large and a space-grouped amount on the deposit field, and abc or -1 on the tax field, in words; nothing is stored — []
+PASS  qa R1.60 V pass: Keep it after typing 1,500.00 stores nothing; the row still reads CAD 1,130.00 — ["","none:false:false:100000:13000"]
+PASS  qa R1.60 V fail (API): PATCH refuses a negative, zero, string, fractional, huge or missing amount, a negative tax and an unknown field with a 400/422 Problem Details in words; nothing stored — [[],"none:false:false:100000:13000"]
+PASS  qa R1.60 V fail (roles): a Case Officer is refused Edit amount and Send (403), no session is refused (401); nothing stored — [403,403,401,401]
+PASS  qa R1.60 U fail: Don't send with a reason of spaces only is refused on the field and the request stays PREPARED — ["Reason This is required.","none:false:false:100000:13000"]
+PASS  qa R1.60 U pass: a non-English reason is kept exactly as typed and the request reads Cancelled with no number — ["Le client paiera à la réunion — 客户会在会面时付款 — क्लाइंट मीटिंग में भुगतान करेगा","none:false:true:100000:13000"]
+PASS  qa R1.60 D pass: a double click on Send numbers the request once, with one sent audit line and the page shows Sent once — ["DR-0001:true:false:100000:13000",1,[]]
+FAIL  qa R1.60 T fail (QA-845): in a stale tab, Send on a request cancelled in another tab says in words that it was not sent (the row turning Cancelled alone leaves the person unsure); still no number, no email — {"said":"","row":"Deposit request (not sent) Deposit on signing: Deposit on signing · Dec 4, 2026 Cancelled CAD 1,000.00 CAD 130.00 CAD 1,130.00 incl. estimated tax CAD 0.00 ","api":[409,"CANCELLED","This request is cancelled: it is not sent. Nothing was chang
+PASS  qa R1.60 R pass: a reload with Edit amount open and 2,000.00 typed stores nothing; the row reads CAD 1,130.00, Prepared, with its three actions — ["none:false:false:100000:13000","Deposit request (not sent) Deposit on signing: Deposit on signing · Dec 4, 2026 Prepared, waiting for you CAD 1,000.00 CAD 130.00 CAD 1,130.00 incl. estimated tax CAD 0.00 Send Edit amount… Don't send…"]
+PASS  qa R1.60 R pass: back and forward with Don't send open and half typed cancels nothing — "none:false:false:100000:13000"
+FAIL  qa R1.60 W pass (QA-846): at 400 px and at 720 px (1440 at 200 % zoom) the row shows its total and all three actions in view without scrolling the table, nothing scrolls sideways; axe clean at 400 — ["400px: sideways false, actions visible 1, total shown true"]
+PASS  qa R1.60: no script error on any page — []
+11/13 passed
