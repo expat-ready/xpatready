@@ -1,0 +1,77 @@
+// PF-121 part 2 (R1.121, map row 121; AG-16-32, AG-16-29, AG-16-37, AG-16-57): Settings › Advanced, the firm's two
+// switches, Escalation and At-risk marks, each a switch with one plain line on what it does (the server's words). Every
+// staff member reads them; an Owner or Admin (agent/firm-capability:manage, the server's `canChange`) flips one at once:
+// no reason is asked, and the server writes the audit line (actor, before and after). Anyone else sees each switch
+// read-only with who can change it. A change applies only to deadlines missed after it (AG-16-37): said under the
+// switches. The server decides; a refusal shows its words where the person acted and the switch shows the stored value.
+import * as React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Notice } from "@/components/ui/controls";
+import { useToast } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { PlatformFrame } from "../frame";
+import { staffApi, StaffApiError, useStaffToken } from "../session";
+
+type Switch = { name: string; label: string; on: boolean; words: string; canChange: boolean };
+const KEY = (t: string | null) => ["pf", "firm-switches", t];
+
+function SwitchRow({ s, busy, onFlip, problem }: { s: Switch; busy: boolean; onFlip: (s: Switch) => void; problem: string | null }) {
+  const id = `firm-switch-${s.name}`;
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-5 py-4" data-firm-switch={s.name}>
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 id={`${id}-h`} className="text-base font-semibold">{s.label}</h2>
+        <p id={`${id}-words`} className="mt-1 text-sm text-text-muted" data-firm-switch-words>{s.words}</p>
+        {!s.canChange ? <p className="mt-1 text-xs text-text-muted" data-firm-switch-read-only>Only an Owner or Admin can change this.</p> : null}
+        {problem ? <p role="alert" className="mt-1 text-sm text-text-danger" data-firm-switch-problem>{problem}</p> : null}
+      </div>
+      <button type="button" role="switch" aria-checked={s.on} aria-labelledby={`${id}-h`} aria-describedby={`${id}-words`} aria-disabled={!s.canChange || busy || undefined}
+        aria-busy={busy || undefined} onClick={() => { if (s.canChange && !busy) onFlip(s); }} data-firm-switch-control
+        className={cn("inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full border px-1 py-1 pr-3 text-sm font-medium outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40",
+          s.on ? "border-primary bg-primary/10 text-text" : "border-border bg-surface text-text", !s.canChange && "cursor-not-allowed opacity-70")}>
+        <span aria-hidden className={cn("relative h-6 w-11 rounded-full transition-colors", s.on ? "bg-primary" : "bg-text-muted/40")}>
+          <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-[left]", s.on ? "left-[22px]" : "left-0.5")} />
+        </span>
+        <span data-firm-switch-state>{s.on ? "On" : "Off"}</span>
+      </button>
+    </li>
+  );
+}
+
+function AdvancedBody() {
+  const token = useStaffToken(), qc = useQueryClient(), toast = useToast();
+  const q = useQuery({ queryKey: KEY(token), enabled: !!token, retry: false, queryFn: () => staffApi<{ switches: Switch[] }>("/platform/firm-switches") });
+  const [busy, setBusy] = React.useState<string | null>(null);
+  const [problem, setProblem] = React.useState<{ name: string; text: string } | null>(null);
+  const flip = async (s: Switch) => {
+    setBusy(s.name); setProblem(null);
+    try {
+      const saved = await staffApi<Switch>(`/platform/firm-switches/${encodeURIComponent(s.name)}`, { method: "PUT", json: { on: !s.on } });
+      qc.setQueryData(KEY(token), (v: { switches: Switch[] } | undefined) => v ? { switches: v.switches.map((x) => x.name === s.name ? { ...x, on: saved.on } : x) } : v);
+      await qc.invalidateQueries({ queryKey: ["pf", "at-risk"] });   // the case list's filter follows the switch
+      toast.push({ tone: "ok", text: `${s.label} turned ${saved.on ? "on" : "off"}` });
+    } catch (e) {
+      setProblem({ name: s.name, text: e instanceof StaffApiError && e.status < 500 ? e.message : "Not changed. Try again." });
+      await qc.invalidateQueries({ queryKey: KEY(token) });   // show the stored value, whatever happened
+    } finally { setBusy(null); }
+  };
+  const header = (
+    <header>
+      <h1 className="text-2xl font-semibold">Advanced</h1>
+      <p className="mt-1 text-sm text-text-muted">In Settings: Advanced. Two switches for your whole firm, both on unless an Owner or Admin turns one off.</p>
+    </header>
+  );
+  const wrap = (body: React.ReactNode) => <div className="mx-auto flex max-w-3xl flex-col gap-5">{header}{body}</div>;
+  if (q.isError) return wrap(<Notice tone="danger" title="Could not load the switches"><span data-firm-switches-error>{q.error instanceof StaffApiError ? q.error.message : "Please reload the page."}</span></Notice>);
+  if (!q.data) return wrap(<p role="status" className="text-sm text-text-muted" data-loading>Loading the switches…</p>);
+  return wrap(<>
+    <ul className="divide-y divide-border rounded-xl border border-border bg-surface-raised" aria-label="Firm switches">
+      {q.data.switches.map((s) => <SwitchRow key={s.name} s={s} busy={busy === s.name} onFlip={(x) => void flip(x)} problem={problem?.name === s.name ? problem.text : null} />)}
+    </ul>
+    <p className="text-sm text-text-muted" data-firm-switches-note>A change takes effect at once and applies only to deadlines missed after it: marks already made stay in each case's history. Every change is recorded in the Activity log with who made it.</p>
+  </>);
+}
+
+export function AdvancedPage() {
+  return <PlatformFrame crumbs={[{ label: "Advanced" }]}><AdvancedBody /></PlatformFrame>;
+}

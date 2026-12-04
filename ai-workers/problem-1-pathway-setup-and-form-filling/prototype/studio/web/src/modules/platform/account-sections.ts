@@ -14,6 +14,7 @@ export const ACCOUNT_SECTIONS: AccountSection[] = [
   { label: "Terms", path: "/platform/terms", key: "agent/settings:list" },   // PF-5t part 2
   { label: "Firm profile", path: "/platform/firm-profile", key: "agent/settings:list" },   // PF-5s S5 (R1.92): everyone with the settings read; Owner and Admin edit
   { label: "Offices", path: "/platform/offices", key: "agent/settings:edit" },   // PF-18s part 1: Owner and Admin (challenge M1)
+  { label: "Advanced", path: "/platform/advanced", key: null },   // PF-121 part 2 (R1.121): every staff member reads the two switches; Owner and Admin change them
   { label: "Branding", path: "/platform/branding", key: "agent/settings:edit" },   // PF-13 part 2: Owner and Admin (AG-16-2)
   { label: "Templates", path: "/platform/templates", key: "agent/template:list" },   // PF-19s (R1.46): every role but Billing / Finance (AG-12 §10)
   { label: "Import", path: "/platform/import", key: "agent/import:view-report" },   // PF-10s (R1.35): Owner and Admin (Lead 5 on #3644: under My account until a Contacts list exists)

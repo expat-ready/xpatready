@@ -6,8 +6,13 @@
 // buttons show only with agent/case:edit (the person's keys, /platform/me) and while the case is open; a refusal shows in
 // words where the person acted. The routes take the firm staff sign-in (PF-4's bearer session), so the section calls
 // through `staffApi`, as "Decision and closing" does. The step names are Sample (pack-defined in the source).
+// PF-121 part 2 (R1.121; AG-16-32, AG-16-37): the "At risk" mark (a word and an icon, never colour alone) shared with the
+// case list and the case header, and, on a step whose due date passed while the firm's At-risk marks switch was on, the
+// history line "Marked at risk on <day>" (the at-risk event). Marks are read through GET /api/runtime/cases/:id/at-risk,
+// whatever the switch: a mark made before it went off stays in the case's history.
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { TriangleAlert } from "lucide-react";
 import { Button, Dialog, Field, Input, Notice, Pill, Select, Textarea } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/lib/api";
@@ -15,10 +20,25 @@ import { staffApi, StaffApiError, useMe, useStaffToken } from "@/modules/platfor
 import { CancelMilestoneBody, MILESTONE_NOTE_MAX, MILESTONE_REASON_MAX, MILESTONE_REFERENCE_MAX, RecordMilestoneBody, type CaseMilestonesView, type MilestoneView } from "../../../contracts/milestones";
 
 const EDIT = "agent/case:edit";
+
+/** One case's at-risk marks (PF-121 part 2), as the API gives them. */
+export type CaseAtRiskView = { caseId: string; atRisk: boolean; marking: boolean; marks: { milestoneId: string; dueOn: string; markedAt: string; standing: boolean }[] };
+export const AT_RISK_KEY = (caseId: string, token: string | null) => ["pf", "case-at-risk", caseId, token];
+/** The case's marks; none while no staff sign-in (the section says how to sign in). */
+export function useCaseAtRisk(caseId: string) {
+  const token = useStaffToken();
+  return useQuery({ queryKey: AT_RISK_KEY(caseId, token), enabled: !!token, retry: false, queryFn: () => staffApi<CaseAtRiskView>(`/runtime/cases/${caseId}/at-risk`) });
+}
+/** The "At risk" mark: the word and a warning icon, with what it means in its title (never colour alone). */
+export function AtRiskMark({ since }: { since?: string }) {
+  return <Pill tone="danger" title={`A government due date passed${since ? ` (marked ${dayOf(since)})` : ""}`} className="gap-1"><TriangleAlert className="size-3" aria-hidden /><span data-at-risk-mark>At risk</span></Pill>;
+}
 const KEY = (caseId: string, token: string | null) => ["pf", "case-milestones", caseId, token];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "15 Feb 2027": a calendar date as the date it is, in any time zone. */
 const day = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+/** "15 Feb 2027" for other case screens (the case list's At-risk filter). */
+export const dayText = (d: string) => day(d);
 const WEEKDAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const withWeekday = (d: string) => `${WEEKDAY[new Date(`${d}T12:00:00Z`).getUTCDay()]} ${day(d)}`;
 const dayOf = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -53,6 +73,8 @@ export function GovernmentSteps({ caseId }: { caseId: string }) {
   const token = useStaffToken();
   const me = useMe();
   const q = useQuery({ queryKey: KEY(caseId, token), enabled: !!token, retry: false, queryFn: () => staffApi<CaseMilestonesView>(`/runtime/cases/${caseId}/milestones`) });
+  const risk = useCaseAtRisk(caseId);
+  const markOf = (id: string) => risk.data?.marks.find((x) => x.milestoneId === id);
   const [act, setAct] = React.useState<Act | null>(null);
   const heading = React.useRef<HTMLHeadingElement>(null);
   const opener = React.useRef<HTMLElement | null>(null);
@@ -88,7 +110,7 @@ export function GovernmentSteps({ caseId }: { caseId: string }) {
             : <>
               {!v!.milestones.length ? <p className="px-4 py-3 text-sm text-text-muted" data-gov-empty>No government step recorded yet.</p> : (
                 <ul className="divide-y divide-border" aria-label={`${open_} open, ${v!.milestones.length - open_} cancelled`}>
-                  {v!.milestones.map((m) => <StepRow key={m.id} m={m} mayEdit={mayEdit} open={open} />)}
+                  {v!.milestones.map((m) => <StepRow key={m.id} m={m} mayEdit={mayEdit} open={open} mark={markOf(m.id)} />)}
                 </ul>
               )}
               <p className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2 text-xs text-text-muted" data-gov-foot>
@@ -103,7 +125,7 @@ export function GovernmentSteps({ caseId }: { caseId: string }) {
   );
 }
 
-function StepRow({ m, mayEdit, open }: { m: MilestoneView; mayEdit: boolean; open: (a: Act) => (e: React.MouseEvent<HTMLElement>) => void }) {
+function StepRow({ m, mayEdit, open, mark }: { m: MilestoneView; mayEdit: boolean; open: (a: Act) => (e: React.MouseEvent<HTMLElement>) => void; mark?: CaseAtRiskView["marks"][number] }) {
   const cancelled = !!m.cancelled;
   return (
     <li className={`flex flex-wrap items-start gap-x-4 gap-y-1.5 px-4 py-3 ${cancelled ? "text-text-muted" : ""}`} data-gov-step={m.id} data-gov-key={m.key} data-gov-state={cancelled ? "cancelled" : "open"}>
@@ -112,11 +134,13 @@ function StepRow({ m, mayEdit, open }: { m: MilestoneView; mayEdit: boolean; ope
           <span className={cancelled ? "line-through" : ""}>{m.words}</span>
           {cancelled ? <Pill tone="neutral" className="font-semibold">Cancelled</Pill> : null}
           {m.deadline?.missed ? <Pill tone="danger" title="The due date is before today in the firm's time zone">Overdue</Pill> : null}
+          {mark && !cancelled ? <AtRiskMark since={mark.markedAt} /> : null}
         </h3>
         <p className="text-[13px]">Letter of {day(m.occurredOn)} · {m.dueOn ? <>Due <span className="font-medium" data-gov-due>{m.deadline?.shown ?? withWeekday(m.dueOn)}</span>{m.deadline ? <> · <span data-gov-days={m.deadline.daysLeft}>{dueWords(m.deadline.daysLeft)}</span></> : null}</> : "no due date on the letter"}
           {m.reference ? <> · Ref. <bdi data-gov-ref>{m.reference}</bdi></> : null}</p>
         {m.note ? <p className="text-[13px] text-text-muted">“<bdi>{m.note}</bdi>”</p> : null}
         <p className="text-xs text-text-muted">Recorded by {m.recordedBy.name ?? "a staff member"} on {dayOf(m.recordedAt)}</p>
+        {mark ? <p className="text-xs" data-gov-at-risk-event>Marked at risk on {dayOf(mark.markedAt)}: the due date of {day(mark.dueOn)} passed.</p> : null}
         {cancelled ? <p className="text-xs" data-gov-cancelled>Cancelled by {m.cancelled!.by.name ?? "a staff member"} on {dayOf(m.cancelled!.at)} · Reason: <bdi>{m.cancelled!.reason}</bdi></p>
           : m.reminders.length ? <p className="text-xs text-text-muted" data-gov-reminders>Reminders planned: {m.reminders.map((r) => `${withWeekday(r.day)} (${offsetWords(r.offset, r.day, m.dueOn)})`).join(", ")}</p>
             : m.dueOn ? <p className="text-xs text-text-muted" data-gov-reminders>No reminder still to come.</p> : null}

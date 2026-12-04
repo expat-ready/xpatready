@@ -3,7 +3,7 @@
 // The people are simulated (demo chrome: the "Acting as" switch is not for porting); the server decides what each may do.
 import * as React from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowRight, Plus, UserPlus } from "lucide-react";
+import { ArrowRight, Plus, TriangleAlert, UserPlus } from "lucide-react";
 import { api, ApiError, getActor, personChosen, setActor, useAction, useActorId, useApi, useToast } from "@/lib/api";
 import { Button, Dialog, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -26,7 +26,9 @@ import { EligibilityCard, EligibilityPage } from "./eligibility";
 import { clientOf, PeopleAndFilings } from "./filing-changes"; // C6.13, A24-3
 import { ReleaseNotice } from "./release-update"; // C9.5
 import { EarlierStages, earlierOf, StageStrip } from "./stages"; // C6.17
-import { GovernmentSteps } from "./milestones"; // CS-DL3 part 2
+import { AtRiskMark, dayText, GovernmentSteps, useCaseAtRisk } from "./milestones"; // CS-DL3 part 2; PF-121 part 2 (the At risk mark)
+import { useQuery } from "@tanstack/react-query";
+import { staffApi, useStaffToken } from "@/modules/platform/session";
 import { OfficerPeoplePanel } from "./privacy"; // C6.16
 import { RepresentativeReviewLatest, RepresentativeReviewPage } from "./representative-review"; // C8.3
 import { CaseReadinessPill } from "./readiness-figure"; // C7.10
@@ -151,6 +153,15 @@ function CaseList() {
     try { const page = await api<{ cases: CaseRow[]; next: string | null }>(`/runtime/cases?${query}after=${encodeURIComponent(next)}`); setMore((m) => ({ owner, rows: [...(m?.owner === owner ? m.rows : []), ...page.cases], next: page.next })); } finally { setLoading(false); }
   }
   const rows = [...(cases.data?.cases ?? []), ...(more?.rows ?? [])].filter((c, i, all) => all.findIndex((x) => x.id === c.id) === i);
+  // PF-121 part 2 (R1.121; AG-16-32): the at-risk cases the person may see (the firm staff sign-in). The API refuses the
+  // list while the firm's At-risk marks switch is off (409 FEATURE_OFF): then no filter is offered and no row is marked.
+  const token = useStaffToken();
+  const risk = useQuery({ queryKey: ["pf", "at-risk", token], enabled: !!token, retry: false, queryFn: () => staffApi<AtRiskList>("/runtime/at-risk") });
+  const atRisk = new Map((risk.data?.cases ?? []).map((c) => [c.caseId, c]));
+  const filterOffered = !!risk.data;
+  const onlyAtRisk = filterOffered && sp.get("filter") === "at-risk";
+  const setOnly = (on: boolean) => setSp((p) => { const n = new URLSearchParams(p); if (on) n.set("filter", "at-risk"); else n.delete("filter"); return n; }, { replace: true });
+  const riskRows = (risk.data?.cases ?? []).filter((c) => !q || (c.caseNumber ?? "").toLowerCase().includes(q.toLowerCase()));
   if (cases.isError && (cases.error as ApiError).status === 403) return <Notice title="Cases are for the case officer">Clients open their questionnaire from the link their officer sends; the case list is the firm's.</Notice>;
   const clear = () => { setTyped(""); setSp((p) => { const n = new URLSearchParams(p); n.delete("q"); return n; }, { replace: true }); };
   return (
@@ -159,10 +170,16 @@ function CaseList() {
         <div><h1 className="text-2xl font-semibold">Cases</h1><p className="text-sm text-text-muted">Each case works from one released configuration, frozen when the case opens.</p></div>
         <Button onClick={() => setOpen(true)}><Plus aria-hidden />Open a case</Button>
       </div>
-      <form role="search" className="max-w-md" onSubmit={(e) => e.preventDefault()}>
-        <Field label="Search cases" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={80} onChange={(e) => setTyped(e.target.value)} placeholder="C-2026-00042" data-case-search /></Field>
-      </form>
-      {cases.isLoading ? <Skeleton className="h-40 w-full" /> : cases.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Cases could not be loaded"}>{cases.error instanceof ApiError ? cases.error.field("q") ?? cases.error.message : (cases.error as Error).message}</Notice>
+      <div className="flex flex-wrap items-end gap-3">
+        <form role="search" className="w-full max-w-md" onSubmit={(e) => e.preventDefault()}>
+          <Field label="Search cases" hint={SEARCH_HELP}><Input type="search" value={typed} maxLength={80} onChange={(e) => setTyped(e.target.value)} placeholder="C-2026-00042" data-case-search /></Field>
+        </form>
+        {filterOffered ? <div role="group" aria-label="Show" className="mb-6 flex gap-1" data-case-filter>
+          <Button size="sm" variant={onlyAtRisk ? "ghost" : "secondary"} aria-pressed={!onlyAtRisk} onClick={() => setOnly(false)} data-case-filter-all>All cases</Button>
+          <Button size="sm" variant={onlyAtRisk ? "secondary" : "ghost"} aria-pressed={onlyAtRisk} onClick={() => setOnly(true)} data-case-filter-at-risk><TriangleAlert aria-hidden />At risk ({risk.data!.cases.length})</Button>
+        </div> : null}
+      </div>
+      {onlyAtRisk ? <AtRiskCases rows={riskRows} q={q} known={new Map(rows.map((c) => [c.id, c]))} /> : cases.isLoading ? <Skeleton className="h-40 w-full" /> : cases.isError ? <Notice tone="danger" title={q ? "The search could not be run" : "Cases could not be loaded"}>{cases.error instanceof ApiError ? cases.error.field("q") ?? cases.error.message : (cases.error as Error).message}</Notice>
         : !rows.length ? (q ? <Notice title={`No case matches "${q}"`} action={<Button size="sm" variant="secondary" onClick={clear}>Clear search</Button>}>Search looks at the {SEARCH_HELP[0].toLowerCase()}{SEARCH_HELP.slice(1)}.</Notice>
           : <Notice title="No cases yet">Open a case for a released combination; then add the family and send the client their questionnaire.</Notice>)
         : <Table head={["Case", "Client", "Applications", "Combination", "Status", "Opened"]} headClass={[undefined, undefined, undefined, "hidden md:table-cell", undefined, "hidden md:table-cell"]}>{rows.map((c) => (
@@ -171,12 +188,32 @@ function CaseList() {
             <td data-case-client-name>{c.client_name ?? <span className="text-text-muted">Not named yet</span>}</td>
             <td>{applicationsOf(c.filings)}</td>
             <td className="hidden md:table-cell">{c.combination}</td>
-            <td><Pill>{c.status === "OPEN" ? "Open" : c.status}</Pill></td>
+            <td><span className="flex flex-wrap gap-1"><Pill>{c.status === "OPEN" ? "Open" : c.status}</Pill>{atRisk.has(c.id) ? <AtRiskMark since={atRisk.get(c.id)!.marks[0]?.markedAt} /> : null}</span></td>
             <td className="hidden whitespace-nowrap md:table-cell">{opened(c.created_at)}</td>
           </tr>))}</Table>}
-      {rows.length ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-text-muted"><span role="status" data-case-count>{rows.length} case{rows.length === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{rows.some((c) => !c.filings) ? <span data-none-yet-note>"None yet": a case's applications appear once it is prepared.</span> : null}{next ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button> : null}</div> : null}
+      {rows.length && !onlyAtRisk ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-text-muted"><span role="status" data-case-count>{rows.length} case{rows.length === 1 ? "" : "s"} shown{q ? ` for "${q}"` : ""}</span>{rows.some((c) => !c.filings) ? <span data-none-yet-note>"None yet": a case's applications appear once it is prepared.</span> : null}{next ? <Button size="sm" variant="secondary" busy={loading} onClick={() => void loadMore()}>Load more</Button> : null}</div> : null}
       {open ? <NewCaseDialog close={close} initial={asked} /> : null}
     </div>
+  );
+}
+
+/** PF-121 part 2: GET /api/runtime/at-risk, the open cases with a mark on a step still standing, newest mark first. */
+type AtRiskList = { cases: { caseId: string; caseNumber: string | null; marks: { milestoneId: string; dueOn: string; markedAt: string }[] }[] };
+/** The At-risk filter's list: each case with its mark and the due dates that passed; the client's name when the case is
+ *  among the rows already loaded (the at-risk list carries the case number only). */
+function AtRiskCases({ rows, q, known }: { rows: AtRiskList["cases"]; q: string; known: Map<string, CaseRow> }) {
+  if (!rows.length) return <Notice title={q ? `No at-risk case matches "${q}"` : "No case is at risk"}>A case is marked at risk when one of its government due dates passes.</Notice>;
+  return (
+    <>
+      <Table label="At-risk cases" head={["Case", "Client", "Mark", "Due dates passed"]} headClass={[undefined, "hidden md:table-cell", undefined, undefined]}>{rows.map((c) => (
+        <tr key={c.caseId} data-at-risk-row={c.caseNumber ?? c.caseId}>
+          <td><Link className="inline-flex min-h-6 items-center font-semibold tabular-nums text-text-link hover:underline" to={`/cases/${c.caseId}`}>{c.caseNumber ?? "Case"}</Link></td>
+          <td className="hidden md:table-cell">{known.get(c.caseId)?.client_name ?? <span className="text-text-muted">Open the case to see</span>}</td>
+          <td><AtRiskMark since={c.marks[0]?.markedAt} /></td>
+          <td className="text-sm">{c.marks.map((m) => dayText(m.dueOn)).join(", ")}</td>
+        </tr>))}</Table>
+      <p role="status" className="text-[13px] text-text-muted" data-at-risk-count>{rows.length} at-risk case{rows.length === 1 ? "" : "s"} shown</p>
+    </>
   );
 }
 
@@ -362,7 +399,7 @@ function CasePage() {
     <div className="mx-auto max-w-7xl space-y-5">
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1">
-          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-number-h className="tabular-nums">{c.case_number}</span>{c.reference ? <span className="text-lg font-normal text-text-muted" data-case-own-reference>{c.reference}</span> : null}<CaseStatusPill caseId={c.id} status={c.status} /><ReleasePill c={c} /></h1>
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold [overflow-wrap:anywhere]"><span data-case-number-h className="tabular-nums">{c.case_number}</span>{c.reference ? <span className="text-lg font-normal text-text-muted" data-case-own-reference>{c.reference}</span> : null}<CaseStatusPill caseId={c.id} status={c.status} /><CaseAtRiskPill caseId={c.id} /><ReleasePill c={c} /></h1>
           <CaseEndLine caseId={c.id} />
           <div className="mt-1 empty:hidden"><CaseReadinessPill caseId={c.id} /></div>
           {/* BK-3 PR 3 (P-447 (2)): the case names its client and opens their page; the person acting stays the same.
@@ -419,6 +456,15 @@ function CasePage() {
       {adding ? <AddPersonDialog caseId={c.id} line={adding} close={() => setAdding(null)} /> : null}
     </div>
   );
+}
+
+/** PF-121 part 2: the case's "At risk" mark in its header, while a mark stands on an open case (a mark made before the
+ *  switch went off still stands: AG-16-37). The event itself is on its step under Government steps. */
+function CaseAtRiskPill({ caseId }: { caseId: string }) {
+  const r = useCaseAtRisk(caseId);
+  if (!r.data?.atRisk) return null;
+  const last = r.data.marks.filter((m) => m.standing).at(-1);
+  return <a href="#gov-steps-h" className="inline-flex min-h-6 items-center rounded-md text-base font-normal outline-none focus-visible:ring-[3px] focus-visible:ring-primary/40" aria-label="At risk: a government due date passed. Go to Government steps" data-case-at-risk><AtRiskMark since={last?.markedAt} /></a>;
 }
 
 /** The case's release; BK-3 PR 2 (qa baseline dead end 2): it opens the combination's set-up in the Studio, acting as
