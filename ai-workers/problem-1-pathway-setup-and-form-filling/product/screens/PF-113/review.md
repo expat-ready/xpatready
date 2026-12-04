@@ -316,3 +316,30 @@ The push after my Approve of `0d608f2563` (diff `b52ea6506f..c53b0d7b77`, break 
 **Verdict: Ship.** No open Important.
 
 Reviewer: Approve f276a810cf27a5472b719e33a8add47e112402f2
+
+---
+
+# Review: PF-113 part 2, Round 4 (merge of main, diff since f276a810cf)
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+* Head reviewed: `e8c42476c6328200abbde7ea8c7430286f3d8db5`, a merge of origin/main (the console-routes PR: placeholders for R1.113 to R1.120). Only this branch's side of the conflict resolution is reviewed: `git diff f276a810cf e8c42476c6` and `git diff origin/main e8c42476c6` on `web/src/modules/system/` and `tests/check_console_routes_browser.ts`. Main-only changes are not reviewed.
+* **Rounds (REVIEW.md §6):** this merge touches the PR's own files, so it does not keep the approval by itself, and it counts as round 4. I could not read the PR comments (the `gh` call was refused in this session), so I have not checked for a `Lead allows round 4:` line. This verdict counts only if the tech lead's line is on #4873. If it is not there, the tech lead adds it or picks a fresh reviewer.
+* **What I ran:** `npx tsc --noEmit -p web` at `e8c42476c6`: exit 0. The coordinator's runs on isolated copies at this head: `check_pf113_maintenance_web` 13/13, `check_pf113_maintenance` 40/40, `check_pf113_maintenance_browser` 26/26, `check_console_routes_browser` 11/11. I did not re-run these.
+
+## The resolution, checked
+* `maintenance-page.tsx` and `contract.ts` are unchanged since `f276a810cf`: the branch's built page replaces main's `ComingSoon` placeholder at the same path, with the same named export `MaintenancePage`. Main's `routes.tsx` imports it unchanged (`routes.tsx:17`, `:37`).
+* `routes.tsx` is main's version. `/system/maintenance` is registered once, so no duplicate route is left from the branch's own import.
+* `frame.tsx`: the branch's one-entry "Platform" group is gone. Main's `PLATFORM_SECTIONS` now feeds the menu, and its `key: string | null` type and `allowed()` filter (`s.key === null || …`) come with it. `sections.tsx:19` keeps Maintenance last with key `system/maintenance-mode:toggle`, so concept §4 / UXL-08 still holds. `MaintenanceBand` and the `band=` prop are kept unchanged, and `MAINTENANCE_KEY` is still used by the band's "Open Maintenance" link.
+* `check_console_routes_browser.ts`: the `BUILT` map (`:35`) replaces the "Coming soon" check with `[data-mm-main]` for `/system/maintenance`. C1 needs that marker, an h1 that starts with "Maintenance" (true for "Maintenance mode" plus its ON/OFF pill) and no `[data-coming-soon]` on the page. C3 waits for the same marker after a menu click. The check still fails when the page is broken: with a placeholder or an error state there is no `data-mm-main`, so the route lands in `wrong`. C4's axe run stays on `/system/security`, which is still a placeholder.
+
+## Findings
+1. **Nit: merge leftover, misplaced comment.** At `web/src/modules/system/frame.tsx:58`, `// PF-113 part 2 (concept §4, UXL-08): Maintenance is the Platform group's last entry.` now comes after `GROUPS` and directly above the band's doc comment, so it reads as if it described `MaintenanceBand`. `placeholders/sections.tsx:12` already says this. Fix: delete the line, or move it above `GROUPS` at `:55`.
+2. **Nit: test coverage gap (fails safe).** At `tests/check_console_routes_browser.ts:82`, a `BUILT` entry is checked only where the Owner holds its key. Without the key, it falls through to `[data-not-yours="/system/maintenance"]` (`:88`). The built page never renders that marker: it renders `[data-mm-refused]` (`maintenance-page.tsx:133`). Today the seed gives the Owner the key, so the path never runs. If that changes, C1 fails loudly; it does not pass silently. Fix: give `BUILT` entries their own no-key marker (`[data-mm-refused]`), or assert `holds(s.key)` for every `BUILT` path.
+
+## Journey test
+Not re-scored: this round reviews a diff only. The one user-visible change is that the Owner's "Platform" group now lists main's seven entries, with Maintenance last and opening the built page (C3). The round-1 score stays at **9/10**.
+
+**Verdict: Approve.** No open Important. This counts only if the tech lead's `Lead allows round 4:` line is on #4873 (not checked, see above).
+
+Reviewer: Approve e8c42476c6328200abbde7ea8c7430286f3d8db5

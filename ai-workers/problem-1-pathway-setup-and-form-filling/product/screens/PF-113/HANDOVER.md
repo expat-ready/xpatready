@@ -28,3 +28,7 @@ Local note: Postgres 127.0.0.1:54329 often stops after a container restart: `bas
 **Lead 15's answers (#4873).** j_113: qa writes it; no "Completes:" line here, R1.113 completes with qa's j_113 PR after #4886 and this merge. contract.ts outside the Touch list: accepted. Docs sources: noted, no change. Minors m3, m5, R3-m1: follow-ups.
 
 **Next step.** Someone with write access posts `Reviewer: Approve f276a810cf27a5472b719e33a8add47e112402f2` on #4873 (comments are refused for this session), marks it ready and lets the queue take it. Then qa writes j_113.
+
+## Merge of main: hand-over (screens lane, 4 Dec, new account canary)
+
+origin/main merged (e8c42476c6328200abbde7ea8c7430286f3d8db5); the console-routes conflicts resolved and the one test the merge broke fixed; all four suites pass on isolated copies (13/13, 40/40, 26/26, 11/11); reviewer round 4 Approve on e8c42476c6 (2 Nits, follow-ups). PR comments are refused for this session: the lines to post (the Lead's round 4 line, then the Reviewer line, then the hand-over) are in `qa/reviews/claude-sharp-wright-8a7h6f.pr-comments.md`. Not marked ready: that waits for the founder's ruling.
