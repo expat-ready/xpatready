@@ -93,3 +93,11 @@ Hand-over (after the merge, 13:5x IST): the merge of main is dfed5fa6e24342f7f74
 * Every suite is green on dfed5fa; see comment 1b.
 * Only records follow dfed5fa.
 * Left: the Lead posts comment 1b, then marks the PR ready, and labels it once CI is green.
+
+## Restamp (4 Dec, FRESH lane on the new account, after Lead 18's read of aef6d29)
+
+Reviewer: Approve aeb5169d359a6bb8523caa3db5957204b0823147
+
+Diff-only re-review (`screens/FO-7m/review-restamp-1.md`): 0 Important, 0 Nit. Merge eb55a01aa2 is a pure merge of main (FO-7m's files unchanged; area.tsx and routes.tsx keep both sides). Commit aeb5169d35 git-mvs the migration to `20261204180000_shared__fo7m_monthly_check` (main's newest 20261204090000) and renames the stamp in the header rollback line, service.ts comment, MODULE.rows/FO-7m.md and the PR body; SQL body unchanged. migration-slots PASS, additive PASS, check_fo7m_monthly_check.ts 35/0, check_fo7m_monthly_check_browser.ts on isolated copy fo7m:4472 16/16, pr-body-check PASS. The commit after aeb5169d35 adds only records (this file and the review).
+
+Hand-over (restamp): code head aeb5169d359a6bb8523caa3db5957204b0823147, Reviewer Approve on it; branch tip is the records commit after it. Next: the Lead reads the records-only diff, marks ready and labels (the lane cannot: gh pr ready is GraphQL, refused).
