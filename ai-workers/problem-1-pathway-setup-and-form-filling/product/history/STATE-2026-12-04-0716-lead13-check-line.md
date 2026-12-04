@@ -13,3 +13,5 @@ Also moved word for word from Start here (size limit):
 * #4865 push guard merged 07:15 (founder); #4845 merged. PG-S3 shaped in BACKLOG. AUD-1c's 4 Nits: a row after #4768 merges.
 * No new lane starts: WIP 20 over cap 14 (P-745). R1.75 lane scheduled 10:45 IST (p5a #4815 after #4799). qa after-merge once #4864/#4855 merge.
 * Correction: there is no label stripper on main since the 3 Dec switch; "Reviewer: Approve <head>" only gates ci's and pr-suites' full runs.
+
+* 08:3x IST: Founder desk is now local_35ed2bcd ("Founder desk · 4 Dec 08:30 IST"); the 06:40 desk handed over. Owed on the founder's yes: #4768 (16a0525c77) lane Reviewer line + Lead read; #3636 (542c552d69) lane Reviewer line, Copilot answers + Lead read, founder merges; #4841 (f2fc09931d) lane Reviewer line.
