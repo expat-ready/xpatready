@@ -1,0 +1,17 @@
+copy j113 on :4473 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local: exit 0
+record: no video: Playwright's ffmpeg-1013 is not installed (/opt/pw-browsers/ffmpeg-1013/ffmpeg-linux); trace and step screenshots are still kept
+PASS  J-113 W1: our Platform Owner opens Maintenance from the console; it says OFF — {"offNow":"off"}
+PASS  J-113 W1 (clause 1): Turn on with both messages, an end and a reason: the API says on with those words; the console band says it is on — {"on":true,"bandText":"▲ Maintenance is ON · firms and clients see the maintenance page · estimated end 4 Dec, 21:04 UTC\nOpen Maintenance"}
+PASS  J-113 W2 (clause 2): a firm user's next page shows the maintenance page with the English and the French message — {"shown":true,"en":"ExpatReady is down for a planned upgrade (Sample mx9cr7bn).","fr":"ExpatReady est en maintenance pour une mise à niveau (Sample mx9cr7bn)."}
+PASS  J-113 W2 (clause 2): a firm route and a client's portal route each answer 503 MAINTENANCE_MODE with the EN and FR message and Retry-After — {"firm":[503,"MAINTENANCE_MODE","3600"],"portal":[503,"MAINTENANCE_MODE","3600"]}
+PASS  J-113 W2: health and our console stay reachable while it is on — {"health":200,"console":200}
+PASS  J-113 W4 fail: a Support member (no system/maintenance-mode:toggle) is refused 403, audited, and it stays on — {"status":403}
+PASS  J-113 W3 (clause 3): Turn off with a reason from the same page: the API says off and the band leaves — {"offState":false,"bandGone":true}
+PASS  J-113 W3 (clause 3): the firm user's page comes back by itself, still signed in, on Home (the next capability's first step) — {"back":29509,"signedIn":true,"url":"http://localhost:4473/home"}
+PASS  J-113 W3 (clause 3): service restored: the firm route and the client's portal route answer 200 again — {"firm":200,"portal":200}
+PASS  J-113 W4 (clause 4): each change (on, off) is one ALLOWED POST line in our staff's trail with its reason and the before and after — {"added":2,"lines":"[{\"reason\":\"Sample: planned upgrade\",\"target\":{\"maintenance\":{\"after\":{\"on\":true,\"messageEn\":\"ExpatReady is down for a planned upgrade (Sample mx9cr7bn).\",\"messageFr\":\"ExpatReady est en maintenance pour une mise à niveau 
+PASS  J-113: no page error during the walk — []
+
+11/11 passed
+journey j_113: exit 0
+copy j113 stop: exit 0
