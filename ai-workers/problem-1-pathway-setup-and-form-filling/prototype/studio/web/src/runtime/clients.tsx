@@ -16,6 +16,7 @@ import { getActor, setActor, useToast } from "@/lib/api";
 import { isFirmStaff, personOf } from "@/lib/simulated-people";
 import { cn } from "@/lib/utils";
 import { Button, Field, Input, Notice, Pill, Table } from "@/components/ui/controls";
+import { TasksPanel } from "@/modules/platform/tasks/tasks-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Frame, PersonPicker, useWhere } from "@/components/frame";
 import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/modules/platform/session";
@@ -189,6 +190,7 @@ function ClientPage() {
       </section>
       {/* CS-NT1n (R1.76, QA-472): a note on the person, written here; it shows on the Timeline just below. */}
       <ClientNotesPanel clientId={c.id} />
+      <TasksPanel record={{ type: "case_client", id: c.id }} />{/* PF-29f part p5 (BR-9) */}
       {/* CS-NT1t (R1.76): the person's own timeline: their notes, their cases' lines, their won prospect's. */}
       <section aria-labelledby="client-timeline" className="rounded-xl border border-border bg-surface-raised" data-client-timeline><Timeline path={`/runtime/clients/${c.id}/timeline`} heading={2} /></section>
     </div>
