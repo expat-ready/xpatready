@@ -54,3 +54,51 @@ Risky PR (REVIEW.md §5): yes, because it changes the database schema, adds a mi
 * **Not checked by me.** I did not run `check_pf12_walls.ts` (110/110), `check_pf0p_ports.ts`, `check-migration-additive.sh` or `typecheck.mjs`; the PR body reports them green.
 
 Reviewer: Approve c8930adaaf170a194b6a0257293a16ec8859dc8d
+
+---
+
+# Round 2 (diff only, P-277): `c8930adaaf..7ed8eb2c17`
+
+Reviewed commit: `7ed8eb2c17956923b7a35f15ea7c2e9546e6aa4b`. I read only `git diff c8930adaaf170a194b6a0257293a16ec8859dc8d 7ed8eb2c17956923b7a35f15ea7c2e9546e6aa4b` and the "Review round 1" section of `product/qa/reviews/claude-sleepy-darwin-sz536a.pr-body.md`. Still risky (REVIEW.md §5: schema, migration, secrets). The migration is not on `main` yet (`git ls-tree origin/main` finds no `20261204110000_shared__fo3s1_calendar`), so editing it in place is safe.
+
+**0 Important, 3 Nit, 0 Pre-existing**
+
+## What I ran
+* `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo3s1_calendar_schema.ts`: **55 passed, 0 failed**. Also `check_pf0p_ports.ts` 127/127, `check_pf8s_sealed_stores.ts` 39/39 and `check_pf12_walls.ts` 110/110, all exit 0.
+* **No drift.** I applied every migration to a scratch database (under the git-ignored `studio/var/`), then ran `prisma migrate diff --from-config-datasource --to-schema prisma/schema --script`. Output: "This is an empty migration." The new index names match Prisma's defaults for `@@unique([firmId, bookingId, hostStaffId])` and `@@unique([connectionId, externalEventId])`. I dropped the database and the folder afterwards.
+* **A probe of the new zod rules**, from a scratchpad script that imports `ports/calendar.port.ts`. The results are in Nits 4 and 5.
+
+## Round-1 findings: is each answer real and tested?
+| Finding | Answer | Tested by | Holds? |
+|---|---|---|---|
+| Nit 1: the wall-write test passed for the wrong reason | Fixed. The insert is now for `SA3`, who has no connection, and matches `/row-level security/i` only. A pass under firm A was added. | test:194-195 | **Yes.** The unique key can no longer satisfy the match. The delete half is weaker; see Nit 6. |
+| Nit 2: the token limits did not fit SecretBoxPort's 8,192 | Fixed: access ≤ 4,000, refresh ≤ 3,000. | test:102-103 | **Yes.** At the maximum the JSON is about 7,100 characters. Even 4,000 `"` (escaped to 8,000) came to 8,075 in my probe. |
+| Nit 3: requirement ids swapped | Fixed in `calendar.port.ts` and `front-office-calendar.prisma`. | Comments only | **Yes.** |
+| Breaker m2 and m6: the unique keys | Fixed: unique `(connection_id, external_event_id)` and `(firm_id, booking_id, host_staff_id)`. The migration and the schema agree (no drift, above). | test:190-191 (fail names the new key, pass with another id), test:181 (renamed key) | **Yes.** NULL `external_event_id` values stay distinct, so several PENDING rows are still allowed. |
+| Breaker m3: the error repeated part of the secret | Fixed. `tokensFromPlain` throws `CalendarRefused("PROVIDER_ERROR")` with fixed wording. | test:100-101 | **Yes.** |
+| Breaker m7: `busy` read bad input as free | Fixed. `BusyQuery` is parsed by the fake before `gate()`. | test:76-80 | **Yes.** |
+| Breaker m8: loose event input | Fixed: one-line text, zone, sequence, userinfo and http(s). | test:81-85 | **Partly.** Each listed case is refused, but two bypasses remain (Nits 4 and 5). |
+| Breaker m9: a busy block ending before it starts; a scope named twice | Fixed. | test:96-97 | **Yes.** |
+| Breaker m1, m4, m5, m10: not changed | The reasons are given in the PR body. | Not applicable | **Accepted.** Each is reasoned and has a named later row or owner. |
+
+## Findings (round 2, all inside the diff)
+4. **Nit: regex lets a control character through (m8 claim only partly true).** `ports/calendar.port.ts:29`. In `OneLine`, the middle `\S` also matches control characters, because JavaScript's `\s` does not cover NUL, ESC or U+0085 (NEL, a line break in some readers).
+   * **What the probe showed.** `CalendarEventInput` accepts the title `"a\u0085b"`, and a `location` takes one such character the same way.
+   * **Why it is a Nit.** The adapters (FO-3s2 and FO-3s3) send JSON, not header lines. The title is built by our own code.
+   * **Fix.** Use `/^(?=[^]*[^\s\p{Cc}])[^\p{Cc}  ]+$/u`, or replace `\S` with `[^\s\p{Cc}  ]`. Add `\u0085` and `\u0000` to the test's `evBad`.
+5. **Nit: case-sensitive check bypassed.** `ports/calendar.port.ts:93`. The userinfo check `!/^https?:\/\/[^/?#]*@/` is case-sensitive, but `z.url`'s protocol check is not.
+   * **What the probe showed.** `"HTTPS://user:pw@app.example/b/1"` is accepted.
+   * **A related gap at line 31.** `Zone` also accepts `"+05:00"` and `"america/toronto"`, which are not IANA names. Intl accepts offsets and is case-insensitive.
+   * **Fix.** Use `(u) => { const x = new URL(u); return !x.username && !x.password; }`. For the zone, also require `Intl.DateTimeFormat(...).resolvedOptions().timeZone === z0` or a `^[A-Za-z_]+(/[A-Za-z0-9_+-]+)+$|^UTC$` shape.
+6. **Nit: test proves less than it claims (the round-1 Nit 1 class again).** `tests/check_fo3s1_calendar_schema.ts:187-188`.
+   * **The host delete.** It matches `/…|fkey/`, which any foreign key satisfies. Deleting `SA` is refused by `fo_calendar_connection_firm_id_staff_id_fkey` and by the booking's host key anyway, so the event's `fo_calendar_event_firm_id_host_staff_id_fkey` is never proved.
+   * **The booking delete.** `/…|fo_booking/` matches every foreign-key error on that table.
+   * **Why it is a Nit.** The event's host is also held through its connection key, so the guarantee stands.
+   * **Fix.** Match the exact constraint names, for example by deleting a host whose only reference is the event, or by asserting on the constraint name with `\b…\b`.
+
+No new Important. Nothing outside the diff is raised (REVIEW.md §6).
+
+## Screen-review and journey
+Not applicable, as in round 1: there is no screen or route. **Journey score: N/A (not scored).**
+
+Reviewer: Approve 7ed8eb2c17956923b7a35f15ea7c2e9546e6aa4b
