@@ -28,7 +28,7 @@ Stop after 3 tries on any one failing check, then ask the tech lead.
 Mutation: the marker's plan-change lock switched off (`if (false && !l?.ok)` in demo-firm/service.ts) -> check_pf118_demo_marker fails "PF-118 fail (breaker M1): marking a firm while its plan change is in flight → 409 PLAN_CHANGE_IN_PROGRESS …" and 1 more (13/2, exit 1)
 Mutation: the plan change's demo check switched off (`if (false && await …)`) -> check_pf118_demo_marker fails "PF-118 fail (SA-2-40): PF-16's plan change refuses a marked firm moving to a paid plan → 409 DEMO_FIRM …" (18/1, exit 1)
 
-**Checks:** `check_pf118_demo_marker.ts` 25/0 (round 1's fixes included) · `check_pf12_walls.ts` 110/0 · `check_pf16_billing_rules.ts` 58/0 · `check_pf15_limits.ts` 69/0 · `check_pf15_cases.ts` 53/0 · `check_pf17_console.ts` 50/0 · `check_aud3_access.ts` 67/0 · `check_bypass_uses.ts` 52/0 · `check_pf27_lock.ts` 28/0 · `check_pf5_signup_billing.ts` 107/0 · `check_pf8b_f7_data_walls.ts` 17/17 · TYPECHECK_LINE.
+**Checks:** `check_pf118_demo_marker.ts` 25/0 (round 1's fixes included) · `check_pf12_walls.ts` 110/0 · `check_pf16_billing_rules.ts` 58/0 · `check_pf15_limits.ts` 69/0 · `check_pf15_cases.ts` 53/0 · `check_pf17_console.ts` 50/0 · `check_aud3_access.ts` 67/0 · `check_bypass_uses.ts` 52/0 · `check_pf27_lock.ts` 28/0 · `check_pf5_signup_billing.ts` 107/0 · `check_pf8b_f7_data_walls.ts` 17/17 · typecheck (`typecheck.mjs`, api, 12 GB heap) exit 0: 15 known errors on main, 0 new.
 
 **On the demo:** no screen yet (part 3 is the Business page). At :4400 as the Sample Platform Owner: `POST /api/system/firms/<id>/demo` with `{"reason":"Sample"}` on a firm on a $0 plan.
 
