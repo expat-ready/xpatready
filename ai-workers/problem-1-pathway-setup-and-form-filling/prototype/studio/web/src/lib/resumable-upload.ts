@@ -23,6 +23,10 @@ import { Upload, type DetailedError } from "tus-js-client";
 export const UPLOADS_ENDPOINT = "/api/platform/files/uploads";
 /** Rule 4: the words of a 401 or 403; the upload is kept, and retry() resumes it once the person has signed in again. */
 export const SESSION_ENDED = "Your session has ended. Sign in again, then try the upload again.";
+/** Rule 4: whether a refusal was the server ending the session (401, whatever its words: "signed in on another device",
+ *  an expiry): the upload is kept, and retry() resumes it once the person has signed in again. A 403 is a refusal of
+ *  the upload itself, never a reason to sign in again. */
+export const sessionEnded = (e: unknown) => (e as { status?: number } | null)?.status === 401;
 /** Sample: wait before each retry (ms); the last is repeated until the upload works or is stopped. */
 export const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000];
 /** Sample: bytes per request (a cut loses at most this much), and how long a request may make no progress. */
@@ -88,7 +92,7 @@ export function resumableUpload(file: File | Blob, o: ResumableUploadOptions): R
     o.onState({ phase, percent, ...(extra.fileId ? { fileId: extra.fileId } : {}), words: uploadWords(phase, percent, extra.failure) });
   const quiet = () => { clearTimeout(timer); clearTimeout(stall); window.removeEventListener("online", now); };
   const finish = (id: string) => { if (settled) return; settled = true; succeeded = true; quiet(); percent = 100; tell("done", { fileId: id }); resolve(id); };
-  const refuse = (failure: string) => { if (settled) return; settled = true; quiet(); tell("failed", { failure }); reject(new Error(uploadWords("failed", percent, failure))); };
+  const refuse = (failure: string, status = 0) => { if (settled) return; settled = true; quiet(); tell("failed", { failure }); reject(Object.assign(new Error(uploadWords("failed", percent, failure)), { status })); };
   const auth = (): Record<string, string> => { const t = o.token(); return t ? { Authorization: `Bearer ${t}` } : {}; };
 
   /** Rule 1: one more try after the next delay (or at once on "online"). */
@@ -114,7 +118,7 @@ export function resumableUpload(file: File | Blob, o: ResumableUploadOptions): R
       void file.slice(0, 1).arrayBuffer().then(later, () => refuse("The file could not be read. Choose it again."));
       return;
     }
-    refuse(words());   // rule 3, rule 4 (url kept)
+    refuse(words(), status);   // rule 3, rule 4 (url kept; the status tells sessionEnded)
   }
 
   /** Rule 3: the upload is complete but the answer named no file: the empty PATCH at the end asks the server for it. */

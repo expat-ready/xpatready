@@ -19,7 +19,7 @@ import { DocumentFlagsDialog } from "@/pages/case/document-flags/panel"; // CS-D
 import { DocumentReads } from "./document-reads";
 import { DocumentPreview } from "./document-preview"; // CS-D5 part 2
 import { OtherDocuments, type CaseKind, type OtherDocument } from "./other-documents"; // CS-D1u
-import { resumableUpload, SESSION_ENDED, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
+import { resumableUpload, sessionEnded, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
 import { endSession, staffToken, useStaffToken } from "@/modules/platform/session";
 import { SignInCard } from "@/modules/platform/frame";
 
@@ -177,7 +177,7 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
   const follow = (answer: Promise<string>) => {
     answer.then(() => { handle.current = null; return reload(); }, async (e: Error) => {
       setError(e.message);
-      if (e.message === SESSION_ENDED) { refusedWith.current = staffToken(); if (refusedWith.current) endSession("NOT_SIGNED_IN"); setResume(true); signingIn.current = true; setAsked(true); return; }   // as staffApi: the session ends here, the card shows and takes focus
+      if (sessionEnded(e)) { refusedWith.current = staffToken(); if (refusedWith.current) endSession("NOT_SIGNED_IN"); setResume(true); signingIn.current = true; setAsked(true); return; }   // as staffApi: the session ends here, the card shows and takes focus
       handle.current = null; setUp(null);
       if (/changed after you opened it/.test(e.message)) await reload();
     }).then(() => { if (!handle.current) back(); });

@@ -298,14 +298,6 @@ try {
   const w7 = await cutOnScreen("w7-1440-checklist", ctx7, p7, row7, UPLOADS, async () => { await p7.locator(`${row7} [data-line-menu]`).click(); await uploadItem().click(); }, { name: "receipt.pdf", bytes: doc7 });
   ok("R1.64 W7: at 1440 px, on a checklist line, offline mid-upload the line says \"Upload paused: reconnecting\" and nothing is stored yet; back online \"Resumed, N%\" (N > 0), no refusal",
     w7.paused && w7.whileCut === 0 && w7.resumed.length > 0 && w7.resumed[0] > 0 && !w7.refused, { paused: w7.paused, whileCut: w7.whileCut, seen: w7.seen.slice(-5), refused: w7.refused });
-  const tOfficer7 = await tokenOf(OFFICER);
-  const again7 = await tus(tOfficer7, "PATCH", `${UPLOADS}/${w7.uploadId}`, { "upload-offset": String(doc7.length), "content-type": "application/offset+octet-stream" }, new Uint8Array(0));
-  const f7 = sql(`select id from plat_file where key = 'case-documents/${person}/${w7.uploadId}'`);
-  ok("R1.64 W7: the file is on the line once with the original's sha256, uploaded by the officer, the line Received; a repeated finish answers the same file id",
-    onLine(line7.id) === `1|${sha(doc7)}|${OFFICER}` && lineState(line7.id) === "received" && fileRows() === files7b + 1 && !!f7 && again7.headers.get("upload-file-id") === f7, { line: onLine(line7.id), state: lineState(line7.id), again: again7.status });
-  const shown7 = await p7.locator(`${row7}[data-state="received"]`).waitFor({ timeout: 30_000 }).then(() => true, () => false);
-  ok("R1.64 W7: the line on screen reads Received after the upload", shown7 && /Received/.test(await p7.locator(`${row7} [data-state-words]`).textContent() ?? ""));
-  await p7.locator(row7).screenshot({ path: join(SHOTS, "w7-1440-received.png") });
   // Copilot on #4841: the server refuses the session mid-file (401): the line asks for the sign-in (focus in the card);
   // once signed in, the same upload resumes from the server's offset: one upload created, never a second from byte 0.
   const [line7c] = await openLines(person), row7c = `[data-line="${line7c?.id}"]`;
@@ -313,7 +305,7 @@ try {
   const route7c = async (r: Route) => {
     const m = r.request().method();
     if (m === "POST") posts7c++;
-    if (m === "PATCH" && cut401) { cut401 = false; await r.fulfill({ status: 401, body: "" }); return; }
+    if (m === "PATCH" && cut401) { cut401 = false; await r.fulfill({ status: 401, contentType: "text/plain; charset=utf-8", body: "You signed in on another device. Sign in again here.\n" }); return; }
     if (m === "PATCH") await new Promise((res) => setTimeout(res, 600));
     await r.continue().catch(() => undefined);
   };
@@ -332,6 +324,15 @@ try {
   await p7.unroute(`**${UPLOADS}`); await p7.unroute(`**${UPLOADS}/*`);
   ok("R1.64 W7 (Copilot): a 401 mid-file asks for the sign-in on the line (focus in the card); signed in, the same upload resumes and finishes: one upload created, the file on the line once with the original's sha256",
     asked7c && focus7c && done7c && posts7c === 1 && onLine(line7c.id) === `1|${sha(doc7c)}|${OFFICER}` && fileRows() === files7c + 1, { asked7c, focus7c, done7c, posts7c, line: line7c && onLine(line7c.id) });
+  const rows7c = fileRows() - files7c;   // the step above's own file, counted apart from W7's
+  const tOfficer7 = await tokenOf(OFFICER);
+  const again7 = await tus(tOfficer7, "PATCH", `${UPLOADS}/${w7.uploadId}`, { "upload-offset": String(doc7.length), "content-type": "application/offset+octet-stream" }, new Uint8Array(0));
+  const f7 = sql(`select id from plat_file where key = 'case-documents/${person}/${w7.uploadId}'`);
+  ok("R1.64 W7: the file is on the line once with the original's sha256, uploaded by the officer, the line Received; a repeated finish answers the same file id",
+    onLine(line7.id) === `1|${sha(doc7)}|${OFFICER}` && lineState(line7.id) === "received" && fileRows() === files7b + 1 + rows7c && !!f7 && again7.headers.get("upload-file-id") === f7, { line: onLine(line7.id), state: lineState(line7.id), again: again7.status });
+  const shown7 = await p7.locator(`${row7}[data-state="received"]`).waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  ok("R1.64 W7: the line on screen reads Received after the upload", shown7 && /Received/.test(await p7.locator(`${row7} [data-state-words]`).textContent() ?? ""));
+  await p7.locator(row7).screenshot({ path: join(SHOTS, "w7-1440-received.png") });
   await ctx7.close();
   // W8: the partner's own link (C6.16): sent by the client, opened with its code, who-sees-what read.
   const partner = (await call("POST", `/runtime/cases/${caseId}/people`, { role: "spouse_or_partner", displayName: `Sample Partner J64 ${run}` }, OFFICER)).body?.subject_id as string;
