@@ -103,3 +103,38 @@ tool gap and is not counted against this PR.
 None. BR-13 is fully in p5b, and the concept's "Not built" line (case hand-over, leaver reports) is respected.
 
 Reviewer: Changes 1c54fb53c2f42c0f9e0042a6ac90d080a0422c48
+
+## Round 2 (diff only: `git diff 1c54fb53c 05456fa82`, head `05456fa82c5d81eac3e0e81a13f1d1cf5d84a413`)
+**0 Important, 0 Nit, 0 Pre-existing (new).**
+
+The copy at :4820 was restarted on the new head. `check_tk8` passed **9/9**. My own walk shows the toast "13 open tasks
+moved" against a preview of 12, axe finds nothing at 1024 px, and there is no sideways scroll at 1024 px or at 200 % zoom.
+
+**Round 1 findings:**
+* **I1, fixed (root cause).** The footer now wraps: `controls.tsx:98` adds `flex-wrap`.
+  * At 375 px, Cancel and both buttons are whole and readable (`scratchpad/shots2/dialog-375.png`). At 200 % zoom,
+    Reassign moves to its own row (`shots2/dialog-200pct.png`).
+  * TK8-5 now checks, at 1440, 1024 and 375 px, that each button lies inside the dialog and is not clipped.
+* **I2, fixed.** TK8-1 adds a 6th task after the dialog read 5, then expects "6 open tasks moved" and 6 tasks on the
+  receiver. A toast built from the preview count would now fail.
+* **Nit 3, fixed.** `deactivate-dialog.tsx:51` calls `setTo("")` on a `tasks` refusal. TK8-6 checks `chosen === ""`.
+
+**The breaker's fixes, also in the diff:**
+* **M2.** When the re-sent request is refused, the dialog opens again with the reason kept, the refusal on the picker and
+  the cursor there (`person-panel.tsx:52-56`, TK8-6). Any other refusal of the re-send shows its words in the notice, and
+  the Roles editor's error is not used.
+* **M3.** With no open tasks at open, the request still sends `tasks: "unassign"` (`deactivate-dialog.tsx:47`), so a task
+  given to the person meanwhile is not left with an inactive owner.
+  * The toast says so only when the number is above 0 (`contract.ts:150-154`).
+  * TK8-2 checks that the late task has no owner, and the toast.
+  * This keeps BR-13's "with none it is today's dialog" on screen and applies its "tasks opened meanwhile included".
+
+**Does the shared footer wrap hurt other dialogs?** No harm found.
+* `flex-wrap` only changes anything when the buttons no longer fit on one line. Until now that case clipped them.
+* `case-decision.tsx:253` puts one `w-full justify-between` child in the footer, which is still a single item.
+* `add-to-structure.tsx:235` already wraps itself.
+* `add-lead-panel.tsx:119` has a button that shrinks and wraps its own text. On a narrow screen it now moves to its own
+  row before it shrinks, still whole and right-aligned.
+* None of the 89 `<Dialog>` uses depend on a single footer row.
+
+Reviewer: Approve 05456fa82c5d81eac3e0e81a13f1d1cf5d84a413
