@@ -9,8 +9,11 @@
 //   W3 an Owner turns At-risk marks off by keyboard: one audit line with before and after; the case list's filter is gone
 //      and no row is marked; fail stand-in: before the change the filter was there; and with it off a deadline missed
 //      after the change makes no mark (the sweep on a clock two days on), while the case page keeps the old mark;
-//   W4 keyboard only; axe-core clean (WCAG 2.2 A/AA) on the Advanced page, the case list and the case page's mark, at
-//      1024 and 1440 px with no sideways scroll.
+//   W4 keyboard only; axe-core clean (WCAG 2.2 A/AA) on the whole page (main) of the Advanced page, the case list and
+//      the case page, each at 1024 and 1440 px, with no sideways scroll;
+//   W5 (review r1 I1, I3) a search under the filter uses the server's search (a client's name finds the at-risk case; a
+//      name that is no at-risk case's finds none); one case's marks (GET /api/runtime/cases/:id/at-risk): firm A's Owner
+//      reads them, another firm's Owner gets 404.
 // Sample rows only; US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1) in product/screens/PF-121/screenshots/.
 // Run from prototype/:
 //   zsh studio/tools/isolated.sh pf121b 4652 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf121_switches_browser.ts 4652 xr_studio_pf121b
@@ -53,12 +56,13 @@ await seedSampleFirms(db);
 const vv = () => sql(`select c.id from combination c where c.combination_key = 'vv.single' and exists (select 1 from config_release r where r.combination_id = c.id)`);
 if (!vv()) await api(null, "POST", "/demo/load", { sample: "configured" }, "user-A");
 const VV = vv(), A = sql(`select id from platform_firm where key = 'sample-firm'`);
-const signIn = async (actorId: string): Promise<string> => {
-  const r = await api(null, "POST", "/platform/session/local", { firmKey: "sample-firm", actorId, secondStep: true });
+const signIn = async (actorId: string, firmKey = "sample-firm"): Promise<string> => {
+  const r = await api(null, "POST", "/platform/session/local", { firmKey, actorId, secondStep: true });
   if (r.body?.token) return r.body.token as string;
   console.error(`STOP  local sign-in refused for ${actorId} (start the copy with PLATFORM_IDENTITY=local): ${r.text.slice(0, 300)}`); process.exit(2);
 };
 const TR = await signIn("user-R"), TO = await signIn("user-O");   // the Owner (lead representative) and a Case Officer
+const TS = await signIn("user-S", "sample-solo");   // another firm's Owner
 const openCase = async (ref: string) => (await api(null, "POST", "/runtime/cases", { combinationId: VV, reference: ref, clientActor: "user-P", principal: { displayName: `Sample Client ${ref}` }, representative: "user-R", caseOfficers: ["user-O"] }, "user-O")).body;
 const RISKY = await openCase(`PF121R-${run}`), CALM = await openCase(`PF121C-${run}`);
 const record = (caseId: string, occurredOn: string, dueOn: string, ref: string) => api(TR, "POST", `/runtime/cases/${caseId}/milestones`, { milestoneKey: "biometrics", occurredOn, dueOn, reference: ref });
@@ -91,9 +95,10 @@ const reach = async (p: Page, target: Locator, max = 250) => {
   throw new Error("not reached by Tab");
 };
 const press = async (p: Page, target: Locator, key = "Enter") => { await reach(p, target); await p.keyboard.press(key); };
+/** At 1024 and 1440 px: axe on the whole page (main) and no sideways scroll (review r1 I2: axe at both widths). */
 const fits = async (p: Page, what: string, shot: string) => {
   const r: boolean[] = [];
-  for (const width of [1024, 1440]) { await p.setViewportSize({ width, height: 900 }); await p.waitForTimeout(200); r.push(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)); await p.screenshot({ path: join(SHOTS, `pf121-${shot}-${width}.png`) }); }
+  for (const width of [1024, 1440]) { await p.setViewportSize({ width, height: 900 }); await p.waitForTimeout(200); r.push(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)); await axe(p, `${what} at ${width} px`, "main"); await p.screenshot({ path: join(SHOTS, `pf121-${shot}-${width}.png`) }); }
   ok(`PF-121 W4: ${what}: no sideways page scroll at 1024 and 1440 px`, r.every(Boolean), r);
 };
 const row = (p: Page, ref: string) => p.locator("[data-case-row]").filter({ hasText: ref });
@@ -117,11 +122,21 @@ try {
   ok("PF-121 W1 pass: the At-risk filter, by keyboard, lists the at-risk case with its mark and the due date that passed, and not the calm one",
     owner.url().includes("filter=at-risk") && await owner.locator("[data-case-filter-at-risk]").getAttribute("aria-pressed") === "true"
       && filtered.some((t) => t.includes(RISKY.case_number) && t.includes("At risk")) && !filtered.some((t) => t.includes(CALM.case_number)), filtered);
-  await axe(owner, "the case list filtered to At risk", "main");
   await fits(owner, "the case list filtered to At risk", "list-at-risk");
+  // W5: a search under the filter, by a client's name (the server's search rule), then a name of no at-risk case.
+  const search = owner.locator("[data-case-search]");
+  await reach(owner, search); await owner.keyboard.type(`Sample Client PF121R-${run}`);
+  await owner.waitForFunction(() => new URL(location.href).searchParams.has("q") && (document.querySelectorAll("[data-at-risk-row]").length === 1 || document.body.innerText.includes("No at-risk case matches")), null, { timeout: 15_000 });   // the search applied (fails loudly)
+  const byName = await owner.locator("[data-at-risk-row]").allInnerTexts();
+  ok("PF-121 W5 pass: under the At-risk filter, a search by the client's name finds the at-risk case (the server's search: name, reference, number)",
+    owner.url().includes("filter=at-risk") && byName.length === 1 && byName[0].includes(RISKY.case_number), byName);
+  await search.fill(`Sample Client PF121C-${run}`);
+  await owner.getByText(`No at-risk case matches "Sample Client PF121C-${run}"`).waitFor({ timeout: 15_000 });
+  ok("PF-121 W5 fail: the calm case's client's name finds no at-risk case", await owner.locator("[data-at-risk-row]").count() === 0 && await owner.getByText(`No at-risk case matches`).count() === 1);
+  await search.fill(""); await owner.waitForTimeout(500);
   await press(owner, owner.locator("[data-case-filter-all]"));
   await owner.locator("[data-case-row]").first().waitFor();
-  await axe(owner, "the case list with the mark", "main");
+  await fits(owner, "the case list with the mark", "list");
 
   await owner.goto(`${BASE}/cases/${RISKY.id}`);
   await owner.locator("[data-case-at-risk]").waitFor({ timeout: 60_000 });
@@ -129,8 +144,10 @@ try {
   ok("PF-121 W1 pass: the case page shows the mark in its header (words and icon) and on its step, and the step's history line names the event",
     (await owner.locator("[data-case-at-risk]").innerText()).includes("At risk") && await owner.locator("[data-case-at-risk] svg").count() === 1
       && await owner.locator("[data-gov-step] [data-at-risk-mark]").count() === 1 && /^Marked at risk on .+: the due date of .+ passed\.$/.test(await event.innerText()), await event.innerText());
-  await axe(owner, "the case page's header mark and Government steps", "[data-gov-steps]");
-  await fits(owner, "the at-risk case page", "case-page");
+  await fits(owner, "the at-risk case page (header mark, Government steps)", "case-page");
+  const own = await api(TR, "GET", `/runtime/cases/${RISKY.id}/at-risk`), other = await api(TS, "GET", `/runtime/cases/${RISKY.id}/at-risk`);
+  ok("PF-121 W5 pass: one case's marks: firm A's Owner reads its one mark, on a standing step, at risk now", own.status === 200 && own.body?.atRisk === true && own.body?.marks?.length === 1 && own.body.marks[0].standing === true, own.text.slice(0, 200));
+  ok("PF-121 W5 fail: another firm's Owner gets 404 for that case's marks, and no mark is named", other.status === 404 && !other.text.includes(RISKY.id), { status: other.status, body: other.text.slice(0, 200) });
   await owner.goto(`${BASE}/cases/${CALM.id}`); await owner.locator("[data-gov-step]").first().waitFor({ timeout: 60_000 }); await owner.waitForTimeout(500);
   ok("PF-121 W1 fail: the calm case's page has no mark and no at-risk line", await owner.locator("[data-case-at-risk], [data-gov-at-risk-event], [data-at-risk-mark]").count() === 0);
 
@@ -146,13 +163,12 @@ try {
       && (await officer.locator("[data-firm-switch-words]").allInnerTexts()).every((t) => t.length > 20) && auditLines() === 0 && atRiskStored() !== "false", { states, stored: atRiskStored() });
   const refused = await api(TO, "PUT", "/platform/firm-switches/at-risk-marks", { on: false });
   ok("PF-121 W2 fail: the same change through the API with the Case Officer's session is 403 and writes no audit line", refused.status === 403 && auditLines() === 0, refused.status);
-  await axe(officer, "Settings › Advanced (read-only)", "main");
+  await fits(officer, "Settings › Advanced (read-only)", "advanced-officer");
 
   // ---------------------------------------------------------------------------------------------- W3 an Owner switches it off
   await owner.goto(`${BASE}/platform/advanced`);
   await switchOf(owner, "at-risk-marks").waitFor({ timeout: 60_000 });
-  await axe(owner, "Settings › Advanced (Owner)", "main");
-  await fits(owner, "Settings › Advanced", "advanced");
+  await fits(owner, "Settings › Advanced (Owner)", "advanced");
   const control = switchOf(owner, "at-risk-marks").locator("[data-firm-switch-control]");
   await press(owner, control, "Space");
   await owner.waitForFunction(() => document.querySelector('[data-firm-switch="at-risk-marks"] [data-firm-switch-control]')?.getAttribute("aria-checked") === "false", null, { timeout: 15_000 });
@@ -164,18 +180,31 @@ try {
   await listOpen(owner); await owner.waitForTimeout(1_000);
   ok("PF-121 W3 pass: with At-risk marks off the case list offers no At-risk filter and marks no row (fail stand-in: before the change W1 found both)",
     await owner.locator("[data-case-filter]").count() === 0 && await owner.locator("[data-case-row] [data-at-risk-mark]").count() === 0);
-  await owner.goto(`${BASE}/cases?filter=at-risk`); await owner.locator("[data-case-row]").first().waitFor({ timeout: 60_000 }); await owner.waitForTimeout(500);
-  ok("PF-121 W3: an old ?filter=at-risk address shows the whole list, never an empty filter", await owner.locator("[data-at-risk-row]").count() === 0 && await owner.locator("[data-case-row]").count() > 0);
+  await owner.goto(`${BASE}/cases?filter=at-risk`); await owner.locator("[data-case-row]").first().waitFor({ timeout: 60_000 });
+  await owner.locator("[data-at-risk-filter-off]").waitFor({ timeout: 15_000 });
+  ok("PF-121 W3 (break m5): an old ?filter=at-risk address says the filter is switched off and shows the whole list, never an empty filter",
+    await owner.locator("[data-at-risk-row]").count() === 0 && await owner.locator("[data-case-row]").count() > 0 && (await owner.locator("[data-at-risk-filter-off]").innerText()).includes("switched off"));
   const late = await record(CALM.id, today, today, `L-${run}`);
   const made = await sweep(new FakeClock(new Date(Date.now() + 2 * 86_400_000)));   // two days on: today's due date is missed after the change
   ok("PF-121 W3 fail: with it off, a deadline missed after the change makes no mark and no event", late.status < 300 && made === 0 && marks(CALM.id) === 0 && events(CALM.id) === 0, { late: late.status, made });
-  await owner.goto(`${BASE}/cases/${RISKY.id}`); await owner.locator("[data-gov-at-risk-event]").waitFor({ timeout: 60_000 });
-  ok("PF-121 W3: the mark made before the change stays on the case page and in its step's history", await owner.locator("[data-case-at-risk]").count() === 1 && marks(RISKY.id) === 1);
+  await owner.goto(`${BASE}/cases/${RISKY.id}`); await owner.locator("[data-gov-at-risk-event]").waitFor({ timeout: 60_000 }); await owner.waitForTimeout(500);
+  ok("PF-121 W3 (break m2, one rule with the list): with it off, the mark made before stays in its step's history line, and no \"At risk\" pill shows on the page, as on the list",
+    marks(RISKY.id) === 1 && await owner.locator("[data-gov-at-risk-event]").count() === 1 && await owner.locator("[data-case-at-risk], [data-at-risk-mark]").count() === 0);
 
   // Back on, as found (the copy is shared by later checks).
   await owner.goto(`${BASE}/platform/advanced`); await press(owner, switchOf(owner, "at-risk-marks").locator("[data-firm-switch-control]"), "Enter");
   await owner.waitForFunction(() => document.querySelector('[data-firm-switch="at-risk-marks"] [data-firm-switch-control]')?.getAttribute("aria-checked") === "true", null, { timeout: 15_000 });
   ok("PF-121 W3: turned on again by keyboard (Enter), a second audit line", auditLines() === 2);
+
+  // ---------------------------------------------------------------------------------------------- break M1: a cancel ends the mark
+  await owner.goto(`${BASE}/cases/${RISKY.id}`); await owner.locator("[data-case-at-risk]").waitFor({ timeout: 60_000 });
+  await press(owner, owner.locator("[data-gov-step] [data-gov-cancel]")); await owner.locator('[data-gov-dialog="cancel"]').waitFor();
+  await owner.locator('[data-gov-dialog="cancel"] [data-gov-field="reason"]').focus(); await owner.keyboard.type("Typed the wrong due date (PF-121 walk)");
+  await press(owner, owner.locator('[data-gov-dialog="cancel"] [data-gov-cancel-send]')); await owner.locator('[data-gov-dialog="cancel"]').waitFor({ state: "detached", timeout: 15_000 });
+  await owner.locator('[data-gov-state="cancelled"]').waitFor();
+  const gone = await owner.locator("[data-case-at-risk]").waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
+  ok("PF-121 break M1: cancelling the marked step by keyboard takes the header's \"At risk\" away at once, without a reload; the step keeps its history line",
+    gone && await owner.locator("[data-gov-at-risk-event]").count() === 1 && marks(RISKY.id) === 1);
   ok("PF-121 W4: no page error in the walk", errs.length === 0, errs);
 } catch (e) {
   failed++; console.error("FAIL  the walk stopped:", e);

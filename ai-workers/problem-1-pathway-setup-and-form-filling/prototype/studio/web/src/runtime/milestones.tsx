@@ -29,6 +29,9 @@ export function useCaseAtRisk(caseId: string) {
   const token = useStaffToken();
   return useQuery({ queryKey: AT_RISK_KEY(caseId, token), enabled: !!token, retry: false, queryFn: () => staffApi<CaseAtRiskView>(`/runtime/cases/${caseId}/at-risk`) });
 }
+/** One rule for the "At risk" mark (break m2, m4; the same as the case list): shown while the firm makes marks (the
+ *  switch on), on an open case, for a step still standing. The history line stays whatever the switch (AG-16-37). */
+export const markShown = (r: CaseAtRiskView | undefined, caseOpen: boolean) => !!r?.marking && caseOpen;
 /** The "At risk" mark: the word and a warning icon, with what it means in its title (never colour alone). */
 export function AtRiskMark({ since }: { since?: string }) {
   return <Pill tone="danger" title={`A government due date passed${since ? ` (marked ${dayOf(since)})` : ""}`} className="gap-1"><TriangleAlert className="size-3" aria-hidden /><span data-at-risk-mark>At risk</span></Pill>;
@@ -110,7 +113,7 @@ export function GovernmentSteps({ caseId }: { caseId: string }) {
             : <>
               {!v!.milestones.length ? <p className="px-4 py-3 text-sm text-text-muted" data-gov-empty>No government step recorded yet.</p> : (
                 <ul className="divide-y divide-border" aria-label={`${open_} open, ${v!.milestones.length - open_} cancelled`}>
-                  {v!.milestones.map((m) => <StepRow key={m.id} m={m} mayEdit={mayEdit} open={open} mark={markOf(m.id)} />)}
+                  {v!.milestones.map((m) => <StepRow key={m.id} m={m} mayEdit={mayEdit} open={open} mark={markOf(m.id)} showMark={markShown(risk.data, v!.caseOpen)} />)}
                 </ul>
               )}
               <p className="flex flex-wrap items-center gap-2 border-t border-border px-4 py-2 text-xs text-text-muted" data-gov-foot>
@@ -125,7 +128,7 @@ export function GovernmentSteps({ caseId }: { caseId: string }) {
   );
 }
 
-function StepRow({ m, mayEdit, open, mark }: { m: MilestoneView; mayEdit: boolean; open: (a: Act) => (e: React.MouseEvent<HTMLElement>) => void; mark?: CaseAtRiskView["marks"][number] }) {
+function StepRow({ m, mayEdit, open, mark, showMark }: { m: MilestoneView; mayEdit: boolean; open: (a: Act) => (e: React.MouseEvent<HTMLElement>) => void; mark?: CaseAtRiskView["marks"][number]; showMark: boolean }) {
   const cancelled = !!m.cancelled;
   return (
     <li className={`flex flex-wrap items-start gap-x-4 gap-y-1.5 px-4 py-3 ${cancelled ? "text-text-muted" : ""}`} data-gov-step={m.id} data-gov-key={m.key} data-gov-state={cancelled ? "cancelled" : "open"}>
@@ -134,7 +137,7 @@ function StepRow({ m, mayEdit, open, mark }: { m: MilestoneView; mayEdit: boolea
           <span className={cancelled ? "line-through" : ""}>{m.words}</span>
           {cancelled ? <Pill tone="neutral" className="font-semibold">Cancelled</Pill> : null}
           {m.deadline?.missed ? <Pill tone="danger" title="The due date is before today in the firm's time zone">Overdue</Pill> : null}
-          {mark && !cancelled ? <AtRiskMark since={mark.markedAt} /> : null}
+          {mark && !cancelled && showMark ? <AtRiskMark since={mark.markedAt} /> : null}
         </h3>
         <p className="text-[13px]">Letter of {day(m.occurredOn)} · {m.dueOn ? <>Due <span className="font-medium" data-gov-due>{m.deadline?.shown ?? withWeekday(m.dueOn)}</span>{m.deadline ? <> · <span data-gov-days={m.deadline.daysLeft}>{dueWords(m.deadline.daysLeft)}</span></> : null}</> : "no due date on the letter"}
           {m.reference ? <> · Ref. <bdi data-gov-ref>{m.reference}</bdi></> : null}</p>
@@ -163,7 +166,8 @@ function useSend(caseId: string, onClose: () => void, onLost: () => void, box: R
   const [tick, setTick] = React.useState(0);
   const focusError = () => setTick((t) => t + 1);
   React.useEffect(() => { if (tick && !busy) (box.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? box.current?.querySelector<HTMLElement>("[data-gov-refusal]"))?.focus(); }, [tick, busy, box]);
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["pf", "case-milestones", caseId] }), qc.invalidateQueries({ queryKey: ["runtime"] })]);
+  // Break M1: a cancel can end the case's at-risk mark, so its marks are read again with the steps.
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["pf", "case-milestones", caseId] }), qc.invalidateQueries({ queryKey: ["pf", "case-at-risk", caseId] }), qc.invalidateQueries({ queryKey: ["runtime"] })]);
   const send = async (path: string, json: unknown, ok: string) => {
     if (busy) return;
     setBusy(true); setErr({});
