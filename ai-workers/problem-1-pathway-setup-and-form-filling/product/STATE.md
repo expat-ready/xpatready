@@ -2,7 +2,7 @@
 
 current_lead: local_2727d5ad-5272-4f5c-acfa-db93d0076c6a Lead 16 · 4 Dec 12:3x IST (took over from Lead 15 local_0ef04bad, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 13:17 IST: Lead 16 current (took over 12:35 from Lead 15, P-446); account switch held. Target P-909: 78 → 89 → 99 → 108 by 7 Dec.
+updated: 2026-12-04 13:55 IST: account switch now; Lead 16 (old account) ended its check. Target P-909: 78 → 89 → 99 → 108 by 7 Dec.
 
 
 ## Earlier hand-overs
@@ -30,12 +30,12 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
+🔁🔴 **Switch 13:55 IST 4 Dec (founder "Switching now"): Lead 16 check deleted. New account's Lead: #3686 fix (cherry-pick 5e21b8c9bc), #4837/#4888 merge-main typed by the desk; #4873 needs a fresh lane on claude/sharp-wright-8a7h6f (old lane wants a sign-in); #4841 fixes C6.4 (its cause); #4815 waits for the founder's yes to ready; records PR #4916 labelled.**
 🧭 **Lead 16 first check 13:1x IST 4 Dec: `history/STATE-2026-12-04-1316-lead16-first-check.md` (also the 2 Dec nightly-red line).**
 🤝 **Lead 15 → Lead 16, 4 Dec 12:3x IST (P-446): read `history/STATE-2026-12-04-1235-lead15-to-lead16.md` first.**
-🔁🔴 **Switch 4 Dec ~11:30 IST (Lead 15): read `history/STATE-2026-12-04-1015-lead15-switch-handover.md` and `design/plan-even-108-2026-12-04.md` first (P-909: 18 chain lanes on the new account, desk starts them; pipeline tools PR in the 13:00-14:00 window).**
+🔁 Lead 15's switch line (plan, chain lanes, tools window; also the Lead 7 13:2x and older Start-here pointer lines): `history/STATE-2026-12-04-1316-lead16-first-check.md`.
 Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owed, Lead 4→5 and 3→next hand-overs, Lead 6 12:2x), the A577 line and the Lead 7 PR-opener line (#4751) word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
 🔴 **Code Review ON REQUEST ONLY (founder via desk 13:10 IST; setting "Manual · Quick"; balance US$1.46): no `@claude review`; a policy PR (approvals.yml, founder merges) drops claude/code_review from every rule; till then old risky paths stay blocked, the desk re-runs the approval check after. New gate: ci + pr-suites, the lane's own reviewer/breaker or /code-review BEFORE ready, Copilot as independent reader; every brief: read and answer Copilot's findings. Paid review only for a named PR, reason to the desk first. One week: tell the desk each qa fault an independent reader should have caught.**
-🧭 Lead 7 check 13:2x line word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
 🤝 **Hand-overs Lead 10→12→13 and Lead 12 morning lines: pointers in `history/STATE-2026-12-04-0716-lead13-check-line.md`.** 🤝 **Lead 13→14 08:3x 4 Dec: `history/STATE-2026-12-04-0838-lead13-handover.md`.** 🤝 **Lead 14→15 09:3x 4 Dec: `history/STATE-2026-12-04-0935-lead14-handover.md`.** 🧭🔴 **Lead 14 running (plan to 90 on 7 Dec, decisions, in flight, owed; context past 200k and no standby): `history/STATE-2026-12-04-0930-lead14-running.md`.** 🧭 **Lead 13 07:1x 4 Dec (desk now local_35ed2bcd (08:30); push guard now #4865; #4864/#4855 in batches): word for word in `history/STATE-2026-12-04-0716-lead13-check-line.md`.**
 🔁🔴 **A520 manual sweep (every check, still in force): word for word in `history/STATE-2026-12-02-1515-lead1-A520-sweep-line.md`.**
 🎯 Target P-874/A500 (Works 93 by 3 Dec 20:00 IST; hour ladder in `design/lane-plan-48h-2026-11-30.md`) word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`; A589 (3 Dec): everything in 2-3 days.
@@ -44,7 +44,6 @@ Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owe
 🧭 **A401 (in force): every check does the manual step of each P1 OS item (`design/os-manual-enforcement-2026-11-26.md`: OS-01 green pr-suites before a label, OS-11 tools from main, OS-02 reads ≤30 min, OS-05 covered line, OS-78a one comment batch per PR) and refreshes the control room v3 sections in their order; the Lead scorecard is repeated in every full report.**
 ✅ **Night objective (A332, A334, A339): product first; operating system whenever the queue has room. Each check, in order:** 1 red main, qa Blocker · 2 lanes idle or asking, answer and wake ALL (type in the session) · 3 full runs: re-run the one red part, cover, label · 4 queue never empty · 5 operating system, n of 4 (alarm, parts list, #3035, packed suites) · 6 save STATE.
 **P-788 (founder, 12:0x IST 22 Nov): everything on Opus 5.5 medium; any other model or higher effort only when needed, named to him with reason and place when used, never silently. After every cloud start read the model label in claude.ai/code and fix it; each check lists sessions not on Opus 5.5 medium.**
-Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-lead14-before-handover.md`.
 🐕🟥 **Still in force:** missed-checks order (create the check FIRST; run lead-watch inline in long founder turns) and P-757/P-758 (merge a check-only fix in the browser at the first check that sees it): word for word in `product/history/STATE-2026-11-21-1335-lead14s3-start-here-P757-and-missed-checks.md`.
 🌊🟩 **Still in force:** Wave 1 then 2 only (`waves.py allow` before every start) and P-752 (a refused label, ready or reopen is done in the browser after the Lead's read): word for word in `product/history/STATE-2026-11-21-1335-lead14s3-start-here-P757-and-missed-checks.md`.
 🟥 **One action list (A164): `design/full-power-plan-2026-11-17.md`** (223 items from every set-up page after two independent reviews, buckets A-E; P-690) is the master for the move and the operating model; every Lead works it in order and ticks items there; nothing leaves it unless done or the founder drops it.
