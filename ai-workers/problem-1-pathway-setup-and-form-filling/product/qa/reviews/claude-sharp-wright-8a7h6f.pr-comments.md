@@ -22,3 +22,11 @@ Suites after the push (isolated copies, live AI off): check_pf113_maintenance_br
 
 ## 5. Lead line needed (REVIEW.md §6: a code push after the round 4 Approve)
 Lead allows round 5: diff since ad1b77d31478fc973ffb8d50afe8fc959a33cb31 (Copilot's two findings: popstate in the maintenance gate, Retry on a non-field save failure)
+
+## 6. Lead 19's dequeue (batch shard 15): fixed in 2cba2fe0ff5e097fb5972f17030ba943428ba407
+Batch failures covered: shard 15 `check_screen01_browser.cjs` ("locator('[aria-live=\"polite\"]') resolved to 2 elements"; cause: this PR's sr-only live region `data-mm-said` in web/src/components/maintenance-page.tsx was on every screen) — fixed in 2cba2fe0ff: the region is drawn only after a return and removed 7 s (Sample) later. Re-run by a second lane on an isolated copy at 4da7124ebc: check_screen01_browser 116/116 (exit 0); PF-113 suites: check_pf113_maintenance_browser 31/31 (exit 0, two new cases: no live region of the gate's own while off; the region leaves after "back"), check_pf113_maintenance_web 13/13, check_pf113_maintenance 40/40; web tsc exit 0. Rejoins the queue on a green full run.
+
+## 7. Lead line needed (REVIEW.md §6: code pushes after the last Approve, ad1b77d314)
+Lead allows round 6: diff since ad1b77d31478fc973ffb8d50afe8fc959a33cb31 (Copilot's two findings in 160d7711b5, the live region fix in 2cba2fe0ff). One reviewer can read both; round 5's line (section 5) folds into this one.
+
+Note: two lanes worked this dequeue at the same time; the second lane's own fix (20 s region, same approach) was not pushed, to avoid a duplicate.
