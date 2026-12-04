@@ -295,3 +295,9 @@ Reviewer: Changes 17badbb600
 **Verdict: Ship.** No open Important. The journey score stays 9/10 from round 1. Error recovery would now score 1 (B5 and my walk), but I am not re-scoring outside the diff.
 
 Reviewer: Approve 0d608f2563
+
+---
+
+# PF-113 part 2, round 3 request on c53b0d7b77: not run
+
+The push after my Approve of `0d608f2563` (diff `b52ea6506f..c53b0d7b77`, break R2-I1: a 10 s timeout on the page's check) would be round 3 for this reviewer (REVIEW.md §6, P-293). PR #4873 has no `Lead allows round 3:` line (comments checked on 4 Dec), and the coordinator's request is not that line. So this reviewer gives no verdict on `c53b0d7b77`. Next: the tech lead writes `Lead allows round 3: diff since b52ea6506f` on the PR, or picks a fresh reviewer for the whole head (`Fresh reviewer: <verdict> c53b0d7b77`). My Approve stands for `0d608f2563` only.
