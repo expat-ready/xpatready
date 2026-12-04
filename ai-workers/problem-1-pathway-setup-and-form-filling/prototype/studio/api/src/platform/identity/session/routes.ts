@@ -1,11 +1,11 @@
 // PF-4b routes: the session (platform guard; each declares its access, keys.ts) and the public invitation door (open
 // on core.ts's read guard; a 256-bit token is the only key; never cached, never sent on as a referrer).
-import { Body, Controller, Get, Header, HttpCode, Inject, Param, Post, Req } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Inject, Optional, Param, Post, Req } from "@nestjs/common";
 import { z } from "zod";
 import { OpenRead } from "../../../core.ts";
 import { ConfigRefused, platformConfig, type PlatformEdge } from "../../config/settings.ts";
 import { parseInput, strict } from "../../http/input.ts";
-import { AnyStaff, PermissionKeys, StaffSignIn, staffOf, type StaffContext } from "../keys.ts";
+import { AnyStaff, PermissionKeys, problem, StaffSignIn, staffOf, type StaffContext } from "../keys.ts";
 import { PlatformSession } from "./service.ts";
 import { SignInDoor } from "./sign-in.ts";
 
@@ -30,13 +30,15 @@ export const CallbackInput = strict({ code: z.string().optional(), password: z.s
 
 @Controller("api/platform")
 export class PlatformSessionController {
-  constructor(@Inject(PlatformSession) private readonly s: PlatformSession, @Inject(SignInDoor) private readonly door: SignInDoor) {}
+  /** The sign-in door is optional here so a module of PF-4b's classes alone still starts (the app always registers it). */
+  constructor(@Inject(PlatformSession) private readonly s: PlatformSession, @Optional() @Inject(SignInDoor) private readonly door?: SignInDoor) {}
   /** {code}: the stand-in signs in; Cognito answers {step: "set-password", email}. PF-4bs part 4: {code, password} sets the
    *  first password, then the sign-in door's password step answers the set-up step (concept r3 §3). */
   @Post("session/callback") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the sign-in code is the proof: there is no session yet")
   async callback(@Body() b: unknown, @Req() r: Rq) {
     const body = parseInput(CallbackInput, b);
     if (body.password === undefined) return this.s.callback(body.code);
+    if (!this.door) return problem(503, "Sign-in not set up", "Staff sign-in is not set up on this server yet.", { code: "SIGN_IN_NOT_SET_UP" });
     const { email } = await this.s.setPassword(body.code, body.password);
     return this.door.password({ email, password: body.password }, signInAddressOf(r));
   }
