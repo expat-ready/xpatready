@@ -30,6 +30,13 @@ const problem = (status: number, code: string, title: string, detail: string, ex
 const unavailable = () => problem(503, "BILLING_UNAVAILABLE", "Billing is unavailable", "We could not reach our billing provider. Nothing was changed. Try again in a few minutes.");
 const stale = (why: string) => problem(409, "PREVIEW_STALE", "Preview again", `${why} Nothing was changed: look at the change again before confirming it.`);
 const words = (period: string) => (period === "month" ? "monthly" : "yearly");
+/** A fresh period from `at` (Stripe's billing_cycle_anchor now: a calendar month or year later, UTC). */
+const addPeriod = (at: Date, period: "month" | "year") => {
+  const d = new Date(at), dayOf = d.getUTCDate();
+  if (period === "year") d.setUTCFullYear(d.getUTCFullYear() + 1); else d.setUTCMonth(d.getUTCMonth() + 1);
+  if (d.getUTCDate() !== dayOf) d.setUTCDate(0);   // review nit: 29 Feb → 28 Feb, 31 Jan → 28 Feb (the month's last day, as Stripe)
+  return d;
+};
 
 export class PlanChanges {
   constructor(private readonly d: PlanChangeDeps) {}
@@ -42,12 +49,17 @@ export class PlanChanges {
     const sub = await c.platformSubscription.findFirst({ where: firmScope(s.firmId, { status: { not: "ENDED" as const } }), include: { plan: true } });
     if (!sub) throw problem(409, "NO_LIVE_SUBSCRIPTION", "No live subscription", "Your firm has no live subscription, so its plan cannot change.");
     if (sub.status === "PAYMENT_HOLD" || firm.status === "PAYMENT_HOLD") throw problem(409, "BILLING_NOT_ACTIVE", "Pay first", "Your firm is on payment hold: pay the open invoice before changing the plan.");
+    // R1.91-2 (SA4-D24: no change while overdue, on hold or with a cancel pending; challenge M1).
+    if (sub.status === "OVERDUE") throw problem(409, "BILLING_NOT_ACTIVE", "Pay first", "Your firm's last payment didn't go through: pay the open invoice before changing the plan.");
     if (!sub.stripeSubscriptionId) throw problem(409, "NO_BILLING_ACCOUNT", "Start your trial first", "Your free trial has not started yet. Sign in again to finish starting it.");
     const to = await c.platformPlan.findFirst({ where: { code: target.plan, active: true } });
     if (!to) throw problem(404, "PLAN_NOT_FOUND", "Not found", "No such plan.");
     const priceId = target.period === "month" ? to.stripeMonthlyPrice : to.stripeYearlyPrice;
     if (!priceId) throw problem(409, "PLAN_NOT_PURCHASABLE", "This plan cannot be bought here", `${to.name} has no ${words(target.period)} price.`);
     const cur = await this.d.plans.current(sub.stripeSubscriptionId).catch(() => { throw unavailable(); });
+    // Break m7: Stripe's own overdue states refuse too (our record may not have moved yet).
+    if (cur.status === "past_due" || cur.status === "unpaid") throw problem(409, "BILLING_NOT_ACTIVE", "Pay first", "Your firm's last payment didn't go through: pay the open invoice before changing the plan.");
+    if (cur.cancelAtPeriodEnd) throw problem(409, "CANCEL_PENDING", "Undo the cancel first", "Your subscription is set to cancel at the end of this period. Undo the cancel in Manage plan and billing before changing the plan.");
     const open = await this.d.bookings.open(s.firmId, c);
     // Review B1: a change while a renewal change is booked (in Stripe or ours) would leave the two disagreeing at the renewal.
     if (cur.pendingPriceId || open) throw problem(409, "PLAN_CHANGE_BOOKED", "A plan change is already booked", `A change${open ? ` to ${open.toPlan} on ${open.effectiveAt.slice(0, 10)}` : ""} is booked for the renewal. Withdraw it first.`);
@@ -61,8 +73,40 @@ export class PlanChanges {
     const price = (await this.d.billing.prices([priceId]).catch(() => { throw unavailable(); }))[0];
     if (!price || !price.active || price.interval !== target.period) throw problem(409, "PLAN_NOT_PURCHASABLE", "This plan cannot be bought here", `${to.name}'s ${words(target.period)} price is not available.`);
     const trial = sub.status === "TRIAL" && (!sub.trialEndsAt || sub.trialEndsAt > now);   // the server's clock (review M4), as PF-15b's trigger
-    const kind: Kind = trial ? "trial" : cur.interval === "month" && target.period === "year" ? "now" : cur.interval === target.period && price.unitAmount > cur.unitAmount ? "now" : "renewal";
+    // SA4-D24: more collected now → now; else at the renewal. SA4-D28 (c): a lower plan with monthly → yearly waits too.
+    const kind: Kind = trial ? "trial" : cur.interval === "month" && target.period === "year" ? (!samePlan && await this.lower(to, cur, sub.plan.seatsLimit) ? "renewal" : "now") : cur.interval === target.period && price.unitAmount > cur.unitAmount ? "now" : "renewal";
     return { firm, sub, to, priceId, price, cur, kind, samePlan };
+  }
+
+  /** SA4-D28 (a): plans form a ladder, so the target is lower when its price at the current period is below the current
+   *  one; with no such price, its other price and the current one are compared as a year's cost (12 months; break M1: a
+   *  firm on a monthly-only plan moving to a yearly-only lower plan). No price known: not lower. P-897 (founder, 3 Dec):
+   *  at an equal price, fewer seats (a seat limit below the current plan's; null is no limit) is lower too. */
+  private async lower(to: { stripeMonthlyPrice: string | null; stripeYearlyPrice: string | null; seatsLimit: number | null }, cur: { interval: string; unitAmount: number }, fromSeats: number | null) {
+    const same = cur.interval === "month" ? to.stripeMonthlyPrice : to.stripeYearlyPrice, other = cur.interval === "month" ? to.stripeYearlyPrice : to.stripeMonthlyPrice;
+    const id = same ?? other;
+    if (!id) return false;
+    const p = (await this.d.billing.prices([id]).catch(() => { throw unavailable(); }))[0];
+    if (!p) return false;
+    const year = (cents: number, interval: string) => (interval === "year" ? cents : cents * 12);
+    const [a, b] = same ? [p.unitAmount, cur.unitAmount] : [year(p.unitAmount, p.interval), year(cur.unitAmount, cur.interval)];
+    return a < b || (a === b && to.seatsLimit !== null && (fromSeats === null || to.seatsLimit < fromSeats));
+  }
+
+  /** R1.91-2 (challenge M4): the firm's period and the move booked for the renewal (ours, or a period change that is only a
+   *  Stripe schedule), for the Change plan screen. Read only. */
+  async state(s: StaffContext) {
+    if (this.d.notReady) throw problem(503, "BILLING_NOT_SET_UP", "Billing is not set up here", this.d.notReady);
+    const sub = await this.d.db.platformSubscription.findFirst({ where: firmScope(s.firmId, { status: { not: "ENDED" as const } }), include: { plan: true } });
+    if (!sub?.stripeSubscriptionId) return { period: null, cancelAtPeriodEnd: null, booked: null };
+    const cur = await this.d.plans.current(sub.stripeSubscriptionId).catch(() => { throw unavailable(); });
+    const open = await this.d.bookings.open(s.firmId);
+    const byPrice = cur.pendingPriceId ? await this.d.db.platformPlan.findFirst({ where: { OR: [{ stripeMonthlyPrice: cur.pendingPriceId }, { stripeYearlyPrice: cur.pendingPriceId }] } }) : null;
+    const plan = open ? await this.d.db.platformPlan.findFirst({ where: { code: open.toPlan } }) : byPrice;
+    const period = byPrice ? (byPrice.stripeYearlyPrice === cur.pendingPriceId ? "year" : "month") : cur.interval;
+    // Review Important 3: a booked change whose price names no plan is still shown (plan null), so it can be withdrawn.
+    const booked = open || cur.pendingPriceId ? { plan: plan ? { code: plan.code, name: plan.name } : null, period, effectiveAt: open?.effectiveAt ?? cur.periodEnd?.toISOString() ?? null } : null;
+    return { period: cur.interval, cancelAtPeriodEnd: cur.cancelAtPeriodEnd ?? false, booked };
   }
 
   private priceChange(p: { cur: { id: string; interval: string }; priceId: string; kind: string }, period: string, at: Date) {
@@ -73,11 +117,13 @@ export class PlanChanges {
   async preview(s: StaffContext, input: z.infer<typeof ChangeTarget>) {
     const at = new Date(Math.floor(this.d.clock.now().getTime() / 1000) * 1000), p = await this.plan(s, input);
     const base = { plan: { code: p.to.code, name: p.to.name }, period: input.period, prorationDate: at.toISOString(), refund: false, taxNote: "Prices are shown before applicable taxes." };
-    if (p.kind === "repair") return { ...base, kind: p.kind, effectiveAt: at, amountDueNowCents: 0, prorationCents: 0, nextPriceCents: p.cur.unitAmount, currency: "CAD", conflicts: [] };
+    // R1.91-2 (SA4-D24, challenge M2): the renewal date after the change, shown before the Owner confirms.
+    const renewsAt = p.kind === "trial" ? p.sub.trialEndsAt ?? p.cur.trialEnd : p.kind === "now" && p.cur.interval !== input.period ? addPeriod(at, input.period) : p.cur.periodEnd;
+    if (p.kind === "repair") return { ...base, kind: p.kind, effectiveAt: at, renewsAt, amountDueNowCents: 0, prorationCents: 0, nextPriceCents: p.cur.unitAmount, currency: "CAD", conflicts: [] };
     const conflicts = p.samePlan ? [] : (await this.d.db.$transaction((tx) => this.d.bookings.conflicts(tx, s.firmId, p.firm.key, p.to.code))).conflicts;
     // A trial switch is free: Stripe's preview with no proration is the upcoming (trial-end) invoice, not a charge now (review R2-M3).
     const now = p.kind === "now" ? await this.d.plans.preview(this.priceChange(p, input.period, at)).catch(() => { throw unavailable(); }) : null;
-    return { ...base, kind: p.kind, effectiveAt: p.kind === "renewal" ? p.cur.periodEnd : at, amountDueNowCents: now?.amountDueCents ?? 0, prorationCents: now?.prorationCents ?? 0,
+    return { ...base, kind: p.kind, effectiveAt: p.kind === "renewal" ? p.cur.periodEnd : at, renewsAt, amountDueNowCents: now?.amountDueCents ?? 0, prorationCents: now?.prorationCents ?? 0,
       nextPriceCents: p.price.unitAmount, currency: (now?.currency ?? p.price.currency).toUpperCase(), conflicts };
   }
 
@@ -151,7 +197,7 @@ export class PlanChanges {
       if (code === "PLAN_RAISE_NOT_BOOKED") throw problem(409, "PLAN_RAISE_NOT_BOOKED", "Ask us", `${p.to.name} gives more than your plan on some limit, so it cannot start at the renewal. Ask us to make this change.`);   // break m4, review R2-m4
       throw e;
     });
-    try { await this.d.plans.scheduleAtRenewal({ subscriptionId: p.cur.id, priceId: p.priceId }, `pf16-${s.firmId}-${p.cur.id}-renewal-${randomUUID()}`); } catch {
+    try { await this.d.plans.scheduleAtRenewal({ subscriptionId: p.cur.id, priceId: p.priceId, ...(p.price ? { interval: p.price.interval } : {}) }, `pf16-${s.firmId}-${p.cur.id}-renewal-${randomUUID()}`); } catch {
       // Break M2, review R2-M1: booked only if a phase ahead moves to the target; anything else (a half-made schedule
       // included) is released and ours withdrawn, or the answer says it could not be confirmed.
       const back = await this.d.plans.current(p.cur.id).catch(() => null);
@@ -170,7 +216,12 @@ export class PlanChanges {
 
   /** Withdraws a booked change: Stripe's schedule released, then our booking (its limits are the current plan's again). */
   async withdraw(s: StaffContext) {
-    if (this.d.notReady) throw problem(503, "BILLING_NOT_SET_UP", "Billing is not set up here", this.d.notReady);
+    // PF-28: with no billing provider, nothing booked → nothing to withdraw (changes nothing, as with one); a booking open
+    // still needs Stripe, so it refuses.
+    if (this.d.notReady) {
+      if (!(await this.d.bookings.open(s.firmId, this.d.db))) return { withdrawn: false, toPlan: null, scheduleReleased: false };
+      throw problem(503, "BILLING_NOT_SET_UP", "Billing is not set up here", this.d.notReady);
+    }
     return this.d.db.$transaction(async (tx) => {
       await this.lock(tx, s);
       const sub = await tx.platformSubscription.findFirst({ where: firmScope(s.firmId, { status: { not: "ENDED" as const } }) });

@@ -135,11 +135,29 @@ try {
   ok("R1.105 W3 fail: a read outside the payment screens (the Leads list) is refused (402) with the on-hold words (SA-02 SA-2-6; Lead 1 ruling on #4616 and #2992, 2 Dec)", read.status === 402 && /on hold/.test(read.body?.detail ?? ""), { status: read.status, detail: read.body?.detail });
 
   // ------------------------------------------------------------------------------------------ W4: exported
-  const exportRead = await j("GET", "/api/platform/firm-export", undefined, tL);
-  const exportAsk = await j("POST", "/api/platform/firm-export", {}, tL);
+  // PF-11 part 1 (#3411): POST {operationId} (201), the list until READY, then GET :id/download (a zip), all @HoldOpen.
+  // qa F (3 Dec): split into the API half (PF-11 part 1) and the screen half (PF-11s), so each gap reads on its own.
+  const exportAsk = await j("POST", "/api/platform/firm-export", { operationId: globalThis.crypto.randomUUID() }, tL);
+  let ready: { id?: string; state?: string } | undefined;
+  for (let i = 0; i < 30 && [200, 201].includes(exportAsk.status); i++) {
+    const l = await j("GET", "/api/platform/firm-export", undefined, tL);
+    const rows = (Array.isArray(l.body) ? l.body : l.body?.exports ?? l.body?.items ?? []) as { id?: string; state?: string }[];
+    ready = rows.find((r) => r.id === exportAsk.body?.id) ?? rows[0];
+    if (ready?.state === "READY" || ready?.state === "FAILED") break;
+    await wait(1000);
+  }
+  let zipOk = false, zipBytes = 0;
+  if (ready?.state === "READY") {
+    const d = await fetch(`${BASE}/api/platform/firm-export/${ready.id}/download`, { headers: { authorization: `Bearer ${tL}` } });
+    const buf = Buffer.from(await d.arrayBuffer()); zipBytes = buf.length;
+    zipOk = d.status === 200 && /zip/.test(d.headers.get("content-type") ?? "") && buf.subarray(0, 2).toString() === "PK";
+  }
+  ok("R1.105 W4: the leaving firm's Owner requests the firm's data while on hold (201), it becomes READY and downloads as a zip (PF-11 part 1, @HoldOpen)",
+    exportAsk.status === 201 && zipOk, { request: exportAsk.status, state: ready?.state, zipBytes });
+  await p.reload(); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 }).catch(() => undefined);
   const downloadOffered = (await p.getByRole("button", { name: /download (your|the firm's) data/i }).count()) + (await p.getByRole("link", { name: /download (your|the firm's) data/i }).count());
-  ok("R1.105 W4 (missing: PF-11 the firm's data download, PF-11s its panel): the leaving firm's Owner can request and download the firm's data while on hold, offered on Plan and billing",
-    [200, 201, 202].includes(exportAsk.status) && downloadOffered > 0, { read: exportRead.status, request: exportAsk.status, downloadOffered });
+  ok("R1.105 W4 (missing: PF-11s, the Download your data panel and Settings → Export): Plan and billing on hold offers the firm's data download on screen",
+    downloadOffered > 0, { downloadOffered });
 
   // ------------------------------------------------------------------------------------------ W5: closed at 90, never early
   const rowsL = () => Number(sql(`select (select count(*) from platform_staff where firm_id = '${firmL}') + (select count(*) from fo_person where firm_id = '${firmL}')`));
@@ -155,7 +173,7 @@ try {
   let sent = "no closing job";
   if (closer.length) { try { sql(`insert into platform_jobs.job (name, data) values ('${closer[0]}', '{}'::jsonb)`); sent = "sent"; } catch (e) { sent = String((e as { stderr?: string }).stderr ?? e).split("\n")[0]; } }
   for (let i = 0; i < 30 && sent === "sent" && sql(`select status from platform_firm where id = '${firmL}'`) !== "DELETED"; i++) await wait(1000);
-  ok("R1.105 W5 (missing: AUD-2's S3 write-once archive (CLOSURE_ARCHIVE unset) and PF-11's full export: until both, PF-11c part 1 (#3195) closes no firm and raises firm_closure_blocked, features/platform-firm-closure.ts:3, closure.ts:84-89): the closing job, run now, closes a firm whose 90 days ran out, its export archived first; the firm reads closed (DELETED)",
+  ok("R1.105 W5 (missing: AUD-2c, the Object Lock bucket (an outside unblock; a copy has CLOSURE_ARCHIVE unset), PF-11 part 2 (case side and client money in the export) and PF-11c part 2 (the purge): until then PF-11c part 1 closes no firm and raises firm_closure_blocked): the closing job, run now, closes a firm whose 90 days ran out, its export archived first; the firm reads closed (DELETED)",
     closer.length > 0 && sql(`select status from platform_firm where id = '${firmL}'`) === "DELETED", { closingJobs: closer, sent, status: sql(`select status from platform_firm where id = '${firmL}'`) });
 
   // ------------------------------------------------------------------------------------------ W6: sizes, axe, errors

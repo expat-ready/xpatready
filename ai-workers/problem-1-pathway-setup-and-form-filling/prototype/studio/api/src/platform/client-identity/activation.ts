@@ -40,7 +40,8 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** As PF-4pw's `hashOf` (#4572, staff/service.ts): the SHA-256 of the token's UTF-8 bytes, lower-case hex. */
 export const invitationHashOf = (token: string) => createHash("sha256").update(token, "utf8").digest("hex");
 export const PASSWORD_MIN = 12, PASSWORD_MAX = 256;
-/** A space or an invisible format character (U+200B and the like): neither counts as a character of a password. */
+/** A space or an invisible format character (U+200B and the like): ignored when the password is compared with the email.
+ *  Both still count toward the 12 to 256 characters (`.min` and `.max` count every one); a password of only these is refused. */
 const BLANK = /[\s\p{Cf}]/gu;
 export const ActivateBody = strict({
   password: z.string().min(PASSWORD_MIN, `At least ${PASSWORD_MIN} characters.`).max(PASSWORD_MAX, `At most ${PASSWORD_MAX} characters.`)

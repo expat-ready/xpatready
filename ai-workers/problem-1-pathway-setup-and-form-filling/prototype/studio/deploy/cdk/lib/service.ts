@@ -3,7 +3,7 @@
 // does and why (ECR by digest, 2 tasks over two zones, HTTPS-only ALB, secrets supplied at deploy, the migration task,
 // SES, the wildcard zone and certificate, three Cognito pools): ../README.md "The service". Log groups and alarms are
 // PF-23c's; deploy, rollback and smoke test PF-8c's. Sizes, timings, DMARC and password policy are Sample.
-import { CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack, aws_certificatemanager as acm, aws_cognito as cognito, aws_ec2 as ec2, aws_ecr as ecr, aws_ecs as ecs, aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_kms as kms, aws_logs as logs, aws_rds as rds, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_secretsmanager as sm, aws_ses as ses } from "aws-cdk-lib";
+import { ArnFormat, CfnOutput, CfnParameter, Duration, Fn, RemovalPolicy, Stack, aws_certificatemanager as acm, aws_cognito as cognito, aws_ec2 as ec2, aws_ecr as ecr, aws_ecs as ecs, aws_elasticloadbalancingv2 as elbv2, aws_iam as iam, aws_kms as kms, aws_logs as logs, aws_rds as rds, aws_route53 as route53, aws_route53_targets as targets, aws_s3 as s3, aws_secretsmanager as sm, aws_ses as ses } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import { EDGE, Edge, LB_IDLE_SECONDS, ORIGIN_HEADER, PREFIX_LIST_PATTERN, VIEWER_TLS_HEADER, VIEWER_TLS_OK, originSecret } from "./edge.ts";
 
@@ -20,9 +20,10 @@ export const MIN_TASKS = 2;
 export const NO_DOMAIN = "none";
 /** An ACM certificate ARN in ca-central-1, nothing else (xr:certArn). */
 export const CERT_ARN_PATTERN = /^arn:aws:acm:ca-central-1:[0-9]{12}:certificate\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-/** PF-8b F3: the service's task count, `-c xr:serviceTasks=0|2` (default 2). 0 for a first deploy, before the secrets hold
- *  values: tasks started on placeholder secrets crash, trip the circuit breaker, and the rollback leaves retained names. */
-export const SERVICE_TASK_CHOICES = [0, MIN_TASKS] as const;
+/** PF-8b F3: the service's task count, `-c xr:serviceTasks=0|1|2` (default 2). 0 for a first deploy, before the secrets hold
+ *  values: tasks started on placeholder secrets crash, trip the circuit breaker, and the rollback leaves retained names.
+ *  1: staging with one app copy (the founder's choice, Lead 7, 3 Dec; R1.1), to halve its task cost. Production: 2 only. */
+export const SERVICE_TASK_CHOICES = [0, 1, MIN_TASKS] as const;
 /** A domain (`xr:domain`): lower-case DNS labels, two or more, a letters-only last one; or exactly NO_DOMAIN. A near miss
  *  (`None`, `none.`) is refused rather than built as a zone that can never validate (break 3). */
 export const DOMAIN_PATTERN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
@@ -39,6 +40,37 @@ export const SERVICE_SECRETS = [
   "PLATFORM_ZOOM_CLIENT_ID", "PLATFORM_ZOOM_CLIENT_SECRET", "PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN", "PLATFORM_SECRET_BOX_KEYS", "PLATFORM_SECRET_BOX_KEY_VERSION",
 ] as const;
 export const POOLS = ["staff", "own-staff", "clients"] as const;
+/** R1.43 part 0 (P-821, 25 Nov): settings one stage has and the other not yet. Staging has the Google OAuth test app
+ *  (project expatready-staging, Testing mode): its client secret was made by hand in Secrets Manager before this stack
+ *  named it, so it is imported by name (creating it again would fail the deploy: "already exists") and read with the
+ *  stack's key, as the secrets above. Production has no Google client yet: no setting, so Google connections are off
+ *  there (the loader takes the pair as both or neither). The client id is public (Google shows it on every consent page),
+ *  so it is a plain setting. */
+export const STAGE_SECRETS: Record<Stage, readonly string[]> = { staging: ["PLATFORM_GOOGLE_CLIENT_SECRET"], production: [] };
+/** The one form an imported secret may take in a template, for the estate's guards (checks.ts, service-checks.ts): this
+ *  account's and this region's ARN of a name in STAGE_SECRETS of the checked stack's own `stage` (review M1 = break F1:
+ *  never another stage's), exactly as formatArn writes it; `wildcard` is the form IAM's grant takes (Secrets Manager adds
+ *  six random characters to every secret's ARN). No stage, or anything else, is undefined. */
+export function importedSecretName(v: unknown, stage: Stage | undefined, wildcard = false): string | undefined {
+  if (!stage) return undefined;
+  const at = (name: string) => JSON.stringify({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, ":secretsmanager:ca-central-1:", { Ref: "AWS::AccountId" }, `:secret:${name}${wildcard ? "-??????" : ""}`]] });
+  const got = JSON.stringify(v ?? null);
+  for (const n of STAGE_SECRETS[stage]) if (got === at(`xr/${stage}/${n}`)) return `xr/${stage}/${n}`;
+  return undefined;
+}
+/** A synthesized stack's stage, read from the names of the secrets it creates (`xr/<stage>/…`); a secret with no name is
+ *  skipped (RDS names the database's admin password). Two stages, a name outside that form, or none: undefined, and then
+ *  nothing imported is accepted (review M1 = break F1). */
+export function templateStage(t: { Resources?: Record<string, { Type: string; Properties?: Record<string, unknown> }> }): Stage | undefined {
+  const seen = new Set<string>();
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::SecretsManager::Secret" && r.Properties?.Name !== undefined) {
+    const m = /^xr\/(staging|production)\//.exec(String(r.Properties.Name));
+    if (!m) return undefined;
+    seen.add(m[1]);
+  }
+  return seen.size === 1 ? ([...seen][0] as Stage) : undefined;
+}
+export const GOOGLE_CLIENT_ID: Record<Stage, string | null> = { staging: "944392513043-74l9f3bhl99tkiv4e3nt24tf3qfomfj1.apps.googleusercontent.com", production: null };
 /** PF-4bs (concept screens/PF-4bs r3 §4; Lead 23, 24 Nov): the only Cognito actions the app may call, each with its caller,
  *  on the staff pool's ARN only (held by service-checks.ts signInTaskFindings and checks.ts ECS_TASK_ACTIONS). Sign-in and
  *  its code: AdminInitiateAuth, AdminRespondToAuthChallenge; the set-password callback: AdminSetUserPassword, AdminGetUser;
@@ -67,7 +99,7 @@ export interface AppServiceProps {
   edge?: string;
   /** Edge mode: the CloudFront origin-facing managed prefix list's id (xr:cfPrefixList), required there, refused otherwise. */
   cfPrefixList?: string;
-  /** The service's task count (xr:serviceTasks): 0 or 2, default 2. */
+  /** The service's task count (xr:serviceTasks): 0, 1 (staging only) or 2, default 2. */
   serviceTasks?: string | number;
   /** PF-23c's app log group (`/xr/<stage>/app`): both containers send stdout and stderr here (PF-8b F1). Required, so a
    *  service can never be built that logs nowhere. */
@@ -100,7 +132,7 @@ export class AppService extends Construct {
       throw new Error(noDomain ? "xr:domain=none needs -c xr:certArn=<the imported certificate's ACM ARN in ca-central-1> (bin/self-signed-cert.sh prints it)" : "xr:certArn is for xr:domain=none only (a domain stack issues its own certificate)");
     const rawTasks = props.serviceTasks ?? MIN_TASKS, tasks = Number(rawTasks);
     if (!(typeof rawTasks === "number" || (typeof rawTasks === "string" && /^[0-9]$/.test(rawTasks))) || !(SERVICE_TASK_CHOICES as readonly number[]).includes(tasks)) throw new Error(`xr:serviceTasks must be ${SERVICE_TASK_CHOICES.join(" or ")} (default ${MIN_TASKS})`);
-    if (tasks === 0 && stage === "production") throw new Error("xr:serviceTasks=0 is for staging only: production always runs two tasks");
+    if (tasks < MIN_TASKS && stage === "production") throw new Error(`xr:serviceTasks=${tasks} is for staging only: production always runs ${MIN_TASKS} tasks`);
     const base = props.domain ?? DEFAULT_DOMAIN;
     const domain = stage === "production" ? base : `staging.${base}`;
     // Lead 13 ruling (3): staging runs as `test`, which PF-24's loader holds to test-mode Stripe keys (a live key refused)
@@ -141,7 +173,12 @@ export class AppService extends Construct {
       encryptionKey: key,
       removalPolicy: RemovalPolicy.RETAIN,
     });
-    const appSecrets: Record<string, sm.Secret> = { DATABASE_URL: ownerUrl, ...Object.fromEntries(SERVICE_SECRETS.map((n) => [n, secret(n)])), PLATFORM_FILES_LINK_KEY: linkKey };
+    // R1.43 part 0: a secret made by hand before the stack named it, imported by its name (no placeholder, no create).
+    const imported = (name: string) => sm.Secret.fromSecretAttributes(this, `Secret${name}`, {
+      secretPartialArn: Stack.of(this).formatArn({ service: "secretsmanager", resource: "secret", resourceName: `xr/${stage}/${name}`, arnFormat: ArnFormat.COLON_RESOURCE_NAME }),
+      encryptionKey: key,
+    });
+    const appSecrets: Record<string, sm.ISecret> = { DATABASE_URL: ownerUrl, ...Object.fromEntries(SERVICE_SECRETS.map((n) => [n, secret(n)])), ...Object.fromEntries(STAGE_SECRETS[stage].map((n) => [n, imported(n)])), PLATFORM_FILES_LINK_KEY: linkKey };
 
     // --- Cognito: three separate pools (PF-4b staff, PF-4s our own staff, PF-4p clients)
     // QA-643 (PF-4b; AWS's cognito-idp API model 2016-04-18, botocore 1.44.9, read 21 Nov 2026): a staff member signs in
@@ -194,6 +231,7 @@ export class AppService extends Construct {
         PLATFORM_COGNITO_USER_POOL_ID: pools.staff.userPoolId,
         PLATFORM_COGNITO_CLIENT_ID: staffClient.userPoolClientId,
         PLATFORM_SES_REGION: region,
+        ...(GOOGLE_CLIENT_ID[stage] ? { PLATFORM_GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID[stage]! } : {}), // R1.43 part 0: public, a plain setting
         // PF-F1c: the cloud FilesPort (api/src/platform/files/choose.ts): the documents bucket, the data key, this region
         PLATFORM_FILES: "s3", PLATFORM_FILES_BUCKET: props.files.bucketName, PLATFORM_FILES_KMS_KEY_ID: key.keyArn, PLATFORM_FILES_REGION: region,
         ...(noDomain ? {} : { PLATFORM_ADDRESS_SUFFIX: domain }), // PF-8b F2b: firm addresses under this stack's zone (F3: no-domain mode sets the load balancer's name below)
@@ -256,8 +294,8 @@ export class AppService extends Construct {
     this.service = new ecs.FargateService(this, "Service", {
       cluster: new ecs.Cluster(this, "Cluster", { vpc, containerInsightsV2: ecs.ContainerInsights.ENABLED }),
       taskDefinition: this.task,
-      desiredCount: tasks, // F3: 0 for a first deploy before the secrets hold values, else 2
-      minHealthyPercent: 100, // Sample: never below two serving tasks during a deploy
+      desiredCount: tasks, // F3: 0 for a first deploy before the secrets hold values; staging may run 1; else 2
+      minHealthyPercent: 100, // Sample: never below the desired count during a deploy (2; staging may run 1)
       maxHealthyPercent: 200,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_WITH_EGRESS },
       securityGroups: [svcSg],

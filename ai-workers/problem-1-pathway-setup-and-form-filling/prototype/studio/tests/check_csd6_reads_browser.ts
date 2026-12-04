@@ -41,9 +41,9 @@ const first = (await lines()).find((l) => l.state === "not_requested");
 ok("CS-D6 setup: Client A has a document line not yet requested", !!first, (await lines()).map((l) => [l.label, l.state]));
 const PDF = textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", "Sample synthetic document (CS-D6)"]);
 const storedFile = (doc: string) => {
-  const root = join(STUDIO, "var", `isolated-${NAME}`, "workspaces"), rel = sql(`select path from case_document where id='${doc}'`);
+  const root = join(STUDIO, "var", `isolated-${NAME}`, "front-office-files"), rel = sql(`select firm_id || '/' || storage_key from case_document where id='${doc}'`);   // CS-D1 part 1: FilesPort
   // Named, never listed (a folder listing ties every acceptance pack to this journey in the suite selector).
-  const p = rel ? join(root, process.env.STUDIO_WORKSPACE_KEY?.trim() || "demo", rel) : null;
+  const p = rel ? join(root, rel) : null;
   return p && existsSync(p) ? p : null;
 };
 

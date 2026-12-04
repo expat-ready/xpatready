@@ -46,7 +46,7 @@ import { mailIn, mailReady } from "../../platform/messages/send/mail.ts";
 import { forbidden, type StaffContext } from "../../platform/identity/keys.ts";
 import { addressOf } from "../invoices/money.ts";
 import { UUID, badField, notFound } from "../invoices/drafts.ts";
-import { dayOf } from "../invoices/facts.ts";
+import { firmDay } from "../invoices/facts.ts";
 import { Day, trustShows } from "../reads/common.ts";
 import { failClosed, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
 import { partyOf } from "../trust/service.ts";
@@ -120,7 +120,7 @@ export class StatementSend {
   private async build(ctx: StaffContext, kindRaw: string, id: string, input: unknown, whole = false) {
     const q = parseInput(Period, input ?? {}), kind = kindOf(kindRaw);
     if (q.from && q.to && q.from > q.to) badField("to", "to is before from.");
-    const f = firmScope(ctx.firmId).firmId, scope = await this.scopeOf(ctx), issuedOn = dayOf(this.clock.now()), caseId = q.caseId?.toLowerCase();
+    const f = firmScope(ctx.firmId).firmId, scope = await this.scopeOf(ctx), issuedOn = await firmDay(this.db, f, this.clock.now()), caseId = q.caseId?.toLowerCase();
     return this.db.$transaction(async (tx) => {
       await sortMemory(tx);
       const party = await partyFor(tx, f, kind, id, scope), showTrust = await trustShows(tx, f);

@@ -1,0 +1,51 @@
+PASS  J-6 setup: both Sample firms and their front office are seeded
+PASS  J-6 P1-W2 setup: the Case Officer signs in through the sign-in card (keyboard Enter) and lands on Leads
+PASS  J-6 setup: the Owner, both Case Officers and firm B's Owner each own one lead; one lead is unassigned
+PASS  J-6 P1-W1: the Owner's All open lists the Owner's, both Case Officers' and the unassigned lead, not firm B's
+PASS  J-6 P1-A1 API: the Owner's All open has every firm-A lead and not firm B's
+PASS  J-6 P1-W4: the Owner opens the other Case Officer's lead by its address (the lead's own page)
+PASS  J-6 P1-A1 API by URL: firm A's Owner asking for firm B's lead gets 404
+PASS  J-6 P1-A1 API: the Case Officer's All open has their own lead and no other person's lead [own by role]
+PASS  J-6 P1-A1 API by URL: the Case Officer asking for the other Case Officer's lead gets 404 and nothing of it [own by role]
+PASS  J-6 P1-A1 API by URL: the Case Officer asking for the Owner's lead gets 404 and nothing of it [own by role]
+PASS  J-6 P1-A1 API by URL: the Case Officer asking for firm B's lead gets 404 and nothing of it [own by role]
+PASS  J-6 P1-A1 API, wrong role by URL: the Case Officer (no view.all, no assign) asking for Unassigned leads gets 403 [own by role]
+PASS  J-6 P1-W2 screen: the Case Officer's All open shows their own lead and no other person's [own by role]
+PASS  J-6 P1-W3 screen by URL: the Case Officer typing the other Case Officer's lead's address gets "Lead not found" and nothing of it [own by role]
+PASS  J-6 P1-W3 screen by URL: the Case Officer typing the Owner's lead's address gets "Lead not found" and nothing of it [own by role]
+PASS  J-6 P1-W3 screen by URL: the Case Officer typing firm B's lead's address gets "Lead not found" and nothing of it [own by role]
+PASS  J-6 P1-W3 screen, wrong role by URL: the Case Officer typing ?view=unassigned gets no Unassigned chip, lands on Mine and sees no unassigned lead [own by role]
+PASS  J-6 P1-W3: the Case Officer's own lead opens by its address (the lead's own page), with no Assign button (the key they lack)
+PASS  J-6 P1-W3 "Lead not found": axe finds no WCAG A/AA violation
+PASS  J-6 P1-W2 Leads (Case Officer): axe finds no WCAG A/AA violation
+PASS  J-6 P1-W2 Leads at 1024 px: no sideways page scroll
+PASS  J-6 P1-W2 Leads at 400 px: no sideways page scroll
+PASS  J-6 P1-A1 API: the Case Officer's All open has their own lead and no other person's lead [own by setting]
+PASS  J-6 P1-A1 API by URL: the Case Officer asking for the other Case Officer's lead gets 404 and nothing of it [own by setting]
+PASS  J-6 P1-A1 API by URL: the Case Officer asking for the Owner's lead gets 404 and nothing of it [own by setting]
+PASS  J-6 P1-A1 API by URL: the Case Officer asking for firm B's lead gets 404 and nothing of it [own by setting]
+PASS  J-6 P1-W2 screen: the Case Officer's All open shows their own lead and no other person's [own by setting]
+PASS  J-6 P1-W3 screen by URL: the Case Officer typing the other Case Officer's lead's address gets "Lead not found" and nothing of it [own by setting]
+PASS  J-6 P1-W3 screen by URL: the Case Officer typing the Owner's lead's address gets "Lead not found" and nothing of it [own by setting]
+PASS  J-6 P1-W3 screen by URL: the Case Officer typing firm B's lead's address gets "Lead not found" and nothing of it [own by setting]
+PASS  J-6 P1-NR P1-A1 API: the Case Officer's All open has their own lead and no other person's lead [fails with no own rule]
+PASS  J-6 P1-NR P1-A1 API by URL: the Case Officer asking for the other Case Officer's lead gets 404 and nothing of it [fails with no own rule]
+PASS  J-6 P1-NR P1-A1 API by URL: the Case Officer asking for the Owner's lead gets 404 and nothing of it [fails with no own rule]
+PASS  J-6 P1-NR P1-W2 screen: the Case Officer's All open shows their own lead and no other person's [fails with no own rule]
+PASS  J-6 P1-NR P1-W3 screen by URL: the Case Officer typing the other Case Officer's lead's address gets "Lead not found" and nothing of it [fails with no own rule]
+PASS  J-6 P1-NR P1-W3 screen by URL: the Case Officer typing the Owner's lead's address gets "Lead not found" and nothing of it [fails with no own rule]
+PASS  J-6 P1-NR: with no own rule, firms stay apart (firm B's lead is still 404 and "Lead not found")
+PASS  J-6 P1-A2 GENERAL key fail: a Case Officer (no agent/prospect:assign) assigning a lead by API gets 403 MISSING_PERMISSION
+PASS  J-6 P1-A2 GENERAL key pass: the Owner (holds agent/prospect:assign) assigns the other Case Officer's lead to the Case Officer (200)
+PASS  J-6 P1-A3 GENERAL key fail: a Case Officer (no agent/role:assign) giving any role, here Billing/Finance, gets 403 and nothing is written
+PASS  J-6 P1-A3 MONEY fail: the Owner giving Read-only (no money key) writes the roles line and no money-keys line
+PASS  J-6 P1-A3 MONEY pass: the Owner gives Billing/Finance and it writes its own money-keys audit line (Billing/Finance only, its money keys), beside the roles line
+PASS  J-6 P1-W5 fail: a Case Officer inviting staff by API gets 403 (agent/staff:manage)
+PASS  J-6 P1-W5 pass: the Owner invites a Case Officer (row 5's first step): the invitation is pending
+PASS  J-6 W1 step 1: the Owner's Team → Invite people → Compare roles shows each role's money permissions and licence actions in their own groups, counted as PF-6r's classes (Billing and finance 12 money; Case Manager 3 licence)
+PASS  J-6 W1 step 2: inviting Billing and finance shows its own money line naming the count before Send
+PASS  J-6 W1 step 2: Send makes one invitation, Billing and finance only
+PASS  J-6 part 2 clean-up: the walk's new people are deactivated and the lent seats are given back
+record: the journey crashed: locator.waitFor: Timeout 30000ms exceeded.
+journey j_6: exit 1
+walk j_6: 48 PASS, 0 FAIL; 0 video, 3 trace, 94 step screenshots → <scratch>/walks/j_6
