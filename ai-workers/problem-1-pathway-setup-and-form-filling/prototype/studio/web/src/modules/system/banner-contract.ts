@@ -3,7 +3,7 @@
 // its answers as the page parses them, the counter that counts as the server does, the words for each refusal, and the
 // body an edit sends (only what changed). Times use the console's own helpers (localBox, fromLocalBox, momentWords).
 import { z } from "zod";
-import { fromLocalBox, localBox } from "./privacy/contract";
+import { fromLocalBox, localBox } from "./privacy/contract.ts";   // with .ts: the api type check reaches this file through tests/check_pf114_banner_web.ts
 
 /** Part 1's MESSAGE_MAX (Sample). */
 export const MESSAGE_MAX = 300;
@@ -19,6 +19,10 @@ export type StaffBanner = z.infer<typeof StaffBanner>;
 export const BannerList = z.object({ current: StaffBanner.nullable(), scheduled: z.array(StaffBanner), history: z.array(StaffBanner), canChange: z.boolean() });
 export type BannerList = z.infer<typeof BannerList>;
 
+const YOURS = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZoneName: "short" });
+/** The reader's own time beside the console's UTC (concept BR-2; breaker m4): "4 Dec, 16:07 GMT+5:30". */
+export const yourTime = (iso: string) => YOURS.format(new Date(iso));
+
 /** The counter (challenge m4): the server trims, then counts characters (code points), so an emoji is one. */
 export const messageLength = (s: string) => [...s.trim()].length;
 export const counterWords = (s: string) => `${messageLength(s)} / ${MESSAGE_MAX}`;
@@ -31,7 +35,10 @@ export const COPY = {
   noHistory: "No banners yet.",
   publishTitle: "Publish a banner",
   editTitle: "Edit the banner",
-  startHint: "Your time; UTC shown beside it. A start in the past means now.",
+  startHint: (zone: string) => `Your time (${zone}); UTC shown under it. A start in the past means now.`,
+  pickStart: "Pick the start: a date and a time.",
+  pickEnd: "Pick the end: a date and a time.",
+  endStale: "Changed by someone else since you opened this. Press again to end the banner as it stands now.",
   started: "Started; the start cannot change.",
   noLinks: "Links are not allowed: a web address shows as plain text.",
   dismissedStay: "People who already dismissed this banner do not see it again, even with new words. To reach everyone, end it and publish a new one.",

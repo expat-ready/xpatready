@@ -158,6 +158,27 @@ try {
   const listed = (await api("GET", "/system/banners", tOwner)).body;
   ok("B3: nothing was published by the refused overlap (one banner, no scheduled)", !!listed.current && listed.scheduled.length === 0, { scheduled: listed.scheduled.length });
 
+  // Breaker m1, m2, m3: a banner published elsewhere after the page loaded is still found ("Show it"), the typed words
+  // survive "Show it", and an empty end is named in the page's words.
+  const elsewhere = await api("POST", "/system/banners", tOwner, { messageEn: "Published elsewhere.", messageFr: "Publié ailleurs.", startAt: new Date(Date.now() + 5 * H).toISOString(), endAt: new Date(Date.now() + 6 * H).toISOString() });
+  await po.locator("[data-banner-publish]").click(); await dlg.waitFor();
+  await dlg.locator('[data-field="messageEn"]').fill("Kept words."); await dlg.locator('[data-field="messageFr"]').fill("Mots gardés.");
+  await dlg.locator("[data-banner-send]").click();
+  const emptyEnd = await dlg.locator('[data-field="endAt"]').getAttribute("aria-invalid").catch(() => null), emptyWords = await dlg.innerText();
+  await dlg.locator('[data-field="startAt"]').fill(await box(po, Date.now() + 5.5 * H)); await dlg.locator('[data-field="endAt"]').fill(await box(po, Date.now() + 7 * H));
+  await dlg.locator("[data-banner-send]").click();
+  const found = await showIt.waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  if (found) await showIt.click();
+  await dlg.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {}); await po.waitForTimeout(300);
+  const focusedElsewhere = await po.evaluate(() => document.activeElement?.id ?? "");
+  await po.locator("[data-banner-publish]").click(); await dlg.waitFor();
+  const keptEn = await dlg.locator('[data-field="messageEn"]').inputValue();
+  await dlg.getByRole("button", { name: "Cancel" }).click(); po.once("dialog", (x) => void x.accept()); await dlg.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
+  ok("B3 fail (breaker m1-m3): an empty end is named in the page's words; an overlap with a banner published elsewhere after the page loaded still offers "Show it", which focuses it; Publish again keeps the typed words",
+    emptyEnd === "true" && emptyWords.includes(COPY.pickEnd) && found && focusedElsewhere === `banner-${elsewhere.body?.id}` && keptEn === "Kept words.", { emptyEnd, found, focusedElsewhere, keptEn });
+  await api("POST", `/system/banners/${elsewhere.body?.id}/end`, tOwner, { expectedVersion: elsewhere.body?.version });
+  await po.reload(); await cur.waitFor({ timeout: 15_000 });
+
   await cur.locator('[data-banner-edit="current"]').click(); await dlg.waitFor();
   const other = await api("PATCH", `/system/banners/${listed.current.id}`, tOwner, { messageEn: "Changed elsewhere.", expectedVersion: listed.current.version });
   await dlg.locator('[data-field="messageFr"]').fill("Mon changement.");
@@ -172,7 +193,13 @@ try {
   await dlg.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
 
   // ------------------------------------------------------------------------------------------------ B4 End now, Info, M3
+  // Breaker M1: an edit elsewhere while End now is open → the stale words; the next press ends the banner as it stands.
   await cur.locator('[data-banner-end="current"]').click();
+  const live = (await api("GET", "/system/banners", tOwner)).body.current;
+  const edited = await api("PATCH", `/system/banners/${live.id}`, tOwner, { messageFr: "Modifié pendant la fin.", expectedVersion: live.version });
+  await po.locator("[data-banner-end-send]").click();
+  const endStale = await po.locator("[data-banner-end-error]").innerText({ timeout: 10_000 }).catch(() => "");
+  ok("B4 fail (breaker M1): End now on a banner edited meanwhile → the stale words, never sent over the edit", edited.status === 200 && endStale === COPY.endStale, { edited: edited.status, endStale });
   await po.locator("[data-banner-end-send]").click();
   const ended = await po.locator("[data-banner-none]").waitFor({ timeout: 10_000 }).then(() => true, () => false);
   const inHistory = await po.locator("[data-banner-history-row]").count();
