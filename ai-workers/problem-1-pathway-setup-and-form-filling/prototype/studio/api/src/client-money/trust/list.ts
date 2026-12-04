@@ -10,6 +10,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { MoneyVisibility } from "../../../../ports/money-visibility.ts";
 import { firmScope } from "../../platform/firm-scope.ts";
+import { parseInput, query as queryOf } from "../../platform/http/input.ts";
 import type { StaffContext } from "../../platform/identity/keys.ts";
 import { UUID, notFound } from "../invoices/drafts.ts";
 import { bad, cursorOf, cursorText, Stamp, trustShows } from "../reads/common.ts";
@@ -21,15 +22,12 @@ export const REQUEST_STATUSES = ["Waiting", "Prepared", "Sent", "Part paid", "Pa
 export const LIST_PAGE_DEFAULT = 50, LIST_PAGE_MAX = 50;
 const PARTY = /^(person|company):([0-9a-fA-F-]{36})$/;
 const Cursor = z.strictObject({ t: Stamp, id: z.string().regex(UUID) });
-export type ListQuery = { party?: unknown; case?: unknown; status?: unknown; pageSize?: unknown; after?: unknown };
+/** PF-28 (STANDARDS §6): the list's query, strict as every PF-28 door (an unknown key is a 422 naming it; a repeated key,
+ *  ?status=a&status=b, is "This must be text."). The values' own rules follow below. */
+const KNOWN = ["party", "case", "status", "pageSize", "after"] as const;
+export const ListQuery = queryOf(...KNOWN);
 
-const one = (raw: unknown, field: string): string | undefined => {
-  if (raw === undefined) return undefined;
-  if (typeof raw !== "string") return bad(field, `Give ${field} once.`);
-  return raw;
-};
-function pageSizeOf(raw: unknown): number {
-  const s = one(raw, "pageSize");
+function pageSizeOf(s: string | undefined): number {
   if (s === undefined) return LIST_PAGE_DEFAULT;
   const n = /^\d{1,3}$/.test(s) ? Number(s) : NaN;
   return n >= 1 && n <= LIST_PAGE_MAX ? n : bad("pageSize", `pageSize is a whole number from 1 to ${LIST_PAGE_MAX}.`);
@@ -38,16 +36,18 @@ function pageSizeOf(raw: unknown): number {
 export class TrustRequestList {
   constructor(private readonly db: PrismaClient, private readonly scopeOf: ScopeOf) {}
 
-  async list(ctx: StaffContext, query: ListQuery) {
-    const known = new Set(["party", "case", "status", "pageSize", "after"]);
-    // An unknown name is echoed cut to 40 characters (break part 1 Minor 2: never a caller's long text in full).
+  async list(ctx: StaffContext, query: unknown) {
+    const known = new Set<string>(KNOWN);
+    // An unknown name is echoed cut to 40 characters before the schema names it (break part 1 Minor 2: never a caller's
+    // long text in full; the shared rule cuts at 64).
     for (const k of Object.keys(query ?? {})) if (!known.has(k)) { const shown = [...k].length > 40 ? `${[...k].slice(0, 39).join("")}…` : k; bad(shown, `${shown} is not a filter of this list.`); }
-    const partyText = one(query.party, "party"), caseText = one(query.case, "case"), status = one(query.status, "status");
+    const q = parseInput(ListQuery, query ?? {});
+    const partyText = q.party, caseText = q.case, status = q.status;
     const m = partyText ? PARTY.exec(partyText) : null;
     if (!m || !UUID.test(m[2])) return bad("party", "Name one client as party=person:<id> or party=company:<id>.");
     if (caseText !== undefined && !UUID.test(caseText)) bad("case", "case is a case id.");
     if (status !== undefined && !(REQUEST_STATUSES as readonly string[]).includes(status)) bad("status", `status is one of: ${REQUEST_STATUSES.join(", ")}.`);
-    const pageSize = pageSizeOf(query.pageSize), after = cursorOf(one(query.after, "after"), Cursor), f = firmScope(ctx.firmId).firmId;
+    const pageSize = pageSizeOf(q.pageSize), after = cursorOf(q.after, Cursor), f = firmScope(ctx.firmId).firmId;
     const scope: MoneyVisibility = await this.scopeOf(ctx);
     return this.db.$transaction(async (tx: Tx) => {
       if (!(await trustShows(tx, f))) notFound("trust record");

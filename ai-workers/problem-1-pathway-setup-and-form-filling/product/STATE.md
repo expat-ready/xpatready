@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_c49d6355-6c51-46d0-96c9-3ab72c07df8a Lead 9 · 3 Dec 18:5x IST (took over from Lead 8 local_5cfe7315, P-446: context past 180k beyond the start read; Opus 5.5 medium, P-788)
+current_lead: local_0ef04bad-6be2-4140-ad27-c0a348fdced6 Lead 15 · 4 Dec 09:3x IST (took over from Lead 14 local_b3a08ff7, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-03 18:42 IST: Lead 8 hands over to Lead 9 (🤝 line, `history/STATE-2026-12-03-1855-lead8-handover.md`). Works 74/110.
+updated: 2026-12-04 10:1x IST: Lead 15 running; EARLY ACCOUNT SWITCH ~11:30 IST (founder "Yes, 11:30", 10:13). Target P-909: 78 → 89 → 99 → 108 by 7 Dec. Works 76/110 (R1.6 held counts). Read `history/STATE-2026-12-04-1015-lead15-switch-handover.md` first.
 
 
 ## Earlier hand-overs
@@ -16,6 +16,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | # | Ask (IST) | Status |
 |---|---|---|
 | A580-A582 | 3 Dec 06:4x-07:2x | word for word in `history/STATE-2026-12-03-0755-lead5-moved-lines.md` (A580, A581 in force; A582 answered: `history/STATE-2026-12-03-0750-lead5-proof-order.md`) | see file |
+| A594 | 4 Dec ~05:50 IST (founder via desk) | Switch accounts at about 95% weekly; tokens not the limit, speed and quality are; the desk does every founder browser step (ready, posting lines, opening refused PRs, labels, lane starts) without asking; gate/workflow/hook/policy merges still named to him | in force |
 | A593 | 3 Dec 13:29 (founder, typed to Lead 7) | "Please go ahead and do everything yourself. You have my all approval for the above things ... Use inbuilt browser ... or talk to founder desk" | done: #3659 closed; #4757 merged by him; Founder desk 3 archive refused by the app (live work); 12-PR hook left as he ruled |
 | A592 | 3 Dec 12:59 (founder, typed to Lead 7) | "I have recharged it with $20 ... for the paid code review whenever ... you are not able to solve yourself ... For one of odd cases ... a standing instruction ... Whenever we are struggling ... you can use it. But otherwise ... what we have decided so far." Standing: US$20 for paid Code Review on odd cases only (a PR we cannot settle with our own review + Copilot); name the PR and reason to the desk when used; otherwise the 13:10 on-request policy | in force |
 | A591 | 3 Dec 12:3x (founder, typed "go" to Lead 6) | Start the code lanes for the 14 rows held on outside accounts (desk relayed). Started 12:3x: R1.1 PF-8cf p2 session_018BSQJsCMPBFCJaXnhcgowE, R1.5 PF-4bs 3b session_018BSQJo3gsBZJ4HibJtkJZX, R1.15 PF-8s p1 session_018BSQJqeJnMn3D3bNUTTuxP, R1.66 PF-F3 p4 session_018BSQJo7khZfEsfkidtnVJ7, R1.97 AUD-1c p2 session_018BSQJoQhR5z8n57DaQUbnx, R1.22/R1.105 PF-11 1b (#3650) session_018BSQJrQueWT1jQem6T9pti, R1.91-2 session_018BSQJnyrgRWJ4V5pkvwcdx, R1.43 part 0 (#3659) session_018BSQJrHtjHGeoNHE1kbXBa. Briefs on branch lead/briefs-2026-12-03 | started (Lead 6) |
@@ -29,13 +30,12 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
+🔁🔴 **Switch 4 Dec ~11:30 IST (Lead 15): read `history/STATE-2026-12-04-1015-lead15-switch-handover.md` and `design/plan-even-108-2026-12-04.md` first (P-909: 18 chain lanes on the new account, desk starts them; pipeline tools PR in the 13:00-14:00 window).**
 Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owed, Lead 4→5 and 3→next hand-overs, Lead 6 12:2x), the A577 line and the Lead 7 PR-opener line (#4751) word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
 🔴 **Code Review ON REQUEST ONLY (founder via desk 13:10 IST; setting "Manual · Quick"; balance US$1.46): no `@claude review`; a policy PR (approvals.yml, founder merges) drops claude/code_review from every rule; till then old risky paths stay blocked, the desk re-runs the approval check after. New gate: ci + pr-suites, the lane's own reviewer/breaker or /code-review BEFORE ready, Copilot as independent reader; every brief: read and answer Copilot's findings. Paid review only for a named PR, reason to the desk first. One week: tell the desk each qa fault an independent reader should have caught.**
 🔴 **Nightly red (2 Dec, run 46923983014, restore-drill): drill step 4d fails on purpose now AUD-1c's verifier is on main; wiring it given to the AUD-1c lane in #4760 (13:3x). #4739 I1/I2 handed to the R1.61 lane (after #4722 green); FO-7s3b lane stopped.**
 🧭 Lead 7 check 13:2x line word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
-🤝 **Hand-over Lead 7 → Lead 8 (17:33 IST 3 Dec): everything in `history/STATE-2026-12-03-1750-lead7-handover.md`. Founder desk is now local_7f98cc40.**
-🤝 **Hand-over Lead 6 → Lead 7 (12:5x IST 3 Dec): everything in `history/STATE-2026-12-03-1255-lead6-handover.md`.**
-🤝 **Hand-over Lead 5 → Lead 6 (09:4x IST 3 Dec): everything in `history/STATE-2026-12-03-0945-lead5-handover.md`.**
+🤝 **Hand-overs Lead 10→12→13 and Lead 12 morning lines: pointers in `history/STATE-2026-12-04-0716-lead13-check-line.md`.** 🤝 **Lead 13→14 08:3x 4 Dec: `history/STATE-2026-12-04-0838-lead13-handover.md`.** 🤝 **Lead 14→15 09:3x 4 Dec: `history/STATE-2026-12-04-0935-lead14-handover.md`.** 🧭🔴 **Lead 14 running (plan to 90 on 7 Dec, decisions, in flight, owed; context past 200k and no standby): `history/STATE-2026-12-04-0930-lead14-running.md`.** 🧭 **Lead 13 07:1x 4 Dec (desk now local_35ed2bcd (08:30); push guard now #4865; #4864/#4855 in batches): word for word in `history/STATE-2026-12-04-0716-lead13-check-line.md`.**
 🔁🔴 **A520 manual sweep (every check, still in force): word for word in `history/STATE-2026-12-02-1515-lead1-A520-sweep-line.md`.**
 🎯 Target P-874/A500 (Works 93 by 3 Dec 20:00 IST; hour ladder in `design/lane-plan-48h-2026-11-30.md`) word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`; A589 (3 Dec): everything in 2-3 days.
 📋 **Still in force, word for word in `history/STATE-2026-12-02-1258-lead18-start-here-lines.md`:** A487 plan-audit owners pointer; A451 wake idle lab lanes, A404, A386, A406, A260-A263, P-783/A242, A244.
@@ -53,4 +53,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). New account 2 Dec: Lead 1 (local_9be194b6, 13:27-15:23), Lead 2 (local_60db5933, 15:23-19:36), Lead 3 (local_02bf2441, 19:36-05:13 3 Dec), Lead 4 (local_453d2ee0, 05:13-06:59 3 Dec), Lead 5 (local_0ffc7378, 07:00-09:3x), Lead 6 (local_8b0dc3fd, 09:32-12:5x 3 Dec), Lead 7 (local_713f0474, 12:5x-17:33 3 Dec), Lead 8 (local_5cfe7315, 17:33-18:41 3 Dec), Lead 9 (local_c49d6355, from 18:41 3 Dec). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
+New account 2 Dec: … Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, 06:4x-08:3x 4 Dec), Lead 14 (local_b3a08ff7, 08:4x-09:3x 4 Dec), Lead 15 (local_0ef04bad, from 09:3x 4 Dec; standby Lead 16 local_2727d5ad). Earlier list word for word: `history/STATE-2026-12-04-0930-lead14-running.md`.

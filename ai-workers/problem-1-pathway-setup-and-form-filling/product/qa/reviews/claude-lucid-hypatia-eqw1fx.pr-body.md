@@ -24,6 +24,7 @@ R1.60 (deposit request on signing) j_60 W4: a client's Money page should list th
 * Neighbours (exit 0 each): `check_fo7t_trust` 66/0, `check_r160_deposit_send` 50/0, `check_fo7s3n_trust_request_label` 17/0, `check_fo7t_money_out` 51/0, `check_fo7tm_move_to_case` 17/0.
 * tsc: `typecheck.mjs` PASS, no new type errors (15 known, 0 fixed); `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`: 413 at base, 413 now.
 * Stop after 3 tries on any one failing check (brief rule).
+* **#4804 fix (merge queue left on `shard (13)`, `check_pf28_inputs`):** the list's query now reaches a strict zod schema, `parseInput(query("party","case","status","pageSize","after"), …)` as `platform/import/engine.ts` does; an unknown key is a 422 naming it (still cut to 40 characters, break part 1 Minor 2), a key given twice a 422 naming it. Done when: `tests/check_pf28_inputs.ts` passes on the PR head. Fail first: **50/51** at 9be8f1460 (the one line CI showed: `client-money/trust/routes.ts GET /api/front-office/money/trust/requests query`); after: **51/51** (exit 0), on an isolated copy (:4487, `PLATFORM_IDENTITY=local`). `check_fo7s3r_trust_request_list` **36 passed, 0 failed** (one new fail line: `status` given twice is a 422 naming status). Stop after 3 tries; this was try 1. `run-suites.sh --changed` was killed for memory in this cloud copy; the PR's CI runs the suites.
 * Live AI off; no network; **cost US$0**.
 
 ## Review and break

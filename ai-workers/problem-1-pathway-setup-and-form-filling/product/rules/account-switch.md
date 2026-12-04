@@ -34,3 +34,5 @@ The credit meter is not readable by a hook: `get_usage` is the Lead's tool. So t
 |---|---|---|---|---|---|---|
 | 2026-11-27 06:0x | 95% (05:58) | not recorded | not recorded | not recorded | none on GitHub | Built OS-86: record the meter at minute 0 and gate starts until it is recorded (the 26 Nov account showed 39% before any work, unexplained) |
 | 2026-11-30 08:27 | not recorded | 8% (09:24) | — | — | — | — |
+| 2026-12-03 18:41 (false alarm) | 53% (17:47, burn log) | 56% (19:33) | — | none | none | Not a switch: same account, meter continued 53% → 56%; switch.sh detect fired at the Lead 8 → Lead 9 hand-over. The Lead sandbox cannot write ~/.claude/xr-switch, so the founder ran the baseline himself (19:33 IST); find what made detect fire before trusting it again |
+| 2026-12-04 ~11:30 (early) | 85% (10:11, desk) | — | — | — | — | Early switch, founder's yes ("Yes, 11:30", 10:13 IST), P-909: the chain starts would wait about 3 h for 95%; about 10% of the old account left unused. Row written by hand by Lead 15: switch.sh close-prep refuses under 94% |

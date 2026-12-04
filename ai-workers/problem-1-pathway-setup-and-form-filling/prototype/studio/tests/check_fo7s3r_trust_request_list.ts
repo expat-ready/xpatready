@@ -49,8 +49,8 @@ try {
   const { FirmWallsInterceptor } = await import("../api/src/features/platform-firm-walls.ts");
   const { MAIL_PORT } = await import("../api/src/platform/identity/session/mail.ts");
   const trust = (await import("../api/src/features/client-money-trust.ts")).default;
-  const { TrustRequestList } = await import("../api/src/client-money/trust/list.ts");
-  const { RequestList } = await import("../web/src/modules/client-money/trust/requests/contract.ts");
+  const { TrustRequestList, REQUEST_STATUSES: API_STATUSES } = await import("../api/src/client-money/trust/list.ts");
+  const { RequestList, REQUEST_STATUSES: WEB_STATUSES } = await import("../web/src/modules/client-money/trust/requests/contract.ts");
   const { auditEvent, platformAuditWorkspaceId } = await import("../api/src/platform/audit/audit-event.ts");
   const { dutiesOf } = await import("../api/src/platform/identity/keys.ts");
   const { LocalFiles } = await import("../api/src/front-office/files.ts");
@@ -142,6 +142,9 @@ try {
   const partPaid = await list(tR, `party=person:${ada.person.id}&status=Part%20paid`);
   ok("FO-7s3r 1 pass: status=\"Part paid\" is one of the six words (none here: an empty page)", partPaid.status === 200 && (partPaid.body?.items as Item[]).length === 0, partPaid);
 
+  ok("FO-7s3r 1 pass (review part 1 round 3, Nit 2): the API's six status words and the web contract's are the same list, in the same order",
+    JSON.stringify(API_STATUSES) === JSON.stringify(WEB_STATUSES), { api: API_STATUSES, web: WEB_STATUSES });
+
   // ------------------------------------------------------------- 2: C5 and firm walls
   const unseen = new TrustRequestList(db, async () => ({ cases: [], parties: [ben.person.id] }));
   const outside = await withFirm(A, () => unseen.list(R, { party: `person:${ada.person.id}` }));
@@ -152,6 +155,13 @@ try {
   ok("FO-7s3r 2 fail (PF-12): firm B's Owner naming firm A's client is a 404, and no item leaks", firmB.status === 404 && !JSON.stringify(firmB.body).includes(prepId), firmB);
 
   // ------------------------------------------------------------- 3: the key
+  // Review part 1 round 3 (fresh reviewer, Important 1): the route's key is the read key, not the write key. A Case
+  // Officer holds agent/invoice:show and never agent/payment:record, so their 200 fails if the route asks the write key.
+  const coKeys = sql(`select string_agg(permission_key, ',' order by permission_key) from platform_role_permission where role::text = 'CASE_OFFICER' and permission_key in ('agent/invoice:show', 'agent/payment:record')`);
+  const tO1 = await signIn("user-O", "sample-firm");
+  const withKey = await list(tO1, `party=person:${ada.person.id}`);
+  ok("FO-7s3r 3 pass: a Case Officer, who holds agent/invoice:show and not agent/payment:record, is answered 200 (the read key, never the write key)",
+    coKeys === "agent/invoice:show" && withKey.status === 200 && Array.isArray(withKey.body?.items), { coKeys, status: withKey.status });
   sql(`delete from platform_role_permission where role::text = 'CASE_OFFICER' and permission_key = 'agent/invoice:show'`);
   const tO = await signIn("user-O", "sample-firm");
   const noKey = await list(tO, `party=person:${ada.person.id}`);
@@ -206,6 +216,9 @@ try {
   const longName = `x${"y".repeat(500)}`, unknown = await list(tR, `party=person:${ada.person.id}&${longName}=1`);
   ok("FO-7s3r 5 fail (break part 1 Minor 2): an unknown parameter is a 422 naming it, cut to 40 characters, never echoed in full",
     unknown.status === 422 && JSON.stringify(unknown.body).includes("xyyy") && !JSON.stringify(unknown.body).includes(longName.slice(0, 60)), unknown.body);
+  // #4804 (PF-28 (a)): the query reaches the strict zod schema, so a key given twice is a 422 naming it.
+  const given2 = await list(tR, `party=person:${ada.person.id}&status=Sent&status=Paid`);
+  ok("FO-7s3r 5 fail (PF-28): a filter given twice is a 422 naming it (the strict query schema)", given2.status === 422 && Object.hasOwn(given2.body?.fields ?? {}, "status"), given2.body);
 
   // ------------------------------------------------------------- 6: every status word as the one-request read says it (review part 1 round 1, Important 1)
   const deposit = async (rid: string, amountMinor: number, key: string) => call(tR, "POST", "/deposits", { personId: ada.person.id, trustRequestId: rid, method: "E_TRANSFER", amountMinor, currency: "CAD", reference: `FO-7s3r ${key}`, idempotencyKey: `fo7s3r-${key}-${process.pid}` });

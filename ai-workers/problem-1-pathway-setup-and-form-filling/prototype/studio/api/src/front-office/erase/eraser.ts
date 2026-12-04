@@ -99,6 +99,9 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   ["mail_not_yet_erasable", `SELECT (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND filed_id = $2::uuid)
      + (SELECT count(*) FROM msg_address_link WHERE firm_id = $1::uuid AND record_id = $2::uuid)
      + (SELECT count(*) FROM msg_unmatched WHERE firm_id = $1::uuid AND strpos(suggestions::text, $2::text) > 0) AS n`],
+  // FO-15a: the person's assessment answers and frozen assessments (nothing writes them yet; their clearing is a later row).
+  ["assessment_not_yet_erasable", `SELECT (SELECT count(*) FROM fo_assessment_fact WHERE firm_id = $1::uuid AND person_id = $2::uuid)
+     + (SELECT count(*) FROM fo_assessment WHERE firm_id = $1::uuid AND person_id = $2::uuid) AS n`],
   // Break B1: the activity log names the person through lines keyed on their own rows (a lead, a contact link, a booking…)
   // whose detail may hold their words, and through any line whose detail holds their email or phone.
   ["activity_log", `WITH mine AS (
@@ -129,6 +132,7 @@ export const KEPT_WORDS: Readonly<Record<string, readonly [string, "sample" | "f
   activity_log: ["activity log lines (7 years)", "floor"], awaiting_other_eraser: ["case, complaint or export rows", "other"], insert_only_records: ["notes, attribution, merge and message records", "later"],
   message_addresses: ["message addresses (whom each was sent to)", "later"],   // review m4: as 2b-1 agreed, not a new Sample class
   mail_not_yet_erasable: ["filed mail", "later"],
+  assessment_not_yet_erasable: ["assessment records", "later"],
 };
 const GROUP_WORDS = { sample: "Sample, Unconfirmed: no counsel", floor: "kept by a floor", other: "waiting for another module's eraser", later: "not yet erasable" } as const;
 /** "Kept (Sample, Unconfirmed: no counsel): consent proof 2. Kept (kept by a floor): activity log lines (7 years) 1. Cleared: …" —
