@@ -9,8 +9,9 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { firmScope } from "../firm-scope.ts";
 import { forbidden, type StaffContext } from "../identity/keys.ts";
-import { KEY, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
+import { KEY, maker, OPEN_STATUSES, parse, PRIORITIES, type TaskDeps, type TaskRow, type Tasks, type TaskView } from "./service.ts";
 import { HOST_TYPES, type HostView } from "./hosts.ts";
+import { receivers } from "./handover.ts";
 import { edgesAt, rangeOf, windowOf, WINDOW_WORDS, WINDOWS, type Edges, type Window } from "./windows.ts";
 
 export const STATUSES = ["OPEN", "IN_PROGRESS", "COMPLETED", "CANCELLED"] as const;
@@ -40,7 +41,10 @@ export const UnassignedQuery = z.strictObject({ priority: Filters.priority, wind
 type Common = { status?: string[]; priority?: string[]; window?: Window[]; hostType?: string; hostId?: string };
 
 export type QueueItem = TaskView & { window: Window; windowWord: string };
-export type Page = { items: QueueItem[]; total: number; totalCapped?: boolean; next: string | null; zone: string };
+/** P-806 (1): an after-filing case item in its officer's My Tasks: read-only, no due date, done on the filing page. */
+export type CaseItemView = { id: string; source: "case_filing"; readOnly: true; title: string; status: "OPEN"; window: "NONE"; windowWord: string;
+  host: { label: string; url: string; typeLabel: null }; action: { label: "Open the filing"; url: string }; createdAt: string };
+export type Page = { items: (QueueItem | CaseItemView)[]; total: number; totalCapped?: boolean; next: string | null; zone: string };
 
 const ORDER: Prisma.PlatTaskOrderByWithRelationInput[] = [{ dueAt: { sort: "asc", nulls: "last" } }, { id: "asc" }];
 const cursorOf = (r: TaskRow) => Buffer.from(JSON.stringify({ d: r.dueAt?.toISOString() ?? null, i: r.id })).toString("base64url");
@@ -87,7 +91,15 @@ export class TaskQueries {
     const page = rows.slice(0, take);
     // Every row here is the reader's own (assignee or maker): views() keeps them all, Restricted when the host is hidden.
     const items = (await this.tasks.views(s, page)).map((v) => this.item(v, e));
-    return { items, total, next: rows.length > take ? cursorOf(page[page.length - 1]!) : null, zone };
+    const next = rows.length > take ? cursorOf(page[page.length - 1]!) : null;
+    // P-806 (1): the case officer's after-filing items close My Tasks (assigned to me) under "No due date", on its last page,
+    // when no filter leaves them out (they are open, have no due date, priority or record filter).
+    const listed = q.who !== "by" && !q.priority && !q.hostType && !q.hostId && (!q.window || q.window.includes("NONE")) && (!q.status || q.status.includes("OPEN")) ? await this.deps.hosts.caseItemsOf(s, this.deps.db) : [];
+    const caseItems = listed.slice(0, 200).map((c): CaseItemView => ({ id: c.id, source: "case_filing", readOnly: true, title: c.title, status: "OPEN", window: "NONE", windowWord: WINDOW_WORDS.NONE,
+        host: { label: c.caseLabel, url: c.url, typeLabel: null }, action: { label: "Open the filing", url: c.url }, createdAt: c.createdAt.toISOString() }));
+    // Break p2c r1 m3: at most 200 after-filing items; past that the total says "at least" (totalCapped).
+    const capped = listed.length > 200;
+    return { items: next ? items : [...items, ...caseItems], total: total + caseItems.length, ...(capped ? { totalCapped: true } : {}), next, zone };
   }
 
   private gateUnassigned(s: StaffContext) {
@@ -132,7 +144,9 @@ export class TaskQueries {
     const where = this.unassignedWhere(s, q, e), take = q.limit ?? 50;
     const got = await this.scan(s, where, q.cursor, take);
     const { total, capped } = await this.countVisible(s, where);
-    return { items: got.rows.map((r) => this.item(this.tasks.view(r, got.hosts.get(r.id)!, null), e)), total, ...(capped ? { totalCapped: true } : {}), next: got.next, zone };
+    // PF-29f p4 review r1 I4: the makers by name (one read), so the task panel says who made it.
+    const people = await this.tasks.people(this.deps.db, s.firmId, got.rows.map(maker));
+    return { items: got.rows.map((r) => { const m = maker(r); return this.item({ ...this.tasks.view(r, got.hosts.get(r.id)!, null), createdByPerson: m ? people.get(m) ?? null : null }, e); }), total, ...(capped ? { totalCapped: true } : {}), next: got.next, zone };
   }
 
 
@@ -145,6 +159,12 @@ export class TaskQueries {
     const rest = first.length < HOME_CAP ? await this.deps.db.platTask.findMany({ where: { AND: [base, { priority: { not: "URGENT" } }, { dueAt: { gte: e.now } }] }, orderBy: ORDER, take: HOME_CAP - first.length }) : [];
     const total = await this.deps.db.platTask.count({ where: base });
     return { items: (await this.tasks.views(s, [...first, ...rest])).map((v) => this.item(v, e)), total, next: null, zone };
+  }
+
+  /** GET people (PF-29f p4, BR-8): whom a task may be given to, for the Assign… and Reassign… pickers: active staff of
+   *  this firm whose role holds agent/task:view.own (as the deactivation's hand-over offers, PF-29e). `:assign` only. */
+  async people(s: StaffContext): Promise<{ people: { id: string; name: string }[] }> {
+    return { people: await receivers(this.deps.db, s.firmId, null) };
   }
 
   /** GET badge (P-806 (2), BR-12): unassigned tasks for `agent/task:assign` holders, unassigned cases for

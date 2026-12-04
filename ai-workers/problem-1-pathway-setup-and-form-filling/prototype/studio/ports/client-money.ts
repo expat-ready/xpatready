@@ -92,6 +92,8 @@ export const InvoiceView = z.strictObject({
   writtenOffMinor: z.number().int(), dueMinor: z.number().int(), extraMinor: z.number().int(),
   /** FO-7w1: the invoice bills a retainer's "On signing" row (a deposit, AG-6-61): never a card pay link (P-567 (3)). */
   deposit: z.boolean(),
+  /** FO-7c part 2b: the processor's words for the last declined card on this invoice since its last payment (the staff read only). */
+  cardFailure: z.strictObject({ words: z.string(), code: z.string().nullable(), at: z.string() }).optional(),
 });
 export type InvoiceView = z.infer<typeof InvoiceView>;
 
@@ -166,6 +168,8 @@ export const MONEY_EVENT = {
   PAYMENT_SUCCEEDED: "payment.succeeded",
   /** A payment was refunded (AG-6-23 rule 9; FO-7b part 1c: offline refunds only, card refunds are FO-7c). */
   PAYMENT_REFUNDED: "payment.refunded",
+  /** A card was declined on an invoice's pay page (FO-7c part 2b; R1.57): the invoice stays unpaid. */
+  PAYMENT_FAILED: "payment.failed",
   /** What was still due on an issued invoice was written off (R1.96 part 1; AG-6-76 rule 9). */
   INVOICE_WRITTEN_OFF: "invoice.written_off",
 } as const;
@@ -174,8 +178,10 @@ const uuid = z.string().regex(UUID);
 export const InvoiceEventPayload = z.strictObject({ invoiceId: uuid, number: z.string(), personId: uuid.nullable(), companyId: uuid.nullable(), caseId: uuid.nullable(),
   currency: MoneyCurrency, subtotalMinor: z.number().int(), taxMinor: z.number().int(), totalMinor: z.number().int(), dueDate: z.string(), creditNoteId: uuid.optional() });
 export type InvoiceEventPayload = z.infer<typeof InvoiceEventPayload>;
-export const PaymentEventPayload = z.strictObject({ paymentId: uuid, externalId: z.string(), invoiceId: uuid, method: HandMethod, amountMinor: z.number().int(), currency: MoneyCurrency, receivedInto: ReceivedInto, receiptNumber: z.string() });
+export const PaymentEventPayload = z.strictObject({ paymentId: uuid, externalId: z.string(), invoiceId: uuid, method: HandMethod.or(z.literal("CARD")), amountMinor: z.number().int(), currency: MoneyCurrency, receivedInto: ReceivedInto, receiptNumber: z.string() });
 export type PaymentEventPayload = z.infer<typeof PaymentEventPayload>;
+/** payment.failed (FO-7c part 2b): ids, the figures and the processor's decline code only (no words, no card data). */
+export const PaymentFailedPayload = z.strictObject({ invoiceId: uuid, externalId: z.string(), amountMinor: z.number().int(), currency: MoneyCurrency, code: z.string().nullable() });
 
 // -------------------------------------------------------------------------------------------------------------- port
 /** The bill-to party another module asks about: a person or a company of the firm (exactly one). */
@@ -186,6 +192,22 @@ export interface ClientMoneyPort {
   /** True when any invoice, payment or trust entry exists for the party in the firm, a tax treatment is set for it, or a
    *  trust entry names it as payee (FO-9b asks before a merge by itself). */
   hasMoney(firmId: string, party: MoneyParty): Promise<boolean>;
+}
+/** R1.60 part b (product/screens/R1.60/rules.md R12; AG-6-61 §5.12, AG05-D4(5)): "money received on this retainer's
+ *  deposit request?", so the retainers module can allow or refuse "Marked signed by mistake" (its own row; nothing calls
+ *  this yet). True while the deposit request of that retainer version holds money received into trust: its deposits, less
+ *  any reversal of them (a returned cheque, a deposit recorded by mistake or on the wrong client, P-634), above zero.
+ *  Money later paid out of trust (to an invoice, a refund) was still received: true. A version with no request, a
+ *  request with nothing received, another firm's version, or an id that is not one: false. Its own interface beside
+ *  ClientMoneyPort, implemented by the same adapter (ClientMoney): adding a required method to ClientMoneyPort would
+ *  break every literal of it. Fake and adapter pass one contract (ports/contracts/client-money-deposit-port.contract.ts). */
+export interface ClientMoneyDepositPort {
+  depositReceived(firmId: string, retainerVersionId: string): Promise<boolean>;
+}
+/** The fake: the retainer versions a test says have a deposit received, per firm. */
+export function fakeDepositReceived(have: { firmId: string; retainerVersionId: string }[] = []): ClientMoneyDepositPort & { receive(firmId: string, retainerVersionId: string): void } {
+  const key = (f: string, v: string) => `${f.toLowerCase()}|${v.toLowerCase()}`, got = new Set(have.map((h) => key(h.firmId, h.retainerVersionId)));
+  return { async depositReceived(firmId, v) { return UUID.test(firmId) && UUID.test(v) && got.has(key(firmId, v)); }, receive(firmId, v) { got.add(key(firmId, v)); } };
 }
 /** The fake: the parties a test says have money, per firm. */
 export function fakeClientMoney(have: { firmId: string; personId?: string; companyId?: string }[] = []): ClientMoneyPort {

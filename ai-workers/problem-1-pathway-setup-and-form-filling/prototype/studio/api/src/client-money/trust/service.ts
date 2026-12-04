@@ -40,6 +40,7 @@ import { invoiceInScope } from "../reads/visibility.ts";
 import { liveParty } from "../live-party.ts";
 import type { MoneyVisibility } from "../../../../ports/money-visibility.ts";
 import type { RetainerVersionSignedPort } from "../../../../ports/retainer-signed.ts";
+import { prepareSignedBeforeYes, type CatchUpDeps } from "./deposit-request.ts";
 
 type Tx = Prisma.TransactionClient;
 const id = (what: string) => z.string().regex(UUID, `${what} is not an id.`);
@@ -59,6 +60,9 @@ export const EditAmountIn = z.strictObject({ amountMinor: amount, currency: Mone
   estimatedTaxMinor: z.number({ error: "The estimated tax (in cents) must be a whole number." }).int("The estimated tax (in cents) must be a whole number.").min(0, "The estimated tax is 0 or more.").max(MINOR_MAX, `The estimated tax is at most ${MONEY(MINOR_MAX)}.`) })
   .refine((d) => d.amountMinor + d.estimatedTaxMinor <= MINOR_MAX, { message: `The amount with its estimated tax is at most ${MONEY(MINOR_MAX)}.`, path: ["estimatedTaxMinor"] });
 /** R17's words (rules.md, Lead 19's correction 3). */
+/** R1.60 b (break b M2): the Owner's answer may prepare a request per signed retainer (R13), so its transaction has a
+ *  longer limit than Prisma's 5 s default. Sample: 60 s, no source value. */
+export const ANSWER_TIMEOUT_MS = 60_000;
 export const NO_LONGER_SIGNED = "This retainer is no longer signed. Cancel this request with a reason, or sign the retainer again.";
 type Held1 = { number: string | null; cancelled: boolean; sent: boolean; prepared: boolean; case_id: string | null; party: string | null; person_id: string | null; company_id: string | null;
   amount: number; tax: number | null; currency: string; purpose: string; version: string | null };
@@ -76,6 +80,9 @@ const idOf = (v: string, what: string) => (UUID.test(v) ? v.toLowerCase() : notF
 const METHOD: Record<string, string> = { BANK_TRANSFER: "bank transfer", WIRE: "wire", CHEQUE: "cheque", CASH: "cash", E_TRANSFER: "Interac e-Transfer", OTHER: "another method" };
 
 /** The person or company of the firm a trust record is on (404 when it is not the firm's). */
+/** Two names as a person reads them: NFKC, one space for any run of white space, no outer spaces, any letter case. */
+export const sameName = (a: string, b: string) => { const k = (x: string) => x.normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase(); return k(a) === k(b); };
+
 export async function partyOf(tx: Tx | PrismaClient, firm: string, p: { personId?: string; companyId?: string }): Promise<Party> {
   if (p.personId) {
     const x = await tx.foPerson.findFirst({ where: firmScope(firm, { id: p.personId.toLowerCase() }), select: { id: true, givenNames: true, familyName: true, email: true } });
@@ -90,7 +97,7 @@ export async function partyOf(tx: Tx | PrismaClient, firm: string, p: { personId
 export class TrustMoney {
   constructor(private readonly db: PrismaClient, private readonly audit: AuditPort<Tx>, private readonly clock: ClockPort, private readonly mail: MailPort | null,
     private readonly scopeOf: (ctx: StaffContext) => Promise<MoneyVisibility>, private readonly docs: DocumentRenderPort = new TrustDocuments(),
-    private readonly signedRead: RetainerVersionSignedPort<Tx> | null = null) {}
+    private readonly signedRead: RetainerVersionSignedPort<Tx> | null = null, private readonly catchUp: CatchUpDeps | null = null) {}
 
   /** GET /trust/answer: always answers, also with trust off (it is how trust is turned on). */
   async answer(ctx: StaffContext) {
@@ -109,10 +116,13 @@ export class TrustMoney {
         await tx.moneyPaymentSettings.update({ where: { firmId: f }, data: { trustAnswer: answer, trustAnsweredBy: by } });
         await this.audit.record(tx, { firmId: f, actor: by, action: "trust_money.answered", entity: "money_payment_settings", entityKey: f, summary: `Holds client money in trust: ${s.answer} → ${answer}.`, before: { answer: s.answer }, after: { answer } });
       }
+      // R1.60 part b (R13): moving to Yes prepares the deposit requests owed by retainers signed before it, in this
+      // transaction, after the answer's own audit line. Yes again changes nothing, so it prepares nothing (B4 besides).
+      const caughtUp = s.answer !== "YES" && answer === "YES" && this.catchUp ? await prepareSignedBeforeYes(tx, this.catchUp, f, by) : null;
       const held = answer === "NO" ? await heldOf(tx, f) : [];
       const message = held.length ? `${held.map((h) => `${h.currency} ${MONEY(h.amountMinor)} is held for ${h.cases} case${h.cases === 1 ? "" : "s"}.`).join(" ")} Trust screens stay visible until it is settled.` : undefined;
-      return { answer, held, ...(message ? { message } : {}) };
-    });
+      return { answer, held, ...(message ? { message } : {}), ...(caughtUp ? { depositRequestsPrepared: caughtUp.prepared.length, ...(caughtUp.held.length ? { depositRequestsHeld: caughtUp.held.length } : {}) } : {}) };
+    }, { timeout: ANSWER_TIMEOUT_MS });
   }
 
   /** POST /trust/requests: create and send in one step (AG-6-62 §6); unsent while the trust details block is empty. */
@@ -325,6 +335,9 @@ export class TrustMoney {
       if (r.payee) {
         const other = r.payee.name ? null : await partyOf(tx, f, r.payee);
         if (other?.id === who.id && r.payee.reason) badField("payee", "This is the payer: leave the payee out, or name someone else. Nothing was saved.");   // break m1: never a reason dropped silently
+        // Lead 5 (3 Dec, on part 1c's breaker m2): the client's own name typed as "someone else" is the payer too; the same
+        // reading as the panel (NFKC, any run of spaces, no outer spaces, any letter case). The panel alone is no guard.
+        if (r.payee.name && sameName(r.payee.name, who.name)) badField("payee", `This is the client: leave the payee out to refund ${who.name}, or name someone else. Nothing was saved.`);
         if (!other || other.id !== who.id) {
           if (!r.payee.reason) badField("payee", "Refunding to someone other than the payer needs a reason. Nothing was saved.");
           payee = other ? { ...(other.personId ? { personId: other.personId } : { companyId: other.companyId! }), reason: r.payee.reason } : { name: r.payee.name, reason: r.payee.reason };
@@ -373,8 +386,8 @@ export class TrustMoney {
     if (s?.trustAnswer !== "YES") refuse("TRUST_OFF", "This firm no longer takes money into trust: the money already held can only be paid out or refunded. Nothing was saved.");
   }
   /** One writing transaction; a rule the database refused (its own words name the rule) is a 409, never a 500. */
-  private async write<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-    try { return await this.db.$transaction(fn); } catch (e) {
+  private async write<T>(fn: (tx: Tx) => Promise<T>, opts?: { timeout: number }): Promise<T> {
+    try { return await (opts ? this.db.$transaction(fn, opts) : this.db.$transaction(fn)); } catch (e) {
       if (e instanceof HttpException) throw e;
       if ((e as { code?: string }).code === "P2002" && /idempotency_key/.test(JSON.stringify((e as { meta?: unknown }).meta ?? ""))) refuse("KEY_USED", "This idempotency key is already in use for another payment. Nothing was saved.");
       if (/out of range for type integer|integer out of range/.test(e instanceof Error ? e.message : "")) refuse("TOO_LARGE", `This would take a trust balance past the most one balance holds (${MONEY(MINOR_MAX)}). Nothing was saved.`);

@@ -45,6 +45,14 @@ ok("FO-7q DW4 fail: Written off (even with an amount left), and Credited or Refu
   eq(allowedActions(facts("Written off", ALL)), ["DOWNLOAD_PDF"]) && (["Credited", "Refunded"] as const).every((s) => eq(allowedActions(facts(s, ALL, { creditableMinor: 0 })), ["DOWNLOAD_PDF"]))
   && (["Draft", "Open", "Part paid", "Paid", "Overdue"] as const).every((s) => !allowedActions(facts(s, ALL)).some((a) => /PAY_LINK/.test(a))));
 
+// FO-7s3b part 1b (AG-6-68 r1-r3, §8): Pay from trust only on an owing invoice, with :issue, while the Bill-to holds money for it
+ok("R1.58 FO-7s3b DW4 pass: Open, Overdue and Part paid with :issue and money available offer PAY_FROM_TRUST, after RECORD_PAYMENT",
+  (["Open", "Overdue", "Part paid"] as const).every((s) => { const a = allowedActions(facts(s, ALL, { trustAvailableMinor: 1 })); return a.includes("PAY_FROM_TRUST") && a.indexOf("RECORD_PAYMENT") < a.indexOf("PAY_FROM_TRUST"); }));
+ok("R1.58 FO-7s3b DW4 fail: no PAY_FROM_TRUST with nothing available, without :issue, on a draft, or on Paid, Credited, Refunded or Written off",
+  !allowedActions(facts("Open", ALL, { trustAvailableMinor: 0 })).includes("PAY_FROM_TRUST") && !allowedActions(facts("Open", ALL)).includes("PAY_FROM_TRUST")
+  && !allowedActions(facts("Open", ALL.filter((k) => k !== "agent/invoice:issue"), { trustAvailableMinor: 1 })).includes("PAY_FROM_TRUST")
+  && (["Draft", "Paid", "Credited", "Refunded", "Written off"] as const).every((s) => !allowedActions(facts(s, ALL, { trustAvailableMinor: 1 })).includes("PAY_FROM_TRUST")));
+
 ok("FO-7q DW4 pass (review m2, break B5): a Refunded invoice with an amount creditable offers CREDIT_NOTE, as FO-7b's credit route takes it", eq(allowedActions(facts("Refunded", ALL)), ["CREDIT_NOTE", "DOWNLOAD_PDF"]));
 
 /** DW6's scan: any field whose name says total, sum or all, outside one invoice's own figures, is a sum across currencies. */

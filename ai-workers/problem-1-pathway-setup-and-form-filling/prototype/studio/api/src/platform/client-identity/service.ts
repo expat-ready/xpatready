@@ -169,3 +169,5 @@ export class ClientIdentity {
 }
 type CaseRow = { id: string; caseNumber: string; createdAt: Date; closedAt: Date | null; combination: { label: string }; stages: { clientName: string }[] };
 const view = (r: CaseRow) => ({ caseId: r.id, caseNumber: r.caseNumber, title: r.combination.label, stage: r.stages[0]?.clientName ?? null, open: !r.closedAt, openedAt: r.createdAt.toISOString(), closedAt: r.closedAt?.toISOString() ?? null });
+/** PF-4pa part 2 (sign-in.ts): the password door stores and reads emails, and says an account's status, in these same words. */
+export { normalEmail as clientEmailOf, refuseStatus as refuseClientStatus };

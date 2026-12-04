@@ -1,0 +1,3 @@
+# Lead 1 lines moved from STATE Start here at the hand-over to Lead 2 (2 Dec 15:4x IST, size wall)
+
+🆕 **Lead 1 (from 13:28 IST 2 Dec, check e40e8691 :03/:33):** detail in `history/STATE-2026-12-02-1350-lead1-first-pass.md`. #4497 labelled (behind the brake); #4607 Fixes main; #4627 desk skill: hold lifted on the founder's own yes in the Lead chat (14:2x); lane finishes, then Lead read + label. Rule (founder via desk 14:1x): a refused step goes to the founder via the desk, never done from another session. Lead branch recut 15:0x to lead/2026-12-02 (main + lead/2026-12-01 merged; #4520 still carries lead/2026-12-01). #4607 merged; #4625, #4610 requeued. Open: AUD-3r a2/W3b/W4 rows; j_105 W3 relabel (qa); WIP 18/14, wave 2 only QA-816 + qa D.

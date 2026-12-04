@@ -51,6 +51,7 @@ const { PersonExportController } = await import("../api/src/platform/person-expo
 const { PersonExports, canSee, lineageOf, LINEAGE_MAX, PERSON_EXPORT_KEY, exportFileName } = await import("../api/src/platform/person-export/service.ts");
 const { personRecordExporter } = await import("../api/src/front-office/person-export/person.ts");
 const { salesExporter } = await import("../api/src/front-office/person-export/sales.ts");
+const { messagesExporter } = await import("../api/src/platform/person-export/messages.ts");
 const feature = (await import("../api/src/features/platform-person-export.ts")).default;
 const foFeature = (await import("../api/src/features/front-office-person-export.ts")).default;
 
@@ -109,8 +110,11 @@ try {
   const rows = () => Number(sql(`select count(*) from platform_person_export`));
   const lines = (action: string) => sql(`select coalesce(json_agg(json_build_object('actor', actor, 'detail', detail, 'summary', summary) order by at), '[]') from audit_event where action = '${action}'`);
 
-  ok("setup: the feature files register the registry, the controller and the service; the front office registers its person exporter",
-    feature.controllers?.[0] === PersonExportController && feature.providers?.length === 2 && foFeature.providers?.length === 1);
+  const onlyMessages = new PersonExportRegistry();
+  ((feature.providers?.[2] as any)?.useFactory)?.(onlyMessages);
+  ok("setup: the feature files register the registry, the controller and the service; the front office registers its person exporter; the platform registers its messages exporter (part 3b-1)",
+    feature.controllers?.[0] === PersonExportController && feature.providers?.length === 3 && foFeature.providers?.length === 1
+    && onlyMessages.exporters().map((e) => e.module).join() === "platform.messages", onlyMessages.exporters().map((e) => e.module));
 
   // ------------------------------------------------------------------- switched off until whole (review m7)
   registry.register(personRecordExporter);
@@ -118,7 +122,7 @@ try {
   ok("PF-26 fail (shape, review m7): with the case side and client money not registered, a request answers 503 NOT_AVAILABLE_YET and the action is not offered; no row made",
     early.status === 503 && early.body.code === "NOT_AVAILABLE_YET" && earlyAllowed.status === 503 && rows() === 0, [early.body, earlyAllowed.body]);
   const stub = (module: string): PersonExporter<never> => ({ module, declares: ["items"], sections: async () => [{ name: "items", title: module, items: [] }] });
-  registry.register(salesExporter as never); registry.register(stub("front-office.services") as never); registry.register(stub("platform.messages") as never);
+  registry.register(salesExporter as never); registry.register(stub("front-office.services") as never); registry.register(messagesExporter as never);
   registry.register(stub("case-side.extra") as never);   // a wildcard look-alike opens nothing
   const notYet = await ask(tT, CLIENT_B);
   ok("PF-26 fail (review round 2): every module but case-side and client-money registered (and a case-side.extra look-alike) → still 503", notYet.status === 503 && rows() === 0, notYet.body);
@@ -362,6 +366,87 @@ try {
     salesSeen === JSON.stringify([["leads", 10], ["prospects", 8], ["prospect-moves", 2], ["calls", 2], ["notes", 2], ["possible-matches", 1], ["company-links", 2], ["tasks", 2]]), salesSeen);
   ok("PF-26 pass (part 3a, review round 1 I2; AG-2-93 rules 4-5): the words travel with the ids — each prospect names its stage (key, label, kind: open, LOST, WON), the lost one its reason, the closed lead its close reason, a lead the service it was interested in, a move its stages",
     salesWords, salesWordsSeen);
+
+  // ------------------------------------------------------------------- part 3b-1: the platform's messages sections keep the rules
+  // Each table gets one row carrying the marker (lower case: addresses are): the person's own, an earlier record merged
+  // into them, a family member's and the same person in firm B. Plus rows that must never come in: a STAFF-subject outbox
+  // row with the person's id, and an email filed to the family member's lead.
+  const msgFirm = (firm: string) => {
+    sql(`insert into msg_firm (firm_id) values ('${firm}') on conflict do nothing`);
+    sql(`insert into msg_consent_wording (id, firm_id, channel, purpose, locale, version, text, text_hash, published_by) select gen_random_uuid(), '${firm}', 'EMAIL', 'MARKETING', 'en', 1, 'You may send me news by email (Sample wording)', encode(sha256(convert_to('You may send me news by email (Sample wording)', 'UTF8')), 'hex'), 'seed:pf26' where not exists (select 1 from msg_consent_wording where firm_id = '${firm}' and channel = 'EMAIL' and purpose = 'MARKETING' and locale = 'en' and version = 1)`);
+    sql(`insert into msg_mailbox (id, firm_id, provider, address, connected_by, updated_at) select gen_random_uuid(), '${firm}', 'GOOGLE', 'info@pf26-firm.example', 'seed:pf26', now() where not exists (select 1 from msg_mailbox where firm_id = '${firm}' and address = 'info@pf26-firm.example')`);
+    return { wording: sql(`select id from msg_consent_wording where firm_id = '${firm}' and channel = 'EMAIL' and purpose = 'MARKETING' and locale = 'en' and version = 1`), mailbox: sql(`select id from msg_mailbox where firm_id = '${firm}' and address = 'info@pf26-firm.example'`) };
+  };
+  let seededPhones = 0;
+  const msgRows = (firm: string, p: string, m: string) => {
+    const { wording, mailbox } = msgFirm(firm), l = lead(firm, p, null), addr = `${m}@client.example`;
+    sql(`update fo_person set email = '${addr}' where id = '${p}'`);
+    sql(`insert into msg_consent (id, firm_id, subject_kind, subject_id, channel, purpose, wording_id, basis, source, source_ref, recorded_kind, recorded_by, given_at) values (gen_random_uuid(), '${firm}', 'FO_PERSON', '${p}', 'EMAIL', 'MARKETING', '${wording}', 'EXPRESS', 'STAFF_RECORDED', '${m} consent', 'USER', 'seed:pf26', now())`);
+    sql(`insert into msg_consent_withdrawal (id, firm_id, subject_kind, subject_id, channel, purpose, via, withdrawn_by, withdrawn_at) values (gen_random_uuid(), '${firm}', 'FO_PERSON', '${p}', 'EMAIL', 'MARKETING', 'STAFF', 'seed:${m}', now())`);
+    const out = sql(`insert into msg_outbox (id, firm_id, subject_kind, subject_id, channel, address, rendered_hash, class, state, updated_at) values (gen_random_uuid(), '${firm}', 'FO_PERSON', '${p}', 'EMAIL', '${addr}', repeat('a', 64), 'TRANSACTIONAL', 'DELIVERED', now()) returning id`).split("\n")[0];
+    sql(`insert into msg_event (id, firm_id, outbox_id, kind, occurred_at) values (gen_random_uuid(), '${firm}', '${out}', 'DELIVERED', now())`);
+    const email = (kind: string, id: string, n: number) => sql(`insert into msg_email (id, firm_id, mailbox_id, direction, provider_message_id, thread_key, from_address, to_addresses, subject, sent_at, body_file_key, filed_kind, filed_id, filed_by, filed_at) values (gen_random_uuid(), '${firm}', '${mailbox}', 'INBOUND', '${m}-${n}', '${m}', '${addr}', array['info@pf26-firm.example'], '${m} email ${n}', now(), '${firm}/mail/${m}-${n}', '${kind}', '${id}', 'STAFF', now())`);
+    // Review round 1, I1: one email and one address link filed to each of the record, its lead and its prospect, and a
+    // WhatsApp suppression on its phone. The kind words differ from the exporter's on purpose (I2: matched by id alone).
+    sql(`update fo_lead set state = 'ENGAGED', engaged_at = now(), engaged_by = 'seed:pf26' where id = '${l}'`);
+    const pr = sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, currency, created_by, updated_at)
+      values ('${firm}', '${l}', 'INDIVIDUAL', (select id from fo_stage where firm_id = '${firm}' and pipeline = 'INDIVIDUAL' and kind = 'ACTIVE' order by sort_order limit 1), '${p}', '${p}', 'CAD', 'seed:pf26', now()) returning id`).split("\n")[0];
+    email("fo-person", p, 1); email("fo-lead", l, 2); email("prospect", pr, 3);
+    const link = (kind: string, id: string, n: number) => sql(`insert into msg_address_link (id, firm_id, address, record_kind, record_id, created_by) values (gen_random_uuid(), '${firm}', '${m}.alt${n}@client.example', '${kind}', '${id}', 'seed:pf26')`);
+    link("fo-person", p, 1); link("lead", l, 2); link("fo-prospect", pr, 3);
+    // Merge batch #4790, shard (10): a random one of 10,000 numbers met an earlier seed's in the same firm (the WhatsApp
+    // suppression's unique (firm, channel, address) refused it). One number per seeded person, never twice in a run.
+    const phone = `+1416555${String(++seededPhones).padStart(4, "0")}`;
+    sql(`update fo_person set phone = '${phone}' where id = '${p}'`);
+    sql(`insert into msg_suppression (id, firm_id, channel, address, reason, note, created_by) values (gen_random_uuid(), '${firm}', 'EMAIL', '${addr}', 'HARD_BOUNCE', '${m} bounce', 'seed:pf26')`);
+    // Review round 2, R2-I1: an address linked to the person's record is theirs: its suppression comes in.
+    sql(`insert into msg_suppression (id, firm_id, channel, address, reason, note, created_by) values (gen_random_uuid(), '${firm}', 'EMAIL', '${m}.alt1@client.example', 'UNSUBSCRIBE', '${m} linked', 'seed:pf26')`);
+    sql(`insert into msg_suppression (id, firm_id, channel, address, reason, note, created_by) select gen_random_uuid(), '${firm}', 'WHATSAPP', phone_e164, 'STOP', '${m} stop', 'seed:pf26' from fo_person where id = '${p}' and phone_e164 is not null`);
+    return l;
+  };
+  let msgSeen = "", msgWording: unknown = null;
+  for (const c of exporterCases(async () => ({
+    exporter: messagesExporter as never,
+    run: (firm, fn) => withFirm(firm, () => (db as any).$transaction((tx: never) => fn(tx))) as never,
+    async seed() {
+      const k = crypto.randomUUID().slice(0, 8), me = person(FIRM_A, `M${k}`), old = person(FIRM_A, `N${k}`), fam = person(FIRM_A, `G${k}`), there = person(FIRM_B, `H${k}`);
+      msgRows(FIRM_A, me, `own${k}`); msgRows(FIRM_A, old, `merged${k}`); msgRows(FIRM_A, fam, `family${k}`); msgRows(FIRM_B, there, `elsewhere${k}`);
+      // Break round 1, B1: a company prospect is shared. The person and the family member are both contacts of one company;
+      // its prospect's mail from the family member's address (and their linked address) never comes in, the person's own
+      // does, and stays theirs after the primary contact moves to the family member.
+      const co = crypto.randomUUID(), { mailbox } = msgFirm(FIRM_A);
+      sql(`insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values ('${co}', '${FIRM_A}', 'Acme ${k}', 'acme ${k}', 'seed:pf26', now())`);
+      for (const who of [me, fam]) sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${FIRM_A}', '${co}', '${who}', 'HR', 'seed:pf26')`);
+      const coLead = sql(`insert into fo_lead (firm_id, person_id, door, source, state, engaged_at, engaged_by, created_by, updated_at) values ('${FIRM_A}', '${me}', 'MANUAL', 'Sample', 'ENGAGED', now(), 'seed:pf26', 'seed:pf26', now()) returning id`).split("\n")[0];
+      const corp = sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_company_id, primary_contact_person_id, currency, created_by, updated_at)
+        values ('${FIRM_A}', '${coLead}', 'CORPORATE', (select id from fo_stage where firm_id = '${FIRM_A}' and pipeline = 'CORPORATE' and kind = 'ACTIVE' order by sort_order limit 1), '${co}', '${me}', 'CAD', 'seed:pf26', now()) returning id`).split("\n")[0];
+      // R2-I1: the person's linked address (own…alt1, linked to their record) makes the mail theirs too.
+      for (const [from, n] of [[`own${k}@client.example`, 8], [`family${k}@client.example`, 9], [`own${k}.alt1@client.example`, 10]] as const)
+        sql(`insert into msg_email (id, firm_id, mailbox_id, direction, provider_message_id, thread_key, from_address, to_addresses, subject, sent_at, filed_kind, filed_id, filed_by, filed_at) values (gen_random_uuid(), '${FIRM_A}', '${mailbox}', 'INBOUND', 'corp-${k}-${n}', 'corp-${k}', '${from}', array['info@pf26-firm.example'], 'company mail ${n}', now(), 'fo-prospect', '${corp}', 'STAFF', now())`);
+      sql(`insert into msg_address_link (id, firm_id, address, record_kind, record_id, created_by) values (gen_random_uuid(), '${FIRM_A}', 'family${k}.corp@client.example', 'fo-prospect', '${corp}', 'seed:pf26')`);
+      // Fresh review I1: the firm's mail to the person (outbound, in to), the person only in cc, and a link of their own address.
+      sql(`insert into msg_email (id, firm_id, mailbox_id, direction, provider_message_id, thread_key, from_address, to_addresses, subject, sent_at, filed_kind, filed_id, filed_by, filed_at) values (gen_random_uuid(), '${FIRM_A}', '${mailbox}', 'OUTBOUND', 'corp-${k}-11', 'corp-${k}', 'info@pf26-firm.example', array['own${k}@client.example'], 'company mail 11', now(), 'fo-prospect', '${corp}', 'STAFF', now())`);
+      sql(`insert into msg_email (id, firm_id, mailbox_id, direction, provider_message_id, thread_key, from_address, to_addresses, cc_addresses, subject, sent_at, filed_kind, filed_id, filed_by, filed_at) values (gen_random_uuid(), '${FIRM_A}', '${mailbox}', 'OUTBOUND', 'corp-${k}-12', 'corp-${k}', 'info@pf26-firm.example', array['someone@acme.example'], array['own${k}@client.example'], 'company mail 12', now(), 'fo-prospect', '${corp}', 'STAFF', now())`);
+      sql(`insert into msg_address_link (id, firm_id, address, record_kind, record_id, created_by) values (gen_random_uuid(), '${FIRM_A}', 'own${k}@client.example', 'fo-prospect', '${corp}', 'seed:pf26')`);
+      sql(`update fo_prospect set primary_contact_person_id = '${fam}' where id = '${corp}'`);
+      // Same id, other subject kind: a staff member's message never comes in as this person's.
+      sql(`insert into msg_outbox (id, firm_id, subject_kind, subject_id, channel, address, rendered_hash, class, updated_at) values (gen_random_uuid(), '${FIRM_A}', 'STAFF', '${me}', 'EMAIL', 'family${k}.staff@client.example', repeat('b', 64), 'TRANSACTIONAL', now())`);
+      sql(`update fo_person set merged_into_id = '${me}', merged_at = now() where id = '${old}'`);
+      const out = await withFirm(FIRM_A, () => (db as any).$transaction((tx: never) => messagesExporter.sections(tx, { firmId: FIRM_A, personId: me, records: [me, old] })));
+      msgSeen = JSON.stringify(out.map((x: any) => [x.name, x.items.length]));
+      const consents = out.find((x: any) => x.name === "consents")?.items ?? [], msgs = out.find((x: any) => x.name === "messages")?.items ?? [];
+      msgWording = { wording: consents.map((x: any) => x.wording?.text), events: msgs.map((x: any) => x.events?.map((e: any) => e.kind).join()) };
+      return { subject: { firmId: FIRM_A, personId: me, records: [me, old] }, marker: `own${k}`, deletedMarker: null, mergedMarker: `merged${k}`, familyMarker: `family${k}`, otherFirmMarker: `elsewhere${k}` };
+    },
+  }))) { try { await c.run(); ok(`PF-26 exporterCases platform.messages: ${c.name}`, true); } catch (e) { ok(`PF-26 exporterCases platform.messages: ${c.name}`, false, String((e as Error).message)); } }
+  {
+    const dup = sql(`select count(phone_e164) - count(distinct phone_e164) from fo_person where firm_id = '${FIRM_A}' and phone_e164 is not null`), n = sql(`select count(*) from msg_suppression where channel = 'WHATSAPP' and created_by = 'seed:pf26'`);
+    ok("PF-26 seed (merge batch #4790, shard (10)): every person the messages cases seeded has a phone of their own, so each WhatsApp suppression is made, never refused as a duplicate", dup === "0" && Number(n) === seededPhones && seededPhones >= 6, { dup, suppressions: n, seededPhones });
+  }
+  ok("PF-26 pass (part 3b-1, AG-2-93 rules 3-4): each messages section holds the person's and the merged record's rows (consents, withdrawals, messages, an email and an address link filed to each of the record, its lead and its prospect, whatever the kind word; suppressions on their email and their WhatsApp number; on a shared company prospect only the mail from, to or copying their own address (a linked one included) and the link of their own address, whoever is primary contact; the suppression on a linked address), never the family member's, never a STAFF-subject row with the same id",
+    msgSeen === JSON.stringify([["consents", 2], ["consent-withdrawals", 2], ["messages", 2], ["emails", 10], ["address-links", 7], ["suppressions", 6]]), msgSeen);
+  ok("PF-26 pass (part 3b-1, AG-2-83 rule 3 evidence; AG-2-93 rule 5): each consent carries the words the person agreed to; each message its delivery events",
+    JSON.stringify(msgWording) === JSON.stringify({ wording: ["You may send me news by email (Sample wording)", "You may send me news by email (Sample wording)"], events: ["DELIVERED", "DELIVERED"] }), msgWording);
 } finally {
   await app?.close();
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for the sweep */ }

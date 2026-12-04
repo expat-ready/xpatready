@@ -3,7 +3,7 @@
 // so a check that cannot fail is caught. PF-8rc adds the backup checks (`backupFindings`, `vaultFindings`,
 // `bypassFindings`) and a whole-stack allowance for the ca-west-1 copy vault (`REGION_ALLOW`).
 import { BYPASS_ACTIONS, COPY_REGION, KEY_DESTROY_ACTIONS, RETENTION_DAYS } from "./backup.ts";
-import { SIGN_IN_ACTIONS } from "./service.ts";
+import { SIGN_IN_ACTIONS, importedSecretName, templateStage } from "./service.ts";
 type Resource = { Type: string; Properties?: Record<string, unknown> };
 export type Template = { Resources?: Record<string, Resource>; Parameters?: unknown; Outputs?: unknown; Mappings?: unknown; Conditions?: unknown; Rules?: unknown };
 export type SynthStack = { name: string; region: string; template: Template };
@@ -196,6 +196,17 @@ export function accessLogBuckets(t: Template): Set<string> {
   return new Set(resources(t, "AWS::S3::Bucket").map(([, r]) => logTargetOf(r.Properties ?? {})).filter((x): x is string => !!x && ids.has(x) && /^AccessLogsBucket[0-9A-F]{8}$/.test(x) && !logTargetOf(t.Resources![x].Properties ?? {})));
 }
 
+/** PF-8cf: the edge mode's CloudFront log bucket (edge.ts's `LogsBucket`): a bucket of this stack with that id that a
+ *  CloudFront distribution of this stack names as its log target and that is no S3 access-log target. It holds CloudFront's
+ *  request lines (addresses: personal data), never a firm's file; bucketFindings holds it to its own rules, and the backup
+ *  plan leaves it out (its lines expire after ACCESS_LOG_DAYS). */
+export function edgeLogBuckets(t: Template): Set<string> {
+  const s3Targets = new Set(resources(t, "AWS::S3::Bucket").map(([, r]) => logTargetOf(r.Properties ?? {})));
+  return new Set(resources(t, "AWS::CloudFront::Distribution").map(([, r]) => (r.Properties?.DistributionConfig as { Logging?: { Bucket?: { "Fn::GetAtt"?: [string, string] } } } | undefined)?.Logging?.Bucket?.["Fn::GetAtt"])
+    .filter((x): x is [string, string] => !!x && x[1] === "RegionalDomainName" && /^AppEdgeLogsBucket[0-9A-F]{8}$/.test(x[0]) && t.Resources?.[x[0]]?.Type === "AWS::S3::Bucket" && !s3Targets.has(x[0]) && !logTargetOf(t.Resources![x[0]].Properties ?? {}))
+    .map((x) => x[0]));
+}
+
 /** Every bucket blocks all public access and refuses plain HTTP by its policy. A data bucket also keeps versions, is
  *  KMS-encrypted with this stack's key, refuses a put not encrypted with aws:kms (PF-F1c), logs its requests to an
  *  access-log bucket of this stack (PF-F1c) and aborts an unfinished upload after a day (PF-F1c). An access-log bucket is
@@ -210,12 +221,25 @@ export function bucketFindings(t: Template): string[] {
   // break B7: the put denies cover exactly every object of the bucket, nothing narrower
   const allObjects = (s: Record<string, unknown>, id: string) => json(s.Resource) === json({ "Fn::Join": ["", [{ "Fn::GetAtt": [id, "Arn"] }, "/*"]] });
   if (logs.size > 1) out.push(`${logs.size} access-log buckets, not 1`);
+  const edgeLogs = edgeLogBuckets(t);
+  if (edgeLogs.size > 1) out.push(`${edgeLogs.size} CloudFront log buckets, not 1`);
   for (const [id, r] of resources(t, "AWS::S3::Bucket")) {
     const p = r.Properties ?? {};
     const block = (p.PublicAccessBlockConfiguration ?? {}) as Record<string, unknown>;
     for (const k of ["BlockPublicAcls", "BlockPublicPolicy", "IgnorePublicAcls", "RestrictPublicBuckets"]) if (block[k] !== true) out.push(`${id}: ${k} is not true`);
     const rules = rulesOf(p);
     if (!rules.some((x) => whole(x) && x.AbortIncompleteMultipartUpload?.DaysAfterInitiation === ABORT_UPLOAD_DAYS)) out.push(`${id}: an unfinished upload is not aborted after ${ABORT_UPLOAD_DAYS} day`);
+    // PF-8cf: the CloudFront log bucket: S3's own key, lines kept ACCESS_LOG_DAYS, not versioned, plain HTTP refused; ACLs
+    // on for CloudFront's log delivery (ObjectWriter), public ACLs still blocked above
+    if (edgeLogs.has(id)) {
+      if (json(p.BucketEncryption) !== json({ ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] })) out.push(`${id}: the CloudFront log bucket is not encrypted with S3's own key (AES256)`);
+      if (!rules.some((x) => whole(x) && x.ExpirationInDays === ACCESS_LOG_DAYS)) out.push(`${id}: CloudFront log lines are not kept ${ACCESS_LOG_DAYS} days`);
+      if (rules.some((x) => x.Status === "Enabled" && typeof x.ExpirationInDays === "number" && x.ExpirationInDays !== ACCESS_LOG_DAYS)) out.push(`${id}: CloudFront log lines expire after ${rules.map((x) => x.ExpirationInDays).join(", ")} days, not ${ACCESS_LOG_DAYS}`);
+      if (p.VersioningConfiguration !== undefined) out.push(`${id}: the CloudFront log bucket is versioned (expired lines would stay as old versions)`);
+      if (json(p.OwnershipControls) !== json({ Rules: [{ ObjectOwnership: "ObjectWriter" }] })) out.push(`${id}: the CloudFront log bucket's ownership is ${json(p.OwnershipControls)}, not ObjectWriter (CloudFront's standard logs write with ACLs)`);
+      if (!statementsFor(id).some((s) => s.Effect === "Deny" && json(s.Condition).includes('"aws:SecureTransport":"false"') && anyone(s.Principal) && (s.Action === "s3:*" || json(s.Action) === '["s3:*"]') && onObjects(s, id))) out.push(`${id}: no policy refusing plain HTTP`);
+      continue;
+    }
     if (logs.has(id)) {
       if (json(p.BucketEncryption) !== json({ ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: "AES256" } }] })) out.push(`${id}: the access-log bucket is not encrypted with S3's own key (AES256)`);
       if (!rules.some((x) => whole(x) && x.ExpirationInDays === ACCESS_LOG_DAYS)) out.push(`${id}: access log lines are not kept ${ACCESS_LOG_DAYS} days`);
@@ -389,7 +413,7 @@ export function backupFindings(home: SynthStack, stacks: SynthStack[]): string[]
     if (!planId || t.Resources?.[planId]?.Type !== "AWS::Backup::BackupPlan") out.push(`${home.name}/${id}: the selection is not this stack's plan's`);
   }
   const chosen = json(sels.map(([, r]) => (r.Properties?.BackupSelection as { Resources?: unknown })?.Resources));
-  const logs = accessLogBuckets(t); // PF-F1c: S3's request log lines, kept 90 days, are not backed up
+  const logs = new Set([...accessLogBuckets(t), ...edgeLogBuckets(t)]); // PF-F1c, PF-8cf: request log lines, kept 90 days, are not backed up
   for (const [id] of [...resources(t, "AWS::RDS::DBInstance"), ...resources(t, "AWS::S3::Bucket").filter(([b]) => !logs.has(b))]) if (!chosen.includes(`"${id}"`)) out.push(`${home.name}/${id}: not in the backup selection`);
   return out;
 }
@@ -417,7 +441,7 @@ export const MANAGED_ALLOW = ["service-role/AWSBackupServiceRolePolicyForBackup"
 export function bypassFindings(stacks: SynthStack[]): string[] {
   const out: string[] = [];
   for (const s of stacks) {
-  const R = s.template.Resources ?? {};
+  const R = s.template.Resources ?? {}, stage = templateStage(s.template); // R1.43 part 0: an imported secret only of this stack's own stage
   // which services trust a role of this stack (its trust policy's literal Service values)
   const trusted = (roleId: string) => { const a = allows(R[roleId]?.Properties?.AssumeRolePolicyDocument); return "st" in a ? [...new Set(a.st.flatMap((x) => list((x.Principal as { Service?: unknown } | undefined)?.Service)))] : []; }; // every statement (re-break)
   const tdRoles = (k: string) => new Set(Object.values(R).filter((x) => x.Type === "AWS::ECS::TaskDefinition").map((x) => (x.Properties?.[k] as { "Fn::GetAtt"?: [string] })?.["Fn::GetAtt"]?.[0] ?? ""));
@@ -458,6 +482,7 @@ export function bypassFindings(stacks: SynthStack[]): string[] {
         // only for ecr:GetAuthorizationToken, which AWS grants on nothing narrower.
         const res = Array.isArray(st.Resource) ? st.Resource : [st.Resource];
         const own = (x: unknown, inJoin = false): boolean => {
+          if (!inJoin && importedSecretName(x, stage, true)) return true; // R1.43 part 0: a secret of STAGE_SECRETS, imported by name
           const o = x as { "Fn::GetAtt"?: [string]; Ref?: string; "Fn::Join"?: [string, unknown[]] } | undefined;
           if (o?.["Fn::GetAtt"]) return !!R[o["Fn::GetAtt"][0]];
           if (typeof o?.Ref === "string") return R[o.Ref]?.Type === "AWS::SecretsManager::Secret" || (inJoin && (!!R[o.Ref] || ["AWS::Partition", "AWS::AccountId", "AWS::Region", "AWS::URLSuffix"].includes(o.Ref)));
@@ -496,7 +521,9 @@ export const ESTATE_TYPES = ["AWS::Backup::BackupPlan", "AWS::Backup::BackupSele
   "AWS::CertificateManager::Certificate", "AWS::Cognito::UserPool", "AWS::Cognito::UserPoolClient", "AWS::EC2::SecurityGroupEgress", "AWS::EC2::SecurityGroupIngress",
   "AWS::ECR::Repository", "AWS::ECS::Cluster", "AWS::ECS::Service", "AWS::ECS::TaskDefinition", "AWS::ElasticLoadBalancingV2::Listener",
   "AWS::ElasticLoadBalancingV2::LoadBalancer", "AWS::ElasticLoadBalancingV2::TargetGroup", "AWS::Route53::HostedZone", "AWS::Route53::RecordSet", "AWS::SES::EmailIdentity",
-  "AWS::Logs::LogGroup", "AWS::Logs::MetricFilter", "AWS::CloudWatch::Alarm", "AWS::SNS::Topic", "AWS::SNS::Subscription"]; // PF-23c: logs, alarms, the on-call topic
+  "AWS::Logs::LogGroup", "AWS::Logs::MetricFilter", "AWS::CloudWatch::Alarm", "AWS::SNS::Topic", "AWS::SNS::Subscription", // PF-23c: logs, alarms, the on-call topic
+  // PF-8cf edge mode: the distribution, its three policies, and the load balancer's listener rules (lib/service-checks.ts edgeFindings)
+  "AWS::CloudFront::Distribution", "AWS::CloudFront::CachePolicy", "AWS::CloudFront::OriginRequestPolicy", "AWS::CloudFront::ResponseHeadersPolicy", "AWS::ElasticLoadBalancingV2::ListenerRule"];
 export function typeFindings(stacks: SynthStack[]): string[] {
   return stacks.flatMap((s) => Object.entries(s.template.Resources ?? {}).filter(([, r]) => !ESTATE_TYPES.includes(r.Type)).map(([id, r]) => `${s.name}/${id}: ${r.Type} is not an estate type`));
 }

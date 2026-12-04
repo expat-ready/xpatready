@@ -17,14 +17,13 @@ This page is for anyone, person or agent, who wants to change this repository. I
 - Builders never edit `STATE.md`, `DECISIONS.md` or `qa/CAPABILITIES.md`: status goes in the PR body.
 
 ## 3. The checks on your PR
-GitHub requires one check, `ci`. The merge queue also needs `pr-rules` in every queue (LR-181), `queue-fresh` for app code, and `xfa-engine` and `skeleton` where their files change. The reviewer expects every other check green as well.
+GitHub requires one check, `ci`. Since the switch (3 Dec 2026) the merge queue takes a PR whose head is a branch of this repository when four checks are green: `ci`, `pr-suites` (the suites your change can affect), `pr-rules` and `Claude Approvals` (posted by Claude's GitHub app from [`.claude/approvals.yml`](.claude/approvals.yml): routine changes pass, a change on a risky path fails until Claude Code Review passes), plus `xfa-engine` and `skeleton` where their files change. The rest of the earlier custom gate (queue-fresh, the product brake, the label scripts) is removed; git tag `history/lab-2026-12` has it.
 
 | Check | What it asks | Where it is defined |
 |---|---|---|
 | `ci` | every suite your change can affect, and the push guard: no `sources/`, `code/`, `archive/`, PDFs, databases, logs, secrets or personal names | [`ci.yml`](.github/workflows/ci.yml), [`push-guard.sh`](ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/push-guard.sh), [`.githooks/pre-push`](.githooks/pre-push) |
-| `pr-rules` | the body has a **Done when** naming its test and a `Duplicate check:` line; the size rule above, or the label `size: exception` with a `Size exception: <reason>` line (P-857), or a `Size exception: P-NNN` line; a readable `Completes: R1.n` line if it has one; a `STANDARDS §1:` line for a new package; no personal name in the title or body (AGENTS rule 5); a STATE or RULES row it removes is word for word in another record (P-188) | [`pr-rules.yml`](.github/workflows/pr-rules.yml) |
-| module cards | a changed module's card is updated, or the body says `Card unchanged: <reason>` | [`module-cards.yml`](.github/workflows/module-cards.yml) |
-| `queue-fresh` | an app PR is re-tested when `main` changed its files after its `ci` started | [`queue-gate.yml`](.github/workflows/queue-gate.yml) |
+| `pr-rules` | a `STANDARDS §1:` line for a new package; no personal name in the title or body (AGENTS rule 5); a STATE or RULES row it removes is word for word in another record (P-188); a readable `Completes: R1.n` line if it has one. It runs again when the title or body is edited | [`pr-rules.yml`](.github/workflows/pr-rules.yml) |
+| `Claude Approvals` | Claude's approval by the policy file: every change is approved on green checks, except the gate's own files and the guard scripts, which a person merges. Paid Claude Code Review is on request only (`@claude review` on a named pull request, by the founder or the tech lead); the lane's own review and Copilot's comments come before a pull request is marked ready | [`.claude/approvals.yml`](.claude/approvals.yml) |
 
 Use the [PR template](.github/pull_request_template.md): it carries every body line these checks read.
 
@@ -35,8 +34,8 @@ Use the [PR template](.github/pull_request_template.md): it carries every body l
 ## 5. Review and merge
 - An independent reviewer, never the builder, reviews the exact head commit of your branch. Money, permissions, schema and new screens also get an adversarial breaker. A PR comment line `Reviewer: Approve <full head SHA>` records the verdict.
 - Open the PR (not a draft) on that commit and post the Approve line on it. The full `ci` runs only on a ready PR, and a draft never joins the queue.
-- The label `review: approved` puts the PR in the Mergify merge queue ([`.mergify.yml`](.mergify.yml)), which tests it on the latest `main` with the PRs ahead of it and merges it. The label needs a reviewer's Approve on the head, a green `ci`, and the owner's read where §4 asks for it. Without a path from §4, the queue gate puts it on by itself when the Approve comes from the owner's account or a listed reviewer; otherwise the builder or the tech lead does.
-- A new push removes the label unless it is a pure merge of `main` ([`label-guard.yml`](.github/workflows/label-guard.yml)). PRs merge through the queue, not by hand.
+- A PR that is not a draft, from a branch of this repository, with `ci`, `pr-suites`, `pr-rules` and `Claude Approvals` green, joins the Mergify merge queue ([`.mergify.yml`](.mergify.yml)) by itself; the queue tests it on the latest `main` with the PRs ahead of it and merges it. Every change needs green tests and Claude's approval, after the lane's own review and with Copilot's comments answered; paid Claude Code Review is on request only (founder decision, 3 Dec 2026); qa tests after every merge. No label queues a PR. A change to the gate itself or the agents' own rules (`.github/`, `.mergify.yml`, `.githooks/`, `.claude/`, `CLAUDE.md`, `AGENTS.md`, `REVIEW.md`) never gets Claude's approval, so it joins no queue: the founder merges it by hand on GitHub, which is also the emergency route for any other PR.
+- Every other PR merges through the queue, not by hand.
 - From a fork: you are welcome. Your PR is judged by the same checks, but it never joins the queue by itself: a member takes it through review.
 
 ## 6. Ask a question

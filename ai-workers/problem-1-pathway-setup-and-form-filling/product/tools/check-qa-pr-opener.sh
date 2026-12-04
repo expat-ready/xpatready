@@ -7,6 +7,11 @@
 # body file falls back; a refused App fails red naming it, never printing the token. Then the two workflows' shape
 # (trigger read-only and secret-free; opener on workflow_run with a scoped App token and fetch-depth 0) and both on a
 # simulated push (filters, ifs, main's checkout, the run line), incl. a fork's run and a branch rewriting the script.
+# Builder lanes: a claude/ branch that is not a qa PR opens a DRAFT when it holds product/qa/reviews/<branch-dashed>
+# .pr-body.md (title from its "Title:" line, else the commit subject); no file, an unusable file, another prefix or an
+# existing PR opens none; a qa PR is never a draft. The Title line is found under a header of blank lines, one-line HTML
+# comments and one "# " heading only. A push between the tip check and the create call: the PR just opened is closed
+# with a marker, and a PR carrying that marker does not block the later push's run.
 #   bash product/tools/check-qa-pr-opener.sh
 # US$0, no network.
 set -u
@@ -25,7 +30,12 @@ case "$m $p" in
   "GET repos/o/r/git/ref/heads/"*) [ -n "${TIP_ERR:-}" ] && { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }; b=${p#repos/o/r/git/ref/heads/}; s=$(git -C "$R" rev-parse -q --verify "refs/heads/$b") || { echo 'gh: Not Found (HTTP 404)' >&2; exit 1; }
     echo "{\"object\": {\"sha\": \"$s\"}}" | jq -r "$q";;
   "POST repos/o/r/pulls") [ -n "${REFUSE:-}" ] && { echo 'gh: Resource not accessible by integration (HTTP 403)' >&2; exit 1; }
-    echo "OPEN $(jq -c . "$in")" >> "$FX/log"; echo '{"number": 9, "html_url": "u"}' | jq -r "$q";;
+    echo "OPEN $(jq -c . "$in")" >> "$FX/log"
+    # RACE: a push lands between the tip check and the create call (the branch now points at main's commit)
+    [ -n "${RACE:-}" ] && git -C "$R" update-ref "refs/heads/$(jq -r .head "$in")" refs/remotes/origin/main
+    echo '{"number": 9, "html_url": "u"}' | jq -r "$q";;
+  "PATCH repos/o/r/pulls/9") [ -n "${CLOSE_ERR:-}" ] && { echo 'gh: Server Error (HTTP 502)' >&2; exit 1; }
+    echo "CLOSE $(jq -c . "$in")" >> "$FX/log"; echo '{"state": "closed"}' | jq -r "$q";;
   *) echo "unexpected $m $p" >> "$FX/log"; exit 1;;
 esac
 G
@@ -149,6 +159,99 @@ prs; : > "$FX/log"; REFUSE=1 GH_TOKEN=ghs_SECRETVALUE run claude/qa-403
 ok "the App refused -> red, naming the App, its secret and variable" "$( [ $rc = 1 ] && grep -q 'qa PR opener App' <<< "$out" && grep -q QA_PR_APP_PRIVATE_KEY <<< "$out" && echo 1)" "rc=$rc $out"
 ok "the token is never printed" "$( ! grep -q ghs_SECRETVALUE <<< "$out" && echo 1)" "$out"
 
+# Builder lanes: a draft from the branch's own body file, and only then.
+RV="$P/product/qa/reviews"
+bput() { mkdir -p "$(dirname "$R/$1")"; printf '%s\n' "${@:2}" > "$R/$1"; g add -A; g commit -qm "runtime: body file"; }   # FILE LINE...
+
+branch claude/runtime-one; commit "$P/prototype/studio/src/a.ts" "runtime: R1.5 — the first part"; bput "$RV/claude-runtime-one.pr-body.md" "**What and why.** Built by a lane." "" "Closes nothing."
+prs; run claude/runtime-one
+ok "builder branch (app code) with its body file, no PR -> opens a draft" "$( [ $rc = 0 ] && opened && [ "$(field .draft)" = true ] && [ "$(field .head) $(field .base)" = "claude/runtime-one main" ] && echo 1)" "rc=$rc $out"
+ok "builder draft: title is the newest commit subject when the file has no Title line" "$( [ "$(field .title)" = "runtime: body file" ] && echo 1)" "$(field .title)"
+ok "builder draft: body is the file as written, then the opener's note" "$( [ "$(field .body | sed -n '1p;3p' | tr '\n' '|')" = "**What and why.** Built by a lane.|Closes nothing.|" ] && field .body | grep -q 'A draft, for a builder lane' && echo 1)" "$(field .body)"
+ok "builder draft: one POST, no label" "$( [ "$(grep -c . "$FX/log")" = 1 ] && [ "$(field 'has("labels")')" = false ] && echo 1)" "$(cat "$FX/log")"
+
+branch claude/runtime-nested/x; commit "$P/product/tools/x.sh" "pipeline: a tool"; bput "$RV/claude-runtime-nested-x.pr-body.md" "Title: runtime: R1.9 — named in the file" "" "**What and why.** Second line."
+prs; run claude/runtime-nested/x
+ok "builder draft: a 'Title:' first line is the title, and leaves the body; / in the branch becomes -" "$(opened && [ "$(field .draft)" = true ] && [ "$(field .title)" = "runtime: R1.9 — named in the file" ] && [ "$(field .body | head -1)" = "**What and why.** Second line." ] && echo 1)" "$out $(cat "$FX/log")"
+
+branch claude/runtime-two; commit "$P/prototype/studio/src/a.ts" "runtime: no body file"
+prs; run claude/runtime-two
+ok "builder branch without a body file -> no PR, and says which file is missing" "$( [ $rc = 0 ] && ! opened && grep -q 'no body file .*product/qa/reviews/claude-runtime-two.pr-body.md' <<< "$out" && echo 1)" "rc=$rc $out"
+
+branch claude/runtime-other; commit "$P/prototype/studio/src/a.ts" "runtime: wrong file"; bput "$RV/claude-runtime-else.pr-body.md" "Another branch's file."; bput "$P/product/screens/x/pr-body.md" "The other convention."
+prs; run claude/runtime-other
+ok "another branch's body file, or screens/<item>/pr-body.md, does not count -> no PR" "$( [ $rc = 0 ] && ! opened && grep -q 'no body file' <<< "$out" && echo 1)" "rc=$rc $out"
+
+branch claude/runtime-three; commit "$P/prototype/studio/src/a.ts" "runtime: again"; bput "$RV/claude-runtime-three.pr-body.md" "Body."
+prs '[{"number": 5, "state": "open", "merged_at": null}]'; run claude/runtime-three
+ok "builder branch with an open PR -> not duplicated" "$( [ $rc = 0 ] && ! opened && grep -q 'already has a PR (#5 open)' <<< "$out" && echo 1)" "rc=$rc $out"
+prs '[{"number": 6, "state": "closed", "merged_at": null}]'; run claude/runtime-three
+ok "builder branch whose PR was closed without merging -> not reopened" "$( ! opened && grep -q '#6 closed' <<< "$out" && echo 1)" "$out"
+
+for b in mergify/merge-queue/x dependabot/npm/y lead/2026-12-03-records; do
+  branch "$b"; commit "$P/prototype/studio/src/a.ts" "runtime: elsewhere"; bput "$RV/${b//\//-}.pr-body.md" "Body."
+  prs; run "$b"
+  ok "excluded prefix ${b%%/*}/ with a body file -> no PR" "$( [ $rc = 0 ] && ! opened && grep -q 'is not claude/' <<< "$out" && echo 1)" "rc=$rc $out"
+done
+
+branch claude/runtime-bin; commit "$P/prototype/studio/src/a.ts" "runtime: bin"; mkdir -p "$R/$RV"; printf 'a\0b' > "$R/$RV/claude-runtime-bin.pr-body.md"; g add -A; g commit -qm "runtime: binary body"
+prs; run claude/runtime-bin
+ok "builder: a binary body file -> no PR (no fallback to commit messages)" "$( [ $rc = 0 ] && ! opened && grep -q 'is not text' <<< "$out" && echo 1)" "rc=$rc $out"
+branch claude/runtime-big; commit "$P/prototype/studio/src/a.ts" "runtime: big"; mkdir -p "$R/$RV"; head -c 200000 /dev/zero | tr '\0' x > "$R/$RV/claude-runtime-big.pr-body.md"; g add -A; g commit -qm "runtime: big body"
+prs; run claude/runtime-big
+ok "builder: a body file over 60 KB -> no PR" "$( ! opened && grep -q 'over 60 KB' <<< "$out" && echo 1)" "$out"
+branch claude/runtime-empty; commit "$P/prototype/studio/src/a.ts" "runtime: empty"; bput "$RV/claude-runtime-empty.pr-body.md" "Title: only a title" ""
+prs; run claude/runtime-empty
+ok "builder: a body file with nothing but a title -> no PR" "$( ! opened && grep -q 'is empty' <<< "$out" && echo 1)" "$out"
+branch claude/runtime-ln; commit "$P/prototype/studio/src/a.ts" "runtime: link"; mkdir -p "$R/$RV"; ln -s ../BUGS.md "$R/$RV/claude-runtime-ln.pr-body.md"; g add -A; g commit -qm "runtime: linked body"
+prs; run claude/runtime-ln
+ok "builder: a symlink as the body file -> no PR" "$( ! opened && grep -q 'no body file' <<< "$out" && echo 1)" "$out"
+
+closed() { grep -q '^CLOSE ' "$FX/log"; }
+# header shapes seen in product/qa/reviews: TITLE-EXPECTED BODY-LINE-1-EXPECTED LINE...
+n=0; shape() { n=$((n + 1)); local name=$1 t=$2 b=$3; shift 3
+  branch "claude/runtime-h$n"; commit "$P/prototype/studio/src/a.ts" "runtime: app"; bput "$RV/claude-runtime-h$n.pr-body.md" "$@"
+  prs; run "claude/runtime-h$n"
+  ok "builder title: $name" "$(opened && [ "$(field .draft)" = true ] && [ "$(field .title)" = "$t" ] && [ "$(field .body | head -1)" = "$b" ] && echo 1)" "title=$(field .title) body1=$(field .body | head -1) $out"; }
+shape "a one-line HTML comment, a blank line, then Title" "runtime: R1.62 — a part" "---" \
+  "<!-- The draft PR's title and body for this branch, kept here. -->" "" "Title: runtime: R1.62 — a part" "" "---" "**What and why.** x"
+shape "a '# ' heading, a blank line, then Title" "runtime: R1.36 — a part" "**What and why.** x" \
+  "# Draft PR body — claude/x (R1.36)" "" "Title: runtime: R1.36 — a part  " "" "**What and why.** x"
+shape "a comment, a heading and blank lines, then Title; later header-like lines stay in the body" "t1" "# A heading of the body" \
+  "" "<!-- a -->" "<!-- b -->" "# H" "" "Title: t1" "# A heading of the body" "<!-- kept -->"
+shape "no Title line -> the commit subject, the whole file as the body" "runtime: body file" "**What and why.** Built." \
+  "**What and why.** Built." "" "Title: not in the header"
+shape "a comment opened but not closed on its line -> no Title line (falls back, whole file)" "runtime: body file" "<!-- a comment over" \
+  "<!-- a comment over" "two lines -->" "Title: hidden"
+shape "a second '# ' heading ends the header -> falls back" "runtime: body file" "# One" \
+  "# One" "# Two" "Title: too late"
+shape "a comment-only header and no Title -> falls back, the comment stays" "runtime: body file" "<!-- note -->" \
+  "<!-- note -->" "" "**What and why.** x"
+
+branch claude/runtime-race; commit "$P/prototype/studio/src/a.ts" "runtime: race"; bput "$RV/claude-runtime-race.pr-body.md" "Body."; A=$(g rev-parse HEAD)
+prs; RACE=1 run claude/runtime-race; g reset -q --hard
+ok "builder: a push between the tip check and the create call -> the draft just opened is closed, exit 0, says a later push opens it" "$( [ $rc = 0 ] && opened && closed && [ "$(sed -n 's/^CLOSE //p' "$FX/log" | jq -r .state)" = closed ] && grep -q 'closed #9 again' <<< "$out" && grep -q 'later push' <<< "$out" && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+marked=$(sed -n 's/^CLOSE //p' "$FX/log" | jq -c '[{number: 9, state: "closed", merged_at: null, body: .body, head: {sha: "'"$A"'"}}]')
+branch claude/runtime-race; commit "$P/prototype/studio/src/a.ts" "runtime: race, later push"; bput "$RV/claude-runtime-race.pr-body.md" "Body, later."
+prs "$marked"; run claude/runtime-race
+ok "builder: the PR the opener closed itself does not block the later push's run" "$( [ $rc = 0 ] && opened && ! closed && [ "$(field .draft)" = true ] && echo 1)" "rc=$rc $out"
+prs '[{"number": 6, "state": "closed", "merged_at": null, "body": "closed by a person"}]'; run claude/runtime-race
+ok "builder: a PR a person closed (no marker) still blocks" "$( ! opened && grep -q '#6 closed' <<< "$out" && echo 1)" "$out"
+branch claude/runtime-race2; commit "$P/prototype/studio/src/a.ts" "runtime: race"; bput "$RV/claude-runtime-race2.pr-body.md" "Body."
+prs; : > "$FX/log"; RACE=1 CLOSE_ERR=1 run claude/runtime-race2; g reset -q --hard
+ok "builder: the close fails -> red, naming the PR to close by hand" "$( [ $rc = 1 ] && opened && ! closed && grep -q 'close it by hand' <<< "$out" && echo 1)" "rc=$rc $out"
+branch claude/qa-race; commit "$P/product/qa/r.md" "qa: race"
+prs; RACE=1 run claude/qa-race; g reset -q --hard
+ok "qa: the same race closes the qa PR just opened" "$( [ $rc = 0 ] && opened && closed && grep -q 'closed #9 again' <<< "$out" && echo 1)" "rc=$rc $out"
+
+branch claude/runtime-tip; commit "$P/prototype/studio/src/a.ts" "runtime: first"; bput "$RV/claude-runtime-tip.pr-body.md" "Body."; A=$(g rev-parse HEAD); commit "$P/prototype/studio/src/a.ts" "runtime: later"
+prs; : > "$FX/log"; out=$(cd "$R" && REPO=o/r BRANCH=claude/runtime-tip SHA=$A RUNNER_TEMP="$T" bash "$TOOLS/qa-pr-opener.sh" 2>&1); rc=$?
+ok "builder: the branch moved on -> no PR, exit 0" "$( [ $rc = 0 ] && ! opened && grep -q 'moved on' <<< "$out" && echo 1)" "rc=$rc $out"
+
+branch claude/qa-both; commit "$P/product/qa/r.md" "qa: verdict"; put "$RV/claude-qa-both.pr-body.md" "A reviews file on a qa branch."
+prs; run claude/qa-both
+ok "a qa PR stays a qa PR (not a draft, body from the commits) even with a reviews body file" "$(opened && [ "$(field 'has("draft")')" = false ] && field .body | grep -q 'qa: verdict' && echo 1)" "$(cat "$FX/log")"
+
 # The two workflows keep their shape: the branch-run trigger holds nothing; main's opener holds the App token.
 WD="$TOOLS/../../../../.github/workflows"; W="$WD/qa-pr-opener.yml"; WT="$WD/qa-pr-trigger.yml"
 ok "workflows: trigger read-only and secret-free; opener on workflow_run, GITHUB_TOKEN read, App token scoped, fetch-depth 0" "$(python3 -I - "$W" "$WT" <<'PY' && echo 1
@@ -242,4 +345,13 @@ ok "WORKFLOW: a run from another repository never runs the opener's job" "$( ! o
 branch claude/evil-wf; printf '#!/usr/bin/env bash\necho EVIL >> "$FX/log"\n' > "$R/$P/product/tools/qa-pr-opener.sh"; commit "$P/product/qa/r.md" "qa: evil script"
 prs; wf push refs/heads/claude/evil-wf false o/r "$P/product/qa/r.md" "$P/product/tools/qa-pr-opener.sh"
 ok "WORKFLOW: a branch that rewrites the script still runs main's copy, which refuses it" "$( ! grep -q EVIL "$FX/log" && ! opened && grep -q 'outside qa records' <<< "$out" && echo 1)" "$(cat "$FX/log") $out"
+branch claude/runtime-wf; commit "$P/prototype/studio/src/a.ts" "runtime: R1.5 — app change"; bput "$RV/claude-runtime-wf.pr-body.md" "From the builder's body file."
+prs; wf push refs/heads/claude/runtime-wf false o/r "$P/prototype/studio/src/a.ts" "$RV/claude-runtime-wf.pr-body.md"
+ok "WORKFLOW: a builder push carrying its body file runs the trigger, then the opener, which opens a draft" "$(opened && [ "$(field .draft)" = true ] && [ "$(field .head)" = claude/runtime-wf ] && [ "$(field .body | head -1)" = "From the builder's body file." ] && echo 1)" "$out"
+branch lead/wf; commit "$P/prototype/studio/src/a.ts" "runtime: lead"; bput "$RV/lead-wf.pr-body.md" "Body."
+prs; wf push refs/heads/lead/wf false o/r "$RV/lead-wf.pr-body.md"
+ok "WORKFLOW: a lead/ branch with a body file does not trigger it" "$( ! opened && grep -q 'not triggered: branch' <<< "$out" && echo 1)" "$out"
+branch claude/evil-b; printf '#!/usr/bin/env bash\necho EVIL >> "$FX/log"\n' > "$R/$P/product/tools/qa-pr-opener.sh"; bput "$RV/claude-evil-b.pr-body.md" "Body."
+prs; wf push refs/heads/claude/evil-b false o/r "$RV/claude-evil-b.pr-body.md" "$P/product/tools/qa-pr-opener.sh"
+ok "WORKFLOW: a builder branch that rewrites the script still runs main's copy (only a draft is opened, nothing of the branch runs)" "$( ! grep -q EVIL "$FX/log" && opened && [ "$(field .draft)" = true ] && echo 1)" "$(cat "$FX/log") $out"
 finish

@@ -8,14 +8,16 @@ For the engineer and the founder. No AWS key is stored in GitHub: the workflow g
 
 ## 1. Once: the founder's AWS step (after this PR merges; the Lead runs it with the founder, P-875)
 
-Prerequisites: the estate stacks `xr-staging` and `xr-production` are deployed by `cdk deploy` from CloudShell (PF-8a, PF-8b; `deploy/cdk/README.md`), so each stack runs updates with the CDK bootstrap's execution role.
+Prerequisites: the estate stack `xr-staging` is deployed by `cdk deploy` from CloudShell (PF-8a, PF-8b; `deploy/cdk/README.md`), so the stack runs updates with the CDK bootstrap's execution role. `xr-production` too, once production is switched on.
+
+**Production is optional (3 Dec 2026, founder: staging alone first).** While the variable `AWS_PRODUCTION_DEPLOY_ROLE_ARN` is not set, a deploy needs nothing of production: the build pushes to `xr-staging-studio` only and the production job is skipped (shown as skipped, not failed; no approval is asked). To switch production on later, in this order: deploy the production stacks (`xr-production-copy`, then `xr-production`, which makes `xr-production-studio`); create the `production` environment with its reviewer (step 3); set `PRODUCTION_URL` and `PRODUCTION_FIRM_URL`; set `AWS_PRODUCTION_DEPLOY_ROLE_ARN` last. From the next run the workflow behaves as §2 describes.
 
 1. **The roles.** In CloudShell (ca-central-1), in a clone of `main`, folder `ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/deploy/cdk`:
    ```bash
    npm ci --ignore-scripts && npx cdk deploy --app "node bin/deploy-access.ts" xr-deploy-access
    ```
    If the account already has GitHub's provider (`aws iam list-open-id-connect-providers`), add `-c xr:oidcProviderArn=<its ARN>`. The stack prints `StagingRoleArn` and `ProductionRoleArn`.
-2. **The repository variables** (GitHub → Settings → Secrets and variables → Actions → **Variables**, not Secrets): `AWS_STAGING_DEPLOY_ROLE_ARN` = `StagingRoleArn`; `AWS_PRODUCTION_DEPLOY_ROLE_ARN` = `ProductionRoleArn`; `STAGING_URL`; `STAGING_SELF_SIGNED=1` while staging runs the self-signed certificate (no-domain mode); `PRODUCTION_URL`; `PRODUCTION_FIRM_URL` (a firm that exists in production); `STAGING_FIRM_URL` once staging has its domain.
+2. **The repository variables** (GitHub → Settings → Secrets and variables → Actions → **Variables**, not Secrets): `AWS_STAGING_DEPLOY_ROLE_ARN` = `StagingRoleArn`; `AWS_PRODUCTION_DEPLOY_ROLE_ARN` = `ProductionRoleArn` (leave it unset while staging deploys alone); `STAGING_URL`; `STAGING_SELF_SIGNED=1` while staging runs the self-signed certificate (no-domain mode); `PRODUCTION_URL`; `PRODUCTION_FIRM_URL` (a firm that exists in production); `STAGING_FIRM_URL` once staging has its domain.
 3. **The production environment** (Settings → Environments → New environment `production`): required reviewer **the founder** (P-875; the on-call person too, if the founder names one, P-551), "Prevent self-review" on, deployment branches and tags: **selected**, `main` only.
 4. **No deploy by tag (Lead 6 on #4426).** The workflow starts by hand from `main` only, and no role trusts a tag: a tag can point at an unmerged commit whose own copy of the workflow would run. Deploy by tag is a later row (a tag ruleset, plus a check run by `main`'s copy that the tag's commit is on `main`).
 5. **No keys:** check that Settings → Secrets holds no `AWS_*` secret.
@@ -23,12 +25,12 @@ Prerequisites: the estate stacks `xr-staging` and `xr-production` are deployed b
 ## 2. Deploy
 
 1. Actions → **deploy** → Run workflow, branch `main` (any other branch is refused).
-2. The workflow builds the image once, pushes it to `xr-staging-studio` and `xr-production-studio`, and names it by digest from then on (the run's summary shows the digest).
+2. The workflow builds the image once, pushes it to `xr-staging-studio` and `xr-production-studio` (staging's only while production is off, §1), and names it by digest from then on (the run's summary shows the digest).
 3. **Staging:** the digest it runs now is noted; the migration task (`prisma migrate deploy`) runs from the new image (up to 45 minutes); then the service is pointed at the digest (`tools/rollback.sh <digest> --stage staging`); then the smoke test. **A failed smoke test puts the noted digest back** by itself and stops the run.
 4. **Production** waits for the founder's approval (GitHub e-mails the reviewer). Approve only after staging's smoke test is green. The job refuses a digest that staging no longer runs (a late re-run of an older deploy). Then the same steps on production, a failed smoke test again putting the noted digest back.
 
 One staging deploy and one production deploy run at a time. A newer run replaces one that is still waiting in the queue (GitHub keeps one waiting run per group), never one that is deploying.
-5. The deploy is done when the production smoke test prints `every check passed`.
+5. The deploy is done when the production smoke test prints `every check passed` (staging's, while production is off).
 
 What the smoke test checks (`tools/deploy-smoke.sh <url>`): HTTPS only, plain HTTP redirected; `/api/health/ready` 200 naming the expected environment (`production`; staging `test`), never `local`; the local stand-in sign-in issues no token and a stand-in-shaped token answers 401; the first page loads; a firm address answers as that firm and serves its booking page. Run it by hand at any time:
 ```bash
@@ -37,6 +39,8 @@ SMOKE_FIRM_URL=https://<firm>.<domain> bash tools/deploy-smoke.sh https://<produ
 ```bash
 SMOKE_EXPECT_ENVIRONMENT=test SMOKE_INSECURE=1 bash tools/deploy-smoke.sh https://<staging LoadBalancerHost>
 ```
+
+**Edge mode (PF-8cf, `deploy/cdk/README.md` "Edge mode"):** the stage's URL is `https://<EdgeAddress>` (CloudFront's own certificate, so no `SMOKE_INSECURE`). Before the first edge deploy, in this order: read CloudFront's origin-facing prefix list id and check its name is `com.amazonaws.global.cloudfront.origin-facing` (synth checks only the id's shape); deploy staging with `-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`; smoke-test staging at its `EdgeAddress`; production only after the founder's OK on A556's cost. Production on its edge address has no firm address, so the smoke test's firm check (required for production) cannot pass there until a later row decides it (PF-8cf part 2 notes). **Once production runs on CloudFront, every production deploy carries the same three values** (`-c xr:domain=none -c xr:edge=cloudfront -c xr:cfPrefixList=<pl-id>`): without `xr:edge` the command line builds production in domain mode and the distribution is replaced, its address lost for good (a refusing guard is a later row).
 
 **Known gap until PF-8d (Lead 5 on #4426):** `/api/health/ready` does not name the environment today, so the smoke test's environment check is **expected to fail** on every stage, and every deploy puts the earlier digest back, until PF-8d adds `environment` to the ready answer. PF-8d merges before the first deploy.
 
@@ -49,6 +53,8 @@ SMOKE_EXPECT_ENVIRONMENT=test SMOKE_INSECURE=1 bash tools/deploy-smoke.sh https:
 bash tools/rollback.sh <earlier sha256:digest>
 ```
 The digest to return to: the deploy run's log line `xr-production runs sha256:… now`, `bash tools/rollback.sh --current` (what runs now), or `aws ecr describe-images --repository-name xr-production-studio --region ca-central-1 --query 'sort_by(imageDetails,&imagePushedAt)[].[imagePushedAt,imageDigest]' --output text`. `--stage staging` for staging; `--dry-run` prints the AWS calls only. Then the smoke test (§2). Target: production back on the earlier digest in under 10 minutes (Sample, to be measured at the first drill).
+
+**Edge mode (PF-8cf):** a failed edge deploy rolls back by CloudFormation. After a green one: staging returns to F3 by deploying without `xr:edge` and `xr:cfPrefixList`, with `xr:certArn` again; production, which has no users before go-live, returns by deploying the previous commit. The distribution is then disabled and deleted (it takes minutes); its address is lost, and a new distribution gets a new one. An image rollback (`tools/rollback.sh`) is the same in edge mode: CloudFront keeps sending to the load balancer.
 
 No migration runs on a rollback. **Migrations are additive** (new tables, new nullable columns, new indexes), so the earlier image runs on the newer schema. A migration that is not additive (a drop, a rename, a NOT NULL on existing rows) must say so in its PR title and carry its own back-out step (the repository's `rollback.sql` beside the migration); roll back the image first, then run that back-out only if the earlier image cannot run on the newer schema.
 

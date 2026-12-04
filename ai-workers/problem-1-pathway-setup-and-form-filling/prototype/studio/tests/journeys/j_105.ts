@@ -14,9 +14,12 @@
 //       (the 7-year floor holds); and the deleters AUD-5 names (PF-21d's erasure, PF-11c's purge) ask AUD-5's check
 //       before deleting. FAILS today: no deleter calls KeepPeriodPort.check (AUD-5 part 2 has no caller; PF-21d,
 //       PF-11c not merged).
-//   W3 (a leaving firm is read-only): a firm whose subscription ended (the hold written to the copy as Stripe's webhook
-//       would: no Stripe key, US$0) signs in on screen; Plan and billing says its data is kept until the day 90 days
-//       after the hold; a write is refused (402, in words) and nothing is stored.
+//   W3 (a leaving firm is on payment hold): a firm whose subscription ended (the hold written to the copy as Stripe's webhook
+//       would: no Stripe key, US$0) signs in on screen; Plan and billing answers 200 and says its data is kept until the
+//       day 90 days after the hold; a write is refused (402, in words) and nothing is stored; a read outside the payment
+//       screens (the Leads list) is refused too (402, "on hold"). Lead 1's ruling on #4616 and #2992 (2 Dec), from SA-02
+//       v2.24 SA-2-6: "staff can log in but only the payment screens and the data download work; all other staff
+//       requests are refused" ("read-only" in SA-02 is about support sessions and the client portal).
 //   W4 (exported): the held firm's Owner can download the firm's data (PF-11's route, open on hold) and the page offers
 //       it (PF-11s). FAILS today: PF-11, PF-11s not merged.
 //   W5 (closed at 90 days, never deleted early): a daily job closes a firm whose 90 days ran out (archived first: PF-11c
@@ -104,7 +107,7 @@ try {
   ok("R1.105 W2 (missing: AUD-5's callers, PF-21d's erasure and PF-11c's purge): deleting a record inside its keep period through the app is refused in words (409, kept until <date>) and the row stays",
     refusedInPeriod && sql(`select count(*) from fo_person where id = '${kept}'`) === "1", { delete: del.status, erasure: erase.status });
 
-  // ------------------------------------------------------------------------------------------ W3: a leaving firm is read-only
+  // ------------------------------------------------------------------------------------------ W3: a leaving firm is on payment hold (SA-2-6)
   // The subscription ended (Stripe's "canceled" → the firm on hold, PF-5 part 2's webhook): written as the webhook writes it.
   sql(`update platform_firm set status = 'PAYMENT_HOLD' where id = '${firmL}'`);
   sql(`insert into module_event (id, firm_id, type, subject_id, payload, occurred_at) values (gen_random_uuid(), '${firmL}', 'firm.payment_hold', '${firmL}', jsonb_build_object('firmId', '${firmL}'::text, 'reason', 'payment needed'), now() - interval '30 days')`);
@@ -121,22 +124,40 @@ try {
   const holdWords = (await p.locator("[data-billing-hold]").innerText().catch(() => "")).replace(/\s+/g, " ");
   const longDay = (d: Date) => [d.toLocaleDateString("en-CA", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }), d.toLocaleDateString("en-CA", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }), d.toISOString().slice(0, 10)];
   const bill = await j("GET", "/api/platform/billing", undefined, tL);
-  ok("R1.105 W3: the leaving firm's Owner signs in on screen and Plan and billing says the firm is on hold and its data is kept until day 90",
-    /kept until/i.test(holdWords) && bill.body?.hold?.deletionDate?.slice(0, 10) === day90.toISOString().slice(0, 10), { holdWords, deletionDate: bill.body?.hold?.deletionDate, day90: longDay(day90) });
+  ok("R1.105 W3: the leaving firm's Owner signs in on screen and Plan and billing (200) says the firm is on hold and its data is kept until day 90",
+    bill.status === 200 && /kept until/i.test(holdWords) && bill.body?.hold?.deletionDate?.slice(0, 10) === day90.toISOString().slice(0, 10), { holdWords, deletionDate: bill.body?.hold?.deletionDate, day90: longDay(day90) });
   await shot(p, "w3-billing-on-hold-1440");
   const leadsBefore = sql(`select count(*) from fo_lead where firm_id = '${firmL}'`);
   const write = await j("POST", "/api/front-office/leads", { requestId: globalThis.crypto.randomUUID(), givenNames: "Client", familyName: "A", email: `client.a.${Date.now()}@example.com`, source: "Phone call (Sample)" }, tL);
   ok("R1.105 W3 fail: a write by the leaving firm is refused (402) in plain words; nothing is stored", write.status === 402 && /on hold/.test(write.body?.detail ?? "") && sql(`select count(*) from fo_lead where firm_id = '${firmL}'`) === leadsBefore, { status: write.status, detail: write.body?.detail });
 
   const read = await j("GET", "/api/front-office/leads", undefined, tL);
-  ok("R1.105 W3 (Conflict: \"read-only\" vs 402 on reads, for Lead B to settle from SA-02; tech lead on #2992): the leaving firm can still read its own records (the Leads list answers 200)", read.status === 200, { status: read.status, detail: read.body?.detail });
+  ok("R1.105 W3 fail: a read outside the payment screens (the Leads list) is refused (402) with the on-hold words (SA-02 SA-2-6; Lead 1 ruling on #4616 and #2992, 2 Dec)", read.status === 402 && /on hold/.test(read.body?.detail ?? ""), { status: read.status, detail: read.body?.detail });
 
   // ------------------------------------------------------------------------------------------ W4: exported
-  const exportRead = await j("GET", "/api/platform/firm-export", undefined, tL);
-  const exportAsk = await j("POST", "/api/platform/firm-export", {}, tL);
+  // PF-11 part 1 (#3411): POST {operationId} (201), the list until READY, then GET :id/download (a zip), all @HoldOpen.
+  // qa F (3 Dec): split into the API half (PF-11 part 1) and the screen half (PF-11s), so each gap reads on its own.
+  const exportAsk = await j("POST", "/api/platform/firm-export", { operationId: globalThis.crypto.randomUUID() }, tL);
+  let ready: { id?: string; state?: string } | undefined;
+  for (let i = 0; i < 30 && [200, 201].includes(exportAsk.status); i++) {
+    const l = await j("GET", "/api/platform/firm-export", undefined, tL);
+    const rows = (Array.isArray(l.body) ? l.body : l.body?.exports ?? l.body?.items ?? []) as { id?: string; state?: string }[];
+    ready = rows.find((r) => r.id === exportAsk.body?.id) ?? rows[0];
+    if (ready?.state === "READY" || ready?.state === "FAILED") break;
+    await wait(1000);
+  }
+  let zipOk = false, zipBytes = 0;
+  if (ready?.state === "READY") {
+    const d = await fetch(`${BASE}/api/platform/firm-export/${ready.id}/download`, { headers: { authorization: `Bearer ${tL}` } });
+    const buf = Buffer.from(await d.arrayBuffer()); zipBytes = buf.length;
+    zipOk = d.status === 200 && /zip/.test(d.headers.get("content-type") ?? "") && buf.subarray(0, 2).toString() === "PK";
+  }
+  ok("R1.105 W4: the leaving firm's Owner requests the firm's data while on hold (201), it becomes READY and downloads as a zip (PF-11 part 1, @HoldOpen)",
+    exportAsk.status === 201 && zipOk, { request: exportAsk.status, state: ready?.state, zipBytes });
+  await p.reload(); await p.locator("[data-billing-summary]").waitFor({ timeout: 30_000 }).catch(() => undefined);
   const downloadOffered = (await p.getByRole("button", { name: /download (your|the firm's) data/i }).count()) + (await p.getByRole("link", { name: /download (your|the firm's) data/i }).count());
-  ok("R1.105 W4 (missing: PF-11 the firm's data download, PF-11s its panel): the leaving firm's Owner can request and download the firm's data while on hold, offered on Plan and billing",
-    [200, 201, 202].includes(exportAsk.status) && downloadOffered > 0, { read: exportRead.status, request: exportAsk.status, downloadOffered });
+  ok("R1.105 W4 (missing: PF-11s, the Download your data panel and Settings → Export): Plan and billing on hold offers the firm's data download on screen",
+    downloadOffered > 0, { downloadOffered });
 
   // ------------------------------------------------------------------------------------------ W5: closed at 90, never early
   const rowsL = () => Number(sql(`select (select count(*) from platform_staff where firm_id = '${firmL}') + (select count(*) from fo_person where firm_id = '${firmL}')`));
@@ -152,7 +173,7 @@ try {
   let sent = "no closing job";
   if (closer.length) { try { sql(`insert into platform_jobs.job (name, data) values ('${closer[0]}', '{}'::jsonb)`); sent = "sent"; } catch (e) { sent = String((e as { stderr?: string }).stderr ?? e).split("\n")[0]; } }
   for (let i = 0; i < 30 && sent === "sent" && sql(`select status from platform_firm where id = '${firmL}'`) !== "DELETED"; i++) await wait(1000);
-  ok("R1.105 W5 (missing: AUD-2's S3 write-once archive (CLOSURE_ARCHIVE unset) and PF-11's full export: until both, PF-11c part 1 (#3195) closes no firm and raises firm_closure_blocked, features/platform-firm-closure.ts:3, closure.ts:84-89): the closing job, run now, closes a firm whose 90 days ran out, its export archived first; the firm reads closed (DELETED)",
+  ok("R1.105 W5 (missing: AUD-2c, the Object Lock bucket (an outside unblock; a copy has CLOSURE_ARCHIVE unset), PF-11 part 2 (case side and client money in the export) and PF-11c part 2 (the purge): until then PF-11c part 1 closes no firm and raises firm_closure_blocked): the closing job, run now, closes a firm whose 90 days ran out, its export archived first; the firm reads closed (DELETED)",
     closer.length > 0 && sql(`select status from platform_firm where id = '${firmL}'`) === "DELETED", { closingJobs: closer, sent, status: sql(`select status from platform_firm where id = '${firmL}'`) });
 
   // ------------------------------------------------------------------------------------------ W6: sizes, axe, errors

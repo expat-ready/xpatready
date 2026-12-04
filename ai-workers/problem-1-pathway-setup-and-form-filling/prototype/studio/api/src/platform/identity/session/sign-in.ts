@@ -1,10 +1,12 @@
 // PF-4bs part 2a (R1.5; concept r3 §2, approved by the tech lead 24 Nov on #3214): our own sign-in page's two doors, behind
-// SignInPort, on the local stand-in (the Cognito adapter is part 2b, on recorded answers). Requirements: AG-1-40 as changed
+// SignInPort: the local stand-in here, the Cognito adapter in cognito-sign-in.ts (part 2b, on recorded answers). Requirements: AG-1-40 as changed
 // by contracts §7 §1.2 (two-step for every staff member, an authenticator app, no SMS, no email code), AG-1-55 (one
 // session: the older one ends), AG-1-10 (first sign-in sets up the app).
 //   POST /api/platform/session/sign-in      {email, password} → {step: "code" | "set-up", attempt, key?, otpauth?}
 //   POST /api/platform/session/sign-in/code {attempt, code}    → {token, tokenType, expiresIn}
-// * Wrong password and unknown person: one answer, 401 SIGN_IN_REFUSED "That email and password don't match."
+// * Wrong password, unknown person and a try over the limit: one answer, 401 SIGN_IN_REFUSED "That didn't work. If you're
+//   sure of your password, wait 15 minutes and try again." (QA-831). A wrong or old code writes sign_in_refused with
+//   reason wrong_code or old_code, never the code (QA-833).
 // * `attempt` is sealed by the secret box (AES-GCM, the owner {platform, "sign-in-attempt"} is the additional data), so the
 //   browser never holds the provider's challenge session and no table is needed (works on either task). It carries the
 //   provider's session, the username, the step, an expiry (15 minutes, the staff client's AuthSessionValidity) and a nonce.
@@ -17,7 +19,8 @@
 //     - per address: 25 refused tries (target 50), then 429: wrong passwords, and codes once their attempt opened and
 //       is still live (a made-up, used or expired attempt is refused before any count);
 //     - per person: 10 wrong codes (target 20), then 429; per attempt: 5 wrong codes, then the attempt ends (M2, review M2).
-//   The address is the last X-Forwarded-For hop (the load balancer's, concept §2: the one trusted hop), else the socket's.
+//   The address is the last X-Forwarded-For hop (the load balancer's, concept §2: the one trusted hop), else the socket's;
+//   behind CloudFront (PLATFORM_EDGE=cloudfront, PF-8cf part 2) the second-to-last, the one CloudFront appended (routes.ts).
 // * Every refusal of the password door answers no sooner than MIN_REFUSAL_MS after it arrived, so a known email and an
 //   unknown one take the same time (review M1, break M1); a refusal line is written only below the limits (m2).
 // * The password is never logged, stored or echoed (the test scans everything the process prints).
@@ -41,14 +44,15 @@ export const SIGN_IN_BOX = Symbol("SIGN_IN_BOX");
 /** The staff member an email names (read by the door through platform_staff_of_email, as their firm). */
 export type Person = { staffId: string; firmId: string; firmKey: string; active: boolean; locked: boolean };
 export type Step = "code" | "set-up";
-export type PasswordAnswer = { ok: true; step: Step; session: string; username: string; key?: string } | { ok: false };
-export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn?: number } | { ok: false; why: "code" | "expired" };
+export type PasswordAnswer = { ok: true; step: Step; session: string; username: string; key?: string } | { ok: false; why?: "challenge" };
+export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn?: number } | { ok: false; why: "code" | "old-code" | "expired" };   // old-code: a code already used, or from an earlier window (QA-833)
 
 /** The provider's side of sign-in. Cognito (part 2b): AdminInitiateAuth (ADMIN_USER_PASSWORD_AUTH), then
  *  AdminRespondToAuthChallenge (SOFTWARE_TOKEN_MFA, or MFA_SETUP after AssociateSoftwareToken). */
 export interface SignInPort {
   readonly via: "local" | "cognito";
-  password(email: string, password: string, person: Person | null): Promise<PasswordAnswer>;
+  /** `from`: the caller's address (Cognito: ContextData.IpAddress). */
+  password(email: string, password: string, person: Person | null, from?: string): Promise<PasswordAnswer>;
   code(a: { session: string; username: string; step: Step }, code: string): Promise<CodeAnswer>;
 }
 
@@ -96,7 +100,12 @@ export class LocalSignIn implements SignInPort {
   async code(a: { username: string; step: Step }, code: string): Promise<CodeAnswer> {
     const s = this.secretOf(a.username), at = Math.floor(this.now() / 30_000), last = this.used.get(a.username) ?? -1;
     const hit = [at - 1, at, at + 1].find((t) => t > last && sameText(totp(s, t), code));
-    if (hit === undefined) return { ok: false, why: "code" };
+    if (hit === undefined) {
+      // QA-833: a code from the next step back through an attempt's whole life (15 minutes, 30 steps), an accepted code
+      // replayed included, is "old", not wrong (only the reason differs; PR #4754 Copilot: a replay after 10 steps).
+      const old = Array.from({ length: ATTEMPT_MS / 30_000 + 2 }, (_, i) => at + 1 - i).some((t) => sameText(totp(s, t), code));
+      return { ok: false, why: old ? "old-code" : "code" };
+    }
     this.used.set(a.username, hit);
     if (a.step === "set-up") this.enrolled.add(a.username);
     return { ok: true, username: a.username };
@@ -127,18 +136,23 @@ export class Tries {
 }
 
 export const ATTEMPT_MS = 15 * 60_000, WINDOW_MS = 15 * 60_000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const LIMITS = { emailAddress: 5, email: 25, address: 25, codesPerPerson: 10, codesPerAttempt: 5 } as const;
 /** The least time a refused password answer takes (Sample), measured on the real clock, not the test clock. */
 export const MIN_REFUSAL_MS = 250;
 const settle = async (since: number) => { const left = MIN_REFUSAL_MS - (performance.now() - since); if (left > 0) await new Promise((r) => setTimeout(r, left)); };
 /** The attempt's owner in the secret box: the platform itself (the nil uuid stands for "no firm"), its own purpose. */
 const OWNER = { firmId: "00000000-0000-0000-0000-000000000000", purpose: "sign-in-attempt" } as const;
-const ATTEMPT_MAX = 2000;
+/** Cognito's Session may be 2,048 characters (API reference, Session maximum length); sealed with the username (up to 128),
+ *  step, staff id, expiry and nonce it stays under about 3,110 (review r1 #2, measured in review r2). */
+const ATTEMPT_MAX = 3400;
 /** A missing field or a wrong type is 422 naming it (PF-28, the one input rule); an empty password is the door's own 401. */
 export const SignInInput = strict({ email: z.string().max(320), password: z.string().max(1000) });
 export const CodeInput = strict({ attempt: z.string().max(ATTEMPT_MAX), code: z.string().max(20) });
 export const SIGN_IN_WORDS = {
-  refused: "That email and password don't match.",
+  // QA-831 (Lead 6 on #4738, OWASP Authentication Cheat Sheet: generic responses): one answer for an unknown email, a wrong
+  // password and a try over the limit, so a guesser learns nothing and a person is never told their right password is wrong.
+  refused: "That didn't work. If you're sure of your password, wait 15 minutes and try again.",
   code: "That code didn't work. Check the code in your authenticator app and try again.",
   expired: "That took too long. Start again.",
   slow: "Too many sign-in tries from here. Wait 15 minutes and try again.",
@@ -147,6 +161,8 @@ export const SIGN_IN_WORDS = {
 } as const;
 const refused = () => unauthorized(SIGN_IN_WORDS.refused, "SIGN_IN_REFUSED");
 const slow = (detail: string) => problem(429, "Too many tries", detail, { code: "TOO_MANY_TRIES" });
+/** A provider error thrown before Cognito checked the password or code: busy (a throttle), or this server's access refused. */
+const notChecked = (e: unknown) => { const c = (e as { getResponse?: () => { code?: unknown } })?.getResponse?.()?.code; return c === "SIGN_IN_PROVIDER_BUSY" || c === "SIGN_IN_NOT_SET_UP"; };
 const expired = () => unauthorized(SIGN_IN_WORDS.expired, "ATTEMPT_EXPIRED");
 
 @Injectable()
@@ -163,7 +179,7 @@ export class SignInDoor {
   /** The doors' own gate first, whatever the body (as the local door's, check_forms_qa53 DOORS): the provider side is set up
    *  and a sealing key is held, else 503 SIGN_IN_NOT_SET_UP. */
   private sealer() {
-    if (this.port instanceof NotSetUpSignIn) return problem(503, "Sign-in not set up", NOT_SET_UP_WORDS, { code: "SIGN_IN_NOT_SET_UP" });
+    if (this.port instanceof NotSetUpSignIn || (this.port as { ready?: boolean }).ready === false) return problem(503, "Sign-in not set up", NOT_SET_UP_WORDS, { code: "SIGN_IN_NOT_SET_UP" });
     return this.box ?? problem(503, "Sign-in not set up", "Sign-in is not set up on this server yet (no sealing key).", { code: "SIGN_IN_NOT_SET_UP" });
   }
 
@@ -176,8 +192,30 @@ export class SignInDoor {
     if (!s || s.firm.status === "DELETED") return null;
     return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" };
   }
+  /** The person an attempt was opened for (its staff id), read as their firm, or null (QA-833's line on a wrong code). */
+  private async personOf(staffId: string | null | undefined): Promise<Person | null> {
+    if (!staffId || !UUID_RE.test(staffId)) return null;
+    const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
+    if (!firmId) return null;
+    const s = await withFirm(firmId, () => this.db.platformStaff.findFirst({ where: { id: staffId, firmId }, select: { status: true, firm: { select: { key: true, status: true } } } }));
+    return s ? { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" } : null;
+  }
   private async refusedLine(p: Person, why: string) {
     await withFirm(p.firmId, () => this.db.$transaction((tx) => auditStaff(tx, { firmId: p.firmId, firmKey: p.firmKey, actor: actorWord(p.staffId), action: "platform.staff.sign_in_refused", entityKey: p.staffId, summary: `a sign-in was refused (${why})`, detail: { staffId: p.staffId, why }, before: null, after: null })));
+  }
+
+  /** Whether the provider token's subject is the staff member the password door looked up (break m2): true, or the person
+   *  looked up (for the refusal line, review r2 nit), or null when there is none. */
+  private async samePerson(staffId: string | null | undefined, token: string): Promise<true | Person | null> {
+    let sub: unknown;
+    try { sub = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"))?.sub; } catch { sub = null; }
+    if (!staffId) return null;
+    const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
+    if (!firmId) return null;
+    const s = await withFirm(firmId, () => this.db.platformStaff.findFirst({ where: { id: staffId, firmId }, select: { identitySubject: true, status: true, firm: { select: { key: true, status: true } } } }));
+    if (!s) return null;
+    if (typeof sub === "string" && !!s.identitySubject && s.identitySubject.toLowerCase() === sub.toLowerCase()) return true;
+    return { staffId, firmId, firmKey: s.firm.key, active: s.status === "ACTIVE", locked: s.firm.status === "SECURITY_LOCK" };
   }
 
   async password(input: unknown, address: string) {
@@ -190,14 +228,20 @@ export class SignInDoor {
     if (!password) return refuse(null, null);
     const p = await this.person(email);
     if (limited) return refuse(null, null);   // over a limit: the provider is not asked, and no line (m2)
-    const a = await this.port.password(email, password, p);
-    if (!a.ok) return refuse(p, "wrong password");
+    let a: PasswordAnswer;
+    // break M1: Cognito refusing before it checked anything (busy, or this server's access refused) is not a wrong password:
+    // the person's tries are given back, so an outage never locks them out. The address's try stays counted (review r2:
+    // one caller cannot keep a throttle going), and so does every try after a timeout or an odd answer, which Cognito may
+    // already have checked (break r2 n1).
+    try { a = await this.port.password(email, password, p, address); }
+    catch (e) { if (notChecked(e)) { this.byEmailAddress.give(pair); this.byEmail.give(email); } throw e; }
+    if (!a.ok) return refuse(p, a.why === "challenge" ? "challenge not supported" : "wrong password");
     // Not active is a refusal (break r4 m1): its tries stay counted, so over a limit it is the same 401 with no line.
     if (p && !p.active) { await this.refusedLine(p, "not active"); return unauthorized(SIGN_IN_WORDS.inactive, "STAFF_NOT_ACTIVE"); }
     // PF-27 (SA-2-34): a locked firm's staff, said only after the right password; counted like any refusal (the reason is never said).
     if (p?.locked) { await this.refusedLine(p, "firm locked"); return problem(401, "Account locked", FIRM_LOCKED, { code: "FIRM_LOCKED" }); }
     this.byAddress.give(address); this.byEmailAddress.give(pair); this.byEmail.give(email);
-    const attempt = box.seal(OWNER, JSON.stringify({ s: a.session, u: a.username, st: a.step, x: now + ATTEMPT_MS, n: randomBytes(16).toString("base64url") }));
+    const attempt = box.seal(OWNER, JSON.stringify({ s: a.session, u: a.username, p: p?.staffId ?? null, st: a.step, x: now + ATTEMPT_MS, n: randomBytes(16).toString("base64url") }));
     if (attempt.length > ATTEMPT_MAX) problem(502, "Sign-in failed", "The sign-in service answered in a way we cannot use. Try again.", { code: "SIGN_IN_PROVIDER_ERROR" });
     return a.step === "set-up"
       ? { step: a.step, attempt, key: a.key, otpauth: `otpauth://totp/ExpatReady:${encodeURIComponent(email)}?secret=${a.key}&issuer=ExpatReady&algorithm=SHA1&digits=6&period=30`, words: "Install an authenticator app, add this key to it, then type the 6-digit code it shows." }
@@ -206,7 +250,7 @@ export class SignInDoor {
 
   async code(input: unknown, address = "unknown") {
     const box = this.sealer(), body = parseInput(CodeInput, input), now = this.clock.now();
-    let a: { s: string; u: string; st: "code" | "set-up"; x: number; n: string };
+    let a: { s: string; u: string; p?: string | null; st: "code" | "set-up"; x: number; n: string };
     try { a = JSON.parse(box.open(OWNER, body.attempt)); } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return refused(); throw e; }
     if (typeof a?.s !== "string" || typeof a.u !== "string" || (a.st !== "code" && a.st !== "set-up") || typeof a.x !== "number" || typeof a.n !== "string") return refused();
     for (const m of [this.usedNonces, this.wrongCodes] as Map<string, number | { x: number }>[]) for (const [n, v] of m) if ((typeof v === "number" ? v : v.x) <= now) m.delete(n);
@@ -218,21 +262,33 @@ export class SignInDoor {
     if (!this.codesByPerson.take(a.u, now)) { this.byAddress.give(address); return slow(SIGN_IN_WORDS.codes); }
     tries.n++; this.wrongCodes.set(a.n, tries);
     const code = body.code;
-    const r = /^\d{6}$/.test(code) ? await this.port.code({ session: a.s, username: a.u, step: a.st }, code) : { ok: false as const, why: "code" as const };
+    let r: CodeAnswer;
+    // break M1, review r2, break r2 n1: as on the password door, only a try Cognito refused before checking is given back,
+    // per attempt and per person; the address's stays counted.
+    try { r = /^\d{6}$/.test(code) ? await this.port.code({ session: a.s, username: a.u, step: a.st }, code) : { ok: false as const, why: "code" as const }; }
+    catch (e) { if (notChecked(e)) { tries.n--; this.codesByPerson.give(a.u); } throw e; }
     if (!r.ok) {
       if (r.why === "expired") return expired();
+      // QA-833 (Lead 6 on #4738): a wrong or old code writes one refusal line, as a wrong password does; never the code itself.
+      const who = await this.personOf(a.p);
+      if (who) await this.refusedLine(who, r.why === "old-code" ? "old_code" : "wrong_code");
       if (tries.n >= LIMITS.codesPerAttempt) { this.usedNonces.set(a.n, a.x); return expired(); }
       return problem(401, "Code not accepted", SIGN_IN_WORDS.code, { code: "CODE_REFUSED" });
     }
     if (this.usedNonces.has(a.n)) return expired();   // a parallel try on this attempt signed in first
     this.usedNonces.set(a.n, a.x); this.byAddress.give(address); this.codesByPerson.give(a.u);
-    if (r.token) return { token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 };   // Cognito (part 2b): our authenticate records it on the first call
+    // Cognito (part 2b): our authenticate runs before answering (concept §2 door 2): the guard's checks on the new token, the
+    // sign-in recorded, the older session ended, one audit line. A refusal there (not a staff member, not active, firm locked)
+    // is the answer, and no token leaves.
+    // break m2: the token's person must be the one the email named at the password door, checked before authenticate records anything.
+    if (r.token) { const same = await this.samePerson(a.p, r.token); if (same !== true) { if (same) await this.refusedLine(same, "not the person the email named"); return refused(); } }
+    if (r.token) { await this.id.authenticate(r.token); return { token: r.token, tokenType: "Bearer", expiresIn: r.expiresIn ?? 3600 }; }
     return this.id.localSessionAfterCode(r.username);
   }
 }
 
-/** Until part 2b (the Cognito adapter on recorded answers): every sign-in on a server not on the stand-in answers 503. */
-const NOT_SET_UP_WORDS = "Signing in with a password on this server comes with the next change (PF-4bs part 2b).";
+/** A server with no sign-in set up (no Cognito pool and app client, and not the local stand-in): every sign-in answers 503. */
+const NOT_SET_UP_WORDS = "Staff sign-in is not set up on this server (no Cognito pool or app client is configured).";
 export class NotSetUpSignIn implements SignInPort {
   readonly via = "cognito" as const;
   async password(): Promise<PasswordAnswer> { return problem(503, "Sign-in not set up", NOT_SET_UP_WORDS, { code: "SIGN_IN_NOT_SET_UP" }); }
