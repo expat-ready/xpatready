@@ -88,3 +88,56 @@ Not repeated here: `review.md` Q-a (case-wide notes), Q-c (a spouse on another c
 Q-d (filing artefacts).
 
 Breaker: Block 747ab7d91112da505f1ef8bae173d23c5998ae05 (findings 1 and 2 remain at e8fd5b2035)
+
+## Round 2 (870d462edb06fc2461835d00011e9c672daad424)
+Detached worktree in the scratchpad, scratch database on 127.0.0.1:54329, never :4400. Harness: round 1's blocks A-D plus new blocks G
+(client rule) and H (join link): `/tmp/claude-0/s/241310379918/scratchpad/breaker/break_r134_r2.mts`. The shipped `check_csx1_export`
+(11/11) and `check_pf26_services_money_export` (19/19) are green at 870d462.
+
+**Round-1 re-runs:** A (finding 1, Make principal) HELD: the client's own answer, passport, filing and APPROVED decision, none of the
+spouse's. B (finding 3) HELD. C (finding 2) HELD: the payout holds only its own fields, no `balanceAfterMinor`/`seq`. D (finding 4) HELD.
+H (finding 6) HELD: an upcoming VIDEO booking's link with `?pwd=` is gone; only provider and ids remain.
+
+### R2-1. Minor: one client pick shared across all the person's cases lets a stray `filing_change` row pull in another case's spouse
+- **Where:** `api/src/case-export/exporter.ts:54-57`. `clientOf` is one `Set` of subject ids built per case, then matched against the people
+  of *every* case (`people.filter((p) => clientOf.has(p.subjectId))`), not per case.
+- **Attempt (G5b):** the person has cases X and Y. A `make_principal` row on case X whose `other_subject_id` is the spouse on case Y.
+- **Expected:** no spouse data. At worst case X's own rows are missing.
+- **Actual:** `answers: ["SpouseG5y medical answer", "OwnG5y answer"]`, `filings: ["A-OwnG5y", "A-SpouseG5y"]`: the spouse on case Y is
+  exported as the client. Case X's own answer is also gone (same as G5c below).
+- **Reach:** the app's only writer (`api/src/filing-changes.ts` `change`, via `applyChange`) always takes `other` from the same case's
+  principal. The database does not hold it: `filing_change.subject_id`/`other_subject_id` have no foreign key and no check that they
+  belong to `case_id` (migration `20261108020000_c613_filing_change`). So this needs a bad row (import, manual fix, future writer).
+  Severity is Minor because of that, but the result is a rule 3 leak, not a missing row. Matching on (case, subject) would contain it.
+- **G5c (same cause, fails safe):** a `make_principal` row on the stranger's case Z naming another client's subjects. Z's own client loses
+  their answers on Z (`hasOwn: false`), and nothing foreign comes in. The runtime would also name the wrong client there.
+
+### R2-2. Minor: the exporter's "first Make principal" is not the runtime's when two swaps share a millisecond
+- **Where:** `engine/runtime/filing-changes.ts:28` sorts by the ISO string (millisecond precision), and the read at `exporter.ts:53` has
+  no `orderBy`. The runtime reads `orderBy: [{ changedAt: "asc" }, { id: "asc" }], take: 1` (`api/src/runtime.ts:97`): microseconds, then id.
+- **Attempt (G2b):** two `make_principal` rows with the same `changed_at`: the lower id names the client as the former principal, and the
+  higher id (inserted first) names the spouse.
+- **Expected:** the same client as the runtime (the client).
+- **Actual:** `answers: ["SpouseG2b medical answer"]`, `filings: ["A-SpouseG2b"]`, while the runtime's pick is the client. G2 (0.8 ms
+  apart, the same millisecond) HELD, but only because the planner used the `(case_id, changed_at)` index. That depends on the plan, not
+  on the code.
+- **Reach:** not through the app today. `changed_at` is the transaction's `now()`, and a second swap on the same case waits on
+  `FOR NO KEY UPDATE`, then gets 409 (roles changed). So two rows cannot tie. Minor: two readers of one rule with different tie-breaks.
+
+### What held in round 2
+- **G1 swap, then swap back** and **G1b three swaps** (spouse ends as principal): the client's own data only, and it matches the runtime's pick.
+- **G3 swap, then the former principal's filing removed** (Remove filing: `applies` false plus a `remove_filing` row): the client's data is
+  still exported. The removal row has no `other`, so it is ignored.
+- **G3b swap, then the new principal's participant row gone:** the client's own data. **G3c the client's own row gone:** the case is
+  listed with no subject data, and the spouse does not take the client's place.
+- **G4 a case with no principal and no swap:** the case is in the package, with no answers and no spouse data. It still builds.
+- **G4b two principals** (triggers off; the deferred one-principal trigger refuses it live): the client's data, not the spouse's.
+- **G5a a `make_principal` row on another client's case naming this case's people:** ignored. The read is scoped to the person's cases.
+
+Findings 5 (company retainer) and 7 (size limit) are with the Lead as questions, so they are not re-judged here.
+
+While I worked the branch moved to `703f42f991`. It is type-only (`"PRINCIPAL" as const`, services.ts:41) plus the PR body,
+so the results above stand.
+
+Breaker round 2: no Blocker or Major left. R2-1 and R2-2 are Minor: both need a `filing_change` row the app cannot write today.
+Verdict: Approve
