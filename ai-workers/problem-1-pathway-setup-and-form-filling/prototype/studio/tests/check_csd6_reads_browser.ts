@@ -25,7 +25,7 @@ const DBNAME = DBNAME0, BASE = `http://127.0.0.1:${PORT}`, STUDIO = join(import.
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CS-D6", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 process.argv[2] = String(PORT); process.argv[3] = DBNAME;
-const { FAMILY, OFFICER, call, ok, openCase, rec, sql } = await import("../acceptance/lib/m3.ts");
+const { FAMILY, OFFICER, call, ok, openCase, rec, sql, untilClean } = await import("../acceptance/lib/m3.ts");
 
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 const vvOf = () => sql("select id from combination where combination_key='vv.single'") || null;
@@ -76,6 +76,8 @@ try {
   await page.waitForFunction((id) => document.activeElement?.closest(`[data-line="${id}"]`)?.contains(document.activeElement) && document.activeElement?.hasAttribute("data-line-menu"), first!.id, { timeout: 10_000 });
   const doc = (await lines()).find((l) => l.id === first!.id)!.documents.find((d) => d.current)!;
   ok("CS-D6 W1: the case officer uploads a PDF on the line: Received, one current file", !!doc?.id, doc);
+  // CS-D1 part 3: a file on the upload rail is read only once the virus check has passed it; the page is opened again to show it.
+  ok("CS-D6 W1: the uploaded file passes the virus check (CLEAN) before it is read", (await untilClean(doc.id)) === "CLEAN"); await open();
   await details();
   ok("CS-D6 W1: File details shows the staff sign-in inline before any staff call", await dialog.locator("[data-sign-in-card]").isVisible());
   await signIn(page, "user-o@sample-firm.example.com");

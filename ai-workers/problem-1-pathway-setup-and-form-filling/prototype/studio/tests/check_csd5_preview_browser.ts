@@ -36,7 +36,7 @@ const BASE = `http://127.0.0.1:${PORT}`, STUDIO = join(import.meta.dirname, ".."
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "CS-D5", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 process.argv[2] = String(PORT); process.argv[3] = DBNAME;
-const { FAMILY, OFFICER, call, ok, openCase, rec, sql, signInStaff } = await import("../acceptance/lib/m3.ts");
+const { FAMILY, OFFICER, call, ok, openCase, rec, sql, signInStaff, untilClean } = await import("../acceptance/lib/m3.ts");
 const { upload } = await import("../acceptance/lib/fixtures.ts");
 
 // ------------------------------------------------------------------------------------------------ Sample PDFs
@@ -129,6 +129,8 @@ try {
   await row(L1).locator("[data-line-busy]").waitFor({ state: "detached", timeout: 30_000 });
   await page.waitForFunction((id) => document.activeElement?.closest(`[data-line="${id}"]`) && document.activeElement?.hasAttribute("data-line-menu"), L1.id, { timeout: 10_000 });
   const d1 = (await lines()).find((l) => l.id === L1.id)!.documents.find((d) => d.current)!.id, sha1 = stored(d1);
+  // CS-D1 part 3: a file on the upload rail is read only once the virus check has passed it; the page is opened again to show it.
+  ok("CS-D5 BR-1: the uploaded file passes the virus check (CLEAN) before it is opened", (await untilClean(d1)) === "CLEAN"); await go();
   const before = previewed(d1);
   await openFile(d1); await ready();
   ok("CS-D5 BR-1 pass: the stored PDF opens from its name on the line: page 1 of 3 drawn", (await page.locator("[data-preview-page]").textContent()) === "Page 1 of 3");

@@ -20,6 +20,13 @@ export const call = async (method: string, path: string, body?: unknown, actor: 
 /** SQL that fails (a table not built yet) answers null, never throws. */
 export const sql = (q: string): string | null => { try { return base.sql(q); } catch { return null; } };
 export const rec = recorder();
+/** CS-D1 part 3: a file that came up the upload rail is served only once the virus check has passed it (PF-F3): waits until
+ *  the case document's file is CLEAN (or QUARANTINED, or the wait ends), and answers its scan state. */
+export async function untilClean(documentId: string, ms = 60_000): Promise<string | null> {
+  const state = () => sql(`select f.scan_state from plat_file f join case_document d on d.storage_key = f.key where d.id = '${documentId.replace(/'/g, "")}'`);
+  for (const end = Date.now() + ms; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) { const s = state(); if (s === "CLEAN" || s === "QUARANTINED") return s; }
+  return state();
+}
 /** CS-D1 part 3: a checklist line's upload goes on the platform's upload rail, which takes the firm staff sign-in (the copy
  *  started with PLATFORM_IDENTITY=local). Signs `actor` (a Sample firm staff member) in for every page of `ctx`, as the
  *  sign-in card would; answers whether it could (false: the line's upload will ask for the sign-in instead). */
