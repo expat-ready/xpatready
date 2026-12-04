@@ -1,0 +1,18 @@
+Reviewer: Changes 38a61af8341b4bad553c1f669b23b61596d688c1
+Round-1 answers (screens/PF-119/review.md; break-report.md, the breaker's Changes), all fixed in 738c40860d, check_pf119_integrations 32/0:
+* Review I1 / breaker M1, m2, m3: each check now reads the bound adapter's own not-ready reason, from main's own rules (`features/platform-integrations.ts` notReadyOf): SES without a sender (Not working), Stripe without its webhook secret (runtimeBillingPorts.notReady) or the Connect secret (makeCardRail.notReady), a Cognito pool without an app client (CognitoIdentity.ready) or with two-step off (as cognito.ts:43 refuses), live AI without its key file (existence only, never read). Fail cases for each; mutation: the email gate removed → 30/2.
+* Review I1 (AI) / breaker m4: only a provider-side reason (main's launcherReason codes: usage limit, busy, timeout, spend cap, live off) turns the AI line red, in fixed words; a run that stopped on its content leaves it Working. BLOCKED counts.
+* Review I2 / breaker M2: a row older than 15 minutes (Sample: three missed runs) reads Not working, "out of date: the checks have stopped", with what to do; "Not checked yet" turns Not working past the same age. The jobs line carries SA-08 §3.2's Waiting and Failed counts (pg-boss 12's getQueues; a new PgBossJobs.counts). Mutation: the age rule off → 30/2.
+* Review I3: the key is `system/integration:view` (SA-08 v2.13 §10 line 759) in the migration, rollback, route, tests and records.
+* Review I4 / breaker m5, n1: realProbes keep only the error's name and HTTP status (plainError, as PF-23's SES adapter); redact() also hides ARNs, IP addresses, Bearer/Basic tokens, password=/token= pairs, short JWTs, hex tokens of 20+, Stripe object ids, paths and %40 emails, strips zero-width and bidi characters (so a key stays one word) and cuts by character.
+* Breaker m1: redact() scans the first 600 characters only: 10,000 characters of "a@" now take under 0.5 s (fail case).
+* Breaker m6: rollback.sql removes the check job's pg-boss schedule (other schedules kept; fail case).
+* Breaker m7: each row is stamped with its check's start time and never overwritten by an older run (fail case).
+* Breaker n2: one row that cannot be written no longer stops the others (fail case).
+* Review n1 / breaker n3: each probe has an abort signal (4 s) and its AWS client is destroyed after.
+* Review n2 (aud3's exact list): not changed, reason: as the PR body says, PF-117's open PR edits that line; the Lead may add it after both merge.
+* Review n3 / breaker n5 (rules restated): the readiness now comes from main's own functions; the files rule still reads PLATFORM_FILES as files/choose.ts does: a small copy, left with this reason.
+* Breaker n4 (HeadBucket is billed, about US$0.004 a month; a SES sandbox account reads Working): the billing is in the questions below; the sandbox is now a fact on the email line (productionAccess), not a red line.
+* Pre-existing (SES sender, BoldSign never bound): named in the PR body, not changed here.
+
+Question for the tech lead: (1) HeadBucket is a billed S3 request (under US$0.01 a month): accepted as US$0? (2) The deploy role needs ses:GetAccount and s3:ListBucket or those lines read Not working. (3) The audit archive and SA-08 §3.2's mailbox, WhatsApp and invoice-copy lines are not listed (no adapter on main).
