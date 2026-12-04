@@ -2,7 +2,7 @@
 
 **Run.** Cloud qa, Opus 5.5 medium (P-788), for Lead 9. Main **df6bc0902**. Live AI off, US$0 (P-175). Each journey ran through `tests/journeys/walk.mjs` on its own fresh isolated copy (`isolated.sh`, never :4400). Per-step lines are in `2026-12-03-after-merge-qaJ/`. The recorded walks on GitHub are the runs that `walks.yml` started on each PR's merge to main; their artifacts cannot be downloaded from this cloud copy (blocked by the proxy), so the tallies come from the job logs.
 
-**Verdict.** R1.61 moves to **Works** (step 1, after #4798 merged). Otherwise no row moves to Works, and no row regressed. Every row in this list except R1.6 has a part still missing, so none can be scored (P-606). R1.6 stays held on QA-820. **Four bugs closed:** QA-819, QA-831, QA-833 and QA-836. **No new bugs.**
+**Verdict.** R1.61 moves to **Works** (step 1, after #4798 merged). No other row moves to Works, and no row regressed. Every other row in this list except R1.6 still has a part missing, so none of them can be scored (P-606). R1.6 stays held on QA-820. **Four bugs closed:** QA-819, QA-831, QA-833 and QA-836. **No new bugs.**
 
 ## Rows (in the order asked)
 
@@ -18,7 +18,7 @@
 | R1.113 | #4740 PF-113 part 1b | ci 47061866566 check_pf113_maintenance 36/36 | Partial (was Not built) | PF-113 part 2 (screens) |
 | R1.115 | #4744 PF-115 part 1 | ci 47090972126 check_pf115_registry 26/26 | Partial (was Not built) | PF-115 part 2 (screens) |
 | R1.1 | PF-8c, PF-8cf part 2 (#4758) | deploy 47123775939: staging green, smoke 7 PASS 1 SKIP | Partial | signed-in smoke step (R1.5 chain), cloud reads committed, production deploy |
-| R1.6 | — (no QA-820 test-fix PR open) | local j_6 48 PASS then crash at W1 step 2 | held (QA-820) | the test fix |
+| R1.6 | #4840 (QA-820 test fix, merged 19059c68c) | walks 47154866084 j_6 63/63 (19059c68c); local 63/63 twice on 44ad507fb | **Works, still held** for the P-339 run on main's head; QA-820 closed | — |
 | R1.60 | — (FO-7s3r part 1 #4804 open, part 2 no PR) | local j_60 22/23 (W4) | Partial | FO-7s3r (QA-835) |
 
 ## What works (new since qa's last verdicts)
@@ -29,9 +29,9 @@
 * **R1.113 and R1.115:** both work through the API only (see the ci counts above). They have no screen yet, so their clauses stay `not`.
 
 ## Bugs
-0 Blocker · 0 Critical · 0 Major new · 0 Minor new. **Closed:** QA-819 (Major), QA-831 (Major), QA-833 (Minor), moved to `history/qa-bugs-closed-2026-12-03-qaJ.md`. Still open on these rows: QA-820, QA-832, QA-835, QA-836 and QA-643.
+0 Blocker · 0 Critical · 0 Major new · 0 Minor new. **Closed:** QA-819 (Major), QA-831 (Major), QA-833 (Minor), QA-836 (Major), moved to `history/qa-bugs-closed-2026-12-03-qaJ.md`. Still open on these rows: QA-820, QA-832, QA-835 and QA-643.
 
-**qa's own check corrected:** `tests/qa/check_qa_r1_5_signin_walk.ts` W5 still expected separate "too many tries" words after the door's first refusal. Lead 6's ruling on #4738, built by #4754, is one neutral answer for every refused password, and our decision applies (P-70). The check now expects the ruled words on all six tries: 23/24 before the change, 24/24 twice after.
+**qa's own check corrected:** `tests/qa/check_qa_r1_5_signin_walk.ts` W5 still expected separate "too many tries" words after the door's first refusal. Lead 6's ruling on #4738, built by #4754, is one neutral answer for every refused password, and our decision applies (P-70). The check now expects the ruled words on all six tries: 23/24 before the change, 24/24 twice after. Copilot on #4842: the right password while slowed now must show the same neutral words too (it accepted any text).
 
 **Housekeeping:** the j_64 walk rewrites the committed screenshots in `screens/CS-D1u/` when it runs locally. They were restored here, not committed.
 
@@ -50,3 +50,16 @@
 
 ## Suggestions
 * *Later · Scaffolding:* make `tests/journeys/j_64.ts` write its screenshots under `var/`, not `screens/CS-D1u/`, so a local walk leaves the tree clean.
+
+## Step 3 (4 Dec ~05:3x IST, main 44ad507fb)
+* **R1.6 Works, still held (corrected after Copilot on #4855):** #4840 merged; j_6 63/63 on GitHub on its merge 19059c68c (walks 47154866084) and 63/63 twice locally on the head 44ad507fb. P-339 needs the GitHub run on main's head, so the hold stays until walks.yml runs j_6 on main (a Lead's dispatch). QA-820 closed; the `qa/REGRESSION-HELD.md` line now names only that run.
+* **R1.64:** #4841 (CS-D1 part 3) still open; re-walk when it merges. **R1.60:** FO-7s3r part 2 not merged.
+
+## Step 4 (4 Dec ~06:xx IST, main 44ad507fb; Lead 12's ask via the Founder desk)
+| Row | Proof walk (twice, fresh copies) | Result | Still missing (no PR open or merged) |
+|---|---|---|---|
+| R1.58 | j_58 24/24 twice | Partial, unchanged | FO-7s3b part 2 (To move), part 3, FO-7m |
+| R1.34 | qa_r175_r134_probe 19/19 twice (export still 503 by design) | Partial, unchanged | PF-26s, CS-X1, two exporters (QA-838) |
+| R1.107 | j_107 22/23 twice (W5 fails) | Partial, unchanged | FO-15a, FO-15b, AS-2c, AS-2cs |
+
+**Question for the tech lead:** the ask said R1.58 and R1.34 "need only a proof walk". On main 44ad507fb none of their missing parts has merged, and no PR for them is open, so neither row can be scored (P-606). Is a part merged somewhere I haven't seen, or should these rows wait for their parts?
