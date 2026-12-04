@@ -82,8 +82,15 @@ try {
       doc(meSub, `${m} clean.pdf`, "CLEAN", "passport"); doc(meSub, `${m} infected.pdf`, "QUARANTINED", "birth_certificate"); doc(spSub, `${spouse} passport.pdf`, "CLEAN", "passport");
       seed("task", `insert into case_task (id, firm_id, workspace_id, case_id, kind, words, state, created_by, stage_id) values (gen_random_uuid(), '${firm}', '${W}', '${c}', 'after_filing_change', '${m} task', 'open', 'seed:csx1', '${stage}')`);
       seed("note", `insert into case_note (firm_id, workspace_id, case_id, note_key, version, text, author, by_actor) values ('${firm}', '${W}', '${c}', gen_random_uuid(), 1, '${m} note', 'staff:seed', 'staff:seed')`);
-      seed("filing", `insert into filing (id, firm_id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, application_number, stage_id) values (gen_random_uuid(), '${firm}', '${W}', '${c}', gen_random_uuid(), '${meSub}', 'csx1.sample', 'files_own', '${m.slice(0, 30)}', '${stage}')`);
-      seed("spouse filing", `insert into filing (id, firm_id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, application_number, stage_id) values (gen_random_uuid(), '${firm}', '${W}', '${c}', gen_random_uuid(), '${spSub}', 'csx1.sample', 'files_own', '${spouse.slice(0, 30)}', '${stage}')`);
+      const myFiling = uuid(), spFiling = uuid();
+      seed("filing", `insert into filing (id, firm_id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, application_number, stage_id) values ('${myFiling}', '${firm}', '${W}', '${c}', gen_random_uuid(), '${meSub}', 'csx1.sample', 'files_own', '${m.slice(0, 30)}', '${stage}')`);
+      seed("spouse filing", `insert into filing (id, firm_id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, application_number, stage_id) values ('${spFiling}', '${firm}', '${W}', '${c}', gen_random_uuid(), '${spSub}', 'csx1.sample', 'files_own', '${spouse.slice(0, 30)}', '${stage}')`);
+      // QA review (R1.34 round 1): a task and a refusal on the spouse's own filing are the spouse's, not the person's; a decision on
+      // the person's own filing and a case-level task (no filing) are the person's.
+      seed("spouse filing task", `insert into case_task (id, firm_id, workspace_id, case_id, kind, words, state, created_by, stage_id, filing_id) values (gen_random_uuid(), '${firm}', '${W}', '${c}', 'after_filing_change', '${spouse} filing task', 'open', 'seed:csx1', '${stage}', '${spFiling}')`);
+      seed("decisions", `insert into case_decision (id, firm_id, case_id, filing_id, kind, outcome, decided_on, note, recorded_by) values
+        (gen_random_uuid(), '${firm}', '${c}', '${spFiling}', 'DECISION', 'REFUSED', current_date, '${spouse} refusal', 'staff:seed'),
+        (gen_random_uuid(), '${firm}', '${c}', '${myFiling}', 'DECISION', 'APPROVED', current_date, '${m} approval', 'staff:seed')`);
     }
     return client;
   };
@@ -119,6 +126,9 @@ try {
       && clean.length === 3 && clean.every((d) => d.attached === true && typeof (d.file as Item)?.key === "string" && (d.file as Item).sha256 === "b".repeat(64)), docs);
   ok("CS-X1 pass: the person's tasks and case notes on their cases are in it; a filing's record never carries filed_facts",
     sec("tasks").length === 3 && sec("notes").length === 3 && !text.includes("filedFacts"), [sec("tasks").length, sec("notes").length]);
+  const decisions = sec("cases").flatMap((c) => (c.decisions as Item[] | undefined) ?? []);
+  ok("CS-X1 fail (review R1.34 round 1): a decision or task on the spouse's own filing is never in it; the decision on the person's own filing is",
+    decisions.length === 3 && decisions.every((d) => d.outcome === "APPROVED") && sec("tasks").every((t) => t.filingId === null), { decisions, tasks: sec("tasks").map((t) => t.filingId) });
   const nobody = person(FIRM_A, "NoCase");
   const empty = checkAnswer(caseSideExporter, await run(FIRM_A, (tx) => caseSideExporter.sections(tx, { firmId: FIRM_A, personId: nobody, records: [nobody] })));
   ok("CS-X1 pass: a party with no case-side client gets every case section, empty, not an error",

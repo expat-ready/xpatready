@@ -74,9 +74,11 @@ try {
   ok("PF-26 fail: without client money's exporter the list is not whole (the routes stay 503)", missingModules(less).join() === "client-money", missingModules(less));
 
   // ------------------------------------------------------------------- completeness (AG-2-93 rule 9)
-  const inventory = Object.keys(MERGE_COLUMNS).sort(), placed = Object.keys(EXPORT_COLUMNS).sort();
+  // One guard for the real inventory and the made-up one below, so the "fail" case runs the same code as the "pass" case.
+  const unplaced = (inv: Record<string, unknown>) => Object.keys(inv).filter((c) => !(c in EXPORT_COLUMNS)).sort();
+  const unknown = Object.keys(EXPORT_COLUMNS).filter((c) => !(c in MERGE_COLUMNS));
   ok("PF-26 pass (AG-2-93 rule 9): every column of FO-9b's person-column inventory (kept complete against the live schema by check_fo9b_merge) is placed in the export, and nothing else",
-    JSON.stringify(inventory) === JSON.stringify(placed), { unplaced: inventory.filter((c) => !placed.includes(c)), unknown: placed.filter((c) => !inventory.includes(c)) });
+    unplaced(MERGE_COLUMNS).length === 0 && unknown.length === 0, { unplaced: unplaced(MERGE_COLUMNS), unknown });
   const bad = Object.entries(EXPORT_COLUMNS).filter(([, p]) => p[0] === "SECTION" ? !registry.exporters().some((e) => e.module === p[1] && e.declares.includes(p[2])) : !(typeof p[1] === "string" && p[1].trim().length >= 10));
   ok("PF-26 pass (AG-2-93 rule 9): each placed section is declared by its registered module; each exclusion and later item has a written reason",
     bad.length === 0, bad);
@@ -85,7 +87,7 @@ try {
     later.join() === "plat_complaint.subject_id,platform_client_account.person_id", later);
   const fake = { ...MERGE_COLUMNS, "fo_new_table.person_id": ["MOVE", "a later row's new column"] };
   ok("PF-26 fail (AG-2-93 rule 9 test \"a new AG-02 table with a person column and no export section\"): a new inventory column with no place is caught",
-    Object.keys(fake).some((c) => !(c in EXPORT_COLUMNS)));
+    unplaced(fake).join() === "fo_new_table.person_id", unplaced(fake));
 
   // ------------------------------------------------------------------- front-office.services keeps the rules
   const typeOf = new Map<string, string>();
@@ -97,6 +99,8 @@ try {
       values (gen_random_uuid(), '${firm}', '${bookingType(firm)}', gen_random_uuid(), '${p}', 'VIDEO', 'CANCELLED', ${at}, ${at} + interval '30 minutes', 'UTC', '${m} cancel', tstzrange(${at}, ${at} + interval '30 minutes'), now())`);
     seed("assessment", `insert into fo_assessment (firm_id, person_id, release_id, content_hash, result, disclaimer_text, disclaimer_locale, run_type, created_by) values ('${firm}', '${p}', 'rel-1', 'h', '{}', '${m} disclaimer', 'en', 'MANUAL', 'seed:pf26sm')`);
     seed("assessment fact", `insert into fo_assessment_fact (firm_id, person_id, role, key, value, set_by) values ('${firm}', '${p}', 'PRINCIPAL', 'age', '"${m} age"', 'seed:pf26sm')`);
+    // QA review (R1.34 round 1): the schema keeps the spouse's answers under the same person, role SPOUSE; they are not the person's.
+    seed("spouse assessment fact", `insert into fo_assessment_fact (firm_id, person_id, role, key, value, set_by) values ('${firm}', '${p}', 'SPOUSE', 'age', '"${other} spouse age"', 'seed:pf26sm')`);
     const ret = uuid(), tpl = uuid();
     seed("retainer", `insert into fo_retainer (id, firm_id, kind, signer_person_id, representative_staff_id, template_id, template_version, template_file_key, created_by, updated_at) values ('${ret}', '${firm}', 'CONSULTATION', '${p}', gen_random_uuid(), '${tpl}', 1, 'retainer-templates/${tpl}/v1.docx', 'seed:pf26sm', now())`);
     seed("retainer version", `insert into fo_retainer_version (id, firm_id, retainer_id, n, merge_values, file_key, original_sha256, created_by) values (gen_random_uuid(), '${firm}', '${ret}', 1, '{"client":"${m}"}', 'retainers/${ret}/v1.docx', '${hex("a")}', 'seed:pf26sm')`);

@@ -37,7 +37,8 @@ export const servicesExporter: PersonExporter<Tx> = {
       include: { type: { select: { name: true, slug: true } }, consultRecord: true, video: true } });
     const assessments = await tx.foAssessment.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: byTime,
       include: { overrides: { orderBy: [{ at: "asc" }, { id: "asc" }] }, reviews: { orderBy: [{ at: "asc" }, { id: "asc" }] } } });
-    const facts = await tx.foAssessmentFact.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: [{ setAt: "asc" }, { id: "asc" }] });
+    // The spouse's answers are stored under the same person with role SPOUSE: they are the spouse's, not this person's (rule 3).
+    const facts = await tx.foAssessmentFact.findMany({ where: firmScope(s.firmId, { personId: ids, role: "PRINCIPAL" }), orderBy: [{ setAt: "asc" }, { id: "asc" }] });
     const retainers = await tx.foRetainer.findMany({ where: firmScope(s.firmId, { signerPersonId: ids }), orderBy: byTime,
       include: { versions: { orderBy: { n: "asc" }, include: { fees: { orderBy: { position: "asc" } } } } } });
     const signers = await tx.foSigner.findMany({ where: firmScope(s.firmId, { personId: ids }), orderBy: [{ requestId: "asc" }, { signOrder: "asc" }, { id: "asc" }],

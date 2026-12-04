@@ -61,14 +61,17 @@ export const caseSideExporter: PersonExporter<Tx> = {
     const filingIds = filings.map((f) => f.id);
     const uci = await tx.filingPersonRecord.findMany({ where: { filingId: { in: filingIds }, ...subjects }, orderBy: [{ recordedAt: "asc" }, { id: "asc" }] });
     const corrections = await tx.filingRecordCorrection.findMany({ where: { filingId: { in: filingIds }, ...subjects }, orderBy: [{ correctedAt: "asc" }, { id: "asc" }] });
-    const caseTasks = await tx.caseTask.findMany({ where: { caseId: { in: caseIds } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+    // A task or decision on another person's filing (the spouse's) is theirs: only the case's own and the person's filings (rule 3).
+    const mine = new Set(filingIds);
+    const ownFiling = { OR: [{ filingId: null }, { filingId: { in: filingIds } }] };
+    const caseTasks = await tx.caseTask.findMany({ where: { caseId: { in: caseIds }, ...ownFiling }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
     const platTasks = await tx.platTask.findMany({ where: { firmId: s.firmId, OR: [{ hostType: "case", hostId: { in: caseIds } }, { hostType: "case_client", hostId: { in: clientIds } }] },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
     const notes = await tx.caseNote.findMany({ where: { firmId: s.firmId, OR: [{ caseId: { in: caseIds } }, { caseClientId: { in: clientIds } }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
     const links = await tx.partyRelationship.findMany({ where: { OR: [{ fromPartyId: { in: partyIds } }, { toPartyId: { in: partyIds } }] }, orderBy: { id: "asc" } });
     return [
       { name: "clients", title: "Client record", items: clients.map(plainRow) },
-      { name: "cases", title: "Cases", items: cases.map((c) => plainRow(c)) },
+      { name: "cases", title: "Cases", items: cases.map((c) => plainRow({ ...c, decisions: c.decisions.filter((d) => d.filingId === null || mine.has(d.filingId)) })) },
       { name: "answers", title: "Answers on file", items: [
         ...answers.map((a) => ({ kind: "answer", caseId: caseOf.get(a.subjectId) ?? null, current: a.supersededById === null, ...plainRow(a) })),
         ...rows.map(({ tombstone, ...r }) => ({ kind: "group-row", caseId: caseOf.get(r.subjectId) ?? null, current: r.supersededById === null, ...plainRow(r), ...(tombstone ? { removed: true } : {}) })),
