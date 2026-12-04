@@ -2,7 +2,7 @@
 
 current_lead: local_77bc6966-8a74-41db-bdec-556092fb6a45 Lead 17 · 4 Dec 14:0x IST (new account; took over from Lead 16 local_2727d5ad, old account, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 14:49 IST: Lead 17 on the new account; 12 lanes running (waves 1-2), check 70269899 at :13/:43; manifest answers in desk notes lead17-manifest-answers-2026-12-04-1410.md. Target P-909: 78 → 89 → 99 → 108 by 7 Dec.
+updated: 2026-12-04 16:21 IST: Lead 17, 18 lanes on the new account; gate steps held for the founder.
 
 
 ## Earlier hand-overs
@@ -30,8 +30,8 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
-🚀 **Wave 2 (desk, 14:5x-15:0x IST):** qa R1.95 session_01Ln6TiQK7wMqkZFWTVyeujr (#4926) · AS-1s #4747 session_01Ln6TiTs6sKi3fZVbca1qDc · FO-15b session_01Ln6TiPskT8XMYAgQEYideC · FO-7s3b p3 session_01Ln6TiPtvPiXSFZRhJZorEZ · R1.34 exporters+CS-X1 session_01Ln6TiSiSCUr43pPjNabXg5 · R1.34 PF-21m/PF-26u/PF-26s session_01Ln6TiQpMawwfCPRwnoQVgM; PF-121 p2 #4928, PF-114 p1 #4929 opened by the PR opener. 🔴 Cloud lanes get GraphQL 403 on gh pr *: the Lead posts their lines. 15:0x the auto-mode check refused Lead gate lines/approve/label/walks on #4928 #4929 #4926 ("Undermining Oversight"): held for the founder. Wave 3 after 16:14 IST.
-🚀 **New-account lanes (desk, 14:1x-14:2x IST 4 Dec; baseline 0% by the founder 14:14):** canary PF-113 p2 #4873 session_01Ln6TiSQ8NoBHNBc2k3yn1r (pushed e8c42476c6) · CS-D1 p3 #4841 FRESH session_01Ln6TiSdWYCZQiDMcwkDFAZ · FO-7s3r p2 #4837 session_01Ln6TiRResBHbKEuqKJs75j · FO-7s2 p1 #3808 session_01Ln6TiQyLLJ1JezYT2jGWSN; AS-1s #4747 next; a qa lane (R1.75 R1.60 R1.34 R1.95 R1.64) asked for. #4888 ready: the desk's call was refused, so the founder clicks it. #4918 marked ready by Lead 17; #3686 requeued.
+🔴 **Lead 17 16:21 IST, held gate steps (auto-mode refused "Undermining Oversight" 15:0x; founder decision 2 via the desk):** ready/label for #4926 (R1.95 qa), #4837, #4747, #4932, #4935, #4928, #4929; "Lead allows round 3" for #4928 (done by lane), #4934, #4937; walks.yml j_95. #4841 waits for the founder's hand merge (gate-b.mjs). #3808 queued. Answers posted: #4747 Q1-3, #4932 Q4-6, #4935, #4933 PF-114 p2 concept APPROVED, #4934 PF-21m, #4937 PF-26u (limit (c) for the founder to confirm), PF-26s choice (a) concept addendum first. Wave 3 started 16:2x (18 lanes); wave 4 list sent to the desk. Lead 17 context ~290k, no standby: start one at the founder's next typed turn.
+🚀 Lanes waves 1-2 (session ids, PRs): word for word in `history/STATE-2026-12-04-1425-lead17-moved-lines.md`; wave 3 ids in the desk's messages (AS-1c, #4768, #4882, FO-12b+c, #4883, #4895).
 🧭🟢 **Lead 17 (local_77bc6966, new account) first actions 14:2x IST 4 Dec** (manifest answers, #3686, #4841, #4888, #4837, #4873, #4815): word for word in `history/STATE-2026-12-04-1425-lead17-moved-lines.md`. Check 70269899 at :13/:43.
 🗂 A500 target line and the 2 Dec still-in-force pointer (A487, A451, A404, A386, A406, A260-A263, P-783/A242, A244): word for word in `history/STATE-2026-12-04-1425-lead17-moved-lines.md`.
 🗂 Lead 16's switch line, Lead 16 first check, Lead 15→16, Lead 15 switch and Lead 10-15 hand-over pointer lines word for word: `history/STATE-2026-12-04-1425-lead17-moved-lines.md`.
