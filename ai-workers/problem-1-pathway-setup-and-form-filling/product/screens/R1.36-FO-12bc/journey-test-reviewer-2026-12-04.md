@@ -54,3 +54,10 @@ Walked through the two checks (51/0 and 36/0) and three throwaway probes. There 
 | Trust and sources | 1 | MAX_TRIES is marked Sample |
 
 **5 of 7 applicable = 7.1 of 10. Fail.** Fixes ranked by value: review findings 12, 13, 14.
+
+## Round 3 (diff `4f3d9f318..9c13c797c`, engine level, no browser; the diff changes no screen)
+* R3-1. A booking from earlier today is replayed after a restart while a no-show recovery runs. **Holds**: the run is still RUNNING (suite line "E fail (fresh review, finding 1)").
+* R3-2. Message many with "Hi {{ first_name }}" to a person whose first name holds U+2028 and U+0085, plus one other person. **Holds**: the batch is SENT and both people are sent.
+* R3-3. A no-show, then the client rebooks, both read late (start-up catch-up). **Fails**: the no-show recovery keeps running after the rebooking (review finding 15, probe).
+
+**2 of 3 = 6.7 of 10. Fail.** Fix: review finding 15.

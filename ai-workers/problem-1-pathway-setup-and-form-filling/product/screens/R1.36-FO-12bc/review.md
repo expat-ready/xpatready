@@ -87,3 +87,51 @@ Journey score round 2: **7.1 of 10** (5 of 7 applicable; below 8). Round-1 journ
 **Verdict: Block.** Round 2 has 3 open Important findings, and REVIEW.md §6 says an Important still open after round 2 is a Block; the tech lead decides. To fix: 12, 13, 14, each with a fail test. A third round needs the tech lead's `Lead allows round 3:` line or a fresh reviewer.
 
 Reviewer: Block 7c7dd5cd96742dba75937d901258a4df6e664bc1
+
+---
+
+# Round 3 (diff only: `4f3d9f318..9c13c797c`, the Lead's `Lead allows round 3:` line)
+
+**1 Important, 0 Nit, 0 Pre-existing**
+
+Head reviewed: `9c13c797c8d7a95cf7ffc48cb8d2d23a621f3e00`. Later commits (e3d9f0128 and after) hold only records, so they were not reviewed. Risky PR (schema and migration, REVIEW.md §5).
+
+## What I ran
+* `check_fo12b_recipes.ts` **54/0** and `check_fo12c_bulk.ts` **39/0**, run from `prototype/` on 127.0.0.1:54329. The local cluster was started with `pg_ctl` only: no app, nothing on :4400.
+* One probe: a copy of the FO-12b check in the scratchpad on its own database (`xr_studio_r3probe_<pid>`). It adds one block after line 311 and nothing else. The suite dropped that database itself, and I checked it is gone. No code was edited and `gh` was not used.
+* The zod check: in `node_modules/zod/v4/core/checks.js:271-274`, `max()` measures `util.codePointLength` once the string is over the limit in UTF-16 units. So the new `fit` comment is right.
+
+## The fresh review's findings
+| # | Status | How it was checked |
+|---|---|---|
+| Fresh 1 (a replayed `booking.scheduled` ends later runs) | **The replay itself is fixed (a symptom fix), but the fix adds a regression: finding 15.** | test `check_fo12b_recipes.ts:304-309`, and the probe below |
+| Fresh 2 (a merged name stalls the batch) | **Fixed for this sink, root cause.** `clean` in `bulk/service.ts:100` replaces exactly the set `Words.subject` refuses (`ports/messages.ts:29`: U+0000-001F, U+007F-009F, U+2028/2029), plus the hidden characters. An empty result becomes `(no name)`, so `trim().min(1)` cannot be hit by a name. Cleaning the same values in the text body is harmless: the body is the person's name on one line. | test "FO-12c L pass (fresh review, finding 2)", where the batch finishes and both people are sent |
+| Fresh 3 (Nit: the `fit` comment) | **Fixed** | zod source, above |
+
+## New finding (round 3)
+15. **Important** · `api/src/front-office/automation/recipes/service.ts:99`, used at `:141`, `:146` and `:151`, together with `api/src/platform/automation/engine.ts:172-174` · *two time bases compared (event time against processing time)*. This is a regression from the fresh-1 fix.
+   * The new bound `startedAt < occurredAt` compares two different clocks:
+     * `auto_run.started_at` is stamped when the poller **handles** the start event (the engine's `clock.now()`).
+     * `occurredAt` is when the end event **happened**.
+   * The two disagree whenever a start event is handled late. That happens in at least three cases:
+     * the start-up catch-up (`poll.ts`: it re-reads a day, which is the case finding 1 was about);
+     * a retried event (MAX_TRIES);
+     * one 2-second tick that reads both events.
+   * In each case the run is stamped later than the end event that follows it, so the end is now skipped. Before this diff, those ends fired.
+   * The probe (scratch copy of the suite, run on this head) gives `FAIL PROBE lag: … {"lagStart":{"started":1,"ended":0},"lagEnd":{"started":0,"ended":0},"run":"RUNNING"}`:
+     * a no-show at event time t−2 min, and then a rebooking at event time t−1 min;
+     * both are handled at t;
+     * the rebooking ends nothing.
+   * **Fail scenario:** the API is down for a deploy while a host marks Client B a no-show and Client B rebooks. On restart the poller replays both, in order. The no-show recovery starts and keeps sending "please rebook" to a client who has already rebooked. The same happens to won or lost after a booking.completed on a prospect, and to the lead closed or engaged ends. This is a miss, which AG16-60 ("duplicate beats a miss") forbids.
+   * A second, smaller leak of the same class: the sales events (`lead.closed`, `lead.engaged`, `prospect.won`, `prospect.lost`; `sales/common.ts:85`, `sales/prospects.ts:99, 148`) take `occurred_at` from the column default `now()` (`prisma/schema/platform.prisma:454`). That is the PostgreSQL clock at the **start** of the emitting transaction, not the app clock, and not the commit time.
+   * *Test proves nothing (for order):* `check_fo12b_recipes.ts:307` gives the no-show event no event time. So "FO-12b E fail (fresh review, finding 1)" cannot tell "booked before the no-show" apart from "booked after the no-show but read late". The second case is the one that now fails.
+   * Fix: compare the events with each other, not with the processing time. One way: record on the run the starting event's `module_event.seq` (a column; this PR already carries a migration). End only runs whose start seq is below the end event's seq, and runs started by hand or by the going-cold scan, which have no seq, by their time. A smaller fix: pass the start event's `occurredAt` into `enrol` as `started_at` for event-driven starts, so both sides are event time. Check that `:132`'s once-per-booking bound still holds after that. Add the probe above as a fail test: no-show and then scheduled, both handled late, and the run ends "booked".
+
+## Left out (Questions, P-582)
+* None new. A direct `onEvent` caller with no `occurredAt` keeps the old behaviour (no bound). The poller is the only caller in `api/src`, so this is acceptable.
+
+Journey score round 3: **6.7 of 10**. Two of the three journeys this diff touches hold: the replayed booking, and Message many with a U+2028 name. The rebooking read late fails. This was engine-level, from the suites and the probe; the diff has no screen change. Report: `journey-test-reviewer-2026-12-04.md`, "Round 3".
+
+**Verdict: Changes.** One open Important (15) on a risky PR, and it has a clear fix. Fresh findings 2 and 3 are closed. Fresh finding 1's replay is closed, but its fix brings in 15.
+
+Reviewer: Changes 9c13c797c8d7a95cf7ffc48cb8d2d23a621f3e00
