@@ -1,0 +1,47 @@
+// platform-banner.prisma — the platform banner (PF-114 part 1, R1.114). Owner: runtime lane.
+//
+// SA-12-23: one active platform banner at a time, English and French, a start and an end, severity info or warning,
+// dismissible or not, no link. SA-12-25: each publish, edit and end writes one line on our staff's trail (plat_system_audit).
+// Rules Prisma cannot say are in the migration 20261204090000_shared__pf114_banner: the checks (severity, lengths, end not
+// before start), one banner at a time (an exclusion on the window, so two writers cannot both win), no banner ever deleted,
+// the banner readable by a firm's session and written only by ours, and the dismissal walled per firm (pf12_firm).
+
+/// One platform banner. Kept for the history: never deleted; an edit or End now changes it (each audited with before and after).
+model PlatBanner {
+  id            String               @id @default(uuid()) @db.Uuid
+  messageEn     String               @map("message_en")
+  messageFr     String               @map("message_fr")
+  /// info (the default) or warning.
+  severity      String               @default("info")
+  dismissible   Boolean              @default(true)
+  startAt       DateTime             @map("start_at") @db.Timestamptz
+  /// End now sets it to the present (or to the start, for a banner that had not started).
+  endAt         DateTime             @map("end_at") @db.Timestamptz
+  /// Optimistic concurrency: 1 at publish, one more at each edit or End now.
+  version       Int                  @default(1)
+  /// `staff:<id>` of the person who published it, and their display name at the time.
+  createdBy     String               @map("created_by")
+  createdByName String               @map("created_by_name")
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  /// When End now was used, and by whom (display name); null for a banner that ran, or runs, to its own end.
+  endedAt       DateTime?            @map("ended_at") @db.Timestamptz
+  endedByName   String?              @map("ended_by_name")
+  dismissals    PlatBannerDismissal[]
+
+  @@index([endAt])
+  @@map("plat_banner")
+}
+
+/// One person's dismissal of one banner, kept on the server so it holds on every device. Walled per firm (pf12_firm).
+model PlatBannerDismissal {
+  id       String     @id @default(uuid()) @db.Uuid
+  bannerId String     @map("banner_id") @db.Uuid
+  banner   PlatBanner @relation(fields: [bannerId], references: [id], onDelete: Restrict)
+  firmId   String     @map("firm_id") @db.Uuid
+  /// The firm staff member (platform_staff.id) who dismissed it.
+  staffId  String     @map("staff_id") @db.Uuid
+  at       DateTime   @default(now()) @db.Timestamptz
+
+  @@unique([bannerId, staffId])
+  @@map("plat_banner_dismissal")
+}
