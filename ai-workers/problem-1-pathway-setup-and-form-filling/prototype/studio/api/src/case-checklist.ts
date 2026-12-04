@@ -25,6 +25,7 @@ import { checkValue, knownOf } from "../../engine/runtime/case.ts";
 import { actorOf, Audit, CaseRead, Db, fail, PY, STUDIO, type Actor } from "./core.ts";
 import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { caseName, releaseLabel } from "../../contracts/runtime.ts";
+import type { LinkDocuments } from "../../contracts/person-link.ts";
 import { CASE_KINDS } from "./documents/case-kinds.ts";
 import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
 import type { FilesPort } from "../../ports/files.ts";
@@ -162,10 +163,20 @@ export class CaseChecklists {
     return types.find((t) => t.key === type)?.name ?? CASE_KINDS[type]?.name ?? "a document";
   }
 
+  /** CS-D1 part 3 (Copilot on #4841): whether a person's checklist line still takes a file on their link page (the
+   *  re-upload ask names its button): among their active lines, in UPLOAD_FROM. A line in waiting or not needed, or a
+   *  case that cannot be read, is not. */
+  async lineOpen(subjectId: string, lineId: string) {
+    const p = await this.db.caseParticipant.findFirst({ where: { subjectId }, select: { caseId: true } });
+    if (!p) return false;
+    const r = await this.forLink({ caseId: p.caseId, subjectId }).catch(() => null);
+    return !!r?.lines.some((l) => l.id === lineId && l.takes_file);
+  }
+
   /** CS-D1 part 3: a person's own documents through their own link (GET /api/link/documents): only their own lines, each
    *  with whether it takes a file now, its set's members and its current files in the client's words; nothing about
    *  anyone else on the case. */
-  async forLink(link: { caseId: string; subjectId: string }) {
+  async forLink(link: { caseId: string; subjectId: string }): Promise<LinkDocuments> {
     const d = await this.stored(await this.r.reachByLink(link.caseId));
     const p = d.people.find((x) => x.subject === link.subjectId);
     if (!p) fail("That person is not on this case.", HttpStatus.NOT_FOUND);

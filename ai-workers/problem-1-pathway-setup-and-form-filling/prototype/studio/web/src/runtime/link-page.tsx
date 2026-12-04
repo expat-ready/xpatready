@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ProposedStandIn } from "./privacy";
 import { byPerson, QuestionnaireIoContext, shown, Sqr, type QuestionnaireIo, type View } from "./questionnaire";
 import { Frame } from "@/components/frame"; // BK-3: one frame, the demo inbox included
-import { LINK_RULES, LINK_WORDS, type LinkOpened, type LinkSession } from "../../../contracts/person-link";
+import { LINK_RULES, LINK_WORDS, type LinkDocumentLine as LinkLine, type LinkDocuments, type LinkOpened, type LinkSession } from "../../../contracts/person-link";
 import type { ViewQuestion } from "../../../contracts/runtime";
 import { resumableUpload, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
 
@@ -176,10 +176,9 @@ function LinkQuestionnaire({ stored, onEnded }: { stored: Stored; onEnded: (word
  *  the platform's upload rail through their own link (door CLIENT_LINK, /api/link/files/uploads, the link's session as the
  *  bearer): a dropped connection pauses and resumes in CS-D2's words, a refusal is the server's own words, a stored file
  *  reads "Uploaded ✓" (the virus check's result is the firm's to read; a removed file asks for it again). Phone first. */
-type LinkLine = { id: string; label: string; state_words: string; version: number; takes_file: boolean; members: { key: string; name: string }[]; files: { id: string; file_name: string; words: string; removed: boolean }[] };
 const LINK_UPLOADS = "/api/link/files/uploads";
 function LinkDocuments({ stored, onEnded }: { stored: Stored; onEnded: (words: string | null) => void }) {
-  const q = useQuery({ queryKey: ["link", "documents", stored.session], queryFn: () => linkApi<{ lines: LinkLine[] }>("/documents", {}, stored.session), retry: false });
+  const q = useQuery({ queryKey: ["link", "documents", stored.session], queryFn: () => linkApi<LinkDocuments>("/documents", {}, stored.session), retry: false });
   React.useEffect(() => { if (q.error instanceof ApiError && q.error.status === 401) onEnded(q.error.message); }, [q.error, onEnded]);
   if (q.isLoading) return <Shell><Skeleton className="mt-6 h-24 w-full" /></Shell>;
   if (q.isError) return <Shell><Notice tone="danger" className="mt-6" title="Your documents could not be loaded">{(q.error as Error).message}</Notice></Shell>;

@@ -10,7 +10,7 @@
 //       words, the file answers 410, and exactly one re-upload email to the person's link address is in the outbox (its
 //       key the file's id, its words naming the document type, never the file name or the signature).
 //   DW9 fail: a clean file queues no re-upload email.
-//   AA1-AA7 (askAgain, unit; AA6 a send that throws answers not-sent at its savepoint; AA7 no line, no ask): a key that is no case document asks nothing; a person with no link asks nothing; an
+//   AA1-AA9 (askAgain, unit; AA8 a line the link page no longer offers asks nothing; AA9 a suppressed send is not an ask; AA6 a send that throws answers not-sent at its savepoint; AA7 no line, no ask): a key that is no case document asks nothing; a person with no link asks nothing; an
 //       accepted link's address is preferred to a newer unaccepted one; an address MessagePort would refuse is not sent; the key is the file's, so a repeated event is the
 //       same message (MessagePort's idempotency).
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
@@ -47,24 +47,36 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const tx = (doc: unknown, links: unknown[]) => ({ caseDocument: { findFirst: async () => doc }, personLink: { findMany: async () => links }, $executeRawUnsafe: async (q: string) => { stmts.push(q); return 0; } }) as never;
   const e = { fileId: "11111111-1111-4111-8111-111111111111", firmId: "22222222-2222-4222-8222-222222222222", door: "CLIENT_LINK" as const, key: "case-documents/x/y", signatureName: "EICAR-Test-File" };
   const name = async () => "Passport (Sample)";
-  const r1 = await askAgain(tx(null, []), e, msg as never, name);
+  const open = async () => true;
+  const r1 = await askAgain(tx(null, []), e, msg as never, name, open);
   ok("CS-D1 AA1 fail: a key that is no case document asks nothing", r1 === "not-a-case-document" && sent.length === 0, r1);
-  const r2 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, []), e, msg as never, name);
+  const r2 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, []), e, msg as never, name, open);
   ok("CS-D1 AA2 fail: a person with no link (no address in the case's records) is not emailed", r2 === "no-address" && sent.length === 0, r2);
-  const r3 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "new@example.com", acceptedAt: null }, { address: "kept@example.com", acceptedAt: new Date() }]), e, msg as never, name);
+  const r3 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "new@example.com", acceptedAt: null }, { address: "kept@example.com", acceptedAt: new Date() }]), e, msg as never, name, open);
   ok("CS-D1 AA3 pass: asked once, to the accepted link's address (not a newer unaccepted one), naming the type in words, never the file name or signature",
     r3 === "asked" && sent.length === 1 && sent[0].address === "kept@example.com" && sent[0].subject === REUPLOAD_SUBJECT && sent[0].text.includes("Passport (Sample)") && !/EICAR|case-documents|passport\b/.test(sent[0].text), sent);
-  const r5 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "not an address", acceptedAt: new Date() }]), e, msg as never, name);
+  const r5 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "not an address", acceptedAt: new Date() }]), e, msg as never, name, open);
   ok("CS-D1 AA5 fail: an address MessagePort would refuse is not sent (no throw inside the scan job's transaction)", r5 === "no-address" && sent.length === 1, r5);
-  await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, msg as never, name);
+  await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, msg as never, name, open);
   const n7 = sent.length;
-  const r7 = await askAgain(tx({ subjectId: "s", documentType: "letter_of_invitation", checklistLineId: null }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, msg as never, name);
+  const r7 = await askAgain(tx({ subjectId: "s", documentType: "letter_of_invitation", checklistLineId: null }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, msg as never, name, open);
   ok("CS-D1 AA7 fail (fresh review I-1): a staff upload with no checklist line is never asked of the client (the link page has no button for it)", r7 === "no-line" && sent.length === n7, r7);
   const n0 = sent.length;
-  const r6 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, { send: async () => { throw new Error("Sample: the message store refused"); } } as never, name);
+  const r6 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, { send: async () => { throw new Error("Sample: the message store refused"); } } as never, name, open);
   ok("CS-D1 AA6 fail (review I-1): a send that throws answers not-sent, rolled back to its own savepoint, and never throws into the scan job",
     r6 === "not-sent" && sent.length === n0 && stmts.at(-1) === "ROLLBACK TO SAVEPOINT case_reupload_ask", { r6, last: stmts.at(-1) });
   ok("CS-D1 AA4 pass: a repeated event for the same file carries the same idempotency key (MessagePort keeps one message)", sent.length === 2 && sent[0].key === sent[1].key && sent[0].key === reuploadKey(e.fileId), sent.map((x) => x.key));
+  // Copilot on #4841: a line that left the person's link page (moved to waiting or not needed, or past taking files)
+  // has no upload button, so its file is never asked for again.
+  const n8 = sent.length;
+  const r8 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, msg as never, name, async () => false);
+  ok("CS-D1 AA8 fail (Copilot): a line the link page no longer offers an upload for is never asked of the client", r8 === "line-closed" && sent.length === n8, r8);
+  // Copilot on #4841: MessagePort answers SUPPRESSED (consent refused, a blocked address) without throwing: not an ask.
+  const supp = { send: async () => ({ outboxId: "x", state: "SUPPRESSED", reason: "Sample: blocked", repeated: false }) };
+  const r9 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, supp as never, name, open);
+  const rep = { send: async () => ({ outboxId: "x", state: "SENT", reason: null, repeated: true }) };
+  const r10 = await askAgain(tx({ subjectId: "s", documentType: "passport", checklistLineId: "l" }, [{ address: "kept@example.com", acceptedAt: new Date() }]), e, rep as never, name, open);
+  ok("CS-D1 AA9 fail (Copilot): a send MessagePort suppresses answers suppressed, not asked; a repeat of a first send that went answers asked", r9 === "suppressed" && r10 === "asked", { r9, r10 });
 }
 
 try {
@@ -157,7 +169,7 @@ try {
   const rk = sql(`select storage_key from case_document where checklist_line_id = '${Lq.id}' and current`);
   const real = await db.$transaction(async (t) => {
     const r = await askAgain(t, { fileId: up2.fileId, firmId: sql(`select firm_id from plat_file where id = '${up2.fileId}'`), door: "CLIENT_LINK", key: rk, signatureName: "EICAR-Test-File" },
-      { send: async (x: typeof t) => { await x.$executeRawUnsafe("select 1/0"); } } as never, async () => "Fee payment receipt");
+      { send: async (x: typeof t) => { await x.$executeRawUnsafe("select 1/0"); } } as never, async () => "Fee payment receipt", async () => true);
     const after = await t.$queryRawUnsafe<{ n: number }[]>("select 1 as n");
     return { r, after: after[0]?.n };
   }).catch((x: Error) => ({ r: `threw: ${x.message.slice(0, 120)}`, after: 0 }));

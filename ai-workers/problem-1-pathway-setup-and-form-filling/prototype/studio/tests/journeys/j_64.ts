@@ -25,7 +25,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
-import { chromium, devices, type BrowserContext, type Page } from "playwright";
+import { chromium, devices, type BrowserContext, type Page, type Route } from "playwright";
 import { textPdf } from "../../acceptance/lib/fixtures.ts";
 import launchLib from "../../acceptance/lib/launch-options.cjs";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
@@ -306,6 +306,31 @@ try {
   const shown7 = await p7.locator(`${row7}[data-state="received"]`).waitFor({ timeout: 30_000 }).then(() => true, () => false);
   ok("R1.64 W7: the line on screen reads Received after the upload", shown7 && /Received/.test(await p7.locator(`${row7} [data-state-words]`).textContent() ?? ""));
   await p7.locator(row7).screenshot({ path: join(SHOTS, "w7-1440-received.png") });
+  // Copilot on #4841: the server refuses the session mid-file (401): the line asks for the sign-in (focus in the card);
+  // once signed in, the same upload resumes from the server's offset: one upload created, never a second from byte 0.
+  const [line7c] = await openLines(person), row7c = `[data-line="${line7c?.id}"]`;
+  let cut401 = false, posts7c = 0;
+  const route7c = async (r: Route) => {
+    const m = r.request().method();
+    if (m === "POST") posts7c++;
+    if (m === "PATCH" && cut401) { cut401 = false; await r.fulfill({ status: 401, body: "" }); return; }
+    if (m === "PATCH") await new Promise((res) => setTimeout(res, 600));
+    await r.continue().catch(() => undefined);
+  };
+  await p7.route(`**${UPLOADS}`, route7c); await p7.route(`**${UPLOADS}/*`, route7c);
+  const doc7c = bigPdf(6 * MB, "w7c"), files7c = fileRows();
+  const [chooser7c] = await Promise.all([p7.waitForEvent("filechooser", { timeout: 30_000 }), (async () => { await p7.locator(`${row7c} [data-line-menu]`).click(); await uploadItem().click(); })()]);
+  await chooser7c.setFiles({ name: "letter.pdf", mimeType: "application/pdf", buffer: doc7c });
+  await p7.waitForFunction((sel) => Number(/(\d+)%/.exec(document.querySelector(sel)?.textContent ?? "")?.[1] ?? -1) >= 20, `${row7c} [data-upload-words]`, { timeout: 60_000 });
+  cut401 = true;
+  const card7c = p7.locator(`${row7c} [data-line-sign-in]`);
+  const asked7c = await card7c.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+  const focus7c = asked7c && await p7.waitForFunction((sel) => !!document.activeElement?.closest(sel), `${row7c} [data-line-sign-in]`, { timeout: 5_000 }).then(() => true, () => false);
+  if (asked7c) { await card7c.getByLabel("Firm key").fill("sample-firm"); await card7c.getByLabel("Work email").fill(emailOf(OFFICER)); await card7c.getByRole("button", { name: "Sign in" }).click(); }
+  const done7c = await p7.locator(`${row7c} [data-upload-words='done']`).waitFor({ timeout: 120_000 }).then(() => true, () => false);
+  await p7.unroute(`**${UPLOADS}`); await p7.unroute(`**${UPLOADS}/*`);
+  ok("R1.64 W7 (Copilot): a 401 mid-file asks for the sign-in on the line (focus in the card); signed in, the same upload resumes and finishes: one upload created, the file on the line once with the original's sha256",
+    asked7c && focus7c && done7c && posts7c === 1 && onLine(line7c.id) === `1|${sha(doc7c)}|${OFFICER}` && fileRows() === files7c + 1, { asked7c, focus7c, done7c, posts7c, line: line7c && onLine(line7c.id) });
   await ctx7.close();
   // W8: the partner's own link (C6.16): sent by the client, opened with its code, who-sees-what read.
   const partner = (await call("POST", `/runtime/cases/${caseId}/people`, { role: "spouse_or_partner", displayName: `Sample Partner J64 ${run}` }, OFFICER)).body?.subject_id as string;

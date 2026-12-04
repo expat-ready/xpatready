@@ -21,6 +21,8 @@
 import { Upload, type DetailedError } from "tus-js-client";
 
 export const UPLOADS_ENDPOINT = "/api/platform/files/uploads";
+/** Rule 4: the words of a 401 or 403; the upload is kept, and retry() resumes it once the person has signed in again. */
+export const SESSION_ENDED = "Your session has ended. Sign in again, then try the upload again.";
 /** Sample: wait before each retry (ms); the last is repeated until the upload works or is stopped. */
 export const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000];
 /** Sample: bytes per request (a cut loses at most this much), and how long a request may make no progress. */
@@ -45,7 +47,7 @@ export function refusalWords(status: number, body: string | undefined, type: str
   if (status === 410 && !b) return "This upload expired: it was not finished within 24 hours. Start it again.";   // a HEAD's 410 has no body (break r2-m3)
   if (t.includes("json")) { try { const p = JSON.parse(b) as { detail?: unknown; title?: unknown }; const w = typeof p.detail === "string" ? p.detail : typeof p.title === "string" ? p.title : ""; if (w) return w; } catch { /* below */ } }
   if (t.startsWith("text/plain") && b && b.length <= 500) return b;
-  if (status === 401 || status === 403) return "Your session has ended. Sign in again, then try the upload again.";
+  if (status === 401 || status === 403) return SESSION_ENDED;
   return "The upload could not be finished.";
 }
 

@@ -31,7 +31,7 @@ export class CaseStaffDoor implements OnModuleInit {
     @Optional() @Inject(MESSAGE_PORT) private readonly msg?: MessagePort<Prisma.TransactionClient>) {}
   onModuleInit() {
     if (!this.doors) return;
-    const onQuarantined = async (tx: Prisma.TransactionClient, e: Parameters<typeof askAgain>[1]) => { await askAgain(tx, e, this.msg, (s, t) => this.checklists.typeName(s, t)); };
+    const onQuarantined = async (tx: Prisma.TransactionClient, e: Parameters<typeof askAgain>[1]) => { await askAgain(tx, e, this.msg, (s, t) => this.checklists.typeName(s, t), (s, l) => this.checklists.lineOpen(s, l)); };
     this.doors.register("STAFF", { ...caseStaffDoor({ db: this.db, documents: this.documents, checklists: this.checklists }), onQuarantined });
     // CS-D1 part 2: a person's own link uploads for their own checklist lines (documents/client-link-door.ts).
     this.doors.register("CLIENT_LINK", { ...caseClientLinkDoor({ db: this.db, checklists: this.checklists }), onQuarantined });

@@ -19,8 +19,8 @@ import { DocumentFlagsDialog } from "@/pages/case/document-flags/panel"; // CS-D
 import { DocumentReads } from "./document-reads";
 import { DocumentPreview } from "./document-preview"; // CS-D5 part 2
 import { OtherDocuments, type CaseKind, type OtherDocument } from "./other-documents"; // CS-D1u
-import { resumableUpload, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
-import { staffToken, useStaffToken } from "@/modules/platform/session";
+import { resumableUpload, SESSION_ENDED, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
+import { endSession, staffToken, useStaffToken } from "@/modules/platform/session";
 import { SignInCard } from "@/modules/platform/frame";
 
 /** What the panel reads of a line as the API answers it (api/src/case-checklist.ts StoredLine, from the engine's PersonLine
@@ -170,11 +170,24 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
     finally { setBusy(false); back(); }
   };
   const request = () => run(() => api(`/runtime/checklist-lines/${l.id}/request`, { method: "POST", json: { version: l.version } }));
-  const upload = (f: File) => {
-    setError(null);
-    handle.current = resumableUpload(f, { door: "STAFF", token: staffToken, meta: { lineId: l.id, version: String(l.version), ...(member.current ? { member: member.current } : {}) }, onState: setUp });
-    handle.current.done.then(() => reload(), async (e: Error) => { setUp(null); setError(e.message); if (/changed after you opened it/.test(e.message)) await reload(); }).finally(back);
+  // Copilot on #4841: a 401 or 403 keeps the upload (resumable-upload.ts rule 4): the line asks for the sign-in, and once
+  // signed in the same upload resumes from the server's offset (retry()), never a second upload from byte 0.
+  const [resume, setResume] = React.useState(false);
+  const refusedWith = React.useRef<string | null>(null);   // the token the server refused: resume only with a new one
+  const follow = (answer: Promise<string>) => {
+    answer.then(() => { handle.current = null; return reload(); }, async (e: Error) => {
+      setError(e.message);
+      if (e.message === SESSION_ENDED) { refusedWith.current = staffToken(); if (refusedWith.current) endSession("NOT_SIGNED_IN"); setResume(true); signingIn.current = true; setAsked(true); return; }   // as staffApi: the session ends here, the card shows and takes focus
+      handle.current = null; setUp(null);
+      if (/changed after you opened it/.test(e.message)) await reload();
+    }).then(() => { if (!handle.current) back(); });
   };
+  const upload = (f: File) => {
+    setError(null); setResume(false);
+    handle.current = resumableUpload(f, { door: "STAFF", token: staffToken, meta: { lineId: l.id, version: String(l.version), ...(member.current ? { member: member.current } : {}) }, onState: setUp });
+    follow(handle.current.done);
+  };
+  React.useEffect(() => { if (token && resume && handle.current && token !== refusedWith.current) { setResume(false); setError(null); follow(handle.current.retry()); } }, [token, resume]);
   // Review I-2 (WCAG 2.4.3): when the sign-in opens, the menu must not hand focus back to ⋯ (the card takes it).
   const signingIn = React.useRef(false), signInBox = React.useRef<HTMLDivElement>(null);
   // Review I-3 (round 2): also when the card is already showing and Upload is chosen again (no state change then).
