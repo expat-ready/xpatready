@@ -143,4 +143,12 @@ export type OpenTasks = z.infer<typeof OpenTasks>;
 export const MOVED_TOKEN = "{tasksMoved}";
 export const movedWords = (n: number) => (n === 0 ? "No open tasks" : n === 1 ? "1 open task" : `${n} open tasks`);
 export const handoverToast = (name: string, owner: string | null) => `${name} is deactivated. ${MOVED_TOKEN} moved to ${owner ?? "Unassigned tasks"}.`;
-export const fillMoved = (what: string, moved: unknown) => what.replace(MOVED_TOKEN, movedWords(typeof moved === "number" && Number.isInteger(moved) && moved >= 0 ? moved : 0));
+/** No open task when the dialog read them: the request still says "unassign", so a task given to them meanwhile is not
+ *  left with an inactive person (break p5b M3); the toast names those only when there were some. */
+export const LATE_TOKEN = "{tasksLate}";
+export const noneToast = (name: string) => `${name} was deactivated.${LATE_TOKEN}`;
+export const hasMoved = (what: string) => what.includes(MOVED_TOKEN) || what.includes(LATE_TOKEN);
+export const fillMoved = (what: string, moved: unknown) => {
+  const n = typeof moved === "number" && Number.isInteger(moved) && moved >= 0 ? moved : 0;
+  return what.replace(MOVED_TOKEN, movedWords(n)).replace(LATE_TOKEN, n ? ` ${movedWords(n)} given to them meanwhile moved to Unassigned tasks.` : "");
+};

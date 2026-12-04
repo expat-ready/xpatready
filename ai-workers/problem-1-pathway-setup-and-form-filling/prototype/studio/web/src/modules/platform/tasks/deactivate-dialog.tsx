@@ -8,30 +8,33 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Dialog, Field, Input, Notice, Select } from "@/components/ui/controls";
 import { staffApi, StaffApiError } from "../session";
-import { handoverToast, OpenTasks } from "./contract";
+import { handoverToast, noneToast, OpenTasks } from "./contract";
 
 type Leaver = { id: string; name: string };
+/** Opened again after the request re-sent from "Confirm it's you" was refused (break p5b M2): the reason kept, the refusal shown. */
+export type Again = { reason: string; err: { to?: string; all?: string } };
 /** Sends the deactivation; `what` is the toast (its MOVED_TOKEN is filled from the answer). Throws the server's refusal. */
 export type Send = (json: { reason: string; tasks?: { to: string } | "unassign" }, what: string) => Promise<void>;
 
 const words = (name: string) => `${name}'s sessions end at once and they cannot sign in. Their work stays, shown as "(Inactive) ${name}". Their seat is freed. They are not emailed.`;
 
 /** Drawn only while open, and fresh for each person (its state starts empty each time it opens). */
-export function DeactivateDialog({ leaver, onClose, send }: { leaver: Leaver | null; onClose: () => void; send: Send }) {
-  return leaver ? <Open key={leaver.id} leaver={leaver} onClose={onClose} send={send} /> : null;
+export function DeactivateDialog({ leaver, onClose, send, again }: { leaver: Leaver | null; onClose: () => void; send: Send; again?: Again | null }) {
+  return leaver ? <Open key={leaver.id} leaver={leaver} onClose={onClose} send={send} again={again ?? null} /> : null;
 }
 
-function Open({ leaver, onClose, send }: { leaver: Leaver; onClose: () => void; send: Send }) {
+function Open({ leaver, onClose, send, again }: { leaver: Leaver; onClose: () => void; send: Send; again: Again | null }) {
   const q = useQuery({ queryKey: ["pf", "staff", "open-tasks", leaver.id], retry: false, staleTime: 0, gcTime: 0,
     queryFn: async () => OpenTasks.parse(await staffApi(`/platform/staff/${encodeURIComponent(leaver.id)}/open-tasks`)) });
-  const [reason, setReason] = React.useState(""), [to, setTo] = React.useState(""), [busy, setBusy] = React.useState<"go" | "unassign" | null>(null);
-  const [err, setErr] = React.useState<{ to?: string; all?: string }>({});
+  const [reason, setReason] = React.useState(again?.reason ?? ""), [to, setTo] = React.useState(""), [busy, setBusy] = React.useState<"go" | "unassign" | null>(null);
+  const [err, setErr] = React.useState<{ to?: string; all?: string }>(again?.err ?? {});
   const reasonRef = React.useRef<HTMLInputElement>(null), toRef = React.useRef<HTMLSelectElement>(null);
   const name = leaver.name, d = q.data, some = !!d && d.count > 0;
   // The cursor goes to the field in error once the busy button is enabled again (a disabled button drops the focus, and
   // the dialog's focus trap would take it back).
-  const want = React.useRef<React.RefObject<HTMLElement | null> | null>(null);
-  React.useEffect(() => { if (busy || !want.current) return; const r = want.current; want.current = null; requestAnimationFrame(() => r.current?.focus()); });
+  const want = React.useRef<React.RefObject<HTMLElement | null> | null>(again ? (again.err.to ? toRef : reasonRef) : null);
+  React.useEffect(() => { if (busy || !want.current?.current) return;   // waits for the field to be drawn (opened again: the list is read first)
+   const r = want.current; want.current = null; requestAnimationFrame(() => r.current?.focus()); });
   const focus = (r: React.RefObject<HTMLElement | null>) => { want.current = r; setErr((x) => ({ ...x })); };
   const go = async (how: "go" | "unassign") => {
     const e: typeof err = {};
@@ -41,11 +44,11 @@ function Open({ leaver, onClose, send }: { leaver: Leaver; onClose: () => void; 
     const owner = d?.receivers.find((r) => r.id === to)?.name ?? null;
     setBusy(how);
     try {
-      await send(some ? { reason, tasks: how === "go" ? { to } : "unassign" } : { reason },
-        some ? handoverToast(name, how === "go" ? owner : null) : `${name} was deactivated.`);
+      await send({ reason, tasks: some && how === "go" ? { to } : "unassign" },
+        some ? handoverToast(name, how === "go" ? owner : null) : noneToast(name));
     } catch (x) {
       const f = x instanceof StaffApiError ? x : null, msg = f ? f.message : "Could not save. Please try again.";
-      if (f?.field("tasks")) { setErr({ to: f.field("tasks")! }); focus(toRef); void q.refetch(); }
+      if (f?.field("tasks")) { setErr({ to: f.field("tasks")! }); setTo(""); focus(toRef); void q.refetch(); }   // the refused person is no longer chosen
       // The reason's refusal keeps PF-6's words in the notice (as before), with the cursor back in the reason.
       else { setErr({ all: msg }); if (f?.problem.code?.startsWith("REASON_")) focus(reasonRef); }
     } finally { setBusy(null); }

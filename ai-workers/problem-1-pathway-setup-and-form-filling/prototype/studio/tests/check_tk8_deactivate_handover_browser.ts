@@ -5,17 +5,21 @@
 //           to; fail: a missing or odd number reads "No open tasks", never "undefined";
 //   TK8-1   BR-13: the Owner opens a person with 5 open and 2 done tasks → Deactivate shows "has 5 open tasks", the first
 //           ones by title, the picker (active colleagues who see tasks: the receiver, never the leaver or a suspended
-//           person) → Reassign and deactivate → toast "<name> is deactivated. 5 open tasks moved to <receiver>." → the 5
+//           person) → Reassign and deactivate (a 6th task opened after the dialog read 5) → toast "<name> is deactivated. 6 open tasks moved to <receiver>." → the 6
 //           are the receiver's, the 2 done keep the leaver, one plat.task.handover line each; fail: Reassign with no one
 //           chosen is stopped on the picker (focus there), the person stays active, nothing moved;
 //   TK8-2   BR-13 "Deactivate and leave them unassigned": 2 open tasks → no owner, toast "2 open tasks moved to Unassigned
-//           tasks."; fail: a person with no open task gets today's Deactivate (reason only, no picker, no hand-over words);
+//           tasks."; fail: a person with no open task gets today's Deactivate (reason only, no picker, no hand-over words); a
+//           task given to them while that dialog is open is not left with them (break p5b M3): it moves to Unassigned
+//           tasks and the toast says so;
 //   TK8-3   BR-13: the choice survives "Confirm it's you" (the first send refused for an old sign-in; after signing in again
 //           the same request, choice included, is sent once more and the 3 tasks move); fail: before the sign-in nothing
 //           changed;
+//   TK8-6   break p5b M2: the request re-sent after "Confirm it's you" is refused (the receiver suspended meanwhile) → the
+//           dialog opens again with the reason kept and the server's words on the picker (focus there); nothing changed;
 //   TK8-4   BR-13: a receiver suspended after the dialog opened is refused by the server on the picker's field (focus there),
 //           the deactivation rolled back, nothing moved; PF-6's reason refusal still says the server's words;
-//   TK8-5   access: axe 0 serious with the dialog open at 375 and 1440 px, no sideways scroll; keyboard: Tab reaches the
+//   TK8-5   access: axe 0 serious with the dialog open at 375, 1024 and 1440 px, no sideways scroll, every button whole inside the dialog; keyboard: Tab reaches the
 //           picker, the reason and both buttons; no page error.
 // Sample firm and Sample people only. US$0, no model call; live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh tk8 4808 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_tk8_deactivate_handover_browser.ts 4808 xr_studio_tk8
@@ -24,7 +28,7 @@ import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
-import { fillMoved, handoverToast } from "../web/src/modules/platform/tasks/contract.ts";
+import { fillMoved, handoverToast, noneToast } from "../web/src/modules/platform/tasks/contract.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
@@ -47,7 +51,8 @@ const signIn = async (actorId: string): Promise<string> => {
   const got = [fillMoved(t, 5), fillMoved(t, 1), fillMoved(u, 2), fillMoved(t, 0)], odd = [fillMoved(t, undefined), fillMoved(t, -1), fillMoved(t, "3")];
   ok("TK8-P1 BR-13: the toast names the server's number and whom to; fail: a missing or odd number reads \"No open tasks\"",
     got.join("|") === "Sample Ana is deactivated. 5 open tasks moved to Sample Ben.|Sample Ana is deactivated. 1 open task moved to Sample Ben.|Sample Ana is deactivated. 2 open tasks moved to Unassigned tasks.|Sample Ana is deactivated. No open tasks moved to Sample Ben."
-      && odd.every((o) => o.includes("No open tasks") && !o.includes("undefined")), { got, odd });
+      && odd.every((o) => o.includes("No open tasks") && !o.includes("undefined"))
+      && fillMoved(noneToast("Sample Ana"), 0) === "Sample Ana was deactivated." && fillMoved(noneToast("Sample Ana"), 1) === "Sample Ana was deactivated. 1 open task given to them meanwhile moved to Unassigned tasks.", { got, odd });
 }
 
 // ------------------------------------------------------------------------------------------------ the copy: Sample people
@@ -63,10 +68,11 @@ const task = (assignee: string, title: string, status = "OPEN") => sql(`insert i
   values ('${FA}', 'firm', '${title}', '${assignee}', 'staff:${R}', 'MEDIUM', '${status}', ${status === "COMPLETED" ? "now()" : "null"}, ${status === "COMPLETED" ? `'staff:${R}'` : "null"}, ${status === "CANCELLED" ? "'Not needed'" : "null"}, 'staff:${R}') returning id`);
 const B = person("receiver", "CASE_MANAGER"), SUSP = person("suspended", "CASE_OFFICER", "SUSPENDED");
 const L1 = person("leaver1", "CASE_OFFICER"), L2 = person("leaver2", "CASE_OFFICER"), L3 = person("leaver3", "CASE_OFFICER"), L4 = person("leaver4", "CASE_OFFICER"), L0 = person("nothing", "CASE_OFFICER");
-const B4 = person("receiver4", "CASE_MANAGER");
+const B4 = person("receiver4", "CASE_MANAGER"), L6 = person("leaver6", "CASE_OFFICER"), B6 = person("receiver6", "CASE_MANAGER");
 const open1 = [1, 2, 3, 4, 5].map((n) => task(L1.id, `Leaver task ${n} ${tag}`)), done1 = [task(L1.id, `Done ${tag}`, "COMPLETED"), task(L1.id, `Cancelled ${tag}`, "CANCELLED")];
 [1, 2].forEach((n) => task(L2.id, `Unassign ${n} ${tag}`));
 [1, 2, 3].forEach((n) => task(L3.id, `Step-up ${n} ${tag}`));
+task(L6.id, `Refused re-send ${tag}`);
 task(L4.id, `Refused ${tag}`);
 const owners = (ids: string[]) => sql(`select string_agg(coalesce(assignee_staff_id::text, 'none'), ',' order by created_at, id) from plat_task where id in (${ids.map((i) => `'${i}'`).join(",")})`);
 const assigneesOf = (staff: string) => sql(`select count(*) from plat_task where assignee_staff_id = '${staff}' and status in ('OPEN', 'IN_PROGRESS')`);
@@ -102,13 +108,14 @@ try {
   await p.locator("[data-handover-confirm]").click(); await p.waitForTimeout(400);
   const noOne = { said: await p.getByText(`Choose who gets ${L1.name}'s open tasks, or leave them unassigned.`).count(), focus: await focused(p, "data-handover-to"), status: statusOf(L1.id), mine: assigneesOf(L1.id) };
   await p.locator("[data-handover-to]").selectOption(B.id);
+  open1.push(task(L1.id, `Leaver task late ${tag}`));   // opened after the dialog read 5: the toast must say the server's 6
   await p.locator("[data-handover-confirm]").click();
-  const toasted = await toast(p, `${L1.name} is deactivated. 5 open tasks moved to ${B.name}.`);
+  const toasted = await toast(p, `${L1.name} is deactivated. 6 open tasks moved to ${B.name}.`);
   const after = { status: statusOf(L1.id), open: owners(open1), done: owners(done1), lines: sql(`select count(*) from audit_event where action = 'plat.task.handover' and entity_key in (${open1.map((i) => `'${i}'`).join(",")})`) };
-  ok("TK8-1 BR-13: 5 open tasks listed with the picker (receiver offered, never the leaver or a suspended person) → Reassign and deactivate → toast with the server's number → the 5 are the receiver's, the 2 done keep the leaver, one audit line each; fail: Reassign with no one chosen is stopped on the picker (focus there), nothing changed",
+  ok("TK8-1 BR-13: 5 open tasks listed with the picker (receiver offered, never the leaver or a suspended person) → Reassign and deactivate → toast with the server's number (6: one opened after the dialog read 5) → the 6 are the receiver's, the 2 done keep the leaver, one audit line each; fail: Reassign with no one chosen is stopped on the picker (focus there), nothing changed",
     count === "5" && listed.filter((l) => l.startsWith("Leaver task")).length === 5 && offered.includes(B.name) && !offered.includes(L1.name) && !offered.includes(SUSP.name)
       && noOne.said === 1 && noOne.focus && noOne.status === "ACTIVE" && noOne.mine === "5"
-      && toasted && after.status === "DEACTIVATED" && after.open === Array(5).fill(B.id).join(",") && after.done === `${L1.id},${L1.id}` && after.lines === "5",
+      && toasted && after.status === "DEACTIVATED" && after.open === Array(6).fill(B.id).join(",") && after.done === `${L1.id},${L1.id}` && after.lines === "6",
     { count, listed, offered, noOne, toasted, after });
 
   // TK8-2: leave them unassigned; a person with none gets today's dialog
@@ -118,9 +125,13 @@ try {
   const unassigned = sql(`select count(*) from plat_task where title like 'Unassign % ${tag}' and assignee_staff_id is null and status = 'OPEN'`);
   await deactivate(p, L0);
   const none = { picker: await p.locator("[data-handover-to]").count(), words: await p.locator("[data-handover-count]").count(), button: await p.locator("[data-act-confirm]").textContent() };
-  await p.keyboard.press("Escape");
-  ok("TK8-2 BR-13: \"Deactivate and leave them unassigned\" → both tasks have no owner, toast \"2 open tasks moved to Unassigned tasks.\"; fail: a person with no open task gets today's Deactivate (no picker, no hand-over words)",
-    t2 && unassigned === "2" && statusOf(L2.id) === "DEACTIVATED" && none.picker === 0 && none.words === 0 && none.button === `Deactivate ${L0.name}`, { t2, unassigned, none });
+  const late = task(L0.id, `Given meanwhile ${tag}`);   // break p5b M3: given to them while the dialog shows none
+  await p.locator("[data-act-reason]").fill("Leaving (Sample)"); await p.locator("[data-act-confirm]").click();
+  const t0 = await toast(p, `${L0.name} was deactivated. 1 open task given to them meanwhile moved to Unassigned tasks.`);
+  const lateOwner = sql(`select coalesce(assignee_staff_id::text, 'none') from plat_task where id = '${late}'`);
+  ok("TK8-2 BR-13: \"Deactivate and leave them unassigned\" → both tasks have no owner, toast \"2 open tasks moved to Unassigned tasks.\"; fail: a person with no open task gets today's Deactivate (no picker, no hand-over words), and a task given to them meanwhile is unassigned, not left with them (break M3)",
+    t2 && unassigned === "2" && statusOf(L2.id) === "DEACTIVATED" && none.picker === 0 && none.words === 0 && none.button === `Deactivate ${L0.name}`
+      && t0 && statusOf(L0.id) === "DEACTIVATED" && lateOwner === "none", { t2, unassigned, none, t0, lateOwner });
 
   // TK8-4: a receiver suspended after the dialog opened; PF-6's reason refusal
   await deactivate(p, L4); await p.locator("[data-handover-to]").selectOption(B4.id);
@@ -135,11 +146,14 @@ try {
     { noReason, refused });
 
   // TK8-5: axe, sizes, keyboard (L4 still has its task; the dialog is open on it)
-  const bad: string[] = [], wide: number[] = [];
-  for (const w of [1440, 375]) {
+  const bad: string[] = [], wide: number[] = [], cut: string[] = [];
+  for (const w of [1440, 1024, 375]) {
     const pw = await tab(w); await deactivate(pw, L4);
     bad.push(...await axe(pw, `${w}`));
     if (!(await pw.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))) wide.push(w);
+    // Review p5b r1 I1: every footer button lies whole inside the dialog (an overflow clipped inside it scrolls nothing)
+    cut.push(...(await pw.evaluate(() => { const box = document.querySelector<HTMLElement>('[role="dialog"]:has([data-handover])')!, d = box.getBoundingClientRect();   // not the person panel behind it
+      return [...box.querySelectorAll<HTMLElement>("button")].filter((b) => b.textContent?.trim()).filter((b) => { const r = b.getBoundingClientRect(); return r.left < d.left - 0.5 || r.right > d.right + 0.5 || b.scrollWidth > b.clientWidth + 1; }).map((b) => { const r = b.getBoundingClientRect(); return `${b.textContent!.trim()} (${Math.round(r.left)}–${Math.round(r.right)} in ${Math.round(d.left)}–${Math.round(d.right)}, text ${b.scrollWidth}/${b.clientWidth})`; }); })).map((t) => `${w}: ${t}`));
     if (w === 1440) {
       await pw.locator("[data-handover-to]").focus(); const order: string[] = [];
       for (let i = 0; i < 6; i++) { await pw.keyboard.press("Tab"); order.push(await pw.evaluate(() => { const a = document.activeElement as HTMLElement | null; return a?.hasAttribute("data-act-reason") ? "reason" : a?.hasAttribute("data-handover-unassign") ? "unassign" : a?.hasAttribute("data-handover-confirm") ? "confirm" : a?.textContent?.trim().slice(0, 20) ?? "none"; })); }
@@ -147,7 +161,7 @@ try {
     }
     await pw.context().close();
   }
-  ok("TK8-5 access: axe 0 serious with the hand-over dialog open at 1440 and 375 px, no sideways scroll", !bad.length && !wide.length, { bad, wide });
+  ok("TK8-5 access: axe 0 serious with the hand-over dialog open at 1440, 1024 and 375 px, no sideways scroll, every button whole inside the dialog", !bad.length && !wide.length && !cut.length, { bad, wide, cut });
   // TK8-3 (last: signing in again ends the earlier sessions): the choice survives "Confirm it's you"
   const p3 = await tab(); await deactivate(p3, L3);
   await p3.route("**/api/platform/staff/*/deactivate", (r) => r.fulfill({ status: 401, contentType: "application/problem+json", body: JSON.stringify({ status: 401, title: "Confirm it's you", detail: "Confirm it's you: sign in again, then try once more.", code: "STEP_UP_REQUIRED" }) }), { times: 1 });
@@ -160,6 +174,19 @@ try {
   const moved3 = sql(`select count(*) from plat_task where title like 'Step-up % ${tag}' and assignee_staff_id = '${B.id}'`);
   ok("TK8-3 BR-13: after \"Confirm it's you\" the same request, choice included, is sent once more: the 3 tasks are the receiver's, toast with the number; fail: before the sign-in nothing changed",
     before3.status === "ACTIVE" && before3.mine === "3" && statusOf(L3.id) === "DEACTIVATED" && moved3 === "3" && t3, { before3, moved3, t3 });
+  // TK8-6 (break p5b M2): the re-sent request is refused → the dialog opens again, reason kept, the refusal on the picker
+  await deactivate(p3, L6);
+  await p3.route("**/api/platform/staff/*/deactivate", (r) => r.fulfill({ status: 401, contentType: "application/problem+json", body: JSON.stringify({ status: 401, title: "Confirm it's you", detail: "Confirm it's you: sign in again, then try once more.", code: "STEP_UP_REQUIRED" }) }), { times: 1 });
+  await p3.locator("[data-handover-to]").selectOption(B6.id); await p3.locator("[data-act-reason]").fill("Refused after step-up (Sample)");
+  await p3.locator("[data-handover-confirm]").click(); await p3.locator("[data-step-up-words]").waitFor({ timeout: 10_000 });
+  rawSql(`update platform_staff set status = 'SUSPENDED' where id = '${B6.id}'`);
+  await p3.locator("[data-sign-in-again]").click();
+  const back = await p3.locator("[data-handover-to]").waitFor({ timeout: 20_000 }).then(() => true, () => false);
+  const six = { back, reason: back ? await p3.locator("[data-act-reason]").inputValue() : null, said: await p3.getByText("This person is not active: choose someone else.").count(),
+    focus: await focused(p3, "data-handover-to"), chosen: back ? await p3.locator("[data-handover-to]").inputValue() : null, rolesError: await p3.locator("[data-roles-error]").count(),
+    status: statusOf(L6.id), mine: assigneesOf(L6.id) };
+  ok("TK8-6 break M2: the request re-sent after \"Confirm it's you\" is refused (receiver suspended meanwhile) → the Deactivate dialog is open again with the reason kept, the server's words on the picker (focus there, no one chosen), not in the Roles editor; nothing changed",
+    six.back && six.reason === "Refused after step-up (Sample)" && six.said === 1 && six.focus && six.chosen === "" && six.rolesError === 0 && six.status === "ACTIVE" && six.mine === "1", six);
   await p3.context().close();
 
   ok("TK8: no page error", !errs.length, errs);
