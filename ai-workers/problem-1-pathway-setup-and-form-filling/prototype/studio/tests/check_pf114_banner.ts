@@ -257,8 +257,9 @@ try {
   ok("PF-114 fail/pass (breaker m3, n2): a lone surrogate in a message → 422 naming messageEn (never saved as U+FFFD); an emoji sequence with joiners and a soft hyphen are ordinary text → 201",
     field422(surrogate, "messageEn") && joined.status === 201, { surrogate: surrogate.body, joined: joined.body });
   const invisible = await call(base, "POST", S, { token: ownerT, body: { messageEn: "\u200D\u00AD\u200D", messageFr: "Salut.", startAt: at(2300), endAt: at(2310) } });
-  ok("PF-114 fail (breaker round 2 Minor): a message of only zero-width joiners and soft hyphens → 422 naming messageEn, never an empty box",
-    field422(invisible, "messageEn") && invisible.body.fields?.messageEn === "Write the English message.", invisible.body);
+  const blanks = await call(base, "POST", S, { token: ownerT, body: { messageEn: "Hello.", messageFr: "\u3164\u2800\u115F\u1160\uFFA0", startAt: at(2400), endAt: at(2410) } });
+  ok("PF-114 fail (breaker round 2 Minor; round 3 Nit 1): a message of only zero-width joiners and soft hyphens, or only Hangul fillers and the blank braille pattern → 422 naming the field, never an empty box",
+    field422(invisible, "messageEn") && invisible.body.fields?.messageEn === "Write the English message." && field422(blanks, "messageFr") && blanks.body.fields?.messageFr === "Write the French message.", { invisible: invisible.body, blanks: blanks.body });
   const badTime = await call(base, "POST", S, { token: ownerT, body: { ...good, startAt: "tomorrow", messageEn: "\u00A0\u00A0" } });
   const badId = await call(base, "PATCH", `${S}/not-a-uuid`, { token: ownerT, body: { messageEn: "x", expectedVersion: 1 } });
   ok("PF-114 fail (breaker n1, n4): a time not in the agreed form and a message of only no-break spaces are named in the contract's words; a malformed id → 404 BANNER_NOT_FOUND (the same code as a missing one)",
