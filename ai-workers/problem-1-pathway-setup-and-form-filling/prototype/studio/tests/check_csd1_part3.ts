@@ -14,7 +14,7 @@
 //       accepted link's address is preferred to a newer unaccepted one; an address MessagePort would refuse is not sent; the key is the file's, so a repeated event is the
 //       same message (MessagePort's idempotency).
 // Sample people and synthetic files only; US$0, no model call. Run from prototype/:
-//   zsh studio/tools/isolated.sh csd1p3 4437 start PLATFORM_IDENTITY=local && tsx --tsconfig studio/api/tsconfig.json studio/tests/check_csd1_part3.ts 4437 xr_studio_csd1p3
+//   zsh studio/tools/isolated.sh csd1p3 4437 start PLATFORM_IDENTITY=local && tsx studio/tests/check_csd1_part3.ts 4437 xr_studio_csd1p3
 import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
