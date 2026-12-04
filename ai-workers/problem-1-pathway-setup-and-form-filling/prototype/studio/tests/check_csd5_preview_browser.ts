@@ -104,7 +104,7 @@ const put = async (l: Line, file: Buffer, name: string) => {
 const [L1, L2, L3] = free;
 const previewed = (doc: string) => Number(sql(`select count(*) from audit_event where action='previewed' and entity='case document' and entity_key='${doc}'`) ?? "-1");
 // Named by the workspace key, never listed (a folder listing ties every acceptance pack to this check in the selector).
-const fileOf = (doc: string) => { const rel = sql(`select path from case_document where id='${doc}'`); const p = rel ? join(STUDIO, "var", `isolated-${NAME}`, "workspaces", process.env.STUDIO_WORKSPACE_KEY?.trim() || "demo", rel) : null; return p && existsSync(p) ? p : null; };
+const fileOf = (doc: string) => { const rel = sql(`select firm_id || '/' || storage_key from case_document where id='${doc}'`); const p = rel ? join(STUDIO, "var", `isolated-${NAME}`, "front-office-files", rel) : null; return p && existsSync(p) ? p : null; };   // CS-D1 part 1: FilesPort
 const stored = (doc: string) => { const p = fileOf(doc); return p ? createHash("sha256").update(readFileSync(p)).digest("hex") : null; };
 
 const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));

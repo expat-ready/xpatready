@@ -182,11 +182,13 @@ test("PF-8cf modes: the task's PLATFORM_ADDRESS_SUFFIX is the distribution's Dom
 });
 
 // --- nothing else moves: the domain-mode and F3 templates hash exactly as on main 1bf66ab66 / ea7fa8297 (before this row)
+// R1.43 part 0 re-stamped xr-staging (both modes): its diff against main fb3168220 is only the Google pair (the client id,
+// the secret read by name from xr/staging/PLATFORM_GOOGLE_CLIENT_SECRET, and its read grant); production and the copies are unchanged.
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(t)).digest("hex");
 const BEFORE = {
   domain: { "xr-staging-copy": "a2e50d99163cc6fdc94b58606dcfcd48d0b32e0bfea2a3233229269dbea01f74", "xr-production-copy": "312760d08969b7f527e0d2a47f54e7d70a079f6b0316eb15e4428e44c204106b",
-    "xr-staging": "4032f4b1d3e716897214b826c5f614873a0396356a5deb8b196c6435eab70b03", "xr-production": "97b529c84b404de5ca51b291fdceae2b6ea683290fac6ee3ff868f0f50eb45f5" },
-  f3: { "xr-staging": "0407bfa05173906efaed453619acc9089f3512f74233eb0774f8235d264da9bc", "xr-production": "97b529c84b404de5ca51b291fdceae2b6ea683290fac6ee3ff868f0f50eb45f5" },
+    "xr-staging": "ad8b1eadfbc3828ca11197b097c929b6e1ce89f9514a093ec45fba2c2dce8f33", "xr-production": "97b529c84b404de5ca51b291fdceae2b6ea683290fac6ee3ff868f0f50eb45f5" },
+  f3: { "xr-staging": "da26a4c492162e212118e87ab0239e7bdf586dfff3a6c603c9fd4a9f5824f496", "xr-production": "97b529c84b404de5ca51b291fdceae2b6ea683290fac6ee3ff868f0f50eb45f5" },
 };
 test("PF-8cf nothing else moves: the four domain-mode templates and F3's staging and production hash identical to before this row", () => {
   for (const s of allStacks(buildApp().app)) assert.equal(sha(s.template), BEFORE.domain[s.name as keyof typeof BEFORE.domain], s.name);

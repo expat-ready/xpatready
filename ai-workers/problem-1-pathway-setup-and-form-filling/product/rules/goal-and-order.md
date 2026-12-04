@@ -3,6 +3,13 @@
 The rule register is `RULES.md`; this file holds the long text its rows came from. The whole page as it was: `history/RULES-2026-11-15-1415-before-register.md`.
 
 ## Goal and order
+* **Flow method: finish before starting (founder, 3 Dec 2026, "Yes, write it"; the Lead gives it its decision number).** Why: on 3 Dec, 77 changes merged and no capability reached Works; 62 pull requests were open, 50 of them older than a day. The constraint is the step that turns merged code into Works: a capability's last part plus its qa proof. The method is Theory of Constraints with a work-in-progress limit (Kanban); it adds no script or check, and where a line below differs from an older line in this file, this one applies.
+  1. **Order: closest to Works first.** Each check the Lead ranks every Partial capability by the parts it still needs and gives lanes the one with the fewest parts left; a red `main` still comes before everything. A lane never takes the next backlog row while a capability one or two parts from Works has no lane.
+  2. **Limit: start on finish.** A new capability starts only when one reaches Works. A pull request open for more than three days counts against the open-PR cap until it is finished or closed (closing keeps the branch; facts are folded to `main` first, AGENTS rule 8).
+  3. **Buffer in front of qa.** Two or three capabilities with every part merged wait for qa, so qa never idles and never has more than it can walk in a day.
+  4. **No waiting on a click or an approval.** A draft that needs "ready", a thread, a concept awaiting the tech lead's approval or any step a session cannot do goes to the Founder desk or the Lead the same check; a concept is approved or returned within one day.
+  5. **Four numbers in every Lead report and every desk report,** measured that day on `main` and GitHub: capabilities that reached Works today; capabilities in progress (Partial with a lane); days from a capability's first merged part to Works (latest five); age in days of the oldest open pull request.
+  6. **Review:** the founder and the Lead read the four numbers after seven days and keep, change or drop each line above.
 * **M3: 26 of 29 Works first, then all 29, as fast as the gates allow** (P-434, P-439). No new rows until the 26; new work in small PRs. Quality first, never cut (P-303, P-309).
 * **Pick order each check** (P-418 (3)): red on `main` first; merged work waiting for qa (cheapest Works); a blocker freeing several rows; Partials in a person's journey order (P-348 (1)); Not built rows with drafts; new work last. Warm rows go to the lane that holds the context (P-413 (2)).
 * **After the 26** (rows already agreed): split the five busiest files into per-capability modules, one small PR each, kept only if conflicts fall (P-438 (3)); B164 and M3-S1 to M3-S5, which remove today's three slice guards (P-425); QA-332's fix (P-435); tests on Playwright's own browser instead of the real Chrome (Lead 1 (series 2), disk); 8 CI shards and a refreshed `tools/suite-times.tsv` (P-436 (7)).
@@ -174,3 +181,10 @@ Moved word for word from RULES.md by Lead 81, 22:1x IST 18 Nov (25 KB limit; P-6
 | G-873 | Product first at stretch pace: one lab lane (G-9) plus L2 for 24 h, scheduling in code (G-10), ~23 lanes finishing parked work, Works 78 by 1 Dec 20:00 and 93 by 3 Dec 20:00 IST (P-874); word for word in `rules/goal-and-order.md` › G-873 line. | prose (STATE; product line A498 #4381, G-9 and G-10 owed) | P-870 to P-874, 30 Nov |
 | IDX-17 | Test-run rows P-742, ~~P-743 (`FULL_RUN_FROM` to 22 Nov 20:00 IST),~~ P-744 (B203 now): word for word in `rules/tech-lead.md` › Moved 20 Nov. Part retired 29 Nov, LR-155 R15: FULL_RUN_FROM expired. | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 20 Nov |
 | LR-138 | An app-code PR names under "Done when" one `Mutation: <rule removed> -> <test> fails (exit N)` per rule it adds or changes, or `Mutation: none: <why>` (#4216, Lead 15 option 1 on #4198). | CI: pr-rules mutation-check.py | 29 Nov |
+
+## Moved from RULES.md 3 Dec by Lead 6 (size wall)
+
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| G-847 | Lab only until 08:00 IST 30 Nov, then product with honesty checks and daily tracking; word for word in `rules/goal-and-order.md` › G-847 line (moved 30 Nov, size wall). | prose (STATE) | P-869, 30 Nov |
+| P-605 | Opus 5.5 is the working model; no model switch mid-session. Part retired 29 Nov (LR-155 R6): Fable overruled by P-788. | hook: agent-model-guard.sh --hook (part; `rules/tokens-money-account.md`) | 15 Nov |

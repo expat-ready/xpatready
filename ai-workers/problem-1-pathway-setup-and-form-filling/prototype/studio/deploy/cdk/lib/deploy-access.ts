@@ -23,6 +23,12 @@ import type { Construct } from "constructs";
 import { HOME_REGION, type Stage } from "./estate.ts";
 
 export const REPOSITORY = "expat-ready/xpatready";
+/** How GitHub starts this repository's token subject. The repository issues immutable subjects (owner and repository
+ *  ids after the names, so a renamed or re-created namesake never matches): read 3 Dec 2026 from
+ *  `GET /repos/expat-ready/xpatready/actions/oidc/customization/sub` → `use_immutable_subject: true`, `sub_claim_prefix`
+ *  as below. The name-only form `repo:expat-ready/xpatready:…` is never presented (deploy run 47100941880 was refused
+ *  by AWS on it) and is not trusted. */
+export const SUBJECT_PREFIX = "repo:expat-ready@357687357/xpatready@1430948535";
 export const ISSUER_HOST = "token.actions.githubusercontent.com";
 export const AUDIENCE = "sts.amazonaws.com";
 export const PRODUCTION_ENVIRONMENT = "production";
@@ -35,8 +41,8 @@ export const migrationFamily = (s: Stage) => `xr-${s}-migrate-deploy`;
 /** The only `sub` values each role trusts. No tag: a tag can point at an unmerged commit whose own workflow then runs
  *  (product/tools/write-token.py, W0/W1); deploy by tag waits for a row whose check main's copy runs (Lead 6 on #4426). */
 export const DEPLOY_SUBJECTS: Record<Stage, readonly string[]> = {
-  staging: [`repo:${REPOSITORY}:ref:refs/heads/main`],
-  production: [`repo:${REPOSITORY}:environment:${PRODUCTION_ENVIRONMENT}`],
+  staging: [`${SUBJECT_PREFIX}:ref:refs/heads/main`],
+  production: [`${SUBJECT_PREFIX}:environment:${PRODUCTION_ENVIRONMENT}`],
 };
 export const OIDC_PROVIDER_ARN = /^arn:aws:iam::[0-9]{12}:oidc-provider\/token\.actions\.githubusercontent\.com$/;
 export const SESSION_SECONDS = 3600;

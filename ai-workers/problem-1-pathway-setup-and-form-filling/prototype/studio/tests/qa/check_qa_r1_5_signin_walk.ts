@@ -21,7 +21,8 @@ const sql = (q: string) => rawSql(q).split("\n")[0].trim();
 const run = Date.now().toString(36) + WIDTH;
 const FROM = () => `198.19.${randomInt(0, 256)}.${randomInt(1, 255)}`;
 const PASS = "Sample-pass-01";
-const WORDS = { refused: "That email and password don't match.", code: "That code didn't work. Check the code in your authenticator app and try again." };
+// refused: one neutral answer for every refused password, wrong or slowed (Lead 6's ruling on #4738, built by #4754, QA-831)
+const WORDS = { refused: "That didn't work. If you're sure of your password, wait 15 minutes and try again.", code: "That code didn't work. Check the code in your authenticator app and try again." };
 function totp(secret: Buffer, at: number): string {
   const c = Buffer.alloc(8); c.writeBigUInt64BE(BigInt(at));
   const h = createHmac("sha1", secret).update(c).digest(), o = h[h.length - 1] & 15;
@@ -154,11 +155,11 @@ try {
   const tries: string[] = [];
   for (let i = 0; i < 6; i++) { await answered(s, () => password(s, who, `Wrong-${run}-${i}`)); await waitError(s); tries.push(await errorText(s)); }
   await s.screenshot({ path: join(SHOTS, `r1.5-repeated-wrong-passwords-${WIDTH}.png`), fullPage: true });
-  ok(`${W} W5 fail: repeated wrong passwords: first the door's words, then "too many tries" words, never a session`,
-    tries[0] === WORDS.refused && tries.slice(-1)[0] !== WORDS.refused && /tr(y|ies)|wait|minutes/i.test(tries.slice(-1)[0]) && !(await held(s)), tries);
+  ok(`${W} W5 fail: repeated wrong passwords: every try gets the same neutral words (QA-831 ruling), never a session`,
+    tries.length === 6 && tries.every((x) => x === WORDS.refused) && !(await held(s)), tries);
   // the right password from the same address is also refused while slowed (the limit is per email and address)
   await answered(s, () => password(s, who, PASS)); await waitError(s).catch(() => {});
-  ok(`${W} W5 fail: while slowed, even the right password from the same address is refused in words`, (await s.locator('[data-step="code"]').count()) === 0 && (await errorText(s)).length > 0, await errorText(s));
+  ok(`${W} W5 fail: while slowed, even the right password from the same address gets the same neutral words (QA-831 ruling)`, (await s.locator('[data-step="code"]').count()) === 0 && (await errorText(s)) === WORDS.refused && !(await held(s)), await errorText(s));
   // another address is not affected
   const t = await newPage(WIDTH, FROM()); await open(t); await password(t, who, PASS);
   ok(`${W} W5 pass: the same person from another address still reaches the code step`, await t.locator('[data-step="code"]').waitFor({ timeout: 15_000 }).then(() => true, () => false));

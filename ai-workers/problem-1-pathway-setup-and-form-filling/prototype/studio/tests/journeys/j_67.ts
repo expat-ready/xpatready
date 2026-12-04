@@ -79,7 +79,7 @@ const DOORS: Door[] = [
 ];
 const stored = () => ({
   rows: Number(sql(`select count(*) from case_document where subject_id='${A}'`)),
-  files: execFileSync("find", [join(STUDIO, "var"), "-path", `*/workspaces/demo/people/${A}/documents/*`, "-type", "f"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).length,
+  files: execFileSync("find", [join(STUDIO, "var"), "-path", `*/front-office-files/*/case-*/${A}/*`, "-type", "f", "!", "-name", "*.meta"], { encoding: "utf8" }).trim().split("\n").filter(Boolean).length,
   audit: Number(sql(`select count(*) from audit_event where action='uploaded' and entity='case document' and summary like '%case ${c.id.slice(0, 8)}%'`)),
 });
 const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
