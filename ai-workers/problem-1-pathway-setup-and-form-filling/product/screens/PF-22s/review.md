@@ -105,3 +105,51 @@ A real screen reader announcing the Undo status; an intended user's walk (D17, D
 **Verdict: Approve.** No Important is open. Nits 1 and 2 may be fixed in a later push or left as they are.
 
 Reviewer: Approve 701935a036d3ba54f623aa7f0ecd80b12bc33f18
+
+---
+# Round 3 (diff only)
+PR #4876 · head `2102f0cd9483146c6cfdb4cd216e986993a491c7` · read only `git diff 701935a03..2102f0cd9` (`a85135ad6` between them is records only) and the builder's comment 7401434123. Round 3 runs on the tech lead's Lead 15 comment (4 Dec: "change j_95 W2 in this PR … name it in your reviewer's diff-only round"). My own copy `j95rev` on :4497 (PLATFORM_IDENTITY=local, AI off, web rebuilt from the head; US$0), stopped after. Journey test: the round 3 section of `journey-test-reviewer-2026-12-04.md`.
+
+**0 Important, 1 Nit, 0 Pre-existing.** Journey score **10 / 10** (pass; the Undo chip fix scored by reading). Not a risky PR: no money, permissions, schema or CI change in this diff.
+
+## What was checked
+* **j_95 (journey J-95, Custom fields and saved views) on my copy: 19/24**, the same as the builder's count. Every part-4 step passes: W1, the four W2 steps, the screen and route halves of W6, and the route half of W7. The 5 red steps all need part 5 (the Pipeline's More filters, the Views menu, the share panel), and W7's screen half needs part 5's view line. Its `onPanel:false` (the field is gone from Ana's page) is part 4's half and holds.
+* `check_pf22s_custom_fields_browser.ts` on the same copy: **37/37**.
+
+## (1) j_95 W2 says the tech lead's words
+Held. `tests/journeys/j_95.ts`: only the header line (`:12-13`) and the W2 block (`:140-176`) changed.
+* Screen: a Save with the field blank must close the panel, show "Saved. 1 required field is still empty." and mark the field "Required, not filled in" (`:152-153,163`).
+* Underneath, on Bo: a blank save answers 200 with `missing` naming the key (`:168`).
+* The fail case: "Someone else", a choice that is not listed, is refused with 422 and `fields[key]` matches /listed choices/ (`:169`). On my run the answer was "Choose one of the listed choice…".
+* Would the steps fail without the change? Yes. The screen step depends on the empty PUT in (2): at 701935a an untouched Save closed in silence, so the line never showed. The route steps match the server's warn behaviour.
+
+## (2) An unchanged Save now sends an empty PUT (`record-panel.tsx:91`)
+No Important.
+* **Audit lines:** the server writes nothing and records no audit line when no value differs. The guard is `service.ts:286` (`continue` on an equal value) and `:296` (`if (Object.keys(after).length)`). `PutValues` accepts `{}` (`service.ts:42`).
+* **Stale version:** an out-of-date version answers 409. The panel stays open with "Changed by someone else" and the values saved meanwhile, and the next Save goes through. This is better than the old silent close over stale data.
+* **Double submit:** the `sending` ref (`:85,92`) and `busy` still guard the request.
+* **Permission:** Edit fields is drawn only when `canEdit` (`:48`), so a read-only person cannot send the request, and the server answers 403 anyway.
+
+## (3) The round-2 nit and breaker minor fixes
+No new Important.
+* Review nit 1 / r2-4: the chip clears `undo` (`settings-page.tsx:90`). Fixed, root cause.
+* Review nit 2 / r2-1: `maximumFractionDigits: 100` (`contract.ts:57,85`). Fixed, root cause. A pure test round-trips 1e-7, 1e-21, -2500.5 and 1e14 (`check…browser.ts:75-77`).
+* r2-2: `origin` holds each box's saved label (`field-panel.tsx:26`). It is kept in step on Remove (`:102`), Add (`:108`, `null` for a new box) and a stale reload (`:62`). A new box typed as a choice in use is no longer locked, and an in-use box stays locked while its label is unchanged. A type change keeps the boxes, so `origin` stays aligned.
+* r2-3: every failed list change sets an error and refreshes the list, then moves focus to the heading (`settings-page.tsx:76-78`). `invalidateQueries` does not throw, so `finally` still clears `busy`.
+* r2-5: the server's words stay on fields still on the record (`record-panel.tsx:123`).
+* r2-6: a stale save names a changed field that was archived meanwhile (`record-panel.tsx:109-111`).
+
+## New findings (in this diff)
+1. **Nit: four fixes have no test** (bug class: fix without a test). r2-2 (`field-panel.tsx:97`), r2-3 (`settings-page.tsx:76-78`), r2-5 (`record-panel.tsx:123`), r2-6 (`record-panel.tsx:109-111`) and the chip's Undo clear (`settings-page.tsx:90`) are proved only by reading. Only the number fix has a case. They were Minor or Nit findings, so REVIEW.md §7 does not require a failing test first. Fix: add one pass and fail case each to `check_pf22s_custom_fields_browser.ts` in a later push or row, or leave them as they are.
+
+## Questions (left-out work, P-582)
+* Round 3 runs on Lead 15's comment, not on the literal `Lead allows round 3:` line (REVIEW.md §6). If `review-rounds.py` looks for that line, the tech lead adds it.
+* m5 and m3 from round 2 are still with the tech lead.
+
+## Could not check
+* A real screen reader; an intended user's walk (D17, D20).
+* `maximumFractionDigits: 100` needs a 2023-or-later browser engine (Intl.NumberFormat v3). Older ones throw a RangeError, which would break the record section. No supported-browser line exists in STANDARDS to judge it against.
+
+**Verdict: Approve.** No Important is open. The Nit may be left as it is.
+
+Reviewer: Approve 2102f0cd9483146c6cfdb4cd216e986993a491c7

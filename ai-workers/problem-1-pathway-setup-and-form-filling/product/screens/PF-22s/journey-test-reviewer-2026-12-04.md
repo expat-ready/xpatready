@@ -71,3 +71,16 @@ Copy `pf22srev2` on :4488 (AI off, US$0, web rebuilt from the head, stopped afte
 | Visual quality | 1 | 1 | Team notice and controls |
 | Trust and sources | 1 | 1 | Counts from the server; Sample only |
 | **Score** | **9** | **9.5 / 10** | **Pass** |
+
+## Round 3 (4 Dec 2026, head `2102f0cd9483146c6cfdb4cd216e986993a491c7`)
+Copy `j95rev` on :4497 (AI off, US$0, web rebuilt from the head, stopped after). **j_95: 19/24.** Every part-4 step passes, and the 5 red steps need part 5. **The builder's check: 37/37.**
+* **Main path, warn instead of block: held.** j_95 W2 runs as a Case Manager on a prospect page. Edit fields, then Save with the required "Referral partner" blank: the panel closes, the page says "Saved. 1 required field is still empty." and the field is marked "Required, not filled in". Edit again, pick Maple Law, Save: the page shows the value and the database stores "Maple Law".
+* **Underneath:** a blank save answers 200 with `missing` naming the key. A choice that is not listed answers 422 with "Choose one of the listed choice…". An unchanged Save writes nothing and adds no audit line (`service.ts:286,296`).
+* **Error recovery (by reading, not walked):** the round-2 minors r2-2..r2-6 are fixed in the code. Only the number round-trip has a test (review round 3, Nit 1).
+
+| Criterion | R2 | R3 | Evidence |
+|---|---|---|---|
+| Plain words | ½ | 1 | The Undo notice is cleared on a change of record type |
+| Feedback and state | 1 | 1 | An unchanged Save now says what is still empty |
+| Others | 8 | 8 | Unchanged from round 2 |
+| **Score** | **9.5** | **10 / 10** | **Pass**. The r2 fixes were read in the code, not walked |
