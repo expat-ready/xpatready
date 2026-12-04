@@ -194,3 +194,64 @@ Diff only (P-277, REVIEW.md §6), 4 Dec 2026. Commits: `29eae4ac7` (merge of ori
 * **Left out.** Nothing new is left out by this diff.
 
 Reviewer: Approve 1437518164242167372492545c18326b33ef6adf
+
+## Fresh reviewer (whole head 001add852)
+Fresh reviewer (REVIEW.md §6: no earlier round on this PR), 4 Dec 2026. I reviewed the whole head `001add852f0fd2fabacefac72a101577a5e7b2ed` against `origin/main...HEAD` and the concept `concept-settings.md` "Card payments" (lines 13, 19-27, walk step 3). I formed the verdict before reading the earlier rounds and break report. Journey report: `journey-test-reviewer-fo7s2-p1-fresh-2026-12-04.md`.
+
+**Summary: 1 Important, 2 Nit, 1 Pre-existing.** Verdict: **Ship after fixes (Changes)**. Journey score **8.5/10** (pass).
+
+**Done-when, re-run by me.** On isolated copy `frfo7s2`, port 4437 (never :4400), with `AI_LIVE=off PLATFORM_IDENTITY=local`, `check_fo7s2_card_browser.ts 4437 xr_studio_frfo7s2` passed **45/45**. Web `tsc --noEmit` gave 0 errors. `graph.mjs --check` gave G1 0, G2 0, G4 0, G5 0. No `/settings/payments` link is left in the studio. I restored the ten screenshots the run rewrites and stopped the copy.
+
+**Money and step-up checks (P-423, money PR), each from the code and my own 1440 px walk:**
+* **Owner only.** Met. The read is enabled only with `agent/payment-rail:connect` (`section.tsx:30`). A non-Owner (user-O, 1024 px) sees "Only the Owner manages card payments." and no button. The server answers them 403 (S2).
+* **Step-up before Connect.** Met. A 401 `STEP_UP_REQUIRED` opens the shared "Confirm it's you" dialog (`section.tsx:41`). The browser does not leave before the new sign-in (S4).
+* **One Connect at a time.** Met. There is an `inFlight` ref (`section.tsx:34`). In my walk, a double click and a third click while the call was slowed sent 1 request.
+* **Only Stripe's host is followed.** Met. `safeStripeUrl` checks https, the default port, no user and an exact host (`contract.ts:59`). S4 checks that another site is refused.
+* **Cancel, Escape and Back drop the kept Connect.** Met.
+  * Cancel and Back: S4 M1.
+  * Escape (my walk, not in the suite), at two moments:
+    * Escape with the dialog open: the dialog closes and focus goes back to the button.
+    * Escape during a sign-in slowed by 2.5 s: 0 Connect calls were sent afterwards, and the browser stayed on the page.
+* **No raw server text.** Met on this page. In my walk, a 500 whose title was "PrismaClientKnownRequestError P2002" showed only "Could not reach Stripe now. Nothing was changed. Please try again." A failed read shows the fixed `READ_FAILED` words. The shared dialog's error is a separate case (P1 below).
+* **No codes shown.** Met. S1 checks all five states plus RESTRICTED with charges off against a list of codes.
+
+**Concept fit.** All five rows of the table use the concept's words and one next step each. The extra "Pending after a break" state shows one alert. Two lines differ from the concept, and both are recorded:
+* The non-Owner's "Card payments: on / off" line is missing. Build discovery FO-7s2-1 in `challenge.md:84` records it.
+* The dialog does not say "then try once more", because the change is sent again by itself (break report, earlier m6).
+
+**Findings**
+1. **Important. A claim the tests do not prove. Bug class: untested claim (test proves nothing).**
+   * Where: `api/src/client-money/card/account.ts:95` (Stripe's return and refresh addresses) and `:187` (the break email's link).
+   * What the PR claims: `api/src/client-money/MODULE.rows/FO-7s2-1.md` says these now point at `/money/settings/getting-paid`, tested by `tests/check_fo7s2_card_browser.ts`.
+   * What the tests do: no test reads them.
+     * S5 opens `/money/settings/getting-paid?account=…` by hand.
+     * The fake rail records only `{ name: "accountLink" }` (`card/rail.ts:135`).
+     * `check_fo7c_card_payments.ts` counts the break emails but does not read their text.
+   * Why it matters: if these lines are reverted or a route is renamed, the Owner coming back from Stripe, or following the break email, lands on a page that does not exist. The suite stays green.
+   * History: round 1 noted this as m6 (Minor) and "kept for the tech lead". The PR's "Carried" list does not name it. REVIEW.md §3 makes an unproved claim Important. This is a money PR, so §5 applies.
+   * Fix (root cause):
+     * In `check_fo7c_card_payments.ts`, assert that the break email's text contains `${appUrl}/money/settings/getting-paid`.
+     * Have the fake rail keep the `AccountLinkInput` it receives, and assert `returnUrl` and `refreshUrl`. A failing run first: remove `/money/settings/getting-paid` from `account.ts:94` and check that the test fails.
+   * Or resolve it with a one-line reason I accept (§5).
+2. **Nit. Bug class: test-only host in the product.** `contract.ts:59` follows `connect.fake-rail.example` in every build, the production bundle included. The name is under the reserved `.example` domain, so it can never resolve and the risk is low. Allowing it only when the copy runs without Stripe would keep "only Stripe's host is followed" exactly true.
+3. **Nit. Bug class: menu gate differs from the concept.** The "Getting paid" menu item is gated on `LIST_KEY` (`area.tsx:18`). The concept says "Every staff member can read it". The route itself is open to every staff member, so this is reachable by URL. Name the key choice in the MODULE row, or gate the item to match the concept.
+4. **Pre-existing. Bug class: raw server text.** In the shared PF-6 "Confirm it's you" dialog, `step-up.tsx:36` shows `e.message`, which is the server's `detail` or `title`, when the sign-in again fails. The page never shows raw text, but this dialog can. Log it for the PF-6 follow-up row that Lead 5 already accepted. Not this PR.
+
+**D1-D20 / BIC.** I found nothing that changes round 1's D-scores. The BIC checklist (BIC-01 to BIC-20) is mostly N/A: this is a staff settings screen, not case-side. Keyboard (S4 K), focus kept (S3, M1 K), axe 0 serious or critical at 375, 1024 and 1440 px, and no sideways scroll are Met from the suite. My 1440 px walk shows the team's look: the Money menu has Getting paid current, the breadcrumb is Money › Getting paid, and the alert is red only when the account is broken.
+
+**Earlier findings, checked for regression.** Breaker M1 (both paths) still holds: S4 M1 passed and my Escape probe passed. m1-m5 still hold: back-words read once, focus, fixed read-failed words and one alert all pass. m9 and m10 are carried to part 2, as the PR says.
+
+**Questions (P-582).** Left out:
+* The non-Owner's on/off line (FO-7s2-1).
+* Payment details, Tax and Advanced (gap G1).
+* m6, which this review raises as finding 1, unless it is resolved.
+
+**Could not check.** Real Stripe hosted onboarding (no key; US$0). A real screen reader. An unaided walk by the intended user (D17/D20 stay with the founder).
+
+Fresh reviewer: Changes 001add852f0fd2fabacefac72a101577a5e7b2ed
+
+### Builder's answers to the fresh reviewer (4 Dec)
+* **Important 1 (untested addresses): fixed** in the next commit. `check_fo7c_card_payments.ts` keeps the return and refresh addresses the service hands the rail (a spy on `accountLink`; the fake rail is not changed) and checks them, and the break email's last line, against the web's own `GETTING_PAID_HOME`. 45/45. Mutation: `card/account.ts` as on main (`/settings/payments`) → those 2 lines FAIL, exit 1.
+* **Nit 2 (fake-rail host followed in production builds):** kept; it can never resolve, and the browser suite's S4 uses it. Noted for FO-7s2 part 2.
+* **Nit 3 (menu item gated on the invoice-list key):** kept; the Money area's menu shows only to holders of a Money key, as every other line. Noted for part 2 with the non-Owner line (build discovery FO-7s2-1).
+* **Pre-existing 4 (step-up dialog shows the server's text):** belongs to the PF-6 step-up follow-up row Lead 5 accepted.
