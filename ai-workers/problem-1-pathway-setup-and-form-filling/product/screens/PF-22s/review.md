@@ -167,3 +167,19 @@ PR #4876 · head `75fe7c1102a96bc40e1b53e3d0fcba1a8c8fe529` · read only `git di
 **Verdict: Approve.**
 
 Reviewer: Approve 75fe7c1102a96bc40e1b53e3d0fcba1a8c8fe529
+
+---
+# Round 5 (diff only: Copilot's two findings)
+PR #4876 · head `5252aab5b58d70829c745a43e868f7e3f9935690` · read only `git diff 75fe7c110..5252aab5b`. It changes `settings-page.tsx`, `record-panel.tsx`, the browser check, and the round-4 note in this file. On my copy (`j95rev`, :4497, AI off, US$0, stopped after), `check_pf22s_custom_fields_browser.ts` passed **39/39**. Both new cases pass, and they assert the new behaviour. I did not run the builder's mutation run (25/27 on the earlier web files). This round is past REVIEW.md §6's limit, so it stands only once the tech lead allows it.
+
+**0 Important, 1 Nit, 0 Pre-existing.** Both fixes fix the root cause.
+
+* **A failed Undo now keeps Undo on the page** (`settings-page.tsx:62,65`). `setUndo(null)` now runs only after the PATCH succeeds. The caller's own `setUndo(null)` (`:104`) does nothing more.
+  * *A successful move or other change drops the Undo for an earlier archive.* Accepted. Earlier code did the same, the field stays one click away under Show archived, and an Undo kept across a later change would be ambiguous.
+  * *Undo sends the current list's version* (`:104`). `listPath` reads with `archived=1`, so the archived field is in the list. If it is not there, the field as archived is used. The body is only `archived:false`, so the PATCH changes no other attribute. If someone renamed the field meanwhile, Undo restores it under their name and nothing of theirs is overwritten. The version check now protects only that flag, which is what a person pressing Undo means. Accepted.
+* **The record section shows "Loading the custom fields…" while reads are pending** (`record-panel.tsx:27-33`). The words sit in a `role="status"` paragraph under a "Custom fields" heading. The loading block and the loaded section are never drawn together, so their shared heading id (`cf-section-h`) is never duplicated. There is no axe issue by reading; I did not run axe on this state.
+  1. **Nit: on a record with no custom fields, the loading box now appears and then goes away** (bug class: layout shift on load). `record-panel.tsx:28`. Every record page of a firm with no fields now shows an empty "Custom fields" card of about 80 px for the length of the read. It then disappears, moving whatever is below it. This is the flash the builder gave as the reason for m5. For records with fields the shift is smaller than before, because the box grows instead of appearing from nothing. I did not measure CLS. Fix: show the loading box only after about 300 ms (the Doherty 400 ms line, UXL-12), or only when the firm's field list is known to be non-empty. EXPERIENCE §2 asks for skeletons; plain words are acceptable here.
+
+**Verdict: Approve.** No Important is open.
+
+Reviewer: Approve 5252aab5b58d70829c745a43e868f7e3f9935690
