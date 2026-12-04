@@ -93,6 +93,9 @@ try {
   await pf.locator("[data-help-button]").first().waitFor({ timeout: 60_000 });
   await pf.locator("[data-help-button]").first().click();
   await pf.locator("[data-raise-body]").fill(TYPED);
+  // While off, the gate adds no live region of its own (other screens and their tests find "the" status region: ci on #4873's queue batch).
+  ok("PF-113 B3 pass (ci on #4873's queue batch): while maintenance is off the gate adds no live region (no data-mm-said, no role=status of its own)",
+    (await pf.locator("[data-mm-said]").count()) === 0, await pf.locator('[aria-live="polite"], [role="status"]').count());
 
   // ---------------------------------------------------------------------------------------- B1 the console turns it on
   const co = await ctxAs(SESSION_KEY, tOwner), po = await pageIn(co);
@@ -223,6 +226,8 @@ try {
   await pf.locator("[data-raise-sent]").waitFor({ timeout: 30_000 }).catch(() => undefined);
   ok("PF-113 B3 pass (BR-10): pressing Send again after the return stores the message once",
     Number(sql(`select count(*) from platform_support_message where body = '${TYPED}'`)) === 1);
+  const saidGone = await pf.locator("[data-mm-said]").waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
+  ok("PF-113 B3 pass (ci on #4873's queue batch): \"back\" is said once, then its live region leaves the page (within 7 s, Sample)", saidGone);
   // the tab whose first page met maintenance (its own reads all refused) comes back signed in, on its page
   const pnBack = await fp.waitFor({ state: "detached", timeout: 40_000 }).then(() => true, () => false);
   const signedIn = await pn.locator("[data-help-button]").first().waitFor({ timeout: 20_000 }).then(() => true, () => false);

@@ -45,6 +45,8 @@ function Page({ a, onCheck, busy }: { a: MaintenanceAnswer; onCheck: () => void;
 
 const onPopState = (l: () => void) => { window.addEventListener("popstate", l); return () => window.removeEventListener("popstate", l); };
 const currentPath = () => window.location.pathname;
+/** How long "ExpatReady is back." stays in its live region before the region goes (Sample). */
+const SAID_FOR_MS = 7000;
 /** Wraps the app: the app stays mounted (inert while the page shows); the page and its live region sit outside it. */
 export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   const a = useMaintenance();
@@ -55,7 +57,21 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   // the next answer, which a closed firm page brings at once.
   const path = React.useSyncExternalStore(onPopState, currentPath, currentPath);
   const shown = !!a && !/^\/system(\/|$)/.test(path);
-  const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState("");
+  const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<string | null>(null);
+  // "Back" is said by a live region that is on the page only for a few seconds after the return: drawn empty, its words
+  // set on the next frame (so a screen reader announces them), then removed. Never a second live region on every page
+  // (other screens' tests and readers find "the" status region; ci on #4873's queue batch).
+  React.useEffect(() => {
+    if (said !== "") return;
+    const words = `${C.en.back} ${C.fr.back}`;
+    const f = requestAnimationFrame(() => setSaid(words));
+    return () => cancelAnimationFrame(f);
+  }, [said]);
+  React.useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(null), SAID_FOR_MS);
+    return () => clearTimeout(t);
+  }, [said]);
   const check = React.useCallback(async () => {
     setBusy(true);
     let status: number | null, fresh: MaintenanceAnswer | null = null;
@@ -79,7 +95,7 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
         if (to && !to.matches("textarea, input, select, button, a[href], [tabindex]")) to.setAttribute("tabindex", "-1");
         to?.focus();
       });
-      setSaid(`${C.en.back} ${C.fr.back}`);
+      setSaid("");   // the region appears empty; the effect above sets its words
     } else if (fresh) {
       setMaintenance(fresh);   // the latest words and wait; the next check counts from it
     } else {
@@ -91,7 +107,7 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   // Anything outside the app's own tree (an open panel or dialog, rendered at the end of <body>) is shut while the page
   // shows, and the page is never hidden by a dialog's aria-hidden on its siblings (break I1). Before the page's own focus
   // effect runs (a layout effect), so a dialog's focus trap cannot pull the focus back.
-  const mine = React.useRef<HTMLParagraphElement>(null);
+  const mine = React.useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {
     const own = mine.current?.closest("body > *");
     if (!shown || !own) return;
@@ -120,8 +136,8 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, [shown, a, check]);
   return <>
-    <div inert={shown || undefined} aria-hidden={shown || undefined} style={{ display: "contents" }}>{children}</div>
-    {shown ? <Page a={a!} onCheck={() => { setSaid(""); void check(); }} busy={busy} /> : null}
-    <p ref={mine} role="status" aria-live="polite" className="sr-only" data-mm-said>{shown ? "" : said}</p>
+    <div ref={mine} inert={shown || undefined} aria-hidden={shown || undefined} style={{ display: "contents" }}>{children}</div>
+    {shown ? <Page a={a!} onCheck={() => { setSaid(null); void check(); }} busy={busy} /> : null}
+    {!shown && said !== null ? <p role="status" aria-live="polite" className="sr-only" data-mm-said>{said}</p> : null}
   </>;
 }
