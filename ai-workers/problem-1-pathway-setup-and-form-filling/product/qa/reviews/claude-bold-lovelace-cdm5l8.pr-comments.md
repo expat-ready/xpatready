@@ -11,3 +11,8 @@ Already done by the lane:
 Mark #5008 ready for review (`gh pr ready 5008`, or the PR's "Ready for review" button). The lane's `ready_for_review` call is refused by P-911: "a `gh api` write must be one plain command … everything else (labels, ready, merge, gate lines) goes in the comments file for the Lead".
 
 The PR head is the records-only commit that adds this file (`qa/reviews/` only, on top of df9f80c9fd). If pr-suites needs the Reviewer line to name the exact head, the lane posts a new line on request.
+
+## Line 1 (post as is; the head moved from df9f80c9fd only by this records file)
+Reviewer: Approve b1dc94e79ac4ec4e265ef3dc75e76cebeb777318
+
+(Posting Reviewer lines is the Lead's step under P-911. The lane's earlier `Reviewer: Approve df9f80c9fd…` comment on #5008 went through before the hook stopped this one. If this file's own commit moves the head again, name that head; it changes only `qa/reviews/`.)
