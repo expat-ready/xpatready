@@ -31,6 +31,8 @@ const PLATFORM_SECTIONS: Section[] = [
   { path: "/system/maintenance", label: "Maintenance", key: "system/maintenance-mode:toggle" },
 ];
 const COMING_SOON = "Coming soon. This page is not built yet.";
+/** Pages whose screen PR has replaced the placeholder: their own heading and a mark of their own (PF-114 part 2). */
+const BUILT: Record<string, { h1: string; mark: string }> = { "/system/banner": { h1: "Platform banner", mark: "[data-banner-none], [data-banner]" } };
 const NOT_YOURS = "Your roles do not include the permission this page needs.";
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4440), process.argv[3] ?? "xr_studio_conroutes"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -75,10 +77,17 @@ try {
   const shown: string[] = [], wrong: string[] = [];
   for (const s of PLATFORM_SECTIONS) {
     await p.goto(`${BASE}${s.path}`);
+    const built = BUILT[s.path];
+    if (built && holds(s.key)) {
+      const mark = await p.locator(built.mark).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+      const h1 = await p.getByRole("heading", { level: 1 }).innerText().catch(() => "");
+      if (mark && h1 === built.h1) shown.push(s.path); else wrong.push(s.path);
+      continue;
+    }
     const sel = holds(s.key) ? `[data-coming-soon="${s.path}"]` : `[data-not-yours="${s.path}"]`;
     const words = await p.locator(sel).innerText({ timeout: 15_000 }).catch(() => "");
     const h1 = await p.getByRole("heading", { level: 1 }).innerText().catch(() => "");
-    if (words === (holds(s.key) ? COMING_SOON : NOT_YOURS) && h1 === s.label) shown.push(s.path); else wrong.push(s.path);
+    if (words === (holds(s.key) ? COMING_SOON : NOT_YOURS) && h1 === (built ? built.h1 : s.label)) shown.push(s.path); else wrong.push(s.path);
   }
   ok("C1 pass: each new route shows its \"Coming soon\" placeholder, under its own heading, to the Sample Platform Owner where the Owner holds its key (the no-key words otherwise); at least the five whose keys are seeded",
     wrong.length === 0 && PLATFORM_SECTIONS.filter((s) => holds(s.key)).length >= 5, { shown, wrong, ownerKeys: ownerKeys.filter((k) => /platform|maintenance|analytics|template/.test(k)) });
@@ -94,7 +103,8 @@ try {
   for (const label of menu) {
     const path = PLATFORM_SECTIONS.find((x) => x.label === label)?.path;
     await group.getByRole("link", { name: label, exact: true }).click();
-    if (await p.locator(`[data-coming-soon="${path}"]`).waitFor({ timeout: 10_000 }).then(() => true, () => false)) opened++;
+    const sel = path && BUILT[path] ? BUILT[path].mark : `[data-coming-soon="${path}"]`;
+    if (await p.locator(sel).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)) opened++;
   }
   ok("C3 pass: every visible Platform entry opens its placeholder", opened === menu.length && menu.length > 0, { opened, menu });
   await p.goto(`${BASE}/system/security`); await p.locator("[data-coming-soon]").waitFor({ timeout: 10_000 }).catch(() => {});
