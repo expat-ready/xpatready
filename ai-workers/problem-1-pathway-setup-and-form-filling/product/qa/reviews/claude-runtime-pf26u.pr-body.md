@@ -1,0 +1,59 @@
+Stacked on claude/runtime-pf21m (PF-21m: one answer to which mail is the person's). Merge that first; this PR's own diff is `claude/runtime-pf21m..claude/runtime-pf26u`.
+Depends-On: claude/runtime-pf21m
+
+**What and why.** PF-26u (R1.34 one person's export: unfiled mail matched by address). Today an email no rule filed (`msg_email.filed_id` null, often with a `msg_unmatched` row, AG-10-12) that the person sent, or that was sent to them, is in nobody's package, while the eraser already counts the Unmatched rows that suggest them. The Lead ruled on #4565 (Question 2, Lead 16, 1 Dec) that this is its own part with its own rule and tests, because matching by address can pull in other people's mail. This answers #4565's break round 1 m3 and review round 1 Question 1.
+
+First line: no migration, no route, no shared contract change (`ports/` untouched). The platform's messages exporter gains two sections, PF-21m's helper gains the shared-address test, the eraser counts unfiled mail by address.
+
+**The rule.** An unfiled email of this firm is in the person's package when its from, to or cc address is one of the person's own email addresses (`personMailScope`: email on their records and addresses linked to their own records, leads and own prospects, lower case). It goes in a new section `unfiled-emails` ("Emails not yet filed that carry your address") of `platform.messages`, with every stored column, the mailbox address and its Unmatched entry (state, suggestions, created and resolved times) if it has one. Limits, each with its own fail test:
+* (a) **The address is the person's alone.** An address the firm also holds on another person record outside the lineage (`fo_person.email`), or as an address link to a record that is not the person's own (not their records, leads or own prospects; a shared company prospect is not their own), brings no unfiled email in. Examples: a spouse's same address, a role address such as hr@. An email that carries one of the person's sole addresses as well is in.
+* (b) **A suggestion is not a match.** An Unmatched suggestion naming the person, on an email with none of their addresses, never brings it in.
+* (c) **Personal mailboxes.** An unfiled email in a staff member's own mailbox (`msg_mailbox.owner_staff_id` set) is not put in a package another staff member downloads (AG-10-69 rule 4); recommended answer until the founder rules (question 1).
+* (d) Phone: no inbound WhatsApp table on main; nothing matches by phone. (e) As in #4565: no address history; a from address stored with a display name is missed.
+* What (a) and (c) leave out is counted in one line, section `unfiled-emails-not-included` ("Emails not yet filed that were left out"): one item `{ count, note: "N unfiled emails carry an address another record also uses, or are held in a staff member's own mailbox; they are not included" }`, no address and no other record named; empty when N is 0 (question 2 on its form).
+* **The eraser:** `mail_not_yet_erasable` also counts every unfiled email from, to or cc any of the person's own addresses, the shared-address and personal-mailbox ones included, each once (an Unmatched row of an email already counted by address is not counted again). The export leaves out what may be someone else's; the erasure never claims done while what may be the person's is held. Legal reading Unconfirmed: no counsel.
+
+**Plan (as built).**
+* `api/src/platform/messages/person-mail.ts`: `soleEmails`, `sharedEmails` (one read: other person records' email and links to records not their own, lower case).
+* `api/src/platform/person-export/messages.ts`: `declares` gains `unfiled-emails` and `unfiled-emails-not-included`; one read of the unfiled mail carrying any own address, split in code by (a) and (c).
+* `api/src/front-office/erase/eraser.ts`: the unfiled count in `MAIL_CLASS`'s SQL; `api/src/front-office/erase/columns.ts`: a `msg_email.from_address` line in `ERASE_OTHER`.
+* Row file `api/src/platform/MODULE.rows/PF-26u.md` (PF-26.md is at its 6 lines).
+* Not here: 3b-3's completeness list (not on main yet; it should name `msg_unmatched` as carried in `unfiled-emails`).
+
+**Done when** (each a pass and a fail; `tests/check_pf26_person_export.ts`, the exporter read in firm A's walled scope, plus `exporterCases` on `platform.messages` with an unfiled email seeded per record; and `tests/check_pf21d_fo_eraser.ts`):
+* own address: an unfiled email in the firm mailbox from the person's recorded address is in, with its mailbox address and Unmatched entry. Fail: one from a family member's address is not.
+* to and cc: one sent to the person and one cc'ing them are in. Fail: one to and cc others only is not.
+* linked address: one from an address linked to the person's lead is in. Fail: one from an address linked to another person's prospect is not.
+* shared address (a): the person's address is also on a spouse's record: the email is in neither package; each note says 1, no address or record named. Also a role address linked to another person's record. Pass: an address held on a record merged into the person is not shared; its email is in.
+* suggestion only (b): an Unmatched row suggesting the person, on an email with none of their addresses, is not in.
+* personal mailbox (c): one from the person's address in a staff member's own mailbox is not in and is counted in the note. Fail: the same email in the firm mailbox is in.
+* merged and firm: one from a merged record's address is in. Fail: firm B's unfiled email from the same address is never in firm A's package.
+* rule 4: a person with no unfiled mail gets both sections, empty, declared.
+* eraser: an unfiled email cc'ing the person, a shared-address one and a personal-mailbox one are each counted in "filed mail" (KEPT, HELD / partial); one also suggested is counted once. Fail: an unfiled email carrying none of their addresses, no suggestion of them → ERASED.
+* Stop after 3 tries on any test.
+
+Mutation: from only (to and cc dropped from the exporter's match) -> tests/check_pf26_person_export.ts fails (58/60, exit 1: to and cc, exactly these)
+Mutation: the shared-address test dropped (every own address treated as sole) -> tests/check_pf26_person_export.ts fails (56/60, exit 1: the three shared-address lines and the exporterCases counts)
+Mutation: the personal-mailbox filter dropped -> tests/check_pf26_person_export.ts fails (57/60, exit 1: the personal mailbox lines)
+Mutation: suggestions taken as matches (an email whose Unmatched entry names a record of the person comes in) -> tests/check_pf26_person_export.ts fails (50/60, exit 1: suggestion only and nine others)
+Mutation: the eraser's unfiled count dropped -> tests/check_pf21d_fo_eraser.ts fails (72/75, exit 1: the three eraser pass lines)
+
+**Checks and results** (this copy, scratch databases, live AI off, US$0):
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf26_person_export.ts`: 60/60, exit 0 (43 on PF-21m; 17 new lines).
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf21d_fo_eraser.ts`: 79/79 after merging PF-21m round 2, exit 0 (74 on PF-21m; 5 new lines).
+* The five mutations above, each applied alone and put back: exit 1 each.
+* Further checks (typecheck, graph, count-any, module cards, `run-suites.sh --changed`) and reviews: in the comments file.
+
+**Questions for the tech lead.**
+1. **Limit (c), for the founder.** AG-2-93 says the package holds everything the firm holds; AG-10-69 rule 4 says unfiled personal mail is never visible to colleagues. This PR leaves personal-mailbox mail out of the package and counts it in the note (the row's recommendation), and the eraser counts it. Recommendation: confirm (c) as built; the note's words change if the founder rules otherwise.
+2. **The note's form.** `ExportSection` (ports/person-export.ts, a shared contract) has no note field, so the "one line" is a second declared section with one item `{ count, note }`. Recommendation: keep it (no contract change); a `note` field on a section is a later port change if the PDF (part 5) wants it under the section.
+3. **A shared company prospect is "not their own" for (a).** An address of the person's that staff also linked to a company prospect they share becomes shared, so their unfiled mail from it is left out (counted in the note). This follows the row's words ("not their records, leads or own prospects"). Recommendation: as built (the company's other contacts may use it).
+4. **Re-runs after erasure** (as PF-21m question 1): once the first run nulls `fo_person.email`, an address that was only on the record no longer finds unfiled mail, so a new request could miss it. The same ruling as PF-21m's (keep the address while mail is held) closes it.
+
+Duplicate check: searched BACKLOG.md, BACKLOG-requirements*.md, history/BACKLOG-done-*.md, qa/BUGS.md, origin/main's code (no `unfiled-emails` section, no `soleEmails`) and remote branches; Lead 17 checked open PRs at 14:4x IST: none.
+
+Docs read: none (no new library API; Prisma `findMany` with `include` of a one-to-one relation and `$queryRawUnsafe` as already used in these files).
+
+Source: AG-2-93@rules 4, 5, 9; SA-11-40 rule 1; AG-10-12; AG-10-69 rule 4. Decisions: none new; limit (c) to the founder.
+
+Not completing R1.34: this PR is PF-26u only (one PR); R1.34 stays Partial (PF-26s, CS-X1, part 3b-3 and two exporters missing).
