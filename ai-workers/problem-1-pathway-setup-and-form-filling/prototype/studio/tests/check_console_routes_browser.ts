@@ -30,6 +30,9 @@ const PLATFORM_SECTIONS: Section[] = [
   { path: "/system/security", label: "Security settings", key: "system/platform-config:view" },
   { path: "/system/maintenance", label: "Maintenance", key: "system/maintenance-mode:toggle" },
 ];
+// A page whose screen PR has merged replaces its placeholder: its own marker instead of the "Coming soon" words, and its
+// heading starts with the label (R1.113, PF-113 part 2: the heading also carries the ON/OFF pill).
+const BUILT: Record<string, string> = { "/system/maintenance": "[data-mm-main]" };
 const COMING_SOON = "Coming soon. This page is not built yet.";
 const NOT_YOURS = "Your roles do not include the permission this page needs.";
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4440), process.argv[3] ?? "xr_studio_conroutes"];
@@ -75,12 +78,19 @@ try {
   const shown: string[] = [], wrong: string[] = [];
   for (const s of PLATFORM_SECTIONS) {
     await p.goto(`${BASE}${s.path}`);
+    const built = BUILT[s.path];
+    if (built && holds(s.key)) {
+      const seen = await p.locator(built).first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+      const h1 = await p.getByRole("heading", { level: 1 }).innerText().catch(() => "");
+      if (seen && h1.startsWith(s.label) && (await p.locator("[data-coming-soon]").count()) === 0) shown.push(s.path); else wrong.push(s.path);
+      continue;
+    }
     const sel = holds(s.key) ? `[data-coming-soon="${s.path}"]` : `[data-not-yours="${s.path}"]`;
     const words = await p.locator(sel).innerText({ timeout: 15_000 }).catch(() => "");
     const h1 = await p.getByRole("heading", { level: 1 }).innerText().catch(() => "");
     if (words === (holds(s.key) ? COMING_SOON : NOT_YOURS) && h1 === s.label) shown.push(s.path); else wrong.push(s.path);
   }
-  ok("C1 pass: each new route shows its \"Coming soon\" placeholder, under its own heading, to the Sample Platform Owner where the Owner holds its key (the no-key words otherwise); at least the five whose keys are seeded",
+  ok("C1 pass: each new route shows its \"Coming soon\" placeholder (a built page: its own page), under its own heading, to the Sample Platform Owner where the Owner holds its key (the no-key words otherwise); at least the five whose keys are seeded",
     wrong.length === 0 && PLATFORM_SECTIONS.filter((s) => holds(s.key)).length >= 5, { shown, wrong, ownerKeys: ownerKeys.filter((k) => /platform|maintenance|analytics|template/.test(k)) });
 
   // ---------------------------------------------------------------------------------------------- C3 the menu
@@ -94,9 +104,9 @@ try {
   for (const label of menu) {
     const path = PLATFORM_SECTIONS.find((x) => x.label === label)?.path;
     await group.getByRole("link", { name: label, exact: true }).click();
-    if (await p.locator(`[data-coming-soon="${path}"]`).waitFor({ timeout: 10_000 }).then(() => true, () => false)) opened++;
+    if (await p.locator(BUILT[path ?? ""] ?? `[data-coming-soon="${path}"]`).first().waitFor({ timeout: 10_000 }).then(() => true, () => false)) opened++;
   }
-  ok("C3 pass: every visible Platform entry opens its placeholder", opened === menu.length && menu.length > 0, { opened, menu });
+  ok("C3 pass: every visible Platform entry opens its placeholder (a built page: its own page)", opened === menu.length && menu.length > 0, { opened, menu });
   await p.goto(`${BASE}/system/security`); await p.locator("[data-coming-soon]").waitFor({ timeout: 10_000 }).catch(() => {});
   const v = (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
   ok("C4 pass: axe-core WCAG 2.2 A/AA finds nothing on a placeholder at 1440 px", v.length === 0, v.map((x) => x.id));
