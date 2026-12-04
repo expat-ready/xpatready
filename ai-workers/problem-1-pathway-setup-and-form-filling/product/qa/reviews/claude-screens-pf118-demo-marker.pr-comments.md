@@ -12,3 +12,12 @@ Round 1 answers (review `screens/PF-118/review.md`: Changes; breaker `screens/PF
 * Review N1 (placeholders): filled.
 * Review N2 (FirmHealth.demo has no test): not changed, reason: the console's firm list needs PF-17's whole console app in the test; the flag is one read of the marker, checked by hand by the reviewer. Part 2 (the Business page) tests it on screen.
 * Review P1 (graph.mjs misses template-string routes): pre-existing tool limit.
+
+Reviewer: Block ed12c1dc41ebe709647085c0bb2e8483055ac9ff
+Round-2 answers (screens/PF-118/review-r2.md):
+* I3-r2: fixed in d214ac02f4: the booking case sets the firm's subscription to a trial (a booking then applies at once through PF-15b's trigger), expects platform_subscription_demo_paid, and PLAN_RAISE_NOT_BOOKED is gone from the check. Mutation: the trigger dropped → this case fails (21/4 with its neighbours).
+* I4: fixed in d214ac02f4: DemoFirms.change takes plat_billing:<firm> first, as PF-27 (firm-lock/service.ts:58). New two-session fail case: a session holds the billing lock, updates the subscription, then the firm row while a marker waits; the sync commits and the marker answers 200. Mutation: the lock line removed → 500 (25/1). check_pf118_demo_marker 26/0.
+* N3: not changed, reason: no runtime route reprices a plan (ops only); locking the plan row from the definer trigger would need a write grant on platform_plan for xr_wall_reader, more than this nit is worth.
+* Note: the trial booking refused by the trigger reaches PF-15b's refusedBy unmapped (a 500 there, not words); PF-16's plan change answers 409 DEMO_FIRM first on the console path. Left to a later item: the guarantee (no paid plan for a marked firm) holds.
+
+Question for the tech lead: round 2 was the last round; I3-r2 and I4 are fixed at d214ac02f4. Please post `Lead allows round 3:` (or have a fresh reviewer review the whole head) so the reviewer can check d214ac02f499bc0f91147138b1dbc094805da4be.
