@@ -8,6 +8,7 @@ import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, Notice } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FoldOut } from "@/components/fold-out";
 import { cn } from "@/lib/utils";
 import { SignInCard } from "../frame";
 import { staffApi, StaffApiError, useMe, useStaffToken } from "../session";
@@ -84,11 +85,10 @@ export function TasksPanel({ record }: { /** The record; null while the page can
                   : <ul className="divide-y divide-border" aria-label="Open tasks">{openTasks.map((t) => <Row key={t.id} t={t} me={staffId} keys={keys} zone={zone} here={label} busy={busy === t.id}
                       onOpen={(x, from) => { opener.current = from; setOpen(x); }} onDone={(x) => void done(x)} />)}</ul>}
                 {openTasks.length && openTasks.every((t) => actionsFor(keys, staffId, t).none) && !mayAdd ? <p className="py-1 text-xs text-text-muted" data-record-tasks-view-only>{COPY.viewOnly}</p> : null}
-                {closed.length ? <details className="mt-1 border-t border-border py-2" data-record-tasks-closed>
-                  <summary className="cursor-pointer text-sm text-text-muted">Done and cancelled ({closed.length})</summary>
+                {closed.length ? <FoldOut className="mt-1 border-t border-border py-2" data-record-tasks-closed summaryClassName="text-sm text-text-muted" summary={`Done and cancelled (${closed.length})`}>
                   <ul className="divide-y divide-border" aria-label="Done and cancelled tasks">{closed.map((t) => <Row key={t.id} t={t} me={staffId} keys={keys} zone={zone} here={label} busy={false}
                     onOpen={(x, from) => { opener.current = from; setOpen(x); }} onDone={() => undefined} />)}</ul>
-                </details> : null}
+                </FoldOut> : null}
                 <p className="py-1 text-xs text-text-muted">{q.data!.more ? "Showing the first 200 tasks. " : ""}Times in {zoneName(zone)}.</p>
               </>}
       </div>
