@@ -16,10 +16,16 @@ Stop after 3 tries on any step: then a "Question for the tech lead" on this PR a
 
 Duplicate check: searched BACKLOG*.md (PF-22s, R1.95), open PRs (#4876 PF-22s part 4 touches only `custom-fields/service.ts` and its test; #3862 the concept), main's code (`saved-views`, `ViewsMenu`, `More filters` under `web/src`: none) and qa/BUGS.md (QA-839, the gap this fills); none.
 
-## Checks and results
-In progress.
+## What changed
+* **New `web/src/modules/platform/saved-views/`:** `contract.ts` (the answer's shapes; the address is the filter: `filterOf`, `sameFilter`, `addressOf`, `?saved=<id>` names the view applied; the cf checks the server makes, said before the list is asked), `hooks.ts` (one answer per list under `["pf", "saved-views", list]`; `useSavedList` gives a list page its usable `cf.*` words, `ready`, and `nothing` = the view applied is `empty` and unchanged), `views-menu.tsx` (frames B-J, M: Save panel with Who sees it, Your views / Shared with the firm, each row labelled Yours or "Shared · made by …" / "a former staff member", row actions for whoever may change it, Changed with Replace view / Save as a new view / Discard changes, the dropped-part notice, the shared-view line, the 409 notice with Reload, the Board's sources-only rule with "Opened in the List" and Back to the Board; ↓ opens, ↑/↓ move, Escape closes back to Views; Find a view from 10), `more-filters.tsx` (frames K, L: a field by type, a removable chip, an unknown or unfit cf word held back with "This filter could not be used" and Remove it; on the Board it opens the List, challenge M1).
+* **Leads and Pipeline (List and Board):** the `<ViewsMenu …/>` embed in each filter bar, plus (a stated deviation from "one-line embed") `useSavedList` so the list sends the cf words and shows "None of the leads/prospects you may see match this view." instead of the list when the view is empty (Lead's M3 ruling), and `keepViewWords` in Leads' `go()` (which builds its address afresh and would drop `?saved=` and `cf.*`). About 5 lines per page.
+* No API, schema or contract change.
 
-Mutation: pending (each BR fail line run against a broken copy of the rule).
+## Checks and results
+* `tests/check_pf22s_views_browser.ts` on an isolated copy (:4531, `PLATFORM_IDENTITY=local`, fresh database each run): **37/37 passed, exit 0**. BR-11..BR-16 a pass and a fail each, plus the stale rename (409, said, Reload, then it goes through), frame E (Changed, Discard), frame F (Delete asks), frame M (Board), keyboard (↓ opens, Escape closes, focus back), axe WCAG 2.2 A/AA on the List, Leads with the menu open, the save panel and the empty shared view; no sideways scroll at 375, 1024, 1440; no page error. The view.own viewer: the firm lets people see all and the test's own database takes `agent/prospect:view.all` off CASE_OFFICER (every seeded role holds it).
+* `graph.mjs --check`: G1 0 · G2 0 · G4 0 · G5 0. `count-any.mjs --against origin/main`: 413 = 413. eslint and `tsc -p web` clean on the touched files.
+
+Mutation: five mutations, each run on a fresh copy, each made the check fail (exit 1): BR-13 the empty-view guard removed (the view.own line fails: their own prospects shown); BR-14 the dropped notice hidden; BR-16 an unfit cf word sent to the list; the version left off the PATCH (the stale rename is not refused: the 409 wait times out); BR-12 the share choice always on.
 Explainer: none (no explainer page for the sales screens).
 Docs read: none (no new library API: React Router `useSearchParams`, React Query, the team's Panel and Dialog as already used on these pages).
 
@@ -27,9 +33,13 @@ Docs read: none (no new library API: React Router `useSearchParams`, React Query
 http://localhost:4400 → sign in as the Sample firm's Case Manager → Pipeline → List: Views › Save current filters as a view…; + More filters (once an Owner has added a custom field).
 
 ## Questions for the tech lead
-None yet.
+1. **`Completes: R1.95`:** j_95 (W1-W2) needs part 4 (#4876, Settings › Custom fields and the record panel), not merged yet. Recommendation: whichever of #4876 and this PR merges second carries `Completes: R1.95`; I add it here if #4876 merges first.
+2. **"One-line embed":** each page needed about five lines (the cf words to the list, the empty-view line, Leads' address keeping the view). Recommendation: accept; the alternative (the menu rendering the list) would move the list into the platform module.
+3. **H line (frame H):** the second sentence ("your role shows your own …") is said only to a person without `agent/prospect:view.all`; a firm with "everyone sees all" off narrows everyone, and the screen cannot tell that from `/platform/me`. Recommendation: accept for now; a `seesAll` on the saved-views answer would make it exact (PF-22v's owner).
 
-Cost: US$0 (live AI off). Context share: about 30 %.
+Left out (named, P-582): drag order and a view's columns and sort (concept 6b: Not built); custom-field filtering on the Board itself (Lead M1: Not built; More filters there opens the List).
+
+Cost: US$0 (live AI off). Context share: about 45 %.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
