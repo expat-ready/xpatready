@@ -64,3 +64,20 @@ Reviewer: Approve fdc0f75daac4f01b06041bca5f05e4a7b0850947
 (Diff-only: the lane's own read of the diff since 2bec40e98c, not a fresh reviewer round.)
 
 Hand-over: state: part 6 fixed at fdc0f75daa, both suites green; PR still a draft; this session still cannot post (gh pr commands refused, no gh api). Next step: the tech lead posts sections 4 and 5, `gh pr ready 3808`, the label once pr-suites is green. Head sha: the commit that adds this section (records only) on top of fdc0f75daa.
+
+## 6. On #3808: the merge queue's batch failure (4 Dec, the desk's ask for Lead 17; post after section 5)
+
+Batch failures covered: 47315166128 shard 13, cause this PR (LR-183), fix 4edce39fc4f8904eecacce6c3426b65ad6d00ade
+
+`check_launch_options.ts` S4 named `tests/check_fo7s2_card_browser.ts`: it wrote its own /opt/pw-browsers rule. It now launches with `launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" })` from `acceptance/lib/launch-options.cjs`, as the other suites on main do; the unused `existsSync` import is gone. No app code changed. Checks:
+* `check_launch_options` 30/30, exit 0 (S4 PASS)
+* `check_fo7s2_card_browser` 45/45 on an isolated copy, live AI off
+* web `tsc` 0
+
+Diff since fdc0f75daa (section 5's Approve): 446e39914 records only, 4edce39fc the launch line and its import.
+
+Reviewer: Approve 4edce39fc4f8904eecacce6c3426b65ad6d00ade
+
+(Diff-only: the lane's own read of the diff since fdc0f75daa, not a fresh reviewer round.)
+
+Hand-over: state: the batch failure fixed at 4edce39fc, both suites green; this session still cannot post (gh pr commands refused, no gh api). Next step: the tech lead posts sections 4-6, `gh pr ready 3808` if still a draft, the label once pr-suites is green, and re-queues. Head sha: the commit that adds this section (records only) on top of 4edce39fc.
