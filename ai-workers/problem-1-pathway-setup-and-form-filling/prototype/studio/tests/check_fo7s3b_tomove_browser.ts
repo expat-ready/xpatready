@@ -22,6 +22,12 @@
 //   T10 (review I3) the question's heading follows its words: a cheque not yet cleared, or a reversal that left the client
 //      short ("Check before you record"), never "A cheque…" over a reversal;
 //   T11 (review N3) "All in CAD" over 150 lines makes batches of at most 100 lines (the server's limit);
+//   T12 (break B1) one entry listed in both directions: ticking one row ticks only it, and "I moved these" sends one batch
+//      in that direction;
+//   T13 (break M1) a ticked line that leaves the list (moved in another session) is unticked; when it comes back (that
+//      batch undone) it is not ticked, and nothing the person did not tick is sent;
+//   T14 (break M2) a line partly moved in another session: the page says the list changed and offers no "Move anyway"
+//      (never the server's shortfall question about a move already made); nothing is written;
 //   T8 empty list: "Nothing to move. Lines appear when trust pays an invoice or money reaches the wrong account."; trust not
 //      showing (the read's 404): "This page is not available for your firm." and no trust word;
 //   K  keyboard (Tab to a line's tick, Space ticks it, Tab reaches "I moved these"; the Undo panel's Escape returns focus),
@@ -70,11 +76,11 @@ const staffOf = (actor: string) => sql(`select id from platform_staff where acto
 const role = await api(TOWNER, "PATCH", `/platform/staff/${staffOf("user-T")}/roles`, { roles: ["BILLING_FINANCE"], reason: "FO-7s3b part 2 check: a Billing person" });
 const TBILL = await signIn("sample-firm", "user-T"), TCO = await signIn("sample-firm", "user-O");
 const person = (n: string) => sql(`insert into fo_person (id, firm_id, given_names, family_name, email, created_by, updated_at) values (gen_random_uuid(), '${A}', 'Client${n}${run}', 'Sample', 'fo7s3bm.${run}.${n.toLowerCase()}@example.org', 'seed:FO-7s3b-m', now()) returning id`);
-const PB = person("B"), PC = person("C"), PD = person("D"), PU = person("U");
+const PB = person("B"), PC = person("C"), PD = person("D"), PU = person("U"), PE = person("E"), PF = person("F");
 let pn = 0;
 const prospect = (who: string, owner: string) => sql(`set session_replication_role = replica; insert into fo_prospect (id, firm_id, number, lead_id, type, stage_id, subject_person_id, subject_company_id, primary_contact_person_id, owner_staff_id, created_by, updated_at)
     values (gen_random_uuid(), '${A}', 'P-${String(10000 + ((Date.now() + 7919 * ++pn) % 89999))}', gen_random_uuid(), 'INDIVIDUAL', gen_random_uuid(), '${who}', null, '${who}', '${staffOf(owner)}', 'seed:FO-7s3b-m', now())`);
-for (const who of [PB, PC, PD, PU]) { prospect(who, "user-T"); prospect(who, "user-R"); }
+for (const who of [PB, PC, PD, PU, PE, PF]) { prospect(who, "user-T"); prospect(who, "user-R"); }
 const yes = await api(TOWNER, "PUT", `${M}/trust/answer`, { answer: "YES" });
 const dep = (who: string, amountMinor: number, currency: string, method: string, n: string) =>
   api(TOWNER, "POST", `${M}/trust/deposits`, { personId: who, amountMinor, currency, method, reference: `S3BM-${run}-${n}`, idempotencyKey: `s3bm-${run}-${n}` });
@@ -92,6 +98,9 @@ const open = (entry: string) => sql(`select coalesce((select open_minor::text fr
 const movedBatches = (entry: string) => sql(`select count(distinct l.batch_id) from money_move_line l where l.source_entry_id = '${entry}'`);
 const undoneOf = (entry: string) => sql(`select count(*) from money_move_batch b where b.undoes_batch_id in (select l.batch_id from money_move_line l where l.source_entry_id = '${entry}')`);
 const today = new Date().toISOString().slice(0, 10), tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+const dE = await dep(PE, 50000, "CAD", "E_TRANSFER", "e1"), dF = await dep(PF, 50000, "CAD", "E_TRANSFER", "f1");
+const LE = await paidFromTrust(PE, "CAD", 50000), LF = await paidFromTrust(PF, "CAD", 50000);
+ok("R1.58 FO-7s3b-2 setup (break M1, M2): Clients E and F each CAD 500.00 paid from trust, on the list", dE.status === 201 && dF.status === 201 && LE.ok && LF.ok && open(LE.entry) === "50000" && open(LF.entry) === "50000", { e: LE.why, f: LF.why });
 ok("R1.58 FO-7s3b-2 setup: trust Yes; a Billing person; four invoices paid from trust (Client B CAD 960.50, Client C USD 200.00, Client D CAD 100.00, Client U CAD 300.00 from a cheque), each on the database's To move list",
   role.status === 200 && yes.status === 200 && [dB, dC, dD, dU].every((d) => d.status === 201) && [LB, LC, LD, LU].every((l) => l.ok) && open(LB.entry) === "96050" && open(LC.entry) === "20000",
   { role: role.status, yes: yes.status, d: [dB, dC, dD, dU].map((d) => d.status), l: [LB, LC, LD, LU].map((l) => l.why) });
@@ -240,6 +249,48 @@ try {
   const many = Array.from({ length: 150 }, (_, i) => ({ sourceEntryId: `e${i}`, kind: "TRUST_APPLIED", direction: "TRUST_TO_OPERATING" as const, currency: "CAD", personId: null, companyId: null, caseId: null, invoiceId: null, openMinor: 100, sourceDate: "2026-12-01T00:00:00Z", over25Days: false }));
   const split = batchesOf(many).map((b) => b.lines.length);
   ok("R1.58 FO-7s3b-2 T11 fail (review N3): \"All in CAD\" over 150 lines makes two batches (100 and 50), never one the server refuses", split.join(",") === "100,50", { split });
+
+  // ---------------------------------------------------------------------------------------------- T12: one entry, two directions (break B1)
+  const p12 = await tab(TBILL), sent12: { direction?: string; lines?: unknown[] }[] = [];
+  const base12 = { sourceEntryId: LB.entry, kind: "TRUST_APPLIED", currency: "CAD", personId: PB, companyId: null, caseId: null, invoiceId: LB.invoice, openMinor: 25000, sourceDate: new Date().toISOString(), over25Days: false };
+  await p12.route("**/api/front-office/money/trust/to-move", (r) => r.request().method() === "GET" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
+    lines: [{ ...base12, direction: "TRUST_TO_OPERATING" }, { ...base12, direction: "OPERATING_TO_TRUST" }],
+    totals: [{ currency: "CAD", direction: "TRUST_TO_OPERATING", openMinor: 25000, lines: 1 }, { currency: "CAD", direction: "OPERATING_TO_TRUST", openMinor: 25000, lines: 1 }] }) }) : r.continue());
+  await p12.route("**/api/front-office/money/trust/to-move/batches", (r) => { const b = r.request().postDataJSON(); sent12.push(b);
+    return r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ batchId: "00000000-0000-4000-8000-000000000012", currency: "CAD", direction: b.direction, transferDate: b.transferDate, totalMinor: 25000, lines: [] }) }); });
+  await toMove(p12);
+  await p12.locator(`[data-move-line="${LB.entry}"][data-move-direction="OPERATING_TO_TRUST"] input[type=checkbox]`).check();
+  const other12 = await p12.locator(`[data-move-line="${LB.entry}"][data-move-direction="TRUST_TO_OPERATING"] input[type=checkbox]`).isChecked().catch(() => null);
+  await setDate(p12, today); await moved(p12); await p12.locator('[data-tomove-recorded="CAD"]').first().waitFor({ timeout: 30_000 });
+  ok("R1.58 FO-7s3b-2 T12 fail (break B1): one entry listed both ways: ticking \"back to trust\" leaves the other row unticked, and one batch is sent, operating → trust",
+    other12 === false && sent12.length === 1 && sent12[0].direction === "OPERATING_TO_TRUST" && sent12[0].lines?.length === 1, { other12, sent12 });
+  await p12.context().close();
+
+  // ---------------------------------------------------------------------------------------------- T13: a line that left and came back (break M1)
+  const p13 = await tab(TBILL); await toMove(p13);
+  const refetch = async (p: Page) => { const r = settled(p); await p.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));   // @tanstack/query-core 5.101.1 focusManager: a refetch on window focus await r; await p.waitForTimeout(300); };
+  await tick(p13, LE.entry);
+  const away = await api(TBILL, "POST", `${M}/trust/to-move/batches`, { currency: "CAD", direction: "TRUST_TO_OPERATING", transferDate: today, lines: [{ sourceEntryId: LE.entry, amountMinor: 50000 }] });
+  await refetch(p13);
+  const gone13 = (await line(p13, LE.entry).count()) === 0;
+  const back = await api(TBILL, "POST", `${M}/trust/to-move/batches/${away.body?.batchId}/undo`, { reason: "The bank sent it back (Sample)" });
+  await refetch(p13);
+  const backTicked = await line(p13, LE.entry).locator("input[type=checkbox]").isChecked().catch(() => null);
+  const counter13 = await p13.locator("[data-tomove-form]").innerText();
+  ok("R1.58 FO-7s3b-2 T13 fail (break M1): a ticked line moved in another session leaves the list; back after an undo, it is not ticked (\"0 lines ticked\")",
+    (away.status === 201 || away.status === 200) && back.status < 300 && gone13 && backTicked === false && /\b0 lines ticked/.test(counter13), { away: away.status, back: back.status, gone13, backTicked });
+  await p13.context().close();
+
+  // ---------------------------------------------------------------------------------------------- T14: partly moved elsewhere (break M2)
+  const p14 = await tab(TBILL); await toMove(p14);
+  await tick(p14, LF.entry);
+  const part = await api(TBILL, "POST", `${M}/trust/to-move/batches`, { currency: "CAD", direction: "TRUST_TO_OPERATING", transferDate: today, lines: [{ sourceEntryId: LF.entry, amountMinor: 20000 }] });
+  await setDate(p14, today); await moved(p14);
+  await p14.locator("[data-tomove-problem]").waitFor({ timeout: 30_000 });
+  const said14 = await p14.locator("[data-tomove-problem]").innerText(), asked14 = await p14.locator("[data-tomove-ask]").count();
+  ok("R1.58 FO-7s3b-2 T14 fail (break M2): a line partly moved in another session: \"… changed in another session …\", no \"Move anyway\", nothing more written",
+    (part.status === 201 || part.status === 200) && asked14 === 0 && /another session/.test(said14) && movedBatches(LF.entry) === "1" && open(LF.entry) === "30000", { part: part.status, said14, asked14, open: open(LF.entry) });
+  await p14.context().close();
 
   // ---------------------------------------------------------------------------------------------- T8: empty, and trust not showing
   const p8 = await tab(TBILL);
