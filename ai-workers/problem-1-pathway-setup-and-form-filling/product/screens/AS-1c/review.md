@@ -120,3 +120,48 @@ Verdict: Changes 82e9e27d127d848d43901112a75d8512385e8fc9
 * Nit 2 (the IRCC sentence shown as word for word): fixed. `scores.ts` and the check's header now say it was read through the fetch tool, wording not yet checked in a browser.
 * Pre-existing 1 and 2: questions.md Q4 (the door) and the AS-1x follow-up (`inputsOf` reading score facts).
 * Questions 1-3: the PR body says "part 1" and lists the row's Done-when lines still owed. The browser read is questions.md Q2, for the Lead to assign. The `_cited.ts` file is the row's named test file; its cited sections come with the grids.
+
+## Round 2 (diff `82e9e27d12..6c05393123` only, P-277)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+### What was run (cloud copy, 4 Dec 2026, head 6c0539312390b6623ec37023a7b67b6baa9339ba)
+* `npx tsx tests/check_as1c_express_entry_cited.ts`: 14 passed, 0 failed (R7 new: pass and fail).
+* `npx tsx tests/check_as1s_scores.ts`: 34 passed, 0 failed.
+* `npx tsc --noEmit -p web`: exit 0 (the screen's widened `Result` type and the new import compile).
+* Journey test: still not scored, same reason as round 1 (no database here to start the app; the change is one line
+  of words, proven by the pure helper).
+
+### Important 1 (round 1): fixed
+* `web/src/runtime/eligibility-fails.ts:7-11` `failsWords` names every failed gate, then every grid in `belowPassMark`
+  with its own `scores[].words` (total, pass mark, gap; trailing full stop dropped so the sentence reads once), and
+  falls back to "`<grid>`: below the pass mark" if a grid's words were ever absent. An empty "Fails: ." can no longer
+  happen for a pass-mark Not eligible. Used at `web/src/runtime/eligibility.tsx:246`; the screen's `Result` type
+  (`:25`) now carries `belowPassMark` and `scores`, which `assess()` already stores as is (`assessments.ts:69`).
+* `eligibility.tsx:234` adds `PASS_MARK_HOW` only when the release has a grid with a pass mark, so releases without one
+  keep their fold-out unchanged.
+* R7 would fail on the old line (the old JSX gave "Fails: ." with no grid) and also proves a gate alone names no grid.
+
+### Answers to the round 1 Nits
+* Nit 1 (`failBeatsMissing=false`): kept, with a reason that holds for the grid's own facts; the remaining case
+  (gate facts missing while the grid is below the mark, flag off) has no production caller and is noted for AS-1x.
+  Accepted.
+* Nit 2 (quote not browser-checked): fixed at `engine/eligibility/scores.ts:148-149` and the check's header lines 2-3,
+  both pointing to `sources-2026-12-04.md`.
+* Pre-existing 1, 2 and Questions 1-3: answered as logged (questions.md Q4, AS-1x, the PR body says part 1).
+
+### Nit 3. The new fold-out line uses a word the screen does not show
+`web/src/runtime/eligibility-fails.ts:13` (`PASS_MARK_HOW`). **Bug class:** product word drift (PRODUCT.md words). The
+screen shows the outcome as `OUTCOME_WORDS.NOT_ELIGIBLE` ("Does not qualify", `contracts/case-check-words.ts:16`) and the
+bullets beside it use that constant (`eligibility.tsx:231-232`), but `PASS_MARK_HOW` hard-codes “Not eligible”. In the
+same fold-out, the unchanged `data-score` bullet (`eligibility.tsx:236`) still says "No points score on this
+application." directly under the new points-grid bullet (the round 1 symptom, refer to Important 1). **Fix:** build the
+line from `OUTCOME_WORDS.NOT_ELIGIBLE` (a function or template in the helper), and show "No points score" only when
+`r.scores` is absent. Does not block.
+
+### Verdict
+Important 1 is fixed and proven; no open Important. Nit 3 is optional.
+
+Verdict: Approve 6c0539312390b6623ec37023a7b67b6baa9339ba
+
+Builder on Nit 3: kept for the follow-up (AS-1x or CS-106c, whichever first shows scores on the case check). There, build PASS_MARK_HOW from OUTCOME_WORDS.NOT_ELIGIBLE and show "No points score" only when `scores` is absent. A code push now would owe a third review round for a wording nit.
