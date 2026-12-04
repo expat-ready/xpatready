@@ -88,6 +88,7 @@ try {
   const v1440dialog = await axe(po, "[role=dialog]");
   await po.keyboard.press("Escape");
   const closed = await dlg.waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
+  await po.waitForFunction(() => document.activeElement?.hasAttribute("data-banner-publish"), null, { timeout: 3_000 }).catch(() => {});
   const back = await po.evaluate(() => document.activeElement?.hasAttribute("data-banner-publish") ?? false);
   ok("B6 pass (keyboard): Enter on Publish opens the dialog with the focus in it; Escape closes it and the focus returns to Publish", inDialog && closed && back, { inDialog, closed, back });
   ok("B6 pass: axe-core finds nothing in the open dialog at 1440", v1440dialog.length === 0, v1440dialog);
@@ -163,8 +164,10 @@ try {
   const elsewhere = await api("POST", "/system/banners", tOwner, { messageEn: "Published elsewhere.", messageFr: "Publié ailleurs.", startAt: new Date(Date.now() + 5 * H).toISOString(), endAt: new Date(Date.now() + 6 * H).toISOString() });
   await po.locator("[data-banner-publish]").click(); await dlg.waitFor();
   await dlg.locator('[data-field="messageEn"]').fill("Kept words."); await dlg.locator('[data-field="messageFr"]').fill("Mots gardés.");
+  // (The dialog starts from the words the first "Show it" kept: B3 above. Empty the time boxes for this step.)
+  await dlg.locator('[data-field="startAt"]').fill(await box(po, Date.now())); await dlg.locator('[data-field="endAt"]').fill("");
   await dlg.locator("[data-banner-send]").click();
-  const emptyEnd = await dlg.locator('[data-field="endAt"]').getAttribute("aria-invalid").catch(() => null), emptyWords = await dlg.innerText();
+  const emptyEnd = await dlg.locator('[data-field="endAt"][aria-invalid="true"]').waitFor({ timeout: 5_000 }).then(() => "true", () => null), emptyWords = await dlg.innerText();
   await dlg.locator('[data-field="startAt"]').fill(await box(po, Date.now() + 5.5 * H)); await dlg.locator('[data-field="endAt"]').fill(await box(po, Date.now() + 7 * H));
   await dlg.locator("[data-banner-send]").click();
   const found = await showIt.waitFor({ timeout: 10_000 }).then(() => true, () => false);
@@ -174,8 +177,8 @@ try {
   await po.locator("[data-banner-publish]").click(); await dlg.waitFor();
   const keptEn = await dlg.locator('[data-field="messageEn"]').inputValue();
   await dlg.getByRole("button", { name: "Cancel" }).click(); po.once("dialog", (x) => void x.accept()); await dlg.waitFor({ state: "detached", timeout: 5_000 }).catch(() => {});
-  ok("B3 fail (breaker m1-m3): an empty end is named in the page's words; an overlap with a banner published elsewhere after the page loaded still offers "Show it", which focuses it; Publish again keeps the typed words",
-    emptyEnd === "true" && emptyWords.includes(COPY.pickEnd) && found && focusedElsewhere === `banner-${elsewhere.body?.id}` && keptEn === "Kept words.", { emptyEnd, found, focusedElsewhere, keptEn });
+  ok("B3 fail (breaker m1-m3): an empty end is named in the page's words; an overlap with a banner published elsewhere after the page loaded still offers \"Show it\", which focuses it; Publish again keeps the typed words",
+    emptyEnd === "true" && emptyWords.includes(COPY.pickEnd) && found && focusedElsewhere === `banner-${elsewhere.body?.id}` && keptEn === "Kept words.", { emptyEnd, emptyWords: emptyWords.slice(0, 600), found, focusedElsewhere, keptEn });
   await api("POST", `/system/banners/${elsewhere.body?.id}/end`, tOwner, { expectedVersion: elsewhere.body?.version });
   await po.reload(); await cur.waitFor({ timeout: 15_000 });
 
