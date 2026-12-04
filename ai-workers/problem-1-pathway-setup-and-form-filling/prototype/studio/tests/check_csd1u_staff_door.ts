@@ -97,8 +97,8 @@ try {
   const row1 = sql(`select key || '|' || door || '|' || scan_state || '|' || sha256 || '|' || size_bytes from plat_file where id = '${f1}'`);
   ok("CS-D1u DW1 pass: the case officer's upload opens (201) and finishes (204) with the stored file's id; plat_file is SCANNING under case-documents/<person>/<upload id>, door STAFF, the original's sha256",
     u1.c.status === 201 && u1.p?.status === 204 && row1 === `case-documents/${person}/${u1.id}|STAFF|SCANNING|${sha(bytes1)}|${bytes1.length}`, { create: u1.c.status, patch: u1.p?.status, text: u1.p?.text, row1 });
-  const d1 = sql(`select id || '|' || current || '|' || sha256 || '|' || uploaded_by || '|' || coalesce(checklist_line_id::text, 'none') || '|' || path || '|' || media_type || '|' || file_name from case_document where subject_id = '${person}' and document_type = 'letter_of_invitation' order by uploaded_at desc limit 1`).split("|");
-  const onDisk = d1[5] ? join(STUDIO, "var", `isolated-${NAME}`, "workspaces", process.env.STUDIO_WORKSPACE_KEY?.trim() || "demo", d1[5]) : "";
+  const d1 = sql(`select id || '|' || current || '|' || sha256 || '|' || uploaded_by || '|' || coalesce(checklist_line_id::text, 'none') || '|' || firm_id || '/' || storage_key || '|' || media_type || '|' || file_name from case_document where subject_id = '${person}' and document_type = 'letter_of_invitation' order by uploaded_at desc limit 1`).split("|");
+  const onDisk = d1[5] ? join(STUDIO, "var", `isolated-${NAME}`, "front-office-files", d1[5]) : "";   // CS-D1 part 1: the rail's own key in FilesPort
   ok("CS-D1u DW1 pass: one case_document version, current, with no checklist line, the stored bytes' sha256, uploaded by the case user the sign-in is linked to; the file on disk is the original",
     docRows() === before.docs + 1 && d1[1] === "true" && d1[2] === sha(bytes1) && d1[3] === OFFICER && d1[4] === "none" && d1[6] === "application/pdf" && d1[7] === "invitation.pdf" && !!onDisk && existsSync(onDisk) && sha(readFileSync(onDisk)) === sha(bytes1), d1);
   const staffId = sql(`select id from platform_staff where actor_id = '${OFFICER}'`);

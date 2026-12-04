@@ -20,10 +20,16 @@
 # does not hold (any other subject, app code, tools), the same run opens a DRAFT PR, when and only when the commit holds
 # the branch's own body file, product/qa/reviews/<branch, "/" -> "-">.pr-body.md (claude/runtime-x ->
 # claude-runtime-x.pr-body.md): a regular text file, not empty, under 60 KB. No such file: no PR, said why (nothing is
-# built from commit messages here). Rules 3 and 4 hold as for qa. Title = the file's first line when it reads
-# "Title: <words>" (that line and the blank line after it leave the body), else the newest commit's subject (cut to 256).
-# Body = the rest of the file, the lane's own words, as written. A draft: no full check and no paid review starts until
+# built from commit messages here). Rules 3 and 4 hold as for qa. Title = the first "Title: <words>" line of the
+# file's header, where the header is blank lines, one-line HTML comments (<!-- ... --> on one line) and at most one
+# "# " heading; the search stops at the first other line (a comment left open on its line is such a line). Found: the
+# body is everything after the Title line, less one blank line; the header lines above it are dropped. Not found:
+# title = the newest commit's subject, body = the whole file. Title cut to 256 characters.
+# Body = the lane's own words, as written. A draft: no full check and no paid review starts until
 # someone marks it ready. Nothing of the branch is run: its file is read as data, through git at $SHA.
+# After the PR is opened (qa or draft) the tip is read once more: a push that landed between rule 4's read and the
+# create call would ride in unjudged, so the PR just opened is closed, with a marker line in its body; rule 3 does not
+# count a PR carrying that marker as "someone closed it", so the later push's run can open its own.
 # It never labels and never approves (P-277: reviewer line, then label). An App token's PR starts the PR's checks.
 #   REPO=owner/name BRANCH=claude/x SHA=<sha> [BASE=main] GH_TOKEN=<token> bash product/tools/qa-pr-opener.sh
 # Needs git (a checkout with origin/<BASE> and $SHA fetched), gh, jq. It never prints the token. Tested by
@@ -67,10 +73,16 @@ if [ -n "$notqa" ]; then   # the builder rule
   git show "$SHA:$bfile" > "$TMP/qa-pr-bfile" || { echo "qa-pr-opener: $bfile could not be read (blob fetch)"; exit 1; }
   tr -d '\000' < "$TMP/qa-pr-bfile" | cmp -s - "$TMP/qa-pr-bfile" || skip "$notqa; and not a builder draft: $bfile is not text"
   [ "$(wc -c < "$TMP/qa-pr-bfile")" -le 60000 ] || skip "$notqa; and not a builder draft: $bfile is over 60 KB"
-  IFS= read -r first < "$TMP/qa-pr-bfile" || true
-  if [[ "$first" =~ ^Title:[[:space:]]*([^[:space:]].*)$ ]]; then
-    title=${BASH_REMATCH[1]}; title=${title%$'\r'}
-    awk 'NR == 1 {next} NR == 2 && $0 ~ /^[[:space:]]*$/ {next} {print}' "$TMP/qa-pr-bfile" > "$TMP/qa-pr-bfile.rest" && mv "$TMP/qa-pr-bfile.rest" "$TMP/qa-pr-bfile"
+  # the Title line's number, or nothing: only blank lines, one-line HTML comments and one "# " heading may precede it
+  tl=$(awk '{ sub(/\r$/, "") }
+    /^[[:space:]]*$/ { next }
+    /^<!--.*-->[[:space:]]*$/ { next }
+    !h && /^# / { h = 1; next }
+    /^Title:[[:space:]]*[^[:space:]]/ { print NR }
+    { exit }' "$TMP/qa-pr-bfile")
+  if [ -n "$tl" ]; then
+    title=$(awk -v n="$tl" 'NR == n { sub(/\r$/, ""); sub(/^Title:[[:space:]]*/, ""); sub(/[[:space:]]+$/, ""); print; exit }' "$TMP/qa-pr-bfile")
+    awk -v n="$tl" 'NR <= n {next} NR == n + 1 && $0 ~ /^[[:space:]]*$/ {next} {print}' "$TMP/qa-pr-bfile" > "$TMP/qa-pr-bfile.rest" && mv "$TMP/qa-pr-bfile.rest" "$TMP/qa-pr-bfile"
   fi
   grep -q '[^[:space:]]' "$TMP/qa-pr-bfile" || skip "$notqa; and not a builder draft: $bfile is empty"
   [ -n "$title" ] || skip "not a builder draft: no title (no 'Title:' line in $bfile and an empty commit subject)"
@@ -78,8 +90,9 @@ if [ -n "$notqa" ]; then   # the builder rule
 fi
 
 owner=${REPO%%/*}
+MOVED='qa-pr-opener: closed by the opener, the branch moved on'   # in the body of a PR this script closed itself
 prs=$(gh api -X GET "repos/$REPO/pulls" -f state=all -f head="$owner:$BRANCH" -f per_page=100 \
-  --jq '[.[] | select(.state == "open" or .merged_at == null or .head.sha == "'"$SHA"'") | "#\(.number) \(.state)"] | join(", ")') \
+  --jq '[.[] | select(.state == "open" or (.merged_at == null and ((.body // "") | contains("'"$MOVED"'") | not)) or .head.sha == "'"$SHA"'") | "#\(.number) \(.state)"] | join(", ")') \
   || { echo "qa-pr-opener: could not list PRs for $BRANCH"; exit 1; }
 [ -z "$prs" ] || skip "the branch already has a PR ($prs)"
 
@@ -124,6 +137,21 @@ jq -n --arg t "${title:0:256}" --arg h "$BRANCH" --arg b "$BASE" --rawfile body 
   '{title: $t, head: $h, base: $b, body: $body} + (if $draft then {draft: true} else {} end)' > "$TMP/qa-pr.json" || { echo "qa-pr-opener: could not build the request"; exit 1; }
 if out=$(gh api -X POST "repos/$REPO/pulls" --input "$TMP/qa-pr.json" --jq '"#\(.number) \(.html_url)"' 2>&1); then
   echo "qa-pr-opener: opened $out"
+  # a push between the tip read above and the create call: the PR now shows commits this run never judged
+  num=${out%% *}; num=${num#\#}
+  [[ "$num" =~ ^[0-9]+$ ]] || { echo "qa-pr-opener: opened, but the answer names no PR number ($out); the tip was not re-checked"; exit 1; }
+  if ! tip=$(gh api "repos/$REPO/git/ref/heads/$ref" --jq .object.sha 2>"$TMP/qa-pr-tip.err"); then
+    grep -q 'HTTP 404' "$TMP/qa-pr-tip.err" && { echo "qa-pr-opener: the branch was deleted after #$num was opened; GitHub closes it"; exit 0; }
+    echo "qa-pr-opener: #$num is open, but the branch's tip could not be re-read: $(head -c 300 "$TMP/qa-pr-tip.err")"; exit 1
+  fi
+  if [ "$tip" != "$SHA" ]; then
+    printf '\n<!-- %s (from %s to %s). -->\n' "$MOVED" "$SHA" "$tip" >> "$TMP/qa-pr-body"
+    jq -n --rawfile body "$TMP/qa-pr-body" '{state: "closed", body: $body}' > "$TMP/qa-pr-close.json"
+    if err=$(gh api -X PATCH "repos/$REPO/pulls/$num" --input "$TMP/qa-pr-close.json" --jq .state 2>&1); then
+      echo "qa-pr-opener: closed #$num again — the branch moved on from $SHA (now $tip) while it was being opened; the later push's run opens the PR"; exit 0
+    fi
+    echo "::error title=qa-pr-opener::#$num was opened at $SHA but the branch moved on to $tip, and closing it failed: close it by hand. ${err:0:300}"; exit 1
+  fi
 else
   case "$out" in
     *"already exists"*) skip "a PR was opened meanwhile";;
