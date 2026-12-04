@@ -51,4 +51,4 @@ Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owe
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account 2 Dec: … Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, 06:4x-08:3x 4 Dec), Lead 14 (local_b3a08ff7, 08:4x-09:3x 4 Dec), Lead 15 (local_0ef04bad, 09:3x-12:35 4 Dec), Lead 16 (local_2727d5ad, 12:35-13:55 4 Dec, old account), Lead 17 (local_77bc6966, new account, from 14:0x 4 Dec; no standby yet). Earlier list word for word: `history/STATE-2026-12-04-0930-lead14-running.md`.
+New account 2 Dec: … Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, 06:4x-08:3x 4 Dec), Lead 14 (local_b3a08ff7, 08:4x-09:3x 4 Dec), Lead 15 (local_0ef04bad, 09:3x-12:35 4 Dec), Lead 16 (local_2727d5ad, 12:35-13:55 4 Dec, old account), Lead 17 (local_77bc6966, new account, from 14:0x 4 Dec); standby Lead 18 (local_d46436fb, gap check fe4caae1, 17:1x). Earlier list word for word: `history/STATE-2026-12-04-0930-lead14-running.md`.
