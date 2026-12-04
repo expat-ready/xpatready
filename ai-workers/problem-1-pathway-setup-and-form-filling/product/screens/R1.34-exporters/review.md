@@ -176,3 +176,25 @@ The firm-B line (`:144-154`) plants only a filing and a filing_change. The datab
 **Verdict: Approve.** No open Important. Not a risky PR (no money, permissions, schema or CI change).
 
 Reviewer: Approve 8f5e1c01527eaacfc6204f7d4ed9b4097f7714ed
+
+## Round 4 (diff-only, merge of main)
+Reviewed: merge commit `76df601189095239a72b9f03c676bf98c7776163` (parent 1 = branch head `963498604b`, parent 2 = main `d08be584ad`, merge base `a914b787be`). Only what the builder resolved, against the last approved head `8f5e1c015`.
+
+**0 Important, 0 Nit, 0 Pre-existing.**
+
+### What I checked
+1. **Merge vs main** (`git diff 76df60118^2 76df60118`): 16 files under `prototype/` and 5 outside. I compared it line for line with the branch's own diff (`git diff a914b787be 76df60118^1`). They match except for the two census lines in `tests/check_csw3_firm_scope.ts`. Outside `prototype/` the two diffs are identical: `.mergify.yml`, the PR body and comments, `break-report.md` and this file. Nothing of main's shows as removed.
+2. **Merge vs branch** (`git diff 76df60118^1 76df60118 --stat`): 173 files, +7462/-177. This is the same stat as main's own changes since the merge base (`git diff a914b787be 76df60118^2 --stat`). The full diffs differ only in the same two census lines, so all of main's changes are carried and none was dropped or edited.
+3. **Census resolution** (`tests/check_csw3_firm_scope.ts:306-319`):
+   - ALLOW holds both `case-export/exporter` (the branch's) and `documents/reupload-ask` (main's).
+   - The branch's comment paragraph (`:306-311`) is kept.
+   - The count reads "… 68 with CS-D1 part 3's re-upload ask, 69 with CS-X1)", with `ALLOW.length === 69`.
+   - `bash tests/fixtures/csw3/csw3-spike.sh census` lists 69 files. ALLOW has 69 entries, all unique. The set compare is empty both ways: no census file is missing from ALLOW, and no ALLOW entry is missing from the census.
+4. **Re-run:** `check_csx1_export.ts` passed 13/13 (exit 0) on its own scratch database `xr_studio_csx1_*` on PostgreSQL 127.0.0.1:54329. I did not touch :4400. The builder's other runs (CS-W3 firm scope 48/48 on :4499, the R1.34 walk 5/5, the PF-26 and FO-9b suites, typecheck) I did not repeat. Only the census line changed in the resolution, and my census set compare covers it.
+
+### Note for the merge (not a finding)
+After my round-3 Approve, commit `6f29e4f65e` added one `.mergify.yml` scope line: `studio/api/src/case-export/*.ts`, card api-cases. It follows the same pattern as the `documents/*.ts` line above it and covers the new folder. This makes the PR a merge-rules change. My round-3 line "not a risky PR (… no CI change)" therefore no longer holds for the PR as a whole. Under LR-133 (risky PRs) and CLAUDE.md, the founder merges it. The builder's hand-over (`963498604b`) already says so. The line is outside this round's resolved diff, and I raise nothing on it.
+
+**Verdict: Approve.** No open Important.
+
+Reviewer: Approve 76df601189095239a72b9f03c676bf98c7776163
