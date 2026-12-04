@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_527ceceb-1741-463a-b5ef-87e562e14974 Lead 12 · 3 Dec 22:1x IST (took over from Lead 10 local_24c54460, P-446; Opus 5.5 medium, P-788)
+current_lead: local_803ca5ba-3cfa-4627-b40a-86644cd36501 Lead 13 · 4 Dec 06:4x IST (took over from Lead 12 local_527ceceb, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 06:10 IST: Lead 12 check. Works 75/110 (+1 R1.61; R1.6 on #4855).
+updated: 2026-12-04 06:39 IST: Lead 12 hands over to Lead 13 (P-446). Works 75/110.
 
 
 ## Earlier hand-overs
@@ -34,7 +34,7 @@ Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owe
 🔴 **Code Review ON REQUEST ONLY (founder via desk 13:10 IST; setting "Manual · Quick"; balance US$1.46): no `@claude review`; a policy PR (approvals.yml, founder merges) drops claude/code_review from every rule; till then old risky paths stay blocked, the desk re-runs the approval check after. New gate: ci + pr-suites, the lane's own reviewer/breaker or /code-review BEFORE ready, Copilot as independent reader; every brief: read and answer Copilot's findings. Paid review only for a named PR, reason to the desk first. One week: tell the desk each qa fault an independent reader should have caught.**
 🔴 **Nightly red (2 Dec, run 46923983014, restore-drill): drill step 4d fails on purpose now AUD-1c's verifier is on main; wiring it given to the AUD-1c lane in #4760 (13:3x). #4739 I1/I2 handed to the R1.61 lane (after #4722 green); FO-7s3b lane stopped.**
 🧭 Lead 7 check 13:2x line word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
-🔧 **Lead 12 4 Dec morning: overnight merges, #4799/#4804/#4841 state and owed rows word for word in `history/STATE-2026-12-04-0539-lead12-morning-lines.md`.**
+🤝 **Lead 12→13 06:4x 4 Dec: `history/STATE-2026-12-04-0640-lead12-handover.md`.** 🔧 **Lead 12 4 Dec morning: overnight merges, #4799/#4804/#4841 state and owed rows word for word in `history/STATE-2026-12-04-0539-lead12-morning-lines.md`.**
 🤝 **Lead 10→12 22:1x, Lead 9→10 20:4x, Lead 9 tonight lanes, #4841 held for the founder (P-892): word for word in `history/STATE-2026-12-03-2217-lead12-takeover-lines.md`.**
 🔁🔴 **A520 manual sweep (every check, still in force): word for word in `history/STATE-2026-12-02-1515-lead1-A520-sweep-line.md`.**
 🎯 Target P-874/A500 (Works 93 by 3 Dec 20:00 IST; hour ladder in `design/lane-plan-48h-2026-11-30.md`) word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`; A589 (3 Dec): everything in 2-3 days.
@@ -53,4 +53,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). New account 2 Dec: Lead 1 (local_9be194b6, 13:27-15:23), Lead 2 (local_60db5933, 15:23-19:36), Lead 3 (local_02bf2441, 19:36-05:13 3 Dec), Lead 4 (local_453d2ee0, 05:13-06:59 3 Dec), Lead 5 (local_0ffc7378, 07:00-09:3x), Lead 6 (local_8b0dc3fd, 09:32-12:5x 3 Dec), Lead 7 (local_713f0474, 12:5x-17:33 3 Dec), Lead 8 (local_5cfe7315, 17:33-18:41 3 Dec), Lead 9 (local_c49d6355, 18:41-20:4x 3 Dec), Lead 10 (local_24c54460, 20:4x-22:1x 3 Dec), Lead 12 (local_527ceceb, from 22:1x 3 Dec; standbys Lead 13 local_803ca5ba, Lead 14 local_b3a08ff7 from 4 Dec 05:4x). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
+New account of 30 Nov: … Lead 10 (local_574dab87), Lead 11 (local_f2ed3d63, 09:36-13:13), Lead 12 (local_01f55862, 13:13-18:57), Lead 13 (local_1efbe445, from 18:57) … Lead 17 (local_f11dff45, 2 Dec 07:58-09:25), Lead 19 (local_527a752e, 09:25-11:2x), Lead 18 (local_1fa67fc1, 11:19-13:2x, ended at the account switch). New account 2 Dec: Lead 1 (local_9be194b6, 13:27-15:23), Lead 2 (local_60db5933, 15:23-19:36), Lead 3 (local_02bf2441, 19:36-05:13 3 Dec), Lead 4 (local_453d2ee0, 05:13-06:59 3 Dec), Lead 5 (local_0ffc7378, 07:00-09:3x), Lead 6 (local_8b0dc3fd, 09:32-12:5x 3 Dec), Lead 7 (local_713f0474, 12:5x-17:33 3 Dec), Lead 8 (local_5cfe7315, 17:33-18:41 3 Dec), Lead 9 (local_c49d6355, 18:41-20:4x 3 Dec), Lead 10 (local_24c54460, 20:4x-22:1x 3 Dec), Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, from 06:4x 4 Dec; standbys Lead 13 local_803ca5ba, Lead 14 local_b3a08ff7 from 4 Dec 05:4x). Full list word for word: `history/STATE-2026-12-01-1634-lead12-leads-in-order.md`.
