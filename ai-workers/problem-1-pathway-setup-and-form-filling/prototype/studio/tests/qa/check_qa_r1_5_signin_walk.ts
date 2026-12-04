@@ -159,7 +159,7 @@ try {
     tries.length === 6 && tries.every((x) => x === WORDS.refused) && !(await held(s)), tries);
   // the right password from the same address is also refused while slowed (the limit is per email and address)
   await answered(s, () => password(s, who, PASS)); await waitError(s).catch(() => {});
-  ok(`${W} W5 fail: while slowed, even the right password from the same address is refused in words`, (await s.locator('[data-step="code"]').count()) === 0 && (await errorText(s)).length > 0, await errorText(s));
+  ok(`${W} W5 fail: while slowed, even the right password from the same address gets the same neutral words (QA-831 ruling)`, (await s.locator('[data-step="code"]').count()) === 0 && (await errorText(s)) === WORDS.refused && !(await held(s)), await errorText(s));
   // another address is not affected
   const t = await newPage(WIDTH, FROM()); await open(t); await password(t, who, PASS);
   ok(`${W} W5 pass: the same person from another address still reaches the code step`, await t.locator('[data-step="code"]').waitFor({ timeout: 15_000 }).then(() => true, () => false));
