@@ -24,3 +24,12 @@ The `workflow_dispatch` of nightly.yml was refused to this lane (REST denied). I
 
 ## 3. Ready
 This lane's ready call (`pulls/4768/ccr/ready_for_review`) was refused (permission denied, 4 Dec), so the desk marks it ready.
+
+## 4. Lead 13 (4 Dec): migration stamp after main's newest; merge and rename only
+* The ci job `fast` refused `20261203070000_audit__aud1c_chain_check` (stamp not after main's newest, `20261203115100_shared__pf121_case_at_risk`). origin/main was merged in (3cb6d1f21, no conflict) and the folder renamed to `20261204030000_audit__aud1c_chain_check` (d93c7a884). migration.sql is byte-identical (same blob, 100% rename). The two references (`tests/check_aud1c_checker.ts`, the PR body) were updated; `git grep 20261203070000` finds nothing.
+* Tests on d93c7a884, each on its own throwaway database or compose projects: `check_aud1c_checker.ts` 44 passed, 0 failed. `check_pf8r_restore.ts` 11/11 passed, exit 0 (image built from a clean checkout of d93c7a884; 209 migrations; DW1 `audit chain: … 3 chain(s), 74 line(s) intact`; DW8 FAIL names the tampered firm and seq 1 `(hash)`).
+* A fresh Opus reviewer's diff-only review of the merge and rename (record: `product/screens/AUD-1c/review-head-d93c7a884.md`), no finding:
+
+Reviewer: Approve d93c7a8843feb41287c3aeae8cfec684f834afe9
+
+* The commit after d93c7a884 adds only this section and the review record (records; no code).
