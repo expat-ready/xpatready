@@ -3,7 +3,7 @@
 // finder (FO-7q's party search) to open a client's Money view, and the shortfall list: each client whose trust balance is below
 // zero after a reversal, in red with "Trust shortfall after a reversal" (FO-7v's read; C5 on the server). While trust does not
 // show the read answers 404 and the page says only "not available", no trust word (BR-1). Not here yet: New trust request
-// (FO-7s3a part 2), To move (FO-7s3b part 2), Monthly check (FO-7m part 3).
+// (FO-7s3a part 2), Monthly check (FO-7m part 3); To move is its own page (FO-7s3b part 2, /money/to-move).
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";

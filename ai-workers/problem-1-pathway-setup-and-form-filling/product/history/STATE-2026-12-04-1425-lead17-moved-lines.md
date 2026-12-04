@@ -1,0 +1,7 @@
+# STATE lines moved by Lead 17, 4 Dec 14:25 IST (size wall), word for word
+
+🔁🔴 **Switch 13:55 IST 4 Dec (founder "Switching now"): Lead 16 check deleted. New account's Lead: #3686 fix (cherry-pick 5e21b8c9bc), #4837/#4888 merge-main typed by the desk; #4873 needs a fresh lane on claude/sharp-wright-8a7h6f (old lane wants a sign-in); #4841 fixes C6.4 (its cause); #4815 waits for the founder's yes to ready; records PR #4916 labelled.**
+🧭 **Lead 16 first check 13:1x IST 4 Dec: `history/STATE-2026-12-04-1316-lead16-first-check.md` (also the 2 Dec nightly-red line).**
+🤝 **Lead 15 → Lead 16, 4 Dec 12:3x IST (P-446): read `history/STATE-2026-12-04-1235-lead15-to-lead16.md` first.**
+🔁 Lead 15's switch line (plan, chain lanes, tools window; also the Lead 7 13:2x and older Start-here pointer lines): `history/STATE-2026-12-04-1316-lead16-first-check.md`.
+🤝 **Hand-overs Lead 10→12→13 and Lead 12 morning lines: pointers in `history/STATE-2026-12-04-0716-lead13-check-line.md`.** 🤝 **Lead 13→14 08:3x 4 Dec: `history/STATE-2026-12-04-0838-lead13-handover.md`.** 🤝 **Lead 14→15 09:3x 4 Dec: `history/STATE-2026-12-04-0935-lead14-handover.md`.** 🧭🔴 **Lead 14 running (plan to 90 on 7 Dec, decisions, in flight, owed; context past 200k and no standby): `history/STATE-2026-12-04-0930-lead14-running.md`.** 🧭 **Lead 13 07:1x 4 Dec (desk now local_35ed2bcd (08:30); push guard now #4865; #4864/#4855 in batches): word for word in `history/STATE-2026-12-04-0716-lead13-check-line.md`.**

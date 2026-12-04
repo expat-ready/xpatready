@@ -33,6 +33,8 @@ export const NOT_FOLD_OUTS: { file: string; on: string; why: string }[] = [
   { file: "runtime/release-update.tsx", on: "Show the first", why: "a longer list (show all n / show the first n), like the other show-all buttons, not a fold-out section" },
   { file: "modules/front-office/booking/calendar/detail-panel.tsx", on: "data-more-menu", why: "a menu button: aria-expanded tells that its menu of actions is open" },
   { file: "modules/front-office/booking/calendar/new-booking.tsx", on: "data-zone-change", why: "an action: opens the time-zone picker" },
+  { file: "modules/platform/saved-views/views-menu.tsx", on: "data-views-open", why: "PF-22s part 5 Views button: a menu button, aria-expanded tells that its menu of saved views is open" },
+  { file: "modules/platform/saved-views/views-menu.tsx", on: "data-view-actions", why: "PF-22s part 5 a view's ⋯ button: a menu button, aria-expanded tells that its menu of actions is open" },
   { file: "modules/platform/reports/reports-page.tsx", on: "data-report-tip", why: "PF-R3 (i) toggletip: aria-expanded tells that its one sentence of help is showing, not a fold-out section" },
 ];
 
