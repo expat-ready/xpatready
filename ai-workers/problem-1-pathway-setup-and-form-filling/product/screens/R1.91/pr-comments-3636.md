@@ -20,7 +20,7 @@ Kept here because this branch cannot be pushed yet. The push guard flags one lin
 * The environment the founder creates (Settings › Environments): name **`stripe-test`**. Deployment branches and tags: "Selected branches and tags", one rule `main`. No required reviewers, no wait timer. Environment secret **`PLATFORM_STRIPE_TEST_SECRET_KEY`** (the sk_test_ value). Then delete the repository-level secret of that name, which every branch's workflow can read.
 
 ## Comments for the Founder desk to post on #3636
-(none yet; the reviewer's line goes here)
+* `Reviewer: Changes e02df5147874c3766e2455d8bc7579b6b7fbf5ab` (round 1; I1 and I2 fixed in the next commit)
 
 ## PR title
 runtime: R1.91 part 1 — j_91 keyed walk on Stripe test mode, main only (set-up and relay on main, #4658)
@@ -30,7 +30,7 @@ No migration; no shared contract changed. **Adds a workflow file (`.github/workf
 
 **What and why.** R1.91 (plans, change, cancel, invoices, card update, yearly plans, billing emails) part 1. Part 1's code is already on main through #4658, merged 3 Dec: the Stripe test-mode set-up script `stripe-setup.ts` and the event relay `stripe-relay.ts`, a rebased copy of this PR's commits. Merging main here kept main's copy of the three add/add files. What is left, on the founder's decision of 4 Dec (relayed by the Founder desk, with Lead 12's agreement: no secret in a workflow a PR controls):
 * `walks-stripe.yml` (new): it walks journey j_91 against Stripe **test** mode, only on main. It runs on a merge that touches j_91, the relay, the billing code or this file, or by a dispatch on main. Its one job names the GitHub environment `stripe-test` (deployment branches: main only), which holds `PLATFORM_STRIPE_TEST_SECRET_KEY`. The job also refuses any ref but main. Anything but an `sk_test_` key fails the job in words before any call. The key and a per-run `whsec_` webhook secret go to the walk through `GITHUB_ENV`, never to the log. `walks.yml` is unchanged, and write-token.py W6 passes untouched.
-* `tests/journeys/j_91.ts`: the first walk of j_91, a wiring proof on an isolated copy. W1: the key. W2: the copy is set up for Stripe. W3: the set-up script on the copy, with prices read back from Stripe, and a second run makes nothing. W4: a trialing test subscription, whose event the relay delivers, and the copy stores and handles it. W5: a duplicate is stored once, and a forged signature gets a 400. It cleans up the test customer every time. Its keyed steps run only with `J91_KEYED=1` (walks-stripe.yml). Anywhere else (walks.yml on a PR or a merge, a lane) every step is HELD by name, nothing is called, exit 0. Part 4 adds the Owner's journey by screens and `Completes: R1.91`.
+* `tests/journeys/j_91.ts`: the first walk of j_91, a wiring proof on an isolated copy. W1: the key. W2: the copy runs Stripe's own adapter with this run's webhook secret (a probe event signed with it is received). W3: the set-up script on the copy, with prices read back from Stripe, and a second run makes nothing. W4: a trialing test subscription, whose event the relay delivers, and the copy stores and handles it. W5: a duplicate is stored once, and a forged signature gets a 400. It cleans up the test customer every time. Its keyed steps run only with `J91_KEYED=1` (walks-stripe.yml). Anywhere else (walks.yml on a PR or a merge, a lane) every step is HELD by name, nothing is called, exit 0. Part 4 adds the Owner's journey by screens and `Completes: R1.91`.
 
 **Explainer**
 What changed: a separate recorded-walk workflow that can walk journey j_91 against Stripe's test mode with the founder's test key, on main only. The first j_91 checks that the key, the set-up script and the event relay work together on a copy of the app.
@@ -45,11 +45,13 @@ Rules settled: test mode only, a live key refused (P-821; Lead 4 and Lead 5 on #
 Mutation: J91_KEYED=1 with no key → j_91 W1 FAIL in words, exit 1 (run here)
 Mutation: the sk_test_ case removed from walks-stripe.yml → j_91 W1 still refuses a non-test key (keyProblem plus the sk_test_ prefix in j_91.ts)
 Mutation: PLATFORM_STRIPE_WEBHOOK_SECRET not written to GITHUB_ENV → j_91 W2 fails (503 BILLING_NOT_SET_UP)
+Mutation: the key not reaching the copy (the copy on the local fake) → j_91 W2's signed probe fails (400 SIGNATURE; run here, review I1)
 Stop after 3 tries on any step, then ask the tech lead.
 
 **Checks and results** (this copy, live AI off, no Stripe network here):
 * `j_91.ts` unkeyed: HELD, exit 0, nothing called. Keyed with no key: W1 FAIL in words, exit 1.
-* `walk.mjs j_91` keyed, with a fake `sk_test_` key: W1 PASS, W2 PASS (400 SIGNATURE on the copy). W3 fails with StripeConnectionError: this session cannot reach api.stripe.com, so the keyed proof is the first main run.
+* `walk.mjs j_91` keyed, with a fake `sk_test_` key: W1 PASS, W2 PASS ×2 (unsigned → 400; the signed probe → 200 received). W3 fails with StripeConnectionError: this session cannot reach api.stripe.com, so the keyed proof is the first main run.
+* Review round 1 (fresh Opus, e02df51478): Changes, 2 Important, both fixed in the next commit: I1, W2 passed even when the key never reached the copy; now a probe signed with the run's secret, which the fake refuses (shown above as a mutation). I2, the key was in GITHUB_ENV before cloud-setup and the browser install; the key step is now last before the walk. 3 Nits are in `screens/R1.91/review-part1-walks-stripe.md`.
 * `write-token.py`: 19 workflows, 0 findings · `check-write-token.sh`: 36 passed, 0 failed
 * actionlint (the version and checksum workflow-lint.yml pins) on walks-stripe.yml: exit 0
 * `check_walk_plan.ts`: 14/0 · `check_journey_recording.ts`: 18/0 · `graph.mjs --check`: exit 0 · `count-any.mjs`: 413 = base
@@ -65,7 +67,8 @@ Stop after 3 tries on any step, then ask the tech lead.
 **Docs read:** stripe@23.1.0 subscriptions.create trial_period_days and trial_settings, customers.del, events.retrieve (the package's own types, node_modules/stripe/esm/resources/*.d.ts)
 
 **Questions:**
-* Founder's settings step, before the first keyed run: create the environment `stripe-test` (Settings › Environments › New environment). Set Deployment branches and tags to "Selected branches and tags", with the one rule `main`. Leave required reviewers and wait timer off. Add the environment secret `PLATFORM_STRIPE_TEST_SECRET_KEY` (the sk_test_ value). Then delete the repository-level secret of the same name: a repository secret reaches every workflow a writer pushes on any branch.
+* Founder's settings step, **before the merge** (the merge itself starts the first keyed run; a missing environment is made by GitHub with no protection rules, review question): create the environment `stripe-test` (Settings › Environments › New environment). Set Deployment branches and tags to "Selected branches and tags", with the one rule `main`. Leave required reviewers and wait timer off. Add the environment secret `PLATFORM_STRIPE_TEST_SECRET_KEY` (the sk_test_ value). Then delete the repository-level secret of the same name: a repository secret reaches every workflow a writer pushes on any branch.
+* Question for the tech lead: walks-stripe.yml's walk step has no `continue-on-error` on main, unlike walks.yml, so a j_91 failure (also a Stripe outage) shows main red in the cockpit (cockpit-data.py). Recommendation: keep it red; it runs only when j_91 or billing code changes or by hand, and a red keyed walk is the signal R1.91 asks for.
 * Push guard: this branch's push waits for Lead 12's allow-list entry for `tests/journeys/j_91.ts` (the line that reads `PLATFORM_STRIPE_WEBHOOK_SECRET` from the environment). Not reshaped here, by the founder's decision.
 * Money path (P-823): the Lead reads this diff. There is no schema diff.
 

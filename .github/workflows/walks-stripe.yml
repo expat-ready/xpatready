@@ -42,6 +42,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
+      - name: set up like a cloud session (cloud-setup.sh, as walks.yml)
+        run: bash "$P/tools/cloud-setup.sh"
+      - name: Playwright's own Chromium (as walks.yml)
+        run: cd "$S" && ./node_modules/.bin/playwright install chromium
+      # Last before the walk (review I2): set-up, npm's install scripts and the browser install never run with the key.
       - name: the Stripe test-mode key (sk_test_ only, never printed) and a per-run webhook secret
         env: { KEY: "${{ secrets.PLATFORM_STRIPE_TEST_SECRET_KEY }}" }
         run: |
@@ -53,10 +58,6 @@ jobs:
           hook="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$hook"
           { echo "PLATFORM_STRIPE_SECRET_KEY=$KEY"; echo "PLATFORM_STRIPE_WEBHOOK_SECRET=$hook"; echo "J91_KEYED=1"; } >> "$GITHUB_ENV"
           echo "j_91: a Stripe test-mode key is set for this job (not printed), and a per-run webhook secret made"
-      - name: set up like a cloud session (cloud-setup.sh, as walks.yml)
-        run: bash "$P/tools/cloud-setup.sh"
-      - name: Playwright's own Chromium (as walks.yml)
-        run: cd "$S" && ./node_modules/.bin/playwright install chromium
       - name: walk j_91 on its own copy against Stripe test mode, recorded (walk.mjs)
         env: { WALK_SHA: "${{ github.sha }}" }
         run: node "$S/tests/journeys/walk.mjs" j_91 "$RUNNER_TEMP/walk"

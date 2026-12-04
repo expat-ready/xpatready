@@ -8,8 +8,10 @@
 // J91_KEYED=1 and the key. Anywhere else (walks.yml on a PR or a merge, a lane) every step below is HELD, exit 0.
 //   W1 (the key): a Stripe test-mode secret key is given (PLATFORM_STRIPE_TEST_SECRET_KEY of environment stripe-test,
 //       sk_test_ only, never printed). None, or not a test key: FAIL in words, nothing called, exit 1.
-//   W2 (the copy is set up for Stripe): the copy's webhook route refuses an unsigned body with 400 "Not signed", not 503
-//       "Billing is not set up here" (PLATFORM_STRIPE_SECRET_KEY and the per-run PLATFORM_STRIPE_WEBHOOK_SECRET reached it).
+//   W2 (the copy is set up for Stripe): an unsigned body → 400 "Not signed" (not 503 "Billing is not set up here"); a probe
+//       event signed with this run's webhook secret → 200 received, which only Stripe's own adapter gives (the local fake,
+//       used when the key did not reach the copy, refuses it): PLATFORM_STRIPE_SECRET_KEY and the per-run
+//       PLATFORM_STRIPE_WEBHOOK_SECRET both reached it.
 //   W3 (the set-up script, PF-16): stripe-setup.ts on the copy's database exits 0; each active plan with a Sample price
 //       gets Stripe price ids in platform_plan, each read back from Stripe with the plan table's amount, CAD and period;
 //       a second run makes nothing.
@@ -53,10 +55,17 @@ if (!ok("R1.91 W1: a Stripe test-mode secret key is given (PLATFORM_STRIPE_SECRE
 const stripe = new Stripe(key!, { maxNetworkRetries: 2, timeout: 20_000 });
 let customer: Stripe.Customer | null = null, sub: Stripe.Subscription | null = null, relay: StripeRelay | null = null;
 try {
-  // W2: the copy has the key and the webhook secret.
+  // W2: the copy has the key and the webhook secret. An unsigned body is refused by any adapter, so the proof is a
+  // probe event signed with this run's webhook secret: only Stripe's own adapter (key and secret both on the copy) accepts
+  // it; the local fake (no key) refuses it as unsigned (400), a key with no secret shuts the door (503). The probe's
+  // type touches no table (webhook.ts handles only customer.subscription.*, invoice.*, checkout.session.*).
   const unsigned = await fetch(`${BASE}/api/hooks/stripe`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
   const u = await unsigned.json().catch(() => null) as { code?: string } | null;
-  ok("R1.91 W2: the copy is set up for Stripe: an unsigned body → 400 SIGNATURE (not 503 BILLING_NOT_SET_UP)", unsigned.status === 400 && u?.code === "SIGNATURE", { status: unsigned.status, code: u?.code });
+  ok("R1.91 W2: an unsigned body → 400 SIGNATURE (not 503 BILLING_NOT_SET_UP)", unsigned.status === 400 && u?.code === "SIGNATURE", { status: unsigned.status, code: u?.code });
+  const probe = JSON.stringify({ id: `evt_${run.replace(/-/g, "_")}_probe`, object: "event", type: "xr.walk.probe", created: Math.floor(Date.now() / 1000), data: { object: {} } });
+  const signed = await fetch(`${BASE}/api/hooks/stripe`, { method: "POST", headers: { "content-type": "application/json", "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload: probe, secret: hookSecret }) }, body: probe });
+  const sb = await signed.json().catch(() => null) as { received?: boolean; code?: string } | null;
+  ok("R1.91 W2: the copy runs Stripe's own adapter with this run's webhook secret: a probe event signed with it → 200 received (the fake, with no key, refuses it)", signed.status === 200 && sb?.received === true, { status: signed.status, body: sb });
 
   // W3: the set-up script on the copy's database, twice.
   const setUp = () => spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "api", "src", "platform", "billing", "stripe-setup.ts")], {
