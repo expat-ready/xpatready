@@ -7,7 +7,9 @@ Reviewer: Approve b06da43408de27b2f96fff42a3e52370151369b4
 
 Reviewer: Approve 0cb83db9ef7913e323ed8ed29fa9406cb2dd1bd4
 
-Note for the label guard: 0cb83db is the last code commit. The commits after it add records only (`product/screens/FO-7m/review-3.md`, this file and the PR body file under `product/qa/reviews/`). No app, test, schema or pipeline file changes after 0cb83db.
+Records only since 0cb83db9ef7913e323ed8ed29fa9406cb2dd1bd4: ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-beautiful-ramanujan-ohnzcn.pr-body.md, ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-beautiful-ramanujan-ohnzcn.pr-comments.md, ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/FO-7m/review-3.md
+
+(0cb83db is the last code commit; the round 3 reviewer approved it diff-only from b06da43, as Lead 15 allowed. No app, test, schema or pipeline file changes after it.)
 
 Round 1's line is listed so `review-rounds` counts three rounds; its verdict was Changes.
 
