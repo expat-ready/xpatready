@@ -135,3 +135,44 @@ I called `clientPersonOf` directly on the edge cases below and read the exporter
 **Verdict: Approve.** No open Important.
 
 Reviewer: Approve 703f42f991d2e6abf0662a06198c2cff55a9ce94
+
+## Round 3 (diff-only, firm scope)
+
+This round covers a push made after the round-2 Approve. Under P-293 that push gets a diff-only review and counts as a round. The tech lead asked for it (Lead 18 on #4936). I read only `git diff 703f42f99..8f5e1c0152 -- prototype/` (3 files: `api/src/case-export/exporter.ts`, `tests/check_csx1_export.ts`, `tests/check_csw3_firm_scope.ts`) and raise nothing outside it.
+
+**0 Important, 1 Nit, 0 Pre-existing.**
+
+### What I ran
+- `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_csx1_export.ts` on 8f5e1c0152 (PostgreSQL 127.0.0.1:54329): **13 passed, 0 failed**.
+- I made a scratch `git worktree add --detach` at 703f42f99, copied in the new `check_csx1_export.ts` and ran it: **11 passed, 2 failed**. The two new lines fail on the old code ("CS-W3 census, Lead 18" and "R2-1"), so both tests go red without the fix. I removed the worktree afterwards (`git worktree list` shows only the main checkout, and its status is unchanged).
+- `bash tests/fixtures/csw3/csw3-spike.sh census` (from studio) reports `files: 68`, including `api/src/case-export/exporter.ts`. `ALLOW` holds 68 distinct entries, and the census set equals the ALLOW set in both directions. The `ALLOW.length === 68` assertion and the "68 with CS-X1" history agree. The written reason (`check_csw3_firm_scope.ts:306-311`) follows the form of the earlier entries.
+- `tsc -p api/tsconfig.json --noEmit` reports no errors, so the `answerScope` relation filter type-checks.
+
+### The ask, checked
+1. **Every case-table read names `s.firmId`** (`exporter.ts:47-86`). This covers case_client, runtime_case, the case's `stages`, `decisions` and `milestones` includes (`:49-50`, `where: inFirm`), case_participant (`:55`), filing_change (`:56`), filing_applicant (`:73`), filing (`:74`), filing_person_record (`:77`), filing_record_correction (`:78`), case_task (`:82`) and party_relationship (`:86`). case_document, plat_file, plat_task and case_note already named it. The answer tables (`:66-69`) have no firm_id. `answerScope` reads them through `subject: { participant: { firmId, caseId in } }`. That is right against `prisma/schema`: `ClientCanonicalAnswer`, `ClientFactRecord` and `ClientGroupAnswer` each have `subject AnswerSubject`, and `AnswerSubject.participant CaseParticipant?` is a one-to-one relation (`case_participant.subject_id @unique`), so the shorthand relation filter is valid. The test shows it keeps the client's own rows (`WallOwn… answer` is present).
+2. **No legitimate rows dropped:**
+   - case_stage, case_decision and case_milestone: firm_id is NOT NULL.
+   - case_participant and case_task: `case_cases_firm_fill` runs ALWAYS, and the column has a CHECK NOT NULL (`20261202030000`).
+   - filing, filing_change and filing_applicant: `case_filings_firm_fill`, with a backfill in `20261126090000`.
+   - filing_person_record and filing_record_correction: `case_submission_firm_fill`, with a backfill in `20261201155900`.
+   - Each of these fills from runtime_case or filing, and runtime_case.firm_id has been NOT NULL since `20261126160000`. So every row the app writes carries its case's firm.
+   - party_relationship is the one exception. It fills from its from-party (`case_cases_party_firm_fill`, ALWAYS), and `20261203063000` says a party with no firm keeps its links empty until the CS-W4 sweep. Such a link is now left out. The app never writes one: both `party.create` calls in `runtime.ts` (`:377`, `:533`) set firmId. Only suite seeds do. I accept this: an empty-firm link cannot be shown to be this firm's, and CS-W4 owns the gap.
+3. **Breaker R2-1 (client per case and subject):**
+   - `clientOf` is keyed `${caseId}:${subjectId}` (`:59-62`), so a stray change on case X naming case Y's spouse matches nobody.
+   - Pinned by the new red/green line (`check_csx1_export.ts:155-163`).
+   - This also corrects my round-2 "Several cases in one Set" note: `subject_id @unique` alone did not cover a change row that names another case's subject.
+4. **Breaker R2-2 (order of swaps):**
+   - The read now orders by `changedAt`, then `id` (`:56`), the same order as `runtime.ts:97`.
+   - `clientPersonOf` sorts by the millisecond ISO string with a stable sort, so ties keep the database order. Fixed.
+
+### Findings
+#### R3-1. Nit: the R2-2 order has no test (missing regression test)
+- **Where:** `tests/check_csx1_export.ts`. No line seeds two `make_principal` rows in the same millisecond. If the `orderBy` at `exporter.ts:56` were dropped, every line would still pass.
+- **Fix:** seed two swaps with the same `changed_at`, where the lower id names the former principal, and check that the package holds the former principal. That is the breaker's G2b attempt.
+- **Root cause or symptom:** root cause (the read's order). Optional for a Nit.
+
+The firm-B line (`:144-154`) plants only a filing and a filing_change. The database's ALWAYS fill triggers refuse firm-B rows on the other tables, and composite `(…, firm_id)` keys back the filing children. I am not raising this as a finding.
+
+**Verdict: Approve.** No open Important. Not a risky PR (no money, permissions, schema or CI change).
+
+Reviewer: Approve 8f5e1c01527eaacfc6204f7d4ed9b4097f7714ed
