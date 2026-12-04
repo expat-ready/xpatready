@@ -47,7 +47,7 @@ const { servicesExporter } = await import("../api/src/front-office/person-export
 const { clientMoneyExporter } = await import("../api/src/client-money/person-export.ts");
 type Registers = { useFactory?: (r: unknown) => unknown; inject?: unknown[] };
 const features = await Promise.all(["platform-person-export", "front-office-person-export", "case-export", "client-money-person-export"].map(async (f) => (await import(`../api/src/features/${f}.ts`)).default as { providers?: unknown[] }));
-type Item = Record<string, unknown> & { type?: { name?: string }; versions?: unknown[]; request?: { providerDocumentId?: string }; lines?: unknown[] };
+type Item = Record<string, unknown> & { type?: { name?: string }; versions?: unknown[]; request?: { providerDocumentId?: string }; lines?: unknown[]; video?: Record<string, unknown> & { provider?: string } };
 
 const db = new Db();
 try {
