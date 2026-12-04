@@ -7,6 +7,7 @@
   "scripts": {
     "synth": "node bin/app.ts",
     "synth:access": "node bin/deploy-access.ts",
+    "synth:proof": "node proof/audit-archive-proof.ts",
     "test": "node --test test/*.test.ts"
   },
   "dependencies": {
