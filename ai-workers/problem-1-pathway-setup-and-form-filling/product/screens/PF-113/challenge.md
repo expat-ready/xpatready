@@ -94,7 +94,12 @@ Fresh challenger (skill screen-concept, part B), did not draft the concept. Read
 * Founder questions 1-2 here are the concept's questions 1-2 (same recommendations); the concept keeps at most three.
 
 ## Agreement
-(empty)
+**Approved by the tech lead (Lead 12, 4 Dec, PR #4845 comment, on head 51ccefc1d; P-223 (4): no board, approval after this independent challenge).** Every finding (B1, M1-M3, m1-m6) answered in `concept-part2.md`. The concept's questions:
+1. Firm and client pages check again every 30 s at most, at least every 5 s (Sample); Turn off reaches a firm page within about 30 s and its dialog says so; the browser test proves it with an end 2 h ahead (back within 35 s).
+2. Both small API changes ship in this part: part 1's GET adds `changedByName` and `actorName` in the same read (one query); new `GET /api/system/maintenance/indicator` answers `{on, estimatedEnd, known}` from the cache to any signed-in console staff member, no key. The row's Touch list adds `api/src/platform/maintenance/state.ts`, `api/src/platform/maintenance/routes.ts`, `web/src/lib/maintenance.ts` and `web/src/main.tsx`.
+3. French ships labelled Sample until someone checks it, in the PR and in `qa/built/PF-113.md`.
+
+Also agreed: a save that hit the 503 is never re-sent by itself. Next: the screens build of PF-113 part 2 from the concept; acceptance test `tests/check_pf113_maintenance_browser.ts`, plus `tests/check_pf113_maintenance_web.ts` and the cases added to `tests/check_pf113_maintenance.ts` (§6).
 
 ## Build discoveries
 (empty)

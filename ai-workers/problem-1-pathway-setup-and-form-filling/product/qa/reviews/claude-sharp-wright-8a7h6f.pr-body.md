@@ -24,6 +24,8 @@ Title: records: R1.113 — PF-113 part 2 concept (maintenance mode screens) and 
 1. **Question for the tech lead: please approve the concept** (P-223 (4)) with the challenge answers in `challenge.md` → "Lead response" (the builder's answers, for the Lead to accept or change), then fill "Agreement".
 2. Concept questions 1-3 (recommendation first): (1) firm pages check at most every 30 s, so Turn off reaches them in about 30 s (recommend yes); (2) two small API additions in this part: names in part 1's read, and `GET /api/system/maintenance/indicator` for every console staff member (recommend both); (3) French words ship labelled Sample (recommend yes).
 
+**Approved:** Lead 12, 4 Dec, on head 51ccefc1d (PR comment); the agreement is in `challenge.md` → "Agreement".
+
 **Done when:** the concept and challenge PR is open, the challenger's findings are answered, and the Lead approves the concept here (P-223 (4)). Stop after 3 tries on any step.
 
 Duplicate check: searched BACKLOG*.md (PF-113 part 2, R1.113), open PRs including records PRs (35 open, 3 Dec 21:4x IST: none names PF-113 or maintenance; none touches `web/src/modules/system/frame.tsx`, `routes.tsx`, `web/src/lib/api.ts` or `maintenance`), main's `web/src` (no maintenance code) and qa/BUGS.md; none.
