@@ -23,6 +23,11 @@ Round 3 (Lead 15's allowance, diff-only from b06da43) approves 0cb83db: 0 Import
   1. A refusal's note error is kept and can show early, after a date change or an edit back to a difference.
   2. The firm's today is read once per page load. A page left open past the firm's midnight keeps the old day. It errs on the safe side: the screen never offers a date the server refuses.
 
+## Comment 2b: the row's pack on the tip
+On a fresh isolated copy built from the branch tip dc1b9c6dc (`isolated.sh fo7m 4472`, started and stopped in the same command, local sign-in, live AI off):
+* `check_fo7m_monthly_check_browser.ts`: 16/16, exit 0.
+* `check_fo7m_monthly_check.ts`: 35/35, exit 0.
+
 ## Comment 3: Question for the tech lead (follow-up rows)
 The Lead's answers 1-4 are recorded in the PR body. These items are left open, written in `screens/FO-7m/break-report-2.md` and `review-2.md`/`review-3.md`. A row for each, or "accepted"?
 * m-b: the TOO_LARGE message blames each amount even when only the difference overflows.
@@ -44,11 +49,11 @@ Hand-over: code head 0cb83db9ef7913e323ed8ed29fa9406cb2dd1bd4 on branch claude/b
   * the Lead's two round 3 fixes, each with a failing test first, and a mutation for each;
   * API 35/35 and browser 16/16;
   * the PR body (`pr-body-check.py` PASS with the `size: exception` label);
-  * every record committed and pushed.
+  * every record committed and pushed;
+  * the row's pack on a fresh copy from tip dc1b9c6dc: browser 16/16 and API 35/35, both exit 0.
 * Left:
   * the Lead posts comments 1-3 and the body;
   * the Lead reads the money diff (migration `20261204070000_shared__fo7m_monthly_check`);
-  * the row's pack on a fresh isolated copy built from the tip, just before the label;
   * mark ready, CI green, then the label `review: approved`.
 * Not re-run at 0cb83db: the neighbour suites (last green at b06da43; round 3 touches only the monthly-check files) and the API `tsc` (out of memory in this container).
 * Next step for the new lane:
