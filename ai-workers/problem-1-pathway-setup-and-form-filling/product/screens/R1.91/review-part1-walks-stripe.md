@@ -74,3 +74,49 @@ Diff: `git diff origin/main...e02df51478`, 3 files. Risky PR: a CI workflow plus
 Not scored. There is no screen or visible journey in this PR: j_91's W1–W5 are an API wiring proof, and walking it keyed needs Stripe, which this copy cannot reach. The keyed proof is the first run on main, as the founder decided on 4 Dec.
 
 Reviewer: Changes e02df5147874c3766e2455d8bc7579b6b7fbf5ab
+
+---
+
+# Round 2 (diff only, P-277): e02df5147874c3766e2455d8bc7579b6b7fbf5ab..aa3cdaf302e9d030d176353f78c174caaa94fe98
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff). Round-1 Nits 3–5 stay as written (not blocking).
+
+Read: only `git diff e02df51478 aa3cdaf302` (walks-stripe.yml, j_91.ts, the records pr-comments-3636.md and this file).
+
+* **I1 (W2 passes when the key never reached the copy): fixed, root cause.** j_91.ts:59–68 now sends a probe event
+  signed with this run's webhook secret and expects `200 {received: true}`.
+  * Only Stripe's own adapter gives that answer: `StripeBilling.readEvent` checks the signature with
+    `constructEvent` against PLATFORM_STRIPE_WEBHOOK_SECRET.
+  * The local fake (no key on the copy) refuses the probe: its `readEvent` wants its own `fake-whsec` hash, so the route
+    answers 400 SIGNATURE.
+  * A key on the copy with no webhook secret gets 503.
+
+  The probe still gets through the route's checks:
+  * Its id is `evt_j91_<base36>_probe`, which matches both the route's schema and BillingEvent's id regex
+    (`^evt_[A-Za-z0-9_]…`).
+  * `eventFacts` accepts the empty `data.object`, with all ids null.
+* **The probe leaves nothing harmful (your extra check).** I read webhook.ts `door` and `handle` at aa3cdaf:
+  * `xr.walk.probe` matches no `customer.subscription.`, `invoice.` or `checkout.session.` pattern, so `reads` is
+    false.
+  * No firm lookup runs, no `touchPlatform` or `touchFirms` line is written, and nothing is refreshed.
+  * The only write is one `webhook_receipt` row, marked handled with the outcome
+    `xr.walk.probe: no firm matched`. Being handled, the sweep never re-reads it from Stripe.
+  * The row is in the copy's own database, which `isolated.sh stop` drops.
+  * No Stripe call is made: signature checking is local, and the probe has a fresh id for each run.
+* **I2 (secret in every later step's environment): fixed, root cause.** walks-stripe.yml:45–49 now runs cloud-setup.sh
+  and `playwright install` before the key step, so npm's install scripts, apt, Homebrew, pip and the browser install
+  never see the key. Only the walk, the log copy, the upload and the summary come after it. Nothing else in the step
+  changed: the refusal in words, the masking and `GITHUB_ENV`.
+* **Checks at aa3cdaf:**
+  * `write-token.py`: 19 workflows, 0 findings. W6 is untouched.
+  * actionlint (`-shellcheck=`) on walks-stripe.yml: exit 0.
+  * j_91 with no key: HELD, exit 0.
+  * j_91 with `J91_KEYED=1` and no key: W1 FAIL, exit 1.
+  * Not run here: the keyed W2 (no Stripe network, no real key). The builder's run of both W2 lines and the fake-copy
+    mutation is taken as reported. The probe reaches no Stripe API, so it needs no network.
+* **Questions from round 1:**
+  * Making the environment before the merge is now in the PR body.
+  * Whether main goes red on a j_91 failure is with the tech lead. I agree a real j_91 failure should show red.
+  * The push guard question still stands: this verdict applies only if the pushed head is aa3cdaf302e9d030d176353f78c174caaa94fe98.
+
+Reviewer: Approve aa3cdaf302e9d030d176353f78c174caaa94fe98

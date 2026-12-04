@@ -14,13 +14,14 @@ Kept here because this branch cannot be pushed yet. The push guard flags one lin
   1. Push, once Lead 12's push-guard allow-list PR has merged. The pre-push hook must pass; never `--no-verify`.
   2. Post the PR text below as #3636's title and body. If that is refused, keep it here and say so.
   3. Mark the PR ready so walks.yml walks j_91 on the head (every step HELD, exit 0) and ci runs. W6 passes untouched.
-  4. The reviewer (Opus, P-303) on the head. Write `Reviewer: Approve <full head SHA>` below, for the Founder desk to post.
+  4. Review done: round 1 Changes (e02df5147), round 2 Approve (aa3cdaf30). The lines are below, for the Founder desk to post once the branch is pushed.
   5. No queue label: the founder merges (workflow file).
   6. After the merge, the first keyed proof: walks-stripe.yml's first run on main, j_91 exit 0.
 * The environment the founder creates (Settings › Environments): name **`stripe-test`**. Deployment branches and tags: "Selected branches and tags", one rule `main`. No required reviewers, no wait timer. Environment secret **`PLATFORM_STRIPE_TEST_SECRET_KEY`** (the sk_test_ value). Then delete the repository-level secret of that name, which every branch's workflow can read.
 
 ## Comments for the Founder desk to post on #3636
-* `Reviewer: Changes e02df5147874c3766e2455d8bc7579b6b7fbf5ab` (round 1; I1 and I2 fixed in the next commit)
+* `Reviewer: Changes e02df5147874c3766e2455d8bc7579b6b7fbf5ab` (round 1; I1 and I2 fixed in aa3cdaf30)
+* `Reviewer: Approve aa3cdaf302e9d030d176353f78c174caaa94fe98` (round 2, diff only; 0 new findings. The commit after it adds only this file's update and the round-2 section of review-part1-walks-stripe.md, records only, so the Approve covers the code at the pushed head. If the pushed head has any other change, a new round is owed.)
 
 ## PR title
 runtime: R1.91 part 1 — j_91 keyed walk on Stripe test mode, main only (set-up and relay on main, #4658)
