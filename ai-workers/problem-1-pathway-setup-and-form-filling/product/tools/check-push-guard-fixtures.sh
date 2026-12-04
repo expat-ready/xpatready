@@ -65,7 +65,7 @@ s1 "S2 pass: a key read from a named environment variable, then a semicolon" "  
 s1 "S2 pass: the same with a non-null mark" "  const secret = $E!;" clean
 s1 "S2 pass: the same with an empty default" "  const secret = $E ?? \"\";" clean
 s1 "S2 fail: an environment read does not hide a real secret after it" "  const secret = $E; const token = \"$V\";" refused
-s1 "S2 fail: a lower-case or computed name is not a bare environment read, refused" "  secret = process.env.someMixedName1234;" refused
+s1 "S2 fail: a mixed-case name is not a bare environment read (not masked), refused" "  secret = process.env.someMixedName1234;" refused
 s1 "S2 fail: a name with no underscore shaped like an AWS key ID is not a bare environment read, refused" "  secret = process.env.$A;" refused
 s1 "S2 fail: a real value with process.env in a string is refused" "  secret: \"process.env.$V\"," refused
 
