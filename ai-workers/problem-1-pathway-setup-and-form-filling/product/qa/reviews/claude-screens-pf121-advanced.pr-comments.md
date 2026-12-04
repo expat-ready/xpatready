@@ -1,0 +1,8 @@
+Comments to post on the PR once it is open, in this order (the review-rounds record, P-293):
+
+1. Reviewer: Changes 6cf528953b702c48beae2431b0e69777dbd9de74
+2. Reviewer: Approve 6f07a2e544ec5012ebe4f8d9e44a78c42fa4a6cf
+
+Not yet posted, owed: an Approve line on the current head (3fc0db229a and the commit that adds this file are records-only since 6f07a2e5). Round 3 needs "Lead allows round 3:" or a fresh reviewer's whole-head review posted as "Fresh reviewer: <verdict> <full head SHA>" (REVIEW.md §6).
+
+Hand-over (4 Dec, new account, Lead 17): opening the PR from this session was refused ("gh pr create": GitHub GraphQL is not available from Claude Code sessions, HTTP 403; the brief forbids gh api). Body pr-body-check.py exit 0. Next step: the Lead opens the draft PR from claude-screens-pf121-advanced.pr-body.md, posts lines 1–2 above, then a fresh reviewer on the head, its line, gh pr ready, the review: approved label. Code unchanged since the round 2 Approve.
