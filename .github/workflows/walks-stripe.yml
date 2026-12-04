@@ -5,9 +5,9 @@
 # branches are main only, so a dispatch on any other ref, and any branch's workflow, cannot read the key. The job also
 # refuses any ref but main itself.
 #   * Start by hand: Actions › walks-stripe › Run workflow on main, or gh workflow run walks-stripe.yml --ref main.
-#   * On merge: a push to main that changes j_91, the relay, the billing code or this file walks j_91 once.
+#   * On merge: a push to main that changes anything j_91 runs (the paths below) walks j_91 once.
 #   * The key: sk_test_ only; anything else fails the job in words before any call. It reaches the walk through
-#     GITHUB_ENV, never the log (GitHub masks it); a per-run webhook secret (the relay signs Stripe's own events with it;
+#     walk step's env only, never the log or another step (GitHub masks it); a per-run webhook secret (the relay signs Stripe's own events with it;
 #     no endpoint in the account) is masked too. j_91 runs its keyed steps only here (J91_KEYED=1); walks.yml walks it
 #     with every step HELD.
 #   * As walks.yml's walk job: the app's own copy (cloud-setup.sh, the header's isolated.sh line, never :4400), the walk
@@ -18,11 +18,33 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    # Everything j_91 runs (Copilot on #3636): j_91 and its imports, the walk and its recorder, the copy's start, the
+    # billing module, the webhook's wiring (runtime ports, settings, firm scope, input, alerts), the ports it reads, the
+    # tables it writes, and the Stripe library's version.
     paths:
       - .github/workflows/walks-stripe.yml
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/j_91.ts
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/stripe-relay.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/walk.mjs
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/record.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/video-size.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/runtime/api.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/acceptance/lib/launch-options.cjs
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh
       - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/billing/**
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firms/runtime-ports.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/config/settings.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/firm-scope.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/http/input.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/observability/alerts.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/ports/billing.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/ports/audit.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/ports/clock.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/ports/events.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/ports/jobs.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/prisma/schema/platform.prisma
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/package.json
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/package-lock.json
 permissions: { contents: read }
 concurrency:
   group: walks-stripe   # one keyed walk at a time on the shared test account; a newer one waits, none is cancelled
@@ -46,21 +68,23 @@ jobs:
         run: bash "$P/tools/cloud-setup.sh"
       - name: Playwright's own Chromium (as walks.yml)
         run: cd "$S" && ./node_modules/.bin/playwright install chromium
-      # Last before the walk (review I2): set-up, npm's install scripts and the browser install never run with the key.
-      - name: the Stripe test-mode key (sk_test_ only, never printed) and a per-run webhook secret
-        env: { KEY: "${{ secrets.PLATFORM_STRIPE_TEST_SECRET_KEY }}" }
+      # The key reaches this step only (Copilot on #3636, Lead 13): not GITHUB_ENV, so the log copy, the upload and the
+      # summary never hold it. Its whole shape is checked before any use (no newline or other byte gets through); the
+      # per-run webhook secret is made and masked here; neither is printed. Set-up and the browser install ran without it.
+      - name: walk j_91 on its own copy against Stripe test mode, recorded (walk.mjs; sk_test_ only, never printed)
+        env:
+          PLATFORM_STRIPE_SECRET_KEY: ${{ secrets.PLATFORM_STRIPE_TEST_SECRET_KEY }}
+          WALK_SHA: ${{ github.sha }}
         run: |
-          case "$KEY" in
-            "") echo "::error title=j_91::no Stripe test key: PLATFORM_STRIPE_TEST_SECRET_KEY is not set in the environment stripe-test (or this run is not on main); j_91 walks only against Stripe test mode"; exit 1 ;;
-            sk_test_*) ;;
-            *) echo "::error title=j_91::refused: PLATFORM_STRIPE_TEST_SECRET_KEY is not a Stripe test-mode secret key (it must start sk_test_); nothing was called"; exit 1 ;;
-          esac
-          hook="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$hook"
-          { echo "PLATFORM_STRIPE_SECRET_KEY=$KEY"; echo "PLATFORM_STRIPE_WEBHOOK_SECRET=$hook"; echo "J91_KEYED=1"; } >> "$GITHUB_ENV"
-          echo "j_91: a Stripe test-mode key is set for this job (not printed), and a per-run webhook secret made"
-      - name: walk j_91 on its own copy against Stripe test mode, recorded (walk.mjs)
-        env: { WALK_SHA: "${{ github.sha }}" }
-        run: node "$S/tests/journeys/walk.mjs" j_91 "$RUNNER_TEMP/walk"
+          if [ -z "$PLATFORM_STRIPE_SECRET_KEY" ]; then
+            echo "::error title=j_91::no Stripe test key: PLATFORM_STRIPE_TEST_SECRET_KEY is not set in the environment stripe-test (or this run is not on main); j_91 walks only against Stripe test mode"; exit 1
+          fi
+          if ! [[ "$PLATFORM_STRIPE_SECRET_KEY" =~ ^sk_test_[A-Za-z0-9]{8,255}$ ]]; then
+            echo "::error title=j_91::refused: PLATFORM_STRIPE_TEST_SECRET_KEY is not a Stripe test-mode secret key (sk_test_ then 8 to 255 letters or digits, nothing else); nothing was called"; exit 1
+          fi
+          PLATFORM_STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$PLATFORM_STRIPE_WEBHOOK_SECRET"
+          export PLATFORM_STRIPE_WEBHOOK_SECRET J91_KEYED=1
+          node "$S/tests/journeys/walk.mjs" j_91 "$RUNNER_TEMP/walk"
       - name: the copy's server log beside the recording
         if: always()
         run: cp "$S"/var/isolated-logs/*-api.log "$RUNNER_TEMP/walk/" 2>/dev/null || true

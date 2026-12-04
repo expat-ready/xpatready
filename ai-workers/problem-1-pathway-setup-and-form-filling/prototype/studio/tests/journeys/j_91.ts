@@ -20,12 +20,13 @@
 //       (webhook_receipt) and handles it ("no firm matched": the customer is no firm's yet, part 4 makes the firm's own).
 //   W5 (the route's guards on a real event): the same event again → stored once ("duplicate"); a wrong signature → 400.
 // Fails on the fake (P-606): with no key the walk stops at W1; the receipt is looked up by the event id Stripe gave.
-// Clean-up, always: the subscription cancelled and the customer deleted in the test account; the relay stopped.
+// Clean-up, once, at the end or on SIGTERM/SIGINT (then a non-zero exit): the subscription cancelled and the customer
+// deleted in the test account; the relay stopped. A hard kill (SIGKILL) can still leave one test-mode customer (US$0).
 // Sample data only; US$0 (Stripe test mode charges nothing), no model call, no live mail. The key is never printed.
 // Run from prototype/ with a test key in the environment (walks-stripe.yml sets these three):
 //   export J91_KEYED=1 PLATFORM_STRIPE_SECRET_KEY=sk_test_… PLATFORM_STRIPE_WEBHOOK_SECRET=whsec_$(openssl rand -hex 24)
 //   zsh studio/tools/isolated.sh j91 4691 start --ttl 30 && trap 'zsh studio/tools/isolated.sh j91 4691 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_91.ts j91 4691
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { join } from "node:path";
 import Stripe from "stripe";
 import { client, recorder } from "../runtime/api.ts";
@@ -54,6 +55,24 @@ if (!ok("R1.91 W1: a Stripe test-mode secret key is given (PLATFORM_STRIPE_SECRE
 }
 const stripe = new Stripe(key!, { maxNetworkRetries: 2, timeout: 20_000 });
 let customer: Stripe.Customer | null = null, sub: Stripe.Subscription | null = null, relay: StripeRelay | null = null;
+/** The clean-up, once (the end, or a signal): relay stopped, subscription cancelled, customer deleted; at most 60 s. */
+let cleaning: Promise<void> | null = null, setupChild: ReturnType<typeof spawn> | null = null;
+const cleanUp = () => cleaning ??= Promise.race([(async () => {
+  setupChild?.kill("SIGTERM");   // a set-up run still going is stopped (it is idempotent: the next run finds what it made)
+  await relay?.stop(5_000).catch(() => undefined);
+  if (sub) await stripe.subscriptions.cancel(sub.id).catch((e: Error) => console.log(`  clean-up: subscription not cancelled: ${e.message}`));
+  if (customer) await stripe.customers.del(customer.id).catch((e: Error) => console.log(`  clean-up: customer not deleted: ${e.message}`));
+})(), new Promise<void>((r) => setTimeout(() => { console.log("  clean-up: not finished within 60 s"); r(); }, 60_000).unref())]);
+// SIGTERM (walk.mjs's 40-minute limit, a cancelled run) or SIGINT: j_91 answers first, so the clean-up runs before
+// record.ts saves the recording (its own handler is replaced; process.exit below is record.ts's, which saves it), then a
+// non-zero exit. A hard kill (SIGKILL) still skips it and can leave one test-mode customer with a trial that ends by
+// itself with no card (US$0).
+// Only the listeners process.listeners() shows go (record.ts's): tsx's own relay handler is hidden from it and stays, so
+// tsx's parent hears the signal was taken and waits for this process instead of killing it.
+for (const sig of ["SIGTERM", "SIGINT"] as const) {
+  for (const l of process.listeners(sig)) process.off(sig, l as (...a: unknown[]) => void);
+  process.once(sig, () => { console.log(`FAIL  R1.91: stopped by ${sig}; cleaning up the test-mode objects first`); void cleanUp().then(() => process.exit(sig === "SIGTERM" ? 143 : 130)); });
+}
 try {
   // W2: the copy has the key and the webhook secret. An unsigned body is refused by any adapter, so the proof is a
   // probe event signed with this run's webhook secret: only Stripe's own adapter (key and secret both on the copy) accepts
@@ -68,11 +87,19 @@ try {
   ok("R1.91 W2: the copy runs Stripe's own adapter with this run's webhook secret: a probe event signed with it → 200 received (the fake, with no key, refuses it)", signed.status === 200 && sb?.received === true, { status: signed.status, body: sb });
 
   // W3: the set-up script on the copy's database, twice.
-  const setUp = () => spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "api", "src", "platform", "billing", "stripe-setup.ts")], {
-    cwd: STUDIO, encoding: "utf8", timeout: 180_000,
-    env: { ...process.env, DATABASE_URL: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, STRIPE_TEST_SECRET_KEY: key, PLATFORM_ENVIRONMENT: "local" },
+  // Not spawnSync: a signal must reach the clean-up handler while the script runs (a blocked event loop gets SIGKILLed).
+  const setUp = () => new Promise<{ status: number | null; stdout: string; stderr: string }>((done) => {
+    const c = setupChild = spawn(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "api", "src", "platform", "billing", "stripe-setup.ts")], {
+      cwd: STUDIO, stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, DATABASE_URL: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, STRIPE_TEST_SECRET_KEY: key, PLATFORM_ENVIRONMENT: "local" },
+    });
+    let stdout = "", stderr = "";
+    c.stdout.on("data", (d) => { stdout += d; }); c.stderr.on("data", (d) => { stderr += d; });
+    const limit = setTimeout(() => c.kill("SIGTERM"), 180_000);
+    c.on("close", (status) => { clearTimeout(limit); setupChild = null; done({ status, stdout, stderr }); });
+    c.on("error", (e) => { clearTimeout(limit); done({ status: null, stdout, stderr: `${stderr}${e.message}` }); });
   });
-  const first = setUp(), out1 = `${first.stdout}${first.stderr}`;
+  const first = await setUp(), out1 = `${first.stdout}${first.stderr}`;
   console.log(out1.trim().split("\n").map((l) => `  setup | ${l}`).join("\n"));
   ok("R1.91 W3: the set-up script exits 0 on the copy against Stripe test mode", first.status === 0, { exit: first.status, last: out1.trim().split("\n").slice(-2) });
   const rows = sql(`SELECT code, coalesce(monthly_price_cents,0), coalesce(yearly_price_cents,0), lower(currency), coalesce(stripe_monthly_price_id,''), coalesce(stripe_yearly_price_id,'') FROM platform_plan WHERE active ORDER BY code`)
@@ -86,7 +113,7 @@ try {
     if (p.unit_amount !== cents || p.currency !== r.cur || p.recurring?.interval !== interval || p.lookup_key !== lookupKey(r.code, interval) || !p.active) wrong.push(`${r.code} ${interval}: ${id} is ${p.unit_amount} ${p.currency} every ${p.recurring?.interval} (${p.lookup_key})`);
   }
   ok(`R1.91 W3: ${priced.length} active plan(s) with a Sample price have their Stripe prices in platform_plan, each read back from Stripe with the plan table's amount, currency and period`, priced.length > 0 && wrong.length === 0, { plans: priced.map((r) => r.code), wrong });
-  const second = setUp(), out2 = `${second.stdout}${second.stderr}`;
+  const second = await setUp(), out2 = `${second.stdout}${second.stderr}`;
   ok("R1.91 W3: a second run makes nothing (found again by lookup key)", second.status === 0 && /done, 0 price\(s\) made/.test(out2) && !/\(made\)/.test(out2), { exit: second.status, last: out2.trim().split("\n").slice(-2) });
 
   // W4: a real event through the relay.
@@ -121,8 +148,6 @@ try {
 } catch (e) {
   ok("R1.91: the walk ran to its end", false, { error: (e as Error).message });
 } finally {
-  await relay?.stop(5_000).catch(() => undefined);
-  if (sub) await stripe.subscriptions.cancel(sub.id).catch((e: Error) => console.log(`  clean-up: subscription not cancelled: ${e.message}`));
-  if (customer) await stripe.customers.del(customer.id).catch((e: Error) => console.log(`  clean-up: customer not deleted: ${e.message}`));
+  await cleanUp();
 }
 process.exit(summary() ? 1 : 0);
