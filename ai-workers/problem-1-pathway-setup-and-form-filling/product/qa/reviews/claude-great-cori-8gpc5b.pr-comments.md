@@ -10,6 +10,8 @@ An independent reviewer that did not write this code read the whole diff at e805
   3. Process: run the drill end to end before the merge. Done, see 2 below.
   4. `cut -c1-400` counts bytes and could split the tool's `…`. Cosmetic. Follow-up: print `...` in ASCII.
 
+* The same reviewer's diff-only re-check of 0f5952ea0 (records only since e80501d07): **Approve 0f5952ea0**. The one commit after it adds only that line and this note (records; no code).
+
 ## 2. The nightly restore-drill job, run on the PR head
 The `workflow_dispatch` of nightly.yml was refused to this lane (REST denied). Instead the job's steps ran locally on a clean checkout of **e80501d07** (docker 29.9.3, compose v5), in the job's order:
 * `docker build` of studio-skeleton:test from the branch's Dockerfile. Two local-only changes, so this container could build at all: base images pulled through the mirror.gcr.io Docker Hub mirror (Docker Hub answered 429), and the session proxy's CA trusted in the build stage only, through a scratch copy of the Dockerfile. The run stage and the repository's files are unchanged.
@@ -21,4 +23,4 @@ The `workflow_dispatch` of nightly.yml was refused to this lane (REST denied). I
 * So the red nightly restore drill (run 46923983014) is fixed by this PR: step 4d now runs AUD-1c's verifier and passes on an intact copy. If the desk wants GitHub's own run as well: Actions › nightly › Run workflow on `claude/great-cori-8gpc5b`, capabilities empty.
 
 ## 3. Ready
-This lane asks for ready-for-review once these comments are up (if the lane's ready call is refused, the desk marks it ready).
+This lane's ready call (`pulls/4768/ccr/ready_for_review`) was refused (permission denied, 4 Dec), so the desk marks it ready.

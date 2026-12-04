@@ -19,3 +19,5 @@ Findings
 4. Nit: `tools/restore-drill.sh` step 4d, `cut -c1-400`. GNU `cut -c` counts bytes. When more than 5 chains are broken the tool's line ends in `…` (3 bytes), and a cut at 400 bytes can split it. `json_str` then writes invalid UTF-8 into the evidence. Node reads it with a replacement character, so nothing breaks; cosmetic only. Fix: print `...` in ASCII in the tool, or leave as is.
 
 No Important finding. The checker (anchor read, never-heal on firm and platform chains, xmin-guarded intact write, one alert per break by its claim UPDATE) was read and nothing new was found beyond the three earlier rounds.
+
+Diff-only re-check: Approve 0f5952ea0 (records only since e80501d07; no code changed).
