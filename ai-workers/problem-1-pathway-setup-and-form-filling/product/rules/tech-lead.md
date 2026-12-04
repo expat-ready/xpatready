@@ -300,7 +300,7 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 | P-897 | A same-price plan with fewer seats is a downgrade at the end of the paid period (R1.91-2). | prose | 3 Dec |
 | P-898 | Flow method, finish before starting: closest to Works first; start on finish (PR over 3 days counts against the cap); 2-3 merged capabilities buffered for qa; no waiting on a click, a concept decided within a day; four numbers in every Lead and desk report; review after 7 days. | prose (`rules/goal-and-order.md`) | 3 Dec |
 
-## IDX-34 (Lead 14, 4 Dec): P-899 to P-905
+## IDX-34 (Lead 14, 4 Dec): P-899 to P-906
 | ID | Rule | Enforced by | As of |
 |---|---|---|---|
 | P-899 | R1.91-2: fewer seats take effect at renewal (founder "At renewal", 3 Dec). | prose | 3 Dec |
@@ -308,5 +308,6 @@ Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
 | P-901 | At most 6 Release 1 rows in progress, each staffed to its last part and qa walk; no new row until one reaches Works; other rows pause with a "Hand-over:" line; queued PRs still merge. Supersedes P-895's lifted cap. | owed: rows-in-progress count in lead-watch | 4 Dec |
 | P-904 | Founder "Yes, go" (4 Dec): his dependencies cleared today; account switch about midday; a second wave beyond P-901's six (cap lifted for the push; cut rule stays); target 90 on 7 Dec. | prose | 4 Dec |
 | P-905 | Stacked parts: all parts of a chain start now on their base's branch, contract first; draft PRs "Stacked on #A"; diff-only review; merges serial (rebase, re-stamp migrations, CI, then label). | prose | 4 Dec |
+| P-906 | Stack freeze: the next part's lane checks the ports it consumes and posts "Contract checked" on the bottom PR before the bottom's review counts; a changed bottom needs a new Lead read and Reviewer line. | prose | 4 Dec |
 | P-903 | In P-901's six, R1.58 replaces R1.97 (R1.97's #4768 still merges). | prose | 4 Dec |
 | P-902 | Pipeline changes (.mergify.yml, workflows, merge-gating tools) only 13:00-14:00 IST daily, owner the Lead; outside it only a fix for a red (P-214); the founder still merges pipeline and policy files. | owed: check with speed fixes 3 and 5 | 4 Dec |
