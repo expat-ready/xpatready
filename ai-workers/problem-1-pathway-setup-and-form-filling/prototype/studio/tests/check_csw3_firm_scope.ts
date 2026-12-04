@@ -336,7 +336,11 @@ async function journeyW1(c: Ctx) {
     await until(async () => !!codeIn(await inbox(A)));
     const session = (await call("POST", "/link/code", { token: t, code: codeIn(await inbox(A)) }, null)).body?.session as string;
     await call("POST", "/link/consent", undefined, null, session);
-    const answered = await call("PUT", `/link/cases/${k.id}/people/${S}/answers/person.family_name`, { value: "Partner", expectedId: null }, null, session);
+    // The person answers one of their own questions: the first plain-text one their link's questionnaire offers.
+    const qs: { fact: string; type?: string }[] = [], walk = (x: unknown) => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === "object") { const o = x as Record<string, unknown>; if (typeof o.fact === "string") qs.push({ fact: o.fact, type: typeof o.type === "string" ? o.type : typeof o.kind === "string" ? o.kind : undefined }); Object.values(o).forEach(walk); } };
+    walk((await call("GET", `/link/cases/${k.id}/people/${S}/questionnaire`, undefined, null, session)).body);
+    const q = qs.find((x) => /^(text|string|short_text)$/i.test(x.type ?? "")) ?? qs[0];
+    const answered = await call("PUT", `/link/cases/${k.id}/people/${S}/answers/${q?.fact ?? "none"}`, { value: "Sample W1", expectedId: null }, null, session);
     const prepare = await call("GET", `/runtime/cases/${k.id}/prepare`, undefined, actor);
     const token = await tokenOf(actor === "user-O" ? "user-R" : actor, firmKey);
     const closed = await call("POST", `/runtime/cases/${k.id}/withdraw`, { reason: "Sample: the client withdrew (W1)", withdrawnOn: new Date().toISOString().slice(0, 10) }, null, token);
