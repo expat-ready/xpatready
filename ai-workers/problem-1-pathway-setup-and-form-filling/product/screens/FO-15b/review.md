@@ -100,3 +100,66 @@ Every round-1 Important is fixed, and nothing new is Important. Risky PR (§5): 
 
 Reviewer: Approve ecab753db0308ceeeb995b62d81b2a1c7a05a33b
 Verdict: Approve on ecab753db0308ceeeb995b62d81b2a1c7a05a33b
+
+---
+
+# Fresh reviewer on 6ac20ef7e3d5f39f30fe4fe7cda7c33e86e66bd6
+
+0 Important, 3 Nit, 1 Pre-existing
+
+* **Scope:** the whole PR as it stands, `git diff origin/main...6ac20ef7e3` (18 files), read on the exact head (HEAD did not move during the review). A fresh context with no earlier round on this PR (REVIEW.md §6). I formed my view from the code before reading rounds 1-2 and the break report; nothing below repeats them.
+* **Risky PR** (REVIEW.md §5: a migration that changes a trigger function and grants; permissions; personal data). No Important is open.
+* **No screen:** screen-review's checks do not apply (API and one migration). Nothing run on :4400 or the demo database. US$0.
+
+## What I ran
+| Check | Result |
+|---|---|
+| `tsx … studio/tests/check_fo15b_assessment_api.ts` (its own scratch database) | **40 passed, 0 failed** |
+
+## The asked-for checks, each held
+* **Firm isolation (404 for another firm):** `service.ts:127-139` `person()` looks the person up firm-scoped, then applies the leads' own-versus-all rule over the chain, then a prospect the reader owns. Malformed, other-firm and unseen ids all give the same 404. Every later read is firm- and chain-scoped: `chainOf` (`:72-78`, both legs of the recursive CTE carry `firm_id`), `one()` (`:261-265`), the prospect on a run (`:213`), the cursor (`:303`), and the deletes on clear (`:194`). Overrides and reviews join on `(firm_id, assessment_id)` composite keys (FO-15a's schema). DW11 proves it on every route.
+* **Permission keys:** the routes use `@PermissionKeys` per method (`routes.ts:24-49`). The feature is found by `features.ts`'s folder read. In PF-3's seed (`20261114015002…/migration.sql:468-487`), CASE_OFFICER has only `:view` and `:run`, not `:override` or `:review`. DW0 and DW4 cover this (override → 403, review → 403, run → 201).
+* **The erasure exception is narrow** (`migration.sql:10-37`): each table's branch pins every other column with a row `IS NOT DISTINCT FROM`. `result` may only become exactly `{"erased": true}`. A first run's null reason must stay null. The override and review words may only become `'Erased.'`/null. Each branch also needs `fo_compliance_erasure_names` for that row's own person (an override or review finds its person through the assessment). DELETE and TRUNCATE still fall through to the `RAISE`. The column grants (`:40-42`) match the exception exactly. Re-applying SECURITY DEFINER, the search_path and the owner after `CREATE OR REPLACE` is correct. DW14 fail shows the app refused outside a claimed erasure.
+* **Audit never holds fact values:** facts lines hold counts and `role:key` only (`service.ts:195-197`). Run, override and review lines hold ids, outcomes, program names and `reasonGiven`/`noteGiven` (`:248-252`, `:277-279`, `:291-292`). DW13's canary and DW14 prove it.
+* **`prospect.won` under a savepoint:** `prospects.ts:206-209` mirrors FO-9a's duplicates. I checked that the `ProspectWonPayload.parse` outside the savepoint cannot be broken by the new field: `WonAssessment`'s inner shapes (`ports/events/sales.ts:232-241`) match `EligibilityResult`'s `GridScore`/`ScoreLine`/`MissingFact` exactly, and `WON_RESULTS_MAX` (100) equals the schema's `.max(100)`.
+* **Merge-chain reads:** facts (`:157-162`, the asked person's own answer first), runs, history, the badge and the won payload all read `chainOf`. The "already run" check covers the chain under a per-person lock (`:236-240`). The writes on a merged-away id are Question 5 (a follow-up row, accepted).
+
+## Findings
+1. **Nit: the comment contradicts itself (bug class: misleading comment).** `badge.ts:67` reads "ties broken by the later in the list … the first wins". The code (`:70`, strict `>`) keeps the first. **Fix:** "ties: the first in the list (callers give newest first) wins".
+2. **Nit: two different meanings of "current" in one response (bug class: inconsistent derived field).** `service.ts:318`: `current_id` is `all[0]`, the newest row even when it is erased. But `items[].current` (`:316`) skips erased runs and is per program. A screen that reads `current_id` can point at an erased run, or at only one of several programs' current runs. **Fix:** drop `current_id`, or make it the newest non-erased run and name it as such.
+3. **Nit: a door failure on history is swallowed silently (bug class: silent catch).** `service.ts:314` turns any non-HTTP error from `listAssessable` into `out_of_date: null` with no log line, unlike the won path's `logPort.error`. **Fix:** `logPort.error("fo15b_history_door_failed", e)` before `newest = null`.
+4. **Pre-existing: no input-snapshot reference is stored (bug class: provenance gap; AG-3-25).** AG-3-25 asks for "an **input-snapshot reference**" on each run. FO-15a's `fo_assessment` has no such column (`prisma/schema/front-office-assessment.prisma`, header comment lists AG-3-25 without it). This row is the first writer: answers are upserted in place (`service.ts:189-192`), so a frozen run cannot show which answers it was scored on after any later edit. The diff did not cause it, and storing values would need their own erasure path. Log a row (FO-15a's schema, plus the erasure treatment).
+
+## Left out, not named in the PR (P-582; for the tech lead, not findings)
+* **AG-3-28's "pinned version" re-run** (and the catalogue's `agent/assessment:pin-version` key) is not possible. `run` accepts only the release `listAssessable` lists (`service.ts:226-227`), which is the newest per program, so an older version cannot be run. This looks like a later row's part. It should be named on the row or in BACKLOG.
+* **AG-3-28's reason kinds** (profile changed / newer pack / manual / pinned) are stored as free text only. Same note.
+
+## Journey test (reviewer role; API journeys, no screen)
+Journeys traced through the suite's HTTP calls and the database underneath, plus my own reading of each path:
+1. A consultant answers the facts and runs two programs.
+2. A missing fact gives POSSIBLY, with the fact named.
+3. An override is refused without a reason, then accepted with one.
+4. A Case Officer is refused an override and a review by URL.
+5. A re-run without a reason is refused, then accepted with one.
+6. Another firm and a colleague's unseen lead are refused.
+7. History is read in pages.
+8. Engage and Convert work, with the result carried.
+9. Erasure runs through the daily job.
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | 1 | DW1-DW14 pass, 40/40 |
+| Next step obvious | n/a | no screen (FO-15s) |
+| Plain words | 1 | problem details name the field and the fix ("Say why this program is run again (the earlier run is kept).") |
+| Feedback and state | ½ | `outcome` vs `outcome_shown`, `out_of_date`, `current`; but Nit 2's `current_id` |
+| Correct data | 1 | frozen rows, the trigger refuses changes, nothing stored on 400/403/404, audit without values |
+| Error recovery | 1 | each refusal stores nothing (DW1, DW3, DW4, DW6, DW11) |
+| Accessibility and screen sizes, Speed, Visual quality | n/a | API only, not measured |
+| Trust and sources | 1 | rules_version, content hash, disclaimer and locale on each run, and carried on `prospect.won` |
+
+**Score: 5.5 of 6 applicable, about 9 of 10 scaled. No criterion at 0. Pass.**
+**Could not test:** a browser walk (there is no screen until FO-15s), the configurator's real door with released Express Entry rules (AS-1c; j_106 W4's second half), and the PF-28 sweep on a full copy (the builder's run and CI decide it).
+
+**Verdict: Approve**, with no open Important. The three Nits are optional.
+
+Fresh reviewer: Approve 6ac20ef7e3d5f39f30fe4fe7cda7c33e86e66bd6
