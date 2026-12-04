@@ -1,0 +1,3 @@
+# STATE line moved by Lead 12 (word for word, 4 Dec; size limit)
+
+🔧 **Lead 12 05:2x 4 Dec:** merged overnight #4842 (R1.61), #4840, #4765. #4799 requeued (failed on top of others). #4804 fails alone: check_pf28_inputs, GET trust/requests query lacks zod; owner lane stopped; fix-lane brief sent to the desk. #4837 waits on #4804. 05:4x: #4799 dequeued again (lane fixing check_pf21s); #4804 fix lane session_018BSQJrpZhm3z8LC2Q1TUmU; #4841 Approve posted on the founder's yes, checks running, Lead answered its 4 questions. Owed rows: CS-D1 part 4 (drop multipart routes), R1.66 line Received only after a clean scan.
