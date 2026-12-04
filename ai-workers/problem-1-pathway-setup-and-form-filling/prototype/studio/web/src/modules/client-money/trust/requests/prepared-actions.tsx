@@ -3,10 +3,10 @@
 // agent/payment:record (the routes refuse others too, 403). #4480's routes: `POST …/trust/requests/:id/send`,
 // `PATCH …/trust/requests/:id` ({ amountMinor, estimatedTaxMinor }), and Don't send = `POST …/cancel` with a reason.
 // The words are the API's: a refusal's detail is shown as it is, Send refused for empty trust details (B7, code
-// NO_TRUST_DETAILS) names Getting paid in plain text (Lead 10 on #4837: no link until FO-7s1 part 3 builds that page), and a retainer no longer signed (R17, RETAINER_NOT_SIGNED) offers
+// NO_TRUST_DETAILS) names Getting paid in plain text (no link: FO-7s1 part 3 builds that page), and a retainer no longer signed (R17, RETAINER_NOT_SIGNED) offers
 // Don't send. An empty reason comes back from the API on the field; a typed amount that is not money is refused on the
 // field by the screen's one amount reader (centsOf, as every money dialog). Every answer refreshes the Money queries, so
-// the row and the request page read again. Review part 2 round 1, Important 1: a Send or Don't send ends the PREPARED
+// the row and the request page read again. A Send or Don't send ends the PREPARED
 // state, so this component goes with the row's actions; its answer is handed to the page (onDone), which keeps it and
 // moves focus to it.
 import * as React from "react";
@@ -41,7 +41,7 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
 
   const send = () => once(async () => {
     try {
-      // Fresh review, Important 1: the figure said is the one sent (the server's), never the page's earlier read.
+      // The figure said is the one sent (the server's): a colleague may have changed the amount after this page read it.
       const a = await staffApi<{ number: string; email: string; totalMinor: number; currency: string }>(`/front-office/money/trust/requests/${encodeURIComponent(r.id)}/send`, { method: "POST", json: {} });
       tell(`Sent as ${a.number}: ${money(a.totalMinor, a.currency)}. ${emailWords(a.email, name)}.`);
     } catch (x) {
@@ -119,7 +119,7 @@ export function PreparedActions({ r, name, compact, onDone }: { r: PreparedReque
   );
 }
 
-/** Review part 2 round 1, Important 1: the page keeps the last answer of PreparedActions in a polite status line and,
+/** The page keeps the last answer of PreparedActions in a polite status line and,
  *  after Send or Don't send, moves focus to it, once now and once more when the refreshed request has been read (the
  *  closing dialog or the row going would otherwise leave focus on the page's body). `readAt` is the read's update time. */
 export function useActionAnswer(readAt: number) {

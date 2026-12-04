@@ -28,7 +28,7 @@ function Body() {
   const [depositing, setDepositing] = React.useState(false), [cancelling, setCancelling] = React.useState(false), [reason, setReason] = React.useState(""), [reasonErr, setReasonErr] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState<string | null>(null), [failed, setFailed] = React.useState<string | null>(null);
   const depOpener = React.useRef<HTMLButtonElement>(null), cancelOpener = React.useRef<HTMLButtonElement>(null), sending = React.useRef(false), saidBox = React.useRef<HTMLDivElement>(null);
-  const answer = useActionAnswer(q.dataUpdatedAt);   // FO-7s3r part 2: Send, Edit amount and Don't send's answer (review round 1, I-1)
+  const answer = useActionAnswer(q.dataUpdatedAt);   // FO-7s3r: Send, Edit amount and Don't send's answer outlives the actions it came from
   if (q.isError) {
     const e = q.error instanceof StaffApiError ? q.error : null;
     return e?.status === 404 ? <Notice tone="info" title="Trust request not found"><span data-request-missing>There is no trust request at this address, or it is not one you can see. <Link to="/money/trust" className="text-text-link underline">Back to Trust</Link></span></Notice>
