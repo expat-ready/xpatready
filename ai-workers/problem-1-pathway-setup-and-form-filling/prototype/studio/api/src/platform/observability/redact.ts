@@ -19,6 +19,8 @@ export const PERSONAL_FIELDS = new Set([
   "body", "text", "html", "subject", "attachments", "attachment", "attachmentname", "attachmentnames", "filename", "originalname",
   "to", "cc", "bcc", "from", "replyto", "recipient", "recipients", "sender",
   "detail", // a PostgreSQL error's DETAIL repeats the refused row's values (PF-23r, FO-13 break 11)
+  // FO-3s2: OAuth and calendar connection fields (a sealed token, a PKCE verifier, a consent code, the token pair)
+  "credential", "tokencredential", "codeverifier", "verifier", "authorizationcode",
 ]);
 
 const keyOf = (k: string) => (k.split(".").pop() ?? k).toLowerCase().replace(/[^a-z]/g, "");
@@ -38,6 +40,8 @@ export const isPersonalField = (k: string) => {
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
 const CREDENTIAL = /\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{4,}/gi;
 const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g;
+// FO-3s2: Google's OAuth tokens as they look in text: an access token "ya29.…", a refresh token "1//…".
+const GOOGLE_TOKEN = /\bya29\.[A-Za-z0-9._-]{8,}|(?<![\w/])1\/\/[A-Za-z0-9._-]{16,}/g;
 // A cookie header holds several pairs (review m4): everything after "cookie:" to the end of the line or quote.
 // "Cookie sid=abc" (no ":") is a cookie header too (PF-23r).
 // A quoted value runs to its closing quote (review r1 m2: `Cookie sid="abc"` lost only its first character).
@@ -68,6 +72,7 @@ export function redactText(s: string): string {
     .replace(PG_KEY, "$1[redacted])")
     .replace(PG_ROW, "$1([redacted])")
     .replace(JWT, "[token]")
+    .replace(GOOGLE_TOKEN, "[token]")
     .replace(CREDENTIAL, (_m, kind: string) => `${kind} [token]`)
     .replace(COOKIE, (_m, k: string, sep: string) => `${k}${sep}[redacted]`)
     .replace(ASSIGNED_SECRET, (_m, k: string, sep: string) => `${k}${sep}[redacted]`)

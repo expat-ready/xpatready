@@ -78,11 +78,11 @@ export const calendarPortContract = defineContract("CalendarPort", (make: Calend
     async run() {
       const h = await make(), conn = await connect(h);
       const w = await h.port.upsertEvent(conn, "bookings@group.calendar.example", event());
-      let held = h.held();
+      const held = h.held();
       expect(held.length === 1 && held[0]!.calendarId === "bookings@group.calendar.example" && held[0]!.id === w.external_event_id && held[0]!.sequence === 0, "inserted on the booking calendar", held);
       const p = await h.port.upsertEvent(conn, "bookings@group.calendar.example", event({ external_event_id: w.external_event_id, sequence: 1, start: "2027-01-05T16:00:00.000Z", end: "2027-01-05T16:30:00.000Z" }));
-      held = h.held();
-      expect(p.external_event_id === w.external_event_id && held.length === 1 && held[0]!.sequence === 1, "patched in place, SEQUENCE 1", held);
+      const after = h.held();
+      expect(p.external_event_id === w.external_event_id && after.length === 1 && after[0]!.sequence === 1, "patched in place, SEQUENCE 1", after);
       await h.port.deleteEvent(conn, "bookings@group.calendar.example", w.external_event_id);
       expect(h.held().length === 0, "deleted", h.held());
       await h.port.deleteEvent(conn, "bookings@group.calendar.example", w.external_event_id);

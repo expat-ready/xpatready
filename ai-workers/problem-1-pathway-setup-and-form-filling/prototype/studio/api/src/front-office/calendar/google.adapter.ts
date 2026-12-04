@@ -13,7 +13,7 @@
 // calendarList, calendars/{calendarId}/events[/{eventId}], the scopes each method takes; google-auth-library 11.3.4).
 import { randomUUID } from "node:crypto";
 import {
-  BusyBlock, CalendarAuthState, CalendarEventInput, CalendarEventWritten, CalendarInfo, CalendarRefused,
+  BusyBlock, BusyQuery, CalendarAuthState, CalendarEventInput, CalendarEventWritten, CalendarInfo, CalendarRefused,
   type CalendarConn, type CalendarGrant, type CalendarHealth, type CalendarPort, type CalendarProvider, type CalendarTokens,
 } from "../../../../ports/calendar.port.ts";
 import type { SecretBoxPort } from "../../../../ports/secret-box.ts";
@@ -96,7 +96,7 @@ export class GoogleCalendarAdapter implements CalendarPort {
     let page: string | undefined;
     for (let i = 0; i < 10; i++) {
       const d = await this.call(conn, "GET", `/calendar/v3/users/me/calendarList?maxResults=250${page ? `&pageToken=${enc(page)}` : ""}`);
-      for (const it of Array.isArray(d.items) ? d.items : []) {
+      for (const it of (Array.isArray(d.items) ? d.items : []) as Record<string, unknown>[]) {
         const id = typeof it?.id === "string" ? it.id : "";
         if (!/^[!-~]{1,1024}$/.test(id)) continue;
         out.push(CalendarInfo.parse({ id, name: String(it.summaryOverride ?? it.summary ?? id).slice(0, 500), primary: it.primary === true, can_write: it.accessRole === "owner" || it.accessRole === "writer" }));
@@ -108,6 +108,8 @@ export class GoogleCalendarAdapter implements CalendarPort {
   }
 
   async busy(conn: CalendarConn, calendarIds: string[], from: string, to: string): Promise<BusyBlock[]> {
+    const q = BusyQuery.safeParse({ calendarIds, from, to });
+    if (!q.success) throw new CalendarRefused("PROVIDER_ERROR", "The busy-time question is not valid.");
     if (!calendarIds.length) return [];
     const d = await this.call(conn, "POST", "/calendar/v3/freeBusy", { timeMin: from, timeMax: to, items: calendarIds.map((id) => ({ id })) });
     const cals = d.calendars && typeof d.calendars === "object" ? (d.calendars as Record<string, { busy?: unknown; errors?: unknown }>) : {};
@@ -181,7 +183,7 @@ export class GoogleCalendarAdapter implements CalendarPort {
   }
 
   /** One call to the Calendar API as the person: refreshed first when the token is near its end, and once more on 401. */
-  private async call(conn: CalendarConn, method: string, path: string, body?: unknown): Promise<Record<string, any>> { // eslint-disable-line @typescript-eslint/no-explicit-any -- Google's JSON, read field by field and validated
+  private async call(conn: CalendarConn, method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
     let tokens = conn.tokens;
     if (Date.parse(tokens.expires_at) - this.now() < REFRESH_EARLY_MS) tokens = await this.refresh(conn, tokens);
     let res = await this.send(method, path, tokens.access_token, body);
@@ -192,7 +194,7 @@ export class GoogleCalendarAdapter implements CalendarPort {
     if (res.status === 204 || method === "DELETE") return {};
     const d: unknown = await res.json().catch(() => null);
     if (!d || typeof d !== "object") throw new CalendarRefused("PROVIDER_ERROR", "Google's answer was not readable.");
-    return d as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any -- as above
+    return d as Record<string, unknown>;
   }
 
   private async send(method: string, path: string, accessToken: string, body?: unknown) {
