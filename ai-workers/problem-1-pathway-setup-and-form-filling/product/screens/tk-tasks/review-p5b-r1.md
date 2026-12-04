@@ -138,3 +138,41 @@ moved" against a preview of 12, axe finds nothing at 1024 px, and there is no si
 * None of the 89 `<Dialog>` uses depend on a single footer row.
 
 Reviewer: Approve 05456fa82c5d81eac3e0e81a13f1d1cf5d84a413
+
+## Round 3 (delta, head 7e2a87604c)
+Head `7e2a87604ca7aafd52bfe8c1e5ebc722a2bd9e40`, against the round-2 Approve at `05456fa82`. Diff-only (P-277, P-293): only what changed since 05456fa82.
+**0 Important, 0 Nit, 0 Pre-existing (new).**
+
+**1. Merges since 05456fa82 are pure.** On the branch's own line (`git log --first-parent --merges 05456fa82..HEAD`), each merge's
+tree equals `git merge-tree --write-tree P1 P2`:
+* `988e47d96c` (origin/main), `644ec92179` (origin/main), `b7929b3947` (origin/main), `ceb9288485` (#4815's head
+  969cb2833), `604437f4fb` (origin/main, which now holds #4815 merged at 16:14 UTC 4 Dec): **all pure**.
+* The non-merge commits since 05456fa82 touch records only: `review-p5b-r1.md` (my round 2), `pr-body-p5b.md` (4 commits),
+  and the reviewers' records `review-p4-r7-merge.md`, `review-p5a-r4-merge.md`, `review-p5a-r5-foldout.md`.
+
+**2. p5b's diff against main holds only p5b's code.** `git diff origin/main...HEAD` (main `1f114b3e5`, an ancestor of
+HEAD) lists 17 files: the 7 code/test files (`deactivate-dialog.tsx`, `tasks/contract.ts`, `staff/person-panel.tsx`,
+`ui/controls.tsx` (1 line, the footer wrap), `check_tk8_deactivate_handover_browser.ts`, `journeys/j_75.ts`,
+`MODULE.rows/PF-29f.md`), `qa/built/R1.75.md`, and `screens/tk-tasks/` records. No p5a or other code.
+* The p5b patch on those 8 files is byte-identical to round 2's (`git diff <base> 05456fa82` vs
+  `git diff origin/main...HEAD`), and `git diff 05456fa82 HEAD` on them is empty: the code is unchanged.
+* The records include the p4 and p5a review records (`review-p4-r6-delta`, `-r7-merge`, `review-p5a-r3/-r4/-r5`).
+  They are reviewer records for merged PRs, and they land on main with this PR. No finding, only a note.
+
+**3. Checks.** The last merge `604437f4fb` against `ceb9288485` changes 39 files, all outside tasks, staff, controls,
+j_75 and walk (files-scan, CDK deploy, their checks, and `pr-body-p5b.md`). The builder's ceb9288485 runs stand.
+* My own isolated copy of this head (`isolated.sh rv8 4821`, AI_LIVE=off, PLATFORM_IDENTITY=local):
+  `check_tk8_deactivate_handover_browser.ts 4821 xr_studio_rv8` **9/9 passed** (TK8-P1, 1 to 6, no page error). The copy
+  was then stopped and removed.
+
+**4. PR body.** `pr-body-p5b.md` is accurate:
+* #4799 and #4815 are merged (GitHub: 07:17 and 16:14 UTC on 4 Dec).
+* The hand-over line is dropped.
+* The check runs (05456fa82 and ceb9288485), the review rounds and the left-out items match the records.
+* The body on GitHub (PR #5008, draft, head 7e2a87604c) matches the file except for the closing attribution lines.
+  That is not a review finding.
+
+**Journey score:** unchanged at 9/10 (`journey-test-reviewer-2026-12-04-p5b.md`). The screen code has not changed since
+it was scored.
+
+Reviewer: Approve 7e2a87604ca7aafd52bfe8c1e5ebc722a2bd9e40
