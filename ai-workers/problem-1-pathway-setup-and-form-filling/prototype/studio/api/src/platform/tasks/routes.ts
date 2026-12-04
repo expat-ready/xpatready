@@ -21,6 +21,8 @@ export class TasksController {
   home(@Req() r: R) { return this.queues.home(staffOf(r)); }
   @Get("badge") @PermissionKeys(KEY.own)
   badge(@Req() r: R) { return this.queues.badge(staffOf(r)); }
+  @Get("on") @PermissionKeys(KEY.own)
+  on(@Req() r: R, @Query() q: unknown) { return this.queues.on(staffOf(r), q); }
   @Get("people") @PermissionKeys(KEY.assign)
   people(@Req() r: R) { return this.queues.people(staffOf(r)); }
   @Post("bulk") @HttpCode(200) @PermissionKeys(KEY.bulk)

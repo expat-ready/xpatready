@@ -3,12 +3,13 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { queryClient, ToastProvider } from "./lib/api";
+import { MaintenanceGate } from "./components/maintenance-page";   // PF-113 part 2: the firm and client maintenance page
 import "./styles/index.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <ToastProvider><App /></ToastProvider>
+      <ToastProvider><MaintenanceGate><App /></MaintenanceGate></ToastProvider>
     </QueryClientProvider>
   </StrictMode>,
 );
