@@ -61,3 +61,10 @@ Walked through the two checks (51/0 and 36/0) and three throwaway probes. There 
 * R3-3. A no-show, then the client rebooks, both read late (start-up catch-up). **Fails**: the no-show recovery keeps running after the rebooking (review finding 15, probe).
 
 **2 of 3 = 6.7 of 10. Fail.** Fix: review finding 15.
+
+## Round 4 (5538ed3ad043895467f4578f571f95c4ae37c2d3, engine-level, diff only)
+* R4-1. A no-show at t−2 min, then the client rebooks at t−1 min, both read late at t (start-up catch-up). **Holds**: the recovery ends "booked" and its start reads t−2 min (suite line "E fail (review round 3, finding 15)").
+* R4-2. That no-show replayed afterwards. **Holds**: no second run (suite line "B fail (round 3, once per booking re-checked)").
+* R4-3. A booking from earlier today replayed while a recovery runs (R3-1 again). **Holds**: still RUNNING.
+
+**3 of 3 = 10 of 10. Pass.**

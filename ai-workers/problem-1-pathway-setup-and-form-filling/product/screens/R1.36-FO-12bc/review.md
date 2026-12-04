@@ -135,3 +135,27 @@ Journey score round 3: **6.7 of 10**. Two of the three journeys this diff touche
 **Verdict: Changes.** One open Important (15) on a risky PR, and it has a clear fix. Fresh findings 2 and 3 are closed. Fresh finding 1's replay is closed, but its fix brings in 15.
 
 Reviewer: Changes 9c13c797c8d7a95cf7ffc48cb8d2d23a621f3e00
+
+# Round 4 (5538ed3ad043895467f4578f571f95c4ae37c2d3; "Lead allows round 4, only to close Important 15")
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+## What I ran
+* Read only `git diff 9c13c797..5538ed3a -- …/prototype/studio`: `engine.ts` (+`EnrolInput.startedAt`), `recipes/service.ts` (`onEvent` passes the event's `occurredAt`), `tests/check_fo12b_recipes.ts` (+2 tests).
+* `check_fo12b_recipes.ts`: 56 passed, 0 failed. `check_pf20_engine.ts`: 62 passed, 0 failed (PostgreSQL 127.0.0.1:54329; no port 4400).
+
+## Important 15: closed
+* `engine.ts:176` stamps `started_at` with the starting event's time when it is valid and earlier than the engine's now, otherwise now. Steps are still due from now. `service.ts:111` passes `at` (the event's `occurredAt`) only from `onEvent`. An end now compares event time with event time.
+* The round-3 probe is the fail test `check_fo12b_recipes.ts:312-318`. Without the fix the run is stamped t and the rebooking (t−1 min) is skipped by `startedAt < at`, so the test fails. With the fix it passes, and it asserts `startedAt === t−2 min`.
+* Edge cases checked:
+  * **A startedAt in the future or from another clock:** it is capped at now (`<`), and NaN falls back to now. `z.date()` refuses an Invalid Date before SQL.
+  * **Once per booking (`service.ts:132`, `startedAt >= startsAt`):** still holds. Attendance can be recorded only once `startsAt <= now` (`booking/service.ts:457`), and the event's `occurredAt` uses the same app clock (`:684`), so the no-show's stamp is never before the booking's start. A replay starts nothing (new test `:320`).
+  * **Going-cold once per mark, and Add to follow-up:** these do not pass `startedAt`, so they behave as before.
+  * **PF-20's own tests:** they pass unchanged.
+* The round-3 side note (sales events take `occurred_at` from PostgreSQL `now()`, while booking events use the app clock) is now cross-clock only between those two sources. The skew on one host is negligible. This was named in round 3 and is not a new finding.
+
+Journey score round 4: **10 of 10** (3 of 3 hold; `journey-test-reviewer-2026-12-04.md`, "Round 4").
+
+**Verdict: Approve.** Important 15 is closed, the diff brings in no new defect, and no Important is open.
+
+Reviewer: Approve 5538ed3ad043895467f4578f571f95c4ae37c2d3
