@@ -1,0 +1,48 @@
+NOTICE:  database "xr_studio_fo15a_scratch_6429" does not exist, skipping
+PASS  FO-15a setup: its migration folder is on disk (<stamp>_<area>__fo15a_assessment_record)
+PASS  FO-15a setup: the four tables exist right after its own migration
+PASS  FO-15a pass: a MANUAL assessment of the firm's own person is stored, its time the database's
+PASS  FO-15a DW1 fail: updating fo_assessment.result is refused by the trigger
+PASS  FO-15a DW1 fail (review nit 1): the app's data role updating, deleting or truncating its own firm's assessment is refused (the grants are revoked)
+PASS  FO-15a DW1 pass: the result is unchanged
+PASS  FO-15a DW2 fail: deleting an assessment is refused
+PASS  FO-15a DW2 fail: truncating is refused
+PASS  FO-15a DW2 pass: both assessments are still there
+PASS  FO-15a pass (AG-3-1): a re-run is a new row beside the first
+PASS  FO-15a fail (AG-3-25): a RERUN without a reason, or with a blank one, is refused
+PASS  FO-15a fail (breaker F1): a RERUN whose reason is only tabs, line breaks, no-break, ideographic or zero-width spaces is refused
+PASS  FO-15a fail (breaker F6): a MANUAL run with an empty or blank reason is refused (no reason is null)
+PASS  FO-15a fail (breaker F1): a disclaimer of only line breaks and tabs is refused
+PASS  FO-15a pass (breaker F1): a reason with words around spaces is accepted
+PASS  FO-15a fail (breaker F4): a result over 1 MB is refused
+PASS  FO-15a pass (FO-15b's port): a run with the port fake's release id and hash is stored as given
+PASS  FO-15a fail: a blank release id or hash, or one over 200 characters, is refused
+PASS  FO-15a DW3 pass: an override with a reason is stored beside the engine result
+PASS  FO-15a DW3 fail: an override with an empty reason is refused by the check
+PASS  FO-15a DW3 fail: an override with a blank reason is refused by the check
+PASS  FO-15a DW3 fail (breaker F1): an override whose reason is only tabs, line breaks or invisible spaces is refused by the check
+PASS  FO-15a DW4 fail: an override pointing at another firm's assessment is refused by the composite key
+PASS  FO-15a DW4 pass: firm B overrides its own assessment
+PASS  FO-15a DW4 fail: an assessment naming another firm's person is refused
+PASS  FO-15a DW4 fail: an assessment naming another firm's prospect is refused
+PASS  FO-15a fail: an override is insert-only
+PASS  FO-15a pass (AG-3-34): a review names its reviewer and time
+PASS  FO-15a fail: a review of another firm's assessment is refused; a review is insert-only
+PASS  FO-15a DW5 fail: a second fact for the same person, role and key is refused
+PASS  FO-15a DW5 pass: the spouse's fact of the same key, and another key, are accepted
+PASS  FO-15a DW5 pass (AG-3-2): a fact is the person's own answer, edited in place
+PASS  FO-15a fail (breaker F2): a fact's time is the database's: a backdated insert is stamped now
+PASS  FO-15a fail (breaker F2): an edited answer gets the time of its edit, never a backdated one
+PASS  FO-15a fail (breaker F4): a fact value over 20,000 bytes is refused
+PASS  FO-15a DW4 fail: a fact naming another firm's person is refused
+PASS  FO-15a fail: a fact key that is not a canonical key is refused
+PASS  FO-15a pass (PF-12): firm A's session sees only firm A's assessments and facts
+PASS  FO-15a fail (PF-12): with no firm the app's data role reads nothing
+PASS  FO-15a DW6 pass: the stamp is later than every migration before it and unique
+PASS  FO-15a DW6 pass: the rollback names its own folder as found on disk (a re-stamp that leaves the old name fails here)
+PASS  FO-15a DW6 pass: the rollback runs in one transaction, drops the four tables, both functions and the three types, and clears its own row
+PASS  FO-15a DW6 pass: after the rollback the migration applies again
+PASS  FO-15a DW6 fail: applied twice it is refused (it is not silently re-run)
+PASS  FO-15a pass (rev 16.7): the 1 later migration(s) apply on top of it
+
+45 passed, 0 failed
