@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { COPY, endedWords, FIRM_READ_KEY, SUPPORT_LIST_KEY, type SystemMe } from "./contract";
 import { endSystemSession, SystemApiError, systemSignIn, useSystemMe, useSystemSessionEnd, useSystemToken } from "./session";
 import { PRIVACY_SECTIONS } from "./privacy/contract";
+import { PLATFORM_SECTIONS } from "./placeholders/sections";
 
 /** Set by a sign-in on the card: the next page moves the focus to its heading once its first answer is in (review #9). */
 let arrived = false;
@@ -50,8 +51,10 @@ function SignInCard({ because }: { because: string | null }) {
 }
 
 /** PF-21rs A1 (concept §4): the side menu's groups; a group's heading shows only when one of its links does. */
-const GROUPS: { label: string | null; sections: { path: string; label: string; key: string }[] }[] = [{ label: null, sections: SECTIONS }, { label: "Privacy", sections: PRIVACY_SECTIONS }];
-const allowed = (me: SystemMe) => GROUPS.map((g) => ({ ...g, sections: g.sections.filter((s) => me.keys.includes(s.key)) })).filter((g) => g.sections.length);
+// Console routes (Lead 14, 4 Dec): the "Platform" group holds every page planned for R1.113 to R1.120 (placeholders/sections.tsx).
+const GROUPS: { label: string | null; sections: { path: string; label: string; key: string | null }[] }[] = [{ label: null, sections: SECTIONS }, { label: "Privacy", sections: PRIVACY_SECTIONS },
+  { label: "Platform", sections: PLATFORM_SECTIONS }];
+const allowed = (me: SystemMe) => GROUPS.map((g) => ({ ...g, sections: g.sections.filter((s) => s.key === null || me.keys.includes(s.key)) })).filter((g) => g.sections.length);
 
 function Menu({ me }: { me: SystemMe }) {
   const item = ({ isActive }: { isActive: boolean }) => cn("block rounded-lg px-3 py-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-surface-sunken");

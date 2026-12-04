@@ -9,6 +9,15 @@ import { RequestPage } from "./privacy/request-page";   // PF-21rs B1
 import { RequestsPage } from "./privacy/requests-page";   // PF-21rs B1
 import { FirmsPage } from "./firms-page";
 import { SupportPage } from "./support-page";
+// Console routes (Lead 14, 4 Dec): R1.113 to R1.120's pages at the rows' own file paths, each a placeholder until its
+// screen PR replaces that one file.
+import { BannerPage } from "./banner-page";
+import { BusinessPage } from "./business-page";
+import { IntegrationsPage } from "./integrations-page";
+import { MaintenancePage } from "./maintenance-page";
+import { SecurityPage } from "./security-page";
+import { StaffPage } from "./staff-page";
+import { TemplatesPage } from "./templates-page";
 
 export const routes: ModuleRoute[] = [
   { path: "/system", element: <Navigate to="/system/firms" replace /> },
@@ -19,4 +28,11 @@ export const routes: ModuleRoute[] = [
   { path: "/system/privacy/holds", element: <HoldsPage /> },
   { path: "/system/firms", element: <FirmsPage /> },
   { path: "/system/support", element: <SupportPage /> },
+  { path: "/system/staff", element: <StaffPage /> },
+  { path: "/system/analytics", element: <BusinessPage /> },
+  { path: "/system/integrations", element: <IntegrationsPage /> },
+  { path: "/system/templates", element: <TemplatesPage /> },
+  { path: "/system/banner", element: <BannerPage /> },
+  { path: "/system/security", element: <SecurityPage /> },
+  { path: "/system/maintenance", element: <MaintenancePage /> },
 ];
