@@ -110,6 +110,7 @@ export class MessageMany {
 
   /** AG-2-90 rules 4, 5: the person's click. Writes the send and its recipients, queues the batches, answers at once. */
   async send(ctx: StaffContext, s: z.output<typeof SendShape>) {
+    await this.#guard(ctx.firmId, s.channel);   // a trial firm hears why first, whatever the key
     if (s.previewKey !== this.#previewKey(s)) throw problem(HttpStatus.CONFLICT, "PREVIEW_AGAIN", "The message or the list changed since the preview. Preview again before sending.");
     const { people, elig } = await this.#read(ctx, s);
     const by = `staff:${ctx.staffId}`, now = this.#now();
@@ -127,8 +128,8 @@ export class MessageMany {
         return { firmId: ctx.firmId, bulkSendId: send.id, partyId: p.partyId, contextKind: "lead", contextId: p.leadId, channelValueNormalised: channelValue(s.channel, p), eligibility: e, sendState: e === "ELIGIBLE" ? "QUEUED" as const : null, batch: order.get(p.partyId) ?? 0 };
       }) });
       // One timeline line per person skipped at the click (AG-2-91 rule 10: "nobody is quietly left out").
-      for (const p of people.filter((x) => elig.get(x.partyId) !== "ELIGIBLE")) await this.#line(tx, ctx.firmId, by, p.leadId, "message-many.skipped", `Message many "${s.subject}" not sent: ${SKIP_WORDS[elig.get(p.partyId) as Exclude<Eligibility, "ELIGIBLE">]}.`, send.id);
-      await this.d.audit.record(tx, { firmId: ctx.firmId, actor: by, action: BULK_SEND_EVENT.BULK_SEND_STARTED, entity: "plat_auto_bulk_send", entityKey: send.id,
+      for (const p of people.filter((x) => elig.get(x.partyId) !== "ELIGIBLE")) await this.#line(tx, ctx.firmId, by, p.leadId, "message_many.skipped", `Message many "${s.subject}" not sent: ${SKIP_WORDS[elig.get(p.partyId) as Exclude<Eligibility, "ELIGIBLE">]}.`, send.id);
+      await this.d.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "message_many.started", entity: "plat_auto_bulk_send", entityKey: send.id,
         summary: `Message many by ${s.channel === "EMAIL" ? "email" : "WhatsApp"}: ${eligible.length} to send, ${people.length - eligible.length} skipped.`,
         detail: { channel: s.channel, listKind: s.listKind, recipientCount: eligible.length, skippedCount: people.length - eligible.length, filter: JSON.stringify(s.filter).slice(0, 200) }, before: null, after: { state: eligible.length ? "SENDING" : "SENT" } });
       await this.#event(tx, ctx.firmId, BULK_SEND_EVENT.BULK_SEND_STARTED, send.id, s.channel, eligible.length, 0, people.length - eligible.length);
@@ -175,17 +176,17 @@ export class MessageMany {
         if (e === "ELIGIBLE") {
           sent++;
           await tx.autoBulkRecipient.update({ where: { id: r.id }, data: { sendState: "SENT", outboxId, sentAt: now } });
-          await this.#line(tx, firmId, "system:message-many", r.contextId, "message-many.sent", `Message many "${send.subject}" sent by ${channel === "EMAIL" ? "email" : "WhatsApp"}.`, sendId);
+          await this.#line(tx, firmId, "system:message-many", r.contextId, "message_many.sent", `Message many "${send.subject}" sent by ${channel === "EMAIL" ? "email" : "WhatsApp"}.`, sendId);
         } else {
           skipped++;
           await tx.autoBulkRecipient.update({ where: { id: r.id }, data: { eligibility: e, sendState: null } });
-          await this.#line(tx, firmId, "system:message-many", r.contextId, "message-many.skipped", `Message many "${send.subject}" not sent: ${SKIP_WORDS[e]} (checked at send time).`, sendId);
+          await this.#line(tx, firmId, "system:message-many", r.contextId, "message_many.skipped", `Message many "${send.subject}" not sent: ${SKIP_WORDS[e]} (checked at send time).`, sendId);
         }
       }
       const totals = await tx.autoBulkSend.update({ where: { id: sendId }, data: { sentCount: { increment: sent }, skippedCount: { increment: skipped }, recipientCount: { decrement: skipped } } });
       if (!(await tx.autoBulkRecipient.count({ where: firmScope(firmId, { bulkSendId: sendId, sendState: "QUEUED" as const }) }))) {
         await tx.autoBulkSend.update({ where: { id: sendId }, data: { state: "SENT", finishedAt: now } });
-        await this.d.audit.record(tx, { firmId, actor: "system:message-many", action: BULK_SEND_EVENT.BULK_SEND_COMPLETED, entity: "plat_auto_bulk_send", entityKey: sendId,
+        await this.d.audit.record(tx, { firmId, actor: "system:message-many", action: "message_many.completed", entity: "plat_auto_bulk_send", entityKey: sendId,
           summary: `Message many finished: ${totals.sentCount} sent, ${totals.skippedCount} skipped (${totals.skippedCount - send.previewSkipped} more than the preview).`, detail: { sentCount: totals.sentCount, skippedCount: totals.skippedCount }, before: { state: "SENDING" }, after: { state: "SENT" } });
         await this.#event(tx, firmId, BULK_SEND_EVENT.BULK_SEND_COMPLETED, sendId, channel, totals.recipientCount, totals.sentCount, totals.skippedCount);
       }
@@ -205,7 +206,7 @@ export class MessageMany {
       if (lock.state !== "SENDING") throw problem(HttpStatus.CONFLICT, "NOT_SENDING", "This send has finished, so there is nothing left to cancel.");
       const stopped = await tx.autoBulkRecipient.updateMany({ where: firmScope(ctx.firmId, { bulkSendId: id, sendState: "QUEUED" as const }), data: { sendState: "CANCELLED" } });
       const s = await tx.autoBulkSend.update({ where: { id }, data: { state: "CANCELLED", cancelledAt: now, finishedAt: now, recipientCount: { decrement: stopped.count } } });
-      await this.d.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "message-many.cancelled", entity: "plat_auto_bulk_send", entityKey: id,
+      await this.d.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "message_many.cancelled", entity: "plat_auto_bulk_send", entityKey: id,
         summary: `Message many cancelled: ${stopped.count} queued not sent, ${s.sentCount} already sent stay sent.`, detail: { cancelled: stopped.count, sentCount: s.sentCount }, before: { state: "SENDING" }, after: { state: "CANCELLED" } });
       await this.#event(tx, ctx.firmId, BULK_SEND_EVENT.BULK_SEND_COMPLETED, id, s.channel, s.recipientCount, s.sentCount, s.skippedCount);
       return { cancelled: stopped.count, sentCount: s.sentCount, batches: lock.batches };
