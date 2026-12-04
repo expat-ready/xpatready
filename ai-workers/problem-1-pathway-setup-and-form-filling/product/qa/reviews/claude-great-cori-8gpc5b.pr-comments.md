@@ -70,3 +70,18 @@ Parts 1 and 11 had the same slowdown and passed only about 5 minutes under the l
 In the CI run the checker's ticks fell at 03:00 and 03:30 UTC. The suites around 03:00 ran normally (part 9: `check_pf8r_nightly_job.ts` 2 s, `check_prisma_schema.ts` 19 s, at 03:10), and the timeouts came at 03:33-03:35.
 
 **So no code change.** Adding the requested 2-second test would only test a fault that is not there; it is not added. What turns these two parts green is a re-run of the failed jobs, or the planner's times refreshed (`suite-times.tsv`) or more parts: a pipeline matter for the Lead, not this PR's.
+
+## 6. Restart on the new account (4 Dec, Lead 17)
+
+**Merge of main:** `git merge --no-edit origin/main` → 29243293b02b7357bab66ea76a7a4d305ff709f5, clean (no conflict, `git show --cc` empty), pushed. Main's newer migration `20261204060000_shared__fo15a_assessment_record` sorts after ours and touches only its own `fo_assessment*` tables.
+
+**Tests on 29243293b (isolated copies, live AI off, US$0):**
+* `run-suites.sh --only` the 24 suites that import `ports/alert.ts` (this PR's own suite included): 24 PASS, 0 FAIL (exit 0). `check_aud1c_checker.ts` 44 passed, 0 failed.
+* `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 at base 413.
+* Not run here: `--changed` picks 800 suites (the alert port is read by nearly every route suite), hours on one machine; PR CI runs them. `check_pf8r_restore.ts` needs docker and the test image (nightly job).
+
+Reviewer: Approve 29243293b02b7357bab66ea76a7a4d305ff709f5
+
+(review in `screens/AUD-1c/review-head-29243293b.md`: merge of main only, 0 Important, 0 Nit; commits after it are records only.)
+
+Hand-over: branch claude/great-cori-8gpc5b, AUD-1c part 2 complete, main merged clean, 24 alert-port suites green on an isolated copy, Reviewer: Approve 29243293b (records only since), next step: Lead 17 posts these lines on #4768, marks it ready and labels `review: approved`; if pr-suites parts time out again (no FAIL line, as on be147b3f0) the Lead re-runs the failed jobs or refreshes `suite-times.tsv`; must merge by 13:00 IST 6 Dec. Head: see the commit that adds this line.
