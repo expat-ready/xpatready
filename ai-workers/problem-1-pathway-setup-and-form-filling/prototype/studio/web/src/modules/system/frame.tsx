@@ -9,8 +9,9 @@ import { NavLink } from "react-router-dom";
 import { Frame, useWhere, type Crumb } from "@/components/frame";
 import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
-import { COPY, endedWords, FIRM_READ_KEY, SUPPORT_LIST_KEY, type SystemMe } from "./contract";
-import { endSystemSession, SystemApiError, systemSignIn, useSystemMe, useSystemSessionEnd, useSystemToken } from "./session";
+import { useQuery } from "@tanstack/react-query";
+import { COPY, endedWords, FIRM_READ_KEY, MAINTENANCE_COPY as MC, MAINTENANCE_KEY, MaintenanceIndicator, momentWords, SUPPORT_LIST_KEY, type SystemMe } from "./contract";
+import { endSystemSession, systemApi, SystemApiError, systemSignIn, useSystemMe, useSystemSessionEnd, useSystemToken } from "./session";
 import { PRIVACY_SECTIONS } from "./privacy/contract";
 
 /** Set by a sign-in on the card: the next page moves the focus to its heading once its first answer is in (review #9). */
@@ -50,7 +51,29 @@ function SignInCard({ because }: { because: string | null }) {
 }
 
 /** PF-21rs A1 (concept §4): the side menu's groups; a group's heading shows only when one of its links does. */
-const GROUPS: { label: string | null; sections: { path: string; label: string; key: string }[] }[] = [{ label: null, sections: SECTIONS }, { label: "Privacy", sections: PRIVACY_SECTIONS }];
+// PF-113 part 2 (concept §4, UXL-08): Maintenance last, in its own "Platform" group, for the key's holders only.
+const GROUPS: { label: string | null; sections: { path: string; label: string; key: string }[] }[] = [{ label: null, sections: SECTIONS }, { label: "Privacy", sections: PRIVACY_SECTIONS },
+  { label: "Platform", sections: [{ path: "/system/maintenance", label: "Maintenance", key: MAINTENANCE_KEY }] }];
+
+/** PF-113 part 2 (BR-1; SA-12-22): the band under the header on every console page while maintenance is on. Read on each
+ *  page, every 30 s (Sample) and at once after a change (the page drops this query); a failed read or `known: false`
+ *  keeps the last answer and never invents ON (no answer yet: no band). */
+export const INDICATOR_EVERY_MS = 30_000;
+function MaintenanceBand({ me }: { me: SystemMe }) {
+  const token = useSystemToken();
+  const q = useQuery({ queryKey: ["sys", "maintenance", "indicator", token], enabled: !!token, retry: false, refetchInterval: INDICATOR_EVERY_MS, refetchOnMount: "always",
+    // `known: false` counts as a failed read, so the last known answer stays (react-query keeps it on an error).
+    queryFn: async () => { const v = MaintenanceIndicator.parse(await systemApi("/maintenance/indicator")); if (!v.known) throw new Error("not known yet"); return v; } });
+  const v = q.data;
+  if (!v?.on) return null;
+  const failed = q.isError;
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-between gap-2 border-b border-l-4 border-border border-l-warn bg-warn/15 px-4 py-2 text-sm text-text" data-maintenance-band>
+      <span><span aria-hidden="true" className="text-text-warn">▲ </span><b className="text-text-warn">{MC.bandOn}</b> · {MC.bandWhat} · {v.estimatedEnd ? MC.bandEnd(momentWords(v.estimatedEnd)) : MC.bandNoEnd}{failed ? <span className="block text-xs text-text-muted" data-band-failed>{MC.bandFailed}</span> : null}</span>
+      {me.keys.includes(MAINTENANCE_KEY) ? <NavLink to="/system/maintenance" className="text-text-link underline">{MC.open}</NavLink> : null}
+    </div>
+  );
+}
 const allowed = (me: SystemMe) => GROUPS.map((g) => ({ ...g, sections: g.sections.filter((s) => me.keys.includes(s.key)) })).filter((g) => g.sections.length);
 
 function Menu({ me }: { me: SystemMe }) {
@@ -79,7 +102,7 @@ export function SystemFrame({ crumbs = [], children }: { crumbs?: Crumb[]; child
     <Frame area="outside" title="ExpatReady console" home="/system/firms"
       controls={who ? <><span className="hidden max-w-48 truncate text-sm text-text-muted sm:inline" data-system-who>{who.name}</span>
         <Button variant="outline" size="sm" onClick={() => endSystemSession(null)}>Sign out</Button></> : null}
-      menu={who ? <Menu me={who} /> : null}>
+      menu={who ? <Menu me={who} /> : null} band={who ? <MaintenanceBand me={who} /> : null}>
       <Place crumbs={crumbs} />
       {!token ? <SignInCard because={endedWords(end.code, end.detail)} />
         // A 401 has ended the session already (the card above, with its reason); anything else keeps it and says so (review #4).

@@ -9,6 +9,7 @@ import { RequestPage } from "./privacy/request-page";   // PF-21rs B1
 import { RequestsPage } from "./privacy/requests-page";   // PF-21rs B1
 import { FirmsPage } from "./firms-page";
 import { SupportPage } from "./support-page";
+import { MaintenancePage } from "./maintenance-page";   // PF-113 part 2
 
 export const routes: ModuleRoute[] = [
   { path: "/system", element: <Navigate to="/system/firms" replace /> },
@@ -19,4 +20,5 @@ export const routes: ModuleRoute[] = [
   { path: "/system/privacy/holds", element: <HoldsPage /> },
   { path: "/system/firms", element: <FirmsPage /> },
   { path: "/system/support", element: <SupportPage /> },
+  { path: "/system/maintenance", element: <MaintenancePage /> },
 ];
