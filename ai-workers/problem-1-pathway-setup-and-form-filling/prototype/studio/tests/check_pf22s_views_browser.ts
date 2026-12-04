@@ -51,6 +51,14 @@ const ok = (name: string, c: unknown, detail?: unknown) => { const r = rec.ok(na
   ok("Copilot r4795955585 fail: yes, YES and TRUE read Yes, no and False read No, as the server applies them", ["true", "yes", "YES", "TRUE"].every((v) => cfWords(yes, [v]) === "Yes") && ["false", "no", "False"].every((v) => cfWords(yes, [v]) === "No"),
     ["yes", "YES", "TRUE", "no"].map((v) => cfWords(yes, [v])));
 }
+// Fresh review 2, Nit 1: the list's request check (filter.ts customFieldQuery: cfText, at most 500 code units, storable,
+// at most 100 values) refuses these before any field rule, so the page refuses them too, never the whole-list error.
+{
+  const text: CustomField = { key: "t", label: "Note", type: "TEXT", options: [] }, pick: CustomField = { key: "p", label: "Partner", type: "MULTI_SELECT", options: ["A"] };
+  const asked: [CustomField, string[]][] = [[text, ["a\u0000b"]], [text, ["x".repeat(501)]], [text, ["\ud800x"]], [pick, Array(101).fill("A")]];
+  ok("Fresh review 2 Nit 1 fail: a NUL, a lone surrogate, a value over 500 characters or over 100 values is refused on the page", asked.every(([f, v]) => cfProblem(f, v, f.key) !== null)
+    && cfProblem(text, ["x".repeat(200)], "t") === null && cfProblem(pick, Array(100).fill("A"), "p") === null, asked.map(([f, v]) => cfProblem(f, v, f.key)));
+}
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
 const run = Date.now().toString(36);

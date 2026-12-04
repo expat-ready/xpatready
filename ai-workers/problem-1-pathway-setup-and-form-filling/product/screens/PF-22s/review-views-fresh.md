@@ -72,3 +72,20 @@ PR #4880, R1.95, head `c0c040fdb5ad329f380f018e4862a0d43f3ce083`. I did not buil
 **Verdict: Changes.** Fix list: Important 1.
 
 Fresh reviewer: Changes c0c040fdb5ad329f380f018e4862a0d43f3ce083
+
+## Round 2 (diff only: `git diff c0c040fdb..9d58cab68`), head `9d58cab68cf21b2c7ca96096c2f504098efda148`
+**0 Important, 0 Nit, 0 Pre-existing new** (Pre-existing 3 and 4 stay logged for a later row).
+* **Important 1: fixed (root cause).** `views-menu.tsx:130`: the Views button now has `h-auto min-h-8 max-w-full whitespace-normal py-1 text-left`, which overrides the shared Button's `whitespace-nowrap`.
+  * The new check lines at `tests/check_pf22s_views_browser.ts:303-313` apply an 80-character view at 375 px on the List and on the Board and assert no sideways scroll.
+  * The builder reports that both lines fail with the wrap removed (43/45). I did not rerun that mutation; the lines assert exactly the overflow I measured in round 1.
+* **Nit 2: fixed.** `views-menu.tsx:54-56`: when the Board address names a view with any part other than sources, the page is replaced with the List address that Views itself builds (`opened=board`, so "Opened in the List" shows).
+  * The page goes to the List, so the ViewsMenu remounts without `board` and the effect does not loop.
+  * New fail line at `tests/check_pf22s_views_browser.ts:291-293`.
+  * For a moment before the redirect the Board may request the viewer's own cards. The server still limits them to what the viewer may see, so this is not a finding.
+* **Test run:** my own fresh copy (`fresh2_pf22s`, port 4544) at `9d58cab68` gave **45/45 passed**, including both new 375 px lines and the frame M line for the Board address.
+* The diff also commits my two report files unchanged. Nothing else is in the diff.
+* **Journey score** after the fix: 9/10. Accessibility and screen sizes rises to 1; speed stays at ½ (still not measured against the STANDARDS §9 budgets).
+
+**Verdict: Approve.**
+
+Fresh reviewer: Approve 9d58cab68cf21b2c7ca96096c2f504098efda148
