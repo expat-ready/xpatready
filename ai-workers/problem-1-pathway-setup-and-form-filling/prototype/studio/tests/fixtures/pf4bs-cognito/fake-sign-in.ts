@@ -33,12 +33,21 @@
 // does); the real length of a Session (here 2,048 characters, the API reference's maximum); that the challenge answers take the
 // pool's username (USER_ID_FOR_SRP) and refuse the email alias (here they do, as the SDK's model text says); the access token's exact claims beyond those our guard checks
 // (`iss`, `client_id`, `token_use`, `sub`, `auth_time`, `exp`).
+//
+// PF-4bs part 4 adds the admin calls of the set-password callback on the same people (so one fake answers both adapters):
+// AdminCreateUser (FORCE_CHANGE_PASSWORD, no password; UsernameExistsException for a known email), AdminGetUser (by `sub` or
+// email: `UserAttributes` with `sub` and `email`, `Enabled`, `UserStatus`; UserNotFoundException), AdminSetUserPassword
+// (`Permanent: true` → CONFIRMED; a password under the pool's policy, deploy/cdk/lib/service.ts `passwordPolicy`, →
+// InvalidPasswordException). Shapes: `AdminSetUserPasswordRequest` ("Set to true to set a password that the user can
+// immediately sign in with"), `AdminGetUserResponse.UserStatus`, `UserStatusType`, errors.d.ts `InvalidPasswordException`,
+// read in the installed 3.1161.0 on 4 Dec 2026. Not verified against a real pool: Cognito's own words for a refused
+// password (never passed on by the adapter), and whether a real pool answers AdminGetUser by `sub` when email is the alias.
 import { createHmac, createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
 type Body = { [k: string]: unknown; AuthFlow?: string; AuthParameters?: Record<string, string>; ChallengeName?: string; ChallengeResponses?: Record<string, string>; Session?: string; UserCode?: string; UserPoolId?: string; ClientId?: string; ContextData?: { IpAddress?: string } };
 export type SeenCall = { op: string; body: Body; headers: Record<string, string>; raw: string };
-type User = { sub: string; email: string; password: string; secret: Buffer | null; lastStep: number };
+type User = { sub: string; email: string; password: string; secret: Buffer | null; lastStep: number; status: "CONFIRMED" | "FORCE_CHANGE_PASSWORD"; enabled: boolean };
 type Session = { email: string; kind: "mfa" | "setup" | "associated" | "verified"; until: number; secret?: Buffer };
 type HttpRequest = { method: string; hostname: string; path: string; headers: Record<string, string>; body?: unknown };
 
@@ -127,6 +136,25 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
         }
         return error(400, "InvalidParameterException", "Unknown challenge");
       }
+      case "AdminCreateUser": {
+        const email = String((body.UserAttributes as { Name: string; Value: string }[] | undefined)?.find((a) => a.Name === "email")?.Value ?? body.Username ?? "").toLowerCase();
+        if (users.has(email)) return error(400, "UsernameExistsException", "An account with the given email already exists.");
+        const u: User = { sub: randomUUID(), email, password: "", secret: null, lastStep: -1, status: "FORCE_CHANGE_PASSWORD", enabled: true }; users.set(email, u);
+        return json(200, { User: { Username: u.sub, Attributes: [{ Name: "sub", Value: u.sub }, { Name: "email", Value: u.email }], Enabled: true, UserStatus: u.status } });
+      }
+      case "AdminGetUser": {
+        const name = String(body.Username ?? "").toLowerCase(), u = users.get(name) ?? [...users.values()].find((x) => x.sub === name);
+        if (!u) return error(400, "UserNotFoundException", "User does not exist.");
+        return json(200, { Username: u.sub, UserAttributes: [{ Name: "sub", Value: u.sub }, { Name: "email", Value: u.email }, { Name: "email_verified", Value: "true" }], Enabled: u.enabled, UserStatus: u.status });
+      }
+      case "AdminSetUserPassword": {
+        const name = String(body.Username ?? "").toLowerCase(), u = users.get(name) ?? [...users.values()].find((x) => x.sub === name);
+        if (!u) return error(400, "UserNotFoundException", "User does not exist.");
+        const pw = String(body.Password ?? "");
+        if (pw.length < 12 || !/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw)) return error(400, "InvalidPasswordException", "Password does not conform to policy: Password not long enough");
+        u.password = pw; if (body.Permanent === true) u.status = "CONFIRMED";
+        return json(200, {});
+      }
       default: return error(400, "InvalidParameterException", `Unknown operation ${op}`);
     }
   }
@@ -138,7 +166,9 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
       return answer(req);
     }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
     /** A person in the pool with a password (the set-password step done), no authenticator app yet. */
-    add(email: string, password: string, sub: string = randomUUID()) { const u: User = { sub, email: email.toLowerCase(), password, secret: null, lastStep: -1 }; users.set(u.email, u); return u; },
+    add(email: string, password: string, sub: string = randomUUID()) { const u: User = { sub, email: email.toLowerCase(), password, secret: null, lastStep: -1, status: "CONFIRMED", enabled: true }; users.set(u.email, u); return u; },
+    /** PF-4bs part 4: an invited person whose password is not set yet (AdminCreateUser with SUPPRESS: FORCE_CHANGE_PASSWORD). */
+    invited(email: string, sub: string = randomUUID()) { const u: User = { sub, email: email.toLowerCase(), password: "", secret: null, lastStep: -1, status: "FORCE_CHANGE_PASSWORD", enabled: true }; users.set(u.email, u); return u; },
     /** The person's current code (once their app is set up), `steps` 30-second steps from now. */
     code(email: string, steps = 0) { const u = users.get(email.toLowerCase())!; return totpAt(u.secret!, Math.floor(now() / 30_000) + steps); },
     /** The next call answers this error. */

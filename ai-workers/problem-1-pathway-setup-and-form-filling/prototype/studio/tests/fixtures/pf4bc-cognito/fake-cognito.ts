@@ -31,7 +31,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
 export type SeenCall = { op: string; body: Record<string, any>; headers: Record<string, string>; raw: string };
-type User = { sub: string; email: string; enabled: boolean; totp: boolean; passkey: boolean; passkeyMfa: boolean; signOuts: number };
+type User = { sub: string; email: string; enabled: boolean; totp: boolean; passkey: boolean; passkeyMfa: boolean; signOuts: number ; confirmed?: boolean };
 type HttpRequest = { method: string; hostname: string; path: string; headers: Record<string, string>; body?: unknown };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
@@ -68,7 +68,7 @@ export function fakeCognito(poolId: string) {
       }
       case "AdminGetUser": {
         const u = find(String(body.Username)); if (!u) return notFound();
-        return json(200, { Username: u.sub, UserAttributes: attrs(u), Enabled: u.enabled, UserStatus: "FORCE_CHANGE_PASSWORD", UserMFASettingList: u.totp ? ["SOFTWARE_TOKEN_MFA"] : undefined, PreferredMfaSetting: u.totp ? "SOFTWARE_TOKEN_MFA" : undefined });
+        return json(200, { Username: u.sub, UserAttributes: attrs(u), Enabled: u.enabled, UserStatus: u.confirmed ? "CONFIRMED" : "FORCE_CHANGE_PASSWORD", UserMFASettingList: u.totp ? ["SOFTWARE_TOKEN_MFA"] : undefined, PreferredMfaSetting: u.totp ? "SOFTWARE_TOKEN_MFA" : undefined });
       }
       case "AdminGetUserAuthFactors": {
         const u = find(String(body.Username)); if (!u) return notFound();
@@ -78,6 +78,11 @@ export function fakeCognito(poolId: string) {
         const u = find(String(body.Username)); if (!u) return notFound();
         if (body.SoftwareTokenMfaSettings?.Enabled === false) u.totp = false;
         if (body.WebAuthnMfaSettings?.Enabled === false) u.passkeyMfa = false;   // the passkey itself stays (break M3): no admin call deletes one
+        return json(200, {});
+      }
+      case "AdminSetUserPassword": {   // PF-4bs part 4: AdminSetUserPasswordRequest, Permanent true → CONFIRMED
+        const u = find(String(body.Username)); if (!u) return notFound();
+        if (body.Permanent === true) u.confirmed = true;
         return json(200, {});
       }
       case "AdminUserGlobalSignOut": {

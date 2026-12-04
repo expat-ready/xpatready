@@ -18,7 +18,10 @@ import { FIRM_KEY, forbidden, problem, unauthorized, type StaffContext } from ".
 import { PlatformClock } from "../port.ts";
 import { PlatformIdentity } from "../service.ts";
 import { MAIL_PORT, SYSTEM_REPLY_TO } from "./mail.ts";
-import { IDENTITY_ADMIN_PORT, LocalIdentityAdmin, type IdentityAdminPort } from "./provider.ts";
+import { IDENTITY_ADMIN_PORT, LocalIdentityAdmin, passwordBreaksRule, passwordRule, type IdentityAdminPort } from "./provider.ts";
+import { FIRST_OWNER, FIRST_OWNER_WORDS, firstOwnerRefusal, setPasswordMail } from "./first-owner.ts";
+import { publicLink } from "./links.ts";
+import { ConfigRefused, platformConfig } from "../../config/settings.ts";
 import { requireStepUp } from "./step-up.ts";
 import { BUSY_WORDS_INVITEE, busyOnLockTimeout, FIRM_TX, lockFirm, roomForProvider, SIGN_OUT_TX, txClock } from "./firm-lock.ts";
 
@@ -28,7 +31,15 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** PF-6m2: the audit line of an invitation refused at accept because its inviter may no longer give it. */
 export const INVITER_REFUSED = "platform.invitation.refused_inviter";
 /** The refusal line's words per reason (role names follow the last one). */
-const REFUSAL_WORDS = { inviter_not_found: "its inviter is not a staff member of this firm", inactive: "its inviter is no longer active", may_no_longer_invite: "its inviter may no longer invite people", role_no_longer_givable: "its inviter may no longer give" } as const;
+const REFUSAL_WORDS = { inviter_not_found: "its inviter is not a staff member of this firm", inactive: "its inviter is no longer active", may_no_longer_invite: "its inviter may no longer invite people", role_no_longer_givable: "its inviter may no longer give",
+  first_owner_not_allowed: "the staging first-Owner invitation is no longer allowed (production, a staff member has signed in, or no seat)" } as const;
+/** PF-4bs part 4: the advisory lock's wait at the set-password callback (concept N1: shared by both tasks, no migration). */
+const PASSWORD_LOCK_WAIT = "5s";
+const PASSWORD_TX = { maxWait: 2_000, timeout: 12_000 } as const;
+const environmentNow = (): string => { try { return platformConfig().environment; } catch (e) { if (e instanceof ConfigRefused) return "local"; throw e; } };
+const codeRefused = (): never => unauthorized("This sign-in link has been used or has expired. Sign in again.", "SIGN_IN_CODE_REFUSED");
+/** The sign-in code as the doors take it: a non-empty string of at most 2,000 characters, else 401 SIGN_IN_CODE_REFUSED. */
+const codeIn = (code: unknown): string => (typeof code === "string" && code && code.length <= 2000 ? code : codeRefused());
 /** The invite door's key (identity/routes.ts, POST staff/invitations): an inviter who lost it may no longer invite. */
 const INVITE_KEY = "agent/staff:manage";
 /** The Accept page's words (BR-4), fixed. */
@@ -143,7 +154,7 @@ export class PlatformSession {
       // by the inviter (as the grant rows record), before the provider call so a refusal rolls it back too.
       await writeMoneyKeysGranted(tx, { firmId: inv.firm_id, firmKey: inv.firm_key, actor: inv.invited_by, staffId: staff.id, roles: inv.roles });
       await tx.$executeRaw`update platform_invitation set accepted_at = now() where id = ${inv.id}::uuid`;
-      await auditEvent.record(tx, { firmId: inv.firm_id, actor: "system:invitation-accept", action: "platform.invitation.accepted", entity: "platform_invitation", entityKey: inv.id, summary: `an invitation was accepted; a staff member joined (${inv.roles.join(", ")})`, detail: { invitationId: inv.id, staffId: staff.id, roles: inv.roles },
+      await auditEvent.record(tx, { firmId: inv.firm_id, actor: "system:invitation-accept", action: "platform.invitation.accepted", entity: "platform_invitation", entityKey: inv.id, summary: `an invitation was accepted; a staff member joined (${inv.roles.join(", ")})`, detail: { invitationId: inv.id, staffId: staff.id, roles: inv.roles, ...(inv.invited_by === FIRST_OWNER ? { why: FIRST_OWNER_WORDS } : {}) },
         before: { status: "PENDING" }, after: { status: "ACCEPTED", staffId: staff.id, email: staff.email, displayName: staff.displayName, roles: inv.roles } });
       // Last, so a refused provider call rolls everything back (AdminCreateUser with MessageAction SUPPRESS). The lock bound
       // ends here (review m1): what follows waits within FIRM_TX as before; a refusal after it is safe (createUser is idempotent).
@@ -160,6 +171,12 @@ export class PlatformSession {
    *  time: a staff member of the same firm, active, still holding the invite door's key, and every key of every role
    *  invited (identity/service.ts roleRules; the guard's firm keys), the Owner role only from an Owner. Role names only. */
   private async inviterRefusal(tx: Tx, inv: InvRow): Promise<{ reason: keyof typeof REFUSAL_WORDS; by: string | null; roles: PlatformRole[] } | null> {
+    // PF-4bs part 4 (concept §5): staging's first Owner has no inviter; it is allowed only for the Owner role alone and under
+    // the tool's three conditions, read here under the firm's lock (the invitation already holds its seat).
+    if (inv.invited_by === FIRST_OWNER) {
+      const why = inv.roles.length === 1 && inv.roles[0] === "OWNER" ? await firstOwnerRefusal(tx, inv.firm_id, environmentNow(), 0, () => this.clock.now()) : "production";
+      return why ? { reason: "first_owner_not_allowed", by: null, roles: [] } : null;
+    }
     const id = (/^staff:(.+)$/.exec(inv.invited_by)?.[1] ?? "").toLowerCase();
     const by = UUID.test(id) ? await tx.platformStaff.findFirst({ where: firmScope(inv.firm_id, { id }), select: { id: true, status: true, grants: { where: { endedAt: null }, select: { role: true } } } }) : null;
     if (!by) return { reason: "inviter_not_found", by: null, roles: [] };   // break F3: not "inactive" when there is nobody
@@ -175,12 +192,70 @@ export class PlatformSession {
   // ---------------------------------------------------------------------------------------------------- the session
   /** POST /api/platform/session/callback { code }: the sign-in code (in the body, never in a URL or a log line) → a session (the local stand-in through PF-4's sign-in,
    *  which also ends any older session: one session at a time). */
-  async callback(code: unknown) {
-    if (typeof code !== "string" || !code || code.length > 2000) return unauthorized("This sign-in link has been used or has expired. Sign in again.", "SIGN_IN_CODE_REFUSED");
+  async callback(input: unknown) {
+    const code = codeIn(input);
+    // PF-4bs part 4 (concept §3): on Cognito the code alone never signs anyone in: it says whose password the page sets, and
+    // nothing is used up (the page keeps the code for its second post, {code, password}).
+    if (this.admin.via === "cognito") { const { email } = await this.admin.redeem(code); return { step: "set-password" as const, email }; }
     const who = await this.admin.redeem(code);
     const session = await this.id.localSignIn({ firmKey: who.firmKey, email: who.email, secondStep: true });
     if (this.admin instanceof LocalIdentityAdmin) this.admin.enrolled(session.staffId);
     return session;
+  }
+
+  /** PF-4bs part 4 (concept r3 §3): POST /api/platform/session/callback {code, password}: the person's first password. A
+   *  password the rule refuses is 422 before the code is read, so the code stays usable. Then the code (Cognito: opened,
+   *  nothing used up; local: one use), the staff row read as its firm, and under pg_advisory_xact_lock(hashtext(sub)) (lock
+   *  wait 5 s) the provider must still say FORCE_CHANGE_PASSWORD, so a replayed code, or two posts of one code at once, set
+   *  it once (the other: 401 SIGN_IN_CODE_REFUSED). One audit line, rolled back if the provider refuses. Answers the email;
+   *  routes.ts then runs the sign-in door's password step, which answers the set-up step. The password is never stored,
+   *  logged or answered here. */
+  async setPassword(input: unknown, password: string): Promise<{ email: string }> {
+    const code = codeIn(input);
+    if (passwordBreaksRule(password)) return passwordRule();
+    const who = await this.admin.redeem(code);
+    const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${who.firmKey}) as f`)[0]?.f;
+    if (!firmId) return codeRefused();
+    return withFirm(firmId, () => this.db.$transaction(async (tx) => {
+      const staff = await tx.platformStaff.findFirst({ where: firmScope(firmId, { email: who.email.toLowerCase() }), select: { id: true, status: true, identitySubject: true, email: true, firm: { select: { key: true, status: true } } } });
+      if (!staff || staff.status !== "ACTIVE" || !staff.identitySubject || staff.firm.status === "DELETED") return codeRefused();
+      await tx.$executeRawUnsafe(`set local lock_timeout = '${PASSWORD_LOCK_WAIT}'`);
+      await tx.$queryRaw`select pg_advisory_xact_lock(hashtext(${staff.identitySubject}))::text as held`;
+      await auditEvent.record(tx, { firmId, actor: actorWord(staff.id), action: "platform.staff.password_set", entity: "platform_staff", entityKey: staff.id, summary: "a staff member set their first password through the set-password link", detail: { staffId: staff.id }, before: { signInState: "WAITING_FOR_FIRST_SET_UP" }, after: { signInState: "OWN_CHOICE_SET" } });
+      await this.admin.setFirstPassword({ staffId: staff.id, subject: staff.identitySubject, email: staff.email }, password);
+      return { email: staff.email };
+    }, PASSWORD_TX)).catch((e: unknown) => busyOnLockTimeout(e, "Someone is setting this password right now. Try again in a moment."));
+  }
+
+  /** PF-4bs part 4 (concept r3 §3, N4): POST /api/platform/staff/:id/set-password-link: a new set-password link for a person
+   *  who has not set a password yet (the provider says FORCE_CHANGE_PASSWORD), mailed only to the address the provider holds
+   *  for them and only when it equals our staff row's (else 409 SIGN_IN_ADDRESS_DIFFERS: an email changed by an admin never
+   *  redirects a never-set password). An Owner's only by an Owner. Audited; through MailPort, written in this transaction. */
+  async setPasswordLink(actor: StaffContext, id: string) {
+    let dispatch = async () => {};
+    await mailReady(this.mail, actor.firmId);
+    const out = await this.inFirm(actor, async (tx) => {
+      const t = await this.target(tx, actor.firmId, id);
+      if (t.grants.some((g) => g.role === "OWNER") && !actor.roles.includes("OWNER")) forbidden("Only an Owner sends an Owner a set-password link.", "OWNER_ONLY");
+      if (t.status !== "ACTIVE") problem(409, "Not active", "This person is not active, so no link is sent.", { code: "STAFF_NOT_ACTIVE" });
+      roomForProvider(tx);
+      let state: { email: string | null; pending: boolean };
+      try { state = await this.admin.passwordState({ staffId: t.id, subject: t.identitySubject, email: t.email }); }
+      catch (e) { if ((e as { getResponse?: () => { code?: unknown } })?.getResponse?.()?.code === "SIGN_IN_ACCOUNT_MISMATCH") return addressDiffers(); throw e; }
+      if (state.email === null) problem(409, "No sign-in account", "This person has no sign-in account yet: they open their invitation first.", { code: "NO_SIGN_IN_ACCOUNT" });
+      if (state.email !== t.email.toLowerCase()) return addressDiffers();
+      if (!state.pending) problem(409, "Password already set", "This person has already set their password; they sign in with it.", { code: "PASSWORD_ALREADY_SET" });
+      const firm = await tx.platformFirm.findFirstOrThrow({ where: { id: actor.firmId }, select: { key: true, operatingName: true } });
+      const url = publicLink((await this.admin.handOff(firm.key, t.email)).url);
+      await this.audit(tx, actor, "platform.staff.set_password_link_sent", t.id, "a new set-password link was sent", { staffId: t.id }, null, { linkSent: true });
+      let held = false;
+      try { ({ dispatch, held } = await mailIn(this.mail, tx, setPasswordMail(actor.firmId, t.id, t.email, firm.operatingName, url))); }
+      catch (e) { if (e instanceof MessageRefused) problem(409, "Link not sent", "We can't send this person email (their address does not take email from the firm, for example after a bounce), so no link was sent.", { code: "LINK_NOT_SENT" }); throw e; }
+      if (held) problem(409, "Daily email limit reached", "Your firm has sent its email limit for today, so the link could not go now. Try again tomorrow.", { code: "LINK_HELD_DAILY_LIMIT" });
+      return { staffId: t.id, linkSent: true };
+    });
+    await dispatch();
+    return out;
   }
 
   /** POST /api/platform/session/sign-out: this person's session ends now. */
@@ -241,3 +316,5 @@ export class PlatformSession {
     return out;
   }
 }
+
+const addressDiffers = (): never => problem(409, "Address differs", "The sign-in account holds another email address than this person's record, so no link was sent. Contact support.", { code: "SIGN_IN_ADDRESS_DIFFERS" });

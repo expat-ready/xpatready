@@ -26,13 +26,22 @@ export const signInAddressOf = (r: Rq, edge: PlatformEdge = edgeOfThisServer()) 
  *  that call the door without a configuration). */
 const edgeOfThisServer = (): PlatformEdge => { try { return platformConfig().edge; } catch (e) { if (e instanceof ConfigRefused) return "none"; throw e; } };
 /** PF-28 part 2a (R1.10): the sign-in code, through the one input rule (an unknown field or a wrong type: 422; no code: 401). */
-export const CallbackInput = strict({ code: z.string().optional() });   // no code is the door's own 401 SIGN_IN_CODE_REFUSED (check_forms_qa53 DOORS: a sign-in door answers its exact status), never a 422   // its length is the service's check: an over-long code is "used or expired" (review m4); the body limit bounds it
+export const CallbackInput = strict({ code: z.string().optional(), password: z.string().max(1000).optional() });   // PF-4bs part 4: {code, password} sets the first password   // no code is the door's own 401 SIGN_IN_CODE_REFUSED (check_forms_qa53 DOORS: a sign-in door answers its exact status), never a 422   // its length is the service's check: an over-long code is "used or expired" (review m4); the body limit bounds it
 
 @Controller("api/platform")
 export class PlatformSessionController {
-  constructor(@Inject(PlatformSession) private readonly s: PlatformSession) {}
+  constructor(@Inject(PlatformSession) private readonly s: PlatformSession, @Inject(SignInDoor) private readonly door: SignInDoor) {}
+  /** {code}: the stand-in signs in; Cognito answers {step: "set-password", email}. PF-4bs part 4: {code, password} sets the
+   *  first password, then the sign-in door's password step answers the set-up step (concept r3 §3). */
   @Post("session/callback") @HttpCode(200) @Header("Cache-Control", "no-store") @StaffSignIn("the sign-in code is the proof: there is no session yet")
-  callback(@Body() b: unknown) { return this.s.callback(parseInput(CallbackInput, b).code); }
+  async callback(@Body() b: unknown, @Req() r: Rq) {
+    const body = parseInput(CallbackInput, b);
+    if (body.password === undefined) return this.s.callback(body.code);
+    const { email } = await this.s.setPassword(body.code, body.password);
+    return this.door.password({ email, password: body.password }, signInAddressOf(r));
+  }
+  @Post("staff/:id/set-password-link") @HttpCode(200) @PermissionKeys("agent/staff:manage")
+  setPasswordLink(@Req() r: R, @Param("id") id: string) { return this.s.setPasswordLink(staffOf(r), id); }
   @Post("session/sign-out") @HttpCode(200) @AnyStaff("a person ends their own session")
   signOut(@Req() r: R) { return this.s.signOut(staffOf(r)); }
   @Post("staff/:id/sign-out-everywhere") @HttpCode(200) @PermissionKeys("agent/staff:manage")

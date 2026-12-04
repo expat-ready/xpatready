@@ -3,9 +3,10 @@
 // two-step state and reset, sign-out everywhere, a sign-in code → who. `local`: in memory (PLATFORM_IDENTITY=local only);
 // `cognito`: PF-4bc, Amazon Cognito's admin API through @aws-sdk/client-cognito-identity-provider (PF-Lc gate, #1820),
 // signed by the task's role; CI and lanes answer it from recorded shapes through the SDK's `requestHandler`, never the network.
-import { AdminCreateUserCommand, AdminGetUserAuthFactorsCommand, AdminGetUserCommand, AdminSetUserMFAPreferenceCommand, AdminUserGlobalSignOutCommand,
+import { AdminCreateUserCommand, AdminGetUserAuthFactorsCommand, AdminGetUserCommand, AdminSetUserMFAPreferenceCommand, AdminSetUserPasswordCommand, AdminUserGlobalSignOutCommand,
   CognitoIdentityProviderClient, type CognitoIdentityProviderClientConfig } from "@aws-sdk/client-cognito-identity-provider";
 import { randomBytes, randomUUID } from "node:crypto";
+import { SecretRefused, type SecretBoxPort } from "../../../../../ports/secret-box.ts";
 import { problem } from "../keys.ts";
 import type { IdentityConfig } from "../port.ts";
 
@@ -27,9 +28,27 @@ export interface IdentityAdminPort {
   twoStep(u: ProviderUser): Promise<TwoStep>;
   resetTwoStep(u: ProviderUser): Promise<void>;
   signOutEverywhere(u: ProviderUser): Promise<void>;
-  /** A sign-in code from the hand-off or the provider's redirect → who signs in (one use; 5 minutes). */
+  /** A sign-in code from the hand-off → who it is for. Local: one use, 5 minutes. Cognito (PF-4bs part 4): sealed, 60
+   *  minutes, not used up here: the person's FORCE_CHANGE_PASSWORD state, read under an advisory lock, is the one-use proof. */
   redeem(code: string): Promise<{ firmKey: string; email: string }>;
+  /** PF-4bs part 4: the first password of a person who has none yet (Cognito: AdminGetUser must say FORCE_CHANGE_PASSWORD,
+   *  else 401 SIGN_IN_CODE_REFUSED; then AdminSetUserPassword Permanent). A password the pool's policy refuses: 422
+   *  PASSWORD_RULE with the rule's words. */
+  setFirstPassword(u: ProviderUser, password: string): Promise<void>;
+  /** PF-4bs part 4: the address the provider holds for the person and whether they still have to set a password (null
+   *  email: the provider has nobody for them). Cognito: 409 SIGN_IN_ACCOUNT_MISMATCH when its address differs from ours. */
+  passwordState(u: ProviderUser): Promise<{ email: string | null; pending: boolean }>;
 }
+
+/** PF-4bs part 4: the staff pool's password policy as words (deploy/cdk/lib/service.ts, `passwordPolicy`, Sample), checked
+ *  here before the provider is asked, and given again when the provider refuses a password. */
+export const PASSWORD_RULE_WORDS = "Use at least 12 characters, with an upper-case letter, a lower-case letter and a digit.";
+export const passwordBreaksRule = (p: string) => p.length < 12 || p.length > 256 || !/[A-Z]/.test(p) || !/[a-z]/.test(p) || !/[0-9]/.test(p) || !/\S/.test(p);
+export const passwordRule = (): never => problem(422, "Choose another password", PASSWORD_RULE_WORDS, { code: "PASSWORD_RULE" });
+/** PF-4bs part 4: how long an emailed set-password code works (concept r3 §3: it travels by email). */
+export const SET_PASSWORD_CODE_MS = 60 * 60_000;
+/** The set-password code's owner in the secret box: its own purpose, so a sign-in attempt never opens as one (concept N2). */
+const CODE_OWNER = { firmId: "00000000-0000-0000-0000-000000000000", purpose: "set-password-code" } as const;
 
 const CODE_MS = 5 * 60_000;
 const refusedCode = (): never => problem(401, "Sign in again", "This sign-in link has been used or has expired. Sign in again.", { code: "SIGN_IN_CODE_REFUSED" });
@@ -50,14 +69,14 @@ class OneTimeCodes {
     if (c.until <= this.now()) return refusedCode();
     return { firmKey: c.firmKey, email: c.email, until: c.until };
   }
-  /** A code taken but not used because the provider could not answer (break m1): the person may try it again. */
-  giveBack(code: string, c: { firmKey: string; email: string; until: number }) { this.codes.set(code, c); }
 }
 
 export class LocalIdentityAdmin implements IdentityAdminPort {
   readonly via = "local" as const;
   private readonly users = new Map<string, string>();               // subject → email
   private readonly reset = new Set<string>();                       // staff ids whose second step was reset
+  private readonly pending = new Set<string>();                     // subjects with no password yet (FORCE_CHANGE_PASSWORD)
+  private readonly passwords = new Map<string, string>();           // email → the password set at the callback (this process only)
   private readonly codes: OneTimeCodes;
   /** Sign-outs the stand-in received (the provider's refresh tokens end; our revocation row ends the access token). */
   readonly signedOut: string[] = [];
@@ -68,8 +87,19 @@ export class LocalIdentityAdmin implements IdentityAdminPort {
     if (had) return { subject: had[0] };
     const subject = `local-${randomUUID()}`;
     this.users.set(subject, email);
+    this.pending.add(subject);
     return { subject };
   }
+  private subjectOf(u: ProviderUser) { const e = u.email.toLowerCase(); return u.subject && this.users.get(u.subject)?.toLowerCase() === e ? u.subject : [...this.users].find(([, x]) => x.toLowerCase() === e)?.[0] ?? null; }
+  async setFirstPassword(u: ProviderUser, password: string) {
+    const sub = this.subjectOf(u);
+    if (!sub || !this.pending.has(sub)) return refusedCode();
+    if (passwordBreaksRule(password)) return passwordRule();
+    this.pending.delete(sub); this.passwords.set(this.users.get(sub)!.toLowerCase(), password);
+  }
+  async passwordState(u: ProviderUser) { const sub = this.subjectOf(u); return { email: sub ? this.users.get(sub)!.toLowerCase() : null, pending: !!sub && this.pending.has(sub) }; }
+  /** The password a person set at the callback, for the local sign-in stand-in (sign-in.ts LocalSignIn). */
+  passwordOf(email: string) { return this.passwords.get(email.toLowerCase()); }
   async handOff(firmKey: string, email: string) { return this.codes.issue(firmKey, email); }
   /** The stand-in signs in with the second step done (PF-4's rule), so a person is set up unless their step was reset. */
   async twoStep(u: ProviderUser): Promise<TwoStep> { return { method: this.reset.has(u.staffId) ? null : "TOTP" }; }
@@ -89,6 +119,8 @@ export type CognitoAdminOptions = {
   credentials?: CognitoIdentityProviderClientConfig["credentials"];
   /** One port call's whole time with Cognito, every request and retry together (default COGNITO_DEADLINE_MS). */
   deadlineMs?: number;
+  /** PF-4bs part 4: the box that seals set-password codes (null or absent: handOff answers 503 SIGN_IN_NOT_SET_UP). */
+  box?: SecretBoxPort | null;
 };
 const POOL_ID = /^ca-central-1_[0-9A-Za-z]+$/;
 const SUB = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -118,9 +150,9 @@ class Gate {
 const KNOWN_ERRORS = new Set(["TooManyRequestsException", "LimitExceededException", "AccessDeniedException", "NotAuthorizedException", "ResourceNotFoundException",
   "UnrecognizedClientException", "CredentialsProviderError", "InvalidParameterException", "InternalErrorException", "UserNotFoundException", "UsernameExistsException",
   "InvalidSignatureException", "ExpiredTokenException", "TimeoutError", "AbortError", "RequestTimeout", "UnknownError", "InvalidUserPoolConfigurationException",
-  "UserNotConfirmedException", "CredentialsError"]);
+  "UserNotConfirmedException", "CredentialsError", "InvalidPasswordException"]);
 const NOT_SET_UP_ERRORS = new Set(["AccessDeniedException", "NotAuthorizedException", "ResourceNotFoundException", "UnrecognizedClientException", "CredentialsProviderError", "CredentialsError", "InvalidSignatureException", "ExpiredTokenException", "InvalidUserPoolConfigurationException"]);
-type Found = { sub: string; email: string; enabled: boolean };
+type Found = { sub: string; email: string; enabled: boolean; status: string };
 
 /**
  * PF-4bc: the port on Amazon Cognito's admin API (the staff pool; email is the username, `signInAliases: { email: true }`).
@@ -136,8 +168,9 @@ type Found = { sub: string; email: string; enabled: boolean };
  * authenticator app off, and passkey MFA off for a person with a passkey ("When activated, ... passkey sign-in is
  * available when MFA is required"; the passkey itself stays: deleting one needs the person's own token). The pool
  * requires two-step sign-in, so the next sign-in asks them to set it up again. signOutEverywhere: AdminUserGlobalSignOut.
- * handOff/redeem: the same one-time code as the stand-in (the pool client has no hosted page, `disableOAuth: true`);
- * redeem asks Cognito that the person is there and enabled, and gives the code back when Cognito cannot answer.
+ * handOff/redeem (PF-4bs part 4): a code sealed by the secret box, 60 minutes (the pool client has no hosted page,
+ * `disableOAuth: true`); redeem asks Cognito that the person is there and enabled and uses nothing up. setFirstPassword
+ * and passwordState: AdminGetUser's UserStatus, then AdminSetUserPassword (the callback's one-use proof, concept r3 §3).
  * Every provider error becomes the port's own problem with our words and a code; the SDK's text is never passed on or
  * logged; a log line names the call and a known error's name only. One call's whole time with Cognito: 3 s.
  */
@@ -145,7 +178,8 @@ export class CognitoIdentityAdmin implements IdentityAdminPort {
   readonly via = "cognito" as const;
   private readonly client: CognitoSend | null;
   private readonly poolId: string;
-  private readonly codes: OneTimeCodes;
+  private readonly box: SecretBoxPort | null;
+  private readonly now: () => number;
   private readonly notReady: string | null;
   private readonly deadlineMs: number;
   private readonly reads = new Gate(READS_AT_ONCE);
@@ -159,7 +193,8 @@ export class CognitoIdentityAdmin implements IdentityAdminPort {
       ...(o.credentials ? { credentials: o.credentials } : {}),
       requestHandler: o.requestHandler ?? { requestTimeout: this.deadlineMs, connectionTimeout: 1_000 },
     });
-    this.codes = new OneTimeCodes(o.now ?? Date.now);
+    this.box = o.box ?? null;
+    this.now = o.now ?? Date.now;
   }
 
   private ready(): CognitoSend { return this.client ?? problem(503, "Not set up", this.notReady!, { code: NOT_SET_UP }); }
@@ -182,7 +217,7 @@ export class CognitoIdentityAdmin implements IdentityAdminPort {
     try {
       const u = await this.call("AdminGetUser", signal, (c, o) => c.send(new AdminGetUserCommand({ UserPoolId: this.poolId, Username: username }), o), ["UserNotFoundException"]);
       const email = u.UserAttributes?.find((a) => a.Name === "email")?.Value;
-      return { sub: subjectOf(u.UserAttributes), email: typeof email === "string" ? email.toLowerCase() : "", enabled: u.Enabled !== false };
+      return { sub: subjectOf(u.UserAttributes), email: typeof email === "string" ? email.toLowerCase() : "", enabled: u.Enabled !== false, status: typeof u.UserStatus === "string" ? u.UserStatus : "" };
     } catch (e) { if (e instanceof ProviderSaid) return null; throw e; }
   }
   /** The person as Cognito has them, matched by our `sub` and the email (break M2); null: Cognito has nobody for them. */
@@ -214,7 +249,14 @@ export class CognitoIdentityAdmin implements IdentityAdminPort {
       }
     });
   }
-  async handOff(firmKey: string, email: string) { this.ready(); return this.codes.issue(firmKey, email); }
+  /** PF-4bs part 4 (concept r3 §3): the code is sealed by the secret box (firm key, email, expiry 60 minutes, a nonce), so
+   *  it works on either task and by email; nothing is kept here. */
+  async handOff(firmKey: string, email: string): Promise<HandOff> {
+    this.ready();
+    if (!this.box) return problem(503, "Not set up", "Staff sign-in is not set up on this server yet (no sealing key).", { code: NOT_SET_UP });
+    const code = this.box.seal(CODE_OWNER, JSON.stringify({ f: firmKey, e: email.toLowerCase(), x: this.now() + SET_PASSWORD_CODE_MS, n: randomBytes(12).toString("base64url") }));
+    return { kind: "set-password", url: `/sign-in/callback#code=${code}` };
+  }
   /** A read for the Team list, a person's panel and My account (review M2: one call per person today). One request in the
    *  usual case: by our `sub` alone, without the email check (a read; a corrupted row can show another person's state,
    *  while reset and sign-out on that row are refused). At most READS_AT_ONCE at a time per server, and the 1.5 s deadline
@@ -256,14 +298,39 @@ export class CognitoIdentityAdmin implements IdentityAdminPort {
       await this.call("AdminUserGlobalSignOut", signal, (c, o) => c.send(new AdminUserGlobalSignOutCommand({ UserPoolId: this.poolId, Username: who.sub }), o));
     });
   }
+  /** The sealed code opened (tampered, another purpose or past its 60 minutes: 401 SIGN_IN_CODE_REFUSED); Cognito asked
+   *  that the person is there and enabled. Nothing is used up: a Cognito that cannot answer leaves the code working (break m1). */
   async redeem(code: string) {
     this.ready();
-    const taken = this.codes.take(code), who = { firmKey: taken.firmKey, email: taken.email };
-    let found: Found | null;
-    try { found = await this.within((signal) => this.get(who.email, signal)); }
-    catch (e) { this.codes.giveBack(code, taken); throw e; }   // Cognito could not answer: the code still works (break m1)
+    let c: { f?: unknown; e?: unknown; x?: unknown };
+    try { c = JSON.parse(this.box ? this.box.open(CODE_OWNER, code) : "null") ?? {}; } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return refusedCode(); throw e; }
+    if (typeof c.f !== "string" || typeof c.e !== "string" || typeof c.x !== "number" || c.x <= this.now()) return refusedCode();
+    const who = { firmKey: c.f, email: c.e };
+    const found = await this.within((signal) => this.get(who.email, signal));
     if (!found || !found.enabled) return refusedCode();
     return who;
+  }
+  /** PF-4bs part 4: under the caller's advisory lock on the person's `sub`: AdminGetUser (by our `sub`, the email checked,
+   *  break M2) must say FORCE_CHANGE_PASSWORD and enabled, else 401 SIGN_IN_CODE_REFUSED (a replayed or second code finds
+   *  CONFIRMED); then AdminSetUserPassword `Permanent` ("Set to true to set a password that the user can immediately sign in
+   *  with", AdminSetUserPasswordRequest). InvalidPasswordException → 422 PASSWORD_RULE, our words (never Cognito's). */
+  async setFirstPassword(u: ProviderUser, password: string) {
+    if (passwordBreaksRule(password)) { this.ready(); return passwordRule(); }
+    await this.within(async (signal) => {
+      const who = await this.find(u, signal);
+      if (!who || !who.enabled || who.status !== "FORCE_CHANGE_PASSWORD") return refusedCode();
+      try {
+        await this.call("AdminSetUserPassword", signal, (c, o) => c.send(new AdminSetUserPasswordCommand({ UserPoolId: this.poolId, Username: who.sub, Password: password, Permanent: true }), o), ["InvalidPasswordException"]);
+      } catch (e) { if (e instanceof ProviderSaid) return passwordRule(); throw e; }
+    });
+  }
+  /** PF-4bs part 4 (concept N4): the address Cognito holds (by our `sub`, else by email; another `sub` under our email: 409
+   *  SIGN_IN_ACCOUNT_MISMATCH) and whether its status is still FORCE_CHANGE_PASSWORD. */
+  async passwordState(u: ProviderUser) {
+    return this.within(async (signal) => {
+      const who = await this.find(u, signal);
+      return { email: who?.email ?? null, pending: !!who && who.enabled && who.status === "FORCE_CHANGE_PASSWORD" };
+    });
   }
 }
 

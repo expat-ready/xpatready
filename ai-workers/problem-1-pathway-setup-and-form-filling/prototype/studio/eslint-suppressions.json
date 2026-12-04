@@ -3761,6 +3761,11 @@
       "count": 1
     }
   },
+  "tests/check_pf4bs_callback.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 2
+    }
+  },
   "tests/check_pf4c1b_batch.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 8
