@@ -1,0 +1,54 @@
+// platform-staff-invites.prisma — invites for ExpatReady's own staff, the local stand-in's credentials and each staff
+// member's countries (PF-117 part 1, R1.117; SA-7-4, SA-7-5, SA-7-6, SA-7-15, SA-7-23). Owner: Lead B (platform).
+// No table has a firm_id (SA-7-1); each is closed to a session that acts for a firm (policy plat_system_no_firm in the
+// migration 20261204123000_shared__pf117_staff_invites). The staff member is PF-4s's record: checked at insert by a
+// trigger, never a relation (this file adds nothing to platform-system.prisma).
+
+/// One invite link (SA-7-5: single use, valid INVITE_TTL_HOURS). Only the SHA-256 of the link's token is kept, never the
+/// token. An invite is open until it is used, voided by a Resend, or cancelled; at most one is open per person.
+model PlatSystemStaffInvite {
+  id            String    @id @default(uuid()) @db.Uuid
+  /// plat_system_staff.id of the person invited (PF-4s).
+  staffId       String    @map("staff_id") @db.Uuid
+  /// SHA-256 of the link's token, lower-case hex (64 characters).
+  tokenHash     String    @unique @map("token_hash")
+  /// plat_system_staff.id of the Owner who sent it.
+  sentBy        String    @map("sent_by") @db.Uuid
+  /// INVITE (a new person), RESEND (a fresh link) or REACTIVATE (SA-7-23: a fresh invite as a new hire).
+  kind          String
+  sentAt        DateTime  @map("sent_at") @db.Timestamptz
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz
+  /// The password was set through this link; the second step is still to do (the list's "Setup incomplete").
+  passwordSetAt DateTime? @map("password_set_at") @db.Timestamptz
+  /// The password and the second step are both set: the link is used and refused from now on.
+  usedAt        DateTime? @map("used_at") @db.Timestamptz
+  /// A Resend replaced it (SA-7-6).
+  voidedAt      DateTime? @map("voided_at") @db.Timestamptz
+  cancelledAt   DateTime? @map("cancelled_at") @db.Timestamptz
+
+  @@index([staffId, sentAt])
+  @@map("plat_system_staff_invite")
+}
+
+/// The local stand-in's sign-in methods for one staff member (PLATFORM_SYSTEM_IDENTITY=local only; with Cognito the pool
+/// holds them). The password as a scrypt hash with its salt (never the password); when the second step was set up.
+model PlatSystemStaffCredential {
+  staffId         String    @id @map("staff_id") @db.Uuid
+  hash            String
+  salt            String
+  params          String
+  setAt           DateTime  @map("set_at") @db.Timestamptz
+  secondStepSetAt DateTime? @map("second_step_set_at") @db.Timestamptz
+
+  @@map("plat_system_staff_credential")
+}
+
+/// The countries a staff member works on (SA-7-5: the Content publisher's, pre-set to Canada; SA-7-15: the list's filter).
+model PlatSystemStaffCountry {
+  staffId     String @map("staff_id") @db.Uuid
+  /// ISO 3166-1 alpha-2, upper case (CA).
+  countryCode String @map("country_code")
+
+  @@id([staffId, countryCode])
+  @@map("plat_system_staff_country")
+}

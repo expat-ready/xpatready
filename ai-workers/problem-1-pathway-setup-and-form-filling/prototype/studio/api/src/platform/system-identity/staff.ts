@@ -6,9 +6,11 @@
 // actor checked again inside it, so two concurrent changes cannot both pass the Owner floor.
 // The call's one audit line (SA-7-20) is written here, not by the guard: ALLOWED inside the change's transaction with
 // what changed ({ staffId, before, after }), or REFUSED with its code once the transaction is undone. Never both.
-// Pool-side steps (the invite link and email, a fresh second step, destroying a password) wait on the identity admin
-// port; here sessions end at once (sessionsEndedAt), which the guard refuses on the very next call.
-import { HttpException, Inject, Injectable } from "@nestjs/common";
+// PF-117 part 1 (SA-7-5, SA-7-6, SA-7-23): an invite, a Resend and a reactivation send a single-use link on an approved
+// company domain (invites.ts), in the same transaction as the change; a pending invite can be cancelled. Still pool-side
+// (part 2): a fresh second step at Reset MFA and destroying the methods at deactivation; here sessions end at once
+// (sessionsEndedAt), which the guard refuses on the very next call.
+import { HttpException, Inject, Injectable, Optional } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { Db } from "../../core.ts";
@@ -18,6 +20,7 @@ import { forbidden, problem, unauthorized } from "../identity/keys.ts";
 import { REASON_MAX, SYSTEM_ROLES, type SystemStaffContext } from "./keys.ts";
 import { lineText } from "./guard.ts";
 import { SystemIdentity, type SystemAuditLine } from "./service.ts";
+import { StaffInvites } from "./invites.ts";
 
 type Tx = Prisma.TransactionClient;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,7 +31,10 @@ const ROLES = z.array(ROLE).max(6).transform((r) => [...new Set(r)].sort());
 const REASON = z.string().max(REASON_MAX * 4).optional();
 /** A name a person can see: at least one letter or digit once invisible characters go (breaker n1). */
 const NAME = z.string().max(200).transform((v) => lineText(v, 200)).refine((v) => /[\p{L}\p{N}]/u.test(v), "Give a name a person can read.");
-export const InviteBody = strict({ email: z.string().trim().toLowerCase().email().max(320), displayName: NAME, roles: ROLES, reason: REASON });
+const PUBLISHER = "platform-content-publisher";
+/** SA-7-5: the countries a Content publisher works on (ISO 3166-1 alpha-2), pre-set to Canada when none are given. */
+const COUNTRIES = z.array(z.string().regex(/^[A-Za-z]{2}$/, "A two-letter country code, such as CA.").transform((c) => c.toUpperCase())).max(50).transform((c) => [...new Set(c)].sort());
+export const InviteBody = strict({ email: z.string().trim().toLowerCase().email().max(320), displayName: NAME, roles: ROLES, countries: COUNTRIES.optional(), reason: REASON });
 export const RolesBody = strict({ roles: ROLES, reason: REASON });
 export const ReasonBody = strict({ reason: REASON });
 export const ResetMfaBody = strict({ reason: REASON, verified: z.boolean().optional() });
@@ -40,7 +46,10 @@ const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getRespons
 
 @Injectable()
 export class SystemStaffAccess {
-  constructor(@Inject(Db) private readonly db: Db, @Inject(SystemIdentity) private readonly identity: SystemIdentity, @Inject(PlatformClock) private readonly clock: PlatformClock) {}
+  constructor(@Inject(Db) private readonly db: Db, @Inject(SystemIdentity) private readonly identity: SystemIdentity, @Inject(PlatformClock) private readonly clock: PlatformClock,
+    /** PF-117: the invite link (absent: an invite, Resend or reactivation is refused 503, never sent without one). */
+    @Optional() @Inject(StaffInvites) private readonly invites?: StaffInvites) {}
+  private linkOrRefuse(): StaffInvites { return this.invites ?? problem(503, "Not set up", "Staff invites are not set up on this server.", { code: "INVITES_NOT_SET_UP" }); }
 
   /** One change: the lock, the actor again, the change, its ALLOWED line; or, when anything refuses it, one REFUSED line. */
   private async change<T>(actor: SystemStaffContext, line: CallLine, fn: (tx: Tx, now: Date) => Promise<Done<T>>): Promise<T> {
@@ -93,14 +102,46 @@ export class SystemStaffAccess {
     await tx.platSystemStaff.update({ where: { id: staffId }, data: { sessionsEndedAt: now } });
   }
 
-  /** SA-7-4: a new staff member with their roles (the link, email and pool account wait on the identity admin port). */
+  /** SA-7-4, SA-7-5, SA-7-6: a new staff member with their roles and countries, on an approved domain, and their link. */
   invite(actor: SystemStaffContext, line: CallLine, input: unknown) {
-    return this.change(actor, line, async (tx) => {
-      const b = parseInput(InviteBody, input);
+    return this.change(actor, line, async (tx, now) => {
+      const b = parseInput(InviteBody, input), links = this.linkOrRefuse();
       SystemStaffAccess.ownerRole(actor, b.roles.includes(OWNER), line.reason);
+      await links.mustBeApproved(b.email);
       if (await tx.platSystemStaff.findUnique({ where: { email: b.email }, select: { id: true } })) problem(409, "Already a staff member", "Someone already signs in with that work email.", { code: "STAFF_EXISTS" });
+      const countries = b.countries?.length ? b.countries : b.roles.includes(PUBLISHER) ? ["CA"] : [];
       const s = await tx.platSystemStaff.create({ data: { email: b.email, displayName: b.displayName, grants: { create: b.roles.map((roleCode) => ({ roleCode })) } } });
-      return { result: { staffId: s.id, status: s.status, roles: b.roles }, target: { staffId: s.id, before: null, after: { email: b.email, roles: b.roles } } };
+      if (countries.length) await tx.platSystemStaffCountry.createMany({ data: countries.map((countryCode) => ({ staffId: s.id, countryCode })) });
+      const sent = await links.issue(tx, s, actor.staffId, "INVITE", now);
+      return { result: { staffId: s.id, status: "Invited" as const, roles: b.roles, countries, inviteExpiresAt: sent.expiresAt }, target: { staffId: s.id, before: null, after: { email: b.email, roles: b.roles, countries, inviteId: sent.inviteId } } };
+    });
+  }
+
+  /** SA-7-6: Resend issues a fresh link and voids the earlier one (an invited person, not yet set up, not deactivated). */
+  resend(actor: SystemStaffContext, line: CallLine, id: string, input: unknown) {
+    return this.change(actor, line, async (tx, now) => {
+      SystemStaffAccess.knownId(id);
+      parseInput(ReasonBody, input);
+      const links = this.linkOrRefuse(), t = await this.target(tx, id);
+      if (t.status !== "ACTIVE") problem(409, "Not active", "Reactivate this person instead: that sends a fresh invite.", { code: "STAFF_NOT_ACTIVE" });
+      const newest = await tx.platSystemStaffInvite.findFirst({ where: { staffId: t.id }, orderBy: { sentAt: "desc" }, select: { usedAt: true } });
+      if (!newest || newest.usedAt) problem(409, "Already set up", "This person has already set up their sign-in: there is no invite to send again.", { code: "ALREADY_SET_UP" });
+      await links.mustBeApproved(t.email);
+      const sent = await links.issue(tx, t, actor.staffId, "RESEND", now);
+      return { result: { staffId: t.id, status: "Invited" as const, inviteExpiresAt: sent.expiresAt }, target: { staffId: t.id, before: null, after: { inviteId: sent.inviteId, voided: sent.voided } } };
+    });
+  }
+
+  /** SA-7-6: a pending invite is cancelled; its link is refused from now on. */
+  cancelInvite(actor: SystemStaffContext, line: CallLine, id: string, input: unknown) {
+    return this.change(actor, line, async (tx, now) => {
+      SystemStaffAccess.knownId(id);
+      parseInput(ReasonBody, input);
+      const t = await this.target(tx, id);
+      const open = await tx.platSystemStaffInvite.findFirst({ where: { staffId: t.id, usedAt: null, voidedAt: null, cancelledAt: null }, select: { id: true } });
+      if (!open) problem(409, "No pending invite", "This person has no pending invite to cancel.", { code: "NO_PENDING_INVITE" });
+      await tx.platSystemStaffInvite.update({ where: { id: open.id }, data: { cancelledAt: now }, select: { id: true } });
+      return { result: { staffId: t.id, cancelled: true }, target: { staffId: t.id, before: { inviteId: open.id }, after: { cancelledAt: now.toISOString() } } };
     });
   }
 
@@ -134,16 +175,20 @@ export class SystemStaffAccess {
     });
   }
 
-  /** SA-7-23: active again (sessions from before stay ended; the fresh invite waits on the identity admin port). */
+  /** SA-7-23: active again as a new hire: the domain checked again, the stand-in's old password and second step gone, and a
+   *  fresh invite sent (sessions from before stay ended; the person signs in after setting up through the new link). */
   reactivate(actor: SystemStaffContext, line: CallLine, id: string, input: unknown) {
-    return this.change(actor, line, async (tx) => {
+    return this.change(actor, line, async (tx, now) => {
       SystemStaffAccess.knownId(id);
       parseInput(ReasonBody, input);
       SystemStaffAccess.notSelf(actor, id, "reactivates");
-      const t = await this.target(tx, id);
+      const links = this.linkOrRefuse(), t = await this.target(tx, id);
       if (t.status === "ACTIVE") problem(409, "Already active", "This person is already active.", { code: "ALREADY_ACTIVE" });
+      await links.mustBeApproved(t.email);
       await tx.platSystemStaff.update({ where: { id: t.id }, data: { status: "ACTIVE" } });
-      return { result: { staffId: t.id, status: "ACTIVE" as const }, target: { staffId: t.id, before: { status: t.status }, after: { status: "ACTIVE" } } };
+      const cleared = await tx.platSystemStaffCredential.deleteMany({ where: { staffId: t.id } });
+      const sent = await links.issue(tx, t, actor.staffId, "REACTIVATE", now);
+      return { result: { staffId: t.id, status: "Invited" as const, inviteExpiresAt: sent.expiresAt }, target: { staffId: t.id, before: { status: t.status }, after: { status: "ACTIVE", inviteId: sent.inviteId, oldMethodsCleared: cleared.count > 0 } } };
     });
   }
 

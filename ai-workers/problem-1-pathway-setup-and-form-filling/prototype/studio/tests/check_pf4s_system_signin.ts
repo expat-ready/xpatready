@@ -71,6 +71,10 @@ const { SYSTEM_IDENTITY_PORT, SystemIdentity, systemIdentityPortFromConfig } = a
 const { SystemGuard, SystemPlaneWall, assertSystemRoutesDeclared } = await import("../api/src/platform/system-identity/guard.ts");
 const { SystemIdentityController, SystemStaffController } = await import("../api/src/platform/system-identity/routes.ts");
 const { SystemStaffAccess } = await import("../api/src/platform/system-identity/staff.ts");
+// PF-117 part 1: an invite and a reactivation send a link on an approved domain (a fake mail; the registry's domains).
+const { STAFF_INVITE_CONFIG, STAFF_INVITE_MAIL, StaffInvites } = await import("../api/src/platform/system-identity/invites.ts");
+const { PlatformSettingService } = await import("../api/src/platform/platform-settings/service.ts");
+const { fakeMail } = await import("../ports/mail.ts");
 const { lineText } = await import("../api/src/platform/system-identity/guard.ts");
 const { AnySystemStaff, SystemKeys, SystemReason, SYSTEM_ACCESS, SYSTEM_ROLES } = await import("../api/src/platform/system-identity/keys.ts");
 const feature = (await import("../api/src/features/platform-system-identity.ts")).default;
@@ -110,7 +114,8 @@ const issued = (staffId: string, secondStep: boolean) => systemLocal.issue(staff
 
 async function makeApp(o: { systemPort?: unknown; extra?: unknown[]; identity?: unknown } = {}) {
   const providers = [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: firmLocal }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
-    { provide: SYSTEM_IDENTITY_PORT, useValue: o.systemPort ?? systemLocal }, o.identity ? { provide: SystemIdentity, useClass: o.identity } : SystemIdentity, SystemStaffAccess, SystemPlaneWall, SystemGuard, { provide: APP_GUARD, useExisting: SystemGuard }];
+    { provide: SYSTEM_IDENTITY_PORT, useValue: o.systemPort ?? systemLocal }, o.identity ? { provide: SystemIdentity, useClass: o.identity } : SystemIdentity, SystemStaffAccess, SystemPlaneWall,
+    StaffInvites, PlatformSettingService, { provide: STAFF_INVITE_MAIL, useValue: fakeMail() }, { provide: STAFF_INVITE_CONFIG, useValue: { ttlHours: 72, appUrl: "http://studio.example", scrypt: { N: 1024, r: 8, p: 1, keyLen: 64, saltLen: 16 } } }, SystemGuard, { provide: APP_GUARD, useExisting: SystemGuard }];
   @Module({ controllers: [ProbeController, FirmProbeController, PlatformIdentityController, SystemIdentityController, SystemStaffController, TestSystemController, ...(o.extra ?? [])] as never[], providers: providers as never[] }) class TestApp {}
   const app = await NestFactory.create(TestApp, { logger: false });
   app.use(requestMiddleware());   // PF-23's request scope (main.ts observe): the request id an audit line carries
@@ -121,6 +126,8 @@ async function makeApp(o: { systemPort?: unknown; extra?: unknown[]; identity?: 
 const apps: { close(): Promise<void> }[] = [];
 try {
   await seedSampleFirms(db);
+  // PF-117: this check's staff work at expatready.example (Sample), so that domain is approved (a version of PF-115's setting).
+  sql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, reason) values (gen_random_uuid(), 'staff.approved_email_domains', 2, '["expatready.com", "expatready.example"]', 'seed:pf4s-check', 'pf4s check', 'the check''s Sample domain')`.replace("seed:pf4s-check", "staff:pf4s-check"));
   const firmStaff = (await db.platformStaff.findFirstOrThrow({ where: { actorId: "user-R" } })).id;
   const firmId = (await db.platformFirm.findUniqueOrThrow({ where: { key: "sample-firm" } })).id;
   // Our own staff for this check (Sample names; the first real Platform Owner is part 2's invite).

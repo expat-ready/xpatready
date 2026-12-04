@@ -1,14 +1,17 @@
 // PF-4s part 1 routes: our own staff's sign-in door (the local stand-in only) and who-am-I. Each declares its access
 // (keys.ts); the system guard does the rest. Part 2: staff access (SA-7-4 to SA-7-31; staff.ts), each a step-up change.
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Req } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Param, Optional, Post, Put, Query, Req } from "@nestjs/common";
 import { AnySystemStaff, SystemChange, SystemKeys, SystemReason, SystemSignIn, SystemStepUp, systemStaffOf, type SystemStaffContext } from "./keys.ts";
 import { SystemIdentity } from "./service.ts";
 import { ReasonBody, ResetMfaBody, SystemStaffAccess, type CallLine } from "./staff.ts";
+import { StaffInvites } from "./invites.ts";
+import { problem } from "../identity/keys.ts";
 import { NoFirmData } from "../audit/access/declare.ts";
 
 type R = { systemStaff?: SystemStaffContext; systemLine?: CallLine; headers: Record<string, string | string[] | undefined> };
 const lineOf = (r: R): CallLine => { if (!r.systemLine) throw new Error("PF-4s: a change route without its guard line"); return r.systemLine; };
-const MANAGE = "system/platform-user:manage", REMOVE = "system/platform-user:remove";
+const MANAGE = "system/platform-user:manage", REMOVE = "system/platform-user:remove", LIST = "system/platform-user:list";
+const deviceOf = (r: R) => { const ua = r.headers["user-agent"]; return typeof ua === "string" && ua.trim() ? ua.trim().slice(0, 300) : null; };
 
 @Controller("api/system")
 export class SystemIdentityController {
@@ -25,7 +28,11 @@ export class SystemIdentityController {
 
 @Controller("api/system/staff")
 export class SystemStaffController {
-  constructor(@Inject(SystemStaffAccess) private readonly s: SystemStaffAccess) {}
+  constructor(@Inject(SystemStaffAccess) private readonly s: SystemStaffAccess, @Optional() @Inject(StaffInvites) private readonly links?: StaffInvites) {}
+
+  /** PF-117 (SA-7-15): the staff list, filtered by status, role and country; ?showDeactivated=true shows Deactivated. */
+  @Get() @SystemKeys(LIST) @NoFirmData("our own staff\'s access")
+  list(@Query() q: unknown) { return (this.links ?? problem(503, "Not set up", "The staff list is not set up on this server.", { code: "INVITES_NOT_SET_UP" })).list(q); }
 
   @Post() @SystemKeys(MANAGE) @SystemStepUp() @SystemChange() @NoFirmData("our own staff\'s access")
   invite(@Req() r: R, @Body() b: unknown) { return this.s.invite(systemStaffOf(r), lineOf(r), b); }
@@ -42,6 +49,27 @@ export class SystemStaffController {
   @Post(":id/end-sessions") @HttpCode(200) @SystemKeys(REMOVE) @SystemStepUp() @SystemChange() @NoFirmData("our own staff\'s access")
   endSessions(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.s.endAllSessions(systemStaffOf(r), lineOf(r), id, b); }
 
+  /** PF-117 (SA-7-6): a fresh link; the earlier one is voided. */
+  @Post(":id/resend-invite") @HttpCode(200) @SystemKeys(MANAGE) @SystemStepUp() @SystemChange() @NoFirmData("our own staff\'s access")
+  resend(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.s.resend(systemStaffOf(r), lineOf(r), id, b); }
+
+  /** PF-117 (SA-7-6): the pending invite cancelled. */
+  @Post(":id/cancel-invite") @HttpCode(200) @SystemKeys(MANAGE) @SystemStepUp() @SystemChange() @NoFirmData("our own staff\'s access")
+  cancelInvite(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.s.cancelInvite(systemStaffOf(r), lineOf(r), id, b); }
+
   @Post(":id/reset-mfa") @HttpCode(200) @SystemKeys(MANAGE) @SystemStepUp() @SystemReason(ResetMfaBody) @SystemChange() @NoFirmData("our own staff\'s access")
   resetMfa(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.s.resetMfa(systemStaffOf(r), lineOf(r), id, b); }
+}
+
+/** PF-117 (SA-7-5): the invite link's own door, before any session: what the link is for, and setting the password and
+ *  the second step. The token travels in the body, never the path (paths reach logs). */
+@Controller("api/system/invites")
+export class SystemInviteController {
+  constructor(@Inject(StaffInvites) private readonly links: StaffInvites) {}
+
+  @Post("look") @HttpCode(200) @SystemSignIn("the invite link: there is no session yet")
+  look(@Body() b: unknown) { return this.links.look(b); }
+
+  @Post("accept") @HttpCode(200) @SystemSignIn("the invite link: there is no session yet")
+  accept(@Req() r: R, @Body() b: unknown) { return this.links.accept(b, { device: deviceOf(r) }); }
 }
