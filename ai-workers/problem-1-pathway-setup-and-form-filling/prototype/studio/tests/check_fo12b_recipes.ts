@@ -183,6 +183,10 @@ try {
       && count("audit_event", `action = 'automation.step.skipped' and entity_key = '${cRun.steps[0].id}'`) === 1, { c: cRun.steps.map((s) => s.state), cc: ccRun.steps.map((s) => s.state) });
   const enrolled = await svc.ofRecord(R, "lead", coldWithConsent.id);
   ok("FO-12b pass (AG-2-94 \"Enrolled in\"): the lead's read lists the person's going-cold run with each step's state", enrolled.enrolledIn.some((r) => r.recipeKey === RECIPE.GOING_COLD && r.state === "RUNNING" && r.steps[0].state === "SUCCESS"), enrolled.enrolledIn);
+  // Once per mark (AG-2-39 "starts once"): the run ended while the lead is still cold → the next scan starts nothing.
+  await tx((t) => auto.endRuns(t, A, [cRun.id], "unsubscribed"));
+  const afterEnd = await svc.scanGoingCold(A);
+  ok("FO-12b G fail (AG-2-39 \"the recipe starts once per mark\"): its run ended, the lead still cold, the next scan starts no second run for the same mark", afterEnd.started === 0 && (await runs(cold.person.id, RECIPE.GOING_COLD)).length === 1, afterEnd);
 
   // ------------------------------------------------------------------------------------------- S a step switched off (AG-2-31 rule 2)
   const edited = await svc.editStep(R, RECIPE.GOING_COLD, 2, { mode: "OFF" });
