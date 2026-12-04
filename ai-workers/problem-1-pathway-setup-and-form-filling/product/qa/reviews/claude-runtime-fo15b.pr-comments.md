@@ -39,3 +39,19 @@ Reviewer: Approve 2ec928702e73559c199182dbfcdaa8b5a03075b1
 ```
 Hand-over: CI was red on C3.10 (QA-182): the 400 message for a bad fact key said "the canonical answer key" (api/src/front-office/assessment/service.ts:181); it now says "an answer key" (2ec928702e). C3.10's message scan (part 2, run alone without the database): 1 hit before, 0 after; check_fo15b_assessment_api 40/40. Reviewer: Approve 2ec928702e73559c199182dbfcdaa8b5a03075b1 (diff-only round 2 after the fresh reviewer). The commit after it holds only the records (this file, the PR body, review.md's round-2 section), no code. Next step: post comments 6 and 7 on #4932, then the label once CI is green. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
 ```
+
+**Comment 8 (pr-suites part 7, `check_qa808_merged_messages.ts`, from the desk for Lead 18): not reproduced; no code change**
+```
+QA-808 check (check_qa808_merged_messages.ts) on isolated copies, run as its usage line says (isolated.sh q808 4476 start PLATFORM_IDENTITY=local; tsx --tsconfig studio/api/tsconfig.json …):
+- main 3e561a1b57: 13/13 passed, exit 0
+- this PR's head 128c5c8c5d: 13/13 passed, exit 0
+- head merged with main 3e561a1b57 (what CI tests; local merge, not pushed): 3 runs, 13/13 each, exit 0
+In every run: "setup: the second confirmation is stopped (SUPPRESSED) and is filed on a person merged at arrival" PASS, and the merged-away person reads 200 with its own SUPPRESSED id. CI's failure (merged-away person 200 with ids [], the setup row BOUNCED) is the shape of the second booking's confirmation being sent before the first one's bounce suppressed the address, or before the arrival merge filed it: a timing race, as in 683337f605 ("the check waits until the second confirmation is stopped and its person merged (race in merge batch #4540's first try)"). This PR changes no file under platform/messages, booking, the arrival merge or people (git diff --stat origin/main...HEAD on those paths: empty); its prospects.ts change runs only on a win, its eraser change only in a claimed erasure. Question for the tech lead: re-run pr-suites part 7 alone (no code cause); if it fails again, I recommend a qa row on QA-808's wait (the check waits for SUPPRESSED, not for the bounce's suppression before booking twice), with the run link.
+```
+
+**Reviewer line:** none new. No code changed after `Reviewer: Approve 2ec928702e73559c199182dbfcdaa8b5a03075b1`; the commits after it are records only. A diff-only review of records would be the fresh count's third round, which needs the Lead's `Lead allows round 3:` line (REVIEW.md §6), so none was run.
+
+**Comment 9 (Hand-over)**
+```
+Hand-over: pr-suites part 7's QA-808 failure does not reproduce: main, this head and head+main (3 runs) each pass 13/13 on isolated copies; this PR touches no message, booking or merge file. No code change; Reviewer: Approve 2ec928702e73559c199182dbfcdaa8b5a03075b1 still names the last code commit (the commits after it are records only). Next step: re-run part 7 alone; if it is red again, the run link goes to qa for QA-808's wait. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
+```
