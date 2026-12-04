@@ -38,6 +38,8 @@ Title: screens: R1.113 — PF-113 part 2: console "Maintenance is ON" band and M
 
 **Round 3 (allowed by Lead 15, diff since b52ea6506f):** reviewer **Approve f276a810cf27a5472b719e33a8add47e112402f2** (0 Important; the hung-check case re-run 26/26 on its own copy).
 
+**Merge-queue batch failure (dequeued by Lead 19, 4 Dec 20:5x IST):** every batch holding this PR failed shard 15. `check_screen01_browser.cjs` found two `[aria-live="polite"]` elements (strict mode) because the gate kept a permanent `role="status" aria-live="polite"` line (`data-mm-said`) on every page. Fixed in 2cba2fe0ff: the line is drawn only after a return, its words are set on the next frame so they are announced, and it is removed after 7 s (Sample). Two new browser cases: the gate adds no live region while off, and the line leaves after saying "back". On the isolated copies: `check_screen01_browser.cjs` **116/116** (exit 0); `check_pf113_maintenance_browser.ts` **31/31** (exit 0). `typecheck.mjs` PASS; ESLint clean. The "Batch failures covered:" line (P-731) needs a green full run on this head; after the limit, the review for this head is a fresh reviewer's whole-head review (REVIEW.md §6), which also covers 160d7711b5 (the Copilot fixes).
+
 **Lead 15's answers (comment on this PR):** (1) j_113: qa writes it; no "Completes:" line here; R1.113 completes with qa's j_113 PR after #4886 and this merge. (2) `contract.ts` outside the Touch list: accepted. (3) Docs sources unreachable from the cloud: noted, no change. (4) Minors m3, m5 and R3-m1: follow-ups, not this PR.
 
 **Questions** (answered by Lead 15 above; kept for the record)
