@@ -47,6 +47,8 @@ const LINKS: { t: string; c: string; at: string | null; kind?: string }[] = [
   { t: "auto_run", c: "subject_id", at: "started_at", kind: "subject_kind = 'FO_PERSON'" },
   // FO-14 (review I1 on #3701): a "Tell the client" message (a NOT_SENT one writes no outbox row) and a portal event.
   { t: "fo_client_update", c: "person_id", at: "created_at" }, { t: "fo_portal_activity_event", c: "person_id", at: "at" },
+  // FO-15a (breaker F5): the person's assessment answers and frozen assessments (their keys RESTRICT the person's delete).
+  { t: "fo_assessment_fact", c: "person_id", at: "set_at" }, { t: "fo_assessment", c: "person_id", at: "created_at" },
   // plat_data_request: not readable by the app's role (the privacy module's own).
   { t: "fo_arrival_receipt", c: "person_id", at: null }, { t: "fo_company_contact", c: "person_id", at: null },
   { t: "fo_conflict_check", c: "person_id", at: null }, { t: "fo_identity_check", c: "person_id", at: null },
