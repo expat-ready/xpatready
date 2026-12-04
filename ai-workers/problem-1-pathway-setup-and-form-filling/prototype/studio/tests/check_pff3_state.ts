@@ -6,7 +6,9 @@
 //       CLEAN) and "This file could not be accepted" when quarantined, with state UPLOADED or NOT_ACCEPTED only
 //   ST3 firm B asking firm A's state gives 404, the same answer as a key no file has; firm A's own staff get 200
 //   ST4 a key with no upload record (a file the platform wrote) is 404; a malformed key (a ".." segment, upper case,
-//       none) is 400; no session is 401
+//       none) is 422 naming the key (PF-28); no session is 401
+//   ST7 the query is parsed strictly (PF-28, Lead 18 on #4952): an unknown parameter or a repeated key is 422 naming it,
+//       and nothing is read; the client's door gets the same rule through the service
 //   ST5 the answer carries the key, the state and the words only: never the signature name, size or hash
 //   ST6 behind agent/document:show (review I1): a Billing / Finance-only staff member is refused 403; a Case Officer reads it
 // A scratch database (every migration), a Nest app of PF-4's guard, the walls and the platform-files feature, as xr_app
@@ -124,7 +126,8 @@ try {
   const noRecord = await get(tA, platformKey);
   ok("PF-F3 part 6 ST4 fail: a stored file with no upload record (a file the platform wrote) is 404", noRecord.status === 404 && (await store.get(A, platformKey)) !== null, noRecord);
   const bad = await Promise.all([get(tA, "state-check/../x.pdf"), get(tA, "State-Check/X.pdf"), get(tA, null), get(tA, "")]);
-  ok("PF-F3 part 6 ST4 fail: a malformed key (\"..\", upper case, none, empty) is 400 in words", bad.every((r) => r.status === 400 && typeof r.body?.detail === "string"), bad);
+  ok("PF-F3 part 6 ST4 fail: a malformed key (\"..\", upper case, none, empty) is 422 with fields.key in plain words (PF-28)",
+    bad.every((r) => r.status === 422 && r.body?.code === "INVALID" && typeof (r.body?.fields as Record<string, unknown> | undefined)?.key === "string"), bad);
   const anon = await get(null, keys.CLEAN);
   ok("PF-F3 part 6 ST4 fail: no session is 401 and says nothing of the file", anon.status === 401 && !JSON.stringify(anon.body).includes("Clean"), anon);
   const spaced = await get(tA, ` ${keys.SCANNING} `);
@@ -134,6 +137,20 @@ try {
   ok("PF-F3 part 6 ST5 pass: the answer is the key, the state and the words", JSON.stringify(Object.keys(staff.QUARANTINED!.body ?? {}).sort()) === JSON.stringify(["key", "state", "words"]), staff.QUARANTINED);
   ok("PF-F3 part 6 ST5 fail: never the signature name, size or hash, to staff or client",
     !JSON.stringify(staff).includes("EICAR") && !JSON.stringify(client).includes("EICAR") && !/sha256|sizeBytes|signature/.test(JSON.stringify([staff, client])), { staff, client });
+
+  // ------------------------------------------------------------------------------------------------ ST7 (PF-28)
+  const raw = async (qs: string) => { const r = await fetch(`${base}/api/platform/files/state?${qs}`, { headers: { authorization: `Bearer ${tA}` } }); return { status: r.status, body: await r.json().catch(() => null) as Record<string, unknown> | null }; };
+  const k1 = encodeURIComponent(keys.CLEAN);
+  const unknownParam = await raw(`key=${k1}&firmId=${B}`), repeated = await raw(`key=${k1}&key=${k1}`), bracket = await raw(`key[a]=${k1}`), plain = await raw(`key=${k1}`);
+  const fieldsOf = (r: { body: Record<string, unknown> | null }) => (r.body?.fields ?? {}) as Record<string, string>;
+  ok("PF-F3 part 6 ST7 fail: an unknown query parameter is 422 naming it, and nothing about the file is answered",
+    unknownParam.status === 422 && fieldsOf(unknownParam).firmId === "This field is not allowed here." && !JSON.stringify(unknownParam.body).includes("Clean"), unknownParam);
+  ok("PF-F3 part 6 ST7 fail: a repeated key (?key=a&key=a) and an object key (key[a]=) are 422 naming key",
+    repeated.status === 422 && typeof fieldsOf(repeated).key === "string" && bracket.status === 422 && typeof fieldsOf(bracket).key === "string", { repeated, bracket });
+  ok("PF-F3 part 6 ST7 pass: the one known parameter, once, is read (200)", plain.status === 200 && plain.body?.state === "CLEAN", plain);
+  let serviceStatus: unknown = null;
+  try { await states.of(A, ["state-check/x.pdf"], "client"); } catch (e) { serviceStatus = (e as { getStatus?: () => number }).getStatus?.(); }
+  ok("PF-F3 part 6 ST7 fail: a caller of the service (the client's door) gets the same rule: a key that is not text is 422", serviceStatus === 422, serviceStatus);
 
   // ------------------------------------------------------------------------------------------------ ST6 (review I1)
   const actorWith = (role: string) => sql(`select s.actor_id from platform_staff s join platform_role_grant g on g.staff_id = s.id and g.ended_at is null where s.firm_id = '${A}' and s.status = 'ACTIVE' group by s.actor_id having bool_and(g.role = '${role}') order by s.actor_id limit 1`);

@@ -4,15 +4,17 @@
 // it (Billing / Finance) is refused 403.
 import { Controller, Get, Inject, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
+import { parseInput } from "../../http/input.ts";
 import { PermissionKeys, staffOf, type StaffContext } from "../../identity/keys.ts";
-import { FileStates } from "./state.ts";
+import { FileStates, StateQuery } from "./state.ts";
 
 @Controller("api/platform/files/state")
 export class FileStateController {
   constructor(@Inject(FileStates) private readonly states: FileStates) {}
 
   @Get() @PermissionKeys("agent/document:show")
-  state(@Req() req: Request & { platform?: StaffContext }, @Query("key") key: unknown) {
+  state(@Req() req: Request & { platform?: StaffContext }, @Query() q: Record<string, unknown>) {
+    const { key } = parseInput(StateQuery, q ?? {});   // PF-28 (Lead 18 on #4952): the whole query, strictly; unknown or repeated → 422
     return this.states.of(staffOf(req).firmId, key, "staff");
   }
 }
