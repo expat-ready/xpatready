@@ -2,7 +2,7 @@
 
 current_lead: local_2727d5ad-5272-4f5c-acfa-db93d0076c6a Lead 16 · 4 Dec 12:3x IST (took over from Lead 15 local_0ef04bad, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 12:35 IST: Lead 16 current (Lead 15 handed over, P-446); account switch held. Target P-909: 78 → 89 → 99 → 108 by 7 Dec.
+updated: 2026-12-04 13:17 IST: Lead 16 current (took over 12:35 from Lead 15, P-446); account switch held. Target P-909: 78 → 89 → 99 → 108 by 7 Dec.
 
 
 ## Earlier hand-overs
@@ -30,12 +30,11 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
-🧭 **Lead 16 check 13:1x IST 4 Dec:** Works 76/110 (P-909 target 78-80 end of today). #3686 dequeued by Lead 16 (its DW9 caused 4 of the 6 failed batches; lane cherry-picks 5e21b8c9bc, then #4907 closes). C6.4 is not a flaky test: #4841 causes it (red in both of its batches); its lane was told on the PR, and the founder's hand merge waits for that. No 13:00 tools PR: the four suites named for quarantine did not fail in today's batches (notes: lead16-2026-12-04-1245-batch-failures.md). #4880 is in the queue at d395e3dc90 (all green). #4815: the desk was asked to mark it ready. Switch still held: delete the Lead check when the desk says he switches. Owed: a standby (at his next typed turn), nightly restore-drill red (run 47197678842), cycle-plan.json for 4 Dec, 11 stale PRs, lanes for R1.3 R1.34 R1.36 R1.58 R1.60.
+🧭 **Lead 16 first check 13:1x IST 4 Dec: `history/STATE-2026-12-04-1316-lead16-first-check.md` (also the 2 Dec nightly-red line).**
 🤝 **Lead 15 → Lead 16, 4 Dec 12:3x IST (P-446): read `history/STATE-2026-12-04-1235-lead15-to-lead16.md` first.**
 🔁🔴 **Switch 4 Dec ~11:30 IST (Lead 15): read `history/STATE-2026-12-04-1015-lead15-switch-handover.md` and `design/plan-even-108-2026-12-04.md` first (P-909: 18 chain lanes on the new account, desk starts them; pipeline tools PR in the 13:00-14:00 window).**
 Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owed, Lead 4→5 and 3→next hand-overs, Lead 6 12:2x), the A577 line and the Lead 7 PR-opener line (#4751) word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
 🔴 **Code Review ON REQUEST ONLY (founder via desk 13:10 IST; setting "Manual · Quick"; balance US$1.46): no `@claude review`; a policy PR (approvals.yml, founder merges) drops claude/code_review from every rule; till then old risky paths stay blocked, the desk re-runs the approval check after. New gate: ci + pr-suites, the lane's own reviewer/breaker or /code-review BEFORE ready, Copilot as independent reader; every brief: read and answer Copilot's findings. Paid review only for a named PR, reason to the desk first. One week: tell the desk each qa fault an independent reader should have caught.**
-🔴 **Nightly red (2 Dec, run 46923983014, restore-drill): drill step 4d fails on purpose now AUD-1c's verifier is on main; wiring it given to the AUD-1c lane in #4760 (13:3x). #4739 I1/I2 handed to the R1.61 lane (after #4722 green); FO-7s3b lane stopped.**
 🧭 Lead 7 check 13:2x line word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
 🤝 **Hand-overs Lead 10→12→13 and Lead 12 morning lines: pointers in `history/STATE-2026-12-04-0716-lead13-check-line.md`.** 🤝 **Lead 13→14 08:3x 4 Dec: `history/STATE-2026-12-04-0838-lead13-handover.md`.** 🤝 **Lead 14→15 09:3x 4 Dec: `history/STATE-2026-12-04-0935-lead14-handover.md`.** 🧭🔴 **Lead 14 running (plan to 90 on 7 Dec, decisions, in flight, owed; context past 200k and no standby): `history/STATE-2026-12-04-0930-lead14-running.md`.** 🧭 **Lead 13 07:1x 4 Dec (desk now local_35ed2bcd (08:30); push guard now #4865; #4864/#4855 in batches): word for word in `history/STATE-2026-12-04-0716-lead13-check-line.md`.**
 🔁🔴 **A520 manual sweep (every check, still in force): word for word in `history/STATE-2026-12-02-1515-lead1-A520-sweep-line.md`.**
