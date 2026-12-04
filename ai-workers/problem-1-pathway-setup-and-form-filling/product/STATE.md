@@ -2,7 +2,7 @@
 
 current_lead: local_2727d5ad-5272-4f5c-acfa-db93d0076c6a Lead 16 · 4 Dec 12:3x IST (took over from Lead 15 local_0ef04bad, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 13:17 IST: Lead 16 current (took over 12:35 from Lead 15, P-446); account switch held. Target P-909: 78 → 89 → 99 → 108 by 7 Dec.
+updated: 2026-12-04 13:55 IST: account switch now; Lead 16 (old account) ended its check. Target P-909: 78 → 89 → 99 → 108 by 7 Dec.
 
 
 ## Earlier hand-overs
@@ -30,6 +30,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
+🔁🔴 **Switch 13:55 IST 4 Dec (founder "Switching now"): Lead 16 check deleted. New account's Lead: #3686 fix (cherry-pick 5e21b8c9bc), #4837/#4888 merge-main typed by the desk; #4873 needs a fresh lane on claude/sharp-wright-8a7h6f (old lane wants a sign-in); #4841 fixes C6.4 (its cause); #4815 waits for the founder's yes to ready; records PR #4916 labelled.**
 🧭 **Lead 16 first check 13:1x IST 4 Dec: `history/STATE-2026-12-04-1316-lead16-first-check.md` (also the 2 Dec nightly-red line).**
 🤝 **Lead 15 → Lead 16, 4 Dec 12:3x IST (P-446): read `history/STATE-2026-12-04-1235-lead15-to-lead16.md` first.**
 🔁🔴 **Switch 4 Dec ~11:30 IST (Lead 15): read `history/STATE-2026-12-04-1015-lead15-switch-handover.md` and `design/plan-even-108-2026-12-04.md` first (P-909: 18 chain lanes on the new account, desk starts them; pipeline tools PR in the 13:00-14:00 window).**
