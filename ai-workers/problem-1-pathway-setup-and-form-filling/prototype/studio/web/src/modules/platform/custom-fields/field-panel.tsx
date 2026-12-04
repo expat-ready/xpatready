@@ -91,8 +91,7 @@ export function FieldPanel({ open, onClose, field, kind, fields, returnFocus, on
           <fieldset className="flex flex-col gap-2" aria-describedby="cf-choices-note" data-cf-choices>
             <legend className="mb-1 text-xs font-medium text-text">Choices</legend>
             {form.options.map((o, i) => {
-              const was = start.options[i] !== undefined && start.options[i] === o ? o : null;
-              const inUse = was !== null ? current?.optionUse?.[was] ?? 0 : 0;
+              const inUse = start.options.includes(o) ? current?.optionUse?.[o] ?? 0 : 0;   // by its label, not its place (review round 1)
               return (
                 <div key={i} className="flex flex-col gap-1">
                   <div className="flex items-center gap-2">

@@ -51,10 +51,10 @@ function RecordGroup({ record, data, single }: { record: CustomFieldRecord; data
         {data.fields.map((f) => {
           const v = data.values[f.key];
           return (
-            <div key={f.key} className="grid grid-cols-[minmax(8rem,14rem)_1fr] gap-2 py-1.5 text-sm" data-cf-row={f.key}>
+            <div key={f.key} className="grid grid-cols-1 gap-x-2 gap-y-0.5 py-1.5 text-sm sm:grid-cols-[minmax(8rem,14rem)_1fr]" data-cf-row={f.key}>
               <dt className="text-text-muted [overflow-wrap:anywhere]">{f.label}</dt>
               <dd className={`min-w-0 [overflow-wrap:anywhere] ${f.type === "LONG_TEXT" ? "whitespace-pre-wrap" : ""}`} data-cf-value={f.key}>
-                {v !== undefined ? valueText(f.type, v) : f.required && missing.has(f.key) ? <Pill tone="warn"><span data-cf-required-missing>{REQUIRED_MARK}</span></Pill> : <span className="text-text-muted">Not filled in</span>}
+                {v !== undefined ? valueText(f.type, v) : f.required && missing.has(f.key) ? <Pill tone="warn" className="whitespace-normal"><span data-cf-required-missing>{REQUIRED_MARK}</span></Pill> : <span className="text-text-muted">Not filled in</span>}
               </dd>
             </div>
           );
@@ -108,7 +108,18 @@ function EditPanel({ open, onClose, record, data, returnFocus, onSaved }: { open
           setBase(now); setStale(notes); setProblem(x.problem.code === "STALE_VERSION" ? null : x.message);
           qc.setQueryData(queryKey(record, token), now);
         } else setProblem(x.message);
-      } else if (x instanceof StaffApiError) { setErrors(x.problem.fields ?? {}); setProblem(x.message); }
+      } else if (x instanceof StaffApiError) {
+        // A field archived meanwhile (break m1): read the record again, so the field leaves the panel and what is left can save.
+        const gone = x.status === 422 ? Object.keys(x.problem.fields ?? {}).filter((k) => fields.some((f) => f.key === k)) : [];
+        const now = gone.length ? await staffApi(path(record)).then((r) => RecordValues.parse(r)).catch(() => null) : null;
+        const left = now ? gone.filter((k) => !now.fields.some((f) => f.key === k)) : [];
+        if (now && left.length) {
+          const mine = new Set(fields.filter(changed).map((f) => f.key));
+          setDrafts((d) => ({ ...Object.fromEntries(now.fields.map((f) => [f.key, toDraft(f.type, now.values[f.key])])), ...Object.fromEntries(Object.entries(d).filter(([k]) => mine.has(k) && now.fields.some((f) => f.key === k))) }));
+          setBase(now); setErrors({}); qc.setQueryData(queryKey(record, token), now);
+          setProblem(`${left.length === 1 ? "A field was" : `${left.length} fields were`} archived while you edited, so ${left.length === 1 ? "it is" : "they are"} no longer on this record. Your other changes are kept: save again.`);
+        } else { setErrors(x.problem.fields ?? {}); setProblem(x.message); }
+      }
       else setProblem("Not saved. Please try again.");
       focusError();
     } finally { sending.current = false; setBusy(false); }

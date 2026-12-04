@@ -58,6 +58,6 @@ export const routes: ModuleRoute[] = [
   { path: "/platform/templates/:key", element: <TemplatePage /> },   // PF-19s: one template's editor and preview
   { path: "/platform/import", element: <ImportsPage /> },   // PF-10s (R1.35): Import (agent/import:view-report)
   { path: "/platform/import/new", element: <NewImportPage /> },   // PF-10s: New import, step 1 (agent/import:run)
-  { path: "/platform/import/:id", element: <ImportPage /> },
-  { path: "/platform/custom-fields", element: <CustomFieldsPage /> },   // PF-22s part 4 (R1.95): Custom fields (agent/custom-field:manage)   // PF-10s: one import at its step (columns, preview, running, result)
+  { path: "/platform/import/:id", element: <ImportPage /> },   // PF-10s: one import at its step (columns, preview, running, result)
+  { path: "/platform/custom-fields", element: <CustomFieldsPage /> },   // PF-22s part 4 (R1.95): Custom fields (agent/custom-field:manage)
 ];

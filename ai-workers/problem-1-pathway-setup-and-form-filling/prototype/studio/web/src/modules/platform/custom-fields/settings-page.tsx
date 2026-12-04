@@ -30,7 +30,21 @@ function Body() {
   const [problem, setProblem] = React.useState<string | null>(null), [busy, setBusy] = React.useState<string | null>(null);
   const opener = React.useRef<HTMLElement | null>(null), heading = React.useRef<HTMLHeadingElement>(null);
   const back = () => (opener.current?.isConnected ? opener.current : heading.current);
+  // Review round 1 (Important 1): focus never drops to the page. After a move it returns to the moved field's button (the
+  // other arrow when that one is now off), after an archive or un-archive to the heading; buttons stay focusable while a save
+  // runs (aria-disabled, the click ignored) rather than disabled.
+  const focusNext = React.useRef<string[] | null>(null);
+  const [undo, setUndo] = React.useState<FieldDef | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ["pf", "custom-fields"] });
+  React.useEffect(() => {
+    const want = focusNext.current;
+    if (!want || !list.data) return;
+    focusNext.current = null;
+    requestAnimationFrame(() => {
+      const el = want.map((label) => (label === "heading" ? heading.current : document.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]:not([disabled])`))).find((x) => x);
+      (el ?? heading.current)?.focus();
+    });
+  }, [list.data]);
   const header = (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div><h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold outline-none">Custom fields</h1>
@@ -42,14 +56,15 @@ function Body() {
   if (!allowed) return wrap(<Notice tone="info" title="Not available"><span data-cf-refused>{REFUSED}</span></Notice>);
 
   /** One PATCH from the list (order, archive, un-archive); a stale version reads the list again and says so. */
-  const patch = async (f: FieldDef, body: Record<string, unknown>, done: string) => {
-    if (busy) return;
-    setBusy(f.id); setProblem(null);
+  const patch = async (f: FieldDef, body: Record<string, unknown>, done: string, focus: string[] | null = null): Promise<FieldDef | null> => {
+    if (busy) return null;
+    setBusy(f.id); setProblem(null); setUndo(null);
     try {
-      await staffApi(`/platform/custom-fields/${f.id}`, { method: "PATCH", json: { ...body, version: f.version } });
+      const after = FieldDef.parse(await staffApi(`/platform/custom-fields/${f.id}`, { method: "PATCH", json: { ...body, version: f.version } }));
       if (done) toast.push({ tone: "ok", text: done });
+      focusNext.current = focus;
       await refresh();
-      return true;
+      return after;
     } catch (x) {
       if (x instanceof StaffApiError && x.status === 409 && x.problem.code === "FIELD_IN_USE") {
         // The count is read again here, so the confirm names what the server counts now (the staff client drops `count`).
@@ -60,10 +75,12 @@ function Body() {
         setProblem(x instanceof StaffApiError ? x.message : "Not saved. Please try again.");
         if (x instanceof StaffApiError && x.status === 409) await refresh();
       }
-      return false;
+      return null;
     } finally { setBusy(null); }
   };
-  const archive = (f: FieldDef) => { setEditing(null); void patch(f, { archived: true }, `${f.label} archived. Find it under Show archived.`); };
+  // An unused field archives at once, with Undo on the page (concept BR-5; EXPERIENCE §2.8; review round 1, Important 2).
+  const archive = async (f: FieldDef) => { setEditing(null); const a = await patch(f, { archived: true }, "", ["heading"]); if (a) setUndo(a); };
+
 
   const chips = (
     <nav aria-label="Record type" className="flex flex-wrap gap-2" data-cf-kinds>
@@ -80,12 +97,14 @@ function Body() {
       {chips}
       {atLimit ? <Notice tone="warn" title="Limit reached"><span data-cf-limit>{limitLine(kind, l.limit)}</span></Notice> : null}
       {problem ? <Notice tone="danger" title="Not saved"><span role="alert" data-cf-page-problem>{problem}</span></Notice> : null}
+      <div role="status">{undo ? <Notice tone="ok" title={`“${undo.label}” archived`} action={<Button variant="outline" size="sm" aria-busy={!!busy || undefined} onClick={async () => { const u = undo; if (await patch(u, { archived: false }, `${u.label} is back on ${kind.many}.`, [`Edit ${u.label}`])) setUndo(null); }} data-cf-undo>Undo</Button>}>
+        <span data-cf-archived-line>It is hidden from {kind.many} and filters. Find it under Show archived.</span></Notice> : null}</div>
       {!active.length ? <p data-cf-empty className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-text-muted">{emptyLine(kind)}</p> : (
         <Table label={`${kind.label}: custom fields`} head={["Order", "Field", "Type", "Required", "Used on", <span key="e" className="sr-only">Edit</span>]} headClass={[undefined, undefined, "hidden sm:table-cell", "hidden sm:table-cell", "hidden md:table-cell"]}>
           {active.map((f, i) => <tr key={f.id} data-cf-row={f.label}>
             <td className="whitespace-nowrap">
-              <Button variant="ghost" size="sm" disabled={i === 0 || !!busy} aria-label={`Move up: ${f.label}`} onClick={() => void patch(f, { position: i - 1 }, "")} data-cf-up>↑</Button>
-              <Button variant="ghost" size="sm" disabled={i === active.length - 1 || !!busy} aria-label={`Move down: ${f.label}`} onClick={() => void patch(f, { position: i + 1 }, "")} data-cf-down>↓</Button>
+              <Button variant="ghost" size="sm" disabled={i === 0} aria-disabled={!!busy || undefined} title="Move up" aria-label={`Move up: ${f.label}`} onClick={() => void patch(f, { position: i - 1 }, "", [`Move up: ${f.label}`, `Move down: ${f.label}`])} data-cf-up>↑</Button>
+              <Button variant="ghost" size="sm" disabled={i === active.length - 1} aria-disabled={!!busy || undefined} title="Move down" aria-label={`Move down: ${f.label}`} onClick={() => void patch(f, { position: i + 1 }, "", [`Move down: ${f.label}`, `Move up: ${f.label}`])} data-cf-down>↓</Button>
             </td>
             <td className="min-w-40 font-medium [overflow-wrap:anywhere]">{f.label}
               {f.helpText ? <span className="block text-xs font-normal text-text-muted">{f.helpText}</span> : null}
@@ -104,16 +123,16 @@ function Body() {
             <Table label={`${kind.label}: archived fields`} head={["Field", "Type", "Kept values", <span key="u" className="sr-only">Un-archive</span>]}>
               {archived.map((f) => <tr key={f.id} data-cf-archived-row={f.label}>
                 <td className="font-medium [overflow-wrap:anywhere]">{f.label}</td><td>{TYPE_WORDS[f.type].name}</td><td>{count(kind, f.valueCount ?? 0)}</td>
-                <td className="text-right"><Button variant="outline" size="sm" disabled={atLimit || !!busy} aria-label={`Un-archive ${f.label}`} onClick={() => void patch(f, { archived: false }, `${f.label} is back on ${kind.many}.`)} data-cf-unarchive>Un-archive</Button></td>
+                <td className="text-right"><Button variant="outline" size="sm" disabled={atLimit} aria-disabled={!!busy || undefined} aria-label={`Un-archive ${f.label}`} onClick={() => void patch(f, { archived: false }, `${f.label} is back on ${kind.many}.`, [`Edit ${f.label}`])} data-cf-unarchive>Un-archive</Button></td>
               </tr>)}
             </Table>
           ) : null}
         </div>
       ) : null}
-      <FieldPanel key={opening} open={editing !== null} onClose={() => setEditing(null)} field={editing === "new" ? null : editing} kind={kind} fields={l.fields} returnFocus={back} onArchive={archive} />
+      <FieldPanel key={opening} open={editing !== null} onClose={() => setEditing(null)} field={editing === "new" ? null : editing} kind={kind} fields={l.fields} returnFocus={back} onArchive={(f) => void archive(f)} />
       <Dialog open={!!confirm} onOpenChange={(o) => { if (!o) setConfirm(null); }} returnFocus={back} title={confirm ? `Archive “${confirm.field.label}”?` : "Archive"}
         footer={<><Button variant="outline" autoFocus onClick={() => setConfirm(null)} data-cf-keep>Keep the field</Button>
-          <Button variant="destructive" busy={!!busy} onClick={async () => { const c = confirm!; await patch(c.field, { archived: true, confirm: true }, `${c.field.label} archived. ${count(kind, c.n)} keep${c.n === 1 ? "s" : ""} the value, hidden.`); setConfirm(null); }} data-cf-archive-confirm>Archive field</Button></>}>
+          <Button variant="destructive" busy={!!busy} onClick={async () => { const c = confirm!; await patch(c.field, { archived: true, confirm: true }, `${c.field.label} archived. ${count(kind, c.n)} keep${c.n === 1 ? "s" : ""} the value, hidden.`, ["heading"]); setConfirm(null); }} data-cf-archive-confirm>Archive field</Button></>}>
         <p className="text-sm" data-cf-archive-count>{confirm ? archiveBody(kind, confirm.n) : null}</p>
       </Dialog>
     </>,

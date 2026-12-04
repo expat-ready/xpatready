@@ -6,7 +6,7 @@
 //   BR-2  choices: none → "Add at least one choice.", one twice → "“Maple Law” is already a choice."; pass: two distinct ones save;
 //   BR-3  the type of an unused field changes; fail: with a value the type is locked with the count, PATCH type → 409 TYPE_FROZEN;
 //   BR-4  a new choice is added to a field in use; fail: the used choice cannot be removed (off, "Used on 1 prospect"), 409;
-//   BR-5  an unused field archives at once; fail: a field in use asks first, the confirm names "1 prospect", Keep changes nothing;
+//   BR-5  an unused field archives at once, with Undo; fail: a field in use asks first, the confirm names "1 prospect", Keep changes nothing;
 //   BR-6  archived: gone from the record panel, value kept; Un-archive shows the value again;
 //   BR-7  at 49 fields Add is on; at 50 it is off with the reason;
 //   BR-8  "2500.50" saves in a Number; fail: "abc" is said at the field as the person leaves it and Save sends nothing;
@@ -14,7 +14,9 @@
 //         marks it "Required, not filled in"; fail (judge): once filled the mark and the warning are gone; and a stale save
 //         (someone saved meanwhile) shows their value under the field ("Now saved: …"), a second Save keeps mine and theirs;
 //   BR-10 an editor sees Edit fields; fail: a Read-only person sees the values and no Edit; another firm's Owner gets 404;
-//   axe-core (WCAG 2.2 A/AA) on Settings, the field panel and the record panel; 1024 and 1440 px with no sideways scroll.
+//   axe-core (WCAG 2.2 A/AA) on Settings, the field panel and the record panel; 375, 1024 and 1440 px with no sideways scroll;
+//   review and break round 1: focus stays on a moved field's arrows; a tiny number never blocks a later save; a field archived
+//   while the panel is open leaves it with words and the rest saves.
 // Sample firms and Sample values only (a run tag in every name). US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1)
 // in product/screens/PF-22s/screenshots/ (git-ignored). Run from prototype/:
 //   zsh studio/tools/isolated.sh pf22s 4482 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_pf22s_custom_fields_browser.ts 4482 xr_studio_pf22s
@@ -256,15 +258,20 @@ try {
 
   // ------------------------------------------------------------------------------- order (Move up / down)
   const orderOf = () => sql(`select string_agg(label, ' > ' order by position) from plat_custom_field where firm_id = '${A}' and entity_kind = 'fo_prospect' and archived_at is null`);
-  await owner.getByRole("button", { name: `Move up: ${NOTE}` }).click(); await settle(owner, 800);
-  ok("PF-22s order: Move up puts Note above Budget (the list and the database)", orderOf() === `${REF} > ${NOTE} > ${BUD}`, orderOf());
+  await owner.getByRole("button", { name: `Move up: ${NOTE}` }).focus(); await owner.keyboard.press("Enter"); await settle(owner, 1200);
+  const focusAfterMove = await owner.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName ?? "");
+  ok("PF-22s order: Move up by keyboard puts Note above Budget (the list and the database) and focus stays on Note's arrows (review round 1 Important 1, break M2)",
+    orderOf() === `${REF} > ${NOTE} > ${BUD}` && /^Move (up|down): Note /.test(focusAfterMove), { order: orderOf(), focusAfterMove });
 
   // ------------------------------------------------------------------------------- BR-5, BR-6: archive and un-archive
   await owner.getByRole("button", { name: `Edit ${NOTE}` }).click();
   await panel(owner).locator("[data-cf-archive]").click();
   await settle(owner, 800);
   const noteArchived = !!sql(`select archived_at from plat_custom_field where firm_id = '${A}' and label = '${NOTE}'`) && await owner.getByRole("dialog").count() === 0;
-  ok("PF-22s BR-5 pass: a field with no value (Note) archives at once, without a confirm", noteArchived);
+  const undoShown = await owner.locator("[data-cf-undo]").isVisible(), focusAfterArchive = await owner.evaluate(() => document.activeElement?.tagName ?? "");
+  ok("PF-22s BR-5 pass: a field with no value (Note) archives at once, without a confirm, says so with Undo, and focus goes to the heading", noteArchived && undoShown && focusAfterArchive === "H1", { undoShown, focusAfterArchive });
+  await owner.locator("[data-cf-undo]").click(); await settle(owner, 1200);
+  ok("PF-22s BR-5 pass (Undo, review round 1 Important 2): Undo brings Note back in its place", !sql(`select archived_at from plat_custom_field where firm_id = '${A}' and label = '${NOTE}'`) && orderOf() === `${REF} > ${NOTE} > ${BUD}` && await owner.locator("[data-cf-undo]").count() === 0, orderOf());
   await owner.getByRole("button", { name: `Edit ${REF}` }).click();
   await panel(owner).locator("[data-cf-archive]").click();
   const conf = owner.getByRole("dialog", { name: `Archive “${REF}”?` });
@@ -300,12 +307,43 @@ try {
   ok("PF-22s BR-7 pass: with 49 company fields Add is on", at49);
   ok("PF-22s BR-7 fail: at 50 Add is off and says \"Your firm has 50 company fields, the most allowed. Archive one to add another.\"", at50 && limitWords === "Your firm has 50 company fields, the most allowed. Archive one to add another.", limitWords);
 
+  // ------------------------------------------------------------------------------- break M1: a tiny number never blocks a later save
+  await openProspect(agent);
+  await agent.locator('[data-cf-group="fo_prospect"] [data-cf-edit]').click();
+  await panel(agent).getByLabel(BUD, { exact: true }).fill("0.0000001");
+  await panel(agent).locator("[data-cf-save]").click(); await agent.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 });
+  await agent.locator('[data-cf-group="fo_prospect"] [data-cf-edit]').click();
+  const tinyBox = await panel(agent).getByLabel(BUD, { exact: true }).inputValue();
+  await panel(agent).getByLabel(NOTE, { exact: true }).fill("Called twice");
+  await panel(agent).locator("[data-cf-save]").click(); await agent.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 });
+  ok("PF-22s break M1: 0.0000001 saved in Budget reads back as 0.0000001 (never 1e-7) and a later save of another field goes through",
+    tinyBox === "0.0000001" && sql(`select value #>> '{}' from plat_custom_value where entity_id = '${ana.id}' and field_id = '${note.body.id}'`) === "Called twice", tinyBox);
+  // ------------------------------------------------------------------------------- break m1: a field archived while the panel is open
+  await agent.locator('[data-cf-group="fo_prospect"] [data-cf-edit]').click();
+  const noteV = await api(tok.R, "GET", `${CF}?kind=fo_prospect`);
+  const noteDef = noteV.body.fields.find((f: { id: string }) => f.id === note.body.id);
+  const arch = await api(tok.R, "PATCH", `${CF}/${note.body.id}`, { archived: true, confirm: true, version: noteDef?.version });
+  await panel(agent).getByLabel(NOTE, { exact: true }).fill("Third call");
+  await panel(agent).getByLabel(BUD, { exact: true }).fill("5");
+  await panel(agent).locator("[data-cf-save]").click(); await settle(agent, 1200);
+  const archWords = await panel(agent).locator("[data-cf-problem]").innerText().catch(() => "");
+  const noteGone = await panel(agent).getByLabel(NOTE, { exact: true }).count() === 0;
+  await panel(agent).locator("[data-cf-save]").click(); await agent.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 });
+  ok("PF-22s break m1: a field archived while the panel is open leaves the panel with words; the person's other change then saves",
+    arch.status === 200 && /archived while you edited/.test(archWords) && noteGone && sql(`select value::text from plat_custom_value where entity_id = '${ana.id}' and field_id = '${bud.body.id}'`) === "5", { arch: arch.status, archWords, noteGone });
+
   // ------------------------------------------------------------------------------- sizes: 1024 px, no sideways scroll
   const small = await pageAs(tok.R, 1024);
   await openSettings(small); const s1 = await noSideways(small); await shot(small, "08-settings-1024");
   await small.goto(`${BASE}/front-office/prospects/${ana.id}`); await small.locator("[data-cf-section]").waitFor(); const s2 = await noSideways(small); const vs = await axe(small); await shot(small, "09-record-1024");
   ok("PF-22s sizes: Settings and the record panel at 1024 px have no sideways scroll and no WCAG violation", s1 && s2 && vs.length === 0, ids(vs));
   await small.context().close();
+  const bo = prospect("Bo");
+  const phone = await pageAs(tok.T, 375);
+  await phone.goto(`${BASE}/front-office/prospects/${bo.id}`); await phone.locator("[data-cf-required-missing]").first().waitFor({ timeout: 15_000 });
+  const s3 = await noSideways(phone); await shot(phone, "10-record-375");
+  ok("PF-22s sizes (break M3): at 375 px the record with a blank required field shows the whole mark and no sideways scroll", s3 && (await phone.locator("[data-cf-required-missing]").first().innerText()) === "Required, not filled in");
+  await phone.context().close();
   ok("PF-22s: no page error in any tab", errs.length === 0, errs);
 } catch (e) {
   failed++; for (const [i, p] of pages.entries()) await shot(p, `zz-stopped-${i}`).catch(() => undefined);

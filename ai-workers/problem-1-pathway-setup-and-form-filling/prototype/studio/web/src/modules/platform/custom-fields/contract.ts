@@ -54,6 +54,7 @@ export function toDraft(type: CustomFieldType, v: Value | undefined): Draft {
   if (v === undefined) return type === "MULTI_SELECT" ? [] : "";
   if (type === "MULTI_SELECT") return Array.isArray(v) ? v : [];
   if (type === "CHECKBOX") return v === true ? "yes" : v === false ? "no" : "";
+  if (typeof v === "number") return v.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 });   // never "1e-7", which the number check refuses (break M1)
   return Array.isArray(v) ? v.join(", ") : String(v);
 }
 /** The control's text as the route takes it (null clears the value). */
