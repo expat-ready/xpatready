@@ -30,6 +30,8 @@ Mutation: the currency filter dropped from trustOthers -> tests/check_fo7s3b_led
 **Checks and results** (isolated copy `rt_pick` on :4771, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
 * `tsx studio/tests/check_fo7s3b_ledger_browser.ts 4771 xr_studio_rt_pick`: 40/40, exit 0.
 * Each mutation above applied alone (the first; the second and third), the copy restarted, the check run, the file put back: exit 1 each.
+* After merging origin/main (head dcc08c8aaece1ef508daacd562774b66cada07fd, clean merge): `check_fo7s3b_ledger_browser.ts` 40/40 exit 0 and `check_fo7s3b_pay_browser.ts` 35/35 exit 0 on a fresh isolated copy `rt_pick` :4771; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = base. `run-suites.sh --changed` selected every suite (a shared read changed): only the touched files' suites were run here; the PR's check runs the rest.
+* Review round 1 on dcc08c8aae: reviewer Approve (0 Important, 3 Nit; `claude-runtime-fo7s3b-pick.review.md`), breaker Approve (0 Blocker/Major, 4 Minor; `claude-runtime-fo7s3b-pick.break-report.md`).
 * `tsc --noEmit -p web`: exit 0; `tsc -p api/tsconfig.check.json`: no error in a changed file (the errors it prints are in older checks, unchanged).
 
 Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md ("deliberate pick", "another payer", FO-7s3b), open PRs (#4857, #4837, #4804: none sends `pick`), main's code (the route takes `pick` since FO-7t part 2; no screen sent it) and qa/BUGS.md; none.
@@ -40,8 +42,6 @@ On the demo: after merge, :4400 › an issued invoice on a case billed to someon
 
 Cost: US$0, no model call; live AI off. Not a Completes line: R1.58 still needs part 2 (#4857) and FO-7m.
 
-Questions: none.
+Questions: one, from the reviewer: taking another *case's* money from this panel (the other half of AG-6-68 r4) is not offered here; please confirm a backlog row holds it. Nits left open (none blocks): the panel keeps a vanished other payer as the choice (pay-from-trust.tsx:54-56; unreachable today, only the case's client can hold money on a case), "Up to CAD 0.00" before a choice, the long-name reason label does not wrap, no test for a whole balance lower than the case amount.
 
 Explainer: another person's trust money can now pay an invoice, but only when the person picks it on purpose, says why, and it sits on the same case in the same currency.
-
-Hand-over: built and checked locally (check_fo7s3b_ledger_browser.ts 40/40, three mutations red, check_fo7s3b_pay_browser.ts 35/35), no PR yet because opening one was refused ("Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]."), next step: open the draft PR from branch claude/trusting-feynman-b5unzp with this body, then the reviewer, the Reviewer: Approve line and the label, head 0dbd779860c305298bf97a053f0646d12673e30e
