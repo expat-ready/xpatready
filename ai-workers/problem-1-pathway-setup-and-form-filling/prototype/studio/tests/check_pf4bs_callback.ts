@@ -117,6 +117,13 @@ try {
   const prod = await FO.firstOwner(deps("production"), { firm: "sample-firm", email: OWNER1 });
   ok("PF-4bs part 4 DW3 fail: refused in production, and nothing is written or mailed", !prod.ok && prod.refused === "production" && invitations(firmA.id) === 0 && mail.inbox(OWNER1).length === 0, prod);
   let prodLink: unknown = null; try { publicLink("/invitation#t=x", {}, "production"); } catch (e) { prodLink = (e as { getResponse?: () => { code?: string } }).getResponse?.().code; }
+  const linkCode = (env: NodeJS.ProcessEnv, environment: string) => { try { return publicLink("/invitation#t=x", env, environment); } catch (e) { return (e as { getResponse?: () => { code?: string } }).getResponse?.().code; } };
+  const staging = [linkCode({}, "test"), linkCode({ STUDIO_PUBLIC_URL: "http://studio.example.test" }, "test"), linkCode({ STUDIO_PUBLIC_URL: PUBLIC }, "test"), linkCode({}, "local")];
+  ok("PF-4bs part 4 DW3 pass/fail: on staging (PLATFORM_ENVIRONMENT=test) a link needs an https STUDIO_PUBLIC_URL (unset or http → 503 LINK_HOST_NOT_SET, never localhost); only a local copy falls back to localhost",
+    JSON.stringify(staging) === JSON.stringify(["LINK_HOST_NOT_SET", "LINK_HOST_NOT_SET", `${PUBLIC}/invitation#t=x`, "http://localhost:4400/invitation#t=x"]), staging);
+  const stagingNoHost = await FO.firstOwner({ ...deps(), env: {} as NodeJS.ProcessEnv }, { firm: "sample-firm", email: OWNER1 }).catch((e) => (e as { getResponse?: () => { code?: string } }).getResponse?.().code);
+  ok("PF-4bs part 4 DW3 fail: the tool on staging without STUDIO_PUBLIC_URL is refused (503 LINK_HOST_NOT_SET) and writes nothing",
+    stagingNoHost === "LINK_HOST_NOT_SET" && invitations(firmA.id) === 0, stagingNoHost);
   ok("PF-4bs part 4 DW3 fail: in production with no STUDIO_PUBLIC_URL a link is refused (503 LINK_HOST_NOT_SET), never relative",
     prodLink === "LINK_HOST_NOT_SET" && publicLink("/invitation#t=x", { STUDIO_PUBLIC_URL: PUBLIC }, "production") === `${PUBLIC}/invitation#t=x`, prodLink);
   const seatsBefore = Number(sql(`select count(*) from platform_invitation where firm_id = '${solo.id}'`));
@@ -191,9 +198,9 @@ try {
     acc2.r.status === 410 && sql(`select count(*) from platform_staff where email = '${OWNER2}'`) === "0" && audits("platform.invitation.refused_inviter") === 1 && invitations(firmA.id, " and email = '" + OWNER2 + "' and revoked_at is not null") === 1, acc2.r.body);
 
   // ---------------------------------------------------------- DW1: two posts of one code at once; DW2: a new link
-  const inviteAs = async (email: string) => {   // an invitation from the first Owner, by its token
+  const inviteAs = async (email: string, role = "CASE_OFFICER") => {   // an invitation from the first Owner, by its token
     const token = randomBytes(32).toString("base64url");
-    sql(`insert into platform_invitation (id, firm_id, email, roles, token_hash, invited_by, expires_at) values (gen_random_uuid(), '${firmA.id}', '${email}', '{CASE_OFFICER}', '${createHash("sha256").update(token).digest("hex")}', 'staff:${owner1.id}', now() + interval '72 hours')`);
+    sql(`insert into platform_invitation (id, firm_id, email, roles, token_hash, invited_by, expires_at) values (gen_random_uuid(), '${firmA.id}', '${email}', '{${role}}', '${createHash("sha256").update(token).digest("hex")}', 'staff:${owner1.id}', now() + interval '72 hours')`);
     return accept(token);
   };
   const P1 = "parallel.person@example.com", par = await inviteAs(P1); secrets.push(par.code);
@@ -228,6 +235,15 @@ try {
   const differs = await call("POST", `/api/platform/staff/${movedStaff.id}/set-password-link`, { token: ownerTok });
   ok("PF-4bs part 4 DW2 fail: Cognito's address differs from the staff row's → 409 SIGN_IN_ADDRESS_DIFFERS; no email to either address, no audit line",
     moved.r.status === 200 && differs.status === 409 && differs.body.code === "SIGN_IN_ADDRESS_DIFFERS" && mail.inbox("changed.by.admin@example.com").length === 0 && mail.inbox(E2).length === 0 && audits("platform.staff.set_password_link_sent") === linkLines + 1, differs.body);
+  const A1 = "admin.person@example.com", adm = await inviteAs(A1, "ADMIN"); secrets.push(adm.code);
+  const admTok = String((await finish(await call("POST", "/api/platform/session/callback", { body: { code: adm.code, password: good() } }))).body.token);
+  const lines2 = audits("platform.staff.set_password_link_sent"), toOwner = mail.inbox(OWNER1).length;
+  const adminOnOwner = await call("POST", `/api/platform/staff/${owner1.id}/set-password-link`, { token: admTok });
+  ok("PF-4bs part 4 DW2 fail: an Admin asking a new link for an Owner → 403 OWNER_ONLY; no email, no audit line",
+    adminOnOwner.status === 403 && adminOnOwner.body.code === "OWNER_ONLY" && mail.inbox(OWNER1).length === toOwner && audits("platform.staff.set_password_link_sent") === lines2, adminOnOwner.body);
+  const officer = await call("POST", `/api/platform/staff/${movedStaff.id}/set-password-link`, { token: String(doneE.body.token) });
+  ok("PF-4bs part 4 DW2 fail: a case officer (no agent/staff:manage) → 403; no email, no audit line",
+    officer.status === 403 && mail.inbox(E2).length === 0 && audits("platform.staff.set_password_link_sent") === lines2, officer.body);
   const noToken = await call("POST", `/api/platform/staff/${movedStaff.id}/set-password-link`);
   ok("PF-4bs part 4 DW2 fail: the new-link door without a session → 401", noToken.status === 401, noToken.body);
 
