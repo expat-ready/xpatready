@@ -43,13 +43,13 @@ export const STEP_REASON = { RECIPE_OFF: "recipe switched off", RUN_ENDED: "run 
 /** Gate reasons that mean the person said stop: the run ends there (AG-2-31 rule 8, AG-2-33 rule 4). */
 const STOPPED = /^(WITHDRAWN|ADDRESS_UNSUBSCRIBED|SUPPRESSED: (UNSUBSCRIBE|STOP|COMPLAINT))\b/;
 
-export type EnrolInput = { firmId: string; recipeKey: string; subject: Subject; channel: Channel; address: string; context?: { kind: string; id: string }; by: string };
+export type EnrolInput = { firmId: string; recipeKey: string; subject: Subject; channel: Channel; address: string; context?: { kind: string; id: string }; by: string; startedAt?: Date };
 export type EnrolResult = { started: true; runId: string; stepRunIds: string[] } | { started: false; reason: "recipe off" | "already running" | "not registered" | "no steps" | "quiet" | "quiet state unknown"; runId?: string };
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 /** Checked before any SQL runs, so a refused enrolment never spoils the caller's transaction (break m3): a person or a
  *  case party (never staff), uuids, a lead or prospect context, and an address the channel can use. */
 const EnrolShape = z.object({ firmId: Uuid, recipeKey: z.string().max(100), subject: z.strictObject({ kind: z.enum(["FO_PERSON", "CASE_PARTY"]), id: Uuid }), channel: z.enum(["EMAIL", "WHATSAPP"]),
-  address: z.string().min(3).max(320), context: z.strictObject({ kind: z.string().regex(/^[a-z][a-z_]{0,39}$/), id: Uuid }).optional(), by: AuditActor });
+  address: z.string().min(3).max(320), context: z.strictObject({ kind: z.string().regex(/^[a-z][a-z_]{0,39}$/), id: Uuid }).optional(), by: AuditActor, startedAt: z.date().optional() });
 /** Which runs #endRuns ends: one recipe's (a switch-off), one person's (a goal met), one run (the Conductor), or the
  *  runs a module chose (FO-12b: only the closed lead's run, AG-2-31 §12). */
 type RunsOf = { recipeId: string } | { subject: Subject } | { runId: string } | { runIds: string[] };
@@ -170,8 +170,12 @@ export class Automation {
       return { started: false, reason: quiet === STEP_REASON.QUIET ? "quiet" : "quiet state unknown" };
     }
     const now = this.#clock.now();
+    // An event-driven start is stamped with its event's time (never later than now), so a module comparing an ending
+    // event's time with it compares event with event, however late the events were read (FO-12b review round 3, 15).
+    // Steps are still due from now.
+    const started = e.startedAt && Number.isFinite(e.startedAt.getTime()) && e.startedAt.getTime() < now.getTime() ? e.startedAt : now;
     const made = await tx.$queryRaw<{ id: string }[]>`INSERT INTO auto_run (id, firm_id, recipe_id, subject_kind, subject_id, channel, address, context_kind, context_id, enrolled_by, started_at)
-      VALUES (gen_random_uuid(), ${e.firmId}::uuid, ${r.id}::uuid, ${e.subject.kind}, ${e.subject.id}::uuid, ${e.channel}, ${e.address}, ${e.context?.kind ?? null}, ${e.context?.id ?? null}::uuid, ${e.by}, ${now})
+      VALUES (gen_random_uuid(), ${e.firmId}::uuid, ${r.id}::uuid, ${e.subject.kind}, ${e.subject.id}::uuid, ${e.channel}, ${e.address}, ${e.context?.kind ?? null}, ${e.context?.id ?? null}::uuid, ${e.by}, ${started})
       ON CONFLICT (firm_id, recipe_id, subject_kind, subject_id) WHERE state = 'RUNNING' DO NOTHING RETURNING id`;
     if (!made.length) {
       const run = await tx.autoRun.findFirst({ where: firmScope(e.firmId, { recipeId: r.id, subjectKind: e.subject.kind, subjectId: e.subject.id, state: "RUNNING" as const }), select: { id: true } });

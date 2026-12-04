@@ -309,6 +309,16 @@ try {
   ok("FO-12b E fail (fresh review, finding 1): booking.scheduled from before the no-show, replayed, leaves the no-show recovery running", replayBooked.ended === 0 && (await runs(rb.person.id, RECIPE.NO_SHOW))[0]?.state === "RUNNING", replayBooked);
   const laterBooked = await svc.onEvent(A, { type: EVENT.BOOKING_SCHEDULED, subjectId: randomUUID(), payload: bookingPayload(rb.person.id, null, "SCHEDULED"), occurredAt: new Date(clock.now().getTime() + 60_000) });
   ok("FO-12b E pass: a booking made after the run began ends it \"booked\"", laterBooked.ended === 1 && (await runs(rb.person.id, RECIPE.NO_SHOW))[0]?.exitReason === EXIT_WORDS.BOOKED, laterBooked);
+  // Review round 3, finding 15: both events read late (restart catch-up): the no-show at t-2 min, the booking at t-1 min,
+  // both handled at t → the booking still ends the recovery (event time against event time).
+  const lag = await lead("Lio"); await consentTo(lag.person.id);
+  const t = clock.now().getTime();
+  const lagStart = await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: { ...bookingPayload(lag.person.id, null, "NO_SHOW"), startsAt: new Date(t - 40 * 60_000).toISOString() }, occurredAt: new Date(t - 2 * 60_000) });
+  const lagEnd = await svc.onEvent(A, { type: EVENT.BOOKING_SCHEDULED, subjectId: randomUUID(), payload: bookingPayload(lag.person.id, null, "SCHEDULED"), occurredAt: new Date(t - 60_000) });
+  const lagRun = (await runs(lag.person.id, RECIPE.NO_SHOW))[0];
+  ok("FO-12b E fail (review round 3, finding 15): a rebooking read late with its no-show still ends the recovery \"booked\" (no \"please rebook\" after it)", lagStart.started === 1 && lagEnd.ended === 1 && lagRun?.state === "ENDED" && lagRun.exitReason === EXIT_WORDS.BOOKED && lagRun.startedAt.getTime() === t - 2 * 60_000, { lagStart, lagEnd, state: lagRun?.state });
+  const lagReplay = await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: { ...bookingPayload(lag.person.id, null, "NO_SHOW"), startsAt: new Date(t - 40 * 60_000).toISOString() }, occurredAt: new Date(t - 2 * 60_000) });
+  ok("FO-12b B fail (round 3, once per booking re-checked): that no-show replayed starts no second run", lagReplay.started === 0 && (await runs(lag.person.id, RECIPE.NO_SHOW)).length === 1, lagReplay);
   await svc.setOn(R, RECIPE.NO_SHOW, true);
   const quietNs = await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: bookingPayload(imported, null, "NO_SHOW") });
   ok("FO-12b B fail (AG-2-31 §11 \"a quiet person\"): a quiet person is never enrolled, so no step is sent; the skip is logged", quietNs.started === 0 && (await runs(imported)).length === 0 && (await outboxTo(imported)).length === 0 && count("audit_event", `action = 'automation.enrol.skipped' and detail->>'subjectId' = '${imported}'`) === 1, quietNs);

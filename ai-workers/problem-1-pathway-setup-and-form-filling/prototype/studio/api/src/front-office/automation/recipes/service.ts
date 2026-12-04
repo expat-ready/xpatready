@@ -77,14 +77,14 @@ export class FrontOfficeRecipes {
   }
 
   /** Enrols one person in one recipe in `tx`; a person with no usable channel is not enrolled (one audit line). */
-  async #enrol(tx: Tx, firmId: string, key: string, personId: string, context: Context, by: string): Promise<EnrolResult | { started: false; reason: "no usable channel" }> {
+  async #enrol(tx: Tx, firmId: string, key: string, personId: string, context: Context, by: string, startedAt?: Date): Promise<EnrolResult | { started: false; reason: "no usable channel" }> {
     const ch = await this.#channel(tx, firmId, personId);
     if (!ch) {
       await this.d.audit.record(tx, { firmId, actor: by, action: "automation.enrol.skipped", entity: `fo_${context.kind}`, entityKey: context.id,
         summary: `Not added to "${this.d.registry.get(key)?.label ?? key}": the person has no email address an email can go to (no usable channel).`, detail: { key, personId, reason: "no usable channel" }, before: null, after: null });
       return { started: false, reason: "no usable channel" };
     }
-    return this.d.automation.enrol(tx, { firmId, recipeKey: key, subject: { kind: "FO_PERSON", id: personId }, channel: ch.channel, address: ch.address, context, by });
+    return this.d.automation.enrol(tx, { firmId, recipeKey: key, subject: { kind: "FO_PERSON", id: personId }, channel: ch.channel, address: ch.address, context, by, ...(startedAt ? { startedAt } : {}) });
   }
 
   /** The running runs of a person whose context is one of `contexts` (all of the person's when none), minus `except` keys. */
@@ -108,7 +108,7 @@ export class FrontOfficeRecipes {
     const out = { started: 0, ended: 0 }, schedule: string[] = [], cancel: string[] = [];
     await withFirm(firmId, () => this.d.db.$transaction(async (tx) => {
       const start = async (key: string, personId: string, ctx: Context) => {
-        const r = await this.#enrol(tx, firmId, key, personId, ctx, EVENT_ACTOR);
+        const r = await this.#enrol(tx, firmId, key, personId, ctx, EVENT_ACTOR, at ?? undefined);   // stamped with its event's time (round 3, 15)
         if (r.started) { out.started++; schedule.push(...r.stepRunIds); }
       };
       const end = async (ids: string[], reason: string) => { if (!ids.length) return; cancel.push(...await this.d.automation.endRuns(tx, firmId, ids, reason)); out.ended += ids.length; };
