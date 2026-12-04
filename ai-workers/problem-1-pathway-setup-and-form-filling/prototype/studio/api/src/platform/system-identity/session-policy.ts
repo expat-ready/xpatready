@@ -57,7 +57,7 @@ export class StaffSessionPolicy implements SystemSessionPolicyPort {
     if (staff.sessionId) return this.db.platSystemSession.findUnique({ where: { id: staff.sessionId }, select });
     const externalKey = `${staff.via}:${staff.staffId}:${Math.round(staff.authTime * 1000)}`, startedAt = new Date(Math.round(staff.authTime * 1000));
     const lastActiveAt = new Date(Math.max(this.clock.now(), startedAt.getTime()));
-    return this.db.platSystemSession.upsert({ where: { externalKey }, create: { staffId: staff.staffId, externalKey, startedAt, lastActiveAt }, update: {}, select });
+    return this.db.platSystemSession.upsert({ where: { externalKey }, create: { staffId: staff.staffId, externalKey, startedAt, lastActiveAt }, update: { externalKey }, select });   // a real update: one INSERT … ON CONFLICT, so parallel first requests never race (review I1)
   }
 
   async check(staff: SystemStaffContext, background: boolean, refused: (code: string) => Promise<void>): Promise<SystemSessionView> {

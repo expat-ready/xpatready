@@ -1,0 +1,64 @@
+# PF-116 part 1 (staff auto-logout, server side, R1.116): independent review, round 1
+
+Reviewed: branch `claude/runtime-pf116-timeout`, head `5f78d7ea00990a32dc1eab5a7479ed1c6cebd362`, diff against `claude/nifty-lovelace-ido9hz`.
+Rules applied: root `REVIEW.md` (severity, rounds), `rules/review-judgement-rules.md` (LR-155, the reviewer's judgement checklist), the row's Done when, `STANDARDS.md`.
+**Risky PR** (REVIEW.md §5: sign-in, schema, migration): each Important must be fixed, or resolved with a one-line reason, before Approve.
+
+**1 Important, 3 Nit, 0 Pre-existing**
+
+## Runs (Postgres 127.0.0.1:54329, scratch databases; port 4400 not used)
+* `tests/check_pf116_staff_timeout.ts`: 30 passed, 0 failed.
+* `tests/check_pf4s_system_signin.ts`: 104/104 (not touched by the diff, as the row requires). `tests/check_pf115_registry.ts`: 26 passed, 0 failed.
+* Own race probe (scratch DB, script outside the repo): 20 parallel `platSystemSession.upsert` calls exactly as `find()` makes them → 2 rejected (unique-key error on `external_key`), 1 row. With `update: { externalKey }` instead of `update: {}`, Prisma 7.10.1 sends `INSERT … ON CONFLICT ("external_key") DO UPDATE` → 0 rejected.
+
+## Findings
+
+**1. Important. Duplicates under race (bug class: check-then-insert race).** `api/src/platform/system-identity/session-policy.ts:316`.
+`upsert({ where: { externalKey }, …, update: {} })` is not a native upsert in Prisma 7: with an empty `update`, Prisma runs SELECT then INSERT (query log of the probe). Two requests from the same sid-less sign-in that arrive together hit the unique index and throw P2002. Nothing in the guard catches it, so a request a person caused fails as an error, not as a 401 in words. This is the path that production uses: the local stand-in is refused there, so every Cognito sign-in has no `sid` (design decision 3). A console page that sends several reads at once on the first load after a sign-in will hit it. The test proves only the single-request case (`check_pf116_staff_timeout.ts:118-119`).
+Fix: use `update: { externalKey }` (verified to become `ON CONFLICT … DO UPDATE`), or catch P2002 and re-read with `findUnique`. Add a case that sends about 10 parallel first requests with one sid-less token and expects all 200 and one row. The test should fail before the fix: the probe fails 2 of 20.
+
+**2. Nit. Words can name the wrong minutes (stale words).** `session-policy.ts:324`: an ended session's later refusals build their words from the *current* policy (`p.idleMinutes`, `p.absoluteMinutes`). If the Owner changes the policy after the sign-out, the words state minutes that did not apply. Fix: say it without the number ("You were signed out for inactivity. Sign in again."), or store the minutes on the row when it ends.
+
+**3. Nit. Test claims more than it proves (test proves less).** `check_pf116_staff_timeout.ts:218-226`: "a client token at 61 minutes idle still works" calls `ClientLocalIdentity.verify` directly, not a client route through its guard. The static scan on line 224 makes the risk small. Fix: call one client route with the token, or rename the case.
+
+**4. Nit. Boundary not pinned (off-by-one untested).** The code passes at exactly 60:00 and exactly 12:00:00 (the strict `>` at `session-policy.ts:326`, as its comment on :269 says). The test checks only 59:59/60:01 and 11:59:59/12:00:01, so changing `>` to `>=` would still pass. Fix: add one request at exactly `+60*MIN` and one at exactly `+720*MIN`, each expecting 200.
+
+## Done when, line by line (part 1)
+| Line | Met | Evidence |
+|---|---|---|
+| idle 59:59 passes, 60:01 is 401 `SESSION_IDLE` in words | Met | test :123-130; words "…after 1 hour without activity. Sign in again."; one REFUSED audit line |
+| absolute: every 5 min passes, 11:59:59 passes, 12:00:01 `SESSION_MAX_AGE` | Met | :135-144 (143 requests, then the two boundaries) |
+| background read does not reset; a person's request does | Met | :147-161; both the header and `@SystemBackgroundRead` on `GET /api/system/session` are checked. Removing either fails :154 |
+| Owner change: new version, old+new values, reason, one audit line; step-up 5:01 refused, 5:00 passes; Admin/Support 403 audited; no reason 422 | Met | :165-184 (PF-115's code writes the version and the audit line, as the row says) |
+| `DISABLED` accepted in test (no sign-out at 61 min), refused in production; a stored `DISABLED` still signs out at 60:01 in production | Met | :192-205; the revert path is refused too (:206-210, `service.ts:107-108`) |
+| out of range and idle ≥ absolute refused naming the range | Met | :185-189 (PF-115's schema) |
+| firm staff and client tokens at 61 min still work | Met, weakly for client (Nit 3) | :213-226 |
+| migration applies and rolls back | Met | :229-252: apply, rollback in one transaction, re-apply, the two CHECKs, `prisma migrate diff` empty |
+
+## The four design decisions
+1. **Stay token to the absolute end + 5 min: accept.** The server row, not the token, is the control: idle still ends it, and `sessionsEndedAt` still revokes it (`service.ts:83`). `auth_time` is kept, so "Stay signed in" never satisfies a step-up. The token can never outlive the 12-hour end by more than 5 minutes (`session-policy.ts:366`). The 24-hour token under `DISABLED` exists only off production. `check_pf4s` stays untouched.
+2. **Policy in the guard through an optional token: accept.** Every feature file is loaded from its folder (`api/src/features.ts:18`), so the main app always provides it. The optional injection does fail open in a hand-built app that leaves out the feature file; a start-up check could make that impossible later (no finding).
+3. **`external_key` for sid-less sessions: accept once Finding 1 is fixed.** `via:staffId:authTimeMs` is stable across Cognito refreshes because they keep `auth_time`.
+4. **Ended stays ended: accept.** It matches "signed out" (SA-12-27); `updateMany … endedAt: null` keeps it from being revived (:328, :336). See Nit 2 for the words.
+
+## Other checks (no finding)
+* **Production rule, change and revert:** `productionRule` blocks both a PUT (422 naming `value.mode`) and a revert (409 `VERSION_NOT_ALLOWED`). A stored `DISABLED` is forced to `ENFORCED` in `policy()` (:305-308). The environment is a deployment provider, never a stored setting (SA-12-29).
+* **Audit:** every refusal goes through the guard's REFUSED line with its code, one line per refused request (the test counts exactly 1).
+* **Firm/client untouched:** no file under `identity/` or `client-identity/` reads the policy. `port.ts` gains only an optional field.
+* **Migration:** additive. RLS is forced with the same `plat_system_no_firm` policy as the other `plat_system_*` tables. DELETE and TRUNCATE are revoked from `xr_data`. The FK uses RESTRICT. Rollback drops the table and its `_prisma_migrations` row in one transaction.
+* **Forged or odd `sid`:** tokens are HMAC-signed. An unknown row, or a row of another staff member, gets 401 `SESSION_UNKNOWN` (:323).
+
+## Questions (left-out or outside-Touch work, for the Lead; P-582)
+* **Files outside the row's Touch list** (LR-155 rule 12, "every file in the diff belongs to the row"): `platform-settings/service.ts` (PF-115's file: the `PLATFORM_SETTING_RULES` hook), `identity/port.ts`, `system-identity/keys.ts`, `features/MODULE.rows/PF-116.md`. Each serves a part 1 Done when line: the production refusal needs a hook in the registry, and the hook adds no key, schema or seed. Please amend the row's Touch list and check that no open PF-115 PR edits `platform-settings/service.ts`.
+* A revoked or signed-out session's row keeps `ended_at` null. Access is still refused by `sessionsEndedAt`; only the row's record is incomplete.
+* Every `/api/system` request now does three more database round trips: a registry read, a session read and the `last_active_at` write. That is not a per-row cost, but name it if a latency budget applies.
+* Cognito's "Stay signed in" returns no token, and the Cognito path is proven only through the sid-less local shape, because the real pool (R1.5) is held.
+* Until part 2 ships, the console never calls `stay`: tokens end at their hour as before, and idle now also applies. Part 2 must send `x-xr-background: 1` on every poll, `/api/system/me` included.
+
+## Journey test (journey-test skill, reviewer role)
+**Not scored (N/A):** part 1 has no screen, so the skill's browser journeys, axe and screen widths do not apply. The API-level journeys (sign in, work, idle out, stay, Owner changes policy, production refusal) were checked through the test above. The scored journey belongs to part 2 (`check_pf116_staff_timeout_browser.ts`). The screen-review steps (D1-D20, BIC scorecard, graph) were also N/A for this server-only part.
+
+## Verdict
+To fix before Approve: Finding 1 (the sid-less session upsert race, with a parallel-request test). Nits 2-4 are optional.
+
+Reviewer: Changes 5f78d7ea00990a32dc1eab5a7479ed1c6cebd362

@@ -116,7 +116,22 @@ try {
   const unknown = await me(forged);
   ok("PF-116 fail: a token naming no session row is 401 SESSION_UNKNOWN (\"Sign in again\")", unknown.status === 401 && unknown.body.code === "SESSION_UNKNOWN" && /Sign in again/.test(unknown.body.detail ?? ""), unknown);
   const noSid = await me(systemLocal.issue(s0, { authTimeMs: clock.now() - 1000, secondStep: true }));
-  ok("PF-116 pass (Cognito's shape): a token without a session id is found by its sign-in time, recorded once", noSid.status === 200 && sql(`select count(*) from plat_system_session where staff_id = '${s0}' and external_key is not null`) === "1", noSid);
+  const sidless = systemLocal.issue(s0, { authTimeMs: clock.now() - 2000, secondStep: true });
+  const burst = await Promise.all(Array.from({ length: 12 }, () => me(sidless)));
+  ok("PF-116 pass (Cognito's shape): a token without a session id is found by its sign-in time, recorded once; 12 parallel first requests on one such token all pass and make one row (review I1)",
+    noSid.status === 200 && burst.every((r) => r.status === 200) && sql(`select count(*) from plat_system_session where staff_id = '${s0}' and external_key is not null`) === "2", { noSid, burst: burst.map((r) => r.status) });
+
+  // --------------------------------------------------------------------- the exact boundaries pass (review nit 3)
+  const sx = await staff(["platform-support"]), x = await signIn(sx), xStart = clock.t;
+  clock.t = xStart + 60 * MIN;
+  const exact60 = await me(x.token, { background: true });
+  ok("PF-116 pass: exactly 60:00 after the last request still passes (one millisecond more is refused, below)", exact60.status === 200, exact60);
+  const sz = await staff(["platform-support"]), z = await signIn(sz), zStart = clock.t;
+  for (let k = 1; k <= 12; k++) { clock.t = zStart + k * 60 * MIN; await me(z.token); }
+  const exact12 = await me(z.token);
+  clock.t = zStart + 720 * MIN + 1;
+  const over12 = await me(z.token);
+  ok("PF-116 pass/fail: exactly 12:00:00 after the sign-in still passes; 12:00:00.001 is 401 SESSION_MAX_AGE", exact12.status === 200 && over12.status === 401 && over12.body.code === "SESSION_MAX_AGE", { exact12, over12 });
 
   // ------------------------------------------------------------------------------------------- idle (60 minutes)
   const s1 = await staff(["platform-support"]), i = await signIn(s1);
