@@ -13,13 +13,27 @@ Title: runtime: R1.3 CS-W3 parts 2 + 3 — the case areas proven with the walls 
 
 **Plan.** (1) DW5 per area plus the census split; (2) the queue, the Sample case and the reset per firm, with DW6 and DW7; (3) W1, the whole journey for both Sample firms side by side; (4) the suites of the touched files, then the reviewer and the breaker.
 
-**Checks and results (code head 26beab4da, test head f54d72c35, isolated copy rt_csw3 :4496, started with `PLATFORM_IDENTITY=local`):**
-* `tsx studio/tests/check_csw3_firm_scope.ts 4496 xr_studio_rt_csw3`: **69/70, exit 1.** Every DW5, DW6 and DW7 case passes, as do all 5 census cases and all 48 of part 1's cases.
-  * **W1 fails** on one step: the linked person's answer. Every other step passes for both firms: open, add person, answer, link, session, readiness, sign-in, close (CLOSED|WITHDRAWN).
-  * The cause is in the test: it picked a question asked once for the application (`engine/field-scope.ts` "filing"). Earlier runs picked an officer-only fact (403). This is the 3rd failed try on W1, so the lane stopped here (stop rule). Hand-over below.
+**Checks and results (head 971283c65, fresh isolated copy rt_csw3 :4496, started with `PLATFORM_IDENTITY=local`):**
+* `tsx studio/tests/check_csw3_firm_scope.ts 4496 xr_studio_rt_csw3`: **72/72, exit 0.** This covers DW5 for all four areas, DW6 (now on the queue's own step, plus the side-by-side copies), DW7, W1 for both Sample firms, all 5 census checks and part 1's 48.
+* W1 was fixed under Lead 18's extra round of 3 tries; all 3 were used:
+  * try 1 (bed053bdc): the W1 fix, 70/70;
+  * try 2: a name clash in my DW6 edit, so the file did not compile and no check ran;
+  * try 3 (971283c65): 72/72.
 * `tools/typecheck.mjs`: PASS (no new type errors, 15 known). `graph.mjs --check`: G1 0, G2 0. `count-any.mjs --against origin/main`: 413 (no rise).
-* Suites of the touched files: `run-suites.sh --only` on f54d72c35, **exit 0**: check_bk12_sample_case 34/34, check_c10_1_configured 48/48, check_c72_imm5257_fill 57/57, check_csw1_firm_id 47/47, check_csw2_cases 21/21, check_d1_reset_to_six 25/25, check_pf12_walls 110/110. `--changed` selects ALL (demo.ts is shared); the PR's ci runs the rest.
-* Reviewer and breaker: **not run yet** (the stop rule came first).
+* Suites of the touched files, `run-suites.sh --only` on f54d72c35, **exit 0**: check_bk12_sample_case 34/34, check_c10_1_configured 48/48, check_c72_imm5257_fill 57/57, check_csw1_firm_id 47/47, check_csw2_cases 21/21, check_d1_reset_to_six 25/25, check_pf12_walls 110/110. `--changed` selects ALL (demo.ts is shared); the PR's ci runs the rest.
+* **Review round 1 on bed053bdc:**
+  * **Reviewer: Changes**, 2 Important, both fixed in 971283c65:
+    * I1: this body was stale. Rewritten here.
+    * I2: DW6's fail case proved nothing. It now runs `CaseForms.runInCaseFirm` with stand-in lookups (firm found: the job runs in that firm, not in the firm that started the drain; no firm: the job never runs and is marked failed). This also fixes N3 (timing).
+    * N2: PROVEN reasons for `core` and `clients` now name their job paths.
+    * Still open: N1 (atomicity), which the breaker raised as Important, and P1 (`sweepOrphans`, pre-existing).
+  * **Breaker: Changes**, 1 Important, **open**: the demo reset is no longer one transaction.
+    * The trigger: another firm's case points at a demo combination.
+    * What happens: the per-firm deletes commit, then the main transaction fails on the combination's foreign key (500). The Sample cases are gone while combinations and releases stay, and every later reset fails the same way.
+    * This happens with the walls on and off; on main this reset succeeds, so it is a regression.
+    * DW7 missed it because its fixture uses a combination that does not exist.
+    * Everything else the breaker tried held: two firms' copies at once, a reset during jobs, restart recovery, the Sample case and Reset to six under the walls, forged identity.
+  * Reports: `screens/CS-W3-p2p3/review.md`, `screens/CS-W3-p2p3/break-report.md`.
 
 **Before and after:** nothing visible. On a walled copy the reset now empties the Sample cases instead of answering 500.
 
@@ -29,25 +43,36 @@ Title: runtime: R1.3 CS-W3 parts 2 + 3 — the case areas proven with the walls 
 
 **Mutation:** the fail case of each rule was checked against the change it guards:
 * DW7 fail: the old reset with no firm deletes 0 cases under the walls.
-* DW6 fail: an unknown case's lookup gives no firm.
+* DW6 fail: the queue's step with no firm never runs the job (without `runInCaseFirm` the stand-in's run would happen).
 * census fail: a start-up entry added to a PROVEN file is caught, and so is a planted unscoped file.
 
 **Explainer:** not needed (no new screen or term).
 
 **Done when:**
-* Part 2: `tsx studio/tests/check_csw3_firm_scope.ts` exits 0 with DW5 for each area. Passing and failing as named: met.
-* Part 3: DW6, DW7 and W1 pass, and the allow-list is empty. DW6 and DW7 are met. **W1 is not met yet** (see the hand-over). **The allow-list is not empty:** 31 files remain (questions 1-2).
-* For both parts: the case suites, `check_pf12_walls`, `check_csw1_firm_id`, the demo reset, C10.1 and `check_d1_reset_to_six` pass unchanged, and full `ci` is green.
-* Stop after 3 tries.
+* Part 2: `tsx studio/tests/check_csw3_firm_scope.ts` exits 0 with DW5 for each area, passing and failing as named: **met** (72/72).
+* Part 3: DW6, DW7 and W1 pass: **met.** The allow-list is not empty: Lead 18 agreed on #4950 that the 31 files stay on ALLOW for CS-W4.
+* For both parts: the touched-file suites pass (met), and full `ci` is green (runs when the PR is ready).
+* **Not done:** the breaker's Important (reset atomicity) is open, so there is no Approve line.
+* Stop after 3 tries: reached.
 
 **Questions (recommendation first)**
-1. **Question for the tech lead: the 31 files left on ALLOW.** Recommend a ruling per group, then a follow-up part:
-   * (a) 24 files scoped by their own rows (CS-T1, CS-NT1, FO-7, CS-D1/D6, PF-121, CS-DL…). They are already reviewed. Two of them are cross-firm jobs, `case-deadlines/reminders` and `case-deadlines/at-risk`, which today read across firms with "no declared bypass use: the case side is unwalled until CS-W4". Under the walls they read nothing. Recommend: each gets a declared bypass use in its own row before CS-W4, and the rest move to PROVEN by their own suites.
-   * (b) The configuration counts of open cases (`where-used`, `studio`, `form-library`, `health`). This is the spike's open question 1. Recommend: a count port that sums across firms.
-   * (c) `case-count`, `routes-data`, `sample-validated`: shared with platform or job code. To check one by one.
-2. **Question for the tech lead: tools that call `new Db()`** (7 files in `tools/`). The brief asked for a firm argument. These tools run on PF-12's declared direct mode, which uses the bypass role and writes one log line. Recommend: leave them as they are, and name it in CS-W4.
+1. **Question for the tech lead: how should the reset stay one transaction (breaker Important)?** Two ways:
+   * **(A, recommended)** Refuse before deleting anything. One narrow `SECURITY DEFINER` lookup in `case_lookup`, owned by `xr_case_lookup` like part 1's, counts the cases in the workspace that belong to a firm other than the Sample firms. If there are any, the reset answers 409 in words and deletes nothing. Otherwise the per-firm deletes and the main transaction run as now.
+     * Cost: one small migration (the migration baton), about 40 lines, and a DW7 fixture on a real combination.
+     * Keeps "the reset runs as the Sample firm".
+   * **(B)** Run the whole reset in one transaction on the declared bypass use `platform.demo.reset`, with the firm in every case filter, `touchFirm` for each Sample firm, and the refusal check inside it.
+     * Cost: no migration, but the bypass role then does every delete of the reset (its grants to be checked) and writes per-firm bypass lines.
+   * Either way it needs new test runs, so a new try allowance.
+2. Already agreed on #4950 (Lead 18):
+   * the 31 files on ALLOW stay there for CS-W4;
+   * the two cross-firm deadline jobs get a declared bypass use, and the configuration counts get a count port, each its own row;
+   * the tools' `new Db()` stays in PF-12's direct mode, named in CS-W4.
+3. Left-out work for X-rows (from the reviewer and the breaker):
+   * the start-up recovery once `form_instance` is walled (a declared bypass use in CS-W4);
+   * people with no firm (from before CS-W2), which the reset leaves behind under the walls (CS-W4);
+   * `sweepOrphans` deleting a gone workspace's rows with no firm filter (pre-existing).
 
-**Hand-over:** state: parts 2 and 3 are built on `claude/kind-albattani-xyp993`, head f54d72c35d32f34e44d9659b79abec017d6c327d (code from 26beab4da). check_csw3_firm_scope passes 69/70; only W1's link-answer step fails (a test input). Next step: in `journeyW1`, pick the first `person.*` fact the link questionnaire offers (not a filing-scope one), re-run on a fresh copy with `PLATFORM_IDENTITY=local`, then the reviewer and breaker. No PR is open yet (cloud lanes cannot use GraphQL); the PR opener bot opens it from this file.
+**Hand-over:** state: parts 2 and 3 are built; check_csw3_firm_scope passes 72/72 at 971283c65. Review round 1: reviewer Changes (fixed) and breaker Changes (1 Important open: reset atomicity). The stop rule is reached, so the lane stopped. Next step: the tech lead picks question 1 (A or B) and allows a new round of tries. The lane then builds it with a DW7 fixture on a real combination, re-runs on a fresh copy, and runs review round 2 on the diff since bed053bdc. Head: the commit that adds this body (after 971283c656130e630ca3f0d55d690d1280259e73).
 
 Duplicate check: searched BACKLOG*.md (CS-W3 and its parts), history/BACKLOG-done-*.md, main's code (`withFirm` in fill-case.ts, demo.ts, sample-case.ts: none), qa/BUGS.md and the census. Lead 17 did the duplicate check for this lane (plan-even-108 lane 7); open PRs were not listed (no gh api from this lane). No overlap with the CS-W2 lane: no schema, migration or CS-W2 file is touched.
 
