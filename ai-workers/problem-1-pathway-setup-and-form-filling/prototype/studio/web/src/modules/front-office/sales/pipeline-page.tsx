@@ -50,11 +50,13 @@ function BoardView() {
   const me = useStaff(), owners = useOwners(), move = useMove();
   const [params, setParams] = useSearchParams();
   const src = useAddressSources(params);
-  const board = useBoard(src.sources, src.ready);
+  // PF-22s review r1 (Lead M3, BR-13): a view that shows this person nothing shows nothing on the Board too, never every card.
+  const saved = useSavedList("fo.pipeline.individual", "fo_prospect", ["source"], params);
+  const board = useBoard(src.sources, src.ready && !saved.nothing);
   const filters = <div className="flex flex-wrap items-center gap-3" data-board-filters><ViewsMenu list="fo.pipeline.individual" kind="fo_prospect" keys={["source"]} noun="prospects" board describe={(_k, v) => words(v)} /><ProspectSources src={src} params={params} setParams={setParams} /></div>;
   // The value on a card comes from the list (the board route carries names and totals only).
   const vq = src.sources.length ? `&${sourceQs(src.sources)}` : "";   // the same sources as the board (never an unfiltered list)
-  const rows = useQuery({ enabled: src.ready, queryKey: ["fo", "prospects", "list", vq], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=INDIVIDUAL${vq}`)) });
+  const rows = useQuery({ enabled: src.ready && !saved.nothing, queryKey: ["fo", "prospects", "list", vq], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=INDIVIDUAL${vq}`)) });
   const [more, setMore] = React.useState<Record<string, number>>({});
   const go = useNavigate();
   // The card being dragged, and the column the pointer is over (for the outline). Only a person who may move
@@ -66,6 +68,7 @@ function BoardView() {
     onDrop: (e: React.DragEvent) => { e.preventDefault(); setOver(null); if (drag && drag.from !== id) drop(); setDrag(null); },
   });
   if (src.blocked) return <>{filters}<SourcesBlocked sources={src.sources} /></>;
+  if (saved.nothing) return <>{filters}<p data-empty data-view-nothing role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">None of the prospects you may see match this view.</p></>;
   if (board.isPending) return <>{filters}<Loading label="Loading the board" /></>;
   if (board.isError) return <>{filters}<Failed error={board.error} retry={() => board.refetch()} what="the board" /></>;
   const stages = board.data.stages.filter((s) => s.kind !== "LOST");

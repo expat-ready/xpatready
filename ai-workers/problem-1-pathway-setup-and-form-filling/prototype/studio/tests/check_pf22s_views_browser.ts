@@ -110,8 +110,10 @@ const openMenu = async (p: Page) => { await p.locator("[data-views-open]").first
 const applyView = async (p: Page, name: string) => { await openMenu(p); await p.locator(`[data-view-row="${name}"] [data-apply-view]`).first().click(); await p.locator("[data-views-open]", { hasText: name }).waitFor({ timeout: 10_000 }); return words(p); };
 /** Waits until the page no longer shows these words (a list narrowed); a timeout throws. */
 const gone = (p: Page, s: string) => p.waitForFunction((x) => !document.querySelector("main")?.textContent?.includes(x), s, { timeout: 15_000 });
+let savedParts = "";
 const saveView = async (p: Page, name: string, shared = false) => {
   await openMenu(p); await p.locator("[data-save-view-open]").click();
+  savedParts = await p.locator("[data-view-parts]").innerText();
   await p.locator("[data-view-name]").fill(name); if (shared) await p.locator("[data-share-firm]").check();
   await p.locator("[data-save-view]").click(); await p.locator("[data-view-said]").waitFor({ timeout: 10_000 });
 };
@@ -133,7 +135,8 @@ const MINE = `My referrals ${run}`;
 await saveView(officer, MINE);
 const oViews = await viewsOf(tok.O);
 const mine = oViews.personal.find((v) => v.name === MINE);
-ok("PF-22s BR-11 pass: the Case Officer saves the filter as a view by screens; it lists under Your views, holding the custom-field part", !!mine && /Your views[\s\S]*My referrals/.test(await menuText(officer)) && new URL(officer.url()).searchParams.get("saved") === mine.id, oViews);
+const partsSaid = savedParts;
+ok("PF-22s BR-11 pass: the Case Officer saves the filter as a view by screens; it lists under Your views, holding the custom-field part (the panel said \"Referral partner is Maple Law\")", partsSaid.includes("Referral partner is Maple Law") && !!mine && /Your views[\s\S]*My referrals/.test(await menuText(officer)) && new URL(officer.url()).searchParams.get("saved") === mine.id, oViews);
 await shot(officer, "pf22s-saved-1440");
 const manager = await pageAs(tok.T);
 await openList(manager);
@@ -173,6 +176,11 @@ await openList(officer); t = await applyView(officer, WALK);
 ok("PF-22s BR-13 fail: the Case Officer (view.own) opening the shared sources view never sees all: none of their own prospects, \"None of the prospects you may see match this view\" and the shared-view line",
   !t.includes(ana.given) && !t.includes(ben.given) && !t.includes(cleo.given) && t.includes("None of the prospects you may see match this view.") && t.includes("This view shows only the prospects you may see.") && t.includes("your role shows your own prospects"), t);
 await axe("PF-22s empty shared view (1440 px)", officer); await shot(officer, "pf22s-view-own-empty-1440");
+// The same view on the Board (review r1 Important 1): a sources-only view stays on the Board, and shows nothing there too.
+await officer.goto(`${BASE}/front-office/pipeline`); await officer.locator("[data-views-open]").waitFor({ timeout: 30_000 }); await words(officer);
+t = await applyView(officer, WALK);
+ok("PF-22s BR-13 fail (Board): the Case Officer opening the shared sources view on the Board sees no card of theirs, only \"None of the prospects you may see match this view\"",
+  !new URL(officer.url()).searchParams.has("view") && (await officer.locator("[data-card]").count()) === 0 && t.includes("None of the prospects you may see match this view."), t);
 
 // ------------------------------------------------------------------ BR-14: a part that no longer applies; a stale change
 const LIVE = `Stage and source ${run}`, GONE = `Consult and phone ${run}`;
@@ -215,7 +223,6 @@ const lm = await menuText(officer);
 ok("PF-22s BR-15 pass: two views called \"Unassigned leads\" both list on Leads, one Yours, one Shared · made by the Owner",
   a1.status === 201 && a2.status === 201 && (lm.match(new RegExp(SAME, "g")) ?? []).length === 2 && /Yours/.test(lm) && lm.includes(`made by ${R.name}`), lm.slice(0, 400));
 ok("PF-22s BR-15 fail-if-gone: a leaver's shared view still lists, made by a former staff member", a3.status === 201 && new RegExp(`${LEFT}\\s*Shared · made by a former staff member`).test(lm), lm.slice(0, 400));
-await axe("PF-22s Leads with the menu open (1440 px)", officer).catch(() => undefined);
 await openMenu(officer); await axe("PF-22s Views menu open on Leads (1440 px)", officer); await shot(officer, "pf22s-leads-menu-1440"); await officer.keyboard.press("Escape");
 
 // ------------------------------------------------------------------ BR-16 fail: an unknown cf word in the address
@@ -224,6 +231,14 @@ ok("PF-22s BR-16 fail: an unknown cf word in the address: \"This filter could no
   t.includes("This filter could not be used") && t.includes("“nothing_here”") && t.includes(ana.given) && t.includes(ben.given) && !/Check the filter/.test(t), t);
 await officer.locator('[data-cf-remove="nothing_here"]').click(); await words(officer);
 ok("PF-22s BR-16: Remove it takes the word out of the address", !new URL(officer.url()).searchParams.has("cf.nothing_here"));
+
+// Leads with a custom-field filter alone (review r1 Important 2): no "Clear owner and dates" (it would clear nothing), the
+// empty line names the filters, and the chip is the way to take it off.
+const nick = await api(tok.R, "POST", "/platform/custom-fields", { kind: "fo_person", label: "Nickname", type: "TEXT" });
+await officer.goto(`${BASE}/front-office/leads?view=all&cf.${nick.body?.key ?? "nickname"}=zz${run}`); await officer.locator("[data-views-open]").waitFor({ timeout: 30_000 });
+t = await words(officer);
+ok("PF-22s BR-16 fail (Leads): a custom-field filter alone shows no \"Clear owner and dates\"; the list says \"No leads match these filters.\" and the chip is there",
+  nick.status === 201 && (await officer.locator("[data-clear-filters]").count()) === 0 && t.includes("No leads match these filters.") && (await officer.locator("[data-cf-chip]").count()) === 1, [nick.status, t]);
 
 // ------------------------------------------------------------------ Delete, by screens
 await openList(officer); await openMenu(officer);

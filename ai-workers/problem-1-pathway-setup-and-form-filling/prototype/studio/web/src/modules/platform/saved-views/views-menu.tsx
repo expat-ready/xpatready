@@ -13,8 +13,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Dialog, Field, Input, Notice, Panel, Pill } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 import { staffApi, StaffApiError, useMe } from "../session";
-import { addressOf, CF, filterOf, OPENED, requestId, SAVED, sameFilter, type Filter, type SavedView } from "./contract";
-import { activeView, useSavedViews, viewsKey } from "./hooks";
+import { addressOf, CF, cfWords, filterOf, OPENED, requestId, SAVED, sameFilter, type Filter, type SavedView } from "./contract";
+import { activeView, useCustomFields, useSavedViews, viewsKey } from "./hooks";
 import { MoreFilters } from "./more-filters";
 
 const VIEW_ALL = "agent/prospect:view.all";
@@ -45,6 +45,7 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
   const me = useMe().data;
   const qc = useQueryClient();
   const views = useSavedViews(list);
+  const cfFields = useCustomFields(kind).data;   // a custom-field part said by its label (review r1 Nit)
   const current: Filter = filterOf(params, board ? ["source"] : keys);
   const active = activeView(views.data, params);
   const changed = !!active && !sameFilter(current, active.applies);
@@ -63,7 +64,7 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open, close]);
   const words = (f: Record<string, unknown>) => Object.entries(f).filter(([k]) => !CF.test(k)).map(([k, v]) => `${LABEL[k] ?? k} ${k === "from" || k === "to" ? "" : "is "}${valuesOf(v).map((x) => (k === "view" ? LEAD_CHIP[x] ?? x : describe?.(k, x) ?? x)).join(" or ")}`.replace("  ", " "))
-    .concat(Object.keys(f).filter((k) => CF.test(k)).map((k) => `${k.slice(3).replace(/_/g, " ")} (custom field)`));
+    .concat(Object.keys(f).filter((k) => CF.test(k)).map((k) => { const field = cfFields?.find((x) => x.key === k.slice(3)); return `${field?.label ?? k.slice(3).replace(/_/g, " ")} is ${cfWords(field, valuesOf(f[k]))}`; }));
   const done = (text: string) => { setSaid(text); setFailed(null); void qc.invalidateQueries({ queryKey: viewsKey(list) }); };
   const fail = (e: unknown) => { setFailed(problemOf(e)); void qc.invalidateQueries({ queryKey: viewsKey(list) }); };
 
