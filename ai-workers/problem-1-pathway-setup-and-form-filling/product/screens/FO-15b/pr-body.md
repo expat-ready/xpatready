@@ -1,6 +1,6 @@
 Migration: one new, additive migration (`20261204120000_shared__fo15b_assessment_erasure`): it replaces FO-15a's `fo_assessment_kept()` trigger function with one narrow erasure exception and grants `xr_data` UPDATE on the exception's columns only. The tech lead reads the migration before the label (P-600, P-601).
 
-**Stacked on FO-15a** (branch `claude/focused-gauss-ob7lkd`, head b3a16c1e2a, not on `main` yet and with no PR number). Until FO-15a merges, this PR's diff against `main` also shows FO-15a's files; this row's own diff is `b3a16c1e2a..HEAD`. I rebase onto `main` when FO-15a merges.
+**Stacked on #4874** (FO-15a, branch `claude/focused-gauss-ob7lkd`, head 4fa6c55819, not on `main` yet; P-905, P-906). Until #4874 merges, this PR's diff against `main` also shows FO-15a's files; this row's own diff is `4fa6c55819..HEAD`. #4874's head after b3a16c1e2a (text `release_id` and `content_hash` of 1-200 characters, the escaped "has words" pattern, review files) is merged in (09041a4266); on the merged head FO-15b 40/40, FO-15a 45/45, FO-9b merge 88/88, PF-21d erasure 41/41, FO-1a 124/124, the PF-28 sweep 51/51 on an isolated copy, the type check (no new errors) and lint pass. When #4874 merges I rebase onto `main`, then a diff-only review and the Reviewer line on the new head.
 
 **What and why.** FO-15b, the lead's assessment API: part of R1.106 (pathway assessment AS-1, Express Entry and FSW scores) and needed before AS-2c for R1.107 (AS-2, the client copy). It is the first writer of FO-15a's tables. A person's answers are stored, programs are run through `EligibilityPort` (the configurator's door; the front office never imports the engine, P-584 (7)), and each result is kept frozen with its rules version. The row's text is followed (`task-spec.py FO-15b`), plus the tech lead's three answers on FO-15a (4 Dec), which are part of this row:
 1. Erasure deletes the answers and replaces each result under the job's narrow exception, as FO-14 did.
@@ -96,6 +96,8 @@ What could break: the `prospect.won` payload has one more optional field (older 
   * R2-N2 (a fact value holding the literal text `\u0000` is refused as a NUL): kept as a known false refusal; no real answer to an eligibility fact carries that text. Fixing it means checking the parsed values, not the JSON text: a one-line follow-up.
   * R2-N3 (a run on a merged-away record skips the survivor's "already run" check): the chain is read downward from the asked record, as the Lead's "reads follow the merge chain" says. Question 5.
 
+**Lead 14's answers (4 Dec)** to the questions below: 1 the badge roll-up is accepted as built ("Interested in" filters nothing); 2 accepted: this row's Done when is W4's route half (200 with the assessable list), W4 turns green with AS-1c; 3 open as a draft into `main`, "Stacked on #4874"; 4 and 5 accepted as follow-up rows the Lead adds to BACKLOG (4 Major, privacy).
+
 **Questions for the tech lead**
 1. **The badge's roll-up.** "Question 4's rule" isn't in BACKLOG, DECISIONS, the AG-03 snapshot (AG02-P79 asks for the rule and gives none) or the design files. I built: newest run per program; the override counts; best of LIKELY > POSSIBLY > NOT; POSSIBLY names its missing facts; no run is NOT_ASSESSED. This matches AG-02's four badges (likely eligible, close - missing X, not eligible, not assessed). The reviewer notes AG02-P79 also asks "which programs count given 'Interested in'": this rule counts every program run, and none is filtered by Interested in (a firm service is not a pack program, AG-3-10). I recommend we keep it, unless the Question 4 answer says otherwise; if it does, please link it. OK?
 2. **j_106 W4 cannot pass from this row alone.** Its route half passes now (200, both tables), but "Express Entry among them" needs AS-1c's released Express Entry combination: on the demo data the door lists none. I recommend the "Done when" for this row reads "W4's route half (200 with the assessable list)", and that W4 turns green with AS-1c. I didn't change j_106 (it is qa's). OK?
@@ -109,4 +111,4 @@ Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (FO-15b, `as
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-https://claude.ai/code/session_018BSQJqB5RSS5KXqZwgMmnp
+https://claude.ai/code/session_018BSQJpP9w4KTohow79ZBdE
