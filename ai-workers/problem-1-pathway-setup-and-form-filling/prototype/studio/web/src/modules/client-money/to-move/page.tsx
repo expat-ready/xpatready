@@ -122,7 +122,7 @@ function Body() {
 
   const header = <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold">{q.data ? "To move" : "Money"}</h1></header>;
   if (!allowed) return <div className="flex flex-col gap-4">{header}<Notice tone="info" title="Not available"><span data-tomove-refused>You don't have access to this page.</span></Notice></div>;
-  if (q.isError) {
+  if (q.isError && !q.data) {
     const e = q.error instanceof StaffApiError ? q.error : null;
     return <div className="flex flex-col gap-4">{header}{e?.status === 404
       ? <Notice tone="info" title="Not available"><span data-tomove-off>This page is not available for your firm.</span></Notice>
@@ -156,6 +156,8 @@ function Body() {
             const fresh = await q.refetch().then((r) => r.data, () => undefined);
             const now = new Map((fresh?.lines ?? []).map((l) => [lineKey(l), l.openMinor]));
             if (fresh && b.lines.some((l) => now.get(l.key) !== l.amountMinor)) {
+              const changed = b.lines.filter((l) => now.get(l.key) !== l.amountMinor).map((l) => l.key);
+              setTicked((t) => new Set([...t].filter((k) => !changed.includes(k))));   // the changed lines are unticked, so "tick again" is true (round-2 N3)
               stopped = true; setProblem(`Not recorded: ${what}. Some of these lines changed in another session (moved, or part moved). Read the list below and tick again. Nothing was saved.`); break;
             }
             stopped = true; setAsk({ words: x.message, queue: queue.slice(i) }); break;
@@ -202,6 +204,7 @@ function Body() {
           </div>
         ))}
       </div>
+      {q.isError ? <Notice tone="warn" title="Could not read the list again"><span data-tomove-stale>The list below may be out of date. Reload the page before you tick more lines.</span></Notice> : null}
       {problem ? <div ref={problemBox} tabIndex={-1} className="outline-none"><Notice tone="danger" title="Not recorded"><span data-tomove-problem>{problem}</span></Notice></div> : null}
       {ask ? (
         <div ref={askBox} tabIndex={-1} className="outline-none" data-tomove-ask>
@@ -218,7 +221,7 @@ function Body() {
       {!lines.length ? <p data-tomove-empty className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-text-muted">{EMPTY_WORDS}</p> : (
         <form className="flex flex-col gap-6" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }} data-tomove-form>
           {currencies.map((cur) => {
-            const curLines = lines.filter((l) => l.currency === cur), all = curLines.every((l) => ticked.has(l.sourceEntryId));
+            const curLines = lines.filter((l) => l.currency === cur), all = curLines.every((l) => ticked.has(lineKey(l)));
             return (
               <section key={cur} aria-labelledby={`tomove-${cur}`} className="flex flex-col gap-3" data-tomove-currency={cur}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">

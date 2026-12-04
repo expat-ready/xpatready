@@ -59,6 +59,12 @@ Mutation: the page's date check removed -> tests/check_fo7s3b_tomove_browser.ts 
 * m3 (two words for a tab in the reason): left: the panel's own words and the server's field words; Nit.
 * m5 (a credit note's line names the invoice, not CN-): needs the credit note on the list read; question 2.
 
+**Round 2 (6a47354).** Reviewer: Approve 6a47354 (0 Important, 1 Nit; `review-fo7s3b-p2-r2.md`). Breaker re-test (`break-report-fo7s3b-p2-r2.md`): B1 and M1-M6 fixed; one new Major and two Minors, each answered (tests red on 6a47354, 30/32, then 32/32):
+* N1 Major ("All in CAD" never shows ticked, cannot untick: one lookup still by entry id after B1's key change): fixed. T15.
+* N3 Minor and the reviewer's Nit ("tick again" while the changed line stays ticked): fixed: the changed lines are unticked. T14's second fail line.
+* N2 Minor (a failed re-read wiped the page, its "Recorded" rows and Undo buttons): fixed: with a list already shown, a failed re-read keeps it and says "Could not read the list again … may be out of date"; no test line (a Minor).
+Round 3 is a fresh reviewer's whole-head review (REVIEW.md §6).
+
 **Checks and results** (isolated copies, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
 * `tsx studio/tests/check_fo7s3b_tomove_browser.ts 4761 xr_studio_fo7s3bm`: first run (test commit, no page): 0/2, exit 1 (the walk stops: no page). With the page: 21/22 (axe `target-size` at 375 px on the line's links, fixed), then 22/22, exit 0.
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_58.ts j58 4458`: 25/25, exit 0 (W4's two new screen steps pass), again after round 1: 25/25.
