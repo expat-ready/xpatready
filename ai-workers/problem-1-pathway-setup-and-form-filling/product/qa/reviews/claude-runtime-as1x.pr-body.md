@@ -46,9 +46,11 @@ Done when: tests/check_as1x_grid_language.ts passes with a pass and a fail for e
   * G2's fail line catches an unbounded CLB.
   * G8's database lines caught a real NULL hole: an uncited group passed until `coalesce`.
 * Explainer: none (no screen change). `samples/score-grids/README.md` documents the new keys and inputs.
-* Review: round 1 (screen-reviewer, fresh context, 6c851482f) Changes, 1 Important (database check on cap groups). Breaker: 1 Major (a grid-input band that can never be met), 8 minors. All fixed or answered in bd02bd831 (`screens/AS-1x/review.md`, `break-report.md`). Round 2: below.
+* Review: round 1 (screen-reviewer, fresh context, 6c851482f) Changes, 1 Important (database check on cap groups). Breaker: 1 Major (a grid-input band that can never be met), 8 minors. All fixed or answered in bd02bd831 (`screens/AS-1x/review.md`, `break-report.md`). Round 2 (diff 6c851482f..bd02bd831f1f0a27ba0325b340a6a01ffb06d509, the breaker's findings included): **Approve**, 0 Important, 3 Nits kept for AS-1c's data PR (migration comment wording, rollback order, one weak G8 line). The reviewer re-ran the old code against the new tests: 15/18, so the fail lines bite. Journey score 8.75/10 (no screen).
 
 R1.106 stays open: this PR completes no R1 item (AS-1c's data and FO-15/CS-106c remain), so it carries no "Completes:" line.
+
+Hand-over: AS-1x on claude/runtime-as1x (stacked on #4946, which is stacked on #4747), code head bd02bd831f1f0a27ba0325b340a6a01ffb06d509. State: built, 22/22 plus the neighbouring suites green, walks equal to the baseline, review round 2 Approve, breaker findings fixed. Next step: the PR opener bot opens the draft (base claude/peaceful-babbage-edawic), the Lead posts the lines in claude-runtime-as1x.pr-comments.md; the Mac's browser read (Q2/Q3) unblocks AS-1c's cited grids on top of this.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 

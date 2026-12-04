@@ -132,3 +132,119 @@ Verdict: Changes 6c851482fda4c580cee801e0dfbfd5060a1646c6
 * Breaker minor 6 (cap group order changes the hash): fixed, sorted by key before hashing (G6).
 * Breaker minor 7: as Nit 1.
 * Breaker minor 8: as Important 1.
+
+## Round 2
+
+0 Important, 3 Nit, 0 Pre-existing
+
+* Commit reviewed: bd02bd831f1f0a27ba0325b340a6a01ffb06d509, branch claude/runtime-as1x.
+* Diff read: `git diff 6c851482fda4c580cee801e0dfbfd5060a1646c6..bd02bd831f1f0a27ba0325b340a6a01ffb06d509` only (P-277).
+  Still a **risky** PR (schema and migration, REVIEW.md §5).
+* Journey test (reviewer role): **8.75/10, pass**, unchanged from round 1
+  (`screens/AS-1x/journey-test-reviewer-2026-12-04.md`). The diff adds no screen and no new journey step. G8 on :4441
+  ran the same import, approve and read-back path again, and it passed.
+
+### Runs
+* Pure checks:
+  * `check_as1x_grid_language.ts`: 18/18
+  * `check_as1s_scores.ts`: 34/34
+* On an isolated copy (rev2_as1x, :4441, stopped and removed afterwards):
+  * `check_as1x_grid_language.ts 4441 xr_studio_rev2_as1x`: 22/22, including the 2 new database checks in G8
+  * afterwards, no `as1x.%` row was left in `score_ruleset` (Nit 2 holds)
+* **The new tests fail without the fix.** I made a scratch worktree at bd02bd8, put back 6c85148's
+  `library-score-grids.ts` and `scores.ts`, and ran the pure check: 15/18. These 3 fail:
+  * G2 fail (minor 1): 99 and 9.5 earned 10 points, and -3 and 0 earned 0
+  * G5 fail: the 5 new refusals were all false
+  * G6 (minor 6): the two cap-group orders gave different hashes
+
+  The worktree was removed afterwards. The database fail test in G8 covers the same four edits that round 1 saw
+  accepted on 6c85148.
+
+### Round 1 findings
+* **Important 1 (the database does not check cap groups): fixed, root cause.**
+  * `score_cap_groups_ok` and `score_ruleset_cap_groups_ok` (migration:28-42) refuse these four values. I probed each on
+    the copy in a transaction and rolled it back:
+    * a negative maximum
+    * a group with no `source_ref` (the `coalesce` closes the NULL hole)
+    * a non-array value
+    * `with_spouse_maximum: null`
+  * They accept a cited group and a `"Sample"` group. That matches how the import stores it (`library-score-grids.ts:188`
+    writes `source_ref: "Sample"` into the JSON).
+  * The trigger `score_factor_cap_group_known` (migration:45-54) refuses a factor that names a group its ruleset does
+    not list.
+  * Fail test: G8 (database).
+  * Nit 1 below names the one direction the trigger does not cover.
+* **Nit 1 (gridWords count):** fixed (`engine/score-grids.ts:46`).
+* **Nit 2 (G8 left its grid behind):** fixed. `clear()` runs before G8 and after the run, and nothing was left after
+  the run.
+* **Pre-existing 1:** kept. The comment at `scores.ts:156-158` now says the lines can pass the grid maximum, and no
+  longer says "always". Accepted.
+* **Questions 1-2:** the answers hold (`complete` already marks the grid "so far"; the port's line state goes to the
+  Lead). Question 3 still stands for AS-1c.
+
+### Breaker findings
+* **Major 1 (a band on a grid input that can never be met): fixed, root cause.**
+  * `inputSpanProblem` (`library-score-grids.ts:110`) is called for every grid-input fact in every band
+    (`:146`).
+  * `grid.with_spouse` accepts only eq/in with true/false.
+  * A lowest-CLB set accepts only whole numbers from 1 to 12.
+  * A lowest-CLB range must hold at least one level from 1 to 12, so `gte 13` is refused, while `gte 7.5` is still
+    allowed because it holds 8-12.
+  * Fail test: G5.
+* **Minor 1 (unbounded CLB numbers):** fixed (`scores.ts:98-99`). 0 is refused too, which matches
+  `language_conversion_range` (CLB 1-12). Fail test: G2.
+* **Minor 2:** kept on purpose. The reason holds: the fact is named so that the caller fixes that answer, and it is
+  never read as a value.
+* **Minor 3:** as Pre-existing 1.
+* **Minor 4 (the same SUM item twice):** refused (`library-score-grids.ts:148`). Fail test: G5.
+  * The check compares `canonical(when)`, so the same `and` written in a different order is not caught. That is within
+    the breaker's "exact duplicate" ask, so it is not a finding.
+* **Minor 5:** the lookahead `(?!grid\.)` refuses a prefix that is itself a grid input. Fail test: G5.
+* **Minor 6:** fixed. Cap groups are sorted by key before hashing. Fail test: G6.
+* **Minor 7:** as Nit 1.
+* **Minor 8:** as Important 1.
+
+### New findings (in the diff)
+
+#### Nit 1: the cap-group trigger checks only factor writes
+* **Where:** `prisma/migrations/20261204140000_library-score-grids__as1x_grid_language/migration.sql:12` and `:54`
+* **Bug class:** half-enforced invariant.
+* **What happens:** on the copy, as the table owner and rolled back afterwards:
+  * `update score_ruleset set cap_groups = '[{"key":"other",…}]'` was accepted.
+  * Setting `cap_groups` to null was accepted too.
+  * Both left a factor whose `cap_group = 'adapt'` names a group that no longer exists. The trigger fires only on
+    `score_factor`.
+* **Why it is a Nit:** the app never edits a ruleset in place: `apply` deletes the ruleset and creates it again
+  (`library-score-grids.ts:187-188`). So only a hand edit through the bypass role can reach this, which is defence in
+  depth.
+* **Fix:** say it in line 12 ("a ruleset edit that drops a group still used is not checked"), or add a constraint
+  trigger on `score_ruleset` UPDATE OF `cap_groups`.
+
+#### Nit 2: the rollback note fails as written
+* **Where:** `migration.sql:14-16`
+* **Bug class:** wrong rollback order.
+* **What happens:** I ran it as written in a transaction on the copy and rolled it back. It stopped at the first step:
+  `cannot drop column cap_group of table score_factor because other objects depend on it … trigger
+  score_factor_cap_group_known … depends on column cap_group`. It fails safely, and Postgres's hint says what to do.
+* **Fix:** move `DROP TRIGGER score_factor_cap_group_known ON "score_factor"; DROP FUNCTION
+  score_factor_cap_group_known();` before the `DROP COLUMN` lines.
+
+#### Nit 3: the "G8 pass (database)" check proves nothing by itself
+* **Where:** `tests/check_as1x_grid_language.ts:217`
+* **Bug class:** test proves nothing.
+* **What happens:** `rid && db.length === 4` is true whenever the row exists. The real proof that the stored groups
+  pass the check is that the approval inserted them, which the G8 pass check above it already shows.
+* **Fix:** assert something the database says, for example
+  `sql("select score_cap_groups_ok(cap_groups) from score_ruleset where key='as1x.stored'") === "t"`, or drop the
+  line.
+
+Every round-1 Important and the breaker's Major are fixed, each with a test that fails without the fix. No Important is
+open, so the risky-path rule (§5) is met.
+
+Verdict: Approve bd02bd831f1f0a27ba0325b340a6a01ffb06d509
+Reviewer: Approve bd02bd831f1f0a27ba0325b340a6a01ffb06d509
+
+Builder on round 2's Nits (all kept for AS-1c's data PR, the next push on this chain, so the approved migration is not changed after its review):
+1. The trigger checks only factor writes: the app never edits a grid in place (it deletes and recreates it), so only a manual database edit can leave a dangling group. AS-1c's PR adds this to the migration comment, or a ruleset-side trigger if the Lead prefers.
+2. The rollback note: the order becomes drop the trigger and its functions first, then the columns. It fails safely as written today.
+3. The "G8 pass (database)" line: AS-1c's PR makes it assert `score_cap_groups_ok(cap_groups)` is true on the stored row.
