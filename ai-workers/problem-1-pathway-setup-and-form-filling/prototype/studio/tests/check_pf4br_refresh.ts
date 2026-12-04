@@ -271,8 +271,11 @@ try {
     ok(`PF-4br DW6 pass (${tag}, break M1): /session/end with the cookie alone (no bearer) → 200, the cookie cleared, one signed_out line; a later refresh → 401`,
       ended.status === 200 && cookieIn(ended)?.value === "" && Number(sql(`select count(*) from audit_event where action = 'platform.staff.signed_out' and detail->>'staffId' = '${E.id}'`)) === outLines + 1 && afterEnd.status === 401 && afterEnd.body.code === "SIGN_IN_AGAIN", [ended.status, ended.body, ended.cookies, afterEnd.status]);
     if (A.fake) ok("PF-4br DW6 pass (Cognito, break M1): /session/end calls AdminUserGlobalSignOut exactly once", A.fake.seen.filter((x) => x.op === "AdminUserGlobalSignOut").length === globalsAtEnd + 1);
-    const endJunk = await end("sb1.v1.junk");
-    ok(`PF-4br DW6 fail (${tag}, break M1): /session/end with a cookie that opens as nothing → 200 and the cookie cleared, no sign-out line written`, endJunk.status === 200 && cookieIn(endJunk)?.value === "", [endJunk.status, endJunk.cookies]);
+    const allOut = () => Number(sql(`select count(*) from audit_event where action = 'platform.staff.signed_out'`));
+    const outBeforeJunk = allOut(), endJunk = await end("sb1.v1.junk");
+    ok(`PF-4br DW6 fail (${tag}, break M1, review r2 nit 7): /session/end with a cookie that opens as nothing → 200 and the cookie cleared, and no sign-out line is written`, endJunk.status === 200 && cookieIn(endJunk)?.value === "" && allOut() === outBeforeJunk, [endJunk.status, endJunk.cookies, allOut() - outBeforeJunk]);
+    const endDup = await call("POST", "/api/platform/session/end", { rawCookie: `xr_staff_refresh=sb1.v1.planted; xr_staff_refresh=${ce}`, xrw: true });
+    ok(`PF-4br DW6 fail (${tag}, break m2 at /session/end): two cookies by the name → 401 REFRESH_COOKIE_DUPLICATE, nothing cleared, no sign-out line`, endDup.status === 401 && endDup.body.code === "REFRESH_COOKIE_DUPLICATE" && endDup.cookies.length === 0 && allOut() === outBeforeJunk, [endDup.status, endDup.cookies]);
 
     // Break m2: two cookies by the name (one planted from a sibling host) → refused, and neither is cleared.
     const D = person(`dup-${tag}`), cd = cookieIn(await A.signIn(D))!.value;
@@ -282,6 +285,23 @@ try {
     ok(`PF-4br DW5 pass (${tag}, break m2): the same cookie alone → 200`, single.status === 200, single.body);
 
     if (A.fake) {
+      // Review r2 I4: /session/end while Cognito cannot answer at all (refresh throttled, keys out of reach, the admin calls
+      // failing): the session still ends in our tables (one signed_out line), the cookie is cleared, and with Cognito back
+      // the old cookie's refresh is 401 (it was 200 before the fix).
+      const DN = person("down"), sdn = await A.signIn(DN), cdn = cookieIn(sdn)!.value;
+      const downOut = Number(sql(`select count(*) from audit_event where action = 'platform.staff.signed_out' and detail->>'staffId' = '${DN.id}'`));
+      const throttle = { status: 400, type: "TooManyRequestsException", message: "Rate exceeded" };
+      for (let i = 0; i < 4; i++) { A.fake.failAt("AdminInitiateAuth", throttle); A.fake.failAt("AdminGetUser", throttle); A.fake.failAt("AdminUserGlobalSignOut", throttle); }
+      const verifier = (cogId as unknown as { verifier: { verify: (t: string) => Promise<unknown> } }).verifier, realVerify = verifier.verify.bind(verifier);
+      verifier.verify = async () => { throw new FetchError("https://cognito-idp.ca-central-1.amazonaws.com/keys", "network down"); };
+      const endDown = await end(cdn);
+      verifier.verify = realVerify; A.fake.clearForced();
+      clock.t += 1000;
+      const afterDown = await refresh(cdn);
+      ok("PF-4br DW6 pass (Cognito, review r2 I4): /session/end while Cognito cannot answer → 200, the cookie cleared and one signed_out line; with Cognito back the old cookie's refresh → 401",
+        endDown.status === 200 && cookieIn(endDown)?.value === "" && Number(sql(`select count(*) from audit_event where action = 'platform.staff.signed_out' and detail->>'staffId' = '${DN.id}'`)) === downOut + 1 && afterDown.status === 401 && afterDown.body.code === "SIGN_IN_AGAIN", [endDown.status, endDown.body, afterDown.status]);
+      ok("PF-4br DW6 fail (Cognito, review r2 I4): the access token from before /session/end is refused after it (the session ended, not only the cookie)", (await call("GET", "/api/platform/me", { token: sdn.body.token })).status === 401);
+
       // Break m1: Cognito's signing keys out of reach while the refreshed token is checked → 503, the cookie kept.
       const K = person("keys"), ck = cookieIn(await A.signIn(K))!.value;
       const inner = (cogId as unknown as { verifier: { verify: (t: string) => Promise<unknown> } }).verifier, real = inner.verify.bind(inner);
@@ -310,7 +330,7 @@ try {
       for (const [k, v] of A.fake.refreshTokens) if (v.email === RV.email) A.fake.refreshTokens.delete(k);
       const cogRefused = await refresh(crv);
       // Review r1 I1: a refreshed token for another sign-in time, or another person, is refused, and records no sign-in.
-      for (const [what, odd] of [["a later auth_time (a new sign-in)", { laterBy: 60 }], ["another person's sub", { sub: "6f1d7f0e-0000-4000-8000-00000000abcd" }]] as const) {
+      for (const [what, odd] of [["a later auth_time (a new sign-in)", { laterBy: 60 }], ["another staff member's sub (the Sample Owner's)", { sub: fake.users.get(R.email.toLowerCase())!.sub }]] as const) {   // review r2 nit 6: a real person's
         const OD = person("odd"), co = cookieIn(await A.signIn(OD))!.value;
         clock.t += HOUR;
         const lastAt = lastSignIn(OD.id), lines = signInLines(OD.id), revs = sql(`select count(*) from platform_session_revocation where staff_id = '${OD.id}'`);

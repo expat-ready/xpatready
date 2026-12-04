@@ -102,18 +102,37 @@ export class StaffRefresh {
   }
 
   /** POST /api/platform/session/end (break M1): sign-out with the cookie alone, for a page whose access token has run out
-   *  (the bearer sign-out's guard refuses it, and page script cannot remove an HttpOnly cookie). A live session ends as at
-   *  the bearer sign-out (its revocation row and audit line, PlatformSession.signOut), then Cognito's global sign-out; the
-   *  cookie is cleared whatever happens, even when there was nothing left to end. */
+   *  (the bearer sign-out's guard refuses it, and page script cannot remove an HttpOnly cookie). Review r2 I4: the session is
+   *  ended from the sealed cookie and our own tables, never by asking the provider first, so it ends while Cognito is down
+   *  too: a live session gets the bearer sign-out's revocation row and audit line (PlatformSession.signOut, as the person's
+   *  firm), then Cognito's global sign-out is tried (a failure there leaves the sign-out done). The cookie is cleared in
+   *  every outcome but a missing header or two cookies by the name (both refused, nothing ended, nothing cleared). */
   async end(req: CookieReq, res: CookieRes | undefined) {
     if (!header(req, "x-requested-with")) return missingHeader();
-    let actor: StaffContext | null = null;
-    try { const r = await this.renew(req, res); actor = await this.id.authenticate(r.token); }
-    catch (e) { if (!(e instanceof HttpException)) throw e; }   // nothing live to end (or the provider is down): the cookie still goes
-    // As the person's firm (PF-12): no guard ran on this door, so the request has no firm of its own.
-    if (actor && this.session) { const a = actor, sess = this.session; await withFirm(a.firmId, () => sess.signOut(a)); }
-    if (actor) await this.signedOut(actor, res); else clearCookie(res);
-    return { signedOut: true };
+    const { value: raw, count } = cookieOf(req);
+    if (count > 1) return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "REFRESH_COOKIE_DUPLICATE" });
+    try {
+      const k = raw ? this.opened(raw) : null;
+      if (!k) return { signedOut: true };   // a cookie that opens as nothing: nothing to end
+      const staff = await this.staffOf(k.s);
+      // Already ended (a revocation since its sign-in, a deactivation) or not a person here: nothing live to end.
+      if (!staff || staff.status !== "ACTIVE" || (staff.revokedAt !== null && k.a <= staff.revokedAt)) return { signedOut: true };
+      const actor: StaffContext = { staffId: k.s, firmId: staff.firmId, firmKey: staff.firmKey, roles: staff.roles, keys: [], duties: [], authTime: k.a / 1000, via: k.via };
+      // As the person's firm (PF-12): no guard ran on this door, so the request has no firm of its own.
+      if (this.session) { const sess = this.session; await withFirm(actor.firmId, () => sess.signOut(actor)); }
+      await this.signedOut(actor, undefined);
+      return { signedOut: true };
+    } finally { clearCookie(res); }   // review r2 nit 5: cleared in every outcome, an error included
+  }
+
+  /** The cookie's contents, or null when it opens as nothing (another purpose, tampered, not ours) or has the wrong shape. */
+  private opened(raw: string): Kept | null {
+    const via = this.via;
+    if (!this.box || !via) return null;
+    let k: Kept;
+    try { k = JSON.parse(this.box.open(OWNER, raw)) as Kept; } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return null; throw e; }
+    if (k?.v !== 1 || k.via !== via || typeof k.s !== "string" || !UUID_RE.test(k.s) || typeof k.a !== "number" || typeof k.l !== "number" || (via === "cognito" ? typeof k.r !== "string" || !k.r : k.r !== null)) return null;
+    return k;
   }
 
   /** The cookie's session, still live, and a fresh access token for it; else 401 SIGN_IN_AGAIN with the cookie cleared,
@@ -125,10 +144,8 @@ export class StaffRefresh {
     const { value: raw, count } = cookieOf(req), via = this.via, now = this.clock.now();
     // Break m2: two cookies by this name (one planted from a sibling host): neither is trusted, and neither is cleared.
     if (count > 1) return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "REFRESH_COOKIE_DUPLICATE" });
-    if (!raw || !this.box || !via) return again();
-    let k: Kept;
-    try { k = JSON.parse(this.box.open(OWNER, raw)) as Kept; } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return again(); throw e; }
-    if (k?.v !== 1 || k.via !== via || typeof k.s !== "string" || !UUID_RE.test(k.s) || typeof k.a !== "number" || typeof k.l !== "number" || (via === "cognito" ? typeof k.r !== "string" || !k.r : k.r !== null)) return again();
+    const k = raw ? this.opened(raw) : null;
+    if (!k) return again();
     // The idle rule (AG-1-56): unused for more than 28 days → sign in again. A last_used in the future is refused too.
     if (now - k.l > IDLE_MS || k.l > now + 60_000) return again();
     // The session must still be live in our tables before the provider is asked.
@@ -174,10 +191,10 @@ export class StaffRefresh {
     const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
     if (!firmId) return null;
     return withFirm(firmId, async () => {
-      const s = await this.db.platformStaff.findFirst({ where: firmScope(firmId, { id: staffId }), select: { status: true, identitySubject: true, firm: { select: { status: true } } } });
+      const s = await this.db.platformStaff.findFirst({ where: firmScope(firmId, { id: staffId }), select: { status: true, identitySubject: true, firm: { select: { key: true, status: true } }, grants: { where: { endedAt: null }, select: { role: true } } } });
       if (!s) return null;
       const rev = await this.db.platformSessionRevocation.findFirst({ where: firmScope(firmId, { staffId }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } });
-      return { status: s.status, subject: s.identitySubject, firmStatus: s.firm.status === "SECURITY_LOCK" || s.firm.status === "DELETED" ? "LOCKED" : "ACTIVE_LIKE", revokedAt: rev?.revokedAt.getTime() ?? null };
+      return { firmId, firmKey: s.firm.key, roles: s.grants.map((g) => g.role as string), status: s.status, subject: s.identitySubject, firmStatus: s.firm.status === "SECURITY_LOCK" || s.firm.status === "DELETED" ? "LOCKED" : "ACTIVE_LIKE", revokedAt: rev?.revokedAt.getTime() ?? null };
     });
   }
 }

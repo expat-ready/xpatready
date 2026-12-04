@@ -63,3 +63,90 @@ review (`tests/check_pf4br_refresh_browser.ts`). No separate journey-test report
 Verdict: **Changes** (one Important with a clear fix; no approach problem).
 
 Reviewer: Changes 4c8cf3ce04c40a41adfaacd3f5d5cc7456d78839
+
+---
+
+# Round 2 (diff only, P-277)
+
+Reviewed SHA: `dd57f4b2d149c007e417ea45257940278db081c1`; read only `git diff 4c8cf3ce04..dd57f4b2d1` (REVIEW.md §6.2). Risky path
+(sign-in, sessions, a cookie): each Important fixed or resolved with a one-line reason before Approve (LR-133).
+
+**1 Important, 3 Nit, 0 Pre-existing**
+
+## What I ran
+* `npx tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts` (127.0.0.1:54329, its own scratch database, never :4400):
+  **72 passed, 0 failed**, as the PR body says. Clean tree at `dd57f4b2d1` when run.
+
+## Round 1 findings and the breaker's
+| Earlier finding | State at dd57f4b2d1 |
+|---|---|
+| Review 1 (Important: the refreshed token's subject and `auth_time` check untested) | **Fixed, root cause.** `fake-sign-in.ts` `oddNextRefresh`; two Cognito fail lines (`check_pf4br_refresh.ts:313-321`) assert 401 `SIGN_IN_AGAIN`, the cookie cleared, `last_sign_in_at`, sign-in lines and revocations unchanged. The later-`auth_time` line is the one that proves `refresh.ts:150` (PR body: 57/58 with the check deleted; see Nit 6 for the `sub` line). |
+| Review 2 (Nit: two trailing comments) | Fixed, `sign-in.ts:48`. |
+| Review 3 (Nit: the missing header shared `SIGN_IN_AGAIN`) | Fixed: `REFRESH_HEADER_MISSING` (`refresh.ts:70`), asserted in DW5. |
+| Breaker M1 (sign-out needs a live access token) | **Fixed for a healthy provider** by `POST /session/end` (`routes.ts:73-74`, `refresh.ts:108-117`), tested on both adapters. Not fixed when the provider is down: finding 4. |
+| Breaker m1 (a key-fetch failure cleared the cookie) | Fixed, root cause: `cognito.ts:47` gives `FetchError` and `JwksNotAvailableInCacheError` the code `KEYS_UNAVAILABLE`; `refresh.ts:149,154` answer 503 and keep the cookie; DW4 lines with a thrown `FetchError` and the recovery. |
+| Breaker m2 (two cookies with one name: the first won) | Fixed at `/session/refresh` (`refresh.ts:62-69,127`: 401 `REFRESH_COOKIE_DUPLICATE`, no Set-Cookie), tested. At `/session/end` the same case is caught and the cookie cleared, which is right for a sign-out, but nothing is ended: part of finding 4. |
+| Breaker m3 (rotation, two tabs; Unconfirmed REFRESH_TOKEN_AUTH with rotation) | **Answered with a reason I accept:** the pass line is renamed and marked Unconfirmed, and PR Question 4 keeps rotation off in part 2's CDK with a two-tab browser check. |
+
+## The new code, on the lead's questions
+* **`withFirm` around `PlatformSession.signOut` (PF-12, the firm walls): sound.** The firm id comes from `this.id.authenticate(r.token)`
+  (`refresh.ts:111`), the guard's own resolution of a token minted for the cookie's staff member, the same source the guard uses on
+  the bearer route. `withFirm` runs `firmScope` on it (`firm-scope.ts:82-84`), and `inFirm` re-reads the person, grants and revocations
+  under `firmScope(firmId, …)` with the firm row lock (`service.ts:58-67`). No other firm's id can reach it; no bypass.
+* **Cross-site or cookie-less misuse: none found.** The cookie is `SameSite=Strict` and HttpOnly; `X-Requested-With` is required first
+  (`refresh.ts:109`), and the API enables no CORS (no `enableCors` in `api/src`), so a cross-origin page cannot send the header
+  without a refused preflight. Without the header: 401, no Set-Cookie, the session goes on (tested). Without a cookie (or a junk one):
+  200 `signedOut` and a clearing Set-Cookie, ending nothing; a harmless no-op.
+* **Can it answer `signedOut` and leave a live session? Yes:** finding 4.
+* **`KEYS_UNAVAILABLE` at the guard:** `service.ts:130` passes `e.code` to `unauthorized`, so it stays a 401 with only the code changed;
+  no web code matches `TOKEN_REFUSED` (the web shows its general "You were signed out" for any unnamed code, as before). Agreed: no
+  behaviour change outside the refresh door.
+
+## Findings
+
+### 4. Important: `/session/end` answers `signedOut: true` while the session stays live whenever the provider cannot answer (bug class: success reported on failure; fix of M1 is symptom-only for an outage)
+`refresh.ts:111-115`: `end()` asks `renew()` to mint a fresh access token at Cognito (`AdminInitiateAuth` REFRESH_TOKEN_AUTH) only to
+learn who is signing out, and swallows every `HttpException`. When Cognito is throttled, failing or hanging (`cognito-sign-in.ts:102`
+`mapProviderError`: 502/503), when its keys are out of reach (`busy()`, 503), or when two cookies share the name (401
+`REFRESH_COOKIE_DUPLICATE`), `actor` stays null: no revocation row, no `platform.staff.signed_out` line, no `AdminUserGlobalSignOut`,
+yet the answer is 200 `{ signedOut: true }`. Every copy of the cookie (the sealed value still opens and refreshes once Cognito is back)
+and every copy of a live access token keep working. The PR body says "A live session ends exactly as at the bearer sign-out", and
+part 2's web will call this door for every sign-out; the bearer sign-out deliberately makes no provider call (`service.ts:267`, #3217 r3-m2).
+No line in the check covers `/session/end` during an outage.
+**Fix (the builder's choice):** end the session from the sealed cookie without asking the provider: open it and run the local checks
+(`renew`'s lines 125-137: one cookie, sealed, not idle, staff active, not already revoked), then write the revocation row and audit line
+for staff `k.s` in its firm (as `PlatformSession.signOut` does, `withFirm` as now), clear the cookie, then try the global sign-out (a
+failure there leaves the sign-out done, as at `signedOut`). At the least, a non-401 error from `renew` must not answer `signedOut: true`:
+answer that 503 and keep the cookie so the page can say sign-out did not finish. **Test:** on Cognito, throttle every retry (or throw
+`FetchError` from the verifier, as the m1 line does) during `/session/end`, then with the provider back the old cookie's refresh must be
+401 (today it is 200), with one `signed_out` line.
+
+### 5. Nit: "the cookie is cleared whatever happens" does not hold when `signOut` throws (bug class: cleanup skipped on throw)
+`refresh.ts:114` runs outside the `try`, so `inFirm`'s re-check (401 `SESSION_REVOKED` when a revocation lands between line 111 and 114,
+409 `ROLES_CHANGED`) or a database error answers before `clearCookie` at line 115. The session is already dead in the race, so the
+next refresh clears it; harmless, but the comment at line 107 overstates it. Fix: clear the cookie in a `finally`.
+
+### 6. Nit: the "another person's sub" line does not prove the subject comparison (bug class: test proves less than its title)
+`check_pf4br_refresh.ts:313`: the odd `sub` (`6f1d7f0e-…abcd`) belongs to no staff member, so the guard's `authenticate` refuses it even
+with the comparison at `refresh.ts:150` deleted. Fix: answer the `sub` of another real staff member of the same firm (whose token the
+guard would accept), so only line 150 refuses it.
+
+### 7. Nit: the junk-cookie `/session/end` line claims "no sign-out line written" but does not assert it (bug class: test proves less than its title)
+`check_pf4br_refresh.ts:275`. Fix: compare the `platform.staff.signed_out` count before and after, as line 271 does.
+
+## Questions (left-out work, P-582; not findings)
+1. Part 2: which door the web calls at sign-out (bearer, `/session/end`, or both) decides how much finding 4 matters there; its browser
+   check should sign out during a provider outage.
+
+## Journey test (reviewer role)
+Not applicable to part 1, as in round 1: no page changes; the API journey is the scripted check above, which I ran. Journey score: **N/A**
+(part 2's review scores the browser journey). No separate journey-test report written.
+
+## Could not check
+* Real Cognito (the founder's staging walk, 7 Dec) and CI (`ci`, `pr-rules`; pending until #4895 merges).
+* The PR body's mutation counts (57/58 for I1, 71/72 for m1): not rerun here (I may not edit the shared checkout); the code paths agree with them.
+
+Verdict: **Block**. One Important (4) is open after round 2 (REVIEW.md §6.3: the tech lead decides: a `Lead allows round 3:` line,
+or a fresh reviewer). The fix is small and clear; the approach is otherwise sound.
+
+Reviewer: Block dd57f4b2d149c007e417ea45257940278db081c1
