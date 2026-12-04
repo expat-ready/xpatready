@@ -72,8 +72,10 @@ function Body() {
         const n = now?.valueCount ?? Number(/^(\d+)/.exec(x.message)?.[1] ?? 0);
         setConfirm({ field: now ?? f, n });
       } else {
+        // Break round 2 (r2-3): the list is read again (a limit reached or a label taken meanwhile shows), focus to the heading.
         setProblem(x instanceof StaffApiError ? x.message : "Not saved. Please try again.");
-        if (x instanceof StaffApiError && x.status === 409) await refresh();
+        focusNext.current = ["heading"];
+        await refresh();
       }
       return null;
     } finally { setBusy(null); }
@@ -85,7 +87,7 @@ function Body() {
   const chips = (
     <nav aria-label="Record type" className="flex flex-wrap gap-2" data-cf-kinds>
       {KINDS.map((k) => <Button key={k.kind} variant={k.kind === kind.kind ? "default" : "outline"} size="sm" aria-current={k.kind === kind.kind ? "page" : undefined}
-        onClick={() => { setShowArchived(false); setProblem(null); setParams(k.kind === KINDS[0].kind ? {} : { kind: k.kind }); }} data-cf-kind={k.kind}>{k.label}</Button>)}
+        onClick={() => { setShowArchived(false); setProblem(null); setUndo(null); setParams(k.kind === KINDS[0].kind ? {} : { kind: k.kind }); }} data-cf-kind={k.kind}>{k.label}</Button>)}
     </nav>
   );
   if (list.isError) return wrap(<>{chips}<Notice tone="danger" title="Could not load the fields" action={<Button variant="link" size="sm" onClick={() => void list.refetch()}>Try again</Button>}><span data-cf-load-error>{list.error instanceof StaffApiError ? list.error.message : "Please reload the page."}</span></Notice></>);

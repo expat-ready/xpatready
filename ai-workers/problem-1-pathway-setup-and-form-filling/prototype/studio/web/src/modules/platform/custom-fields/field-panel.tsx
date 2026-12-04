@@ -21,6 +21,9 @@ export function FieldPanel({ open, onClose, field, kind, fields, returnFocus, on
   const [current, setCurrent] = React.useState<FieldDef | null>(field);
   const [form, setForm] = React.useState<FieldForm>(() => (field ? formOf(field) : blankForm)), [start, setStart] = React.useState<FieldForm>(() => (field ? formOf(field) : blankForm));
   const [errors, setErrors] = React.useState<Errors>({}), [problem, setProblem] = React.useState<string | null>(null), [stale, setStale] = React.useState(false), [busy, setBusy] = React.useState(false);
+  // Each choice box's saved label (null for a box added here), so a choice in use stays locked by what it was, never by what
+  // is typed into a new box (break round 2, r2-2) nor by its place (review round 1).
+  const [origin, setOrigin] = React.useState<(string | null)[]>(() => (field ? [...field.options] : []));
   const [preview, setPreview] = React.useState<Draft>(() => (field?.type === "MULTI_SELECT" ? [] : ""));
   const sending = React.useRef(false);
   const set = (p: Partial<FieldForm>) => { if (p.type) setPreview(p.type === "MULTI_SELECT" ? [] : ""); setForm((x) => {
@@ -56,7 +59,7 @@ export function FieldPanel({ open, onClose, field, kind, fields, returnFocus, on
     } catch (x) {
       if (x instanceof StaffApiError && x.status === 409 && x.problem.code === "STALE_VERSION" && current) {
         const now = await staffApi(`/platform/custom-fields?kind=${kind.kind}&archived=1`).then((r) => FieldList.parse(r).fields.find((f) => f.id === current.id) ?? null).catch(() => null);
-        if (now) { const f = formOf(now); setCurrent(now); setForm(f); setStart(f); setStale(true); }
+        if (now) { const f = formOf(now); setCurrent(now); setForm(f); setStart(f); setOrigin([...now.options]); setStale(true); }
         else setProblem(x.message);
         await qc.invalidateQueries({ queryKey: ["pf", "custom-fields"] });
       } else if (x instanceof StaffApiError) {
@@ -91,18 +94,18 @@ export function FieldPanel({ open, onClose, field, kind, fields, returnFocus, on
           <fieldset className="flex flex-col gap-2" aria-describedby="cf-choices-note" data-cf-choices>
             <legend className="mb-1 text-xs font-medium text-text">Choices</legend>
             {form.options.map((o, i) => {
-              const inUse = start.options.includes(o) ? current?.optionUse?.[o] ?? 0 : 0;   // by its label, not its place (review round 1)
+              const was = origin[i] ?? null, inUse = was !== null && was === o ? current?.optionUse?.[was] ?? 0 : 0;
               return (
                 <div key={i} className="flex flex-col gap-1">
                   <div className="flex items-center gap-2">
                     <Input aria-label={`Choice ${i + 1}`} value={o} maxLength={LIMITS.choice + 20} disabled={inUse > 0} onChange={(e) => set({ options: form.options.map((x, j) => (j === i ? e.target.value : x)) })} data-cf-choice={i + 1} />
-                    <Button type="button" variant="ghost" size="sm" disabled={inUse > 0 || form.options.length === 1} aria-label={`Remove choice ${i + 1}${o ? `: ${o}` : ""}`} onClick={() => set({ options: form.options.filter((_, j) => j !== i) })}>Remove</Button>
+                    <Button type="button" variant="ghost" size="sm" disabled={inUse > 0 || form.options.length === 1} aria-label={`Remove choice ${i + 1}${o ? `: ${o}` : ""}`} onClick={() => { set({ options: form.options.filter((_, j) => j !== i) }); setOrigin((x) => x.filter((_, j) => j !== i)); }}>Remove</Button>
                   </div>
                   {inUse > 0 ? <p className="text-xs text-text-muted" data-cf-choice-in-use>Used on {count(kind, inUse)}, so it cannot be removed.</p> : null}
                 </div>
               );
             })}
-            <Button type="button" variant="outline" size="sm" className="self-start" disabled={form.options.length >= LIMITS.choices} onClick={() => set({ options: [...form.options, ""] })} data-cf-add-choice>+ Add a choice</Button>
+            <Button type="button" variant="outline" size="sm" className="self-start" disabled={form.options.length >= LIMITS.choices} onClick={() => { set({ options: [...form.options, ""] }); setOrigin((x) => [...x.slice(0, form.options.length), null]); }} data-cf-add-choice>+ Add a choice</Button>
             <p id="cf-choices-note" role={errors.options ? "alert" : undefined} className={errors.options ? "text-xs text-text-danger" : "text-xs text-text-muted"} data-cf-choices-error={errors.options ? "" : undefined}>{errors.options ?? "Staff pick from these. A choice in use stays."}</p>
           </fieldset>
         ) : null}

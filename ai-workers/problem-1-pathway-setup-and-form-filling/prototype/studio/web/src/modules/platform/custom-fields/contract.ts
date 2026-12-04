@@ -54,7 +54,7 @@ export function toDraft(type: CustomFieldType, v: Value | undefined): Draft {
   if (v === undefined) return type === "MULTI_SELECT" ? [] : "";
   if (type === "MULTI_SELECT") return Array.isArray(v) ? v : [];
   if (type === "CHECKBOX") return v === true ? "yes" : v === false ? "no" : "";
-  if (typeof v === "number") return v.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 20 });   // never "1e-7", which the number check refuses (break M1)
+  if (typeof v === "number") return v.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 100 });   // never "1e-7", which the number check refuses (break M1)
   return Array.isArray(v) ? v.join(", ") : String(v);
 }
 /** The control's text as the route takes it (null clears the value). */
@@ -82,7 +82,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function valueText(type: CustomFieldType, v: Value): string {
   if (Array.isArray(v)) return v.join(", ");
   if (type === "CHECKBOX" || typeof v === "boolean") return v ? "Yes" : "No";
-  if (type === "NUMBER" && typeof v === "number") return v.toLocaleString("en-CA", { maximumFractionDigits: 20 });
+  if (type === "NUMBER" && typeof v === "number") return v.toLocaleString("en-CA", { maximumFractionDigits: 100 });
   if (type === "DATE" && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) { const [y, m, d] = v.split("-").map(Number); return `${d} ${MONTHS[m - 1]} ${y}`; }
   return String(v);
 }

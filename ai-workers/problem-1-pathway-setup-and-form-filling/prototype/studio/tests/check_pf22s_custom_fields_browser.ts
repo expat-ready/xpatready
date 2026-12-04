@@ -34,7 +34,7 @@ import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.ts";
 import { EVERYONE_SEES_ALL, writeSetting } from "../api/src/platform/settings.ts";
 import { ACCOUNT_SECTIONS, visibleSections } from "../web/src/modules/platform/account-sections.ts";
-import { savedLine, valueText, draftIssue } from "../web/src/modules/platform/custom-fields/contract.ts";
+import { savedLine, valueText, draftIssue, draftValue, toDraft } from "../web/src/modules/platform/custom-fields/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -72,6 +72,9 @@ try {
   ok("PF-22s contract: values read in words (a date as 15 Dec 2026, yes / no, a list joined) and a wrong number is the port's own words",
     valueText("DATE", "2026-12-15") === "15 Dec 2026" && valueText("CHECKBOX", true) === "Yes" && valueText("MULTI_SELECT", ["A", "B"]) === "A, B"
       && draftIssue({ type: "NUMBER", options: [], label: "Budget" }, "abc") === "Type a number, for example 2500 or 2500.50." && draftIssue({ type: "NUMBER", options: [], label: "Budget" }, "2500.50") === null);
+  const NUM = { type: "NUMBER" as const, options: [], label: "Budget" };
+  ok("PF-22s contract (break M1, review round 2 nit 2): a stored number goes back into the box in plain digits and reads back as itself (0.0000001, 1e-21, -2500.5, 1e14); fail: String() would give \"1e-7\"",
+    [1e-7, 1e-21, -2500.5, 1e14].every((n) => draftValue(NUM, toDraft("NUMBER", n)) === n) && toDraft("NUMBER", 1e-7) === "0.0000001" && String(1e-7) === "1e-7");
   const menu = (keys: string[]) => visibleSections(ACCOUNT_SECTIONS, keys).some((s) => s.path === "/platform/custom-fields");
   ok("PF-22s BR-1: My account lists Custom fields for agent/custom-field:manage; fail: not without it", menu(["agent/custom-field:manage"]) && !menu(["agent/prospect:list"]));
 

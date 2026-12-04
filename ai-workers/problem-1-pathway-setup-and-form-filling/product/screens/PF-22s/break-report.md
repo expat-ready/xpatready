@@ -49,3 +49,50 @@ Roles used: the Owner (user-R), a Case Manager (user-T), a Read-only person, fir
 Screenshots (not committed): `/tmp/claude-0/s/342054536202/scratchpad/brk/shots/` (1e7, stale, archived-during-edit, choice-shift, archive-confirm, settings/fieldpanel/record/recordpanel at 1024, 375 and zoom200, limit).
 
 Breaker verdict: Changes bf4ab7231c559dc4a5aae872f35694ffd2032124
+
+## Round 2 (commit `701935a036d3ba54f623aa7f0ecd80b12bc33f18`)
+Copy: isolated `pf22sbrk2` on :4489 (`AI_LIVE=off PLATFORM_IDENTITY=local`, own database, bundle built from 701935a), stopped after. US$0, no model call, sample data only. Note: uncommitted edits to `contract.ts`, `record-panel.tsx` and `settings-page.tsx` appeared in the shared working tree after the build (04:32). They were not tested, and they are not part of this verdict.
+
+### Round 1 re-tried
+* **M1 fixed.** 0.0000001 and -0.0000001 read back as `0.0000001` and `-0.0000001`, and saving another field leaves them unchanged. Also held: 999999999999999, -999999999999999.9, 0.1, "1.10" → 1.1, "00012" → 12, "-0" → 0.
+* **M2 fixed.** Enter on "Move down: Budget" keeps focus on it. Moving a field to the top moves focus to its "Move down", because "Move up" is now off. A keyboard Un-archive lands on "Edit P52".
+* **M3 fixed.** At 375 px and 320 px, `scrollWidth` equals the width. "Required, not filled in" is shown whole, with its right edge at 158 px in a 359 px card.
+* **m1 fixed.** Two fields (Due date, Size) archived while the panel was open: "2 fields were archived while you edited…". Both leave the panel and the Note is kept; the next Save stores it. **m2 fixed** for removal: after Alpha is removed, Beta keeps its lock and its "Used on 1 prospect" line. But see r2-2.
+* **m4 fixed.** An unused field archived from its panel shows "“Extra” archived" with Undo. Focus goes to the heading, and Undo is reachable by Tab (heading → Add → chips → Undo). **m8 fixed.** The comment in `routes.tsx` is back on its line. `MODULE.rows/PF-22a.md:3` now says a blank required field warns.
+
+### New findings (all Minor)
+**r2-1. A number smaller than 1e-20 changes without warning when another field is saved.** (Minor)
+* Steps: PUT `budget: "0.000000000000000000001"` (stored as 1e-21). On the prospect the read view shows "0". Edit fields → change only Note → Save. Expected: Budget unchanged.
+* Actual: Budget is now `0`. In the same way, "0.0000000000000000000123" becomes `1e-20`. The cause is `maximumFractionDigits: 20` in `toDraft` (`contract.ts:57`) and in `valueText` (`contract.ts:85`). The rounded draft counts as changed and is sent.
+* Seen through the panel (PF-22a storage): "123456.123456789012345678" is stored as 123456.123456789, with no word to the person.
+
+**r2-2. A choice box locks itself the moment its text matches a choice in use.** (Minor, new with the m2 fix)
+* Steps: "Shift" (Alpha, Beta; Beta on 1 prospect) → Edit → "+ Add a choice" → type `Beta`. Expected: the duplicate is flagged and the box stays editable.
+* Actual: the new box turns disabled, its Remove button is off, and focus drops to `<body>`, so Backspace does nothing. Save fails with "“Beta” is already a choice." The only way out is Close, which loses every other edit in the panel. The same happens when an unused choice is typed into the name of a used one. The lock tests `start.options.includes(o)` against the live text (`field-panel.tsx:94,98-99`).
+
+**r2-3. A failed Undo removes the Undo button and drops focus to the page.** (Minor)
+* `patch` clears `undo` before the request (`settings-page.tsx:61`) and sets no focus target when the request fails.
+* (a) Label retaken: archive "Extra" and add a new "Extra" → Undo gives 422 "One field needs a change: “Extra” is already a field here. Choose another name." The page has nowhere to rename an archived field (round 1 m3 still open).
+* (b) At the limit: archive P49 → another Owner adds a field (back to 50) → Undo gives 422 "A record type has at most 50 fields…". The list is not read again on a 422 (`settings-page.tsx:75-76`), so the "Limit reached" notice does not appear and Add stays on.
+* (c) Stale: another Owner renames the archived field → Undo gives 409 "Someone changed this field…".
+* In all three cases `document.activeElement` is `<body>`. Screenshots: `undo-retaken.png`, `undo-limit.png`.
+
+**r2-4. The Undo notice follows the person to another record type and says the wrong words there.** (Minor)
+* Steps: archive the prospect field "Temp" → click the People chip → the notice and Undo are still shown → Undo.
+* Actual: the toast reads "Temp is back on people." Temp is a prospect field. Focus lands on `<body>`: "Edit Temp" is not on this page, and the people list did not change, so the focus effect never runs (`settings-page.tsx:39-47,88,100`). Screenshot `undo-kind-switch.png`.
+
+**r2-5. When an archived field and a wrong choice are refused together, the panel says "save again" and drops the reason for the choice.** (Minor)
+* Steps: the Case Manager has the panel open. The Owner archives Due date and Size and removes "Bronze" from Tier. The Case Manager fills Due, Size, Tier = Bronze and Note → Save.
+* Actual: the first message says only "2 fields were archived… Your other changes are kept: save again." `setErrors({})` drops the server's words on Tier (`record-panel.tsx:119-120`). Only the second Save reveals that Tier needs a change.
+
+**r2-6. When the record is stale and a field is archived at the same time, the typed value vanishes without explanation.** (Minor)
+* Steps: the Case Manager types `a@b.com` into "Mail". Meanwhile the Owner saves Budget and archives Mail. The Case Manager presses Save.
+* Actual: the 409 path shows "Changed by someone else" and "Now saved: 777." Mail and its typed value are gone, and nothing says Mail was archived (`record-panel.tsx:107`).
+
+### What held (round 2)
+* **Rapid and double presses.** Three rapid Enters on Move down while it was saving gave one step and no error, with focus kept. A double-click on Move down moved one step. A double-click on Undo un-archived once, with no error, and focus went to "Edit Extra".
+* **Undo.** Undo stays valid after the field panel saves another field (renaming Due). Undo is gone after a reload. **Widths.** At 1024, 720 (200 % zoom) and 375 px the Undo notice causes no sideways scroll, and Undo stays inside the page. **Limits.** With 50 person fields the Add button is off and the limit notice shows.
+
+Screenshots (not committed): `/tmp/claude-0/s/342054536202/scratchpad/brk2/shots/`.
+
+Breaker verdict (round 2): Approve 701935a036d3ba54f623aa7f0ecd80b12bc33f18. All round 1 Majors are fixed; r2-1 to r2-6 are Minor.

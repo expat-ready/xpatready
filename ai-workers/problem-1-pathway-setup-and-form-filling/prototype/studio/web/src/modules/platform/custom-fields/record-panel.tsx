@@ -88,7 +88,7 @@ function EditPanel({ open, onClose, record, data, returnFocus, onSaved }: { open
     setErrors(issues);
     if (Object.keys(issues).length) { const n = Object.keys(issues).length; setProblem(`${n === 1 ? "One field needs" : `${n} fields need`} a change. Nothing was saved.`); focusError(); return; }
     const values = Object.fromEntries(fields.filter(changed).map((f) => [f.key, fromDraft(f.type, drafts[f.key] ?? "")]));
-    if (!Object.keys(values).length) { onClose(); return; }
+    // Save with nothing changed still saves (an empty change), so the person hears what is still empty (j_95 W2).
     sending.current = true; setBusy(true); setProblem(null);
     try {
       const saved = RecordValues.parse(await staffApi(path(record), { method: "PUT", json: { values, version: base.version } }));
@@ -105,7 +105,10 @@ function EditPanel({ open, onClose, record, data, returnFocus, onSaved }: { open
           // Mine stay where I changed them; every other field takes the value saved meanwhile.
           const mine = new Set(fields.filter(changed).map((f) => f.key));
           setDrafts((d) => ({ ...Object.fromEntries(now.fields.map((f) => [f.key, toDraft(f.type, now.values[f.key])])), ...Object.fromEntries(Object.entries(d).filter(([k]) => mine.has(k) && now.fields.some((f) => f.key === k))) }));
-          setBase(now); setStale(notes); setProblem(x.problem.code === "STALE_VERSION" ? null : x.message);
+          // A field I changed that is no longer on the record was archived meanwhile: said, never dropped silently (break r2-6).
+          const lost = fields.filter((f) => mine.has(f.key) && !now.fields.some((g) => g.key === f.key)).map((f) => f.label);
+          setBase(now); setStale(notes);
+          setProblem(lost.length ? `${lost.join(", ")} ${lost.length === 1 ? "was" : "were"} archived meanwhile, so your change there is not on this record any more.` : x.problem.code === "STALE_VERSION" ? null : x.message);
           qc.setQueryData(queryKey(record, token), now);
         } else setProblem(x.message);
       } else if (x instanceof StaffApiError) {
@@ -116,7 +119,8 @@ function EditPanel({ open, onClose, record, data, returnFocus, onSaved }: { open
         if (now && left.length) {
           const mine = new Set(fields.filter(changed).map((f) => f.key));
           setDrafts((d) => ({ ...Object.fromEntries(now.fields.map((f) => [f.key, toDraft(f.type, now.values[f.key])])), ...Object.fromEntries(Object.entries(d).filter(([k]) => mine.has(k) && now.fields.some((f) => f.key === k))) }));
-          setBase(now); setErrors({}); qc.setQueryData(queryKey(record, token), now);
+          // The server's words stay on the fields still there (break r2-5: a choice removed meanwhile).
+          setBase(now); setErrors(Object.fromEntries(Object.entries(x.problem.fields ?? {}).filter(([k]) => now.fields.some((f) => f.key === k)))); qc.setQueryData(queryKey(record, token), now);
           setProblem(`${left.length === 1 ? "A field was" : `${left.length} fields were`} archived while you edited, so ${left.length === 1 ? "it is" : "they are"} no longer on this record. Your other changes are kept: save again.`);
         } else { setErrors(x.problem.fields ?? {}); setProblem(x.message); }
       }
