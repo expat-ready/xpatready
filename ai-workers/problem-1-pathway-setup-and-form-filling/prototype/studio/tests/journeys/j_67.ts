@@ -153,7 +153,7 @@ try {
   r = await refusedOnScreen(CUT_OFF, /This image could not be read: it may be damaged\./);
   ok("J-67 W4: a damaged image (a PNG cut off after its signature) is refused as damaged, nothing stored", r.ok, r);
   await shot("W4-damaged-refused");
-  r = await refusedOnScreen(BIG, /The file is larger than 20 MB\./);
+  r = await refusedOnScreen(BIG, /This file is too large: at most 20 MB here\./);   // CS-D1 part 3: the upload rail's words for the case door's 20 MB
   ok("J-67 W5: a 30 MB PDF is refused as too large, nothing stored", r.ok, r);
   await shot("W5-too-large-refused");
   const axe = await new AxeBuilder({ page }).include("[data-documents-panel]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
