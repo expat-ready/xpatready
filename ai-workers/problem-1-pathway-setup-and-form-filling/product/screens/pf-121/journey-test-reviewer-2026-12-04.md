@@ -38,3 +38,11 @@ Fix that would raise the score most: F1, search rule under the filter (raises co
 
 ## Could not test
 A real screen reader; LCP and CLS (no JOURNEY_STRICT harness in this check); an intended user's unaided walk (D17 and D20 stay with the founder).
+
+## Round 2 (head 6f07a2e544ec5012ebe4f8d9e44a78c42fa4a6cf, diff-only journeys)
+Walked on :4652 as the Owner at 1024 and at 640 css px 2x (200 %):
+* Journey 6 again (find an at-risk case by search under the filter): own reference, case number (either case) and the client's name in mixed case each find the one marked case. A text matching nothing says "No at-risk case matches …". The answer comes about 1.5 s after typing; no sideways scroll.
+* Stale link with the switch off (`/cases?filter=at-risk`): a notice says the filter is off and where to turn it on, and lists all cases. "Show all cases" works by Tab and Enter, but focus then drops to the page body (review round 2, N8). axe on `main` clean at both widths.
+* Cancel a marked step by keyboard: the header's "At risk" goes at once (check line "break M1").
+
+Score changes: Correct data ½ → 1 (F1 fixed); Plain words stays ½ (part 1's Escalation line only); Accessibility stays 1 (N8 is a Nit). **Total 9.5 / 10, pass.**

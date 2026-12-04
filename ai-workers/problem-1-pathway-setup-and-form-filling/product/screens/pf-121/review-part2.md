@@ -52,3 +52,39 @@ A real screen reader; an intended user's unaided walk (D17, D20 stay with the fo
 
 Reviewer: Changes 6cf528953b702c48beae2431b0e69777dbd9de74
 Verdict: Changes 6cf528953b702c48beae2431b0e69777dbd9de74
+
+---
+
+# Round 2 (diff only, REVIEW.md §6; P-277)
+
+0 Important, 3 Nit, 0 Pre-existing
+
+* Reviewed: `git diff 6cf528953b702c48beae2431b0e69777dbd9de74 6f07a2e544ec5012ebe4f8d9e44a78c42fa4a6cf` only (cases.tsx, milestones.tsx, advanced-page.tsx, routes.tsx, the browser check, the records). Nothing outside that diff is raised.
+* Risky PR (§5, permissions): every round-1 Important is fixed (below), each with a pass/fail line.
+* Journey score (reviewer role, the one score for this check), round 2: **9.5 / 10, pass** (correct data ½ → 1; plain words ½ stays only for part 1's Escalation line, which is outside this diff). Report: `journey-test-reviewer-2026-12-04.md`, "Round 2".
+
+## What was run (on :4652, the builder's copy, never :4400)
+* `tests/check_pf121_switches_browser.ts 4652 xr_studio_pf121b`: **35/35, exit 0** (axe now runs on `main` at 1024 and 1440 on every view; W5 and break M1 lines pass).
+* My own Playwright walk (scratchpad script, Owner user-R) at 1024 and at 640 css px 2x (200 %):
+  * Under the At-risk filter, search for a still-marked case by its own reference `PF121R-mx8hdejg`, by its number `C-2026-00028` and `c-2026-00028`, and by the client's name in mixed case: **1 row each** at both widths. A text that matches no case gives "No at-risk case matches …". Nothing scrolls sideways. About 1.5 s from typing to the answer, including the 300 ms debounce.
+  * Switch off through the API, open `/cases?filter=at-risk`: the notice "The At-risk filter is switched off … All cases are shown." with "Show all cases"; axe on `main` 0 violations at 1024 and 200 %; no sideways scroll. "Show all cases" is reached by Tab (8 presses) and Enter drops `?filter`. Focus then falls to `<body>` (N8). Switch put back on (200).
+* Code read: `/runtime/cases` accepts `take` ≤ 100 and `after` (contracts/runtime.ts:636-641), so the loop's pages are valid. `AT_RISK_KEY` starts `["pf","case-at-risk",caseId]`, so break M1's invalidation (milestones.tsx refresh) hits the header query. `filterOff` keys on the API's own `FEATURE_OFF` code.
+
+## Round-1 Importants
+1. **I1 (filter drops matches): fixed, root cause.** `cases.tsx:165-172` no longer has a second match rule. It keeps the at-risk rows whose id is in the server's own search result, all pages. W5 pass (client's name finds it) and W5 fail (the calm case's name finds none) would both fail under the old number-only rule. My walk above confirms the reference, number and name.
+2. **I2 (test proves less than claimed): fixed.** `fits()` runs axe on `main` at each width (check :101). The case page is now scanned whole, the header mark included (6 axe lines, all pass).
+3. **I3 (untested auth boundary): fixed.** W5 lines: firm A's Owner 200 with `atRisk`, one standing mark; sample-solo's Owner 404, and the body does not name the case. The builder reports the mutation (scope removed from `ofCase`) fails it. That fits: the fail line asserts the status.
+* Round-1 Nits 4–6: 4 and 5 fixed (routes.tsx:49-50; advanced-page.tsx:61 "In My account: Advanced"). For 6, the PR body is filled at opening.
+* Break M1 (cancel leaves the header mark): fixed, root cause (the refresh reads the marks again); the line "break M1" proves it. Break m5: fixed (notice). Break m2/m4: one rule, `markShown`; see Q5. Break m6: outside this diff, the builder lists it for the tech lead (Q6).
+
+## New findings (in the diff only)
+7. Nit: `web/src/runtime/cases.tsx:168`, a silent page cap (bug class: silent truncation). The search reads at most 50 pages of 100. Past 5,000 matches, an at-risk case on a later page is dropped without a word, and the screen can say "No at-risk case matches". That is far beyond Sample sizes. Fix: say so when the cap is hit, or (later) let `/runtime/at-risk` take `q`.
+8. Nit: `web/src/runtime/cases.tsx:194`, focus lost when its button goes (bug class: focus lost on removal). "Show all cases" removes the notice that holds it, and focus falls to `<body>`, so a keyboard user starts again from the top. Fix: after `setOnly(false)`, move focus to the search box or the list's heading.
+9. Nit: `web/src/runtime/milestones.tsx:32-34`, a comment saying more than the code (bug class: comment/code drift). The comment says "for a step still standing", but `markShown` checks only `marking` and the open case. Standing is checked by its callers (`atRisk`, `markOf`, not cancelled). Fix: drop that phrase or name where it is checked.
+
+## Questions (left-out work, P-582)
+* Q5 (from break m2/m4 and round-1 Q4): with the switch off, the page now hides the "At risk" pill (header and step) but keeps the step's "Marked at risk on …" line, the same as the list. This reads AG-16-37 ("stay in history") as the history line only. It is consistent and tested (W3 line). The founder may prefer the pill kept on the page. That is for the tech lead or founder, not a finding.
+* Q6: break m6 (part 1's PUT race, two from-false-to-false audit lines) is outside this diff. The tech lead adds the follow-up row.
+
+Reviewer: Approve 6f07a2e544ec5012ebe4f8d9e44a78c42fa4a6cf
+Verdict: Approve 6f07a2e544ec5012ebe4f8d9e44a78c42fa4a6cf
