@@ -22,6 +22,7 @@ import { HttpException, HttpStatus } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { AuditPort } from "../../../../../ports/audit.ts";
+import { normaliseAddress } from "../../../../../ports/consent.ts";
 import { EVENT, BookingEvent, LeadEventPayload } from "../../../../../ports/events.ts";
 import type { Automation, EnrolResult } from "../../../platform/automation/engine.ts";
 import type { AutomationRegistry } from "../../../platform/automation/registry.ts";
@@ -69,7 +70,10 @@ export class FrontOfficeRecipes {
   /** Rule 6: the address a step goes to. Email only today (see the file's head). */
   async #channel(tx: Tx, firmId: string, personId: string): Promise<{ channel: "EMAIL"; address: string } | null> {
     const p = await tx.foPerson.findFirst({ where: firmScope(firmId, { id: personId }), select: { email: true } });
-    return p?.email ? { channel: "EMAIL", address: p.email } : null;
+    if (!p?.email) return null;
+    // The engine keeps only an address MessagePort can use (EMAIL_KEPT); a stored one it would refuse is "no usable
+    // channel" here, never a throw that rolls back a whole scan or event (review round 1, finding 1).
+    try { return { channel: "EMAIL", address: normaliseAddress("EMAIL", p.email) }; } catch { return null; }
   }
 
   /** Enrols one person in one recipe in `tx`; a person with no usable channel is not enrolled (one audit line). */
@@ -77,7 +81,7 @@ export class FrontOfficeRecipes {
     const ch = await this.#channel(tx, firmId, personId);
     if (!ch) {
       await this.d.audit.record(tx, { firmId, actor: by, action: "automation.enrol.skipped", entity: `fo_${context.kind}`, entityKey: context.id,
-        summary: `Not added to "${this.d.registry.get(key)?.label ?? key}": the person has no email address (no usable channel).`, detail: { key, personId, reason: "no usable channel" }, before: null, after: null });
+        summary: `Not added to "${this.d.registry.get(key)?.label ?? key}": the person has no email address an email can go to (no usable channel).`, detail: { key, personId, reason: "no usable channel" }, before: null, after: null });
       return { started: false, reason: "no usable channel" };
     }
     return this.d.automation.enrol(tx, { firmId, recipeKey: key, subject: { kind: "FO_PERSON", id: personId }, channel: ch.channel, address: ch.address, context, by });
@@ -117,7 +121,10 @@ export class FrontOfficeRecipes {
           const b = BookingEvent.safeParse(e.payload);
           if (!b.success || !b.data.personId) return;
           const key = e.type === EVENT.BOOKING_NO_SHOW ? RECIPE.NO_SHOW : RECIPE.POST_CONSULT;
-          await start(key, b.data.personId, b.data.prospectId ? { kind: "prospect", id: b.data.prospectId } : { kind: "booking", id: b.data.bookingId });
+          // The run hangs on the prospect, else on the person's newest open lead (so closing or engaging it ends the run,
+          // review round 1, finding 2), else on the booking itself.
+          const lead = b.data.prospectId ? null : await tx.foLead.findFirst({ where: firmScope(firmId, { personId: b.data.personId, state: "OPEN" as const }), orderBy: [{ arrivedAt: "desc" }, { id: "asc" }], select: { id: true } });
+          await start(key, b.data.personId, b.data.prospectId ? { kind: "prospect", id: b.data.prospectId } : lead ? { kind: "lead", id: lead.id } : { kind: "booking", id: b.data.bookingId });
           return;
         }
         case EVENT.BOOKING_SCHEDULED: {

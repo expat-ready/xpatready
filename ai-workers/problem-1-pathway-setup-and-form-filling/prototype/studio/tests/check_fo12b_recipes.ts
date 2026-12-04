@@ -18,12 +18,13 @@ import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts
 import { LocalFiles } from "../api/src/front-office/files.ts";
 import { coldFrom, markOf } from "../api/src/front-office/automation/recipes/going-cold.ts";
 import { GOING_COLD_DAYS, LIBRARY, RECIPE } from "../api/src/front-office/automation/recipes/library.ts";
-import { RecipesPoll } from "../api/src/front-office/automation/recipes/poll.ts";
+import { MAX_TRIES, RecipesPoll } from "../api/src/front-office/automation/recipes/poll.ts";
 import { foPersonQuiet } from "../api/src/front-office/automation/recipes/quiet.ts";
 import { FrontOfficeRecipesController } from "../api/src/front-office/automation/recipes/routes.ts";
 import { EXIT_WORDS, FrontOfficeRecipes } from "../api/src/front-office/automation/recipes/service.ts";
 import { Leads } from "../api/src/front-office/sales/leads.ts";
 import { Prospects } from "../api/src/front-office/sales/prospects.ts";
+import { Timeline } from "../api/src/front-office/sales/timeline.ts";
 import type { SalesPorts } from "../api/src/front-office/sales/public.ts";
 import { auditEvent, platformAuditWorkspaceId } from "../api/src/platform/audit/audit-event.ts";
 import { Automation, STEP_REASON } from "../api/src/platform/automation/engine.ts";
@@ -215,6 +216,16 @@ try {
   ok("FO-12b A fail: already in it 409, a follow-up switched off 409, a closed lead and a lost prospect 409, another firm 404, a person with no email 409 (no usable channel, logged)",
     addTwice?.body.code === "ALREADY_RUNNING" && addOff?.body.code === "RECIPE_OFF" && addClosed?.body.code === "NOT_OPEN" && addLost?.body.code === "NOT_OPEN" && addOther?.status === 404 && addNoMail?.body.code === "NO_USABLE_CHANNEL"
       && count("audit_event", `action = 'automation.enrol.skipped' and entity_key = '${addQuietless.id}'`) === 1, { addTwice, addOff, addClosed, addLost, addOther, addNoMail });
+  // Review round 1, finding 1: a stored email the engine would refuse (sales keeps it, MessagePort cannot use it).
+  const umlaut = await lead("Uli"); await consentTo(umlaut.person.id);
+  sql(`update fo_person set email = 'müller.${n}@gmx.de' where id = '${umlaut.person.id}'`);
+  const addUmlaut = await refusal(() => svc.addToFollowUp(R, "lead", umlaut.id, { recipeKey: RECIPE.GOING_COLD }));
+  ok("FO-12b A fail (review finding 1): a stored email no email can go to → 409 NO_USABLE_CHANNEL, logged, never a 500", addUmlaut?.status === 409 && addUmlaut.body.code === "NO_USABLE_CHANNEL" && count("audit_event", `action = 'automation.enrol.skipped' and entity_key = '${umlaut.id}'`) === 1, addUmlaut);
+  sql(`update fo_lead set arrived_at = '2026-10-01T14:00:00Z' where id = '${umlaut.id}'`);
+  const coldTwin = await lead("Cato"); await consentTo(coldTwin.person.id);
+  sql(`update fo_lead set arrived_at = '2026-10-01T14:00:00Z' where id = '${coldTwin.id}'`);
+  const scanUmlaut = await refusal(() => svc.scanGoingCold(A));
+  ok("FO-12b G pass (review finding 1): the firm's scan still runs with that person in it: the others start (the scan does not roll back)", scanUmlaut === null && (await runs(coldTwin.person.id, RECIPE.GOING_COLD)).length === 1 && (await runs(umlaut.person.id, RECIPE.GOING_COLD)).length === 0, scanUmlaut);
 
   // ------------------------------------------------------------------------------------------- E the run's ends (AG-2-31 rule 8)
   const endRun = async (key: string, personId: string) => (await runs(personId, key)).at(-1)!;
@@ -237,6 +248,10 @@ try {
   await svc.onEvent(A, { type: EVENT.LEAD_CLOSED, subjectId: two.id, payload: {} });
   const twoRun = await endRun(RECIPE.GOING_COLD, two.person.id);
   ok("FO-12b E pass: its own lead closed → the run ends \"lead closed\", logged once", twoRun.state === "ENDED" && twoRun.exitReason === EXIT_WORDS.LEAD_CLOSED && count("audit_event", `action = 'automation.run.ended' and entity_key = '${twoRun.id}'`) === 1, twoRun);
+  const tl = await new Timeline(db, leads, pros).lead(R, two.id);
+  ok("FO-12b E pass (AG-2-31 §9, review finding 7): the lead's timeline shows the follow-up's start and its end with the reason", tl.lines.some((l) => l.type === "automation.run.enrolled") && tl.lines.some((l) => l.type === "automation.run.ended" && /lead closed/.test(l.summary)), tl.lines.map((l) => l.type));
+  const tlOther = await new Timeline(db, leads, pros).lead(R, twoB.id);
+  ok("FO-12b E fail: the person's other lead's timeline does not show this lead's follow-up", !tlOther.lines.some((l) => l.type.startsWith("automation.")), tlOther.lines.map((l) => l.type));
   // engaged, won, lost
   const eng = await lead("Ezra"); await consentTo(eng.person.id);
   await svc.addToFollowUp(R, "lead", eng.id, { recipeKey: RECIPE.GOING_COLD });
@@ -272,6 +287,16 @@ try {
     onNs.started === 1 && onPc.started === 1 && (await runs(ns.person.id, RECIPE.NO_SHOW))[0].steps[0].state === "SUCCESS" && (await runs(pc.person.id, RECIPE.POST_CONSULT))[0].steps[0].state === "SUCCESS", { onNs, onPc });
   const quietNs = await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: bookingPayload(imported, null, "NO_SHOW") });
   ok("FO-12b B fail (AG-2-31 §11 \"a quiet person\"): a quiet person is never enrolled, so no step is sent; the skip is logged", quietNs.started === 0 && (await runs(imported)).length === 0 && (await outboxTo(imported)).length === 0 && count("audit_event", `action = 'automation.enrol.skipped' and detail->>'subjectId' = '${imported}'`) === 1, quietNs);
+  // Review round 1, finding 2: a booking with no prospect hangs the run on the person's open lead, so closing it ends the run.
+  const nsLead = await lead("Nell"); await consentTo(nsLead.person.id);
+  await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: bookingPayload(nsLead.person.id, null, "NO_SHOW") });
+  const nsRun = (await runs(nsLead.person.id, RECIPE.NO_SHOW))[0];
+  ok("FO-12b B pass (review finding 2): no prospect → the no-show run's context is the person's open lead", nsRun?.contextKind === "lead" && nsRun.contextId === nsLead.id, nsRun);
+  await leads.close(R, nsLead.id, { reasonId: sql(`select id from fo_reason where firm_id = '${A}' and kind = 'LEAD_CLOSE' and active order by sort_order limit 1`) });
+  await svc.onEvent(A, { type: EVENT.LEAD_CLOSED, subjectId: nsLead.id, payload: {} });
+  await days(3);
+  const nsEnd = (await runs(nsLead.person.id, RECIPE.NO_SHOW))[0];
+  ok("FO-12b B fail (review finding 2): the lead closed → the no-show run ends \"lead closed\" and its marketing step never goes", nsEnd.state === "ENDED" && nsEnd.exitReason === EXIT_WORDS.LEAD_CLOSED && (await outboxTo(nsLead.person.id)).filter((o) => o.class === "MARKETING").length === 0, nsEnd);
 
   // ------------------------------------------------------------------------------------------- P the poller
   const polled = await lead("Pia");
@@ -282,6 +307,20 @@ try {
   ok("FO-12b P pass: the poller hands a new lead.created from the outbox to the recipes (the thanks email's run starts)", (tick?.events ?? 0) >= 1 && (await runs(polled.person.id, RECIPE.NEW_LEAD)).length === 1, tick);
   const tick2 = await poll.tick();
   ok("FO-12b P fail: the next tick reads nothing again (the cursor moved on): still one run", tick2?.events === 0 && (await runs(polled.person.id, RECIPE.NEW_LEAD)).length === 1, tick2);
+  // Review round 1, finding 6: a failed event is tried again, never passed over; after MAX_TRIES it is given up and passed.
+  let calls = 0, armed = false;
+  const flaky = { onEvent: async () => { if (!armed) return { started: 0, ended: 0 }; calls++; if (calls === 1) throw new Error("deadlock (test)"); return { started: 0, ended: 0 }; }, scanGoingCold: async () => ({ cold: 0, started: 0 }) } as unknown as FrontOfficeRecipes;
+  const fpoll = new RecipesPoll(db, flaky, () => new Date());
+  await fpoll.tick();   // sets the cursor past the rows above, as at start-up
+  const ev = () => sql(`insert into module_event (id, firm_id, type, subject_id, payload, occurred_at) values (gen_random_uuid(), '${A}', '${EVENT.LEAD_CLOSED}', '${randomUUID()}', '{}', now())`);
+  calls = 0; armed = true; ev();
+  const f1 = await fpoll.tick(), f2 = await fpoll.tick(), f3 = await fpoll.tick();
+  ok("FO-12b P fail (review finding 6): an event whose handling failed is tried again next tick (handled once it works), then the cursor moves on", f1?.failed === 1 && f2?.failed === 0 && f2?.events === 1 && calls === 2 && f3?.events === 0, { f1, f2, f3, calls });
+  const always = { onEvent: async () => { if (!armed) return { started: 0, ended: 0 }; calls++; throw new Error("poison (test)"); }, scanGoingCold: async () => ({ cold: 0, started: 0 }) } as unknown as FrontOfficeRecipes;
+  const apoll = new RecipesPoll(db, always, () => new Date());
+  armed = false; await apoll.tick(); calls = 0; armed = true; ev();
+  const got = []; for (let i = 0; i < MAX_TRIES + 1; i++) got.push(await apoll.tick());
+  ok("FO-12b P pass: an event that always fails is given up after MAX_TRIES and the poll goes on (no endless retry)", calls === MAX_TRIES && got.at(-1)?.events === 0, { calls, got });
 
   // ------------------------------------------------------------------------------------------- K the routes' keys
   const keysOf = (m: string) => (Reflect.getMetadata(PLATFORM_ACCESS, (FrontOfficeRecipesController.prototype as unknown as Record<string, object>)[m]) as { keys?: string[] } | undefined)?.keys;

@@ -29,6 +29,7 @@ CREATE TABLE "auto_bulk_send" (
     "filter_snapshot" JSONB NOT NULL,
     "state" "AutoBulkState" NOT NULL DEFAULT 'SENDING',
     "created_by" TEXT NOT NULL,
+    "request_id" UUID NOT NULL,
     "started_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "finished_at" TIMESTAMPTZ,
     "cancelled_at" TIMESTAMPTZ,
@@ -60,6 +61,9 @@ CREATE TABLE "auto_bulk_recipient" (
 );
 CREATE INDEX "auto_bulk_send_firm_id_started_at_idx" ON "auto_bulk_send"("firm_id", "started_at");
 CREATE UNIQUE INDEX "auto_bulk_send_firm_id_id_key" ON "auto_bulk_send"("firm_id", "id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "auto_bulk_send_firm_id_request_id_key" ON "auto_bulk_send"("firm_id", "request_id");
 CREATE INDEX "auto_bulk_recipient_firm_id_bulk_send_id_batch_idx" ON "auto_bulk_recipient"("firm_id", "bulk_send_id", "batch");
 CREATE INDEX "auto_bulk_recipient_firm_id_party_id_idx" ON "auto_bulk_recipient"("firm_id", "party_id");
 CREATE UNIQUE INDEX "auto_bulk_recipient_firm_id_bulk_send_id_party_id_key" ON "auto_bulk_recipient"("firm_id", "bulk_send_id", "party_id");

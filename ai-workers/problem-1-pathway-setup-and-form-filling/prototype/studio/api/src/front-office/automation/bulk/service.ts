@@ -19,6 +19,7 @@
 // Merge fields: {{ first_name }}, {{ full_name }} and {{ firm_name }} (ports/messages.ts fillFields: an unknown one is
 // refused at the preview, 422).
 import { HttpException, HttpStatus } from "@nestjs/common";
+import { VIEWS } from "../../sales/leads.ts";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -41,7 +42,7 @@ export const LIST_KIND = "fo.sales.leads";
 const oneLine = (t: string) => ![...t].some((c) => { const n = c.codePointAt(0) ?? 0; return n <= 0x1f || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029; });
 
 export const FilterShape = z.strictObject({
-  view: z.string().max(40).optional(), source: z.union([z.string().max(500), z.array(z.string().max(200)).max(50)]).optional(),
+  view: z.enum(VIEWS).optional(),   // an unknown view is named (422), never widened to "all" (review round 1, nit 8) source: z.union([z.string().max(500), z.array(z.string().max(200)).max(50)]).optional(),
   owner: z.string().max(100).optional(), from: z.string().max(40).optional(), to: z.string().max(40).optional(),
 });
 export const PreviewShape = z.strictObject({
@@ -50,7 +51,8 @@ export const PreviewShape = z.strictObject({
   subject: z.string().trim().min(1, "Give the message a subject.").max(200).refine(oneLine, "The subject is one line."),
   body: z.string().trim().min(1, "Write the message.").max(20_000).refine((t) => !t.includes("\u0000"), "No hidden characters."),
 });
-export const SendShape = PreviewShape.extend({ previewKey: z.string().regex(/^[0-9a-f]{64}$/) });
+/** The click: the preview it follows and the click's own uuid (`requestId`, made once per click: a repeat answers the first send). */
+export const SendShape = PreviewShape.extend({ previewKey: z.string().regex(/^[0-9a-f]{64}$/), requestId: z.string().uuid() });
 export type PreviewInput = z.output<typeof PreviewShape>;
 
 const problem = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}) => new HttpException({ type: `https://expatready.local/problems/${code.toLowerCase()}`, title: detail, status, detail, code, ...extra }, status);
@@ -111,14 +113,17 @@ export class MessageMany {
   /** AG-2-90 rules 4, 5: the person's click. Writes the send and its recipients, queues the batches, answers at once. */
   async send(ctx: StaffContext, s: z.output<typeof SendShape>) {
     await this.#guard(ctx.firmId, s.channel);   // a trial firm hears why first, whatever the key
+    const again = await this.#repeat(ctx, s.requestId);   // a double click or a retried post: the first send's answer
+    if (again) return again;
     if (s.previewKey !== this.#previewKey(s)) throw problem(HttpStatus.CONFLICT, "PREVIEW_AGAIN", "The message or the list changed since the preview. Preview again before sending.");
     const { people, elig } = await this.#read(ctx, s);
     const by = `staff:${ctx.staffId}`, now = this.#now();
     const eligible = people.filter((p) => elig.get(p.partyId) === "ELIGIBLE");
     const batches = Math.ceil(eligible.length / BATCH);
-    const id = await withFirm(ctx.firmId, () => this.d.db.$transaction(async (tx) => {
+    let id: string;
+    try { id = await withFirm(ctx.firmId, () => this.d.db.$transaction(async (tx) => {
       const send = await tx.autoBulkSend.create({ data: {
-        firmId: ctx.firmId, module: "fo", listKind: s.listKind, channel: s.channel, templateKey: s.templateKey, subject: s.subject, body: s.body, filterSnapshot: s.filter as Prisma.InputJsonValue,
+        firmId: ctx.firmId, requestId: s.requestId, module: "fo", listKind: s.listKind, channel: s.channel, templateKey: s.templateKey, subject: s.subject, body: s.body, filterSnapshot: s.filter as Prisma.InputJsonValue,
         createdBy: by, startedAt: now, previewCount: eligible.length, previewSkipped: people.length - eligible.length, recipientCount: eligible.length, skippedCount: people.length - eligible.length,
         ...(eligible.length ? {} : { state: "SENT" as const, finishedAt: now }),
       }, select: { id: true } });
@@ -135,9 +140,22 @@ export class MessageMany {
       await this.#event(tx, ctx.firmId, BULK_SEND_EVENT.BULK_SEND_STARTED, send.id, s.channel, eligible.length, 0, people.length - eligible.length);
       if (!eligible.length) await this.#event(tx, ctx.firmId, BULK_SEND_EVENT.BULK_SEND_COMPLETED, send.id, s.channel, 0, 0, people.length);
       return send.id;
-    }));
+    // One audit line per person skipped: a 5,000-person list is 5,000 lines in this one transaction (finding 5).
+    }, { timeout: 120_000 })); } catch (e) {
+      if ((e as { code?: string }).code === "P2002") { const first = await this.#repeat(ctx, s.requestId); if (first) return first; }   // the same click twice at once
+      throw e;
+    }
     for (let n = 0; n < batches; n++) await this.d.jobs.enqueue(BULK_QUEUE, { sendId: id, batch: n }, { key: batchJobKey(id, n), firmId: ctx.firmId });
-    return { id, state: eligible.length ? "SENDING" : "SENT", recipientCount: eligible.length, skippedCount: people.length - eligible.length, batches };
+    return { id, state: eligible.length ? "SENDING" : "SENT", recipientCount: eligible.length, skippedCount: people.length - eligible.length, batches, repeated: false as const };
+  }
+
+  /** The send this click already made (same firm, same requestId), answered as the first answer was; null when none. */
+  async #repeat(ctx: StaffContext, requestId: string) {
+    const r = await withFirm(ctx.firmId, () => this.d.db.autoBulkSend.findFirst({ where: firmScope(ctx.firmId, { requestId }), select: { id: true, state: true, previewCount: true, previewSkipped: true, createdBy: true, recipients: { select: { batch: true, eligibility: true } } } }));
+    if (!r) return null;
+    if (r.createdBy !== `staff:${ctx.staffId}`) throw problem(HttpStatus.CONFLICT, "REQUEST_REUSED", "This send's request id was already used. Preview again.");
+    const batches = r.previewCount ? Math.max(...r.recipients.filter((x) => x.eligibility === "ELIGIBLE").map((x) => x.batch), 0) + 1 : 0;
+    return { id: r.id, state: r.state, recipientCount: r.previewCount, skippedCount: r.previewSkipped, batches, repeated: true as const };
   }
 
   async #line(tx: Tx, firmId: string, actor: string, leadId: string, action: string, summary: string, sendId: string) {
@@ -155,6 +173,10 @@ export class MessageMany {
       const [lock] = await tx.$queryRaw<{ state: string }[]>`SELECT state::text FROM auto_bulk_send WHERE firm_id = ${firmId}::uuid AND id = ${sendId}::uuid FOR UPDATE`;
       if (!lock || lock.state !== "SENDING") return null;
       const send = await tx.autoBulkSend.findUniqueOrThrow({ where: { id: sendId } });
+      // The frequency limit is counted under a lock per person (in id order: no deadlock), so two batches, sends or
+      // copies of the app at once count each other's messages (review round 1, finding 3).
+      const ids = (await tx.autoBulkRecipient.findMany({ where: firmScope(firmId, { bulkSendId: sendId, batch, sendState: "QUEUED" as const }), select: { partyId: true } })).map((r) => r.partyId).sort();
+      for (const pid of ids) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`fo.marketing:${firmId}:${pid}`}, 0))`;
       const firm = await tx.platformFirm.findFirst({ where: { id: firmId }, select: { operatingName: true } });
       const rows = await tx.autoBulkRecipient.findMany({ where: firmScope(firmId, { bulkSendId: sendId, batch, sendState: "QUEUED" as const }), orderBy: { partyId: "asc" } });
       const persons = new Map((await tx.foPerson.findMany({ where: firmScope(firmId, { id: { in: rows.map((r) => r.partyId) } }), select: { id: true, givenNames: true, familyName: true, email: true, phoneE164: true } })).map((p) => [p.id, p] as const));

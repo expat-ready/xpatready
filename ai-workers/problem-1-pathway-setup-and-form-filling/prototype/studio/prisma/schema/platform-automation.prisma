@@ -151,6 +151,8 @@ model AutoBulkSend {
   filterSnapshot Json          @map("filter_snapshot")
   state          AutoBulkState @default(SENDING)
   createdBy      String        @map("created_by")
+  /// The sender's click (a uuid the screen makes once per click): a second post of it answers the first send (review round 1, finding 4).
+  requestId      String        @map("request_id") @db.Uuid
   startedAt      DateTime      @default(now()) @map("started_at") @db.Timestamptz
   finishedAt     DateTime?     @map("finished_at") @db.Timestamptz
   cancelledAt    DateTime?     @map("cancelled_at") @db.Timestamptz
@@ -165,6 +167,7 @@ model AutoBulkSend {
   recipients AutoBulkRecipient[]
 
   @@unique([firmId, id])
+  @@unique([firmId, requestId])
   @@index([firmId, startedAt])
   @@map("auto_bulk_send")
 }

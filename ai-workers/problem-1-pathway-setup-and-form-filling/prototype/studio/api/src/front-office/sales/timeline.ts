@@ -35,11 +35,21 @@ export class Timeline {
 
   private async lines(ctx: StaffContext, entity: "fo_lead" | "fo_prospect", subjectId: string, own: { leadId?: string; prospectId?: string }) {
     const ws = await platformAuditWorkspaceId(this.db as never);
-    const [audit, events, calls, notes] = await Promise.all([
+    const [ownLines, automation, events, calls, notes] = await Promise.all([
       this.db.$queryRaw<{ id: string; at: Date; actor: string; action: string; summary: string }[]>`
         select id::text, at, actor, action, summary from audit_event
          where workspace_id = ${ws}::uuid and detail->>'firmId' = ${ctx.firmId.toLowerCase()} and entity = ${entity} and entity_key = ${subjectId}
            and action not in (${EVENT.CALL_LOGGED}, ${EVENT.NOTE_ADDED})
+         order by at desc, id limit ${MAX_LINES + 1}`,
+      // FO-12b (AG-2-31 §9): each automatic follow-up's start, end and skipped step whose run hangs on this lead or
+      // prospect (PF-20 writes them on its own run and step-run entities).
+      this.db.$queryRaw<{ id: string; at: Date; actor: string; action: string; summary: string }[]>`
+        select id::text, at, actor, action, summary from audit_event
+         where workspace_id = ${ws}::uuid and detail->>'firmId' = ${ctx.firmId.toLowerCase()}
+           and action in ('automation.run.enrolled', 'automation.run.ended', 'automation.step.skipped')
+           and ((entity = 'plat_auto_run' and entity_key in (select id::text from auto_run where firm_id = ${ctx.firmId}::uuid and context_kind = ${entity.slice(3)} and context_id = ${subjectId}::uuid))
+             or (entity = 'plat_auto_step_run' and entity_key in (select s.id::text from auto_step_run s join auto_run r on r.firm_id = s.firm_id and r.id = s.run_id
+                                                                   where r.firm_id = ${ctx.firmId}::uuid and r.context_kind = ${entity.slice(3)} and r.context_id = ${subjectId}::uuid)))
          order by at desc, id limit ${MAX_LINES + 1}`,
       this.db.moduleEvent.findMany({ where: { firmId: ctx.firmId, subjectId }, select: { id: true, type: true, occurredAt: true }, orderBy: { seq: "desc" }, take: MAX_LINES + 1 }),
       this.db.foCall.findMany({ where: firmScope(ctx.firmId, own), orderBy: [{ startedAt: "desc" }, { id: "asc" }], take: MAX_LINES + 1 }),
@@ -48,6 +58,7 @@ export class Timeline {
     // A call's or note's own audit line is the CALL or NOTE line below, never a second line: left out in the query, so
     // the cap counts only lines shown (review m5). An outbox event is left out only when an audit line of the same name
     // was written with it (within 2 s: the same transaction), never just because the name occurs (review m4).
+    const audit = [...ownLines, ...automation];
     const shown = audit;
     const audited = (type: string, at: Date) => audit.some((a) => a.action === type && Math.abs(a.at.getTime() - at.getTime()) <= 2000);
     const staffIds = [...new Set([...audit.map((a) => a.actor), ...calls.map((c) => c.byActor), ...notes.map((n) => n.byActor)].filter((a) => a.startsWith("staff:")).map((a) => a.slice(6)))];

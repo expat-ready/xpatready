@@ -84,7 +84,7 @@ try {
   const lead = async (given: string, who: StaffContext = R) =>
     (await leads.add(who, { requestId: randomUUID(), givenNames: given, familyName: "Sample", email: `${given.toLowerCase()}.${++n}@example.com`, source: "Phone call" })) as { id: string; number: string; person: { id: string } };
   const input = (subject: string, extra: Record<string, unknown> = {}) => PreviewShape.parse({ listKind: LIST_KIND, channel: "EMAIL", templateKey: "fo.message_many", subject, body: "Hello {{ first_name }}, news from {{ firm_name }}. (Sample)", ...extra });
-  const go = async (who: StaffContext, subject: string, extra: Record<string, unknown> = {}) => { const p = await mm.preview(who, input(subject, extra)); return { p, s: await mm.send(who, { ...input(subject, extra), previewKey: p.previewKey }) }; };
+  const go = async (who: StaffContext, subject: string, extra: Record<string, unknown> = {}) => { const p = await mm.preview(who, input(subject, extra)); return { p, s: await mm.send(who, { ...input(subject, extra), previewKey: p.previewKey, requestId: randomUUID() }) }; };
   const eligOf = (p: Awaited<ReturnType<MessageMany["preview"]>>, personId: string) => p.people.find((x) => x.partyId === personId)?.eligibility;
   // The outbox's created_at is the database's own time (the real clock in production), so a week passing is the rows aged.
   const weekLater = () => sql(`update msg_outbox set created_at = created_at - interval '8 days'`);
@@ -107,7 +107,7 @@ try {
   // ------------------------------------------------------------------------------------------- F the frequency limit across two sends
   const second = await mm.preview(R, input("December news"));
   ok("FO-12c F fail (AG-2-91 rule 6, §11): the Sample limit is 1 marketing message per 7 days: the same person, a second send in the week, is skipped \"over the frequency limit\"", eligOf(second, yes.person.id) === "SKIPPED_FREQUENCY_LIMIT" && second.willSend === 0, second.line);
-  const sent2 = await mm.send(R, { ...input("December news"), previewKey: second.previewKey });
+  const sent2 = await mm.send(R, { ...input("December news"), previewKey: second.previewKey, requestId: randomUUID() });
   await jobs.runDue();
   ok("FO-12c F fail: sent anyway, the second send writes no message to that person (still one)", sent2.recipientCount === 0 && (await outboxTo(yes.person.id)).length === 1, sent2);
   await writeSetting(db, { firmId: A, key: MARKETING_FREQUENCY.key, value: { messages: 2, days: 7 }, by: "system:test", workspaceId: ws });
@@ -119,7 +119,7 @@ try {
 
   // ------------------------------------------------------------------------------------------- T a trial firm, W WhatsApp, V preview again, field
   sql(`update platform_firm set status = 'TRIAL' where id = '${A}'`);
-  const trialPreview = await refusal(() => mm.preview(R, input("Trial news"))), trialSend = await refusal(() => mm.send(R, { ...input("Trial news"), previewKey: "0".repeat(64) }));
+  const trialPreview = await refusal(() => mm.preview(R, input("Trial news"))), trialSend = await refusal(() => mm.send(R, { ...input("Trial news"), previewKey: "0".repeat(64), requestId: randomUUID() }));
   ok("FO-12c T fail (map row 48, AG-2-90 §11 \"a trial firm\"): preview and send are refused 403 TRIAL with the reason in words; nothing is written",
     trialPreview?.status === 403 && trialPreview.body.code === "TRIAL" && /not available during the trial/.test(String(trialPreview.body.detail)) && trialSend?.status === 403 && count("auto_bulk_send", `firm_id = '${A}' and subject = 'Trial news'`) === 0, { trialPreview, trialSend });
   sql(`update platform_firm set status = 'ACTIVE' where id = '${A}'`);
@@ -131,24 +131,44 @@ try {
   ok("FO-12c W pass: connected, a WhatsApp preview runs, and a person whose only consent is email's is skipped \"no consent\" there", eligOf(waOn, yes.person.id) === "SKIPPED_NO_CONSENT", waOn.line);
   whatsApp = false;
   const p0 = await mm.preview(R, input("Changed news"));
-  const changed = await refusal(() => mm.send(R, { ...input("Changed news, edited"), previewKey: p0.previewKey }));
+  const changed = await refusal(() => mm.send(R, { ...input("Changed news, edited"), previewKey: p0.previewKey, requestId: randomUUID() }));
   ok("FO-12c V fail (AG-2-90 rule 4): the message changed after the preview → 409 PREVIEW_AGAIN, nothing written", changed?.status === 409 && changed.body.code === "PREVIEW_AGAIN" && count("auto_bulk_send", `subject like 'Changed news%'`) === 0, changed);
   const field = await refusal(() => mm.preview(R, input("Field news", { body: "Hi {{ passport_number }}" })));
   ok("FO-12c V fail: an unknown merge field → 422 UNKNOWN_FIELD naming the fields that exist", field?.status === 422 && field.body.code === "UNKNOWN_FIELD" && /first_name/.test(String(field.body.detail)), field);
+  const view = await refusal(async () => mm.preview(R, PreviewShape.parse({ ...input("View news"), filter: { view: "everyone" } })));
+  ok("FO-12c V fail (review nit 8): an unknown view is refused (422), never widened to the whole list", view !== null && view.status !== 200, view);
+  // Review round 1, finding 4: a double click (the same requestId twice) is one send.
+  const pD = await mm.preview(R, input("Double news")), rid = randomUUID();
+  const [d1, d2] = await Promise.all([mm.send(R, { ...input("Double news"), previewKey: pD.previewKey, requestId: rid }), mm.send(R, { ...input("Double news"), previewKey: pD.previewKey, requestId: rid })]);
+  const d3 = await mm.send(R, { ...input("Double news"), previewKey: pD.previewKey, requestId: rid });
+  await jobs.runDue();
+  ok("FO-12c V fail (review finding 4): the same click posted three times (two at once) → one send, the same id each time, one message per person", d1.id === d2.id && d2.id === d3.id && count("auto_bulk_send", `subject = 'Double news'`) === 1 && d3.repeated === true, { d1, d2, d3 });
+  const reused = await refusal(() => mm.send(ctxOf("user-T"), { ...input("Double news"), previewKey: pD.previewKey, requestId: rid }));
+  ok("FO-12c V fail: another person's post with that requestId → 409 REQUEST_REUSED (or refused), never their send", reused !== null && reused.status !== 200, reused);
+  weekLater();
 
   // ------------------------------------------------------------------------------------------- S checked again at send time, X cancel
   const late = await lead("Lia"), stay = await lead("Sam");
   await consentTo(A, late.person.id); await consentTo(A, stay.person.id);
   const pS = await mm.preview(R, input("Spring news"));
-  const sS = await mm.send(R, { ...input("Spring news"), previewKey: pS.previewKey });
+  const sS = await mm.send(R, { ...input("Spring news"), previewKey: pS.previewKey, requestId: randomUUID() });
   await withdraw(A, late.person.id);   // after the click, before the batch runs
   await jobs.runDue();
   const rS = await mm.results(R, sS.id);
   ok("FO-12c S fail (AG-2-90 rule 5, AG-2-91 rule 7): a person who withdrew after the click is skipped at send time (no message), and the totals say so", rS.people.find((x) => x.partyId === late.person.id)?.eligibility === "SKIPPED_OPTED_OUT" && (await outboxTo(late.person.id)).length === 0 && rS.totals.skipped === pS.skipped + 1, rS.totals);
   ok("FO-12c S pass: the others in the same batch are sent", rS.people.find((x) => x.partyId === stay.person.id)?.sendState === "SENT" && rS.state === "SENT");
+  // Review round 1, finding 3: two sends' batches at once, the limit 1 per 7 days → the person gets one message, not two.
+  weekLater();
+  const race = await lead("Rae"); await consentTo(A, race.person.id);
+  const pr1 = await mm.preview(R, input("Race one")), pr2 = await mm.preview(R, input("Race two"));
+  const sr1 = await mm.send(R, { ...input("Race one"), previewKey: pr1.previewKey, requestId: randomUUID() }), sr2 = await mm.send(R, { ...input("Race two"), previewKey: pr2.previewKey, requestId: randomUUID() });
+  await Promise.all([mm.runBatch(A, sr1.id, 0), mm.runBatch(A, sr2.id, 0)]);
+  ok("FO-12c F fail (review finding 3): two sends' batches running at once count each other: the person gets one marketing message, the other send skips them \"over the frequency limit\"", (await outboxTo(race.person.id)).length === 1
+    && [await mm.results(R, sr1.id), await mm.results(R, sr2.id)].map((r) => r.people.find((x) => x.partyId === race.person.id)?.eligibility).sort().join() === "ELIGIBLE,SKIPPED_FREQUENCY_LIMIT", (await outboxTo(race.person.id)).length);
+  await jobs.runDue();
   weekLater();
   const pX = await mm.preview(R, input("Cancelled news"));
-  const sX = await mm.send(R, { ...input("Cancelled news"), previewKey: pX.previewKey });
+  const sX = await mm.send(R, { ...input("Cancelled news"), previewKey: pX.previewKey, requestId: randomUUID() });
   const cX = await mm.cancel(R, sX.id);
   await jobs.runDue();
   ok("FO-12c X pass (AG-2-90 rule 6): cancel before the batch runs stops every queued person: nothing is sent, the send reads CANCELLED", cX.cancelled === pX.willSend && (await mm.results(R, sX.id)).state === "CANCELLED" && count("msg_outbox", `idempotency_key like 'fo.bulk:${sX.id}:%'`) === 0, cX);
@@ -171,7 +191,7 @@ try {
   const big = await mm.preview(SOLO, input("Big news"));
   ok("FO-12c L setup: firm B's list holds the 2,000 people, all eligible", big.total === 2000 && big.willSend === 2000, big.line);
   const t0 = Date.now();
-  const bigSend = await mm.send(SOLO, { ...input("Big news"), previewKey: big.previewKey });
+  const bigSend = await mm.send(SOLO, { ...input("Big news"), previewKey: big.previewKey, requestId: randomUUID() });
   const answered = Date.now() - t0;
   ok("FO-12c L pass (AG-2-90 rule 5 \"sends in the background\"): the click answers at once with 20 batches queued, before any message is written", bigSend.state === "SENDING" && bigSend.batches === 2000 / BATCH && count("msg_outbox", `firm_id = '${B}' and class = 'MARKETING'`) === 0 && count("auto_bulk_recipient", `bulk_send_id = '${bigSend.id}' and send_state = 'QUEUED'`) === 2000, { bigSend, answered });
   let finished = false;
@@ -191,6 +211,12 @@ try {
     count("audit_event", `action = 'message_many.skipped' and entity_key = '${no.id}' and detail->>'bulkSendId' = '${first.s.id}' and summary like '%no consent%'`) === 1
       && count("audit_event", `action = 'message_many.skipped' and entity_key = '${late.id}' and summary like '%checked at send time%'`) === 1);
   ok("FO-12c Y pass: the send's start and end are on the outbox for other modules (bulk-send.started, bulk-send.completed)", count("module_event", `type = 'bulk-send.started' and subject_id = '${bigSend.id}'`) === 1 && count("module_event", `type = 'bulk-send.completed' and subject_id = '${bigSend.id}'`) === 1);
+  // Review round 1, finding 5: the biggest list (5,000), everyone skipped → 5,000 timeline lines written in the send's one transaction.
+  for (let k = 0; k < 3; k++) sql(`insert into ${"fo_person"} (${colsOf("fo_person").join(",")}) select ${colsOf("fo_person").map((c) => ({ id: `md5('fo12c-q${k}-' || g)::uuid`, email: `'none.${k}.' || g || '@example.com'`, given_names: "'None ' || g", phone: "null" } as Record<string, string>)[c] ?? `s.${c}`).join(",")} from fo_person s, generate_series(1, 1000) g where s.id = '${seed.person.id}'`);
+  for (let k = 0; k < 3; k++) sql(`insert into fo_lead (${colsOf("fo_lead").join(",")}) select ${colsOf("fo_lead").map((c) => ({ id: "gen_random_uuid()", number: "''", person_id: `md5('fo12c-q${k}-' || g)::uuid` } as Record<string, string>)[c] ?? `s.${c}`).join(",")} from fo_lead s, generate_series(1, 1000) g where s.id = '${seed.id}'`);
+  const huge = await mm.preview(SOLO, input("Huge news"));
+  const hugeSend = await refusal(() => mm.send(SOLO, { ...input("Huge news"), previewKey: huge.previewKey, requestId: randomUUID() }));
+  ok("FO-12c L pass (review finding 5): a 5,000-person list with nobody to send to is recorded: one send, 5,000 skip lines, no 500", huge.total === 5000 && huge.willSend === 0 && hugeSend === null && count("audit_event", `action = 'message_many.skipped' and summary like '%Huge news%'`) === 5000, { total: huge.total, willSend: huge.willSend, hugeSend });
 
   // ------------------------------------------------------------------------------------------- K the routes' key
   const keysOf = (m: string) => (Reflect.getMetadata(PLATFORM_ACCESS, (MessageManyController.prototype as unknown as Record<string, object>)[m]) as { keys?: string[] } | undefined)?.keys;
