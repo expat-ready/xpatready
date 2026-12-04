@@ -321,7 +321,8 @@ try {
   const doc7c = bigPdf(6 * MB, "w7c"), files7c = fileRows();
   const [chooser7c] = await Promise.all([p7.waitForEvent("filechooser", { timeout: 30_000 }), (async () => { await p7.locator(`${row7c} [data-line-menu]`).click(); await uploadItem().click(); })()]);
   await chooser7c.setFiles({ name: "letter.pdf", mimeType: "application/pdf", buffer: doc7c });
-  await p7.waitForFunction((sel) => Number(/(\d+)%/.exec(document.querySelector(sel)?.textContent ?? "")?.[1] ?? -1) >= 20, `${row7c} [data-upload-words]`, { timeout: 60_000 });
+  const at20 = await p7.waitForFunction((sel) => Number(/(\d+)%/.exec(document.querySelector(sel)?.textContent ?? "")?.[1] ?? -1) >= 20, `${row7c} [data-upload-words]`, { timeout: 60_000 }).then(() => true, () => false);
+  if (!at20) console.log(`FAIL  R1.64 W7 (Copilot): the second line's upload never showed 20%; the line reads: ${JSON.stringify((await p7.locator(row7c).textContent().catch(() => "")) ?? "")}, line id ${line7c?.id}, POSTs ${posts7c}`);
   cut401 = true;
   const card7c = p7.locator(`${row7c} [data-line-sign-in]`);
   const asked7c = await card7c.waitFor({ timeout: 30_000 }).then(() => true, () => false);
