@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_9671988b-bdbc-40da-a094-4f7d324bb8a4 Lead 20 · 4 Dec 22:0x IST (took over from Lead 19 local_37965ced, P-446; Opus 5.5 medium, P-788)
+current_lead: local_492e9196-6cfa-4b97-9aa1-91ec8e505bad Lead 21 · 5 Dec 00:23 IST (took over from Lead 20 local_9671988b on a 39-min gap, no answer to the 00:03 alert, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 22:0x IST: Lead 19 → Lead 20 hand-over (P-446).
+updated: 2026-12-05 00:54 IST: Lead 20 → Lead 21 gap take-over (P-446).
 
 
 ## Earlier hand-overs
@@ -47,4 +47,4 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account 2 Dec: … Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, 06:4x-08:3x 4 Dec), Lead 14 (local_b3a08ff7, 08:4x-09:3x 4 Dec), Lead 15 (local_0ef04bad, 09:3x-12:35 4 Dec), Lead 16 (local_2727d5ad, 12:35-13:55 4 Dec, old account), Lead 17 (local_77bc6966, new account, 14:0x-17:04 4 Dec), Lead 18 (local_d46436fb, 17:04-20:0x 4 Dec), Lead 19 (local_37965ced, 20:02-22:0x 4 Dec), Lead 20 (local_9671988b, from 22:0x 4 Dec). Earlier list word for word: `history/STATE-2026-12-04-0930-lead14-running.md`.
+New account 2 Dec: … Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, 06:4x-08:3x 4 Dec), Lead 14 (local_b3a08ff7, 08:4x-09:3x 4 Dec), Lead 15 (local_0ef04bad, 09:3x-12:35 4 Dec), Lead 16 (local_2727d5ad, 12:35-13:55 4 Dec, old account), Lead 17 (local_77bc6966, new account, 14:0x-17:04 4 Dec), Lead 18 (local_d46436fb, 17:04-20:0x 4 Dec), Lead 19 (local_37965ced, 20:02-22:0x 4 Dec), Lead 20 (local_9671988b, 22:0x 4 Dec-00:23 5 Dec), Lead 21 (local_492e9196, from 00:23 5 Dec; gap take-over, Lead 22 local_37a25e9f is standby). Earlier list word for word: `history/STATE-2026-12-04-0930-lead14-running.md`.
