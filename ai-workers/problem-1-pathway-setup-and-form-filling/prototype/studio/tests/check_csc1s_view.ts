@@ -91,7 +91,9 @@ try {
   const newCase = (o: { filings?: number; submitted?: number; early?: number; earlySubmitted?: boolean } = {}) => {
     const id = randomUUID(), s1 = randomUUID(), s2 = randomUUID(), g1 = randomUUID(), g2 = randomUUID();
     const cur = Array.from({ length: o.filings ?? 1 }, () => [randomUUID(), randomUUID()]), early = Array.from({ length: o.early ?? 0 }, () => [randomUUID(), randomUUID()]);
-    const fil = (f: string[], g: string, s: string) => `insert into answer_subject (id, workspace_id, party_id, subject_kind, label) values ('${f[1]}', '${W}', '${randomUUID()}', 'PERSON', 'Sample Person ${++n}');
+    // The person's party exists (CS-W2 part answers: a subject's firm fill refuses a party it cannot find, also in replica mode).
+    const fil = (f: string[], g: string, s: string, p = randomUUID()) => `insert into party (id, workspace_id) values ('${p}', '${W}');
+      insert into answer_subject (id, workspace_id, party_id, subject_kind, label) values ('${f[1]}', '${W}', '${p}', 'PERSON', 'Sample Person ${++n}');
       insert into filing (id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, stage_id, created_at) values ('${f[0]}', '${W}', '${id}', '${g}', '${f[1]}', 'csc1s', 'files_own', '${s}', clock_timestamp());`;
     sql(`set session_replication_role = replica;
       insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number, firm_key) values ('${id}', '${W}', '${cmb}', 'user-P', 'user-O', 'C-2026-${String(++n).padStart(5, "0")}', 'sample-firm');
