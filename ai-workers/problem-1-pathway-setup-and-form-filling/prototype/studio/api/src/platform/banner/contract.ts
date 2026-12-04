@@ -44,8 +44,12 @@ export const BANNER_ROUTES = Object.freeze({
 // Control and invisible format characters (bidi marks, zero-width, BOM) and lone surrogates (saved as U+FFFD otherwise:
 // breaker m3); the zero-width joiner (emoji sequences) and the soft hyphen are ordinary text (breaker n2).
 const ODD = /(?![\u200D\u00AD])[\p{Cc}\p{Cf}\p{Cs}]/u;
+// At least one visible letter, digit, punctuation mark or symbol: a message of only joiners or soft hyphens shows an
+// empty box (breaker round 2, Minor; Lead 17 on #4929).
+const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
 const message = (lang: string) => z.string({ error: `Write the ${lang} message.` }).trim().min(1, `Write the ${lang} message.`)
-  .refine((s) => [...s].length <= MESSAGE_MAX, `At most ${MESSAGE_MAX} characters.`).refine((s) => !ODD.test(s), "Write it as ordinary text.");
+  .refine((s) => [...s].length <= MESSAGE_MAX, `At most ${MESSAGE_MAX} characters.`).refine((s) => !ODD.test(s), "Write it as ordinary text.")
+  .refine((s) => VISIBLE.test(s), `Write the ${lang} message.`);
 export const TIME_WORDS = "a date and time with its zone, such as 2026-12-10T14:00:00Z.";
 const when = (what: string) => z.iso.datetime({ offset: true, error: `The ${what}: ${TIME_WORDS}` });
 const REASON = z.string({ error: "A reason is text." }).max(2000).optional();
