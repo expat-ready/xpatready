@@ -339,8 +339,12 @@ async function journeyW1(c: Ctx) {
     // The person answers one of their own questions: the first plain-text one their link's questionnaire offers.
     const qs: { fact: string; type?: string }[] = [], walk = (x: unknown) => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === "object") { const o = x as Record<string, unknown>; if (typeof o.fact === "string") qs.push({ fact: o.fact, type: typeof o.type === "string" ? o.type : typeof o.kind === "string" ? o.kind : undefined }); Object.values(o).forEach(walk); } };
     walk((await call("GET", `/link/cases/${k.id}/people/${S}/questionnaire`, undefined, null, session)).body);
-    const q = qs.find((x) => /^(text|string|short_text)$/i.test(x.type ?? "")) ?? qs[0];
-    const answered = await call("PUT", `/link/cases/${k.id}/people/${S}/answers/${q?.fact ?? "none"}`, { value: "Sample W1", expectedId: null }, null, session);
+    // Only the person's own facts (person.*; a filing-scope question is asked once for the application, an officer's fact
+    // is refused 403), plain text first; the first the server takes is the answer (a value it cannot read moves on).
+    const text = (x: { type?: string }) => /^(text|string|short_text)$/i.test(x.type ?? "");
+    const mine = [...new Map(qs.filter((x) => x.fact.startsWith("person.")).map((x) => [x.fact, x])).values()].sort((x, y) => Number(text(y)) - Number(text(x))).slice(0, 6);
+    let answered: Res = { status: 0, body: { tried: mine.map((x) => x.fact) } };
+    for (const q of mine) { answered = await call("PUT", `/link/cases/${k.id}/people/${S}/answers/${q.fact}`, { value: "Sample W1", expectedId: null }, null, session); if (answered.status < 300) break; }
     const prepare = await call("GET", `/runtime/cases/${k.id}/prepare`, undefined, actor);
     const token = await tokenOf(actor === "user-O" ? "user-R" : actor, firmKey);
     const closed = await call("POST", `/runtime/cases/${k.id}/withdraw`, { reason: "Sample: the client withdrew (W1)", withdrawnOn: new Date().toISOString().slice(0, 10) }, null, token);
