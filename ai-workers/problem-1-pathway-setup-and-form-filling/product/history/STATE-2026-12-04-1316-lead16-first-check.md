@@ -6,3 +6,6 @@
 
 ## Usage-log row kept here (cockpit/usage-log.tsv is not a record file, so it lands with the next cockpit PR)
 2026-12-04T11:44:24+05:30	88	A2	Lead 15
+
+## Moved from Start here at the switch (word for word)
+🔁🔴 **Switch 4 Dec ~11:30 IST (Lead 15): read `history/STATE-2026-12-04-1015-lead15-switch-handover.md` and `design/plan-even-108-2026-12-04.md` first (P-909: 18 chain lanes on the new account, desk starts them; pipeline tools PR in the 13:00-14:00 window).**
