@@ -22,3 +22,8 @@ the mail eraser row (the "later row" that erases mail), where the same address i
 
 **Also asked by the reviewer.** Phone numbers are not matched on shared-prospect links, by the export or the eraser:
 consistent with #4565's rule as moved; no WhatsApp inbound table exists on main (PF-26u limit (d)). Recommendation: as is.
+
+## After round 2 (reviewer Block, breaker Changes on d7a9852abb)
+* **Same Important / Major from both (I1 remaining path, R2-M1):** the "erased before" marker needs `email IS NULL`; staff can give an erased record a new email (`people/edit.ts:122`, no guard), then a new request reads ERASED while shared-prospect mail is held. Ready fix for round 3: the marker rests on the anonymised name alone, with a failing test first. Needs your `Lead allows round 3:` line.
+* **R2-m1 (Minor):** the over-count also hits a first run when a merged-away record was anonymised by an earlier request, or when a real person's family name reads "Erased person 12" with no email. Both lean to HELD; "after the first run only" above should read "once any record of the lineage was anonymised".
+* **R2-m2 (Minor, for your ruling):** a former contact whose first run read ERASED then reads KEPT for every other contact's mail on that company prospect on a new request, and the note calls it theirs; a later mail eraser will never clear it. This is the cost of the cautious rule; the exact rule (keep the address while mail is held) removes it. Recommendation unchanged: decide with the mail eraser row.
