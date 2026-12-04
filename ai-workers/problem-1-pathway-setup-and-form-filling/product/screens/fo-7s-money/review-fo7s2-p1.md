@@ -255,3 +255,23 @@ Fresh reviewer: Changes 001add852f0fd2fabacefac72a101577a5e7b2ed
 * **Nit 2 (fake-rail host followed in production builds):** kept; it can never resolve, and the browser suite's S4 uses it. Noted for FO-7s2 part 2.
 * **Nit 3 (menu item gated on the invoice-list key):** kept; the Money area's menu shows only to holders of a Money key, as every other line. Noted for part 2 with the non-Owner line (build discovery FO-7s2-1).
 * **Pre-existing 4 (step-up dialog shows the server's text):** belongs to the PF-6 step-up follow-up row Lead 5 accepted.
+
+## Fresh reviewer round 2 (diff 001add852..fef8c02d1)
+Diff only (REVIEW.md §6, P-277), 4 Dec 2026. The diff touches one code file, `tests/check_fo7c_card_payments.ts` (+10 lines). The other two files are records: my round 1 report, and the builder's answers.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing** (none new in this diff).
+
+**Important 1 (untested return, refresh and email addresses): fixed. It is a root-cause fix.**
+* The check now keeps what the service hands the payment rail. It wraps the fake rail's `accountLink` (`check_fo7c_card_payments.ts:94-95`) without changing the rail itself.
+* It then asserts both of the following against the web's own route constant `GETTING_PAID_HOME` (`:142-143`):
+  * `returnUrl` and `refreshUrl` are exactly Getting paid with `?account=return` and `?account=refresh`;
+  * every break email ends with the Getting paid link (`:177-178`).
+* The page and both checks use the same constant, so renaming the route on either side fails the check.
+* My run: from prototype/, `npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo7c_card_payments.ts` passed **45/45**, exit 0.
+* Mutation: I replaced `card/account.ts` with main's version (`/settings/payments`). The two new lines **FAIL** and print the old addresses and the old email line: 43 passed, 2 failed, exit 1. I then restored the file with `git checkout`, and the working tree is clean.
+
+**Nits 2 and 3, and Pre-existing 4.** The builder kept each, with a one-line reason, for FO-7s2 part 2 or the PF-6 follow-up row. Nits do not block, and the reasons are accepted.
+
+**Nothing new raised.** Nothing outside this diff was read for new findings.
+
+Fresh reviewer: Approve fef8c02d13d7290fd7b238b39eaeb4dd560f5826
