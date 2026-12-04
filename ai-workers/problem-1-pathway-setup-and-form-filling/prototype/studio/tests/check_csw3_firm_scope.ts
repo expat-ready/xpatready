@@ -21,7 +21,7 @@ import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HttpException } from "@nestjs/common";
 import { passDoor, TwoFirms, type DoorLookups } from "../api/src/features/case-firm-door.ts";
-import { currentFirm, inRequest, setRequestFirm } from "../api/src/platform/firm-scope.ts";
+import { currentFirm, inRequest, setRequestFirm, withFirm } from "../api/src/platform/firm-scope.ts";
 
 const PORT = process.argv[2] ?? "4496", DBNAME = process.argv[3] ?? "xr_studio_rt_csw3", BASE = `http://127.0.0.1:${PORT}`;
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
@@ -314,8 +314,23 @@ async function background(c: Ctx) {
   const plan = await call("POST", `/runtime/cases/${c.k1.id}/review-runs/plan`, { forms: [form], subject: c.k1.P }), planOther = await call("POST", `/runtime/cases/${c.k2.id}/review-runs/plan`, { forms: [form], subject: c.k2.P });
   ok("CS-W3 DW5 pass (review): a review run's plan is read for the firm's own case with the walls on (review-runs)", plan.status < 300, plan);
   ok("CS-W3 DW5 fail (review): the other firm's case has no review plan (404)", planOther.status === 404, planOther);
-  // A copy whose case has no firm (a case the lookup cannot find) refuses to start: the queue's own lookup answers nothing.
-  ok("CS-W3 DW6 fail: the queue's lookup gives no firm for a case that does not exist, so such a job never starts (it is marked failed: fill-case.ts NO_CASE_FIRM)",
+  // DW6 on the queue's own step, with no server and no timing (review I2, N3): CaseForms.runInCaseFirm with a stand-in
+  // database. The lookup's firm is the scope the job runs in, whatever scope started the drain; no firm: the job never
+  // runs and its copy is marked failed in words. (A copy cannot outlive its case today, form_instance goes with it, so
+  // the no-firm path is a guard for a case gone mid-queue and for CS-W4's walls; this proves it, the API cannot reach it.)
+  const { CaseForms, NO_CASE_FIRM } = await import("../api/src/fill-case.ts");
+  let firm: string | null = u(903), ranAs: string | undefined = "never";
+  const marked: { where: { id: string; status: string }; data: { status: string; error: string } }[] = [];
+  const stub = { $queryRaw: async () => [{ firm }], formInstance: { updateMany: async (a: (typeof marked)[number]) => { marked.push(a); return { count: 1 }; } } };
+  const queue = new CaseForms(stub as never, {} as never, {} as never) as unknown as { run: (id: string) => Promise<void>; runInCaseFirm: (j: { id: string; caseId: string }) => Promise<void> };
+  queue.run = async () => { ranAs = currentFirm(); };
+  await withFirm(u(904), () => queue.runInCaseFirm({ id: u(901), caseId: u(902) }));
+  ok("CS-W3 DW6 pass (the queue's step): a job runs in its case's firm, not in the firm of the request that started the drain", ranAs === u(903) && marked.length === 0, { ranAs, marked });
+  firm = null; ranAs = "never";
+  await withFirm(u(904), () => queue.runInCaseFirm({ id: u(901), caseId: u(902) }));
+  ok("CS-W3 DW6 fail: a job whose case has no firm never runs, and its copy is marked failed with NO_CASE_FIRM's words",
+    ranAs === "never" && marked.length === 1 && marked[0].where.id === u(901) && marked[0].where.status === "QUEUED" && marked[0].data.status === "FAILED" && marked[0].data.error === NO_CASE_FIRM, marked);
+  ok("CS-W3 DW6 fail (the real lookup): case_firm_of_case gives no firm for an unknown case and the case's own firm for a known one",
     sql(`select coalesce(case_lookup.case_firm_of_case('${u(999)}'::uuid)::text, 'none')`, "xr_app") === "none" && sql(`select case_lookup.case_firm_of_case('${c.k1.id}'::uuid)::text`, "xr_app") === sql(`select firm_id::text from runtime_case where id = '${c.k1.id}'`));
 }
 
@@ -425,7 +440,7 @@ async function reset(c: Ctx) {
 // case's firm itself (part 3); it must name withFirm.
 const PROVEN: Record<string, string> = {
   runtime: "DW5 cases, DW1-DW4", team: "DW5 cases", "case-stages": "DW5 cases", "earlier-facts": "DW5 cases", "employer-link": "DW5 cases", assessments: "DW5 cases",
-  "case-changes": "DW5 cases (undo)", "stage-scope": "DW5 (shared case reads of every area)", "case-work": "DW5 review", core: "DW10 (Audit.log's case id)", clients: "DW1 (the opening's client), W1",
+  "case-changes": "DW5 cases (undo)", "stage-scope": "DW5 (shared case reads of every area)", "case-work": "DW5 review", core: "DW10 (Audit.log's case id in a request; jobs and the demo call it inside their own firm scope: the job's firm, withFirm)", clients: "DW1 (the opening's client), W1; also run by the per-firm case_clients.link job, in that job's firm",
   "case-filings": "DW5 forms", "filing-changes": "DW5 forms", "form-additions": "DW5 forms",
   "review-rounds": "DW5 review", "review-runs": "DW5 review", "review-stamp": "DW5 review", readiness: "DW5 evidence-links (prepare)", "readiness-inputs": "DW5 evidence-links (prepare)",
   findings: "DW5 review", "sign-steps": "DW5 evidence-links (prepare)", submission: "DW5 evidence-links (prepare)", "submission-record": "DW5 review (filing-record)", "filing-record": "DW5 review", "release-update": "DW5 review",
