@@ -1,0 +1,20 @@
+**qa capability R1.58, R1.113, R1.121 (Lead 14's brief via the Founder desk): watching main, no walk yet (P-606).** Main 98cd32b0f, 4 Dec 10:2x IST. Cloud qa, Opus 5.5 medium; live AI off, US$0.
+
+Each row is walked as soon as its last part merges: its journey on main through walks.yml (or walk.mjs on an isolated copy, then one walks run on main, P-339), every clause scored, Works or Partial with evidence in `qa/CAPABILITIES.md`, bugs in `qa/BUGS.md`, one records PR per walk.
+
+**Parts still open (searched 4 Dec 04:58Z):**
+* R1.113: PF-113 part 2 (#4873, open); the console placeholder routes #4886 (open). Part 1b on main (#4740).
+* R1.121: PF-121 part 2 (screens): no PR. Part 1 on main (#4743, 3 Dec 18:14Z); the row still reads "Not built" and is corrected at its walk.
+* R1.58: FO-7s3b part 2 (#4857, open), FO-7m (#4888, open), FO-7s3b part 3 (no PR).
+
+No journey j_113 or j_121 on main yet; only j_58.
+
+Changes: this body only.
+
+Done when: each of the three rows is walked after its last part merges, each in its own records PR.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_018BSQJnoGCHamnqVpQaz9Mz
+
+Hand-over (branch claude/focused-dijkstra-fva7lh; opening the PR was refused: "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]"): no walk yet, R1.58/R1.113/R1.121 each still wait on an open part (#4857, #4888, FO-7s3b part 3; #4873, #4886; PF-121 part 2), next step: open this draft records PR, then walk each row when its last part merges on main, head b76708c7d398918780f03f660a990fb4f4f07d6b (this line is the one commit after it).
