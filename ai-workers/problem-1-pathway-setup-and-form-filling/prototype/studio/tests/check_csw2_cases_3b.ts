@@ -225,8 +225,12 @@ ok("CS-W2 W3 fail: no profile, relationship, decision or milestone on the copy i
 // emptying it as the owner, guards set aside) still takes a new person, and the relationship's two ends stay of one firm.
 const legacy = await openCase(vv, FAMILY.filter((p) => p.role === "principal"));
 const pp = copySql(`select s.party_id from case_participant p join answer_subject s on s.id = p.subject_id where p.case_id = '${legacy.id}' and p.role = 'principal'`);
-const guards = (on: boolean) => ["party", "party_profile", "party_relationship"].map((t) => `alter table ${t} ${on ? "enable always" : "disable"} trigger case_cases_firm_fixed;`).join(" ");
-const emptyErr = ((q: string) => { try { execFileSync(join(BIN, "psql"), [`postgresql://xr_studio@${HOST}/${process.argv[3] ?? "xr_studio_accept"}`, "-X", "-v", "ON_ERROR_STOP=1", "-Atc", q], { stdio: ["ignore", "pipe", "pipe"] }); return ""; } catch (e) { return String((e as { stderr?: Buffer }).stderr ?? e); } })(`begin; ${guards(false)} update party_profile set firm_id = null where party_id = '${pp}';
+// CS-W2 part answers: the principal's subjects and their answers carry the party's firm under a composite key, so they are
+// emptied with it (append-only guards set aside by replica mode, the fixed-firm guards by name).
+const guards = (on: boolean) => ["party", "party_profile", "party_relationship", "answer_subject", "client_canonical_answer", "client_fact_record", "client_group_answer"].map((t) => `alter table ${t} ${on ? "enable always" : "disable"} trigger case_cases_firm_fixed;`).join(" ");
+const emptyErr = ((q: string) => { try { execFileSync(join(BIN, "psql"), [`postgresql://xr_studio@${HOST}/${process.argv[3] ?? "xr_studio_accept"}`, "-X", "-v", "ON_ERROR_STOP=1", "-Atc", q], { stdio: ["ignore", "pipe", "pipe"] }); return ""; } catch (e) { return String((e as { stderr?: Buffer }).stderr ?? e); } })(`begin; set local session_replication_role = replica; ${guards(false)} update party_profile set firm_id = null where party_id = '${pp}';
+  ${["client_canonical_answer", "client_fact_record", "client_group_answer"].map((t) => `update ${t} set firm_id = null where subject_id in (select id from answer_subject where party_id = '${pp}');`).join(" ")}
+  update answer_subject set firm_id = null where party_id = '${pp}';
   update party_relationship set firm_id = null where '${pp}' in (from_party_id, to_party_id); update party set firm_id = null where id = '${pp}'; set constraints all immediate; ${guards(true)} commit;`);
 const emptied = emptyErr || copySql(`select coalesce(firm_id::text, '-') from party where id = '${pp}'`);
 const added = await call("POST", `/runtime/cases/${legacy.id}/people`, { role: "spouse_or_partner", displayName: "Sample Spouse Legacy" }, legacy.officer);
