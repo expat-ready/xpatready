@@ -28,6 +28,13 @@ Title: records: R1.113 — PF-113 part 2 concept (maintenance mode screens) and 
 
 **Question for the tech lead: apply the Touch-list addition yourself.** Lead 12 asked the lane to add four files to PF-113's Touch list in `BACKLOG.md`, but the stop check (P-314, P-521, P-387) refuses a builder copy changing `BACKLOG.md`; the edit was made and reverted in this PR. Proposed text, appended to the row's part 2 Touch list: "; added at the concept's approval (Lead 12, #4845, 4 Dec): `api/src/platform/maintenance/state.ts` (names in the read), `api/src/platform/maintenance/routes.ts` (the indicator route), new `web/src/lib/maintenance.ts`, `web/src/main.tsx`". The same list is in `challenge.md` → "Agreement".
 
+**Copilot's review (4 Dec), answered:**
+* 200 % zoom (medium): accepted. §6 of the concept adds a named 200 % zoom case to `tests/check_pf113_maintenance_browser.ts` (EXPERIENCE §2.12 [M]).
+* Sourced best-in-class comparison (low): accepted in part. The two primary sources (hosting maintenance-mode docs, a status-page product's scheduled-maintenance docs) could not be read from this cloud copy: their hosts are outside its network. §4b is marked **Unverified** instead of inventing quotes; the builder or the Lead reads them before the build's review. No design choice depends on them: each rule cites the requirement, part 1's code or EXPERIENCE.
+* BIC-01 to BIC-20 (low): not changed. EXPERIENCE §6's scope is "every case-side screen (M3 on), and any configuration screen whose concept chooses to use it"; this is our staff console and a platform-wide page, so N/A is the rule's answer. The points raised (one primary action, tooltips, states, layout, accessibility, errors on fields) are answered line by line under §7's UXL-01 to UXL-14 and BR-6.
+
+These two concept edits came after the Lead's approval on 51ccefc1d; they add a test case and an Unverified label, and change no rule.
+
 **Done when:** the concept and challenge PR is open, the challenger's findings are answered, and the Lead approves the concept here (P-223 (4)). Stop after 3 tries on any step.
 
 Duplicate check: searched BACKLOG*.md (PF-113 part 2, R1.113), open PRs including records PRs (35 open, 3 Dec 21:4x IST: none names PF-113 or maintenance; none touches `web/src/modules/system/frame.tsx`, `routes.tsx`, `web/src/lib/api.ts` or `maintenance`), main's `web/src` (no maintenance code) and qa/BUGS.md; none.
