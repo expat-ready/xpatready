@@ -37,7 +37,7 @@ Stop after 3 tries on one failing test, then ask the tech lead (LR-121). Tries u
 Mutation (run here): with the idle check removed (`now - k.l > IDLE_MS`), 6 lines go red: DW2's two fail lines and DW3's fail line, on each adapter (48 passed, 6 failed). With the table pre-check of revocations removed, all 54 stay green, because the guard's `authenticate` on the new token refuses the same sessions. The pre-check is defence in depth: it refuses before Cognito is asked.
 
 ## Checks
-- `tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts`: **54 passed, 0 failed**.
+- `tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts`: **58 passed, 0 failed** (54 at round 1).
 - `run-suites.sh --changed origin/main..HEAD`: see the comment lines file (results added when the run ends).
 - `typecheck.mjs`: no new error after the fix (the one new error, TS18048 in the new test, was fixed).
 - eslint on the eight files: clean.
@@ -45,7 +45,8 @@ Mutation (run here): with the idle check removed (`now - k.l > IDLE_MS`), 6 line
 ## Review (P-303)
 | Round | Head | Reviewer | Breaker |
 |---|---|---|---|
-| 1 | (pending) | | |
+| 1 | 4c8cf3ce04 | **Changes**: 1 Important (the refreshed token's auth_time and subject check untested), 2 Nits; all fixed in d7352c0d6b: the fake answers a later auth_time or another sub, and two Cognito fail lines check it (with the check deleted, the auth_time line goes red, 57/58); one trailing comment in sign-in.ts; a missing header answers `REFRESH_HEADER_MISSING` | (running) |
+| 2 | (pending) | | |
 
 Docs read: @aws-sdk/client-cognito-identity-provider@3.1161.0 AdminInitiateAuth REFRESH_TOKEN_AUTH, AdminUserGlobalSignOutRequest, RefreshTokenRotationType (the installed package's `dist-types/models/models_0.d.ts`, read 4 Dec 2026). @nestjs/common@11 `@Res({ passthrough: true })`: no new API beyond Nest's documented passthrough response (the installed package's `decorators/http/route-params.decorator.d.ts`).
 
