@@ -236,12 +236,16 @@ try {
 
   // ------------------------------------------------------------------------------------------ the count survives the row cap (review M2)
   // 55 people on case 1 (user-T sees it: team row) and 3 on case 2 (hidden from T), all named "Bulkname <n>", made in one
-  // statement per case so part 1's triggers index them at commit.
-  const bulk = (caseId: string, from: number, count: number) => sql(`with p as (select gen_random_uuid() as party, gen_random_uuid() as subject, ${from} + g as n from generate_series(0, ${count - 1}) g),
-      a as (insert into party (id, workspace_id) select party, '${W}' from p),
-      b as (insert into party_profile (id, workspace_id, party_id, display_name) select gen_random_uuid(), '${W}', party, 'Bulkname ' || n from p),
-      c as (insert into answer_subject (id, workspace_id, party_id, subject_kind, label) select subject, '${W}', party, 'spouse_or_partner', 'Bulkname ' || n from p)
-    insert into case_participant (id, workspace_id, case_id, subject_id, role, "order") select gen_random_uuid(), '${W}', '${caseId}', subject, 'spouse_or_partner', 100 + n from p`);
+  // transaction per case so part 1's triggers index them at commit.
+  // CS-W2 part answers: the parties are inserted in a statement before their subjects (a subject's firm fill reads its party,
+  // which a data-modifying CTE beside it cannot see), all in one transaction, so part 1's triggers still index at commit.
+  const bulk = (caseId: string, from: number, count: number) => sql(`begin;
+    create temp table bulk_p on commit drop as select gen_random_uuid() as party, gen_random_uuid() as subject, ${from} + g as n from generate_series(0, ${count - 1}) g;
+    insert into party (id, workspace_id) select party, '${W}' from bulk_p;
+    insert into party_profile (id, workspace_id, party_id, display_name) select gen_random_uuid(), '${W}', party, 'Bulkname ' || n from bulk_p;
+    insert into answer_subject (id, workspace_id, party_id, subject_kind, label) select subject, '${W}', party, 'spouse_or_partner', 'Bulkname ' || n from bulk_p;
+    insert into case_participant (id, workspace_id, case_id, subject_id, role, "order") select gen_random_uuid(), '${W}', '${caseId}', subject, 'spouse_or_partner', 100 + n from bulk_p;
+    commit;`);
   bulk(c1.id, 1, 55); bulk(c2.id, 101, 3);
   ok("CS-S1 setup (cap): the 58 bulk people are indexed", sql("select count(*) from case_party_index where name_norm like 'bulkname %'") === "58");
   const capped = await search.search({ firmId: T.firmId, staffId: T.staffId }, { name: "Bulkname" });
