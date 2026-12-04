@@ -7,7 +7,7 @@ R1.66 (a file is not served until its scan is clean), BACKLOG PF-F3 item (6) (ma
 
 ## Plan (as built)
 * `FileStates.of(firmId, key, audience)` (`api/src/platform/files/scan/state.ts`): reads the firm's own `plat_file` by its FilesPort key, as that firm (`withFirm`, PF-12's wall, and the firm id in the query); a malformed key → 400 in words; no such file in this firm (another firm's key, a file the platform wrote with no upload record) → 404 "No such file.", the same answer either way. Answers `{ key, state, words }` only: never the signature name, size or hash.
-* Words (`files/scan/words.ts`, `STATE_WORDS`, `stateFor`), from AG-9-55: staff "Checking for viruses…" (SCANNING and SCAN_PENDING: "if the scanner is unavailable, files stay in Checking…"), "Clean" (AG-9-28's file state name), "Removed — infected file"; the client "Uploaded ✓" at once (state `UPLOADED`), and for a quarantined file "This file could not be accepted" (the row's batch 5 words for the uploader; state `NOT_ACCEPTED`). The client is never told of checking, removal or a signature.
+* Words (`files/scan/words.ts`, `STATE_WORDS`, `stateFor`), from AG-9-55: staff "Checking for viruses…" (SCANNING and SCAN_PENDING: "if the scanner is unavailable, files stay in Checking…"), "Clean" (the file-state name in AG-09's file-states list, AG07-D1), "Removed — infected file"; the client "Uploaded ✓" at once (state `UPLOADED`), and for a quarantined file "This file could not be accepted" (the row's batch 5 words for the uploader; state `NOT_ACCEPTED`). The client is never told of checking, removal or a signature.
 * `GET /api/platform/files/state?key=` (`files/scan/state-routes.ts`): `@AnyStaff`, the firm from the session, staff words. Registered in `features/platform-files.ts`.
 * The client's route belongs to its door's module (the CLIENT_LINK route in `features/case-document-door.ts`, CS-D1's lane): it calls `FileStates.of(…, "client")`. Not added here (that file is the case side's); see question 1.
 * `tests/check_pff2_uploads.ts`: its setup line counted the feature's controllers as exactly one; it now checks the rail's controller is there and the count is two.
@@ -37,7 +37,7 @@ Cost: US$0 (no live AI, no paid service, no AWS call).
 
 ## Questions for the tech lead (my recommendation in each)
 1. The client's words need a client route: recommend a line on CS-D1's row (its CLIENT_LINK route calls `FileStates.of(…, "client")`, restricted to the link's own uploads) rather than this PR editing the case side's file.
-2. "Clean" is AG-9-28's file state name; AG-9-55 only says "then the file opens". Recommend keeping "Clean" for staff until a screen asks for other words.
+2. "Clean" is the name in AG-09's file-states list (AG07-D1: Checking for viruses, Scan unavailable, Clean, Quarantined, Superseded); AG-9-55 only says "then the file opens". That list also names "Scan unavailable", while AG-9-55 says a file stays in "Checking…" while the scanner is unavailable: I followed AG-9-55 (SCAN_PENDING reads "Checking for viruses…"). Recommend the founder settle which one holds (AGENTS rule 2: a conflict in the requirements goes to the founder); a one-line change either way.
 3. The staff word for quarantined is AG-9-55's "Removed — infected file"; the 410 refusal keeps part 2a's "Removed: unsafe file" (the row's words). Recommend one wording; I would use AG-9-55's in both (a one-line change in words.ts, its own row).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
