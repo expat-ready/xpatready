@@ -476,11 +476,37 @@ try {
   const mfRun = await eraseNew(MF.p);
   ok("PF-21m fail (firm): an email filed in firm B to the lead of firm B's person with the same address is never counted for firm A's person (ERASED)", mfRun.outcome === "ERASED", mfRun);
 
+  // Review I1, break M1: the person's address that matched shared-prospect mail is on their record only (no link), and the
+  // first run nulls it. A re-run of the request and a new request on the same person still read KEPT, never NOTHING.
+  const MR = seed(A, "mr.pf21m@example.com", false), MRO = seed(A, "mro.pf21m@example.com", false);
+  const corpR = corpOf([MR.p, MRO.p], MRO.p, "rerun");
+  mail(A, corpR, "mr.pf21m@example.com");
+  const mrOrder = { requestId: uuid(), firmId: A, personId: MR.p };
+  const mr1 = await erase(mrOrder), mr2 = await erase(mrOrder), mr3 = await eraseNew(MR.p);
+  ok("PF-21m pass (review I1, break M1): mail on a shared company prospect from the address on the person's record only: the first run, a re-run and a new request each read KEPT filed mail 1, never NOTHING",
+    filedMail(mr1, 1) && filedMail(mr2, 1) && filedMail(mr3, 1), { mr1, mr2, mr3 });
+
+  // Break M2: an unmatched row counts only while its email is still unfiled; once filed it is counted where it was filed.
+  const MM = seed(A, "mm.pf21m@example.com", false), MMF = seed(A, "mmf.pf21m@example.com", false), MM2 = seed(A, "mm2.pf21m@example.com", false);
+  const both = (filedTo: string, ids: string[]) => { const em = mail(A, filedTo, "stranger.pf21m@example.com");
+    sql(`insert into msg_unmatched (id, firm_id, email_id, suggestions, state, resolved_by, resolved_at) values (gen_random_uuid(), '${A}', '${em}', '[${ids.map((i) => `{"kind": "fo-prospect", "id": "${i}"}`).join(",")}]'::jsonb, 'LINKED', 'seed:pf21m', now())`); };
+  both(prospectOf(MMF.p), [prospectOf(MM.p), prospectOf(MMF.p)]);
+  const mmRun = await eraseNew(MM.p);
+  ok("PF-21m fail (break M2): an unmatched row resolved and filed to a family member's prospect, whose suggestions also named the person's, is not counted for the person (ERASED)", mmRun.outcome === "ERASED", mmRun);
+  both(prospectOf(MM2.p), [prospectOf(MM2.p)]);
+  const mm2Run = await eraseNew(MM2.p);
+  ok("PF-21m pass (break M2): an unmatched row resolved and filed to the person's own prospect is counted once (filed mail 1, never 2)", filedMail(mm2Run, 1), mm2Run);
+  // Break m1: a suggestion id written in upper case still names the person's record.
+  const MCASE = seed(A, "mcase.pf21m@example.com", false);
+  sql(`insert into msg_unmatched (id, firm_id, email_id, suggestions) values (gen_random_uuid(), '${A}', '${mail(A, null, "stranger.pf21m@example.com")}', jsonb_build_array(jsonb_build_object('kind', 'fo-prospect', 'id', upper('${prospectOf(MCASE.p)}'))))`);
+  const mcaseRun = await eraseNew(MCASE.p);
+  ok("PF-21m pass (break m1): an unmatched suggestion naming the person's prospect in upper case is counted (filed mail 1)", filedMail(mcaseRun, 1), mcaseRun);
+
   // one rule: the export and the eraser read the same helper
   const src = (f: string) => readFileSync(join(STUDIO, "api", "src", f), "utf8");
   ok("PF-21m pass (one rule): the export's messages section and the eraser both call personMailScope, and the export keeps no copy of the rule",
     /personMailScope\(tx, s\.firmId, s\.records\)/.test(src("platform/person-export/messages.ts")) && /personMailScope\(tx, order\.firmId/.test(src("front-office/erase/eraser.ts"))
-      && !/foCompanyContact|foLead\.findMany/.test(src("platform/person-export/messages.ts")));
+      && !/\b(foPerson|foLead|foProspect|foCompanyContact|fo_person|fo_lead|fo_prospect|fo_company_contact)\b/.test(src("platform/person-export/messages.ts")));   // review N2: no front-office read at all
 } catch (e) {
   ok("PF-21d 2b: the check ran to the end", false, String((e as { stderr?: unknown }).stderr ?? e).slice(0, 800));
 } finally {
