@@ -8,6 +8,7 @@ import { api, ApiError, getActor, personChosen, setActor, useAction, useActorId,
 import { Button, Dialog, Field, Input, Notice, Pill, Select, Table } from "@/components/ui/controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { casesLeaving, enterCasesAsStaff, Frame, leaveCasesAsStudio, PersonPicker, useWhere } from "@/components/frame"; // BK-3, BK-4a
+import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0): firm staff only, never the client view
 import { CASE_OFFICER, isCasePerson, isClientPerson, isFirmStaff, PEOPLE as ALL_PEOPLE, personOf, STUDIO_AUTHOR } from "@/lib/simulated-people"; // BK-4a
 import { caseWords, noRetryOnRefusal, Questionnaire, tabHash, toConfirmByTab, useCaseView, useCaseWhere, type CanAdd, type CaseInfo, type CasePerson } from "./questionnaire";
 import { FormsPanel } from "./forms";
@@ -64,6 +65,7 @@ export function RuntimeApp() {
   return (
     <Frame area={client ? "client" : "cases"} workspace={!client} title={client ? "Your application" : "Cases"} home={client ? undefined : "/cases"} staff={!client}
       controls={<>{client ? null : <CaseAreaNav />}<PersonPicker area={client ? "client" : "cases"} /></>}>
+      {client ? null : <PlatformBanner />}
       <Routes>
         <Route index element={<CaseList />} />
         <Route path="clients" element={<Navigate to="/cases" replace />} />

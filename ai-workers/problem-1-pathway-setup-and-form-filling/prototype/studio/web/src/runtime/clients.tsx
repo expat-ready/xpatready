@@ -19,6 +19,7 @@ import { Button, Field, Input, Notice, Pill, Table } from "@/components/ui/contr
 import { Skeleton } from "@/components/ui/skeleton";
 import { Frame, PersonPicker, useWhere } from "@/components/frame";
 import { staffApi, StaffApiError, useMe, useSessionEnd, useStaffToken } from "@/modules/platform/session";
+import { PlatformBanner } from "@/modules/platform/platform-banner";   // PF-114 part 2 (question 0)
 import { SignInCard } from "@/modules/platform/frame";
 import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
 import type { Me } from "@/modules/front-office/sales/contract";
@@ -65,6 +66,7 @@ export function ClientsApp() {
   return (
     <Frame area="cases" title="Cases" home="/cases" staff controls={<><CaseAreaNav /><PersonPicker area="cases" /></>}>
       <StaffOnly>
+        <PlatformBanner />
         <Routes>
           <Route index element={<ClientListPage />} />
           <Route path=":id" element={<ClientPage />} />
