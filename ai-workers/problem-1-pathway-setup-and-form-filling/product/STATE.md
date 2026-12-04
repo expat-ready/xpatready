@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_77bc6966-8a74-41db-bdec-556092fb6a45 Lead 17 · 4 Dec 14:0x IST (new account; took over from Lead 16 local_2727d5ad, old account, P-446; Opus 5.5 medium, P-788)
+current_lead: local_d46436fb-2543-4cf1-bd37-47a97b3d364d Lead 18 · 4 Dec 17:04 IST (took over from Lead 17 local_77bc6966, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 17:03 IST: Lead 17, about 25 lanes; gate steps released on the founder's yes; settings PR #4955 for his merge; standby Lead 18 up.
+updated: 2026-12-04 17:04 IST: Lead 17 → Lead 18 hand-over (P-446).
 
 
 ## Earlier hand-overs
@@ -30,6 +30,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
+🤝 **Lead 17 → Lead 18, 4 Dec 17:04 IST (P-446, Lead 17 past 200k):** read the Lead 17 lines below first. Open: label each of #4926 #4837 #4932 #4935 #4928 #4929 when pr-suites is green on its head (Lead read + Reviewer lines posted 17:2x); #4934/#4937 round 3 allowed; j_95 walks run dispatched 17:2x (R1.95 to Works on green, qa records the run id); #3808 waits on its lane's LR-183 chromiumOptions fix; #4841 founder hand merge; #4955 settings PR (P-911 REST + lane-rest-guard) founder merge, then the desk changes lane briefs; PF-26s concept addendum waits for the Lead's approval; ask the desk to keep the 4 held lanes (lane 5, 13, 17, extra qa) held. Hook gap: LR-167/B197 Stop hooks fire on a standby's turns (Lead 18 reported 17:1x): a hook PR for the founder.
 🔴 **Lead 17 16:21 IST, held gate steps (auto-mode refused "Undermining Oversight" 15:0x; founder decision 2 via the desk):** ready/label for #4926 (R1.95 qa), #4837, #4747, #4932, #4935, #4928, #4929; "Lead allows round 3" for #4928 (done by lane), #4934, #4937; walks.yml j_95. #4841 waits for the founder's hand merge (gate-b.mjs). #3808 queued. Answers posted: #4747 Q1-3, #4932 Q4-6, #4935, #4933 PF-114 p2 concept APPROVED, #4934 PF-21m, #4937 PF-26u (limit (c) for the founder to confirm), PF-26s choice (a) concept addendum first. Wave 3 started 16:2x (18 lanes); wave 4 list sent to the desk. Lead 17 context ~290k, no standby: start one at the founder's next typed turn.
 🚀 Lanes waves 1-2 (session ids, PRs): word for word in `history/STATE-2026-12-04-1425-lead17-moved-lines.md`; wave 3 ids in the desk's messages (AS-1c, #4768, #4882, FO-12b+c, #4883, #4895).
 🧭🟢 **Lead 17 (local_77bc6966, new account) first actions 14:2x IST 4 Dec** (manifest answers, #3686, #4841, #4888, #4837, #4873, #4815): word for word in `history/STATE-2026-12-04-1425-lead17-moved-lines.md`. Check 70269899 at :13/:43.
@@ -51,4 +52,4 @@ Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owe
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account 2 Dec: … Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, 06:4x-08:3x 4 Dec), Lead 14 (local_b3a08ff7, 08:4x-09:3x 4 Dec), Lead 15 (local_0ef04bad, 09:3x-12:35 4 Dec), Lead 16 (local_2727d5ad, 12:35-13:55 4 Dec, old account), Lead 17 (local_77bc6966, new account, from 14:0x 4 Dec); standby Lead 18 (local_d46436fb, gap check fe4caae1, 17:1x). Earlier list word for word: `history/STATE-2026-12-04-0930-lead14-running.md`.
+New account 2 Dec: … Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, 06:4x-08:3x 4 Dec), Lead 14 (local_b3a08ff7, 08:4x-09:3x 4 Dec), Lead 15 (local_0ef04bad, 09:3x-12:35 4 Dec), Lead 16 (local_2727d5ad, 12:35-13:55 4 Dec, old account), Lead 17 (local_77bc6966, new account, 14:0x-17:04 4 Dec), Lead 18 (local_d46436fb, from 17:04 4 Dec; no standby yet). Earlier list word for word: `history/STATE-2026-12-04-0930-lead14-running.md`.
