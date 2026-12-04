@@ -20,6 +20,8 @@ export type VerifiedIdentity = {
   authTime: number;
   /** Whether the second step of sign-in was done (local: the token says so; Cognito: the pool requires it for everyone). */
   secondStep: boolean;
+  /** PF-116: our own staff's session row (the local stand-in's `sid`); absent elsewhere (Cognito: found by sign-in time). */
+  sessionId?: string;
 };
 
 /** A token the port refuses: always 401, with a reason a person can act on. */

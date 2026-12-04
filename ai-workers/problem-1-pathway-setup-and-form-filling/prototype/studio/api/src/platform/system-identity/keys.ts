@@ -40,6 +40,17 @@ export const SYSTEM_REASON = "platform:system-reason";
  *  reason when the reason needs a change, so one 422 names every field (an unknown one, the route's own and the reason)
  *  instead of the old 400 that hid them; a route's own business rules keep their answers (reset-mfa's IDENTITY_NOT_VERIFIED). */
 export const SystemReason = (body?: ZodType) => SetMetadata(SYSTEM_REASON, body ?? true);
+/** PF-116 (SA-12-27 to SA-12-29): the console's own background reads (a poll, a page that refreshes itself) send this header
+ *  with "1", or the route says @SystemBackgroundRead(): either way the call never counts as the person's activity, so an
+ *  open tab still reaches the idle sign-out. Any other call is the person's and resets the idle clock. */
+export const SYSTEM_BACKGROUND_HEADER = "x-xr-background";
+export const SYSTEM_BACKGROUND = "platform:system-background";
+export const SystemBackgroundRead = () => SetMetadata(SYSTEM_BACKGROUND, true);
+/** PF-116's session check (session-policy.ts), when the app serves it; the guard runs it right after the sign-in check. */
+export const SYSTEM_SESSION_POLICY = Symbol("SystemSessionPolicy");
+export type SystemSessionView = { id: string; startedAt: string; lastActiveAt: string; mode: "ENFORCED" | "DISABLED"; idleMinutes: number; absoluteMinutes: number; idleEndsAt: string | null; maxEndsAt: string | null };
+export type SystemSessionPolicyPort = { check(staff: SystemStaffContext, background: boolean, refused: (code: string) => Promise<void>): Promise<SystemSessionView> };
+
 /** A reason's length (Sample: no requirement gives one). */
 export const REASON_MAX = 500;
 
@@ -51,7 +62,7 @@ export const SYSTEM_ROLES = Object.freeze({
 export type SystemRole = keyof typeof SYSTEM_ROLES;
 
 /** What the system guard puts on the request (req.systemStaff). It has no firm, by design (SA-7-1). */
-export type SystemStaffContext = { staffId: string; name: string; email: string; roles: string[]; keys: string[]; authTime: number; via: "local" | "cognito" };
+export type SystemStaffContext = { staffId: string; name: string; email: string; roles: string[]; keys: string[]; authTime: number; via: "local" | "cognito"; sessionId?: string };
 export const systemStaffOf = (req: { systemStaff?: SystemStaffContext }): SystemStaffContext => {
   if (!req.systemStaff) return unauthorized("Sign in first: this needs an ExpatReady staff member's session (a bearer token).");
   return req.systemStaff;

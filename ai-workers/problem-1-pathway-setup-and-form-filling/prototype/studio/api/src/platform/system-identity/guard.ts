@@ -11,11 +11,11 @@
 // only for the staff console (SA-7-1). The other way round, a firm staff session on /api/system is a 403 from the guard.
 // At start-up every route under /api/system must declare its access (keys.ts) with system/* keys only, and no route
 // outside it may; one that breaks either rule stops the start-up with its name.
-import { Inject, Injectable, type CanActivate, type ExecutionContext, type OnModuleInit } from "@nestjs/common";
+import { Inject, Injectable, Optional, type CanActivate, type ExecutionContext, type OnModuleInit } from "@nestjs/common";
 import { METHOD_METADATA, PATH_METADATA } from "@nestjs/common/constants.js";
 import { HttpAdapterHost, ModulesContainer, Reflector } from "@nestjs/core";
 import { PLATFORM_ACCESS, forbidden, problem } from "../identity/keys.ts";
-import { REASON_MAX, SYSTEM_ACCESS, SYSTEM_KEY, SYSTEM_PATH, SYSTEM_CHANGE, SYSTEM_REASON, SYSTEM_STEP_UP, type SystemAccess, type SystemStaffContext } from "./keys.ts";
+import { REASON_MAX, SYSTEM_ACCESS, SYSTEM_BACKGROUND, SYSTEM_BACKGROUND_HEADER, SYSTEM_KEY, SYSTEM_PATH, SYSTEM_CHANGE, SYSTEM_REASON, SYSTEM_SESSION_POLICY, SYSTEM_STEP_UP, type SystemAccess, type SystemSessionPolicyPort, type SystemSessionView, type SystemStaffContext } from "./keys.ts";
 import { correlationOf } from "../observability/hook.ts";
 import { logPort } from "../observability/log.ts";
 import { requestLine } from "../observability/metrics.ts";
@@ -81,11 +81,13 @@ export function assertSystemRoutesDeclared(routes: SystemRoute[]) {
   if (other.length) throw new Error(`Routes under /api/system accept only system/* keys, at least one (SA-6-4): ${other.join(", ")}`);
 }
 
-type Req = { method: string; path?: string; url?: string; headers: Record<string, string | string[] | undefined>; params?: Record<string, unknown>; body?: unknown; route?: { path?: unknown }; systemStaff?: SystemStaffContext; systemLine?: CallLine };
+type Req = { method: string; path?: string; url?: string; headers: Record<string, string | string[] | undefined>; params?: Record<string, unknown>; body?: unknown; route?: { path?: unknown }; systemStaff?: SystemStaffContext; systemLine?: CallLine; systemSession?: SystemSessionView };
 
 @Injectable()
 export class SystemGuard implements CanActivate, OnModuleInit {
-  constructor(@Inject(Reflector) private readonly reflector: Reflector, @Inject(ModulesContainer) private readonly modules: ModulesContainer, @Inject(SystemIdentity) private readonly identity: SystemIdentity, @Inject(PlatformClock) private readonly clock: PlatformClock) {}
+  constructor(@Inject(Reflector) private readonly reflector: Reflector, @Inject(ModulesContainer) private readonly modules: ModulesContainer, @Inject(SystemIdentity) private readonly identity: SystemIdentity, @Inject(PlatformClock) private readonly clock: PlatformClock,
+    /** PF-116: the auto-logout check (features/platform-staff-timeout.ts), when this app serves it. */
+    @Optional() @Inject(SYSTEM_SESSION_POLICY) private readonly sessions?: SystemSessionPolicyPort) {}
 
   onModuleInit() {
     assertSystemRoutesDeclared(systemRoutes([...this.modules.values()].flatMap((m) => [...m.controllers.values()].map((w) => w.metatype)), this.reflector));
@@ -107,6 +109,12 @@ export class SystemGuard implements CanActivate, OnModuleInit {
     if (access.kind === "sign-in") return true;   // the door writes its own line once it knows who signed in (service.ts)
     const route = this.routeOf(ctx), device = deviceOf(req.headers["user-agent"]), target = targetOf(req);
     const staff = await this.identity.authenticate(bearerOf(req.headers.authorization), (who, code) => this.identity.audit({ staff: who, method: req.method, route, target, outcome: "REFUSED", code, reason: null, device }));
+    // PF-116 (SA-12-27 to SA-12-29): idle too long, or signed in too long ago → 401 SESSION_IDLE / SESSION_MAX_AGE, audited
+    // REFUSED. A background read (the header, or a route that is one) never counts as the person's activity.
+    if (this.sessions) {
+      const h = req.headers[SYSTEM_BACKGROUND_HEADER], background = this.reflector.getAllAndOverride<boolean>(SYSTEM_BACKGROUND, [ctx.getHandler(), ctx.getClass()]) === true || (Array.isArray(h) ? h[0] : h)?.trim() === "1";
+      req.systemSession = await this.sessions.check(staff, background, (code) => this.identity.audit({ staff, method: req.method, route, target, outcome: "REFUSED", code, reason: null, device }));
+    }
     const missing = access.kind === "keys" ? access.keys.filter((k) => !staff.keys.includes(k)) : [];
     const targets = [ctx.getHandler(), ctx.getClass()], now = this.clock.now();
     const reasonOf_ = this.reflector.getAllAndOverride<ZodType | true | undefined>(SYSTEM_REASON, targets);
