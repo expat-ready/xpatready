@@ -11,7 +11,7 @@ import * as React from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { Button, Notice, Panel, Pill } from "@/components/ui/controls";
 import { staffApi, StaffApiError, useStaffToken } from "../session";
-import { blankDraft, draftIssue, fromDraft, REQUIRED_MARK, RecordValues, savedLine, STALE_VALUES, toDraft, valueText, type Draft, type RecordField, type Value } from "./contract";
+import { blankDraft, draftIssue, draftValue, fromDraft, REQUIRED_MARK, RecordValues, savedLine, STALE_VALUES, toDraft, valueText, type Draft, type RecordField, type Value } from "./contract";
 import { FieldInput } from "./field-input";
 
 /** One record whose fields the section shows: its kind as registered (fo_prospect, fo_person, fo_company), its id, a heading. */
@@ -45,7 +45,7 @@ function RecordGroup({ record, data, single }: { record: CustomFieldRecord; data
     <div data-cf-group={record.kind}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         {single ? <span className="sr-only">{record.title}</span> : <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted">{record.title}</h3>}
-        {data.canEdit ? <Button ref={opener} variant="outline" size="sm" onClick={() => { setLine(null); setOpening((n) => n + 1); setOpen(true); }} aria-label={`Edit fields: ${record.title}`} data-cf-edit>Edit fields</Button> : null}
+        {data.canEdit ? <Button ref={opener} variant="outline" size="sm" className="ml-auto" onClick={() => { setLine(null); setOpening((n) => n + 1); setOpen(true); }} aria-label={`Edit fields: ${record.title}`} data-cf-edit>Edit fields</Button> : null}
       </div>
       <dl className="mt-1">
         {data.fields.map((f) => {
@@ -77,7 +77,7 @@ function EditPanel({ open, onClose, record, data, returnFocus, onSaved }: { open
   const [problem, setProblem] = React.useState<string | null>(null), [stale, setStale] = React.useState<Stale | null>(null), [busy, setBusy] = React.useState(false);
   const sending = React.useRef(false);
   const fields = base.fields;
-  const changed = (f: RecordField) => !same(fromDraft(f.type, drafts[f.key] ?? toDraft(f.type, undefined)), base.values[f.key]);
+  const changed = (f: RecordField) => { const v = draftValue(f, drafts[f.key] ?? toDraft(f.type, undefined)); return v === undefined || !same(v, base.values[f.key]); };
   const dirty = fields.some(changed);
   const check = (f: RecordField) => setErrors((e) => { const issue = draftIssue(f, drafts[f.key] ?? ""); const n = { ...e }; if (issue) n[f.key] = issue; else delete n[f.key]; return n; });
   const focusError = () => requestAnimationFrame(() => { const box = document.getElementById(`cf-form-${record.kind}`); (box?.querySelector<HTMLElement>('[aria-invalid="true"] input, [aria-invalid="true"]') ?? box?.querySelector<HTMLElement>("[data-cf-problem-box]"))?.focus(); });

@@ -68,6 +68,12 @@ export function draftIssue(f: Pick<RecordField, "type" | "options" | "label">, d
   const r = readValue({ type: f.type, options: f.options, label: f.label }, fromDraft(f.type, d));
   return "issue" in r ? r.issue : null;
 }
+/** The value a draft would be stored as (the port's own reading: "2500.50" is 2500.5, a web address gains https://), so an
+ *  untouched field never counts as changed; undefined when the draft is wrong. */
+export function draftValue(f: Pick<RecordField, "type" | "options" | "label">, d: Draft): Value | null | undefined {
+  const r = readValue({ type: f.type, options: f.options, label: f.label }, fromDraft(f.type, d));
+  return "issue" in r ? undefined : r.value;
+}
 export const blankDraft = (d: Draft) => (Array.isArray(d) ? d.length === 0 : d.trim() === "");
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -84,7 +90,7 @@ export function valueText(type: CustomFieldType, v: Value): string {
 export const savedLine = (missing: number) => (missing ? `Saved. ${missing} required ${missing === 1 ? "field is" : "fields are"} still empty.` : "Saved.");
 export const REQUIRED_MARK = "Required, not filled in";
 export const REFUSED = "Only an Owner or Admin can manage the firm's custom fields.";
-export const STALE_VALUES = "Someone changed these fields after you opened them. Their values are shown under yours; save again to keep yours.";
+export const STALE_VALUES = "Someone changed these fields after you opened them. What they saved is shown under each field it changed; your own changes are kept. Save again to keep yours.";
 export const STALE_FIELD = "Someone changed this field after you opened it. Their version is shown now; make your change again.";
 /** The Settings empty state (concept §5). */
 export const emptyLine = (k: Kind) => `No custom fields for ${k.many} yet. Add one to record something your firm tracks, such as a referral partner. It shows on every ${k.one} and in the filters.`;
@@ -96,13 +102,15 @@ export const archiveBody = (k: Kind, n: number) => `${count(k, n)} ${n === 1 ? "
 export type FieldForm = { label: string; type: CustomFieldType; required: boolean; options: string[]; helpText: string };
 export const blankForm: FieldForm = { label: "", type: "TEXT", required: false, options: [], helpText: "" };
 export const formOf = (f: FieldDef): FieldForm => ({ label: f.label, type: f.type, required: f.required, options: [...f.options], helpText: f.helpText ?? "" });
+/** The choices to send: an empty box is dropped (a new choice type starts with one). */
+export const choicesOf = (f: FieldForm) => (CHOICE_TYPES.includes(f.type) ? f.options.map(trimText).filter((c) => c !== "") : []);
 export function formIssues(f: FieldForm, others: readonly Pick<FieldDef, "id" | "label" | "archivedAt">[], selfId: string | null): { label?: string; options?: string } {
   const out: { label?: string; options?: string } = {};
   const t = trimText(f.label);
   if (!t) out.label = "Give the field a name.";
   else if ([...t].length > LIMITS.label) out.label = `1 to ${LIMITS.label} characters.`;
   else if (others.some((o) => o.id !== selfId && !o.archivedAt && sameForm(o.label) === sameForm(t))) out.label = `“${t}” is already a field here. Choose another name.`;
-  const choices = CHOICE_TYPES.includes(f.type) ? f.options.map(trimText) : [];
+  const choices = choicesOf(f);
   const issue = choicesIssue(f.type, choices);
   if (issue) out.options = issue;
   return out;

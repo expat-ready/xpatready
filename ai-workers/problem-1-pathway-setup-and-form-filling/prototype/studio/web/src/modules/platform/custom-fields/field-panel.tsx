@@ -9,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, Notice, Panel, Select, Textarea } from "@/components/ui/controls";
 import { useToast } from "@/lib/api";
 import { staffApi, StaffApiError } from "../session";
-import { blankForm, CHOICE_TYPES, count, CUSTOM_FIELD_TYPES, FieldDef, FieldList, formIssues, formOf, LIMITS, STALE_FIELD, trimText, TYPE_WORDS, typeLockedLine, type Draft, type FieldForm, type Kind } from "./contract";
+import { blankForm, CHOICE_TYPES, choicesOf, count, CUSTOM_FIELD_TYPES, FieldDef, FieldList, formIssues, formOf, LIMITS, STALE_FIELD, trimText, TYPE_WORDS, typeLockedLine, type Draft, type FieldForm, type Kind } from "./contract";
 import { FieldInput } from "./field-input";
 
 type Errors = { label?: string; options?: string };
@@ -38,7 +38,7 @@ export function FieldPanel({ open, onClose, field, kind, fields, returnFocus, on
     const issues = formIssues(form, fields, current?.id ?? null);
     setErrors(issues); setProblem(null);
     if (issues.label || issues.options) { setProblem("Please check the highlighted details."); focusError(); return; }
-    const options = choices ? form.options.map(trimText) : [];
+    const options = choicesOf(form);
     sending.current = true; setBusy(true);
     try {
       if (!current) {
@@ -97,13 +97,13 @@ export function FieldPanel({ open, onClose, field, kind, fields, returnFocus, on
                 <div key={i} className="flex flex-col gap-1">
                   <div className="flex items-center gap-2">
                     <Input aria-label={`Choice ${i + 1}`} value={o} maxLength={LIMITS.choice + 20} disabled={inUse > 0} onChange={(e) => set({ options: form.options.map((x, j) => (j === i ? e.target.value : x)) })} data-cf-choice={i + 1} />
-                    <Button variant="ghost" size="sm" disabled={inUse > 0 || form.options.length === 1} aria-label={`Remove choice ${i + 1}${o ? `: ${o}` : ""}`} onClick={() => set({ options: form.options.filter((_, j) => j !== i) })}>Remove</Button>
+                    <Button type="button" variant="ghost" size="sm" disabled={inUse > 0 || form.options.length === 1} aria-label={`Remove choice ${i + 1}${o ? `: ${o}` : ""}`} onClick={() => set({ options: form.options.filter((_, j) => j !== i) })}>Remove</Button>
                   </div>
                   {inUse > 0 ? <p className="text-xs text-text-muted" data-cf-choice-in-use>Used on {count(kind, inUse)}, so it cannot be removed.</p> : null}
                 </div>
               );
             })}
-            <Button variant="outline" size="sm" className="self-start" disabled={form.options.length >= LIMITS.choices} onClick={() => set({ options: [...form.options, ""] })} data-cf-add-choice>+ Add a choice</Button>
+            <Button type="button" variant="outline" size="sm" className="self-start" disabled={form.options.length >= LIMITS.choices} onClick={() => set({ options: [...form.options, ""] })} data-cf-add-choice>+ Add a choice</Button>
             <p id="cf-choices-note" role={errors.options ? "alert" : undefined} className={errors.options ? "text-xs text-text-danger" : "text-xs text-text-muted"} data-cf-choices-error={errors.options ? "" : undefined}>{errors.options ?? "Staff pick from these. A choice in use stays."}</p>
           </fieldset>
         ) : null}
