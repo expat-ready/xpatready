@@ -95,7 +95,7 @@ for (const s of real) {
     assert.deepEqual(dataRouteFindings(s.template), []);
   });
   test(`PF-8a buckets pass (${s.name}): three data buckets (and PF-F1c's access-log bucket), public access blocked, versioned, KMS, plain HTTP refused`, () => {
-    assert.equal(Object.values(s.template.Resources ?? {}).filter((r) => r.Type === "AWS::S3::Bucket").length, 4);
+    assert.equal(Object.values(s.template.Resources ?? {}).filter((r) => r.Type === "AWS::S3::Bucket").length, 5); // AUD-2c: and the audit archive
     assert.equal(accessLogBuckets(s.template).size, 1);
     assert.deepEqual(bucketFindings(s.template), []);
   });
@@ -146,7 +146,7 @@ test("PF-8a buckets fail: a TLS deny narrowed to one action, one principal or an
   for (const narrow of [{ Action: "s3:GetObject" }, { Principal: { AWS: "arn:aws:iam::1:root" } }, { Resource: ["arn:aws:s3:::someone-else/*"] }]) {
     const t = clone(real[0].template);
     for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::S3::BucketPolicy") for (const st of (r.Properties!.PolicyDocument as { Statement: Record<string, unknown>[] }).Statement) Object.assign(st, narrow);
-    assert.equal(bucketFindings(t).filter((l) => l.includes("plain HTTP")).length, 4, JSON.stringify(narrow)); // PF-F1c: the access-log bucket too
+    assert.equal(bucketFindings(t).filter((l) => l.includes("plain HTTP")).length, 5, JSON.stringify(narrow)); // PF-F1c: the access-log bucket too; AUD-2c: and the archive
   }
 });
 
