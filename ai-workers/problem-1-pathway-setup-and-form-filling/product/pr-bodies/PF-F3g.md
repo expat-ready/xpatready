@@ -85,3 +85,5 @@ Reviewer and breaker: both, because this is a bucket policy (P-303).
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJqsq88io3kfJsixD9b
+
+Hand-over (branch claude/peaceful-brown-bszodg, PR #4883, posting refused in this session): built and reviewed (reviewer Approve 7cdba8c round 2, breaker Approve; npm test 199/199, synth exit 0), PR #4883 open as a draft with no review line posted yet; next step: post the lines in pr-bodies/PF-F3g-pr-comments.md (Reviewer: Changes 135a4fd…, then Reviewer: Approve <PR head>), mark ready, label review: approved, then watch deploy-synth CI; head 45c52eec12aecd9c517a316f85653dd8cbd9a572 (code unchanged since 7cdba8c7c4002f936bacf6b76001b702ddd158c7; later commits are records only)
