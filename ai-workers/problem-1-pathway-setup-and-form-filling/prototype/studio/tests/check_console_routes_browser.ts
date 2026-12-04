@@ -7,8 +7,8 @@
 //       (the Support member sees no Staff); every visible entry opens its page;
 //   C4  axe-core WCAG 2.2 A/AA finds nothing on a placeholder at 1440 px; no page error.
 // Sample staff and a Sample firm only; US$0, no model call; live AI off. Run from prototype/:
-//   zsh studio/tools/isolated.sh conroutes 4461 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_console_routes_browser.ts 4461 xr_studio_conroutes
-// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh conroutes 4461 stop)
+//   zsh studio/tools/isolated.sh conroutes 4489 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_console_routes_browser.ts 4489 xr_studio_conroutes
+// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh conroutes 4489 stop)
 import { createRequire } from "node:module";
 import { chromium, type Browser, type BrowserContext } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
@@ -17,7 +17,7 @@ import { COMING_SOON, PLATFORM_SECTIONS } from "../web/src/modules/system/placeh
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
-const [PORT, DBNAME] = [Number(process.argv[2] ?? 4461), process.argv[3] ?? "xr_studio_conroutes"];
+const [PORT, DBNAME] = [Number(process.argv[2] ?? 4489), process.argv[3] ?? "xr_studio_conroutes"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
 const { ok, summary } = recorder();
