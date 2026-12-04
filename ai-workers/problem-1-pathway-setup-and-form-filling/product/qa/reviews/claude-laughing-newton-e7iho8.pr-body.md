@@ -69,3 +69,5 @@ Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (PF-4bs part
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJrAZCGarsQZGhJ4SPE
+
+Hand-over: branch claude/laughing-newton-e7iho8, PF-4bs part 4 built and reviewed (round 2 Approve bebc457b5 on the code, 2b Approve cbab64b42 on the records), no PR yet (creating it is refused from the cloud lane); next step: the Founder desk opens the draft PR with this body, posts the comment lines in qa/reviews/claude-laughing-newton-e7iho8.reviews.md, and the Lead decides on a records-only round for the exact head before ready and label; then STUDIO_PUBLIC_URL in the stack before the staging proof (question 3). Head bf36ca8e5864efac1941ce80479c14a1b73e6e70, plus the records-only commit that adds this line.
