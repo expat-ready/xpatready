@@ -2,9 +2,9 @@
 // firm's full data download, registered from its own feature file (features/front-office-firm-export.ts); it reads the
 // front-office tables only, firm-scoped, every column but those named like a secret, never masked; no edit to their
 // services. Leads, people, prospects, companies and contacts, attribution, stages and stage moves, calls, notes, the web
-// forms and arrivals, services and assignment rules; bookings and their set-up; conflict and identity checks;
+// forms and arrivals, services and assignment rules; bookings and their set-up, video links and staff video preferences; conflict and identity checks;
 // consultation records; duplicate reviews and merges; retainers with their versions, fee rows and templates; signature
-// requests, signers, signing documents and evidence. Stored files: each signing document, each sealed document and its
+// requests, signers, signing documents and evidence; updates sent to clients and client portal activity. Stored files: each signing document, each sealed document and its
 // audit trail, each retainer version's file, a retainer's offline-signed copy, a kept identity document copy and each
 // template's current file. A signer's one-time code and session (their sha256) are held back. Left out on purpose: booking links
 // (fo_booking_token: an access link, its hash only) and the signing provider's raw webhook receipts (plumbing, no firm
@@ -26,11 +26,13 @@ export const FO_TABLES: readonly TableSpec[] = [
   ["services", "Services", "FoService"], ["assignment-rules", "Assignment rules", "FoAssignmentRule"],
   ["consultation-types", "Consultation types", "FoConsultationType"], ["availability-sets", "Availability sets", "FoAvailabilitySet"], ["availability", "Availability windows", "FoAvailability"],
   ["consultation-hosts", "Consultation hosts", "FoTypeHostSet", ["typeId", "staffId"]], ["time-off", "Time off", "FoTimeOff"], ["bookings", "Bookings", "FoBooking"],
+  ["booking-video-links", "Booking video links", "FoBookingVideo"], ["video-preferences", "Staff video preferences", "FoVideoPref"],
   ["consultation-records", "Consultation records", "FoConsultRecord"], ["conflict-checks", "Conflict checks", "FoConflictCheck"], ["identity-checks", "Identity checks", "FoIdentityCheck"],
   ["duplicate-reviews", "Duplicate reviews", "FoDupReview"], ["duplicate-merges", "Duplicate merges", "FoDupMerge"],
   ["retainer-templates", "Retainer templates", "FoRetainerTemplate"], ["retainers", "Retainers", "FoRetainer"], ["retainer-versions", "Retainer versions", "FoRetainerVersion"],
   ["retainer-fee-rows", "Retainer fee rows", "FoRetainerFeeRow"], ["signature-requests", "Signature requests", "FoSignatureRequest"], ["signers", "Signers", "FoSigner", undefined, ["code_sha256", "session_sha256"]],
   ["signing-documents", "Documents sent for signing", "FoSigningDocument"], ["signing-evidence", "Signing evidence (sealed documents and audit trails)", "FoSigningEvidence"],
+  ["client-updates", "Updates sent to clients", "FoClientUpdate"], ["portal-activity", "Client portal activity", "FoPortalActivityEvent"],
 ];
 
 /** A stored file's name in the zip: the section, the row id, then the last part of its stored key (keeps its extension). */
