@@ -85,17 +85,17 @@ Reviewed commit: `a6ef677cb8c26d256a3f867bbd891142932918ab`. Diff read: `git dif
 * `check_fo3s1_calendar_schema.ts`: **not run**. PostgreSQL on 127.0.0.1:54329 still gives no response.
 * `check_pf23_observability.ts` without an isolated copy: every offline PF-23 case passed (redaction, the JSON logger, jobs, alerts, the scanner's planted-leak fail case). The only two failures are the live part, because no server was running (status 0, no `api.log`). That covers the shared `redact.ts` change.
 * `scan-logs.ts --self-test` passes. A full `scan-logs.ts` run over the kept logs in `var/` (2 server logs, 1,364 lines) found **0** findings.
-* `tsc --noEmit` on `api/`: see the last line of this section.
+* `tsc --noEmit` on `api/` **did not finish here**: the whole project ran out of memory even with a 6 GB heap (exit 134). It reported no type error before it stopped, so the type check is unproven here, not failed. `tsx` loads and runs all five changed files. CI's type check is the record.
 * No screen, so no walk at 1440 px and no journey test. Journey score: not applicable. No app was started, so no port was used. No network and no Google call.
 
 ## Round-1 findings
 | # | Round 1 | Now | How I checked |
 |---|---|---|---|
-| R1-1 Important: Meet on patch | open | **Fixed** (root cause) | `google.adapter.ts:159`: a PATCH with Meet chosen now sends no `conferenceData`, so Google keeps the existing conference; with Meet not chosen it sends `conferenceData: null`. `:160`: a new `createRequest` goes only when the answer has no Meet link. The stand-in now follows Google's requestId rule and keeps the conference across a patch (test:112-117). New pass and fail tests: a reschedule keeps the same `join_url` and sends no `conferenceData`; unchosen removes it; chosen again adds one (test:285-292). |
+| R1-1 Important: Meet on patch | open | **Fixed** (root cause) | `google.adapter.ts:159`: a PATCH with Meet chosen now sends no `conferenceData`, so Google keeps the existing conference; with Meet not chosen it sends `conferenceData: null`. `:160`: a new `createRequest` goes only when the answer has no Meet link. The stand-in now follows Google's requestId rule and keeps the conference across a patch (test:109-117). New pass and fail tests: a reschedule keeps the same `join_url` and sends no `conferenceData`; unchosen removes it; chosen again adds one (test:284-292). |
 | R1-2 Important: DW9 not done | open | **Resolved with a reason** (LR-133) | The client secret for the Google test user arrives with plan move 5. DW9 is run and recorded in this PR body before the `review: approved` label, and the PR stays a draft until then (PR body, answer to Important 2 and question 5). **Condition on this Approve:** DW9 (US$0, sandbox) is recorded in the PR body before the label, together with the items left to it below. If DW9 shows a live difference, the fix is a new round. |
 | R1-3 Nit: 50-calendar limit | open | Fixed | `:121-125` groups the calendars by 50. Test: 61 calendars are sent as 50 + 11, and the 61st calendar's busy time is kept. |
-| R1-4 Nit: nonce store per instance | open | Fixed | `oauth.ts:69-76` keeps one store per process. Test: a state taken by one adapter is refused by a second one. |
-| R1-5 Nit: everything was TIMEOUT | open | Fixed | `:239-242` and `oauth.ts:114-121` keep TIMEOUT for `TimeoutError`/`AbortError` only; a refused connection is PROVIDER_ERROR, and health still reads DEGRADED (test). |
+| R1-4 Nit: nonce store per instance | open | Fixed | `oauth.ts:71-76` keeps one store per process. Test: a state taken by one adapter is refused by a second one. |
+| R1-5 Nit: everything was TIMEOUT | open | Fixed | `:239-242` and `oauth.ts:114-116` keep TIMEOUT for `TimeoutError`/`AbortError` only; a refused connection is PROVIDER_ERROR, and health still reads DEGRADED (test). |
 | R1-6 Pre-existing: lenient fake box | logged | Unchanged, the builder's question 3 | Not in this diff. |
 
 ## The breaker's findings
@@ -107,7 +107,7 @@ Reviewed commit: `a6ef677cb8c26d256a3f867bbd891142932918ab`. Diff read: `git dif
 | m3: Meet parts | Fixed: the patch (R1-1), the link must be on `meet.google.com` (`:252`), and a pending conference gives no link (the builder's question 6, to FO-3s4). |
 | m4: the full nonce store refused everyone | Fixed: the entry that ends soonest makes room (`oauth.ts:56-59`). The reason given holds: a state whose entry was dropped early is still tied to one code, and Google takes a code only once. |
 | m5: dot ids folded into another path | Fixed: `pathId` (`:262-265`) runs on every path, `deleteEvent` too. A test checks that no request is sent. |
-| m6: a token reply outside the limits; `onTokens` throwing | Fixed: `expires_in` must be a whole number of at most a year (`oauth.ts:128`), `tokensFit` matches `CalendarTokens`' 4,000/3,000 limits, and `onTokens` is called before `conn.tokens` changes and is wrapped as PROVIDER_ERROR (`:202-207`). |
+| m6: a token reply outside the limits; `onTokens` throwing | Fixed: `expires_in` must be a whole number of at most a year (`oauth.ts:128`), `tokensFit` matches `CalendarTokens`' 4,000/3,000 limits, and `onTokens` is called before `conn.tokens` changes and is wrapped as PROVIDER_ERROR (`:200-208`). |
 | m7: a stalled body; up to 4 time limits | A stalled body is now TIMEOUT (`:221-226`, `oauth.ts:118-121`). The overall bound across the 4 limits goes to FO-3s4 (question 6). That is reasonable for this row. |
 | m8: calendar list without a cap; odd names | Fixed: at most 2,500 calendars or 10 pages, then a refusal, never a silent cut. Names must be text, control characters become spaces, and an empty name becomes the id (test). |
 | m9: the state is not tied to the signed-in session | Goes to FO-3s5 (question 6). Agreed; it was also in my round-1 questions. |
@@ -142,3 +142,7 @@ These are already named by the builder or in round 1:
 * a patch of a deleted event answers 200 `cancelled` or 404 (m2);
 * a patch after the host edited the event in Google (SEQUENCE).
 
+## Verdict
+No Important is open. R1-1 is fixed at its root cause. R1-2 (DW9) is resolved with the builder's one-line reason, under the condition stated above: DW9 is recorded in the PR body before the label, while the PR stays a draft. The breaker's M1 is fixed, with no regression found in the shared redaction or the scanner. Nit 1 is optional.
+
+Verdict: Approve a6ef677cb8c26d256a3f867bbd891142932918ab
