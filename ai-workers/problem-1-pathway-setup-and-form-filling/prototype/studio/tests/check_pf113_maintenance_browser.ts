@@ -118,8 +118,18 @@ try {
   const utcHint = await dialog(po).locator("[data-mm-end-utc]").innerText().catch(() => "");
   const preview = (await dialog(po).locator("[data-mm-preview]").innerText().catch(() => "")).replace(/\s+/g, " ");
   ok("PF-113 B1 pass: the dialog shows the end in UTC and a preview with both messages", utcHint.includes("UTC") && preview.includes(EN) && preview.includes(FR), { utcHint, preview: preview.slice(0, 200) });
+  // BR-6 (Copilot on #4873): the first save meets a server error: one line with Retry, nothing changed; Retry sends it
+  let posts = 0;
+  await po.route(/\/api\/system\/maintenance$/, (r) => (r.request().method() === "POST" && posts++ === 0 ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ title: "Server error", status: 500 }) }) : r.continue()));
   await po.locator("[data-mm-submit]").click();
+  const retryShown = await dialog(po).locator("[data-mm-retry]").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  const keptTyped = (await field(po, "messageFr").inputValue()) === FR && (await stateNow()).state.on === false;
+  ok("PF-113 B1 fail (BR-6): a save that meets a server error says so in one line with Retry, keeps what was typed and changes nothing", retryShown && keptTyped, { retryShown, keptTyped });
+  await po.screenshot({ path: join(SHOTS, "part2-01b-dialog-retry-1440.png") });
+  await dialog(po).locator("[data-mm-retry]").click();
   await dialog(po).waitFor({ state: "detached", timeout: 15_000 }).catch(() => undefined);
+  await po.unroute(/\/api\/system\/maintenance$/);
+  ok("PF-113 B1 pass (BR-6): Retry sends the same words, and maintenance is on", posts === 2 && (await stateNow()).state.on === true, { posts });
   const done = await po.locator("[data-done]").innerText({ timeout: 10_000 }).catch(() => "");
   const st = await stateNow();
   const bandHere = await band(po).innerText({ timeout: 40_000 }).catch(() => "");
@@ -297,6 +307,19 @@ try {
     // break m1: one 480-character word (no spaces) in the English message; no sideways scroll at 200 % (checked below)
     await api(tOwner, M, "POST", { on: true, messageEn: `Sample${"x".repeat(474)}`, messageFr: FR, estimatedEnd: new Date(Date.now() + 2 * 3_600_000).toISOString(), reason: "Sample: on again for the zoom walk" });
     await new Promise((r) => setTimeout(r, 6_000));
+  }
+  // Copilot on #4873: Back or Forward to our console's address while the firm page shows lifts it there (popstate)
+  {
+    const c7 = await ctxAs("xr-staff-session", tFirm), p7 = await pageIn(c7);
+    await p7.goto(`${BASE}/home`); await p7.locator("[data-maintenance-page]").waitFor({ timeout: 30_000 });
+    await p7.evaluate(() => { history.pushState({}, "", "/system/maintenance"); history.back(); });
+    await p7.waitForTimeout(300);
+    const stillOnHome = await p7.locator("[data-maintenance-page]").count();
+    await p7.evaluate(() => history.forward());
+    const lifted = await p7.locator("[data-maintenance-page]").waitFor({ state: "detached", timeout: 5_000 }).then(() => true, () => false);
+    ok("PF-113 B5 fail (Copilot on #4873): Forward to a console address lifts the firm page there (no stale cover over our console); Back on a firm address keeps it",
+      stillOnHome === 1 && lifted && p7.url().endsWith("/system/maintenance"), { stillOnHome, lifted, url: p7.url() });
+    await c7.close();
   }
   // 200 % zoom (concept §6): a 1440 × 900 window at 200 % is 720 × 450 CSS px
   const zc = await ctxAs(SESSION_KEY, tOwner, 720, 450), zp = await pageIn(zc);

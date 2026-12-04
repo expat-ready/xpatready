@@ -43,12 +43,18 @@ function Page({ a, onCheck, busy }: { a: MaintenanceAnswer; onCheck: () => void;
   );
 }
 
+const onPopState = (l: () => void) => { window.addEventListener("popstate", l); return () => window.removeEventListener("popstate", l); };
+const currentPath = () => window.location.pathname;
 /** Wraps the app: the app stays mounted (inert while the page shows); the page and its live region sit outside it. */
 export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   const a = useMaintenance();
   // The router lives inside each workspace tab, below this gate; while the page shows the app is inert and nothing can
   // navigate, and our console's calls are never closed, so the address at render is enough.
-  const shown = !!a && !/^\/system(\/|$)/.test(window.location.pathname);
+  // Read the address again on Back and Forward (popstate): the only way it changes while the page shows and the app is
+  // inert; a Back to our console must lift the page there (Copilot on #4873). In-app moves while it is hidden are seen at
+  // the next answer, which a closed firm page brings at once.
+  const path = React.useSyncExternalStore(onPopState, currentPath, currentPath);
+  const shown = !!a && !/^\/system(\/|$)/.test(path);
   const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState("");
   const check = React.useCallback(async () => {
     setBusy(true);

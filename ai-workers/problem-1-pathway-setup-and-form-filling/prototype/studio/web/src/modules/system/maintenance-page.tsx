@@ -16,10 +16,13 @@ import { isoToLocalInput, localInputToIso, MAINTENANCE_COPY as C, MAINTENANCE_KE
 type Draft = { messageEn: string; messageFr: string; end: string; reason: string };
 const readNow = async () => MaintenanceRead.parse(await systemApi("/maintenance"));
 const fieldWords = (x: unknown): Record<string, string> => {
-  if (!(x instanceof SystemApiError)) return { other: C.saveFailed };
+  // BR-6: anything that is not a field's words is one line in the dialog, with Retry when sending again can help (no
+  // answer, or a 5xx; Copilot on #4873). `retry` is a flag, never shown.
+  if (!(x instanceof SystemApiError)) return { other: C.saveFailed, retry: "1" };
   if (x.problem.code === "SAME_STATE") return { other: C.same };
   const f = x.problem.fields ?? {};
-  return Object.keys(f).length ? { ...(f.estimatedEnd ? { end: f.estimatedEnd } : {}), ...Object.fromEntries(Object.entries(f).filter(([k]) => k !== "estimatedEnd")) } : { other: x.message || C.saveFailed };
+  return Object.keys(f).length ? { ...(f.estimatedEnd ? { end: f.estimatedEnd } : {}), ...Object.fromEntries(Object.entries(f).filter(([k]) => k !== "estimatedEnd")) }
+    : { other: x.message || C.saveFailed, ...(x.status >= 500 ? { retry: "1" } : {}) };
 };
 
 /** What firms and clients will see (EXPERIENCE §2.4: the preview beside the editor). */
@@ -53,7 +56,7 @@ function ChangeDialog({ mode, base, onClose, onDone, onFresh, returnFocus }: { m
   const seen = React.useRef<string | null>(base.state.changedAt), form = React.useRef<HTMLFormElement>(null);
   const fill = (r: MaintenanceRead) => { seen.current = r.state.changedAt; setD(draftOf(r, mode)); };
   React.useEffect(() => { if (tries) form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus(); }, [tries]);
-  const put = (k: keyof Draft, v: string) => { setD((o) => ({ ...o, [k]: v })); setErrors((o) => { if (!(k in o) && !o.other) return o; const rest = { ...o }; delete rest[k === "end" ? "end" : k]; delete rest.other; return rest; }); };
+  const put = (k: keyof Draft, v: string) => { setD((o) => ({ ...o, [k]: v })); setErrors((o) => { if (!(k in o) && !o.other) return o; const rest = { ...o }; delete rest[k === "end" ? "end" : k]; delete rest.other; delete rest.retry; return rest; }); };
   const send = async (e: React.FormEvent) => {
     e.preventDefault(); if (busy) return;
     setBusy(true); setErrors({});
@@ -92,7 +95,10 @@ function ChangeDialog({ mode, base, onClose, onDone, onFresh, returnFocus }: { m
           </> : null}
           <Field label="Reason" hint={C.reasonHint} error={errors.reason}>
             <Input value={d.reason} onChange={(e) => put("reason", e.target.value)} aria-invalid={!!errors.reason || undefined} data-field="reason" /></Field>
-          {errors.other ? <p role="alert" className="text-sm text-text-danger" data-mm-error>{errors.other}</p> : null}
+          {errors.other ? <div className="flex flex-wrap items-center gap-2">
+            <p role="alert" className="text-sm text-text-danger" data-mm-error>{errors.other}</p>
+            {errors.retry ? <Button type="submit" form="mm-form" variant="outline" size="sm" busy={busy} data-mm-retry>Retry</Button> : null}
+          </div> : null}
         </div>
         {mode !== "off" ? <Preview d={d} /> : null}
       </form>
