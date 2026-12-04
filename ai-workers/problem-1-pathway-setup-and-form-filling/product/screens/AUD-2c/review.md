@@ -182,3 +182,77 @@ Reviewer: Changes e2e53c0959c68846238e09e2d868899f0047c8ed
 Reviewer: Approve 5fc60194b0d672907ab49211b0450cd0711c8b53
 
 **Verdict: Approve.** No open Important. Both round-1 Important findings are fixed with tests that fail without the fix (this PR is risky under §5 because it grants IAM permissions).
+
+# Fresh reviewer — whole head e51ebabf71ee70a71dfbe8965e2e0499849789a8
+
+This is a fresh reviewer context under REVIEW.md §6: it has no earlier round on this PR. It reviewed the whole diff `origin/main...e51ebabf71` (22 files) against the row's spec (`task-spec.py AUD-2c`), the brief and the 18 judgement rules. It formed its view before reading the earlier rounds above. The head is a pure merge of main that touches none of the PR's files. This row is infra (synth only), so there is no screen walk and no journey: the journey-test score does not apply (N/A).
+
+## Summary
+
+0 Important, 3 Nit, 0 Pre-existing
+
+## Commands run (at e51ebabf71, no AWS call)
+
+* `npm test` in `deploy/cdk`: 198 tests, 198 pass, 0 fail.
+* `node --test test/audit-archive.test.ts`: 12 of 12 pass.
+* `tsx tests/check_aud2c_retention_parity.ts`: 7/7, PASS.
+
+## Done-when, checked against the tests
+
+* **Object Lock on, COMPLIANCE, retention equal to the constant shared with AUD-5.** Pass and fail cases in DW1 (`test/audit-archive.test.ts:36-58`). The parity check compares the JSON with `KEEP_PERIODS.activity_log` and with `ARCHIVE_YEARS`, and its fail cases catch 6 years, 10 years and the string "7".
+* **`ca-central-1`.** DW2, `:61-72`. A copy of the stack in us-east-1 is refused by the region guard.
+* **The task role cannot delete; only it may write.** DW3, `:75-110`. The tests cover the exact four statements, the deny on every `s3:DeleteObject*`, the bucket's `OnlyTheTaskRoleWrites` deny, a second role, and a wildcard grant.
+* **Versioning, KMS, public access blocked, TLS only, the lock-configuration deny.** DW4, `:113-139`.
+* **The lifecycle never deletes inside the lock.** DW5, `:142-156`. It uses 7 x 366 + 1 = 2563 days. A 2555-day rule is caught.
+* **The live refusal in the founder's account.** It is scripted (`proof/prove-object-lock.sh`): exit 0 only when 3 of 3 tries are refused, and a permission denial is not counted as the lock refusing. It has not been run yet, and it cannot be run from a lane (P-551, the founder's account). See Question 1.
+
+## Checks that hold
+
+* The earlier rounds' fixes hold at this head:
+  * `s3:GetObjectRetention` is in the grant (`lib/audit-archive.ts:41`).
+  * `OnlyTheTaskRoleWrites` is present (`:106-109`).
+  * The one-bucket-policy check is present (`:151-153`).
+  * `--key-only` matches the key by its description (`proof/cleanup-proof.sh:139`).
+  * The bucket and the key both have UpdateReplacePolicy Retain (`:140`, `:161`).
+* The guard exemptions in `lib/checks.ts` and `lib/service-checks.ts` are keyed on `ObjectLockEnabled === true`. They do not widen the rules for any other bucket:
+  * `archiveFindings` refuses any count of locked buckets other than one.
+  * The `<ARN>/*` resource exemption in `bypassFindings` is accepted only for a locked bucket of the same stack.
+  * `filesTaskFindings` skips only statements that name the archive bucket or its key and nothing else, and `archiveTaskFindings` then judges those exactly.
+* The judgement rules this diff touches all hold:
+  * Rule 12 (stage paths by name; every file in the diff belongs to the row): every file belongs to AUD-2c. `studio/tests/check_aud2c_retention_parity.ts` lies outside "Touch: deploy/cdk/** only", but the brief names it (`design/briefs/AUD-2c.md:30`).
+  * Rule 80 (no new account, key or purchase by anyone but the founder): nothing is deployed, and the proof runs only in the founder's own session.
+  * Rule 105d (the POC is production tech): met.
+
+## Findings
+
+### 1. Nit: `kms:Encrypt` is granted but never used (bug class: over-broad grant)
+`lib/audit-archive.ts:43` grants `kms:Encrypt`, and `lib/checks.ts:443` adds it to the estate-wide `ECS_TASK_ACTIONS`. SSE-KMS through S3 calls only `kms:GenerateDataKey` and `kms:Decrypt`.
+
+**Fix:** drop `kms:Encrypt` from both places. The DW3 fail case at `:96` keys on `kms:Encrypt` to find the statement, so change it to key on `kms:GenerateDataKey`.
+
+### 2. Nit: the archive's put-encryption denies could be kept, not skipped (bug class: weakened check)
+`lib/checks.ts:262` exempts locked buckets from both PF-F1c put denies, because a put that names no encryption must still pass. A single statement can refuse only a put that does name an encryption other than `aws:kms`, and still let a put with no header through:
+
+```
+Deny s3:PutObject when { Null: { "s3:x-amz-server-side-encryption": "false" }, StringNotEquals: { "s3:x-amz-server-side-encryption": "aws:kms" } }
+```
+
+The conditions are ANDed, so a put with no header is not refused. This answers the PR's Question 2 without waiting for an AUD-2 change. The practical risk is low today, because only the task role may write.
+
+### 3. Nit: the README gives the clean-up steps in the wrong order (bug class: stale doc)
+`deploy/cdk/README.md:132` says the clean-up script "destroys the stack, removes every version, the bucket". The script empties the bucket first and destroys the stack after (`proof/cleanup-proof.sh:151-163`), so that a run made too early can be repeated. The PR's "Known, left open" section names this too.
+
+**Fix:** reorder the README line to match the script.
+
+## Questions (left-out work for the Lead, P-582)
+
+1. **The live proof (Done-when, last clause) is not yet run.** The PR merges itself once green, so the founder's run of `prove-object-lock.sh` and `cleanup-proof.sh` needs a tracked row or STATE line, so the proof is not lost after merge.
+2. **Staging has no restriction on writers.** It is not wired, so `OnlyTheTaskRoleWrites` is never added there, and any account principal with S3 rights can put test lines into it. The PR's Question 1 covers the wiring. That row should add the deny at the same time.
+3. **A later stack update is untested.** Nothing here shows whether CloudFormation's `AWS::S3::Bucket` update handler re-sends `PutObjectLockConfiguration` when an unrelated property changes. If it does, the `NoLockChange` deny would fail the update. Synth cannot settle this, and it is unconfirmed (the AWS documentation was not reachable from the lane). A one-line lifecycle change to the proof stack, made before the clean-up, would settle it.
+4. **Named in the PR, not built:** PF-23c's alarm on `kms:ScheduleKeyDeletion` and `kms:DisableKey`, and the archive's missing entry in the platform contract (PR Question 5).
+
+## Verdict
+
+**Approve.** There is no open Important finding. Every Done-when line that synth can prove is proved by a named test that would fail without the change. The live proof is scripted and waits on the founder's account, as the row says.
+
+Fresh reviewer: Approve e51ebabf71ee70a71dfbe8965e2e0499849789a8
