@@ -133,6 +133,9 @@ try {
   const states = sql(`select string_agg(case when revoked_at is null then 'open' else 'revoked' end, ',' order by created_at) from platform_invitation where invited_by = 'system:first-owner'`);
   ok("PF-4bs part 4 DW3 pass: a second run is refused (use --resend), and --resend mails a new link and revokes the old one",
     !again.ok && again.refused === "already_invited" && resent.ok && states === "revoked,open" && mail.inbox(OWNER1).length === 2 && (await call("GET", `/api/public/invitations/${t1}`)).body.state === "NOT_VALID", { again, resent, states });
+  const badName = await FO.firstOwner(deps(), { firm: "sample-firm", email: "named.person@example.com", name: "Line\nBreak" });
+  ok("PF-4bs part 4 DW3 fail: a --name with a line break is refused in words (bad_name), and nothing is written",
+    !badName.ok && badName.refused === "bad_name" && invitations(firmA.id, " and email = 'named.person@example.com'") === 0, badName);
   const second = await FO.firstOwner(deps(), { firm: "sample-firm", email: OWNER2 }), t2 = tokenIn(OWNER2);
   ok("setup: a second first-Owner invitation stays open (for the accept check after a sign-in)", second.ok && t2.length === 43, second);
 
@@ -143,12 +146,25 @@ try {
     acc1.r.status === 200 && JSON.stringify(acc1.r.body.roles) === '["OWNER"]' && fake.users.get(OWNER1)?.status === "FORCE_CHANGE_PASSWORD" && owner1.identitySubject === fake.users.get(OWNER1)?.sub
       && /^sb1\.v1\./.test(acc1.code) && audits("platform.invitation.accepted", ` and detail->>'why' = '${FO.FIRST_OWNER_WORDS}'`) === 1, acc1.r.body);
   secrets.push(acc1.code);
+  const grantOf = `from platform_role_grant where staff_id = '${owner1.id}' and role = 'OWNER'`, linksTo1 = mail.inbox(OWNER1).length;
+  const linkResent = await FO.firstOwner(deps(), { firm: "sample-firm", email: OWNER1, resend: true });
+  ok("PF-4bs part 4 DW3 pass: --resend for the accepted Owner who has not set a password mails a new set-password link (absolute, 60 minutes)",
+    linkResent.ok && linkResent.sent === "set-password-link" && mail.inbox(OWNER1).length === linksTo1 + 1 && mail.inbox(OWNER1).at(-1)!.text.includes(`${PUBLIC}/sign-in/callback#code=`), linkResent);
+  secrets.push(String(/#code=(\S+)/.exec(mail.inbox(OWNER1).at(-1)!.text)?.[1]));
+  sql(`update platform_role_grant set ended_at = now(), ended_by = 'test' where id = (select id ${grantOf})`);
+  const notOwner = await FO.firstOwner(deps(), { firm: "sample-firm", email: OWNER1, resend: true });
+  sql(`update platform_role_grant set ended_at = null, ended_by = null where id = (select id ${grantOf})`);
+  ok("PF-4bs part 4 DW3 fail: --resend to a staff member who is not an active Owner is refused (not_owner), and no link is mailed",
+    !notOwner.ok && notOwner.refused === "not_owner" && mail.inbox(OWNER1).length === linksTo1 + 1, notOwner);
   const peek = await call("POST", "/api/platform/session/callback", { body: { code: acc1.code } });
   ok("PF-4bs part 4 DW1 pass: on Cognito the code alone answers the set-password step with the email, and uses nothing up (no session)",
     peek.status === 200 && peek.body.step === "set-password" && peek.body.email === OWNER1 && !("token" in peek.body) && fake.users.get(OWNER1)?.status === "FORCE_CHANGE_PASSWORD", peek.body);
   const weak = await call("POST", "/api/platform/session/callback", { body: { code: acc1.code, password: "short1A" } });
   ok("PF-4bs part 4 DW1 fail: a password the rule refuses → 422 PASSWORD_RULE with the rule's words; Cognito is not asked to set it",
     weak.status === 422 && weak.body.code === "PASSWORD_RULE" && weak.body.detail === PASSWORD_RULE_WORDS && !fake.seen.some((x) => x.op === "AdminSetUserPassword"), weak.body);
+  const spaced = await call("POST", "/api/platform/session/callback", { body: { code: acc1.code, password: ` ${good()} ` } });
+  ok("PF-4bs part 4 DW1 fail: a password with a space at its start or end → 422 PASSWORD_RULE (never Cognito's 502)",
+    spaced.status === 422 && spaced.body.code === "PASSWORD_RULE" && !fake.seen.some((x) => x.op === "AdminSetUserPassword"), spaced.body);
   fake.failAt("AdminSetUserPassword", { status: 400, type: "InvalidPasswordException", message: "Password does not conform to policy: Password must have symbol characters" });
   const pw1 = good(), refusedByPool = await call("POST", "/api/platform/session/callback", { body: { code: acc1.code, password: pw1 } });
   ok("PF-4bs part 4 DW1 fail: Cognito refusing the password (InvalidPasswordException) → 422 PASSWORD_RULE in our words (never Cognito's), no audit line kept",

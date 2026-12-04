@@ -42,8 +42,8 @@ export interface IdentityAdminPort {
 
 /** PF-4bs part 4: the staff pool's password policy as words (deploy/cdk/lib/service.ts, `passwordPolicy`, Sample), checked
  *  here before the provider is asked, and given again when the provider refuses a password. */
-export const PASSWORD_RULE_WORDS = "Use at least 12 characters, with an upper-case letter, a lower-case letter and a digit.";
-export const passwordBreaksRule = (p: string) => p.length < 12 || p.length > 256 || !/[A-Z]/.test(p) || !/[a-z]/.test(p) || !/[0-9]/.test(p) || !/\S/.test(p);
+export const PASSWORD_RULE_WORDS = "Use 12 to 256 characters, with an upper-case letter, a lower-case letter and a digit, and no space at the start or end.";
+export const passwordBreaksRule = (p: string) => p.length < 12 || p.length > 256 || !/[A-Z]/.test(p) || !/[a-z]/.test(p) || !/[0-9]/.test(p) || p.trim() !== p;
 export const passwordRule = (): never => problem(422, "Choose another password", PASSWORD_RULE_WORDS, { code: "PASSWORD_RULE" });
 /** PF-4bs part 4: how long an emailed set-password code works (concept r3 §3: it travels by email). */
 export const SET_PASSWORD_CODE_MS = 60 * 60_000;

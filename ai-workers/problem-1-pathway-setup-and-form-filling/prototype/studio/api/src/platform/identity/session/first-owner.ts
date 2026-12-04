@@ -44,7 +44,7 @@ export type FirstOwnerDeps = { db: PrismaClient; mail: MailPort; admin: Identity
 export type FirstOwnerArgs = { firm: string; email: string; name?: string | null; resend?: boolean };
 export type FirstOwnerResult =
   | { ok: true; sent: "invitation" | "set-password-link"; invitationId?: string; held: boolean }
-  | { ok: false; refused: FirstOwnerRefusal | "no_firm" | "bad_email" | "nothing_to_resend" | "already_invited" | "address_differs" | "password_set"; words: string };
+  | { ok: false; refused: FirstOwnerRefusal | "no_firm" | "bad_email" | "nothing_to_resend" | "already_invited" | "address_differs" | "password_set" | "no_account" | "not_owner" | "bad_name"; words: string };
 
 const refusal = (refused: Exclude<FirstOwnerResult, { ok: true }>["refused"], words: string): FirstOwnerResult => ({ ok: false, refused, words });
 
@@ -57,6 +57,7 @@ export async function firstOwner(d: FirstOwnerDeps, a: FirstOwnerArgs): Promise<
   try { email = emailOf(a.email); } catch { return refusal("bad_email", "Refused: that is not an email address."); }
   const firmId = (await d.db.$queryRaw<{ f: string | null }[]>`select platform_firm_of_key(${a.firm}) as f`)[0]?.f ?? null;
   if (!firmId) return refusal("no_firm", "Refused: no firm has that key.");
+  if (a.name != null && /[\u0000-\u001f\u007f]/.test(a.name)) return refusal("bad_name", "Refused: the name holds a line break or another control character.");
   const link = (path: string) => publicLink(path, d.env ?? process.env, d.environment);
   link("/");   // no public address in production: refused before anything is written
   await mailReady(d.mail, firmId);
@@ -70,9 +71,13 @@ export async function firstOwner(d: FirstOwnerDeps, a: FirstOwnerArgs): Promise<
       const open = await tx.$queryRaw<{ id: string }[]>`select id from platform_invitation where firm_id = ${firmId}::uuid and email = ${email} and invited_by = ${FIRST_OWNER} and accepted_at is null and revoked_at is null and expires_at > now() for update`;
       const staff = await tx.platformStaff.findFirst({ where: firmScope(firmId, { email }), select: { id: true, status: true, identitySubject: true, email: true } });
       if (a.resend && staff) {
+        // Only the Owner the first-owner invitation made, still active (never another staff member's link).
+        const owner = await tx.platformRoleGrant.findFirst({ where: firmScope(firmId, { staffId: staff.id, role: "OWNER" as const, endedAt: null }), select: { id: true } });
+        if (staff.status !== "ACTIVE" || !owner) return refusal("not_owner", "Refused: --resend sends a set-password link only to an active Owner of this firm.");
         // The accepted Owner who has not set a password yet: a new set-password link (the address Cognito holds must be ours).
         const state = await (roomForProvider(tx), d.admin.passwordState({ staffId: staff.id, subject: staff.identitySubject, email: staff.email }));
-        if (state.email !== null && state.email !== staff.email.toLowerCase()) return refusal("address_differs", "Refused: the sign-in account holds another address than the staff record.");
+        if (state.email === null) return refusal("no_account", "Refused: the sign-in provider holds no account for this person, so no set-password link can be sent.");
+        if (state.email !== staff.email.toLowerCase()) return refusal("address_differs", "Refused: the sign-in account holds another address than the staff record.");
         if (!state.pending) return refusal("password_set", "Refused: this person has already set a password; they sign in, or use forgot password.");
         const hand = await d.admin.handOff(firm.key, staff.email);
         await auditEvent.record(tx, { firmId, actor: FIRST_OWNER, action: "platform.staff.set_password_link_sent", entity: "platform_staff", entityKey: staff.id, summary: "a new set-password link was sent (staging first Owner)", detail: { staffId: staff.id, why: FIRST_OWNER_WORDS }, before: null, after: { linkSent: true } });
