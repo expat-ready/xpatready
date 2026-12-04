@@ -52,6 +52,7 @@ export const GridFile = z.strictObject({
   source_ref: SourceRef, factors: z.array(Factor).min(1).max(100), language_conversion: z.array(Conversion).max(500).default([]),
   cap_groups: z.array(CapGroup).min(1).max(20).optional(),
 }).transform((g) => ({ ...g, factors: g.factors.map(({ combine, ...f }) => (combine === "SUM" ? { ...f, combine } : f)), // AS-1x: ONE_OF is the default, never stored in the hash
+  ...(g.cap_groups ? { cap_groups: [...g.cap_groups].sort((a, b) => a.key.localeCompare(b.key)) } : {}), // breaker minor 6: one order, one hash
   // breaker m4: language rows in one order, so the file's hash is the snapshot's whatever order they came in
   language_conversion: [...g.language_conversion].sort((a, b) => a.test.localeCompare(b.test) || a.skill.localeCompare(b.skill) || a.score_min - b.score_min || a.score_max - b.score_max) }));
 export type Grid = z.infer<typeof GridFile>;
@@ -103,7 +104,15 @@ const overlap = (a: Map<string, Span>, b: Map<string, Span>) => [...a].every(([f
 
 /** AS-1x (Lead 18, Q1 on #4946): the inputs the engine works out for a grid, read by bands as facts: "with spouse"
  *  (yes or no, AG-3-4) and the lowest CLB of the four abilities under a fact prefix (engine/eligibility/scores.ts). */
-export const GRID_INPUT = /^grid\.(with_spouse|lowest_clb\.[a-z][a-z0-9_]*(\.[a-z0-9_]+)+)$/;
+export const GRID_INPUT = /^grid\.(with_spouse|lowest_clb\.(?!grid\.)[a-z][a-z0-9_]*(\.[a-z0-9_]+)+)$/;   // breaker minor 5: a prefix is never itself a grid input
+/** Breaker Major 1: what a band may say of a grid input, so a band that can never be met is refused, never a silent 0.
+ *  "With spouse" is yes or no; a lowest CLB is a whole CLB level, 1 to 12. */
+function inputSpanProblem(fact: string, span: Span): string | null {
+  if (fact === "grid.with_spouse") return span.kind === "set" && span.values.every((v) => typeof v === "boolean") ? null : `${fact} is yes or no: say it with eq or in and true or false`;
+  if (span.kind === "set") return span.values.every((v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 12) ? null : `${fact} is a CLB level, a whole number from 1 to 12`;
+  const any = Array.from({ length: 12 }, (_, i) => i + 1).some((x) => inRange(x, span));
+  return any ? null : `${fact}'s range holds no CLB level from 1 to 12`;
+}
 
 /** Every reason the file cannot be imported, in plain words (empty: it can be). */
 export function gridProblems(g: Grid): string[] {
@@ -134,6 +143,9 @@ export function gridProblems(g: Grid): string[] {
       if (b.points > f.maximum) out.push(`${name}, band ${i + 1} gives more points than the factor's maximum`);
       const s = spansOf(b.when, f.facts);
       if (typeof s === "string") { out.push(`${name}, band ${i + 1}: ${s}`); return; }
+      for (const [fact, x] of s) { const why = fact.startsWith("grid.") ? inputSpanProblem(fact, x) : null; if (why) out.push(`${name}, band ${i + 1}: ${why}`); }
+      // Breaker minor 4: a SUM factor's item is listed once (two identical items would count twice).
+      if (f.combine === "SUM" && f.bands.slice(0, i).some((p) => canonical(p.when as never) === canonical(b.when as never))) out.push(`${name}: items ${f.bands.findIndex((p) => canonical(p.when as never) === canonical(b.when as never)) + 1} and ${i + 1} are the same item`);
       // Breaker M3: the condition language compares as text when types differ, so one fact's bands use one kind of value.
       for (const [fact, x] of s) { const k = kinds.get(fact) ?? new Set<string>(); for (const t of x.kind === "range" ? ["number"] : x.values.map((v) => typeof v)) k.add(t); kinds.set(fact, k); }
       // AS-1x: a SUM factor's bands are items that add up, so two may match one answer; a ONE_OF factor's never.

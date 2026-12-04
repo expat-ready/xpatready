@@ -1,0 +1,134 @@
+# AS-1x review, round 1: the grid language Express Entry needs (grid inputs, SUM items, cap groups) and the door's scores
+
+1 Important, 2 Nit, 1 Pre-existing
+
+* Commit reviewed: 6c851482fda4c580cee801e0dfbfd5060a1646c6, branch claude/runtime-as1x.
+* Diff read: `git diff origin/claude/peaceful-babbage-edawic..6c851482fda4c580cee801e0dfbfd5060a1646c6` only.
+* This is a **risky** PR (REVIEW.md §5) because it changes the schema and adds a migration.
+* What it builds: the tech lead's answers Q1 and Q4 (Lead 18 on #4946).
+* Journey test (reviewer role): **8.75/10, pass** (7 of the 8 criteria that apply; there is no screen):
+  `screens/AS-1x/journey-test-reviewer-2026-12-04.md`.
+
+## Runs
+* Pure checks:
+  * `check_as1x_grid_language.ts`: 16/16
+  * `check_as1s_scores.ts`: 34/34
+  * `check_as1c_express_entry_cited.ts`: 14/14
+* On an isolated copy (rev_as1x, :4441):
+  * `check_as1x_grid_language.ts 4441`: 18/18, including G8 (stored and read back with the same hash)
+  * `check_as1g_score_grids.ts`: 67/67 on a fresh copy
+* Run in that order on one copy, as1g then fails 2 checks. See Nit 2.
+
+## What holds
+* **SUM arithmetic.** The items met are added, then capped at the factor's maximum.
+  * If any item's fact is missing, the whole line is missing (points null). It is never a partial sum (BR-7, the rule
+    that a missing fact never shows as earned points). G3 proves it.
+* **ONE_OF behaviour is unchanged** although the earned test changed from `unanswered` to `waits`. Bands can only read
+  the factor's own facts (`spansOf`), so a band returns "cannot tell" only when a declared fact is unanswered. Old
+  grids give the same lines.
+* **Cap groups** (`scores.ts:158`).
+  * The excess comes off the group's last earned lines, so the group's lines add up to the group's cap. I counted G4 by
+    hand: 20 + 10 + 5 + 3 = 38.
+  * When a group has a "with spouse" maximum and "with spouse" cannot be told yet, its earned lines become missing.
+    They never get a guessed cap.
+* **Grid inputs.**
+  * `grid.with_spouse` waits on "with spouse"'s own facts.
+  * `grid.lowest_clb.<prefix>` names each unanswered ability, and each score that no conversion row covers.
+  * The validator refuses any other `grid.` key.
+* **The hash is stable** for grids made before AS-1x.
+  * ONE_OF is dropped from the file before hashing (G6).
+  * `gridOf` emits the new keys only when they are set.
+  * The DB defaults (`'ONE_OF'`, null, null) read back exactly as before.
+  * Hashing is canonical (`gridSha`), so the key order jsonb gives back for `cap_groups` does not matter (seen in the
+    journey read-back).
+* **The migration** is additive.
+  * It adds `NOT NULL DEFAULT 'ONE_OF'` and the check `score_factor_combine_ok`, and it has a rollback note.
+  * Its stamp (…140000) is after main's newest (…090000).
+  * The write wall holds: the grants are per table (AS-1g migration:126-127), so the new columns are covered.
+* **The door agrees with assess().**
+  * Both call the same `withScores`.
+  * Missing facts are not repeated, and gate facts come first.
+  * Below the pass mark gives `GATE_NOT_MET`, with the grid's key and the grid's words.
+* **The port contract holds.**
+  * `spouse.<factor>` is at most 127 characters, within `Key` (200).
+  * `source_ref` is cut to 2000 characters.
+  * `EligibilityResult.parse` checks every result.
+* **`"spouse"` alone** maps to `{role: spouse, key: person.accompanying}`, as Q4 asked. `requiredFacts` lists that
+  fact whenever a grid needs "with spouse", so a missing fact is always one the caller was told about.
+
+## Findings
+
+### Important 1: the database does not check cap groups, unlike every other grid row
+* **Where:**
+  * `prisma/migrations/20261204140000_library-score-grids__as1x_grid_language/migration.sql:21` (the new `cap_groups`
+    column)
+  * the same file's lines 8-9, which say only the import checks them
+* **Bug class:** missing DB invariant (it weakens AS-1g's "every row cited" check, which applies AGENTS rule 4).
+* **The rule it weakens:** AS-1g made "cited or Sample" a database check on every table that holds a grid value
+  (`score_*_cited`, AS-1g migration:113-116). A cap group's `maximum` is an immigration value, for example FSW
+  adaptability's 10.
+* **What happens now:** a cap group is stored as JSON with no check. On the isolated copy, as the table owner and
+  rolled back afterwards:
+  * I set `cap_groups = '[{"key":"adapt","maximum":-5}]'`, with no source and a negative maximum. It was accepted.
+  * I set a factor's `cap_group = 'nope'`, a group that does not exist. It was accepted.
+  * The same edit that removes a factor's source is refused by `score_factor_cited`.
+* **Fix:** add a check on `score_ruleset.cap_groups`, through an IMMUTABLE function like `score_source_ref_ok`:
+  * the value is null or a non-empty array
+  * each element has a `key` and an integer `maximum` >= 0 (and `with_spouse_maximum` >= 0 when given)
+  * each element is cited: `elem->'source_ref' = '"Sample"'` or `score_source_ref_ok(elem->'source_ref', false)`
+* **The dangling `cap_group`:** a CHECK constraint cannot look at another table. Either check it in a trigger, or name
+  that gap in the migration comment. Today the comment says only "checked by the import".
+* **Test:** add a check that fails today, for example in G8 or in a migration check like AS-1g's, showing the database
+  refuses an uncited cap group.
+
+### Nit 1: the release review words count rows without cap groups
+* **Where:** `engine/score-grids.ts:46`
+* **Bug class:** inconsistent count.
+* **What happens:** `gridWords`' "N rows cited, M Sample" leaves cap groups out. `sampleRows` in
+  `library-score-grids.ts` now counts them, so the expert's release line and the audit line give different numbers for
+  the same grid.
+* **Fix:** add `...(g.cap_groups ?? [])` to `rows`.
+
+### Nit 2: G8 leaves a platform-wide grid behind
+* **Where:** `tests/check_as1x_grid_language.ts:177`
+* **Bug class:** test isolation leak.
+* **What happens:** `as1x.stored` is a grid on wp.family, and the demo reset does not clear grids. Running
+  `check_as1g_score_grids.ts` afterwards on the same copy gives 65/67: "(no grid) … writes no score_grids key" and
+  "(review) the release names the grid once" both fail.
+* **Fix:** delete `score_ruleset where key like 'as1x.%'` before and after G8, as as1g does at its line 84.
+
+### Pre-existing 1: the lines can exceed the grid total
+* **Where:** `engine/eligibility/scores.ts:190`
+* **Bug class:** the lines do not add up to the total.
+* **What happens:** the total is capped at the grid's maximum, but the lines are not trimmed. When the lines add up to
+  more than the grid maximum, they no longer equal the total. This is from AS-1s. Cap groups keep it from happening
+  with well-formed data, but nothing refuses a file whose factor and group maximums add up to more than the grid's.
+* **Next step:** log it for a later row: either trim the lines, as `capGroups` does, or refuse such files on import.
+
+## Questions (work left out, for the Lead's X-row or register row, P-582)
+1. **Earned lines in a cap group can change later.** When a cap group has an earned line and a missing line, the earned
+   line's points can still drop once the missing one is answered, if the missing line is earlier in the group. The
+   total stays correct and the grid is "so far". Should a capped group with any missing line mark its earned lines as
+   provisional?
+2. **The port cannot tell "missing" from "not counted".** The port's `ScoreLine` has no state, so a spouse's
+   "not counted" line and a missing line both show `points: null`. A caller can only tell them apart through
+   `missing_facts`. Should the port add a state (the port's schema is not in this diff)?
+3. **No grid uses SUM or cap groups yet.** The real Express Entry tables come with AS-1c's data, which is still to come.
+
+Verdict: Changes 6c851482fda4c580cee801e0dfbfd5060a1646c6
+
+## Builder's answers (round 1 → round 2), with the breaker's report (break-report.md)
+* Important 1 (database check on cap groups): fixed in the migration. `score_cap_groups_ok` checks null, or a non-empty array of {key, whole maximum ≥ 0, whole with_spouse_maximum ≥ 0 or absent, source_ref cited or "Sample"}: constraint `score_ruleset_cap_groups_ok`. The trigger `score_factor_cap_group_known` refuses a factor naming a group its ruleset does not list. Fail tests: check_as1x G8 (database). It caught a NULL hole: a group with no source_ref passed until `coalesce`.
+* Nit 1 (gridWords leaves cap groups out of its count): fixed; they are counted as the audit line counts them.
+* Nit 2 (G8 leaves `as1x.stored` behind): fixed; G8 clears `as1x.%` rows before and after. check_as1g run after check_as1x on the same copy: 67/67.
+* Pre-existing (lines above the grid's maximum vs a capped total): kept. It is AS-1s's grid-maximum cap, and the comment now says it, not "always".
+* Questions: a cap group with a missing line can later lower an earned line (the line is final only when the grid is complete; `complete` already says so). The port's ScoreLine has no state: for the port's next version, to the Lead.
+* Breaker Major 1 (a band on a grid input that can never be met): fixed. "With spouse" bands must be eq or in with true or false. A lowest-CLB band must allow a whole level 1-12 ("yes", "eight" or gte 13 are refused in words). Fail tests: G5.
+* Breaker minor 1 (unbounded CLB numbers): fixed. Only whole numbers 1-12 are read as a level; others wait, named (G2 fail).
+* Breaker minor 2 (an unreadable answer is named as missing): kept on purpose. The line names the fact so the caller sees which answer to fix; it is never read as a value.
+* Breaker minor 3: as Pre-existing above.
+* Breaker minor 4 (the same SUM item twice): refused (G5).
+* Breaker minor 5 (`grid.lowest_clb.grid.…`): refused by GRID_INPUT (G5).
+* Breaker minor 6 (cap group order changes the hash): fixed, sorted by key before hashing (G6).
+* Breaker minor 7: as Nit 1.
+* Breaker minor 8: as Important 1.

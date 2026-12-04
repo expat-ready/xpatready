@@ -91,6 +91,12 @@ const without = (f: Facts, key: string) => Object.fromEntries(Object.entries(f).
     [line(gap, "language_all_four"), line(off, "language_all_four")]);
 }
 
+{
+  const odd = [99, 9.5, -3, 0].map((v) => line(score({ ...SINGLE, [ab("speaking")]: v }), "language_all_four"));
+  ok("G2 fail (breaker minor 1): a number answered outside the whole CLB levels 1-12 (99, 9.5, -3, 0) is never read as a level: the line waits naming it",
+    odd.every((l) => l.state === "missing" && l.missing.includes(ab("speaking"))), odd);
+}
+
 // ---------------------------------------------------------------- G3. SUM factors
 {
   const one = score(SINGLE), both = score({ ...SINGLE, [WORK]: true }), none = score({ ...SINGLE, [STUDY]: false });
@@ -127,8 +133,14 @@ const without = (f: Facts, key: string) => Object.fromEntries(Object.entries(f).
     gridProblems(file({ ...g, cap_groups: [...g.cap_groups!, { key: "unused", maximum: 5, source_ref: "Sample" }] })).some((x) => /"unused" has no factor/.test(x)),
     gridProblems(file({ ...g, cap_groups: [g.cap_groups![0], g.cap_groups![0]] })).some((x) => /listed twice/.test(x)),
     gridProblems(file({ ...g, factors: [{ ...g.factors[0], facts: [EDU, "grid.spouse_says"] }, ...g.factors.slice(1)] })).some((x) => /not a grid input/.test(x)),
+    // Breaker Major 1: a band on a grid input that can never be met; minor 4: the same item twice; minor 5: a prefix that is a grid input.
+    gridProblems(file({ ...g, factors: [{ ...g.factors[0], bands: [b(and(eq(EDU, "degree"), eq("grid.with_spouse", "yes")), 20)] }, ...g.factors.slice(1)] })).some((x) => /grid.with_spouse is yes or no/.test(x)),
+    gridProblems(file({ ...g, factors: [g.factors[0], { ...g.factors[1], bands: [b({ op: "gte", field: `grid.lowest_clb.${L}`, value: 13 }, 10)] }, ...g.factors.slice(2)] })).some((x) => /range holds no CLB level/.test(x)),
+    gridProblems(file({ ...g, factors: [g.factors[0], { ...g.factors[1], bands: [b({ op: "eq", field: `grid.lowest_clb.${L}`, value: "eight" }, 10)] }, ...g.factors.slice(2)] })).some((x) => /a CLB level, a whole number/.test(x)),
+    gridProblems(file({ ...g, factors: g.factors.map((f) => (f.key === "adaptability" && f.role === "PRINCIPAL" ? { ...f, bands: [...f.bands, b(eq(STUDY, true), 5)] } : f)) })).some((x) => /are the same item/.test(x)),
+    gridProblems(file({ ...g, factors: [g.factors[0], { ...g.factors[1], facts: ["grid.lowest_clb.grid.with_spouse"], bands: [b({ op: "gte", field: "grid.lowest_clb.grid.with_spouse", value: 8 }, 10)] }, ...g.factors.slice(2)] })).some((x) => /not a grid input/.test(x)),
   ];
-  ok("G5 fail: overlapping ONE_OF bands, an unknown cap group, an uncited cap group, an unused one, one listed twice and an unknown grid input are each refused in words", problems.every(Boolean), problems);
+  ok("G5 fail: overlapping ONE_OF bands, an unknown cap group, an uncited cap group, an unused one, one listed twice, an unknown grid input, with spouse said as \"yes\", a CLB range past 12 or in words, the same SUM item twice and a prefix that is a grid input are each refused in words", problems.every(Boolean), problems);
 }
 
 // ---------------------------------------------------------------- G6. a grid made before AS-1x keeps its hash
@@ -136,6 +148,9 @@ const without = (f: Facts, key: string) => Object.fromEntries(Object.entries(f).
   const old = { key: "as1x.old", label: "Before AS-1x (Sample)", selection_model: "DRAW_RANKING", pass_mark: null, maximum: 10, combinations: [COMBO], source_ref: "Sample", factors: [{ key: "f", role: "PRINCIPAL", facts: [EDU], maximum: 10, source_ref: "Sample", bands: [b(eq(EDU, "degree"), 10)] }], language_conversion: [] };
   const spelled = { ...old, factors: [{ ...old.factors[0], combine: "ONE_OF" }] };
   ok("G6 pass: a file that spells combine ONE_OF hashes as the one that leaves it out (the default is never hashed)", gridSha(GridFile.parse(old)) === gridSha(GridFile.parse(spelled)) && !("combine" in GridFile.parse(spelled).factors[0]));
+  const two = [{ key: "a", maximum: 5, source_ref: "Sample" }, { key: "b", maximum: 5, source_ref: "Sample" }];
+  const withCaps = (caps: typeof two) => ({ ...old, cap_groups: caps, factors: [{ ...old.factors[0], cap_group: "a" }, { ...old.factors[0], key: "g", cap_group: "b" }] });
+  ok("G6 pass (breaker minor 6): two cap groups in either order give one hash", gridSha(GridFile.parse(withCaps(two))) === gridSha(GridFile.parse(withCaps([...two].reverse()))));
   ok("G6 fail: SUM is part of the hash (one word changes the grid)", gridSha(GridFile.parse({ ...old, factors: [{ ...old.factors[0], combine: "SUM" }] })) !== gridSha(GridFile.parse(old)));
 }
 
@@ -169,6 +184,14 @@ if (PORT) {
     const r = await fetch(`http://localhost:${PORT}/api${path}`, { method, headers: { "x-actor": actor, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
     const t = await r.text(); let x: unknown = t; try { x = JSON.parse(t); } catch { /* text */ } return { status: r.status, body: x };
   };
+  const DBNAME = process.argv[3] ?? "xr_studio_runtime_as1x";
+  const { execFileSync } = await import("node:child_process"), { existsSync } = await import("node:fs");
+  const PSQL = ["/opt/homebrew/opt/postgresql@18/bin/psql", "/usr/local/bin/psql", "/usr/bin/psql"].find((x) => existsSync(x)) ?? "psql";
+  const sql = (q: string) => execFileSync(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, "-X", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const refused = (q: string) => { try { sql(`begin; ${q}; rollback;`); return ""; } catch (e) { return String((e as { stderr?: string }).stderr ?? e); } };
+  // Review nit 2: this check's own platform-wide rows (the demo reset does not touch them), cleared before and after.
+  const clear = () => sql(`delete from library_change where kind = 'score_grid' and key like 'as1x.%'; delete from score_ruleset where key like 'as1x.%'`);
+  clear();
   // As AS-1g's check: the demo reset and the sample load give the library its combinations (wp.family among them).
   await call("POST", "/demo/reset", { confirm: "RESET" });
   const loaded = await call("POST", "/demo/load", {});
@@ -183,8 +206,23 @@ if (PORT) {
   ok("G8 pass: imported and approved, the grid reads back with its SUM factors, cap groups and grid inputs, byte for byte (same hash)",
     p.status < 300 && a.status < 300 && JSON.stringify(GridFile.parse(read)) === JSON.stringify(file) && sha === gridSha(file), { propose: [p.status, p.body?.detail], approve: [a.status, a.body?.detail], read });
   const bad = await call("POST", "/library/score-grids", { grid: { ...file, key: "as1x.bad", factors: file.factors.map((x) => ({ ...x, cap_group: x.cap_group ? "nope" : undefined })) }, reason: "AS-1x check: an unknown cap group." });
+  // Review Important 1: the database keeps cap groups cited and whole, and a factor's cap group listed by its ruleset.
+  const rid = sql(`select id from score_ruleset where key = 'as1x.stored'`);
+  const db = [
+    refused(`update score_ruleset set cap_groups = '[{"key":"adapt","maximum":-5,"source_ref":"Sample"}]' where id = '${rid}'`),
+    refused(`update score_ruleset set cap_groups = '[{"key":"adapt","maximum":8}]' where id = '${rid}'`),
+    refused(`update score_ruleset set cap_groups = '"adapt"' where id = '${rid}'`),
+    refused(`update score_factor set cap_group = 'nope' where ruleset_id = '${rid}' and cap_group = 'adapt'`),
+  ];
+  ok("G8 pass (database): the stored grid's cap groups pass the database's own checks", rid && db.length === 4);
+  ok("G8 fail (database, review Important 1): a negative maximum, an uncited group, a non-array value and a factor naming an unlisted group are each refused by the database",
+    /score_ruleset_cap_groups_ok/.test(db[0]) && /score_ruleset_cap_groups_ok/.test(db[1]) && /score_ruleset_cap_groups_ok/.test(db[2]) && /score_factor_cap_group_known/.test(db[3]), db.map((x) => x.slice(0, 120)));
   ok("G8 fail: a file naming a cap group it does not list is refused (400) and nothing is proposed", bad.status === 400 && (bad.body?.problems ?? []).some((x: string) => /cap group "nope", which the file does not list/.test(x)), [bad.status, bad.body?.problems]);
 }
+
+if (PORT) { const { execFileSync } = await import("node:child_process"), { existsSync } = await import("node:fs");
+  const PSQL = ["/opt/homebrew/opt/postgresql@18/bin/psql", "/usr/local/bin/psql", "/usr/bin/psql"].find((x) => existsSync(x)) ?? "psql";
+  execFileSync(PSQL, [`postgresql://xr_studio@127.0.0.1:54329/${process.argv[3] ?? "xr_studio_runtime_as1x"}`, "-X", "-q", "-Atc", "delete from library_change where kind = 'score_grid' and key like 'as1x.%'; delete from score_ruleset where key like 'as1x.%'"]); }
 
 console.log(`\nAS-1x: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

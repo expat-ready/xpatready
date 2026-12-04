@@ -43,7 +43,7 @@ export function conditionWords(w: Record<string, unknown>): string {
 const src = (r?: SourceRef) => (r === "Sample" || !r ? "Sample" : `${r.url} §${r.section}, ${r.date}: "${r.quote.slice(0, 160)}"`);
 /** What the second person and the immigration expert read: every factor, band and point value with its source. */
 export function gridWords(g: GridFileShape): string {
-  const rows = [g, ...g.factors, ...g.factors.flatMap((f) => f.bands), ...g.language_conversion];
+  const rows = [g, ...g.factors, ...g.factors.flatMap((f) => f.bands), ...g.language_conversion, ...(g.cap_groups ?? [])];   // AS-1x review nit 1: cap groups counted, as the audit line counts them
   const sample = rows.filter((r) => r.source_ref === "Sample").length;
   const head = `${g.label} (${g.selection_model === "FIXED_PASS_MARK" ? `pass mark ${g.pass_mark}` : "ranking total, no pass mark"}, maximum ${g.maximum}; for ${g.combinations.join(", ")}; ${n(rows.length - sample, "row")} cited, ${sample} Sample; the grid's source: ${src(g.source_ref)}).`; // fresh breaker M1
   const factors = g.factors.map((f) => `${f.key} (${f.role.toLowerCase()}, maximum ${f.maximum}${f.combine === "SUM" ? ", the sum of the items met" : ""}${f.cap_group ? `, cap group ${f.cap_group}` : ""}; ${src(f.source_ref)}): ${f.bands.map((b) => `${conditionWords(b.when)} → ${n(b.points, "point")} [${src(b.source_ref)}]`).join("; ")}`);

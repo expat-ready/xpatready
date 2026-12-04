@@ -95,7 +95,8 @@ function gridInput(grid: SnapGrid, known: Known, fact: string, person: string, w
   const prefix = fact.slice("grid.lowest_clb.".length), clbs: number[] = [], missing: string[] = [];
   for (const skill of SKILLS) {
     const key = `${prefix}.${skill}`, v = valueOf(known, key, person);
-    const clb = typeof v === "number" ? v : isRaw(v) ? clbOf(grid, v) : undefined;
+    // Breaker minor 1: a number answered is a CLB level only when it is a whole level from 1 to 12; anything else waits.
+    const clb = typeof v === "number" ? (Number.isInteger(v) && v >= 1 && v <= 12 ? v : undefined) : isRaw(v) ? clbOf(grid, v) : undefined;
     if (clb === undefined) missing.push(key); else clbs.push(clb);
   }
   return missing.length ? { missing } : { value: Math.min(...clbs), missing: [] };
@@ -153,8 +154,8 @@ function factorLine(s: Snapshot, known: Known, grid: SnapGrid, f: SnapGrid["fact
 }
 
 /** AS-1x: a cap group's lines give at most its maximum (with_spouse_maximum when "with spouse" is true). The excess is
- *  taken from the group's last lines first, so each line still shows the points it gives and the lines add up to the
- *  total. A group that caps on "with spouse" while it cannot be told waits for its facts (its lines are missing). */
+ *  taken from the group's last lines first, so each line still shows the points it gives (the lines add up to the
+ *  total, unless they pass the grid's own maximum: the total is then capped there, as before AS-1x). A group that caps on "with spouse" while it cannot be told waits for its facts (its lines are missing). */
 function capGroups(grid: SnapGrid, lines: ScoreLine[], ws: WithSpouse): ScoreLine[] {
   let out = lines;
   for (const c of grid.cap_groups ?? []) {
