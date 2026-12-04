@@ -1,0 +1,30 @@
+# PR comments for the tech lead to post (branch claude/runtime-fo7s2-settings)
+
+The screens lane cannot post comments from its cloud session. Post them in this order.
+
+## 1. On #3808: fresh reviewer round 1 (post first)
+
+Fresh reviewer: Changes 001add852f0fd2fabacefac72a101577a5e7b2ed
+
+A fresh reviewer reviewed the whole head (REVIEW.md §6, after the round limit). It found one Important: no test read Stripe's return and refresh addresses or the break email's link. Fixed at fef8c02d1: `check_fo7c_card_payments.ts` checks them against the web's `GETTING_PAID_HOME` (45/45). Mutation: with `card/account.ts` as on main, the 2 new lines FAIL (exit 1).
+
+## 2. On #3808: fresh reviewer round 2
+
+Round 2 (diff 001add852..fef8c02d1) approved fef8c02d1. e7d789d8a adds only its report (records only).
+* Main merged at 29eae4ac7. One conflict, in `area.tsx`: the Money menu keeps both Getting paid and Exports.
+* `check_fo7s2_card_browser` 45/45
+* `check_fo7c_card_payments` 45/45
+* `check_fo7s3b_ledger_browser` 26/26
+* `check_fo7s5_statements_browser` 30/30
+* `check_pf1_module_routes` 28/28
+* web `tsc` 0, `graph` 0, `count-any` 413→413, `module-cards` PASS. The api `tsc` needs CI's 12 GB heap.
+
+Fresh reviewer: Approve e7d789d8a177c19d7b81fc1c14edec2feb343914
+
+## 3. On #3692 (j_57): question for the tech lead
+
+Question for the tech lead: I ran j_57 (1f47a7792) on #3808's head on an isolated copy at :4457 with live AI off. It scored 10/24, exit 1. FO-7s2 part 1 works: "Clients can't pay by card yet." with Connect with Stripe, and a case officer gets 403.
+
+Both card-settings W1 steps fail, and both labels read "part missing: test-mode proof, part 5": they need an Active account, which only `J57_STRIPE_ACCOUNT` can give (Stripe test mode, onboarded by the tech lead, P-824).
+
+Recommend: (a) run j_57 once with `J57_STRIPE_ACCOUNT` after #3808 merges; or (b) with your yes, add a step "Getting paid shows the state the API reports" that passes on the fake rail (24 → 25 steps).
