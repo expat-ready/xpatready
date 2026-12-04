@@ -57,7 +57,10 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
   React.useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!pop.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) close(false); };
-    document.addEventListener("mousedown", away); return () => document.removeEventListener("mousedown", away);
+    // Escape closes back to Views wherever the focus is (on Views itself after a click, or inside the menu).
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector("[role=dialog]")) { e.stopPropagation(); close(); } };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [open, close]);
   const words = (f: Record<string, unknown>) => Object.entries(f).filter(([k]) => !CF.test(k)).map(([k, v]) => `${LABEL[k] ?? k} ${k === "from" || k === "to" ? "" : "is "}${valuesOf(v).map((x) => (k === "view" ? LEAD_CHIP[x] ?? x : describe?.(k, x) ?? x)).join(" or ")}`.replace("  ", " "))
     .concat(Object.keys(f).filter((k) => CF.test(k)).map((k) => `${k.slice(3).replace(/_/g, " ")} (custom field)`));
@@ -118,12 +121,16 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
     <>
       <div className="relative" data-views-menu={list}>
         <Button ref={button} variant="outline" size="sm" aria-expanded={open} aria-controls={`views-${list}`} data-views-open onClick={() => (open ? close() : setOpen(true))}
-          onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); } }}>
-          ▾ Views{active ? <span className="font-normal">: <span className="font-medium [overflow-wrap:anywhere]">{active.name}</span></span> : null}
+          onKeyDown={(e) => { if (e.key === "ArrowDown" && !open) { e.preventDefault(); setOpen(true); setTimeout(() => pop.current?.querySelector<HTMLElement>("button:not([disabled]), input")?.focus(), 0); } }}>
+          <span className="[overflow-wrap:anywhere]">{active ? `▾ Views: ${active.name}` : "▾ Views"}</span>
         </Button>
         {open ? (
           <div ref={pop} id={`views-${list}`} role="region" aria-label="Saved views" data-views-pop tabIndex={-1}
-            onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }}
+            onKeyDown={(e) => {   // ↑/↓ move between the menu's buttons (frame B's keyboard)
+              if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+              const items = [...(pop.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input") ?? [])], i = items.indexOf(document.activeElement as HTMLElement);
+              if (!items.length) return; e.preventDefault(); items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+            }}
             className="absolute left-0 top-full z-30 mt-1 flex max-h-[70vh] w-[340px] max-w-[calc(100vw-2rem)] flex-col gap-1 overflow-y-auto rounded-xl border border-border bg-surface-raised p-2 shadow-lg">
             <Button variant="ghost" size="sm" className="justify-start" data-save-view-open disabled={!Object.keys(current).length} onClick={() => { close(false); setOpened((n) => n + 1); setSaving(true); }}>Save current filters as a view…</Button>
             {!Object.keys(current).length ? <p className="px-2 text-xs text-text-muted">Choose a filter first.</p> : null}
@@ -165,7 +172,7 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
             <span data-view-dropped>{active.dropped.map((d) => d.label).join(" ")} {active.empty ? "" : "The other filters are applied."}</span>
           </Notice>
         ) : null}
-        {active && active.shared && !me?.keys.includes(VIEW_ALL) ? <p data-view-own className="text-sm text-text-muted">This view shows only the {noun} you may see. It was shared by {active.createdBy.active ? active.createdBy.name : "a former staff member"}; your role shows your own {noun}.</p> : null}
+        {active && active.shared && active.createdBy.id !== me?.staffId ? <p data-view-own className="text-sm text-text-muted">This view shows only the {noun} you may see.{me && !me.keys.includes(VIEW_ALL) ? ` It was shared by ${active.createdBy.active ? active.createdBy.name : "a former staff member"}; your role shows your own ${noun}.` : ""}</p> : null}
         {!board && params.get(OPENED) === "board" && active ? (
           <Notice tone="info" title="Opened in the List" action={<Button variant="outline" size="sm" data-back-to-board onClick={() => setParams(addressOf({ source: active.applies.source ?? [] }))}>Back to the Board</Button>}>
             <span data-opened-in-list>This view filters by {otherParts.map((k) => (CF.test(k) ? "a custom field" : (LABEL[k] ?? k).toLowerCase())).filter((x, i, a) => a.indexOf(x) === i).join(" and ")}, which the Board does not show.</span>
