@@ -171,3 +171,170 @@ messageFr. (b) With no reason, the guard's REASON_REQUIRED answer runs before th
   it again: isolated.sh's own readiness probe `/api/session` is a closed route. It needs database credentials (m6).
 
 Verdict: Approve 311e3b71abaa33b08edd418c80f0a4e299735e73 (0 Important; Minor n1-n5; 1 Pre-existing)
+
+# PF-113 part 2 (R1.113, maintenance mode on screen): break report, round 1
+
+Head 17badbb600 (branch claude/sharp-wright-8a7h6f), diff `origin/main...17badbb600`, concept `concept-part2.md`. Breaker,
+4 Dec 2026 (~03:30-03:55 UTC). Isolated copy `pf113x` on :4473 (AI_LIVE=off, PLATFORM_IDENTITY=local,
+PLATFORM_SYSTEM_IDENTITY=local), stopped and dropped afterwards. Sample staff: two Platform Owners and one Support-only
+member. Attacks went through curl, Playwright (Chrome) with `page.route` to fake answers, and one restart of the copy.
+Paths below are relative to `prototype/studio/`. Scripts are in the breaker's scratchpad and are not committed.
+
+## Important
+
+**I1. If a panel or dialog is open when maintenance hits, the maintenance page cannot be used. "Check now" cannot be
+clicked, and the keyboard focus stays in the hidden panel behind the page (BR-10 focus, BR-9 "Check now", keyboard only).**
+The firm help panel (Radix Dialog) is portalled to `<body>`, outside the gate's `inert` wrapper. While it is open, Radix
+sets `pointer-events: none` on `<body>` and traps the focus inside the panel. The cover at `components/maintenance-page.tsx:22`
+sits inside `<body>`, and its heading focus at `:18` is pulled straight back into the panel.
+* Steps: as firm user-R, open `/home` and press "?" (help). Type in the message. Turn maintenance on and wait 6 s. Press Send.
+* Expected: the maintenance page shows with the focus on its heading. "Check now" works by mouse and keyboard. Nothing
+  under the page can be used.
+* Actual: the page shows (screenshot looks right). `document.activeElement` is the panel's TEXTAREA `[data-raise-body]`.
+  Tab moves through `[data-raise-files]`, a button and `[data-raise-send]`, all hidden behind the page. You can type into
+  the hidden panel and press Send on it. `getComputedStyle(body).pointerEvents` is `none`, so a mouse click on "Check now"
+  sends no probe (0 requests), and Playwright's click times out. The page still comes back by itself in about 30 s.
+  This is the same path the build's own B3 test walks (help panel open). It holds for every Dialog or Panel in the app
+  (`components/ui/controls.tsx:88-89, 128-129`).
+
+**I2. One probe answered by an ordinary 503 (not MAINTENANCE_MODE) stops the automatic checks for good. The firm page then
+stays up after Turn off until someone presses "Check now" or reloads (BR-9, challenge M2).**
+`components/maintenance-page.tsx:61` re-arms the timer only when `status !== 503`. For a 503 the code expects the observer
+to have set a new answer, but the observer ignores a 503 that has no MAINTENANCE_MODE body. So `a` never changes, the
+effect at `:66-70` never runs again, and no timer is left.
+* Steps: with maintenance on and no end, open firm `/home`. With `page.route`, answer the second `GET /api/session` probe
+  once with `503 text/html "<h1>Service Unavailable</h1>"` (what a proxy or load balancer sends while it drains). Let
+  every later call through. Wait 75 s, turn maintenance off, wait 40 s.
+* Expected: the page keeps checking every 30 s at most and comes back within about 30 s of Turn off.
+* Actual: probes at +30 s (real 503) and +60 s (the plain 503), then none. 40 s after Turn off the page is still there.
+  Only "Check now" or a reload brings the person back. If "Check now" is also dead (I1), only a reload does, and a reload
+  loses what was typed.
+
+## Minor
+
+* **m1. Sideways page scroll on the firm maintenance page.** Turn on with a 500-character English message that has no
+  spaces (the server accepts it). The inert app underneath writes the guard's `detail` into the sign-in card's "Not
+  signed in" notice (`web/src/modules/platform/frame.tsx:47`, `[data-sign-in-card-failed]`), and that text does not wrap.
+  `scrollWidth` is 7129 at 375 px, 7401 at 1024 px, and 7249 at 720×450 (200 % zoom); `scrollX` reaches 3000. This is the
+  §6 fail condition "no sideways page scroll". The cover is fixed and stays in view, so the person sees only a
+  scrollbar. Ordinary messages do not do this.
+* **m2. "Change message or end" sends the old end again, and the server refuses it once that end has passed.**
+  `modules/system/maintenance-page.tsx:45` fills in the end in force. When the end has passed ("It is taking longer
+  than expected", the moment an owner most wants to update the message), changing only the message gives a 422: "The
+  estimated end must be in the future." The owner has to clear or move the end first. The words are clear, so it is Minor.
+* **m3. BR-5b checks before it saves, but the check and the save are not one step.** `modules/system/maintenance-page.tsx:61`
+  re-reads and then POSTs. Part 1's POST has no version check, so two owners who press save at the same moment both pass
+  the re-read. Three POSTs at once (A, B, A) all returned 200; the last one wins and nobody sees "Changed by". The window
+  is one round trip.
+* **m4. The history's full message is not shown on keyboard focus (BR-7, "full text on hover and focus").** At
+  `modules/system/maintenance-page.tsx:159` the cells are `truncate` with `title` and `tabIndex=0`. Focus shows no
+  tooltip and does not expand the cell, so a keyboard user who can see the screen cannot read a long message. Screen
+  readers do read the full text.
+* **m5. The end's zone is written as an offset, not a name.** In Asia/Kolkata the firm page says "Fri 4 Dec, 10:18
+  GMT+5:30" / "UTC+5:30". Concept §5 shows "(IST)". Intl `timeZoneName: "short"` with en-GB gives no IST. This is cosmetic.
+* **m6. No writing direction is set on the messages.** Arabic text is accepted in both messages and shown inside
+  `lang="fr"` blocks with no `dir="auto"`, so punctuation at the ends of right-to-left text lands on the wrong side.
+  Part 1 refuses bidi control characters, and an emoji ZWJ sequence such as 👨‍👩‍👧 as "not ordinary text" (part 1 rule,
+  noted only).
+
+## What held
+* Roles: the indicator gave 401 without a session and 403 FIRM_SESSION_REFUSED with a firm token. For Support it gave
+  200 `{on, estimatedEnd, known}` only, with no message, reason or who, whatever the query or a trailing slash. GET and
+  POST `/maintenance` gave 403 for Support and 403 for a firm token. POST `/indicator` gave 404. The guard's 503 to
+  firms and clients carries the messages and the end, never the reason or who.
+* Console band: shown on Support and Firms at 1024 px for the Support-only member, with no Maintenance menu entry. That
+  member got "Not available" with the 403 words on `/system/maintenance`. A failing indicator after a page change kept
+  the band with "Could not check maintenance just now; last known: ON". A reload while the indicator was failing showed
+  no band, and ON was never invented. The band went 3 s after Turn off.
+* Dialog: a past end, 31 days ahead, year 9999 and text that is not a date were each refused on the end field. 30 days
+  minus 1 minute was accepted. Blank or spaces-only fields were named per field. The length counter and the server agree
+  on code points (499 emoji accepted, 600 combining marks refused at 500). Double-click plus Enter sent one POST. Turn off
+  works from the keyboard only, and focus returns to the main button. Escape with typed text keeps the dialog open.
+  HTML in a message is shown as text.
+* Layout: the console page and the open dialog at 375, 1024 and 720×450 (200 %) with two 500-character messages had no
+  sideways scroll, and the dialog's submit stays in view. The firm card wraps a 500-character message with no spaces.
+* Firm and client side: the cover shows on `/link/<token>`, `/sign-in` and `/book/<slug>`, and never on `/system/*`. A
+  server restart during maintenance kept the page up with the right messages, and probes went on every 30 s. Turned off
+  with the guard's Retry-After of 3600, the page came back in 29.6 s. The Node suite `tests/check_pf113_maintenance_web.ts`
+  passed 13 of 13 (other origin, `/api/system`, 502, a 503 without the code, Retry-After forms, a second install).
+* Fast changes: off-on-off-on gave 200 each time, and history shows each line with the right name.
+
+## Part 2, round 2
+
+Head 0d608f2563 (fixes in 0d169485d1). Same breaker, 4 Dec 2026 (~04:15-04:35 UTC), isolated copy `pf113x` on :4473,
+started fresh and stopped and dropped afterwards. The served build was the new one (the brand mark `[data-mm-brand]`
+was present).
+
+### New finding (Important)
+
+**R2-I1. A check that never gets an answer freezes the maintenance page for good. "Check now" stays on "Checking…"
+and ignores every press, and the page never leaves after Turn off.** This is in the code the I2 fix touched
+(`components/maintenance-page.tsx`, `check`). The re-arm happens only after the probe settles. The probe's `fetch` has no
+timeout, the timer effect re-arms only when the answer `a` changes, and the "Check now" handler drops presses while `busy`.
+* Steps: maintenance on, no end. Open firm `/home` and wait for the page. With `page.route`, leave the second
+  `GET /api/session` (the automatic check at +60 s) unanswered, and let every other call through. At +75 s press
+  "Check now" with Enter. Turn maintenance off and wait 50 s.
+* Expected: a check that hangs counts as "no answer" (M2): the page gives up on it after a while, asks again, and
+  "Check now" still works.
+* Actual: probes at +30 s and +60 s, then nothing. The button reads "Checking… · Vérification…" with
+  `aria-disabled=true`, and Enter does nothing. 50 s after Turn off the page is still there and only a reload helps,
+  which loses what was typed. Real causes include a wedged server process (part 1's M1 was one) and a half-open
+  connection after a laptop sleeps or changes network. Before round 2 the same hang also froze the page, but I2's
+  "the checks keep going" promise does not cover it yet.
+
+### Round 1 items retested
+* **I1: fixed.** Same steps (help panel open, typed text, Send meets maintenance). The focus lands on `H1#mm-heading`.
+  The other `<body>` children, including the panel's portal `radix-…` and the focus guards, are `inert` and
+  `aria-hidden`, and `#root` is not. The toaster is inside the inert app. Tab moves only between "Check now" and the
+  browser. Typing goes nowhere and the panel keeps "typed text". A mouse click on "Check now" sends one probe. The page
+  came back in 28.1 s. The focus returned to the panel's textarea with its text. Every attribute was restored and
+  `html` overflow cleared. Escape on a panel with text in it keeps the panel open both after the return and without
+  maintenance, so that is the panel's own guard, not a regression.
+* **I2: fixed** for an ordinary 503 (HTML body). Probes came at +30 s (real) and +60 s (fake), checks went on, and the
+  page returned 15.4 s after Turn off. A hang is not covered: see R2-I1.
+* **m1: fixed.** With a 500-character message that has no spaces, at 375 px, the mouse wheel, ArrowRight and End leave
+  `scrollX` at 0 (`html` has `overflow: hidden`). At 720×450 (200 %) the cover scrolls vertically (579/450) and
+  "Check now" can be reached. A script can still scroll the page sideways, but no person can.
+* **m2: fixed.** After the end has passed, Change opens with the end field empty, and a message-only change saved with
+  no end (`estimatedEnd: null`). Not fixed by design: an end that is still ahead is filled in (`04:23`), and if it
+  passes while the dialog is open, saving gets the field's 422 words. Rare.
+* **m4: fixed.** A long history message is clipped (37 px high) until it has focus. With focus it wraps (257 px,
+  `white-space: normal`) and nothing is clipped.
+* **m6: fixed.** The firm page messages and the console's "In force now" have `dir="auto"`. An Arabic French message is
+  laid out right to left.
+* **m3 and m5:** left to the tech lead, as the coordinator said. Not retested.
+
+### What else held
+* Nothing in the new code shows the reason or who to firms. The probe's own 503 reading (`maintenanceOf`) is the same
+  rule the observer uses.
+
+## Part 2, round 3
+
+Head c53b0d7b77. The fix gives each check `signal: AbortSignal.timeout(10_000)` (`PROBE_TIMEOUT_S`, Sample). Same
+breaker, 4 Dec 2026 (~04:30-04:40 UTC), isolated copy `pf113x` on :4473, stopped and dropped afterwards. To stall a
+check at the network level, the firm browser went through a small local Node proxy on :4491 (same origin for the page).
+The proxy passed every call through to :4473 except the 2nd and 3rd `GET /api/session`. Both runs below used the same
+steps: maintenance on with no end, firm `/home` opened during maintenance, keyboard only.
+
+### R2-I1 retested: fixed
+* **Headers, then a body that never ends.** The proxy sent `503`, `content-type: application/json`, `Retry-After: 30`
+  and `{"code":"MAINTENANCE_MODE","mess`, then held the connection open.
+* **No answer at all.** The proxy held the connection and sent nothing.
+* What happened in both: the scheduled check at +60 s stalled. "Check now" pressed at +63 s was ignored while it showed
+  "Checking…", and no second request was sent. At +72 s the button was free again ("Check now"), and the focus was still
+  on it. Pressing it at +72.5 s started another check, which also stalled. It was released by +83.5 s, and the next check
+  was scheduled 30 s later; it came on time (04:32:43 and 04:34:43) and went through. After Turn off the page came back
+  in 28.5 s each time. The timeout also covers reading the body: `res.json()` is aborted and counts as no answer.
+* No overlapping-check problem was seen. A check started by the timer and one started by "Check now" each give up within
+  10 s, and each one only schedules the next check.
+* Browser support: `AbortSignal.timeout` needs Chrome 103+ or Safari 16+. The web build sets no older target (Vite
+  default), so this holds.
+
+### New finding (Minor)
+* **R3-m1. A page opened during maintenance gives no focus back on return, so focus falls to `<body>` (BR-10: "else the
+  main heading").** Steps: with maintenance on, open firm `/home`; the focus is on the page heading. Turn off and press
+  "Check now" with Enter. The page goes and `document.activeElement` is `BODY` at +50 ms, +0.5 s and +2 s. The app's
+  `<h1>Home</h1>` is there and nothing is left inert or aria-hidden, and Tab starts again from the top of the page. Seen
+  in both stall runs too ("focus after return BODY"). The fallback in `components/maintenance-page.tsx` (`check`, the
+  `requestAnimationFrame` block) does not reach the app's heading when there is no earlier focus to go back to. Round 2's
+  case, with the focus taken from the help panel, still returns correctly.
