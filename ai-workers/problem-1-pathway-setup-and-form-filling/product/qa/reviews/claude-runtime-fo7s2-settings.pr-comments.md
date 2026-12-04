@@ -32,3 +32,21 @@ Recommend: (a) run j_57 once with `J57_STRIPE_ACCOUNT` after #3808 merges; or (b
 ## Hand-over
 
 Hand-over: head fd3a8ac9e9a9ab724336e663eb5941f4319fb06f, plus the commit that adds this hand-over line (records only). Done: main merged (29eae4ac7); the api card's row file (143751816); the fresh reviewer's Important fixed with a fail test (fef8c02d1, mutation exit 1); the fresh reviewer approved fef8c02d1 and e7d789d8a (the commits after it are records only); suites green on isolated copies; j_57 run, 10/24, both card-settings W1 steps blocked only on `J57_STRIPE_ACCOUNT`. Left: post sections 1-3 above; the Approve names e7d789d8a, so the tech lead confirms the records-only head or posts it with the new head SHA; `gh pr ready 3808`; the `review: approved` label once pr-suites is green; the tech lead's answer on #3692 (a) or (b). Next step: the new lane reads this file, waits for the tech lead's posts and the label, then, if (b) is chosen, adds the fake-rail W1 step on `claude/runtime-fo7c-j57`; if (a), FO-7s2 part 2 on `claude/runtime-fo7s2-pay-page`.
+
+## 4. On #3808: the merge of main on the new account (4 Dec, post after sections 1-3)
+
+Main (465c672c7) merged at 2bec40e98c6ba5f3528834b67e633afbe48e7ebd. One conflict, in `client-money/area.tsx`: FO-7s3b part 2 added the To move item where FO-7s2 adds Getting paid; the Money menu keeps all of them, in the order Getting paid, To move, Exports. No other file changed by hand. The diff since the approved e7d789d8a is records only plus this merge. Isolated copies, live AI off:
+* `check_fo7s2_card_browser` 45/45, exit 0
+* `check_fo7c_card_payments` 45/45, exit 0
+* `check_fo7s3b_ledger_browser` 26/26, exit 0
+* `check_fo7s5_statements_browser` 30/30, exit 0
+* `check_pf1_module_routes` 28/28, exit 0
+* web `tsc` 0, `graph` 0, `count-any` 413→413
+
+Reviewer: Approve 2bec40e98c6ba5f3528834b67e633afbe48e7ebd
+
+(The lane's own check of a merge of main with a two-sided union resolution, not a fresh reviewer round. If the tech lead wants a fresh reviewer on this merge, hold the line above.)
+
+## Hand-over (4 Dec, new account)
+
+Hand-over: state: main merged at 2bec40e98c (one conflict in `area.tsx`, resolved as a union), the 5 PR suites green on isolated copies, PR still a draft. This session could not post: `gh pr view`, `gh pr comment` and `gh pr ready` are refused (GitHub GraphQL is blocked from Claude Code cloud sessions) and the brief forbids `gh api`. Next step: the tech lead posts sections 1-4 in order, runs `gh pr ready 3808`, adds the `review: approved` label once pr-suites is green, and answers #3692 (a) or (b). Head sha: the commit that adds this section (records only) on top of 2bec40e98c.
