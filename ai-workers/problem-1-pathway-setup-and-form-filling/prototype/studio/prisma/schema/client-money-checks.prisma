@@ -1,0 +1,46 @@
+// client-money-checks.prisma — the monthly trust check (FO-7m, R1.58; AG-6-74; P-600, P-603, P-900). Owner: client money.
+// Contracts §8: nothing outside api/src/client-money/ writes money_* tables. Its own area file with one migration
+// (P-600): prisma/migrations/<stamp>_shared__fo7m_monthly_check (named shared until .mergify.yml gives this file a slot).
+// * Per currency, a person types the bank's trust balance and the statement date (AG-6-74 rules 1-2); the database
+//   computes the parts at that date (money_monthly_parts: case and pre-case balances, waiting to move, fees not yet
+//   covered), stores them with the typed in transit, and computes expected and the difference (rule 3). What the caller
+//   sends for a computed part is replaced, so the screen, the route and the history never disagree.
+// * A non-zero difference needs a short note (rule 4); nothing else is ever blocked (AG-6 Rule 7).
+// * Insert-only: a saved check is never changed or removed (money_insert_only); a new check is a new row.
+// * No foreign key and no Prisma relation to money_payment_settings: the insert trigger checks the firm's settings row
+//   (so client-money.prisma needs no back-relation line); PF-12's wall (forced policy, firm-first gate) as every money_* table.
+// * Every amount is an integer in minor units in the row's currency; CAD and USD are never added.
+
+/// One saved monthly trust check of one currency (AG-6-74 §7 MonthlyCheck). Insert-only.
+model MoneyMonthlyCheck {
+  id                  String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId              String        @map("firm_id") @db.Uuid
+  currency            MoneyCurrency
+  /// The bank statement's date (a day, no zone); the parts are counted up to the end of that day in the firm's zone.
+  statementDate       DateTime      @map("statement_date") @db.Date
+  /// The cut-off instant: the end of statement_date in the firm's time zone (Lead 61's ruling 7), given by the service.
+  asOf                DateTime      @map("as_of") @db.Timestamptz
+  /// Typed by the person; may be below zero (a bank account overdrawn after a bounce).
+  bankBalanceMinor    Int           @map("bank_balance_minor")
+  /// The database's: every case's and pre-case trust balance in this currency at as_of.
+  caseBalancesMinor   Int           @default(0) @map("case_balances_minor")
+  /// The database's: open To move items at that date, trust → operating added, operating → trust subtracted.
+  waitingToMoveMinor  Int           @default(0) @map("waiting_to_move_minor")
+  /// The database's: card fees on trust not yet covered (0 in R1: no card into trust, P-567 (3)).
+  feesNotCoveredMinor Int           @default(0) @map("fees_not_covered_minor")
+  /// Typed (AG-6-74 rule 7: no payout facts in R1), 0 or more.
+  inTransitMinor      Int           @default(0) @map("in_transit_minor")
+  /// The database's: case balances + waiting − fees − in transit.
+  expectedMinor       Int           @default(0) @map("expected_minor")
+  /// The database's: typed − expected.
+  differenceMinor     Int           @default(0) @map("difference_minor")
+  /// Required when the difference is not zero.
+  note                String?
+  savedBy             String        @map("saved_by")
+  /// The database's time.
+  savedAt             DateTime      @default(now()) @map("saved_at") @db.Timestamptz
+
+  @@unique([firmId, id])
+  @@index([firmId, currency, statementDate, savedAt])
+  @@map("money_monthly_check")
+}
