@@ -477,7 +477,7 @@ try {
       others: unfiled(FIRM_A, mailbox, "info@pf26-firm.example", ["someone.pf26u@client.example"], ["u.fam.pf26u@client.example"]),
       linked: unfiled(FIRM_A, mailbox, "u.lead.pf26u@client.example"), otherLinked: unfiled(FIRM_A, mailbox, "u.otherpros.pf26u@client.example"),
       merged: unfiled(FIRM_A, mailbox, "u.old.pf26u@client.example"), suggested: unfiled(FIRM_A, mailbox, "stranger.pf26u@client.example"),
-      personal: unfiled(FIRM_A, personal, "u.pf26u@client.example"), firmB: unfiled(FIRM_B, mailboxB, "u.pf26u@client.example"),
+      personal: unfiled(FIRM_A, personal, "u.pf26u@client.example"), famPersonal: unfiled(FIRM_A, personal, "u.fam.pf26u@client.example"), firmB: unfiled(FIRM_B, mailboxB, "u.pf26u@client.example"),
     };
     suggest(e.own, me); suggest(e.suggested, me);
     const read = async (personId: string, records: string[]) => {
@@ -498,13 +498,14 @@ try {
     ok("PF-26u pass (merged): an unfiled email from a merged record's address is in", has(e.merged));
     ok("PF-26u fail (firm): firm B's unfiled email from the same address is never in firm A's package", !has(e.firmB));
     ok("PF-26u fail (suggestion only, b): an Unmatched row suggesting the person, on an email with none of their addresses, is not in", !has(e.suggested));
-    ok("PF-26u fail (personal mailbox, c): an unfiled email from the person's address in a staff member's own mailbox is not in, and is counted in the note line (1, no address named)",
-      !has(e.personal) && mine.note?.length === 1 && mine.note[0].count === 1 && !JSON.stringify(mine.note).includes("@"), mine.note);
-    ok("PF-26u pass (exactly these): unfiled-emails holds the own, to, cc, linked and merged emails and nothing else", mine.ids.length === 5 && [e.own, e.to, e.cc, e.linked, e.merged].every(has), mine.ids);
-    // (c)'s fail: the same email (same from, to, subject words) in the firm mailbox is in (a mailbox's owner never changes,
-    // so the twin is a second row).
-    const twin = unfiled(FIRM_A, mailbox, "u.pf26u@client.example"), withTwin = await read(me, [me, old]);
-    ok("PF-26u pass (personal mailbox, c): the same email in the firm mailbox is in, while the personal one stays out and counted", withTwin.ids.includes(twin) && !withTwin.ids.includes(e.personal) && withTwin.note?.[0]?.count === 1, withTwin.note);
+    // P-913 (PIPEDA Sch. 1 4.1, 4.9.1; OPC access bulletin): every message about the person in ANY connected mailbox; the
+    // former limit (c), a staff member's own mailbox replaced by a count, is dropped.
+    const personalItem = mine.items?.find((i) => i.id === e.personal);
+    ok("PF-26u pass (P-913, any mailbox): an unfiled email from the person's address in a staff member's own mailbox is in unfiled-emails, with that mailbox's address, and nothing is counted as left out",
+      has(e.personal) && personalItem?.mailboxAddress === "staff.pf26u@pf26-firm.example" && mine.note?.length === 0, { personalItem, note: mine.note });
+    ok("PF-26u fail (P-913, any mailbox): a family member's email in the same staff mailbox is not in (the mailbox brings no one else's mail)",
+      !has(e.famPersonal));
+    ok("PF-26u pass (exactly these): unfiled-emails holds the own, to, cc, linked, merged and staff-mailbox emails and nothing else", mine.ids.length === 6 && [e.own, e.to, e.cc, e.linked, e.merged, e.personal].every(has), mine.ids);
 
     // Break round 1 m2 (SA-11-40): the Unmatched entry keeps only suggestions naming the person's own ids.
     const guessed = unfiled(FIRM_A, mailbox, "u.pf26u@client.example");
@@ -521,7 +522,7 @@ try {
     const toStaff = unfiled(FIRM_A, mailbox, "stranger2.pf26u@client.example", ["info@pf26-firm.example"], [staffMail]), pStaff = await read(staffP, [staffP]);
     ok("PF-26u fail (break M1): a person record carrying a staff member's work address gets no stranger's unfiled email that cc's it; the note counts it",
       !pStaff.ids.includes(toStaff) && pStaff.note?.[0]?.count === 1, pStaff);
-    ok("PF-26u pass (break m3): the note's words agree with a count of 1", pStaff.note?.[0]?.note?.startsWith("1 unfiled email carries an address") === true, pStaff.note);
+    ok("PF-26u pass (break m3; P-913 the count with the reason): the note's words agree with a count of 1 and name the reason", pStaff.note?.[0]?.note?.startsWith("1 unfiled email carries only addresses someone else also uses") === true && pStaff.note?.[0]?.reason === "shared-address", pStaff.note);
 
     // (a) shared address: on a spouse's record too; the email is in neither package, each note says 1 with no address named.
     const me2 = withEmail(FIRM_A, "UnfHome", "home.pf26u@client.example"), spouse = withEmail(FIRM_A, "UnfSpouse", "home.pf26u@client.example");

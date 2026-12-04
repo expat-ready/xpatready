@@ -65,16 +65,19 @@ export const messagesExporter: PersonExporter<Tx> = {
       orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : [];
 
     // PF-26u (AG-2-93 rules 4, 5, 9; AG-10-12; AG-10-69 rule 4): an email no rule filed that carries one of the person's own
-    // addresses (from, to or cc), with its mailbox address and its Unmatched entry. Left out, and only counted in the note:
-    // (a) one that carries only addresses the firm also holds for someone else (person-mail.ts `sharedEmails`), and
-    // (c) one held in a staff member's own mailbox (unfiled personal mail is never shown to a colleague; the founder's
-    // question against AG-2-93's "everything the firm holds"). (b) An Unmatched suggestion alone never brings one in.
+    // addresses (from, to or cc), in ANY connected mailbox, the firm's or a staff member's (P-913: PIPEDA Sch. 1 4.1, 4.9.1;
+    // OPC access bulletin, "all their files and locations"; former limit (c), a staff member's own mailbox replaced by a
+    // count, is dropped), with its mailbox address and its Unmatched entry. Left out, and only counted in the note with its
+    // reason: (a) one that carries only addresses the firm also holds for someone else (person-mail.ts `sharedEmails`;
+    // SA-11-40: never another person's data). P-913's one exclusion, mail a staff member marked private and unrelated to the
+    // firm's business, has no marking on main (no column, no screen): nothing is left out for it until one is built (a
+    // named gap). (b) An Unmatched suggestion alone never brings one in.
     const carries = (addrs: string[]) => [{ fromAddress: { in: addrs } }, { toAddresses: { hasSome: addrs } }, { ccAddresses: { hasSome: addrs } }];
     const unfiled = emailsOf.length ? await tx.msgEmail.findMany({ where: firmScope(s.firmId, { filedId: null, OR: carries(emailsOf) }), orderBy: [{ sentAt: "asc" }, { id: "asc" }],
-      include: { mailbox: { select: { address: true, ownerStaffId: true } }, unmatched: { select: { state: true, suggestions: true, createdAt: true, resolvedAt: true } } } }) : [];
+      include: { mailbox: { select: { address: true } }, unmatched: { select: { state: true, suggestions: true, createdAt: true, resolvedAt: true } } } }) : [];
     const sole = new Set(soleEmails);
     const isOwn = (e: { fromAddress: string; toAddresses: string[]; ccAddresses: string[] }) => [e.fromAddress, ...e.toAddresses, ...e.ccAddresses].some((a) => sole.has(a));
-    const unfiledIn = unfiled.filter((e) => e.mailbox.ownerStaffId === null && isOwn(e)), leftOut = unfiled.length - unfiledIn.length;
+    const unfiledIn = unfiled.filter(isOwn), sharedOut = unfiled.length - unfiledIn.length;
 
     return [
       { name: "consents", title: "Consent records", items: consents.map(({ wording, ...c }) => ({ ...plain(c), wording: wording ? plain(wording) : null })) },
@@ -86,10 +89,10 @@ export const messagesExporter: PersonExporter<Tx> = {
       { name: "suppressions", title: "Addresses that get no more messages", items: suppressions.map(plain) },
       { name: "unfiled-emails", title: "Emails not yet filed that carry your address", items: unfiledIn.map(({ mailbox, unmatched, ...e }) => ({ ...plain(e),
         mailboxAddress: mailbox.address, unmatched: unmatched ? { ...plain(unmatched as Record<string, unknown>), suggestions: ownSuggestions(unmatched.suggestions) } : null })) },
-      // The count only: never an address, a mailbox or another record named.
-      { name: "unfiled-emails-not-included", title: "Emails not yet filed that were left out", items: leftOut ? [{ count: leftOut,
-        note: leftOut === 1 ? "1 unfiled email carries an address another record also uses, or is held in a staff member's own mailbox; it is not included"
-          : `${leftOut} unfiled emails carry an address another record also uses, or are held in a staff member's own mailbox; they are not included` }] : [] },
+      // One line per reason, the count only: never an address, a mailbox or another record named (P-913: the count with the reason).
+      { name: "unfiled-emails-not-included", title: "Emails not yet filed that were left out", items: sharedOut ? [{ reason: "shared-address", count: sharedOut,
+        note: sharedOut === 1 ? "1 unfiled email carries only addresses someone else also uses (another person, a staff member or the firm); it is not included, as it may not be about you"
+          : `${sharedOut} unfiled emails carry only addresses someone else also uses (another person, a staff member or the firm); they are not included, as they may not be about you` }] : [] },
     ];
   },
 };
