@@ -44,7 +44,16 @@ Duplicate check: searched BACKLOG.md and history/BACKLOG-done-*.md (AUD-2c, AUD-
 * `run-suites.sh --changed origin/main..HEAD` selected ALL (the CDK `package.json` counts as shared); per `/next` §4 the touched files' suites ran here (the two above) and CI runs the rest.
 * `node product/tools/graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 at base, 413 now (exit 0).
 * No screen: no walk at 1440 px applies (deploy row, synth only).
-* Review: see the `Reviewer:` comment lines.
+* `npm test` at 5fc6019 (after round 1's fixes): 198 passed, 0 failed (exit 0); both synths exit 0; parity 7/7.
+* Review (Opus reviewer, P-303; root REVIEW.md) and breaker, two rounds, reports in `product/screens/AUD-2c/review.md` and `break-report.md`:
+  * Round 1 at e2e53c0: reviewer **Changes**, 2 Important: (I1) the task role lacked `s3:GetObjectRetention`, without which S3 leaves the lock out of GET/HEAD, AUD-2's `get()` refuses the object as `NotLocked` and PF-11c could close no firm: fixed in 5fc6019 (in `ARCHIVE_ALLOW_OBJECTS` and `ECS_TASK_ACTIONS`, pinned as a literal list in DW3, with a fail case); (I2) only the task role may write: fixed in 16d0a6e (`OnlyTheTaskRoleWrites`). 3 Nits fixed in 5fc6019. Breaker: 2 Major (F1 a second bucket policy would replace the construct's; F2 `cleanup-proof.sh --key-only` would schedule any key's deletion), 7 Minor: all fixed in 5fc6019.
+  * Round 2 (diff only, e2e53c0..5fc6019): reviewer **Approve**, 0 Important; breaker re-check 0 Blocker, 0 Major, 1 Minor still open (below).
+* Mutation: `s3:GetObjectRetention` dropped from the construct's grant -> test/audit-archive.test.ts fails (2 FAIL)
+
+## Known, left open (no round 3 without the Lead's line)
+* Breaker Minor (re-check): the "one bucket policy" check matches the archive bucket by its CloudFormation id; a fixed bucket name plus a second policy naming that literal name would not be caught (two deliberate changes needed). Recommendation: a later deploy row adds the name match.
+* README wording: its proof line says the clean-up destroys the stack and then removes the versions; the script now empties the bucket first (so an early run can be repeated). The script's header is right.
+* The proof's 23-25 hour window for the lock's end assumes S3 counts the 1-day default from the put exactly; if S3 rounds it, the proof prints the date and fails safely (no false PASS); widen the window then.
 
 ## On the demo
 Nothing changes on :4400 (deploy code only; the app is untouched).

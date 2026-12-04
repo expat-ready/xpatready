@@ -129,3 +129,56 @@ Probes on cloned production templates at e2e53c0:
 Reviewer: Changes e2e53c0959c68846238e09e2d868899f0047c8ed
 
 **Verdict: Block.** Fix before Approve: (1) add `s3:GetObjectRetention` to the task role's archive grants, with a DW3 fail case; (2) the bucket refuses `PutObject` and `PutObjectRetention` by anyone but the task role (possibly done in `16d0a6e060`, round 2 checks). Round 2 is diff-only from `e2e53c0959`.
+
+---
+
+# Round 2 (diff only, REVIEW.md §6; P-277)
+
+**Reviewed:** `git diff e2e53c0959c68846238e09e2d868899f0047c8ed..5fc60194b0d672907ab49211b0450cd0711c8b53`. The commits are `16d0a6e060`, `4df9991e30`, `bcd6404f9f` (records) and `5fc60194b0`. I checked only this diff, so nothing outside it is raised.
+
+## Summary
+
+**0 Important, 0 Nit, 0 Pre-existing.** Both round-1 Important findings and all three Nits are fixed. The breaker's fixes F1-F9 in the same diff open nothing new.
+
+## Commands run (at 5fc6019, no AWS call, no `npx cdk`)
+
+| Command | Result |
+|---|---|
+| `npm test` in `deploy/cdk` | `# tests 198`, `# pass 198`, `# fail 0` |
+| `npm run synth` | exit 0 |
+| `npm run synth:proof` | exit 0. The proof template's keys are `Description`, `Outputs` and `Resources`: there is no `Parameters` or `Rules` section, so no BootstrapVersion. It holds 4 resources and is 2.9 KB, well under the 51 KB inline-template limit. |
+| `npx tsx tests/check_aud2c_retention_parity.ts` | `7/7` |
+
+## Round-1 findings
+
+| # | Round 1 | Status at 5fc6019 | Evidence |
+|---|---|---|---|
+| 1 | Important: the task role lacked `s3:GetObjectRetention` (missing IAM permission) | **Fixed, root cause** | `lib/audit-archive.ts` `ARCHIVE_ALLOW_OBJECTS` now includes it, and so does `lib/checks.ts` `ECS_TASK_ACTIONS`. In the synthesized production task policy, the archive object statement is `[s3:GetObject, s3:GetObjectRetention, s3:PutObject, s3:PutObjectRetention]`. DW3 pass asserts the literal list (not the constant). DW3 fail drops the action and is caught. |
+| 2 | Important: the bucket did not refuse writers other than the task role (missing resource-policy restriction) | **Fixed** | Production's bucket policy has `OnlyTheTaskRoleWrites`: a Deny of `s3:PutObject` and `s3:PutObjectRetention` on `<archive>/*` for every principal, with `ArnNotEquals aws:PrincipalArn = AppTaskTaskRole.Arn` (an assumed-role session is matched by its role ARN). `archiveTaskFindings` checks for it, and DW3 fail catches it removed or naming another role. Staging has no grant and so no such deny, and its pass test filters exactly that line; this matches the accepted production-only wiring. The proof stack is not granted, so the founder's put in the proof is not refused. |
+| 3 | Nit: any `AccessDenied` counted as the lock | Fixed | `prove-object-lock.sh` now fails a "lock" refusal whose text says `is not authorized to perform` (an IAM or policy denial). The exact S3 wording is marked Unconfirmed, and the output is printed for the founder to read. |
+| 4 | Nit: cleanup destroyed the stack before the versions were deleted | Fixed | `cleanup-proof.sh` now empties the bucket first. `cdk destroy` runs only after that, so a run before the lock ends stops with the stack and its outputs still there. |
+| 5 | Nit: misplaced PF-23c comment | Fixed | `lib/estate.ts:29-30` |
+
+## The breaker's fixes in the same diff: nothing new opened
+
+* **F1, one bucket policy:** `archiveFindings` counts the policies on the bucket (S3 keeps one, so a second would replace the first) and fails a second policy. That fail case is tested.
+* **F2, key clean-up limited to the proof key:** both the normal path and `--key-only` schedule deletion only when the key's `Description` is exactly `Expat Ready proof: the audit archive (Object Lock, compliance mode)`.
+  * The test reads that string from the script and checks three things: it equals the proof key's description, and it differs from both staging's and production's.
+  * A failed `describe-key` puts the error text into the comparison, so the script refuses (fails closed).
+* **F3:** `NoncurrentVersionTransition` is now refused, with a fail case.
+* **F4:** intelligent tiering and inventory are refused, with a fail case.
+* **F5:** `UpdateReplacePolicy: Retain` is now required on the bucket and the key. Both are `Retain` in the template, and there are fail cases.
+* **The key's `Enabled: false` is refused**, with a fail case.
+* **F7:** the proof checks that the lock ends 23 to 25 hours after the put.
+* **F8:** wording in the README and the header comment: any principal allowed `PutBucketPolicy` or `PutKeyPolicy` can replace the policies.
+* **F9:** the deny now covers every `s3:DeleteObject*`, including the two tagging actions. These are Deny-only additions and widen no Allow.
+* **Proof synthesizer:** `LegacyStackSynthesizer` replaces `BootstraplessSynthesizer` (`4df9991e30`). With no assets and a template this small, the CLI deploys it inline with its own credentials, and the test asserts that no BootstrapVersion parameter or rule is written.
+* **`edge.test.ts` re-stamp:** only production's hashes change. That matches the diff, which changes only production's task policy and archive bucket policy; staging and the copy stacks keep their hashes.
+
+## Note (not a finding; outside what synth can prove)
+
+* F7's 23-25 hour window assumes S3 computes a 1-day default retention from the put time. If S3 rounds that date, the one-off proof fails closed: it prints the date and refuses PASS, and nothing is weakened. If that happens, widen the window from the printed date.
+
+Reviewer: Approve 5fc60194b0d672907ab49211b0450cd0711c8b53
+
+**Verdict: Approve.** No open Important. Both round-1 Important findings are fixed with tests that fail without the fix (this PR is risky under §5 because it grants IAM permissions).

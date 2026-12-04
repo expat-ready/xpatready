@@ -55,3 +55,43 @@ has nothing to do with this row. `npm run synth` and `npm run synth:proof` succe
 * **Region:** `regionFindings` passes on all stacks and on the proof stack. Its own DW2 test catches a us-east-1 copy.
 * **Proof scripts:** both refuse when `CI` is set. Every line goes through `redact` (12-digit runs become `<account>`), including the `cdk destroy` and `delete-bucket` output. `cdk.out.proof/` is in `.gitignore`. The synthesized proof template holds no account number (`BootstraplessSynthesizer`). The PASS needs exactly 3 refusals plus `COMPLIANCE` mode. The normal clean-up path takes the bucket and key only from the proof stack's outputs, and deletes versions by id.
 * **Not verified:** how the clean-up's JMESPath query treats null `Versions` / `DeleteMarkers` (no `aws` CLI or `jmespath` here). By the spec, null projections are dropped, so it should be safe.
+
+## Re-check (fixes at `5fc60194b0`, 4 Dec 2026)
+I re-ran both attack scripts against the checked-out tree, on its guards, and added five new attacks (N1-N5) aimed at the
+fix diff. `npm run synth` and `npm run synth:proof` succeed. `node --test test/*.test.ts` gives 198 pass, 0 fail. Of the
+earlier attacks, 57 are now caught (52 before), and none that was caught regressed. The 3 still marked "MISSED" are harmless
+by design: `PendingWindowInDays`, an `ExpiredObjectDeleteMarker`-only rule, and an empty placeholder.
+
+| # | Now | Evidence |
+|---|---|---|
+| F1 | **Caught now.** | A second policy, with `{Ref}` or `Fn::Join` naming the bucket (attacks 4f, 9e, N5), gives "2 bucket policies, not 1" (`lib/audit-archive.ts:151-153`). |
+| F2 | **Caught now.** | `--key-only` refuses (exit 2) any key whose description is not exactly `Expat Ready proof: the audit archive (Object Lock, compliance mode)`. The construct writes `Expat Ready <stage>: …`, so the staging and production keys never match. The normal path checks the same description before scheduling deletion. A `describe-key` error never matches, so it also refuses (`proof/cleanup-proof.sh:35-39`, `:67`). |
+| F3 | **Caught now.** | `NoncurrentVersionTransition` gives "has a date or a transition". |
+| F4 | **Caught now.** | `IntelligentTieringConfigurations` and `InventoryConfigurations` give "tiering or inventory configured". |
+| F5 | **Caught now.** | `UpdateReplacePolicy: Delete` gives "not retained (UpdateReplacePolicy …)" on the bucket, and "not retained on stack deletion or replacement" on the key. |
+| F6 | **Caught now.** | The key's `Enabled: false` gives "the archive key is disabled". |
+| F7 | **Caught now** (partly unconfirmed; see note). | Both lock tries now fail on S3's IAM-denial text ("is not authorized to perform"). The keep-until date must fall 23-25 h ahead. The version must still be there and under `COMPLIANCE` (`proof/prove-object-lock.sh:40-41`, `:48-61`). |
+| F8 | **Caught now.** | The README and the bucket comment now say that any principal allowed `s3:PutBucketPolicy` or `kms:PutKeyPolicy` can replace those policies. |
+| F9 | **Caught now.** | `ARCHIVE_DENY` adds `DeleteObjectTagging` and `DeleteObjectVersionTagging`, which is every `s3:DeleteObject*` action. |
+
+**F7 note:** a plain "Access Denied" with no detail text would still count as a lock refusal. The builder marks the
+message texts Unconfirmed, and the output shows them, so this is not counted.
+
+**Opened by the fixes (within the diff):**
+* **N1 (Minor): the one-policy count matches by logical id only.** If the archive is given a literal `BucketName` and a
+  second `AWS::S3::BucketPolicy` names that literal string, no guard catches it. The second policy would still replace
+  the construct's on deploy. The match is `json(Bucket).includes('"<id>"')` at `lib/audit-archive.ts:152`, and no check
+  stops a literal `BucketName` on the archive. Planting this takes two changes, hence Minor.
+* **Held:**
+  * The new `OnlyTheTaskRoleWrites` bucket-policy deny: removing it (N3) or loosening it to `ArnNotLike *` (N4) is caught
+    by `archiveTaskFindings`. It is a Deny, so `resourcePolicyFindings` passes it.
+  * `s3:GetObjectRetention` on the files bucket (N2): caught by `filesTaskFindings`; the wider allow list does not open
+    the files bucket.
+  * The proof stack, after the switch to `LegacyStackSynthesizer`: still exactly four resource types, no bootstrap
+    parameter, and `archiveFindings` passes.
+  * Proof clean-up: it now empties the bucket before `cdk destroy`, so a run before the lock ends keeps the stack and its
+    outputs.
+* **Nit (not counted):** the README's proof line still lists "destroys the stack" before "removes every version". The
+  script now does it the other way round.
+
+**Still open: 0 Blocker, 0 Major, 1 Minor (N1).**
