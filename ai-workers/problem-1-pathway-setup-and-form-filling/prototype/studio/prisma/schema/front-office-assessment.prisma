@@ -10,8 +10,9 @@
 // composite keys, so a row can never name another firm's person, prospect or assessment. Rules Prisma cannot say are in
 // the migration 20261204060000_shared__fo15a_assessment_record: fo_assessment is insert-only (a trigger refuses update,
 // delete and truncate), so are its overrides and reviews; a RERUN carries a reason; an override's reason is not blank;
-// text lengths; PF-12's wall. The release is named by id and content hash, not a foreign key: config_release is the
-// screens area's table and the hash pins exactly what was run.
+// text lengths; PF-12's wall. The release is named by id and content hash as EligibilityPort gives them (strings of 1-200
+// characters: the configurator's are a uuid and a sha256, the port's fake uses Sample words), not a foreign key:
+// config_release is the screens area's table and the hash pins exactly what was run.
 
 /// Whose answer a fact is: the person's own, or their spouse's (AG-3-2).
 enum FoAssessmentRole {
@@ -57,8 +58,8 @@ model FoAssessment {
   firmId           String              @map("firm_id") @db.Uuid
   personId         String              @map("person_id") @db.Uuid
   prospectId       String?             @map("prospect_id") @db.Uuid
-  releaseId        String              @map("release_id") @db.Uuid
-  contentHash      String              @map("content_hash") @db.VarChar(64)
+  releaseId        String              @map("release_id")
+  contentHash      String              @map("content_hash") @db.VarChar(200)
   /// Frozen: per-program outcome, reasons, missing facts, scores (EligibilityPort's result, as run).
   result           Json
   disclaimerText   String              @map("disclaimer_text")
