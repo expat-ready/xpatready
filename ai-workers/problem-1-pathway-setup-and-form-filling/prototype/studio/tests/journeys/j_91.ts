@@ -3,9 +3,11 @@
 // proves the walk job's wiring end to end, on an isolated copy of the running app (its own database and port, never
 // :4400), against Stripe's test mode. Part 4 adds the Owner's journey by screens (sign-up → card → change plan → yearly →
 // cancel → invoices, each email) and carries `Completes: R1.91`.
-//   W1 (the key): a Stripe test-mode secret key is given (walks.yml's j_91 job: the repository secret
-//       PLATFORM_STRIPE_TEST_SECRET_KEY, sk_test_ only, never printed). None, or not a test key: FAIL in words, nothing
-//       called, exit 1.
+// Where the key is (founder 4 Dec, no secret in a workflow a PR controls, write-token.py W6): only walks-stripe.yml, on
+// main (a merge, or a dispatch on main), in the GitHub environment stripe-test (deployment branches: main only), sets
+// J91_KEYED=1 and the key. Anywhere else (walks.yml on a PR or a merge, a lane) every step below is HELD, exit 0.
+//   W1 (the key): a Stripe test-mode secret key is given (PLATFORM_STRIPE_TEST_SECRET_KEY of environment stripe-test,
+//       sk_test_ only, never printed). None, or not a test key: FAIL in words, nothing called, exit 1.
 //   W2 (the copy is set up for Stripe): the copy's webhook route refuses an unsigned body with 400 "Not signed", not 503
 //       "Billing is not set up here" (PLATFORM_STRIPE_SECRET_KEY and the per-run PLATFORM_STRIPE_WEBHOOK_SECRET reached it).
 //   W3 (the set-up script, PF-16): stripe-setup.ts on the copy's database exits 0; each active plan with a Sample price
@@ -18,8 +20,8 @@
 // Fails on the fake (P-606): with no key the walk stops at W1; the receipt is looked up by the event id Stripe gave.
 // Clean-up, always: the subscription cancelled and the customer deleted in the test account; the relay stopped.
 // Sample data only; US$0 (Stripe test mode charges nothing), no model call, no live mail. The key is never printed.
-// Run from prototype/ with a test key in the environment (walks.yml sets these three for j_91 only):
-//   export PLATFORM_STRIPE_SECRET_KEY=sk_test_… PLATFORM_STRIPE_WEBHOOK_SECRET=whsec_$(openssl rand -hex 24)
+// Run from prototype/ with a test key in the environment (walks-stripe.yml sets these three):
+//   export J91_KEYED=1 PLATFORM_STRIPE_SECRET_KEY=sk_test_… PLATFORM_STRIPE_WEBHOOK_SECRET=whsec_$(openssl rand -hex 24)
 //   zsh studio/tools/isolated.sh j91 4691 start --ttl 30 && trap 'zsh studio/tools/isolated.sh j91 4691 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_91.ts j91 4691
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
@@ -35,6 +37,12 @@ const { sql } = client(PORT, DBNAME);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const run = `j91-${Date.now().toString(36)}`;
 
+// Keyed only in walks-stripe.yml (J91_KEYED=1, on main, environment stripe-test; founder 4 Dec, no secret in a workflow a
+// PR controls). Anywhere else (walks.yml on a PR or a merge, a lane): every keyed step is HELD by name, exit 0, nothing called.
+if (process.env.J91_KEYED !== "1") {
+  console.log("HELD  R1.91 W1–W5: j_91 calls Stripe test mode only in walks-stripe.yml on main (environment stripe-test); not keyed here (J91_KEYED unset), nothing called");
+  process.exit(0);
+}
 // W1: the key, before anything else; never printed.
 const key = process.env.PLATFORM_STRIPE_SECRET_KEY, hookSecret = process.env.PLATFORM_STRIPE_WEBHOOK_SECRET ?? "";
 const bad = keyProblem(key) ?? (key && !key.startsWith("sk_test_") ? "not a Stripe test-mode secret key (sk_test_…)" : null);

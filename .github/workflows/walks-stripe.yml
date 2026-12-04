@@ -1,0 +1,79 @@
+# R1.91 (#3636; founder 4 Dec, relayed by the Founder desk with Lead 12): journey j_91 walked against Stripe TEST mode,
+# with the test key, on main only. No secret is named in a workflow a pull request or a branch controls
+# (product/tools/write-token.py W6, unchanged): this file runs only on a push to main (a merge) and by a dispatch, and its
+# one job names the GitHub environment stripe-test, which holds PLATFORM_STRIPE_TEST_SECRET_KEY and whose deployment
+# branches are main only, so a dispatch on any other ref, and any branch's workflow, cannot read the key. The job also
+# refuses any ref but main itself.
+#   * Start by hand: Actions › walks-stripe › Run workflow on main, or gh workflow run walks-stripe.yml --ref main.
+#   * On merge: a push to main that changes j_91, the relay, the billing code or this file walks j_91 once.
+#   * The key: sk_test_ only; anything else fails the job in words before any call. It reaches the walk through
+#     GITHUB_ENV, never the log (GitHub masks it); a per-run webhook secret (the relay signs Stripe's own events with it;
+#     no endpoint in the account) is masked too. j_91 runs its keyed steps only here (J91_KEYED=1); walks.yml walks it
+#     with every step HELD.
+#   * As walks.yml's walk job: the app's own copy (cloud-setup.sh, the header's isolated.sh line, never :4400), the walk
+#     recorded by walk.mjs, uploaded whatever the verdict as walk-j_91-stripe-<sha>. No cache (CodeQL cache poisoning).
+# Safety: read-only token, no input reaches the shell; US$0 (Stripe test mode charges nothing; live AI off).
+name: walks-stripe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/walks-stripe.yml
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/j_91.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/journeys/stripe-relay.ts
+      - ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/billing/**
+permissions: { contents: read }
+concurrency:
+  group: walks-stripe   # one keyed walk at a time on the shared test account; a newer one waits, none is cancelled
+  cancel-in-progress: false
+jobs:
+  j_91:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: stripe-test   # holds PLATFORM_STRIPE_TEST_SECRET_KEY; deployment branches: main only (the founder's settings step)
+    env:
+      P: ai-workers/problem-1-pathway-setup-and-form-filling/product
+      S: ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: the Stripe test-mode key (sk_test_ only, never printed) and a per-run webhook secret
+        env: { KEY: "${{ secrets.PLATFORM_STRIPE_TEST_SECRET_KEY }}" }
+        run: |
+          case "$KEY" in
+            "") echo "::error title=j_91::no Stripe test key: PLATFORM_STRIPE_TEST_SECRET_KEY is not set in the environment stripe-test (or this run is not on main); j_91 walks only against Stripe test mode"; exit 1 ;;
+            sk_test_*) ;;
+            *) echo "::error title=j_91::refused: PLATFORM_STRIPE_TEST_SECRET_KEY is not a Stripe test-mode secret key (it must start sk_test_); nothing was called"; exit 1 ;;
+          esac
+          hook="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$hook"
+          { echo "PLATFORM_STRIPE_SECRET_KEY=$KEY"; echo "PLATFORM_STRIPE_WEBHOOK_SECRET=$hook"; echo "J91_KEYED=1"; } >> "$GITHUB_ENV"
+          echo "j_91: a Stripe test-mode key is set for this job (not printed), and a per-run webhook secret made"
+      - name: set up like a cloud session (cloud-setup.sh, as walks.yml)
+        run: bash "$P/tools/cloud-setup.sh"
+      - name: Playwright's own Chromium (as walks.yml)
+        run: cd "$S" && ./node_modules/.bin/playwright install chromium
+      - name: walk j_91 on its own copy against Stripe test mode, recorded (walk.mjs)
+        env: { WALK_SHA: "${{ github.sha }}" }
+        run: node "$S/tests/journeys/walk.mjs" j_91 "$RUNNER_TEMP/walk"
+      - name: the copy's server log beside the recording
+        if: always()
+        run: cp "$S"/var/isolated-logs/*-api.log "$RUNNER_TEMP/walk/" 2>/dev/null || true
+      - name: upload the recording, whatever the verdict
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: walk-j_91-stripe-${{ github.sha }}
+          path: ${{ runner.temp }}/walk
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+      - name: summary (verdict and step counts)
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/walk/walk.json"; [ -f "$f" ] || { echo "no walk.json" >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          node -e 'const v=require(process.argv[1]); console.log(`### j_91 on Stripe test mode at ${v.sha.slice(0,9)}: exit ${v.exit}, ${v.pass} PASS, ${v.fail} FAIL, ${v.held} HELD\n${v.failed.map((l)=>"* "+l).join("\n")}`)' "$f" >> "$GITHUB_STEP_SUMMARY"
