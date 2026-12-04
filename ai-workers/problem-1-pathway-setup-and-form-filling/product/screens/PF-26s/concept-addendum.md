@@ -1,7 +1,7 @@
 # PF-26s ("Export personal data" on a record): concept addendum, choice (a)
 
 Runtime lane, 4 Dec. The tech lead (Lead 17) chose (a) of `challenge.md` (the "not ready" note beside this file): a small
-addendum, one fresh challenge, the Lead's approval (P-223 (4)), then one PR of about 300 lines. Parent design: R1.34's
+addendum, one fresh challenge, the Lead's approval (P-223 (4)), then one PR (about 300 lines planned; 400-450 after the challenge, §8.12). Parent design: R1.34's
 shape, `screens/PF-26/shape.md` part 6 and journey j_34. Nothing here changes the API (parts 1-2 on main); the screen
 only reads it. No board: this is two buttons and one dialog on existing pages, in existing components.
 
@@ -75,3 +75,29 @@ Stop after 3 tries on any one test.
 ## 7. Size
 About 300 lines: menu ~50, dialog ~120, api ~30, two page lines, browser test ~100. Over the row's 250 because the menu
 is new (`challenge.md`).
+
+## 8. Changes after the fresh challenge (challenge.md, "Fresh challenge of concept-addendum.md"; all 13 taken)
+These override §2-§7 where they differ.
+1. **Download (Blocker 1):** not a plain link (the staff API needs the Bearer header, `platform/session.ts:89`). The
+   "Download" button fetches `…/exports/:id/download` with `staffToken()` and saves the blob, the pattern of
+   `front-office/booking/calendar/agreement.tsx:85-93`. 410 → the expired state; 409 → the API's title; any other
+   failure ("FILE_MISMATCH" 500 included) → "Could not download the export. Please try again."
+2. **Test 1 (Major 2):** no route registers fake exporters on a running server, so test 1 stubs `exports/allowed` (200)
+   and the POST (the QUEUED view) with Playwright `page.route`, and its name says "stubbed". The real API answers are
+   tests 2 (503) and 4 (403); the real row is the API suite's (`check_pf26_person_export.ts`).
+3. **503 by code (Major 3):** `NOT_AVAILABLE_YET` → "Not available yet"; `NOT_STARTED` → "Export failed" + "Try again";
+   any other 503 → the API's title.
+4. **Status line (Major 4):** `role="status"` so "Preparing…" turning into "Download…" or "Export failed" is announced.
+5. Dialog focus returns to "More"; `MenuRoot modal={false}` as `MoveMenu` uses it.
+6. No Reception role on main: test 4's no-key user is a Case Officer (the API test's own no-key user); j_34's
+   "Reception" maps to it. Test 4's "view.own on another's lead" is dropped as tautological; the 404 stays the API suite's.
+7. Seeded rows: under the firm's scope, a fresh person per run (rows cannot be deleted); the READY row's download is
+   checked with a stored file, or the test asserts the line only, said in the test.
+8. Dates: no firm date format on main; the sales module's own date label (`sales/time.ts`).
+9. **Stuck QUEUED:** past `createdAt` + 30 min (the API's `STALE_MS`) the line shows "Export failed" + "Try again" and
+   polling stops. The poll reads the list (`GET …/exports`, the same query as the line), every 5 s, only while the state
+   is QUEUED and the workspace tab shows.
+10. The Why is trimmed before the required check; API field errors come from `fields.reason`.
+11. Possible match wording: "Possible match: <line>. That record is exported from its own lead." Nothing more.
+12. **Size:** about 400-450 lines, not 300 (status line on two pages, fetch-and-save, code-mapped refusals, a 5-test
+    browser check). One screen part; no split. The PR states it.
