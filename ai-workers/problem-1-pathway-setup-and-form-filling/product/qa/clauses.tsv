@@ -277,10 +277,10 @@ R1.111	2	a period export sums to the same totals	confirmed	qa/reports/2026-12-02
 R1.112	1	A video booking carries the host's provider link in the confirmation and invite	not			
 R1.112	2	a change keeps or replaces it	not			
 R1.112	3	none for in-person types	not			
-R1.113	1	Our staff switch maintenance on	not			
-R1.113	2	every firm and client page answers with the EN/FR message	not			
-R1.113	3	switching off restores service	not			
-R1.113	4	audited	not			
+R1.113	1	Our staff switch maintenance on	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
+R1.113	2	every firm and client page answers with the EN/FR message	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
+R1.113	3	switching off restores service	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
+R1.113	4	audited	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
 R1.114	1	Our staff publish one EN/FR banner with a start and end	not			
 R1.114	2	firm users see it only in that window and can dismiss it	not			
 R1.115	1	Our staff change a security setting and revert it	not			
