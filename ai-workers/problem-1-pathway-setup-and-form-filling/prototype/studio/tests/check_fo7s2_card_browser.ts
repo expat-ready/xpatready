@@ -16,10 +16,11 @@
 // themselves come from Stripe's events, FO-7c). Sample firm only; US$0, no Stripe call, live AI off.
 // Screenshots (deviceScaleFactor 1) in product/screens/fo-7s-money/build/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo7s2 4762 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s2_card_browser.ts 4762 xr_studio_fo7s2
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 import { READ_FAILED, said, safeStripeUrl } from "../web/src/modules/client-money/settings/card-payments/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -54,7 +55,7 @@ let TOWNER = await signIn("user-R");
 const TOFF = await signIn("user-O");
 const audits = () => sql(`select count(*) from audit_event where firm_id = '${A}' and entity = 'money_payment_account'`);
 
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));   // LR-183: the shared launch order
 const errs: string[] = [];
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
