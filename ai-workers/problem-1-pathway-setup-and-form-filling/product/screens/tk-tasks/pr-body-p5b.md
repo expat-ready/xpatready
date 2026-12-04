@@ -38,7 +38,7 @@ In plain words:
 **Mutation:** with the dialog sending `{ reason }` only (no `tasks`), TK8-1, TK8-2, TK8-3 and TK8-4 fail. With the footer not wrapping, TK8-5 fails (7/8, buttons cut at 1440, 1024 and 375 px, run on this branch before the fix).
 
 **Checks and results**
-* `tests/check_tk8_deactivate_handover_browser.ts` on an isolated copy (`isolated.sh tk8 4808`) of 05456fa82: **9 passed, 0 failed**:
+* `tests/check_tk8_deactivate_handover_browser.ts` on an isolated copy (`isolated.sh tk8 4808`) of 05456fa82, and again on ceb9288485 (main and p5a merged in): **9 passed, 0 failed**:
   * TK8-P1: the toast words.
   * TK8-1: 5 listed, 6 moved, done keep the leaver, one audit line each; no one chosen is stopped.
   * TK8-2: leave unassigned; none listed; a task given meanwhile is unassigned.
@@ -67,11 +67,9 @@ In plain words:
 On the demo: Team → a person → Deactivate, on someone with open tasks.
 Cost: US$0 (no model call; live AI off).
 Docs read: none (no new library API).
-Duplicate check: searched BACKLOG*.md, open PRs and `main`. No other hand-over dialog. The only other R1.75 PRs are expat-ready/xpatready#4799 (p4) and expat-ready/xpatready#4815 (p5a), both merged before this one.
+Duplicate check: searched BACKLOG*.md, open PRs and `main`. No other hand-over dialog. The only other R1.75 PRs are expat-ready/xpatready#4799 (p4) and expat-ready/xpatready#4815 (p5a), both merged (#4815 at 16:14 UTC on 4 Dec).
 Card unchanged: web/src/MODULE.md itself (row file `MODULE.rows/PF-29f.md` updated instead, P-712).
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJqVk5cMVS4rpmUJLka
-
-Hand-over (branch claude/bold-lovelace-cdm5l8): p5b built, reviewer Approve at 05456fa82 (round 2); on ceb9288485 (main of 4 Dec 15:0x UTC and #4815's head 969cb2833 merged in, pure merges) check_tk8 9/9, walk.mjs j_75 12/12, check_bk2_fold_outs 16/16; waiting for #4815 (in the merge queue, blocked by batch #4873/#4952) to merge; next step: merge origin/main, open the draft PR with this body (drop this line), post the reviewer line on the delta since 05456fa82, mark ready, j_75 must pass in pr-suites; head ceb92884850001ec6ecea622f0d19aa82e2e5315
