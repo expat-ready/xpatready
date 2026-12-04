@@ -75,6 +75,14 @@ try {
   ok("FO-15a DW2 pass: both assessments are still there", count("fo_assessment") === 2);
   ok("FO-15a pass (AG-3-1): a re-run is a new row beside the first", (sql(assess(FA, PA, "RERUN", "New answers from the client (Sample)")), count("fo_assessment", `person_id = '${PA}'`) === 2));
   ok("FO-15a fail (AG-3-25): a RERUN without a reason, or with a blank one, is refused", refusedBySql(assess(FA, PA, "RERUN"), /fo_assessment_rerun_reason/) && refusedBySql(assess(FA, PA, "RERUN", "  "), /fo_assessment_rerun_reason/));
+  // Breaker F1, F6 on 271a475: a reason of only tabs, line breaks or invisible Unicode spaces is blank too; so is an empty one on a manual run.
+  const BLANKS = ["E'\\t\\n'", "U&'\\00A0\\3000'", "U&'\\200B'", "E'\\t\\r\\n'", "''"];
+  const withReason = (run: string, r: string) => assess(FA, PA, run, "X").replace("'X'", r);
+  ok("FO-15a fail (breaker F1): a RERUN whose reason is only tabs, line breaks, no-break, ideographic or zero-width spaces is refused", BLANKS.every((r) => refusedBySql(withReason("RERUN", r), /fo_assessment_rerun_reason|fo_assessment_shape/)), BLANKS.filter((r) => !refusedBySql(withReason("RERUN", r), /fo_assessment_/)));
+  ok("FO-15a fail (breaker F6): a MANUAL run with an empty or blank reason is refused (no reason is null)", refusedBySql(withReason("MANUAL", "''"), /fo_assessment_shape/) && refusedBySql(withReason("MANUAL", "E'\\t'"), /fo_assessment_shape/));
+  ok("FO-15a fail (breaker F1): a disclaimer of only line breaks and tabs is refused", refusedBySql(assess(FA, PA).replace("'Sample disclaimer: not legal advice.'", "E'\\n\\t'"), /fo_assessment_shape/));
+  ok("FO-15a pass (breaker F1): a reason with words around spaces is accepted", (sql(withReason("RERUN", "E'\\tNew answers\\n'")), count("fo_assessment", `person_id = '${PA}'`) === 3));
+  ok("FO-15a fail (breaker F4): a result over 1 MB is refused", refusedBySql(assess(FA, PA).replace(`'{"programs":[{"program":"Sample","outcome":"POSSIBLY_ELIGIBLE"}]}'`, "jsonb_build_object('b', repeat('x', 1100000))"), /fo_assessment_shape/));
   ok("FO-15a fail: a content hash that is not 64 hex characters is refused", refusedBySql(assess(FA, PA).replace(HASH, "abc"), /fo_assessment_shape/));
 
   // DW3, DW4
@@ -83,6 +91,7 @@ try {
   ok("FO-15a DW3 pass: an override with a reason is stored beside the engine result", (sql(override(FA, AA, "Reviewed the documents of the client (Sample)")), count("fo_assessment_override", `assessment_id = '${AA}'`) === 1));
   ok("FO-15a DW3 fail: an override with an empty reason is refused by the check", refusedBySql(override(FA, AA, ""), /fo_assessment_override_reason/));
   ok("FO-15a DW3 fail: an override with a blank reason is refused by the check", refusedBySql(override(FA, AA, "   "), /fo_assessment_override_reason/));
+  ok("FO-15a DW3 fail (breaker F1): an override whose reason is only tabs, line breaks or invisible spaces is refused by the check", BLANKS.every((r) => refusedBySql(override(FA, AA, "X").replace("'X'", r), /fo_assessment_override_reason/)));
   ok("FO-15a DW4 fail: an override pointing at another firm's assessment is refused by the composite key", refusedBySql(override(FA, AB, "A reason"), /fo_assessment_override_firm_id_assessment_id_fkey/));
   ok("FO-15a DW4 pass: firm B overrides its own assessment", (sql(override(FB, AB, "A reason")), count("fo_assessment_override", `assessment_id = '${AB}'`) === 1));
   ok("FO-15a DW4 fail: an assessment naming another firm's person is refused", refusedBySql(assess(FA, PB), /fo_assessment_firm_id_person_id_fkey/));
@@ -98,13 +107,19 @@ try {
   ok("FO-15a DW5 fail: a second fact for the same person, role and key is refused", refusedBySql(fact(FA, PA, "PRINCIPAL", "age", "31"), /fo_assessment_fact_firm_id_person_id_role_key_key/));
   ok("FO-15a DW5 pass: the spouse's fact of the same key, and another key, are accepted", (sql(fact(FA, PA, "SPOUSE", "age")), sql(fact(FA, PA, "PRINCIPAL", "language.english.clb")), count("fo_assessment_fact", `person_id = '${PA}'`) === 3));
   ok("FO-15a DW5 pass (AG-3-2): a fact is the person's own answer, edited in place", (sql(`update fo_assessment_fact set value = '31' where person_id = '${PA}' and role = 'PRINCIPAL' and key = 'age'`), sql(`select value from fo_assessment_fact where person_id = '${PA}' and role = 'PRINCIPAL' and key = 'age'`) === "31"));
+  sql(`insert into fo_assessment_fact (firm_id, person_id, role, key, value, set_by, set_at) values ('${FA}', '${PA}', 'PRINCIPAL', 'education.level', '"Sample"', 'staff:user-R', '1990-01-01')`);
+  ok("FO-15a fail (breaker F2): a fact's time is the database's: a backdated insert is stamped now", sql(`select set_at > now() - interval '1 minute' from fo_assessment_fact where key = 'education.level'`) === "t");
+  sql(`update fo_assessment_fact set value = '"Sample 2"', set_at = '1980-01-01' where key = 'education.level'`);
+  ok("FO-15a fail (breaker F2): an edited answer gets the time of its edit, never a backdated one", sql(`select set_at > now() - interval '1 minute' from fo_assessment_fact where key = 'education.level'`) === "t");
+  ok("FO-15a fail (breaker F4): a fact value over 20,000 bytes is refused", refusedBySql(fact(FA, PA, "PRINCIPAL", "big").replace("'30'", "to_jsonb(repeat('x', 30000))"), /fo_assessment_fact_shape/));
+  sql(`delete from fo_assessment_fact where key = 'education.level'`);
   ok("FO-15a DW4 fail: a fact naming another firm's person is refused", refusedBySql(fact(FA, PB, "PRINCIPAL", "age"), /fo_assessment_fact_firm_id_person_id_fkey/));
   ok("FO-15a fail: a fact key that is not a canonical key is refused", refusedBySql(fact(FA, PA, "PRINCIPAL", "Age of client"), /fo_assessment_fact_shape/));
 
   // PF-12's wall: the app's data role sees only its session's firm.
   const wallName = sql(`select pg_get_functiondef('platform_session_firm'::regproc)`).match(/current_setting\('([^']+)'/)?.[1] ?? "app.firm_id";
   const seen = (firm: string | null, t: string) => sql(`begin; set local role xr_data; ${firm ? `select set_config('${wallName}', '${firm}', true);` : ""} select count(*) from ${t}; commit`).split("\n").filter((l) => /^\d+$/.test(l)).at(-1);
-  ok("FO-15a pass (PF-12): firm A's session sees only firm A's assessments and facts", seen(FA, "fo_assessment") === "2" && seen(FA, "fo_assessment_fact") === "3" && seen(FB, "fo_assessment") === "1", { a: seen(FA, "fo_assessment"), facts: seen(FA, "fo_assessment_fact"), b: seen(FB, "fo_assessment") });
+  ok("FO-15a pass (PF-12): firm A's session sees only firm A's assessments and facts", seen(FA, "fo_assessment") === "3" && seen(FA, "fo_assessment_fact") === "3" && seen(FB, "fo_assessment") === "1", { a: seen(FA, "fo_assessment"), facts: seen(FA, "fo_assessment_fact"), b: seen(FB, "fo_assessment") });
   ok("FO-15a fail (PF-12): with no firm the app's data role reads nothing", seen(null, "fo_assessment") === "0" && seen(null, "fo_assessment_override") === "0");
 
   // DW6: the stamp and the rollback (P-600 (d), rev 16.7).

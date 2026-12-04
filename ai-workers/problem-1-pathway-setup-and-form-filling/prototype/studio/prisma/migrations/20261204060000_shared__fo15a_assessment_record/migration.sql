@@ -114,36 +114,44 @@ ALTER TABLE "fo_assessment_override" ADD CONSTRAINT "fo_assessment_override_firm
 ALTER TABLE "fo_assessment_review" ADD CONSTRAINT "fo_assessment_review_firm_id_assessment_id_fkey" FOREIGN KEY ("firm_id", "assessment_id") REFERENCES "fo_assessment"("firm_id", "id") ON DELETE RESTRICT ON UPDATE RESTRICT;
 
 
--- Rules Prisma cannot say.
+-- Rules Prisma cannot say. "Has words" (W below) means at least one character that is not a space, a control or an invisible
+-- Unicode space or format character (tabs, line breaks, no-break and ideographic spaces, zero-width characters): btrim()
+-- strips only U+0020, so a reason of E'\t\n' or U+00A0 would pass it (breaker F1 on FO-15a).
+--   W = '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]'
 ALTER TABLE "fo_assessment_fact" ADD CONSTRAINT "fo_assessment_fact_shape" CHECK (
-  "key" ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$' AND char_length("key") <= 120
-  AND char_length(btrim("set_by")) BETWEEN 1 AND 200);
+  "key" ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$' AND char_length("key") <= 120 AND octet_length("value"::text) <= 20000
+  AND "set_by" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("set_by") <= 200);
 ALTER TABLE "fo_assessment" ADD CONSTRAINT "fo_assessment_shape" CHECK (
-  "content_hash" ~ '^[0-9a-f]{64}$' AND jsonb_typeof("result") = 'object'
-  AND char_length(btrim("disclaimer_text")) BETWEEN 1 AND 4000 AND "disclaimer_locale" ~ '^[a-z]{2}(-[A-Z]{2})?$'
-  AND ("reason" IS NULL OR char_length("reason") <= 2000) AND char_length(btrim("created_by")) BETWEEN 1 AND 200);
+  "content_hash" ~ '^[0-9a-f]{64}$' AND jsonb_typeof("result") = 'object' AND octet_length("result"::text) <= 1000000
+  AND "disclaimer_text" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("disclaimer_text") <= 4000 AND "disclaimer_locale" ~ '^[a-z]{2}(-[A-Z]{2})?$'
+  AND ("reason" IS NULL OR ("reason" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("reason") <= 2000))
+  AND "created_by" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("created_by") <= 200);
 ALTER TABLE "fo_assessment" ADD CONSTRAINT "fo_assessment_rerun_reason" CHECK (
-  "run_type" <> 'RERUN' OR char_length(btrim(coalesce("reason", ''))) >= 1);
+  "run_type" <> 'RERUN' OR coalesce("reason", '') ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]');
 ALTER TABLE "fo_assessment_override" ADD CONSTRAINT "fo_assessment_override_reason" CHECK (
-  char_length(btrim("reason")) BETWEEN 1 AND 2000);
+  "reason" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("reason") <= 2000);
 ALTER TABLE "fo_assessment_override" ADD CONSTRAINT "fo_assessment_override_shape" CHECK (
-  char_length(btrim("program")) BETWEEN 1 AND 200 AND char_length(btrim("consultant_label")) BETWEEN 1 AND 200
-  AND ("note" IS NULL OR char_length("note") <= 4000) AND char_length(btrim("by")) BETWEEN 1 AND 200);
+  "program" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("program") <= 200 AND "consultant_label" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("consultant_label") <= 200
+  AND ("note" IS NULL OR char_length("note") <= 4000) AND "by" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("by") <= 200);
 ALTER TABLE "fo_assessment_review" ADD CONSTRAINT "fo_assessment_review_shape" CHECK (
-  char_length(btrim("reviewer")) BETWEEN 1 AND 200 AND ("note" IS NULL OR char_length("note") <= 4000));
+  "reviewer" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("reviewer") <= 200 AND ("note" IS NULL OR char_length("note") <= 4000));
 
--- The creation time is the database's (a door never backdates a run, an override or a review). Only for the real tables.
+-- The time is the database's (a door never backdates a run, an override, a review or an answer; an edited answer gets the
+-- time of its edit, breaker F2). Only for the real tables.
 CREATE FUNCTION fo_assessment_stamp() RETURNS trigger LANGUAGE plpgsql AS $fn$
 BEGIN
-  IF TG_RELID NOT IN ('public.fo_assessment'::regclass, 'public.fo_assessment_override'::regclass, 'public.fo_assessment_review'::regclass) THEN
+  IF TG_RELID NOT IN ('public.fo_assessment'::regclass, 'public.fo_assessment_override'::regclass, 'public.fo_assessment_review'::regclass, 'public.fo_assessment_fact'::regclass) THEN
     RAISE EXCEPTION 'fo_assessment_stamp: fo_assessment''s own trigger only' USING ERRCODE = 'insufficient_privilege';
   END IF;
-  IF TG_TABLE_NAME = 'fo_assessment' THEN NEW."created_at" := clock_timestamp(); ELSE NEW."at" := clock_timestamp(); END IF;
+  IF TG_TABLE_NAME = 'fo_assessment' THEN NEW."created_at" := clock_timestamp();
+  ELSIF TG_TABLE_NAME = 'fo_assessment_fact' THEN NEW."set_at" := clock_timestamp();
+  ELSE NEW."at" := clock_timestamp(); END IF;
   RETURN NEW;
 END $fn$;
 CREATE TRIGGER "fo_assessment_stamp" BEFORE INSERT ON "fo_assessment" FOR EACH ROW EXECUTE FUNCTION fo_assessment_stamp();
 CREATE TRIGGER "fo_assessment_override_stamp" BEFORE INSERT ON "fo_assessment_override" FOR EACH ROW EXECUTE FUNCTION fo_assessment_stamp();
 CREATE TRIGGER "fo_assessment_review_stamp" BEFORE INSERT ON "fo_assessment_review" FOR EACH ROW EXECUTE FUNCTION fo_assessment_stamp();
+CREATE TRIGGER "fo_assessment_fact_stamp" BEFORE INSERT OR UPDATE ON "fo_assessment_fact" FOR EACH ROW EXECUTE FUNCTION fo_assessment_stamp();
 
 -- Insert-only (AG-3-1, BR-10): an assessment is a frozen snapshot; its overrides and reviews are attributed records.
 CREATE FUNCTION fo_assessment_kept() RETURNS trigger LANGUAGE plpgsql AS $fn$
