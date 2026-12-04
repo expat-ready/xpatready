@@ -263,7 +263,7 @@ try {
       let r = refreshed(); await p.locator("[data-tomove-save]").click(); await r;
       recorded4 = await p.locator('[data-tomove-recorded="CAD"]').first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
       await p.waitForTimeout(500);
-      recorded4 = recorded4 && (await row.count()) === 0;
+      recorded4 = recorded4 && (await row.count()) === 0 && batches() === String(Number(nb) + 1);   // exactly one batch (review N2)
       await p.locator('[data-tomove-recorded="CAD"] [data-tomove-undo]').first().click(); await p.locator("[data-undo-reason]").fill(`The bank sent the transfer back (Sample ${run})`);
       r = refreshed(); await p.locator("[data-undo-save]").click(); await r;
       undone4 = await row.waitFor({ timeout: 30_000 }).then(() => true, () => false);
@@ -277,7 +277,7 @@ try {
   ok("R1.58 W4 (FO-7s3b part 2: the To move page): the earned 300.00 line reads \"Move CAD 300.00 from trust to operating\"; \"I moved these\" with today's bank transfer date records one batch and the line leaves the page",
     listed4 && seen4.includes("Move CAD 300.00 from trust to operating") && recorded4, { listed4, seen: seen4.slice(0, 120), recorded4 });
   ok("R1.58 W4 (FO-7s3b part 2): \"Undo this batch…\" with a reason puts the line back on the list (page and database); recorded again, it leaves the list (database and API) and the client's trust balance does not move",
-    back4 && again4 && sql(`select count(*) from money_move_batch where firm_id = '${A}' and undoes_batch_id is not null`) !== "0" && after.status === 200 && !words(after).includes(W) && balance(PA) === b4b,
+    back4 && again4 && sql(`select count(*) from money_move_batch where firm_id = '${A}' and undoes_batch_id in (select batch_id from money_move_line where source_entry_id = '${W}')`) === "1" && after.status === 200 && !words(after).includes(W) && balance(PA) === b4b,
     { back4, again4, open: open(), listed: after.status });
 
   // ------------------------------------------------- W5: a reversal of a hand-recorded payment, below zero, red

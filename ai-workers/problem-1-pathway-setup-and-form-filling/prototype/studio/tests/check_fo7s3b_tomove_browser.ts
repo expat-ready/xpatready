@@ -3,8 +3,9 @@
 // Browsers on an isolated copy, the database read underneath. Each line has a pass and a fail:
 //   T1 the menu shows "To move" to a Billing person (agent/payment:record); a Case Officer has no menu item, the page says
 //      "You don't have access to this page." and the route answers 403;
-//   T2 lines grouped per currency with a total in each direction ("Trust → operating: CAD 960.50"); each line in words with
-//      its invoice number and client ("Move CAD 960.50 from trust to operating — INV-…, Client…"); CAD and USD never summed;
+//   T2 lines grouped per currency with a total in each direction ("Trust → operating: CAD 960.50"); each line in words
+//      ("Move CAD 960.50 from trust to operating") with a link to its invoice and to the client's money, and no read per line
+//      (review I2: no invoice detail read from this page); CAD and USD never summed;
 //   T3 "I moved these" over a CAD line and a USD line with a bank transfer date records one batch per currency, the page
 //      says which batches were recorded, and both lines leave the list; with no date, or a date in the future, nothing is
 //      saved and the page says why in words;
@@ -16,6 +17,11 @@
 //   T7 (P-603) every action on every trust page (an invoice, Money › Trust, a client's Money page, To move): the only ways out
 //      of trust are "Pay from trust…" and "Refund to client…"; the To move page records a bank transfer already made, so it
 //      offers neither and no "Transfer", "Withdraw" or "Move out" button;
+//   T9 (review I1) the date's default: at 21:00 in Toronto (02:00 UTC) it is the person's own day, not the UTC tomorrow;
+//      the latest day offered is the server's (UTC) day;
+//   T10 (review I3) the question's heading follows its words: a cheque not yet cleared, or a reversal that left the client
+//      short ("Check before you record"), never "A cheque…" over a reversal;
+//   T11 (review N3) "All in CAD" over 150 lines makes batches of at most 100 lines (the server's limit);
 //   T8 empty list: "Nothing to move. Lines appear when trust pays an invoice or money reaches the wrong account."; trust not
 //      showing (the read's 404): "This page is not available for your firm." and no trust word;
 //   K  keyboard (Tab to a line's tick, Space ticks it, Tab reaches "I moved these"; the Undo panel's Escape returns focus),
@@ -30,6 +36,7 @@ import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
+import { batchesOf } from "../web/src/modules/client-money/to-move/contract.ts";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4761), process.argv[3] ?? "xr_studio_fo7s3bm"];
@@ -82,7 +89,7 @@ const paidFromTrust = async (who: string, currency: string, unitMinor: number) =
 const dB = await dep(PB, 113000, "CAD", "E_TRANSFER", "b1"), dC = await dep(PC, 50000, "USD", "E_TRANSFER", "c1"), dD = await dep(PD, 50000, "CAD", "E_TRANSFER", "d1"), dU = await dep(PU, 40000, "CAD", "CHEQUE", "u1");
 const LB = await paidFromTrust(PB, "CAD", 96050), LC = await paidFromTrust(PC, "USD", 20000), LD = await paidFromTrust(PD, "CAD", 10000), LU = await paidFromTrust(PU, "CAD", 30000);
 const open = (entry: string) => sql(`select coalesce((select open_minor::text from money_to_move where source_entry_id = '${entry}' and direction = 'TRUST_TO_OPERATING'), '0')`);
-const batchesOf = (entry: string) => sql(`select count(distinct l.batch_id) from money_move_line l where l.source_entry_id = '${entry}'`);
+const movedBatches = (entry: string) => sql(`select count(distinct l.batch_id) from money_move_line l where l.source_entry_id = '${entry}'`);
 const undoneOf = (entry: string) => sql(`select count(*) from money_move_batch b where b.undoes_batch_id in (select l.batch_id from money_move_line l where l.source_entry_id = '${entry}')`);
 const today = new Date().toISOString().slice(0, 10), tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 ok("R1.58 FO-7s3b-2 setup: trust Yes; a Billing person; four invoices paid from trust (Client B CAD 960.50, Client C USD 200.00, Client D CAD 100.00, Client U CAD 300.00 from a cheque), each on the database's To move list",
@@ -92,10 +99,12 @@ ok("R1.58 FO-7s3b-2 setup: trust Yes; a Billing person; four invoices paid from 
 // ------------------------------------------------------------------------------------------------ the browser
 const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
+let detailReads = 0;
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, token);
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
+  p.on("request", (r) => { if (/\/invoices\/[^/]+\/detail/.test(r.url())) detailReads++; });
   return p;
 };
 const toMove = async (p: Page) => { await p.goto(`${BASE}/money/to-move`); await p.locator("[data-tomove], [data-tomove-refused], [data-tomove-off], [data-tomove-error]").first().waitFor({ timeout: 60_000 }); };
@@ -128,8 +137,10 @@ try {
   const totalsCad = await pb.locator('[data-tomove-currency="CAD"] [data-tomove-total]').allInnerTexts(), totalsUsd = await pb.locator('[data-tomove-currency="USD"] [data-tomove-total]').allInnerTexts();
   const cadOwn = Number(sql(`select coalesce(sum(open_minor), 0) from money_to_move where firm_id = '${A}' and currency = 'CAD' and direction = 'TRUST_TO_OPERATING'`));
   const cadWords = `Trust → operating: CAD ${(cadOwn / 100).toLocaleString("en-CA", { minimumFractionDigits: 2 })}`;
-  ok("R1.58 FO-7s3b-2 T2 pass: the line reads \"Move CAD 960.50 from trust to operating — INV-…, Client B…\" and CAD's total is the database's open trust → operating amount",
-    words.includes("Move CAD 960.50 from trust to operating") && words.includes(LB.number) && words.includes(`ClientB${run}`) && totalsCad.some((t) => t.includes(cadWords)), { words, totalsCad, cadWords });
+  const hrefs = await line(pb, LB.entry).locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  ok("R1.58 FO-7s3b-2 T2 pass: the line reads \"Move CAD 960.50 from trust to operating\", links its invoice and the client's money, and CAD's total is the database's open trust → operating amount",
+    words.includes("Move CAD 960.50 from trust to operating") && hrefs.includes(`/money/invoices/${LB.invoice}`) && hrefs.includes(`/money/parties/person/${PB}`) && totalsCad.some((t) => t.includes(cadWords)), { words, hrefs, totalsCad, cadWords });
+  ok("R1.58 FO-7s3b-2 T2 fail (review I2): the page makes no invoice detail read per line (one list read only)", detailReads === 0, { detailReads });
   ok("R1.58 FO-7s3b-2 T2 fail: the USD line sits under USD with its own total, never added to CAD's",
     (await pb.locator(`[data-tomove-currency="USD"] [data-move-line="${LC.entry}"]`).count()) === 1 && (await pb.locator(`[data-tomove-currency="CAD"] [data-move-line="${LC.entry}"]`).count()) === 0
       && totalsUsd.some((t) => /Trust → operating: USD/.test(t)) && !totalsCad.some((t) => /USD/.test(t)), { totalsUsd, totalsCad });
@@ -140,7 +151,7 @@ try {
   await setDate(pb, tomorrow); await moved(pb);
   const future = await pb.locator("[data-tomove-form]").innerText();
   ok("R1.58 FO-7s3b-2 T3 fail: no date, or a date in the future, saves nothing and says why in words",
-    /Enter the date the bank transfer was made/.test(noDate) && /can't be in the future/.test(future) && batchesOf(LB.entry) === "0" && batchesOf(LC.entry) === "0", { noDate: noDate.slice(0, 300), future: future.slice(0, 300) });
+    /Enter the date the bank transfer was made/.test(noDate) && /can't be in the future/.test(future) && movedBatches(LB.entry) === "0" && movedBatches(LC.entry) === "0", { noDate: noDate.slice(0, 300), future: future.slice(0, 300) });
   await setDate(pb, today); const s3 = settled(pb); await moved(pb); await s3;
   await pb.locator("[data-tomove-recorded]").first().waitFor({ timeout: 30_000 });
   const said3 = await pb.locator("[data-tomove-result]").innerText();
@@ -167,12 +178,12 @@ try {
   // ---------------------------------------------------------------------------------------------- T5: moved in another session
   const p5 = await tab(TBILL); await toMove(p5);
   const other = await api(TBILL, "POST", `${M}/trust/to-move/batches`, { currency: "CAD", direction: "TRUST_TO_OPERATING", transferDate: today, lines: [{ sourceEntryId: LD.entry, amountMinor: 10000 }] });
-  const before5 = batchesOf(LD.entry);
+  const before5 = movedBatches(LD.entry);
   await tick(p5, LD.entry); await setDate(p5, today); await moved(p5);
   await p5.locator("[data-tomove-problem]").waitFor({ timeout: 30_000 });   // a timeout fails the walk loudly
   const said5 = await p5.locator("[data-tomove-problem]").innerText().catch(() => "");
   ok("R1.58 FO-7s3b-2 T5 pass: the line moved in another session: the page shows the refusal in the database's words, and no second batch is written",
-    (other.status === 201 || other.status === 200) && before5 === "1" && batchesOf(LD.entry) === "1" && /money rules refused|moved this line|Nothing was saved/i.test(said5), { other: other.status, said5 });
+    (other.status === 201 || other.status === 200) && before5 === "1" && movedBatches(LD.entry) === "1" && /money rules refused|moved this line|Nothing was saved/i.test(said5), { other: other.status, said5 });
   ok("R1.58 FO-7s3b-2 T5 fail: it never says the move was recorded", (await p5.locator('[data-tomove-recorded="CAD"]').count()) === 0);
   await p5.context().close();
 
@@ -181,10 +192,10 @@ try {
   await tick(p6, LU.entry); await setDate(p6, today); await moved(p6);
   await p6.locator("[data-tomove-ask]").waitFor({ timeout: 30_000 });   // a timeout fails the walk loudly
   const ask6 = await p6.locator("[data-tomove-ask]").innerText().catch(() => "");
-  ok("R1.58 FO-7s3b-2 T6 fail: a line paid from a cheque not yet cleared asks \"… Move anyway?\" and nothing is written yet", /not yet cleared/.test(ask6) && /Move anyway\?/.test(ask6) && batchesOf(LU.entry) === "0", { ask6 });
+  ok("R1.58 FO-7s3b-2 T6 fail: a line paid from a cheque not yet cleared asks \"… Move anyway?\" under \"A cheque has not cleared yet\", and nothing is written yet", /^A cheque has not cleared yet/.test(ask6) && /not yet cleared/.test(ask6) && /Move anyway\?/.test(ask6) && movedBatches(LU.entry) === "0", { ask6 });
   const s6 = settled(p6); await p6.locator("[data-tomove-confirm]").click(); await s6;
   await p6.locator('[data-tomove-recorded="CAD"]').waitFor({ timeout: 30_000 });   // a timeout fails the walk loudly
-  ok("R1.58 FO-7s3b-2 T6 pass: \"Move anyway\" records the batch and the line leaves the list", batchesOf(LU.entry) === "1" && open(LU.entry) === "0", { n: batchesOf(LU.entry) });
+  ok("R1.58 FO-7s3b-2 T6 pass: \"Move anyway\" records the batch and the line leaves the list", movedBatches(LU.entry) === "1" && open(LU.entry) === "0", { n: movedBatches(LU.entry) });
   await p6.context().close();
 
   // ---------------------------------------------------------------------------------------------- T7: no third way out (P-603)
@@ -200,6 +211,35 @@ try {
     !outs.length && ways.length >= 1 && ways.every((w) => w === "Pay from trust…" || w === "Refund to client…") && onToMove.includes("I moved these") && !onToMove.some((b) => /from trust|refund/i.test(b)), { outs, ways, onToMove });
   ok("R1.58 FO-7s3b-2 T7 fail: a planted \"Transfer to operating\" or \"Move out of trust\" button is caught by the same scan", OUT.test("Transfer to operating") && OUT.test("Move out of trust"));
   await p7.context().close();
+
+  // ---------------------------------------------------------------------------------------------- T9: the date's default (review I1)
+  const utcDay = new Date().toISOString().slice(0, 10), fixedAt = Date.parse(`${utcDay}T02:00:00Z`);
+  const prev = new Date(Date.parse(`${utcDay}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  const west = await (async () => { const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "America/Toronto", deviceScaleFactor: 1 });
+    await ctx.addInitScript(([t, until]) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: until })); }, [TBILL, Math.max(Date.now(), fixedAt) + 3_600_000] as const);
+    const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message)); return p; })();
+  await west.clock.setFixedTime(new Date(fixedAt));   // 21:00 the evening before in Toronto
+  await toMove(west);
+  const dflt9 = await west.locator("[data-tomove-date]").inputValue(), max9 = await west.locator("[data-tomove-date]").getAttribute("max");
+  ok("R1.58 FO-7s3b-2 T9 fail (review I1): at 21:00 in Toronto (02:00 UTC) the bank transfer date defaults to the person's day, not the UTC tomorrow; the latest day offered is the server's",
+    dflt9 === prev && max9 === utcDay, { dflt9, max9, prev, utcDay });
+  await west.context().close();
+
+  // ---------------------------------------------------------------------------------------------- T10: the question's heading (review I3)
+  const p10 = await tab(TBILL);
+  const shortWords = "CAD 100.00 of this is more than the client's trust money here covers: a reversal left it short. Move anyway?";
+  await p10.route("**/api/front-office/money/trust/to-move/batches", (r) => r.fulfill({ status: 409, contentType: "application/problem+json", body: JSON.stringify({ status: 409, title: "Not possible now", detail: shortWords, code: "UNCLEARED", acknowledge: "unclearedAcknowledged" }) }));
+  await toMove(p10); await tick(p10, LB.entry); await setDate(p10, today); await moved(p10);
+  await p10.locator("[data-tomove-ask]").waitFor({ timeout: 30_000 });
+  const ask10 = await p10.locator("[data-tomove-ask]").innerText();
+  ok("R1.58 FO-7s3b-2 T10 fail (review I3): a reversal's shortfall question is not headed \"A cheque has not cleared yet\"; it reads \"Check before you record\" with the server's words",
+    !/cheque/i.test(ask10) && /^Check before you record/.test(ask10) && ask10.includes(shortWords), { ask10 });
+  await p10.context().close();
+
+  // ---------------------------------------------------------------------------------------------- T11: batches of at most 100 lines (review N3)
+  const many = Array.from({ length: 150 }, (_, i) => ({ sourceEntryId: `e${i}`, kind: "TRUST_APPLIED", direction: "TRUST_TO_OPERATING" as const, currency: "CAD", personId: null, companyId: null, caseId: null, invoiceId: null, openMinor: 100, sourceDate: "2026-12-01T00:00:00Z", over25Days: false }));
+  const split = batchesOf(many).map((b) => b.lines.length);
+  ok("R1.58 FO-7s3b-2 T11 fail (review N3): \"All in CAD\" over 150 lines makes two batches (100 and 50), never one the server refuses", split.join(",") === "100,50", { split });
 
   // ---------------------------------------------------------------------------------------------- T8: empty, and trust not showing
   const p8 = await tab(TBILL);
