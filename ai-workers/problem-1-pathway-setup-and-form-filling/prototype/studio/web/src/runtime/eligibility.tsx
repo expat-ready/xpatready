@@ -19,9 +19,10 @@ import { useFirm } from "./team";
 import { restingOn, restingWords } from "./eligibility-unconfirmed";
 import { CASE_CHECK, CASE_CHECK_SHORT, OUTCOME_WORDS, outcomeWord } from "../../../contracts/case-check-words";
 import { FoldOut } from "@/components/fold-out";
+import { failsWords, PASS_MARK_HOW } from "./eligibility-fails";
 
 type Gate = { key: string; label: string; state: "met" | "not_met" | "not_answered"; facts: string[]; values: Record<string, unknown>; missing: string[]; whenNotMet?: "not_eligible" | "needs_review"; unconfirmed?: string[]; restsOn?: string[] };
-type Result = { programKey: string; programLabel: string; outcome: string; score: number | null; maxScore?: number | null; failedGates: string[]; missingInputs: string[]; reviewGates?: string[]; gates: Gate[]; judgement: string[] };
+type Result = { programKey: string; programLabel: string; outcome: string; score: number | null; maxScore?: number | null; failedGates: string[]; missingInputs: string[]; reviewGates?: string[]; gates: Gate[]; judgement: string[]; belowPassMark?: string[]; scores?: { grid: string; words: string; passMark: number | null }[] };
 type Override = { id: string; programKey: string; fromOutcome: string; label: string; reason: string; by: string; name?: string; duty?: string; at: string; outOfDate?: boolean };
 export type Assessment = {
   id: string; person: string; releaseId: string; packVersion: number; rulesAsOfByProgram: Record<string, string>; disclaimerText: string;
@@ -230,6 +231,7 @@ function Result({ caseId, caseSubject, asked, a, r, runs, open }: { caseId: stri
           <li>Every rule must be met. When a rule that disqualifies is not met, the result is “{OUTCOME_WORDS.NOT_ELIGIBLE}”, even if facts are still missing.</li>
           <li>A fact not answered, or a rule for the representative's review that is not met, gives “{OUTCOME_WORDS.POSSIBLY_ELIGIBLE}”. A rule for the representative's review never gives “{OUTCOME_WORDS.NOT_ELIGIBLE}” on its own.</li>
           <li>When the result rests on answers not yet confirmed, it says so.</li>
+          {r.scores?.some((g) => g.passMark !== null) ? <li data-pass-mark>{PASS_MARK_HOW}</li> : null}
           {r.judgement.length ? <li>The lines under Officer's judgement never change the result.</li> : null}
           <li data-score>{r.score === null || r.score === undefined ? "No points score on this application." : `Score: ${r.score}${r.maxScore ? ` of ${r.maxScore}` : ""}.`}</li>
         </ul>
@@ -241,7 +243,7 @@ function Result({ caseId, caseSubject, asked, a, r, runs, open }: { caseId: stri
           {" "}Confirm {resting.length === 1 ? "it" : "them"} in the Agent view; this line goes once every deciding answer is confirmed.
         </p>
       ) : null}
-      {r.outcome === "NOT_ELIGIBLE" ? <p className="text-sm">Fails: {r.failedGates.map((k) => labels.get(k) ?? k).join("; ")}{r.missingInputs.length ? `; also needs: ${r.missingInputs.map(factWords).join(", ")}` : ""}. The representative reviews this, and IRCC decides.</p> : null}
+      {r.outcome === "NOT_ELIGIBLE" ? <p className="text-sm" data-fails>{failsWords(r, (k) => labels.get(k) ?? k, factWords)}</p> : null}
       {r.reviewGates?.length ? <p className="text-sm">For the representative's review, a rule not met: {r.reviewGates.map((k) => labels.get(k) ?? k).join("; ")}. A rule like this never gives “{OUTCOME_WORDS.NOT_ELIGIBLE}” on its own; the representative reviews it, and IRCC decides.</p> : null}
       {a.overrides.map((x) => <p key={x.id} className="rounded-lg border border-border bg-surface px-3 py-2 text-sm [overflow-wrap:anywhere]"><span className="font-medium">Officer's override: {x.label}</span> — {x.reason} <span className="text-xs text-text-muted">({x.name ?? nameOf(x.by)}, {when(x.at)}; the result above is the rules' own)</span></p>)}
       <div>

@@ -1,10 +1,11 @@
 // AS-1c checks (R1.106; P-577; Lead 17's ruling on AS-1s's Question 1, 4 Dec: "FSW below the 67-point pass mark is Not
-// eligible, done in AS-1c"; IRCC's FSW page, read 4 Dec 2026: "If you score lower than 67 points, you won't qualify for
-// the program"). Part 1, the pass-mark rule of engine/eligibility/scores.ts withScores, each line a pass and a fail, on
+// eligible, done in AS-1c"; IRCC's FSW page, read 4 Dec 2026 through the fetch tool, its wording not yet checked in a
+// browser: product/screens/AS-1c/sources-2026-12-04.md). Part 1, the pass-mark rule of engine/eligibility/scores.ts withScores, each line a pass and a fail, on
 // Sample fixture grids (test values, never IRCC's: the cited Express Entry grids wait on the grid-language question,
 // product/screens/AS-1c/questions.md). Pure: no server, no database, no model call (US$0).
 //   tsx studio/tests/check_as1c_express_entry_cited.ts
 import { assess } from "../engine/eligibility/assess.ts";
+import { failsWords } from "../web/src/runtime/eligibility-fails.ts";
 import type { SnapGrid } from "../engine/score-grids.ts";
 import type { Snapshot } from "../engine/snapshot.ts";
 import { kkey, type Known } from "../engine/resolver.ts";
@@ -82,6 +83,17 @@ const run = (f: Record<string, unknown>, grids: SnapGrid[] = [fixed]) => assess(
   ok("R6 pass: a release with no grid adds neither `scores` nor `belowPassMark` (a result made before AS-1s keeps its bytes)", !("scores" in none) && !("belowPassMark" in none) && none.outcome === "LIKELY_ELIGIBLE");
   const one = JSON.stringify(run({ [A]: 40, [B]: 26, [FUNDS]: true })), two = JSON.stringify(run({ [A]: 40, [B]: 26, [FUNDS]: true }));
   ok("R6 fail: the same inputs twice give byte-equal JSON, and one point more (67) changes the outcome", one === two && JSON.parse(one).outcome !== run({ [A]: 41, [B]: 26, [FUNDS]: true }).outcome);
+}
+
+// ---------------------------------------------------------------- R7. the case check says why (BR-8; review round 1, Important 1)
+{
+  const words = (r: ReturnType<typeof run>) => failsWords(r, (k) => `rule ${k}`, (f) => `fact ${f}`);
+  const below = words(run({ [A]: 40, [B]: 26, [FUNDS]: true }));
+  ok("R7 pass: a Not eligible below the pass mark names the grid with its total and gap on the case check, never an empty \"Fails: .\"",
+    below.startsWith("Fails: AS-1c fixed grid (Sample): 66 of 100; pass mark 67: 1 below the pass mark") && !/Fails: [.;]/.test(below), below);
+  const both = words(run({ [A]: 5, [B]: 5, [FUNDS]: false })), gate = words(run({ [A]: 50, [B]: 50, [FUNDS]: false }));
+  ok("R7 fail: a failed gate is named first and the grid beside it; a gate alone (score above the mark) names no grid",
+    both.startsWith("Fails: rule as1c.funds; AS-1c fixed grid (Sample): 10 of 100") && gate === "Fails: rule as1c.funds. The representative reviews this, and IRCC decides.", { both, gate });
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -145,8 +145,8 @@ type GateOutcome = { outcome: "LIKELY_ELIGIBLE" | "ELIGIBLE_BELOW_CUTOFF" | "POS
 /** The one call assess() makes. A release with no grid adds nothing (a result made before AS-1s keeps its bytes). With
  *  grids: Not eligible stays Not eligible (BR-6); a missing line turns Likely eligible into Possibly eligible and its
  *  facts join the missing inputs (BR-7); a score never makes a failed gate pass (AG-3-11).
- *  AS-1c (Lead 17's ruling on AS-1s's Question 1, 4 Dec; IRCC's FSW page, "If you score lower than 67 points, you won't
- *  qualify for the program"): a FIXED_PASS_MARK grid read in full whose total is below its pass mark gives Not eligible,
+ *  AS-1c (Lead 17's ruling on AS-1s's Question 1, 4 Dec; IRCC's FSW page, read 4 Dec through the fetch tool, wording
+ *  not yet checked in a browser: screens/AS-1c/sources-2026-12-04.md): a FIXED_PASS_MARK grid read in full whose total is below its pass mark gives Not eligible,
  *  the grid named in `belowPassMark` and its gap in the grid's words. The pass mark is a requirement, like a gate; the
  *  fourth outcome stays out while P-236 holds. A grid still waiting for a fact never gives Not eligible (BR-7): its
  *  total is "so far". A DRAW_RANKING grid has no pass mark and never changes the outcome. */

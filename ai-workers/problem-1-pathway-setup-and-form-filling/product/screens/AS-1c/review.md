@@ -1,0 +1,122 @@
+# AS-1c part 1: review round 1 (diff `264e2cac95..82e9e27d12`)
+
+1 Important, 2 Nit, 2 Pre-existing
+
+Reviewer: a fresh reviewer context (did not build this). Scope: only `git diff 264e2cac95..82e9e27d12` (stacked on PR #4747,
+AS-1s, the scoring rules), per root `REVIEW.md`. Not a risky PR (no money, permissions, schema, migration or CI).
+
+## What was run (cloud copy, 4 Dec 2026, head 82e9e27d127d848d43901112a75d8512385e8fc9)
+* `npx tsx tests/check_as1c_express_entry_cited.ts`: 12 passed, 0 failed.
+* `npx tsx tests/check_as1s_scores.ts`: 34 passed, 0 failed.
+* `npx tsx tests/check_as1m_eligibility_move.ts` (the eligibility move): 52/52 passed.
+* `npx tsx tests/check_c69_runs.ts` (the case check's runs): not run here, it needs the Mac's database (psql at
+  `/opt/homebrew/...` refused). It is pure for the outcome lines it holds and none of its snapshots carry a grid, so
+  `withScores` returns early for them (`scores.ts:154`); the builder should still run it on the Mac.
+* Journey test (`.claude/skills/journey-test`): **not scored.** The diff changes no screen and no route, and this copy
+  has no database to start the app; the only user-facing effect is Important 1 below, found by reading the screen
+  file. A journey score belongs to the screen work that shows scores (CS-106c, scores on the case).
+
+## Correctness of the outcome rule (`engine/eligibility/scores.ts:153-160`)
+Checked and holds:
+* Only a grid with `gapToPass > 0` is named; `gapToPass` is non-null only for a FIXED_PASS_MARK grid with a numeric pass
+  mark and no missing line (`scores.ts:131-132`), so an incomplete grid never gives Not eligible (BR-7, missing facts
+  give Possibly eligible) and a DRAW_RANKING grid never does (P-236, no cut-off predicted). "with spouse" cannot tell
+  makes the spouse line missing, so the grid is incomplete: no Not eligible from it either.
+* At exactly the pass mark: `max(0, 67 − 67) = 0`, not below (R1 fail line).
+* A failed gate keeps Not eligible and `failedGates`; the grid is named beside it (R4). Missing gate facts stay in
+  `missingInputs` next to a below-pass-mark verdict, matching P-229 (3) (the founder's "one failed rule gives Not
+  eligible even while facts are missing, and they are listed too") and `FAIL_BEATS_MISSING` (R5).
+* A not-met review gate (P-230 (1), "for the representative's review") plus a total below the pass mark gives Not
+  eligible with the gate still in `reviewGates`: consistent with "a review rule never gives Not eligible *on its own*".
+* Grids for another combination are filtered out (`scores.ts:141`); no grid → no new key (R6), so results made before
+  AS-1s keep their bytes.
+
+## Callers of `assess()`
+* `api/src/assessments.ts:69` stores `results: [result]` in the frozen envelope: the new key is stored as is; old rows
+  are never rewritten. Only releases carrying a pass-mark grid change outcome; none is released in `samples/` today, but
+  `api/src/library-score-grids.ts` can import and release one.
+* `engine/answer-keys.ts:361` (rule-set runs) compares `r.outcome` with a key's expected outcome: a key written before
+  AS-1c on a release with a pass-mark grid would now fail, which is the intended change.
+* `api/src/configurator/eligibility.door.ts:83,93` does not call `withScores` (Pre-existing 1).
+* `web/src/runtime/eligibility.tsx` (the case check screen): Important 1.
+
+## Findings
+
+### Important 1. The case check screen shows "Not eligible" with no reason when the pass mark is the cause
+`web/src/runtime/eligibility.tsx:244` (the screen's `Result` type at `:24` has no `belowPassMark` or `scores`).
+**Bug class:** verdict without its reason (BR-8, "the result in words": reasons name failed gates, the gap to pass or
+the missing facts). This diff adds a way to reach `NOT_ELIGIBLE` with `failedGates` empty. The screen then renders
+"Fails: . The representative reviews this, and IRCC decides." (or "Fails: ; also needs: …"), and the fold-out "How this
+result is worked out" (`:230-234`) still says only a disqualifying rule gives that result and "No points score on this
+application". The audit line (`assessments.ts:85`) is fine (outcome word only). Reachable on any release that carries
+an imported FIXED_PASS_MARK grid.
+**Fix:** in `eligibility.tsx`, when `belowPassMark` is non-empty, name each grid in the Not eligible line with its
+`scores[].words` (e.g. "Below the pass mark: FSW selection factors: 57 of 100; pass mark 67: 10 below the pass
+mark"), and add one bullet to "How this result is worked out" ("A points total below a grid's pass mark gives Does not
+qualify"). Prove it with a line in an existing pure or acceptance check (a release with a pass-mark grid below the mark
+shows the grid's words, never an empty "Fails:"). The full score table stays CS-106c's; this is only the reason line the
+outcome change needs. (Alternative if the Lead prefers: hold the outcome change until CS-106c ships the line, and say so
+in the PR; then this is resolved with that one-line reason.)
+
+### Nit 1. The pass-mark rule ignores `failBeatsMissing`
+`engine/eligibility/scores.ts:158`, `assess.ts:96`. **Bug class:** switch partly honoured. `assess(..., failBeatsMissing
+= false)` (the team's AG-3-13 reading: Not eligible only when every gate input is present) still gives Not eligible from
+a pass mark while gate facts are missing. No production caller passes `false` (only `tests/check_c69_runs.ts`), so it
+does not block. **Fix:** pass the flag to `withScores` and apply it the way `outcomeOf` does (`assess.ts:85`), or say in
+the doc comment that the pass mark always beats missing gate facts.
+
+### Nit 2. The IRCC sentence is shown as a word-for-word quote in code while the sources file says the tool condenses
+`engine/eligibility/scores.ts:148-149`, `tests/check_as1c_express_entry_cited.ts:2-3`. **Bug class:** quote not
+verified (AGENTS rule 4, P-170: values cited with page, quote and date). The sources file is honest that row labels are
+condensed; these short sentences are probably verbatim, but they are not yet browser-checked. Nothing numeric rests on
+them (the fixtures' 67 is labelled a test number), so it does not block. **Fix:** add "(read through the fetch tool, 4
+Dec; browser check pending, questions.md Q2)" after the quote, or drop the quote and cite Lead 17's ruling plus the
+sources file section.
+
+### Pre-existing 1. The port adapter and `assess()` disagree on the outcome for a release with grids
+`api/src/configurator/eligibility.door.ts:83,93` takes the outcome from the gates alone and answers `scores: []`. Since
+AS-1s, a missing grid line already differed (Possibly vs Likely); after this diff the gap widens (Likely through the
+door, Not eligible on the case). Already named in `questions.md` Question 4; it needs its row (AS-1x or a one-file part).
+
+### Pre-existing 2. A run is never marked out of date when a grid fact changes
+`engine/eligibility/assess.ts:103-107` (`inputsOf` reads `gateFacts` only), used by `api/src/assessments.ts:83`. **Bug
+class:** stale verdict not flagged (BR-13, "out of date when a fact it read changes"). A stored run's outcome now rests
+on grid facts (since AS-1s for Possibly, since this diff for Not eligible), but changing a language score or the age
+does not flag the run. Not caused by this diff; log for CS-106c (it stores and returns `scores[]` on the case).
+
+## Sources and questions (`screens/AS-1c/sources-2026-12-04.md`, `questions.md`)
+* Honest: the file says every value stays Sample until a browser read, no grid or value is committed, and the fixtures
+  in the test are labelled Sample. No value is presented as cited.
+* Spot-checked against my own knowledge of the IRCC tables (not a citation): FSW age, experience, language and
+  adaptability points; CRS age, education, first and second language, spouse factors, skill transferability and
+  additional points; the IELTS to CLB rows: all match. The 3 Nov 2026 "Labour Market Integration factor" and the
+  high-wage tables are after what I know and could not be checked; their arithmetic is consistent (100+140+150+140 = 530;
+  110+150+160+150 = 570).
+* The questions are well founded: the shared caps, the "with spouse" input and the 5-fact skill-transferability bands
+  cannot be written in the grid language as `library-score-grids.ts` validates it today.
+
+## Questions (left-out work, REVIEW.md §1, P-582)
+1. AS-1c's "Done when" lines are not met by this part (cited grids and gates, three hand-computed profiles, a profile
+   missing education → Possibly, `listAssessable()`, stable content hash). The PR should say it is part 1 and the row
+   stays open; the Lead decides on AS-1x (questions.md Q1) before part 2.
+2. The browser read of the three IRCC pages (questions.md Q2, Q3) needs an owner and a row.
+3. The test file is named `..._cited.ts` but holds no cited value yet; fine as part 1 if part 2 adds the citation
+   checks to the same file, as the row says.
+
+## Test quality
+Each rule has a pass and a fail line; R1, R2 fail, R3 fail, R4 fail and R6 fail would fail without the change (old
+code gave Likely or Possibly). R5 shows P-229 (3) with the default flag. Missing: the review-gate case (P-230 (1)) and
+the flag-off case (Nit 1); neither blocks.
+
+## Verdict
+Fix Important 1 (or resolve it with the Lead's one-line reason to hold the outcome change until CS-106c); the Nits are
+optional.
+
+Verdict: Changes 82e9e27d127d848d43901112a75d8512385e8fc9
+
+## Builder's answers (round 1 → round 2)
+* Important 1: fixed. The "Fails" line moved to a pure helper, `web/src/runtime/eligibility-fails.ts` `failsWords`. It names each grid in `belowPassMark` with its own words (total, pass mark, gap), after any failed gate. "How this result is worked out" gains one line when the release has a pass-mark grid (`PASS_MARK_HOW`). Fail test: check_as1c R7 (pass and fail).
+* Nit 1 (`failBeatsMissing=false` ignored by the pass-mark rule): kept. A grid gives Not eligible only when every one of its lines is read, so its own facts are never missing. The founder's P-229 (3) holds for gates, and the only caller passing false is none in production. Noted for AS-1x.
+* Nit 2 (the IRCC sentence shown as word for word): fixed. `scores.ts` and the check's header now say it was read through the fetch tool, wording not yet checked in a browser.
+* Pre-existing 1 and 2: questions.md Q4 (the door) and the AS-1x follow-up (`inputsOf` reading score facts).
+* Questions 1-3: the PR body says "part 1" and lists the row's Done-when lines still owed. The browser read is questions.md Q2, for the Lead to assign. The `_cited.ts` file is the row's named test file; its cited sections come with the grids.
