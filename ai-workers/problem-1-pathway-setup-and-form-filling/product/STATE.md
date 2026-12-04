@@ -2,7 +2,7 @@
 
 current_lead: local_803ca5ba-3cfa-4627-b40a-86644cd36501 Lead 13 · 4 Dec 06:4x IST (took over from Lead 12 local_527ceceb, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 07:50 IST: Lead 13 check (#4864/#4855 in queue; #4841 resolving a one-file conflict; #4768 Lead read sent; 10:31 re-runs). Works 76/110.
+updated: 2026-12-04 08:16 IST: Lead 13 check (#4864 merged; #4855 in batch #4871; #4768 and #3636 re-read at new heads; #4841 conflict resolved; 10:31 re-runs). Works 76/110.
 
 
 ## Earlier hand-overs
