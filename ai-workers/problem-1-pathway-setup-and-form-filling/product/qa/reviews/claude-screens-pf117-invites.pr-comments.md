@@ -25,3 +25,12 @@ Round 2 answers (`screens/PF-117/review-r2.md`: every round-1 Important fixed at
 * I4: the reviewer accepts the reason; it stays Question 3.
 
 Question for the tech lead: round 2 was the last round, so this needs your `Lead allows round 3:` line (or a fresh reviewer's whole-head review). The open item is the one-line trigger fix above with its tests (`check_pf117_invites.ts` 38/0).
+
+Reviewer: Changes b22cd1ccb3dd36020b4fa8a063e33511cdf1aad9
+Round-3 answers (Lead allows round 3, Lead 18 on #4951; screens/PF-117/review-r3.md, diff-only from 03124c74), fixed in b796a7da57, check_pf117_invites 38/0:
+* I1 (the r2-I1 pass case passed on round 2's trigger): the fake clock moves 1 s before the second accept (the reviewer's one line) and again before the parallel pair. Mutation: round 2's trigger rule back → 37/1, the case reads [200,500,[500,500],…].
+* N1: the lock-wait probe counts only advisory locks in this database on hashtext('plat_system_staff_access') (the cluster is shared with other copies).
+* N2: "never cleared" now also runs on the open invite. Mutation: the rule removed (line 86 → OR FALSE) → 37/1.
+* Lead 18's answers taken as given, no code change: Q1 keep the Sample reading (a cancelled invite reads Setup incomplete) until the screens part; Q2 the local stand-in signs an invited person in by email alone until part 2; Q3 (I4) the reviewer's acceptance stands, an Owner adds the Sample domain on PF-115's route.
+
+Hand-over: state: PF-117 part 1 at b796a7da57; round 3 (the last allowed) said Changes on one test-only Important, now fixed with both mutations failing as they should; trigger and code unchanged since round 3. Next step: a fresh reviewer's whole-head review (REVIEW.md §6), posted as `Fresh reviewer: <verdict> b796a7da5780b2c58e6245fcad595f2ba456401b`, or the tech lead's ruling; on Approve, the label. Head: b796a7da5780b2c58e6245fcad595f2ba456401b.
