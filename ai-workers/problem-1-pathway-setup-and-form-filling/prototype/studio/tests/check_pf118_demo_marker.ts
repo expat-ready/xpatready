@@ -152,6 +152,17 @@ try {
   try { sql(`update platform_subscription set plan_id = '${PAID}' where firm_id = '${A}'`); } catch (e) { subRefused = String((e as { stderr?: string }).stderr ?? e); }
   ok("PF-118 fail: every other path (a booking's renewal apply, a direct write) is refused by the database (trigger platform_subscription_demo_paid); the plan is unchanged",
     /platform_subscription_demo_paid/.test(subRefused) && sql(`select plan_id from platform_subscription where firm_id = '${A}'`) === FREE, subRefused.slice(0, 200));
+  // Review I3: the real paths, not a superuser write: PF-15b's booking (a raise from $0 applies at once) and the app's role
+  // writing its own firm's subscription in the firm's session.
+  const { PlanBookings } = await import("../api/src/platform/entitlements/plan-booking.ts");
+  const bookings = new PlanBookings({ db: app.get(Db) as never, now: () => clock.now(), files: { usedBytes: async () => 0 }, cases: () => ({ activeCounts: async () => ({ individual: 0, corporate: 0 }) }) } as never);
+  const booked = await withFirm(A, () => bookings.book(A, "team", `staff:pf118-owner`)).then(() => "booked", (e) => `${String((e as Error)?.message ?? e)} ${JSON.stringify((e as { getResponse?: () => unknown }).getResponse?.() ?? "")}`);
+  ok("PF-118 fail (review I3): PF-15b's booking cannot carry a marked $0 firm to a paid plan (a raise is never booked: 409 PLAN_RAISE_NOT_BOOKED); the plan is unchanged",
+    /PLAN_RAISE_NOT_BOOKED|platform_subscription_demo_paid/.test(booked) && sql(`select plan_id from platform_subscription where firm_id = '${A}'`) === FREE, booked.slice(0, 300));
+  let asAppErr = "";
+  try { sql(`begin; set local role xr_app; select set_config('app.firm_id', '${A}', true); update platform_subscription set plan_id = '${PAID}' where firm_id = '${A}'; commit`); } catch (e) { asAppErr = String((e as { stderr?: unknown }).stderr ?? e); }
+  ok("PF-118 fail (review I3): the app's role, in the firm's own session, cannot move a marked firm to a paid plan (the definer trigger sees the marker)",
+    /platform_subscription_demo_paid/.test(asAppErr) && sql(`select plan_id from platform_subscription where firm_id = '${A}'`) === FREE, asAppErr.slice(0, 200));
   sql(`update platform_subscription set plan_id = '${FREE}' where firm_id = '${A}'`);
   ok("PF-118 pass: a marked firm may still move between $0 plans (the trigger lets a free plan through)", sql(`select plan_id from platform_subscription where firm_id = '${A}'`) === FREE);
 

@@ -1,0 +1,14 @@
+Reviewer: Block 098ab7cef1a1ca9f6594304f086e5a70ed3b05c4
+
+Round 1 answers (review `screens/PF-118/review.md`: Changes; breaker `screens/PF-118/break-report.md`: Block). Fixed in 12f85c5615 and the next commit unless a reason is given:
+* Breaker B1 / review I1 (trigger functions not run as xr_wall_reader; check_pf12_walls 109/1): fixed in 12f85c5615. The three trigger functions are SECURITY DEFINER, owned by xr_wall_reader, search_path pinned, inside the CREATE hand-over (as FO-14's). `check_pf12_walls.ts` 110/0.
+* Breaker M1 / review I2 (a marker set during a PF-16 "now" change: Stripe charges, then our write is refused): fixed. Setting the marker takes PF-16's `plan-change:<firm>` try-lock (409 PLAN_CHANGE_IN_PROGRESS while a change is in flight); a change that starts after the marker reads it under that lock (409 DEMO_FIRM before billing). Fail case with the lock held.
+* Breaker M2 / review I2 (an uncommitted paid-plan write and a marker both commit): fixed. The marker reads the firm's subscription FOR SHARE (in code and in the trigger), so it waits for the write and then refuses in words. Two-session fail case.
+* Review I3 (the "every other path" check was a superuser UPDATE): fixed. Now through PF-15b's `PlanBookings.book()` (from $0 any paid plan is a raise: 409 PLAN_RAISE_NOT_BOOKED, plan unchanged) and as `xr_app` in the firm's own session (refused by the definer trigger).
+* Breaker m1 (raising the Internal plan's price): fixed, trigger `platform_plan_demo_kept_free`, with a fail case.
+* Breaker m2 (empty prices with a Stripe price counted as Internal): fixed, Internal now also needs no Stripe price (code and database), with a fail case.
+* Breaker n1 (no step-up): not changed, reason: as PF-27's lock and unlock routes, which this follows; a written reason is required.
+* Breaker n2 (rollback deletes every system/firm:edit grant): not changed, reason: this migration introduces the key; a later item seeding it rolls back after this one.
+* Review N1 (placeholders): filled.
+* Review N2 (FirmHealth.demo has no test): not changed, reason: the console's firm list needs PF-17's whole console app in the test; the flag is one read of the marker, checked by hand by the reviewer. Part 2 (the Business page) tests it on screen.
+* Review P1 (graph.mjs misses template-string routes): pre-existing tool limit.
