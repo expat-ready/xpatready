@@ -178,7 +178,7 @@ export class Assessments {
     const p = await this.person(ctx, personId);
     const seen = new Set<string>();
     for (const [i, f] of body.facts.entries()) {
-      if (!FACT_KEY.test(f.key) || f.key.length > 120) bad("A fact key is the canonical answer key (lower case, dotted), at most 120 characters.", `facts.${i}.key`);
+      if (!FACT_KEY.test(f.key) || f.key.length > 120) bad("A fact key is an answer key (lower case, dotted), at most 120 characters.", `facts.${i}.key`);
       if (seen.has(`${f.role}|${f.key}`)) bad("Each fact once per role.", `facts.${i}.key`);
       seen.add(`${f.role}|${f.key}`);
       if (present(f.value) && Buffer.byteLength(JSON.stringify(f.value) ?? "", "utf8") > 20000) bad("A fact's value is at most 20,000 bytes.", `facts.${i}.value`);
