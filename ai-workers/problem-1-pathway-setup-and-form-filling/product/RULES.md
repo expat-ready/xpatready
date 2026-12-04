@@ -1,4 +1,4 @@
-# Rule register (as of **P-902**, 4 Dec 09:3x IST; earlier: `history/RULES-2026-12-04-0930-lead14.md`)
+# Rule register (as of **P-903**, 4 Dec 09:3x IST; earlier: `history/RULES-2026-12-04-0930-lead14.md`)
 
 One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each field and ID form means, word for word: `rules/register-legend.md`.
 
@@ -115,7 +115,7 @@ One line per rule: `ID | rule | enforced by | as of` (P-611, P-615); what each f
 |---|---|---|---|
 | IDX-32 | P-887 to P-891 (desk inbox, standby hand-over, R1.54 fake signer, AWS-address staging, R1.1 CloudFront): `rules/tech-lead.md`. | prose | 2 Dec |
 | IDX-33 | P-892 to P-898: `rules/tech-lead.md` › IDX-33. | prose | 3 Dec |
-| IDX-34 | P-899 to P-902: `rules/tech-lead.md` › IDX-34. | prose | 4 Dec |
+| IDX-34 | P-899 to P-903: `rules/tech-lead.md` › IDX-34. | prose | 4 Dec |
 | P-478 | Every report opens with "Needs you" then "Decide when you can"; every founder action is also a card; any spend is red with US$. | prose | P-612 |
 | P-591 | One cockpit from script data, refreshed each check; full row `rules/tech-lead.md`. | script: cockpit-data.py; CI: cockpit-tests.yml (part: data) | 14 Nov |
 | P-486 | Word for word in `rules/tech-lead.md` › P-486 line (moved 29 Nov, size wall). | prose | 11 Nov |
