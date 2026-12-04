@@ -93,3 +93,30 @@ Reviewer, 4 Dec 2026. I read only `git diff 135a4fd..7cdba8c7c4002f936bacf6b7600
 Nothing new in the diff.
 
 Verdict: Approve 7cdba8c7c4002f936bacf6b76001b702ddd158c7
+
+## Round 3 (merge of origin/main only, P-277)
+
+Reviewer, 4 Dec 2026. Head `8f1077f89401e2854261504d464b3eef56926f17` merges origin/main (`8bfbfcf94d`, the current origin/main) into `9b5f02fd6b`. Diff only: nothing outside the merge was reviewed.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+### What changed since the approved code
+* `git diff 7cdba8c..9b5f02fd6b`: records only (the PR body, the PR-comment lines, this review). No code.
+* `git diff 9b5f02fd6b HEAD` on the PR's 11 files (`deploy/cdk/lib/{checks,estate,malware-scan,service-checks}.ts`, `deploy/cdk/test/{backup,edge,malware-scan}.test.ts`, the PR body, the comment lines, the break report, this review): empty. The merge changed none of the PR's files.
+* Main's incoming changes (211 files) include nothing under `deploy/cdk/`. Under `deploy/`, only `RUNBOOK-secrets.md` changed: prose about PF-8s and the sealed-store report, plus backlog-style rows that name PF-F3g. These do not conflict with the PR's code. The new `.github/workflows/walks-stripe.yml` is limited to journey and Stripe paths, so it does not touch the CDK.
+* One new link: main's `tests/check_pf8s_sealed_stores.ts` (PF-8s, the sealed-store tripwire) reads `deploy/cdk/lib/service.ts` as text. The PR does not change `service.ts`, so the PR's CDK changes cannot affect that check. The suite selector still picks it up through the import graph.
+
+### What was run (isolated worktree at the head)
+* `npm test` in deploy/cdk: 199 pass, 0 fail (same as round 2).
+* `npm run synth`: exit 0.
+* `run-suites.sh --changed origin/main..HEAD`: I could not re-run it. The scratch worktree has no demo database, and start.sh would bring up :4400, which a reviewer must not use. So the script stopped with exit 2 before any suite ran ("the demo database is not running"). That is an environment limit, not a finding. It chose the same 7 suites as the lane's run. The lane's log for commit 8f1077f894 shows:
+  * `check_pf8s_sealed_stores.ts` 39 passed, 0 failed;
+  * check_engine, check_w1_start_setup, check_w1_structure, check_dv_backbone_browser and check_case_engine PASS;
+  * check_screen01_api quarantined (P-205).
+
+  CI's run on the PR is the authority for this check.
+
+### Earlier findings
+Round-2 Approve stands. The round-1 findings 1-4 stay fixed: none of their lines changed.
+
+Verdict: Approve 8f1077f89401e2854261504d464b3eef56926f17
