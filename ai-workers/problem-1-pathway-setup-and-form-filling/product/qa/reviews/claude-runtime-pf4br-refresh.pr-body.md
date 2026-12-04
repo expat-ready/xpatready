@@ -44,8 +44,8 @@ Mutation (run here): with the idle check removed (`now - k.l > IDLE_MS`), 6 line
 
 ## Checks
 - `tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts`: **76 passed, 0 failed** (54 at round 1, 72 at round 2).
-- `run-suites.sh --changed origin/main..HEAD`: see the comment lines file (results added when the run ends).
-- `typecheck.mjs`: no new error after the fix (the one new error, TS18048 in the new test, was fixed).
+- `run-suites.sh --changed origin/main..HEAD` chose 748 suites (every browser suite, through the shared `port.ts` and `eslint-suppressions.json`). It was stopped at this session's 30-minute background limit while still planning, so CI's run is the full record. Run directly on 7da0b446be instead, each with exit 0: check_pf4br_refresh 76/76, check_pf4bs_sign_in 96/96, check_pf4bs_callback 34/34, check_pf4bc_cognito_admin 58/58, check_pf4b_session_reads 55/55, check_pf4_identity 120/120 (part B on its isolated copy, `isolated.sh pf4 4541`), check_pf12_walls 110/110, check_bypass_uses 52/52.
+- `typecheck.mjs` on 7da0b446be: PASS, no new type errors (api has 15 known errors and none fixed; web has 0).
 - eslint on the eight files: clean.
 
 ## Review (P-303)
