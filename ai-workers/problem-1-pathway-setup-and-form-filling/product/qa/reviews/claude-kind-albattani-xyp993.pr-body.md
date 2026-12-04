@@ -13,12 +13,12 @@ Title: runtime: R1.3 CS-W3 parts 2 + 3 — the case areas proven with the walls 
 
 **Plan.** (1) DW5 per area plus the census split; (2) the queue, the Sample case and the reset per firm, with DW6 and DW7; (3) W1, the whole journey for both Sample firms side by side; (4) the suites of the touched files, then the reviewer and the breaker.
 
-**Checks and results (head 26beab4da, isolated copy rt_csw3 :4496, started with `PLATFORM_IDENTITY=local`):**
+**Checks and results (code head 26beab4da, test head f54d72c35, isolated copy rt_csw3 :4496, started with `PLATFORM_IDENTITY=local`):**
 * `tsx studio/tests/check_csw3_firm_scope.ts 4496 xr_studio_rt_csw3`: **69/70, exit 1.** Every DW5, DW6 and DW7 case passes, as do all 5 census cases and all 48 of part 1's cases.
   * **W1 fails** on one step: the linked person's answer. Every other step passes for both firms: open, add person, answer, link, session, readiness, sign-in, close (CLOSED|WITHDRAWN).
   * The cause is in the test: it picked a question asked once for the application (`engine/field-scope.ts` "filing"). Earlier runs picked an officer-only fact (403). This is the 3rd failed try on W1, so the lane stopped here (stop rule). Hand-over below.
 * `tools/typecheck.mjs`: PASS (no new type errors, 15 known). `graph.mjs --check`: G1 0, G2 0. `count-any.mjs --against origin/main`: 413 (no rise).
-* Suites of the touched files: `run-suites.sh --only "check_d1_reset_to_six check_csw1_firm_id check_c10_1_configured check_bk12_sample_case check_c72_imm5257_fill check_pf12_walls check_csw2_cases"`: results in the comments file when they finish. `--changed` selects ALL (demo.ts is shared); the PR's ci runs the rest.
+* Suites of the touched files: `run-suites.sh --only` on f54d72c35, **exit 0**: check_bk12_sample_case 34/34, check_c10_1_configured 48/48, check_c72_imm5257_fill 57/57, check_csw1_firm_id 47/47, check_csw2_cases 21/21, check_d1_reset_to_six 25/25, check_pf12_walls 110/110. `--changed` selects ALL (demo.ts is shared); the PR's ci runs the rest.
 * Reviewer and breaker: **not run yet** (the stop rule came first).
 
 **Before and after:** nothing visible. On a walled copy the reset now empties the Sample cases instead of answering 500.
@@ -47,7 +47,7 @@ Title: runtime: R1.3 CS-W3 parts 2 + 3 — the case areas proven with the walls 
    * (c) `case-count`, `routes-data`, `sample-validated`: shared with platform or job code. To check one by one.
 2. **Question for the tech lead: tools that call `new Db()`** (7 files in `tools/`). The brief asked for a firm argument. These tools run on PF-12's declared direct mode, which uses the bypass role and writes one log line. Recommend: leave them as they are, and name it in CS-W4.
 
-**Hand-over:** state: parts 2 and 3 are built on `claude/kind-albattani-xyp993`, head 26beab4da19bf3252ec75e734c736af73b07b786. check_csw3_firm_scope passes 69/70; only W1's link-answer step fails (a test input). Next step: in `journeyW1`, pick the first `person.*` fact the link questionnaire offers (not a filing-scope one), re-run on a fresh copy with `PLATFORM_IDENTITY=local`, then the reviewer and breaker. No PR is open yet (cloud lanes cannot use GraphQL); the PR opener bot opens it from this file.
+**Hand-over:** state: parts 2 and 3 are built on `claude/kind-albattani-xyp993`, head f54d72c35d32f34e44d9659b79abec017d6c327d (code from 26beab4da). check_csw3_firm_scope passes 69/70; only W1's link-answer step fails (a test input). Next step: in `journeyW1`, pick the first `person.*` fact the link questionnaire offers (not a filing-scope one), re-run on a fresh copy with `PLATFORM_IDENTITY=local`, then the reviewer and breaker. No PR is open yet (cloud lanes cannot use GraphQL); the PR opener bot opens it from this file.
 
 Duplicate check: searched BACKLOG*.md (CS-W3 and its parts), history/BACKLOG-done-*.md, main's code (`withFirm` in fill-case.ts, demo.ts, sample-case.ts: none), qa/BUGS.md and the census. Lead 17 did the duplicate check for this lane (plan-even-108 lane 7); open PRs were not listed (no gh api from this lane). No overlap with the CS-W2 lane: no schema, migration or CS-W2 file is touched.
 
