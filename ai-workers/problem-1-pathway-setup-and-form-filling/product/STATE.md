@@ -2,7 +2,7 @@
 
 current_lead: local_492e9196-6cfa-4b97-9aa1-91ec8e505bad Lead 21 · 5 Dec 00:23 IST (took over from Lead 20 local_9671988b on a 39-min gap, no answer to the 00:03 alert, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 22:0x IST: Lead 19 → Lead 20 hand-over (P-446).
+updated: 2026-12-05 00:54 IST: Lead 20 → Lead 21 gap take-over (P-446).
 
 
 ## Earlier hand-overs
