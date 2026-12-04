@@ -13,6 +13,16 @@
 //       currency and the database's sums, and the two currencies are never added; fail: a wrong figure is caught;
 //   DW9 (C5) the Billing person opens Client H (not theirs to see) and gets "Client not found" with no figure;
 //   K keyboard, axe-core 0 serious (WCAG 2.2 A/AA) on both pages, 375/1024/1440 px no sideways scroll.
+// Part 3 (AG-6-68 r3, r4, r10; P-603, P-900, P-901): Pay from trust with another payer's money, on an invoice to Client P
+// on Client C's case, where only Client C holds money:
+//   R4a another payer's money is taken only after the explicit pick and a reason: nothing is chosen for the person, Pay
+//       with no choice and the pick with no reason are refused in words with nothing written; then the pick pays, recorded
+//       on Client C's ledger with who and why, and the panel says "Paid from trust: CAD X · Balance due: CAD Y" (r10);
+//   R4b a different currency is refused: the USD invoice on the same case offers no Pay from trust and lists no other
+//       payer, and the route refuses a pick of Client C's (CAD) money with "Only USD 0.00 is available."; fail: the CAD
+//       invoice on that case does offer it;
+//   R4c over the available amount: while the panel is open another person takes CAD 100.00 of Client C's money; Pay then
+//       reads "Only CAD 400.00 is available." with nothing written, and the lower amount pays.
 // Sample firm and Sample figures only; re-runnable (each run makes its own clients; trust is set Unanswered for DW8 and the firm's answer put back). US$0, no model call; live AI off.
 // Screenshots (deviceScaleFactor 1) in product/screens/fo-7s-money/build/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo7s3b 4753 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s3b_ledger_browser.ts 4753 xr_studio_fo7s3b
@@ -23,7 +33,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
-import { heldWords, SHORTFALL_LABEL } from "../web/src/modules/client-money/trust/contract.ts";
+import { heldWords, paidWords, SHORTFALL_LABEL } from "../web/src/modules/client-money/trust/contract.ts";
 import { money } from "../web/src/modules/client-money/invoices/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
@@ -213,6 +223,86 @@ try {
       && (await isRed(mShort.locator(".text-text-danger").first())) && JSON.stringify(mHeld) === JSON.stringify(["Trust held: CAD 300.00 (CAD 500.00 before a case)"]), { mHeld, short: await mShort.allInnerTexts() });
   const negM = await p.evaluate(NEGATIVES) as Neg[];
   ok("FO-7s3b break M1 fail: every negative figure on Client M's page is red and labelled (the case is never counted as holding money)", negM.length > 0 && negM.every((n) => n.red && n.labelled) && !mHeld.some((h) => /1 case/.test(h)), negM);
+
+  // ---------------------------------------------------------------------------------------------- R4: another payer's money (part 3)
+  // Client C opens a case and holds CAD 500.00 on it; Client P (who holds nothing) is billed CAD 800.00 and USD 100.00 on
+  // that case (the case as "Bill this" sets it, as the pay check does: the draft route takes no case).
+  const openedC = await call("POST", "/runtime/cases", { combinationId: sql(`select id from combination where combination_key = 'vv.single'`), reference: `S3B-${run}-C`, clientActor: "user-P", principal: { displayName: `ClientC${run} Sample` }, representative: "user-R", caseOfficers: ["user-O"] }, "user-O");
+  const CASEC = (openedC.body as { id?: string } | null)?.id ?? "";
+  const PC = CASEC ? sql(`select coalesce((select c.fo_person_id::text from runtime_case k join case_client c on c.id = k.client_id and c.firm_id = k.firm_id where k.id = '${CASEC}'), '')`) : "", PP = person("P");
+  for (const w of [PC, PP]) { prospect(w, "user-T"); prospect(w, "user-R"); }
+  const dc = await api(TOWNER, "POST", `${M}/trust/deposits`, { personId: PC, caseId: CASEC, amountMinor: 50000, currency: "CAD", method: "E_TRANSFER", reference: `S3B-${run}-c1`, idempotencyKey: `s3b-${run}-c1` });
+  const billP = async (currency: string, unitMinor: number) => {
+    const d = await api(TOWNER, "POST", `${M}/invoices`, { personId: PP, currency });
+    await api(TOWNER, "POST", `${M}/invoices/${d.body?.id}/lines`, { kind: "FEE", description: "Professional fee (Sample)", unitMinor, ratePpm: 0 });
+    sql(`set session_replication_role = replica; update money_invoice set case_id = '${CASEC}' where id = '${d.body?.id}'`);
+    return (await api(TOWNER, "POST", `${M}/invoices/${d.body?.id}/issue`)).status === 200 ? d.body?.id as string : "";
+  };
+  const INVP = await billP("CAD", 80000), INVPU = await billP("USD", 10000);
+  const detP = await api(TBILL, "GET", `${M}/invoices/${INVP}/detail`), CLABEL: string = detP.body?.caseLabel ?? "";
+  const nameC = `ClientC${run} Sample`;
+  const outOf = (inv: string) => sql(`select count(*) || ' ' || coalesce(sum(-amount_minor), 0) from money_trust_entry where invoice_id = '${inv}' and kind = 'WITHDRAWAL_TO_INVOICE'`);
+  ok("FO-7s3b part 3 setup: Client C's case holds CAD 500.00 of Client C's; Client P holds nothing and has a CAD 800.00 and a USD 100.00 invoice on that case",
+    !!CASEC && !!PC && dc.status === 201 && !!INVP && !!INVPU && !!CLABEL && detP.body?.trustAvailableMinor === 0, { openedC: openedC.status, dc: [dc.status, dc.body?.detail], INVP, INVPU, CLABEL, own: detP.body?.trustAvailableMinor });
+  ok("FO-7s3b part 3 R4 pass: the CAD invoice's read lists Client C's CAD 500.00 on the case as another payer, and offers Pay from trust",
+    JSON.stringify((detP.body?.trustOthers ?? []).map((o: { personId: string; availableMinor: number }) => [o.personId, o.availableMinor])) === JSON.stringify([[PC, 50000]]) && (detP.body?.allowedActions ?? []).includes("PAY_FROM_TRUST"), detP.body?.trustOthers);
+
+  // R4a: only after the explicit pick
+  const pp = await tab(TBILL);
+  const invoicePage = async (q: Page, id: string) => { await q.goto(`${BASE}/money/invoices/${id}`); await q.locator("[data-invoice-number], [data-invoice-missing], [data-invoice-error]").first().waitFor({ timeout: 60_000 }); };
+  await invoicePage(pp, INVP);
+  const payTrust = pp.locator('[data-action="PAY_FROM_TRUST"]');
+  await reach(pp, payTrust); await pp.keyboard.press("Enter"); await pp.locator("[data-pay-trust-facts]").waitFor({ timeout: 30_000 });
+  const pickBox = pp.locator(`[data-pay-trust-pick="${nameC}"]`);
+  const chosen = await pp.locator('input[name="pay-trust-source"]:checked').count(), own = pp.locator("[data-pay-trust-own]");
+  ok("FO-7s3b part 3 R4a fail: nothing is chosen for the person: no source is ticked, Client P's own money is off (none held) and the amount is empty",
+    chosen === 0 && (await own.isDisabled()) && (await pp.locator("[data-pay-trust-amount]").inputValue()) === "" && (await pickBox.count()) === 1, { chosen });
+  await pp.locator("[data-pay-trust-save]").click();
+  await pp.locator("[data-pay-trust-problem]").waitFor({ timeout: 10_000 });
+  ok("FO-7s3b part 3 R4a fail: Pay with no choice reads \"Choose whose money pays this invoice.\" and nothing is written",
+    (await pp.locator("[data-pay-trust-problem]").innerText()).trim() === "Choose whose money pays this invoice." && outOf(INVP) === "0 0", outOf(INVP));
+  const pickLabel = (await pickBox.locator("xpath=..").innerText()).replace(/\s+/g, " ").trim();
+  await reach(pp, pickBox); await pp.keyboard.press("Space");
+  ok("FO-7s3b part 3 R4a: the pick reads \"Use CAD 500.00 held for Client C for case …?\" and, chosen, prefills CAD 500.00 (the lower of what Client C holds and the balance due)",
+    pickLabel === `Use CAD 500.00 held for ${nameC} for case ${CLABEL}?` && (await pickBox.isChecked()) && (await pp.locator("[data-pay-trust-amount]").inputValue()) === "500.00"
+      && (await pp.locator("[data-pay-trust-from]").innerText()).trim() === nameC, { pickLabel });
+  await pp.locator("[data-pay-trust-save]").click();
+  await pp.waitForTimeout(300);
+  ok("FO-7s3b part 3 R4a fail: the pick with no reason is refused on the panel (\"Say why…\") and nothing is written",
+    (await pp.locator("#pay-trust-form").innerText()).includes("Say why this money pays this invoice") && outOf(INVP) === "0 0", outOf(INVP));
+  await pp.locator("[data-pay-trust-reason]").fill("Client C agreed to pay Client P's fees from this deposit (Sample)");
+  axeAll.push(...(await serious(pp, "[role=dialog]")).map((x) => `pick panel: ${x}`)); await shot(pp, "pick-panel-1440");
+
+  // R4c: over the available amount, read again under the lock. Another person takes CAD 100.00 of Client C's money first.
+  const other = await api(TOWNER, "POST", `${M}/trust/applications`, { invoiceId: INVP, amountMinor: 10000, pick: { personId: PC, reason: "Sample: another person at the same time" } });
+  await pp.locator("[data-pay-trust-save]").click();
+  await pp.locator("[data-pay-trust-problem]").waitFor({ timeout: 30_000 });
+  const refusal = (await pp.locator("[data-pay-trust-problem]").innerText()).trim();
+  ok("FO-7s3b part 3 R4c pass (r3, r7): while the panel was open another person took CAD 100.00; CAD 500.00 is refused with \"Only CAD 400.00 is available.\" and the panel's figure is now CAD 400.00",
+    other.status === 201 && refusal === "Only CAD 400.00 is available." && (await pp.locator("[data-pay-trust-available]").innerText()).trim() === "CAD 400.00", { other: [other.status, other.body?.detail], refusal });
+  ok("FO-7s3b part 3 R4c fail: the refused CAD 500.00 wrote nothing (only the other person's CAD 100.00 is on the invoice)", outOf(INVP) === "1 10000", outOf(INVP));
+  await pp.locator("[data-pay-trust-amount]").fill("400.00"); await pp.locator("[data-pay-trust-save]").click();
+  await pp.locator("[data-toaster]").filter({ hasText: /Paid from trust/ }).first().waitFor({ timeout: 30_000 });
+  const saidP = await pp.locator("[data-toaster]").innerText();
+  const picked = sql(`select person_id || '|' || case_id || '|' || picked_other_funds_by || '|' || picked_other_funds_reason || '|' || (picked_other_funds_at is not null) from money_trust_entry where invoice_id = '${INVP}' and amount_minor = -40000`);
+  ok("FO-7s3b part 3 R4a pass (r4): after the explicit pick and a reason, CAD 400.00 of Client C's money pays Client P's invoice on the same case, recorded on Client C's ledger with who, when and why",
+    outOf(INVP) === "2 50000" && picked === `${PC}|${CASEC}|staff:${staffOf("user-T")}|Client C agreed to pay Client P's fees from this deposit (Sample)|true`, { out: outOf(INVP), picked });
+  ok("FO-7s3b part 3 R4a pass (r10): the panel says \"Paid from trust: CAD 400.00 · Balance due: CAD 300.00\"", saidP.includes(paidWords(40000, 30000, "CAD", money)), saidP);
+  ok("FO-7s3b part 3 R4a fail: the same words check catches a wrong balance", !saidP.includes(paidWords(40000, 0, "CAD", money)));
+  await invoicePage(pp, INVP);
+  ok("FO-7s3b part 3 R4a: Client C's case has nothing left, so the invoice no longer offers Pay from trust", (await pp.locator('[data-action="PAY_FROM_TRUST"]').count()) === 0);
+
+  // R4b: a different currency is refused
+  const dc2 = await api(TOWNER, "POST", `${M}/trust/deposits`, { personId: PC, caseId: CASEC, amountMinor: 20000, currency: "CAD", method: "E_TRANSFER", reference: `S3B-${run}-c2`, idempotencyKey: `s3b-${run}-c2` });
+  await invoicePage(pp, INVPU);
+  const detU = await api(TBILL, "GET", `${M}/invoices/${INVPU}/detail`);
+  const crossed = await api(TBILL, "POST", `${M}/trust/applications`, { invoiceId: INVPU, amountMinor: 5000, pick: { personId: PC, reason: "Sample: Client C's CAD money for a USD invoice" } });
+  ok("FO-7s3b part 3 R4b pass: Client C's CAD 200.00 on the case is never offered for Client P's USD invoice (no Pay from trust, no other payer listed), and the route refuses the pick with \"Only USD 0.00 is available.\", nothing written",
+    dc2.status === 201 && (await pp.locator('[data-action="PAY_FROM_TRUST"]').count()) === 0 && (detU.body?.trustOthers ?? []).length === 0 && crossed.status === 409 && crossed.body?.detail === "Only USD 0.00 is available." && outOf(INVPU) === "0 0",
+    { dc2: dc2.status, others: detU.body?.trustOthers, crossed: [crossed.status, crossed.body?.detail], out: outOf(INVPU) });
+  await invoicePage(pp, INVP);
+  ok("FO-7s3b part 3 R4b fail: the same money in the invoice's own currency (CAD) is offered on Client P's CAD invoice", (await pp.locator('[data-action="PAY_FROM_TRUST"]').count()) === 1);
+  await pp.context().close();
 
   // ---------------------------------------------------------------------------------------------- DW9: C5
   // The Sample firm lets everyone see every record (platform.everyone_sees_all); C5 is tested with it off, as FO-7s3a's DW10.
