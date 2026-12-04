@@ -52,7 +52,7 @@ function LeadsBody() {
     if (n.owner && next === "all") p.set("owner", n.owner); if (n.from) p.set("from", n.from); if (n.to) p.set("to", n.to);
     setParams(p, { replace: true });
   };
-  const saved = useSavedList("fo.sales.leads", "fo_person", LEAD_WORDS, params);   // PF-22s part 5: custom-field words; a view that shows nothing
+  const saved = useSavedList("fo.sales.leads", "fo_person", LEAD_WORDS, params, "leads", ready && owners.settled ? { ...(asked === view ? { view } : {}), source: sources, owner: narrow.owner, from: narrow.from, to: narrow.to } : undefined);   // what the page applies, once its choices are known   // PF-22s part 5: custom-field words; a view that shows nothing
   const narrowQs = (["owner", "from", "to"] as const).filter((k) => narrow[k]).map((k) => `&${k}=${encodeURIComponent(narrow[k])}`).join(""), more = narrowQs + saved.qs;   // review r1: Clear owner and dates reads only its own words
   const toggle = (c: string) => go(view, sources.includes(c) ? sources.filter((x) => x !== c) : choices.filter((x) => x === c || sources.includes(x)));
   const [q, setQ] = React.useState("");
@@ -104,7 +104,7 @@ function LeadsBody() {
         {narrowQs ? <Button variant="link" size="sm" data-clear-filters onClick={() => go(view, sources, { owner: "", from: "", to: "" })}>Clear owner and dates</Button> : null}
       </div>
       {blocked ? <p data-source-blocked className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">The leads from {sources.map(words).join(" or ")} are not shown because the sources could not be loaded. Use Try again beside Source, or choose All sources.</p>
-        : saved.nothing ? <p data-empty data-view-nothing role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">None of the leads you may see match this view.</p>
+        : saved.nothing ? <p data-empty data-view-nothing role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">{saved.nothing}</p>
         : badRange ? <p data-empty role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">Change the dates to see the leads: the from date must be on or before the to date.</p>
         : rows.isPending ? <Loading label="Loading leads" />
         : rows.isError ? <p role="alert" className="text-sm text-text-danger">{rows.error instanceof StaffApiError ? rows.error.message : "Could not load the leads."} <Button variant="link" size="sm" onClick={() => rows.refetch()}>Try again</Button></p>

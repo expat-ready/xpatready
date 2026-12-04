@@ -70,7 +70,7 @@ function AddFilter({ open, onOpenChange, fields, onApply, returnFocus, board }: 
             <Field label={`${f.label} to`}><Input type={f.type === "DATE" ? "date" : "text"} inputMode={f.type === "NUMBER" ? "decimal" : undefined} value={b} onChange={(e) => setB(e.target.value)} /></Field>
           </div>
         ) : f ? (
-          <Field label={`${f.label} contains`} error={tried ? error : null}><Input data-cf-text value={a} maxLength={500} onChange={(e) => setA(e.target.value)} /></Field>
+          <Field label={`${f.label} contains`} error={tried ? error : null}><Input data-cf-text value={a} maxLength={200} onChange={(e) => setA(e.target.value)} /></Field>
         ) : null}
         {f ? <p className="text-xs text-text-muted">{f.label}: {TYPE_WORDS[f.type] ?? "contains"}.</p> : null}
       </div>

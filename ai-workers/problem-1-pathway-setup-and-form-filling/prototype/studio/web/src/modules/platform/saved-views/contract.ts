@@ -58,21 +58,32 @@ export function keepViewWords(from: URLSearchParams, to: URLSearchParams): URLSe
 }
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const realDay = (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
-const NUM = /^-?\d+(\.\d+)?$/;
-/** Why a cf value cannot be used with this field, or null (the server's own checks, said before the list is asked). */
+const NUM = /^-?[0-9]+(\.[0-9]+)?$/;
+/** A range's two ends as the server splits them (filter.ts rangeOf): the first ".." splits, each end trimmed. */
+const rangeOf = (v: string) => { const i = v.indexOf(".."); return i >= 0 ? [v.slice(0, i).trim(), v.slice(i + 2).trim()] : [v.trim(), v.trim()]; };
+/** Why a cf value cannot be used with this field, or null: the server's own rules (api/src/platform/custom-fields/
+ *  filter.ts `condition`, ports/custom-fields.ts `readValue`), said before the list is asked, so the list never 422s
+ *  (break r1 M2). */
 export function cfProblem(field: CustomField | undefined, values: string[], key: string): string | null {
   if (!field) return `The field “${key}” is not one of your firm's fields for this list, or it was archived.`;
-  for (const v of values) {
-    if (CHOICE.has(field.type) && !field.options.includes(v)) return `“${v}” is not one of the choices of “${field.label}”.`;
-    if (field.type === "CHECKBOX" && v !== "true" && v !== "false") return `“${field.label}” is yes or no.`;
-    if (RANGE.has(field.type)) {
-      const i = v.indexOf(".."), ends = i < 0 ? [v] : [v.slice(0, i), v.slice(i + 2)];
-      const okEnd = (e: string) => e === "" || (field.type === "NUMBER" ? NUM.test(e) : realDay(e));
-      if (!ends.every(okEnd) || ends.every((e) => e === "")) return field.type === "NUMBER" ? `“${field.label}” needs numbers.` : `“${field.label}” needs real dates (YYYY-MM-DD).`;
-    }
+  if (CHOICE.has(field.type)) {
+    const picked = values.map((v) => v.trim()).filter(Boolean), off = picked.find((v) => !field.options.includes(v));
+    return !picked.length ? `Choose from the listed choices for “${field.label}”.` : off !== undefined ? `“${off}” is not one of the choices of “${field.label}”.` : null;
   }
-  return null;
+  if (field.type === "CHECKBOX") return values.length === 1 && ["true", "yes", "false", "no"].includes(values[0].trim().toLowerCase()) ? null : `“${field.label}” is yes or no, once.`;
+  if (RANGE.has(field.type)) {
+    if (values.length !== 1) return `One range for “${field.label}”, like 1000..5000.`;
+    const ends = rangeOf(values[0]).filter((e) => e !== "");
+    if (!ends.length) return `Give at least one end for “${field.label}”.`;
+    const okEnd = (e: string) => (field.type === "NUMBER" ? NUM.test(e) && Math.abs(Number(e)) < 1e15 : realDay(e));
+    return ends.every(okEnd) ? null : field.type === "NUMBER" ? `“${field.label}” needs numbers (below a million billion).` : `“${field.label}” needs real dates (YYYY-MM-DD).`;
+  }
+  const text = values.length === 1 ? values[0].trim() : "";
+  return text && [...text].length <= 200 ? null : `Type 1 to 200 characters, once, to look for in “${field.label}”.`;
 }
+/** The parts of the address a list screen could not apply as the view says (a chip this person does not have, an owner
+ *  not among their choices): their plain words (break r1 M3). */
+export const PART_WORDS: Record<string, string> = { view: "which leads", owner: "the owner", stage: "the stage", source: "the source", from: "the from date", to: "the to date" };
 /** A cf value in plain words: "Maple Law or Northgate Legal", "1000 to 5000", "from 2026-12-01", "Yes". */
 export function cfWords(field: CustomField | undefined, values: string[]): string {
   if (field?.type === "CHECKBOX") return values.map((v) => (v === "true" ? "Yes" : "No")).join(" or ");

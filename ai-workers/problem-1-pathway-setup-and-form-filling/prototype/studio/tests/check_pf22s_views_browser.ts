@@ -240,6 +240,28 @@ t = await words(officer);
 ok("PF-22s BR-16 fail (Leads): a custom-field filter alone shows no \"Clear owner and dates\"; the list says \"No leads match these filters.\" and the chip is there",
   nick.status === 201 && (await officer.locator("[data-clear-filters]").count()) === 0 && t.includes("No leads match these filters.") && (await officer.locator("[data-cf-chip]").count()) === 1, [nick.status, t]);
 
+// Break r1 M2: a cf value the server would refuse (two values for a Number) is held back and said on screen, never a list error.
+const budget = await api(tok.R, "POST", "/platform/custom-fields", { kind: "fo_prospect", label: "Budget", type: "NUMBER" });
+t = await openList(officer, `&source=${encodeURIComponent("Phone call")}&cf.${budget.body?.key ?? "budget"}=1&cf.${budget.body?.key ?? "budget"}=2`);
+ok("PF-22s BR-16 fail (break M2): two values for a Number field: \"This filter could not be used\", the other filters applied (Ana and Ben), no list error",
+  budget.status === 201 && t.includes("This filter could not be used") && t.includes("One range for “Budget”") && t.includes(ana.given) && t.includes(ben.given) && !/Check the filter/.test(t), [budget.status, t]);
+
+// Break r1 M1: with ?saved= in the address, the list waits for the views, and if they cannot be loaded it shows nothing, said.
+await officer.route("**/api/platform/saved-views?*", (r) => r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ title: "Down", detail: "Test: the views are down." }) }));
+await officer.goto(`${BASE}/front-office/pipeline?view=list&saved=${live.body.id}`); await officer.locator("[data-views-open]").waitFor({ timeout: 30_000 });
+t = await words(officer);
+ok("PF-22s BR-13 fail (break M1): the saved views cannot be loaded: no prospect is drawn under the view, the page says why",
+  (await officer.locator("[data-prospect-row]").count()) === 0 && t.includes("Your saved views could not be loaded"), t);
+await officer.unroute("**/api/platform/saved-views?*");
+
+// Break r1 M3: a shared Leads view of "Unassigned leads" opened by someone without that chip shows nothing, named, never their Mine.
+const UNASSIGNED = `Only unassigned ${run}`;
+await api(tok.R, "POST", SV, { requestId: randomUUID(), list: LEADS, name: UNASSIGNED, filter: { view: "unassigned" }, shared: true });
+await officer.goto(`${BASE}/front-office/leads`); await officer.locator("[data-views-open]").waitFor({ timeout: 30_000 }); await words(officer);
+t = await applyView(officer, UNASSIGNED);
+ok("PF-22s BR-13 fail (break M3): the Case Officer (no Unassigned leads chip) opening a shared Unassigned view sees no lead, and the part is named",
+  (await officer.locator("[data-lead-row]").count()) === 0 && t.includes("This view filters by which leads in a way you cannot use here"), t);
+
 // ------------------------------------------------------------------ Delete, by screens
 await openList(officer); await openMenu(officer);
 await officer.locator(`[data-view-row="${MINE}"] [data-view-actions]`).click();

@@ -14,7 +14,7 @@ import { Button, Dialog, Field, Input, Notice, Panel, Pill } from "@/components/
 import { cn } from "@/lib/utils";
 import { staffApi, StaffApiError, useMe } from "../session";
 import { addressOf, CF, cfWords, filterOf, OPENED, requestId, SAVED, sameFilter, type Filter, type SavedView } from "./contract";
-import { activeView, useCustomFields, useSavedViews, viewsKey } from "./hooks";
+import { activeView, cfParts, useCustomFields, useSavedViews, viewsKey } from "./hooks";
 import { MoreFilters } from "./more-filters";
 
 const VIEW_ALL = "agent/prospect:view.all";
@@ -46,7 +46,9 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
   const qc = useQueryClient();
   const views = useSavedViews(list);
   const cfFields = useCustomFields(kind).data;   // a custom-field part said by its label (review r1 Nit)
-  const current: Filter = filterOf(params, board ? ["source"] : keys);
+  // The filters now applied: a cf word the page refused (frame L) is not saved with them (break r1 m2).
+  const refused = new Set(cfParts(params, cfFields).filter((p) => p.problem).map((p) => p.word));
+  const current: Filter = Object.fromEntries(Object.entries(filterOf(params, board ? ["source"] : keys)).filter(([k]) => !refused.has(k)));
   const active = activeView(views.data, params);
   const changed = !!active && !sameFilter(current, active.applies);
   const [open, setOpen] = React.useState(false), [find, setFind] = React.useState(""), [rowMenu, setRowMenu] = React.useState<string | null>(null);
@@ -88,8 +90,9 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
   const replace = (v: SavedView) => { close(); change.mutate({ v, body: { filter: current }, say: `“${v.name}” now holds the current filters.` }); };
 
   const all = [...(views.data?.personal ?? []), ...(views.data?.shared ?? [])];
-  const needle = find.trim().toLowerCase();
-  const match = (v: SavedView) => !needle || v.name.toLowerCase().includes(needle);
+  const needle = find.trim().toLocaleLowerCase();
+  const plain = (x: string) => x.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();   // "istanbul" finds "İstanbul" (break r1 m3)
+  const match = (v: SavedView) => !needle || v.name.toLocaleLowerCase().includes(needle) || plain(v.name).includes(plain(needle));
   const sub = (v: SavedView) => (v.shared ? `Shared · made by ${v.createdBy.active ? v.createdBy.name : "a former staff member"}` : "Yours");
   const row = (v: SavedView) => {
     const mayChange = v.canChange, on = v.id === active?.id;
@@ -153,7 +156,7 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
       {active && changed ? (
         <div className="flex flex-wrap items-center gap-2" data-view-changed>
           <Pill tone="warn">● Changed</Pill>
-          {active.canChange ? <Button variant="outline" size="sm" busy={change.isPending} onClick={() => replace(active)}>Replace view</Button> : null}
+          {active.canChange ? <Button variant="outline" size="sm" busy={change.isPending} disabled={!Object.keys(current).length} onClick={() => replace(active)}>Replace view</Button> : null}
           <Button variant="outline" size="sm" disabled={!Object.keys(current).length} onClick={() => { setOpened((n) => n + 1); setSaving(true); }}>Save as a new view</Button>
           <Button variant="link" size="sm" data-discard onClick={() => apply(active)}>Discard changes</Button>
         </div>
@@ -167,6 +170,7 @@ export function ViewsMenu({ list, kind, keys, noun, base = {}, board = false, de
             <span data-view-failed>{failed.detail}</span>
           </Notice>
         ) : null}
+        {params.get(SAVED) && views.isError ? <Notice tone="danger" title="Your saved views could not be loaded" action={<Button variant="outline" size="sm" onClick={() => views.refetch()}>Try again</Button>}>The view in the address is not applied, so the list shows nothing until it loads.</Notice> : null}
         {params.get(SAVED) && views.isSuccess && !active ? <Notice tone="warn" title="That saved view is not available">It was deleted, or it is another person's view. The filters in the address still apply.</Notice> : null}
         {active && !changed && active.dropped.length ? (
           <Notice tone="warn" title={active.droppedLine ?? ""} action={active.canChange && !active.empty ? <Button variant="outline" size="sm" onClick={() => replace(active)}>Replace the view to drop it</Button> : undefined}>

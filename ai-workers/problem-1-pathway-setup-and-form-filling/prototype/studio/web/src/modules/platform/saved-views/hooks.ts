@@ -4,7 +4,7 @@
 // shows nothing for this person (the server's `empty`: a shared view's source part never widens, BR-13, challenge M3).
 import { useQuery } from "@tanstack/react-query";
 import { staffApi } from "../session";
-import { CF, cfProblem, CustomFields, filterOf, SAVED, sameFilter, SavedViews, type CustomField, type SavedView } from "./contract";
+import { CF, cfProblem, CustomFields, filterOf, PART_WORDS, SAVED, sameFilter, SavedViews, type CustomField, type Filter, type SavedView } from "./contract";
 
 export const viewsKey = (list: string) => ["pf", "saved-views", list] as const;
 export const useSavedViews = (list: string) => useQuery({ queryKey: viewsKey(list), queryFn: async () => SavedViews.parse(await staffApi(`/platform/saved-views?list=${encodeURIComponent(list)}`)) });
@@ -24,14 +24,22 @@ export function cfParts(params: URLSearchParams, fields: CustomField[] | undefin
   });
 }
 /** What a list page needs: `qs` (the usable cf.* words, "&cf.x=…"), `ready` (the fields are known when the address has
- *  cf words), `nothing` (the view applied, unchanged, shows nothing this person may see). */
-export function useSavedList(list: string, kind: string, keys: readonly string[], params: URLSearchParams) {
+ *  cf words, and the view named by ?saved= is known), and `nothing`: null, or the words a page shows in place of its list
+ *  when the view applied must show nothing: the server's `empty` (Lead M3), the views not loaded (never the unfiltered list
+ *  under a view's name, break r1 M1), or a part the page could not apply as the view says (`used`: the words the page
+ *  really sends; break r1 M3). */
+export function useSavedList(list: string, kind: string, keys: readonly string[], params: URLSearchParams, noun: string, used?: Filter) {
   const views = useSavedViews(list);
   const hasCf = [...params.keys()].some((k) => CF.test(k));
   const fields = useCustomFields(kind, hasCf);
   const parts = cfParts(params, fields.data);
   const qs = parts.filter((p) => !p.problem).flatMap((p) => p.values.map((v) => `&${encodeURIComponent(p.word)}=${encodeURIComponent(v)}`)).join("");
-  const view = activeView(views.data, params);
-  const nothing = !!view && view.empty && sameFilter(filterOf(params, keys), view.applies);
-  return { qs, ready: !hasCf || !fields.isPending, nothing };
+  const view = activeView(views.data, params), named = params.has(SAVED);
+  const unchanged = !!view && sameFilter(filterOf(params, keys), view.applies);
+  const unused = view && unchanged && used ? Object.keys(view.applies).filter((k) => !CF.test(k) && !sameFilter({ [k]: view.applies[k] }, { [k]: used[k] ?? [] })) : [];
+  const nothing = named && views.isError ? `Your saved views could not be loaded, so the view is not applied and no ${noun} are shown. Open Views and use Try again, or choose No view.`
+    : view && unchanged && view.empty ? `None of the ${noun} you may see match this view.`
+      : unused.length ? `This view filters by ${unused.map((k) => PART_WORDS[k] ?? k).join(" and ")} in a way you cannot use here, so no ${noun} are shown. Choose No view in Views, or change the filters.`
+        : null;
+  return { qs, ready: (!hasCf || !fields.isPending) && !(named && views.isPending), nothing };
 }
