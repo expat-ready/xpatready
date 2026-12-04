@@ -16,4 +16,4 @@ Run: `/qa capability R1.64` continued, cloud qa, Opus 5.5 medium, for Lead 18. M
 Headed walk (no display in the cloud copy); 200% zoom; the read-only walk on :4400; c8 coverage. The run's own artifact (walk.json, trace) was not replayed here: Actions reads are refused in this session.
 
 ## Evidence
-`2026-12-05-capability-R1.64/`: j64-{1,2}.txt; the walk's screenshots w1-1440-{paused,listed}, w4-refused-1440, w5-pixel7-{paused,listed}, w6-1024-keyboard and the rest j_64 writes (copied here; the builder's CS-D1u shots left unchanged).
+`2026-12-05-capability-R1.64/`: j64-{1,2}.txt. Screenshots are not committed (`.gitignore` keeps `qa/**/*.png` out); the run's own shots are in its artifact `walk-j_64-<sha>` (steps/). The builder's CS-D1u shots, which j_64 rewrites when run, were restored unchanged.
