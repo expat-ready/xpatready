@@ -40,6 +40,14 @@ export const batchJobKey = (sendId: string, n: number) => `fo.bulk:${sendId}:bat
 export const bulkMessageKey = (sendId: string, partyId: string) => `fo.bulk:${sendId}:${partyId}`;
 export const LIST_KIND = "fo.sales.leads";
 const oneLine = (t: string) => ![...t].some((c) => { const n = c.codePointAt(0) ?? 0; return n <= 0x1f || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029; });
+/** Direction overrides and zero-width characters (break round 1, m8): never in a subject or a message. */
+const hidden = (n: number) => (n >= 0x200b && n <= 0x200f) || (n >= 0x202a && n <= 0x202e) || (n >= 0x2066 && n <= 0x2069) || n === 0xfeff;
+const noHidden = (t: string) => ![...t].some((c) => hidden(c.codePointAt(0) ?? 0));
+/** A body may hold line breaks and tabs, never another control character. */
+const bodyChars = (t: string) => ![...t].some((c) => { const n = c.codePointAt(0) ?? 0; return (n <= 0x1f && n !== 0x09 && n !== 0x0a && n !== 0x0d) || (n >= 0x7f && n <= 0x9f) || hidden(n); });
+/** MessagePort's limits (ports/messages.ts Words): a filled-in message is cut to them, never refused mid-batch (break M1). */
+const SUBJECT_MAX = 200, TEXT_MAX = 100_000;
+const fit = (t: string, max: number) => ([...t].length <= max ? t : `${[...t].slice(0, max - 1).join("")}\u2026`);
 
 export const FilterShape = z.strictObject({
   view: z.enum(VIEWS).optional(),   // an unknown view is named (422), never widened to "all" (review round 1, nit 8) source: z.union([z.string().max(500), z.array(z.string().max(200)).max(50)]).optional(),
@@ -48,8 +56,8 @@ export const FilterShape = z.strictObject({
 export const PreviewShape = z.strictObject({
   listKind: z.literal(LIST_KIND), filter: FilterShape.default({}), channel: z.enum(["EMAIL", "WHATSAPP"]),
   templateKey: z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/).max(100),
-  subject: z.string().trim().min(1, "Give the message a subject.").max(200).refine(oneLine, "The subject is one line."),
-  body: z.string().trim().min(1, "Write the message.").max(20_000).refine((t) => !t.includes("\u0000"), "No hidden characters."),
+  subject: z.string().trim().min(1, "Give the message a subject.").max(200).refine(oneLine, "The subject is one line.").refine(noHidden, "The subject has hidden characters: type it again."),
+  body: z.string().trim().min(1, "Write the message.").max(20_000).refine(bodyChars, "The message has hidden characters: type it again."),
 });
 /** The click: the preview it follows and the click's own uuid (`requestId`, made once per click: a repeat answers the first send). */
 export const SendShape = PreviewShape.extend({ previewKey: z.string().regex(/^[0-9a-f]{64}$/), requestId: z.string().uuid() });
@@ -81,7 +89,7 @@ export class MessageMany {
 
   #words(i: PreviewInput, firmName: string, p: Pick<Person, "givenNames" | "familyName" | "name">) {
     const values = { first_name: p.givenNames ?? p.name, full_name: p.name, firm_name: firmName };
-    return { subject: fillFields(i.subject, values), text: fillFields(i.body, values) };
+    return { subject: fit(fillFields(i.subject, values), SUBJECT_MAX), text: fit(fillFields(i.body, values), TEXT_MAX) };
   }
 
   async #read(ctx: StaffContext, i: PreviewInput) {
@@ -177,7 +185,17 @@ export class MessageMany {
       // copies of the app at once count each other's messages (review round 1, finding 3).
       const ids = (await tx.autoBulkRecipient.findMany({ where: firmScope(firmId, { bulkSendId: sendId, batch, sendState: "QUEUED" as const }), select: { partyId: true } })).map((r) => r.partyId).sort();
       for (const pid of ids) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`fo.marketing:${firmId}:${pid}`}, 0))`;
-      const firm = await tx.platformFirm.findFirst({ where: { id: firmId }, select: { operatingName: true } });
+      const firm = await tx.platformFirm.findFirst({ where: { id: firmId }, select: { operatingName: true, status: true } });
+      // A firm no longer active (trial, payment hold, lock) sends nothing more: what is still queued is cancelled, with
+      // one line saying why (break round 1, m6; map row 48).
+      if (firm?.status !== "ACTIVE") {
+        const stopped = await tx.autoBulkRecipient.updateMany({ where: firmScope(firmId, { bulkSendId: sendId, sendState: "QUEUED" as const }), data: { sendState: "CANCELLED" } });
+        const now = this.#now(), c = await tx.autoBulkSend.update({ where: { id: sendId }, data: { state: "CANCELLED", cancelledAt: now, finishedAt: now, recipientCount: { decrement: stopped.count } } });
+        await this.d.audit.record(tx, { firmId, actor: "system:message-many", action: "message_many.cancelled", entity: "plat_auto_bulk_send", entityKey: sendId,
+          summary: `Message many stopped: the firm's plan is not active. ${stopped.count} queued not sent, ${c.sentCount} already sent stay sent.`, detail: { cancelled: stopped.count, sentCount: c.sentCount, firmStatus: firm?.status ?? null }, before: { state: "SENDING" }, after: { state: "CANCELLED" } });
+        await this.#event(tx, firmId, BULK_SEND_EVENT.BULK_SEND_COMPLETED, sendId, c.channel, c.recipientCount, c.sentCount, c.skippedCount);
+        return { sent: 0, skipped: 0, outbox: [] as string[] };
+      }
       const rows = await tx.autoBulkRecipient.findMany({ where: firmScope(firmId, { bulkSendId: sendId, batch, sendState: "QUEUED" as const }), orderBy: { partyId: "asc" } });
       const persons = new Map((await tx.foPerson.findMany({ where: firmScope(firmId, { id: { in: rows.map((r) => r.partyId) } }), select: { id: true, givenNames: true, familyName: true, email: true, phoneE164: true } })).map((p) => [p.id, p] as const));
       const channel = send.channel as "EMAIL" | "WHATSAPP", now = this.#now();

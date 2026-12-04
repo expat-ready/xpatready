@@ -147,6 +147,30 @@ try {
   ok("FO-12c V fail: another person's post with that requestId → 409 REQUEST_REUSED (or refused), never their send", reused !== null && reused.status !== 200, reused);
   weekLater();
 
+  // Break round 1, m8: direction overrides, zero-width characters and control characters never reach a message.
+  const shapes = [PreviewShape.safeParse({ ...input("x"), subject: "Offer \u202Eevil" }), PreviewShape.safeParse({ ...input("x"), subject: "\u200B\u200B" }), PreviewShape.safeParse({ ...input("x"), body: "Hi\u0007 there\u001b[2J" })];
+  ok("FO-12c V fail (break m8): a subject with a direction override or only zero-width spaces, and a body with BEL or ESC, are refused", shapes.every((r) => !r.success), shapes.map((r) => r.success));
+  ok("FO-12c V pass: a body with line breaks and a tab is kept", PreviewShape.safeParse({ ...input("x"), body: "Hello,\n\n\tNews.\r\n" }).success);
+  // Break round 1, M1: a name that makes the filled subject longer than a message may be never stalls the batch.
+  weekLater();
+  const longName = await lead("Lang"), shortName = await lead("Kai");
+  await consentTo(A, longName.person.id); await consentTo(A, shortName.person.id);
+  sql(`update fo_person set given_names = repeat('G', 100), family_name = repeat('F', 100) where id = '${longName.person.id}'`);
+  const longBody = "{{ full_name }}".repeat(1333);
+  const pL = await mm.preview(R, input("News for {{ full_name }}", { body: longBody }));
+  const sL = await mm.send(R, { ...input("News for {{ full_name }}", { body: longBody }), previewKey: pL.previewKey, requestId: randomUUID() });
+  await jobs.runDue();
+  const rL = await mm.results(R, sL.id), longOut = await outboxTo(longName.person.id);
+  ok("FO-12c L pass (break M1): a 200-letter name in the subject and body → the batch finishes, both people sent, the long words cut to the message limits", rL.state === "SENT" && longOut.length === 1 && (await outboxTo(shortName.person.id)).length === 1, { state: rL.state, totals: rL.totals });
+  // Break round 1, m6: a firm that drops to trial after the click sends nothing more; the send says why.
+  weekLater();
+  const pT = await mm.preview(R, input("Plan news"));
+  const sT = await mm.send(R, { ...input("Plan news"), previewKey: pT.previewKey, requestId: randomUUID() });
+  sql(`update platform_firm set status = 'TRIAL' where id = '${A}'`);
+  await jobs.runDue();
+  sql(`update platform_firm set status = 'ACTIVE' where id = '${A}'`);
+  const rT = await mm.results(R, sT.id);
+  ok("FO-12c T fail (break m6): the firm back in trial before the batch runs → nothing sent, the send CANCELLED with the reason", rT.state === "CANCELLED" && rT.totals.sent === 0 && count("msg_outbox", `idempotency_key like 'fo.bulk:${sT.id}:%'`) === 0 && count("audit_event", `action = 'message_many.cancelled' and entity_key = '${sT.id}' and summary like '%plan is not active%'`) === 1, rT.totals);
   // ------------------------------------------------------------------------------------------- S checked again at send time, X cancel
   const late = await lead("Lia"), stay = await lead("Sam");
   await consentTo(A, late.person.id); await consentTo(A, stay.person.id);

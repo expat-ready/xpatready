@@ -285,6 +285,16 @@ try {
   await clock.advance({ hours: 3 });
   ok("FO-12b B pass: switched on, booking.no_show starts no-show recovery and booking.completed the post-consult follow-up; each first (service) message goes at its time",
     onNs.started === 1 && onPc.started === 1 && (await runs(ns.person.id, RECIPE.NO_SHOW))[0].steps[0].state === "SUCCESS" && (await runs(pc.person.id, RECIPE.POST_CONSULT))[0].steps[0].state === "SUCCESS", { onNs, onPc });
+  // Break round 1, M4: the same no-show delivered again (the poller re-reads a day at start-up), even after the recipe
+  // was switched off and on, starts nothing: once per booking.
+  const nsPayload = bookingPayload(ns.person.id, null, "NO_SHOW");
+  await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: nsPayload });
+  await svc.setOn(R, RECIPE.NO_SHOW, false); await svc.setOn(R, RECIPE.NO_SHOW, true);
+  const replay = await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: nsPayload });
+  ok("FO-12b B fail (break M4): a no-show event replayed after its run ended starts no second run (one \"We missed you\")", replay.started === 0 && (await runs(ns.person.id, RECIPE.NO_SHOW)).length === 1, { replay, runs: (await runs(ns.person.id, RECIPE.NO_SHOW)).length });
+  const later = await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: { ...nsPayload, bookingId: randomUUID(), startsAt: "2027-01-05T15:00:00Z", endsAt: "2027-01-05T15:30:00Z" } });
+  ok("FO-12b B pass: a no-show of a later booking (it ends after the last run started) starts the recovery again", later.started === 1, later);
+  await svc.setOn(R, RECIPE.NO_SHOW, true);
   const quietNs = await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: bookingPayload(imported, null, "NO_SHOW") });
   ok("FO-12b B fail (AG-2-31 §11 \"a quiet person\"): a quiet person is never enrolled, so no step is sent; the skip is logged", quietNs.started === 0 && (await runs(imported)).length === 0 && (await outboxTo(imported)).length === 0 && count("audit_event", `action = 'automation.enrol.skipped' and detail->>'subjectId' = '${imported}'`) === 1, quietNs);
   // Review round 1, finding 2: a booking with no prospect hangs the run on the person's open lead, so closing it ends the run.
