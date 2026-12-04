@@ -21,6 +21,8 @@ export class TasksController {
   home(@Req() r: R) { return this.queues.home(staffOf(r)); }
   @Get("badge") @PermissionKeys(KEY.own)
   badge(@Req() r: R) { return this.queues.badge(staffOf(r)); }
+  @Get("people") @PermissionKeys(KEY.assign)
+  people(@Req() r: R) { return this.queues.people(staffOf(r)); }
   @Post("bulk") @HttpCode(200) @PermissionKeys(KEY.bulk)
   bulk(@Req() r: R, @Body() b: unknown) { return this.bulkOps.run(staffOf(r), b); }
   /** PF-29c part 2c: an optional Idempotency-Key; a repeat answers the first task with 200 (201 when new). The body's field
