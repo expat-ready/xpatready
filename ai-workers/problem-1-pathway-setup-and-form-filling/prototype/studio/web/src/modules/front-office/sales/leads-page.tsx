@@ -17,6 +17,8 @@ import { SalesFrame, useStaff } from "./sales-frame";
 import { staffApi, StaffApiError } from "./session";
 import { useTakeIt } from "./take-it";
 import { arrivedLabel, waitedLabel } from "./time";
+import { keepViewWords, useSavedList, ViewsMenu } from "@/modules/platform/saved-views";
+const LEAD_WORDS = ["view", "source", "owner", "from", "to"] as const;   // PF-22s part 5: what a saved view of Leads keeps
 type View = "unassigned" | "mine" | "all";
 const CHIPS: { view: View; label: string }[] = [{ view: "unassigned", label: "Unassigned leads" }, { view: "mine", label: "Mine" }, { view: "all", label: "All open" }];
 const EMPTY: Record<View, string> = {
@@ -46,16 +48,17 @@ function LeadsBody() {
   // The owner filter is All open's (Mine and Unassigned leads already say whose); it is dropped with any other chip.
   const narrow = { owner: view === "all" && owners.choices.some((o) => o.staffId === params.get("owner")) ? params.get("owner")! : "", from: day("from"), to: day("to") };
   const go = (next: View, src: string[], n: typeof narrow = narrow) => {
-    const p = new URLSearchParams(); if (next !== chips[0].view) p.set("view", next); for (const x of src) p.append("source", x);
+    const p = keepViewWords(params, new URLSearchParams()); if (next !== chips[0].view) p.set("view", next); for (const x of src) p.append("source", x);
     if (n.owner && next === "all") p.set("owner", n.owner); if (n.from) p.set("from", n.from); if (n.to) p.set("to", n.to);
     setParams(p, { replace: true });
   };
-  const more = (["owner", "from", "to"] as const).filter((k) => narrow[k]).map((k) => `&${k}=${encodeURIComponent(narrow[k])}`).join("");
+  const saved = useSavedList("fo.sales.leads", "fo_person", LEAD_WORDS, params);   // PF-22s part 5: custom-field words; a view that shows nothing
+  const more = (["owner", "from", "to"] as const).filter((k) => narrow[k]).map((k) => `&${k}=${encodeURIComponent(narrow[k])}`).join("") + saved.qs;
   const toggle = (c: string) => go(view, sources.includes(c) ? sources.filter((x) => x !== c) : choices.filter((x) => x === c || sources.includes(x)));
   const [q, setQ] = React.useState("");
   // QA-572: a from day after the to day is said at the field and never sent; no list stands under it (break M1).
   const badRange = rangeError(narrow.from, narrow.to);
-  const rows = useLeads(view, sources, ready && !badRange && owners.settled, more);   // the chip is known first (re-review M1)
+  const rows = useLeads(view, sources, ready && !badRange && owners.settled && saved.ready && !saved.nothing, more);   // the chip is known first (re-review M1)
   const empty = view === "mine" && !can(me, KEY.edit) ? "You have no open leads." : EMPTY[view];
   const take = useTakeIt();
   // FO-4 Add a lead (R1.27, QA-606; AG-2-4 rule 10): shown only to people who may create a lead.
@@ -94,12 +97,14 @@ function LeadsBody() {
         </label>
       </div>
       <div className="flex flex-wrap items-end gap-3" data-lead-filters>
+        <ViewsMenu list="fo.sales.leads" kind="fo_person" keys={LEAD_WORDS} noun="leads" describe={(k, v) => (k === "owner" ? owners.name(v) : k === "source" ? words(v) : undefined)} />
         {view === "all" && !owners.oneUser && owners.choices.length ? <Field label="Owner"><Select value={narrow.owner} onChange={(e) => go(view, sources, { ...narrow, owner: e.target.value })}><option value="">Everyone</option>{owners.choices.map((o) => <option key={o.staffId} value={o.staffId}>{o.displayName}</option>)}</Select></Field> : null}
         <Field label="Arrived from" error={badRange} calm><DayInput value={typed.from} max={narrow.to || undefined} onDay={(v) => go(view, sources, { ...narrow, to: typed.to, from: v })} /></Field>
         <Field label="Arrived to"><DayInput value={typed.to} min={narrow.from || undefined} onDay={(v) => go(view, sources, { ...narrow, from: typed.from, to: v })} /></Field>
         {more ? <Button variant="link" size="sm" data-clear-filters onClick={() => go(view, sources, { owner: "", from: "", to: "" })}>Clear owner and dates</Button> : null}
       </div>
       {blocked ? <p data-source-blocked className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">The leads from {sources.map(words).join(" or ")} are not shown because the sources could not be loaded. Use Try again beside Source, or choose All sources.</p>
+        : saved.nothing ? <p data-empty data-view-nothing role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">None of the leads you may see match this view.</p>
         : badRange ? <p data-empty role="status" className="rounded-xl border border-dashed border-border bg-surface-raised px-4 py-8 text-center text-sm text-text-muted">Change the dates to see the leads: the from date must be on or before the to date.</p>
         : rows.isPending ? <Loading label="Loading leads" />
         : rows.isError ? <p role="alert" className="text-sm text-text-danger">{rows.error instanceof StaffApiError ? rows.error.message : "Could not load the leads."} <Button variant="link" size="sm" onClick={() => rows.refetch()}>Try again</Button></p>

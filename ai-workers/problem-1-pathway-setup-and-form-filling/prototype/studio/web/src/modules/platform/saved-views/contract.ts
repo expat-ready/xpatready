@@ -1,0 +1,84 @@
+// PF-22s part 5 (R1.95; concept #3862 as Lead 14 approved it 4 Dec; AG-2-23 rules 5, 6, 9, failure states, edge cases):
+// the web side of PF-22v's saved views (`/api/platform/saved-views`) and of the lists' custom-field filter (`cf.<key>=`).
+// A view's filter is the list's own query words, so the address is the filter: these helpers read it from the address,
+// compare it with a view, write a view into the address (`?saved=<id>` names the view applied), and keep the custom-field
+// parts a list may send (a part naming no active field, or a value that does not fit it, is held back and named:
+// concept frame L). Nothing here decides who may see what: the server applies the viewer's visibility (BR-13).
+import { z } from "zod";
+
+/** One saved view as GET /api/platform/saved-views answers it (api/src/platform/saved-views/service.ts `show`). */
+const Who = z.object({ id: z.string(), name: z.string(), active: z.boolean() });
+const Words = z.union([z.string(), z.array(z.string())]);
+export const SavedView = z.object({
+  id: z.string(), list: z.string(), name: z.string(), filter: z.record(z.string(), z.unknown()), applies: z.record(z.string(), Words),
+  dropped: z.array(z.object({ part: z.string(), label: z.string() })), droppedLine: z.string().nullable(), empty: z.boolean(),
+  shared: z.boolean(), owner: Who.nullable(), createdBy: Who, canChange: z.boolean(), version: z.string(),
+});
+export type SavedView = z.infer<typeof SavedView>;
+export const SavedViews = z.object({ list: z.string(), canShare: z.boolean(), personal: z.array(SavedView), shared: z.array(SavedView) });
+export type SavedViews = z.infer<typeof SavedViews>;
+/** A list's custom field as GET /api/platform/custom-fields answers it (the active ones). */
+export const CustomField = z.object({ key: z.string(), label: z.string(), type: z.string(), options: z.array(z.string()).default([]), archived: z.boolean().optional() });
+export type CustomField = z.infer<typeof CustomField>;
+export const CustomFields = z.object({ fields: z.array(CustomField) });
+export type Filter = Record<string, string | string[]>;
+
+/** The address word naming the view applied. */
+export const SAVED = "saved";
+/** The address word set when the Board opened a view in the List (frame M). */
+export const OPENED = "opened";
+export const CF = /^cf\.[a-z][a-z0-9_]{0,39}$/;
+/** The words of the custom-field filter by type (PF-22v filter.ts): any of, contains, between, yes or no. */
+export const CHOICE = new Set(["SELECT", "MULTI_SELECT"]), RANGE = new Set(["NUMBER", "DATE"]);
+
+const asList = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v === undefined || v === null || v === "" ? [] : [String(v)]);
+/** The filter in the address: the list's own words (`keys`) and every cf.* word, each value as given. */
+export function filterOf(params: URLSearchParams, keys: readonly string[]): Filter {
+  const f: Filter = {};
+  const words = [...keys, ...[...new Set(params.keys())].filter((k) => CF.test(k))];
+  for (const k of words) { const v = params.getAll(k).filter((x) => x !== ""); if (v.length) f[k] = v.length === 1 ? v[0] : v; }
+  return f;
+}
+/** Two filters say the same (order of repeated values and of words ignored). */
+export function sameFilter(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const norm = (f: Record<string, unknown>) => JSON.stringify(Object.keys(f).filter((k) => asList(f[k]).length).sort().map((k) => [k, asList(f[k]).sort()]));
+  return norm(a) === norm(b);
+}
+/** The address for a view: `base` (the screen's own words, e.g. the Pipeline's `view=list`), the filter, and the view. */
+export function addressOf(filter: Record<string, unknown>, base: Record<string, string> = {}, saved?: string): URLSearchParams {
+  const p = new URLSearchParams(base);
+  for (const [k, v] of Object.entries(filter)) for (const x of asList(v)) p.append(k, x);
+  if (saved) p.set(SAVED, saved);
+  return p;
+}
+/** A page that builds its address afresh (Leads' chips) keeps the view applied and the custom-field parts. */
+export function keepViewWords(from: URLSearchParams, to: URLSearchParams): URLSearchParams {
+  for (const [k, v] of from) if (k === SAVED || CF.test(k)) to.append(k, v);
+  return to;
+}
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const realDay = (s: string) => DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
+const NUM = /^-?\d+(\.\d+)?$/;
+/** Why a cf value cannot be used with this field, or null (the server's own checks, said before the list is asked). */
+export function cfProblem(field: CustomField | undefined, values: string[], key: string): string | null {
+  if (!field) return `The field “${key}” is not one of your firm's fields for this list, or it was archived.`;
+  for (const v of values) {
+    if (CHOICE.has(field.type) && !field.options.includes(v)) return `“${v}” is not one of the choices of “${field.label}”.`;
+    if (field.type === "CHECKBOX" && v !== "true" && v !== "false") return `“${field.label}” is yes or no.`;
+    if (RANGE.has(field.type)) {
+      const i = v.indexOf(".."), ends = i < 0 ? [v] : [v.slice(0, i), v.slice(i + 2)];
+      const okEnd = (e: string) => e === "" || (field.type === "NUMBER" ? NUM.test(e) : realDay(e));
+      if (!ends.every(okEnd) || ends.every((e) => e === "")) return field.type === "NUMBER" ? `“${field.label}” needs numbers.` : `“${field.label}” needs real dates (YYYY-MM-DD).`;
+    }
+  }
+  return null;
+}
+/** A cf value in plain words: "Maple Law or Northgate Legal", "1000 to 5000", "from 2026-12-01", "Yes". */
+export function cfWords(field: CustomField | undefined, values: string[]): string {
+  if (field?.type === "CHECKBOX") return values.map((v) => (v === "true" ? "Yes" : "No")).join(" or ");
+  if (field && RANGE.has(field.type)) return values.map((v) => { const i = v.indexOf(".."); if (i < 0) return v; const a = v.slice(0, i), b = v.slice(i + 2); return a && b ? `${a} to ${b}` : a ? `from ${a}` : `up to ${b}`; }).join(", ");
+  if (field && !CHOICE.has(field.type)) return `contains “${values.join("”, “")}”`;
+  return values.join(" or ");
+}
+/** A new request id for a create (the server's idempotency, STANDARDS §4). */
+export const requestId = () => crypto.randomUUID();
