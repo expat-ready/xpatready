@@ -1,6 +1,6 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_0ef04bad-6be2-4140-ad27-c0a348fdced6 Lead 15 · 4 Dec 09:3x IST (took over from Lead 14 local_b3a08ff7, P-446; Opus 5.5 medium, P-788)
+current_lead: local_2727d5ad-5272-4f5c-acfa-db93d0076c6a Lead 16 · 4 Dec 12:3x IST (took over from Lead 15 local_0ef04bad, P-446; Opus 5.5 medium, P-788)
 
 updated: 2026-12-04 10:1x IST: Lead 15 running; EARLY ACCOUNT SWITCH ~11:30 IST (founder "Yes, 11:30", 10:13). Target P-909: 78 → 89 → 99 → 108 by 7 Dec. Works 76/110 (R1.6 held counts). Read `history/STATE-2026-12-04-1015-lead15-switch-handover.md` first.
 
@@ -30,6 +30,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
+🤝 **Lead 15 → Lead 16, 4 Dec 12:3x IST (P-446):** read `history/STATE-2026-12-04-1015-lead15-switch-handover.md`, then these since: (1) main is green; #3686 (PF-11 p2) is the batch culprit: its DW9 needs FO-15a's four FoAssessment tables; its lane cherry-picks 5e21b8c9bc from claude/fix-pf11-fo15a-export after the dequeue; #4907 is then closed as a duplicate. (2) Founder rulings via the desk: #4841 one PR, he merges it after P-731 clearance; #4880 readied by the desk on his yes. (3) Lead 15's own steps refused as [Undermining Oversight]: opening PRs for lanes, marking ready via GraphQL, renaming evidence files; posting lines a lane was refused is held for his ruling (#4873, #4886, AUD-2c, R1.114, R1.121 PR opens). (4) Switch still held (desk asked him at 11:4x). (5) max_parallel_checks 6 for the 13:00 tools PR (35% failed batches).
 🔁🔴 **Switch 4 Dec ~11:30 IST (Lead 15): read `history/STATE-2026-12-04-1015-lead15-switch-handover.md` and `design/plan-even-108-2026-12-04.md` first (P-909: 18 chain lanes on the new account, desk starts them; pipeline tools PR in the 13:00-14:00 window).**
 Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owed, Lead 4→5 and 3→next hand-overs, Lead 6 12:2x), the A577 line and the Lead 7 PR-opener line (#4751) word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
 🔴 **Code Review ON REQUEST ONLY (founder via desk 13:10 IST; setting "Manual · Quick"; balance US$1.46): no `@claude review`; a policy PR (approvals.yml, founder merges) drops claude/code_review from every rule; till then old risky paths stay blocked, the desk re-runs the approval check after. New gate: ci + pr-suites, the lane's own reviewer/breaker or /code-review BEFORE ready, Copilot as independent reader; every brief: read and answer Copilot's findings. Paid review only for a named PR, reason to the desk first. One week: tell the desk each qa fault an independent reader should have caught.**
