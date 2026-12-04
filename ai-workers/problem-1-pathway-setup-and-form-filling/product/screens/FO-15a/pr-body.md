@@ -24,7 +24,7 @@ Migration: one new, additive migration (`20261204060000_shared__fo15a_assessment
 **Plan:** schema → migration → failing test first → knock-on inventories → journeys → reviewer.
 
 **Checks** (this lane's scratch databases and isolated copies, never :4400; live AI off; US$0):
-* `tests/check_fo15a_assessment_schema.ts`: **44/44, exit 0**.
+* `tests/check_fo15a_assessment_schema.ts`: **45/45, exit 0**.
   * Failing first: with the migration folder removed, it gives 0 passed, 3 failed, exit 1.
 * Related suites:
   * `check_fo9b_merge.ts` 88/0, exit 0.
@@ -92,13 +92,22 @@ What could break: nothing existing. The change is additive and the tables are em
   * F3 is left to FO-15b: the prospect must be the assessed person's. The key already keeps it inside the firm.
 * **Round 2 on d3dfc41:** Reviewer: Approve, 0 Important. Every breaker finding F1-F6 is resolved, or accepted as a reasoned Nit (F3).
   * It re-ran the breaker's reproductions as `xr_data`, and the schema drift is empty.
-  * Two optional Nits are left for a follow-up: some rarer invisible characters (U+00AD, U+034F, U+115F, U+3164, U+2066-2069, U+FE0F, U+E0020) still count as words, and the pattern is written with raw characters rather than `\uXXXX` escapes.
-  * Fixing them would be a third round (the Lead's allowance), so I recommend a small follow-up row.
-* **Head:** the commit after d3dfc41 adds only this body file and the review files (`product/screens/FO-15a/`). The reviewer confirmed that and named that head.
+  * It had two optional Nits: some rarer invisible characters still counted as words, and the pattern was written with raw characters. Both are fixed in 5a3c4fa (below).
+* **Head b3a16c1:** the commit after d3dfc41 adds only this body file and the review files (`product/screens/FO-15a/`). The reviewer confirmed that and named that head.
+* **Amendment in 5a3c4fa, found while starting FO-15b (one row on, the same lane):**
+  * `release_id` was a uuid and `content_hash` 64 hex characters. EligibilityPort gives both as strings of 1-200 characters, and its fake uses `sample-release-visit-1` and `sample-hash-visit-1`. So FO-15b, whose Done when is tested on the fake, could not have stored a run.
+  * Both are now text, 1-200 characters, and not blank. Test first: the fake's ids failed with `invalid input syntax for type uuid`, then passed.
+  * Round 2's two Nits are done in the same commit: the blank check is written with `\u` escapes, and the characters it named are added, with tests.
+  * This is past round 2, so a fresh reviewer reviewed the whole head (REVIEW.md §6): **`Fresh reviewer: Approve e29c26802cc43ad5d13fd42ad59b2523e7671ed9`**, 0 Important, 2 Nits.
+    * The checks: six suites green on a clean export, drift empty, 34 blank and non-blank values tried as `xr_data`.
+    * Nit 1: a few more invisible characters still count as words (U+061C, U+17B4-17B5, U+180B-180D, U+180F, U+E0100-E01EF).
+    * Nit 2: the "has words" pass cases are all ASCII.
+    * Both Nits are left for a small follow-up, so the approved head does not move again.
+  * The commit after e29c268 adds only the review files (`product/screens/FO-15a/`).
 
 **Deviations, said plainly (never silently):**
 1. **Insert-only also on overrides and reviews.** The row asks for it only on `fo_assessment`. Overrides and reviews are attributed records (AG-3-33 "version-stamped and attributed"), so changing one would rewrite history. A wrong one is answered by a new one.
-2. **The release is an id plus the content hash, with no foreign key.** `config_release` is the screens area's table, and the hash pins exactly what was run.
+2. **The release is an id plus the content hash, as EligibilityPort gives them, with no foreign key.** `config_release` is the screens area's table, and the hash pins exactly what was run.
 3. **Knock-on files outside Touch:**
    * The merge and erasure inventories, the eraser's kept class and FO-1a's prefix list (above). Each was red without its line.
    * The import undo's link list (breaker F5).

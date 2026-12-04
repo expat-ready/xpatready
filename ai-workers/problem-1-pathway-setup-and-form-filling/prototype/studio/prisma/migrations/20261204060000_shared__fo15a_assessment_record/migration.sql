@@ -42,8 +42,8 @@ CREATE TABLE "fo_assessment" (
     "firm_id" UUID NOT NULL,
     "person_id" UUID NOT NULL,
     "prospect_id" UUID,
-    "release_id" UUID NOT NULL,
-    "content_hash" VARCHAR(64) NOT NULL,
+    "release_id" TEXT NOT NULL,
+    "content_hash" VARCHAR(200) NOT NULL,
     "result" JSONB NOT NULL,
     "disclaimer_text" TEXT NOT NULL,
     "disclaimer_locale" TEXT NOT NULL,
@@ -118,26 +118,27 @@ ALTER TABLE "fo_assessment_review" ADD CONSTRAINT "fo_assessment_review_firm_id_
 
 
 -- Rules Prisma cannot say. "Has words" (W below) means at least one character that is not a space, a control or an invisible
--- Unicode space or format character (tabs, line breaks, no-break and ideographic spaces, zero-width characters): btrim()
+-- Unicode space or format character (tabs, line breaks, no-break and ideographic spaces, zero-width and direction marks,
+-- soft hyphen, variation selectors, Hangul fillers, tag characters; review round 2 on FO-15a): btrim()
 -- strips only U+0020, so a reason of E'\t\n' or U+00A0 would pass it (breaker F1 on FO-15a).
---   W = '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]'
+--   W = '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]'
 ALTER TABLE "fo_assessment_fact" ADD CONSTRAINT "fo_assessment_fact_shape" CHECK (
   "key" ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$' AND char_length("key") <= 120 AND octet_length("value"::text) <= 20000
-  AND "set_by" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("set_by") <= 200);
+  AND "set_by" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("set_by") <= 200);
 ALTER TABLE "fo_assessment" ADD CONSTRAINT "fo_assessment_shape" CHECK (
-  "content_hash" ~ '^[0-9a-f]{64}$' AND jsonb_typeof("result") = 'object' AND octet_length("result"::text) <= 1000000
-  AND "disclaimer_text" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("disclaimer_text") <= 4000 AND "disclaimer_locale" ~ '^[a-z]{2}(-[A-Z]{2})?$'
-  AND ("reason" IS NULL OR ("reason" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("reason") <= 2000))
-  AND "created_by" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("created_by") <= 200);
+  "release_id" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("release_id") <= 200 AND "content_hash" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND jsonb_typeof("result") = 'object' AND octet_length("result"::text) <= 1000000
+  AND "disclaimer_text" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("disclaimer_text") <= 4000 AND "disclaimer_locale" ~ '^[a-z]{2}(-[A-Z]{2})?$'
+  AND ("reason" IS NULL OR ("reason" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("reason") <= 2000))
+  AND "created_by" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("created_by") <= 200);
 ALTER TABLE "fo_assessment" ADD CONSTRAINT "fo_assessment_rerun_reason" CHECK (
-  "run_type" <> 'RERUN' OR coalesce("reason", '') ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]');
+  "run_type" <> 'RERUN' OR coalesce("reason", '') ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]');
 ALTER TABLE "fo_assessment_override" ADD CONSTRAINT "fo_assessment_override_reason" CHECK (
-  "reason" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("reason") <= 2000);
+  "reason" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("reason") <= 2000);
 ALTER TABLE "fo_assessment_override" ADD CONSTRAINT "fo_assessment_override_shape" CHECK (
-  "program" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("program") <= 200 AND "consultant_label" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("consultant_label") <= 200
-  AND ("note" IS NULL OR char_length("note") <= 4000) AND "by" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("by") <= 200);
+  "program" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("program") <= 200 AND "consultant_label" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("consultant_label") <= 200
+  AND ("note" IS NULL OR char_length("note") <= 4000) AND "by" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("by") <= 200);
 ALTER TABLE "fo_assessment_review" ADD CONSTRAINT "fo_assessment_review_shape" CHECK (
-  "reviewer" ~ '[^[:space:][:cntrl:]  ᠎ -‏ -  -⁤　﻿]' AND char_length("reviewer") <= 200 AND ("note" IS NULL OR char_length("note") <= 4000));
+  "reviewer" ~ '[^[:space:][:cntrl:]\u00ad\u00a0\u034f\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]' AND char_length("reviewer") <= 200 AND ("note" IS NULL OR char_length("note") <= 4000));
 
 -- The time is the database's (a door never backdates a run, an override, a review or an answer; an edited answer gets the
 -- time of its edit, breaker F2). Only for the real tables.

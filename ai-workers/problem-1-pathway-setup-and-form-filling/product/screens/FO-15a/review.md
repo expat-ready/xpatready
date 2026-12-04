@@ -150,3 +150,84 @@ This row still has no screen or route. The data journeys this round ran are the 
 **Verdict: Approve.** No Important is open. Breaker F1 (the only Important) is fixed at the root cause and tested both ways. F2, F4, F5 and F6 are fixed. F3 is resolved with a reason I accept. The 2 new Nits are optional.
 
 Reviewer: Approve d3dfc418acc9758a1e2812e346cdb7d722c4093e
+
+---
+
+# Fresh reviewer (whole head): `e29c26802cc43ad5d13fd42ad59b2523e7671ed9`
+
+0 Important, 2 Nit, 0 Pre-existing
+
+* **Scope:** the whole change, `git diff 44ad507f..e29c2680` (44ad507f is the merge base with the moved `origin/main`), REVIEW.md §6 past round 2. I had no earlier round on this PR. Row FO-15a (the lead's facts and frozen assessments; schema only, no screen, no route).
+* **Risky PR** (schema and migration, §5).
+* Ran on 127.0.0.1:54329 only (PostgreSQL 18.3), in a clean `git archive` copy of the head commit (see "Environment" below). Nothing on :4400. Live AI off, US$0. My scratch database is dropped.
+
+## What I ran (on `e29c2680`)
+| Check | Result |
+|---|---|
+| `tests/check_fo15a_assessment_schema.ts` | 45 passed, 0 failed |
+| `tests/check_fo9b_merge.ts` | 88 / 0 |
+| `tests/check_pf21d_fo_eraser.ts` | 57 / 0 |
+| `tests/check_pf10t_targets.ts` | 38 / 0 (it runs the import-undo query, so the 2 new LINKS rows name real columns) |
+| `tests/check_fo1a_sales_schema.ts` | 124 / 0 (the `fo_assessment_` prefix covers `fo_assessment_stamp` and `fo_assessment_kept`) |
+| `tests/check_pf12_walls.ts` | 110 / 0 |
+| Drift: a new database, all 209 migrations applied with psql, then `DATABASE_URL=<it> npx prisma migrate diff --from-config-datasource --to-schema prisma/schema --script` (`prisma.config.ts:7` reads `DATABASE_URL`) | "This is an empty migration". The `release_id TEXT` and `content_hash VARCHAR(200)` change in 5a3c4fa matches the schema. |
+| `migration-slots.py check origin/main..e29c2680` against the moved main | PASS: 1 new migration, later than main's newest (20261203115100) |
+
+**Environment (not a finding on this PR):** the shared working copy holds an **untracked** folder `prisma/migrations/20261204120000_platform-permissions__fo15b_assessment_keys/` from the FO-15b lane. With it present, `check_pf10t_targets`, `check_fo1a_sales_schema` and `check_pf12_walls` fail while applying that folder (duplicate `agent/assessment:view` in `platform_permission_key`). It is not in this PR's commits, so I ran every suite on a clean export of the head instead. FO-15b's lane should know its migration is unsafe to apply as it stands in this copy.
+
+## The "has words" check with `\u` escapes, run as `xr_data` in PostgreSQL 18
+The migration source is now pure ASCII (0 characters above U+007F), and all 11 uses are one identical class. With `standard_conforming_strings = on` (the default, and what Prisma runs with), the escapes reach the regex engine, which accepts `\uXXXX` and `\UXXXXXXXX` inside a bracket expression.
+
+| Value, as `xr_data` | `~ W` | Expected |
+|---|---|---|
+| `E'\t\n'`, `E'\t\r\n'`, `''`, `E'\u0085'` | false | blank |
+| `U&'\00A0\3000'`, `U&'\200B'`, `U&'\FEFF'`, `U&'\200E\200F'`, `U&'\2060\2064'`, `U&'\1680'`, `U&'\180E'` | false | blank |
+| `U&'\00AD\034F\115F\3164'`, `U&'\2066\2069\FE0F'`, `U&'\FFA0'` | false | blank |
+| `U&'\+0E0020'` (tag space), `U&'\+0E0061'`, `U&'\+0E007F'` | false | blank |
+| `'Réexamen demandé'`, `'中文理由'`, `'한국어'`, `'سبب'`, `'कारण'`, `'👍'`, `U&'\1681'`, `U&'\00A0ok'`, `'1'`, `'-'` | true | words |
+| `U&'\061C'`, `U&'\17B4\17B5'`, `U&'\180B'`, `U&'\+0E0100'` | **true** | blank (see Nit 1) |
+
+## Done-when lines: a pass and a fail each
+| Line | Fail test (`check_fo15a_assessment_schema.ts`) | Pass test | Held? |
+|---|---|---|---|
+| DW1: updating `result` is refused by the trigger | `:70` (as the owner, so the trigger is what refuses, matched on its message); `:72` as `xr_data` (grant revoked) | `:74` the result is unchanged | Yes |
+| DW2: delete refused | `:76` delete, `:77` truncate | `:78` both rows remain | Yes |
+| DW3: empty override reason refused by the check | `:101-103` empty, spaces, the 8 blank forms | `:100` | Yes |
+| DW4: override of another firm's assessment refused by the composite key | `:104` (plus another firm's person `:106`, prospect `:107`, fact person `:125`, review `:111`) | `:105` firm B overrides its own | Yes |
+| DW5: a second fact for the same person, role and key refused | `:116` | `:117` spouse's same key, another key | Yes |
+| DW6: re-stamps cleanly (P-600 (d)), rev 16.7 | `:145` a second apply is refused | `:136-144` found by pattern, stamp later and unique, rollback in one transaction leaves 0 objects and clears its row, re-applies; `:150` later migrations apply on top | Yes |
+
+5a3c4fa's port change: `:94` stores the fake's `sample-release-visit-1` / `sample-hash-visit-1` (as `ports/fakes/eligibility.fake.ts:27` gives them); `:95` refuses a blank or 201-character id or hash. That matches `ports/eligibility.port.ts:20,25` (`z.string().min(1).max(200)`).
+
+## Other checks
+* **PF-12's wall:** all four tables have row-level security enabled and forced, the `pf12_firm` policy (USING and WITH CHECK) and the `0_pf12_firm_first` trigger, which sorts before the area's triggers (`migration.sql:174-182`). Suite `:131-132`: firm A's session sees only firm A's rows, and with no firm it sees nothing.
+* **Insert-only:** the trigger refuses update, delete and truncate on `fo_assessment`, `_override` and `_review` (`:165-170`). The grants are also revoked from `xr_data` (`:171`). Both functions are SECURITY DEFINER, owned by `xr_wall_reader`, with a pinned `search_path` and no EXECUTE for PUBLIC. A fact is edited in place by design (AG-3-2). Its time is stamped on insert and update.
+* **Rollback:** drops the tables, then the functions, then the types, then its own `_prisma_migrations` row. The order is correct, and the test proves it.
+* **Knock-on files:**
+  * Merge: STAYS for both person columns (`merge/columns.ts:37-38`).
+  * Erasure: KEEP, counted under `assessment_not_yet_erasable` (`erase/columns.ts:39-40`, `eraser.ts:103-104,135`). Any count above 0 gives KEPT, never a false COMPLETED.
+  * Import undo: the LINKS rows use real columns (`import-targets/person.ts:51`).
+  * FO-1a's prefix list (`check_fo1a_sales_schema.ts:442-445`).
+  * These are the same inventories FO-14 touched for its person tables. None is missing.
+* **Fact key format** (`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$`, at most 120): it agrees with the house fact-key rule that refuses a segment starting with a digit (`tests/check_ai_drafting.ts:39`). The port's fake keys (`sample.travel_document`) fit.
+
+## Findings
+1. **Nit: incomplete blank check** (what is left of round 2's Nit 1, which was mostly fixed; not a new cause).
+   * The comment at `migration.sql:120-122` claims "variation selectors" and "direction marks".
+   * As `xr_data`, these still count as words: U+061C (Arabic letter mark), U+17B4-U+17B5, U+180B-U+180D and U+180F (Mongolian variation selectors), and U+E0100-U+E01EF (variation selectors 17-256).
+   * Each has to be typed on purpose. The wall and attribution hold.
+   * Fix: add `؜឴឵᠋-᠏\U000e0100-\U000e01ef` to the class (11 places), or narrow the comment.
+2. **Nit: test proves nothing (one side).**
+   * The "has words" pass cases in the suite are ASCII only (`:89`, `:94`, `:100`). A class that swallowed a letter range (for example a mistyped ` -￿`) would still pass 45/45.
+   * I checked by hand that accented, CJK, Hangul, Arabic and Devanagari text passes (table above). The suite should prove it too.
+   * Fix: add one pass line, such as a RERUN reason `'Réexamen 中文 한국어'`, stored.
+
+## Questions (left-out work, §1)
+Round 1's Questions 1-2 and round 2's Question 1 are still open for the tech lead: merge reads down the chain, clearing kept assessments on erasure (Unconfirmed: no counsel), and FO-15b checking that the prospect belongs to the assessed person. I am not raising them again.
+
+## Journey test (reviewer role), score: N/A of 10
+There is no screen or route, so none of the ten criteria applies. The data journeys are the `xr_data` regex trials above (34 values, 30 as expected, 4 shown under Nit 1) and the 45 suite checks. The note is appended to `journey-test-reviewer-2026-12-04.md`.
+
+**Verdict: Approve.** No Important finding is open. Every Done-when line has a pass and a fail test. Drift is empty, the wall, the insert-only triggers and the rollback hold, and the knock-on files are complete. The 2 Nits are optional.
+
+Fresh reviewer: Approve e29c26802cc43ad5d13fd42ad59b2523e7671ed9

@@ -79,14 +79,20 @@ try {
   ok("FO-15a pass (AG-3-1): a re-run is a new row beside the first", (sql(assess(FA, PA, "RERUN", "New answers from the client (Sample)")), count("fo_assessment", `person_id = '${PA}'`) === 2));
   ok("FO-15a fail (AG-3-25): a RERUN without a reason, or with a blank one, is refused", refusedBySql(assess(FA, PA, "RERUN"), /fo_assessment_rerun_reason/) && refusedBySql(assess(FA, PA, "RERUN", "  "), /fo_assessment_rerun_reason/));
   // Breaker F1, F6 on 271a475: a reason of only tabs, line breaks or invisible Unicode spaces is blank too; so is an empty one on a manual run.
-  const BLANKS = ["E'\\t\\n'", "U&'\\00A0\\3000'", "U&'\\200B'", "E'\\t\\r\\n'", "''"];
+  const BLANKS = ["E'\\t\\n'", "U&'\\00A0\\3000'", "U&'\\200B'", "E'\\t\\r\\n'", "''",
+    // Review round 2 (nit 1): soft hyphen, combining grapheme joiner, Hangul fillers, direction isolates, a variation selector, a tag space.
+    "U&'\\00AD\\034F\\115F\\3164'", "U&'\\2066\\2069\\FE0F'", "U&'\\+0E0020'"];
   const withReason = (run: string, r: string) => assess(FA, PA, run, "X").replace("'X'", r);
   ok("FO-15a fail (breaker F1): a RERUN whose reason is only tabs, line breaks, no-break, ideographic or zero-width spaces is refused", BLANKS.every((r) => refusedBySql(withReason("RERUN", r), /fo_assessment_rerun_reason|fo_assessment_shape/)), BLANKS.filter((r) => !refusedBySql(withReason("RERUN", r), /fo_assessment_/)));
   ok("FO-15a fail (breaker F6): a MANUAL run with an empty or blank reason is refused (no reason is null)", refusedBySql(withReason("MANUAL", "''"), /fo_assessment_shape/) && refusedBySql(withReason("MANUAL", "E'\\t'"), /fo_assessment_shape/));
   ok("FO-15a fail (breaker F1): a disclaimer of only line breaks and tabs is refused", refusedBySql(assess(FA, PA).replace("'Sample disclaimer: not legal advice.'", "E'\\n\\t'"), /fo_assessment_shape/));
   ok("FO-15a pass (breaker F1): a reason with words around spaces is accepted", (sql(withReason("RERUN", "E'\\tNew answers\\n'")), count("fo_assessment", `person_id = '${PA}'`) === 3));
   ok("FO-15a fail (breaker F4): a result over 1 MB is refused", refusedBySql(assess(FA, PA).replace(`'{"programs":[{"program":"Sample","outcome":"POSSIBLY_ELIGIBLE"}]}'`, "jsonb_build_object('b', repeat('x', 1100000))"), /fo_assessment_shape/));
-  ok("FO-15a fail: a content hash that is not 64 hex characters is refused", refusedBySql(assess(FA, PA).replace(HASH, "abc"), /fo_assessment_shape/));
+  // EligibilityPort's ids are strings (ports/eligibility.port.ts: release_id and content_hash, 1-200 characters); its fake
+  // names releases "sample-release-visit-1" with hash "sample-hash-visit-1" (FO-15b stores what the port returns).
+  const fakeRun = (rid: string, hash: string) => assess(FA, PA).replace(/'[0-9a-f-]{36}', 'a{64}'/, `'${rid}', '${hash}'`);
+  ok("FO-15a pass (FO-15b's port): a run with the port fake's release id and hash is stored as given", (sql(fakeRun("sample-release-visit-1", "sample-hash-visit-1")), sql(`select release_id || ' ' || content_hash from fo_assessment where release_id = 'sample-release-visit-1'`) === "sample-release-visit-1 sample-hash-visit-1"));
+  ok("FO-15a fail: a blank release id or hash, or one over 200 characters, is refused", refusedBySql(fakeRun(" ", "h"), /fo_assessment_shape/) && refusedBySql(fakeRun("r", ""), /fo_assessment_shape/) && refusedBySql(fakeRun("r".repeat(201), "h"), /fo_assessment_shape/) && refusedBySql(fakeRun("r", "h".repeat(201)), /fo_assessment_shape|too long/));
 
   // DW3, DW4
   const override = (firm: string, aid: string, reason: string) => `insert into fo_assessment_override (firm_id, assessment_id, program, from_outcome, consultant_label, reason, by)
@@ -122,7 +128,7 @@ try {
   // PF-12's wall: the app's data role sees only its session's firm.
   const wallName = sql(`select pg_get_functiondef('platform_session_firm'::regproc)`).match(/current_setting\('([^']+)'/)?.[1] ?? "app.firm_id";
   const seen = (firm: string | null, t: string) => sql(`begin; set local role xr_data; ${firm ? `select set_config('${wallName}', '${firm}', true);` : ""} select count(*) from ${t}; commit`).split("\n").filter((l) => /^\d+$/.test(l)).at(-1);
-  ok("FO-15a pass (PF-12): firm A's session sees only firm A's assessments and facts", seen(FA, "fo_assessment") === "3" && seen(FA, "fo_assessment_fact") === "3" && seen(FB, "fo_assessment") === "1", { a: seen(FA, "fo_assessment"), facts: seen(FA, "fo_assessment_fact"), b: seen(FB, "fo_assessment") });
+  ok("FO-15a pass (PF-12): firm A's session sees only firm A's assessments and facts", seen(FA, "fo_assessment") === "4" && seen(FA, "fo_assessment_fact") === "3" && seen(FB, "fo_assessment") === "1", { a: seen(FA, "fo_assessment"), facts: seen(FA, "fo_assessment_fact"), b: seen(FB, "fo_assessment") });
   ok("FO-15a fail (PF-12): with no firm the app's data role reads nothing", seen(null, "fo_assessment") === "0" && seen(null, "fo_assessment_override") === "0");
 
   // DW6: the stamp and the rollback (P-600 (d), rev 16.7).
