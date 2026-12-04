@@ -21,7 +21,8 @@ export const Check = z.object({ id: z.string(), currency: z.string(), statementD
   waitingToMoveMinor: z.number().int(), feesNotCoveredMinor: z.number().int(), inTransitMinor: z.number().int(), expectedMinor: z.number().int(), differenceMinor: z.number().int(),
   note: z.string().nullable(), savedBy: z.string(), savedByName: z.string().nullable(), savedAt: z.string() });
 export type Check = z.infer<typeof Check>;
-export const History = z.object({ items: z.array(Check), next: z.string().nullable() });
+/** `today`: the firm's day in its zone (the server's localDate; LR-138): the latest statement date is the day before it. */
+export const History = z.object({ items: z.array(Check), next: z.string().nullable(), today: z.string() });
 
 /** The parts in AG-6-74's order, each with its source in words (concept (h)). */
 export const PART_ROWS = [

@@ -158,6 +158,14 @@ try {
   ok("FO-7m DW3 pass/fail: a batch undone the day after still counts as moved on 30 Nov (20.00 waiting), and as undone on 1 Dec (30.00 waiting)",
     u30.body.waitingToMoveMinor === 2000 && u01.body.waitingToMoveMinor === 3000, [u30.body, u01.body]);
   const today = sql(`select to_char(now() at time zone 'America/Toronto', 'YYYY-MM-DD')`), yesterday = sql(`select to_char((now() at time zone 'America/Toronto')::date - 1, 'YYYY-MM-DD')`);
+  // Lead 15 (round 3, LR-138): the screen's "today" is the firm's, as the server gives it, never the browser's.
+  const hToday = await call(tR, "GET", "/history?pageSize=1");
+  if (sql(`select count(*) from platform_firm_setting where firm_id = '${A}' and key = 'platform.time_zone'`) !== "0") { console.error("STOP  firm A already has a time zone setting"); process.exit(2); }
+  sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${A}', 'platform.time_zone', '"Pacific/Kiritimati"', 'fo7m')`);
+  const kToday = sql(`select to_char(now() at time zone 'Pacific/Kiritimati', 'YYYY-MM-DD')`), hKiri = await call(tR, "GET", "/history?pageSize=1");
+  sql(`delete from platform_firm_setting where firm_id = '${A}' and key = 'platform.time_zone' and changed_by = 'fo7m'`);
+  ok("FO-7m round 3 pass/fail (LR-138): the history read gives the firm's today in its zone (Toronto, then Pacific/Kiritimati), the date the screen's latest statement date is counted from",
+    hToday.body.today === today && hKiri.body.today === kToday, [hToday.body.today, today, hKiri.body.today, kToday]);
   const tNow = await parts(tR, "CAD", yesterday);   // nothing in this check happened after yesterday, so yesterday's parts are today's
   const view = Number(sql(`select coalesce(sum(case when direction = 'TRUST_TO_OPERATING' then open_minor else -open_minor end), 0) from money_to_move where firm_id = '${A}' and currency = 'CAD'`));
   ok("FO-7m DW3 pass: at the last ended day, the waiting part agrees with the To move list now (money_to_move), the one rule read twice", tNow.body.waitingToMoveMinor === view && view === 3000, [tNow.body, view]);

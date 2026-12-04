@@ -102,7 +102,7 @@ export class MonthlyChecks {
     });
   }
 
-  /** GET /api/front-office/money/monthly-check/history?currency=&pageSize=&after= → saved checks, newest statement date first (50, at most 200). */
+  /** GET /api/front-office/money/monthly-check/history?currency=&pageSize=&after= → saved checks, newest statement date first (50, at most 200), and the firm's today. */
   async history(ctx: StaffContext, query: unknown) {
     const q = parseInput(HistoryQuery, query), f = firmScope(ctx.firmId).firmId, size = pageSizeOf(q.pageSize), after = cursorOf(q.after, Cursor);
     return this.inTrust(f, async (tx) => {
@@ -110,8 +110,9 @@ export class MonthlyChecks {
         ${q.currency ? Prisma.sql`and c.currency = ${q.currency}::"MoneyCurrency"` : Prisma.empty}
         ${after ? Prisma.sql`and (c.statement_date, c.saved_at, c.id) < (${after.d}::date, ${after.t}::timestamp at time zone 'UTC', ${after.id}::uuid)` : Prisma.empty}
         order by c.statement_date desc, c.saved_at desc, c.id desc limit ${size + 1}`;
-      const page = rows.slice(0, size), last = page.at(-1);
-      return { items: page.map(view), next: rows.length > size && last ? cursorText({ d: last.statementDate, t: last.k, id: last.id }) : null };
+      const page = rows.slice(0, size), last = page.at(-1), today = localDate(await firmZone(tx, f), this.clock.now());
+      // today: the firm's day in its zone, so the screen offers the same latest statement date the server accepts (LR-138).
+      return { items: page.map(view), next: rows.length > size && last ? cursorText({ d: last.statementDate, t: last.k, id: last.id }) : null, today };
     });
   }
 

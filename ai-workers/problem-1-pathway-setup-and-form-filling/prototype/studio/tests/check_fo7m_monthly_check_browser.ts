@@ -8,6 +8,8 @@
 //   B3 figures that change while the form is open (break M2): Save is refused in words on the page and the figures reload;
 //   B4 keyboard only: Tab to the bank figure, type, Tab to Save, Enter; arrow keys move between the currency tabs;
 //   B5 axe-core 0 serious (WCAG 2.2 A/AA) at 1440 px; no sideways scroll at 375, 1024 and 1440 px;
+//   B7 a refusal, then the bank figure corrected to zero: no note asked, and a note typed earlier is not stored (round 3);
+//   B8 the firm's "today", not the browser's: firm in Pacific/Kiritimati, browser in UTC−12 (round 3, LR-138);
 //   B6 trust off (sample-solo: unanswered, nothing held): no "Monthly check" in the menu, and the page says only "not available".
 // Ledger rows are seeded in SQL (a deposit at a past time, as tests/check_fo7m_monthly_check.ts does). No network, no model
 // call (US$0). Amounts are Sample. Start the copy with local sign-in:
@@ -127,6 +129,36 @@ try {
     before === "CAD 0.00" && /Add a short note about the difference/.test(problem) && (await p.locator("[data-monthly-note]").count()) === 1 && checks() === 2
     && (await p.locator("[data-monthly-difference]").innerText()) === "−CAD 5.00", [before, problem]);
 
+  // ------------------------------------------- B7 (Lead 15, round 3; break m-a): corrected to zero, no note asked or stored
+  await p.locator("[data-monthly-bank]").fill("174.50");
+  const zeroAfter = await p.locator("[data-monthly-difference]").innerText(), noteAfter = await p.locator("[data-monthly-note]").count();
+  ok("FO-7m B7 fail→pass: after the refusal the bank figure is corrected to 174.50 (difference CAD 0.00): the note field closes and no note is asked",
+    zeroAfter === "CAD 0.00" && noteAfter === 0, [zeroAfter, noteAfter]);
+  await p.locator("[data-monthly-bank]").fill("100.00");
+  await p.locator("[data-monthly-note]").fill("stale words");   // typed while there was a difference
+  await p.locator("[data-monthly-bank]").fill("174.50");
+  await p.locator("[data-monthly-save]").click();
+  for (let i = 0; i < 60 && checks() < 3; i++) await p.waitForTimeout(500);   // the earlier "Check saved" notice is still shown: wait for the row
+  const last = sql(`select coalesce(note, '<none>') || '|' || difference_minor from money_monthly_check where firm_id = '${A}' order by saved_at desc limit 1`);
+  ok("FO-7m B7 pass/fail: a note typed while there was a difference is not stored once the difference is CAD 0.00 (saved with no note)",
+    checks() === 3 && last === "<none>|0", last);
+
+  // ------------------------------------------------ B8 (Lead 15, round 3; LR-138): "today" is the firm's, never the browser's
+  sql(`insert into platform_firm_setting (firm_id, key, value, changed_by) values ('${A}', 'platform.time_zone', '"Pacific/Kiritimati"', 'fo7m-b')`);
+  const firmToday = sql(`select to_char(now() at time zone 'Pacific/Kiritimati', 'YYYY-MM-DD')`), firmLatest = sql(`select to_char((now() at time zone 'Pacific/Kiritimati')::date - 1, 'YYYY-MM-DD')`);
+  const zctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: "Etc/GMT+12" });   // the browser 26 hours behind the firm
+  await zctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, TR);
+  const z = await zctx.newPage();
+  await z.goto(`${BASE}/money/monthly-check`); await z.locator("[data-monthly-check]").waitFor({ timeout: 60_000 });
+  const max = await z.locator("[data-monthly-date]").getAttribute("max");
+  await z.locator("[data-monthly-date]").fill(firmLatest);
+  await z.locator('[data-monthly-part="caseBalancesMinor"] [data-monthly-figure]').waitFor({ timeout: 30_000 });
+  const zText = await z.locator("[data-monthly-form]").innerText();
+  sql(`delete from platform_firm_setting where firm_id = '${A}' and key = 'platform.time_zone' and changed_by = 'fo7m-b'`);
+  ok("FO-7m B8 fail→pass: with the firm in Pacific/Kiritimati and the browser in UTC−12, the latest statement date is the firm's yesterday (max and accepted), never the browser's",
+    max === firmLatest && !/Choose a day before today/.test(zText), [firmToday, firmLatest, max]);
+  await zctx.close();
+
   // ----------------------------------------------------------------------------------------------- B4: keyboard only
   const k = await tab(TR);
   await k.goto(`${BASE}/money/monthly-check`); await k.locator("[data-monthly-check]").waitFor({ timeout: 60_000 });
@@ -134,7 +166,7 @@ try {
   await reach(k, k.locator("[data-monthly-bank]")); await k.keyboard.type("0.00");
   await reach(k, k.locator("[data-monthly-save]")); await k.keyboard.press("Enter");
   await k.locator('[data-monthly-history-row="2026-10-31"]').first().waitFor({ timeout: 30_000 });
-  ok("FO-7m B4 pass: keyboard only, a check for 31 Oct (CAD 0.00, before any entry) is typed and saved by Tab and Enter", checks() === 3);
+  ok("FO-7m B4 pass: keyboard only, a check for 31 Oct (CAD 0.00, before any entry) is typed and saved by Tab and Enter", checks() === 4);
   await k.locator('[data-monthly-tab="CAD"]').focus(); await k.keyboard.press("ArrowRight");
   const onUsd = await k.locator('[data-monthly-tab="USD"]').getAttribute("aria-selected"), usdFocused = await focused(k.locator('[data-monthly-tab="USD"]'));
   await k.keyboard.press("ArrowLeft");

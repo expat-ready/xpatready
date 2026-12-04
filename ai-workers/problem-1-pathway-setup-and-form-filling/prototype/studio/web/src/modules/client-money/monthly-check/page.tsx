@@ -19,8 +19,6 @@ import { partyPath, SHORTFALL_LABEL } from "../trust/contract";
 import { useShortfall } from "../trust/state";
 import { API, Check, CURRENCIES, dayBefore, figures, History, lastMonthEnd, MONTHLY_CHECK_KEY, NOTE_NEEDED, PART_ROWS, Parts, signedCentsOf, type Currency } from "./contract";
 
-const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-
 /** The CSV needs the bearer token, so it is fetched and saved, not linked (as Money → Exports). */
 async function downloadCsv(currency: Currency) {
   const token = staffToken();
@@ -36,8 +34,9 @@ async function downloadCsv(currency: Currency) {
   setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
 
-function CheckForm({ currency, onSaved }: { currency: Currency; onSaved: (c: Check) => void }) {
-  const token = useStaffToken(), today = todayLocal(), latest = dayBefore(today);
+/** `today` is the firm's, in its zone, as the server gives it (LR-138, Lead 15 round 3), never the browser's. */
+function CheckForm({ currency, today, onSaved }: { currency: Currency; today: string; onSaved: (c: Check) => void }) {
+  const token = useStaffToken(), latest = dayBefore(today);
   const [date, setDate] = React.useState(() => lastMonthEnd(today)), [bank, setBank] = React.useState(""), [transit, setTransit] = React.useState("0.00"), [note, setNote] = React.useState("");
   const [tried, setTried] = React.useState(false), [problem, setProblem] = React.useState<string | null>(null), [noteError, setNoteError] = React.useState<string | null>(null);
   const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= latest;
@@ -46,9 +45,11 @@ function CheckForm({ currency, onSaved }: { currency: Currency; onSaved: (c: Che
   const bankP = signedCentsOf(bank), transitP = signedCentsOf(transit, false);
   const bankMinor = "cents" in bankP ? bankP.cents : null, transitMinor = "cents" in transitP ? transitP.cents : null;
   const f = parts.data && bankMinor !== null && transitMinor !== null ? figures(parts.data, bankMinor, transitMinor) : null;
-  const needsNote = (!!f && f.differenceMinor !== 0) || !!noteError;
+  // A note only while the figures shown differ (round 3, break m-a): after a refusal the parts reload, so a real difference
+  // shows the field again; a figure corrected to zero closes it, and an earlier typed note is never sent.
+  const needsNote = !!f && f.differenceMinor !== 0;
   const save = useMutation({
-    mutationFn: async () => Check.parse(await staffApi(API, { method: "POST", json: { currency, statementDate: date, bankBalanceMinor: bankMinor, inTransitMinor: transitMinor, ...(note.trim() ? { note: note.trim() } : {}) } })),
+    mutationFn: async () => Check.parse(await staffApi(API, { method: "POST", json: { currency, statementDate: date, bankBalanceMinor: bankMinor, inTransitMinor: transitMinor, ...(needsNote && note.trim() ? { note: note.trim() } : {}) } })),
     onSuccess: (c) => { setProblem(null); setNoteError(null); setTried(false); setBank(""); setNote(""); onSaved(c); },
     onError: (e) => {
       const err = e instanceof StaffApiError ? e : null;
@@ -198,7 +199,7 @@ function Body() {
       </div>
       <div role="tabpanel" id="monthly-panel" aria-labelledby={`monthly-tab-${cur}`} className="flex flex-col gap-8">
         {saved ? <Notice tone="ok" title="Check saved"><span data-monthly-saved>{day(saved.statementDate)}: bank {money(saved.bankBalanceMinor, saved.currency)}, expected {money(saved.expectedMinor, saved.currency)}, difference {money(saved.differenceMinor, saved.currency)}.</span></Notice> : null}
-        <CheckForm key={cur} currency={cur} onSaved={onSaved} />
+        <CheckForm key={cur} currency={cur} today={probe.data.today} onSaved={onSaved} />
         <Shortfalls />
         <HistoryTable currency={cur} />
       </div>
