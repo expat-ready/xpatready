@@ -12,6 +12,10 @@
 //   DS7 a firm whose notice cannot be written is told on the next sweep; the alert is not raised twice
 //   DS8 the bell's words for files-scanner-down, and a firm item has no page; an unknown kind still reads "Something needs you"
 //   DS9 no NotificationPort bound: the alert is still raised and nobody is told
+//   DS10 an outage is over once no ERROR has come for longer than the last retry's wait: a new upload hours after the
+//        scanner came back unseen tells nobody (review I1)
+//   DS11 a second outage with no scan answered in between raises its own alert (break M1)
+//   DS12 a firm whose files did not fail in this outage (left SCAN_PENDING by an earlier one) is not counted or told
 // A scratch database (every migration), PF-12's walls as xr_app (the API's role), NotificationPort's real adapter, the fake
 // jobs and alerts on a fake clock, files in memory. No network, US$0.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pff3_scanner_down.ts
@@ -86,6 +90,7 @@ try {
   const clearWaiting = () => sql(`update plat_file set scan_state = 'CLEAN', scanned_at = now() where scan_state in ('SCANNING', 'SCAN_PENDING')`);
   const notices = (firm: string) => sql(`select staff_id || '|' || firm_id || '|' || "group" from msg_notification where kind = '${KIND}' and item_kind = 'firm' and item_id = '${firm}' order by staff_id`).split("\n").filter(Boolean);
   const allNotices = () => Number(sql(`select count(*) from msg_notification where kind = '${KIND}'`));
+  const unread = (firm: string) => Number(sql(`select count(*) from msg_notification where kind = '${KIND}' and item_id = '${firm}' and read_at is null`));
   const downAlerts = (a: ReturnType<typeof fakeAlerts>) => a.raised.filter((r) => r.detail.rule === "PF-F3.scanner_down");
 
   // ------------------------------------------------------------------------------------------------ DS1
@@ -196,6 +201,35 @@ try {
   await clock.advance(SCANNER_DOWN_MS); await job9.sweep();
   ok("PF-F3 part 5 DS9 pass: with no NotificationPort bound the alert is still raised, once", downAlerts(alerts9).length === 1, alerts9.raised);
   ok("PF-F3 part 5 DS9 fail: and nobody is told (no notice marked unread)", Number(sql(`select count(*) from msg_notification where kind = '${KIND}' and read_at is null`)) === 0, { beforeB });
+  clearWaiting();
+
+  // ------------------------------------------------------------------------------------------------ DS10 (review I1)
+  const alerts10 = fakeAlerts(), job10 = jobWith(alerts10);
+  const left = await stored(A, PDF);
+  for (let attempt = 1; attempt <= 4; attempt++) {   // all four tries fail; the file is left SCAN_PENDING
+    scanner.failNext(1); await job10.scanOne(A, left, attempt);
+    if (attempt < 4) await clock.advance([1, 4, 16][attempt - 1]! * MIN);
+  }
+  await clock.advance(MIN); await job10.sweep();
+  const alertsAfterOutage = downAlerts(alerts10).length;
+  sql(`update msg_notification set read_at = created_at where kind = '${KIND}'`);
+  await clock.advance(9 * 60 * MIN);   // the scanner came back unseen: nothing was left to scan
+  const lateB = await stored(B, PDF);   // a new upload in firm B, still SCANNING
+  await job10.sweep(); await clock.advance(MIN); await job10.sweep();
+  ok("PF-F3 part 5 DS10 pass: the outage that left its file SCAN_PENDING was alerted once", alertsAfterOutage === 1, alerts10.raised);
+  ok("PF-F3 part 5 DS10 fail: nine hours after the scanner came back, a new upload in firm B tells nobody and raises nothing (the quiet outage is over)",
+    unread(B) === 0 && downAlerts(alerts10).length === 1 && job10.scannerDownSince === null, { nB: unread(B), a: alerts10.raised.length, since: job10.scannerDownSince });
+
+  // ------------------------------------------------------------------------------------------------ DS11 (break M1) and DS12
+  scanner.failNext(1);
+  await job10.scanOne(B, lateB, 1);   // the scanner goes down again, with no scan answered in between
+  await clock.advance(SCANNER_DOWN_MS); await job10.sweep();
+  const a11 = downAlerts(alerts10);
+  ok("PF-F3 part 5 DS11 pass: a second outage with no answer in between raises its own alert (two in all) and tells firm B's Owners",
+    a11.length === 2 && unread(B) === ownersB.length && notices(B).length === ownersB.length, { a: a11.length, nB: unread(B) });
+  ok("PF-F3 part 5 DS12 fail: firm A's file left SCAN_PENDING by the earlier outage is not counted or told in this one (count 1, A's notices stay read)",
+    a11[1]?.detail.count === 1 && scanState(left) === "SCAN_PENDING" && Number(sql(`select count(*) from msg_notification where kind = '${KIND}' and item_id = '${A}' and read_at is null`)) === 0, { a: a11[1], left: scanState(left) });
+  ok("PF-F3 part 5 DS12 pass: the second outage counts the one firm whose file failed in it", a11[1]?.detail.count === 1 && notices(B).every((n) => n.includes(`|${B}|`)), a11[1]);
 } finally {
   await walled.$disconnect().catch(() => undefined); await owner.$disconnect().catch(() => undefined); await pool.end().catch(() => undefined);
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* the sweep */ }
