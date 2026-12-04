@@ -31,6 +31,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { chromium, type Browser, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
+import { firmDay } from "../api/src/client-money/invoices/facts.ts";
 import { client, recorder } from "./runtime/api.ts";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
@@ -58,8 +59,12 @@ const M = "/front-office/money";
 // ------------------------------------------------------------------------------------------------ setup (Sample)
 await api(null, "GET", "/platform/me");   // the app seeds the Sample firms at start; this only waits for it
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
-await seedSampleFirmsFrontOffice(db); await db.$disconnect();
+await seedSampleFirmsFrontOffice(db);
 const A = sql(`select id from platform_firm where key = 'sample-firm'`), run = Date.now().toString(36).slice(-5);
+// today is the firm's day, as the panel's limit (the summary's today: firmDay in the firm's zone), never the UTC day:
+// between 00:00 UTC and the firm's midnight the two differ by one (main-always-works fix, 4 Dec)
+const today = await firmDay(db, A, new Date()), tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+await db.$disconnect();
 if (sql(`select count(*) from money_payment_settings where firm_id = '${A}'`) === "0") sql(`insert into money_payment_settings (firm_id, updated_by, updated_at) values ('${A}', 'seed:FO-7s3b-c', now())`);
 const [answerBefore, byBefore, atBefore] = sql(`select trust_answer || '|' || coalesce(trust_answered_by, '') || '|' || coalesce(trust_answered_at::text, '') from money_payment_settings where firm_id = '${A}'`).split("|");
 const TOWNER = await signIn("sample-firm", "user-R");
@@ -131,7 +136,6 @@ const serious = async (p: Page, scope = "body") => (await p.waitForTimeout(300),
 const sideways = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
 const toast = async (p: Page, re: RegExp) => { await p.locator("[data-toaster]").filter({ hasText: re }).first().waitFor({ timeout: 30_000 }); return p.locator("[data-toaster]").innerText(); };
 const OUT = /\b(transfer|withdraw|move out|adjust|edit balance)\b/i;
-const today = new Date().toISOString().slice(0, 10), tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 const focusOn = (p: Page, sel: string) => p.waitForFunction((q) => !!document.activeElement?.matches(q), sel, { timeout: 2_000 }).then(() => true, () => false);
 const axeAll: string[] = [];
 

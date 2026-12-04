@@ -13,6 +13,11 @@
 //   closed (UNKNOWN: 503, Retry-After 5) and the next request asks again (review f-22eafd59 and f-dd78193d; Lead 5, 3 Dec,
 //   option C: the row's "never opens or closes every route on a database error" is for a process that has read once).
 //   A late answer is kept only if no later read has answered (review round 5 Nit 2).
+//   Part 1b (Lead 6's ruling on Copilot's review of #4657): the read runs in its own transaction with statement_timeout
+//   READ_STATEMENT_MS, under READ_TIMEOUT_MS, so the database itself cancels a hung read and its connection goes back to
+//   the pool before the cache asks again (forgetting a promise never freed a connection); and a non-finite date the driver
+//   hands back (PostgreSQL's infinity, -infinity) reads as no date, never a throw (finiteDate), as the database now refuses
+//   one in every timestamp of the facts (20261203060000_shared__pf113_finite_times).
 // * PlatMaintenance: our staff turn it on or off (POST /api/system/maintenance, key system/maintenance-mode:toggle, the
 //   Platform Owner only, Sample). Turning on needs the English and the French message (Sample: at most 500 characters each)
 //   and the guard's reason; an estimated end is optional and, when given, in the future. Each change, in one transaction on
@@ -44,6 +49,9 @@ export const REFRESH_MS = 4_000;
 export const READ_TIMEOUT_MS = 1_000;
 /** Sample: how long a timed-out read may still be out before the cache asks again anyway (one more connection at most every 10 s). */
 export const OUT_FORGET_MS = 10_000;
+/** Sample: the database's own limit on the read (statement_timeout), under READ_TIMEOUT_MS: a hung read is cancelled by
+ *  the database and frees its connection before the cache gives up on it (part 1b). */
+export const READ_STATEMENT_MS = 900;
 /** Sample: the latest estimated end, in days from now (breaker m4: a year 9999 end promised nothing). */
 export const END_MAX_DAYS = 30;
 /** Sample: the longest message, in characters, each language. */
@@ -96,11 +104,25 @@ export class MaintenanceCache {
   put(v: MaintenanceView) { this.version++; this.last = v; this.readAt = this.now(); }
 }
 
-type Row = { is_on: boolean; message_en: string | null; message_fr: string | null; estimated_end: Date | null };
-const viewOf = (r: Row | undefined): MaintenanceView => r ? { on: r.is_on, messageEn: r.message_en, messageFr: r.message_fr, estimatedEnd: r.estimated_end } : OFF;
-/** The guard's read: the one definer any session may call (a firm's request runs in that firm's session). */
-export const readMaintenance = (db: Pick<PrismaClient, "$queryRaw">) => async (): Promise<MaintenanceView> =>
-  viewOf((await db.$queryRaw<Row[]>`SELECT is_on, message_en, message_fr, estimated_end FROM plat_maintenance_current()`)[0]);
+type Row = { is_on: boolean; message_en: string | null; message_fr: string | null; estimated_end: unknown };
+/** A date the guard can format, or null: PostgreSQL's infinity and -infinity reach us as Infinity, an invalid Date or text
+ *  (part 1b: toISOString() threw inside the guard and stopped the process). */
+export const finiteDate = (v: unknown): Date | null => {
+  const d = v instanceof Date ? v : typeof v === "string" || typeof v === "number" ? new Date(v) : null;
+  return d && Number.isFinite(d.getTime()) ? d : null;
+};
+const viewOf = (r: Row | undefined): MaintenanceView => r ? { on: r.is_on, messageEn: r.message_en, messageFr: r.message_fr, estimatedEnd: finiteDate(r.estimated_end) } : OFF;
+type ReadTx = { $executeRaw: (q: TemplateStringsArray, ...v: unknown[]) => Promise<number>; $queryRaw: <T>(q: TemplateStringsArray, ...v: unknown[]) => Promise<T> };
+/** The guard's read: the one definer any session may call (a firm's request runs in that firm's session), in a transaction
+ *  of its own whose statement_timeout (READ_STATEMENT_MS) has the database cancel a hung read and free its connection.
+ *  It waits for a pooled connection up to OUT_FORGET_MS (Code Review f-18186f1b on #4740): a shorter wait settled the read
+ *  while pg-pool's checkout stayed queued, so the cache asked again every REFRESH_MS on a full pool and each late
+ *  connection was destroyed; now a read waiting for a connection stays "out", one queued checkout at most every 10 s. */
+export const readMaintenance = (db: { $transaction<T>(fn: (tx: ReadTx) => Promise<T>, opts?: { maxWait?: number; timeout?: number }): Promise<T> }) => async (): Promise<MaintenanceView> =>
+  viewOf(await db.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('statement_timeout', ${`${READ_STATEMENT_MS}ms`}, true)`;
+    return (await tx.$queryRaw<Row[]>`SELECT is_on, message_en, message_fr, estimated_end FROM plat_maintenance_current()`)[0];
+  }, { maxWait: OUT_FORGET_MS, timeout: READ_TIMEOUT_MS + 1_000 }));
 
 const ODD = /[\p{Cc}\p{Cf}]/u;   // control and invisible format characters (bidi marks, zero-width, BOM)
 const message = (lang: string) => z.string({ error: `Write the ${lang} message.` }).trim().min(1, `Write the ${lang} message.`)
@@ -120,9 +142,9 @@ export const SetBody = z.strictObject({
 
 export type MaintenanceState = MaintenanceView & { reason: string | null; changedBy: string | null; changedAt: string | null };
 export type MaintenanceHistory = { seq: string; on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: string | null; reason: string; actor: string; at: string }[];
-const iso = (d: Date | null) => d?.toISOString() ?? null;
+const iso = (d: unknown) => finiteDate(d)?.toISOString() ?? null;
 /** One spelling for every time on an audit line (review Nit 2, breaker m3): the database's "+00:00" becomes "…Z". */
-const isoText = (v: string | null | undefined) => (v ? new Date(v).toISOString() : null);
+const isoText = (v: string | null | undefined) => (v ? iso(v) : null);
 const plain = (v: MaintenanceView) => ({ on: v.on, messageEn: v.messageEn, messageFr: v.messageFr, estimatedEnd: iso(v.estimatedEnd) });
 const codeOf = (e: unknown) => e instanceof HttpException ? String((e.getResponse() as { code?: unknown })?.code ?? `HTTP_${e.getStatus()}`) : "ERROR";
 type Caller = Pick<SystemStaffContext, "staffId" | "name" | "keys">;
@@ -143,7 +165,7 @@ export class PlatMaintenance {
     const h = await this.db.$queryRaw<(Row & { seq: bigint; reason: string; actor: string; at: Date })[]>`SELECT * FROM plat_maintenance_history(50)`;
     return {
       state: { ...plain(viewOf(s)), reason: s?.reason ?? null, changedBy: s?.changed_by ?? null, changedAt: iso(s?.changed_at ?? null) },
-      history: h.map((e) => ({ seq: String(e.seq), on: e.is_on, messageEn: e.message_en, messageFr: e.message_fr, estimatedEnd: iso(e.estimated_end), reason: e.reason, actor: e.actor, at: e.at.toISOString() })),
+      history: h.map((e) => ({ seq: String(e.seq), on: e.is_on, messageEn: e.message_en, messageFr: e.message_fr, estimatedEnd: iso(e.estimated_end), reason: e.reason, actor: e.actor, at: iso(e.at) ?? "" })),
     };
   }
 

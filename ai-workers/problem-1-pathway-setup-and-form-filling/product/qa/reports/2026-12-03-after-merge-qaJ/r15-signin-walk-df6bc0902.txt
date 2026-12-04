@@ -1,0 +1,25 @@
+PASS  R1.5 qa I @1440 W1: Enter on the password field opens the set-up step with the key as text (keyboard only)
+PASS  R1.5 qa I @1440 W1 underneath: the password door's answer carries no token (sign-in only with the second step)
+PASS  R1.5 qa I @1440 W1: axe clean on the set-up step
+PASS  R1.5 qa I @1440 W1: no sideways scroll
+PASS  R1.5 qa I @1440 W1 pass: the code finishes set-up and signs in
+PASS  R1.5 qa I @1440 W1 underneath: one sign-in audit line for this person
+PASS  R1.5 qa I @1440 W2 fail: each of the first wrong codes says the door's words on the code step
+PASS  R1.5 qa I @1440 W2 fail: after five wrong codes the attempt ends: the page is back on the password step, the email kept, signed out, in words
+PASS  R1.5 qa I @1440 W3 fail: a code from 4 minutes ago is refused in words, still on the code step
+PASS  R1.5 qa I @1440 W3 pass: the current code signs in (a double click does no harm)
+PASS  R1.5 qa I @1440 W3 underneath: refused codes have audit lines in words
+PASS  R1.5 qa I @1440 W4: reload on the code step returns to the password step, signed out (no attempt kept)
+PASS  R1.5 qa I @1440 W4: Back after the reload leaves no session either
+PASS  R1.5 qa I @1440 W5 fail: empty email and password are refused before anything is sent, in words
+PASS  R1.5 qa I @1440 W5 fail: a 312-character email is refused in words, signed out
+PASS  R1.5 qa I @1440 W5 fail: a non-English email and password are refused in words, no page error
+PASS  R1.5 qa I @1440 W5 fail: repeated wrong passwords: every try gets the same neutral words (QA-831 ruling), never a session
+PASS  R1.5 qa I @1440 W5 fail: while slowed, even the right password from the same address is refused in words
+PASS  R1.5 qa I @1440 W5 pass: the same person from another address still reaches the code step
+PASS  R1.5 qa I @1440 W6: two tabs: tab 1 signs in
+PASS  R1.5 qa I @1440 W6: two tabs: tab 2 shows a sign-in card or the account, with no page error
+PASS  R1.5 qa I @1440 zoom: at 640 px (200% of 1280) the code step has no sideways scroll
+PASS  R1.5 qa I @1440 zoom: axe clean on the code step at 640 px
+PASS  R1.5 qa I @1440: no page error in any browser
+24/24 passed

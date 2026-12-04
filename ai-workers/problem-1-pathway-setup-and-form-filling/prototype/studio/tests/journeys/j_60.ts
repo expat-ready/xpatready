@@ -175,8 +175,12 @@ try {
   const bell = owner.locator("[data-notifications-bell]").first();
   const bellOpen = await bell.click({ timeout: 10_000 }).then(() => true, () => false);
   const bellPanel = owner.getByRole("dialog").filter({ hasText: "Notifications" }).first();
-  const bellText = bellOpen ? (await bellPanel.innerText().catch(() => "")).replace(/\s+/g, " ") : "";
   const first = ada.p.name.split(" ")[0], item = bellPanel.getByRole("link", { name: new RegExp(`deposit request.*${first}|${first}.*deposit request`, "i") }).first();
+  // A person waits for "Loading your notifications…" to end before reading the list (qa H, 3 Dec: read at once, the
+  // panel still said Loading, so W3b failed on a race after FO-7s3n #4742 merged).
+  if (bellOpen) await bellPanel.getByText(/Loading your notifications/i).waitFor({ state: "hidden", timeout: 10_000 }).catch(() => {});
+  if (bellOpen) await item.waitFor({ timeout: 5_000 }).catch(() => {});
+  const bellText = bellOpen ? (await bellPanel.innerText().catch(() => "")).replace(/\s+/g, " ") : "";
   const opened = bellOpen && await item.count() > 0 && await item.click().then(async () => { await owner.waitForTimeout(1500); return /money|trust/.test(owner.url()) && (await owner.locator("main").innerText()).includes(first); }, () => false);
   ok(`J-60 W3b pass (screen; needs the Needs you label for item kind trust-request, named as a gap on #3681, no BACKLOG row yet): the Owner's bell lists the prepared deposit request for ${ada.p.name}, and opening it shows the request`,
     opened, bellText.slice(0, 300));

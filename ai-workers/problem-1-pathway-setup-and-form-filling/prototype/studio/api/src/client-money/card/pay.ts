@@ -27,8 +27,9 @@ import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { logPort } from "../../platform/observability/log.ts";
 import { localDate, readFirmCalendar } from "../../platform/calendar/working-days.ts";
 import { MONEY, UUID, notFound } from "../invoices/drafts.ts";
-import { dayOf, invoiceFacts } from "../invoices/facts.ts";
+import { firmDay, invoiceFacts } from "../invoices/facts.ts";
 import { invoiceInScope, type ScopeOf } from "../reads/visibility.ts";
+import { lastCardFailure } from "./failures.ts";
 import { RailAccountGone, RailRefused, type CardRail } from "./rail.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -79,6 +80,8 @@ export type PayAnswer = {
   firm: { name: string };
   invoice: { number: string; currency: "CAD" | "USD"; dueDate: string | null; statusWord: string; lines: { description: string; amountMinor: number; taxMinor: number }[]; totalMinor: number; paidMinor: number; dueMinor: number };
   card: { offered: boolean };
+  /** FO-7c part 2b: the processor's words for the last declined card on this invoice since its last payment (absent: none). */
+  declined?: string;
   /** When the card is not offered: the firm's offline details (AG-6-49 r1(a)), else its contact line (r1(b)). */
   offline: { message: string; details: string | null; contact: string | null; reference: string } | null;
 };
@@ -96,7 +99,7 @@ export class CardPay {
       await invoiceInScope(tx, firmId, id, scope);   // C5 first: out of scope, another firm's or a trust request's id is the one 404
       await tx.$queryRaw`select 1 from money_invoice where firm_id = ${firmId}::uuid and id = ${id}::uuid for update`;
       if (!(await payAllowed(tx, firmId))) refuse("NOT_AVAILABLE", NOT_AVAILABLE);
-      const f = await invoiceFacts(tx, firmId, id, dayOf(this.p.clock.now()));   // utc-day: the status word only, as every client-money invoice read (facts.ts dayOf; zone not read yet), so the door matches the staff view
+      const f = await invoiceFacts(tx, firmId, id, await firmDay(tx, firmId, this.p.clock.now()));   // Lead 7 (review I1): the firm's day, as the staff view
       if (!f) return notFound("invoice");
       const why = notPayable(f.view); if (why) refuse(why.code, why.detail);
       const had = (await tx.moneyInvoice.findFirst({ where: firmScope(firmId, { id }), select: { payLinkTokenHash: true } }))?.payLinkTokenHash ?? null;
@@ -117,7 +120,7 @@ export class CardPay {
     return withFirm(firmId, async () => {
       const inv = await this.db.moneyInvoice.findFirst({ where: { firmId, payLinkTokenHash: sha(token as string) }, select: { id: true } });
       if (!inv) return notWork();
-      const f = await invoiceFacts(this.db as unknown as Tx, firmId, inv.id, dayOf(this.p.clock.now()));   // utc-day: the status word only, as every client-money invoice read (facts.ts dayOf; zone not read yet), so the door matches the staff view
+      const f = await invoiceFacts(this.db as unknown as Tx, firmId, inv.id, await firmDay(this.db as unknown as Tx, firmId, this.p.clock.now()));   // Lead 7 (review I1): the firm's day, as the staff view
       if (!f || notPayable(f.view)) return notWork();   // paid in full, credited, written off: the link stops working
       const row = await this.db.platformFirm.findFirst({ where: { id: firmId }, select: { operatingName: true, businessAddress: true, billingEmail: true, contactEmail: true } });
       const a = row?.businessAddress as { phone?: unknown } | null, phone = typeof a?.phone === "string" && a.phone.trim() ? a.phone.trim() : null;
@@ -151,7 +154,8 @@ export class CardPay {
   read(token: unknown): Promise<PayAnswer> {
     return this.open(token, async (db, firmId, v, firm) => {
       const account = await this.cardAccount(db, firmId);
-      return this.answer(v, firm, account !== null, account ? null : await this.offline(db, firmId, v, firm));
+      const failed = await lastCardFailure(db, firmId, v.id, v.dueMinor);
+      return { ...this.answer(v, firm, account !== null, account ? null : await this.offline(db, firmId, v, firm)), ...(failed ? { declined: failed.words } : {}) };
     });
   }
 
@@ -174,7 +178,7 @@ export class CardPay {
       if (!account) return offline(first);
       return oneAtATime(first.id, async () => {
         const snap = await db.$transaction(async (tx) => {
-          const f = await invoiceFacts(tx, firmId, first.id, dayOf(this.p.clock.now()));   // utc-day: the status word only, as every client-money invoice read (facts.ts dayOf; zone not read yet), so the door matches the staff view
+          const f = await invoiceFacts(tx, firmId, first.id, await firmDay(tx, firmId, this.p.clock.now()));   // Lead 7 (review I1): the firm's day, as the staff view
           return { f, payments: await tx.moneyPayment.count({ where: firmScope(firmId, { invoiceId: first.id }) }) };
         }, { isolationLevel: "RepeatableRead" });
         if (!snap.f || notPayable(snap.f.view)) return notWork();

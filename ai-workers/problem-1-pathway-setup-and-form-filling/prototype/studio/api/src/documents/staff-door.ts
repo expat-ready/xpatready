@@ -19,6 +19,8 @@
 //    (Not requested, Requested or Rejected), and the case's platform firm must be the session's; checked again with the
 //    bytes, and onComplete stores the file on the line in the rail's transaction (CaseChecklists.storeOnLine, the
 //    multipart route's own code: the line moves by the set rule, recount, the audit lines).
+// 6. CS-D1 part 1 (QA-819): the document row keeps the rail's own key (file.key, with its plat_file row), never a second
+//    copy, so every read goes through PF-F3's gate: 409 while scanning, 410 once quarantined.
 import { HttpException } from "@nestjs/common";
 import type { Prisma } from "@prisma/client";
 import { MAX_DOCUMENT_BYTES } from "../../../contracts/documents.ts";
@@ -128,8 +130,8 @@ export function caseStaffDoor(d: { db: Db; documents: CaseDocuments; checklists:
     async onComplete(tx, file) {
       const r = ready.get(file.target);
       if (!r) throw new Error(`upload ${file.id}: the door's check did not run before its finish`);
-      if ("line" in r) { await worded(() => d.checklists.storeOnLine(tx, r.line, r.bytes, r.checked, { id: r.actor.id, name: r.actor.name, audit: `staff:${file.target.staffId}` })); return; }
-      await worded(() => d.documents.storeVersion(tx, r.t, r.bytes, r.checked, r.actor, `staff:${file.target.staffId}`));
+      if ("line" in r) { await worded(() => d.checklists.storeOnLine(tx, r.line, r.bytes, r.checked, { id: r.actor.id, name: r.actor.name, audit: `staff:${file.target.staffId}` }, { key: file.key })); return; }
+      await worded(() => d.documents.storeVersion(tx, r.t, r.bytes, r.checked, r.actor, `staff:${file.target.staffId}`, { key: file.key }));
     },
   };
 }

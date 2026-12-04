@@ -132,7 +132,7 @@ try {
   ok("CS-W2 DW3.4 pass: the migration adds exactly one function, case_cases_firm_fixed", added.join(",") === "case_cases_firm_fixed", added);
   const defs = A.sql(`select string_agg(proname || ':' || prosecdef || ':' || coalesce(array_to_string(proconfig, ';'), ''), ' | ' order by proname) from pg_proc where proname like 'case_cases_%'`);
   ok("CS-W2 DW3.4 fail: it is not SECURITY DEFINER and pins its search_path with pg_temp last", !defs.includes(":true:") && defs.split(" | ").every((d) => /search_path=pg_catalog, public, pg_temp$/.test(d)), defs);
-  const trig = A.sql(`select string_agg(c.relname || ':' || t.tgname || ':' || t.tgenabled::text, ',' order by 1) from pg_trigger t join pg_class c on c.oid = t.tgrelid where t.tgname like 'case_cases_%'`).split(",");
+  const trig = A.sql(`select string_agg(c.relname || ':' || t.tgname || ':' || t.tgenabled::text, ',' order by 1) from pg_trigger t join pg_class c on c.oid = t.tgrelid where t.tgname like 'case_cases_%' and c.relname = any('{${TABLES.join(",")}}')`).split(",");   // 3b's tables have their own (check_csw2_cases_3b.ts)
   ok("CS-W2 DW3.4 pass: the fill and the guard are on each of the four tables and fire ALWAYS (A)", trig.length === 8 && trig.every((x) => x.endsWith(":A")), trig);
   const pin = A.err(`update pack_work_pin set reason = 'Other' where id = '${a.PIN}'`);
   ok("CS-W2 DW3.4 fail: the pin guard still refuses every other update of a pin (only the migration's fill from empty got past it)", /runtime_pin_frozen: a case's pin to its release never changes/.test(pin), pin.slice(0, 100));

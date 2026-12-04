@@ -221,7 +221,7 @@ try {
     readsOk === "CAD 5.50" && (await po.locator("[data-credit-reason]").getAttribute("aria-invalid")) === "true" && sql(`select count(*) from money_credit_note where invoice_id = '${cad}'`) === "1", { readsOk });
   await po.keyboard.press("Escape"); await po.locator('[role="dialog"]').waitFor({ state: "detached" }).catch(() => undefined);
   await detail(po, draft);
-  ok("FO-7s1 DW3 fail: a draft offers no credit note, no PDF and no number (\"Draft\")", (await po.locator("[data-action]").count()) === 0 && (await po.locator("[data-invoice-number]").innerText()) === "Draft");
+  ok("FO-7s1 DW3 fail: a draft offers no credit note, no PDF and no number (\"Draft\")", (await po.locator('[data-action]:not([data-action="ISSUE"])').count()) === 0 && (await po.locator("[data-invoice-number]").innerText()) === "Draft");   // FO-7s3b part 1d: a draft's only action is "Issue invoice…"
   const pc = await tab(TOFF); await detail(pc, cad);
   ok("FO-7s1 DW6 pass: the Case Officer (no agent/invoice:void) sees the invoice with Download PDF only: no \"Use a credit note\", no Record payment",
     JSON.stringify(await pc.locator("[data-action]").evaluateAll((els) => els.map((e) => e.getAttribute("data-action")))) === JSON.stringify(["DOWNLOAD_PDF"]) && (await pc.getByRole("button", { name: /credit note|record payment/i }).count()) === 0);

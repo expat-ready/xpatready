@@ -14,6 +14,8 @@ export const PlanSubscription = z.strictObject({
   status: z.enum(STRIPE_STATUSES), periodEnd: z.date().nullable(), trialEnd: z.date().nullable(), scheduleId: ScheduleId.nullable(),
   /** The price of a schedule phase still ahead; null if none (no schedule, or one left in its last phase: review R2-M2). */
   pendingPriceId: PriceId.nullable(),
+  /** R1.91-2 (SA4-D24): a cancel set for the period's end (Stripe's cancel_at_period_end); absent is false. */
+  cancelAtPeriodEnd: z.boolean().optional(),
 });
 export type PlanSubscription = z.infer<typeof PlanSubscription>;
 
@@ -24,7 +26,8 @@ export type PriceChange = z.infer<typeof PriceChange>;
 /** What the change would invoice now: the invoice's amount due and its proration lines (a credit is negative). */
 export const ChangePreview = z.strictObject({ amountDueCents: z.number().int().min(0), prorationCents: z.number().int(), currency: z.string().regex(/^[a-z]{3}$/) });
 export type ChangePreview = z.infer<typeof ChangePreview>;
-export const RenewalChange = z.strictObject({ subscriptionId: SubscriptionId, priceId: PriceId });
+/** `interval`: the target price's (a lower plan with monthly → yearly, SA4-D28 (c)); absent, the current one. */
+export const RenewalChange = z.strictObject({ subscriptionId: SubscriptionId, priceId: PriceId, interval: z.enum(["month", "year"]).optional() });
 export const IdempotencyKey = z.string().regex(/^[A-Za-z0-9:_-]{8,255}$/, "an idempotency key");
 
 /** A card error: nothing charged or changed. Any other failure may have reached Stripe: the caller reads Stripe back. */

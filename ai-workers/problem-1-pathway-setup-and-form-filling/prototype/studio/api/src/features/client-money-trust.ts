@@ -30,6 +30,7 @@ import { DEPOSIT_LISTENER, prepareDepositOnSigning } from "../client-money/trust
 import { onRetainerSigned } from "../front-office/retainers/signed-hooks.ts";
 import { pgRetainerVersionSigned, pgSignedRetainers } from "../front-office/retainers/signed-read.ts";
 import { TrustDocuments } from "../client-money/trust/documents.ts";
+import { TrustRequestNotificationLabels } from "../client-money/trust/notification-labels.ts";
 import type { MailPort } from "../../../ports/mail.ts";
 import { auditEvent } from "../platform/audit/audit-event.ts";
 import { PlatformClock } from "../platform/identity/port.ts";
@@ -72,4 +73,4 @@ export default { controllers: [TrustController, TrustToMoveController, TrustMove
   { provide: TrustReads, useFactory: (db: Db) => new TrustReads(db, scopeOf(db)), inject: [Db] },
   { provide: TrustToMove, useFactory: (db: Db, c: PlatformClock) => new TrustToMove(db, auditEvent, { now: () => new Date(c.now()) }, scopeOf(db)), inject: [Db, PlatformClock] },
   { provide: TrustMoveToCase, useFactory: (db: Db) => new TrustMoveToCase(db, auditEvent, scopeOf(db)), inject: [Db] },
-  TrustToMoveJobs, DepositOnSigning] } satisfies Feature;
+  TrustToMoveJobs, DepositOnSigning, TrustRequestNotificationLabels] } satisfies Feature;

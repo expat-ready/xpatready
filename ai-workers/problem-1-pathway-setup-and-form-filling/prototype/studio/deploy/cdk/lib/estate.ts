@@ -119,7 +119,7 @@ export class EstateStack extends Stack {
 
     // PF-8b: the app service, its secrets, mail, firm addresses and sign-in pools (lib/service.ts). PF-8b F3: `-c
     // xr:domain=none` means staging has no domain while production keeps its default (the app synthesizes both stacks).
-    // xr:certArn names the imported certificate (no-domain staging only); xr:serviceTasks=0|2 (default 2) sets staging's task
+    // xr:certArn names the imported certificate (no-domain staging only); xr:serviceTasks=0|1|2 (default 2) sets staging's task
     // count (production always runs 2: a 0 there would be an outage, break 2).
     // PF-8cf: `-c xr:edge=cloudfront` (with xr:domain=none and xr:cfPrefixList) puts CloudFront in front of both stages'
     // load balancers; it is the only way production runs without a domain (never on the self-signed certificate)

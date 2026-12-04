@@ -6,7 +6,10 @@
 // audit line with before, after and reason, and one email to each active Platform Owner (none to an inactive one). MM6 the
 // guard sees a change within 5 seconds (fake clock on the cache); a failed read keeps the last value. MM7 after the
 // migration only the Platform Owner holds system/maintenance-mode:toggle; after the rollback no role does. MM8 the
-// migration applies and rolls back, right after itself, and the schema matches. Scratch databases, no model call (US$0).
+// migration applies and rolls back, right after itself, and the schema matches. Part 1b (Lead 6's ruling on Copilot's
+// review of #4657): MM9 a hung read is cancelled by the database (statement_timeout) and frees its connection before the
+// next try; MM10 every timestamp in the facts is finite (the database refuses infinity and -infinity) and the read path
+// reads a non-finite end as none, never a throw. Scratch databases, no model call (US$0).
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf113_maintenance.ts
 import "reflect-metadata";
 import { Controller, Get, Module } from "@nestjs/common";
@@ -22,7 +25,7 @@ import { fakeJobs } from "../ports/jobs.ts";
 import { FakeClock } from "../ports/clock.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
-const NEW = "20261202233700_shared__pf113_maintenance";
+const NEW = "20261202233700_shared__pf113_maintenance", FINITE = "20261203060000_shared__pf113_finite_times";
 const BIN = ["/opt/homebrew/opt/postgresql@18/bin", "/usr/lib/postgresql/18/bin"].find((b) => existsSync(join(b, "psql"))) ?? "";
 const PG = ["-h", "127.0.0.1", "-p", "54329", "-U", "xr_studio"];
 const DB = `xr_studio_pf113_${process.pid}`, EMPTY = `xr_studio_pf113_empty_${process.pid}`, BACK = `xr_studio_pf113_back_${process.pid}`;
@@ -81,8 +84,8 @@ const { channelsOf } = await import("../api/src/platform/messages/send/channels.
 const { Messages } = await import("../api/src/platform/messages/send/messages.ts");
 const { MESSAGE_PORT } = await import("../api/src/features/platform-messages.ts");
 const feature = (await import("../api/src/features/platform-maintenance.ts")).default;
-const { MaintenanceGuard, closedDuringMaintenance, maintenanceGuard, UNKNOWN_RETRY_S } = await import("../api/src/platform/maintenance/guard.ts");
-const { MaintenanceCache, OFF, UNKNOWN, OUT_FORGET_MS, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY } = await import("../api/src/platform/maintenance/state.ts");
+const { MaintenanceGuard, closedDuringMaintenance, maintenanceAnswer, maintenanceGuard, UNKNOWN_RETRY_S } = await import("../api/src/platform/maintenance/guard.ts");
+const { MaintenanceCache, OFF, UNKNOWN, OUT_FORGET_MS, READ_STATEMENT_MS, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY, finiteDate, readMaintenance } = await import("../api/src/platform/maintenance/state.ts");
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
 wallUnscopedQueries();
 const apps: { close(): Promise<void> }[] = [];
@@ -299,6 +302,97 @@ try {
   holder.kill(); await new Promise((r) => holder.once("exit", r));
   ok(`PF-113 MM6 fail (breaker M1): with the state's table locked, the guard's read gives up on its lock wait in under 2 s (${took} ms), so its connection goes back to the pool; the refresh and the read's limit together stay within 5 seconds (${REFRESH_MS} + ${READ_TIMEOUT_MS} ms)`,
     gaveUp && took < 2000 && REFRESH_MS + READ_TIMEOUT_MS <= 5000, { gaveUp, took });
+  // ----------------------------------------------------------------------------------------------- MM9 a hung read (part 1b)
+  // Copilot on #4657, Lead 6's item 1: forgetting a timed-out read never freed its connection. The read now runs in its own
+  // transaction with statement_timeout, so the database cancels it. The guard's definer is made to hang (pg_sleep) on this
+  // scratch database only, then put back from its own text.
+  // The lock holder above: killing psql leaves its server session asleep with the lock held; end it first.
+  sql(`select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and query ilike '%lock table plat_maintenance%'`);
+  const appDb = app.get(Db) as unknown as Parameters<typeof readMaintenance>[0];
+  const hungNow = () => Number(sql(`select count(*) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and state <> 'idle' and query ilike '%plat_maintenance_current%'`));
+  const realDef = sql(`select pg_get_functiondef('plat_maintenance_current()'::regprocedure)`);
+  const liveRead = await readMaintenance(appDb)().then((v) => v, (e: unknown) => e);
+  ok("PF-113 MM9 pass (part 1b): the guard's read, in its own transaction with its statement_timeout, answers the state through the app's walled client",
+    !(liveRead instanceof Error) && (liveRead as { on?: unknown }).on === (sql(`select is_on from plat_maintenance`) === "t") && READ_STATEMENT_MS < READ_TIMEOUT_MS, { liveRead: String(liveRead) });
+  sql(`create or replace function plat_maintenance_current() returns table (is_on boolean, message_en text, message_fr text, estimated_end timestamptz)
+    language plpgsql stable security definer set search_path = pg_catalog, public, pg_temp as $h$
+    begin perform pg_sleep(5); return query select m.is_on, m.message_en, m.message_fr, m.estimated_end from plat_maintenance m where m.id = 1; end $h$`);
+  let hungAnswer: unknown, hungTook = 0, hungAfter = -1, cacheFirst: unknown, cacheNext: unknown, cacheReads = 0, cacheHungAfter = -1;
+  try {
+    const t0 = Date.now();
+    hungAnswer = await readMaintenance(appDb)().then(() => "answered", (e: unknown) => String((e as Error)?.message ?? e));
+    hungTook = Date.now() - t0;
+    hungAfter = hungNow();
+    // Through the cache, as the guard reads: the hung first read answers closed (UNKNOWN), is cancelled by the database
+    // and frees its connection; the next request's read starts at once (nothing still out) and answers the real state.
+    let ct = 0; const read = readMaintenance(appDb);
+    const cached = new MaintenanceCache(() => { cacheReads++; return read(); }, () => ct);
+    cacheFirst = await cached.get();
+    await new Promise((r) => setTimeout(r, 300));
+    cacheHungAfter = hungNow();
+    sql(realDef);
+    ct += 1;
+    cacheNext = await cached.get();
+  } finally { sql(realDef); }
+  ok(`PF-113 MM9 fail (part 1b; Copilot on #4657, Lead 6 item 1): a hung read is cancelled by the database within its statement_timeout (${hungTook} ms, limit ${READ_STATEMENT_MS} ms) and holds no connection after it; through the cache the hung first read answers closed, frees its connection before the next try, and the next request's read answers the state`,
+    /statement timeout/i.test(String(hungAnswer)) && hungTook < READ_TIMEOUT_MS + 500 && hungAfter === 0 && cacheFirst === UNKNOWN && cacheHungAfter === 0 && cacheReads === 2
+      && (cacheNext as { on?: unknown; unknown?: unknown }).unknown === undefined, { hungAnswer, hungTook, hungAfter, cacheFirst, cacheHungAfter, cacheReads, cacheNext });
+  // Code Review f-18186f1b on #4740: on a full pool the read waits for its connection and stays "out" (no second checkout
+  // queued every few seconds); a stand-in client that honours maxWait as Prisma does, with a checkout that takes 1.5 s.
+  const poolOpts: { maxWait?: number }[] = []; let checkouts = 0;
+  const fullPool = { $transaction: async <T>(fn: (tx: never) => Promise<T>, opts?: { maxWait?: number }) => {
+    poolOpts.push(opts ?? {}); checkouts++;
+    const wait = opts?.maxWait ?? 2_000;   // Prisma's default maxWait
+    await new Promise<void>((ok2, no) => { const t1 = setTimeout(ok2, 1_500); if (wait < 1_500) setTimeout(() => { clearTimeout(t1); no(new Error("Unable to start a transaction in the given time")); }, wait); });
+    return fn({ $executeRaw: async () => 0, $queryRaw: async () => [{ is_on: false, message_en: null, message_fr: null, estimated_end: null }] } as never);
+  } };
+  let pt = 0; const poolCache = new MaintenanceCache(readMaintenance(fullPool as never), () => pt);
+  const poolFirst = await poolCache.get();            // closed after READ_TIMEOUT_MS: the checkout is still queued
+  await new Promise((r) => setTimeout(r, 200));
+  const poolSecond = await poolCache.get();           // 1.2 s: the read is still out, so no second checkout
+  const checkoutsWhileOut = checkouts;
+  await new Promise((r) => setTimeout(r, 600));       // the checkout came at 1.5 s and the read answered
+  pt += REFRESH_MS; const poolLater = await poolCache.get();
+  ok("PF-113 MM9 fail (part 1b; Code Review f-18186f1b on #4740): on a full pool the read waits for its connection up to OUT_FORGET_MS and stays out: closed at once, no second checkout queued while it waits, its answer kept when the connection comes",
+    poolOpts[0]?.maxWait === OUT_FORGET_MS && poolFirst === UNKNOWN && poolSecond === UNKNOWN && checkoutsWhileOut === 1 && poolLater.on === false && poolLater.unknown === undefined,
+    { poolOpts, poolFirst, poolSecond, checkoutsWhileOut, poolLater });
+  // ----------------------------------------------------------------------------------------------- MM10 finite dates (part 1b)
+  const finiteEnd = new Date(clock.t + 3_600_000).toISOString();
+  const finiteSet = sql(`select result from plat_maintenance_set(true, 'en', 'fr', '${finiteEnd}', 'Sample: a finite end', 'staff:pf113')`);
+  const finiteRead = await readMaintenance(appDb)();
+  sql(`select result from plat_maintenance_set(false, null, null, null, 'Sample: off after the finite end', 'staff:pf113')`);
+  ok("PF-113 MM10 pass (part 1b): a finite estimated end is kept by the database and read back as that date",
+    finiteSet === "SET" && finiteRead.estimatedEnd?.toISOString() === finiteEnd, { finiteSet, end: finiteRead.estimatedEnd });
+  ok("PF-113 MM10 fail (part 1b; Copilot on #4657, Lead 6 item 2): the database refuses infinity and -infinity in every timestamp of the facts: the end on a change (both tables), the event's time",
+    refusedBySql(`select plat_maintenance_set(true, 'en', 'fr', 'infinity', 'Sample: infinite', 'staff:pf113')`, /plat_maintenance(_event)?_times_finite/)
+    && refusedBySql(`select plat_maintenance_set(true, 'en', 'fr', '-infinity', 'Sample: infinite', 'staff:pf113')`, /plat_maintenance(_event)?_times_finite/)
+    && refusedBySql(`insert into plat_maintenance_event (id, is_on, message_en, message_fr, estimated_end, reason, actor) values (gen_random_uuid(), true, 'en', 'fr', 'infinity', 'Sample', 'staff:pf113')`, /plat_maintenance_event_times_finite/)
+    && refusedBySql(`insert into plat_maintenance_event (id, is_on, reason, actor, at) values (gen_random_uuid(), false, 'Sample', 'staff:pf113', '-infinity')`, /plat_maintenance_event_times_finite/)
+    && sql(`select is_on from plat_maintenance`) === "f");
+  // The read path on its own: whatever the driver hands back for a non-finite date reads as no end, never a throw.
+  const fakeTx = (end: unknown) => ({ $transaction: async <T>(fn: (tx: never) => Promise<T>) => fn({ $executeRaw: async () => 0, $queryRaw: async () => [{ is_on: true, message_en: "en", message_fr: "fr", estimated_end: end }] } as never) });
+  const odd: unknown[] = [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, new Date(Number.NaN), "infinity", "-infinity"];
+  const oddViews = await Promise.all(odd.map((e) => readMaintenance(fakeTx(e) as never)().then((v) => v, (x: unknown) => x)));
+  const oddAnswers = oddViews.map((v) => { try { return maintenanceAnswer(v as never, clock.t); } catch (x) { return x; } });
+  ok("PF-113 MM10 fail (part 1b; Lead 6 item 2): a non-finite end from the driver (Infinity, -Infinity, an invalid Date, the text infinity) reads as no end: on, both messages, no Retry-After, never a throw; a finite one is kept",
+    oddViews.every((v) => !(v instanceof Error) && (v as { on: boolean; estimatedEnd: unknown }).on === true && (v as { estimatedEnd: unknown }).estimatedEnd === null)
+    && oddAnswers.every((a) => !(a instanceof Error) && (a as { retryAfter: unknown; body: { estimatedEnd: unknown } }).retryAfter === null && (a as { body: { estimatedEnd: unknown } }).body.estimatedEnd === null)
+    && finiteDate(finiteEnd)?.toISOString() === finiteEnd && finiteDate(null) === null, { oddViews: oddViews.map(String), oddAnswers: oddAnswers.map((a) => JSON.stringify(a)) });
+  // End to end, as the #4657 question's steps: with the checks lifted on this scratch database (as a database still
+  // without this migration), an infinity end reaches the running app; the guard answers 503 with no end, the console reads
+  // the state and history, and turning off works (it was a stopped process, then a 500). The checks are not put back:
+  // the events are insert-only and this database is dropped at the end.
+  sql(`alter table plat_maintenance drop constraint plat_maintenance_times_finite; alter table plat_maintenance_event drop constraint plat_maintenance_event_times_finite`);
+  sql(`select result from plat_maintenance_set(true, '${EN}', '${FR}', 'infinity', 'Sample: an infinite end, as the question', 'staff:${OWNER}')`);
+  clock.t += REFRESH_MS;
+  const infGuard = await call(base, "GET", "/api/platform/me", { token: firmT });
+  const infRead = await call(base, "GET", M, { token: ownerT });
+  const infOff = await call(base, "POST", M, { token: ownerT, body: { on: false, reason: "Sample: off after the infinite end" } });
+  const infAfter = await call(base, "GET", "/api/platform/me", { token: firmT });
+  ok("PF-113 MM10 pass (part 1b, the #4657 question's steps): an infinity end already stored is read as none: the guard answers 503 MAINTENANCE_MODE with estimatedEnd null and no Retry-After, the console reads the state (end null), turning off answers 200 and the firm route answers again",
+    infGuard.status === 503 && at(infGuard.body, "code") === "MAINTENANCE_MODE" && at(infGuard.body, "estimatedEnd") === null && infGuard.retryAfter === null
+    && infRead.status === 200 && at(infRead.body, "state.on") === true && at(infRead.body, "state.estimatedEnd") === null && at(infRead.body, "history.0.estimatedEnd") === null
+    && infOff.status === 200 && infAfter.status === 200, { infGuard, infRead: infRead.status, infOff, infAfter: infAfter.status });
   // ----------------------------------------------------------------------------------------------- MM7, MM8 the migration
   const prior = all.filter((d) => d < NEW);
   ok(`PF-113: the migration has its own stamp, after every one before it (newest before: ${prior.at(-1)})`, all.includes(NEW) && all.filter((d) => d.slice(0, 14) === NEW.slice(0, 14)).length === 1);
@@ -322,6 +416,25 @@ try {
     rolledBack === true && rolledTwice === true && holders(BACK) === "" && gone === "--0", { rolledBack, rolledTwice, holders: holders(BACK), gone });
   const again = (() => { try { psqlFile(BACK, join(MIG, NEW, "migration.sql")); return true; } catch (e) { return String((e as { stderr?: unknown }).stderr ?? e).slice(0, 300); } })();
   ok("PF-113 MM8 pass: the migration applies again after its rollback (the rollback left nothing behind)", again === true && holders(BACK) === "platform-owner" && shape(BACK) === "t|f|4", { again, holders: holders(BACK), shape: shape(BACK) });
+  // Part 1b's migration: applies, rolls back (twice, harmlessly) and applies again; refused while a table holds infinity.
+  const checks = (d: string) => sqlOn(d, `select count(*) from pg_constraint where conname in ('plat_maintenance_times_finite', 'plat_maintenance_event_times_finite')`);
+  const run = (d: string, f: string) => { try { psqlFile(d, join(MIG, FINITE, f)); return true; } catch (e) { return String((e as { stderr?: unknown }).stderr ?? e).slice(0, 300); } };
+  const fin1 = run(BACK, "migration.sql"), finChecks = checks(BACK), finBack = run(BACK, "rollback.sql"), finBack2 = run(BACK, "rollback.sql"), finGone = checks(BACK), finAgain = run(BACK, "migration.sql");
+  ok("PF-113 MM8 pass (part 1b): the finite-times migration adds its two checks, rolls back to none (a second run harmless) and applies again",
+    fin1 === true && finChecks === "2" && finBack === true && finBack2 === true && finGone === "0" && finAgain === true && checks(BACK) === "2", { fin1, finChecks, finBack, finBack2, finGone, finAgain });
+  psqlFile(BACK, join(MIG, FINITE, "rollback.sql"));
+  sqlOn(BACK, `select result from plat_maintenance_set(true, 'en', 'fr', 'infinity', 'Sample: infinity before part 1b', 'staff:pf113')`);
+  const finRefused = run(BACK, "migration.sql");
+  ok("PF-113 MM8 fail (part 1b): the finite-times migration stops, naming its check, while the state holds an infinity end",
+    typeof finRefused === "string" && /plat_maintenance_times_finite|plat_maintenance_event_times_finite/.test(finRefused) && checks(BACK) === "0", { finRefused });
+  // Copilot on #4740: the documented way out (turn it off) leaves the infinity event behind, insert-only; the migration
+  // then applies, the old event stays as written, a new infinity event is still refused.
+  sqlOn(BACK, `select result from plat_maintenance_set(false, null, null, null, 'Sample: off before part 1b', 'staff:pf113')`);
+  const finAfterOff = run(BACK, "migration.sql");
+  const oldKept = sqlOn(BACK, `select count(*) from plat_maintenance_event where not isfinite(estimated_end)`);
+  const newRefused = (() => { try { sqlOn(BACK, `insert into plat_maintenance_event (id, is_on, message_en, message_fr, estimated_end, reason, actor) values (gen_random_uuid(), true, 'en', 'fr', 'infinity', 'Sample', 'staff:pf113')`); return false; } catch (e) { return /plat_maintenance_event_times_finite/.test(String((e as { stderr?: unknown }).stderr ?? e)); } })();
+  ok("PF-113 MM8 pass (part 1b; Copilot on #4740): after turning off, the finite-times migration applies though an infinity event is kept (insert-only, checked NOT VALID): the old event stays as written, a new infinity event is refused",
+    finAfterOff === true && checks(BACK) === "2" && oldKept === "1" && newRefused, { finAfterOff, checks: checks(BACK), oldKept, newRefused });
   for (const d of all.filter((x) => x > NEW)) psqlFile(EMPTY, join(MIG, d, "migration.sql"));
   mkdirSync(WORK, { recursive: true });
   const cfg = join(WORK, "prisma.config.ts");
