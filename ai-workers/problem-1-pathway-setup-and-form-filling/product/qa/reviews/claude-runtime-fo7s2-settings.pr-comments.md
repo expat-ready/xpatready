@@ -50,3 +50,17 @@ Reviewer: Approve 2bec40e98c6ba5f3528834b67e633afbe48e7ebd
 ## Hand-over (4 Dec, new account)
 
 Hand-over: state: main merged at 2bec40e98c (one conflict in `area.tsx`, resolved as a union), the 5 PR suites green on isolated copies, PR still a draft. This session could not post: `gh pr view`, `gh pr comment` and `gh pr ready` are refused (GitHub GraphQL is blocked from Claude Code cloud sessions) and the brief forbids `gh api`. Next step: the tech lead posts sections 1-4 in order, runs `gh pr ready 3808`, adds the `review: approved` label once pr-suites is green, and answers #3692 (a) or (b). Head sha: the commit that adds this section (records only) on top of 2bec40e98c.
+
+## 5. On #3808: pr-suites part 6 fix (4 Dec, the desk's ask for Lead 17; post after section 4)
+
+pr-suites part 6 was red on 763c828f9: `check_fo7s1_invoices_browser.ts:138` expected the Money menu [Invoices, Payments, Exports]; FO-7s2 part 1 adds Getting paid (the invoice list key), so the Owner now sees [Invoices, Payments, Getting paid, Exports]. Fixed at fdc0f75daa: the one expected array plus its comment; no app code changed. Isolated copies, live AI off:
+* `check_fo7s1_invoices_browser` 36/36, exit 0
+* `check_fo7s2_card_browser` 45/45, exit 0
+
+Diff since 2bec40e98c (section 4's Approve): 763c828f9 screenshots re-taken (evidence only), a2e2d118e records only, fdc0f75daa the one test line above.
+
+Reviewer: Approve fdc0f75daac4f01b06041bca5f05e4a7b0850947
+
+(Diff-only: the lane's own read of the diff since 2bec40e98c, not a fresh reviewer round.)
+
+Hand-over: state: part 6 fixed at fdc0f75daa, both suites green; PR still a draft; this session still cannot post (gh pr commands refused, no gh api). Next step: the tech lead posts sections 4 and 5, `gh pr ready 3808`, the label once pr-suites is green. Head sha: the commit that adds this section (records only) on top of fdc0f75daa.
