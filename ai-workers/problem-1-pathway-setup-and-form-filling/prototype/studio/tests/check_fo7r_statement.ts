@@ -62,7 +62,7 @@ const { MoneyStatement } = await import("../api/src/client-money/reports/stateme
 const { MoneySummary } = await import("../api/src/client-money/reports/summary.ts");
 const { MoneyReportsController } = await import("../api/src/client-money/reports/routes.ts");
 const { InvoiceReads } = await import("../api/src/client-money/reads/invoices.ts");
-const { invoiceFacts, dayOf } = await import("../api/src/client-money/invoices/facts.ts");
+const { invoiceFacts, dayOf, firmDay } = await import("../api/src/client-money/invoices/facts.ts");
 const { withFirm } = await import("../api/src/platform/firm-scope.ts");
 
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
@@ -162,13 +162,16 @@ try {
   ok("FO-7r S1 fail: a payment on another client's invoice changes that client's closing by −77.00 and not this client's", cl(after2) === cl(before2) - 7700 && cl(againA) === cl(all) && cl(all) === ledger("CAD"), { before2: cl(before2), after2: cl(after2), a: cl(againA) });
 
   // ---------------------------------------------------------------------------------------------------- S4, S5
+  // the firm's day, as the summary counts overdue days (summary.ts: firmDay in the firm's zone), never the UTC day: between
+  // 00:00 UTC and the firm's midnight the two differ by one (main-always-works fix, 4 Dec)
+  const firmToday = await firmDay(owner, A, new Date());
   const sum = await inA(() => allSum.summary(ctxR, "person", PA)), cad = sum.totals.find((t) => t.currency === "CAD")!, usdT = sum.totals.find((t) => t.currency === "USD")!;
   const listDue = (await inA(() => allInv.list(ctxR, { partyKind: "PERSON", partyId: PA, pageSize: "200" }))).items.filter((r) => r.currency === "CAD").reduce((s, r) => s + r.dueMinor, 0);
   ok("FO-7r S4 pass: CAD billed, paid, paid from trust, credited, written off, refunded and credit as seeded; owed equals the invoice list's due",
     cad.billedMinor === 265550 + 100000 + 50000 + 40000 + 30000 && cad.paidMinor === 100000 + 70000 + 25000 && cad.paidFromTrustMinor === 25000 && cad.creditedMinor === 10000
     && cad.writtenOffMinor === 50000 && cad.refundedMinor === 30000 && cad.creditMinor === 0 && cad.owedMinor === listDue && cad.owedMinor === 155550 + 30000 + 15000 + 30000, { cad, listDue });
   ok("FO-7r S4 pass: the oldest overdue invoice (due 2026-01-05) gives its days; unbilled is null, never a guessed zero",
-    cad.oldestOverdueDays === Math.round((Date.parse(today) - Date.parse("2026-01-05")) / 86_400_000) && cad.unbilledMinor === null && usdT.oldestOverdueDays === null, cad);
+    cad.oldestOverdueDays === Math.round((Date.parse(firmToday) - Date.parse("2026-01-05")) / 86_400_000) && cad.unbilledMinor === null && usdT.oldestOverdueDays === null, cad);
   ok("FO-7r S2 pass: the summary has a CAD and a USD row, USD billed 5,000.00, paid 2,000.00, owed 3,000.00", sum.totals.length === 2 && usdT.billedMinor === 500000 && usdT.paidMinor === 200000 && usdT.owedMinor === 300000, sum.totals);
   ok("FO-7r S4 pass: nothing was paid beyond the bill here, so the closing balance equals owed", closing("INVOICES", "CAD") === cad.owedMinor, { closing: closing("INVOICES", "CAD"), owed: cad.owedMinor });
   const bal = await call(tA, "GET", `/front-office/money/trust/balances?personId=${PA}`);
