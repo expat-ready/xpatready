@@ -249,14 +249,14 @@ try {
   // FO-7s3b part 2: "I moved these" and "Undo this batch…" on the To move page (/money/to-move), as a person does it. The
   // browser carries the API session TA (no second sign-in: one session per person would end TA for W5).
   const screen = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
-  let seen4 = "", recorded4 = false, undone4 = false, back4 = false, again4 = false;
+  let seen4 = "", listed4 = false, recorded4 = false, undone4 = false, back4 = false, again4 = false;
   try {
     const ctx = await screen.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
     await ctx.route(/stripe\.com/, (r) => r.abort());
     await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, TA);
     const p = await ctx.newPage(), row = p.locator(`[data-move-line="${W}"]`);
     const refreshed = () => p.waitForResponse((r) => r.url().includes("/trust/to-move") && r.request().method() === "GET", { timeout: 30_000 }).catch(() => null);
-    await p.goto(`${BASE}/money/to-move`); await row.waitFor({ timeout: 60_000 }).catch(() => undefined);
+    await p.goto(`${BASE}/money/to-move`); listed4 = await row.waitFor({ timeout: 60_000 }).then(() => true, () => false);
     seen4 = await row.innerText().catch(() => "");
     if (seen4) {
       await row.locator("input[type=checkbox]").check(); await p.locator("[data-tomove-date]").fill(today);
@@ -275,7 +275,7 @@ try {
   } finally { await screen.close(); }
   const after = await api(TA, "GET", `${M}/trust/to-move`);
   ok("R1.58 W4 (FO-7s3b part 2: the To move page): the earned 300.00 line reads \"Move CAD 300.00 from trust to operating\"; \"I moved these\" with today's bank transfer date records one batch and the line leaves the page",
-    seen4.includes("Move CAD 300.00 from trust to operating") && recorded4, { seen: seen4.slice(0, 120), recorded4 });
+    listed4 && seen4.includes("Move CAD 300.00 from trust to operating") && recorded4, { listed4, seen: seen4.slice(0, 120), recorded4 });
   ok("R1.58 W4 (FO-7s3b part 2): \"Undo this batch…\" with a reason puts the line back on the list (page and database); recorded again, it leaves the list (database and API) and the client's trust balance does not move",
     back4 && again4 && sql(`select count(*) from money_move_batch where firm_id = '${A}' and undoes_batch_id is not null`) !== "0" && after.status === 200 && !words(after).includes(W) && balance(PA) === b4b,
     { back4, again4, open: open(), listed: after.status });

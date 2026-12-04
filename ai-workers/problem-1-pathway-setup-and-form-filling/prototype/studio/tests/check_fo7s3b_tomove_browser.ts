@@ -158,7 +158,7 @@ try {
   ok("R1.58 FO-7s3b-2 T4 fail: Undo without a reason is refused in words and nothing is undone", /Say why this batch is undone/.test(noReason) && undoneOf(LB.entry) === "0", { noReason: noReason.slice(0, 300) });
   await pb.locator("[data-undo-reason]").fill("The bank sent the transfer back (Sample)");
   const s4 = settled(pb); await pb.locator("[data-undo-save]").click(); await s4;
-  await line(pb, LB.entry).waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await line(pb, LB.entry).waitFor({ timeout: 30_000 });   // a timeout fails the walk loudly
   ok("R1.58 FO-7s3b-2 T4 pass: with a reason the batch is undone and its line is back on the list (database and page); the USD batch stays moved",
     undoneOf(LB.entry) === "1" && open(LB.entry) === "96050" && (await lineShown(pb, LB.entry)) && open(LC.entry) === "0"
       && /Undone/.test(await pb.locator('[data-tomove-recorded="CAD"]').innerText()), { undone: undoneOf(LB.entry), b: open(LB.entry) });
@@ -169,7 +169,7 @@ try {
   const other = await api(TBILL, "POST", `${M}/trust/to-move/batches`, { currency: "CAD", direction: "TRUST_TO_OPERATING", transferDate: today, lines: [{ sourceEntryId: LD.entry, amountMinor: 10000 }] });
   const before5 = batchesOf(LD.entry);
   await tick(p5, LD.entry); await setDate(p5, today); await moved(p5);
-  await p5.locator("[data-tomove-problem]").waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await p5.locator("[data-tomove-problem]").waitFor({ timeout: 30_000 });   // a timeout fails the walk loudly
   const said5 = await p5.locator("[data-tomove-problem]").innerText().catch(() => "");
   ok("R1.58 FO-7s3b-2 T5 pass: the line moved in another session: the page shows the refusal in the database's words, and no second batch is written",
     (other.status === 201 || other.status === 200) && before5 === "1" && batchesOf(LD.entry) === "1" && /money rules refused|moved this line|Nothing was saved/i.test(said5), { other: other.status, said5 });
@@ -179,11 +179,11 @@ try {
   // ---------------------------------------------------------------------------------------------- T6: a cheque not yet cleared
   const p6 = await tab(TBILL); await toMove(p6);
   await tick(p6, LU.entry); await setDate(p6, today); await moved(p6);
-  await p6.locator("[data-tomove-ask]").waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await p6.locator("[data-tomove-ask]").waitFor({ timeout: 30_000 });   // a timeout fails the walk loudly
   const ask6 = await p6.locator("[data-tomove-ask]").innerText().catch(() => "");
   ok("R1.58 FO-7s3b-2 T6 fail: a line paid from a cheque not yet cleared asks \"… Move anyway?\" and nothing is written yet", /not yet cleared/.test(ask6) && /Move anyway\?/.test(ask6) && batchesOf(LU.entry) === "0", { ask6 });
   const s6 = settled(p6); await p6.locator("[data-tomove-confirm]").click(); await s6;
-  await p6.locator('[data-tomove-recorded="CAD"]').waitFor({ timeout: 30_000 }).catch(() => undefined);
+  await p6.locator('[data-tomove-recorded="CAD"]').waitFor({ timeout: 30_000 });   // a timeout fails the walk loudly
   ok("R1.58 FO-7s3b-2 T6 pass: \"Move anyway\" records the batch and the line leaves the list", batchesOf(LU.entry) === "1" && open(LU.entry) === "0", { n: batchesOf(LU.entry) });
   await p6.context().close();
 
