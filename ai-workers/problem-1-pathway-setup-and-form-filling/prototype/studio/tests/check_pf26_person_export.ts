@@ -508,9 +508,9 @@ try {
 
     // Break round 1 m2 (SA-11-40): the Unmatched entry keeps only suggestions naming the person's own ids.
     const guessed = unfiled(FIRM_A, mailbox, "u.pf26u@client.example");
-    sql(`insert into msg_unmatched (id, firm_id, email_id, suggestions) values (gen_random_uuid(), '${FIRM_A}', '${guessed}', jsonb_build_array(jsonb_build_object('kind', 'fo-person', 'id', '${me}', 'label', 'Unf Sample'), jsonb_build_object('kind', 'fo-person', 'id', '${fam}', 'label', 'UnfFam Sample')))`);
+    sql(`insert into msg_unmatched (id, firm_id, email_id, suggestions) values (gen_random_uuid(), '${FIRM_A}', '${guessed}', jsonb_build_array(jsonb_build_object('kind', 'fo-person', 'id', '${me}', 'label', 'Unf Sample'), jsonb_build_object('kind', 'fo-person', 'id', '${fam}', 'label', 'UnfFam Sample', 'reason', 'same household as ${me}')))`);
     const g = (await read(me, [me, old])).items?.find((i) => i.id === guessed);
-    ok("PF-26u pass and fail (break m2, SA-11-40): an Unmatched entry's suggestions keep the one naming the person and drop the one naming a family member",
+    ok("PF-26u pass and fail (break m2, round 2 N4; SA-11-40): an Unmatched entry's suggestions keep the one naming the person and drop the one naming a family member, even when its other words mention the person's id",
       JSON.stringify(g?.unmatched?.suggestions).includes(me) && !JSON.stringify(g?.unmatched?.suggestions).includes(fam) && !JSON.stringify(g).includes("UnfFam"), g?.unmatched);
     // Break round 1 M1: a person record carrying the firm's own mailbox address, or a staff member's address, is never sent
     // other people's unfiled mail to it.

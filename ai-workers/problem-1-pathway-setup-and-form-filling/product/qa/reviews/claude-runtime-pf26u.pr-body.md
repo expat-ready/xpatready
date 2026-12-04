@@ -27,6 +27,12 @@ First line: no migration, no route, no shared contract change (`ports/` untouche
 * m3 / reviewer Nit ("1 unfiled email carry"): fixed. Test "break m3".
 * m1 (an address stored with a display name or a space is missed, so the eraser reads ERASED): not changed: limit (e) of the row names display names; spaces join it here. Nothing writes `msg_email` yet; the mailbox writer stores bare lower-case addresses (the schema refuses upper case).
 
+**Review round 2 (72df90cd50).** Reviewer: Block (1 Important; `review.md` "Round 2"). Breaker: Changes (1 Major, 3 Minors; `break-report.md` "Round 2"). Fix prepared in the next commit, each with a test that fails on 72df90cd50's code (63/64 and 81/83, then 64/64 and 83/83); **round 3 needs the Lead's `Lead allows round 3:` line** before its review:
+* I1 / N2 (after the first run nulls a firm-mailbox address on the record, a kept message address to info@ made every unfiled email to the firm's mailbox the person's): fixed: the eraser leaves out the firm's shared mailboxes read whole (`msg_mailbox` with no staff owner), never through the person's current address.
+* N1 (Major, regression of round 1's M1 fix: a staff member's own mailbox address on their client record read ERASED while their mail is held): fixed: a staff member's own mailbox stays matched by the eraser (the export still leaves it out as shared).
+* N4 (a suggestion naming another person kept because its other words held the person's id): fixed: by each suggestion's own `id`.
+* N3 (Minor: an address the firm messaged the person at, which is the spouse's, counts the spouse's unfiled mail on a second request only): not changed: a count only, nothing leaves; it leans to HELD; it goes with question 4's ruling.
+
 **Done when** (each a pass and a fail; `tests/check_pf26_person_export.ts`, the exporter read in firm A's walled scope, plus `exporterCases` on `platform.messages` with an unfiled email seeded per record; and `tests/check_pf21d_fo_eraser.ts`):
 * own address: an unfiled email in the firm mailbox from the person's recorded address is in, with its mailbox address and Unmatched entry. Fail: one from a family member's address is not.
 * to and cc: one sent to the person and one cc'ing them are in. Fail: one to and cc others only is not.

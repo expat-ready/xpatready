@@ -546,6 +546,19 @@ try {
   // Break round 1 M1 on PF-26u: a person record carrying the firm's own mailbox address is never held by every unfiled email to it.
   const UBOX = seed(A, "info.pf21m@firm.example", false), uboxRun = await eraseNew(UBOX.p);
   ok("PF-26u fail (break M1): a person record carrying the firm mailbox's address is not held by the unfiled mail to that mailbox (ERASED)", uboxRun.outcome === "ERASED", uboxRun);
+  // Review round 2 I1, break round 2 N2: after the first run nulls a firm-mailbox address on the record, the kept message
+  // address to it never makes every unfiled email to the firm's mailbox the person's on a new request.
+  const UBOX2 = seed(A, "info.pf21m@firm.example", false);
+  sql(`insert into msg_outbox (id, firm_id, subject_kind, subject_id, channel, address, rendered_hash, class, updated_at) values (gen_random_uuid(), '${A}', 'FO_PERSON', '${UBOX2.p}', 'EMAIL', 'info.pf21m@firm.example', repeat('a', 64), 'TRANSACTIONAL', now())`);
+  const ub1 = await eraseNew(UBOX2.p), ub2 = await eraseNew(UBOX2.p);
+  ok("PF-26u fail (review round 2 I1, break round 2 N2): a record carrying the firm mailbox's address, messaged there: neither the first run nor a new request counts the mailbox's unfiled mail as theirs",
+    !/filed mail/.test(ub1.note) && !/filed mail/.test(ub2.note), { ub1, ub2 });
+  // Break round 2 N1: a staff member's own mailbox address on their client record still finds their unfiled mail.
+  const USTAFF = seed(A, "staff.pf26u@firm.example", false);
+  mail(A, null, "staff.pf26u@firm.example");
+  const ustaffRun = await eraseNew(USTAFF.p);
+  ok("PF-26u pass (break round 2 N1): a staff member's own mailbox address on their client record still counts the unfiled mail from it (KEPT filed mail, never ERASED)",
+    ustaffRun.outcome === "KEPT" && /filed mail [1-9]/.test(ustaffRun.note), ustaffRun);
 } catch (e) {
   ok("PF-21d 2b: the check ran to the end", false, String((e as { stderr?: unknown }).stderr ?? e).slice(0, 800));
 } finally {

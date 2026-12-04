@@ -48,7 +48,11 @@ export const messagesExporter: PersonExporter<Tx> = {
     // Break round 1 m2 (SA-11-40): an Unmatched entry's suggestions keep only those that name one of the person's own ids;
     // a guess at another person's record never leaves in this package.
     const mineIds = ownTo.map((i) => i.toLowerCase());
-    const ownSuggestions = (x: unknown) => (Array.isArray(x) ? x : []).filter((g) => mineIds.some((i) => JSON.stringify(g).toLowerCase().includes(i)));
+    // Break round 2 N4: by each suggestion's own id, never by the id appearing anywhere in it.
+    const ownSuggestions = (x: unknown) => (Array.isArray(x) ? x : []).filter((g) => {
+      const id = typeof g === "string" ? g : g && typeof g === "object" && !Array.isArray(g) ? (g as Record<string, unknown>).id : null;
+      return typeof id === "string" && mineIds.includes(id.toLowerCase());
+    });
     const mine = { in: emailsOf };
     const emails = await tx.msgEmail.findMany({ where: firmScope(s.firmId, { OR: [{ filedId: { in: ownTo } },
       ...(shared.length && emailsOf.length ? [{ filedId: { in: shared }, OR: [{ fromAddress: mine }, { toAddresses: { hasSome: emailsOf } }, { ccAddresses: { hasSome: emailsOf } }] }] : [])] }),

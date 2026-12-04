@@ -42,8 +42,11 @@ export async function personMailScope(tx: Tx, firmId: string, records: readonly 
      UNION SELECT DISTINCT lower(email) AS a FROM platform_staff WHERE firm_id = $1::uuid AND lower(email) = ANY($3::text[])
      UNION SELECT DISTINCT '#mailbox:' || lower(address) AS a FROM msg_mailbox WHERE firm_id = $1::uuid AND lower(address) = ANY($3::text[])`,
     firmId, `{${records.join(",")}}`, emails.map((e) => e.toLowerCase()), `{${ownTo.join(",")}}`) : [];
-  // Break round 1 M1: a staff member's address or one of the firm's own mailboxes is never one person's alone.
-  const firmEmails = elsewhere.filter((r) => r.a.startsWith("#mailbox:")).map((r) => r.a.slice(9));
+  // Break round 1 M1: a staff member's address or one of the firm's mailboxes is never one person's alone (export).
+  // `firmEmails` (the eraser leaves these out): the firm's shared mailboxes (no staff owner), read whole, never through the
+  // person's current address (review round 2 I1: after the first run nulls it, a kept message address can still be info@);
+  // a staff member's own mailbox address stays matched (break round 2 N1: it may be their own mail as a client).
+  const firmEmails = (await tx.$queryRawUnsafe<{ a: string }[]>(`SELECT DISTINCT lower(address) AS a FROM msg_mailbox WHERE firm_id = $1::uuid AND owner_staff_id IS NULL`, firmId)).map((r) => r.a);
   const taken = new Set(elsewhere.map((r) => r.a.replace(/^#mailbox:/, "")));
   const sharedEmails = emails.filter((e) => taken.has(e.toLowerCase())), soleEmails = emails.filter((e) => !taken.has(e.toLowerCase()));
   return { ownTo, shared, emails, phones, ownLinks, soleEmails, sharedEmails, firmEmails };

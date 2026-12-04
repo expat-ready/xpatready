@@ -84,3 +84,74 @@ Focus: other people's personal data must never come in (SA-11-40, the export's p
 
 Verdict: Approve a299adddecccb67608b595ef116d9037ab246823
 Important: none.
+
+# PF-26u review, round 2 (diff only)
+
+Reviewed: head `72df90cd50ff8ce073bebfceaea73c53ba38fade`. Read only `git diff a299adddec..72df90cd50` under `prototype/studio`
+(5 files: `eraser.ts`, `person-mail.ts`, `person-export/messages.ts` and the two checks), and the "Review round 1" answers in
+`qa/reviews/claude-runtime-pf26u.pr-body.md`. Round 1 had no Important. This round checks the breaker's M1, M2, m2 and m3
+fixes and the round-1 Nit. Not a risky PR (REVIEW.md §5).
+
+**1 Important, 0 Nit, 0 Pre-existing**
+
+## What was run
+Node 24.21.0, PostgreSQL 127.0.0.1:54329, from `prototype/studio`:
+* `tests/check_pf26_person_export.ts`: **64 passed, 0 failed**.
+* `tests/check_pf21d_fo_eraser.ts`: **81 passed, 0 failed**.
+* **The new tests on round 1's code.** In a scratch copy, the three source files were put back to `a299adddec` and the
+  round-2 tests were kept:
+  * export: **60/64**. The 4 failing lines are break m2, both break M1 lines, and break m3.
+  * eraser: **79/81**. The 2 failing lines are break M2 and break M1.
+  * So each fix has a test that fails without it. This matches the PR's mutation line.
+* **Journey test:** not applicable, no score. The row has no screen.
+
+## Each round-1 finding
+* **M1 (export): fixed.** `person-mail.ts:39-48` now also reads `platform_staff.email` and `msg_mailbox.address`.
+  * Both reads are `firm_id = $1` and are bound only to the person's own addresses. Both tables have a non-null
+    `firm_id`.
+  * Such an address goes into `taken`, so it is shared under limit (a). Unfiled mail to it is left out and only counted.
+  * The note names no address. Proved by the two "break M1" export lines.
+* **M1 (eraser): fixed for a live record** (`eraser.ts:201`, `firmEmails` excluded). Proved by the eraser's "break M1"
+  line (ERASED).
+  * Not fixed on the new M2 path: see Important 1.
+  * A staff member's address is still matched by the eraser. This is consistent with the rule that the erasure never
+    claims done while mail that may be the person's is held. It is not a finding.
+* **M2: fixed as far as kept data allows.**
+  * `msg_outbox` addresses are read only when `before` is true: an earlier run anonymised a lineage record.
+  * The read is `firm_id = $1`, `subject_kind = 'FO_PERSON'`, ids = the lineage, `EMAIL` only.
+  * The eraser only counts these addresses. Nothing of them leaves in a package.
+  * Proved by the "break M2" line (filed mail 1 on both runs).
+  * The gap for an address that was never messaged stays with PF-21m question 1, as the PR says.
+* **m2 / round-1 suggestion: fixed** (`messages.ts:48-51, 84`).
+  * A suggestion is kept only if its JSON contains one of the person's own ids (`ownTo`, compared lower case).
+  * A guess at a family member is dropped, label included. Proved by the "break m2" line.
+  * A guess at a shared company prospect is dropped too. That is the safe side.
+* **m3 / round-1 Nit: fixed** (`messages.ts:87-88`). Proved by the "break m3" line.
+
+## Important
+1. **The firm-mailbox exclusion is lost on a new request after anonymisation**
+   * **Where:** `api/src/front-office/erase/eraser.ts:199-201` with `api/src/platform/messages/person-mail.ts:39, 46`.
+   * **Bug class:** wrong count. This is M1 again, brought back by the M2 fix. Root cause.
+   * **Cause:** `firmEmails` is worked out only from the person's current `fo_person.email` addresses (the `elsewhere`
+     query runs only when `emails.length`). After the first run nulls the address, `firmEmails` is empty. But the
+     new `sentTo` from `msg_outbox` still holds the firm mailbox address. So every unfiled email to `info@` is counted
+     against the person.
+   * **Reproduced on head**, in a scratch copy of `check_pf21d_fo_eraser.ts`:
+     * Seed a person `info.pf21m@firm.example` with one `msg_outbox` EMAIL row to that address.
+     * Run `eraseNew` twice.
+     * Run 1: `message addresses 1` (no filed mail, correct).
+     * Run 2: `message addresses 1, filed mail 8`. The 8 emails are other people's mail to the firm mailbox.
+   * **Fix:** filter `addresses` against the firm's mailbox addresses, read on their own (not through the person's
+     current emails). For example:
+     ```ts
+     const boxes = (await tx.$queryRawUnsafe<{ a: string }[]>(
+       `SELECT lower(address) AS a FROM msg_mailbox WHERE firm_id = $1::uuid`, order.firmId)).map((r) => r.a);
+     ```
+     Then exclude `boxes`. Or let `personMailScope` return the firm's mailbox list. Add the repro above as a fail line
+     ("a new request after anonymisation is not held by the firm mailbox's mail").
+
+## Questions (not findings)
+* None new.
+
+Verdict: Block 72df90cd50ff8ce073bebfceaea73c53ba38fade
+Important: 1 (eraser's firm-mailbox exclusion lost when a new request matches on msg_outbox addresses, `eraser.ts:199-201`).
