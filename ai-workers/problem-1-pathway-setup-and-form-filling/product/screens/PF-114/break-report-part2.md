@@ -79,3 +79,57 @@ every case". The build reloads, so typed words are lost (seen: "My edit typed" w
 ## Not tested
 A 401 or 403 arriving mid-dialog. A second console sign-in does not end the first session here, and revoking a role would have
 disturbed the lane's own test on the same copy.
+
+## Round 2 (breaker, 4 Dec, @ da5f5b3, isolated copy :4475, db `xr_studio_pf114e`)
+Diff checked: `git diff 117583e da5f5b3`. Playwright (chromiumOptions) plus curl; browser zones Asia/Kolkata, America/St_Johns
+and UTC. Left behind: no current or scheduled banner (checked by the list API).
+
+### Round 1 findings, re-run
+* **M1 fixed.** End now, then a PATCH elsewhere, then End now: "Changed by someone else since you opened this. Press again…".
+  The reason is kept, and the second press ends the banner ("Banner ended."). Ended elsewhere: ended words, and End now is replaced by Close.
+* **m1 fixed.** A banner published by API after the page loaded, then an overlapping publish: "Show it" appears and focuses `banner-<id>`.
+* **m2 partly fixed.** Show it, then Publish a banner: the words and both time boxes are back. Two holes remain (new Minor 1 and Nit 1).
+* **m3 fixed.** Empty Start and End: "Pick the start: a date and a time." / "Pick the end: …"; focus goes to Start. (See new Minor 2.)
+* **m4 fixed.** Cards: "4 Dec, 21:19 UTC → 4 Dec, 22:19 UTC (5 Dec, 02:49 GMT+5:30 → …)". History has local time under UTC.
+  The Start hint says "Your time (America/St_Johns); UTC shown under it." See Nit 2.
+* **m5 fixed.** History cells have no tab stops and no `truncate`. The full text wraps. The table is one scroll region (`tabIndex=0`,
+  `max-h-[28rem]`), and its long rows scroll inside it.
+* **N1 fixed.** Edit, then ended elsewhere: the dialog becomes Publish, keeps the words and says "Banner published.". For a cancelled
+  scheduled banner (404/ended), the words are kept too.
+* **N2 fixed.** At 375 px, Cancel and Publish are 44 px. At 1024, 1440 and 200 % they are 36 px (`max-sm:` only, as on the page).
+* **N3 fixed.** No counter has `aria-live`. **N4** is recorded in challenge.md, Build discoveries (2).
+* **Reviewer I1 holds.** In-app route change in each frame (PF-6 /home→/settings/billing, Sales leads→pipeline, Cases, Clients,
+  PF-6→Sales): a banner published meanwhile appears on the next page, and after End now it is gone on the next page. Each change
+  costs one read (2 reads for 2 changes).
+
+### New findings
+**Minor 1: saving the banner in the way loses the kept words (m2, the BR-6 path).** Steps: Publish, get an overlap, press Show it,
+Edit the scheduled banner in the way, move it and Save, then press Publish a banner. Expected: your words are still there.
+Actual: a blank form. `onDone` always calls `setKept(null)`, and so does an edit's save (`banner-page.tsx:242`). Moving the banner
+in the way is the main reason to press Show it.
+
+**Minor 2: the page's time check runs before the server's, so errors come in two rounds.** Steps: Publish, press Publish
+with everything empty. Actual: only End is flagged. After End is filled, both messages are flagged on the next press.
+Expected: every empty field named at once. The client-side check returns before the request (`banner-page.tsx:97-101`).
+
+**Minor 3: when a scheduled banner starts while its Cancel dialog is open, the dialog still says "Firms never see it".**
+Steps: open Cancel it on a scheduled banner; elsewhere, PATCH its start to now (it shows to firms); press Cancel it, then
+press again. Actual: the stale words, then the title "Cancel this banner?", the lead "Firms never see it." and the toast
+"Banner cancelled." for a banner that was showing and has now been ended. `scheduled` comes from the original prop, not from `seen`
+(`banner-page.tsx:183, 200`; `onDone` uses `ending.status`, line 244).
+
+**Nit 1:** after Show it, an explicitly confirmed discard ("Discard your unsaved changes?", OK) does not discard. The next
+Publish brings the kept words back. They are cleared only by a successful publish (`banner-page.tsx:227, 241`).
+**Nit 2:** for a UTC reader the window repeats itself: "4 Dec, 11:21 UTC → 4 Dec, 12:21 UTC (4 Dec, 11:21 UTC → …)". The History
+header still says "Window (UTC)" above local times. The zone is the IANA id ("America/St_Johns"), not a name a person reads.
+**Nit 3:** at 375 px, `[overflow-wrap:anywhere]` splits ordinary words in History ("Elsewhe|re"). The Window column wraps into
+eight lines (screenshot `r2/s-hist-375.png` in the breaker's scratchpad). `break-words` would split only words that do not fit.
+**Nit 4 (not new; the reviewer's staleTime 0 does not cause it):** Dismiss with a slow network, then move to another frame
+(/home → /front-office/leads). The new frame shows the dismissed bar again until the dismissal is saved (about 2.5 s with a 2.5 s
+delay), then it goes. `hidden` is local to the old frame's component (`platform-banner.tsx:64, 74`).
+
+### What held in round 2
+EndDialog gone-state: Close only, and focus stays in the dialog. The kept words return with both time boxes. Show it after
+an edit-overlap passes `null` (edit words are not kept as a publish). No page errors in any run. No document overflow at 1440,
+1024, 375 and 200 %, with the dialog open and with a 240-character word plus Arabic in History. The 375 px scroll region holds
+the 3 px table overflow.

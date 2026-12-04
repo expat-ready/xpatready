@@ -57,3 +57,18 @@ Fixes that would raise the low criteria, most valuable first:
 * A real screen reader.
 * An intended user's unaided walk (D17 and D20 stay with the founder).
 * The team's banner screen (`code/` is not in this copy).
+
+## Round 2 addendum (head da5f5b3ad6da6d5cf9fdadcb311c17342075d8ca, copy :4474, db xr_studio_pf114d)
+I re-walked the changed paths headless (Playwright).
+* End now, then an in-app link: no bar on `/tasks` (from `/home`) or on `/clients` (from `/cases`). The ended bar flashes for about 50 ms before its read returns (review round 2 Nit 1).
+* Local time in America/Toronto: "4 Dec, 12:21 UTC → 4 Dec, 13:21 UTC (4 Dec, 07:21 GMT-5 → 4 Dec, 08:21 GMT-5)". History shows its local line under the UTC one.
+* History shows the full text of each message, with no empty tab stops.
+* End now works by keyboard (browser check, 24/24).
+
+| Criterion | Round 1 | Round 2 | Why |
+|---|---|---|---|
+| Accessibility and sizes | ½ | 1 | History is fixed and End now's keyboard path is tested. |
+| Trust and sources | ½ | 1 | Local time is beside UTC, and End now is kept on the next page. |
+| Speed | ½ | ½ | There was still no JOURNEY_STRICT run. |
+
+**9.5 / 10, no criterion at 0: pass.**

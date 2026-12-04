@@ -73,3 +73,53 @@ Verdict: **Ship after fixes** (Changes). Not a risky PR under REVIEW.md §5: no 
 I could not watch a visible browser (headless only), use a real screen reader, or have an intended user walk it unaided (D17 and D20 stay with the founder). I did not check the team's banner screen, because `code/` is not in this copy (concept §2).
 
 Reviewer: Changes 117583ecaaf0e6c16ff59af37e98bb524e43f3c3
+
+## Round 2 (diff only, P-277)
+
+Same reviewer, 4 Dec 2026. Head **da5f5b3ad6da6d5cf9fdadcb311c17342075d8ca**. I read only `git diff 117583e..da5f5b3`: the round 1 fixes, the breaker's round 1 fixes and the "Build discoveries" paragraph in `challenge.md`. Copy :4474 (db xr_studio_pf114d), never :4400.
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+Not a risky PR under REVIEW.md §5: no money, permissions, schema or CI change.
+
+### Evidence run
+* `check_pf114_banner_web.ts`: 13/13.
+* `check_pf114_banner_browser.ts 4474 xr_studio_pf114d`: 24/24.
+* My round 1 probe, re-run on :4474 (scratchpad `rev2/probe2.cjs`). Both paths are now clean: `/home` → End now → link to `/tasks` shows no bar, and `/cases` → End now → link to `/clients` shows no bar. Each page fires its own `GET /api/platform/banner`.
+* Local time probe in America/Toronto (scratchpad `rev2/lt.cjs`). A card reads "4 Dec, 12:21 UTC → 4 Dec, 13:21 UTC (4 Dec, 07:21 GMT-5 → 4 Dec, 08:21 GMT-5)". The History window has the local line under the UTC one. History has 0 `[tabindex]` elements.
+
+### Round 1 findings
+| # | Status | Evidence |
+|---|---|---|
+| I1 End now on the next page | **Fixed (root cause)** | `platform-banner.tsx:57` now has `staleTime: 0` and `refetchOnMount: "always"`. `:62` reads again when the route changes, which covers the Cases and Clients frames that are kept across pages. A new browser step covers End now followed by an in-app link (passes). My probe passes on both frame kinds. Build discovery (4) records it. See Nit 1 for the brief flash that is left. |
+| I2 the M3 step proved nothing | **Fixed** | `check_pf114_banner_browser.ts:215-221` now counts the GET requests after the old end (`atEnd >= 1`). That fails if the end timer is removed. A new pass leg (`:222-228`) checks that a 45 s banner leaves an open page by its end + 6 s with no reload. The builder's mutant (end read and per-page read removed) fails 3 steps. |
+| I3 UTC only on the lists | **Fixed** | `banner-contract.ts:171-173` adds `yourTime`. It is used in `Window` (`banner-page.tsx:30`) and the History cell (`:65`). The concept's BR-2 element is now there. |
+| N1 History full text | Fixed | Full text with `overflow-wrap:anywhere` and no tab stops. |
+| N2 Sales bar alignment | Fixed | `sales-frame.tsx:83` mounts the bar inside `mx-auto max-w-6xl`. |
+| N3 loading as text | Recorded | Build discovery (1), for the Lead. |
+| Q End now by keyboard | Answered | The B4 steps now use focus and Enter, for both the card button and the dialog button. |
+| Q 404 while editing | Answered | `banner-page.tsx` `gone` turns the dialog into Publish and keeps the words. Build discovery (3) records the departure from the concept's "closes". |
+
+The breaker's fixes in the diff hold up. End now on a stale version re-reads the banner and asks for a second press (`EndDialog` `seen`, step "B4 fail (breaker M1)"). Overlap with a banner published elsewhere re-reads the list. An empty time box is named in the page's words. Dialog buttons are 44 px at 375 px. I found nothing wrong in them beyond Nit 2.
+
+### Nit (at most 3)
+1. **The ended bar flashes on the next page** (`web/src/modules/platform/platform-banner.tsx:57`). Bug class: stale cache drawn while it refetches (layout shift).
+   * `refetchOnMount: "always"` re-reads, but React Query keeps drawing the cached banner until the answer arrives.
+   * After End now, the next page shows the ended bar for about 50 ms, then removes it. I sampled every 25 ms: 2 of 108 samples on `/tasks` and 1 of 107 on `/clients` had a bar.
+   * The new browser step waits 2.5 s, so it cannot see this.
+   * Fix: on a route change or mount, draw the bar only once this mount's read is back (`q.isFetchedAfterMount`). Or accept the flash and say so under Build discoveries (the opposite choice makes a live banner appear late).
+2. **Words from "Show it" come back after a discard** (`web/src/modules/system/banner-page.tsx:227, 241-242`). Bug class: state not cleared.
+   * `kept` is cleared only when a publish succeeds.
+   * Cancel, or Escape answered "Discard your unsaved changes?", and then Publish a banner: the dialog opens with the words from the earlier "Show it". Anything typed after that point is silently dropped.
+   * Fix: `setKept(null)` in the Composer's `onClose`. "Show it" closes through `setEditing`, not `onClose`, so the BR-6 step still holds.
+   * Also: `tests/check_pf114_banner_browser.ts:179` registers `po.once("dialog")` after an unguarded Cancel. It never fires, and it could swallow a later confirm. Remove it.
+
+### D-score changes from round 1
+D1 5 (BR-2 and BR-5 are now met), D5 5, D11 4 (unchanged, N3 recorded), D12 5, D13 5, D16 4 (the I1 and I2 steps are real fail steps; the flash is not tested). All others are unchanged.
+
+### Journey test (reviewer role, round 2 addendum in `journey-test-reviewer-part2-2026-12-04.md`)
+**9.5 / 10, no criterion at 0: pass.** Accessibility and Trust go from ½ to 1. Speed stays at ½: there was no JOURNEY_STRICT run.
+
+**Verdict: Approve.** There is no open Important. The two Nits are optional.
+
+Reviewer: Approve da5f5b3ad6da6d5cf9fdadcb311c17342075d8ca
