@@ -150,3 +150,67 @@ Verdict: **Block**. One Important (4) is open after round 2 (REVIEW.md §6.3: th
 or a fresh reviewer). The fix is small and clear; the approach is otherwise sound.
 
 Reviewer: Block dd57f4b2d149c007e417ea45257940278db081c1
+
+---
+
+## Round 3 (diff-only)
+
+Lead allows round 3: diff-only re-review of the fixes since round 2 (the tech lead's line, quoted in the brief). Reviewed head:
+`7da0b446bedffd15a74c33064df0ce086bbc5b02` (branch head `15325f4b5a` adds only the PR-body and PR-comment records, no code). Read only
+`git diff dd57f4b2d1..7da0b446be -- prototype/studio` (`refresh.ts`, `tests/check_pf4br_refresh.ts`). Risky path (sign-in, sessions, a
+cookie): each Important fixed or resolved before Approve (LR-133, risky PR rule).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### What I ran
+* `npx tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts` (127.0.0.1:54329, its own scratch database, never :4400):
+  **76 passed, 0 failed**, as the PR says.
+* Two mutations in a throwaway worktree in my scratch folder (the shared checkout untouched):
+  * the subject comparison removed from `refresh.ts:167`: **75 passed, 1 failed**, the "another staff member's sub" line (the refresh
+    answered 200 with the Owner's token). Nit 6 now proves the comparison.
+  * `end()` put back to round 2's provider-first form: **72 passed, 4 failed**: both I4 lines and both new duplicate-cookie lines.
+
+### Round 2 findings
+| Earlier finding | State at 7da0b446be |
+|---|---|
+| 4 (Important: `/session/end` reported `signedOut` while the session stayed live when the provider could not answer) | **Fixed, root cause.** `refresh.ts:114-125` no longer asks the provider: it opens the sealed cookie (`opened`, shared with `renew`, `refresh.ts:129-136`), reads the person and the latest revocation from our tables (`staffOf`), and ends a live session with `PlatformSession.signOut` (revocation row and `platform.staff.signed_out` line) before trying `AdminUserGlobalSignOut` (`signedOut`, whose failure is caught and logged). The test (`check_pf4br_refresh.ts:288-303`) throttles every Cognito call and makes the key fetch throw, then checks 200, the cookie cleared, one `signed_out` line, the old cookie's refresh 401 and the earlier access token 401; it fails on the old code (mutation above). |
+| 5 (Nit: cookie not cleared when `signOut` throws) | Fixed: `finally { clearCookie(res); }` (`refresh.ts:125`). |
+| 6 (Nit: the odd `sub` belonged to nobody) | Fixed: the Sample Owner's real Cognito `sub` (`check_pf4br_refresh.ts:333`); proved by mutation. |
+| 7 (Nit: the junk-cookie line did not count lines) | Fixed: total `signed_out` count before and after (`check_pf4br_refresh.ts:274-276`). |
+
+### The new `end()`, on the lead's questions
+* **Firm scope (PF-12, every table read scoped by firm): sound.** The firm comes from `platform_staff_firm(k.s)` for the staff id inside a cookie only our box can seal (purpose `staff-refresh`); both reads run in `withFirm` + `firmScope` (`refresh.ts:190-198`), and `signOut` runs in `withFirm(actor.firmId)`, where `inFirm` re-reads the person, grants and revocations under `firmScope` with the firm row lock (`service.ts:58-67`). No caller-supplied firm reaches it.
+* **No Cognito call before the sign-out:** none; the only provider call is the global sign-out after our revocation is committed, and its failure leaves the sign-out done.
+* **Revoked cookie** (`k.a <= revokedAt`, the guard's own rule; `inFirm` repeats it in the transaction): 200, nothing written, cookie cleared. **Deactivated person or unknown staff id**: the same. **Junk or wrong-purpose cookie**: `opened` returns null: 200, cleared, no line (tested). **Expired (idle) cookie**: not refused, so a cookie unused for over 28 days still ends the person's session; harmless, because a later sign-in would already have revoked it (one session per person, AG-1-55), so it can only end the session it belongs to, which is dead by the idle rule anyway. Not a finding.
+* **Duplicate cookie:** now 401 `REFRESH_COOKIE_DUPLICATE`, nothing ended, nothing cleared (tested on both adapters), matching `/session/refresh`. It does not report success, so it is not finding 4's class; see Question 1.
+* **Error paths:** a non-`SecretRefused`/`SyntaxError` from the box, or a database error, propagates (500) with the cookie cleared by `finally`; a race with a revocation answers 401 `SESSION_REVOKED` from `inFirm` with the cookie cleared (the session is dead, right). One race is not clean: Nit 8.
+* `staffOf` now also returns `firmId`, `firmKey` and active roles; `renew` ignores the new fields. No behaviour change at `/session/refresh` (its idle, status, firm-lock and revocation checks are unchanged apart from moving the cookie opening into `opened`, same logic).
+
+### Findings
+
+#### 8. Nit: a role change between `staffOf` and `signOut` answers 409 and leaves the session live (bug class: race reports failure without finishing)
+`refresh.ts:120-122`: the synthesised actor carries the roles read by `staffOf`; if an Owner changes the person's roles before `inFirm`
+takes the lock, `inFirm` answers 409 `ROLES_CHANGED` (`service.ts:66`), no revocation is written, and `finally` still clears the cookie.
+The answer is not a false success (unlike finding 4) and the window is milliseconds, so it does not block. Fix (optional): on
+`ROLES_CHANGED` at this door, re-read and retry once, or give `signOut` a path that skips the roles comparison (a self sign-out does not
+depend on roles).
+
+### Questions (left-out work, P-582; not findings)
+1. Part 2: a duplicate cookie (one planted from a sibling host) now blocks the cookie sign-out with 401 `REFRESH_COOKIE_DUPLICATE` and
+   leaves the person's own session and cookie live until the access token ends. The page should say sign-out did not finish (and use
+   the bearer sign-out while the access token is live) rather than show the ordinary signed-out card; its browser check can cover it.
+2. `/session/end` in a locked or closed firm (`SECURITY_LOCK`, `DELETED`) ends the session without a firm-status check; that only adds a
+   revocation, so it is fine, but no line covers it.
+
+### Journey test (reviewer role)
+Not applicable to part 1, as in rounds 1 and 2: no page changes; the API journey is the scripted check above, which I ran. Journey score:
+**N/A** (part 2's review scores the browser journey). No separate journey-test report written.
+
+### Could not check
+* Real Cognito (the founder's staging walk, 7 Dec) and CI (`ci`, `pr-rules`; pending until #4895 merges).
+
+Finding 4 is fixed at its root cause with a test that fails without the fix; nits 5-7 are fixed; the one new Nit does not block.
+
+Reviewer: Approve 7da0b446bedffd15a74c33064df0ce086bbc5b02
+
+Verdict: **Approve**
