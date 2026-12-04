@@ -19,7 +19,7 @@ import { PlatformFrame, usePlatformStaff } from "@/modules/platform/frame";
 import { staffApi, StaffApiError, useStaffToken } from "@/modules/platform/session";
 import { MONEY_AREA, MoneyMenuSmall } from "../area";
 import { day, money } from "../invoices/contract";
-import { partyPath } from "../trust/contract";
+import { partyPath, TRUST_KEY } from "../trust/contract";
 import { askHeading, batchesOf, directionWord, EMPTY_WORDS, lineKey, lineWords, Recorded, TO_MOVE_API, TO_MOVE_KEY, ToMoveList, type Direction, type MoveLine } from "./contract";
 
 /** FO-7t part 3 refuses a day after its own (UTC) today, so the latest day offered is that one (the firm's-day change is the
@@ -46,7 +46,9 @@ function UndoBatch({ batch, onUndone }: { batch: Done; onUndone: () => void }) {
       setOpen(false); onUndone();
       toast.push({ tone: "ok", text: `Batch undone: ${money(batch.totalMinor, batch.currency)} is back on the To move list.` });
     } catch (x) {
-      if (x instanceof StaffApiError && x.status < 500) {
+      if (x instanceof StaffApiError && x.status === 409 && /already undone/i.test(x.message)) {   // undone in another tab (break m1)
+        setOpen(false); onUndone(); toast.push({ tone: "info", text: x.message });
+      } else if (x instanceof StaffApiError && x.status < 500) {
         if (x.status === 422) setErrors({ reason: x.field("reason"), back: x.field("transferDate") });
         setProblem(x.message);
       } else setProblem("We could not confirm whether this batch was undone. Read the list again before you try again.");
@@ -72,7 +74,8 @@ function UndoBatch({ batch, onUndone }: { batch: Done; onUndone: () => void }) {
   );
 }
 
-function Lines({ lines, ticked, toggle }: { lines: MoveLine[]; ticked: Set<string>; toggle: (key: string, on: boolean) => void }) {
+/** `canRead`: the person holds agent/invoice:show, the key of the invoice and the client's Money page (break m4). */
+function Lines({ lines, ticked, toggle, canRead }: { lines: MoveLine[]; ticked: Set<string>; toggle: (key: string, on: boolean) => void; canRead: boolean }) {
   return (
     <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-surface-raised">
       {lines.map((l) => {
@@ -86,8 +89,8 @@ function Lines({ lines, ticked, toggle }: { lines: MoveLine[]; ticked: Set<strin
               </label>
               <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-text-muted">
                 <span>Since {day(ymd(new Date(l.sourceDate)))}</span>
-                {l.invoiceId ? <Link to={`/money/invoices/${l.invoiceId}`} className="inline-flex min-h-6 items-center text-text-link underline underline-offset-2">Open the invoice</Link> : null}
-                {to ? <Link to={to} className="inline-flex min-h-6 items-center text-text-link underline underline-offset-2">The client's money</Link> : null}
+                {canRead && l.invoiceId ? <Link to={`/money/invoices/${l.invoiceId}`} className="inline-flex min-h-6 items-center text-text-link underline underline-offset-2">Open the invoice</Link> : null}
+                {canRead && to ? <Link to={to} className="inline-flex min-h-6 items-center text-text-link underline underline-offset-2">The client's money</Link> : null}
               </span>
               {l.over25Days ? <span className="text-text-danger" data-move-late>Waiting more than 25 days: move it soon.</span> : null}
             </div>
@@ -100,7 +103,8 @@ function Lines({ lines, ticked, toggle }: { lines: MoveLine[]; ticked: Set<strin
 
 function Body() {
   const me = usePlatformStaff(), allowed = me.keys.includes(TO_MOVE_KEY), token = useStaffToken(), qc = useQueryClient();
-  const q = useQuery({ queryKey: ["fo", "money", "to-move", token], enabled: !!token && allowed, retry: false, queryFn: async () => ToMoveList.parse(await staffApi(TO_MOVE_API)) });
+  // read again when the person comes back to the tab (the app's default is off): a stale list is what breaks M1, M2 were about
+  const q = useQuery({ queryKey: ["fo", "money", "to-move", token], enabled: !!token && allowed, retry: false, refetchOnWindowFocus: true, queryFn: async () => ToMoveList.parse(await staffApi(TO_MOVE_API)) });
   const [ticked, setTicked] = React.useState<Set<string>>(new Set()), [date, setDate] = React.useState(defaultDay);
   const [dateError, setDateError] = React.useState<string | null>(null), [tickError, setTickError] = React.useState<string | null>(null);
   const [problem, setProblem] = React.useState<string | null>(null), [ask, setAsk] = React.useState<{ words: string; queue: Batch[] } | null>(null);
@@ -108,6 +112,13 @@ function Body() {
   const problemBox = React.useRef<HTMLDivElement>(null), askBox = React.useRef<HTMLDivElement>(null), resultBox = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => { if (problem) problemBox.current?.focus(); }, [problem]);
   React.useEffect(() => { if (ask) askBox.current?.focus(); }, [ask]);
+  // break M1: a tick lives only while its line is listed; a line that left (moved elsewhere) and came back is not ticked.
+  // Adjusted while rendering when a new list arrives (React's "storing information from previous renders"), not in an effect.
+  const [seen, setSeen] = React.useState(q.data);
+  if (q.data !== seen) {
+    setSeen(q.data);
+    if (q.data) { const listed = new Set(q.data.lines.map(lineKey)); if (![...ticked].every((k) => listed.has(k))) setTicked(new Set([...ticked].filter((k) => listed.has(k)))); }
+  }
 
   const header = <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold">{q.data ? "To move" : "Money"}</h1></header>;
   if (!allowed) return <div className="flex flex-col gap-4">{header}<Notice tone="info" title="Not available"><span data-tomove-refused>You don't have access to this page.</span></Notice></div>;
@@ -129,6 +140,7 @@ function Body() {
     if (sending.current) return;
     sending.current = true; setBusy(true); setProblem(null); setAsk(null);
     const recorded: Done[] = [];
+    let stopped = false;   // a refusal or a question: focus goes there, not to "Recorded" (break m6)
     try {
       for (let i = 0; i < queue.length; i++) {
         const b = queue[i];
@@ -138,7 +150,17 @@ function Body() {
           setTicked((s) => { const n = new Set(s); for (const l of b.lines) n.delete(l.key); return n; });
         } catch (x) {
           const what = `${money(b.lines.reduce((s, l) => s + l.amountMinor, 0), b.currency)}, ${directionWord(b.direction).toLowerCase()}`;
-          if (x instanceof StaffApiError && x.problem.code === "UNCLEARED") { setAsk({ words: x.message, queue: queue.slice(i) }); break; }
+          if (x instanceof StaffApiError && x.problem.code === "UNCLEARED") {
+            // break M2: the server asks before the database's cap, so a line moved in another session gets the money question;
+            // read the list first and ask only when every line of this batch is still listed at the amount ticked.
+            const fresh = await q.refetch().then((r) => r.data, () => undefined);
+            const now = new Map((fresh?.lines ?? []).map((l) => [lineKey(l), l.openMinor]));
+            if (fresh && b.lines.some((l) => now.get(l.key) !== l.amountMinor)) {
+              stopped = true; setProblem(`Not recorded: ${what}. Some of these lines changed in another session (moved, or part moved). Read the list below and tick again. Nothing was saved.`); break;
+            }
+            stopped = true; setAsk({ words: x.message, queue: queue.slice(i) }); break;
+          }
+          stopped = true;
           if (x instanceof StaffApiError && x.status < 500) {
             if (x.status === 422 && x.field("transferDate")) setDateError(x.field("transferDate"));
             setProblem(`Not recorded: ${what}. ${x.message}`);
@@ -148,7 +170,7 @@ function Body() {
       }
     } finally {
       sending.current = false; setBusy(false);
-      if (recorded.length) { setDone((d) => [...recorded, ...d]); requestAnimationFrame(() => resultBox.current?.focus()); }
+      if (recorded.length) { setDone((d) => [...recorded, ...d]); if (!stopped) requestAnimationFrame(() => resultBox.current?.focus()); }
       await qc.invalidateQueries({ queryKey: ["fo", "money"] });
     }
   };
@@ -206,7 +228,7 @@ function Body() {
                 <p className="text-sm" data-tomove-totals>{totalsOf(cur).map((t, i) => <React.Fragment key={t.direction}>{i ? " · " : null}<span data-tomove-total={t.direction}>{directionWord(t.direction)}: <strong className="tabular-nums">{money(t.openMinor, t.currency)}</strong></span></React.Fragment>)}</p>
                 {(["TRUST_TO_OPERATING", "OPERATING_TO_TRUST"] as Direction[]).map((d) => {
                   const these = curLines.filter((l) => l.direction === d);
-                  return these.length ? <div key={d} className="flex flex-col gap-2"><h3 className="text-sm font-medium text-text-muted">{directionWord(d)}</h3><Lines lines={these} ticked={ticked} toggle={toggle} /></div> : null;
+                  return these.length ? <div key={d} className="flex flex-col gap-2"><h3 className="text-sm font-medium text-text-muted">{directionWord(d)}</h3><Lines lines={these} ticked={ticked} toggle={toggle} canRead={me.keys.includes(TRUST_KEY)} /></div> : null;
                 })}
               </section>
             );

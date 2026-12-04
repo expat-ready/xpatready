@@ -268,7 +268,7 @@ try {
 
   // ---------------------------------------------------------------------------------------------- T13: a line that left and came back (break M1)
   const p13 = await tab(TBILL); await toMove(p13);
-  const refetch = async (p: Page) => { const r = settled(p); await p.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));   // @tanstack/query-core 5.101.1 focusManager: a refetch on window focus await r; await p.waitForTimeout(300); };
+  const refetch = async (p: Page) => { await p.waitForTimeout(2500); const r = settled(p);   /* past the app's 2 s staleTime (lib/api.ts) */ await p.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))); await r; await p.waitForTimeout(300); };   // @tanstack/query-core 5.101.1 focusManager: a refetch on window focus
   await tick(p13, LE.entry);
   const away = await api(TBILL, "POST", `${M}/trust/to-move/batches`, { currency: "CAD", direction: "TRUST_TO_OPERATING", transferDate: today, lines: [{ sourceEntryId: LE.entry, amountMinor: 50000 }] });
   await refetch(p13);

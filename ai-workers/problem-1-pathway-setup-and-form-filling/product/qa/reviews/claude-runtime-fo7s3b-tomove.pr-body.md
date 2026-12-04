@@ -4,9 +4,10 @@ First line: no migration, no change to a shared contract, no API change. Screens
 
 **What a person can now do.** A person holding `agent/payment:record` (Owner, Admin, Billing) sees **To move** in the Money menu while trust shows. The page:
 * lists the open lines per currency, with the API's total in each direction ("Trust → operating: CAD 960.50"); CAD and USD are never added;
-* says each line in words: "Move CAD 960.50 from trust to operating — INV-0005, Client B", with links to the invoice and the client's money; a line waiting more than 25 days says so (AG-6-73 r5, the API's `over25Days`);
-* takes ticks (or "All in CAD"), a **Bank transfer date** (today by default, never later) and **I moved these**: one batch per currency and direction; the page names each batch recorded ("Recorded: CAD 960.50, trust → operating, bank transfer 4 Dec 2026 (1 line).");
-* shows a refusal in the database's words (409 `MOVE_REFUSED`, e.g. the line was moved in another session); a line from a cheque not yet cleared asks the server's "… Move anyway?" first;
+* says each line in words: "Move CAD 960.50 from trust to operating", with links to the invoice and the client's money (for a holder of `agent/invoice:show`); a line waiting more than 25 days says so (AG-6-73 r5, the API's `over25Days`). The invoice number and client name are not shown: the list read gives ids only, and one read per line breaks STANDARDS' one request per view (review I2; question 2);
+* takes ticks (or "All in CAD"), a **Bank transfer date** (the person's own day by default; never later than the server's day) and **I moved these**: one batch per currency and direction, at most 100 lines each; the page names each batch recorded ("Recorded: CAD 960.50, trust → operating, bank transfer 4 Dec 2026 (1 line).");
+* shows a refusal in the database's words (409 `MOVE_REFUSED`, e.g. the line was moved in another session); a line from a cheque not yet cleared, or a client a reversal left short, asks the server's "… Move anyway?" first, headed from its words; before asking, the page reads the list again, and a line moved or part moved in another session gets "Some of these lines changed in another session … Nothing was saved." instead;
+* keeps a tick only while its line is listed (a line moved elsewhere and back is not ticked), and reads the list again when the person comes back to the tab;
 * offers **Undo this batch…** on each batch recorded on the page: a reason is required, and the date the bank sent the money back is optional; the lines go back on the list;
 * empty: "Nothing to move. Lines appear when trust pays an invoice or money reaches the wrong account."; trust not showing: "This page is not available for your firm." with no trust word; no key: "You don't have access to this page."
 
@@ -14,7 +15,7 @@ First line: no migration, no change to a shared contract, no API change. Screens
 
 **Plan (as built).**
 * `web/src/modules/client-money/to-move/contract.ts` (new): the list's and batch's shapes (zod), the line in words, the ticked lines as batches per currency and direction. No figure is computed but the grouping; totals are the API's.
-* `web/src/modules/client-money/to-move/page.tsx` (new): the page and the Undo panel. The invoice number and client come from the invoice detail read per invoice (`agent/invoice:show`); without it the line still reads in words.
+* `web/src/modules/client-money/to-move/page.tsx` (new): the page and the Undo panel; one read per view (the list).
 * `web/src/modules/client-money/routes.tsx`, `area.tsx`: the route and the menu item (key `agent/payment:record`, only while trust shows, as Trust).
 * `web/src/modules/client-money/trust/home.tsx`: comment only.
 * `tests/check_fo7s3b_tomove_browser.ts` (new, committed first and red: no page), `tests/journeys/j_58.ts` W4: "I moved these" and Undo now walked on the page; the three W4 labels that said "part missing: FO-7t part 3" now say it is on main.
@@ -36,11 +37,32 @@ Mutation: batches grouped by direction only, not currency (`batchesOf` key witho
 Mutation: "Move anyway" sends no `unclearedAcknowledged` -> tests/check_fo7s3b_tomove_browser.ts fails (exit 1; T6 pass red: asked again, nothing recorded)
 Mutation: the Undo panel's own reason check removed -> tests/check_fo7s3b_tomove_browser.ts fails (exit 1; T4 fail red: the server's words, not "Say why this batch is undone.")
 Mutation: the menu item under `agent/invoice:list` instead of `agent/payment:record` -> tests/check_fo7s3b_tomove_browser.ts fails (exit 1; T1 fail red: a Case Officer sees "To move")
+Mutation: ticks keyed by the entry alone (`lineKey` without the direction) -> tests/check_fo7s3b_tomove_browser.ts fails (exit 1; T12 fail red: both rows ticked, two batches; break B1)
+Mutation: ticks not pruned to the listed lines (`if (q.data && false)`) -> tests/check_fo7s3b_tomove_browser.ts fails (exit 1; T13 fail red: the line back after an undo is ticked; break M1)
+Mutation: no re-read before the question (`if (fresh && now.size < 0)`) -> tests/check_fo7s3b_tomove_browser.ts fails (exit 1; the walk stops red at T14's wait for the refusal: the shortfall question shown instead; break M2)
 Mutation: the page's date check removed -> tests/check_fo7s3b_tomove_browser.ts fails (exit 1; T3 fail red: the server's words, not "Enter the date the bank transfer was made.")
+
+**Review round 1 (b4da769).** Two reviewer runs (the container restarted mid-round, so both finished; `review-fo7s3b-p2.md`, `review-fo7s3b-p2-b.md`): Changes, 3 Important each, the same three. Two breaker runs (one report, `break-report-fo7s3b-p2.md`): 1 Blocker, 6 Majors, 6 Minors. Each answered, with a test that failed first (22/26 on b4da769, then T13 red on 7dde601), now 30/30:
+* I1 / M6 (date default): fixed in 7dde601: the person's own day when not later than the server's; max and the future check stay on the server's (UTC) day, as `record-payment.tsx` (break M2 there). T9 (Toronto 21:00). The "Since" date is the person's day too.
+* I2 / M4 (a read per line) and M5 (a long name scrolls sideways): fixed in 7dde601: no invoice read; the names go (question 2). T2 fail counts detail reads: 0.
+* I3 (heading "A cheque…" over a reversal's question): fixed in 7dde601: the heading follows the words ("Check before you record"). T10.
+* B1 (one entry listed both ways ticks both): fixed in 7dde601: ticks and keys per entry and direction. T12.
+* M1 (a line back after an undo is still ticked and sent): fixed: ticks pruned to the listed lines on every new list; the list re-read on return to the tab. T13.
+* M2 (a line moved elsewhere gets the shortfall question): fixed on the page: the list is read again before asking; a changed line is refused in words, no "Move anyway". The server asking before the cap is pre-existing (`to-move.ts` 150-176, reviewer P1): a question below. T14.
+* M3 / N3 (over 100 lines): fixed in 7dde601: batches of at most 100. T11.
+* N1 / m2 ("Move anyway" sends lines no longer listed): fixed: only lines still listed and ticked.
+* N2 (j_58 W4: exactly one batch; undo count per line): fixed.
+* m1 (undone in another tab still says Recorded): fixed: the "already undone" answer marks it Undone.
+* m4 (links a person cannot follow): fixed: links only with `agent/invoice:show`.
+* m6 (focus on "Recorded" above a refusal): fixed: focus goes to the refusal or question.
+* m1-cents / P2 (the database's words show cents and a table name): pre-existing, the server's words (concept: "in the database's words"); question 4.
+* m3 (two words for a tab in the reason): left: the panel's own words and the server's field words; Nit.
+* m5 (a credit note's line names the invoice, not CN-): needs the credit note on the list read; question 2.
 
 **Checks and results** (isolated copies, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
 * `tsx studio/tests/check_fo7s3b_tomove_browser.ts 4761 xr_studio_fo7s3bm`: first run (test commit, no page): 0/2, exit 1 (the walk stops: no page). With the page: 21/22 (axe `target-size` at 375 px on the line's links, fixed), then 22/22, exit 0.
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_58.ts j58 4458`: 25/25, exit 0 (W4's two new screen steps pass).
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_58.ts j58 4458`: 25/25, exit 0 (W4's two new screen steps pass), again after round 1: 25/25.
+* After round 1: `check_fo7s3b_tomove_browser.ts` 30/30, exit 0; the three new mutations above each exit 1.
 * Mutations: each of the five above applied alone (web rebuilt, fresh isolated copy), the check run, the file put back: all five exit 1 (currency and ack: the walk stops red at T3's and T6's "recorded" waits; reason, menu, date: their fail lines red).
 * Neighbours, `run-suites.sh --only` on 492392d: `check_fo7s1_invoices_browser.ts` 36/36, `check_fo7s3b_pay_browser.ts` 35/35, `check_fo7s3d_issue_browser.ts` 37/37, `check_fo7s3b_tomove_browser.ts` 22/22. `check_fo7s3c_refund_browser.ts` FAIL twice (7/8) at R2, **not this change**: run at 00:45 UTC, the refund panel refused the date in the browser (no POST reached the server; the API log shows only R1's 403): the check types UTC's date ("2026-12-04") while the panel's today is the firm's day (3 Dec in Toronto). It fails between 00:00 UTC and the firm's midnight; this PR touches neither the panel nor that check. Recommendation: qa logs it with the UTC-day rows.
 * `--changed origin/main..HEAD` selected every browser suite (the Money menu, `area.tsx`, is read by all of them): stopped, and only the neighbours above run here; the PR's own check runs the rest (`/next` §4).
@@ -48,8 +70,9 @@ Mutation: the page's date check removed -> tests/check_fo7s3b_tomove_browser.ts 
 
 **Questions for the tech lead.**
 1. **Past batches (concept.md gap G9).** There is no read of past batches, so "Undo this batch…" is offered only for batches recorded on the page, until it is left. A batch recorded yesterday can be undone only through the API. Recommendation: a small FO-7q addition `GET …/trust/to-move/batches` (newest first, undone or not), then a "Past batches" list on this page; a row of its own.
-2. **Names on the list.** The list gives ids only, so the page reads each invoice (one read per invoice, cached) for its number and client. Fine for R1's sizes; recommendation: the list read gives the invoice number and party name (FO-7q addition) when G9's read is built.
-3. **The firm's day.** The date field's "today" is the server's UTC day, because `to-move.ts` still compares with `dayOf` (UTC); left as is, per the hand-over (your UTC-day write-paths row). When that row moves the route to the firm's day, this page's `todayOfServer` follows it.
+2. **Names on the list.** The list gives ids only. Round 1 dropped the per-line invoice reads (STANDARDS: one request per view), so a line reads "Move CAD 960.50 from trust to operating" with links, not "— INV-0002, Client B" as the concept says. Recommendation: a small FO-7q addition, the list read gives the invoice number, the credit note number for a back-to-trust line, and the party name (one join in `to-move.ts`), with G9's read; then this page shows them. Please name the row.
+4. **The server's words.** A database refusal reaches the person as "money_move_line: 96050 CAD would move more than …" (cents, a table name); and the UNCLEARED question is asked before the database's cap, so the page now re-reads the list first. Recommendation: the route words its refusals in money terms and checks the open amount before the cover question (`to-move.ts`), a runtime row.
+3. **The firm's day.** The date field's latest day is the server's UTC day, because `to-move.ts` still compares with `dayOf` (UTC); left as is, per the hand-over (your UTC-day write-paths row). Its default is the person's own day when not later (review I1).
 
 **Not done here:** `qa/built/R1.58.md` (R1.58 still needs FO-7s3b part 3 and FO-7m), so no `Completes:` line.
 
@@ -64,6 +87,6 @@ Docs read: none (no new library API; the same Panel, Notice, Field, react-query 
 
 Cards: row file `web/src/MODULE.rows/FO-7s3b-2.md` (entry point, tests). `api/src/client-money/MODULE.md` unchanged: no API change.
 
-Cost: US$0, live AI off. Context share: about 45%.
+Cost: US$0, live AI off. Context share: about 60%.
 
 On the demo (after merge): as the Owner answer the trust question Yes, record a trust deposit for a client, issue an invoice and pay it from trust, then Money › To move: tick the line, keep today's date, "I moved these", then "Undo this batch…".
