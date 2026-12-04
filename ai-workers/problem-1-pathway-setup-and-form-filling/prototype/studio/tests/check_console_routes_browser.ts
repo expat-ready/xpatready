@@ -10,14 +10,28 @@
 // Sample staff and a Sample firm only; US$0, no model call; live AI off. Run from prototype/:
 //   zsh studio/tools/isolated.sh conroutes 4440 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_console_routes_browser.ts 4440 xr_studio_conroutes
 // (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh conroutes 4440 stop)
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { COPY, SESSION_KEY } from "../web/src/modules/system/contract.ts";
-import { COMING_SOON, NOT_YOURS, PLATFORM_SECTIONS } from "../web/src/modules/system/placeholders/sections.tsx";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
+// A typed copy of placeholders/sections.tsx (the api type check does not read .tsx, TS6142); check S below proves it matches.
+type Section = { path: string; label: string; key: string | null };
+const PLATFORM_SECTIONS: Section[] = [
+  { path: "/system/staff", label: "Staff", key: "system/platform-user:list" },
+  { path: "/system/analytics", label: "Analytics", key: "system/analytics:view" },
+  { path: "/system/integrations", label: "Integrations", key: null },
+  { path: "/system/templates", label: "Templates", key: "system/template:list" },
+  { path: "/system/banner", label: "Banner", key: "system/platform-config:manage" },
+  { path: "/system/security", label: "Security settings", key: "system/platform-config:view" },
+  { path: "/system/maintenance", label: "Maintenance", key: "system/maintenance-mode:toggle" },
+];
+const COMING_SOON = "Coming soon. This page is not built yet.";
+const NOT_YOURS = "Your roles do not include the permission this page needs.";
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4440), process.argv[3] ?? "xr_studio_conroutes"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
@@ -36,6 +50,12 @@ const fb = await post("/platform/session/local", { firmKey: "sample-firm", email
 if (!fb?.token) { console.error(`STOP  firm sign-in refused (PLATFORM_IDENTITY=local): ${JSON.stringify(fb).slice(0, 300)}`); process.exit(2); }
 const tFirm = fb.token as string, tOwner = await ourToken("ops.sample@expatready.example.com"), tSupport = await ourToken("support.sample@expatready.example.com");
 
+{
+  const src = readFileSync(join(import.meta.dirname, "..", "web", "src", "modules", "system", "placeholders", "sections.tsx"), "utf8");
+  const found: Section[] = [...src.matchAll(/\{ path: "([^"]+)", label: "([^"]+)", key: (null|"[^"]+") \}/g)].map((m: RegExpExecArray) => ({ path: m[1], label: m[2], key: m[3] === "null" ? null : m[3].slice(1, -1) }));
+  ok("S: the test's copy matches placeholders/sections.tsx (every path, label and key, in order) and its two sentences",
+    JSON.stringify(found) === JSON.stringify(PLATFORM_SECTIONS) && src.includes(`COMING_SOON = "${COMING_SOON}"`) && src.includes(`NOT_YOURS = "${NOT_YOURS}"`), { found });
+}
 ok("C3 pass: the Platform group's planned order: Staff, Analytics, Integrations, Templates, Banner, Security settings, Maintenance (last, as the R1.113 branch has it)",
   PLATFORM_SECTIONS.map((s) => s.label).join(",") === "Staff,Analytics,Integrations,Templates,Banner,Security settings,Maintenance", PLATFORM_SECTIONS.map((s) => s.label));
 
