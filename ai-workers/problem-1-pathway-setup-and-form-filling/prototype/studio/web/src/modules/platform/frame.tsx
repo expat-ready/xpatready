@@ -20,6 +20,7 @@ import { HelpButton } from "./settings/help-button";   // PF-18s part 2: the "?"
 import { NotificationBell } from "./notifications/bell";   // PF-18ns: the bell on every staff page (R1.50)
 import { SUPPORT_CREATE_KEY } from "./settings/support-contract";
 import { TrialBanner } from "./trial-banner";
+import { TasksCount } from "./tasks/badge";   // PF-29f p4: the Tasks entry's count (BR-12)
 
 /** FO-4's sign-in card (moved here from sales-frame.tsx). PF-4bs part 3a: email and password, then the authenticator code
  *  (PasswordSignIn, part 2a's doors); below it, PF-4's local stand-in (firm key and email), refused by any server not on
@@ -66,7 +67,7 @@ export const usePlatformStaff = () => React.useContext(MeCtx)!;
 
 function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const item = ({ isActive }: { isActive: boolean }) => cn("flex min-h-9 items-center rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
-  const links = visibleSections(ACCOUNT_SECTIONS, me.keys).map((s) => <NavLink key={s.path} to={s.path} end className={item} data-account-section={s.path}>{s.label}</NavLink>);
+  const links = visibleSections(ACCOUNT_SECTIONS, me.keys).map((s) => <NavLink key={s.path} to={s.path} end className={item} data-account-section={s.path}>{s.label}{s.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>);
   // Below 768 px the side column is hidden (as every area's menu): the same entries show as a row above the page.
   return small
     ? <nav aria-label="My account sections" className="-mt-2 mb-4 flex flex-wrap gap-1 md:hidden">{links}</nav>
