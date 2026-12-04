@@ -28,6 +28,7 @@
 //      batch undone) it is not ticked, and nothing the person did not tick is sent;
 //   T14 (break M2) a line partly moved in another session: the page says the list changed and offers no "Move anyway"
 //      (never the server's shortfall question about a move already made); nothing is written;
+//   T15 (round-2 break N1) "All in CAD" shows ticked once every CAD line is ticked, and a second click unticks them;
 //   T8 empty list: "Nothing to move. Lines appear when trust pays an invoice or money reaches the wrong account."; trust not
 //      showing (the read's 404): "This page is not available for your firm." and no trust word;
 //   K  keyboard (Tab to a line's tick, Space ticks it, Tab reaches "I moved these"; the Undo panel's Escape returns focus),
@@ -288,9 +289,23 @@ try {
   await setDate(p14, today); await moved(p14);
   await p14.locator("[data-tomove-problem]").waitFor({ timeout: 30_000 });
   const said14 = await p14.locator("[data-tomove-problem]").innerText(), asked14 = await p14.locator("[data-tomove-ask]").count();
+  await p14.waitForTimeout(500);
+  const still14 = await line(p14, LF.entry).locator("input[type=checkbox]").isChecked();
   ok("R1.58 FO-7s3b-2 T14 fail (break M2): a line partly moved in another session: \"… changed in another session …\", no \"Move anyway\", nothing more written",
     (part.status === 201 || part.status === 200) && asked14 === 0 && /another session/.test(said14) && movedBatches(LF.entry) === "1" && open(LF.entry) === "30000", { part: part.status, said14, asked14, open: open(LF.entry) });
+  ok("R1.58 FO-7s3b-2 T14 fail (round-2 break N3, review N1): the changed line is no longer ticked, so the words \"tick again\" match the page", still14 === false, { still14 });
   await p14.context().close();
+
+  // ---------------------------------------------------------------------------------------------- T15: "All in CAD" (round-2 break N1)
+  const p15 = await tab(TBILL); await toMove(p15);
+  const allBox = p15.locator('[data-tomove-all="CAD"]'), cadBoxes = p15.locator('[data-tomove-currency="CAD"] [data-move-line] input[type=checkbox]');
+  await allBox.click();
+  const on15 = await allBox.isChecked(), allTicked = (await cadBoxes.evaluateAll((bs) => bs.every((b) => (b as HTMLInputElement).checked))) && (await cadBoxes.count()) > 0;
+  await allBox.click();
+  const off15 = !(await allBox.isChecked()), noneTicked = await cadBoxes.evaluateAll((bs) => bs.every((b) => !(b as HTMLInputElement).checked));
+  ok("R1.58 FO-7s3b-2 T15 fail (round-2 break N1): \"All in CAD\" ticks every CAD line and shows ticked; clicked again, it unticks them all",
+    on15 && allTicked && off15 && noneTicked, { on15, allTicked, off15, noneTicked });
+  await p15.context().close();
 
   // ---------------------------------------------------------------------------------------------- T8: empty, and trust not showing
   const p8 = await tab(TBILL);
