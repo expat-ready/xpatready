@@ -168,6 +168,12 @@ ok("C3.2 runs from studio/ with its tsconfig, on the gate's port and database", 
 ok("C11.1 (one command per line) keeps its setup", plan("C11.1.test.ts").map((s) => s.script).join() === "studio/tests/runtime/setup_visitor_visa.ts,studio/acceptance/C11.1.test.ts");
 ok("C6.9's remark after setup_vv_m3 is dropped", plan("C6.9.test.ts").every((s) => s.args.every((a) => !a.includes("("))));
 ok("an optional [argument] is dropped (C4.1 [wp.family])", plan("C4.1.test.ts").at(-1)?.args.join(" ") === "studio/acceptance/C4.1.test.ts {PORT} {DB}");
+// CS-D1 part 3 (merge queue #4879, C6.4 red twice): a start setting on the run line (KEY=VALUE after "start") reaches the
+// gate's copy, as run-suites does, so a pack that signs staff in names PLATFORM_IDENTITY=local; live AI keys never pass.
+{ const head = (k) => `// x\n//   zsh studio/tools/isolated.sh accept 4440 start ${k}\n//   tsx studio/acceptance/CX.test.ts 4440 xr_studio_accept\nimport x from "y";\n`;
+  ok("a run line's KEY=VALUE start settings reach the gate's copy (PLATFORM_IDENTITY=local)", JSON.stringify(runPlan("CX.test.ts", head("PLATFORM_IDENTITY=local --ttl 30")).startArgs) === JSON.stringify(["PLATFORM_IDENTITY=local"]), runPlan("CX.test.ts", head("PLATFORM_IDENTITY=local --ttl 30")).startArgs);
+  ok("a run line with no start setting gives none; a live-AI or API key setting is dropped (US$0)", JSON.stringify(runPlan("CX.test.ts", head("")).startArgs) === "[]" && JSON.stringify(runPlan("CX.test.ts", head("REVIEW_LIVE=1 ANTHROPIC_API_KEY=x")).startArgs) === "[]");
+  ok("C6.4-screen names PLATFORM_IDENTITY=local (its officer signs in to upload on the staff door)", (runPlan("C6.4-screen.test.ts", readFileSync(join(ACC, "C6.4-screen.test.ts"), "utf8")).startArgs ?? []).includes("PLATFORM_IDENTITY=local")); }
 ok("C11.12 finds both its packs", packsOf("C11.12").join() === "C11.12-runtime.test.ts,C11.12.test.ts");
 ok("a pack with setup steps is labelled \"fixture only\"; a pack alone runs on the six", /^fixture only/.test(whereOf(runPlan("C7.5.test.ts", readFileSync(join(ACC, "C7.5.test.ts"), "utf8")))) && whereOf(runPlan("C11.13.test.ts", readFileSync(join(ACC, "C11.13.test.ts"), "utf8"))) === "on the six");
 // P-294 (a): GATE_B_DATA picks the demo data a pack alone runs on; the default stays the six; a typo is refused.
