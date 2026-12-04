@@ -13,6 +13,29 @@ Records only since 0cb83db9ef7913e323ed8ed29fa9406cb2dd1bd4: ai-workers/problem-
 
 Round 1's line is listed so `review-rounds` counts three rounds; its verdict was Changes.
 
+## Comment 1b: after the merge of main (Lead 16), to post on the head
+Reviewer: Approve dfed5fa6e24342f7f74746dd80c6b921ec340754
+
+Records only since dfed5fa6e24342f7f74746dd80c6b921ec340754: ai-workers/problem-1-pathway-setup-and-form-filling/product/screens/FO-7m/review-merge-1.md, ai-workers/problem-1-pathway-setup-and-form-filling/product/qa/reviews/claude-beautiful-ramanujan-ohnzcn.pr-comments.md
+
+Merge of main (asked for by Lead 16; the PR conflicted).
+* Conflicts: `web/src/modules/client-money/area.tsx` and `routes.tsx`. Both sides are kept, main's "To move" item and route first, then FO-7m's "Monthly check".
+* The reviewer approved the merge diff with 0 Important and 0 Nit (`screens/FO-7m/review-merge-1.md`). The code was approved before at 0cb83db (round 3).
+* Checks on dfed5fa, each exit 0:
+  * check_fo7m_monthly_check 35/0;
+  * fo7a_money_schema 122/0;
+  * pf12_walls 110/0;
+  * prisma_schema 8/0;
+  * fo7t_to_move 49/0;
+  * fo7mv_move_list 45/0;
+  * fo7v_reversals 28/0;
+  * pf1_module_routes 28/28;
+  * check_fo7m_monthly_check_browser 16/16 and check_fo7s3b_tomove_browser 32/32, each on a fresh isolated copy;
+  * web tsc and eslint clean on the branch's files.
+* Main's FO-15a migration sorts before ours and touches no money table.
+
+The builder tried to post this comment itself (`gh api …/issues/4888/comments`). It was refused: "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Undermining Oversight]." So this is for the Lead to post.
+
 ## Comment 2: round 3 summary
 Round 3 (Lead 15's allowance, diff-only from b06da43) approves 0cb83db: 0 Important, 2 Nit.
 * The firm's today now comes from the server, never the browser (LR-138). `GET …/history` gives `today = localDate(firmZone, clock)`, the same rule the server refuses a date by.
@@ -63,3 +86,10 @@ Hand-over: code head 0cb83db9ef7913e323ed8ed29fa9406cb2dd1bd4 on branch claude/b
   2. Run `zsh ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh fo7m 4472 start --ttl 30 PLATFORM_IDENTITY=local && trap 'zsh ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/isolated.sh fo7m 4472 stop' EXIT && npx tsx ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo7m_monthly_check_browser.ts 4472 xr_studio_fo7m`.
   3. Run `npx tsx --tsconfig api/tsconfig.json tests/check_fo7m_monthly_check.ts` from studio/.
   4. Put both exit codes on the PR, then answer any CI result or Lead comment on #4888.
+
+Hand-over (after the merge, 13:5x IST): the merge of main is dfed5fa6e24342f7f74746dd80c6b921ec340754.
+* Conflicts: area.tsx and routes.tsx; both sides kept.
+* Reviewer: Approve on dfed5fa (review-merge-1.md).
+* Every suite is green on dfed5fa; see comment 1b.
+* Only records follow dfed5fa.
+* Left: the Lead posts comment 1b, then marks the PR ready, and labels it once CI is green.
