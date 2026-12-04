@@ -2,7 +2,7 @@
 
 current_lead: local_77bc6966-8a74-41db-bdec-556092fb6a45 Lead 17 · 4 Dec 14:0x IST (new account; took over from Lead 16 local_2727d5ad, old account, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 16:21 IST: Lead 17, 18 lanes on the new account; gate steps held for the founder.
+updated: 2026-12-04 17:03 IST: Lead 17, about 25 lanes; gate steps released on the founder's yes; settings PR #4955 for his merge; standby Lead 18 up.
 
 
 ## Earlier hand-overs
