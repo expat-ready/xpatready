@@ -85,3 +85,68 @@ This row has no screen and no route, so no surface exists that a person can walk
 **Verdict: Approve** (no open Important finding; the 2 Nits are optional).
 
 Reviewer: Approve 271a4756ea741537468749a120fc3f514a28efb6
+
+---
+
+# FO-15a review, round 2 (diff only, P-277): `271a4756..d3dfc418`
+
+0 Important, 2 Nit, 0 Pre-existing
+
+* **Scope:** only `git diff 271a4756ea741537468749a120fc3f514a28efb6 d3dfc418acc9758a1e2812e346cdb7d722c4093e` (REVIEW.md §6). Code in the diff: `migration.sql` (the checks, the stamp trigger, one index), `front-office-assessment.prisma` (one index), `import-targets/person.ts` (2 LINKS rows), `tests/check_fo15a_assessment_schema.ts` (+10 checks). The migration is not on `main` yet, so editing it in place is safe.
+* **Risky PR** (schema and migration, §5). Round 1 had one Important (breaker F1). It is fixed and tested; see below.
+* Scratch databases on 127.0.0.1:54329 only (PostgreSQL 18.3, UTF8, C locale), dropped afterwards. Nothing ran on :4400. No model call, cost US$0.
+
+## What I ran (on `d3dfc418`)
+| Check | Result |
+|---|---|
+| `tests/check_fo15a_assessment_schema.ts` | 44 passed, 0 failed (34 in round 1, plus 10 new) |
+| `tests/check_pf10t_targets.ts` | 38 passed, 0 failed. It runs the import-undo "linked since" query, so the 2 new LINKS rows name real columns. |
+| `tests/check_pf21d_fo_eraser.ts` | 57 passed, 0 failed |
+| Drift: all 209 migrations applied with psql to a new database, then `DATABASE_URL=… npx prisma migrate diff --from-config-datasource --to-schema prisma/schema --script` | "This is an empty migration". The new `@@index([firmId, prospectId])` and its `CREATE INDEX` match. |
+| The regex's characters, decoded from the file | Every one of the 11 uses is the same class: `[^[:space:][:cntrl:] U+00A0 U+1680 U+180E U+2000-U+200F U+2028-U+202F U+205F-U+2064 U+3000 U+FEFF]` |
+
+## The breaker's F1 and F6 reproductions, rerun as `xr_data` in firm A's session
+| Attempt | Round 1 | Now |
+|---|---|---|
+| RERUN reason `E'\t\n'`, `U&'\00A0\3000'`, `U&'\200B'`, `E'\t\r\n'`, `U&'\00A0\2003\3000\200B\FEFF'`, `''` | Stored | Refused, `fo_assessment_rerun_reason` |
+| Override reason `E'\t\n'`, `U&'\00A0\3000'`, `U&'\200B'`, `E'\t\r\n'`, `''`, `E'\u0085'` | Stored | Refused, `fo_assessment_override_reason` |
+| Disclaimer `E'\n\t'`, `''`, `U&'\3000\200B'` | Stored | Refused, `fo_assessment_shape` |
+| `created_by` / `set_by` of `E'\t'` | Stored | Refused, `fo_assessment_shape` / `fo_assessment_fact_shape` |
+| MANUAL reason `''`, `E'\t'` (F6) | Stored | Refused, `fo_assessment_shape` |
+| Pass cases: RERUN reason `E'\tNew answers\n'`, override reasons `'Reviewed (Sample)'`, `é`, `中` | Stored | Stored |
+
+The escapes work in PostgreSQL 18's regex engine (ARE): the class is built from literal UTF-8 characters, and each one is refused above.
+
+## Each round-1 finding
+| # | Finding | Status | Evidence |
+|---|---|---|---|
+| Breaker F1 (Important) | Blank text: `btrim()` let tabs, line breaks and invisible spaces through | **Resolved: root cause.** Every "not blank" check now uses one "has words" class instead of `btrim()`, on all 11 columns the breaker listed (`migration.sql:126-140`). | The table above. Fail tests: `check_fo15a_assessment_schema.ts:84` (5 blanks on a RERUN), `:97` (the same on an override), `:86` (disclaimer). Pass test: `:87`. Each would fail on the round-1 checks. |
+| Breaker F2 (Nit) | A fact's `set_at` was whatever the caller sent | **Resolved.** `fo_assessment_stamp` also covers `fo_assessment_fact`, BEFORE INSERT OR UPDATE (`migration.sql:149-150,157`). | As `xr_data`, a backdated insert (1990) and a backdated update (1980) were both stamped with the current time. Tests `:114`, `:116`. |
+| Breaker F3 (Nit) | A prospect from the same firm but a different person is accepted | **Resolved with a reason, accepted.** The firm wall holds (the composite key). Matching the prospect to the person is FO-15b's job, because it writes the row. | See Questions. |
+| Breaker F4 (Nit) | No size cap on JSON | **Resolved.** `octet_length(result::text) <= 1000000` and `octet_length(value::text) <= 20000` (`migration.sql:125,128`). | As `xr_data`: a 1,000,001-byte result and a 20,001-character value are refused; a value of 19,992 bytes is stored. Tests `:88`, `:117`. |
+| Breaker F5 (Nit) | The import undo did not list the new tables | **Resolved.** `fo_assessment_fact` (`set_at`) and `fo_assessment` (`created_at`) are added to `LINKS` (`person.ts:51`). Because of F2's stamp, `set_at` is now a real "worked on since" time. | `check_pf10t_targets.ts` 38/0 runs the query. There is no test that fails on this line alone, which is acceptable for a Nit. |
+| Breaker F6 (Nit) | A MANUAL run could store an empty reason | **Resolved** (the same class, `migration.sql:130`) | Test `:85` |
+| Reviewer Nit 1 | No test of the `xr_data` revoke | **Resolved.** Update, delete and truncate as `xr_data` are refused with "permission denied" (`check_fo15a_assessment_schema.ts:71-73`). Without the revoke, the update would hit the trigger's message instead, so the test would fail. | 44/0 |
+| Reviewer Nit 2 | No index for the prospect key | **Resolved** (`front-office-assessment.prisma:79`, `migration.sql:93`) | Drift is empty |
+
+## New findings (in the diff only)
+1. **Nit: the "has words" class misses some invisible characters.**
+   * Bug class: incomplete blank check.
+   * The comment at `migration.sql:120-122` says the class covers "invisible Unicode space or format character". Some invisible characters are not in it, and as `xr_data` each of these was **stored** as an override reason: `U+00AD` (soft hyphen), `U+034F`, `U+115F`, `U+3164` (Hangul fillers), `U+2066-U+2069` (direction isolates), `U+FE0F` (variation selector) and `U+E0020` (tag space).
+   * This is not Important. Each one has to be typed on purpose, the wall and the attribution still hold, and FO-15b's own input check comes first.
+   * Fix: add the rest of Unicode's Default_Ignorable_Code_Point set, at least `­͏؜ᅟᅠ឴឵⁥-⁯ㅤ︀-️ﾠ\U000E0000-\U000E0FFF`. Or narrow the comment's claim.
+2. **Nit: invisible literal characters in the migration source.**
+   * Bug class: unreadable source.
+   * The class is written with raw invisible UTF-8 characters (`migration.sql:123-140`). In a diff it shows as spaces. An editor that normalises whitespace would change it without anyone noticing; the tests catch only the 4 characters they use.
+   * Fix: write it with regex escapes, for example `'[^[:space:][:cntrl:]  ᠎ -‏…]'`. I checked that this form works in PostgreSQL 18: `E'\t' ~ '[^[:space:][:cntrl:]  -‏]'` returns false, and `'a' ~ …` returns true.
+
+## Questions (left-out work to name, §1)
+1. **F3, for FO-15b's row:** FO-15b's write path must check that `prospect_id`'s subject is the assessed person, with a fail test. The database checks only that both are in the same firm.
+2. Round 1's Questions 1 and 2 (merge reads down the chain; clearing kept assessments on erasure) are still open for the tech lead.
+
+## Journey test (reviewer role), score: N/A of 10
+This row still has no screen or route. The data journeys this round ran are the rerun reproductions above (24 attempts, every one as expected), plus the 44 suite checks. The round-2 note is in `journey-test-reviewer-2026-12-04.md`.
+
+**Verdict: Approve.** No Important is open. Breaker F1 (the only Important) is fixed at the root cause and tested both ways. F2, F4, F5 and F6 are fixed. F3 is resolved with a reason I accept. The 2 new Nits are optional.
+
+Reviewer: Approve d3dfc418acc9758a1e2812e346cdb7d722c4093e

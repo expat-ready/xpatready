@@ -27,3 +27,14 @@ The suite covers the rest: empty or blank reasons, a re-run with no reason, anot
 ## Could not test
 * Any user-facing journey: FO-15b (routes) and FO-15s (panel) come later.
 * The real demo database (:4400 is off limits).
+
+## Round 2 (`d3dfc418`, diff only)
+Score: **N/A of 10**. There is still no surface to walk.
+
+Data journeys rerun as `xr_data` on a fresh scratch database (:54329), 24 attempts, every one as expected:
+* the breaker's blank reasons, disclaimers and names are refused;
+* reasons with words are stored;
+* a backdated fact insert or edit is stamped with the current time;
+* a result over 1 MB and a value over 20,000 bytes are refused.
+
+Suites: `check_fo15a_assessment_schema.ts` 44/0, `check_pf10t_targets.ts` 38/0, `check_pf21d_fo_eraser.ts` 57/0. Drift: empty.
