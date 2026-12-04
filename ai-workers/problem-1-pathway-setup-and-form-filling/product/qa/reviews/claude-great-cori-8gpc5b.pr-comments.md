@@ -33,3 +33,40 @@ This lane's ready call (`pulls/4768/ccr/ready_for_review`) was refused (permissi
 Reviewer: Approve d93c7a8843feb41287c3aeae8cfec684f834afe9
 
 * The commit after d93c7a884 adds only this section and the review record (records; no code).
+
+## 5. Lead 14 (4 Dec): pr-suites parts (9) and (10) on 16a0525c77: not a hang, and not the checker (for the desk to post on #4768)
+**The hypothesis is wrong: neither part hung.** Both kept starting suites until the step's 50-minute limit stopped them. `check_x2b_bulk_preview.ts` took 20 s and `check_x9b_ai_now_refused.ts` 17 s. From run 47253275614:
+```
+part 9 (job 144774796479)
+03:23:25.708 run-suites: check_x2b_bulk_preview.ts starts, 2312 s into this part
+03:23:45.161 run-suites: check_b106_gates_browser.cjs starts, 2332 s into this part
+... 8 more suites start ...
+03:34:57.590 run-suites: check_w1_structure_browser.cjs starts, 3004 s into this part
+03:35:06.435 ##[error]The action 'the change's suites, part 9 of 12 (run-suites.sh --changed; US$0)' has timed out after 50 minutes.
+part 10 (job 144774796511)
+03:17:23.769 run-suites: check_x9b_ai_now_refused.ts starts, 2045 s into this part
+03:17:40.292 run-suites: check_bk3_frame_browser.cjs starts, 2062 s into this part
+... 7 more suites start ...
+03:33:24.220 run-suites: check_s6_queue_browser.cjs starts, 3006 s into this part
+03:33:30.741 ##[error]The action 'the change's suites, part 10 of 12 (run-suites.sh --changed; US$0)' has timed out after 50 minutes.
+```
+**Why they ran out of time:** the whole run was slower than `product/tools/suite-times.tsv` (21 Nov medians), with no single slow suite (none over 2x its median + 30 s; the longest, `check_qa446_confirm_counts_browser.ts`, 287 s). Each suite's time is the gap to the next suite's start, against the table:
+
+| part | suites with a table time | actual / expected | result |
+|---|---|---|---|
+| 8 | 45 | 1910 / 1807 s (x1.06) | passed, 39 min |
+| 1 | 42 | 2217 / 1731 s (x1.28) | passed, 44.5 min |
+| 11 | 54 | 2403 / 1819 s (x1.32) | passed, 45 min |
+| 9 | 46 | 2626 / 1835 s (x1.43) | timed out (63 suites started, 17 not in the table) |
+| 10 | 44 | 2342 / 1825 s (x1.28) | timed out (63 suites started, 19 not in the table) |
+
+Parts 1 and 11 had the same slowdown and passed only about 5 minutes under the limit. Parts 9 and 10 carried 17-19 suites the table does not know (newer than 21 Nov), so the planner under-counted them. This PR selects a very large set of suites, because it changes `ports/alert.ts`, which nearly every route-calling suite reads.
+
+**The checker does not block writers (measured, 4 Dec).** It takes no table or advisory lock and holds no long transaction. Its one write transaction is the `platform.bypass` line, committed alone at the start of a run; everything else is plain reads plus small updates on `aud_chain_check`. A scratch run on PostgreSQL 18 with every migration and 30,000 sealed lines on 3 chains (two firms, `platform`), while another connection wrote one audited line every 50 ms on the same chains:
+* full pass: 817 ms, 30,009 lines read; 18 audited writes meanwhile, median 2 ms, max 110 ms;
+* incremental: 15 ms; 4 writes, max 5 ms;
+* full again: 587 ms; 15 writes, max 2 ms.
+
+In the CI run the checker's ticks fell at 03:00 and 03:30 UTC. The suites around 03:00 ran normally (part 9: `check_pf8r_nightly_job.ts` 2 s, `check_prisma_schema.ts` 19 s, at 03:10), and the timeouts came at 03:33-03:35.
+
+**So no code change.** Adding the requested 2-second test would only test a fault that is not there; it is not added. What turns these two parts green is a re-run of the failed jobs, or the planner's times refreshed (`suite-times.tsv`) or more parts: a pipeline matter for the Lead, not this PR's.
