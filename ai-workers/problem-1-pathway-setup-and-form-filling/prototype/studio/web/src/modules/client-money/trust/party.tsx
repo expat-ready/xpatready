@@ -6,6 +6,8 @@
 // Out of the caller's view, another firm's or unknown: one plain "not found", never "CAD 0 held" (C5). Not here yet: Pay from
 // trust (on the invoice, FO-7s3b part 1b); Refund to client is part 1c (refund-to-client.tsx), Send statement (FO-7s5), the case's own view /money/cases/:id (part 1b).
 // FO-7tm: "Move to a case" (move-to-case.tsx) under each currency's ledger heading while money is held before a case.
+// FO-7s3r part 2 (R1.60 j_60 W4): "Trust requests" under Trust, before the ledgers: FO-7s3r part 1's list, newest first, with
+// Send, Edit amount and Don't send on a Prepared one for a holder of agent/payment:record (others read the row).
 import * as React from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
@@ -20,6 +22,8 @@ import { entryWords, heldWords, kindWord, LedgerPage, SHORTFALL_LABEL, shortfall
 import { MOVE_KEY, MoveToCase } from "./move-to-case";
 import { REFUND_KEY, RefundToClient } from "./refund-to-client";   // FO-7s3b part 1c
 import { TrustMoneyIn } from "./requests/actions";
+import { REQUEST_KEY, requestListPath, requestPath, RequestList, statusWords } from "./requests/contract";   // FO-7s3r part 2
+import { PreparedActions, useActionAnswer } from "./requests/prepared-actions";
 
 const NOT_TRACKED = "Not tracked yet";
 /** A negative trust figure is never bare (BR-3, DW7): red, with its label. */
@@ -69,6 +73,45 @@ function Ledger({ param, id, currency, cases }: { param: string; id: string; cur
       {failed}
       {q.hasNextPage ? <div><Button variant="outline" busy={q.isFetchingNextPage} onClick={() => { firstNew.current = rows.length; void q.fetchNextPage(); }} data-show-more>Show more</Button></div> : null}
     </>
+  );
+}
+
+/** FO-7s3r part 2: the client's trust requests (`GET …/trust/requests?party=`, newest first, 50 a page). A deposit request
+ *  is the one prepared from a signed retainer (it names its retainer version); its words and figures are the server's. */
+function TrustRequests({ party, name }: { party: { kind: "person" | "company"; id: string }; name: string }) {
+  const token = useStaffToken(), me = usePlatformStaff(), acts = me.keys.includes(REQUEST_KEY);
+  const q = useInfiniteQuery({
+    queryKey: ["fo", "money", "trust", "requests", token, party.kind, party.id], enabled: !!token, retry: false, initialPageParam: null as string | null,
+    queryFn: async ({ pageParam }) => RequestList.parse(await staffApi(requestListPath(party, pageParam))), getNextPageParam: (last) => last.next,
+  });
+  const failed = q.isError ? <Notice tone="danger" title={q.data ? "Could not load more requests" : "Could not load the trust requests"}><span data-requests-error>{q.error instanceof StaffApiError ? q.error.message : "Please try again."}</span></Notice> : null;
+  const rows = q.data?.pages.flatMap((p) => p.items) ?? [], answer = useActionAnswer(q.dataUpdatedAt);
+  return (
+    <div className="flex flex-col gap-3" data-trust-requests>
+      <h3 className="text-base font-semibold">Trust requests</h3>
+      {answer.line}
+      {!q.data ? failed ?? <Loading label="Loading the trust requests" rows={2} /> : !rows.length ? <p data-requests-empty className="text-sm text-text-muted">No trust requests for this client yet.</p> : (
+        <Table label="Trust requests" head={["Request", "Status", "Amount", "Estimated tax", "Total due", "Paid", ...(acts ? ["Actions"] : [])]} headClass={[undefined, undefined, "hidden md:table-cell", "hidden md:table-cell", undefined, "hidden lg:table-cell", undefined]}>
+          {rows.map((r) => {
+            const kind = r.retainerVersionId ? "Deposit request" : "Trust request";
+            return (
+              <tr key={r.id} data-request-row={r.status}>
+                <td><Link to={requestPath(r.id)} className="text-text-link underline underline-offset-2" data-request-link>{r.number ? `${r.number} · ${kind}` : `${kind} (not sent)`}</Link>
+                  <span className="block text-xs text-text-muted [overflow-wrap:anywhere]">{r.purpose} · {at(r.createdAt)}</span></td>
+                <td data-request-status>{statusWords(r.status)}</td>
+                <td className="hidden whitespace-nowrap tabular-nums md:table-cell">{money(r.amountMinor, r.currency)}</td>
+                <td className="hidden whitespace-nowrap tabular-nums md:table-cell">{r.estimatedTaxMinor === null ? "—" : money(r.estimatedTaxMinor, r.currency)}</td>
+                <td className="whitespace-nowrap font-medium tabular-nums" data-request-total>{money(r.totalMinor, r.currency)}{r.estimatedTaxMinor ? <span className="block text-xs font-normal text-text-muted">incl. estimated tax</span> : null}</td>
+                <td className="hidden whitespace-nowrap tabular-nums lg:table-cell">{money(r.paidMinor, r.currency)}</td>
+                {acts ? <td>{r.status === "Prepared" ? <PreparedActions r={r} name={name} compact onDone={answer.onDone} /> : null}</td> : null}
+              </tr>
+            );
+          })}
+        </Table>
+      )}
+      {q.data ? failed : null}
+      {q.hasNextPage ? <div><Button variant="outline" busy={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()} data-requests-more>Show more</Button></div> : null}
+    </div>
   );
 }
 
@@ -122,6 +165,7 @@ function Body() {
               ))}</ul>
             </Notice>
           ) : null}
+          <TrustRequests party={{ kind: param === "personId" ? "person" : "company", id }} name={s.party.name ?? "the client"} />
           {!cols.length ? <p data-ledger-empty className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-text-muted">No trust entries for this client yet.</p> : null}
           {cols.map((f) => (
             <div key={f.currency} className="flex flex-col gap-3">
