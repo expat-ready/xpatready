@@ -119,3 +119,6 @@ Fresh challenger (skill screen-concept, part B). I did not draft the concept. Re
 ## Agreement
 
 ## Build discoveries
+
+(Lane, 4 Dec, build round 1:) (1) Loading on the Banner page is the console's text line ("Loading the banners…"), as every other console page, not a skeleton (review N3). (2) A stale answer reloads the dialog's fields from the banner as it stands (BR-6's "what was typed is kept" holds for every other refusal; breaker N4). (3) A 404 or an ended banner while editing turns the dialog into Publish with the words kept (BR-6 said "closes"; keeping the words open is one step fewer; breaker N1). (4) The firm bar reads on every page the person opens (staleTime 0, and on a route change in the Cases and Clients frames), so End now's "at once on a page they open next" holds (review I1).
+

@@ -80,7 +80,7 @@ export function SalesFrame({ crumbs, back, children }: { crumbs: Crumb[]; back?:
         : !who ? <Loading label="Checking who is signed in" />
           : (
             <MeCtx.Provider value={who}>
-              <PlatformBanner />
+              <div className="mx-auto max-w-6xl"><PlatformBanner /></div>
               {/* The menu column is hidden below 768 px: the same two places as links, so a phone reaches Pipeline. */}
               <nav aria-label="Sales pages" className="mb-3 flex gap-4 text-sm md:hidden"><NavLink to="/front-office/leads" className="text-text-link hover:underline">Leads</NavLink><NavLink to="/front-office/pipeline" className="text-text-link hover:underline">Pipeline</NavLink>{can(who, REVIEW_KEY) ? <NavLink to="/front-office/duplicates" className="text-text-link hover:underline">People to merge</NavLink> : null}{can(who, "agent/prospect:configure-form") ? <NavLink to="/front-office/settings/web-form" className="text-text-link hover:underline">Web form</NavLink> : null}{can(who, "agent/retainer:configure-template") ? <NavLink to="/front-office/settings/retainer-templates" className="text-text-link hover:underline">Retainer templates</NavLink> : null}</nav>
               {children}

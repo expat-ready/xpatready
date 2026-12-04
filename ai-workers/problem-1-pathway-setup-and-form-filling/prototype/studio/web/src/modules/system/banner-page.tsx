@@ -3,7 +3,8 @@
 // a window, edits it, and ends it (End now; a scheduled one is cancelled). The list, the rules and every refusal are part
 // 1's (api/src/platform/banner/contract.ts): each refusal gets its own words and action, Retry only where a retry can
 // succeed (challenge M1). Publish, Edit and End now show only when the list says canChange. The preview is the firm bar
-// itself (BannerBar). Times are typed in the browser's zone with UTC beside them; the page shows UTC like the console.
+// itself (BannerBar). Times are typed in the browser's zone with UTC beside them; every window shows UTC (the console's
+// time) and the reader's own time beside it (concept BR-2).
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BannerBar } from "@/modules/platform/platform-banner";
@@ -61,7 +62,7 @@ function History({ rows }: { rows: StaffBanner[] }) {
         <thead className="text-xs text-text-muted"><tr><th className="py-1 pr-3 font-medium">Window (UTC)</th><th className="py-1 pr-3 font-medium">Severity</th><th className="py-1 pr-3 font-medium">Messages</th><th className="py-1 pr-3 font-medium">Published by</th><th className="py-1 font-medium">Ended</th></tr></thead>
         <tbody>{rows.map((b) => (
           <tr key={b.id} className="border-t border-border align-top" data-banner-history-row>
-            <td className="py-2 pr-3 text-xs">{momentWords(b.startAt)} → {momentWords(b.endAt)}</td>
+            <td className="py-2 pr-3 text-xs">{momentWords(b.startAt)} → {momentWords(b.endAt)}<span className="block text-text-muted">{yourTime(b.startAt)} → {yourTime(b.endAt)}</span></td>
             <td className="py-2 pr-3"><Severity s={b.severity} /></td>
             <td className="max-w-96 py-2 pr-3 [overflow-wrap:anywhere]"><p lang="en">{b.messageEn}</p><p className="text-text-muted" lang="fr">{b.messageFr}</p></td>
             <td className="py-2 pr-3 text-xs">{b.createdByName}</td>
@@ -121,7 +122,8 @@ function Composer({ open, banner, kept, list, onClose, onDone, onShow, returnFoc
         if (now) { setBase(now); setD(draftOf(now)); setErrors({ other: r.words }); }
         else setErrors({ other: fresh ? COPY.endedMeanwhile : r.words });
       } else if (r.kind === "ended") { void qc.invalidateQueries({ queryKey: ["sys", "banners"] }); setBase(null); setErrors({ other: r.words }); }
-      else if (r.kind === "gone" || r.kind === "forbidden") { void qc.invalidateQueries({ queryKey: ["sys"] }); setErrors({ other: r.words }); }
+      else if (r.kind === "gone") { void qc.invalidateQueries({ queryKey: ["sys", "banners"] }); setBase(null); setErrors({ other: `${r.words} Your words are kept: publish them as a new banner.` }); }
+      else if (r.kind === "forbidden") { void qc.invalidateQueries({ queryKey: ["sys"] }); setErrors({ other: r.words }); }
       else setErrors({ other: r.words });
       setRefused((n) => n + 1);
     } finally { setBusy(false); }

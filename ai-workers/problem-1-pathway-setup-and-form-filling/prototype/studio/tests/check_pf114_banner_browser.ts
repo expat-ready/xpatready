@@ -194,24 +194,44 @@ try {
 
   // ------------------------------------------------------------------------------------------------ B4 End now, Info, M3
   // Breaker M1: an edit elsewhere while End now is open → the stale words; the next press ends the banner as it stands.
-  await cur.locator('[data-banner-end="current"]').click();
+  // By keyboard (review question): focus End now, Enter; the dialog's End now by Enter too.
+  const bOpen = await firmSees(pb, "/home");
+  await cur.locator('[data-banner-end="current"]').focus(); await po.keyboard.press("Enter");
+  await po.locator("[data-banner-end-send]").waitFor();
   const live = (await api("GET", "/system/banners", tOwner)).body.current;
   const edited = await api("PATCH", `/system/banners/${live.id}`, tOwner, { messageFr: "Modifié pendant la fin.", expectedVersion: live.version });
   await po.locator("[data-banner-end-send]").click();
   const endStale = await po.locator("[data-banner-end-error]").innerText({ timeout: 10_000 }).catch(() => "");
   ok("B4 fail (breaker M1): End now on a banner edited meanwhile → the stale words, never sent over the edit", edited.status === 200 && endStale === COPY.endStale, { edited: edited.status, endStale });
-  await po.locator("[data-banner-end-send]").click();
+  await po.locator("[data-banner-end-send]").focus(); await po.keyboard.press("Enter");
   const ended = await po.locator("[data-banner-none]").waitFor({ timeout: 10_000 }).then(() => true, () => false);
   const inHistory = await po.locator("[data-banner-history-row]").count();
-  ok("B4 pass: End now in the page → \"No banner is showing\", the banner in History", ended && inHistory >= 1, { ended, inHistory });
+  ok("B4 pass: End now in the page (by keyboard) → \"No banner is showing\", the banner in History", ended && inHistory >= 1, { ended, inHistory });
+  // Review I1: the firm page that showed it, then an in-app link → the next page shows no bar (read again on each page).
+  await pb.getByRole("navigation").getByRole("link", { name: "Tasks", exact: true }).first().click();
+  await pb.waitForURL(/\/tasks/, { timeout: 10_000 }).catch(() => {}); await pb.waitForTimeout(2500);
+  const nextPage = await bar(pb).count();
+  ok("B4 pass (review I1): End now, then an in-app link on a firm page that showed the bar → the next page shows none", bOpen && nextPage === 0, { bOpen, nextPage, url: pb.url() });
   const pubInfo = await api("POST", "/system/banners", tOwner, { messageEn: "Short info.", messageFr: "Info brève.", startAt: new Date().toISOString(), endAt: new Date(Date.now() + 75_000).toISOString(), dismissible: false });
   const bSeesInfo = await firmSees(pb, "/home");
   const info = { icon: await pb.locator("[data-platform-banner-icon]").innerText().catch(() => ""), word: await bar(pb).locator(".sr-only").count(), dismiss: await bar(pb).locator("[data-platform-banner-dismiss]").count() };
   ok("B4 fail (B1's icon): an Info, non-dismissible banner shows \"i\", no \"Warning:\" and no Dismiss", pubInfo.status === 201 && bSeesInfo && info.icon === "i" && info.word === 0 && info.dismiss === 0, { status: pubInfo.status, info });
   const moved = await api("PATCH", `/system/banners/${pubInfo.body?.id}`, tOwner, { endAt: new Date(Date.now() + 2 * H).toISOString(), expectedVersion: pubInfo.body?.version });
-  await pb.waitForTimeout(Math.max(Date.parse(pubInfo.body?.endAt ?? "0") - Date.now(), 0) + 6_000);
-  const stillThere = await bar(pb).count();
-  ok("B4 pass (challenge M3): the end moved later while the firm page is open → the bar is still there past the old end (the page asked the server at the end)", moved.status === 200 && stillThere === 1, { moved: moved.status, stillThere });
+  const reads: number[] = [];
+  pb.on("request", (q) => { if (q.url().endsWith("/api/platform/banner") && q.method() === "GET") reads.push(Date.now()); });
+  const oldEnd = Date.parse(pubInfo.body?.endAt ?? "0");
+  await pb.waitForTimeout(Math.max(oldEnd - Date.now(), 0) + 6_000);
+  const stillThere = await bar(pb).count(), atEnd = reads.filter((t) => t >= oldEnd).length;
+  ok("B4 pass (challenge M3): the end moved later while the firm page is open → the page asked the server at the old end (a read after it, no reload) and the bar is still there",
+    moved.status === 200 && stillThere === 1 && atEnd >= 1, { moved: moved.status, stillThere, atEnd });
+  pb.removeAllListeners("request");
+  // Review I2, the other half of BR-8: a banner that simply ends leaves an open page at its end, with no reload.
+  await api("POST", `/system/banners/${pubInfo.body?.id}/end`, tOwner, { expectedVersion: moved.body?.version });
+  const short = await api("POST", "/system/banners", tOwner, { messageEn: "Ends soon.", messageFr: "Finit bientôt.", startAt: new Date().toISOString(), endAt: new Date(Date.now() + 45_000).toISOString() });
+  const shortSeen = await firmSees(pb, "/home");
+  await pb.waitForTimeout(Math.max(Date.parse(short.body?.endAt ?? "0") - Date.now(), 0) + 6_000);
+  const shortGone = await bar(pb).count();
+  ok("B4 pass (review I2): a banner that runs to its end leaves the open firm page by its end + 6 s, with no reload or link", short.status === 201 && shortSeen && shortGone === 0, { status: short.status, shortSeen, shortGone });
 
   // ------------------------------------------------------------------------------------------------ B6 375 px, 200 % zoom
   const cB375 = await as(FIRM_KEY, tB, 375, 800), pb375 = await page(cB375);

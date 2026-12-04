@@ -3,11 +3,13 @@
 // PlatformBanner reads GET /api/platform/banner with the firm staff token (part 1, any signed-in staff member) and draws
 // nothing without one. Both messages, English then French (lang="fr"), as React text: a web address stays text, never a
 // link (SA-12-23 "No link"). Warning is an icon and a word as well as the warn colour. It is read on load, every 5 minutes
-// (Sample, question 1) and when the tab comes back; at the banner's end it reads again, so the server's clock decides
+// (Sample, question 1), when the tab comes back and on every page the person opens (so End now is gone from the next
+// page: review I1); at the banner's end it reads again, so the server's clock decides
 // whether it still shows, never the browser's (challenge M3). A failed read shows nothing. Dismiss hides it at once and
 // is kept on the server per person (it holds on every device); a refused dismissal brings it back, in words.
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { z } from "zod";
 import { Button } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
@@ -50,11 +52,14 @@ function focusMain() {
 
 /** The banner in a signed-in firm frame (PF-6's, Sales, Cases and Clients: question 0). */
 export function PlatformBanner() {
-  const token = useStaffToken(), qc = useQueryClient();
+  const token = useStaffToken(), qc = useQueryClient(), path = useLocation().pathname;
   const key = React.useMemo(() => ["pf", "platform-banner", token] as const, [token]);
-  const q = useQuery({ queryKey: key, enabled: !!token, retry: false, staleTime: 60_000, refetchInterval: BANNER_READ_MS, refetchOnWindowFocus: true,
+  const q = useQuery({ queryKey: key, enabled: !!token, retry: false, staleTime: 0, refetchOnMount: "always", refetchInterval: BANNER_READ_MS, refetchOnWindowFocus: true,
     queryFn: async () => FirmBannerAnswer.parse(await staffApi("/platform/banner")).banner });
   const b = q.data ?? null;
+  // A frame kept across pages (Cases, Clients) reads again on each page too (review I1).
+  const first = React.useRef(true);
+  React.useEffect(() => { if (first.current) { first.current = false; return; } void qc.invalidateQueries({ queryKey: key }); }, [path]);   // eslint-disable-line react-hooks/exhaustive-deps -- on a page change only
   // The error belongs to the banner it was said about, so a new banner never carries an old one's words.
   const [hidden, setHidden] = React.useState<string | null>(null), [busy, setBusy] = React.useState(false), [failed, setFailed] = React.useState<string | null>(null);
   // At its end, ask the server again (a timer that only reads; capped so a far end never overflows setTimeout).
