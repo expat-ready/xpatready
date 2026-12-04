@@ -1,8 +1,8 @@
-// PF-10b part 1 (R1.35; map row 35; AG-18-1, -8, -9, -12, -13, -15, -16, -17, -38): the contract between the one import
+// PF-10b parts 1 and 2 (R1.35; map row 35; AG-18-1, -8, -9, -12, -13, -15, -16, -17, -38, -40, -41): the contract between the one import
 // engine (api/src/platform/import/) and the record kinds areas register as import targets (PF-10t: people). The engine
 // never branches on a target: a target declares its fields, how one row is checked (reasons are {field, rule} names,
 // never the value, AG-18-12), its natural key, how it finds the firm's existing record, creates one and merges into one
-// (a merge fills ONLY empty fields, AG-18-38). Every write runs in the transaction the engine opens for that row.
+// (a merge fills ONLY empty fields, AG-18-38), and how an undo tests, removes and restores a record. Every write runs in the transaction the engine opens for that row.
 // This folder imports only zod and its own files (case-side contract v0.1 §1 rule 3).
 import { z } from "zod";
 import { AuditActor, FirmId } from "./audit.ts";
@@ -55,6 +55,19 @@ export interface ImportTarget<Tx = unknown> {
   create(tx: Tx, ctx: ImportContext, values: Record<string, string>): Promise<{ id: string }>;
   /** Fills only `fields` (from fills()) on the record; returns the record's values before, for undo (AG-18-40). */
   merge(tx: Tx, ctx: ImportContext, existing: Existing, values: Record<string, string>, fields: string[]): Promise<{ before: Record<string, string | null> }>;
+  /** PF-10b part 2 (AG-18-41): why the record must be kept by an undo — a rule name (a name, never a value), e.g.
+   *  `edited_since` — or null when no one worked on it since the import. `w.created`: this batch made the record (so
+   *  anything linked to it came after), else it merged into it (`w.before`, its before-image). `w.values`: what the row
+   *  imported (check()'s values, from the file), so a target compares the record's content with what the import left,
+   *  whatever the clocks say; `w.since` is when the row was written (the database's time). This batch's own work is not work since. In the undo row's
+   *  transaction. */
+  workedOnSince(tx: Tx, firmId: string, id: string, w: { since: Date; batchId: string; created: boolean; values: Record<string, string>; before: Record<string, string | null> | null }): Promise<string | null>;
+  /** Removes a record this batch created, with what the import made with it (AG-18-40); throws if it cannot. */
+  remove(tx: Tx, ctx: ImportContext, id: string): Promise<void>;
+  /** Puts back a record this batch merged into: only the fields the merge filled (empty in `before` and given by the
+   *  row's `values`) are empty again, and what else the merge added (a consent) is undone (AG-18-40). Never touches a
+   *  field `before` had, nor one the row did not give. */
+  restore(tx: Tx, ctx: ImportContext, id: string, before: Record<string, string | null>, values: Record<string, string>): Promise<void>;
 }
 /** A target's store cannot be reached (not a fault of the row): the engine stops the job, to be retried from the first
  *  row not written. Any other error a target throws makes that row an error and the run goes on. */

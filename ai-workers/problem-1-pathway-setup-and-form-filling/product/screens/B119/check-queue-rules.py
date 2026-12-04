@@ -1,25 +1,21 @@
 #!/usr/bin/env python3
-"""Which Mergify queue a pull request joins, read from .mergify.yml itself (B119, P-376 (1), 6 Nov).
+"""Which Mergify queue a pull request joins, read from .mergify.yml itself (B119, P-376 (1); rewritten for the switch,
+founder 3 Dec 2026: the merge gate is built-in checks).
 
-Records never block code, by one route (Lead 21's ruling on #1147, 6 Nov): CI labels a records-only PR "records"
-(tools/records-only.sh, from #1139: the one definition of a record), the queue "records", listed after
-"product" so it has the lowest priority, takes the label, and product skips it (D1, P-416, 8 Nov: the m2 and m3 queues
-became the one "product" queue). This script evaluates the
-queue_conditions the way Mergify does (the first queue, in file order, whose conditions all hold; on a list such as
-label, "attr=x" holds when any item equals x and "-attr=x" when none does) on fixed PRs, and checks the rules every
-queue keeps (base main, the review label, green ci, refusing drafts, records last). P-664 (founder 17 Nov, "Yes,
-verdicts first (Recommended)"): a queue "verdicts", listed first, takes only qa verdict records (label "records", title
-starting "qa:", qa/CAPABILITIES.md changed); every other record still goes to "records", last. P-827 (founder 25 Nov,
-"Yes, pipeline first", one-time): the queue "pipeline" is listed second, ahead of "product", without
-allow_checks_interruption, until P-822, P-823 and the Lead-tool fixes are on main (undo: move pipeline back after
-product when P-827 ends, here and in .mergify.yml). Each fixed PR lists its files;
-its label comes from records-only.sh is-records and must agree with the case's expected label (so the definition and
-the cases cannot drift apart), and the label name the queues use must be the one records-only.sh prints. A missing
-records-only.sh fails the check. Then it breaks the configuration on purpose and expects each
-break to be caught, so the check is shown to fail, not only to pass. Runs no suite, US$0. It does not replace Mergify's
-own validation (the "Configuration changed" check on the PR).
+It evaluates the queue_conditions the way Mergify does (the first queue, in file order, whose conditions all hold; on a
+list such as files or check-success, "attr=x" holds when any item equals x and "-attr=x" when none does) on fixed PRs,
+and checks what every queue keeps: base main, no draft, a head in this repository (a fork's PR never queues by itself),
+and the checks ci, pr-rules, pr-suites (P-822) and Claude Approvals green. No label queues a PR and there are no priority rules.
+Order (P-861): verdicts (a qa verdict: every file a record, a "qa:" title, qa/CAPABILITIES.md changed; P-664), product
+(at least one file outside the pipeline and records paths), pipeline (every file a pipeline path or a record, at least
+one not a record; P-717 (a), P-847), records (every file a record). Records are told by their files: each fixed PR
+lists its files, tools/records-only.sh is-records (the one definition of a record) must agree with the case, and the
+queues must route by the same answer, so the regex in .mergify.yml and the definition cannot drift apart. B170a: a
+change to the XFA engine also needs the check xfa-engine. No queue interrupts running checks.
+Then it breaks the configuration on purpose and expects each break to be caught, so the check is shown to fail, not only
+to pass. Runs no suite, US$0. It does not replace Mergify's own validation (the "Configuration changed" check on the PR).
   python3 -I product/screens/B119/check-queue-rules.py [path/to/.mergify.yml]
-It lives in B119's row folder because product/tools/ is the tech lead's; the PR proposes running it in CI.
+tools/check-mergify-scopes.sh runs it on every PR and batch (ci.yml, job fast).
 """
 import copy, os, re, subprocess, sys
 
@@ -32,7 +28,8 @@ P = "ai-workers/problem-1-pathway-setup-and-form-filling"
 R = f"{P}/product"
 COND = re.compile(r"^(-)?([a-z][a-z-]*)\s*(?:(~=|=)\s*(.*))?$")
 LISTS = {"files", "label", "check-success", "check-failure"}
-LABEL = "records"   # read from records-only.sh label in main()
+REPO = "expat-ready/xpatready"
+APPROVALS = "Claude Approvals"
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or "."
 IS_RECORDS = os.path.join(ROOT, R, "tools", "records-only.sh")
 
@@ -85,218 +82,174 @@ def _is_records(files):
     return r.stdout.strip() == "yes"
 
 
-# E6 (P-772): pr-rules runs on every PR, so a case has it green unless it says otherwise.
-def case(what, files, record, want, title="evidence: something", labels=("review: approved",), checks=("ci", "pr-rules"),
-         draft=False, base="main", head="claude/keen-maxwell-x1", failed=()):
+ALL = ("ci", "pr-rules", "pr-suites", APPROVALS)
+
+
+def case(what, files, record, want, title="evidence: something", checks=ALL, draft=False, base="main",
+         head="claude/keen-maxwell-x1", repo=REPO, labels=(), failed=(), body=""):
     return {"what": what, "record": record, "want": want,
             "pr": {"files": list(files), "title": title, "label": list(labels), "check-success": list(checks), "check-failure": list(failed),
-                   "draft": draft, "base": base, "head": head}}
+                   "draft": draft, "base": base, "head": head, "head-repo-full-name": repo, "body": body}}
 
 
 A = f"{P}/prototype/studio"
-F = ("ci", "queue-fresh", "pr-rules")  # B194: app code also needs the status queue-fresh (queue-gate.sh); E6 (P-772): and pr-rules
-CASES = [  # what, files, a record by #1139's definition?, the queue it must join
+X = ALL + ("xfa-engine",)
+CASES = [  # what, files, a record by records-only.sh's definition?, the queue it must join
     case("the daily records PR: STATE, DECISIONS, BACKLOG, RULES", [f"{R}/STATE.md", f"{R}/DECISIONS.md", f"{R}/BACKLOG.md", f"{R}/RULES.md"], True, "records", "lead: records 6 Nov"),
     case("qa notes with screenshots, a run's text and a built note", [f"{R}/qa/BUGS.md", f"{R}/qa/walks/x/shot.png", f"{R}/qa/runs/out.txt", f"{R}/qa/built/C1.3.md"], True, "records", "qa: after-merge"),
     case("a screen's notes and its HTML board", [f"{R}/screens/12/build-notes.md", f"{R}/screens/12/board.html"], True, "records"),
-    case("the history folder", [f"{R}/history/lead20-handover.md", f"{R}/history/old/STATE-2026-11-05.txt"], True, "records"),
     case("the way of working (a record under product/)", [f"{R}/WAY-OF-WORKING.md"], True, "records"),
     # P-664: qa verdict records first; only those.
-    case("a qa verdict (qa: title, CAPABILITIES.md): verdicts", [f"{R}/qa/CAPABILITIES.md", f"{R}/qa/BUGS.md"], True, "verdicts", "qa: capability R1 — R1.9 Works", head="claude/tender-einstein-wpko9j"),
-    case("a qa verdict on a claude/qa- branch: verdicts", [f"{R}/qa/CAPABILITIES.md"], True, "verdicts", "qa: capability R1 re-score", head="claude/qa-r1-rescore-1115"),
-    case("qa records without CAPABILITIES.md: records", [f"{R}/qa/BUGS.md", f"{R}/qa/runs/out.txt"], True, "records", "qa: after-merge lane log", head="claude/confident-allen-dt0td1"),
-    case("non-qa records touching CAPABILITIES.md: records", [f"{R}/qa/CAPABILITIES.md", f"{R}/STATE.md"], True, "records", "lead: records 17 Nov", head="lead/2026-11-17-records"),
-    case("a qa: title on code touching CAPABILITIES.md: product", [f"{R}/qa/CAPABILITIES.md", f"{A}/web/src/App.tsx"], False, "product", "qa: fix and verdict", checks=F),
+    case("a qa verdict (qa: title, CAPABILITIES.md): verdicts", [f"{R}/qa/CAPABILITIES.md", f"{R}/qa/BUGS.md"], True, "verdicts", "qa: capability R1 — R1.9 Works"),
+    case("qa records without CAPABILITIES.md: records", [f"{R}/qa/BUGS.md", f"{R}/qa/runs/out.txt"], True, "records", "qa: after-merge lane log"),
+    case("non-qa records touching CAPABILITIES.md: records", [f"{R}/qa/CAPABILITIES.md", f"{R}/STATE.md"], True, "records", "lead: records 17 Nov"),
+    case("a qa: title on code touching CAPABILITIES.md: product", [f"{R}/qa/CAPABILITIES.md", f"{A}/web/src/App.tsx"], False, "product", "qa: fix and verdict"),
     case("a qa verdict draft: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: capability x", draft=True),
-    case("a qa verdict without the review label: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: capability x", labels=()),
-    case("an M3 title on records only still goes to records", [f"{R}/qa/CAPABILITIES.md"], True, "records", "M3 qa: C7.3 scored"),
-    case("records plus one app file: product", [f"{R}/STATE.md", f"{A}/api/src/core.ts"], False, "product", checks=F),
-    case("records plus one app file, M3 title: product (no title routing)", [f"{R}/qa/built/C7.3.md", f"{A}/web/src/App.tsx"], False, "product", "forms: C7.3 — x", checks=F),
-    case("an M3 title on code: product", [f"{A}/web/src/App.tsx"], False, "product", "M3 runtime: C7.5 — x", checks=F),
-    case("app code alone: product", [f"{A}/api/src/demo.ts"], False, "product", "runtime: C4.11 — x", checks=F),
-    case("app code with pr-rules not green: no queue (E6, P-772)", [f"{A}/api/src/demo.ts"], False, None, "runtime: C4.11 — x",
-         checks=("ci", "queue-fresh")),
-    case("a qa script (.cjs) is not a record", [f"{R}/qa/walks/x/walk.cjs"], False, "product"),
-    case("a tool under product/tools/, even a .md: pipeline (P-717 (a))", [f"{R}/tools/README.md"], False, "pipeline"),
-    case("this row's checker (.py under screens/)", [f"{R}/screens/B119/check-queue-rules.py"], False, "product"),
-    case("a JSON file under screens/", [f"{R}/screens/12/fixture.json"], False, "product"),
-    case("the merge queue file itself: pipeline (P-717 (a))", [".mergify.yml"], False, "pipeline"),
-    case("a workflow: pipeline (P-717 (a))", [".github/workflows/ci.yml"], False, "pipeline"),
-    case("a skill: pipeline (P-717 (a))", [".claude/skills/next/SKILL.md"], False, "pipeline"),
+    case("a qa verdict without Claude Approvals: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: capability x", checks=("ci", "pr-rules", "pr-suites")),
+    case("a qa verdict with pr-rules missing: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: C1.1 Works", checks=("ci", "pr-suites", APPROVALS)),
+    case("records plus one app file: product", [f"{R}/STATE.md", f"{A}/api/src/core.ts"], False, "product"),
+    case("app code alone: product", [f"{A}/api/src/demo.ts"], False, "product", "runtime: C4.11 — x"),
+    case("app code with pr-rules not green: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-suites", APPROVALS), failed=("pr-rules",)),
+    case("app code with pr-suites red: no queue (P-822)", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", APPROVALS), failed=("pr-suites",)),
+    case("app code with no pr-suites run on its head: no queue (P-822)", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", APPROVALS)),
+    case("records with no pr-suites run: no queue (its job is green when no suite is picked)", [f"{R}/STATE.md"], True, None, checks=("ci", "pr-rules", APPROVALS)),
+    case("a pipeline PR with pr-suites red: no queue", [".mergify.yml"], False, None, checks=("ci", "pr-rules", APPROVALS), failed=("pr-suites",)),
+    case("app code with ci not green: no queue", [f"{A}/api/src/demo.ts"], False, None, checks=("pr-rules", "pr-suites", APPROVALS)),
+    case("app code with Claude Approvals red (a risky path, Code Review not passed): no queue", [f"{A}/prisma/schema/platform.prisma"], False, None, checks=("ci", "pr-rules", "pr-suites"), failed=(APPROVALS,)),
+    case("the label review: approved without Claude Approvals: no queue (no label queues a PR)", [f"{A}/api/src/demo.ts"], False, None, checks=("ci", "pr-rules", "pr-suites"), labels=("review: approved",)),
+    case("a pipeline PR with the label review: approved and no Claude Approvals: no queue", [".mergify.yml"], False, None, checks=("ci", "pr-rules", "pr-suites"), labels=("review: approved",)),
+    case("a records PR with the label review: approved and no Claude Approvals: no queue", [f"{R}/STATE.md"], True, None, checks=("ci", "pr-rules", "pr-suites"), labels=("review: approved",)),
+    case("app code from a fork, every check green: no queue (a member takes it through review)", [f"{A}/api/src/demo.ts"], False, None, repo="someone/xpatready"),
+    case("records from a fork, every check green: no queue", [f"{R}/STATE.md"], True, None, repo="someone/xpatready"),
+    case("a workflow from a fork, every check green: no queue", [".github/workflows/ci.yml"], False, None, repo="someone/xpatready"),
+    case("a qa verdict from a fork: no queue", [f"{R}/qa/CAPABILITIES.md"], True, None, "qa: x", repo="someone/xpatready"),
+    case("a qa script (.cjs) is not a record: product", [f"{R}/qa/walks/x/walk.cjs"], False, "product"),
+    case("a JSON file under screens/ is not a record: product", [f"{R}/screens/12/fixture.json"], False, "product"),
+    case("a tool under product/tools/, even a .md: pipeline (P-717 (a))", [f"{R}/tools/typecheck-known.txt", f"{R}/tools/reviewer-test-runs.md"], False, "pipeline"),
+    case("the merge queue file itself: pipeline", [".mergify.yml"], False, "pipeline"),
+    case("a workflow: pipeline", [".github/workflows/ci.yml"], False, "pipeline"),
+    case("a skill: pipeline", [".claude/skills/next/SKILL.md"], False, "pipeline"),
     case("agent rules and a git hook: pipeline", ["AGENTS.md", "CLAUDE.md", ".githooks/pre-push"], False, "pipeline"),
-    case("a workflow plus app code: product (one non-pipeline file is enough)", [".github/workflows/ci.yml", f"{A}/api/src/core.ts"], False, "product", checks=F),
-    case("a tool plus a record: product, not pipeline or records", [f"{R}/tools/x.sh", f"{R}/STATE.md"], False, "product"),
-    case("a look-alike pipeline path: tools/ outside product/", [f"{A}/tools/gate-b.mjs"], False, "product", checks=F),
-    case("a PR with no files: pipeline (every file of none is pipeline work; still needs the label and ci)", [], False, "pipeline"),
-    case("pipeline work without the review label: no queue", [".github/workflows/ci.yml"], False, None, labels=()),
-    case("a look-alike name: STATE.md.bak", [f"{R}/STATE.md.bak"], False, "product"),
-    case("a look-alike place: STATE.md outside product/", [f"{A}/STATE.md"], False, "product", checks=F),
-    case("records without the review label: no queue", [f"{R}/STATE.md"], True, None, labels=()),
-    case("records with ci not green: no queue", [f"{R}/STATE.md"], True, None, checks=()),
+    case("a workflow plus app code: product (one non-pipeline file is enough)", [".github/workflows/ci.yml", f"{A}/api/src/core.ts"], False, "product"),
+    case("a tool plus a record: pipeline (P-847), never product or records", [f"{R}/tools/x.sh", f"{R}/STATE.md"], False, "pipeline"),
+    case("a tool, a record and app code: product (app code never in pipeline)", [f"{R}/tools/x.sh", f"{R}/STATE.md", f"{A}/web/src/App.tsx"], False, "product"),
+    case("a look-alike pipeline path: tools/ outside product/: product", [f"{A}/tools/gate-b.mjs"], False, "product"),
+    case("a look-alike name: STATE.md.bak: product", [f"{R}/STATE.md.bak"], False, "product"),
+    case("a look-alike place: STATE.md outside product/: product", [f"{A}/STATE.md"], False, "product"),
+    case("a pipeline PR with pr-rules red: no queue", [f"{R}/tools/x.sh"], False, None, checks=("ci", "pr-suites", APPROVALS), failed=("pr-rules",)),
+    case("a pipeline PR with Claude Approvals red: no queue", [".github/workflows/ci.yml"], False, None, checks=("ci", "pr-rules", "pr-suites"), failed=(APPROVALS,)),
+    case("a records PR with pr-rules red: no queue", [f"{R}/STATE.md"], True, None, checks=("ci", "pr-suites", APPROVALS), failed=("pr-rules",)),
+    case("records with ci not green: no queue", [f"{R}/STATE.md"], True, None, checks=("pr-rules", "pr-suites", APPROVALS)),
     case("records against another base: no queue", [f"{R}/STATE.md"], True, None, base="lead/x"),
-    case("a draft records PR: no queue (a draft runs no check, #875)", [f"{R}/STATE.md"], True, None, draft=True),
-    case("app code without queue-fresh (B194): no queue", [f"{A}/api/src/demo.ts"], False, None),
-    case("code without the review label: no queue", [f"{A}/api/src/core.ts"], False, None, labels=()),
-    # B170a (#1545): a change to the XFA engine also needs the xfa-engine workflow's check green (Lead 18, 11 Nov).
-    case("an XFA engine change with xfa-engine green: product", ["packages/xfa-engine/src/x.ts"], False, "product",
-         checks=("ci", "xfa-engine", "pr-rules")),
+    case("a draft records PR: no queue", [f"{R}/STATE.md"], True, None, draft=True),
+    case("a draft pipeline PR: no queue", [".mergify.yml"], False, None, draft=True),
+    # B170a (#1545): a change to the XFA engine also needs the xfa-engine workflow's check green.
+    case("an XFA engine change with xfa-engine green: product", ["packages/xfa-engine/src/x.ts"], False, "product", checks=X),
     case("an XFA engine change without the xfa-engine check: no queue", ["packages/xfa-engine/src/x.ts"], False, None),
+    case("the xfa-engine workflow itself with its check: pipeline", [".github/workflows/xfa-engine.yml"], False, "pipeline", checks=X),
     case("the xfa-engine workflow itself without its check: no queue", [".github/workflows/xfa-engine.yml"], False, None),
-    # The label alone routes: a hand-added "records" on code joins records (lowest priority; its batch still runs ci,
-    # and change-kind.sh calls it code, so every suite runs), never a product batch.
-    case("a hand-added records label on code: records, behind every product PR", [f"{A}/api/src/core.ts"], None, "records",
-         labels=("review: approved", "records")),
-    case("ENF-782a: app code whose completes-ready failed (a part of its Completes: item missing) waits", [f"{A}/api/src/x.ts"], False, None, checks=F, failed=("completes-ready",)),
 ]
+ORDER = ["verdicts", "product", "pipeline", "records"]
+NEED = ("base=main", "-draft", f"head-repo-full-name={REPO}", "check-success=ci", "check-success=pr-rules", "check-success=pr-suites", f"check-success={APPROVALS}".replace(" ", ""))
 
 
-def labelled(c, have_script):
-    """The PR as Mergify sees it: with "records" when the definition calls its files records."""
-    pr = copy.deepcopy(c["pr"])
-    if c["record"] is None: return pr, None
-    got = is_records(pr["files"]) if have_script else c["record"]
-    note = None if got == c["record"] else f"records-only.sh is-records says {got}, the case expects {c['record']}"
-    if got and LABEL not in pr["label"]: pr["label"].append(LABEL)
-    return pr, note
+def flat(q):
+    """A queue's top-level string conditions, spaces removed."""
+    return [re.sub(r"\s+", "", c) for c in q.get("queue_conditions", []) if isinstance(c, str)]
 
 
-def problems(cfg, have_script):
-    """Every way this configuration breaks B119; an empty list means it holds."""
+def walk(x):
+    if isinstance(x, dict):
+        for k, v in x.items(): yield k; yield from walk(v)
+    elif isinstance(x, list):
+        for v in x: yield from walk(v)
+    else: yield x
+
+
+def problems(cfg):
     out = []
-    qs = cfg.get("queue_rules", [])
-    names = [q.get("name") for q in qs]
-    # P-827 (one-time): pipeline ahead of product. Undo: move pipeline back after product when P-827 ends.
-    if names != ["verdicts", "pipeline", "product", "records"]:
-        out.append(f"queue order is {names}: want verdicts, pipeline, product, records (the first listed has the highest "
-                   "priority; qa verdicts first (P-664), pipeline ahead of product while P-827 holds, records last)")
-    for q in qs:
-        conds = [c.replace(" ", "") for c in q.get("queue_conditions", []) if isinstance(c, str)]
-        for need in ("base = main", "label = review: approved", "check-success = ci"):
-            if need.replace(" ", "") not in conds:
-                out.append(f"queue {q.get('name')}: queue_conditions lack {need!r} (no gate removed)")
-        if "check-success = ci" not in [c.strip() for c in q.get("merge_conditions", []) if isinstance(c, str)]:
-            out.append(f"queue {q.get('name')}: merge_conditions lack 'check-success = ci' (the batch is tested)")
-        # Each queue carries its own label guard, not only by being listed after the others (defence in depth).
-        want = "label=records" if q.get("name") in ("records", "verdicts") else "-label=records"
-        if want not in conds:
-            out.append(f"queue {q.get('name')}: queue_conditions lack {want!r}")
-        if q.get("name") == "verdicts":   # P-664: only qa verdict records go first
-            for need in ("title~=^qa:", r"files~=qa/CAPABILITIES\.md$"):
-                if need not in conds:
-                    out.append(f"queue verdicts: queue_conditions lack {need!r} (only qa verdict records go first)")
-            if q.get("allow_checks_interruption"):
-                out.append("queue verdicts: allow_checks_interruption set (a verdict must not restart a running batch)")
-        if q.get("name") == "pipeline" and q.get("allow_checks_interruption"):   # P-827: ahead of product, never restarting it
-            out.append("queue pipeline: allow_checks_interruption set (a pipeline PR must not restart a running product batch)")
-        if "-draft" not in conds:   # every queue refuses drafts (P-371 (1)); records alone before D1
-            out.append(f"queue {q.get('name')}: queue_conditions lack '-draft'")
-    # P-717 (a), whatever the order (P-827 lists pipeline first, so routing alone no longer shows it): product keeps its
-    # own pipeline-path exclusion, the same pattern pipeline selects with, so no PR falls between the two queues.
-    paths = {q.get("name"): [c.replace(" ", "") for c in q.get("queue_conditions", []) if isinstance(c, str)
-                             and c.replace(" ", "").lstrip("-").startswith("files~=^(?!")] for q in qs}
-    prod = [c[len("files~="):] for c in paths.get("product", []) if c.startswith("files~=")]
-    pipe = [c[len("-files~="):] for c in paths.get("pipeline", []) if c.startswith("-files~=")]
-    if not prod:
-        out.append("queue product: queue_conditions lack the pipeline-path exclusion 'files ~= ^(?!(...))' (P-717 (a))")
-    elif pipe and prod != pipe:
-        out.append("queue product and pipeline: their pipeline-path patterns differ, so a PR can fall between them")
     for c in CASES:
         try:
-            pr, note = labelled(c, have_script)
-            got = queue_of(cfg, pr)
-        except (ValueError, re.error) as e:
+            if c["record"] is not None and is_records(c["pr"]["files"]) != c["record"]:
+                out.append(f"{c['what']}: records-only.sh says {'a record' if not c['record'] else 'not a record'}, the case expects the other"); continue
+            got = queue_of(cfg, c["pr"])
+        except ValueError as e:
             out.append(f"{c['what']}: {e}"); continue
-        if note: out.append(f"{c['what']}: {note}")
-        elif got != c["want"]: out.append(f"{c['what']}: joins {got!r}, want {c['want']!r}")
+        if got != c["want"]: out.append(f"{c['what']}: joins {got or 'no queue'}, expected {c['want'] or 'no queue'}")
+    names = [q.get("name") for q in cfg.get("queue_rules", [])]
+    if names != ORDER: out.append(f"queue order is {names}, expected {ORDER} (P-861)")
+    for q in cfg.get("queue_rules", []):
+        f = flat(q)
+        for need in NEED:
+            if need not in f: out.append(f"queue {q.get('name')}: queue_conditions lack '{need}' at the top level")
+        if any(isinstance(s, str) and re.match(r"\s*-?label\b", s) for s in walk(q.get("queue_conditions", []))):
+            out.append(f"queue {q.get('name')}: a label condition (no label queues a PR; a label outlasts later pushes)")
+        if "check-success=ci" not in [re.sub(r"\s+", "", c) for c in q.get("merge_conditions", []) if isinstance(c, str)]:
+            out.append(f"queue {q.get('name')}: merge_conditions lack 'check-success = ci' (the batch's own check)")
+        if q.get("allow_checks_interruption"): out.append(f"queue {q.get('name')}: allow_checks_interruption is on (a queue never restarts a running batch)")
+        if q.get("merge_method") != "merge": out.append(f"queue {q.get('name')}: merge_method is not merge")
+    if cfg.get("priority_rules"): out.append("priority_rules exist (the switch removed them; a new one needs its own cases here)")
+    pipe = [c for q in cfg.get("queue_rules", []) for c in flat(q) if q.get("name") == "pipeline" and c.startswith("-files~=^(?!(")]
+    prod = [c for q in cfg.get("queue_rules", []) for c in flat(q) if q.get("name") == "product" and c.startswith("files~=^(?!(")]
+    if len(pipe) != 1 or len(prod) != 1 or pipe[0][1:] != prod[0]:
+        out.append("the product queue's pipeline-path pattern is not the pipeline queue's (one list, two readers; P-717 (a))")
     return out
 
 
 def mutations(cfg):
-    """Broken copies of the configuration, each of which the check must refuse."""
-    def drop(qname, test):
-        c = copy.deepcopy(cfg)
-        for q in c["queue_rules"]:
-            if q["name"] == qname:
-                q["queue_conditions"] = [x for x in q["queue_conditions"] if not (isinstance(x, str) and test(x.replace(" ", "")))]
-        return c
-    def reorder(c):
-        c = copy.deepcopy(c); c["queue_rules"] = c["queue_rules"][-1:] + c["queue_rules"][:-1]; return c
-    def no_records(c):
-        c = copy.deepcopy(c); c["queue_rules"] = [q for q in c["queue_rules"] if q["name"] != "records"]; return c
-    def flip(c):   # records takes the unlabelled PRs and the product queues the labelled ones
-        c = copy.deepcopy(c)
-        for q in c["queue_rules"]:
-            q["queue_conditions"] = [("-label=records" if x.replace(" ", "") == "label=records" else "label = records")
-                                     if isinstance(x, str) and x.replace(" ", "") in ("label=records", "-label=records") else x
-                                     for x in q["queue_conditions"]]
-        return c
-    def no_xfa(c):   # B170a: an engine change no longer needs the engine's own check
-        c = copy.deepcopy(c)
-        for q in c["queue_rules"]:
-            q["queue_conditions"] = [x for x in q["queue_conditions"] if not (isinstance(x, dict) and "xfa-engine" in str(x))]
-        return c
-    def interrupt(c, name="verdicts"):
-        c = copy.deepcopy(c)
-        for q in c["queue_rules"]:
-            if q["name"] == name: q["allow_checks_interruption"] = True
-        return c
-    def other_paths(c):   # product's pipeline exclusion drifts from pipeline's pattern
-        c = copy.deepcopy(c)
-        for q in c["queue_rules"]:
-            if q["name"] == "product":
-                q["queue_conditions"] = [x.replace("AGENTS", "AGENTZ") if isinstance(x, str) and x.replace(" ", "").startswith("files~=^(?!") else x
-                                         for x in q["queue_conditions"]]
-        return c
-    def swap01(c):
-        c = copy.deepcopy(c); c["queue_rules"][0], c["queue_rules"][1] = c["queue_rules"][1], c["queue_rules"][0]; return c
-    def swap12(c):
-        c = copy.deepcopy(c); c["queue_rules"][1], c["queue_rules"][2] = c["queue_rules"][2], c["queue_rules"][1]; return c
-    def no_verdicts(c):
-        c = copy.deepcopy(c); c["queue_rules"] = [q for q in c["queue_rules"] if q["name"] != "verdicts"]; return c
-    return [
-        ("product lets records in (-label=records removed)", drop("product", lambda x: x == "-label=records")),
-        ("records lets unlabelled PRs in (label = records removed)", drop("records", lambda x: x == "label=records")),
-        ("records skips green ci", drop("records", lambda x: x.startswith("check-success"))),
-        ("records skips the review label", drop("records", lambda x: x.startswith("label=review"))),
-        ("records accepts drafts", drop("records", lambda x: x == "-draft")),
-        ("product accepts drafts", drop("product", lambda x: x == "-draft")),
-        ("product drops base = main", drop("product", lambda x: x == "base=main")),
-        ("product skips green ci", drop("product", lambda x: x.startswith("check-success"))),
-        ("product skips the review label", drop("product", lambda x: x.startswith("label=review"))),
-        ("records drops base = main", drop("records", lambda x: x == "base=main")),
-        ("the label conditions are flipped", flip(cfg)),
-        ("records listed first (higher priority than product)", reorder(cfg)),
-        ("no records queue", no_records(cfg)),
-        ("product drops the xfa-engine gate", no_xfa(cfg)),
-        ("verdicts drops label = records (P-664)", drop("verdicts", lambda x: x == "label=records")),
-        ("verdicts drops the qa: title condition (P-664)", drop("verdicts", lambda x: x.startswith("title"))),
-        ("verdicts drops the CAPABILITIES.md condition (P-664)", drop("verdicts", lambda x: x.startswith("files"))),
-        ("verdicts accepts drafts (P-664)", drop("verdicts", lambda x: x == "-draft")),
-        ("verdicts interrupts running checks (P-664)", interrupt(cfg)),
-        ("product takes pipeline-only PRs (P-717 (a))", drop("product", lambda x: x.startswith("files~="))),
-        ("pipeline takes PRs with app code (P-717 (a))", drop("pipeline", lambda x: x.startswith("-files~=^(?!"))),
-        ("pipeline skips green ci", drop("pipeline", lambda x: x.startswith("check-success"))),
-        ("pipeline listed after product (P-827)", swap12(cfg)),
-        ("product's pipeline-path pattern differs from pipeline's (P-717 (a))", other_paths(cfg)),
-        ("pipeline interrupts running checks (P-827)", interrupt(cfg, "pipeline")),
-        ("verdicts listed after pipeline (P-664)", swap01(cfg)),
-        ("no verdicts queue (P-664)", no_verdicts(cfg)),
+    def m(fn):
+        c = copy.deepcopy(cfg); fn({q["name"]: q for q in c["queue_rules"]}, c); return c
+    def drop(name, test):
+        def f(qs, c): qs[name]["queue_conditions"] = [x for x in qs[name]["queue_conditions"] if not (isinstance(x, str) and test(re.sub(r"\s+", "", x)))]
+        return m(f)
+    def drop_or(name, word):
+        def f(qs, c): qs[name]["queue_conditions"] = [x for x in qs[name]["queue_conditions"] if not (isinstance(x, dict) and word in str(x))]
+        return m(f)
+    def label_alt(name):
+        def f(qs, c):
+            qc = qs[name]["queue_conditions"]; i = next(k for k, x in enumerate(qc) if isinstance(x, str) and APPROVALS in x)
+            qc[i] = {"or": [qc[i], "label = review: approved"]}
+        return m(f)
+    out = []
+    for n in ORDER:
+        out += [(f"{n} takes a draft", drop(n, lambda x: x == "-draft")),
+                (f"{n} takes any base", drop(n, lambda x: x == "base=main")),
+                (f"{n} takes a fork's PR", drop(n, lambda x: x.startswith("head-repo-full-name"))),
+                (f"{n} skips green ci", drop(n, lambda x: x == "check-success=ci")),
+                (f"{n} skips pr-rules", drop(n, lambda x: x == "check-success=pr-rules")),
+                (f"{n} skips pr-suites (P-822)", drop(n, lambda x: x == "check-success=pr-suites")),
+                (f"{n} skips Claude Approvals", drop(n, lambda x: x == "check-success=ClaudeApprovals")),
+                (f"{n} accepts the label review: approved in place of Claude Approvals", label_alt(n)),
+                (f"{n} interrupts running checks", m(lambda qs, c, n=n: qs[n].update(allow_checks_interruption=True))),
+                (f"{n}'s batch merges without its own ci", m(lambda qs, c, n=n: qs[n].update(merge_conditions=[])))]
+    out += [
+        ("records takes non-records too (its files condition gone)", drop("records", lambda x: x.startswith("-files"))),
+        ("verdicts takes any record (title and CAPABILITIES conditions gone)", drop("verdicts", lambda x: x.startswith("title") or x.startswith("files~=qa/"))),
+        ("verdicts takes code with a qa: title (its every-file-a-record condition gone)", drop("verdicts", lambda x: x.startswith("-files"))),
+        ("product takes pipeline-only and records-only PRs", drop("product", lambda x: x.startswith("files~=^(?!("))),
+        ("pipeline takes PRs with app code (P-717 (a))", drop("pipeline", lambda x: x.startswith("-files~=^(?!("))),
+        ("pipeline takes records-only PRs", drop("pipeline", lambda x: x.startswith("files~=^(?!"))),
+        ("product no longer needs xfa-engine for an engine change (B170a)", drop_or("product", "xfa-engine")),
+        ("pipeline no longer needs xfa-engine for its workflow (B170a)", drop_or("pipeline", "xfa-engine")),
+        ("pipeline listed before product (P-861)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (0, 2, 1, 3)]))),
+        ("verdicts listed after records (P-664)", m(lambda qs, c: c.update(queue_rules=[c["queue_rules"][i] for i in (1, 2, 3, 0)]))),
+        ("no verdicts queue (P-664)", m(lambda qs, c: c.update(queue_rules=c["queue_rules"][1:]))),
+        ("a priority rule added with no case", m(lambda qs, c: c.update(priority_rules=[{"name": "x", "conditions": ["body ~= ."], "priority": "high"}]))),
+        ("product's pipeline-path pattern differs from pipeline's (P-717 (a))", m(lambda qs, c: qs["product"].update(queue_conditions=[x.replace("AGENTS", "AGENTZ") if isinstance(x, str) else x for x in qs["product"]["queue_conditions"]]))),
+        ("the records pattern counts a .json as a record (differs from records-only.sh)", m(lambda qs, c: [q.update(queue_conditions=[x.replace("|txt|html)$)", "|txt|html|json)$)") if isinstance(x, str) else x for x in q["queue_conditions"]]) for q in qs.values()])),
+        ("the records pattern counts product/tools/ as records", m(lambda qs, c: [q.update(queue_conditions=[x.replace("product/(?!tools/)", "product/") if isinstance(x, str) else x for x in q["queue_conditions"]]) for q in qs.values()])),
     ]
+    return out
 
 
 def main():
-    global LABEL
     path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, ".mergify.yml")
     with open(path) as f:
         cfg = yaml.safe_load(f)
-    have = True
     if not os.path.exists(IS_RECORDS):
         print(f"FAIL  {R}/tools/records-only.sh is missing: there is no definition of a record"); sys.exit(1)
-    LABEL = subprocess.run(["bash", IS_RECORDS, "label"], capture_output=True, text=True, cwd=ROOT).stdout.strip()
-    if LABEL != "records":
-        print(f"FAIL  records-only.sh label prints {LABEL!r}; the queues select 'records'"); sys.exit(1)
     passed = failed = 0
-    found = problems(cfg, have)
+    found = problems(cfg)
     for c in CASES:
         bad = [x for x in found if x.startswith(c["what"] + ":")]
         if bad: failed += 1; print(f"FAIL  {bad[0]}")
@@ -304,9 +257,9 @@ def main():
     rest = [x for x in found if not any(x.startswith(c["what"] + ":") for c in CASES)]
     for x in rest: failed += 1; print(f"FAIL  {x}")
     if not rest:
-        passed += 1; print("PASS  order verdicts, pipeline, product, records (P-827); verdicts only qa verdict records; every queue keeps base main, the review label and green ci; the label guards; every queue refuses drafts")
+        passed += 1; print("PASS  order verdicts, product, pipeline, records; every queue keeps base main, no draft, a head in this repository, green ci, pr-rules, pr-suites and Claude Approvals; no label, no priority rule, no interruption")
     for what, broken in mutations(cfg):   # caught = the break adds a problem the real configuration does not have
-        if set(problems(broken, have)) - set(found): passed += 1; print(f"PASS  caught: {what}")
+        if set(problems(broken)) - set(found): passed += 1; print(f"PASS  caught: {what}")
         else: failed += 1; print(f"FAIL  not caught: {what}")
     print(f"{passed} passed, {failed} failed")
     sys.exit(0 if failed == 0 else 1)

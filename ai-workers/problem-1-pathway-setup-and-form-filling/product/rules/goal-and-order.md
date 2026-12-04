@@ -3,6 +3,13 @@
 The rule register is `RULES.md`; this file holds the long text its rows came from. The whole page as it was: `history/RULES-2026-11-15-1415-before-register.md`.
 
 ## Goal and order
+* **Flow method: finish before starting (founder, 3 Dec 2026, "Yes, write it"; the Lead gives it its decision number).** Why: on 3 Dec, 77 changes merged and no capability reached Works; 62 pull requests were open, 50 of them older than a day. The constraint is the step that turns merged code into Works: a capability's last part plus its qa proof. The method is Theory of Constraints with a work-in-progress limit (Kanban); it adds no script or check, and where a line below differs from an older line in this file, this one applies.
+  1. **Order: closest to Works first.** Each check the Lead ranks every Partial capability by the parts it still needs and gives lanes the one with the fewest parts left; a red `main` still comes before everything. A lane never takes the next backlog row while a capability one or two parts from Works has no lane.
+  2. **Limit: start on finish.** A new capability starts only when one reaches Works. A pull request open for more than three days counts against the open-PR cap until it is finished or closed (closing keeps the branch; facts are folded to `main` first, AGENTS rule 8).
+  3. **Buffer in front of qa.** Two or three capabilities with every part merged wait for qa, so qa never idles and never has more than it can walk in a day.
+  4. **No waiting on a click or an approval.** A draft that needs "ready", a thread, a concept awaiting the tech lead's approval or any step a session cannot do goes to the Founder desk or the Lead the same check; a concept is approved or returned within one day.
+  5. **Four numbers in every Lead report and every desk report,** measured that day on `main` and GitHub: capabilities that reached Works today; capabilities in progress (Partial with a lane); days from a capability's first merged part to Works (latest five); age in days of the oldest open pull request.
+  6. **Review:** the founder and the Lead read the four numbers after seven days and keep, change or drop each line above.
 * **M3: 26 of 29 Works first, then all 29, as fast as the gates allow** (P-434, P-439). No new rows until the 26; new work in small PRs. Quality first, never cut (P-303, P-309).
 * **Pick order each check** (P-418 (3)): red on `main` first; merged work waiting for qa (cheapest Works); a blocker freeing several rows; Partials in a person's journey order (P-348 (1)); Not built rows with drafts; new work last. Warm rows go to the lane that holds the context (P-413 (2)).
 * **After the 26** (rows already agreed): split the five busiest files into per-capability modules, one small PR each, kept only if conflicts fall (P-438 (3)); B164 and M3-S1 to M3-S5, which remove today's three slice guards (P-425); QA-332's fix (P-435); tests on Playwright's own browser instead of the real Chrome (Lead 1 (series 2), disk); 8 CI shards and a refreshed `tools/suite-times.tsv` (P-436 (7)).
@@ -134,3 +141,50 @@ Moved word for word from RULES.md by Lead 81, 22:1x IST 18 Nov (25 KB limit; P-6
 ## Moved 20 Nov (Lead 96, from RULES.md, word for word)
 | P-724 | Factory (detail: DECISIONS P-724): journeys A client case and B firm set-up in parallel on disjoint files; ≤6 items in flight per journey; start one only when one is Proven; automatic proof. | prose (WIP check owed) | 19 Nov |
 | P-719 | Finish by capability: a lane owns one R1 item's whole chain (parts, J-row, qa); ~8 in flight, parallel, disjoint files; fewest parts left first; next starts when one is Proven. | prose | 19 Nov |
+
+
+## P-854 to P-859, word for word as folded on 28 Nov by Lead 11 (index row IDX-30 in RULES.md)
+
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| G-854 | LR-110's 7 green nightlies: the unchanged nightly workflow, started on demand about 3 times a day by the Lead once #3918 is on main; a red run resets the count to 0; after restart the scheduled nightly keeps running and a red night stops product merges (P-852). The Lead adds `expat-ready/xpatready` (with push) to the claude.ai routine "qa after merge". | prose (Lead check) | P-854, 27 Nov |
+| G-856 | Routine "Lab lane starter (A451)" (hourly hh:47 IST, Opus 5.5) starts the next ready lab bundle while fewer than 6 lab lanes are busy; never A7, A10 or a founder step; never labels; the Lead reads every PR. | prose (routine trig_01XZsSbamtqibyfjr3kHbDH4) | P-856, 28 Nov |
+| G-857 | Restart line (P-852/P-853/P-854) is met by 1 Dec 23:59 IST or the founder re-decides that day; the line is not moved again. Added condition: the 5 critical code-scanning alerts fixed or dismissed with a written reason (54 high after restart). After restart: no new check-* script or workflow unless it protects customer data or money or stops a measured repeat incident (GitHub settings first); 3-5 lanes, one per module; lab about 20% of merges and lane time; records move to expat-ready/private (A7). | prose (STATE, lab-progress.py) | P-857, 28 Nov |
+| G-858 | The founder holds the human approver seat from production (first customer) on; until then no human approval blocks merges (Claude reviewer + Lead read). Staging cloud account (Canada) and budget approved; sign-up, card and identity checks are the founder's own steps. 1 Dec 23:59 IST: the Lead recommends restart or hold, the founder confirms. GitHub settings batch: the Lead does it in the built-in browser. | prose | P-858, 28 Nov |
+| G-859 | The GitHub organization keeps one owner, the founder, for now; LR-063 (second owner) is asked again before the first customer or production. | prose | P-859, 28 Nov |
+| IDX-31 | P-855 (#3833 stays whole as a size exception) stands in its DECISIONS row. | prose | 28 Nov |
+
+## Rows moved word for word from RULES.md (29 Nov, Lead 16: RULES.md at its 24 KB wall)
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| G-849 | Claude Approvals is the GitHub approver (no machine account); risky paths need Code Review pass; Lead after-read stays (P-823); amends P-845 (1). | prose (approvals.yml owed, lab-ship-security) | P-849, 27 Nov |
+| P-615 | Environment as memory: this register (start read ≤ 70k tokens), module cards checked by CI, why-comments, three behaviour numbers; no memory agent. | script: check-docs.sh (part: register, 25 KB) | 15 Nov |
+| P-468 | Stale copies are deleted only when the work is on GitHub, nothing is uncommitted, untracked files are in `archive/`, no session uses them; databases via prune-test-dbs.sh. | prose | 11 Nov |
+| P-558 | Two Leads: Lead B holds platform and front office in fenced modules; the release Lead holds release, Bake, case side, join, DB-SPLIT, firm walls, shared records (P-559). | prose | 13 Nov |
+| P-464 | XFA reuse: ours and theirs head to head per functionality, the better wins, a tie keeps ours; adopt and improve theirs when it is the better base (P-465, P-467). | prose | 11 Nov |
+| P-462 | A cloud lane for every ready independent row; lanes push after each step; Mac starts under the preflight caps (P-468). | hook: lane-preflight.sh --hook (part: Mac caps) | 11 Nov |
+| G-848 | A bot may write the "Batch failures covered" line from run data; word for word in DECISIONS P-848 (amends P-731 (4)). | CI: queue-gate.sh (owed, lab-automation) | P-848, 27 Nov |
+| P-728 | Ten a day: J-test merges in the item's last PR; 6 batches at once only after P-730's conditions; proof automatic at the last merge; J4 beside J2; 4 qa lanes. | prose | 19 Nov |
+| P-611b | One queue for reports, questions, blockers, approvals (owner, ack, timeout); no hand-over with an un-acked item. Full row: `rules/tech-lead.md`. | script: items.py | 15 Nov |
+| P-532 | The Lead is the founder's single contact and owns every session; hand-over lists each lane's last message and whom it waits on. | script: handover.sh (part) | 13 Nov |
+| P-502 | No hit-and-trial: measured evidence, root cause, a named framework, standard libraries first; a guess is a labelled hypothesis with its test. | prose | 12 Nov |
+
+## G-847 line (moved word for word from RULES.md 30 Nov by Lead 1, size wall)
+| G-847 | Lab only, product paused (P-864 amends P-863); honesty checks merged by 07:00 IST 30 Nov (nightly re-run of Proven lab rows, top-15 rules as GitHub blocks, unwired hooks wired or retired, enforced counted only when a machine blocks), product lanes start 08:00 IST 30 Nov or the founder's first message after it (P-868 amends P-866, P-865's speed gate done); target 10 Works a day. Daily honesty tracking without anyone remembering: nightly job rewrites a pinned GitHub issue and opens one per failure; check-docs refuses a new prose-only rule without a reason or planned check and any drop in machine counts (P-869). | prose (STATE) | P-868, 30 Nov |
+
+**G-873 line (30 Nov, Lead 3; P-870 to P-873, word for word from DECISIONS):** P-870 (A492): lab-while-building is enforced, not a rule: one lab lane at a time, product first, G-9 builds the enforcement (lead-watch red line, Mergify product priority, morning issue Works and product-vs-lab merges). P-871 (A495): the scheduling practices are enforced in code, hooks and browser: the WIP cap counts drafts, qa is the drum, finish before start, critical path (BACKLOG G-10). P-872 (A497): cloud lanes 12 → ~23: 8 takeovers of parked drafts, a third qa lane, a shaping lane, and a second lab lane for 24 h for the throughput panel's changes 2, 3, 4, 8 (an exception to P-870), running only while 6+ product lanes do; E6 caps new PRs, not takeovers; starts obey OS-86. P-873 (A499): Release 1 Works 76 by 1 Dec 20:00 IST and 90 by 3 Dec 20:00 IST (A494's 72/82 become floors); every check's product line is measured against them.
+**P-874 (A500, 30 Nov 11:1x IST):** must-achieve Release 1 Works 78 by 1 Dec 20:00 IST and 93 by 3 Dec 20:00 IST, ideal 97 by 3 Dec 08:00 IST; supersedes P-873's 76/90; first-principles basis in the DECISIONS row.
+
+
+## Full rows moved word for word from RULES.md by Lead 9, 1 Dec 08:5x IST (size wall)
+
+| G-873 | Product first at stretch pace: one lab lane (G-9) plus L2 for 24 h, scheduling in code (G-10), ~23 lanes finishing parked work, Works 78 by 1 Dec 20:00 and 93 by 3 Dec 20:00 IST (P-874); word for word in `rules/goal-and-order.md` › G-873 line. | prose (STATE; product line A498 #4381, G-9 and G-10 owed) | P-870 to P-874, 30 Nov |
+| IDX-17 | Test-run rows P-742, ~~P-743 (`FULL_RUN_FROM` to 22 Nov 20:00 IST),~~ P-744 (B203 now): word for word in `rules/tech-lead.md` › Moved 20 Nov. Part retired 29 Nov, LR-155 R15: FULL_RUN_FROM expired. | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 20 Nov |
+| LR-138 | An app-code PR names under "Done when" one `Mutation: <rule removed> -> <test> fails (exit N)` per rule it adds or changes, or `Mutation: none: <why>` (#4216, Lead 15 option 1 on #4198). | CI: pr-rules mutation-check.py | 29 Nov |
+
+## Moved from RULES.md 3 Dec by Lead 6 (size wall)
+
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| G-847 | Lab only until 08:00 IST 30 Nov, then product with honesty checks and daily tracking; word for word in `rules/goal-and-order.md` › G-847 line (moved 30 Nov, size wall). | prose (STATE) | P-869, 30 Nov |
+| P-605 | Opus 5.5 is the working model; no model switch mid-session. Part retired 29 Nov (LR-155 R6): Fable overruled by P-788. | hook: agent-model-guard.sh --hook (part; `rules/tokens-money-account.md`) | 15 Nov |

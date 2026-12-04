@@ -240,3 +240,62 @@ Added 24 Nov (Lead 13; full rows in DECISIONS): P-814 case rows RQ-02 to RQ-08 f
 | P-674 | Clean-up plan (with P-675 to P-677): row in `rules/tech-lead.md` › Moved 19 Nov. | prose | 17 Nov |
 | P-680 | Spend master kept private; board card parked (P-681); architecture sized for ~500 capabilities with an AI layer. | prose | 17 Nov |
 | P-682 | Modular monolith: fenced modules, AI behind its own port, outbox events, affected-only CI; split only on a measured trigger. | prose | 17 Nov |
+
+### P-610 line
+Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
+| P-610 | Fix each problem the narrowest way; a row's PR under 800 changed lines (exceptions only by a DECISIONS row: P-843, P-844, P-846); re-review reads only new commits. | CI: pr-rules pr-size.sh (part: 800 changed lines; not yet a required check) | 15 Nov |
+
+### P-845 line
+Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
+| P-845 | Factory v3 approved: Lead machine user approves risky paths; agents capped ~US$1,000 month one, Code Review on risky paths only; keep Mergify, GitHub approval replaces the label; factory moves to expat-ready/private. | prose | 26 Nov |
+
+### P-339 line
+Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
+| P-339 | Works = pack green on main's head on GitHub's runners on the counted data, run id in qa's row, an independent re-run, a fresh Opus reader's verdict (P-322, P-290, P-303, P-432). | CI: ci.yml gate B (part) | P-612 |
+
+### P-500 line
+Moved word for word from RULES.md, 27 Nov (Lead 3, size limit):
+| P-500 | The right sample for the purpose in every analysis, named beside the number; speed = app-code PRs or qa-confirmed Works. | script: cockpit-data.py (part: board numbers carry source and class, P-596) | 12 Nov |
+
+## Rows moved word for word from RULES.md (29 Nov, Lead 16: RULES.md at its 24 KB wall)
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| P-486 | "Decide when you can" is the Lead's (research, decide, record, implement); to the founder: money, a lower bar, a day or more, permissions, security, unsettled immigration facts. | prose | 11 Nov |
+| P-348e | Sessions start only in a founder-typed turn, cloud first; the Mac runs the Lead, demo, qa and at most two builders. | hook: lane-preflight.sh --hook (part: Mac disk, load, copy cap) | P-612 |
+| P-733 | Lanes on the items nearest done first, one lane per item to Proven; PRs near 800 lines; automatic proof on merge; qa walks risky items. | CI: walks.yml (ENF-733), #2233; prose | 19 Nov |
+| P-738 | Each check the Lead measures the flow, names the one constraint, fixes it the simplest way, re-measures; no cause claimed unmeasured. | script: flow-constraint.py (ENF-738) | 19 Nov |
+| P-678 | Private home expat-ready/private (P-679: the only one); side notes synced each check by tools/private-sync.sh; big folders on the Mac's backup. | script: private-sync.sh | 17 Nov |
+| P-691 | Emergency hand merge stays: only a pipeline/CI fix while the queue is broken; full row `rules/tech-lead.md`. | prose (ruleset bypass; library/engineering-change-log.md) | 17 Nov |
+| P-622 | Theory of Constraints: finish before starting (WIP per group), hot files split, one full run per change, fewer Leads; gates unchanged. | prose (B193, B194) | 16 Nov |
+| P-637 | Labels need no founder click: the bot labels on the rules; a Lead-read path also needs "Lead read the diff: <sha>" (B200). | CI: queue-gate.sh label (part) | 16 Nov |
+| P-731 | A PR that failed a batch is relabelled only after a green full run on its head, every failing suite named (P-733 (4)). | CI: label-guard (CI-PRE, owed) | 19 Nov |
+| P-618 | Outside dependencies: start at need − lead time − 2× buffer; 🔴 when due or stuck 48 h. Full row: `rules/tech-lead.md`. | script: outside-deps-watch.py | 15 Nov |
+
+**IDX-31 (30 Nov, Lead 4, word for word from RULES.md):** | IDX-31 | P-875 (outside accounts, US$25 AWS cap, prod deploys need the founder), P-876 (R1.98 LMIA rows), P-877 (a lane takes its next row in the same session, at most 3), P-878 (the Lead walks the weekly human sample with journey-test; founder yes/no from screenshots) stand in DECISIONS. | prose | 30 Nov |
+
+**P-734 (moved 30 Nov by Lead 4, size wall; word for word from RULES.md):** | P-734 | ~~P-733 runs unchanged to 22 Nov evening; no new workflow row before 23 Nov unless a fix;~~ daily number: Proven; the focus-list brief guard stays. Part retired 29 Nov (LR-155 R15): the 22 Nov lock expired. | script: check-focus-list.sh (#2254) | 19 Nov |
+
+
+## Rows moved word for word from RULES.md (Lead 19, 2 Dec, size wall)
+| P-887 | Desk items for the Lead or Enforcer go first to founder-desk-inbox.md in the shared notes folder, then one short message; the Lead answers each at its next check, none dropped. | prose (desk track file) | 1 Dec |
+| P-888 | The founder never opens a Lead: the Lead keeps a standby (started at a typed founder turn) and hands over to it by itself (P-565); full row in DECISIONS. | prose | 1 Dec |
+| P-889 | R1.54 opens with an allow: note in design/waves.tsv, built behind SigningPort on a fake signer; P-561 BoldSign conditions stay; the Canada sandbox is owed only for the one live run. | prose (waves.tsv allow note) | 2 Dec |
+| P-890 | Staging runs on AWS's own address (A556); a separate staging domain only if ever needed (P-640). | prose | 2 Dec |
+| P-891 | CloudFront row for R1.1 (A565); plain HTTP CloudFront to load balancer for staging only, production to the founder before go-live. | prose | 2 Dec |
+
+| IDX-17 | Test-run rows P-742, ~~P-743 (`FULL_RUN_FROM` to 22 Nov 20:00 IST),~~ P-744 (B203 now): word for word in … (full row: `rules/goal-and-order.md`, 1 Dec) | CI: queue-gate.sh FULL_FROM; script: records-only.sh | 20 Nov |
+
+## IDX-28 (moved word for word from RULES.md, 2 Dec 16:0x IST, Lead 2, size wall)
+| IDX-28 | 25 Nov rows P-824 to P-838, P-842 (pipeline first, OS-PM lane, plan no limit, P-822 blocks, switch at 95-96%, self-checking builders, Partial %; P-842 nine more R1 rows, 110) stand in DECISIONS. | prose | 25 Nov |
+
+## IDX-33 (moved from RULES.md 3 Dec by Lead 6, size wall): P-892 to P-898
+
+| ID | Rule | Enforced by | As of |
+|---|---|---|---|
+| P-892 | AGENTS.md rule 1 bans opening PRs in the partner team's repositories only; lanes open their own PRs in expat-ready/xpatready. | prose | 2 Dec |
+| P-893 | Claude Approvals is the PR gate's approver (APPROVED review by claude[bot] on the exact head). | GitHub ruleset | 2 Dec |
+| P-894 | Cloud lanes may open PRs in expat-ready/xpatready through the REST API only (POST .../pulls, draft into main); every other gh api write stays denied. | settings | 2 Dec |
+| P-895 | Founder A589 (3 Dec): build everything in 2-3 days; all waves open for lane starts (allow notes in design/waves.tsv); building cap of 14 lifted for the push (WIP line a warning); every other gate stays. | waves.py allow | 3 Dec |
+| P-896 | Lead rulings from sources (P-797) for R1.62 PF-4pm (merged-away client's portal login moves to the surviving record), R1.98 (option C stands, R1.98f to the founder), R1.119 viewers (Platform Owner, Admin, Support), R1.120 key grants (SA-07 v2.17 Appendix A), R1.95 field types; full text in DECISIONS. | prose | 3 Dec |
+| P-897 | A same-price plan with fewer seats is a downgrade at the end of the paid period (R1.91-2). | prose | 3 Dec |
+| P-898 | Flow method, finish before starting: closest to Works first; start on finish (PR over 3 days counts against the cap); 2-3 merged capabilities buffered for qa; no waiting on a click, a concept decided within a day; four numbers in every Lead and desk report; review after 7 days. | prose (`rules/goal-and-order.md`) | 3 Dec |

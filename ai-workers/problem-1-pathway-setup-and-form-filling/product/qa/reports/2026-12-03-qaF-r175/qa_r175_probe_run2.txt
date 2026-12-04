@@ -1,0 +1,27 @@
+NOTICE:  database "xr_studio_qaf175" does not exist, skipping
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qaf175 on http://localhost:4475 (xr_studio_qaf175), stops itself in 30 min
+PASS  R1.75 P1 fail: My Tasks without signing in is 401 — 401
+PASS  R1.75 P2 fail: a blank title is refused on the title field, in words (Problem Details) — {"s":422,"title":"Task not saved","detail":"Please check the highlighted details.","fields":{"title":"Write what needs doing (up to 200 characters)"}}
+PASS  R1.75 P2 fail: a 201-character title is refused on the title field — {"s":422,"title":"Task not saved","detail":"Please check the highlighted details.","fields":{"title":"Write what needs doing (up to 200 characters)"}}
+PASS  R1.75 P2 fail: 30 February is refused on the date — {"s":422,"title":"Task not saved","detail":"Please check the highlighted details.","fields":{"due.date":"A real date between 2000 and 2100"}}
+PASS  R1.75 P3 pass: a Persian/Japanese title is kept exactly as typed — {"s":201,"title":"پیگیری مدارک cj3mj — 書類"}
+PASS  R1.75 P3 pass: it is on My Tasks — {"s":200,"n":1}
+PASS  R1.75 P4 pass (double click): the same Idempotency-Key twice at once stores one task — {"statuses":[201,200],"rows":"1","sameId":true}
+PASS  R1.75 P4 fail: the same key for a different task is refused in words — {"s":422,"title":"Request key already used","detail":"This request key was already used for a different task."}
+PASS  R1.75 P5 pass: the task with no owner is on Unassigned — 200
+PASS  R1.75 P6 pass (two tabs, same person): taking it twice at once is 200 twice (by design, #3635 round-6 nit 2) and one Task taken line — {"a":200,"b":200,"takes":"1"}
+PASS  R1.75 P6 fail (someone else): a second person taking it is refused (409 who has it, or 403), never 200 — {"s":409,"title":"Task not changed","detail":"Representative (Sample) already has this task"}
+PASS  R1.75 P7 fail: completing on a stale version is 409 with a plain detail — {"s":409,"title":"Task not changed","detail":"This task changed. Reload to see it."}
+PASS  R1.75 P8 (wrong role): a Billing person's My Tasks answers 200 or 403, never 500, and never the Owner's task — {"s":200}
+PASS  R1.75 P9 (underneath): task changes write audit lines — "3"
+PASS  R1.34 E1 (gate, by design): the Owner is told 'Not available yet' in plain words (503 NOT_AVAILABLE_YET), not offered the export — {"s":503,"title":"Not available yet","detail":"One person's data export opens once every part of the product adds its data to it."}
+PASS  R1.34 E2 fail (others refused): a Billing person is 403 on allowed and request, before the gate — {"a":403,"p":{"s":403,"title":"Not allowed","detail":"Your roles do not include the permission this needs (agent/data-export:request)."}}
+PASS  R1.34 E3 (gate): a request (twice at once) and an unknown person's request are all 503, never 500 — [503,503,503]
+PASS  R1.34 E4 (underneath): while closed nothing is stored or logged (no export row, no audit line) — {"rows":"0","logged":"0"}
+PASS  R1.34 E5 (gate): a made-up download address gives no file — 404
+
+19/19 passed
+stopped qaf175 (database and files removed; log in var/isolated-logs/qaf175-api.log)

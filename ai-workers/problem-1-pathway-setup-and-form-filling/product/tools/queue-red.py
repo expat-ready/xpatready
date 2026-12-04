@@ -8,12 +8,13 @@ check-queue-red.sh reads .mergify.yml and fails when a queue check is missing he
 23 Nov, ENF-772), which #2595 (E6) made a product queue condition: a labelled PR red on it is an ACT, ruleset readable or not.
 A labelled PR red only on other checks (module-cards, walks, CodeQL) gets one info line,
 no ACT: Mergify queues it all the same (20 Nov: 3 of 7 "red after approval" PRs were queued, red only on such checks).
-queue-fresh (required for prototype PRs) is renewed by queue-gate re-running ci, so it stays an info line.
+queue-fresh (required for prototype PRs) is renewed by queue-gate re-running ci, so it stays an info line; so does
+product-brake (P-863: product-brake.yml renews it, and lead-watch step 2h2 is its one ACT, not one per held lab PR).
 Test: check-queue-red.sh."""
 import argparse, json, sys
 
 FAILED = {"FAILURE", "TIMED_OUT", "ERROR", "STARTUP_FAILURE"}
-MERGIFY = {"ci", "xfa-engine", "skeleton", "pr-rules", "completes-ready"}   # .mergify.yml queue_rules: check-success = ci, xfa-engine, skeleton; -check-failure = completes-ready; pr-rules (#2595, and the tech lead's ruling)
+MERGIFY = {"ci", "xfa-engine", "skeleton", "pr-rules", "guards", "completes-ready"}   # guards: F4 (P-853). .mergify.yml queue_rules: check-success = ci, xfa-engine, skeleton; -check-failure = completes-ready; pr-rules (#2595, and the tech lead's ruling)
 
 
 def failed(p):

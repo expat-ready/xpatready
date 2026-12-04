@@ -11,8 +11,9 @@
 // * Each change is one transaction with one audit line (fail-closed) and its outbox rows last (contracts §0.5). Emails
 //   go after the commit and never undo it: the invoice email waits while the operating details are empty.
 // Legal reading of the trust rules: Unconfirmed: no counsel. Tax and credit-note reading: Unconfirmed: no accountant.
+import { z } from "zod";
 import { HttpException } from "@nestjs/common";
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { MoneyPaymentMethod as PaymentMethod, Prisma, PrismaClient } from "@prisma/client";
 import type { AuditPort } from "../../../../ports/audit.ts";
 import type { ClockPort } from "../../../../ports/clock.ts";
 import { CreditNoteIn, CreditNoteView, InvoiceEventPayload, IssueIn, IssuedView, MINOR_MAX, MONEY_EVENT, PaymentEventPayload, PaymentIn, PaymentView, type InvoiceView } from "../../../../ports/client-money.ts";
@@ -23,7 +24,8 @@ import { SYSTEM_REPLY_TO } from "../../platform/identity/session/mail.ts";
 import { problem, type StaffContext } from "../../platform/identity/keys.ts";
 import { MoneyDocuments, creditNoteData, documentText, invoiceData, receiptData, type Letterhead, type MoneyTemplate } from "./documents.ts";
 import { MONEY, UUID, badField, notFound, parse } from "./drafts.ts";
-import { dayOf, invoiceFacts, type Facts } from "./facts.ts";
+import { dayOf, firmDay, invoiceFacts, type Facts } from "./facts.ts";
+import { localDate, readFirmCalendar } from "../../platform/calendar/working-days.ts";
 import { failClosed, invoiceInScope, type MoneyScope, type ScopeOf } from "../reads/visibility.ts";
 import { liveParty } from "../live-party.ts";
 import { IssueTick, applyTrust } from "../trust/money-out.ts";
@@ -33,11 +35,18 @@ type Reader = Tx | PrismaClient;
 type Locked = { issued: boolean; number: string | null; currency: "CAD" | "USD"; personId: string | null; companyId: string | null };
 const refuse = (code: string, detail: string, extra: Record<string, unknown> = {}): never => problem(409, "Not possible now", detail, { code, ...extra });
 /** The firm's business address on one line (samples/firms.json's office shape), or "" when none is saved. */
-const addressOf = (a: unknown): string => { if (!a || typeof a !== "object" || Array.isArray(a)) return ""; const o = a as Record<string, unknown>, t = (k: string) => (typeof o[k] === "string" ? (o[k] as string).trim() : "");
+/** The firm's business address as printed lines (exported for FO-7r part 2's statement letterhead). */
+export const addressOf = (a: unknown): string => { if (!a || typeof a !== "object" || Array.isArray(a)) return ""; const o = a as Record<string, unknown>, t = (k: string) => (typeof o[k] === "string" ? (o[k] as string).trim() : "");
   return [[t("unit"), [t("street_number"), t("street_name")].filter(Boolean).join(" ")].filter(Boolean).join("-"), t("city"), [t("province_state"), t("postal_code")].filter(Boolean).join(" "), t("country")].filter(Boolean).join(", "); };
 /** The letterhead as the document printed it, for the audit line's after values (R2-F3: an issued document never
  *  changes when the firm's name or address later does). */
 const lettered = (h: Letterhead) => ({ firmName: h.firmName, firmAddress: h.firmAddress ?? "", taxNumber: h.taxNumber ?? "", billTo: h.billTo });
+/** FO-7c part 2b: who records a card payment (the processor's confirmation; no staff). */
+export const CARD_ACTOR = "system:stripe-connect";
+export const NO_SUCH_INVOICE = "the payment names no invoice of this firm";
+/** Why a card payment was not booked, as a fixed code (logged; never the words). */
+export const NOT_RECORDED_CODES = ["bad_intent", "no_invoice", "bad_amount", "client_blocked", "draft", "currency", "deposit", "other_firm", "not_from_page"] as const;
+export type NotRecordedCode = (typeof NOT_RECORDED_CODES)[number];
 const idOf = (invoiceId: string) => (UUID.test(invoiceId) ? invoiceId.toLowerCase() : notFound("invoice"));
 
 export class InvoiceMoney {
@@ -48,12 +57,17 @@ export class InvoiceMoney {
   private async seen(tx: Reader, ctx: StaffContext, id: string, scope: MoneyScope) { await invoiceInScope(tx, firmScope(ctx.firmId).firmId, id, scope); }
 
   /** POST …/invoices/:id/issue[?dueDate=YYYY-MM-DD]: the next INV- number, the lines frozen, a due date (the firm's "Due in
-   *  N days" when none is sent). The query is parsed before anything is read. */
+   *  N days" when none is sent). The query is parsed before anything is read, except "Due on receipt" with a date, refused
+   *  after the scope read and the lock (fresh review Nit). */
   async issue(ctx: StaffContext, invoiceId: string, query: unknown): Promise<IssuedView> {
-    const b = parse(IssueIn.extend(IssueTick.shape), query ?? {}), id = idOf(invoiceId), today = dayOf(this.clock.now());   // FO-7t part 2: the "Pay from trust now" tick
+    const b = parse(IssueIn.extend(IssueTick.shape).extend({ dueOnReceipt: z.literal("true", { message: "true, or leave it out." }).optional() }), query ?? {}), id = idOf(invoiceId);   // FO-7t part 2: the "Pay from trust now" tick
     const scope = await this.scopeOf(ctx);   // C5 scope read before the transaction: a write never holds two connections (Lead 14, #3321 (4))
     const view = await this.write(async (tx) => {
+      // FO-7s3b part 1d (Lead 6): the firm's day in its zone from the clock port, for the usual terms, "Due on receipt" and the
+      // invoice's figures at issue, never the UTC day (an invoice issued at 21:00 in Toronto is that day's)
+      const today = await firmDay(tx, ctx.firmId, this.clock.now());
       await this.seen(tx, ctx, id, scope); const inv = await this.lock(tx, ctx.firmId, id, scope);   // C5 before the locks and any write (review m2)
+      if (b.dueOnReceipt && b.dueDate) badField("dueDate", "Choose a due date or \"Due on receipt\", not both. Nothing was changed.");   // FO-7s3b part 1d
       if (inv.issued) refuse("ISSUED", `This invoice is already issued (${inv.number}). Nothing was changed.`);
       const s = await tx.moneyPaymentSettings.findFirst({ where: firmScope(ctx.firmId), select: { dueInDays: true, pricesIncludeTax: true } });
       if (!s) return refuse("PAYMENTS_NOT_SET_UP", "Set up payments first: this firm's payment settings are not saved yet. Nothing was changed.");
@@ -63,7 +77,7 @@ export class InvoiceMoney {
       if (draft.totalMinor === 0) refuse("NOTHING_TO_BILL", "The total is 0.00: an invoice that asks for nothing can't be issued. Nothing was changed.");
       if (draft.totalMinor > MINOR_MAX) refuse("TOTAL_TOO_LARGE", `The total is more than one invoice can hold (${MONEY(MINOR_MAX)}). Nothing was changed.`);
       const due = new Date(`${today}T00:00:00Z`); due.setUTCDate(due.getUTCDate() + s.dueInDays);
-      await tx.moneyInvoice.update({ where: { firmId_id: { firmId: firmScope(ctx.firmId).firmId, id } }, data: { issuedAt: this.clock.now(), issuedBy: `staff:${ctx.staffId}`, dueDate: new Date(`${b.dueDate ?? dayOf(due)}T00:00:00Z`) } });
+      await tx.moneyInvoice.update({ where: { firmId_id: { firmId: firmScope(ctx.firmId).firmId, id } }, data: { issuedAt: this.clock.now(), issuedBy: `staff:${ctx.staffId}`, dueDate: new Date(`${b.dueOnReceipt ? today : b.dueDate ?? dayOf(due)}T00:00:00Z`) } });
       const f = await this.facts(tx, ctx.firmId, id, today), v = f.view, head = await this.letterhead(tx, ctx.firmId, v);
       await this.audit.record(tx, { firmId: ctx.firmId, actor: `staff:${ctx.staffId}`, action: "invoice.issued", entity: "money_invoice", entityKey: id, summary: `Invoice ${v.number} issued: ${v.currency} ${MONEY(v.totalMinor)}, due ${v.dueDate}.`,
         detail: { invoiceId: id, number: v.number, totalMinor: v.totalMinor, taxMinor: v.taxMinor }, before: { status: "DRAFT", number: null, dueDate: null }, after: { status: "ISSUED", number: v.number, dueDate: v.dueDate, totalMinor: v.totalMinor, currency: v.currency, ...lettered(head) } });
@@ -114,35 +128,58 @@ export class InvoiceMoney {
       }
       const [text] = await tx.$queryRaw<{ ok: boolean }[]>`select ${p.reference ?? null}::text is null or money_text_ok(${p.reference ?? null}, 200) as ok`;
       if (!text.ok) badField("reference", "The reference needs a visible letter, number or punctuation, with no hidden or direction-changing characters. Nothing was saved.");
-      // The receipt's figures are decided here, under the invoice's lock, and stored in the payment's audit line (never
-      // recomputed later: a receipt never changes, AG-6-63 rule 8; review and break R2 on 7e6e48c1f). Due before: what is
-      // left to pay. Into operating: applied up to that, the rest is extra. Into trust: a party below zero is made up first
-      // (P-634: a reversal may leave it there), then applied up to what is due, and only the rest is kept in trust as extra.
-      const dueBefore = before.view.dueMinor;
-      let applied = Math.min(p.amountMinor, dueBefore), shortfall = 0;
-      const pay = await tx.moneyPayment.create({ data: { firmId, invoiceId: id, method: p.method, amountMinor: p.amountMinor, currency: inv.currency, receivedInto: into, receivedAt: receivedOn === today ? now : new Date(`${receivedOn}T00:00:00Z`),
-        reference: p.reference ?? null, idempotencyKey: p.idempotencyKey, recordedBy: by, cleared: p.method !== "CHEQUE" }, select: { id: true } });
-      if (into === "TRUST") {   // the deposit, then its application to this invoice (never more than is due, nor than the ledger holds)
-        const entry = { firmId, personId: inv.personId, companyId: inv.companyId, caseId: before.caseId, currency: inv.currency, createdBy: by };
-        const held = (await tx.moneyTrustEntry.create({ data: { ...entry, kind: "DEPOSIT", amountMinor: p.amountMinor, paymentId: pay.id }, select: { balanceAfterMinor: true } })).balanceAfterMinor;
-        shortfall = Math.max(0, Math.min(p.amountMinor, p.amountMinor - held));
-        applied = Math.max(0, Math.min(dueBefore, p.amountMinor - shortfall));   // this payment's own money only: what the party already held stays held (round 3, M1 / R3-F1)
-        if (applied > 0) await tx.moneyTrustEntry.create({ data: { ...entry, kind: "WITHDRAWAL_TO_INVOICE", amountMinor: -applied, invoiceId: id } });
-      }
-      const extra = p.amountMinor - shortfall - applied;
-      const receipt = await tx.moneyReceipt.create({ data: { firmId, kind: "PAYMENT", paymentId: pay.id }, select: { number: true } });
-      const after = await this.facts(tx, ctx.firmId, id, today), head = await this.letterhead(tx, ctx.firmId, after.view);
-      await this.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "payment.recorded", entity: "money_payment", entityKey: pay.id,
-        summary: `Payment of ${inv.currency} ${MONEY(p.amountMinor)} recorded on ${inv.number}, receipt ${receipt.number}${extra ? `; ${inv.currency} ${MONEY(extra)} is extra` : ""}${shortfall ? `; ${inv.currency} ${MONEY(shortfall)} made up a trust balance below zero` : ""}.`,
-        detail: { invoiceId: id, paymentId: pay.id, receiptNumber: receipt.number, amountMinor: p.amountMinor, appliedMinor: applied, extraMinor: extra, shortfallMinor: shortfall, dueAfterMinor: after.view.dueMinor, paidTwice: dueBefore <= 0, receivedInto: into, method: p.method },
-        before: null, after: { amountMinor: p.amountMinor, currency: inv.currency, method: p.method, receivedInto: into, receivedOn, reference: p.reference ?? null, cleared: p.method !== "CHEQUE", receiptNumber: receipt.number, invoiceDueMinor: after.view.dueMinor, ...lettered(head) } });
-      await tx.moduleEvent.create({ data: { firmId, type: MONEY_EVENT.PAYMENT_SUCCEEDED, subjectId: pay.id, payload: PaymentEventPayload.parse({ paymentId: pay.id, externalId: `offline:${pay.id}`, invoiceId: id, method: p.method, amountMinor: p.amountMinor, currency: inv.currency, receivedInto: into, receiptNumber: receipt.number }) } });
-      if (before.view.dueMinor > 0 && after.view.dueMinor === 0) await this.event(tx, ctx.firmId, MONEY_EVENT.INVOICE_PAID, after);
-      return { paymentId: pay.id, replayed: false };
+      return { paymentId: (await this.book(tx, firmId, id, inv, before, { method: p.method, amountMinor: p.amountMinor, into, receivedOn, at: receivedOn === today ? now : new Date(`${receivedOn}T00:00:00Z`), today,
+        reference: p.reference ?? null, idempotencyKey: p.idempotencyKey, by, intentId: null })).paymentId, replayed: false };
     });
     const view = await this.db.$transaction((tx) => this.paymentView(tx, ctx.firmId, done.paymentId, done.replayed, today));
     const { issuedOn: _on, balanceThen: _then, shortfall: _s, head: _h, clearedThen: _c, ...payment } = view.payment;
     return PaymentView.parse({ ...payment, receiptEmail: await this.emailReceipt(ctx.firmId, view.payment, view.extraNow) });
+  }
+
+  /** FO-7c part 2b (R1.57; shape Q2, Lead 4 on #3633): a card payment the processor confirmed, recorded in the caller's
+   *  transaction (the hook's, with its event receipt, or the poll's), with no staff: actor `system:stripe-connect`, method
+   *  CARD, always into OPERATING (P-567 (3): card money never goes to trust). The same lock order and the same body as
+   *  `record` (receipt, one audit line, `payment.succeeded` once, `invoice.paid` when it settles). One payment per intent:
+   *  the intent's id is the key (`stripe_payment_intent_id`, unique per firm), read again under the invoice's lock, so an
+   *  event, its retry and the poll make one payment. Money already taken is never refused: past what is due (a page paid
+   *  as an offline payment landed, or on a credited invoice) it is FO-7b's "extra", never fees earned (Lead 5 on #3633).
+   *  What cannot be booked on this invoice (not one of this firm's issued invoices, another currency, a deposit invoice)
+   *  answers `notRecorded` with the reason, and the caller writes it down for a person; nothing is written here then. */
+  async recordCard(tx: Tx, firm: string, invoiceId: string, card: { intentId: string; amountMinor: number; currency: string }): Promise<{ paymentId: string; replayed: boolean; dueAfterMinor: number | null; extraMinor: number | null } | { notRecorded: string; code: NotRecordedCode }> {
+    // The firm's day in its own zone (a card paid at 22:30 in Toronto is that day's, not the next UTC day's).
+    const firmId = firmScope(firm).firmId, now = this.clock.now(), today = localDate((await readFirmCalendar(tx, firmId)).zone, now);
+    if (!/^pi_[A-Za-z0-9]{1,64}$/.test(card.intentId)) return { notRecorded: "the payment intent's id is malformed", code: "bad_intent" };
+    const had = async () => tx.moneyPayment.findFirst({ where: firmScope(firmId, { stripePaymentIntentId: card.intentId }), select: { id: true } });
+    const was = await had();
+    if (was) return { paymentId: was.id, replayed: true, dueAfterMinor: null, extraMinor: null };
+    if (typeof invoiceId !== "string" || !UUID.test(invoiceId)) return { notRecorded: NO_SUCH_INVOICE, code: "no_invoice" };
+    if (!Number.isSafeInteger(card.amountMinor) || card.amountMinor < 1 || card.amountMinor > MINOR_MAX) return { notRecorded: "the amount is not one an invoice payment can hold", code: "bad_amount" };
+    const id = invoiceId.toLowerCase();
+    const [found] = await tx.$queryRaw<{ ok: number }[]>`select 1 as ok from money_invoice where firm_id = ${firmId}::uuid and id = ${id}::uuid`;
+    if (!found) return { notRecorded: NO_SUCH_INVOICE, code: "no_invoice" };
+    let inv: Locked;
+    try { inv = await this.lock(tx, firmId, id, "ALL"); } catch (e) { if (e instanceof HttpException) return { notRecorded: `the invoice's client cannot take a payment now (${(e.getResponse() as { code?: string })?.code ?? e.getStatus()})`, code: "client_blocked" }; throw e; }
+    const again = await had();   // under the invoice's lock: the event and the poll at the same moment make one payment
+    if (again) return { paymentId: again.id, replayed: true, dueAfterMinor: null, extraMinor: null };
+    if (!inv.issued) return { notRecorded: "the invoice is a draft", code: "draft" };
+    if (card.currency !== inv.currency) return { notRecorded: `the payment is in ${String(card.currency).slice(0, 3)}, the invoice in ${inv.currency}`, code: "currency" };
+    const before = await this.facts(tx, firmId, id, today);
+    if (before.view.deposit) return { notRecorded: "the invoice is a deposit, which takes no card payment (card money goes into operating only)", code: "deposit" };
+    // Break round 1 (m2): a key a person already used (staff keys share the same characters) never blocks the card: the
+    // next free `card:<intent>:<n>` is taken instead, under the invoice's lock.
+    let key = `card:${card.intentId}`;
+    for (let n = 2; await tx.moneyPayment.findFirst({ where: firmScope(firmId, { idempotencyKey: key }), select: { id: true } }); n++) key = `card:${card.intentId}:${n}`;
+    const out = await this.book(tx, firmId, id, inv, before, { method: "CARD", amountMinor: card.amountMinor, into: "OPERATING", receivedOn: today, at: now, today,
+      reference: null, idempotencyKey: key, by: CARD_ACTOR, intentId: card.intentId });
+    return { ...out, replayed: false };
+  }
+
+  /** FO-7c part 2b: the card payment's receipt email, after its transaction committed (never undoes it; never throws). */
+  async sendCardReceipt(firm: string, paymentId: string): Promise<"SENT" | "NO_ADDRESS" | "NOT_SENT"> {
+    try {
+      const firmId = firmScope(firm).firmId, view = await this.db.$transaction(async (tx) => this.paymentView(tx, firmId, paymentId, false, localDate((await readFirmCalendar(tx, firmId)).zone, this.clock.now())));
+      return await this.emailReceipt(firmId, view.payment, view.extraNow);
+    } catch { return "NOT_SENT"; }
   }
 
   /** POST …/invoices/:id/credit-notes: part (a gross amount) or full (all that is left: a cancel), with a reason. */
@@ -192,6 +229,40 @@ export class InvoiceMoney {
       return { key: "client_money.invoice" as const, name: f.view.number!, data: await this.invoiceOf(tx, ctx.firmId, f) };
     });
     return { filename: `${doc.name}.pdf`, ...(await this.docs.render(doc.key, doc.data)) };
+  }
+
+
+  /** The payment, its trust entries (into trust), its receipt, its one audit line and its events, under the invoice's lock
+   *  that the caller holds (FO-7b's `record` and FO-7c's `recordCard` alike: one body, so a card payment is booked as a
+   *  payment recorded by hand is). */
+  private async book(tx: Tx, firmId: string, id: string, inv: Locked, before: Facts, p: { method: PaymentMethod; amountMinor: number; into: "OPERATING" | "TRUST"; receivedOn: string; at: Date; today: string;
+    reference: string | null; idempotencyKey: string; by: string; intentId: string | null }): Promise<{ paymentId: string; dueAfterMinor: number; extraMinor: number }> {
+    const into = p.into, receivedOn = p.receivedOn, by = p.by, today = p.today;
+    // The receipt's figures are decided here, under the invoice's lock, and stored in the payment's audit line (never
+    // recomputed later: a receipt never changes, AG-6-63 rule 8; review and break R2 on 7e6e48c1f). Due before: what is
+    // left to pay. Into operating: applied up to that, the rest is extra. Into trust: a party below zero is made up first
+    // (P-634: a reversal may leave it there), then applied up to what is due, and only the rest is kept in trust as extra.
+    const dueBefore = before.view.dueMinor;
+    let applied = Math.min(p.amountMinor, dueBefore), shortfall = 0;
+    const pay = await tx.moneyPayment.create({ data: { firmId, invoiceId: id, method: p.method, amountMinor: p.amountMinor, currency: inv.currency, receivedInto: into, receivedAt: p.at,
+      reference: p.reference, idempotencyKey: p.idempotencyKey, stripePaymentIntentId: p.intentId, recordedBy: by, cleared: p.method !== "CHEQUE" }, select: { id: true } });
+    if (into === "TRUST") {   // the deposit, then its application to this invoice (never more than is due, nor than the ledger holds)
+      const entry = { firmId, personId: inv.personId, companyId: inv.companyId, caseId: before.caseId, currency: inv.currency, createdBy: by };
+      const held = (await tx.moneyTrustEntry.create({ data: { ...entry, kind: "DEPOSIT", amountMinor: p.amountMinor, paymentId: pay.id }, select: { balanceAfterMinor: true } })).balanceAfterMinor;
+      shortfall = Math.max(0, Math.min(p.amountMinor, p.amountMinor - held));
+      applied = Math.max(0, Math.min(dueBefore, p.amountMinor - shortfall));   // this payment's own money only: what the party already held stays held (round 3, M1 / R3-F1)
+      if (applied > 0) await tx.moneyTrustEntry.create({ data: { ...entry, kind: "WITHDRAWAL_TO_INVOICE", amountMinor: -applied, invoiceId: id } });
+    }
+    const extra = p.amountMinor - shortfall - applied;
+    const receipt = await tx.moneyReceipt.create({ data: { firmId, kind: "PAYMENT", paymentId: pay.id }, select: { number: true } });
+    const after = await this.facts(tx, firmId, id, today), head = await this.letterhead(tx, firmId, after.view);
+    await this.audit.record(tx, { firmId, actor: by, action: "payment.recorded", entity: "money_payment", entityKey: pay.id,
+      summary: `Payment of ${inv.currency} ${MONEY(p.amountMinor)} recorded on ${inv.number}, receipt ${receipt.number}${extra ? `; ${inv.currency} ${MONEY(extra)} is extra` : ""}${shortfall ? `; ${inv.currency} ${MONEY(shortfall)} made up a trust balance below zero` : ""}.`,
+      detail: { invoiceId: id, paymentId: pay.id, receiptNumber: receipt.number, amountMinor: p.amountMinor, appliedMinor: applied, extraMinor: extra, shortfallMinor: shortfall, dueAfterMinor: after.view.dueMinor, paidTwice: dueBefore <= 0, receivedInto: into, method: p.method },
+      before: null, after: { amountMinor: p.amountMinor, currency: inv.currency, method: p.method, receivedInto: into, receivedOn, reference: p.reference, cleared: p.method !== "CHEQUE", receiptNumber: receipt.number, invoiceDueMinor: after.view.dueMinor, ...lettered(head) } });
+    await tx.moduleEvent.create({ data: { firmId, type: MONEY_EVENT.PAYMENT_SUCCEEDED, subjectId: pay.id, payload: PaymentEventPayload.parse({ paymentId: pay.id, externalId: p.intentId ?? `offline:${pay.id}`, invoiceId: id, method: p.method, amountMinor: p.amountMinor, currency: inv.currency, receivedInto: into, receiptNumber: receipt.number }) } });
+    if (before.view.dueMinor > 0 && after.view.dueMinor === 0) await this.event(tx, firmId, MONEY_EVENT.INVOICE_PAID, after);
+    return { paymentId: pay.id, dueAfterMinor: after.view.dueMinor, extraMinor: extra };
   }
 
   // ------------------------------------------------------------------------------------------------- helpers

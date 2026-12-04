@@ -1,0 +1,2 @@
+Entry points: CS-D1 part 2 (R1.64): `UploadRail.handle(ctx, req, res, base?)` takes the path its route serves (default `/api/platform/files/uploads`); the upload's Location (`generateUrl`) is under that path, so a client door's route keeps its uploads on its own route.
+Tests: CS-D1 part 2: `tests/check_csd1_doors.ts` (CL1: the Location under `/api/link/files/uploads`; CL5: the staff and link routes never see each other's upload ids).

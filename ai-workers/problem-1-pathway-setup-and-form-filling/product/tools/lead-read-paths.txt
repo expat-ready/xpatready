@@ -36,7 +36,7 @@
 # --- records-exempt: the lines below (money and permissions) are not set off by a screenshot (*.png under screens/), an
 # image or .txt under product/, or any file of a records-only PR (records-only.sh and the "records" label): B206 part 3, P-751.
 # Every line above holds for any file. queue-gate.sh leadread() reads this marker line.
-# Permissions: roles and identity (as lead-read-guard.sh)
+# Permissions: roles and identity (as the retired lead-read-guard.sh had them)
 permission
 platform/identity/
 # --- read-after money: within the hour of the merge (P-823). Money paths: fees, prices, client money, invoices, paid model runs and their ledger (P-277, P-295)

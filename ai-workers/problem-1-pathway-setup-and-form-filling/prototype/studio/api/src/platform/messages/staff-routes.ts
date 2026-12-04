@@ -6,6 +6,12 @@
 // agent/prospect:show and the leads' own-or-all rule (front-office/sales/common.ts visibilityOf, sees); a case party
 // (CASE_PARTY) through agent/case:show and a case of the viewer's firm. Another firm's subject, one the person may not
 // see, a kind not offered here, or a missing key all answer the same 404.
+// QA-808 (founder A543, 1 Dec: "a merge keeps message and bounce history"; R1.48, R1.29): a merge leaves each message on
+// the person it was sent to (front-office/duplicates/merge/columns.ts: msg_outbox.subject_id STAYS, "a reader follows
+// merged_into_id to the survivor"). So a front-office person's messages are the survivor's own plus those of every person
+// merged into it, at any depth (a merge of a merge), in this firm: after FO-9b's automatic merge at arrival, the second
+// booking's stopped confirmation shows on the survivor's lead and person. An Undo clears merged_into_id, so each person
+// reads only its own again. A case party reads its own messages only.
 import { Controller, Get, Inject, Injectable, Query, Req } from "@nestjs/common";
 import { Db } from "../../core.ts";
 import { sees, visibilityOf } from "../../front-office/sales/common.ts";
@@ -21,6 +27,20 @@ const CURSOR = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)_([0-9a-f]{8}-[0-9
 /** The one answer for a subject that is not there for this person (another firm's, not theirs to see, or no key). */
 export const NOT_FOUND = "No such record in your firm.";
 const notFound = (): never => problem(404, "Not found", NOT_FOUND, { code: "NOT_FOUND" });
+
+/** The longest merge chain followed (a merge of a merge of …); deeper is a data fault, and the read stops there. */
+export const MERGE_DEPTH = 20;
+/** QA-808: the person and every front-office person merged into them, at any depth, in this firm (the survivor first). */
+export async function mergedLineage(db: Pick<Db, "foPerson">, firmId: string, personId: string): Promise<string[]> {
+  const ids = [personId], seen = new Set(ids);
+  let frontier = [personId];
+  for (let depth = 0; frontier.length && depth < MERGE_DEPTH; depth++) {
+    const next = (await db.foPerson.findMany({ where: firmScope(firmId, { mergedIntoId: { in: frontier } }), select: { id: true } })).map((p) => p.id).filter((x) => !seen.has(x));
+    for (const x of next) { seen.add(x); ids.push(x); }
+    frontier = next;
+  }
+  return ids;
+}
 
 /** The address as the panel shows it: an email's first letter and its domain (j…@example.com); a phone's first and last
  *  two characters. Never the whole address. */
@@ -68,10 +88,11 @@ export class StaffMessages {
     const c = q.cursor === undefined ? null : CURSOR.exec(q.cursor);
     if (q.cursor !== undefined && (!c || Number.isNaN(Date.parse(c[1])) || Number(c[1].slice(0, 4)) < 2000 || new Date(c[1]).toISOString() !== c[1].toUpperCase())) return problem(400, "Check the page", "cursor: the nextCursor of the page before.", { code: "BAD_CURSOR" });
     const s = await this.subject(ctx, kind, q.subjectId.toLowerCase());
+    const subjects = s.kind === "FO_PERSON" ? await mergedLineage(this.db, ctx.firmId, s.id) : [s.id];   // QA-808
     const before = c ? { OR: [{ createdAt: { lt: new Date(c[1]) } }, { createdAt: new Date(c[1]), id: { lt: c[2].toLowerCase() } }] } : {};
     const [rows, firm] = await Promise.all([
       this.db.msgOutbox.findMany({
-        where: firmScope(ctx.firmId, { audience: "FIRM" as const, subjectKind: s.kind, subjectId: s.id, ...before }),
+        where: firmScope(ctx.firmId, { audience: "FIRM" as const, subjectKind: s.kind, subjectId: { in: subjects }, ...before }),
         orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: PAGE + 1,
         select: {
           id: true, class: true, channel: true, address: true, state: true, stateReason: true, idempotencyKey: true, createdAt: true, sentAt: true,

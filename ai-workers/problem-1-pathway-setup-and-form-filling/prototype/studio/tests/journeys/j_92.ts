@@ -25,11 +25,12 @@
 // Re-runnable on one copy (offices are never removed: each run adds its own names). Sample firms and values only. US$0, no model call,
 // live AI off. Screenshots: product/screens/J-92/screenshots/. Run from prototype/ (HEADED=1 opens a visible browser):
 //   zsh studio/tools/isolated.sh j92 4783 start --ttl 30 AI_LIVE=off PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j92 4783 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_92.ts j92 4783
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j92", PORT = Number(process.argv[3] ?? 4783), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -59,7 +60,7 @@ const OWNER = sql(`select id from platform_staff where actor_id = 'user-R' and f
 ok("R1.92 setup: the Sample firm and its Owner (user-R), signed in", !!A && !!OWNER);
 const run = Date.now().toString(36).slice(-5);
 
-const browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const tab = async (width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });

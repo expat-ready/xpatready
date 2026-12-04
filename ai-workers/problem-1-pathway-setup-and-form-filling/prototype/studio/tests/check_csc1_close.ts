@@ -16,6 +16,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { CSW1_PART2, SAMPLE_FIRMS_SQL } from "./runtime/sample-firms.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations"), SCHEMA = join(STUDIO, "prisma", "schema");
 const NEW = "20261115160000_csc1a_case_decision";
@@ -49,7 +50,7 @@ ok(`CS-C1 M1 pass: the migration has its own stamp, later than every one before 
 for (const d of all.filter((x) => x < NEW)) psql(DEMO, ["-f", join(MIG, d, "migration.sql")]);
 const W0 = randomUUID();
 sql(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, client_actor_id, created_by, case_number) values ('${randomUUID()}', '${W0}', '${randomUUID()}', 'user-P', 'user-O', 'C-2026-00001'), ('${randomUUID()}', '${W0}', '${randomUUID()}', 'user-P', 'user-O', 'C-2026-00002')`, DEMO);
-for (const d of all.filter((x) => x >= NEW)) psql(DEMO, ["-f", join(MIG, d, "migration.sql")]);
+for (const d of all.filter((x) => x >= NEW)) { if (d.startsWith(CSW1_PART2)) sql(SAMPLE_FIRMS_SQL, DEMO); psql(DEMO, ["-f", join(MIG, d, "migration.sql")]); }   // CS-W1 part 2 needs the cases' firm
 ok("CS-C1 M2 pass: on a copy with existing (OPEN) cases the migration applies; they stay OPEN with no closing fields",
   sql(`select count(*) from runtime_case where status = 'OPEN' and closed_at is null and close_outcome is null`, DEMO) === "2");
 ok("CS-C1 M2 fail: the migration does not apply twice", (() => { try { psql(DEMO, ["-f", join(MIG, NEW, "migration.sql")]); return false; } catch (e) { return /already exists/.test(String((e as { stderr?: string }).stderr)); } })());
@@ -300,7 +301,7 @@ try {
   ok("CS-C1 DW7 fail: DELETE and TRUNCATE on case_decision are refused by the database", refused(`delete from case_decision where case_id = '${c1.id}'`, /case_decision: delete is refused/) && refused(`truncate case_decision`, /case_decision: truncate is refused/) && rows(c1.id) === "2");
   ok("CS-C1 DW7 fail: a filing with a decision cannot be deleted on its own", refused(`delete from filing where id = '${c1.filings[0]}'`, /foreign key|case_decision_filing_id_fkey/) && rows(c1.id) === "2");
   ok("CS-C1 DW7 fail: the database refuses a decision naming another firm, another case's filing, or a filing on a withdrawal",
-    refused(`insert into case_decision (id, firm_id, case_id, filing_id, kind, outcome, decided_on, recorded_by) values (gen_random_uuid(), '${FB}', '${c1.id}', '${c1.filings[0]}', 'DECISION', 'APPROVED', current_date, 'x')`, /is not the firm of case/)
+    refused(`insert into case_decision (id, firm_id, case_id, filing_id, kind, outcome, decided_on, recorded_by) values (gen_random_uuid(), '${FB}', '${c1.id}', '${c1.filings[0]}', 'DECISION', 'APPROVED', current_date, 'x')`, /is not the firm of case|case_firm_fill: a case_decision row's firm must be its runtime_case row's firm/)   // CS-W2 cases 3b: the fill refuses first
     && refused(`insert into case_decision (id, firm_id, case_id, filing_id, kind, outcome, decided_on, recorded_by) values (gen_random_uuid(), '${FA}', '${c1.id}', '${hc.filings[0]}', 'DECISION', 'APPROVED', current_date, 'x')`, /is not a filing of case/)
     && refused(`insert into case_decision (id, firm_id, case_id, filing_id, kind, outcome, decided_on, recorded_by) values (gen_random_uuid(), '${FA}', '${c1.id}', '${c1.filings[0]}', 'WITHDRAWAL', 'WITHDRAWN', current_date, 'x')`, /case_decision_kind_check/));
   ok("CS-C1 DW7 fail (break m6): the database refuses a decision on a filing not recorded as submitted",
