@@ -120,3 +120,69 @@ Read: only `git diff e02df51478 aa3cdaf302` (walks-stripe.yml, j_91.ts, the reco
   * The push guard question still stands: this verdict applies only if the pushed head is aa3cdaf302e9d030d176353f78c174caaa94fe98.
 
 Reviewer: Approve aa3cdaf302e9d030d176353f78c174caaa94fe98
+
+---
+
+# Round 3 (diff only; Lead 13's re-review after Copilot's 4 findings): 5a481021129a0feeeeda147d69240b432fc5366c..66cd5c7cd255ede00bd4e352d225b61de4b96352
+
+**0 Important, 0 Nit, 0 Pre-existing** (new in this diff).
+
+Read: only `git diff 5a481021 66cd5c7c` (walks-stripe.yml, j_91.ts, the records file pr-comments-3636.md). Also read,
+to judge the diff: record.ts's exit and SIGTERM handling, and tsx's `dist/preflight.cjs`.
+
+1. **Copilot 1: the key's whole shape is checked. Fixed.** `walks-stripe.yml` uses
+   `if ! [[ "$K" =~ ^sk_test_[A-Za-z0-9]{8,255}$ ]]`. I ran the same test under `bash -e`, which is what GitHub's
+   default shell runs:
+   * Refused: a value with a newline and `EVIL=1` after it, a trailing space, `sk_live_`, `rk_test_`, `$`, too short,
+     and empty.
+   * Accepted: a well-formed `sk_test_` value.
+   * The script went on running after each refusal. A failed `[[ ]]` inside an `if` condition does not trip `-e`.
+
+   Bash's `=~` uses POSIX extended regular expressions with no newline mode, so `$` matches only at the true end of
+   the string. The unquoted pattern is read as a regular expression, as intended.
+2. **Copilot 2: no `GITHUB_ENV`. Fixed.**
+   * The key is in the walk step's own `env:` only.
+   * The `whsec_` value is made and masked inside that same step, and exported with `J91_KEYED=1` only to `walk.mjs`
+     and its children (the copy and j_91).
+   * The log copy, the upload and the summary steps hold neither value. I checked that no later step names either
+     variable or reads `GITHUB_ENV`.
+   * The refusals still happen before any call. write-token.py still passes with W6 untouched: 19 workflows,
+     0 findings.
+3. **Copilot 3: the push paths cover what j_91 runs. Fixed.**
+   * Every listed path exists at 66cd5c7 (I checked each with `git cat-file -e`), so none silently never matches.
+   * They cover the relative imports of j_91, the relay, record.ts (`video-size.ts`, `launch-options.cjs`) and
+     stripe.ts (`ports/audit.ts`, `ports/billing.ts`).
+   * They also cover `isolated.sh`, the webhook's wiring, `platform.prisma`, and `package.json` with its lockfile (the
+     Stripe library's version).
+   * This also settles round-1 Nit 5.
+4. **Copilot 4: clean-up on a signal. Fixed, and it works with record.ts and tsx.**
+   * **Which handlers go.** Only the listeners that `process.listeners()` shows are removed, which is record.ts's
+     SIGTERM handler. tsx's preflight puts its own relay handler first and hides it from `listeners()`, so it stays.
+   * **What that hidden handler does.** It forwards the signal to tsx's parent process, and calls
+     `process.exit(128+n)` only when `listenerCount` is 0. j_91's `once` listener is still attached when that check
+     runs, so the hidden handler does not exit and tsx's parent waits.
+   * **Order of events on a signal.**
+     1. j_91 prints a `FAIL  R1.91: stopped by …` line, so the walk counts a FAIL, never a pass.
+     2. j_91 runs the clean-up once: it stops a running set-up child, stops the relay, cancels the subscription and
+        deletes the customer.
+     3. The clean-up is bounded to 60 s, inside walk.mjs's 120 s gap between TERM and KILL.
+     4. j_91 calls `process.exit(143/130)`. That is record.ts's patched exit, so `leave` → `finish` saves the
+        recording before the real exit.
+   * **A second signal.** It finds no j_91 listener, so tsx's handler calls exit. record.ts's "first exit wins" makes
+     that call do nothing.
+   * **The set-up script.** It now runs through an async `spawn` with a 180 s limit, which keeps the event loop free.
+     The normal path calls the same `cleanUp()` from `finally`.
+   * **The unkeyed and W1 paths.** No handlers are installed there, so they behave exactly as before.
+* **Checks at 66cd5c7:**
+  * actionlint (`-shellcheck=`) on walks-stripe.yml: exit 0.
+  * write-token.py: 0 findings.
+  * j_91 with no key: HELD, exit 0.
+  * j_91 with `J91_KEYED=1` and no key: W1 FAIL, exit 1.
+  * Not run here: the SIGTERM-at-W3 trial (it needs a key and Stripe's network). The builder's run is taken as
+    reported.
+* **Still open from earlier rounds, none blocking:**
+  * Round-1 Nits 3 (W1's wording, still at `j_91.ts:49`) and 4 (the concurrency comment) are untouched; both are
+    outside this diff.
+  * Whether main goes red on a j_91 failure is with the tech lead.
+
+Reviewer: Approve 66cd5c7cd255ede00bd4e352d225b61de4b96352
