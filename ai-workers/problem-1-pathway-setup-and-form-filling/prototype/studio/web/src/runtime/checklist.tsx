@@ -19,12 +19,15 @@ import { DocumentFlagsDialog } from "@/pages/case/document-flags/panel"; // CS-D
 import { DocumentReads } from "./document-reads";
 import { DocumentPreview } from "./document-preview"; // CS-D5 part 2
 import { OtherDocuments, type CaseKind, type OtherDocument } from "./other-documents"; // CS-D1u
+import { resumableUpload, sessionEnded, type ResumableUploadHandle, type UploadState } from "@/lib/resumable-upload"; // CS-D1 part 3
+import { endSession, staffToken, useStaffToken } from "@/modules/platform/session";
+import { SignInCard } from "@/modules/platform/frame";
 
 /** What the panel reads of a line as the API answers it (api/src/case-checklist.ts StoredLine, from the engine's PersonLine
  *  in engine/runtime/case-checklist.ts). Declared here, not imported: the engine file reads Node modules the web build has not. */
 type Missing = { key: string; question: string; answered: boolean; on: "case" | "person"; subject: string | null };
 export type ChecklistLine = { id: string; label: string; lineage: string; reason: string; required: boolean; waivable?: boolean; never_waivable?: boolean; never_if?: string[]; who_words: string; quote: string | null; missing: Missing[];
-  state: LineState; state_words: string; state_reason: string | null; state_by: string | null; state_at: string | null; version: number; documents: StoredDocument[]; kept: boolean;
+  state: LineState; state_words: string; state_reason: string | null; state_by: string | null; state_at: string | null; version: number; documents: (StoredDocument & { scan?: string; scan_words?: string })[]; kept: boolean;
   /** C6.15: the substitute set the line uses (any one of / all of), and whether the person's files meet it. */
   set?: { name: string; mode: "any_one" | "all_together"; words: string; members: { key: string; name: string; standard: boolean; when_staff: string | null }[] } | null;
   set_status?: { met: boolean; words: string } | null;
@@ -144,6 +147,15 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
   const [preview, setPreview] = React.useState<StoredDocument | null>(null);   // CS-D5 part 2: the file being previewed
   const file = React.useRef<HTMLInputElement>(null);
   const member = React.useRef<string | null>(null); // C6.15: which member of the line's set the chosen file is
+  // CS-D1 part 3 (R1.64): the file goes up on the platform's upload rail (door STAFF, the line in its metadata): a dropped
+  // connection pauses and resumes from the server's offset in CS-D2's words; a refusal is the server's own words. The rail
+  // takes the firm staff sign-in, so with none it shows on the line first.
+  const token = useStaffToken();
+  const [up, setUp] = React.useState<UploadState | null>(null);
+  const [asked, setAsked] = React.useState(false);
+  const handle = React.useRef<ResumableUploadHandle | null>(null);
+  React.useEffect(() => () => handle.current?.abort(), []);
+  const uploading = up?.phase === "uploading" || up?.phase === "paused" || up?.phase === "resumed";
   // Review and break M1 (WCAG 2.4.3): after every action and when a dialog closes, focus goes back to this line's ⋯ button,
   // which stays focusable while its request runs (aria-busy, not disabled), so the next Tab continues from the line.
   const trigger = React.useRef<HTMLButtonElement>(null);
@@ -158,7 +170,31 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
     finally { setBusy(false); back(); }
   };
   const request = () => run(() => api(`/runtime/checklist-lines/${l.id}/request`, { method: "POST", json: { version: l.version } }));
-  const upload = (f: File) => run(() => { const fd = new FormData(); fd.append("version", String(l.version)); if (member.current) fd.append("member", member.current); fd.append("file", f, f.name); return api(`/runtime/checklist-lines/${l.id}/documents`, { method: "POST", body: fd }); });
+  // Copilot on #4841: a 401 or 403 keeps the upload (resumable-upload.ts rule 4): the line asks for the sign-in, and once
+  // signed in the same upload resumes from the server's offset (retry()), never a second upload from byte 0.
+  const [resume, setResume] = React.useState(false);
+  const refusedWith = React.useRef<string | null>(null);   // the token the server refused: resume only with a new one
+  const follow = (answer: Promise<string>) => {
+    answer.then(() => { handle.current = null; return reload(); }, async (e: Error) => {
+      setError(e.message);
+      if (sessionEnded(e)) { refusedWith.current = staffToken(); if (refusedWith.current) endSession("NOT_SIGNED_IN"); setResume(true); signingIn.current = true; setAsked(true); return; }   // as staffApi: the session ends here, the card shows and takes focus
+      handle.current = null; setUp(null);
+      if (/changed after you opened it/.test(e.message)) await reload();
+    }).then(() => { if (!handle.current) back(); });
+  };
+  const upload = (f: File) => {
+    setError(null); setResume(false);
+    handle.current = resumableUpload(f, { door: "STAFF", token: staffToken, meta: { lineId: l.id, version: String(l.version), ...(member.current ? { member: member.current } : {}) }, onState: setUp });
+    follow(handle.current.done);
+  };
+  React.useEffect(() => { if (token && resume && handle.current && token !== refusedWith.current) { setResume(false); setError(null); follow(handle.current.retry()); } }, [token, resume]);
+  // Review I-2 (WCAG 2.4.3): when the sign-in opens, the menu must not hand focus back to ⋯ (the card takes it).
+  const signingIn = React.useRef(false), signInBox = React.useRef<HTMLDivElement>(null);
+  // Review I-3 (round 2): also when the card is already showing and Upload is chosen again (no state change then).
+  const focusCard = () => requestAnimationFrame(() => setTimeout(() => signInBox.current?.querySelector<HTMLElement>("input, button")?.focus(), 0));
+  React.useEffect(() => { if (asked && !token) focusCard(); }, [asked, token]);
+  const choose = (m: string | null) => { member.current = m; if (!staffToken()) { signingIn.current = true; setAsked(true); focusCard(); return; } file.current?.click(); };
+  React.useEffect(() => { if (token && asked) { setAsked(false); back(); } }, [token, asked]);   // signed in: focus back on ⋯, Upload again
   const currents = l.documents.filter((d) => d.current), current = currents[0], earlier = l.documents.length - currents.length;
   const item = "flex cursor-pointer select-none items-center gap-2 rounded px-2 py-1.5 outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[highlighted]:bg-surface";
   const label = `${l.label} for ${p.label}`;
@@ -182,22 +218,26 @@ function LineRow({ caseId, p, people, l, nameOf }: { caseId: string; p: Person; 
           {l.set_status ? <p className={l.set_status.met ? "text-text-muted" : "font-medium"} data-set-status={l.set_status.met ? "met" : "open"}>{l.set_status.words}</p> : null}</div> : null}
         <p className="mt-0.5 text-xs text-text-muted">{current ? <>{currents.length > 1 || current.member ? "Files" : "File"}: <span className="[overflow-wrap:anywhere]">{currents.map((d, i) => <React.Fragment key={d.id}>{i ? ", " : ""}
           {/* CS-D5 part 2 (concept S1): each current file's name opens its preview beside the case. */}
-          <button type="button" className="inline-flex min-h-6 max-w-full items-center text-left text-text-link underline [overflow-wrap:anywhere]" aria-label={`Preview ${d.file_name}`} onClick={() => setPreview(d)} data-preview-open={d.id}>{d.file_name}</button>{d.member ? ` (${d.member.name})` : ""}</React.Fragment>)}</span>{earlier ? ` · ${earlier} earlier` : ""}</> : "No file yet"}{l.state_at ? ` · Last change ${when(l.state_at)}${l.state_by ? ` by ${nameOf(l.state_by)}` : ""}` : ""}</p>
+          <button type="button" className="inline-flex min-h-6 max-w-full items-center text-left text-text-link underline [overflow-wrap:anywhere]" aria-label={`Preview ${d.file_name}`} onClick={() => setPreview(d)} data-preview-open={d.id}>{d.file_name}</button>{d.member ? ` (${d.member.name})` : ""}
+            {/* CS-D1 part 3 (AG-9-55): a file still being checked, or removed by the virus check, says so. */}
+            {d.scan && d.scan !== "CLEAN" ? <span className={d.scan === "QUARANTINED" ? "font-medium text-text-danger" : ""} data-scan={d.scan}> · {d.scan_words}</span> : null}</React.Fragment>)}</span>{earlier ? ` · ${earlier} earlier` : ""}</> : "No file yet"}{l.state_at ? ` · Last change ${when(l.state_at)}${l.state_by ? ` by ${nameOf(l.state_by)}` : ""}` : ""}</p>
         {l.on_file ? <p className="mt-0.5 text-xs font-medium text-text-warn" data-on-file>{l.on_file.words}</p> : null}
         {(l.flag_warnings ?? []).map((w) => <p key={w} className="mt-0.5 text-xs font-medium text-text-warn" data-flag-warning>{w}</p>)}
-        {error ? <p role="alert" className="mt-1 text-xs text-text-danger" data-line-error>{error}</p> : null}</div>
+        {up && up.phase !== "failed" ? <p role="status" className="mt-1 text-xs text-text-muted" data-upload-words={up.phase}>{up.phase === "done" ? "Uploaded" : up.phase === "uploading" ? `Uploading, ${up.words}` : up.words}</p> : null}
+        {error ? <p role="alert" className="mt-1 text-xs text-text-danger" data-line-error>{error}</p> : null}
+        {asked && !token ? <div ref={signInBox} className="mt-2 rounded-lg border border-border p-3" data-line-sign-in><p className="mb-2 text-xs text-text-muted">Uploads take your firm staff sign-in. Once signed in, choose Upload again.</p><SignInCard embedded /></div> : null}</div>
       <div className="flex items-start justify-end">
         <input ref={file} type="file" className="sr-only" tabIndex={-1} aria-hidden accept="application/pdf,image/jpeg,image/png" data-upload-input
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
         <MenuRoot modal={false}>
-          <DropdownMenu.Trigger asChild><Button ref={trigger} size="sm" variant="ghost" aria-label={`Actions for ${label}`} aria-busy={busy || undefined} data-line-menu>
+          <DropdownMenu.Trigger asChild><Button ref={trigger} size="sm" variant="ghost" aria-label={`Actions for ${label}`} aria-busy={busy || uploading || undefined} data-line-menu>
             {/* Review r2: a spinner while the line's request runs, without disabling the button (focus stays on it). */}
-            {busy ? <span className="size-3.5 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent" aria-hidden data-line-busy /> : <MoreHorizontal />}</Button></DropdownMenu.Trigger>
+            {busy || uploading ? <span className="size-3.5 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent" aria-hidden data-line-busy /> : <MoreHorizontal />}</Button></DropdownMenu.Trigger>
           <DropdownMenu.Portal>
-            <DropdownMenu.Content align="end" sideOffset={4} className="z-50 min-w-[220px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
+            <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={(e) => { if (signingIn.current) { signingIn.current = false; e.preventDefault(); } }} className="z-50 min-w-[220px] rounded-lg border border-border bg-surface-raised p-1 text-sm shadow-lg">
               {REQUEST_FROM.includes(l.state) ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => void request()} data-action="request">{l.state === "not_requested" ? "Request" : "Request again"}</DropdownMenu.Item> : null}
-              {UPLOAD_FROM.includes(l.state) && !l.set ? <DropdownMenu.Item className={item} disabled={busy} onSelect={() => { member.current = null; file.current?.click(); }} data-action="upload">Upload a file…</DropdownMenu.Item> : null}
-              {UPLOAD_FROM.includes(l.state) && l.set ? l.set.members.map((m) => <DropdownMenu.Item key={m.key} className={item} disabled={busy} onSelect={() => { member.current = m.key; file.current?.click(); }} data-action="upload" data-member={m.key}>Upload {m.name}…</DropdownMenu.Item>) : null}
+              {UPLOAD_FROM.includes(l.state) && !l.set ? <DropdownMenu.Item className={item} disabled={busy || uploading} onSelect={() => choose(null)} data-action="upload">Upload a file…</DropdownMenu.Item> : null}
+              {UPLOAD_FROM.includes(l.state) && l.set ? l.set.members.map((m) => <DropdownMenu.Item key={m.key} className={item} disabled={busy || uploading} onSelect={() => choose(m.key)} data-action="upload" data-member={m.key}>Upload {m.name}…</DropdownMenu.Item>) : null}
               {NOT_APPLICABLE_FROM.includes(l.state) && !l.never_waivable ? <DropdownMenu.Item className={item} onSelect={() => setNa("not-applicable")} data-action="not-applicable">Not applicable…</DropdownMenu.Item> : null}
               {l.waivable && WAIVE_FROM.includes(l.state) ? <DropdownMenu.Item className={item} onSelect={() => setNa("waive")} data-action="waive">Waive…</DropdownMenu.Item> : null}
               {l.shared ? <DropdownMenu.Item className={item} onSelect={() => setProviders(true)} data-action="providers">Change providers…</DropdownMenu.Item> : null}

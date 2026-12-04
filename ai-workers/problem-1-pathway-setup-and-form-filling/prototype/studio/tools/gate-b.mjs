@@ -253,10 +253,12 @@ export function runPlan(file, text) {
     block += (j > i && !continued ? " ; " : " ") + t;
   }
   block = block.replace(/\\\s*/g, " ");
-  let port = null, db = null; const steps = [];
+  let port = null, db = null; const steps = [], startArgs = [];
   for (const piece of block.split(/\s*(?:&&|;)\s*/).map((x) => x.trim()).filter(Boolean)) {
     const iso = piece.match(/isolated\.sh\s+(\S+)\s+(\d+)\s+(start|stop)/);
-    if (iso) { port ??= iso[2]; db ??= `xr_studio_${iso[1]}`; continue; }
+    // A start setting (KEY=VALUE after "start") goes to the gate's copy, as run-suites does (CS-D1 part 3: PLATFORM_IDENTITY=local
+    // so a pack signs staff in); a live-AI or API key never does (US$0, P-175).
+    if (iso) { port ??= iso[2]; db ??= `xr_studio_${iso[1]}`; if (iso[3] === "start") startArgs.push(...piece.split(/\s+/).filter((x) => /^[A-Z][A-Z0-9_]*=\S*$/.test(x) && !/^[A-Z0-9_]*_LIVE=|^ANTHROPIC_API_KEY=/.test(x))); continue; }
     const tok = piece.split(/\s+/);
     if (!/^(tsx|\.\/node_modules\/\.bin\/tsx|node)$/.test(tok[0])) return { error: `a run step the gate cannot read: "${piece}"` };
     const script = tok.find((x) => /\.(ts|cjs|mjs)$/.test(x) && !x.endsWith("tsconfig.json"));
@@ -272,7 +274,7 @@ export function runPlan(file, text) {
       { cwd: "prototype", tool: "tsx", args: ["studio/tests/runtime/setup_visitor_visa.ts", "PORT", "DB"], script: "studio/tests/runtime/setup_visitor_visa.ts" },
       { cwd: "prototype", tool: "tsx", args: ["studio/acceptance/lib/setup_vv_m3.ts", "PORT", "DB"], script: "studio/acceptance/lib/setup_vv_m3.ts" });
   for (const s of steps) s.args = s.args.map((a) => (a === port || a === "PORT" ? "{PORT}" : a === db || a === "DB" ? "{DB}" : a));
-  return { steps };
+  return { steps, startArgs };
 }
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Did the named steps pass? A step passes on a PASS line labelled "<id>-<step>" or "<id> <step>" and no FAIL line. */
@@ -454,7 +456,7 @@ async function runPack(id, file, wanted, slot) {
   const name = `${process.env.GATE_B_NAME ?? "gateb"}${slot}`, port = String(Number(process.env.GATE_B_PORT ?? 4590) + slot), db = `xr_studio_${name}`, env = cleanEnv(), t0 = Date.now();
   if (port === "4400") return { log: [], why: `${file}: port 4400 is the demo; the gate never runs there`, infra: true };
   const onSix = load !== null, demo = load === "checkpoint" ? "Load the configured checkpoint" : "Reset to the six";
-  const iso = (what) => sh("zsh", [join(S, "tools/isolated.sh"), name, port, what], { cwd: S, env }, 300_000);
+  const iso = (what) => sh("zsh", [join(S, "tools/isolated.sh"), name, port, what, ...(what === "start" ? plan.startArgs ?? [] : [])], { cwd: S, env }, 300_000);
   const up = await iso("start"), tUp = Date.now();
   try {
     if (up.status !== 0) return { log, why: `${file}: isolated copy ${name} did not start (exit ${up.status}): ${up.out.trim().split("\n").slice(-2).join(" ")}`, infra: true };
