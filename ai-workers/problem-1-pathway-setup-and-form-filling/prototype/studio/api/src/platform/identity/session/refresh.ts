@@ -11,8 +11,8 @@
 //     SIGN_IN_AGAIN and the cookie cleared, when last_used is more than STAFF_REMEMBERED_IDLE_DAYS old, when the session was
 //     ended since (platform_session_revocation at or after its sign-in time: a sign-in elsewhere, AG-1-55; a password change
 //     or second-step reset, AG-1-67; sign-out, sign-out everywhere; deactivation, AG-1-41), when the person is not active,
-//     when the firm is locked or closed, or when the provider refuses the refresh token. Without the header: 401 and nothing
-//     issued, the cookie kept (a cross-site request cannot sign anyone out).
+//     when the firm is locked or closed, or when the provider refuses the refresh token. Without the header: 401 REFRESH_HEADER_MISSING and
+//     nothing issued, the cookie kept (a cross-site request cannot sign anyone out).
 //   * A refresh keeps the session's sign-in time (the stand-in issues it again; Cognito keeps auth_time on a refreshed token,
 //     checked here: a token with another subject or sign-in time is refused), so it never moves last_sign_in_at, never
 //     counts as a sign-in for the one-session rule, and writes no sign-in line.
@@ -89,7 +89,8 @@ export class StaffRefresh {
 
   /** POST /api/platform/session/refresh. */
   async refresh(req: CookieReq, res: CookieRes | undefined) {
-    if (!header(req, "x-requested-with")) return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "SIGN_IN_AGAIN" });   // the cookie is kept
+    // The cookie is kept, and the code is its own (review nit): a page that forgets the header is not told the person signed out.
+    if (!header(req, "x-requested-with")) return problem(401, "Header missing", "This request needs the X-Requested-With header. Nothing was issued.", { code: "REFRESH_HEADER_MISSING" });
     const again = (): never => { clearCookie(res); return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "SIGN_IN_AGAIN" }); };
     const raw = cookieOf(req), via = this.via, now = this.clock.now();
     if (!raw || !this.box || !via) return again();

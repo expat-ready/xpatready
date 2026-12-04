@@ -227,7 +227,7 @@ try {
     // ---------------------------------------------------- DW5: cross-site, another purpose, tampered
     const X = person(`csrf-${tag}`), cx = cookieIn(await A.signIn(X))!.value;
     const noHeader = await refresh(cx, false);
-    ok(`PF-4br DW5 fail (${tag}): without X-Requested-With → 401 and nothing issued (no token, no Set-Cookie: the cookie is kept)`, noHeader.status === 401 && !noHeader.body.token && noHeader.cookies.length === 0, [noHeader.status, noHeader.cookies]);
+    ok(`PF-4br DW5 fail (${tag}): without X-Requested-With → 401 REFRESH_HEADER_MISSING and nothing issued (no token, no Set-Cookie: the cookie is kept)`, noHeader.status === 401 && noHeader.body.code === "REFRESH_HEADER_MISSING" && !noHeader.body.token && noHeader.cookies.length === 0, [noHeader.status, noHeader.cookies]);
     const withHeader = await refresh(cx);
     ok(`PF-4br DW5 pass (${tag}): the same cookie with the header → 200`, withHeader.status === 200 && !!withHeader.body.token, withHeader.body);
     const plain = box.open({ firmId: NIL, purpose: "staff-refresh" }, cookieIn(withHeader)!.value);
@@ -265,6 +265,17 @@ try {
       const RV = person("cog-revoked"), crv = cookieIn(await A.signIn(RV))!.value;
       for (const [k, v] of A.fake.refreshTokens) if (v.email === RV.email) A.fake.refreshTokens.delete(k);
       const cogRefused = await refresh(crv);
+      // Review r1 I1: a refreshed token for another sign-in time, or another person, is refused, and records no sign-in.
+      for (const [what, odd] of [["a later auth_time (a new sign-in)", { laterBy: 60 }], ["another person's sub", { sub: "6f1d7f0e-0000-4000-8000-00000000abcd" }]] as const) {
+        const OD = person("odd"), co = cookieIn(await A.signIn(OD))!.value;
+        clock.t += HOUR;
+        const lastAt = lastSignIn(OD.id), lines = signInLines(OD.id), revs = sql(`select count(*) from platform_session_revocation where staff_id = '${OD.id}'`);
+        A.fake.oddNextRefresh(odd);
+        const r = await refresh(co);
+        ok(`PF-4br DW2 fail (Cognito, review I1): a refreshed token with ${what} → 401 SIGN_IN_AGAIN, cookie cleared, and last_sign_in_at, the sign-in lines and the revocations unchanged`,
+          r.status === 401 && r.body.code === "SIGN_IN_AGAIN" && !r.body.token && cookieIn(r)?.value === "" && lastSignIn(OD.id) === lastAt && signInLines(OD.id) === lines && sql(`select count(*) from platform_session_revocation where staff_id = '${OD.id}'`) === revs, [r.status, r.body, lastAt, lastSignIn(OD.id)]);
+        ok(`PF-4br DW2 pass (Cognito, review I1): after that refusal the person signs in again and the refresh works`, (await refresh(cookieIn(await A.signIn(OD))!.value)).status === 200);
+      }
       ok("PF-4br DW4 fail (Cognito): a refresh token Cognito refuses (NotAuthorizedException) → 401 SIGN_IN_AGAIN, cookie cleared", cogRefused.status === 401 && cogRefused.body.code === "SIGN_IN_AGAIN" && cookieIn(cogRefused)?.value === "", cogRefused.body);
     } else {
       ok("PF-4br DW6 pass (local): the stand-in calls no provider at sign-out (its sign-out-everywhere list unchanged)", !(localAdmin as unknown as { signedOut: string[] }).signedOut.includes(Z.id));

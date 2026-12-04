@@ -97,7 +97,7 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
   const live = (id: unknown, kind: Session["kind"]) => { const s = typeof id === "string" ? sessions.get(id) : undefined; return s && s.kind === kind && s.until > now() ? s : null; };
   const ended = () => error(400, "NotAuthorizedException", "Invalid session for the user, session is expired.");
   const refreshTokens = new Map<string, { email: string; auth: number }>();   // PF-4br: refresh token → person and sign-in time
-  let rotating = false;
+  let rotating = false, oddRefresh: { laterBy?: number; sub?: string } | null = null;   // PF-4br review: the next refresh answers another sign-in time or person
   const newRefresh = (u: User, auth: number) => { const r = `refresh.${randomBytes(48).toString("base64url")}`; refreshTokens.set(r, { email: u.email, auth }); return r; };
   const tokens = (u: User) => { const auth = Math.floor(now() / 1000); return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(u, auth), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: newRefresh(u, auth), IdToken: `id.${randomBytes(48).toString("base64url")}` } }); };
   const codeOk = (u: User, secret: Buffer, code: unknown) => {
@@ -120,7 +120,9 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
           const given = String(body.AuthParameters?.REFRESH_TOKEN ?? ""), k = refreshTokens.get(given), u = k && users.get(k.email);
           if (!k || !u || !u.enabled) return error(400, "NotAuthorizedException", "Invalid Refresh Token");
           if (rotating) refreshTokens.delete(given);
-          return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(u, k.auth), ExpiresIn: 3600, TokenType: "Bearer", IdToken: `id.${randomBytes(48).toString("base64url")}`, ...(rotating ? { RefreshToken: newRefresh(u, k.auth) } : {}) } });
+          const odd = oddRefresh; oddRefresh = null;
+          const as = odd?.sub ? { ...u, sub: odd.sub } : u;
+          return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(as, k.auth + (odd?.laterBy ?? 0)), ExpiresIn: 3600, TokenType: "Bearer", IdToken: `id.${randomBytes(48).toString("base64url")}`, ...(rotating ? { RefreshToken: newRefresh(u, k.auth) } : {}) } });
         }
         if (body.AuthFlow !== "ADMIN_USER_PASSWORD_AUTH") return error(400, "InvalidParameterException", "Auth flow not enabled for this client");
         const u = users.get(String(body.AuthParameters?.USERNAME ?? "").toLowerCase());
@@ -187,6 +189,8 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     seen, users, sessions, jwks, refreshTokens,
     /** PF-4br: refresh token rotation on (each refresh answers a new RefreshToken and ends the old one). */
     rotate(on = true) { rotating = on; },
+    /** PF-4br review: the next REFRESH_TOKEN_AUTH answers a token with auth_time `laterBy` seconds later, or another `sub`. */
+    oddNextRefresh(o: { laterBy?: number; sub?: string }) { oddRefresh = o; },
     requestHandler: { async handle(req: HttpRequest, o?: { abortSignal?: AbortSignal }) {
       if (hang > 0) { hang--; const signal = o?.abortSignal; seen.push({ op: "(hung)", body: {}, headers: {}, raw: "" });
         await new Promise<never>((_, no) => { const stop = () => no(Object.assign(new Error("Request aborted"), { name: "AbortError" })); if (signal?.aborted) stop(); else signal?.addEventListener("abort", stop); setTimeout(stop, 30_000); }); }

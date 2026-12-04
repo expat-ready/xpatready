@@ -45,7 +45,7 @@ export const SIGN_IN_BOX = Symbol("SIGN_IN_BOX");
 export type Person = { staffId: string; firmId: string; firmKey: string; active: boolean; locked: boolean };
 export type Step = "code" | "set-up";
 export type PasswordAnswer = { ok: true; step: Step; session: string; username: string; key?: string } | { ok: false; why?: "challenge" };
-export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn?: number; refreshToken?: string } | { ok: false; why: "code" | "old-code" | "expired" };   // refreshToken: Cognito's (PF-4br)   // old-code: a code already used, or from an earlier window (QA-833)
+export type CodeAnswer = { ok: true; username: string; token?: string; expiresIn?: number; refreshToken?: string } | { ok: false; why: "code" | "old-code" | "expired" };   // refreshToken: Cognito's (PF-4br); old-code: a code already used, or from an earlier window (QA-833)
 
 /** The provider's side of sign-in. Cognito (part 2b): AdminInitiateAuth (ADMIN_USER_PASSWORD_AUTH), then
  *  AdminRespondToAuthChallenge (SOFTWARE_TOKEN_MFA, or MFA_SETUP after AssociateSoftwareToken). */
