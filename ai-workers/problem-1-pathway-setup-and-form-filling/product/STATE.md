@@ -30,6 +30,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
+🧭 **Lead 16 check 13:1x IST 4 Dec:** Works 76/110 (P-909 target 78-80 end of today). #3686 dequeued by Lead 16 (its DW9 caused 4 of the 6 failed batches; lane cherry-picks 5e21b8c9bc, then #4907 closes). C6.4 is not a flaky test: #4841 causes it (red in both of its batches); its lane was told on the PR, and the founder's hand merge waits for that. No 13:00 tools PR: the four suites named for quarantine did not fail in today's batches (notes: lead16-2026-12-04-1245-batch-failures.md). #4880 is in the queue at d395e3dc90 (all green). #4815: the desk was asked to mark it ready. Switch still held: delete the Lead check when the desk says he switches. Owed: a standby (at his next typed turn), nightly restore-drill red (run 47197678842), cycle-plan.json for 4 Dec, 11 stale PRs, lanes for R1.3 R1.34 R1.36 R1.58 R1.60.
 🤝 **Lead 15 → Lead 16, 4 Dec 12:3x IST (P-446): read `history/STATE-2026-12-04-1235-lead15-to-lead16.md` first.**
 🔁🔴 **Switch 4 Dec ~11:30 IST (Lead 15): read `history/STATE-2026-12-04-1015-lead15-switch-handover.md` and `design/plan-even-108-2026-12-04.md` first (P-909: 18 chain lanes on the new account, desk starts them; pipeline tools PR in the 13:00-14:00 window).**
 Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owed, Lead 4→5 and 3→next hand-overs, Lead 6 12:2x), the A577 line and the Lead 7 PR-opener line (#4751) word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
@@ -54,4 +55,4 @@ Older Start here pointers and the red-row lanes line: `history/STATE-2026-11-24-
 **Never run guard/test suites in the main copy** (7 Nov 09:18 incident): scratch clone only, deleted after.
 
 ## Leads, in order
-New account 2 Dec: … Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, 06:4x-08:3x 4 Dec), Lead 14 (local_b3a08ff7, 08:4x-09:3x 4 Dec), Lead 15 (local_0ef04bad, from 09:3x 4 Dec; standby Lead 16 local_2727d5ad). Earlier list word for word: `history/STATE-2026-12-04-0930-lead14-running.md`.
+New account 2 Dec: … Lead 12 (local_527ceceb, 22:1x 3 Dec-06:4x 4 Dec), Lead 13 (local_803ca5ba, 06:4x-08:3x 4 Dec), Lead 14 (local_b3a08ff7, 08:4x-09:3x 4 Dec), Lead 15 (local_0ef04bad, 09:3x-12:35 4 Dec), Lead 16 (local_2727d5ad, from 12:35 4 Dec; no standby yet). Earlier list word for word: `history/STATE-2026-12-04-0930-lead14-running.md`.
