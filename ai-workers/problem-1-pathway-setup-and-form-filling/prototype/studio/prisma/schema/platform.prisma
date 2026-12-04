@@ -327,6 +327,10 @@ model PlatformStaff {
   platSavedViewsOwned     PlatSavedView[]   @relation("PlatSavedViewOwner") // (personal views)
   platSavedViewsMade      PlatSavedView[]   @relation("PlatSavedViewCreatedBy") // (who made it)
 
+  // back-relation slot: calendar (FO-3s)
+  foCalendarConnection FoCalendarConnection? // front-office-calendar.prisma (FO-3s1: the person's own calendar)
+  foCalendarEvents     FoCalendarEvent[]     @relation("FoCalendarEventHost") // (events written as host)
+
   @@unique([firmId, email])
   /// The target of the (firm_id, staff_id) keys below: a row of firm A can never point at firm B's staff (break B-2).
   @@unique([firmId, id])

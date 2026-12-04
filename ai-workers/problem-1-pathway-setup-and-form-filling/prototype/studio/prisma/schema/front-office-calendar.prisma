@@ -1,0 +1,88 @@
+// front-office-calendar.prisma — calendar connections and the events written to them (FO-3s1). Owner: Lead B (front office).
+// One file per area (DB-SPLIT, P-600): its only lines elsewhere are the back-relations under the "calendar (FO-3s)" slot
+// lines on PlatformStaff (platform.prisma) and FoBooking (front-office-booking.prisma).
+//
+// AG-4-40, AG-4-41, AG-4-42, AG-4-43, AG-4-56, AG-16-16, AG-16-18, AG04-D12. A person connects their own Google or
+// Microsoft calendar (one connection per person); their busy times block slots and each booking is written there. Rules
+// Prisma cannot say are in the migration <stamp>_shared__fo3s1_calendar: the token is a SecretBoxPort sealed value only,
+// the shape checks, and PF-12's wall on both tables. No row is seeded.
+
+/// Whose calendar service a connection is with (AG-4-40).
+enum FoCalendarProvider {
+  GOOGLE
+  MICROSOFT
+}
+
+/// A connection's last known health (AG-4-43): DEGRADED = the provider did not answer in time (bookings unchanged),
+/// FAILED = the provider refused the token (revoked or expired); the person reconnects.
+enum FoCalendarStatus {
+  CONNECTED
+  DEGRADED
+  FAILED
+}
+
+/// Where writing one booking's event stands (AG-4-41): PENDING until the provider confirms, WRITTEN with its id, FAILED
+/// after the last attempt.
+enum FoCalendarEventState {
+  PENDING
+  WRITTEN
+  FAILED
+}
+
+/// A person's own calendar connection (AG-4-40, AG-4-42): one per person, the token sealed by SecretBoxPort (PF-24).
+model FoCalendarConnection {
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId            String             @map("firm_id") @db.Uuid
+  staffId           String             @map("staff_id") @db.Uuid
+  provider          FoCalendarProvider
+  /// The provider's tokens as ONE SecretBoxPort sealed value (ports/secret-box.ts SealedSecret; owner: firm, person,
+  /// purpose "calendar"), never plain: the migration's CHECK admits only `sb1.v<n>.…` or `fake1.v<n>.…`. Never logged.
+  tokenCredential   String             @map("token_credential")
+  /// The scopes the provider granted (AG-16-16: the least ones).
+  grantedScopes     String[]           @default([]) @map("granted_scopes")
+  /// The calendars whose busy times block slots (the person's ticks, AG-4-42).
+  busyCalendarIds   String[]           @default([]) @map("busy_calendar_ids")
+  /// The calendar each booking is written to; null until the person picks one.
+  bookingCalendarId String?            @map("booking_calendar_id")
+  status            FoCalendarStatus   @default(CONNECTED)
+  lastCheckedAt     DateTime?          @map("last_checked_at") @db.Timestamptz
+  /// When the person was told the connection broke (AG-4-43: once per break).
+  brokenNotifiedAt  DateTime?          @map("broken_notified_at") @db.Timestamptz
+  connectedAt       DateTime           @default(now()) @map("connected_at") @db.Timestamptz
+  updatedAt         DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  staff  PlatformStaff     @relation(fields: [firmId, staffId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  events FoCalendarEvent[]
+
+  /// One connection per person (AG-4-40).
+  @@unique([firmId, staffId])
+  /// The target of fo_calendar_event's (firm_id, connection_id, host_staff_id) key: an event goes to its host's own calendar.
+  @@unique([firmId, id, staffId])
+  @@map("fo_calendar_connection")
+}
+
+/// One booking's event in one host's calendar (AG-4-41): the provider's id and the SEQUENCE last written.
+model FoCalendarEvent {
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId          String               @map("firm_id") @db.Uuid
+  bookingId       String               @map("booking_id") @db.Uuid
+  hostStaffId     String               @map("host_staff_id") @db.Uuid
+  connectionId    String               @map("connection_id") @db.Uuid
+  /// The provider's event id; set once WRITTEN.
+  externalEventId String?              @map("external_event_id")
+  /// The booking's SEQUENCE last written to the provider (AG-4-32).
+  sequence        Int                  @default(0)
+  state           FoCalendarEventState @default(PENDING)
+  attempts        Int                  @default(0)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  booking    FoBooking            @relation(fields: [firmId, bookingId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  host       PlatformStaff        @relation("FoCalendarEventHost", fields: [firmId, hostStaffId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
+  connection FoCalendarConnection @relation(fields: [firmId, connectionId, hostStaffId], references: [firmId, id, staffId], onDelete: Restrict, onUpdate: Restrict)
+
+  /// One event per booking and host.
+  @@unique([bookingId, hostStaffId])
+  @@index([firmId, connectionId])
+  @@map("fo_calendar_event")
+}

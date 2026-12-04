@@ -38,7 +38,8 @@ console.log("== 1. the registry: every credential-shaped String column is a regi
   const k = registryFindings({ schemas: [...schemas, model("  apiKey String?")] });
   ok("PF-8s fail: a planted `apiKey String?` column fails, naming the table and column", k.length === 1 && k[0]!.startsWith("planted_thing.apiKey "), k);
   const unregistered = registryFindings({ schemas, stores: [] });
-  ok("PF-8s fail: with msg_mailbox.credential taken out of the registry, the guard names it", unregistered.length === 1 && unregistered[0]!.startsWith("msg_mailbox.credential "), unregistered);
+  // FO-3s1: one finding per registered store (each new store adds one line to STORES), msg_mailbox's among them.
+  ok("PF-8s fail: with msg_mailbox.credential taken out of the registry, the guard names it", unregistered.length === STORES.length && unregistered.some((f) => f.startsWith("msg_mailbox.credential ")) && STORES.every((s) => unregistered.some((f) => f.startsWith(`${s.table}.${s.column} `))), unregistered);
   const ghost = registryFindings({ schemas, stores: [...STORES, { table: "msg_mailbox", column: "nothing_here", id: "id", row: "planted" }] });
   ok("PF-8s fail: a registered column that is not in the schema fails", ghost.some((f) => f.startsWith("msg_mailbox.nothing_here is in STORES but no such")), ghost);
   const hashes = registryFindings({ schemas: [...schemas, model("  tokenHash String\n  linkTokenSha256 String\n  publicToken String\n  secretHash String?")] });
@@ -145,7 +146,7 @@ try {
   c = await reader(BLIND);
   const blind = await sealedStoreReport(c); await c.end();
   const bv = sealedStoreVerdict(blind, { production: false, ring: [1, 2] });
-  ok("PF-8s fail: a reader that forced row-level security hides rows from is reported blind, and the verdict fails (never a silent 0)", blind.stores.every((s) => "blind" in s) && bv.length === 1 && bv[0]!.startsWith("FAIL: msg_mailbox.credential could not be counted"), { blind, bv });
+  ok("PF-8s fail: a reader that forced row-level security hides rows from is reported blind, and the verdict fails (never a silent 0)", blind.stores.every((s) => "blind" in s) && bv.length === STORES.length && bv.every((l) => l.startsWith("FAIL: ")) && bv.some((l) => l.startsWith("FAIL: msg_mailbox.credential could not be counted")), { blind, bv });
   ok("PF-8s pass: the report wrote nothing (its transaction is read-only and rolled back)", sql(`select count(*) from msg_mailbox`) === "2");
   // an unsealed value can only be planted past the CHECK (the guard of section 1 is what keeps it there)
   sql(`alter table msg_mailbox drop constraint msg_mailbox_credential_check`);

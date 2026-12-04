@@ -227,6 +227,9 @@ model FoBooking {
   consultRecord FoConsultRecord?
   video         FoBookingVideo? // FO-3v part 1: front-office-video.prisma (the booking's meeting link)
 
+  // back-relation slot: calendar (FO-3s)
+  calendarEvents FoCalendarEvent[] // front-office-calendar.prisma (FO-3s1: the booking's event in each host's calendar)
+
   /// The target of fo_booking_token's (firm_id, booking_id) key.
   @@unique([firmId, id])
   @@index([firmId, staffId, startsAt])
