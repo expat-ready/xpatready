@@ -26,6 +26,8 @@ Title: records: R1.113 — PF-113 part 2 concept (maintenance mode screens) and 
 
 **Approved:** Lead 12, 4 Dec, on head 51ccefc1d (PR comment); the agreement is in `challenge.md` → "Agreement".
 
+**Question for the tech lead: apply the Touch-list addition yourself.** Lead 12 asked the lane to add four files to PF-113's Touch list in `BACKLOG.md`, but the stop check (P-314, P-521, P-387) refuses a builder copy changing `BACKLOG.md`; the edit was made and reverted in this PR. Proposed text, appended to the row's part 2 Touch list: "; added at the concept's approval (Lead 12, #4845, 4 Dec): `api/src/platform/maintenance/state.ts` (names in the read), `api/src/platform/maintenance/routes.ts` (the indicator route), new `web/src/lib/maintenance.ts`, `web/src/main.tsx`". The same list is in `challenge.md` → "Agreement".
+
 **Done when:** the concept and challenge PR is open, the challenger's findings are answered, and the Lead approves the concept here (P-223 (4)). Stop after 3 tries on any step.
 
 Duplicate check: searched BACKLOG*.md (PF-113 part 2, R1.113), open PRs including records PRs (35 open, 3 Dec 21:4x IST: none names PF-113 or maintenance; none touches `web/src/modules/system/frame.tsx`, `routes.tsx`, `web/src/lib/api.ts` or `maintenance`), main's `web/src` (no maintenance code) and qa/BUGS.md; none.
