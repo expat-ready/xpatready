@@ -59,6 +59,16 @@ A="AKIA""ABCDEFGHIJKLMNOP"
 s1 "S1 fail: an all-capitals key with no underscore (an AWS key ID) under the key is refused" "  secret: $A," refused
 s1 "S1 fail: a constant on the line does not hide a real secret after it" "  $K: $C, secret: $V" refused
 
+# S2: a read of a named environment variable is a name, not a value (R1.91's j_91.ts).
+E="process.env.PLATFORM_STRIPE_TEST""_SECRET_KEY"
+s1 "S2 pass: a key read from a named environment variable, then a semicolon" "  const secret = $E;" clean
+s1 "S2 pass: the same with a non-null mark" "  const secret = $E!;" clean
+s1 "S2 pass: the same with an empty default" "  const secret = $E ?? \"\";" clean
+s1 "S2 fail: an environment read does not hide a real secret after it" "  const secret = $E; const token = \"$V\";" refused
+s1 "S2 fail: a mixed-case name is not a bare environment read (not masked), refused" "  secret = process.env.someMixedName1234;" refused
+s1 "S2 fail: a name with no underscore shaped like an AWS key ID is not a bare environment read, refused" "  secret = process.env.$A;" refused
+s1 "S2 fail: a real value with process.env in a string is refused" "  secret: \"process.env.$V\"," refused
+
 # LR-174: any .pem (the org App's private key belongs outside the repository) is refused by path, whatever its contents
 # (here plain text, so only the path rule can refuse it); a .md beside it is admitted.
 printf 'not a key, only a name\n' > "$SRC"
