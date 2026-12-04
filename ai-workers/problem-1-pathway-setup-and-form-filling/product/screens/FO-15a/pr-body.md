@@ -98,7 +98,12 @@ What could break: nothing existing. The change is additive and the tables are em
   * `release_id` was a uuid and `content_hash` 64 hex characters. EligibilityPort gives both as strings of 1-200 characters, and its fake uses `sample-release-visit-1` and `sample-hash-visit-1`. So FO-15b, whose Done when is tested on the fake, could not have stored a run.
   * Both are now text, 1-200 characters, and not blank. Test first: the fake's ids failed with `invalid input syntax for type uuid`, then passed.
   * Round 2's two Nits are done in the same commit: the blank check is written with `\u` escapes, and the characters it named are added, with tests.
-  * This is past round 2, so a fresh reviewer reviews the whole head (REVIEW.md §6, `Fresh reviewer: <verdict> <head>`).
+  * This is past round 2, so a fresh reviewer reviewed the whole head (REVIEW.md §6): **`Fresh reviewer: Approve e29c26802cc43ad5d13fd42ad59b2523e7671ed9`**, 0 Important, 2 Nits.
+    * The checks: six suites green on a clean export, drift empty, 34 blank and non-blank values tried as `xr_data`.
+    * Nit 1: a few more invisible characters still count as words (U+061C, U+17B4-17B5, U+180B-180D, U+180F, U+E0100-E01EF).
+    * Nit 2: the "has words" pass cases are all ASCII.
+    * Both Nits are left for a small follow-up, so the approved head does not move again.
+  * The commit after e29c268 adds only the review files (`product/screens/FO-15a/`).
 
 **Deviations, said plainly (never silently):**
 1. **Insert-only also on overrides and reviews.** The row asks for it only on `fo_assessment`. Overrides and reviews are attributed records (AG-3-33 "version-stamped and attributed"), so changing one would rewrite history. A wrong one is answered by a new one.

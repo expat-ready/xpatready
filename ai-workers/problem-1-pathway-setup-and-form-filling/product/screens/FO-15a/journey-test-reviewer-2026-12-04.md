@@ -38,3 +38,15 @@ Data journeys rerun as `xr_data` on a fresh scratch database (:54329), 24 attemp
 * a result over 1 MB and a value over 20,000 bytes are refused.
 
 Suites: `check_fo15a_assessment_schema.ts` 44/0, `check_pf10t_targets.ts` 38/0, `check_pf21d_fo_eraser.ts` 57/0. Drift: empty.
+
+## Fresh reviewer (`e29c2680`, whole head)
+Score: **N/A of 10**. There is no surface to walk.
+
+Data journeys as `xr_data` on a fresh scratch database (:54329), 34 values against the "has words" class written with escapes:
+* every blank form the suite names is refused, as are U+0085, U+FEFF, U+2060-U+2064 and the tag characters;
+* accented, CJK, Hangul, Arabic, Devanagari and emoji text is stored;
+* 4 rarer invisible characters still count as words (review Nit 1).
+
+Suites on a clean export of the head: FO-15a 45/0, FO-9b 88/0, PF-21d 57/0, PF-10t 38/0, FO-1a 124/0, PF-12 110/0. Drift: empty.
+
+Could not test: any user journey (FO-15b and FO-15s come later), and the demo database (:4400 is off limits).
