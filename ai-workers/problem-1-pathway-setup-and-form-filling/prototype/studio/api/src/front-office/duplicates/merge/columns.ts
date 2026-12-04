@@ -34,6 +34,8 @@ export const COLUMNS: Readonly<Record<string, readonly [Treatment, string]>> = {
   "fo_retainer.company_id": ["STAYS", "the agreement names the company it was made with; never re-pointed"],
   "fo_portal_activity_event.person_id": ["STAYS", "insert-only record of what the client did (its trigger refuses changes); the engagement read takes every record merged into the asked one, down the chain"],
   "fo_client_update.person_id": ["STAYS", "insert-only record of a \"Tell the client\" message (its trigger refuses changes); \"last update\" reads every record merged into the asked one, down the chain"],
+  "fo_assessment.person_id": ["STAYS", "insert-only frozen assessment of the person it was run for (FO-15a; its trigger refuses changes); FO-15b's reads take every record merged into the asked one, down the chain"],
+  "fo_assessment_fact.person_id": ["STAYS", "the merged-away record's own answers stay with it (FO-15a; one answer per person, role and key, so moving would collide with the survivor's); FO-15b decides how a read shows them"],
   "fo_signer.person_id": ["STAYS", "signing evidence names who signed"],
   "msg_outbox.subject_id": ["STAYS", "a message record names whom it was sent to"],
   "plat_complaint.subject_id": ["STAYS", "a complaint names whom it was about (kept as received)"],
