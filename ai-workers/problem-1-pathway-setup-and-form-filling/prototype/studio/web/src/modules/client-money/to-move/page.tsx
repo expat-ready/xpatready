@@ -25,7 +25,7 @@ import { askHeading, batchesOf, directionWord, EMPTY_WORDS, lineKey, lineWords, 
 /** FO-7t part 3 refuses a day after its own (UTC) today, so the latest day offered is that one (the firm's-day change is the
  *  Lead's UTC-day write-paths row); the default is the person's own day when it is not later (review I1, as record-payment's
  *  break M2: west of UTC in the evening, the UTC day is already tomorrow). */
-const latestDay = () => new Date().toISOString().slice(0, 10);
+const latestDay = () => new Date().toISOString().slice(0, 10);   // utc-day: the server's latest accepted day is the UTC date (as record-payment.tsx)
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const defaultDay = () => (ymd(new Date()) < latestDay() ? ymd(new Date()) : latestDay());
 type Batch = ReturnType<typeof batchesOf>[number];

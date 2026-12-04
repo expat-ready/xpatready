@@ -262,14 +262,13 @@ try {
       await row.locator("input[type=checkbox]").check(); await p.locator("[data-tomove-date]").fill(today);
       let r = refreshed(); await p.locator("[data-tomove-save]").click(); await r;
       recorded4 = await p.locator('[data-tomove-recorded="CAD"]').first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
-      await p.waitForTimeout(500);
-      recorded4 = recorded4 && (await row.count()) === 0 && batches() === String(Number(nb) + 1);   // exactly one batch (review N2)
+      recorded4 = recorded4 && (await row.waitFor({ state: "detached", timeout: 30_000 }).then(() => true, () => false)) && batches() === String(Number(nb) + 1);   // exactly one batch (review N2)
       await p.locator('[data-tomove-recorded="CAD"] [data-tomove-undo]').first().click(); await p.locator("[data-undo-reason]").fill(`The bank sent the transfer back (Sample ${run})`);
       r = refreshed(); await p.locator("[data-undo-save]").click(); await r;
       undone4 = await row.waitFor({ timeout: 30_000 }).then(() => true, () => false);
       back4 = undone4 && open() === "30000";
       await row.locator("input[type=checkbox]").check(); r = refreshed(); await p.locator("[data-tomove-save]").click(); await r;
-      await p.waitForTimeout(500); again4 = (await row.count()) === 0 && open() === "0";
+      again4 = (await row.waitFor({ state: "detached", timeout: 30_000 }).then(() => true, () => false)) && open() === "0";
     }
     await ctx.close();
   } finally { await screen.close(); }

@@ -124,7 +124,7 @@ const tick = (p: Page, entry: string) => line(p, entry).locator("input[type=chec
 const setDate = (p: Page, d: string) => p.locator("[data-tomove-date]").fill(d);
 const moved = (p: Page) => p.locator("[data-tomove-save]").click();
 const settled = (p: Page) => p.waitForResponse((r) => r.url().includes("/trust/to-move") && r.request().method() === "GET", { timeout: 30_000 }).catch(() => null);
-const serious = async (p: Page, scope = "body") => (await p.waitForTimeout(300), await new AxeBuilder({ page: p }).include(scope).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
+const serious = async (p: Page, scope = "body") => (await p.waitForLoadState("networkidle"), await new AxeBuilder({ page: p }).include(scope).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations
   .filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.nodes[0]?.target}`);
 const sideways = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
 const OUT = /\b(transfer|withdraw|move out|adjust|edit balance)\b/i;
@@ -166,7 +166,7 @@ try {
   await pb.locator("[data-tomove-recorded]").first().waitFor({ timeout: 30_000 });
   const said3 = await pb.locator("[data-tomove-result]").innerText();
   const both = sql(`select count(distinct b.id) || ' ' || string_agg(distinct b.currency::text, ',' order by b.currency::text) from money_move_batch b join money_move_line l on l.batch_id = b.id where l.source_entry_id in ('${LB.entry}', '${LC.entry}')`);
-  await pb.waitForTimeout(500);
+  await line(pb, LB.entry).waitFor({ state: "detached", timeout: 30_000 }); await line(pb, LC.entry).waitFor({ state: "detached", timeout: 30_000 });
   ok("R1.58 FO-7s3b-2 T3 pass: \"I moved these\" over a CAD and a USD line records one batch per currency, the page names both, and both lines leave the list",
     both === "2 CAD,USD" && /CAD 960\.50/.test(said3) && /USD 200\.00/.test(said3) && open(LB.entry) === "0" && open(LC.entry) === "0" && !(await lineShown(pb, LB.entry)) && !(await lineShown(pb, LC.entry)),
     { both, said3: said3.slice(0, 300), b: open(LB.entry), c: open(LC.entry) });
@@ -212,7 +212,7 @@ try {
   const buttons: string[] = [];
   const p7 = await tab(TBILL);
   for (const path of [`/money/invoices/${LB.invoice}`, "/money/trust", `/money/parties/person/${PB}`, "/money/to-move"]) {
-    await p7.goto(`${BASE}${path}`); await p7.locator("main h1").first().waitFor({ timeout: 60_000 }); await p7.waitForTimeout(1500);
+    await p7.goto(`${BASE}${path}`); await p7.locator("main h1").first().waitFor({ timeout: 60_000 }); await p7.waitForLoadState("networkidle");
     buttons.push(...(await p7.locator("main button, main a[role=button]").allInnerTexts()).map((t) => `${path}: ${t.trim()}`));
   }
   const outs = buttons.filter((b) => OUT.test(b)), ways = buttons.filter((b) => /from trust|refund/i.test(b)).map((b) => b.replace(/^[^:]+: /, ""));
@@ -269,14 +269,17 @@ try {
 
   // ---------------------------------------------------------------------------------------------- T13: a line that left and came back (break M1)
   const p13 = await tab(TBILL); await toMove(p13);
-  const refetch = async (p: Page) => { await p.waitForTimeout(2500); const r = settled(p);   /* past the app's 2 s staleTime (lib/api.ts) */ await p.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))); await r; await p.waitForTimeout(300); };   // @tanstack/query-core 5.101.1 focusManager: a refetch on window focus
+  // a re-read on window focus (@tanstack/query-core 5.101.1 focusManager listens to "visibilitychange" on window); the list is
+  // fresh for the app's 2 s staleTime (lib/api.ts), so the event is sent again until the GET goes out
+  const refetch = async (p: Page) => { for (let i = 0; i < 20; i++) { const r = p.waitForResponse((x) => x.url().includes("/trust/to-move") && x.request().method() === "GET", { timeout: 1_000 }).then(() => true, () => false); await p.evaluate(() => window.dispatchEvent(new Event("visibilitychange"))); if (await r) return; } throw new Error("the list was not read again on focus"); };
   await tick(p13, LE.entry);
   const away = await api(TBILL, "POST", `${M}/trust/to-move/batches`, { currency: "CAD", direction: "TRUST_TO_OPERATING", transferDate: today, lines: [{ sourceEntryId: LE.entry, amountMinor: 50000 }] });
   await refetch(p13);
-  const gone13 = (await line(p13, LE.entry).count()) === 0;
+  const gone13 = await line(p13, LE.entry).waitFor({ state: "detached", timeout: 10_000 }).then(() => true, () => false);
   const back = await api(TBILL, "POST", `${M}/trust/to-move/batches/${away.body?.batchId}/undo`, { reason: "The bank sent it back (Sample)" });
   await refetch(p13);
-  const backTicked = await line(p13, LE.entry).locator("input[type=checkbox]").isChecked().catch(() => null);
+  await line(p13, LE.entry).waitFor({ timeout: 10_000 });
+  const backTicked = await line(p13, LE.entry).locator("input[type=checkbox]").isChecked();
   const counter13 = await p13.locator("[data-tomove-form]").innerText();
   ok("R1.58 FO-7s3b-2 T13 fail (break M1): a ticked line moved in another session leaves the list; back after an undo, it is not ticked (\"0 lines ticked\")",
     (away.status === 201 || away.status === 200) && back.status < 300 && gone13 && backTicked === false && /\b0 lines ticked/.test(counter13), { away: away.status, back: back.status, gone13, backTicked });
@@ -289,8 +292,7 @@ try {
   await setDate(p14, today); await moved(p14);
   await p14.locator("[data-tomove-problem]").waitFor({ timeout: 30_000 });
   const said14 = await p14.locator("[data-tomove-problem]").innerText(), asked14 = await p14.locator("[data-tomove-ask]").count();
-  await p14.waitForTimeout(500);
-  const still14 = await line(p14, LF.entry).locator("input[type=checkbox]").isChecked();
+  const still14 = !(await line(p14, LF.entry).locator("input[type=checkbox]:not(:checked)").waitFor({ timeout: 10_000 }).then(() => true, () => false));
   ok("R1.58 FO-7s3b-2 T14 fail (break M2): a line partly moved in another session: \"… changed in another session …\", no \"Move anyway\", nothing more written",
     (part.status === 201 || part.status === 200) && asked14 === 0 && /another session/.test(said14) && movedBatches(LF.entry) === "1" && open(LF.entry) === "30000", { part: part.status, said14, asked14, open: open(LF.entry) });
   ok("R1.58 FO-7s3b-2 T14 fail (round-2 break N3, review N1): the changed line is no longer ticked, so the words \"tick again\" match the page", still14 === false, { still14 });
@@ -344,8 +346,7 @@ try {
   await undoK.waitFor({ timeout: 30_000 }); await undoK.focus(); await pk.keyboard.press("Enter"); await pk.locator("[data-undo-reason]").waitFor({ timeout: 30_000 });
   axeAll.push(...(await serious(pk)).map((v) => `undo panel: ${v}`));
   await pk.keyboard.press("Escape");
-  let backed = false;
-  for (let i = 0; i < 20 && !backed; i++) { await pk.waitForTimeout(100); backed = await undoK.evaluate((el) => el === document.activeElement).catch(() => false); }
+  const backed = await pk.waitForFunction(() => document.activeElement?.hasAttribute("data-tomove-undo") ?? false, null, { timeout: 5_000 }).then(() => true, () => false);
   ok("R1.58 FO-7s3b-2 K pass: Escape closes the Undo panel and focus returns to \"Undo this batch…\"", backed, { backed });
   ok("R1.58 FO-7s3b-2 K: no sideways scroll at 375, 1024 and 1440 px", !wide.length, wide);
   ok("R1.58 FO-7s3b-2 K: axe-core finds 0 serious or critical issues (WCAG 2.2 A/AA), the page and the Undo panel", !axeAll.length, axeAll);
