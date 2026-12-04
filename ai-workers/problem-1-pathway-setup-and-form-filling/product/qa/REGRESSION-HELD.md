@@ -10,4 +10,3 @@ Earlier (qa lane, 4 Nov ~19:15 IST): no pack was held. C11.3 is green on main (2
 
 The hold on the release row (red on the six, run 41867612816) was removed on 5 Nov (qa lane): since #991 (B77) the set runs it on the configured checkpoint, named in `REGRESSION-DATA.md`.
 
-- R1.6 j_6.ts red on main (qa G, 3 Dec ~15:xx IST): walks run 47074353282 job 144141752727 on main fd6df055d, 48 PASS 0 FAIL then the journey crashed at `j_6.ts:238` (waits for My account's `[data-account]` after Accept; the person lands on Home, which Lead 7 ruled right). QA-820, screens lane fixes j_6's wait. Held, not demoted: every step before the crash passes and the product behaves as ruled; lift the hold when a walks run of j_6 on main is green.
