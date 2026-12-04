@@ -1,2 +1,2 @@
-Tests: tests/check_tk6_tasks_browser.ts, tests/check_tk7_record_tasks_browser.ts
-Entry points: `TasksPage` (/tasks), `MyTasksSection` (Home), `TasksCount` (the Tasks menu entry), `TasksPanel` (lead, prospect, client and case pages), `AddTaskDialog` (Add a task, Edit…)
+Tests: tests/check_tk6_tasks_browser.ts, tests/check_tk7_record_tasks_browser.ts, tests/check_tk8_deactivate_handover_browser.ts, tests/journeys/j_75.ts
+Entry points: `TasksPage` (/tasks), `MyTasksSection` (Home), `TasksCount` (the Tasks menu entry), `TasksPanel` (lead, prospect, client and case pages), `AddTaskDialog` (Add a task, Edit…), `DeactivateDialog` (the person panel's Deactivate with the hand-over)
