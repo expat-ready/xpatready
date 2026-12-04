@@ -60,3 +60,43 @@ Journeys walked through the suite's HTTP calls and the database: a consultant ru
 
 Reviewer: Changes 562eacfb2b39a229fe5002560e023c8ead5580d5
 Verdict: Changes on 562eacfb2b39a229fe5002560e023c8ead5580d5
+
+---
+
+# Round 2: diff only (`git diff 562eacfb2b..ecab753db0`, P-277)
+
+0 Important, 0 Nit, 0 Pre-existing (new)
+
+**Reviewer:** the same context as round 1. Head `ecab753db0308ceeeb995b62d81b2a1c7a05a33b`. I read only this diff. Scratch databases on 127.0.0.1:54329; the isolated copy ran on :4487 (never :4400).
+
+## What I ran (on the head commit)
+| Check | Result |
+|---|---|
+| `tests/check_fo15b_assessment_api.ts` | 40 passed, 0 failed |
+| `tests/check_pf21d_fo_eraser.ts` | 57 passed, 0 failed |
+| `tests/check_pf28_inputs.ts` | Offline part: 18 of 19 pass, including DW7 (the allow-list ceiling of 26 and each exception's reason). Sweep part, on an isolated copy at :4487: it failed across unrelated routes (401 everywhere; the sign-in and sign-up probes answered 500), so the copy's sign-in did not work here. That is my environment, not this diff, and I could not judge the sweep's new line. The builder's CI run decides it. |
+
+## Round-1 findings, each checked
+| # | Round 1 | Round 2 |
+|---|---|---|
+| 1 | Important: typed words in audit lines, not counted by erasure | **Fixed (root cause).** `service.ts`: `run` writes `reasonGiven`, `override` writes `reasonGiven`/`noteGiven`, `review` writes `noteGiven`, so no typed words reach any audit line. `eraser.ts:127-130` adds the person's runs, overrides and reviews to `mine`, so their lines are counted as kept. DW14 now goes through the API: no word in `audit_event` before or after erasure, and the request's steps name "activity log lines". |
+| 2 | Important: clearing an answer brings back a merged-away record's answer | **Fixed (root cause).** The clear deletes over `p.chain` (`service.ts`, putFacts). Answers are not insert-only, so the delete is allowed. The new DW12 fail case checks that the merged-away row is gone and that the read shows null. |
+| 3 | Nit: RERUN decided outside the transaction | **Fixed.** `pg_advisory_xact_lock` per firm and person, then "already run" is read again inside the transaction (read committed, so the first run's commit is seen). DW6 fail: two runs at once give one 201 and one 400. |
+| 4 | Nit: the scan started only at `api/public` | **Fixed.** `api/link` and `api/portal` are now starting points too (DW8). |
+| 5 | Nit: 500 vs 100 | **Fixed.** `WON_RESULTS_MAX` = 100, the newest first. The read also runs under a savepoint (`prospects.ts`), like FO-9a's duplicates, so a failure leaves `assessment` absent and is logged; it never stops a win (AG-03 S4, never a gate). DW10 fail: 101 programs give 100 results, and they parse. |
+| 6 | Pre-existing: FO-14's client-update lines outside `mine` | Kept, as REVIEW.md §3 says. A row is recommended (pr-body). |
+
+**The rest of the diff (the breaker's points), checked.** `words()` refuses NUL and other control characters, and a reason made only of invisible marks, with a 400 naming the field before the database's check would give a 500. Audit detail now holds counts, not joined lists. A review on an erased run gives 409, as an override does. Each has a test, and nothing new is wrong in them.
+
+**PF-28 allow-list (26th exception, `POST …/:aid/review missing`):** the reason is sound. AG-3-34 makes the note optional, so `{}` is a valid "mark reviewed", and an unknown field or a wrong type is still refused. The raised ceiling is a by-design exception "awaiting the tech lead", as the earlier entries were. I do not count it as a weakened check; the tech lead accepts it or not.
+
+## For the tech lead (not findings: outside this diff's new code)
+* The pr-body lists "`prospect.won`'s stored payload … now override reasons … not cleared by the front office's eraser" as pre-existing. The names and email part is pre-existing. The override reasons (and missing-fact keys) in that payload come from this row (`wonAssessmentOf`, round 1's code). They are not in this diff, so I raise no finding (REVIEW.md §6), but the row the tech lead logs should say FO-15b added them.
+* Round 1's questions still stand: the badge rule (AG02-P79), the scan method, the files outside Touch, and j_106 W4.
+
+Every round-1 Important is fixed, and nothing new is Important. Risky PR (§5): both Importants are fixed with failing-first tests (the pr-body reports 33 passed and 7 failed under round 1's code).
+
+**Verdict: Approve**
+
+Reviewer: Approve ecab753db0308ceeeb995b62d81b2a1c7a05a33b
+Verdict: Approve on ecab753db0308ceeeb995b62d81b2a1c7a05a33b

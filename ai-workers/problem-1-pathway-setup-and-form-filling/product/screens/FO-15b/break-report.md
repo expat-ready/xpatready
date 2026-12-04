@@ -79,3 +79,22 @@ anything can be stored as an "answer".
   Public controllers do not reach this code, including through dynamic imports: 13 controllers, 167 files.
 
 Verdict: Changes on 562eacfb2b39a229fe5002560e023c8ead5580d5
+## Round 2 (ecab753db0, diff 562eacfb2b..ecab753db0)
+Same harness, round-1 repros re-run (`attack2.mts`); branch suite 40/0; scratch DB dropped, :4400 unused.
+**Fixed and held:** I1 (7, 8 and 200 answers → 200); I2 (one run of 6 releases → 201); I3 (101 programs → Convert succeeds, payload
+carries 100; a stored run with no `program` makes `wonAssessmentOf` throw, the savepoint at `sales/prospects.ts:126-128` catches it,
+the win commits with `assessment` absent and `fo15b_won_assessment_failed` logged); I4 (audit lines hold only `reasonGiven`/`noteGiven`,
+no typed word found after erasure; the receipt counts 9 of the 9 lines; a merged-away record's run, override and review are erased and
+counted through the survivor's request); N1 (NUL, C1 control, tab-only, soft-hyphen-only, U+2028-only, Hangul filler → 400 naming the
+field; a lone surrogate is stored as U+FFFD, no 500); N2 (4 parallel runs on one person → one MANUAL pair, the rest RERUN with a reason
+or 400, `service.ts:236` lock); N3 (review on an erased run → 409). Round 1's "held" list still holds.
+**New, all Nit:**
+* **R2-N1** `words()` counts a lone combining mark (`\u0301`), U+FFFC or an unassigned U+2065 as a "visible character": an override
+  reason of only that → 201 (`service.ts:53`; the DB check agrees, so no 500). Repro: override with `reason: "\u0301"` → 201.
+* **R2-N2** the fact NUL check matches the JSON text, so a value holding the literal characters `\u0000` (e.g. `"C:\\u0000dir"`) is
+  refused as a NUL → 400 (`service.ts` putFacts, `/\\u0000/` on `JSON.stringify`). Repro: PUT that value → 400.
+* **R2-N3** runs on a merged-away record are allowed and its chain reaches downward only: merge PM into PS, POST run (no reason) on PS,
+  then on PM → 201, 201: PS's chain holds two MANUAL runs of one program, neither with a reason. (Still open, called pre-existing
+  by the builder: `prospect.won`'s stored payload keeps the override reason after erasure.)
+
+Verdict: Approve on ecab753db0308ceeeb995b62d81b2a1c7a05a33b
