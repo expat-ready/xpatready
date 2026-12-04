@@ -233,3 +233,42 @@ Not applicable to part 1 (no screen), as in rounds 1-3. The journey score belong
 
 Reviewer: Approve 17807a5c5314c853c44d250866f1de1ebca5b9e4
 Verdict: Approve 17807a5c5. No open Important. The rename is complete and orders after main's newest migration; migrate, rollback and re-apply are proven at this head.
+
+---
+
+# Review: PF-113 part 2 (R1.113, maintenance mode screens: the console band and Maintenance page, the firm and client maintenance page), round 1
+
+**1 Important, 2 Nit, 0 Pre-existing**
+
+* Commit reviewed: `17badbb60078aad8e8788c4d613fac526abd92fa` on `claude/sharp-wright-8a7h6f`, against `origin/main` (`git diff origin/main...17badbb600`, 17 files, +889 −43). Fresh reviewer; I did not build it.
+* Read: `concept-part2.md`, `challenge.md` (the Lead's agreement, Lead 12), the BACKLOG row PF-113 "Part 2", the PR body, the whole diff.
+* Run on my own copy `pf113r` :4471 (live AI off, no model calls, US$0): `check_pf113_maintenance_browser.ts` **23/23**; `check_pf113_maintenance_web.ts` **13/13**; my own Playwright walk (owner keyboard-only at 1024 px; firm user in Asia/Kolkata; a probe that meets a plain 503). The copy was stopped afterwards. Part 1's suite (40/40) was not re-run: I read the MM11/MM12 cases added to it.
+
+**Verdict: Ship after fixes** (one Important, fix is clear and small).
+
+## Findings
+1. **Important: the firm page stops checking for good after one 503 that is not maintenance.** Bug class: retry timer not re-armed. `web/src/components/maintenance-page.tsx:57-60` with `:63-67`. `check()` moves the next check forward only when `status !== 503`, on the theory that a 503 always brings a new maintenance answer from the observer. A 503 without `code: "MAINTENANCE_MODE"` brings none: a load balancer or proxy answering 503 while the API restarts during maintenance (a common shape for "no healthy target"), or a guard body that does not parse. `a` stays the same object, so the effect that sets the timer never runs again. **Reproduced:** on :4471 `/api/session` answered a plain HTML 503 (Playwright route). The probe ran once and then never again over 72 s, and "next check at 09:10:51" stayed in the past. After Turn off and the 503 lifted, the page was **still shown after 36 s** (probes stayed at 1). Every firm and client stays on the maintenance page until they press Check now. This breaks BR-9 ("retries by itself") and challenge M2 ("any other 5xx keeps the page", which means the page keeps checking). The web test W4 checks only `probeOutcome`, never the re-arming. **Fix:** after any probe that is not "open", re-arm unless a newer answer arrived. For example, remember `maintenanceState()` before the fetch, and if it is the same object afterwards (after the clone has been read, or by reading the probe's own body with `maintenanceOf`), set `{...cur, receivedAt: Date.now()}`. **Test (fail first):** in the browser suite, route `/api/session` to a plain 503 once, then let it through after Turn off. The page must leave within 35 s.
+2. **Nit: concept mismatch, a missing element.** `components/maintenance-page.tsx:24-25`: §4 asks for the "ExpatReady mark" on the firm and client page, and the card has none. Add the logo the console header uses (`r-04-firm-page.png`).
+3. **Nit: content hidden from keyboard users.** `modules/system/maintenance-page.tsx:159-160`: BR-7 says "full text on hover and focus". The truncated message cells take focus (`tabIndex=0`), but the full text is only in `title`, which browsers do not show on focus. A sighted keyboard user cannot read a long message. Show the full text on `:focus` (for example `focus:whitespace-normal`) or in a tooltip.
+
+Checked and holding: the indicator route is `@AnySystemStaff` and returns only `{on, estimatedEnd, known}`, `known:false` is never `on`, and a no-session call or a firm token is refused (MM12). The names come from one LEFT JOIN per read, with no per-row requests and no `staff:` text. The observer is installed once, reads a clone of a 503 only, skips `/api/system` and `/api/health`, and ignores other origins. `useAction` shows no toast for `MAINTENANCE_MODE`. BR-5b re-reads before a dialog opens and before it sends. A 422 is shown on its fields and focuses the first one (my walk: a 501-character French message → focus on French). A 409 shows its words. Return within 30.05 s with typed text kept and focus restored (the builder's run, re-run by me). The faint "Turn off maintenance" button in the 1024 and 1440 screenshots is a `transition-all` frame: settled, it is `rgb(153,27,27)` on white and axe finds nothing.
+
+## D1–D20 (part 2 scope)
+D1 Requirement fit 4/5: every BR maps to behaviour and a test, except that BR-9 re-arming fails (#1) · D2 Data integrity 5: the server keeps part 1's 409/422, BR-5b stops silent overwrite · D3 Reuse N/A · D4 Rule integrity N/A · D5 Stability and recovery 3: reload, double press and the 502 are fine; a plain 503 strands the page (#1) · D6 Governance 5: history with names, reason, UTC · D7 AI trust N/A (no AI) · D8 Orientation 5: console › Maintenance, Platform group · D9 Flow 5: one primary action per state · D10 Language 5: plain words, French marked Sample · D11 Feedback 5: status line, band, field errors, "Checking…" · D12 Visual 4: team tokens; the mark is missing (#2) · D13 Accessibility 4: axe 0 at 375/1024/1440, keyboard walk, 200 % zoom; focus-only tooltip (#3) · D14 Team look 5: SystemFrame, Notice, Pill, Table · D15 Speed 5: the band reads the cache, no per-row requests · D16 Testability 4: pass and fail per rule, but the re-arm is untested (#1) · D17 First-use: simulated only · D18 Provenance 5: who, when, why on every change · D19 Closure 4: console → firm → back, apart from #1 · D20 Pain solved: simulated only.
+
+## BIC scorecard
+N/A: not a case-side screen (concept §4c; EXPERIENCE §6 scope).
+
+## Graph (P-86)
+`graph.mjs` run: no G1, G4 or G5 for this screen. G3 lists `GET /system/maintenance/indicator` as reached by no test, although MM12 calls it and the band is visited in the browser suite. This is the graph's prefix detection (`systemApi`), not a missing test.
+
+## Questions (left-out work, P-582)
+PR questions 1 to 3 (j_113, `contract.ts` outside Touch, the two Unverified sources) are the Lead's. I accept `contract.ts` as the console's single home for words and shapes. French is Sample, as agreed.
+
+## Could not check
+A real screen reader. An intended user's unaided walk (D17, D20: the founder's). The two best-in-class sources (unreachable here, Unverified). Part 1's suite was not re-run.
+
+## Journey test
+Reviewer role, 9/10 (pass: 8 or more, no 0): `journey-test-reviewer-2026-12-04.md`. Error recovery is scored ½ for #1.
+
+Reviewer: Changes 17badbb600

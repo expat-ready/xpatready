@@ -59,7 +59,7 @@ export function probeOutcome(status: number | null): "open" | "still" {
 // ------------------------------------------------------------------------------------------------ the store
 let current: MaintenanceAnswer | null = null;
 /** Where the focus was when the page first showed (put back on the return, BR-10). */
-let focusBefore: { focus(): void; isConnected: boolean } | null = null;
+let focusBefore: HTMLElement | null = null;
 export const takeFocusBefore = () => { const f = focusBefore; focusBefore = null; return f; };
 const listeners = new Set<() => void>();
 const emit = () => { for (const l of listeners) l(); };

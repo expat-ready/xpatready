@@ -9,6 +9,7 @@
 //   B3  the firm app: a firm user's next page shows both messages and the estimated end; a half-typed message keeps its
 //       text; turning off with an end 2 h ahead (Retry-After 3600) brings the firm page back within 35 s with no reload,
 //       no toast, the text kept and the focus back where it was;
+//   B5  a check that meets a plain 503 (a proxy during a restart) keeps checking (review and break I2);
 //   B4  keyboard only; axe-core WCAG 2.2 A/AA 0 at 1440, 1024 and 375 on both pages and the open dialog; 200 % zoom
 //       (720 × 450) on the console page with the dialog open and on the firm page, with no sideways scroll.
 // Sample staff and words only; US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1) in
@@ -74,7 +75,8 @@ const ctxAs = async (key: string, token: string, width = 1440, height = 900): Pr
 };
 const pageIn = async (c: BrowserContext) => { const p = await c.newPage(); p.on("pageerror", (e) => errors.push(String(e))); return p; };
 const axe = async (p: Page) => (await p.waitForTimeout(300), await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`);
-const sideways = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+/** Can a person scroll the page sideways (wider than the window, and the page lets it scroll)? */
+const sideways = (p: Page) => p.evaluate(() => { const h = document.documentElement, o = getComputedStyle(h).overflowX; return h.scrollWidth > window.innerWidth && o !== "hidden" && o !== "clip"; });
 const title = (p: Page) => p.locator("#mm-title");
 const band = (p: Page) => p.locator("[data-maintenance-band]");
 const dialog = (p: Page) => p.getByRole("dialog");
@@ -186,6 +188,17 @@ try {
   const sent = Number(sql(`select count(*) from platform_support_message where body = '${TYPED}'`));
   ok("PF-113 B3 fail (BR-10): a Send that meets maintenance shows the page and stores nothing", typedShown && sent === 0, { typedShown, sent });
   const next = await pf.locator("[data-mm-next]").innerText().catch(() => "");
+  // with the help panel still open underneath (review/break I1): the page has the focus, takes a click, keeps Tab inside
+  await pf.waitForFunction(() => document.activeElement?.id === "mm-heading", null, { timeout: 5_000 }).catch(() => undefined);
+  const headOnTyped = await where(pf);
+  let probes = 0; pf.on("request", (r) => { if (new URL(r.url()).pathname === "/api/session") probes++; });
+  const clickedOk = await pf.locator("[data-mm-check]").click({ timeout: 5_000 }).then(() => true, () => false);
+  await pf.waitForTimeout(1_000);
+  await pf.keyboard.press("Tab"); await pf.keyboard.press("Tab");
+  const tabInside = await pf.evaluate(() => !!document.activeElement?.closest("[data-maintenance-page]"));
+  const pageNotHidden = await pf.locator("[data-maintenance-page]").evaluate((el) => !el.closest("[aria-hidden=true], [inert]"));
+  ok("PF-113 B3 fail (review and break I1): with a panel open underneath, the page has the focus on its heading, Check now answers a mouse click, Tab stays on the page, and nothing hides it from a screen reader",
+    headOnTyped.startsWith("H1") && clickedOk && probes >= 1 && tabInside && pageNotHidden, { headOnTyped, clickedOk, probes, tabInside, pageNotHidden });
   // turn off (the end was 2 h ahead: Retry-After 3600, the page asks again within 30 s)
   const offAt = Date.now();
   const offR = await api(tOwner, M, "POST", { on: false, reason: "Sample: the upgrade is done" });
@@ -250,6 +263,26 @@ try {
   }
   ok("PF-113 B4 pass: axe-core WCAG 2.2 A/AA finds nothing on the firm's maintenance page (1440, 1024, 375); no sideways page scroll",
     Object.values(firmAxe).every((x) => x.axe.length === 0 && !x.sideways), firmAxe);
+  // ---------------------------------------------------------------------------------------- B5 a plain 503 on a check (review and break I2)
+  {
+    const c5 = await ctxAs("xr-staff-session", tFirm), p5 = await pageIn(c5);
+    await p5.goto(`${BASE}/home`); await p5.locator("[data-maintenance-page]").waitFor({ timeout: 30_000 });
+    // the next automatic check meets a proxy's plain 503 (no maintenance body); every later call goes through
+    let plain = 0, checks = 0;
+    await p5.route(/\/api\/session$/, (r) => { checks++; return plain++ === 0 ? r.fulfill({ status: 503, contentType: "text/html", body: "<html><body>Service Unavailable</body></html>" }) : r.continue(); });
+    for (let i = 0; i < 40 && plain === 0; i++) await p5.waitForTimeout(1_000);   // the automatic check comes within 30 s
+    const gotPlain = plain > 0;
+    await p5.waitForTimeout(500);
+    const offAt5 = Date.now();
+    await api(tOwner, M, "POST", { on: false, reason: "Sample: off after a proxy's 503" });
+    const back5 = await p5.locator("[data-maintenance-page]").waitFor({ state: "detached", timeout: 40_000 }).then(() => Date.now() - offAt5, () => -1);
+    ok("PF-113 B5 fail (BR-9; M2; review and break I2): an automatic check that meets a plain 503 keeps checking: turned off after it, the page leaves by itself within 35 s",
+      gotPlain && back5 > 0 && back5 <= 35_000, { gotPlain, checks, back5 });
+    await c5.close();
+    // break m1: one 480-character word (no spaces) in the English message; no sideways scroll at 200 % (checked below)
+    await api(tOwner, M, "POST", { on: true, messageEn: `Sample${"x".repeat(474)}`, messageFr: FR, estimatedEnd: new Date(Date.now() + 2 * 3_600_000).toISOString(), reason: "Sample: on again for the zoom walk" });
+    await new Promise((r) => setTimeout(r, 6_000));
+  }
   // 200 % zoom (concept §6): a 1440 × 900 window at 200 % is 720 × 450 CSS px
   const zc = await ctxAs(SESSION_KEY, tOwner, 720, 450), zp = await pageIn(zc);
   await zp.goto(`${BASE}/system/maintenance`); await title(zp).waitFor({ timeout: 30_000 });
@@ -266,7 +299,7 @@ try {
   const zFirm = await sideways(zfp), checkVisible = await zfp.locator("[data-mm-check]").scrollIntoViewIfNeeded().then(() => zfp.locator("[data-mm-check]").isVisible());
   await zfp.screenshot({ path: join(SHOTS, "part2-09-firm-200pct.png") });
   await zf.close();
-  ok("PF-113 B4 pass (concept §6): at 200 % zoom (720 × 450) the console page with the dialog open and the firm page have no sideways scroll; the dialog fits; Tab reaches the dialog's submit, on screen; Check now can be reached",
+  ok("PF-113 B4 pass (concept §6): at 200 % zoom (720 × 450) the console page with the dialog open and the firm page (a 480-character word in its message, break m1) have no sideways scroll; the dialog fits; Tab reaches the dialog's submit, on screen; Check now can be reached",
     !zConsole && zDialogFits && submitSeen && !zFirm && checkVisible, { zConsole, zDialogFits, submitSeen, zFirm, checkVisible });
   ok("PF-113: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 } finally {

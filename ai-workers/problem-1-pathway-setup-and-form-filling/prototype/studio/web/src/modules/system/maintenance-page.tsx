@@ -39,10 +39,11 @@ function Preview({ d }: { d: Draft }) {
   );
 }
 
-/** The fields a dialog starts from: the messages in force, else the last used (nothing typed twice); the end only when changing. */
+/** The fields a dialog starts from: the messages in force, else the last used (nothing typed twice); the end only when changing,
+ *  and only while it is still ahead (a passed end would be refused, break m2). */
 const draftOf = (r: MaintenanceRead, mode: "on" | "change" | "off"): Draft => {
   const last = r.history.find((h) => h.messageEn && h.messageFr);
-  return { messageEn: r.state.messageEn ?? last?.messageEn ?? "", messageFr: r.state.messageFr ?? last?.messageFr ?? "", end: mode === "change" ? isoToLocalInput(r.state.estimatedEnd) : "", reason: "" };
+  return { messageEn: r.state.messageEn ?? last?.messageEn ?? "", messageFr: r.state.messageFr ?? last?.messageFr ?? "", end: mode === "change" && r.state.estimatedEnd && Date.parse(r.state.estimatedEnd) > Date.now() ? isoToLocalInput(r.state.estimatedEnd) : "", reason: "" };
 };
 
 /** Mounted once per opening (keyed), so it starts from the state read just before it opened. */
@@ -140,8 +141,8 @@ function MaintenanceBody() {
       <section aria-labelledby="mm-now" className="rounded-xl border border-border bg-surface-raised p-4" data-mm-now={s.on ? "on" : "off"}>
         <h2 id="mm-now" className="text-base font-semibold">{C.inForce}</h2>
         {s.on ? <dl className="mt-2 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[10rem_1fr]">
-          <dt className="text-text-muted">English</dt><dd className="[overflow-wrap:anywhere]" data-mm-now-en>{s.messageEn}</dd>
-          <dt className="text-text-muted">French</dt><dd lang="fr" className="[overflow-wrap:anywhere]" data-mm-now-fr>{s.messageFr}</dd>
+          <dt className="text-text-muted">English</dt><dd dir="auto" className="[overflow-wrap:anywhere]" data-mm-now-en>{s.messageEn}</dd>
+          <dt className="text-text-muted">French</dt><dd lang="fr" dir="auto" className="[overflow-wrap:anywhere]" data-mm-now-fr>{s.messageFr}</dd>
           <dt className="text-text-muted">Estimated end</dt><dd>{s.estimatedEnd ? momentWords(s.estimatedEnd) : C.bandNoEnd}</dd>
           <dt className="text-text-muted">Since</dt><dd>{s.changedAt ? momentWords(s.changedAt) : ""}, by {maintenanceWho(s.changedBy, s.changedByName)}</dd>
           <dt className="text-text-muted">Reason</dt><dd className="[overflow-wrap:anywhere]">{s.reason}</dd>
@@ -156,8 +157,8 @@ function MaintenanceBody() {
               <td className="whitespace-nowrap text-sm">{h.on ? <span className="text-text-warn"><span aria-hidden="true">▲ </span>ON</span> : <span><span aria-hidden="true">○ </span>OFF</span>}</td>
               <td className="min-w-28 text-sm [overflow-wrap:anywhere]" data-mm-who>{maintenanceWho(h.actor, h.actorName)}</td>
               <td className="min-w-32 text-sm [overflow-wrap:anywhere]">{h.reason}</td>
-              <td className="max-w-56 truncate text-sm" title={h.messageEn ?? ""} tabIndex={h.messageEn ? 0 : undefined}>{h.on ? h.messageEn : "—"}</td>
-              <td lang="fr" className="max-w-56 truncate text-sm" title={h.messageFr ?? ""} tabIndex={h.messageFr ? 0 : undefined}>{h.on ? h.messageFr : "—"}</td>
+              <td dir="auto" className="max-w-56 truncate text-sm focus:whitespace-normal focus:[overflow-wrap:anywhere]" title={h.messageEn ?? ""} tabIndex={h.messageEn ? 0 : undefined}>{h.on ? h.messageEn : "—"}</td>
+              <td lang="fr" dir="auto" className="max-w-56 truncate text-sm focus:whitespace-normal focus:[overflow-wrap:anywhere]" title={h.messageFr ?? ""} tabIndex={h.messageFr ? 0 : undefined}>{h.on ? h.messageFr : "—"}</td>
               <td className="whitespace-nowrap text-sm">{h.on && h.estimatedEnd ? momentWords(h.estimatedEnd) : "—"}</td>
             </tr>)}
           </Table></div>}

@@ -6,7 +6,7 @@
 // returns where it was and "ExpatReady is back." is said once. Never on our console (/system): its calls are never closed.
 import * as React from "react";
 import { queryClient } from "@/lib/api";
-import { localClock, localMoment, MAINTENANCE_COPY as C, maintenanceState, onMaintenance, PROBE_PATH, probeOutcome, setMaintenance, STARTING_UP_MAX_S, takeFocusBefore, waitSeconds, type MaintenanceAnswer } from "@/lib/maintenance";
+import { localClock, localMoment, MAINTENANCE_COPY as C, maintenanceOf, maintenanceState, onMaintenance, PROBE_PATH, probeOutcome, setMaintenance, STARTING_UP_MAX_S, takeFocusBefore, waitSeconds, type MaintenanceAnswer } from "@/lib/maintenance";
 import { Button } from "@/components/ui/controls";
 
 const useMaintenance = () => React.useSyncExternalStore(onMaintenance, maintenanceState, maintenanceState);
@@ -19,12 +19,15 @@ function Page({ a, onCheck, busy }: { a: MaintenanceAnswer; onCheck: () => void;
   const startingUp = a.retryAfterS !== null && a.retryAfterS <= STARTING_UP_MAX_S && !a.estimatedEnd;
   const late = a.estimatedEnd ? Date.parse(a.estimatedEnd) < a.receivedAt : false, next = nextCheckAt(a);
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-surface-sunken p-4" data-maintenance-page>
+    // pointer-events: an open dialog's layer sets `pointer-events: none` on <body>; this page must still take clicks (break I1).
+    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-surface-sunken p-4" style={{ pointerEvents: "auto" }} data-maintenance-page>
       <main aria-labelledby="mm-heading" className="w-full max-w-xl rounded-xl border border-border bg-surface-raised p-6 shadow-sm">
+        <img src="/brand/expat-ready-notagline-dark.svg" alt="" className="mb-4 h-6 dark:hidden" data-mm-brand />
+        <img src="/brand/expat-ready-notagline.svg" alt="" className="mb-4 hidden h-6 dark:block" />
         <h1 id="mm-heading" ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">{C.en.heading}</h1>
         <p lang="fr" className="mt-0.5 text-sm text-text-muted">{C.fr.heading}</p>
-        <p className="mt-4 border-l-4 border-border pl-3 text-sm [overflow-wrap:anywhere]" data-mm-message="en">{a.en}</p>
-        <p lang="fr" className="mt-3 border-l-4 border-border pl-3 text-sm [overflow-wrap:anywhere]" data-mm-message="fr">{a.fr}</p>
+        <p dir="auto" className="mt-4 border-l-4 border-border pl-3 text-sm [overflow-wrap:anywhere]" data-mm-message="en">{a.en}</p>
+        <p lang="fr" dir="auto" className="mt-3 border-l-4 border-border pl-3 text-sm [overflow-wrap:anywhere]" data-mm-message="fr">{a.fr}</p>
         {startingUp ? null : a.estimatedEnd
           ? <div className="mt-4 text-sm" data-mm-end>
               <p><span className="font-medium">{C.en.end}</span> {localMoment(a.estimatedEnd, "en")}{late ? ` · ${C.en.late}` : ""}</p>
@@ -49,20 +52,61 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   const [busy, setBusy] = React.useState(false), [said, setSaid] = React.useState("");
   const check = React.useCallback(async () => {
     setBusy(true);
-    let status: number | null;
-    try { status = (await fetch(PROBE_PATH, { cache: "no-store", headers: { accept: "application/json" } })).status; } catch { status = null; }
+    let status: number | null, fresh: MaintenanceAnswer | null = null;
+    try {
+      const res = await fetch(PROBE_PATH, { cache: "no-store", headers: { accept: "application/json" } });
+      status = res.status;
+      // Read the 503 here too (the observer reads its own copy): a newer maintenance answer, or none.
+      if (status === 503) fresh = maintenanceOf(PROBE_PATH, 503, await res.json().catch(() => null), res.headers.get("retry-after"), Date.now());
+    } catch { status = null; }
     setBusy(false);
     if (probeOutcome(status) === "open") {
       setMaintenance(null);
       void queryClient.invalidateQueries();
       const el = takeFocusBefore();
-      requestAnimationFrame(() => { if (el?.isConnected) el.focus(); else document.querySelector<HTMLElement>("h1")?.focus(); });
+      requestAnimationFrame(() => {
+        if (el?.isConnected) { el.focus(); if (document.activeElement === el) return; }
+        // Nothing to go back to (a busy button had the focus when the answer came, or it is gone): an open dialog's first
+        // field, else the page's heading, never the page body (review round 2).
+        const dlg = document.querySelector<HTMLElement>('[role="dialog"]');
+        const to = (dlg ? (dlg.querySelector<HTMLElement>("textarea:not([disabled]), input:not([disabled]), select:not([disabled])") ?? dlg.querySelector<HTMLElement>("button:not([disabled])")) : null) ?? document.querySelector<HTMLElement>("main h1, h1");
+        if (to && !to.matches("textarea, input, select, button, a[href], [tabindex]")) to.setAttribute("tabindex", "-1");
+        to?.focus();
+      });
       setSaid(`${C.en.back} ${C.fr.back}`);
-    } else if (status !== 503) {
-      // No answer or another 5xx (a restart): no new maintenance answer came, so count the next wait from now (M2).
+    } else if (fresh) {
+      setMaintenance(fresh);   // the latest words and wait; the next check counts from it
+    } else {
+      // No answer, another 5xx, or a 503 that is not ours (a proxy during a restart): the page keeps its words and asks
+      // again after the same wait, counted from now (M2; review and break I2: a plain 503 once stopped the checks).
       const cur = maintenanceState(); if (cur) setMaintenance({ ...cur, receivedAt: Date.now() });
-    }   // A 503 MAINTENANCE_MODE: the observer has set the new answer, and the next wait counts from it.
+    }
   }, []);
+  // Anything outside the app's own tree (an open panel or dialog, rendered at the end of <body>) is shut while the page
+  // shows, and the page is never hidden by a dialog's aria-hidden on its siblings (break I1). Before the page's own focus
+  // effect runs (a layout effect), so a dialog's focus trap cannot pull the focus back.
+  const mine = React.useRef<HTMLParagraphElement>(null);
+  React.useLayoutEffect(() => {
+    const own = mine.current?.closest("body > *");
+    if (!shown || !own) return;
+    const kept: [Element, string | null, string | null][] = [];
+    for (const el of Array.from(document.body.children)) {
+      if (el === own || el.tagName === "SCRIPT") continue;
+      kept.push([el, el.getAttribute("inert"), el.getAttribute("aria-hidden")]);
+      el.setAttribute("inert", ""); el.setAttribute("aria-hidden", "true");
+    }
+    const ownHidden = own.getAttribute("aria-hidden"); own.removeAttribute("aria-hidden");
+    // The app behind may be wider than the window (a long word in its own error words, break m1): no page scroll under the cover.
+    const html = document.documentElement, overflow = html.style.overflow; html.style.overflow = "hidden";
+    return () => {
+      for (const [el, inert, hidden] of kept) {
+        if (inert === null) el.removeAttribute("inert"); else el.setAttribute("inert", inert);
+        if (hidden === null) el.removeAttribute("aria-hidden"); else el.setAttribute("aria-hidden", hidden);
+      }
+      if (ownHidden !== null && own.isConnected) own.setAttribute("aria-hidden", ownHidden);
+      html.style.overflow = overflow;
+    };
+  }, [shown]);
   // Ask again at the next check; a new answer (or Check now) moves it.
   React.useEffect(() => {
     if (!shown || !a) return;
@@ -72,6 +116,6 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
   return <>
     <div inert={shown || undefined} aria-hidden={shown || undefined} style={{ display: "contents" }}>{children}</div>
     {shown ? <Page a={a!} onCheck={() => { setSaid(""); void check(); }} busy={busy} /> : null}
-    <p role="status" aria-live="polite" className="sr-only" data-mm-said>{shown ? "" : said}</p>
+    <p ref={mine} role="status" aria-live="polite" className="sr-only" data-mm-said>{shown ? "" : said}</p>
   </>;
 }
