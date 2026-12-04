@@ -111,8 +111,9 @@ const lineOf = (r: ReturnType<typeof run>, grid: string, factor: string) => r.sc
   const single = run({ ...FULL_P, [WITH_SPOUSE.maritalStatus]: "single" });
   ok("with spouse pass: married, accompanying, not a citizen or PR → derived true, the spouse's 5 points count (total 62)",
     run().scores![0].withSpouse === true && lineOf(run(), "as1s.fixed", "spouse_language").points === 5);
-  ok("with spouse fail: not partnered → false, the spouse's line is not counted (points null) and the total is 57, gap 3",
-    single.scores![0].withSpouse === false && lineOf(single, "as1s.fixed", "spouse_language").state === "not_counted" && single.scores![0].total === 57 && single.scores![0].gapToPass === 3 && single.outcome === "LIKELY_ELIGIBLE", single.scores![0]);
+  // AS-1c (Lead 17, 4 Dec): below the pass mark is Not eligible, so 57 of a 60 pass mark is Not eligible (was Likely).
+  ok("with spouse fail: not partnered → false, the spouse's line is not counted (points null) and the total is 57, gap 3 (Not eligible, AS-1c)",
+    single.scores![0].withSpouse === false && lineOf(single, "as1s.fixed", "spouse_language").state === "not_counted" && single.scores![0].total === 57 && single.scores![0].gapToPass === 3 && single.outcome === "NOT_ELIGIBLE", single.scores![0]);
   ok("with spouse fail: a spouse already a citizen, a spouse not accompanying, or no spouse given → not counted",
     [run(FULL_P, { ...FULL_S, [WITH_SPOUSE.spouseStatus]: "citizen" }), run(FULL_P, { ...FULL_S, [WITH_SPOUSE.accompanying]: false }), run({ ...FULL_P, [WITH_SPOUSE.maritalStatus]: "single" }, null)].every((x) => lineOf(x, "as1s.fixed", "spouse_language").state === "not_counted" && x.scores![0].total === 57));
   // Review round 1, Important 1 on 4a341e457: a partnered principal with no spouse given is "cannot tell", never "no spouse".
