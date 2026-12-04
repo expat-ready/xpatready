@@ -67,7 +67,8 @@ export const INSERT_ONLY_SQL: ReadonlyArray<readonly [string, string]> = [
 /** The one kept class counted once with the person's mail scope, never once per record (PF-21m). */
 export const MAIL_CLASS = "mail_not_yet_erasable";
 const MONEY = ["money_credit_entry", "money_invoice", "money_move_line", "money_to_move", "money_trust_request", "money_trust_shortfall", "money_party_tax_treatment"];
-/** Each kept class: one count over this firm's and this person's rows ($1 firm, $2 person, $3 the person's email, $4 phone). */
+/** Each kept class: one count over this firm's and this person's rows ($1 firm, $2 person, $3 the person's email, $4 phone);
+ *  MAIL_CLASS alone takes the person's mail scope instead ($2 own ids, $3 shared prospects, $4 own addresses, $5 erased before). */
 export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   ["consent", `SELECT (SELECT count(*) FROM msg_consent WHERE firm_id = $1::uuid AND subject_kind = 'FO_PERSON' AND subject_id = $2::uuid)
      + (SELECT count(*) FROM msg_consent_withdrawal WHERE firm_id = $1::uuid AND subject_kind = 'FO_PERSON' AND subject_id = $2::uuid) AS n`],
@@ -102,17 +103,21 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   // once across the person and their merged records ($2 their own ids: records, leads, own prospects; $3 the CORPORATE
   // prospects they share; $4 their own addresses): every email and address link filed to an own id; on a shared company
   // prospect only an email from, to or cc one of their addresses and the links of those addresses (B1: another contact's
-  // mail never holds this erasure); every unmatched row whose suggestions name an own id (a lead or prospect too).
+  // mail never holds this erasure); every unmatched row of a still-unfiled email whose suggestions name an own id (a lead
+  // or prospect too; break M2: once filed, the email is counted by where it was filed, never by an old guess; ids compared
+  // lower case, m1). $5 (review I1, break M1): an earlier request already anonymised one of the person's records, so the
+  // addresses that matched them are gone (fo_person.email is null): then every email and link on a shared company prospect
+  // is counted, so a re-run or a new request never reads NOTHING while mail that may be theirs is held (SA-11-28).
   // PF-26u: every unfiled email from, to or cc any of their own addresses, a shared one and one in a staff member's own
   // mailbox included (the export leaves those out; the erasure never claims done while they are held), each counted once
   // (an unmatched row of an email already counted by address is not counted again).
   [MAIL_CLASS, `SELECT (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND (filed_id = ANY($2::uuid[])
-         OR (filed_id = ANY($3::uuid[]) AND (from_address = ANY($4::text[]) OR to_addresses && $4::text[] OR cc_addresses && $4::text[]))))
-     + (SELECT count(*) FROM msg_address_link WHERE firm_id = $1::uuid AND (record_id = ANY($2::uuid[]) OR (record_id = ANY($3::uuid[]) AND address = ANY($4::text[]))))
+         OR (filed_id = ANY($3::uuid[]) AND ($5::boolean OR from_address = ANY($4::text[]) OR to_addresses && $4::text[] OR cc_addresses && $4::text[]))))
+     + (SELECT count(*) FROM msg_address_link WHERE firm_id = $1::uuid AND (record_id = ANY($2::uuid[]) OR (record_id = ANY($3::uuid[]) AND ($5::boolean OR address = ANY($4::text[])))))
      + (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND filed_id IS NULL AND (from_address = ANY($4::text[]) OR to_addresses && $4::text[] OR cc_addresses && $4::text[]))
-     + (SELECT count(*) FROM msg_unmatched u JOIN msg_email e ON e.firm_id = u.firm_id AND e.id = u.email_id WHERE u.firm_id = $1::uuid
-          AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS own(id) WHERE strpos(u.suggestions::text, own.id::text) > 0)
-          AND NOT (e.filed_id IS NULL AND (e.from_address = ANY($4::text[]) OR e.to_addresses && $4::text[] OR e.cc_addresses && $4::text[]))) AS n`],
+     + (SELECT count(*) FROM msg_unmatched u JOIN msg_email e ON e.firm_id = u.firm_id AND e.id = u.email_id WHERE u.firm_id = $1::uuid AND e.filed_id IS NULL
+          AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS own(id) WHERE strpos(lower(u.suggestions::text), own.id::text) > 0)
+          AND NOT (e.from_address = ANY($4::text[]) OR e.to_addresses && $4::text[] OR e.cc_addresses && $4::text[])) AS n`],
   // FO-15a: the person's assessment answers and frozen assessments (nothing writes them yet; their clearing is a later row).
   ["assessment_not_yet_erasable", `SELECT (SELECT count(*) FROM fo_assessment_fact WHERE firm_id = $1::uuid AND person_id = $2::uuid)
      + (SELECT count(*) FROM fo_assessment WHERE firm_id = $1::uuid AND person_id = $2::uuid) AS n`],
@@ -185,11 +190,13 @@ export const frontOfficeEraser: Eraser<Tx> = {
       `SELECT count(*) AS n FROM platform_person_export WHERE firm_id = $1::uuid AND state = 'READY' AND (person_id = ANY($2::uuid[]) OR records && $2::uuid[])`, order.firmId, ids);
     // Counted before the changes: the suppression is matched on the address each record still holds (a re-run finds none).
     const mail = await personMailScope(tx, order.firmId, people.map((p) => p.id));
+    const [{ before }] = await tx.$queryRawUnsafe<{ before: boolean }[]>(
+      `SELECT EXISTS (SELECT 1 FROM fo_person WHERE firm_id = $1::uuid AND id = ANY($2::uuid[]) AND family_name ~ '^Erased person [0-9]+$' AND email IS NULL) AS before`, order.firmId, ids);
     const kept: { cls: string; n: number }[] = [];
     for (const [cls, q] of KEPT_SQL) {
       let total = cls === "awaiting_other_eraser" ? Number(exports) : 0;
       if (cls === MAIL_CLASS) {
-        const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(q, order.firmId, `{${mail.ownTo.join(",")}}`, `{${mail.shared.join(",")}}`, mail.emails);
+        const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(q, order.firmId, `{${mail.ownTo.join(",")}}`, `{${mail.shared.join(",")}}`, mail.emails, before);
         total += Number(n);
       } else for (const p of people) { const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(q, ...args(q, [order.firmId, p.id, p.email, p.phone_e164 ?? p.phone])); total += Number(n); }
       if (total > 0) kept.push({ cls, n: total });

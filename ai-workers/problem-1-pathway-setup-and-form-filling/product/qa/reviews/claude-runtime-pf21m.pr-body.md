@@ -10,6 +10,13 @@ First line: no migration, no route, no shared contract change. One new platform 
 * Row files: `api/src/platform/MODULE.rows/PF-21m.md`, `api/src/front-office/MODULE.rows/PF-21m.md` (Card unchanged otherwise: no frozen line edited).
 * Not in this row: unfiled mail matched by address (PF-26u, stacked on this branch); mail filed to a case (no writer files mail to a case on main; any `case_client` row already holds the request as `awaiting_other_eraser`). Legal reading Unconfirmed: no counsel.
 
+**Review round 1 (5c1831ff92).** Reviewer: Changes (1 Important, 2 Nits, 1 Pre-existing; `screens/PF-21m/review.md`). Breaker: Changes (2 Majors, 1 Minor; `screens/PF-21m/break-report.md`). Each answered with a test that failed first (70/74 on 5c1831ff92's eraser, then 74/74):
+* I1 / M1 (a re-run or a new request reads NOTHING while shared-prospect mail is held: the first run nulls `fo_person.email`, the address that matched it): fixed: when any lineage record is already anonymised, every email and link on the shared company prospects is counted (`$5`), so it never reads NOTHING while mail that may be theirs is held. The exact alternative (keep the address while mail is held) is a kept-class decision: question 1, `screens/PF-21m/challenge.md`. Test "review I1, break M1".
+* M2 (a resolved unmatched row still counted: a family member's filed mail held this erasure; one email counted twice): fixed: an unmatched row counts only while its email is unfiled. Tests "break M2" (pass and fail).
+* m1 (a suggestion id in upper case missed): fixed: compared lower case. Test "break m1".
+* N1 (kept-class parameter comment out of date): fixed. N2 (the one-rule source check too narrow): fixed: `messages.ts` may name no front-office table or model at all.
+* P1 (Pre-existing: an export after an erasure misses shared-prospect mail, the same cause): not changed here; rides on question 1.
+
 **Done when** (each a pass and a fail, `tests/check_pf21d_fo_eraser.ts`, scratch database, rows inserted as the app inside the job's firm transaction):
 * leads: an email filed to the person's lead → KEPT "filed mail 1" (HELD / partial). Fail: the same email filed to a family member's lead is not counted → ERASED.
 * prospects: an email and an address link filed to the prospect whose subject is the person → "filed mail 2". Fail: filed to another person's prospect → ERASED.
@@ -18,7 +25,8 @@ First line: no migration, no route, no shared contract change. One new platform 
 * lineage: an email filed to the lead of a record merged into the person → "filed mail 1", never 2.
 * firm: an email filed in firm B to the lead of firm B's person with the same address (and a link) is never counted for firm A's person → ERASED.
 * one rule: `messages.ts` and the eraser both call `personMailScope` and `messages.ts` keeps no copy (a source check); `check_pf26_person_export.ts` stays all green with the same sections (43/43; the row said 42, main has 43 since).
-* a second run reads KEPT "filed mail 1" again, never ERASED.
+* a second run reads KEPT "filed mail 1" again, never ERASED; also for shared-prospect mail matched by an address on the record only, and for a new request on the same person (review I1, break M1).
+* an unmatched row counts only while its email is unfiled; a suggestion id in upper case still counts (break M2, m1).
 * `graph.mjs --check` exit 0 (front office reads the platform's helper).
 * Stop after 3 tries on any test.
 
@@ -26,12 +34,17 @@ Mutation: the lead ids left out of the scope (`ownTo` without `leads`) -> tests/
 Mutation: the shared-prospect own-address filter dropped (any mail on a shared prospect counted) -> tests/check_pf21d_fo_eraser.ts fails (67/70, exit 1: the three shared-prospect lines red)
 Mutation: the count per lineage record again (the mail query run once per record) -> tests/check_pf21d_fo_eraser.ts fails (69/70, exit 1: lineage red, filed mail 2)
 Mutation: unmatched matched on the person's id only -> tests/check_pf21d_fo_eraser.ts fails (69/70, exit 1: unmatched pass red)
+Mutation: round 1's eraser (no `$5`, unmatched in any state, case-sensitive ids) -> tests/check_pf21d_fo_eraser.ts fails (70/74, exit 1: I1/M1, both M2 lines, m1 red)
 
 **Checks and results** (this copy, scratch databases, live AI off, US$0):
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf21d_fo_eraser.ts`: 70/70, exit 0 (was 56 on main; 14 new lines).
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf21d_fo_eraser.ts`: 70/70 at round 1, 74/74 at round 2, exit 0 (56 on main).
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf26_person_export.ts`: 43/43, exit 0.
 * `typecheck.mjs` (api and web): PASS, no new type errors (15 known); `graph.mjs --check`: exit 0; `count-any.mjs --against origin/main`: 413 = 413, exit 0; `module-cards.py pr`: exit 0.
 * `run-suites.sh --changed origin/main..HEAD` on a separate worktree of a7c79fc08c: result in the comments file.
+
+**Questions for the tech lead.**
+1. **Re-runs after the address is gone** (`screens/PF-21m/challenge.md`). Round 2 counts every email and link on a shared company prospect once the person was anonymised before (never a false COMPLETED; another contact's mail there may then hold the request). The exact way is to keep the person's address while their mail is held, a kept-class decision. Recommendation: keep round 2's rule now and rule on the kept address with the mail eraser row.
+2. Phone numbers are not matched on shared-prospect links (export and eraser alike, as #4565's rule). Recommendation: as is until an inbound WhatsApp table exists.
 
 Duplicate check: searched BACKLOG.md, BACKLOG-requirements*.md, history/BACKLOG-done-*.md, qa/BUGS.md, origin/main's code (`personMailScope` absent) and remote branches (no `pf21m`, `pf26u`, `pf26s`); Lead 17 checked open PRs at 14:4x IST: none.
 
