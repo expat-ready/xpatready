@@ -30,3 +30,7 @@ Batch failures covered: shard 15 `check_screen01_browser.cjs` ("locator('[aria-l
 Lead allows round 6: diff since ad1b77d31478fc973ffb8d50afe8fc959a33cb31 (Copilot's two findings in 160d7711b5, the live region fix in 2cba2fe0ff). One reviewer can read both; round 5's line (section 5) folds into this one.
 
 Note: two lanes worked this dequeue at the same time; the second lane's own fix (20 s region, same approach) was not pushed, to avoid a duplicate.
+
+## 8. Fresh reviewer (REVIEW.md §6, whole head; covers 160d7711b5 and 2cba2fe0ff, so round 6's Lead line is not needed)
+Fresh reviewer: Approve 2cba2fe0ff5e097fb5972f17030ba943428ba407
+0 Important, 3 Nit (follow-ups, not this PR: the "back" words set within one frame; a stale page after Back-then-Forward checks at its next wait, 23.5 s; Retry loses focus on a second failure). Re-run on its own copies: PF-113 browser 31/31, web 13/13, part 1 40/40, check_screen01_browser 116/116; journey 9.5/10. Later commits (4da7124ebc, fb017028d3 and this one) change records only. Records: product/screens/PF-113/review.md, journey-test-fresh-reviewer-2026-12-04.md.

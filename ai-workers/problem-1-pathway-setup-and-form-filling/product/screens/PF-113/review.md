@@ -343,3 +343,41 @@ Not re-scored: this round reviews a diff only. The one user-visible change is th
 **Verdict: Approve.** No open Important. This counts only if the tech lead's `Lead allows round 4:` line is on #4873 (not checked, see above).
 
 Reviewer: Approve e8c42476c6328200abbde7ea8c7430286f3d8db5
+
+---
+
+# Fresh reviewer (whole head 2cba2fe0ff…): PF-113 part 2
+
+**0 Important, 3 Nit, 0 Pre-existing**
+
+* Head reviewed: `2cba2fe0ff5e097fb5972f17030ba943428ba407` on `claude/sharp-wright-8a7h6f`, whole PR against `git merge-base origin/main HEAD` = `f0f42a5188` (23 files, +1417 −45). A fresh reviewer context (REVIEW.md §6): no earlier round on this PR. Extra care on `160d7711b5` (popstate re-read; Retry in the console dialog) and `2cba2fe0ff` (the "back" live region only for 7 s after a return).
+* Read: `concept-part2.md`, the earlier rounds (this file, `break-report.md`), the whole code diff (`lib/maintenance.ts`, `components/maintenance-page.tsx`, `main.tsx`, `lib/api.ts`, `modules/system/{maintenance-page,frame,contract}.tsx|ts`, `api/…/maintenance/{state,routes}.ts`, the tests).
+* Ran on my own copies (never :4400; live AI off, no model calls, US$0): `check_pf113_maintenance_browser.ts` on `pf113r` :4468 **31/31**; `check_pf113_maintenance_web.ts` **13/13**; `check_pf113_maintenance.ts` (part 1, scratch databases) **40/40**; `check_screen01_browser.cjs` on a fresh `s01r` :4469 **116/116** (the merge-queue failure is gone); `tsc --noEmit -p web` exit 0. Three probes of my own (Playwright, scratchpad, not committed), described under the findings. Copies stopped; the evidence file screen01 rewrites was checked out again.
+* Risky PR (REVIEW.md §5)? It adds a read route for any signed-in staff (`@AnySystemStaff`, `{on, estimatedEnd, known}` only, MM12 refuses no session and a firm token). No schema, migration, money or merge-rule change. No open Important either way.
+
+## The questions asked of this head
+1. **Does any page still get an extra live region or `role=status` from the gate while maintenance is off? No.** `components/maintenance-page.tsx:177` starts `said` at `null`, and `:258` draws the region only when `!shown && said !== null`; only a return sets it (`:215`). My probe while off: `/home` has `[P.status.polite, SPAN.status.polite, DIV.polite]` and no `[data-mm-said]` (the first two are the home screen's own, the third is the toast region); `/` has the toast region and the release bar's status only; `/system/firms` only the toast region. `#root` keeps one child (the gate's `display: contents` wrapper). The console's band (`frame.tsx`, `role="status"`) is drawn only while maintenance is ON. B3's new case would fail on the parent commit (read from its code, not run: the old `<p data-mm-said>` was always drawn) and passes here.
+2. **Is "back" still announced reliably? Mostly; weaker than before** (Nit 1). Measured on a return: the region is inserted empty in frame 369 and gets its words in frame 370 (about 10 ms later), the same frame the focus is restored, and leaves at 7.0 s. Chromium does fire the change for a region one frame old; whether every screen reader speaks it I could not check (no real screen reader here).
+3. **Other tests that would trip on the gate's DOM? None found.** Grep of `tests/` for `role="status"`, `aria-live`, `getByRole("status")`, `#root >`, `body > *`: the strict single-element reads are `check_screen01_browser.cjs:333`, `:340` (pass now: 116/116) and the count reads `check_c82_record_browser.ts:170` and `check_fo9s_merge_browser.ts:137` (filtered by text, and the gate draws nothing while off). Only PF-113's own suite turns maintenance on, and it ends with Turn off in `finally`. No test selects `#root >` or counts `body` children.
+4. **Earlier Importants stayed fixed:** round 1 #1 (plain 503 re-arm): B5 `back5` 29.6 s; break R2-I1 (a hung check): B5 `back6` 39.6 s; break I1 (an open dialog over the page): B3 focus, click and Tab cases pass.
+5. **160d7711b5:** Back/Forward lifts the page on a console address (B5 Copilot case passes; read from the parent's code, not run, it would fail there, since nothing re-rendered the gate on `popstate`). A 500 on save shows one line with Retry, keeps the words, changes nothing, and Retry sends once more (B1, posts = 2). `fieldWords` gives Retry only for no answer or a 5xx, never for 403/409/422 (`modules/system/maintenance-page.tsx:21-25`).
+
+## Findings
+1. **Nit (a11y reliability: live region inserted and filled within one frame; in `2cba2fe0ff`, root-cause fix of the ci failure but a symptom-level regression for readers).** `web/src/components/maintenance-page.tsx:181-186` with `:258`. The region exists for one frame before its words; NVDA and JAWS usually speak that, VoiceOver is known to miss a region that is younger than its change, and the focus move in the same frame (`:206`) can talk over it. BR-10 asks for the words from a live region mounted outside the inert tree. **Fix:** set the words after a short delay (`setTimeout` 150 to 250 ms rather than one `requestAnimationFrame`), or say "ExpatReady is back." through the ToastProvider's polite region that is already on every page (the toast region seen on every page in my probe), which keeps one live region per page and needs no new one.
+2. **Nit (stale state after history navigation; in `160d7711b5`).** `web/src/components/maintenance-page.tsx:175-176` with `:250-254`. A firm user on the maintenance page goes Back to a console address (page lifts, the timer stops), maintenance is turned off, then Forward: the page shows again with the old answer and waits for the old clock. **Reproduced** on :4468: after Forward with maintenance already off, the maintenance page stayed **23.5 s**, then left with "ExpatReady is back." This is still within BR-5's "within about 30 seconds", so not Important. **Fix:** when `shown` turns true from false for an answer older than a few seconds, check at once (for example, in the timer effect, use a 0 ms wait when the page was hidden in between).
+3. **Nit (focus lost from the pressed control; in `160d7711b5`).** `web/src/modules/system/maintenance-page.tsx:62` clears `errors` at send, which unmounts the Retry button (`:98-101`) under the keyboard user's focus. **Probe:** Retry by Enter, the save fails again: focus is on the dialog container during the send and still there after the second failure (Radix's fallback), not on Retry or the error line. **Fix:** keep `errors.other`/`retry` until the answer arrives (clear them only on success or on a new answer), or, after a non-field failure, focus the Retry button (`tries` effect, `:58`).
+
+Not repeated: round 4's two Nits (the misplaced comment at `frame.tsx:58` is still there; the console-routes no-key marker) stand as written above.
+
+## D1–D20 and BIC
+Unchanged from round 1 except: D1 5 (BR-9 re-arm fixed), D5 5 (plain 503, hung check, Retry on save), D12 5 (the mark is on the firm page, `:142-143`), D13 4 (axe 0 at 375/1024/1440 and 200 % zoom, keyboard walks; Nits 1 and 3), D16 5 (each new behaviour has a case that, by its code, fails on the parent: B3 live region, B5 popstate, B1 Retry). D17 and D20: simulated only. BIC: N/A (not a case-side screen, concept §4c).
+
+## Could not check
+A real screen reader (Nit 1 is reasoned from the measured timing, not heard). An intended user's unaided walk (D17, D20: the founder's). A visible-browser walk (headless here). The two best-in-class sources (Unverified, as the concept says).
+
+## Journey test
+Reviewer role, **9.5/10, pass**: `journey-test-fresh-reviewer-2026-12-04.md`.
+
+**Verdict: Approve.** No open Important; three Nits, none blocking.
+
+Fresh reviewer: Approve 2cba2fe0ff5e097fb5972f17030ba943428ba407
