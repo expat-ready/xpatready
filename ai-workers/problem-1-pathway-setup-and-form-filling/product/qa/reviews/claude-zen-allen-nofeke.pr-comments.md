@@ -30,3 +30,23 @@ founder or Lead 17, not retried): `gh pr ready 4882`, the `review: approved` lab
 If the label guard wants the Approve line on the exact branch head, the records-only commit after e51ebabf71 needs the
 Lead's ruling (REVIEW.md §6). Next step: Lead 17 posts comments 1–3, marks ready, labels. Head sha: see the commit that
 adds this file.
+
+---
+Update (4 Dec, for Lead 18; the desk's "dequeued by Mergify: conflict with base branch" on #4882):
+The conflict was already resolved on the branch: d07de97b2f merges origin/main bb33cb192 (conflicts in lib/checks.ts,
+lib/estate.ts, lib/service-checks.ts, test/edge.test.ts kept both rows' lines; the malware-scan guard lets the archive's
+OnlyTheTaskRoleWrites deny through only exactly as audit-archive.ts writes it). No new merge was needed: the branch holds
+all of origin/main at the time of this update.
+
+Comment 4 (checks on d07de97b2f): deploy/cdk `npm test` 213/213 exit 0 on a fresh isolated worktree of the head;
+`tests/check_aud2c_retention_parity.ts` 7/7 exit 0; `graph.mjs --check` exit 0; `count-any.mjs --against origin/main`
+exit 0 (413 = base).
+
+Comment 5 (diff-only re-review e51ebabf71..d07de97b2f, round 2 after the fresh reviewer, REVIEW.md §6; 0 Important,
+0 Nit; the fresh reviewer's Nit 3, the README clean-up order, is fixed; section in product/screens/AUD-2c/review.md):
+
+Reviewer: Approve d07de97b2f6778871d0fd1c5c894cd2b28f05f92
+
+Hand-over: head after this records-only commit = d07de97b2f + product/qa/reviews/ and screens/AUD-2c/review.md only.
+Not done by this lane (cloud GraphQL 403, not retried): posting comments 4–5, re-adding the label / re-queueing.
+Next step: Lead 18 posts comment 5's Reviewer line, then re-labels #4882.

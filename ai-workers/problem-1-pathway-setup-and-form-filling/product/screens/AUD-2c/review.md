@@ -256,3 +256,48 @@ The conditions are ANDed, so a put with no header is not refused. This answers t
 **Approve.** There is no open Important finding. Every Done-when line that synth can prove is proved by a named test that would fail without the change. The live proof is scripted and waits on the founder's account, as the row says.
 
 Fresh reviewer: Approve e51ebabf71ee70a71dfbe8965e2e0499849789a8
+
+---
+
+# Diff-only re-review e51ebabf71..d07de97b2f
+
+REVIEW.md §6, round 2 after the fresh reviewer (P-277, P-293). Read only: `git diff c3d6a4b5a7 d07de97b2f -- $(git diff --name-only origin/main...d07de97b2f)`. That covers 8 files: `pr-body.md`, `deploy/cdk/README.md`, `lib/checks.ts`, `lib/estate.ts`, `lib/service-checks.ts`, `test/audit-archive.test.ts`, `test/backup.test.ts` and `test/edge.test.ts`. c3d6a4b5a7 changes records only. To check that the conflict resolutions keep main's side, the same files were also compared with the merge's main parent (`git diff bb33cb192 d07de97b2f`).
+
+## Summary
+
+0 Important, 0 Nit, 0 Pre-existing. The merge keeps every main-side PF-F3g rule (GuardDuty malware scan on the documents bucket) and every AUD-2c rule. It loosens nothing for any bucket other than the Object Lock archive. The new malware-guard exemption is exact, and tests cover both its pass and its fail cases. The fresh reviewer's Nit 3 (README clean-up order) is fixed in this diff.
+
+## Commands run (at d07de97b2f, no AWS call, no `npx cdk`)
+
+* `node --test test/audit-archive.test.ts test/edge.test.ts test/backup.test.ts test/malware-scan.test.ts` (in `deploy/cdk`): 85/85 pass. The builder's full 213/213, parity 7/7, graph and count-any were not re-run here.
+
+## Conflict resolutions: both sides kept
+
+* **`lib/checks.ts` `bucketFindings` (about lines 268-279):** main's `scanRolesOf` exemption and its "more than 1 malware plan" finding run for every bucket. AUD-2c's skip of the two put-encryption denies is still gated on `lockedBuckets(t).has(id)`, so the exports, imports and access-log buckets get exactly main's check. The documents bucket gets main's check plus its one exemption. AUD-2c's skip of the 35-day old-version expiry is also gated on the lock only.
+* **`lib/checks.ts` `bypassFindings` (about lines 515-535):** AUD-2c's `<archive ARN>/*` allowance (locked buckets only) and main's `scanOwn` both stay, joined as `own(x) || scanOwn(x)`. `scanOwn` is still limited to a role whose actions are `MALWARE_SCAN_ACTIONS`, whose holders are all plan roles, and whose bucket is the one that role's plan protects. `SERVICE_ACTIONS`, `TRUSTED_SERVICES` and `ESTATE_TYPES` (`AWS::GuardDuty::MalwareProtectionPlan`) keep main's entries. `ECS_TASK_ACTIONS` keeps AUD-2c's three archive actions.
+* **`lib/estate.ts` (about lines 99-132):** main's `malwareScanRole` comes before the buckets, and the documents-only `ArnNotEquals` stays on both put denies. AUD-2c's `AuditArchive` is built, and `archive` goes to the service in production only. Neither side's construct is missing.
+* **`lib/service-checks.ts`:** `filesTaskFindings` (AUD-2c's `archiveOnly` skip, from the PR side) and main's `malwareScanFindings` both stay whole. The only change to main's function is the exemption below.
+* **`test/edge.test.ts` (about lines 187-206):** main's `withoutF3g` stripping is kept. The pinned hashes are the PR side's own values (domain 17e8f2…/5e00fd…, F3 145165…/5e00fd…; compared with `git show c3d6a4b5a7:…/edge.test.ts`). So with the PF-F3g additions removed, the merged templates hash exactly as AUD-2c's approved head did: nothing else moved.
+* **`test/backup.test.ts` (lines 93-95):** the role count is now 1 Backup + 4 ECS + 1 GuardDuty = 6. That is both sides' roles and no others.
+
+## The malware-guard exemption (`lib/service-checks.ts` about lines 745-749)
+
+A bucket-policy statement skips the "names a principal condition" finding only when all of these hold:
+* its Sid is exactly `OnlyTheTaskRoleWrites`;
+* the service has a task role;
+* the bucket is a locked (Object Lock) bucket;
+* `Action` is exactly `ARCHIVE_WRITE_ONLY_ROLE` (`["s3:PutObject","s3:PutObjectRetention"]`, `lib/audit-archive.ts:46`, the same constant the construct writes at line 107);
+* the whole `Condition` is exactly `ArnNotEquals aws:PrincipalArn <service task role ARN>`.
+
+Any other Sid, action, bucket, role or added condition key falls through to the finding. The guard does not compare Effect, Principal or Resource, but changing those cannot add an exemption. `archiveTaskFindings` (`lib/audit-archive.ts:200-201`) also holds the full statement exactly. Tests (`test/audit-archive.test.ts` about lines 113-123): one pass on production's template, and four fail cases, each caught: another role, another Sid, a wider action, and the lock removed.
+
+## Earlier findings
+
+* Fresh reviewer's Nit 3 (README clean-up order): **fixed** in `deploy/cdk/README.md:132`. It now reads "removes every version and delete marker, then destroys the stack…".
+* Fresh reviewer's Nits 1 and 2: outside this diff. They stay as recorded (Nits, not blocking).
+
+## Verdict
+
+**Approve.** There is no open Important finding. The merge keeps both sides' rules, the only new allowance is the exact, tested archive-deny exemption, and the PF-F3g hashes show nothing else moved.
+
+Reviewer: Approve d07de97b2f6778871d0fd1c5c894cd2b28f05f92
