@@ -272,3 +272,26 @@ A real screen reader. An intended user's unaided walk (D17, D20: the founder's).
 Reviewer role, 9/10 (pass: 8 or more, no 0): `journey-test-reviewer-2026-12-04.md`. Error recovery is scored ½ for #1.
 
 Reviewer: Changes 17badbb600
+
+---
+
+# Review: PF-113 part 2, round 2 (diff only: `git diff 17badbb600..0d608f2563`)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+* Head reviewed: `0d608f2563` (fixes in `0d169485d1`). I read only that diff (9 files: `components/maintenance-page.tsx`, `lib/maintenance.ts`, `modules/system/maintenance-page.tsx`, the browser test, records). Re-run on my own copy `pf113r` :4471 (live AI off, US$0, stopped afterwards): `check_pf113_maintenance_browser.ts` **25/25**, `check_pf113_maintenance_web.ts` **13/13**.
+
+## Round 1 findings
+1. **Important #1 (re-arming the probe timer): fixed, root cause.** `components/maintenance-page.tsx` `check()` now reads the probe's own 503 with `maintenanceOf`. A maintenance answer replaces the current one. Anything else that is not "open" (no answer, another 5xx, a plain 503) re-arms with `receivedAt: Date.now()`, so the timer effect always runs again. My round-1 reproduction, re-run unchanged: with a plain HTML 503 on `/api/session`, the checks now continue (1 → 2 over 72 s, about one every 30 s), and after Turn off the page **left** (it was stuck at round 1). The new browser case B5 proves it (`back5` 29.6 s ≤ 35 s); without the fix it fails, as round 1 showed (still shown after 36 s).
+2. **Nit #2 (brand mark): fixed.** Light and dark logos with `alt=""` beside the visible heading; `/brand/expat-ready-notagline-dark.svg` serves 200.
+3. **Nit #3 (history text on focus): fixed.** The message cells take `focus:whitespace-normal focus:[overflow-wrap:anywhere]`, so the full text shows on keyboard focus.
+
+## The rest of the diff (no new findings)
+* Breaker I1: while the page shows, every other child of `<body>` is `inert` and `aria-hidden`, and the page's own root drops a dialog's `aria-hidden`. This runs in a layout effect, before the heading takes focus. The page takes pointer events, and the cleanup restores each earlier value. B3's new fail case passes: heading focused, Check now clickable, Tab stays inside, not hidden.
+* The focus fallback on return goes to the dialog's first field, else the heading, never the body.
+* m2: a passed end is not pre-filled. `dir="auto"` is on the messages. The `sideways` helper now ignores `overflow-x: hidden`; that matches the page's own `html { overflow: hidden }` while it covers the app, and the 200 % case with a 480-character word passes.
+* The probe's 503 is now read twice (here and by the observer), which sets the same answer twice. This is harmless (one extra render).
+
+**Verdict: Ship.** No open Important. The journey score stays 9/10 from round 1. Error recovery would now score 1 (B5 and my walk), but I am not re-scoring outside the diff.
+
+Reviewer: Approve 0d608f2563
