@@ -42,6 +42,15 @@
 // immediately sign in with"), `AdminGetUserResponse.UserStatus`, `UserStatusType`, errors.d.ts `InvalidPasswordException`,
 // read in the installed 3.1161.0 on 4 Dec 2026. Not verified against a real pool: Cognito's own words for a refused
 // password (never passed on by the adapter), and whether a real pool answers AdminGetUser by `sub` when email is the alias.
+//
+// PF-4br part 1 adds the refresh flow on the same people: every token answer's RefreshToken is kept (person and sign-in
+// time); AdminInitiateAuth with AuthFlow REFRESH_TOKEN_AUTH and AuthParameters {REFRESH_TOKEN} answers a new access token
+// that keeps the original auth_time (no RefreshToken, unless `rotate()`), or NotAuthorizedException for a token it does not
+// hold; AdminUserGlobalSignOut (Username, the sub) drops every refresh token of that person. Shapes:
+// `AdminInitiateAuthRequest.AuthFlow` ("REFRESH_TOKEN_AUTH and REFRESH_TOKEN: Receive new ID and access tokens when you pass
+// a REFRESH_TOKEN parameter with a valid refresh token as the value"), `AdminUserGlobalSignOutRequest` (UserPoolId,
+// Username), `RefreshTokenRotationType`, read in the installed 3.1161.0 on 4 Dec 2026. Not verified against a real pool:
+// that a refreshed access token keeps auth_time (AWS's token docs say auth_time is when the authentication happened).
 import { createHmac, createSign, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 
@@ -78,16 +87,19 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
   const b64 = (x: unknown) => Buffer.from(JSON.stringify(x)).toString("base64url");
   /** An access token as Cognito signs one (RS256). Its times are the test clock's (never behind the real clock), so a
    *  sign-in is dated as the door's own sign-ins and revocations are; the verifier checks only that it has not expired. */
-  const accessToken = (u: User) => {
-    const t = Math.floor(now() / 1000), head = b64({ kid, alg: "RS256" });
-    const body = b64({ sub: u.sub, iss: issuer, client_id: clientId, origin_jti: randomUUID(), event_id: randomUUID(), token_use: "access", scope: "aws.cognito.signin.user.admin", auth_time: t, exp: t + 3600, iat: t, jti: randomUUID(), username: u.sub });
+  const accessToken = (u: User, signedInAt?: number) => {
+    const t = Math.floor(now() / 1000), auth = signedInAt ?? t, head = b64({ kid, alg: "RS256" });
+    const body = b64({ sub: u.sub, iss: issuer, client_id: clientId, origin_jti: randomUUID(), event_id: randomUUID(), token_use: "access", scope: "aws.cognito.signin.user.admin", auth_time: auth, exp: t + 3600, iat: t, jti: randomUUID(), username: u.sub });
     return `${head}.${body}.${createSign("RSA-SHA256").update(`${head}.${body}`).sign(privateKey).toString("base64url")}`;
   };
   /** A session id as long as a real one may be (2,048 characters, the API reference's maximum for Session). */
   const open = (s: Omit<Session, "until">) => { const id = randomBytes(1536).toString("base64url"); sessions.set(id, { ...s, until: now() + SESSION_MS }); return id; };
   const live = (id: unknown, kind: Session["kind"]) => { const s = typeof id === "string" ? sessions.get(id) : undefined; return s && s.kind === kind && s.until > now() ? s : null; };
   const ended = () => error(400, "NotAuthorizedException", "Invalid session for the user, session is expired.");
-  const tokens = (u: User) => json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(u), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: `refresh.${randomBytes(48).toString("base64url")}`, IdToken: `id.${randomBytes(48).toString("base64url")}` } });
+  const refreshTokens = new Map<string, { email: string; auth: number }>();   // PF-4br: refresh token → person and sign-in time
+  let rotating = false;
+  const newRefresh = (u: User, auth: number) => { const r = `refresh.${randomBytes(48).toString("base64url")}`; refreshTokens.set(r, { email: u.email, auth }); return r; };
+  const tokens = (u: User) => { const auth = Math.floor(now() / 1000); return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(u, auth), ExpiresIn: 3600, TokenType: "Bearer", RefreshToken: newRefresh(u, auth), IdToken: `id.${randomBytes(48).toString("base64url")}` } }); };
   const codeOk = (u: User, secret: Buffer, code: unknown) => {
     const at = Math.floor(now() / 30_000), hit = [at - 1, at, at + 1].find((t) => t > u.lastStep && totpAt(secret, t) === code);
     if (hit === undefined) return false;
@@ -104,6 +116,12 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     if ((op === "AdminInitiateAuth" || op === "AdminRespondToAuthChallenge") && (body.UserPoolId !== poolId || body.ClientId !== clientId)) return error(400, "ResourceNotFoundException", "User pool client does not exist.");
     switch (op) {
       case "AdminInitiateAuth": {
+        if (body.AuthFlow === "REFRESH_TOKEN_AUTH") {
+          const given = String(body.AuthParameters?.REFRESH_TOKEN ?? ""), k = refreshTokens.get(given), u = k && users.get(k.email);
+          if (!k || !u || !u.enabled) return error(400, "NotAuthorizedException", "Invalid Refresh Token");
+          if (rotating) refreshTokens.delete(given);
+          return json(200, { ChallengeParameters: {}, AuthenticationResult: { AccessToken: accessToken(u, k.auth), ExpiresIn: 3600, TokenType: "Bearer", IdToken: `id.${randomBytes(48).toString("base64url")}`, ...(rotating ? { RefreshToken: newRefresh(u, k.auth) } : {}) } });
+        }
         if (body.AuthFlow !== "ADMIN_USER_PASSWORD_AUTH") return error(400, "InvalidParameterException", "Auth flow not enabled for this client");
         const u = users.get(String(body.AuthParameters?.USERNAME ?? "").toLowerCase());
         if (!u || u.password !== body.AuthParameters?.PASSWORD) return error(400, "NotAuthorizedException", "Incorrect username or password.");
@@ -156,11 +174,19 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
         u.password = pw; if (body.Permanent === true) u.status = "CONFIRMED";
         return json(200, {});
       }
+      case "AdminUserGlobalSignOut": {
+        const name = String(body.Username ?? "").toLowerCase(), u = users.get(name) ?? [...users.values()].find((x) => x.sub === name);
+        if (!u) return error(400, "UserNotFoundException", "User does not exist.");
+        for (const [r, k] of refreshTokens) if (k.email === u.email) refreshTokens.delete(r);
+        return json(200, {});
+      }
       default: return error(400, "InvalidParameterException", `Unknown operation ${op}`);
     }
   }
   return {
-    seen, users, sessions, jwks,
+    seen, users, sessions, jwks, refreshTokens,
+    /** PF-4br: refresh token rotation on (each refresh answers a new RefreshToken and ends the old one). */
+    rotate(on = true) { rotating = on; },
     requestHandler: { async handle(req: HttpRequest, o?: { abortSignal?: AbortSignal }) {
       if (hang > 0) { hang--; const signal = o?.abortSignal; seen.push({ op: "(hung)", body: {}, headers: {}, raw: "" });
         await new Promise<never>((_, no) => { const stop = () => no(Object.assign(new Error("Request aborted"), { name: "AbortError" })); if (signal?.aborted) stop(); else signal?.addEventListener("abort", stop); setTimeout(stop, 30_000); }); }

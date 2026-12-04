@@ -7,6 +7,7 @@ import { PlatformClock, identityConfig } from "../platform/identity/port.ts";
 import { MAIL_PORT } from "../platform/identity/session/mail.ts";
 import { CognitoIdentityAdmin, IDENTITY_ADMIN_PORT, LocalIdentityAdmin, type IdentityAdminPort } from "../platform/identity/session/provider.ts";
 import { PlatformSessionController, PlatformSignInController, PublicInvitationController } from "../platform/identity/session/routes.ts";
+import { StaffRefresh } from "../platform/identity/session/refresh.ts";
 import { PlatformSession } from "../platform/identity/session/service.ts";
 import { CognitoSignIn } from "../platform/identity/session/cognito-sign-in.ts";
 import { LocalSignIn, NotSetUpSignIn, SIGN_IN_BOX, SIGN_IN_PORT, SignInDoor } from "../platform/identity/session/sign-in.ts";
@@ -31,5 +32,5 @@ const boxFrom = () => { const c = platformConfig(); return c.secretBox ? aesGcmS
 export default {
   controllers: [PlatformSessionController, PlatformSignInController, PublicInvitationController, StaffReadController],
   providers: [{ provide: IDENTITY_ADMIN_PORT, useFactory: adminFrom, inject: [PlatformClock] }, { provide: MAIL_PORT, useExisting: MESSAGES_MAIL }, PlatformSession, StaffReads,
-    { provide: SIGN_IN_PORT, useFactory: signInFrom, inject: [PlatformClock, IDENTITY_ADMIN_PORT] }, { provide: SIGN_IN_BOX, useFactory: boxFrom }, SignInDoor],
+    { provide: SIGN_IN_PORT, useFactory: signInFrom, inject: [PlatformClock, IDENTITY_ADMIN_PORT] }, { provide: SIGN_IN_BOX, useFactory: boxFrom }, SignInDoor, StaffRefresh],
 } satisfies Feature;

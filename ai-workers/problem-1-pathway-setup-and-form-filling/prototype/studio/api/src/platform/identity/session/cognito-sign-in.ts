@@ -19,7 +19,13 @@
 //   A wrong code (CodeMismatchException, EnableSoftwareTokenMFAException) → "code"; a code already used (ExpiredCodeException)
 //   → "old-code" (QA-833: the same answer, only the refusal line's reason differs; to confirm on staging which one a pool sends);
 //   an ended session (NotAuthorizedException) → "expired". The answer's AccessToken and ExpiresIn go to the door, which
-//   runs our authenticate before answering; the refresh and ID tokens are dropped here (PF-4br keeps the refresh token).
+//   runs our authenticate before answering; the ID token is dropped here. PF-4br part 1: the RefreshToken goes to the door
+//   too, which seals it into the HttpOnly cookie (session/refresh.ts) and never answers it.
+//   PF-4br part 1, refresh: AdminInitiateAuth, AuthFlow REFRESH_TOKEN_AUTH, AuthParameters {REFRESH_TOKEN} ("Receive new
+//     ID and access tokens when you pass a REFRESH_TOKEN parameter with a valid refresh token as the value", models_0.d.ts,
+//     AdminInitiateAuthRequest.AuthFlow, read in the installed 3.1161.0 on 4 Dec 2026). NotAuthorizedException (a refresh
+//     token revoked by AdminUserGlobalSignOut, or past the client's RefreshTokenValidity) → "ended". With refresh token
+//     rotation on (RefreshTokenRotationType, same file) the answer carries a new RefreshToken, which replaces the old one.
 // Every other provider error becomes the port's own problem through provider.ts's mapProviderError (busy 503, not set up
 // 503, unreachable 503, else 502); the SDK's text, the password, the code and Cognito's Session are never logged or passed
 // on: a log line names the call and a known error's name only. One port call's whole time with Cognito: 3 s.
@@ -147,11 +153,26 @@ export class CognitoSignIn implements SignInPort {
       }
       const access = result?.AccessToken;
       if (typeof access !== "string" || !access) return odd();
-      return { ok: true, username: a.username, token: access, expiresIn: typeof result?.ExpiresIn === "number" && result.ExpiresIn > 0 ? result.ExpiresIn : 3600 };
+      const refreshToken = typeof result?.RefreshToken === "string" && result.RefreshToken ? result.RefreshToken : undefined;
+      return { ok: true, username: a.username, token: access, expiresIn: typeof result?.ExpiresIn === "number" && result.ExpiresIn > 0 ? result.ExpiresIn : 3600, ...(refreshToken ? { refreshToken } : {}) };
     } catch (e) {
       if (!(e instanceof Said)) throw e;
       // QA-833: ExpiredCodeException is a code already used: "old-code" (the same answer; only the refusal line's reason differs).
       return { ok: false, why: e.said === "NotAuthorizedException" ? "expired" : e.said === "ExpiredCodeException" ? "old-code" : "code" };
     }
+  }
+
+  /** PF-4br part 1: a fresh access token for a refresh token (REFRESH_TOKEN_AUTH), or "ended" when Cognito refuses it. */
+  async refresh(refreshToken: string): Promise<{ ok: true; token: string; expiresIn: number; refreshToken?: string } | { ok: false }> {
+    this.send();
+    const signal = AbortSignal.timeout(this.deadlineMs);
+    let out;
+    try {
+      out = await this.call("AdminInitiateAuth", signal, (c, o) => c.send(new AdminInitiateAuthCommand({
+        UserPoolId: this.poolId, ClientId: this.clientId, AuthFlow: "REFRESH_TOKEN_AUTH", AuthParameters: { REFRESH_TOKEN: refreshToken } }), o), ENDED);
+    } catch (e) { if (e instanceof Said) return { ok: false }; throw e; }
+    const r = out.AuthenticationResult, access = r?.AccessToken;
+    if (out.ChallengeName || typeof access !== "string" || !access) return odd();
+    return { ok: true, token: access, expiresIn: typeof r?.ExpiresIn === "number" && r.ExpiresIn > 0 ? r.ExpiresIn : 3600, ...(typeof r?.RefreshToken === "string" && r.RefreshToken ? { refreshToken: r.RefreshToken } : {}) };
   }
 }

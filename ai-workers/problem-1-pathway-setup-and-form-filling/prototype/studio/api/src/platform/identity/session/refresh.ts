@@ -1,0 +1,146 @@
+// PF-4br part 1 (R1.5; AG-1-56 as AG1-D20 (2) rules it: "no short idle timeout and no maximum session length; after 28 days
+// unused, sign in again"; AG1-D20 (6): tokens not readable by page script). A staff member stays signed in through a refresh
+// cookie that page script cannot read:
+//   * At the code step's success (sign-in.ts SignInDoor.code, routes.ts) the answer also sets one cookie, xr_staff_refresh:
+//     HttpOnly, Secure, SameSite=Strict, Path=/api/platform/session. Its value is sealed by the secret box for the purpose
+//     "staff-refresh" (so it opens as nothing else, and nothing else opens as it) and holds: the provider (local | cognito),
+//     the staff member, the session's sign-in time (auth_time: the session's id, which the revocation rows are compared
+//     with), Cognito's refresh token (none on the stand-in) and `last_used`.
+//   * POST /api/platform/session/refresh (no bearer; the cookie plus a required X-Requested-With header, which a cross-site
+//     form cannot send) answers {token, tokenType, expiresIn} and re-seals the cookie with last_used now. It refuses, 401
+//     SIGN_IN_AGAIN and the cookie cleared, when last_used is more than STAFF_REMEMBERED_IDLE_DAYS old, when the session was
+//     ended since (platform_session_revocation at or after its sign-in time: a sign-in elsewhere, AG-1-55; a password change
+//     or second-step reset, AG-1-67; sign-out, sign-out everywhere; deactivation, AG-1-41), when the person is not active,
+//     when the firm is locked or closed, or when the provider refuses the refresh token. Without the header: 401 and nothing
+//     issued, the cookie kept (a cross-site request cannot sign anyone out).
+//   * A refresh keeps the session's sign-in time (the stand-in issues it again; Cognito keeps auth_time on a refreshed token,
+//     checked here: a token with another subject or sign-in time is refused), so it never moves last_sign_in_at, never
+//     counts as a sign-in for the one-session rule, and writes no sign-in line.
+//   * Sign-out (routes.ts) clears the cookie and, on Cognito, calls AdminUserGlobalSignOut once (IdentityAdminPort
+//     signOutEverywhere), so the refresh token dies at Cognito too.
+// The refresh token is never in an answer body, a log line or a stored row (the cookie is the only place it lives).
+// Sample: STAFF_REMEMBERED_IDLE_DAYS = 28 is the team's seeded value of `platform.session.remembered_idle_days`; the 1-365
+// setting itself is a later row. Unconfirmed against a real pool (the staging walk, the founder's): that a refreshed
+// access token keeps auth_time. Unconfirmed: no counsel.
+import { HttpException, Inject, Injectable, Optional } from "@nestjs/common";
+import { SecretRefused, type SecretBoxPort } from "../../../../../ports/secret-box.ts";
+import { Db } from "../../../core.ts";
+import { firmScope, withFirm } from "../../firm-scope.ts";
+import { CognitoIdentity } from "../cognito.ts";
+import { problem, type StaffContext } from "../keys.ts";
+import { LocalIdentity } from "../local.ts";
+import { PlatformClock } from "../port.ts";
+import { PlatformIdentity } from "../service.ts";
+import { CognitoSignIn } from "./cognito-sign-in.ts";
+import { IDENTITY_ADMIN_PORT, type IdentityAdminPort } from "./provider.ts";
+import { KEPT, SIGN_IN_BOX, SIGN_IN_PORT, type SignInPort } from "./sign-in.ts";
+
+export const STAFF_REFRESH_COOKIE = "xr_staff_refresh";
+export const STAFF_REFRESH_PATH = "/api/platform/session";
+/** Sample: the team's seeded `platform.session.remembered_idle_days` (AG-1-56); the setting is a later row. */
+export const STAFF_REMEMBERED_IDLE_DAYS = 28;
+export const IDLE_MS = STAFF_REMEMBERED_IDLE_DAYS * 24 * 60 * 60_000;
+export const SIGN_IN_AGAIN_WORDS = "Please sign in again.";
+const OWNER = { firmId: "00000000-0000-0000-0000-000000000000", purpose: "staff-refresh" } as const;
+/** Well under a browser's 4,096 bytes per cookie (a real Cognito refresh token is about 1,800 characters; Unconfirmed). */
+const COOKIE_MAX = 3800;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Kept = { v: 1; via: "local" | "cognito"; s: string; a: number; r: string | null; l: number };
+export type CookieRes = { append(name: string, value: string): unknown };
+export type CookieReq = { headers?: Record<string, string | string[] | undefined> };
+
+const attrs = `Path=${STAFF_REFRESH_PATH}; HttpOnly; Secure; SameSite=Strict`;
+const setCookie = (res: CookieRes | undefined, value: string) => res?.append("Set-Cookie", `${STAFF_REFRESH_COOKIE}=${value}; ${attrs}; Max-Age=${Math.floor(IDLE_MS / 1000)}`);
+export const clearCookie = (res: CookieRes | undefined) => res?.append("Set-Cookie", `${STAFF_REFRESH_COOKIE}=; ${attrs}; Max-Age=0`);
+const header = (r: CookieReq, name: string) => { const h = r.headers?.[name]; return Array.isArray(h) ? h[0] : h; };
+/** The cookie's value from the Cookie header (the first one by that name), or null. */
+export function cookieOf(r: CookieReq): string | null {
+  for (const part of (header(r, "cookie") ?? "").split(";")) {
+    const i = part.indexOf("="), name = part.slice(0, i).trim();
+    if (i > 0 && name === STAFF_REFRESH_COOKIE) return part.slice(i + 1).trim() || null;
+  }
+  return null;
+}
+
+@Injectable()
+export class StaffRefresh {
+  constructor(@Inject(Db) private readonly db: Db, @Inject(PlatformClock) private readonly clock: PlatformClock, @Inject(PlatformIdentity) private readonly id: PlatformIdentity,
+    @Inject(SIGN_IN_PORT) private readonly port: SignInPort, @Inject(SIGN_IN_BOX) private readonly box: SecretBoxPort | null,
+    @Optional() @Inject(IDENTITY_ADMIN_PORT) private readonly admin?: IdentityAdminPort) {}
+
+  private get via(): "local" | "cognito" | null { return this.id.port instanceof LocalIdentity ? "local" : this.id.port instanceof CognitoIdentity ? "cognito" : null; }
+  private seal(k: Kept) { return this.box!.seal(OWNER, JSON.stringify(k)); }
+
+  /** At the code step's success: sets the cookie for the answer's session (sign-in.ts KEPT), and answers the body unchanged.
+   *  No sealing key, an answer that is not a session, or a value too long for a cookie: no cookie (the person signs in again
+   *  when the access token ends, as before). */
+  async issue<T>(answer: T, res: CookieRes | undefined): Promise<T> {
+    const k = answer && typeof answer === "object" ? KEPT.get(answer as object) : undefined, token = (answer as { token?: unknown } | null)?.token;
+    const via = this.via;
+    if (!k || !this.box || !via || typeof token !== "string" || !k.staffId) return answer;
+    if (via === "cognito" && !k.refreshToken) return answer;
+    const who = await this.id.port.verify(token);
+    const value = this.seal({ v: 1, via, s: k.staffId, a: Math.round(who.authTime * 1000), r: via === "cognito" ? k.refreshToken : null, l: this.clock.now() });
+    if (value.length <= COOKIE_MAX) setCookie(res, value);
+    else console.warn("staff refresh: the sealed session is too long for a cookie; none set");
+    return answer;
+  }
+
+  /** POST /api/platform/session/refresh. */
+  async refresh(req: CookieReq, res: CookieRes | undefined) {
+    if (!header(req, "x-requested-with")) return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "SIGN_IN_AGAIN" });   // the cookie is kept
+    const again = (): never => { clearCookie(res); return problem(401, "Sign in again", SIGN_IN_AGAIN_WORDS, { code: "SIGN_IN_AGAIN" }); };
+    const raw = cookieOf(req), via = this.via, now = this.clock.now();
+    if (!raw || !this.box || !via) return again();
+    let k: Kept;
+    try { k = JSON.parse(this.box.open(OWNER, raw)) as Kept; } catch (e) { if (e instanceof SecretRefused || e instanceof SyntaxError) return again(); throw e; }
+    if (k?.v !== 1 || k.via !== via || typeof k.s !== "string" || !UUID_RE.test(k.s) || typeof k.a !== "number" || typeof k.l !== "number" || (via === "cognito" ? typeof k.r !== "string" || !k.r : k.r !== null)) return again();
+    // The idle rule (AG-1-56): unused for more than 28 days → sign in again. A last_used in the future is refused too.
+    if (now - k.l > IDLE_MS || k.l > now + 60_000) return again();
+    // The session must still be live in our tables before the provider is asked.
+    const staff = await this.staffOf(k.s);
+    if (!staff || staff.status !== "ACTIVE" || staff.firmStatus !== "ACTIVE_LIKE") return again();
+    if (staff.revokedAt !== null && k.a <= staff.revokedAt) return again();
+    let token: string, expiresIn: number, rotated: string | null = k.r;
+    if (via === "local") {
+      token = (this.id.port as LocalIdentity).issue(k.s, { authTimeMs: k.a, secondStep: true }); expiresIn = 3600;
+    } else {
+      if (!(this.port instanceof CognitoSignIn)) return again();
+      const out = await this.port.refresh(k.r!);
+      if (!out.ok) return again();
+      token = out.token; expiresIn = out.expiresIn; rotated = out.refreshToken ?? k.r;
+      // The refreshed token must be this session's: the same person and the same sign-in time (so it records no sign-in).
+      const who = await this.id.port.verify(token).catch(() => null);
+      if (!who || !("identitySubject" in who.lookup) || !staff.subject || who.lookup.identitySubject.toLowerCase() !== staff.subject.toLowerCase() || Math.round(who.authTime * 1000) !== k.a) return again();
+    }
+    // The guard's own checks on the new token, as every request gets them (a change between the read above and now).
+    try { await this.id.authenticate(token); } catch (e) { if (e instanceof HttpException && e.getStatus() === 401) return again(); throw e; }
+    setCookie(res, this.seal({ ...k, r: rotated, l: now }));
+    return { token, tokenType: "Bearer", expiresIn };
+  }
+
+  /** After POST /api/platform/session/sign-out ended the session in our tables: the cookie cleared, and on Cognito the
+   *  person's refresh tokens revoked there (AdminUserGlobalSignOut, once). A provider that cannot answer leaves the sign-out
+   *  done (our revocation row already refuses the refresh). */
+  async signedOut(actor: StaffContext, res: CookieRes | undefined) {
+    clearCookie(res);
+    if (this.via !== "cognito" || !this.admin) return;
+    const s = await withFirm(actor.firmId, () => this.db.platformStaff.findFirst({ where: firmScope(actor.firmId, { id: actor.staffId }), select: { identitySubject: true, email: true } }));
+    if (!s) return;
+    try { await this.admin.signOutEverywhere({ staffId: actor.staffId, subject: s.identitySubject, email: s.email }); }
+    catch (e) { console.warn(`staff sign-out: the provider's sign-out did not finish (${e instanceof HttpException ? e.getStatus() : "error"})`); }
+  }
+
+  /** The staff member, as their own firm: status, firm status (active-like or not), subject and last revocation time. */
+  private async staffOf(staffId: string) {
+    const firmId = (await this.db.$queryRaw<{ f: string | null }[]>`select platform_staff_firm(${staffId}::uuid, null::text)::text as f`)[0]?.f;
+    if (!firmId) return null;
+    return withFirm(firmId, async () => {
+      const s = await this.db.platformStaff.findFirst({ where: firmScope(firmId, { id: staffId }), select: { status: true, identitySubject: true, firm: { select: { status: true } } } });
+      if (!s) return null;
+      const rev = await this.db.platformSessionRevocation.findFirst({ where: firmScope(firmId, { staffId }), orderBy: { revokedAt: "desc" }, select: { revokedAt: true } });
+      return { status: s.status, subject: s.identitySubject, firmStatus: s.firm.status === "SECURITY_LOCK" || s.firm.status === "DELETED" ? "LOCKED" : "ACTIVE_LIKE", revokedAt: rev?.revokedAt.getTime() ?? null };
+    });
+  }
+}

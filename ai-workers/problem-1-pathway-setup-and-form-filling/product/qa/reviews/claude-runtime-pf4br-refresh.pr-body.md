@@ -1,0 +1,68 @@
+Title: runtime: R1.5 PF-4br part 1 — staff stay signed in for 28 days unused (HttpOnly refresh cookie)
+
+Changes a shared contract: `SignInPort`'s `CodeAnswer` gains an optional `refreshToken` (sign-in.ts); no migration, no new package, no new table.
+
+**Stacked on #4895** (PF-4bs part 4, the set-password callback; P-905, P-907). Depends-On: #4895
+This branch starts from #4895's head 9b6d7348e5 because part 1 must edit two files that #4895 also changes (`session/routes.ts`, `session/sign-in.ts`), in other places. The founder chose to stack rather than wait (this session, 4 Dec). Review only this PR's own commits (`git diff 9b6d7348e5..HEAD`). It merges only after #4895, and is not labelled before then. Its later merge with main is a plain merge (no rebase, no force push).
+
+Item: **R1.5** (Staff sign-in with two-step, passkeys, lock-out on leaving), row **PF-4br part 1** (plan-even-108 lane 14).
+Duplicate check: searched BACKLOG*.md, history/BACKLOG-done-*.md ("refresh", "remembered_idle_days"), open PRs (#4895 changes neither a refresh token nor a cookie), main's code (no refresh token is read or written; the staff token lasts one hour), qa/BUGS.md; none (also run by Lead 17).
+
+## What and why
+AG-1-56, as AG1-D20 (2) rules it: "no short idle timeout and no maximum session length; after 28 days unused, sign in again". Today a staff session ends after one hour. After this PR:
+* When the code step succeeds, the answer also sets one cookie, `xr_staff_refresh`, with `HttpOnly; Secure; SameSite=Strict; Path=/api/platform/session; Max-Age=28 days`. Its value is sealed by the secret box for purpose `staff-refresh` and holds: the provider, the staff member, the session's sign-in time (its id, which revocations are compared with), Cognito's refresh token (none on the stand-in) and `last_used`. The answer body is unchanged (`{token, tokenType, expiresIn}`). The refresh token travels beside the answer object (`KEPT`, a WeakMap), so it can never be serialized into the body.
+* `POST /api/platform/session/refresh` takes no bearer token. It needs the cookie plus an `X-Requested-With` header, which a cross-site form cannot send; a request without the header gets 401 with nothing issued, and the cookie is kept, so a cross-site request cannot sign anyone out. It answers `{token, tokenType, expiresIn}` and re-seals the cookie with `last_used` set to now. It refuses with **401 `SIGN_IN_AGAIN` "Please sign in again."** and clears the cookie (`Max-Age=0`) when:
+  * `last_used` is more than 28 days old (Sample `STAFF_REMEMBERED_IDLE_DAYS = 28`, the team's seeded value; the 1–365 setting is a later row);
+  * the session was ended since: a sign-in elsewhere (AG-1-55), a second-step reset or a password change (AG-1-67), deactivation or sign-out everywhere (AG-1-41), or sign-out;
+  * the person is not active, or the firm is locked or closed;
+  * Cognito refuses the refresh token.
+* On Cognito the refresh is `AdminInitiateAuth` with `REFRESH_TOKEN_AUTH` and `{REFRESH_TOKEN}`. With rotation on, the new refresh token replaces the old one in the cookie. The refreshed token must name the same person and keep the same `auth_time`. Because of that, **a refresh never moves `last_sign_in_at`**, never counts as a sign-in for the one-session rule, and writes no sign-in line. The guard's own `authenticate` also runs on every new token.
+* Sign-out clears the cookie and, on Cognito, calls `AdminUserGlobalSignOut` once (IdentityAdminPort `signOutEverywhere`). If Cognito fails there, the sign-out is still done: our revocation row already refuses the refresh.
+
+## Plan
+1. `cognito-sign-in.ts`: keep `RefreshToken`; add `refresh()`. 2. `sign-in.ts`: `CodeAnswer.refreshToken`, `KEPT` beside the success answers. 3. New `session/refresh.ts` (`StaffRefresh`: issue, refresh, signedOut). 4. `routes.ts`: the code step sets the cookie, a new refresh route, sign-out clears the cookie. 5. `features/platform-staff-read.ts` registers `StaffRefresh`. 6. Recorded fake: REFRESH_TOKEN_AUTH (keeps auth_time), AdminUserGlobalSignOut, rotation. 7. `tests/check_pf4br_refresh.ts` on both adapters, fake clock.
+
+## Done when (`tests/check_pf4br_refresh.ts`, both adapters, Cognito on recorded answers; part 1's lines)
+- [x] A refresh 27 days 23 hours after the last use gives a new token and moves `last_used` (pass); a refresh at 28 days and 1 second is 401 `SIGN_IN_AGAIN` and clears the cookie (fail).
+- [x] A refresh every day for 60 days keeps working, so there is no maximum length (pass); 29 days unused is refused (fail).
+- [x] After each of these, the old cookie's refresh is 401 (each with a 200 just before it): a second sign-in elsewhere, a second-step reset, a password change, deactivation, sign-out everywhere. The password change is tested through its revocation row, because no password-change door exists yet (Questions 2). Also refused: a locked firm, and a refresh token Cognito refuses.
+- [x] Each of these is 401 with nothing issued: no `X-Requested-With`, a cookie sealed for another purpose, a tampered cookie, no cookie. The cookie's value does not open as a sign-in attempt either.
+- [x] The cookie is `HttpOnly`, `Secure`, `SameSite=Strict` and scoped to `/api/platform/session`. The refresh token appears in no answer body, nothing the process printed, and no stored row (every row of every table, checked).
+- [x] A refresh does not move `last_sign_in_at` and writes no sign-in line.
+- [x] Sign-out clears the cookie, and a later refresh with the old value is 401. On Cognito, sign-out calls `AdminUserGlobalSignOut` exactly once, and the person has no refresh token left at Cognito.
+- [ ] ci green (after #4895 merges).
+
+Stop after 3 tries on one failing test, then ask the tech lead (LR-121). Tries used: 2 on the test's own set-up (an Owner token that expired on the fake clock; the reset's admin calls on Cognito), 0 on product code.
+
+Mutation (run here): with the idle check removed (`now - k.l > IDLE_MS`), 6 lines go red: DW2's two fail lines and DW3's fail line, on each adapter (48 passed, 6 failed). With the table pre-check of revocations removed, all 54 stay green, because the guard's `authenticate` on the new token refuses the same sessions. The pre-check is defence in depth: it refuses before Cognito is asked.
+
+## Checks
+- `tsx --tsconfig api/tsconfig.json tests/check_pf4br_refresh.ts`: **54 passed, 0 failed**.
+- `run-suites.sh --changed origin/main..HEAD`: see the comment lines file (results added when the run ends).
+- `typecheck.mjs`: no new error after the fix (the one new error, TS18048 in the new test, was fixed).
+- eslint on the eight files: clean.
+
+## Review (P-303)
+| Round | Head | Reviewer | Breaker |
+|---|---|---|---|
+| 1 | (pending) | | |
+
+Docs read: @aws-sdk/client-cognito-identity-provider@3.1161.0 AdminInitiateAuth REFRESH_TOKEN_AUTH, AdminUserGlobalSignOutRequest, RefreshTokenRotationType (the installed package's `dist-types/models/models_0.d.ts`, read 4 Dec 2026). @nestjs/common@11 `@Res({ passthrough: true })`: no new API beyond Nest's documented passthrough response (the installed package's `decorators/http/route-params.decorator.d.ts`).
+
+Card: `api/src/platform/MODULE.rows/PF-4br.md` (entry points and test).
+
+On the demo (:4400, after merge): nothing changes on screen yet, because part 2 (the web keeps the token in memory and refreshes it) is a later PR. The API is on the demo: after signing in on the sign-in page, the response sets `xr_staff_refresh`, and `POST /api/platform/session/refresh` with the header gives a new token.
+
+Cost: US$0 (no AWS, no model call). Context share: about 45%.
+
+## What is left for R1.5's sign-in walk
+Only the founder's walk on the real pool (7 Dec 12:00–14:00 IST, the founder's phone). It checks the one thing recorded answers cannot prove: that a refreshed Cognito access token keeps `auth_time`. If it does not, this code refuses the refresh ("Please sign in again"), which is safe but would ask for the password after an hour. Part 2 (the web, and CDK `RefreshTokenValidity`) is the next PR and needs nothing from AWS.
+
+## Questions
+1. Part 2 must keep the refresh cookie's path in mind: the web calls `/api/platform/session/refresh` with `credentials: "same-origin"` and `X-Requested-With`. Recommendation: no change here.
+2. No password-change door exists for staff yet, so AG-1-67's "password change ends the other sessions" is tested through the revocation row that the door will write. Recommendation: the row that builds the door writes one `platform_session_revocation` (reason `password-changed`); this PR's check then covers it unchanged.
+3. Is a per-address limit on `/session/refresh` wanted? Each try needs a sealed cookie, so guessing is not possible. Recommendation: none now.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+https://claude.ai/code/session_01Ln6TiS2XqtsePK7cPAw3ZS
