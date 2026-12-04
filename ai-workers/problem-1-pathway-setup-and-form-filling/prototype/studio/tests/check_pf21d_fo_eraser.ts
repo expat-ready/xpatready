@@ -9,7 +9,7 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient, type Prisma } from "@prisma/client";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { eraserCases } from "../ports/contracts/erasure-port.contract.ts";
 import { EraseOutcome, type ErasureOrder } from "../ports/erasure.ts";
@@ -394,6 +394,93 @@ try {
   execFileSync(join(BIN, "psql"), [URL_, "-X", "-v", "ON_ERROR_STOP=1", "-q", "-f", join(MIG, NEW, "migration.sql")], { stdio: ["ignore", "ignore", "pipe"] });
   ok("PF-21d 2b-2 pass: the rollback removes the definer and keeps the rows insert-only; the migration applies again after it",
     gone === "0" && refusedAgain && sql(`select count(*) from pg_proc where proname = 'fo_compliance_erasure_names'`) === "1");
+
+  // ------------------------------------------------------------------------------------------------ PF-21m: the person's mail, by the export's rule
+  // personMailScope (platform/messages/person-mail.ts) is the one answer to "which mail is this person's"; the eraser counts
+  // with it once across the lineage. Each line a pass and a fail; a person seeded with nothing else kept (seed(…, false)).
+  const mbox = (firm: string) => one(`insert into msg_mailbox (id, firm_id, provider, address, connected_by, updated_at) values (gen_random_uuid(), '${firm}', 'GOOGLE', 'info.pf21m@firm.example', 'seed:pf21m', now()) returning id`);
+  const MBA = mbox(A), MBB = mbox(B);
+  let mailN = 0;
+  /** One email in a firm's mailbox; filed to `filed` (any record id) or unfiled when null. */
+  const mail = (firm: string, filed: string | null, from: string, to: string[] = ["info.pf21m@firm.example"], cc: string[] = []) => one(`insert into msg_email
+      (id, firm_id, mailbox_id, direction, provider_message_id, thread_key, from_address, to_addresses, cc_addresses, subject, sent_at, filed_kind, filed_id, filed_by, filed_at)
+      values (gen_random_uuid(), '${firm}', '${firm === A ? MBA : MBB}', 'INBOUND', 'pf21m-${++mailN}', 'pf21m-${mailN}', '${from}', array[${to.map((t) => `'${t}'`).join(",")}]::text[],
+      array[${cc.map((t) => `'${t}'`).join(",")}]::text[], 'Sample mail ${mailN}', now(), ${filed ? "'fo-record'" : "null"}, ${filed ? `'${filed}'` : "null"}, ${filed ? "'STAFF'" : "null"}, ${filed ? "now()" : "null"}) returning id`);
+  const link = (firm: string, record: string, address: string) => sql(`insert into msg_address_link (id, firm_id, address, record_kind, record_id, created_by) values (gen_random_uuid(), '${firm}', '${address}', 'fo-record', '${record}', 'seed:pf21m')`);
+  const prospectOf = (p: string) => one(`select id from fo_prospect where subject_person_id = '${p}'`);
+  const filedMail = (r: { outcome: string; note: string }, n: number) => r.outcome === "KEPT" && new RegExp(`filed mail ${n}(?![0-9])`).test(r.note);
+  const eraseNew = (p: string) => erase({ requestId: uuid(), firmId: A, personId: p });
+
+  // leads
+  const ML = seed(A, "ml.pf21m@example.com", false), MLF = seed(A, "mlf.pf21m@example.com", false), ML2 = seed(A, "ml2.pf21m@example.com", false);
+  mail(A, ML.lead, "someone.pf21m@example.com"); mail(A, MLF.lead, "someone.pf21m@example.com");
+  const mlRun = await eraseNew(ML.p);
+  ok("PF-21m pass (leads): an email filed to the person's lead is counted as filed mail 1; the request ends HELD / partial with \"filed mail\" named", filedMail(mlRun, 1), mlRun);
+  const ml2Run = await eraseNew(ML2.p);
+  ok("PF-21m fail (leads): an email filed to a family member's lead is not counted; with nothing else kept the outcome is ERASED", ml2Run.outcome === "ERASED", ml2Run);
+  const mlAgain = await eraseNew(ML.p);
+  ok("PF-21m pass (second run): the mail is still held, so a second run reads KEPT filed mail 1 again, never ERASED", filedMail(mlAgain, 1), mlAgain);
+
+  // prospects
+  const MP = seed(A, "mp.pf21m@example.com", false), MPO = seed(A, "mpo.pf21m@example.com", false), MP2 = seed(A, "mp2.pf21m@example.com", false);
+  mail(A, prospectOf(MP.p), "someone.pf21m@example.com"); link(A, prospectOf(MP.p), "mp.alt.pf21m@example.com");
+  mail(A, prospectOf(MPO.p), "someone.pf21m@example.com"); link(A, prospectOf(MPO.p), "mpo.alt.pf21m@example.com");
+  const mpRun = await eraseNew(MP.p), mp2Run = await eraseNew(MP2.p);
+  ok("PF-21m pass (prospects): an email and an address link filed to the prospect whose subject is the person are counted (filed mail 2)", filedMail(mpRun, 2), mpRun);
+  ok("PF-21m fail (prospects): an email and a link filed to another person's prospect are not counted (ERASED)", mp2Run.outcome === "ERASED", mp2Run);
+
+  // a shared company prospect (break B1 on #4565, the same rule as the export)
+  const corpOf = (contacts: string[], primary: string, k: string) => {
+    const co = uuid(), owner_ = seed(A, `corp${k}.owner.pf21m@example.com`, false);
+    sql(`insert into fo_company (id, firm_id, operating_name, normalised_name, created_by, updated_at) values ('${co}', '${A}', 'Acme ${k}', 'acme ${k}', 'seed:pf21m', now())`);
+    for (const who of contacts) sql(`insert into fo_company_contact (firm_id, company_id, person_id, role, created_by) values ('${A}', '${co}', '${who}', 'HR', 'seed:pf21m')`);
+    return one(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_company_id, primary_contact_person_id, currency, created_by, updated_at)
+      values ('${A}', '${owner_.lead}', 'CORPORATE', (select id from fo_stage where firm_id = '${A}' and pipeline = 'CORPORATE' and kind = 'ACTIVE' order by sort_order limit 1), '${co}', '${primary}', 'CAD', 'seed:pf21m', now()) returning id`);
+  };
+  const MC = seed(A, "mc.pf21m@example.com", false), MCO = seed(A, "mco.pf21m@example.com", false);
+  const corp1 = corpOf([MC.p, MCO.p], MC.p, "one");
+  mail(A, corp1, "mc.pf21m@example.com"); mail(A, corp1, "info.pf21m@firm.example", ["someone@acme.example"], ["mc.pf21m@example.com"]);
+  mail(A, corp1, "mco.pf21m@example.com"); link(A, corp1, "mco.pf21m@example.com"); link(A, corp1, "mc.pf21m@example.com");
+  const mcRun = await eraseNew(MC.p);
+  ok("PF-21m pass (shared company prospect): on a CORPORATE prospect where the person is a contact, the email from and the email cc one of their own addresses, and the link of their address, are counted (filed mail 3)", filedMail(mcRun, 3), mcRun);
+  const MC2 = seed(A, "mc2.pf21m@example.com", false), MCO2 = seed(A, "mco2.pf21m@example.com", false);
+  const corp2 = corpOf([MC2.p, MCO2.p], MC2.p, "two");
+  mail(A, corp2, "mco2.pf21m@example.com"); link(A, corp2, "mco2.pf21m@example.com");
+  sql(`update fo_prospect set primary_contact_person_id = '${MCO2.p}' where id = '${corp2}'`);
+  const mc2Run = await eraseNew(MC2.p);
+  ok("PF-21m fail (shared company prospect): another contact's email and link on the same prospect, with none of the person's addresses, are not counted: ERASED, also after the primary contact moved to that other contact", mc2Run.outcome === "ERASED", mc2Run);
+  const MC3 = seed(A, "mc3.pf21m@example.com", false), MCO3 = seed(A, "mco3.pf21m@example.com", false);
+  const corp3 = corpOf([MC3.p, MCO3.p], MC3.p, "three");
+  mail(A, corp3, "mco3.pf21m@example.com");
+  const mc3Run = await eraseNew(MC3.p);
+  ok("PF-21m fail (shared company prospect): while the person is still primary contact, another contact's email is not counted either (ERASED)", mc3Run.outcome === "ERASED", mc3Run);
+
+  // unmatched: suggestions naming a lead or prospect of the person
+  const MU = seed(A, "mu.pf21m@example.com", false), MUO = seed(A, "muo.pf21m@example.com", false), MU2 = seed(A, "mu2.pf21m@example.com", false);
+  const unmatched = (record: string) => sql(`insert into msg_unmatched (id, firm_id, email_id, suggestions) values (gen_random_uuid(), '${A}', '${mail(A, null, "stranger.pf21m@example.com")}', jsonb_build_array(jsonb_build_object('kind', 'fo-prospect', 'id', '${record}')))`);
+  unmatched(prospectOf(MU.p)); unmatched(prospectOf(MUO.p));
+  const muRun = await eraseNew(MU.p), mu2Run = await eraseNew(MU2.p);
+  ok("PF-21m pass (unmatched): an unmatched row whose suggestions name the person's prospect is counted (filed mail 1)", filedMail(muRun, 1), muRun);
+  ok("PF-21m fail (unmatched): one naming another person's prospect is not counted (ERASED)", mu2Run.outcome === "ERASED", mu2Run);
+
+  // lineage: counted once across the person and their merged records
+  const MS = seed(A, "ms.pf21m@example.com", false), MSL = seed(A, "msl.pf21m@example.com", false);
+  sql(`update fo_person set merged_into_id = '${MS.p}', merged_at = now() where id = '${MSL.p}'`);
+  mail(A, MSL.lead, "someone.pf21m@example.com");
+  const msRun = await eraseNew(MS.p);
+  ok("PF-21m pass and fail (lineage): an email filed to the lead of a record merged into the person is counted once: filed mail 1, never 2 (a count per lineage record)", filedMail(msRun, 1), msRun);
+
+  // firm: firm B's mail never counts for firm A's person with the same address
+  const MF = seed(A, "mf.pf21m@example.com", false), MFB = seed(B, "mf.pf21m@example.com", false);
+  mail(B, MFB.lead, "mf.pf21m@example.com"); link(B, MFB.lead, "mf.pf21m@example.com");
+  const mfRun = await eraseNew(MF.p);
+  ok("PF-21m fail (firm): an email filed in firm B to the lead of firm B's person with the same address is never counted for firm A's person (ERASED)", mfRun.outcome === "ERASED", mfRun);
+
+  // one rule: the export and the eraser read the same helper
+  const src = (f: string) => readFileSync(join(STUDIO, "api", "src", f), "utf8");
+  ok("PF-21m pass (one rule): the export's messages section and the eraser both call personMailScope, and the export keeps no copy of the rule",
+    /personMailScope\(tx, s\.firmId, s\.records\)/.test(src("platform/person-export/messages.ts")) && /personMailScope\(tx, order\.firmId/.test(src("front-office/erase/eraser.ts"))
+      && !/foCompanyContact|foLead\.findMany/.test(src("platform/person-export/messages.ts")));
 } catch (e) {
   ok("PF-21d 2b: the check ran to the end", false, String((e as { stderr?: unknown }).stderr ?? e).slice(0, 800));
 } finally {

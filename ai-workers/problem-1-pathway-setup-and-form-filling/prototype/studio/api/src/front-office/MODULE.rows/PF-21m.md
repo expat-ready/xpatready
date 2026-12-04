@@ -1,0 +1,2 @@
+Entry points: PF-21m (R1.34, R1.85): the eraser's `mail_not_yet_erasable` counts with the platform's `personMailScope`, once across the person and their merged records (`MAIL_CLASS`): mail and links filed to their records, leads and own prospects; on a shared company prospect only mail and links of their own addresses; unmatched rows suggesting any of those ids.
+Tests: tests/check_pf21d_fo_eraser.ts (PF-21m: each rule a pass and a fail)

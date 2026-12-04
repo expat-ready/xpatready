@@ -74,9 +74,9 @@ export const ERASE_OTHER: Readonly<Record<string, readonly [EraseTreatment, stri
   "msg_event.outbox_id": ["ERASE", "events of messages sent to the person: detail cleared under part 2b-2's exception"],
   "msg_suppression.address": ["KEEP", "do_not_contact: the address stays suppressed (Sample, P-819)"],
   "audit_event.entity_key": ["KEEP", "activity_log: AUD-5's floor (7 years), never touched: lines keyed on the person or their rows, or whose detail holds their email or phone"],
-  "msg_email.filed_id": ["KEEP", "mail_not_yet_erasable: mail filed to the person (nothing writes it yet; its eraser is a later row)"],
-  "msg_address_link.record_id": ["KEEP", "mail_not_yet_erasable: an address linked to the person"],
-  "msg_unmatched.suggestions": ["KEEP", "mail_not_yet_erasable: unmatched mail suggesting the person"],
+  "msg_email.filed_id": ["KEEP", "mail_not_yet_erasable: mail filed to the person's records, leads or own prospects, and on a shared company prospect mail from, to or cc their own addresses (PF-21m, personMailScope; nothing writes it yet; its eraser is a later row)"],
+  "msg_address_link.record_id": ["KEEP", "mail_not_yet_erasable: an address linked to the person's records, leads or own prospects, or one of their own addresses linked to a shared company prospect (PF-21m)"],
+  "msg_unmatched.suggestions": ["KEEP", "mail_not_yet_erasable: unmatched mail whose suggestions name the person's records, leads or own prospects (PF-21m)"],
 };
 
 /** fo_person's own columns: anonymised in place (the id stays: money rows and evidence point at it). */
