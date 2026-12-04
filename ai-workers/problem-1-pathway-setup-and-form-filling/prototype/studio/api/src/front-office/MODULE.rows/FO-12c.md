@@ -1,0 +1,4 @@
+Entry points: `automation/bulk/routes.ts` under `/api/front-office/message-many` (FO-12c, key `agent/communication:bulk-send`): `POST preview`, `POST` (202, batches queued on `front_office.message_many`), `GET`, `GET :id`, `POST :id/cancel`
+Entry points: `automation/bulk/service.ts` `MessageMany` (a trial firm 403 `TRIAL`; consent, quiet, channel and frequency checked at preview and again at send time; one timeline line per person); `automation/bulk/audience.ts` (the leads list as the sender sees it); events `bulk-send.started`, `bulk-send.completed` (`ports/events/bulk-send.ts`)
+Tables: auto_bulk_send, auto_bulk_recipient (migration 20261204120000_platform-automation__fo12c_bulk_send), msg_outbox, msg_consent (through MessagePort and ConsentPort), fo_lead, fo_person
+Tests: tests/check_fo12c_bulk.ts
