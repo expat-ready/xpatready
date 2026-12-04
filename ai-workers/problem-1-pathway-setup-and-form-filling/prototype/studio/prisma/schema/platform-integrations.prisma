@@ -1,0 +1,21 @@
+// platform-integrations.prisma — the Integrations status page's one row per outside service (PF-119 part 1, R1.119;
+// SA-8-26, SA-08 §3.2). Overwritten by each check: no history, no graphs (SA-8-26 asks for state, facts and last error).
+// No firm_id: closed to every session that acts for a firm (policy plat_system_no_firm, migration
+// 20261204130000_shared__pf119_integrations). Owner: Lead B (platform).
+
+/// One outside service's last check. Its words (state, facts, last error) are read by GET /api/system/integrations.
+model PlatSystemIntegration {
+  /// The service's code: email, files, firm-sign-in, staff-sign-in, client-sign-in, ai, jobs, payments, e-signing, virus-scan.
+  service       String    @id
+  /// WORKING, NOT_WORKING, STAND_IN (a fake or local adapter is bound on this copy) or NOT_SET_UP.
+  state         String
+  /// Key facts in words (the adapter in use, its region where one applies): never a secret, an address or personal data.
+  facts         Json
+  checkedAt     DateTime  @map("checked_at") @db.Timestamptz
+  lastSuccessAt DateTime? @map("last_success_at") @db.Timestamptz
+  lastErrorAt   DateTime? @map("last_error_at") @db.Timestamptz
+  /// The last error's words, redacted before they are stored (redact.ts).
+  lastError     String?   @map("last_error")
+
+  @@map("plat_system_integration")
+}
