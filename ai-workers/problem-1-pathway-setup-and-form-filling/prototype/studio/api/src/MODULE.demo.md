@@ -18,6 +18,7 @@ Demo scaffolding: the configured checkpoint, the Sample case and the finished st
 - The read-back is never simulated; it waits for a person (P-46, P-171).
 - The audit trail is insert-only at the database: Reset deletes the demo workspace's Sample lines only inside its own transaction setting, never a platform line (AUD-1a, P-571 (1)).
 - Reset and the configured load first make both Sample firms exist (PF-3's idempotent seed on the `platform.demo.reset` bypass use; never in a production configuration), then fill the cases' platform firm id (CS-W1).
+- The demo reset deletes the case side once per Sample firm, each in its own firm (withFirm, the firm named in every filter), never another firm's rows; the Sample case opens as the Sample firm (CS-W3 part 3).
 
 **Tables.** combination, programDef, sourceAttachment, auditEvent, combinationForm, packVersion, configRelease, sampleProfile, sampleFact, formEdition; the reset also empties caseClient and caseClientCounter with the cases (CS-K1).
 **Tests.** `tests/check_b104_checkpoint.ts`, `tests/check_b104_stage_one.ts`, `tests/check_bk12_sample_case.ts`, `tests/check_c102_story_validated_match.ts`, `tests/check_forms_demo.ts`, `tests/check_csw1_firm_id.ts`.

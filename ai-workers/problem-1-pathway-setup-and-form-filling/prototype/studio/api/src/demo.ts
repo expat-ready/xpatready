@@ -29,8 +29,8 @@ import { draftSourceProblems } from "./source-register.ts";
 import { Forms } from "./forms.ts";
 import { FormLibrary } from "./form-library.ts";
 import { releaseFillTrials } from "./fill-trials.ts"; // BK-11: each form's fill trial in the release
-import { fillCaseFirmIds, forgetFirmIds } from "./firms.ts";
-import { asBypass } from "./platform/firm-scope.ts";
+import { FIRMS, fillCaseFirmIds, firmIdByKey, forgetFirmIds } from "./firms.ts";
+import { asBypass, withFirm } from "./platform/firm-scope.ts";
 import { sampleSeedDecision } from "./platform/identity/sample-seed.ts";
 import { seedSampleFirms } from "./platform/seed-sample-firms.ts";
 import { logPort } from "./platform/observability/log.ts";
@@ -561,12 +561,13 @@ export class Demo implements OnModuleInit {
     const before = { scope: await this.scope(workspaceId), preserved: this.preserved() };
     const t0 = Date.now();
     const ws = { workspaceId };
+    await this.wipeCaseSide(workspaceId);
     await this.db.$transaction(async (tx) => {
       await tx.$executeRaw`select set_config('app.audit_sample_reset', 'on', true)`; // AUD-1a: the one path that may delete audit lines (the demo workspace's Sample lines; local to this transaction)
       // Children first; every table is scoped to the demo workspace id.
-      await tx.case.deleteMany({ where: ws }); await tx.party.deleteMany({ where: ws }); // runtime lane (R1): cases (with their pins and participants), then people with their answers and rows
-      await tx.firmCaseCounter.deleteMany({ where: ws }); // A24-1 (CS-7): every case went, so numbering starts again at 00001
-      await tx.caseClient.deleteMany({ where: ws }); await tx.caseClientCounter.deleteMany({ where: ws }); // CS-K1: the cases' clients went with them; client codes start again at CL-00001
+      // CS-W3 part 3: the cases, their people, counters and clients went per Sample firm (wipeCaseSide, above); people
+      // written before CS-W2 gave party a firm (no firm_id) belong to no firm and go here.
+      await tx.party.deleteMany({ where: { workspaceId, firmId: null } });
       await tx.route.deleteMany({ where: ws }); // C6.17: the Sample routes (no foreign key to the workspace); a case's stages went with its case
       await tx.proposalItem.deleteMany({ where: ws }); await tx.draftingJob.deleteMany({ where: ws }); await tx.aiBatch.deleteMany({ where: ws });
       await tx.testFamily.deleteMany({ where: ws }); // G4 (forms lane): test families; their keys and runs go with them
@@ -603,6 +604,25 @@ export class Demo implements OnModuleInit {
     appendFileSync(join(VAR_ROOT, "reset-log.jsonl"), JSON.stringify({ at: new Date().toISOString(), by: actor.id, old_workspace: workspaceId, ...result, removed: before.scope.rows }) + "\n");
     await this.audit.log(fresh, actor.id, "reset", "demo workspace", null, `${actor.name} reset the demo: ${result.removed_rows} rows and ${result.removed_files} working files removed; ${result.remaining_rows} rows remain; preserved evidence ${unchanged ? "byte-identical" : "CHANGED"} (${after.preserved.map((p) => p.files).reduce((a, b) => a + b, 0)} files fingerprinted)`, result);
     return result;
+  }
+
+  /** CS-W3 part 3 (contract v0.1 §8 step 6, spike cause 2; P-575, AG-1-45): the demo workspace's case side, deleted once per
+   *  Sample firm, each in that firm's own scope (withFirm) and with the firm named in every filter. With the case side
+   *  walled, a reset with no firm deleted nothing (and as one firm only that firm's rows): each run now sees and deletes its
+   *  own firm's cases (with their pins, participants and stages), people, case counter, clients and client counter, and
+   *  never another firm's, in this workspace or any other (tests/check_csw3_firm_scope.ts DW7). Runs before the reset's
+   *  own transaction, which then removes the releases the cases pinned. */
+  private async wipeCaseSide(workspaceId: string) {
+    for (const f of FIRMS) {
+      const firmId = await firmIdByKey(this.db, f.key);
+      if (!firmId) continue;   // no platform firm for this key: it can have no case
+      await withFirm(firmId, () => this.db.$transaction(async (tx) => {
+        const mine = { workspaceId, firmId };
+        await tx.case.deleteMany({ where: mine }); await tx.party.deleteMany({ where: mine }); // runtime lane (R1): cases (with their pins and participants), then people with their answers and rows
+        await tx.firmCaseCounter.deleteMany({ where: mine }); // A24-1 (CS-7): every case went, so numbering starts again at 00001
+        await tx.caseClient.deleteMany({ where: { workspaceId, OR: [{ firmId }, { firmId: null, firmKey: f.key }] } }); await tx.caseClientCounter.deleteMany({ where: { workspaceId, firmKey: f.key } }); // CS-K1: the cases' clients went with them; client codes start again at CL-00001
+      }));
+    }
   }
 
   /** D1 break M1: rows of a workspace that no longer exists (left by a reset that raced a load before the claim above),

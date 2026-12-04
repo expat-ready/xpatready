@@ -39,6 +39,7 @@ import { trialFor, type EditionMap } from "./fill-trials.ts";
 import { ADDED_TAG, addedOn, dayWords, additionsOf, additionsOfStage, completedSince, withAdditions, type AddedRecord } from "../../engine/runtime/added-forms.ts";
 import { Runtime, type Reached } from "./runtime.ts";
 import { logPort } from "./platform/observability/log.ts";
+import { withFirm } from "./platform/firm-scope.ts";
 
 type H = string | undefined;
 /** `channel` (C11.6, Devin on #1056): the person's channel when the copy was asked for, frozen with its facts. */
@@ -175,18 +176,22 @@ const addedTag = (s: Snap, form: string, subject: string): AddedTag | null => {
 };
 export const trialOf = (s: Snap, form: string) => trialFor(pdfMapInUse(s.field_maps as EditionMap[], form)); // P-32: the trial of the edition in use
 
+/** CS-W3 part 3: the words of a copy that refused to start because its case has no firm (DW6). */
+export const NO_CASE_FIRM = "Not generated: the case was not found (its firm could not be read); generate a new copy from the case.";
+
 @Injectable()
 export class CaseForms implements OnModuleInit {
   constructor(@Inject(Db) private readonly db: Db, @Inject(Runtime) private readonly runtime: Runtime, @Inject(Audit) private readonly audit: Audit) {}
-  private queue: string[] = [];
+  /** CS-W3 part 3: each queued copy with its case, so the job runs in that case's firm (drain). */
+  private queue: { id: string; caseId: string }[] = [];
   private running = false;
 
   /** Restart recovery: a queued copy never started, so it resumes; a running one was cut off, so it failed (its partial
    *  file, if any, is never handed over). */
   async onModuleInit() {
     await this.db.formInstance.updateMany({ where: { status: "RUNNING" }, data: { status: "FAILED", error: "Interrupted by a restart; generate a new copy.", finishedAt: new Date() } });
-    const queued = await this.db.formInstance.findMany({ where: { status: "QUEUED" }, orderBy: { createdAt: "asc" }, select: { id: true } });
-    this.enqueue(queued.map((q) => q.id));
+    const queued = await this.db.formInstance.findMany({ where: { status: "QUEUED" }, orderBy: { createdAt: "asc" }, select: { id: true, caseId: true } });
+    this.enqueue(queued);
   }
 
   private officerCase(actor: Actor, caseId: string) { return this.runtime.reach(actor, idOf(caseId, "case"), "officer"); }
@@ -365,7 +370,7 @@ export class CaseForms implements OnModuleInit {
       return this.answerFor(again!, form, subjectId);
     }
     await this.audit.log(c.workspaceId, actor.id, "queued", "form copy", form, `${actor.name} asked for a new copy of ${form} for the ${ROLE[who!.role] ?? who!.role} on case ${short(caseId)} (${cov!.facts.filter((x) => !isGateFact(x)).length} confirmed facts)`);
-    this.enqueue([copy.id]);
+    this.enqueue([{ id: copy.id, caseId }]);
     return { id: copy.id, status: copy.status, created: true };
   }
 
@@ -374,12 +379,23 @@ export class CaseForms implements OnModuleInit {
     return { id: x.id, status: x.status, created: false };
   }
 
-  private enqueue(ids: string[]) { this.queue.push(...ids); void this.drain(); }
+  private enqueue(jobs: { id: string; caseId: string }[]) { this.queue.push(...jobs); void this.drain(); }
   private async drain() {
     if (this.running) return;
     this.running = true;
     // A failing job never ends the server (break M7): each one is caught and its copy marked failed where it still exists.
-    try { for (let id = this.queue.shift(); id; id = this.queue.shift()) { try { await this.run(id); } catch (e) { logPort.error("form_copy_failed", e, { copyId: id }); } } } finally { this.running = false; }
+    try { for (let job = this.queue.shift(); job; job = this.queue.shift()) { const id = job.id; try { await this.runInCaseFirm(job); } catch (e) { logPort.error("form_copy_failed", e, { copyId: id }); } } } finally { this.running = false; }
+  }
+
+  /** CS-W3 part 3 (contract v0.1 §8 step 5b, spike cause 3; P-575): a job runs in its own case's firm, found through the
+   *  database's narrow lookup (case_lookup.case_firm_of_case, CS-W3 part 1), never in the scope of whichever request
+   *  started the drain (another firm's) nor with none (the start-up recovery): with the case side walled, either would read
+   *  no case. A copy whose case has no firm (gone, or never set) refuses to start and is marked failed, in words. */
+  private async runInCaseFirm(job: { id: string; caseId: string }) {
+    const [row] = await this.db.$queryRaw<{ firm: string | null }[]>`select case_lookup.case_firm_of_case(${job.caseId}::uuid)::text as firm`;
+    if (row?.firm) return withFirm(row.firm, () => this.run(job.id));
+    await this.db.formInstance.updateMany({ where: { id: job.id, status: "QUEUED" }, data: { status: "FAILED", error: NO_CASE_FIRM, finishedAt: new Date() } });
+    logPort.warn("form_copy_no_firm", { copyId: job.id });
   }
 
   /** The job: writes exactly the facts frozen with the copy (not today's), so a copy is what was asked for. */
