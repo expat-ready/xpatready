@@ -24,6 +24,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { FirmId } from "../../../../ports/audit.ts";
 import { FILE_MAX_BYTES, FileKey, FileKeyTaken, FileTooLarge, parseFilePut, sha256Hex, type FilesPort, type StoredFile } from "../../../../ports/files.ts";
 import type { Secret } from "../config/secret.ts";
+import { REMOVED_UNSAFE, STILL_CHECKING } from "./scan/words.ts";
 
 /** AG-9-19: where the bucket is unless the configuration names another region. */
 export const DEFAULT_FILES_REGION = "ca-central-1";
@@ -202,7 +203,9 @@ export class S3Files implements FilesPort {
   }
 }
 
-export type OpenedLink = { status: 200; url: string; expiresAt: string } | { status: 404 };
+export type OpenedLink = { status: 200; url: string; expiresAt: string } | { status: 404 } | { status: 409 | 410; title: string; detail: string };
+/** PF-F3 part 2a: the scan gate's state of a key (scan/gate.ts), so a link never opens an upload that is not CLEAN. */
+export type S3LinkScan = { scanState(firmId: string, key: string): Promise<"SCANNING" | "SCAN_PENDING" | "CLEAN" | "QUARANTINED" | null> };
 
 /**
  * AG-9-16: short-lived download links for one firm and one person. A link is a token naming the firm, the person, the
@@ -214,7 +217,7 @@ export type OpenedLink = { status: 200; url: string; expiresAt: string } | { sta
  */
 export class S3FileLinks {
   /** Held as the PF-24 Secret, revealed only inside `mac`: a dump of this object never shows the key (PF-F1b break m3). */
-  constructor(private readonly files: Pick<S3Files, "exists" | "signedGetUrl">, private readonly linkKey: Secret, private readonly now: () => number) {
+  constructor(private readonly files: Pick<S3Files, "exists" | "signedGetUrl">, private readonly linkKey: Secret, private readonly now: () => number, private readonly scan?: S3LinkScan) {
     if (Buffer.byteLength(linkKey.reveal(), "utf8") < 32) throw new Error("files: the link key needs at least 32 characters");
   }
 
@@ -240,6 +243,10 @@ export class S3FileLinks {
     const left = p.e - Math.floor(nowMs / 1000);
     if (left < 1 || left > S3_LINK_SECONDS) return { status: 404 };
     if (!await this.files.exists(p.f, p.k)) return { status: 404 };
+    // PF-F3 part 2a: the gate's words, never a URL, for an upload still being checked (409) or removed as unsafe (410).
+    const state = this.scan ? await this.scan.scanState(p.f, p.k) : null;
+    if (state === "QUARANTINED") return { status: 410, ...REMOVED_UNSAFE };
+    if (state === "SCANNING" || state === "SCAN_PENDING") return { status: 409, ...STILL_CHECKING };
     return { status: 200, url: await this.files.signedGetUrl(p.f, p.k, nowMs, left), expiresAt: new Date(p.e * 1000).toISOString() };
   }
 

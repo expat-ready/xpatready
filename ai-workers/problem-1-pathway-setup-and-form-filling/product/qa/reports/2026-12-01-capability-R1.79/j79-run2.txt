@@ -1,0 +1,14 @@
+PASS  J-79 W1: the Owner follows Reports from Home (no address typed) and the Owner dashboard opens
+PASS  J-79 W2: Fees billed shows each currency apart, equal to this month's invoice totals in the database — {"shown":["CAD 2,260.00","USD 525.00"],"want":["CAD 2,260.00","USD 525.00"]}
+PASS  J-79 W2 fail on the fake: the same judge against last month's totals does not hold — {"last":["CAD 0.00","USD 0.00"]}
+PASS  J-79 W3: Leads added equals the firm's leads this month in the database (the Sample lead included) — {"leads":"1"}
+PASS  J-79 W4: Open cases by stage is the API's own answer for the Owner, at "Whole firm" — {"load":{"key":"reports.cases.case_load","label":"Open cases by stage","kind":"LIST","source":"Open cases, counted by the stage each is in now; a date range keeps the cases opened in it. Only cases you may open.","scope":"all","status":"OK","reading":{"kind":"
+PASS  J-79 W6: the exported file's rows are the API's rows, and one report.exported line is written — {"file":["Currency,Tax name,Tax","CAD,HST,260.00","USD,GST,25.00"],"rows":[{"currency":"CAD","tax_name":"HST","tax":"260.00"},{"currency":"USD","tax_name":"GST","tax":"25.00"}]}
+PASS  J-79 W5: the Case Officer sees within their rights: "Your work", no person picker, no Export button; money says "Not in your access" — {"scope":"Your work","picker":0,"exp":0}
+PASS  J-79 W5: the Case Manager sees within their rights: money says "Not in your access" — {"scope":"Whole firm","picker":1,"exp":0}
+PASS  J-79 W7: at 375 px no sideways scroll and no serious axe finding — {"v":[],"wide":false}
+PASS  J-79 W7: at 1024 px no sideways scroll and no serious axe finding — {"v":[],"wide":false}
+PASS  J-79 W7: at 1440 px no sideways scroll and no serious axe finding — {"v":[],"wide":false}
+PASS  J-79: no page error — []
+
+12/12 passed

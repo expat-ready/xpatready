@@ -8,7 +8,7 @@ import { PDF, RenderData, type DocumentRenderPort, type RenderedDocument } from 
 import { textPdf } from "../invoices/documents.ts";
 
 const WORDING = join(import.meta.dirname, "..", "..", "..", "..", "samples", "fo7t-trust-wording.txt");
-export const TRUST_TEMPLATES = ["client_money.trust_request", "client_money.trust_receipt"] as const;
+export const TRUST_TEMPLATES = ["client_money.trust_request", "client_money.trust_receipt", "client_money.deposit_request"] as const;   // deposit_request: R1.60 a2
 export type TrustTemplate = (typeof TRUST_TEMPLATES)[number];
 
 let parts: Map<string, string> | null = null;

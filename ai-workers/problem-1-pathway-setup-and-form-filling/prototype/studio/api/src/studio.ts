@@ -1,5 +1,6 @@
 // Product Studio application service: programs and combinations, the shared library (versioned edits), the
 // combination's own configuration, previews through the common renderer, validation, review and release.
+import { assessmentOnlyRelease } from "../../engine/eligibility/gates.ts";
 import { itemState, libraryFilter, lockItem, openItemChanges, originWords, refuseRetired, retiredFieldKeys } from "./library-items.ts";
 import { current } from "../../engine/where-used.ts";
 import { FILLS_LOCK } from "./who-fills.ts";
@@ -18,6 +19,7 @@ import { nameKey, namedDocumentType, waitingDocumentType } from "./document-type
 import { checkCondition, diff, ordinal, validate, isDemoSnapshot, sampleContentProblems, withdrawnFieldLines, withoutWithdrawnKeys } from "../../engine/validate.ts";
 import { ACTORS, actorWordOf, Audit, Db, fail, isDemoWorkspace, need, revise, RUNTIME_ACTORS, strip, Workspace, WORKSPACE_KEY, type Actor } from "./core.ts";
 import { itemsOf, mergeItems, publishLibraryChanges, unapprovedWhy, unapprovedOf } from "./library-changes.ts";
+import { gridsUnchanged } from "./library-score-grids.ts"; // AS-1g (round 3 review I-1)
 import { recordAction, snapshotLines } from "./form-uses.ts";
 import { acceptsOf } from "../../engine/channels.ts";
 import { cleanLabel, normalizeLabel, problemFromZod, problemWords } from "../../contracts/programs.ts";
@@ -40,6 +42,7 @@ import { isIdentityName } from "../../engine/identity-documents.ts";
 import { firmMayRead } from "./case-feed.ts";
 import { placementRefusal } from "../../engine/field-scope.ts"; // C3.16: a field asked once for the household or employer stays single and unconditioned
 import { fillTrialsOf, releaseFillTrials } from "./fill-trials.ts"; // BK-11: each form's fill trial in the release
+import { firmIdByKey } from "./firms.ts"; // CS-W1 part 2b: the activity feed finds a firm's cases by its platform id
 /** G2 (C5.5, BR-8; shared with G1 BR-8): a refusal carries every blocking problem in `errors[]`, each in words; `detail`
  *  (and `message`, read by older callers) keeps the sentence the screens and checks already show. */
 /** G2 BR-9: the keys a release rests on, frozen in its summary (only when the gate judged it). */
@@ -115,10 +118,10 @@ function retiredPeople(c: { label: string; retiredAt: Date | null }) {
 // UX-A part 1 (review M1): "set up", in the words of contracts/counts.ts: a form attached but not set up is still on the
 // combination ("2 forms · 0 set up"), so this never says "no forms" beside a count that says 2.
 export const EMPTY_WORDS = "Nothing to release yet: no form is set up on this combination and it has no documents. Set up the forms it files (Find forms, add one from the Form library, or finish one attached) before sending it for review.";
-export const emptyProblem = (s: Pick<Snapshot, "forms" | "document_requirements">) =>
-  s.forms.length || (s.document_requirements ?? []).length ? [] : [{ level: "error" as const, where: "Release", item: "", message: EMPTY_WORDS }];
+export const emptyProblem = (s: Pick<Snapshot, "forms" | "document_requirements"> & { eligibility?: unknown }) =>
+  s.forms.length || (s.document_requirements ?? []).length || assessmentOnlyRelease(s) ? [] : [{ level: "error" as const, where: "Release", item: "", message: EMPTY_WORDS }];
 /** What a release needs on it before anything else is judged: F8 (something), then G5 (P-248: a form line and a document line). */
-export const contentProblems = (s: Pick<Snapshot, "forms" | "document_requirements">) => [...emptyProblem(s), ...releaseLineProblems(s)];
+export const contentProblems = (s: Pick<Snapshot, "forms" | "document_requirements"> & { eligibility?: unknown }) => [...emptyProblem(s), ...releaseLineProblems(s)];
 export { FORM_LINE_WORDS, formLineProblem, isFormLine }; // G5: the rule itself is engine/programs.ts (pure, for the C5.1 pack)
 
 @Injectable()
@@ -465,7 +468,8 @@ export class Studio {
     // C11.12 BR-7: a new release needs a filing mode on every role that may be an applicant (pinned releases are kept;
     // engine/filing-modes.ts FILING_NOT_SET_BLOCKS).
     const roles = await this.personRoles(workspaceId);
-    const filing = filingProblems((s.combination?.participants ?? []) as { role: string; label?: string; max: number; filingMode?: unknown }[], roles);
+    // AS-2a (P-650 (2)): nobody files on an assessment-only release, so no filing mode is asked of its people.
+    const filing = assessmentOnlyRelease(s) ? [] : filingProblems((s.combination?.participants ?? []) as { role: string; label?: string; max: number; filingMode?: unknown }[], roles);
     // G1 BR-7 (challenge M1): every published number needs a source entry; the draft only, never a released snapshot.
     // Only a draft that will be submitted (it differs from its release, or there is none): a Live row with no draft
     // changes lists none, as on the catalogue (tech lead on #568; EXPERIENCE §2.5, one status everywhere).
@@ -1119,6 +1123,7 @@ export class Studio {
     if (blocking.length) refuse(`Release refused: ${blocking.length} problem${blocking.length > 1 ? "s" : ""} (${problemWords(blocking[0])})`, blocking, HttpStatus.CONFLICT);
     const changes = sub.changeSummary as any[];
     const release = await this.db.$transaction(async (tx) => {
+      await gridsUnchanged(tx, [snapshot], c.label); // AS-1g (round 3 review I-1): no grid withdrawn or replaced since the snapshot
       if (!(await keysUnchanged(tx, id, keyGate.keys))) staleKeys(c.label); // G2 BR-6 (challenge m8)
       const pack = await this.newPackVersion(tx, c.workspaceId, authors, actor.id, { rows: 1, via: "combination review" });
       const out = await this.publishRow(tx, c, snapshot, sha256, { packVersionId: pack.id, authors, submitter: sub.submittedBy, approver: actor.id, summary: { changes: changes.length, sme_signed: changes.filter((x) => x.needs_sme).length, counts: this.counts(snapshot), ...keyEvidence(keyGate) } });
@@ -1183,6 +1188,7 @@ export class Studio {
       throw new HttpException({ type: "https://expatready.local/problems/self-approval", title: "A different person must release", status: 403, detail: `You made changes in this draft (${mine.slice(0, 3).join(", ")}${mine.length > 3 ? ` and ${mine.length - 3} more` : ""}), so a different person releases it (BR-14).` }, HttpStatus.FORBIDDEN);
     }
     const out = await this.db.$transaction(async (tx) => {
+      await gridsUnchanged(tx, prepared.map((p) => p.snapshot), prepared.map((p) => p.c.label).join(", ")); // AS-1g (round 3 review I-1)
       const pack = await this.newPackVersion(tx, workspaceId, authors, actor.id, { rows: prepared.length, via: "shared draft" });
       const rows = [];
       for (const p of prepared) {
@@ -1255,11 +1261,13 @@ export class Studio {
    *  checklist lines, eligibility checks) are left out, and a line of an entity on neither list is read by no firm's
    *  staff (case-feed.ts). Configuration people read every line, as before. */
   async activity(limit = 200, firmKey: string | null = null) {
+    // CS-W1 part 2b: the firm's cases are found by its platform id (none for a key with no platform firm: no case).
+    const firmId = firmKey === null ? null : (await firmIdByKey(this.db, firmKey)) ?? "00000000-0000-0000-0000-000000000000";
     const workspaceId = await this.ws.id();
-    const rows = await this.db.auditEvent.findMany({ where: { workspaceId }, orderBy: { at: "desc" }, take: firmKey ? limit * 5 : limit });
+    const rows = await this.db.auditEvent.findMany({ where: { workspaceId }, orderBy: { at: "desc" }, take: firmId ? limit * 5 : limit });
     let kept = rows;
-    if (firmKey) {
-      const own = new Set((await this.db.case.findMany({ where: { workspaceId, firmKey }, select: { id: true } })).map((c) => c.id.slice(0, 8)));
+    if (firmId) {
+      const own = new Set((await this.db.case.findMany({ where: { workspaceId, firmId }, select: { id: true } })).map((c) => c.id.slice(0, 8)));
       kept = rows.filter((e) => firmMayRead(e, own)).slice(0, limit);   // case-feed.ts: any line naming a case is a case line
     }
     // C8.2 (breaker M1 on #553): government identifiers never travel in the feed; the audit row keeps them (AG-7-95).

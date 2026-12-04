@@ -16,11 +16,12 @@
 // Publishes Sample terms versions (insert-only table). Wording and versions Sample; Unconfirmed: no counsel. US$0.
 //   zsh studio/tools/isolated.sh screens_pf5s1 4593 start PLATFORM_IDENTITY=local && tsx studio/tests/check_pf5s1_signup_browser.ts 4593 xr_studio_screens_pf5s1
 import "reflect-metadata";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 const PORT = Number(process.argv[2] ?? 4593), DBNAME = process.argv[3] ?? "xr_studio_screens_pf5s1";
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
@@ -40,7 +41,7 @@ async function mailOf(address: string, subject: string, count = 1) {
 }
 const linkOf = (body: string) => { const m = body.match(/\/sign-up\/verify#token=[A-Za-z0-9_-]{43}&code=(\d{6})/); if (!m) throw new Error("STOP  no verification link in the email"); return { path: m[0], code: m[1] }; };
 const VERIFY = "Your ExpatReady verification code";
-const browser: Browser = await chromium.launch({ headless: !process.env.HEADED, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED }));
 const errors: string[] = [], hosts = new Set<string>(), urls: string[] = [];
 let signupPosts = 0;
 async function newPage(width = 1440): Promise<Page> {

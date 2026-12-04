@@ -17,6 +17,8 @@ import { Secret } from "./secret.ts";
 
 export const ENVIRONMENTS = ["local", "test", "production"] as const;
 export type PlatformEnvironment = (typeof ENVIRONMENTS)[number];
+/** PF-8cf part 2: none (the load balancer is the one trusted hop) or cloudfront (CloudFront, then the load balancer). */
+export type PlatformEdge = "none" | "cloudfront";
 
 /** The demo database on the Mac and in lane copies (as api/src/core.ts DATABASE_URL); never used in test or production. */
 export const LOCAL_DATABASE_URL = "postgresql://xr_studio@127.0.0.1:54329/xr_studio_demo";
@@ -52,6 +54,11 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   s("zoom", "PLATFORM_ZOOM_CLIENT_ID", false, z.string().regex(/^[A-Za-z0-9_-]{8,128}$/), "the Zoom app's client id"),
   s("zoom", "PLATFORM_ZOOM_CLIENT_SECRET", true, z.string().regex(/^[A-Za-z0-9_-]{16,256}$/), "the Zoom app's client secret (16 or more characters)"),
   s("zoom", "PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN", true, z.string().regex(/^[A-Za-z0-9_-]{16,256}$/), "the Zoom app's webhook secret token (16 or more characters)"),
+  // R1.43 part 0 (FO-3s2's OAuth client, P-821): the Google OAuth web client (Calendar now; Gmail with PF-19mc). Both or
+  // neither: unset, connecting a Google calendar is off on this server. The id is public (Google shows it on every consent
+  // page); the secret comes from Secrets Manager (deploy/RUNBOOK-secrets.md). Shapes only, never Google's own rules.
+  opt("google", "PLATFORM_GOOGLE_CLIENT_ID", false, z.string().regex(/^[0-9]{6,20}-[a-z0-9]{8,64}\.apps\.googleusercontent\.com$/), "a Google OAuth client id such as 123456789012-abc….apps.googleusercontent.com (unset, with the secret unset: Google calendar connections are off)"),
+  opt("google", "PLATFORM_GOOGLE_CLIENT_SECRET", true, z.string().regex(/^[A-Za-z0-9_-]{20,128}$/), "the Google OAuth client's secret, as Google's copy button gives it (20 or more letters, digits, - or _)"),
   s("secret-box", "PLATFORM_SECRET_BOX_KEYS", true, z.string().refine((v) => v.split(",").every((e) => KEY_ENTRY.test(e.trim()))), "version:key pairs, comma-separated, each key 32 random bytes in base64 (e.g. 2:…=,1:…=)"),
   s("secret-box", "PLATFORM_SECRET_BOX_KEY_VERSION", false, z.string().regex(/^[1-9][0-9]{0,5}$/), "the key version new values are sealed with, one of the versions in PLATFORM_SECRET_BOX_KEYS"),
   // PF-4's sign-in settings (identity/port.ts identityConfig reads them from here, PF-24w): unset identity = no staff sign-in.
@@ -70,6 +77,10 @@ export const SETTINGS: readonly Setting[] = Object.freeze([
   // PF-8b F2b: the domain firm addresses live under (`<firm>.<this>`); the deploy sets the stack's domain. `localhost` is
   // always kept as well (web-address/rules.ts).
   opt("web-address", "PLATFORM_ADDRESS_SUFFIX", false, z.string().regex(ADDRESS_SUFFIX_PATTERN), `a lower-case domain of two or more labels such as staging.example.com (unset: ${DEFAULT_ADDRESS_SUFFIX})`),
+  // PF-8cf part 2 (R1.1): what stands in front of the load balancer. cloudfront: the sign-in doors read the client address
+  // from the second-to-last X-Forwarded-For hop (CloudFront appends the viewer, the load balancer appends the edge); the
+  // deploy sets it only in edge mode, where part 1 locks the load balancer to CloudFront. Unset: none.
+  opt("edge", "PLATFORM_EDGE", false, z.enum(["none", "cloudfront"]), "none or cloudfront (unset: none, the load balancer is the one trusted hop)"),
   // R1.21 follow-up (Lead 4, 22 Nov): our own GST/HST registration number, printed on our invoices to firms. Unset: the
   // invoice shows a Sample number, labelled so. Only a plain shape is checked here (digits, capital letters, spaces): the
   // CRA's own description of the number's format is not yet read and cited (canada.ca is not reachable from a cloud lane;
@@ -89,6 +100,8 @@ export type PlatformConfig = Readonly<{
   ses: Readonly<{ region: string | null }>;
   boldsign: Readonly<{ apiKey: Secret | null }>;
   zoom: Readonly<{ clientId: string | null; clientSecret: Secret | null; webhookSecretToken: Secret | null }>;
+  /** R1.43 part 0: the Google OAuth web client; both null when Google connections are off on this server. */
+  google: Readonly<{ clientId: string | null; clientSecret: Secret | null }>;
   /** null when this server holds no secret-box key (local only): sealing or opening then says so. */
   secretBox: SecretBoxKeys | null;
   /** PF-4's sign-in: which adapter, the pool's two-step rule, the local stand-in's signing key (local only). */
@@ -101,6 +114,8 @@ export type PlatformConfig = Readonly<{
   addressSuffix: string;
   /** R1.21 follow-up: our own GST/HST registration number (PLATFORM_GST_HST_NUMBER); null: the invoice shows a Sample. */
   billing: Readonly<{ gstHstNumber: string | null }>;
+  /** PF-8cf part 2: what stands in front of the load balancer (PLATFORM_EDGE, unset: none). */
+  edge: PlatformEdge;
   /** PF-F1b: the key the S3 download links are signed with (PLATFORM_FILES_LINK_KEY; null: none). */ files: Readonly<{ linkKey: Secret | null }>;
 }>;
 
@@ -161,6 +176,10 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     if (!got.has(n) && !invalid.some((i) => i.name === n)) missing.push(n);
   if (got.has("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID") && got.get("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID") === got.get("PLATFORM_COGNITO_USER_POOL_ID")) invalid.push({ name: "PLATFORM_SYSTEM_COGNITO_USER_POOL_ID", expects: "a pool of its own: our own staff never share PLATFORM_COGNITO_USER_POOL_ID's pool with firm staff" });
   if (got.has("PLATFORM_SYSTEM_LOCAL_SECRET") && got.get("PLATFORM_SYSTEM_LOCAL_SECRET") === got.get("PLATFORM_LOCAL_SECRET")) invalid.push({ name: "PLATFORM_SYSTEM_LOCAL_SECRET", expects: "a key of its own: never the same value as PLATFORM_LOCAL_SECRET" });
+  // R1.43 part 0: the Google client is a pair; half of it would send people to a consent page that can never finish.
+  if (got.has("PLATFORM_GOOGLE_CLIENT_ID") !== got.has("PLATFORM_GOOGLE_CLIENT_SECRET"))
+    for (const n of ["PLATFORM_GOOGLE_CLIENT_ID", "PLATFORM_GOOGLE_CLIENT_SECRET"])
+      if (!got.has(n) && !invalid.some((i) => i.name === n)) missing.push(n);
   let secretBox: SecretBoxKeys | null = null;
   const keysRaw = got.get("PLATFORM_SECRET_BOX_KEYS"), versionRaw = got.get("PLATFORM_SECRET_BOX_KEY_VERSION");
   if (keysRaw || versionRaw) {
@@ -197,6 +216,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     ses: Object.freeze({ region: plain("PLATFORM_SES_REGION") }),
     boldsign: Object.freeze({ apiKey: secret("PLATFORM_BOLDSIGN_API_KEY") }),
     zoom: Object.freeze({ clientId: plain("PLATFORM_ZOOM_CLIENT_ID"), clientSecret: secret("PLATFORM_ZOOM_CLIENT_SECRET"), webhookSecretToken: secret("PLATFORM_ZOOM_WEBHOOK_SECRET_TOKEN") }),
+    google: Object.freeze({ clientId: plain("PLATFORM_GOOGLE_CLIENT_ID"), clientSecret: secret("PLATFORM_GOOGLE_CLIENT_SECRET") }),
     secretBox,
     identity: Object.freeze({ via: (plain("PLATFORM_IDENTITY") ?? "none") as "local" | "cognito" | "none", poolMfaRequired: plain("PLATFORM_POOL_MFA_REQUIRED") !== "false", localSecret: secret("PLATFORM_LOCAL_SECRET") }),
     systemIdentity: Object.freeze({ via: (plain("PLATFORM_SYSTEM_IDENTITY") ?? "none") as "local" | "cognito" | "none", userPoolId: plain("PLATFORM_SYSTEM_COGNITO_USER_POOL_ID"), clientId: plain("PLATFORM_SYSTEM_COGNITO_CLIENT_ID"), localSecret: secret("PLATFORM_SYSTEM_LOCAL_SECRET") }),
@@ -204,6 +224,7 @@ export function loadPlatformConfig(env: NodeJS.ProcessEnv): PlatformConfig {
     addressSuffix: plain("PLATFORM_ADDRESS_SUFFIX") ?? DEFAULT_ADDRESS_SUFFIX,
     billing: Object.freeze({ gstHstNumber: plain("PLATFORM_GST_HST_NUMBER") }),
     files: Object.freeze({ linkKey: secret("PLATFORM_FILES_LINK_KEY") }),
+    edge: (plain("PLATFORM_EDGE") ?? "none") as PlatformEdge,
   });
 }
 

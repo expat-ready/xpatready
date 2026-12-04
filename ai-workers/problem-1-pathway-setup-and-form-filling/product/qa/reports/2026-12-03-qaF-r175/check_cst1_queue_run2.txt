@@ -1,0 +1,20 @@
+NOTICE:  database "xr_studio_cst1_2249" does not exist, skipping
+{"time":"2026-12-03T09:18:42.834Z","level":"info","event":"platform_bypass","use":"direct-process","method":"none"}
+PASS  CST1-1 pass: open cases with no officer are listed, nearest government deadline first (20 Dec, 10 Jan, then none; a representative alone is no officer)
+PASS  CST1-1 fail: a case with an officer (with or without a reviewer) and a closed case are not listed
+PASS  CST1-1 fail (another firm): the Sample solo firm's unassigned case is not in the queue nor its total, and Take it on it → 404 with no officer row
+PASS  CST1-2 pass: a Case Officer (agent/case:edit) reads the queue
+PASS  CST1-2 pass (#4745 review): every role holding agent/case:edit or :assign also holds agent/case:show, so the route's key turns none of them away
+PASS  CST1-2 fail: Read-only (neither key) → 403 on the queue and on Take it
+PASS  CST1-3 pass: two Take it at once → one 200, one officer row, the case leaves the queue, one audit line
+PASS  CST1-3 fail: the second reads "<name> already has this case" (409 TAKEN), nothing changed; the winner taking again is no conflict
+PASS  CST1-4 fail (#4745 review): Take it by a staff member the case team cannot hold as an officer → 403 NOT_AN_OFFICER, no officer row
+PASS  CST1-4 pass: Take it makes the caller the officer
+PASS  CST1-4 fail: Take it cannot be for someone else (a body naming another person makes them nothing), a closed case → 409, another case id → 404
+PASS  CST1-5 pass (#4745 review): POST /api/runtime/team/hand-over answers the preview through the route (200, every open case of theirs counted, 1 closed kept)
+PASS  CST1-5 fail: through the route, a case officer who is not firm admin → 403; a body with an unknown field → 400
+PASS  CST1-5 pass: the preview counts their open cases (1 closed kept); the move with that count moves them all to user-T in one transaction, a line each
+PASS  CST1-5 pass (review p3-r1 I1): two hand-overs of the same person at once → one moves the case (1), the other 409; one officer, one line
+PASS  CST1-5 fail: a move without the preview's count → 422, nothing moved
+PASS  CST1-5 fail: the closed case keeps user-O; a stale preview count (409) and a non-admin (403) move nothing
+17 passed, 0 failed

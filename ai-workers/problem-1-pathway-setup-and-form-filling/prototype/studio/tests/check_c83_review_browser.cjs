@@ -32,7 +32,7 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
   const d = JSON.parse(String(s.stdout).trim().split("\n").pop() || "{}");
   ok("setup: a case with round 1 (one filing approved, one sent back) and round 2 sent, through the product's routes", !!d.caseId && !!d.r1 && !!d.r2, { exit: s.status, err: String(s.stderr).slice(-400) });
   const shotsDir = SHOTS ? path.resolve(SHOTS) : null;
-  const browser = await chromium.launch({ headless: true, ...(fs.existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const browser = await chromium.launch(require("../acceptance/lib/launch-options.cjs").chromiumOptions({ headless: true }));
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: shotsDir ? 2 : 1, reducedMotion: "reduce" });
   let actor = d.officer;
   await ctx.addInitScript((a) => { if (!localStorage.getItem("xr-actor")) localStorage.setItem("xr-actor", a); }, actor);
@@ -142,6 +142,10 @@ const tsx = (f) => spawnSync(path.join(STUDIO, "node_modules", ".bin", "tsx"), [
     // shard 20: scrollY 9 → 460 on focus, the scroll event after the Tab, the tooltip closed; 2 of 17 local runs).
     await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     await p.keyboard.press("Tab");
+    // LR-110 (this step's first-try failure in CI, 22-25 Nov: the tooltip never shown, or gone before it was read): a focus
+    // still scrolls the page now and then; that scroll, just after the tooltip opened, closed it. One is made here every
+    // run; the chip's tooltip must stay open for the keyboard user (as status.tsx's Tip does).
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => { window.scrollBy(0, window.scrollY > 40 ? -40 : 40); requestAnimationFrame(r); })));
     await p.getByRole("tooltip").waitFor(T);
     ok("C8.3 walk 10 pass (m5, BIC-14): the chip's tooltip opens on keyboard focus and says how it differs from \"Changed since review\"", /Approved earlier; a fact on it changed since, so the representative checks it again\./.test(await p.getByRole("tooltip").innerText()));
     await shot("10-withdrawn-tooltip");

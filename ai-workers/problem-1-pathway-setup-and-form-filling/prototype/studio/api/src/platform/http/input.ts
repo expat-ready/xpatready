@@ -17,7 +17,7 @@ export const INPUT_BODY_LIMIT = "256kb";
 /** The paths whose JSON bodies take INPUT_BODY_LIMIT. /api/hooks/* is left out on purpose: a webhook keeps its raw-body
  *  parser and its own limit, and its schema runs after the signature check (PF-28 amendment 1). FO-2's web form keeps its
  *  32 KB (mounted first, so this parser never sees it). */
-export const INPUT_PATHS = ["/api/platform", "/api/front-office", "/api/system", "/api/public"];
+export const INPUT_PATHS = ["/api/platform", "/api/front-office", "/api/system", "/api/public", "/api/portal"];   // PF-4p: the client portal's doors too (breaker m3)
 
 /** A strict object: an unknown field is refused, named in `fields`. */
 export const strict = <S extends z.ZodRawShape>(shape: S) => z.strictObject(shape);
@@ -45,6 +45,11 @@ function words(i: z.core.$ZodIssue): string {
     default: return i.message || "This value is not accepted.";
   }
 }
+
+/** PF-28 A2 (R1.10): a per-parse error map, `schema.safeParse(v, { error: plainIssue })`, for a door that builds its own
+ *  answer from each issue's message: a field's own words (set on its schema) still win, and every other issue gets the
+ *  one rule's plain words instead of zod's ("Invalid input: expected boolean, received string"). */
+export const plainIssue = (iss: z.core.$ZodRawIssue): string => (iss.code === "invalid_type" && iss.input === undefined ? "This is required." : words(iss as unknown as z.core.$ZodIssue));
 
 /** The fields of a failed parse, each with its plain words; an unknown field gets "This field is not allowed here." */
 export function fieldsOf(error: z.ZodError): Record<string, string> {

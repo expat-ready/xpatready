@@ -16,7 +16,7 @@ import { join } from "node:path";
 import Stripe from "stripe";
 import { PORTAL_FEATURES } from "../ports/billing.ts";
 import { StripeBilling, ensurePortalConfiguration } from "../api/src/platform/billing/stripe.ts";
-import { SMART_RETRIES_LINE, TAX_LINE, applyToPlans, cliArgs, keyProblem, lookupKey, priceColumns, setUpStripe, wanted, type PlanRow } from "../api/src/platform/billing/stripe-setup.ts";
+import { SMART_RETRIES_LINE, TAX_LINE, applyToPlans, cliArgs, keyProblem, lookupKey, portalProblems, priceColumns, setUpStripe, wanted, type PlanRow } from "../api/src/platform/billing/stripe-setup.ts";
 import { BILLING_EVENT_TYPES, StripeRelay, relayArgs, relayFromKey } from "./journeys/stripe-relay.ts";
 
 const STUDIO = join(import.meta.dirname, ".."), MIG = join(STUDIO, "prisma", "migrations");
@@ -189,6 +189,27 @@ ok("R1.91-1 wanted: two prices per plan with a Sample price; none for a period w
   const s = T(); s.configs.push({ id: "bpc_drifted", object: "billing_portal.configuration", active: true, metadata: { pf5: "pf5-portal-v1" }, features: { subscription_update: { enabled: true }, subscription_cancel: { enabled: true, mode: "immediately" }, payment_method_update: { enabled: true }, invoice_history: { enabled: true } } });
   const r = await setUpStripe(s.stripe, TEAM);
   ok("R1.91-1 a tagged portal configuration that switches plans or cancels at once is a conflict (it would skip checkDowngrade)", r.portal.id === "bpc_drifted" && r.portal.problems.some((p) => /plan switching is on/.test(p)) && r.portal.problems.some((p) => /at period end/.test(p)), r.portal);
+}
+{
+  // Review I1 (2 Dec): every PORTAL_FEATURES setting, and a deactivated configuration, is its own conflict; the exact one
+  // is named and nothing else. Customer update on would let a firm change the address Stripe Tax charges by.
+  const good = () => ({ id: "bpc_x", object: "billing_portal.configuration", active: true, metadata: {}, features: JSON.parse(JSON.stringify(PORTAL_FEATURES)) as Record<string, Record<string, unknown>> });
+  const probs = (c: ReturnType<typeof good>) => portalProblems(c as unknown as Stripe.BillingPortal.Configuration);
+  ok("R1.91-1 portal check: PORTAL_FEATURES itself has no problem", probs(good()).length === 0, probs(good()));
+  const cases: Array<[string, (c: ReturnType<typeof good>) => void, RegExp]> = [
+    ["deactivated", (c) => { c.active = false; }, /deactivated/],
+    ["plan switching on", (c) => { c.features.subscription_update.enabled = true; }, /plan switching is on/],
+    ["card update off", (c) => { c.features.payment_method_update.enabled = false; }, /card update is off/],
+    ["invoice history off", (c) => { c.features.invoice_history.enabled = false; }, /invoice history is off/],
+    ["cancel off", (c) => { c.features.subscription_cancel.enabled = false; }, /cancel is off/],
+    ["cancel at once", (c) => { c.features.subscription_cancel.mode = "immediately"; }, /at period end/],
+    ["customer update on", (c) => { c.features.customer_update.enabled = true; }, /customer update is on.*tax/],
+    ["customer update missing", (c) => { delete c.features.customer_update; }, /customer update is not set, it must be off/],
+  ];
+  for (const [name, change, want] of cases) {
+    const c = good(); change(c); const p = probs(c);
+    ok(`R1.91-1 portal check: ${name} is exactly one named conflict`, p.length === 1 && want.test(p[0]), p);
+  }
 }
 ok("R1.91-1 priceColumns: each period's id, and null for a period the plan table no longer prices", JSON.stringify([...priceColumns({ prices: [{ code: "team", interval: "month", priceId: "price_a", created: true, amountCents: 1 }], conflicts: [], portal: { id: null, created: false, problems: [] }, checklist: [] }, TEAM)]) === JSON.stringify([["team", { stripeMonthlyPrice: "price_a", stripeYearlyPrice: null }]]));
 

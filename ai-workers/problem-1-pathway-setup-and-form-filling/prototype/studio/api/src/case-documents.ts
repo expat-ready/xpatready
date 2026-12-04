@@ -27,10 +27,11 @@
 // Audit lines name the case by its short id, the document type and the facts, never a value or a reason (STANDARDS §5).
 import { Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Injectable, Param, Post, Query, Res, UploadedFiles, UseGuards, UseInterceptors } from "@nestjs/common";
 import type { Response } from "express";
+import type { Prisma } from "@prisma/client";
 import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { z } from "zod";
 import { LETTER_READ_CARD, runCardUsd } from "../../../p2/ledger.ts";
 import { problemFromZod } from "../../contracts/programs.ts";
@@ -41,10 +42,13 @@ import { isFilingFact } from "../../engine/resolver.ts";
 import { checkValue, shapeOf } from "../../engine/runtime/case.ts";
 import type { Snapshot } from "../../engine/snapshot.ts";
 import { CaseActorGuard, checkedCaseFile } from "./case-checklist.ts";
-import { actorOf, Audit, CaseRead, Db, fail, PROTOTYPE, VAR, WORKSPACE_KEY, type Actor } from "./core.ts";
+import { actorOf, Audit, CaseRead, Db, fail, PROTOTYPE, type Actor } from "./core.ts";
 import { aiLive } from "./sources.ts";
 import { privateWords, Runtime, type Reached } from "./runtime.ts";
 import { sameValue } from "./document-values.ts";
+import { CASE_KINDS } from "./documents/case-kinds.ts";
+import { CaseFiles, readCaseFile, withStoredCaseFile } from "./documents/store.ts";
+import type { FilesPort } from "../../ports/files.ts";
 export { sameValue };
 
 type H = string | undefined;
@@ -52,19 +56,14 @@ type Upload = { fieldname?: string; originalname?: string; mimetype?: string; bu
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FACT = /^[a-z][a-z0-9_]*\.[a-z0-9_.]+$/;
 const short = (id: string) => id.slice(0, 8);
-const DOCS = () => VAR(WORKSPACE_KEY);
 
 export const READERS = ["mrz", "ai_vision"] as const;
 export type Reader = (typeof READERS)[number];
 /** What a read value became at Confirm & use (read_value.state). */
 export type ReadState = "proposed" | "used" | "agreed" | "conflict" | "not_asked";
 
-/** Document kinds a person may upload with no checklist line (a case-level document), each with its reader and the facts
- *  it can give. Sample until the immigration expert confirms (ASSUMPTIONS; P-133: Sample documents only). */
-export const CASE_KINDS: Record<string, { name: string; reader: Reader; supplies: readonly string[] }> = {
-  letter_of_invitation: { name: "Letter of invitation (Sample)", reader: "ai_vision",
-    supplies: ["case.visit_contact_name", "case.visit_contact_relationship", "case.visit_contact_address_in_canada", "case.intended_stay_from", "case.intended_stay_to"] },
-};
+/** Document kinds a person may upload with no checklist line (documents/case-kinds.ts, CS-D1u). */
+export { CASE_KINDS };
 
 /** A passport whose holder is someone else (the absent parent's copy on a minor's line): its coded lines are never read
  *  as the line's person's (resolver rule R11); a person reads it. */
@@ -254,7 +253,8 @@ export const typedOf = (s: Snapshot, fact: string, value: unknown) => { const t 
 
 @Injectable()
 export class CaseDocuments {
-  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit) {}
+  constructor(@Inject(Runtime) private readonly r: Runtime, @Inject(Db) private readonly db: Db, @Inject(Audit) private readonly audit: Audit,
+    @Inject(CaseFiles) private readonly files: FilesPort) {}
 
   private person(c: Reached, subjectId: string) {
     const p = c.participants.find((x) => x.subjectId === subjectId.toLowerCase());
@@ -279,6 +279,18 @@ export class CaseDocuments {
 
   /** POST /runtime/cases/:id/documents: one file with no checklist line, the person's (the officer or the case's client). */
   async upload(actor: Actor, caseId: string, files: Upload[] | undefined, body: unknown) {
+    const t = await this.caseUploadTarget(actor, caseId, body);
+    const f = (files ?? []).filter((x) => x.buffer);
+    if (f.length !== 1 || f[0].fieldname !== "file") fail(`Send one file, in the field "file". Nothing was stored.`);
+    const checked = await checkedCaseFile(f[0]);   // CS-D1t (R1.67): PF-F4's one check, before anything is written
+    // CS-D1 part 1: the bytes go to FilesPort before the row's transaction; a failed write deletes them (documents/store.ts).
+    return withStoredCaseFile(this.files, t.c.firmId, t.who.subjectId, checked.extension, f[0].buffer!, checked.mediaType,
+      (stored) => this.db.$transaction((tx) => this.storeVersion(tx, t, f[0].buffer!, checked, actor, actor.id, stored)));
+  }
+
+  /** CS-D1u: who may store a document with no checklist line, for whom and of which type, checked before any byte is
+   *  read (the multipart route, and the STAFF upload door at the rail's creation, documents/staff-door.ts). */
+  async caseUploadTarget(actor: Actor, caseId: string, body: unknown) {
     const c = await this.r.reach(actor, caseId, "answer");
     const b = parse(CaseUpload, body);
     const who = this.person(c, b.subjectId);
@@ -287,24 +299,25 @@ export class CaseDocuments {
     // Break M5: a document the release lists goes on its checklist line (its own rules: Not applicable, requested, sets);
     // only a kind with no line (a letter of invitation, Sample) is uploaded here.
     if (!CASE_KINDS[b.documentType]) fail(this.typesOf(c).some((t) => t.key === b.documentType) ? `${this.typeName(c, b.documentType)} has its own line on the person's checklist: upload it there. Nothing was stored.` : `"${b.documentType}" is not a document that can be added without a checklist line. Nothing was stored.`, HttpStatus.UNPROCESSABLE_ENTITY);
-    const f = (files ?? []).filter((x) => x.buffer);
-    if (f.length !== 1 || f[0].fieldname !== "file") fail(`Send one file, in the field "file". Nothing was stored.`);
-    const bytes = f[0].buffer!, checked = await checkedCaseFile(f[0]);   // CS-D1t (R1.67): PF-F4's one check, before anything is written
-    const docId = randomUUID(), sha256 = createHash("sha256").update(bytes).digest("hex");
-    const rel = join("people", who.subjectId, "documents", `${docId}.${checked.extension}`), abs = join(DOCS(), rel);
+    return { c, who, documentType: b.documentType };
+  }
+
+  /** CS-D1u: one version of a document with no checklist line, in the caller's transaction (the multipart route's own, or
+   *  the rail's finish, with the stored file's bytes): one current per person and type, the earlier kept as history, and
+   *  the audit line. `by` is the audit actor (a signed-in staff member's `staff:<id>`, J-72), else the simulated person.
+   *  CS-D1 part 1: `stored` is the file's key, already in FilesPort: the rail's own when it came through an upload door
+   *  (with its plat_file row, so PF-F3's gate judges every read), else the one withStoredCaseFile put (with its id). */
+  async storeVersion(tx: Prisma.TransactionClient, t: Awaited<ReturnType<CaseDocuments["caseUploadTarget"]>>, bytes: Uint8Array, checked: Awaited<ReturnType<typeof checkedCaseFile>>, actor: Actor, by: string = actor.id, stored: { key: string; docId?: string }) {
+    const { c, who, documentType } = t;
+    const docId = stored.docId ?? randomUUID(), key = stored.key, sha256 = createHash("sha256").update(bytes).digest("hex");
     const now = new Date();
-    try {
-      mkdirSync(dirname(abs), { recursive: true }); writeFileSync(abs, bytes);
-      await this.db.$transaction(async (tx) => {
-        // One current file per person and type (case_document_one_current): the earlier one is kept as history.
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`case-document|${who.subjectId}|${b.documentType}`}))`;
-        await tx.caseDocument.updateMany({ where: { subjectId: who.subjectId, documentType: b.documentType, current: true }, data: { current: false, supersededAt: now } });
-        await tx.caseDocument.create({ data: { id: docId, workspaceId: c.workspaceId, subjectId: who.subjectId, documentType: b.documentType, checklistLineId: null, fileName: checked.name,
-          mediaType: checked.mediaType, sizeBytes: bytes.length, sha256, path: rel, uploadedBy: actor.id, uploadedAt: now } });
-      });
-    } catch (e) { rmSync(abs, { force: true }); throw e; }
-    await this.audit.log(c.workspaceId, actor.id, "uploaded", "case document", docId, `${actor.name} uploaded ${this.typeName(c, b.documentType)} for the ${who.role.replace(/_/g, " ")} on case ${short(c.id)} (${checked.extension.toUpperCase()}, ${bytes.length} bytes; no checklist line${checked.flagWords})`);
-    return { document: { id: docId, subject: who.subjectId, document_type: b.documentType, document_name: this.typeName(c, b.documentType), current: true, file_name: checked.name,
+    // One current file per person and type (case_document_one_current): the earlier one is kept as history.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`case-document|${who.subjectId}|${documentType}`}))`;
+    await tx.caseDocument.updateMany({ where: { subjectId: who.subjectId, documentType, current: true }, data: { current: false, supersededAt: now } });
+    await tx.caseDocument.create({ data: { id: docId, workspaceId: c.workspaceId, subjectId: who.subjectId, documentType, checklistLineId: null, fileName: checked.name,
+      mediaType: checked.mediaType, sizeBytes: bytes.length, sha256, firmId: c.firmId, storageKey: key, uploadedBy: actor.id, uploadedAt: now } });
+    await new Audit(tx as unknown as Db).log(c.workspaceId, by, "uploaded", "case document", docId, `${actor.name} uploaded ${this.typeName(c, documentType)} for the ${who.role.replace(/_/g, " ")} on case ${short(c.id)} (${checked.extension.toUpperCase()}, ${bytes.length} bytes; no checklist line${checked.flagWords})`);
+    return { document: { id: docId, subject: who.subjectId, document_type: documentType, document_name: this.typeName(c, documentType), current: true, file_name: checked.name,
       media_type: checked.mediaType, size_bytes: bytes.length, sha256, uploaded_by: actor.id, uploaded_at: now.toISOString() } };
   }
 
@@ -418,13 +431,12 @@ export class CaseDocuments {
     return { document, workspaceId: c.workspaceId, caseId: c.id, typeName: this.typeName(c, document.documentType), bytes: () => this.bytesOf(document.id) };
   }
 
-  /** A stored document's bytes, checked against its sha256. */
+  /** A stored document's bytes through FilesPort and its scan gate (409 while scanning, 410 once quarantined: QA-819),
+   *  checked against its sha256 (documents/store.ts). */
   private async bytesOf(documentId: string): Promise<Buffer> {
     const d = await this.db.caseDocument.findUnique({ where: { id: documentId } });
     if (!d) fail("No such document.", HttpStatus.NOT_FOUND);
-    const b = readFileSync(join(DOCS(), d!.path));
-    if (createHash("sha256").update(b).digest("hex") !== d!.sha256) fail("This document's file changed on disk since it was uploaded; upload it again.", HttpStatus.CONFLICT);
-    return b;
+    return readCaseFile(this.files, d!);
   }
 
   /** The proposals and reviews of a person's current documents (or of the given ones), as the contract shows them. */
@@ -719,7 +731,7 @@ const nameOf = (id: string | null) => { if (!id) return "someone"; try { return 
 @Controller("api/runtime")
 export class CaseDocumentsController {
   constructor(@Inject(CaseDocuments) private readonly x: CaseDocuments) {}
-  @Post("cases/:id/documents") @UseGuards(CaseActorGuard) @UseInterceptors(AnyFilesInterceptor({ limits: { fileSize: MAX_DOCUMENT_BYTES + 1, files: 1 } }))
+  @Post("cases/:id/documents") @UseGuards(CaseActorGuard) @UseInterceptors(AnyFilesInterceptor({ limits: { fileSize: MAX_DOCUMENT_BYTES, files: 1 } }))
   upload(@Headers("x-actor") a: H, @Param("id") id: string, @UploadedFiles() files: Upload[], @Body() b: unknown) { return this.x.upload(actorOf(a), id, files, b); }
   @Post("cases/:id/sections/:s/fill-from-documents/plan") @HttpCode(200) plan(@Headers("x-actor") a: H, @Param("id") id: string, @Param("s") s: string, @Body() b: unknown) { return this.x.plan(actorOf(a), id, s, b); }
   @Post("cases/:id/sections/:s/fill-from-documents") @HttpCode(200) fill(@Headers("x-actor") a: H, @Param("id") id: string, @Param("s") s: string, @Body() b: unknown) { return this.x.fill(actorOf(a), id, s, b); }

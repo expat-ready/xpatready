@@ -1,19 +1,34 @@
 // PF-4b (contracts §1.2, §7): staff reads, web session, invitation acceptance. The provider's admin side follows
-// PLATFORM_IDENTITY: local → the stand-in; otherwise the Cognito admin adapter (it refuses, saying why, until PF-4bc).
+// PLATFORM_IDENTITY: local → the stand-in; otherwise the Cognito admin adapter (PF-4bc; 503 when no pool is configured).
 // PF-19r: MAIL_PORT is the app's MailPort over MessagePort (MESSAGES_MAIL, features/platform-messages.ts), so the
 // invitation and the two-step reset notice get the one layout, the firm's sender name, the consent gate and the daily cap.
 import type { Feature } from "../features.ts";
 import { PlatformClock, identityConfig } from "../platform/identity/port.ts";
 import { MAIL_PORT } from "../platform/identity/session/mail.ts";
 import { CognitoIdentityAdmin, IDENTITY_ADMIN_PORT, LocalIdentityAdmin } from "../platform/identity/session/provider.ts";
-import { PlatformSessionController, PublicInvitationController } from "../platform/identity/session/routes.ts";
+import { PlatformSessionController, PlatformSignInController, PublicInvitationController } from "../platform/identity/session/routes.ts";
 import { PlatformSession } from "../platform/identity/session/service.ts";
+import { CognitoSignIn } from "../platform/identity/session/cognito-sign-in.ts";
+import { LocalSignIn, NotSetUpSignIn, SIGN_IN_BOX, SIGN_IN_PORT, SignInDoor } from "../platform/identity/session/sign-in.ts";
+import { platformConfig } from "../platform/config/settings.ts";
+import { Secret } from "../platform/config/secret.ts";
+import { aesGcmSecretBox } from "../platform/secret-box/aes-gcm.ts";
+import { createHash, randomBytes } from "node:crypto";
 import { StaffReadController } from "../platform/staff-read/routes.ts";
 import { StaffReads } from "../platform/staff-read/service.ts";
 import { MESSAGES_MAIL } from "./platform-messages.ts";
 
 const adminFrom = (clock: PlatformClock) => { const c = identityConfig(); return c.identity === "local" ? new LocalIdentityAdmin(() => clock.now()) : new CognitoIdentityAdmin(c.cognito); };
+// PF-4bs part 2a/2b: the sign-in page's provider side (the stand-in; Cognito when a pool and app client are configured, part
+// 2b; else 503) and the box that seals its
+// attempts: the server's key ring, or on a local server without one a random key for this run (an attempt is 15 minutes).
+/** ContextData's ServerName (break m5): the host the sign-in page is served from. */
+const publicHost = () => { try { return new URL(process.env.STUDIO_PUBLIC_URL ?? "").host || undefined; } catch { return undefined; } };
+const signInFrom = (clock: PlatformClock) => { const c = identityConfig(); return c.identity === "local" ? new LocalSignIn(c.localSecret ? createHash("sha256").update(`pf4bs sign-in ${c.localSecret}`).digest() : randomBytes(32), () => clock.now())
+  : c.identity === "cognito" && c.cognito.userPoolId && c.cognito.clientId ? new CognitoSignIn(c.cognito, { serverName: publicHost() }) : new NotSetUpSignIn(); };
+const boxFrom = () => { const c = platformConfig(); return c.secretBox ? aesGcmSecretBox(c.secretBox) : c.environment === "local" ? aesGcmSecretBox({ current: 1, keys: new Map([[1, new Secret("sign-in attempt key (this run)", randomBytes(32).toString("base64"))]]) }) : null; };
 export default {
-  controllers: [PlatformSessionController, PublicInvitationController, StaffReadController],
-  providers: [{ provide: IDENTITY_ADMIN_PORT, useFactory: adminFrom, inject: [PlatformClock] }, { provide: MAIL_PORT, useExisting: MESSAGES_MAIL }, PlatformSession, StaffReads],
+  controllers: [PlatformSessionController, PlatformSignInController, PublicInvitationController, StaffReadController],
+  providers: [{ provide: IDENTITY_ADMIN_PORT, useFactory: adminFrom, inject: [PlatformClock] }, { provide: MAIL_PORT, useExisting: MESSAGES_MAIL }, PlatformSession, StaffReads,
+    { provide: SIGN_IN_PORT, useFactory: signInFrom, inject: [PlatformClock] }, { provide: SIGN_IN_BOX, useFactory: boxFrom }, SignInDoor],
 } satisfies Feature;

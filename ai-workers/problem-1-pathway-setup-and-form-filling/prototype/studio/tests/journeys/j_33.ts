@@ -16,7 +16,7 @@ import "reflect-metadata";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
@@ -27,10 +27,16 @@ import { auditEvent } from "../../api/src/platform/audit/audit-event.ts";
 import { ConsentStore } from "../../api/src/platform/messages/consent/consent-store.ts";
 import { seedSampleFirms } from "../../api/src/platform/seed-sample-firms.ts";
 import { client, recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [NAME, PORT] = [process.argv[2] ?? "j33", Number(process.argv[3] ?? 4433)];
 const DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..", "..");
+const autoMergeDone = async (personId: string) => {   // FO-9b part 2b: the merge job for this new person has finished (at most 20 s)
+  for (let i = 0; i < 100; i++) { if (sql(`select count(*) from platform_jobs.job where name = 'fo.duplicates.auto_merge' and data->'payload'->>'personId' = '${personId}' and state = 'completed'`) === "1") return true; await new Promise((r) => setTimeout(r, 200)); }
+  return false;
+};
+const jobStates = (personId: string) => sql(`select coalesce(string_agg(state::text || ':' || coalesce(output::text, ''), ' '), 'none') from platform_jobs.job where name = 'fo.duplicates.auto_merge' and data->'payload'->>'personId' = '${personId}'`).slice(0, 300);
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-33", "screenshots"); mkdirSync(SHOTS, { recursive: true });
 const HEADED = process.env.HEADED === "1";
 const { ok, summary } = recorder();
@@ -39,7 +45,7 @@ const run = Date.now().toString(36);
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, options: "-c TimeZone=UTC" }) });
 type Ans = { status: number; body: any };   // eslint-disable-line @typescript-eslint/no-explicit-any -- API answers are read loosely, as in the other checks
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 try {
   // ---------------------------------------------------------------------------------------------- setup (Sample)
   await seedSampleFirms(db);
@@ -173,6 +179,11 @@ try {
   ok("J-33 W5: the web form's \"+44 (0)20 7946 0958\" and the booking's \"0044 20 7946 0958\" are both stored +442079460958 (never +4402…)", pair === "+442079460958,+442079460958", pair);
   const [bookLead, webPerson] = [sql(`select l.id from fo_lead l join fo_person p on p.id = l.person_id where p.email = 'wynn.book.${run}@j33.example'`), sql(`select id from fo_person where email = 'wynn.web.${run}@j33.example'`)];
   ok("J-33 W5: underneath, the booking's lead is flagged a possible match of the web-form person", !!bookLead && sql(`select coalesce(possible_match_person_id::text, '-') from fo_lead where id = '${bookLead}'`) === webPerson);
+  // FO-9b part 2b (break B1 on #3527): one number with two different emails is never merged by itself (a shared phone).
+  const bookPerson = sql(`select person_id from fo_lead where id = '${bookLead}'`), jobDone = await autoMergeDone(bookPerson);
+  ok("J-33 W5: two emails on one number are never merged by itself: the job finished, both records live, the pair To review",
+    jobDone && sql(`select count(*) from fo_person where id in ('${webPerson}', '${bookPerson}') and merged_into_id is null`) === "2"
+      && sql(`select status from fo_dup_review where low_id = least('${webPerson}'::uuid, '${bookPerson}'::uuid) and high_id = greatest('${webPerson}'::uuid, '${bookPerson}'::uuid)`) === "OPEN", { jobDone, jobs: jobStates(bookPerson) });
   await owner.goto(`${BASE}/front-office/leads/${bookLead}`);
   await owner.getByRole("heading", { level: 1, name: new RegExp(wynn) }).waitFor({ timeout: 20_000 });
   const matchLine = (await owner.locator("main").innerText());

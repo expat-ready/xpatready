@@ -14,6 +14,8 @@ import { eligible, NO_RULE, placeNewLead, type Placement } from "../assignment/p
 import { notePairs } from "../duplicates/merge/review.ts";
 import { logPort } from "../../platform/observability/log.ts";
 import { livePersonId } from "../duplicates/merge/follow.ts";
+import { queueArrivalMerge, type AutoMergeQueue } from "../duplicates/merge/at-arrival.ts";
+import { seedFirmFrontOffice } from "../firm-seed.ts";
 
 export type Attribution = Partial<Record<"utmSource" | "utmMedium" | "utmCampaign" | "utmTerm" | "utmContent" | "clickId" | "landingPage" | "referrerUrl", string>>
   & { clickIdKind?: "GCLID" | "FBCLID" | "MSCLKID" | "TTCLID" | "OTHER" };
@@ -65,8 +67,20 @@ function placedWords(p: Placement, fact: "BOOKING_HOST" | "HOST_INACTIVE" | null
   return `, left in Unassigned leads: ${p.fallback === "OWNER_INACTIVE" ? "the rule's person is not active or cannot work leads" : p.fallback === "POSSIBLE_MATCH" ? "a possible match waits for a person" : "no one in the rule's turn is active"}`;
 }
 
-export async function arrive(tx: Tx, a: ArrivalIn, ports: { audit: AuditPort<Tx>; consent: ConsentPort<Tx>; notifications?: NotificationPort<Tx> | null }): Promise<ArrivalOut> {
+/** QA-814: FO-1a's seed, once, when the firm has no sales setup row yet (as the booking's port, the person port, the
+ *  import and the assignment rules do): a firm made in the app whose first act is adding a lead by hand gets its front
+ *  office here, in the arrival's transaction, instead of a raw 500 on the receipt's key to fo_sales_setup. A firm FO-1a
+ *  seeds none for (DELETED, ABANDONED) is refused in words (409 NO_FRONT_OFFICE), never half an arrival. */
+async function setupFirst(tx: Tx, firmId: string): Promise<void> {
+  const has = async () => !!(await tx.foSalesSetup.findFirst({ where: firmScope(firmId), select: { firmId: true } }));
+  if (await has()) return;
+  await seedFirmFrontOffice(tx, firmId);
+  if (!(await has())) conflict("This firm's front office is not open, so leads cannot be added.", "NO_FRONT_OFFICE");   // as assignment/rules.ts (review N1 on #4580)
+}
+
+export async function arrive(tx: Tx, a: ArrivalIn, ports: { audit: AuditPort<Tx>; consent: ConsentPort<Tx>; notifications?: NotificationPort<Tx> | null; autoMerge?: AutoMergeQueue | null }): Promise<ArrivalOut> {
   const firmId = firmScope(a.firmId).firmId;
+  await setupFirst(tx, firmId);
   // The receipt first (AG-2-84 rule 3). A second post with the same key waits on the unique key until the first commits,
   // then finds its receipt and makes nothing.
   const made = await tx.foArrivalReceipt.createMany({ data: [{ firmId, door: a.door, webFormId: a.webFormId ?? null, intakeKey: a.intakeKey, payloadHash: a.payloadHash, ipHash: a.ipHash ?? null }], skipDuplicates: true });
@@ -147,6 +161,8 @@ export async function arrive(tx: Tx, a: ArrivalIn, ports: { audit: AuditPort<Tx>
   // user; a booking's host only once the booking door passes the port: booking/runtime-ports.ts passes none yet, a
   // follow-up for the booking module) is told, in this transaction; an adder who owns their own lead (a.ownerStaffId) is not.
   if (owner && !a.ownerStaffId) await tellAssigned(tx, ports.notifications, firmId, owner, lead.id);
+  // FO-9b part 2b (P-574 (2)): a new person's safe duplicate is merged by itself, by a job after this commits (at-arrival.ts).
+  if (!a.existingPersonId) await queueArrivalMerge(tx, ports.autoMerge, firmId, personId);
   return { leadId: lead.id, personId, created: true };
 }
 

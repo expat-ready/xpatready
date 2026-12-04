@@ -17,13 +17,13 @@
 //   zsh studio/tools/isolated.sh rt_qa756 4486 start && tsx studio/tests/check_qa756_booking_on_address.ts 4486 xr_studio_rt_qa756
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@prisma/client";
-import { existsSync } from "node:fs";
 import { request } from "node:http";
 import { chromium } from "playwright";
 import { copyFirmHoursTo } from "../api/src/front-office/booking-seed.ts";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { seedSampleFirms } from "../api/src/platform/seed-sample-firms.ts";
 import { recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const PORT = Number(process.argv[2] ?? 4486), DBNAME = process.argv[3] ?? "xr_studio_rt_qa756";
 if (PORT === 4400) { console.log("refused: never the demo on :4400"); process.exit(2); }
@@ -129,7 +129,7 @@ try {
   ok("QA-756 D4: on ExpatReady's own host the same link still opens", viewMain.status === 200 && viewMain.body?.typeName === TYPE_A, viewMain.status);
 
   // ---------------------------------------------------------------------------------------------- D5 the pages in a browser
-  const browser = await chromium.launch(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {});
+  const browser = await chromium.launch(launchLib.chromiumOptions());
   try {
     const errors: string[] = [];
     const p = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); p.on("pageerror", (e) => errors.push(String(e)));

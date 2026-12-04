@@ -17,11 +17,11 @@ qa/CAPABILITIES.md (Works = Proven). Stdlib only, US$0, no network except `wip`,
                             "/next <area>" or "Row") has a tooling, qa, records or Lead area in BACKLOG*.md, or it
                             names no row; else exit 1 with the reason (brief-check.sh --brief; focus-check.py's rule)
   waves.py active           print the active wave and the waves open for lane starts
-  waves.py wip [--prs F] [--lanes F]   building (an open non-draft PR or a lane naming the item) against cap 8 and
+  waves.py wip [--prs F] [--lanes F]   building (an open non-draft PR or a lane naming the item) against cap 14 (A532; was 8) and
                             Built-not-Proven (status "Built...") against cap 12; one ACT line per breach and per item
                             building outside the open waves; exit = the number of ACT lines. Under the caps too
                             (ENF-761 part 1, founder 20 Nov: the Lead "always forgets" to fill lanes): an ACT when
-                            under 8 are building while items of the open waves 1-4 (not Works, not Built) have no
+                            under 14 are building while items of the open waves 1-4 (not Works, not Built) have no
                             open non-draft PR or lane, and when under 4 qa lanes (app view titles "qa N") run while
                             items are Built-not-Proven (skipped when the app view was not read: it is its own ACT)
 
@@ -39,7 +39,8 @@ CAPS = os.environ.get("WAVES_CAPS") or os.path.join(PH, "qa", "CAPABILITIES.md")
 FOCUS = os.environ.get("WAVES_FOCUS") or os.path.join(PH, "focus-list.md")
 BACKLOG_DIR = os.environ.get("FOCUS_BACKLOG_DIR") or PH
 APP_VIEW = os.environ.get("WAVES_APP_VIEW") or os.path.join(PH, "state", "app-view-latest.txt")
-CAP_BUILDING, CAP_BUILT, CAP_QA = 8, 12, 4
+CAP_BUILT, CAP_QA = 12, 4
+CAP_BUILDING = int(os.environ.get("WAVES_CAP_BUILDING", "14"))   # founder A532 / P-884 (1 Dec): 8 -> 14 for the push, review 3 Dec; check-waves.sh pins 8 for its fixtures
 OPEN_AFTER = 3   # a wave stays active while it has more than 3 unproven items
 START = "<!-- waves.py gen: start (generated from design/waves.tsv and qa/CAPABILITIES.md; edit waves.tsv, then run tools/waves.py gen) -->"
 END = "<!-- waves.py gen: end -->"
@@ -240,7 +241,7 @@ def main(argv):
         if not own:
             return 0
         area = {}
-        for f in sorted(glob.glob(os.path.join(BACKLOG_DIR, "BACKLOG*.md"))):
+        for f in sorted(glob.glob(os.path.join(BACKLOG_DIR, "BACKLOG*.md"))) + sorted(glob.glob(os.path.join(BACKLOG_DIR, "history", "BACKLOG-done-*.md"))):   # LR-091
             for l in open(f, encoding="utf-8").read().split("\n"):
                 c = l.split("|")
                 if len(c) > 3 and ROW.fullmatch(c[1].strip()):
@@ -305,7 +306,7 @@ def main(argv):
                 bad.append(f"{i} is in wave {wave[i][0]}")
         if bad:
             print(f"OUTSIDE WAVE: {'; '.join(bad)}; lane starts are open for waves {', '.join(map(str, sorted(ok)))} only "
-                  f"(active wave {active}, the waves below it finishing, the next one; wave 0 = Proven, fixes) (P-745: at most 8 items building, one wave "
+                  f"(active wave {active}, the waves below it finishing, the next one; wave 0 = Proven, fixes) (P-745, A532: at most {CAP_BUILDING} items building, one wave "
                   "built while the previous is proved). Brief an item of an open wave, or the Lead changes design/waves.tsv with a DECISIONS row first.")
             return 1
         return 0

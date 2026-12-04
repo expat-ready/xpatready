@@ -157,7 +157,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = relayArgs(process.argv.slice(2), Math.floor(Date.now() / 1000));
   if ("problem" in args || !process.env.RELAY_SECRET) { console.log(`relay: ${"problem" in args ? args.problem : "RELAY_SECRET is not set"}\nusage: RELAY_SECRET=whsec_… STRIPE_TEST_SECRET_KEY=sk_test_… tsx stripe-relay.ts <webhook url> [--since <unix s>]`); process.exit(2); }
   const key = process.env.STRIPE_TEST_SECRET_KEY || process.env.PLATFORM_STRIPE_SECRET_KEY, signingKey = process.env.RELAY_SECRET;
-  const relay = relayFromKey(key, { webhookUrl: args.url, signingKey, sinceSeconds: args.since, log: (l) => console.log(l) }).start();
+  let relay: StripeRelay;
+  try { relay = relayFromKey(key, { webhookUrl: args.url, signingKey, sinceSeconds: args.since, log: (l) => console.log(l) }).start(); }
+  catch (e) { console.log(`relay: refused — ${String((e as Error).message ?? e).replace(/^relay: /, "")}`); process.exit(2); }
   const end = async () => { await relay.stop(); console.log(`relay stopped: ${relay.delivered.size} delivered, ${relay.gaveUp.size} given up, ${relay.failures.length} failed attempt(s) kept`); process.exit(0); };
   process.on("SIGTERM", end); process.on("SIGINT", end);
 }
