@@ -95,3 +95,49 @@ Names are also mapped loosely:
 - **Encoding and pages:** `/ ? # %` in ids are encoded correctly; a repeated `nextPageToken` stops at 10 pages; `null`, number and string items in the calendar list are skipped.
 
 Verdict: Changes 87a60d566dcc3a94f1f90b3ab4f9110ca178f5cb
+
+## Round 2 (head a6ef677cb8c26d256a3f867bbd891142932918ab)
+
+Same method on a `git archive` export of a6ef677 (`tree2/`). Round 1 scripts re-run unchanged (`r2b1.mts`, `r2b2.mts`), plus `r2b3.mts` against the fixes. Real `fetch` only to 127.0.0.1, no Google call. `check_fo3s2_google_adapter.ts` gives 83/83. `check_pf23_observability.ts` gives 88/90: the 2 failures are its live part, which needs a running API.
+
+**Round 1 items: all fixed or the stated reason holds.**
+- M1: the scanner now flags a raw Google access token, refresh token, client secret and authorisation code line. `redactText` hides `client_secret:`/`"client_secret":"…"`/`clientSecret=` values, encoded refresh tokens after a field name, and `code=` codes. Fixed, with the gaps in r2-2 below.
+- m1: missing, `__proto__`, `constructor`, a string `busy`, no `busy`, and `errors` as an object → PROVIDER_ERROR. Fixed.
+- m2: a patch answered cancelled → NOT_FOUND; one answered with another id → PROVIDER_ERROR. Fixed.
+- m3: a patch with `meet:false` sends `conferenceData: null`. A patch with Meet kept sends no new request. Re-adding Meet sends one ask, and the link comes back. The link must be on meet.google.com: `.evil.example`, `/../`, `//host` and a query are all refused. Pending → no link: the stated reason (FO-3s4) holds.
+- m4: the default store is shared, so two adapters → STATE_INVALID on the second take. With the store full, a fresh state is accepted.
+- m5: `.`, `..` and empty ids are refused before any request, in deleteEvent and upsert both. A 100,000-character id is refused too. `%2e%2e` is double-encoded.
+- m6: these are all refused with nothing stored and the old tokens kept: an empty refresh token, an access token of 4,001, a refresh token of 3,001, and an `expires_in` of 1.5, of a year plus 1 s, of `"3599"` or of 1e13. An access token of exactly 4,000 is accepted. A throwing `onTokens` → PROVIDER_ERROR twice, the old access token stays, health DEGRADED.
+- m7: a stalled body with the real `fetch` → TIMEOUT. This holds at the API (304 ms), at the token endpoint on refresh (303 ms) and at exchange (301 ms). A refused connection → PROVIDER_ERROR, with health still DEGRADED. The 4-limit total is left to FO-3s4 (stated reason, question 6).
+- m8: 50,000 items on a page → refused on page 1. Exactly 2,500 over 10 pages → 2,500. 10 full pages plus a next token → refused. Names: an object or blank name → the id, and C0 control characters become spaces.
+- m9: forwarded to FO-3s5 (question 6). Accepted.
+
+**r2-1 (Minor): a Meet ask goes out where it should not** (`google.adapter.ts:159-161`).
+- (a) A patch with `meet:true` of an event Google answers as `status:"cancelled"` still sends the second PATCH. That PATCH asks for a Meet on the deleted event, and only then does the adapter refuse with NOT_FOUND. The check for "cancelled" or another id runs after both calls.
+- (b) While Google answers the Meet as pending, every patch sends a new `createRequest` with a fresh `requestId`. Three patches sent 3 distinct ids. Per Google's requestId rule, each one may start another conference.
+
+Expected: check the first answer before asking, and do not ask again while a request is pending. Neither case is a wrong "written".
+
+**r2-2 (Minor): the new patterns still miss some token shapes, and catch a few ordinary lines** (`redact.ts:45`, used by `scan-logs.ts:63`).
+- Misses, by both `redactText` and the scanner:
+  - an authorisation code percent-encoded (four, `%2F`, zero, then the rest). This is how Google's callback carries it. `redactText` hides it only when it sits after `?code=`/`&code=`, and the scanner never flags it. This matters once FO-3s5 logs a callback URL outside the redaction step.
+  - a refresh token written with JSON-escaped slashes (backslash-slash).
+  - a token, secret or code glued to a word: an access token after `_`, a refresh token after a letter or `%`, a client secret after `_`, a code after `/` or `.`.
+- False positives, where redaction hides the value and the scanner fails CI:
+  - four, slash, then a UUID that starts with 0 (`step 4/` plus a uuid), or 16+ zeros.
+  - a double slash after an address or name ending in 1, followed by 16+ name characters (a loopback address ending in .1, a double slash, then a long endpoint name; or a bucket name ending in -1, a double slash, then a long archive name).
+  - a release tag beginning with the access-token prefix and a dot.
+- These held: paths (`/home/…/x.ts:41:12`), `/api/v1/programs/4/0a1b…`, versions (`v22.11.0`), ratios `4/0` and `4/04`, Meet URLs, `tokens: 42`, `refresh_token_count=3`, `grant_type=refresh_token`, `access_token_expires_in=3599`, `secretariat=`, `token_bucket=`, `id_token_hint=abc`, `client_id=….apps.googleusercontent.com`.
+- Expected: add the percent-encoded code shape (and decode `\/`) to the one pattern, and require Google's own prefix after `4/0` (an upper-case letter) to drop the UUID case.
+
+**r2-3 (Minor): calendar names keep invisible and direction-changing characters** (`google.adapter.ts:109`).
+- `[\p{Cc}  ]` removes control characters only. A right-to-left override (U+202E), a zero-width space and a BOM (byte-order mark) pass through: `"‮evil​ name﻿"` comes back unchanged. A shared calendar's owner chooses its name, so FO-3s5's picker could show it reversed or as a look-alike of another calendar.
+- Expected: also fold `\p{Cf}`. Non-English names (`é日本語 العربية`) are kept, which is correct.
+
+**What else held in round 2.**
+- freeBusy groups: 50 ids → 1 call, 51 → 50+1, 100 → 50+50, 101 → refused before any call (BusyQuery max 100). A `__proto__` key in a reply does not stand in for a ticked calendar.
+- A Meet ask that fails after the first patch wrote → PROVIDER_ERROR. A retry is safe, because it is a patch of the same id.
+- Nonce eviction: with the store full, the oldest used state is evicted and can be taken again (cap 3: the evicted state's replay → accepted). This is the stated trade-off. Its code is single-use at Google, and the PKCE verifier binds the code. Flooding 10,000 takes took 1.35 s and did not lock out another person.
+- 10 empty pages, each with a next token → refused, not cut silently.
+
+Verdict: Approve a6ef677cb8c26d256a3f867bbd891142932918ab

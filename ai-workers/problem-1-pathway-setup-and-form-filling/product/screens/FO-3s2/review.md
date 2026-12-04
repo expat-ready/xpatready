@@ -71,3 +71,74 @@ Risky PR (REVIEW.md §5): yes. It handles sign-in tokens (OAuth for an outside a
 * **Builder's questions.** 1: agree. 2: covered by Important 2. 3: covered by Pre-existing 6. 4: agree, while there is one API process (P-562).
 
 Verdict: Changes 87a60d566dcc3a94f1f90b3ab4f9110ca178f5cb
+
+---
+
+# Round 2 (diff only, P-277)
+
+Reviewed commit: `a6ef677cb8c26d256a3f867bbd891142932918ab`. Diff read: `git diff 87a60d566d..a6ef677cb8 -- prototype/studio` (5 files: `google.adapter.ts`, `oauth.ts`, `redact.ts`, `scan-logs.ts`, the FO-3s2 test). Nothing outside that diff is raised. Builder's answers: the PR body's "Review round 1" section. This is a risky PR (sign-in tokens), so each round-1 Important needs a fix or a one-line reason (LR-133).
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+## What I ran
+* `npx tsx tests/check_fo3s2_google_adapter.ts`: **83 passed, 0 failed**.
+* `check_fo3s1_calendar_schema.ts`: **not run**. PostgreSQL on 127.0.0.1:54329 still gives no response.
+* `check_pf23_observability.ts` without an isolated copy: every offline PF-23 case passed (redaction, the JSON logger, jobs, alerts, the scanner's planted-leak fail case). The only two failures are the live part, because no server was running (status 0, no `api.log`). That covers the shared `redact.ts` change.
+* `scan-logs.ts --self-test` passes. A full `scan-logs.ts` run over the kept logs in `var/` (2 server logs, 1,364 lines) found **0** findings.
+* `tsc --noEmit` on `api/`: see the last line of this section.
+* No screen, so no walk at 1440 px and no journey test. Journey score: not applicable. No app was started, so no port was used. No network and no Google call.
+
+## Round-1 findings
+| # | Round 1 | Now | How I checked |
+|---|---|---|---|
+| R1-1 Important: Meet on patch | open | **Fixed** (root cause) | `google.adapter.ts:159`: a PATCH with Meet chosen now sends no `conferenceData`, so Google keeps the existing conference; with Meet not chosen it sends `conferenceData: null`. `:160`: a new `createRequest` goes only when the answer has no Meet link. The stand-in now follows Google's requestId rule and keeps the conference across a patch (test:112-117). New pass and fail tests: a reschedule keeps the same `join_url` and sends no `conferenceData`; unchosen removes it; chosen again adds one (test:285-292). |
+| R1-2 Important: DW9 not done | open | **Resolved with a reason** (LR-133) | The client secret for the Google test user arrives with plan move 5. DW9 is run and recorded in this PR body before the `review: approved` label, and the PR stays a draft until then (PR body, answer to Important 2 and question 5). **Condition on this Approve:** DW9 (US$0, sandbox) is recorded in the PR body before the label, together with the items left to it below. If DW9 shows a live difference, the fix is a new round. |
+| R1-3 Nit: 50-calendar limit | open | Fixed | `:121-125` groups the calendars by 50. Test: 61 calendars are sent as 50 + 11, and the 61st calendar's busy time is kept. |
+| R1-4 Nit: nonce store per instance | open | Fixed | `oauth.ts:69-76` keeps one store per process. Test: a state taken by one adapter is refused by a second one. |
+| R1-5 Nit: everything was TIMEOUT | open | Fixed | `:239-242` and `oauth.ts:114-121` keep TIMEOUT for `TimeoutError`/`AbortError` only; a refused connection is PROVIDER_ERROR, and health still reads DEGRADED (test). |
+| R1-6 Pre-existing: lenient fake box | logged | Unchanged, the builder's question 3 | Not in this diff. |
+
+## The breaker's findings
+| Finding | Now |
+|---|---|
+| **M1** (Major): scanner and redaction blind to Google's shapes | **Fixed.** `redact.ts:45` exports one `GOOGLE_TOKEN` covering the access token, the refresh token (plain and `%2F`-encoded), the client secret and the authorisation code. `scan-logs.ts:63` reuses its `.source` without the `g` flag, so the scanner has no `lastIndex` state. `redact.ts:50` adds the `client_`/`refresh_`/`access_`/`id_` field names. New tests use values made at run time and no seeded list. All the breaker's repro shapes are now caught or redacted. |
+| m1: broken busy answers read as free | Fixed (`:129-131`): an own entry per calendar, an errors list that must be empty, and a busy list that must be an array. A `constructor` id is refused (test). `__proto__` coming from JSON also ends up refused, because `Object.assign` sets the prototype instead of an own key, so the read fails safe. |
+| m2: a cancelled event or another id read as written | Fixed (`:166-167`); see Nit 1 for the order of the checks. |
+| m3: Meet parts | Fixed: the patch (R1-1), the link must be on `meet.google.com` (`:252`), and a pending conference gives no link (the builder's question 6, to FO-3s4). |
+| m4: the full nonce store refused everyone | Fixed: the entry that ends soonest makes room (`oauth.ts:56-59`). The reason given holds: a state whose entry was dropped early is still tied to one code, and Google takes a code only once. |
+| m5: dot ids folded into another path | Fixed: `pathId` (`:262-265`) runs on every path, `deleteEvent` too. A test checks that no request is sent. |
+| m6: a token reply outside the limits; `onTokens` throwing | Fixed: `expires_in` must be a whole number of at most a year (`oauth.ts:128`), `tokensFit` matches `CalendarTokens`' 4,000/3,000 limits, and `onTokens` is called before `conn.tokens` changes and is wrapped as PROVIDER_ERROR (`:202-207`). |
+| m7: a stalled body; up to 4 time limits | A stalled body is now TIMEOUT (`:221-226`, `oauth.ts:118-121`). The overall bound across the 4 limits goes to FO-3s4 (question 6). That is reasonable for this row. |
+| m8: calendar list without a cap; odd names | Fixed: at most 2,500 calendars or 10 pages, then a refusal, never a silent cut. Names must be text, control characters become spaces, and an empty name becomes the id (test). |
+| m9: the state is not tied to the signed-in session | Goes to FO-3s5 (question 6). Agreed; it was also in my round-1 questions. |
+
+## Regression check on the shared redaction and scanner (`redact.ts`, `scan-logs.ts`)
+I probed both with benign lines (script in the scratchpad, not committed). Outcome only, no values:
+* **No change** (correct):
+  * a path such as `/api/cases/2024/0…` (the `/` and `.` look-behind holds);
+  * dates written with `/`;
+  * `csrf_token=…` (no new prefix, the same as before);
+  * `token_count: 12`;
+  * `access_token_expires_at: …` and `client_secret_set=true` (the `[:=]` must follow the name directly);
+  * a URL path or a protocol-relative link holding `1//`;
+  * `11//…`.
+* **Redacted, and correctly so:** `id_token: …` and a JSON `refresh_token` field.
+* **Theoretical false positive:** a standard-base64 blob with a `+` right before `4/0` (or `1//`), followed by 16 or more URL-safe characters, is redacted and fails the scanner. The odds are about 1 in 10^7 per character position, and PF-23 logs hold ids and rule names, not blobs. The `1//` case existed before this diff. The failure is loud (CI fails), never a silent leak, so this is not a finding.
+* **No other log rule is affected.** The Google rule is the last in `RULES`, and `scanText` stops at the first match, so other rules report as they did before. `redact.ts` has no imports, so the import into the standalone CI script (`ci.yml:449-450, 503-504`) adds no dependency.
+
+## Findings
+1. **Nit: order of the checks after a patch.**
+   * **Where.** At `google.adapter.ts:160`, the second PATCH (a new Meet request) runs **before** the cancelled and other-id checks (`:166-167`).
+   * **Effect 1.** A Meet booking whose Google event was deleted (Google answers 200 with `status: "cancelled"`) is sent one more PATCH. That PATCH asks for a Meet on the deleted event before NOT_FOUND is raised.
+   * **Effect 2.** When the first answer has a pending conference (no link yet, break m3), the second PATCH asks for another one with a new `requestId`. That can replace the pending conference.
+   * **Why it is only a Nit.** The result the caller gets is still correct (NOT_FOUND, PROVIDER_ERROR, or no link). Bug class: an extra side effect on an outside system before validation.
+   * **Fix.** Run the `status`/`id` checks on the first answer before `:160`. Ask for a Meet only when `d.conferenceData` is absent (not merely when no link can be read). DW9 can confirm what Google returns for a pending conference.
+
+## Left to DW9 (part of the condition on R1-2; no new scope)
+These are already named by the builder or in round 1:
+* a patch with `conferenceData: null` really removes the Meet;
+* Google always returns `busy: []` for a free calendar (`:130` now refuses an entry without it, so a missing list would make every read fail safe);
+* a free all-day event is left out (DW4);
+* a patch of a deleted event answers 200 `cancelled` or 404 (m2);
+* a patch after the host edited the event in Google (SEQUENCE).
+
