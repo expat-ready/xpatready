@@ -22,8 +22,9 @@
 //       through POST /runtime/cases after Demo › Load the configured checkpoint, since #3442 shows an invoice on a case
 //       only when its case is a runtime_case the reader sees.
 //   W4 (earned money is on "to move" until moved; never below zero through a move, fail case): money applied to an
-//       issued invoice is listed on To move; a batch of more than is open is refused (409 MOVE_REFUSED), the exact batch
-//       takes it off the list, and the trust balance does not move.
+//       issued invoice is listed on To move; a batch of more than is open is refused (409 MOVE_REFUSED); on the To move
+//       page (FO-7s3b part 2) "I moved these" takes it off the list, "Undo this batch…" with a reason puts it back, and
+//       the trust balance does not move.
 //   W5 (a reversal of a hand-recorded payment, below zero, red on the shortfall list): a cheque deposited by hand, its
 //       money refunded, then reversed as Returned through the API: accepted, the balance goes below zero, the shortfall
 //       list names the client, and the trust screen shows them in red.
@@ -238,18 +239,46 @@ try {
   const open = () => sql(`select coalesce((select open_minor::text from money_to_move where source_entry_id = '${W}' and direction = 'TRUST_TO_OPERATING'), '0')`);
   ok("R1.58 W4 underneath (FO-7mv, on main): the earned 300.00 is on the database's To move list (money_to_move, trust → operating) before any move", open() === "30000", { open: open() });
   const list = await api(TA, "GET", `${M}/trust/to-move`);
-  ok("R1.58 W4 (part missing: FO-7t part 3, GET /trust/to-move): the To move list read through the API names the earned 300.00 line (trust → operating, CAD)",
+  ok("R1.58 W4 (FO-7t part 3, on main: GET /trust/to-move): the To move list read through the API names the earned 300.00 line (trust → operating, CAD)",
     list.status === 200 && words(list).includes(W) && /30000/.test(words(list)), { status: list.status });
   const today = new Date().toISOString().slice(0, 10), batches = () => sql(`select count(*) from money_move_batch where firm_id = '${A}'`);
   const nb = batches(), b4b = balance(PA);
   const over4 = await api(TA, "POST", `${M}/trust/to-move/batches`, { currency: "CAD", direction: "TRUST_TO_OPERATING", transferDate: today, lines: [{ sourceEntryId: W, amountMinor: 30001 }] });
-  ok("R1.58 W4 fail (part missing: FO-7t part 3, POST /trust/to-move/batches): a batch moving 300.01 of the 300.00 line is refused (409 MOVE_REFUSED, the database's words); no batch is written and the line stays open",
+  ok("R1.58 W4 fail (FO-7t part 3, on main: POST /trust/to-move/batches): a batch moving 300.01 of the 300.00 line is refused (409 MOVE_REFUSED, the database's words); no batch is written and the line stays open",
     over4.status === 409 && /MOVE_REFUSED/.test(words(over4)) && batches() === nb && open() === "30000", { status: over4.status, body: over4.body?.code ?? over4.body?.detail ?? null });
-  const exact = await api(TA, "POST", `${M}/trust/to-move/batches`, { currency: "CAD", direction: "TRUST_TO_OPERATING", transferDate: today, lines: [{ sourceEntryId: W, amountMinor: 30000 }] });
+  // FO-7s3b part 2: "I moved these" and "Undo this batch…" on the To move page (/money/to-move), as a person does it. The
+  // browser carries the API session TA (no second sign-in: one session per person would end TA for W5).
+  const screen = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 150 : 0 }));
+  let seen4 = "", recorded4 = false, undone4 = false, back4 = false, again4 = false;
+  try {
+    const ctx = await screen.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    await ctx.route(/stripe\.com/, (r) => r.abort());
+    await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, TA);
+    const p = await ctx.newPage(), row = p.locator(`[data-move-line="${W}"]`);
+    const refreshed = () => p.waitForResponse((r) => r.url().includes("/trust/to-move") && r.request().method() === "GET", { timeout: 30_000 }).catch(() => null);
+    await p.goto(`${BASE}/money/to-move`); await row.waitFor({ timeout: 60_000 }).catch(() => undefined);
+    seen4 = await row.innerText().catch(() => "");
+    if (seen4) {
+      await row.locator("input[type=checkbox]").check(); await p.locator("[data-tomove-date]").fill(today);
+      let r = refreshed(); await p.locator("[data-tomove-save]").click(); await r;
+      recorded4 = await p.locator('[data-tomove-recorded="CAD"]').first().waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      await p.waitForTimeout(500);
+      recorded4 = recorded4 && (await row.count()) === 0;
+      await p.locator('[data-tomove-recorded="CAD"] [data-tomove-undo]').first().click(); await p.locator("[data-undo-reason]").fill(`The bank sent the transfer back (Sample ${run})`);
+      r = refreshed(); await p.locator("[data-undo-save]").click(); await r;
+      undone4 = await row.waitFor({ timeout: 30_000 }).then(() => true, () => false);
+      back4 = undone4 && open() === "30000";
+      await row.locator("input[type=checkbox]").check(); r = refreshed(); await p.locator("[data-tomove-save]").click(); await r;
+      await p.waitForTimeout(500); again4 = (await row.count()) === 0 && open() === "0";
+    }
+    await ctx.close();
+  } finally { await screen.close(); }
   const after = await api(TA, "GET", `${M}/trust/to-move`);
-  ok("R1.58 W4 (part missing: FO-7t part 3): \"I moved these\" for the 300.00 line records one batch, the line leaves the list (database and API), and the client's trust balance does not move",
-    (exact.status === 201 || exact.status === 200) && batches() === String(Number(nb) + 1) && open() === "0" && after.status === 200 && !words(after).includes(W) && balance(PA) === b4b,
-    { status: exact.status, open: open(), listed: after.status });
+  ok("R1.58 W4 (FO-7s3b part 2: the To move page): the earned 300.00 line reads \"Move CAD 300.00 from trust to operating\"; \"I moved these\" with today's bank transfer date records one batch and the line leaves the page",
+    seen4.includes("Move CAD 300.00 from trust to operating") && recorded4, { seen: seen4.slice(0, 120), recorded4 });
+  ok("R1.58 W4 (FO-7s3b part 2): \"Undo this batch…\" with a reason puts the line back on the list (page and database); recorded again, it leaves the list (database and API) and the client's trust balance does not move",
+    back4 && again4 && sql(`select count(*) from money_move_batch where firm_id = '${A}' and undoes_batch_id is not null`) !== "0" && after.status === 200 && !words(after).includes(W) && balance(PA) === b4b,
+    { back4, again4, open: open(), listed: after.status });
 
   // ------------------------------------------------- W5: a reversal of a hand-recorded payment, below zero, red
   await deposit(PR, 30000);
