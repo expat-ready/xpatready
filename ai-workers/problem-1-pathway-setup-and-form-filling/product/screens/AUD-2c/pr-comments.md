@@ -23,3 +23,13 @@ on the exact branch head, a diff-only reviewer pass over that records commit is 
 Question for the tech lead (post as a comment): see "Questions for the tech lead" in the body (staging not wired until
 AUD-2 caps its keep-until date; no put-encryption denies on the archive; the task role cannot delete; the archive not in
 the backup plan; PF-23c's key alarm and the contract gap named, not built).
+
+Comment 4 (after main's PF-F3g, #4883, merged and Mergify dequeued c3d6a4b for the conflict; merge d07de97, reviewer
+diff-only round on the resolution and the malware-guard carve-out: Approve, 0 Important, 2 Nits left for a follow-up:
+the carve-out could also test Effect Deny and Principal AWS "*", and a test-file header sits above the new tests):
+
+Reviewer: Approve d07de97b2f6778871d0fd1c5c894cd2b28f05f92
+
+Note for the desk: the branch head is the commit after d07de97 that adds only this folder's records (`review.md`, this
+file); `git diff --stat d07de97..HEAD` shows only `product/screens/AUD-2c/`. Its code is d07de97, the head the reviewer
+approved (the same pattern as c3d6a4b after e51ebab). 213/213 CDK tests pass at d07de97.
