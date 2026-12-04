@@ -4,7 +4,7 @@ Reviewer: a fresh context, not the builder. Head reviewed: `4909b516307bbc4c835a
 Rules: root `REVIEW.md` and the `screen-review` and `journey-test` skills. Concept: `concept-draft.md`, `challenge.md`, `design/draft-views-menu.html` frames B-M, and Lead 14's approval of 4 Dec (M1, M3, question 3).
 Copy: isolated `rev_pf22s` on :4447 (screens ports), `PLATFORM_IDENTITY=local`. `tests/check_pf22s_views_browser.ts 4447 xr_studio_rev_pf22s` passed **37/37**. I also ran two probe scripts of my own in the scratchpad (not committed).
 
-**Summary: 2 Important, 3 Nit, 1 Pre-existing.** Journey score **7.5/10**, below the pass line of 8 (`journey-test-reviewer-2026-12-04.md`).
+**Summary: 2 Important, 3 Nit, 1 Pre-existing.** Journey score **7.5/10**, below the pass line of 8 (`journey-test-reviewer-views-2026-12-04.md`).
 
 ## Findings
 **1. Important: the Board ignores `empty`, so a shared sources view shows a view.own viewer every prospect they have** (Lead M3, BR-13 "never more than the viewer sees", AG-2-23 r6). Bug class: guard missing on one path, plus a test that proves only the other path.
