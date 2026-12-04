@@ -1,0 +1,36 @@
+NOTICE:  database "xr_studio_qa64m1" does not exist, skipping
+web bundle does not match web/, contracts/, engine/ (missing, unstamped or built from other code; QA-181): rebuilding
+Loaded Prisma config from prisma.config.ts.
+
+Prisma schema loaded from prisma/schema.
+isolated qa64m1 on http://localhost:4471 (xr_studio_qa64m1), stops itself in 30 min
+PASS  J-64 setup: the Visitor visa is released; a Sample case of sample-firm with its client — {"VV":"b288ac3c-4b0c-481b-87cd-1e32a03b6dae","caseId":"4ff14076-4073-4f17-aefc-d1d2d0748124"}
+PASS  R1.64 W1: at 1440 px, offline mid-upload the panel says "Upload paused: reconnecting" and nothing is stored yet — {"paused":true,"whileCut":{"files":0,"docs":0}}
+PASS  R1.64 W1: back online it says "Resumed, N%" with N > 0, then finishes (no refusal) — {"seen":["Letter of invitation (Sample): Resumed, 45%","Letter of invitation (Sample): Resumed, 60%","Letter of invitation (Sample): Resumed, 75%","Letter of invitation (Sample): Resumed, 90%","Letter of invitation (Sample): Resumed, 100%","Letter of invitatio
+PASS  R1.64 W1: the document is listed on the panel; the stored sha256 is the original's (database and the file kept) — {"isListed":true,"stored":["126c49d7-0b9c-44b8-aa78-1d03b62c123e","20040f32e3a1896ec4c00ea92a9746c10a1653be1f6d90fa98742496109da3bd"]}
+PASS  R1.64 W2: one plat_file row (SCANNING or already CLEAN, the original's sha256) and one new document version — {"files":[0,1],"docs":[0,1],"state":"CLEAN"}
+PASS  R1.64 W2: a repeated finish (an empty PATCH at the end, then HEAD) answers the same file id; no second row, no second version — {"patch":204,"head":200}
+PASS  R1.64 W3: sample-solo's Owner gets 404 on HEAD and PATCH of W1's upload id — {"head":404,"patch":404}
+PASS  R1.64 W4: a .pdf-named file whose bytes are not an allowed kind shows PF-F4's words on screen; no plat_file row, no document, no stored file — {"refused":"This type of file is not accepted. Allowed here: PDF, JPEG and PNG. Nothing was stored.","files":[1,1],"docs":[1,1],"keptFile":false}
+PASS  R1.64 W4: the refusal is said once (the alert; the status line is empty) — ""
+PASS  R1.64 W5: on a Pixel 7 the same cut says "Upload paused: reconnecting", then "Resumed, N%" (N > 0), and the file is stored once with the original's sha256 — {"paused":true,"seen":["Letter of invitation (Sample): Resumed, 60%","Letter of invitation (Sample): Resumed, 75%","Letter of invitation (Sample): Resumed, 90%","Letter of invitation (Sample): Resumed, 100%","Letter of invitation (Sample): uploaded"],"refused"
+PASS  R1.64 W5: the Other documents block fits the phone: nothing of it past the right edge — {"over":[],"page":0,"wide":["People and filings"]}
+PASS  R1.64 W5: the current file is marked "current"; the earlier one is folded behind "1 earlier version" with when it was replaced — "Other documents (no checklist line)\n\nLetter of invitation (Sample) · invitation-letter-phone.pdf · 6817 KB · 4 Dec, 19:22 by Case officer (Sample) · current\n1 earlier version\nAdd Letter of invitation (Sample) for Sample Client J64 mx9dayyw…\nLetter of inv
+PASS  R1.64 W6: at 1024 px, keyboard only: Enter on Add, the sign-in typed and sent with Enter, focus back on Add; Enter uploads; focus back on Add after it — {"focusAfterSignIn":true,"focusAfterUpload":true}
+PASS  R1.64 W6: axe finds no WCAG A/AA violation on the Documents panel at 1024 px — []
+PASS  R1.64 W6 fail: a Read-only staff member is told in words ("Your role cannot add documents to cases. Nothing was stored."), never "no longer on the server" — "Your role cannot add documents to cases. Nothing was stored."
+PASS  R1.64 W7 fail: another firm's staff member asking to upload to this case's checklist line → 404, nothing staged — {"status":404}
+PASS  R1.64 W7: the line's sign-in takes focus when it shows (a keyboard user lands on it) — "<input class=\"h-9 w-full rounded-lg border border-border-strong bg-surface-raised px-3 text-sm text-text placeholder:tex"
+PASS  R1.64 W7: Upload chosen again while the sign-in shows puts focus back in the card (never the page body) — "INPUT"
+PASS  R1.64 W7: at 1440 px, on a checklist line, offline mid-upload the line says "Upload paused: reconnecting" and nothing is stored yet; back online "Resumed, N%" (N > 0), no refusal — {"paused":true,"whileCut":0,"seen":["Resumed, 60%","Resumed, 75%","Resumed, 90%","Resumed, 100%","Uploaded"],"refused":null}
+PASS  R1.64 W7 (Copilot): a 401 mid-file asks for the sign-in on the line (focus in the card); signed in, the same upload resumes and finishes: one upload created, the file on the line once with the original's sha256 — {"asked7c":true,"focus7c":true,"done7c":true,"posts7c":1,"line":"1|011f1b421d818eacd0962d38fe1e4e1584a1604e2bb6f1ee55e51b8f7fe2d556|user-O"}
+PASS  R1.64 W7: the file is on the line once with the original's sha256, uploaded by the officer, the line Received; a repeated finish answers the same file id — {"line":"1|7e5037baba7db4bf6f7963da553bf79dc270b28a7d328c543d1db8957714875f|user-O","state":"received","again":204}
+PASS  R1.64 W7: the line on screen reads Received after the upload
+PASS  R1.64 W8 fail: the partner's own link asking for the principal's checklist line → 404, nothing staged — {"session":true,"status":404,"text":"No such checklist line."}
+PASS  R1.64 W8: on a Pixel 7, on the partner's own link page, offline mid-upload "Upload paused: reconnecting" and nothing stored yet; back online "Resumed, N%" (N > 0), no refusal — {"paused":true,"whileCut":0,"seen":["Resumed, 60%","Resumed, 75%","Resumed, 90%","Resumed, 100%","Uploaded ✓"],"refused":null}
+PASS  R1.64 W8: the file is on the partner's line once with the original's sha256, uploaded by the person, the line Received (the page says so); a repeated finish answers the same file id — {"line":"1|5d0d205a6acbf0a92a6aa317cbc3cb751c5df159f0913c3acdfca1a67ca223f7|person:6b7465f5-f79c-4b9d-a6ad-5c7c6a9039c1","state":"received","stateOnPage":"Received"}
+PASS  R1.64 W8: the link page fits the phone (no sideways scroll) — 0
+PASS  J-64: no page error in any walk — []
+
+27/27 passed
+stopped qa64m1 (database and files removed; log in var/isolated-logs/qa64m1-api.log)
