@@ -45,3 +45,29 @@ N/A: not a case-side screen (concept §4c, EXPERIENCE §6 scope).
 * A real screen reader, and an intended user's unaided walk (D17, D20).
 
 Reviewer: Changes 4909b516307bbc4c835a346e51cc2b1efe6039a7
+
+## Round 2 (diff only: `git diff 4909b516..f476bff79`, head `f476bff7909039a3cd2689ebba2f8f8ae11ae102`)
+**1 Important, 0 Nit, 0 Pre-existing (new).** Fresh copy `rev2_pf22s` on :4448: the check passes **41/41**. I also ran two probe scripts of my own in the scratchpad (not committed).
+
+### Round 1 findings
+* **Finding 1 (the Board ignores `empty`): fixed for the loaded case.** `BoardView` now reads `useSavedList` and shows "None of the prospects you may see match this view." (`pipeline-page.tsx:54-55`, `:71`). There is a new BR-13 fail line on the Board. Probe: with the views loaded or failed, the Case Officer sees 0 cards and the line. The loading case is still open: R2-1 below.
+* **Finding 2 (Leads "Clear owner and dates" shown for a custom-field filter alone and doing nothing): fixed, root cause.** The button reads `narrowQs` only (`leads-page.tsx:56`, `:104`), and a new fail line covers it.
+* **Nit 3 (the Save panel names a custom-field part by its key): fixed.** The panel says "Referral partner is Maple Law", and the BR-11 line checks it.
+* **Nit 5 (an axe call has its error swallowed): fixed.** The line is removed.
+* **Nit 4 (at 375 px the menu is a popover, not a bottom sheet): left.** It is a Nit, so it does not block.
+
+### The breaker's Majors (`break-report-views.md`)
+* **M1 (while the saved views load or fail, an empty view shows the whole list): closed on the List and on Leads. On the Board it is closed only when the views fail.** When they load slowly, it is still open: R2-1.
+* **M2 (a cf word the screen accepts makes the list answer 422): closed.** `cfProblem` now follows `filter.ts`. Probe on the List: two Number ranges, true plus false on a Yes/no field, 250 characters of text, blank text, a 23-digit number and `..1e3`. Each shows "This filter could not be used", the other rows stay, and the list sends no 4xx.
+* **M3 (Leads silently leaves out a view part the viewer cannot use): closed.** A shared `{view: unassigned}` view and a shared `{view: all, owner: <Case Manager>}` view each show no lead to the Case Officer, and the screen names the part ("which leads", "the owner").
+* **m1, m2, m3 (Replace view with no filter, a refused cf part saved, the find box and accents): the diff answers each.** I did not probe them further.
+
+### New in this diff
+**R2-1. Important: the Board does not wait for the saved views, so a link or reload of an empty view draws every card first** (`pipeline-page.tsx:55` `useBoard(src.sources, src.ready && !saved.nothing)`, and `:59` the list query). This is the breaker's M1 on the Board path this diff adds. Bug class: a loading gate missing on one path. It is the same class as round 1 finding 1, but it is a new gap.
+* Evidence: the Case Officer opens `/front-office/pipeline?saved=<Walk-ins>` with GET `/platform/saved-views` delayed 4 s. At 2 s the Board shows **2 cards** (Ana and Ben) under the view's name. At 5.5 s they are gone and "None of…" shows. Even with no delay, the unfiltered `pipelines/INDIVIDUAL/board` and `prospects?type=INDIVIDUAL` are requested before the views arrive. The List, with the same delay, draws 0 rows and does not request the list: it gates on `saved.ready`.
+* Fix: gate both Board queries on `saved.ready`, as the List does (`src.ready && saved.ready && !saved.nothing`). Show the Loading state while `!saved.ready`. Add a Board line to the M1 fail check with the views delayed, not only failed. This is the root-cause fix: the Board then uses the same `ready` gate as the List.
+
+### Verdict
+Round 2 leaves one Important open (R2-1). Under REVIEW §6 that is a Block, and the tech lead decides. The fix is about one line plus a test line. A third round needs the tech lead's `Lead allows round 3:` line, or a fresh reviewer.
+
+Reviewer: Block f476bff7909039a3cd2689ebba2f8f8ae11ae102

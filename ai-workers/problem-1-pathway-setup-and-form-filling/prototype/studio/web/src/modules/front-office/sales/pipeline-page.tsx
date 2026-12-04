@@ -52,11 +52,11 @@ function BoardView() {
   const src = useAddressSources(params);
   // PF-22s review r1 (Lead M3, BR-13): a view that shows this person nothing shows nothing on the Board too, never every card.
   const saved = useSavedList("fo.pipeline.individual", "fo_prospect", ["source"], params, "prospects", src.ready ? { source: src.sources } : undefined);
-  const board = useBoard(src.sources, src.ready && !saved.nothing);
+  const board = useBoard(src.sources, src.ready && saved.ready && !saved.nothing);   // review r2 R2-1: never before the view is known
   const filters = <div className="flex flex-wrap items-center gap-3" data-board-filters><ViewsMenu list="fo.pipeline.individual" kind="fo_prospect" keys={["source"]} noun="prospects" board describe={(_k, v) => words(v)} /><ProspectSources src={src} params={params} setParams={setParams} /></div>;
   // The value on a card comes from the list (the board route carries names and totals only).
   const vq = src.sources.length ? `&${sourceQs(src.sources)}` : "";   // the same sources as the board (never an unfiltered list)
-  const rows = useQuery({ enabled: src.ready && !saved.nothing, queryKey: ["fo", "prospects", "list", vq], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=INDIVIDUAL${vq}`)) });
+  const rows = useQuery({ enabled: src.ready && saved.ready && !saved.nothing, queryKey: ["fo", "prospects", "list", vq], queryFn: async () => ProspectRows.parse(await staffApi(`/front-office/prospects?type=INDIVIDUAL${vq}`)) });
   const [more, setMore] = React.useState<Record<string, number>>({});
   const go = useNavigate();
   // The card being dragged, and the column the pointer is over (for the outline). Only a person who may move

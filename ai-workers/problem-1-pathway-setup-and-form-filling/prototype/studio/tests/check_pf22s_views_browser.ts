@@ -253,6 +253,15 @@ t = await words(officer);
 ok("PF-22s BR-13 fail (break M1): the saved views cannot be loaded: no prospect is drawn under the view, the page says why",
   (await officer.locator("[data-prospect-row]").count()) === 0 && t.includes("Your saved views could not be loaded"), t);
 await officer.unroute("**/api/platform/saved-views?*");
+// Review r2 R2-1: on the Board too, an empty view opened by link while the views load slowly never draws a card.
+await officer.route("**/api/platform/saved-views?*", async (r) => { await new Promise((ok) => setTimeout(ok, 4000)); await r.continue(); });
+await officer.goto(`${BASE}/front-office/pipeline?saved=${sharedId}`); await officer.locator("[data-views-open]").waitFor({ timeout: 30_000 });
+let cardsWhileLoading = 0;
+for (let i = 0; i < 6; i++) { cardsWhileLoading = Math.max(cardsWhileLoading, await officer.locator("[data-card]").count()); await officer.waitForTimeout(500); }
+t = await words(officer);
+ok("PF-22s BR-13 fail (review r2 R2-1): the Board, with the views slow to load, draws no card of the Case Officer's before the empty view is known, then says it shows nothing",
+  cardsWhileLoading === 0 && (await officer.locator("[data-card]").count()) === 0 && t.includes("None of the prospects you may see match this view."), [cardsWhileLoading, t]);
+await officer.unroute("**/api/platform/saved-views?*");
 
 // Break r1 M3: a shared Leads view of "Unassigned leads" opened by someone without that chip shows nothing, named, never their Mine.
 const UNASSIGNED = `Only unassigned ${run}`;
