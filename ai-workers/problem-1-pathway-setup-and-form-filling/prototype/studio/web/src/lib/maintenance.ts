@@ -105,7 +105,7 @@ export const MAINTENANCE_COPY = {
     back: "ExpatReady is back.", check: "Check now", checking: "Checking…" },
   fr: { heading: "ExpatReady est en maintenance", end: "Fin prévue :", noEnd: "Aucune heure de fin n'a été indiquée.", late: "Cela prend plus de temps que prévu.",
     next: (t: string) => `Cette page vérifie de nouveau d'elle-même (prochaine vérification à ${t}). Ce que vous avez saisi est conservé ; à notre retour, cliquez de nouveau sur Enregistrer si un enregistrement n'a pas abouti.`,
-    back: "ExpatReady est de retour.", check: "Vérifier maintenant" },
+    back: "ExpatReady est de retour.", check: "Vérifier maintenant", checking: "Vérification…" },
 } as const;
 /** A moment in the reader's own time zone, with the zone's name (the firm page; the console shows UTC). */
 export const localMoment = (iso: string, lang: "en" | "fr", zone?: string) => new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "fr-CA",

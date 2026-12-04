@@ -33,7 +33,8 @@ function Page({ a, onCheck, busy }: { a: MaintenanceAnswer; onCheck: () => void;
           : <div className="mt-4 text-sm" data-mm-end="none"><p>{C.en.noEnd}</p><p lang="fr" className="text-text-muted">{C.fr.noEnd}</p></div>}
         <p className="mt-4 text-xs text-text-muted" data-mm-next>{C.en.next(localClock(next, "en"))}</p>
         <p lang="fr" className="mt-1 text-xs text-text-muted">{C.fr.next(localClock(next, "fr"))}</p>
-        <Button className="mt-4 max-sm:min-h-11" onClick={onCheck} busy={busy} data-mm-check>{C.en.check} · <span lang="fr">{C.fr.check}</span></Button>
+        {/* Never disabled while it checks (a disabled button drops a keyboard user's focus to the page body): it says so and ignores a second press. */}
+        <Button className="mt-4 max-sm:min-h-11" onClick={() => { if (!busy) onCheck(); }} aria-disabled={busy || undefined} data-mm-check>{busy ? C.en.checking : C.en.check} · <span lang="fr">{busy ? C.fr.checking : C.fr.check}</span></Button>
       </main>
     </div>
   );

@@ -46,7 +46,7 @@ const draftOf = (r: MaintenanceRead, mode: "on" | "change" | "off"): Draft => {
 };
 
 /** Mounted once per opening (keyed), so it starts from the state read just before it opened. */
-function ChangeDialog({ mode, base, onClose, onDone, returnFocus }: { mode: "on" | "change" | "off"; base: MaintenanceRead; onClose: () => void; onDone: (words: string) => void; returnFocus: () => HTMLElement | null }) {
+function ChangeDialog({ mode, base, onClose, onDone, onFresh, returnFocus }: { mode: "on" | "change" | "off"; base: MaintenanceRead; onClose: () => void; onDone: (words: string) => void; onFresh: () => void; returnFocus: () => HTMLElement | null }) {
   const [d, setD] = React.useState<Draft>(() => draftOf(base, mode));
   const [errors, setErrors] = React.useState<Record<string, string>>({}), [busy, setBusy] = React.useState(false), [tries, setTries] = React.useState(0);
   const seen = React.useRef<string | null>(base.state.changedAt), form = React.useRef<HTMLFormElement>(null);
@@ -60,7 +60,7 @@ function ChangeDialog({ mode, base, onClose, onDone, returnFocus }: { mode: "on"
       // BR-5b: someone else changed it since this dialog was filled → say so, refill, send nothing.
       const now = await readNow();
       if (now.state.changedAt !== seen.current) {
-        fill(now);
+        fill(now); onFresh();   // the page behind (state, history, band) shows the change too
         setErrors({ other: C.changedMeanwhile(maintenanceWho(now.state.changedBy, now.state.changedByName), now.state.changedAt ? momentWords(now.state.changedAt) : "") });
         setTries((n) => n + 1); return;
       }
@@ -162,7 +162,7 @@ function MaintenanceBody() {
             </tr>)}
           </Table></div>}
       </section>
-      {open_ ? <ChangeDialog key={open_.n} mode={open_.mode} base={open_.base} returnFocus={() => last.current} onClose={() => { setOpen(null); refresh(); }}
+      {open_ ? <ChangeDialog key={open_.n} mode={open_.mode} base={open_.base} returnFocus={() => last.current} onClose={() => { setOpen(null); refresh(); }} onFresh={refresh}
         onDone={(w) => { setOpen(null); setDone(w); refresh(); }} /> : null}
     </div>
   );
