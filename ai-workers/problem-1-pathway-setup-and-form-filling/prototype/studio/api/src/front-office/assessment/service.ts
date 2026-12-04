@@ -34,6 +34,8 @@ import { badgeOf, currentRuns, type BadgeRun } from "./badge.ts";
 export const ELIGIBILITY_PORT = "FO_ELIGIBILITY_PORT";
 /** The disclaimer's locale: English (en-CA) first (BR-17's other locales wait on their wording). */
 export const DISCLAIMER_LOCALE = "en-CA";
+/** The most programs `prospect.won` carries (ports/events/sales.ts WonAssessment's limit). */
+export const WON_RESULTS_MAX = 100;
 export const FACT_KEY = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -43,6 +45,18 @@ const toPort = (r: Role) => (r === "PRINCIPAL" ? "principal" : "spouse") as "pri
 const fromPort = (r: string): Role => (r === "spouse" ? "SPOUSE" : "PRINCIPAL");
 const bad = (detail: string, field: string): never => problem(400, "Check the details", detail, { code: "INVALID", fields: { [field]: detail } });
 const present = (v: unknown) => v !== undefined && v !== null && v !== "";
+/** Words a person typed, as the database keeps them (FO-15a's checks; breaker N1): no NUL or other control character but a
+ *  line break or tab, and for a reason at least one visible character (not only spaces, format or invisible marks). */
+const MARKS = new Set([0x34f, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x180b, 0x180c, 0x180d, 0x180e, 0x2800, 0x3164, 0xffa0]);
+const invisible = (ch: string) => { const c = ch.codePointAt(0)!; return /[\s\p{Cc}\p{Cf}\p{Z}]/u.test(ch) || MARKS.has(c) || (c >= 0xfe00 && c <= 0xfe0f); };
+const control = (ch: string) => { const c = ch.codePointAt(0)!; return (c <= 0x1f && c !== 0x09 && c !== 0x0a && c !== 0x0d) || (c >= 0x7f && c <= 0x9f); };
+function words(v: unknown, field: string, max: number, required: boolean): string | null {
+  const t = typeof v === "string" ? v.trim() : "";
+  if (!t || [...t].every(invisible)) return required ? bad(`Give the ${field === "reason" ? "reason" : field}: at least one visible character.`, field) : null;
+  if ([...t].some(control)) bad(`The ${field} holds a control character; type it again as plain text.`, field);
+  if ([...t].length > max) bad(`The ${field} is at most ${max.toLocaleString("en-CA")} characters.`, field);
+  return t;
+}
 
 /** The stored result: the port's, with the program it was run for (FO-15a's "result (json, frozen)"). */
 type Program = { combination_id: string; name: string; version: number };
@@ -94,6 +108,8 @@ export async function wonAssessmentOf(tx: Tx, firmId: string, personId: string, 
   const live = rows.filter((r) => (r.result as { erased?: unknown })?.erased !== true).map((r) => ({ r, s: r.result as unknown as Stored, program: (r.result as unknown as Stored).program.combination_id, createdAt: r.createdAt }));
   const current = currentRuns(live).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.r.id.localeCompare(a.r.id));
   if (!current.length) return null;
+  // At most WON_RESULTS_MAX programs, the newest first (breaker I3: the payload's own limit, so a win never fails on it).
+  current.splice(WON_RESULTS_MAX);
   return {
     prospect_id: prospectId, frozen_at: new Date().toISOString(), rules_version: { release_id: current[0].r.releaseId, content_hash: current[0].r.contentHash },
     results: current.map(({ r, s }) => ({
@@ -166,6 +182,7 @@ export class Assessments {
       if (seen.has(`${f.role}|${f.key}`)) bad("Each fact once per role.", `facts.${i}.key`);
       seen.add(`${f.role}|${f.key}`);
       if (present(f.value) && Buffer.byteLength(JSON.stringify(f.value) ?? "", "utf8") > 20000) bad("A fact's value is at most 20,000 bytes.", `facts.${i}.value`);
+      if (present(f.value) && /\\u0000/.test(JSON.stringify(f.value) ?? "")) bad("A fact's value holds a NUL character; type it again as plain text.", `facts.${i}.value`);
     }
     const by = `staff:${ctx.staffId}`, set = body.facts.filter((f) => present(f.value)), cleared = body.facts.filter((f) => !present(f.value));
     await this.db.$transaction(async (tx) => {
@@ -173,9 +190,10 @@ export class Assessments {
         const where = { firmId_personId_role_key: { firmId: ctx.firmId, personId: p.id, role: fromPort(f.role), key: f.key } };
         await tx.foAssessmentFact.upsert({ where, create: { firmId: ctx.firmId, personId: p.id, role: fromPort(f.role), key: f.key, value: f.value as Prisma.InputJsonValue, setBy: by }, update: { value: f.value as Prisma.InputJsonValue, setBy: by } });
       }
-      const gone = cleared.length ? await tx.foAssessmentFact.deleteMany({ where: firmScope(ctx.firmId, { personId: p.id, OR: cleared.map((f) => ({ role: fromPort(f.role), key: f.key })) }) }) : { count: 0 };
+      // Review I2: a cleared answer is cleared over the chain too, so a merged-away record's answer does not come back.
+      const gone = cleared.length ? await tx.foAssessmentFact.deleteMany({ where: firmScope(ctx.firmId, { personId: { in: p.chain }, OR: cleared.map((f) => ({ role: fromPort(f.role), key: f.key })) }) }) : { count: 0 };
       await this.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "assessment.facts_set", entity: "fo_assessment_fact", entityKey: p.id,
-        summary: `Assessment answers changed: ${set.length} set, ${gone.count} removed`, detail: { personId: p.id, set: set.map((f) => `${f.role}:${f.key}`).join(",").slice(0, 2000), removed: gone.count },
+        summary: `Assessment answers changed: ${set.length} set, ${gone.count} removed`, detail: { personId: p.id, set: set.length, removed: gone.count },
         before: null, after: { keysSet: set.map((f) => `${f.role}:${f.key}`).slice(0, 100), keysRemoved: cleared.map((f) => `${f.role}:${f.key}`).slice(0, 100) } });
     });
     return this.allFacts(ctx.firmId, p);
@@ -196,14 +214,12 @@ export class Assessments {
       if (!pr) return notFound("prospect for this person");
       prospectId = pr.id;
     }
-    const reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim() : null;
+    const reason = words(body.reason, "reason", 2000, false);
     const stored = await this.storedFacts(ctx.firmId, p.chain);
     const known = (role: Role) => Object.fromEntries([...stored.values()].filter((s) => s.role === role && present(s.value)).map((s) => [s.key, s.value]));
     const persons: EligibilityPerson[] = [{ role: "principal", known: known("PRINCIPAL") }];
     if (Object.keys(known("SPOUSE")).length) persons.push({ role: "spouse", known: known("SPOUSE") });
     const list = await this.door(() => this.port.listAssessable());
-    const before = await this.db.foAssessment.findMany({ where: firmScope(ctx.firmId, { personId: { in: p.chain } }), select: { result: true, releaseId: true } });
-    const ranPrograms = new Set(before.map((b) => (b.result as unknown as Stored)?.program?.combination_id ?? `release:${b.releaseId}`));
     const runs: { program: Program; result: EligibilityResult; rerun: boolean }[] = [];
     for (const id of ids) {
       const result = EligibilityResult.parse(await this.door(() => this.port.assess({ release_id: id, persons })));
@@ -211,12 +227,17 @@ export class Assessments {
       if (!rel) return problem(404, "Not found", "This release is not one a person can be assessed against.", { code: "RELEASE_NOT_FOUND", release_id: id });
       if (!UUID.test(result.rules_version.release_id) || !HEX64.test(result.rules_version.content_hash)) return problem(502, "Not saved", "The rules' answer did not name its release in full; nothing was saved.", { code: "RULES_VERSION_UNREADABLE" });
       const program = { combination_id: rel.combination_id, name: rel.name, version: rel.version };
-      runs.push({ program, result, rerun: ranPrograms.has(program.combination_id) || ranPrograms.has(`release:${rel.release_id}`) });
+      runs.push({ program, result, rerun: false });
     }
-    if (runs.some((r) => r.rerun) && !reason) bad("Say why this program is run again (the earlier run is kept).", "reason");
-    if (reason && [...reason].length > 2000) bad("The reason is at most 2,000 characters.", "reason");
     const by = `staff:${ctx.staffId}`;
     const made = await this.db.$transaction(async (tx) => {
+      // Breaker N2: "already run" is read under a per-person lock, inside the transaction, so two first runs at once
+      // cannot both be MANUAL: the second waits and is a RERUN (its reason required).
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`fo15b:${ctx.firmId}:${p.id}`}))::text`;
+      const before = await tx.foAssessment.findMany({ where: firmScope(ctx.firmId, { personId: { in: p.chain } }), select: { result: true, releaseId: true } });
+      const ran = new Set(before.map((b) => (b.result as unknown as Stored)?.program?.combination_id ?? `release:${b.releaseId}`));
+      for (const r of runs) r.rerun = ran.has(r.program.combination_id) || ran.has(`release:${r.result.rules_version.release_id}`);
+      if (runs.some((r) => r.rerun) && !reason) bad("Say why this program is run again (the earlier run is kept).", "reason");
       const out: string[] = [];
       for (const r of runs) {
         const a = await tx.foAssessment.create({ data: { firmId: ctx.firmId, personId: p.id, prospectId, releaseId: r.result.rules_version.release_id, contentHash: r.result.rules_version.content_hash,
@@ -226,8 +247,9 @@ export class Assessments {
       }
       await this.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "assessment.run", entity: "fo_assessment", entityKey: out[0],
         summary: `Assessment run for ${runs.length} program${runs.length === 1 ? "" : "s"}${runs.some((r) => r.rerun) ? " (run again)" : ""}: ${runs.map((r) => `${r.program.name} ${r.result.outcome}`).join("; ")}`.slice(0, 1000),
-        detail: { personId: p.id, prospectId, assessmentIds: out.join(","), outcomes: runs.map((r) => r.result.outcome).join(",") },
-        before: null, after: { assessmentIds: out, outcomes: runs.map((r) => r.result.outcome), runTypes: runs.map((r) => (r.rerun ? "RERUN" : "MANUAL")), reason } });
+        detail: { personId: p.id, prospectId, runs: out.length, rerun: runs.some((r) => r.rerun) },
+        // Review I1: the reason's words stay on the run (which erasure clears), never in the audit line.
+        before: null, after: { assessmentIds: out, outcomes: runs.map((r) => r.result.outcome), runTypes: runs.map((r) => (r.rerun ? "RERUN" : "MANUAL")), reasonGiven: !!reason } });
       return out;
     });
     const rows = await this.db.foAssessment.findMany({ where: firmScope(ctx.firmId, { id: { in: made } }), include: { overrides: true, reviews: true }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
@@ -244,33 +266,30 @@ export class Assessments {
 
   async override(ctx: StaffContext, personId: string, aid: string, body: OverrideBody) {
     const p = await this.person(ctx, personId), r = await this.one(ctx, p, aid);
-    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
-    if (!reason) bad("Give the reason for the override.", "reason");
-    if ([...reason].length > 2000) bad("The reason is at most 2,000 characters.", "reason");
+    const reason = words(body.reason, "reason", 2000, true)!;
     const label = EligibilityOutcome.safeParse(body.consultant_label);
     if (!label.success) bad(`The consultant's outcome is one of ${EligibilityOutcome.options.join(", ")}.`, "consultant_label");
-    const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
-    if (note && [...note].length > 4000) bad("The note is at most 4,000 characters.", "note");
+    const note = words(body.note, "note", 4000, false);
     if ((r.result as { erased?: unknown })?.erased === true) problem(409, "Not possible now", "This assessment was erased.", { code: "ERASED" });
     const s = r.result as unknown as Stored, by = `staff:${ctx.staffId}`;
     await this.db.$transaction(async (tx) => {
       const o = await tx.foAssessmentOverride.create({ data: { firmId: ctx.firmId, assessmentId: r.id, program: s.program.combination_id, fromOutcome: s.outcome, consultantLabel: label.data!, note, reason, by }, select: { id: true } });
       await this.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "assessment.overridden", entity: "fo_assessment_override", entityKey: o.id,
         summary: `Assessment ${r.id.slice(0, 8)} (${s.program.name}) overridden from ${s.outcome} to ${label.data} (the engine's result is kept)`.slice(0, 1000),
-        detail: { personId: p.id, assessmentId: r.id, from: s.outcome, to: label.data! }, before: { outcome: s.outcome }, after: { outcome: label.data!, reason, note } });
+        detail: { personId: p.id, assessmentId: r.id, from: s.outcome, to: label.data! }, before: { outcome: s.outcome }, after: { outcome: label.data!, reasonGiven: true, noteGiven: !!note } });
     });
     return view(await this.one(ctx, p, r.id), null);
   }
 
   async review(ctx: StaffContext, personId: string, aid: string, body: ReviewBody) {
     const p = await this.person(ctx, personId), r = await this.one(ctx, p, aid);
-    const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
-    if (note && [...note].length > 4000) bad("The note is at most 4,000 characters.", "note");
+    const note = words(body.note, "note", 4000, false);
+    if ((r.result as { erased?: unknown })?.erased === true) problem(409, "Not possible now", "This assessment was erased.", { code: "ERASED" });
     const by = `staff:${ctx.staffId}`;
     await this.db.$transaction(async (tx) => {
       const v = await tx.foAssessmentReview.create({ data: { firmId: ctx.firmId, assessmentId: r.id, reviewer: by, note }, select: { id: true } });
       await this.audit.record(tx, { firmId: ctx.firmId, actor: by, action: "assessment.reviewed", entity: "fo_assessment_review", entityKey: v.id,
-        summary: `Assessment ${r.id.slice(0, 8)} marked reviewed`, detail: { personId: p.id, assessmentId: r.id }, before: null, after: { note } });
+        summary: `Assessment ${r.id.slice(0, 8)} marked reviewed`, detail: { personId: p.id, assessmentId: r.id }, before: null, after: { noteGiven: !!note } });
     });
     return view(await this.one(ctx, p, r.id), null);
   }

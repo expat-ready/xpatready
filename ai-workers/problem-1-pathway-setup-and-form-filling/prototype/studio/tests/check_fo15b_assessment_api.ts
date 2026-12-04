@@ -198,14 +198,14 @@ try {
   const src = (f: string) => readFileSync(f, "utf8");
   const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(d, e.name)) : /\.ts$/.test(e.name) ? [join(d, e.name)] : []));
   const apiFiles = files(join(STUDIO, "api", "src"));
-  const publicFiles = apiFiles.filter((f) => /@Controller\("api\/public/.test(src(f)));
+  const publicFiles = apiFiles.filter((f) => /@Controller\("api\/(public|link|portal)\b/.test(src(f)));   // review N4: the client's own form link and portal too
   const reach = new Set<string>(), queue = [...publicFiles];
   while (queue.length) {
     const f = queue.pop()!; if (reach.has(f)) continue; reach.add(f);
     for (const m of src(f).matchAll(/from "(\.[^"]+)"/g)) { const to = resolve(dirname(f), m[1]); if (existsSync(to) && to.startsWith(join(STUDIO, "api"))) queue.push(to); }
   }
   const leaks = [...reach].filter((f) => /front-office\/assessment\//.test(f) || /\.foAssessment\w*\b|\b(FROM|JOIN|INTO|UPDATE)\s+"?fo_assessment/i.test(src(f))).map((f) => relative(STUDIO, f));
-  ok(`FO-15b DW8 pass: the ${publicFiles.length} public controllers and the ${reach.size} files they import never reach the assessment code or tables`, publicFiles.length >= 5 && leaks.length === 0, leaks);
+  ok(`FO-15b DW8 pass: the ${publicFiles.length} public, link and portal controllers and the ${reach.size} files they import never reach the assessment code or tables`, publicFiles.length >= 5 && leaks.length === 0, leaks);
   const prospectsReach = apiFiles.filter((f) => /front-office\/sales\/prospects\.ts$/.test(f)).some((f) => reach.has(f));
   ok("FO-15b DW8 fail (the scan finds a reach): the staff sales code that writes prospect.won does import the assessment read, and is not reached from a public controller",
     /assessment\/service\.ts/.test(src(join(STUDIO, "api", "src", "front-office", "sales", "prospects.ts"))) && !prospectsReach, { prospectsReach });
@@ -259,6 +259,10 @@ try {
   ok("FO-15b DW12 pass (merge chain): the survivor's reads hold the merged-away record's run, and its answer for a key the survivor lacks (marked from_merged_record)",
     mHist.body.items?.some((i: { id: string }) => i.id === mRun.body.assessments?.[0]?.id) && fv("sample.travel_document")?.value === true && fv("sample.travel_document")?.from_merged_record === true, { facts: mFacts.body, hist: mHist.body.items?.length });
   ok("FO-15b DW12 fail (merge chain): for a key both hold, the survivor's own answer wins, never the merged-away one", fv("sample.ties_reviewed")?.value === true && fv("sample.ties_reviewed")?.from_merged_record === false, fv("sample.ties_reviewed"));
+  const clr = await call("PUT", `${PS}/assessment/facts`, R.token, { facts: [{ role: "principal", key: "sample.travel_document", value: null }] });
+  const afterClr = await call("GET", `${PS}/assessment/facts?release=${VISIT}`, R.token);
+  ok("FO-15b DW12 fail (review I2): clearing an answer on the survivor clears the merged-away record's answer too, so it never comes back",
+    clr.status === 200 && afterClr.body.facts?.find((f: { key: string }) => f.key === "sample.travel_document")?.value === null && one(`select count(*) from fo_assessment_fact where person_id = '${PM}' and key = 'sample.travel_document'`) === "0", afterClr.body);
   const pg1 = await call("GET", `${P1}/assessment/history?limit=2`, R.token), pg2 = await call("GET", `${P1}/assessment/history?limit=2&before=${pg1.body.next_before}`, R.token);
   const big = await call("GET", `${P1}/assessment/history?limit=1000`, R.token);
   ok("FO-15b DW12 pass (AG-3-40): history pages: 2 then 1, no repeat; a limit over 100 is refused (422), never an unbounded list",
@@ -280,6 +284,37 @@ try {
   ok("FO-15b DW13 fail: no audit line holds a fact's value (the canary) in its summary or detail (before and after are kept in detail)",
     one(`select count(*) from audit_event where (summary || coalesce(detail::text, '')) like '%${CANARY}%'`) === "0" && one(`select count(*) from fo_assessment_fact where value::text like '%${CANARY}%'`) === "1");
 
+  // Breaker I1, I2: many answers and many releases in one call (the audit detail holds counts, never a joined list).
+  const P3 = person(R.id, "Client J");
+  const eight = await call("PUT", `${P3}/assessment/facts`, R.token, { facts: Array.from({ length: 8 }, (_, i) => ({ role: "principal", key: `sample.answer_number_${i}`, value: i })) });
+  for (let i = 0; i < 4; i++) releases.push({ ...releases[0], combination_id: `sample-combination-extra-${i}`, name: `Sample extra ${i}`, release_id: `00000000-0000-4000-a000-00000000010${i}`, content_hash: String.fromCharCode(97 + i).repeat(64) });
+  const six = await call("POST", `${P3}/assessment/run`, R.token, { release_ids: releases.map((r) => r.release_id) });
+  ok("FO-15b DW13 pass (breaker I1, I2): 8 answers in one save → 200, and one run of 6 releases → 201 with 6 rows (each with one audit line for the call)",
+    eight.status === 200 && six.status === 201 && rows(P3) === 6, [eight.status, six.status, six.body?.detail]);
+  // Breaker N1: words the database would refuse are refused first, in words.
+  const invisible = await call("POST", `${P1}/assessment/${aid1}/override`, R.token, { consultant_label: "NOT_ELIGIBLE", reason: "\u200b\u202e" });
+  const nul = await call("POST", `${P1}/assessment/${aid1}/review`, R.token, { note: "Sample\u0000note" });
+  const nulFact = await call("PUT", `${P3}/assessment/facts`, R.token, { facts: [{ role: "principal", key: "sample.answer_number_0", value: "a\u0000b" }] });
+  ok("FO-15b DW13 fail (breaker N1): a reason of invisible marks only, a NUL in a note or in an answer → 400 naming the field, never a 500",
+    invisible.status === 400 && invisible.body.fields?.reason && nul.status === 400 && nul.body.fields?.note && nulFact.status === 400, [invisible.status, nul.status, nulFact.status]);
+  // Breaker N2: two first runs at once: one MANUAL, the other waits and is a re-run needing a reason.
+  const P4 = person(R.id, "Client K");
+  await call("PUT", `${P4}/assessment/facts`, R.token, full);
+  const both = await Promise.all([1, 2].map(() => call("POST", `${P4}/assessment/run`, R.token, { release_ids: [VISIT] })));
+  ok("FO-15b DW6 fail (breaker N2): two first runs at once never both store MANUAL without a reason: one 201, one 400",
+    both.map((r) => r.status).sort().join() === "201,400" && rows(P4) === 1, both.map((r) => r.status));
+  // Breaker I3: a person with 101 programs: the win's assessment carries 100 (the payload's limit) and parses.
+  const { wonAssessmentOf } = await import("../api/src/front-office/assessment/service.ts");
+  const { WonAssessment } = await import("../ports/events/sales.ts");
+  const P5 = person(R.id, "Client L");
+  sql(`insert into fo_assessment (firm_id, person_id, release_id, content_hash, result, disclaimer_text, disclaimer_locale, run_type, created_by)
+    select '${A}', '${P5}', '${VISIT}', repeat('1', 64), jsonb_build_object('outcome', 'LIKELY_ELIGIBLE', 'reasons', '[]'::jsonb, 'missing_facts', '[]'::jsonb, 'rules', '[]'::jsonb, 'scores', '[]'::jsonb,
+      'rules_version', jsonb_build_object('release_id', '${VISIT}', 'content_hash', repeat('1', 64)), 'disclaimer', 'Sample', 'program', jsonb_build_object('combination_id', 'sample-c-' || g, 'name', 'Sample ' || g, 'version', 1)),
+      'Sample', 'en-CA', 'MANUAL', 'staff:test' from generate_series(1, 101) g`);
+  const pid5 = one(`select id from fo_prospect limit 1`);
+  const w101 = await owner.$transaction((tx) => wonAssessmentOf(tx as never, A, P5, pid5));
+  ok("FO-15b DW10 fail (breaker I3): 101 programs never fail a win: the payload carries the newest 100 and parses", w101?.results.length === 100 && WonAssessment.safeParse(w101).success, w101?.results.length);
+
   // ---------------------------------------------------------------------------------------------- DW14: erasure (the tech lead's answer 1)
   // A person with answers, a re-run with a reason, an override and a review, written directly (no audit line, so only
   // the assessment rows could keep the request open); erased through the daily job as the app.
@@ -291,6 +326,18 @@ try {
   const EA = one(`select id from fo_assessment where person_id = '${E}'`);
   sql(`insert into fo_assessment_override (firm_id, assessment_id, program, from_outcome, consultant_label, note, reason, by) values ('${A}', '${EA}', 'sample-combination-visit', 'LIKELY_ELIGIBLE', 'NOT_ELIGIBLE', 'Sample note', 'Sample reason', 'staff:test');
     insert into fo_assessment_review (firm_id, assessment_id, reviewer, note) values ('${A}', '${EA}', 'staff:test', 'Sample review note')`);
+  // Review I1, breaker I4: a person whose run, re-run reason, override and review were made through the API (so with audit lines).
+  const W = { r: "FO15B-WORDS-RERUN", o: "FO15B-WORDS-OVERRIDE", n: "FO15B-WORDS-NOTE", v: "FO15B-WORDS-REVIEW" };
+  const E2 = person(R.id, "Client M");
+  await call("PUT", `${E2}/assessment/facts`, R.token, full);
+  await call("POST", `${E2}/assessment/run`, R.token, { release_ids: [VISIT] });
+  const e2run = await call("POST", `${E2}/assessment/run`, R.token, { release_ids: [VISIT], reason: W.r });
+  const e2aid = e2run.body.assessments?.[0]?.id;
+  const e2o = await call("POST", `${E2}/assessment/${e2aid}/override`, R.token, { consultant_label: "NOT_ELIGIBLE", reason: W.o, note: W.n });
+  const e2v = await call("POST", `${E2}/assessment/${e2aid}/review`, R.token, { note: W.v });
+  const wordsIn = (t: string) => one(`select count(*) from ${t} where ${t === "audit_event" ? "summary || coalesce(detail::text, '')" : "payload::text"} like any (array['%${W.r}%', '%${W.o}%', '%${W.n}%', '%${W.v}%'])`);
+  ok("FO-15b DW14 pass (review I1): the reasons and notes typed on a run, an override and a review are never written into an audit line",
+    e2run.status === 201 && e2o.status === 201 && e2v.status === 201 && wordsIn("audit_event") === "0" && one(`select count(*) from fo_assessment_override where reason = '${W.o}'`) === "1", [e2run.status, e2o.status, e2v.status, wordsIn("audit_event")]);
   const outside = tried(`begin; set local role xr_app; select set_config('app.firm_id', '${A}', true); update fo_assessment set result = '{"erased": true}', reason = 'Erased.' where id = '${EA}'; commit`);
   ok("FO-15b DW14 fail: outside a claimed erasure the app cannot replace a result (the trigger refuses), the row unchanged",
     outside !== "changed" && one(`select result->>'words' from fo_assessment where id = '${EA}'`) === "Sample words", outside);
@@ -305,7 +352,14 @@ try {
     const req = one(`insert into plat_data_request (id, type, received_on, target_date, firm_id, person_id, requester_name, requester_email, recorded_by)
       values (gen_random_uuid(), 'DELETION', current_date - 10, current_date + 20, '${A}', '${E}', 'Sample Requester', 'requester.fo15b@example.com', 'staff:seed') returning id`);
     one(`select plat_data_request_erasure_approve('${req}', current_date - 3, 'staff:seed')`);
+    const req2 = one(`insert into plat_data_request (id, type, received_on, target_date, firm_id, person_id, requester_name, requester_email, recorded_by)
+      values (gen_random_uuid(), 'DELETION', current_date - 10, current_date + 20, '${A}', '${E2}', 'Sample Requester', 'requester2.fo15b@example.com', 'staff:seed') returning id`);
+    one(`select plat_data_request_erasure_approve('${req2}', current_date - 3, 'staff:seed')`);
     await job.run();
+    const steps2 = sql(`select string_agg(note, ' | ') from plat_data_request_event where request_id = '${req2}'`);
+    ok("FO-15b DW14 pass (review I1, breaker I4): erased through the API path, none of the typed words is left anywhere (runs, overrides, reviews, audit lines); the activity log lines keyed on the runs are counted as kept, never silently",
+      wordsIn("audit_event") === "0" && one(`select count(*) from fo_assessment a left join fo_assessment_override o on o.assessment_id = a.id left join fo_assessment_review v on v.assessment_id = a.id
+        where a.person_id = '${E2}' and (a.reason like 'FO15B%' or o.reason like 'FO15B%' or o.note is not null or v.note is not null or a.result <> '{"erased": true}')`) === "0" && /activity log lines/.test(steps2), steps2);
     const after = one(`select concat_ws('|', (select count(*) from fo_assessment_fact where person_id = '${E}'), (select result::text from fo_assessment where id = '${EA}'), (select reason from fo_assessment where id = '${EA}'),
       (select coalesce(note, 'null') || ':' || reason || ':' || consultant_label from fo_assessment_override where assessment_id = '${EA}'), (select coalesce(note, 'null') from fo_assessment_review where assessment_id = '${EA}'),
       (select run_type::text || ':' || release_id from fo_assessment where id = '${EA}'))`);

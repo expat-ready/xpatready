@@ -123,7 +123,11 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
        UNION SELECT id FROM fo_company_contact WHERE firm_id = $1::uuid AND person_id = $2::uuid
        UNION SELECT id FROM fo_retainer WHERE firm_id = $1::uuid AND signer_person_id = $2::uuid
        UNION SELECT id FROM fo_identity_check WHERE firm_id = $1::uuid AND person_id = $2::uuid
-       UNION SELECT id FROM fo_conflict_check WHERE firm_id = $1::uuid AND person_id = $2::uuid)
+       UNION SELECT id FROM fo_conflict_check WHERE firm_id = $1::uuid AND person_id = $2::uuid
+       -- FO-15b (review I1): lines keyed on the person's assessments, their overrides and reviews (ids and outcomes only)
+       UNION SELECT id FROM fo_assessment WHERE firm_id = $1::uuid AND person_id = $2::uuid
+       UNION SELECT o.id FROM fo_assessment_override o JOIN fo_assessment a ON a.firm_id = o.firm_id AND a.id = o.assessment_id WHERE o.firm_id = $1::uuid AND a.person_id = $2::uuid
+       UNION SELECT r.id FROM fo_assessment_review r JOIN fo_assessment a ON a.firm_id = r.firm_id AND a.id = r.assessment_id WHERE r.firm_id = $1::uuid AND a.person_id = $2::uuid)
      SELECT count(*) AS n FROM audit_event a WHERE a.firm_id = $1::uuid AND (a.entity_key IN (SELECT id::text FROM mine)
        OR ($3::text IS NOT NULL AND (strpos(lower(coalesce(a.detail::text, '') || a.summary), $3::text) > 0
            OR strpos(lower(coalesce(a.detail::text, '')), trim(both '"' from to_jsonb($3::text)::text)) > 0))   -- R2-m1: as jsonb escapes it
