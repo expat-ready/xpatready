@@ -72,19 +72,19 @@ test("AUD-2c DW2 fail: the same construct in a us-east-1 stack is refused by the
 });
 
 // ---- DW3: the task role: put, put-retention, get, list on this bucket; the data-key actions on its key; every delete denied
-test("AUD-2c DW3 pass: in production only the service's task role reaches the archive, with exactly the four statements, and the setting names the bucket; staging is not wired", () => {
+test("AUD-2c DW3 pass: in production only the service's task role reaches the archive, with exactly the four statements, the bucket refuses any other writer, and the setting names the bucket; staging is not wired", () => {
   assert.deepEqual(archiveTaskFindings(prod, taskRole(prod)), []);
   assert.deepEqual(env(prod).get("PLATFORM_AUDIT_ARCHIVE_BUCKET"), { Ref: archiveIds(prod)[0] });
   assert.equal(env(prod).get("PLATFORM_AUDIT_ARCHIVE_REGION"), "ca-central-1");
   // staging: nothing reaches its archive (wired once AUD-2 caps the keep-until date outside production)
-  assert.deepEqual(archiveTaskFindings(staging, taskRole(staging)).filter((l) => !l.startsWith("the task role lacks")), []);
+  assert.deepEqual(archiveTaskFindings(staging, taskRole(staging)).filter((l) => !l.startsWith("the task role lacks") && !l.includes("but the task role")), []);
   assert.equal(env(staging).has("PLATFORM_AUDIT_ARCHIVE_BUCKET"), false);
   for (const s of [home("staging"), home("production")]) { assert.deepEqual(filesTaskFindings(s.template), []); assert.deepEqual(bucketFindings(s.template), []); assert.deepEqual(backupFindings(s, all), []); }
   assert.deepEqual(bypassFindings(all), []); assert.deepEqual(resourcePolicyFindings(all), []); assert.deepEqual(typeFindings(all), []);
   const deny = statementsOf(taskPolicy(prod)).find((s) => s.Effect === "Deny")!;
   assert.deepEqual([...(deny.Action as string[])].sort(), [...ARCHIVE_DENY].sort());
 });
-test("AUD-2c DW3 fail: s3:DeleteObject allowed, kms:GenerateDataKey missing, the deny dropped or narrowed, s3:* on the bucket, a wildcard grant, or a second role, is caught", () => {
+test("AUD-2c DW3 fail: s3:DeleteObject allowed, kms:GenerateDataKey missing, the deny dropped or narrowed, s3:* on the bucket, a wildcard grant, a second role, or the bucket's deny on other writers gone or moved, is caught", () => {
   const role = taskRole(prod);
   const edit = (f: (st: Record<string, unknown>[], t: Template) => void) => { const t = clone(prod); f(statementsOf(taskPolicy(t)), t); return archiveTaskFindings(t, role); };
   const objects = (st: Record<string, unknown>[]) => st.find((s) => (s.Action as string[]).includes?.("s3:PutObjectRetention"))!;
@@ -95,6 +95,11 @@ test("AUD-2c DW3 fail: s3:DeleteObject allowed, kms:GenerateDataKey missing, the
   has(edit((st) => { objects(st).Action = "s3:*"; }), "is not one of the archive grants");
   has(edit((st) => { st.push({ Action: "s3:*", Effect: "Allow", Resource: "*" }); }), "is not one of the archive grants");
   has(edit((_st, t) => { const p = clone(taskPolicy(t)); p.Properties!.Roles = [{ Ref: "SomeOtherRole" }]; res(t).Other = p; }), "only the service's task role may");
+  // the bucket's own deny on any other writer: removed, or naming another role
+  const bp = (t: Template) => statementsOf(policyOf(t));
+  for (const f of [(t: Template) => { bp(t).splice(bp(t).findIndex((s) => s.Sid === "OnlyTheTaskRoleWrites"), 1); }, (t: Template) => { bp(t).find((s) => s.Sid === "OnlyTheTaskRoleWrites")!.Condition = { ArnNotEquals: { "aws:PrincipalArn": "arn:aws:iam::1:role/other" } }; }]) {
+    const t = clone(prod); f(t); has(archiveTaskFindings(t, role), "but the task role");
+  }
   // and the estate's own allow list refuses an action outside it on the task role
   const t = clone(prod); objects(statementsOf(taskPolicy(t))).Action = ["s3:GetObject", "s3:PutObject", "s3:PutObjectRetention", "s3:DeleteObject"];
   has(bypassFindings(all.map((s) => (s.name === "xr-production" ? { ...s, template: t } : s))), "allows s3:DeleteObject");

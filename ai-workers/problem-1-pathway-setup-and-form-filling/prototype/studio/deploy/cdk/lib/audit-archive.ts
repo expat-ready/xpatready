@@ -38,6 +38,8 @@ export const ARCHIVE_ALLOW_OBJECTS = ["s3:GetObject", "s3:PutObject", "s3:PutObj
 export const ARCHIVE_ALLOW_BUCKET = ["s3:ListBucket"];
 export const ARCHIVE_ALLOW_KEY = ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey"];
 export const ARCHIVE_DENY = ["s3:BypassGovernanceRetention", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutBucketObjectLockConfiguration", "s3:PutObjectLegalHold"];
+/** Writes the bucket policy refuses to every principal but the granted task role. */
+export const ARCHIVE_WRITE_ONLY_ROLE = ["s3:PutObject", "s3:PutObjectRetention"];
 export const KEY_BREAK_GLASS_ONLY = ["kms:DisableKey", "kms:ScheduleKeyDeletion"];
 
 export interface AuditArchiveProps { stage: ArchiveStage; accessLogs?: s3.IBucket; retention?: ArchiveRetention }
@@ -96,6 +98,11 @@ export class AuditArchive extends Construct {
     role.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ARCHIVE_ALLOW_BUCKET, resources: [this.bucket.bucketArn] }));
     role.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ARCHIVE_ALLOW_KEY, resources: [this.key.keyArn], conditions: { StringEquals: { "kms:ViaService": `s3.${region}.amazonaws.com` } } }));
     role.addToPrincipalPolicy(new iam.PolicyStatement({ effect: iam.Effect.DENY, actions: ARCHIVE_DENY, resources: [this.bucket.bucketArn, this.bucket.arnForObjects("*")] }));
+    // the row: only the app's task role may write; the bucket itself refuses a put or a retention change by anyone else
+    this.bucket.addToResourcePolicy(new iam.PolicyStatement({
+      sid: "OnlyTheTaskRoleWrites", effect: iam.Effect.DENY, principals: [new iam.AnyPrincipal()], actions: ARCHIVE_WRITE_ONLY_ROLE, resources: [this.bucket.arnForObjects("*")],
+      conditions: { ArnNotEquals: { "aws:PrincipalArn": role.roleArn } },
+    }));
   }
 }
 
@@ -178,5 +185,9 @@ export function archiveTaskFindings(t: Template, role: string | undefined, regio
     if (!want.includes(norm(s))) out.push(`${where}: the grant ${json(s).slice(0, 200)} is not one of the archive grants`);
   }
   for (const w of want) if (!got.includes(w)) out.push(`the task role lacks ${w.slice(0, 160)}`);
+  // the bucket refuses a write by anyone but that role
+  const bp = of(t, "AWS::S3::BucketPolicy").filter(([, x]) => json(x.Properties?.Bucket) === json({ Ref: id })).flatMap(([, x]) => arr((x.Properties?.PolicyDocument as { Statement?: unknown })?.Statement) as Record<string, unknown>[]);
+  const only = { Action: ARCHIVE_WRITE_ONLY_ROLE, Condition: { ArnNotEquals: { "aws:PrincipalArn": { "Fn::GetAtt": [role, "Arn"] } } }, Effect: "Deny", Principal: { AWS: "*" }, Resource: JSON.parse(objectsOf(id)) };
+  if (!bp.some((s) => norm({ ...s, Sid: undefined }) === norm(only))) out.push(`${id}: the bucket policy does not refuse ${ARCHIVE_WRITE_ONLY_ROLE.join(" and ")} to every principal but the task role`);
   return out;
 }
