@@ -27,6 +27,9 @@ export const AlertDetail = z.object({
   /** When the clock runs out (privacy_clock_near, breach_clock_near). */
   dueAt: z.iso.datetime().optional(),
   count: z.number().int().nonnegative().optional(),
+  /** A broken audit chain's failing range (audit_chain_break, AUD-1c part 2): seq numbers only, never a line's content. */
+  fromSeq: z.number().int().nonnegative().optional(),
+  toSeq: z.number().int().nonnegative().optional(),
 }).strict();
 export type AlertDetail = z.infer<typeof AlertDetail>;
 
