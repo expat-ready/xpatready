@@ -28,3 +28,7 @@ Question for the tech lead: I ran j_57 (1f47a7792) on #3808's head on an isolate
 Both card-settings W1 steps fail, and both labels read "part missing: test-mode proof, part 5": they need an Active account, which only `J57_STRIPE_ACCOUNT` can give (Stripe test mode, onboarded by the tech lead, P-824).
 
 Recommend: (a) run j_57 once with `J57_STRIPE_ACCOUNT` after #3808 merges; or (b) with your yes, add a step "Getting paid shows the state the API reports" that passes on the fake rail (24 → 25 steps).
+
+## Hand-over
+
+Hand-over: head fd3a8ac9e9a9ab724336e663eb5941f4319fb06f, plus the commit that adds this hand-over line (records only). Done: main merged (29eae4ac7); the api card's row file (143751816); the fresh reviewer's Important fixed with a fail test (fef8c02d1, mutation exit 1); the fresh reviewer approved fef8c02d1 and e7d789d8a (the commits after it are records only); suites green on isolated copies; j_57 run, 10/24, both card-settings W1 steps blocked only on `J57_STRIPE_ACCOUNT`. Left: post sections 1-3 above; the Approve names e7d789d8a, so the tech lead confirms the records-only head or posts it with the new head SHA; `gh pr ready 3808`; the `review: approved` label once pr-suites is green; the tech lead's answer on #3692 (a) or (b). Next step: the new lane reads this file, waits for the tech lead's posts and the label, then, if (b) is chosen, adds the fake-rail W1 step on `claude/runtime-fo7c-j57`; if (a), FO-7s2 part 2 on `claude/runtime-fo7s2-pay-page`.
