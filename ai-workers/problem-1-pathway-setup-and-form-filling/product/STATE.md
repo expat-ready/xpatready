@@ -2,7 +2,7 @@
 
 current_lead: local_527ceceb-1741-463a-b5ef-87e562e14974 Lead 12 · 3 Dec 22:1x IST (took over from Lead 10 local_24c54460, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 05:39 IST: Lead 12 check. Works 75/110 (+1 R1.61).
+updated: 2026-12-04 06:10 IST: Lead 12 check. Works 75/110 (+1 R1.61; R1.6 on #4855).
 
 
 ## Earlier hand-overs
