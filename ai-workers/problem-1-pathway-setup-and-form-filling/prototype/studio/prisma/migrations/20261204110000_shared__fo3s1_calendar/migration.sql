@@ -4,9 +4,9 @@
 --   * fo_calendar_connection: one per person (unique firm_id, staff_id), the provider's tokens as ONE SecretBoxPort sealed
 --     value (PF-24) admitted by a CHECK (sb1.v<n>.… or fake1.v<n>.…, as msg_mailbox.credential), never plain; granted
 --     scopes, the ticked busy calendars, the booking calendar, status, health times;
---   * fo_calendar_event: one per booking and host (unique booking_id, host_staff_id); the provider's event id once
---     WRITTEN, the SEQUENCE last written, attempts. Its (firm_id, connection_id, host_staff_id) key points at the host's
---     own connection, so an event is never written to another person's calendar or another firm's;
+--   * fo_calendar_event: one per booking and host (unique firm_id, booking_id, host_staff_id); the provider's event id
+--     once WRITTEN, never two bookings' (unique connection_id, external_event_id), the SEQUENCE last written,
+--     attempts. Its (firm_id, connection_id, host_staff_id) key points at the host's own connection, so an event is never written to another person's calendar or another firm's;
 --   * composite (firm_id, …) keys on every link, and PF-12's wall on both tables (forced policy, the firm gate first).
 -- No row is written here. Rollback: rollback.sql beside this file.
 -- CreateEnum
@@ -65,7 +65,10 @@ CREATE UNIQUE INDEX "fo_calendar_connection_firm_id_id_staff_id_key" ON "fo_cale
 CREATE INDEX "fo_calendar_event_firm_id_connection_id_idx" ON "fo_calendar_event"("firm_id", "connection_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "fo_calendar_event_booking_id_host_staff_id_key" ON "fo_calendar_event"("booking_id", "host_staff_id");
+CREATE UNIQUE INDEX "fo_calendar_event_firm_id_booking_id_host_staff_id_key" ON "fo_calendar_event"("firm_id", "booking_id", "host_staff_id");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "fo_calendar_event_connection_id_external_event_id_key" ON "fo_calendar_event"("connection_id", "external_event_id");
 
 -- AddForeignKey
 ALTER TABLE "fo_calendar_connection" ADD CONSTRAINT "fo_calendar_connection_firm_id_staff_id_fkey" FOREIGN KEY ("firm_id", "staff_id") REFERENCES "platform_staff"("firm_id", "id") ON DELETE RESTRICT ON UPDATE RESTRICT;

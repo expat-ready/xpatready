@@ -19,7 +19,7 @@ import ts from "typescript";
 import { loadPlatformConfig } from "../api/src/platform/config/settings.ts";
 import { aesGcmSecretBox } from "../api/src/platform/secret-box/aes-gcm.ts";
 import { registryFindings, sealedCheckFindings, STORES } from "../api/src/platform/secret-box/stores.ts";
-import { CalendarRefused, healthAfter, tokensFromPlain, tokensToPlain } from "../ports/calendar.port.ts";
+import { BusyBlock, CalendarEventInput, CalendarGrant, CalendarRefused, healthAfter, tokensFromPlain, tokensToPlain } from "../ports/calendar.port.ts";
 import { fakeCalendar } from "../ports/fakes/calendar.fake.ts";
 import { fakeSecretBox } from "../ports/secret-box.ts";
 
@@ -83,8 +83,24 @@ ok("FO-3s1 DW3 fail: nor its summary, place, attendees or description", extraSni
   cal.restore();
   ok("FO-3s1 pass (AG-4-43): REVOKED → FAILED, TIMEOUT → DEGRADED, anything else keeps the health it had",
     healthAfter(new CalendarRefused("REVOKED", "x"), "CONNECTED") === "FAILED" && healthAfter(new CalendarRefused("TIMEOUT", "x"), "CONNECTED") === "DEGRADED" && healthAfter(new Error("x"), "DEGRADED") === "DEGRADED");
+  const badBusy = await Promise.all([
+    () => cal.busy(conn, ["primary"], "2026-12-08T00:00:00Z", "2026-12-07T00:00:00Z"), () => cal.busy(conn, ["primary"], "not a time", "2026-12-07T00:00:00Z"),
+    () => cal.busy(conn, ["a b"], "2026-12-07T00:00:00Z", "2026-12-08T00:00:00Z"), () => cal.busy(conn, ["primary"], "2026-01-01T00:00:00Z", "2026-12-08T00:00:00Z"),
+  ].map(async (f) => { try { await f(); return false; } catch { return true; } }));
+  ok("FO-3s1 fail (break m7): a reversed, unreadable or over-62-day range, or a calendar id with a space, is refused (never read as free)", badBusy.every(Boolean), badBusy);
+  const ev = { booking_id: randomUUID(), title: "Consultation (Sample)", start: "2026-12-08T15:00:00Z", end: "2026-12-08T15:30:00Z", time_zone: "America/Toronto", sequence: 0, open_url: "https://app.example/b/1", meet: false };
+  const evBad = { blank: { title: "  " }, lineBreak: { title: "Consultation\n+1 416 555 0199" }, zone: { time_zone: "Mars/Olympus" }, seq: { sequence: 2 ** 40 }, userinfo: { open_url: "https://user:pw@app.example/b/1" }, js: { open_url: "javascript:alert(1)" }, locationBreak: { location: "Room 1\r\nX-Header: y" } };
+  const evIn = Object.entries(evBad).filter(([, o]) => CalendarEventInput.safeParse({ ...ev, ...o }).success).map(([k]) => k);
+  ok("FO-3s1 fail (break m8): a blank or two-line title, an unknown zone, a sequence over 32 bits, a link with a password or not http(s), a two-line place are refused", evIn.length === 0, evIn);
+  ok("FO-3s1 pass (break m8): the event as a booking writes it, with a place, is accepted", CalendarEventInput.safeParse({ ...ev, location: "Sample office, 100 King St W" }).success);
+  ok("FO-3s1 fail (break m9): a busy block ending before it starts, and a grant naming a scope twice, are refused",
+    !BusyBlock.safeParse({ start: "2026-12-07T16:00:00Z", end: "2026-12-07T15:00:00Z" }).success && !CalendarGrant.safeParse({ ...grant, granted_scopes: ["a", "a"] }).success && CalendarGrant.safeParse(grant).success);
   const logged = JSON.stringify(cal.calls);
   ok("FO-3s1 fake pass: the call log names each call and never a token or a code", cal.calls.length >= 8 && !logged.includes(grant.tokens.access_token) && !logged.includes(grant.tokens.refresh_token) && !logged.includes("code-1"), logged.slice(0, 300));
+  const leak = (() => { try { tokensFromPlain("ya29.SECRET-not-json"); return "nothing thrown"; } catch (e) { return e instanceof CalendarRefused ? e.message : String(e); } })();
+  ok("FO-3s1 fail (break m3): unreadable stored tokens are refused without repeating any of them", !leak.includes("ya29") && !leak.includes("SECRET") && leak !== "nothing thrown", leak);
+  ok("FO-3s1 fail (review nit 2): tokens too long to seal are refused before sealing (the JSON stays under SecretBoxPort's 8,192)", (() => { try { tokensToPlain({ access_token: "a".repeat(5000), refresh_token: "r", expires_at: "2030-01-01T00:00:00Z" }); return false; } catch { return true; } })()
+    && tokensToPlain({ access_token: "a".repeat(4000), refresh_token: "r".repeat(3000), expires_at: "2030-01-01T00:00:00.000Z" }).length < 8192);
   ok("FO-3s1 fail: tokens that are not the port's shape are refused before sealing", (() => { try { tokensToPlain({ access_token: "", refresh_token: "r", expires_at: "soon" } as never); return false; } catch { return true; } })()
     && tokensFromPlain(tokensToPlain(grant.tokens)).refresh_token === grant.tokens.refresh_token);
 }
@@ -160,23 +176,31 @@ try {
   ok("FO-3s1 fail: an event for one host written to another person's connection is refused", refusedBySql(event(A, BA, SA, CA2), /fo_calendar_event_firm_id_connection_id_host_staff_id_fkey/));
   const EA = sql(event(A, BA, SA, CA));
   ok("FO-3s1 DW5 pass: the firm's own booking, host and connection: stored PENDING with 0 attempts and SEQUENCE 0", sql(`select state || ' ' || attempts || ' ' || sequence from fo_calendar_event where id = '${EA}'`) === "PENDING 0 0");
-  ok("FO-3s1 fail: a second event for the same booking and host is refused", refusedBySql(event(A, BA, SA, CA), /fo_calendar_event_booking_id_host_staff_id_key/));
+  ok("FO-3s1 fail: a second event for the same booking and host is refused", refusedBySql(event(A, BA, SA, CA), /fo_calendar_event_firm_id_booking_id_host_staff_id_key/));
   ok("FO-3s1 fail: WRITTEN without the provider's id, a negative SEQUENCE or attempts are refused",
     refusedBySql(`update fo_calendar_event set state = 'WRITTEN' where id = '${EA}'`, /fo_calendar_event_written_check/)
     && refusedBySql(`update fo_calendar_event set sequence = -1 where id = '${EA}'`, /fo_calendar_event_counts_check/)
     && refusedBySql(`update fo_calendar_event set attempts = -1 where id = '${EA}'`, /fo_calendar_event_counts_check/));
   ok("FO-3s1 pass: WRITTEN with its id and the next SEQUENCE", (sql(`update fo_calendar_event set state = 'WRITTEN', external_event_id = 'samplegoogleid0123', sequence = 1, attempts = 1 where id = '${EA}'`), sql(`select state from fo_calendar_event where id = '${EA}'`) === "WRITTEN"));
-  ok("FO-3s1 fail: the booking, the host or the connection cannot be removed while its event is kept", refusedBySql(`delete from fo_calendar_connection where id = '${CA}'`, /fo_calendar_event_firm_id_connection_id_host_staff_id_fkey/));
+  ok("FO-3s1 fail (review nit 1): the connection, the booking or the host cannot be removed while its event is kept",
+    refusedBySql(`delete from fo_calendar_connection where id = '${CA}'`, /fo_calendar_event_firm_id_connection_id_host_staff_id_fkey/)
+    && refusedBySql(`delete from fo_booking where id = '${BA}'`, /fo_calendar_event_firm_id_booking_id_fkey|fo_booking/)
+    && refusedBySql(`delete from platform_staff where id = '${SA}'`, /fo_calendar_event_firm_id_host_staff_id_fkey|fkey/));
+  const BA2 = booking(A, SA);
+  ok("FO-3s1 fail (break m2): a second booking's event with the same provider id on the same connection is refused", refusedBySql(event(A, BA2, SA, CA, `, 'WRITTEN', 'samplegoogleid0123'`), /fo_calendar_event_connection_id_external_event_id_key/));
+  ok("FO-3s1 pass (break m2): another provider id for the second booking is stored", !!sql(event(A, BA2, SA, CA, `, 'WRITTEN', 'samplegoogleid0456'`)));
   sql(event(B, BB, SB, CB));
 
   // DW4: PF-12's wall, as the app's data role.
   const wallName = sql(`select pg_get_functiondef('platform_session_firm'::regproc)`).match(/current_setting\('([^']+)'/)?.[1] ?? "app.firm_id";
   const seen = (f: string | null, t: string) => sql(`begin; set local role xr_data; ${f ? `select set_config('${wallName}', '${f}', true);` : ""} select count(*) from ${t}; commit`).split("\n").filter((l) => /^\d+$/.test(l)).at(-1);
-  ok("FO-3s1 DW4 pass: firm A's session sees its own two connections and one event", seen(A, "fo_calendar_connection") === "2" && seen(A, "fo_calendar_event") === "1", { c: seen(A, "fo_calendar_connection"), e: seen(A, "fo_calendar_event") });
+  ok("FO-3s1 DW4 pass: firm A's session sees its own two connections and two events", seen(A, "fo_calendar_connection") === "2" && seen(A, "fo_calendar_event") === "2", { c: seen(A, "fo_calendar_connection"), e: seen(A, "fo_calendar_event") });
   ok("FO-3s1 DW4 fail: firm A's connection is invisible under firm B's app.firm_id",
     sql(`begin; set local role xr_data; select set_config('${wallName}', '${B}', true); select count(*) from fo_calendar_connection where firm_id = '${A}'; commit`).split("\n").at(-1) === "0" && seen(B, "fo_calendar_connection") === "1");
   ok("FO-3s1 DW4 fail: with no firm the app's data role reads nothing", seen(null, "fo_calendar_connection") === "0" && seen(null, "fo_calendar_event") === "0");
-  ok("FO-3s1 DW4 fail: under firm B, writing a row for firm A is refused by the wall", refusedBySql(`begin; set local role xr_data; select set_config('${wallName}', '${B}', true); ${connect(A, SA2, sealedA)}; commit`, /row-level security|firm/i));
+  const SA3 = staff(A);
+  ok("FO-3s1 DW4 fail (review nit 1): under firm B, writing firm A's row for a person with no connection is refused by the wall", refusedBySql(`begin; set local role xr_data; select set_config('${wallName}', '${B}', true); ${connect(A, SA3, sealedA)}; commit`, /row-level security/i));
+  ok("FO-3s1 DW4 pass: the same row under firm A's own session is stored", !!sql(`begin; set local role xr_data; select set_config('${wallName}', '${A}', true); ${connect(A, SA3, real.seal({ firmId: A, personId: SA3, purpose: "calendar" }, tokens))}; commit`).split("\n").find((l) => /^[0-9a-f-]{36}$/.test(l)));
 
   // DW6: the stamp and the rollback (P-600 (d), rev 16.7).
   const stamp = OWN.slice(0, 14), before = ALL.slice(0, own);

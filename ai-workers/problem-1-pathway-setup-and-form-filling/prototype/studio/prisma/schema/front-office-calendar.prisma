@@ -21,7 +21,7 @@ enum FoCalendarStatus {
   FAILED
 }
 
-/// Where writing one booking's event stands (AG-4-41): PENDING until the provider confirms, WRITTEN with its id, FAILED
+/// Where writing one booking's event stands (AG-4-42): PENDING until the provider confirms, WRITTEN with its id, FAILED
 /// after the last attempt.
 enum FoCalendarEventState {
   PENDING
@@ -29,7 +29,7 @@ enum FoCalendarEventState {
   FAILED
 }
 
-/// A person's own calendar connection (AG-4-40, AG-4-42): one per person, the token sealed by SecretBoxPort (PF-24).
+/// A person's own calendar connection (AG-4-40): one per person, the token sealed by SecretBoxPort (PF-24).
 model FoCalendarConnection {
   id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   firmId            String             @map("firm_id") @db.Uuid
@@ -38,9 +38,9 @@ model FoCalendarConnection {
   /// The provider's tokens as ONE SecretBoxPort sealed value (ports/secret-box.ts SealedSecret; owner: firm, person,
   /// purpose "calendar"), never plain: the migration's CHECK admits only `sb1.v<n>.…` or `fake1.v<n>.…`. Never logged.
   tokenCredential   String             @map("token_credential")
-  /// The scopes the provider granted (AG-16-16: the least ones).
+  /// The scopes the provider granted (AG-4-40 §10: the least ones).
   grantedScopes     String[]           @default([]) @map("granted_scopes")
-  /// The calendars whose busy times block slots (the person's ticks, AG-4-42).
+  /// The calendars whose busy times block slots (the person's ticks, AG-4-40 rule 2, AG-4-41).
   busyCalendarIds   String[]           @default([]) @map("busy_calendar_ids")
   /// The calendar each booking is written to; null until the person picks one.
   bookingCalendarId String?            @map("booking_calendar_id")
@@ -61,7 +61,7 @@ model FoCalendarConnection {
   @@map("fo_calendar_connection")
 }
 
-/// One booking's event in one host's calendar (AG-4-41): the provider's id and the SEQUENCE last written.
+/// One booking's event in one host's calendar (AG-4-42): the provider's id and the SEQUENCE last written.
 model FoCalendarEvent {
   id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   firmId          String               @map("firm_id") @db.Uuid
@@ -81,8 +81,10 @@ model FoCalendarEvent {
   host       PlatformStaff        @relation("FoCalendarEventHost", fields: [firmId, hostStaffId], references: [firmId, id], onDelete: Restrict, onUpdate: Restrict)
   connection FoCalendarConnection @relation(fields: [firmId, connectionId, hostStaffId], references: [firmId, id, staffId], onDelete: Restrict, onUpdate: Restrict)
 
-  /// One event per booking and host.
-  @@unique([bookingId, hostStaffId])
+  /// One event per booking and host, firm first (break m6: no other firm learns whether a pair exists).
+  @@unique([firmId, bookingId, hostStaffId])
+  /// One provider event is one booking's (break m2: a patch or delete never reaches another booking's event).
+  @@unique([connectionId, externalEventId])
   @@index([firmId, connectionId])
   @@map("fo_calendar_event")
 }
