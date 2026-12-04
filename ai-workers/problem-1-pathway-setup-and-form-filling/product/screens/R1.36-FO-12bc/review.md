@@ -43,3 +43,47 @@ Journey score: **7.1 of 10** (5 of 7 applicable criteria; below the pass mark of
 **Verdict: Changes** (REVIEW.md §4: open Important findings with clear fixes, approach sound; in the screen skill's two-way wording this is a Block, not an Approve). The PR touches a schema and migration, so each Important needs a fix or an accepted one-line reason (§5). Fix 1-7.
 
 Reviewer: Changes ed59961d3e94fe10090c73ef7a0e616b383dc38a
+
+# Review round 2 (diff only, P-277)
+
+Head `7c7dd5cd96742dba75937d901258a4df6e664bc1`; read only `git diff ed59961d3e..7c7dd5cd96 -- prototype/studio` (commits `399a0cf63a`, `bea60a1463`, `7d36d131d1`, `7c7dd5cd96`; the merge of main left aside). Same reviewer as round 1. Risky PR (§5: schema and migration: `request_id` and its unique index are added to the same unmerged migration, which is not on `origin/main`, so editing it in place is safe).
+
+**3 Important, 0 Nit, 0 Pre-existing** (all three new, all inside this diff)
+
+## What I ran
+* `check_fo12b_recipes.ts` **51/0** and `check_fo12c_bulk.ts` **36/0** on :54329.
+* Three throwaway probes (deleted afterwards, working tree clean): `FilterShape` parsed directly; a copy of the FO-12b check with one extra block after its M4 check; zod's `max(200)` on a filled subject. Nothing ran on :4400 and no server was started.
+
+## Round-1 findings
+| # | Status | How it was checked |
+|---|---|---|
+| 1 | **Fixed**, root cause at the point of use (`recipes/service.ts:73-76`; finding 11's looser stored check stays Pre-existing) | test `:221` (`müller…@gmx.de`) |
+| 2 | **Fixed** (`recipes/service.ts:128-131`: no prospect → the person's newest open lead) | tests `:300-309` |
+| 3 | **Fixed** for Message many against Message many (`bulk/service.ts:186-187`, ids sorted so no deadlock). Recipe steps apply no frequency limit, so they need no lock | test "F fail (review finding 3)" |
+| 4 | **Fixed**, root cause (`requestId`, unique `(firm_id, request_id)`, an early repeat, and a P2002 catch; another person's id gets 409) | tests "V fail (review finding 4)" and "REQUEST_REUSED" |
+| 5 | **Fixed**, symptom only (the 120 s timeout; still 5,000 audit lines in one transaction), and the test proves it at MAX_AUDIENCE. Accepted | test "L pass (review finding 5)" |
+| 6 | **Fixed** (`poll.ts:59-68`: the cursor stays, 5 tries, then a `fo_automation_event_given_up` line). The try count lives only in memory, and a restart re-reads a day anyway. Accepted | tests "P fail/pass" |
+| 7 | **Fixed** (`timeline.ts:44-53`: run and step lines whose context is this record are merged before the sort and cap) | tests `:252-254` |
+| 8 | Fixed, but the fix brought in finding 12 | |
+| 9, 10 | Left as Nits. Acceptable: they do not block (§3) | |
+
+Break report: M2 = finding 3 and M3 = finding 5 (fixed). **M1 is only partly fixed (finding 14). M4 is only partly fixed (finding 13).** m6 fixed (test T); m8 fixed for Message many.
+
+## New findings (round 2)
+12. **Important** · `api/src/front-office/automation/bulk/service.ts:53` · *code swallowed by a comment (regression)*. Nit 8's fix put `// an unknown view is named …` in front of the `source:` field on the same line, so `source` is no longer in `FilterShape`, and `strictObject` refuses it. Probe: `FilterShape.shape` keys are `view, owner, from, to`, and `{ source: "Phone call" }` gives `unrecognized_keys ["source"]`. Fail: a Case Manager who previews or sends "my web-form leads" gets 422, so Message many can no longer use one of the leads list's filter words (`audience.ts:2`, `:45`; the row's "a filtered list"). Fix: put `source` back on its own line, plus a pass test that filters by source.
+13. **Important** · `api/src/front-office/automation/recipes/service.ts:126-127` · *wrong time bound (idempotency)*, symptom only for M4. "Once per booking" counts runs started at or after `endsAt`, on the premise that "the attendance answer comes after the booking's end". But attendance can be recorded once the meeting has **started** (`booking/service.ts:457`, `b.startsAt > now` → too-early). Probe: a no-show is recorded 10 minutes into a 30-minute booking, step 1 is sent, the recipe is switched off and on (or the run ends), and the event is replayed (the poller re-reads a day on start-up, `poll.ts:51-53`). Result: `replay {"started":1}`, 2 runs, outbox `["SERVICE","SERVICE"]`, so "We missed you" is sent twice. Fix: key the run on the booking (record `bookingId` on the run and refuse a second run of the recipe for it). At least compare with `startsAt`. Add a test where the answer comes before `endsAt`.
+14. **Important** · `api/src/front-office/automation/bulk/service.ts:49-50` (`fit`), used at `:92` · *unit mismatch (code points against UTF-16)*, symptom only for M1. `fit` counts code points (`[...t].length`), but MessagePort's `Words` (`ports/messages.ts:29`) uses zod `max(200)`, which counts UTF-16 units. Probe: zod `max(200)` refuses a fitted subject with one emoji. Fail: subject `🎉 News for {{ full_name }}` and a long name give 200 code points, which is 201 units. `messages.send` throws inside the batch transaction, every retry does the same, the send stays SENDING for ever, and the other 99 people in the batch get nothing, which is break M1 again. Fix: measure `.length` and cut without splitting a surrogate pair. Root cause: `runBatch` (`:207-212`) has no catch per person. A send error for one person should mark that person skipped ("could not be sent") and let the batch go on. Add a test with an astral character.
+
+## Left unfixed: is each acceptable? (Questions, P-582: the Lead adds the rows)
+* **Nit 9** (an edited step's audit line keeps neither the old nor the new words) and **nit 10** (the order of skip reasons): acceptable as Nits. They need a row.
+* **m5** (two people sharing one address both get the send): acceptable now. Both people exist only after a staff member's explicit `confirmedNew`, and consent is per person. It needs a row: dedupe by normalised address within one send.
+* **m7** (the preview key can be computed, and a lead who arrives between preview and click is sent without being shown): acceptable now. Consent and the limit are still checked for that person at send time, and the completed line states the difference. It needs a row: a server-side preview token bound to the list it showed (AG-2-90 rule 4, AG-2-91 rule 7).
+* **m10** (a recipe step accepts and sends `{{ unknown }}` word for word): acceptable now. The engine fills no fields, so nothing leaks. It needs a row, and the same row should apply m8's hidden-character rule to step edits (`engine.ts:59-61`, outside this diff).
+* **m6** cancels a send for any status other than ACTIVE, including a payment hold that may be lifted. Is cancel (rather than pause) the intended rule for map row 48?
+* Break M3's other half: a preview of 5,000 people takes about 11 s in the request (consent is read one person at a time). Is this named for a row?
+
+Journey score round 2: **7.1 of 10** (5 of 7 applicable; below 8). Round-1 journeys 2, 3, 4, 6, 7 and 8 now hold. Message many by source and the no-show replay fail. Report: `journey-test-reviewer-2026-12-04.md`, "Round 2".
+
+**Verdict: Block.** Round 2 has 3 open Important findings, and REVIEW.md §6 says an Important still open after round 2 is a Block; the tech lead decides. To fix: 12, 13, 14, each with a fail test. A third round needs the tech lead's `Lead allows round 3:` line or a fresh reviewer.
+
+Reviewer: Block 7c7dd5cd96742dba75937d901258a4df6e664bc1

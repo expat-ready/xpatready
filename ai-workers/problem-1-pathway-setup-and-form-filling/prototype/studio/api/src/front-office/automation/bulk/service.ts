@@ -47,10 +47,17 @@ const noHidden = (t: string) => ![...t].some((c) => hidden(c.codePointAt(0) ?? 0
 const bodyChars = (t: string) => ![...t].some((c) => { const n = c.codePointAt(0) ?? 0; return (n <= 0x1f && n !== 0x09 && n !== 0x0a && n !== 0x0d) || (n >= 0x7f && n <= 0x9f) || hidden(n); });
 /** MessagePort's limits (ports/messages.ts Words): a filled-in message is cut to them, never refused mid-batch (break M1). */
 const SUBJECT_MAX = 200, TEXT_MAX = 100_000;
-const fit = (t: string, max: number) => ([...t].length <= max ? t : `${[...t].slice(0, max - 1).join("")}\u2026`);
+/** Cut to `max` UTF-16 units, as zod's max() counts (review round 2, finding 14), never splitting a surrogate pair. */
+function fit(t: string, max: number): string {
+  if (t.length <= max) return t;
+  let end = max - 1;
+  if (end > 0 && /[\uD800-\uDBFF]/.test(t[end - 1])) end--;   // a high surrogate whose pair would be cut
+  return `${t.slice(0, end)}\u2026`;
+}
 
 export const FilterShape = z.strictObject({
-  view: z.enum(VIEWS).optional(),   // an unknown view is named (422), never widened to "all" (review round 1, nit 8) source: z.union([z.string().max(500), z.array(z.string().max(200)).max(50)]).optional(),
+  // An unknown view is named (422), never widened to "all" (review round 1, nit 8).
+  view: z.enum(VIEWS).optional(), source: z.union([z.string().max(500), z.array(z.string().max(200)).max(50)]).optional(),
   owner: z.string().max(100).optional(), from: z.string().max(40).optional(), to: z.string().max(40).optional(),
 });
 export const PreviewShape = z.strictObject({

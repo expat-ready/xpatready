@@ -35,3 +35,22 @@ Each recipient row is written once, `UNIQUE (firm, send, person)`. Counts match 
 
 ## Not tested
 A browser, screens, axe and screen widths (there is no screen). A real pg-boss with 2 tasks: the race was reproduced by calling two batches at the same time directly. A real screen reader, and an intended user's unaided walk (D17 and D20 stay with the founder).
+
+# Round 2 (head `7c7dd5cd96742dba75937d901258a4df6e664bc1`, diff since `ed59961d3e`)
+Walked through the two checks (51/0 and 36/0) and three throwaway probes. There was still no screen, no browser, no server and no :4400.
+* Held now: 2 (double click → one send), 3 (two sends at once → 1 message), 4 (5,000 people with nobody eligible are recorded, with no 500), 6 and 8 (`müller@…` → "no usable channel", and the scan goes on), 7 (closing the lead ends the no-show run), 10 (a failed event is retried, then given up with a log line).
+* New 11. Case Manager: "send to my web-form leads" (`filter.source`). **Failed**: 422 unknown key `source` (review finding 12).
+* New 12. A host marks No-show 10 minutes into the meeting, and the poller later replays the event. **Failed**: two "We missed you" messages (finding 13).
+* New 13. A subject with an emoji plus a long name. **Fails on reading** (a zod probe, not a full send): the batch stalls (finding 14).
+
+| Criterion | Score | Evidence |
+|---|---|---|
+| Task completed | ½ | Message many cannot filter by source (11) |
+| Plain words | 1 | refusals in words, plus REQUEST_REUSED and the hidden-character wording |
+| Feedback and state | 1 | the repeat answers the first send; the firm-not-active cancel has its own line |
+| Correct data | ½ | a duplicate no-show message on replay (12) |
+| Error recovery | ½ | retry and give-up hold; an emoji subject still stalls a batch (13) |
+| Speed | ½ | a 5,000-person send is recorded, but the 5,000-person preview is still about 11 s |
+| Trust and sources | 1 | MAX_TRIES is marked Sample |
+
+**5 of 7 applicable = 7.1 of 10. Fail.** Fixes ranked by value: review findings 12, 13, 14.

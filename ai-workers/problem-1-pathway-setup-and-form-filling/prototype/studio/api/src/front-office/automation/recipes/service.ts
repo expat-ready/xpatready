@@ -121,10 +121,11 @@ export class FrontOfficeRecipes {
           const b = BookingEvent.safeParse(e.payload);
           if (!b.success || !b.data.personId) return;
           const key = e.type === EVENT.BOOKING_NO_SHOW ? RECIPE.NO_SHOW : RECIPE.POST_CONSULT;
-          // Once per booking (break round 1, M4): the attendance answer comes after the booking's end, so a run of this
-          // recipe for this person started since then already answered it; a replayed or repeated event starts nothing.
-          const end = new Date(b.data.endsAt);
-          if (Number.isFinite(end.getTime()) && await tx.autoRun.count({ where: firmScope(firmId, { subjectKind: "FO_PERSON", subjectId: b.data.personId, recipe: { key }, startedAt: { gte: end } }) })) return;
+          // Once per booking (break round 1 M4, review round 2 finding 13): attendance is answered once the booking has
+          // started, so a run of this recipe for this person started since the booking's start already answered it; a
+          // replayed or repeated event starts nothing. A later booking starts after that run, so it starts again.
+          const begin = new Date(b.data.startsAt);
+          if (Number.isFinite(begin.getTime()) && await tx.autoRun.count({ where: firmScope(firmId, { subjectKind: "FO_PERSON", subjectId: b.data.personId, recipe: { key }, startedAt: { gte: begin } }) })) return;
           // The run hangs on the prospect, else on the person's newest open lead (so closing or engaging it ends the run,
           // review round 1, finding 2), else on the booking itself.
           const lead = b.data.prospectId ? null : await tx.foLead.findFirst({ where: firmScope(firmId, { personId: b.data.personId, state: "OPEN" as const }), orderBy: [{ arrivedAt: "desc" }, { id: "asc" }], select: { id: true } });

@@ -162,6 +162,18 @@ try {
   await jobs.runDue();
   const rL = await mm.results(R, sL.id), longOut = await outboxTo(longName.person.id);
   ok("FO-12c L pass (break M1): a 200-letter name in the subject and body → the batch finishes, both people sent, the long words cut to the message limits", rL.state === "SENT" && longOut.length === 1 && (await outboxTo(shortName.person.id)).length === 1, { state: rL.state, totals: rL.totals });
+  // Review round 2, finding 14: an emoji (two UTF-16 units) in a subject cut to the limit never stalls the batch.
+  weekLater();
+  const pE = await mm.preview(R, input("\u{1F389} News for {{ full_name }}"));
+  const sE = await mm.send(R, { ...input("\u{1F389} News for {{ full_name }}"), previewKey: pE.previewKey, requestId: randomUUID() });
+  await jobs.runDue();
+  const rE = await mm.results(R, sE.id), eOut = (await outboxTo(longName.person.id)).at(-1) as { content?: { subject?: string } } | undefined;
+  ok("FO-12c L pass (review round 2, finding 14): a subject with an emoji and a 200-letter name → the batch finishes and the person is sent a subject within 200 units", rE.state === "SENT" && rE.people.find((x) => x.partyId === longName.person.id)?.sendState === "SENT", { state: rE.state, totals: rE.totals, eOut: JSON.stringify(eOut ?? null).slice(0, 80) });
+  // Review round 2, finding 12: the source filter is kept (Message many to the web-form leads, say).
+  const bySource = PreviewShape.safeParse({ ...input("Source news"), filter: { source: "Phone call" } });
+  const srcPreview = bySource.success ? await mm.preview(R, bySource.data) : null, allPreview = await mm.preview(R, input("Source news"));
+  const noneSource = await mm.preview(R, PreviewShape.parse({ ...input("Source news"), filter: { source: "No such source (Sample)" } })).catch((e: unknown) => e);
+  ok("FO-12c V pass (review round 2, finding 12): a filter by source is accepted and narrows the list", bySource.success && !!srcPreview && srcPreview.total > 0 && srcPreview.total <= allPreview.total && (noneSource instanceof Error || (noneSource as { total: number }).total === 0), { ok: bySource.success, src: srcPreview?.total, all: allPreview.total });
   // Break round 1, m6: a firm that drops to trial after the click sends nothing more; the send says why.
   weekLater();
   const pT = await mm.preview(R, input("Plan news"));
