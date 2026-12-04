@@ -140,6 +140,27 @@ try {
   ok("CS-X1 fail (break R1.34 finding 1): after Make principal swapped the roles, the client's package still holds their own answers, documents, filing and decision, and none of the new principal's",
     !swapText.includes(`Mate${sk}`) && swapText.includes(`Swap${sk} answer`) && part("documents").length === 2 && part("filings").length === 1
       && part("cases").flatMap((c) => (c.decisions as Item[]) ?? []).length === 1, swapped.map((x) => [x.name, x.items.length]));
+  // CS-W3 census (Lead 18 on #4936): every case-table read is firm-scoped, not by case id alone. Rows stamped with firm B but
+  // naming firm A's case are firm B's and never reach firm A's package. The database already refuses such a row on the
+  // tables whose firm triggers always run (case_task, case_decision, case_milestone, case_participant, case_stage,
+  // party_relationship: "a case_task row's firm must be its runtime_case row's firm"); the filing tables' triggers are
+  // skipped with replication off, so a filing and a Make principal (which would turn the client into the spouse) are planted.
+  const wk = uuid().slice(0, 8), walled = person(FIRM_A, `H${wk}`), wallClient = caseRows(FIRM_A, walled, `WallOwn${wk}`, `WallMate${wk}`, 1);
+  const [wMine, wMate, wCase, wW] = sql(`select string_agg(cp.subject_id::text, ',' order by cp."order") || ',' || min(c.id::text) || ',' || min(c.workspace_id::text) from case_participant cp join runtime_case c on c.id = cp.case_id where c.client_id = '${wallClient}'`).split(",");
+  seed("firm B rows on firm A's case", `insert into filing (id, firm_id, workspace_id, case_id, submission_group_id, subject_id, combination_key, mode, application_number, stage_id) values (gen_random_uuid(), '${FIRM_B}', '${wW}', '${wCase}', gen_random_uuid(), '${wMine}', 'csx1.sample', 'files_own', 'Bfirm${wk}', gen_random_uuid());
+    insert into filing_change (id, workspace_id, case_id, kind, subject_id, other_subject_id, roles_before, roles_after, reason, changed_by, firm_id, changed_at) values (gen_random_uuid(), '${wW}', '${wCase}', 'make_principal', '${wMine}', '${wMate}', '{}', '{}', 'Bfirm${wk}', 'staff:seed', '${FIRM_B}', now() - interval '1 day')`);
+  const wallText = JSON.stringify(checkAnswer(caseSideExporter, await run(FIRM_A, (tx) => caseSideExporter.sections(tx, { firmId: FIRM_A, personId: walled, records: [walled] }))));
+  ok("CS-X1 fail (CS-W3 census, Lead 18 on #4936): rows of firm B naming firm A's case (a filing, a Make principal) are never in firm A's package; the client's own answers still are",
+    !wallText.includes(`Bfirm${wk}`) && !wallText.includes(`WallMate${wk}`) && wallText.includes(`WallOwn${wk} answer`), wallText.slice(0, 1500));
+  // Break R1.34 round 2 (R2-1): a Make principal on one of the person's cases naming the spouse on their other case never
+  // turns that spouse into the client (the client is matched per case).
+  const xk = uuid().slice(0, 8), twoCases = person(FIRM_A, `J${xk}`), xClient = caseRows(FIRM_A, twoCases, `CrossOwn${xk}`, `CrossMate${xk}`, 2);
+  const xRows = sql(`select string_agg(c.id::text || ':' || c.workspace_id::text || ':' || cp.subject_id::text || ':' || cp.role, ',' order by c.case_number, cp."order") from case_participant cp join runtime_case c on c.id = cp.case_id where c.client_id = '${xClient}'`).split(",").map((r) => r.split(":"));
+  const [[xCase, xW]] = xRows, otherMate = xRows.find((r) => r[0] !== xCase && r[3] === "spouse_or_partner")![2];
+  seed("cross-case make principal", `insert into filing_change (id, workspace_id, case_id, kind, subject_id, other_subject_id, roles_before, roles_after, reason, changed_by, firm_id) values (gen_random_uuid(), '${xW}', '${xCase}', 'make_principal', '${otherMate}', '${otherMate}', '{}', '{}', 'Sample stray', 'staff:seed', '${FIRM_A}')`);
+  const crossText = JSON.stringify(checkAnswer(caseSideExporter, await run(FIRM_A, (tx) => caseSideExporter.sections(tx, { firmId: FIRM_A, personId: twoCases, records: [twoCases] }))));
+  ok("CS-X1 fail (break R1.34 round 2, R2-1): a Make principal on one case naming the spouse of the person's other case never brings that spouse in",
+    !crossText.includes(`CrossMate${xk}`), crossText.slice(0, 800));
   const nobody = person(FIRM_A, "NoCase");
   const empty = checkAnswer(caseSideExporter, await run(FIRM_A, (tx) => caseSideExporter.sections(tx, { firmId: FIRM_A, personId: nobody, records: [nobody] })));
   ok("CS-X1 pass: a party with no case-side client gets every case section, empty, not an error",

@@ -40,44 +40,50 @@ export const caseSideExporter: PersonExporter<Tx> = {
   module: "case-side",
   declares: ["clients", "cases", "answers", "documents", "filings", "tasks", "notes", "family-links"],
   async sections(tx: Tx, s: ExportSubject) {
+    // CS-W3 (census; Lead 18 on #4936): every case-table read names the firm, never a case id alone. A table with firm_id is
+    // read with it (inFirm); the answer tables have none and are read through their subject's case participant in the firm.
+    const inFirm = { firmId: s.firmId };
     const clients = await tx.caseClient.findMany({ where: { firmId: s.firmId, foPersonId: { in: s.records } }, orderBy: [{ clientNumber: "asc" }, { id: "asc" }] });
     const clientIds = clients.map((c) => c.id);
     const cases = await tx.case.findMany({ where: { firmId: s.firmId, clientId: { in: clientIds } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      include: { combination: { select: { label: true } }, stages: { orderBy: { ord: "asc" } }, decisions: { orderBy: [{ recordedAt: "asc" }, { id: "asc" }] },
-        milestones: { orderBy: [{ recordedAt: "asc" }, { id: "asc" }] } } });
+      include: { combination: { select: { label: true } }, stages: { where: inFirm, orderBy: { ord: "asc" } }, decisions: { where: inFirm, orderBy: [{ recordedAt: "asc" }, { id: "asc" }] },
+        milestones: { where: inFirm, orderBy: [{ recordedAt: "asc" }, { id: "asc" }] } } });
     const caseIds = cases.map((c) => c.id);
     // The client's own subject on each case: the principal, unless Make principal (C6.13) swapped the roles in place; the
     // client then stays the person who was principal at the case's first swap (break R1.34 finding 1). The app's own rule:
     // engine/runtime/filing-changes.ts clientPersonOf, as runtime.ts clientSubjectOf reads it.
-    const people = await tx.caseParticipant.findMany({ where: { caseId: { in: caseIds }, role: { not: "case" } }, include: { subject: { select: { id: true, partyId: true, label: true } } } });
-    const swaps = await tx.filingChange.findMany({ where: { caseId: { in: caseIds }, kind: "make_principal" }, select: { caseId: true, kind: true, subjectId: true, otherSubjectId: true, changedAt: true } });
-    const clientOf = new Set(caseIds.map((id) => clientPersonOf(
+    const people = await tx.caseParticipant.findMany({ where: { ...inFirm, caseId: { in: caseIds }, role: { not: "case" } }, include: { subject: { select: { id: true, partyId: true, label: true } } } });
+    const swaps = await tx.filingChange.findMany({ where: { ...inFirm, caseId: { in: caseIds }, kind: "make_principal" }, orderBy: [{ changedAt: "asc" }, { id: "asc" }],
+      select: { caseId: true, kind: true, subjectId: true, otherSubjectId: true, changedAt: true } });
+    // Keyed by case and subject, so a stray change naming another case's person never matches (break R1.34 round 2, R2-1).
+    const clientOf = new Set(caseIds.map((id) => `${id}:${clientPersonOf(
       people.filter((p) => p.caseId === id).map((p) => ({ subjectId: p.subjectId, role: p.role, label: p.subject.label, applies: p.applies }) as Participant),
-      swaps.filter((x) => x.caseId === id).map((x) => ({ kind: "make_principal" as const, subject: x.subjectId, other: x.otherSubjectId, at: x.changedAt.toISOString() })))));
-    const own = people.filter((p) => clientOf.has(p.subjectId));
+      swaps.filter((x) => x.caseId === id).map((x) => ({ kind: "make_principal" as const, subject: x.subjectId, other: x.otherSubjectId, at: x.changedAt.toISOString() })))}`));
+    const own = people.filter((p) => clientOf.has(`${p.caseId}:${p.subjectId}`));
     const subjectIds = own.map((p) => p.subjectId), partyIds = [...new Set(own.map((p) => p.subject.partyId))];
     const caseOf = new Map(own.map((p) => [p.subjectId, p.caseId]));
     const subjects = { subjectId: { in: subjectIds } };
-    const answers = await tx.clientCanonicalAnswer.findMany({ where: subjects, orderBy: [{ effectiveAt: "asc" }, { id: "asc" }] });
-    const rows = await tx.clientFactRecord.findMany({ where: subjects, orderBy: [{ effectiveAt: "asc" }, { id: "asc" }] });
-    const groups = await tx.clientGroupAnswer.findMany({ where: subjects, orderBy: [{ effectiveAt: "asc" }, { id: "asc" }] });
+    const answerScope = { ...subjects, subject: { participant: { ...inFirm, caseId: { in: caseIds } } } };
+    const answers = await tx.clientCanonicalAnswer.findMany({ where: answerScope, orderBy: [{ effectiveAt: "asc" }, { id: "asc" }] });
+    const rows = await tx.clientFactRecord.findMany({ where: answerScope, orderBy: [{ effectiveAt: "asc" }, { id: "asc" }] });
+    const groups = await tx.clientGroupAnswer.findMany({ where: answerScope, orderBy: [{ effectiveAt: "asc" }, { id: "asc" }] });
     const docs = await tx.caseDocument.findMany({ where: { firmId: s.firmId, ...subjects }, orderBy: [{ uploadedAt: "asc" }, { id: "asc" }] });
     const keys = docs.map((d) => d.storageKey).filter((k): k is string => !!k);
     const scans = new Map((await tx.platFile.findMany({ where: { firmId: s.firmId, key: { in: keys } }, select: { key: true, scanState: true, sha256: true } })).map((f) => [f.key, f]));
-    const applicants = await tx.filingApplicant.findMany({ where: subjects, orderBy: { id: "asc" } });
-    const filings = await tx.filing.findMany({ where: { caseId: { in: caseIds }, OR: [{ subjectId: { in: subjectIds } }, { id: { in: applicants.map((a) => a.filingId) } }] },
+    const applicants = await tx.filingApplicant.findMany({ where: { ...inFirm, ...subjects }, orderBy: { id: "asc" } });
+    const filings = await tx.filing.findMany({ where: { ...inFirm, caseId: { in: caseIds }, OR: [{ subjectId: { in: subjectIds } }, { id: { in: applicants.map((a) => a.filingId) } }] },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { record: true } });
     const filingIds = filings.map((f) => f.id);
-    const uci = await tx.filingPersonRecord.findMany({ where: { filingId: { in: filingIds }, ...subjects }, orderBy: [{ recordedAt: "asc" }, { id: "asc" }] });
-    const corrections = await tx.filingRecordCorrection.findMany({ where: { filingId: { in: filingIds }, ...subjects }, orderBy: [{ correctedAt: "asc" }, { id: "asc" }] });
+    const uci = await tx.filingPersonRecord.findMany({ where: { ...inFirm, filingId: { in: filingIds }, ...subjects }, orderBy: [{ recordedAt: "asc" }, { id: "asc" }] });
+    const corrections = await tx.filingRecordCorrection.findMany({ where: { ...inFirm, filingId: { in: filingIds }, ...subjects }, orderBy: [{ correctedAt: "asc" }, { id: "asc" }] });
     // A task or decision on another person's filing (the spouse's) is theirs: only the case's own and the person's filings (rule 3).
     const mine = new Set(filingIds);
     const ownFiling = { OR: [{ filingId: null }, { filingId: { in: filingIds } }] };
-    const caseTasks = await tx.caseTask.findMany({ where: { caseId: { in: caseIds }, ...ownFiling }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
+    const caseTasks = await tx.caseTask.findMany({ where: { ...inFirm, caseId: { in: caseIds }, ...ownFiling }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
     const platTasks = await tx.platTask.findMany({ where: { firmId: s.firmId, OR: [{ hostType: "case", hostId: { in: caseIds } }, { hostType: "case_client", hostId: { in: clientIds } }] },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
     const notes = await tx.caseNote.findMany({ where: { firmId: s.firmId, OR: [{ caseId: { in: caseIds } }, { caseClientId: { in: clientIds } }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
-    const links = await tx.partyRelationship.findMany({ where: { OR: [{ fromPartyId: { in: partyIds } }, { toPartyId: { in: partyIds } }] }, orderBy: { id: "asc" } });
+    const links = await tx.partyRelationship.findMany({ where: { ...inFirm, OR: [{ fromPartyId: { in: partyIds } }, { toPartyId: { in: partyIds } }] }, orderBy: { id: "asc" } });
     return [
       { name: "clients", title: "Client record", items: clients.map(plainRow) },
       { name: "cases", title: "Cases", items: cases.map((c) => plainRow({ ...c, decisions: c.decisions.filter((d) => d.filingId === null || mine.has(d.filingId)) })) },
