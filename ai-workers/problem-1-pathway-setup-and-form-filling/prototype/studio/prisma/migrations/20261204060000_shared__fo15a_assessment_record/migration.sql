@@ -90,6 +90,9 @@ CREATE UNIQUE INDEX "fo_assessment_fact_firm_id_person_id_role_key_key" ON "fo_a
 CREATE INDEX "fo_assessment_firm_id_person_id_created_at_idx" ON "fo_assessment"("firm_id", "person_id", "created_at" DESC);
 
 -- CreateIndex
+CREATE INDEX "fo_assessment_firm_id_prospect_id_idx" ON "fo_assessment"("firm_id", "prospect_id");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "fo_assessment_firm_id_id_key" ON "fo_assessment"("firm_id", "id");
 
 -- CreateIndex

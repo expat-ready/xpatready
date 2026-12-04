@@ -76,6 +76,7 @@ model FoAssessment {
 
   @@unique([firmId, id])
   @@index([firmId, personId, createdAt(sort: Desc)])
+  @@index([firmId, prospectId])
   @@map("fo_assessment")
 }
 

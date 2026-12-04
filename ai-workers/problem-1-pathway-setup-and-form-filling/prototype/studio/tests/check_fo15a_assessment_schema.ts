@@ -68,6 +68,9 @@ try {
 
   // DW1
   ok("FO-15a DW1 fail: updating fo_assessment.result is refused by the trigger", refusedBySql(`update fo_assessment set result = '{}' where id = '${AA}'`, /fo_assessment: written once, never changed or removed \(UPDATE refused\)/));
+  const asData = (q: string) => `begin; set local role xr_data; select set_config('app.firm_id', '${FA}', true); ${q}; commit`;
+  ok("FO-15a DW1 fail (review nit 1): the app's data role updating, deleting or truncating its own firm's assessment is refused (the grants are revoked)",
+    refusedBySql(asData(`update fo_assessment set result = '{}' where id = '${AA}'`), /permission denied/) && refusedBySql(asData(`delete from fo_assessment where id = '${AA}'`), /permission denied/) && refusedBySql(asData("truncate fo_assessment cascade"), /permission denied/));
   ok("FO-15a DW1 pass: the result is unchanged", sql(`select result->'programs'->0->>'outcome' from fo_assessment where id = '${AA}'`) === "POSSIBLY_ELIGIBLE");
   // DW2
   ok("FO-15a DW2 fail: deleting an assessment is refused", refusedBySql(`delete from fo_assessment where id = '${AA}'`, /DELETE refused/));
