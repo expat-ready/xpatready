@@ -2,9 +2,11 @@
 --   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -1 -f prisma/migrations/20261204124500_shared__pf118_demo_firm/rollback.sql
 -- Every Demo marker is dropped with its table (part 2's numbers then count every firm: roll part 2 back first).
 DROP TRIGGER "platform_subscription_demo_paid" ON "platform_subscription";
+DROP TRIGGER "platform_plan_demo_kept_free" ON "platform_plan";
 DROP TABLE "platform_firm_demo";
 DROP FUNCTION platform_subscription_demo_paid();
 DROP FUNCTION platform_firm_demo_free_plan();
+DROP FUNCTION platform_plan_demo_kept_free();
 DROP FUNCTION platform_plan_is_free(uuid);
 DO $$
 DECLARE t text; lifted text[] := '{}'; walls text[] := ARRAY['plat_system_role_permission']; gated text[] := '{}';

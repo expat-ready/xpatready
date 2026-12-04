@@ -45,6 +45,10 @@ export class DemoFirms {
       return await asBypass(DEMO_FIRM, () => this.d.db.$transaction(async (tx) => {
         const [f] = await tx.$queryRaw<{ id: string }[]>`select id::text from platform_firm where id = ${id}::uuid for no key update`;
         if (!f) return notFound();
+        // Break M1: never while PF-16's plan change for this firm is in flight (it holds this lock through Stripe's charge
+        // and its own write), and a plan change waits for no marker: whichever comes second is refused in words.
+        const [l] = await tx.$queryRaw<{ ok: boolean }[]>`select pg_try_advisory_xact_lock(hashtext(${`plan-change:${id}`})) as ok`;
+        if (!l?.ok) problem(409, "A plan change is in progress", "This firm's plan is being changed right now. Nothing was changed: try again in a minute.", { code: "PLAN_CHANGE_IN_PROGRESS" });
         await touchFirm(tx, id);
         const v = await fn(tx, id);
         await this.d.identity.audit({ ...line, target: { ...line.target, firmId: id, demo: v.demo }, outcome: "ALLOWED", code: null }, tx);
@@ -60,7 +64,9 @@ export class DemoFirms {
   set(c: SystemStaffContext, line: CallLine, rawId: string, body?: unknown): Promise<DemoView> {
     return this.change(line, rawId, body, async (tx, id) => {
       if (await tx.platformFirmDemo.findUnique({ where: { firmId: id }, select: { firmId: true } })) problem(409, "Already a demo firm", "This firm is already marked Demo. Nothing was changed.", { code: "ALREADY_DEMO" });
-      const sub = await tx.platformSubscription.findFirst({ where: { firmId: id, status: { not: "ENDED" } }, orderBy: { createdAt: "desc" }, select: { plan: { select: { name: true, monthlyPriceCents: true, yearlyPriceCents: true } } } });
+      // Break M2: a plan write in flight on this firm's subscription commits first; its committed plan is then judged here.
+      await tx.$queryRaw`select 1 from platform_subscription where firm_id = ${id}::uuid for share`;
+      const sub = await tx.platformSubscription.findFirst({ where: { firmId: id, status: { not: "ENDED" } }, orderBy: { createdAt: "desc" }, select: { plan: { select: { name: true, monthlyPriceCents: true, yearlyPriceCents: true, stripeMonthlyPrice: true, stripeYearlyPrice: true } } } });
       if (!sub || !isFreePlan(sub.plan)) problem(409, "Not on an Internal plan", `A firm is marked Demo only while it is on an Internal ($0) plan${sub ? `; this firm is on ${sub.plan.name}` : "; this firm has no live plan"}. Nothing was changed.`, { code: "DEMO_NEEDS_INTERNAL_PLAN" });
       const now = this.d.now(), reason = line.reason ?? "";
       await tx.platformFirmDemo.create({ data: { firmId: id, reason, setBy: `ourstaff:${c.staffId}`, setAt: now }, select: { firmId: true } });

@@ -82,6 +82,7 @@ try {
   sql(`update platform_plan set monthly_price_cents = 9900, yearly_price_cents = 99000, stripe_monthly_price_id = 'price_sample_team_m' where code in ('team', 'solo')`);
   const FREE = sql(`select id from platform_plan where code = 'internal'`), PAID = sql(`select id from platform_plan where code = 'team'`);
   sql(`update platform_subscription set plan_id = '${FREE}', stripe_subscription_id = 'sub_sample_pf118_a' where firm_id = '${A}'`);
+  const refusedSql = (q: string, like: RegExp) => { try { sql(q); return false; } catch (e) { return like.test(String((e as { stderr?: unknown }).stderr ?? e)); } };
   const marked = (f: string) => Number(sql(`select count(*) from platform_firm_demo where firm_id = '${f}'`)) === 1;
   const lines = (f: string, action: string) => Number(sql(`select count(*) from audit_event where firm_id = '${f}' and action = '${action}'`));
   const D = `/api/system/firms/${A}/demo`, C = `/api/system/firms/${A}/demo/clear`;
@@ -112,6 +113,33 @@ try {
   let dbRefused = "";
   try { sql(`insert into platform_firm_demo (firm_id, reason, set_by, set_at) values ('${B}', 'Sample', 'ourstaff:${OWNER}', now())`); } catch (e) { dbRefused = String((e as { stderr?: string }).stderr ?? e); }
   ok("PF-118 fail: the database itself refuses a marker on a paid-plan firm (trigger platform_firm_demo_free_plan)", /platform_firm_demo_free_plan/.test(dbRefused) && !marked(B), dbRefused.slice(0, 200));
+
+  // ------------------------------------------------------------------------------------------------ round 1 (breaker B1 is check_pf12_walls)
+  ok("PF-118 fail (breaker m1): the price of a plan a demo firm is on cannot be raised, nor given a Stripe price (trigger platform_plan_demo_kept_free)",
+    refusedSql(`update platform_plan set monthly_price_cents = 100 where id = '${FREE}'`, /demo_kept_free/) && refusedSql(`update platform_plan set stripe_monthly_price_id = 'price_sample_x' where id = '${FREE}'`, /demo_kept_free/)
+    && sql(`select coalesce(monthly_price_cents, 0) || '|' || coalesce(stripe_monthly_price_id, '') from platform_plan where id = '${FREE}'`) === "0|");
+  // Breaker m2: a plan with no display prices but a Stripe price is charged, so it is not Internal.
+  sql(`insert into platform_plan (id, code, name, seats_limit, stripe_monthly_price_id) values (gen_random_uuid(), 'hidden-paid', 'Hidden paid (Sample)', 5, 'price_sample_hidden')`);
+  const HIDDEN = sql(`select id from platform_plan where code = 'hidden-paid'`);
+  sql(`update platform_subscription set plan_id = '${HIDDEN}' where firm_id = '${B}'`);
+  const hidden = await call(base, "POST", `/api/system/firms/${B}/demo`, { token: ownerT, body: { reason: "Sample" } });
+  ok("PF-118 fail (breaker m2): a firm on a plan with no display prices but a Stripe price cannot be marked (409 DEMO_NEEDS_INTERNAL_PLAN)", hidden.status === 409 && hidden.body.code === "DEMO_NEEDS_INTERNAL_PLAN" && !marked(B), hidden.body);
+  const { Client: PgClient } = await import("pg");
+  // Breaker M1: never while PF-16's plan change for the firm is in flight (it holds plan-change:<firm> through the charge).
+  sql(`update platform_subscription set plan_id = '${FREE}' where firm_id = '${B}'`);
+  const pc = new PgClient({ connectionString: urlOf(DB) }); await pc.connect();
+  await pc.query("begin"); await pc.query("select pg_advisory_xact_lock(hashtext($1))", [`plan-change:${B}`]);
+  const during = await call(base, "POST", `/api/system/firms/${B}/demo`, { token: ownerT, body: { reason: "Sample: during a plan change" } });
+  await pc.query("rollback");
+  ok("PF-118 fail (breaker M1): marking a firm while its plan change is in flight → 409 PLAN_CHANGE_IN_PROGRESS in words, nothing marked", during.status === 409 && during.body.code === "PLAN_CHANGE_IN_PROGRESS" && !marked(B), during.body);
+  // Breaker M2: a paid-plan write in flight commits first; the marker then sees it and is refused in words (never a 500).
+  await pc.query("begin"); await pc.query(`update platform_subscription set plan_id = '${PAID}' where firm_id = '${B}'`);
+  const racing = call(base, "POST", `/api/system/firms/${B}/demo`, { token: ownerT, body: { reason: "Sample: racing a plan write" } });
+  await new Promise((r) => setTimeout(r, 400));
+  await pc.query("commit"); await pc.end();
+  const raced = await racing;
+  ok("PF-118 fail (breaker M2): a marker racing an uncommitted move to a paid plan waits for it and is refused 409 DEMO_NEEDS_INTERNAL_PLAN; the firm is not both marked and paid",
+    raced.status === 409 && raced.body.code === "DEMO_NEEDS_INTERNAL_PLAN" && !marked(B), raced.body);
 
   // ------------------------------------------------------------------------------------------------ a marked firm and a paid plan
   const plans = new PlanChanges({ db: app.get(Db), clock: { now: () => new Date(clock.now()) } } as never);
