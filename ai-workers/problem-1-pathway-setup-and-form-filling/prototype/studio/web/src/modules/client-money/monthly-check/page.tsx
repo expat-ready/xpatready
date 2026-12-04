@@ -169,8 +169,9 @@ function Body() {
   const me = usePlatformStaff(), allowed = me.keys.includes(MONTHLY_CHECK_KEY), qc = useQueryClient(), token = useStaffToken();
   const [cur, setCur] = React.useState<Currency>("CAD"), [saved, setSaved] = React.useState<Check | null>(null);
   // The probe: the history read answers 404 while trust does not show (AG-6-59 r4-6).
-  const probe = useQuery({ queryKey: ["fo", "money", "monthly-check", "history", token, cur], enabled: !!token && allowed, retry: false,
-    queryFn: async () => History.parse(await staffApi(`${API}/history?${new URLSearchParams({ currency: cur, pageSize: "50" })}`)) });
+  // One probe for the page, not per currency: switching tabs never drops the page back to "Loading" (focus stays on the tab).
+  const probe = useQuery({ queryKey: ["fo", "money", "monthly-check", "probe", token], enabled: !!token && allowed, retry: false,
+    queryFn: async () => History.parse(await staffApi(`${API}/history?pageSize=1`)) });
   const header = <header className="flex flex-col gap-2"><MoneyMenuSmall keys={me.keys} /><h1 className="text-2xl font-semibold">{probe.data ? "Monthly check" : "Money"}</h1></header>;
   if (!allowed) return <div className="flex flex-col gap-4">{header}<Notice tone="info" title="Not available"><span data-monthly-refused>You don't have access to this page.</span></Notice></div>;
   if (probe.isError) {
