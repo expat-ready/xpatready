@@ -31,7 +31,7 @@ model Case {
   /// CS-W1 (contract §8 step 1, P-575, P-588 (4)): the platform firm (platform_firm.id) of firm_key, filled by the database
   /// (trigger case_firm_from_key; the default reads the session's firm). Nullable until CS-W1 part 2; no Prisma relation
   /// (platform.prisma is Lead B's file): the trigger refuses an id that is not the key's platform firm.
-  firmId         String?  @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  firmId         String   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   /// CS-C1a (AG-7-34, AG-7-50, AG-7-13): status moves OPEN → CLOSED → OPEN only (a check in the migration). A closed case
   /// has its closing fields and an open one none: a reopen clears them, and its audit line keeps the old values.
   closedAt       DateTime? @map("closed_at") @db.Timestamptz
@@ -79,6 +79,7 @@ model Case {
   reviewChecks      ReviewCheck[]       // C8.3
   decisions         CaseDecision[]      // CS-C1a
   milestones        CaseMilestone[]     // CS-DL3 part 1
+  atRisk            CaseAtRisk[]        // PF-121 part 1
   closedFromStage   CaseStage?          @relation("CaseClosedFromStage", fields: [closedFromStageId], references: [id], onDelete: NoAction)
   /// CS-K1: firm-matched by the key (always) and by the platform firm id (once both are filled: CS-W1 part 1 leaves it null).
   client            CaseClient          @relation("CaseClient", fields: [clientId, workspaceId, firmKey], references: [id, workspaceId, firmKey], onDelete: Restrict, onUpdate: Restrict)
@@ -86,9 +87,33 @@ model Case {
 
   /// C6.11 break M2, M3: a reference and an idempotency key are unique within a firm, so one firm neither collides with
   /// nor learns of another firm's cases.
-  @@unique([workspaceId, firmKey, idempotencyKey])
-  @@unique([workspaceId, firmKey, reference])
-  @@unique([workspaceId, firmKey, caseNumber])
+  /// CS-W2 (contract §8 step 2a): the case side's children point at (id, firm_id) so a child cannot name another firm's case.
+  submissionGroupsFirm    SubmissionGroup[]    @relation("SubmissionGroupCaseFirm")
+  filingsFirm             Filing[]             @relation("FilingCaseFirm")
+  filingItemsFirm         FilingItem[]         @relation("FilingItemCaseFirm")
+  assessmentsFirm         Assessment[]         @relation("AssessmentCaseFirm")
+  filingChangesFirm       FilingChange[]       @relation("FilingChangeCaseFirm")
+  filingFormAdditionsFirm FilingFormAddition[] @relation("FilingFormAdditionCaseFirm")
+  reviewFindingsFirm      ReviewFinding[]      @relation("ReviewFindingCaseFirm")
+  reviewRoundsFirm        ReviewRound[]        @relation("ReviewRoundCaseFirm")
+  reviewRoundFilingsFirm  ReviewRoundFiling[]  @relation("ReviewRoundFilingCaseFirm")
+  reviewRoundFormsFirm    ReviewRoundForm[]    @relation("ReviewRoundFormCaseFirm")
+  reviewChecksFirm        ReviewCheck[]        @relation("ReviewCheckCaseFirm")
+  signStepsFirm           SignStep[]           @relation("SignStepCaseFirm")
+  signedScansFirm         SignedScan[]         @relation("SignedScanCaseFirm")
+  filingRecordsFirm       FilingRecord[]       @relation("FilingRecordCaseFirm")
+  feeReceiptFilesFirm     FeeReceiptFile[]     @relation("FeeReceiptFileCaseFirm")
+  teamMembersFirm         CaseTeamMember[]     @relation("CaseTeamMemberCaseFirm")
+  workPinsFirm            PackWorkPin[]        @relation("PackWorkPinCaseFirm")
+  participantsFirm        CaseParticipant[]    @relation("CaseParticipantCaseFirm")
+  tasksFirm               CaseTask[]           @relation("CaseTaskCaseFirm")
+  decisionsFirm           CaseDecision[]       @relation("CaseDecisionCaseFirm")
+  milestonesFirm          CaseMilestone[]      @relation("CaseMilestoneCaseFirm")
+
+  @@unique([id, firmId])
+  @@unique([workspaceId, firmId, idempotencyKey])
+  @@unique([workspaceId, firmId, reference])
+  @@unique([workspaceId, firmId, caseNumber])
   @@index([workspaceId, createdAt])
   @@index([firmId, createdAt])
   @@index([clientId])
@@ -155,11 +180,11 @@ model FirmCaseCounter {
   workspaceId String @map("workspace_id") @db.Uuid
   firmKey     String @map("firm_key")
   /// CS-W1: the platform firm of firm_key (trigger case_firm_from_key); nullable until part 2.
-  firmId      String? @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  firmId      String  @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   year        Int
   nextValue   Int    @map("next_value")
 
-  @@id([workspaceId, firmKey, year])
+  @@id([workspaceId, firmId, year])
   @@index([firmId, year])
   @@map("firm_case_counter")
 }
@@ -170,6 +195,10 @@ model FirmCaseCounter {
 /// (partial unique indexes in the migration 20261101130000_c611_case_team). userId names a seeded Sample user.
 model CaseTeamMember {
   id          String    @id @default(uuid()) @db.Uuid
+  /// CS-W2 part cases (contract §8 steps 2, 2a): the platform firm, filled by the database (the session's firm, else the
+  /// case's through case_cases_firm_fill); never changes; required at the database (CHECK, see the migration). Optional
+  /// here only because Prisma would make the composite relation below required, and with it every create through `case`.
+  firmId      String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   workspaceId String    @map("workspace_id") @db.Uuid
   caseId      String    @map("case_id") @db.Uuid
   userId      String    @map("user_id")
@@ -182,14 +211,20 @@ model CaseTeamMember {
   endReason   String?   @map("end_reason")
 
   case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  caseFirm Case? @relation("CaseTeamMemberCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   @@index([caseId, assignedAt])
+  @@index([firmId, caseId])
   @@map("case_team_member")
 }
 
 /// The release a case works from (team PackWorkPin, pinned per case and combination here). Insert-only.
 model PackWorkPin {
   id              String   @id @default(uuid()) @db.Uuid
+  /// CS-W2 part cases (contract §8 steps 2, 2a): the platform firm, filled by the database (the session's firm, else the
+  /// case's through case_cases_firm_fill); never changes; required at the database (CHECK, see the migration). Optional
+  /// here only because Prisma would make the composite relation below required, and with it every create through `case`.
+  firmId      String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   workspaceId     String   @map("workspace_id") @db.Uuid
   caseId          String   @map("case_id") @db.Uuid
   combinationId   String   @map("combination_id") @db.Uuid
@@ -207,10 +242,12 @@ model PackWorkPin {
   case    Case          @relation(fields: [caseId], references: [id], onDelete: Cascade)
   /// A pinned release cannot be deleted (released means frozen; STANDARDS §3.7).
   release ConfigRelease @relation(fields: [configReleaseId], references: [id], onDelete: Restrict)
+  caseFirm Case?        @relation("PackWorkPinCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   /// C9.5: a move to a newer release is a new revision (insert only; trigger runtime_pin_chain: previous + 1, a higher
   /// release version of the same combination, a reason). The case reads its newest revision.
   @@unique([caseId, combinationId, revision])
+  @@index([firmId, caseId])
   @@map("pack_work_pin")
 }
 
@@ -245,7 +282,7 @@ model CaseStage {
   caseId               String    @map("case_id") @db.Uuid
   firmKey              String    @map("firm_key")
   /// CS-W1: the case's firm (trigger case_firm_fill from runtime_case; a different one is refused); nullable until part 2.
-  firmId               String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
+  firmId               String    @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   ord                  Int
   stageKey             String    @map("stage_key")
   staffName            String    @map("staff_name")
@@ -279,9 +316,11 @@ model CaseStage {
   findings    ReviewFinding[]
   tasks       CaseTask[]
   closedCases Case[]            @relation("CaseClosedFromStage") // CS-C1a
+  tasksFirm   CaseTask[]        @relation("CaseTaskStageFirm") // CS-W2 part cases
 
   @@unique([caseId, ord])
   @@unique([caseId, combinationId])
+  @@unique([id, firmId])
   @@index([workspaceId, caseId])
   @@index([firmId, caseId])
   @@map("case_stage")
@@ -291,6 +330,10 @@ model CaseStage {
 model Party {
   id          String   @id @default(uuid()) @db.Uuid
   workspaceId String   @map("workspace_id") @db.Uuid
+  /// CS-W2 part cases 3b (contract §8 step 3): the platform firm, set in code where a party is made (runtime.ts), else the
+  /// session's firm; never changes once written. Empty only for a party the backfill could not place in one firm, or a
+  /// party written with no firm and no session firm (see the migration); the NOT NULL sweep (CS-W4) closes that.
+  firmId      String?  @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   kind        String   @default("PERSON")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
 
@@ -298,8 +341,13 @@ model Party {
   from     PartyRelationship[] @relation("PartyRelFrom")
   to       PartyRelationship[] @relation("PartyRelTo")
   subjects AnswerSubject[]
+  profilesFirm PartyProfile[]      @relation("PartyProfilePartyFirm") // CS-W2 part cases 3b
+  fromFirm     PartyRelationship[] @relation("PartyRelFromFirm")
+  toFirm       PartyRelationship[] @relation("PartyRelToFirm")
 
+  @@unique([id, firmId])
   @@index([workspaceId])
+  @@index([firmId])
   @@map("party")
 }
 
@@ -307,11 +355,14 @@ model PartyProfile {
   id                  String  @id @default(uuid()) @db.Uuid
   workspaceId         String  @map("workspace_id") @db.Uuid
   partyId             String  @unique @map("party_id") @db.Uuid
+  /// CS-W2 part cases 3b: its party's firm (case_cases_party_firm_fill from party); never changes.
+  firmId              String? @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   displayName         String  @map("display_name")
   localePreference    String? @map("locale_preference")
   contactChannelsJson Json    @default("{}") @map("contact_channels_json")
 
-  party Party @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  party     Party  @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  partyFirm Party? @relation("PartyProfilePartyFirm", fields: [partyId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   @@map("party_profile")
 }
@@ -322,19 +373,28 @@ model PartyRelationship {
   workspaceId      String  @map("workspace_id") @db.Uuid
   fromPartyId      String  @map("from_party_id") @db.Uuid
   toPartyId        String  @map("to_party_id") @db.Uuid
+  /// CS-W2 part cases 3b: the from-party's firm (case_cases_party_firm_fill from party); the to-party must share it (key, and the fill on insert and re-pointing).
+  firmId           String? @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   relationshipType String  @map("relationship_type")
   role             String?
 
   fromParty Party @relation("PartyRelFrom", fields: [fromPartyId], references: [id], onDelete: Cascade)
   toParty   Party @relation("PartyRelTo", fields: [toPartyId], references: [id], onDelete: Cascade)
+  fromPartyFirm Party? @relation("PartyRelFromFirm", fields: [fromPartyId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  toPartyFirm   Party? @relation("PartyRelToFirm", fields: [toPartyId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   @@index([fromPartyId])
+  @@index([firmId, fromPartyId])
   @@map("party_relationship")
 }
 
 /// Who is on the case, in the combination's roles (the team has no case membership; D-2).
 model CaseParticipant {
   id          String  @id @default(uuid()) @db.Uuid
+  /// CS-W2 part cases (contract §8 steps 2, 2a): the platform firm, filled by the database (the session's firm, else the
+  /// case's through case_cases_firm_fill); never changes; required at the database (CHECK, see the migration). Optional
+  /// here only because Prisma would make the composite relation below required, and with it every create through `case`.
+  firmId      String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   workspaceId String  @map("workspace_id") @db.Uuid
   caseId      String  @map("case_id") @db.Uuid
   subjectId   String  @unique @map("subject_id") @db.Uuid
@@ -356,9 +416,11 @@ model CaseParticipant {
 
   case    Case          @relation(fields: [caseId], references: [id], onDelete: Cascade)
   subject AnswerSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  caseFirm Case?        @relation("CaseParticipantCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   @@unique([caseId, order])
   @@unique([caseId, idempotencyKey])
+  @@index([firmId, caseId])
   @@map("case_participant")
 }
 
@@ -379,6 +441,10 @@ model PersonPreference {
 /// re-signed or IRCC is told (Unconfirmed: no counsel). State open · done; one open task per item and kind.
 model CaseTask {
   id          String    @id @default(uuid()) @db.Uuid
+  /// CS-W2 part cases (contract §8 steps 2, 2a): the platform firm, filled by the database (the session's firm, else the
+  /// case's through case_cases_firm_fill); never changes; required at the database (CHECK, see the migration). Optional
+  /// here only because Prisma would make the composite relation below required, and with it every create through `case`.
+  firmId      String?   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   workspaceId String    @map("workspace_id") @db.Uuid
   caseId      String    @map("case_id") @db.Uuid
   filingId    String?   @map("filing_id") @db.Uuid
@@ -399,8 +465,14 @@ model CaseTask {
   filing Filing?     @relation(fields: [filingId], references: [id], onDelete: Cascade)
   item   FilingItem? @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
+  caseFirm   Case?       @relation("CaseTaskCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  stageFirm  CaseStage?  @relation("CaseTaskStageFirm", fields: [stageId, firmId], references: [id, firmId], onDelete: NoAction, onUpdate: Restrict)
+  filingFirm Filing?     @relation("CaseTaskFilingFirm", fields: [filingId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+  itemFirm   FilingItem? @relation("CaseTaskItemFirm", fields: [itemId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
+
   @@index([caseId])
   @@index([stageId])
+  @@index([firmId, caseId])
   @@map("case_task")
 }
 
@@ -409,8 +481,9 @@ model CaseTask {
 /// (a demo reset deletes cases). outcome: a Sample list until cited (AG-7-33 rule 4: the pack names the vocabulary).
 model CaseDecision {
   id         String   @id @default(uuid()) @db.Uuid
-  /// The platform firm (platform_firm.id) of the case's firm key.
-  firmId     String   @map("firm_id") @db.Uuid
+  /// The platform firm (platform_firm.id) of the case's firm key. CS-W2 part cases 3b: the session's firm as default, filled
+  /// from the case when not given (case_cases_firm_fill); the composite key to the case.
+  firmId     String   @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   caseId     String   @map("case_id") @db.Uuid
   filingId   String?  @map("filing_id") @db.Uuid
   /// DECISION · WITHDRAWAL
@@ -426,7 +499,8 @@ model CaseDecision {
   idempotencyFingerprint String? @map("idempotency_fingerprint") @db.VarChar(64)
 
   case   Case    @relation(fields: [caseId], references: [id], onDelete: Cascade)
-  filing Filing? @relation(fields: [filingId], references: [id], onDelete: NoAction)
+  filing   Filing? @relation(fields: [filingId], references: [id], onDelete: NoAction)
+  caseFirm Case    @relation("CaseDecisionCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   @@unique([caseId, idempotencyKey])
   @@index([firmId, caseId])
@@ -438,8 +512,9 @@ model CaseDecision {
 /// (never computed, P-170). Insert-only apart from cancelling (AG-7-96 r7); the triggers refuse any other change.
 model CaseMilestone {
   id           String    @id @default(uuid()) @db.Uuid
-  /// The case's platform firm; checked by the insert trigger.
-  firmId       String    @map("firm_id") @db.Uuid
+  /// The case's platform firm; checked by the insert trigger. CS-W2 part cases 3b: the session's firm as default, filled
+  /// from the case when not given (case_cases_firm_fill); the composite key to the case.
+  firmId       String    @default(dbgenerated("(NULLIF(current_setting('app.firm_id'::text, true), ''::text))::uuid")) @map("firm_id") @db.Uuid
   caseId       String    @map("case_id") @db.Uuid
   /// One of MILESTONE_KEYS (api/src/case-deadlines/milestones.ts), a Sample list until the configurator defines them.
   milestoneKey String    @map("milestone_key")
@@ -458,7 +533,8 @@ model CaseMilestone {
   idempotencyKey         String? @map("idempotency_key")
   idempotencyFingerprint String? @map("idempotency_fingerprint") @db.VarChar(64)
 
-  case Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  case     Case @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  caseFirm Case @relation("CaseMilestoneCaseFirm", fields: [caseId, firmId], references: [id, firmId], onDelete: Cascade, onUpdate: Restrict)
 
   @@unique([caseId, idempotencyKey])
   @@index([firmId, caseId])

@@ -1,0 +1,2 @@
+SCANNING|f|4
+CLEAN|t|1

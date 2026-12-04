@@ -88,7 +88,7 @@ try {
   // An invitation whose token the test knows (PF-4 keeps only the hash and emails nothing yet: Question 2 on the PR).
   const invite = (email: string, o: { ageHours?: number; revoked?: boolean } = {}) => { const token = randomBytes(32).toString("base64url"), hash = createHash("sha256").update(token).digest("hex");
     const id = sql(`insert into platform_invitation (id, firm_id, email, roles, token_hash, invited_by, created_at, expires_at, revoked_at) select gen_random_uuid(), '${FIRM_A}', '${email}', '{CASE_OFFICER}', '${hash}', 'staff:${R}', c, c + interval '72 hours', ${o.revoked ? "now()" : "null"} from (select now() - interval '${o.ageHours ?? 0} hours' as c) t returning id`).split("\n")[0]; return { token, id }; };
-  ok("setup: the feature registers its three controllers and the session and reads services", feature.controllers.length === 3 && (feature.providers as unknown[]).includes(PlatformSession) && (feature.providers as unknown[]).includes(StaffReads));
+  ok("setup: the feature registers its four controllers (PF-4bs part 2a: the sign-in doors) and the session and reads services", feature.controllers.length === 4 && (feature.providers as unknown[]).includes(PlatformSession) && (feature.providers as unknown[]).includes(StaffReads));
 
   let tR = await signIn("user-R"); const tO = await signIn("user-O");
   // ------------------------------------------------------------------------------- firm A's list, never firm B's
@@ -224,8 +224,8 @@ try {
   const stranger = await handleCustomEmail({ triggerSource: "CustomEmailSender_ForgotPassword", request: { code: "ENCRYPTED", userAttributes: { email: "nobody@example.com" } } }, { decrypt: async () => "1", mail, firmOf: async () => null });
   ok("PF-4b pass: the custom email sender decrypts the code and sends our words through MailPort (transactional, to the person)", forgot.sent && mail.sent.length === sentC + 1 && /493021/.test(mail.sent.at(-1)!.text) && mail.sent.at(-1)!.class === "TRANSACTIONAL" && mail.sent.at(-1)!.to === "new.person@example.com");
   ok("PF-4b fail: a person who is not our staff, or an unknown trigger, gets nothing", !stranger.sent && !(await handleCustomEmail({ triggerSource: "CustomEmailSender_Other", request: {} }, { decrypt: async () => "", mail, firmOf: async () => FIRM_A })).sent && mail.sent.length === sentC + 1);
-  const cog = new CognitoIdentityAdmin({ userPoolId: "ca-central-1_X", clientId: "c", mfaRequired: true });
-  ok("PF-4b fail: the cognito admin adapter refuses (503 SIGN_IN_NOT_SET_UP) and says why, never a silent success", await cog.createUser().then(() => false, (e: any) => e.getStatus() === 503 && /technology gate/.test(e.getResponse().detail)));
+  const cog = new CognitoIdentityAdmin({ userPoolId: null, clientId: null, mfaRequired: true });   // PF-4bc built the configured side (check_pf4bc_cognito_admin.ts)
+  ok("PF-4b fail: the cognito admin adapter with no pool refuses (503 SIGN_IN_NOT_SET_UP) and says why, never a silent success", await cog.createUser("x@example.com").then(() => false, (e: any) => e.getStatus() === 503 && /no Cognito pool/.test(e.getResponse().detail)));
   await runContract(mailPortContract, "LocalMail", () => new LocalMail(() => clock.now()), ok);
   await runContract(mailPortContract, "fakeMail", () => fakeMail(), ok);
 

@@ -1,0 +1,96 @@
+// FO-6cs (concept product/screens/fo-6cs-client-signing/concept.md §6): the client's signing page talks to FO-6's public
+// door (api/src/front-office/signing/door.controller.ts) and nothing else. Answers are parsed at the edge, so a changed
+// answer fails loudly, never on a client's screen. Calls are same-origin with the browser's cookies: the door's signing
+// session is an http-only cookie on the link's own path (door.ts), so no token or code is ever kept in page storage.
+// Every sentence a refusal shows is the door's own (`detail` or `message`), never copied here (BR-6, BR-7).
+import { z } from "zod";
+
+export const Waiting = z.object({
+  state: z.literal("WAITING"), message: z.string(), firm: z.string(), document: z.string(), version: z.number(),
+  codeRequired: z.boolean(), consentText: z.string(), consentTextVersion: z.string(),
+});
+export type Waiting = z.infer<typeof Waiting>;
+export const Ended = z.object({ state: z.enum(["UPDATED", "WITHDRAWN", "DECLINED", "SIGNED", "EXPIRED", "REPLACED"]), message: z.string(), firm: z.string() });
+export type Ended = z.infer<typeof Ended>;
+/** FO-6j: a signed link with the client's invoice to pay (the door's sentence names the number and the amount). */
+export const ToPay = z.object({ state: z.literal("TO_PAY"), message: z.string(), firm: z.string(),
+  invoice: z.object({ number: z.string(), currency: z.enum(["CAD", "USD"]), amountDueMinor: z.number().int(), amountDue: z.string() }),
+  /** Whether the card is offered now; when not, the firm's offline details or contact line (AG-6-49), shown without Pay. */
+  card: z.object({ offered: z.boolean() }),
+  offline: z.object({ message: z.string(), details: z.string().nullable(), contact: z.string().nullable(), reference: z.string() }).nullable() });
+export type ToPay = z.infer<typeof ToPay>;
+/** FO-6j: signed and paid: the link has been used (nothing to press). */
+export const Used = z.object({ state: z.literal("USED"), message: z.string(), firm: z.string() });
+export const State = z.discriminatedUnion("state", [Waiting, ToPay, Used, Ended]);
+export type State = z.infer<typeof State>;
+export const CodeSent = z.object({ sent: z.literal(true) }).passthrough();
+export const Verified = z.object({ verified: z.literal(true) }).passthrough();
+export const Consented = z.object({ consented: z.literal(true) }).passthrough();
+/** The frame's address, only http(s) (challenge m6: it goes into an iframe src and a link href). */
+export const Session = z.object({ url: z.string().refine((u) => /^https?:\/\//i.test(u), "not a web address"), expiresAt: z.string() });
+/** FO-6j: the door's `/pay` answer: FO-7c part 2a's pay link and its public door (same origin). */
+export const PayLink = z.object({ payLink: z.string(), payDoor: z.string().refine((p) => /^\/api\/public\/pay\/[A-Za-z0-9._-]+$/.test(p), "not the pay door"), number: z.string() });
+/** FO-7c part 2a's hosted payment page (the processor's, or the fake's), only http(s). */
+export const Hosted = z.object({ url: z.string().refine((u) => /^https?:\/\//i.test(u), "not a web address") });
+/** FO-7c part 2a's answer when the card is not offered: the firm's offline details or its contact line (AG-6-49). */
+export type Offline = { message: string; details: string | null; contact: string | null; reference: string };
+
+/** FO-6j: one POST to FO-7c part 2a's pay door (`payDoor` from the signing door's `/pay`), same origin, JSON. */
+export async function payDoor<T>(path: string, schema: z.ZodType<T>): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, { method: "POST", credentials: "same-origin", cache: "no-store", referrerPolicy: "no-referrer", headers: { accept: "application/json", "content-type": "application/json" }, body: "{}" });
+  } catch { throw { status: 0, fields: {} } satisfies Problem; }
+  const text = await res.text();
+  let data: unknown; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) { const p = problemOf(data, res.status); const o = (data as { offline?: Offline } | null)?.offline; throw o ? { ...p, offline: o } : p; }
+  return schema.parse(data);
+}
+
+export const Declined = z.object({ state: z.literal("DECLINED"), message: z.string(), firm: z.string() }).passthrough();
+
+/** A refused answer: its status, the door's code, its sentence, and (409 on an ended link) the ended state and firm. */
+export type Problem = { status: number; code?: string; detail?: string; state?: string; firm?: string; fields: Record<string, string>; offline?: Offline };
+export function problemOf(data: unknown, status: number): Problem {
+  const d = data && typeof data === "object" && !Array.isArray(data) ? data as Record<string, unknown> : {};
+  const fields: Record<string, string> = {};
+  // PF-28's field errors: { fields: { reason: "…" } } or issues ["reason: …"]; either is read, both are optional.
+  if (d.fields && typeof d.fields === "object") for (const [k, v] of Object.entries(d.fields as Record<string, unknown>)) if (typeof v === "string") fields[k] = v;
+  if (Array.isArray(d.issues)) for (const i of d.issues) if (typeof i === "string" && i.includes(":")) { const [k, ...rest] = i.split(":"); fields[k.trim()] ??= rest.join(":").trim(); }
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  return { status, code: str(d.code), detail: str(d.detail), state: str(d.state), firm: str(d.firm), fields };
+}
+export const isProblem = (e: unknown): e is Problem => !!e && typeof e === "object" && typeof (e as Problem).status === "number" && typeof (e as Problem).fields === "object";
+
+/** How far the server's clock is ahead of this browser's, from the last answer's Date header (break round 2 M2: a phone's
+ *  clock can be minutes off, and the frame's link expiry is the server's time). 0 until an answer came. */
+let serverSkewMs = 0;
+/** Milliseconds until a server time, read on the server's clock. */
+export const untilServer = (iso: string) => Date.parse(iso) - (Date.now() + serverSkewMs);
+
+/** One call to the door for this link. `rest` is "", "/code", "/code/verify", "/consent", "/session", "/decline" or "/pay". */
+export async function door<T>(token: string, rest: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/public/sign/${encodeURIComponent(token)}${rest}`, {
+      method: body === undefined ? "GET" : "POST", credentials: "same-origin", cache: "no-store", referrerPolicy: "no-referrer",
+      headers: { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch { throw { status: 0, fields: {} } satisfies Problem; }   // no answer (network lost)
+  const served = Date.parse(res.headers.get("date") ?? "");
+  if (Number.isFinite(served)) serverSkewMs = served - Date.now();
+  const text = await res.text();
+  let data: unknown; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) throw problemOf(data, res.status);
+  return schema.parse(data);
+}
+
+/** The door's longest reason, counted as it counts (decline.ts: characters of the cleaned text). */
+export const REASON_MAX = 500;
+export const reasonCount = (s: string) => [...s.trim()].length;
+/** The page's own words when the door gave none: the one not-found (the door's own sentence, rule 3) and a lost network. */
+export const NOT_WORK = "This link does not work.";
+export const NO_ANSWER = "This page could not be loaded. Please try again.";
+/** A step that got no answer (review I3): said on the field, with what was typed kept. */
+export const LOST = "No answer came back. Check your connection and try again.";

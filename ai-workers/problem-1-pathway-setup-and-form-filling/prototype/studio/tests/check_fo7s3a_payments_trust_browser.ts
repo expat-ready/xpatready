@@ -17,7 +17,7 @@
 // Sample firm and Sample figures only; re-runnable (each run makes its own invoices). US$0, no model call; live AI off.
 // Screenshots (deviceScaleFactor 1) in product/screens/fo-7s-money/build/. Run from prototype/:
 //   zsh studio/tools/isolated.sh fo7s3a 4752 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s3a_payments_trust_browser.ts 4752 xr_studio_fo7s3a
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -26,6 +26,7 @@ import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { seedSampleFirmsFrontOffice } from "../api/src/front-office/firm-seed.ts";
 import { cleanReference, METHODS, paymentStatus } from "../web/src/modules/client-money/payments/contract.ts";
 import { client, recorder } from "./runtime/api.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4752), process.argv[3] ?? "xr_studio_fo7s3a"];
@@ -84,7 +85,7 @@ ok("FO-7s3a setup: three invoices of CAD 2,655.50 issued (two for Client B, one 
 const pays = (id: string) => sql(`select count(*) from money_payment where invoice_id = '${id}'`);
 
 // ------------------------------------------------------------------------------------------------ the browser
-const browser: Browser = await chromium.launch({ headless: process.env.HEADED !== "1", ...(existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : process.platform === "darwin" ? { channel: "chrome" } : {}) });
+const browser: Browser = await chromium.launch(launchLib.chromiumOptions({ headless: process.env.HEADED !== "1" }));
 const errs: string[] = [];
 const tab = async (token: string, width = 1440) => {
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1, colorScheme: "light", reducedMotion: "reduce" });
@@ -209,11 +210,13 @@ try {
   ok("FO-7s3a B-M1 pass (round 2): Record again after the 504 is the replay: one payment", (await pb.locator("[data-pay-replayed]").count()) === 1 && sql(`select count(*) from money_payment where invoice_id = '${INV}' and reference = 'M1b-${run}'`) === "1");
   await pb.locator("[data-pay-close]").click(); await pb.locator('[role="dialog"]').waitFor({ state: "detached" });
   // M2: west of UTC in the evening the person's day is still today, not the UTC tomorrow
+  const utcDay = new Date().toISOString().slice(0, 10), fixedAt = Date.parse(`${utcDay}T05:30:00Z`);
+  // the stored session must outlive the page's fixed clock: one hour past the later of now and 05:30 UTC (before 04:30 UTC
+  // a real-clock expiry is already past at the fixed 05:30, the session is dropped and the invoice page never loads)
   const west = await (async () => { const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: "America/Vancouver", deviceScaleFactor: 1 });
-    await ctx.addInitScript((t) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: Date.now() + 3_600_000 })); }, TBILL);
+    await ctx.addInitScript(([t, until]) => { sessionStorage.setItem("xr-staff-session", JSON.stringify({ token: t, expiresAt: until })); }, [TBILL, Math.max(Date.now(), fixedAt) + 3_600_000] as const);
     const p = await ctx.newPage(); p.on("dialog", (d) => void d.accept().catch(() => undefined)); return p; })();
-  const utcDay = new Date().toISOString().slice(0, 10);
-  await west.clock.setFixedTime(new Date(`${utcDay}T05:30:00Z`));   // 21:30 the evening before in Vancouver
+  await west.clock.setFixedTime(new Date(fixedAt));   // 21:30 the evening before in Vancouver
   await detail(west, INV2); await open(west);
   const prev = new Date(Date.parse(`${utcDay}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
   const dflt = await west.locator("[data-pay-date]").inputValue(), max = await west.locator("[data-pay-date]").getAttribute("max");

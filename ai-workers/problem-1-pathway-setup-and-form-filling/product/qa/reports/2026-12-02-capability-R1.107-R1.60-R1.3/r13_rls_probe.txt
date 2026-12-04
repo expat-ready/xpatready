@@ -1,0 +1,8 @@
+case-side tables (have case_id): total | with firm_id | FORCE RLS
+39|32|6
+case_id tables without firm_id:
+answer_check answer_snapshot checklist_line document_review entered_section form_instance read_value
+case_id tables with FORCE RLS:
+fo_client_update fo_portal_activity_event money_credit_entry money_invoice money_trust_entry money_trust_request
+public tables with FORCE RLS (all):
+129

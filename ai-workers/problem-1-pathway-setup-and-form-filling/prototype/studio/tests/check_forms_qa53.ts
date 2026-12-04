@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { planted, tsFiles } from "./lib/ts-files.ts";
 import { PLATFORM_PATH } from "../api/src/platform/identity/keys.ts";
 import { SYSTEM_PATH } from "../api/src/platform/system-identity/keys.ts";
+import { PORTAL_PATH } from "../api/src/platform/client-identity/keys.ts";
 
 const PORT = Number(process.argv[2] ?? 4459), DB = process.argv[3] ?? "xr_studio_forms_qa53";
 const API = join(import.meta.dirname, "..", "api", "src");
@@ -64,7 +65,9 @@ const REVIEWED: Record<string, "case" | "open"> = {
   "/api/public/firms/:firmKey/branding": "open", // PF-13 part 1b: a client page's header (name, colours, tagline, image links; no id; an inactive or unknown firm 404; asked in check_pf13b_images.ts)
   "/api/demo/billing/invoices/:id": "open", // R1.21 (P-796): the billing stand-in's invoice page, as Stripe's hosted link (its random token is the key; 404 without the stand-in, a wrong token or another firm's id; asked in check_r121_invoice_tax.ts)
   "/api/public/sign/:token": "open", // FO-6 part 4b: a client's signing link: its state, the firm's name and the consent text, no personal data (its 256-bit firm-first token is the key, stored as a hash; unknown, malformed, other firm's or the firm signer's own token are one 404)
+  "/api/public/fake-rail/pay/:id": "open", // FO-7c2b part 2: the lane copy's stand-in for the card processor's hosted page (fake card rail, PLATFORM_ENVIRONMENT=local only: not registered elsewhere and the start fails if it is); its session id (a counter and 96 random bits) is the only key; any other id, or off local, the one 404; writes nothing (asked below and in check_fo7c2b_fake_pay_page.ts)
   "/api/public/sign-fake/:doc/:signer/:nonce": "open", // FO-6 part 4c: the lane copy's stand-in for the signing vendor's frame (fake adapter, PLATFORM_ENVIRONMENT=local only: not registered elsewhere and the start fails if it is); its 256-bit single-use 10-minute nonce is the key; the document title and the signer's side, never a name; unknown, used or expired nonces are one 404
+  "/api/public/pay/:token": "open", // FO-7c part 2a: the client's pay link (the token is the key): the invoice summary, the amount due and whether the card is offered, never personal data; creates nothing; unknown, replaced or settled links are one 404
   "/api/public/sign/:token/session": "open", // FO-6 part 4b: the provider's embedded link, only for the browser holding the session a right code started (HttpOnly cookie on the link's path; 401 otherwise)
   // PF-28 A2 (#3544): the booking page's and the web-address doors' open reads, in @ form since A2 (before, applied as calls, this
   // scan could not see them; their OpenRead marks and behaviour are unchanged): FO-3 and FO-3pa, each an unknown firm, type or
@@ -75,7 +78,7 @@ const REVIEWED: Record<string, "case" | "open"> = {
   "/api/public/firms/:firmKey/branding/:kind": "open", // PF-13 part 1b: the firm's logo, favicon or banner by its stable ?v= link (nosniff, sandbox CSP; another image or firm 404)
 };
 /** FO-2: public doors that take a write from anyone (contracts §0.6): no person to name; an unknown token answers 404. */
-const PUBLIC_WRITES = ["/api/public/bookings/:token/cancel", "/api/public/bookings/:token/reschedule", "/api/public/consultation-agreements/open", "/api/public/firms/:firmKey/book/:slug/bookings", "/api/public/forms/:token/submissions", "/api/public/invitations/:token/accept", "/api/public/messages/ses-notices", "/api/public/sign-fake/:doc/:signer/:nonce", "/api/public/sign/:token/code", "/api/public/sign/:token/code/verify", "/api/public/sign/:token/consent", "/api/public/sign/:token/decline", "/api/public/signup/:token", "/api/public/unsubscribe/:token"];   // PF-28 A2 (#3544): the public booking page's three writes (FO-3, FO-3pa: the booking form, and the booker's own link's move and cancel; per-address limits; an unknown firm, type or link is the one 404; asked in check_fo3_booking.ts), visible to this scan since their @ form   // FO-6 part 4b: the signing door's code, verify and consent, and FO-5d's decline (a client's link token is the key; no person is signed in; an unknown token answers 404, asked below)   // R1.90 (Lead 15 on #3040): the invited sign-up form (its private link's token is the key; no account exists yet, so it names nobody; an unknown or malformed token is the one 404; per-IP limit; asked below and in check_r190_invited_signup.ts)   // FO-3c: the client's consultation-agreement link (its token is the key; an unknown one is the one 404; per-IP limit). PF-19b part 2: one-click unsubscribe (unknown token 404) and SNS notices (signature checked first, else 400; asked in check_pf19b2_ses.ts)   // PF-4b: accept answers 410 to an unknown token (asked in its own suite)
+const PUBLIC_WRITES = ["/api/public/bookings/:token/cancel", "/api/public/bookings/:token/reschedule", "/api/public/consultation-agreements/open", "/api/public/fake-rail/pay/:id/decline", "/api/public/fake-rail/pay/:id/pay", "/api/public/firms/:firmKey/book/:slug/bookings", "/api/public/forms/:token/submissions", "/api/public/invitations/:token/accept", "/api/public/messages/ses-notices", "/api/public/pay/:token/session", "/api/public/sign-fake/:doc/:signer/:nonce", "/api/public/sign/:token/code", "/api/public/sign/:token/code/verify", "/api/public/sign/:token/consent", "/api/public/sign/:token/decline", "/api/public/sign/:token/pay", "/api/public/signup/:token", "/api/public/unsubscribe/:token"];   // PF-28 A2 (#3544): the public booking page's three writes (FO-3, FO-3pa: the booking form, and the booker's own link's move and cancel; per-address limits; an unknown firm, type or link is the one 404; asked in check_fo3_booking.ts), visible to this scan since their @ form   // FO-6 part 4b: the signing door's code, verify and consent, and FO-5d's decline, and FO-6j's pay (a client's link token is the key; no person is signed in; an unknown token answers 404, asked below)   // R1.90 (Lead 15 on #3040): the invited sign-up form (its private link's token is the key; no account exists yet, so it names nobody; an unknown or malformed token is the one 404; per-IP limit; asked below and in check_r190_invited_signup.ts)   // FO-3c: the client's consultation-agreement link (its token is the key; an unknown one is the one 404; per-IP limit). PF-19b part 2: one-click unsubscribe (unknown token 404) and SNS notices (signature checked first, else 400; asked in check_pf19b2_ses.ts)   // PF-4b: accept answers 410 to an unknown token (asked in its own suite)
 /** PF-5 (contracts §0.6): the public sign-up doors name nobody by design (no account exists yet); each is asked below:
  *  an empty body is refused (400) or the door is shut on a copy without sign-up set up (503), never a 2xx. */
 const PUBLIC_DOOR_WRITES = ["/api/public/signup", "/api/public/signup/verify", "/api/hooks/stripe", "/api/hooks/stripe-connect", "/api/hooks/signing/:provider"];   // PF-5 part 2: Stripe's webhook (signature first: 400, or 503 not set up); FO-7c part 1 (Lead B on #2938): Stripe's connected-accounts webhook, the same; FO-6 part 3 (Lead B, #3065): the signing provider's webhook (the provider signs the body; no person; the event is applied as the request's firm; an empty or unsigned body 400)
@@ -104,10 +107,18 @@ const isSystem = (path: string) => SYSTEM_PATH.test(path);
 /** The doors (@SystemSignIn), reviewed: this copy starts without PLATFORM_SYSTEM_IDENTITY, so the local stand-in's door
  *  answers a well-formed body 404 STAND_IN_OFF (service.ts localSignIn: the body first, then the stand-in's gate). */
 const SYSTEM_DOORS: Record<string, number> = { "POST /api/system/session/local": 404 };
+/** PF-4p (R1.62): /api/portal/ is the client guard's (a client session, never x-actor): asked like PF-4s's, its door's exact status reviewed. */
+const PORTAL_SOURCE = "^\\/api\\/portal(\\/|$)", PORTAL_FLAGS = "i";
+const exactPortalPath = (re: RegExp) => re.source === PORTAL_SOURCE && re.flags === PORTAL_FLAGS;
+const isPortal = (path: string) => PORTAL_PATH.test(path);
+const PORTAL_DOORS: Record<string, number> = { "POST /api/portal/session/local": 403,
+  "POST /api/portal/invitations/:firmKey/:token/activate": 404,
+  "POST /api/portal/session/sign-in": 401 };   // PF-4pa part 2: this copy is not local, so the password door answers 401 SIGN_IN_NOT_SET_UP before it reads a body   // PF-4pa part 1: the token is read first, so a filled-in path with no live link answers the one 404 (R1.10 ruling on #3804)
 /** PF-4f m2: the sign-in doors (@StaffSignIn: no session yet) are a reviewed list, each with the exact status it answers
  *  here (m1). This copy starts without PLATFORM_IDENTITY (the usage line), so the local stand-in's door refuses every
  *  caller with 403 LOCAL_SIGN_IN_OFF (service.ts localSignIn). A new door fails the list check until reviewed. */
-const DOORS: Record<string, number> = { "POST /api/platform/session/local": 403, "POST /api/platform/session/callback": 401 };   // PF-4b: no code → 401
+const DOORS: Record<string, number> = { "POST /api/platform/session/local": 403, "POST /api/platform/session/callback": 401,   // PF-4b: no code → 401
+  "POST /api/platform/session/sign-in": 503, "POST /api/platform/session/sign-in/code": 503 };   // PF-4bs part 2a: no PLATFORM_IDENTITY here → 503 SIGN_IN_NOT_SET_UP, before the body
 /** A platform answer that gives something away: not 401 (a sign-in door: not its exact status in DOORS, so a 2xx, 404
  *  or 5xx is caught), or a body with more than a problem's own fields. */
 const PROBLEM_FIELDS = new Set(["type", "title", "status", "detail", "message", "code"]);
@@ -135,7 +146,7 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
   ok("QA-53: every runtime route is a case read (the guard leaves case people's own routes untouched)", all.filter((x) => x.path.startsWith("/api/runtime/")).every((x) => x.mark === "case") && all.some((x) => x.path.startsWith("/api/runtime/")));
 
   // Pass and fail per configuration read: nobody 401, an unknown name 401, officer 403, client 403; the author is answered.
-  const guarded = all.filter((x) => !x.mark && !isPlatform(x.path) && !isSystem(x.path));
+  const guarded = all.filter((x) => !x.mark && !isPlatform(x.path) && !isSystem(x.path) && !isPortal(x.path));
 
   // C6.16: each OWN_GUARD read's own guard. The link's reads: nobody 401 (no session); a simulated person, known or not,
   // 400 (x-actor refused); a made-up session 401; never data. The inbox: a client persona 403; an address that is not
@@ -190,7 +201,7 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
   const post = async (path: string, actor: string | null, body: unknown) => (await fetch(`http://localhost:${PORT}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: JSON.stringify(body) })).status;
   // B120: api/src's subfolders too.
   const writes = (dir: string) => {
-    const configPosts: string[] = [], unnamed: string[] = [], ownWrites: string[] = [], publicWrites: string[] = [], doorWrites: string[] = [], platformWrites: { path: string; method: string; door: boolean }[] = [], systemWrites: { path: string; method: string; door: boolean }[] = [];
+    const configPosts: string[] = [], unnamed: string[] = [], ownWrites: string[] = [], publicWrites: string[] = [], doorWrites: string[] = [], platformWrites: { path: string; method: string; door: boolean }[] = [], systemWrites: { path: string; method: string; door: boolean }[] = [], portalWrites: { path: string; method: string; door: boolean }[] = [];
     for (const f of tsFiles(dir)) {
       const text = readFileSync(join(dir, f), "utf8"), lines = text.split("\n");
       // The controller each line belongs to (C6.16: person-link.ts holds three, so the file's first is not every route's).
@@ -205,14 +216,15 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
           else if (PUBLIC_WRITES.includes(path)) publicWrites.push(path);
           else if (isPlatform(path)) platformWrites.push({ path: path.replace(/\/$/, ""), method: m[2].toUpperCase(), door: /@StaffSignIn\(/.test(l) });
           else if (isSystem(path)) systemWrites.push({ path: path.replace(/\/$/, ""), method: m[2].toUpperCase(), door: /@SystemSignIn\(/.test(l) });
+          else if (isPortal(path)) portalWrites.push({ path: path.replace(/\/$/, ""), method: m[2].toUpperCase(), door: /@PortalSignIn\(/.test(l) });
           // CS-C1a (#1818): a case write behind PF-4's guard names its person by the staff session (staffOf), not x-actor.
           else if (!/x-actor|actorOf|readerOf|staffOf\(/.test(lines.slice(i, i + 3).join(" "))) unnamed.push(`${f}: ${path}`);
         }
       });
     }
-    return { configPosts, unnamed, ownWrites, publicWrites, doorWrites, platformWrites, systemWrites };
+    return { configPosts, unnamed, ownWrites, publicWrites, doorWrites, platformWrites, systemWrites, portalWrites };
   };
-  const { configPosts, unnamed, ownWrites, publicWrites, doorWrites, platformWrites, systemWrites } = writes(API);
+  const { configPosts, unnamed, ownWrites, publicWrites, doorWrites, platformWrites, systemWrites, portalWrites } = writes(API);
   const plantedDir = planted({ "features/checkpoint/999-planted.ts": '@Controller("api")\nexport class P {\n  @Get("planted/read") read() {}\n  @Post("planted/write")\n  write() {}\n}\n' });
   ok("QA-53 fail (B120): a GET route planted in a subfolder is found", routes(plantedDir).map((x) => x.path).join() === "/api/planted/read");
   ok("QA-65 fail (B120): a write planted in a subfolder that names nobody is caught", writes(plantedDir).unnamed.join() === "features/checkpoint/999-planted.ts: /api/planted/write");
@@ -244,10 +256,13 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
     JSON.stringify([...doorWrites].sort()) === JSON.stringify([...PUBLIC_DOOR_WRITES].sort()) && doorAnswers.every((a) => / (400|503)$/.test(a)), { doorWrites, doorAnswers });
   const unknownSign = `${"0".repeat(32)}.${"A".repeat(43)}`;
   // Each with a body its schema takes, so the answer is the door's own about the link, never a field error.
-  const signDoor = await Promise.all(([["code", {}], ["code/verify", { code: "123456" }], ["consent", { agree: true, consentTextVersion: "sign-electronically-v1" }]] as const).map(([w, b]) => post(`/api/public/sign/${unknownSign}/${w}`, null, b)));
-  ok("FO-6 part 4b: the signing door's writes with an unknown link token answer nobody 404 (no change)", signDoor.every((s) => s === 404), signDoor);
+  const signDoor = await Promise.all(([["code", {}], ["code/verify", { code: "123456" }], ["consent", { agree: true, consentTextVersion: "sign-electronically-v1" }], ["pay", { invoice: "INV-0001" }]] as const).map(([w, b]) => post(`/api/public/sign/${unknownSign}/${w}`, null, b)));
+  ok("FO-6 part 4b, FO-6j: the signing door's writes (code, verify, consent, pay) with an unknown link token answer nobody 404 (no change)", signDoor.every((s) => s === 404), signDoor);
   // FO-6 part 4c: the stand-in page's Sign (local only; its nonce is the key) with an unknown nonce: the one 404, no change.
   ok("FO-6 part 4c: the stand-in signing page's Sign with an unknown nonce answers nobody 404 (no change)", await postStatus(`/api/public/sign-fake/fake-${"0".repeat(8)}/${"0".repeat(8)}-0000-4000-8000-${"0".repeat(12)}/${"A".repeat(43)}`, null, null) === 404);
+  // FO-7c2b part 2: the fake pay page's Pay and Decline (local only; its session id is the key) with an unknown id: the one 404, no change.
+  const fakeId = `cs_fake_1r${"0".repeat(24)}`, fakePay = await Promise.all(["pay", "decline"].map((w) => postStatus(`/api/public/fake-rail/pay/${fakeId}/${w}`, null, null)));
+  ok("FO-7c2b part 2: the fake pay page's Pay and Decline with an unknown session id answer nobody 404 (no change)", fakePay.every((s) => s === 404), fakePay);
   ok("R1.90: the invited sign-up form with a token not of the link's shape answers nobody 404 (no change)", await postStatus(`/api/public/signup/${"x".repeat(30)}`, null, null) === 404);
   ok("FO-2: the public writes are exactly PUBLIC_WRITES, and one with an unknown token answers nobody 404 (no change)", JSON.stringify(publicWrites.sort()) === JSON.stringify(PUBLIC_WRITES) && await postStatus(`/api/public/forms/${"x".repeat(30)}/submissions`, null, null) === 404, publicWrites);
 
@@ -284,6 +299,16 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
   ok(`PF-4s: our own staff's routes (${systemReads.length} reads, ${systemWrites.length} writes) answer nobody and x-actor alone 401 (the sign-in door: its exact status in SYSTEM_DOORS), never data`,
     systemReads.length >= 1 && systemWrites.length >= 1 && wrongSystem.length === 0, wrongSystem);
   ok("PF-4s: the system sign-in doors in the code are exactly SYSTEM_DOORS", JSON.stringify(systemWrites.filter((w) => w.door).map((w) => `${w.method} ${w.path}`).sort()) === JSON.stringify(Object.keys(SYSTEM_DOORS).sort()), systemWrites);
+  // PF-4p (R1.62): the client portal's routes, asked like PF-4s's.
+  ok("PF-4p: the exemption is exactly PORTAL_PATH (source and flags pinned); a widened one fails the pin", exactPortalPath(PORTAL_PATH) && !exactPortalPath(/^\/api\//i) && !exactPortalPath(/^\/api\/portal/i), { source: PORTAL_PATH.source, flags: PORTAL_PATH.flags });
+  const portalReads = all.filter((x) => isPortal(x.path)), wrongPortal: string[] = [];
+  for (const r of [...portalReads.map((x) => ({ path: x.path, method: "GET", door: false })), ...portalWrites]) for (const actor of [null, "user-A", "user-O", "user-P"]) {
+    const x = await fetch(`http://localhost:${PORT}${r.path.replace(/:id\b/g, "00000000-0000-4000-8000-000000000000")}`, { method: r.method, headers: { "content-type": "application/json", ...(actor ? { "x-actor": actor } : {}) }, body: r.method === "GET" ? undefined : JSON.stringify(r.door ? { firmKey: "sample-firm", email: "nobody@example.test" } : {}) });
+    const text = await x.text(); let body: unknown = text; try { body = JSON.parse(text); } catch { /* text */ }
+    if (platformWrong({ status: x.status, body }, r.door ? PORTAL_DOORS[`${r.method} ${r.path}`] ?? -1 : undefined)) wrongPortal.push(`${r.method} ${r.path} as ${actor ?? "nobody"}: ${x.status} ${text.slice(0, 80)}`);
+  }
+  ok(`PF-4p: the client portal's routes (${portalReads.length} reads, ${portalWrites.length} writes) answer nobody and x-actor alone 401 (the sign-in door: its exact status in PORTAL_DOORS), never data`, portalReads.length >= 1 && portalWrites.length >= 1 && wrongPortal.length === 0, wrongPortal);
+  ok("PF-4p: the portal sign-in doors in the code are exactly PORTAL_DOORS", JSON.stringify(portalWrites.filter((w) => w.door).map((w) => `${w.method} ${w.path}`).sort()) === JSON.stringify(Object.keys(PORTAL_DOORS).sort()), portalWrites);
   // CS-C1s part 2 (#2169): a runtime read that declares permission keys is marked a case read, but ConfigReadGuard leaves
   // it to PF-4's guard (a staff session only), so it is asked here like a platform route: x-actor never opens it.
   const keyedRuntime = all.filter((x) => x.path.startsWith("/api/runtime/") && x.keys), wrongKeyed: string[] = [];
@@ -298,7 +323,7 @@ const OWN_GUARD_WRITES = ["/api/link/open", "/api/link/code/send", "/api/link/co
   ok("PF-4f m1 fail: a sign-in door answering 404, 500, 401 or 400 instead of its exact status is caught (status < 400 let 404 and 5xx pass)",
     [404, 500, 503, 401, 400].every((st) => platformWrong({ status: st, body: { type: "t", title: "t", status: st, detail: "d" } }, DOORS["POST /api/platform/session/local"])));
   ok("PF-4f m2 pass: the sign-in doors in the code are exactly the reviewed list [\"POST /api/platform/session/local\"]",
-    JSON.stringify(doorsOf(platformWrites)) === JSON.stringify(Object.keys(DOORS).sort()) && JSON.stringify(Object.keys(DOORS)) === JSON.stringify(["POST /api/platform/session/local", "POST /api/platform/session/callback"]), doorsOf(platformWrites));
+    JSON.stringify(doorsOf(platformWrites)) === JSON.stringify(Object.keys(DOORS).sort()) && JSON.stringify(Object.keys(DOORS)) === JSON.stringify(["POST /api/platform/session/local", "POST /api/platform/session/callback", "POST /api/platform/session/sign-in", "POST /api/platform/session/sign-in/code"]), doorsOf(platformWrites));
   // Review m-1: a door the line scan cannot see (@StaffSignIn on its own line, or on a GET) is still counted here: every
   // @StaffSignIn( mark in api/src (keys.ts, where it is defined and documented, aside) must be a door the scan found.
   const doorMarks = (dir: string) => tsFiles(dir).filter((f) => f !== "platform/identity/keys.ts").reduce((n, f) => n + (readFileSync(join(dir, f), "utf8").match(/@StaffSignIn\(/g) ?? []).length, 0);

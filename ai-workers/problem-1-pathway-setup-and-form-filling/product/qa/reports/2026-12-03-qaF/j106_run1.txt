@@ -1,0 +1,12 @@
+PASS  setup: Demo › Reset to the six loads the Sample programs; the Sample firms are seeded — {"status":201,"sample":"six"}
+PASS  R1.106 W0 (AS-1m): the EligibilityPort door lists the releases a person can be assessed against (a list, no error) — []
+PASS  R1.106 W0 fail (AS-1m): an unknown release is refused by name (RELEASE_NOT_FOUND), never a guessed result — "RELEASE_NOT_FOUND"
+FAIL  R1.106 W1 (missing: AS-1c, Express Entry's FSW gates and grids released): Express Entry (FSW) is listed as assessable — {"assessable":[],"expressEntryCombinations":"pnp.express_entry"}
+FAIL  R1.106 W1 (missing: AS-1g score grids as data, AS-1c the FSW and CRS grids): the FSW and CRS grids are stored with a source on every factor and band (IRCC page, quote, date; P-170) — {"gridTables":"language_conversion,score_band,score_factor,score_ruleset","uncited":"0","grids":"none"}
+FAIL  R1.106 W2 (missing: AS-1s scoring rules, AS-1c grids): the answers give the FSW and CRS scores, each with its parts (one line per factor: points, maximum, source) — "no Express Entry release to assess (AS-1c)"
+FAIL  R1.106 W3 (missing: AS-1s, AS-1c): an answer left out is named as missing, and its score line reads missing (no points), never an earned 0 — "no Express Entry release to assess (AS-1c)"
+PASS  setup: the firm's Owner adds a lead (Client A) — {"status":201,"person":"e797493b-58b5-422e-a44c-749cb76d7385"}
+FAIL  R1.106 W4 (missing: FO-15a the lead's assessment record, FO-15b its routes, FO-15s the panel): the lead's Assessment lists the assessable programs (Express Entry among them) — {"status":404,"tables":"none"}
+FAIL  R1.106 W5 (missing: CS-106c): the case's assessment stores and returns AS-1's scores beside the lead's frozen result — "api/src/assessments.ts stores no scores; no \"From the lead\" on the case's assessment page"
+
+4/10 passed

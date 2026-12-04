@@ -17,12 +17,13 @@
 // the draft and stands in for a release of it: the combination's latest release names the account, its fingerprint and
 // pins refitted together (as check_vv_prepare_store_api.ts does; test scaffolding on this isolated copy, put back after).
 //   zsh studio/tools/isolated.sh forms_b171 4451 start && tsx studio/tests/check_b171_account_words.ts 4451 xr_studio_forms_b171
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { ACCOUNT_WORDS, IRCC_ACCOUNTS } from "../contracts/forms.ts";
 import { snapshotHash } from "../engine/snapshot.ts";
 import { AUTHOR, FIXED, PORT, call, firms, inDays, main, needVisitorVisa, ok, openCase, prepare, readyToFile, sql, yearsAgo } from "../acceptance/lib/m3.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const BASE = `http://localhost:${PORT}`, STUDIO = join(import.meta.dirname, "..");
 const SHOTS = join(STUDIO, "..", "..", "product", "screens", "B171", "screenshots"); mkdirSync(SHOTS, { recursive: true });
@@ -54,7 +55,7 @@ await main("B171", "every IRCC account in words on the case, the answer sheet an
   const setAccount = (id: string, a: string) => { sql(`update combination set portal_key=${a ? `'${a}'` : "null"} where id='${id}'`); releaseNames(id, a); };
   const putBack = (id: string, live: string) => { sql(`update combination set portal_key=${live ? `'${live}'` : "null"} where id='${id}'`); releaseNames(id, kept.get(id)!.portal, kept.get(id)!.sha); };
   const f = await firms();
-  const b = await chromium.launch({ headless: true, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+  const b = await chromium.launch(launchLib.chromiumOptions({ headless: true }));
   try {
     // R1: spousal sponsorship on the PR Portal (B169's data; on main before B169 it has no account).
     setAccount(fs, "PR_PORTAL");

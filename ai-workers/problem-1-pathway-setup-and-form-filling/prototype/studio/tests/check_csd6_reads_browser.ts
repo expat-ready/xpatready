@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { textPdf } from "../acceptance/lib/fixtures.ts";
+import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const PORT = Number(process.argv[2] ?? 4492), DBNAME0 = process.argv[3] ?? "xr_studio_csd6_browser", NAME = DBNAME0.replace(/^xr_studio_/, "");
@@ -40,13 +41,13 @@ const first = (await lines()).find((l) => l.state === "not_requested");
 ok("CS-D6 setup: Client A has a document line not yet requested", !!first, (await lines()).map((l) => [l.label, l.state]));
 const PDF = textPdf(["SYNTHETIC SPECIMEN - MADE-UP TEST DOCUMENT - NOT VALID", "Sample synthetic document (CS-D6)"]);
 const storedFile = (doc: string) => {
-  const root = join(STUDIO, "var", `isolated-${NAME}`, "workspaces"), rel = sql(`select path from case_document where id='${doc}'`);
+  const root = join(STUDIO, "var", `isolated-${NAME}`, "front-office-files"), rel = sql(`select firm_id || '/' || storage_key from case_document where id='${doc}'`);   // CS-D1 part 1: FilesPort
   // Named, never listed (a folder listing ties every acceptance pack to this journey in the suite selector).
-  const p = rel ? join(root, process.env.STUDIO_WORKSPACE_KEY?.trim() || "demo", rel) : null;
+  const p = rel ? join(root, rel) : null;
   return p && existsSync(p) ? p : null;
 };
 
-const browser = await chromium.launch({ headless: !HEADED, slowMo: HEADED ? 250 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEADED, slowMo: HEADED ? 250 : 0 }));
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: BASE, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, c.officer);

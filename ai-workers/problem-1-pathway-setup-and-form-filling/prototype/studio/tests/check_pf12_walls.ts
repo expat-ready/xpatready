@@ -30,7 +30,7 @@ const urlOf = (db: string, user = "xr_studio") => `postgresql://${user}@127.0.0.
 const FAMILIES = /^(platform_|fo_|money_|msg_|auto_|plat_complaint)/;
 const CATALOGUES = ["platform_plan", "platform_role_permission", "platform_setting_definition", "platform_permission_key", "platform_terms_version"];
 /** Our own registers: row-level security forced and no policy at all, so only the bypass role reaches them. */
-const OWN = ["platform_signup_pending", "plat_breach", "plat_breach_event", "plat_breach_notice", "plat_data_request", "plat_legal_hold"];
+const OWN = ["platform_signup_pending", "plat_breach", "plat_breach_event", "plat_breach_notice", "plat_data_request", "plat_legal_hold", "plat_support_session"];
 /** Catalogues made after PF-12 (no firm_id; read by every firm and the case side): PF-15's plan limits. */
 const LATER_CATALOGUES = ["platform_plan_limit", "platform_limit_change"];
 const EXCEPTIONS = [...CATALOGUES, ...LATER_CATALOGUES, ...OWN];
@@ -45,6 +45,28 @@ const FIRM_ID_ELSEWHERE: Record<string, string> = {
   case_party_index: "case side (CS-W4)", case_stage: "case side (CS-W4)", firm_case_counter: "case side: a firm's case numbers (CS-W4)",
   case_client_counter: "case side: a firm's client numbers, by firm_key (CS-W4)",
   case_note: "case side: notes on a case (CS-NT1 part 1); the firm is checked on insert by its trigger; walled with the case side (CS-W4)",
+  // CS-W2 part filings (#3811): the firm column on the nine filings tables, filled from the parent and kept once set; walled with the case side (CS-W4)
+  submission_group: "case side (CS-W2 filings; CS-W4)", filing: "case side (CS-W2 filings; CS-W4)", filing_applicant: "case side (CS-W2 filings; CS-W4)",
+  filing_item: "case side (CS-W2 filings; CS-W4)", assessment: "case side (CS-W2 filings; CS-W4)", assessment_override: "case side (CS-W2 filings; CS-W4)",
+  assessment_review: "case side (CS-W2 filings; CS-W4)", filing_change: "case side (CS-W2 filings; CS-W4)", filing_form_addition: "case side (CS-W2 filings; CS-W4)",
+  // CS-W2 part links (#3823): the firm column on the link tables, filled from the case or the link and kept once set; walled with the case side (CS-W4)
+  person_link: "case side (CS-W2 links; CS-W4)", person_link_session: "case side (CS-W2 links; CS-W4)", demo_message: "case side (CS-W2 links; CS-W4)",
+  // CS-W2 part review (#3831): the firm column on the seven review tables; walled with the case side (CS-W4)
+  review_finding: "case side (CS-W2 review; CS-W4)", filing_review: "case side (CS-W2 review; CS-W4)", readiness_pass: "case side (CS-W2 review; CS-W4)",
+  review_round: "case side (CS-W2 review; CS-W4)", review_round_filing: "case side (CS-W2 review; CS-W4)", review_round_form: "case side (CS-W2 review; CS-W4)",
+  review_check: "case side (CS-W2 review; CS-W4)",
+  // CS-W2 part submission: the firm column on the six submission tables; walled with the case side (CS-W4)
+  sign_step: "case side (CS-W2 submission; CS-W4)", signed_scan: "case side (CS-W2 submission; CS-W4)", filing_record: "case side (CS-W2 submission; CS-W4)",
+  fee_receipt_file: "case side (CS-W2 submission; CS-W4)", filing_person_record: "case side (CS-W2 submission; CS-W4)", filing_record_correction: "case side (CS-W2 submission; CS-W4)",
+  // CS-W2 part cases 3a: the firm column on four case children, filled from the case and required; walled with the case side (CS-W4)
+  case_team_member: "case side (CS-W2 cases; CS-W4)", pack_work_pin: "case side (CS-W2 cases; CS-W4)", case_participant: "case side (CS-W2 cases; CS-W4)",
+  case_task: "case side (CS-W2 cases; CS-W4)",
+  // CS-W2 part cases 3b: the firm column on the party trio (the party's set in code, the others filled from it); CS-W4
+  party: "case side (CS-W2 cases 3b; CS-W4)", party_profile: "case side (CS-W2 cases 3b; CS-W4)", party_relationship: "case side (CS-W2 cases 3b; CS-W4)",
+  // CS-D1 part 1 (R1.64): the firm column on case_document, backfilled from the person's case and required; its files are
+  // read through FilesPort under that firm (documents/store.ts); walled with the case side (CS-W4)
+  case_document: "case side (CS-D1 part 1; CS-W4)",
+  case_at_risk: "case side: a case's at-risk marks (PF-121 part 1); the firm is checked on insert by its trigger; walled with the case side (CS-W4)",
 };
 const elsewhere = (t: string) => Object.hasOwn(FIRM_ID_ELSEWHERE, t);   // never a prototype name (break m1)
 /** The tables with a firm column: firm_id, or the case side's firm_key (break M2). */

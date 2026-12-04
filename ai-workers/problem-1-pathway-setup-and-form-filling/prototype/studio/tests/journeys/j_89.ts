@@ -30,6 +30,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
 import { recorder } from "../runtime/api.ts";
+import launchLib from "../../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
 const NAME = process.argv[2] ?? "j89", PORT = Number(process.argv[3] ?? 4489), DBNAME = `xr_studio_${NAME}`, BASE = `http://localhost:${PORT}`;
@@ -53,7 +54,7 @@ const matches = (seen: Awaited<ReturnType<typeof cards>>, rows: Row[]) => seen.l
 const allowed = (r: Row | undefined) => !r ? [] : [String(r.seats), String(r.trial), ...[r.m, r.y].flatMap((c) => (c === null ? [] : fmt(c, r.cur).match(/\d+/g) ?? []))];
 const strayDigits = (seen: Awaited<ReturnType<typeof cards>>, rows: Row[]) => seen.flatMap((c, i) => (c.text.replace(rows[i]?.name ?? "", "").match(/\d+/g) ?? []).filter((d) => !allowed(rows[i]).includes(d)).map((d) => `${c.code}:${d}`));
 
-const browser = await chromium.launch({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0, ...(process.platform === "darwin" ? { channel: "chrome" } : existsSync("/opt/pw-browsers/chromium") ? { executablePath: "/opt/pw-browsers/chromium" } : {}) });
+const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !process.env.HEADED, slowMo: process.env.HEADED ? 200 : 0 }));
 const errors: string[] = [];
 const before = sql(`select coalesce(json_agg(json_build_object('code', code, 'name', name, 'trial', trial_days, 'active', active, 'm', monthly_price_cents, 'y', yearly_price_cents))::text, '[]') from platform_plan`);
 const restore = () => { for (const r of JSON.parse(before) as { code: string; name: string; trial: number; active: boolean; m: number | null; y: number | null }[]) sql(`update platform_plan set name = '${r.name.replace(/'/g, "''")}', trial_days = ${r.trial}, active = ${r.active}, monthly_price_cents = ${r.m ?? "null"}, yearly_price_cents = ${r.y ?? "null"} where code = '${r.code}'`); };

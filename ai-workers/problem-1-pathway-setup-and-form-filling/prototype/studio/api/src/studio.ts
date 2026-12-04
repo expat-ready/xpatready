@@ -19,6 +19,7 @@ import { nameKey, namedDocumentType, waitingDocumentType } from "./document-type
 import { checkCondition, diff, ordinal, validate, isDemoSnapshot, sampleContentProblems, withdrawnFieldLines, withoutWithdrawnKeys } from "../../engine/validate.ts";
 import { ACTORS, actorWordOf, Audit, Db, fail, isDemoWorkspace, need, revise, RUNTIME_ACTORS, strip, Workspace, WORKSPACE_KEY, type Actor } from "./core.ts";
 import { itemsOf, mergeItems, publishLibraryChanges, unapprovedWhy, unapprovedOf } from "./library-changes.ts";
+import { gridsUnchanged } from "./library-score-grids.ts"; // AS-1g (round 3 review I-1)
 import { recordAction, snapshotLines } from "./form-uses.ts";
 import { acceptsOf } from "../../engine/channels.ts";
 import { cleanLabel, normalizeLabel, problemFromZod, problemWords } from "../../contracts/programs.ts";
@@ -41,6 +42,7 @@ import { isIdentityName } from "../../engine/identity-documents.ts";
 import { firmMayRead } from "./case-feed.ts";
 import { placementRefusal } from "../../engine/field-scope.ts"; // C3.16: a field asked once for the household or employer stays single and unconditioned
 import { fillTrialsOf, releaseFillTrials } from "./fill-trials.ts"; // BK-11: each form's fill trial in the release
+import { firmIdByKey } from "./firms.ts"; // CS-W1 part 2b: the activity feed finds a firm's cases by its platform id
 /** G2 (C5.5, BR-8; shared with G1 BR-8): a refusal carries every blocking problem in `errors[]`, each in words; `detail`
  *  (and `message`, read by older callers) keeps the sentence the screens and checks already show. */
 /** G2 BR-9: the keys a release rests on, frozen in its summary (only when the gate judged it). */
@@ -1121,6 +1123,7 @@ export class Studio {
     if (blocking.length) refuse(`Release refused: ${blocking.length} problem${blocking.length > 1 ? "s" : ""} (${problemWords(blocking[0])})`, blocking, HttpStatus.CONFLICT);
     const changes = sub.changeSummary as any[];
     const release = await this.db.$transaction(async (tx) => {
+      await gridsUnchanged(tx, [snapshot], c.label); // AS-1g (round 3 review I-1): no grid withdrawn or replaced since the snapshot
       if (!(await keysUnchanged(tx, id, keyGate.keys))) staleKeys(c.label); // G2 BR-6 (challenge m8)
       const pack = await this.newPackVersion(tx, c.workspaceId, authors, actor.id, { rows: 1, via: "combination review" });
       const out = await this.publishRow(tx, c, snapshot, sha256, { packVersionId: pack.id, authors, submitter: sub.submittedBy, approver: actor.id, summary: { changes: changes.length, sme_signed: changes.filter((x) => x.needs_sme).length, counts: this.counts(snapshot), ...keyEvidence(keyGate) } });
@@ -1185,6 +1188,7 @@ export class Studio {
       throw new HttpException({ type: "https://expatready.local/problems/self-approval", title: "A different person must release", status: 403, detail: `You made changes in this draft (${mine.slice(0, 3).join(", ")}${mine.length > 3 ? ` and ${mine.length - 3} more` : ""}), so a different person releases it (BR-14).` }, HttpStatus.FORBIDDEN);
     }
     const out = await this.db.$transaction(async (tx) => {
+      await gridsUnchanged(tx, prepared.map((p) => p.snapshot), prepared.map((p) => p.c.label).join(", ")); // AS-1g (round 3 review I-1)
       const pack = await this.newPackVersion(tx, workspaceId, authors, actor.id, { rows: prepared.length, via: "shared draft" });
       const rows = [];
       for (const p of prepared) {
@@ -1257,11 +1261,13 @@ export class Studio {
    *  checklist lines, eligibility checks) are left out, and a line of an entity on neither list is read by no firm's
    *  staff (case-feed.ts). Configuration people read every line, as before. */
   async activity(limit = 200, firmKey: string | null = null) {
+    // CS-W1 part 2b: the firm's cases are found by its platform id (none for a key with no platform firm: no case).
+    const firmId = firmKey === null ? null : (await firmIdByKey(this.db, firmKey)) ?? "00000000-0000-0000-0000-000000000000";
     const workspaceId = await this.ws.id();
-    const rows = await this.db.auditEvent.findMany({ where: { workspaceId }, orderBy: { at: "desc" }, take: firmKey ? limit * 5 : limit });
+    const rows = await this.db.auditEvent.findMany({ where: { workspaceId }, orderBy: { at: "desc" }, take: firmId ? limit * 5 : limit });
     let kept = rows;
-    if (firmKey) {
-      const own = new Set((await this.db.case.findMany({ where: { workspaceId, firmKey }, select: { id: true } })).map((c) => c.id.slice(0, 8)));
+    if (firmId) {
+      const own = new Set((await this.db.case.findMany({ where: { workspaceId, firmId }, select: { id: true } })).map((c) => c.id.slice(0, 8)));
       kept = rows.filter((e) => firmMayRead(e, own)).slice(0, limit);   // case-feed.ts: any line naming a case is a case line
     }
     // C8.2 (breaker M1 on #553): government identifiers never travel in the feed; the audit row keeps them (AG-7-95).
