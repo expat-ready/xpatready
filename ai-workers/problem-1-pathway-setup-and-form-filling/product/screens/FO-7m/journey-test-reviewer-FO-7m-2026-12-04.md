@@ -65,3 +65,25 @@ Persona: the firm's Representative, who holds `agent/payment:record`. Goal: "the
 * An intended user's own walk (D17 and D20 stay with the founder).
 * `JOURNEY_STRICT=1` LCP and CLS.
 * Two runs of a committed browser suite: none exists (review I3).
+
+## Round 2 (head `b06da43408de27b2f96fff42a3e52370151369b4`, diff only): 9 / 10, no 0, pass
+I used the same persona and goal, ran on :4471 (never :4400), and stopped nothing. A scratch probe drove headless Chrome by clicks and keys; it is not committed. I also ran the builder's browser suite on my own isolated copy at :4475, where it passed 13/13. That copy is now stopped.
+
+1. **Journey 6, a large figure (failed in round 1): held.**
+   * Typing 25,000,000.00 shows "That amount is too large: at most 20,000,000.00." on the field, before any call.
+   * The API answers 2,000,000,001 with a 422 naming `bankBalanceMinor`.
+   * A difference the column cannot hold answers 422 TOO_LARGE in words (suite).
+   * There is no 500.
+2. **Who saved: held.** The history's "Saved by" shows "Representative (Sample)", and the CSV carries `saved_by_name`. The day in that cell reads "Dec 4, 2026", in a different style from the rest of the row (review-2 N1).
+3. **Stale figures (break M2): held.** Save is refused in words in the page's notice, the note field opens and the figures reload (browser suite B3).
+4. **Keyboard: held.**
+   * ArrowRight on CAD selects and focuses USD, and ArrowRight again wraps back to CAD.
+   * Only the selected tab is a Tab stop.
+5. **Dates: held.**
+   * The date field's latest choice is yesterday (3 Dec).
+   * Choosing today shows "Choose a day before today: the check counts a day that has ended."
+   * The API refuses today's parts and today's save with the same words.
+6. **Null note: held.** The note field gets a 422 naming the hidden character.
+7. **Sizes and axe: held.** axe finds 0 serious or critical issues at 1440 px, and there is no sideways scroll at 375 px.
+
+Why not 10: the two date styles in one history row, and the screen's "today" still comes from the browser rather than the firm's zone (m4, left to the tech lead). I saved two insert-only rows on :4471 (note "j2 big").
