@@ -32,7 +32,7 @@ const plain = (row: Record<string, unknown>): ExportItem =>
 
 export const messagesExporter: PersonExporter<Tx> = {
   module: "platform.messages",
-  declares: ["consents", "consent-withdrawals", "messages", "emails", "address-links", "suppressions"],
+  declares: ["consents", "consent-withdrawals", "messages", "emails", "address-links", "suppressions", "unfiled-emails", "unfiled-emails-not-included"],
   async sections(tx: Tx, s: ExportSubject) {
     const subject = { subjectKind: "FO_PERSON" as const, subjectId: { in: s.records } };
     const consents = await tx.msgConsent.findMany({ where: firmScope(s.firmId, subject), orderBy: [{ givenAt: "asc" }, { id: "asc" }],
@@ -44,7 +44,7 @@ export const messagesExporter: PersonExporter<Tx> = {
 
     // Which mail is this person's: PF-21m's one rule (messages/person-mail.ts), the same the eraser counts with. Of what is
     // filed to a shared company prospect, only an email carrying one of the person's own addresses, or a link of one.
-    const { ownTo, shared, emails: emailsOf, phones: phonesOf, ownLinks } = await personMailScope(tx, s.firmId, s.records);
+    const { ownTo, shared, emails: emailsOf, phones: phonesOf, ownLinks, soleEmails } = await personMailScope(tx, s.firmId, s.records);
     const mine = { in: emailsOf };
     const emails = await tx.msgEmail.findMany({ where: firmScope(s.firmId, { OR: [{ filedId: { in: ownTo } },
       ...(shared.length && emailsOf.length ? [{ filedId: { in: shared }, OR: [{ fromAddress: mine }, { toAddresses: { hasSome: emailsOf } }, { ccAddresses: { hasSome: emailsOf } }] }] : [])] }),
@@ -56,6 +56,18 @@ export const messagesExporter: PersonExporter<Tx> = {
       where: firmScope(s.firmId, { OR: [{ channel: "EMAIL" as const, address: { in: emailsOf } }, { channel: "WHATSAPP" as const, address: { in: phonesOf } }] }),
       orderBy: [{ createdAt: "asc" }, { id: "asc" }] }) : [];
 
+    // PF-26u (AG-2-93 rules 4, 5, 9; AG-10-12; AG-10-69 rule 4): an email no rule filed that carries one of the person's own
+    // addresses (from, to or cc), with its mailbox address and its Unmatched entry. Left out, and only counted in the note:
+    // (a) one that carries only addresses the firm also holds for someone else (person-mail.ts `sharedEmails`), and
+    // (c) one held in a staff member's own mailbox (unfiled personal mail is never shown to a colleague; the founder's
+    // question against AG-2-93's "everything the firm holds"). (b) An Unmatched suggestion alone never brings one in.
+    const carries = (addrs: string[]) => [{ fromAddress: { in: addrs } }, { toAddresses: { hasSome: addrs } }, { ccAddresses: { hasSome: addrs } }];
+    const unfiled = emailsOf.length ? await tx.msgEmail.findMany({ where: firmScope(s.firmId, { filedId: null, OR: carries(emailsOf) }), orderBy: [{ sentAt: "asc" }, { id: "asc" }],
+      include: { mailbox: { select: { address: true, ownerStaffId: true } }, unmatched: { select: { state: true, suggestions: true, createdAt: true, resolvedAt: true } } } }) : [];
+    const sole = new Set(soleEmails);
+    const isOwn = (e: { fromAddress: string; toAddresses: string[]; ccAddresses: string[] }) => [e.fromAddress, ...e.toAddresses, ...e.ccAddresses].some((a) => sole.has(a));
+    const unfiledIn = unfiled.filter((e) => e.mailbox.ownerStaffId === null && isOwn(e)), leftOut = unfiled.length - unfiledIn.length;
+
     return [
       { name: "consents", title: "Consent records", items: consents.map(({ wording, ...c }) => ({ ...plain(c), wording: wording ? plain(wording) : null })) },
       { name: "consent-withdrawals", title: "Consent withdrawals", items: withdrawals.map(plain) },
@@ -64,6 +76,11 @@ export const messagesExporter: PersonExporter<Tx> = {
       { name: "emails", title: "Emails filed to this person", items: emails.map(({ mailbox, ...e }) => ({ ...plain(e), mailboxAddress: mailbox.address })) },
       { name: "address-links", title: "Addresses linked to this person", items: links.map(plain) },
       { name: "suppressions", title: "Addresses that get no more messages", items: suppressions.map(plain) },
+      { name: "unfiled-emails", title: "Emails not yet filed that carry your address", items: unfiledIn.map(({ mailbox, unmatched, ...e }) => ({ ...plain(e),
+        mailboxAddress: mailbox.address, unmatched: unmatched ? plain(unmatched as Record<string, unknown>) : null })) },
+      // The count only: never an address, a mailbox or another record named.
+      { name: "unfiled-emails-not-included", title: "Emails not yet filed that were left out", items: leftOut ? [{ count: leftOut,
+        note: `${leftOut} unfiled email${leftOut === 1 ? "" : "s"} carry an address another record also uses, or are held in a staff member's own mailbox; they are not included` }] : [] },
     ];
   },
 };

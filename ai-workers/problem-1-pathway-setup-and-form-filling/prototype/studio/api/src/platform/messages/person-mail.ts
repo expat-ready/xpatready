@@ -8,14 +8,20 @@
 //   (break round 1 B1 on #4565): never because of who is primary contact today;
 // * `emails`: their own addresses: the email on their records (lower case) and every address linked to their own ids;
 //   `phones`: the phone on their records (E.164);
-// * `ownLinks`: the address links filed to their own ids (the export carries them as rows).
+// * `ownLinks`: the address links filed to their own ids (the export carries them as rows);
+// * PF-26u, limit (a): `sharedEmails`, those of their own addresses the firm also holds for someone else: as the email of a
+//   person record outside their lineage, or as an address link to a record that is not their own (not their records,
+//   leads or own prospects; a shared company prospect is not their own). A spouse's same home address or a role address
+//   such as hr@ is one. `soleEmails`, the rest. Unfiled mail is matched on `soleEmails` only by the export, and on every
+//   own address by the eraser (the export leaves out what may be someone else's; the erasure never claims done while
+//   what may be the person's is held).
 // Every read is by the person's own ids, in the caller's firm (firmScope); a family member is a person of their own and is
 // never swept in. Read-only. Legal reading Unconfirmed: no counsel.
 import type { MsgAddressLink, Prisma } from "@prisma/client";
 import { firmScope } from "../firm-scope.ts";
 
 type Tx = Prisma.TransactionClient;
-export type PersonMailScope = { ownTo: string[]; shared: string[]; emails: string[]; phones: string[]; ownLinks: MsgAddressLink[] };
+export type PersonMailScope = { ownTo: string[]; shared: string[]; emails: string[]; phones: string[]; ownLinks: MsgAddressLink[]; soleEmails: string[]; sharedEmails: string[] };
 
 export async function personMailScope(tx: Tx, firmId: string, records: readonly string[]): Promise<PersonMailScope> {
   const ids = { in: [...records] };
@@ -29,5 +35,12 @@ export async function personMailScope(tx: Tx, firmId: string, records: readonly 
   const companies = (await tx.foCompanyContact.findMany({ where: firmScope(firmId, { personId: ids }), select: { companyId: true } })).map((c) => c.companyId);
   const shared = (await tx.foProspect.findMany({ where: firmScope(firmId, { type: "CORPORATE" as const, OR: [{ primaryContactPersonId: ids }, { subjectCompanyId: { in: companies } }] }),
     select: { id: true } })).map((p) => p.id);
-  return { ownTo, shared, emails, phones, ownLinks };
+  // Limit (a): held for someone else too. Compared lower case (an address is matched lower case everywhere here).
+  const elsewhere = emails.length ? await tx.$queryRawUnsafe<{ a: string }[]>(
+    `SELECT DISTINCT lower(email) AS a FROM fo_person WHERE firm_id = $1::uuid AND NOT (id = ANY($2::uuid[])) AND lower(email) = ANY($3::text[])
+     UNION SELECT DISTINCT lower(address) AS a FROM msg_address_link WHERE firm_id = $1::uuid AND NOT (record_id = ANY($4::uuid[])) AND lower(address) = ANY($3::text[])`,
+    firmId, `{${records.join(",")}}`, emails.map((e) => e.toLowerCase()), `{${ownTo.join(",")}}`) : [];
+  const taken = new Set(elsewhere.map((r) => r.a));
+  const sharedEmails = emails.filter((e) => taken.has(e.toLowerCase())), soleEmails = emails.filter((e) => !taken.has(e.toLowerCase()));
+  return { ownTo, shared, emails, phones, ownLinks, soleEmails, sharedEmails };
 }

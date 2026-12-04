@@ -481,6 +481,34 @@ try {
   ok("PF-21m pass (one rule): the export's messages section and the eraser both call personMailScope, and the export keeps no copy of the rule",
     /personMailScope\(tx, s\.firmId, s\.records\)/.test(src("platform/person-export/messages.ts")) && /personMailScope\(tx, order\.firmId/.test(src("front-office/erase/eraser.ts"))
       && !/foCompanyContact|foLead\.findMany/.test(src("platform/person-export/messages.ts")));
+
+  // ------------------------------------------------------------------------------------------------ PF-26u: unfiled mail carrying the person's address
+  // The eraser counts every unfiled email from, to or cc any of the person's own addresses, the shared-address and the
+  // personal-mailbox ones included (the export leaves those out; the erasure never claims done while they are held).
+  const MBP = one(`insert into msg_mailbox (id, firm_id, owner_staff_id, provider, address, connected_by, updated_at) values (gen_random_uuid(), '${A}', '${hostId}', 'GOOGLE', 'staff.pf26u@firm.example', 'seed:pf26u', now()) returning id`);
+  const UO = seed(A, "uo.pf26u@example.com", false);
+  mail(A, null, "info.pf21m@firm.example", ["someone.pf26u@example.com"], ["uo.pf26u@example.com"]);
+  const uoRun = await eraseNew(UO.p);
+  ok("PF-26u pass (eraser): an unfiled email cc'ing the person's own address is counted in filed mail (KEPT, HELD / partial)", filedMail(uoRun, 1), uoRun);
+  const US = seed(A, "home.pf26u@example.com", false);
+  seed(A, "home.pf26u@example.com", false);   // a spouse's record with the same address
+  mail(A, null, "home.pf26u@example.com");
+  const usRun = await eraseNew(US.p);
+  ok("PF-26u pass (eraser): an unfiled email from an address a spouse's record also holds is counted (KEPT filed mail 1)", filedMail(usRun, 1), usRun);
+  const UP = seed(A, "up.pf26u@example.com", false);
+  one(`insert into msg_email (id, firm_id, mailbox_id, direction, provider_message_id, thread_key, from_address, to_addresses, subject, sent_at)
+    values (gen_random_uuid(), '${A}', '${MBP}', 'INBOUND', 'pf26u-personal', 'pf26u-personal', 'up.pf26u@example.com', array['staff.pf26u@firm.example'], 'Sample personal', now()) returning id`);
+  const upRun = await eraseNew(UP.p);
+  ok("PF-26u pass (eraser): an unfiled email from the person's address in a staff member's own mailbox is counted (KEPT filed mail 1)", filedMail(upRun, 1), upRun);
+  const UN = seed(A, "un.pf26u@example.com", false);
+  mail(A, null, "stranger.pf26u@example.com", ["info.pf21m@firm.example"], ["someone.pf26u@example.com"]);
+  const unRun = await eraseNew(UN.p);
+  ok("PF-26u fail (eraser): an unfiled email carrying none of the person's addresses, with no suggestion of them, is not counted: ERASED", unRun.outcome === "ERASED", unRun);
+  const UM = seed(A, "um.pf26u@example.com", false);
+  const umMail = mail(A, null, "um.pf26u@example.com");
+  sql(`insert into msg_unmatched (id, firm_id, email_id, suggestions) values (gen_random_uuid(), '${A}', '${umMail}', jsonb_build_array(jsonb_build_object('kind', 'fo-person', 'id', '${UM.p}')))`);
+  const umRun = await eraseNew(UM.p);
+  ok("PF-26u pass (eraser): an unfiled email from the person's address that also has an Unmatched row suggesting them is counted once (filed mail 1, never 2)", filedMail(umRun, 1), umRun);
 } catch (e) {
   ok("PF-21d 2b: the check ran to the end", false, String((e as { stderr?: unknown }).stderr ?? e).slice(0, 800));
 } finally {

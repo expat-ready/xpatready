@@ -392,6 +392,10 @@ try {
     const pr = sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, currency, created_by, updated_at)
       values ('${firm}', '${l}', 'INDIVIDUAL', (select id from fo_stage where firm_id = '${firm}' and pipeline = 'INDIVIDUAL' and kind = 'ACTIVE' order by sort_order limit 1), '${p}', '${p}', 'CAD', 'seed:pf26', now()) returning id`).split("\n")[0];
     email("fo-person", p, 1); email("fo-lead", l, 2); email("prospect", pr, 3);
+    // PF-26u: one unfiled email from the record's own address, with its Unmatched entry (the exporter's rules hold for the
+    // new section too: the family member's and firm B's never come in).
+    const loose = sql(`insert into msg_email (id, firm_id, mailbox_id, direction, provider_message_id, thread_key, from_address, to_addresses, subject, sent_at) values (gen_random_uuid(), '${firm}', '${mailbox}', 'INBOUND', '${m}-unfiled', '${m}-unfiled', '${addr}', array['info@pf26-firm.example'], '${m} unfiled', now()) returning id`).split("\n")[0];
+    sql(`insert into msg_unmatched (id, firm_id, email_id, suggestions) values (gen_random_uuid(), '${firm}', '${loose}', jsonb_build_array(jsonb_build_object('kind', 'fo-person', 'id', '${p}')))`);
     const link = (kind: string, id: string, n: number) => sql(`insert into msg_address_link (id, firm_id, address, record_kind, record_id, created_by) values (gen_random_uuid(), '${firm}', '${m}.alt${n}@client.example', '${kind}', '${id}', 'seed:pf26')`);
     link("fo-person", p, 1); link("lead", l, 2); link("fo-prospect", pr, 3);
     // Merge batch #4790, shard (10): a random one of 10,000 numbers met an earlier seed's in the same firm (the WhatsApp
@@ -443,10 +447,89 @@ try {
     const dup = sql(`select count(phone_e164) - count(distinct phone_e164) from fo_person where firm_id = '${FIRM_A}' and phone_e164 is not null`), n = sql(`select count(*) from msg_suppression where channel = 'WHATSAPP' and created_by = 'seed:pf26'`);
     ok("PF-26 seed (merge batch #4790, shard (10)): every person the messages cases seeded has a phone of their own, so each WhatsApp suppression is made, never refused as a duplicate", dup === "0" && Number(n) === seededPhones && seededPhones >= 6, { dup, suppressions: n, seededPhones });
   }
-  ok("PF-26 pass (part 3b-1, AG-2-93 rules 3-4): each messages section holds the person's and the merged record's rows (consents, withdrawals, messages, an email and an address link filed to each of the record, its lead and its prospect, whatever the kind word; suppressions on their email and their WhatsApp number; on a shared company prospect only the mail from, to or copying their own address (a linked one included) and the link of their own address, whoever is primary contact; the suppression on a linked address), never the family member's, never a STAFF-subject row with the same id",
-    msgSeen === JSON.stringify([["consents", 2], ["consent-withdrawals", 2], ["messages", 2], ["emails", 10], ["address-links", 7], ["suppressions", 6]]), msgSeen);
+  ok("PF-26 pass (part 3b-1, AG-2-93 rules 3-4): each messages section holds the person's and the merged record's rows (consents, withdrawals, messages, an email and an address link filed to each of the record, its lead and its prospect, whatever the kind word; suppressions on their email and their WhatsApp number; on a shared company prospect only the mail from, to or copying their own address (a linked one included) and the link of their own address, whoever is primary contact; the suppression on a linked address; PF-26u: the merged record's unfiled email in, the person's own left out and counted, as their address is also linked to the shared company prospect, limit (a)), never the family member's, never a STAFF-subject row with the same id",
+    msgSeen === JSON.stringify([["consents", 2], ["consent-withdrawals", 2], ["messages", 2], ["emails", 10], ["address-links", 7], ["suppressions", 6], ["unfiled-emails", 1], ["unfiled-emails-not-included", 1]]), msgSeen);
   ok("PF-26 pass (part 3b-1, AG-2-83 rule 3 evidence; AG-2-93 rule 5): each consent carries the words the person agreed to; each message its delivery events",
     JSON.stringify(msgWording) === JSON.stringify({ wording: ["You may send me news by email (Sample wording)", "You may send me news by email (Sample wording)"], events: ["DELIVERED", "DELIVERED"] }), msgWording);
+
+  // ------------------------------------------------------------------- PF-26u: unfiled mail that carries the person's own address
+  // AG-2-93 rules 4, 5, 9; SA-11-40 rule 1; AG-10-12; AG-10-69 rule 4. Each line a pass and a fail, read through the exporter
+  // in firm A's scope (the walled app), seeded as the owner.
+  {
+    const { mailbox } = msgFirm(FIRM_A), mailboxB = msgFirm(FIRM_B).mailbox;
+    const personal = sql(`insert into msg_mailbox (id, firm_id, owner_staff_id, provider, address, connected_by, updated_at) values (gen_random_uuid(), '${FIRM_A}', '${T}', 'GOOGLE', 'staff.pf26u@pf26-firm.example', 'seed:pf26u', now()) returning id`).split("\n")[0];
+    let u = 0;
+    const unfiled = (firm: string, box: string, from: string, to: string[] = ["info@pf26-firm.example"], cc: string[] = []) => sql(`insert into msg_email (id, firm_id, mailbox_id, direction, provider_message_id, thread_key, from_address, to_addresses, cc_addresses, subject, sent_at)
+      values (gen_random_uuid(), '${firm}', '${box}', 'INBOUND', 'pf26u-${++u}', 'pf26u-${u}', '${from}', array[${to.map((t) => `'${t}'`).join(",")}]::text[], array[${cc.map((t) => `'${t}'`).join(",")}]::text[], 'pf26u mail ${u}', now()) returning id`).split("\n")[0];
+    const suggest = (email: string, id: string) => sql(`insert into msg_unmatched (id, firm_id, email_id, suggestions) values (gen_random_uuid(), '${FIRM_A}', '${email}', jsonb_build_array(jsonb_build_object('kind', 'fo-person', 'id', '${id}')))`);
+    const withEmail = (firm: string, given: string, email: string) => { const id = person(firm, given); sql(`update fo_person set email = '${email}' where id = '${id}'`); return id; };
+    const me = withEmail(FIRM_A, "Unf", "u.pf26u@client.example"), old = withEmail(FIRM_A, "UnfOld", "u.old.pf26u@client.example"), fam = withEmail(FIRM_A, "UnfFam", "u.fam.pf26u@client.example");
+    withEmail(FIRM_B, "UnfThere", "u.pf26u@client.example");
+    sql(`update fo_person set merged_into_id = '${me}', merged_at = now() where id = '${old}'`);
+    const myLead = lead(FIRM_A, me, null), otherP = person(FIRM_A, "UnfOther"), otherLead = lead(FIRM_A, otherP, null);
+    sql(`update fo_lead set state = 'ENGAGED', engaged_at = now(), engaged_by = 'seed:pf26u' where id = '${otherLead}'`);
+    const otherPros = sql(`insert into fo_prospect (firm_id, lead_id, type, stage_id, subject_person_id, primary_contact_person_id, currency, created_by, updated_at)
+      values ('${FIRM_A}', '${otherLead}', 'INDIVIDUAL', (select id from fo_stage where firm_id = '${FIRM_A}' and pipeline = 'INDIVIDUAL' and kind = 'ACTIVE' order by sort_order limit 1), '${otherP}', '${otherP}', 'CAD', 'seed:pf26u', now()) returning id`).split("\n")[0];
+    sql(`insert into msg_address_link (id, firm_id, address, record_kind, record_id, created_by) values (gen_random_uuid(), '${FIRM_A}', 'u.lead.pf26u@client.example', 'fo-lead', '${myLead}', 'seed:pf26u'), (gen_random_uuid(), '${FIRM_A}', 'u.otherpros.pf26u@client.example', 'fo-prospect', '${otherPros}', 'seed:pf26u')`);
+    const e = {
+      own: unfiled(FIRM_A, mailbox, "u.pf26u@client.example"), fam: unfiled(FIRM_A, mailbox, "u.fam.pf26u@client.example"),
+      to: unfiled(FIRM_A, mailbox, "info@pf26-firm.example", ["u.pf26u@client.example"]), cc: unfiled(FIRM_A, mailbox, "info@pf26-firm.example", ["someone.pf26u@client.example"], ["u.pf26u@client.example"]),
+      others: unfiled(FIRM_A, mailbox, "info@pf26-firm.example", ["someone.pf26u@client.example"], ["u.fam.pf26u@client.example"]),
+      linked: unfiled(FIRM_A, mailbox, "u.lead.pf26u@client.example"), otherLinked: unfiled(FIRM_A, mailbox, "u.otherpros.pf26u@client.example"),
+      merged: unfiled(FIRM_A, mailbox, "u.old.pf26u@client.example"), suggested: unfiled(FIRM_A, mailbox, "stranger.pf26u@client.example"),
+      personal: unfiled(FIRM_A, personal, "u.pf26u@client.example"), firmB: unfiled(FIRM_B, mailboxB, "u.pf26u@client.example"),
+    };
+    suggest(e.own, me); suggest(e.suggested, me);
+    const read = async (personId: string, records: string[]) => {
+      const out = await withFirm(FIRM_A, () => (db as any).$transaction((tx: never) => messagesExporter.sections(tx, { firmId: FIRM_A, personId, records })));
+      const of = (name: string) => out.find((x: any) => x.name === name)?.items as any[] | undefined;
+      return { all: out, ids: (of("unfiled-emails") ?? []).map((i) => i.id as string), items: of("unfiled-emails"), note: of("unfiled-emails-not-included") };
+    };
+    const mine = await read(me, [me, old]);
+    const has = (id: string) => mine.ids.includes(id);
+    const ownItem = mine.items?.find((i) => i.id === e.own);
+    ok("PF-26u pass (own address): an unfiled email in the firm mailbox from the person's recorded address is in unfiled-emails, with every stored column, its mailbox address and its Unmatched entry",
+      has(e.own) && ownItem?.mailboxAddress === "info@pf26-firm.example" && ownItem?.unmatched?.state === "OPEN" && JSON.stringify(ownItem?.unmatched?.suggestions).includes(me) && "providerMessageId" in ownItem && "subject" in ownItem, ownItem);
+    ok("PF-26u fail (own address): one from a family member's address is not in", !has(e.fam));
+    ok("PF-26u pass (to and cc): an unfiled email sent to the person, and one cc'ing them, are in", has(e.to) && has(e.cc));
+    ok("PF-26u fail (to and cc): one to and cc others only is not in", !has(e.others));
+    ok("PF-26u pass (linked address): an unfiled email from an address linked to the person's lead is in", has(e.linked));
+    ok("PF-26u fail (linked address): one from an address linked to another person's prospect is not in", !has(e.otherLinked));
+    ok("PF-26u pass (merged): an unfiled email from a merged record's address is in", has(e.merged));
+    ok("PF-26u fail (firm): firm B's unfiled email from the same address is never in firm A's package", !has(e.firmB));
+    ok("PF-26u fail (suggestion only, b): an Unmatched row suggesting the person, on an email with none of their addresses, is not in", !has(e.suggested));
+    ok("PF-26u fail (personal mailbox, c): an unfiled email from the person's address in a staff member's own mailbox is not in, and is counted in the note line (1, no address named)",
+      !has(e.personal) && mine.note?.length === 1 && mine.note[0].count === 1 && !JSON.stringify(mine.note).includes("@"), mine.note);
+    ok("PF-26u pass (exactly these): unfiled-emails holds the own, to, cc, linked and merged emails and nothing else", mine.ids.length === 5 && [e.own, e.to, e.cc, e.linked, e.merged].every(has), mine.ids);
+    // (c)'s fail: the same email (same from, to, subject words) in the firm mailbox is in (a mailbox's owner never changes,
+    // so the twin is a second row).
+    const twin = unfiled(FIRM_A, mailbox, "u.pf26u@client.example"), withTwin = await read(me, [me, old]);
+    ok("PF-26u pass (personal mailbox, c): the same email in the firm mailbox is in, while the personal one stays out and counted", withTwin.ids.includes(twin) && !withTwin.ids.includes(e.personal) && withTwin.note?.[0]?.count === 1, withTwin.note);
+
+    // (a) shared address: on a spouse's record too; the email is in neither package, each note says 1 with no address named.
+    const me2 = withEmail(FIRM_A, "UnfHome", "home.pf26u@client.example"), spouse = withEmail(FIRM_A, "UnfSpouse", "home.pf26u@client.example");
+    const home = unfiled(FIRM_A, mailbox, "home.pf26u@client.example");
+    const [p1, p2] = [await read(me2, [me2]), await read(spouse, [spouse])];
+    ok("PF-26u fail (shared address, a): the person's address is also on a spouse's record: the unfiled email from it is in neither package",
+      !p1.ids.includes(home) && !p2.ids.includes(home), { p1: p1.ids, p2: p2.ids });
+    ok("PF-26u pass (shared address, a): each package's note line says 1, with no address and no other record named",
+      [p1, p2].every((x) => x.note?.length === 1 && x.note[0].count === 1 && !JSON.stringify(x.note).includes("@") && !JSON.stringify(x.note).includes(me2) && !JSON.stringify(x.note).includes(spouse)), [p1.note, p2.note]);
+    // A role address linked to another person's record is shared too.
+    const me4 = withEmail(FIRM_A, "UnfRole", "hr.pf26u@client.example");
+    sql(`insert into msg_address_link (id, firm_id, address, record_kind, record_id, created_by) values (gen_random_uuid(), '${FIRM_A}', 'hr.pf26u@client.example', 'fo-person', '${otherP}', 'seed:pf26u')`);
+    const hr = unfiled(FIRM_A, mailbox, "hr.pf26u@client.example"), p4 = await read(me4, [me4]);
+    ok("PF-26u fail (shared address, a): an address also linked to another person's record (a role address) brings no unfiled email in; the note says 1", !p4.ids.includes(hr) && p4.note?.[0]?.count === 1, p4);
+    // Lineage is not sharing: an address held by the person and a record merged into them.
+    const me3 = withEmail(FIRM_A, "UnfLine", "line.pf26u@client.example"), old3 = withEmail(FIRM_A, "UnfLineOld", "line.pf26u@client.example");
+    sql(`update fo_person set merged_into_id = '${me3}', merged_at = now() where id = '${old3}'`);
+    const line = unfiled(FIRM_A, mailbox, "line.pf26u@client.example"), p3 = await read(me3, [me3, old3]);
+    ok("PF-26u pass (shared address, a): an address held on a record merged into the person is not shared (lineage): its email is in, the note empty", p3.ids.includes(line) && p3.note?.length === 0, p3);
+
+    // Rule 4: a person with no unfiled mail gets the two sections, empty, still declared.
+    const none = withEmail(FIRM_A, "UnfNone", "none.pf26u@client.example"), p5 = await read(none, [none]);
+    ok("PF-26u pass (rule 4): a person with no unfiled mail gets an empty unfiled-emails section and an empty note section, both declared",
+      p5.items?.length === 0 && p5.note?.length === 0 && messagesExporter.declares.includes("unfiled-emails") && messagesExporter.declares.includes("unfiled-emails-not-included"), p5.all.map((x: any) => x.name));
+  }
 } finally {
   await app?.close();
   try { execFileSync(join(BIN, "dropdb"), [...PG, "--if-exists", "--force", DB]); } catch { /* left for the sweep */ }

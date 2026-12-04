@@ -103,10 +103,16 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   // prospects they share; $4 their own addresses): every email and address link filed to an own id; on a shared company
   // prospect only an email from, to or cc one of their addresses and the links of those addresses (B1: another contact's
   // mail never holds this erasure); every unmatched row whose suggestions name an own id (a lead or prospect too).
+  // PF-26u: every unfiled email from, to or cc any of their own addresses, a shared one and one in a staff member's own
+  // mailbox included (the export leaves those out; the erasure never claims done while they are held), each counted once
+  // (an unmatched row of an email already counted by address is not counted again).
   [MAIL_CLASS, `SELECT (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND (filed_id = ANY($2::uuid[])
          OR (filed_id = ANY($3::uuid[]) AND (from_address = ANY($4::text[]) OR to_addresses && $4::text[] OR cc_addresses && $4::text[]))))
      + (SELECT count(*) FROM msg_address_link WHERE firm_id = $1::uuid AND (record_id = ANY($2::uuid[]) OR (record_id = ANY($3::uuid[]) AND address = ANY($4::text[]))))
-     + (SELECT count(*) FROM msg_unmatched u WHERE u.firm_id = $1::uuid AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS own(id) WHERE strpos(u.suggestions::text, own.id::text) > 0)) AS n`],
+     + (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND filed_id IS NULL AND (from_address = ANY($4::text[]) OR to_addresses && $4::text[] OR cc_addresses && $4::text[]))
+     + (SELECT count(*) FROM msg_unmatched u JOIN msg_email e ON e.firm_id = u.firm_id AND e.id = u.email_id WHERE u.firm_id = $1::uuid
+          AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS own(id) WHERE strpos(u.suggestions::text, own.id::text) > 0)
+          AND NOT (e.filed_id IS NULL AND (e.from_address = ANY($4::text[]) OR e.to_addresses && $4::text[] OR e.cc_addresses && $4::text[]))) AS n`],
   // FO-15a: the person's assessment answers and frozen assessments (nothing writes them yet; their clearing is a later row).
   ["assessment_not_yet_erasable", `SELECT (SELECT count(*) FROM fo_assessment_fact WHERE firm_id = $1::uuid AND person_id = $2::uuid)
      + (SELECT count(*) FROM fo_assessment WHERE firm_id = $1::uuid AND person_id = $2::uuid) AS n`],
