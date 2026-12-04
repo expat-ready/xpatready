@@ -307,3 +307,34 @@ timeout, the timer effect re-arms only when the answer `a` changes, and the "Che
 ### What else held
 * Nothing in the new code shows the reason or who to firms. The probe's own 503 reading (`maintenanceOf`) is the same
   rule the observer uses.
+
+## Part 2, round 3
+
+Head c53b0d7b77. The fix gives each check `signal: AbortSignal.timeout(10_000)` (`PROBE_TIMEOUT_S`, Sample). Same
+breaker, 4 Dec 2026 (~04:30-04:40 UTC), isolated copy `pf113x` on :4473, stopped and dropped afterwards. To stall a
+check at the network level, the firm browser went through a small local Node proxy on :4491 (same origin for the page).
+The proxy passed every call through to :4473 except the 2nd and 3rd `GET /api/session`. Both runs below used the same
+steps: maintenance on with no end, firm `/home` opened during maintenance, keyboard only.
+
+### R2-I1 retested: fixed
+* **Headers, then a body that never ends.** The proxy sent `503`, `content-type: application/json`, `Retry-After: 30`
+  and `{"code":"MAINTENANCE_MODE","mess`, then held the connection open.
+* **No answer at all.** The proxy held the connection and sent nothing.
+* What happened in both: the scheduled check at +60 s stalled. "Check now" pressed at +63 s was ignored while it showed
+  "Checking…", and no second request was sent. At +72 s the button was free again ("Check now"), and the focus was still
+  on it. Pressing it at +72.5 s started another check, which also stalled. It was released by +83.5 s, and the next check
+  was scheduled 30 s later; it came on time (04:32:43 and 04:34:43) and went through. After Turn off the page came back
+  in 28.5 s each time. The timeout also covers reading the body: `res.json()` is aborted and counts as no answer.
+* No overlapping-check problem was seen. A check started by the timer and one started by "Check now" each give up within
+  10 s, and each one only schedules the next check.
+* Browser support: `AbortSignal.timeout` needs Chrome 103+ or Safari 16+. The web build sets no older target (Vite
+  default), so this holds.
+
+### New finding (Minor)
+* **R3-m1. A page opened during maintenance gives no focus back on return, so focus falls to `<body>` (BR-10: "else the
+  main heading").** Steps: with maintenance on, open firm `/home`; the focus is on the page heading. Turn off and press
+  "Check now" with Enter. The page goes and `document.activeElement` is `BODY` at +50 ms, +0.5 s and +2 s. The app's
+  `<h1>Home</h1>` is there and nothing is left inert or aria-hidden, and Tab starts again from the top of the page. Seen
+  in both stall runs too ("focus after return BODY"). The fallback in `components/maintenance-page.tsx` (`check`, the
+  `requestAnimationFrame` block) does not reach the app's heading when there is no earlier focus to go back to. Round 2's
+  case, with the focus taken from the help panel, still returns correctly.
