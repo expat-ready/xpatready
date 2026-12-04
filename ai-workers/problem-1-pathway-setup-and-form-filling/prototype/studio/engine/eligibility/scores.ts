@@ -14,6 +14,7 @@
 import type { SnapGrid, SourceRef } from "../score-grids.ts";
 import type { Snapshot } from "../snapshot.ts";
 import { evalCondition } from "./condition.ts";
+import { FILING } from "../../contracts/resolver.ts";
 import { kkey, present, valueHolder, type Known } from "../resolver.ts";
 
 export type FactorRole = "PRINCIPAL" | "SPOUSE";
@@ -85,20 +86,30 @@ export function withSpouse(known: Known, principal: string, spouse?: string | nu
 function factorLine(s: Snapshot, known: Known, grid: SnapGrid, f: SnapGrid["factors"][number], person: string, label: (fact: string) => string): ScoreLine {
   const base = { factor: f.key, role: f.role, max: f.maximum, source_ref: sourceWords(f.source_ref) };
   const k: Known = new Map(known), unconverted: string[] = [];
+  // Copilot review (comment 4793562607): the condition reader merges the case's and the person's facts in map order, so
+  // a fact both hold is read as the resolver reads it (the person's own answer first, R6b): the case's copy is set aside.
+  const derived = new Map<string, { inputs: string[]; reference: string }>((s.derived_fields ?? []).map((d: { id: string; inputs: string[]; reference: string }) => [d.id, d]));
+  const read = new Set([...f.facts, ...f.bands.flatMap((b) => [...JSON.stringify(b.when).matchAll(/"field":"([^"]+)"/g)].map((m) => m[1]))]);
+  for (const x of [...read]) for (const i of derived.has(x) ? [...derived.get(x)!.inputs, derived.get(x)!.reference] : []) read.add(i);
+  for (const x of read) if (person !== FILING && present(known.get(kkey(person, x))?.value)) k.delete(kkey(FILING, x));
   for (const fact of f.facts) {
-    const v = valueOf(known, fact, person);
+    const v = valueOf(k, fact, person);
     if (!isRaw(v)) continue;
-    const clb = clbOf(grid, v), at = kkey(valueHolder(known, fact, person), fact);
-    if (clb === undefined) { k.delete(at); unconverted.push(fact); } else k.set(at, { ...known.get(at)!, value: clb });
+    const clb = clbOf(grid, v), at = kkey(valueHolder(k, fact, person), fact);
+    if (clb === undefined) { k.delete(at); unconverted.push(fact); } else k.set(at, { ...k.get(at)!, value: clb });
   }
-  let cannot = false; const waits = new Set<string>(unconverted);
+  // Copilot review (comment 4793562637): every fact the factor declares is read before a line is earned; a derived one
+  // (age) counts as answered when its inputs are. An unanswered one makes the line missing, never earned.
+  const has = (x: string) => present(valueOf(k, x, person));
+  const unanswered = f.facts.flatMap((x) => (has(x) ? [] : derived.has(x) ? [...derived.get(x)!.inputs, derived.get(x)!.reference].filter((i) => !has(i)) : [x]));
+  let cannot = false; const waits = new Set<string>([...unconverted, ...unanswered]);
   for (const b of f.bands) {
     const e = evalCondition(s, k, b.when, person);
-    if (e.applies === true) return { ...base, points: Math.min(b.points, f.maximum), source_ref: sourceWords(b.source_ref ?? f.source_ref), state: "earned", missing: [] };
+    if (e.applies === true && !unconverted.length && !unanswered.length) return { ...base, points: Math.min(b.points, f.maximum), source_ref: sourceWords(b.source_ref ?? f.source_ref), state: "earned", missing: [] };
     if (e.applies === "cannot_tell") { cannot = true; for (const m of e.missing) waits.add(m); }
   }
-  if (cannot || unconverted.length) {
-    const named = waits.size ? [...waits] : f.facts.filter((x) => !present(valueOf(k, x, person)));
+  if (cannot || waits.size) {
+    const named = waits.size ? [...waits] : f.facts.filter((x) => !has(x));
     return { ...base, points: null, state: "missing", missing: named.map(label) };
   }
   return { ...base, points: 0, state: "earned", missing: [] };   // every fact answered, no band matches: 0 earned

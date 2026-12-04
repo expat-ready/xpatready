@@ -9,7 +9,7 @@
 Done when: tests/check_as1s_scores.ts passes with a pass and a fail for each AS-1s line (full profile gives the exact total and lines; one missing language score gives that line missing and outcome POSSIBLY; a failed gate with a high score gives NOT; a spouse's language counts only with spouse; the same inputs twice give byte-equal JSON; the FSW gap is never negative; release 2's grid change leaves release 1 unchanged), and ci is green. Stop after 3 tries on any one failing check, then a "Question for the tech lead" comment.
 
 **Checks and results (this copy, Linux cloud lane).**
-* `tsx studio/tests/check_as1s_scores.ts` → 31 passed, 0 failed, exit 0.
+* `tsx studio/tests/check_as1s_scores.ts` → 34 passed, 0 failed, exit 0.
 * `tsx studio/tests/check_as1m_eligibility_move.ts` → 52/52 passed (the import walk: `engine/eligibility/` still never reaches `engine/runtime/`; the adapter's outcomes equal `assess()`'s).
 * `check-engine-hardcode.sh` → 24 passed. eslint on the three files → clean. `tsc --noEmit` → no error in the touched files.
 * `graph.mjs --check` → G1 0, G2 0, G4 0, G5 0. `count-any.mjs --against origin/main` → 415 at base, 415 now.
@@ -32,6 +32,12 @@ Explainer: a release that carries score grids now gets per-factor points and tot
 * Nit 4, spouse facts in `missingInputs` carry `spouse:`: kept, so a reader knows whose fact it is; the adapter follow-up maps them to `{role: "spouse", key}`.
 * Nit 5, `inputsOf` records only gate facts, so a changed score fact does not mark a stored run out of date: for the same follow-up (`api/src/assessments.ts` is outside the Touch list).
 * Pre-existing 6, `factsOf` map order when the filing and the person both hold a fact: not changed here.
+
+**Copilot review on 2910806b3.** Answered once each:
+* 4793562607, a fact held by both the case and the person read in map order: fixed in the next commit (fail test first: education read 25 or 0 by store order; now the person's own answer, R6b, both orders give 25).
+* 4793562637, a factor declaring two facts earned with one unanswered: fixed in the same commit (fail test first: 21 earned with a declared fact unanswered; now missing with it named; a derived declared fact such as age counts as answered when its inputs are).
+* 4793562545 and 4793562668, callers pass no spouse and the adapter and API skip scoring: outside this row's Touch list; Question 3 (no release on main carries a grid yet).
+* 4793562585, the "with spouse" keys and codes are Sample constants: Question 2 (moving them into release data changes AS-1g's grid shape).
 
 **Questions for the tech lead.**
 1. Below the pass mark (FSW-like grid, gates met) the outcome stays the gates' (Likely eligible) and the gap is shown, because P-236 dropped the fourth outcome and the port has no `ELIGIBLE_BELOW_CUTOFF`. AG-3-14 asks for `ELIGIBLE_BELOW_CUTOFF`. Recommendation: keep it so until the founder decides; for FSW the pass mark is itself a requirement, so the other choice is Not eligible with the gap as its reason.

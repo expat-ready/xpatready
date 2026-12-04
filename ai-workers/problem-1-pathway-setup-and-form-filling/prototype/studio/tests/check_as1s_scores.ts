@@ -158,6 +158,27 @@ const lineOf = (r: ReturnType<typeof run>, grid: string, factor: string) => r.sc
   ok("release fail: release 2's changed band (bachelor 21 → 15) gives its own total, 56", two.scores![0].total === 56 && JSON.parse(before).scores[0].total === 62);
 }
 
+// ---------------------------------------------------------------- 7b. Copilot review on 2910806b3 (comments 4793562607, 4793562637)
+{
+  // The person's own answer wins over the case's copy of the same fact, whatever order the answers were stored in.
+  const both = (caseFirst: boolean) => {
+    const k: Known = new Map(), put = (a: string, f: string, v: unknown) => k.set(kkey(a, f), { value: v, status: "answered", source: "as1s-check" });
+    const order: [string, unknown][] = caseFirst ? [[CASE, "none"], [P, "phd"]] : [[P, "phd"], [CASE, "none"]];
+    put(CASE, ON, "2026-12-01");
+    for (const [about, v] of order) put(about, EDU, v);
+    for (const [f, v] of Object.entries(without(FULL_P, EDU))) put(P, f, v);
+    return lineOf(assess(snap(), k, P)!, "as1s.fixed", "education").points;
+  };
+  ok("holder order pass: the person's own education (phd → 25) is read whether the case's copy was stored before or after it", both(true) === 25 && both(false) === 25, [both(true), both(false)]);
+  // A factor that declares two facts is not earned while one of them is unanswered (a band reading only the other).
+  const two = (): SnapGrid => ({ ...fixed(), factors: [{ ...fixed().factors[2], facts: [EDU, "person.sample_field_of_study"] }] });
+  const half = gridScore(snap(), knownOf(FULL_P), two(), P, S), whole = gridScore(snap(), knownOf({ ...FULL_P, "person.sample_field_of_study": "any" }), two(), P, S);
+  ok("declared facts fail: a factor declaring two facts with one unanswered is missing (never earned 21) and names the unanswered one",
+    half.lines[0].state === "missing" && half.lines[0].points === null && half.lines[0].missing.includes("person.sample_field_of_study"), half.lines[0]);
+  ok("declared facts pass: with both answered the band's 21 is earned; a derived declared fact (age) counts as answered when its inputs are",
+    whole.lines[0].state === "earned" && whole.lines[0].points === 21 && lineOf(run(), "as1s.fixed", "age").state === "earned", whole.lines[0]);
+}
+
 // ---------------------------------------------------------------- 8. no grid: assess() as before AS-1s
 {
   const none = assess(snap([]), knownOf(FULL_P), P, undefined, S)!;
