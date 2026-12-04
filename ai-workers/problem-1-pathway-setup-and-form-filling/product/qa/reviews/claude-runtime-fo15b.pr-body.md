@@ -104,6 +104,8 @@ What could break: the `prospect.won` payload has one more optional field (older 
   * N3 `service.ts:314` swallows a configurator error on the history read with no log line. Kept; follow-up: `logPort.error` as the won path does.
   * Pre-existing: AG-3-25's input-snapshot reference has no column in FO-15a's table, so a frozen run cannot show the answers it was scored on after a later edit. Question 6.
 
+* **Round 2 after the fresh reviewer on 2ec928702e73559c199182dbfcdaa8b5a03075b1** (diff 6ac20ef7e3..2ec928702e): CI was red on C3.10 (QA-182: no message says box or canonical) at `service.ts:181`'s fact-key message; it now says "an answer key". C3.10's message scan 1 hit before, 0 after; FO-15b 40/40. Reviewer: **Approve** (0 Important, 0 Nit).
+
 **Lead 14's answers (4 Dec)** to the questions below: 1 the badge roll-up is accepted as built ("Interested in" filters nothing); 2 accepted: this row's Done when is W4's route half (200 with the assessable list), W4 turns green with AS-1c; 3 open as a draft into `main`, "Stacked on #4874"; 4 and 5 accepted as follow-up rows the Lead adds to BACKLOG (4 Major, privacy).
 
 **Questions for the tech lead**

@@ -28,7 +28,14 @@ Fresh reviewer: Approve 6ac20ef7e3d5f39f30fe4fe7cda7c33e86e66bd6
 Question for the tech lead: FO-15b questions 4–6 are in the PR body (prospect.won's stored assessment after erasure; writes on a merged-away record; an input snapshot per run and pinned re-runs, from the fresh reviewer). Each carries my recommendation; 4 and 5 were accepted by Lead 14 as follow-up rows.
 ```
 
-**Comment 5 (Hand-over)**
+**Comment 5 (Hand-over, posted on #4932)**: superseded by comment 7.
+
+**Comment 6 (round 2 after the fresh reviewer, diff 6ac20ef7e3..2ec928702e; 0 Important, 0 Nit). Fixes CI red on C3.10, QA-182, from Lead 18's comment**
 ```
-Hand-over: main merged into claude/runtime-fo15b again (a merge, no rebase, no force push), cleanly, at 6ac20ef7e3d5f39f30fe4fe7cda7c33e86e66bd6; main's new commits touch only web pages. On that head: FO-15b 40/40, FO-15a 45/45, schema 8/8, walls 110/110, PF-21d erasure 57/57, FO-2w 19/19, FO-9b 88/88, ports events 31/31, the PF-28 sweep 51/51 on an isolated copy, graph exit 0, any 413 → 413. Fresh reviewer: Approve on 6ac20ef7e3 (0 Important). PR body and these lines committed in the records commit on top. Next step: Lead 17 opens the PR against main from this file, posts comments 1-5, marks it ready and labels it. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
+Reviewer: Approve 2ec928702e73559c199182dbfcdaa8b5a03075b1
+```
+
+**Comment 7 (Hand-over)**
+```
+Hand-over: CI was red on C3.10 (QA-182): the 400 message for a bad fact key said "the canonical answer key" (api/src/front-office/assessment/service.ts:181); it now says "an answer key" (2ec928702e). C3.10's message scan (part 2, run alone without the database): 1 hit before, 0 after; check_fo15b_assessment_api 40/40. Reviewer: Approve 2ec928702e73559c199182dbfcdaa8b5a03075b1 (diff-only round 2 after the fresh reviewer). The commit after it holds only the records (this file, the PR body, review.md's round-2 section), no code. Next step: post comments 6 and 7 on #4932, then the label once CI is green. Head: the records commit this line rides on (git log -1 origin/claude/runtime-fo15b).
 ```

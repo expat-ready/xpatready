@@ -163,3 +163,19 @@ Journeys traced through the suite's HTTP calls and the database underneath, plus
 **Verdict: Approve**, with no open Important. The three Nits are optional.
 
 Fresh reviewer: Approve 6ac20ef7e3d5f39f30fe4fe7cda7c33e86e66bd6
+
+## Round 2 (diff 6ac20ef7e3..2ec928702e)
+Diff-only (root REVIEW.md §6.2, P-277, P-293). HEAD is 2ec928702e73559c199182dbfcdaa8b5a03075b1, unmoved. Two commits: 6c48143534 (records only: `product/qa/reviews/claude-runtime-fo15b.pr-body.md`, `.pr-comments.md`, the fresh reviewer's section above) and 2ec928702e (one line of code).
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+What I checked:
+* **The code change** (`api/src/front-office/assessment/service.ts:181`): the 400 problem detail for a bad fact key now reads "A fact key is an answer key (lower case, dotted), at most 120 characters." It is correct (the check is `FACT_KEY` = `^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$` plus length 120, which "lower case, dotted" and "at most 120 characters" describe), plain, and still names the field (`facts.N.key`). It is the only line of code in the diff; `git diff --stat` on `prototype/studio` shows 1 file, 1+/1-.
+* **C3.10 (QA-182, no screen or message says box or canonical) part 2:** the builder's scan (`/tmp/claude-0/s/148009487737/scratchpad/c310scan.mjs`, the test's part-2 logic over `api/src`, `engine`, `contracts`, `web/src`) gives **0 hits** at HEAD. The only remaining "canonical answer key(s)" in the studio are in comments in `ports/` (outside the scanned folders and comments anyway); none is a message a person sees.
+* **No test asserts the old text:** a search of the studio (outside `node_modules`, `dist`) for "canonical answer key" and "fact key is" finds only the new line in `service.ts`.
+* **check_fo15b_assessment_api:** run by me at HEAD (own scratch database, not :4400): **40 passed, 0 failed**.
+* **Records commit:** no code, no claims that change the review's findings; the fresh reviewer's section matches its verdict line.
+
+Journey score unchanged from the section above (about 9 of 10; the message wording is plainer, no criterion moves).
+
+**Verdict: Approve** (no open Important) for 2ec928702e73559c199182dbfcdaa8b5a03075b1.
