@@ -54,3 +54,12 @@
 ## Step 3 (4 Dec ~05:3x IST, main 44ad507fb)
 * **R1.6 Works, hold lifted:** #4840 merged; j_6 63/63 on GitHub (walks 47154866084) and 63/63 twice locally on the head. QA-820 closed; its line removed from `qa/REGRESSION-HELD.md`.
 * **R1.64:** #4841 (CS-D1 part 3) still open; re-walk when it merges. **R1.60:** FO-7s3r part 2 not merged.
+
+## Step 4 (4 Dec ~06:xx IST, main 44ad507fb; Lead 12's ask via the Founder desk)
+| Row | Proof walk (twice, fresh copies) | Result | Still missing (no PR open or merged) |
+|---|---|---|---|
+| R1.58 | j_58 24/24 twice | Partial, unchanged | FO-7s3b part 2 (To move), part 3, FO-7m |
+| R1.34 | qa_r175_r134_probe 19/19 twice (export still 503 by design) | Partial, unchanged | PF-26s, CS-X1, two exporters (QA-838) |
+| R1.107 | j_107 22/23 twice (W5 fails) | Partial, unchanged | FO-15a, FO-15b, AS-2c, AS-2cs |
+
+**Question for the tech lead:** the ask said R1.58 and R1.34 "need only a proof walk". On main 44ad507fb none of their missing parts has merged, and no PR for them is open, so neither row can be scored (P-606). Is a part merged somewhere I haven't seen, or should these rows wait for their parts?
