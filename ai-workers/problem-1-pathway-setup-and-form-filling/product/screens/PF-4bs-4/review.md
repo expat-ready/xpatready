@@ -125,3 +125,38 @@ One consequence the Lead should know: this PR also routes the existing staff inv
 Unchanged from round 1. "Task completed" stays at ½: on staging the flow now refuses honestly rather than mailing localhost, but it still cannot complete until the stack sets the host. The three page criteria are scored on part 3b.
 
 Reviewer: Approve bebc457b5e8c58a8355f83b5d84532aed1c6f94c
+
+## Round 3 (since cbab64b42d, diff only)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Reviewed head: c2fbb675ddbfd11a3698293a95d0314bc9a78ad2. Round authority: this is the third round after the round 2 Approve (REVIEW.md §6); the reviewer could not read the PR's comments from this lane, so the `Lead allows round 3:` line on PR #4895 is the Lead's to confirm before the label.
+
+Scope:
+* `git diff cbab64b42..524d62977`: records only (bf36ca8e58 and 524d629778; the review-rounds table and the hand-over line). No product code.
+* `c2fbb675dd`, a merge of origin/main (252 commits): `git diff 524d62977 c2fbb675dd` over the PR's 22 files (`git diff --name-only origin/main...c2fbb675dd`) is empty. The merge touches none of this PR's files.
+
+**Semantic check of what main brought in (none conflicts):**
+* IdentityAdminPort: still two implementers, `LocalIdentityAdmin` and `CognitoIdentityAdmin` (`provider.ts:74`, `:177`), both from this PR. Main adds no implementer and no new caller (`staff-read/service.ts` is unchanged).
+* Mail senders: main adds no sender under `api/src`. The only new `MAIL_PORT` use is a test import. `check_pf19r_every_sender` stays 21/21.
+* Audit action names, `identity/session/*`, `eslint-suppressions.json`, and the fakes under `tests/fixtures/pf4b*-cognito`: none is touched by the merge.
+* `tests/qa/check_qa_r1_5_signin_walk.ts` (main, QA-831 ruling): W5 now expects the same neutral words when the right password is sent while slowed. This PR's `sign-in.ts` change only adds the callback-set password beside the Sample one in `LocalSignIn.password`. The slowing check sits before it and is unchanged, so the ruling holds.
+
+**Run by the reviewer on c2fbb675dd** (`run-suites.sh --only`, isolated `runtime_*` copies, ports +14000, never :4400):
+* `check_pf4bs_callback.ts`: 34/34 PASS
+* `check_pf19r_every_sender.ts`: 21/21 PASS
+
+The lane's other logs in `var/suites` are dated after the merge commit (10:49) and match the lane's list. `check_pf4_identity` stops on the database-name mismatch already recorded in round 1 (a harness matter, not this PR).
+
+### Findings
+**N5 (Nit; bug class: stale record). The hand-over line is already out of date.**
+* `product/qa/reviews/claude-laughing-newton-e7iho8.pr-body.md:73` says "no PR yet" and names head bf36ca8e5. PR #4895 now exists, and the head is c2fbb675dd.
+* Fix: on the next records push, name PR #4895 and the current head, or drop the line (STATE.md carries the hand-over). Not a reason to block.
+
+Earlier findings: I1 and I2 (round 1) stay fixed, and the round 2a records finding stays fixed. N2, N3 and N4 are unchanged and go to the Lead as before.
+
+### Journey score (reviewer role): 8/10, pass, no 0
+Carried from round 2: no product change since bebc457b5e.
+
+Reviewer: Approve c2fbb675ddbfd11a3698293a95d0314bc9a78ad2
+Verdict: Approve

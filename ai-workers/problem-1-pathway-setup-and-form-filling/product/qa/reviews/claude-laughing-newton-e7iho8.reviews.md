@@ -6,6 +6,7 @@
 | 2 | bebc457b5e8c58a8355f83b5d84532aed1c6f94c | diff 0e293dc9a..bebc457b5 | **Approve** | 0 Important; Nit N4 (`--resend`'s inactive-person half and `no_account` have no check), deferred to part 3b: a push would reopen review |
 | 2a | 6fc33e1b6dd2c4abe6a63b1c26b945801b87370e | diff bebc457b5..6fc33e1b6 (records only: this file, the PR body file, review.md) | Changes | I1: the records called breaker m4 fixed with a test; only m4 (a) was fixed, without a check. Fixed in cbab64b42 |
 | 2b | cbab64b42d3f3e72b28938915764884aee574094 | diff 6fc33e1b6..cbab64b42 (two records lines) | **Approve** | none |
+| 3 | c2fbb675ddbfd11a3698293a95d0314bc9a78ad2 | diff cbab64b42..524d62977 (records) and the merge of origin/main (c2fbb675dd, 252 commits; none of this PR's 22 files changed by main) | **Approve** | 0 Important; Nit N5: the pr-body file's hand-over line was stale (no PR, old head), fixed in the records-only commit after this one. Round 3 needs the Lead's `Lead allows round 3:` line (REVIEW.md §6) |
 
 Product code is unchanged after bebc457b5; the commit that adds this file and `claude-laughing-newton-e7iho8.pr-body.md` is records only.
 
