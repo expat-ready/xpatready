@@ -171,6 +171,23 @@ jobs:
         run: bash "$P/tools/cloud-setup.sh"
       - name: Playwright's own Chromium (as the packs job)
         run: cd "$S" && ./node_modules/.bin/playwright install chromium
+      # R1.91 (#3636, founder 4 Dec): j_91 alone walks against Stripe test mode. Only its job reads the repository secret
+      # PLATFORM_STRIPE_TEST_SECRET_KEY; anything but an sk_test_ key fails the job here in words, before any call. The
+      # key and a per-run webhook secret (the relay signs Stripe's own events with it; no endpoint in the account) go to
+      # this job's later steps through GITHUB_ENV, never to the log (GitHub masks the secret; the webhook secret is masked
+      # here). A fork's PR gets no secrets: its j_91 job fails here, by name.
+      - name: j_91 only — the Stripe test-mode key (sk_test_ only, never printed) and a per-run webhook secret
+        if: matrix.j.name == 'j_91'
+        env: { KEY: "${{ secrets.PLATFORM_STRIPE_TEST_SECRET_KEY }}" }
+        run: |
+          case "$KEY" in
+            "") echo "::error title=j_91::no Stripe test key: the repository secret PLATFORM_STRIPE_TEST_SECRET_KEY is not set or not given to this run (a fork's pull request gets no secrets); j_91 walks only against Stripe test mode"; exit 1 ;;
+            sk_test_*) ;;
+            *) echo "::error title=j_91::refused: PLATFORM_STRIPE_TEST_SECRET_KEY is not a Stripe test-mode secret key (it must start sk_test_); nothing was called"; exit 1 ;;
+          esac
+          hook="whsec_$(openssl rand -hex 24)"; echo "::add-mask::$hook"
+          { echo "PLATFORM_STRIPE_SECRET_KEY=$KEY"; echo "PLATFORM_STRIPE_WEBHOOK_SECRET=$hook"; } >> "$GITHUB_ENV"
+          echo "j_91: a Stripe test-mode key is set for this job (not printed), and a per-run webhook secret made"
       - id: w
         name: walk ${{ matrix.j.name }} on its own copy, recorded (walk.mjs; live AI off, US$0)
         continue-on-error: ${{ matrix.j.expect == 'fail' || github.event_name == 'push' }}

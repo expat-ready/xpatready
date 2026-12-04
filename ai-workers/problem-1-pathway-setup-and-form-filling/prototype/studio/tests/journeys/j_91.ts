@@ -1,0 +1,111 @@
+// J-91 (map row 91, R1.91: plans, change, cancel, invoices, card update, yearly plans, billing emails) on Stripe test
+// mode. Part 1 of R1.91 (shape product/screens/R1.91/shape.md §2; set-up script and relay on main, #4658): this file
+// proves the walk job's wiring end to end, on an isolated copy of the running app (its own database and port, never
+// :4400), against Stripe's test mode. Part 4 adds the Owner's journey by screens (sign-up → card → change plan → yearly →
+// cancel → invoices, each email) and carries `Completes: R1.91`.
+//   W1 (the key): a Stripe test-mode secret key is given (walks.yml's j_91 job: the repository secret
+//       PLATFORM_STRIPE_TEST_SECRET_KEY, sk_test_ only, never printed). None, or not a test key: FAIL in words, nothing
+//       called, exit 1.
+//   W2 (the copy is set up for Stripe): the copy's webhook route refuses an unsigned body with 400 "Not signed", not 503
+//       "Billing is not set up here" (PLATFORM_STRIPE_SECRET_KEY and the per-run PLATFORM_STRIPE_WEBHOOK_SECRET reached it).
+//   W3 (the set-up script, PF-16): stripe-setup.ts on the copy's database exits 0; each active plan with a Sample price
+//       gets Stripe price ids in platform_plan, each read back from Stripe with the plan table's amount, CAD and period;
+//       a second run makes nothing.
+//   W4 (the relay): a test customer and a trialing subscription on a price W3 wrote (no card, US$0); the relay delivers
+//       Stripe's own customer.subscription.created event, signed with the copy's per-run secret; the copy stores it once
+//       (webhook_receipt) and handles it ("no firm matched": the customer is no firm's yet, part 4 makes the firm's own).
+//   W5 (the route's guards on a real event): the same event again → stored once ("duplicate"); a wrong signature → 400.
+// Fails on the fake (P-606): with no key the walk stops at W1; the receipt is looked up by the event id Stripe gave.
+// Clean-up, always: the subscription cancelled and the customer deleted in the test account; the relay stopped.
+// Sample data only; US$0 (Stripe test mode charges nothing), no model call, no live mail. The key is never printed.
+// Run from prototype/ with a test key in the environment (walks.yml sets these three for j_91 only):
+//   export PLATFORM_STRIPE_SECRET_KEY=sk_test_… PLATFORM_STRIPE_WEBHOOK_SECRET=whsec_$(openssl rand -hex 24)
+//   zsh studio/tools/isolated.sh j91 4691 start --ttl 30 && trap 'zsh studio/tools/isolated.sh j91 4691 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_91.ts j91 4691
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import Stripe from "stripe";
+import { client, recorder } from "../runtime/api.ts";
+import { keyProblem, lookupKey } from "../../api/src/platform/billing/stripe-setup.ts";
+import { StripeRelay } from "./stripe-relay.ts";
+
+const NAME = process.argv[2] ?? "j91", PORT = Number(process.argv[3] ?? 4691), DBNAME = `xr_studio_${NAME}`, BASE = `http://127.0.0.1:${PORT}`;
+const STUDIO = join(import.meta.dirname, "..", "..");
+const { ok, summary } = recorder();
+const { sql } = client(PORT, DBNAME);
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const run = `j91-${Date.now().toString(36)}`;
+
+// W1: the key, before anything else; never printed.
+const key = process.env.PLATFORM_STRIPE_SECRET_KEY, hookSecret = process.env.PLATFORM_STRIPE_WEBHOOK_SECRET ?? "";
+const bad = keyProblem(key) ?? (key && !key.startsWith("sk_test_") ? "not a Stripe test-mode secret key (sk_test_…)" : null);
+if (!ok("R1.91 W1: a Stripe test-mode secret key is given (PLATFORM_STRIPE_SECRET_KEY; walks.yml gives the repository secret PLATFORM_STRIPE_TEST_SECRET_KEY to j_91 only)", !bad, bad ?? undefined)) {
+  console.log("j_91 walks only against Stripe test mode: stopped at W1, nothing called.");
+  process.exit(summary() ? 1 : 0);
+}
+const stripe = new Stripe(key!, { maxNetworkRetries: 2, timeout: 20_000 });
+let customer: Stripe.Customer | null = null, sub: Stripe.Subscription | null = null, relay: StripeRelay | null = null;
+try {
+  // W2: the copy has the key and the webhook secret.
+  const unsigned = await fetch(`${BASE}/api/hooks/stripe`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+  const u = await unsigned.json().catch(() => null) as { code?: string } | null;
+  ok("R1.91 W2: the copy is set up for Stripe: an unsigned body → 400 SIGNATURE (not 503 BILLING_NOT_SET_UP)", unsigned.status === 400 && u?.code === "SIGNATURE", { status: unsigned.status, code: u?.code });
+
+  // W3: the set-up script on the copy's database, twice.
+  const setUp = () => spawnSync(join(STUDIO, "node_modules", ".bin", "tsx"), ["--tsconfig", join(STUDIO, "api", "tsconfig.json"), join(STUDIO, "api", "src", "platform", "billing", "stripe-setup.ts")], {
+    cwd: STUDIO, encoding: "utf8", timeout: 180_000,
+    env: { ...process.env, DATABASE_URL: `postgresql://xr_studio@127.0.0.1:54329/${DBNAME}`, STRIPE_TEST_SECRET_KEY: key, PLATFORM_ENVIRONMENT: "local" },
+  });
+  const first = setUp(), out1 = `${first.stdout}${first.stderr}`;
+  console.log(out1.trim().split("\n").map((l) => `  setup | ${l}`).join("\n"));
+  ok("R1.91 W3: the set-up script exits 0 on the copy against Stripe test mode", first.status === 0, { exit: first.status, last: out1.trim().split("\n").slice(-2) });
+  const rows = sql(`SELECT code, coalesce(monthly_price_cents,0), coalesce(yearly_price_cents,0), lower(currency), coalesce(stripe_monthly_price_id,''), coalesce(stripe_yearly_price_id,'') FROM platform_plan WHERE active ORDER BY code`)
+    .split("\n").filter(Boolean).map((l) => { const [code, m, y, cur, pm, py] = l.split("|"); return { code, m: Number(m), y: Number(y), cur, pm, py }; });
+  const priced = rows.filter((r) => r.m > 0 || r.y > 0);
+  const wrong: string[] = [];
+  for (const r of priced) for (const [interval, cents, id] of [["month", r.m, r.pm], ["year", r.y, r.py]] as const) {
+    if (!(cents > 0)) { if (id) wrong.push(`${r.code} ${interval}: a price id for an unpriced period`); continue; }
+    if (!/^price_/.test(id)) { wrong.push(`${r.code} ${interval}: no price id`); continue; }
+    const p = await stripe.prices.retrieve(id);
+    if (p.unit_amount !== cents || p.currency !== r.cur || p.recurring?.interval !== interval || p.lookup_key !== lookupKey(r.code, interval) || !p.active) wrong.push(`${r.code} ${interval}: ${id} is ${p.unit_amount} ${p.currency} every ${p.recurring?.interval} (${p.lookup_key})`);
+  }
+  ok(`R1.91 W3: ${priced.length} active plan(s) with a Sample price have their Stripe prices in platform_plan, each read back from Stripe with the plan table's amount, currency and period`, priced.length > 0 && wrong.length === 0, { plans: priced.map((r) => r.code), wrong });
+  const second = setUp(), out2 = `${second.stdout}${second.stderr}`;
+  ok("R1.91 W3: a second run makes nothing (found again by lookup key)", second.status === 0 && /done, 0 price\(s\) made/.test(out2) && !/\(made\)/.test(out2), { exit: second.status, last: out2.trim().split("\n").slice(-2) });
+
+  // W4: a real event through the relay.
+  const plan = priced.find((r) => /^price_/.test(r.pm)) ?? priced.find((r) => /^price_/.test(r.py));
+  const price = plan ? (/^price_/.test(plan.pm) ? plan.pm : plan.py) : null;
+  if (!price) throw new Error("no price written in W3: W4 cannot run");
+  const since = Math.floor(Date.now() / 1000) - 5;
+  customer = await stripe.customers.create({ name: `Sample firm ${run}`, metadata: { xr_walk: run } });
+  relay = new StripeRelay({ stripe, webhookUrl: `${BASE}/api/hooks/stripe`, signingKey: hookSecret, sinceSeconds: since, log: (l) => console.log(`  ${l}`),
+    only: (e) => (e.data.object as { customer?: string }).customer === customer!.id, types: ["customer.subscription.created"] });
+  sub = await stripe.subscriptions.create({ customer: customer.id, items: [{ price }], trial_period_days: 7, trial_settings: { end_behavior: { missing_payment_method: "cancel" } }, metadata: { xr_walk: run } });
+  ok("R1.91 W4: a trialing test subscription is made on a price the set-up wrote (no card, US$0)", sub.status === "trialing", { status: sub.status });
+  const got = await relay.waitFor("customer.subscription.created", () => true, 90_000).catch((e: Error) => e);
+  const delivered = !(got instanceof Error);
+  ok("R1.91 W4: the relay delivers Stripe's customer.subscription.created to the copy, which accepts it (2xx)", delivered && got.status >= 200 && got.status < 300, delivered ? got : { error: got.message, failures: relay.failures.slice(-3) });
+  if (delivered) {
+    const id = got.id.replace(/[^A-Za-z0-9_]/g, "");
+    let receipt = "";
+    for (let i = 0; i < 40; i++) { receipt = sql(`SELECT count(*) || '|' || coalesce(max(outcome),'') || '|' || (count(handled_at) > 0) FROM webhook_receipt WHERE service = 'stripe' AND event_id = '${id}'`); if (receipt.endsWith("|t")) break; await wait(500); }
+    const [n, outcome, handled] = receipt.split("|");
+    ok("R1.91 W4: the copy stored the event once by Stripe's id and handled it (no firm matched: the customer is no firm's yet)", n === "1" && handled === "t" && outcome === "customer.subscription.created: no firm matched", { n, outcome, handled });
+
+    // W5: the same event again, then a wrong signature.
+    const ev = await stripe.events.retrieve(got.id), payload = JSON.stringify(ev);
+    const again = await fetch(`${BASE}/api/hooks/stripe`, { method: "POST", headers: { "content-type": "application/json", "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: hookSecret }) }, body: payload });
+    const a = await again.json().catch(() => null) as { duplicate?: boolean } | null;
+    const count = sql(`SELECT count(*) FROM webhook_receipt WHERE service = 'stripe' AND event_id = '${id}'`);
+    ok("R1.91 W5: the same event again → 200, duplicate, still stored once", again.status === 200 && a?.duplicate === true && count === "1", { status: again.status, body: a, count });
+    const forged = await fetch(`${BASE}/api/hooks/stripe`, { method: "POST", headers: { "content-type": "application/json", "stripe-signature": stripe.webhooks.generateTestHeaderString({ payload, secret: `whsec_${"0".repeat(48)}` }) }, body: payload });
+    ok("R1.91 W5: the event signed with another secret → 400", forged.status === 400, { status: forged.status });
+  }
+} catch (e) {
+  ok("R1.91: the walk ran to its end", false, { error: (e as Error).message });
+} finally {
+  await relay?.stop(5_000).catch(() => undefined);
+  if (sub) await stripe.subscriptions.cancel(sub.id).catch((e: Error) => console.log(`  clean-up: subscription not cancelled: ${e.message}`));
+  if (customer) await stripe.customers.del(customer.id).catch((e: Error) => console.log(`  clean-up: customer not deleted: ${e.message}`));
+}
+process.exit(summary() ? 1 : 0);
