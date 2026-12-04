@@ -88,19 +88,23 @@ export class FrontOfficeRecipes {
   }
 
   /** The running runs of a person whose context is one of `contexts` (all of the person's when none), minus `except` keys. */
-  async #running(tx: Tx, firmId: string, personId: string | null, contexts: Context[] | null, except: string[] = []): Promise<string[]> {
+  async #running(tx: Tx, firmId: string, personId: string | null, contexts: Context[] | null, except: string[] = [], before: Date | null = null): Promise<string[]> {
     const rows = await tx.autoRun.findMany({ where: firmScope(firmId, {
       state: "RUNNING" as const, subjectKind: "FO_PERSON",
       ...(personId ? { subjectId: personId } : {}),
       ...(contexts ? { OR: contexts.map((c) => ({ contextKind: c.kind, contextId: c.id })) } : {}),
       ...(except.length ? { recipe: { key: { notIn: except } } } : {}),
+      // Only runs that began before the event: a replayed event (the poller re-reads a day) never ends a later run
+      // (fresh review, finding 1).
+      ...(before ? { startedAt: { lt: before } } : {}),
     }), select: { id: true } });
     return rows.map((r) => r.id);
   }
 
   /** One event from the outbox (module_event), as its firm: starts or ends runs (see the file's head). Safe to repeat: a
    *  second start meets the running run, a finished one starts nothing new for the same lead (new-lead: once per lead). */
-  async onEvent(firmId: string, e: { type: string; subjectId: string | null; payload: unknown }): Promise<{ started: number; ended: number }> {
+  async onEvent(firmId: string, e: { type: string; subjectId: string | null; payload: unknown; occurredAt?: Date }): Promise<{ started: number; ended: number }> {
+    const at = e.occurredAt && Number.isFinite(e.occurredAt.getTime()) ? e.occurredAt : null;
     const out = { started: 0, ended: 0 }, schedule: string[] = [], cancel: string[] = [];
     await withFirm(firmId, () => this.d.db.$transaction(async (tx) => {
       const start = async (key: string, personId: string, ctx: Context) => {
@@ -134,17 +138,17 @@ export class FrontOfficeRecipes {
         }
         case EVENT.BOOKING_SCHEDULED: {
           const b = BookingEvent.safeParse(e.payload);
-          if (b.success && b.data.personId) await end(await this.#running(tx, firmId, b.data.personId, null, [RECIPE.NEW_LEAD]), EXIT_WORDS.BOOKED);
+          if (b.success && b.data.personId) await end(await this.#running(tx, firmId, b.data.personId, null, [RECIPE.NEW_LEAD], at), EXIT_WORDS.BOOKED);
           return;
         }
         case EVENT.LEAD_CLOSED: case EVENT.LEAD_ENGAGED: {
           const leadId = e.type === EVENT.LEAD_CLOSED ? e.subjectId : z.object({ leadId: z.string().uuid() }).safeParse(e.payload).data?.leadId;
-          if (leadId) await end(await this.#running(tx, firmId, null, [{ kind: "lead", id: leadId }]), e.type === EVENT.LEAD_CLOSED ? EXIT_WORDS.LEAD_CLOSED : EXIT_WORDS.ENGAGED);
+          if (leadId) await end(await this.#running(tx, firmId, null, [{ kind: "lead", id: leadId }], [], at), e.type === EVENT.LEAD_CLOSED ? EXIT_WORDS.LEAD_CLOSED : EXIT_WORDS.ENGAGED);
           return;
         }
         case EVENT.PROSPECT_WON: case EVENT.PROSPECT_LOST: {
           const p = e.subjectId ? await tx.foProspect.findFirst({ where: firmScope(firmId, { id: e.subjectId }), select: { id: true, leadId: true } }) : null;
-          if (p) await end(await this.#running(tx, firmId, null, [{ kind: "prospect", id: p.id }, { kind: "lead", id: p.leadId }]), e.type === EVENT.PROSPECT_WON ? EXIT_WORDS.WON : EXIT_WORDS.LOST);
+          if (p) await end(await this.#running(tx, firmId, null, [{ kind: "prospect", id: p.id }, { kind: "lead", id: p.leadId }], [], at), e.type === EVENT.PROSPECT_WON ? EXIT_WORDS.WON : EXIT_WORDS.LOST);
           return;
         }
       }

@@ -47,7 +47,7 @@ const noHidden = (t: string) => ![...t].some((c) => hidden(c.codePointAt(0) ?? 0
 const bodyChars = (t: string) => ![...t].some((c) => { const n = c.codePointAt(0) ?? 0; return (n <= 0x1f && n !== 0x09 && n !== 0x0a && n !== 0x0d) || (n >= 0x7f && n <= 0x9f) || hidden(n); });
 /** MessagePort's limits (ports/messages.ts Words): a filled-in message is cut to them, never refused mid-batch (break M1). */
 const SUBJECT_MAX = 200, TEXT_MAX = 100_000;
-/** Cut to `max` UTF-16 units, as zod's max() counts (review round 2, finding 14), never splitting a surrogate pair. */
+/** Cut to `max` UTF-16 units, never splitting a surrogate pair: at most zod's limit (zod 4.6.7 counts code points, fewer). */
 function fit(t: string, max: number): string {
   if (t.length <= max) return t;
   let end = max - 1;
@@ -95,7 +95,10 @@ export class MessageMany {
   }
 
   #words(i: PreviewInput, firmName: string, p: Pick<Person, "givenNames" | "familyName" | "name">) {
-    const values = { first_name: p.givenNames ?? p.name, full_name: p.name, firm_name: firmName };
+    // A merged value is one plain line: a control, line-separator or hidden character a name may hold (the web form keeps
+    // them) becomes a space, so MessagePort's one-line subject never refuses it mid-batch (fresh review, finding 2).
+    const clean = (v: string) => [...v].map((c) => { const n = c.codePointAt(0) ?? 0; return n <= 0x1f || (n >= 0x7f && n <= 0x9f) || n === 0x2028 || n === 0x2029 || hidden(n) ? " " : c; }).join("").replace(/ {2,}/g, " ").trim() || "(no name)";
+    const values = { first_name: clean(p.givenNames ?? p.name), full_name: clean(p.name), firm_name: clean(firmName) };
     return { subject: fit(fillFields(i.subject, values), SUBJECT_MAX), text: fit(fillFields(i.body, values), TEXT_MAX) };
   }
 

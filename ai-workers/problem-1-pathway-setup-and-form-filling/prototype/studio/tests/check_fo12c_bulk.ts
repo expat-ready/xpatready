@@ -177,6 +177,16 @@ try {
   const srcPreview = bySource.success ? await mm.preview(R, bySource.data) : null, allPreview = await mm.preview(R, input("Source news"));
   const noneSource = await mm.preview(R, PreviewShape.parse({ ...input("Source news"), filter: { source: "No such source (Sample)" } })).catch((e: unknown) => e);
   ok("FO-12c V pass (review round 2, finding 12): a filter by source is accepted and narrows the list", bySource.success && !!srcPreview && srcPreview.total > 0 && srcPreview.total <= allPreview.total && (noneSource instanceof Error || (noneSource as { total: number }).total === 0), { ok: bySource.success, src: srcPreview?.total, all: allPreview.total });
+  // Fresh review, finding 2: a name with a line separator (the web form keeps it) never stalls the batch.
+  weekLater();
+  const sep = await lead("Ann"), mate = await lead("Moe");
+  await consentTo(A, sep.person.id); await consentTo(A, mate.person.id);
+  sql(`update fo_person set given_names = 'Ann' || chr(8232) || 'Lee' || chr(133) where id = '${sep.person.id}'`);
+  const pS2 = await mm.preview(R, input("Hi {{ first_name }}"));
+  const sS2 = await mm.send(R, { ...input("Hi {{ first_name }}"), previewKey: pS2.previewKey, requestId: randomUUID() });
+  await jobs.runDue();
+  const rS2 = await mm.results(R, sS2.id);
+  ok("FO-12c L pass (fresh review, finding 2): a first name holding U+2028 and U+0085 → the batch finishes, that person and the other in the batch are sent", rS2.state === "SENT" && rS2.people.find((x) => x.partyId === sep.person.id)?.sendState === "SENT" && rS2.people.find((x) => x.partyId === mate.person.id)?.sendState === "SENT", { state: rS2.state, totals: rS2.totals });
   // Break round 1, m6: a firm that drops to trial after the click sends nothing more; the send says why.
   weekLater();
   const pT = await mm.preview(R, input("Plan news"));

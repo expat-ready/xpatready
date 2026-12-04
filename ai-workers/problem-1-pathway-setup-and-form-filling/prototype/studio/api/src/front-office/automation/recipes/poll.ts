@@ -52,11 +52,11 @@ export class RecipesPoll implements OnApplicationBootstrap, OnApplicationShutdow
           const since = new Date(this.now().getTime() - DAY);
           this.cursor = (await this.db.$queryRaw<{ s: bigint | null }[]>`select max(seq) as s from module_event where occurred_at < ${since}`)[0]?.s ?? 0n;
         }
-        const rows = await this.db.$queryRaw<{ seq: bigint; firm_id: string; type: string; subject_id: string | null; payload: unknown }[]>`
-          select seq, firm_id::text, type, subject_id::text, payload from module_event where seq > ${this.cursor} and type = any(${TYPES}) and firm_id is not null order by seq limit ${BATCH}`;
+        const rows = await this.db.$queryRaw<{ seq: bigint; firm_id: string; type: string; subject_id: string | null; payload: unknown; occurred_at: Date }[]>`
+          select seq, firm_id::text, type, subject_id::text, payload, occurred_at from module_event where seq > ${this.cursor} and type = any(${TYPES}) and firm_id is not null order by seq limit ${BATCH}`;
         for (const e of rows) {
           out.events++;
-          try { await touch(e.firm_id); await this.svc.onEvent(e.firm_id, { type: e.type, subjectId: e.subject_id, payload: e.payload }); this.tries.delete(e.seq); }
+          try { await touch(e.firm_id); await this.svc.onEvent(e.firm_id, { type: e.type, subjectId: e.subject_id, payload: e.payload, occurredAt: e.occurred_at }); this.tries.delete(e.seq); }
           catch (err) {
             // A failed event is never passed over silently (review round 1, finding 6): the cursor stays before it and the
             // next runs try it again; after MAX_TRIES it is logged as given up, by id, and the poll goes on past it.

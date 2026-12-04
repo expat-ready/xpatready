@@ -301,6 +301,14 @@ try {
   await svc.setOn(R, RECIPE.NO_SHOW, false); await svc.setOn(R, RECIPE.NO_SHOW, true);
   const e2 = await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: earlyPayload });
   ok("FO-12b B fail (review round 2, finding 13): a no-show answered before the booking's end, replayed after a switch off and on, starts no second run", e1.started === 1 && e2.started === 0 && (await runs(early.person.id, RECIPE.NO_SHOW)).length === 1, { e1, e2 });
+  // Fresh review, finding 1: a booking.scheduled replayed (the poller re-reads a day) never ends a run that began after it.
+  const rb = await lead("Rhea"); await consentTo(rb.person.id);
+  const bookedAt = new Date(clock.now().getTime() - 60_000);
+  await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: { ...bookingPayload(rb.person.id, null, "NO_SHOW"), startsAt: new Date(clock.now().getTime() - 30 * 60_000).toISOString() } });
+  const replayBooked = await svc.onEvent(A, { type: EVENT.BOOKING_SCHEDULED, subjectId: randomUUID(), payload: bookingPayload(rb.person.id, null, "SCHEDULED"), occurredAt: bookedAt });
+  ok("FO-12b E fail (fresh review, finding 1): booking.scheduled from before the no-show, replayed, leaves the no-show recovery running", replayBooked.ended === 0 && (await runs(rb.person.id, RECIPE.NO_SHOW))[0]?.state === "RUNNING", replayBooked);
+  const laterBooked = await svc.onEvent(A, { type: EVENT.BOOKING_SCHEDULED, subjectId: randomUUID(), payload: bookingPayload(rb.person.id, null, "SCHEDULED"), occurredAt: new Date(clock.now().getTime() + 60_000) });
+  ok("FO-12b E pass: a booking made after the run began ends it \"booked\"", laterBooked.ended === 1 && (await runs(rb.person.id, RECIPE.NO_SHOW))[0]?.exitReason === EXIT_WORDS.BOOKED, laterBooked);
   await svc.setOn(R, RECIPE.NO_SHOW, true);
   const quietNs = await svc.onEvent(A, { type: EVENT.BOOKING_NO_SHOW, subjectId: randomUUID(), payload: bookingPayload(imported, null, "NO_SHOW") });
   ok("FO-12b B fail (AG-2-31 §11 \"a quiet person\"): a quiet person is never enrolled, so no step is sent; the skip is logged", quietNs.started === 0 && (await runs(imported)).length === 0 && (await outboxTo(imported)).length === 0 && count("audit_event", `action = 'automation.enrol.skipped' and detail->>'subjectId' = '${imported}'`) === 1, quietNs);
