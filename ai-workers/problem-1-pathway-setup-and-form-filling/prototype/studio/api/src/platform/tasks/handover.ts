@@ -30,11 +30,12 @@ const refused = (detail: string, field: string): never => {
 };
 const openOf = (firmId: string, staffId: string) => firmScope(firmId, { assigneeStaffId: staffId, archivedAt: null, status: { in: [...OPEN_STATUSES] } });
 
-/** Who may receive a leaver's tasks: active staff of the firm whose role holds agent/task:view.own, never the leaver. */
-export async function receivers(db: PrismaClient | Tx, firmId: string, leaverId: string): Promise<{ id: string; name: string }[]> {
+/** Who may receive a leaver's tasks: active staff of the firm whose role holds agent/task:view.own, never the leaver;
+ *  with no leaver (PF-29f's Assign… and Reassign… pickers), everyone who may receive a task. */
+export async function receivers(db: PrismaClient | Tx, firmId: string, leaverId: string | null): Promise<{ id: string; name: string }[]> {
   return db.$queryRaw<{ id: string; name: string }[]>`
     select s.id::text, s.display_name as name from platform_staff s
-     where s.firm_id = ${firmScope(firmId).firmId}::uuid and s.status = 'ACTIVE' and s.id <> ${leaverId}::uuid
+     where s.firm_id = ${firmScope(firmId).firmId}::uuid and s.status = 'ACTIVE' and (${leaverId}::uuid is null or s.id <> ${leaverId}::uuid)
        and exists (select 1 from platform_role_grant g join platform_role_permission rp on rp.role = g.role
                     where g.firm_id = s.firm_id and g.staff_id = s.id and g.ended_at is null and rp.permission_key = ${KEY.own})
      order by s.display_name, s.id`;
