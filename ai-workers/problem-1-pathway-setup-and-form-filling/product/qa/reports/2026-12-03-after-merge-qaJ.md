@@ -18,7 +18,7 @@
 | R1.113 | #4740 PF-113 part 1b | ci 47061866566 check_pf113_maintenance 36/36 | Partial (was Not built) | PF-113 part 2 (screens) |
 | R1.115 | #4744 PF-115 part 1 | ci 47090972126 check_pf115_registry 26/26 | Partial (was Not built) | PF-115 part 2 (screens) |
 | R1.1 | PF-8c, PF-8cf part 2 (#4758) | deploy 47123775939: staging green, smoke 7 PASS 1 SKIP | Partial | signed-in smoke step (R1.5 chain), cloud reads committed, production deploy |
-| R1.6 | #4840 (QA-820 test fix, merged 19059c68c) | walks 47154866084 j_6 63/63 (19059c68c); local 63/63 twice on 44ad507fb | **Works**, hold lifted; QA-820 closed | — |
+| R1.6 | #4840 (QA-820 test fix, merged 19059c68c) | walks 47154866084 j_6 63/63 (19059c68c); local 63/63 twice on 44ad507fb | **Works, still held** for the P-339 run on main's head; QA-820 closed | — |
 | R1.60 | — (FO-7s3r part 1 #4804 open, part 2 no PR) | local j_60 22/23 (W4) | Partial | FO-7s3r (QA-835) |
 
 ## What works (new since qa's last verdicts)
@@ -52,7 +52,7 @@
 * *Later · Scaffolding:* make `tests/journeys/j_64.ts` write its screenshots under `var/`, not `screens/CS-D1u/`, so a local walk leaves the tree clean.
 
 ## Step 3 (4 Dec ~05:3x IST, main 44ad507fb)
-* **R1.6 Works, hold lifted:** #4840 merged; j_6 63/63 on GitHub (walks 47154866084) and 63/63 twice locally on the head. QA-820 closed; its line removed from `qa/REGRESSION-HELD.md`.
+* **R1.6 Works, still held (corrected after Copilot on #4855):** #4840 merged; j_6 63/63 on GitHub on its merge 19059c68c (walks 47154866084) and 63/63 twice locally on the head 44ad507fb. P-339 needs the GitHub run on main's head, so the hold stays until walks.yml runs j_6 on main (a Lead's dispatch). QA-820 closed; the `qa/REGRESSION-HELD.md` line now names only that run.
 * **R1.64:** #4841 (CS-D1 part 3) still open; re-walk when it merges. **R1.60:** FO-7s3r part 2 not merged.
 
 ## Step 4 (4 Dec ~06:xx IST, main 44ad507fb; Lead 12's ask via the Founder desk)
