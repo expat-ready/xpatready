@@ -63,3 +63,33 @@ Infrastructure code, not a screen: REVIEW.md applies; no journey test (there is 
 * The pre-existing gaps B1-B4 (a resource-level Condition on the bucket policy, a second bucket policy on the same bucket) need their follow-up row (break report).
 
 Verdict: Changes 135a4fd7d23b8261381a2ddfd1f8be912a0e821b
+
+## Round 2 (diff only, P-277)
+
+Reviewer, 4 Dec 2026. I read only `git diff 135a4fd..7cdba8c7c4002f936bacf6b76001b702ddd158c7 -- …/deploy/cdk`. The commits in between (dd8a99ec, the PR body; 7e8a3e67, the breaker report) are records.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+### What was run
+* `npm test` in deploy/cdk: 199 pass, 0 fail. The new checks are assertions inside existing tests, so the count does not change.
+* `npm run synth`: exit 0.
+* Mutations, each run on the whole suite in a scratch worktree at 7cdba8c:
+  * removing `lib/service-checks.ts`'s added-grant line (round-1 M9): 1 test fails;
+  * removing the second-role check (`lib/service-checks.ts:702`): 1 test fails;
+  * removing the bucket gate in `scanOwn` (`lib/checks.ts:520`): 1 test fails;
+  * removing the plan-role gate in `scanOwn` (`lib/checks.ts:518`): all tests still pass. This is redundant, not blind. The bucket gate still refuses a non-plan role's `<bucket>/*`, and `malwareScanFindings` refuses any second GuardDuty-trusted role. The only thing the plan-role gate adds alone is the GuardDuty managed-rule ARN for such a role. No finding.
+
+### Round-1 findings
+1. **Finding 1 (Important): fixed.** `test/malware-scan.test.ts:99-104` adds an extra `s3:PutObject` on `<documents>/*` beside the template's statements. It asserts the "is not in GuardDuty's template" finding and no "lacks" finding. With the added-grant line removed, the suite now fails. This fixes the root cause (the guard line is now proven).
+2. **Finding 2 (Important): fixed.**
+   * `lib/checks.ts:513-520` (`scanOwn`) now applies only when every holder is a plan's role, and accepts `<bucket>/*` only on a bucket that role's plan protects.
+   * `lib/service-checks.ts:701-702` refuses any second role that GuardDuty's malware service may assume.
+   * New fail cases in `test/malware-scan.test.ts:143-152`: my planted second role on `<exports>/*` (refused by both guards), and the plan's own role on `<exports>/*` (refused by the bypass guard).
+
+   This fixes the root cause.
+3. **Finding 3 (Nit): fixed.** `lib/estate.ts:29-30`: each comment is back on its own field.
+4. **Finding 4 (Nit): fixed.** `test/edge.test.ts:192-196` now strips only the documents bucket's `ArnNotEquals`, and only when it equals the plan role's GetAtt. Any other exemption now changes the hash. The `BEFORE` hashes are unchanged and still pass.
+
+Nothing new in the diff.
+
+Verdict: Approve 7cdba8c7c4002f936bacf6b76001b702ddd158c7

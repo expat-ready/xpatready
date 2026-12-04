@@ -1,4 +1,4 @@
-<!-- PR body for branch claude/peaceful-brown-bszodg → main, draft. Title: runtime: R1.66 — PF-F3g GuardDuty malware plan in CDK; documents put denies exempt its role only. The cloud lane's PR create call was refused (4 Dec); the Founder desk opens it from this file. -->
+<!-- PR body for branch claude/peaceful-brown-bszodg → main, draft. Title: runtime: R1.66 — PF-F3g GuardDuty malware plan in CDK; documents put denies exempt its role only. The cloud lane's PR create call was refused (4 Dec); the Founder desk opens it from this file, as a draft, then posts the lines in PF-F3g-pr-comments.md. -->
 Infrastructure code only (deploy/cdk); no migration, no shared contract changed.
 
 ## What and why
@@ -48,7 +48,7 @@ Between steps 1 and 3 the bucket is not scanned. Nothing reads the scan result y
 Stop after 3 tries on any step.
 
 ## Checks and results
-* `npm test` in deploy/cdk: **199 pass, 0 fail**. That is 13 new tests: 8 pass tests on 4 templates (staging and production, domain and no-domain modes), 1 pass test on the whole app, and 4 fail tests with 33 planted breaks.
+* `npm test` in deploy/cdk: **199 pass, 0 fail**. That is 13 new tests: 8 pass tests on 4 templates (staging and production, domain and no-domain modes), 1 pass test on the whole app, and 4 fail tests with 33 planted breaks plus 4 more after review round 1.
 * Synth: `npm run synth` exit 0 (run below).
 * CI: `deploy-synth.yml` runs `npm audit`, synth and `npm test` once this PR is ready.
 
@@ -63,7 +63,21 @@ Cost: US$0 (no deploy, live AI off). Once it is deployed: GuardDuty Malware Prot
 Context share: about 25% of one session.
 Reviewer and breaker: both, because this is a bucket policy (P-303).
 
+## Review and break (P-303: a bucket policy)
+* **Reviewer**, round 1 on 135a4fd: **Changes** (2 Important, 2 Nit). Answers:
+  * I1: no test proved the line that refuses an added grant on the role. Fixed in 7cdba8c with a fail case that adds `s3:PutObject` on `<documents>/*`.
+  * I2: the bypass guard accepted GuardDuty's resources for any GuardDuty-trusted role. Fixed in 7cdba8c: only the plan's role, only on its own bucket, and a second GuardDuty-trusted role is a finding.
+  * n1 (a misplaced comment) and n2 (the hash strip limited to the documents bucket's exemption): fixed in 7cdba8c.
+  * Removing each fix makes a test fail (checked).
+* **Reviewer**, round 2 on 7cdba8c (the diff since 135a4fd): **Approve**, 0 findings. See `screens/PF-F3g/review.md`.
+* **Breaker** on 135a4fd: **Approve**. Its answer: "no way to put an object into the documents bucket without the aws:kms header other than as the plan's role" (based on the policy rules; no AWS call made).
+  * Of 27 planted template edits, the guards catch all that come from this row.
+  * Four gaps older than this PR, B1-B4, apply to every bucket: a CloudFormation resource-level `Condition` on a bucket policy, or a second bucket policy on the same bucket, is not read. See `screens/PF-F3g/break-report.md`. They are not this row's scope: see Questions.
+* Since 7cdba8c the commits are records only (`product/pr-bodies/`, `product/screens/PF-F3g/`); the code is unchanged.
+
 ## Questions
+* Question for the tech lead: a follow-up row for the breaker's B1-B4, which were already there before this PR. Every guard reads `Properties` only, and `bucketFindings` merges statements across policies. So a resource-level `"Condition"` on a bucket policy, or a second `AWS::S3::BucketPolicy` on the same bucket, can silently remove the put denies from any bucket. Recommendation: one row in deploy/cdk that refuses a resource-level `Condition` on estate resources and allows at most one bucket policy per bucket, referenced by `Ref`.
+* Question for the tech lead: GuardDuty's trust template has no `aws:SourceAccount`/`aws:SourceArn` condition, and neither does ours. Recommendation: keep it as the template has it. Another account cannot pass our role; the breaker and the reviewer rate this as hardening only.
 * Question for the tech lead: this PR touches `lib/checks.ts` as well as `service-checks.ts`, because `bucketFindings` (the put-deny exactness) and `bypassFindings` (the role allow list) live there and would refuse the change otherwise. Recommendation: accept; the edits are confined to the GuardDuty role and the documents bucket.
 * Question for the tech lead: the deploy order above corrects the row's "delete after Active" to "delete first", because GuardDuty allows one plan per bucket (per your brief). Recommendation: use the order above in the founder's deploy card.
 * Not in this PR: the documents bucket does not set `EventBridgeConfiguration`. GuardDuty turns that on itself through the role (`s3:PutBucketNotification`). CloudFormation leaves an unset `NotificationConfiguration` alone, so a later stack update does not undo it. Recommendation: no change now.
