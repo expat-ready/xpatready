@@ -81,3 +81,57 @@ All commands ran from `prototype/`, against PostgreSQL on 127.0.0.1:54329, never
 - **e. The PR body's own questions.** Q1 (qa's probe expects 503), Q2 (complaints and portal account) and Q3 (application answers) stand as written.
 
 Reviewer: Changes 747ab7d91112da505f1ef8bae173d23c5998ae05
+
+## Round 2
+
+Reviewed head `703f42f991d2e6abf0662a06198c2cff55a9ce94`. Diff only (P-277, P-293): `git diff 747ab7d91..870d462e` (fixes e8fd5b203 and 870d462e) plus `git diff 870d462e..703f42f9 -- prototype/` (typing only). The later commit 623a9d81 only adds the breaker's round 2 to `break-report.md`, with no prototype change. Not a REVIEW.md §5 risky PR: the exporters only read data.
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+### What I ran
+All commands ran from `prototype/`, against PostgreSQL 127.0.0.1:54329, never :4400.
+- `tests/check_csx1_export.ts`: exit 0, 11 passed.
+- `tests/check_pf26_services_money_export.ts`: exit 0, 19 passed.
+  - Both ran on code equal to 703f42f: the main checkout's working tree held exactly the 870d462e..703f42f typing change.
+- **Do the seeded fail cases catch the old bugs?** I copied the new tests onto 747ab7d91 in a scratch worktree (now removed).
+  - CS-X1: 5 FAIL. These were the spouse-filing decisions and tasks, the Make principal swap (the package held the mate's answers, documents and filing), and the contract's "no family member's rows".
+  - PF-26: 5 FAIL. These were the SPOUSE assessment answers (4 instead of 2), the `meetingLink` (the line for break finding 6), and the paid-to-person allow-list (`balanceAfterMinor` 987554, `seq`, `caseId` and the linked ids present).
+  - Each fix is pinned by a test that goes red without it.
+- **Type check** (`tools/typecheck.mjs`, as CI's `types` job):
+  - 870d462e alone had 3 new errors in this PR's files: `services.ts:41`, where `role: string` is not the enum, and `check_pf26…ts:140` (`video` was untyped).
+  - 703f42f fixes all three.
+  - The 8 errors left (`ajv` and `@anthropic-ai/sdk` in `p2/` and `contracts/`) come from packages missing in my local copy. They are not in this diff.
+
+### Round-1 findings
+| Round 1 | Where | Status |
+|---|---|---|
+| Review Important 1: spouse filing decisions and tasks (= break 3) | `case-export/exporter.ts:73-74,83` | **Fixed.** `case_task` keeps `filingId` null or one of the person's filings. Decisions are filtered the same way through `mine`. Seeded in CS-X1. |
+| Review Important 2: SPOUSE assessment answers (= break 4) | `front-office/person-export/services.ts:41` | **Fixed.** `role: "PRINCIPAL"`. A SPOUSE seed row is added. |
+| Review Nit 3: the rule-9 tautology | `tests/check_pf26…ts:80-96` | **Fixed.** One `unplaced()` guard runs for both the real inventory and `fake`. The fail line now expects exactly `fo_new_table.person_id`. |
+| Review Nit 4: paid-to-person row ids (= break 2 Major) | `client-money/person-export.ts:44-47` | **Fixed** by an allow-list `select`. `caseId`, `seq`, `balanceAfterMinor`, the linked ids, `payeeCompanyId` and the picked-other-funds fields are gone. Every field kept is the payout's own. |
+| Review Nit 5: duplicated helpers | (none) | Left as a question for the Lead in the PR body, as allowed for a Nit. |
+| Break 1 Blocker: Make principal swap | `case-export/exporter.ts:49-57` | **Fixed.** See the notes below the table. |
+| Break 6 Minor: booking `meetingLink` | `services.ts:52-53` | **Fixed.** The video keeps `provider`, `externalMeetingId` and `voidedAt` and drops the link. Seeded. |
+| Break 5 Minor (company retainer) and 7 Minor (25 MB) | (none) | Left as questions for the Lead in the PR body. Not code, and not reopened here. |
+
+Notes on the Make principal fix (break 1):
+- The client subject now comes from `engine/runtime/filing-changes.ts` `clientPersonOf`. That is the app's own rule, the one `api/src/runtime.ts:218-229` `peopleOf` and `clientSubjectOf` use.
+- It reads the `make_principal` rows of the person's cases. The CS-X1 swap seed proves the client keeps their own answers, 2 documents, 1 filing and 1 decision, and that nothing of `Mate…` is in the package.
+
+### New leaks probed (none found)
+I called `clientPersonOf` directly on the edge cases below and read the exporter. In every case the result is the client or nobody, never a family member.
+- **Swapped back (two `make_principal` rows):** the earliest swap's `other` wins, so the client stays the original person.
+- **No participants:** the result is `undefined` and every section is empty.
+- **No principal and no swap:** `undefined` again, so the package gets nothing from the case. It never picks the spouse.
+- **A swap row with a null `other_subject_id`:**
+  - The rule falls back to the current principal, the same as the runtime does.
+  - `applyChange` always records `other` for `make_principal` (`filing-changes.ts:51`), so the app cannot write such a row.
+- **The swap's `other` is no longer a participant:**
+  - The runtime falls back to the principal. The exporter instead gets no subject for that case.
+  - That loses the person's own data rather than leaking someone else's, which is the safe direction. No participant-delete path exists in `api/src`.
+- **Several cases in one Set:** `case_participant.subject_id` is `@unique` (subjects are per case), so a subject that is the client on one case can never match a spouse's row on another.
+- **Removed `CLIENT_ROLE` export:** nothing else imports it (grep).
+
+**Verdict: Approve.** No open Important.
+
+Reviewer: Approve 703f42f991d2e6abf0662a06198c2cff55a9ce94

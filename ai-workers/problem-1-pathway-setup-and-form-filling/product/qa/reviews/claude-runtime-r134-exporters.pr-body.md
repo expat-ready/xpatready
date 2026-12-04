@@ -62,7 +62,7 @@ Stop after 3 tries (review rounds used: 2 of 3; see Review rounds).
   - Rule-9 "new column" check always true (review Nit 1): fixed in `e8fd5b203` (one guard for both checks).
   - The helpers copied into three files (review Nit 3): kept per file on purpose, so no module imports another's internals (graph G-rules).
   - Company retainer (break 5), size limit (break 7) and the reviewer's four questions: Questions 5 to 7 below.
-- Round 2 on `870d462ed`: see the PR comments file.
+- Round 2: reviewer Approve on `703f42f99` (0 Important; the new fail cases go red on `747ab7d91`); breaker Approve on `870d462ed` (types-only change since), with two new Minors, Question 8.
 
 **Docs read:** none (no new library API; Prisma `findMany` with `include` and `where` as used across the module).
 
@@ -82,6 +82,7 @@ Stop after 3 tries (review rounds used: 2 of 3; see Review rounds).
 5. **A company's retainer** (with the company's fees) goes into the package of the contact who signed it (`fo_retainer.signer_person_id`). The signature is the person's; the fees are the company's, which client money keeps out. Recommendation: keep the retainer (it is what they signed) and decide with the founder whether the fee rows stay. Unconfirmed: no counsel.
 6. **Size:** every answer goes with its full history, and the package is one JSON file under the file store's 25 MB, so roughly 27,000 answer rows across a person's cases would fail the build (the breaker's measure: about 960 bytes a row). Recommendation: part 5 (the PDF or zip) splits the package; no change here.
 7. **The reviewer's open points:** case notes and platform tasks on a case are exported whole, though a note can be about the spouse; documents on the case's application subject are left out; a person who is the spouse on another client's case has no link from that case to their person record, so their answers there are never exported; fee receipt files, signed scans and sign steps of the person's filings are not in the package. Recommendation: one follow-up row "CS-X1b: the case side's shared and linked items", after the immigration expert's word on shared facts (with Question 3).
+8. **The breaker's round-2 Minors** (neither can be written by the app today: its only writer takes `other` from the same case's principal, and a second swap waits on the case's row lock): a `make_principal` row on one case naming a subject of the person's other case would be matched across cases (match on case and subject instead), and two swaps with the same `changed_at` sort by millisecond text where the runtime sorts by time and id. Recommendation: a follow-up row with both, plus a database check that `filing_change`'s subjects are on its case.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
