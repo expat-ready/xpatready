@@ -21,7 +21,7 @@
 // Stand-ins, said and not hidden: the firm's tax registration, province and trust details are written by SQL (Getting paid,
 // FO-7s1 part 3, is not a screen on main), as j_60 does. Sample firm and figures only (Ontario 13 %: Sample; Unconfirmed: no
 // accountant); legal readings Unconfirmed: no counsel. US$0, no model call; live AI off. Re-runnable. Run from prototype/:
-//   zsh studio/tools/isolated.sh fo7s3r2 4561 start --ttl 60 AI_LIVE=off PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh fo7s3r2 4561 stop' EXIT && npx tsx --tsconfig studio/api/tsconfig.json studio/tests/check_fo7s3r_trust_request_list_browser.ts 4561 xr_studio_fo7s3r2
+//   zsh studio/tools/isolated.sh fo7s3r2 4561 start AI_LIVE=off PLATFORM_IDENTITY=local && tsx studio/tests/check_fo7s3r_trust_request_list_browser.ts 4561 xr_studio_fo7s3r2
 import "reflect-metadata";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
