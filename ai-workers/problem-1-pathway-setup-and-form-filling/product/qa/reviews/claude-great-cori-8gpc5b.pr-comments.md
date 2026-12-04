@@ -85,3 +85,15 @@ Reviewer: Approve 29243293b02b7357bab66ea76a7a4d305ff709f5
 (review in `screens/AUD-1c/review-head-29243293b.md`: merge of main only, 0 Important, 0 Nit; commits after it are records only.)
 
 Hand-over: branch claude/great-cori-8gpc5b, AUD-1c part 2 complete, main merged clean, 24 alert-port suites green on an isolated copy, Reviewer: Approve 29243293b (records only since), next step: Lead 17 posts these lines on #4768, marks it ready and labels `review: approved`; if pr-suites parts time out again (no FAIL line, as on be147b3f0) the Lead re-runs the failed jobs or refreshes `suite-times.tsv`; must merge by 13:00 IST 6 Dec. Head: see the commit that adds this line.
+
+## 7. Migration re-stamp (4 Dec, desk for Lead 18)
+
+The fast job refused the stamp 20261204030000 (older than main's newest, 20261204090000_shared__pf114_banner). Main merged in clean (d27258249c), then `git mv` to `20261204190000_audit__aud1c_chain_check` (5bc6171c7e): migration.sql byte-identical (100% rename), the stamp constant in `tests/check_aud1c_checker.ts` and the PR body updated; the old stamp is left only in review records.
+
+**Tests on 5bc6171c7e:** `migration-check.py --base origin/main` 0 reported, exit 0; `run-suites.sh --only` check_aud1c_checker (44/0, K0: newest before it 20261204090000), check_prisma_schema (8/0), check_pf8b_f4_migrations (9/9), check_pf12b_bypass_audit (70/0), check_aud1b_adapter (44/0): 5 PASS, exit 0.
+
+Reviewer: Approve 5bc6171c7e4d0fa514d0350b14c87d75aaafaf91
+
+(diff-only review since 29243293b0 in `screens/AUD-1c/review-head-5bc6171c7.md`: 0 Important, 0 Nit; commits after it are records only.)
+
+Hand-over: branch claude/great-cori-8gpc5b, migration re-stamped to 20261204190000 after main's newest, suites green, Reviewer: Approve 5bc6171c7e, next step: Lead 18 posts these lines on #4768, marks ready and labels; if main gains a newer migration before the merge, re-stamp again; must merge by 13:00 IST 6 Dec. Head: the commit that adds this line.
