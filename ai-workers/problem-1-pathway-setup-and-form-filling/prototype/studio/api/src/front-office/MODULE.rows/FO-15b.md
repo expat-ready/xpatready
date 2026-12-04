@@ -1,0 +1,2 @@
+Entry points: FO-15b `/api/front-office/people/:personId/assessment`: `GET assessable`, `GET facts?release=`, `GET history?limit&before`, `GET badge` (key `agent/assessment:view`); `PUT facts`, `POST run` (`:run`; a program already run needs `reason`, else 400); `POST :aid/override` (`:override`, `reason` required, else 400); `POST :aid/review` (`:review`). EligibilityPort bound as `ELIGIBILITY_PORT` (the configurator's door on the server's workspace). `wonAssessmentOf` fills `prospect.won`'s `assessment`.
+Tests: tests/check_fo15b_assessment_api.ts

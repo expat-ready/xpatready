@@ -8,6 +8,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import type { FoPipeline, FoStageKind, Prisma, PrismaClient } from "@prisma/client";
 import type { AuditValues } from "../../../../ports/audit.ts";
+import { wonAssessmentOf } from "../assessment/service.ts";
 import { EVENT, LeadEventPayload, ProspectEventPayload, ProspectMovePayload, ProspectWonPayload, type EventName } from "../../../../ports/events.ts";
 import { wonDuplicates } from "../duplicates/service.ts";
 import { logPort } from "../../platform/observability/log.ts";
@@ -127,6 +128,7 @@ async function wonPayload(tx: Tx, ctx: StaffContext, p: Locked, via: WonVia, sig
     answers: { "person.given_names": person.givenNames, "person.family_name": person.familyName, "person.email": person.email, "person.phone_number": person.phoneE164 ?? person.phone, "person.current_residence_country": null },
     consent_ids: consents.map((c) => c.id), sealed_retainer_sha256: null,
     type: p.type, fromStageKey: p.key, retainerSigned: signed, subject, duplicates,
+    assessment: await wonAssessmentOf(tx, ctx.firmId, personId, p.id),   // FO-15b (contract §2.6): the lead's current result and its rules_version
   });
 }
 

@@ -109,6 +109,20 @@ export const WonDuplicates = z.strictObject({
   matches: z.array(z.strictObject({ kind: z.enum(["PERSON", "COMPANY"]), id: Uuid, score: z.number().int().min(0).max(100), reasons: z.array(WonReason).min(1) })).max(WON_DUPLICATES_MAX),
 });
 export type WonDuplicates = z.infer<typeof WonDuplicates>;
+/** FO-15b (contract v0.1 §2.6, §3.2; CS-106c's `lead_assessment`): the lead's current assessment at the win: the newest run
+ *  of each program, frozen, with its scores and the front office's overrides (the case side shows them, never copies
+ *  them onto a case run). No fact values: outcomes, missing fact keys, scores and the rules' version only. */
+const WonScoreLine = z.strictObject({ factor: z.string(), points: z.number().nullable(), max: z.number().nullable(), source_ref: z.string().nullable() });
+export const WonAssessment = z.strictObject({
+  prospect_id: Uuid, frozen_at: z.string(), rules_version: z.strictObject({ release_id: z.string(), content_hash: z.string() }),
+  results: z.array(z.strictObject({
+    assessment_id: Uuid, release_id: z.string(), content_hash: z.string(), combination_id: z.string(), name: z.string(), version: z.number().int(), released_at: z.string().nullable(),
+    outcome: z.enum(["LIKELY_ELIGIBLE", "POSSIBLY_ELIGIBLE", "NOT_ELIGIBLE"]), scores: z.array(z.strictObject({ grid: z.string(), total: z.number(), lines: z.array(WonScoreLine) })),
+    missing_facts: z.array(z.strictObject({ role: z.enum(["principal", "spouse"]), key: z.string() })), assessed_at: z.string(), disclaimer: z.string(),
+    overrides: z.array(z.strictObject({ label: z.string(), reason: z.string(), by: z.string(), at: z.string() })),
+  })).min(1).max(100),
+});
+export type WonAssessment = z.infer<typeof WonAssessment>;
 /** The payload of `prospect.won` (contracts §2.6, P-559 (4); written by Convert in FO-2 part 3, AG-2-47 rule 16): the
  *  contract's fields, with FO-2b's subject part beside them. The person's facts travel as canonical answer keys; a field
  *  the front office does not hold is null (`person.current_residence_country` is not stored yet), never guessed. */
@@ -125,5 +139,7 @@ export const ProspectWonPayload = z.strictObject({
   type: z.enum(["INDIVIDUAL", "CORPORATE"]), fromStageKey: z.string(), retainerSigned: z.boolean(), subject: ProspectWonSubject,
   /** FO-9a: the duplicate result (WonDuplicates); every win since FO-9a's part carries it, an empty list when none. */
   duplicates: WonDuplicates.optional(),
+  /** FO-15b: the lead's current assessment (WonAssessment), null when the person was never assessed; absent on older events. */
+  assessment: WonAssessment.nullable().optional(),
 });
 export type ProspectWonPayload = z.infer<typeof ProspectWonPayload>;
