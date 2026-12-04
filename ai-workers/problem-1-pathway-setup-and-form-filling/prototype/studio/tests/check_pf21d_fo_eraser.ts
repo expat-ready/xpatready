@@ -535,6 +535,17 @@ try {
   sql(`insert into msg_unmatched (id, firm_id, email_id, suggestions) values (gen_random_uuid(), '${A}', '${umMail}', jsonb_build_array(jsonb_build_object('kind', 'fo-person', 'id', '${UM.p}')))`);
   const umRun = await eraseNew(UM.p);
   ok("PF-26u pass (eraser): an unfiled email from the person's address that also has an Unmatched row suggesting them is counted once (filed mail 1, never 2)", filedMail(umRun, 1), umRun);
+  // Break round 1 M2 on PF-26u: a new request after the first run nulled the address still finds the unfiled mail from it,
+  // through the address the firm sent the person messages at (msg_outbox keeps it).
+  const UR = seed(A, "ur.pf26u@example.com", false);
+  sql(`insert into msg_outbox (id, firm_id, subject_kind, subject_id, channel, address, rendered_hash, class, updated_at) values (gen_random_uuid(), '${A}', 'FO_PERSON', '${UR.p}', 'EMAIL', 'ur.pf26u@example.com', repeat('a', 64), 'TRANSACTIONAL', now())`);
+  mail(A, null, "ur.pf26u@example.com");
+  const ur1 = await eraseNew(UR.p), ur2 = await eraseNew(UR.p);
+  ok("PF-26u pass (break M2): unfiled mail from the person's address is counted on the first run and on a new request after the address was nulled (filed mail 1 both)",
+    filedMail(ur1, 1) && filedMail(ur2, 1), { ur1, ur2 });
+  // Break round 1 M1 on PF-26u: a person record carrying the firm's own mailbox address is never held by every unfiled email to it.
+  const UBOX = seed(A, "info.pf21m@firm.example", false), uboxRun = await eraseNew(UBOX.p);
+  ok("PF-26u fail (break M1): a person record carrying the firm mailbox's address is not held by the unfiled mail to that mailbox (ERASED)", uboxRun.outcome === "ERASED", uboxRun);
 } catch (e) {
   ok("PF-21d 2b: the check ran to the end", false, String((e as { stderr?: unknown }).stderr ?? e).slice(0, 800));
 } finally {

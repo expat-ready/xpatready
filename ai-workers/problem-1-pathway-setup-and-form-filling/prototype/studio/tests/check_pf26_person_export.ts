@@ -506,6 +506,23 @@ try {
     const twin = unfiled(FIRM_A, mailbox, "u.pf26u@client.example"), withTwin = await read(me, [me, old]);
     ok("PF-26u pass (personal mailbox, c): the same email in the firm mailbox is in, while the personal one stays out and counted", withTwin.ids.includes(twin) && !withTwin.ids.includes(e.personal) && withTwin.note?.[0]?.count === 1, withTwin.note);
 
+    // Break round 1 m2 (SA-11-40): the Unmatched entry keeps only suggestions naming the person's own ids.
+    const guessed = unfiled(FIRM_A, mailbox, "u.pf26u@client.example");
+    sql(`insert into msg_unmatched (id, firm_id, email_id, suggestions) values (gen_random_uuid(), '${FIRM_A}', '${guessed}', jsonb_build_array(jsonb_build_object('kind', 'fo-person', 'id', '${me}', 'label', 'Unf Sample'), jsonb_build_object('kind', 'fo-person', 'id', '${fam}', 'label', 'UnfFam Sample')))`);
+    const g = (await read(me, [me, old])).items?.find((i) => i.id === guessed);
+    ok("PF-26u pass and fail (break m2, SA-11-40): an Unmatched entry's suggestions keep the one naming the person and drop the one naming a family member",
+      JSON.stringify(g?.unmatched?.suggestions).includes(me) && !JSON.stringify(g?.unmatched?.suggestions).includes(fam) && !JSON.stringify(g).includes("UnfFam"), g?.unmatched);
+    // Break round 1 M1: a person record carrying the firm's own mailbox address, or a staff member's address, is never sent
+    // other people's unfiled mail to it.
+    const boxP = withEmail(FIRM_A, "UnfBox", "info@pf26-firm.example"), pBox = await read(boxP, [boxP]);
+    ok("PF-26u fail (break M1): a person record carrying the firm mailbox's own address gets none of the unfiled mail to that mailbox; the note counts it",
+      pBox.ids.length === 0 && (pBox.note?.[0]?.count ?? 0) > 0 && !JSON.stringify(pBox.note).includes("@"), { ids: pBox.ids.length, note: pBox.note });
+    const staffMail = sql(`select email from platform_staff where id = '${T}'`), staffP = withEmail(FIRM_A, "UnfStaff", staffMail);
+    const toStaff = unfiled(FIRM_A, mailbox, "stranger2.pf26u@client.example", ["info@pf26-firm.example"], [staffMail]), pStaff = await read(staffP, [staffP]);
+    ok("PF-26u fail (break M1): a person record carrying a staff member's work address gets no stranger's unfiled email that cc's it; the note counts it",
+      !pStaff.ids.includes(toStaff) && pStaff.note?.[0]?.count === 1, pStaff);
+    ok("PF-26u pass (break m3): the note's words agree with a count of 1", pStaff.note?.[0]?.note?.startsWith("1 unfiled email carries an address") === true, pStaff.note);
+
     // (a) shared address: on a spouse's record too; the email is in neither package, each note says 1 with no address named.
     const me2 = withEmail(FIRM_A, "UnfHome", "home.pf26u@client.example"), spouse = withEmail(FIRM_A, "UnfSpouse", "home.pf26u@client.example");
     const home = unfiled(FIRM_A, mailbox, "home.pf26u@client.example");

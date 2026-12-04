@@ -20,6 +20,13 @@ First line: no migration, no route, no shared contract change (`ports/` untouche
 * Row file `api/src/platform/MODULE.rows/PF-26u.md` (PF-26.md is at its 6 lines).
 * Not here: 3b-3's completeness list (not on main yet; it should name `msg_unmatched` as carried in `unfiled-emails`).
 
+**Review round 1 (a299adddec).** Reviewer: Approve (0 Important, 1 Nit; `screens/PF-26u/review.md`). Breaker: Changes (2 Majors, 3 Minors; `screens/PF-26u/break-report.md`). Each answered with a test that failed first (60/64 and 79/81 on a299adddec's code, then 64/64 and 81/81):
+* M1 (a person record carrying the firm mailbox's address, or a staff member's work address, received strangers' unfiled mail to it): fixed: such an address is shared for limit (a) (`personMailScope` also reads `platform_staff.email` and `msg_mailbox.address`), and the eraser never matches on the firm's own mailbox addresses (`firmEmails`), so info@ mail never holds a request. Tests "break M1" (export, two; eraser, one).
+* M2 (a new request after the first run nulled the address read NOTHING while unfiled mail from it is held): fixed as far as kept data allows: once a lineage record was anonymised, the eraser also matches on the addresses the firm sent the person messages at (`msg_outbox`, kept as "message addresses"). An address never messaged and only on the record is still lost on a new request: the same gap as PF-21m question 1 (keep the address while mail is held), question 4 below. Test "break M2".
+* m2 / reviewer question (an Unmatched entry's suggestions named another person's record): fixed: only suggestions naming the person's own ids are kept (SA-11-40). Test "break m2".
+* m3 / reviewer Nit ("1 unfiled email carry"): fixed. Test "break m3".
+* m1 (an address stored with a display name or a space is missed, so the eraser reads ERASED): not changed: limit (e) of the row names display names; spaces join it here. Nothing writes `msg_email` yet; the mailbox writer stores bare lower-case addresses (the schema refuses upper case).
+
 **Done when** (each a pass and a fail; `tests/check_pf26_person_export.ts`, the exporter read in firm A's walled scope, plus `exporterCases` on `platform.messages` with an unfiled email seeded per record; and `tests/check_pf21d_fo_eraser.ts`):
 * own address: an unfiled email in the firm mailbox from the person's recorded address is in, with its mailbox address and Unmatched entry. Fail: one from a family member's address is not.
 * to and cc: one sent to the person and one cc'ing them are in. Fail: one to and cc others only is not.
@@ -36,11 +43,12 @@ Mutation: from only (to and cc dropped from the exporter's match) -> tests/check
 Mutation: the shared-address test dropped (every own address treated as sole) -> tests/check_pf26_person_export.ts fails (56/60, exit 1: the three shared-address lines and the exporterCases counts)
 Mutation: the personal-mailbox filter dropped -> tests/check_pf26_person_export.ts fails (57/60, exit 1: the personal mailbox lines)
 Mutation: suggestions taken as matches (an email whose Unmatched entry names a record of the person comes in) -> tests/check_pf26_person_export.ts fails (50/60, exit 1: suggestion only and nine others)
+Mutation: round 1's code (no staff or mailbox address shared, suggestions unfiltered, no outbox addresses) -> tests/check_pf26_person_export.ts fails (60/64, exit 1) and tests/check_pf21d_fo_eraser.ts fails (79/81, exit 1)
 Mutation: the eraser's unfiled count dropped -> tests/check_pf21d_fo_eraser.ts fails (72/75, exit 1: the three eraser pass lines)
 
 **Checks and results** (this copy, scratch databases, live AI off, US$0):
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf26_person_export.ts`: 60/60, exit 0 (43 on PF-21m; 17 new lines).
-* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf21d_fo_eraser.ts`: 79/79 after merging PF-21m round 2, exit 0 (74 on PF-21m; 5 new lines).
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf26_person_export.ts`: 60/60 at round 1, 64/64 at round 2, exit 0 (43 on PF-21m).
+* `tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pf21d_fo_eraser.ts`: 79/79 at round 1 (after merging PF-21m round 2), 81/81 at round 2, exit 0 (74 on PF-21m).
 * The five mutations above, each applied alone and put back: exit 1 each.
 * Further checks (typecheck, graph, count-any, module cards, `run-suites.sh --changed`) and reviews: in the comments file.
 

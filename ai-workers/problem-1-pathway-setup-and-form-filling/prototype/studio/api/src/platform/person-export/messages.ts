@@ -45,6 +45,10 @@ export const messagesExporter: PersonExporter<Tx> = {
     // Which mail is this person's: PF-21m's one rule (messages/person-mail.ts), the same the eraser counts with. Of what is
     // filed to a shared company prospect, only an email carrying one of the person's own addresses, or a link of one.
     const { ownTo, shared, emails: emailsOf, phones: phonesOf, ownLinks, soleEmails } = await personMailScope(tx, s.firmId, s.records);
+    // Break round 1 m2 (SA-11-40): an Unmatched entry's suggestions keep only those that name one of the person's own ids;
+    // a guess at another person's record never leaves in this package.
+    const mineIds = ownTo.map((i) => i.toLowerCase());
+    const ownSuggestions = (x: unknown) => (Array.isArray(x) ? x : []).filter((g) => mineIds.some((i) => JSON.stringify(g).toLowerCase().includes(i)));
     const mine = { in: emailsOf };
     const emails = await tx.msgEmail.findMany({ where: firmScope(s.firmId, { OR: [{ filedId: { in: ownTo } },
       ...(shared.length && emailsOf.length ? [{ filedId: { in: shared }, OR: [{ fromAddress: mine }, { toAddresses: { hasSome: emailsOf } }, { ccAddresses: { hasSome: emailsOf } }] }] : [])] }),
@@ -77,10 +81,11 @@ export const messagesExporter: PersonExporter<Tx> = {
       { name: "address-links", title: "Addresses linked to this person", items: links.map(plain) },
       { name: "suppressions", title: "Addresses that get no more messages", items: suppressions.map(plain) },
       { name: "unfiled-emails", title: "Emails not yet filed that carry your address", items: unfiledIn.map(({ mailbox, unmatched, ...e }) => ({ ...plain(e),
-        mailboxAddress: mailbox.address, unmatched: unmatched ? plain(unmatched as Record<string, unknown>) : null })) },
+        mailboxAddress: mailbox.address, unmatched: unmatched ? { ...plain(unmatched as Record<string, unknown>), suggestions: ownSuggestions(unmatched.suggestions) } : null })) },
       // The count only: never an address, a mailbox or another record named.
       { name: "unfiled-emails-not-included", title: "Emails not yet filed that were left out", items: leftOut ? [{ count: leftOut,
-        note: `${leftOut} unfiled email${leftOut === 1 ? "" : "s"} carry an address another record also uses, or are held in a staff member's own mailbox; they are not included` }] : [] },
+        note: leftOut === 1 ? "1 unfiled email carries an address another record also uses, or is held in a staff member's own mailbox; it is not included"
+          : `${leftOut} unfiled emails carry an address another record also uses, or are held in a staff member's own mailbox; they are not included` }] : [] },
     ];
   },
 };

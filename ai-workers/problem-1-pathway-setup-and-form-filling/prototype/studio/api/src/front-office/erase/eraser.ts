@@ -192,11 +192,18 @@ export const frontOfficeEraser: Eraser<Tx> = {
     const mail = await personMailScope(tx, order.firmId, people.map((p) => p.id));
     const [{ before }] = await tx.$queryRawUnsafe<{ before: boolean }[]>(
       `SELECT EXISTS (SELECT 1 FROM fo_person WHERE firm_id = $1::uuid AND id = ANY($2::uuid[]) AND family_name ~ '^Erased person [0-9]+$' AND email IS NULL) AS before`, order.firmId, ids);
+    // The addresses mail is matched on: the person's own, never one of the firm's own mailboxes (break round 1 M1 on PF-26u:
+    // every unfiled email to info@ would hold the request for ever). Once a record was anonymised (break M2 on PF-26u),
+    // also the addresses the firm sent them messages at (msg_outbox keeps them: "message addresses"), so a new request
+    // still finds unfiled mail from the address the first run nulled.
+    const sentTo = before ? (await tx.$queryRawUnsafe<{ a: string }[]>(
+      `SELECT DISTINCT lower(address) AS a FROM msg_outbox WHERE firm_id = $1::uuid AND subject_kind = 'FO_PERSON' AND subject_id = ANY($2::uuid[]) AND channel = 'EMAIL'`, order.firmId, ids)).map((r) => r.a) : [];
+    const addresses = [...new Set([...mail.emails, ...sentTo])].filter((a) => !mail.firmEmails.includes(a));
     const kept: { cls: string; n: number }[] = [];
     for (const [cls, q] of KEPT_SQL) {
       let total = cls === "awaiting_other_eraser" ? Number(exports) : 0;
       if (cls === MAIL_CLASS) {
-        const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(q, order.firmId, `{${mail.ownTo.join(",")}}`, `{${mail.shared.join(",")}}`, mail.emails, before);
+        const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(q, order.firmId, `{${mail.ownTo.join(",")}}`, `{${mail.shared.join(",")}}`, addresses, before);
         total += Number(n);
       } else for (const p of people) { const [{ n }] = await tx.$queryRawUnsafe<{ n: bigint | number }[]>(q, ...args(q, [order.firmId, p.id, p.email, p.phone_e164 ?? p.phone])); total += Number(n); }
       if (total > 0) kept.push({ cls, n: total });
