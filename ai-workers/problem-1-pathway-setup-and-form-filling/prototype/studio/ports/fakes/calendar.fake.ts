@@ -3,7 +3,7 @@
 // refused REVOKED and health reads FAILED) or the no-answer switch (TIMEOUT, DEGRADED), and reads the call log. The log
 // holds the method and its non-secret arguments only: never a token or a code. Imports only the port.
 import {
-  BusyBlock, CalendarAuthState, CalendarEventInput, CalendarRefused,
+  BusyBlock, BusyQuery, CalendarAuthState, CalendarEventInput, CalendarRefused,
   type CalendarConn, type CalendarEventWritten, type CalendarGrant, type CalendarHealth, type CalendarInfo, type CalendarPort, type CalendarProvider,
 } from "../calendar.port.ts";
 
@@ -77,6 +77,7 @@ export function fakeCalendar(opts: { provider?: CalendarProvider } = {}): Calend
     },
     async busy(conn, calendarIds, from, to) {
       log({ method: "busy", provider: conn.provider, args: { calendarIds: [...calendarIds], from, to } });
+      BusyQuery.parse({ calendarIds, from, to });
       gate();
       const f = Date.parse(from), t = Date.parse(to);
       return calendarIds.flatMap((c) => busyBy.get(c) ?? []).filter((b) => Date.parse(b.end) > f && Date.parse(b.start) < t).map((b) => ({ start: b.start, end: b.end }));
