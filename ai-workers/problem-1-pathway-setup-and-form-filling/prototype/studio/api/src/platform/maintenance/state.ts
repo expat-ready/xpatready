@@ -141,7 +141,9 @@ export const SetBody = z.strictObject({
 });
 
 export type MaintenanceState = MaintenanceView & { reason: string | null; changedBy: string | null; changedAt: string | null };
-export type MaintenanceHistory = { seq: string; on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: string | null; reason: string; actor: string; at: string }[];
+export type MaintenanceHistory = { seq: string; on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: string | null; reason: string; actor: string; actorName: string | null; at: string }[];
+/** PF-113 part 2 (concept BR-1, challenge M3): the console's band, for any signed-in staff member; no message, reason or who. */
+export type MaintenanceIndicator = { on: boolean; estimatedEnd: string | null; known: boolean };
 const iso = (d: unknown) => finiteDate(d)?.toISOString() ?? null;
 /** One spelling for every time on an audit line (review Nit 2, breaker m3): the database's "+00:00" becomes "…Z". */
 const isoText = (v: string | null | undefined) => (v ? iso(v) : null);
@@ -158,15 +160,26 @@ export class PlatMaintenance {
     if (!c || !c.keys.includes(TOGGLE_KEY)) forbidden("Only ExpatReady staff who may turn maintenance mode on or off can do this.", "MISSING_PERMISSION");
   }
 
-  /** GET /api/system/maintenance: the whole state and the latest changes, newest first. */
-  async read(c: Caller): Promise<{ state: { on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: string | null; reason: string | null; changedBy: string | null; changedAt: string | null }; history: MaintenanceHistory }> {
+  /** GET /api/system/maintenance: the whole state and the latest changes, newest first. PF-113 part 2 (challenge M1): who
+   *  changed it by name (`changedByName`, each line's `actorName`), joined to our staff in the same read, so no
+   *  "staff:<id>" reaches the screen; null for a seed or system actor, or a staff row that is gone. */
+  async read(c: Caller): Promise<{ state: { on: boolean; messageEn: string | null; messageFr: string | null; estimatedEnd: string | null; reason: string | null; changedBy: string | null; changedByName: string | null; changedAt: string | null }; history: MaintenanceHistory }> {
     this.allowed(c);
-    const [s] = await this.db.$queryRaw<(Row & { reason: string | null; changed_by: string | null; changed_at: Date | null })[]>`SELECT * FROM plat_maintenance_state()`;
-    const h = await this.db.$queryRaw<(Row & { seq: bigint; reason: string; actor: string; at: Date })[]>`SELECT * FROM plat_maintenance_history(50)`;
+    const [s] = await this.db.$queryRaw<(Row & { reason: string | null; changed_by: string | null; changed_at: Date | null; by_name: string | null })[]>`SELECT m.*, st.display_name AS by_name
+      FROM plat_maintenance_state() m LEFT JOIN plat_system_staff st ON m.changed_by = 'staff:' || st.id::text`;
+    const h = await this.db.$queryRaw<(Row & { seq: bigint; reason: string; actor: string; at: Date; actor_name: string | null })[]>`SELECT e.*, st.display_name AS actor_name
+      FROM plat_maintenance_history(50) e LEFT JOIN plat_system_staff st ON e.actor = 'staff:' || st.id::text ORDER BY e.seq DESC`;
     return {
-      state: { ...plain(viewOf(s)), reason: s?.reason ?? null, changedBy: s?.changed_by ?? null, changedAt: iso(s?.changed_at ?? null) },
-      history: h.map((e) => ({ seq: String(e.seq), on: e.is_on, messageEn: e.message_en, messageFr: e.message_fr, estimatedEnd: iso(e.estimated_end), reason: e.reason, actor: e.actor, at: iso(e.at) ?? "" })),
+      state: { ...plain(viewOf(s)), reason: s?.reason ?? null, changedBy: s?.changed_by ?? null, changedByName: s?.by_name ?? null, changedAt: iso(s?.changed_at ?? null) },
+      history: h.map((e) => ({ seq: String(e.seq), on: e.is_on, messageEn: e.message_en, messageFr: e.message_fr, estimatedEnd: iso(e.estimated_end), reason: e.reason, actor: e.actor, actorName: e.actor_name ?? null, at: iso(e.at) ?? "" })),
     };
+  }
+
+  /** GET /api/system/maintenance/indicator (PF-113 part 2, BR-1; SA-12-22): on or off and the end, from this process's
+   *  cache (no database read of its own); `known: false` until the cache has read the state once (UNKNOWN), never "on". */
+  async indicator(): Promise<MaintenanceIndicator> {
+    const v = await this.cache.get();
+    return v.unknown ? { on: false, estimatedEnd: null, known: false } : { on: v.on, estimatedEnd: iso(v.estimatedEnd), known: true };
   }
 
   /** POST /api/system/maintenance { on, messageEn, messageFr, estimatedEnd?, reason }: 200 with the state as this call left

@@ -85,7 +85,7 @@ const { Messages } = await import("../api/src/platform/messages/send/messages.ts
 const { MESSAGE_PORT } = await import("../api/src/features/platform-messages.ts");
 const feature = (await import("../api/src/features/platform-maintenance.ts")).default;
 const { MaintenanceGuard, closedDuringMaintenance, maintenanceAnswer, maintenanceGuard, UNKNOWN_RETRY_S } = await import("../api/src/platform/maintenance/guard.ts");
-const { MaintenanceCache, OFF, UNKNOWN, OUT_FORGET_MS, READ_STATEMENT_MS, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY, finiteDate, readMaintenance } = await import("../api/src/platform/maintenance/state.ts");
+const { MaintenanceCache, PlatMaintenance, OFF, UNKNOWN, OUT_FORGET_MS, READ_STATEMENT_MS, READ_TIMEOUT_MS, REFRESH_MS, TOGGLE_KEY, finiteDate, readMaintenance } = await import("../api/src/platform/maintenance/state.ts");
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
 wallUnscopedQueries();
 const apps: { close(): Promise<void> }[] = [];
@@ -188,6 +188,22 @@ try {
   const read = await call(base, "GET", M, { token: ownerT });
   ok("PF-113 pass: the Platform Owner reads the whole state (who, when, why) and the history, newest first",
     read.status === 200 && at(read.body, "state.on") === true && at(read.body, "state.changedBy") === `staff:${OWNER}` && at(read.body, "state.reason") === "Sample: database upgrade" && at(read.body, "history.length") === 1 && at(read.body, "history.0.on") === true, read.body);
+  // PF-113 part 2 (concept BR-7, challenge M1): who by name, never an id on the screen.
+  ok("PF-113 MM11 pass (part 2, BR-7): the read names who changed it (state.changedByName, history[].actorName: the staff member's display name), beside the stored actor",
+    at(read.body, "state.changedByName") === "Sample Owner" && at(read.body, "history.0.actorName") === "Sample Owner" && at(read.body, "history.0.actor") === `staff:${OWNER}`, read.body);
+  // PF-113 part 2 (concept BR-1, challenge M3; SA-12-22): the band for any signed-in staff member.
+  const indS = await call(base, "GET", `${M}/indicator`, { token: supportT }), indO = await call(base, "GET", `${M}/indicator`, { token: ownerT });
+  const indNone = await call(base, "GET", `${M}/indicator`), indFirm = await call(base, "GET", `${M}/indicator`, { token: firmT });
+  const keysOf = (b: unknown) => b && typeof b === "object" ? Object.keys(b).sort().join(",") : "";
+  ok("PF-113 MM12 pass (part 2, BR-1; SA-12-22): GET /api/system/maintenance/indicator answers any signed-in staff member, the key's holder or not (Support), with { on, estimatedEnd, known } only: on, the end, known",
+    indS.status === 200 && indO.status === 200 && keysOf(indS.body) === "estimatedEnd,known,on" && at(indS.body, "on") === true && at(indS.body, "estimatedEnd") === END && at(indS.body, "known") === true, { indS, indO: indO.status });
+  ok("PF-113 MM12 fail (part 2): no session → 401, a firm's token → refused (401 or 403); the answer never carries a message, a reason or who",
+    indNone.status === 401 && [401, 403].includes(indFirm.status) && !/message|reason|changed|actor/i.test(JSON.stringify(indS.body)), { indNone: indNone.status, indFirm: indFirm.status });
+  const cold = Object.assign(Object.create(PlatMaintenance.prototype) as { indicator(): Promise<{ on: boolean; known: boolean; estimatedEnd: string | null }> }, { cache: { get: async () => UNKNOWN } });
+  const warm = Object.assign(Object.create(PlatMaintenance.prototype) as { indicator(): Promise<{ on: boolean; known: boolean; estimatedEnd: string | null }> }, { cache: { get: async () => OFF } });
+  const coldI = await cold.indicator(), warmI = await warm.indicator();
+  ok("PF-113 MM12 fail (part 2, challenge M3): before this process has read the state once (UNKNOWN, which the guard answers as closed), the band's answer is known: false and never on: true; read once and off, known: true, on: false",
+    coldI.known === false && coldI.on === false && warmI.known === true && warmI.on === false, { coldI, warmI });
   const same = await call(base, "POST", M, { token: ownerT, body: { on: true, messageEn: EN, messageFr: FR, estimatedEnd: END, reason: "Sample: again" } });
   ok("PF-113 fail: the same state again → 409 SAME_STATE, nothing written (no event, no email), a REFUSED line",
     same.status === 409 && at(same.body, "code") === "SAME_STATE" && events() === 1 && mails(OWNER) === 1 && Number(sql(`select count(*) from plat_system_audit where route = '${M}' and code = 'SAME_STATE'`)) === 1, same.body);
