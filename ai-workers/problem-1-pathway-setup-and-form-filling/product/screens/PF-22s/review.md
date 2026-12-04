@@ -183,3 +183,33 @@ PR #4876 · head `5252aab5b58d70829c745a43e868f7e3f9935690` · read only `git di
 **Verdict: Approve.** No Important is open.
 
 Reviewer: Approve 5252aab5b58d70829c745a43e868f7e3f9935690
+
+---
+
+# Fresh reviewer (whole head 39020a93e)
+
+Under REVIEW.md §6, on the Lead's choice (Lead 15). This review covered the whole `git diff origin/main...39020a93e` with no earlier round on this PR.
+
+**0 Important, 2 Nit, 0 Pre-existing.** Journey score **9.5 / 10** (pass; from the scripted check plus the screenshots at 1440 and 375 px, with no walk by hand in the time limit). Not a risky PR: no money, permissions, schema, migration or CI change. `service.ts` only drops the check that refused a blank required field.
+
+## What was checked
+* **Run:** isolated copy `freshrev` on :4491 (AI off, local identity) ran `check_pf22s_custom_fields_browser.ts` and got **39/39 passed**. The copy is stopped and removed.
+* **The server change** (`api/src/platform/custom-fields/service.ts:283`): a blank required field is no longer an error. `missing` is still computed by `read()` (`:247`) from the stored rows, so a value cleared to null (row deleted) is listed. A wrong value is still a 422 (`:281-284`). A save with nothing changed writes no row and no audit line (`:300`). No other code or test uses the old words "your firm requires it" (grep). `MODULE.rows/PF-22a.md` and `check_pf22a_custom_fields.ts` C3 match the change: the warn path, the wrong value still 422, and two audit lines.
+* **j_95 W2 in the head:** yes (`tests/journeys/j_95.ts:139-176`). With the field blank, the panel closes and the page says "Saved. 1 required field is still empty." and "Required, not filled in". Underneath, a blank PUT is 200 with `missing`, and a choice that is not listed is still 422.
+* **Record panel** (`record-panel.tsx`): the 409 STALE_VERSION path reads the record again and keeps the person's own changes; every other field takes the saved value, with a "Now saved: …" note under it. A field archived meanwhile is named. A person without canEdit gets no Edit button. Loading and error states are there. The embeds on the prospect page (prospect plus person or company) and the lead page (person) are one line each.
+* **Settings** (`settings-page.tsx`, `field-panel.tsx`): Add, order (keyboard, focus kept), archive with no values plus Undo, the in-use confirm with the count read again, un-archive, type locked once a field holds values, a choice in use locked by its saved label, the limit, and the panel preview. All are covered by passing steps.
+* **Screens:** `04-record-saved-warn-1440`, `05-record-stale-1440` and `10-record-375` read correctly. At 375 px the record shows the whole "Required, not filled in" mark and has no sideways scroll.
+* The earlier rounds' findings (round 1 Important 1 and 2, Copilot's two) are fixed in the head and are not raised again.
+
+## Findings
+1. **Nit: an empty band above "Edit fields" when the record has one group** (bug class: layout gap). `web/.../custom-fields/record-panel.tsx:203-205`. With one group, the title is `sr-only`, so the row holds only the Edit button. That button sits on its own line under the "Custom fields" heading, which leaves a blank band (screenshot 04 at 1440 px). Fix: in the single-group case, put Edit fields on the section heading's row.
+2. **Nit: the concept still says the field is refused** (bug class: record out of date). `concept-draft.md` §3 row 9, the §5 copy ("Fill in Referral partner: your firm requires it.") and the §6 test row 9 still describe a refusal. The decision to warn instead is Lead 14's on #3862, and the code follows it. Fix: one line in the concept that points to that decision.
+
+## Questions (left-out work, P-582)
+* Only some types are driven on the screen: Number, Short text, Long text (through the type change) and Choose one. Date, Choose several, Yes / no, Email, Phone and Web address are covered by the contract helpers and the port's check, not by a step on the screen. The "all ten types" claim holds in the code (`field-input.tsx:133-150`). The Lead may want a browser step for each type in a later row.
+* Part 5 (Pipeline filter chip, Views menu) is out of scope. It accounts for j_95's 5 red steps.
+
+## Could not check
+* A real screen reader, a by-hand walk at 1440 px, and an unaided walk by an intended user (D17/D20 stay with the founder).
+
+**Verdict: Approve.** No Important is open.
