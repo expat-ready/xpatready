@@ -13,7 +13,9 @@
 --     nothing crosses firms). Not required at the database: a party can still have no firm (3b); CS-W4's sweep closes it.
 --   * The eight columns are added with no default and the session's default is set after the backfill (3b's break M1): a
 --     firm set on the migrating session would otherwise be written on every existing row.
---   * fourteen composite keys (..._id, firm_id) -> parent (id, firm_id), ON UPDATE RESTRICT: the case on answer_snapshot,
+--   * fourteen composite keys (..._id, firm_id) -> parent (id, firm_id), ON UPDATE RESTRICT (the three superseded-by
+--     chains DEFERRABLE INITIALLY DEFERRED, as their plain keys: a supersede stamps the old row with the new id before it
+--     inserts the new row, so one answer is current throughout; review r1 I1): the case on answer_snapshot,
 --     form_instance and entered_section; entered_section's item and snapshot; form_instance's snapshot; validated_copy's
 --     form copy; answer_subject's party; each client table's subject and its own superseded-by chain. answer_snapshot,
 --     form_instance, answer_subject and the three client tables gain UNIQUE (id, firm_id).
@@ -117,16 +119,17 @@ BEGIN
   UPDATE client_canonical_answer c SET firm_id = p.firm_id FROM answer_subject p WHERE p.id = c.subject_id AND c.firm_id IS NULL AND p.firm_id IS NOT NULL;
   UPDATE client_fact_record c SET firm_id = p.firm_id FROM answer_subject p WHERE p.id = c.subject_id AND c.firm_id IS NULL AND p.firm_id IS NOT NULL;
   UPDATE client_group_answer c SET firm_id = p.firm_id FROM answer_subject p WHERE p.id = c.subject_id AND c.firm_id IS NULL AND p.firm_id IS NOT NULL;
-  -- A row whose other parent is another firm's would make a key below fail with Postgres's words: stop first with ours,
-  -- naming the rows. A row with no parent cannot exist (the plain keys).
+  -- A row whose other parent is another firm's (or, in a chain, has no firm while the row has one: review r1 n1) would
+  -- make a key below fail with Postgres's words: stop first with ours, naming the rows. A row with no parent cannot exist
+  -- (the plain keys).
   SELECT string_agg(x, ', ') INTO bad FROM (
     SELECT 'entered_section ' || c.id || ' (item_id names a row of another firm)' x FROM entered_section c JOIN filing_item p ON p.id = c.item_id WHERE c.firm_id IS DISTINCT FROM p.firm_id
     UNION ALL SELECT 'entered_section ' || c.id || ' (snapshot_id names a row of another firm)' FROM entered_section c JOIN answer_snapshot p ON p.id = c.snapshot_id WHERE c.firm_id IS DISTINCT FROM p.firm_id
     UNION ALL SELECT 'form_instance ' || c.id || ' (snapshot_id names a row of another firm)' FROM form_instance c JOIN answer_snapshot p ON p.id = c.snapshot_id WHERE c.firm_id IS DISTINCT FROM p.firm_id
     UNION ALL SELECT t || ' ' || id || ' (superseded_by_id names a row of another firm)' FROM (
-      SELECT 'client_canonical_answer' t, c.id FROM client_canonical_answer c JOIN client_canonical_answer p ON p.id = c.superseded_by_id WHERE c.firm_id IS NOT NULL AND p.firm_id IS NOT NULL AND c.firm_id <> p.firm_id
-      UNION ALL SELECT 'client_fact_record', c.id FROM client_fact_record c JOIN client_fact_record p ON p.id = c.superseded_by_id WHERE c.firm_id IS NOT NULL AND p.firm_id IS NOT NULL AND c.firm_id <> p.firm_id
-      UNION ALL SELECT 'client_group_answer', c.id FROM client_group_answer c JOIN client_group_answer p ON p.id = c.superseded_by_id WHERE c.firm_id IS NOT NULL AND p.firm_id IS NOT NULL AND c.firm_id <> p.firm_id) s
+      SELECT 'client_canonical_answer' t, c.id FROM client_canonical_answer c JOIN client_canonical_answer p ON p.id = c.superseded_by_id WHERE c.firm_id IS NOT NULL AND c.firm_id IS DISTINCT FROM p.firm_id
+      UNION ALL SELECT 'client_fact_record', c.id FROM client_fact_record c JOIN client_fact_record p ON p.id = c.superseded_by_id WHERE c.firm_id IS NOT NULL AND c.firm_id IS DISTINCT FROM p.firm_id
+      UNION ALL SELECT 'client_group_answer', c.id FROM client_group_answer c JOIN client_group_answer p ON p.id = c.superseded_by_id WHERE c.firm_id IS NOT NULL AND c.firm_id IS DISTINCT FROM p.firm_id) s
     UNION ALL SELECT t || ' ' || id || ' (no firm on its case)' FROM (
       SELECT 'answer_snapshot' t, id FROM answer_snapshot WHERE firm_id IS NULL
       UNION ALL SELECT 'form_instance', id FROM form_instance WHERE firm_id IS NULL
@@ -161,12 +164,18 @@ CREATE TRIGGER case_answers_firm_fill BEFORE INSERT ON "entered_section" FOR EAC
 CREATE TRIGGER case_answers_firm_fill BEFORE INSERT ON "validated_copy" FOR EACH ROW EXECUTE FUNCTION case_firm_fill('form_instance', 'form_instance_id');
 
 -- The party side: the parent's firm, or none under a parent with none (one parent, nothing crosses firms); a different
--- firm refused.
+-- firm refused; a parent not found (not visible to the caller) refused (break r1 M1).
 CREATE FUNCTION case_answers_firm_fill() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER
   SET search_path = pg_catalog, public, pg_temp AS $fn$
-DECLARE pf uuid;
+DECLARE pf uuid; seen integer;
 BEGIN
   EXECUTE format('SELECT firm_id FROM %I WHERE id = $1', TG_ARGV[0]) INTO pf USING (to_jsonb(NEW) ->> TG_ARGV[1])::uuid;
+  GET DIAGNOSTICS seen = ROW_COUNT;
+  -- A parent this caller cannot see (another firm's, once row-level security is on: break r1 M1) is never taken for a
+  -- parent with no firm: refused, so the row cannot slip past the keys with an empty firm.
+  IF seen = 0 THEN
+    RAISE EXCEPTION 'case_answers_firm_fill: a % row''s % row is not found', TG_TABLE_NAME, TG_ARGV[0] USING ERRCODE = '23503';
+  END IF;
   IF pf IS NULL THEN NEW.firm_id := NULL; RETURN NEW; END IF;
   IF NEW.firm_id IS NULL THEN NEW.firm_id := pf; RETURN NEW; END IF;
   IF NEW.firm_id IS DISTINCT FROM pf THEN
@@ -205,11 +214,11 @@ ALTER TABLE "entered_section" ADD CONSTRAINT "entered_section_item_id_firm_id_fk
 ALTER TABLE "entered_section" ADD CONSTRAINT "entered_section_snapshot_id_firm_id_fkey" FOREIGN KEY ("snapshot_id", "firm_id") REFERENCES "answer_snapshot"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
 ALTER TABLE "answer_subject" ADD CONSTRAINT "answer_subject_party_id_firm_id_fkey" FOREIGN KEY ("party_id", "firm_id") REFERENCES "party"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
 ALTER TABLE "client_fact_record" ADD CONSTRAINT "client_fact_record_subject_id_firm_id_fkey" FOREIGN KEY ("subject_id", "firm_id") REFERENCES "answer_subject"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
-ALTER TABLE "client_fact_record" ADD CONSTRAINT "client_fact_record_superseded_by_id_firm_id_fkey" FOREIGN KEY ("superseded_by_id", "firm_id") REFERENCES "client_fact_record"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
+ALTER TABLE "client_fact_record" ADD CONSTRAINT "client_fact_record_superseded_by_id_firm_id_fkey" FOREIGN KEY ("superseded_by_id", "firm_id") REFERENCES "client_fact_record"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE "client_group_answer" ADD CONSTRAINT "client_group_answer_subject_id_firm_id_fkey" FOREIGN KEY ("subject_id", "firm_id") REFERENCES "answer_subject"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
-ALTER TABLE "client_group_answer" ADD CONSTRAINT "client_group_answer_superseded_by_id_firm_id_fkey" FOREIGN KEY ("superseded_by_id", "firm_id") REFERENCES "client_group_answer"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
+ALTER TABLE "client_group_answer" ADD CONSTRAINT "client_group_answer_superseded_by_id_firm_id_fkey" FOREIGN KEY ("superseded_by_id", "firm_id") REFERENCES "client_group_answer"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE "client_canonical_answer" ADD CONSTRAINT "client_canonical_answer_subject_id_firm_id_fkey" FOREIGN KEY ("subject_id", "firm_id") REFERENCES "answer_subject"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
-ALTER TABLE "client_canonical_answer" ADD CONSTRAINT "client_canonical_answer_superseded_by_id_firm_id_fkey" FOREIGN KEY ("superseded_by_id", "firm_id") REFERENCES "client_canonical_answer"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
+ALTER TABLE "client_canonical_answer" ADD CONSTRAINT "client_canonical_answer_superseded_by_id_firm_id_fkey" FOREIGN KEY ("superseded_by_id", "firm_id") REFERENCES "client_canonical_answer"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT DEFERRABLE INITIALLY DEFERRED;
 ALTER TABLE "answer_snapshot" ADD CONSTRAINT "answer_snapshot_case_id_firm_id_fkey" FOREIGN KEY ("case_id", "firm_id") REFERENCES "runtime_case"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
 ALTER TABLE "form_instance" ADD CONSTRAINT "form_instance_case_id_firm_id_fkey" FOREIGN KEY ("case_id", "firm_id") REFERENCES "runtime_case"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;
 ALTER TABLE "form_instance" ADD CONSTRAINT "form_instance_snapshot_id_firm_id_fkey" FOREIGN KEY ("snapshot_id", "firm_id") REFERENCES "answer_snapshot"("id", "firm_id") ON DELETE CASCADE ON UPDATE RESTRICT;

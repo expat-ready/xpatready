@@ -15,7 +15,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { generateCopy, needVisitorVisa, openCase, sql as copySql } from "../acceptance/lib/m3.ts";
+import { answer, generateCopy, needVisitorVisa, openCase, sql as copySql } from "../acceptance/lib/m3.ts";
 import { recorder } from "./runtime/api.ts";
 
 const { ok, summary } = recorder();
@@ -90,9 +90,11 @@ try {
   const got1 = TABLES.map((t) => `${t}=${firmsOf(t)}`);
   ok("CS-W2 DW4.1 pass: after the migration every row of the eight tables carries its case's (or its party's) firm; only the subject and answer under the party with no firm stay empty",
     TABLES.every((t, k) => got1[k] === `${t}=${expect[t]}`), got1);
-  const wrong = A.sql(`select count(*) from answer_snapshot s join runtime_case k on k.id = s.case_id where s.firm_id <> k.firm_id`)
-    + A.sql(`select count(*) from client_canonical_answer c join answer_subject s on s.id = c.subject_id join party p on p.id = s.party_id where c.firm_id is distinct from p.firm_id`);
-  ok("CS-W2 DW4.1 fail: no row took a firm other than its parent's", wrong === "00", wrong);
+  const parentOf: Record<string, [string, string]> = { answer_snapshot: ["runtime_case", "case_id"], form_instance: ["runtime_case", "case_id"],
+    entered_section: ["runtime_case", "case_id"], validated_copy: ["form_instance", "form_instance_id"], answer_subject: ["party", "party_id"],
+    client_canonical_answer: ["answer_subject", "subject_id"], client_fact_record: ["answer_subject", "subject_id"], client_group_answer: ["answer_subject", "subject_id"] };
+  const wrong = TABLES.map((t) => A.sql(`select count(*) from ${t} c join ${parentOf[t][0]} p on p.id = c.${parentOf[t][1]} where c.firm_id is distinct from p.firm_id`)).join("");
+  ok("CS-W2 DW4.1 fail: no row of the eight tables took a firm other than its parent's (review r1 n2: all eight)", wrong === "00000000", wrong);
   const empty = CASE_SIDE.map((t) => A.err(`begin; alter table ${t} disable trigger user; update ${t} set firm_id = null where firm_id = '${F1}'; rollback;`));
   ok("CS-W2 DW4.1 fail: on the case side the firm is required at the database: emptying it is refused by each table's check (fill and guards set aside)",
     empty.every((e, k) => new RegExp(`violates check constraint "${CASE_SIDE[k]}_firm_id_present"`).test(e)), empty.map((e) => e.slice(0, 110)));
@@ -122,11 +124,17 @@ try {
   const none = A.sql(`begin; set local app.firm_id = '${F1}'; ${pre} ${answerRow(u(324), P0, S0)} returning coalesce(firm_id::text, 'empty'); rollback;`).split("\n").pop();
   ok("CS-W2 DW4.2 pass: an answer about a person whose party has no firm stays empty even with a session firm (one parent: nothing crosses firms)", none === "empty", none);
 
+  // Break r1 M1: a parent the fill cannot find (another firm's behind row-level security; here a missing one, with the plain
+  // keys set aside by replica mode) is refused in the fill's words, never taken for a parent with no firm.
+  const unseen = ["answer_subject", "client_fact_record", "client_group_answer"].map((t, k) => A.err(`begin; ${pre} ${ins[t](u(360 + k)).replace(t === "answer_subject" ? `'${a.P}'` : `'${a.S}'`, `'${u(999)}'`)}; rollback;`));
+  ok("CS-W2 DW4.2 fail: an insert under a parent that is not found is refused, never left with an empty firm (break r1 M1)",
+    unseen.every((e) => /case_answers_firm_fill: a \w+ row's \w+ row is not found/.test(e)), unseen.map((e) => e.slice(0, 110)));
+
   // ---------------------------------------------------------------- DW4.3: each composite key (fill and guards set aside), the fixed firm
   // A fresh snapshot of case a (firm A) per key case, made with its own fill on; then the table's own triggers set aside.
   const snap = (n: number) => `insert into answer_snapshot (id, workspace_id, case_id, subject_id, form_number, input_hash, facts_json) values ('${u(600 + n)}', '${W}', '${a.K}', '${a.S}', 'X', '${SHA}', '[]');`;
   const keyCase = (n: number, t: string, fk: string, q: string) => {
-    const e = A.err(`begin; ${snap(n)} alter table ${t} disable trigger user; ${q}; rollback;`);
+    const e = A.err(`begin; ${snap(n)} alter table ${t} disable trigger user; ${q}; set constraints all immediate; rollback;`);   // the chain keys are deferred
     return [fk, new RegExp(`violates foreign key constraint "${fk}"`).test(e) ? "refused" : e.slice(0, 160)] as const;
   };
   const fi = (n: number, k = a.K, sn = u(600 + n)) => `insert into form_instance (id, workspace_id, case_id, subject_id, form_number, config_release_id, snapshot_id, created_by, firm_id) values ('${u(330 + n)}', '${W}', '${k}', '${a.S}', 'X', '${REL}', '${sn}', 'user-O', '${F1}')`;
@@ -158,9 +166,25 @@ try {
   ];
   ok("CS-W2 DW4.3 fail: a row's firm never changes, not with its parent moved to the other firm's together (which the keys alone would let through), nor from empty to a firm",
     moved.every((e) => /case_cases_firm_fixed: a \w+ row keeps its firm/.test(e)), moved.map((e) => e.slice(0, 100)));
-  ok("CS-W2 DW4.3 pass: an update that keeps the firm still works (an answer superseded, as the answers route does; a copy locked)",
+  ok("CS-W2 DW4.3 pass: an update that keeps the firm still works (a chain link to a row of the same firm; a copy locked)",
     A.err(`begin; update client_canonical_answer set superseded_by_id = '${g.CA}' where id = '${g.CA2}'; rollback;`) === "" &&
     A.err(`begin; update form_instance set locked_kind = 'filed', locked_at = now(), locked_by = 'user-O' where id = '${a.FI}'; rollback;`) === "");
+  // Review r1 I1: a supersede as the routes do it (runtime.ts, case-changes.ts, case-documents.ts, ...): the current row is
+  // stamped with the new row's id first, then the new row inserted, in one transaction; the chain keys are checked at commit.
+  const newRow: Record<string, (id: string, k: ReturnType<typeof ids>) => string> = {
+    // The same field, row and group for the case's own person; another of each for the other firm's (its own are current).
+    client_canonical_answer: (id, k) => answerRow(id, k.P, k.S, "", k === g ? "person.date_of_birth" : `f.${id.slice(-3)}`),
+    client_fact_record: (id, k) => `insert into client_fact_record (id, workspace_id, subject_id, group_key, row_key, "order", source_json) values ('${id}', '${W}', '${k.S}', 'history', '${k === g ? k.FR : id}', ${k === g ? 1 : 9}, '{}')`,
+    client_group_answer: (id, k) => `insert into client_group_answer (id, workspace_id, subject_id, group_key, none_apply, status, source_json) values ('${id}', '${W}', '${k.S}', '${k === g ? "history" : "other"}', false, 'DECLARED', '{}')`,
+  };
+  const current = { client_canonical_answer: g.CA2, client_fact_record: g.FR, client_group_answer: g.GA } as Record<string, string>;
+  const routeOrder = (t: string, k: ReturnType<typeof ids>, n: number) => A.err(`begin; update ${t} set superseded_by_id = '${u(700 + n)}' where id = '${current[t]}'; ${newRow[t](u(700 + n), k)}; set constraints all immediate; rollback;`, "xr_app");
+  const chains = Object.keys(newRow);
+  const same = chains.map((t, n) => `${t}=${routeOrder(t, g, n) || "ok"}`);
+  ok("CS-W2 DW4.3 pass: a supersede in the routes' order (stamp the current row, then insert the new one) works in each chain table, as xr_app (review r1 I1)", same.every((x) => x.endsWith("=ok")), same.map((x) => x.slice(0, 160)));
+  const cross = chains.map((t, n) => routeOrder(t, b, 10 + n));
+  ok("CS-W2 DW4.3 fail: the same supersede whose new row is another firm's person is refused at commit by the chain's key, in each chain table",
+    cross.every((e, n) => new RegExp(`violates foreign key constraint "${chains[n]}_superseded_by_id_firm_id_fkey"`).test(e)), cross.map((e) => e.slice(0, 140)));
   A.sql(`set session_replication_role = replica; insert into runtime_case (id, workspace_id, combination_id, reference, client_actor_id, created_by, firm_key, case_number, firm_id) values ('${u(14)}', '${W}', '${CMB}', 'W2A-4', 'user-P', 'user-O', 'sample-firm', 'C-2026-00004', '${F1}');
     insert into answer_snapshot (id, workspace_id, case_id, subject_id, form_number, input_hash, facts_json, firm_id) values ('${u(24)}', '${W}', '${u(14)}', '${a.S}', 'X', '${SHA}', '[]', '${F1}')`);
   const moveCase = A.err(`begin; alter table runtime_case disable trigger case_firm_fixed; update runtime_case set firm_id = '${F2}' where id = '${u(14)}'; rollback;`);   // CS-W1 part 2's guard set aside, so the key answers
@@ -205,6 +229,10 @@ const vv = needVisitorVisa();
 const c = await openCase(vv);
 const principal = Object.values(c.subjects)[0] ?? "";
 const copy = await generateCopy(c.id, "IMM 5257", principal);
+// Review r1 I1/I2: a changed answer supersedes the first (openCase answered the date of birth); before the fix, a 500.
+const changed = await answer(c.id, principal, "person.date_of_birth", "1985-05-05");
+const chain = copySql(`select count(*) filter (where superseded_by_id is not null) || ':' || count(*) filter (where superseded_by_id is null) from client_canonical_answer where subject_id = '${principal}' and canonical_field_key = 'person.date_of_birth'`);
+ok("CS-W2 W4 pass: changing an answer through the API (the date of birth again) saves (200) and supersedes the first, both of the case's firm", changed.status === 200 && chain === "1:1", { status: changed.status, chain, body: changed.status === 200 ? "" : changed.body });
 const firm = copySql(`select firm_id from runtime_case where id = '${c.id}'`);
 const of = (t: string, where: string) => `${t}=${copySql(`select count(*) || ':' || count(*) filter (where firm_id is distinct from '${firm}') from ${t} where ${where}`)}`;
 const subjects = `subject_id in (select subject_id from case_participant where case_id = '${c.id}')`;
