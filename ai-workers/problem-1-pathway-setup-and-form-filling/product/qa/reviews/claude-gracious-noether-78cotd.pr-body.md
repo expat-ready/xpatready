@@ -24,6 +24,7 @@ Duplicate check: searched BACKLOG*.md (PF-22s), open PRs (none on `saved-views/`
 ## Checks and results
 * The new line failed on the old `contract.ts` (`[null, …]`: the NUL value was let through) and passes now; the three Copilot lines still pass.
 * `tsc -p web` and eslint on the touched files: clean.
+* Review round 1 (Changes on 24a537068): Important 1 (the 501-character case was already refused by the field's 200 rule, so the line passed without the 500 limit) fixed: the case is now 501 units that trim to 3, plus a kept 500-unit case; with `v.length > 500` deleted the line fails, with it it passes. Nit (three reasons in one sentence) fixed: one sentence per reason.
 
 Mutation: the new line is the mutation's test: without the limit line in `cfProblem` it fails (shown above).
 Explainer: none (no explainer page for the sales screens).

@@ -74,7 +74,10 @@ const rangeOf = (v: string) => { const i = v.indexOf(".."); return i >= 0 ? [v.s
  *  (break r1 M2). */
 export function cfProblem(field: CustomField | undefined, values: string[], key: string): string | null {
   if (!field) return `The field “${key}” is not one of your firm's fields for this list, or it was archived.`;
-  if (values.length > 100 || values.some((v) => v.length > 500 || !storable(v))) return `This value for “${field.label}” is too long, has too many parts, or holds characters that cannot be used.`;   // the list's request check first (filter.ts cfText; fresh review 2, Nit 1)
+  // The list's request check first (filter.ts cfText, cfValue; fresh review 2, Nit 1), one reason at a time (review r1 Nit).
+  if (values.length > 100) return `At most 100 values for “${field.label}”.`;
+  if (values.some((v) => v.length > 500)) return `A value for “${field.label}” is too long: at most 500 characters.`;
+  if (values.some((v) => !storable(v))) return `A value for “${field.label}” holds characters that cannot be used: use letters, digits and punctuation only.`;
   if (CHOICE.has(field.type)) {
     const picked = values.map(trimText).filter(Boolean), off = picked.find((v) => !field.options.includes(v));
     return !picked.length ? `Choose from the listed choices for “${field.label}”.` : off !== undefined ? `“${off}” is not one of the choices of “${field.label}”.` : null;

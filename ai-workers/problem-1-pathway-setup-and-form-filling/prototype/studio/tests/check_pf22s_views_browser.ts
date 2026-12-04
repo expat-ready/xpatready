@@ -55,9 +55,9 @@ const ok = (name: string, c: unknown, detail?: unknown) => { const r = rec.ok(na
 // at most 100 values) refuses these before any field rule, so the page refuses them too, never the whole-list error.
 {
   const text: CustomField = { key: "t", label: "Note", type: "TEXT", options: [] }, pick: CustomField = { key: "p", label: "Partner", type: "MULTI_SELECT", options: ["A"] };
-  const asked: [CustomField, string[]][] = [[text, ["a\u0000b"]], [text, ["x".repeat(501)]], [text, ["\ud800x"]], [pick, Array(101).fill("A")]];
-  ok("Fresh review 2 Nit 1 fail: a NUL, a lone surrogate, a value over 500 characters or over 100 values is refused on the page", asked.every(([f, v]) => cfProblem(f, v, f.key) !== null)
-    && cfProblem(text, ["x".repeat(200)], "t") === null && cfProblem(pick, Array(100).fill("A"), "p") === null, asked.map(([f, v]) => cfProblem(f, v, f.key)));
+  const asked: [CustomField, string[]][] = [[text, ["a\u0000b"]], [text, [" ".repeat(300) + "abc" + " ".repeat(198)]], [text, ["\ud800x"]], [pick, Array(101).fill("A")]];
+  ok("Fresh review 2 Nit 1 fail: a NUL, a lone surrogate, a value over 500 characters (501 that trim to 3) or over 100 values is refused on the page; 500 is kept", asked.every(([f, v]) => cfProblem(f, v, f.key) !== null)
+    && cfProblem(text, ["x".repeat(200)], "t") === null && cfProblem(text, [" ".repeat(300) + "abc" + " ".repeat(197)], "t") === null && cfProblem(pick, Array(100).fill("A"), "p") === null, asked.map(([f, v]) => cfProblem(f, v, f.key)));
 }
 const { sql: rawSql } = client(PORT, DBNAME);
 const sql = (q: string) => rawSql(q).split("\n")[0].trim();
