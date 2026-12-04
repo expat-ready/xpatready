@@ -62,6 +62,8 @@ export type FirmHealth = {
   plan: { code: string; name: string } | null;
   subscription: { status: string; trialEndsAt: string | null; billingPeriod: string; overdue: boolean } | null;
   lastStaffSignInAt: string | null; usage: Usage[]; health: Health; reasons: string[];
+  /** PF-118 part 1: marked Demo by our Owner or Admin (left out of Business numbers). */
+  demo: boolean;
   /** This firm's entries on PF-14's dead-letter list; null when the list could not be read. */
   failedJobs: number | null;
   /** One firm's answer only: false when the dead-letter read reached its cap or failed (part 4, m1). */
@@ -219,11 +221,12 @@ export class SystemFirms {
       const used = counted[metric];
       return { metric, used, limit, over: limit !== null && used > limit };
     });
+    const demo = (await tx.platformFirmDemo.findUnique({ where: { firmId: r.id }, select: { firmId: true } })) !== null;
     const h = healthOf({ status: r.status, subStatus: r.subStatus, trialEndsAt: r.trialEndsAt, usage, livePlan: plan !== null }, now);
     return {
       id: r.id, name: r.name, webAddress: r.address, status: r.status, plan,
       subscription: r.subStatus ? { status: r.subStatus, trialEndsAt: r.trialEndsAt?.toISOString() ?? null, billingPeriod: r.billingPeriod ?? "MONTHLY", overdue: r.subStatus === "OVERDUE" } : null,
-      lastStaffSignInAt: r.lastSignIn?.toISOString() ?? null, usage, ...h,
+      lastStaffSignInAt: r.lastSignIn?.toISOString() ?? null, usage, ...h, demo,
       failedJobs: failed === null ? null : failed.get(r.id.toLowerCase()) ?? 0,
     };
   }

@@ -15,6 +15,7 @@ import { EVENT } from "../../../../../ports/events.ts";
 import { PaymentDeclined, type PlanChangePort } from "../../../../../ports/plan-change.ts";
 import type { PlanBookings } from "../../entitlements/plan-booking.ts";
 import { firmScope, ownFirm } from "../../firm-scope.ts";
+import { isFreePlan } from "../../demo-firm/plan.ts";
 import type { StaffContext } from "../../identity/keys.ts";
 
 type Tx = Prisma.TransactionClient;
@@ -54,6 +55,8 @@ export class PlanChanges {
     if (!sub.stripeSubscriptionId) throw problem(409, "NO_BILLING_ACCOUNT", "Start your trial first", "Your free trial has not started yet. Sign in again to finish starting it.");
     const to = await c.platformPlan.findFirst({ where: { code: target.plan, active: true } });
     if (!to) throw problem(404, "PLAN_NOT_FOUND", "Not found", "No such plan.");
+    // PF-118 part 1: a demo firm never moves to a paid plan (the database refuses it again on every path).
+    if (!isFreePlan(to) && await c.platformFirmDemo.findUnique({ where: { firmId: s.firmId }, select: { firmId: true } })) throw problem(409, "DEMO_FIRM", "Demo firm", `This is a demo firm, so it cannot move to ${to.name}, a paid plan. Ask ExpatReady to clear the Demo marker first.`);
     const priceId = target.period === "month" ? to.stripeMonthlyPrice : to.stripeYearlyPrice;
     if (!priceId) throw problem(409, "PLAN_NOT_PURCHASABLE", "This plan cannot be bought here", `${to.name} has no ${words(target.period)} price.`);
     const cur = await this.d.plans.current(sub.stripeSubscriptionId).catch(() => { throw unavailable(); });
