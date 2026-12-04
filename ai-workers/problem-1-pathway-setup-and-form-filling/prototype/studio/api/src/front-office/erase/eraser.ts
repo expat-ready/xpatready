@@ -105,7 +105,8 @@ export const KEPT_SQL: ReadonlyArray<readonly [string, string]> = [
   // prospect only an email from, to or cc one of their addresses and the links of those addresses (B1: another contact's
   // mail never holds this erasure); every unmatched row of a still-unfiled email whose suggestions name an own id (a lead
   // or prospect too; break M2: once filed, the email is counted by where it was filed, never by an old guess; ids compared
-  // lower case, m1). $5 (review I1, break M1): an earlier request already anonymised one of the person's records, so the
+  // lower case, m1). $5 (review I1, break M1; round 2 I1, R2-M1: the anonymised name alone, as staff may give the record a
+  // new email afterwards): an earlier request already anonymised one of the person's records, so the
   // addresses that matched them are gone (fo_person.email is null): then every email and link on a shared company prospect
   // is counted, so a re-run or a new request never reads NOTHING while mail that may be theirs is held (SA-11-28).
   [MAIL_CLASS, `SELECT (SELECT count(*) FROM msg_email WHERE firm_id = $1::uuid AND (filed_id = ANY($2::uuid[])
@@ -186,7 +187,7 @@ export const frontOfficeEraser: Eraser<Tx> = {
     // Counted before the changes: the suppression is matched on the address each record still holds (a re-run finds none).
     const mail = await personMailScope(tx, order.firmId, people.map((p) => p.id));
     const [{ before }] = await tx.$queryRawUnsafe<{ before: boolean }[]>(
-      `SELECT EXISTS (SELECT 1 FROM fo_person WHERE firm_id = $1::uuid AND id = ANY($2::uuid[]) AND family_name ~ '^Erased person [0-9]+$' AND email IS NULL) AS before`, order.firmId, ids);
+      `SELECT EXISTS (SELECT 1 FROM fo_person WHERE firm_id = $1::uuid AND id = ANY($2::uuid[]) AND family_name ~ '^Erased person [0-9]+$') AS before`, order.firmId, ids);
     const kept: { cls: string; n: number }[] = [];
     for (const [cls, q] of KEPT_SQL) {
       let total = cls === "awaiting_other_eraser" ? Number(exports) : 0;

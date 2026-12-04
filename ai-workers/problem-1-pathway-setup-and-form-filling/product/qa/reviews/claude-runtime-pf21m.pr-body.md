@@ -17,6 +17,10 @@ First line: no migration, no route, no shared contract change. One new platform 
 * N1 (kept-class parameter comment out of date): fixed. N2 (the one-rule source check too narrow): fixed: `messages.ts` may name no front-office table or model at all.
 * P1 (Pre-existing: an export after an erasure misses shared-prospect mail, the same cause): not changed here; rides on question 1.
 
+**Review round 2 (d7a9852abb).** Reviewer: Block (1 Important); breaker: Changes (R2-M1, the same path, and two Minors), `review.md` and `break-report.md` "Round 2". Fix prepared in the next commit, its test failing first (74/75 on d7a9852abb's eraser, then 75/75); **round 3 needs the Lead's `Lead allows round 3:` line** before its diff-only review:
+* I1 / R2-M1 (staff give the erased record a new email, so the "erased before" marker cleared and a new request read ERASED while shared-prospect mail is held): fixed: the marker rests on the anonymised name alone.
+* R2-m1, R2-m2 (Minors: the cautious count also on a first run after an earlier anonymisation or a look-alike name; a former contact held by others' mail on a new request): not changed: both lean to HELD; `challenge.md` question 1.
+
 **Done when** (each a pass and a fail, `tests/check_pf21d_fo_eraser.ts`, scratch database, rows inserted as the app inside the job's firm transaction):
 * leads: an email filed to the person's lead → KEPT "filed mail 1" (HELD / partial). Fail: the same email filed to a family member's lead is not counted → ERASED.
 * prospects: an email and an address link filed to the prospect whose subject is the person → "filed mail 2". Fail: filed to another person's prospect → ERASED.

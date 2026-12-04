@@ -486,6 +486,16 @@ try {
   ok("PF-21m pass (review I1, break M1): mail on a shared company prospect from the address on the person's record only: the first run, a re-run and a new request each read KEPT filed mail 1, never NOTHING",
     filedMail(mr1, 1) && filedMail(mr2, 1) && filedMail(mr3, 1), { mr1, mr2, mr3 });
 
+  // Review round 2 I1, break round 2 R2-M1: staff give the erased record a new email; a new request still reads KEPT.
+  const MN = seed(A, "mn.pf21m@example.com", false), MNO = seed(A, "mno.pf21m@example.com", false);
+  const corpN = corpOf([MN.p, MNO.p], MNO.p, "newmail");
+  mail(A, corpN, "mn.pf21m@example.com");
+  const mn1 = await eraseNew(MN.p);
+  sql(`update fo_person set email = 'mn.new.pf21m@example.com' where id = '${MN.p}'`);
+  const mn2 = await eraseNew(MN.p);
+  ok("PF-21m pass (review round 2 I1, break R2-M1): after staff give the erased record a new email, a new request still reads KEPT filed mail 1, never ERASED",
+    filedMail(mn1, 1) && filedMail(mn2, 1), { mn1, mn2 });
+
   // Break M2: an unmatched row counts only while its email is still unfiled; once filed it is counted where it was filed.
   const MM = seed(A, "mm.pf21m@example.com", false), MMF = seed(A, "mmf.pf21m@example.com", false), MM2 = seed(A, "mm2.pf21m@example.com", false);
   const both = (filedTo: string, ids: string[]) => { const em = mail(A, filedTo, "stranger.pf21m@example.com");
