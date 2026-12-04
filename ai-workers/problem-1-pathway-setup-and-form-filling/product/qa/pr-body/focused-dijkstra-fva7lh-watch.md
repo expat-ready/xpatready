@@ -26,3 +26,5 @@ Watch tick 4 Dec 09:56Z (main ba584b0d2): #4886 (console routes) merged 07:17Z; 
 Watch tick 4 Dec 12:57Z (main 8259758f6): FO-7s3b part 3 code (0dbd77986, money-out.ts, check_fo7s3b_ledger_browser.ts) merged inside #4935 at 12:25Z. Still open: R1.58 only FO-7m #4888; R1.113 #4873; R1.121 #4928. No row complete, no walk (P-606). Next tick ~15:58Z.
 
 Watch tick 4 Dec 15:58Z (main 3bcf2b74d): unchanged; #4888 (R1.58 FO-7m), #4873 (R1.113), #4928 (R1.121) all still open. No walk (P-606). Next tick ~18:59Z.
+
+Watch tick 4 Dec 21:12Z (main 9d5ef0bf3): R1.113 Works on main (#5016 merged 20:07Z; walks 47404778339 j_113 11/11). Still open: R1.121 #4928 (PF-121 part 2), R1.58 #4888 (FO-7m). No walk (P-606). Next tick ~23:43Z.
