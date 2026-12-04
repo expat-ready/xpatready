@@ -118,7 +118,7 @@ const run = Date.now().toString(36), ADDRESS = `partner.${run}@example.com`;
     const stored = JSON.parse(await b.evaluate(() => sessionStorage.getItem("xr-link-session")) ?? "{}");
     const lv = await (await fetch(`${BASE}/api/link/cases/${id}/people/${S}/questionnaire`, { headers: { authorization: `Bearer ${stored.session}` } })).json();
     const mineParts = (lv.sections ?? []).filter((x) => x.subjectId === S || x.subjectId.startsWith(`${S}/`)).length;
-    const listed = await b.locator("main section ul li button").count();
+    const listed = await b.locator("main section:not([data-link-documents]) ul li button").count();
     const readOnly = await b.locator("section[aria-labelledby=shared] dt").allInnerTexts();
     ok("C6.16 adult: every part of theirs, their parents' included, is in their parts list; the read-only list holds only the application's answers", mineParts > 0 && listed === mineParts && (lv.sections ?? []).some((x) => x.subjectId.startsWith(`${S}/`)) && new Set(readOnly).size === readOnly.length, { mineParts, listed, readOnly: readOnly.length });
     const part = (sqr?.sections ?? []).find((s) => s.subjectId === S && s.questions.some((q) => q.fact === pq?.fact));

@@ -234,9 +234,9 @@ R1.93	1	Our staff sign in on their own pool	confirmed	qa/reports/2026-11-25-qa10
 R1.93	2	the console lists firms with health (last sign-in, failed jobs, plan state)	confirmed	qa/reports/2026-11-25-qa10-works-r193.md	ab4ec5e0	2026-11-25
 R1.93	3	opening a firm's data writes a line the firm sees (R1.87)	confirmed	qa/reports/2026-11-25-qa10-works-r193.md	ab4ec5e0	2026-11-25
 R1.93	4	"?" opens a ticket that reaches the console	confirmed	qa/reports/2026-11-25-qa10-works-r193.md	ab4ec5e0	2026-11-25
-R1.95	1	An Admin adds a field (type, required) shown on the record and in filters	not			
-R1.95	2	a saved view keeps its filters per person	not			
-R1.95	3	a field in use is not removed without a confirm	not			
+R1.95	1	An Admin adds a field (type, required) shown on the record and in filters	confirmed	qa/reports/2026-12-04-capability-R1.95.md	0d0e87c12	2026-12-04
+R1.95	2	a saved view keeps its filters per person	confirmed	qa/reports/2026-12-04-capability-R1.95.md	0d0e87c12	2026-12-04
+R1.95	3	a field in use is not removed without a confirm	confirmed	qa/reports/2026-12-04-capability-R1.95.md	0d0e87c12	2026-12-04
 R1.96	1	A refund or credit note never exceeds what was paid	confirmed	qa/reports/2026-11-26-qa1b.md	83024178	2026-11-26
 R1.96	2	instalments sum exactly to the invoice	confirmed	qa/reports/2026-11-26-qa1b.md	83024178	2026-11-26
 R1.96	3	a write-off needs a reason and the key	confirmed	qa/reports/2026-11-26-qa1b.md	83024178	2026-11-26

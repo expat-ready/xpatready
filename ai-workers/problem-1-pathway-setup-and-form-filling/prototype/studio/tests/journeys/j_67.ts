@@ -16,7 +16,7 @@
 // as the Documents panel is staff only and no client screen uploads yet.
 // Sample people and synthetic files only; US$0, no model call.
 // Run from prototype/ (HEADED=1 opens a visible browser, slowed; on Linux under xvfb-run):
-//   zsh studio/tools/isolated.sh j67 4467 start --ttl 40 && trap 'zsh studio/tools/isolated.sh j67 4467 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_67.ts j67 4467
+//   zsh studio/tools/isolated.sh j67 4467 start --ttl 40 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh j67 4467 stop' EXIT && tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_67.ts j67 4467
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -34,7 +34,7 @@ const SHOTS = join(STUDIO, "..", "..", "product", "screens", "J-67", "screenshot
 const HEADED = process.env.HEADED === "1";
 // The pack's helpers read the copy's port and database from the command line (their own usage: <port> <database>).
 process.argv[2] = String(PORT); process.argv[3] = DBNAME;
-const { FAMILY, OFFICER, CLIENT, answer, call, ok, openCase, rec, sql } = await import("../../acceptance/lib/m3.ts");
+const { FAMILY, OFFICER, CLIENT, answer, call, ok, openCase, rec, sql, signInStaff } = await import("../../acceptance/lib/m3.ts");
 
 type Bytes = Uint8Array<ArrayBuffer>;
 type File = { name: string; bytes: Bytes };
@@ -115,6 +115,7 @@ const browser = await chromium.launch(launchLib.chromiumOptions({ headless: !HEA
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, baseURL: BASE, colorScheme: "light", reducedMotion: "reduce" });
   await ctx.addInitScript((a) => { try { localStorage.setItem("xr-actor", a); } catch { /* private window */ } }, c.officer);
+  await signInStaff(ctx, BASE, c.officer);   // CS-D1 part 3: the line's upload rail takes the staff sign-in
   const page = await ctx.newPage();
   const shot = (name: string, width = 1440) => page.locator("[data-documents-panel]").screenshot({ path: join(SHOTS, `${name}-${width}.png`) });   // the panel only: the case page is 12,000 px tall
   const open = async () => { await page.goto(`/cases/${c.id}`); await page.locator("[data-documents-panel]").waitFor({ timeout: 30_000 }); await page.locator(`[data-line="${first.id}"]`).waitFor({ timeout: 30_000 }); };
@@ -152,7 +153,7 @@ try {
   r = await refusedOnScreen(CUT_OFF, /This image could not be read: it may be damaged\./);
   ok("J-67 W4: a damaged image (a PNG cut off after its signature) is refused as damaged, nothing stored", r.ok, r);
   await shot("W4-damaged-refused");
-  r = await refusedOnScreen(BIG, /The file is larger than 20 MB\./);
+  r = await refusedOnScreen(BIG, /This file is too large: at most 20 MB here\./);   // CS-D1 part 3: the upload rail's words for the case door's 20 MB
   ok("J-67 W5: a 30 MB PDF is refused as too large, nothing stored", r.ok, r);
   await shot("W5-too-large-refused");
   const axe = await new AxeBuilder({ page }).include("[data-documents-panel]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
