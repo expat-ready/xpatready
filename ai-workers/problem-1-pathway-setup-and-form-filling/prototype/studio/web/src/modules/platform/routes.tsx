@@ -2,6 +2,7 @@
 import type { ModuleRoute } from "@/modules";
 import { AccountPage } from "./account-page";
 import { HomePage } from "./home/home-page";
+import { TasksPage } from "./tasks/tasks-page";
 import { CallbackPage } from "./callback-page";
 import { complaintRoutes } from "./complaints/routes";
 import { TeamPage } from "./staff/team-page";
@@ -30,6 +31,7 @@ import { ImportPage, NewImportPage } from "./import/import-flow";
 export const routes: ModuleRoute[] = [
   { path: "/sign-in/callback", element: <CallbackPage /> },
   { path: "/home", element: <HomePage /> },   // PF-18h: the staff Home (sign-in lands here)
+  { path: "/tasks", element: <TasksPage /> },   // PF-29f p4 (R1.75): My Tasks, Unassigned tasks, Unassigned cases
   { path: "/platform/reports", element: <ReportsPage /> },   // R1.79 part 4 (PF-R3): the firm's Reports page
   { path: "/account", element: <AccountPage /> },
   ...complaintRoutes,
