@@ -62,3 +62,32 @@ Fix: use `update: { externalKey }` (verified to become `ON CONFLICT … DO UPDAT
 To fix before Approve: Finding 1 (the sid-less session upsert race, with a parallel-request test). Nits 2-4 are optional.
 
 Reviewer: Changes 5f78d7ea00990a32dc1eab5a7479ed1c6cebd362
+
+## Round 2 (diff only: `git diff 5f78d7ea00..7dcdcff0c6`, REVIEW.md §6)
+
+Reviewed: `7dcdcff0c64f7f740852b0a2cffd4f95e5e6da38`. Under REVIEW.md §2, I skipped the new record files `break-report-part1.md`, `challenge.md` and `concept-part2.md`.
+
+**0 Important open, 0 new Nit, 0 Pre-existing**
+
+**Runs.** I checked out the exact SHA in a separate worktree and ran `check_pf116_staff_timeout` three times: 34/34 each time. On the shared copy, `check_pf4s_system_signin` gave 104/104 and `check_pf115_registry` gave 26/26; the studio code there was identical to 7dcdcff when I checked afterwards. One earlier run on the shared copy failed 2 of 34, both background-header cases. It overlapped the builder's own edits to `guard.ts` (changed 11:48 UTC, during that run) and was not reproduced on the pinned SHA, so it is not a finding.
+
+**Round-1 Important.**
+* **I1 (duplicate session rows under a race): fixed, root cause.** `session-policy.ts:65` now uses `update: { externalKey }`. In round 1 I confirmed this is Prisma 7.10.1's native `INSERT ... ON CONFLICT ("external_key") DO UPDATE` (0 of 20 parallel calls rejected). The test sends 12 parallel first requests on one token without a session id and expects every request to be 200 and exactly one new row. The race was probabilistic (2 of 20 in my probe), so the test is likely, not certain, to fail with the old code. The fix itself is deterministic.
+
+**Round-1 Nits.** Nit 4 (exact boundaries) is done: exactly 60:00 and exactly 12:00:00 pass, and 12:00:00.001 is a 401 `SESSION_MAX_AGE`. Nit 2 (ended words use the current policy's minutes; the builder calls it nit 1) and Nit 3 (the client check) are left as notes. Neither blocks.
+
+**Changes in the diff, each checked (no new finding).**
+* **Breaker M2 (`session-policy.ts:55`): a stored value that fails its schema now falls back to the go-live 60/720 `ENFORCED` values and is logged, so a bad value cannot lock the console.** The fallback is the strict value, so it cannot loosen the policy, and the error is logged, not silent. The `.catch` also catches a temporary database error on the registry read; that is still safe because it is strict. While the value stays broken, every request logs one error. The test writes a bad version past the service, checks that the 60-minute idle applies, and checks that the Owner's repair saves.
+* **Breaker m1 (`guard.ts:115`): the background header now counts only on GET and HEAD.** `@SystemBackgroundRead` still marks its own route. "Stay signed in" sent with the header still resets the idle clock, and a test covers it.
+* **Breaker m2 (`session-policy.ts:117`): the stay token now runs to the sign-in time + 1,445 minutes, whatever the policy becomes.** A bearer token now lasts up to 24 h 5 min, up from 12 h 5 min in round 1. The session row still ends the session: idle, the 12-hour limit, and revocation through `sessionsEndedAt` all apply before the token expires. Under `DISABLED`, which is allowed only off production, the token's expiry now ends a session at about 24 hours. I accept this.
+* **Breaker n3 (`local.ts:50`): `sid` must now be a strict UUID.**
+* **`idleEndsInMs` and `maxEndsInMs`** are time left by the server's clock, null when the policy is not enforced. **`offAllowed`** is false only in production. The test checks 30 and 690 minutes left, `offAllowed` true under test, and false with `ENFORCED` under production.
+
+**After the reviewed SHA.** HEAD has since moved to `42f334a15a` ("draft PR body and comments"). It adds only `claude-runtime-pf116-timeout.pr-body.md` and `.pr-comments.md` and touches no studio file, so under §6 the approval below is for the reviewed code.
+
+**Questions (for the Lead, P-582; not blocking):** the follow-ups the builder names stay open as notes:
+* Breaker m3: on the Cognito path, the idle clock starts when the session is first seen.
+* Breaker m4: the revision list flags nothing in production; that belongs to part 2.
+* n4 (round-1 question): sign-out leaves the session row open. The builder plans a follow-up row; it needs a backlog row.
+
+Reviewer: Approve 7dcdcff0c64f7f740852b0a2cffd4f95e5e6da38
