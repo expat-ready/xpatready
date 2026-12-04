@@ -1,0 +1,21 @@
+PASS  J-61 setup: the Sample firm and its front office are seeded
+PASS  J-61 setup: client A's retainer is Sent (version 2, by screens, as J-53 ends)
+PASS  J-61 setup: client A's invoice draft with one fee line for a service given (FO-7b part 1a; started from the retainer when that part merges, else a plain draft)
+PASS  J-61 setup (FO-7b part 1b, #2953, on main): the invoice issues with an INV- number (only an issued invoice is paid)
+PASS  J-61 W1 (part missing: FO-6's routes, Send makes the signing request): Send made one live signing request for version 2 with a client signer
+PASS  J-61 W1 (part missing: FO-6's routes, the signing email by MailPort): the client's email holds exactly one link to sign
+PASS  J-61 W1 (parts missing: FO-6's signing email; the row joining signing to paying, review gap G2): one link only, no second link to pay (the pay step rides on the signing link)
+PASS  J-61 W2 (part missing: FO-6's public door GET /api/public/sign/:token): the link opens the agreement to sign (200, waiting for this client's signature, the firm named)
+PASS  J-61 W2 (part missing: FO-6's door page): the link's page shows the agreement and asks the client to sign, with no card form yet
+PASS  J-61 W3 (part missing: FO-6's door, email code (P-564), consent and signing session): the code by email verifies, consent is recorded, the signing session opens
+PASS  J-61 W3 (part missing: FO-6's routes, a signing page for the fake adapter on the running copy; the fake's link points at signing.fake.invalid): the client signs; the client signer is signed and the request reads CLIENT_SIGNED
+PASS  J-61 W4 (parts missing: the row joining signing to paying, review gap G2; FO-7c's pay step): after the signature the same link answers the invoice to pay: its number and open amount
+PASS  J-61 W4 (parts missing: G2's joining row; FO-7c's pay page): the link's page now shows the invoice (number, amount) and offers Pay
+PASS  J-61 W5 (parts missing: FO-7c's later part, the hosted payment and the processor's event; a fake pay page on the running copy): the client pays the full open amount by card through the link; one CARD payment is recorded from the processor's event
+PASS  J-61 W6 (parts missing: FO-6's door, G2's joining row, FO-7c): the used link, opened again in the same browser, is refused in words (used / signed and paid), with no Sign, no Pay and no card form
+PASS  J-61 W6 (part missing: FO-6's door): on the API the used link gives its ended state in words, sends no new code and opens no signing session; no personal data
+PASS  J-61 W7 (parts missing: FO-6's door, G2's joining row, FO-7c): the link forwarded after use, opened in a fresh browser, is refused in words, with no personal data, no Sign, no Pay, no card form
+PASS  J-61 W7 (part missing: FO-6's door): on the API the forwarded used link is refused the same way: no code is sent, consent is refused
+PASS  J-61 W8 (parts missing: FO-6's door and its page; stand-in: the expired request written by SQL): an expired link is refused in words ("expired"), sends no code, shows no Sign and no personal data
+PASS  J-61: no page error during the walk
+walk j_61: 20 PASS, 0 FAIL; 0 video, 4 trace, 36 step screenshots → <scratch>
