@@ -51,15 +51,17 @@ const { SystemIdentityController } = await import("../api/src/platform/system-id
 const { PlatformJobs } = await import("../api/src/platform/jobs/platform-jobs.ts");
 const { IntegrationsController } = await import("../api/src/platform/integrations/routes.ts");
 const { Integrations, TIMED_OUT } = await import("../api/src/platform/integrations/checks.ts");
-const { integrationChecks } = await import("../api/src/platform/integrations/adapters.ts");
+const { integrationChecks, plainError } = await import("../api/src/platform/integrations/adapters.ts");
+const { notReadyOf } = await import("../api/src/features/platform-integrations.ts");
+const { STALE_AFTER_MS } = await import("../api/src/platform/integrations/checks.ts");
 const { redact } = await import("../api/src/platform/integrations/redact.ts");
 const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf(DB), options: "-c TimeZone=UTC" }) });
 wallUnscopedQueries();
 const apps: { close(): Promise<void> }[] = [];
 type Check = import("../api/src/platform/integrations/checks.ts").IntegrationCheck;
 try {
-  const holders = sql(`select string_agg(role_code, ',' order by role_code) from plat_system_role_permission where permission_key = 'system/integrations:view'`);
-  ok("PF-119 pass (SA8-D15; SA-07 Appendix A): after the migration the Owner, Admin and Support hold system/integrations:view, nobody else", holders === "platform-admin,platform-owner,platform-support", holders);
+  const holders = sql(`select string_agg(role_code, ',' order by role_code) from plat_system_role_permission where permission_key = 'system/integration:view'`);
+  ok("PF-119 pass (SA8-D15; SA-07 Appendix A): after the migration the Owner, Admin and Support hold system/integration:view, nobody else", holders === "platform-admin,platform-owner,platform-support", holders);
 
   const clock = new (class extends PlatformClock { t = Date.parse("2026-12-04T10:00:00Z"); override now() { return this.t; } })();
   // The checks under test: a stand-in, one that throws words holding a secret, one that hangs, one that works then fails.
@@ -134,33 +136,94 @@ try {
     sql(`begin; set local role xr_app; select set_config('app.firm_id', '${A}', true); select count(*) from plat_system_integration; commit`).split("\n").includes("0")
     && refusedSql(`begin; set local role xr_app; select set_config('app.firm_id', '', true); delete from plat_system_integration; commit`, /permission denied/));
 
+  // ------------------------------------------------------------------------------------------------ review r1 I2 / breaker M2, m7, n2
+  {
+    const at = clock.t;
+    clock.t = at + STALE_AFTER_MS + 60_000;
+    const old = (await call(base, "GET", I, { token: await tokenOf(ids.owner) })).body;
+    ok("PF-119 fail (review I2, breaker M2): when the checks stop, a row older than the age limit (Sample 15 min) reads Not working, out of date, with what to do (never the old Working)",
+      old.items.every((x: any) => x.state === "NOT_WORKING" && x.stale === true && /checks have stopped/.test(x.whatToDo) && /Not checked since/.test(x.lastError?.words ?? "")), old.items.map((x: any) => [x.service, x.state, x.stale]));
+    const never = new Integrations({ db: owner as never, checks: [{ service: "pf119-never", label: "Never run", run: async () => ({ state: "WORKING", facts: {} }) }], now: () => new Date(clock.t) });
+    const fresh = (await never.list()).items[0] as any;
+    clock.t += STALE_AFTER_MS + 60_000;
+    const stuck = (await never.list()).items[0] as any;
+    ok("PF-119 fail (breaker M2): \"Not checked yet\" turns Not working once the server has run past the age limit with no check",
+      fresh.stateWords === "Not checked yet" && stuck.state === "NOT_WORKING" && stuck.stale === true, [fresh.stateWords, stuck.state]);
+    clock.t = at;
+    // m7: a row written by a newer run is never overwritten by an older one.
+    const ahead = new Date(at + 60_000);
+    await owner.platSystemIntegration.update({ where: { service: "email" }, data: { checkedAt: ahead, state: "WORKING", facts: { adapter: "newer" } } });
+    await integrations.runAll();
+    const kept = await owner.platSystemIntegration.findUniqueOrThrow({ where: { service: "email" } });
+    ok("PF-119 fail (breaker m7): a run that started before the row's last write does not overwrite it", kept.checkedAt.getTime() === ahead.getTime() && (kept.facts as any).adapter === "newer", kept);
+    // n2: one row that cannot be written does not stop the others.
+    const bad = new Integrations({ db: { platSystemIntegration: { findUnique: (a: any) => owner.platSystemIntegration.findUnique(a), upsert: (a: any) => { if (a.where.service === "pf119-bad") throw new Error("write refused"); return owner.platSystemIntegration.upsert(a); } } } as never,
+      checks: [{ service: "pf119-bad", label: "Bad", run: async () => ({ state: "WORKING", facts: {} }) }, { service: "pf119-good", label: "Good", run: async () => ({ state: "WORKING", facts: {} }) }], now: () => new Date(clock.t) });
+    const wrote = await bad.runAll().then((r) => r.map((x) => x.service).join(","), (e) => `threw ${e}`);
+    ok("PF-119 fail (breaker n2): one row that cannot be written leaves the others written (no throw)", wrote === "pf119-good", wrote);
+    await owner.platSystemIntegration.deleteMany({ where: { service: { startsWith: "pf119-" } } });
+  }
+
   // ------------------------------------------------------------------------------------------------ the checks on main (adapters.ts)
   // US$0: a check's inputs (CheckInputs) hold no model caller and no mail port; the only outside questions are the probes,
   // counted here, and the AI check's only read is the last live drafting job (counted).
   let probed = 0, aiReads = 0;
+  const NR = { email: null, firmSignIn: null, staffSignIn: null, billing: null, cardRail: null, ai: null };
   const probes = { sesAccount: async () => { probed++; return { productionAccess: true, sendingEnabled: true }; }, headBucket: async () => { probed++; }, cognitoKeys: async () => { probed++; return 2; }, stripeBalance: async () => { probed++; return { livemode: false }; } };
   const cfg = (environment: string, o: Record<string, unknown> = {}) => ({ environment, ses: { region: null }, identity: { via: "local" }, systemIdentity: { via: "local", userPoolId: null }, cognito: { userPoolId: null }, stripe: { secretKey: null }, ...o }) as never;
   const lastAi = async () => { aiReads++; return { status: "COMPLETED", message: null, finishedAt: new Date(clock.now()) }; };
   const runOn = async (cs: Check[]) => Object.fromEntries(await Promise.all(cs.map(async (c) => [c.service, await c.run().then((r) => r.state, (e) => `NOT_WORKING:${(e as Error).message}`)])));
-  const localSet = integrationChecks({ config: cfg("local"), env: {}, emailProvider: "local", aiLive: false, lastAiCall: lastAi, jobsReady: async () => ({ ok: true, words: "" }), signingProvider: () => "FAKE", probes });
+  const localSet = integrationChecks({ notReady: NR, config: cfg("local"), env: {}, emailProvider: "local", aiLive: false, lastAiCall: lastAi, jobsReady: async () => ({ ok: true, words: "" }), signingProvider: () => "FAKE", probes });
   const localStates = await runOn(localSet);
   ok("PF-119 pass: on a local copy every outside service on main is listed and reads Stand-in (jobs Working), with no provider asked",
     ["email", "files", "firm-sign-in", "staff-sign-in", "client-sign-in", "ai", "jobs", "payments", "e-signing", "virus-scan"].every((s) => s in localStates)
     && Object.entries(localStates).every(([s, v]) => (s === "jobs" ? v === "WORKING" : v === "STAND_IN")) && probed === 0, localStates);
   const { Secret } = await import("../api/src/platform/config/secret.ts");
   const key = new (Secret as unknown as new (v: string) => unknown)("sk_test_" + "x".repeat(24));
-  const liveSet = integrationChecks({ config: cfg("production", { ses: { region: "ca-central-1" }, identity: { via: "cognito" }, cognito: { userPoolId: "ca-central-1_sample" }, systemIdentity: { via: "cognito", userPoolId: "ca-central-1_sample2" }, stripe: { secretKey: key } }),
+  const liveSet = integrationChecks({ notReady: NR, config: cfg("production", { ses: { region: "ca-central-1" }, identity: { via: "cognito" }, cognito: { userPoolId: "ca-central-1_sample" }, systemIdentity: { via: "cognito", userPoolId: "ca-central-1_sample2" }, stripe: { secretKey: key } }),
     env: { PLATFORM_FILES: "s3", PLATFORM_FILES_BUCKET: "sample-bucket" }, emailProvider: "ses", aiLive: true, lastAiCall: lastAi, jobsReady: async () => ({ ok: true, words: "" }), signingProvider: () => "FAKE", probes });
   const liveStates = await runOn(liveSet);
   ok("PF-119 pass (US$0): on a configured server the real checks ask only the free read-only probes; the AI check only reads the last live run (no model call) and the email check only asks SES for its account (no message sent)",
     liveStates.email === "WORKING" && liveStates.files === "WORKING" && liveStates["firm-sign-in"] === "WORKING" && liveStates.payments === "WORKING" && liveStates.ai === "WORKING" && probed === 5 && aiReads === 1, { liveStates, probed, aiReads });
   ok("PF-119 fail: on a server with no scanner, no client sign-in and the fake signer bound, those read Not set up, each with what to do",
     liveStates["virus-scan"] === "NOT_SET_UP" && liveStates["client-sign-in"] === "NOT_SET_UP" && liveStates["e-signing"] === "NOT_SET_UP" && liveSet.filter((c) => ["virus-scan", "client-sign-in", "e-signing"].includes(c.service)).every((c) => /engineer/.test(c.whenNotSetUp ?? "")), liveStates);
-  const failedAi = integrationChecks({ config: cfg("local"), env: {}, emailProvider: "local", aiLive: true, lastAiCall: async () => ({ status: "FAILED", message: "provider refused: overloaded", finishedAt: new Date(clock.now()) }), jobsReady: async () => ({ ok: false, words: "The job queue is not running" }), signingProvider: () => "FAKE", probes });
+  const failedAi = integrationChecks({ notReady: NR, config: cfg("local"), env: {}, emailProvider: "local", aiLive: true, lastAiCall: async () => ({ status: "FAILED", message: "provider refused: overloaded", finishedAt: new Date(clock.now()) }), jobsReady: async () => ({ ok: false, words: "The job queue is not running" }), signingProvider: () => "FAKE", probes });
   const failedStates = await runOn(failedAi);
-  ok("PF-119 fail: the last live AI run failed → Not working with its words (still no model call); the job queue not running → Not working", /^NOT_WORKING:provider refused/.test(failedStates.ai) && /^NOT_WORKING:The job queue/.test(failedStates.jobs), failedStates);
-  const prodBare = await runOn(integrationChecks({ config: cfg("production", { identity: { via: "none" }, systemIdentity: { via: "none", userPoolId: null } }), env: {}, emailProvider: "local", aiLive: false, lastAiCall: lastAi, jobsReady: async () => ({ ok: true, words: "" }), signingProvider: () => "FAKE", probes }));
+  ok("PF-119 fail: the last live AI run failed on the provider's side (overloaded) → Not working in fixed words (still no model call); the job queue not running → Not working", /^NOT_WORKING:The last live AI run was refused: the AI provider was busy/.test(failedStates.ai) && /^NOT_WORKING:The job queue/.test(failedStates.jobs), failedStates);
+  const prodBare = await runOn(integrationChecks({ notReady: NR, config: cfg("production", { identity: { via: "none" }, systemIdentity: { via: "none", userPoolId: null } }), env: {}, emailProvider: "local", aiLive: false, lastAiCall: lastAi, jobsReady: async () => ({ ok: true, words: "" }), signingProvider: () => "FAKE", probes }));
   ok("PF-119 fail: a production server with nothing set reads Not set up for email, sign-in and payments (never Stand-in)", prodBare.email === "NOT_SET_UP" && prodBare["firm-sign-in"] === "NOT_SET_UP" && prodBare.payments === "NOT_SET_UP", prodBare);
+  // ---------------------------------------------------------------------------- review I1 / breaker M1, m2, m3, m4: the adapter's own readiness
+  const prodCfg = cfg("production", { ses: { region: "ca-central-1" }, identity: { via: "cognito" }, cognito: { userPoolId: "ca-central-1_sample" }, systemIdentity: { via: "cognito", userPoolId: "ca-central-1_sample2" }, stripe: { secretKey: key } });
+  const withNR = (o: Partial<typeof NR>, x: Record<string, unknown> = {}) => runOn(integrationChecks({ notReady: { ...NR, ...o }, config: prodCfg, env: {}, emailProvider: "ses", aiLive: true, lastAiCall: lastAi, jobsReady: async () => ({ ok: true, words: "", waiting: 3, failed: 1 }), signingProvider: () => "FAKE", probes, ...x } as never));
+  const r1 = await withNR({ email: "No verified sender is set, so Amazon SES refuses every email from this server.", billing: "Stripe's webhook secret is not set on this server", firmSignIn: "no Cognito pool and app client in ca-central-1 are configured", ai: "Live AI runs are on, but the AI provider's key file is missing on this server." });
+  ok("PF-119 fail (review I1, breaker M1/m2/m3): SES with no sender, Stripe with no webhook secret and the AI with no key read Not working; a pool with no app client reads Not set up (never Working)",
+    /^NOT_WORKING:No verified sender/.test(r1.email) && /^NOT_WORKING:Stripe's webhook/.test(r1.payments) && r1["firm-sign-in"] === "NOT_SET_UP" && /^NOT_WORKING:Live AI runs are on/.test(r1.ai), r1);
+  const r2 = await withNR({ cardRail: "Card payments are not set up on this server" });
+  ok("PF-119 fail (breaker m2): Stripe billing ready but the card rail not (no Connect webhook secret) → Payments Not working", /^NOT_WORKING:Card payments/.test(r2.payments), r2.payments);
+  const content = await withNR({}, { lastAiCall: async () => ({ status: "FAILED", message: "No official document checklist was found for this program", finishedAt: new Date(clock.now()) }) });
+  const limit = await withNR({}, { lastAiCall: async () => ({ status: "BLOCKED", message: "Blocked by the AI provider's account usage limit", finishedAt: new Date(clock.now()) }) });
+  ok("PF-119 pass/fail (breaker m4): a run that stopped on its content leaves the AI line Working; the provider's usage limit (BLOCKED) reads Not working, in fixed words",
+    content.ai === "WORKING" && /^NOT_WORKING:The last live AI run was blocked by the AI provider's account usage limit/.test(limit.ai), [content.ai, limit.ai]);
+  const jobFacts = await integrationChecks({ notReady: NR, config: prodCfg, env: {}, emailProvider: "ses", aiLive: false, lastAiCall: lastAi, jobsReady: async () => ({ ok: true, words: "", waiting: 3, failed: 1 }), signingProvider: () => "FAKE", probes } as never).find((c) => c.service === "jobs")!.run();
+  ok("PF-119 pass (SA-08 §3.2 \"Waiting · Failed\"): the jobs line carries the waiting and failed counts", jobFacts.facts.waiting === "3" && jobFacts.facts.failed === "1", jobFacts);
+  // The feature's own rules, from main's choosers (notReadyOf): each reason appears exactly when main's adapter would refuse.
+  const S = (v: string) => new (Secret as unknown as new (n: string, v: string) => unknown)("PF119_SAMPLE", v);
+  const base0 = { environment: "production", ses: { region: "ca-central-1" }, identity: { via: "cognito", poolMfaRequired: true }, cognito: { userPoolId: "ca-central-1_Sample1", clientId: "abc123" }, systemIdentity: { via: "cognito", userPoolId: "ca-central-1_Sample2", clientId: "def456" }, stripe: { secretKey: S("sk_test_" + "y".repeat(20)), webhookSecret: S("wh" + "sec_" + "z".repeat(20)), connectWebhookSecret: S("wh" + "sec_" + "q".repeat(20)) }, billing: {} };
+  const nr = (o: Record<string, unknown>) => notReadyOf({ ...base0, ...o } as never, false);
+  const all = nr({}), noHook = nr({ stripe: { ...base0.stripe, webhookSecret: null } }), noConnect = nr({ stripe: { ...base0.stripe, connectWebhookSecret: null } });
+  const noClient = nr({ cognito: { userPoolId: "ca-central-1_Sample1", clientId: null } }), mfaOff = nr({ identity: { via: "cognito", poolMfaRequired: false } }), local = nr({ environment: "local", ses: { region: null } });
+  ok("PF-119 fail (review I1): the feature reads main's own rules: SES with no sender, Stripe without its webhook secret, the card rail without the Connect secret, a pool with no app client or with two-step off are each not ready; a local copy is not flagged",
+    /sender/.test(all.email ?? "") && all.billing === null && all.cardRail === null && all.firmSignIn === null && all.staffSignIn === null && /webhook secret/.test(noHook.billing ?? "") && noConnect.cardRail !== null
+    && /app client/.test(noClient.firmSignIn ?? "") && /two-step/.test(mfaOff.firmSignIn ?? "") && local.email === null, { all, noHook: noHook.billing, noConnect: noConnect.cardRail, noClient: noClient.firmSignIn, mfaOff: mfaOff.firmSignIn });
+  // Review I4 / breaker m1, m5, n1.
+  const pe = plainError({ name: "AccessDenied", message: "User: arn:aws:iam::123456789012:role/deploy is not authorized", $metadata: { httpStatusCode: 403 } });
+  ok("PF-119 fail (review I4): a provider error is reduced to its name and HTTP status, never its message", pe.message === "AccessDenied (HTTP 403)" && plainError({ name: "<b>x</b>" }).message === "Error", pe.message);
+  const shapes = ["arn:aws:iam::123456789012:role/deploy", "10.0.3.7:5432", "Bearer abc123", "cus_ABCdef123", "acct_1Habcdefg", "/var/lib/app/x.pdf", "pass" + "word=hunter2", "Basic dXNlcjpw", "a%40b.example", "ops@10.0.0.1", "0123456789abcdef0123456789abcde", "sk_li" + "ve_ab\u200bcdefghijklmnopqrstuvwxyz0123"];
+  const leaked = shapes.filter((x) => redact(`refused: ${x} end`).includes(x.replace("\u200b", "").slice(0, 12)));
+  const tStart = Date.now(); redact("x" + "a@".repeat(5_000)); const tRedact = Date.now() - tStart;
+  ok("PF-119 fail (review I4, breaker m5, n1): AWS resource names, IP addresses, bearer and basic tokens, Stripe ids, paths, password= pairs, encoded emails, hex tokens and keys split by zero-width characters are hidden",
+    leaked.length === 0, leaked);
+  ok("PF-119 fail (breaker m1): 10,000 characters of a slow shape are redacted in well under a second (the patterns run on the first 600 only)", tRedact < 500, tRedact);
 } catch (e) {
   fail++; console.log(`FAIL  unexpected error — ${String((e as Error)?.stack ?? e).slice(0, 1500)}`);
 } finally {
@@ -178,11 +241,12 @@ try {
     for (const d of readdirSync(MIG).filter((x) => /^\d{14}_/.test(x)).sort()) rsql(join(MIG, d, "migration.sql"));
     const q = (s: string) => execFileSync(join(BIN, "psql"), [urlOf(R), "-X", "-Atc", s], { encoding: "utf8" }).trim();
     q(`create table if not exists "_prisma_migrations" ("migration_name" text)`);
+    q(`create schema if not exists pgboss; create table if not exists pgboss.schedule (name text); insert into pgboss.schedule values ('platform.integrations.check'), ('platform.other')`);
     rsql(join(MIG, M, "rollback.sql"));
-    const gone = q(`select count(*) from pg_class where relname = 'plat_system_integration'`) === "0" && q(`select count(*) from plat_system_role_permission where permission_key = 'system/integrations:view'`) === "0";
+    const gone = q(`select string_agg(name, ',') from pgboss.schedule`) === "platform.other" && q(`select count(*) from pg_class where relname = 'plat_system_integration'`) === "0" && q(`select count(*) from plat_system_role_permission where permission_key = 'system/integration:view'`) === "0";
     rsql(join(MIG, M, "migration.sql"));
-    const back = q(`select count(*) from pg_class where relname = 'plat_system_integration' and relforcerowsecurity`) === "1" && q(`select count(*) from plat_system_role_permission where permission_key = 'system/integrations:view'`) === "3";
-    ok("PF-119 pass: the migration rolls back in one transaction (table and key gone) and applies again", gone && back, { gone, back });
+    const back = q(`select count(*) from pg_class where relname = 'plat_system_integration' and relforcerowsecurity`) === "1" && q(`select count(*) from plat_system_role_permission where permission_key = 'system/integration:view'`) === "3";
+    ok("PF-119 pass (breaker m6): the migration rolls back in one transaction (table, key and the check job's schedule gone, other schedules kept) and applies again", gone && back, { gone, back });
     q(`drop table "_prisma_migrations"`);
     const WORK = join(STUDIO, "var", `pf119-${process.pid}`); mkdirSync(WORK, { recursive: true });
     const SCHEMA = join(STUDIO, "prisma", "schema"), cfgFile = join(WORK, "prisma.config.ts");

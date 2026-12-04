@@ -14,8 +14,13 @@ BEGIN
       WHERE pf8b_g.tgname = '0_pf12_firm_first' AND pf8b_g.tgenabled = 'O' AND pf8b_g.tgrelid::regclass::text = ANY (walls);
     FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I DISABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   END IF;
-  DELETE FROM "plat_system_role_permission" WHERE "permission_key" = 'system/integrations:view';
+  DELETE FROM "plat_system_role_permission" WHERE "permission_key" = 'system/integration:view';
   FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I ENABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   FOREACH t IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t); END LOOP;
+END $$;
+-- Breaker m6: the check job's 5-minute schedule goes too (pg-boss keeps it in its own schema; absent before the API ever
+-- started). Waiting jobs of that queue are left to pg-boss's retention.
+DO $$ BEGIN
+  IF to_regclass('pgboss.schedule') IS NOT NULL THEN DELETE FROM pgboss.schedule WHERE name = 'platform.integrations.check'; END IF;
 END $$;
 DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261204130000_shared__pf119_integrations';

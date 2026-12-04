@@ -7,7 +7,7 @@
 -- nobody deletes a row (a service the app stops reaching is a release, which rolls this back).
 --
 -- Key (SA8-D15: "The Integrations status page is read-only for the Owner, Admin and Support"; SA-07 v2.17 Appendix A,
--- Platform row "Integrations status page — view, read-only (SA8-D15)": Own, Adm, Sup): system/integrations:view.
+-- Platform row "Integrations status page — view, read-only (SA8-D15)": Own, Adm, Sup): system/integration:view.
 --
 -- Rollback: rollback.sql beside this file (one transaction, after the code using it is rolled back).
 
@@ -47,7 +47,7 @@ BEGIN
     FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I DISABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   END IF;
   INSERT INTO "plat_system_role_permission" ("role_code", "permission_key") VALUES
-    ('platform-owner', 'system/integrations:view'), ('platform-admin', 'system/integrations:view'), ('platform-support', 'system/integrations:view');
+    ('platform-owner', 'system/integration:view'), ('platform-admin', 'system/integration:view'), ('platform-support', 'system/integration:view');
   FOREACH t IN ARRAY gated LOOP EXECUTE format('ALTER TABLE %I ENABLE TRIGGER "0_pf12_firm_first"', t); END LOOP;
   FOREACH t IN ARRAY lifted LOOP EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t); END LOOP;
 END $$;

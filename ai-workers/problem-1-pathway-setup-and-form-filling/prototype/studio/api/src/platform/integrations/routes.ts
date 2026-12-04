@@ -6,7 +6,7 @@ import { SystemKeys } from "../system-identity/keys.ts";
 import { Integrations } from "./checks.ts";
 
 /** SA-07 v2.17 Appendix A, Platform row "Integrations status page — view, read-only (SA8-D15)": Own, Adm, Sup. */
-export const INTEGRATIONS_VIEW = "system/integrations:view";
+export const INTEGRATIONS_VIEW = "system/integration:view";
 
 @Controller("api/system/integrations")
 export class IntegrationsController {

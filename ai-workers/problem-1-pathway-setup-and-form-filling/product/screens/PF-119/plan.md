@@ -3,7 +3,7 @@
 Row: BACKLOG PF-119 (task spec `python3 -I product/tools/task-spec.py PF-119`). Requirement: SA-8-26, §3.2 of SA-08 v2.13. Branch `claude/screens-pf119-integrations` from origin/main 4b161555b2. Status: planned, not built.
 
 ## Who may view (the row's Question 1), answered from the requirements
-SA8-D15 (SA-08 v2.13, decisions table): "The Integrations status page is read-only for the Owner, Admin and Support." SA-07 v2.17 Appendix A, Platform row "Integrations status page — view, read-only (SA8-D15)": Own ✔, Adm ✔, Sup ✔. Build: a new key `system/integrations:view`, seeded on `platform-owner`, `platform-admin`, `platform-support` (one DO block, PF-8b F7's shape, as PF-118's `system/firm:edit`). The PR still asks the tech lead to confirm (the row says so).
+SA8-D15 (SA-08 v2.13, decisions table): "The Integrations status page is read-only for the Owner, Admin and Support." SA-07 v2.17 Appendix A, Platform row "Integrations status page — view, read-only (SA8-D15)": Own ✔, Adm ✔, Sup ✔. Build: a new key `system/integration:view`, seeded on `platform-owner`, `platform-admin`, `platform-support` (one DO block, PF-8b F7's shape, as PF-118's `system/firm:edit`). The PR still asks the tech lead to confirm (the row says so).
 
 ## The services (survey of main, 4 Dec; file:line in studio/)
 | Service | Chooser | Real / stand-in | How to tell what is bound | Read-only check (US$0) |
@@ -24,6 +24,6 @@ Not built on main (no row): WhatsApp, mailbox connection apps, Zoom, Google, inv
 
 ## Shape
 * `prisma/schema/platform-integrations.prisma`: `plat_system_integration` (service pk, state, facts jsonb, last_success_at, last_error_at, last_error, checked_at); no firm_id, policy `plat_system_no_firm`; one row per service, overwritten.
-* `api/src/platform/integrations/`: `checks.ts` (one check per service: `{ service, run(): Promise<{state, facts}> }`, each with a 5 s limit, Sample), `redact.ts` (URLs with credentials, emails, key-shaped strings), `store.ts` (upsert keeping `last_success_at` on failure), `routes.ts` (`GET /api/system/integrations`, `@SystemKeys("system/integrations:view") @NoFirmData`), job `platform.integrations.check` every 5 minutes (Sample, cron `*/5 * * * *`, UTC; handler then schedule in onModuleInit).
+* `api/src/platform/integrations/`: `checks.ts` (one check per service: `{ service, run(): Promise<{state, facts}> }`, each with a 5 s limit, Sample), `redact.ts` (URLs with credentials, emails, key-shaped strings), `store.ts` (upsert keeping `last_success_at` on failure), `routes.ts` (`GET /api/system/integrations`, `@SystemKeys("system/integration:view") @NoFirmData`), job `platform.integrations.check` every 5 minutes (Sample, cron `*/5 * * * *`, UTC; handler then schedule in onModuleInit).
 * States: Working, Not working, Stand-in on this copy, Not set up; each not Working carries a what-to-do line (SA-08 §3.2: "Each red line states what to do or who to call").
 * Tests: `tests/check_pf119_integrations.ts` per the row's Done when (fake adapters, a counting fake for the AI check, a hanging check, redaction, read-only verbs, keys, plane wall, migration apply/rollback).
