@@ -55,3 +55,11 @@ The full `tsc -p api` here (machine memory; CI's `types` must pass once the PR i
 **Verdict: Approve** (no open Important; three Nits, none blocking).
 
 Fresh reviewer: Approve 1341a74111c29329d08038aee2a2d4e7a6d4478b
+
+## Round after merge (diff only, REVIEW.md §6): 1341a741 → 4adf3a2e
+* 93f1c1f0 adds records only: this review and one line in `qa/reviews/claude-screens-pf121-advanced.pr-comments.md`. 4adf3a2e is a pure merge of main (e0b7453a, no conflict).
+* The PR's 18 files from 1341a741 to 4adf3a2e: `account-sections.ts`, `routes.tsx` and `cases.tsx` gain exactly main's lines (Tasks and Custom fields menu entries and routes, the `count` field, `TasksPanel` on the case page), the same text as `git diff 0d798471 e0b7453a` on those files. Nothing else changes. The PR's own +/- lines against the new main (`git diff e0b7453a 4adf3a2e`) match its lines against the old base (785 lines), apart from that one records line. The merge adds nothing of ours.
+* What main changed among the files the PR imports is additive only: a wrapping Dialog footer (`controls.tsx`), a maintenance-mode watch and a toast guard (`lib/api.ts`), and the Tasks count beside a menu entry (`platform/frame.tsx`). No api file the new route uses changed (`case-access.ts`, `case-deadlines/`, `core.ts`, `identity/keys.ts`). Nothing the pack's lines select on changed (`data-firm-switch*`, `data-case-filter*`, `data-at-risk-*`, `data-gov-*`), so I did not run the pack again. The coordinator's web tsc on the merged tree: exit 0.
+* No new finding. 0 Important; Nits 1–3 above stand.
+
+Reviewer: Approve 4adf3a2e09d0c80cdb5c664b90bbb1185e667939
