@@ -140,6 +140,21 @@ try {
   const raced = await racing;
   ok("PF-118 fail (breaker M2): a marker racing an uncommitted move to a paid plan waits for it and is refused 409 DEMO_NEEDS_INTERNAL_PLAN; the firm is not both marked and paid",
     raced.status === 409 && raced.body.code === "DEMO_NEEDS_INTERNAL_PLAN" && !marked(B), raced.body);
+  // Review r2 I4: the billing webhook's order (plat_billing:<firm>, then the subscription row, then the firm row) never
+  // deadlocks with a marker: the marker takes billing's lock first, waits for the webhook, then marks (never a 500).
+  sql(`update platform_subscription set plan_id = '${FREE}' where firm_id = '${B}'`);
+  const wh = new PgClient({ connectionString: urlOf(DB) }); await wh.connect();
+  await wh.query("begin"); await wh.query("select pg_advisory_xact_lock(hashtext($1))", [`plat_billing:${B}`]);
+  await wh.query(`update platform_subscription set updated_at = now() where firm_id = '${B}'`);
+  const waiting = call(base, "POST", `/api/system/firms/${B}/demo`, { token: ownerT, body: { reason: "Sample: during a billing sync" } });
+  await new Promise((r) => setTimeout(r, 400));
+  let whErr = "";
+  try { await wh.query(`update platform_firm set updated_at = now() where id = '${B}'`); await wh.query("commit"); } catch (e) { whErr = String(e); await wh.query("rollback").catch(() => undefined); }
+  await wh.end();
+  const afterSync = await waiting;
+  ok("PF-118 fail (review r2 I4): a marker during a billing sync (billing lock, subscription, then firm row) waits for it: the sync commits, the marker then succeeds (200), no deadlock, no 500",
+    whErr === "" && afterSync.status === 200 && marked(B), { whErr: whErr.slice(0, 200), status: afterSync.status, body: afterSync.body });
+  await call(base, "POST", `/api/system/firms/${B}/demo/clear`, { token: ownerT, body: { reason: "Sample: undo" } });
 
   // ------------------------------------------------------------------------------------------------ a marked firm and a paid plan
   const plans = new PlanChanges({ db: app.get(Db), clock: { now: () => new Date(clock.now()) } } as never);
@@ -156,9 +171,13 @@ try {
   // writing its own firm's subscription in the firm's session.
   const { PlanBookings } = await import("../api/src/platform/entitlements/plan-booking.ts");
   const bookings = new PlanBookings({ db: app.get(Db) as never, now: () => clock.now(), files: { usedBytes: async () => 0 }, cases: () => ({ activeCounts: async () => ({ individual: 0, corporate: 0 }) }) } as never);
+  // Review r2 I3: on a trial a booking applies at once (PF-15b's trigger moves the subscription), so it reaches the marker's trigger.
+  const was = sql(`select status || '|' || coalesce(trial_ends_at::text, '') from platform_subscription where firm_id = '${A}'`);
+  sql(`update platform_subscription set status = 'TRIAL', trial_ends_at = now() + interval '10 days' where firm_id = '${A}'`);
   const booked = await withFirm(A, () => bookings.book(A, "team", `staff:pf118-owner`)).then(() => "booked", (e) => `${String((e as Error)?.message ?? e)} ${JSON.stringify((e as { getResponse?: () => unknown }).getResponse?.() ?? "")}`);
-  ok("PF-118 fail (review I3): PF-15b's booking cannot carry a marked $0 firm to a paid plan (a raise is never booked: 409 PLAN_RAISE_NOT_BOOKED); the plan is unchanged",
-    /PLAN_RAISE_NOT_BOOKED|platform_subscription_demo_paid/.test(booked) && sql(`select plan_id from platform_subscription where firm_id = '${A}'`) === FREE, booked.slice(0, 300));
+  { const [st, te] = was.split("|"); sql(`update platform_subscription set status = '${st}', trial_ends_at = ${te ? `'${te}'` : "null"} where firm_id = '${A}'`); }
+  ok("PF-118 fail (review I3, r2): PF-15b's booking on a trial (which applies at once) cannot carry a marked $0 firm to a paid plan: the database refuses it (platform_subscription_demo_paid); the plan is unchanged",
+    /platform_subscription_demo_paid/.test(booked) && sql(`select plan_id from platform_subscription where firm_id = '${A}'`) === FREE, booked.slice(0, 300));
   let asAppErr = "";
   try { sql(`begin; set local role xr_app; select set_config('app.firm_id', '${A}', true); update platform_subscription set plan_id = '${PAID}' where firm_id = '${A}'; commit`); } catch (e) { asAppErr = String((e as { stderr?: unknown }).stderr ?? e); }
   ok("PF-118 fail (review I3): the app's role, in the firm's own session, cannot move a marked firm to a paid plan (the definer trigger sees the marker)",

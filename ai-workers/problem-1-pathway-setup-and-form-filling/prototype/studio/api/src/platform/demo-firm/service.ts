@@ -43,6 +43,9 @@ export class DemoFirms {
       parseInput(ReasonBody, body ?? {});   // strict: the reason only (PF-28)
       const id = rawId.toLowerCase();
       return await asBypass(DEMO_FIRM, () => this.d.db.$transaction(async (tx) => {
+        // Review r2 I4: billing's lock first, as PF-27 (firm-lock/service.ts:58): the billing webhook takes it before the
+        // subscription and the firm row, so taking the firm row first here could deadlock against it.
+        await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`plat_billing:${id}`}))`;
         const [f] = await tx.$queryRaw<{ id: string }[]>`select id::text from platform_firm where id = ${id}::uuid for no key update`;
         if (!f) return notFound();
         // Break M1: never while PF-16's plan change for this firm is in flight (it holds this lock through Stripe's charge
