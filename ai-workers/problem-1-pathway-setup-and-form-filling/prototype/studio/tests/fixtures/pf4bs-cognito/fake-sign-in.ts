@@ -69,6 +69,7 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
   const users = new Map<string, User>(), sessions = new Map<string, Session>(), seen: SeenCall[] = [];
   const forced: { status: number; type: string; message: string }[] = [];
   let tokensWithoutMfa = false, nextChallenge: string | null = null, hang = 0;
+  const slowOps = new Map<string, number>();   // op → how long each of its answers waits (PF-4bs part 4: a race made visible)
   const forcedAt: { op: string; status: number; type: string; message: string }[] = [];
   const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const kid = `pf4bs-${randomBytes(4).toString("hex")}`;
@@ -163,6 +164,8 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     requestHandler: { async handle(req: HttpRequest, o?: { abortSignal?: AbortSignal }) {
       if (hang > 0) { hang--; const signal = o?.abortSignal; seen.push({ op: "(hung)", body: {}, headers: {}, raw: "" });
         await new Promise<never>((_, no) => { const stop = () => no(Object.assign(new Error("Request aborted"), { name: "AbortError" })); if (signal?.aborted) stop(); else signal?.addEventListener("abort", stop); setTimeout(stop, 30_000); }); }
+      const wait = slowOps.get(String(req.headers["x-amz-target"] ?? req.headers["X-Amz-Target"] ?? "").split(".")[1] ?? "");
+      if (wait) await new Promise((r) => setTimeout(r, wait));
       return answer(req);
     }, updateHttpClientConfig() {}, httpHandlerConfigs() { return {}; }, destroy() {} },
     /** A person in the pool with a password (the set-password step done), no authenticator app yet. */
@@ -177,6 +180,8 @@ export function fakeSignIn(poolId: string, clientId: string, now: () => number) 
     failAt(op: string, f: { status: number; type: string; message: string }) { forcedAt.push({ op, ...f }); },
     /** The next `n` calls never answer (until the caller's abortSignal ends them, as the SDK's handler does). */
     hangNext(n = 1) { hang += n; },
+    /** Every call to `op` waits `ms` before it is answered (0: no wait). */
+    slow(op: string, ms: number) { if (ms) slowOps.set(op, ms); else slowOps.delete(op); },
     /** Drops every error and hang still waiting (for calls a door never made). */
     clearForced() { forced.length = 0; forcedAt.length = 0; hang = 0; },
     /** A misconfigured pool: the password alone gives tokens, with no second step. */

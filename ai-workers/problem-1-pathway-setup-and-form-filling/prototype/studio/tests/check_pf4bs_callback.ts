@@ -182,7 +182,9 @@ try {
   };
   const P1 = "parallel.person@example.com", par = await inviteAs(P1); secrets.push(par.code);
   const pwA = good(), pwB = good();
+  fake.slow("AdminSetUserPassword", 400);   // a slow Cognito: without the lock both posts would read FORCE_CHANGE_PASSWORD first
   const both = await Promise.all([pwA, pwB].map((password) => call("POST", "/api/platform/session/callback", { body: { code: par.code, password } })));
+  fake.slow("AdminSetUserPassword", 0);
   const won = both.filter((r) => r.status === 200 && r.body.step === "set-up"), lost = both.filter((r) => r.status === 401 && r.body.code === "SIGN_IN_CODE_REFUSED");
   ok("PF-4bs part 4 DW1 pass/fail: two posts of one code at once → one set-up and one 401 (the advisory lock on the sub; Cognito asked to set it once)",
     par.r.status === 200 && won.length === 1 && lost.length === 1 && fake.seen.filter((x) => x.op === "AdminSetUserPassword" && x.body.Username === fake.users.get(P1)?.sub).length === 1, both.map((r) => [r.status, r.body.code ?? r.body.step]));
