@@ -53,6 +53,8 @@ const okSnippet = typeErrors(`${head} const s: string = b.start; const e: string
 ok("FO-3s1 DW3 pass: a busy block's start and end are read (the snippet compiles)", okSnippet.length === 0, okSnippet);
 const titleSnippet = typeErrors(`${head} return b.title; }\n`);
 ok("FO-3s1 DW3 fail: reading a busy block's title does not compile (no title field in the type)", titleSnippet.some((m) => /Property 'title' does not exist/.test(m)), titleSnippet);
+const inputSnippet = typeErrors(`import type { CalendarEventInput } from "./calendar.port.ts";\nexport const e: CalendarEventInput = { booking_id: "", title: "", start: "", end: "", time_zone: "", sequence: 0, open_url: "", meet: false, attendees: ["client@example.com"], description: "intake answers" };\n`);
+ok("FO-3s1 fail (AG-4-42 rule 2, AG04-D12): an event cannot name an attendee or carry a description (no such field in the type)", inputSnippet.some((m) => /'attendees' does not exist/.test(m)), inputSnippet);
 const extraSnippet = typeErrors(`${head} return [b.summary, b.location, b.attendees, b.description]; }\n`);
 ok("FO-3s1 DW3 fail: nor its summary, place, attendees or description", extraSnippet.filter((m) => /does not exist/.test(m)).length === 4, extraSnippet);
 
@@ -71,7 +73,7 @@ ok("FO-3s1 DW3 fail: nor its summary, place, attendees or description", extraSni
   cal.setBusy("work", [{ start: "2026-12-07T20:00:00Z", end: "2026-12-07T21:00:00Z" }]);
   const busy = await cal.busy(conn, ["primary", "work"], "2026-12-07T00:00:00Z", "2026-12-08T00:00:00Z");
   ok("FO-3s1 fake pass: busy over two ticked calendars returns both blocks, times only (the title dropped, the free one left out)", busy.length === 2 && busy.every((b) => Object.keys(b).join() === "start,end"), busy);
-  const w = await cal.upsertEvent(conn, "primary", { booking_id: randomUUID(), title: "Consultation (Sample)", start: "2026-12-08T15:00:00Z", end: "2026-12-08T15:30:00Z", time_zone: "America/Toronto", sequence: 0, attendees: [], meet: false });
+  const w = await cal.upsertEvent(conn, "primary", { booking_id: randomUUID(), title: "Consultation (Sample)", start: "2026-12-08T15:00:00Z", end: "2026-12-08T15:30:00Z", time_zone: "America/Toronto", sequence: 0, open_url: "https://app.example/front-office/bookings/sample", meet: false });
   ok("FO-3s1 fake pass: an event written returns its id, and no join link when no meeting was chosen", /^fake-event-/.test(w.external_event_id) && w.join_url === undefined);
   cal.revoke();
   ok("FO-3s1 fake fail: the forced-revoke switch refuses every call REVOKED and health reads FAILED",

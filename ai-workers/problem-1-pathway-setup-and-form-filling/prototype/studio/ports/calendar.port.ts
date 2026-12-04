@@ -65,19 +65,25 @@ export type CalendarInfo = z.infer<typeof CalendarInfo>;
 export const BusyBlock = z.strictObject({ start: Instant, end: Instant });
 export type BusyBlock = z.infer<typeof BusyBlock>;
 
-/** A booking's event as written to the host's booking calendar (AG-4-41). `external_event_id` set → patch that event. */
+/** A booking's event as written to the host's booking calendar (AG-4-41, AG-4-42 rule 1, AG04-D12): the title, the
+ *  times, the meeting link or address and "Open in ExpatReady", nothing else. No attendee field: the booker is never
+ *  added (ExpatReady sends its own invite); no description: intake answers, phone and notes never leave this way.
+ *  `external_event_id` set → patch that event. */
 export const CalendarEventInput = z.strictObject({
   booking_id: Uuid,
   external_event_id: CalendarId.optional(),
-  title: z.string().min(1).max(500),
-  description: z.string().max(8000).optional(),
+  /** "<type> — <booker name>" (AG-4-42 rule 1). */
+  title: z.string().min(1).max(300),
   start: Instant,
   end: Instant,
   /** The booker's IANA zone (AG-4-18 rule 3). */
   time_zone: z.string().min(1).max(64),
   /** The booking's SEQUENCE (AG-4-32): the provider's copy follows each change. */
   sequence: z.number().int().min(0),
-  attendees: z.array(z.email()).max(50),
+  /** The staff-only "Open in ExpatReady" link. */
+  open_url: z.url({ protocol: /^https?$/ }).max(2048),
+  /** A saved video link (Zoom, My meeting link) or an in-person address, shown as the event's place. */
+  location: z.string().min(1).max(2048).optional(),
   /** True only when the host's video choice is the calendar's own meeting (AG-4-29): a join link is made and returned. */
   meet: z.boolean(),
 }).refine((e) => Date.parse(e.end) > Date.parse(e.start), { message: "The end must be after the start.", path: ["end"] });
