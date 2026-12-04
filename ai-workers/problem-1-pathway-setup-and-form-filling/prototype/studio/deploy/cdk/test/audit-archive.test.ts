@@ -152,6 +152,7 @@ test("AUD-2c proof pass: the proof stack holds only the archive (1-day complianc
   assert.deepEqual(retentionFor("proof"), { days: 1 }); assert.equal(expiryDays(retentionFor("proof")), 2);
   assert.deepEqual(Object.values(res(t)).map((r) => r.Type).sort(), ["AWS::KMS::Alias", "AWS::KMS::Key", "AWS::S3::Bucket", "AWS::S3::BucketPolicy"]);
   assert.deepEqual(Object.keys((t as { Outputs?: object }).Outputs ?? {}).sort(), ["BucketName", "KeyId"]);
+  assert.equal((t as { Parameters?: unknown }).Parameters, undefined); assert.equal((t as { Rules?: unknown }).Rules, undefined); // no BootstrapVersion: deploys unbootstrapped
 });
 test("AUD-2c proof fail: a proof at 7 years would be caught, and both scripts refuse when CI is set without calling AWS", () => {
   has(archiveFindings(allStacks(buildProofApp().app)[0].template, PROD), "default retention");

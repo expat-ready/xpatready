@@ -7,7 +7,7 @@
 //   bash proof/prove-object-lock.sh   then, after day 2,   bash proof/cleanup-proof.sh
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { App, BootstraplessSynthesizer, CfnOutput, Stack, type AppProps } from "aws-cdk-lib";
+import { App, CfnOutput, LegacyStackSynthesizer, Stack, type AppProps } from "aws-cdk-lib";
 import type { Construct } from "constructs";
 import { AuditArchive } from "../lib/audit-archive.ts";
 import { HOME_REGION } from "../lib/estate.ts";
@@ -18,8 +18,10 @@ export class AuditArchiveProofStack extends Stack {
   readonly archive: AuditArchive;
   constructor(scope: Construct, id: string) {
     // the region is pinned in code, as the estate's is: a stray AWS_REGION cannot move the proof
-    // no CDK bootstrap in the founder's account for a proof without assets: the CLI sends the template itself
-    super(scope, id, { env: { region: HOME_REGION }, synthesizer: new BootstraplessSynthesizer(), description: "AUD-2c: one-day Object Lock proof (compliance mode); removed by proof/cleanup-proof.sh" });
+    // no CDK bootstrap in the founder's account: LegacyStackSynthesizer deploys with the CLI's own credentials and needs
+    // a bootstrap bucket only for assets, which this stack has none of (aws-cdk-lib 2.275.0 legacy.d.ts); no
+    // BootstrapVersion parameter or rule is written (test/audit-archive.test.ts holds that)
+    super(scope, id, { env: { region: HOME_REGION }, synthesizer: new LegacyStackSynthesizer(), description: "AUD-2c: one-day Object Lock proof (compliance mode); removed by proof/cleanup-proof.sh" });
     this.archive = new AuditArchive(this, "AuditArchive", { stage: "proof" });
     new CfnOutput(this, "BucketName", { value: this.archive.bucket.bucketName });
     new CfnOutput(this, "KeyId", { value: this.archive.key.keyId });
