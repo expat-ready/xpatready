@@ -112,3 +112,5 @@ Duplicate check: searched BACKLOG*.md and history/BACKLOG-done-*.md (FO-15b, `as
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJpP9w4KTohow79ZBdE
+
+Hand-over: FO-15b built, approved on ecab753db0 and merged with #4874 (FO-15a; in the Mergify queue at 04:51 UTC, batch #4891, est. merge 05:26 UTC); its draft PR is not open (gh api POST pulls refused here: the Founder desk opens it from this branch with this file as body); #4874 head c4c29528af3fc35bd6143eb8b876269b6c6910bd, walk j_85 red on main too (screens/FO-15a/pr-comments.md, posting refused). Next step: once #4874 merges, rebase claude/runtime-fo15b on main, run FO-15b 40, FO-15a 45, PF-28 51 (isolated.sh runtime_pf28 4487 start PLATFORM_IDENTITY=local), a diff-only review and the breaker on the permission checks, then the Reviewer line on the new head and the label after Approve. Head 4fc5aea5b417fdcb8ba7dfb31baa830daddb4910 (plus the records-only commit adding this line).
