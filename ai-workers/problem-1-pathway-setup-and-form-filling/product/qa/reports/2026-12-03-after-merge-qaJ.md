@@ -66,3 +66,6 @@
 
 ## Step 5 (4 Dec ~09:xx IST, main 0d7984712; Lead 14's ask)
 * **R1.6 Works, hold lifted (P-339):** walks 47260652826 (push on #4855's merge) ran j_6 on main's head 0d7984712: 63 PASS 0 FAIL. Its line is removed from `qa/REGRESSION-HELD.md`. The same run: j_58 24/24, j_107 22/23 (W5, parts missing), as in step 4.
+
+## Step 6 (4 Dec ~19:xx IST, main e3d34d723)
+* **R1.64 Works** (was Partial): CS-D1 part 3 #4841 merged (c87f579eb); walks 47340034220 j_64 27/27 on its merge; no app file changed since; local j_64 27/27 twice on e3d34d723. Checklist line and link page now resume by screens. QA-803 and QA-817 closed.
