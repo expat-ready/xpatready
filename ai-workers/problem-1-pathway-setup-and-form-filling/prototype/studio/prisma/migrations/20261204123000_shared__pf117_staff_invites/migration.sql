@@ -76,12 +76,16 @@ CREATE TRIGGER "plat_system_staff_country_named" BEFORE INSERT OR UPDATE OF "sta
 -- An invite row is kept (what was sent, and when, stays readable): the app's roles never delete one.
 REVOKE DELETE, TRUNCATE ON "plat_system_staff_invite" FROM xr_data;
 -- Breaker m5: an invite's facts never change, and a moment once set (password set, used, voided, cancelled) is never
--- cleared or moved, so no session (the app's role included) brings a used or expired link back.
+-- cleared or moved (the password's time only while the link is still open), so no session (the app's role included) brings a used or expired link back.
 CREATE FUNCTION plat_system_staff_invite_kept() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $fn$
 BEGIN
   IF NEW.id <> OLD.id OR NEW.staff_id <> OLD.staff_id OR NEW.token_hash <> OLD.token_hash OR NEW.sent_by <> OLD.sent_by OR NEW.kind <> OLD.kind
      OR NEW.sent_at <> OLD.sent_at OR NEW.expires_at <> OLD.expires_at
-     OR (OLD.password_set_at IS NOT NULL AND NEW.password_set_at IS DISTINCT FROM OLD.password_set_at)
+     -- Review r2 I1: while the link is open the password may be set again (its time moves on); it is never cleared, and
+     -- never moves once the link is used, replaced or cancelled.
+     OR (OLD.password_set_at IS NOT NULL AND NEW.password_set_at IS NULL)
+     OR (OLD.password_set_at IS NOT NULL AND NEW.password_set_at IS DISTINCT FROM OLD.password_set_at
+         AND (OLD.used_at IS NOT NULL OR OLD.voided_at IS NOT NULL OR OLD.cancelled_at IS NOT NULL))
      OR (OLD.used_at IS NOT NULL AND NEW.used_at IS DISTINCT FROM OLD.used_at)
      OR (OLD.voided_at IS NOT NULL AND NEW.voided_at IS DISTINCT FROM OLD.voided_at)
      OR (OLD.cancelled_at IS NOT NULL AND NEW.cancelled_at IS DISTINCT FROM OLD.cancelled_at) THEN

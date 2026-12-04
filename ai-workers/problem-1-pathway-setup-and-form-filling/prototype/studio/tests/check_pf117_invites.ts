@@ -318,11 +318,28 @@ try {
     await held.query("begin"); await held.query("select pg_advisory_xact_lock(hashtext('plat_system_staff_access'))");
     const racing = call(base, "POST", ACCEPT, { body: { token: tokM, password: PW, secondStep: true } });
     await new Promise((r) => setTimeout(r, 500));
-    const waited = sql(`select count(*) from plat_system_staff_credential where staff_id = '${M1ID}'`) === "0";
+    // Review r2 N1: the accept is seen waiting on the advisory lock itself (not merely not finished yet).
+    let waited = false;
+    for (let i = 0; i < 40 && !waited; i++) { waited = Number(sql(`select count(*) from pg_locks where locktype = 'advisory' and not granted`)) > 0; if (!waited) await new Promise((r) => setTimeout(r, 100)); }
+    waited &&= sql(`select count(*) from plat_system_staff_credential where staff_id = '${M1ID}'`) === "0";
     await held.query(`update plat_system_staff_invite set voided_at = now() where staff_id = '${M1ID}' and voided_at is null`); await held.query("commit"); await held.end();
     const raced = await racing;
     ok("PF-117 fail (breaker M3): an accept racing a Resend waits for its lock and is then refused 410 INVITE_REPLACED; no password is set",
       waited && raced.status === 410 && raced.body.code === "INVITE_REPLACED" && sql(`select count(*) from plat_system_staff_credential where staff_id = '${M1ID}'`) === "0", { waited, raced: raced.body });
+    // Review r2 I1: on an open link the password may be sent again (one call, twice in a row, two at once): never a 500.
+    const m2 = await call(base, "POST", S, { token: await tokenOf(OWNER), body: { email: "twice.pw@expatready.com", displayName: "Sample Twice", roles: ["platform-support"] } });
+    const tokT = linkOf("twice.pw@expatready.com"), TID = m2.body.staffId as string;
+    const t1 = await call(base, "POST", ACCEPT, { body: { token: tokT, password: PW } });
+    const t2 = await call(base, "POST", ACCEPT, { body: { token: tokT, password: `${PW}-2` } });
+    const both = await Promise.all([call(base, "POST", ACCEPT, { body: { token: tokT, password: `${PW}-3` } }), call(base, "POST", ACCEPT, { body: { token: tokT, password: `${PW}-4` } })]);
+    const done2 = await call(base, "POST", ACCEPT, { body: { token: tokT, password: `${PW}-5`, secondStep: true } });
+    const again = await call(base, "POST", ACCEPT, { body: { token: tokT, password: `${PW}-6` } });
+    ok("PF-117 pass (review r2 I1): on an open link the password is sent again, twice at once and with the second step: each 200 (never a 500); once used the link is 410 INVITE_USED",
+      m2.status === 201 && [t1, t2, ...both, done2].every((r) => r.status === 200) && again.status === 410 && again.body.code === "INVITE_USED"
+      && sql(`select (used_at is not null)::text from plat_system_staff_invite where staff_id = '${TID}'`) === "true", [t1.status, t2.status, both.map((r) => r.status), done2.status, again.body.code]);
+    ok("PF-117 fail (review r2 I1): the password's time is never cleared, nor moved once the link is used",
+      refusedBySql(`update plat_system_staff_invite set password_set_at = null where staff_id = '${TID}'`, /invite_kept/)
+      && refusedBySql(`update plat_system_staff_invite set password_set_at = password_set_at + interval '1 hour' where staff_id = '${TID}'`, /invite_kept/));
     // Breaker m5: a used or replaced link never comes back, whoever writes.
     ok("PF-117 fail (breaker m5): clearing a replaced invite's moment or moving its expiry is refused by the database (the app's role and the owner alike)",
       refusedBySql(`update plat_system_staff_invite set voided_at = null where staff_id = '${M1ID}'`, /invite_kept/)

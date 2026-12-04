@@ -16,3 +16,12 @@ Round 1 answers (review `screens/PF-117/review.md`: Changes; breaker `screens/PF
 * m3 (country codes checked for shape only): not changed, reason: no country list exists on main; SA-7-5 names Canada only. Part 3's screen offers a list.
 * n2 (the password can be replaced before the second step): not changed, reason: until the second step is set the link holder is the person setting up; the link expires and is single use once done.
 * P1 (the last-Owner floor counts an Owner never set up): pre-existing, for a later row.
+
+Reviewer: Block 03124c74f65a1ed9808284525bfb8548af22e394
+
+Round 2 answers (`screens/PF-117/review-r2.md`: every round-1 Important fixed at the root; one new Important from the m5 trigger):
+* I1 (a second password on an open link was a 500, caused by round 1's `plat_system_staff_invite_kept`): fixed in the next commit. While the link is open the password's time may move on; it is never cleared, and never moves once the link is used, replaced or cancelled. Pass case: the password sent twice in a row, twice at once and with the second step, each 200, then 410 INVITE_USED; fail case: clearing it, or moving it once used, is refused by the database.
+* N1 (the race test's "it waited" reading): fixed, it now reads the waiting advisory lock in `pg_locks`.
+* I4: the reviewer accepts the reason; it stays Question 3.
+
+Question for the tech lead: round 2 was the last round, so this needs your `Lead allows round 3:` line (or a fresh reviewer's whole-head review). The open item is the one-line trigger fix above with its tests (`check_pf117_invites.ts` 38/0).
