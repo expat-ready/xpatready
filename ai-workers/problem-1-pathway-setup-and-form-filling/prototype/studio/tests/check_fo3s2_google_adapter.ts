@@ -54,6 +54,7 @@ function googleStandIn() {
   const busyBy = new Map<string, { start: string; end: string; title?: string; free?: boolean }[]>();
   const events = new Map<string, Held>();
   const requests: Req[] = [];
+  let leak = false;
   let mode: "ok" | "revoked" | "stalled" = "ok", n = 0, grantScope: string | null = null, tokenFields: Record<string, unknown> = {};
   const reply = (status: number, data?: unknown) => ({ status, json: async () => (data === undefined ? Promise.reject(new Error("no body")) : data), text: async () => JSON.stringify(data ?? "") });
   const newAccess = () => { const t = `ya29.sample-access-${++n}-${randomBytes(6).toString("hex")}`; access.add(t); return t; };
@@ -90,7 +91,7 @@ function googleStandIn() {
       const calendars: Record<string, unknown> = {};
       for (const { id } of body.items as { id: string }[]) {
         const held = busyBy.get(id);
-        calendars[id] = held ? { busy: held.filter((b) => !b.free && Date.parse(b.end) > from && Date.parse(b.start) < to).map((b) => ({ start: b.start, end: b.end })) } : { errors: [{ domain: "global", reason: "notFound" }], busy: [] };
+        calendars[id] = held ? { busy: held.filter((b) => !b.free && Date.parse(b.end) > from && Date.parse(b.start) < to).map((b) => ({ start: b.start, end: b.end, ...(leak ? { summary: b.title, location: "Sample place" } : {}) })) } : { errors: [{ domain: "global", reason: "notFound" }], busy: [] };
       }
       return reply(200, { kind: "calendar#freeBusy", timeMin: body.timeMin, timeMax: body.timeMax, calendars });
     }
@@ -139,6 +140,8 @@ function googleStandIn() {
     setBusy(id: string, blocks: { start: string; end: string; title?: string; free?: boolean }[]) { busyBy.set(id, blocks); },
     revoke() { mode = "revoked"; }, stall() { mode = "stalled"; }, restore() { mode = "ok"; },
     grantOnly(scope: string | null) { grantScope = scope; },
+    /** A reply carrying more than Google documents for freeBusy (a title, a place): the adapter must still keep times only. */
+    leakTitles(on: boolean) { leak = on; },
     tokenExtra(f: Record<string, unknown>) { tokenFields = f; },
     expireAccess() { access.clear(); },
   };
@@ -220,6 +223,10 @@ try {
     const b = await a.busy(conn, ["host@example.com", "team@group.calendar.google.com"], ...DAY);
     ok("FO-3s2 DW3 pass: busy over two ticked calendars returns both blocks", b.length === 2 && b.some((x) => x.start === "2027-01-05T14:00:00Z") && b.some((x) => x.start === "2027-01-05T18:00:00Z"), b);
     ok("FO-3s2 DW3 fail: no title, place or other field crosses (start and end only)", b.every((x) => Object.keys(x).sort().join() === "end,start") && !JSON.stringify(b).includes("Sample"), b);
+    g.leakTitles(true);
+    const leaky = await a.busy(conn, ["host@example.com", "team@group.calendar.google.com"], ...DAY);
+    g.leakTitles(false);
+    ok("FO-3s2 DW3 fail: even a reply carrying titles and places gives times only (the adapter keeps start and end, nothing else)", leaky.length === 2 && leaky.every((x) => Object.keys(x).sort().join() === "end,start") && !JSON.stringify(leaky).includes("Sample"), leaky);
     const fb = g.requests.filter((r) => r.url.endsWith("/calendar/v3/freeBusy")).at(-1);
     ok("FO-3s2 DW3 pass: one freeBusy question over exactly the ticked calendars (no event list read)", !!fb && JSON.stringify(JSON.parse(fb.body!).items) === JSON.stringify([{ id: "host@example.com" }, { id: "team@group.calendar.google.com" }]) && !g.requests.some((r) => r.method === "GET" && /\/events/.test(r.url)));
     ok("FO-3s2 DW4 pass: the all-day event marked free does not block (only the two busy blocks)", !b.some((x) => x.start === "2027-01-05T00:00:00Z"));
