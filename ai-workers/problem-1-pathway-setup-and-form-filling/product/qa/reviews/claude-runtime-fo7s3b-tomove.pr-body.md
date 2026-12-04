@@ -41,7 +41,10 @@ Mutation: the page's date check removed -> tests/check_fo7s3b_tomove_browser.ts 
 **Checks and results** (isolated copies, `AI_LIVE=off PLATFORM_IDENTITY=local`, never :4400):
 * `tsx studio/tests/check_fo7s3b_tomove_browser.ts 4761 xr_studio_fo7s3bm`: first run (test commit, no page): 0/2, exit 1 (the walk stops: no page). With the page: 21/22 (axe `target-size` at 375 px on the line's links, fixed), then 22/22, exit 0.
 * `tsx --tsconfig studio/api/tsconfig.json studio/tests/journeys/j_58.ts j58 4458`: 25/25, exit 0 (W4's two new screen steps pass).
-* RESULTS_PLACEHOLDER
+* Mutations: each of the five above applied alone (web rebuilt, fresh isolated copy), the check run, the file put back: all five exit 1 (currency and ack: the walk stops red at T3's and T6's "recorded" waits; reason, menu, date: their fail lines red).
+* Neighbours, `run-suites.sh --only` on 492392d: `check_fo7s1_invoices_browser.ts` 36/36, `check_fo7s3b_pay_browser.ts` 35/35, `check_fo7s3d_issue_browser.ts` 37/37, `check_fo7s3b_tomove_browser.ts` 22/22. `check_fo7s3c_refund_browser.ts` FAIL twice (7/8) at R2, **not this change**: run at 00:45 UTC, the refund panel refused the date in the browser (no POST reached the server; the API log shows only R1's 403): the check types UTC's date ("2026-12-04") while the panel's today is the firm's day (3 Dec in Toronto). It fails between 00:00 UTC and the firm's midnight; this PR touches neither the panel nor that check. Recommendation: qa logs it with the UTC-day rows.
+* `--changed origin/main..HEAD` selected every browser suite (the Money menu, `area.tsx`, is read by all of them): stopped, and only the neighbours above run here; the PR's own check runs the rest (`/next` §4).
+* `tsc --noEmit` (web): exit 0; eslint on the changed files: exit 0; `graph.mjs --check`: exit 0; `count-any.mjs --against origin/main`: 413 = 413, exit 0; `module-cards.py`: exit 0.
 
 **Questions for the tech lead.**
 1. **Past batches (concept.md gap G9).** There is no read of past batches, so "Undo this batch…" is offered only for batches recorded on the page, until it is left. A batch recorded yesterday can be undone only through the API. Recommendation: a small FO-7q addition `GET …/trust/to-move/batches` (newest first, undone or not), then a "Past batches" list on this page; a row of its own.
