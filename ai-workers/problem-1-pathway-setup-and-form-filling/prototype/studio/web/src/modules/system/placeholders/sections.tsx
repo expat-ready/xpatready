@@ -4,6 +4,8 @@
 // Keys are the rows' own (BACKLOG PF-113 to PF-120); a key not yet seeded on main hides the entry until its part 1 seeds it.
 /** The placeholder's words (coming-soon.tsx). */
 export const COMING_SOON = "Coming soon. This page is not built yet.";
+/** BR-1: one of our staff without the page's key. */
+export const NOT_YOURS = "Your roles do not include the permission this page needs.";
 export type PlannedSection = { path: string; label: string; key: string | null };
 
 /** The "Platform" group, in menu order; Maintenance last, as the R1.113 lane's branch has it (concept §4, UXL-08). */

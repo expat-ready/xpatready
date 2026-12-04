@@ -1,23 +1,24 @@
 // Console routes (Lead 14, 4 Dec, P-900/P-905): every console page planned for R1.113 to R1.120 is registered now, a
 // "Coming soon" placeholder behind the console's staff guard, walked in a browser on an isolated copy (never :4400):
-//   C1  pass: each new route shows its placeholder (heading and words) to the Sample Platform Owner;
+//   C1  pass: each new route shows its placeholder (heading and words) to the Sample Platform Owner, where the Owner holds
+//       its key (a key not seeded yet: the no-key words, BR-1);
 //   C2  fail: a firm user's token is refused on each route: in our session key → "Not available" with /api/system/me's
 //       403 words, no placeholder; in the firm's own key only → our sign-in card;
 //   C3  the menu: the Platform group in its planned order, Maintenance last; each entry shown only to a key holder
-//       (the Support member sees no Staff); every visible entry opens its page;
+//       (the Support member sees no Staff, and typing its address reads the no-key words); every visible entry opens its page;
 //   C4  axe-core WCAG 2.2 A/AA finds nothing on a placeholder at 1440 px; no page error.
 // Sample staff and a Sample firm only; US$0, no model call; live AI off. Run from prototype/:
-//   zsh studio/tools/isolated.sh conroutes 4489 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_console_routes_browser.ts 4489 xr_studio_conroutes
-// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh conroutes 4489 stop)
+//   zsh studio/tools/isolated.sh conroutes 4440 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_console_routes_browser.ts 4440 xr_studio_conroutes
+// (the form run-suites.sh reads; it starts and stops the copy itself. By hand, stop it after: isolated.sh conroutes 4440 stop)
 import { createRequire } from "node:module";
 import { chromium, type Browser, type BrowserContext } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { COPY, SESSION_KEY } from "../web/src/modules/system/contract.ts";
-import { COMING_SOON, PLATFORM_SECTIONS } from "../web/src/modules/system/placeholders/sections.tsx";
+import { COMING_SOON, NOT_YOURS, PLATFORM_SECTIONS } from "../web/src/modules/system/placeholders/sections.tsx";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 const { default: AxeBuilder } = createRequire(import.meta.url)("@axe-core/playwright") as typeof import("@axe-core/playwright");
 
-const [PORT, DBNAME] = [Number(process.argv[2] ?? 4489), process.argv[3] ?? "xr_studio_conroutes"];
+const [PORT, DBNAME] = [Number(process.argv[2] ?? 4440), process.argv[3] ?? "xr_studio_conroutes"];
 if (PORT === 4400 || DBNAME === "xr_studio_demo") { console.log("refused: never the demo on :4400"); process.exit(2); }
 const BASE = `http://localhost:${PORT}`;
 const { ok, summary } = recorder();
@@ -48,25 +49,33 @@ const as = async (key: string, token: string): Promise<BrowserContext> => {
 try {
   // ---------------------------------------------------------------------------------------------- C1 each route, our staff
   const cOwner = await as(SESSION_KEY, tOwner), p = await cOwner.newPage(); p.on("pageerror", (e) => errors.push(String(e)));
-  const shown: string[] = [];
+  // A key not seeded on main yet (PF-118's analytics:view, PF-120's template:list) is held by nobody: that page says so (BR-1).
+  const ownerKeys: string[] = (await me(tOwner)).body?.keys ?? [];
+  const holds = (k: string | null) => k === null || ownerKeys.includes(k);
+  const shown: string[] = [], wrong: string[] = [];
   for (const s of PLATFORM_SECTIONS) {
     await p.goto(`${BASE}${s.path}`);
-    const words = await p.locator(`[data-coming-soon="${s.path}"]`).innerText({ timeout: 15_000 }).catch(() => "");
+    const sel = holds(s.key) ? `[data-coming-soon="${s.path}"]` : `[data-not-yours="${s.path}"]`;
+    const words = await p.locator(sel).innerText({ timeout: 15_000 }).catch(() => "");
     const h1 = await p.getByRole("heading", { level: 1 }).innerText().catch(() => "");
-    if (words === COMING_SOON && h1 === s.label) shown.push(s.path);
+    if (words === (holds(s.key) ? COMING_SOON : NOT_YOURS) && h1 === s.label) shown.push(s.path); else wrong.push(s.path);
   }
-  ok("C1 pass: each new route shows its \"Coming soon\" placeholder, under its own heading, to the Sample Platform Owner", shown.length === PLATFORM_SECTIONS.length, { shown });
+  ok("C1 pass: each new route shows its \"Coming soon\" placeholder, under its own heading, to the Sample Platform Owner where the Owner holds its key (the no-key words otherwise); at least the five whose keys are seeded",
+    wrong.length === 0 && PLATFORM_SECTIONS.filter((s) => holds(s.key)).length >= 5, { shown, wrong, ownerKeys: ownerKeys.filter((k) => /platform|maintenance|analytics|template/.test(k)) });
 
   // ---------------------------------------------------------------------------------------------- C3 the menu
-  const keys: string[] = (await me(tOwner)).body?.keys ?? [];
-  const expect = PLATFORM_SECTIONS.filter((s) => s.key === null || keys.includes(s.key)).map((s) => s.label);
+  const expect = PLATFORM_SECTIONS.filter((s) => holds(s.key)).map((s) => s.label);
   await p.goto(`${BASE}/system/firms`);
   const group = p.getByRole("group", { name: "Platform" });
   await group.getByRole("link").first().waitFor({ timeout: 15_000 }).catch(() => {});
   const menu = await group.getByRole("link").allInnerTexts().catch(() => [] as string[]);
   ok("C3 pass: the Owner's menu shows the Platform group in the planned order, only the entries whose key the Owner holds", menu.join(",") === expect.join(","), { menu, expect });
   let opened = 0;
-  for (const label of menu) { await group.getByRole("link", { name: label, exact: true }).click(); if (await p.locator("[data-coming-soon]").first().waitFor({ timeout: 10_000 }).then(() => true, () => false)) opened++; }
+  for (const label of menu) {
+    const path = PLATFORM_SECTIONS.find((x) => x.label === label)?.path;
+    await group.getByRole("link", { name: label, exact: true }).click();
+    if (await p.locator(`[data-coming-soon="${path}"]`).waitFor({ timeout: 10_000 }).then(() => true, () => false)) opened++;
+  }
   ok("C3 pass: every visible Platform entry opens its placeholder", opened === menu.length && menu.length > 0, { opened, menu });
   await p.goto(`${BASE}/system/security`); await p.locator("[data-coming-soon]").waitFor({ timeout: 10_000 }).catch(() => {});
   const v = (await new AxeBuilder({ page: p }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations;
@@ -79,6 +88,10 @@ try {
   const supMenu = await ps.getByRole("navigation", { name: "Console" }).getByRole("link").allInnerTexts().catch(() => [] as string[]);
   ok("C3 fail (BR-1): the Support member, without system/platform-user:list, sees no Staff entry",
     !supKeys.includes("system/platform-user:list") && supMenu.length > 0 && !supMenu.includes("Staff"), { supMenu });
+  await ps.goto(`${BASE}/system/staff`);
+  const notYours = await ps.locator('[data-not-yours="/system/staff"]').innerText({ timeout: 15_000 }).catch(() => "");
+  ok("C3 fail (BR-1): the Support member typing /system/staff reads the no-key words, never the placeholder",
+    notYours === NOT_YOURS && (await ps.locator("[data-coming-soon]").count()) === 0, notYours);
   await cSup.close();
 
   // ---------------------------------------------------------------------------------------------- C2 a firm user, refused
