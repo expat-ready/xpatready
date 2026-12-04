@@ -101,3 +101,5 @@ Size: 17 files: code and tests about 675 lines (585, plus 88 for the restore dri
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 https://claude.ai/code/session_018BSQJoQhR5z8n57DaQUbnx
+
+Hand-over: branch claude/great-cori-8gpc5b, AUD-1c part 2 complete (checker and restore drill step 4d; Reviewer: Approve d93c7a884, only records since), pr-suites on be147b3f0 (run 47261614753) red only by 50-minute timeouts in parts 5, 7 and 8 (no FAIL line; parts 9 and 10 passed this time) and the checker measured not blocking writers (pr-comments section 5), next step: the Lead decides the pipeline fix (refresh suite-times.tsv or more parts) or re-runs the timed-out jobs, then the desk marks #4768 ready, head be147b3f07c7822d41d090cfa600198d2c788903
