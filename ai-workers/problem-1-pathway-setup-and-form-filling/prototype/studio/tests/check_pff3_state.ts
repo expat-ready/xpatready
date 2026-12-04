@@ -8,6 +8,7 @@
 //   ST4 a key with no upload record (a file the platform wrote) is 404; a malformed key (a ".." segment, upper case,
 //       none) is 400; no session is 401
 //   ST5 the answer carries the key, the state and the words only: never the signature name, size or hash
+//   ST6 behind agent/document:show (review I1): a Billing / Finance-only staff member is refused 403; a Case Officer reads it
 // A scratch database (every migration), a Nest app of PF-4's guard, the walls and the platform-files feature, as xr_app
 // (the API's role). No network, US$0.
 //   tsx --tsconfig studio/api/tsconfig.json studio/tests/check_pff3_state.ts
@@ -54,11 +55,12 @@ const owner = new PrismaClient({ adapter: new PrismaPg({ connectionString: urlOf
 const clock = new (class extends PlatformClock { t = Date.now(); override now() { return this.t; } })();
 const local = new LocalIdentity("pff3s-check-signing-key-0123456789abcdef", () => clock.now());
 const jobsSpy = { handle: async () => undefined, recurring: async () => undefined, enqueue: async () => ({ queued: false }), schedule: async () => ({ queued: false }) };
+const store = new LocalFiles(join(WORK, "files"));
 let app: { close(): Promise<void> } | null = null;
 try {
   @Module({ controllers: [PlatformIdentityController, ...feature.controllers] as never[],
     providers: [Db, { provide: APP_GUARD, useClass: ConfigReadGuard }, { provide: PlatformClock, useValue: clock }, { provide: IDENTITY_PORT, useValue: local }, PlatformIdentity, PlatformGuard, { provide: APP_GUARD, useExisting: PlatformGuard },
-      { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }, { provide: LocalFiles, useValue: new LocalFiles(join(WORK, "files")) }, { provide: PlatformJobs, useValue: jobsSpy },
+      { provide: APP_INTERCEPTOR, useClass: FirmWallsInterceptor }, { provide: LocalFiles, useValue: store }, { provide: PlatformJobs, useValue: jobsSpy },
       (await import("../api/src/platform/register/holds/adapter.ts")).PgLegalHolds, ...feature.providers] as never[] }) class TestApp {}
   const nest = await NestFactory.create(TestApp, { logger: false }); nest.use(requestMiddleware()); await nest.listen(0, "127.0.0.1"); app = nest;
   const port = (nest.getHttpServer().address() as { port: number }).port, base = `http://127.0.0.1:${port}`;
@@ -107,7 +109,7 @@ try {
   // ------------------------------------------------------------------------------------------------ ST3
   const bAsksA = await get(tB, keys.CLEAN), bAsksNone = await get(tB, `state-check/${randomUUID()}.pdf`);
   ok("PF-F3 part 6 ST3 fail: firm B asking firm A's file's state gets 404, the same answer as a key no file has",
-    bAsksA.status === 404 && bAsksNone.status === 404 && bAsksA.body?.detail === bAsksNone.body?.detail && !JSON.stringify(bAsksA.body).includes("Clean"), { bAsksA, bAsksNone });
+    bAsksA.status === 404 && bAsksNone.status === 404 && JSON.stringify(bAsksA.body) === JSON.stringify(bAsksNone.body) && !JSON.stringify(bAsksA.body).includes("Clean"), { bAsksA, bAsksNone });
   const keyB = await fileIn(B, "SCANNING");
   const bOwn = await get(tB, keyB), aAsksB = await get(tA, keyB);
   ok("PF-F3 part 6 ST3 pass: each firm reads its own file's state (200) and not the other's (404)",
@@ -117,8 +119,10 @@ try {
   ok("PF-F3 part 6 ST3 fail: the service asked as firm B for firm A's key refuses with 404 (the wall and the firm id both)", viaService === 404, viaService);
 
   // ------------------------------------------------------------------------------------------------ ST4
-  const noRecord = await get(tA, "firm-files/branding/logo.png");
-  ok("PF-F3 part 6 ST4 fail: a key with no upload record (a file the platform wrote) is 404", noRecord.status === 404, noRecord);
+  const platformKey = "firm-files/branding/logo.png";
+  await store.put(A, platformKey, new TextEncoder().encode("a stored file with no upload record"), "image/png");   // review nit 3: the bytes exist, the plat_file row does not
+  const noRecord = await get(tA, platformKey);
+  ok("PF-F3 part 6 ST4 fail: a stored file with no upload record (a file the platform wrote) is 404", noRecord.status === 404 && (await store.get(A, platformKey)) !== null, noRecord);
   const bad = await Promise.all([get(tA, "state-check/../x.pdf"), get(tA, "State-Check/X.pdf"), get(tA, null), get(tA, "")]);
   ok("PF-F3 part 6 ST4 fail: a malformed key (\"..\", upper case, none, empty) is 400 in words", bad.every((r) => r.status === 400 && typeof r.body?.detail === "string"), bad);
   const anon = await get(null, keys.CLEAN);
@@ -130,6 +134,16 @@ try {
   ok("PF-F3 part 6 ST5 pass: the answer is the key, the state and the words", JSON.stringify(Object.keys(staff.QUARANTINED!.body ?? {}).sort()) === JSON.stringify(["key", "state", "words"]), staff.QUARANTINED);
   ok("PF-F3 part 6 ST5 fail: never the signature name, size or hash, to staff or client",
     !JSON.stringify(staff).includes("EICAR") && !JSON.stringify(client).includes("EICAR") && !/sha256|sizeBytes|signature/.test(JSON.stringify([staff, client])), { staff, client });
+
+  // ------------------------------------------------------------------------------------------------ ST6 (review I1)
+  const actorWith = (role: string) => sql(`select s.actor_id from platform_staff s join platform_role_grant g on g.staff_id = s.id and g.ended_at is null where s.firm_id = '${A}' and s.status = 'ACTIVE' group by s.actor_id having bool_and(g.role = '${role}') order by s.actor_id limit 1`);
+  const officer = actorWith("CASE_OFFICER");
+  const billing = sql(`select actor_id from platform_staff where firm_id = '${A}' and status = 'ACTIVE' and actor_id <> 'user-R' and actor_id <> '${officer}' order by actor_id limit 1`);
+  sql(`update platform_role_grant set role = 'BILLING_FINANCE' where ended_at is null and staff_id = (select id from platform_staff where actor_id = '${billing}' and firm_id = '${A}')`);
+  const asOfficer = await get(await signIn(officer), keys.QUARANTINED), asBilling = await get(await signIn(billing), keys.QUARANTINED);
+  ok("PF-F3 part 6 ST6 pass: a Case Officer (agent/document:show) reads the state", !!officer && asOfficer.status === 200 && asOfficer.body?.state === "QUARANTINED", { officer, asOfficer });
+  ok("PF-F3 part 6 ST6 fail: a Billing / Finance-only staff member is refused 403 and told nothing of the file",
+    !!billing && asBilling.status === 403 && !/infected|Removed|QUARANTINED/.test(JSON.stringify(asBilling.body)), { billing, asBilling });
 } finally {
   await app?.close().catch(() => undefined);
   await owner.$disconnect().catch(() => undefined);
