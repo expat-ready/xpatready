@@ -310,6 +310,9 @@ ok("PF-4s DW1 pass/fail (mixed-case path, the guard's match of its own): /API/Sy
     // at most view them"): manage for the Platform Owner, view for every staff role (Sample: Appendix A names no key).
     ["system/platform-config:manage", "(Sample, no Appendix A row) Change or revert a platform security setting", [Own]],
     ["system/platform-config:view", "(Sample, no Appendix A row) View the platform security settings", [Own, Adm, Sup, Bil, "platform-content-publisher", Aud]],
+    // PF-119 part 1's migration (20261204130000_shared__pf119_integrations): SA8-D15 "The Integrations status page is read-only
+    // for the Owner, Admin and Support"; SA-07 v2.17 Appendix A "Integrations status page — view, read-only": Own, Adm, Sup.
+    ["system/integrations:view", "Integrations status page — view, read-only (SA8-D15)", [Own, Adm, Sup]],
   ];
   const seeded = new Map(sql(`select permission_key || '=' || string_agg(role_code, ',' order by role_code) from plat_system_role_permission group by permission_key`).split("\n").map((l) => l.split("=") as [string, string]));
   const wrong = APPENDIX_A.filter(([key, , r]) => seeded.get(key) !== [...r].sort().join(","));

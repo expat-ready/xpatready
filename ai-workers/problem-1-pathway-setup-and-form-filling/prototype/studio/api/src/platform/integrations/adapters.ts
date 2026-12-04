@@ -12,7 +12,7 @@
 //   e-signing      front-office/signing/handlers.ts signingPort (BoldSign is never bound on main: the fake)
 //   virus-scan     features/platform-files.ts: the local EICAR-only scan on local files; no scanner adapter for S3 on main
 import type { PlatformConfig } from "../config/settings.ts";
-import type { IntegrationCheck } from "./checks.ts";
+import type { CheckResult, IntegrationCheck } from "./checks.ts";
 
 const CA_CENTRAL = "ca-central-1";
 /** The provider questions a real adapter's check asks (each free and read-only). */
@@ -89,7 +89,7 @@ export function integrationChecks(i: CheckInputs): IntegrationCheck[] {
     : notSetUp("payments", "Payments", { adapter: "None" }, "Tell the engineer: PLATFORM_STRIPE_SECRET_KEY is not set, so sign-ups and payments fail."));
   // E-signing: BoldSign's adapter exists but is never bound on main.
   out.push({ service: "e-signing", label: "E-signature", whenNotSetUp: "Tell the engineer: no e-signature provider is bound on this server, so documents are not sent for signature.",
-    run: async () => i.signingProvider() === "BOLDSIGN" ? { state: "WORKING", facts: { adapter: "BoldSign", region: "Canada" } }
+    run: async (): Promise<CheckResult> => i.signingProvider() === "BOLDSIGN" ? { state: "WORKING", facts: { adapter: "BoldSign", region: "Canada" } }
       : { state: local ? "STAND_IN" : "NOT_SET_UP", facts: { adapter: "Fake signing (nothing is sent to sign)" } } });
   // Virus scanning (SA-08 §3.3).
   out.push(files === "s3"
