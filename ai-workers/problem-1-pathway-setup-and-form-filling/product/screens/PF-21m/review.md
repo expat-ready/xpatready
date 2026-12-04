@@ -161,3 +161,51 @@ The one weak point is the marker that turns the rule on (below).
 
 Reviewer: Block d7a9852abb987617b59d91d8ced9ee9996cb18a8 (round 2: an open Important is a Block; the tech lead decides.
 The fix is one clause plus one test, and could go to a diff-only check under `Lead allows round 3:`.)
+## Round 3 (head 2ad1362cfa)
+
+Reviewed commit: 2ad1362cfacff6d9fc3797636a961f5eacb3096b, under the Lead's line "Lead allows round 3 for PF-21m (#4934) and
+PF-26u (#4937)" (4 Dec). Read only `git diff d7a9852abb..2ad1362cfa`. The only code change is 275fce24e1 (`eraser.ts`,
+`tests/check_pf21d_fo_eraser.ts`); the rest is records. I did not run the suites: per the task, the builder's run stands
+(`check_pf21d_fo_eraser` 84/84). No screen, so there is no journey to walk (journey score: not applicable). The PR is not
+risky under REVIEW.md §5.
+
+**Summary: 0 Important, 1 Nit, 0 Pre-existing** (P1 from round 1 and the breaker's R2-m1 and R2-m2 stay logged; I do not
+repeat them).
+
+### Round 2 I1 (breaker R2-M1): fixed, at the root cause
+* **The fix:** `eraser.ts:190`. The "erased before" marker is now `family_name ~ '^Erased person [0-9]+$'` alone; the
+  `AND email IS NULL` clause is gone.
+* **Why the edit route cannot clear the marker:** `people/edit.ts:94-95` refuses every key except `email`, `phone` and
+  `version`, so no edit can change the anonymised name.
+* **The new test:** `tests/check_pf21d_fo_eraser.ts:489-497`. The steps:
+  1. The person's address mails a shared corporate prospect.
+  2. The first request is erased.
+  3. Staff set a new email on the record.
+  4. A new request must read `KEPT filed mail 1`.
+* **The test fails without the fix (reasoned from the diff).** On d7a9852abb, the new email makes `email IS NULL` false,
+  so `before` (`$5`) is false. `personMailScope` then holds only `mn.new.pf21m@…`. The corporate mail from
+  `mn.pf21m@…` matches no clause, so `mn2` reads ERASED. That matches my round 2 reproduction. With the fix, `$5` is true,
+  every email on the prospect is counted, and `mn2` reads 1. The first run (`mn1`) is unchanged: `before` is false there,
+  and the scope still holds the original address.
+
+### Does dropping the clause open a new path?
+* **A record named "Erased person N" without an erasure:** a booking or a record created by staff can carry that family
+  name. Before the fix, such a record also needed a null email to turn the marker on. Now any such record turns it on.
+  This widens the breaker's R2-m1 (I do not repeat it). It only widens the count toward HELD. It never gives a false
+  COMPLETED (SA-11-28), and the note gives a count only, never the content. It is not Important.
+* **Re-runs:** the marker was already true on a re-run. A re-run reads the same as in round 2.
+* **Merged records:** `ids` already spans the lineage, so a merged-away record that was anonymised turns the rule on. That
+  is the same as R2-m1.
+* **Firm scope:** unchanged (`firm_id = $1`).
+* **Regression:** none found. The `person` UPDATEs (`eraser.ts:30-40`) and the other classes are not in this diff.
+
+### N1 (Nit): the comment still names the old condition
+* **Where:** `eraser.ts:110`.
+* **Bug class:** stale comment.
+* **What is wrong:** the comment says "(fo_person.email is null)" as the reason the rule applies, but the condition is now
+  the anonymised name alone.
+* **Fix:** reword it to "the record carries the anonymised name (its addresses were cleared then; staff may add a new
+  one)".
+
+Reviewer: Approve 2ad1362cfacff6d9fc3797636a961f5eacb3096b (round 3, diff only; no open Important. The tech lead's
+round-2 Block on I1 is closed by 275fce24e1.)

@@ -5,3 +5,5 @@ Reviewer: Changes d7a9852abb987617b59d91d8ced9ee9996cb18a8 (breaker round 2: R2-
 Question for the tech lead: round 3 fix for I1 / R2-M1 pushed (its test failed first); Lead allows round 3?
 Suites: run-suites.sh --changed origin/main..d7a9852abb (round 2 head; round 3 changes one eraser clause): exit 0, 80 suites PASS, 0 FAIL, check_screen01_api.ts quarantined (P-205); check_pf21d_fo_eraser and check_pf26_person_export green; this cloud copy, live AI off, US$0.
 Hand-over (fresh runtime lane, 4 Dec): round 3 fix pushed, review round 3 held: no 'Lead allows round 3' line on this PR yet (comments are unreadable from the cloud; GraphQL 403); next step: run round 3 on the head once the Lead's line appears; head 15dc82182bc719821e274d9021e38958346ac083.
+Lead allows round 3 for PF-21m (#4934) and PF-26u (#4937). (Lead 19's line, pasted word for word by the Founder desk, 4 Dec.)
+Reviewer: Approve 2ad1362cfacff6d9fc3797636a961f5eacb3096b (round 3, reviewer on the diff since d7a9852abb: I1 / R2-M1 closed, 0 Important, 1 Nit (a comment at eraser.ts:110 still names the old condition; left, a push would need a new review); no round 3 breaker run)
