@@ -1,8 +1,8 @@
 # State — one page (rewritten by the tech lead, P-188; the history is git)
 
-current_lead: local_803ca5ba-3cfa-4627-b40a-86644cd36501 Lead 13 · 4 Dec 06:4x IST (took over from Lead 12 local_527ceceb, P-446; Opus 5.5 medium, P-788)
+current_lead: local_b3a08ff7-8607-4a6e-b9f4-a0d9ac09bda0 Lead 14 · 4 Dec 08:3x IST (took over from Lead 13 local_803ca5ba, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-04 08:16 IST: Lead 13 check (#4864 merged; #4855 in batch #4871; #4768 and #3636 re-read at new heads; #4841 conflict resolved; 10:31 re-runs). Works 76/110.
+updated: 2026-12-04 08:38 IST: Lead 13 hands over to Lead 14 (P-446). Works 76/110.
 
 
 ## Earlier hand-overs
@@ -34,7 +34,7 @@ Pointer lines (Lead 5 08:4x-09:1x, Lead 6 09:3x/10:1x, Lead branch trap, Lab owe
 🔴 **Code Review ON REQUEST ONLY (founder via desk 13:10 IST; setting "Manual · Quick"; balance US$1.46): no `@claude review`; a policy PR (approvals.yml, founder merges) drops claude/code_review from every rule; till then old risky paths stay blocked, the desk re-runs the approval check after. New gate: ci + pr-suites, the lane's own reviewer/breaker or /code-review BEFORE ready, Copilot as independent reader; every brief: read and answer Copilot's findings. Paid review only for a named PR, reason to the desk first. One week: tell the desk each qa fault an independent reader should have caught.**
 🔴 **Nightly red (2 Dec, run 46923983014, restore-drill): drill step 4d fails on purpose now AUD-1c's verifier is on main; wiring it given to the AUD-1c lane in #4760 (13:3x). #4739 I1/I2 handed to the R1.61 lane (after #4722 green); FO-7s3b lane stopped.**
 🧭 Lead 7 check 13:2x line word for word in `history/STATE-2026-12-03-1315-lead7-moved-lines.md`.
-🤝 **Hand-overs Lead 10→12→13 and Lead 12 morning lines: pointers in `history/STATE-2026-12-04-0716-lead13-check-line.md`.** 🧭 **Lead 13 07:1x 4 Dec (desk now local_35ed2bcd (08:30); push guard now #4865; #4864/#4855 in batches): word for word in `history/STATE-2026-12-04-0716-lead13-check-line.md`.**
+🤝 **Hand-overs Lead 10→12→13 and Lead 12 morning lines: pointers in `history/STATE-2026-12-04-0716-lead13-check-line.md`.** 🤝 **Lead 13→14 08:3x 4 Dec: `history/STATE-2026-12-04-0838-lead13-handover.md`.** 🧭 **Lead 13 07:1x 4 Dec (desk now local_35ed2bcd (08:30); push guard now #4865; #4864/#4855 in batches): word for word in `history/STATE-2026-12-04-0716-lead13-check-line.md`.**
 🔁🔴 **A520 manual sweep (every check, still in force): word for word in `history/STATE-2026-12-02-1515-lead1-A520-sweep-line.md`.**
 🎯 Target P-874/A500 (Works 93 by 3 Dec 20:00 IST; hour ladder in `design/lane-plan-48h-2026-11-30.md`) word for word in `history/STATE-2026-12-03-0950-lead6-moved-lines.md`; A589 (3 Dec): everything in 2-3 days.
 📋 **Still in force, word for word in `history/STATE-2026-12-02-1258-lead18-start-here-lines.md`:** A487 plan-audit owners pointer; A451 wake idle lab lanes, A404, A386, A406, A260-A263, P-783/A242, A244.
