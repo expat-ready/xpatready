@@ -510,10 +510,14 @@ export function bypassFindings(stacks: SynthStack[]): string[] {
         // PF-F3g: GuardDuty's template names every object of a bucket of this stack (`<bucket ARN>/*`: scan and tag) and its
         // managed EventBridge rules (`rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*`, this account and region);
         // only for a role whose actions are that template's (which bucket and key: service-checks.ts malwareScanFindings)
+        // (review I2) and only for a plan's own role: every holder is the role of a plan of this stack, and `<bucket>/*`
+        // only on a bucket that role's plan protects
+        const planRoles = (b?: string) => resources(s.template, "AWS::GuardDuty::MalwareProtectionPlan").filter(([, pl]) => b === undefined || json((pl.Properties?.ProtectedResource as { S3Bucket?: { BucketName?: unknown } } | undefined)?.S3Bucket?.BucketName) === json({ Ref: b }))
+          .map(([, pl]) => (pl.Properties?.Role as { "Fn::GetAtt"?: [string, string] } | undefined)?.["Fn::GetAtt"]).filter((g) => g?.[1] === "Arn").map((g) => g![0]);
         const scanOwn = (x: unknown) => {
-          if (ACTIONS !== MALWARE_SCAN_ACTIONS) return false;
+          if (ACTIONS !== MALWARE_SCAN_ACTIONS || !holders.length || !holders.every((h: string) => planRoles().includes(h))) return false;
           const j = (x as { "Fn::Join"?: [string, unknown[]] })?.["Fn::Join"];
-          if (Array.isArray(j) && j[0] === "" && Array.isArray(j[1]) && j[1].length === 2 && j[1][1] === "/*") { const b = (j[1][0] as { "Fn::GetAtt"?: [string, string] })?.["Fn::GetAtt"]; return !!b && b[1] === "Arn" && R[b[0]]?.Type === "AWS::S3::Bucket"; }
+          if (Array.isArray(j) && j[0] === "" && Array.isArray(j[1]) && j[1].length === 2 && j[1][1] === "/*") { const b = (j[1][0] as { "Fn::GetAtt"?: [string, string] })?.["Fn::GetAtt"]; return !!b && b[1] === "Arn" && R[b[0]]?.Type === "AWS::S3::Bucket" && holders.every((h: string) => planRoles(b[0]).includes(h)); }
           return json(x) === json({ "Fn::Join": ["", ["arn:", { Ref: "AWS::Partition" }, `:events:${HOME}:`, { Ref: "AWS::AccountId" }, ":rule/DO-NOT-DELETE-AmazonGuardDutyMalwareProtectionS3*"]] });
         };
         const tokenOnly = json(list(st.Action)) === json(["ecr:GetAuthorizationToken"]) && json(st.Resource) === json("*") && ACTIONS === ECS_EXEC_ACTIONS;

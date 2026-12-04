@@ -26,8 +26,8 @@ export class EstateStack extends Stack {
   readonly database: rds.DatabaseInstance;
   readonly service: AppService;
   readonly buckets: Record<(typeof BUCKETS)[number], s3.Bucket>;
-  readonly observability: Observability;
-  readonly malwareScan: MalwareScan; // PF-F3g: GuardDuty Malware Protection on the documents bucket // PF-23c: the app's log group (PF-8b's task logs here), filters and alarms
+  readonly observability: Observability; // PF-23c: the app's log group (PF-8b's task logs here), filters and alarms
+  readonly malwareScan: MalwareScan; // PF-F3g: GuardDuty Malware Protection on the documents bucket
 
   constructor(scope: Construct, id: string, props: EstateProps) {
     // The region is fixed here, never taken from the caller's environment: a stray AWS_REGION cannot move the estate.

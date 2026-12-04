@@ -698,6 +698,8 @@ export function malwareScanFindings(t: Template, region = "ca-central-1"): strin
   const roles = scanRolesOf(t, docId);
   const role = roles.length === 1 && !roles[0].startsWith("not ") ? roles[0] : undefined;
   if (!role) return [...out, `${planId}: its role ${json(p.Role)} is not one role of this stack trusted by ${MALWARE_SCAN_SERVICE} alone`];
+  // (review I2) the plan's role is the only role of this stack GuardDuty's malware service may assume
+  for (const [id, x] of all(t, "AWS::IAM::Role")) if (id !== role && json(x.Properties?.AssumeRolePolicyDocument).includes(MALWARE_SCAN_SERVICE)) out.push(`${id}: a second role GuardDuty's malware service may assume (only ${role}, the plan's)`);
   const r = t.Resources![role].Properties ?? {};
   for (const k of ["Policies", "ManagedPolicyArns", "PermissionsBoundary"]) if (r[k] !== undefined) out.push(`${role}: has ${k} (only GuardDuty's template, in one policy)`);
   const keyId = refId(g(arr(g(t.Resources![docId].Properties, "BucketEncryption", "ServerSideEncryptionConfiguration"))[0], "ServerSideEncryptionByDefault", "KMSMasterKeyID"));

@@ -189,7 +189,11 @@ test("PF-8cf modes: the task's PLATFORM_ADDRESS_SUFFIX is the distribution's Dom
 const withoutF3g = (t0: Template) => {
   const t = JSON.parse(JSON.stringify(t0)) as Template;
   for (const id of Object.keys(t.Resources ?? {})) if (/^(MalwareScanRole|DocumentsMalwareScanPlan)[0-9A-F]{8}$|^MalwareScanRoleDefaultPolicy[0-9A-F]{8}$/.test(id)) delete t.Resources![id];
-  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::S3::BucketPolicy") for (const st of (r.Properties!.PolicyDocument as { Statement: { Sid?: string; Condition?: Record<string, unknown> }[] }).Statement) if (st.Sid?.startsWith("DenyPut") && st.Condition) delete st.Condition.ArnNotEquals;
+  // (review n2) only the documents bucket's exemption for that role, so any other exemption still changes the hash
+  const role = Object.keys(t0.Resources ?? {}).find((id) => /^MalwareScanRole[0-9A-F]{8}$/.test(id)), docs = Object.keys(t0.Resources ?? {}).find((id) => /^DocumentsBucket[0-9A-F]{8}$/.test(id));
+  for (const r of Object.values(t.Resources ?? {})) if (r.Type === "AWS::S3::BucketPolicy" && JSON.stringify(r.Properties!.Bucket) === JSON.stringify({ Ref: docs }))
+    for (const st of (r.Properties!.PolicyDocument as { Statement: { Sid?: string; Condition?: Record<string, unknown> }[] }).Statement)
+      if (st.Sid?.startsWith("DenyPut") && JSON.stringify(st.Condition?.ArnNotEquals) === JSON.stringify({ "aws:PrincipalArn": { "Fn::GetAtt": [role, "Arn"] } })) delete st.Condition!.ArnNotEquals;
   return t;
 };
 const sha = (t: Template) => createHash("sha256").update(JSON.stringify(withoutF3g(t))).digest("hex");
