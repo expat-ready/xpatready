@@ -47,7 +47,7 @@ export class SystemLocalIdentity implements IdentityPort {
     if (typeof c.iat !== "number" || c.iat > nowS + 60 || typeof c.auth_time !== "number" || c.auth_time > nowS + 60) throw new IdentityRefused("This sign-in token is dated in the future. Sign in again.");
     if (typeof c.sub !== "string" || !c.sub) throw new IdentityRefused("This sign-in token names nobody. Sign in again.");
     const amr = Array.isArray(c.amr) ? c.amr : [];
-    if (c.sid !== undefined && (typeof c.sid !== "string" || !/^[0-9a-f-]{36}$/i.test(c.sid))) throw new IdentityRefused("This sign-in token names no session that can be read. Sign in again.");
+    if (c.sid !== undefined && (typeof c.sid !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.sid))) throw new IdentityRefused("This sign-in token names no session that can be read. Sign in again.");
     return { via: "local", lookup: { staffId: c.sub }, authTime: c.auth_time, secondStep: amr.includes("otp"), ...(typeof c.sid === "string" ? { sessionId: c.sid.toLowerCase() } : {}) };
   }
 }

@@ -48,7 +48,9 @@ export const SYSTEM_BACKGROUND = "platform:system-background";
 export const SystemBackgroundRead = () => SetMetadata(SYSTEM_BACKGROUND, true);
 /** PF-116's session check (session-policy.ts), when the app serves it; the guard runs it right after the sign-in check. */
 export const SYSTEM_SESSION_POLICY = Symbol("SystemSessionPolicy");
-export type SystemSessionView = { id: string; startedAt: string; lastActiveAt: string; mode: "ENFORCED" | "DISABLED"; idleMinutes: number; absoluteMinutes: number; idleEndsAt: string | null; maxEndsAt: string | null };
+export type SystemSessionView = { id: string; startedAt: string; lastActiveAt: string; mode: "ENFORCED" | "DISABLED"; idleMinutes: number; absoluteMinutes: number; idleEndsAt: string | null; maxEndsAt: string | null;
+  /** Milliseconds left by the server's clock (challenge B2: the console counts down from these, never from its own clock). */
+  idleEndsInMs: number | null; maxEndsInMs: number | null };
 export type SystemSessionPolicyPort = { check(staff: SystemStaffContext, background: boolean, refused: (code: string) => Promise<void>): Promise<SystemSessionView> };
 
 /** A reason's length (Sample: no requirement gives one). */

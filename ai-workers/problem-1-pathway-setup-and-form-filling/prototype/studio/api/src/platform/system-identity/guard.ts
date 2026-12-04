@@ -112,7 +112,7 @@ export class SystemGuard implements CanActivate, OnModuleInit {
     // PF-116 (SA-12-27 to SA-12-29): idle too long, or signed in too long ago → 401 SESSION_IDLE / SESSION_MAX_AGE, audited
     // REFUSED. A background read (the header, or a route that is one) never counts as the person's activity.
     if (this.sessions) {
-      const h = req.headers[SYSTEM_BACKGROUND_HEADER], background = this.reflector.getAllAndOverride<boolean>(SYSTEM_BACKGROUND, [ctx.getHandler(), ctx.getClass()]) === true || (Array.isArray(h) ? h[0] : h)?.trim() === "1";
+      const h = req.headers[SYSTEM_BACKGROUND_HEADER], background = this.reflector.getAllAndOverride<boolean>(SYSTEM_BACKGROUND, [ctx.getHandler(), ctx.getClass()]) === true || (/^(GET|HEAD)$/i.test(req.method) && (Array.isArray(h) ? h[0] : h)?.trim() === "1");   // a read only: a change (Stay signed in) is always the person's (breaker m1)
       req.systemSession = await this.sessions.check(staff, background, (code) => this.identity.audit({ staff, method: req.method, route, target, outcome: "REFUSED", code, reason: null, device }));
     }
     const missing = access.kind === "keys" ? access.keys.filter((k) => !staff.keys.includes(k)) : [];

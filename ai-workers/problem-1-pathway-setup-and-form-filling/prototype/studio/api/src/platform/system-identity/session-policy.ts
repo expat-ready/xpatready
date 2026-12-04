@@ -17,6 +17,7 @@ import { NoFirmData } from "../audit/access/declare.ts";
 import { platformConfig } from "../config/settings.ts";
 import { unauthorized } from "../identity/keys.ts";
 import { PlatformClock, type IdentityPort } from "../identity/port.ts";
+import { logPort } from "../observability/log.ts";
 import { PlatformSettingService, type PlatformSettingRule } from "../platform-settings/service.ts";
 import { AnySystemStaff, SystemBackgroundRead, systemStaffOf, type SystemSessionPolicyPort, type SystemSessionView, type SystemStaffContext } from "./keys.ts";
 import { SystemLocalIdentity } from "./local.ts";
@@ -27,6 +28,8 @@ export const STAFF_DEPLOYMENT = Symbol("StaffDeployment");
 export type StaffDeployment = { environment: "local" | "test" | "production" };
 export const deploymentFromConfig = (): StaffDeployment => ({ environment: platformConfig().environment });
 
+/** PF-115's go-live value of staff.auto_logout (its migration's version 1): what applies when the stored one cannot be read. */
+export const GO_LIVE = { idleMinutes: 60, absoluteMinutes: 720, mode: "ENFORCED" as const };
 export const NOT_IN_PRODUCTION = "Auto-logout cannot be turned off in production (PLATFORM_ENVIRONMENT=production): choose ENFORCED.";
 /** SA-12-29: a change of staff.auto_logout to DISABLED is refused in production, naming the field. */
 export const productionRule = (d: StaffDeployment): PlatformSettingRule => ({
@@ -47,7 +50,9 @@ export class StaffSessionPolicy implements SystemSessionPolicyPort {
 
   /** The policy as it applies here: production always enforces (a stored DISABLED is ignored there). */
   async policy() {
-    const p = await this.settings.get("staff.auto_logout");
+    // Breaker M2: a stored value that fails its schema (or no version) never locks the console, the fixing route included:
+    // the go-live policy applies (60, 720, ENFORCED: the strict one) and the error is logged for us.
+    const p = await this.settings.get("staff.auto_logout").catch((e: unknown) => { logPort.error("staff_auto_logout_unreadable", e); return GO_LIVE; });
     return { ...p, mode: this.deployment.environment === "production" ? "ENFORCED" as const : p.mode };
   }
 
@@ -79,24 +84,25 @@ export class StaffSessionPolicy implements SystemSessionPolicyPort {
       // Never moves the clock back, and never revives a session another request just ended.
       await this.db.platSystemSession.updateMany({ where: { id: row.id, endedAt: null, lastActiveAt: { lt: last } }, data: { lastActiveAt: last } });
     }
-    const on = p.mode === "ENFORCED";
-    return { id: row.id, startedAt: row.startedAt.toISOString(), lastActiveAt: last.toISOString(), mode: p.mode, idleMinutes: p.idleMinutes, absoluteMinutes: p.absoluteMinutes,
+    const on = p.mode === "ENFORCED", idleEnd = last.getTime() + p.idleMinutes * 60_000, maxEnd = row.startedAt.getTime() + p.absoluteMinutes * 60_000;
+    return { idleEndsInMs: on ? idleEnd - now : null, maxEndsInMs: on ? maxEnd - now : null, id: row.id, startedAt: row.startedAt.toISOString(), lastActiveAt: last.toISOString(), mode: p.mode, idleMinutes: p.idleMinutes, absoluteMinutes: p.absoluteMinutes,
       idleEndsAt: on ? new Date(last.getTime() + p.idleMinutes * 60_000).toISOString() : null, maxEndsAt: on ? new Date(row.startedAt.getTime() + p.absoluteMinutes * 60_000).toISOString() : null };
   }
 }
 
-/** Sample: how long a stayed session's token lasts when auto-logout is DISABLED (no absolute end to run to). */
-export const STAY_TTL_DISABLED_SECONDS = 24 * 3600;
+/** A stayed session's token runs to 5 minutes past the policy's longest absolute end (1,440 minutes, part 1's limit). */
+export const STAY_TTL_SECONDS = (1440 + 5) * 60;
 type R = { systemStaff?: SystemStaffContext; systemSession?: SystemSessionView };
 const sessionOf = (r: R): SystemSessionView => { if (!r.systemSession) throw new Error("PF-116: a session route without the guard's session check"); return r.systemSession; };
 
 @Controller("api/system/session")
 export class StaffSessionController {
-  constructor(@Inject(SYSTEM_IDENTITY_PORT) private readonly port: IdentityPort) {}
+  constructor(@Inject(SYSTEM_IDENTITY_PORT) private readonly port: IdentityPort, @Inject(STAFF_DEPLOYMENT) private readonly deployment: StaffDeployment) {}
 
-  /** The session's timers (part 2's warning reads them). A background read: it never counts as the person's activity. */
+  /** The session's timers (part 2's warning reads them) and whether auto-logout may be turned off here (offAllowed: never in
+   *  production; the form shows the mode only then). A background read: it never counts as the person's activity. */
   @Get() @AnySystemStaff("a person's own session") @SystemBackgroundRead() @NoFirmData("their own session")
-  read(@Req() r: R) { return { session: sessionOf(r) }; }
+  read(@Req() r: R) { return { session: sessionOf(r), offAllowed: this.deployment.environment !== "production" }; }
 
   /** "Stay signed in": the person's own request, so the guard has just reset the idle clock (an idle or too-old session is
    *  refused before this runs). The local stand-in gives a new token for the same session and sign-in time that lasts until
@@ -106,8 +112,9 @@ export class StaffSessionController {
   stay(@Req() r: R) {
     const staff = systemStaffOf(r), session = sessionOf(r);
     if (!(this.port instanceof SystemLocalIdentity) || !staff.sessionId) return { session };
-    // A few minutes past the absolute end, so the policy's own words (SESSION_MAX_AGE), not the token's expiry, end it.
-    const ttl = Math.max(60, Math.floor(((session.maxEndsAt ? Date.parse(session.maxEndsAt) + 5 * 60_000 : Date.parse(session.lastActiveAt) + STAY_TTL_DISABLED_SECONDS * 1000) - Date.parse(session.lastActiveAt)) / 1000));
+    // To 5 minutes past the longest absolute end the policy allows (1,440 minutes after the sign-in), so the session row and
+    // the policy's own words (SESSION_MAX_AGE) end it whatever the policy becomes meanwhile, never the token (breaker m2).
+    const ttl = Math.max(60, Math.floor((Date.parse(session.startedAt) + STAY_TTL_SECONDS * 1000 - Date.parse(session.lastActiveAt)) / 1000));
     return { session, token: this.port.issue(staff.staffId, { authTimeMs: Math.round(staff.authTime * 1000), secondStep: true, sessionId: session.id, ttlSeconds: ttl }), tokenType: "Bearer", expiresIn: ttl };
   }
 }

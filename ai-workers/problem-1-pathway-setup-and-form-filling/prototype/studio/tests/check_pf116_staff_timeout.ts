@@ -27,8 +27,8 @@ const psqlFile = (db: string, f: string, single = false) => execFileSync(join(BI
 const sqlOn = (db: string, q: string) => execFileSync(join(BIN, "psql"), [urlOf(db), "-X", "-v", "ON_ERROR_STOP=1", "-q", "-Atc", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const sql = (q: string) => sqlOn(DB, q);
 
-type Session = { id: string; startedAt: string; lastActiveAt: string; mode: string; idleEndsAt: string | null; maxEndsAt: string | null };
-type Body = { code?: string; detail?: string; token?: string; expiresIn?: number; version?: number; fields?: Record<string, string | undefined>; session?: Session; staffId?: string };
+type Session = { id: string; startedAt: string; lastActiveAt: string; mode: string; idleEndsAt: string | null; maxEndsAt: string | null; idleEndsInMs: number | null; maxEndsInMs: number | null };
+type Body = { offAllowed?: boolean; code?: string; detail?: string; token?: string; expiresIn?: number; version?: number; fields?: Record<string, string | undefined>; session?: Session; staffId?: string };
 type Res = { status: number; body: Body };
 let pass = 0, fail = 0;
 const ok = (name: string, c: unknown, detail?: unknown) => { if (c) pass++; else fail++; console.log(`${c ? "PASS" : "FAIL"}  ${name}${!c && detail !== undefined ? ` — ${JSON.stringify(detail).slice(0, 800)}` : ""}`); };
@@ -110,8 +110,8 @@ try {
   const s0 = await staff(["platform-support"]);
   const first = await signIn(s0);
   const row = sql(`select started_at = last_active_at and ended_at is null from plat_system_session where staff_id = '${s0}'`);
-  ok("PF-116 pass: a sign-in starts one session row (started = last active, not ended); \"Stay signed in\" gives a token for the same session that runs to just past its 12-hour end (12 h 5 min)",
-    row === "t" && first.stay.body.session?.id === sql(`select id from plat_system_session where staff_id = '${s0}'`) && first.stay.body.expiresIn === 725 * 60 && first.stay.body.session?.mode === "ENFORCED", { row, stay: first.stay.body });
+  ok("PF-116 pass: a sign-in starts one session row (started = last active, not ended); \"Stay signed in\" gives a token for the same session that runs to 5 minutes past the longest absolute end the policy allows (24 h 5 min)",
+    row === "t" && first.stay.body.session?.id === sql(`select id from plat_system_session where staff_id = '${s0}'`) && first.stay.body.expiresIn === 1445 * 60 && first.stay.body.session?.mode === "ENFORCED", { row, stay: first.stay.body });
   const forged = systemLocal.issue(s0, { authTimeMs: clock.now(), secondStep: true, sessionId: "00000000-0000-4000-8000-000000000000" });
   const unknown = await me(forged);
   ok("PF-116 fail: a token naming no session row is 401 SESSION_UNKNOWN (\"Sign in again\")", unknown.status === 401 && unknown.body.code === "SESSION_UNKNOWN" && /Sign in again/.test(unknown.body.detail ?? ""), unknown);
@@ -166,7 +166,7 @@ try {
   clock.t = bStart + 60 * MIN + 1000;
   const bg6001 = await me(b.token, { background: true });
   ok("PF-116 pass: a background read (x-xr-background: 1) and GET /api/system/session pass without moving the last activity",
-    bg30.status === 200 && read.status === 200 && Number(lastAfterBg) === bStart && read.body.session?.lastActiveAt === new Date(bStart).toISOString() && read.body.session?.idleEndsAt === new Date(bStart + 60 * MIN).toISOString(), { bg30, read, lastAfterBg, bStart });
+    bg30.status === 200 && read.status === 200 && Number(lastAfterBg) === bStart && read.body.session?.lastActiveAt === new Date(bStart).toISOString() && read.body.session?.idleEndsAt === new Date(bStart + 60 * MIN).toISOString() && read.body.session?.idleEndsInMs === 30 * MIN && read.body.session?.maxEndsInMs === 690 * MIN && read.body.offAllowed === true, { bg30, read, lastAfterBg, bStart });
   ok("PF-116 fail: background reads alone reach the idle sign-out (60:01 after the person's last request: 401 SESSION_IDLE)", bg6001.status === 401 && bg6001.body.code === "SESSION_IDLE", bg6001);
   const s4 = await staff(["platform-support"]), p = await signIn(s4), pStart = clock.t;
   clock.t += 30 * MIN;
@@ -216,8 +216,8 @@ try {
   clock.t += 59 * MIN + 59_000;
   const prod5959 = await me(pr.token, { at: prod });
   clock.t += 60 * MIN + 1000;
-  const prod6001 = await me(pr.token, { at: prod });
-  ok("PF-116 pass/fail (SA-12-29): with production a stored DISABLED is ignored: 59:59 passes, 60:01 is 401 SESSION_IDLE", prod5959.status === 200 && prod6001.status === 401 && prod6001.body.code === "SESSION_IDLE", { prod5959, prod6001 });
+  const prod6001 = await me(pr.token, { at: prod }), prodRead = await call(prod, "GET", "/api/system/session", { token: (await signIn(s6, prod)).token });
+  ok("PF-116 pass/fail (SA-12-29): with production a stored DISABLED is ignored: 59:59 passes, 60:01 is 401 SESSION_IDLE", prod5959.status === 200 && prod6001.status === 401 && prod6001.body.code === "SESSION_IDLE" && prodRead.body.offAllowed === false && prodRead.body.session?.mode === "ENFORCED", { prod5959, prod6001, prodRead });
   const ownerProd = (await signIn(OWNER, prod)).token;
   await put({ idleMinutes: 60, absoluteMinutes: 720, mode: "ENFORCED" });   // version 4
   const revertOff = await call(prod, "POST", `${L}/revert`, { token: ownerProd, body: { version: testOff.body.version, reason: "Sample: back to off" } });
@@ -239,6 +239,22 @@ try {
   const policyReaders = ["identity", "client-identity"].flatMap((dir) => readdirSync(join(STUDIO, "api/src/platform", dir), { recursive: true }).map(String).filter((f) => f.endsWith(".ts")).map((f) => join(dir, f)))
     .filter((f) => /session-policy|staff\.auto_logout|SYSTEM_SESSION_POLICY/.test(readFileSync(join(STUDIO, "api/src/platform", f), "utf8")));
   ok("PF-116 pass (SA-12-28): a client token at 61 minutes idle still verifies, and no file of the firm or client sign-in reads this policy", client61 && policyReaders.length === 0, { client61, policyReaders });
+
+  // ----------------------------------------------------- Stay signed in is always the person's (breaker m1)
+  const sm = await staff(["platform-support"]), m = await signIn(sm), mStart = clock.t;
+  clock.t += 50 * MIN;
+  const stayBg = await call(base, "POST", "/api/system/session/stay", { token: m.token, background: true });
+  clock.t = mStart + 60 * MIN + 1000;
+  const afterStay = await me(m.token, { background: true });
+  ok("PF-116 pass: \"Stay signed in\" sent with the background header still resets the idle clock (a change is never a background read)", stayBg.status === 200 && afterStay.status === 200, { stayBg: stayBg.status, afterStay });
+
+  // ------------------------------------------- a stored value that fails its schema never locks the console (breaker M2)
+  const goodMax = Number(sql(`select max(version) from plat_setting_version where key = 'staff.auto_logout'`));
+  sql(`insert into plat_setting_version (id, key, version, value, changed_by, changed_by_name, at, reason) select gen_random_uuid(), key, ${goodMax + 1}, '{"idleMinutes": 3, "absoluteMinutes": 720, "mode": "ENFORCED"}'::jsonb, changed_by, changed_by_name, now(), 'Sample: a value written past the service' from plat_setting_version where key = 'staff.auto_logout' and version = ${goodMax}`);
+  const sb = await staff(["platform-support"]), bad1 = await signIn(sb), badMe = await me(bad1.token), badRead = await call(base, "GET", "/api/system/session", { token: bad1.token });
+  const fixed = await put({ idleMinutes: 60, absoluteMinutes: 720, mode: "ENFORCED" }, "Sample: repair");
+  ok("PF-116 pass (breaker M2): with a stored staff.auto_logout that fails its schema the console still works on the go-live policy (60 min idle), and the Owner's repair saves",
+    badMe.status === 200 && badRead.body.session?.idleEndsAt === new Date(Date.parse(badRead.body.session?.lastActiveAt ?? "") + 60 * MIN).toISOString() && fixed.status === 200, { badMe: badMe.status, badRead, fixed });
 
   // ------------------------------------------------------------------------------ the migration and its rollback
   const prior = all.filter((x) => x < NEW);

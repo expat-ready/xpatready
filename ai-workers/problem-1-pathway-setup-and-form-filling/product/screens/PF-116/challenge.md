@@ -71,3 +71,6 @@ None new. The concept's four are for the tech lead: Q0 yes, on the settings answ
 ## Build discoveries
 
 Verdict: Build after these changes (B1, B2, M1 to M7 fixed or answered in the Lead response).
+
+## Lane answers (4 Dec IST)
+Every Blocker and Major taken: concept §8 says how (B1 one swap at sign-in, no wipe; B2 part 1 now answers milliseconds left, tested; M1 a 60 s background read, focus and wake; M2 fail closed; M3 same person, read-only email; M4 the 12-hour end wins, notices at 10 and 2 minutes; M5 alertdialog, Escape = Stay; M6 the test order and the minted step-up token; M7 keydown and pointerdown only). Minors taken except m3: `offAllowed` stays on the session read (PF-115's list answer belongs to PF-115's file and part 2; the field is the deployment's, read every minute already). m5 (sign-out leaves the row open) is a follow-up row for the Lead.
