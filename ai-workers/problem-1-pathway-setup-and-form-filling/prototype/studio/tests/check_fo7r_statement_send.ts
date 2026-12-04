@@ -183,8 +183,10 @@ try {
   ok("FO-7r break M2 pass: a case's statement says \"case C-2026-97001 only\" and shows that case's owed alone (CAD 1,655.50), not the client's USD", onCase.includes("case C-2026-97001 only") && onCase.includes("Owed: CAD 1,655.50") && !onCase.includes("USD"), onCase.slice(0, 900));
   const notHers = await call(tA, "GET", `${S}/statement.pdf?caseId=${K2}`), n2 = mail.sent.length, notHersSend = await call(tA, "POST", `${S}/statement/send`, { ...ALL, caseId: K2 }), random = await call(tA, "GET", `${S}/statement.pdf?caseId=${sql(`select gen_random_uuid()`)}`);
   ok("FO-7r break M3 fail: another client's case, or an unknown case, → 404, nothing sent", notHers.status === 404 && notHersSend.status === 404 && random.status === 404 && mail.sent.length === n2, { notHers: notHers.status, notHersSend: notHersSend.status, random: random.status });
+  // "As of" is the firm's day (send.ts: issuedOn = firmDay in the firm's zone), never the UTC day (main-always-works fix, 4 Dec)
+  const { firmDay } = await import("../api/src/client-money/invoices/facts.ts");
   const past = pdfText((await call(tA, "GET", `${S}/statement.pdf?to=2020-01-31`)).bytes);
-  ok("FO-7r break M2 pass: today's figures on a past period's statement are headed \"As of <today>\"", past.includes(`As of ${new Date().toISOString().slice(0, 10)}:`) && past.includes("Closing balance: CAD 0.00"), past.slice(-500));
+  ok("FO-7r break M2 pass: today's figures on a past period's statement are headed \"As of <today>\"", past.includes(`As of ${await firmDay(owner, A, new Date())}:`) && past.includes("Closing balance: CAD 0.00"), past.slice(-500));
   // P8 Always whole (founder A534 / P-886, R1.79; Unconfirmed: no counsel): a statement sent to a client covers the whole
   // account. Send statement with a scope that sees every case of the client sends; one that hides a case (here K1, which
   // carries i1) is 403 STATEMENT_NOT_WHOLE in plain words, nothing sent, no line; the on-screen statement under the same
