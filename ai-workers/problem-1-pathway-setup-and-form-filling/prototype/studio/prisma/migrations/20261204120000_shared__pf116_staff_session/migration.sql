@@ -22,7 +22,7 @@ ALTER TABLE "plat_system_session" ADD CONSTRAINT "plat_system_session_staff_id_f
 -- The facts (the guard says each in words first; these hold for any writer).
 ALTER TABLE "plat_system_session" ADD CONSTRAINT "plat_system_session_active_after_start" CHECK ("last_active_at" >= "started_at");
 ALTER TABLE "plat_system_session" ADD CONSTRAINT "plat_system_session_ended_whole"
-  CHECK (("ended_at" IS NULL AND "ended_code" IS NULL) OR ("ended_at" IS NOT NULL AND "ended_code" IN ('SESSION_IDLE', 'SESSION_MAX_AGE')));
+  CHECK (("ended_at" IS NULL AND "ended_code" IS NULL) OR ("ended_at" IS NOT NULL AND "ended_code" IS NOT NULL AND "ended_code" IN ('SESSION_IDLE', 'SESSION_MAX_AGE')));
 
 -- The app's roles: a session is read, added and changed (its last activity, its end), never deleted.
 REVOKE DELETE, TRUNCATE ON "plat_system_session" FROM xr_data;

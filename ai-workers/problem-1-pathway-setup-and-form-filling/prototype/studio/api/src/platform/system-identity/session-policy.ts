@@ -19,7 +19,7 @@ import { unauthorized } from "../identity/keys.ts";
 import { PlatformClock, type IdentityPort } from "../identity/port.ts";
 import { PlatformSettingService, type PlatformSettingRule } from "../platform-settings/service.ts";
 import { AnySystemStaff, SystemBackgroundRead, systemStaffOf, type SystemSessionPolicyPort, type SystemSessionView, type SystemStaffContext } from "./keys.ts";
-import { SYSTEM_LOCAL_TTL_SECONDS, SystemLocalIdentity } from "./local.ts";
+import { SystemLocalIdentity } from "./local.ts";
 import { SYSTEM_IDENTITY_PORT } from "./service.ts";
 
 /** Where this server runs (PLATFORM_ENVIRONMENT). A provider, so a check can run two deployments in one process. */
@@ -85,6 +85,8 @@ export class StaffSessionPolicy implements SystemSessionPolicyPort {
   }
 }
 
+/** Sample: how long a stayed session's token lasts when auto-logout is DISABLED (no absolute end to run to). */
+export const STAY_TTL_DISABLED_SECONDS = 24 * 3600;
 type R = { systemStaff?: SystemStaffContext; systemSession?: SystemSessionView };
 const sessionOf = (r: R): SystemSessionView => { if (!r.systemSession) throw new Error("PF-116: a session route without the guard's session check"); return r.systemSession; };
 
@@ -97,12 +99,15 @@ export class StaffSessionController {
   read(@Req() r: R) { return { session: sessionOf(r) }; }
 
   /** "Stay signed in": the person's own request, so the guard has just reset the idle clock (an idle or too-old session is
-   *  refused before this runs). The local stand-in gives a new token for the same session and sign-in time (its token lasts
-   *  an hour; Cognito's client refreshes its own). */
+   *  refused before this runs). The local stand-in gives a new token for the same session and sign-in time that lasts until
+   *  the session's absolute end (DISABLED: 24 hours, Sample), so the policy, not the sign-in token's hour, ends a working
+   *  session; the console swaps its sign-in token for it at once (part 2). Cognito's client refreshes its own token. */
   @Post("stay") @HttpCode(200) @AnySystemStaff("a person's own session") @NoFirmData("their own session")
   stay(@Req() r: R) {
     const staff = systemStaffOf(r), session = sessionOf(r);
-    const renewed = this.port instanceof SystemLocalIdentity && staff.sessionId ? { token: this.port.issue(staff.staffId, { authTimeMs: Math.round(staff.authTime * 1000), secondStep: true, sessionId: session.id }), tokenType: "Bearer", expiresIn: SYSTEM_LOCAL_TTL_SECONDS } : {};
-    return { session, ...renewed };
+    if (!(this.port instanceof SystemLocalIdentity) || !staff.sessionId) return { session };
+    // A few minutes past the absolute end, so the policy's own words (SESSION_MAX_AGE), not the token's expiry, end it.
+    const ttl = Math.max(60, Math.floor(((session.maxEndsAt ? Date.parse(session.maxEndsAt) + 5 * 60_000 : Date.parse(session.lastActiveAt) + STAY_TTL_DISABLED_SECONDS * 1000) - Date.parse(session.lastActiveAt)) / 1000));
+    return { session, token: this.port.issue(staff.staffId, { authTimeMs: Math.round(staff.authTime * 1000), secondStep: true, sessionId: session.id, ttlSeconds: ttl }), tokenType: "Bearer", expiresIn: ttl };
   }
 }
