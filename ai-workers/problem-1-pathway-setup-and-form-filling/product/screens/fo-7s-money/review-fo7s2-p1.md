@@ -162,3 +162,35 @@ Scope: `section.tsx` and `check_fo7s2_card_browser.ts`; the rest of the diff is 
 **Not checked in round 3:** the full CI on 3d7bcab5f. Only CodeQL and review-rounds ran, and both passed; the other jobs were skipped. Also not checked: a real screen reader and real Stripe onboarding.
 
 Reviewer: Approve 3d7bcab5f6eb3ec2bbeeab011c61adb63ed5e689
+
+## Round 4 (diff 07b0e4ec1..1437518)
+Diff only (P-277, REVIEW.md §6), 4 Dec 2026. Commits: `29eae4ac7` (merge of origin/main, one conflict in `area.tsx`) and `143751816` (the api client-money card's row fragment). Scope: `git diff 07b0e4ec1 1437518 -- <the PR's files>` (`git diff --name-only origin/main...HEAD`), plus a check that main's changes do not break what this PR imports.
+
+**Summary: 0 Important, 0 Nit, 0 Pre-existing.**
+
+**What the diff holds against the PR's files**
+* **`web/src/modules/client-money/area.tsx:13,18-19`.** The conflict is resolved to keep both lines: Getting paid (`GETTING_PAID_HOME`, `LIST_KEY`) and then Exports (`EXPORTS_HOME`, `EXPORT_KEY`). Compared with main (`git diff origin/main...HEAD`), the PR adds only its import and its one menu line. Nothing of main's is lost.
+* **`web/src/modules/client-money/routes.tsx`.** The merge brings main's two routes, `/money/trust/requests/:id` and `/money/exports`. Compared with main, the PR adds only its import and the `/money/settings/getting-paid` route.
+* **`api/src/client-money/card/account.ts`.** These are main's FO-7c part 2b and FO-7c2b part 2 changes: `onboardNotReady`, payment events routed to `card/payments.ts`, and `ready(reason)`. Compared with main, the PR's lines are still only the return and refresh address (`:94`) and the break email's link and words (`:187`), and both now point at `/money/settings/getting-paid`. No file in the studio still uses the old `/settings/payments` or "Settings, Payments" (I searched for both).
+* **`api/src/client-money/MODULE.rows/FO-7s2-1.md`.** This is a new fragment: its Entry points line and Tests line match what the PR changes. The api card is new on main (P-712), so the fragment is needed. The command `module-cards.py pr <changed files>` with `BASE=origin/main` returns `PASS module cards: 2 module(s) touched, 15 cards`.
+
+**Does main break the PR's code? No.**
+* **Account routes.** `GET /payment-account` and `POST /payment-account/onboarding` keep their shape. In `card/routes.ts`, main only adds the pay-link and public pay controllers. The page's `Account` schema (`contract.ts:15`) is a non-strict `z.object`, so it would not reject added fields anyway.
+* **Onboarding on a copy without a Stripe key.** On main, a local copy without a key now gets `onboardNotReady`, which returns the same 503 `PAYMENT_ACCOUNT_NOT_SET_UP` as `notReady`. The page already words that answer at `contract.ts:50`, and S3 tests that path. S4 stubs both onboarding answers, so it does not depend on the server's readiness.
+* **Platform code the page uses.** `frame.tsx` (PasswordSignIn added to the sign-in card) and `session.ts` (an optional `csv` body on `staffApi`) only add things; the PR uses neither change. `staff/step-up.tsx` and `PlatformFrame`/`usePlatformStaff` did not change between the two SHAs.
+
+**Evidence I re-ran at 1437518** (runtime port 4436, never :4400; isolated copy `rvfo7s2` with `AI_LIVE=off PLATFORM_IDENTITY=local`, started and stopped in the same command):
+* `check_fo7s2_card_browser.ts 4436 xr_studio_rvfo7s2`: **45/45**.
+* web `tsc --noEmit`: 0 errors.
+* I looked at the screenshot the run wrote at 1440 px: the Money menu reads Invoices, Payments, Getting paid, Exports, with Getting paid current. I then restored all ten screenshots to the committed ones.
+* I took the builder's other runs at 29eae4ac7 as given and did not re-run them: fo7s3b 26/26, fo7s5 30/30, fo7c 43/43, pf1 module routes 28/28, graph 0, count-any 413→413.
+
+**Journey score.** 8/10 from round 1 stands (`journey-test-reviewer-fo7s2-p1-2026-11-26.md`). This diff changes no step of the walk: the only visible change is the extra Exports line below Getting paid in the menu.
+
+**Earlier findings.** No Important was open: round 3 approved, and minors m9 and m10 carry over to FO-7s2 part 2, as recorded in round 3.
+
+**Questions for the tech lead (P-582, rounds).**
+* **Round count.** This is the fourth review round on this PR. REVIEW.md §6 lets a pure merge of main keep an approval only when the merge touches none of the PR's files. This merge touched `area.tsx` and `routes.tsx`, so `review-rounds.py` may need the tech lead's `Lead allows round 3:` line (or a later one) for this round to count.
+* **Left out.** Nothing new is left out by this diff.
+
+Reviewer: Approve 1437518164242167372492545c18326b33ef6adf
