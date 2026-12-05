@@ -141,7 +141,9 @@ try {
   const firstPage = await panel(p).locator("[data-message]").count();
   await p.getByRole("button", { name: "Show older messages" }).focus(); await p.keyboard.press("Enter");
   await p.waitForFunction(() => document.querySelectorAll("[data-messages-panel] [data-message]").length === 51, null, { timeout: 15_000 }).catch(() => undefined);
-  await p.waitForTimeout(200);
+  // QA-flaky (14 retries): wait for the focus on the 51st message (LR-151), never a fixed pause; the panel moves it once
+  // the older page is drawn (messages-panel.tsx).
+  await p.waitForFunction(() => document.activeElement?.matches("[data-messages-panel] [data-message]") ?? false, null, { timeout: 10_000 }).catch(() => undefined);
   const focused = await p.evaluate(() => { const a = document.activeElement; return a?.matches("[data-message]") ? [...document.querySelectorAll("[data-messages-panel] [data-message]")].indexOf(a) : -1; });
   ok("DW6 pass (review m1): 50 shown, then Show older messages by keyboard loads the 51st and focus moves to it (not the top of the page)",
     firstPage === 50 && (await panel(p).locator("[data-message]").count()) === 51 && focused === 50 && (await p.getByRole("button", { name: "Show older messages" }).count()) === 0, { firstPage, focused });
