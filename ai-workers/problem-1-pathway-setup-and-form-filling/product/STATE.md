@@ -2,7 +2,7 @@
 
 current_lead: local_a8f8df7c-60f1-47b1-ac5b-bf46ba38da53 Lead 31 · 5 Dec 20:3x IST (took over from Lead 30, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-05 21:0x IST: Lead 31 check 2. #4951 requeued; desk briefed B1 PF-120 p1 (Q2 ruled: Platform Owner all keys, Content publisher all but ExpatReady-email publish/rollback, P-628) and B2 PF-26s p2 (R1.34). Founder via desk: #5102 body+Ready, #5044 close, #5212 retitle+Ready+label (tool guard refused), plus Lead 30's five. #5212 qa Qs answered.
+updated: 2026-12-05 21:4x IST: Lead 31. Lanes started by desk: B1 PF-120 p1 (session_01Ln6TiTSxJuZG9ZPnWo5jGL), B2 PF-26s p2 R1.34 (…TiSkG6Ec2rjX7JXBfQN), B3 PF-11 p2 R1.105/R1.22 (…TiT9yrEw6CvJvxZPqNN), B4 PF-11s (…TiPUkMcvYLYSk81Tnpu); #4960 and UX audit #5142 lanes woken. Q2 for PF-120 ruled (Platform Owner all keys; Content publisher all but ExpatReady-email publish/rollback; P-628). #5212 ready (desk). Founder: #5044 close, #5102 body+Ready, #5139/#5204 gate+Ready, #5086 gate+merge, staging deploy R1.15, Lead 32 card, Stripe test key for j_91 (R1.91). Next: shape PF-5 p2 (R1.22 hold/cancel), UX rows from #5142.
 
 
 ## Earlier hand-overs
