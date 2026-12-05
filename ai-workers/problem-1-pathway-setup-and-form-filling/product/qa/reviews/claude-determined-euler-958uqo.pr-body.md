@@ -1,20 +1,11 @@
-Title: qa: with-me — weekly human sample R1.50 yes 9/10, R1.55 yes 8.5/10 (P-782 (1), P-878)
+Title: qa: human sample — 25 Nov ask superseded (Lead 28); QA-852, QA-853, QA-854 logged
 
-Records only (qa lane, route 2: pushed for the App to open; no label, not marked ready, P-911).
+Records only (qa lane, route 2: pushed for the App to open; no label, not marked ready, P-911). Follows #5166 (the answers R1.50 yes 9/10, R1.55 yes 8.5/10).
 
 ## What
-* `qa/human-sample.md`: the 5 Dec ask written by `human-sample.py check` (R1.50, R1.55) and both answers written by `human-sample.py answer`; the 25 Nov ask (R1.24, R1.109), which existed only on `lead/2026-11-25-lead8-front-door`, copied in so the script would write (it refuses while the copy lacks an ask GitHub has).
-* `qa/reports/2026-12-05-with-me-human-sample.md`: scored journey-test walks on an isolated copy (main e892863384, live AI off, US$0; screenshots named in it are not committed, `qa/**/*.png` is gitignored); j_50 21/21 and j_55 36/36, each twice.
-* `qa/BUGS.md`: two new instances added to QA-407 (time zones). No new row; no status change (both rows stay Works).
-
-## Verdict
-| Row | Aligned | Score | Major | Minor |
-|---|---|---|---|---|
-| R1.50 In-app notifications; personal notification settings | yes | 9/10 | 0 | 2 |
-| R1.55 Withdraw, re-issue, decline, signed offline | yes | 8.5/10 | 0 | 4 |
-
-## Rows sampled vs the desk's prompt
-The prompt named R1.60 and R1.61; the script picked R1.50 and R1.55 and only accepts answers for its newest ask. The founder chose R1.50/R1.55 in this with-me session. Two questions for the tech lead are in the report (and in `qa/reviews/claude-determined-euler-958uqo.pr-comments.md`).
+* `qa/human-sample.md`: one `superseded:` line under the 25 Nov ask (R1.24, R1.109), on Lead 28's answer: over 10 days old, it never reached main, and a new weekly sample (R1.50, R1.55) is answered. R1.24 and R1.109 stay as they are on CAPABILITIES.
+* `qa/BUGS.md`: new Minor rows from the R1.55 walk: QA-852 (Save as version n disabled with no hint), QA-853 ("Edit and resend" text vs "Edit" button), QA-854 (the withdrawn page has no Prepare link). No CAPABILITIES change: R1.50 and R1.55 stay Works.
+* `qa/reports/2026-12-05-with-me-human-sample.md`: Lead 28's answers recorded. (1) Follow human-sample.py's pick; the desk's prompt follows it. (2) The 25 Nov ask is superseded. R1.60 and R1.61 are not walked in this lane.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
