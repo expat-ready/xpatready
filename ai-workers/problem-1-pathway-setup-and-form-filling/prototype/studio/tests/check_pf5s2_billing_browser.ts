@@ -263,7 +263,8 @@ sql(`update platform_firm set business_address = null where id = '${A}'`);
 {
   const k = await newPage(adTok); await open(k);
   let reached = false;
-  for (let i = 0; i < 40 && !reached; i++) { await k.keyboard.press("Tab"); reached = await k.evaluate(() => document.activeElement?.getAttribute("data-stripe") === "card"); }
+  // up to 80 presses (FO-3v part 1b): the My account menu grows with each section (Video, Advanced); a menu link is one stop each
+  for (let i = 0; i < 80 && !reached; i++) { await k.keyboard.press("Tab"); reached = await k.evaluate(() => document.activeElement?.getAttribute("data-stripe") === "card"); }
   ok("PF-5s2 DW5 pass: by keyboard alone an Admin reaches Add a card", reached);
   await k.keyboard.press("Enter"); await k.waitForURL(/stripe\.com/, { timeout: 15_000 });
   ok("PF-5s2 DW5 pass: Enter on it hands off to Stripe (address on file, so no panel)", stripeHits.at(-1)?.startsWith("https://checkout.stripe.com/") === true);
