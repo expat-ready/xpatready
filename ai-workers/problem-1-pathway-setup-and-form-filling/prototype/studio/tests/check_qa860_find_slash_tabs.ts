@@ -5,9 +5,10 @@
 //   T1 signed in on the sign-in card (/account), "/" focuses the find box; Escape
 //   T2 Home from the menu (no reload), click the page, "/" focuses Home's find box (FAILS without the hidden-tab cleanup)
 //   T3 back to the Account tab by the menu, "/" focuses that tab's box again (its listener is back when it is shown)
+//   T3s Home's tab chosen in the workspace tab strip, "/" focuses its box
 //   T4 "/" typed in another text field stays in that field (BR-1's fail side still holds)
 // US$0, no model call, never :4400. Usage, from prototype/:
-//   zsh studio/tools/isolated.sh screens_qa860 4475 start --ttl 20 PLATFORM_IDENTITY=local && trap 'zsh studio/tools/isolated.sh screens_qa860 4475 stop' EXIT && tsx studio/tests/check_qa860_find_slash_tabs.ts 4475 xr_studio_screens_qa860
+//   zsh studio/tools/isolated.sh screens_qa860 4475 start PLATFORM_IDENTITY=local && tsx studio/tests/check_qa860_find_slash_tabs.ts 4475 xr_studio_screens_qa860
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chromium, type Page } from "playwright";
@@ -23,7 +24,9 @@ const ok = (name: string, c: unknown, detail?: unknown) => { if (!c) fail++; con
 /** Like a person: click an empty part of the page, press "/", and say where the focus is. */
 const slash = async (p: Page) => {
   await p.locator("main").click({ position: { x: 600, y: 400 } });
-  await p.keyboard.press("/"); await p.waitForTimeout(300);
+  await p.keyboard.press("/");
+  // Waits for the focus to reach the box (at most 3 s), never a fixed sleep; a box that never takes it is a FAIL below.
+  await p.waitForFunction(() => !!document.activeElement?.hasAttribute("data-find-input"), undefined, { timeout: 3_000 }).catch(() => "not focused");
   return p.evaluate(() => ({ inBox: !!document.activeElement?.hasAttribute("data-find-input"), active: document.activeElement?.tagName ?? "" }));
 };
 
@@ -43,14 +46,20 @@ try {
   ok("QA-860 T1 (R1.102 BR-1): signed in on /account, \"/\" focuses the find box", t1.inBox, t1);
 
   await p.getByRole("link", { name: "Home", exact: true }).first().click();
-  await p.waitForURL(/\/home$/, { timeout: 20_000 }); await p.locator("[data-find-input]").waitFor({ timeout: 30_000 }); await p.waitForTimeout(500);
+  await p.waitForURL(/\/home$/, { timeout: 20_000 }); await p.locator("[data-find-input]").waitFor({ state: "visible", timeout: 30_000 });
   const t2 = await slash(p); await p.keyboard.press("Escape");
   ok("QA-860 T2 (R1.102 BR-1): after Home from the menu (no reload), \"/\" focuses Home's find box", t2.inBox, t2);
 
   await p.locator("[data-account-section='/account']").first().click();
-  await p.waitForURL(/\/account$/, { timeout: 20_000 }); await p.waitForTimeout(500);
+  await p.waitForURL(/\/account$/, { timeout: 20_000 }); await p.locator("[data-find-input]").waitFor({ state: "visible", timeout: 30_000 });
   const t3 = await slash(p); await p.keyboard.press("Escape");
-  ok("QA-860 T3 (R1.102 BR-1): back on the Account tab, \"/\" focuses its find box again", t3.inBox, t3);
+  ok("QA-860 T3 (R1.102 BR-1): back on the Account tab by the menu, \"/\" focuses its find box again", t3.inBox, t3);
+
+  // The workspace tab strip (shown from 768 px with two tabs open): Home's tab, then "/" there.
+  await p.locator("[data-ws-strip] [data-ws-path='/home']").first().click();
+  await p.waitForURL(/\/home$/, { timeout: 20_000 }); await p.locator("[data-find-input]").waitFor({ state: "visible", timeout: 30_000 });
+  const t3s = await slash(p); await p.keyboard.press("Escape");
+  ok("QA-860 T3s (R1.102 BR-1): Home's tab chosen in the tab strip, \"/\" focuses its find box", t3s.inBox, t3s);
 
   await p.evaluate(() => { const i = document.createElement("input"); i.id = "qa860-other"; i.setAttribute("aria-label", "Other field"); document.querySelector("main")?.prepend(i); });
   await p.locator("#qa860-other").focus(); await p.keyboard.press("/");
