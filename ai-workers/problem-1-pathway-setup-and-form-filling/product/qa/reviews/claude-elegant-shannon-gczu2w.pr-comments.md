@@ -30,3 +30,14 @@ Round 4 (merge only, diff 3c2d9a619..b9436def8, Opus): Approve, 0 Important, 0 N
 
 ## Line 7
 Lead: mark ready
+
+## Line 8 (merge-queue fix, 5 Dec: post as is: the label guard's line; replaces line 6)
+Reviewer: Approve 112152a03d814265ea040c6414f96d4ec6b8c34f
+
+Round 5 (diff 0561324c4..112152a03, Opus): Approve, 0 Important, 2 Nits fixed, 1 Pre-existing (`product/screens/fo-3-booking/review-fo3v-part1b-5.md`). The queue failed on shard 24: `check_pf5s2_billing_browser.ts`'s keyboard walk ran out of its 40 Tab presses once My account gained Video (this PR) and Automatic messages (main). Shown: fails with the Video entry, 55/55 without. Fix, tests only: that walk and `check_pf6_staff_browser.ts`'s Invite walk allow 80 presses, like the other full-page walks. main merged again (efedea9e78, no conflict). Suites exit 0: billing 55/55, staff 93/93, help 30/30, fo3v video browser 35/35, pf6a frame 52/52. The commit after 112152a03d814265ea040c6414f96d4ec6b8c34f is records only.
+
+## Line 9
+Lead: requeue (the PR is already ready; tick Mergify's requeue box once ci is green on the new head)
+
+## Question for the tech lead
+Round 5's Pre-existing finding: the staff page frame has no "Skip to main content" link (WCAG 2.4.1), so every full-page keyboard walk grows as My account grows. Recommendation: a small frame row, after 7 Dec.

@@ -32,6 +32,7 @@ R1.112 (video meeting links on bookings), its last gap under P-916's narrowed Do
 
 * Finish (Lead 30, 5 Dec): origin/main merged in 477693e4f8 (587 commits, no conflict; no migration in this PR). On a fresh isolated copy through `run-suites.sh --only "check_fo3v_video_browser.ts check_pf6a_frame_browser.ts check_fo3st2_availability_browser.ts check_fo3v_video.ts check_pf121_switches_browser.ts"` exit 0: 35/35, 52/52, 53/53, 33 passed, 35/35 (pf121 = main's new Advanced entry beside Video in `ACCOUNT_SECTIONS`). `graph.mjs --check` exit 0; any ratchet 413 = base.
 * Finish (Lead 31, 5 Dec): origin/main merged again in b9436def80 (112 commits, no conflict, no migration). Fresh isolated copy, same five suites exit 0: 35/35, 52/52, 53/53, 33 passed, 35/35.
+* Merge-queue fix (5 Dec): the queue failed at 0561324c4 on shard 24, `check_pf5s2_billing_browser.ts` "by keyboard alone an Admin reaches Add a card" (40 Tab presses). Cause: this PR's Video link plus main's Automatic messages entry in My account. Fail first: on main+branch the suite fails; without the Video entry 55/55. Fix (tests only): that walk and `check_pf6_staff_browser.ts`'s Invite walk (same shape, flagged by the reviewer) allow 80 presses, like the other full-page walks (`check_fo3v_video_browser.ts` uses 80). main merged again in efedea9e78 (no conflict). Suites exit 0: pf5s2 billing 55/55, pf6 staff 93/93, pf18s help 30/30, fo3v video browser 35/35, pf6a frame 52/52.
 
 ## Explainer
 A host opens My account › Video, pastes their own meeting room link and saves it; from then on every Video booking they host carries that link in the client's confirmation and calendar invite (part 1, already on main). A link that is not a full https address is refused with the reason under the field.
@@ -46,6 +47,7 @@ A host opens My account › Video, pastes their own meeting room link and saves 
 
 * Round 3 (merge only, diff b1db963ee..477693e4f8): Approve, 0 Important, 0 Nit (`product/screens/fo-3-booking/review-fo3v-part1b-3.md`): only `account-sections.ts` changed (main's Advanced row); frame regrouping (BK-384) keeps `nav[aria-label="My account"]` and Video once; the page's API unchanged.
 * Round 4 (merge only, diff 3c2d9a619..b9436def8, Opus): Approve, 0 Important, 0 Nit, 1 Pre-existing (the Video check never runs with a live PF-114 banner; the banner's own suite covers it) (`product/screens/fo-3-booking/review-fo3v-part1b-4.md`).
+* Round 5 (diff 0561324c4..112152a03, Opus): Approve, 0 Important; 2 Nits fixed in 112152a03; 1 Pre-existing (no skip link in the staff frame, WCAG 2.4.1: a frame row of its own) (`product/screens/fo-3-booking/review-fo3v-part1b-5.md`).
 
 ## Walk
 At 1440 px on the isolated copy: Case Officer signs in → My account → Video → wrong link refused on the field → valid link saved → reload keeps it → (part 1, main) a Video booking's confirmation and `.ics` carry it (j_112 W1-W3, qa's walk on #5038).
