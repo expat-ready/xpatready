@@ -155,7 +155,9 @@ export class AssessmentShares {
     if (!prospectId && !client) problem(409, "Engage first", "Engage the lead first: a client copy is made only for a prospect or a client, never a lead.", { code: "ENGAGE_FIRST" });
 
     const reviews = [...r.reviews].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id));
-    if (forShare && !reviews.length && await readSetting<boolean>(this.db, ctx.firmId, REVIEW_BEFORE_SHARING.key))
+    // AS-2cs review I1: the footer follows the setting, not the caller, so the preview prints what the share stores.
+    const reviewFirst = await readSetting<boolean>(this.db, ctx.firmId, REVIEW_BEFORE_SHARING.key);
+    if (forShare && !reviews.length && reviewFirst)
       problem(409, "Review first", "Review first: a consultant marks this assessment reviewed before a client copy is made (the firm's setting \"Review before sharing\").", { code: "REVIEW_FIRST" });
 
     const s = r.result as unknown as Stored;
@@ -195,7 +197,7 @@ export class AssessmentShares {
       release: `${s.program.name}, version ${s.program.version} (release ${r.releaseId}, fingerprint ${r.contentHash.slice(0, 12)})`,
       rules_as_of: dates.at(-1) ?? "not known",
       run_on: day(r.createdAt),
-      reviewed: reviews[0] ? `${staff.get(reviews[0].reviewer) ?? "a consultant"} on ${day(reviews[0].at)}` : forShare ? "not reviewed (the firm's setting allows sharing before review)" : "not reviewed yet",
+      reviewed: reviews[0] ? `${staff.get(reviews[0].reviewer) ?? "a consultant"} on ${day(reviews[0].at)}` : !reviewFirst ? "not reviewed (the firm's setting allows sharing before review)" : "not reviewed yet",
       shared_on: localDate(zone, new Date()),
     };
     const docx = await this.render.render(CLIENT_COPY_TEMPLATE, data);

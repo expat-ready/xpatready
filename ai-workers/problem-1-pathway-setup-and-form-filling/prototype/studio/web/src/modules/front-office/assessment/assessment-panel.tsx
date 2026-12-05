@@ -126,7 +126,7 @@ function ResultCard({ run, who, mayRun, onAnswer, onOverride, onReview, onShare 
       {run.overrides.length ? <ul className="text-xs text-text-muted [overflow-wrap:anywhere]" data-overrides>{run.overrides.map((o) => <li key={o.id}>Changed to {OUTCOME_WORDS[o.label as Outcome] ?? o.label} by {who(o.by)} on {day(o.at)}: {o.reason}{o.note ? ` · ${o.note}` : ""}</li>)}</ul> : null}
       {run.reviews.length ? <ul className="text-xs text-text-muted [overflow-wrap:anywhere]" data-reviews>{run.reviews.map((v) => <li key={v.id}>Reviewed by {who(v.reviewer)} on {day(v.at)}{v.note ? `: ${v.note}` : ""}</li>)}</ul> : null}
       {onOverride || onReview || onShare ? <div className="flex flex-wrap gap-2">
-        {onShare ? <Button size="sm" data-share-open onClick={onShare}>Share with client</Button> : null}
+        {onShare ? <Button size="sm" variant="outline" data-share-open onClick={onShare}>Share with client</Button> : null}
         {onOverride ? <Button size="sm" variant="outline" data-override-open onClick={onOverride}>Override</Button> : null}
         {onReview ? <Button size="sm" variant="outline" data-review-open onClick={onReview}>Mark reviewed</Button> : null}
       </div> : null}

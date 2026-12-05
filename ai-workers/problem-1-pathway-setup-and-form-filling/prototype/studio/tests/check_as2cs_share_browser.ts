@@ -210,9 +210,16 @@ try {
   await openLead(r, U.lid); await panel(r).locator("[data-share-open]").click(); await dialog(r).waitFor();
   await dialog(r).locator("[data-share-preview]").waitFor({ timeout: 30_000 });
   const unreviewed = await dialog(r).locator("[data-share-unreviewed]").innerText().catch(() => "");
+  const uPreview = await blobText(r, String(await dialog(r).locator("[data-share-preview]").getAttribute("src")));
   await dialog(r).locator("[data-share-confirm]").click(); await dialog(r).waitFor({ state: "detached", timeout: 30_000 });
   ok("AS-2cs S6 pass: with \"Review before sharing\" off, the dialog says \"Not reviewed…\" and an unreviewed run is shared",
     unreviewed.startsWith("Not reviewed. Your firm allows sharing before review") && await waitFor(() => copies(U.aid) === 1), { unreviewed, copies: copies(U.aid) });
+  // Review I1: the preview is the copy stored, line for line, but the day it was made (same day here) and the run's random file key.
+  const uItem = (await api("GET", `/front-office/people/${U.pid}/assessment/shares`)).body?.items?.[0];
+  const uRes = uItem ? await fetch(`${BASE}/api/front-office/people/${U.pid}/assessment/shares/${uItem.id}/file`, { headers: { authorization: `Bearer ${tok.R}` } }) : null;
+  const uStored = uRes && uRes.ok ? textPdfLines(new Uint8Array(await uRes.arrayBuffer())).join(" ").replace(/\s+/g, "") : "";
+  ok("AS-2cs review I1: with the setting off, the preview is the stored copy (the same text, \"not reviewed (the firm's setting allows sharing before review)\" in both)",
+    !!uStored && uPreview === uStored && has(uStored, "the firm's setting allows sharing before review"), { preview: uPreview.slice(-300), stored: uStored.slice(-300) });
   await writeSetting(db, { firmId: A, key: REVIEW_BEFORE_SHARING.key, value: true, by: "seed:AS-2cs-test", workspaceId: WS, reason: "AS-2cs test: setting back on" });
 
   // ------------------------------------------------------------------------------------- S7: the routes' own refusals
