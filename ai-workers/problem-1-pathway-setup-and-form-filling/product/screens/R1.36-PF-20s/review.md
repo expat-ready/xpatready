@@ -124,3 +124,49 @@ are unchanged.
 **Verdict: Block** (round 2, one open Important: REVIEW.md §6, the tech lead decides). To fix: finding 9 (test only; the product code is right).
 
 Reviewer: Block ca02332fc7166688c31e371a4b69e6110dc131b7
+
+## Round 3 (diff only, ca02332fc..3a4e7fe0d)
+
+Reviewer (same as rounds 1 and 2), 5 Dec. Allowed by the tech lead ("Lead allows round 3: a diff-only review and break of 3a4e7fe0dd against
+round 2's head"). I read only `git diff ca02332fc7166688c31e371a4b69e6110dc131b7 3a4e7fe0dd5e11a985eff4eb75fb68a1afb64fa3 -- ':!*.md'`
+(`timings-page.tsx`, `automatic-messages-page.tsx`, the pack). The later commits change records only (no code diff `3a4e7fe0dd..HEAD`).
+Isolated copy :4671 (`xr_studio_screens_pf20s`, live AI off): pack **52/52**. I also ran a pure-function probe of `savePlan` on the new
+I2 input (scratchpad, not committed). I did not re-walk the journeys, so the round-2 journey file stands (8.5/10). Not a risky PR (REVIEW.md §5).
+
+**0 Important, 2 Nit, 0 Pre-existing**
+
+### Earlier findings
+* **Finding 9 (the I2 test did not prove the order): fixed.** Pack `check_pf20s_automatic_messages_browser.ts:267-283` now uses the round-1
+  input (1 h to 3 d, 2 d to 5 d, message 2's PATCH 500) and expects the stored [60, 2880] with no "Saved" line. Probe: `savePlan` gives [1, 0]
+  and stores [60, 2880]; position order stores [4320, 2880], so the mutation fails the case. The second case (30 min, 6 d) keeps the
+  "Saved message 1 only" words covered.
+* **Nit 10 / break NEW-2 (doubled words): fixed, root cause.** `automatic-messages-page.tsx:98` ends a part-change with "Try again." (or the
+  server's 4xx words). The pack's `:144` asserts the exact single sentence.
+* **Break NEW-1 (stale Timings saves out of order): fixed on the client, root cause.** `timings-page.tsx:36-51` re-reads before saving. An
+  untouched field (draft equal to the old `base`) takes the stored value and is shown in the form. The order check and `savePlan` run on stored
+  values, and `base` moves to them. The round-2 Questions case (message 1 set to 5 days elsewhere, message 2 to 3 days here) is now refused.
+  Pack `:294-302` fails on ca02332fc (it saved and stored [7200, 4320]). It also fails if the merge is mutated to "always the draft" (it saves) or
+  to "always stored" ("Nothing changed."). A narrow race remains between the read and the PATCH; that belongs to the server guard
+  (Pre-existing 7 and 8, PF-20 part 2), as scoped.
+* **Break NEW-3 (a failed read before Off blanked the page): fixed, root cause.** `automatic-messages-page.tsx:106` calls `staffApi` directly
+  and writes the query data only on success. Pack `:304-310` fails on the old code: `fetchQuery` on the page's key put the query in error, which
+  blanked the rows.
+
+### Findings (new, all inside the diff)
+11. **Nit: a failed read before Save shows on message 1's field.** Bug class: error placement and a11y. At `timings-page.tsx:43`, "Not saved. Try
+    again." goes into message 1's `Field` error, so a correct field gets `aria-invalid`. A missing recipe ("gone") gets the same words. Simple
+    draft errors (an empty field, over 365 days) now wait for the network, and a failed read hides them. Fix: check `fromDraft` / the 365-day
+    rule before the read. Put a read failure in the section's status line (`said`, as role="alert"), with "There is no such automatic message."
+    when the recipe is gone.
+12. **Nit: a value changed elsewhere replaces an untouched field without a word.** Bug class: copy / feedback (EXPERIENCE: say what changed).
+    At `timings-page.tsx:46`, message 1 jumps from 1 hour to 5 days. The only sign is "Must be at least the wait of message 1 (5 days)", or
+    "Saved." on success. Fix: when `stored[i] !== base[i]` for an untouched field, add one line, for example "Message 1 was changed elsewhere to
+    5 days."
+
+### D1–D20 changes from round 2
+D1 5 (BR-8 met on the client, stale case included; server guard scoped out) · D16 4 (each fix has a case that fails on the old code) ·
+D10 4 (Nit 10 gone; Nit 12 new). The other scores are unchanged.
+
+**Verdict: Approve** (no open Important; Nits 11 and 12 are optional).
+
+Reviewer: Approve 3a4e7fe0dd5e11a985eff4eb75fb68a1afb64fa3
