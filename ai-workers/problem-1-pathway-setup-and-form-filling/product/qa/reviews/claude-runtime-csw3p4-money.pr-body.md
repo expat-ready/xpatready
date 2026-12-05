@@ -1,4 +1,4 @@
-Stacked on #5109 (CS-W3 part 4 deadline reminders), which is stacked on #5097: all three edit `tests/check_csw3_firm_scope.ts`. Main is merged in once #5109 merges. Started by the desk for Lead 26 (5 Dec IST), from the hand-over `qa/reviews/claude-runtime-csw3p4-handover.md` ("1. Trust money and money reports").
+Stacked on #5109 (CS-W3 part 4 deadline reminders), which is stacked on #5097: all three edit `tests/check_csw3_firm_scope.ts`. Main merged in 9568ad6a77 (5 Dec, for Lead 30): clean, no conflict, no migration. Started by the desk for Lead 26 (5 Dec IST), from the hand-over `qa/reviews/claude-runtime-csw3p4-handover.md` ("1. Trust money and money reports").
 
 **R1.3 Walls between firms, CS-W3 part 4, third area: trust money and money reports.** App code: one start-up registration moved between two files, word for word. No schema, no migration, no permission change, no new bypass use. Money, so a breaker run is owed (hand-over: "Money, so the breaker runs").
 
@@ -39,6 +39,7 @@ On 5227414a8b; each fresh copy was built from this branch, started and stopped a
 * `check_pfr2cm_metrics`: exit 0, 46/46. `check_pfr1_reports` (reads reports/metrics.ts by path): exit 0, 72/72.
 * eslint on the three changed code files: exit 0, clean.
 * `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now.
+* After the merge of main, on a fresh isolated copy of 9568ad6a77: `check_csw3_firm_scope` exit 0, 106/106; `check_pfr2cm_metrics` exit 0, 46/46; `check_pfr1_reports` exit 0, 72/72. `migration-slots.py check origin/main..HEAD`: exit 0, 0 new migrations. `graph.mjs --check`: exit 0. `count-any.mjs --against origin/main`: 413 at base, 413 now.
 
 Docs read: none (no new library API; `Injectable()`/`Inject()` applied as functions exactly as the moved code did)
 
@@ -51,6 +52,7 @@ Cost: US$0, live AI off.
 ## Review and break
 * Review round 1 on daed81730d: Approve, 0 Important, 1 Nit. Nit 1 (the reason given for the metrics reads' firm was ports/metrics.ts; it is the staff request's middleware): fixed in 0dcfc9b170.
 * Breaker on daed81730d: Approve, no Blocker or Major, 14 attacks held. Minor 1 (card fragment named the old file), Minor 2 (dashboard fail line did not check status OK nor try the other firm's staff), Minor 3 (summary.ts comment said allow-list): all fixed in the next commit; `check_csw3_firm_scope` after them on a fresh copy: exit 0, 106/106. Outside the claim (not fixed here): the demo reset leaves money rows pointing at deleted Sample cases.
+* Round 3, after the merge of main, on 9568ad6a77: diff-only reviewer Approve (0 Important, 0 Nit; the PR's files unchanged by the merge, census ALLOW 20 / PROVEN 43 / SETS_FIRM 6 holds). Breaker run 2 (money): Approve, no finding; 10 cross-firm attacks and main's new money code (monthly trust check, card-failure reason, pay link) held.
 
 ## Questions
 None.

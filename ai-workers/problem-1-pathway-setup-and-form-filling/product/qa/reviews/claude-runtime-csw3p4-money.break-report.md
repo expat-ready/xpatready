@@ -54,3 +54,35 @@ No Blocker, no Major. I found no path into the five files that runs outside a st
 Outside this claim, not counted: the suite's DW7 reset deletes the Sample cases but leaves the money rows that point at them. On a reused copy, Overdue by client then shows "1 client you cannot open" for the earlier run's invoice (same firm). That comes from the demo reset, not from this diff.
 
 ## Verdict: **Approve** (Minors 1-3 can be fixed in this PR or a follow-up)
+
+## Run 2 (after the merge of main, on 9568ad6a77)
+Own isolated copy on :4497 (`brk_money`, PLATFORM_IDENTITY=local), started and stopped in the same command, twice (the second copy only to re-read attack 6 with fuller output); live AI off, US$0. Attack script in the session scratchpad, not committed.
+
+**What main brought in since 92b378c4df (read, `git diff 92b378c4df 9568ad6a77 -- studio/api studio/prisma`):** new FO-7m monthly trust check (`client-money/monthly-check/*`, `features/client-money-monthly-check.ts`, migration `20261205060800_shared__fo7m_monthly_check`); FO-7s2 part 2's `cardFailure` on the invoice detail (`reads/invoices.ts` → `card/failures.ts lastCardFailure`) and `PAY_LINK` in `reads/actions.ts`; new start-up/timer entries only outside money (`audit-chain-anchor`, `platform-integrations` recurring jobs); the PF-118 demo-firm bypass (`platform_firm_demo`, system staff only); staff session refresh (PF-4br). `platform/firm-scope.ts` is unchanged. No new line on main reads runtime_case, case_client, case_team_member, money_trust_entry or money_invoice without the firm (grep of every added line), and no new `onModuleInit`/`recurring`/`asBypass` in a client-money file.
+
+| Path from main | Firm source | Verdict |
+|---|---|---|
+| `MonthlyChecks.parts/save/history/csv` | `firmScope(ctx.firmId)` on every query; staff routes only (`agent/payment:record`); `money_monthly_check` has forced `pf12_firm` policy + firm-first trigger | held |
+| `money_monthly_parts(f, …)` (SQL) | caller's rights (not SECURITY DEFINER), every table filtered by `firm_id = f` and walled; only the write trigger runs as xr_wall_reader, with `NEW.firm_id` (itself checked by the policy) | held |
+| `lastCardFailure` (new read on the invoice detail) | `firmScope(f, …)` on audit_event and money_payment; called inside the firm's detail transaction | held |
+| `PAY_LINK` action | pure function of facts already read in the firm | held |
+
+## Run 2 attacks (copy 1: after `check_csw3_firm_scope`, walls on)
+| # | What I did | Expected | Actual | Verdict |
+|---|---|---|---|---|
+| R1 | A deposits on B's case (upper-case id); B on A's case; A names B's person | 404, no write | 404 "No such case in your firm." ×2, "No such person in your firm."; trust entries unchanged | held |
+| R2 | Party search: A for B's client (also upper case), B for A's | none | `[]` each; A finds its own (only through the case link) | held |
+| R3 | "Fees billed" by person: A's file owner; `staffId` = other firm's staff both ways, and upper-cased | A's 1111.11 only; others OK and empty | 1111.11; 200 OK `figures: []` ×3 | held |
+| R4 | B's trust ledger export id as A: status, upper-cased id, `/trust_ledger.csv` | 404 | 404 ×3; A's CSV never holds B's deposit | held |
+| R5 | Monthly check parts (new): both firms' deposits back-dated, statement date 2 days ago | each firm's own trust only | A 30000, B 4440000, equal to the per-firm SQL sums | held |
+| R6 | A saves a check; B reads history and history.csv; A sends `firmId: <B>` in the body | A's row in firm A; B sees none; extra field refused | 201, row firm = A; B's history 0 items, CSV without A's note; 422 INVALID, nothing saved (copy 2) | held |
+| R7 | As xr_app: `money_monthly_parts(<B>)` with `app.firm_id = A`, and with no firm | 0 | `0/0` and `0` | held |
+| R8 | Planted `payment.card_failed` lines keyed by A's invoice id: one in firm A (older), one in firm B (newer); A reads the detail; A reads B's invoice (also upper case) | A's words only; 404 | `cardFailure.words = "OWN-A"`; 404 ×2 | held |
+| R9 | Wrong role: firm owner on `GET /system/integrations`, `POST /system/firms/<A>/demo`; client and no one on monthly check | refused | 403 FIRM_SESSION_REFUSED ×2 (no demo row written); 401 ×2 | held |
+| R10 | 60 interleaved monthly-parts calls of both firms in parallel | each its own | no swap | held |
+
+**Suite:** `check_csw3_firm_scope` on the fresh merged copy: exit 0, 106/106 (census included: ALLOW 20, PROVEN 43, SETS_FIRM 6 still hold with main's files).
+
+**Findings (run 2):** none. No Blocker, Major or Minor. Outside the claim, not counted: R8 shows the card-failure read trusts any `payment.card_failed` line in the firm keyed by the invoice id; only the firm's own writers can make one.
+
+## Verdict (run 2): **Approve**

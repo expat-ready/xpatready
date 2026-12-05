@@ -62,3 +62,18 @@ Nothing changes runtime behaviour: two comment edits, one documentation line, an
 No open Important. This is a risky PR (money paths, REVIEW.md §5 / LR-133), and every earlier finding is fixed.
 
 Reviewer: Approve 92b378c4df
+
+## Round 3 (diff-only after the merge of main, on 9568ad6a77)
+
+**0 Important, 0 Nit, 0 Pre-existing**
+
+Scope: `git diff f5156d8613 9568ad6a77` (the merge of origin/main, 332 files), read only for contact with this PR's claim (P-277, P-293).
+
+* **The PR's own files are untouched by the merge.** `git diff 92b378c4df 9568ad6a77` on `client-money/reports/metrics.ts`, `reports/summary.ts`, `features/client-money-metrics.ts`, `tests/check_csw3_firm_scope.ts`, `tests/check_pfr2cm_metrics.ts` and `MODULE.rows/PF-R2cm.md` is empty. `git diff origin/main 9568ad6a77` holds only those six files and the four review records, so the merge resolved nothing by hand.
+* **Census (CS-W3, walls between firms) holds on the merged tree.** `tests/fixtures/csw3/csw3-spike.sh census` lists 69 files. I checked the suite's census rules (`check_csw3_firm_scope.ts:754-762`) with a scratch script: none extra, none stale, no duplicates, ALLOW 20 / PROVEN 43 / SETS_FIRM 6. No PROVEN file has a start-up, timer or queue entry, and every SETS_FIRM file calls `withFirm(`. Main's new money code (`client-money/monthly-check/*`, the `reads/actions.ts` and `reads/invoices.ts` pay-link and card-failure changes) does not query a case table, so it is not in the census.
+* **Nothing else on the money-report or firm-scope paths changed:** `platform/firm-scope.ts`, `ports/metrics.ts`, `features/client-money-reports.ts`, `features/front-office-reports.ts` and `tests/fixtures/csw3/` all have empty diffs. The one new line in `main.ts:250` is the signing webhook's raw-body door, which is unrelated. The new migrations define `money_monthly_*`, calendar, demo-firm, integrations and sealed-store functions. None of them redefines `money_invoice_total` (the only SQL function `metrics.ts` calls) or any `case_lookup` function.
+* **Not run by me:** the database parts of `check_csw3_firm_scope.ts` (they need the Mac's Postgres at `/opt/homebrew`), and `tsc` (it ran out of memory in this sandbox). Section 1 of the suite now also applies main's six new migrations, so CI's run on 9568ad6a77 is the evidence for that.
+
+No open Important. This is a risky PR (money paths, LR-133), and the earlier findings stay fixed.
+
+Reviewer: Approve 9568ad6a77
