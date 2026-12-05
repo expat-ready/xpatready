@@ -1,6 +1,6 @@
 // DEMO-LINK (the founder could not reach the Release 1 screens from http://localhost:4400/), BK-384 (P-926: no "Release 1
 // screens" box): the staff left menu's "Work" group, the Release 1 screens that My account's own entries do not already
-// list (Team, Licences, Security, Terms, Profile and Availability are there). Shown to every signed-in staff member, as the
+// list (Team, Licences, Security, Terms, Profile and Availability are there), and a marked "Demo" group for the public pages. Shown to every signed-in staff member, as the
 // box was; each page still checks its own keys. Only addresses that exist (modules/*/routes.tsx and App.tsx's own routes;
 // tests/check_demo_link.ts checks each against them). The public booking page names the Sample firm's key
 // (samples/firms.json, Sample).
@@ -10,15 +10,19 @@ export const WORK_MENU: MenuLink[] = [
   { label: "Leads", to: "/front-office/leads" },
   { label: "Prospects", to: "/front-office/pipeline" },
   { label: "Bookings", to: "/front-office/bookings" },
-  { label: "Public booking page", to: "/book/sample-firm", hint: "What a visitor sees, for the Sample firm" },
   { label: "Clients", to: "/clients" },
   { label: "Cases", to: "/cases" },
   { label: "Reports", to: "/platform/reports" },
   { label: "Complaints", to: "/platform/complaints" },
   { label: "Web form", to: "/front-office/settings/web-form" },
-  { label: "Pricing", to: "/pricing" },
-  { label: "Content", to: "/", hint: "Programs, forms and rules" },
+];
+/** Review I2 (EXPERIENCE §1 [M] "Demo chrome visually separate"): the two public pages the box listed, which a visitor sees
+ *  (the Sample firm's booking page, ExpatReady's pricing), in their own marked Demo group, apart from the staff's work. The
+ *  box's "Product Studio" link is not here: firm staff are refused there ("This page is for the configuration people"). */
+export const DEMO_MENU: MenuLink[] = [
+  { label: "Public booking page", to: "/book/sample-firm", hint: "What a visitor sees, for the Sample firm" },
+  { label: "Pricing", to: "/pricing", hint: "What a visitor sees before signing up" },
 ];
 
 /** Every address the menu links to (the route check reads it). */
-export const menuPaths = () => WORK_MENU.map((l) => l.to);
+export const menuPaths = () => [...WORK_MENU, ...DEMO_MENU].map((l) => l.to);

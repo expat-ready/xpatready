@@ -89,7 +89,7 @@ function Menu({ me }: { me: SystemMe }) {
 }
 
 function Place({ crumbs }: { crumbs: Crumb[] }) {
-  useWhere([{ label: "ExpatReady console", to: "/system/firms" }, ...crumbs], null);
+  useWhere([{ label: "Console", to: "/system/firms" }, ...crumbs], null);
   return null;
 }
 

@@ -5,7 +5,10 @@
 //       on the area's own first page, "Cases", the tab is "ExpatReady · Cases", not "Cases · ExpatReady · Cases");
 //   N2  no page walked here shows "Product Studio", "Pathway Configurator" or "Release 1 screens" (sign-in page too);
 //   N3  the staff Home has no "Release 1 screens" box, and its left menu reaches every Release 1 screen the box listed
-//       (each link clicked: it lands on its own address, never "page not found"); fail: signed out, no Work menu shows.
+//       (each link clicked: it lands on its own address and opens, never "page not found" nor a refusal); the two public
+//       pages sit in a marked Demo group; no link to Content (firm staff are refused there); fail: signed out, no menu;
+//   N4  leaving an area gives the tab back the app's name: Cases → Home never keeps "ExpatReady · Cases", Content → the
+//       staff Home never keeps "· Content" (review I1).
 // Sample firms, Sample staff and simulated people only; US$0, no model call; live AI off. Screenshots (deviceScaleFactor 1)
 // in product/screens/BK-384/screenshots/. Run from prototype/:
 //   zsh studio/tools/isolated.sh bk384 4466 start AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local && tsx studio/tests/check_bk384_names_browser.ts 4466 xr_studio_bk384
@@ -15,7 +18,7 @@ import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { client, recorder } from "./runtime/api.ts";
 import { SESSION_KEY } from "../web/src/modules/system/contract.ts";
-import { WORK_MENU } from "../web/src/modules/platform/home/release-one-menu.tsx";
+import { DEMO_MENU, WORK_MENU } from "../web/src/modules/platform/home/release-one-menu.tsx";
 import launchLib from "../acceptance/lib/launch-options.cjs";
 
 const [PORT, DBNAME] = [Number(process.argv[2] ?? 4466), process.argv[3] ?? "xr_studio_bk384"];
@@ -110,19 +113,45 @@ try {
     ok("BK-384 N3 pass: the staff Home has no \"Release 1 screens\" box", (await p.locator("[data-release-one-menu]").count()) === 0 && !OLD.test(await p.locator("body").innerText()));
     ok("BK-384 N3 pass: the Home's left menu (Work) lists every Release 1 screen the box listed beyond My account's own entries",
       JSON.stringify(hrefs) === JSON.stringify(WORK_MENU.map((l) => l.to)), hrefs);
+    const demo = p.locator('nav[aria-label="Demo"]');
+    const demoHrefs = await demo.locator("a").evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+    ok("BK-384 N3 pass: the public booking page and Pricing sit in their own marked Demo group (EXPERIENCE §1 demo chrome)",
+      JSON.stringify(demoHrefs) === JSON.stringify(DEMO_MENU.map((l) => l.to)) && /Demo/.test(await demo.innerText()), demoHrefs);
+    const all = await p.locator('nav[aria-label="Work"] a, nav[aria-label="My account"] a, nav[aria-label="Demo"] a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
+    ok("BK-384 N3 fail: the staff menu has no link to Content (\"/\"), where firm staff are refused", !all.includes("/"), all);
     const mine = await p.locator('nav[aria-label="My account"] a').evaluateAll((as) => as.map((a) => new URL((a as HTMLAnchorElement).href).pathname));
     ok("BK-384 N3 pass: the box's firm-settings and account entries are still in My account (Team, Licences, Security, Terms, Profile, Availability)",
       ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms", "/account", "/account/availability"].every((x) => mine.includes(x)), mine);
     await p.screenshot({ path: join(SHOTS, "bk384-staff-home@1440.png") });
-    for (const l of WORK_MENU) {
+    for (const l of [...WORK_MENU, ...DEMO_MENU]) {
       await p.goto(`${BASE}/home`); await work.waitFor({ timeout: 30_000 });
-      await work.locator(`a[data-work-link="${l.to}"]`).click();
+      await p.locator(`a[data-work-link="${l.to}"]`).click();
       await p.waitForURL((u) => u.pathname === l.to, { timeout: 30_000 }).catch(() => undefined);
       await p.locator("main").first().waitFor({ timeout: 30_000 }); await p.waitForTimeout(400);
       const path = new URL(p.url()).pathname, body = await p.locator("body").innerText();
-      ok(`BK-384 N3 pass: Work › ${l.label} opens ${l.to}, not "page not found"`, path === l.to && !/page not found|no page here/i.test(body), { path, start: body.slice(0, 120) });
+      ok(`BK-384 N3 pass: ${l.label} opens ${l.to}, not "page not found" nor a refusal`, path === l.to && !/page not found|no page here|this page is for|not allowed|you do not have|did not accept/i.test(body), { path, start: body.slice(0, 120) });
     }
     await p.context().close();
+  }
+  // ---------------------------------------------------------------------------------------------- N4: leaving an area
+  {
+    const p = await tab({ actor: "user-O", staff: await firmToken() });
+    await p.goto(`${BASE}/cases`); await p.locator("main h1").first().waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
+    const inCases = await p.title();
+    await p.locator('header a[aria-label="Cases home"]').waitFor({ timeout: 30_000 });
+    await p.evaluate(() => { history.pushState({}, "", "/home"); dispatchEvent(new PopStateEvent("popstate")); });
+    await p.locator("[data-home]").waitFor({ timeout: 60_000 }); await p.waitForTimeout(300);
+    const after = await p.title();
+    ok("BK-384 N4 pass (review I1): Cases → the staff Home gives the tab back the app's name, never \"ExpatReady · Cases\"", inCases === "ExpatReady · Cases" && after === "ExpatReady", { inCases, after });
+    await p.context().close();
+    const q = await tab({ actor: "user-A", staff: await firmToken() });
+    await q.goto(`${BASE}/library/fields`); await q.locator("main h1").first().waitFor({ timeout: 60_000 }); await q.waitForTimeout(300);
+    const inContent = await q.title();
+    await q.locator('nav[aria-label="Studio"] a[href="/home"]').click();
+    await q.locator("[data-home]").waitFor({ timeout: 60_000 }); await q.waitForTimeout(300);
+    const left = await q.title();
+    ok("BK-384 N4 pass (review I1): Content › Elsewhere › Staff home gives the tab back the app's name, never \"· Content\"", inContent === "Fields · ExpatReady · Content" && left === "ExpatReady", { inContent, left });
+    await q.context().close();
   }
   ok("BK-384: no page error in any page walked", errs.length === 0, errs.slice(0, 3));
 } finally {

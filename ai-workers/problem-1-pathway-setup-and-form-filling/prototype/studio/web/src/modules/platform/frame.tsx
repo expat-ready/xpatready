@@ -10,7 +10,7 @@ import { Button, Field, Input, Notice } from "@/components/ui/controls";
 import type { Me } from "@/modules/front-office/sales/contract";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_SECTIONS, visibleSections } from "./account-sections";
-import { WORK_MENU } from "./home/release-one-menu";   // BK-384: the Release 1 screens, in the left menu
+import { DEMO_MENU, WORK_MENU } from "./home/release-one-menu";   // BK-384: the Release 1 screens, in the left menu
 import { endSession, staffApi, StaffApiError, useLocalSignIn, useMe, useSessionEnd, useStaffToken } from "./session";
 import { PasswordSignIn } from "./password-sign-in";
 import { SignedInElsewhere } from "./signed-in-elsewhere";
@@ -69,13 +69,22 @@ export const usePlatformStaff = () => React.useContext(MeCtx)!;
 function AccountMenu({ me, small }: { me: Me; small?: boolean }) {
   const item = ({ isActive }: { isActive: boolean }) => cn("flex min-h-9 items-center rounded-lg px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50", isActive ? "bg-primary/10 font-medium text-text-link" : "text-text hover:bg-text/5");
   const links = visibleSections(ACCOUNT_SECTIONS, me.keys).map((s) => <NavLink key={s.path} to={s.path} end className={item} data-account-section={s.path}>{s.label}{s.count === "tasks-badge" ? <TasksCount keys={me.keys} /> : null}</NavLink>);
-  // BK-384: the Release 1 screens My account does not list ("Work"), where the staff Home's box listed them.
+  // BK-384: the Release 1 screens My account does not list ("Work"), where the staff Home's box listed them; first, so they
+  // show without scrolling (review n3). The public pages sit last in a marked Demo group (review I2, EXPERIENCE §1).
   const work = WORK_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to}>{l.label}</NavLink>);
-  // Below 768 px the side column is hidden (as every area's menu): the same entries show as a row above the page.
+  const demo = DEMO_MENU.map((l) => <NavLink key={l.to} to={l.to} end title={l.hint} className={item} data-work-link={l.to} data-demo-link>{l.label}</NavLink>);
+  const head = (t: string) => <p className="px-3 pb-2 text-xs font-medium text-text-muted">{t}</p>;
+  const demoBox = "rounded-lg border border-dashed border-border";
+  // Below 768 px the side column is hidden (as every area's menu): the same entries show as rows above the page, each named.
   return small
-    ? <><nav aria-label="My account sections" className="-mt-2 mb-2 flex flex-wrap gap-1 md:hidden">{links}</nav><nav aria-label="Work sections" className="mb-4 flex flex-wrap gap-1 md:hidden">{work}</nav></>
-    : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block"><nav aria-label="My account"><p className="px-3 pb-2 text-xs font-medium text-text-muted">My account</p>{links}</nav>
-      <nav aria-label="Work" className="mt-4"><p className="px-3 pb-2 text-xs font-medium text-text-muted">Work</p>{work}</nav></div>;
+    ? <div className="-mt-2 mb-4 flex flex-col gap-2 md:hidden">
+        <nav aria-label="Work sections" className="flex flex-wrap items-center gap-1"><span className="pr-1 text-xs font-medium text-text-muted">Work</span>{work}</nav>
+        <nav aria-label="My account sections" className="flex flex-wrap items-center gap-1"><span className="pr-1 text-xs font-medium text-text-muted">My account</span>{links}</nav>
+        <nav aria-label="Demo sections" className={cn("flex flex-wrap items-center gap-1 p-1", demoBox)}><span className="px-1 text-xs font-medium text-text-muted">Demo</span>{demo}</nav></div>
+    : <div className="hidden w-52 shrink-0 border-r border-border bg-surface-raised p-3 md:block">
+        <nav aria-label="Work">{head("Work")}{work}</nav>
+        <nav aria-label="My account" className="mt-4">{head("My account")}{links}</nav>
+        <nav aria-label="Demo" className={cn("mt-4 pt-2", demoBox)}>{head("Demo · public pages")}{demo}</nav></div>;
 }
 
 function Place({ crumbs, back, area }: { crumbs: Crumb[]; back: { to: string; label: string } | null; area?: Area }) {

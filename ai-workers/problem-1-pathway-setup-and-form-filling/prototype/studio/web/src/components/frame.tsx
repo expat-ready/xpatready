@@ -102,7 +102,12 @@ export function Frame({ area, title, subtitle, home, badge, controls, band, menu
   // BK-384: the case area names the browser tab as the Studio does ("<page> · ExpatReady · Cases"); only the shown
   // workspace tab names it (PF-31). Other areas name it themselves (App.tsx, the console's frame, the public pages).
   const shown = useTabActive();
-  React.useEffect(() => { if (area === "cases" && shown) document.title = tabName(page, title); }, [area, shown, page, title]);
+  // Review I1: leaving the area gives the tab back the app's name, so the next page never keeps "ExpatReady · Cases".
+  React.useEffect(() => {
+    if (area !== "cases" || !shown) return;
+    document.title = tabName(page, title);
+    return () => { document.title = APP_NAME; };
+  }, [area, shown, page, title]);
   // Below 375 px (Tailwind 4 `max-[375px]`: width < 375) the brand mark stands in for the wordmark (PF-18ns round 5, Lead 16
   // on #3302; the wordmark with Find, the bell, "?" and Sign out needs 365 px): from 320 px the top bar's
   // controls (Find, the bell, "?", Sign out) stay whole and full size; the brand gives way, never a control or its target.

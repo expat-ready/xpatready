@@ -35,13 +35,14 @@ const links = [...menu.matchAll(/\bto:\s*"([^"]+)"/g)].map((m) => m[1]);
 const missing = links.filter((l) => !routes.some((r) => answers(r, l)));
 // BK-384: the box's other entries (Team, Licences, Security, Terms, Profile, Availability) are My account's own sections.
 const sections = read(join(MODS, "platform", "account-sections.ts"));
-ok("DEMO-LINK, BK-384: the staff menu's Work list links to at least Leads, Pipeline, Bookings, the public booking page, Clients, Cases, Reports, Complaints, Web form and Content",
-  ["/front-office/leads", "/front-office/pipeline", "/front-office/bookings", "/book/sample-firm", "/clients", "/cases", "/platform/reports", "/platform/complaints", "/front-office/settings/web-form", "/"].every((p) => links.includes(p)), { links });
+ok("DEMO-LINK, BK-384: the staff menu's Work list links to at least Leads, Pipeline, Bookings, the public booking page, Clients, Cases, Reports, Complaints, Web form and (Demo) Pricing",
+  ["/front-office/leads", "/front-office/pipeline", "/front-office/bookings", "/book/sample-firm", "/clients", "/cases", "/platform/reports", "/platform/complaints", "/front-office/settings/web-form", "/pricing"].every((p) => links.includes(p)), { links });
+ok("BK-384 review I2 fail: the staff menu has no link to Content (\"/\"): firm staff are refused there", !links.includes("/"), { links });
 ok("BK-384: the box's settings and account entries are My account sections", ["/platform/team", "/platform/licences", "/platform/security", "/platform/terms", "/account", "/account/availability"].every((p) => sections.includes(`path: "${p}"`)));
 ok("DEMO-LINK: every address in the Work list is a route the app has (none invented)", links.length > 0 && missing.length === 0, { missing, routes: routes.length });
 ok("DEMO-LINK: the route check itself refuses an address no route answers", !routes.some((r) => answers(r, "/front-office/no-such-page")));
 const frame = read(join(MODS, "platform", "frame.tsx")), home = read(join(MODS, "platform", "home", "home-page.tsx"));
-ok("BK-384: the staff menu draws the Work list (PlatformFrame's AccountMenu)", /WORK_MENU\.map\(/.test(frame) && /aria-label="Work"/.test(frame));
+ok("BK-384: the staff menu draws the Work list (PlatformFrame's AccountMenu)", /WORK_MENU\.map\(/.test(frame) && /aria-label="Work"/.test(frame) && /DEMO_MENU\.map\(/.test(frame) && /aria-label="Demo"/.test(frame));
 ok("BK-384 fail: the staff Home has no \"Release 1 screens\" box (no ReleaseOneMenu, no intro)", !/ReleaseOneMenu|intro=/.test(home) && !/data-release-one-menu|<nav/.test(menu));
 ok("DEMO-LINK, BK-384: the Studio's menu links to the staff Home (from http://localhost:4400/ by clicks only)", /<NavItem to="\/home" label="Staff home"/.test(read(join(WEB, "App.tsx"))));
 

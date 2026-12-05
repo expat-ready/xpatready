@@ -31,7 +31,7 @@ import { draftBarWords } from "../../contracts/status-words";
 import { FINISHED_STORY_TIP, FinishedStoryDialog } from "@/components/demo-finished-story";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { FoldOut } from "@/components/fold-out";
-import { appName, Frame, PersonNotice, PersonPicker } from "@/components/frame";
+import { APP_NAME, appName, Frame, PersonNotice, PersonPicker, tabName } from "@/components/frame";
 import { SignInPage } from "@/pages/sign-in";
 import { personOf } from "@/lib/simulated-people";
 import { moduleRoutes } from "@/modules";
@@ -82,7 +82,12 @@ function Shell() {
   // name with the area's ("<page> · ExpatReady · Content"). A page reached from the draft bar, not the menu, names itself too.
   const here = nav.find((n) => n.match ? n.match(loc.pathname) : loc.pathname.startsWith(n.to)) ?? (loc.pathname === "/release" ? { label: "Review and release" } : loc.pathname === "/start" ? { label: "Starting points" } : undefined); // BK-5: Demo › Starting points
   const shownTab = useTabActive();   // PF-31: only the shown workspace tab names the browser tab (breaker m3 on 2fd5352aa)
-  React.useEffect(() => { if (shownTab) document.title = here ? `${here.label} · ${appName("Content")}` : appName("Content"); }, [here?.label, shownTab]);
+  // BK-384 review I1: leaving Content gives the tab back the app's name (a page outside it never keeps "· Content").
+  React.useEffect(() => {
+    if (!shownTab) return;
+    document.title = here ? tabName(here.label, "Content") : appName("Content");
+    return () => { document.title = APP_NAME; };
+  }, [here?.label, shownTab]);
   return (
     <Frame area="studio" workspace title="Content" home="/" staff={!casePerson}
       badge={<Pill tone="warn" className="ml-1 hidden lg:inline-flex" title="Working prototype on a local demo database: simulated people signed in by role, no passwords, not production">Prototype · demo workspace</Pill>}
@@ -104,7 +109,7 @@ function Shell() {
           {nav.slice(3, 9).map((n) => <NavItem key={n.to} {...n} />)}
           <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">History</p>
           {nav.slice(9).map((n) => <NavItem key={n.to} {...n} />)}
-          <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">Your firm</p><NavItem to="/home" label="Staff home" icon={DoorOpen} />{/* DEMO-LINK, BK-384: the staff Home's left menu reaches every Release 1 screen */}
+          <p className="px-2 pb-1 pt-4 text-xs font-medium text-text-muted">Elsewhere</p><NavItem to="/home" label="Staff home" icon={DoorOpen} />{/* DEMO-LINK, BK-384: the staff Home's left menu reaches every Release 1 screen */}
           <div className="mt-auto rounded-lg border border-border bg-surface p-3 text-[11px] leading-relaxed text-text-muted">
             Simulated people; local PostgreSQL demo database. AI drafting uses the guarded prototype route (synthetic or public official inputs only). Not production.
           </div>
