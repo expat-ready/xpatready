@@ -101,3 +101,11 @@ Reviewer: Approve aeb5169d359a6bb8523caa3db5957204b0823147
 Diff-only re-review (`screens/FO-7m/review-restamp-1.md`): 0 Important, 0 Nit. Merge eb55a01aa2 is a pure merge of main (FO-7m's files unchanged; area.tsx and routes.tsx keep both sides). Commit aeb5169d35 git-mvs the migration to `20261204180000_shared__fo7m_monthly_check` (main's newest 20261204090000) and renames the stamp in the header rollback line, service.ts comment, MODULE.rows/FO-7m.md and the PR body; SQL body unchanged. migration-slots PASS, additive PASS, check_fo7m_monthly_check.ts 35/0, check_fo7m_monthly_check_browser.ts on isolated copy fo7m:4472 16/16, pr-body-check PASS. The commit after aeb5169d35 adds only records (this file and the review).
 
 Hand-over (restamp): code head aeb5169d359a6bb8523caa3db5957204b0823147, Reviewer Approve on it; branch tip is the records commit after it. Next: the Lead reads the records-only diff, marks ready and labels (the lane cannot: gh pr ready is GraphQL, refused).
+
+## Sweeps fix (5 Dec, for Lead 21's 05:2x IST ask: fast red, 2 sweeps)
+
+Reviewer: Approve e7c52cd2889258082b301716f34ba04c15f414a9
+
+Diff-only re-review of aeb5169d35..e7c52cd288 (`screens/FO-7m/review-sweeps-1.md`): 0 Important, 0 Nit. f0ca6d39dd is a clean merge of origin/main (re-merging gives the same tree; none of FO-7m's files change). e7c52cd288: (1) check_aud_values (QA-594): the money_monthly_check.saved audit passes `before: null` and the saved check as `after`, as refunds.ts does; (2) check_bk2_fold_outs (BK-2): the Advanced section uses the shared FoldOut; (3) migration git mv 20261204180000 -> 20261204235400_shared__fo7m_monthly_check, because main's newest is now 20261204190000_audit__aud1c_chain_check; the SQL body is unchanged. Lane checks on e7c52cd288: static-sweeps.mjs --base origin/main exit 0 (18 PASS); migration-slots PASS; typecheck.mjs PASS (no new type errors); check_fo7m_monthly_check.ts 35 passed 0 failed; check_fo7m_monthly_check_browser.ts on isolated copy fo7m:4472 16/16; pr-body-check PASS. Try 1 of 3.
+
+Hand-over (sweeps fix): code head e7c52cd2889258082b301716f34ba04c15f414a9 (Reviewer Approve); the branch tip is the records commit after it (this file and review-sweeps-1.md only). Next: the full check on the head; if main gains a newer migration first, restamp again after main's newest.
