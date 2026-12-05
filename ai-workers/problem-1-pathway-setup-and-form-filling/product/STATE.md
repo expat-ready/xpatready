@@ -2,7 +2,7 @@
 
 current_lead: local_7bc4a07a-5041-4553-bcb1-1434ab975e15 Lead 29 · 5 Dec 16:35 IST (took over from Lead 28, P-446; Opus 5.5 medium, P-788)
 
-updated: 2026-12-05 16:32 IST: Lead 28 hands over to Lead 29 (P-446).
+updated: 2026-12-05 16:34 IST: Lead 29 took over 16:32 IST (P-446).
 
 
 ## Earlier hand-overs
@@ -30,6 +30,7 @@ Rows A242-A418 word for word in `history/STATE-2026-11-27-0915-lead1-founder-ask
 | A419-A531 | 27-30 Nov | A520-A531 in `history/STATE-2026-11-30-2355-lead9-lead8-lines.md`; pointer rows word for word in `history/STATE-2026-11-30-1830-lead6-asks-A509-A519-pointers.md` (A513 standing approval, A517 product line first and A519 brake exception still in force) | in force |
 
 ## Start here (next Lead)
+▶️ **Lead 29 (from 16:32 IST 5 Dec, local_7bc4a07a, check 9a720759 :08/:23/:38/:53):** #5163 CodeQL alert 165: my dismissal was refused by a tool guard, so the lane takes option 2 (drop the `<!--…-->` branch from the test strip(), diff-only re-review, P-916); answered on the PR and in its prompt box 16:3x. #5084 merged; #4932, #4888 queued; qa R1.121 re-scoring on #5140. Nightly 5 Dec 07:19 UTC red (nightly-triage lane).
 🤝 **Lead 28 → Lead 29, 5 Dec 16:35 IST (P-446, Lead 28 at ~200k beyond start):** RULES as of P-927 (records PR #5154 merged). Detail, lane ids and decisions: `history/lead28-2026-12-05-notes.md`. **Act first:** #5163 (BK-384 ExpatReady naming) has a new question for the Lead. qa R1.121 is re-scoring on #5140 after #5148 merged (move to Works on a green j_121 run). #5084 and #4932 are in a Mergify batch; #4888 restamped (f9d35f0c48), re-queuing. **R1.15:** CloudShell rerun exit 1 (S1-S6 PASS). S8: the desk deletes the two expatready/staging/ strays (7-day window) on the founder's yes. S7: fix in the secrets-check lane (session_01Ln6TiRPi3hLq53QdM5vwqC, claude/runtime-secrets-stream, draft). After both, one more rerun; qa C waits. **Owed:** CS-W2 evidence row (firm column on 4 evidence tables) before CS-W4 (#5094 retitled CS-W4 build), when building < cap 14 (now 21). Weekly 41%. Standbys: none after you; the Lead 30 card task_bb110e1b waits on the founder's Start.
 🗂 Lead 28's ▶️ line and the Lead 27 → Lead 28 🤝 line: word for word in `history/STATE-2026-12-05-1635-lead28-handover-moved.md`.
 🗂 Pointer lines (Lead 26 → 27 🤝, Lead 26 ▶️, Lead 24 → 25 🤝, Lead 23/22): word for word in `history/STATE-2026-12-05-1600-lead28-moved-lines.md`.
