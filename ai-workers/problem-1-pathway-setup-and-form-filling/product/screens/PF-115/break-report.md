@@ -42,3 +42,33 @@ Scope: concept-part2.md §1-§8 (§8 wins where it differs).
 * **Versions and revert (SR-4, SR-5, §8 M2):** a version equal to the current value has no Revert. "Reverted to version M" shows. Revert works on `staff.auto_logout`. Keyboard: Remove moves focus to the next Remove, and the dialog opens on its reason field.
 * **SR-7:** an invalid stored value is flagged to the Owner (with "save or revert") and to Support (without it). A 422 marks the bad row (`value.0`) and gives a summary.
 * **Layout and accessibility:** no horizontal overflow at 1440, 1024, 720 or 640 px (200 % zoom) or at 375 px. axe WCAG 2.2 A/AA finds 0 issues at 1440 and 1024 with 50 domains, in the Revert dialog, and on Support's page. Focus rings show on every control in the Tab order.
+
+## Round 2 (fee64aa88)
+
+Commit `fee64aa88294f460e1e377be5a0600b910d1fe42`. Fresh isolated copy `pf115br` on :4480 (`AI_LIVE=off PLATFORM_IDENTITY=local PLATFORM_SYSTEM_IDENTITY=local`), stopped after. US$0. Staff seeded as in round 1. Step-up was walked for real (sign-ins 5 min 12 s old, no stub). Scripts and screenshots stayed in the scratchpad. Nothing was committed.
+
+**Verdict: Approve.** 0 Blockers, 0 Majors, 1 Minor (m2, part of it still open), 3 Nits.
+
+### Re-run of M1 (the lost update): fixed
+* Same steps as round 1. The first Save gets the stale words and a "Their version 2:" panel listing `expatready.com, theirs.example.com`, with `theirs.example.com` marked "not in your list: saving yours would remove it". "Load their version" is shown.
+* A second Save is refused again (409, still version 2, `theirs` kept). Then a third person saves version 3: the panel moves to "Their version 3" and marks both of their domains. Typing their domains in by hand is still refused, because `based` is kept until "Load their version". That matches the copy ("Load their version, then make your change again on top of it").
+* "Load their version" shows their list, clears the panel and the error, keeps the reason and puts focus on "Add a domain". Adding `mine` and saving then gives version 4 with all four domains. axe finds 0 issues with the panel open at 1024 and 640 px (200 %), with no sideways scroll. The button can be reached with Tab.
+
+### Round-1 items
+* **m1 (fixed).** With unsaved domains, the domains Revert dialog says "Your unsaved changes to the list above are dropped when you revert." A revert on Auto-logout shows no warning and keeps the unsaved domains ("Not saved yet" still shown). Both are right.
+* **m2 (still open in part): Minor.** Cancel (or Escape) on "Confirm it's you" puts focus back correctly in two cases: after Enter in the reason field (back to the reason field), and from inside the Revert dialog (back to its reason field). It fails when Save itself sends the change. Clicking Save, or pressing Enter on a focused Save, then Cancel or Escape, leaves `document.activeElement` = `<body>` (both seen twice, on two fresh runs). Cause: `security-page.tsx:51` sets `busy`, `Button` then sets `disabled` (`controls.tsx:37`), and Chromium moves focus off the disabled button to `<body>` before the 401 arrives. So `confirm-its-you.tsx:26` saves `<body>` as the place to return to, and `returnFocus` sends focus there. Fix: save the active element before the request starts, or fall back to the `[data-save]` button when the saved element is `<body>`. No check covers this path.
+* **m3 (fixed).** After a keyboard revert, focus lands on "Version N" (`data-version-heading`) with a visible ring, for both settings. The next Tab goes to the next Revert.
+* **m4 (fixed).** A stored `["dup.example.com","Bad.Example","dup.example.com"]` with its first row removed leaves `["Bad.Example","dup.example.com"]`.
+* **m5 (fixed).** `tests/check_pf115_security_contract.ts` passes 21/21 (run with `tsx --tsconfig studio/api/tsconfig.json`). The "different staff account" refusal stays a manual check, and the PR says so.
+* **Nits:** "Not saved yet" no longer shows after adding and removing the same domain (fixed). Auto-logout reads "60 min idle · 12 h · Enforced", and "90 min idle" for 90 (fixed). Local time shows beside UTC (fixed, see below). n1 is only half fixed, see r2-n1. n5 and n6 were declined with reasons; I accept both.
+
+### New code
+* **Local time (SR-4) held.** Asia/Kolkata shows "5 Dec, 02:33 UTC (your time 5 Dec, 08:03 GMT+5:30)". New York shows "your time 4 Dec, 21:33 GMT-5", and the day is right across midnight. Kiritimati shows "GMT+14". UTC shows no second time. Support sees it too.
+* **r2-n1 (Nit).** The client still refuses a reason of 500 letters plus a zero-width space that the server accepts. Only the trim was added (`reasonProblem`, `security-settings-contract.ts:83`), not the strip of invisible characters. Trailing spaces now pass.
+* **r2-n2 (Nit): the stale panel briefly shows the wrong version.** While the reload after the 409 is in flight (GET slowed to 2 s), the panel reads "Their version 9:" with the person's own starting list and marks nothing as removed. The correct version 10 appears once the reload lands (`security-page.tsx:99` renders from `s`, which is still the old version). Nothing is lost, because Save is refused throughout. Fix: hold the panel until the reload returns a version above `based`.
+* **r2-n3 (Nit): the revert focus retry can take focus back.** `said()` keeps looking for the new heading for up to 5 s (`security-page.tsx:143`). With the reload slowed to 2.5 s, I moved to the reason field and typed, and focus then jumped to the heading. Fix: stop looking once focus has moved off `<body>` or the status line.
+
+### What held (round 2)
+* Permissions are unchanged. Support: GET 200, PUT and revert 403. A staff member with no role gets 403 on GET and PUT. No token gets 401, a garbage token gets 401 TOKEN_REFUSED. Support's page has 0 inputs, 0 buttons and 0 Revert, and axe finds 0 issues (Asia/Kolkata).
+* A real step-up save ("Sign in again") gives "Saved as version 11." with focus on the status line. The nested step-up inside Revert, then Cancel, leaves the Revert dialog open with focus inside it.
+* No page errors in any run (the only console lines are the expected 409s).

@@ -24,6 +24,10 @@ Base: main · Head: claude/screens-pf115-security · Draft
   - Breaker m1 (Revert drops unsaved domains silently): fixed, the revert dialog says so (S5 check). m2 (focus after cancelling "Confirm it's you"): fixed, the focus goes back where it was. m4 (a stored duplicate removes both): fixed, rows are removed by position. m5: the Node check is added (21 cases against part 1's schema). The "different staff account" refusal is not automated: it needs an email moved onto another account mid-session. The breaker walked it for real ("refused, nothing sent").
   - Breaker nits. Fixed: "Not saved yet" after add then remove (it now compares with the current list); the client's reason check with trailing spaces (it trims as the server does). Not changed: the 375 px word break beside Revert (long domains wrap anywhere by design, no sideways scroll); the stand-in's swapped token still working (the local stand-in's tokens are stateless, PF-4s; the real pool is R1.5).
   - Reviewer P-1 (`graph.mjs` cannot read template-string paths): pre-existing, not this row.
+- Reviews, round 2 on fee64aa88 (diff since fc7f67129f, P-277): **reviewer Approve** (0 Important, 1 Nit; journey score 10/10); **breaker Approve** (0 Blocker, 0 Major; 1 Minor, 3 Nits). Not changed in this PR (the review limit is 2 rounds; none is Important or Major), each named here as a follow-up for the tech lead:
+  - Breaker m2 (partly fixed): after a click on Save, cancelling "Confirm it's you" leaves the focus on the page body. The busy Save button is disabled, so the browser drops the focus before the 401 arrives. Fix: record the focused element before the request, or fall back to the Save button.
+  - Reviewer R2-N1: the stale panel's "saving yours would remove it" should say Save is refused until you load their version.
+  - Breaker R2 nits: the stale panel's version number is stale while the reload runs; the revert's heading focus retries for up to 5 s and can pull the focus from someone already typing; the client still refuses a reason ending in a zero-width space that the server strips.
 
 **Before and after:** before, `/system/security` showed "Coming soon"; after, the Owner keeps the approved domains and reverts either security setting from the console, and other staff read the page.
 
@@ -41,6 +45,7 @@ Why: R1.115 (SA-12-17, SA-12-27, SA-12-28).
 What could break: a console change refused for an old sign-in now keeps the session and asks "Confirm it's you" (before, it signed the person out).
 
 **Questions** (each with my recommendation):
+- Question for the tech lead: one small follow-up row for the round-2 Minor and Nits above (focus after cancelling "Confirm it's you", the stale panel's words and version, the 5 s focus retry, zero-width space in a reason). I recommend yes, after R1.116, in the same file set.
 - Question for the tech lead: #4960 (PF-116 part 2) should take this PR's `session.ts` step-up and `useStepUp()` rather than its own. I recommend yes. Its concept §2 (2) describes the same change.
 
 **Done when:** `tests/check_pf115_registry_browser.ts` exits 0 on a fresh isolated copy twice. It covers:
