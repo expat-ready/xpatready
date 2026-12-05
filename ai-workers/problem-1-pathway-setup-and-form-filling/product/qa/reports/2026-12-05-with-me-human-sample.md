@@ -12,7 +12,7 @@ Run: cloud qa (started by the desk for the current Lead), main **e892863384** (m
 | R1.50 In-app notifications; personal notification settings | **yes** | **9/10** | 0 | 2 |
 | R1.55 Withdraw, re-issue, decline, signed offline | **yes** | **8.5/10** | 0 | 4 |
 
-Both stay Works. No new BUGS row: the time-zone minors are new instances of QA-407 (evidence added); the other minors are wording/hint items listed under Suggestions.
+Both stay Works. The time-zone minors are new instances of QA-407 (evidence added); on Lead 28's answer the three wording/hint minors are QA-852 (Save disabled, no hint), QA-853 ("Edit and resend" vs "Edit") and QA-854 (withdrawn page, no Prepare link).
 
 ## Replays (headless, twice each, same copy)
 * `tests/journeys/j_50.ts`: 21/21, 21/21 (axe, 400/1024/1440 px inside).
@@ -42,9 +42,11 @@ Score: task 1 · next step ½ (withdrawn page says "Prepare a new one from the p
 ## Not tested
 A real screen reader; 200% zoom by hand (400 px stands in); the shared demo (none in the cloud); an intended user's unaided walk (D17/D20 stay with the founder).
 
-## Questions for the tech lead
+## Questions for the tech lead (answered by Lead 28, 5 Dec)
 1. The desk asked for R1.60 and R1.61; `human-sample.py` picked R1.50 and R1.55 and only accepts answers for the newest ask. The founder chose R1.50/R1.55 here. Should the desk's prompt read the script's pick, or should the script take the two newest Works rows?
 2. The 25 Nov ask (R1.24, R1.109) existed only on `lead/2026-11-25-lead8-front-door`, never answered and never on main; this PR brings it to main so the script would write. Is it to be answered, or marked superseded?
+
+Answers: (1) follow the script's pick; human-sample.py is the enforced tool and a picked sample is fairer; the desk's prompt follows it. (2) The 25 Nov ask is marked superseded in human-sample.md (over 10 days old, never reached main, a new weekly sample is answered); R1.24 and R1.109 stay as they are. R1.60 and R1.61 are not walked in this lane.
 
 ## Suggestions
 * (Later · Capability) A "Prepare a new retainer" link on the withdrawn retainer page; the declined page's text and button share one name ("Edit and resend").
