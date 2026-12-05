@@ -49,22 +49,22 @@ export class ClientNotesController {
   constructor(@Inject(CaseNotes) private readonly svc: CaseNotes) {}
 
   @Get() @PermissionKeys("agent/case:show")
-  list(@Req() r: R, @Param("id") id: string) { return this.svc.list(staffOf(r), id, "client"); }
+  list(@Req() r: R, @Param("id") id: string) { return this.svc.list(staffOf(r), idParam(id, "client"), "client"); }
 
   @Get(":noteKey/versions") @PermissionKeys("agent/case:show")
-  history(@Req() r: R, @Param("id") id: string, @Param("noteKey") k: string) { return this.svc.history(staffOf(r), id, k, "client"); }
+  history(@Req() r: R, @Param("id") id: string, @Param("noteKey") k: string) { return this.svc.history(staffOf(r), idParam(id, "client"), idParam(k, "note"), "client"); }
 
   @Post() @PermissionKeys("agent/case:edit")
-  add(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.add(staffOf(r), id, b, "client"); }
+  add(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.svc.add(staffOf(r), idParam(id, "client"), b, "client"); }   // QA-861 (R1.10 A5): malformed ids are the one 404 before the body
 
   @Put(":noteKey/text") @HttpCode(200) @PermissionKeys("agent/case:edit")
-  edit(@Req() r: R, @Param("id") id: string, @Param("noteKey") k: string, @Body() b: unknown) { return this.svc.editText(staffOf(r), id, k, b, "client"); }
+  edit(@Req() r: R, @Param("id") id: string, @Param("noteKey") k: string, @Body() b: unknown) { return this.svc.editText(staffOf(r), idParam(id, "client"), idParam(k, "note"), b, "client"); }
 
   @Put(":noteKey/pin") @HttpCode(200) @PermissionKeys("agent/case:edit")
-  pin(@Req() r: R, @Param("id") id: string, @Param("noteKey") k: string, @Body() b: unknown) { return this.svc.pin(staffOf(r), id, k, b, "client"); }
+  pin(@Req() r: R, @Param("id") id: string, @Param("noteKey") k: string, @Body() b: unknown) { return this.svc.pin(staffOf(r), idParam(id, "client"), idParam(k, "note"), b, "client"); }
 
   @Put(":noteKey/visibility") @HttpCode(200) @PermissionKeys("agent/case:edit")
-  visibility(@Req() r: R, @Param("id") id: string, @Param("noteKey") k: string, @Body() b: unknown) { return this.svc.setVisibility(staffOf(r), id, k, b, "client"); }
+  visibility(@Req() r: R, @Param("id") id: string, @Param("noteKey") k: string, @Body() b: unknown) { return this.svc.setVisibility(staffOf(r), idParam(id, "client"), idParam(k, "note"), b, "client"); }
 }
 
 /** CS-NT1 part 3 (AG-13-30..32): one case's timeline, newest first, 50 a page (?cursor=&kinds=&author=&from=&to=). */
