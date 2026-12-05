@@ -42,8 +42,11 @@ The founder's ask of 5 Dec ~13:1x IST through the Founder desk ("Yes, start it n
 * **R2-07:** a submitted case reads "Readiness: Not ready · 55%"; its timeline shows seven bare "Other change" rows.
 * **UXF-03** still stands: countries are typed as free text on the client's Personal details part.
 
+## Backlog rows (Lead 31)
+The top 10 are now BACKLOG rows, each with a Done when (`product/BACKLOG.md`, section "App name and round-2 UX audit rows"): fix 2 is BK-384 (ruled P-926, "ExpatReady everywhere"); fixes 1 and 3-10 are **BK-385 to BK-393**, listed right after BK-384. Rows that extend an existing doing row (FD-8, FD-4/FD-11, PF-32/FD-6/FD-7) say so and add only the audit's measurable Done when.
+
 ## Question for the tech lead
-EXPERIENCE.md §1 [M] requires the shell to read "Product Studio · Pathway Configurator". Fix 2 (one name, ExpatReady, with the area's name) would break that line. Rule on the user-facing name? Report §7 (1).
+Answered: the name question (EXPERIENCE §1 [M] vs fix 2) was ruled by P-926; BK-384 carries it.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
