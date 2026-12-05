@@ -168,3 +168,15 @@ REVIEW.md §6, allowed by the tech lead (Lead 31 on #5200). Only `git diff a8ca6
 4. **`check_pf118_snapshot.ts`** (Postgres 127.0.0.1:54329; :4400 not used) gives **45 passed, 0 failed** at d8d0288f79. The branch does not yet contain main's fo15b and pf117 migrations, so I also ran it on a scratch merge of origin/main into d8d0288f79 (a worktree, removed afterwards). There it also gives **45/0**, with pf118 applied after pf117 and its rollback run.
 
 Reviewer: Approve d8d0288f79427e1eb344b9b558a25fe3006ca8af
+
+## Diff-only review d66529bb2c..c3b53e3097 (migration re-stamp)
+
+REVIEW.md §6, diff only: only `git diff -M d66529bb2c c3b53e3097` read. No app suite run (the builder runs them on isolated copies); :4400 and :4487-4490 not used.
+
+0 Important, 0 Nit, 0 Pre-existing.
+
+1. **Pure re-stamp.** `git diff -M --stat`: six files, 6 insertions and 6 deletions. `migration.sql` is R100, so no SQL change. `rollback.sql` is R091 and changes only its two name lines (the psql usage comment and the `_prisma_migrations` DELETE), both now `20261205213000_shared__pf118_analytics`. The other four lines are the name only: the comment at `platform-analytics.prisma:5`, `THIS` at `check_pf118_snapshot.ts:17`, QA-871's row in `qa/BUGS.md`, and the pr-body's migration line.
+2. **Old name.** `git grep 20261205183000 c3b53e3097` finds only this lane's history records: `claude-serene-cori-skpfvi.review.md:165` (the earlier round) and `claude-serene-cori-skpfvi.pr-comments.md:8`. Both may keep it.
+3. **Slot check.** After `git fetch origin main` (main 954cd93aa0, newest 20261205184500_shared__pf116_staff_session), `migration-slots.py check origin/main..HEAD` at c3b53e3097 gives PASS: 1 new migration after main's newest.
+
+Reviewer: Approve c3b53e3097116f85e46ff14ce244a53fe970d2f9
