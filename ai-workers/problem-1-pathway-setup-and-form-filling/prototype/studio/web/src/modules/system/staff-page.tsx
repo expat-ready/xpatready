@@ -16,10 +16,10 @@ import { StepUpCancelled, useStepUp } from "./confirm-its-you";
 import { systemApi, SystemApiError, useSystemToken } from "./session";
 import { actionsFor, CONTENT_PUBLISHER, DEFAULT_COUNTRY, Deactivated, FIRM_EDIT_KEY, ROLES, STAFF_COPY as C, STAFF_MANAGE_KEY, STAFF_STATUSES, StaffList, type Handover, type RowAction, type StaffRow } from "./staff-contract";
 
-const wordsOf = (e: unknown) => e instanceof SystemApiError
-  ? `${e.message}${e.problem.fields ? ` ${Object.entries(e.problem.fields).map(([k, v]) => `${k}: ${v}`).join("; ")}` : ""}`
-  : "Something went wrong. Nothing was changed; please try again.";
-const refresh = () => queryClient.invalidateQueries({ queryKey: ["sys", "staff"] });
+// The server's own words (its detail already names the fields it refuses).
+const wordsOf = (e: unknown) => e instanceof SystemApiError ? e.message : "Something went wrong. Nothing was changed; please try again.";
+// A staff change can change a firm's account manager (inactive, handed over): both lists are read again.
+const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["sys", "staff"] }), queryClient.invalidateQueries({ queryKey: ["sys", "firms"] })]);
 
 type Run = <T>(fn: () => Promise<T>) => Promise<T>;
 
@@ -74,10 +74,12 @@ function ActionDialog({ ask, onClose, run, onDone }: { ask: { action: RowAction;
   const needsReason = action === "deactivate" || action === "reset";
   const path = { resend: "resend-invite", cancel: "cancel-invite", deactivate: "deactivate", reactivate: "reactivate", reset: "reset-mfa", end: "end-sessions" }[action];
   const go = async () => {
+    // Both routes require a written reason (@SystemReason: 400 REASON_REQUIRED); said here before anything is sent.
+    if (needsReason && !reason.trim()) { setError(C.reasonNeeded); return; }
     if (action === "reset" && !verified) { setError("Tick that you checked who they are first."); return; }
     setBusy(true); setError(null);
     try {
-      const json = action === "reset" ? { reason: reason.trim() || undefined, verified } : needsReason ? { reason: reason.trim() || undefined } : {};
+      const json = action === "reset" ? { reason: reason.trim(), verified } : needsReason ? { reason: reason.trim() } : {};
       const out = await run(() => systemApi<unknown>(`/staff/${row.staffId}/${path}`, { method: "POST", json }));
       const d = action === "deactivate" ? Deactivated.safeParse(out) : null;
       const h = d?.success && d.data.handover?.firms.length ? d.data.handover : null;
