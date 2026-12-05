@@ -10,6 +10,10 @@
 
 Reviewer: Approve 72b9360d70a079d8e906c9a21e50590abd15dc02
 
+5. Finish again (Lead 31, 5 Dec, runtime lane): main had moved 8 commits; origin/main merged with no conflict as 38bb5d6f27cc85c03b0f43e0d4d3832f14659a81. None of the PR's files changed; main's one new migration (20261205130010, FO-15b assessment erasure) touches only assessment tables (migration-slots PASS, the PR adds none). Diff-only re-review of the merge (Opus): Approve, no Important. The PR's suites pass again on a fresh isolated copy. Commits after 38bb5d6f27 are records only. Post:
+
+Reviewer: Approve 38bb5d6f27cc85c03b0f43e0d4d3832f14659a81
+
 Lead: mark ready
 
 Hand-over (5 Dec, the GuardDuty runtime lane): PF-F3 follow-up built and approved in round 3 (reviewer and breaker) on 6b5068aa2. check_pff3_guardduty 58/58; scan 51, scanner_down 27, gate 57, quarantine_notice 23, state 21; CDK 215/215 and synth exit 0 (round 1). Next step: the Lead posts lines 1-3 and the gate line, then ready and label (never this lane). Open questions 1-7 are in the PR body. The live check (one clean file, the EICAR file) is in today's 15:00 IST cloud window.
