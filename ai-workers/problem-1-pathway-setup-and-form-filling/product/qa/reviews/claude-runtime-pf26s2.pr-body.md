@@ -23,10 +23,12 @@ Completes: R1.34
 Mutation: `<ExportMoreMenu />` removed from the client header in `clients.tsx` -> tests/check_pf26s_export_browser.ts fails (T8 pass lines red, exit 1) and tests/journeys/j_34.ts fails (W1 red, exit 1)
 
 **Checks and results** (this copy, fresh isolated copies started and stopped in the same command, live AI off, US$0):
-* `check_pf26s_export_browser.ts`: 66/66 exit 0 (pf26s2c :4563), RUN2.
-* `walk.mjs j_34`: 19 PASS 0 FAIL exit 0 (j34 :4634), RUN2J.
+* `check_pf26s_export_browser.ts`: 66/66 exit 0 twice (pf26s2c :4563, pf26s2e :4565).
+* `walk.mjs j_34`: 19 PASS 0 FAIL exit 0 twice (j34 :4634, two fresh copies).
 * Tries: T8 1 fail then fixed in the test (the client number as the API gives it, the dialog's title read from the dialog); j_34 2 fails then fixed in the script (the Sample firm has no second Case Manager, so the Case Officer is made one through the roles API; the Owner's screen session is not re-signed in W6). No product change from those tries.
-* SUITES.
+* `check_csk1s_clients_browser.ts` (the client page's own suite, its header changed): 33/33 exit 0.
+* `run-suites.sh --changed origin/main..HEAD` chose 308 suites (the export menu is in the shell around every page, so every browser suite): per the skill, only the touched files' suites ran here (above); the PR's GitHub check runs the rest.
+* `graph.mjs --check` exit 0; `count-any.mjs --against origin/main` 413 = 413 exit 0; `module-cards.py pr`: 0 modules touched; its one FAIL is pre-existing on main (`api/src/MODULE.cases.md` 41 lines, over 40, unchanged here).
 
 **Note for qa (not changed here: qa's file).** `tests/qa/qa_r134_walk.ts` on main does not parse: line 192's label "A2: a blank Why → 422 "Check the details" naming…" has unescaped double quotes (esbuild: `Expected ")" but found "Check"`). j_34 is this PR's own walk and does not import it.
 
