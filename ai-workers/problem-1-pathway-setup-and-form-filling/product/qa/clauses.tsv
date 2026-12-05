@@ -100,9 +100,9 @@ R1.32	3	a person without the key cannot reassign	confirmed	qa/reports/2026-11-21
 R1.33	1	Stored as E.164 with country	confirmed	qa/reports/2026-11-19-wave0-carry-forward.md	d07a08fbc	2026-11-20
 R1.33	2	an impossible number refused on the field	confirmed	qa/reports/2026-11-19-wave0-carry-forward.md	d07a08fbc	2026-11-20
 R1.33	3	two spellings of one number match as duplicates	confirmed	qa/reports/2026-11-19-wave0-carry-forward.md	d07a08fbc	2026-11-20
-R1.34	1	A holder of the key exports one person's data from every module in one file	not	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
-R1.34	2	logged with who and why	not	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
-R1.34	3	others refused	confirmed	qa/reports/2026-12-02-capability-R1.111-R1.75-R1.34.md	e298580f	2026-12-02
+R1.34	1	A holder of the key exports one person's data from every module in one file	confirmed	qa/reports/2026-12-05-capability-R1.34.md	25531258	2026-12-05
+R1.34	2	logged with who and why	confirmed	qa/reports/2026-12-05-capability-R1.34.md	25531258	2026-12-05
+R1.34	3	others refused	confirmed	qa/reports/2026-12-05-capability-R1.34.md	25531258	2026-12-05
 R1.35	1	Preview, column mapping, each bad row's reason	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.35	2	good rows imported once (a re-import adds no duplicate), with source and consent set	confirmed	qa/reports/2026-12-01-capability-R1.35.md	ed969dc3	2026-12-01
 R1.36	1	A recipe sends at its time only to people with the purpose's consent	not	qa/reports/2026-12-03-capability-R1.5-R1.36-R1.91.md	c2ed00c1e	2026-12-03
@@ -158,9 +158,9 @@ R1.55	4	Signed offline needs the uploaded file and moves the prospect as a signa
 R1.56	1	An invoice from a signed retainer adds the client's province's tax from a cited table	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
 R1.56	2	the government fee is its own untaxed line	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
 R1.56	3	totals in integer cents	confirmed	qa/reports/2026-11-30-capability-R1.56.md	d9a95062	2026-11-30
-R1.57	1	A client pays by card through the firm's own account in test mode	not			
-R1.57	2	the money is booked to operating, never trust (P-567)	not			
-R1.57	3	a failed card leaves the invoice unpaid with the reason	not			
+R1.57	1	A client pays by card through the firm's own account in test mode	not	qa/reports/2026-12-05-capability-R1.57.md	25531258	2026-12-05
+R1.57	2	the money is booked to operating, never trust (P-567)	confirmed	qa/reports/2026-12-05-capability-R1.57.md	25531258	2026-12-05
+R1.57	3	a failed card leaves the invoice unpaid with the reason	confirmed	qa/reports/2026-12-05-capability-R1.57.md	25531258	2026-12-05
 R1.58	1	Every payment is trust or operating (the database refuses neither)	confirmed	qa/reports/2026-12-05-capability-R1.58.md	2b1e76269	2026-12-05
 R1.58	2	a client's trust balance never goes below zero through a payment out, a transfer or a move (fail case)	confirmed	qa/reports/2026-12-05-capability-R1.58.md	2b1e76269	2026-12-05
 R1.58	3	a reversal of a payment recorded by hand is always accepted and may take it below zero, and the party then shows red on the shortfall list (P-634, P-653 (2))	confirmed	qa/reports/2026-12-05-capability-R1.58.md	2b1e76269	2026-12-05
@@ -260,8 +260,8 @@ R1.104	3	the signed copy is on the person. Unconfirmed: no counsel	confirmed	qa/
 R1.105	1	Each record kind has a keep period	confirmed	qa/reports/2026-11-30-capability-R1.105.md	d9a950621	2026-11-30
 R1.105	2	deleting inside it refused	not			
 R1.105	3	a leaving firm is read-only, exported, closed at 90 days, never deleted early	not			
-R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not			
-R1.106	2	a missing answer says what is needed	not			
+R1.106	1	Answers give the scores from cited official rules (page, quote, date, P-170), each score with its parts	not	qa/reports/2026-12-05-capability-R1.106.md	50787a2afa	2026-12-05
+R1.106	2	a missing answer says what is needed	not	qa/reports/2026-12-05-capability-R1.106.md	50787a2afa	2026-12-05
 R1.107	1	Each stream says eligible or not with its cited rule	confirmed	qa/reports/2026-12-03-after-merge-qaJ.md	df6bc0902	2026-12-03
 R1.107	2	a client copy can be sent	not	qa/reports/2026-12-02-capability-R1.107-R1.60-R1.3.md	e298580f5	2026-12-02
 R1.108	1	Before a person becomes a client, a search over past and current clients, prospects and company contacts is recorded with who	confirmed	qa/reports/2026-11-21-capability-r108.md	56275477	2026-11-21
