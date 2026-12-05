@@ -1,0 +1,10 @@
+##### round 1
+exit 0
+| Suite | Result | Time | Last line |
+|---|---|---|---|
+| check_csw2_answers.ts | PASS | 33 s | 26/26 passed |
+| check_csw2_cases.ts | PASS | 34 s | 21/21 passed |
+| check_csw2_cases_3b.ts | PASS | 36 s | 27/27 passed |
+| check_csw3_firm_scope.ts | PASS | 34 s | 96/96 passed |
+| check_pf12_walls.ts | PASS | 24 s | 110 passed, 0 failed |
+commit e892863384 · only the chosen suites ran (--changed ) · logs in ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/var/suites · copies named qa_*, ports +16000
