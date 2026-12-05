@@ -62,3 +62,71 @@ Scope: `git diff origin/main...ea5133afdc`. Paths are from `prototype/studio`. T
 4. The after-change send runs in the request, after the commit. A slow mail provider delays the Owner's answer, although the change already stands. This is acceptable as built; a later row could queue it instead.
 
 Reviewer: Changes ea5133afdc421913aeec62c82024df3cc80870b1
+
+## Round 2: diff only, `git diff ea5133afdc..bfb56c834d` (commits 82954ac76f, d42b98476a, bfb56c834d)
+
+0 Important, 1 Nit, 0 Pre-existing
+
+Scope: only what changed since round 1 (REVIEW.md §6.2). That is `billing-emails.ts`, `words.ts`, `plan-change/service.ts`, `webhook.ts`, the check, and the round-1 records. This PR is still risky (money), so §5 applies. The PR adds no screen and no route. The journey score stays the round-1 score, **8/10** (`journey-test-reviewer-2026-12-05.md`), because nothing a person sees changed apart from the email words, which are checked below.
+
+### What I ran (this session, Postgres 127.0.0.1:54329, no Stripe, port 4400 not used)
+* `tests/check_pf16_billing_emails.ts` at bfb56c834d: **39 passed, 0 failed**. 1 line is skipped by name: the live test-mode portal needs `PLATFORM_STRIPE_TEST_SECRET_KEY`.
+* Mutation tests. I made each change below, ran the check, then restored the file. The tree is clean afterwards.
+  * I turned off the stale-line close (`if (false && read.stale)`). Result: **35 passed, 4 failed**. The failing lines are break M1, m1, m2 and "closed once".
+  * I put back the old charge wording for a period change. Result: **38 passed, 1 failed**, on "yearly, money words". The text it caught was "CAD 950.00 was charged now for the rest of the current billing period".
+  * I set `atRenewal` back to `if (!b)`. Result: **36 passed, 3 failed**, on break M2, m2 and "closed once". The only emails sent were the 3 `lower_plan_booked` ones.
+* `EXPLAIN ANALYZE` on the suite's kept database (`KEEP_DB=1`), using a copy of `audit_event` with its indexes and 8,000 lines spread over 2 years:
+  * The new sweep query reads only the 7-day window through an index, on both its source side and its `email_sent`/`email_not_sent` side: about 80 lines, 172 buffers.
+  * The round-1 query read every `email_sent` line ever written (a sequential scan of all 1,513 here).
+  * I dropped that database afterwards.
+* m7 (break report, minor 7): no `xr_studio_pf16e_*` database was left after the three runs that did not set `KEEP_DB`.
+
+### Round-1 Important findings
+* **Important 1 (charge words on a period change): fixed, root cause.**
+  * `words.ts:44` now words a change that sets a period as "A new yearly billing period starts today: CAD … was charged now, after a credit for the unused time of your previous billing period". A change within the same period keeps "for the rest of the current billing period".
+  * `facts()` sets `period` only when `period_after` is present, that is only when the period changed.
+  * Proof: the check "pass/fail (yearly, money words)", which fails with the old wording (mutation above).
+* **Important 2 (unindexed sweep, STANDARDS §35 "read paths indexed"): fixed, root cause.**
+  * `billing-emails.ts:203-205` lists firms from `platform_firm`. Each firm's source lines and closing lines are bounded by `firm_id` and `at >= since`.
+  * `pending()` (`:86`) bounds the `email_sent` lookup by the window as well.
+  * Bounding by the window is safe, because a closing line is always written after its source line.
+  * Proof: the `EXPLAIN` above.
+* Earlier Nits:
+  * Nit 1 (ordering by start time) is fixed. `webhook.ts:167` reads by `seq desc nulls first`. The chain is sealed at commit by a deferred trigger (`20261202103000_audit__aud1c_hash_chain` lines 121-135), and the chain is per firm, so `seq` orders a firm's lines correctly. A null `seq` is only the reader's own uncommitted line.
+  * Nit 3 (tests prove less than their names) is fixed: exact parentheses, a declared-use test with a look-alike, and the 2 × `sendFor` + 2 × `sweep` race.
+  * Nit 2 (wrong date source) is not fixed. I accept the builder's reason: `BillingPort` has no `cancel_at`, and the portal cancels only at the period's end. It stays a Nit and is logged under Questions.
+
+### Breaker Majors and minors (break-report-R1.91-3.md)
+* **M1 (a cancel undone before the sweep still emailed): fixed, root cause.**
+  * `stale()` (`billing-emails.ts:122-125`) closes a `cancel_set` line that is no longer the newest cancel line by `seq`. It writes `platform.billing.email_not_sent` under the firm's email lock and sends nothing.
+  * `CLOSED` keeps that line from being tried again.
+  * Proof: the checks "break M1" and "closed once" (mutation above).
+* **M2 (yearly to monthly on another plan, no SA-4-91 notice): fixed, root cause.**
+  * `plan-change/service.ts:222` also writes `platform.plan.period_booked` for yearly to monthly when a booking exists, with `bookingId` and `toPlan`.
+  * The notice says "from then it is Lite (Sample), billed monthly".
+  * Proof: the check "break M2", which fails with `if (!b)` restored (mutation above).
+* **m1** (two emails for set, undo, set) is fixed by the same newest-line rule. Proof: the "break m1" check.
+* **m2** (a withdrawn booking still emailed) is fixed: a withdrawn booking closes both lines. Proof: the "break m2" check, with `closed === 2`.
+* **m3** (ordering by start time) is Nit 1 above.
+* **m4** (cancel date) is Nit 2 above: accepted, not fixed.
+* **m5** (words for Admins) is fixed: the emails now say "Your firm's Owner can …".
+* **m6** (silent loss after 7 days) is fixed in code: a `job_stuck` alert is raised on failures. See Nit 1 below.
+* **m7** (leftover databases) is fixed: `dropdb --force`.
+
+### New finding (in the diff)
+**Nit 1: the m6 alert has no test, and it fires on any retry.** Bug class: untested alert.
+* Where: `billing-emails.ts:216`.
+* `failed` counts any firm still waiting on a retry, so one transient mail error raises `job_stuck`. The 5-minute repeat hold in the alert port limits the noise.
+* No check asserts that the alert is raised, or that it is not raised on a clean sweep.
+* Fix: in the "a send fails" block, give the check a recording `AlertPort` and assert one `job_stuck` with rule `R1.91-3.billing-emails`. Also assert none on a clean sweep.
+
+### What holds (new code)
+* `close()` re-checks under the same `billing-email:<firm>` lock as the sent path. So a sent line and a not-sent line can never both be written, and the race check still writes 1 `email_sent` line.
+* The stale check is read before the sends, not at the moment of each send. An undo that commits in the milliseconds between them can still send one email. That gap is unavoidable once mail has gone out, and it is far smaller than the 5-minute window M1 showed.
+* Money and Stripe calls are unchanged in this diff. The only change in `service.ts` is one extra audit line inside the existing renewal transaction.
+
+### Questions (left out, for the tech lead)
+1. Round-1 Questions 1 to 4 still stand.
+2. Nit 2 / m4: carry `cancel_at` in `BillingSubscription` when a dashboard or API cancel by date has to be supported. This needs a row.
+
+Reviewer: Approve bfb56c834d891607850316b7b820c2276f59fa9e
