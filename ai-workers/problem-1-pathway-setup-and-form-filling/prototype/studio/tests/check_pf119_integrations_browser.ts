@@ -170,13 +170,13 @@ try {
   await cs.close();
   const cb = await ctxAs(tBill), pb = await pageIn(cb);
   await pb.goto(`${BASE}/system/firms`);
-  await pb.getByRole("navigation", { name: "Console" }).waitFor({ timeout: 15_000 }).catch(() => {});
-  const billMenu = await pb.getByRole("navigation", { name: "Console" }).getByRole("link").allInnerTexts().catch(() => [] as string[]);
+  const billNav = await pb.getByRole("navigation", { name: "Console" }).getByRole("link").first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
+  const billMenu = billNav ? await pb.getByRole("navigation", { name: "Console" }).getByRole("link").allInnerTexts() : [];
   await pb.goto(`${BASE}${I}`);
   const refusedWords = await pb.locator("[data-int-refused]").innerText({ timeout: 15_000 }).catch(() => "");
   const billApi = await api(tBill, I);
   ok("PF-119 I4 fail: a Billing operations member, without system/integration:view, has no Integrations in the menu, reads the no-key words and no list, and the API answers 403",
-    !billMenu.includes("Integrations") && refusedWords === NOT_YOURS && (await pb.locator("[data-int-list]").count()) === 0 && billApi.status === 403, { billMenu, refusedWords, status: billApi.status });
+    billNav && billMenu.length > 0 && !billMenu.includes("Integrations") && refusedWords === NOT_YOURS && (await pb.locator("[data-int-list]").count()) === 0 && billApi.status === 403, { billMenu, refusedWords, status: billApi.status });
   await cb.close();
   ok("PF-119: no page error during the walk", errors.length === 0, errors.slice(0, 5));
 } finally {
