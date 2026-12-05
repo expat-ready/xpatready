@@ -23,3 +23,7 @@ Round-2 answers (screens/PF-118/review-r2.md):
 * Also: check_pf4s_system_signin's seeded-key list (DW4) gains system/firm:edit (Own, Adm), which this migration seeds (104/104).
 
 Question for the tech lead: round 2 was the last round; I3-r2 and I4 are fixed at d214ac02f4. Please post `Lead allows round 3:` (or have a fresh reviewer review the whole head) so the reviewer can check d214ac02f499bc0f91147138b1dbc094805da4be.
+
+Reviewer: Approve 82612950ff38a5865b6639a56ee551b19e2663d2
+Round 3 (Lead 22 allowed it on #4954), diff-only from ed12c1dc41: 0 Important, 0 Nit, 0 Pre-existing (screens/PF-118/review-r3.md). I3-r2 and I4 fixed, N3's reason accepted, the PF-4s line matches the seed. check_pf118_demo_marker 26/0, check_pf4s_system_signin 104/104. This commit adds only review-r3.md and this line (records). Not marked ready (Lead 22).
+Question for the tech lead (outside this diff, from the reviewer): a marked Demo firm on a trial whose Owner books a paid plan gets a bare 500 from PF-15b's booking (plan-booking.ts refusedBy does not map platform_subscription_demo_paid); the paid plan is still refused. Recommendation: a BACKLOG row to map it to 409 with words.
