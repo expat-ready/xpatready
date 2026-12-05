@@ -107,3 +107,17 @@ Reviewer: Approve 0cae7d95b03ad19d223d1038523854b7ee94c302
 * A pure merge: the tree equals `git merge-tree` of the two parents, and no PF-116 file changed. The only code it brings in is main's own tests from other PRs. So no re-review and no suite re-run (the desk's rule); the last review was round 4, Approve on 8dc2596.
 * `migration-slots.py check origin/main..HEAD`: PASS; 20261205140000 is still after main's newest, 20261205130010.
 * The commit after 0cae7d9 is records only (this file).
+
+## Desk for Lead 31, 6 Dec 00:2x IST: merge batches #5234, #5235 failed on PF-116's migration stamp; re-stamped on 3735932f9b34d2f25116e34e8e4f92abf505deaa
+
+Staged for the Lead to post (P-911):
+
+```
+Reviewer: Approve 3735932f9b34d2f25116e34e8e4f92abf505deaa
+```
+
+* Read first (P-502): check_pf116_staff_timeout.ts:263 needs PF-116's stamp to be its own and among the migrations; main's newest became 20261205161700_shared__pf117_staff_invites, so 20261205140000 was older than main's newest.
+* cc8cf70c5: origin/main merged (pure: the tree equals git's automatic merge). 3735932: migration re-stamped 20261205140000 → 20261205184500_shared__pf116_staff_session; its rollback, `NEW` in the check, the PF-116 module row and the PR-body draft are updated. `migration-slots.py check origin/main..HEAD`: PASS.
+* Fresh isolated copy (pf116b :4412): check_pf116_staff_timeout 34/34 exit 0 (PF-117 applied before PF-116, rollback, empty schema diff), B164 67/67 exit 0, BK-2 16/16 exit 0. The lane's own setup exited 5 for the same local reason as round 4 (its demo database holds the migration under an old stamp).
+* Diff-only re-review round 5 (Opus): Approve 3735932, 0 findings (review-r5.md). PF-117's migration creates its own tables; no clash with plat_system_session.
+* The push waited because #4960 was `queued` (push guard B193); a question for the tech lead is on the PR. The commit after 3735932 is records only. The PR description on GitHub still names 20261205140000: refresh it from pr-body.md.
