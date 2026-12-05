@@ -3,14 +3,16 @@
 // every rule (who may run, override or review; the roll-up; "out of date"). Immigration values are never written here:
 // every word, point and source comes from the release the server ran (AGENTS rule 4, P-170).
 import { z } from "zod";
+import { OUTCOME_WORDS as CASE_WORDS } from "../../../../../contracts/case-check-words";
 
 export const ASSESS_KEY = { view: "agent/assessment:view", run: "agent/assessment:run", override: "agent/assessment:override", review: "agent/assessment:review" } as const;
 export const base = (personId: string) => `/front-office/people/${encodeURIComponent(personId)}/assessment`;
 
 export const Outcome = z.enum(["LIKELY_ELIGIBLE", "POSSIBLY_ELIGIBLE", "NOT_ELIGIBLE"]);
 export type Outcome = z.infer<typeof Outcome>;
-/** An outcome in plain words (EXPERIENCE §5), the same on the card, the history and the badge. */
-export const OUTCOME_WORDS: Record<Outcome | "NOT_ASSESSED", string> = { LIKELY_ELIGIBLE: "Likely eligible", POSSIBLY_ELIGIBLE: "Possibly eligible", NOT_ELIGIBLE: "Not eligible", NOT_ASSESSED: "Not assessed" };
+/** An outcome in plain words (EXPERIENCE §5), the same on the card, the history and the badge: the case check's own
+ *  words (P-236, contracts/case-check-words.ts), plus the badge's "Not assessed". */
+export const OUTCOME_WORDS: Record<Outcome | "NOT_ASSESSED", string> = { LIKELY_ELIGIBLE: CASE_WORDS.LIKELY_ELIGIBLE, POSSIBLY_ELIGIBLE: CASE_WORDS.POSSIBLY_ELIGIBLE, NOT_ELIGIBLE: CASE_WORDS.NOT_ELIGIBLE, NOT_ASSESSED: "Not assessed" };
 export const OUTCOME_TONE: Record<Outcome | "NOT_ASSESSED", "ok" | "warn" | "danger" | "neutral"> = { LIKELY_ELIGIBLE: "ok", POSSIBLY_ELIGIBLE: "warn", NOT_ELIGIBLE: "danger", NOT_ASSESSED: "neutral" };
 export const Role = z.enum(["principal", "spouse"]);
 export type Role = z.infer<typeof Role>;

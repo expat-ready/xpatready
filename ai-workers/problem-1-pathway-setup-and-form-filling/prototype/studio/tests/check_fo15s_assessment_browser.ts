@@ -112,7 +112,7 @@ try {
   await card(r, "Ontario").waitFor({ timeout: 15_000 }); await card(r, "British Columbia").waitFor({ timeout: 15_000 });
   const onCard = card(r, "Ontario"), bcCard = card(r, "British Columbia");
   await onCard.locator("[data-rules] summary").click();
-  ok("FO-15s J1 pass: two programs give two cards; Ontario's eligible answers give Likely eligible, every rule met with its official page and read date",
+  ok("FO-15s J1 pass: two programs give two cards; Ontario's eligible answers give Qualifies (P-236), every rule met with its official page and read date",
     runs(P1.pid) === 2 && (await onCard.locator("[data-outcome]").getAttribute("data-outcome")) === "LIKELY_ELIGIBLE"
     && (await onCard.locator("[data-rule]").count()) > 0 && (await onCard.locator("[data-rule]").filter({ hasText: "Not met" }).count()) === 0
     && (await onCard.locator("[data-rule] a[href^='https://']").count()) === (await onCard.locator("[data-rule]").count()) && /\(read \d{4}-\d{2}-\d{2}\)/.test(await onCard.locator("[data-rule]").first().innerText()),
@@ -121,7 +121,7 @@ try {
   ok("FO-15s J1 pass (BR-5): the disclaimer is inside every card, labelled Sample wording, with no close control",
     disclaimers === 2 && (await panel(r).locator("[data-disclaimer] button").count()) === 0 && (await onCard.locator("[data-disclaimer]").innerText()).includes("Sample wording"), disclaimers);
   ok("FO-15s BR-4: the card names the release and the day of the run (rules as of)", /Release \d+ · rules as of the run on/.test(await onCard.locator("[data-rules-as-of]").innerText()));
-  ok("FO-15s BR-9: the panel's badge is the roll-up word, no digit", /^(Likely eligible|Possibly eligible|Not eligible)$/.test((await panel(r).locator("[data-assessment-badge]").first().innerText()).trim()));
+  ok("FO-15s BR-9: the panel's badge is the roll-up word, no digit", /^(Qualifies|Can't tell yet|Does not qualify)$/.test((await panel(r).locator("[data-assessment-badge]").first().innerText()).trim()));
   await axe(r, "two result cards"); await shot(r, "cards-1440");
   // Review I1 (M1): the current runs come whole, whatever page History is on.
   const h1 = await (await fetch(`${BASE}/api/front-office/people/${P1.pid}/assessment/history?limit=1`, { headers: { authorization: `Bearer ${tok.R}` } })).json() as { current: unknown[]; items: unknown[] };
@@ -168,7 +168,7 @@ try {
   await ov.getByRole("button", { name: "Override", exact: true }).click(); await ov.waitFor({ state: "detached", timeout: 15_000 });
   await card(r, "Ontario").locator("[data-outcome=NOT_ELIGIBLE]").waitFor({ timeout: 15_000 });
   ok("FO-15s J3 pass: with a reason, the card shows the consultant's word and the engine's beside it, the reason listed; stored once",
-    overrides() === 1 && (await card(r, "Ontario").locator("[data-engine-outcome]").innerText()).includes("engine: Likely eligible") && (await card(r, "Ontario").locator("[data-overrides]").innerText()).includes("part time"));
+    overrides() === 1 && (await card(r, "Ontario").locator("[data-engine-outcome]").innerText()).includes("engine: Qualifies") && (await card(r, "Ontario").locator("[data-overrides]").innerText()).includes("part time"));
 
   // ------------------------------------------------------------------------------------- J4: review and the keys
   await card(r, "Ontario").getByRole("button", { name: "Mark reviewed" }).click();
@@ -245,7 +245,7 @@ try {
   await boardCard.locator("[data-assessment-badge]").waitFor({ timeout: 15_000 });
   const word = (await boardCard.locator("[data-assessment-badge]").innerText()).trim();
   const server = (await (await fetch(`${BASE}/api/front-office/people/${P1.pid}/assessment/badge`, { headers: { authorization: `Bearer ${tok.R}` } })).json() as { badge: string }).badge;
-  const WORDS: Record<string, string> = { LIKELY_ELIGIBLE: "Likely eligible", POSSIBLY_ELIGIBLE: "Possibly eligible", NOT_ELIGIBLE: "Not eligible", NOT_ASSESSED: "Not assessed" };
+  const WORDS: Record<string, string> = { LIKELY_ELIGIBLE: "Qualifies", POSSIBLY_ELIGIBLE: "Can't tell yet", NOT_ELIGIBLE: "Does not qualify", NOT_ASSESSED: "Not assessed" };
   ok("FO-15s J5 pass: the board card shows the person's badge word, the server's roll-up (one answer for the whole list, B1)", eng.status === 201 && word === WORDS[server], { status: eng.status, word, server });
   r.off("request", countAsk);
   ok("FO-15s B1: the board, for the Owner (who holds the view key), asks no assessment route: the badges come with the list", ownerAsked === 0, ownerAsked);
