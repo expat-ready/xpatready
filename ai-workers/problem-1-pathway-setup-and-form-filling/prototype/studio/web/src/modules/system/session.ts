@@ -80,7 +80,8 @@ export async function systemApi<T>(path: string, init: { method?: string; json?:
   if (!res.ok) {
     const problem = problemOf(data, res.status);
     // A late answer for a session already replaced leaves the new one alone.
-    if (res.status === 401 && systemToken() === token && token) endSystemSession(problem.code ?? "NOT_SIGNED_IN", problem.detail ?? null);
+    // PF-115 part 2 (concept §8 M1): a step-up refusal keeps the session (it is fine; only this change needs a fresh sign-in).
+    if (res.status === 401 && problem.code !== "STEP_UP_REQUIRED" && systemToken() === token && token) endSystemSession(problem.code ?? "NOT_SIGNED_IN", problem.detail ?? null);
     throw new SystemApiError(res.status, problem);
   }
   return data as T;
@@ -95,4 +96,19 @@ export function useSystemMe() {
 export async function systemSignIn(email: string) {
   const r = await systemApi<{ token: string; expiresIn: number }>("/session/local", { method: "POST", json: { email, secondStep: true } });
   setSystemToken(r.token, r.expiresIn);
+}
+
+/** PF-115 part 2 (concept §8 M1, "Confirm it's you"): signs the same staff member in again on the stand-in and swaps the token
+ *  without dropping the page (no query is removed; who is signed in is carried to the new token). A different person's
+ *  sign-in is refused and nothing changes (challenge round 2 on M1). */
+export async function systemStepUp(email: string, staffId: string) {
+  const r = await systemApi<{ token: string; expiresIn: number }>("/session/local", { method: "POST", json: { email, secondStep: true } });
+  const res = await fetch("/api/system/me", { headers: { accept: "application/json", authorization: `Bearer ${r.token}` } });
+  const me = SystemMe.safeParse(res.ok ? await res.json() : null);
+  if (!me.success) throw new Error("Could not sign in again. Please try again.");
+  if (me.data.staffId !== staffId) throw new Error("That is a different staff account. Nothing was sent.");
+  queryClient.setQueryData(["sys", "me", r.token], me.data);
+  memory = { token: r.token, expiresAt: Date.now() + r.expiresIn * 1000 };
+  try { sessionStorage.setItem(SESSION_KEY, JSON.stringify(memory)); } catch { memoryOnly = true; }
+  changed();
 }
