@@ -170,7 +170,7 @@ function fakeAws(over: (args: string[]) => unknown = () => undefined) {
       { LogicalResourceId: "AppCluster68CC0559", ResourceType: "AWS::ECS::Cluster", PhysicalResourceId: "xr-staging-Cluster" }, { LogicalResourceId: "AppService606B9134", ResourceType: "AWS::ECS::Service", PhysicalResourceId: "svc" },
       { LogicalResourceId: "AppMigrateF2FDD66B", ResourceType: "AWS::ECS::TaskDefinition", PhysicalResourceId: mig }, { LogicalResourceId: "AppTask786C7957", ResourceType: "AWS::ECS::TaskDefinition", PhysicalResourceId: td.taskDefinitionArn },
       ...r.secrets.filter((s) => !s.Name.endsWith("GOOGLE_CLIENT_SECRET")).map((s, i) => ({ LogicalResourceId: `Secret${i}`, ResourceType: "AWS::SecretsManager::Secret", PhysicalResourceId: s.ARN }))] }; // the stack has 130: more than describe-stack-resources' 100
-    if (k === "cloudformation describe-stacks") return { Stacks: [{ Outputs: [{ OutputKey: "AppSubnets", OutputValue: "subnet-1,subnet-2" }, { OutputKey: "MigrateSecurityGroup", OutputValue: "sg-1" }] }] };
+    if (k === "cloudformation describe-stacks") return { Stacks: [{ Outputs: [{ OutputKey: "AppAppSubnetsCDE9A69C", OutputValue: "subnet-1,subnet-2" }, { OutputKey: "AppMigrateSecurityGroup965209CA", OutputValue: "sg-1" }] }] };
     if (k === "ecs describe-services") return { services: [r.service] };
     if (k === "ecs describe-task-definition") return { taskDefinition: td };
     if (k === "secretsmanager describe-secret") return r.secrets.find((s) => s.ARN.startsWith(at("--secret-id")));
