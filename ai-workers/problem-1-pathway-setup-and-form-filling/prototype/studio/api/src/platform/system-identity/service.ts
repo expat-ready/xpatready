@@ -10,7 +10,14 @@
 // Audit: one line per /api/system call by a signed-in staff member in plat_system_audit (audit(), written by the guard
 // before the handler runs; fail-closed: no line, no call). Not audit_event: that trail's lines belong to a firm and its
 // adapter has no word for our staff yet (audit/audit-event.ts "until PF-4s"; asked of the tech lead on the PR).
+// PF-117 part 2 (SA-12-28: "a staff invite or sign-in from any other domain is refused"): a sign-in whose email is not on
+// PF-115's staff.approved_email_domains (read through PlatformSettingService.get at each sign-in) is refused in words and
+// audited REFUSED, so removing a domain stops its staff from their next sign-in: the stand-in's door (localSignIn) and,
+// for a Cognito session (no door here), the guard at every call. The settings service is found when the call is made
+// (ModuleRef: it depends on this class, so it cannot be injected here); an app without it (a suite's small app) skips
+// the check, as before.
 import { Inject, Injectable, Optional, type OnModuleInit } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import type { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -30,6 +37,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SystemLocalSignInBody = strict({ email: z.string().max(320), secondStep: z.boolean().optional() });
 const TWO_STEP = "Two-step sign-in is required for every ExpatReady staff member: finish the second step, then try again.";
 const UNKNOWN = "This sign-in is not an ExpatReady staff member.";
+/** The reserved test names (RFC 2606, RFC 6761): example.com, .net, .org and *.example, *.test, and their subdomains. The
+ *  local stand-in's door lets them through as Sample people (the demo's Sample staff and the suites' staff use them); it is
+ *  never on outside PLATFORM_ENVIRONMENT=local, and the guard's check for a real pool's session has no such exception. */
+export const RESERVED_TEST_DOMAIN = /(^|\.)(example\.(com|net|org)|example|test)$/;
+export const DOMAIN_NOT_APPROVED = "Your email's domain is not approved for ExpatReady staff. Ask a Platform Owner.";
 
 /** The port this server's configuration names (PLATFORM_SYSTEM_IDENTITY). Unset: an adapter that refuses every token. */
 export function systemIdentityPortFromConfig(clock: PlatformClock): IdentityPort {
@@ -45,12 +57,26 @@ export type SystemAuditLine = { staff: Pick<SystemStaffContext, "staffId" | "nam
 export class SystemIdentity implements OnModuleInit {
   constructor(@Inject(Db) private readonly db: Db, @Inject(SYSTEM_IDENTITY_PORT) readonly port: IdentityPort, @Inject(PlatformClock) private readonly clock: PlatformClock,
     /** The firm staff's port, when this app serves it: only to tell a firm's session (403) from no session at all (401). */
-    @Optional() @Inject(IDENTITY_PORT) private readonly firmPort?: IdentityPort) {
+    @Optional() @Inject(IDENTITY_PORT) private readonly firmPort?: IdentityPort,
+    /** PF-117 part 2: to find PF-115's settings service at a sign-in (the approved domains). */
+    @Optional() @Inject(ModuleRef) private readonly modules?: ModuleRef) {
     if (this.firmPort && this.firmPort === this.port) throw new Error("PF-4s: our own staff's sign-in and the firm staff's must be two ports (SA-7-1)");
   }
 
   async onModuleInit() {
     if (this.port instanceof CognitoIdentity && this.port.ready) await this.port.warm().catch((e) => logPort.error("system_cognito_keys_not_warmed", e));   // fetched on the first sign-in instead
+  }
+
+  /** SA-12-28: whether this email's domain is one of the approved company domains (exactly; a subdomain is its own);
+   *  null when this app has no settings service (no check). A settings read that fails is thrown: no sign-in on it. */
+  async domainApproved(email: string): Promise<boolean | null> {
+    const { PlatformSettingService } = await import("../platform-settings/service.ts");
+    let settings: { get: InstanceType<typeof PlatformSettingService>["get"] } | undefined;
+    try { settings = this.modules?.get(PlatformSettingService, { strict: false }); } catch { settings = undefined; }
+    if (!settings) return null;
+    const domains = await settings.get("staff.approved_email_domains");
+    const at = email.lastIndexOf("@");
+    return at > 0 && domains.includes(email.slice(at + 1).trim().toLowerCase());
   }
 
   /** Whether this bearer token is a session of our own staff (the wall on every other path asks, guard.ts). */
@@ -79,6 +105,9 @@ export class SystemIdentity implements OnModuleInit {
     const refuse = async (code: string, detail: string): Promise<never> => { await refused?.({ staffId: staff.id, name: staff.displayName }, code); return unauthorized(detail, code); };
     if (!id.secondStep) return refuse("TWO_STEP_REQUIRED", TWO_STEP);
     if (staff.status !== "ACTIVE") return refuse("STAFF_NOT_ACTIVE", "This ExpatReady staff account has been deactivated. Ask a Platform Owner.");
+    // SA-12-28: a Cognito session has no sign-in door here, so the guard checks the domain on each call (the stand-in's
+    // sessions were checked at their door).
+    if (id.via !== "local" && (await this.domainApproved(staff.email)) === false) return refuse("EMAIL_DOMAIN_NOT_APPROVED", DOMAIN_NOT_APPROVED);
     // A session that started at or before the person's sessions were ended is refused (part 2 ends them on deactivation).
     if (staff.sessionsEndedAt && id.authTime * 1000 <= staff.sessionsEndedAt.getTime()) return refuse("SESSION_REVOKED", "This session was ended. Sign in again.");
     const roles = staff.grants.map((g) => g.roleCode).filter((r) => Object.hasOwn(SYSTEM_ROLES, r)).sort();
@@ -91,7 +120,7 @@ export class SystemIdentity implements OnModuleInit {
     // PF-28: the body through the one input rule first (a bad body is 422 wherever it is sent), then the stand-in's gate.
     const body = parseInput(SystemLocalSignInBody, input), email = body.email.trim().toLowerCase();
     if (!(this.port instanceof SystemLocalIdentity)) return problem(404, "Not available", "The local sign-in stand-in for ExpatReady staff is not switched on here (PLATFORM_SYSTEM_IDENTITY=local, local environment only).", { code: "STAND_IN_OFF" });
-    const staff = email ? await this.db.platSystemStaff.findUnique({ where: { email }, select: { id: true, displayName: true, status: true, sessionsEndedAt: true } }) : null;
+    const staff = email ? await this.db.platSystemStaff.findUnique({ where: { email }, select: { id: true, displayName: true, email: true, status: true, sessionsEndedAt: true } }) : null;
     if (!staff) return unauthorized("No ExpatReady staff member signs in with that work email.", "UNKNOWN_STAFF");
     // A refused sign-in by a known person is one REFUSED line (SA-7-20; review M2); an unknown email names nobody.
     const refuse = async (code: string, detail: string): Promise<never> => {
@@ -100,6 +129,7 @@ export class SystemIdentity implements OnModuleInit {
     };
     if (staff.status !== "ACTIVE") return refuse("STAFF_NOT_ACTIVE", "This ExpatReady staff account has been deactivated. Ask a Platform Owner.");
     if (body.secondStep !== true) return refuse("TWO_STEP_REQUIRED", `${TWO_STEP} (secondStep: true)`);
+    if (!RESERVED_TEST_DOMAIN.test(staff.email.slice(staff.email.lastIndexOf("@") + 1)) && (await this.domainApproved(staff.email)) === false) return refuse("EMAIL_DOMAIN_NOT_APPROVED", DOMAIN_NOT_APPROVED);
     // The new session starts after the moment the person's sessions were last ended.
     const authTimeMs = Math.max(this.clock.now(), (staff.sessionsEndedAt?.getTime() ?? 0) + 1);
     await this.audit({ staff: { staffId: staff.id, name: staff.displayName }, method: "POST", route: "/api/system/session/local", target: {}, outcome: "ALLOWED", code: null, reason: null, device: call.device });

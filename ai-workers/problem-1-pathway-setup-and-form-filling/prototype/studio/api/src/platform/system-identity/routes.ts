@@ -43,7 +43,9 @@ export class SystemStaffController {
   @Put(":id/roles") @SystemKeys(MANAGE) @SystemStepUp() @SystemChange() @NoFirmData("our own staff\'s access")
   roles(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.s.changeRoles(systemStaffOf(r), lineOf(r), id, b); }
 
-  @Post(":id/deactivate") @HttpCode(200) @SystemKeys(REMOVE) @SystemStepUp() @SystemReason(ReasonBody) @SystemChange() @NoFirmData("our own staff\'s access")
+  // PF-117 part 2 (review r1 N2): it changes no firm's data; it reads the names of the firms the person manages and writes
+  // each one's fallback line (and a support session's end line) on that firm's trail in its own transaction.
+  @Post(":id/deactivate") @HttpCode(200) @SystemKeys(REMOVE) @SystemStepUp() @SystemReason(ReasonBody) @SystemChange() @NoFirmData("our own staff\'s access, with each managed firm's own fallback line")
   deactivate(@Req() r: R, @Param("id") id: string, @Body() b: unknown) { return this.s.deactivate(systemStaffOf(r), lineOf(r), id, b); }
 
   @Post(":id/reactivate") @HttpCode(200) @SystemKeys(MANAGE) @SystemStepUp() @SystemChange() @NoFirmData("our own staff\'s access")
