@@ -2,7 +2,7 @@
 // `GET …/money/invoices/:id/detail`): one page with sections Overview · Lines · Payments and credits · History, no tabs. The
 // header: number, Bill to, status chip, Balance due. Actions only from `allowedActions` (BR-10; a missing route is a missing
 // button, never a disabled one; FO-7s3b part 1b adds Pay from trust… (PAY_FROM_TRUST, trust/pay-from-trust.tsx)): part 1 shows "Use a credit note" (CREDIT_NOTE) and "Download PDF" (DOWNLOAD_PDF); the builder
-// is part 2's; Issue invoice… (ISSUE) opens FO-7s3b part 1d's IssueDialog (issue-dialog.tsx, the one dialog FO-7s1 extends) (EDIT is part 2's); Send FO-7s2's; Record payment… (RECORD_PAYMENT) opens FO-7s3a's panel. Every figure is the API's, in its currency.
+// is part 2's; Issue invoice… (ISSUE) opens FO-7s3b part 1d's IssueDialog (issue-dialog.tsx, the one dialog FO-7s1 extends) (EDIT is part 2's); Send FO-7s2's; Copy pay link (PAY_LINK) is FO-7s2 part 2's (pay-link.tsx), with a declined card's reason from the read; Record payment… (RECORD_PAYMENT) opens FO-7s3a's panel. Every figure is the API's, in its currency.
 // A trust figure shows only when the read answers it (trust shows); otherwise no trust word at all (BR-1).
 import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +18,7 @@ import { CreditNotePanel } from "./credit-note-panel";
 import { IssueDialog } from "./issue-dialog";
 import { RecordPaymentPanel } from "../payments/record-payment";
 import { PayFromTrustPanel } from "../trust/pay-from-trust";
+import { CopyPayLink } from "./pay-link";
 
 /** The PDF needs the bearer token, so it is fetched and saved, not linked. `path` is under /api/front-office/money (FO-7s3a
  *  part 2 saves a payment's receipt with it too). */
@@ -78,10 +79,12 @@ function DetailBody() {
           {acts.has("ISSUE") && !inv.number ? <Button ref={issueOpener} className="max-sm:h-11" onClick={() => setIssuing(true)} data-action="ISSUE">Issue invoice…</Button> : null}
           {acts.has("RECORD_PAYMENT") && inv.number ? <Button ref={payOpener} className="max-sm:h-11" onClick={() => setPaying(true)} data-action="RECORD_PAYMENT">Record payment…</Button> : null}
           {acts.has("PAY_FROM_TRUST") && inv.number ? <Button ref={trustOpener} variant={acts.has("RECORD_PAYMENT") ? "outline" : undefined} className="max-sm:h-11" onClick={() => setTrustPaying(true)} data-action="PAY_FROM_TRUST">Pay from trust…</Button> : null}
+          {acts.has("PAY_LINK") ? <CopyPayLink invoiceId={inv.id} /> : null}   {/* FO-7s2 part 2: never on a deposit invoice (the server's list) */}
           {acts.has("CREDIT_NOTE") ? <Button ref={opener} variant={acts.has("RECORD_PAYMENT") || acts.has("PAY_FROM_TRUST") ? "outline" : undefined} className="max-sm:h-11" onClick={() => setCrediting(true)} data-action="CREDIT_NOTE">Use a credit note</Button> : null}
           {acts.has("DOWNLOAD_PDF") ? <Button variant="outline" className="max-sm:h-11" busy={pdfBusy} data-action="DOWNLOAD_PDF" onClick={() => { setPdfBusy(true); setPdfProblem(null); downloadPdf(`/invoices/${inv.id}/pdf`, number).catch((e) => { setPdfProblem(e instanceof StaffApiError ? e.message : "Could not download the PDF."); requestAnimationFrame(() => pdfBox.current?.focus()); }).finally(() => setPdfBusy(false)); }}>Download PDF</Button> : null}
         </div>
       </header>
+      {d.cardFailure ? <Notice tone="warn" title="Card payment declined"><span data-card-failure>The client's last card payment was declined: {d.cardFailure.words} Nothing was paid; {money(inv.dueMinor, c)} is still due.</span></Notice> : null}
       {pdfProblem ? <div ref={pdfBox} tabIndex={-1} className="outline-none"><Notice tone="danger" title="No PDF"><span data-pdf-problem>{pdfProblem}</span></Notice></div> : null}
       <Section id="overview" title="Overview">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 lg:grid-cols-4">
