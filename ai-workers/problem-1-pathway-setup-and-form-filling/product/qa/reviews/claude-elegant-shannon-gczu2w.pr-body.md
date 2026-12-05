@@ -1,3 +1,5 @@
+Title: screens: FO-3v part 1b — My account › Video, set My meeting link on screen (R1.112, QA-850)
+
 ## What and why
 R1.112 (video meeting links on bookings), its last gap under P-916's narrowed Done when: **QA-850, a host cannot set their own My meeting link on screen.** FO-3v part 1 (#3418) built the API (`GET/PUT /api/front-office/me/video`) and puts the saved link into the confirmation email and the `.ics` LOCATION; this is **FO-3v part 1b** (brief `design/lead-b-briefs/FO-3v.md`, DW7, the split its P-610 line names): the My account panel.
 
