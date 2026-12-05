@@ -55,3 +55,33 @@ A real screen reader; an intended user's unaided walk (D17 and D20 stay with the
 **Verdict: Block** (REVIEW.md: Changes; open Important on a risky PR). To fix: I-1, I-2.
 
 Reviewer: Changes fc7f67129fa5f77f056b4aba94a13823ecec3518
+
+## Round 2 (fee64aa88)
+
+Head `fee64aa88294f460e1e377be5a0600b910d1fe42`. Diff only (P-277, REVIEW.md §6): `git diff fc7f67129f..fee64aa88`. Nothing outside it is raised. Risky PR (sign-in): each round-1 Important needs a fix and a fail test.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### What I ran (my own copy `pf115rv` on :4481, never :4400; stopped after)
+* `check_pf115_security_contract.ts`: **21/21**. `check_pf115_registry_browser.ts 4481 xr_studio_pf115rv`: **32/32**. Both reproduce the builder's results.
+* My own walk (scratch Playwright, not committed; browser set to America/Toronto, 1024 px then 400 px). (1) Stale: the panel "Their version 12" lists their domain with "not in your list…". A second Save is refused (no version written, their domain kept). "Load their version" puts focus on the domain field and keeps the reason. Typing my domain again and saving writes version 13 with **both** domains. (2) Add, then remove (so `based` is set while the list equals the current one); another Owner saves; I add a domain and Save: refused, the panel shows, their domain is kept. (3) The local time shows "(your time 4 Dec, 21:36 GMT-5)" beside "5 Dec, 02:36 UTC". (4) A keyboard revert at 400 px leaves focus on "Version 15" (`data-version-heading`), with no sideways scroll. The only console lines are the browser's own "409 (Conflict)" resource logs, no page errors.
+
+### Round-1 Importants
+* **I-1 (lost update after a stale save) and the breaker's M1: fixed, root cause.** `security-page.tsx:30-33,53` keeps `based`, the version the pending list was built on, and sends it as `expectedVersion` until a save succeeds (`:54`), "Load their version" runs (`:33`) or a revert runs (`:224`, which calls `loadTheirs`). A blind Save after the 409 is refused again, and so is any save of a list built on an older read (my walk 2). SR-3 is now met: their list sits beside the typed one with what would be removed marked (`:98-103`), plus "Load their version". Fail test: `check_pf115_registry_browser.ts:148-156`. It asserts the second Save shows the stale words, writes no version (`again.version === v0 + 3`) and keeps their domain. With the old `expectedVersion: s.version` the second PUT would succeed and write `v0 + 4` without D4, so the check fails without the fix. I did not run that mutation myself; the builder reports it.
+* **I-2 (UTC only): fixed.** `security-settings-contract.ts:99-101` `localWords`, shown at `security-versions.tsx:66`, gives the UTC time with "(your time …)" beside it, and nothing extra for a reader on UTC. Pass and fail tests at `check_pf115_registry_browser.ts:265-270` (Asia/Kolkata, then UTC). These would fail without it.
+* Round-1 Nits are also closed: N-1 (focus on the new version's heading, `security-page.tsx:139-146`, check `:185`) and N-2 ("60 min idle", `contract.ts:109`, checks `:204` and contract `:101`). The breaker's m1, m2, m4, m5, n1 (trim only) and n2 are addressed in the diff.
+
+### New in the diff: no new Important
+The step-up `returnFocus` (`confirm-its-you.tsx:20,24,41`) only sets focus, and the session handling is unchanged. The `said` polling (5 s, then the status line) cannot loop. Removing by position fixes the duplicate key in the form.
+
+**R2-N1 Nit: the stale panel's words promise an outcome Save no longer allows** (bug class: copy drift). `security-settings-contract.ts:57` says "not in your list: saving yours would remove it", but after the fix Save is refused until "Load their version". The C.stale words ("what you typed is kept") still fit. Fix: "not in your list" alone, or "would be removed by your list". The panel's `<li key={d}>` (`security-page.tsx:100`) can repeat a key for a stored duplicate (the m4 case). It is cosmetic and is noted here, not raised separately.
+
+### Journey test, round 2 (reviewer role)
+Journeys 1-10 of round 1 again, with journey 7 extended (stale, Save again, Load their version, redo) and a reader outside UTC. Correct data 1 (journey 7 keeps both domains) · Error recovery 1 (one clear way out of stale) · Trust and sources 1 (UTC plus local time). The other criteria are unchanged at 1. **Score 10/10, pass.** The skill's separate report file was not written: the brief allows only this file.
+
+### Could not check
+A real screen reader; an intended user's unaided walk (D17 and D20 stay with the founder); the three mutations (taken from the builder, and confirmed by reading the assertions).
+
+**Verdict: Approve.** No open Important; both round-1 Importants are fixed, each with a fail test (REVIEW.md §5 satisfied).
+
+Reviewer: Approve fee64aa88294f460e1e377be5a0600b910d1fe42
