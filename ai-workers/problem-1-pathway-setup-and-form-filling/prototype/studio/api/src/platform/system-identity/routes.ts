@@ -32,7 +32,10 @@ export class SystemStaffController {
 
   /** PF-117 (SA-7-15): the staff list, filtered by status, role and country; ?showDeactivated=true shows Deactivated. */
   @Get() @SystemKeys(LIST) @NoFirmData("our own staff\'s access")
-  list(@Query() q: unknown) { return (this.links ?? problem(503, "Not set up", "The staff list is not set up on this server.", { code: "INVITES_NOT_SET_UP" })).list(q); }
+  list(@Query() q: unknown) {
+    if (!this.links) problem(503, "Not set up", "The staff list is not set up on this server.", { code: "INVITES_NOT_SET_UP" });
+    return this.links.list(q);   // invites.ts parses the query (ListQuery); a plain this.links call so PF-28's follower reaches it
+  }
 
   @Post() @SystemKeys(MANAGE) @SystemStepUp() @SystemChange() @NoFirmData("our own staff\'s access")
   invite(@Req() r: R, @Body() b: unknown) { return this.s.invite(systemStaffOf(r), lineOf(r), b); }

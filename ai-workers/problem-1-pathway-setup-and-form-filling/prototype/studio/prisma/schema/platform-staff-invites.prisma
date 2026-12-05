@@ -1,5 +1,5 @@
-// platform-staff-invites.prisma — invites for ExpatReady's own staff, the local stand-in's credentials and each staff
-// member's countries (PF-117 part 1, R1.117; SA-7-4, SA-7-5, SA-7-6, SA-7-15, SA-7-23). Owner: Lead B (platform).
+// platform-staff-invites.prisma — staff invites, the local stand-in's credentials and staff countries (PF-117 part 1, R1.117). Owner: Lead B (platform).
+// SA-7-4, SA-7-5, SA-7-6, SA-7-15, SA-7-23.
 // No table has a firm_id (SA-7-1); each is closed to a session that acts for a firm (policy plat_system_no_firm in the
 // migration 20261205060500_shared__pf117_staff_invites). The staff member is PF-4s's record: checked at insert by a
 // trigger, never a relation (this file adds nothing to platform-system.prisma).
