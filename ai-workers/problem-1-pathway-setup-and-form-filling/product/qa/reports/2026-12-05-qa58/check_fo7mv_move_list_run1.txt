@@ -1,0 +1,50 @@
+NOTICE:  database "xr_studio_fo7mv_t_5329" does not exist, skipping
+NOTICE:  database "xr_studio_fo7mv_bad_5329" does not exist, skipping
+NOTICE:  database "xr_studio_fo7mv_empty_5329" does not exist, skipping
+PASS  FO-7mv DW10 pass: the migration has its own stamp, later than every migration before it (newest before it: 20261116013000_pf12_firm_walls) and after FO-7a's (P-600)
+PASS  FO-7mv DW10 fail: before its migration there is no move table and migrate diff names money_move_batch
+PASS  FO-7mv DW10 fail: a database holding a correction of a deposit (no kind) refuses the migration with words that say so
+PASS  FO-7mv DW10 pass: right after its own migration the five functions it adds are all money_ (none of FO-7a's replaced)
+PASS  FO-7mv DW10 pass: migrate diff names no money table or type, on the copy with rows and on the empty one
+PASS  FO-7mv pass: firm_id is first in every move index (primary keys aside), and every move key is RESTRICT and starts with firm_id
+PASS  FO-7mv pass: amounts are integers in minor units (the line and every amount of money_to_move), the transfer date is a date
+PASS  FO-7mv fail (B-19): a correction of a deposit with no kind is refused; with RECORDED_BY_MISTAKE it is written
+PASS  FO-7mv fail/pass (Lead B rev 16.51): a refused deposit correction (no kind) leaves no row and the balance and seq as they were; the same correction with a kind writes one row and moves the balance
+PASS  FO-7mv fail: a correction kind on a return from a withdrawal, or on a refund to the client, is refused
+PASS  FO-7mv DW1 fail (B-18): "withdraw 100, move 100, return 100" three times on one 100.00 invoice moves 100.00 once; the second move and every return of moved money are refused
+PASS  FO-7mv DW1 fail (B-18, other order): after W1 is fully returned and W2 applied, a 100.00 move of W1 is refused; W2's 100.00 moves
+PASS  FO-7mv DW1 pass/fail (Lead B rev 16.51): with 60.00 of a 100.00 application moved, 40.00 comes back to trust (one row, +40.00); 0.01 more is refused and leaves no row and no ledger effect; after the undo the rest comes back
+PASS  FO-7mv DW2 fail (parallel, read committed): two moves of one 100.00 withdrawal at once — one commits, the other is refused; 100.00 moved
+PASS  FO-7mv DW2 fail (parallel, read committed; B-18): a move and a return of one 100.00 withdrawal at once — one commits; moved + returned never pass 100.00
+PASS  FO-7mv DW2 fail (parallel, repeatable read): two moves of one 100.00 withdrawal at once — one commits, the other is refused; 100.00 moved
+PASS  FO-7mv DW2 fail (parallel, repeatable read; B-18): a move and a return of one 100.00 withdrawal at once — one commits; moved + returned never pass 100.00
+PASS  FO-7mv DW3 fail (B-19 a): a bounced cheque corrected −300.00 (RETURNED), then a 300.00 wrong-account move of it → refused; not on the list
+PASS  FO-7mv DW4 fail (B-19 b): a 200.00 deposit refunded and then corrected −200.00 (RECORDED_BY_MISTAKE), then a move → refused
+PASS  FO-7mv DW5 pass/fail: a WRONG_ACCOUNT correction of 150.00 is on the list, 151.00 is refused, 150.00 moves, then 0.01 more is refused
+PASS  FO-7mv fail: a move's kind matches its entry (a trust application of a correction, a wrong-account move of a withdrawal), a card fee waits for FO-7c, and nothing moves into trust yet
+PASS  FO-7mv DW7 fail: an undo with no reason, or a reason naming no batch, is refused
+PASS  FO-7mv DW7 pass: an undo with a reason puts the line's 100.00 back on the list (the batch is never edited)
+PASS  FO-7mv DW7 fail: a second undo of one batch, an undo of an undo, an undo in another currency, and a line on an undo batch are refused
+PASS  FO-7mv DW7 fail (parallel): two undos of one batch at once — one written, the other refused (23505)
+PASS  FO-7mv DW7 fail (B-16): a line added to a recorded batch later, or to a batch undone in its own transaction, is refused
+PASS  FO-7mv fail: a batch with no line is refused at commit (an empty "I moved these" records nothing)
+PASS  FO-7mv DW8 fail: a CAD line in a USD batch, a USD line in a CAD batch, a line whose party or invoice differs from its entry's, and another firm's entry are refused
+PASS  FO-7mv DW8 pass: a line takes its entry's invoice and party (copied by the database) and its batch's currency; the time is the database's
+PASS  FO-7mv DW8 fail: UPDATE, DELETE and TRUNCATE on both move tables are refused (insert-only)
+PASS  FO-7mv DW9 pass (AG-6-73 test 1): INV for 169.50 and INV for 960.50 paid from trust → the list shows CAD 1,130.00 trust → operating in two lines
+PASS  FO-7mv DW9 fail (AG-6-73 test 3): after a dispute returns 960.50 before the move, that line is removed and the total is 169.50; moving the 960.50 is refused
+PASS  FO-7mv DW9 pass: after "I moved these" the list is empty; firm B sees none of firm A's lines
+PASS  FO-7mv fail/pass (break B-2): a WRONG_ACCOUNT correction of a cheque not yet cleared waits for the cheque; after it clears, it moves
+PASS  FO-7mv fail (re-review Major 1): e-transfer 500.00, an uncleared cheque 300.00 corrected WRONG_ACCOUNT — the 300.00 is not listed and does not move until the cheque clears
+PASS  FO-7mv fail (break B-9): a transfer date of infinity or 4713 BC is refused
+PASS  FO-7mv fail (review m1): a USD line in a USD batch for a CAD entry is refused
+PASS  FO-7mv fail (break B-20): a cheque returned cannot be ticked cleared (FO-7a2, B-17), and its wrong-account 100.00 is not listed and does not move
+PASS  FO-7mv fail (break B-22, parallel, READ COMMITTED): a move waiting on an open "Returned" reads it after the lock and is refused
+PASS  FO-7mv fail (review m3): a line, then the batch's undo, then commit — refused at commit (an undone batch never gains a line)
+PASS  FO-7mv fail (review m2; parallel, read committed): two wrong-account moves of one 150.00 correction at once — one commits, 150.00 moved
+PASS  FO-7mv fail (review m2; parallel, repeatable read): two wrong-account moves of one 150.00 correction at once — one commits, 150.00 moved
+PASS  FO-7mv DW6 pass (P-607 (1)): 240 generated steps (moves 26 written / 29 refused, returns 13/9, 9 undos) — the database agrees with the model at every step, the balance goes below zero only after a reversal (FO-7a2's check), no entry moves past what it holds, and ledger + list (+ wrong-account money frozen by a return) = the bank's trust account
+PASS  FO-7mv DW6 fail: the same invariant query sees a move past its entry (written with the trigger off, inside a rolled-back transaction)
+PASS  FO-7mv pass: P1's ledger still sums to its entries (seq 1..n, running balance) after every case above
+
+45 passed, 0 failed
