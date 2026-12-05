@@ -25,6 +25,7 @@ import { SignedInElsewhere } from "@/modules/platform/signed-in-elsewhere";
 import type { Me } from "@/modules/front-office/sales/contract";
 import { ClientOfferView } from "../../../contracts/runtime";
 import { IdentityCheckPanel } from "@/modules/front-office/compliance/identity/identity-panel";
+import { ExportLine, ExportMoreMenu, PersonExportScope } from "@/modules/front-office/person-export/export-menu";
 import { ClientNotesPanel, Timeline } from "./case-notes"; // CS-NT1t, CS-NT1n
 
 const SHOW = "agent/case:show", CREATE = "agent/case:create";
@@ -172,10 +173,17 @@ function ClientPage() {
   const o = offer.data;
   return (
     <div className="mx-auto max-w-5xl space-y-5" data-client-page={c.number}>
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{c.display_name}</h1>
-        <p className="text-sm text-text-muted" data-client-line><span className="tabular-nums">{c.number}</span> · {KIND[c.display_kind] ?? c.display_kind} · File owner: {c.file_owner ? c.file_owner.name : "not set"}</p>
-      </div>
+      {/* PF-26s part 2 (R1.34): the client's (or past client's) person gets the lead's and prospect's More › Export personal data. */}
+      <PersonExportScope personId={c.fo_person_id ?? null} name={c.display_name} number={c.number}>
+        <div className="flex flex-wrap items-start gap-2">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold [overflow-wrap:anywhere]">{c.display_name}</h1>
+            <p className="text-sm text-text-muted" data-client-line><span className="tabular-nums">{c.number}</span> · {KIND[c.display_kind] ?? c.display_kind} · File owner: {c.file_owner ? c.file_owner.name : "not set"}</p>
+          </div>
+          <ExportMoreMenu />
+        </div>
+        <ExportLine />
+      </PersonExportScope>
       {offer.isLoading ? <Skeleton className="h-32 w-full max-w-2xl" />
         : offer.isError ? <Notice tone="danger" title="Whether a case is waiting to be opened could not be checked" action={<Button size="sm" variant="secondary" busy={offer.isFetching} onClick={() => void offer.refetch()}>Try again</Button>}>{offer.error instanceof Error ? offer.error.message : "Try again."}</Notice>
         : o?.offer ? <OfferCard clientId={c.id} viewer={c.viewer_actor_id} offer={o.offer} canOpen={me.keys.includes(CREATE)} reread={() => { void offer.refetch(); void client.refetch(); }} refreshCases={() => void client.refetch()} />

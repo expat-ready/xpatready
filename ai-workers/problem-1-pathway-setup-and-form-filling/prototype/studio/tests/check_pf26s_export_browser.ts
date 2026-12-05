@@ -1,5 +1,5 @@
 // PF-26s (R1.34; product/screens/PF-26s/concept-addendum.md §6 and §8; AG-2-93; SA-11-36, SA-11-40; journey j_34 steps 2-5):
-// "More › Export personal data" on the lead and prospect headers, walked in a browser on an isolated copy (its own database
+// "More › Export personal data" on the lead, prospect and client headers, walked in a browser on an isolated copy (its own database
 // and port, never :4400), with the API read underneath. Each rule has a pass and a fail:
 //   R0  the screen's rules in Node (rules.ts): offer by the server's answer, the line by state (stale QUEUED included),
 //       polling, the trimmed required Why, Send refusals by code, Download outcomes, the possible-match words;
@@ -21,6 +21,9 @@
 //   T7  break round 1: M1 a QUEUED export crossing 30 min while the page is open turns into "Export failed" (fail: before
 //       the limit it is still Preparing); m1 Cancel while Send is waiting keeps the dialog closed when the answer comes
 //       (fail: without Cancel it opens on Preparing); m3 a 401 on Download ends the session (fail: a 500 does not);
+//   T8  PF-26s part 2: the client record (/clients/:id) carries the same More › Export personal data for the client's
+//       person: the Owner asks (empty Why refused), downloads the real file holding this client's case-side part; fail: the
+//       Case Officer sees no "More" there;
 //   T5  keyboard only (Enter opens, arrows move, Enter picks, Esc closes, focus back on "More"), axe-core (WCAG 2.2 A/AA)
 //       0 serious with the menu, the dialog and the line, 375/1024/1440 px with no sideways scroll; no page error.
 // Sample firms only. US$0, no model call; live AI off. Run from prototype/:
@@ -230,6 +233,57 @@ try {
     await openLead(owner.p, L1.id);
     ok("T4 pass: the Owner on the same lead sees \"More\"", await more(owner.p).waitFor({ timeout: 15_000 }).then(() => true, () => false));
     await owner.ctx.close();
+  }
+
+  // ---- T8: the client record (PF-26s part 2, qa's R1.34 report of 5 Dec: the part missing) ----------------------------
+  {
+    // A fresh lead won as a client through the API (FO-13c's recorded conflict check, then Convert), as check_csk1s does.
+    const Lc = await newLead("Cleo");
+    const eng = await api(tR, "POST", `/front-office/leads/${Lc.id}/engage`);
+    const pid = sql(`select coalesce(max(id::text), '') from fo_prospect where lead_id = '${Lc.id}'`);
+    const cc = await api(tR, "POST", "/front-office/conflict-checks", { prospectId: pid, requestId: randomUUID(), result: "NO_CONFLICT" });
+    const conv = await api(tR, "POST", `/front-office/prospects/${pid}/convert`, {});
+    let cid = "", until = Date.now() + 30_000;
+    while (!cid && Date.now() < until) { cid = sql(`select coalesce(max(id::text), '') from case_client where fo_person_id = '${Lc.person}'`); if (!cid) await new Promise((r) => setTimeout(r, 250)); }
+    const cnum = (await api(tR, "GET", `/runtime/clients/${cid}`)).body?.number as string;   // the number as the page shows it
+    ok("T8 setup: a fresh lead engaged, checked and converted; its client names the person", eng.status < 300 && cc.status === 201 && conv.status === 200 && !!cid, { eng: eng.status, cc: cc.status, conv: conv.status, cid });
+    const openClient = async (p: Page) => { await p.goto(`${BASE}/clients/${cid}`); await p.locator("[data-client-page]").waitFor({ timeout: 60_000 }); await p.waitForLoadState("networkidle").catch(() => undefined); };
+    const { p, ctx, errors } = await page(1440, tR);
+    await openClient(p);
+    await more(p).waitFor({ timeout: 15_000 }).catch(() => undefined);
+    ok("T8 pass: the Owner sees \"More\" on the client record, named for the client and its number", (await more(p).getAttribute("aria-label").catch(() => null)) === `More actions: ${Lc.name}, ${cnum}`, await more(p).getAttribute("aria-label").catch(() => null));
+    if (gateOpen) {
+      await pick(p);
+      const ask = await p.getByRole("dialog").innerText();   // its title names the person
+      await p.locator("[data-export-send]").click();
+      const required = (await p.locator("[data-export-dialog]").innerText()).includes("This is required.") && sql(`select count(*) from platform_person_export where person_id = '${Lc.person}'`) === "0";
+      await p.locator("[data-export-reason]").fill(`Sample: the client asked for their data ${run}`);
+      await p.locator("[data-export-send]").click();
+      await p.locator('[data-export-dialog="sent"]').waitFor({ timeout: 10_000 }).catch(() => undefined);
+      ok("T8 pass: the dialog names the client; an empty Why → \"This is required.\" and nothing stored; Send → Preparing", ask.includes(Lc.name) && required && (await dialogMode(p)) === "sent", { ask: ask.slice(0, 200), required });
+      await p.getByRole("button", { name: "Close" }).first().click();
+      const ready = await p.locator("[data-export-download]").waitFor({ timeout: 90_000 }).then(() => true, () => false);
+      const [dl] = ready ? await Promise.all([p.waitForEvent("download", { timeout: 20_000 }).catch(() => null), p.locator("[data-export-download]").click()]) : [null];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the file read loosely
+      let json: any = null;
+      if (dl) { try { json = JSON.parse(await (await import("node:fs/promises")).readFile((await dl.path())!, "utf8")); } catch { json = null; } }
+      const cs = (json?.modules ?? []).find((m: { module: string }) => m.module === "case-side");
+      const clients = cs?.sections?.find((x: { name: string }) => x.name === "clients")?.items ?? [];
+      const lines = sql(`select string_agg(action || ':' || actor, ',' order by at) from audit_event where entity = 'platform_person_export' and detail->>'personId' = '${Lc.person}'`);
+      ok("T8 pass (real): Download (expires …) saves the person's file from the client record; its case-side part holds this client; asked and downloaded by the Owner",
+        ready && !!dl && json?.personId === Lc.person && JSON.stringify(clients).includes(cid) && lines.includes(`requested:staff:${R.id}`) && lines.includes(`downloaded:staff:${R.id}`), { ready, name: dl?.suggestedFilename(), clients: clients.length, lines });
+    } else {
+      await pick(p);
+      ok("T8 pass (gate closed): the item opens Not available yet on the client record", (await dialogMode(p)) === "unavailable");
+    }
+    ok("T8: no page error for the Owner", errors.length === 0, errors.slice(0, 3));
+    await ctx.close();
+    const o = await page(1440, tO);
+    await o.p.goto(`${BASE}/clients/${cid}`);
+    await o.p.waitForLoadState("networkidle").catch(() => undefined); await o.p.waitForTimeout(1_500);
+    const allowedO = await api(tO, "GET", `/front-office/people/${Lc.person}/exports/allowed`);
+    ok("T8 fail: the Case Officer (no key; the API's 403) sees no \"More\" and no line on the client record", (await more(o.p).count()) === 0 && (await line(o.p).count()) === 0 && allowedO.status === 403, { allowed: allowedO.status });
+    await o.ctx.close();
   }
 
   // ---- T6: real, end to end --------------------------------------------------------------------------------------------
