@@ -281,8 +281,8 @@ R1.113	1	Our staff switch maintenance on	confirmed	qa/reports/2026-12-04-capabil
 R1.113	2	every firm and client page answers with the EN/FR message	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
 R1.113	3	switching off restores service	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
 R1.113	4	audited	confirmed	qa/reports/2026-12-04-capability-R1.113.md	aa36a1bca	2026-12-04
-R1.114	1	Our staff publish one EN/FR banner with a start and end	not			
-R1.114	2	firm users see it only in that window and can dismiss it	not			
+R1.114	1	Our staff publish one EN/FR banner with a start and end	confirmed	qa/reports/after-merge-20261205-1609.md	5ec22dd86	2026-12-05
+R1.114	2	firm users see it only in that window and can dismiss it	confirmed	qa/reports/after-merge-20261205-1609.md	5ec22dd86	2026-12-05
 R1.115	1	Our staff change a security setting and revert it	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
 R1.115	2	each change versioned and audited	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
 R1.115	3	a firm cannot change it	confirmed	qa/reports/2026-12-05-capability-R1.115.md	1921de594	2026-12-05
