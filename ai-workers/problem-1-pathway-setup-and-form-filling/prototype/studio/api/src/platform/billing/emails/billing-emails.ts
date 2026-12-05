@@ -148,7 +148,8 @@ export class BillingEmails {
       await tx.$executeRaw`select pg_advisory_xact_lock(hashtext(${`billing-email:${firmId}`}))`;
       if (await tx.auditEvent.count({ where: { firmId, action: { in: CLOSED }, entityKey: sentKey(l.id) } })) return;
       await this.d.audit.record(tx, { firmId, actor: ACTOR, action: EMAIL_NOT_SENT_ACTION, entity: "platform_subscription", entityKey: sentKey(l.id),
-        summary: `The billing email for "${l.action}" was not sent: ${why}.`, detail: { email: key, source: l.action, reason: why } });
+        summary: `The billing email for "${l.action}" was not sent: ${why}.`, detail: { email: key, source: l.action, reason: why },
+        before: null, after: { email: key, sent: 0 } });
     });
   }
 
