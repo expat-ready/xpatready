@@ -149,7 +149,8 @@ type GateOutcome = { outcome: "LIKELY_ELIGIBLE" | "ELIGIBLE_BELOW_CUTOFF" | "POS
  *  not yet checked in a browser: screens/AS-1c/sources-2026-12-04.md): a FIXED_PASS_MARK grid read in full whose total is below its pass mark gives Not eligible,
  *  the grid named in `belowPassMark` and its gap in the grid's words. The pass mark is a requirement, like a gate; the
  *  fourth outcome stays out while P-236 holds. A grid still waiting for a fact never gives Not eligible (BR-7): its
- *  total is "so far". A DRAW_RANKING grid has no pass mark and never changes the outcome. */
+ *  total is "so far". A DRAW_RANKING grid has no pass mark: its total never changes the outcome, but a fact it still
+ *  waits for turns Likely into Possibly like any grid's (BR-7, Copilot review comment 4808184768). */
 export function withScores<T extends GateOutcome>(r: T, s: Snapshot, known: Known, principal: string, spouse?: string | null): T | (T & { scores: GridScore[]; belowPassMark: string[] }) {
   if (!s.score_grids?.length) return r;
   const scores = scoresOf(s, known, principal, spouse);
