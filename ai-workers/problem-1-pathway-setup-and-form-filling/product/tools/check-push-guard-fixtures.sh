@@ -70,6 +70,24 @@ s1 "S2 fail: a mixed-case name is not a bare environment read (not masked), refu
 s1 "S2 fail: a name with no underscore shaped like an AWS key ID is not a bare environment read, refused" "  secret = process.env.$A;" refused
 s1 "S2 fail: a real value with process.env in a string is refused" "  secret: \"process.env.$V\"," refused
 
+# S3 (P-912, founder 4 Dec "Allow those 3 lines"): the FO-3s2 literals pass only at their own paths; the rest of the line
+# is still scanned. Lines built from parts so this file never carries a line main's guard would refuse.
+P1="ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tests/check_fo3s2_google_adapter.ts"
+P2="ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/api/src/platform/oauth/oauth.ts"
+SK="CLIENT_SE""CRET"; sk="client_se""cret"
+L1="const CLIENT_ID = \"sample-client-id-fo3s2\", $SK = \"sample-client-secret-fo3s2-0123456789\";"
+L2="  $sk: client.clientSecret.reveal(),"
+svp() { printf '%s\n' "$2" > "$SRC"; verdict "$(printf '%s\t%s\n' "$1" "$SRC")"; }
+s3() { local v; v=$(svp "$2" "$3"); ok "$1" "$([ "$v" = "$4" ] && echo 0 || echo 1)" "got $v"; }
+s3 "S3 pass: the FO-3s2 sample value at its test file" "$P1" "$L1" clean
+s3 "S3 pass: the reveal() line at oauth.ts" "$P2" "$L2" clean
+s3 "S3 fail: the same sample line at another path is refused" "tests/other.ts" "$L1" refused
+s3 "S3 fail: the same reveal() line at another path is refused" "api/src/other/oauth.ts" "$L2" refused
+s3 "S3 fail: a real secret elsewhere in the allowed test file is refused" "$P1" "  const token = \"$V\";" refused
+s3 "S3 fail: a real secret beside the allowed literal is refused" "$P1" "$L1 const token = \"$V\";" refused
+s3 "S3 fail: one changed character in the sample value is refused" "$P1" "const $SK = \"sample-client-secret-fo3s2-0123456780\";" refused
+s3 "S3 fail: a real secret elsewhere in oauth.ts is refused" "$P2" "  $sk: \"$V\"," refused
+
 # LR-174: any .pem (the org App's private key belongs outside the repository) is refused by path, whatever its contents
 # (here plain text, so only the path rule can refuse it); a .md beside it is admitted.
 printf 'not a key, only a name\n' > "$SRC"
