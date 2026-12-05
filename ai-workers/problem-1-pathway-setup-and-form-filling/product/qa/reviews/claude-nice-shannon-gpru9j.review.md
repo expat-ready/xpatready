@@ -77,3 +77,50 @@ Changes: Finding 1 is open (risky PR: fix it with a failing test, or answer it w
 Nits 2-4 do not block.
 
 Reviewer: Changes 361fac6efdd4a3b9b8275d029157ee7c9ed141f9
+
+## Round 2 (head 2431021…)
+
+Diff only: `git diff 361fac6efdd4a3b9b8275d029157ee7c9ed141f9..24310219158e71ce29eac48c8bd9a0723c0e8548` (catalogue.ts,
+service.ts, migration.sql, the suite, the PR body). Nothing outside it is raised.
+
+**0 Important, 1 Nit, 0 Pre-existing**
+
+### What I ran (exit codes, Postgres 127.0.0.1:54329, never :4400)
+* `tests/check_pf120_templates.ts` on the head: 32 passed, 0 failed, exit 0.
+* Each fix reverted in a throwaway worktree (not this branch), suite re-run: all exit 1.
+  Token check off → "DRAFT_CHANGED" fails; base-version check off → "DRAFT_OUTDATED" fails; the firm-copy trigger's
+  advisory lock removed → "break m6" fails; P2002 mapping off → "one 201 and five 409 KEY_TAKEN" fails (a 500 appears);
+  PLATFORM_WORDING_EXISTS check off → "break B1" fails; reserved-name pre-check on `fields` off → "break m2…m5" fails.
+
+### Round 1 findings
+* **1 (Important): fixed** (root cause). Publish now needs the draft token (`service.ts:45`, `:154`): another person's
+  later save → 409 DRAFT_CHANGED; a draft written on an older version (the rollback case) → 409 DRAFT_OUTDATED
+  (`service.ts:155`). Both checks run after the per-key lock and the draft read, inside the change's transaction. The
+  token comes back from PUT draft and GET template (`service.ts:103`, `:139`); the draft trigger sets `updated_at` with
+  `clock_timestamp()` on every save (`migration.sql:151`), so the token moves on each save.
+* **2 (Nit): fixed.** Both triggers take `pg_advisory_xact_lock(hashtext('pf120_template_key'), hashtext(key))`
+  (`migration.sql:127`, `:137`); the two-int lock space is separate from the service's one-bigint lock (`service.ts:196`),
+  so no clash; the firm-copy trigger returns before locking for the platform's own rows, so the platform publish path takes
+  no new lock. Tested with two connections.
+* **3 (Nit): fixed.** `change()` takes a list and re-checks `:edit` and `:publish` (`service.ts:218`).
+* **4 (Nit): fixed** in the PR text (what the note trigger refuses, and what it does not).
+
+### Checked for breakage
+* PLATFORM_WORDING_EXISTS (`service.ts:115`): on main the only platform-owned `msg_template` row is PF-21c's
+  `platform.security_incident_notice`, so no other key is blocked; its catalogue entry is the builder's Question 2.
+* P2002 → KEY_TAKEN (`service.ts:123`): the only unique key on the catalogue is `key`; REFUSED is written after rollback.
+* Reserved names: checked on the raw object before zod's record (which drops `__proto__`); `mustKeep` and publish's
+  field lookups use `Object.hasOwn` (`catalogue.ts:46`, `:76-77`).
+
+### Findings (round 2)
+**1. Nit. `service.ts:232` (`tokenOf`). Bug class: lossy version token.** The token takes `updatedAt` as a JS `Date`, so
+milliseconds only, while `updated_at` holds microseconds. Two saves of one draft within the same millisecond (the second
+waits on the lock, then writes at once) give the same token, and the earlier reader's publish passes. Very narrow; fix
+when convenient: a revision number on the draft row bumped by the trigger, or the token from `updated_at` in microseconds.
+
+### Journey test
+Not scored, as round 1: part 1 has no screen.
+
+Verdict: Approve
+
+Reviewer: Approve 24310219158e71ce29eac48c8bd9a0723c0e8548
