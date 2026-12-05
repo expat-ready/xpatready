@@ -1,0 +1,188 @@
+#!/usr/bin/env bash
+# ready-opener.sh (P-917) on fixtures: a stand-in gh answered from files, every write call logged. Proves: a draft
+# claude/ PR whose last reviewer verdict is "Reviewer: Approve <full current head>" is marked ready (one GraphQL call,
+# nothing else: no label, no approval, no merge); an Approve of an older head, a short SHA, a later Request changes, a
+# line not starting with "Reviewer:", or an Approve by a non-member does not; a gate file (.github, .claude, tools,
+# Mergify, CODEOWNERS, settings, and every path .claude/approvals.yml blocks, a rename's old side too) keeps it a draft
+# and says the founder is needed; a Lead-read path (migration, money, permission) needs "Lead read the diff: <full
+# head>" by a member, never edited, outside code; a head that moved before the call changes nothing, and one that moved
+# during it goes back to draft; not a draft, closed, a fork, another branch, an incomplete file list: no change; a
+# refused App fails red naming it, never printing the token. Then ready-opener.yml's shape.
+#   bash product/tools/check-ready-opener.sh
+# US$0, no network.
+set -u
+. "$(dirname "$0")/guard-test-lib.sh"
+command -v jq >/dev/null || { echo "jq is missing; nothing was checked"; exit 2; }
+T=$(mktemp -d "${TMPDIR:-/tmp}/ready.XXXXXXXX") && [ -d "$T" ] || { echo "no temp dir: nothing was checked"; exit 2; }; trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/bin" "$T/fx"
+cat > "$T/bin/gh" <<'G'
+#!/usr/bin/env bash
+# gh api [-X M] [--paginate] PATH [-f k=v]... [--jq Q]
+[ "$1" = api ] || { echo "unexpected gh $*" >> "$FX/log"; exit 1; }; shift
+m=GET; p=""; q="."; query=""
+while [ $# -gt 0 ]; do case "$1" in -X) m=$2; shift;; --paginate) ;; -f) case "$2" in query=*) query=${2#query=};; esac; shift;; --jq) q=$2; shift;; *) p=$1;; esac; shift; done
+case "$m $p" in
+  "GET repos/o/r/pulls/7")
+    n=$(( $(cat "$FX/reads" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FX/reads"
+    if [ "$n" -ge 2 ] && [ -n "${MOVE_TO:-}" ]; then jq --arg h "$MOVE_TO" '.head.sha = $h' "$FX/pr.json" | jq -r "$q"
+    else jq -r "$q" "$FX/pr.json"; fi;;
+  "GET repos/o/r/pulls/7/files?per_page=100") jq -c "$q" "$FX/files.json";;
+  "GET repos/o/r/issues/7/comments?per_page=100") jq -c "$q" "$FX/comments.json";;
+  "GET graphql")   # gh api graphql with -f defaults to POST; the stand-in reads it here
+    [ -n "${REFUSE:-}" ] && { echo 'gh: Resource not accessible by integration (HTTP 403)' >&2; exit 1; }
+    case "$query" in
+      *markPullRequestReadyForReview*) echo "READY" >> "$FX/log"
+        h=${ANSWER_HEAD:-$(jq -r .head.sha "$FX/pr.json")}
+        jq -n --arg h "$h" '{data: {markPullRequestReadyForReview: {pullRequest: {isDraft: false, headRefOid: $h}}}}' | jq -r "$q";;
+      *convertPullRequestToDraft*) echo "DRAFT" >> "$FX/log"
+        echo '{"data": {"convertPullRequestToDraft": {"pullRequest": {"isDraft": true}}}}' | jq -r "$q";;
+      *) echo "unexpected graphql $query" >> "$FX/log"; exit 1;;
+    esac;;
+  *) echo "unexpected $m $p" >> "$FX/log"; exit 1;;
+esac
+G
+chmod +x "$T/bin/gh"
+export FX="$T/fx" PATH="$T/bin:$PATH"
+P="ai-workers/problem-1-pathway-setup-and-form-filling"
+H=$(printf 'a1%.0s' {1..20}); OLD=$(printf 'b2%.0s' {1..20}); NEW=$(printf 'c3%.0s' {1..20})   # full 40-hex heads
+APP="$P/prototype/studio/web/src/features/x/page.tsx"
+
+# pr [draft] [state] [head repo] [branch] [changed_files]
+pr() { jq -n --argjson d "${1:-true}" --arg s "${2:-open}" --arg r "${3:-o/r}" --arg b "${4:-claude/runtime-x}" --arg h "$H" --arg n "${5:-}" \
+  '{state: $s, draft: $d, node_id: "PR_node7", head: {sha: $h, ref: $b, repo: {full_name: $r}}, changed_files: 0} | .changed_files = (if $n == "" then null else ($n|tonumber) end)' > "$FX/pr.json"; }
+files() { printf '%s\n' "$@" | jq -R . | jq -s 'map({filename: .})' > "$FX/files.json"; fixn; }
+fixn() { [ "$(jq -r .changed_files "$FX/pr.json")" = null ] && jq --argjson n "$(jq length "$FX/files.json")" '.changed_files = $n' "$FX/pr.json" > "$FX/pr.tmp" && mv "$FX/pr.tmp" "$FX/pr.json"; return 0; }
+: > "$FX/comments.json.list"
+cm() { jq -n --arg b "$1" --arg a "${2:-OWNER}" --arg u "${3:-}" '{body: $b, author_association: $a, created_at: "2026-12-05T02:40:00Z", updated_at: (if $u == "" then "2026-12-05T02:40:00Z" else $u end), user: {login: "x"}}'; }
+comments() { if [ $# = 0 ]; then echo '[]'; else printf '%s\n' "$@" | jq -s .; fi > "$FX/comments.json"; }
+run() { : > "$FX/log"; rm -f "$FX/reads"; out=$(RUNNER_TEMP="$T" REPO=o/r PR=7 bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?; }
+ready() { [ $rc = 0 ] && [ "$(cat "$FX/log")" = READY ]; }
+none() { [ $rc = 0 ] && [ ! -s "$FX/log" ]; }
+said() { grep -q -- "$1" <<< "$out"; }
+
+pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"; run
+ok "Approve on the exact head, app code -> marked ready" "$(ready && said 'marked ready' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+ok "one GraphQL call, nothing else (no label, no approval, no merge)" "$( [ "$(grep -c . "$FX/log")" = 1 ] && echo 1)" "$(cat "$FX/log")"
+comments "$(cm "**Reviewer: Approve** \`$H\`.")"; run
+ok "markdown around the Approve line is ignored, as queue-blocked.py reads it" "$(ready && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $OLD")"; run
+ok "Approve on an older head -> stays a draft" "$(none && said 'no .Reviewer: Approve' && echo 1)" "rc=$rc $out"
+comments "$(cm "Reviewer: Approve ${H:0:9}")"; run
+ok "Approve naming a short SHA of the head -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H")" "$(cm "Reviewer: Request changes $H — round 2")"; run
+ok "a later Request changes on the head outranks the Approve -> stays a draft" "$(none && said 'last: Reviewer: Request changes' && echo 1)" "$out"
+comments "$(cm "Reviewer: Request changes $OLD")" "$(cm "Reviewer: Approve $H")"; run
+ok "Request changes on an older head does not block the Approve on this one" "$(ready && echo 1)" "$out"
+comments "$(cm "Fine by me. Reviewer: Approve $H")"; run
+ok "an Approve not starting its line -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H" NONE)"; run
+ok "an Approve by a non-member (NONE) -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H" CONTRIBUTOR)"; run
+ok "an Approve by a CONTRIBUTOR -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H" MEMBER)"; run
+ok "an Approve by a MEMBER counts" "$(ready && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H" COLLABORATOR)"; run
+ok "an Approve by a COLLABORATOR counts" "$(ready && echo 1)" "$out"
+
+comments "$(cm "Reviewer: Approve $H")"
+for f in .github/workflows/x.yml .githooks/pre-push .claude/settings.json "$P/.claude/skills/a/SKILL.md" "$P/product/tools/x.sh" \
+         .mergify.yml CODEOWNERS docs/CODEOWNERS CLAUDE.md "$P/AGENTS.md" REVIEW.md "$P/prototype/studio/.vscode/settings.json" \
+         "$P/prototype/studio/tools/gate-b.mjs"; do
+  pr; files "$APP" "$f"; run
+  ok "gate file $f -> stays a draft, the founder is needed" "$(none && said 'gate files need the founder' && echo 1)" "rc=$rc $out"
+done
+jq -n --arg a "$APP" '[{filename: $a, previous_filename: ".github/workflows/old.yml"}]' > "$FX/files.json"; pr; fixn; run
+ok "a rename out of a gate file counts as a gate file" "$(none && said 'gate files need the founder' && echo 1)" "$out"
+
+# Every path .claude/approvals.yml blocks is a gate file here too (the list cannot drift silently).
+if python3 -c 'import yaml' 2>/dev/null; then
+  ex=$(python3 -I - "$TOOLS/../../../../.claude/approvals.yml" <<'PY'
+import sys, yaml
+for r in yaml.safe_load(open(sys.argv[1]))["rules"]:
+    if (r.get("verdict") or {}).get("claude") == "blocks":
+        for g in r.get("paths") or []:
+            if not g.startswith("!"):
+                print(g.replace("**/", "a/b/").replace("**", "c/d.txt").replace("*", "e-guard-f"))
+PY
+)
+  nb=0; miss=""
+  while IFS= read -r f; do [ -n "$f" ] || continue; nb=$((nb + 1)); pr; files "$APP" "$f"; run; none && said 'gate files need the founder' || miss="$miss $f"; done <<< "$ex"
+  ok "every path approvals.yml blocks ($nb examples) keeps the PR a draft" "$( [ "$nb" -gt 20 ] && [ -z "$miss" ] && echo 1)" "missed:$miss (n=$nb)"
+else
+  ok "PyYAML for the approvals.yml cross-check" 0 "PyYAML is missing (pip install pyyaml==6.0.2)"
+fi
+
+MIG="$P/prototype/studio/api/prisma/migrations/20261205_x/migration.sql"
+MONEY="$P/prototype/studio/api/src/features/fees/fee-table.ts"
+PERM="$P/prototype/studio/api/src/features/permissions/keys.ts"
+for f in "$MIG" "$MONEY" "$PERM"; do
+  pr; files "$APP" "$f"; comments "$(cm "Reviewer: Approve $H")"; run
+  ok "Lead-read path $(basename "$(dirname "$f")")/$(basename "$f") without a Lead read -> stays a draft" "$(none && said 'Lead-read path' && echo 1)" "rc=$rc $out"
+  comments "$(cm "Reviewer: Approve $H")" "$(cm "Lead read the diff: $H")"; run
+  ok "... with 'Lead read the diff: <head>' -> marked ready" "$(ready && said 'Lead read' && echo 1)" "rc=$rc $out"
+done
+files "$APP" "$MIG"
+comments "$(cm "Reviewer: Approve $H")" "$(cm "Lead read the diff: $OLD")"; run
+ok "a Lead read of an older head -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H")" "$(cm "Lead read the diff: ${H:0:9}")"; run
+ok "a Lead read naming a short SHA -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H")" "$(cm "Lead read the diff $H.")"; run
+ok "colon-less 'Lead read the diff <head>.' counts (queue-blocked.py's form)" "$(ready && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H")" "$(cm "Lead read: OK $H")"; run
+ok "'Lead read: OK <head>' counts (queue-blocked.py's form)" "$(ready && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H")" "$(cm "Read it. Lead read the diff: $H")"; run
+ok "a Lead read not alone on its line -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H")" "$(cm $'```\nLead read the diff: '"$H"$'\n```')"; run
+ok "a Lead read inside a code block -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H")" "$(cm "<!-- Lead read the diff: $H -->")"; run
+ok "a Lead read inside an HTML comment -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H")" "$(cm "Lead read the diff: $H" OWNER "2026-12-05T02:50:00Z")"; run
+ok "an edited Lead read comment -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Reviewer: Approve $H")" "$(cm "Lead read the diff: $H" NONE)"; run
+ok "a Lead read by a non-member -> stays a draft" "$(none && echo 1)" "$out"
+comments "$(cm "Lead read the diff: $H")"; run
+ok "a Lead read with no Approve -> stays a draft" "$(none && echo 1)" "$out"
+
+pr; files "$APP"; comments "$(cm "Reviewer: Approve $H")"
+: > "$FX/log"; rm -f "$FX/reads"; out=$(MOVE_TO="$NEW" RUNNER_TEMP="$T" REPO=o/r PR=7 bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?
+ok "head moved before the mark-ready call -> no change" "$(none && said 'changed while judged' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+: > "$FX/log"; rm -f "$FX/reads"; out=$(ANSWER_HEAD="$NEW" RUNNER_TEMP="$T" REPO=o/r PR=7 bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?
+ok "head moved during the call (GitHub's answer names another head) -> back to draft" "$( [ $rc = 0 ] && [ "$(tr '\n' ' ' < "$FX/log")" = "READY DRAFT " ] && said 'back to draft' && echo 1)" "rc=$rc $out $(cat "$FX/log")"
+
+pr false; files "$APP"; run
+ok "not a draft -> no change" "$(none && said 'not a draft' && echo 1)" "$out"
+pr true closed; files "$APP"; run
+ok "closed -> no change" "$(none && said 'closed' && echo 1)" "$out"
+pr true open fork/r; files "$APP"; run
+ok "head in another repository -> no change" "$(none && said 'another repository' && echo 1)" "$out"
+pr true open o/r feature/x; files "$APP"; run
+ok "branch outside claude/ -> no change" "$(none && said 'not claude/' && echo 1)" "$out"
+pr true open o/r claude/runtime-x 5; files "$APP"; run
+ok "fewer files listed than the PR changes -> no change" "$(none && said 'files could be read' && echo 1)" "$out"
+pr; files "$APP"; : > "$FX/log"; rm -f "$FX/reads"; out=$(REFUSE=1 GH_TOKEN=ghs_SECRETVALUE RUNNER_TEMP="$T" REPO=o/r PR=7 bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?
+ok "the App refused -> red, naming the App and its key" "$( [ $rc = 1 ] && said 'qa PR opener App' && said QA_PR_APP_PRIVATE_KEY && echo 1)" "rc=$rc $out"
+ok "the token is never printed" "$( ! said ghs_SECRETVALUE && echo 1)" "$out"
+out=$(RUNNER_TEMP="$T" REPO=o/r PR='7;x' bash "$TOOLS/ready-opener.sh" 2>&1); rc=$?
+ok "a PR value that is not a number -> red, nothing read" "$( [ $rc = 1 ] && echo 1)" "rc=$rc $out"
+
+# The workflow's shape: main's copy (issue_comment), no PR code, the App token scoped, the PR number through env:.
+W="$TOOLS/../../../../.github/workflows/ready-opener.yml"
+ok "ready-opener.yml: issue_comment created + workflow_dispatch, permissions {}, environment, scoped App token, no PR text in run:" "$(python3 -I - "$W" <<'PY' && echo 1
+import re, sys, yaml
+w = yaml.safe_load(open(sys.argv[1])); t = open(sys.argv[1]).read()
+on = w[True] if True in w else w["on"]
+assert set(on) == {"issue_comment", "workflow_dispatch"} and on["issue_comment"]["types"] == ["created"], on
+assert w["permissions"] == {} and w["concurrency"]["cancel-in-progress"] is False, w
+(name, j), = w["jobs"].items()
+assert j["environment"] == "qa-pr-opener" and j["permissions"] == {"contents": "read"}, j
+for k in ("github.event.issue.pull_request", "author_association", "Reviewer: Approve", "Lead read"):
+    assert k in j["if"], k
+co, app, step = j["steps"]
+assert re.match(r"actions/checkout@[0-9a-f]{40} # v", t.split("uses: ", 1)[1]) and "ref" not in co["with"] and co["with"]["persist-credentials"] is False, co
+assert app["uses"].startswith("actions/create-github-app-token@") and app["with"]["permission-pull-requests"] == "write" and app["with"]["permission-contents"] == "read", app
+assert "${{" not in step["run"] and step["env"]["PR"] == "${{ github.event.issue.number || inputs.pr }}", step
+assert not re.search(r"comment\.body|issue\.(title|body)", step["run"] + str(step["env"])), step
+PY
+)" "see the python error above"
+
+finish

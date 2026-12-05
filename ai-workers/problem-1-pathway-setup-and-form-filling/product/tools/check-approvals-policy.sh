@@ -39,7 +39,7 @@ PROTECTED = [".github/workflows/ci.yml", ".mergify.yml", ".githooks/pre-push", "
              ".claude/approvals.yml", ".claude/settings.json",
              "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/check-approvals-policy.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/push-guard.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-kind.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/change-route.sh",
              "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/pr-suites-plan.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/run-suites.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/select-suites.mjs", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/migration-slots.py",
-             "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh"]
+             "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh", "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh"]
 VERDICT = {"claude", "seats", "max_age"}
 OVERRIDE = {"if", "verdict", "reuse", "findings", "purpose", "use"}
 REVIEW = "claude/code_review"

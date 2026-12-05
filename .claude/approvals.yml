@@ -91,6 +91,7 @@ rules:
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/flaky.mjs"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/typecheck.mjs"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/qa-pr-opener.sh"
+      - "ai-workers/problem-1-pathway-setup-and-form-filling/product/tools/ready-opener.sh"
       - "ai-workers/problem-1-pathway-setup-and-form-filling/prototype/studio/tools/gate-b.mjs"
       - "ai-workers/tools/prompt-log.sh"
     verdict: { claude: blocks }
