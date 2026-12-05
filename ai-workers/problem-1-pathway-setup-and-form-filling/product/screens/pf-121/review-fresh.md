@@ -81,3 +81,22 @@ Reviewer: Approve 556e0164dec479d331cd69d44770b541bb70c247
 * No new finding. 0 Important; Nits 1–3 stand.
 
 Reviewer: Approve 1a7db05e45ca369e4b44f31f57b8f5c904162b79
+
+## Diff-only re-read: 1a7db05e → 6bbbe3d1
+1 Important, 0 Nit, 0 Pre-existing (new in this diff; Nits 1–3 above stand)
+* 87d85f99 is records only. 6bbbe3d1 is a pure merge of main (c9fa0b07), and main changed none of the PR's files. Against the new main the PR is 20 files: the 18 row files, this review, and `tests/check_tk7_record_tasks_browser.ts`.
+* ca5459f3, `tests/check_tk7_record_tasks_browser.ts:118–120`: before counting, TK7-1 now waits up to 15 s for the new task in the lead's panel. The wait is sound.
+  * It fixes the root cause in the test: the count raced the panel's re-read after "Task added." (`tasks-panel.tsx:101`).
+  * The fail meaning is kept. `.catch(() => undefined)` swallows only the timeout; the single `.count()` after it still needs `inPanel === 1`, so a task never shown, or shown twice, still fails.
+  * Nothing else in TK7 changes.
+* **I1 (Important, off-row check fix; judgement rules 12 and 29, REVIEW.md §9).** `check_tk7_record_tasks_browser.ts` is R1.75's suite (PF-29f p5, the Tasks panel; its commits on main are R1.75 p5a). Rule 12 says every file in the diff belongs to the row. Rule 29 says a check fix lands ahead, with its written reason. Here another row's check fix rides inside this screens PR, so it merges only if PF-121 merges and is reviewed under the wrong row. Fix: take the 3 lines out of this PR into their own small test-only PR that lands ahead, with run 47464241272 as its reason (they are correct as written; I would approve them there). Then merge main here. Alternatively, the tech lead writes the exception on this PR.
+
+Reviewer: Changes 6bbbe3d1982f6bd70e67d91249e035d9616aa1fd
+
+## Follow-up PR (claude/screens-pf121-followup, whole diff against origin/main e8928633)
+0 Important, 0 Nit, 0 Pre-existing
+* **I1 resolved.** The TK7-1 wait now lands on its own test-only PR (cherry-pick 2b09b7b8). `tests/check_tk7_record_tasks_browser.ts` on this head is byte-identical to 6bbbe3d1's (empty diff), so my earlier reading holds. The wait fixes the root cause in the test (the count raced the panel's re-read, `tasks-panel.tsx:101`), and the fail meaning is kept: one `.count()` after a swallowed timeout still needs `inPanel === 1`.
+* The rest is records (REVIEW.md §2 skips their content): #4928's last comment lines 8–10, my section on 6bbbe3d1, and this PR's body and comments. The body has a What and why, Done when with a stop rule, the mutation (the wait removed fails with the panel's list read slowed 1.5 s), the checks with exit codes, risk and revert. No app, api or migration file is in the diff.
+* Evidence I relied on: the builder's `run-suites.sh --only check_tk7_record_tasks_browser.ts` on a fresh isolated copy at 9adc396d73 gave PASS 11/11, exit 0, and pr-body-check passed. 9eb4f2f7 adds only the two new records files on top, so I did not run it again.
+
+Reviewer: Approve 9eb4f2f717755648fb2c21d9a63369fefdf623af
