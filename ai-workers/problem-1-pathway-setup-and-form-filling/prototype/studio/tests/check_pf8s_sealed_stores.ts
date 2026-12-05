@@ -169,6 +169,13 @@ try {
   c = await reader(OWNER);
   const viaFn = await sealedStoreReport(c); await c.end();
   ok(`PF-8s fail (part 3): through ${COUNT_FN} the same unsealed value counts as other, with its row id only`, JSON.stringify(viaFn) === oline, { viaFn, oline });
+  // FO-3s1's calendar token store (main, 5 Dec): COUNT_FN has its branch; one fake1.v1 token counts there, read as the RDS-shaped owner
+  const calFake = `fake1.v1.${b(30)}`;
+  sql(`insert into fo_calendar_connection (firm_id, staff_id, provider, token_credential) values ('${firm}', '${staff}', 'GOOGLE', '${calFake}') returning 'ok'`);
+  c = await reader(OWNER);
+  const cal = await sealedStoreReport(c); await c.end();
+  const calLine = JSON.stringify(cal.stores.find((s) => s.store === "fo_calendar_connection.token_credential"));
+  ok(`PF-8s pass (part 3): through ${COUNT_FN} one calendar fake1.v1 token counts as fake1 1, rows 1, never the value`, /"rows":1,"sb1":\{\},"fake1":1,"other":0,"empty":0/.test(calLine ?? "") && !JSON.stringify(cal).includes(calFake.split(".")[2]!), calLine);
 
 } finally {
   for (const r of [BLIND, OWNER]) try { sql(`drop owned by ${r}; drop role if exists ${r}`); } catch { /* the role was never made */ }
