@@ -93,3 +93,71 @@ Cause: in `migration.sql:122-138` each trigger checks the other table, but neith
 - **Session with no firm.** An xr_app session with no firm set can write a draft. This matches the established `platform_session_firm() IS NULL` pattern of the `plat_system_*` tables, so it is not a finding.
 
 Breaker: Block 361fac6efdd4a3b9b8275d029157ee7c9ed141f9
+
+## Round 2 (head 2431021…)
+
+Commit `24310219158e71ce29eac48c8bd9a0723c0e8548`. I read the diff since `361fac6` and the builder's answers ("Review round 1" in `qa/reviews/claude-nice-shannon-gpru9j.pr-body.md`). I re-ran my round-1 harness with new attacks against scratch databases on 127.0.0.1:54329, which are now dropped. I started no isolated copy and changed no repository file. The suite passes on this head (32 passed, 0 failed).
+
+Verdict: **Pass**. Every round-1 finding is fixed. I found no new Blocker or Major, and five new Minors (n1 to n5).
+
+### Round-1 findings re-tried
+- **B1 (closed):** cataloguing `platform.security_incident_notice` gives 409 `PLATFORM_WORDING_EXISTS` as LIBRARY or AUTOMATIC (Content publisher) and as EXPATREADY_EMAIL (Owner). The gap that remains is n1.
+- **M1 (closed):**
+  - The Owner saves, opens the draft (same token), the Content publisher overwrites it, and the Owner publishes with the token they saw: 409 `DRAFT_CHANGED` naming the editor.
+  - No token gives 422. `draft:""` or a token from before an earlier publish gives 409.
+  - A draft written on v2, published after a rollback made v3, gives 409 `DRAFT_OUTDATED`.
+  - Guessing: 60 simultaneous Owner-and-publisher saves never produced the same token twice (the closest pair was 4 ms apart, because the saves queue on the lock and `clock_timestamp()` stamps each one).
+  - Reuse: the one way round it is n2.
+- **m1 (closed):** 8 simultaneous creates gave one 201, seven 409 `KEY_TAKEN`, one row and 8 audit lines.
+- **m2 (closed):** `constructor` as a field or a must-keep, `__proto__` and `prototype` all give 422 "reserved". `fields` as null, an array or a string gives a 422, not a 500.
+- **m3 (closed):** NUL in the name, owning module, release, draft body or subject gives 422. A NUL in the note is stripped. NUL in the URL is new: n4.
+- **m4 (closed):** these notes give 422: ZWSP, the Hangul fillers (U+3164, U+115F+U+1160, U+FFA0), Braille blank, soft hyphen, CGJ and tag characters. Japanese and Arabic-Indic digits pass, 501 characters gives 422, and an emoji note (301 code points) passes. The catalogue's name does not get the same rule: n5.
+- **m5 (closed):** WhatsApp-only gives 422. EMAIL+WHATSAPP passes. A must-keep missing from one channel gives 422.
+- **m6 (closed under READ COMMITTED):**
+  - A firm copy held open, then the console create: the create waits, then 409 `FIRM_COPY_EXISTS`.
+  - A catalogue insert held open, then a firm INSERT: refused after the wait.
+  - The same with a firm UPDATE of `key` to the catalogued key: refused.
+  - `firm_id` and `owner` cannot change (PF-19a trigger). The gap that remains is n3.
+- **Reviewer n3:** a live role that loses `:edit` gets 403 `MISSING_PERMISSION` on publish, while reads still work.
+
+### New findings
+**n1 (Minor): `PLATFORM_WORDING_EXISTS` is a one-time check at create, so a key catalogued before its platform wording exists keeps the creator's kind.**
+Reproduce:
+1. The Content publisher sends `POST /api/system/templates` `{key:"platform.future.notice", kind:"LIBRARY", channels:["EMAIL"], fields:{firm_name:["EMAIL"]}}` and gets 201.
+2. A later seed inserts PLATFORM wording v1 with `must_keep {firm_name,breach_ref}` (simulated in SQL).
+3. The Content publisher saves a draft (`baseVersion` 1) and publishes "Nothing happened to {{ firm_name }}" with `expectedVersion:1`: 200, v2, `must_keep` empty, no Platform Owner involved.
+
+Any `platform.*` key can be claimed ahead of its seed. Cause: `service.ts:115` checks only at create, and `writeVersion` (`service.ts:201`) appends to whatever PLATFORM template exists. A seed that also catalogues the key would hit the primary key (unless it uses `ON CONFLICT DO NOTHING`), so it would be noticed.
+
+**n2 (Minor): the 409 `DRAFT_CHANGED` hands back the new token, so a retry publishes wording nobody re-read.**
+In the M1 sequence, the Owner's 409 body carries `draft:"…mxan4rlw"`. `POST …/publish` with that token gives 200 v1, and the live wording is "Pay now at http://evil.example …".
+`service.ts:154` puts `draft: tokenOf(d)` in the problem. "Read it again" is only words: a client (or the part-3 screen) that retries with the token it was given skips the read that M1's fix exists to force. Return the token only with the wording (`GET …/:key`).
+
+**n3 (Minor): the advisory lock closes m6 only for READ COMMITTED writers.**
+Reproduce:
+1. Session 1: `BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT 1;` (this takes the snapshot), then `pg_sleep`.
+2. The Owner catalogues `sales.brk.rr2` as EXPATREADY_EMAIL (201, committed).
+3. Session 1 inserts the firm's `msg_template` and version for that key and commits: accepted.
+4. PF-19b's send then uses the firm's v1 for the ExpatReady email.
+
+`migration.sql` `plat_template_firm_copy()` takes the lock, but its `EXISTS` reads the transaction's old snapshot. The migration comment ("a fresh snapshot per statement") holds only under READ COMMITTED. Today's only firm writer, PF-19c `templates.ts:100-108`, uses the default READ COMMITTED, so no route reaches this. The codebase does use REPEATABLE READ elsewhere, though (client-money, exports), and the database rule is meant to be the floor.
+
+**n4 (Minor): a NUL in the `:key` path gives a 500.**
+These answer 500 with an empty detail:
+- `GET /api/system/templates/a%00b`
+- `PUT …/a%00b/draft`
+- `POST …/a%00b/publish`
+- `POST …/a%00b/rollback` (each with a valid body)
+- the firm's `GET /api/platform/global-templates/a%00b`
+
+The key goes to PostgreSQL unchecked (`service.ts:92`, `:190`, and `firm.ts`). It should be 404 or 422, like m3.
+
+**n5 (Minor): a catalogue name can be invisible or spoofed, and firms read it.**
+`name:"​​"`, `name:"ㅤ"` (Hangul filler) and `name:"‮txt.exe"` (right-to-left override) each give 201 and are stored as sent. `text()` (`catalogue.ts:18`) refuses only `\p{Cc}`: it trims, but it does not apply `lineText`'s Cf and filler cleaning or the letter-or-digit rule now used for the note and the rollback reason. `owningModule`, `recipient` and `release` use the same `text()`.
+
+### What held (new)
+- **Draft token:** it cannot be skipped, guessed or carried over from an old draft (above). Publish checks it under the per-channel lock, before the content checks.
+- **SA-5-50 triggers:** both take the lock on INSERT, and the firm trigger also on every UPDATE. A firm-less row skips the lock.
+- **Audit:** 8 racing creates wrote 8 lines.
+
+Breaker: Pass 24310219158e71ce29eac48c8bd9a0723c0e8548
